@@ -14,6 +14,7 @@
 
 mod chain;
 mod layers;
+mod outline;
 mod slabs;
 
 use rayon::prelude::*;
@@ -21,7 +22,8 @@ use rslicer_clipper::{Clipper, FillRule, Join, Regions, Rings};
 use rslicer_geometry::glam::{DAffine3, DVec3, Vec3};
 use rslicer_geometry::{MultiPolygon, Point, Ring, mm_to_units_f64};
 
-pub use slabs::{Slabs, project, slice_slabs};
+pub use outline::project;
+pub use slabs::{Slabs, slice_slabs};
 
 use crate::{Mesh, MeshError, Monitor};
 use chain::Chainer;

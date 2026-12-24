@@ -2,7 +2,7 @@ mod common;
 
 use common::{assert_near, at, merge};
 use rslicer_geometry::glam::{DAffine3, DVec3, Vec3};
-use rslicer_geometry::{ExPolygonRef, MultiPolygon, mm_to_units_f64};
+use rslicer_geometry::{BooleanOp, ExPolygonRef, Join, MultiPolygon, Workspace, mm_to_units_f64};
 use rslicer_mesh::*;
 
 fn cut(mesh: &Mesh, zs: &[f32]) -> Vec<MultiPolygon> {
@@ -277,10 +277,51 @@ fn slabs_are_the_difference_between_layers() {
     assert_eq!(up.len(), 1);
 }
 
+/// The outline found without cutting anything is within 1 µm of that of two slabs above and below everything.
+#[test]
+fn outlines_are_those_of_unlimited_slabs() {
+    let bumpy = |n: usize| {
+        let (mut vertices, triangles) = shapes::sphere(20.0, n).into_parts();
+        for v in &mut vertices {
+            *v *= 1.0 + 0.1 * (v.x * 0.9).sin() * (v.y * 0.7).cos() * (v.z * 0.8).sin();
+        }
+        Mesh::new(vertices, triangles).unwrap()
+    };
+    // More than a block of triangles, in an order where neighbours are far apart, with some missing and some twice.
+    let scattered = |mesh: &Mesh| {
+        let all = mesh.triangles();
+        let mut triangles: Vec<_> = (0..all.len()).map(|i| all[i * 7919 % all.len()]).collect();
+        triangles.truncate(all.len() - 500);
+        triangles.extend_from_slice(&all[..300]);
+        Mesh::new(mesh.vertices().to_vec(), triangles).unwrap()
+    };
+    let turn = DAffine3::from_axis_angle(DVec3::new(0.3, 0.5, 1.0).normalize(), 0.37);
+    let mirror = DAffine3::from_scale(DVec3::new(-1.0, 1.0, 1.3));
+    let mut work = Workspace::new();
+    for mesh in [shapes::cuboid(10.0, 20.0, 5.0), bumpy(60), bumpy(300), scattered(&bumpy(300))] {
+        for transform in [DAffine3::IDENTITY, turn, turn * mirror] {
+            let found = project(&mesh, &transform, Monitor::NONE).unwrap();
+            let slabs = slice_slabs(&mesh, &[f32::MIN, f32::MAX], &transform, Monitor::NONE).unwrap();
+            for (found, expected) in found.iter().zip([&slabs.top[0], &slabs.bottom[1]]) {
+                assert!(area(expected) > 10.0);
+                let mut difference = MultiPolygon::default();
+                work.boolean(BooleanOp::Xor, found, expected, &mut difference);
+                assert!(area(&difference) < 1e-2, "{} of {}", area(&difference), area(expected));
+                // No wider than 1 µm anywhere.
+                let mut wide = MultiPolygon::default();
+                work.offset(&difference, mm_to_units_f64(-0.51e-3), Join::Square, &mut wide);
+                assert!(wide.is_empty(), "{} mm² of more", area(&wide));
+            }
+        }
+    }
+    assert_eq!(project(&Mesh::default(), &turn, Monitor::NONE).unwrap(), <[MultiPolygon; 2]>::default());
+}
+
 #[test]
 fn slicing_can_be_cancelled() {
     let monitor = Monitor { cancelled: Some(&|| true), progress: None };
     let ball = shapes::sphere(1.0, 20);
+    assert_eq!(project(&ball, &DAffine3::IDENTITY, monitor), Err(MeshError::Cancelled));
     assert_eq!(slice(&ball, &[0.0], &SliceParams::default(), monitor), Err(MeshError::Cancelled));
 }
 

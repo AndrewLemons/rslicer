@@ -76,16 +76,18 @@ fn main() {
         let mesh = read(name);
         println!("{name}: {mesh:?}");
         let low = mesh.bounds().min.z;
-        let mesh = Arc::new(mesh.translated(DVec3::Z * -f64::from(low)).unwrap());
+        let placed = mesh.translated(DVec3::Z * -f64::from(low)).unwrap();
+        drop(mesh);
+        let mesh = Arc::new(placed);
         let middle = mesh.bounds().center() * Vec3::new(1.0, 1.0, 0.0);
         let before = LIVE.load(Relaxed);
         PEAK.store(before, Relaxed);
         let start = Instant::now();
         drop(project(&mesh, &DAffine3::IDENTITY, Monitor::NONE).unwrap());
         println!(
-            "{:.3} s for the outline, at most {:.0} MB, {:.1} MB left over",
+            "{:.3} s for the outline, at most {:.0} MB more than the mesh, {:.1} MB left over",
             start.elapsed().as_secs_f64(),
-            mb(PEAK.load(Relaxed)),
+            mb(PEAK.load(Relaxed) - before),
             mb(LIVE.load(Relaxed)) - mb(before)
         );
         for _ in 0..repeat.parse().unwrap() {

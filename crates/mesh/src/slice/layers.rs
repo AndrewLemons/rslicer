@@ -38,6 +38,11 @@ impl<'m> Placed<'m> {
         }
     }
 
+    /// Without the memory for positions, for those who find them when they need them. Heights are not known then.
+    pub fn without_vertices(mesh: &'m Mesh, transform: &DAffine3) -> Self {
+        Self { mesh, transform: *transform, vertices: Vec::new(), mirrored: transform.is_mirrored() }
+    }
+
     #[inline]
     pub fn triangle(&self, t: u32) -> [u32; 3] {
         let [a, b, c] = self.mesh.triangles()[t as usize];

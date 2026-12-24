@@ -90,14 +90,6 @@ pub fn slice_slabs(
     Ok(Slabs { top, bottom })
 }
 
-/// The outline of everything facing up, and of everything facing down.
-// Orca: TriangleMeshSlicer.cpp::project_mesh
-pub fn project(mesh: &Mesh, transform: &DAffine3, monitor: Monitor) -> Result<[MultiPolygon; 2], MeshError> {
-    let slabs = slice_slabs(mesh, &[f32::MIN, f32::MAX], transform, monitor)?;
-    let [top, bottom] = [slabs.top.into_iter().next(), slabs.bottom.into_iter().nth(1)];
-    Ok([top.unwrap_or_default(), bottom.unwrap_or_default()])
-}
-
 /// The boundary of a set of projected polygons that share edges.
 #[derive(Default)]
 struct Outline {
