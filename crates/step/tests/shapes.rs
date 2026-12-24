@@ -4,7 +4,7 @@ use std::f64::consts::{PI, SQRT_2, TAU};
 
 use rslicer_geometry::glam::{DAffine3, DVec3};
 use rslicer_mesh::{Mesh, Monitor};
-use rslicer_step::{Model, Node, Quality, Step, StepError, What};
+use rslicer_step::{Model, Node, Problem, Quality, Step, StepError, What};
 
 mod writer;
 use writer::{O, Writer, X, Y, Z, refs};
@@ -381,4 +381,30 @@ fn files_of_the_reference_are_read() {
 
     let sheets = fixture("surface_model_geometric_set.step");
     assert_eq!(sheets.parts[0].bodies[0].mesh.triangles().len(), 4);
+}
+
+#[test]
+fn solids_of_triangles_next_to_exact_ones_are_copies_or_reported() {
+    let problems = |faces: usize| {
+        let mut w = Writer::default();
+        let block = w.block(O, [1.0; 3]);
+        let face = w.add("COMPLEX_TRIANGULATED_FACE('',$,0,(),$,(),(),())");
+        let faces = refs(&vec![face; faces]);
+        let triangles = w.add(format!("TESSELLATED_SOLID('',({faces}),$)"));
+        let mm = w.context(None);
+        w.product("a", &[block, triangles], mm);
+        read(&w.file()).problems
+    };
+    assert_eq!(problems(6), []);
+    assert!(matches!(problems(4)[..], [Problem { what: What::Unsupported(_), .. }]));
+}
+
+#[test]
+fn faces_outside_of_solids_are_reported() {
+    let mut w = Writer::default();
+    let block = w.block(O, [1.0; 3]);
+    let mm = w.context(None);
+    w.product("a", &[block], mm);
+    w.add("ADVANCED_FACE('',(),$,.T.)");
+    assert!(matches!(read(&w.file()).problems[..], [Problem { what: What::Unread(1), part: None, .. }]));
 }

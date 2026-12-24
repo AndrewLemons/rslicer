@@ -586,20 +586,30 @@ fn is_solid(file: &File, id: Id) -> bool {
 }
 
 /// Triangles in a file that also has the exact shape are only there for a quick look. Returns those that do not say what
-/// they are a copy of, as they could be something else.
+/// they are a copy of and have another number of faces than any exact solid, as they could be something else.
 fn leave_out_copies(file: &File, shapes: &mut Vec<Shape>) -> Vec<Problem> {
     let mut seen = FxHashSet::default();
     shapes.retain(|shape| seen.insert(shape.id));
     let has_exact = shapes.iter().any(|shape| !is_tessellated(shape.kind));
     let is_solid = |shape: &Shape| matches!(shape.kind, Kind::TessellatedSolid | Kind::TessellatedShell);
     let original = |shape: &Shape| file.args(shape.id).ok()?.get(2).reference_opt();
+    if !shapes.iter().any(|shape| is_tessellated(shape.kind)) {
+        return Vec::new();
+    }
+    let faces = |shell: Id| Some(file.args(shell).ok()?.get(1).references().ok()?.len());
+    let exact: FxHashSet<usize> = shapes
+        .iter()
+        .filter(|shape| matches!(shape.kind, Kind::ManifoldSolidBrep | Kind::BrepWithVoids))
+        .filter_map(|shape| faces(file.args(shape.id).ok()?.get(1).reference_opt()?))
+        .collect();
     let mut unclear = Vec::new();
     shapes.retain(|shape| {
         if !is_tessellated(shape.kind) {
             return true;
         }
         let original = is_solid(shape).then(|| original(shape)).flatten();
-        if has_exact && is_solid(shape) && original.is_none() {
+        let is_alike = || faces(shape.id).is_some_and(|count| exact.contains(&count));
+        if has_exact && is_solid(shape) && original.is_none() && !is_alike() {
             let what = format!("{} next to exact shapes", file.keyword(shape.id));
             unclear.push(What::Unsupported(what).at(shape.id));
         }

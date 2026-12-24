@@ -24,7 +24,12 @@ const TOO_MUCH_WORK: &str = "what the file refers to again and again";
 impl Budget {
     /// Asks for triangles before they are made. They are never given back.
     pub fn triangles(&self, count: usize) -> Result<(), StepError> {
-        take(&self.triangles, count, limits::TRIANGLES, "the number of triangles at this deflection and angle")
+        take(
+            &self.triangles,
+            count,
+            limits::TRIANGLES,
+            "the number of triangles at this deflection and angle",
+        )
     }
 
     /// Asks for points of edges, which are kept until the body is done.
