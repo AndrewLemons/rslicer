@@ -256,6 +256,16 @@ fn auto_slice_waits_for_calm_and_follows_changes() {
     w.tick();
     settle(&mut w);
     assert!(w.is_sliced(w.plate()));
+
+    w.run(Command::Duplicate);
+    settle(&mut w);
+    std::thread::sleep(AUTO_SLICE_DELAY);
+    w.tick();
+    assert!(w.is_slicing(w.plate()));
+    w.run(Command::StopSlicing);
+    settle(&mut w);
+    w.tick();
+    assert!(!w.is_slicing(w.plate()) && !w.is_sliced(w.plate()), "stopped is stopped");
 }
 
 #[test]
@@ -1046,4 +1056,17 @@ fn a_plate_fills_up_around_what_is_there() {
     assert!(!w.is_blocked(w.plate()), "{:?}", w.problems(w.plate()).collect::<Vec<_>>());
     w.run(Command::Undo);
     assert_eq!(w.document().objects[1].instances.len(), 1);
+}
+
+#[test]
+fn a_new_p1s_starts_with_its_usual_filaments() {
+    let mut w = with_prefs(Prefs::default());
+    let mut models = rslicer_presets::Library::embedded().find_vendor("BBL").unwrap().models();
+    let model = models.find(|model| model.name() == "Bambu Lab P1S").unwrap();
+    w.add_printer(model, "0.4");
+    assert_eq!(w.preset_name(Scope::Filament, 0), "Bambu PLA Basic @BBL P1S 0.4 nozzle");
+    let offered: Vec<_> = w.offers().filaments.iter().map(|f| f.label.clone()).collect();
+    for usual in ["Bambu PLA Basic", "Bambu PLA Matte", "Bambu PETG HF", "Bambu ABS", "Generic PLA"] {
+        assert_eq!(offered.iter().filter(|label| *label == usual).count(), 1, "{usual}: {offered:?}");
+    }
 }

@@ -86,7 +86,7 @@ impl Workspace {
         } else {
             self.selection.copies = copies.into_iter().collect();
         }
-        (self.selection.part, self.selection.range) = (None, None);
+        (self.selection.part, self.selection.range, self.selection.is_new) = (None, None, false);
         let first = self.selection.copies.first().copied();
         if let Some(plate) = first.and_then(|id| self.document().instance(id)?.1.plate) {
             self.plate = plate;
@@ -104,7 +104,7 @@ impl Workspace {
     pub fn select_part(&mut self, part: PartId) {
         let Some((object, _)) = self.document().part(part) else { return };
         let copies = object.instances.iter().map(|c| c.id).collect();
-        self.selection = Selection { copies, part: Some(part), range: None };
+        self.selection = Selection { copies, part: Some(part), ..Selection::default() };
     }
 
     pub fn select_object(&mut self, object: ObjectId, extend: bool) {
@@ -131,6 +131,7 @@ impl Workspace {
         self.plate = plate;
         self.show_toolpaths = false;
         self.select(ids.into_iter().flatten(), false);
+        self.selection.is_new = true;
         if first {
             self.requests.push(Request::Frame(self.plate_bounds(plate)));
         }

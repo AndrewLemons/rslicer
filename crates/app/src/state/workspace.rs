@@ -72,6 +72,8 @@ pub struct Selection {
     pub part: Option<PartId>,
     /// A height range of that object, by position.
     pub range: Option<usize>,
+    /// Nobody chose it: it was just added. The settings on show are still those of the whole print.
+    pub is_new: bool,
 }
 
 impl Selection {
@@ -267,6 +269,8 @@ pub struct Workspace {
     plate: PlateId,
     jobs: Jobs<Done>,
     results: HashMap<PlateId, Outcome>,
+    /// The version last sliced without being asked. If that was stopped or failed, it is not started again.
+    auto_sliced: Option<(PlateId, u64)>,
     problems: HashMap<PlateId, (u64, Vec<Problem>)>,
     /// Bounds of every copy on its plate, with what they were computed from.
     bounds: HashMap<InstanceId, (Arc<Object>, DAffine3, Aabb)>,
@@ -327,6 +331,7 @@ impl Workspace {
             history: History::new(project),
             jobs: Jobs::new(wake),
             results: HashMap::new(),
+            auto_sliced: None,
             problems: HashMap::new(),
             bounds: HashMap::new(),
             fingerprints: (u64::MAX, HashMap::new()),
@@ -513,6 +518,9 @@ impl Workspace {
 
     /// Whose settings the panel edits when it shows print settings.
     pub fn print_target(&self) -> Target {
+        if self.selection.is_new {
+            return Target::Print;
+        }
         if let Some(part) = self.selection.part {
             return Target::Part(part);
         }
@@ -645,6 +653,7 @@ impl Workspace {
             && checked
             && self.viewing.is_none()
             && !self.is_sliced(plate)
+            && self.auto_sliced != Some((plate, fingerprint))
             && !self.is_slicing(plate);
         if wanted && self.has_printable(plate) && !self.is_blocked(plate) && !self.is_heavy(plate) {
             let waited = self.changed_at.elapsed();
@@ -652,6 +661,7 @@ impl Workspace {
                 self.keep();
                 return Some(AUTO_SLICE_DELAY - waited);
             }
+            self.auto_sliced = Some((plate, fingerprint));
             self.slice(plate);
         }
         self.keep()

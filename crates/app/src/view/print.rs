@@ -16,7 +16,7 @@ use super::sheets::{choice, toggle_line};
 use super::{Shell, duration, printers, rgb};
 use crate::printers::spools::{Fit, Need, Spool, assign, choice as spool_choice, fit, spools};
 use crate::state::command::Command;
-use crate::state::workspace::{Order, Sheet, find_model, model_name};
+use crate::state::workspace::{Order, Sheet, find_model, model_name, plate_label};
 
 pub struct PrintSheet {
     /// The spool for each filament, as far as the user chose one. For this printer and these filaments only.
@@ -95,6 +95,13 @@ impl Shell {
         let layers = sliced.toolpath.layers().len();
         let facts = format!("{} · {grams:.0} g · {layers} layers", duration(sliced.seconds));
         label_color(ui, &facts, Type::Body, c.ink_2);
+        if let (plates, plate) = self.workspace.build_plates()
+            && !is_viewing
+            && plates.len() > 1
+        {
+            // The printer does not notice when another one is on it.
+            label_color(ui, &format!("On the {}", plate_label(plate)), Type::Body, c.ink_2);
+        }
         ui.add_space(8.0);
         if self.workspace.prefs.connections.is_empty() {
             label(ui, "Send to a printer", Type::Strong);
@@ -103,6 +110,7 @@ impl Shell {
             if ui.add(Button::primary("Add a printer").icon(Icon::Plus)).clicked() {
                 self.open_sheet(Some(Sheet::Printers));
                 self.add_connection();
+                self.sheets.printers.is_for_print = true;
             }
         } else {
             self.send(ui, is_viewing);

@@ -13,6 +13,25 @@ pub fn region_id() -> Id {
     Id::unique("next-step")
 }
 
+/// As much of a text as fits.
+fn shortened(ui: &Ui, text: &str, room: f32) -> String {
+    let width = |text: &str| {
+        let galley = ui.painter().layout_no_wrap(text.into(), Type::Body.font(), egui::Color32::PLACEHOLDER);
+        galley.size().x
+    };
+    if width(text) <= room {
+        return text.to_owned();
+    }
+    let mut end = 0;
+    for (at, _) in text.match_indices(' ') {
+        if width(&text[..at]) + 12.0 > room {
+            break;
+        }
+        end = at;
+    }
+    format!("{}…", text[..end].trim_end_matches([',', '.', ':']))
+}
+
 impl Shell {
     pub(super) fn bottom_bar(&mut self, ui: &mut Ui) {
         let bar = ui.max_rect().shrink2(vec2(12.0, 0.0));
@@ -48,6 +67,23 @@ impl Shell {
                 severity_look(c, severity).1,
                 counted(problems.len(), "problem"),
             ),
+        };
+        // The worst one right here, if there is room for it.
+        let room = ui.available_width() - 90.0;
+        let first = problems.iter().find(|p| Some(p.severity) == worst && p.severity > Severity::Note);
+        let text = match first {
+            Some(first) if room > 260.0 && self.workspace.activity().next().is_none() => {
+                let more = if problems.len() > 1 {
+                    format!(" (and {} more)", problems.len() - 1)
+                } else {
+                    String::new()
+                };
+                format!(
+                    "{}{more}",
+                    shortened(ui, &first.text, room - if more.is_empty() { 0.0 } else { 90.0 })
+                )
+            }
+            _ => text,
         };
         let button = ui.add_enabled_ui(!problems.is_empty(), |ui| {
             let response = ui.add(Button::quiet(&text).icon(icon));

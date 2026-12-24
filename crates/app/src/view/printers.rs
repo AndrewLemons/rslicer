@@ -22,7 +22,9 @@ use super::images::Images;
 use super::presets::fit;
 use super::{Shell, duration, menu_row};
 use crate::printers::{AttemptState, Event, open_page, spools};
-use crate::state::workspace::{NoteAction, NoteKind, Pending, find_model, is_known, model_name, sentence};
+use crate::state::workspace::{
+    NoteAction, NoteKind, Pending, Sheet, find_model, is_known, model_name, sentence,
+};
 
 /// Pictures older than this get their age written on them. Some printers send less than one a second.
 const FRESH: Duration = Duration::from_secs(5);
@@ -34,6 +36,8 @@ pub struct PrinterSheet {
     /// The picture of the camera on the graphics card, and which one it is.
     camera: Option<(String, u64, TextureHandle)>,
     is_camera_off: bool,
+    /// A printer is being added in order to print on it.
+    pub(super) is_for_print: bool,
     pub(super) skipping: Option<super::skipping::Skipping>,
     pub(super) spool: Option<super::spool_edit::SpoolEdit>,
 }
@@ -56,12 +60,14 @@ struct Form {
     access_code: String,
     is_new: bool,
     lan_only: Option<bool>,
+    /// It announced itself, so all but its secret is known.
+    is_found: bool,
 }
 
 impl Form {
     fn new(config: PrinterConfig, is_new: bool) -> Self {
         let [api_key, password, access_code] = [const { String::new() }; 3];
-        Self { config, api_key, password, access_code, is_new, lan_only: None }
+        Self { config, api_key, password, access_code, is_new, lan_only: None, is_found: false }
     }
 
     fn credentials(&self) -> Credentials {
@@ -196,6 +202,11 @@ impl Shell {
                     self.workspace.prefs.connections.push(*config);
                 } else if let Some(known) = connections.iter_mut().find(|known| known.id == config.id) {
                     *known = *config;
+                }
+                if std::mem::take(&mut self.sheets.printers.is_for_print)
+                    && self.sheet == Some(Sheet::Printers)
+                {
+                    self.open_sheet(Some(Sheet::Print));
                 }
             }
             Event::LoginMoved(config) => {
@@ -983,7 +994,10 @@ impl Shell {
             let row = rslicer_ui::TreeRow::new(id, &printer.name).flat().icon(Icon::Printer, c.ink_2);
             if row.detail(&detail).muted(is_mine).show(ui).row.clicked() && !is_mine {
                 let mut form = Form::new(printer.to_config(), true);
-                form.lan_only = printer.lan_only;
+                (form.lan_only, form.is_found) = (printer.lan_only, true);
+                if form.config.kind == HostKind::BambuLan {
+                    ui.memory_mut(|m| m.request_focus(Id::unique(("connection", "Access code"))));
+                }
                 chosen = Some(form);
             }
         }
@@ -1227,21 +1241,17 @@ fn spool(
     response.on_hover_text(about)
 }
 
-/// The fields that a kind of connection needs.
-fn fields(ui: &mut Ui, form: &mut Form) {
+fn plain_field(ui: &mut Ui, name: &str, text: &mut String, hint: &str) {
+    let width = ui.available_width();
+    label_color(ui, name, Type::Small, colors(ui).ink_2);
+    text_field(ui, Id::unique(("connection", name)), name, text, hint, width);
+    ui.add_space(2.0);
+}
+
+/// Which printer it is, and where.
+fn place(ui: &mut Ui, form: &mut Form) {
     let wanted = form.config.kind.fields();
     let width = ui.available_width();
-    let field = |ui: &mut Ui, name: &str, text: &mut String, hint: &str| {
-        label_color(ui, name, Type::Small, colors(ui).ink_2);
-        text_field(ui, Id::unique(("connection", name)), name, text, hint, width);
-        ui.add_space(2.0);
-    };
-    let secret = |ui: &mut Ui, name: &str, text: &mut String, hint: &str| {
-        label_color(ui, name, Type::Small, colors(ui).ink_2);
-        secret_field(ui, Id::unique(("connection", name)), name, text, hint, width);
-        ui.add_space(2.0);
-    };
-    let kept = if form.is_new { "" } else { "Unchanged" };
     if form.is_new {
         let kinds: Vec<HostKind> =
             HostKind::ALL.into_iter().filter(|kind| *kind != HostKind::Simulated).collect();
@@ -1254,20 +1264,37 @@ fn fields(ui: &mut Ui, form: &mut Form) {
         }
         ui.add_space(2.0);
     }
-    field(ui, "Name", &mut form.config.name, "As you like");
+    plain_field(ui, "Name", &mut form.config.name, "As you like");
     if wanted.address {
-        field(ui, "Address", &mut form.config.address, "192.168.1.20");
+        plain_field(ui, "Address", &mut form.config.address, "192.168.1.20");
     }
     if wanted.serial {
-        field(ui, "Serial number", &mut form.config.serial, "Found out if left empty");
+        plain_field(ui, "Serial number", &mut form.config.serial, "Found out if left empty");
+    }
+}
+
+/// The fields that a kind of connection needs.
+fn fields(ui: &mut Ui, form: &mut Form) {
+    let wanted = form.config.kind.fields();
+    let width = ui.available_width();
+    let secret = |ui: &mut Ui, name: &str, text: &mut String, hint: &str| {
+        label_color(ui, name, Type::Small, colors(ui).ink_2);
+        secret_field(ui, Id::unique(("connection", name)), name, text, hint, width);
+        ui.add_space(2.0);
+    };
+    let kept = if form.is_new { "" } else { "Unchanged" };
+    // What was found on the network needs no more than a code.
+    let is_found = form.is_new && form.is_found;
+    if !is_found {
+        place(ui, form);
     }
     if wanted.access_code {
         let name = if form.config.kind == HostKind::Flashforge { "Check code" } else { "Access code" };
         let hint = if form.is_new { "8 characters" } else { kept };
-        field(ui, name, &mut form.access_code, hint);
+        plain_field(ui, name, &mut form.access_code, hint);
     }
     if wanted.user_password {
-        field(ui, "User", &mut form.config.user, "");
+        plain_field(ui, "User", &mut form.config.user, "");
         secret(ui, "Password", &mut form.password, kept);
     }
     if wanted.password {
@@ -1283,6 +1310,11 @@ fn fields(ui: &mut Ui, form: &mut Form) {
         {
             open_page(&url);
         }
+    }
+    if is_found {
+        Section::new("Name and address", Id::unique("connection-place")).default_open(false).show(ui, |ui| {
+            place(ui, form);
+        });
     }
     if let Some(text) = readable_by_others(&form.config) {
         label_color(ui, text, Type::Small, colors(ui).changed);
@@ -1320,7 +1352,7 @@ fn bambu_help(ui: &mut Ui) {
         ui.spacing_mut().item_spacing.y = 6.0;
         for (number, text) in [
             "On the printer's screen, open the settings and then WLAN, Network or LAN Only Mode, depending on the model.",
-            "Switch on LAN Only Mode, then Developer Mode. Only then the printer takes orders from rslicer.",
+            "Switch on LAN Only Mode, then Developer Mode. Only then the printer takes orders from rslicer. Bambu Handy and the cloud do not work in this mode.",
             "Switch on LAN Live View to see the camera.",
             "The access code and the address are on the same screen. The code can change when you switch the mode.",
         ]

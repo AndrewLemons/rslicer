@@ -1,6 +1,7 @@
 //! From a sliced plate, or a G-code file on show, to something a printer can be sent.
 
 use rslicer_device::{PrinterConfig, SlotFilament, UploadJob, discovery::Found};
+use rslicer_formats::Format;
 use rslicer_presets::{Library, Model};
 use tempfile::TempDir;
 
@@ -92,6 +93,24 @@ impl Workspace {
         self.viewing.as_ref().map(|viewing| viewing.path.as_path())
     }
 
+    /// The name of the project, or that of the first object as long as it has none.
+    // Orca: PartPlate.cpp::PartPlateList::get_plate_name, Plater.cpp::get_export_gcode_filename
+    fn job_name(&self) -> String {
+        let first = self.document().on_plate(self.plate).find(|(_, copy)| copy.printable);
+        match first.filter(|_| self.file.is_none()) {
+            // Objects are named after their file.
+            Some((object, _)) => match object.name.rsplit_once('.') {
+                Some((name, ending))
+                    if Format::of(Path::new(&*object.name)).is_some() && !ending.contains(' ') =>
+                {
+                    name.to_owned()
+                }
+                _ => object.name.to_string(),
+            },
+            None => self.name(),
+        }
+    }
+
     /// A name for the file on the printer.
     pub fn remote_name(&self, is_bundle: bool) -> String {
         let name = match self.viewed_file() {
@@ -101,7 +120,7 @@ impl Workspace {
                     1 => String::new(),
                     _ => format!(" - {}", self.document().plate_name(self.plate)),
                 };
-                format!("{}{plate}.gcode.3mf", self.name())
+                format!("{}{plate}.gcode.3mf", self.job_name())
             }
             None => self.gcode_name(),
         };

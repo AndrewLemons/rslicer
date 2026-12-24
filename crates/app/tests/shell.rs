@@ -572,3 +572,77 @@ fn layers_get_pauses_and_gcode() {
     menu(&mut harness, "Remove “Custom G-code”");
     assert!(events(&mut harness).is_empty());
 }
+
+/// Everything between the first start and the first print, as somebody with a P1S would do it. Saves a picture of each step
+/// if `RSLICER_WALK` names a folder.
+#[test]
+fn the_first_print_of_a_new_user() {
+    let theme = rslicer_app::state::prefs::ThemeChoice::Light;
+    let mut harness = window_with(1280.0, 800.0, Prefs { theme, ..Prefs::default() });
+    let mut step = 0;
+    let mut picture = |harness: &mut Harness<'static, App>, name: &str| {
+        step += 1;
+        if let Some(folder) = std::env::var_os("RSLICER_WALK") {
+            harness.run_steps(12);
+            let path = std::path::Path::new(&folder).join(format!("{step:02}-{name}.png"));
+            harness.render().unwrap().save(path).unwrap();
+        }
+    };
+    picture(&mut harness, "start");
+    harness.get_by_label("Find a printer").focus();
+    harness.run_steps(2);
+    harness.event(egui::Event::Text("p1s".into()));
+    harness.run_steps(6);
+    picture(&mut harness, "search");
+    harness.get_by_role_and_label(Role::Button, "Bambu Lab P1S").click();
+    harness.run_steps(3);
+    picture(&mut harness, "printer");
+    harness.get_by_label("Use this printer").click();
+    settle(&mut harness);
+    picture(&mut harness, "welcome");
+
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("Wall hook.stl");
+    let part = |size: [f64; 3], at: [f64; 3]| {
+        let at = glam::DAffine3::from_translation(at.into());
+        rslicer_mesh::shapes::cuboid(size[0], size[1], size[2]).transformed(&at).unwrap()
+    };
+    let hook = [part([8.0, 40.0, 70.0], [0.0; 3]), part([40.0, 40.0, 8.0], [7.0, 0.0, 20.0])];
+    let hook = rslicer_mesh::Mesh::merged(&hook).unwrap();
+    rslicer_formats::write_stl(&hook, std::fs::File::create(&path).unwrap()).unwrap();
+    workspace(&mut harness).open(&path, None);
+    settle(&mut harness);
+    picture(&mut harness, "model");
+    harness.get_by_label("Slice plate").click();
+    settle(&mut harness);
+    picture(&mut harness, "toolpaths");
+    harness.state_mut().shell.viewport().show_layers([0, 110]);
+    picture(&mut harness, "layers");
+
+    harness.get_by_label("Print…").click();
+    harness.run_steps(5);
+    picture(&mut harness, "print");
+    harness.get_by_label("Add a printer").click();
+    wait_for(&mut harness, "Workshop P1S");
+    picture(&mut harness, "found");
+    harness.get_by_label("Workshop P1S").click();
+    harness.run_steps(3);
+    picture(&mut harness, "code");
+    // The field for the code is waiting for it.
+    harness.event(egui::Event::Text(pretend::ACCESS_CODE.into()));
+    harness.run_steps(2);
+    harness.get_by_label("Connect").click();
+    wait_for(&mut harness, "Yes, connect");
+    picture(&mut harness, "trust");
+    harness.get_by_label("Yes, connect").click();
+    // Straight back to what the printer was added for.
+    wait_for(&mut harness, "Start print");
+    harness.run_steps(3);
+    picture(&mut harness, "map");
+    harness.get_by_label("Start print").click();
+    wait_for(&mut harness, "Stop…");
+    picture(&mut harness, "started");
+    let id = workspace(&mut harness).prefs.connections[0].id.clone();
+    let job = harness.state().shell.printers.status(&id).unwrap().job.clone();
+    assert_eq!(job.unwrap().name, "Wall hook.gcode.3mf");
+}
