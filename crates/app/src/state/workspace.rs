@@ -5,6 +5,7 @@ mod ears;
 mod files;
 mod heights;
 mod knife;
+mod lettering;
 mod matching;
 mod objects;
 mod painting;
@@ -49,6 +50,7 @@ pub use ears::EarWork;
 pub use files::{Details, Size};
 pub use heights::{Ladder, Pull};
 pub use knife::{Joint, Keep, Knife};
+pub use lettering::{Lettering, Motif, Recipe, Sketch};
 pub use matching::{MOST_COLORS, Matching};
 pub use objects::{Grab, HELPERS, angles, kind_label};
 pub use painting::{Brush, Easel, Medium, Sight, Tip, Touch, brush_band};
@@ -89,6 +91,7 @@ pub enum Tool {
     Measure,
     Layers,
     Ears,
+    Emboss,
     Cut,
     Combine,
     Simplify,
@@ -132,6 +135,11 @@ pub enum Request {
     PickImport,
     PickProject,
     PickGcode,
+    PickDrawing,
+    /// Begins a text where the user looks.
+    Letter,
+    /// The same with the drawing in this file.
+    Draw(PathBuf),
     Ask(Pending),
     Explain(Details),
     Palette,
@@ -215,6 +223,7 @@ enum Done {
     Saved(PathBuf, u64, Result<Option<PathBuf>, EngineError>),
     Exported(Result<PathBuf, EngineError>),
     Shaped(Shaped),
+    Lettered(lettering::Lettered),
     Checked(PlateId, u64, Vec<Problem>),
     Sliced(PlateId, u64, Result<Sliced, EngineError>),
     Arranged(PlateId, Result<Vec<(InstanceId, DAffine3)>, EngineError>),
@@ -273,6 +282,9 @@ pub struct Workspace {
     pub ladder: Option<Ladder>,
     /// The object that is getting brim ears.
     pub ears: Option<EarWork>,
+    /// The text or drawing being changed.
+    pub lettering: Option<Lettering>,
+    typefaces: lettering::Typefaces,
     /// What the cut tool is about to do.
     pub knife: Option<Knife>,
     pub draft: Option<Draft>,
@@ -326,6 +338,8 @@ impl Workspace {
             knife: None,
             ladder: None,
             ears: None,
+            lettering: None,
+            typefaces: Default::default(),
             draft: None,
             parcels: Vec::new(),
             script_question: None,
@@ -577,7 +591,7 @@ impl Workspace {
 
     /// Jobs worth showing.
     pub fn activity(&self) -> impl Iterator<Item = &crate::jobs::Job> {
-        self.jobs.running().iter().filter(|j| !matches!(j.key, JobKey::Check | JobKey::Keep))
+        self.jobs.running().iter().filter(|j| !matches!(j.key, JobKey::Check | JobKey::Keep | JobKey::Letter))
     }
 
     pub fn stop_job(&mut self, id: u64) {
@@ -614,6 +628,7 @@ impl Workspace {
         self.sync_knife();
         self.sync_ladder();
         self.sync_ears();
+        self.sync_lettering();
         let plate = self.plate;
         let fingerprint = self.fingerprints.1.get(&plate).copied().unwrap_or_default();
         let checked = self.problems.get(&plate).is_some_and(|(f, _)| *f == fingerprint);
@@ -693,6 +708,7 @@ impl Workspace {
                 }
             }
             Done::Shaped(shaped) => self.shaped(shaped),
+            Done::Lettered(lettered) => self.lettered(lettered),
             Done::Recolored(Ok(coloring)) => self.recolored(coloring),
             Done::Kept(state, result) => self.session.kept(state, result),
             Done::Saved(path, state, Ok(backup)) => {
@@ -877,9 +893,10 @@ impl Workspace {
         let job = self.job(self.plate);
         self.jobs.start(JobKey::Orient, "Orienting", move |ctx| {
             let copies = ids.iter().filter_map(|id| job.project.document.instance(*id));
+            let cooling = engine::place::cooling(&job.config);
             let turn = |(object, copy): (&Arc<Object>, &Arc<Instance>)| {
                 let angle = job.number(Some(object), "support_threshold_angle");
-                Ok((copy.id, engine::place::orient(object, copy, angle, ctx)?))
+                Ok((copy.id, engine::place::orient(object, copy, angle, cooling, ctx)?))
             };
             Done::Oriented(copies.map(turn).collect())
         });
@@ -1070,6 +1087,8 @@ impl Workspace {
             C::Scale => self.pick_tool(Tool::Scale),
             C::PlaceOnFace => self.pick_tool(Tool::PlaceOnFace),
             C::Measure => self.pick_tool(Tool::Measure),
+            C::AddText => self.requests.push(Request::Letter),
+            C::AddDrawing => self.requests.push(Request::PickDrawing),
             C::BrimEars => {
                 self.select_something();
                 self.pick_tool(Tool::Ears);

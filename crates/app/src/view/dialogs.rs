@@ -90,8 +90,8 @@ impl Shell {
             label(ui, &format!("Run {} on this computer?", counted(count, "command")), Type::Heading);
             ui.add_space(2.0);
             let text = format!(
-                "They come from {} and would change the finished G-code. A command can do everything that you can, such \
-                 as reading and deleting your files. Run it only if you know what it does.",
+                "This comes from {} and would change the finished G-code. A command can do everything that you can, such \
+                 as reading and deleting your files. Run only what you know.",
                 question.source
             );
             label_color(ui, &text, Type::Body, c.ink_2);

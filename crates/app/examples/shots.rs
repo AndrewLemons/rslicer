@@ -17,7 +17,7 @@ use rslicer_app::state::picking;
 use rslicer_app::state::prefs::{Prefs, ThemeChoice};
 use rslicer_app::state::settings_list::Target;
 use rslicer_app::state::workspace::{
-    Details, Joint, Medium, Pending, Request, Sheet, Sight, Size, Tip, Tool, Touch, Workspace,
+    Details, Joint, Medium, Motif, Pending, Request, Sheet, Sight, Size, Tip, Tool, Touch, Workspace,
 };
 use rslicer_device::{MemorySecretStore, PrinterConfig};
 use rslicer_model::PartKind;
@@ -139,6 +139,40 @@ const SCREENS: &[Screen] = &[
         app.shell.workspace.tick();
         app.shell.workspace.add_ears_at_corners(125.0, 1.0, 8.0);
         app.shell.workspace.remove_ear(0);
+    }),
+    ("text", NORMAL, false, |app| {
+        app.shell.workspace.run(Command::AddCylinder);
+        app.shell.workspace.scale(2.5);
+        closer(app);
+        write(app, "Hello\nrslicer");
+        app.shell.workspace.change_lettering(|recipe| {
+            recipe.how = rslicer_emboss::Emboss { on_surface: true, ..recipe.how };
+        });
+    }),
+    ("text-cut-dark", SMALL, true, |app| {
+        app.shell.workspace.run(Command::AddCube);
+        app.shell.workspace.scale(2.0);
+        closer(app);
+        write(app, "No. 7");
+        app.shell.workspace.change_lettering(|recipe| {
+            recipe.kind = rslicer_model::PartKind::Negative;
+            recipe.how.depth = 2.0;
+        });
+    }),
+    ("drawing", NORMAL, false, |app| {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("badge.svg");
+        let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" width="40mm" height="40mm" viewBox="0 0 40 40">
+            <path fill-rule="evenodd" d="M20 1 25 14 39 15 28 24 32 38 20 30 8 38 12 24 1 15 15 14ZM20 14a6 6 0 1 0 .01 0Z"/>
+            <text>x</text></svg>"#;
+        std::fs::write(&path, svg).unwrap();
+        app.shell.draw(&path);
+    }),
+    ("scripts", NORMAL, false, |app| {
+        model(app);
+        let commands = "python3 ~/scripts/arcs.py --radius 2;/usr/local/bin/upload --quiet";
+        app.shell.workspace.set_setting(&Target::Print, "post_process", Some(commands), None);
+        app.shell.workspace.run(Command::Slice);
     }),
     ("layer-ranges-dark", NORMAL, true, |app| {
         app.shell.workspace.run(Command::AddCylinder);
@@ -469,6 +503,19 @@ fn settle_result(app: &mut App) {
 }
 
 /// Looks at what is on the plate, not at all of it.
+/// Writes on the front of what is selected.
+fn write(app: &mut App, text: &str) {
+    let workspace = &mut app.shell.workspace;
+    workspace.run(Command::SelectAll);
+    let middle = workspace.selection_bounds().center().as_dvec3();
+    workspace.begin_text(Some((middle - glam::DVec3::Y * 500.0, glam::DVec3::Y)));
+    workspace.change_lettering(|recipe| {
+        if let Motif::Text(source) = &mut recipe.motif {
+            source.text = text.into();
+        }
+    });
+}
+
 fn closer(app: &mut App) {
     let w = &mut app.shell.workspace;
     w.run(Command::SelectAll);
@@ -557,6 +604,11 @@ fn main() {
                 std::thread::sleep(Duration::from_millis(20));
                 harness.step();
             }
+        }
+        if *name == "scripts" {
+            let folder = tempfile::tempdir().unwrap();
+            harness.state_mut().shell.workspace.export_gcode(&folder.path().join("a.gcode"));
+            harness.run_steps(5);
         }
         if name.starts_with("speed") || name.starts_with("layers") {
             harness.state_mut().shell.viewport().show_layers([0, 60]);

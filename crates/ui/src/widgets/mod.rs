@@ -23,5 +23,5 @@ pub use select::{Select, SelectItem};
 pub use slider::slider;
 pub use status::{badge, empty_state, notice, progress_bar};
 pub use structure::{Section, TreeRow, TreeRowResponse, hairline, splitter, tabs};
-pub use text::{keys, label, label_color, search_field, secret_field, text_field, truncated};
+pub use text::{keys, label, label_color, search_field, secret_field, text_area, text_field, truncated};
 pub use toggle::{chip, segmented, swatch, switch};

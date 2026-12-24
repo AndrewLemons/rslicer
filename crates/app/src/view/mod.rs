@@ -18,7 +18,7 @@ mod sheets;
 mod top;
 mod viewport;
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use egui::{Id, Key, Modifiers, Rect, Stroke, Ui, vec2};
@@ -45,6 +45,7 @@ pub enum SystemRequest {
     Import,
     SaveProject,
     SaveGcode,
+    Drawing,
     ExportPreset(Scope, usize),
     ImportPresets,
     /// Takes over an installation: one in its usual place, or one the user points at.
@@ -140,6 +141,12 @@ impl Shell {
         for path in paths {
             self.workspace.open(&path, None);
         }
+    }
+
+    /// Makes a drawing solid, on the selected model if there is one.
+    pub fn draw(&mut self, path: &Path) {
+        let sight = self.sight();
+        self.workspace.begin_drawing(path, sight);
     }
 
     /// Asks before unsaved work is lost. Returns true if the window may close now.
@@ -361,6 +368,12 @@ impl Shell {
                 Request::PickImport => self.system.push(SystemRequest::Import),
                 Request::PickProject => self.system.push(SystemRequest::SaveProject),
                 Request::PickGcode => self.system.push(SystemRequest::SaveGcode),
+                Request::PickDrawing => self.system.push(SystemRequest::Drawing),
+                Request::Letter => {
+                    let sight = self.sight();
+                    self.workspace.begin_text(sight);
+                }
+                Request::Draw(path) => self.draw(&path),
                 Request::Explain(details) => self.explaining = Some(details),
                 Request::Ask(pending) => self.confirming = Some(pending),
                 Request::Palette => self.open_palette(""),
@@ -406,22 +419,31 @@ fn floating<R>(ui: &mut Ui, id: Id, rect: Rect, add: impl FnOnce(&mut Ui) -> R) 
     ui.scope_builder(builder, add).inner
 }
 
-/// A floating plate that is as high as what is in it. Knows its height from the frame before.
+/// A floating plate that is as high as what is in it, and scrolls where there is not enough room. Knows its height from the
+/// frame before.
 fn fitted<R>(ui: &mut Ui, id: Id, at: egui::Pos2, width: f32, add: impl FnOnce(&mut Ui) -> R) -> R {
     const MARGIN: f32 = 12.0;
     let known = ui.data(|d| d.get_temp::<f32>(id));
-    let rect = Rect::from_min_size(at, vec2(width, known.unwrap_or(10.0)));
+    let room = (ui.clip_rect().bottom() - at.y - MARGIN).max(120.0);
+    let rect = Rect::from_min_size(at, vec2(width, known.unwrap_or(10.0).min(room)));
     if known.is_none() {
         // Measure first, so that it never shows at the wrong size.
         ui.ctx().request_discard("measuring a floating panel");
     }
     floating(ui, id, rect, |ui| {
-        let inner = Rect::from_min_size(at, vec2(width, f32::INFINITY)).shrink(MARGIN);
-        let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(inner));
-        ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
-        ui.set_width(inner.width());
-        let result = add(&mut ui);
-        let height = (ui.min_rect().height() + 2.0 * MARGIN).ceil();
+        let inner = Rect::from_min_size(at, vec2(width, room)).shrink(MARGIN);
+        // The bar goes in the margin.
+        let mut outer = inner;
+        outer.max.x += MARGIN - 2.0;
+        let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(outer));
+        let output =
+            egui::ScrollArea::vertical().id_salt(id).auto_shrink([false, true]).show(&mut ui, |ui| {
+                ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+                ui.set_width(inner.width());
+                add(ui)
+            });
+        let result = output.inner;
+        let height = (output.content_size.y + 2.0 * MARGIN).ceil();
         if known != Some(height) {
             ui.data_mut(|d| d.insert_temp(id, height));
             ui.ctx().request_repaint();

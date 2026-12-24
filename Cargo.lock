@@ -4199,6 +4199,7 @@ dependencies = [
  "rslicer-arrange",
  "rslicer-config",
  "rslicer-device",
+ "rslicer-emboss",
  "rslicer-engine",
  "rslicer-formats",
  "rslicer-gcode",

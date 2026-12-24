@@ -843,3 +843,134 @@ fn commands_of_files_run_only_after_a_yes() {
     w.export_gcode(&path);
     assert!(is_asked(&w).is_some());
 }
+
+#[test]
+fn texts_are_written_changed_and_cut_into_models() {
+    let mut w = workspace();
+    w.run(Command::AddCube);
+    let (object, bounds) = {
+        let object = &w.document().objects[0];
+        (object.id, w.world_bounds(object.instances.first().unwrap()))
+    };
+    // From the front, at the middle of the cube.
+    let at = bounds.center().as_dvec3() - DVec3::Y * 500.0;
+    w.begin_text(Some((at, DVec3::Y)));
+    settle(&mut w);
+    if w.lettering.as_ref().unwrap().trouble.is_some() {
+        return; // There are no fonts on this computer.
+    }
+    let part = |w: &Workspace| w.document().object(object).unwrap().parts.iter().nth(1).unwrap().clone();
+    assert_eq!((part(&w).name.as_str(), w.selection.part), ("Text", Some(part(&w).id)));
+    let front = |w: &Workspace| {
+        let copy = w.document().object(object).unwrap().instances.first().unwrap();
+        let part = part(w);
+        part.mesh.bounds_transformed(&(w.placement(copy) * part.transform))
+    };
+    let depth = front(&w).size().y;
+    assert!(
+        (depth - 1.0).abs() < 0.1 && (front(&w).max.y - f64::from(bounds.min.y)).abs() < 0.1,
+        "raised by 1 mm"
+    );
+
+    w.change_lettering(|recipe| {
+        let Motif::Text(source) = &mut recipe.motif else { panic!() };
+        source.text = "Left".into();
+        recipe.kind = rslicer_model::PartKind::Negative;
+    });
+    // Leaving at once must not lose what was typed.
+    w.run(Command::Deselect);
+    settle(&mut w);
+    assert!(w.lettering.is_none() && w.tool == Tool::Select);
+    let cut = part(&w);
+    assert_eq!((cut.name.as_str(), cut.kind), ("Left", rslicer_model::PartKind::Negative));
+    assert!((front(&w).min.y - f64::from(bounds.min.y)).abs() < 0.1, "goes inside");
+
+    // Later, from the project.
+    assert!(w.edit_lettering(cut.id));
+    settle(&mut w);
+    let (version, place) = (part(&w).mesh.version(), part(&w).transform);
+    assert_eq!(version, cut.mesh.version(), "opening changes nothing");
+    w.turn_lettering(30.0);
+    settle(&mut w);
+    assert!((w.lettering_angle() - 30.0).abs() < 1e-6 && part(&w).transform != place);
+    w.undo();
+    settle(&mut w);
+    assert!(w.lettering_angle().abs() < 1e-6, "the tool follows");
+    w.undo();
+    w.undo();
+    settle(&mut w);
+    assert_eq!(w.document().object(object).unwrap().parts.len(), 1);
+    assert!(w.lettering.is_none());
+}
+
+#[test]
+fn drawings_become_solid() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("badge.svg");
+    let svg = r#"<svg xmlns="http://www.w3.org/2000/svg" width="20mm" height="10mm" viewBox="0 0 20 10">
+        <rect width="20" height="10"/></svg>"#;
+    std::fs::write(&path, svg).unwrap();
+    let mut w = workspace();
+    w.begin_drawing(&path, None);
+    settle(&mut w);
+    let object = &w.document().objects[0];
+    let size = w.world_bounds(object.instances.first().unwrap()).size();
+    assert!((size - Vec3::new(20.0, 10.0, 1.0)).abs().max_element() < 0.05, "{size}");
+    let record = object.parts.first().unwrap().emboss.clone().unwrap();
+    assert_eq!(record.shape.file.as_ref().unwrap().path, "badge.svg", "no folders of this computer");
+    w.change_lettering(|recipe| {
+        recipe.how.depth = 3.0;
+        recipe.placement *= DAffine3::from_scale(DVec3::new(2.0, 2.0, 1.0));
+    });
+    settle(&mut w);
+    let copy = w.document().objects[0].instances.first().unwrap();
+    let bounds = w.world_bounds(copy);
+    assert!((bounds.size() - Vec3::new(40.0, 20.0, 3.0)).abs().max_element() < 0.05, "{bounds:?}");
+    assert!(bounds.min.z.abs() < 1e-3);
+
+    // It comes back from a file with everything that it takes to change it.
+    let file = folder.path().join("a.3mf");
+    w.save(&file);
+    settle(&mut w);
+    let mut other = workspace();
+    other.open(&file, None);
+    settle(&mut other);
+    let part = other.document().objects[0].parts.first().unwrap().id;
+    assert!(other.edit_lettering(part));
+    settle(&mut other);
+    other.change_lettering(|recipe| recipe.how.depth = 2.0);
+    settle(&mut other);
+    let copy = other.document().objects[0].instances.first().unwrap();
+    assert!((other.world_bounds(copy).size() - Vec3::new(40.0, 20.0, 2.0)).abs().max_element() < 0.05);
+}
+
+#[test]
+fn overhangs_are_turned_towards_the_auxiliary_fan() {
+    // A block that leans to the right at 48°, which needs no support.
+    let corner = |x: f32, y: f32, z: f32| Vec3::new(x + 0.9 * z, y, z);
+    let vertices: Vec<Vec3> = [0.0, 10.0]
+        .into_iter()
+        .flat_map(|z| {
+            [corner(0.0, 0.0, z), corner(40.0, 0.0, z), corner(40.0, 40.0, z), corner(0.0, 40.0, z)]
+        })
+        .collect();
+    let mut triangles = vec![[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7]];
+    for i in 0..4 {
+        let j = (i + 1) % 4;
+        triangles.extend([[i, j, j + 4], [i, j + 4, i + 4]]);
+    }
+    let mesh = rslicer_model::SharedMesh::new(rslicer_mesh::Mesh::new(vertices, triangles).unwrap());
+    let lean = |fan: &str, has_fan: &str| {
+        let mut w = workspace();
+        w.place(vec![Object::new("Leaning", [rslicer_model::Part::new("Leaning", mesh.clone())])], None);
+        w.set_setting(&Target::Printer, "fan_direction", Some(fan), None);
+        w.set_setting(&Target::Printer, "auxiliary_fan", Some(has_fan), None);
+        w.run(Command::Orient);
+        settle(&mut w);
+        w.document().objects[0].instances.first().unwrap().transform.matrix3.x_axis.x
+    };
+    assert!(lean("left", "1") < -0.99, "turned to the left");
+    assert!(lean("both", "1") < -0.99);
+    assert!(lean("right", "1") > 0.99);
+    assert!(lean("undefine", "1") > 0.99 && lean("left", "0") > 0.99, "stays as it is");
+}

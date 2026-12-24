@@ -50,6 +50,7 @@ enum Picked {
     Models(Vec<PathBuf>),
     Project(PathBuf),
     Gcode(PathBuf),
+    Drawing(PathBuf),
     PresetFile(Scope, usize, PathBuf),
     Presets(Vec<PathBuf>),
     Installation(PathBuf),
@@ -165,8 +166,9 @@ impl App {
         // The dialog itself must be created here, on the main thread. Only the waiting happens elsewhere.
         match request {
             SystemRequest::Open => {
-                let all: Vec<&str> = models.into_iter().chain(engine::open::GCODE).collect();
-                let files = dialog.add_filter("Projects, models and G-code", &all).pick_files();
+                let drawings = engine::open::DRAWINGS;
+                let all: Vec<&str> = models.into_iter().chain(engine::open::GCODE).chain(drawings).collect();
+                let files = dialog.add_filter("Projects, models, drawings and G-code", &all).pick_files();
                 std::thread::spawn(move || answer(paths(pollster::block_on(files)).map(Picked::Files)));
             }
             SystemRequest::Import => {
@@ -185,6 +187,12 @@ impl App {
                 let file = dialog.add_filter("G-code", &["gcode"]).set_file_name(name).save_file();
                 std::thread::spawn(move || {
                     answer(pollster::block_on(file).map(|f| Picked::Gcode(f.path().into())))
+                });
+            }
+            SystemRequest::Drawing => {
+                let file = dialog.add_filter("Drawings", &engine::open::DRAWINGS).pick_file();
+                std::thread::spawn(move || {
+                    answer(pollster::block_on(file).map(|f| Picked::Drawing(f.path().into())))
                 });
             }
             SystemRequest::ExportPreset(scope, slot) => {
@@ -320,6 +328,7 @@ impl eframe::App for App {
                 }
                 Picked::Project(path) => self.shell.workspace.save(&path),
                 Picked::Gcode(path) => self.shell.workspace.export_gcode(&path),
+                Picked::Drawing(path) => self.shell.draw(&path),
                 Picked::PresetFile(scope, slot, path) => {
                     self.shell.workspace.export_preset(scope, slot, &path);
                 }

@@ -137,6 +137,10 @@ impl Workspace {
     }
 
     pub(super) fn read(&mut self, origin: Origin, at: Option<Vec2>, only_models: bool) {
+        let extension = origin.path.extension().unwrap_or_default().to_string_lossy().to_lowercase();
+        if engine::open::DRAWINGS.contains(&&*extension) {
+            return self.requests.push(Request::Draw(origin.path));
+        }
         let at = at.and_then(|world| self.plate_under(world));
         let (engine, path) = (self.engine.clone(), origin.path.clone());
         let step = self.prefs.step.options();

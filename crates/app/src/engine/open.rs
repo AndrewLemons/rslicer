@@ -85,6 +85,9 @@ pub fn is_gcode(path: &Path) -> bool {
 }
 
 /// Endings of files that can be opened.
+/// Files with outlines, which become solid.
+pub const DRAWINGS: [&str; 2] = ["svg", "svgz"];
+
 pub fn extensions() -> Vec<&'static str> {
     Format::EXTENSIONS.iter().map(|(extension, _)| *extension).collect()
 }

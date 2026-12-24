@@ -78,6 +78,35 @@ pub fn text_field(
     field(ui, id, name, text, hint, width, CONTROL_HEIGHT, 8, false)
 }
 
+/// A text field for several lines, `rows` high at first.
+pub fn text_area(
+    ui: &mut Ui,
+    id: egui::Id,
+    name: &str,
+    text: &mut String,
+    hint: &str,
+    width: f32,
+    rows: usize,
+) -> Response {
+    let c = colors(ui);
+    let background = ui.painter().add(egui::Shape::Noop);
+    let response = ui.add(
+        TextEdit::multiline(text)
+            .id(id)
+            .hint_text(RichText::new(hint).color(c.ink_3))
+            .font(FontSelection::from(Type::Body.font()))
+            .frame(egui::Frame::new().inner_margin(Margin::symmetric(8, 6)))
+            .desired_width(width)
+            .desired_rows(rows),
+    );
+    response.widget_info(|| WidgetInfo {
+        label: Some(name.into()),
+        ..WidgetInfo::text_edit(true, "", &*text, hint)
+    });
+    outline(ui, &response, background);
+    response
+}
+
 /// A field for a password or key, with a button to see what was typed.
 pub fn secret_field(
     ui: &mut Ui,
@@ -130,6 +159,12 @@ fn field(
         label: Some(name.into()),
         ..WidgetInfo::text_edit(true, "", &*text, hint)
     });
+    outline(ui, &response, background);
+    response
+}
+
+fn outline(ui: &Ui, response: &Response, background: egui::layers::ShapeIdx) {
+    let c = colors(ui);
     let stroke = match (response.has_focus(), response.hovered()) {
         (true, _) => Stroke::new(if focus_visible(ui.ctx()) { 2.0 } else { 1.5 }, c.accent),
         (_, true) => Stroke::new(1.0, c.ink_3),
@@ -138,7 +173,6 @@ fn field(
     let shape =
         egui::epaint::RectShape::new(response.rect, RADIUS, c.raised, stroke, egui::StrokeKind::Inside);
     ui.painter().set(background, shape);
-    response
 }
 
 /// A text field with a magnifier and a clear button.

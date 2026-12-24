@@ -1,7 +1,7 @@
 //! What is being printed: plates, objects and, once sliced, the toolpath legend.
 
 use egui::{Id, Popup, Rect, ScrollArea, Sense, Stroke, StrokeKind, Ui, WidgetInfo, pos2, vec2};
-use rslicer_model::{Object, ObjectId, PartKind, PlateId};
+use rslicer_model::{Object, ObjectId, PartId, PartKind, PlateId};
 use rslicer_render::{ColorMode, Feature, Kind};
 use rslicer_ui::theme::{RADIUS, colors, focus_ring, readable_on};
 use rslicer_ui::{
@@ -34,6 +34,7 @@ enum Ask {
     Filament(usize),
     Part(ObjectId, PartKind, Shape),
     Plate(PlateId),
+    Letter(PartId),
 }
 
 impl Shell {
@@ -284,6 +285,7 @@ impl Shell {
                 Ask::Filament(slot) => self.workspace.set_filament(slot),
                 Ask::Part(object, kind, shape) => self.workspace.add_part(object, kind, shape),
                 Ask::Plate(plate) => self.workspace.move_to_plate(plate),
+                Ask::Letter(part) => _ = self.workspace.edit_lettering(part),
             }
         }
     }
@@ -383,6 +385,11 @@ impl Shell {
                     self.workspace.select_part(part.id);
                 }
                 Popup::context_menu(&row.row).show(|ui| {
+                    if part.emboss.is_some()
+                        && menu_row(ui, Some(Icon::Type), "Change text or drawing", "", true)
+                    {
+                        asked.push(Ask::Letter(part.id));
+                    }
                     if menu_row(ui, Some(Icon::Trash2), "Delete part", "", true) {
                         asked.push(Ask::Command(Command::Delete));
                     }
@@ -428,6 +435,12 @@ impl Shell {
             ui.spacing_mut().item_spacing.y = 0.0;
             if menu_row(ui, Some(Icon::Pencil), "Rename", "", true) {
                 asked.push(Ask::Rename(object.id, object.name.clone()));
+            }
+            if object.parts.len() == 1
+                && let Some(part) = object.parts.first().filter(|part| part.emboss.is_some())
+                && menu_row(ui, Some(Icon::Type), "Change text or drawing", "", true)
+            {
+                asked.push(Ask::Letter(part.id));
             }
             for command in [Command::Duplicate, Command::MakeIndependent, Command::Split, Command::Merge] {
                 if self.workspace.can(command) {

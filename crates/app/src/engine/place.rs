@@ -5,8 +5,8 @@ use std::collections::HashMap;
 use glam::{DAffine3, DMat3, DQuat, DVec2};
 use rslicer_arrange as arrange;
 use rslicer_arrange::orient;
-use rslicer_config::enums::PrintSequence;
-use rslicer_config::{Layers, Lookup, keys, queries};
+use rslicer_config::enums::{FanDirection, PrintSequence};
+use rslicer_config::{DynamicConfig, Layers, Lookup, keys, queries};
 use rslicer_geometry::{AreaOps, MultiPolygon, Point, Polygon};
 use rslicer_mesh::{Mesh, project};
 use rslicer_model::{BuildVolume, Instance, InstanceId, Object, ObjectId, Reach, SequentialClearance};
@@ -107,8 +107,27 @@ fn options(job: &SliceRequest) -> arrange::Options {
     }
 }
 
+/// The side that the air of the auxiliary fan comes from. `None` if the printer has none, or does not say where it is.
+// Orca: OrientJob.cpp::OrientJob::get_orient_mesh
+pub fn cooling(config: &DynamicConfig) -> Option<DVec2> {
+    if !config.get_or_default(keys::AUXILIARY_FAN) {
+        return None;
+    }
+    match config.get_or_default(keys::FAN_DIRECTION) {
+        FanDirection::Undefined => None,
+        FanDirection::Right => Some(DVec2::X),
+        FanDirection::Left | FanDirection::Both => Some(DVec2::NEG_X),
+    }
+}
+
 /// How to turn a copy as it stands so that it prints best.
-pub fn orient(object: &Object, copy: &Instance, angle: f64, ctx: &JobCtx) -> Result<DQuat, EngineError> {
+pub fn orient(
+    object: &Object,
+    copy: &Instance,
+    angle: f64,
+    cooling: Option<DVec2>,
+    ctx: &JobCtx,
+) -> Result<DQuat, EngineError> {
     ctx.progress(0.0, "Orienting");
     let linear = DAffine3::from_mat3(copy.transform.matrix3);
     let solids = object.solids().map(|part| part.mesh.transformed(&(linear * part.transform)));
@@ -117,6 +136,7 @@ pub fn orient(object: &Object, copy: &Instance, angle: f64, ctx: &JobCtx) -> Res
     let mesh = Mesh::merged(&solids).map_err(unusable)?;
     let options = orient::OrientOptions {
         support_angle: if angle > 0.0 { angle } else { 30.0 },
+        cooling,
         ..orient::OrientOptions::default()
     };
     let best = with_monitor(ctx, |monitor| orient::orient(&mesh, None, &options, monitor));

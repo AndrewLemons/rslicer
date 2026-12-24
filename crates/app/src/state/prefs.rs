@@ -91,6 +91,9 @@ pub struct Prefs {
     /// By name of the printer preset.
     pub last_used: BTreeMap<String, LastUsed>,
     pub recent: Vec<PathBuf>,
+    /// What new texts start with: what was last used.
+    pub text: Option<rslicer_emboss::Preset>,
+    pub text_styles: Vec<rslicer_emboss::Preset>,
     /// Fingerprints of commands in settings that the user has allowed to run.
     pub approved_scripts: BTreeSet<String>,
     /// Command id to keys, where they differ from the defaults.
@@ -202,6 +205,8 @@ impl Default for Prefs {
             send_to: String::new(),
             last_used: BTreeMap::new(),
             recent: Vec::new(),
+            text: None,
+            text_styles: Vec::new(),
             approved_scripts: BTreeSet::new(),
             shortcuts: BTreeMap::new(),
             others: BTreeMap::new(),

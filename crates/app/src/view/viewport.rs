@@ -3,6 +3,7 @@
 mod ears;
 mod events;
 mod heights;
+mod lettering;
 mod matching;
 mod measure;
 mod paint;
@@ -30,20 +31,22 @@ use rslicer_ui::{
 };
 
 use super::gpu::{MeshCache, PathCache, SkinCache};
-use super::{Shell, bytes, duration, floating, menu_item, tip};
+use super::{Shell, bytes, duration, floating, menu_item, menu_row, tip};
 use crate::engine::LayerText;
 
 use crate::state::command::Command;
 use crate::state::picking;
 use crate::state::workspace::{Grab, Medium, Tool, Workspace, angles};
 
-pub const SHAPES: [Command; 6] = [
+pub const SHAPES: [Command; 8] = [
     Command::AddCube,
     Command::AddCylinder,
     Command::AddSphere,
     Command::AddCone,
     Command::AddTorus,
     Command::AddDisc,
+    Command::AddText,
+    Command::AddDrawing,
 ];
 
 /// Triangles are shown solid down to this opacity.
@@ -92,6 +95,7 @@ pub struct ViewportPanel {
     ruler: measure::Ruler,
     heights: heights::HeightView,
     ears: ears::EarView,
+    letters: lettering::LetterView,
     /// What is asked about a layer.
     pub(super) asking: Option<events::Asking>,
     uniform: bool,
@@ -185,6 +189,7 @@ impl ViewportPanel {
             ruler: measure::Ruler::default(),
             heights: heights::HeightView::default(),
             ears: ears::EarView::default(),
+            letters: Default::default(),
             asking: None,
             object_band: None,
             uniform: true,
@@ -691,13 +696,16 @@ impl Shell {
         let rect = self.viewport.rect;
         let Some(pointer) = ui.input(|i| i.pointer.interact_pos()) else { return };
         let (shift, command) = ui.input(|i| (i.modifiers.shift, i.modifiers.command));
+        if self.slide(ui, response) {
+            return;
+        }
+        let can_move = matches!(self.workspace.tool, Tool::Select | Tool::Move | Tool::Emboss);
         if response.drag_started_by(PointerButton::Primary) {
             let origin = ui.input(|i| i.pointer.press_origin()).unwrap_or(pointer);
             let hit = self.pick(origin);
             if shift {
                 self.viewport.lasso = Some(origin);
-            } else if let Some(hit) = hit.filter(|_| matches!(self.workspace.tool, Tool::Select | Tool::Move))
-            {
+            } else if let Some(hit) = hit.filter(|_| can_move) {
                 if !self.workspace.selection.copies.contains(&hit.copy) {
                     self.workspace.select([hit.copy], command);
                 }
@@ -749,6 +757,8 @@ impl Shell {
                     self.measure_click(&ui.ctx().clone(), hit.as_ref(), pointer);
                 }
                 (_, Tool::Ears) if !secondary && self.ear_click(pointer) => {}
+                // Clicking what is written on does not end the writing.
+                (Some(hit), Tool::Emboss) if self.workspace.selection.copies.contains(&hit.copy) => {}
                 (Some(hit), _) => {
                     let already = self.workspace.selection.copies.contains(&hit.copy);
                     if !(secondary && already) {
@@ -765,7 +775,10 @@ impl Shell {
             }
         }
         if response.double_clicked() && !self.workspace.selection.is_empty() {
-            self.workspace.run(Command::Frame);
+            let part = self.pick(pointer).map(|hit| hit.part);
+            if !part.is_some_and(|part| self.workspace.edit_lettering(part)) {
+                self.workspace.run(Command::Frame);
+            }
         }
     }
 
@@ -900,6 +913,12 @@ impl Shell {
                     menu_item(ui, &mut self.workspace, command);
                 }
                 return;
+            }
+            if let Some(part) = self.workspace.selected_lettering() {
+                if menu_row(ui, Some(Icon::Type), "Change text or drawing", "", true) {
+                    self.workspace.edit_lettering(part);
+                }
+                ui.separator();
             }
             for command in [Command::Duplicate, Command::Copy, Command::Delete] {
                 menu_item(ui, &mut self.workspace, command);
@@ -1117,6 +1136,9 @@ impl Shell {
                 self.transform_panel(ui, Self::below_switch(rect, beside, width), width);
             }
             Tool::Ears => self.ears_panel(ui, Self::below_switch(rect, beside, ears::WIDTH)),
+            Tool::Emboss => {
+                self.lettering_panel(ui, Self::below_switch(rect, beside, lettering::WIDTH));
+            }
             Tool::Layers => self.heights_panel(ui, Self::below_switch(rect, beside, heights::WIDTH)),
             Tool::Cut => self.knife_panel(ui, Self::below_switch(rect, beside, shaping::WIDTH)),
             Tool::Simplify => self.simplify_panel(ui, Self::below_switch(rect, beside, shaping::WIDTH)),

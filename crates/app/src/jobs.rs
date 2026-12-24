@@ -70,6 +70,8 @@ pub enum JobKey {
     Check,
     Arrange,
     Orient,
+    /// Shapes the text or drawing being changed.
+    Letter,
     /// Changes meshes.
     Shape,
     Slice(u32),

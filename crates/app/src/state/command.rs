@@ -120,6 +120,8 @@ commands! {
         AddCylinder "add-cylinder" "Add cylinder" Cylinder "";
         AddSphere "add-sphere" "Add sphere" Circle "";
         AddCone "add-cone" "Add cone" Cone "";
+        AddText "add-text" "Add text" Type "T";
+        AddDrawing "add-drawing" "Add drawing" Image "";
         AddTorus "add-torus" "Add torus" Torus "";
         AddDisc "add-disc" "Add disc" Target "";
     }

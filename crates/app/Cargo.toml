@@ -22,6 +22,7 @@ rslicer-mesh.workspace = true
 rslicer-model.workspace = true
 rslicer-presets.workspace = true
 rslicer-print.workspace = true
+rslicer-emboss.workspace = true
 rslicer-render.workspace = true
 rslicer-ui.workspace = true
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
