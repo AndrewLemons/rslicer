@@ -484,7 +484,7 @@ impl Selection {
         }
     }
 
-    /// The settings to slice with and to store in projects.
+    /// The settings to slice with and to store in projects, without how to reach a printer.
     ///
     /// Lists still have a value for each nozzle variant that the presets support. The slicer picks those of the
     /// mounted nozzles with [`expand_to_extruders`](rslicer_config::variants::expand_to_extruders).
@@ -493,6 +493,7 @@ impl Selection {
     pub fn full_config(&self) -> DynamicConfig {
         let mut config = self.merge();
         settle(&mut config);
+        config.retain(|id, _| !id.is_connection());
         config
     }
 

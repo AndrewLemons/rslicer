@@ -9,7 +9,7 @@ use std::sync::Arc;
 use rslicer_config::variants::{Table, refresh_from_base, resize_mixed_filaments};
 use rslicer_config::{ConfigFile, DynamicConfig, List, LoadReport, Lookup, OptionId, Value, keys};
 
-use crate::catalog::{Catalog, Entry, Files, Pending, Warning, is_connection};
+use crate::catalog::{Catalog, Entry, Files, Pending, Warning};
 use crate::kind::Kind;
 use crate::pack::PackError;
 use crate::preset::{Origin, Preset, is_identity};
@@ -74,7 +74,7 @@ impl Catalog {
         }
         // Tells what a printer had loaded when the project was saved.
         config.remove(keys::ENABLE_FILAMENT_DYNAMIC_MAP);
-        config.retain(|id, _| !is_connection(id));
+        config.retain(|id, _| !id.is_connection());
 
         let parents = config.get_or_default(keys::INHERITS_GROUP);
         let changed = config.get_or_default(keys::DIFFERENT_SETTINGS_TO_SYSTEM);
@@ -154,7 +154,7 @@ impl Catalog {
         let changed: Vec<_> = changed.split(';').map(str::trim).filter(|key| !key.is_empty()).collect();
         if let Some(parent) = parent.as_ref().filter(|_| !changed.is_empty()) {
             let is_changed = |id: OptionId| changed.contains(&id.key());
-            let options: Vec<_> = config.ids().filter(|id| !is_connection(*id)).collect();
+            let options: Vec<_> = config.ids().filter(|id| !id.is_connection()).collect();
             refresh_from_base(&mut config, &parent.config, options, is_changed, kind.table());
         }
         if let Some(preset) = named.or_else(|| parent.clone()) {

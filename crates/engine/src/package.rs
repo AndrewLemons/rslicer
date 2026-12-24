@@ -20,7 +20,7 @@ use rslicer_config::enums::{
     BedType, ExtruderType, NozzleVolumeType, PrintSequence, PrinterStructure, TimelapseMode,
 };
 use rslicer_config::mixed::MixedFilaments;
-use rslicer_config::{ConfigEnum, DynamicConfig, Lookup, OptionId, keys, queries};
+use rslicer_config::{ConfigEnum, DynamicConfig, Lookup, keys, queries};
 use rslicer_formats::FormatError;
 use rslicer_formats::threemf::{
     Export, LayerFilaments, MixedFilament, Sequence, SliceInfo, SlicedObject, SlicedPlate, UsedFilament,
@@ -30,7 +30,7 @@ use rslicer_geometry::{Aabb, Rect, glam::DVec2};
 use rslicer_mesh::Monitor;
 use rslicer_model::{BuildVolume, Document, InstanceId, PlateId, Thumbnails};
 use rslicer_plan::sequence;
-use rslicer_presets::{Library, is_connection, printer_filament_id};
+use rslicer_presets::{Library, printer_filament_id};
 use rslicer_print::LayerId;
 use serde_json::json;
 
@@ -93,10 +93,6 @@ fn with_export<T>(
     let mut document = document.clone();
     // As the project has them. The G-code says what became of them.
     let mut settings = (*plates.first().ok_or(PackageError::Empty)?.print.facts.settings).clone();
-    let private: Vec<OptionId> = settings.iter().map(|(id, _)| id).filter(|id| is_connection(*id)).collect();
-    private.into_iter().for_each(|id| {
-        settings.remove(id);
-    });
     let count = settings.get(keys::FILAMENT_TYPE).map_or(1, |types| types.len());
     complete_groups(&mut settings, count);
     let mut sliced = Vec::with_capacity(plates.len());

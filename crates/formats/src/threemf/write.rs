@@ -521,7 +521,8 @@ fn add_info<W: Write + Seek>(out: &mut Packer<W>, document: &Document) -> Result
     ] {
         let presets = document.info.presets.iter().filter(|preset| preset.kind == kind);
         for (index, preset) in presets.enumerate() {
-            out.add(&format!("Metadata/{name}_settings_{}.config", index + 1), preset.json.as_bytes())?;
+            let Some(json) = super::without_connections(&preset.json) else { continue };
+            out.add(&format!("Metadata/{name}_settings_{}.config", index + 1), json.as_bytes())?;
         }
     }
     for file in &document.info.files {

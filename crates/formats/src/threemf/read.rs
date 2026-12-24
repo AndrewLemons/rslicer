@@ -822,9 +822,10 @@ impl<'a> Reader<'a> {
             }
             let Some(data) = archive.read(name)? else { continue };
             if let Some(kind) = preset_kind(&lower) {
-                match String::from_utf8(data) {
-                    Ok(json) => info.presets.push(EmbeddedPreset { kind, json: json.into() }),
-                    Err(_) => tracing::warn!(name, "ignoring a damaged preset"),
+                let json = std::str::from_utf8(&data).ok().and_then(super::without_connections);
+                match json {
+                    Some(json) => info.presets.push(EmbeddedPreset { kind, json: json.into() }),
+                    None => tracing::warn!(name, "ignoring a damaged preset"),
                 }
                 continue;
             }

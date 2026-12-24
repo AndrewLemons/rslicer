@@ -132,7 +132,8 @@ impl Loader {
         }
     }
 
-    /// Settles what depends on several options and returns the result.
+    /// Settles what depends on several options and returns the result. How to reach a printer is left out: files travel, and
+    /// neither should the user's passwords travel with them nor should a stranger's file choose where prints go.
     ///
     /// Orca: PrintConfig.cpp::handle_legacy_composite, Config.cpp::ConfigBase::load_from_json
     pub fn finish(mut self) -> (DynamicConfig, LoadReport) {
@@ -142,6 +143,7 @@ impl Loader {
         if self.infill_first {
             self.config.set(keys::IS_INFILL_FIRST, true);
         }
+        self.config.retain(|id, _| !id.is_connection());
         self.update_differences();
         self.normalize_thumbnails();
         variants::normalize_filament_values_to_variants(&mut self.config);

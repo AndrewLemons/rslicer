@@ -25,10 +25,6 @@ pub struct Args {
     /// Override a setting, with the value spelled as in a preset. Can be repeated.
     #[arg(long, value_name = "KEY=VALUE", value_parser = key_value)]
     set: Vec<(String, String)>,
-    /// Run the post-processing scripts of a project, which can do anything on this computer. Those of --process and --set
-    /// need no permission.
-    #[arg(long)]
-    allow_scripts: bool,
 }
 
 fn key_value(text: &str) -> Result<(String, String), String> {
@@ -84,11 +80,8 @@ impl Args {
 }
 
 impl Args {
-    /// Which scripts of the `resolved` settings may run: those that the arguments name, not those that came with a project.
-    pub fn approval(&self, resolved: &DynamicConfig) -> Result<Approval> {
-        if self.allow_scripts {
-            return Ok(Scripts::of(resolved).approve());
-        }
+    /// Which scripts may run without being asked for: those that the arguments name, not those that came with a project.
+    pub fn approval(&self) -> Result<Approval> {
         let mut named = overrides(&self.set)?;
         if let (None, Some(process)) = (named.get(keys::POST_PROCESS), &self.process) {
             named = load(Kind::Process, process)?.config.clone();
@@ -98,6 +91,11 @@ impl Args {
 }
 
 fn overrides(set: &[(String, String)]) -> Result<DynamicConfig> {
+    if let Some((key, _)) =
+        set.iter().find(|(k, _)| OptionId::from_key(k).is_some_and(OptionId::is_connection))
+    {
+        bail!("--set: `{key}` is about the connection to a printer, which files must not contain");
+    }
     let mut loader = Loader::new();
     set.iter().for_each(|(key, value)| loader.add(key, value));
     let (config, report) = loader.finish();
@@ -192,7 +190,7 @@ mod tests {
 
     fn args(set: &[(&str, &str)]) -> Args {
         let set = set.iter().map(|(k, v)| key_value(&format!("{k}={v}")).unwrap()).collect();
-        Args { machine: None, process: None, filament: Vec::new(), set, allow_scripts: false }
+        Args { machine: None, process: None, filament: Vec::new(), set }
     }
 
     #[test]
@@ -221,13 +219,12 @@ mod tests {
         project.set(keys::POST_PROCESS, ["touch evil;".into()].into_iter().collect());
         let is_allowed = |args: &Args| {
             let config = args.resolve(Some(&project)).unwrap();
-            args.approval(&config).unwrap().covers(&Scripts::of(&config))
+            args.approval().unwrap().covers(&Scripts::of(&config))
         };
         assert!(!is_allowed(&args(&[])));
         assert!(!is_allowed(&args(&[("wall_loops", "3")])));
         assert!(is_allowed(&args(&[("post_process", "mine")])));
         assert!(is_allowed(&args(&[("post_process", "")])));
-        assert!(is_allowed(&Args { allow_scripts: true, ..args(&[]) }));
     }
 
     #[test]
@@ -240,6 +237,7 @@ mod tests {
         assert_eq!(error, "--set: there is no setting `wall_lops`");
         assert_eq!(hint.unwrap(), "did you mean `wall_loops`?");
         assert_eq!(fail(args(&[("wall_loops", "many")])).0, "--set: `many` is not a value for `wall_loops`");
+        assert!(fail(args(&[("print_host", "192.0.2.1")])).0.contains("connection to a printer"));
         assert!(fail(args(&[("seam_position", "left")])).1.unwrap().contains("nearest"));
         let unknown = Args { machine: Some("Toaster".into()), ..args(&[]) };
         assert_eq!(fail(unknown).0, "there is no machine preset `Toaster`");

@@ -61,6 +61,10 @@ pub struct Args {
     /// Also write a package with each plate, `plate_1.gcode.3mf` and so on: the file that printers of Bambu Lab take.
     #[arg(long, conflicts_with = "until")]
     package: bool,
+    /// Run the post-processing scripts of a project, which can do anything on this computer. Those of --process and --set
+    /// need no permission.
+    #[arg(long)]
+    allow_scripts: bool,
     /// Stop after a step, without writing anything. For measuring.
     #[arg(long, hide = true, value_parser = step)]
     until: Option<Step>,
@@ -113,8 +117,8 @@ fn missing_room(error: &anyhow::Error) -> Option<f64> {
 fn slice(args: &Args, loaded: &Loaded, started: Instant, as_json: bool) -> Result<()> {
     let Loaded { document, config, .. } = loaded;
     let loaded = started.elapsed();
-    let approval = args.input.settings.approval(config)?;
     let scripts = Scripts::of(config);
+    let approval = if args.allow_scripts { scripts.approve() } else { args.input.settings.approval()? };
     if !approval.covers(&scripts) {
         let error = anyhow!("the project wants to run commands on this computer:{scripts}");
         return Err(hinted(

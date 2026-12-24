@@ -95,13 +95,14 @@ impl ConfigFile {
         Ok((Self { meta, config }, report))
     }
 
-    /// Writes the format of [`from_json`](Self::from_json), which Orca reads as well.
+    /// Writes the format of [`from_json`](Self::from_json), which Orca reads as well. How to reach a printer is left out,
+    /// passwords above all.
     ///
     /// Orca: Config.cpp::ConfigBase::save_to_json
     pub fn to_json(&self) -> String {
         let mut fields = Map::new();
         let mut put = |key: &str, value: Json| fields.insert(key.to_owned(), value);
-        for (id, value) in self.config.iter() {
+        for (id, value) in self.config.iter().filter(|(id, _)| !id.is_connection()) {
             let json = match (text::list_items(value), value) {
                 (Some(items), _) => items.into(),
                 // Orca unescapes strings when it reads them but writes them raw, which costs it all backslashes.
@@ -210,9 +211,10 @@ pub fn from_ini(text: &str) -> (DynamicConfig, LoadReport) {
     loader.finish()
 }
 
-/// Writes the format of [`from_ini`].
+/// Writes the format of [`from_ini`], without how to reach a printer.
 pub fn to_ini(config: &DynamicConfig) -> String {
-    config.iter().map(|(id, value)| format!("{id} = {}\n", text::format_value(value))).collect()
+    let public = config.iter().filter(|(id, _)| !id.is_connection());
+    public.map(|(id, value)| format!("{id} = {}\n", text::format_value(value))).collect()
 }
 
 /// G-code has the volumes that were flushed, next to the factors that are in them already. Slicing again must not apply
@@ -293,7 +295,7 @@ impl<R: BufRead> Lines<R> {
     }
 }
 
-/// Options that stay out of G-code: credentials, addresses, and what only concerns presets, projects or printers.
+/// Options that stay out of G-code, as do all about connections: what only concerns presets, projects or printers.
 // Orca: GCode.cpp::GCode::append_full_config
 const NOT_IN_GCODE: &[OptionId] = &[
     keys::BRIM_EARS.id,
@@ -320,14 +322,6 @@ const NOT_IN_GCODE: &[OptionId] = &[
     keys::SUPPORT_FAST_PURGE_MODE.id,
     keys::TREE_SUPPORT_WITH_INFILL.id,
     keys::FILAMENT_COLOUR_TYPE.id,
-    keys::FLASHFORGE_SERIAL_NUMBER.id,
-    keys::PRINT_HOST.id,
-    keys::PRINT_HOST_WEBUI.id,
-    keys::PRINTHOST_APIKEY.id,
-    keys::PRINTHOST_CAFILE.id,
-    keys::PRINTHOST_PASSWORD.id,
-    keys::PRINTHOST_PORT.id,
-    keys::PRINTHOST_USER.id,
 ];
 
 /// Writes the settings block that [`from_gcode`] reads. IMEX options are only written for IMEX printers.
@@ -341,7 +335,7 @@ pub fn write_gcode_block(config: &DynamicConfig, out: &mut impl Write) -> io::Re
         // Some firmware (Anycubic Kobra) scans the block for "bed_temperature" and shows the formula.
         let is_hidden =
             id.def().group == "imex" && !is_imex || id == keys::BED_TEMPERATURE_FORMULA.id && !is_bambu;
-        if value.is_nil() || is_hidden || NOT_IN_GCODE.contains(&id) {
+        if value.is_nil() || is_hidden || id.is_connection() || NOT_IN_GCODE.contains(&id) {
             continue;
         }
         writeln!(out, "; {id} = {}", text::format_value(value))?;
@@ -352,6 +346,24 @@ pub fn write_gcode_block(config: &DynamicConfig, out: &mut impl Write) -> io::Re
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn files_have_no_connections() {
+        let private: Vec<OptionId> = OptionId::all().filter(|id| id.is_connection()).collect();
+        let mut file = ConfigFile::default();
+        file.config.set(keys::WALL_LOOPS, 4);
+        private.iter().for_each(|id| file.config.set_text(*id, "hunter2").unwrap());
+        assert!(!file.to_json().contains("hunter2") && !to_ini(&file.config).contains("hunter2"));
+        let mut gcode = Vec::new();
+        write_gcode_block(&file.config, &mut gcode).unwrap();
+        assert!(!String::from_utf8(gcode).unwrap().contains("hunter2"));
+
+        let json: Map<String, Json> = private.iter().map(|id| (id.key().into(), "hunter2".into())).collect();
+        let (read, _) = ConfigFile::from_json(&Json::Object(json).to_string()).unwrap();
+        assert_eq!(read.config.iter().count(), 0);
+        let ini: String = private.iter().map(|id| format!("{id} = hunter2\n")).collect();
+        assert_eq!(from_ini(&ini).0.iter().count(), 0);
+    }
 
     #[test]
     fn gcode_does_not_multiply_flush_volumes_twice() {

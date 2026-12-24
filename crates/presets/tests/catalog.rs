@@ -390,6 +390,35 @@ fn reads_what_orca_wrote() {
 }
 
 #[test]
+fn an_installation_keeps_its_passwords() {
+    let orca = tempfile::tempdir().unwrap();
+    let json = format!(
+        r#"{{"name":"Mine","from":"User","inherits":"{VORON}","version":"2.5.4.0","print_host":"192.0.2.1",
+        "printhost_apikey":"hunter2","printhost_password":"hunter2","retraction_length":["1.5"]}}"#
+    );
+    write(&orca.path().join("user/default/machine/Mine.json"), &json);
+    let home = tempfile::tempdir().unwrap();
+    let mut catalog = open(home.path());
+    assert_eq!(catalog.import_installation(orca.path()).unwrap().presets.len(), 1);
+    // Files of earlier versions had them, too.
+    write(&home.path().join("machine/Old.json"), &json.replace("Mine", "Old"));
+    for catalog in [&catalog, &open(home.path())] {
+        let printer = choose(catalog, Kind::Printer, "Mine");
+        assert_eq!(printer.get(keys::PRINT_HOST).unwrap_or_default().as_ref(), "");
+        assert_eq!(printer.get(keys::PRINTHOST_APIKEY).unwrap_or_default().as_ref(), "");
+        let config = catalog.start(printer).unwrap().full_config();
+        assert!(!config.ids().any(|id| id.is_connection()));
+    }
+    let file = fs::read_to_string(home.path().join("machine/Mine.json")).unwrap();
+    assert!(file.contains("1.5") && !file.contains("hunter2") && !file.contains("192.0.2.1"), "{file}");
+    let old = open(home.path());
+    assert_eq!(
+        choose(&old, Kind::Printer, "Old").get(keys::PRINTHOST_PASSWORD).unwrap_or_default().as_ref(),
+        ""
+    );
+}
+
+#[test]
 fn bundles_travel() {
     let folder = tempfile::tempdir().unwrap();
     let mut catalog = open(folder.path());

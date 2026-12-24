@@ -5,7 +5,7 @@ mod common;
 use std::io::Cursor;
 
 use common::*;
-use rslicer_config::{Lookup, keys};
+use rslicer_config::{Lookup, OptionId, keys};
 use rslicer_formats::FormatError;
 use rslicer_formats::threemf::{Export, Options, Package, Program, SliceInfo, SlicedPlate};
 use rslicer_geometry::Aabb;
@@ -636,6 +636,32 @@ fn damaged_files_are_errors() {
     assert!(open(data).is_err());
     let data = edit(&good, MODEL, |text| text.replace("<item objectid=\"2\"", "<item objectid=\"7\""));
     assert!(open(data).is_err());
+}
+
+#[test]
+fn projects_have_no_way_to_a_printer() {
+    let private: Vec<OptionId> = OptionId::all().filter(|id| id.is_connection()).collect();
+    let fields: String = private.iter().map(|id| format!(",\"{id}\":\"hunter2\"")).collect();
+    let preset = format!("{{\"name\":\"Mine\",\"new_option\":[\"kept\"]{fields}}}");
+    let mut document = painted_cube();
+    private.iter().for_each(|id| document.setup.edit().project.set_text(*id, "hunter2").unwrap());
+    document.info.edit().presets = [preset.as_str(), &preset[1..]]
+        .map(|json| EmbeddedPreset { kind: PresetKind::Printer, json: json.into() })
+        .to_vec();
+    let data = write(&document);
+    for (name, content) in unzip(&data) {
+        assert!(!String::from_utf8_lossy(&content).contains("hunter2"), "{name}");
+    }
+
+    // Other programs write such files.
+    const PRESET: &str = "Metadata/machine_settings_1.config";
+    let data = edit(&data, "Metadata/project_settings.config", |text| {
+        text.replacen('{', &format!("{{{},", &fields[1..]), 1)
+    });
+    let project = read(edit(&data, PRESET, |_| preset.clone()));
+    assert!(!project.document.setup.project.ids().any(|id| id.is_connection()));
+    let [preset] = &project.document.info.presets[..] else { panic!("one preset can be read") };
+    assert!(preset.json.contains("kept") && !preset.json.contains("hunter2"), "{}", preset.json);
 }
 
 #[test]

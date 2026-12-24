@@ -6,7 +6,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use rslicer_config::{ConfigFile, List, LoadReport, Lookup, OptionId, keys};
+use rslicer_config::{ConfigFile, List, LoadReport, Lookup, keys};
 use serde::{Deserialize, Serialize};
 
 use crate::bundle::{self, Bundle};
@@ -746,8 +746,8 @@ impl Catalog {
         }
     }
 
-    /// The text of a preset's file. Vendors' presets are written as copies the user could have made. Passwords and
-    /// keys of printers are left out.
+    /// The text of a preset's file. Vendors' presets are written as copies the user could have made. How to reach a
+    /// printer is left out.
     pub fn export(&self, preset: &Arc<Preset>) -> String {
         self.file_of(preset).to_json()
     }
@@ -757,9 +757,7 @@ impl Catalog {
             Some(Entry::Own(stored)) => stored.clone(),
             _ => Stored::new(preset.clone()),
         };
-        let mut file = stored.to_file();
-        file.config.retain(|id, _| !is_secret(id));
-        file
+        stored.to_file()
     }
 }
 
@@ -767,24 +765,6 @@ impl Parents for Catalog {
     fn find_parent(&self, kind: Kind, name: &str) -> Result<Option<Arc<Preset>>, PackError> {
         self.find_for(&Origin::User, kind, name).map(Entry::preset).transpose()
     }
-}
-
-/// How to reach a printer over the network. Projects and shared presets must not contain it.
-///
-/// Orca: Preset.cpp::Preset::load_external_config
-pub fn is_connection(id: OptionId) -> bool {
-    is_secret(id) || [keys::PRINT_HOST.id, keys::PRINT_HOST_WEBUI.id, keys::PRINTHOST_PORT.id].contains(&id)
-}
-
-fn is_secret(id: OptionId) -> bool {
-    [
-        keys::PRINTHOST_APIKEY.id,
-        keys::PRINTHOST_CAFILE.id,
-        keys::PRINTHOST_USER.id,
-        keys::PRINTHOST_PASSWORD.id,
-        keys::FLASHFORGE_SERIAL_NUMBER.id,
-    ]
-    .contains(&id)
 }
 
 /// The full name of a preset that a bundle calls `name`.

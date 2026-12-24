@@ -23,6 +23,10 @@ mod settings;
 mod slice_info;
 mod write;
 
+use std::borrow::Cow;
+
+use rslicer_config::OptionId;
+
 pub use read::{Options, Package, Program, Project};
 pub use slice_info::{
     LayerFilaments, MixedFilament, Sequence, SliceInfo, SlicedObject, UsedFilament, UsedNozzle, Warning,
@@ -60,3 +64,18 @@ const OWN_METADATA: [&str; 6] = [
     "Thumbnail_Middle",
     "Thumbnail_Small",
 ];
+
+/// The JSON of a preset without how to reach a printer, passwords above all. The rest stays as it is, even what this version
+/// does not know. `None` for damaged text that seems to have such settings.
+fn without_connections(json: &str) -> Option<Cow<'_, str>> {
+    let private = || OptionId::all().filter(|id| id.is_connection()).map(OptionId::key);
+    match serde_json::from_str(json) {
+        Ok(serde_json::Value::Object(mut fields)) => {
+            let count = fields.len();
+            fields.retain(|key, _| !private().any(|private| key == private));
+            let is_clean = fields.len() == count;
+            Some(if is_clean { json.into() } else { serde_json::Value::Object(fields).to_string().into() })
+        }
+        _ => (!private().any(|key| json.contains(key))).then(|| json.into()),
+    }
+}
