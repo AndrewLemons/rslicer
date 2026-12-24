@@ -19,6 +19,7 @@ use rslicer_print::{
 use crate::problem::{Problem, Reason};
 use crate::regions::{Overrides, RegionInput, RegionPlan, painted_colors};
 use crate::snapshot::{Object, Snapshot};
+use rslicer_mesh::{Mesh, MeshError};
 use rslicer_model::PartKind;
 
 /// A plate ready for slicing.
@@ -67,6 +68,20 @@ impl PrintObject {
     /// From a part's mesh to the frame it is sliced in.
     pub(crate) fn part_transform(&self, part: usize) -> DAffine3 {
         self.transform * self.object.parts[part].transform
+    }
+
+    /// How far the object is turned around the z axis, in radians.
+    pub(crate) fn rotation(&self) -> f64 {
+        let x = self.transform.matrix3.x_axis;
+        x.y.atan2(x.x)
+    }
+
+    /// All solid parts, in the frame they are sliced in.
+    pub(crate) fn solid_mesh(&self) -> Result<Mesh, MeshError> {
+        let solid = self.object.parts.iter().enumerate().filter(|(_, p)| p.kind == PartKind::Solid);
+        let meshes: Vec<Mesh> =
+            solid.map(|(i, p)| p.mesh.transformed(&self.part_transform(i))).collect::<Result<_, _>>()?;
+        Mesh::merged(&meshes)
     }
 }
 

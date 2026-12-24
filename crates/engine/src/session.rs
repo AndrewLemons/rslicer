@@ -10,7 +10,10 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
 use rayon::prelude::*;
-use rslicer_config::{Step, Steps};
+use rslicer_config::enums::InfillPattern;
+use rslicer_config::{RegionConfig, Step, Steps};
+use rslicer_fill::Model;
+use rslicer_mesh::Mesh;
 use rslicer_print::{CancelToken, Job, ObjectContext, ObjectId, ObjectLayers, SliceError, Warning};
 
 use crate::plate::{Plate, PrintObject};
@@ -319,6 +322,9 @@ impl Run {
             }
             if self.keep == Keep::Nothing {
                 made.layers.release(made.done);
+                if made.done.contains(Step::Infill) {
+                    made.guides = None;
+                }
             }
         }
         Ok(())
@@ -344,9 +350,9 @@ impl Run {
         let missing =
             || SliceError::Step { step, layer: None, reason: "an earlier result is missing".into() };
         let context = made.context.as_ref().ok_or_else(missing)?;
+        let islands = layers.islands.as_deref().ok_or_else(missing)?;
         match step {
             Step::Walls => {
-                let islands = layers.islands.as_deref().ok_or_else(missing)?;
                 let outlines = layers.outlines.as_deref().ok_or_else(missing)?;
                 let (walls, areas, hazards) = rslicer_walls::walls(job, context, islands, outlines)?;
                 layers.walls = Some(Arc::new(walls));
@@ -354,9 +360,44 @@ impl Run {
                 layers.hazards = Some(Arc::new(hazards));
                 Ok(())
             }
+            Step::Shells => {
+                let outlines = layers.outlines.as_deref().ok_or_else(missing)?;
+                let areas = layers.wall_areas.as_deref().ok_or_else(missing)?;
+                let mesh = infill_guide(object, step)?;
+                let model = Model { rotation: object.rotation(), mesh: mesh.as_ref().map(Mesh::view) };
+                let shells = rslicer_fill::shells(job, context, islands, outlines, areas, &model)?;
+                layers.exposed = Some(Arc::new(shells.exposed));
+                layers.fill_surfaces = Some(Arc::new(shells.fill));
+                made.guides = Some(Arc::new(shells.guides));
+                Ok(())
+            }
+            Step::Infill => {
+                let surfaces = layers.fill_surfaces.as_deref().ok_or_else(missing)?;
+                let areas = layers.wall_areas.as_deref().ok_or_else(missing)?;
+                let guides = made.guides.as_deref().ok_or_else(missing)?;
+                let model = Model { rotation: object.rotation(), mesh: None };
+                let fills = rslicer_fill::infill(job, context, islands, surfaces, areas, guides, &model)?;
+                layers.fills = Some(Arc::new(fills));
+                Ok(())
+            }
             _ => Err(unavailable(step)),
         }
     }
+}
+
+/// The model, if an infill pattern follows its surface.
+fn infill_guide(object: &PrintObject, step: Step) -> Result<Option<Mesh>, SliceError> {
+    let follows = |region: &Arc<RegionConfig>| {
+        matches!(
+            region.infill.sparse_infill_pattern,
+            InfillPattern::AdaptiveCubic | InfillPattern::SupportCubic
+        )
+    };
+    if !object.region_configs().iter().any(follows) {
+        return Ok(None);
+    }
+    let mesh = object.solid_mesh();
+    mesh.map(Some).map_err(|error| SliceError::Step { step, layer: None, reason: error.to_string() })
 }
 
 fn unavailable(step: Step) -> SliceError {

@@ -101,6 +101,27 @@ fn only_redoes_what_changed() {
 }
 
 #[test]
+fn fills_what_walls_leave() {
+    let mut object = cube(50.0);
+    object.parts = [Part::new(cuboid(DVec3::ZERO, DVec3::splat(12.0)))].into();
+    let mut snapshot = plate(vec![object]);
+    let session = Session::new(Keep::Nothing);
+    let run = |snapshot: &Snapshot| {
+        let result = session.start(snapshot.clone(), Step::Infill, Arc::new(())).wait().unwrap();
+        let layers = result.objects[0].layers.clone();
+        assert!(layers.wall_areas.is_none(), "nothing needs them any more");
+        layers.fills.unwrap()
+    };
+    let grid = run(&snapshot);
+    assert!(grid.iter().all(|(_, paths)| !paths.is_empty()));
+    let pattern = rslicer_config::enums::InfillPattern::Gyroid;
+    Arc::make_mut(&mut snapshot.config).set(keys::SPARSE_INFILL_PATTERN, pattern);
+    let gyroid = run(&snapshot);
+    assert_ne!(grid.as_slice()[30], gyroid.as_slice()[30]);
+    assert_eq!(grid.as_slice()[0], gyroid.as_slice()[0]);
+}
+
+#[test]
 fn equal_objects_share_results() {
     let log = Arc::new(Log::default());
     let session = Session::new(Keep::Nothing);

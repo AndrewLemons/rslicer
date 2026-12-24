@@ -16,6 +16,7 @@ rslicer-config.workspace = true
 rslicer-print.workspace = true
 rslicer-model.workspace = true
 rslicer-walls.workspace = true
+rslicer-fill.workspace = true
 rslicer-voronoi.workspace = true
 rayon.workspace = true
 thiserror.workspace = true

@@ -1,6 +1,9 @@
 //! Results that are kept, and which of them still hold after a change.
 
+use std::sync::Arc;
+
 use rslicer_config::{Settings, Step, Steps};
+use rslicer_fill::Guides;
 use rslicer_print::{ObjectContext, ObjectLayers, RegionContext, Warning};
 
 use crate::plate::{Plate, PrintObject};
@@ -10,12 +13,14 @@ use crate::snapshot::PartChanges;
 #[derive(Clone, Debug)]
 pub struct Made {
     object: PrintObject,
-    print: std::sync::Arc<rslicer_config::PrintConfig>,
-    tools: std::sync::Arc<rslicer_print::Tools>,
+    print: Arc<rslicer_config::PrintConfig>,
+    tools: Arc<rslicer_print::Tools>,
     pub done: Steps,
     /// There once the object is sliced.
     pub context: Option<ObjectContext>,
     pub layers: ObjectLayers,
+    /// What shells found out for infill.
+    pub guides: Option<Arc<Guides>>,
     pub warnings: Vec<(Step, Warning)>,
 }
 
@@ -28,6 +33,7 @@ impl Made {
             done: Steps::NONE,
             context: None,
             layers: ObjectLayers::default(),
+            guides: None,
             warnings: Vec::new(),
         }
     }
@@ -35,6 +41,9 @@ impl Made {
     /// Moves on to a new version of the object, without the results of `steps`.
     pub fn updated(mut self, steps: Steps, plate: &Plate, object: &PrintObject) -> Self {
         self.layers.invalidate(steps);
+        if steps.contains(Step::Shells) {
+            self.guides = None;
+        }
         self.done = self.done.without(steps);
         self.warnings.retain(|(step, _)| self.done.contains(*step));
         if let Some(context) = &mut self.context {
