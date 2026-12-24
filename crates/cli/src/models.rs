@@ -87,7 +87,7 @@ pub fn tell(path: &Path, problems: &[Problem]) {
     for problem in problems {
         warn(&format!("{name}: {problem}"));
         for detail in problem.details.iter().take(DETAILS) {
-            eprintln!("    {detail}");
+            eprintln!("    {}", crate::visible(&detail.to_string()));
         }
         if problem.details.len() > DETAILS {
             eprintln!("    and more like these");

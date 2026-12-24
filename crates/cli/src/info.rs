@@ -8,7 +8,7 @@ use rslicer_model::Object;
 use serde_json::{Value, json};
 
 use crate::models::{self, Model, Reading};
-use crate::print_json;
+use crate::{print_json, visible};
 
 pub fn run(paths: &[PathBuf], reading: &Reading, as_json: bool) -> Result<()> {
     let mut files = Vec::new();
@@ -73,13 +73,13 @@ fn print(path: &std::path::Path, objects: &[Object], plates: Option<usize>, sett
             Value::Array(names) => names.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", "),
             name => name.as_str().unwrap_or_default().to_owned(),
         };
-        println!("  {kind}: {name}");
+        println!("  {kind}: {}", visible(&name));
     }
     for object in objects {
         let size = object.bounds(&DAffine3::IDENTITY).size();
         println!(
             "  {}: {:.2} × {:.2} × {:.2} mm, {:.2} cm³, {} triangles",
-            object.name,
+            visible(&object.name),
             size.x,
             size.y,
             size.z,
@@ -88,7 +88,7 @@ fn print(path: &std::path::Path, objects: &[Object], plates: Option<usize>, sett
         );
         for part in object.parts.iter() {
             if object.parts.len() > 1 {
-                println!("    {} ({:?})", part.name, part.kind);
+                println!("    {} ({:?})", visible(&part.name), part.kind);
             }
             let open = part.mesh.mesh().stats().open_edges;
             if open > 0 {

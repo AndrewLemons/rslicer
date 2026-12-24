@@ -24,7 +24,7 @@ use serde_json::{Value, json};
 use crate::models::{self, Model, Reading};
 use crate::progress::{self, Bar};
 use crate::settings;
-use crate::{hinted, place, print_json, styled, warn};
+use crate::{hinted, place, print_json, styled, visible, warn};
 
 /// Between the prime tower and objects, in mm: room for brims.
 const TOWER_GAP: f64 = 5.0;
@@ -167,7 +167,7 @@ fn slice(args: &Args, loaded: &Loaded, started: Instant, as_json: bool) -> Resul
                 let (errors, warnings): (Vec<_>, Vec<_>) = problems.iter().partition(|p| p.is_error());
                 warnings.into_iter().for_each(|p| warn(&describe(p, &names)));
                 for error in errors.iter().skip(1) {
-                    eprintln!("{} {}", styled("error:", "1;31"), describe(error, &names));
+                    eprintln!("{} {}", styled("error:", "1;31"), visible(&describe(error, &names)));
                 }
                 let text = errors.first().map(|p| describe(p, &names)).unwrap_or_default();
                 return Err(anyhow!(Failure::Problems(problems)).context(text));

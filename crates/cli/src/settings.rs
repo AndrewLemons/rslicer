@@ -7,7 +7,7 @@ use rslicer_config::{DynamicConfig, LoadReport, Loader, Lookup, OptionId, keys};
 use rslicer_gcode::{Approval, Scripts};
 use rslicer_presets::{Catalog, Kind, Library, Preset, Selection, load_file, settle};
 
-use crate::{hinted, styled};
+use crate::hinted;
 
 // Groups are named after the type, and the one of `slice` has the same name.
 #[derive(clap::Args)]
@@ -143,7 +143,7 @@ fn load(kind: Kind, text: &str) -> Result<Preset> {
 
 /// Settings of a file that were not understood.
 pub fn warn_about(report: &LoadReport, file: &str) {
-    let warn = |text: String| eprintln!("{} {file}: {text}", styled("warning:", "1;33"));
+    let warn = |text: String| crate::warn(&format!("{file}: {text}"));
     for key in &report.unknown {
         warn(format!("unknown setting `{key}`"));
     }

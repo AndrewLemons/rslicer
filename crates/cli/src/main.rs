@@ -98,9 +98,9 @@ fn main() -> ExitCode {
     if cli.json {
         let _ = print_json(&json!({ "error": text, "hint": hint }));
     }
-    eprintln!("{} {text}", styled("error:", "1;31"));
+    eprintln!("{} {}", styled("error:", "1;31"), visible(&text));
     if let Some(hint) = hint {
-        eprintln!("{} {hint}", styled("hint:", "1;36"));
+        eprintln!("{} {}", styled("hint:", "1;36"), visible(hint));
     }
     if is_unprintable { ExitCode::from(NOT_PRINTABLE) } else { ExitCode::FAILURE }
 }
@@ -113,7 +113,16 @@ fn styled(text: &str, code: &str) -> String {
 }
 
 fn warn(text: &str) {
-    eprintln!("{} {text}", styled("warning:", "1;33"));
+    eprintln!("{} {}", styled("warning:", "1;33"), visible(text));
+}
+
+/// Text that may hold names out of a file, which could otherwise command the terminal.
+fn visible(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        if c.is_control() && c != '\n' { out.extend(c.escape_default()) } else { out.push(c) }
+    }
+    out
 }
 
 fn print_json(value: &serde_json::Value) -> anyhow::Result<()> {
@@ -125,6 +134,11 @@ fn print_json(value: &serde_json::Value) -> anyhow::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn names_do_not_command_the_terminal() {
+        assert_eq!(super::visible("a\u{1b}]0;x\u{7}\u{9b}2J\nä"), "a\\u{1b}]0;x\\u{7}\\u{9b}2J\nä");
+    }
+
     #[test]
     fn arguments_do_not_contradict_each_other() {
         <super::Cli as clap::CommandFactory>::command().debug_assert();
