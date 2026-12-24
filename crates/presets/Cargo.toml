@@ -19,9 +19,14 @@ rslicer-config.workspace = true
 brotli = { version = "9", default-features = false, features = ["std"], optional = true }
 brotli-decompressor = { version = "6.2", default-features = false, features = ["std"] }
 color_quant = { version = "1", optional = true }
+md-5 = "0.11"
 png = { version = "0.18", optional = true }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 uuid = { version = "1", features = ["v5"] }
+
+[dev-dependencies]
+tempfile = "3"

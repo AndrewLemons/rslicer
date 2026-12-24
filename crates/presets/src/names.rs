@@ -7,6 +7,11 @@ pub fn alias(name: &str) -> &str {
     name.split_once('@').map_or(name, |(alias, _)| alias.trim_end())
 }
 
+/// The name of a preset without the bundle it is from: `PLA` for `_local/shop/PLA`.
+pub fn bare_name(name: &str) -> &str {
+    name.rsplit_once('/').map_or(name, |(_, bare)| bare)
+}
+
 /// Presets that do not say otherwise once went by their name without the `@`.
 ///
 /// Orca: PresetBundle.cpp::resolve_vendor_preset

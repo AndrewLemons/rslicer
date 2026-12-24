@@ -47,7 +47,8 @@ pub enum Table {
 }
 
 impl Table {
-    fn keys(self) -> (Key<List<i32>>, Key<List<Arc<str>>>) {
+    /// The options that hold the ids and the variants of the slots.
+    pub fn keys(self) -> (Key<List<i32>>, Key<List<Arc<str>>>) {
         match self {
             Self::Printer => (keys::PRINTER_EXTRUDER_ID, keys::PRINTER_EXTRUDER_VARIANT),
             Self::Process => (keys::PRINT_EXTRUDER_ID, keys::PRINT_EXTRUDER_VARIANT),

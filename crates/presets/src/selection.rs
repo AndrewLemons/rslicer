@@ -124,6 +124,12 @@ impl Choice {
         }
     }
 
+    /// Uses another version of the preset, with the edits that still make a difference.
+    pub(crate) fn replace_preset(&mut self, preset: Arc<Preset>) {
+        self.edits.retain(|id, value| preset.config.value(id).is_some_and(|saved| saved != value));
+        self.preset = preset;
+    }
+
     pub fn is_modified(&self) -> bool {
         !self.edits.is_empty()
     }

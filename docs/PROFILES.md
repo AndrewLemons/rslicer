@@ -40,3 +40,26 @@ restores it completely, without the settings that no version of the slicer knows
 
 The format is described in `crates/presets/src/pack/mod.rs`. It is private: no compatibility between versions is needed,
 since the reader and the file are always built together.
+
+## User presets
+
+`Catalog::open` takes a folder with the layout of Orca's `user/default`, and writes files that Orca reads:
+
+```
+<folder>/{machine,filament,process}/<name>.json       changes to the parent preset
+<folder>/{machine,filament,process}/base/<name>.json  presets without a parent
+<folder>/{machine,filament,process}/<name>.info       identity in Orca's cloud; we only keep it
+<folder>/_local/<bundle>/                             imported bundles, with a bundle_metadata.json
+```
+
+Where we differ from Orca on purpose:
+
+- Files that cannot be read are reported and stay. Orca deletes them.
+- Renaming a preset updates the presets that are based on it or name it as compatible.
+- Exports leave out the passwords and keys of printers.
+- Importing a bundle again replaces it as a whole.
+- Presets of a project keep their changes per filament slot. Orca invents a new preset for each changed slot.
+
+`Catalog::import_installation` copies presets and bundles from the data folder of OrcaSlicer or Bambu Studio, and
+`OrcaSettings` reads which printers, filaments and colours were in use. Both only read. To try them:
+`cargo run -p rslicer-presets --example import -- <data folder>`.

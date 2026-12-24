@@ -14,7 +14,8 @@ use crate::library::Library;
 use crate::pack::PackError;
 use crate::preset::{Origin, Preset};
 
-const FILAMENT_LIBRARY: &str = "OrcaFilamentLibrary";
+/// The vendor whose filaments are for all printers.
+pub(crate) const FILAMENT_LIBRARY: &str = "OrcaFilamentLibrary";
 
 /// Deeper chains of parents are loops.
 const MAX_DEPTH: usize = 64;

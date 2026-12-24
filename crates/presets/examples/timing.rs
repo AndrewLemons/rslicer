@@ -3,7 +3,7 @@
 use std::hint::black_box;
 use std::time::Instant;
 
-use rslicer_presets::{Kind, Library};
+use rslicer_presets::{Catalog, Kind, Library, Preset};
 
 /// Memory the process occupies, in KB.
 fn resident() -> u64 {
@@ -26,6 +26,15 @@ fn main() {
     report("first preset of the largest vendor");
     black_box(first.resolve().expect("an intact library"));
     report("again");
+    let catalog = Catalog::new(library);
+    let printer = Preset::from_system(first).expect("an intact library").into();
+    let fit = catalog.fit(&printer);
+    let count = fit.filaments(None).len() + fit.processes().len();
+    report(&format!("list the {count} presets for a printer"));
+    let selection = catalog.start(printer).expect("an intact library");
+    report("start a project");
+    black_box(selection.full_config());
+    report("full config");
     for kind in Kind::ALL {
         let presets: Vec<_> = library.presets(kind).collect();
         for preset in &presets {
