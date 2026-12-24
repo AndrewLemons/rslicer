@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::gcode::{Extrusion, Layer, PURGE, Point, Print, State};
 use crate::raster::{Bitmap, Bounds, RESOLUTION};
-use crate::{cooling, holding};
+use crate::{bridges, cooling, holding};
 
 /// How many of the worst places each row lists.
 const WORST: usize = 5;
@@ -336,6 +336,8 @@ pub fn compare(reference: &Print, candidate: &Print) -> Report {
             sum.merge(part);
         }
     }
+    let [their_spans, our_spans] = [reference, candidate].map(bridges::measure);
+    rows.extend(bridges::span_row(&their_spans, &our_spans, &pairs));
     rows.push(row(
         "Line directions",
         format!("{:.2}% alike", (1.0 - directions.mean()) * 100.0),
