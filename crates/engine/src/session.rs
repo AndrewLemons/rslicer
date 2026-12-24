@@ -16,8 +16,9 @@ use rslicer_fill::Model;
 use rslicer_mesh::Mesh;
 use rslicer_plan::tools::ToolPlan;
 use rslicer_print::{CancelToken, Job, ObjectContext, ObjectId, ObjectLayers, SliceError, Warning};
+use rslicer_support::SupportInput;
 
-use crate::plate::{Plate, PrintObject, has_support};
+use crate::plate::{Plate, PrintObject};
 use crate::print::{Finished, Print, make_adhesion, plan_tools, sequence_input};
 use crate::problem::Problem;
 use crate::slice::{self, Sliced};
@@ -234,7 +235,7 @@ impl Run {
             .iter()
             .enumerate()
             .map(|(i, object)| {
-                let twin = leaders.iter().position(|l| plate.objects[*l].is_twin(object));
+                let twin = leaders.iter().position(|l| plate.objects[*l].is_twin(object, &plate.print));
                 twin.unwrap_or_else(|| {
                     leaders.push(i);
                     leaders.len() - 1
@@ -462,12 +463,22 @@ impl Run {
                 layers.fills = Some(Arc::new(fills));
                 Ok(())
             }
-            // TODO: fill the areas of `rslicer_support::plan` once it makes toolpaths, after `slice::support_marks`.
-            Step::Support if !has_support(&object.config) => {
-                layers.support = Some(Arc::default());
+            Step::Support => {
+                let outlines = layers.outlines.as_deref().ok_or_else(missing)?;
+                let marks = slice::support_marks(job, context, object)?;
+                let room = object.room_for_branches(&plate.print);
+                let input = SupportInput {
+                    islands,
+                    outlines,
+                    enforcers: &marks.enforcers,
+                    blockers: &marks.blockers,
+                    enforced_points: &marks.enforced_points,
+                    bed: room.as_ref(),
+                };
+                layers.support = Some(Arc::new(rslicer_support::support(job, context, &input)?));
                 Ok(())
             }
-            _ => Err(unavailable(step)),
+            _ => unreachable!("this step is for the whole plate"),
         }
     }
 }
@@ -485,10 +496,6 @@ fn infill_guide(object: &PrintObject, step: Step) -> Result<Option<Mesh>, SliceE
     }
     let mesh = object.solid_mesh();
     mesh.map(Some).map_err(|error| SliceError::Step { step, layer: None, reason: error.to_string() })
-}
-
-fn unavailable(step: Step) -> SliceError {
-    SliceError::Step { step, layer: None, reason: "this step is not part of rslicer yet".into() }
 }
 
 fn of_object(warning: &Warning, id: ObjectId) -> Warning {

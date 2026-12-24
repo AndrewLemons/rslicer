@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use rslicer_config::{Settings, Step, Steps};
+use rslicer_config::{PrintConfig, Settings, Step, Steps};
 use rslicer_fill::Guides;
 use rslicer_print::{ObjectContext, ObjectLayers, RegionContext, Warning};
 
@@ -13,7 +13,7 @@ use crate::snapshot::PartChanges;
 #[derive(Clone, Debug)]
 pub struct Made {
     object: PrintObject,
-    print: Arc<rslicer_config::PrintConfig>,
+    print: Arc<PrintConfig>,
     tools: Arc<rslicer_print::Tools>,
     pub done: Steps,
     /// There once the object is sliced.
@@ -78,6 +78,9 @@ pub fn steps_to_run(old: &Made, plate: &Plate, new: &PrintObject) -> Steps {
     for (a, b) in was.regions.regions.iter().zip(&new.regions.regions) {
         steps |= b.steps_to_run(a);
     }
+    if was.room_for_branches(&old.print) != new.room_for_branches(&plate.print) {
+        steps |= Step::Support.affected();
+    }
     for (a, b) in was.object.parts.iter().zip(&*new.object.parts) {
         let changes = PartChanges::between(a, b);
         if changes.shape {
@@ -99,13 +102,14 @@ impl PrintObject {
     }
 
     /// Whether slicing both gives the same.
-    pub(crate) fn is_twin(&self, other: &Self) -> bool {
+    pub(crate) fn is_twin(&self, other: &Self, print: &PrintConfig) -> bool {
         self.transform == other.transform
             && self.config == other.config
             && self.plan == other.plan
             && self.slicing == other.slicing
             && self.regions.same_structure(&other.regions)
             && self.region_configs() == other.region_configs()
+            && self.room_for_branches(print) == other.room_for_branches(print)
             && self.object.parts.len() == other.object.parts.len()
             && self
                 .object

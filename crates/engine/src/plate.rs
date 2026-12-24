@@ -3,14 +3,14 @@
 use std::collections::BTreeSet;
 use std::sync::Arc;
 
+use rslicer_config::enums::{BrimType, SupportType};
 use rslicer_config::mixed::MixedFilaments;
-use rslicer_config::{Defaults, enums::BrimType};
 use rslicer_config::{
-    DynamicConfig, Layers, Lookup, ObjectConfig, PrintConfig, RegionConfig, Settings, keys, normalize,
-    variants,
+    Defaults, DynamicConfig, Layers, Lookup, ObjectConfig, PrintConfig, RegionConfig, Settings, keys,
+    normalize, variants,
 };
 use rslicer_geometry::glam::{DAffine3, DMat3, DVec2, DVec3};
-use rslicer_geometry::{Aabb, Point, Polygon, Vector, convex_hull};
+use rslicer_geometry::{Aabb, AreaOps, MultiPolygon, Point, Polygon, UNITS_PER_MM, Vector, convex_hull};
 use rslicer_print::{
     FilamentId, HeightProfile, HeightRange, LayerPlan, ObjectId, PlanOptions, SlicingParams, Tools,
     region_filaments,
@@ -92,6 +92,29 @@ impl PrintObject {
             }
         }
         (convex_hull(points), bounds)
+    }
+
+    /// Where the branches of support are above the bed for all copies, in the frame the object is sliced in. `None` if
+    /// they cannot get to the edge of the bed, so that moving the object does not change its support.
+    pub(crate) fn room_for_branches(&self, print: &PrintConfig) -> Option<MultiPolygon> {
+        let support = &self.config.support;
+        let is_tree = matches!(support.support_type, SupportType::TreeAuto | SupportType::TreeManual);
+        let bed: Polygon = print.bed.printable_area.iter().map(|p| Point::from_mm(*p)).collect();
+        if !support.enable_support || !is_tree || bed.len() < 3 {
+            return None;
+        }
+        let (hull, bounds) = self.hull_from_above();
+        // Branches lean by 45° at most over a long way.
+        let reach = hull.offset(bounds.max.z * UNITS_PER_MM);
+        let place = |copy: &Point| {
+            let mut own = bed.merged();
+            own.translate(-copy.to_vector());
+            own
+        };
+        let beds: Vec<MultiPolygon> = self.copies.iter().map(place).collect();
+        let mut near = beds.iter().filter(|bed| !reach.difference(*bed).is_empty());
+        let first = near.next()?.clone();
+        Some(near.fold(first, |room, bed| room.intersection(bed)))
     }
 
     /// How far the object is turned around the z axis, in radians.
