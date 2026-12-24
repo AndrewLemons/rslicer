@@ -45,6 +45,9 @@ pub fn stitch(mut lines: Vec<Bead>, reach: f64) -> Vec<Bead> {
                 let bias = if chain.odd { TEN_MICRONS } else { -TEN_MICRONS };
                 let next = ends
                     .within(from)
+                    // What touches the other end of a short chain belongs there. Reaching for it from here would
+                    // double back.
+                    .filter(|(p, _)| p.distance(chain.points[0]) >= TEN_MICRONS)
                     .filter(|&(_, &(i, at_end))| {
                         !used[i] && lines[i].odd == chain.odd && (chain.odd || at_end == backwards)
                     })
@@ -245,6 +248,14 @@ mod tests {
         assert_eq!(joined.len(), 1);
         assert!(joined[0].closed && joined[0].points.len() == 6);
         assert_eq!(joined[0].points[0], joined[0].points[5]);
+    }
+
+    #[test]
+    fn short_pieces_are_continued_where_they_touch() {
+        let pieces = vec![line(&[(0, 0), (0, 9000)], true), line(&[(0, 0), (0, -90_000)], true)];
+        let lines = stitch(pieces, 10_000.0);
+        assert_eq!(lines.len(), 1);
+        assert_eq!(lines[0].length(), 99_000.0);
     }
 
     #[test]
