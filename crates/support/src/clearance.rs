@@ -22,6 +22,8 @@ pub struct Clearance<'a> {
     /// Islands with little stability of their own.
     tips: Vec<MultiPolygon>,
     gap_xy: f64,
+    /// Gaps in Z, to the object above and below.
+    gaps: [f64; 2],
     beside: Vec<OnceLock<MultiPolygon>>,
     above: Vec<OnceLock<MultiPolygon>>,
     bridges: Vec<OnceLock<MultiPolygon>>,
@@ -39,11 +41,17 @@ impl<'a> Clearance<'a> {
             input,
             tips: tips.iter().map(|tips| tips.iter().map(|t| t.area.as_ref()).collect()).collect(),
             gap_xy,
+            gaps: [object.slicing.support_top.gap, object.slicing.support_bottom.gap],
             beside: lazy(),
             above: lazy(),
             bridges: lazy(),
             thread: thick.then(|| thread(object)),
         }
+    }
+
+    /// For support that is shaped by the object already, and only has to be cut where that is too close in Z.
+    pub fn below_only(self) -> Self {
+        Self { gap_xy: 0.0, gaps: [0.0, self.gaps[1]], ..self }
     }
 
     fn beside(&self, layer: usize) -> &MultiPolygon {
@@ -75,17 +83,16 @@ impl<'a> Clearance<'a> {
     /// Cuts the object out of `slabs`, with the Z gaps of support above and below.
     // Orca: SupportMaterial.cpp::PrintObjectSupportMaterial::trim_support_layers_by_object
     pub fn trim(&self, slabs: &mut [Slab]) {
-        let slicing = &self.object.slicing;
         let layers = self.object.plan.layers();
-        let lowest = slicing.raft.map_or(0.0, |r| r.contact_top) + EPSILON_MM;
+        let lowest = self.object.slicing.raft.map_or(0.0, |r| r.contact_top) + EPSILON_MM;
         slabs.par_iter_mut().filter(|s| !s.area.is_empty() && s.print_z >= lowest).for_each(|slab| {
             let overlaps = |z: f64, height: f64| {
                 (slab.print_z - z).abs() < EPSILON_MM
                     || slab.print_z < z && slab.print_z > z - height
                     || slab.print_z > z && slab.bottom_z < z - EPSILON_MM
             };
-            let lowest = slab.line_bottom() - slicing.support_bottom.gap + EPSILON_MM;
-            let highest = slab.print_z + slicing.support_top.gap - EPSILON_MM;
+            let lowest = slab.line_bottom() - self.gaps[1] + EPSILON_MM;
+            let highest = slab.print_z + self.gaps[0] - EPSILON_MM;
             let mut in_the_way = Vec::new();
             let mut i = layers.partition_point(|l| l.print_z < lowest);
             while let Some(layer) = layers.get(i).filter(|l| l.bottom_z() <= highest) {

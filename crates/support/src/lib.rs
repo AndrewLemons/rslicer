@@ -21,6 +21,7 @@ mod overhang;
 mod params;
 mod raft;
 mod stack;
+mod tree;
 mod util;
 
 pub use input::SupportInput;
@@ -31,5 +32,9 @@ use rslicer_print::{Job, ObjectContext, SliceError};
 /// The areas of all support, before they are filled with lines.
 pub fn plan(job: &Job, object: &ObjectContext, input: &SupportInput) -> Result<Stack, SliceError> {
     let params = params::Params::new(object)?;
+    let support = &object.config.support;
+    if support.enable_support && params::is_tree(support.support_type) {
+        return tree::generate(job, object, input, &params);
+    }
     normal::generate(job, object, input, &params)
 }

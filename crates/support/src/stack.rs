@@ -7,10 +7,19 @@ pub enum Kind {
     /// Stands on the object.
     BottomContact,
     BottomInterface,
+    /// Filled columns.
     Base,
+    /// Hollow, walls only.
+    Branch,
+    /// A branch that leans so far that one wall would not hold it.
+    LeaningBranch,
     /// As dense as the interface but of the base's filament, so that the two hold together.
     BaseInterface,
     TopInterface,
+    /// The lowest layer of interface on branches, which has to span the gaps between them.
+    InterfaceDeck,
+    /// The same, of the base's filament.
+    BaseInterfaceDeck,
     /// Carries the object.
     TopContact,
 }

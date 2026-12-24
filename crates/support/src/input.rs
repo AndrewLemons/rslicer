@@ -1,4 +1,4 @@
-use rslicer_geometry::{MultiPolygon, Point};
+use rslicer_geometry::{MultiPolygon, Point, Vector};
 use rslicer_print::{IslandLayer, LayerId, Layered, RegionAreas};
 
 /// What the Support step reads, besides the job and the [`ObjectContext`](rslicer_print::ObjectContext).
@@ -13,8 +13,9 @@ pub struct SupportInput<'a> {
     pub enforcers: &'a [MultiPolygon],
     /// Areas not to support, likewise.
     pub blockers: &'a [MultiPolygon],
-    /// Points on painted vertical faces, which have no area on any layer. Trees grow tips there.
-    pub enforced_points: &'a [Vec<Point>],
+    /// Points on painted vertical faces, which have no area on any layer, and the direction the faces look. Trees grow
+    /// tips there.
+    pub enforced_points: &'a [Vec<(Point, Vector)>],
     /// Where the printer can print, in the object's coordinates. Trees stay inside.
     pub bed: Option<&'a MultiPolygon>,
 }

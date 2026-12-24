@@ -1,13 +1,13 @@
 //! Compares the steps of this crate with the stage dumps of the reference. See `tools/oracle/README.md`.
 //!
-//! `cargo run --profile fast -p rslicer-support --example parity -- areas support-grid raft`
+//! `cargo run --profile fast -p rslicer-support --example support-parity -- areas support-grid raft`
 
 use std::path::Path;
 use std::sync::Arc;
 use std::time::Instant;
 
 use anyhow::{Context as _, Result};
-use rslicer_geometry::{AreaOps, MultiPolygon};
+use rslicer_geometry::{AreaOps, MultiPolygon, Rect};
 use rslicer_print::{CancelToken, Job};
 use rslicer_support::SupportInput;
 
@@ -65,6 +65,29 @@ fn input(case: &Case) -> SupportInput<'_> {
 
 const MM2: f64 = 1e10;
 
+/// Draws areas over each other, for looking at what differs: ours red, theirs blue, the object grey.
+fn draw(path: &str, layers: [&MultiPolygon; 3]) -> Result<()> {
+    use std::fmt::Write as _;
+    let bounds = layers.iter().filter(|a| !a.is_empty()).fold(Rect::EMPTY, |r, a| r.union(a.bounds()));
+    let (min, size) = (bounds.min.to_mm(), bounds.size().as_f64() / 1e5);
+    let mut out = format!(
+        "<svg xmlns='http://www.w3.org/2000/svg' viewBox='{} {} {} {}' width='1000'>",
+        min.x, min.y, size.x, size.y
+    );
+    for (area, style) in layers.iter().zip(["#bbb", "#f008", "#00f8"]) {
+        let mut d = String::new();
+        for ring in area.rings() {
+            for (i, p) in ring.iter().enumerate() {
+                write!(d, "{}{:.3} {:.3}", if i == 0 { 'M' } else { 'L' }, p.to_mm().x, p.to_mm().y)?;
+            }
+            d.push('Z');
+        }
+        write!(out, "<path d='{d}' fill='{style}' fill-rule='evenodd'/>")?;
+    }
+    std::fs::write(path, out + "</svg>")?;
+    Ok(())
+}
+
 /// Layer heights, area and the area that differs.
 fn areas(name: &str, case: &Case) -> Result<()> {
     let start = Instant::now();
@@ -75,19 +98,26 @@ fn areas(name: &str, case: &Case) -> Result<()> {
         .into_iter()
         .map(|l| (l.print_z, l.height, l.slabs.iter().map(|s| &s.area).collect::<Vec<_>>().merged()))
         .collect();
-    let theirs = &case.support;
+    let theirs: Vec<&dump::Layer> = case.support.iter().filter(|l| !l.islands.is_empty()).collect();
     println!("{name}: {} layers, {} in the reference, {time:.1?}", ours.len(), theirs.len());
-    let (mut total, mut own, mut wrong, mut worst) = (0.0, 0.0, 0.0, Vec::new());
+    let (mut total, mut wrong, mut worst) = (0.0, 0.0, Vec::new());
+    let nothing = MultiPolygon::new();
     for (i, layer) in theirs.iter().enumerate() {
-        total += layer.islands.area() / MM2;
-        let Some((z, height, area)) = ours.iter().find(|l| (l.0 - layer.z).abs() < 2e-4) else {
+        // Layers can be at other heights. Then take what is there.
+        let middle = layer.z - layer.height / 2.0;
+        let near = ours.iter().find(|l| (l.0 - layer.z).abs() < 2e-4);
+        let near = near.or_else(|| ours.iter().find(|l| l.0 > middle && l.0 - l.1 <= middle));
+        let (z, height, area) = near.map_or((0.0, 0.0, &nothing), |l| (l.0, l.1, &l.2));
+        if (z - layer.z).abs() > 2e-4 {
             println!("  no layer at {:.4}", layer.z);
-            continue;
-        };
-        if (height - layer.height).abs() > 2e-4 {
+        } else if (height - layer.height).abs() > 2e-4 {
             println!("  height {height:.4} at {z:.4}, {:.4} in the reference", layer.height);
         }
         if std::env::var("LAYER").is_ok_and(|l| l == i.to_string()) {
+            let object = case.object.plan.layers().partition_point(|l| l.print_z < layer.z - 1e-3);
+            if let Ok(path) = std::env::var("SVG") {
+                draw(&path, [case.islands.as_slice()[object].areas(), area, &layer.islands])?;
+            }
             for (what, pieces) in
                 [("only here", area.difference(&layer.islands)), ("missing", layer.islands.difference(area))]
             {
@@ -103,16 +133,17 @@ fn areas(name: &str, case: &Case) -> Result<()> {
             }
         }
         let off = area.xor(&layer.islands).area() / MM2;
-        own += area.area() / MM2;
-        wrong += off;
+        total += layer.islands.area() / MM2 * layer.height;
+        wrong += off * layer.height;
         worst.push((off, i, area.area() / MM2, layer.islands.area() / MM2));
     }
     for (z, height, _) in ours.iter().filter(|l| theirs.iter().all(|t| (t.z - l.0).abs() >= 2e-4)) {
         println!("  extra layer at {z:.4}, height {height:.4}");
     }
+    let own: f64 = ours.iter().map(|l| l.2.area() / MM2 * l.1).sum();
     worst.sort_by(|a, b| b.0.total_cmp(&a.0));
     println!(
-        "  area {own:.1} mm², {total:.1} in the reference, {:.2}% differs",
+        "  volume {own:.1} mm³, {total:.1} in the reference, {:.2}% differs",
         100.0 * wrong / total.max(1e-9)
     );
     for (off, i, own, their) in worst.iter().take(5).filter(|w| w.0 > 0.05) {

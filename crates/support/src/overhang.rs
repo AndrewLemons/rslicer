@@ -13,7 +13,7 @@ use rslicer_geometry::{
 use rslicer_print::{FlowRole, Job, LayerId, ObjectContext, RegionId, SliceError};
 
 use crate::SupportInput;
-use crate::bridges::bridged;
+use crate::bridges::{Lines, bridged};
 use crate::params::is_tree;
 use crate::util::{SQUARE, add, cut, tilt};
 
@@ -63,8 +63,10 @@ struct Measure {
     width: f64,
     /// Tangent of the angle above which overhangs hold themselves. `None` to go by the overlap of outer walls.
     slope: Option<f64>,
-    /// For each region: width of the outer wall, how far it may reach over the layer below, spacing of bridging lines.
+    /// For each region: width of the outer wall, how far it may reach over the layer below, width of bridging lines.
     regions: Vec<(f64, f64, f64)>,
+    walls: usize,
+    wall_spacing: f64,
     enforced_layers: usize,
     /// Bridges up to this length stay without support.
     bridge: f64,
@@ -93,6 +95,9 @@ impl Measure {
                 Ok((width, width - overlap, bridge.width().max(bridge.spacing())))
             })
             .collect::<Result<Vec<_>, SliceError>>()?;
+        let region = RegionId(0);
+        let walls = usize::try_from(object.region(region).walls.wall_loops).unwrap_or(0);
+        let wall_spacing = object.flow(region, FlowRole::InnerWall, layer)?.spacing();
         let nozzle = object.tools.nozzle(object.tools.filament(support.support_interface_filament)).diameter;
         let line_width = object.config.slicing.line_width;
         Ok(Self {
@@ -101,6 +106,8 @@ impl Measure {
             width: FlowRole::Support.resolve_width(line_width, line_width, nozzle),
             slope: slope.map(|a: f64| a.min(89.0).to_radians().tan()),
             regions,
+            walls,
+            wall_spacing,
             enforced_layers: usize::try_from(support.enforce_support_layers).unwrap_or(0),
             bridge: match support.max_bridge_length {
                 _ if support.bridge_no_support && !tree => f64::INFINITY,
@@ -109,6 +116,17 @@ impl Measure {
             },
             tilt: tilt(&object.print),
         })
+    }
+
+    fn bridge_lines(&self, region: usize) -> Lines {
+        let (wall, _, width) = self.regions[region];
+        Lines {
+            width,
+            longest: self.bridge,
+            walls: self.walls,
+            first_wall: wall / 2.0,
+            spacing: self.wall_spacing,
+        }
     }
 
     /// How far, in units, a region may reach over a layer of `height` mm.
@@ -246,7 +264,7 @@ fn normal_overhangs(
         if area.is_empty() {
             continue;
         }
-        let (width, _, bridge_spacing) = measure.regions[region.index()];
+        let (width, ..) = measure.regions[region.index()];
         let width = mm_to_units_f64(width);
         let everything = layer < measure.enforced_layers;
         let reach = if everything { 0.0 } else { measure.reach(region.index(), height) };
@@ -278,7 +296,7 @@ fn normal_overhangs(
             continue;
         }
         if measure.bridge > 0.0 {
-            cut(&mut areas, &bridged(&area, lower, bridge_spacing, measure.bridge).snug());
+            cut(&mut areas, &bridged(&area, lower, measure.bridge_lines(region.index())).snug());
         }
         if areas.offset(-0.1 * width).is_empty() {
             continue;
@@ -421,7 +439,7 @@ fn extend_tips<'a>(
 }
 
 /// Drops overhangs that stay small over all layers they span, unless they are tips or cantilevers.
-// Orca: SupportMaterial.cpp::OverhangCluster
+// Orca: SupportMaterial.cpp::OverhangCluster, the same in TreeSupport.cpp::TreeSupport::detect_overhangs
 fn drop_small(measure: &Measure, layers: &mut [Overhangs]) {
     struct Part {
         layer: usize,
@@ -432,6 +450,8 @@ fn drop_small(measure: &Measure, layers: &mut [Overhangs]) {
     struct Group {
         members: Vec<usize>,
         highest: usize,
+        /// First member on the highest layer, and on the one below.
+        latest: [usize; 2],
         bounds: Rect,
     }
     let width = mm_to_units_f64(measure.width);
@@ -446,7 +466,8 @@ fn drop_small(measure: &Measure, layers: &mut [Overhangs]) {
             found.areas.iter().enumerate().map(part).collect()
         })
         .collect();
-    // An overhang joins the first group it is next to, seen from above, if that has something on the layer below.
+    // An overhang joins the first group it is next to, seen from above, if that has something on the layer below. For
+    // trees, it has to be next to just that.
     let all: Vec<Part> = parts.into_iter().flatten().collect();
     let mut groups: Vec<Group> = Vec::new();
     let mut active: Vec<usize> = Vec::new();
@@ -459,23 +480,40 @@ fn drop_small(measure: &Measure, layers: &mut [Overhangs]) {
         // The latest members are the most likely to be close.
         let is_near = |g: &&usize| {
             let group = &groups[**g];
+            if measure.tree {
+                return part.bounds.intersects(group.bounds)
+                    && group.latest.iter().map(|&i| &all[i]).any(|below| {
+                        let area = layers[below.layer].areas.get(below.index).expect("parts point at areas");
+                        below.layer + 1 == part.layer && part.grown.overlaps(&area)
+                    });
+            }
             group.bounds.intersects(part.bounds) && group.members.iter().rev().any(meets)
         };
         if let Some(&g) = active.iter().find(is_near) {
             let group = &mut groups[g];
             group.members.push(i);
+            if group.highest < part.layer {
+                group.latest = [i, group.latest[0]];
+            }
             group.highest = part.layer;
             group.bounds = group.bounds.union(part.bounds);
         } else {
             active.push(groups.len());
-            groups.push(Group { members: vec![i], highest: part.layer, bounds: part.bounds });
+            groups.push(Group { members: vec![i], highest: part.layer, latest: [i; 2], bounds: part.bounds });
         }
     }
     let is_small = |group: &&Group| {
         let members = &group.members;
         let grown: Vec<&MultiPolygon> = members.iter().map(|&i| &all[i].grown).collect();
         // Large overhangs are common, and their outer bounds tell without looking at the shape.
-        let merged = grown.merged();
+        let merged = if measure.tree {
+            // Only what joins a group is grown, so an overhang alone has to be large enough by itself.
+            let first = &all[members[0]];
+            let own = layers[first.layer].areas.get(first.index).expect("parts point at areas");
+            grown[1..].iter().flat_map(|a| a.iter()).chain([own]).collect::<Vec<_>>().merged()
+        } else {
+            grown.merged()
+        };
         let core = merged.offset(-width).bounds().size().as_f64();
         if core.x >= 2.0 * width && core.y >= 2.0 * width {
             return false;
@@ -530,8 +568,7 @@ fn finish_tree(
     }
     let Some(lower) = lower else { return };
     if measure.bridge > 0.0 && !found.areas.is_empty() {
-        let spacing = measure.regions[RegionId(0).index()].2;
-        cut(&mut found.areas, &bridged(islands, input.island(layer - 1), spacing, measure.bridge).snug());
+        cut(&mut found.areas, &bridged(islands, input.island(layer - 1), measure.bridge_lines(0)).snug());
     }
     if let Some(enforcer) = input.enforcer(layer) {
         let enforced = islands.difference(lower).intersection(enforcer);

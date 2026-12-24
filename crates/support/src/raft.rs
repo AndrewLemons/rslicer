@@ -78,11 +78,7 @@ pub fn add_raft(stack: &mut Stack, object: &ObjectContext, input: &SupportInput,
         let area = &mut stack.base[0].area;
         let obstacle = input.island(0).offset_with(mm_to_units_f64(params.first_gap_xy), SQUARE);
         if expansion > f64::from(EPSILON) {
-            // One large step could reach the inside of thin-walled parts.
-            let steps = (expansion / mm_to_units_f64(params.first_flow.width())).ceil().max(5.0);
-            for _ in 0..steps as usize {
-                *area = area.offset(expansion / steps).difference(&obstacle);
-            }
+            widen(area, expansion, &obstacle, params);
         } else {
             cut(area, &obstacle);
         }
@@ -101,6 +97,66 @@ pub fn add_raft(stack: &mut Stack, object: &ObjectContext, input: &SupportInput,
     ];
     for (_, slabs) in lists.into_iter().filter(|(present, _)| *present) {
         cut(&mut slabs[0].area, &brim);
+    }
+}
+
+/// Grows an area in small steps around the object. One large step could reach the inside of thin-walled parts.
+pub fn widen(area: &mut MultiPolygon, by: f64, obstacle: &MultiPolygon, params: &Params) {
+    let steps = (by / mm_to_units_f64(params.first_flow.width())).ceil().max(5.0);
+    for _ in 0..steps as usize {
+        *area = area.offset(by / steps).difference(obstacle);
+    }
+}
+
+/// The raft under trees. It goes all the way up to the object, as branches need more than single threads to stand on.
+// Orca: TreeSupport.cpp::TreeSupport::create_tree_support_layers and the start of generate_toolpaths
+pub fn add_tree_raft(stack: &mut Stack, object: &ObjectContext, input: &SupportInput, params: &Params) {
+    let slicing = &object.slicing;
+    let Some(raft) = slicing.raft else { return };
+    let expansion = mm_to_units_f64(object.config.support.raft_first_layer_expansion);
+    let lists = [&stack.base, &stack.interfaces, &stack.base_interfaces];
+    let slabs = lists.into_iter().flatten();
+    let lowest = slabs.clone().map(|s| s.print_z).fold(f64::INFINITY, f64::min) + EPSILON_MM;
+    let first: Vec<&Slab> = slabs.filter(|s| s.print_z <= lowest).collect();
+    let mut area: Vec<&MultiPolygon> = first.iter().map(|s| &s.area).collect();
+    area.push(input.island(0));
+    let area = area.offset(expansion);
+    let is_base = |s: &&&Slab| matches!(s.kind, Kind::Base | Kind::Branch | Kind::LeaningBranch);
+    let feet: Vec<&MultiPolygon> = first.iter().filter(is_base).map(|s| &s.area).collect();
+    // Branches that stood on interface would not hold.
+    let feet = feet.offset(mm_to_units_f64(params.line_width));
+    let (under, rest) = (area.intersection(&feet), area.difference(&feet));
+
+    let mut top = 0.0;
+    let mut push = |height: f64, parts: &[(Kind, &MultiPolygon)]| {
+        for &(kind, area) in parts.iter().filter(|p| !p.1.is_empty()) {
+            stack.raft.push(Slab { area: area.clone(), ..Slab::new(kind, top, top + height) });
+        }
+        top += height;
+    };
+    for i in 0..raft.layers() {
+        let is_interface = i >= raft.base_layers;
+        let height = match i {
+            0 => slicing.first_layer_height,
+            _ if is_interface => raft.interface_height,
+            _ => raft.base_height,
+        };
+        match i {
+            _ if is_interface => push(height, &[(Kind::RaftBase, &under), (Kind::RaftInterface, &rest)]),
+            0 => push(height, &[(Kind::RaftBase, &area.offset(expansion))]),
+            _ => push(height, &[(Kind::RaftBase, &area)]),
+        }
+    }
+    let gap = slicing.object_bottom()
+        - f64::from(raft.base_layers.max(1) - 1) * raft.base_height
+        - slicing.first_layer_height
+        - f64::from(raft.layers() - raft.base_layers.max(1)) * raft.interface_height;
+    if gap > EPSILON_MM {
+        let highest = slicing.max_support_layer_height.unwrap_or(slicing.layer_height);
+        let count = ((gap - EPSILON_MM) / highest).ceil().max(1.0);
+        for _ in 0..count as usize {
+            push(gap / count, &[(Kind::BaseInterface, &feet)]);
+        }
     }
 }
 
