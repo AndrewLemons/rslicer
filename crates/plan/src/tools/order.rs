@@ -437,10 +437,10 @@ mod tests {
                     let filaments: Vec<u16> = (0..5).filter(|f| set & 1 << f != 0).collect();
                     let filaments = filaments[..filaments.len().min(3)].to_vec();
                     let before = match filaments[..] {
-                        [a, .., b] if random(seed) % 3 == 0 => vec![(a, b)],
+                        [a, .., b] if random(seed).is_multiple_of(3) => vec![(a, b)],
                         _ => Vec::new(),
                     };
-                    let is_fixed = before.is_empty() && random(seed) % 4 == 0;
+                    let is_fixed = before.is_empty() && random(seed).is_multiple_of(4);
                     Needs { filaments, is_fixed, before }
                 })
                 .collect();

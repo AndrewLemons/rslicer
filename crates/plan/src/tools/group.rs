@@ -82,6 +82,7 @@ pub struct ChangeTime {
     pub unload: f64,
 }
 
+#[derive(Clone, Copy)]
 pub struct Grouping<'a> {
     pub layers: &'a [Needs],
     pub filaments: &'a [Filament],
