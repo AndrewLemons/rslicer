@@ -1,0 +1,18 @@
+[package]
+name = "rslicer-plan"
+description = "Turns the toolpaths of all objects into one ordered stream of moves"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+rslicer-config.workspace = true
+rslicer-gcode.workspace = true
+rslicer-geometry.workspace = true
+rslicer-print.workspace = true
+rayon.workspace = true
+tracing.workspace = true

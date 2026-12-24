@@ -8,10 +8,10 @@ had a blank page.
 app ─┬─ ui (design system)        cli ── engine
      ├─ render (wgpu viewport)
      ├─ device (printer connections)
-     └─ engine ─┬─ gcode ─────┐
-                ├─ support ─┐ │
-                ├─ fill ────┤ │
-                ├─ walls ───┴─┴─ print (data model) ─ model ─┬─ mesh ─ geometry ─┬─ clipper
+     └─ engine ─┬─ plan ─ gcode ┐
+                ├─ support ─┐   │
+                ├─ fill ────┤   │
+                ├─ walls ───┴───┴─ print (data model) ─ model ─┬─ mesh ─ geometry ─┬─ clipper
                 └─ arrange, presets, formats                 └─ config           └─ voronoi
 ```
 
@@ -29,7 +29,8 @@ app ─┬─ ui (design system)        cli ── engine
 | `formats` | importers and exporters |
 | `print` | shared engine data: layers, regions, surfaces, flow, toolpaths |
 | `walls`, `fill`, `support` | toolpath generation |
-| `gcode` | tool order, wipe tower, seams, travel, emission, cooling, time estimation |
+| `plan` | tool order, prime tower, seams, travel, the order of everything: toolpaths in, moves out |
+| `gcode` | the move stream and what happens to it: cooling, fans, time estimation, emission, reading |
 | `engine` | pipeline, incremental re-slicing, cancellation, progress, warnings |
 | `arrange` | nesting and auto-orient |
 | `device` | printer protocols and discovery |
