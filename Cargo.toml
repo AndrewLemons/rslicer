@@ -11,7 +11,6 @@ license = "AGPL-3.0-only"
 
 [workspace.dependencies]
 rslicer-arrange = { path = "crates/arrange" }
-rslicer-cli = { path = "crates/cli" }
 rslicer-clipper = { path = "crates/clipper" }
 rslicer-compat = { path = "crates/compat" }
 rslicer-config = { path = "crates/config" }
@@ -24,7 +23,6 @@ rslicer-gcode = { path = "crates/gcode" }
 rslicer-geometry = { path = "crates/geometry" }
 rslicer-mesh = { path = "crates/mesh" }
 rslicer-model = { path = "crates/model" }
-rslicer-parity = { path = "crates/parity" }
 rslicer-plan = { path = "crates/plan" }
 rslicer-presets = { path = "crates/presets" }
 rslicer-primitives = { path = "crates/primitives" }
