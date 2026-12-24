@@ -5,7 +5,7 @@ use std::ops::Range;
 use rslicer_config::Step;
 use rslicer_config::enums::{PrintOrder, PrintSequence};
 use rslicer_geometry::EPSILON_MM;
-use rslicer_print::{FilamentId, IslandId, Job, LayerId, Order, Role, SliceError, Toolpaths, Warning};
+use rslicer_print::{FilamentId, IslandId, Job, LayerId, Role, SliceError, Toolpaths, Warning};
 
 use super::{Input, Object};
 use crate::tools::{Assigned, Part, Source, ToolLayer};
@@ -88,7 +88,7 @@ impl Load {
                     let island = out.island(toolpaths.group_at(groups.start).info().island);
                     // Lines that fill the gaps between walls are placed among the infill.
                     let is_wall = source == Source::Walls
-                        && toolpaths.group_at(groups.start).info().order == Order::Fixed;
+                        && !toolpaths.group_at(groups.start).roles().contains(Role::GapFill);
                     if is_wall { island.walls.push(unit) } else { island.fills.push(unit) }
                 };
                 match assigned {

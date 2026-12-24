@@ -5,8 +5,8 @@ use rslicer_config::{
     CustomGcode, DynamicConfig, List, ObjectConfig, PrintConfig, RegionConfig, TemplateCache,
 };
 use rslicer_gcode::variables::PrintVariables;
-use rslicer_gcode::{Cmd, Heater, Layer, MoveKind, ObjectLabel, Section};
-use rslicer_geometry::{Point, Rect, Ring, Vector, mm_to_units};
+use rslicer_gcode::{Cmd, Feature, Heater, Layer, MoveKind, ObjectLabel, Section};
+use rslicer_geometry::{Point, Rect, Ring, UNITS_PER_MM, Vector, mm_to_units};
 use rslicer_print::{
     ChainInfo, Flow, GroupInfo, HeightProfile, IslandId, IslandLayer, Job, LayerPlan, ObjectContext,
     ObjectId, ObjectLayers, Order, PathStyle, PlanOptions, RegionContext, RegionId, Role, SlicingParams,
@@ -195,4 +195,60 @@ fn is_the_same_every_time() {
     let input = cubes(&settings(), 3);
     let (a, b) = (stream(&input), stream(&input));
     assert!(a.iter().zip(&b).all(|(a, b)| a.ops == b.ops && a.text == b.text));
+}
+
+/// Lines that fill gaps between walls neither draw the seams of the walls to them, nor are they printed as walls.
+#[test]
+fn gap_lines_are_infill() {
+    let mut input = cubes(&settings(), 1);
+    let style = PathStyle::new(Role::GapFill, &Flow::new(0.2, 0.2, 0.4).unwrap());
+    let walls = |_| {
+        let mut walls = toolpaths(&[Role::InnerWall, Role::OuterWall]);
+        let mut group = walls.group(GroupInfo::new(RegionId(0), IslandId(0), Order::Any));
+        // Listed so that going through them in order leads back and forth.
+        for x in [-9.0, 9.0, -8.0, 8.0] {
+            group.line(&style, &[Point::from_mm((x, -9.0).into()), Point::from_mm((x, 9.0).into())]);
+        }
+        walls
+    };
+    input.objects[0].layers.walls = Some(Arc::new((0..LAYERS).map(walls).collect()));
+    let mesh = rslicer_mesh::shapes::cuboid(20.0, 20.0, 1.0);
+    let part = crate::seam::SurfacePart {
+        mesh: &mesh,
+        transform: rslicer_geometry::glam::DAffine3::IDENTITY,
+        is_hole: false,
+        paint: &rslicer_mesh::Paint::default(),
+    };
+    let surface = crate::seam::Surface { parts: vec![part], zones: vec![] };
+    let object = &input.objects[0];
+    let seams = crate::seam::Seams::new(&Job::default(), &object.context, &object.layers, &surface).unwrap();
+    input.objects[0].seams = Some(Arc::new(seams));
+
+    let layers = stream(&input);
+    let (mut at, mut role) = (Point::ZERO, None);
+    // Which side of the cube each gap line is on.
+    let (mut starts, mut sides) = (vec![], vec![]);
+    for op in &layers[3].ops {
+        match op.cmd() {
+            Cmd::Line(line) => role = Some(line.feature),
+            Cmd::Move { kind, to, .. } => {
+                if kind == MoveKind::Extrude {
+                    if starts.last().is_none_or(|(r, _)| *r != role) {
+                        starts.push((role, at));
+                    }
+                    if role == Some(Feature::GapFill) {
+                        sides.push(at.x > mm_to_units(50.0));
+                    }
+                }
+                at = to;
+            }
+            _ => (),
+        }
+    }
+    let start = |role| starts.iter().position(|(r, _)| *r == Some(role)).unwrap();
+    let (inner, outer) = (start(Feature::InnerWall), start(Feature::OuterWall));
+    assert!(starts[inner].1.distance(starts[outer].1) < UNITS_PER_MM, "{starts:?}");
+    assert!(start(Feature::GapFill) > inner.max(outer));
+    assert_eq!(sides.len(), 4);
+    assert!(sides[0] == sides[1] && sides[2] == sides[3], "{sides:?}");
 }

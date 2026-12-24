@@ -225,6 +225,10 @@ fn gather(
     let mut count = 0;
     for unit in walls.units() {
         let Some(first) = unit.clone().next().map(|g| walls.group_at(g)) else { continue };
+        // Lines that fill gaps between walls have no seam, and would draw those of the walls beside them.
+        if first.roles().contains(Role::GapFill) {
+            continue;
+        }
         let region = first.info().region;
         let width = context.flow(region, FlowRole::OuterWall, id)?.width();
         let arm = context.tools.nozzle(context.filament(region, FlowRole::OuterWall)).diameter;
