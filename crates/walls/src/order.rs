@@ -210,17 +210,20 @@ fn distance(a: Point, b: Point) -> f64 {
     a.distance(b)
 }
 
-/// Within each group of walls, puts the inner ones first, then the outer wall, and the wall next to it last.
+/// Within each group of walls, puts the inner ones first, then the outer wall, and the wall next to it last. A group
+/// starts at an outer wall and has one next to it. With `whole` it also goes on until a third wall, so that walls around
+/// a contour and its holes stay together.
 // Orca: PerimeterGenerator.cpp::process_classic and process_arachne, WallSequence::InnerOuterInner
-pub fn sandwich(walls: &mut [Wall]) {
+pub fn sandwich(walls: &mut [Wall], whole: bool) {
     let mut start = 0;
     while start < walls.len() {
         let group = &walls[start..];
         let find = |from: usize, inset: u32| (from..group.len()).find(|&i| group[i].inset == inset);
         let Some(outer) = find(0, 0) else { break };
         let Some(first) = find(outer + 1, 1) else { break };
-        let end = find(first + 1, 0).unwrap_or(group.len());
-        if let Some(second) = find(first + 1, 2).filter(|&second| second < end) {
+        let second = find(first + 1, 2);
+        let end = find(second.filter(|_| whole).unwrap_or(first) + 1, 0).unwrap_or(group.len());
+        if let Some(second) = second.filter(|&second| second < end) {
             // The others are ordered from the outside in.
             let group = &mut walls[start..start + end];
             group[second..].reverse();
@@ -257,8 +260,11 @@ mod tests {
     #[test]
     fn outer_walls_go_between_inner_ones() {
         let mut list = walls(&[0, 1, 2, 3, 0, 1, 0, 1, 2]);
-        sandwich(&mut list);
+        sandwich(&mut list, false);
         assert_eq!(insets(&list), [3, 2, 0, 1, 0, 1, 2, 0, 1]);
+        let mut list = walls(&[0, 1, 0, 1, 2]);
+        sandwich(&mut list, true);
+        assert_eq!(insets(&list), [2, 0, 1, 0, 1]);
         let mut list = walls(&[0, 1, 2, 1, 2, 0, 1]);
         outer_first_groups(&mut list);
         assert_eq!(insets(&list), [0, 1, 1, 2, 2, 0, 1]);

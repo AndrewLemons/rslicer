@@ -1,8 +1,8 @@
 //! Compares the walls with the stage dumps of the reference. See `tools/oracle/README.md`.
 //!
-//! `cargo run --profile fast -p rslicer-walls --example parity -- cube idler-mk4s`
+//! `cargo run --profile fast -p rslicer-walls --example walls-parity -- cube idler-mk4s`
 //!
-//! `LAYER=12` lists what differs on a layer.
+//! `CASES` is a directory with other cases. `LAYER=12` lists what differs on a layer.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -35,7 +35,10 @@ const MM2: f64 = UNITS_PER_MM * UNITS_PER_MM;
 
 fn main() -> Result<()> {
     let filters: Vec<String> = std::env::args().skip(1).collect();
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.reference/cases");
+    let root = std::env::var_os("CASES").map_or_else(
+        || Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.reference/cases"),
+        std::path::PathBuf::from,
+    );
     let mut dirs: Vec<_> = std::fs::read_dir(root)?.filter_map(|e| Some(e.ok()?.path())).collect();
     dirs.sort();
     for dir in dirs {
@@ -129,6 +132,26 @@ fn compare(name: &str, case: &Case) -> Result<()> {
                 covered(lines.map(|l| (&l.points[..], l.width / 2.0 * UNITS_PER_MM)));
             let own = covered(paths.flat_map(|p| p.strokes(StrokeWidth::Line)).map(|s| (s.points, s.radius)));
             if shown == Some(i) {
+                for chain in layer.chains.iter().filter(|c| c.lines.iter().any(|l| l.role == role)) {
+                    let sum = |f: &dyn Fn(f64, f64) -> f64| {
+                        let lengths = chain.lines.iter().map(|l| (RsPath::new(&l.points).length(), l.flow));
+                        lengths.map(|(length, flow)| f(length / UNITS_PER_MM, flow)).sum::<f64>()
+                    };
+                    let (length, volume) = (sum(&|length, _| length), sum(&|length, flow| length * flow));
+                    let start = chain.lines[0].points[0].to_mm();
+                    println!("    their {role:?} from {start}: {length:.2} mm, {volume:.3} mm³");
+                }
+                for chain in ours.chains().filter(|c| c.roles().contains(role)) {
+                    let widths = chain.paths().filter_map(|p| p.widths()).flatten();
+                    let (min, max) = widths.fold((f32::MAX, 0.0), |(a, b), &w| (w.min(a), w.max(b)));
+                    println!(
+                        "    {role:?} from {}: closed {}, {:.2} mm, {:.3} mm³, widths {min:.2} to {max:.2}",
+                        chain.points()[0].to_mm(),
+                        chain.is_closed(),
+                        chain.length() / UNITS_PER_MM,
+                        chain.volume()
+                    );
+                }
                 println!("  {role:?} {:?} {:?}", [sums[0].chains, sums[1].chains], [sums[0].volume, sums[1].volume]);
             }
             difference(role.name(), &theirs, &own, sums);
@@ -152,9 +175,60 @@ fn compare(name: &str, case: &Case) -> Result<()> {
             curled[1].length += ends[0].distance(ends[1]) / UNITS_PER_MM;
             curled[1].volume += ends[0].distance(ends[1]) / UNITS_PER_MM * f64::from(*height);
         }
+        if shown == Some(i) {
+            for (ends, height) in &layer.curled {
+                println!("    curled there {} {} {height:.2}", ends[0].to_mm(), ends[1].to_mm());
+            }
+            for (ends, height) in &hazards[id].curled {
+                println!("    curled here {} {} {height:.2}", ends[0].to_mm(), ends[1].to_mm());
+            }
+        }
         let [a, b] = curled;
         add("(curled)", a, b, 0.0);
     }
+    // Outer walls are upper case, those that turn right are followed by a dash.
+    let (mut same, mut turns) = (0, 0);
+    for (i, layer) in case.layers.iter().enumerate() {
+        let name = |outer: bool, overhang: bool, points: &[Point]| {
+            let closed = points[0].distance(points[points.len() - 1]) < 1000.0;
+            let kind = match (outer, overhang) {
+                (true, _) => "O",
+                (_, true) => "v",
+                _ => "i",
+            };
+            let ccw = rslicer_geometry::Ring::new(points).is_ccw();
+            (kind.to_owned(), if closed && !ccw { "-" } else { "" }.to_owned())
+        };
+        let walls = |role: Role| role != Role::GapFill;
+        let theirs: Vec<_> = layer
+            .chains
+            .iter()
+            .filter(|c| c.lines.first().is_some_and(|l| walls(l.role)))
+            .map(|c| {
+                let points: Vec<Point> = c.lines.iter().flat_map(|l| l.points.iter().copied()).collect();
+                let has = |role| c.lines.iter().any(|l| l.role == role);
+                name(has(Role::OuterWall), !has(Role::InnerWall), &points)
+            })
+            .collect();
+        let ours: Vec<_> = toolpaths[LayerId::from_index(i)]
+            .chains()
+            .filter(|c| !c.roles().contains(Role::GapFill))
+            .map(|c| name(c.roles().contains(Role::OuterWall), !c.roles().contains(Role::InnerWall), c.points()))
+            .collect();
+        let kinds = |walls: &[(String, String)]| walls.iter().map(|w| w.0.clone()).collect::<String>();
+        let all = |walls: &[(String, String)]| walls.iter().map(|w| w.0.clone() + &w.1).collect::<String>();
+        same += usize::from(kinds(&theirs) == kinds(&ours));
+        let sorted = |walls: &[(String, String)]| {
+            let mut walls = walls.to_vec();
+            walls.sort();
+            walls
+        };
+        turns += usize::from(sorted(&theirs) == sorted(&ours));
+        if shown == Some(i) {
+            println!("  order {}\n        {}", all(&theirs), all(&ours));
+        }
+    }
+    println!("  same order on {same} of {} layers, the same directions on {turns}", case.layers.len());
     for (name, row) in rows {
         let [a, b] = &row.sums;
         if a.area + b.area + a.length + b.length == 0.0 {

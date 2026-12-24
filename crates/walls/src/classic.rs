@@ -128,7 +128,7 @@ pub fn walls(cx: &Context<'_>, island: ExPolygonRef<'_>) -> Walls {
     } else if sequence == WallSequence::InnerOuterInner && cx.number > 0 && !single_narrow_hole {
         out.walls.reverse();
         order::outer_first_groups(&mut out.walls);
-        order::sandwich(&mut out.walls);
+        order::sandwich(&mut out.walls, true);
     }
 
     fill_gaps(cx, &gaps, min_gap, &mut last, &mut reclaimed, &mut out);

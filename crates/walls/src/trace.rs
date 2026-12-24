@@ -10,7 +10,7 @@ use rslicer_print::{
 };
 
 use crate::classic::narrow_flow;
-use crate::context::{Context, Wall};
+use crate::context::{Context, Wall, is_variable};
 use crate::fuzzy::Fuzzy;
 
 /// Part of a wall that is supported throughout, or not at all.
@@ -139,7 +139,9 @@ impl<'a> Tracer<'a> {
             vec![Part { points: std::mem::take(&mut wall.points), widths: wall.widths.take(), overhang }]
         };
         let backwards = wall.closed && Ring::new(&wall.points[1..]).is_ccw() != wall.ccw;
-        let mut parts = match &mut self.supported {
+        // Thin lines between classic walls print as usual, whatever is below.
+        let thin = wall.widths.is_some() && !is_variable(&self.cx.object.config, self.cx.spiral);
+        let mut parts = match self.supported.as_mut().filter(|_| !thin) {
             None => whole(&mut wall, false),
             Some(clipper) => {
                 let end = wall.points.len() - usize::from(wall.closed);
@@ -202,7 +204,7 @@ impl<'a> Tracer<'a> {
 
     /// Loops that hang in the air go last, those close to supported ones first. Those that touch nothing wait for infill.
     // Orca: PerimeterGenerator.cpp::defer_unsupported_loops
-    fn defer_unsupported(&self, walls: &mut Vec<Traced>) {
+    fn defer_unsupported(&self, walls: &mut [Traced]) {
         if !self.cx.config.walls.unsupported_wall_last {
             return;
         }

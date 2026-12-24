@@ -65,7 +65,7 @@ fn strips_are_filled_completely() {
 fn holes_get_their_own_loops() {
     let mut area = ExPolygon::new(rectangle(20.0, 20.0));
     let mut hole = Polygon::regular(4.0 * MM, 64);
-    hole.iter_mut().for_each(|p| *p = *p + rslicer_geometry::Vector::from_mm((10.0, 10.0).into()));
+    hole.iter_mut().for_each(|p| *p += rslicer_geometry::Vector::from_mm((10.0, 10.0).into()));
     hole.make_cw();
     area.push_hole(&hole);
     let (beads, rest) = Arachne::default().fill(&area, 2, false, &params());

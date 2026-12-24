@@ -100,7 +100,7 @@ fn put_in_order(cx: &Context<'_>, walls: Vec<Wall>) -> Vec<Wall> {
     if sequence == WallSequence::InnerOuterInner && !on_bed && walls.len() > 2 {
         let to_second = if cx.precise() { cx.outer_spacing } else { cx.outer_spacing / 2.0 };
         walls = order::by_proximity(walls, [to_second + cx.inner_spacing / 2.0, cx.inner_spacing]);
-        order::sandwich(&mut walls);
+        order::sandwich(&mut walls, false);
     }
     // In a ring of two lines, the hole is printed first.
     let in_pair = walls.len() == 2 && walls[1].hole;
