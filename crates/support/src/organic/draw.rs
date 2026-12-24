@@ -27,7 +27,7 @@ struct Cut {
 /// The end of a branch on the object.
 struct Foot {
     level: usize,
-    /// Where it stands. Interface goes on top.
+    /// Where the lowest part stands. Interface goes on top.
     contact: MultiPolygon,
     /// More of the branch, from the level below down.
     more: Vec<MultiPolygon>,
@@ -45,7 +45,8 @@ impl Organic<'_> {
                 extra[foot.level - 1 - i].push(area);
             }
             if !foot.contact.is_empty() {
-                stands[foot.level].push(&foot.contact);
+                // It is what the branch stands on, so interface starts with the lowest layer of the branch.
+                stands[foot.level - foot.more.len() - 1].push(&foot.contact);
             }
         }
         let layers = self.job.par_layers(Step::Support, self.levels.len(), |id| {

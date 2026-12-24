@@ -304,7 +304,7 @@ impl Plan<'_> {
                     matches!(support.support_base_pattern, SupportPattern::Hollow | SupportPattern::Default);
                 let walls = match () {
                     () if is_tree && is_hollow => Walls::Hollow { double_above: params.double_wall_area },
-                    () if params.walled => Walls::Sheath,
+                    () if is_tree || params.walled => Walls::Sheath,
                     () => Walls::None,
                 };
                 let hatch = Hatch::base(params, &params.base_flow, base_angle);
@@ -330,7 +330,8 @@ impl Plan<'_> {
                 let face = if has_top || !has_bottom { params.top } else { params.bottom };
                 let angle = params.interface_angle_at(turn);
                 let lines = Hatch::lines(face.density, &params.interface_flow, angle);
-                let hatch = if params.walled { lines } else { lines.free() };
+                let is_organic = params.style == SupportStyle::Organic;
+                let hatch = if is_organic || params.walled { lines } else { lines.free() };
                 (hatch, params.base_flow, Role::Support)
             }
             // Contacts without layers of interface.
