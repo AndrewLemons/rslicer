@@ -4,6 +4,7 @@ use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use memchr::memmem;
+use rslicer_config::names::clean_name;
 use rslicer_geometry::glam::{DAffine3, DMat3, DVec3, Vec3};
 use rslicer_mesh::{Mesh, Monitor};
 use rslicer_model::{Color, Instance, Object, Part, Unit};
@@ -306,12 +307,12 @@ impl Reader {
         let scale = DAffine3::from_scale(DVec3::splat(self.unit));
         for raw in self.objects {
             let index = scene.objects.len();
-            let name = if raw.name.is_empty() { file } else { &raw.name };
+            let name = &clean_name(if raw.name.is_empty() { file } else { &raw.name });
             let mut parts = Vec::with_capacity(raw.volumes.len());
             for volume in raw.volumes {
                 let mesh = solid(&raw.vertices, &volume.triangles)?;
                 let part_name = if volume.name.is_empty() { name } else { &volume.name };
-                let mut part = Part::new(part_name, mesh).with_transform(scale);
+                let mut part = Part::new(clean_name(part_name), mesh).with_transform(scale);
                 part.origin = origin(index, parts.len());
                 part.origin.unit = unit;
                 let material = volume.material.and_then(|id| self.materials.get(&id));

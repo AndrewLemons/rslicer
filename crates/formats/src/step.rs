@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
+use rslicer_config::names::clean_name;
 use rslicer_mesh::{Mesh, Monitor};
 use rslicer_model::Color;
 use rslicer_step::{Model, Node, Quality, Step, StepError, What};
@@ -55,7 +56,9 @@ fn problems(model: &Model) -> Vec<Problem> {
     }
     let problems = groups.into_iter().map(|((part, kind), all)| Problem {
         kind: kind.severity(),
-        part: part.and_then(|part| model.parts.get(part as usize)).map_or(String::new(), |p| p.name.clone()),
+        part: part
+            .and_then(|part| model.parts.get(part as usize))
+            .map_or(String::new(), |p| clean_name(&p.name)),
         text: kind.text(&all),
         details: all.iter().take(DETAILS).map(ToString::to_string).collect(),
     });

@@ -10,6 +10,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use image::RgbaImage;
 use rayon::prelude::*;
+use rslicer_config::names::clean_name;
 use rslicer_geometry::glam::{DAffine3, DMat3, DMat4, DQuat, DVec3, Vec2, Vec3, Vec4};
 use rslicer_mesh::Monitor;
 use rslicer_model::{Color, SharedMesh};
@@ -628,7 +629,7 @@ pub(crate) fn read(data: &[u8], folder: &Folder, notes: &mut Notes, monitor: Mon
         let texture = surface.base_color_texture.as_ref().and_then(|t| root.textures.get(t.index));
         let image = texture.and_then(|t| images.get(t.source?)?.clone());
         let color = encode(Vec4::from(surface.base_color_factor.unwrap_or([1.0; 4])).truncate());
-        Material { name: info.name.clone(), color: crate::obj::color_of(color), image }
+        Material { name: clean_name(&info.name), color: crate::obj::color_of(color), image }
     });
     let materials: Vec<Material> = materials.collect();
     let meshes = root.meshes.par_iter().zip(&is_used).map(|(info, is_used)| {

@@ -5,6 +5,7 @@ mod common;
 use std::io::Cursor;
 
 use common::*;
+use rslicer_config::names::MAX_NAME;
 use rslicer_config::{Lookup, OptionId, keys};
 use rslicer_formats::FormatError;
 use rslicer_formats::threemf::{Export, Options, Package, Program, SliceInfo, SlicedPlate};
@@ -636,6 +637,24 @@ fn damaged_files_are_errors() {
     assert!(open(data).is_err());
     let data = edit(&good, MODEL, |text| text.replace("<item objectid=\"2\"", "<item objectid=\"7\""));
     assert!(open(data).is_err());
+}
+
+/// Names are drawn in every frame, and those of objects go to each of their parts.
+#[test]
+fn names_are_cut() {
+    let long = "ä".repeat(100_000);
+    let mut document = painted_cube();
+    let object = document.objects.iter().next().unwrap().id;
+    let object = document.objects.get_mut(object).unwrap();
+    object.name = long.clone();
+    object.module = long.clone();
+    object.parts.at_mut(0).name = format!("a\nb{long}");
+    document.plates.at_mut(0).name = long.clone();
+    let read = read(write(&document)).document;
+    let object = read.objects.iter().next().unwrap();
+    let names = [&object.name, &object.module, &object.parts[0].name, &read.plates[0].name];
+    assert_eq!(names.map(|name| name.chars().count()), [MAX_NAME; 4]);
+    assert!(object.parts[0].name.starts_with("a b"));
 }
 
 #[test]

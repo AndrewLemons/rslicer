@@ -2,6 +2,7 @@
 
 use std::io::Read;
 
+use rslicer_config::names::clean_name;
 use rslicer_geometry::glam::{DAffine3, DMat3, DVec3, Vec3};
 use rslicer_mesh::{Mesh, Monitor, Paint};
 use rslicer_model::Color;
@@ -365,7 +366,7 @@ impl Reader {
                     return Err(FormatError::damaged("", format!("there is more than one object {id}")));
                 }
                 let object = RawObject {
-                    name: get("name").unwrap_or_default().to_owned(),
+                    name: clean_name(get("name").unwrap_or_default()),
                     kind: get("type").unwrap_or("model").to_owned(),
                     color: number_pair(get("pid"), get("pindex")),
                     ..Default::default()

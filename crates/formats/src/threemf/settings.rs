@@ -4,6 +4,7 @@ use std::fmt::Write;
 use std::path::Path;
 use std::sync::Arc;
 
+use rslicer_config::names::clean_name;
 use rslicer_config::{DynamicConfig, LoadReport, Loader, OptionId, Problem, keys};
 use rslicer_geometry::glam::{DAffine3, DVec3};
 use rslicer_model::{
@@ -73,8 +74,8 @@ pub(super) fn read_object(element: &Element, object: &mut Object, report: &mut L
     let mut loader = Loader::new();
     for (key, value) in metadata(element) {
         match key {
-            "name" => object.name = value.to_owned(),
-            "module" => object.module = value.to_owned(),
+            "name" => object.name = clean_name(value),
+            "module" => object.module = clean_name(value),
             _ => loader.add(key, value),
         }
     }
@@ -97,7 +98,7 @@ pub(super) fn read_part(element: &Element, part: &mut Part, report: &mut LoadRep
     let origin = &mut part.origin;
     for (key, value) in metadata(element) {
         match key {
-            "name" => part.name = value.to_owned(),
+            "name" => part.name = clean_name(value),
             // From older versions.
             "volume_type" | "part_type" => part.kind = kind_from(value),
             "modifier" if value == "1" => part.kind = PartKind::Modifier,
@@ -160,7 +161,7 @@ fn read_emboss(part: &Element) -> Option<Emboss> {
 // Orca: bbs_3mf.cpp::TextConfigurationSerialization::read
 fn read_text(element: &Element) -> TextStyle {
     let text = |name: &str| element.attribute(name).unwrap_or_default().to_owned();
-    let some_text = |name: &str| Some(text(name)).filter(|t| !t.is_empty());
+    let some_text = |name: &str| Some(clean_name(&text(name))).filter(|t| !t.is_empty());
     let some = |name: &str| element.number::<i32>(name).filter(|n| *n != 0);
     let number = |name: &str| element.number::<f64>(name).filter(|n| n.is_finite());
     let align = |name: &str, names: [&str; 3]| {
@@ -170,7 +171,7 @@ fn read_text(element: &Element) -> TextStyle {
     };
     TextStyle {
         text: text("text"),
-        name: text("style_name"),
+        name: clean_name(&text("style_name")),
         font: text("font_descriptor"),
         font_kind: text("font_descriptor_type"),
         size: number("line_height").unwrap_or(10.0),
@@ -219,7 +220,7 @@ pub(super) fn read_plate(element: &Element, plate: &mut Plate, report: &mut Load
         // A slip in the names of the first versions with several heads.
         let key = if key == "ixex_parallel_mode" { "imex_parallel_mode" } else { key };
         match key {
-            "plater_name" => plate.name = value.to_owned(),
+            "plater_name" => plate.name = clean_name(value),
             "locked" => plate.locked = matches!(value, "true" | "1"),
             _ => {}
         }
@@ -238,7 +239,7 @@ pub(super) fn read_plate(element: &Element, plate: &mut Plate, report: &mut Load
             _ => value.to_owned(),
         };
         if plate.settings.set_text(*id, &value).is_err() {
-            report.invalid.push(Problem { id: *id, text: value });
+            report.invalid.push(Problem { id: *id, text: clean_name(&value) });
         }
     }
 }

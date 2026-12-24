@@ -5,6 +5,7 @@ mod common;
 use std::path::{Path, PathBuf};
 
 use common::{from_env, mangle, random};
+use rslicer_config::names::MAX_NAME;
 use rslicer_formats::{
     Contents, Format, FormatError, Options, ProblemKind, Scene, StepOptions, read, read_scene, write_drc,
     write_obj, write_stl, write_stl_text,
@@ -892,4 +893,36 @@ fn gaps_are_found_in_every_format() {
     scene.objects[0] = closed.unwrap().0;
     scene.find_gaps();
     assert!(scene.problems.is_empty());
+}
+
+#[test]
+fn names_are_cut() {
+    let long = "x".repeat(100_000);
+    let (mut json, data) = gltf();
+    for list in ["nodes", "meshes"] {
+        json[list].as_array_mut().unwrap().iter_mut().for_each(|item| item["name"] = long.as_str().into());
+    }
+    let amf = amf("", &format!("<metadata type=\"name\">{long}</metadata>"));
+    let scenes = [
+        load(&glb(&json, &data), Format::Gltf).unwrap(),
+        load(amf.as_bytes(), Format::Amf).unwrap(),
+        read_scene(
+            b"v 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\nf 1 3 2\nf 1 2 4\nf 2 3 4\nf 3 1 4\n",
+            Format::Obj,
+            &long,
+            None,
+            Options::default(),
+        )
+        .unwrap(),
+    ];
+    for scene in scenes {
+        for object in &scene.objects {
+            assert!(object.name.len() <= MAX_NAME);
+            assert!(
+                object.parts.iter().all(|part| part.name.len() == MAX_NAME),
+                "{}",
+                object.parts[0].name.len()
+            );
+        }
+    }
 }

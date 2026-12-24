@@ -2,6 +2,7 @@
 
 use std::fmt::Write;
 
+use rslicer_config::names::clean_name;
 use rslicer_model::InstanceId;
 use serde_json::{Value as Json, json};
 
@@ -135,7 +136,7 @@ fn read_plate(element: &Element) -> Result<SliceInfo> {
             "index" => info.plate = value.trim().parse().unwrap_or(0),
             "extruder_type" => info.extruder_types = list(value),
             "nozzle_volume_type" => info.nozzle_volume_types = list(value),
-            "printer_model_id" => info.printer_model = value.to_owned(),
+            "printer_model_id" => info.printer_model = clean_name(value),
             "nozzle_diameters" => info.nozzle_diameters = list(value),
             "timelapse_type" => info.timelapse = number as i32,
             "prediction" => info.seconds = number as u64,
@@ -155,7 +156,7 @@ fn read_plate(element: &Element) -> Result<SliceInfo> {
         return Err(FormatError::damaged("", "a plate has no valid number"));
     }
     for child in &element.children {
-        let text = |name: &str| child.attribute(name).unwrap_or_default().to_owned();
+        let text = |name: &str| clean_name(child.attribute(name).unwrap_or_default());
         let number = |name: &str| child.number::<f64>(name).filter(|n| n.is_finite()).unwrap_or(0.0);
         let flag = |name: &str| child.attribute(name) == Some("true");
         match child.name.as_str() {
@@ -175,7 +176,7 @@ fn read_plate(element: &Element) -> Result<SliceInfo> {
                     color: text("color"),
                     meters: number("used_m"),
                     grams: number("used_g"),
-                    nozzles: list(&text("group_id")),
+                    nozzles: list(child.attribute("group_id").unwrap_or_default()),
                     nozzle_diameter: number("nozzle_diameter"),
                     nozzle_volume: text("volume_type"),
                     is_for_objects: flag("used_for_object"),

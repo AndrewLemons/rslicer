@@ -4,6 +4,7 @@ use std::fmt::Write as _;
 use std::io::Write;
 use std::sync::Arc;
 
+use rslicer_config::names::clean_name;
 use rslicer_geometry::glam::{Vec2, Vec3};
 use rslicer_mesh::{Mesh, Monitor};
 use rslicer_model::Color;
@@ -123,7 +124,7 @@ pub(crate) fn read(data: &[u8], folder: &Folder, notes: &mut Notes, monitor: Mon
             return *number;
         }
         solid.materials.push(library.get(name).cloned().unwrap_or_else(|| Material {
-            name: String::from_utf8_lossy(name).into_owned(),
+            name: clean_name(&String::from_utf8_lossy(name)),
             color: Color::rgb(255, 255, 255),
             image: None,
         }));
@@ -237,7 +238,7 @@ fn read_materials(
         };
         let image = image.and_then(|name| images.entry(name).or_insert_with_key(&mut load).clone());
         let material =
-            Material { name: String::from_utf8_lossy(&name).into_owned(), color: color_of(color), image };
+            Material { name: clean_name(&String::from_utf8_lossy(&name)), color: color_of(color), image };
         library.insert(name, material);
     }
 }

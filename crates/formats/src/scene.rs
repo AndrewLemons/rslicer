@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
 use image::RgbaImage;
 use rayon::prelude::*;
+use rslicer_config::names::clean_name;
 use rslicer_geometry::glam::{DAffine3, Vec2, Vec3};
 use rslicer_mesh::{Mesh, MeshBuilder};
 use rslicer_model::{Color, Object, Origin, Part, SharedMesh};
@@ -75,7 +76,7 @@ impl Notes {
             });
             self.0.len() - 1
         });
-        let (details, detail) = (&mut self.0[index].details, detail.into());
+        let (details, detail) = (&mut self.0[index].details, clean_name(&detail.into()));
         if details.len() < DETAILS && !detail.is_empty() {
             details.push(detail);
         }
@@ -208,9 +209,11 @@ impl Scene {
         while let Some((group, transform, group_name)) = open.pop() {
             for body in &group.bodies {
                 let own_name = if body.name.is_empty() { group_name } else { &body.name };
-                let mut part =
-                    Part::new(if own_name.is_empty() { name } else { own_name }, body.mesh.clone())
-                        .with_transform(transform);
+                let mut part = Part::new(
+                    clean_name(if own_name.is_empty() { name } else { own_name }),
+                    body.mesh.clone(),
+                )
+                .with_transform(transform);
                 part.origin = origin(0, parts.len());
                 if !body.looks.is_plain() {
                     scene.surfaces.push(Surface { object: 0, part: parts.len(), looks: body.looks.clone() });
@@ -229,7 +232,7 @@ impl Scene {
         if parts.is_empty() {
             return Err(FormatError::Empty);
         }
-        let object = Object::new(name, parts);
+        let object = Object::new(clean_name(name), parts);
         if !object.bounds(&DAffine3::IDENTITY).size().is_finite() {
             return Err(FormatError::damaged("", "solids are infinitely far away"));
         }
