@@ -25,6 +25,8 @@ pub struct RuleResponse {
 ///
 /// The scale is linear in height, so its graduations are true millimetres even with variable layer heights. The handles sit
 /// exactly on the heights they mark and tell their value only while they are used.
+///
+/// Heights start over where objects are printed one after the other. Their scales are then stacked.
 pub fn layer_rule(
     ui: &mut Ui,
     id: Id,
@@ -35,19 +37,24 @@ pub fn layer_rule(
 ) -> RuleResponse {
     let c = colors(ui);
     let last = tops.len().saturating_sub(1);
-    let total = tops.last().copied().unwrap_or(1.0).max(0.01);
+    let (places, starts) = stacked(tops);
+    let total = places.last().copied().unwrap_or(1.0).max(0.01);
     ui.painter().rect(rect, RADIUS, c.raised, Stroke::new(1.0, c.line), egui::StrokeKind::Inside);
     let scale = rect.shrink2(vec2(0.0, 12.0));
     let y_of = |z: f32| scale.bottom() - z / total * scale.height();
     let layer_at = |y: f32| {
         let z = (scale.bottom() - y) / scale.height() * total;
-        tops.partition_point(|&t| t < z).min(last)
+        places.partition_point(|&t| t < z).min(last)
     };
     // The lower handle marks where the range begins, the upper one where it ends.
-    let height_of = |range: &[usize; 2], handle: usize| match (handle, range[0]) {
-        (1, _) => tops.get(range[1]).copied().unwrap_or(0.0),
+    let place_of = |range: &[usize; 2], handle: usize| match (handle, range[0]) {
+        (1, _) => places.get(range[1]).copied().unwrap_or(0.0),
         (_, 0) => 0.0,
-        (_, first) => tops[first - 1],
+        (_, first) => places[first - 1],
+    };
+    let height_of = |range: &[usize; 2], handle: usize| match handle {
+        1 => tops.get(range[1]).copied().unwrap_or(0.0),
+        _ => bottom_of(tops, range[0]),
     };
 
     let mut changed = false;
@@ -59,7 +66,7 @@ pub fn layer_rule(
         // With a single layer in between, the handles touch: the way the pointer goes tells which one it took.
         let together = range[0] == range[1];
         let nearest = || {
-            let middle = (y_of(height_of(range, 0)) + y_of(height_of(range, 1))) / 2.0;
+            let middle = (y_of(place_of(range, 0)) + y_of(place_of(range, 1))) / 2.0;
             usize::from(if together && track.dragged() { pos.y < pressed.y } else { pressed.y <= middle })
         };
         let handle = match ui.data(|d| d.get_temp(grabbed)) {
@@ -77,7 +84,7 @@ pub fn layer_rule(
         ui.data_mut(|d| d.remove_temp::<usize>(grabbed));
     }
     let hovered = track.hover_pos().and_then(|p| {
-        let distance = |handle| (y_of(height_of(range, handle)) - p.y).abs();
+        let distance = |handle| (y_of(place_of(range, handle)) - p.y).abs();
         let handle = usize::from(distance(1) <= distance(0));
         (distance(handle) <= HANDLE.y / 2.0 + 3.0).then_some(handle)
     });
@@ -89,7 +96,7 @@ pub fn layer_rule(
     let mut focused = [false; 2];
     for handle in [1usize, 0] {
         let name = if handle == 1 { "Top layer" } else { "Bottom layer" };
-        let at = pos2(rect.left() + TRACK, y_of(height_of(range, handle)));
+        let at = pos2(rect.left() + TRACK, y_of(place_of(range, handle)));
         let response = ui.interact(
             Rect::from_center_size(at, HANDLE),
             id.with(handle),
@@ -114,9 +121,9 @@ pub fn layer_rule(
         told = [1, 0].into_iter().find(|h| focused[*h]);
     }
 
-    let ends = [y_of(height_of(range, 0)), y_of(height_of(range, 1))];
-    let taken: Vec<f32> = marks.iter().filter_map(|m| tops.get(m.layer)).map(|z| y_of(*z)).collect();
-    graduations(ui, scale, total, &y_of, &taken, ends);
+    let ends = [y_of(place_of(range, 0)), y_of(place_of(range, 1))];
+    let taken: Vec<f32> = marks.iter().filter_map(|m| places.get(m.layer)).map(|z| y_of(*z)).collect();
+    graduations(ui, scale, &starts, total, &y_of, &taken, ends);
     let x = rect.left() + TRACK;
     let line = |ui: &Ui, from: f32, to: f32, width: f32, color| {
         ui.painter().vline(x, to..=from, Stroke::new(width, color));
@@ -124,7 +131,7 @@ pub fn layer_rule(
     line(ui, scale.bottom(), scale.top(), 1.0, c.outline);
     line(ui, ends[0], ends[1], 3.0, c.solid);
     for mark in marks {
-        let y = y_of(tops.get(mark.layer).copied().unwrap_or(0.0));
+        let y = y_of(places.get(mark.layer).copied().unwrap_or(0.0));
         let at = pos2(rect.left() + 34.0, y);
         mark.icon.paint(ui.painter(), at, 13.0, c.changed);
         let hit = Rect::from_center_size(at, vec2(16.0, 16.0));
@@ -155,6 +162,25 @@ pub fn layer_rule(
 const HANDLE: egui::Vec2 = vec2(18.0, 8.0);
 /// Distance of the track from the left edge of the rule.
 const TRACK: f32 = 14.0;
+
+/// How far up the rule each layer ends, and where the scales of the objects begin.
+fn stacked(tops: &[f32]) -> (Vec<f32>, Vec<f32>) {
+    let (mut starts, mut below) = (vec![0.0], 0.0);
+    let places = tops.iter().map(|&top| {
+        if top < below {
+            starts.push(starts[starts.len() - 1] + below);
+        }
+        below = top;
+        starts[starts.len() - 1] + top
+    });
+    (places.collect(), starts)
+}
+
+/// The height at which a layer begins, mm: on the plate if it is the first of its object.
+pub fn bottom_of(tops: &[f32], layer: usize) -> f32 {
+    let below = layer.checked_sub(1).and_then(|below| tops.get(below)).copied().unwrap_or(0.0);
+    if tops.get(layer).is_some_and(|top| *top < below) { 0.0 } else { below }
+}
 
 fn value_text(layer: usize, z: f32) -> String {
     format!("Layer {} · {z:.2} mm", layer + 1)
@@ -208,7 +234,15 @@ fn arrow_steps(ui: &Ui, more: Key, less: Key) -> isize {
 
 /// Engraves mm graduations along the right edge, choosing a step that keeps ticks at least 5 pt apart. Numbers make way for
 /// marks at the heights `taken`; what lies outside the two `ends` of the range is paler.
-fn graduations(ui: &Ui, scale: Rect, total: f32, y_of: &dyn Fn(f32) -> f32, taken: &[f32], ends: [f32; 2]) {
+fn graduations(
+    ui: &Ui,
+    scale: Rect,
+    starts: &[f32],
+    total: f32,
+    y_of: &dyn Fn(f32) -> f32,
+    taken: &[f32],
+    ends: [f32; 2],
+) {
     let c = colors(ui);
     let per_mm = scale.height() / total;
     let step = [0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0]
@@ -217,8 +251,18 @@ fn graduations(ui: &Ui, scale: Rect, total: f32, y_of: &dyn Fn(f32) -> f32, take
         .unwrap_or(200.0);
     let painter = ui.painter();
     let mut last_label = f32::INFINITY;
-    for i in 0..=(total / step + 0.001) as usize {
-        let y = y_of(i as f32 * step);
+    let ends_of = starts.iter().skip(1).copied().chain([total]);
+    let ticks = starts
+        .iter()
+        .zip(ends_of)
+        .flat_map(|(&start, end)| (0..=((end - start) / step + 0.001) as usize).map(move |i| (start, i)));
+    for (start, i) in ticks {
+        let y = y_of(start + i as f32 * step);
+        if i == 0 && start > 0.0 {
+            // The next object.
+            let edge = scale.right() - 1.0;
+            painter.hline(edge - 30.0..=edge, y, Stroke::new(1.0, c.ink_3));
+        }
         let inside = y <= ends[0] + 0.5 && y >= ends[1] - 0.5;
         let color = if inside { c.ink_2 } else { c.outline };
         let length = match i {
@@ -306,4 +350,20 @@ pub fn move_scrubber(
         ui.ctx().set_cursor_icon(CursorIcon::ResizeHorizontal);
     }
     *position != old
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn heights_that_start_over_are_stacked() {
+        let tops = [0.2, 0.4, 0.6, 0.2, 0.4, 0.3];
+        let (places, starts) = stacked(&tops);
+        let rounded = |list: &[f32]| list.iter().map(|z| (z * 10.0).round() as i32).collect::<Vec<_>>();
+        assert_eq!(rounded(&places), [2, 4, 6, 8, 10, 13]);
+        assert_eq!(rounded(&starts), [0, 6, 10]);
+        assert_eq!([0, 1, 3, 4].map(|layer| bottom_of(&tops, layer)), [0.0, 0.2, 0.0, 0.2]);
+        assert_eq!(stacked(&[]).0, Vec::<f32>::new());
+    }
 }

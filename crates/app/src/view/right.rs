@@ -17,7 +17,7 @@ use crate::state::workspace::{Offer, Request, Sheet, Workspace, plate_label};
 
 pub struct SettingsPanel {
     scope: Scope,
-    slot: usize,
+    pub slot: usize,
     pub filter: Filter,
     pub focus_search: bool,
     /// A setting to scroll to and highlight, and since when.
@@ -94,6 +94,7 @@ impl Shell {
         if let Some(sheet) = self.sheet {
             return self.show_sheet(ui, sheet);
         }
+        self.leave_sheet(ui);
         if self.settings.block.is_some() {
             return self.block_editor(ui);
         }
@@ -607,7 +608,7 @@ impl Shell {
         let mut done = None;
         egui::Frame::new().inner_margin(12).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 8.0;
-            if rslicer_ui::sheet_header(ui, title) {
+            if rslicer_ui::sheet_header(ui, title).clicked() {
                 done = Some(false);
             }
             if !tip.is_empty() {

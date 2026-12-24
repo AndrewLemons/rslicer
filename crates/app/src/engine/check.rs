@@ -174,6 +174,17 @@ pub fn check(job: &SliceRequest) -> Vec<Problem> {
             });
         }
     }
+    let events = document.plate(job.plate).map_or(0, |plate| plate.custom_gcode.items.len());
+    if events > 0 && job.is_by_object() {
+        problems.push(Problem {
+            severity: Severity::Warning,
+            text: "Pauses and other insertions between layers are left out while objects are printed one after the other."
+                .into(),
+            object: None,
+            setting: Some("print_sequence"),
+            fix: None,
+        });
+    }
     problems.sort_by_key(|p| std::cmp::Reverse(p.severity));
     problems
 }
@@ -239,6 +250,8 @@ fn overhang(object: &Object, by: &DAffine3, angle: f64) -> f64 {
 #[cfg(test)]
 mod tests {
     use glam::DVec3;
+    use rslicer_config::enums::PrintSequence;
+    use rslicer_config::{Setting, keys};
 
     use super::*;
     use crate::engine::tests::job;
@@ -273,6 +286,26 @@ mod tests {
             add_cube(&mut p.document, "Second", DVec3::new(x, 100.0, 0.0));
             assert_eq!(problems(p).iter().any(|p| p.text.contains("overlap")), expected);
         }
+    }
+
+    #[test]
+    fn insertions_between_layers_need_all_objects_at_once() {
+        let mut p = project();
+        add_cube(&mut p.document, "Second", DVec3::new(200.0, 200.0, 0.0));
+        let plate = p.document.plates[0].id;
+        let pause = rslicer_config::CustomGcodeItem { print_z: 2.0, ..Default::default() };
+        p.document.plates.get_mut(plate).unwrap().custom_gcode.items.push(pause);
+        let is_left_out = |p: &Project| {
+            problems(p.clone())
+                .iter()
+                .any(|p| p.text.contains("left out") && p.setting == Some("print_sequence"))
+        };
+        assert!(!is_left_out(&p));
+        p.presets.process.set(keys::PRINT_SEQUENCE.id, PrintSequence::ByObject.to_value()).unwrap();
+        assert!(is_left_out(&p));
+        let second = p.document.objects[1].id;
+        p.document.remove_object(second);
+        assert!(!is_left_out(&p), "one object is printed layer by layer all the same");
     }
 
     #[test]

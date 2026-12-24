@@ -311,6 +311,36 @@ fn children_follow_their_parent() {
 }
 
 #[test]
+fn what_was_deleted_or_saved_over_comes_back() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("filament/My PLA.json");
+    let mut catalog = open(folder.path());
+    let pla = choose(&catalog, Kind::Filament, "Generic PLA");
+    let mut mine = catalog.save_as(&pla, as_name("My PLA")).unwrap();
+    // Something that is not known here.
+    let text = std::fs::read_to_string(&path).unwrap().replacen('{', "{ \"of_the_future\": \"1\",", 1);
+    std::fs::write(&path, &text).unwrap();
+    let kept = catalog.version(Kind::Filament, "My PLA").unwrap();
+
+    catalog.delete(Kind::Filament, "My PLA").unwrap();
+    let gone = catalog.version(Kind::Filament, "My PLA").unwrap();
+    assert!(!path.exists());
+    catalog.switch(&gone, &kept).unwrap();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
+    assert!(catalog.find(Kind::Filament, "My PLA").is_some());
+
+    mine.set(keys::FILAMENT_COST.id, vec![99.0].into()).unwrap();
+    catalog.save(&mine).unwrap();
+    let saved = catalog.version(Kind::Filament, "My PLA").unwrap();
+    catalog.switch(&saved, &kept).unwrap();
+    assert_eq!(std::fs::read_to_string(&path).unwrap(), text);
+    let error = catalog.switch(&saved, &gone).unwrap_err();
+    assert!(matches!(error, StoreError::Changed(_)), "it is not that version any more");
+    catalog.switch(&kept, &gone).unwrap();
+    assert!(!path.exists() && catalog.own(Kind::Filament).count() == 0);
+}
+
+#[test]
 fn renamed_printers_keep_their_presets() {
     let folder = tempfile::tempdir().unwrap();
     let mut catalog = open(folder.path());

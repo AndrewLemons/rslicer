@@ -27,8 +27,8 @@ use rslicer_render::{
 };
 use rslicer_ui::theme::{Type, colors, reduced_motion};
 use rslicer_ui::{
-    Button, Icon, Mark, NumberField, badge, icon_button, icon_toggle, label, label_color, layer_rule,
-    move_scrubber, progress_bar, segmented, slider, switch,
+    Button, Icon, Mark, NumberField, badge, bottom_of, icon_button, icon_toggle, label, label_color,
+    layer_rule, move_scrubber, progress_bar, segmented, slider, switch,
 };
 
 use super::bed_print::BedPrintCache;
@@ -291,7 +291,8 @@ impl ViewportPanel {
                 "The graphics memory has no room for the toolpaths, so they are not shown. The G-code is complete.",
             ),
             (
-                self.has_errors.swap(false, Ordering::Relaxed) && !std::mem::replace(&mut self.told_errors, true),
+                self.has_errors.swap(false, Ordering::Relaxed)
+                    && !std::mem::replace(&mut self.told_errors, true),
                 "The graphics card reported an error, so the view may be incomplete. Save your project and start again.",
             ),
         ];
@@ -1423,6 +1424,9 @@ impl Shell {
         );
         let document = self.workspace.document().clone();
         let events = document.plate(plate).map(|p| p.custom_gcode.items.as_slice()).unwrap_or_default();
+        // None of it is in the G-code on show then.
+        let obstacle = self.workspace.why_no_layer_events();
+        let events = if obstacle.is_none() { events } else { &[] };
         let layer_of = |z: f32| tops.partition_point(|t| *t < z - 1e-3).min(tops.len() - 1);
         let marks: Vec<Mark> = events
             .iter()
@@ -1436,7 +1440,7 @@ impl Shell {
         if response.changed {
             self.viewport.show_layers(range);
         }
-        self.layer_menu(ui, &response, &tops, events);
+        self.layer_menu(ui, &response, &tops, events, obstacle);
 
         // Moves of the top layer.
         let top = self.viewport.layers.range[1];
@@ -1472,7 +1476,7 @@ impl Shell {
                         format!("Layers {}–{}", first + 1, top + 1)
                     };
                     let text = format!("{which} of {}", tops.len());
-                    (text, format!("{:.2}–{:.2} mm", tops[first - 1], layer.z))
+                    (text, format!("{:.2}–{:.2} mm", bottom_of(&tops, first), layer.z))
                 };
                 label(ui, &text, Type::Strong);
                 label(ui, &format!("{height} · {}", duration(layer.seconds)), Type::ValueSmall);

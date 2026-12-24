@@ -19,6 +19,10 @@ use crate::state::workspace::{NoteKind, Sheet};
 pub struct Sheets {
     query: String,
     recording: Option<Command>,
+    /// The sheet that was drawn last, with the button that closes it.
+    shown: Option<(Sheet, Id)>,
+    /// What had the focus before a sheet took it.
+    before: Option<Id>,
     pub presets: PresetSheet,
     pub print: PrintSheet,
     pub printers: PrinterSheet,
@@ -26,6 +30,10 @@ pub struct Sheets {
 }
 
 impl Sheets {
+    pub fn stop_recording(&mut self) {
+        self.recording = None;
+    }
+
     /// The next key press is a new shortcut, not a command.
     pub fn is_recording(&self) -> bool {
         self.recording.is_some()
@@ -43,6 +51,7 @@ impl Shell {
             Sheet::Preferences => "Preferences",
             Sheet::Shortcuts => "Keyboard shortcuts",
         };
+        let focused = ui.memory(|m| m.focused());
         let header = egui::Margin { left: 16, right: 10, top: 12, bottom: 10 };
         let close =
             egui::Frame::new().inner_margin(header).show(ui, |ui| rslicer_ui::sheet_header(ui, title)).inner;
@@ -67,15 +76,43 @@ impl Shell {
                 });
             });
         }
-        if close {
-            self.sheet = None;
-            self.sheets.recording = None;
-            self.sheets.presets.close();
-            self.sheets.print.close();
-            self.sheets.printers.close();
-            self.printers.stop_search();
-            self.printers.stop_attempt();
+        if self.sheets.shown.is_none_or(|(shown, _)| shown != sheet) {
+            // Who works with the keyboard is in the sheet now, unless a field in it has asked for the focus already.
+            let now = ui.memory(|m| m.focused());
+            if self.sheets.shown.is_none() {
+                self.sheets.before = focused;
+            }
+            if now == focused {
+                close.request_focus();
+            }
+            self.sheets.shown = Some((sheet, close.id));
         }
+        if close.clicked() {
+            self.close_sheet();
+        }
+    }
+
+    /// Returns whether there was one.
+    pub(super) fn close_sheet(&mut self) -> bool {
+        self.sheets.recording = None;
+        self.sheets.presets.close();
+        self.sheets.print.close();
+        self.sheets.printers.close();
+        self.printers.stop_search();
+        self.printers.stop_attempt();
+        self.sheet.take().is_some()
+    }
+
+    /// Gives the focus back after a sheet was closed.
+    pub(super) fn leave_sheet(&mut self, ui: &Ui) {
+        let Some((_, close)) = self.sheets.shown.take() else { return };
+        let before = self.sheets.before.take().filter(|id| ui.ctx().read_response(*id).is_some());
+        ui.memory_mut(|m| match (m.focused(), before) {
+            (Some(now), Some(before)) if now == close => m.request_focus(before),
+            (None, Some(before)) => m.request_focus(before),
+            (Some(now), None) if now == close => m.surrender_focus(close),
+            _ => {}
+        });
     }
 
     fn preferences_sheet(&mut self, ui: &mut Ui) {

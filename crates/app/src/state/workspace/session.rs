@@ -17,6 +17,8 @@ use crate::state::salvage::salvage;
 const REST: Duration = Duration::from_secs(5);
 const INTERVAL: Duration = Duration::from_secs(30);
 const SHARE: u32 = 20;
+/// The system does not wait much longer for an application that it ends.
+const LAST: Duration = Duration::from_secs(4);
 /// Empty folders this old belong to nobody.
 const OLD: Duration = Duration::from_secs(24 * 60 * 60);
 
@@ -216,9 +218,27 @@ impl Workspace {
         if !wait.is_zero() {
             return Some(wait);
         }
+        self.write_copy(&root);
+        None
+    }
+
+    /// Makes a last copy of unsaved work before the application ends, and waits for it for a moment.
+    pub fn keep_at_the_end(&mut self) {
+        let Some(root) = self.session.root.clone() else { return };
+        self.jobs.cancel(JobKey::Keep);
+        self.write_copy(&root);
+        let start = Instant::now();
+        while self.jobs.get(JobKey::Keep).is_some() && start.elapsed() < LAST {
+            if self.jobs.take().is_none() {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+        }
+    }
+
+    fn write_copy(&mut self, root: &Path) -> Option<()> {
         self.session.last = Some(Instant::now());
         if self.session.slot.is_none() {
-            match Slot::new(&root) {
+            match Slot::new(root) {
                 Ok(slot) => self.session.slot = Some(slot),
                 Err(error) => {
                     tracing::warn!(%error, "could not make a folder for unsaved work");
@@ -226,6 +246,7 @@ impl Workspace {
                 }
             }
         }
+        let state = self.history.state();
         let slot = self.session.slot.as_ref()?;
         let (path, about_path) = (slot.project(), slot.about());
         let about = About {
@@ -251,7 +272,7 @@ impl Workspace {
             })();
             Done::Kept(state, result)
         });
-        None
+        Some(())
     }
 
     #[cfg(test)]

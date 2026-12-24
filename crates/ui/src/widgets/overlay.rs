@@ -64,6 +64,11 @@ pub struct Toast<A> {
     pub action: Option<(String, A)>,
 }
 
+/// So many messages are on the screen at once.
+const ROOM: usize = 3;
+/// So many wait at most.
+const MOST: usize = 20;
+
 struct Shown<A> {
     toast: Toast<A>,
     id: u64,
@@ -88,8 +93,15 @@ impl<A: Clone> Toasts<A> {
         self.shown.retain(|s| s.toast.text != toast.text);
         self.shown.push(Shown { toast, id: self.next, remaining });
         self.next += 1;
-        if self.shown.len() > 3 {
-            self.shown.remove(0);
+        if self.shown.len() > ROOM {
+            // Errors stay. Those that have no room come back when others are dismissed.
+            let is_brief = |s: &Shown<A>| s.toast.kind != ToastKind::Error;
+            let last = self.shown.len() - 1;
+            if let Some(at) = self.shown[..last].iter().position(is_brief) {
+                self.shown.remove(at);
+            } else if last >= MOST {
+                self.shown.remove(0);
+            }
         }
     }
 
@@ -121,7 +133,13 @@ impl<A: Clone> Toasts<A> {
             .show(ctx, |ui| {
                 ui.spacing_mut().item_spacing.y = 6.0;
                 ui.with_layout(Layout::top_down(Align::Center), |ui| {
-                    for shown in &self.shown {
+                    let hidden = self.shown.len().saturating_sub(ROOM);
+                    if hidden > 0 {
+                        floating_frame(ui).inner_margin(Margin::symmetric(12, 4)).show(ui, |ui| {
+                            label(ui, &format!("{hidden} more"), Type::Small);
+                        });
+                    }
+                    for shown in &self.shown[hidden..] {
                         let inner = toast_ui(ui, shown);
                         hovered |= inner.response.contains_pointer();
                         match inner.inner {
@@ -199,16 +217,13 @@ fn toast_ui<A>(ui: &mut Ui, shown: &Shown<A>) -> egui::InnerResponse<Option<Pres
     })
 }
 
-/// The title row of a sheet. Returns true when it should close, by button or Esc.
-pub fn sheet_header(ui: &mut Ui, title: &str) -> bool {
-    let mut close = false;
+/// The title row of a sheet. Returns the button that closes it.
+pub fn sheet_header(ui: &mut Ui, title: &str) -> Response {
     ui.horizontal(|ui| {
         label(ui, title, Type::Title);
-        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            close = icon_button(ui, Icon::X, "Close").clicked();
-        });
-    });
-    close
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| icon_button(ui, Icon::X, "Close")).inner
+    })
+    .inner
 }
 
 /// A plate in the middle that everything else waits for.
@@ -241,4 +256,25 @@ pub fn confirm(ctx: &Context, title: &str, body: &str, action: &str, destructive
         });
     });
     if modal.should_close() { answer.or(Some(false)) } else { answer }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn errors_are_not_pushed_out() {
+        let mut toasts = Toasts::<()>::default();
+        let mut push = |kind, text: &str| toasts.push(Toast { kind, text: text.into(), action: None });
+        push(ToastKind::Error, "lost");
+        for n in 0..5 {
+            push(ToastKind::Info, &format!("info {n}"));
+        }
+        push(ToastKind::Error, "failed");
+        push(ToastKind::Error, "broken");
+        push(ToastKind::Error, "gone");
+        push(ToastKind::Success, "saved");
+        let texts: Vec<_> = toasts.shown.iter().map(|s| s.toast.text.as_str()).collect();
+        assert_eq!(texts, ["lost", "failed", "broken", "gone", "saved"]);
+    }
 }

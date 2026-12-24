@@ -280,7 +280,12 @@ impl Shell {
                 }
             }
             let rest = ui.available_rect_before_wrap();
-            if ui.interact(rest, region_id(), Sense::click()).clicked() {
+            let space = ui.interact(rest, region_id(), Sense::click());
+            ui.ctx().accesskit_node_builder(space.id, |node| {
+                node.set_role(egui::accesskit::Role::Group);
+                node.set_label("Objects");
+            });
+            if space.clicked() {
                 self.workspace.run(Command::Deselect);
             }
         });

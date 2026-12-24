@@ -17,7 +17,8 @@ mod toolpath;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use rslicer_config::{DynamicConfig, Layers, Lookup, OptionId};
+use rslicer_config::enums::PrintSequence;
+use rslicer_config::{DynamicConfig, Layers, Lookup, OptionId, keys};
 use rslicer_engine::{Keep, Session};
 use rslicer_formats::StepOptions;
 use rslicer_mesh::{Mesh, Monitor, shapes};
@@ -146,6 +147,12 @@ impl SliceRequest {
 
     pub fn is_on(&self, object: Option<&Object>, key: &str) -> bool {
         catalogue::is_on(&self.text(object, key))
+    }
+
+    /// Whether objects are printed one after the other, each from the plate up.
+    pub fn is_by_object(&self) -> bool {
+        let copies = self.project.document.on_plate(self.plate).filter(|(_, copy)| copy.printable);
+        self.config.get_or_default(keys::PRINT_SEQUENCE) == PrintSequence::ByObject && copies.count() > 1
     }
 
     /// Whether the plate is a test print. These hang over on purpose, and supports would spoil them.

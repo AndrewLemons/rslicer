@@ -518,6 +518,7 @@ impl Workspace {
         self.engine.forget();
         self.plate = project.document.plates[0].id;
         self.history = History::new(project);
+        self.library_steps.clear();
         self.results.clear();
         self.problems.clear();
         self.bounds.clear();

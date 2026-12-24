@@ -281,6 +281,10 @@ pub struct Workspace {
     /// Which nozzle's values the settings panel shows where they differ.
     pub variant: Variant,
     history: History<Project>,
+    /// By the state of the project after them.
+    library_steps: HashMap<u64, presets::LibraryStep>,
+    /// How many there were when the project last changed.
+    filaments_before: usize,
     /// Tells the open project from those that were open before.
     number: u64,
     derived: Derived,
@@ -354,6 +358,8 @@ impl Workspace {
             offers: presets::Cached::default(),
             plate: project.document.plates[0].id,
             history: History::new(project),
+            library_steps: HashMap::new(),
+            filaments_before: 0,
             number: 0,
             jobs: Jobs::new(wake),
             last_save: None,
@@ -761,6 +767,15 @@ impl Workspace {
         self.selection.copies.retain(|id| document.instance(*id).is_some());
         self.selection.part = self.selection.part.filter(|id| document.part(*id).is_some());
         self.selection.range = self.selected_range().map(|(_, index)| index);
+        let filaments = self.presets().filaments.len();
+        let (brush, last) = (&mut self.easel.brush, u8::try_from(filaments).unwrap_or(u8::MAX));
+        if brush.state(Medium::Color) > last {
+            brush.load(Medium::Color, last);
+        } else if filaments > 1 && self.filaments_before == 1 {
+            // Painting with the first filament would seldom change a thing.
+            brush.load(Medium::Color, 2);
+        }
+        self.filaments_before = filaments;
         let variants = self.editor().variants(&Target::Print).len();
         if self.variant.index >= variants.max(1) {
             self.variant = Variant::default();
@@ -913,15 +928,23 @@ impl Workspace {
 
     pub fn undo(&mut self) {
         if let Some(label) = self.undo_label().map(str::to_owned) {
-            self.history.undo();
-            self.refresh();
+            self.step_back();
             self.note(NoteKind::Info, format!("Undid “{label}”"), None);
+        }
+    }
+
+    fn step_back(&mut self) {
+        let state = self.history.state();
+        if self.history.undo() {
+            self.follow_step(state, true);
+            self.refresh();
         }
     }
 
     pub fn redo(&mut self) {
         if let Some(label) = self.redo_label().map(str::to_owned) {
             self.history.redo();
+            self.follow_step(self.history.state(), false);
             self.refresh();
             self.note(NoteKind::Info, format!("Redid “{label}”"), None);
         }
@@ -1053,10 +1076,7 @@ impl Workspace {
             return;
         }
         match action {
-            NoteAction::Undo => {
-                self.history.undo();
-                self.refresh();
-            }
+            NoteAction::Undo => self.step_back(),
             NoteAction::DiscardChanges(scope, slot, _) => {
                 let target = match scope {
                     Scope::Print => Target::Print,

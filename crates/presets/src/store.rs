@@ -33,6 +33,8 @@ pub enum StoreError {
     ReadOnly(String),
     #[error("other presets are based on `{name}`: {}", by.join(", "))]
     InUse { name: String, by: Vec<Arc<str>> },
+    #[error("the preset `{0}` was changed in the meantime")]
+    Changed(String),
     #[error("there is no folder for user presets")]
     NoFolder,
 }
@@ -275,13 +277,16 @@ pub fn back_up(path: &Path, extension: &str) -> Result<PathBuf, StoreError> {
 
 /// Removes a preset's files.
 pub(crate) fn remove(path: &Path) -> Result<(), StoreError> {
-    for path in [path, &path.with_extension("info")] {
-        match fs::remove_file(path) {
-            Err(error) if error.kind() != io::ErrorKind::NotFound => return Err(StoreError::io(path)(error)),
-            _ => {}
-        }
+    remove_file(path)?;
+    remove_file(&path.with_extension("info"))
+}
+
+/// Not being there is fine.
+pub(crate) fn remove_file(path: &Path) -> Result<(), StoreError> {
+    match fs::remove_file(path) {
+        Err(error) if error.kind() != io::ErrorKind::NotFound => Err(StoreError::io(path)(error)),
+        _ => Ok(()),
     }
-    Ok(())
 }
 
 /// Keeps other instances of the program from writing to the folder until dropped.

@@ -11,7 +11,7 @@ fn with_prefs(prefs: Prefs) -> Workspace {
     with_catalog(Catalog::new(rslicer_presets::Library::embedded()), prefs)
 }
 
-fn with_catalog(catalog: Catalog, prefs: Prefs) -> Workspace {
+pub(crate) fn with_catalog(catalog: Catalog, prefs: Prefs) -> Workspace {
     Workspace::new(catalog, prefs, || {}).unwrap()
 }
 

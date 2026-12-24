@@ -1,5 +1,7 @@
 //! Drives the whole window without a screen: names for assistive technology, the keyboard, small sizes.
 
+mod late;
+
 use std::sync::Arc;
 use std::time::Duration;
 

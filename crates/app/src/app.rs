@@ -40,6 +40,8 @@ pub struct App {
     picked: (Sender<Picked>, Receiver<Picked>),
     quitting: bool,
     title: String,
+    /// The scale of the interface that the smallest size of the window was set for.
+    smallest_for: f32,
     #[cfg(target_os = "macos")]
     menu: Option<crate::mac::MenuBar>,
 }
@@ -54,6 +56,13 @@ enum Picked {
     PresetFile(Scope, usize, PathBuf),
     Presets(Vec<PathBuf>),
     Installation(PathBuf),
+}
+
+/// The smallest size of the window in points of the interface as it is scaled now, but never more than fits on the screen.
+fn smallest(screen: Option<egui::Vec2>) -> egui::Vec2 {
+    let wanted = egui::Vec2::from(MIN_SIZE);
+    // Leaves room for the menu bar and the Dock.
+    screen.map_or(wanted, |screen| wanted.min(screen * 0.9))
 }
 
 /// Window options that match the last session.
@@ -122,6 +131,7 @@ impl App {
             picked: channel(),
             quitting: false,
             title: String::new(),
+            smallest_for: 1.0,
             #[cfg(target_os = "macos")]
             menu: None,
         })
@@ -313,7 +323,9 @@ impl eframe::App for App {
             for command in menu.poll() {
                 self.shell.command(command);
             }
+            self.shell.wants_quit |= menu.wants_quit();
             menu.update(&self.shell);
+            menu.hold_shortcuts(self.shell.is_recording(), &self.shell.workspace.shortcuts);
 
             // The system draws its buttons at one size, whatever the scale of the interface.
             let zoom = ctx.zoom_factor();
@@ -322,7 +334,10 @@ impl eframe::App for App {
             crate::mac::place_window_buttons(f64::from(crate::view::TOP_BAR / 2.0 * zoom));
         }
         #[cfg(target_os = "macos")]
-        self.shell.open_files(crate::mac::take_files(&ctx));
+        {
+            self.shell.open_files(crate::mac::take_files(&ctx));
+            self.shell.wants_quit |= crate::mac::wants_quit(!self.shell.is_safe_to_quit());
+        }
         for picked in self.picked.1.try_iter().collect::<Vec<_>>() {
             match picked {
                 Picked::Files(files) => self.shell.open_files(files),
@@ -346,8 +361,9 @@ impl eframe::App for App {
                 }
             }
         }
-        if ctx.input(|i| i.viewport().close_requested()) && !self.quitting && !self.shell.may_quit() {
+        if ctx.input(|i| i.viewport().close_requested()) && !self.quitting {
             ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+            self.shell.wants_quit = true;
         }
 
         self.shell.ui(ui);
@@ -366,11 +382,35 @@ impl eframe::App for App {
             ctx.send_viewport_cmd(ViewportCommand::Title(title.clone()));
             self.title = title;
         }
+        let scale = ctx.zoom_factor();
+        if (scale - self.smallest_for).abs() > 1e-3 {
+            self.smallest_for = scale;
+            let screen = ctx.input(|i| i.viewport().monitor_size);
+            ctx.send_viewport_cmd(ViewportCommand::MinInnerSize(smallest(screen)));
+        }
         self.watch_prefs(&ctx);
     }
 
     fn on_exit(&mut self) {
-        self.shell.workspace.end();
+        // The system may end the application without asking anybody. The copy is all that is left then.
+        if self.quitting || !self.shell.workspace.has_unsaved_work() {
+            self.shell.workspace.end();
+        } else {
+            self.shell.workspace.keep_at_the_end();
+        }
         self.save_prefs();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_smallest_window_fits_on_the_screen() {
+        assert_eq!(smallest(None), MIN_SIZE.into());
+        assert_eq!(smallest(Some(egui::vec2(1512.0, 982.0))), MIN_SIZE.into());
+        // The same screen while everything is twice as large.
+        assert_eq!(smallest(Some(egui::vec2(800.0, 500.0))), egui::vec2(720.0, 450.0));
     }
 }

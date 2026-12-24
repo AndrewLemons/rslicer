@@ -1,6 +1,6 @@
 //! The macOS menu bar and system settings.
 
-mod files;
+mod delegate;
 
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
@@ -13,14 +13,20 @@ use objc2_app_kit::{NSApplication, NSWindowButton, NSWindowStyleMask};
 use crate::state::command::{Command, Group, Shortcuts};
 use crate::view::{Shell, menus};
 
-pub use files::{accept_files, take_files};
+pub use delegate::{accept_files, take_files, wants_quit};
 
 pub struct MenuBar {
     // Dropping the menu would empty the menu bar.
     _menu: Menu,
     items: Vec<(Command, MenuItem, bool)>,
     chosen: Receiver<Command>,
+    quits: Receiver<()>,
+    /// The keys of the menu are off.
+    is_held: bool,
 }
+
+/// The system's own item would end the application at once.
+const QUIT: &str = "quit";
 
 /// Keys that text fields need. The menu would take them away, so it does not show them.
 fn edits_text(command: Command) -> bool {
@@ -41,10 +47,14 @@ impl MenuBar {
     /// Must be called on the main thread, after the window exists.
     pub fn install(shortcuts: &Shortcuts, ctx: &egui::Context) -> muda::Result<Self> {
         let (sender, chosen) = channel();
+        let (quit, quits) = channel();
         let ctx = ctx.clone();
         MenuEvent::set_event_handler(Some(Arc::new(move |event: MenuEvent| {
             if let Some(command) = Command::from_id(event.id().as_ref()) {
                 _ = sender.send(command);
+                ctx.request_repaint();
+            } else if event.id() == QUIT {
+                _ = quit.send(());
                 ctx.request_repaint();
             }
         })));
@@ -66,7 +76,7 @@ impl MenuBar {
             &PredefinedMenuItem::hide_others(None),
             &PredefinedMenuItem::show_all(None),
             &PredefinedMenuItem::separator(),
-            &PredefinedMenuItem::quit(None),
+            &MenuItem::with_id(QUIT, "Quit rslicer", true, "CmdOrCtrl+Q".parse().ok()),
         ])?;
         items.push((Command::Preferences, preferences, true));
         menu.append(&app)?;
@@ -94,12 +104,17 @@ impl MenuBar {
             menu.append(&submenu)?;
         }
         menu.init_for_nsapp();
-        Ok(Self { _menu: menu, items, chosen })
+        Ok(Self { _menu: menu, items, chosen, quits, is_held: false })
     }
 
     /// Commands chosen since the last call.
     pub fn poll(&self) -> Vec<Command> {
         self.chosen.try_iter().collect()
+    }
+
+    /// Whether quitting was chosen since the last call.
+    pub fn wants_quit(&self) -> bool {
+        self.quits.try_iter().count() > 0
     }
 
     /// Greys out what cannot be done.
@@ -111,6 +126,21 @@ impl MenuBar {
                 item.set_enabled(can);
                 *enabled = can;
             }
+        }
+    }
+
+    /// Lets go of all keys for as long as `hold` is true, or a new shortcut could not be told from the command that has it.
+    pub fn hold_shortcuts(&mut self, hold: bool, shortcuts: &Shortcuts) {
+        if hold == self.is_held {
+            return;
+        }
+        self.is_held = hold;
+        if hold {
+            for (_, item, _) in &self.items {
+                _ = item.set_accelerator(None::<Accelerator>);
+            }
+        } else {
+            self.rebind(shortcuts);
         }
     }
 

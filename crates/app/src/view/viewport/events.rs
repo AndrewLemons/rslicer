@@ -35,6 +35,7 @@ impl Shell {
         response: &RuleResponse,
         tops: &[f32],
         events: &[CustomGcodeItem],
+        obstacle: Option<&str>,
     ) {
         let memory = Id::unique("layer-menu");
         if response.context.secondary_clicked()
@@ -59,22 +60,30 @@ impl Shell {
                 extruder: slot as i32 + 1,
                 ..CustomGcodeItem::default()
             };
-            if menu_row(ui, Some(Icon::Pause), "Pause here", "", true) {
+            let can = obstacle.is_none();
+            if let Some(why) = obstacle {
+                label_color(ui, why, Type::Small, colors(ui).ink_3);
+                ui.add_space(4.0);
+            }
+            if menu_row(ui, Some(Icon::Pause), "Pause here", "", can) {
                 self.workspace.add_layer_event(event(CustomGcodeKind::Pause, 0));
             }
-            for (slot, name) in filaments.iter().enumerate().filter(|_| filaments.len() > 1) {
+            for (slot, name) in filaments.iter().enumerate().filter(|_| can && filaments.len() > 1) {
                 let text = format!("Change to {}  {name}", slot + 1);
                 if menu_row(ui, Some(Icon::Spool), &text, "", true) {
                     self.workspace.add_layer_event(event(CustomGcodeKind::ToolChange, slot));
                 }
             }
-            if has_template && menu_row(ui, Some(Icon::Type), "Insert the printer's template", "", true) {
+            if can
+                && has_template
+                && menu_row(ui, Some(Icon::Type), "Insert the printer's template", "", true)
+            {
                 self.workspace.add_layer_event(event(CustomGcodeKind::Template, 0));
             }
             let here = events.iter().find(|e| (e.print_z - z).abs() < 1e-3);
             let code = here.filter(|e| e.kind == CustomGcodeKind::Custom).map(|e| e.extra.clone());
             let name = if code.is_some() { "Edit G-code…" } else { "Insert G-code…" };
-            if menu_row(ui, Some(Icon::Type), name, "", true) {
+            if menu_row(ui, Some(Icon::Type), name, "", can) {
                 self.viewport.asking = Some(Asking::Code { z, layer, text: code.unwrap_or_default() });
             }
             if let Some(here) = here {

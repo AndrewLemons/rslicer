@@ -299,3 +299,61 @@ fn presets_of_a_project_leave_with_it() {
     assert_eq!(other.embedded_presets().len(), 0);
     assert_ne!(other.preset_name(Scope::Print, 0), "Theirs");
 }
+
+#[test]
+fn undo_brings_presets_back_and_redo_takes_them_away() {
+    let folder = tempfile::tempdir().unwrap();
+    let library = rslicer_presets::Library::embedded();
+    let prefs = Prefs { printer: crate::state::project::tests::PRINTER.into(), ..Prefs::default() };
+    let mut w = super::tests::with_catalog(Catalog::open(library, folder.path()).0, prefs);
+    let file = |name: &str| folder.path().join(format!("process/{name}.json"));
+    let quality = w.preset_name(Scope::Print, 0);
+    w.set_setting(&Target::Print, "wall_loops", Some("7"), None);
+    w.save_preset(Scope::Print, 0, Some("Mine"));
+    w.set_setting(&Target::Print, "wall_loops", Some("8"), None);
+    w.save_preset(Scope::Print, 0, None);
+    let eight = std::fs::read(file("Mine")).unwrap();
+    w.rename_preset(Scope::Print, "Mine", "Ours");
+    w.choose_quality(&quality);
+    w.notes.clear();
+    w.delete_preset(Scope::Print, "Ours");
+    assert!(!file("Ours").exists());
+    // By the button in the message.
+    let note = w.notes.pop().unwrap();
+    w.act(note.moment, note.action.unwrap());
+    assert!(file("Ours").exists());
+    assert!(w.offers().processes.iter().any(|offer| offer.name == "Ours"));
+    w.run(Command::Redo);
+    assert!(!file("Ours").exists());
+    assert!(!w.offers().processes.iter().any(|offer| offer.name == "Ours"));
+    w.run(Command::Undo);
+    assert!(file("Ours").exists());
+    // Back over the choice of another one and the new name, to the first version.
+    w.run(Command::Undo);
+    w.run(Command::Undo);
+    assert!(!file("Ours").exists() && w.preset_name(Scope::Print, 0) == "Mine");
+    w.run(Command::Undo);
+    assert_ne!(std::fs::read(file("Mine")).unwrap(), eight);
+    w.run(Command::Undo);
+    w.run(Command::Undo);
+    assert!(!file("Mine").exists(), "it was not there at first");
+    for _ in 0..5 {
+        w.run(Command::Redo);
+    }
+    assert!(file("Ours").exists() && !file("Mine").exists());
+}
+
+#[test]
+fn the_brush_has_a_filament_that_exists() {
+    let mut w = workspace();
+    w.run(Command::AddCube);
+    assert_eq!(w.easel.brush.state(Medium::Color), 1);
+    w.add_filament();
+    assert_eq!(w.easel.brush.state(Medium::Color), 2, "the first would change nothing");
+    w.add_filament();
+    w.easel.brush.load(Medium::Color, 3);
+    w.remove_filament(1);
+    assert_eq!(w.easel.brush.state(Medium::Color), 2);
+    w.remove_filament(1);
+    assert_eq!(w.easel.brush.state(Medium::Color), 1);
+}

@@ -1,0 +1,525 @@
+//! What is typed, asked and ordered counts for what it was meant for, whatever happens in the meantime.
+
+use std::path::Path;
+
+use rslicer_app::printers::spools::spools;
+use rslicer_app::state::settings_list::Target;
+use rslicer_app::state::workspace::{Parcel, Pending, Sent, SentObject};
+use rslicer_app::view::SystemRequest;
+use rslicer_config::{Lookup, keys};
+use rslicer_device::{Activity, AfterUpload, Command as Order, JobState, PrinterStatus, UploadJob};
+
+use super::*;
+
+const P1S: &str = "Bambu Lab P1S 0.4 nozzle";
+
+/// With a printer that is on show.
+fn with_printer(id: &str) -> Harness<'static, App> {
+    let connections = vec![pretend::config(id, "Workshop")];
+    let prefs = Prefs { printer: P1S.into(), connections, ..Prefs::default() };
+    let mut harness = window_with(1400.0, 1000.0, prefs);
+    harness.state_mut().shell.open_sheet(Some(Sheet::Printers));
+    harness
+}
+
+fn until(harness: &mut Harness<'static, App>, what: &str, is_so: impl Fn(&mut App) -> bool) {
+    for _ in 0..800 {
+        harness.step();
+        if is_so(harness.state_mut()) {
+            harness.run_steps(3);
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    panic!("it never came to this: {what}");
+}
+
+fn status(app: &App, id: &str) -> Option<Arc<PrinterStatus>> {
+    app.shell.printers.status(id)
+}
+
+fn is_online(app: &App, id: &str) -> bool {
+    status(app, id).is_some_and(|status| status.link == rslicer_device::Link::Online)
+}
+
+fn parcel(printer: &str, file: &Path, sent: Option<Sent>) -> Parcel {
+    let name = file.file_name().unwrap().to_string_lossy().into_owned();
+    let job =
+        UploadJob { file: file.into(), remote_name: name, after: AfterUpload::Print, ..UploadJob::default() };
+    Parcel { printer: printer.into(), job, folder: None, sent, spools: Vec::new() }
+}
+
+/// Two objects, of which one can be skipped.
+fn sent(name: &str) -> Sent {
+    let object = |number, name: &str| SentObject { number, name: name.into(), outline: Vec::new() };
+    Sent { name: name.into(), objects: vec![object(1, "Cube"), object(2, "Ball")], ..Sent::default() }
+}
+
+fn has(harness: &Harness<'static, App>, label: &str) -> bool {
+    harness.query_all_by_label(label).next().is_some()
+}
+
+fn says(harness: &Harness<'static, App>, text: &str) -> bool {
+    harness.query_all_by(|node| node.value().is_some_and(|value| value.contains(text))).next().is_some()
+}
+
+fn click(harness: &mut Harness<'static, App>, label: &str) {
+    harness.get_by_role_and_label(Role::Button, label).click();
+    harness.run_steps(4);
+}
+
+// ---- What is typed ----
+
+/// Types 7 as the number of walls, and leaves the text field open.
+fn type_walls(harness: &mut Harness<'static, App>) {
+    harness.state_mut().shell.find_setting("wall loops");
+    harness.run_steps(3);
+    harness.get_by_role_and_label(Role::SpinButton, "Wall loops").focus();
+    harness.run_steps(3);
+    press(harness, Modifiers::COMMAND, Key::A);
+    harness.event(egui::Event::Text("7".into()));
+    harness.run_steps(2);
+    assert_ne!(walls(harness), 7, "it is still being typed");
+}
+
+fn walls(harness: &mut Harness<'static, App>) -> i32 {
+    workspace(harness).config().get_or_default(keys::WALL_LOOPS)
+}
+
+fn with_cube() -> Harness<'static, App> {
+    let mut harness = window(1400.0, 900.0);
+    workspace(&mut harness).run(Command::AddCube);
+    workspace(&mut harness).prefs.right_open = true;
+    settle(&mut harness);
+    harness
+}
+
+#[test]
+fn typed_values_count_before_what_is_done_next() {
+    let sliced_walls = |harness: &mut Harness<'static, App>| {
+        settle(harness);
+        let w = workspace(harness);
+        assert!(w.is_sliced(w.plate()), "it was sliced, with what counts now");
+        w.result(w.plate()).unwrap().sliced.gcode.settings().unwrap().get_or_default(keys::WALL_LOOPS)
+    };
+    let mut harness = with_cube();
+    type_walls(&mut harness);
+    press(&mut harness, Modifiers::COMMAND, Key::R);
+    assert_eq!(sliced_walls(&mut harness), 7, "by keyboard");
+
+    let mut harness = with_cube();
+    type_walls(&mut harness);
+    harness.get_by_label("Slice plate").click();
+    harness.run_steps(3);
+    assert_eq!(sliced_walls(&mut harness), 7, "by a button");
+
+    let mut harness = with_cube();
+    type_walls(&mut harness);
+    harness.state_mut().shell.command(Command::Slice);
+    harness.run_steps(3);
+    assert_eq!(sliced_walls(&mut harness), 7, "from the menu bar");
+}
+
+#[test]
+fn typed_values_are_saved_and_stay_with_what_they_are_for() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("a.3mf");
+    let mut harness = with_cube();
+    workspace(&mut harness).save(&path);
+    settle(&mut harness);
+    type_walls(&mut harness);
+    press(&mut harness, Modifiers::COMMAND, Key::S);
+    settle(&mut harness);
+    assert_eq!(walls(&mut harness), 7);
+    assert!(!workspace(&mut harness).is_modified(), "it was saved with the value");
+
+    // The next object is selected while the field is open.
+    let mut harness = with_cube();
+    workspace(&mut harness).run(Command::AddSphere);
+    workspace(&mut harness).run(Command::Deselect);
+    settle(&mut harness);
+    type_walls(&mut harness);
+    workspace(&mut harness).run(Command::SelectAll);
+    harness.run_steps(6);
+    press(&mut harness, Modifiers::NONE, Key::Enter);
+    let w = workspace(&mut harness);
+    assert!(w.document().objects.iter().all(|object| object.settings.get(keys::WALL_LOOPS).is_none()));
+    assert_eq!(walls(&mut harness), 7, "it was typed for the print");
+}
+
+// ---- Questions ----
+
+#[test]
+fn questions_wait_for_each_other_and_hold_back_the_menu() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut harness = window(1200.0, 780.0);
+    workspace(&mut harness).run(Command::AddCube);
+    workspace(&mut harness).save(&folder.path().join("Vase.v2.3mf"));
+    settle(&mut harness);
+    workspace(&mut harness).run(Command::AddSphere);
+    workspace(&mut harness).run(Command::Slice);
+    settle(&mut harness);
+    workspace(&mut harness).run(Command::New);
+    harness.run_steps(3);
+    harness.state_mut().shell.wants_quit = true;
+    harness.run_steps(6);
+    assert!(says(&harness, "“Vase.v2” has changes"), "it is the project that would be lost, not the G-code");
+    harness.state_mut().shell.command(Command::AddCylinder);
+    harness.run_steps(4);
+    assert_eq!(workspace(&mut harness).document().objects.len(), 2, "the menu waits for the answer");
+    click(&mut harness, "Cancel");
+    harness.run_steps(4);
+    assert!(has(&harness, "Quit"), "the second question was not lost");
+    assert_eq!(harness.state_mut().shell.system, Vec::new());
+    click(&mut harness, "Cancel");
+    harness.run_steps(6);
+    assert!(!harness.state_mut().shell.is_asking());
+    harness.state_mut().shell.command(Command::AddCylinder);
+    harness.run_steps(4);
+    assert_eq!(workspace(&mut harness).document().objects.len(), 3);
+}
+
+/// Sixteen commands, one of which starts with something harmless and goes on far to the right.
+#[test]
+fn commands_run_only_after_all_of_them_were_on_the_screen() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("out.gcode");
+    let mut harness = window(1200.0, 780.0);
+    workspace(&mut harness).run(Command::AddCube);
+    let mut commands: Vec<String> = (1..16).map(|n| format!("/usr/bin/true {n}")).collect();
+    commands[0] = format!("/usr/bin/true{} the-end-of-the-line", " and-on".repeat(60));
+    commands.push("/usr/bin/true last".into());
+    let value = commands.join(";");
+    let w = workspace(&mut harness);
+    w.set_setting(&Target::Print, "post_process", Some(&value), None);
+    w.run(Command::Slice);
+    settle(&mut harness);
+    let w = workspace(&mut harness);
+    let finished = w.finished().unwrap();
+    w.export_gcode(finished, &path);
+    harness.run_steps(8);
+    assert!(has(&harness, "Don’t run"));
+    assert!(!has(&harness, "Run and remember"), "most of it was not on the screen yet");
+    let right = harness.get_by_label("Don’t run").rect().right();
+    let long = harness.get_by(|node| node.value().is_some_and(|text| text.contains("the-end-of-the-line")));
+    assert!(long.rect().right() <= right + 1.0 && long.rect().height() > 40.0, "lines are wrapped");
+    let mut pages = 0;
+    while has(&harness, "Show the rest") {
+        click(&mut harness, "Show the rest");
+        pages += 1;
+        assert!(pages < 20);
+    }
+    assert!(pages > 1, "{pages}");
+    assert!(!path.exists());
+    click(&mut harness, "Run and remember");
+    settle(&mut harness);
+    assert!(path.exists());
+}
+
+// ---- Leaving ----
+
+#[test]
+fn quitting_asks_and_keeps_the_copy_until_then() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut harness = window(1200.0, 780.0);
+    workspace(&mut harness).keep_copies(&folder.path().join("unsaved"));
+    workspace(&mut harness).run(Command::AddCube);
+    settle(&mut harness);
+    let copies = |folder: &Path| {
+        let slots = std::fs::read_dir(folder).unwrap().map(|entry| entry.unwrap().path());
+        slots.filter(|slot| slot.is_dir() && std::fs::read_dir(slot).unwrap().count() > 0).count()
+    };
+    // The system ends the application, and nobody was asked.
+    eframe::App::on_exit(harness.state_mut());
+    assert_eq!(copies(&folder.path().join("unsaved")), 1, "the work of the last minute is in it");
+    harness.state_mut().shell.wants_quit = true;
+    harness.run_steps(6);
+    assert!(has(&harness, "Quit"));
+    click(&mut harness, "Quit");
+    eframe::App::on_exit(harness.state_mut());
+    assert_eq!(copies(&folder.path().join("unsaved")), 0, "the user gave it up");
+}
+
+#[test]
+fn quitting_while_a_file_is_on_its_way_asks_first() {
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("part.gcode.3mf");
+    std::fs::write(&file, vec![b'x'; 4000]).unwrap();
+    let mut harness = with_printer("p1s");
+    until(&mut harness, "a connection", |app| is_online(app, "p1s"));
+    assert!(harness.state().shell.is_safe_to_quit());
+    assert!(harness.state_mut().shell.printers.send(parcel("p1s", &file, None)));
+    assert!(!harness.state().shell.is_safe_to_quit());
+    harness.state_mut().shell.wants_quit = true;
+    harness.run_steps(4);
+    assert!(says(&harness, "A file is on its way to a printer."));
+    assert!(!harness.state().shell.system.contains(&SystemRequest::Quit));
+}
+
+// ---- Printers ----
+
+#[test]
+fn only_what_is_being_printed_can_be_skipped() {
+    let folder = tempfile::tempdir().unwrap();
+    let file = |name: &str| {
+        let path = folder.path().join(name);
+        std::fs::write(&path, "x").unwrap();
+        path
+    };
+    let mut harness = with_printer("p1s");
+    until(&mut harness, "a connection", |app| is_online(app, "p1s"));
+    let first = sent("part.gcode.3mf");
+    let print = |harness: &mut Harness<'static, App>, name: &str, sent| {
+        assert!(harness.state_mut().shell.printers.send(parcel("p1s", &file(name), sent)));
+    };
+    print(&mut harness, "part.gcode.3mf", Some(first));
+    until(&mut harness, "a print with a map", |app| app.shell.workspace.prefs.sent.contains_key("p1s"));
+    assert!(has(&harness, "Skip objects…"));
+
+    // A file that is only stored, under the same name. The map of the running print stays.
+    let mut other = sent("part.gcode.3mf");
+    other.objects[0].name = "Something else".into();
+    let mut stored = parcel("p1s", &file("part.gcode.3mf"), Some(other));
+    stored.job.after = AfterUpload::Nothing;
+    assert!(harness.state_mut().shell.printers.send(stored));
+    until(&mut harness, "the file is there", |app| !app.shell.printers.is_sending());
+    assert_eq!(workspace(&mut harness).prefs.sent["p1s"].objects[0].name, "Cube");
+
+    // The same name again, from somewhere else.
+    harness.state_mut().shell.printers.command("p1s", Order::Stop);
+    until(&mut harness, "the print ends", |app| !status(app, "p1s").unwrap().activity.is_busy());
+    print(&mut harness, "part.gcode.3mf", None);
+    until(&mut harness, "the next print", |app| status(app, "p1s").unwrap().activity.is_busy());
+    assert!(!has(&harness, "Skip objects…"), "these are other objects");
+}
+
+#[test]
+fn stopping_is_for_the_print_that_was_asked_about() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut harness = with_printer("p1s");
+    until(&mut harness, "a connection", |app| is_online(app, "p1s"));
+    let print = |harness: &mut Harness<'static, App>, name: &str| {
+        let file = folder.path().join(name);
+        std::fs::write(&file, "x").unwrap();
+        assert!(harness.state_mut().shell.printers.send(parcel("p1s", &file, None)));
+        let name = name.to_owned();
+        until(harness, "it prints", |app| {
+            let status = status(app, "p1s").unwrap();
+            status.activity.is_busy() && status.job.as_ref().is_some_and(|job| job.name == name)
+        });
+    };
+    print(&mut harness, "first.gcode.3mf");
+    click(&mut harness, "Stop…");
+    assert!(has(&harness, "Stop the print"));
+    // Somebody stops it at the printer and starts another.
+    harness.state_mut().shell.printers.command("p1s", Order::Stop);
+    until(&mut harness, "the question goes away", |app| !app.shell.is_asking());
+    print(&mut harness, "second.gcode.3mf");
+    assert!(!has(&harness, "Stop the print"));
+    let first = Some(rslicer_device::PrintId { text: "1".into(), is_unique: true });
+    harness.state_mut().shell.printers.command_on("p1s", first, Order::Stop);
+    until(&mut harness, "an answer", |app| {
+        app.shell.printers.wished("p1s", |order| (*order == Order::Stop).then_some(())).is_none()
+    });
+    assert!(status(harness.state(), "p1s").unwrap().activity.is_busy(), "the second one goes on");
+}
+
+/// In the sheet, not in the message.
+fn dismiss(harness: &mut Harness<'static, App>) {
+    harness.query_all_by_label("Dismiss").next().unwrap().click();
+    harness.run_steps(4);
+}
+
+#[test]
+fn failed_files_are_dismissed_one_by_one() {
+    let mut harness = with_printer("p1s");
+    until(&mut harness, "a connection", |app| is_online(app, "p1s"));
+    for name in ["one.gcode.3mf", "two.gcode.3mf"] {
+        let missing = parcel("p1s", &Path::new("/nowhere").join(name), None);
+        assert!(harness.state_mut().shell.printers.send(missing));
+    }
+    let failed = |app: &mut App| -> usize {
+        let jobs = app.shell.printers.jobs();
+        jobs.iter().filter(|job| matches!(job.state, JobState::Failed(_))).count()
+    };
+    until(&mut harness, "both fail", |app| failed(app) == 2);
+    for left in [1, 0] {
+        dismiss(&mut harness);
+        assert_eq!(failed(harness.state_mut()), left);
+    }
+}
+
+#[test]
+fn a_file_is_not_sent_again_for_spools_that_are_gone() {
+    let mut harness = with_printer("p1s");
+    until(&mut harness, "a connection", |app| is_online(app, "p1s"));
+    let there = spools(&status(harness.state(), "p1s").unwrap());
+    for (is_changed, name) in [(false, "one.gcode.3mf"), (true, "two.gcode.3mf")] {
+        let mut order = parcel("p1s", &Path::new("/nowhere").join(name), None);
+        order.spools = vec![there[0].clone()];
+        if is_changed {
+            order.spools[0].filament.colors = vec![[1, 2, 3, 255]];
+        }
+        assert!(harness.state_mut().shell.printers.send(order));
+        wait_for(&mut harness, "Dismiss");
+        harness.run_steps(3);
+        assert_eq!(has(&harness, "Try again"), !is_changed);
+        assert_eq!(says(&harness, "Other spools are in the printer now"), is_changed);
+        dismiss(&mut harness);
+    }
+}
+
+#[test]
+fn a_paused_print_is_not_run_into() {
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("part.gcode.3mf");
+    std::fs::write(&file, "x").unwrap();
+    let mut harness = with_printer("p1s");
+    until(&mut harness, "a connection", |app| is_online(app, "p1s"));
+    harness.get_by_label("Move").click();
+    harness.run_steps(20);
+    assert!(!harness.get_by_label("Home").accesskit_node().is_disabled());
+    assert!(harness.state_mut().shell.printers.send(parcel("p1s", &file, None)));
+    until(&mut harness, "it prints", |app| status(app, "p1s").unwrap().activity == Activity::Printing);
+    harness.state_mut().shell.printers.command("p1s", Order::Pause);
+    until(&mut harness, "it pauses", |app| status(app, "p1s").unwrap().activity == Activity::Paused);
+    assert!(harness.get_by_label("Home").accesskit_node().is_disabled());
+    assert!(says(&harness, "the print is on the bed"));
+    harness.state_mut().shell.printers.command("p1s", Order::Stop);
+    until(&mut harness, "it stops", |app| status(app, "p1s").unwrap().activity == Activity::Failed);
+    click(&mut harness, "Home");
+    assert!(has(&harness, "Is the bed clear?"), "what was printed so far is still there");
+}
+
+#[test]
+fn another_nozzle_in_the_printer_is_noticed() {
+    for (id, is_other) in [("p1s", false), ("p1s-nozzle", true)] {
+        let mut harness = with_printer(id);
+        workspace(&mut harness).run(Command::AddCube);
+        workspace(&mut harness).run(Command::Slice);
+        settle(&mut harness);
+        harness.state_mut().shell.open_sheet(Some(Sheet::Print));
+        until(&mut harness, "a connection", |app| is_online(app, id));
+        assert_eq!(says(&harness, "sliced for a 0.4 mm nozzle, but there is a 0.6 mm nozzle"), is_other);
+        assert_eq!((has(&harness, "Start print"), has(&harness, "Print anyway")), (!is_other, is_other));
+    }
+}
+
+#[test]
+fn a_stored_code_does_not_go_to_another_address() {
+    let mut harness = with_printer("p1s");
+    // A host that does not prove who it is.
+    workspace(&mut harness).prefs.connections[0].trust.pins.clear();
+    harness.run_steps(3);
+    wait_for(&mut harness, "Change or remove this printer");
+    click(&mut harness, "Change or remove this printer");
+    harness.get_by_label("Change the connection…").click();
+    harness.run_steps(4);
+    let save = |harness: &Harness<'static, App>| !harness.get_by_label("Save").accesskit_node().is_disabled();
+    assert!(save(&harness), "nothing has to be entered again");
+    harness.get_by_role_and_label(Role::TextInput, "Address").focus();
+    harness.run_steps(2);
+    press(&mut harness, Modifiers::COMMAND, Key::A);
+    harness.event(egui::Event::Text("elsewhere.example".into()));
+    harness.run_steps(4);
+    assert!(says(&harness, "not sent to the new one"));
+    assert!(!save(&harness), "the code is missing");
+    fill(&mut harness, "Access code", pretend::ACCESS_CODE);
+    assert!(save(&harness));
+}
+
+#[test]
+fn questions_about_nothing_answer_themselves() {
+    let mut harness = window(1200.0, 780.0);
+    workspace(&mut harness).run(Command::AddCube);
+    workspace(&mut harness).run(Command::New);
+    workspace(&mut harness).proceed(&Pending::New);
+    harness.run_steps(6);
+    assert!(!harness.state_mut().shell.is_asking(), "the work that it asked about is gone");
+}
+
+// ---- Keyboard ----
+
+#[test]
+fn every_stop_of_the_keyboard_says_what_it_is() {
+    let mut harness = with_cube();
+    let mut unnamed = Vec::new();
+    for sheet in [None, Some(Sheet::Preferences), Some(Sheet::Presets)] {
+        harness.state_mut().shell.open_sheet(sheet);
+        harness.run_steps(4);
+        for stop in 0..60 {
+            press(&mut harness, Modifiers::NONE, Key::Tab);
+            let Some(id) = harness.ctx.memory(|m| m.focused()) else { continue };
+            let nodes: Vec<_> = harness.root().children_recursive().collect();
+            let node = nodes.iter().find(|n| n.accesskit_node().is_focused());
+            let is_named = node.is_some_and(|node| {
+                let node = node.accesskit_node();
+                node.role() != Role::Unknown && node.label().is_some_and(|label| !label.trim().is_empty())
+            });
+            if !is_named {
+                unnamed.push((sheet, stop, id, harness.ctx.read_response(id).map(|r| r.rect)));
+            }
+        }
+    }
+    assert!(unnamed.is_empty(), "{unnamed:#?}");
+}
+
+#[test]
+fn a_sheet_takes_the_focus_and_gives_it_back() {
+    let mut harness = with_cube();
+    let focused = |harness: &Harness<'static, App>| harness.ctx.memory(|m| m.focused());
+    let slice = harness.get_by_label("Slice plate");
+    slice.focus();
+    harness.run_steps(3);
+    let before = focused(&harness).unwrap();
+    press(&mut harness, Modifiers::COMMAND, Key::Comma);
+    harness.run_steps(3);
+    assert!(harness.get_by_role_and_label(Role::Button, "Close").accesskit_node().is_focused());
+    press(&mut harness, Modifiers::NONE, Key::Tab);
+    let inside =
+        |harness: &Harness<'static, App>| harness.ctx.read_response(focused(harness).unwrap()).unwrap().rect;
+    assert!(inside(&harness).left() > 1000.0, "the next stop is in the sheet");
+    click(&mut harness, "Close");
+    assert_eq!(focused(&harness), Some(before));
+}
+
+// ---- Layers ----
+
+#[test]
+fn layers_of_objects_printed_in_turn_can_all_be_reached() {
+    let mut harness = with_cube();
+    let w = workspace(&mut harness);
+    w.run(Command::AddCylinder);
+    w.set_setting(&Target::Print, "print_sequence", Some("by object"), None);
+    let pause = rslicer_config::CustomGcodeItem { print_z: 10.0, ..Default::default() };
+    w.add_layer_event(pause);
+    w.run(Command::Arrange);
+    settle(&mut harness);
+    workspace(&mut harness).run(Command::Slice);
+    settle(&mut harness);
+    let w = workspace(&mut harness);
+    let result = w.result(w.plate()).expect("it can be sliced");
+    let tops: Vec<f32> = result.sliced.toolpath.layers().iter().map(|layer| layer.z).collect();
+    let second =
+        1 + tops.windows(2).position(|pair| pair[1] < pair[0]).expect("the second starts at the plate");
+    assert!(w.problems(w.plate()).any(|p| p.text.contains("left out")), "the pause does nothing");
+
+    // A click on the scale puts the top handle there: one in the lower half is in the first object.
+    let handle = harness.get_by_role_and_label(Role::Slider, "Top layer").rect().center();
+    let bottom = harness.get_by_role_and_label(Role::Slider, "Bottom layer").rect().center();
+    let mut reached = Vec::new();
+    for part in [0.25, 0.75] {
+        harness.state_mut().shell.viewport().show_layers([0, tops.len() - 1]);
+        harness.run_steps(2);
+        let at = egui::pos2(handle.x, bottom.y + (handle.y - bottom.y) * part);
+        harness.drag_at(egui::pos2(handle.x, handle.y));
+        harness.run_steps(2);
+        harness.hover_at(at);
+        harness.run_steps(2);
+        harness.drop_at(at);
+        harness.run_steps(2);
+        reached.push(harness.state_mut().shell.viewport().layer_range()[1]);
+    }
+    assert!(reached[0] + 5 < second && reached[1] > second + 5, "{reached:?} of {}, {second}", tops.len());
+    assert!(!has(&harness, "Pause"), "there is no mark where nothing happens");
+}

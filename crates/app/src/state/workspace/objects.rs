@@ -182,6 +182,16 @@ impl Workspace {
         });
     }
 
+    /// The slot that all of the selection is printed with, if it is one.
+    pub fn selected_filament(&self) -> Option<usize> {
+        if let Some((object, part, _)) = self.selected_part() {
+            return Some(object.filament_of(part));
+        }
+        let mut slots = self.selected().filter_map(|id| Some(self.document().instance(id)?.0.filament()));
+        let first = slots.next()?;
+        slots.all(|slot| slot == first).then_some(first)
+    }
+
     /// The first selected thing: where it is on its plate, and its bounds there.
     pub fn first_placed(&self) -> Option<(DAffine3, Bounds<DVec3>)> {
         if let Some((_, part, copy)) = self.selected_part() {
@@ -358,6 +368,19 @@ impl Workspace {
         let ids: Vec<_> = self.selected().collect();
         self.edit("Move to plate", None, |d| d.move_to_plate(&ids, Some(plate)));
         self.plate = plate;
+    }
+
+    /// Why nothing can be inserted between the layers on show, if so.
+    // Orca: IMSlider.cpp::IMSlider::render_add_menu
+    pub fn why_no_layer_events(&self) -> Option<&'static str> {
+        if self.is_viewing() {
+            Some("This file is finished. Open its project to insert something.")
+        } else if self.job(self.plate).is_by_object() {
+            // There are several layers at every height.
+            Some("Not while objects are printed one after the other.")
+        } else {
+            None
+        }
     }
 
     /// Adds something that happens before the layer at its height, in place of what did so far.

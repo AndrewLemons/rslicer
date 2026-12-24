@@ -38,6 +38,7 @@ mod preset;
 mod project;
 mod selection;
 mod store;
+mod version;
 
 pub use assets::{AssetId, Assets, Format};
 pub use bundle::{Bundle, BundleError, BundleMetadata, Imported, drop_bed_files};
@@ -64,3 +65,4 @@ pub use selection::{
     settle,
 };
 pub use store::{StoreError, Stored, back_up, write_atomically};
+pub use version::Version;

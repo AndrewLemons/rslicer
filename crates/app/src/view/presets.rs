@@ -236,8 +236,7 @@ impl Shell {
             self.workspace.add_printer(model, &nozzle);
             back = true;
             if first {
-                self.sheet = None;
-                self.sheets.presets.close();
+                self.close_sheet();
             }
         }
         if back {

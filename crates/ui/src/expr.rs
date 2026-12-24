@@ -10,10 +10,17 @@ pub struct Quantity {
 /// Evaluates `text`, ignoring a trailing unit. Returns `None` if it is not a finite number.
 pub fn evaluate(text: &str) -> Option<Quantity> {
     // The number ends where the unit begins; `°` and `µ` are not ASCII letters but never start an operand either.
-    let text = text.trim().replace(',', ".");
+    let text = plain_numbers(text.trim())?;
+    let is_exponent = |at: usize| {
+        let bytes = text.as_bytes();
+        let sign = usize::from(matches!(bytes.get(at + 1), Some(b'+' | b'-')));
+        matches!(bytes[at], b'e' | b'E')
+            && at.checked_sub(1).is_some_and(|before| bytes[before].is_ascii_digit() || bytes[before] == b'.')
+            && bytes.get(at + 1 + sign).is_some_and(u8::is_ascii_digit)
+    };
     let end = text
         .char_indices()
-        .find(|(_, c)| c.is_alphabetic() || matches!(c, '°' | '∆' | '℃'))
+        .find(|(i, c)| (c.is_alphabetic() && !is_exponent(*i)) || matches!(c, '°' | '∆' | '℃'))
         .map_or(text.len(), |(i, _)| i);
     let body = text[..end].trim();
     let (body, percent) = match body.strip_suffix('%') {
@@ -24,6 +31,48 @@ pub fn evaluate(text: &str) -> Option<Quantity> {
     let value = parser.sum()?;
     parser.skip_spaces();
     (parser.at == parser.bytes.len() && value.is_finite()).then_some(Quantity { value, percent })
+}
+
+/// Writes numbers with a point and without separators, whether people use the comma for one or the other. `None` if it could
+/// be either, as in `1,000`: a wrong guess would be off by a factor of a thousand.
+fn plain_numbers(text: &str) -> Option<String> {
+    let is_part = |c: char| c.is_ascii_digit() || matches!(c, '.' | ',');
+    let mut plain = String::with_capacity(text.len());
+    let mut rest = text;
+    while let Some(start) = rest.find(is_part) {
+        plain.push_str(&rest[..start]);
+        let number = &rest[start..];
+        let (number, after) = number.split_at(number.find(|c| !is_part(c)).unwrap_or(number.len()));
+        plain.push_str(&plain_number(number)?);
+        rest = after;
+    }
+    Some(plain + rest)
+}
+
+fn plain_number(number: &str) -> Option<String> {
+    let commas = number.matches(',').count();
+    if commas == 0 {
+        // Several points are refused later.
+        return Some(number.to_owned());
+    }
+    // Whether `whole` is grouped by thousands.
+    let is_grouped = |whole: &str, separator| {
+        let mut groups = whole.split(separator);
+        let first = groups.next().unwrap_or_default();
+        (1..=3).contains(&first.len()) && first != "0" && groups.all(|group| group.len() == 3)
+    };
+    let points = number.matches('.').count();
+    match (number.rfind(','), number.rfind('.')) {
+        (Some(comma), Some(point)) if comma < point && points == 1 => {
+            is_grouped(&number[..point], ',').then(|| number.replace(',', ""))
+        }
+        (Some(comma), Some(point)) if point < comma && commas == 1 => {
+            is_grouped(&number[..comma], '.').then(|| number.replace('.', "").replace(',', "."))
+        }
+        (Some(_), None) if commas == 1 => (!is_grouped(number, ',')).then(|| number.replace(',', ".")),
+        (Some(_), None) => is_grouped(number, ',').then(|| number.replace(',', "")),
+        _ => None,
+    }
 }
 
 struct Parser<'a> {
@@ -80,6 +129,15 @@ impl Parser<'_> {
             while self.bytes.get(self.at).is_some_and(|c| c.is_ascii_digit() || *c == b'.') {
                 self.at += 1;
             }
+            if self.at > start && matches!(self.bytes.get(self.at), Some(b'e' | b'E')) {
+                self.at += 1;
+                if matches!(self.bytes.get(self.at), Some(b'+' | b'-')) {
+                    self.at += 1;
+                }
+                while self.bytes.get(self.at).is_some_and(u8::is_ascii_digit) {
+                    self.at += 1;
+                }
+            }
             std::str::from_utf8(&self.bytes[start..self.at]).ok()?.parse().ok()?
         };
         self.depth -= 1;
@@ -108,7 +166,24 @@ mod tests {
         assert_eq!(value("0.2 mm"), Some(0.2));
         assert_eq!(value("250mm/s"), Some(250.0));
         assert_eq!(evaluate("50 %"), Some(Quantity { value: 50.0, percent: true }));
-        for bad in ["", "abc", "1+", "1/0", "2 2", "(1", "1.2.3"] {
+        for (text, number) in [
+            ("1e3", 1000.0),
+            ("2.5E-2 mm", 0.025),
+            ("0,2", 0.2),
+            ("0,125", 0.125),
+            ("12,5*2", 25.0),
+            ("1,000.5", 1000.5),
+            ("1.000,5", 1000.5),
+            ("1,000,000", 1e6),
+            ("1000", 1000.0),
+            ("1,2345", 1.2345),
+            ("1 e", 1.0),
+        ] {
+            assert_eq!(value(text), Some(number), "{text}");
+        }
+        for bad in
+            ["", "abc", "1+", "1/0", "2 2", "(1", "1.2.3", "1,000", "12,500 mm", "1,2,3", "1.2,3,4", "1e999"]
+        {
             assert_eq!(value(bad), None, "{bad}");
         }
         assert_eq!(value(&"(".repeat(5000)), None);

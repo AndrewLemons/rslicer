@@ -6,11 +6,17 @@ use rslicer_config::enums::BedType;
 use rslicer_config::{ConfigEnum, Lookup, OptionId, keys};
 use rslicer_presets::{
     BundleError, Enabled, Entry, Kind, Model, OrcaSettings, Origin, PackError, Preset, Replaced, SaveAs,
-    Slot, StoreError, SystemPreset,
+    Slot, StoreError, SystemPreset, Version,
 };
 
 use super::*;
 use crate::state::prefs::{Damage, LastUsed};
+
+/// What a step of the project's history did to the user's presets, which are not part of the project.
+pub(super) enum LibraryStep {
+    Changed { before: Version, after: Version },
+    Renamed { kind: Kind, old: String, new: String },
+}
 
 /// A preset to choose from a list.
 #[derive(Clone, PartialEq, Debug)]
@@ -546,6 +552,11 @@ impl Workspace {
     /// Stores the changes in the preset, or with a name in a new one.
     pub fn save_preset(&mut self, scope: Scope, slot: usize, name: Option<&str>) {
         let Some(choice) = self.choice(scope, slot).cloned() else { return };
+        let stored_as = name.map_or(&*choice.preset.name, str::trim).to_owned();
+        let before = match self.catalog.version(scope.kind(), &stored_as) {
+            Ok(before) => before,
+            Err(error) => return self.fail(error.to_string()),
+        };
         let result = match name.map(str::trim) {
             Some(name) => {
                 let replace = self.has_own_preset(scope, name);
@@ -566,7 +577,33 @@ impl Workspace {
         }
         self.catalog_changed(&mut presets);
         self.set_presets("Save preset", presets);
+        self.note_versions(scope.kind(), &name, before);
         self.note(NoteKind::Success, format!("Saved preset “{name}”"), None);
+    }
+
+    /// Lets undo bring back a preset as it was before the last step.
+    fn note_versions(&mut self, kind: Kind, name: &str, before: Version) {
+        if let Ok(after) = self.catalog.version(kind, name) {
+            self.library_steps.insert(self.history.state(), LibraryStep::Changed { before, after });
+        }
+    }
+
+    /// Takes the user's presets along when a step is undone or redone that changed them. `state` is that after the step.
+    pub(super) fn follow_step(&mut self, state: u64, is_undone: bool) {
+        let Some(step) = self.library_steps.get(&state) else { return };
+        let result = match (step, is_undone) {
+            (LibraryStep::Changed { before, after }, true) => self.catalog.switch(after, before),
+            (LibraryStep::Changed { before, after }, false) => self.catalog.switch(before, after),
+            (LibraryStep::Renamed { kind, old, new }, true) => self.catalog.rename(*kind, new, old).map(drop),
+            (LibraryStep::Renamed { kind, old, new }, false) => {
+                self.catalog.rename(*kind, old, new).map(drop)
+            }
+        };
+        self.offers = Cached::default();
+        self.report_backups();
+        if let Err(error) = result {
+            self.fail(format!("The stored preset stays as it is: {error}"));
+        }
     }
 
     fn catalog_changed(&mut self, presets: &mut rslicer_presets::Selection) {
@@ -597,8 +634,13 @@ impl Workspace {
     }
 
     pub fn delete_preset(&mut self, scope: Scope, name: &str) {
+        let before = match self.catalog.version(scope.kind(), name) {
+            Ok(before) => before,
+            Err(error) => return self.fail(error.to_string()),
+        };
         if self.change_catalog("Delete preset", |c| c.delete(scope.kind(), name)).is_some() {
-            self.note(NoteKind::Info, format!("Deleted preset “{name}”"), None);
+            self.note_versions(scope.kind(), name, before);
+            self.note(NoteKind::Info, format!("Deleted preset “{name}”"), Some(NoteAction::Undo));
         }
     }
 
@@ -608,6 +650,8 @@ impl Workspace {
             if self.change_catalog("Rename preset", |c| c.rename(scope.kind(), old, new)).is_none() {
                 return;
             }
+            let step = LibraryStep::Renamed { kind: scope.kind(), old: old.into(), new: new.into() };
+            self.library_steps.insert(self.history.state(), step);
             let Ok(renamed) = self.load_preset(scope.kind(), new) else { return };
             self.history.amend(|project| {
                 let presets = &mut project.presets;
@@ -629,7 +673,11 @@ impl Workspace {
 
     /// Makes a preset independent of the one it is based on.
     pub fn detach_preset(&mut self, scope: Scope, name: &str) {
+        let before = self.catalog.version(scope.kind(), name);
         if self.change_catalog("Detach preset", |c| c.detach(scope.kind(), name)).is_some() {
+            if let Ok(before) = before {
+                self.note_versions(scope.kind(), name, before);
+            }
             self.note(NoteKind::Success, format!("“{name}” no longer follows another preset"), None);
         }
     }

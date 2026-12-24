@@ -83,10 +83,8 @@ impl<'a> NumberField<'a> {
 
         let editing: Option<Edit> = ui.data(|d| d.get_temp(id));
         let had_focus = ui.memory(|m| m.has_focus(id));
+        // Kept in the frame after the focus went elsewhere, in which it is handed over below.
         let mut edit = editing.unwrap_or(Edit { text: shown.clone(), invalid: false });
-        if !had_focus && !edit.invalid {
-            edit.text.clone_from(&shown);
-        }
 
         // Steps must be taken before the text field sees the arrows.
         let steps = if had_focus { take_steps(ui) } else { 0.0 };
@@ -163,6 +161,9 @@ impl<'a> NumberField<'a> {
             ui.data_mut(|d| d.remove::<Edit>(id));
         } else if response.has_focus() {
             ui.data_mut(|d| d.insert_temp(id, edit.clone()));
+        } else {
+            // It was not on the screen when the focus went.
+            ui.data_mut(|d| d.remove::<Edit>(id));
         }
 
         let stroke = match (edit.invalid, response.has_focus(), response.hovered()) {

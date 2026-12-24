@@ -70,6 +70,8 @@ pub struct Shell {
     pub menu_button: bool,
     pub system_reduces_motion: bool,
     pub system: Vec<SystemRequest>,
+    /// The window is to be closed, unless something would be lost.
+    pub wants_quit: bool,
     /// Chosen in the menu bar.
     commands: Vec<Command>,
     sheet: Option<Sheet>,
@@ -102,6 +104,7 @@ impl Shell {
             menu_button: true,
             system_reduces_motion: false,
             system: Vec::new(),
+            wants_quit: false,
             commands: Vec::new(),
             sheet: None,
             confirming: VecDeque::new(),
@@ -131,12 +134,16 @@ impl Shell {
     }
 
     pub fn open_sheet(&mut self, sheet: Option<Sheet>) {
+        if sheet.is_none() {
+            self.close_sheet();
+        }
+        self.sheets.stop_recording();
         self.sheet = sheet;
         self.workspace.prefs.right_open |= sheet.is_some();
     }
 
     pub fn open_palette(&mut self, query: &str) {
-        self.palette_items = palette::Items::build(&mut self.workspace);
+        self.palette_items = palette::Items::build(&mut self.workspace, self.settings.slot);
         self.palette.open(query);
     }
 
@@ -161,13 +168,9 @@ impl Shell {
         self.workspace.begin_drawing(path, sight);
     }
 
-    /// Asks before unsaved work or a file on its way is lost. Returns true if the window may close now.
-    pub fn may_quit(&mut self) -> bool {
-        let is_safe = self.is_moot(&Pending::Quit);
-        if !is_safe {
-            self.ask(Pending::Quit);
-        }
-        is_safe
+    /// Whether nothing would be lost, neither unsaved work nor a file on its way.
+    pub fn is_safe_to_quit(&self) -> bool {
+        self.is_moot(&Pending::Quit)
     }
 
     /// Runs a command that does not come from the window itself, as soon as what is being typed counts.
@@ -176,8 +179,12 @@ impl Shell {
     }
 
     fn run_commands(&mut self, ctx: &egui::Context) {
-        if self.commands.is_empty() || rslicer_ui::finish_typing(ctx) {
+        if self.commands.is_empty() && !self.wants_quit || rslicer_ui::finish_typing(ctx) {
             return;
+        }
+        if std::mem::take(&mut self.wants_quit) {
+            // Answers itself if nothing would be lost.
+            self.ask(Pending::Quit);
         }
         for command in std::mem::take(&mut self.commands) {
             // A question is about how things are now.
@@ -192,6 +199,11 @@ impl Shell {
         if !self.confirming.contains(&pending) {
             self.confirming.push_back(pending);
         }
+    }
+
+    /// Whether the next keys are a new shortcut, for no command to take.
+    pub fn is_recording(&self) -> bool {
+        self.sheets.is_recording()
     }
 
     /// Whether something has to be answered before anything else can go on.
@@ -392,9 +404,8 @@ impl Shell {
     /// Closes or cancels the most local thing.
     fn escape(&mut self) {
         use crate::state::workspace::Tool;
-        let closed = self.sheet.take().is_some()
-            || self.settings.close_editor()
-            || self.workspace.matching.take().is_some();
+        let closed =
+            self.close_sheet() || self.settings.close_editor() || self.workspace.matching.take().is_some();
         if closed {
         } else if self.workspace.tool != Tool::Select {
             self.workspace.tool = Tool::Select;
@@ -432,7 +443,7 @@ impl Shell {
                 Request::Ask(pending) => self.ask(pending),
                 Request::Palette => self.open_palette(""),
                 Request::FindSetting => {
-                    self.sheet = None;
+                    self.open_sheet(None);
                     self.settings.focus_search = true;
                 }
                 Request::ShowSetting(key) => {

@@ -523,7 +523,7 @@ impl Catalog {
         }
     }
 
-    fn children(&self, kind: Kind, name: &str) -> Vec<Arc<str>> {
+    pub(crate) fn children(&self, kind: Kind, name: &str) -> Vec<Arc<str>> {
         let is_child = |stored: &&Stored| stored.preset.parent.as_ref().is_some_and(|p| *p.name == *name);
         self.own(kind).filter(is_child).map(|stored| stored.preset.name.clone()).collect()
     }

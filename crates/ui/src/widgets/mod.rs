@@ -19,7 +19,7 @@ pub use overlay::{
     Explanation, Toast, ToastKind, Toasts, confirm, dialog, explain, explanation_ui, sheet_header,
 };
 pub use palette::{CommandPalette, PaletteItem};
-pub use rule::{Mark, RuleResponse, layer_rule, move_scrubber};
+pub use rule::{Mark, RuleResponse, bottom_of, layer_rule, move_scrubber};
 pub use select::{Select, SelectItem};
 pub use slider::slider;
 pub use status::{badge, empty_state, notice, progress_bar};
