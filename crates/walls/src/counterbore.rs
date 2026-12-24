@@ -1,7 +1,9 @@
 //! Holes that begin above a wider one hang in the air. They are bridged first, and the walls follow on the next layers.
 
 use rslicer_config::enums::CounterboreBridging;
-use rslicer_geometry::{AreaOps, BridgeDetector, ExPolygon, ExPolygonRef, MITER, MultiPolygon, Ring, UNITS_PER_MM};
+use rslicer_geometry::{
+    AreaOps, BridgeDetector, ExPolygon, ExPolygonRef, MITER, MultiPolygon, Ring, UNITS_PER_MM,
+};
 
 use crate::context::Context;
 
@@ -81,7 +83,13 @@ pub fn split(cx: &Context<'_>, areas: MultiPolygon) -> (MultiPolygon, MultiPolyg
                 bridges = bridges.difference(&shrunk);
                 shrunk.iter().map(|part| part.to_owned()).collect()
             };
-            walls = walls.iter().flat_map(&mut keep_off).collect::<Vec<_>>().iter().map(ExPolygon::as_ref).collect();
+            walls = walls
+                .iter()
+                .flat_map(&mut keep_off)
+                .collect::<Vec<_>>()
+                .iter()
+                .map(ExPolygon::as_ref)
+                .collect();
             let later: Vec<_> = areas.drain(next..).collect();
             areas.extend(later.iter().flat_map(|other| keep_off(other.as_ref())));
         }

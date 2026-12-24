@@ -169,7 +169,13 @@ impl Pass<'_> {
                 self.drop_with_neighbours(edge, edge, last, true, &mut found);
             }
             if let Some(first) = self.first_middle(edge) {
-                self.drop_with_neighbours(edge, self.graph.edges[edge as usize].twin, first, false, &mut found);
+                self.drop_with_neighbours(
+                    edge,
+                    self.graph.edges[edge as usize].twin,
+                    first,
+                    false,
+                    &mut found,
+                );
             }
         }
     }
@@ -345,11 +351,8 @@ impl Pass<'_> {
         }
         let up = to.radius >= self.graph.from(edge).radius;
         let length = self.graph.length(edge);
-        let middle = if up {
-            self.first_middle(edge)
-        } else {
-            self.last_middle(self.graph.edges[edge as usize].twin)
-        };
+        let middle =
+            if up { self.first_middle(edge) } else { self.last_middle(self.graph.edges[edge as usize].twin) };
         if let Some(middle) = middle.map(|i| self.t.middles[i]) {
             let at = if up { middle.at } else { length - middle.at };
             if middle.lower == lower && travelled + at < limit {

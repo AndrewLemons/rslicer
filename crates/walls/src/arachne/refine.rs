@@ -40,7 +40,8 @@ pub fn stitch(mut lines: Vec<Bead>, reach: f64) -> Vec<Bead> {
                 let from = chain.points[chain.points.len() - 1];
                 // Contours are rather closed, lines in the middle rather continued.
                 let to_start = from.distance(chain.points[0]);
-                let can_close = to_start <= reach && length + to_start >= 3.0 * reach && chain.points.len() > 2;
+                let can_close =
+                    to_start <= reach && length + to_start >= 3.0 * reach && chain.points.len() > 2;
                 let bias = if chain.odd { TEN_MICRONS } else { -TEN_MICRONS };
                 let next = ends
                     .within(from)
@@ -145,10 +146,8 @@ pub fn simplify(
             let line = Segment::new(previous, next);
             if height <= STRAIGHT
                 && line.line_distance(current) <= STRAIGHT
-                && area_change(
-                    [previous, current, next],
-                    [previous_width, current_width, next_width],
-                ) <= MAX_AREA_CHANGE
+                && area_change([previous, current, next], [previous_width, current_width, next_width])
+                    <= MAX_AREA_CHANGE
             {
                 break 'keep false;
             }
@@ -259,7 +258,8 @@ mod tests {
 
     #[test]
     fn needless_points_go() {
-        let mut points: Vec<Point> = [(0, 0), (100_000, 3), (200_000, 0), (200_000, 1000), (400_000, 100_000)].map(Point::from).into();
+        let mut points: Vec<Point> =
+            [(0, 0), (100_000, 3), (200_000, 0), (200_000, 1000), (400_000, 100_000)].map(Point::from).into();
         let mut widths = vec![4e4; 5];
         simplify(&mut points, Some(&mut widths), false, 50_000.0, 2_500.0);
         assert_eq!(points[0], (0, 0).into());

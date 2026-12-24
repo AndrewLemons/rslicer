@@ -66,7 +66,6 @@ impl Case {
     pub fn outlines(&self) -> Layered<RegionAreas> {
         self.layers.iter().map(|l| RegionAreas::from_regions([l.outline.iter()])).collect()
     }
-
 }
 
 fn context(config: &impl Lookup, layers: &[Layer]) -> Result<ObjectContext> {
@@ -90,9 +89,14 @@ fn context(config: &impl Lookup, layers: &[Layer]) -> Result<ObjectContext> {
     plan.truncate(layers.len());
     ensure!(plan.len() == layers.len(), "{} layers planned, {} dumped", plan.len(), layers.len());
     for ((_, a), b) in plan.iter().zip(layers) {
-        ensure!((a.height - b.height).abs() < 2e-3 && (a.print_z - b.z).abs() < 0.02, "{a:?} is not at {}", b.z);
+        ensure!(
+            (a.height - b.height).abs() < 2e-3 && (a.print_z - b.z).abs() < 0.02,
+            "{a:?} is not at {}",
+            b.z
+        );
     }
-    let bounds = layers.iter().filter(|l| !l.islands.is_empty()).fold(Rect::EMPTY, |r, l| r.union(l.islands.bounds()));
+    let bounds =
+        layers.iter().filter(|l| !l.islands.is_empty()).fold(Rect::EMPTY, |r, l| r.union(l.islands.bounds()));
     Ok(ObjectContext {
         id: ObjectId(0),
         print: Arc::new(print),
@@ -155,7 +159,10 @@ fn read(text: &str, stage: &str, layers: &mut Vec<Layer>) -> Result<()> {
             let (head, tail) = rest.split_once(": ").context("no points")?;
             let at = head.find(" w=").context("no width")?;
             let value = |key: &str| {
-                head.split_whitespace().find_map(|w| w.strip_prefix(key)).and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0)
+                head.split_whitespace()
+                    .find_map(|w| w.strip_prefix(key))
+                    .and_then(|v| v.parse::<f64>().ok())
+                    .unwrap_or(0.0)
             };
             let indent = line.len() - word.len();
             if indent <= chain_indent
@@ -191,7 +198,9 @@ fn read(text: &str, stage: &str, layers: &mut Vec<Layer>) -> Result<()> {
         flush(&into, &mut open, current, layers);
         into = Into::Skip;
         if word.starts_with("layer ") {
-            let value = |key: &str| word.split_whitespace().find_map(|w| w.strip_prefix(key)).and_then(|v| v.parse().ok());
+            let value = |key: &str| {
+                word.split_whitespace().find_map(|w| w.strip_prefix(key)).and_then(|v| v.parse().ok())
+            };
             if stage == "1-slices" {
                 layers.push(Layer {
                     z: value("z=").context("no z")?,

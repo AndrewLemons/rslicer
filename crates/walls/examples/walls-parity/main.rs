@@ -26,8 +26,10 @@ fn covered<'a>(lines: impl Iterator<Item = (&'a [Point], f64)>) -> MultiPolygon 
         by_radius.entry(radius).or_default().push(RsPath::new(points));
     }
     let round = Join::Round { tolerance: 100.0 };
-    let parts: Vec<MultiPolygon> =
-        by_radius.into_iter().map(|(r, paths)| stroke(paths, r as f64 * 100.0, round, Cap::Round { tolerance: 100.0 })).collect();
+    let parts: Vec<MultiPolygon> = by_radius
+        .into_iter()
+        .map(|(r, paths)| stroke(paths, r as f64 * 100.0, round, Cap::Round { tolerance: 100.0 }))
+        .collect();
     parts.merged()
 }
 
@@ -77,7 +79,8 @@ fn compare(name: &str, case: &Case) -> Result<()> {
     let (toolpaths, areas, hazards) = rslicer_walls::walls(&job, &case.object, &islands, &outlines)?;
     let elapsed = started.elapsed().as_secs_f64() * 1e3;
     let points: usize = toolpaths.iter().map(|(_, t)| t.points().len()).sum();
-    let theirs: usize = case.layers.iter().flat_map(|l| &l.chains).flat_map(|c| &c.lines).map(|l| l.points.len()).sum();
+    let theirs: usize =
+        case.layers.iter().flat_map(|l| &l.chains).flat_map(|c| &c.lines).map(|l| l.points.len()).sum();
     println!("{name}: {elapsed:.1} ms, {points} points, {theirs} in the reference");
 
     let shown = std::env::var("LAYER").ok().and_then(|l| l.parse::<usize>().ok());
@@ -99,10 +102,17 @@ fn compare(name: &str, case: &Case) -> Result<()> {
         let mut difference = |name: &str, theirs: &MultiPolygon, own: &MultiPolygon, mut sums: [Sums; 2]| {
             let off = theirs.xor(own).area() / MM2;
             if shown == Some(i) && off > 0.0 {
-                for (what, pieces) in [("only here", own.difference(theirs)), ("missing", theirs.difference(own))] {
+                for (what, pieces) in
+                    [("only here", own.difference(theirs)), ("missing", theirs.difference(own))]
+                {
                     for piece in pieces.iter().filter(|p| p.area() > 1e-2 * MM2) {
                         let b = piece.bounds();
-                        println!("    {name} {what}: {:.4} mm² in {} {}", piece.area() / MM2, b.min.to_mm(), b.max.to_mm());
+                        println!(
+                            "    {name} {what}: {:.4} mm² in {} {}",
+                            piece.area() / MM2,
+                            b.min.to_mm(),
+                            b.max.to_mm()
+                        );
                     }
                 }
             }
@@ -120,7 +130,8 @@ fn compare(name: &str, case: &Case) -> Result<()> {
                 sums[0].volume += length * line.flow;
             }
             sums[0].chains =
-                layer.chains.iter().filter(|c| c.lines.first().is_some_and(|l| l.role == role)).count() as f64;
+                layer.chains.iter().filter(|c| c.lines.first().is_some_and(|l| l.role == role)).count()
+                    as f64;
             let paths = ours.paths().filter(|p| p.role() == role);
             for path in paths.clone() {
                 sums[1].length += path.length() / UNITS_PER_MM;
@@ -128,8 +139,7 @@ fn compare(name: &str, case: &Case) -> Result<()> {
             }
             sums[1].chains =
                 ours.chains().filter(|c| c.paths().next().is_some_and(|p| p.role() == role)).count() as f64;
-            let theirs =
-                covered(lines.map(|l| (&l.points[..], l.width / 2.0 * UNITS_PER_MM)));
+            let theirs = covered(lines.map(|l| (&l.points[..], l.width / 2.0 * UNITS_PER_MM)));
             let own = covered(paths.flat_map(|p| p.strokes(StrokeWidth::Line)).map(|s| (s.points, s.radius)));
             if shown == Some(i) {
                 for chain in layer.chains.iter().filter(|c| c.lines.iter().any(|l| l.role == role)) {
@@ -152,18 +162,28 @@ fn compare(name: &str, case: &Case) -> Result<()> {
                         chain.volume()
                     );
                 }
-                println!("  {role:?} {:?} {:?}", [sums[0].chains, sums[1].chains], [sums[0].volume, sums[1].volume]);
+                println!(
+                    "  {role:?} {:?} {:?}",
+                    [sums[0].chains, sums[1].chains],
+                    [sums[0].volume, sums[1].volume]
+                );
             }
             difference(role.name(), &theirs, &own, sums);
         }
         let all = layer.chains.iter().flat_map(|c| &c.lines);
         let theirs = covered(all.map(|l| (&l.points[..], l.width / 2.0 * UNITS_PER_MM)));
-        let own = covered(ours.paths().flat_map(|p| p.strokes(StrokeWidth::Line)).map(|s| (s.points, s.radius)));
+        let own =
+            covered(ours.paths().flat_map(|p| p.strokes(StrokeWidth::Line)).map(|s| (s.points, s.radius)));
         difference("(all)", &theirs, &own, Default::default());
         let empty = || [Sums::default(), Sums::default()];
         let merged = |areas: &rslicer_print::RegionAreas| areas.all().merged();
         difference("(fill)", &merged(&layer.walls.fill), &merged(&areas[id].fill), empty());
-        difference("(clean)", &merged(&layer.walls.without_overlap), &merged(&areas[id].without_overlap), empty());
+        difference(
+            "(clean)",
+            &merged(&layer.walls.without_overlap),
+            &merged(&areas[id].without_overlap),
+            empty(),
+        );
         let mut curled = empty();
         for (ends, height) in &layer.curled {
             curled[0].chains += 1.0;
@@ -213,7 +233,9 @@ fn compare(name: &str, case: &Case) -> Result<()> {
         let ours: Vec<_> = toolpaths[LayerId::from_index(i)]
             .chains()
             .filter(|c| !c.roles().contains(Role::GapFill))
-            .map(|c| name(c.roles().contains(Role::OuterWall), !c.roles().contains(Role::InnerWall), c.points()))
+            .map(|c| {
+                name(c.roles().contains(Role::OuterWall), !c.roles().contains(Role::InnerWall), c.points())
+            })
             .collect();
         let kinds = |walls: &[(String, String)]| walls.iter().map(|w| w.0.clone()).collect::<String>();
         let all = |walls: &[(String, String)]| walls.iter().map(|w| w.0.clone() + &w.1).collect::<String>();
@@ -237,8 +259,12 @@ fn compare(name: &str, case: &Case) -> Result<()> {
         let off: f64 = row.off.iter().sum();
         let mut worst: Vec<(f64, usize)> = row.off.iter().copied().zip(0..).collect();
         worst.sort_by(|a, b| b.0.total_cmp(&a.0));
-        let places: Vec<String> =
-            worst.iter().take(3).filter(|w| w.0 > 0.01).map(|(area, layer)| format!("{layer}:{area:.2}")).collect();
+        let places: Vec<String> = worst
+            .iter()
+            .take(3)
+            .filter(|w| w.0 > 0.01)
+            .map(|(area, layer)| format!("{layer}:{area:.2}"))
+            .collect();
         let change = |a: f64, b: f64| if a == 0.0 { 0.0 } else { 100.0 * (b / a - 1.0) };
         println!(
             "  {name:14} chains {:6}/{:6}  length {:10.1} {:+7.2}%  volume {:9.2} {:+7.2}%  overlap {:6.2}%  {}",

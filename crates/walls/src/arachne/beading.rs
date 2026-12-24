@@ -132,11 +132,8 @@ impl Beading {
         if count == 0 {
             return;
         }
-        let outer = if count > 2 {
-            self.outer_width.min(thickness / 2.0)
-        } else {
-            thickness / f64::from(count)
-        };
+        let outer =
+            if count > 2 { self.outer_width.min(thickness / 2.0) } else { thickness / f64::from(count) };
         out.push(Bead { at: outer / 2.0, width: outer });
         let (inner_count, inner_thickness) = (count - 2, thickness - 2.0 * self.outer_width);
         if inner_count > 0 && inner_thickness > 0.0 {
@@ -264,6 +261,18 @@ mod tests {
         assert_eq!(beads.of(&thin), [Bead { at: 6_000.0, width: 34_000.0 }]);
         let none = beading.divide(9_000.0, 0, &mut beads);
         assert!(beads.of(&none).is_empty());
+    }
+
+    // Orca: test_arachne_walls.cpp, "Arachne widening keeps two beads in transition band (#14376)"
+    #[test]
+    fn two_beads_stay_two_below_the_transition() {
+        let split_middle = 2.0 * 34.0 / 42.0 - 1.0;
+        let beading = Beading { outer_width: 42_000.0, split_middle, add_middle: 34.0 / 45.0, ..beading(2) };
+        assert!(beading.transition_thickness(1) > 50_000.0);
+        let mut beads = Beads::default();
+        let division = beading.divide(50_000.0, 2, &mut beads);
+        let beads = beads.of(&division);
+        assert!(beads.len() == 2 && beads.iter().all(|b| b.width <= 45_000.0), "{beads:?}");
     }
 
     #[test]

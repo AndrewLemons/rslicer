@@ -40,7 +40,8 @@ pub fn split_top(cx: &Context<'_>, inside: &MultiPolygon, above: &MultiPolygon) 
     }
     let role = FlowRole::SparseInfill;
     let nozzle = cx.object.tools.nozzle(cx.object.filament(cx.region, FlowRole::OuterWall)).diameter;
-    let infill = role.resolve_width(cx.config.infill.sparse_infill_line_width, FloatOrPercent::default(), nozzle);
+    let infill =
+        role.resolve_width(cx.config.infill.sparse_infill_line_width, FloatOrPercent::default(), nozzle);
     let clip = inside.offset(half - infill * UNITS_PER_MM / 2.0);
     let fill = bounds.difference(&inner.snug()).offset(half).intersection(&clip);
     Top { fill, rest }

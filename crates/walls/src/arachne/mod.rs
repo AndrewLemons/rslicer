@@ -14,7 +14,9 @@ mod prepare;
 mod refine;
 mod transitions;
 
-use rslicer_geometry::{Area, AreaOps, FillRule, MultiPolygon, Point, Polygon, Ring, UNITS_PER_MM, Workspace};
+use rslicer_geometry::{
+    Area, AreaOps, FillRule, MultiPolygon, Point, Polygon, Ring, UNITS_PER_MM, Workspace,
+};
 use rslicer_print::Flow;
 
 use beading::Beading;

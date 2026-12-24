@@ -40,7 +40,8 @@ pub fn layer(
         let whole = if let [only] = group[..] {
             regions.region(only).to_multi_polygon()
         } else {
-            let all: Vec<ExPolygonRef<'_>> = group.iter().flat_map(|&region| regions.region(region).iter()).collect();
+            let all: Vec<ExPolygonRef<'_>> =
+                group.iter().flat_map(|&region| regions.region(region).iter()).collect();
             all.snug()
         };
 
@@ -67,9 +68,9 @@ pub fn layer(
             } else {
                 classic::walls(&cx, area)
             };
-            let supported = supported
-                .as_ref()
-                .filter(|_| config.walls.extra_perimeters_on_overhangs && !cx.spiral && config.walls.wall_loops > 0);
+            let supported = supported.as_ref().filter(|_| {
+                config.walls.extra_perimeters_on_overhangs && !cx.spiral && config.walls.wall_loops > 0
+            });
             let mut lines = Vec::new();
             if let Some(supported) = supported {
                 let filled;
@@ -95,7 +96,8 @@ pub fn layer(
         }
         if config.walls.counterbore_hole_bridging != CounterboreBridging::None {
             // Bridges across holes lie in no region.
-            let all: Vec<ExPolygonRef<'_>> = group.iter().flat_map(|&region| regions.region(region).iter()).collect();
+            let all: Vec<ExPolygonRef<'_>> =
+                group.iter().flat_map(|&region| regions.region(region).iter()).collect();
             let all = all.snug();
             fill[group[0].index()].extend(group_fill.difference(&all).iter());
             without_overlap[group[0].index()].extend(group_clean.difference(&all).iter());

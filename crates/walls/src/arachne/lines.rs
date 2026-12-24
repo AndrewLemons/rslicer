@@ -143,8 +143,7 @@ impl Pass<'_> {
                 let ratio = (bottom.from_below / way).max(0.0);
                 if ratio < 1.0 {
                     let radius = f64::from(self.graph.nodes[low].radius);
-                    let division =
-                        self.s.beads.mix_at(&placed.division, ratio, &bottom.division, radius);
+                    let division = self.s.beads.mix_at(&placed.division, ratio, &bottom.division, radius);
                     placed = Placed { division, from_below: 0.0, from_above: 0.0 };
                 }
             }
@@ -272,9 +271,8 @@ impl Pass<'_> {
                         continue;
                     }
                     visited[spine as usize] = true;
-                    let fork = |node: u32| {
-                        odd && graph.outgoing(node).filter(|&e| graph.is_central(e)).count() > 2
-                    };
+                    let fork =
+                        |node: u32| odd && graph.outgoing(node).filter(|&e| graph.is_central(e)).count() > 2;
                     self.add_piece(from, to, odd, fresh, fork(a), fork(b));
                 }
                 fresh = false;
@@ -330,7 +328,15 @@ impl Pass<'_> {
     }
 
     // Orca: SkeletalTrapezoidation.cpp::addToolpathSegment
-    fn add_piece(&mut self, from: Junction, to: Junction, odd: bool, fresh: bool, from_fork: bool, to_fork: bool) {
+    fn add_piece(
+        &mut self,
+        from: Junction,
+        to: Junction,
+        odd: bool,
+        fresh: bool,
+        from_fork: bool,
+        to_fork: bool,
+    ) {
         let (a, b) = (Point::from_f64(from.p), Point::from_f64(to.p));
         if a == b && from.width == to.width {
             return;

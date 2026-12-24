@@ -6,9 +6,7 @@ mod noise;
 use rslicer_config::RegionConfig;
 use rslicer_config::enums::{FuzzySkin, FuzzySkinMode};
 use rslicer_geometry::glam::DVec2;
-use rslicer_geometry::{
-    AreaOps, MultiPolygon, Path, PathClipper, Point, UNITS_PER_MM, carry, split_line,
-};
+use rslicer_geometry::{AreaOps, MultiPolygon, Path, PathClipper, Point, UNITS_PER_MM, carry, split_line};
 
 use noise::{Noise, Random};
 
@@ -230,7 +228,7 @@ impl Effect {
         let fuzzy = &config.fuzzy;
         // Groups of layers have the same phase.
         let group = u32::try_from(fuzzy.fuzzy_skin_layers_between_ripple_offset).unwrap_or(0);
-        let shift = if group == 0 { 0.0 } else { f64::from(layer / group) * fuzzy.fuzzy_skin_ripple_offset.0 };
+        let shift = f64::from(layer.checked_div(group).unwrap_or(0)) * fuzzy.fuzzy_skin_ripple_offset.0;
         Self {
             noise: Noise::new(config),
             thickness: fuzzy.fuzzy_skin_thickness * UNITS_PER_MM,
@@ -373,7 +371,8 @@ mod tests {
         Place { layer: 5, slice_z: 1.1, height: 0.2, outer_width: 45_000.0, below: None };
 
     fn square() -> Vec<Point> {
-        let square: Polygon = Rect::new(Point::new(-1_000_000, -1_000_000), Point::new(1_000_000, 1_000_000)).into();
+        let square: Polygon =
+            Rect::new(Point::new(-1_000_000, -1_000_000), Point::new(1_000_000, 1_000_000)).into();
         square.iter().chain(square.first()).copied().collect()
     }
 
@@ -429,5 +428,35 @@ mod tests {
         assert!(widths.iter().any(|w| *w > 50_000.0) && widths.iter().any(|w| *w < 30_000.0));
         assert!(points.iter().all(|p| p.x.abs().max(p.y.abs()) >= 999_999));
         assert!(units_to_mm(points[0].x).abs() <= 10.0);
+    }
+
+    // Orca: test_arachne_walls.cpp, "Fuzzy skin extrusion width is floored at the minimum the flow accepts"
+    #[test]
+    fn widths_stay_printable() {
+        let noises = [
+            FuzzyNoise::Classic,
+            FuzzyNoise::Perlin,
+            FuzzyNoise::Billow,
+            FuzzyNoise::RidgedMulti,
+            FuzzyNoise::Voronoi,
+        ];
+        for noise in noises {
+            for mode in [FuzzySkinMode::Displacement, FuzzySkinMode::Extrusion, FuzzySkinMode::Combined] {
+                let mut config = config(noise);
+                config.fuzzy.fuzzy_skin_mode = mode;
+                config.fuzzy.fuzzy_skin_thickness = 1.26;
+                config.fuzzy.fuzzy_skin_point_distance = 0.3;
+                let (mut points, mut widths) = (square(), vec![42_000.0; 5]);
+                let mut fuzzy = Fuzzy::new([(&config, MultiPolygon::default())].into_iter(), &PLACE);
+                fuzzy.apply(&mut points, Some(&mut widths), 0, false);
+                assert!(points.len() > 100);
+                let narrowest = widths.iter().copied().fold(f32::MAX, f32::min);
+                if mode == FuzzySkinMode::Displacement {
+                    assert_eq!(narrowest, 42_000.0);
+                } else {
+                    assert!(narrowest > 0.0 && narrowest < 42_000.0, "{noise:?} {mode:?}: {narrowest}");
+                }
+            }
+        }
     }
 }

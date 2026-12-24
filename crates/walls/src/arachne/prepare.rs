@@ -88,10 +88,18 @@ mod tests {
 
     #[test]
     fn straight_corners_go() {
-        let mut ring: Vec<Point> =
-            [(0, 0), (5000, 0), (10_000, 0), (10_000, 10_000), (10_000, 15_000), (10_000, 10_000), (0, 10_000), (0, 1)]
-                .map(Point::from)
-                .to_vec();
+        let mut ring: Vec<Point> = [
+            (0, 0),
+            (5000, 0),
+            (10_000, 0),
+            (10_000, 10_000),
+            (10_000, 15_000),
+            (10_000, 10_000),
+            (0, 10_000),
+            (0, 1),
+        ]
+        .map(Point::from)
+        .to_vec();
         remove_straight_corners(&mut ring);
         assert_eq!(ring.len(), 4, "{ring:?}");
         let mut circle = Polygon::regular(1e6, 2000).to_vec();

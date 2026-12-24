@@ -2,12 +2,10 @@
 
 use rslicer_config::enums::WallSequence;
 use rslicer_geometry::{
-    AreaOps, MultiPolygon, Path, PathClipper, Point, Polyline, Ring, SegmentTree, ThickPolyline, UNITS_PER_MM,
-    carry, split_line,
+    AreaOps, MultiPolygon, Path, PathClipper, Point, Polyline, Ring, SegmentTree, ThickPolyline,
+    UNITS_PER_MM, carry, split_line,
 };
-use rslicer_print::{
-    ChainInfo, FlowRole, GroupInfo, IslandId, Order, PathStyle, Role, Toolpaths,
-};
+use rslicer_print::{ChainInfo, FlowRole, GroupInfo, IslandId, Order, PathStyle, Role, Toolpaths};
 
 use crate::classic::narrow_flow;
 use crate::context::{Context, Wall, is_variable};
@@ -53,7 +51,11 @@ struct Styles {
 
 impl<'a> Tracer<'a> {
     /// `supported` is the layer below with the reach of half a nozzle, if overhangs matter.
-    pub fn new(cx: &'a Context<'a>, fuzzy: Fuzzy, supported: Option<&MultiPolygon>) -> Result<Self, rslicer_print::FlowError> {
+    pub fn new(
+        cx: &'a Context<'a>,
+        fuzzy: Fuzzy,
+        supported: Option<&MultiPolygon>,
+    ) -> Result<Self, rslicer_print::FlowError> {
         let solid = cx.object.flow(cx.region, FlowRole::SolidInfill, cx.layer)?;
         let styles = Styles {
             outer: PathStyle::new(Role::OuterWall, &cx.outer),
@@ -83,7 +85,8 @@ impl<'a> Tracer<'a> {
         let info = GroupInfo::new(cx.region, island, Order::Fixed);
         let same = cx.object.filament(cx.region, FlowRole::OuterWall)
             == cx.object.filament(cx.region, FlowRole::InnerWall);
-        let inner_first = cx.config.walls.wall_sequence != WallSequence::OuterInner && !cx.outer_first_for_brim();
+        let inner_first =
+            cx.config.walls.wall_sequence != WallSequence::OuterInner && !cx.outer_first_for_brim();
         for outer in if same { [None, None] } else { [Some(!inner_first), Some(inner_first)] } {
             let mut group = out.group(info);
             if outer != Some(true) {
@@ -91,7 +94,8 @@ impl<'a> Tracer<'a> {
                     group.line(&self.styles.overhang, line);
                 }
             }
-            for wall in walls.iter().filter(|wall| outer.is_none_or(|outer| outer == (wall.wall.inset == 0))) {
+            for wall in walls.iter().filter(|wall| outer.is_none_or(|outer| outer == (wall.wall.inset == 0)))
+            {
                 let mut chain = group.chain(ChainInfo {
                     closed: wall.wall.closed,
                     hole: wall.wall.hole,

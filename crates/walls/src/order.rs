@@ -1,6 +1,6 @@
 //! The order in which the walls of an island are printed.
 
-use rslicer_geometry::{Path, Point, PointGrid, Rect, SegmentTree};
+use rslicer_geometry::{Path, Point, PointGrid, Rect, SegmentTree, UNITS_PER_MM};
 
 use crate::context::Wall;
 
@@ -112,7 +112,8 @@ pub fn by_proximity(mut walls: Vec<Wall>, reach: [f64; 2]) -> Vec<Wall> {
         (0..walls.len()).filter(|&i| walls[i].inset == inset && !from.contains(&i) && near(i)).collect()
     };
     let longest = |list: &[usize]| {
-        (0..list.len()).max_by(|&a, &b| shapes[list[a]].length.total_cmp(&shapes[list[b]].length).then(b.cmp(&a)))
+        (0..list.len())
+            .max_by(|&a, &b| shapes[list[a]].length.total_cmp(&shapes[list[b]].length).then(b.cmp(&a)))
     };
     let mut done = vec![false; walls.len()];
     let mut order = Vec::with_capacity(walls.len());
@@ -165,6 +166,48 @@ pub fn by_proximity(mut walls: Vec<Wall>, reach: [f64; 2]) -> Vec<Wall> {
     add(&mut order, &(0..walls.len()).collect::<Vec<_>>());
     drop(shapes);
     pick(walls, &order)
+}
+
+/// Counts the inset of walls from the outer walls instead of from the edge of a top surface that they run along. Those
+/// that lie as deep as their inset says keep it, and others lie one deeper than the deepest of their neighbours. `reach`
+/// is as for [`by_proximity`].
+// Orca: PerimeterGenerator.cpp::renumber_inner_walls_by_depth
+pub fn number_by_depth(walls: &mut [Wall], reach: [f64; 2]) {
+    /// Walls exactly at the limit still touch.
+    const SLACK: f64 = 0.001 * UNITS_PER_MM;
+    let mut depths: Vec<Option<u32>> = walls.iter().map(|wall| (wall.inset == 0).then_some(0)).collect();
+    let shapes: Vec<Shape<'_>> = walls.iter().map(Shape::new).collect();
+    let touch = |a: usize, b: usize| {
+        let outer = walls[a].inset == 0 || walls[b].inset == 0;
+        shapes[a].touches(&shapes[b], reach[usize::from(!outer)] + SLACK)
+    };
+    let mut level: Vec<usize> = (0..walls.len()).filter(|&i| walls[i].inset == 0).collect();
+    let mut numbered = Vec::new();
+    for depth in 1.. {
+        level = (0..walls.len())
+            .filter(|&i| depths[i].is_none() && walls[i].inset == depth && level.iter().any(|&f| touch(f, i)))
+            .collect();
+        if level.is_empty() {
+            break;
+        }
+        level.iter().for_each(|&i| depths[i] = Some(depth));
+        numbered.extend_from_slice(&level);
+    }
+    while !numbered.is_empty() {
+        let next: Vec<(usize, u32)> = (0..walls.len())
+            .filter(|&i| depths[i].is_none())
+            .filter_map(|i| {
+                let neighbours = numbered.iter().filter(|&&f| touch(f, i));
+                Some((i, neighbours.filter_map(|&f| depths[f]).max()? + 1))
+            })
+            .collect();
+        next.iter().for_each(|&(i, depth)| depths[i] = Some(depth));
+        numbered = next.into_iter().map(|(i, _)| i).collect();
+    }
+    drop(shapes);
+    for (wall, depth) in walls.iter_mut().zip(depths) {
+        wall.inset = depth.unwrap_or(wall.inset);
+    }
 }
 
 struct Shape<'a> {

@@ -2,8 +2,8 @@
 
 use rslicer_config::enums::{WallDirection, WallSequence};
 use rslicer_geometry::{
-    AreaOps, Cap, ExPolygonRef, Keep, MITER, MultiPolygon, Path, PathClipper, UNITS_PER_MM,
-    carry, split_line, stroke,
+    AreaOps, Cap, ExPolygonRef, Keep, MITER, MultiPolygon, Path, PathClipper, UNITS_PER_MM, carry,
+    split_line, stroke,
 };
 use rslicer_print::LayerId;
 
@@ -20,7 +20,8 @@ pub fn walls(cx: &Context<'_>, island: ExPolygonRef<'_>, arachne: &mut Arachne) 
     let area = island.simplify(cx.resolution).offset(if precise { -2.0 * margin } else { -margin });
     let params = params(cx, if precise { -margin } else { 0.0 });
     let is_shell = cx.layer == LayerId::FIRST || cx.above.is_none();
-    let mut generate = |area: &MultiPolygon, count, params: &Params| arachne.fill(area, count, is_shell, params);
+    let mut generate =
+        |area: &MultiPolygon, count, params: &Params| arachne.fill(area, count, is_shell, params);
 
     let mut top = MultiPolygon::new();
     let (mut beads, mut rest) = match cx.above.filter(|_| cx.one_wall_on_top()) {
@@ -44,7 +45,10 @@ pub fn walls(cx: &Context<'_>, island: ExPolygonRef<'_>, arachne: &mut Arachne) 
             narrow: false,
         }
     };
-    let walls = beads.into_iter().map(to_wall).collect();
+    let mut walls: Vec<Wall> = beads.into_iter().map(to_wall).collect();
+    if !top.is_empty() && !cx.top_replaces_walls() {
+        order::number_by_depth(&mut walls, reach(cx));
+    }
     let mut out = Walls { walls: put_in_order(cx, walls), ..Walls::default() };
 
     let half = if levels == 1 { (cx.outer_spacing + cx.inner_spacing) / 4.0 } else { cx.inner_spacing / 2.0 };
@@ -91,6 +95,12 @@ fn params(cx: &Context<'_>, outer_inset: f64) -> Params {
     }
 }
 
+/// The distance between an outer wall and the next, and between inner walls.
+fn reach(cx: &Context<'_>) -> [f64; 2] {
+    let to_second = if cx.precise() { cx.outer_spacing } else { cx.outer_spacing / 2.0 };
+    [to_second + cx.inner_spacing / 2.0, cx.inner_spacing]
+}
+
 fn put_in_order(cx: &Context<'_>, walls: Vec<Wall>) -> Vec<Wall> {
     let sequence = cx.config.walls.wall_sequence;
     let on_bed = cx.number == 0;
@@ -98,8 +108,7 @@ fn put_in_order(cx: &Context<'_>, walls: Vec<Wall>) -> Vec<Wall> {
         || if on_bed { cx.outer_first_for_brim() } else { sequence == WallSequence::InnerOuterInner };
     let mut walls = order::by_neighbours(walls, outer_first);
     if sequence == WallSequence::InnerOuterInner && !on_bed && walls.len() > 2 {
-        let to_second = if cx.precise() { cx.outer_spacing } else { cx.outer_spacing / 2.0 };
-        walls = order::by_proximity(walls, [to_second + cx.inner_spacing / 2.0, cx.inner_spacing]);
+        walls = order::by_proximity(walls, reach(cx));
         order::sandwich(&mut walls, false);
     }
     // In a ring of two lines, the hole is printed first.
@@ -134,7 +143,8 @@ fn one_wall(
         if let Some(below) = &below {
             flat = flat.difference(&open.difference(below).offset(cx.outer_spacing.max(cx.inner_width)));
         }
-        let setting = cx.config.walls.min_width_top_surface.over(cx.inner_width / UNITS_PER_MM) * UNITS_PER_MM;
+        let setting =
+            cx.config.walls.min_width_top_surface.over(cx.inner_width / UNITS_PER_MM) * UNITS_PER_MM;
         let min_width = (cx.outer_spacing / 4.0 + ROUNDING).max(setting / 4.0);
         let flat = flat.offset_twice(-min_width, min_width + 0.85 * cx.inner_width, MITER);
         Some(flat.intersection(inside))

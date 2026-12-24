@@ -88,7 +88,8 @@ pub fn over_overhangs(
 fn joined(lines: Vec<Polyline>, reach: f64) -> Vec<Polyline> {
     let mut out: Vec<Polyline> = Vec::with_capacity(lines.len());
     let ends = |line: &Polyline| (line[0], line[line.len() - 1]);
-    let mut lines: Vec<Option<Polyline>> = lines.into_iter().filter(|line| line.len() > 1).map(Some).collect();
+    let mut lines: Vec<Option<Polyline>> =
+        lines.into_iter().filter(|line| line.len() > 1).map(Some).collect();
     for i in 0..lines.len() {
         let Some(mut line) = lines[i].take() else { continue };
         for other in &mut lines[i + 1..] {
@@ -122,7 +123,8 @@ fn in_order(mut lines: Vec<Polyline>, below: &SegmentTree, spacing: f64) -> Vec<
     let depth = |p: &Point| below.signed_distance(*p);
     let Some(first) = lines.first_mut() else { return lines };
     let closed = first[0] == first[first.len() - 1];
-    let deepest = (0..first.len()).min_by(|&a, &b| depth(&first[a]).total_cmp(&depth(&first[b]))).unwrap_or(0);
+    let deepest =
+        (0..first.len()).min_by(|&a, &b| depth(&first[a]).total_cmp(&depth(&first[b]))).unwrap_or(0);
     if closed && depth(&first[deepest]) <= 0.0 {
         *first = Ring::new(&first[1..]).open_at(deepest.checked_sub(1).unwrap_or(first.len() - 2));
     } else {
@@ -133,7 +135,8 @@ fn in_order(mut lines: Vec<Polyline>, below: &SegmentTree, spacing: f64) -> Vec<
     let anchored = lines.partition_point(rests);
 
     let trees: Vec<SegmentTree> = lines.iter().map(|line| SegmentTree::from_paths([&**line])).collect();
-    let reaches = |a: usize, b: usize| lines[a].iter().any(|&p| trees[b].nearest_within(p, 1.5 * spacing).is_some());
+    let reaches =
+        |a: usize, b: usize| lines[a].iter().any(|&p| trees[b].nearest_within(p, 1.5 * spacing).is_some());
     let touches: Vec<Vec<usize>> = (0..lines.len())
         .map(|a| (0..lines.len()).filter(|&b| a != b && (reaches(a, b) || reaches(b, a))).collect())
         .collect();

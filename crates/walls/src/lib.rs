@@ -18,6 +18,9 @@ mod order;
 mod trace;
 mod variable;
 
+#[cfg(test)]
+mod tests;
+
 use rslicer_config::Step;
 use rslicer_print::{
     Hazards, IslandLayer, Job, Layered, ObjectContext, RegionAreas, SliceError, Toolpaths, WallAreas,
@@ -34,9 +37,10 @@ pub fn walls(
     islands: &Layered<IslandLayer>,
     outlines: &Layered<RegionAreas>,
 ) -> Result<(Layered<Toolpaths>, Layered<WallAreas>, Layered<Hazards>), SliceError> {
-    let layers = job.par_layers_with(Step::Walls, object.plan.len(), arachne::Arachne::default, |scratch, id| {
-        layer::layer(scratch, object, id, islands, outlines)
-    })?;
+    let layers =
+        job.par_layers_with(Step::Walls, object.plan.len(), arachne::Arachne::default, |scratch, id| {
+            layer::layer(scratch, object, id, islands, outlines)
+        })?;
     let (toolpaths, areas): (Vec<_>, Vec<_>) = layers.into_vec().into_iter().unzip();
     let toolpaths = Layered::from(toolpaths);
     let hazards = hazards::hazards(job, object, islands, &toolpaths)?;

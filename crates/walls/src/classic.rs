@@ -71,7 +71,8 @@ pub fn walls(cx: &Context<'_>, island: ExPolygonRef<'_>) -> Walls {
                 let distance = if depth == 1 { to_second } else { cx.inner_spacing };
                 let next = last.offset_twice(-distance - min_spacing / 2.0, min_spacing / 2.0, MITER);
                 if cx.gap_fill {
-                    let gap = last.offset(-0.5 * distance).difference(&next.offset(0.5 * distance + ROUNDING));
+                    let gap =
+                        last.offset(-0.5 * distance).difference(&next.offset(0.5 * distance + ROUNDING));
                     gaps.push(gap);
                 }
                 next
@@ -399,8 +400,7 @@ fn leave_infill(
     let last = last.simplify(cx.object.print.output.resolution * UNITS_PER_MM);
     let shrink = |slack: f64, grow: f64| last.offset_twice(overlap - edge - slack, grow, MITER);
     out.fill = shrink(slack, slack);
-    out.without_overlap =
-        if slack > overlap { shrink(slack, slack - overlap) } else { last.offset(-edge) };
+    out.without_overlap = if slack > overlap { shrink(slack, slack - overlap) } else { last.offset(-edge) };
     if let Some(top) = top.filter(|top| !top.is_empty()) {
         out.fill = out.fill.union(&top.offset(top_overlap));
         out.without_overlap = out.without_overlap.union(top);

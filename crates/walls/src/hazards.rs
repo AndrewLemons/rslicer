@@ -72,8 +72,12 @@ fn curled(
         return Ok(Vec::new());
     }
     // Which parts there are depends on the layer below only by its outline, so layers can be split up independently.
-    let lines: Vec<Vec<Outline>> =
-        walls.as_slice().par_iter().enumerate().map(|(i, w)| outlines(object, w, LayerId::from_index(i))).collect();
+    let lines: Vec<Vec<Outline>> = walls
+        .as_slice()
+        .par_iter()
+        .enumerate()
+        .map(|(i, w)| outlines(object, w, LayerId::from_index(i)))
+        .collect();
     let trees: Vec<SegmentTree> = lines
         .par_iter()
         .map(|lines| SegmentTree::from_segments(lines.iter().flat_map(Outline::segments)))
@@ -97,7 +101,8 @@ fn curled(
             let middle = part.ends[0].midpoint(part.ends[1]);
             let Some(near) = trees[i - 1].nearest(middle) else { continue };
             part.below = near.segment as u32;
-            let inside = edges.signed_distance(middle) / UNITS_PER_MM + 0.5 * f64::from(part.line_width) < 0.0;
+            let inside =
+                edges.signed_distance(middle) / UNITS_PER_MM + 0.5 * f64::from(part.line_width) < 0.0;
             let distance = middle.distance(near.point) / UNITS_PER_MM;
             part.distance = if inside { -distance } else { distance } as f32;
         }
@@ -190,7 +195,8 @@ impl Outline {
             stops.push(line.b);
             for ends in stops.windows(2) {
                 let count = (ends[0].distance(ends[1]) / (MAX_LENGTH * UNITS_PER_MM)) as usize;
-                let step = (ends[1].as_f64() - ends[0].as_f64()).normalize_or_zero() * MAX_LENGTH * UNITS_PER_MM;
+                let step =
+                    (ends[1].as_f64() - ends[0].as_f64()).normalize_or_zero() * MAX_LENGTH * UNITS_PER_MM;
                 for i in 1..=count {
                     add(&mut points, ends[0], Point::from_f64(ends[0].as_f64() + step * i as f64), ends[1]);
                 }

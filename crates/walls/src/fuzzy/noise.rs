@@ -11,10 +11,23 @@ use super::directions::DIRECTIONS;
 pub enum Noise {
     /// Independent of the place, from the generator handed in.
     White,
-    Perlin { frequency: f64, octaves: i32, persistence: f64 },
-    Billow { frequency: f64, octaves: i32, persistence: f64 },
-    Ridged { frequency: f64, octaves: i32 },
-    Voronoi { frequency: f64 },
+    Perlin {
+        frequency: f64,
+        octaves: i32,
+        persistence: f64,
+    },
+    Billow {
+        frequency: f64,
+        octaves: i32,
+        persistence: f64,
+    },
+    Ridged {
+        frequency: f64,
+        octaves: i32,
+    },
+    Voronoi {
+        frequency: f64,
+    },
 }
 
 const MAX_OCTAVES: i32 = 30;

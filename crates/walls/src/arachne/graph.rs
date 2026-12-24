@@ -311,7 +311,8 @@ impl Graph {
         let reach = 0.5 * a.distance(b) * (0.5 * angle).tan();
         let steps = 2.0 * (length / STEP / 2.0).round().max(0.5);
         let mut stops: Vec<f64> = (1..steps.ceil() as u32).map(|i| length * f64::from(i) / steps).collect();
-        stops.extend([middle - reach, middle + reach].into_iter().filter(|s| (1.0..length - 1.0).contains(s)));
+        stops
+            .extend([middle - reach, middle + reach].into_iter().filter(|s| (1.0..length - 1.0).contains(s)));
         stops.sort_by(f64::total_cmp);
         stops.dedup_by(|b, a| *b - *a < 1.0);
         let inner = stops.into_iter().map(|s| start + along * s);

@@ -132,7 +132,9 @@ impl<'a> Context<'a> {
     // Orca: PerimeterGenerator.cpp::top_fill_replaces_inner_walls
     pub fn top_replaces_walls(&self) -> bool {
         let shells = &self.config.shells;
-        shells.top_shell_layers > 0 && shells.top_surface_density.0 > 0.0 && shells.top_surface_expansion > 0.0
+        shells.top_shell_layers > 0
+            && shells.top_surface_density.0 > 0.0
+            && shells.top_surface_expansion > 0.0
     }
 
     /// Whether outer walls keep their distance to the next ones, instead of overlapping them.
