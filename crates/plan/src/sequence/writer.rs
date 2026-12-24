@@ -5,6 +5,7 @@ use rslicer_gcode::{Cmd, Line, LineFlags, Mark};
 use rslicer_geometry::{Point, Segment, UNITS_PER_MM, Vector, mm_to_units, units_to_mm};
 use rslicer_print::{ChainBuf, LayerId, PathRef, Role, SliceError};
 
+use super::picture::Picture;
 use super::schedule::failed;
 use super::speeds::{Pace, Settings};
 use super::surroundings::{Prepared, Surroundings};
@@ -54,6 +55,8 @@ pub(super) struct Writer<'a> {
     /// Labels that the next travel writes: of the object that is done, and of the next one.
     done: Option<u32>,
     next: Option<u32>,
+    /// To be taken once the nozzle gets to a certain point.
+    pub picture: Option<Picture>,
     /// For the chain being printed, to save allocations.
     pub buf: ChainBuf,
 }
@@ -99,6 +102,7 @@ impl<'a> Writer<'a> {
             last_main_role: None,
             done: None,
             next: None,
+            picture: None,
             buf: ChainBuf::default(),
         }
     }
@@ -357,11 +361,17 @@ impl<'a> Writer<'a> {
         let slowdown = if supported { None } else { site.settings.slowdown(&style, scarf, &pace) };
         let underlay = site.object.and_then(|(_, around)| around.underlay.as_ref());
         let knots = underlay.zip(slowdown).and_then(|(u, s)| u.knots(path.points(), &s));
-        self.lines(path, line, &pace, knots.as_deref(), site);
-        Ok(())
+        self.lines(path, line, &pace, knots.as_deref(), site)
     }
 
-    fn lines(&mut self, path: PathRef<'_>, line: Line, pace: &Pace, knots: Option<&[Knot]>, site: &Site<'_>) {
+    fn lines(
+        &mut self,
+        path: PathRef<'_>,
+        line: Line,
+        pace: &Pace,
+        knots: Option<&[Knot]>,
+        site: &Site<'_>,
+    ) -> Result<(), SliceError> {
         let layer_z = self.nozzle.layer_z();
         let share = site.share.map_or(1.0, |[from, to]| f64::from(to - from));
         let filament = self.filament();
@@ -421,11 +431,15 @@ impl<'a> Writer<'a> {
                     let volume = flow * units_to_mm(length * (to - at));
                     self.nozzle.extrude(end, z, volume / area);
                     self.extruded[filament] += volume;
+                    if self.picture.is_some() {
+                        self.take_picture_here()?;
+                    }
                 }
                 at = to;
             }
             index += 1;
         }
+        Ok(())
     }
 
     /// Marks that something else than lines was printed, as after a prime tower.

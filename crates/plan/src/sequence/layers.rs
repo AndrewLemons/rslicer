@@ -13,6 +13,7 @@ use rslicer_geometry::{Point, UNITS_PER_MM, Vector, mm_to_units, order_points};
 use rslicer_print::{ChainBuf, ChainRef, FilamentId, Flow, RegionId, SliceError, Toolpaths};
 
 use super::lines::RingPlan;
+use super::picture::Moment;
 use super::schedule::{IslandLoad, Load, PrintLayer, Unit, failed, goes_by_list, is_ironing, toolpaths};
 use super::speeds::Settings;
 use super::surroundings::Prepared;
@@ -103,6 +104,15 @@ impl<'s> Scene<'s> {
 
     fn toolpaths(&self, source: Source) -> Option<&'s Toolpaths> {
         toolpaths(&self.input.objects[self.part().object as usize], self.part(), source)
+    }
+
+    /// The toolpaths that hold a unit of this scene.
+    fn holder(&self, source: Source) -> &'s Toolpaths {
+        self.toolpaths(source).expect("units are made from toolpaths")
+    }
+
+    fn region_of(&self, unit: &Unit) -> RegionId {
+        self.holder(unit.source).group_at(unit.groups.start).info().region
     }
 
     fn site(&self, source: Source, region: RegionId, share: Option<[f32; 2]>) -> Site<'s> {
@@ -212,8 +222,11 @@ impl<'a> Printer<'a> {
         self.writer.clips_loops = !is_vase;
         self.change_layer(layer)?;
         let changes = self.changes;
-        let takes_picture = self.takes_picture_between_lines();
-        let mut has_picture = !takes_picture;
+        let moment = self.plan_picture(layer, prepared);
+        if moment == Moment::BeforeLayer {
+            self.take_picture(layer, prepared)?;
+        }
+        let mut has_picture = moment != Moment::BetweenLines;
 
         for (i, visit) in layer.tools.visits.iter().enumerate() {
             let filament = visit.filament;
@@ -222,7 +235,7 @@ impl<'a> Printer<'a> {
                 let from_camera =
                     last.is_some_and(|f| self.input.tools.tool(f).index() == self.most_used_tool);
                 if !has_picture && from_camera && self.input.tools.nozzles().len() == 2 {
-                    self.take_picture(layer)?;
+                    self.take_picture(layer, prepared)?;
                     has_picture = true;
                 }
                 self.change_filament(filament, visit.change.as_ref(), layer.tools.z, Some(layer))?;
@@ -236,8 +249,8 @@ impl<'a> Printer<'a> {
                 self.stop(i, &stop, layer, prepared, filament, &mut has_picture)?;
             }
         }
-        if !has_picture {
-            self.take_picture(layer)?;
+        if !has_picture || self.writer.picture.is_some() {
+            self.take_picture(layer, prepared)?;
         }
         self.writer.nozzle.layer_mut().spiral = is_vase && self.changes == changes;
         Ok(())
@@ -267,14 +280,6 @@ impl<'a> Printer<'a> {
         let is_closed =
             |r: usize| i64::from(object.context.regions[r].config.shells.bottom_shell_layers) > number;
         walls.iter().enumerate().all(|(r, &n)| n <= 1 && !(n > 0 && is_closed(r)))
-    }
-
-    /// Whether the camera takes its picture at some point within the layer, not between layers.
-    fn takes_picture_between_lines(&self) -> bool {
-        let print = &self.input.config;
-        let wants = self.bambu || !print.templates.time_lapse_gcode.is_empty();
-        let moves_bed = print.output.printer_structure == PrinterStructure::I3 && !print.spiral.spiral_mode;
-        wants && (moves_bed || self.input.tools.nozzles().len() > 1)
     }
 
     // Orca: GCode.cpp::GCode::change_layer and what surrounds its call
@@ -379,42 +384,8 @@ impl<'a> Printer<'a> {
         }
     }
 
-    fn physical(&self, tool: usize) -> i32 {
+    pub(super) fn physical(&self, tool: usize) -> i32 {
         self.input.config.extruders.physical_extruder_map.at(tool)
-    }
-
-    // Orca: GCode.cpp::GCode::timelapse_gcode_config
-    fn picture_event(&self, z: f64) -> TimeLapse {
-        let output = &self.input.config.output;
-        let tool = self.input.tools.tool(FilamentId::from_index(self.writer.filament())).index();
-        TimeLapse {
-            layer_num: self.writer.layer,
-            layer_z: z,
-            max_layer_z: self.writer.max_layer_z,
-            most_used_physical_extruder_id: self.physical(self.most_used_tool),
-            curr_physical_extruder_id: self.physical(tool),
-            farthest_point_timelapse_enabled: output.farthest_point_timelapse
-                && output.timelapse_type == TimelapseMode::Traditional
-                && output.printer_structure != PrinterStructure::I3,
-            ..TimeLapse::default()
-        }
-    }
-
-    /// Pulls the filament back, lifts the nozzle and lets the camera take its picture.
-    // Orca: GCode.cpp::GCode::generate_timelapse_gcode
-    fn take_picture(&mut self, layer: &PrintLayer<'_>) -> Result<(), SliceError> {
-        let kind = match self.writer.nozzle.motion().lift_kind {
-            LiftType::Normal => LiftType::Normal,
-            _ => LiftType::Spiral,
-        };
-        let settings = self.settings_of(Some(layer));
-        self.writer.retract(&settings, Purpose::Travel, kind, true, None);
-        self.writer.write_labels();
-        let source = &self.input.config.templates.time_lapse_gcode;
-        let event = self.picture_event(layer.tools.z);
-        self.writer.custom("time_lapse_gcode", source, &event)?;
-        self.writer.nozzle.lose_position();
-        Ok(())
     }
 
     /// The copies that a filament visits, and in which order it prints their islands.
@@ -552,7 +523,7 @@ impl<'a> Printer<'a> {
         for units in [lines, ironing] {
             self.at_heights(scene, &units, |printer, units| {
                 let site = |unit: &Unit| scene.site(Source::Support, RegionId(0), unit.share);
-                printer.writer.lines_by_distance(toolpaths, units, site)
+                printer.writer.lines_by_distance(|source| scene.holder(source), units, site)
             })?;
         }
         Ok(())
@@ -569,7 +540,7 @@ impl<'a> Printer<'a> {
         self.walls(scene, load, layer, WallPass::BeforeInfill)?;
         let moves_bed = self.input.config.output.printer_structure == PrinterStructure::I3;
         if !*has_picture && moves_bed && !load.fills.is_empty() {
-            self.take_picture(layer)?;
+            self.take_picture(layer, scene.prepared)?;
             *has_picture = true;
         }
         self.fills(scene, load, false)?;
@@ -588,7 +559,7 @@ impl<'a> Printer<'a> {
     ) -> Result<(), SliceError> {
         let Some(toolpaths) = scene.toolpaths(Source::Walls) else { return Ok(()) };
         let object = &self.input.objects[scene.part().object as usize].context;
-        let region_of = |unit: &Unit| toolpaths.group_at(unit.groups.start).info().region;
+        let region_of = |unit: &Unit| scene.region_of(unit);
         let units: Vec<&Unit> = load
             .walls
             .iter()
@@ -623,15 +594,13 @@ impl<'a> Printer<'a> {
 
     // Orca: GCode.cpp::GCode::extrude_infill
     fn fills(&mut self, scene: &Scene<'_>, load: &IslandLoad, ironing: bool) -> Result<(), SliceError> {
-        let Some(toolpaths) = scene.toolpaths(Source::Fills) else { return Ok(()) };
-        let region_of = |unit: &Unit| toolpaths.group_at(unit.groups.start).info().region;
         let mut units: Vec<&Unit> =
-            load.fills.iter().filter(|unit| is_ironing(toolpaths, unit) == ironing).collect();
-        units.sort_by_key(|unit| region_of(unit));
-        for units in units.chunk_by(|a, b| region_of(a) == region_of(b)) {
+            load.fills.iter().filter(|unit| is_ironing(scene.holder(unit.source), unit) == ironing).collect();
+        units.sort_by_key(|unit| scene.region_of(unit));
+        for units in units.chunk_by(|a, b| scene.region_of(a) == scene.region_of(b)) {
             self.at_heights(scene, units, |printer, units| {
-                let site = |unit: &Unit| scene.site(Source::Fills, region_of(unit), unit.share);
-                printer.writer.lines_by_distance(toolpaths, units, site)
+                let site = |unit: &Unit| scene.site(unit.source, scene.region_of(unit), unit.share);
+                printer.writer.lines_by_distance(|source| scene.holder(source), units, site)
             })?;
         }
         Ok(())

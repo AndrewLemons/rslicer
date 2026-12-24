@@ -107,12 +107,13 @@ impl Writer<'_> {
     // Orca: GCode.cpp::GCode::extrude_infill, extrude_support
     pub fn lines_by_distance<'s>(
         &mut self,
-        toolpaths: &Toolpaths,
+        toolpaths: impl Fn(Source) -> &'s Toolpaths,
         units: &[&Unit],
         site: impl Fn(&Unit) -> Site<'s>,
     ) -> Result<(), SliceError> {
         let mut items = vec![];
         for (i, unit) in units.iter().enumerate() {
+            let toolpaths = toolpaths(unit.source);
             let first = toolpaths.group_at(unit.groups.start);
             if unit.groups.len() == 1 && first.info().order == Order::Any {
                 items.extend(first.chain_range().map(|c| (i, Item::Chain(c))));
@@ -122,11 +123,14 @@ impl Writer<'_> {
         }
         let ends: Vec<_> = items
             .iter()
-            .map(|(_, item)| match item {
-                Item::Chain(c) => toolpaths.chain_at(*c).ends(),
-                Item::Groups(groups) => {
-                    let last = toolpaths.group_at(groups.end - 1).ends().last;
-                    PathEnds { last, ..toolpaths.group_at(groups.start).ends() }
+            .map(|(unit, item)| {
+                let toolpaths = toolpaths(units[*unit].source);
+                match item {
+                    Item::Chain(c) => toolpaths.chain_at(*c).ends(),
+                    Item::Groups(groups) => {
+                        let last = toolpaths.group_at(groups.end - 1).ends().last;
+                        PathEnds { last, ..toolpaths.group_at(groups.start).ends() }
+                    }
                 }
             })
             .collect();
@@ -134,14 +138,13 @@ impl Writer<'_> {
         let from = self.position_in(&site(units[first]));
         for step in order_paths(&ends, Some(from)) {
             let (unit, item) = &items[step.index];
-            let site = site(units[*unit]);
+            let unit = units[*unit];
+            let (toolpaths, site) = (toolpaths(unit.source), site(unit));
             match item {
-                Item::Chain(c) => {
-                    self.chain(toolpaths, *c, step.reversed, units[*unit].source, &[], &site)?
-                }
+                Item::Chain(c) => self.chain(toolpaths, *c, step.reversed, unit.source, &[], &site)?,
                 Item::Groups(groups) => {
                     for group in groups.clone() {
-                        self.group(toolpaths, group, units[*unit].source, &site)?;
+                        self.group(toolpaths, group, unit.source, &site)?;
                     }
                 }
             }

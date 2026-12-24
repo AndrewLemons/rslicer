@@ -8,6 +8,7 @@ mod filaments;
 mod input;
 mod layers;
 mod lines;
+mod picture;
 mod schedule;
 mod speeds;
 mod start;
