@@ -576,7 +576,7 @@ pub struct Layer {
     pub z: f64,
     /// mm
     pub height: f32,
-    /// Cooled together with the next layer, like a layer that only prints support.
+    /// Cooled together with the next layer, like a layer that only prints support. Layers of a raft are cooled alone.
     pub joins_next: bool,
     /// Smoothly rising, as in vase mode.
     pub spiral: bool,

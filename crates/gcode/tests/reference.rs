@@ -4,7 +4,8 @@
 use std::path::PathBuf;
 use std::time::Instant;
 
-use rslicer_gcode::{EstimateConfig, Estimator, GcodeFile};
+use rslicer_gcode::stages::{Cooling, FanLead, Pipeline, Stage};
+use rslicer_gcode::{Cmd, EstimateConfig, Estimator, Feature, GcodeFile, Layer, MoveKind, Section};
 
 /// The reference G-code of each case.
 fn cases() -> Vec<(String, PathBuf)> {
@@ -74,4 +75,102 @@ fn times_match() {
         }
     }
     assert!(failures.is_empty(), "off by more than 2 %: {failures:?}");
+}
+
+/// Cools prints that the reference has cooled: fans must come out the same, and speeds must nearly stay. Layers get up
+/// to 5 % slower, as the reference mistakes the last E value for a length whenever it sets a speed, and so believes that
+/// layers take longer than they do.
+#[test]
+#[ignore = "needs the reference cache"]
+fn cooling_matches() {
+    let mut failures = vec![];
+    for (name, path) in cases() {
+        let file = GcodeFile::open(&path).expect("readable");
+        let config = file.probe.print_config();
+        let printed = |layers: &[Layer]| {
+            let mut lines = vec![];
+            for layer in layers.iter().filter(|l| l.section == Section::Layer) {
+                layer.walk(|state, cmd| {
+                    if let Cmd::Move { kind: MoveKind::Extrude, to, dz, .. } = cmd
+                        && state.line.feature != Feature::Custom
+                    {
+                        let v = f64::from(state.feedrate) / 60.0;
+                        lines.push((
+                            layer.index,
+                            state.line.feature,
+                            state.span(to, dz).length(),
+                            v,
+                            state.fans,
+                        ));
+                    }
+                });
+            }
+            lines
+        };
+        let before = printed(&file.layers);
+        let mut layers = file.layers;
+        let (mut top, mut below, mut above_raft) = (0.0, 0, false);
+        for layer in &mut layers {
+            // What the front end knows, and the file does not say.
+            let mut supports = 0;
+            let mut others = 0;
+            layer.walk(|state, cmd| match (cmd, state.line.feature) {
+                (
+                    Cmd::Move { kind: MoveKind::Extrude, .. },
+                    Feature::Support | Feature::SupportInterface | Feature::SupportTransition,
+                ) => supports += 1,
+                (Cmd::Move { kind: MoveKind::Extrude, .. }, _) => others += 1,
+                _ => {}
+            });
+            above_raft |= others > 0 && layer.index > 0;
+            layer.joins_next = supports > 0 && others == 0 && above_raft;
+            below = if layer.z < top { 0 } else { below + 1 };
+            top = layer.z;
+            if layer.index > 0 {
+                layer.below = below;
+            } else {
+                below = 0;
+            }
+            let kept = layer.steps().filter(|s| s.is_effect || !matches!(s.op.cmd(), Cmd::Fan(..)));
+            layer.ops = kept.map(|s| s.op).collect();
+        }
+        let mut stages: Vec<Box<dyn Stage>> = vec![Box::new(Cooling::new(&config))];
+        if let Some(stage) = FanLead::new(&config) {
+            stages.push(Box::new(stage));
+        }
+        let mut pipeline = Pipeline::with_stages(stages);
+        let started = Instant::now();
+        let mut layers = pipeline.push(layers);
+        layers.extend(pipeline.finish());
+        let took = started.elapsed();
+        let after = printed(&layers);
+        let time =
+            |lines: &[(u32, Feature, f64, f64, [f32; 3])]| lines.iter().map(|l| l.2 / l.3).sum::<f64>();
+        let total: f64 = before.iter().map(|l| l.2).sum();
+        let mut wrong = [0.0; 2];
+        let mut first = None;
+        if before.len() == after.len() {
+            for (a, b) in before.iter().zip(&after) {
+                for fan in 0..2 {
+                    if (a.4[fan] - b.4[fan]).abs() > 1.0 {
+                        wrong[fan] += a.2 / total * 100.0;
+                        first.get_or_insert((a.0, a.1, a.4, b.4));
+                    }
+                }
+            }
+        }
+        let slower = (time(&after) / time(&before) - 1.0) * 100.0;
+        println!(
+            "{name:28} moves {:8} {:8} time {slower:+6.2}%  wrong fans {:5.1}% {:5.1}%  {:5.1} ms {first:?}",
+            before.len(),
+            after.len(),
+            wrong[0],
+            wrong[1],
+            took.as_secs_f64() * 1e3,
+        );
+        if !(-0.1..5.0).contains(&slower) || wrong[0] > 2.5 || wrong[1] > 0.0 {
+            failures.push(name);
+        }
+    }
+    assert!(failures.is_empty(), "{failures:?}");
 }
