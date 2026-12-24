@@ -35,6 +35,7 @@ mod plate;
 mod setup;
 mod shared;
 mod solid;
+mod trial;
 mod usage;
 
 pub use bed::{BuildVolume, Outline, Placement};
@@ -52,3 +53,4 @@ pub use plate::{Plate, PlateGrid, Thumbnails};
 pub use setup::{Color, Profile, Setup};
 pub use shared::{List, Node, Shared};
 pub use solid::SharedMesh;
+pub use trial::{Calibration, Trial};

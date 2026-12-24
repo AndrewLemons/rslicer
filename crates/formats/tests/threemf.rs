@@ -429,6 +429,36 @@ fn plates_keep_how_several_heads_print_on_them() {
     }
 }
 
+/// A plate for calibration is of no use without its settings, and without a word on how to read it.
+#[test]
+fn plates_keep_how_a_calibration_is_read() {
+    let mut document = painted_cube();
+    let plate = document.plates.at_mut(0);
+    plate.trial = Some(rslicer_model::Trial {
+        kind: rslicer_model::Calibration::FlowRate,
+        filament: 1,
+        material: "PLA <\"1\"> & more".into(),
+        step: 0.0,
+        values: vec![0.95, 1.0, 1.05],
+    });
+    plate.settings.set(keys::SPIRAL_MODE, true);
+    plate.settings.set(keys::LAYER_HEIGHT, 0.32);
+    plate.settings.set(keys::NOZZLE_TEMPERATURE, [230, 230].into_iter().collect());
+    plate.settings.set(keys::ENABLE_PRESSURE_ADVANCE, [false].into_iter().collect());
+    let data = Export::new(&document, Some(&document.setup.project)).write(Cursor::new(Vec::new()));
+    let data = data.unwrap().into_inner();
+    let read = open(data.clone()).unwrap().document;
+    assert_eq!(read.plates[0].trial, document.plates[0].trial);
+    assert_eq!(read.plates[0].settings, document.plates[0].settings);
+
+    // Nobody looks for G-code there.
+    let data = edit(&data, "Metadata/model_settings.config", |text| {
+        text.replace("rslicer:setting:layer_height", "rslicer:setting:machine_start_gcode")
+    });
+    let read = open(data).unwrap().document;
+    assert!(read.plates[0].settings.text(keys::MACHINE_START_GCODE.id).is_none());
+}
+
 // test_3mf.cpp: Mixed-color filament setup and painting round-trip through a .3mf
 #[test]
 fn mixed_filaments_survive() {

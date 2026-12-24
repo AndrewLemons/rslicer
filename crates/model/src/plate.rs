@@ -4,7 +4,7 @@ use rslicer_config::{CustomGcode, CustomGcodeKind, DynamicConfig, Lookup, keys};
 use rslicer_geometry::glam::{DVec2, DVec3};
 
 use crate::shared::Node;
-use crate::{PlateId, Shared};
+use crate::{PlateId, Shared, Trial};
 
 /// A build plate, printed as one job.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -21,6 +21,8 @@ pub struct Plate {
     /// Front left corner of the wipe tower on the plate.
     pub tower: Option<DVec2>,
     pub thumbnails: Option<Shared<Thumbnails>>,
+    /// How to read the print, if it is one for calibration.
+    pub trial: Option<Trial>,
 }
 
 /// Pictures of a plate as PNG files.
@@ -48,6 +50,15 @@ impl Plate {
         let number = removed as i32 + 1;
         let shifted = |n: i32| if n > number { n - 1 } else { n };
         crate::setup::drop_filament_slot(&mut self.settings, removed);
+
+        if let Some(trial) = &mut self.trial {
+            match trial.filament {
+                slot if slot > removed => trial.filament -= 1,
+                // What it was for is gone.
+                slot if slot == removed => self.trial = None,
+                _ => {}
+            }
+        }
 
         let first = self.settings.get(keys::FIRST_LAYER_PRINT_SEQUENCE).unwrap_or_default();
         if first.iter().any(|n| *n > 0) {

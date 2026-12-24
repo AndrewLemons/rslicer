@@ -5,11 +5,11 @@ use std::path::Path;
 use std::sync::Arc;
 
 use rslicer_config::names::clean_name;
-use rslicer_config::{DynamicConfig, LoadReport, Loader, OptionId, Problem, keys};
+use rslicer_config::{DynamicConfig, Kind, LoadReport, Loader, OptionId, Problem, keys};
 use rslicer_geometry::glam::{DAffine3, DVec3};
 use rslicer_model::{
     Emboss, EmbossShape, Object, Origin, Part, PartKind, Plate, SeamModifier, Shared, SvgFile, TextStyle,
-    Unit,
+    Trial, Unit,
 };
 
 use super::model::transform;
@@ -210,6 +210,19 @@ const PLATE_SETTINGS: [(&str, OptionId); 12] = [
     ("filament_volume_maps", keys::FILAMENT_VOLUME_MAP.id),
 ];
 
+/// Of our own, for a plate for calibration: how to read it, and settings that only we allow on a plate. Without these the
+/// print would not match what it says about itself. The reference ignores them.
+const TRIAL: &str = "rslicer:calibration";
+const OWN_SETTING: &str = "rslicer:setting:";
+
+/// Texts can be G-code and commands, which nobody would look for on a plate.
+fn is_own_setting(id: OptionId) -> bool {
+    !matches!(id.def().kind, Kind::String)
+        && !id.is_secret()
+        && !id.is_connection()
+        && !PLATE_SETTINGS.iter().any(|(_, known)| *known == id)
+}
+
 /// The mode of printers with several heads in which only one prints. It is not written.
 const SINGLE_HEAD: &str = "primary";
 
@@ -222,7 +235,17 @@ pub(super) fn read_plate(element: &Element, plate: &mut Plate, report: &mut Load
         match key {
             "plater_name" => plate.name = clean_name(value),
             "locked" => plate.locked = matches!(value, "true" | "1"),
+            TRIAL => plate.trial = Trial::from_text(value),
             _ => {}
+        }
+        if let Some(name) = key.strip_prefix(OWN_SETTING) {
+            let id = OptionId::from_key(name).filter(|id| is_own_setting(*id));
+            if let Some(id) = id
+                && plate.settings.set_text(id, value).is_err()
+            {
+                report.invalid.push(Problem { id, text: clean_name(value) });
+            }
+            continue;
         }
         let Some((_, id)) = PLATE_SETTINGS.iter().find(|(name, _)| *name == key) else { continue };
         let value = match key {
@@ -406,6 +429,14 @@ pub(super) fn write_plate(out: &mut String, plate: &Plate, number: usize) {
                 _ => text,
             };
             put(out, 4, key, &text);
+        }
+    }
+    if let Some(trial) = &plate.trial {
+        put(out, 4, TRIAL, &trial.to_text());
+    }
+    for id in plate.settings.ids().filter(|id| is_own_setting(*id)) {
+        if let Some(text) = plate.settings.text(id) {
+            put(out, 4, &format!("{OWN_SETTING}{}", id.key()), &text);
         }
     }
 }
