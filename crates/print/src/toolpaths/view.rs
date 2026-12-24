@@ -42,6 +42,11 @@ impl<'a> GroupRef<'a> {
         self.chains().fold(Roles::NONE, |set, c| set.union(c.roles()))
     }
 
+    /// Whether all chains are [inner walls](ChainRef::is_inner_wall).
+    pub fn is_inner_wall(self) -> bool {
+        self.chains().all(ChainRef::is_inner_wall)
+    }
+
     /// Where the group starts and ends, to order it as a whole. Only groups in [`Order::Any`](crate::Order::Any) have parts that can be
     /// placed on their own.
     pub fn ends(self) -> PathEnds {
@@ -117,6 +122,13 @@ impl<'a> ChainRef<'a> {
 
     pub fn roles(self) -> Roles {
         self.paths.iter().map(|p| p.role).collect()
+    }
+
+    /// Whether this is a wall behind the outer one. If all of it hangs over, only its [depth](ChainInfo::inset) tells.
+    // Orca: ExtrusionEntity.hpp::is_inner_wall
+    pub fn is_inner_wall(self) -> bool {
+        let roles = self.roles();
+        roles.contains(Role::InnerWall) || roles.contains(Role::OverhangWall) && self.inset > 0
     }
 
     /// Length in units.

@@ -7,9 +7,9 @@ use rslicer_geometry::{
     AreaOps, ExPolygon, Keep, MultiPolygon, Path, Point, Polygon, Rect, Ring, UNITS_PER_MM, Vector,
 };
 use rslicer_print::{
-    CancelToken, ChainRef, Hazards, HeightProfile, IslandLayer, Job, LayerId, LayerPlan, Layered,
-    ObjectContext, ObjectId, PlanOptions, RegionAreas, RegionContext, Role, SlicingParams, StrokeWidth,
-    Toolpaths, Tools, WallAreas,
+    CancelToken, ChainRef, GroupRef, Hazards, HeightProfile, IslandLayer, Job, LayerId, LayerPlan, Layered,
+    ObjectContext, ObjectId, PlanOptions, RegionAreas, RegionContext, Role, Roles, SlicingParams,
+    StrokeWidth, Toolpaths, Tools, WallAreas,
 };
 
 use crate::walls;
@@ -751,6 +751,36 @@ fn extra_walls_hold_up_overhangs() {
         assert!(lengths[1] > lengths[0] + 60.0, "{generator}: {lengths:?}");
         assert!(with.fill(5).area() < without.fill(5).area() - 40.0 * MM * MM, "{generator}");
         assert_eq!(with.layer(7), without.layer(7), "{generator}");
+    }
+}
+
+#[test]
+fn inner_and_outer_walls_can_have_two_filaments() {
+    // The ledge takes extra walls.
+    let shape = |z: f64| rect(0.0, 0.0, if z < 1.0 { 20.0 } else { 24.0 }, 20.0);
+    for generator in GENERATORS {
+        for loops in ["1", "3"] {
+            let options = [
+                ("wall_generator", generator),
+                ("wall_loops", loops),
+                ("detect_overhang_wall", "1"),
+                ("extra_perimeters_on_overhangs", "1"),
+                ("filament_diameter", "1.75,1.75"),
+                ("inner_wall_filament_id", "2"),
+            ];
+            let printed = print(2.0, shape, &options);
+            for (_, layer) in printed.toolpaths.iter() {
+                let walls = layer.groups().filter(|g| g.roles().intersects(Roles::WALLS));
+                let inner: Vec<bool> = walls.clone().map(|g| g.is_inner_wall()).collect();
+                let expected: &[bool] = if loops == "1" { &[false] } else { &[true, false] };
+                assert_eq!(inner, expected, "{generator}, {loops} walls");
+                let outer = walls.filter(|g| !g.is_inner_wall()).flat_map(|g| g.chains());
+                assert!(outer.filter(|c| c.is_closed()).all(|c| c.info().inset == 0), "{generator}");
+            }
+            let hanging = |g: GroupRef| g.is_inner_wall() && g.roles().contains(Role::OverhangWall);
+            let any = printed.toolpaths.iter().any(|(_, layer)| layer.groups().any(hanging));
+            assert_eq!(any, loops == "3", "{generator}");
+        }
     }
 }
 

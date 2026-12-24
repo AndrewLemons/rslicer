@@ -233,8 +233,11 @@ impl ObjectContext {
 
     /// The filament for a group of toolpaths, which is always printed with a single one. `None` for support that takes
     /// whichever is loaded.
+    ///
+    /// `inner_walls` says whether all lines are [inner walls](crate::ChainRef::is_inner_wall). The roles cannot tell:
+    /// where a wall hangs over, it has the same role at any depth.
     // Orca: ToolOrdering.cpp::LayerTools::extruder
-    pub fn group_filament(&self, region: RegionId, roles: Roles) -> Option<FilamentId> {
+    pub fn group_filament(&self, region: RegionId, roles: Roles, inner_walls: bool) -> Option<FilamentId> {
         let config = self.region(region);
         let (walls, shells) = (&config.walls, &config.shells);
         let has = |role| roles.contains(role);
@@ -252,9 +255,7 @@ impl ObjectContext {
                 (Some(Role::BottomSurface), None) => shells.bottom_surface_filament_id,
                 _ => shells.internal_solid_filament_id,
             }
-        } else if roles.within(Roles::of(&[Role::InnerWall]))
-            || (!roles.intersects(Roles::WALLS) && walls.wall_loops > 1)
-        {
+        } else if inner_walls || (!roles.intersects(Roles::WALLS) && walls.wall_loops > 1) {
             walls.inner_wall_filament_id
         } else {
             walls.outer_wall_filament_id
@@ -287,9 +288,13 @@ pub fn region_filaments(config: &RegionConfig, tools: &Tools, has_brim: bool, ou
 #[cfg(test)]
 mod tests {
     use rslicer_config::{List, Percent};
+    use rslicer_geometry::Point;
 
     use super::*;
-    use crate::{HeightProfile, PlanOptions};
+
+    use crate::{
+        ChainInfo, GroupInfo, HeightProfile, IslandId, Order, PathStyle, PlanOptions, Role, Toolpaths,
+    };
 
     /// Two nozzles of 0.4 and 0.6 mm, four filaments, layers of 0.2 mm on a first one of 0.3 mm.
     fn context(
@@ -424,9 +429,26 @@ mod tests {
     #[test]
     fn groups_have_one_filament() {
         let c = context(|_, o, _| o.support.support_interface_filament = 2, false);
-        let filament = |roles: &[Role]| c.group_filament(REGION, Roles::of(roles)).map(|f| f.0);
-        assert_eq!(filament(&[Role::InnerWall]), Some(1));
-        assert_eq!(filament(&[Role::InnerWall, Role::OverhangWall]), Some(0));
+        let filament = |roles: &[Role]| c.group_filament(REGION, Roles::of(roles), false).map(|f| f.0);
+        let walls = |roles: &[(Role, u8)]| {
+            let mut toolpaths = Toolpaths::new();
+            let mut group = toolpaths.group(GroupInfo::new(REGION, IslandId(0), Order::Fixed));
+            for &(role, inset) in roles {
+                let style = PathStyle::new(role, &Flow::new(0.4, 0.2, 0.4).unwrap());
+                group
+                    .chain(ChainInfo::default().with_inset(inset))
+                    .path(&style, &[Point::new(0, 0), Point::new(1000, 0)]);
+            }
+            drop(group);
+            let group = toolpaths.group_at(0);
+            c.group_filament(REGION, group.roles(), group.is_inner_wall()).map(|f| f.0)
+        };
+        assert_eq!(walls(&[(Role::InnerWall, 1)]), Some(1));
+        assert_eq!(walls(&[(Role::InnerWall, 1), (Role::OverhangWall, 1)]), Some(1));
+        assert_eq!(walls(&[(Role::OverhangWall, 2)]), Some(1));
+        assert_eq!(walls(&[(Role::OverhangWall, 0)]), Some(0));
+        assert_eq!(walls(&[(Role::OuterWall, 0), (Role::OverhangWall, 0)]), Some(0));
+        assert_eq!(walls(&[(Role::OverhangWall, 0), (Role::InnerWall, 1)]), Some(0));
         assert_eq!(filament(&[Role::SparseInfill]), Some(2));
         assert_eq!(filament(&[Role::SparseInfill, Role::SolidInfill]), Some(3));
         assert_eq!(filament(&[Role::TopSurface, Role::GapFill]), Some(0), "filament 9 does not exist");

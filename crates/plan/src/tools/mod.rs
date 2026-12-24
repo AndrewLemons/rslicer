@@ -376,10 +376,11 @@ fn slot_of(
     if forced.is_some() && source != Source::Support {
         return (forced, roles);
     }
+    let inner_walls = unit.clone().all(|g| toolpaths.group_at(g).is_inner_wall());
     let region = toolpaths.group_at(unit.start).info().region;
     // Support has no region of its own.
     let region = if region.index() < object.regions.len() { region } else { RegionId(0) };
-    (object.group_filament(region, roles), roles)
+    (object.group_filament(region, roles, inner_walls), roles)
 }
 
 /// Decides which filaments and nozzles print each layer.

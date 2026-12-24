@@ -117,6 +117,8 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
   sometimes loses it, and then fills an area that should have walls (`benchy-x1c`, layer 159).
 - **Extra walls on overhangs** start at the point that is anchored deepest. The reference means to do so, too, but compares
   yes and no instead of distances.
+- **Extra walls on overhangs** print with the filament of the inner walls where there are any. They lie behind the outer wall
+  and hold up the walls that follow, but the reference gives them the filament of the outer wall.
 - **Fuzzy skin** draws its random numbers from the place of a wall, so it repeats itself. Voronoi noise keeps within its
   thickness; in the reference an integer overflow lets it reach three times as far.
 - **Precise Z height** leaves a layer alone once it has reached the height limit. The reference goes on changing it.

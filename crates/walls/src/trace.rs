@@ -83,15 +83,19 @@ impl<'a> Tracer<'a> {
 
         let cx = self.cx;
         let info = GroupInfo::new(cx.region, island, Order::Fixed);
-        let same = cx.object.filament(cx.region, FlowRole::OuterWall)
-            == cx.object.filament(cx.region, FlowRole::InnerWall);
+        let has_inner = walls.iter().any(|wall| wall.wall.inset > 0);
+        // An island without inner walls must not load their filament for the extra lines alone.
+        let same = !has_inner
+            || cx.object.filament(cx.region, FlowRole::OuterWall)
+                == cx.object.filament(cx.region, FlowRole::InnerWall);
         let inner_first =
             cx.config.walls.wall_sequence != WallSequence::OuterInner && !cx.outer_first_for_brim();
         for outer in if same { [None, None] } else { [Some(!inner_first), Some(inner_first)] } {
             let mut group = out.group(info);
             if outer != Some(true) {
                 for line in extra {
-                    group.line(&self.styles.overhang, line);
+                    let inside = ChainInfo::default().with_inset(has_inner.into());
+                    group.chain(inside).path(&self.styles.overhang, line);
                 }
             }
             for wall in walls.iter().filter(|wall| outer.is_none_or(|outer| outer == (wall.wall.inset == 0)))
