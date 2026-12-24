@@ -13,6 +13,8 @@ pub enum EmbossError {
     Svg(#[from] usvg::Error),
     #[error("there is no shape to emboss")]
     Empty,
+    #[error("the drawing is far larger than any printer")]
+    TooLarge,
     #[error("the shape does not lie over the surface")]
     BesideSurface,
     #[error("the depth must be positive")]

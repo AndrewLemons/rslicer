@@ -2,7 +2,7 @@
 
 use rslicer_geometry::glam::{DAffine2, DVec2};
 use rslicer_geometry::{AreaOps, FillRule, MultiPolygon, Rect, Workspace};
-use rslicer_mesh::{MeshError, Monitor};
+use rslicer_mesh::Monitor;
 use usvg::tiny_skia_path::{Path, PathSegment, Transform};
 use usvg::{Group, Node, Options, Paint, Resolvers, Tree};
 
@@ -38,6 +38,12 @@ pub enum Ignored {
 /// How far outlines of a drawing may be from the true curves by default, in mm.
 pub const SVG_TOLERANCE: f64 = 0.0125;
 
+/// How far from the origin anything can be, in mm. No printer is larger, and coordinates have to fit.
+const MAX_SIZE: f64 = 10_000.0;
+
+/// The largest number that makes sense in a drawing, in whatever units.
+const MAX_NUMBER: f64 = 1e8;
+
 /// SVG has 96 px to the inch.
 const MM_PER_PX: f64 = 25.4 / 96.0;
 
@@ -46,11 +52,15 @@ impl Svg {
     pub fn parse(data: &[u8]) -> Result<Self, EmbossError> {
         // Some programs write a byte order mark, which the parser takes for text.
         let data = data.strip_prefix(b"\xef\xbb\xbf").unwrap_or(data);
+        let (has_text, has_huge_numbers) = inspect(data);
+        if has_huge_numbers {
+            return Err(EmbossError::TooLarge);
+        }
         let options = Options { dpi: 96.0, ..Options::default() };
         let tree = Tree::from_data(data, &options, &Resolvers::default())?;
         let mut ignored = Vec::new();
         find_ignored(tree.root(), &mut ignored);
-        if has_text(data) {
+        if has_text {
             ignored.push(Ignored::Text);
         }
         ignored.sort_unstable();
@@ -96,7 +106,7 @@ impl Painter {
         to_mm: DAffine2,
         clip: Option<&MultiPolygon>,
         monitor: Monitor,
-    ) -> Result<(), MeshError> {
+    ) -> Result<(), EmbossError> {
         let own_clip = match group.clip_path() {
             Some(path) => {
                 let area = self.clip(path, to_mm * affine(group.abs_transform()), monitor)?;
@@ -114,6 +124,13 @@ impl Painter {
                 Node::Group(inner) => self.group(inner, to_mm, clip, monitor)?,
                 Node::Path(path) if path.is_visible() => {
                     let place = to_mm * affine(path.abs_transform());
+                    // Curves of absurd size take forever to stroke.
+                    let bounds = path.data().bounds();
+                    let corners = [(bounds.left(), bounds.top()), (bounds.right(), bounds.bottom())];
+                    let size = corners.map(|(x, y)| place.transform_point2(point(x, y)).abs().max_element());
+                    if size.iter().any(|size| !size.is_finite() || *size > MAX_SIZE) {
+                        return Err(EmbossError::TooLarge);
+                    }
                     if let Some(fill) = path.fill().filter(|f| f.opacity().get() > 0.0) {
                         let rule = match fill.rule() {
                             usvg::FillRule::NonZero => FillRule::NonZero,
@@ -161,7 +178,7 @@ impl Painter {
         path: &usvg::ClipPath,
         to_mm: DAffine2,
         monitor: Monitor,
-    ) -> Result<MultiPolygon, MeshError> {
+    ) -> Result<MultiPolygon, EmbossError> {
         let to_mm = to_mm * affine(path.transform());
         let kept = std::mem::take(&mut self.pieces);
         self.group(path.root(), to_mm, None, monitor)?;
@@ -232,8 +249,9 @@ fn find_ignored(group: &Group, found: &mut Vec<Ignored>) {
     }
 }
 
-/// The parser drops text without a trace, as it has no fonts.
-fn has_text(data: &[u8]) -> bool {
+/// Looks for text, which the parser drops without a trace as it has no fonts, and for coordinates so large that it would
+/// make millions of pieces of a single arc.
+fn inspect(data: &[u8]) -> (bool, bool) {
     let unpacked;
     let data = if data.starts_with(&[0x1f, 0x8b]) {
         match usvg::decompress_svgz(data) {
@@ -241,19 +259,49 @@ fn has_text(data: &[u8]) -> bool {
                 unpacked = data;
                 &unpacked
             }
-            Err(_) => return false,
+            Err(_) => return (false, false),
         }
     } else {
         data
     };
     let options = usvg::roxmltree::ParsingOptions { allow_dtd: true, ..Default::default() };
-    let Ok(text) = std::str::from_utf8(data) else { return false };
-    usvg::roxmltree::Document::parse_with_options(text, options).is_ok_and(|document| {
-        document.descendants().any(|n| {
-            n.has_tag_name(("http://www.w3.org/2000/svg", "text"))
-                && n.descendants().any(|t| t.text().is_some_and(|t| !t.trim().is_empty()))
-        })
-    })
+    let Ok(text) = std::str::from_utf8(data) else { return (false, false) };
+    let Ok(document) = usvg::roxmltree::Document::parse_with_options(text, options) else {
+        return (false, false);
+    };
+    let has_text = document.descendants().any(|n| {
+        n.has_tag_name(("http://www.w3.org/2000/svg", "text"))
+            && n.descendants().any(|t| t.text().is_some_and(|t| !t.trim().is_empty()))
+    });
+    let is_place = |name: &str| {
+        matches!(
+            name,
+            "d" | "points" | "transform" | "r" | "rx" | "ry" | "cx" | "cy" | "x" | "y" | "width" | "height"
+        )
+    };
+    let mut attributes = document.descendants().flat_map(|n| n.attributes()).filter(|a| is_place(a.name()));
+    (has_text, attributes.any(|a| has_huge_number(a.value())))
+}
+
+fn has_huge_number(text: &str) -> bool {
+    let mut rest = text;
+    while let Some(start) = rest.find(|c: char| c.is_ascii_digit()) {
+        rest = &rest[start..];
+        let digits = |at: usize| at + rest[at..].bytes().take_while(u8::is_ascii_digit).count();
+        let mut end = digits(0);
+        if rest[end..].starts_with('.') {
+            end = digits(end + 1);
+        }
+        if rest[end..].starts_with(['e', 'E']) {
+            let sign = rest[end + 1..].starts_with(['+', '-']) as usize;
+            end = digits(end + 1 + sign);
+        }
+        if rest[..end].parse::<f64>().is_ok_and(|n| n > MAX_NUMBER) {
+            return true;
+        }
+        rest = &rest[end..];
+    }
+    false
 }
 
 #[cfg(test)]
@@ -315,6 +363,18 @@ mod tests {
         assert!((areas[1] - 75.0).abs() < 1e-3);
         assert!((areas[2] - 25.0 * std::f64::consts::PI).abs() < 0.3 && areas[2] < 78.54, "{}", areas[2]);
         assert!((areas[3] - 50.0).abs() < 1e-3, "{}", areas[3]);
+    }
+
+    #[test]
+    fn absurd_sizes_are_refused() {
+        for path in ["M0 0A5 5 0 0 0 1e38 9Z", "M0 0A5 5 0 0 0-1.5E+38 9Z", "M0 0H1234567890V.1Z"] {
+            let text =
+                format!(r#"<svg xmlns="http://www.w3.org/2000/svg"><path d="{path}" stroke="red"/></svg>"#);
+            assert!(matches!(Svg::parse(text.as_bytes()), Err(EmbossError::TooLarge)), "{path}");
+        }
+        assert!(!has_huge_number("M0.123456789012-7.5e3,1e-38 99999999z e9 1.e2"));
+        let large = svg(r#"<path transform="scale(1000)" d="M0 0H1000V1000Z"/>"#);
+        assert!(matches!(large.drawing(SVG_TOLERANCE, Monitor::NONE), Err(EmbossError::TooLarge)));
     }
 
     #[test]
