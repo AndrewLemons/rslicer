@@ -190,7 +190,7 @@ outputs! {
     /// The separate areas of each layer.
     Islands, islands: Layered<IslandLayer>, Slice => [Walls, Shells, Infill, Support, SkirtBrim, Gcode];
     /// The outline of each region.
-    Outlines, outlines: Layered<RegionAreas>, Slice => [Walls, Shells, Infill, Support, Tools];
+    Outlines, outlines: Layered<RegionAreas>, Slice => [Walls, Shells, Infill, Support, Tools, Gcode];
     /// Walls, with gap fill.
     Walls, walls: Layered<Toolpaths>, Walls => [Support, Tools, Gcode];
     /// The room that walls leave.
@@ -198,7 +198,7 @@ outputs! {
     /// Places that travel moves avoid.
     Hazards, hazards: Layered<Hazards>, Walls => [Gcode];
     /// What is open above or below, before walls are taken off. Ironing and support start from these.
-    Exposed, exposed: Layered<Surfaces>, Shells => [Infill, Support];
+    Exposed, exposed: Layered<Surfaces>, Shells => [Infill, Support, Gcode];
     /// The areas to fill, within the walls.
     FillSurfaces, fill_surfaces: Layered<Surfaces>, Shells => [Infill, Support, Gcode];
     /// Unanchored ends of bridges.
