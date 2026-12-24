@@ -102,7 +102,9 @@ fn full_configs_match_the_reference() {
         select_filament_variants(&mut ours, &[]);
         scale_flush_volumes(&mut ours);
         let gcode = BufReader::new(File::open(case.join("reference/plate_1.gcode")).unwrap());
-        let (theirs, _) = files::from_gcode(gcode).unwrap();
+        let (mut theirs, _) = files::from_gcode(gcode).unwrap();
+        // Reading takes the factors out again.
+        scale_flush_volumes(&mut theirs);
         for (id, value) in theirs.iter() {
             // Lists apply their first value to missing slots.
             let slots = value.list_len().max(ours.value(id).and_then(Value::list_len)).unwrap_or(0);

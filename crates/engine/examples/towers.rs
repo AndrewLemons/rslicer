@@ -175,10 +175,7 @@ fn read_model(path: &str) -> Mesh {
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let (reference, models) = args.split_first().expect("usage: towers <reference.gcode> <model.obj>...");
-    let (mut config, _) = files::from_gcode(BufReader::new(File::open(reference).unwrap())).unwrap();
-    // The volumes in G-code are multiplied already.
-    let multiplier = rslicer_config::OptionId::from_key("flush_multiplier").unwrap();
-    config.set_text(multiplier, "1,1,1,1,1").unwrap();
+    let (config, _) = files::from_gcode(BufReader::new(File::open(reference).unwrap())).unwrap();
     let objects = models.iter().enumerate().map(|(i, path)| {
         let mut object = Object { parts: vec![Part::new(read_model(path))].into(), ..Object::default() };
         object.instances = vec![DAffine3::from_translation(DVec3::new(100.0 + 50.0 * i as f64, 120.0, 0.0))];
