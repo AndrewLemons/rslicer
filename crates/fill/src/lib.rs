@@ -17,6 +17,7 @@ use patterns::Scratch;
 mod angles;
 mod bodies;
 mod connect;
+mod depth;
 mod gaps;
 mod groups;
 mod guides;

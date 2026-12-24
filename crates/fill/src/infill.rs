@@ -85,6 +85,7 @@ impl<'a> Filler<'a> {
             layer_height: span.height,
             model_z: span.print_z - self.object.slicing.object_bottom(),
             branches: self.guides.branches(layer),
+            depth: self.guides.depth(recipe.adaptive),
             octree: self.guides.octree(*region, body).filter(|_| follows_surface(recipe.pattern)),
             smoothing: Smoothing::new(recipe.smoothing, resolution),
             order: recipe.order,

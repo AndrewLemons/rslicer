@@ -2,7 +2,7 @@
 
 use std::f64::consts::{FRAC_PI_2, FRAC_PI_3};
 
-use rslicer_config::enums::{InfillPattern, SurfaceCenter, SurfaceFillOrder};
+use rslicer_config::enums::{AdaptiveInfillMode, InfillPattern, SurfaceCenter, SurfaceFillOrder};
 use rslicer_config::region::Infill;
 use rslicer_geometry::{
     AreaOps, EPSILON, ExPolygon, ExPolygonRef, Keep, MultiPolygon, Pieces, Point, PointsExt, Rect,
@@ -11,6 +11,7 @@ use rslicer_geometry::{
 use rslicer_walls::arachne::Arachne;
 
 use crate::connect::{Links, connect};
+use crate::depth::{self, Field, Growth};
 use crate::hatch::Hatch;
 use crate::join::{join_close_ends, join_cut_strands, make_strands};
 use crate::lightning::shorten_ends;
@@ -65,6 +66,8 @@ pub(crate) struct Request<'a> {
     pub octree: Option<&'a Octree>,
     /// The branches of lightning infill on this layer.
     pub branches: Option<&'a Lines>,
+    /// For infill that gets sparser inside.
+    pub depth: Option<&'a Field>,
     pub smoothing: Smoothing,
     pub order: SurfaceFillOrder,
     /// What a pattern with a center is centered on, if it is not sparse infill.
@@ -115,6 +118,15 @@ impl Request<'_> {
     // Orca: FillBase.hpp::FillParams::full_infill
     pub fn is_full(&self) -> bool {
         self.density > 0.9999
+    }
+
+    /// How the pattern grows inwards, given the frequency of its waves for a density.
+    pub fn growth(&self, frequency: impl Fn(f64) -> f64) -> Growth {
+        let interior = self.config.adaptive_infill_interior_density.fraction().max(0.01);
+        Growth {
+            ratio: frequency(interior) / frequency(self.density),
+            gradient: self.config.adaptive_infill_gradient,
+        }
     }
 
     pub fn links(&self) -> Links {
@@ -180,6 +192,9 @@ pub(crate) fn align(x: i64, step: i64, origin: i64) -> i64 {
 // Orca: FillBase.cpp::Fill::new_from_type, Fill::fill_surface
 pub(crate) fn fill(request: &Request<'_>, scratch: &mut Scratch, filled: &mut Filled) -> f64 {
     use InfillPattern as P;
+    if let Some(field) = request.depth.filter(|field| field.mode == AdaptiveInfillMode::SteppedShells) {
+        return stepped_shells(request, field, scratch, filled);
+    }
     let strands = request.multiline > 1 && !request.is_full();
     let out = &mut filled.lines;
     match request.pattern {
@@ -250,6 +265,23 @@ fn steady(request: &Request<'_>, shift: f64, scratch: &mut Scratch, out: &mut Li
 fn mirror(area: &mut ExPolygon, x: i32) {
     area.points_mut().mirror_x(x);
     area.fix_orientation();
+}
+
+/// Fills the area in rings that get sparser inwards.
+// Orca: AdaptiveInfillField.cpp::fill_adaptive_infill_shells
+fn stepped_shells(request: &Request<'_>, field: &Field, scratch: &mut Scratch, filled: &mut Filled) -> f64 {
+    let z = request.z - 0.5 * request.layer_height;
+    for (scale, shell) in depth::shells(field, &room(request), z, request.growth(|density| density)) {
+        // The lines along the borders of two rings must not touch, so each ring is filled like an area of its own.
+        for part in shell.iter().filter(|part| !part.offset(-0.5 * request.spacing).is_empty()) {
+            fill(
+                &Request { area: part, density: request.density * scale, depth: None, ..*request },
+                scratch,
+                filled,
+            );
+        }
+    }
+    request.spacing
 }
 
 /// Cuts the branches of the whole layer to the area.

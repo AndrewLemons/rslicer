@@ -10,6 +10,7 @@ use rslicer_print::{
 };
 
 use crate::angles::Angles;
+use crate::guides::is_gradable;
 use crate::narrow;
 
 /// What is the same on all layers of a region.
@@ -323,9 +324,10 @@ fn recipe<'a>(
         order,
         narrow: false,
         separated: shells.separated_infills && is_separable(pattern) && !is_surface,
-        adaptive: match pattern {
-            P::Gyroid | P::TpmsD | P::TpmsFk if is_sparse => infill.adaptive_infill_mode,
-            _ => AdaptiveInfillMode::Disabled,
+        adaptive: if is_sparse && is_gradable(pattern) {
+            infill.adaptive_infill_mode
+        } else {
+            AdaptiveInfillMode::Disabled
         },
         smoothing: if is_sparse && can_smooth(pattern, multiline) {
             infill.sparse_infill_smooth_factor.fraction()

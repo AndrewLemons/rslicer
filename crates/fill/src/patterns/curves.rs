@@ -2,13 +2,15 @@
 
 use std::f64::consts::{FRAC_PI_2, FRAC_PI_4, PI, SQRT_2, TAU};
 
+use rslicer_config::enums::AdaptiveInfillMode;
 use rslicer_geometry::{
-    ExPolygon, Point, PointsExt, Rect, Rotation, Segment, SegmentTree, Vector,
-    glam::{DVec2, Vec2Swizzles},
+    ExPolygon, Path, Point, PointsExt, Rect, Rotation, Segment, SegmentTree, UNITS_PER_MM, Vector,
+    glam::{DVec2, DVec3, Vec2Swizzles},
     iso_contours, mm_to_units_f64,
 };
 
 use super::{Request, Scratch, align, finish, make_strands, room};
+use crate::depth::{Field, Graded};
 use crate::lines::Lines;
 
 /// Infill sampled on a grid is simplified to this, in units.
@@ -122,12 +124,18 @@ const GYROID_DENSITY: f64 = 2.44;
 
 // Orca: FillGyroid.cpp
 pub(super) fn gyroid(request: &Request<'_>, scratch: &mut Scratch, out: &mut Lines) {
+    let margin = request.spacing * f64::from(request.multiline);
+    let frequency = |density: f64| density * GYROID_DENSITY / margin;
+    if let Some(field) = request.depth {
+        let surface = |p: DVec3| p.x.sin() * p.y.cos() + p.y.sin() * p.z.cos() + p.z.sin() * p.x.cos();
+        return graded(request, field, surface, frequency, scratch, out);
+    }
     let density = request.density * GYROID_DENSITY / f64::from(request.multiline);
     let scale = request.spacing / density;
-    let margin = request.spacing * f64::from(request.multiline);
     let angle = request.angle - FRAC_PI_4;
     let z = mm_to_units_f64(request.z);
-    if request.config.gyroid_optimized {
+    if request.config.gyroid_optimized && request.config.adaptive_infill_mode == AdaptiveInfillMode::Disabled
+    {
         // Shorter in height, so that the walls do not buckle.
         let flatness = mm_to_units_f64(request.layer_height) / margin;
         let squeeze = ((1.0 / density.max(0.1)).sqrt() / (1.0 + flatness).sqrt()).clamp(1.0, 2.0);
@@ -178,20 +186,66 @@ fn gyroid_wave(x: f64, sin: f64, cos: f64, upright: bool, flip: bool) -> f64 {
     sum + if upright { PI } else { FRAC_PI_2 }
 }
 
-/// Lines where a field of sines and cosines of x and y is zero. `scale` is the length of a radian.
-fn contours(bounds: Rect, scale: f64, out: &mut Lines, field: impl Fn([f32; 2], [f32; 2]) -> f32) {
+/// Lines of a pattern that gets sparser towards the middle of the object. `frequency` gives the radians per unit of the
+/// function for a density.
+// Orca: AdaptiveInfillField.cpp::make_adaptive_tpms
+fn graded(
+    request: &Request<'_>,
+    field: &Field,
+    surface: fn(DVec3) -> f64,
+    frequency: impl Fn(f64) -> f64,
+    scratch: &mut Scratch,
+    out: &mut Lines,
+) {
+    let angle = request.angle - FRAC_PI_4;
+    let origin = request.center().as_f64() / UNITS_PER_MM;
+    let growth = request.growth(&frequency);
+    let graded =
+        Graded::new(field, surface, frequency(request.density) * UNITS_PER_MM, growth, origin, angle);
+    let z = request.z - 0.5 * request.layer_height;
+    let margin = request.spacing * f64::from(request.multiline + 1) + CELL;
+    // Narrower loops would be blobs.
+    let min_length = TAU * request.spacing;
+    periodic(request, angle, margin, true, scratch, out, |bounds, lines| {
+        let (start, columns, rows) = samples(bounds);
+        trace(start, [columns, rows], min_length, lines, |column, row| {
+            let p = start + CELL * DVec2::new(column as f64, row as f64);
+            graded.value((p / UNITS_PER_MM).extend(z)) as f32
+        });
+    });
+}
+
+/// Where the samples of an area begin, and how many there are. They are at the same places for all areas.
+fn samples(bounds: Rect) -> (DVec2, usize, usize) {
     let start = (bounds.min.as_f64() / CELL).floor() * CELL;
     let size = ((bounds.max.as_f64() - start) / CELL).ceil().max(DVec2::ZERO);
-    let table = |start: f64, count: f64| -> Vec<[f32; 2]> {
-        (0..=count as usize)
+    (start, size.x as usize + 1, size.y as usize + 1)
+}
+
+/// Lines where a field of sines and cosines of x and y is zero. `scale` is the length of a radian.
+fn contours(bounds: Rect, scale: f64, out: &mut Lines, field: impl Fn([f32; 2], [f32; 2]) -> f32) {
+    let (start, columns, rows) = samples(bounds);
+    let table = |start: f64, count: usize| -> Vec<[f32; 2]> {
+        (0..count)
             .map(|i| {
                 let (sin, cos) = ((start + i as f64 * CELL) / scale).sin_cos();
                 [sin as f32, cos as f32]
             })
             .collect()
     };
-    let (xs, ys) = (table(start.x, size.x), table(start.y, size.y));
-    let found = iso_contours(xs.len(), ys.len(), 0.0, |column, row| field(xs[column], ys[row]));
+    let (xs, ys) = (table(start.x, columns), table(start.y, rows));
+    trace(start, [columns, rows], 0.0, out, |column, row| field(xs[column], ys[row]));
+}
+
+/// Lines where a sampled field is zero, without closed ones shorter than `min_length`.
+fn trace(
+    start: DVec2,
+    [columns, rows]: [usize; 2],
+    min_length: f64,
+    out: &mut Lines,
+    field: impl Fn(usize, usize) -> f32,
+) {
+    let found = iso_contours(columns, rows, 0.0, field);
     let mut simple = Vec::new();
     let open = found.open.iter().map(|line| (line, false));
     for (line, closed) in open.chain(found.closed.iter().map(|line| (line, true))) {
@@ -200,14 +254,21 @@ fn contours(bounds: Rect, scale: f64, out: &mut Lines, field: impl Fn([f32; 2], 
             line.iter().copied().chain(first).map(|p| Point::from_f64(start + p * CELL)).collect();
         simple.clear();
         rslicer_geometry::simplify_path_into(&points, TOLERANCE, &mut simple);
-        out.push(&simple);
+        if !closed || Path::new(&simple).length() >= min_length {
+            out.push(&simple);
+        }
     }
 }
 
 /// The Schwarz diamond surface.
 // Orca: FillTpmsD.cpp
 pub(super) fn diamond(request: &Request<'_>, scratch: &mut Scratch, out: &mut Lines) {
-    let scale = request.spacing * f64::from(request.multiline) / (request.density * 2.1);
+    let frequency = |density: f64| density * 2.1 / (request.spacing * f64::from(request.multiline));
+    if let Some(field) = request.depth {
+        let surface = |p: DVec3| p.x.sin() * p.y.sin() * p.z.sin() - p.x.cos() * p.y.cos() * p.z.cos();
+        return graded(request, field, surface, frequency, scratch, out);
+    }
+    let scale = 1.0 / frequency(request.density);
     let tolerance = (request.spacing / 2.0).min(mm_to_units_f64(0.1)) / scale;
     // Along u = x - y and v = x + y, the surface is a cos(u) = b cos(v), so one of them is a function of the other.
     let (sin, cos) = (mm_to_units_f64(request.z) / scale).sin_cos();
@@ -242,7 +303,16 @@ pub(super) fn diamond(request: &Request<'_>, scratch: &mut Scratch, out: &mut Li
 // Orca: FillTpmsFK.cpp
 pub(super) fn fischer_koch(request: &Request<'_>, scratch: &mut Scratch, out: &mut Lines) {
     let width = request.spacing * f64::from(request.multiline);
-    let scale = 4.18 * width / request.density.min(0.9) / TAU;
+    let frequency = |density: f64| TAU * density.min(0.9) / (4.18 * width);
+    if let Some(field) = request.depth {
+        let surface = |p: DVec3| {
+            (2.0 * p.x).cos() * p.y.sin() * p.z.cos()
+                + (2.0 * p.y).cos() * p.z.sin() * p.x.cos()
+                + (2.0 * p.z).cos() * p.x.sin() * p.y.cos()
+        };
+        return graded(request, field, surface, frequency, scratch, out);
+    }
+    let scale = 1.0 / frequency(request.density);
     let (sin_z, cos_z) = (mm_to_units_f64(request.z) / scale).sin_cos();
     let (sin_z, cos_z) = (sin_z as f32, cos_z as f32);
     let double = |[sin, cos]: [f32; 2]| cos * cos - sin * sin;

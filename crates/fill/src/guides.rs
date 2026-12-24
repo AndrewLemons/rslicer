@@ -1,7 +1,7 @@
 //! What infill needs to know about the object as a whole.
 
 use rayon::prelude::*;
-use rslicer_config::enums::{InfillPattern, SurfaceCenter};
+use rslicer_config::enums::{AdaptiveInfillMode, InfillPattern, SurfaceCenter};
 use rslicer_config::{FloatOrPercent, Step};
 use rslicer_geometry::{
     ExPolygonRef, Mesh, MultiPolygon, Point, Rect, UNITS_PER_MM, glam::DVec3, mm_to_units_f64, triangulate,
@@ -9,6 +9,7 @@ use rslicer_geometry::{
 use rslicer_print::{FlowRole, IslandLayer, Job, LayerId, Layered, ObjectContext, RegionId, SliceError};
 
 use crate::bodies::Bodies;
+use crate::depth::{Field, Slab};
 use crate::lightning::{Growth, Lightning};
 use crate::lines::Lines;
 use crate::octree::Octree;
@@ -23,6 +24,8 @@ pub struct Guides {
     /// The octrees of each region.
     of_region: Vec<Option<usize>>,
     lightning: Option<Lightning>,
+    /// How deep points are, for each way to look at it that some region uses.
+    depths: Vec<Field>,
 }
 
 /// Those of one line spacing.
@@ -85,6 +88,7 @@ impl Guides {
             })?;
             out.lightning = Some(Lightning::new(job, &outlines, &growth(object, region))?);
         }
+        out.depths = depths(job, object, islands)?;
         Ok(out)
     }
 
@@ -172,6 +176,11 @@ impl Guides {
         self.lightning.as_ref().map(|lightning| lightning.branches(layer))
     }
 
+    /// How deep points are, unless the object is too thin to tell.
+    pub(crate) fn depth(&self, mode: AdaptiveInfillMode) -> Option<&Field> {
+        self.depths.iter().find(|field| field.mode == mode)
+    }
+
     pub(crate) fn body_bounds(&self, body: usize) -> Option<Rect> {
         self.bodies.as_ref().map(|bodies| bodies.bounds(body))
     }
@@ -181,6 +190,44 @@ impl Guides {
         let own = body.and_then(|body| set.bodies.get(body)?.as_ref());
         own.or(set.object.as_ref())
     }
+}
+
+// Orca: PrintObject.cpp::prepare_adaptive_infill_fields
+fn depths(
+    job: &Job,
+    object: &ObjectContext,
+    islands: &Layered<IslandLayer>,
+) -> Result<Vec<Field>, SliceError> {
+    let mut modes: Vec<AdaptiveInfillMode> = Vec::new();
+    for region in object.region_ids() {
+        let infill = &object.region(region).infill;
+        let mode = infill.adaptive_infill_mode;
+        if mode != AdaptiveInfillMode::Disabled
+            && is_gradable(infill.sparse_infill_pattern)
+            && (f64::EPSILON..1.0).contains(&infill.sparse_infill_density.fraction())
+            && !modes.contains(&mode)
+        {
+            modes.push(mode);
+        }
+    }
+    if modes.is_empty() {
+        return Ok(Vec::new());
+    }
+    let slab = |(layer, islands)| {
+        let span = &object.plan[layer];
+        Slab { bottom: span.bottom_z(), top: span.print_z, area: IslandLayer::areas(islands) }
+    };
+    let slabs: Vec<Slab> = islands.iter().map(slab).collect();
+    let bounds = slabs.iter().filter(|s| !s.area.is_empty()).map(|s| s.area.bounds());
+    let Some(bounds) = bounds.reduce(|a, b| a.union(b)) else { return Ok(Vec::new()) };
+    let fields = modes.into_iter().map(|mode| Field::new(job, &slabs, bounds, mode));
+    fields.filter_map(Result::transpose).collect()
+}
+
+/// Whether the pattern can get sparser towards the middle of the object.
+// Orca: PrintConfig.hpp::is_adaptive_infill_pattern
+pub(crate) fn is_gradable(pattern: InfillPattern) -> bool {
+    matches!(pattern, InfillPattern::Gyroid | InfillPattern::TpmsD | InfillPattern::TpmsFk)
 }
 
 // Orca: Lightning/Generator.cpp::Generator::Generator
