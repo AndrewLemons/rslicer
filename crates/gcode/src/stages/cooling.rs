@@ -144,7 +144,8 @@ impl Levels {
             max
         } else if time < long {
             let t = (time - short) / (long - short);
-            (t * min + (1.0 - t) * max).floor()
+            // Exact if both are the same, so that rounding down keeps that speed.
+            (max + t * (min - max)).floor()
         } else if c.reduce_fan_stop_start_freq.at(i) {
             min
         } else {
@@ -618,5 +619,16 @@ mod tests {
         config.cooling.close_fan_the_first_x_layers = List::from(vec![0]);
         config.cooling.initial_layer_fan_speed = List::from(vec![60]);
         assert_eq!(fans(&config), [60.0, 70.0, 80.0, 90.0, 100.0, 100.0]);
+    }
+
+    #[test]
+    fn a_constant_fan_speed_is_kept() {
+        let mut config = config();
+        config.cooling.fan_min_speed = List::from(vec![100.0]);
+        config.cooling.fan_max_speed = List::from(vec![100.0]);
+        for time in 0..1000 {
+            let levels = Levels::new(&config.cooling, 0, 9, 4.0 + 0.0137 * f64::from(time));
+            assert_eq!(levels.base, 100.0, "{time}");
+        }
     }
 }
