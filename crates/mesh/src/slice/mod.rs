@@ -220,6 +220,7 @@ fn make_area(work: &mut Workspace, mode: SliceMode, params: &SliceParams) -> Mul
         let mut simple = Rings::default();
         let mut points = Vec::new();
         for ring in regions.rings().iter() {
+            points.clear();
             Ring::new(ring).simplify_into(tolerance, &mut points);
             simple.push(points.iter().copied());
         }
