@@ -12,7 +12,6 @@ workspace = true
 [dependencies]
 rslicer-compat.workspace = true
 rslicer-geometry.workspace = true
-rslicer-mesh.workspace = true
 rslicer-config.workspace = true
 rslicer-print.workspace = true
 rslicer-fill.workspace = true

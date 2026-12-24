@@ -26,6 +26,8 @@ pub enum Shape {
 
 /// Gaps between snug supports narrower than twice this are closed, in mm.
 const CLOSING_RADIUS: f64 = 2.0;
+/// Details below this are dropped with each step down, in units.
+const TIDY: f64 = 200.0;
 /// What areas shrink by on their way down, in units, so that they never touch the next cell.
 const PROPAGATE: f64 = -1.0;
 
@@ -100,7 +102,8 @@ impl Shape {
     fn snug(&self, area: &MultiPolygon) -> MultiPolygon {
         let (Self::Snug { line } | Self::Grid { line, .. }) = *self;
         let radius = mm_to_units_f64(CLOSING_RADIUS);
-        smooth_outward(&area.offset_twice(radius, -radius, SQUARE), line)
+        // Square joins leave tiny corners, more with each layer, that slow down the next offset.
+        smooth_outward(&area.offset_twice(radius, -radius, SQUARE), line).simplify(TIDY)
     }
 }
 
@@ -149,6 +152,11 @@ fn grown(outlines: &[Vec<Corner>], by: f64) -> Vec<Polygon> {
         .collect()
 }
 
+/// Positions within a pixel are rounded to this many steps, so outlines that just follow the grid do not touch the next
+/// cell. Any more than that does.
+// Orca: agg_basics.h::poly_subpixel_scale
+const STEPS: f64 = 256.0;
+
 struct Raster {
     origin: Point,
     pixel: f64,
@@ -196,7 +204,7 @@ impl Raster {
     fn coverage(&self, area: &MultiPolygon) -> Vec<bool> {
         let mut sums = vec![0.0_f64; self.columns * self.rows + 1];
         let inside = |p: Point| {
-            let p = (p - self.origin).as_f64() / self.pixel;
+            let p = ((p - self.origin).as_f64() / self.pixel * STEPS).round() / STEPS;
             (p.x, p.y)
         };
         let (width, height) = (self.columns as f64, self.rows as f64);
@@ -228,7 +236,7 @@ impl Raster {
             let mut sum = 0.0;
             for (delta, out) in sums.iter().zip(out) {
                 sum += delta;
-                *out = sum > 1.0 / 256.0;
+                *out = sum > 0.5 / (STEPS * STEPS);
             }
         }
         out

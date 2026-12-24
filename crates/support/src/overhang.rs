@@ -45,6 +45,8 @@ pub struct Overhangs {
     pub enforced: MultiPolygon,
     /// What tips hang over.
     pub under_tips: MultiPolygon,
+    /// Something was too small to support.
+    pub dropped: bool,
 }
 
 impl Overhangs {
@@ -419,11 +421,17 @@ fn extend_tips<'a>(
 }
 
 /// Drops overhangs that stay small over all layers they span, unless they are tips or cantilevers.
+// Orca: SupportMaterial.cpp::OverhangCluster
 fn drop_small(measure: &Measure, layers: &mut [Overhangs]) {
     struct Part {
         layer: usize,
         index: usize,
         grown: MultiPolygon,
+        bounds: Rect,
+    }
+    struct Group {
+        members: Vec<usize>,
+        highest: usize,
         bounds: Rect,
     }
     let width = mm_to_units_f64(measure.width);
@@ -438,47 +446,33 @@ fn drop_small(measure: &Measure, layers: &mut [Overhangs]) {
             found.areas.iter().enumerate().map(part).collect()
         })
         .collect();
-    let starts: Vec<usize> = parts
-        .iter()
-        .scan(0, |next, p| {
-            let start = *next;
-            *next += p.len();
-            Some(start)
-        })
-        .collect();
-    // Overhangs on adjacent layers that are next to each other belong together.
-    let links: Vec<(usize, usize)> = (1..parts.len())
-        .into_par_iter()
-        .flat_map_iter(|layer| {
-            let mut links = Vec::new();
-            for (i, part) in parts[layer].iter().enumerate() {
-                for (j, below) in parts[layer - 1].iter().enumerate() {
-                    if part.bounds.intersects(below.bounds) && part.grown.overlaps(&below.grown) {
-                        links.push((starts[layer] + i, starts[layer - 1] + j));
-                    }
-                }
-            }
-            links
-        })
-        .collect();
-    let all: Vec<&Part> = parts.iter().flatten().collect();
-    let mut group: Vec<usize> = (0..all.len()).collect();
-    fn root(group: &mut [usize], mut i: usize) -> usize {
-        while group[i] != i {
-            group[i] = group[group[i]];
-            i = group[i];
+    // An overhang joins the first group it is next to, seen from above, if that has something on the layer below.
+    let all: Vec<Part> = parts.into_iter().flatten().collect();
+    let mut groups: Vec<Group> = Vec::new();
+    let mut active: Vec<usize> = Vec::new();
+    for (i, part) in all.iter().enumerate() {
+        active.retain(|&g| groups[g].highest + 1 >= part.layer);
+        let meets = |other: &usize| {
+            let other = &all[*other];
+            other.bounds.intersects(part.bounds) && part.grown.overlaps(&other.grown)
+        };
+        // The latest members are the most likely to be close.
+        let is_near = |g: &&usize| {
+            let group = &groups[**g];
+            group.bounds.intersects(part.bounds) && group.members.iter().rev().any(meets)
+        };
+        if let Some(&g) = active.iter().find(is_near) {
+            let group = &mut groups[g];
+            group.members.push(i);
+            group.highest = part.layer;
+            group.bounds = group.bounds.union(part.bounds);
+        } else {
+            active.push(groups.len());
+            groups.push(Group { members: vec![i], highest: part.layer, bounds: part.bounds });
         }
-        i
     }
-    for (a, b) in links {
-        let (a, b) = (root(&mut group, a), root(&mut group, b));
-        group[a.max(b)] = a.min(b);
-    }
-    let mut members: Vec<Vec<usize>> = vec![Vec::new(); all.len()];
-    for i in 0..all.len() {
-        members[root(&mut group, i)].push(i);
-    }
-    let is_small = |members: &Vec<usize>| {
+    let is_small = |group: &&Group| {
+        let members = &group.members;
         let grown: Vec<&MultiPolygon> = members.iter().map(|&i| &all[i].grown).collect();
         // Large overhangs are common, and their outer bounds tell without looking at the shape.
         let merged = grown.merged();
@@ -492,17 +486,14 @@ fn drop_small(measure: &Measure, layers: &mut [Overhangs]) {
             found.tips.iter().any(|t| t.area.overlaps(&merged)) || area.overlaps(&found.cantilevers)
         })
     };
-    let small: Vec<usize> = members
-        .par_iter()
-        .filter(|m| !m.is_empty() && is_small(m))
-        .flat_map_iter(|m| m.iter().copied())
-        .collect();
+    let small: Vec<usize> =
+        groups.par_iter().filter(is_small).flat_map_iter(|g| g.members.iter().copied()).collect();
     let mut dropped = vec![Vec::new(); layers.len()];
     for i in small {
         dropped[all[i].layer].push(all[i].index);
     }
-    drop(all);
     for (found, dropped) in layers.iter_mut().zip(dropped).filter(|(_, d)| !d.is_empty()) {
+        found.dropped = true;
         found.areas =
             found.areas.iter().enumerate().filter(|(i, _)| !dropped.contains(i)).map(|(_, a)| a).collect();
     }

@@ -19,7 +19,11 @@ fn main() -> Result<()> {
     let mut args = std::env::args().skip(1);
     let what = args.next().context("say what to compare")?;
     let filters: Vec<String> = args.collect();
-    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.reference/cases");
+    // Cases that are not in the corpus can be elsewhere, in the same layout.
+    let root = std::env::var_os("CASES").map_or_else(
+        || Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.reference/cases"),
+        std::path::PathBuf::from,
+    );
     let mut dirs: Vec<_> = std::fs::read_dir(root)?.filter_map(|e| Some(e.ok()?.path())).collect();
     dirs.sort();
     for dir in dirs {
@@ -82,6 +86,21 @@ fn areas(name: &str, case: &Case) -> Result<()> {
         };
         if (height - layer.height).abs() > 2e-4 {
             println!("  height {height:.4} at {z:.4}, {:.4} in the reference", layer.height);
+        }
+        if std::env::var("LAYER").is_ok_and(|l| l == i.to_string()) {
+            for (what, pieces) in
+                [("only here", area.difference(&layer.islands)), ("missing", layer.islands.difference(area))]
+            {
+                for piece in pieces.iter().filter(|p| p.area() > 0.02 * MM2) {
+                    let bounds = piece.bounds();
+                    println!(
+                        "  {what}: {:.3} in {} {}",
+                        piece.area() / MM2,
+                        bounds.min.to_mm(),
+                        bounds.max.to_mm()
+                    );
+                }
+            }
         }
         let off = area.xor(&layer.islands).area() / MM2;
         own += area.area() / MM2;

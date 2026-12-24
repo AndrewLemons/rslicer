@@ -60,7 +60,8 @@ impl Normal<'_> {
             }
             cut(&mut area, &obstacle);
         }
-        if overhangs.is_empty() && area.is_empty() {
+        // What was dropped leaves an empty contact. It has no purpose, but layers end there in the reference too.
+        if overhangs.is_empty() && area.is_empty() && !found.dropped {
             return Vec::new();
         }
         let slabs = self.contact_heights(layer);
