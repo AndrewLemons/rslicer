@@ -111,3 +111,17 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
 - **Arranging** places the same parts differently, usually closer together. The room between two parts counts the brim or
   support of these two; the reference gives every part the widest tree support of all. Parts go into each other's notches, and
   a prime tower takes room only on plates that need one. Priority and filament groups work as they do there.
+- **Cooling** slows layers to the time they really need. The reference takes the last E value for a length on lines that set a
+  speed and carry no E, so with relative E it believes that layers take longer than they do; small layers come out up to 5% slower
+  here. Waits in custom G-code count toward the layer time, too. With a minimum speed of 0, only the filaments with
+  that setting are stretched.
+- **Fan lead time** counts the time of arcs.
+- **The pressure equaliser** looks at a whole run of lines rather than the last 128, includes the last line, and handles arcs.
+- **Spiral vase** eases flow in and out with absolute E as well.
+- **Progress (`M73`)** goes on to the end of multi-filament prints on Bambu printers, where the reference stops part of the way.
+  It is not written into custom G-code.
+- **G-code text** states speed and line tags anew in each layer, so layers can be formatted independently, and leaves out Z
+  words that change nothing. Rounding of relative E is always carried on to the next line.
+- **Pressure advance for RepRapFirmware** goes to the extruder that prints the filament.
+- **ColPic thumbnails** wider than 512 pixels are scaled down. The reference shears them.
+- **Preheating** starts with the first layer if a tool change follows sooner than the preheat time.
