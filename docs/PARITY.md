@@ -292,7 +292,8 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
   - Branches are cut where they cross the wall. The reference passes end points where a function takes directions, and
     cuts some branches at random places.
 - **Expanded surfaces**, such as tops and bridges, have finer arcs, so small ones are 1% to 2% larger.
-- **Contouring in Z** measures heights from the object, not from the raft below it.
+- **Contouring in Z** measures heights from the object, not from the raft below it. On a slope a line gets the plastic for
+  the mean of the heights at its ends. The reference takes the height at the end, so tops hold 0.7% more there (`contoured`).
 - **Support** reads only what slicing made, so no setting of walls or infill computes it anew, unless it reads that setting.
   Where the reference reads infill and bridges, ours finds them again from the outlines. Infill held at one end is not a bridge.
 - **Overhangs** are looked for in the same way whatever the size of the model. The reference stops looking for sharp tails and
@@ -343,3 +344,33 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
   layers that print nothing are not listed, `filament_maps` has an entry for each filament, the layout has the numbers by which
   the G-code knows the objects and the size of the prime tower, `pick_1.png` has exactly these numbers as colours, and the
   settings do not say how to reach a printer. `crates/engine/tests/package.rs` compares the rest.
+
+## Results
+
+The whole corpus on 24 December 2026: 131 cases, 63 pass, 10 warn, 58 fail. Safety finds nothing in any of ours. Geometric
+means of rslicer / OrcaSlicer: wall time 0.18 (this run on a busy machine; the reference from the cache), peak memory 0.22, free
+span of bridges over infill 0.96. A case fails if a single row does, so most of these prints agree to more than 99.8% in coverage.
+
+| Cases that fail | Rows | Cause |
+| --- | --- | --- |
+| `infill-quartercubic`, `infill-graded-distance_warp`, `-smooth_blend`, `-lobes`, `-normal_z`, `infill-double-adaptivecubic`, `hole-arachne`, `bridge`, `voron-cube`, `vertical-shells-*` (3) | Volume, Coverage or both | Joins of sparse infill where our order gives more paths or a volume more than 4% off. `vertical-shells-ensure_moderate` also has turned bridges and narrow solid areas |
+| `infill-octagramspiral` | Filament | Joins: the reference has 1.7% more sparse infill through them |
+| `infill-lightning`, `infill-double-lightning`, `benchy-lightning` | Feature sets, Volume, Coverage; `infill-double-lightning` also Filament, Retractions, Travel distance | Trees in a random order |
+| `contoured`, `contoured-ironing`, `benchy-voron`, `benchy-x1c`, `p1s-benchy` | Volume; Feature sets but for `benchy-voron`; Coverage in `contoured*` | Narrow areas with Arachne, which the reference fills unlike their mirror image; a bridge that begins one layer earlier or later |
+| `seam-*` (5), `avoid-walls`, `wipe-inward`, `idler-*` (9), `p1s-petg` | Volume, Coverage; Feature sets in `idler-rrf`, `-repetier`, `-delta` | Turned bridges that cover more or less than the reference's, narrow solid areas, limits on areas (15 mm²) |
+| `idler-rrf`; `idler-repetier`, `idler-delta`, `avoid-walls` | Speed; Time | Slowing down for lines that curl up |
+| `idler-repetier` | Layer commands | Acceleration for the bridge that is on another layer |
+| `idler-mk4s` | Start G-code | Outline of a skirt without loops |
+| `adaptive-layers`, `idler-a1`, `idler-mk4s` | Config block | Only notes about presets: `different_settings_to_system`, `compatible_*` |
+| `overhang-walls` | Jerk | The reference forgets inner walls that hang over |
+| `brim-auto_brim` | Time | The reference gives small layers less time than they need |
+| `support-grid`, `support-tree_*` (3) | Volume, Coverage | Simpler outlines of supports, and overhangs that the reference loses |
+| `support-organic` | Time (+2.4%) | 13% more plastic in supports: near the bottom ours stand on four branches, the reference's on two |
+| `p1s-tree-support` | Coverage, Start G-code | The bridge of layer 32 runs across the reference's, and corners below it are filled differently; the probed area follows the branches |
+| `bunny-organic` | Feature sets, Start G-code | Small interface areas on branches; the probed area |
+| `tower-type1-*` (2), `tower-type2-*` (3), `flush-into-infill`, `support-interface`, `toolchanger`, `dual-nozzle`, `p1s-ams-tower` | many | One design of prime tower for all printers. `dual-nozzle` also purges by the least volume of each nozzle |
+
+Warnings: Travel distance in `infill-supportcubic`, `infill-double-honeycomb`, `thin-classic` and `plate-by-layer`; Seams in `spiral-vase`
+and `brim-*` (4); `fuzzy-classic`, where the reference does not repeat itself.
+
+Not explained one by one: small differences of single layers in the `idler-*` and `seam-*` cases. They were sampled only, and the samples were narrow areas and bridges.
