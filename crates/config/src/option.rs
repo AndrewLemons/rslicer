@@ -1,0 +1,298 @@
+//! The table of all options, compiled from `options/*.toml` by the build script.
+
+use std::fmt;
+use std::marker::PhantomData;
+use std::sync::OnceLock;
+
+use crate::steps::Steps;
+use crate::text;
+use crate::value::{EnumInfo, Setting, Value};
+
+/// An interned option key. Ids are ordered like the keys themselves, but their numbers change between builds: store
+/// keys, not ids.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct OptionId(u16);
+
+impl OptionId {
+    pub(crate) const fn new(index: u16) -> Self {
+        Self(index)
+    }
+
+    pub fn from_key(key: &str) -> Option<Self> {
+        OPTIONS.binary_search_by(|def| def.key.cmp(key)).ok().map(|i| Self(i as u16))
+    }
+
+    pub fn def(self) -> &'static OptionDef {
+        &OPTIONS[self.0 as usize]
+    }
+
+    pub fn key(self) -> &'static str {
+        self.def().key
+    }
+
+    pub fn default_value(self) -> &'static Value {
+        static DEFAULTS: OnceLock<Box<[Value]>> = OnceLock::new();
+        let defaults = DEFAULTS.get_or_init(|| OPTIONS.iter().map(OptionDef::parse_default).collect());
+        &defaults[self.0 as usize]
+    }
+
+    pub fn all() -> impl Iterator<Item = Self> {
+        (0..OPTIONS.len() as u16).map(Self)
+    }
+}
+
+impl fmt::Debug for OptionId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.key())
+    }
+}
+
+impl fmt::Display for OptionId {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.key())
+    }
+}
+
+/// An option together with the Rust type of its value. See [`keys`](crate::keys).
+pub struct Key<T> {
+    pub id: OptionId,
+    marker: PhantomData<fn() -> T>,
+}
+
+impl<T: Setting> Key<T> {
+    pub(crate) const fn new(index: u16) -> Self {
+        Self { id: OptionId::new(index), marker: PhantomData }
+    }
+
+    /// Reads a value of this option, with unset slots replaced by the default unless `T` can represent them.
+    pub fn read(self, value: &Value) -> Option<T> {
+        if T::NULLABLE || !value.has_nil() {
+            T::from_value(value)
+        } else {
+            T::from_value(&value.or_from(self.id.default_value()))
+        }
+    }
+
+    pub fn default_value(self) -> T {
+        self.read(self.id.default_value()).expect("generated keys match their option's type")
+    }
+}
+
+impl<T> Clone for Key<T> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<T> Copy for Key<T> {}
+
+impl<T> From<Key<T>> for OptionId {
+    fn from(key: Key<T>) -> Self {
+        key.id
+    }
+}
+
+/// The type of an option's value, or of the elements of its list.
+#[derive(Clone, Copy, Debug)]
+pub enum Kind {
+    Bool,
+    Int,
+    Float,
+    Percent,
+    FloatOrPercent,
+    Point,
+    String,
+    Enum(&'static EnumInfo),
+    /// A group of points; only in lists.
+    Points,
+}
+
+/// How much experience an option asks of the user.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Mode {
+    Simple,
+    Advanced,
+    Expert,
+    Develop,
+}
+
+/// What the elements of a list stand for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Per {
+    /// One element for each extruder.
+    Extruder,
+    /// One element for each filament in use.
+    Filament,
+    /// One for each entry of `print_extruder_id`/`print_extruder_variant`.
+    ProcessVariant,
+    /// One for each entry of `filament_extruder_variant` of each filament.
+    FilamentVariant,
+    /// One for each entry of `printer_extruder_id`/`printer_extruder_variant`.
+    ExtruderVariant,
+    /// As `ExtruderVariant`, with two elements (normal and silent mode) for each entry.
+    MachineMode,
+}
+
+/// Which presets store an option.
+#[derive(Clone, Copy, PartialEq, Eq, Hash)]
+pub struct Presets(pub(crate) u8);
+
+impl Presets {
+    pub const PROCESS: Self = Self(1);
+    pub const FILAMENT: Self = Self(2);
+    pub const PRINTER: Self = Self(4);
+    /// Not in a preset; stored in projects or derived from the selected presets.
+    pub const PROJECT: Self = Self(8);
+
+    pub const fn contains(self, other: Self) -> bool {
+        self.0 & other.0 == other.0
+    }
+}
+
+impl fmt::Debug for Presets {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let names = [(1, "process"), (2, "filament"), (4, "printer"), (8, "project")];
+        f.debug_set()
+            .entries(names.iter().filter(|(bit, _)| self.0 & bit != 0).map(|(_, name)| name))
+            .finish()
+    }
+}
+
+/// Where the slicer reads an option.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Scope {
+    /// Per region; can be overridden per object, volume, modifier and height range. In [`RegionConfig`](crate::RegionConfig).
+    Region,
+    /// Can be overridden per object. In [`ObjectConfig`](crate::ObjectConfig).
+    Object,
+    /// Once per print. In [`PrintConfig`](crate::PrintConfig).
+    Print,
+    /// Never read by the slicer.
+    None,
+}
+
+/// The widget an option needs when its type does not say it all.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Editor {
+    Default,
+    /// `choices` are suggestions; other values are allowed.
+    IntOrChoice,
+    NumberOrChoice,
+    TextOrChoice,
+    Color,
+    /// A list edited as one string.
+    SingleLine,
+}
+
+/// A value to offer to the user.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Choice {
+    /// Text form of the value.
+    pub value: &'static str,
+    /// Untranslated text to show; the value itself if there is none.
+    pub label: &'static str,
+}
+
+/// Everything known about an option. Texts are English and serve as translation keys.
+#[derive(Debug)]
+pub struct OptionDef {
+    pub key: &'static str,
+    pub kind: Kind,
+    pub is_list: bool,
+    /// Whether slots of the list can be `nil`.
+    pub nullable: bool,
+    pub(crate) default: &'static [&'static str],
+    pub min: Option<f64>,
+    pub max: Option<f64>,
+    /// For [`Kind::FloatOrPercent`]: absolute values above this are probably meant as percentages.
+    pub percent_above: f64,
+    /// What percentages refer to.
+    pub ratio_over: Option<&'static str>,
+    pub label: &'static str,
+    /// A label that makes sense away from the option's group; empty if `label` does.
+    pub full_label: &'static str,
+    pub category: &'static str,
+    pub tooltip: &'static str,
+    pub unit: &'static str,
+    pub mode: Mode,
+    pub choices: &'static [Choice],
+    pub editor: Editor,
+    pub multiline: bool,
+    pub full_width: bool,
+    pub readonly: bool,
+    /// Preferred height of a multi-line editor in lines.
+    pub height: Option<u8>,
+    pub presets: Presets,
+    pub scope: Scope,
+    /// Name of the file under `options/` and of the field in the typed config.
+    pub group: &'static str,
+    pub per: Option<Per>,
+    /// The steps that read the option directly.
+    pub steps: Steps,
+    /// Whether the option can be set on the command line.
+    pub cli: bool,
+    /// Other keys the option is known by on the command line.
+    pub aliases: &'static [&'static str],
+}
+
+impl OptionDef {
+    fn parse_default(&self) -> Value {
+        let value = match (self.default, self.kind, self.is_list) {
+            ([text], Kind::String, false) => Some(Value::Str((*text).into())),
+            (items, Kind::String, true) => Some(Value::Strs(items.iter().map(|s| (*s).into()).collect())),
+            // Text cannot tell an empty list of numbers from a single zero.
+            ([], _, true) => text::parse_value(self, "").map(|v| v.select([])),
+            (items, Kind::Points, true) => text::parse_value(self, &items.join("#")),
+            (items, _, _) => text::parse_value(self, &items.join(",")),
+        };
+        value.unwrap_or_else(|| panic!("options/*.toml: bad default for {}: {:?}", self.key, self.default))
+    }
+
+    /// The label to show where the option's group is not visible.
+    pub fn title(&self) -> &'static str {
+        if self.full_label.is_empty() { self.label } else { self.full_label }
+    }
+
+    pub fn accepts(&self, v: f64) -> bool {
+        self.min.is_none_or(|min| v >= min) && self.max.is_none_or(|max| v <= max)
+    }
+
+    /// The names of the option on the command line, without dashes.
+    pub fn cli_names(&self) -> impl Iterator<Item = String> {
+        let names = std::iter::once(self.key).chain(self.aliases.iter().copied());
+        names.filter(|_| self.cli).map(|name| name.replace('_', "-"))
+    }
+}
+
+include!(concat!(env!("OUT_DIR"), "/options.rs"));
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn table_is_consistent() {
+        assert!(OPTIONS.is_sorted_by(|a, b| a.key < b.key));
+        for id in OptionId::all() {
+            let def = id.def();
+            assert_eq!(OptionId::from_key(def.key), Some(id));
+            let value = id.default_value();
+            assert_eq!(value.is_list(), def.is_list, "{id}");
+            let text = text::format_value(value);
+            if value.list_len() != Some(0) {
+                assert_eq!(text::parse_value(def, &text).as_ref(), Some(value), "{id}: {text}");
+            }
+            if let Some(over) = def.ratio_over {
+                assert!(OptionId::from_key(over).is_some(), "{id}: ratio_over {over}");
+            }
+            if let Kind::Enum(info) = def.kind {
+                assert!(def.choices.iter().all(|c| info.index_of(c.value).is_some()), "{id}");
+            }
+            assert_eq!(
+                def.scope == Scope::None,
+                def.group == "profile" || def.group == "host" || def.group == "filament_overrides"
+            );
+        }
+        assert_eq!(OptionId::from_key("no_such_option"), None);
+    }
+}

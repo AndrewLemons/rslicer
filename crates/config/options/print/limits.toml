@@ -1,0 +1,363 @@
+# What the machine can do: speed, acceleration and jerk limits, input shaping.
+
+[group]
+preset = "printer"
+
+[emit_machine_limits_to_gcode]
+type = "bool"
+default = true
+label = "Emit limits to G-code"
+category = "Machine limits"
+mode = "advanced"
+steps = ["gcode"]
+tooltip = """
+If enabled, the machine limits will be emitted to G-code file.
+This option will be ignored if the G-code flavor is set to Klipper."""
+
+[machine_max_speed_x]
+type = "[float]"
+default = [500, 200]
+min = 0
+full_label = "Maximum speed X"
+category = "Machine limits"
+unit = "mm/s"
+per = "machine_mode"
+steps = ["gcode"]
+tooltip = "Maximum speed of the X axis"
+
+[machine_max_acceleration_x]
+type = "[float]"
+default = [1000, 1000]
+min = 0
+full_label = "Maximum acceleration X"
+category = "Machine limits"
+unit = "mm/s²"
+per = "machine_mode"
+steps = ["gcode"]
+tooltip = "Maximum acceleration of the X axis"
+
+[machine_max_jerk_x]
+type = "[float]"
+default = [10, 10]
+min = 0
+full_label = "Maximum jerk X"
+category = "Machine limits"
+unit = "mm/s"
+per = "machine_mode"
+steps = ["gcode"]
+tooltip = "Maximum jerk of the X axis"
+
+[machine_max_speed_y]
+type = "[float]"
+default = [500, 200]
+min = 0
+full_label = "Maximum speed Y"
+category = "Machine limits"
+unit = "mm/s"
+per = "machine_mode"
+steps = ["gcode"]
+tooltip = "Maximum speed of the Y axis"
+
+[machine_max_acceleration_y]
+type = "[float]"
+default = [1000, 1000]
+min = 0
+full_label = "Maximum acceleration Y"
+category = "Machine limits"
+unit = "mm/s²"
+per = "machine_mode"
+steps = ["gcode"]
+tooltip = "Maximum acceleration of the Y axis"
+
+[machine_max_jerk_y]
+type = "[float]"
+default = [10, 10]
+min = 0
+full_label = "Maximum jerk Y"
+category = "Machine limits"
+unit = "mm/s"
+per = "machine_mode"
+steps = ["gcode"]
+tooltip = "Maximum jerk of the Y axis"
+
+[machine_max_speed_z]
+type = "[float]"
+default = [12, 12]
+min = 0
+full_label = "Maximum speed Z"
+category = "Machine limits"
+unit = "mm/s"
+per = "machine_mode"
+steps = ["gcode"]
+tooltip = "Maximum speed of the Z axis"
+
+[machine_max_acceleration_z]
+type = "[float]"
+default = [500, 200]
+min = 0
+full_label = "Maximum acceleration Z"
+category = "Machine limits"
+unit = "mm/s²"
+per = "machine_mode"
+steps = ["gcode"]
+tooltip = "Maximum acceleration of the Z axis"
+
+[machine_max_jerk_z]
+type = "[float]"
+default = [0.2, 0.4]
+min = 0
+full_label = "Maximum jerk Z"
+category = "Machine limits"
+unit = "mm/s"
+per = "machine_mode"
+steps = ["gcode"]
+tooltip = "Maximum jerk of the Z axis"
+
+[machine_max_speed_e]
+type = "[float]"
+default = [120, 120]
+min = 0
+full_label = "Maximum speed E"
+category = "Machine limits"
+unit = "mm/s"
+per = "machine_mode"
+steps = ["gcode"]
+tooltip = "Maximum speed of the E axis"
+
+[machine_max_acceleration_e]
+type = "[float]"
+default = [5000, 5000]
+min = 0
+full_label = "Maximum acceleration E"
+category = "Machine limits"
+unit = "mm/s²"
+per = "machine_mode"
+steps = ["gcode"]
+tooltip = "Maximum acceleration of the E axis"
+
+[machine_max_jerk_e]
+type = "[float]"
+default = [2.5, 2.5]
+min = 0
+full_label = "Maximum jerk E"
+category = "Machine limits"
+unit = "mm/s"
+per = "machine_mode"
+steps = ["gcode"]
+tooltip = "Maximum jerk of the E axis"
+
+[machine_max_junction_deviation]
+type = "[float]"
+default = [0.01]
+min = 0
+max = 0.3
+full_label = "Maximum Junction Deviation"
+category = "Machine limits"
+unit = "mm"
+mode = "advanced"
+per = "machine_mode"
+steps = ["gcode"]
+tooltip = """
+Maximum junction deviation (M205 J, only apply if JD > 0 for Marlin Firmware
+If your Marlin 2 printer uses Classic Jerk set this value to 0.)"""
+
+[machine_min_extruding_rate]
+type = "[float]"
+default = [0, 0]
+min = 0
+full_label = "Minimum speed for extruding"
+category = "Machine limits"
+unit = "mm/s"
+mode = "develop"
+steps = ["gcode"]
+tooltip = "Minimum speed for extruding (M205 S)"
+
+[machine_min_travel_rate]
+type = "[float]"
+default = [0, 0]
+min = 0
+full_label = "Minimum travel speed"
+category = "Machine limits"
+unit = "mm/s"
+mode = "develop"
+steps = ["gcode"]
+tooltip = "Minimum travel speed (M205 T)"
+
+[machine_max_force_Y]
+type = "float"
+default = 0
+min = 0
+full_label = "Maximum force of the Y axis"
+category = "Machine limits"
+unit = "N"
+mode = "develop"
+steps = ["gcode"]
+tooltip = "The allowed maximum output force of Y axis"
+
+[machine_bed_mass_Y]
+type = "float"
+default = 0
+min = 0
+full_label = "Bed mass of the Y axis"
+category = "Machine limits"
+unit = "g"
+mode = "develop"
+steps = ["gcode"]
+tooltip = "The machine bed mass load of Y axis"
+
+[machine_max_printed_mass]
+type = "float"
+default = 0
+min = 0
+full_label = "The allowed max printed mass"
+category = "Machine limits"
+unit = "g"
+mode = "develop"
+steps = ["gcode"]
+tooltip = "The allowed max printed mass on a plate"
+
+[machine_max_acceleration_extruding]
+type = "[float]"
+default = [1500, 1250]
+min = 0
+full_label = "Maximum acceleration for extruding"
+category = "Machine limits"
+unit = "mm/s²"
+per = "machine_mode"
+steps = ["gcode"]
+tooltip = "Maximum acceleration for extruding (M204 P)"
+
+[machine_max_acceleration_retracting]
+type = "[float]"
+default = [1500, 1250]
+min = 0
+full_label = "Maximum acceleration for retracting"
+category = "Machine limits"
+unit = "mm/s²"
+per = "machine_mode"
+steps = ["gcode"]
+tooltip = "Maximum acceleration for retracting (M204 R)"
+
+[machine_max_acceleration_travel]
+type = "[float]"
+default = [0, 0]
+min = 0
+full_label = "Maximum acceleration for travel"
+category = "Machine limits"
+unit = "mm/s²"
+mode = "advanced"
+per = "machine_mode"
+steps = ["gcode"]
+tooltip = "Maximum acceleration for travel (M204 T), it only applies to Marlin 2."
+
+[resonance_avoidance]
+type = "bool"
+default = false
+label = "Resonance avoidance"
+mode = "advanced"
+steps = ["gcode"]
+tooltip = """
+By reducing the speed of the outer wall to avoid the resonance zone of the printer, ringing on the surface of \
+the model are avoided.
+Please turn this option off when testing ringing."""
+
+[min_resonance_avoidance_speed]
+type = "float"
+default = 70
+min = 0
+label = "Min"
+unit = "mm/s"
+mode = "advanced"
+steps = ["gcode"]
+tooltip = "Minimum speed of resonance avoidance."
+
+[max_resonance_avoidance_speed]
+type = "float"
+default = 120
+min = 0
+label = "Max"
+unit = "mm/s"
+mode = "advanced"
+steps = ["gcode"]
+tooltip = "Maximum speed of resonance avoidance."
+
+[input_shaping_emit]
+type = "bool"
+default = false
+label = "Emit input shaping"
+mode = "expert"
+steps = ["gcode"]
+tooltip = """
+Override firmware input shaping settings.
+If disabled, firmware settings are used."""
+
+[input_shaping_type]
+type = "enum:InputShaper"
+default = "Default"
+label = "Input shaper type"
+mode = "expert"
+steps = ["gcode"]
+choices = [
+    "Default", "MZV", "ZV", "ZVD", "ZVDD", "ZVDDD", "EI", "EI2", "2HUMP_EI", "EI3", "3HUMP_EI", "DAA",
+    "Disable",
+]
+tooltip = """
+Choose the input shaper algorithm.
+Default uses the firmware default settings.
+Disable turns off input shaping in the firmware."""
+
+[input_shaping_freq_x]
+type = "float"
+default = 0
+min = 0
+max = 1000
+label = "X"
+unit = "Hz"
+mode = "expert"
+steps = ["gcode"]
+tooltip = """
+Resonant frequency for the X axis input shaper.
+Zero will use the firmware frequency.
+To disable input shaping, use the Disable type.
+RRF: X and Y values are equal."""
+
+[input_shaping_freq_y]
+type = "float"
+default = 0
+min = 0
+max = 1000
+label = "Y"
+unit = "Hz"
+mode = "expert"
+steps = ["gcode"]
+tooltip = """
+Resonant frequency for the Y axis input shaper.
+Zero will use the firmware frequency.
+To disable input shaping, use the Disable type."""
+
+[input_shaping_damp_x]
+type = "float"
+default = 0.1
+min = 0
+max = 1
+label = "X"
+mode = "expert"
+steps = ["gcode"]
+tooltip = """
+Damping ratio for the X axis input shaper.
+Zero will use the firmware damping ratio.
+To disable input shaping, use the Disable type.
+RRF: X and Y values are equal."""
+
+[input_shaping_damp_y]
+type = "float"
+default = 0.1
+min = 0
+max = 1
+label = "Y"
+mode = "expert"
+steps = ["gcode"]
+tooltip = """
+Damping ratio for the Y axis input shaper.
+Zero will use the firmware damping ratio.
+To disable input shaping, use the Disable type."""

@@ -1,0 +1,181 @@
+# Bridge and narrow-solid-infill treatment shared by a whole object.
+
+[group]
+preset = "process"
+
+[gap_fill_target]
+type = "enum:GapFillTarget"
+default = "nowhere"
+label = "Apply gap fill"
+category = "Strength"
+mode = "advanced"
+steps = ["walls"]
+choices = [
+    ["everywhere", "Everywhere"],
+    ["topbottom", "Top and bottom surfaces"],
+    ["nowhere", "Nowhere"],
+]
+tooltip = """
+Enables gap fill for the selected solid surfaces. The minimum gap length that will be filled can be controlled \
+from the filter out tiny gaps option below.
+
+Options:
+1. Everywhere: Applies gap fill to top, bottom and internal solid surfaces for maximum strength
+2. Top and Bottom surfaces: Applies gap fill to top and bottom surfaces only, balancing print speed, reducing \
+potential over extrusion in the solid infill and making sure the top and bottom surfaces have no pinhole gaps
+3. Nowhere: Disables gap fill for all solid infill areas
+
+Note that if using the classic perimeter generator, gap fill may also be generated between perimeters, if a full \
+width line cannot fit between them. That perimeter gap fill is not controlled by this setting.
+
+If you would like all gap fill, including the classic perimeter generated one, removed, set the filter out tiny \
+gaps value to a large number, like 999999.
+
+However this is not advised, as gap fill between perimeters is contributing to the model's strength. For models \
+where excessive gap fill is generated between perimeters, a better option would be to switch to the arachne wall \
+generator and use this option to control whether the cosmetic top and bottom surface gap fill is generated."""
+
+[internal_bridge_density]
+type = "percent"
+default = "100%"
+min = 10
+max = 125
+label = "Internal bridge density"
+category = "Strength"
+unit = "%"
+mode = "advanced"
+steps = ["shells"]
+tooltip = """
+Controls the density (spacing) of internal bridge lines.
+Internal bridges act as intermediate support between sparse infill and top solid infill and can strongly affect \
+top surface quality.
+
+- Higher than 100% density (Recommended Max 125%):
+  - Pros: Improves internal bridge strength and support under top layers, reducing sagging and improving \
+top-surface finish.
+  - Cons: Increases material use and print time; excessive density may cause overextrusion and internal \
+stresses.
+
+- Lower than 100% density (Min 10%):
+  - Pros: Can reduce pillowing and improve cooling (more airflow through the bridge), and may speed up printing.
+  - Cons: May reduce internal support, increasing the risk of sagging and top surface defects.
+
+This option works particularly well when combined with the second internal bridge over infill option to improve \
+bridging further before solid infill is extruded."""
+
+[set_other_flow_ratios]
+type = "bool"
+default = false
+label = "Set other flow ratios"
+category = "Advanced"
+mode = "advanced"
+steps = ["infill"]
+tooltip = "Change flow ratios for other extrusion path types."
+
+[thick_bridges]
+type = "bool"
+default = false
+label = "Thick external bridges"
+category = "Quality"
+mode = "advanced"
+steps = ["walls", "support"]
+tooltip = """
+If enabled, bridge extrusion uses a line height equal to the nozzle diameter.
+This increases bridge strength and reliability, allowing longer spans, but may worsen appearance.
+If disabled, bridges may look better but are generally reliable only for shorter spans."""
+
+[thick_internal_bridges]
+type = "bool"
+default = true
+label = "Thick internal bridges"
+category = "Quality"
+mode = "advanced"
+steps = ["walls", "support"]
+tooltip = """
+If enabled, internal bridge extrusion uses a line height equal to the nozzle diameter.
+This increases internal bridge strength and reliability when printed over sparse infill, but may worsen \
+appearance.
+If disabled, internal bridges may look better but can be less reliable over sparse infill."""
+
+[enable_extra_bridge_layer]
+type = "enum:ExtraBridgeLayer"
+default = "disabled"
+label = "Extra bridge layers (beta)"
+category = "Quality"
+mode = "advanced"
+steps = ["shells"]
+choices = [
+    ["disabled", "Disabled"],
+    ["external_bridge_only", "External bridge only"],
+    ["internal_bridge_only", "Internal bridge only"],
+    ["apply_to_all", "Apply to all"],
+]
+tooltip = """
+This option enables the generation of an extra bridge layer over internal and/or external bridges.
+
+Extra bridge layers help improve bridge appearance and reliability, as the solid infill is better supported. \
+This is especially useful in fast printers, where the bridge and solid infill speeds vary greatly. The extra \
+bridge layer results in reduced pillowing on top surfaces, as well as reduced separation of the external bridge \
+layer from its surrounding perimeters.
+
+It is generally recommended to set this to at least 'External bridge only', unless specific issues with the \
+sliced model are found.
+
+Options:
+1. Disabled - does not generate second bridge layers. This is the default and is set for compatibility purposes
+2. External bridge only - generates second bridge layers for external-facing bridges only. Please note that \
+small bridges that are shorter or narrower than the set number of perimeters will be skipped as they would not \
+benefit from a second bridge layer. If generated, the second bridge layer will be extruded parallel to the first \
+bridge layer to reinforce the bridge strength
+3. Internal bridge only - generates second bridge layers for internal bridges over sparse infill only. Please \
+note that the internal bridges count towards the top shell layer count of your model. The second internal bridge \
+layer will be extruded as close to perpendicular to the first as possible. If multiple regions in the same \
+island, with varying bridge angles are present, the last region of that island will be selected as the angle \
+reference
+4. Apply to all - generates second bridge layers for both internal and external-facing bridges
+"""
+
+[dont_filter_internal_bridges]
+type = "enum:InternalBridgeFilter"
+default = "disabled"
+label = "Filter out small internal bridges"
+category = "Quality"
+mode = "advanced"
+steps = ["shells"]
+choices = [
+    ["disabled", "Filter"],
+    ["limited", "Limited filtering"],
+    ["nofilter", "No filtering"],
+]
+tooltip = """
+This option can help reduce pillowing on top surfaces in heavily slanted or curved models.
+By default, small internal bridges are filtered out and the internal solid infill is printed directly over the \
+sparse infill. This works well in most cases, speeding up printing without too much compromise on top surface \
+quality.
+However, in heavily slanted or curved models, especially where too low a sparse infill density is used, this may \
+result in curling of the unsupported solid infill, causing pillowing.
+Enabling limited filtering or no filtering will print internal bridge layer over slightly unsupported internal \
+solid infill. The options below control the sensitivity of the filtering, i.e. they control where internal \
+bridges are created:
+1. Filter - enables this option. This is the default behavior and works well in most cases
+2. Limited filtering - creates internal bridges on heavily slanted surfaces while avoiding unnecessary bridges. \
+This works well for most difficult models
+3. No filtering - creates internal bridges on every potential internal overhang. This option is useful for \
+heavily slanted top surface models; however, in most cases, it creates too many unnecessary bridges."""
+
+[calib_flowrate_topinfill_special_order]
+type = "bool"
+default = false
+mode = "develop"
+steps = ["infill"]
+
+[detect_narrow_internal_solid_infill]
+type = "bool"
+default = true
+label = "Detect narrow internal solid infills"
+category = "Strength"
+mode = "advanced"
+steps = ["shells"]
+tooltip = """
+This option will auto-detect narrow internal solid infill areas. If enabled, the concentric pattern will be used \
+for the area to speed up printing. Otherwise, the rectilinear pattern will be used by default."""

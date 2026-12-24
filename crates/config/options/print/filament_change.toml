@@ -1,0 +1,534 @@
+# Loading, unloading, ramming and other steps of a filament change.
+
+[group]
+preset = "filament"
+
+[grab_length]
+type = "[float]"
+default = [0]
+min = 0
+label = "Grab length"
+unit = "mm"
+mode = "develop"
+presets = ["printer"]
+per = "extruder"
+steps = ["gcode"]
+
+[machine_load_filament_time]
+type = "float"
+default = 0
+min = 0
+label = "Filament load time"
+unit = "s"
+mode = "advanced"
+presets = ["printer"]
+steps = ["tools"]
+tooltip = """
+Time to load new filament when switch filament. It's usually applicable for single-extruder multi-material \
+machines. For tool changers or multi-tool machines, it's typically 0. For statistics only."""
+
+[machine_unload_filament_time]
+type = "float"
+default = 0
+min = 0
+label = "Filament unload time"
+unit = "s"
+mode = "advanced"
+presets = ["printer"]
+steps = ["tools"]
+tooltip = """
+Time to unload old filament when switch filament. It's usually applicable for single-extruder multi-material \
+machines. For tool changers or multi-tool machines, it's typically 0. For statistics only."""
+
+[machine_tool_change_time]
+type = "float"
+default = 0
+min = 0
+label = "Tool change time"
+unit = "s"
+mode = "advanced"
+presets = ["printer"]
+steps = ["tools"]
+tooltip = """
+Time taken to switch tools. It's usually applicable for tool changers or multi-tool machines. For \
+single-extruder multi-material machines, it's typically 0. For statistics only."""
+
+[filament_loading_speed]
+type = "[float]"
+default = [28]
+min = 0
+label = "Loading speed"
+unit = "mm/s"
+mode = "advanced"
+per = "filament"
+steps = ["tools"]
+tooltip = "Speed used for loading the filament on the wipe tower."
+
+[filament_loading_speed_start]
+type = "[float]"
+default = [3]
+min = 0
+label = "Loading speed at the start"
+unit = "mm/s"
+mode = "advanced"
+per = "filament"
+steps = ["tools"]
+tooltip = "Speed used at the very beginning of loading phase."
+
+[filament_unloading_speed]
+type = "[float]"
+default = [90]
+min = 0
+label = "Unloading speed"
+unit = "mm/s"
+mode = "advanced"
+per = "filament"
+steps = ["tools"]
+tooltip = """
+Speed used for unloading the filament on the wipe tower (does not affect initial part of unloading just after \
+ramming)."""
+
+[filament_unloading_speed_start]
+type = "[float]"
+default = [100]
+min = 0
+label = "Unloading speed at the start"
+unit = "mm/s"
+mode = "advanced"
+per = "filament"
+steps = ["tools"]
+tooltip = "Speed used for unloading the tip of the filament immediately after ramming."
+
+[filament_toolchange_delay]
+type = "[float]"
+default = [0]
+min = 0
+label = "Delay after unloading"
+unit = "s"
+mode = "advanced"
+per = "filament"
+steps = ["tools"]
+tooltip = """
+Time to wait after the filament is unloaded. May help to get reliable tool changes with flexible materials that \
+may need more time to shrink to original dimensions."""
+
+[filament_cooling_moves]
+type = "[int]"
+default = [4]
+min = 0
+max = 20
+label = "Number of cooling moves"
+mode = "advanced"
+per = "filament"
+steps = ["tools"]
+tooltip = """
+Filament is cooled by being moved back and forth in the cooling tubes. Specify desired number of these moves."""
+
+[filament_stamping_loading_speed]
+type = "[float]"
+default = [0]
+min = 0
+label = "Stamping loading speed"
+mode = "advanced"
+per = "filament"
+steps = ["tools"]
+tooltip = "Speed used for stamping."
+
+[filament_stamping_distance]
+type = "[float]"
+default = [0]
+min = 0
+label = "Stamping distance measured from the center of the cooling tube"
+mode = "advanced"
+per = "filament"
+steps = ["tools"]
+tooltip = """
+If set to non-zero value, filament is moved toward the nozzle between the individual cooling moves ("stamping"). \
+This option configures how long this movement should be before the filament is retracted again."""
+
+[filament_cooling_initial_speed]
+type = "[float]"
+default = [2.2]
+min = 0
+label = "Speed of the first cooling move"
+unit = "mm/s"
+mode = "advanced"
+per = "filament"
+steps = ["tools"]
+tooltip = "Cooling moves are gradually accelerating beginning at this speed."
+
+[filament_minimal_purge_on_wipe_tower]
+type = "[float]"
+default = [15]
+min = 0
+label = "Minimal purge on wipe tower"
+unit = "mm³"
+mode = "advanced"
+per = "filament_variant"
+steps = ["tools"]
+tooltip = """
+After a tool change, the exact position of the newly loaded filament inside the nozzle may not be known, and the \
+filament pressure is likely not yet stable. Before purging the print head into an infill or a sacrificial \
+object, Orca Slicer will always prime this amount of material into the wipe tower to produce successive infill \
+or sacrificial object extrusions reliably."""
+
+[filament_cooling_before_tower]
+type = "[float?]"
+default = [10]
+label = "Wipe tower cooling"
+unit = "℃"
+mode = "develop"
+per = "filament_variant"
+steps = ["tools"]
+tooltip = "Temperature drop before entering the wipe tower."
+
+[filament_tower_interface_pre_extrusion_dist]
+type = "[float]"
+default = [10]
+min = 0
+label = "Interface layer pre-extrusion distance"
+unit = "mm"
+mode = "advanced"
+per = "filament"
+steps = ["tools"]
+tooltip = "Pre-extrusion distance for prime tower interface layer (where different materials meet)."
+
+[filament_tower_interface_pre_extrusion_length]
+type = "[float]"
+default = [0]
+min = 0
+label = "Interface layer pre-extrusion length"
+unit = "mm"
+mode = "advanced"
+per = "filament"
+steps = ["tools"]
+tooltip = "Pre-extrusion length for prime tower interface layer (where different materials meet)."
+
+[filament_tower_ironing_area]
+type = "[float]"
+default = [4]
+min = 0
+label = "Tower ironing area"
+unit = "mm²"
+mode = "advanced"
+per = "filament"
+steps = ["tools"]
+tooltip = "Ironing area for prime tower interface layer (where different materials meet)."
+
+[filament_tower_interface_purge_volume]
+type = "[float]"
+default = [20]
+min = 0
+label = "Interface layer purge length"
+unit = "mm"
+mode = "advanced"
+per = "filament"
+steps = ["tools"]
+tooltip = "Purge length for prime tower interface layer (where different materials meet)."
+
+[filament_tower_interface_print_temp]
+type = "[int]"
+default = [-1]
+min = -1
+label = "Interface layer print temperature"
+unit = "℃"
+mode = "advanced"
+per = "filament"
+steps = ["tools"]
+tooltip = """
+Print temperature for prime tower interface layer (where different materials meet). If set to -1, use max \
+recommended nozzle temperature."""
+
+[filament_cooling_final_speed]
+type = "[float]"
+default = [3.4]
+min = 0
+label = "Speed of the last cooling move"
+unit = "mm/s"
+mode = "advanced"
+per = "filament"
+steps = ["tools"]
+tooltip = "Cooling moves are gradually accelerating towards this speed."
+
+[filament_ramming_parameters]
+type = "[string]"
+default = ["120 100 6.6 6.8 7.2 7.6 7.9 8.2 8.7 9.4 9.9 10.0| 0.05 6.6 0.45 6.8 0.95 7.8 1.45 8.3 1.95 9.7 2.45 10 2.95 7.6 3.45 7.6 3.95 7.6 4.45 7.6 4.95 7.6"]
+label = "Ramming parameters"
+mode = "advanced"
+per = "filament"
+steps = ["tools"]
+tooltip = "This string is edited by RammingDialog and contains ramming specific parameters."
+
+[filament_multitool_ramming]
+type = "[bool]"
+default = [false]
+label = "Enable ramming for multi-tool setups"
+mode = "advanced"
+per = "filament_variant"
+steps = ["tools"]
+tooltip = """
+Perform ramming when using multi-tool printer (i.e. when the 'Single Extruder Multimaterial' in Printer Settings \
+is unchecked). When checked, a small amount of filament is rapidly extruded on the wipe tower just before the \
+tool change. This option is only used when the wipe tower is enabled."""
+
+[filament_multitool_ramming_volume]
+type = "[float]"
+default = [10]
+min = 0
+label = "Multi-tool ramming volume"
+unit = "mm³"
+mode = "advanced"
+per = "filament_variant"
+steps = ["tools"]
+tooltip = "The volume to be rammed before the tool change."
+
+[filament_multitool_ramming_flow]
+type = "[float]"
+default = [10]
+min = 0
+label = "Multi-tool ramming flow"
+unit = "mm³/s"
+mode = "advanced"
+per = "filament_variant"
+steps = ["tools"]
+tooltip = "Flow used for ramming the filament before the tool change."
+
+[filament_change_length]
+type = "[float]"
+default = [10]
+min = 0
+label = "Filament ramming length"
+unit = "mm"
+mode = "advanced"
+per = "filament"
+steps = ["support"]
+tooltip = """
+When changing the extruder, it is recommended to extrude a certain length of filament from the original \
+extruder. This helps minimize nozzle oozing."""
+
+[cooling_tube_retraction]
+type = "float"
+default = 91.5
+min = 0
+label = "Cooling tube position"
+unit = "mm"
+mode = "advanced"
+presets = ["printer"]
+steps = ["tools"]
+tooltip = "Distance of the center-point of the cooling tube from the extruder tip."
+
+[cooling_tube_length]
+type = "float"
+default = 5
+min = 0
+label = "Cooling tube length"
+unit = "mm"
+mode = "advanced"
+presets = ["printer"]
+steps = ["tools"]
+tooltip = "Length of the cooling tube to limit space for cooling moves inside it."
+
+[high_current_on_filament_swap]
+type = "bool"
+default = false
+label = "High extruder current on filament swap"
+mode = "advanced"
+presets = ["printer"]
+steps = ["tools"]
+tooltip = """
+It may be beneficial to increase the extruder motor current during the filament exchange sequence to allow for \
+rapid ramming feed rates and to overcome resistance when loading a filament with an ugly shaped tip."""
+
+[parking_pos_retraction]
+type = "float"
+default = 92
+min = 0
+label = "Filament parking position"
+unit = "mm"
+mode = "advanced"
+presets = ["printer"]
+steps = ["tools"]
+tooltip = """
+Distance of the extruder tip from the position where the filament is parked when unloaded. This should match the \
+value in printer firmware."""
+
+[extra_loading_move]
+type = "float"
+default = -2
+label = "Extra loading distance"
+unit = "mm"
+mode = "advanced"
+presets = ["printer"]
+steps = ["tools"]
+tooltip = """
+When set to zero, the distance the filament is moved from parking position during load is exactly the same as it \
+was moved back during unload. When positive, it is loaded further, if negative, the loading move is shorter \
+than unloading."""
+
+[single_extruder_multi_material]
+type = "bool"
+default = true
+label = "Single Extruder Multi Material"
+mode = "advanced"
+presets = ["printer"]
+steps = ["tools"]
+tooltip = "Use single nozzle to print multi filament."
+
+[manual_filament_change]
+type = "bool"
+default = false
+label = "Manual Filament Change"
+mode = "advanced"
+presets = ["printer"]
+steps = ["gcode"]
+tooltip = """
+Enable this option to omit the custom Change filament G-code only at the beginning of the print. The tool change \
+command (e.g., T0) will be skipped throughout the entire print. This is useful for manual multi-material \
+printing, where we use M600/PAUSE to trigger the manual filament change action."""
+
+[machine_hotend_change_time]
+type = "float"
+default = 0
+min = 0
+label = "Hotend change time"
+unit = "s"
+mode = "advanced"
+presets = ["printer"]
+steps = ["tools"]
+tooltip = "Time to change hotend."
+
+[machine_prepare_compensation_time]
+type = "float"
+default = 260
+mode = "develop"
+presets = ["printer"]
+steps = ["tools"]
+
+[filament_change_length_nc]
+type = "[float]"
+default = [10]
+min = 0
+label = "Hotend change"
+unit = "mm"
+mode = "advanced"
+per = "filament"
+steps = ["tools"]
+tooltip = """
+When changing the hotend, it is recommended to extrude a certain length of filament from the original nozzle. \
+This helps minimize nozzle oozing."""
+
+[filament_ramming_travel_time]
+type = "[float?]"
+default = [0]
+min = 0
+label = "Extruder change"
+unit = "s"
+mode = "advanced"
+per = "filament_variant"
+steps = ["tools"]
+tooltip = """
+To prevent oozing, the nozzle will perform a reverse travel movement for a certain period after the ramming is \
+complete. The setting define the travel time."""
+
+[filament_pre_cooling_temperature]
+type = "[int?]"
+default = [0]
+min = 0
+label = "Extruder change"
+unit = "℃"
+mode = "advanced"
+per = "filament_variant"
+steps = ["tools"]
+tooltip = """
+To prevent oozing, the nozzle temperature will be cooled during ramming. Therefore, the ramming time must be \
+greater than the cooldown time. 0 means disabled."""
+
+[filament_ramming_volumetric_speed]
+type = "[float?]"
+default = [-1]
+min = -1
+max = 200
+label = "Extruder change"
+unit = "mm³/s"
+mode = "advanced"
+per = "filament_variant"
+steps = ["tools"]
+tooltip = """
+The maximum volumetric speed for ramming before extruder change, where -1 means using the maximum volumetric \
+speed."""
+
+[filament_ramming_travel_time_nc]
+type = "[float?]"
+default = [0]
+min = 0
+label = "Hotend change"
+unit = "s"
+mode = "advanced"
+per = "filament_variant"
+steps = ["tools"]
+tooltip = """
+To prevent oozing, the nozzle will perform a reverse travel movement for a certain period after the ramming is \
+complete. The setting define the travel time."""
+
+[filament_pre_cooling_temperature_nc]
+type = "[int?]"
+default = [0]
+min = 0
+label = "Hotend change"
+unit = "℃"
+mode = "advanced"
+per = "filament_variant"
+steps = ["tools"]
+tooltip = """
+To prevent oozing, the nozzle temperature will be cooled during ramming. 0 means disabled.
+
+Note: only a cooldown command and fan activation are triggered, reaching the target temperature is not \
+guaranteed."""
+
+[filament_ramming_volumetric_speed_nc]
+type = "[float?]"
+default = [-1]
+min = -1
+max = 200
+label = "Hotend change"
+unit = "mm³/s"
+mode = "advanced"
+per = "filament_variant"
+steps = ["tools"]
+tooltip = """
+The maximum volumetric speed for ramming before a hotend change, where -1 means using the maximum volumetric \
+speed."""
+
+[filament_retract_length_nc]
+type = "[float?]"
+default = [10]
+min = 0
+max = 18
+label = "length when change hotend"
+unit = "mm"
+mode = "develop"
+per = "filament_variant"
+steps = ["tools"]
+tooltip = """
+When this retraction value is modified, it will be used as the amount of filament retracted inside the hotend \
+before changing hotends."""
+
+[filament_prime_volume]
+type = "[float]"
+default = [45]
+min = 1
+label = "Filament change"
+unit = "mm³"
+per = "filament"
+steps = ["tools"]
+tooltip = "The volume of material required to prime the extruder on the tower, excluding a hotend change."
+
+[filament_prime_volume_nc]
+type = "[float]"
+default = [60]
+min = 1
+label = "Hotend change"
+unit = "mm³"
+per = "filament"
+steps = ["tools"]
+tooltip = "The volume of material required to prime the extruder for a hotend change on the tower."

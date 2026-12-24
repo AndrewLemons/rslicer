@@ -1,0 +1,291 @@
+# Retraction, lifting and wiping during travel.
+
+[group]
+preset = "printer"
+
+[reduce_infill_retraction]
+type = "bool"
+default = false
+label = "Reduce infill retraction"
+mode = "advanced"
+presets = ["process"]
+steps = ["gcode"]
+tooltip = """
+Don't retract when the travel is entirely within an infill area. That means the oozing can't been seen. This can \
+reduce times of retraction for complex model and save printing time, but make slicing and G-code generating \
+slower.
+
+Note that Z-hop is also not performed in areas where retraction is skipped."""
+
+[retraction_minimum_travel]
+type = "[float]"
+default = [2]
+label = "Travel distance threshold"
+unit = "mm"
+mode = "advanced"
+per = "extruder_variant"
+steps = ["gcode"]
+tooltip = "Only trigger retraction when the travel distance is longer than this threshold."
+
+[retract_before_wipe]
+type = "[percent]"
+default = ["100%"]
+label = "Retract amount before wipe"
+unit = "%"
+mode = "advanced"
+per = "extruder_variant"
+steps = ["gcode"]
+tooltip = "This is the length of fast retraction before a wipe, relative to retraction length."
+
+[retract_after_wipe]
+type = "[percent]"
+default = ["0%"]
+label = "Retract amount after wipe"
+unit = "%"
+mode = "expert"
+per = "extruder_variant"
+steps = ["gcode"]
+tooltip = """
+This is the length of fast retraction after wipe, relative to retraction length.
+The value will be clamped by 100% minus the retract amount before the wipe value."""
+
+[retract_when_changing_layer]
+type = "[bool]"
+default = [false]
+label = "Retract on layer change"
+mode = "advanced"
+per = "extruder_variant"
+steps = ["gcode"]
+tooltip = "This forces a retraction on layer changes."
+
+[retraction_length]
+type = "[float]"
+default = [0.8]
+label = "Length"
+full_label = "Retraction Length"
+unit = "mm"
+per = "extruder_variant"
+steps = ["gcode"]
+tooltip = """
+Some amount of material in extruder is pulled back to avoid ooze during long travel. Set zero to disable \
+retraction."""
+
+[enable_long_retraction_when_cut]
+type = "int"
+default = 0
+mode = "develop"
+steps = ["gcode"]
+
+[long_retractions_when_cut]
+type = "[bool]"
+default = [false]
+label = "Long retraction when cut (beta)"
+mode = "develop"
+per = "extruder_variant"
+steps = ["gcode"]
+tooltip = """
+Experimental feature: Retracting and cutting off the filament at a longer distance during changes to minimize \
+purge. While this reduces flush significantly, it may also raise the risk of nozzle clogs or other printing \
+problems."""
+
+[retraction_distances_when_cut]
+type = "[float]"
+default = [18]
+min = 10
+max = 18
+label = "Retraction distance when cut"
+mode = "develop"
+per = "extruder_variant"
+steps = ["gcode"]
+tooltip = "Experimental feature: Retraction length before cutting off during filament change."
+
+[long_retractions_when_ec]
+type = "[bool?]"
+default = [false]
+label = "Long retraction when extruder change"
+mode = "advanced"
+presets = ["filament"]
+per = "filament_variant"
+steps = ["tools"]
+
+[retraction_distances_when_ec]
+type = "[float?]"
+default = [10]
+min = 0
+max = 10
+label = "Retraction distance when extruder change"
+unit = "mm"
+mode = "advanced"
+presets = ["filament"]
+per = "filament_variant"
+steps = ["tools"]
+
+[retract_length_toolchange]
+type = "[float]"
+default = [10]
+label = "Retraction Length (Toolchange)"
+unit = "mm"
+mode = "advanced"
+per = "extruder_variant"
+steps = ["gcode"]
+tooltip = """
+When retraction is triggered before changing tool, filament is pulled back by the specified amount (the length \
+is measured on raw filament, before it enters the extruder)."""
+
+[z_hop]
+type = "[float]"
+default = [0.4]
+min = 0
+max = 5
+label = "Z-hop height"
+unit = "mm"
+per = "extruder_variant"
+steps = ["gcode"]
+tooltip = """
+Whenever there is a retraction, the nozzle is lifted a little to create clearance between the nozzle and the \
+print. This prevents the nozzle from hitting the print when traveling more. Using spiral lines to lift Z can \
+prevent stringing."""
+
+[z_hop_types]
+type = "[enum:LiftType]"
+default = ["Slope Lift"]
+label = "Z-hop type"
+mode = "advanced"
+per = "extruder_variant"
+steps = ["gcode"]
+choices = [
+    ["Auto Lift", "Auto"],
+    ["Normal Lift", "Normal"],
+    ["Slope Lift", "Slope"],
+    ["Spiral Lift", "Spiral"],
+]
+tooltip = "Type of Z-hop."
+
+[travel_slope]
+type = "[float]"
+default = [3]
+min = 1
+max = 90
+label = "Traveling angle"
+unit = "°"
+mode = "advanced"
+per = "extruder_variant"
+steps = ["gcode"]
+tooltip = "Traveling angle for Slope and Spiral Z-hop type. Setting it to 90° results in Normal Lift."
+
+[retract_lift_above]
+type = "[float]"
+default = [0]
+min = 0
+label = "Only lift Z above"
+unit = "mm"
+mode = "advanced"
+per = "extruder_variant"
+steps = ["gcode"]
+tooltip = "If you set this to a positive value, Z lift will only take place above the specified absolute Z."
+
+[retract_lift_below]
+type = "[float]"
+default = [0]
+min = 0
+label = "Only lift Z below"
+unit = "mm"
+mode = "advanced"
+per = "extruder_variant"
+steps = ["gcode"]
+tooltip = "If you set this to a positive value, Z lift will only take place below the specified absolute Z."
+
+[retract_lift_enforce]
+type = "[enum:LiftSurfaces]"
+default = ["All Surfaces"]
+label = "On surfaces"
+mode = "advanced"
+per = "extruder_variant"
+steps = ["gcode"]
+choices = ["All Surfaces", "Top Only", "Bottom Only", "Top and Bottom"]
+tooltip = "Enforce Z-Hop behavior. This setting is impacted by the above settings (Only lift Z above/below)."
+
+[retract_restart_extra]
+type = "[float]"
+default = [0]
+label = "Extra length on restart"
+unit = "mm"
+mode = "advanced"
+per = "extruder_variant"
+steps = ["gcode"]
+tooltip = """
+When the retraction is compensated after the travel move, the extruder will push this additional amount of \
+filament. This setting is rarely needed."""
+
+[retract_restart_extra_toolchange]
+type = "[float]"
+default = [0]
+label = "Extra length on restart (Toolchange)"
+unit = "mm"
+mode = "advanced"
+per = "extruder_variant"
+steps = ["gcode"]
+tooltip = """
+When the retraction is compensated after changing tool, the extruder will push this additional amount of \
+filament."""
+
+[retraction_speed]
+type = "[float]"
+default = [30]
+label = "Retraction speed"
+full_label = "Retraction speed"
+unit = "mm/s"
+mode = "advanced"
+per = "extruder_variant"
+steps = ["gcode"]
+tooltip = "Speed for retracting filament from the nozzle."
+
+[deretraction_speed]
+type = "[float]"
+default = [0]
+label = "Deretraction speed"
+full_label = "Deretraction speed"
+unit = "mm/s"
+mode = "advanced"
+per = "extruder_variant"
+steps = ["gcode"]
+tooltip = "Speed for reloading filament into the nozzle. Zero means same speed of retraction."
+
+[use_firmware_retraction]
+type = "bool"
+default = false
+label = "Use firmware retraction"
+mode = "advanced"
+steps = ["gcode"]
+tooltip = """
+This experimental setting uses G10 and G11 commands to have the firmware handle the retraction. This is only \
+supported in recent Marlin."""
+
+[wipe]
+type = "[bool]"
+default = [false]
+label = "Wipe while retracting"
+mode = "advanced"
+per = "extruder_variant"
+steps = ["gcode"]
+tooltip = """
+This moves the nozzle along the last extrusion path when retracting to clean any leaked material on the nozzle. \
+This can minimize blobs when printing a new part after traveling."""
+
+[wipe_distance]
+type = "[float]"
+default = [1]
+min = 0
+label = "Wipe distance"
+unit = "mm"
+mode = "advanced"
+per = "extruder_variant"
+steps = ["gcode"]
+tooltip = """
+Describe how long the nozzle will move along the last path when retracting.
+
+Depending on how long the wipe operation lasts, how fast and long the extruder/filament retraction settings are, \
+a retraction move may be needed to retract the remaining filament.
+
+Setting a value in the retract amount before wipe setting below will perform any excess retraction before the \
+wipe, else it will be performed after."""

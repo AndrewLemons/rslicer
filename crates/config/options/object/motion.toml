@@ -1,0 +1,221 @@
+# Acceleration and jerk.
+
+[group]
+preset = "process"
+
+[default_acceleration]
+type = "[float?]"
+default = [500]
+min = 0
+label = "Normal printing"
+category = "Speed"
+unit = "mm/s²"
+mode = "advanced"
+per = "process_variant"
+steps = ["gcode"]
+tooltip = "This is the default acceleration for both normal printing and travel after the first layer."
+
+[travel_acceleration]
+type = "[float?]"
+default = [10000]
+min = 0
+label = "Travel"
+category = "Speed"
+unit = "mm/s²"
+mode = "advanced"
+per = "process_variant"
+steps = ["gcode"]
+tooltip = "Acceleration of travel moves."
+
+[bridge_acceleration]
+type = "[float_or_percent?]"
+default = ["50%"]
+min = 0
+ratio_over = "outer_wall_acceleration"
+label = "Bridge"
+category = "Speed"
+unit = "mm/s² or %"
+mode = "advanced"
+per = "process_variant"
+steps = ["gcode"]
+tooltip = """
+Acceleration of bridges. If the value is expressed as a percentage (e.g. 50%), it will be calculated based on \
+the outer wall acceleration."""
+
+[top_surface_acceleration]
+type = "[float?]"
+default = [500]
+min = 0
+label = "Top surface"
+category = "Speed"
+unit = "mm/s²"
+mode = "advanced"
+per = "process_variant"
+steps = ["gcode"]
+tooltip = """
+This is the acceleration of top surface infill. Using a lower value may improve top surface quality."""
+
+[outer_wall_acceleration]
+type = "[float?]"
+default = [500]
+min = 0
+label = "Outer wall"
+category = "Speed"
+unit = "mm/s²"
+mode = "advanced"
+per = "process_variant"
+steps = ["gcode"]
+tooltip = "Acceleration of outer wall: using a lower value can improve quality."
+
+[inner_wall_acceleration]
+type = "[float?]"
+default = [10000]
+min = 0
+label = "Inner wall"
+category = "Speed"
+unit = "mm/s²"
+mode = "advanced"
+per = "process_variant"
+steps = ["gcode"]
+tooltip = "Acceleration of inner walls."
+
+[sparse_infill_acceleration]
+type = "[float_or_percent?]"
+default = ["100%"]
+min = 0
+ratio_over = "default_acceleration"
+label = "Sparse infill"
+category = "Speed"
+unit = "mm/s² or %"
+mode = "advanced"
+per = "process_variant"
+steps = ["gcode"]
+tooltip = """
+Acceleration of sparse infill. If the value is expressed as a percentage (e.g. 100%), it will be calculated \
+based on the default acceleration."""
+
+[internal_solid_infill_acceleration]
+type = "[float_or_percent?]"
+default = ["100%"]
+min = 0
+ratio_over = "default_acceleration"
+label = "Internal solid infill"
+category = "Speed"
+unit = "mm/s² or %"
+mode = "advanced"
+per = "process_variant"
+steps = ["gcode"]
+tooltip = """
+Acceleration of internal solid infill. If the value is expressed as a percentage (e.g. 100%), it will be \
+calculated based on the default acceleration."""
+
+[initial_layer_acceleration]
+type = "[float?]"
+default = [300]
+min = 0
+label = "First layer"
+category = "Speed"
+unit = "mm/s²"
+mode = "advanced"
+per = "process_variant"
+steps = ["gcode"]
+tooltip = """
+This is the printing acceleration for the first layer. Using limited acceleration can improve build plate \
+adhesion."""
+
+[default_jerk]
+type = "[float?]"
+default = [0]
+min = 0
+label = "Default"
+category = "Speed"
+unit = "mm/s"
+mode = "advanced"
+per = "process_variant"
+steps = ["gcode"]
+tooltip = "Default jerk."
+
+[default_junction_deviation]
+type = "[float?]"
+default = [0]
+min = 0
+max = 0.3
+label = "Junction Deviation"
+category = "Speed"
+unit = "mm"
+mode = "advanced"
+per = "process_variant"
+steps = ["gcode"]
+tooltip = "Marlin Firmware Junction Deviation (replaces the traditional XY Jerk setting)."
+
+[outer_wall_jerk]
+type = "[float?]"
+default = [9]
+min = 0
+label = "Outer wall"
+category = "Speed"
+unit = "mm/s"
+mode = "advanced"
+per = "process_variant"
+steps = ["gcode"]
+tooltip = "Jerk of outer walls."
+
+[inner_wall_jerk]
+type = "[float?]"
+default = [9]
+min = 0
+label = "Inner wall"
+category = "Speed"
+unit = "mm/s"
+mode = "advanced"
+per = "process_variant"
+steps = ["gcode"]
+tooltip = "Jerk of inner walls."
+
+[top_surface_jerk]
+type = "[float?]"
+default = [9]
+min = 0
+label = "Top surface"
+category = "Speed"
+unit = "mm/s"
+mode = "advanced"
+per = "process_variant"
+steps = ["gcode"]
+tooltip = "Jerk for top surface."
+
+[infill_jerk]
+type = "[float?]"
+default = [9]
+min = 0
+label = "Infill"
+category = "Speed"
+unit = "mm/s"
+mode = "advanced"
+per = "process_variant"
+steps = ["gcode"]
+tooltip = "Jerk for infill."
+
+[initial_layer_jerk]
+type = "[float?]"
+default = [9]
+min = 0
+label = "First layer"
+category = "Speed"
+unit = "mm/s"
+mode = "advanced"
+per = "process_variant"
+steps = ["gcode"]
+tooltip = "Jerk for the first layer."
+
+[travel_jerk]
+type = "[float?]"
+default = [12]
+min = 0
+label = "Travel"
+category = "Speed"
+unit = "mm/s"
+mode = "advanced"
+per = "process_variant"
+steps = ["gcode"]
+tooltip = "Jerk for travel."

@@ -11,8 +11,11 @@ workspace = true
 
 [dependencies]
 rslicer-compat.workspace = true
-rslicer-geometry.workspace = true
-serde.workspace = true
+glam.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
+
+[build-dependencies]
+serde.workspace = true
+toml = { version = "0.9", default-features = false, features = ["parse", "serde", "std", "preserve_order"] }

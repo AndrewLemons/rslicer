@@ -1,0 +1,705 @@
+# Supports, support interfaces, tree supports and rafts.
+
+[group]
+preset = "process"
+
+[support_flow_ratio]
+type = "float"
+default = 1
+min = 0
+max = 2
+label = "Support flow ratio"
+category = "Advanced"
+mode = "advanced"
+steps = ["gcode"]
+tooltip = """
+This factor affects the amount of material for support.
+
+The actual support flow used is calculated by multiplying this value by the filament flow ratio, and if set, the \
+object's flow ratio."""
+
+[support_interface_flow_ratio]
+type = "float"
+default = 1
+min = 0
+max = 2
+label = "Support interface flow ratio"
+category = "Advanced"
+mode = "advanced"
+steps = ["gcode"]
+tooltip = """
+This factor affects the amount of material for the support interface.
+
+The actual support interface flow used is calculated by multiplying this value by the filament flow ratio, and \
+if set, the object's flow ratio."""
+
+[bridge_no_support]
+type = "bool"
+default = false
+label = "Don't support bridges"
+category = "Support"
+mode = "advanced"
+steps = ["slice"]
+tooltip = """
+This disables supporting bridges, which decreases the amount of support required. Bridges can usually be printed \
+directly without support over a reasonable distance."""
+
+[max_bridge_length]
+type = "float"
+default = 10
+min = 0
+label = "Max bridge length"
+category = "Support"
+unit = "mm"
+mode = "advanced"
+steps = ["slice"]
+tooltip = """
+This is the maximum length of bridges that don't need support. Set it to 0 if you want all bridges to be \
+supported, and set it to a very large value if you don't want any bridges to be supported."""
+
+[raft_contact_distance]
+type = "float"
+default = 0.1
+min = 0
+label = "Raft contact Z distance"
+category = "Support"
+unit = "mm"
+mode = "advanced"
+steps = ["slice"]
+tooltip = """
+Z gap between raft and object. If Support Top Z Distance is 0, this value is ignored and the object is printed \
+in direct contact with the raft (no gap)."""
+
+[raft_expansion]
+type = "float"
+default = 1.5
+min = 0
+label = "Raft expansion"
+category = "Support"
+unit = "mm"
+mode = "advanced"
+steps = ["support"]
+tooltip = "This expands all raft layers in XY plane."
+
+[raft_first_layer_density]
+type = "percent"
+default = "90%"
+min = 10
+max = 100
+label = "First layer density"
+category = "Support"
+unit = "%"
+mode = "advanced"
+steps = ["support"]
+tooltip = "This is the density of the first raft or support layer."
+
+[raft_first_layer_expansion]
+type = "float"
+default = 2
+min = 0
+label = "First layer expansion"
+category = "Support"
+unit = "mm"
+mode = "advanced"
+steps = ["support"]
+tooltip = "This expands the first raft or support layer to improve bed adhesion."
+
+[raft_layers]
+type = "int"
+default = 0
+min = 0
+max = 100
+label = "Raft layers"
+category = "Support"
+unit = "layers"
+mode = "advanced"
+steps = ["slice"]
+tooltip = """
+Object will be raised by this number of support layers. Use this function to avoid warping when printing ABS."""
+
+[enable_support]
+type = "bool"
+default = false
+label = "Enable support"
+category = "Support"
+steps = ["support"]
+tooltip = "This enables support generation."
+
+[support_type]
+type = "enum:SupportType"
+default = "normal(auto)"
+label = "Type"
+category = "Support"
+steps = ["slice"]
+choices = [
+    ["normal(auto)", "Normal (auto)"],
+    ["tree(auto)", "Tree (auto)"],
+    ["normal(manual)", "Normal (manual)"],
+    ["tree(manual)", "Tree (manual)"],
+]
+tooltip = """
+Normal (auto) and Tree (auto) are used to generate support automatically. If Normal (manual) or Tree (manual) is \
+selected, only support enforcers are generated."""
+
+[support_object_xy_distance]
+type = "float"
+default = 0.35
+min = 0
+max = 10
+label = "Support/object XY distance"
+category = "Support"
+unit = "mm"
+mode = "advanced"
+steps = ["support"]
+tooltip = "This controls the XY separation between an object and its support."
+
+[support_object_first_layer_gap]
+type = "float"
+default = 0.2
+min = 0
+max = 10
+label = "Support/object first layer gap"
+category = "Support"
+unit = "mm"
+mode = "advanced"
+steps = ["support"]
+tooltip = "XY separation between an object and its support at the first layer."
+
+[support_angle]
+type = "float"
+default = 0
+min = 0
+max = 359
+label = "Pattern angle"
+category = "Support"
+unit = "°"
+mode = "advanced"
+steps = ["support"]
+tooltip = "Use this setting to rotate the support pattern on the horizontal plane."
+
+[support_on_build_plate_only]
+type = "bool"
+default = false
+label = "On build plate only"
+category = "Support"
+steps = ["support"]
+tooltip = "This setting only generates supports that begin on the build plate."
+
+[support_critical_regions_only]
+type = "bool"
+default = false
+label = "Support critical regions only"
+category = "Support"
+mode = "advanced"
+steps = ["slice"]
+tooltip = "Only create support for critical regions including sharp tail, cantilever, etc."
+
+[support_remove_small_overhang]
+type = "bool"
+default = true
+label = "Ignore small overhangs"
+category = "Support"
+mode = "advanced"
+steps = ["support"]
+tooltip = "Ignore small overhangs that possibly don't require support."
+
+[support_top_z_distance]
+type = "float"
+default = 0.2
+min = 0
+label = "Top Z distance"
+category = "Support"
+unit = "mm"
+mode = "advanced"
+steps = ["slice"]
+tooltip = "Z gap between the support's top and object."
+
+[support_bottom_z_distance]
+type = "float"
+default = 0.2
+min = 0
+label = "Bottom Z distance"
+category = "Support"
+unit = "mm"
+mode = "advanced"
+steps = ["slice"]
+tooltip = """
+Z gap between the object and the support bottom. If Support Top Z Distance is 0 and the bottom has interface \
+layers, this value is ignored and the support is printed in direct contact with the object (no gap)."""
+
+[enforce_support_layers]
+type = "int"
+default = 0
+min = 0
+max = 5000
+category = "Support"
+unit = "layers"
+mode = "develop"
+steps = ["support"]
+
+[support_filament]
+type = "int"
+default = 0
+min = 0
+label = "Support/raft base"
+category = "Support"
+steps = ["support"]
+editor = "int_or_choice"
+tooltip = """
+Filament to print support base and raft.
+"Default" means no specific filament for support and current filament is used."""
+
+[support_interface_not_for_body]
+type = "bool"
+default = true
+label = "Avoid interface filament for base"
+category = "Support"
+steps = ["support"]
+tooltip = "Avoid using support interface filament to print support base if possible."
+
+[support_line_width]
+type = "float_or_percent"
+default = "0"
+min = 0
+max = 1000
+percent_above = 10
+ratio_over = "nozzle_diameter"
+label = "Support"
+category = "Quality"
+unit = "mm or %"
+mode = "advanced"
+steps = ["support"]
+tooltip = "Line width of support. If expressed as a %, it will be computed over the nozzle diameter."
+
+[support_interface_loop_pattern]
+type = "bool"
+default = false
+label = "Loop pattern interface"
+category = "Support"
+mode = "advanced"
+steps = ["support"]
+tooltip = "This covers the top contact layer of the supports with loops. It is disabled by default."
+
+[support_interface_filament]
+type = "int"
+default = 0
+min = 0
+label = "Support/raft interface"
+category = "Support"
+steps = ["support"]
+editor = "int_or_choice"
+tooltip = """
+Filament to print support interface.
+"Default" means no specific filament for support interface and current filament is used."""
+
+[support_interface_top_layers]
+type = "int"
+default = 3
+min = 0
+label = "Top interface layers"
+category = "Support"
+unit = "layers"
+mode = "advanced"
+steps = ["slice"]
+choices = ["0", "1", "2", "3"]
+editor = "int_or_choice"
+tooltip = "This is the number of top interface layers."
+
+[support_interface_bottom_layers]
+type = "int"
+default = 0
+min = -1
+label = "Bottom interface layers"
+category = "Support"
+unit = "layers"
+mode = "advanced"
+steps = ["support"]
+choices = [
+    ["-1", "Same as top"],
+    ["0", "0"],
+    ["1", "1"],
+    ["2", "2"],
+    ["3", "3"],
+]
+editor = "int_or_choice"
+tooltip = "Number of bottom interface layers."
+
+[support_interface_spacing]
+type = "float"
+default = 0.5
+min = 0
+label = "Top interface spacing"
+category = "Support"
+unit = "mm"
+mode = "advanced"
+steps = ["support"]
+tooltip = """
+Spacing of interface lines. Zero means solid interface.
+Force using solid interface when support ironing is enabled."""
+
+[support_bottom_interface_spacing]
+type = "float"
+default = 0.5
+min = 0
+label = "Bottom interface spacing"
+category = "Support"
+unit = "mm"
+mode = "advanced"
+steps = ["support"]
+tooltip = "This is the spacing of bottom interface lines. 0 means solid interface."
+
+[support_interface_speed]
+type = "[float?]"
+default = [80]
+min = 1
+label = "Support interface"
+category = "Speed"
+unit = "mm/s"
+mode = "advanced"
+per = "process_variant"
+steps = ["gcode"]
+tooltip = "This is the speed for support interfaces."
+
+[support_base_pattern]
+type = "enum:SupportPattern"
+default = "default"
+label = "Base pattern"
+category = "Support"
+mode = "advanced"
+steps = ["support"]
+choices = [
+    ["default", "Default"],
+    ["rectilinear", "Rectilinear"],
+    ["rectilinear-grid", "Rectilinear grid"],
+    ["honeycomb", "Honeycomb"],
+    ["lightning", "Lightning"],
+    ["hollow", "Hollow"],
+]
+tooltip = """
+Line pattern of support.
+
+The Default option for Tree supports is Hollow, which means no base pattern. For other support types, the \
+Default option is the Rectilinear pattern.
+
+NOTE: For Organic supports, the two walls are supported only with the Hollow/Default base pattern. The Lightning \
+base pattern is supported only by Tree Slim/Strong/Hybrid supports. For the other support types, the \
+Rectilinear will be used instead of Lightning."""
+
+[support_interface_pattern]
+type = "enum:SupportInterfacePattern"
+default = "auto"
+label = "Interface pattern"
+category = "Support"
+mode = "advanced"
+steps = ["support"]
+choices = [
+    ["auto", "Default"],
+    ["rectilinear", "Rectilinear"],
+    ["concentric", "Concentric"],
+    ["spiralinset", "Spiral Inset"],
+    ["rectilinear_interlaced", "Rectilinear Interlaced"],
+    ["grid", "Grid"],
+]
+tooltip = """
+This is the line pattern for support interfaces. The default pattern for non-soluble support interfaces is \
+Rectilinear while the default pattern for soluble support interfaces is Concentric."""
+
+[support_base_pattern_spacing]
+type = "float"
+default = 2.5
+min = 0
+label = "Base pattern spacing"
+category = "Support"
+unit = "mm"
+mode = "advanced"
+steps = ["support"]
+tooltip = "This determines the spacing between support lines."
+
+[support_expansion]
+type = "float"
+default = 0
+label = "Normal support expansion"
+category = "Support"
+unit = "mm"
+mode = "advanced"
+steps = ["support"]
+tooltip = "Expand (+) or shrink (-) the horizontal span of normal support."
+
+[support_speed]
+type = "[float?]"
+default = [80]
+min = 1
+label = "Support"
+category = "Speed"
+unit = "mm/s"
+mode = "advanced"
+per = "process_variant"
+steps = ["skirt_brim"]
+tooltip = "This is the speed for support."
+
+[support_style]
+type = "enum:SupportStyle"
+default = "default"
+label = "Style"
+category = "Support"
+mode = "advanced"
+steps = ["support"]
+choices = [
+    ["default", "Default (Grid/Organic)"],
+    ["grid", "Grid"],
+    ["snug", "Snug"],
+    ["organic", "Organic"],
+    ["tree_slim", "Tree Slim"],
+    ["tree_strong", "Tree Strong"],
+    ["tree_hybrid", "Tree Hybrid"],
+]
+tooltip = """
+Style and shape of the support.
+
+For normal support, projecting the supports into a regular grid will create more stable supports (default), \
+while snug support towers will save material and reduce object scarring.
+
+For tree support, slim and organic style will merge branches more aggressively and save a lot of material \
+(default organic), while hybrid style will create similar structure to normal support under large flat \
+overhangs."""
+
+[support_threshold_angle]
+type = "int"
+default = 30
+min = 0
+max = 90
+label = "Threshold angle"
+category = "Support"
+unit = "°"
+steps = ["support"]
+tooltip = """
+Support will be generated for overhangs whose slope angle is below the threshold. The smaller this value is, the \
+steeper the overhang that can be printed without support.
+
+Note: If set to 0, normal supports use the Threshold overlap instead, while tree supports fall back to a default \
+value of 30."""
+
+[support_threshold_overlap]
+type = "float_or_percent"
+default = "50%"
+min = 0
+max = 100
+percent_above = 0.5
+label = "Threshold overlap"
+category = "Support"
+unit = "mm or %"
+steps = ["support"]
+tooltip = """
+If threshold angle is zero, support will be generated for overhangs whose overlap is below the threshold. The \
+smaller this value is, the steeper the overhang that can be printed without support."""
+
+[tree_support_branch_angle]
+type = "float"
+default = 40
+min = 0
+max = 60
+label = "Tree support branch angle"
+category = "Support"
+unit = "°"
+mode = "advanced"
+steps = ["support"]
+tooltip = """
+This setting determines the maximum overhang angle that the branches of tree support are allowed to make. If the \
+angle is increased, the branches can be printed more horizontally, allowing them to reach farther."""
+
+[tree_support_branch_angle_organic]
+type = "float"
+default = 40
+min = 0
+max = 60
+label = "Tree support branch angle"
+category = "Support"
+unit = "°"
+mode = "advanced"
+steps = ["support"]
+tooltip = """
+This setting determines the maximum overhang angle that the branches of tree support are allowed to make. If the \
+angle is increased, the branches can be printed more horizontally, allowing them to reach farther."""
+
+[tree_support_angle_slow]
+type = "float"
+default = 25
+min = 10
+max = 85
+label = "Preferred Branch Angle"
+category = "Support"
+unit = "°"
+mode = "advanced"
+steps = ["support"]
+tooltip = """
+The preferred angle of the branches, when they do not have to avoid the model. Use a lower angle to make them \
+more vertical and more stable. Use a higher angle for branches to merge faster."""
+
+[tree_support_branch_distance]
+type = "float"
+default = 5
+min = 1
+max = 10
+label = "Tree support branch distance"
+category = "Support"
+unit = "mm"
+mode = "advanced"
+steps = ["support"]
+tooltip = "This setting determines the distance between neighboring tree support nodes."
+
+[tree_support_branch_distance_organic]
+type = "float"
+default = 1
+min = 1
+max = 10
+label = "Tree support branch distance"
+category = "Support"
+unit = "mm"
+mode = "advanced"
+steps = ["support"]
+tooltip = "This setting determines the distance between neighboring tree support nodes."
+
+[tree_support_top_rate]
+type = "percent"
+default = "30%"
+min = 5
+label = "Branch Density"
+category = "Support"
+unit = "%"
+mode = "advanced"
+steps = ["support"]
+tooltip = """
+Adjusts the density of the support structure used to generate the tips of the branches. A higher value results \
+in better overhangs but the supports are harder to remove, thus it is recommended to enable top support \
+interfaces instead of a high branch density value if dense interfaces are needed."""
+
+[tree_support_auto_brim]
+type = "bool"
+default = true
+label = "Auto brim width"
+category = "Quality"
+steps = ["support"]
+tooltip = "Enabling this option means the width of the brim for tree support will be automatically calculated."
+
+[tree_support_brim_width]
+type = "float"
+default = 3
+min = 0
+label = "Tree support brim width"
+category = "Quality"
+steps = ["support"]
+tooltip = "Distance from tree branch to the outermost brim line."
+
+[tree_support_tip_diameter]
+type = "float"
+default = 0.8
+min = 0.1
+max = 100
+label = "Tip Diameter"
+category = "Support"
+unit = "mm"
+mode = "advanced"
+steps = ["support"]
+tooltip = "Branch tip diameter for organic supports."
+
+[tree_support_branch_diameter]
+type = "float"
+default = 5
+min = 1
+max = 10
+label = "Tree support branch diameter"
+category = "Support"
+unit = "mm"
+mode = "advanced"
+steps = ["support"]
+tooltip = "This setting determines the initial diameter of support nodes."
+
+[tree_support_branch_diameter_angle]
+type = "float"
+default = 5
+min = 0
+max = 15
+label = "Branch Diameter Angle"
+category = "Support"
+unit = "°"
+mode = "advanced"
+steps = ["support"]
+tooltip = """
+The angle of the branches' diameter as they gradually become thicker towards the bottom. An angle of 0 will \
+cause the branches to have uniform thickness over their length. A bit of an angle can increase stability of the \
+organic support."""
+
+[tree_support_branch_diameter_organic]
+type = "float"
+default = 2
+min = 1
+max = 10
+label = "Tree support branch diameter"
+category = "Support"
+unit = "mm"
+mode = "advanced"
+steps = ["support"]
+tooltip = "This setting determines the initial diameter of support nodes."
+
+[tree_support_wall_count]
+type = "int"
+default = 0
+min = 0
+max = 2
+label = "Support wall loops"
+category = "Support"
+mode = "advanced"
+steps = ["support"]
+tooltip = "This setting specifies the count of support walls in the range of [0,2]. 0 means auto."
+
+[support_ironing]
+type = "bool"
+default = false
+label = "Ironing Support Interface"
+category = "Support"
+mode = "advanced"
+steps = ["support"]
+tooltip = """
+Ironing is using small flow to print on same height of support interface again to make it more smooth. This \
+setting controls whether support interface being ironed. When enabled, support interface will be extruded as \
+solid too."""
+
+[support_ironing_pattern]
+type = "enum:InfillPattern"
+default = "rectilinear"
+label = "Support Ironing Pattern"
+category = "Support"
+mode = "advanced"
+steps = ["support"]
+choices = [
+    ["rectilinear", "Rectilinear"],
+    ["concentric", "Concentric"],
+]
+tooltip = "The pattern that will be used when ironing."
+
+[support_ironing_flow]
+type = "percent"
+default = "10%"
+min = 0
+max = 100
+ratio_over = "layer_height"
+label = "Support Ironing flow"
+category = "Support"
+unit = "%"
+mode = "advanced"
+steps = ["support"]
+tooltip = """
+The amount of material to extrude during ironing. Relative to flow of normal support interface layer height. Too \
+high value results in overextrusion on the surface."""
+
+[support_ironing_spacing]
+type = "float"
+default = 0.1
+min = 0
+max = 1
+label = "Support Ironing line spacing"
+category = "Support"
+unit = "mm"
+mode = "advanced"
+steps = ["support"]
+tooltip = "This is the distance between the lines used for ironing."

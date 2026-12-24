@@ -1,0 +1,187 @@
+# Fuzzy skin.
+
+[group]
+preset = "process"
+
+[fuzzy_skin]
+type = "enum:FuzzySkin"
+default = "disabled_fuzzy"
+label = "Fuzzy skin"
+category = "Others"
+steps = ["walls", "support"]
+choices = [
+    ["none", "Painted only"],
+    ["external", "Contour"],
+    ["hole", "Hole"],
+    ["all", "Contour and hole"],
+    ["allwalls", "All walls"],
+    ["disabled_fuzzy", "Disabled"],
+]
+tooltip = """
+This setting makes the toolhead randomly jitter while printing walls so that the surface has a rough textured \
+look. This setting controls the fuzzy position."""
+
+[fuzzy_skin_thickness]
+type = "float"
+default = 0.2
+min = 0
+max = 2
+label = "Fuzzy skin thickness"
+category = "Others"
+unit = "mm"
+steps = ["walls", "support"]
+tooltip = "The width of jittering: it’s recommended to keep this lower than the outer wall line width."
+
+[fuzzy_skin_point_distance]
+type = "float"
+default = 0.3
+min = 0.01
+max = 5
+label = "Fuzzy skin point distance"
+category = "Others"
+unit = "mm"
+steps = ["walls", "support"]
+tooltip = "The average distance between the random points introduced on each line segment."
+
+[fuzzy_skin_first_layer]
+type = "bool"
+default = false
+label = "Apply fuzzy skin to first layer"
+category = "Others"
+steps = ["walls", "support"]
+tooltip = "Whether to apply fuzzy skin on the first layer."
+
+[fuzzy_skin_mode]
+type = "enum:FuzzySkinMode"
+default = "displacement"
+label = "Fuzzy skin generator mode"
+category = "Others"
+steps = ["walls", "support"]
+choices = [
+    ["displacement", "Displacement"],
+    ["extrusion", "Extrusion"],
+    ["combined", "Combined"],
+]
+tooltip = """
+Fuzzy skin generation mode. Works only with Arachne!
+Displacement: Сlassic mode when the pattern is formed by shifting the nozzle sideways from the original path.
+Extrusion: The mode when the pattern formed by the amount of extruded plastic. This is the fast and straight \
+algorithm without unnecessary nozzle shake that gives a smooth pattern. But it is more useful for forming loose \
+walls in the entire they array.
+Combined: Joint mode [Displacement] + [Extrusion]. The appearance of the walls is similar to [Displacement] \
+Mode, but it leaves no pores between the perimeters.
+
+Attention! The [Extrusion] and [Combined] modes works only the fuzzy_skin_thickness parameter not more than the \
+thickness of printed loop. At the same time, the width of the extrusion for a particular layer should also not \
+be below a certain level. It is usually equal 15-25% of a layer height. Therefore, the maximum fuzzy skin \
+thickness with a perimeter width of 0.4 mm and a layer height of 0.2 mm will be 0.4-(0.2*0.25)=±0.35mm! If you \
+enter a higher parameter than this, the error Flow::spacing() will displayed, and the model will not be sliced. \
+You can choose this number until this error is repeated."""
+
+[fuzzy_skin_noise_type]
+type = "enum:FuzzyNoise"
+default = "classic"
+label = "Fuzzy skin noise type"
+category = "Others"
+steps = ["walls", "support"]
+choices = [
+    ["classic", "Classic"],
+    ["perlin", "Perlin"],
+    ["billow", "Billow"],
+    ["ridgedmulti", "Ridged Multifractal"],
+    ["voronoi", "Voronoi"],
+    ["ripple", "Ripple"],
+]
+tooltip = """
+Noise type to use for fuzzy skin generation:
+Classic: Classic uniform random noise.
+Perlin: Perlin noise, which gives a more consistent texture.
+Billow: Similar to perlin noise, but clumpier.
+Ridged Multifractal: Ridged noise with sharp, jagged features. Creates marble-like textures.
+Voronoi: Divides the surface into voronoi cells, and displaces each one by a random amount. Creates a patchwork \
+texture.
+Ripple: Uniform ripple pattern that ripples left and right of the original path. Repeating pattern, woven \
+appearance."""
+
+[fuzzy_skin_scale]
+type = "float"
+default = 1
+min = 0.1
+max = 500
+label = "Fuzzy skin feature size"
+category = "Others"
+unit = "mm"
+mode = "advanced"
+steps = ["walls", "support"]
+tooltip = "The base size of the coherent noise features, in mm. Higher values will result in larger features."
+
+[fuzzy_skin_octaves]
+type = "int"
+default = 4
+min = 1
+max = 10
+label = "Fuzzy Skin Noise Octaves"
+category = "Others"
+mode = "advanced"
+steps = ["walls", "support"]
+tooltip = """
+The number of octaves of coherent noise to use. Higher values increase the detail of the noise, but also \
+increase computation time."""
+
+[fuzzy_skin_persistence]
+type = "float"
+default = 0.5
+min = 0.01
+max = 1
+label = "Fuzzy skin noise persistence"
+category = "Others"
+mode = "advanced"
+steps = ["walls", "support"]
+tooltip = """
+The decay rate for higher octaves of the coherent noise. Lower values will result in smoother noise."""
+
+[fuzzy_skin_ripples_per_layer]
+type = "int"
+default = 15
+min = 1
+label = "Number of ripples per layer"
+category = "Others"
+mode = "advanced"
+steps = ["walls"]
+tooltip = "Controls how many full cycles of ripples will be added per layer."
+
+[fuzzy_skin_ripple_offset]
+type = "percent"
+default = "50%"
+min = 0
+max = 100
+label = "Ripple offset"
+category = "Others"
+unit = "%"
+mode = "advanced"
+steps = ["walls"]
+tooltip = """
+Shifts the ripple phase forward along the print path by the specified percentage of a wavelength each layer \
+period.
+- 0% keeps every layer identical.
+- 50% shifts the pattern by half a wavelength, effectively inverting the phase.
+- 100% shifts the pattern by a full wavelength, returning to the original phase.
+
+The shift is applied once every number of layers set by Layers between ripple offset, so layers within the same \
+group are printed identically."""
+
+[fuzzy_skin_layers_between_ripple_offset]
+type = "int"
+default = 1
+min = 1
+label = "Layers between ripple offset"
+category = "Others"
+mode = "advanced"
+steps = ["walls"]
+tooltip = """
+Specifies how many consecutive layers share the same ripple phase before the offset is applied.
+For example:
+- 1 = Layer 1 is printed with the base ripple pattern, then layer 2 is shifted by the configured offset, then \
+layer 3 returns to the base pattern, and so on.
+- 3 = Layers 1 to 3 are printed with the base ripple pattern, then layers 4 to 6 are shifted by the configured \
+offset, then layers 7 to 9 return to the base pattern, etc."""

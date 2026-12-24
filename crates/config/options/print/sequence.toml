@@ -1,0 +1,241 @@
+# Order of objects, layers and tools, and which extruder each filament is loaded in.
+
+[group]
+preset = "project"
+
+[first_layer_print_sequence]
+type = "[int]"
+default = [0]
+min = 0
+max = 16
+label = "First layer print sequence"
+steps = ["tools"]
+
+[other_layers_print_sequence]
+type = "[int]"
+default = [0]
+min = 0
+max = 16
+label = "Other layers print sequence"
+steps = ["tools"]
+
+[other_layers_print_sequence_nums]
+type = "int"
+default = 0
+label = "The number of other layers print sequence"
+steps = ["tools"]
+
+[print_sequence]
+type = "enum:PrintSequence"
+default = "by layer"
+label = "Print sequence"
+presets = ["process"]
+steps = ["tools"]
+choices = [
+    ["by layer", "By layer"],
+    ["by object", "By object"],
+]
+tooltip = "This determines the print sequence, allowing you to print layer-by-layer or object-by-object."
+
+[print_order]
+type = "enum:PrintOrder"
+default = "default"
+label = "Intra-layer order"
+mode = "advanced"
+presets = ["process"]
+steps = ["walls", "support"]
+choices = [
+    ["default", "Default"],
+    ["as_obj_list", "As object list"],
+    ["best_of", "Best of all (shortest path)"],
+    ["snake", "Snake"],
+]
+tooltip = """
+Order in which object instances are visited within a single layer, which controls how much travel is spent \
+moving between them.
+
+Default: nearest-neighbor chaining, refined with 2-opt and crossing removal. A good general choice.
+As object list: instances are printed in the same order as the object list, without any path optimization. Use \
+it when you need a predictable, manually controlled order.
+Best of all (shortest path): every strategy is evaluated and the shortest one is used. The object instance order \
+is decided once for the whole print, while the ordering of individual islands is decided per layer, so \
+different layers may end up using different strategies. Slightly slower to slice.
+Snake: serpentine row-by-row traversal, refined with 2-opt. Well suited to regular grids of many small parts.
+
+With multiple filaments or tools in the same layer, minimizing tool changes takes priority: objects are grouped \
+by filament first and this setting only orders the instances within each filament group, so the overall sequence \
+may not look like the shortest path across the plate."""
+
+[filament_map]
+type = "[int]"
+default = [1]
+label = "Filament map to extruder"
+mode = "develop"
+per = "filament"
+steps = ["tools"]
+tooltip = "Filament map to extruder."
+
+[filament_map_2]
+type = "[int]"
+default = [1]
+label = "Filament map plus for multi nozzle"
+mode = "develop"
+per = "filament"
+steps = ["slice"]
+tooltip = "Filament map to the index identified by extruder and nozzle_volume_type"
+
+[filament_volume_map]
+type = "[int]"
+default = [0]
+mode = "develop"
+per = "filament"
+steps = ["tools"]
+
+[filament_map_mode]
+type = "enum:FilamentMapMode"
+default = "Auto For Flush"
+label = "filament mapping mode"
+mode = "advanced"
+steps = ["tools"]
+choices = ["Auto For Flush", "Auto For Match", "Manual", "Nozzle Manual"]
+tooltip = "Filament mapping mode used as plate param."
+
+[filament_nozzle_map]
+type = "[int]"
+default = [1]
+mode = "develop"
+per = "filament"
+steps = ["tools"]
+
+[filament_printable]
+type = "[int]"
+default = [3]
+label = "Filament printable"
+mode = "develop"
+presets = ["filament"]
+per = "filament"
+steps = ["support"]
+tooltip = "The filament is printable in extruder."
+
+[filament_extruder_compatibility]
+type = "[int]"
+default = [0]
+label = "Filament-extruder compatibility"
+mode = "develop"
+presets = ["filament"]
+per = "filament"
+steps = ["slice"]
+tooltip = """
+A single 32-bit int encoding the compatibility level of a filament across all extruders (up to 10). Every 3 bits \
+represent one extruder (bits [3*i, 3*i+2] for extruder i). 0: printable, 1: error, 2: critical warning, 3: \
+warning, 4-7: reserved."""
+
+[printer_extruder_id]
+type = "[int]"
+default = [1]
+label = "Printer extruder id"
+presets = ["printer"]
+per = "extruder_variant"
+steps = ["slice"]
+cli = false
+tooltip = "Printer extruder id."
+
+[printer_extruder_variant]
+type = "[string]"
+default = ["Direct Drive Standard"]
+label = "Printer's extruder variant"
+presets = ["printer"]
+per = "extruder_variant"
+steps = ["slice"]
+cli = false
+tooltip = "Printer's extruder variant."
+
+[print_extruder_id]
+type = "[int]"
+default = [1]
+label = "Print extruder id"
+presets = ["process"]
+per = "process_variant"
+steps = ["slice"]
+cli = false
+tooltip = "Print extruder id."
+
+[print_extruder_variant]
+type = "[string]"
+default = ["Direct Drive Standard"]
+label = "Print's extruder variant"
+presets = ["process"]
+per = "process_variant"
+steps = ["slice"]
+cli = false
+tooltip = "Print's extruder variant."
+
+[filament_extruder_variant]
+type = "[string]"
+default = ["Direct Drive Standard"]
+label = "Filament's extruder variant"
+presets = ["filament"]
+per = "filament_variant"
+steps = ["slice"]
+cli = false
+tooltip = "Filament's extruder variant."
+
+[filament_self_index]
+type = "[int]"
+default = [1]
+label = "Filament self index"
+per = "filament"
+steps = ["slice"]
+cli = false
+tooltip = "Filament self index."
+
+[toolchange_ordering]
+type = "enum:ToolChangeOrder"
+default = "default"
+label = "Toolchange ordering"
+category = "Advanced"
+mode = "advanced"
+presets = ["process"]
+steps = ["tools"]
+choices = [
+    ["default", "Default"],
+    ["cyclic", "Cyclic"],
+]
+tooltip = """
+Determines the order of tool changes on each layer.
+- Default: Starts with the last used extruder to minimize tool changes.
+- Cyclic: Uses a fixed tool sequence each layer. This sacrifices speed for better surface quality, as the extra \
+toolchanges allow layers more time to cool."""
+
+[toolchange_cyclic_order]
+type = "string"
+default = ""
+label = "Cyclic order"
+category = "Advanced"
+mode = "expert"
+presets = ["process"]
+steps = ["tools"]
+tooltip = """
+Custom filament sequence used by the cyclic toolchange ordering, as filament numbers separated by commas (e.g. \
+"3,2,1,4").
+Each layer prints its filaments following this sequence; filaments not listed are printed last, in ascending \
+order.
+Leave empty to cycle through the filaments in ascending order."""
+
+[toolchange_cyclic_first_layer]
+type = "bool"
+default = false
+label = "Apply cyclic order to first layer"
+category = "Advanced"
+mode = "expert"
+presets = ["process"]
+steps = ["tools"]
+tooltip = """
+Applies the cyclic toolchange order to the first layer as well.
+By default this is disabled, because the first layer is instead ordered for the best bed adhesion: filaments \
+that print small, fragile first-layer features are printed last, so the following tool changes and travel moves \
+are less likely to knock those weakly anchored parts loose. This first-layer order also honors a custom first \
+layer filament sequence when one is set. The cyclic order's benefit (extra tool changes give each layer more \
+time to cool) does not apply to the first layer, which is printed slowly and hot for adhesion.
+Enable this only if you need the exact same tool sequence on every layer, including the first, at the cost of \
+that adhesion optimization."""

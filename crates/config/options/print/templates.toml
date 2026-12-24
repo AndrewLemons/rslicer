@@ -1,0 +1,226 @@
+# Custom G-code templates and scripts.
+
+[group]
+preset = "printer"
+
+[before_layer_change_gcode]
+type = "string"
+default = ""
+label = "Before layer change G-code"
+mode = "advanced"
+steps = ["gcode"]
+multiline = true
+full_width = true
+height = 5
+tooltip = "This G-code is inserted at every layer change before the Z lift."
+
+[machine_end_gcode]
+type = "string"
+default = """
+M104 S0 ; turn off temperature
+G28 X0  ; home X axis
+M84     ; disable motors
+"""
+label = "End G-code"
+mode = "advanced"
+steps = ["gcode"]
+multiline = true
+full_width = true
+height = 12
+tooltip = "Add end G-code when finishing the entire print."
+
+[printing_by_object_gcode]
+type = "string"
+default = ""
+label = "Between Object G-code"
+mode = "advanced"
+steps = ["gcode"]
+multiline = true
+full_width = true
+height = 12
+tooltip = """
+Insert G-code between objects. This parameter will only come into effect when you print your models object by \
+object."""
+
+[filament_end_gcode]
+type = "[string]"
+default = [" "]
+label = "End G-code"
+mode = "advanced"
+presets = ["filament"]
+per = "filament"
+steps = ["gcode"]
+multiline = true
+full_width = true
+height = 120
+tooltip = "Add end G-code when finishing the printing of this filament."
+
+[layer_change_gcode]
+type = "string"
+default = ""
+label = "Layer change G-code"
+mode = "advanced"
+steps = ["gcode"]
+multiline = true
+full_width = true
+height = 5
+tooltip = "This G-code is inserted at every layer change after the Z lift."
+
+[time_lapse_gcode]
+type = "string"
+default = ""
+label = "Timelapse G-code"
+mode = "advanced"
+steps = ["gcode"]
+multiline = true
+full_width = true
+height = 5
+
+[wrapping_detection_gcode]
+type = "string"
+default = ""
+label = "Clumping detection G-code"
+mode = "advanced"
+steps = ["gcode"]
+multiline = true
+full_width = true
+height = 5
+
+[machine_pause_gcode]
+type = "string"
+default = ""
+label = "Pause G-code"
+mode = "advanced"
+steps = ["gcode"]
+multiline = true
+full_width = true
+height = 12
+tooltip = """
+This G-code will be used as a code for the pause print. Users can insert pause G-code in the G-code viewer."""
+
+[template_custom_gcode]
+type = "string"
+default = ""
+label = "Custom G-code"
+mode = "advanced"
+steps = ["gcode"]
+multiline = true
+full_width = true
+height = 12
+tooltip = "This G-code will be used as a custom code."
+
+[filename_format]
+type = "string"
+default = "{input_filename_base}_{filament_type[initial_tool]}_{print_time}.gcode"
+label = "Filename format"
+mode = "advanced"
+presets = ["process"]
+steps = ["gcode"]
+full_width = true
+tooltip = "Users can decide project file names when exporting."
+
+[post_process]
+type = "[string]"
+default = []
+label = "Post-processing Scripts"
+mode = "advanced"
+presets = ["process"]
+steps = ["gcode"]
+multiline = true
+full_width = true
+height = 6
+tooltip = """
+If you want to process the output G-code through custom scripts, just list their absolute paths here. Separate \
+multiple scripts with a semicolon. Scripts will be passed the absolute path to the G-code file as the first \
+argument, and they can access the Orca Slicer config settings by reading environment variables."""
+
+[process_change_extrusion_role_gcode]
+type = "string"
+default = ""
+label = "Change extrusion role G-code (process)"
+mode = "advanced"
+presets = ["process"]
+steps = ["gcode"]
+multiline = true
+full_width = true
+height = 5
+tooltip = """
+This G-code is inserted when the extrusion role is changed. It runs after the machine and filament extrusion \
+role G-code."""
+
+[file_start_gcode]
+type = "string"
+default = ""
+label = "File header G-code"
+mode = "advanced"
+steps = ["gcode"]
+multiline = true
+full_width = true
+height = 8
+tooltip = """
+G-code written at the very top of the output file, before any other content. Useful for adding metadata that \
+printer firmware reads from the first lines of the file (e.g. estimated print time, filament usage). Supports \
+placeholders like {print_time_total_sec}, {print_time_day}, {print_time_hour}, {print_time_minute}, \
+{print_time_sec} and {used_filament_length}."""
+
+[machine_start_gcode]
+type = "string"
+default = """
+G28 ; home all axes
+G1 Z5 F5000 ; lift nozzle
+"""
+label = "Start G-code"
+mode = "advanced"
+steps = ["gcode"]
+multiline = true
+full_width = true
+height = 12
+tooltip = "G-code added when starting a print."
+
+[filament_start_gcode]
+type = "[string]"
+default = [" "]
+label = "Start G-code"
+mode = "advanced"
+presets = ["filament"]
+per = "filament"
+steps = ["gcode"]
+multiline = true
+full_width = true
+height = 12
+tooltip = "G-code added when the printer starts using this filament"
+
+[change_filament_gcode]
+type = "string"
+default = ""
+label = "Change filament G-code"
+mode = "advanced"
+steps = ["gcode"]
+multiline = true
+full_width = true
+height = 5
+tooltip = "This G-code is inserted when filament is changed, including T commands to trigger tool change."
+
+[change_extrusion_role_gcode]
+type = "string"
+default = ""
+label = "Change extrusion role G-code"
+mode = "advanced"
+steps = ["gcode"]
+multiline = true
+full_width = true
+height = 5
+tooltip = "This G-code is inserted when the extrusion role is changed."
+
+[filament_change_extrusion_role_gcode]
+type = "[string]"
+default = [""]
+label = "Change extrusion role G-code (filament)"
+mode = "advanced"
+presets = ["filament"]
+per = "filament"
+steps = ["gcode"]
+multiline = true
+full_width = true
+height = 5
+tooltip = "This G-code is inserted when the extrusion role is changed for the active filament."

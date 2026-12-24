@@ -1,0 +1,329 @@
+# Bookkeeping of presets and projects; never read by the slicer.
+
+[group]
+preset = "project"
+
+[printer_technology]
+type = "enum:PrinterTechnology"
+default = "FFF"
+label = "Printer technology"
+presets = ["printer"]
+choices = ["FFF", "SLA"]
+
+[preset_names]
+type = "[string]"
+default = []
+label = "Printer preset names"
+mode = "advanced"
+tooltip = "Names of presets related to the physical printer."
+
+[preset_name]
+type = "string"
+default = ""
+
+[default_bed_type]
+type = "string"
+default = ""
+label = "Default bed type"
+mode = "advanced"
+presets = ["printer"]
+tooltip = "Default bed type for the printer (supports both numeric and string format)."
+
+[first_layer_sequence_choice]
+type = "enum:SequenceChoice"
+default = "Auto"
+label = "First layer filament sequence"
+category = "Quality"
+choices = ["Auto", "Customize"]
+
+[other_layers_sequence_choice]
+type = "enum:SequenceChoice"
+default = "Auto"
+label = "Other layers filament sequence"
+category = "Quality"
+choices = ["Auto", "Customize"]
+
+[brim_ears]
+type = "bool"
+default = false
+label = "Brim ears"
+category = "Support"
+mode = "advanced"
+tooltip = "Only draw brim over the sharp edges of the model."
+
+[compatible_printers]
+type = "[string]"
+default = []
+label = "Select printers"
+mode = "advanced"
+presets = ["process", "filament"]
+cli = false
+
+[upward_compatible_machine]
+type = "[string]"
+default = []
+label = "upward compatible machine"
+mode = "advanced"
+presets = ["printer"]
+cli = false
+
+[compatible_printers_condition]
+type = "string"
+default = ""
+label = "Condition"
+mode = "advanced"
+presets = ["process", "filament"]
+cli = false
+tooltip = """
+A Boolean expression using the configuration values of an active printer profile. If this expression evaluates \
+to true, this profile is considered compatible with the active printer profile."""
+
+[compatible_prints]
+type = "[string]"
+default = []
+label = "Select profiles"
+mode = "advanced"
+presets = ["filament"]
+cli = false
+
+[compatible_prints_condition]
+type = "string"
+default = ""
+label = "Condition"
+mode = "advanced"
+presets = ["filament"]
+cli = false
+tooltip = """
+A Boolean expression using the configuration values of an active print profile. If this expression evaluates to \
+true, this profile is considered compatible with the active print profile."""
+
+[compatible_machine_expression_group]
+type = "[string]"
+default = []
+cli = false
+
+[compatible_process_expression_group]
+type = "[string]"
+default = []
+cli = false
+
+[different_settings_to_system]
+type = "[string]"
+default = []
+cli = false
+
+[print_compatible_printers]
+type = "[string]"
+default = []
+cli = false
+
+[default_filament_profile]
+type = "[string]"
+default = []
+label = "Default filament profile"
+presets = ["printer"]
+per = "extruder"
+cli = false
+tooltip = "Default filament profile when switching to this machine profile."
+
+[default_print_profile]
+type = "string"
+default = ""
+label = "Default process profile"
+presets = ["printer"]
+cli = false
+tooltip = "Default process profile when switching to this machine profile."
+
+[extruder]
+type = "int"
+default = 0
+min = 0
+label = "Extruder"
+category = "Extruders"
+mode = "advanced"
+editor = "int_or_choice"
+
+[filament_multi_colour]
+type = "[string]"
+default = [""]
+per = "filament"
+
+[filament_colour_type]
+type = "[string]"
+default = ["1"]
+per = "filament"
+
+[pellet_flow_coefficient]
+type = "[float]"
+default = [0.4157]
+min = 0
+label = "Pellet flow coefficient"
+presets = ["filament"]
+per = "filament"
+tooltip = """
+Pellet flow coefficient is empirically derived and allows for volume calculation for pellet printers.
+
+Internally it is converted to filament_diameter. All other volume calculations remain the same.
+
+filament_diameter = sqrt( (4 * pellet_flow_coefficient) / PI )"""
+
+[filament_settings_id]
+type = "[string]"
+default = [""]
+per = "filament"
+
+[filament_dev_value_count]
+type = "[string]"
+default = []
+label = "Filament device value count"
+cli = false
+tooltip = "Filament device value count"
+
+[pellet_modded_printer]
+type = "bool"
+default = false
+label = "Pellet Modded Printer"
+presets = ["printer"]
+tooltip = "Enable this option if your printer uses pellets instead of filaments."
+
+[inherits]
+type = "string"
+default = ""
+label = "Inherits profile"
+presets = ["process", "filament", "printer"]
+full_width = true
+height = 5
+cli = false
+tooltip = "Name of parent profile."
+
+[inherits_group]
+type = "[string]"
+default = []
+cli = false
+
+[ironing_expansion]
+type = "float"
+default = 0
+min = -100
+max = 100
+label = "Ironing expansion"
+category = "Quality"
+unit = "mm"
+mode = "expert"
+presets = ["process"]
+tooltip = "Expand or contract the ironing area."
+
+[printer_variant]
+type = "string"
+default = ""
+label = "Printer variant"
+presets = ["printer"]
+cli = false
+
+[print_settings_id]
+type = "string"
+default = ""
+
+[printer_settings_id]
+type = "string"
+default = ""
+
+[default_nozzle_volume_type]
+type = "[enum:NozzleVolumeType]"
+default = ["Standard"]
+label = "Default Nozzle Volume Type."
+mode = "develop"
+presets = ["printer"]
+per = "extruder"
+choices = ["Standard", "High Flow", "Hybrid", "TPU High Flow", "E3D High Flow", "Extra High Flow"]
+tooltip = "Default Nozzle volume type for extruders in this printer."
+
+[extruder_variant_list]
+type = "[string]"
+default = ["Direct Drive Standard"]
+label = "Extruder variant list"
+presets = ["printer"]
+per = "extruder"
+cli = false
+tooltip = "Extruder variant list."
+
+[extruder_nozzle_count]
+type = "[int]"
+default = [1]
+label = "extruder nozzle count"
+mode = "develop"
+per = "extruder"
+tooltip = "extruder nozzle count"
+
+[extruder_nozzle_volume_type]
+type = "[enum:NozzleVolumeType]"
+default = ["Standard"]
+label = "Extruder nozzle volume type"
+mode = "develop"
+per = "extruder"
+choices = ["Standard", "High Flow", "TPU High Flow", "E3D High Flow", "Extra High Flow"]
+tooltip = "Nozzle volume type per physical nozzle of an extruder."
+
+[enable_filament_dynamic_map]
+type = "bool"
+default = false
+label = "Enable filament dynamic map"
+mode = "develop"
+tooltip = "Enable dynamic filament mapping during print."
+
+[has_filament_switcher]
+type = "bool"
+default = false
+label = "Has filament switcher"
+mode = "develop"
+tooltip = "Printer has a filament switcher hardware (e.g., AMS)."
+
+[deretract_speed_extruder_change]
+type = "[float?]"
+default = [0]
+label = "Deretraction speed (extruder change)"
+unit = "mm/s"
+mode = "develop"
+presets = ["printer"]
+tooltip = "Speed for reloading filament into the nozzle when switching extruder."
+
+[tree_support_with_infill]
+type = "bool"
+default = false
+label = "Tree support with infill"
+category = "Support"
+mode = "advanced"
+tooltip = "This setting specifies whether to add infill inside large hollows of tree support."
+
+[thumbnails_format]
+type = "enum:ThumbnailFormat"
+default = "PNG"
+label = "Format of G-code thumbnails"
+mode = "advanced"
+presets = ["printer"]
+choices = [
+    ["PNG", "PNG"],
+    ["JPG", "JPG"],
+    ["QOI", "QOI"],
+    ["BTT_TFT", "BTT TT"],
+    ["COLPIC", "ColPic"],
+]
+tooltip = """
+Format of G-code thumbnails: PNG for best quality, JPG for smallest size, QOI for low memory firmware."""
+
+[group_algo_with_time]
+type = "bool"
+default = false
+mode = "develop"
+presets = ["printer"]
+
+[handle_hotend_as_extruder]
+type = "bool"
+default = false
+mode = "develop"
+
+[filament_max_temperature_drop_when_ec]
+type = "[float]"
+default = [0]
+mode = "develop"
+per = "filament"

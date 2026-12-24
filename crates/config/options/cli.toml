@@ -1,0 +1,513 @@
+# Command-line options that are not print settings.
+
+[group]
+preset = "none"
+
+[export_3mf]
+kind = "action"
+type = "string"
+default = "output.3mf"
+label = "Export 3MF"
+cli_params = "filename.3mf"
+tooltip = "This exports the project as a 3MF file."
+
+[export_slicedata]
+kind = "action"
+type = "string"
+default = "cached_data"
+label = "Export slicing data"
+cli_params = "slicing_data_directory"
+tooltip = "Export slicing data to a folder"
+
+[load_slicedata]
+kind = "action"
+type = "[string]"
+default = "cached_data"
+label = "Load slicing data"
+cli_params = "slicing_data_directory"
+tooltip = "Load cached slicing data from directory."
+
+[export_stl]
+kind = "action"
+type = "bool"
+default = false
+label = "Export STL"
+tooltip = "Export the objects as single STL."
+
+[export_stls]
+kind = "action"
+type = "string"
+default = "stl_path"
+label = "Export multiple STLs"
+tooltip = "Export the objects as multiple STLs to directory."
+
+[slice]
+kind = "action"
+type = "int"
+default = 0
+label = "Slice"
+cli = "slice"
+cli_params = "option"
+tooltip = "Slice the plates: 0-all plates, i-plate i, others-invalid"
+
+[help]
+kind = "action"
+type = "bool"
+default = false
+label = "Help"
+cli = "help|h"
+tooltip = "This shows command help."
+
+[uptodate]
+kind = "action"
+type = "bool"
+default = false
+label = "UpToDate"
+cli = "uptodate"
+tooltip = "Update the config values of 3MF to latest."
+
+[load_defaultfila]
+kind = "action"
+type = "bool"
+default = false
+label = "Load default filaments"
+tooltip = "Load first filament as default for those not loaded."
+
+[min_save]
+kind = "action"
+type = "bool"
+default = false
+label = "Minimum save"
+tooltip = "Export 3MF with minimum size."
+
+[mtcpp]
+kind = "action"
+type = "int"
+default = 1000000
+label = "mtcpp"
+cli = "mtcpp"
+cli_params = "count"
+tooltip = "max triangle count per plate for slicing"
+
+[mstpp]
+kind = "action"
+type = "int"
+default = 300
+label = "mstpp"
+cli = "mstpp"
+cli_params = "time"
+tooltip = "max slicing time per plate in seconds"
+
+[no_check]
+kind = "action"
+type = "bool"
+default = false
+label = "No check"
+tooltip = "Do not run any validity checks, such as G-code path conflicts check."
+
+[strict]
+kind = "action"
+type = "bool"
+default = false
+label = "Strict mode"
+tooltip = """
+Exit non-zero when slicing raises a non-critical warning that is otherwise only logged, such as a model that \
+needs support while support is disabled. Use this in CI or scripted pipelines that should never ship a subtly \
+broken slice. Each such warning is also listed with a stable class in the `warnings` array of result.json, which \
+is written on Linux only. Cannot be combined with --no-check, which skips the support check."""
+
+[normative_check]
+kind = "action"
+type = "bool"
+default = true
+label = "Normative check"
+tooltip = "Check the normative items."
+
+[info]
+kind = "action"
+type = "bool"
+default = false
+label = "Output Model Info"
+tooltip = "This outputs the model’s information."
+
+[inspect_mesh]
+kind = "action"
+type = "bool"
+default = false
+label = "Inspect mesh (JSON to stdout)"
+tooltip = """
+Print a JSON summary of each loaded object to stdout, then exit: its bounding boxes and the convex hull faces it \
+can be laid on, with their normals, areas and centers. These are the faces the --ground-* options choose from. \
+Machine-readable alternative to --info."""
+
+[inspect_paint]
+kind = "action"
+type = "bool"
+default = false
+label = "Inspect paint (JSON to stdout)"
+tooltip = """
+Print a structured JSON summary of every painted layer (supports, seam, MMU color, fuzzy-skin) already stored on \
+the loaded model — per-state facet count, surface area, and mesh-local bounding box — then exit. \
+Machine-readable alternative to opening the paint gizmos in the GUI."""
+
+[export_settings]
+kind = "action"
+type = "string"
+default = "output.json"
+label = "Export Settings"
+cli_params = "settings.json"
+tooltip = "This exports settings to a file. Use - to write them to stdout."
+
+[pipe]
+kind = "action"
+type = "string"
+default = ""
+label = "Send progress to pipe"
+cli_params = "pipename"
+tooltip = "Send progress to pipe."
+
+[arrange]
+kind = "transform"
+type = "int"
+default = 0
+label = "Arrange Options"
+cli_params = "option"
+tooltip = "Arrange options: 0-disable, 1-enable, others-auto"
+
+[repetitions]
+kind = "transform"
+type = "int"
+default = 1
+label = "Repetition count"
+cli_params = "count"
+tooltip = "Repetition count of the whole model."
+
+[ensure_on_bed]
+kind = "transform"
+type = "bool"
+default = false
+label = "Ensure on bed"
+tooltip = "Lift the object above the bed when it is partially below. Disabled by default."
+
+[assemble]
+kind = "transform"
+type = "bool"
+default = false
+label = "Assemble"
+tooltip = """
+Arrange the supplied models in a plate and merge them in a single model in order to perform actions once."""
+
+[convert_unit]
+kind = "transform"
+type = "bool"
+default = false
+label = "Convert Unit"
+tooltip = "Convert the units of model."
+
+[orient]
+kind = "transform"
+type = "int"
+default = 0
+label = "Orient Options"
+tooltip = "Orient options: 0-disable, 1-enable, others-auto"
+
+[repair]
+kind = "transform"
+type = "bool"
+default = false
+label = "Repair"
+tooltip = """
+Repair the meshes of the models as Fix Model does: close holes and cracks, orient them outward and remove \
+self-intersections."""
+
+[rotate]
+kind = "transform"
+type = "float"
+default = 0
+label = "Rotate"
+unit = "°"
+tooltip = "Rotation angle around the Z axis in degrees."
+
+[rotate_x]
+kind = "transform"
+type = "float"
+default = 0
+label = "Rotate around X"
+unit = "°"
+tooltip = "Rotation angle around the X axis in degrees."
+
+[rotate_y]
+kind = "transform"
+type = "float"
+default = 0
+label = "Rotate around Y"
+unit = "°"
+tooltip = "Rotation angle around the Y axis in degrees."
+
+[ground_largest_face]
+kind = "transform"
+type = "bool"
+default = false
+label = "Ground largest face"
+tooltip = """
+Lay each object on the largest face of its convex hull and drop it onto the bed. Of equally large faces, the one \
+already facing down is kept. Objects without a face large enough to rest on are left as they are. Transforms \
+run in command-line order, so rotations given before this option are respected. --orient 1 runs after all \
+transforms and replaces the orientation."""
+
+[ground_face_normal]
+kind = "transform"
+type = "string"
+default = ""
+label = "Ground face by normal"
+cli_params = "NX,NY,NZ"
+tooltip = """
+Lay each object on the convex hull face whose outward normal is closest to the direction NX,NY,NZ and drop it \
+onto the bed. The direction is in object coordinates, which include the rotations given before this option and \
+match the plate axes unless the input file rotates the object. For example, 1,0,0 stands the object on its +X \
+side. --orient 1 runs after all transforms and replaces the orientation."""
+
+[ground_face_point]
+kind = "transform"
+type = "string"
+default = ""
+label = "Ground face at point"
+cli_params = "X,Y,Z"
+tooltip = """
+Lay each object on the convex hull face that contains the point X,Y,Z and drop it onto the bed. The point is in \
+object coordinates, which include the rotations given before this option; --inspect-mesh reports face centers in \
+them. Objects without such a face are left as they are, and the run fails if no object has one. --orient 1 runs \
+after all transforms and replaces the orientation."""
+
+[scale]
+kind = "transform"
+type = "float"
+default = 1
+label = "Scale"
+cli_params = "factor"
+tooltip = "Scale the model by a float factor."
+
+[load_settings]
+kind = "misc"
+type = "[string]"
+default = []
+label = "Load General Settings"
+cli_params = "\"setting1.json;setting2.json\""
+tooltip = "Load process/machine settings from the specified file."
+
+[load_filaments]
+kind = "misc"
+type = "[string]"
+default = []
+label = "Load Filament Settings"
+cli_params = "\"filament1.json;filament2.json;...\""
+tooltip = "Load filament settings from the specified file list."
+
+[skip_objects]
+kind = "misc"
+type = "[int]"
+default = []
+label = "Skip Objects"
+cli_params = "\"3,5,10,77\""
+tooltip = "Skip some objects in this print."
+
+[clone_objects]
+kind = "misc"
+type = "[int]"
+default = []
+label = "Clone Objects"
+cli_params = "\"1,3,1,10\""
+tooltip = "Clone objects in the load list."
+
+[uptodate_settings]
+kind = "misc"
+type = "[string]"
+default = []
+label = "Load uptodate process/machine settings when using uptodate"
+cli_params = "\"setting1.json;setting2.json\""
+tooltip = "load up-to-date process/machine settings from the specified file when using up-to-date"
+
+[uptodate_filaments]
+kind = "misc"
+type = "[string]"
+default = []
+label = "Load uptodate filament settings when using uptodate"
+cli_params = "\"filament1.json;filament2.json;...\""
+tooltip = "Load uptodate filament settings from the specified file when using uptodate."
+
+[downward_check]
+kind = "misc"
+type = "bool"
+default = false
+label = "Downward machines check"
+tooltip = "If enabled, check whether current machine downward compatible with the machines in the list."
+
+[downward_settings]
+kind = "misc"
+type = "[string]"
+default = []
+label = "Downward machines settings"
+cli_params = "\"machine1.json;machine2.json;...\""
+tooltip = "The machine settings list needs to do downward checking."
+
+[load_assemble_list]
+kind = "misc"
+type = "string"
+default = ""
+label = "Load assemble list"
+cli_params = "assemble_list.json"
+tooltip = "Load assemble object list from config file."
+
+[datadir]
+kind = "misc"
+type = "string"
+label = "Data directory"
+tooltip = """
+Load and store settings at the given directory. This is useful for maintaining different profiles or including \
+configurations from a network storage."""
+
+[outputdir]
+kind = "misc"
+type = "string"
+default = ""
+label = "Output directory"
+cli_params = "dir"
+tooltip = "This is the output directory for exported files."
+
+[export_statistics]
+kind = "misc"
+type = "bool"
+default = false
+label = "Export statistics"
+tooltip = """
+Write the statistics of each sliced plate as JSON, as plate_N.statistics.json next to its G-code in the output \
+directory and inside the 3MF of --export-3mf: print time, filament and feature totals, and the same per layer \
+and per object."""
+
+[debug]
+kind = "misc"
+type = "int"
+default = 1
+min = 0
+label = "Debug level"
+cli_params = "level"
+tooltip = """
+Sets debug logging level. 0:fatal, 1:error, 2:warning, 3:info, 4:debug, 5:trace
+"""
+
+[logfile]
+kind = "misc"
+type = "string"
+default = ""
+label = "Log file"
+cli_params = "file"
+tooltip = """
+Redirects debug logging to file.
+"""
+
+[enable_timelapse]
+kind = "misc"
+type = "bool"
+default = false
+label = "Enable timelapse for print"
+tooltip = "If enabled, this slicing will be considered using timelapse."
+
+[load_custom_gcodes]
+kind = "misc"
+type = "string"
+default = ""
+label = "Load custom G-code"
+cli_params = "custom_gcode_toolchange.json"
+tooltip = "Load custom G-code from json."
+
+[load_filament_ids]
+kind = "misc"
+type = "[int]"
+default = []
+label = "Load filament IDs"
+cli_params = "\"1,2,3,1\""
+tooltip = "Load filament IDs for each object."
+
+[allow_multicolor_oneplate]
+kind = "misc"
+type = "bool"
+default = true
+label = "Allow multiple colors on one plate"
+tooltip = "If enabled, Arrange will allow multiple colors on one plate."
+
+[allow_rotations]
+kind = "misc"
+type = "bool"
+default = false
+label = "Allow rotation when arranging"
+tooltip = "If enabled, Arrange will allow rotation when placing objects."
+
+[align_to_y_axis]
+kind = "misc"
+type = "bool"
+default = false
+label = "Align to Y axis when arranging"
+tooltip = """
+If enabled, Arrange will turn each object so its long side runs along the Y axis before placing it. When not \
+given, it is on for i3 printers and off for the others, as in the GUI."""
+
+[avoid_extrusion_cali_region]
+kind = "misc"
+type = "bool"
+default = false
+label = "Avoid extrusion calibrate region when arranging"
+tooltip = "If enabled, Arrange will avoid extrusion calibrate region when placing objects."
+
+[skip_modified_gcodes]
+kind = "misc"
+type = "bool"
+default = false
+label = "Skip modified G-code in 3MF"
+tooltip = "Skip the modified G-code in 3MF from printer or filament presets."
+
+[makerlab_name]
+kind = "misc"
+type = "string"
+default = ""
+label = "MakerLab name"
+cli_params = "name"
+tooltip = "MakerLab name to generate this 3MF."
+
+[makerlab_version]
+kind = "misc"
+type = "string"
+default = ""
+label = "MakerLab version"
+cli_params = "version"
+tooltip = "MakerLab version to generate this 3MF."
+
+[metadata_name]
+kind = "misc"
+type = "[string]"
+default = []
+label = "Metadata name list"
+cli_params = "\"name1;name2;...\""
+tooltip = "Metadata name list added into 3MF."
+
+[metadata_value]
+kind = "misc"
+type = "[string]"
+default = []
+label = "Metadata value list"
+cli_params = "\"value1;value2;...\""
+tooltip = "Metadata value list added into 3MF."
+
+[allow_newer_file]
+kind = "misc"
+type = "bool"
+default = false
+label = "Allow 3MF with newer version to be sliced"
+tooltip = "Allow 3MF with newer version to be sliced."
+
+[allow_mix_temp]
+kind = "misc"
+type = "bool"
+default = false
+label = "Allow filaments with high/low temperature to be printed together"
+tooltip = "Allow filaments with high/low temperature to be printed together."
+

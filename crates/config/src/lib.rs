@@ -1,1 +1,60 @@
-//! Typed print/printer/filament settings, serialization and G-code placeholder language
+//! Every setting of the slicer: what it means, what values it takes, and how it is read, written and combined.
+//!
+//! # The option table
+//!
+//! `options/**/*.toml` defines each option once: type, default, limits, texts for the interface, the presets that store
+//! it, and the slicing [`Step`]s that read it. The build script compiles the files into
+//!
+//! * [`OptionDef`]s, for code that handles options generically (interface, files, command line);
+//! * [`keys`], constants that pair an option with the Rust type of its value;
+//! * [`RegionConfig`], [`ObjectConfig`] and [`PrintConfig`], plain structs for the slicing engine.
+//!
+//! Data files keep the definitions readable and editable without Rust, and generated code compiles faster than a macro
+//! over 800 options would.
+//!
+//! # Three ways to hold settings
+//!
+//! | | |
+//! |-|-|
+//! | [`DynamicConfig`] | sparse and generic: presets, overrides, files, the interface |
+//! | [`Layers`] | a view of several configs where the first that has an option wins, for inheritance |
+//! | [`RegionConfig`] and friends | typed and complete: what the engine reads |
+//!
+//! ```
+//! use rslicer_config::{DynamicConfig, Lookup, RegionConfig, Settings, Step, keys};
+//!
+//! let mut overrides = DynamicConfig::new();
+//! overrides.set(keys::WALL_LOOPS, 4);
+//! overrides.set_text(keys::SPARSE_INFILL_DENSITY.id, "20%").unwrap();
+//!
+//! let old = RegionConfig::default();
+//! let new = RegionConfig::from_lookup(&overrides);
+//! assert_eq!(new.walls.wall_loops, 4);
+//! assert!(new.changed_steps(&old).contains(Step::Walls));
+//! assert!(!new.changed_steps(&old).contains(Step::Slice));
+//! ```
+
+mod dynamic;
+pub mod enums;
+mod option;
+mod settings;
+mod steps;
+pub mod text;
+mod value;
+
+pub use dynamic::{Defaults, DynamicConfig, Layers, Lookup, SetError};
+pub use option::{Choice, Editor, Key, Kind, Mode, OptionDef, OptionId, Per, Presets, Scope};
+pub use settings::{Derived, Field, Group, Groups, Settings};
+pub use steps::{Step, Steps};
+pub use value::{
+    ConfigEnum, DVec2, Element, EnumInfo, EnumValue, FloatOrPercent, List, Percent, Setting, Source, Value,
+};
+
+/// A typed constant for every option.
+pub mod keys {
+    use crate::option::Key;
+
+    include!(concat!(env!("OUT_DIR"), "/keys.rs"));
+}
+
+include!(concat!(env!("OUT_DIR"), "/configs.rs"));

@@ -1,0 +1,163 @@
+# Independent X extruders (IDEX, IQEX).
+
+[group]
+preset = "printer"
+
+[is_imex]
+type = "bool"
+default = false
+label = "IDEX/IQEX Printer"
+mode = "advanced"
+steps = ["slice"]
+tooltip = """
+Enable parallel printing for printers with multiple independent carriages (IDEX, IQEX, and similar)."""
+
+[imex_firmware_managed_zones]
+type = "bool"
+default = false
+label = "Firmware-managed zones"
+mode = "advanced"
+steps = ["gcode"]
+tooltip = """
+When enabled, the slicer emits G-code with the primary zone's contents centered on bed origin (0,0). The printer \
+firmware is responsible for placing copies/mirrors at each physical zone position. Enable only on printers \
+whose firmware applies its own zone offsets in copy/mirror mode (e.g. RepRapFirmware IDEX duplication mode). Has \
+no effect in Primary mode."""
+
+[imex_gantry_count]
+type = "int"
+default = 1
+min = 1
+max = 2
+label = "Gantry Count"
+mode = "advanced"
+steps = ["slice"]
+tooltip = """
+Number of independent Y-axis gantries. 1 for IDEX/single-rail IQEX. 2 for dual-gantry systems (divides bed into \
+rows)."""
+
+[imex_tools_per_gantry]
+type = "int"
+default = 2
+min = 1
+max = 4
+label = "Tools per Gantry"
+mode = "advanced"
+steps = ["slice"]
+tooltip = "Number of independent toolheads per gantry along X. 2 for IDEX-style."
+
+[imex_tool_layout]
+type = "enum:ImexToolLayout"
+default = "front-left"
+label = "Tool 1 Position"
+mode = "advanced"
+steps = ["slice"]
+choices = [
+    ["front-left", "Front-left"],
+    ["front-right", "Front-right"],
+    ["rear-left", "Rear-left"],
+    ["rear-right", "Rear-right"],
+]
+tooltip = """
+Physical position on the bed where tool T1 is located. Determines how tool indices map to bed zones. For \
+single-gantry setups (IDEX) only left/right matters; for dual-gantry setups (IQEX) all four corners are \
+selectable (front = lower Y / near the operator, rear = higher Y / back of machine)."""
+
+[imex_nozzle_clearance_x]
+type = "float"
+default = 30
+min = 0
+label = "Nozzle Clearance X"
+unit = "mm"
+mode = "advanced"
+steps = ["slice"]
+tooltip = """
+Distance (mm) from the nozzle to the collision-side carriage edge in X. Used to calculate the width of the \
+collision exclusion strip at each X boundary."""
+
+[imex_nozzle_clearance_y]
+type = "float"
+default = 30
+min = 0
+label = "Nozzle Clearance Y"
+unit = "mm"
+mode = "advanced"
+steps = ["slice"]
+tooltip = """
+Distance (mm) from the nozzle to the collision-side carriage edge in Y. Used to calculate the width of the \
+collision exclusion strip at each Y boundary."""
+
+[imex_carriage_margin]
+type = "float"
+default = 0
+min = 0
+max = 200
+label = "Safety Margin"
+unit = "mm"
+mode = "advanced"
+steps = []
+tooltip = """
+Non-blocking advisory clearance strip (mm) drawn inside the primary zone at each carriage boundary. Parts placed \
+within this strip will still slice; it is a visual reminder to leave extra clearance near the zone edge."""
+
+[imex_viz_theme]
+type = "enum:ImexTheme"
+default = "standard"
+label = "Visualization Theme"
+mode = "advanced"
+steps = []
+choices = [
+    ["standard", "Standard"],
+    ["deuteranopia", "Deuteranopia / Protanopia (red-green)"],
+    ["tritanopia", "Tritanopia (blue-yellow)"],
+    ["high_contrast", "High Contrast"],
+]
+tooltip = "Color theme for IDEX/IQEX bed zone visualization. Choose a colorblind-friendly theme if needed."
+
+[imex_parallel_mode]
+type = "string"
+default = "primary"
+label = "IDEX/IQEX Print Mode"
+mode = "advanced"
+presets = ["process"]
+steps = ["slice"]
+tooltip = """
+Name of the active IDEX/IQEX parallel print mode, or "primary" for single-carriage printing. Requires IDEX/IQEX \
+Printer enabled in the Printer preset (Printer → Multimaterial → IDEX/IQEX Configuration)."""
+
+[imex_head_filament_map]
+type = "string"
+default = ""
+label = "IDEX/IQEX head filament map"
+mode = "develop"
+presets = ["process"]
+steps = ["slice"]
+tooltip = """
+Per-plate override mapping physical heads to filament slots (1-based). Empty means each head uses the first \
+filament that the printer's physical extruder map routes to it."""
+
+[imex_mode_names]
+type = "[string]"
+default = []
+label = "IDEX/IQEX Mode Names"
+mode = "advanced"
+steps = ["gcode"]
+tooltip = "Display names for each user-defined IDEX/IQEX parallel print mode."
+
+[imex_mode_active_tools]
+type = "[string]"
+default = []
+label = "IDEX/IQEX Mode Active Tools"
+mode = "advanced"
+steps = ["slice"]
+tooltip = """
+Tool role assignments for each mode. Format: "idx:P,idx:C,idx:M" where P=Primary, C=Copy, M=Mirror (e.g. \
+"0:P,1:C,2:M,3:M"). Managed by the IDEX/IQEX Modes editor in the Printer preset."""
+
+[imex_mode_gcodes]
+type = "[string]"
+default = []
+label = "IDEX/IQEX Mode G-codes"
+mode = "advanced"
+steps = ["gcode"]
+tooltip = "G-code or macro call to inject at print start for each mode."

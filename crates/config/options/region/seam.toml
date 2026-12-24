@@ -1,0 +1,250 @@
+# Seam placement and scarf joints, and how the nozzle leaves a loop.
+
+[group]
+preset = "process"
+
+[seam_gap]
+type = "float_or_percent"
+default = "10%"
+min = 0
+label = "Seam gap"
+category = "Quality"
+unit = "mm or %"
+mode = "advanced"
+steps = ["walls"]
+tooltip = """
+In order to reduce the visibility of the seam in a closed loop extrusion, the loop is interrupted and shortened \
+by a specified amount.
+This amount can be specified in millimeters or as a percentage of the nozzle diameter. The default value for \
+this parameter is 10%."""
+
+[seam_slope_type]
+type = "enum:ScarfSeam"
+default = "none"
+label = "Scarf joint seam (beta)"
+category = "Quality"
+mode = "advanced"
+steps = ["gcode"]
+choices = [
+    ["none", "None"],
+    ["external", "Contour"],
+    ["all", "Contour and hole"],
+]
+tooltip = "Use scarf joint to minimize seam visibility and increase seam strength."
+
+[seam_slope_conditional]
+type = "bool"
+default = false
+label = "Conditional scarf joint"
+category = "Quality"
+mode = "advanced"
+steps = ["gcode"]
+tooltip = """
+Apply scarf joints only to smooth perimeters where traditional seams do not conceal the seams at sharp corners \
+effectively."""
+
+[scarf_angle_threshold]
+type = "int"
+default = 155
+min = 0
+max = 180
+label = "Conditional angle threshold"
+category = "Quality"
+unit = "°"
+mode = "advanced"
+steps = ["gcode"]
+tooltip = """
+This option sets the threshold angle for applying a conditional scarf joint seam.
+If the maximum angle within the perimeter loop exceeds this value (indicating the absence of sharp corners), a \
+scarf joint seam will be used. The default value is 155°."""
+
+[scarf_overhang_threshold]
+type = "percent"
+default = "40%"
+min = 0
+label = "Conditional overhang threshold"
+category = "Quality"
+unit = "%"
+mode = "advanced"
+steps = ["gcode"]
+tooltip = """
+This option determines the overhang threshold for the application of scarf joint seams. If the unsupported \
+portion of the perimeter is less than this threshold, scarf joint seams will be applied. The default threshold \
+is set at 40% of the external wall's width. Due to performance considerations, the degree of overhang is \
+estimated."""
+
+[scarf_joint_speed]
+type = "float_or_percent"
+default = "100%"
+min = 1
+label = "Scarf joint speed"
+category = "Quality"
+unit = "mm/s or %"
+mode = "advanced"
+steps = ["gcode"]
+tooltip = """
+This option sets the printing speed for scarf joints. It is recommended to print scarf joints at a slow speed \
+(less than 100 mm/s). It's also advisable to enable 'Extrusion rate smoothing' if the set speed varies \
+significantly from the speed of the outer or inner walls.
+
+If the speed specified here is higher than the speed of the outer or inner walls, the printer will default to \
+the slower of the two speeds. When specified as a percentage (e.g., 80%), the speed is calculated based on the \
+respective outer or inner wall speed. The default value is set to 100%."""
+
+[scarf_joint_flow_ratio]
+type = "float"
+default = 1
+min = 0
+max = 2
+label = "Scarf joint flow ratio"
+category = "Quality"
+mode = "expert"
+steps = ["gcode"]
+tooltip = "This factor affects the amount of material for scarf joints."
+
+[seam_slope_start_height]
+type = "float_or_percent"
+default = "0"
+min = 0
+ratio_over = "layer_height"
+label = "Scarf start height"
+category = "Quality"
+unit = "mm or %"
+mode = "advanced"
+steps = ["gcode"]
+tooltip = """
+Start height of the scarf.
+This amount can be specified in millimeters or as a percentage of the current layer height. The default value \
+for this parameter is 0."""
+
+[seam_slope_entire_loop]
+type = "bool"
+default = false
+label = "Scarf around entire wall"
+category = "Quality"
+mode = "advanced"
+steps = ["gcode"]
+tooltip = "The scarf extends to the entire length of the wall."
+
+[seam_slope_min_length]
+type = "float"
+default = 20
+min = 0
+label = "Scarf length"
+category = "Quality"
+unit = "mm"
+mode = "advanced"
+steps = ["gcode"]
+tooltip = "Length of the scarf. Setting this parameter to zero effectively disables the scarf."
+
+[seam_slope_steps]
+type = "int"
+default = 10
+min = 1
+label = "Scarf steps"
+category = "Quality"
+mode = "advanced"
+steps = ["gcode"]
+tooltip = "Minimum number of segments of each scarf."
+
+[seam_slope_inner_walls]
+type = "bool"
+default = false
+label = "Scarf joint for inner walls"
+category = "Quality"
+mode = "advanced"
+steps = ["gcode"]
+tooltip = "Use scarf joint for inner walls as well."
+
+[role_based_wipe_speed]
+type = "bool"
+default = true
+label = "Role based wipe speed"
+category = "Speed"
+mode = "advanced"
+steps = ["walls"]
+tooltip = """
+The wipe speed is determined by the speed of the current extrusion role. e.g. if a wipe action is executed \
+immediately following an outer wall extrusion, the speed of the outer wall extrusion will be utilized for the \
+wipe action."""
+
+[wipe_on_loops]
+type = "bool"
+default = false
+label = "Wipe on loops"
+category = "Quality"
+mode = "advanced"
+steps = ["walls"]
+tooltip = """
+To minimize the visibility of the seam in a closed loop extrusion, a small inward movement is executed before \
+the extruder leaves the loop."""
+
+[wipe_inward]
+type = "bool"
+default = false
+label = "Wipe inward"
+category = "Quality"
+mode = "expert"
+steps = ["gcode"]
+tooltip = """
+Applies only to external walls, including hole boundaries. Moves the hot nozzle toward the inner walls during \
+wiping to reduce reheating of freshly printed plastic and seam marks.
+
+Especially useful at layer heights below 0.1 mm, where wipe marks are more visible.
+
+Uses the regular wipe where the outer wall has no adjacent inner wall, such as in single-wall areas, or if no \
+supported inward path can be found, for example at tight corners or seam gaps."""
+
+[wipe_inward_distance]
+type = "float_or_percent"
+default = "50%"
+min = 0
+max = 100
+percent_above = 2
+ratio_over = "outer_wall_line_width"
+label = "Wipe inward distance"
+category = "Quality"
+unit = "mm or %"
+mode = "expert"
+steps = ["gcode"]
+tooltip = """
+The distance the wipe path is shifted away from the external perimeter, specified in millimeters or as a \
+percentage of the actual outer-wall extrusion width.
+
+For example, 50% shifts the path by half of the outer-wall width. The effective offset is limited by both the \
+actual outer-wall width and the available spacing to the adjacent wall, so values above 100% or an equivalent \
+absolute distance have no additional effect. Set to 0 to disable the offset.
+
+With Outer/Inner or Inner/Outer/Inner wall order, the offset is limited to 50% of the actual outer-wall width \
+because the adjacent inner wall is printed after the outer wall. This also applies to equivalent distances \
+specified in millimeters."""
+
+[wipe_before_external_loop]
+type = "bool"
+default = false
+label = "Wipe before external loop"
+category = "Quality"
+mode = "advanced"
+steps = ["gcode"]
+tooltip = """
+To minimize visibility of potential overextrusion at the start of an external perimeter when printing with \
+Outer/Inner or Inner/Outer/Inner wall print order, the de-retraction is performed slightly on the inside from \
+the start of the external perimeter. That way any potential over extrusion is hidden from the outside surface.
+
+This is useful when printing with Outer/Inner or Inner/Outer/Inner wall print order as in these modes it is more \
+likely an external perimeter is printed immediately after a de-retraction move."""
+
+[wipe_speed]
+type = "float_or_percent"
+default = "80%"
+min = 0
+ratio_over = "travel_speed"
+label = "Wipe speed"
+category = "Speed"
+unit = "mm/s or %"
+mode = "advanced"
+steps = ["walls"]
+tooltip = """
+The wipe speed is determined by the speed setting specified in this configuration. If the value is expressed as \
+a percentage (e.g. 80%), it will be calculated based on the travel speed setting above. The default value for \
+this parameter is 80%."""

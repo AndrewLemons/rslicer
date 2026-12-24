@@ -1,0 +1,368 @@
+# Material properties.
+
+[group]
+preset = "filament"
+
+[filament_flow_ratio]
+type = "[float?]"
+default = [1]
+min = 0
+max = 2
+label = "Flow ratio"
+mode = "advanced"
+per = "filament_variant"
+steps = ["gcode"]
+tooltip = """
+The material may have volumetric change after switching between molten and crystalline states. This setting \
+changes all extrusion flow of this filament in G-code proportionally. The recommended value range is between \
+0.95 and 1.05. You may be able to tune this value to get a nice flat surface if there is slight overflow or \
+underflow."""
+
+[enable_pressure_advance]
+type = "[bool]"
+default = [false]
+label = "Enable pressure advance"
+per = "filament_variant"
+steps = ["gcode"]
+tooltip = "Enable pressure advance, auto calibration result will be overwritten once enabled."
+
+[pressure_advance]
+type = "[float]"
+default = [0.02]
+max = 2
+label = "Pressure advance"
+mode = "advanced"
+per = "filament_variant"
+steps = ["gcode"]
+tooltip = "Pressure advance (Klipper) AKA Linear advance factor (Marlin)."
+
+[adaptive_pressure_advance]
+type = "[bool]"
+default = [false]
+label = "Enable adaptive pressure advance (beta)"
+mode = "advanced"
+per = "filament_variant"
+steps = ["gcode"]
+tooltip = """
+With increasing print speeds (and hence increasing volumetric flow through the nozzle) and increasing \
+accelerations, it has been observed that the effective PA value typically decreases. This means that a single PA \
+value is not always 100% optimal for all features and a compromise value is usually used that does not cause \
+too much bulging on features with lower flow speed and accelerations while also not causing gaps on faster \
+features.
+
+This feature aims to address this limitation by modeling the response of your printer's extrusion system \
+depending on the volumetric flow speed and acceleration it is printing at. Internally, it generates a fitted \
+model that can extrapolate the needed pressure advance for any given volumetric flow speed and acceleration, \
+which is then emitted to the printer depending on the current print conditions.
+
+When enabled, the pressure advance value above is overridden. However, a reasonable default value above is \
+strongly recommended to act as a fallback and for when tool changing.
+
+"""
+
+[adaptive_pressure_advance_model]
+type = "[string]"
+default = ["0,0,0\n0,0,0"]
+label = "Adaptive pressure advance measurements (beta)"
+mode = "advanced"
+per = "filament_variant"
+steps = ["gcode"]
+multiline = true
+full_width = true
+height = 15
+tooltip = """
+Add sets of pressure advance (PA) values, the volumetric flow speeds and accelerations they were measured at, \
+separated by a comma. One set of values per line. For example
+0.04,3.96,3000
+0.033,3.96,10000
+0.029,7.91,3000
+0.026,7.91,10000
+
+How to calibrate:
+1. Run the pressure advance test for at least 3 speeds per acceleration value. It is recommended that the test \
+is run for at least the speed of the external perimeters, the speed of the internal perimeters and the fastest \
+feature print speed in your profile (usually its the sparse or solid infill). Then run them for the same speeds \
+for the slowest and fastest print accelerations, and no faster than the recommended maximum acceleration as \
+given by the Klipper input shaper
+2. Take note of the optimal PA value for each volumetric flow speed and acceleration. You can find the flow \
+number by selecting flow from the color scheme drop down and move the horizontal slider over the PA pattern \
+lines. The number should be visible at the bottom of the page. The ideal PA value should be decreasing the \
+higher the volumetric flow is. If it is not, confirm that your extruder is functioning correctly. The slower and \
+with less acceleration you print, the larger the range of acceptable PA values. If no difference is visible, \
+use the PA value from the faster test
+3. Enter the triplets of PA values, Flow and Accelerations in the text box here and save your filament profile."""
+
+[adaptive_pressure_advance_overhangs]
+type = "[bool]"
+default = [false]
+label = "Enable adaptive pressure advance within features (beta)"
+mode = "advanced"
+per = "filament_variant"
+steps = ["gcode"]
+tooltip = """
+Enable adaptive PA whenever there are flow changes in a feature, such as line width changes in a corner or \
+overhangs.
+
+Not compatible with Prusa printers as they pause to process PA changes, which causes delays and defects.
+
+This is an experimental option, as if the PA profile is not set accurately, it will cause uniformity issues."""
+
+[adaptive_pressure_advance_bridges]
+type = "[float]"
+default = [0]
+max = 2
+label = "Static pressure advance for bridges"
+mode = "advanced"
+per = "filament_variant"
+steps = ["gcode"]
+tooltip = """
+Static pressure advance value for bridges. Set to 0 to apply the same pressure advance as equivalent walls \
+(using adaptive settings if enabled).
+
+A lower PA value when printing bridges helps reduce the appearance of slight under-extrusion immediately after \
+bridges. This is caused by the pressure drop in the nozzle when printing in the air and a lower PA helps \
+counteract this."""
+
+[default_filament_colour]
+type = "[string]"
+default = [""]
+label = "Default color"
+mode = "advanced"
+per = "filament"
+steps = ["gcode"]
+editor = "color"
+tooltip = """
+Default filament color.
+Right click to reset value to system default."""
+
+[filament_colour]
+type = "[string]"
+default = ["#F2754E"]
+label = "Color"
+mode = "advanced"
+per = "filament"
+steps = ["gcode"]
+editor = "color"
+tooltip = "Only used as a visual help on UI."
+
+[filament_notes]
+type = "[string]"
+default = [""]
+label = "Filament notes"
+mode = "advanced"
+per = "filament"
+steps = ["gcode"]
+multiline = true
+full_width = true
+height = 13
+tooltip = "You can put your notes regarding the filament here."
+
+[required_nozzle_HRC]
+type = "[int]"
+default = [0]
+min = 0
+max = 500
+label = "Required nozzle HRC"
+mode = "develop"
+per = "filament"
+steps = ["gcode"]
+tooltip = """
+Minimum HRC of nozzle required to print the filament. A value of 0 means no checking of the nozzle's HRC."""
+
+[filament_max_volumetric_speed]
+type = "[float]"
+default = [2]
+min = 0
+label = "Max volumetric speed"
+unit = "mm³/s"
+mode = "advanced"
+per = "filament_variant"
+steps = ["tools"]
+tooltip = """
+This setting is the volume of filament that can be melted and extruded per second. Printing speed is limited by \
+max volumetric speed, in case of too high and unreasonable speed setting. This value cannot be zero."""
+
+[filament_diameter]
+type = "[float]"
+default = [1.75]
+min = 0
+label = "Diameter"
+unit = "mm"
+per = "filament"
+steps = ["gcode"]
+tooltip = """
+Filament diameter is used to calculate extrusion variables in G-code, so it is important that this is accurate \
+and precise."""
+
+[filament_adaptive_volumetric_speed]
+type = "[bool?]"
+default = [false]
+label = "Adaptive volumetric speed"
+mode = "develop"
+per = "filament_variant"
+steps = ["tools"]
+tooltip = """
+When enabled, the extrusion flow is limited by the smaller of the fitted value (calculated from line width and \
+layer height) and the user-defined maximum flow. When disabled, only the user-defined maximum flow is applied.
+
+Note: Experimental and incomplete feature imported from BBS. Functional for some profiles that already have the \
+variable saved."""
+
+[volumetric_speed_coefficients]
+type = "[string]"
+default = [""]
+label = "Max volumetric speed multinomial coefficients"
+per = "filament_variant"
+steps = ["gcode"]
+
+[filament_shrink]
+type = "[percent]"
+default = ["100%"]
+min = 50
+max = 150
+label = "Shrinkage (XY)"
+unit = "%"
+mode = "advanced"
+per = "filament"
+steps = ["slice"]
+tooltip = """
+Enter the shrinkage percentage that the filament will get after cooling (94% if you measure 94mm instead of \
+100mm). The part will be scaled in XY to compensate. For multi-material prints, ensure filament shrinkage \
+matches across all used filaments.
+Be sure to allow enough space between objects, as this compensation is done after the checks."""
+
+[filament_shrinkage_compensation_z]
+type = "[percent]"
+default = ["100%"]
+min = 50
+max = 150
+label = "Shrinkage (Z)"
+unit = "%"
+mode = "advanced"
+per = "filament"
+steps = ["slice"]
+tooltip = """
+Enter the shrinkage percentage that the filament will get after cooling (94% if you measure 94mm instead of \
+100mm). The part will be scaled in Z to compensate."""
+
+[filament_adhesiveness_category]
+type = "[int]"
+default = [0]
+min = 0
+label = "Adhesiveness Category"
+mode = "develop"
+per = "filament"
+steps = ["tools"]
+tooltip = "Filament category."
+
+[filament_density]
+type = "[float]"
+default = [0]
+min = 0
+label = "Density"
+unit = "g/cm³"
+mode = "advanced"
+per = "filament"
+steps = ["gcode"]
+tooltip = "Filament density, for statistical purposes only."
+
+[filament_type]
+type = "[string]"
+default = ["PLA"]
+label = "Type"
+per = "filament"
+steps = ["tools"]
+choices = [
+    "ABS", "ABS-CF", "ABS-GF", "ASA", "ASA-CF", "ASA-GF", "ASA-AERO", "BVOH", "CoPE", "EVA", "FLEX", "HIPS",
+    "PA", "PA-CF", "PA-GF", "PA6", "PA6-CF", "PA6-GF", "PA11", "PA11-CF", "PA11-GF", "PA12", "PA12-CF",
+    "PA12-GF", "PAHT", "PAHT-CF", "PAHT-GF", "PC", "PC-ABS", "PC-CF", "PC-PBT", "PCL", "PCTG", "PE", "PE-CF",
+    "PE-GF", "PEI-1010", "PEI-1010-CF", "PEI-1010-GF", "PEI-9085", "PEI-9085-CF", "PEI-9085-GF", "PEEK",
+    "PEEK-CF", "PEEK-GF", "PEKK", "PEKK-CF", "PES", "PET", "PET-CF", "PET-GF", "PETG", "PETG-CF", "PETG-GF",
+    "PHA", "PI", "PLA", "PLA-AERO", "PLA-CF", "POM", "PP", "PP-CF", "PP-GF", "PPA-CF", "PPA-GF", "PPS",
+    "PPS-CF", "PPSU", "PSU", "PVA", "PVB", "PVDF", "SBS", "TPI", "TPS", "TPU",
+]
+editor = "number_or_choice"
+tooltip = "Filament material type"
+
+[filament_soluble]
+type = "[bool]"
+default = [false]
+label = "Soluble material"
+mode = "advanced"
+per = "filament"
+steps = ["support"]
+tooltip = "Soluble material is commonly used to print supports and support interfaces."
+
+[filament_is_support]
+type = "[bool]"
+default = [false]
+label = "Support material"
+mode = "advanced"
+per = "filament"
+steps = ["support"]
+tooltip = "Support material is commonly used to print supports and support interfaces."
+
+[filament_cost]
+type = "[float]"
+default = [0]
+min = 0
+label = "Price"
+unit = "money/kg"
+mode = "advanced"
+per = "filament"
+steps = ["gcode"]
+tooltip = "Filament price, for statistical purposes only."
+
+[filament_ids]
+type = "[string]"
+default = []
+presets = ["project"]
+per = "filament"
+steps = ["gcode"]
+cli = false
+
+[filament_vendor]
+type = "[string]"
+default = ["(Undefined)"]
+label = "Vendor"
+mode = "advanced"
+per = "filament"
+steps = ["gcode"]
+cli = false
+tooltip = "Vendor of filament. For show only."
+
+[filament_dev_ams_drying_ams_limitations]
+type = "[string]"
+default = [""]
+per = "filament"
+steps = []
+
+[filament_dev_ams_drying_temperature]
+type = "[float]"
+default = [0]
+per = "filament"
+steps = []
+
+[filament_dev_ams_drying_time]
+type = "[float]"
+default = [0]
+per = "filament"
+steps = []
+
+[filament_dev_ams_drying_heat_distortion_temperature]
+type = "[float]"
+default = [0]
+per = "filament"
+steps = []
+
+[filament_dev_drying_softening_temperature]
+type = "[float]"
+default = [0]
+per = "filament"
+steps = []
+
+[filament_dev_drying_cooling_temperature]
+type = "[float]"
+default = [0]
+per = "filament"
+steps = []
