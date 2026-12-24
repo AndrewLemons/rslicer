@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use rslicer_config::DynamicConfig;
+use rslicer_config::{DynamicConfig, Lookup, color::parse_color, keys};
 use rslicer_model::{Color, Document, Profile, Setup, Shared, Snapshot};
 use rslicer_presets::{Choice, Preset, Selection};
 
@@ -83,8 +83,18 @@ impl Project {
     }
 
     pub fn add_filament(&mut self, filament: Choice) {
-        let color = FILAMENT_COLORS[self.presets.filaments.len() % FILAMENT_COLORS.len()];
+        let color = first_color(self.presets.filaments.len(), &filament.preset);
         self.presets.add_filament_with_color(filament, &hex(color));
+        self.sync();
+    }
+
+    /// Another preset for a slot. A colour that nobody chose follows the preset.
+    pub fn choose_filament(&mut self, slot: usize, filament: Choice) {
+        let Some(old) = self.presets.filaments.get(slot) else { return };
+        if self.color(slot) == first_color(slot, &old.preset) {
+            self.presets.set_color(slot, &hex(first_color(slot, &filament.preset)));
+        }
+        self.presets.filaments[slot] = filament;
         self.sync();
     }
 
@@ -106,6 +116,15 @@ impl Project {
     pub fn color(&self, slot: usize) -> [u8; 3] {
         let Color([r, g, b, _]) = self.document.setup.color(slot).unwrap_or(Color::rgb(128, 128, 128));
         [r, g, b]
+    }
+}
+
+/// The colour a slot starts with: that of the filament, if its preset says so.
+pub fn first_color(slot: usize, preset: &Preset) -> [u8; 3] {
+    let colors = preset.config.get_or_default(keys::DEFAULT_FILAMENT_COLOUR);
+    match colors.first().filter(|color| !color.is_empty()) {
+        Some(color) => parse_color(color),
+        None => FILAMENT_COLORS[slot % FILAMENT_COLORS.len()],
     }
 }
 
@@ -162,5 +181,22 @@ pub(crate) mod tests {
         project.set_color(0, [1, 2, 3]);
         assert_eq!(project.color(0), [1, 2, 3]);
         assert!(project.document.setup.process.base.is_same(&old.document.setup.process.base));
+    }
+
+    #[test]
+    fn a_color_that_nobody_chose_follows_the_filament() {
+        let mut project = project();
+        let plain = project.presets.filaments[0].preset.clone();
+        let mut green = (*plain).clone();
+        green.config.set(keys::DEFAULT_FILAMENT_COLOUR, ["#00AD66".into()].into());
+        let green = Arc::new(green);
+        project.set_color(0, FILAMENT_COLORS[0]);
+        project.choose_filament(0, green.clone().into());
+        assert_eq!(project.color(0), [0x00, 0xAD, 0x66]);
+        project.choose_filament(0, plain.clone().into());
+        assert_eq!(project.color(0), FILAMENT_COLORS[0]);
+        project.set_color(0, [1, 2, 3]);
+        project.choose_filament(0, green.into());
+        assert_eq!(project.color(0), [1, 2, 3]);
     }
 }

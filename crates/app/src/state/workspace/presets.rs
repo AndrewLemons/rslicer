@@ -98,7 +98,8 @@ pub(super) fn fresh(catalog: &Catalog, prefs: &Prefs) -> Result<Project, EngineE
         None => Arc::new(Preset::default(Kind::Printer)),
     };
     let mut project = Project::new(catalog.start(printer).map_err(unreadable)?);
-    project.set_color(0, crate::state::project::FILAMENT_COLORS[0]);
+    let color = crate::state::project::first_color(0, &project.presets.filaments[0].preset);
+    project.set_color(0, color);
     Ok(on_plate(project))
 }
 
@@ -334,11 +335,11 @@ impl Workspace {
     pub fn choose_filament(&mut self, slot: usize, name: &str) {
         match self.load_preset(Kind::Filament, name) {
             Ok(preset) => {
-                let mut presets = self.presets().clone();
-                let Some(filament) = presets.filaments.get_mut(slot) else { return };
-                let old = std::mem::replace(filament, preset.into());
-                carry_over(&old, filament);
-                self.set_presets("Change filament", presets);
+                let Some(old) = self.presets().filaments.get(slot) else { return };
+                let mut filament = preset.into();
+                carry_over(old, &mut filament);
+                self.edit_project("Change filament", None, |project| project.choose_filament(slot, filament));
+                self.remember();
                 self.kept(Scope::Filament, slot);
             }
             Err(error) => self.fail(error.to_string()),

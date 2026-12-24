@@ -124,6 +124,24 @@ pub(super) fn flaws(name: &str, flaws: &[Flaw]) -> Option<(String, Details)> {
     Some((text?.into(), Details { title: format!("Shapes in {name}"), sections }))
 }
 
+/// Objects as they arrive, turned the way the printer prefers.
+// Orca: Plater.cpp::Plater::priv::load_model_objects
+fn turned(mut objects: Vec<Object>, angle: f64) -> Vec<Object> {
+    if angle != 0.0 {
+        let turn = DAffine3::from_rotation_z(angle);
+        for object in &mut objects {
+            let mut copies: Vec<_> = object.instances.iter().map(|copy| copy.transform).collect();
+            if copies.is_empty() {
+                copies.push(DAffine3::IDENTITY);
+            }
+            // The plate is decided when they are placed.
+            let copies = copies.into_iter().map(|at| Instance::new(PlateId::default(), turn * at));
+            object.instances = copies.collect();
+        }
+    }
+    objects
+}
+
 impl Workspace {
     /// Opens a project or G-code, or adds a model to the plate; `at` is a spot in the world, such as where a file was
     /// dropped.
@@ -188,7 +206,8 @@ impl Workspace {
                 let matching = colors.map(|colors| Matching::new(origin.name(), colors, self));
                 let objects = matching.as_ref().map_or(objects, Matching::objects);
                 let units: Vec<_> = objects.iter().map(edit::guess_unit).collect();
-                let ids = self.place(objects, at);
+                let turn = self.config().get_or_default(keys::PREFERRED_ORIENTATION).to_radians();
+                let ids = self.place(turned(objects, turn), at);
                 self.matching = matching.map(|matching| matching.of(ids.clone()));
                 if self.matching.is_some() {
                     self.requests.push(Request::Frame(self.selection_bounds()));
@@ -354,7 +373,7 @@ impl Workspace {
     /// Replaces the open project with one from a file.
     fn begin_file(&mut self, origin: Origin, file: threemf::Project) {
         let Origin { path, recovered } = origin;
-        let threemf::Project { document, report, .. } = file;
+        let threemf::Project { document, report, problems, .. } = file;
         let mut damaged = 0;
         let embedded = document.info.presets.iter().filter_map(|preset| {
             let kind = match preset.kind {
@@ -388,7 +407,8 @@ impl Workspace {
                 }
             }
         };
-        let is_partly_read = damaged > 0 || !report.is_clean();
+        let is_lossy = problems.iter().any(|problem| problem.kind == FlawKind::Missing);
+        let is_partly_read = damaged > 0 || is_lossy || !report.is_clean();
         if let Some(found) = recovered {
             let session::Found { slot, file, partly_read, .. } = found;
             self.begin(Project::with(document, presets), file.clone());
@@ -400,6 +420,9 @@ impl Workspace {
         }
         self.prefs.add_recent(&path);
         self.begin(Project::with(document, presets), Some(path.clone()));
+        if let Some((text, details)) = flaws(&file_name(&path), &problems) {
+            self.note(NoteKind::Error, text, Some(NoteAction::Explain(details)));
+        }
         self.partly_read = is_partly_read.then_some(path);
         if let Some((text, details)) = in_plain_words(&report) {
             self.note(NoteKind::Info, text, Some(NoteAction::Explain(details)));

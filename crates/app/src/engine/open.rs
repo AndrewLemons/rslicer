@@ -7,10 +7,12 @@ use std::sync::Arc;
 
 use rslicer_config::color::Lab;
 use rslicer_formats::threemf::{self, Export, Package, Program};
-use rslicer_formats::{Contents, Format, FormatError, Options, Palette, Problem, Scene, StepOptions, read};
+use rslicer_formats::{
+    Contents, Format, FormatError, Options, Palette, Problem, Scene, StepOptions, change_filaments, read,
+};
 use rslicer_gcode::GcodeFile;
-use rslicer_mesh::{MAX_STATE, Monitor, State};
-use rslicer_model::{BuildVolume, Color, Object, Shared};
+use rslicer_mesh::Monitor;
+use rslicer_model::{BuildVolume, Color, Object};
 
 use super::gcode::Viewed;
 use super::{EngineError, JobCtx, Sliced, slice};
@@ -84,10 +86,10 @@ pub fn is_gcode(path: &Path) -> bool {
     GCODE.contains(&extension.as_str())
 }
 
-/// Endings of files that can be opened.
-/// Files with outlines, which become solid.
+/// Endings of files with outlines, which become solid.
 pub const DRAWINGS: [&str; 2] = ["svg", "svgz"];
 
+/// Endings of files that can be opened.
 pub fn extensions() -> Vec<&'static str> {
     Format::EXTENSIONS.iter().map(|(extension, _)| *extension).collect()
 }
@@ -146,7 +148,7 @@ pub(super) fn open(
 
 /// The models of a project, without what refers to another printer.
 fn models_of(project: threemf::Project) -> Models {
-    let threemf::Project { document, program, mut colors, .. } = project;
+    let threemf::Project { document, program, mut colors, problems, .. } = project;
     let is_ours = matches!(program, Program::Orca(_) | Program::Bambu(_));
     let mut objects = Vec::new();
     let mut used = std::collections::BTreeSet::new();
@@ -177,7 +179,7 @@ fn models_of(project: threemf::Project) -> Models {
         scene: Arc::new(Scene { objects: objects.clone(), ..Scene::default() }),
         painted: Painted::Numbers,
     };
-    coloring.settle(objects)
+    Models { problems, ..coloring.settle(objects) }
 }
 
 impl Coloring {
@@ -235,21 +237,9 @@ impl Coloring {
             self.colors.iter().map(|t| t.number).zip(slots.iter().copied()).collect();
         let slot = |number: usize| map.get(&number).copied().unwrap_or(0);
         for object in &mut scene.objects {
-            object.set_filament(slot(object.filament()));
-            object.parts.edit_where(
-                |part| part.filament().is_some(),
-                |part| part.set_filament(part.filament().map(slot)),
-            );
-            object.parts.edit_where(
-                |part| !part.paint.color.is_empty(),
-                |part| {
-                    let paint = part.paint.color.map(|state| match state {
-                        0 => 0,
-                        state => (slot(state as usize - 1) + 1).min(MAX_STATE as usize) as State,
-                    });
-                    part.paint.color = Shared::new(paint);
-                },
-            );
+            // So that those without a filament follow the first one.
+            object.set_filament(object.filament());
+            change_filaments(object, slot);
         }
         scene.objects
     }

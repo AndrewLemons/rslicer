@@ -987,3 +987,18 @@ fn spools_are_described_as_the_printer_knows_them() {
     assert_eq!(filament.preset_id, "GFG99");
     assert!(filament.nozzle_range.0 >= 200 && filament.nozzle_range.1 > filament.nozzle_range.0);
 }
+
+#[test]
+fn models_arrive_turned_the_way_the_printer_prefers() {
+    let mut w = workspace();
+    w.set_setting(&Target::Printer, "preferred_orientation", Some("90"), None);
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("bar.stl");
+    let mesh = rslicer_mesh::shapes::cuboid(40.0, 10.0, 5.0);
+    rslicer_formats::write_stl(&mesh, std::fs::File::create(&path).unwrap()).unwrap();
+    w.import(&path);
+    settle(&mut w);
+    let (object, copy) = w.document().on_plate(w.plate()).next().unwrap();
+    let size = object.bounds(&copy.transform).size();
+    assert!((size - DVec3::new(10.0, 40.0, 5.0)).length() < 1e-3, "{size}");
+}
