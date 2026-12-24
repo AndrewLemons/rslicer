@@ -318,11 +318,6 @@ impl Selection {
         let factors = self.project.get_or_default(keys::FLUSH_MULTIPLIER);
         let factors = (0..count).map(|i| factors.get(i).copied().unwrap_or(1.0));
         self.project.set(keys::FLUSH_MULTIPLIER, factors.collect());
-        // One filament changer with four slots for each of several nozzles, until somebody says what is there.
-        let changers = self.project.get_or_default(keys::EXTRUDER_AMS_COUNT);
-        let changers = (0..if count > 1 { count } else { 0 })
-            .map(|i| changers.get(i).cloned().unwrap_or_else(|| "1#0|4#1".into()));
-        self.project.set(keys::EXTRUDER_AMS_COUNT, changers.collect());
     }
 
     pub fn add_filament(&mut self, filament: impl Into<Choice>) {
@@ -613,6 +608,11 @@ pub fn settle(config: &mut DynamicConfig) {
         /// One micrometre.
         const FINEST: f64 = 0.001;
         config.set(keys::RESOLUTION, resolution.max(FINEST));
+    }
+    let nozzles = config.get(keys::NOZZLE_DIAMETER).map_or(1, |list| list.len());
+    if nozzles > 1 && config.get_or_default(keys::EXTRUDER_AMS_COUNT).is_empty() {
+        // One filament changer with four slots for each nozzle, until somebody says what is there.
+        config.set(keys::EXTRUDER_AMS_COUNT, (0..nozzles).map(|_| "1#0|4#1".into()).collect());
     }
     let format = config.get_or_default(keys::THUMBNAILS_FORMAT);
     if let Ok(thumbnails) = parse_thumbnails(&config.get_or_default(keys::THUMBNAILS), format) {

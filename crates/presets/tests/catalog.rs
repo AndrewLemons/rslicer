@@ -636,7 +636,7 @@ fn projects_can_lack_filament_changers() {
         let mut saved = selection.full_config();
         saved.set(keys::EXTRUDER_AMS_COUNT, Vec::<std::sync::Arc<str>>::new().into());
         let opened = catalog.open_project(saved, "test.3mf").unwrap();
-        let changers = opened.project.get_or_default(keys::EXTRUDER_AMS_COUNT);
+        let changers = opened.full_config().get_or_default(keys::EXTRUDER_AMS_COUNT);
         assert_eq!(changers.iter().map(|c| &**c).collect::<Vec<_>>(), vec!["1#0|4#1"; count], "{printer}");
     }
 }
