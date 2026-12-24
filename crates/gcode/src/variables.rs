@@ -661,7 +661,13 @@ impl FileStatistics {
     }
 }
 
+/// Endings that G-code files have.
+const EXTENSIONS: [&str; 7] = ["gcode", "gco", "g", "gc", "nc", "ngc", "bgcode"];
+
 /// Name for a G-code file, by the option `filename_format`. Without a format it is the name of the input.
+///
+/// The template may come from a stranger, so the result is always the name of a G-code file: never a path into
+/// another folder, and never something that a system would run.
 // Orca: PrintBase.cpp::PrintBase::output_filename
 pub fn file_name(
     format: &str,
@@ -671,7 +677,7 @@ pub fn file_name(
 ) -> Result<String, FailedTemplate> {
     let extension = ".gcode";
     if format.is_empty() {
-        return Ok(format!("{}{extension}", print.input_filename_base));
+        return Ok(without_folders(&print.input_filename_base) + extension);
     }
     let mut variables = Variables::new();
     print.set(&mut variables);
@@ -685,11 +691,17 @@ pub fn file_name(
     };
     let fail = |source| FailedTemplate { template: "filename_format".into(), source };
     let template = Template::parse(format).map_err(fail)?;
-    let mut name = template.render(env).map_err(fail)?;
-    if std::path::Path::new(&name).extension().is_none() {
+    let mut name = without_folders(&template.render(env).map_err(fail)?);
+    let ending = name.rsplit_once('.').map(|(_, ending)| ending);
+    if !ending.is_some_and(|ending| EXTENSIONS.iter().any(|known| known.eq_ignore_ascii_case(ending))) {
         name.push_str(extension);
     }
     Ok(name)
+}
+
+/// Replaces what separates folders or cannot be in a name on every system.
+fn without_folders(name: &str) -> String {
+    name.trim().replace(|c: char| c.is_control() || "<>:\"/\\|?*".contains(c), "_")
 }
 
 #[cfg(test)]
@@ -811,6 +823,9 @@ mod tests {
         assert_eq!(name("{input_filename_base}_{print_time}").unwrap(), "part_1h2m.gcode");
         assert_eq!(name("a.g").unwrap(), "a.g");
         assert_eq!(name("").unwrap(), "part.gcode");
+        assert_eq!(name("part 0.2mm").unwrap(), "part 0.2mm.gcode");
+        assert_eq!(name("../../bin/run.command").unwrap(), ".._.._bin_run.command.gcode");
+        assert_eq!(name("C:\\a.GCODE").unwrap(), "C__a.GCODE");
         assert!(name("{").is_err());
     }
 }
