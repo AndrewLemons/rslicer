@@ -54,7 +54,7 @@ label = "External bridge infill direction"
 category = "Strength"
 unit = "°"
 mode = "advanced"
-steps = ["shells"]
+steps = ["walls"]
 tooltip = """
 External Bridging angle override.
 If left to zero, the bridging angle will be calculated automatically for each specific bridge.
@@ -91,7 +91,7 @@ default = false
 label = "Relative bridge angle"
 category = "Strength"
 mode = "advanced"
-steps = ["shells"]
+steps = ["walls"]
 tooltip = """
 When enabled, the bridge angle values are added to the automatically calculated bridge direction instead of \
 overriding it."""

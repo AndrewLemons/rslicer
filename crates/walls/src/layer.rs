@@ -20,6 +20,7 @@ pub fn layer(
     layer: LayerId,
     islands: &Layered<IslandLayer>,
     outlines: &Layered<RegionAreas>,
+    rotation: f64,
 ) -> Result<(Toolpaths, WallAreas), SliceError> {
     let below = islands.below(layer).map(|below| printable(object, below.areas()));
     let regions = &outlines[layer];
@@ -60,7 +61,7 @@ pub fn layer(
         let supported = supported.map(|below| below.offset(cx.nozzle / 2.0));
         let mut tracer = Tracer::new(&cx, fuzzy, supported.as_ref())?;
 
-        let (areas, bridged) = counterbore::split(&cx, whole);
+        let (areas, bridged) = counterbore::split(&cx, whole, rotation);
         let (mut group_fill, mut group_clean) = (bridged.clone(), bridged);
         for area in areas.iter() {
             let mut walls = if is_variable(&object.config, cx.spiral) {

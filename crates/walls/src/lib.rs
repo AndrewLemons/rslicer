@@ -36,10 +36,11 @@ pub fn walls(
     object: &ObjectContext,
     islands: &Layered<IslandLayer>,
     outlines: &Layered<RegionAreas>,
+    rotation: f64,
 ) -> Result<(Layered<Toolpaths>, Layered<WallAreas>, Layered<Hazards>), SliceError> {
     let layers =
         job.par_layers_with(Step::Walls, object.plan.len(), arachne::Arachne::default, |scratch, id| {
-            layer::layer(scratch, object, id, islands, outlines)
+            layer::layer(scratch, object, id, islands, outlines, rotation)
         })?;
     let (toolpaths, areas): (Vec<_>, Vec<_>) = layers.into_vec().into_iter().unzip();
     let toolpaths = Layered::from(toolpaths);

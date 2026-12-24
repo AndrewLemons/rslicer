@@ -1,5 +1,6 @@
 //! The whole step on small shapes, given by their outline at each height.
 
+use std::f64::consts::FRAC_PI_3;
 use std::sync::Arc;
 
 use rslicer_config::{DynamicConfig, ObjectConfig, OptionId, PrintConfig, RegionConfig, Settings};
@@ -33,6 +34,7 @@ fn print_regions(
     height: f64,
     regions: &[(&dyn Fn(f64) -> MultiPolygon, Options)],
     options: Options,
+    rotation: f64,
 ) -> Printed {
     let config = |own: Options| {
         let mut config = DynamicConfig::new();
@@ -79,12 +81,12 @@ fn print_regions(
         bounds: layers.iter().filter(|l| !l.is_empty()).fold(Rect::EMPTY, |all, l| all.union(l.bounds())),
     };
     let job = Job::new(CancelToken::default(), Arc::new(()));
-    let (toolpaths, areas, hazards) = walls(&job, &object, &islands, &outlines).unwrap();
+    let (toolpaths, areas, hazards) = walls(&job, &object, &islands, &outlines, rotation).unwrap();
     Printed { layers, toolpaths, areas, hazards }
 }
 
 fn print(height: f64, shape: impl Fn(f64) -> MultiPolygon, options: Options) -> Printed {
-    print_regions(height, &[(&shape, &[])], options)
+    print_regions(height, &[(&shape, &[])], options, 0.0)
 }
 
 impl Printed {
@@ -812,6 +814,24 @@ fn counterbores_are_bridged() {
 }
 
 #[test]
+fn bridges_over_counterbores_turn_with_the_model() {
+    let block = rect(-10.0, -10.0, 20.0, 20.0);
+    let shape = |z: f64| block.difference(&circle(if z < 1.0 { 4.0 } else { 1.5 }));
+    let fill = |angle: &str, align: &str, rotation: f64| {
+        let options = [
+            ("counterbore_hole_bridging", "partiallybridge"),
+            ("bridge_angle", angle),
+            ("align_infill_direction_to_model", align),
+        ];
+        print_regions(2.0, &[(&shape, &[])], &options, rotation).fill(5)
+    };
+    let differ = |a: &MultiPolygon, b: &MultiPolygon| a.xor(b).area() / MM / MM;
+    let turned = fill("30", "1", FRAC_PI_3);
+    assert!(differ(&turned, &fill("90", "0", FRAC_PI_3)) < 1e-3);
+    assert!(differ(&turned, &fill("30", "0", FRAC_PI_3)) > 1.0);
+}
+
+#[test]
 fn spirals_have_one_wall() {
     let options =
         [("spiral_mode", "1"), ("wall_loops", "1"), ("bottom_shell_layers", "3"), ("top_shell_layers", "0")];
@@ -839,7 +859,7 @@ fn regions_with_the_same_walls_share_them() {
     for generator in GENERATORS {
         let print = |own: Options| {
             let regions: [(&dyn Fn(f64) -> MultiPolygon, Options); 2] = [(&left, &[]), (&right, own)];
-            print_regions(0.6, &regions, &[("wall_generator", generator), ("wall_loops", "2")])
+            print_regions(0.6, &regions, &[("wall_generator", generator), ("wall_loops", "2")], 0.0)
         };
         // Infill makes no difference to walls, but each region gets its part of the area for it.
         let shared = print(&[("sparse_infill_density", "40%")]);

@@ -483,7 +483,8 @@ impl Run {
         match step {
             Step::Walls => {
                 let outlines = layers.outlines.as_deref().ok_or_else(missing)?;
-                let (walls, areas, hazards) = rslicer_walls::walls(job, context, islands, outlines)?;
+                let (walls, areas, hazards) =
+                    rslicer_walls::walls(job, context, islands, outlines, object.rotation())?;
                 let walls = contoured(job, step, context, object, walls)?;
                 layers.walls = Some(Arc::new(walls));
                 layers.wall_areas = Some(Arc::new(areas));

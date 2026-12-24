@@ -77,7 +77,7 @@ fn compare(name: &str, case: &Case) -> Result<()> {
     let job = Job::new(CancelToken::default(), Arc::new(()));
     let (islands, outlines) = (case.islands(), case.outlines());
     if std::env::var_os("BENCH").is_some() {
-        let run = || rslicer_walls::walls(&job, &case.object, &islands, &outlines);
+        let run = || rslicer_walls::walls(&job, &case.object, &islands, &outlines, 0.0);
         let mut times = Vec::new();
         for _ in 0..15 {
             let started = Instant::now();
@@ -95,7 +95,7 @@ fn compare(name: &str, case: &Case) -> Result<()> {
         return Ok(());
     }
     let started = Instant::now();
-    let (toolpaths, areas, hazards) = rslicer_walls::walls(&job, &case.object, &islands, &outlines)?;
+    let (toolpaths, areas, hazards) = rslicer_walls::walls(&job, &case.object, &islands, &outlines, 0.0)?;
     let elapsed = started.elapsed().as_secs_f64() * 1e3;
     let points: usize = toolpaths.iter().map(|(_, t)| t.points().len()).sum();
     let theirs: usize =

@@ -48,7 +48,7 @@ default = false
 label = "Align directions to model"
 category = "Strength"
 mode = "advanced"
-steps = ["shells"]
+steps = ["walls"]
 tooltip = """
 Aligns infill, bridge, ironing, and top/bottom surface directions to follow the model's orientation on the build \
 plate.
