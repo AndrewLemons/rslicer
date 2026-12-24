@@ -1,7 +1,7 @@
 # rslicer contributor guide
 
-rslicer is a Rust rewrite of OrcaSlicer **v2.5.4**. Same settings plus same model must give the same G-code;
-everything around that (architecture, UI, speed) should be better than the original.
+rslicer is a Rust rewrite of OrcaSlicer **v2.5.4**. Same settings plus same model should give the same print: equivalent
+G-code, not identical digits. Architecture, UI, speed and memory use should all be better than the original.
 
 - Reference source: `.reference/orca-v2.5.4` (git-ignored). Reference binary: `.reference/app-2.5.4/OrcaSlicer.app`.
 - Out of scope: Bambu's proprietary network plugin, Orca's Python plugin system, Orca/Bambu cloud accounts.
@@ -12,8 +12,11 @@ everything around that (architecture, UI, speed) should be better than the origi
 
 - Own only the crates named in your task. Need a change elsewhere? Small additive changes are fine; tell the
   coordinator in your report. Never rewrite another crate's API.
-- Port behaviour, not C++. Use enums, slices, iterators, ownership, and `Result`. No `Rc<RefCell>` graphs where indices do.
-  Keep arithmetic (operation order, casts, float widths) exactly as the reference has it.
+- Port behaviour, not structure. Understand what the reference achieves, then write the design you would choose from
+  scratch: simpler, faster, smaller. Question inherited complexity, dead options and workarounds; keep hard-won
+  edge-case handling. When a well-maintained crate does the job, use it.
+- Never trade code quality for matching rounding. See `docs/PARITY.md` for what must match.
+- Memory is a first-class goal alongside speed: measure both.
 - Do not leave stubs that silently return wrong results. If something must wait, return a typed error or
   `todo!("reason")` and list it in your report.
 - Comments explain why, not what. Keep a `// Orca: File.cpp::function` pointer on ported algorithms so parity

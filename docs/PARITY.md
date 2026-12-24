@@ -1,35 +1,35 @@
 # Parity with OrcaSlicer 2.5.4
 
-## Definition
+**Same model + same settings → the same print.** We match what the reference *means*, not its bits. Toolpaths should do the
+same things in the same places at the same speeds; the digits, vertex order and tie-breaking may differ.
 
-The canonical reference is the **x86_64 slice** of the official 2.5.4 macOS app (`arch -x86_64`, runs under
-Rosetta). On arm64, clang contracts `a*b+c` into fused multiply-adds; on x86_64 it does not, and neither does Rust.
+## What counts as a match
 
-The reference is deterministic: two runs differ only in the timestamp. Its two architectures differ from each
-other on 0–3% of G-code lines, normally in the last printed digit. So:
-
-- **Goal:** byte-identical to x86_64 after normalising the timestamp and generator lines.
-- **Acceptable:** differences no larger or more frequent than the reference's own arm64-vs-x86_64 differences.
-- **Bug:** any other difference (missing or reordered moves, different counts, changed settings).
-
-## What breaks parity, and the rule for each
-
-| Hazard | Rule |
+| Aspect | Target against the reference |
 | --- | --- |
-| Fused multiply-add | Never use `mul_add` or fast-math in ported code. |
-| Float width | `float` is `f32`, `double` is `f64`. Reproduce implicit promotions: `float * double` is computed in `f64`. |
-| Eigen expressions | Evaluate in Eigen's coefficient order; watch SSE2 reductions of 4-wide vectors. |
-| Float to int | C++ casts truncate, like `as`; `lround`, `floor(x+0.5)`, `rint`, `coord_t(x)` all differ. Port the one used. |
-| `std::sort` with ties | libc++ `std::sort` is unstable. Use `rslicer_compat::sort` unless the comparator is a total order. |
-| `nth_element`, heaps, `priority_queue` | Use the `rslicer_compat` versions, which reproduce libc++. |
-| Iterating `unordered_map`/`set` | If order can reach the output, use the `rslicer_compat` containers (libc++ bucket order). Otherwise any map is fine. |
-| Random numbers | Use `rslicer_compat` ports of `mt19937`, distributions and `rand()`. |
-| Number formatting | Use `rslicer_compat::fmt` for printf/ostream-style output. |
-| Threading | Results must not depend on scheduling. Collect in index order. |
-| Coordinates | `Coord = i64`, scaled by `scaling_factor()`: 1e-6, or 1e-5 for beds over 2147 mm. `scale_()` returns a **double**; note where the reference truncates it. |
+| Layers | same count and heights |
+| Features per layer (walls, infill kinds, support, skirt, ...) | same set |
+| Extruded volume per layer and feature | within 1% (tiny features: within one line width of path) |
+| Coverage: rasterised extrusion per layer | ≥ 99% overlap at 0.05 mm |
+| Speeds, accelerations, temperatures, fan, retraction, flow | same rules applied, same values to printed precision |
+| Total filament / estimated time | within 0.5% / within 2% |
+| Start/end/tool-change G-code and config block | same commands and values |
+| Seam position, order of islands and lines | same strategy; ties may resolve differently |
+
+A difference that comes from us doing better (fewer artefacts, less travel, a reference bug fixed) is welcome. Record it
+under "Deliberate differences" below. A difference we cannot explain is a bug.
+
+Measure first, explain second, and do not chase rounding. Never make code worse to win a digit: no emulation of libc++ sort
+order, hash iteration order, FMA or Eigen evaluation order.
+
+We do require **determinism**: the same input gives byte-identical output from rslicer on every run and thread count. Use
+stable sorts or total orders, `f64::total_cmp`, no hash-map iteration that reaches the output, and seeded RNG.
 
 ## Tools
 
-- `cargo parity` — end-to-end comparison over the case corpus.
-- `tools/oracle` — C++ probe built from the reference source, for calling individual reference functions and dumping
-  per-stage state. The probe is a development tool and is never linked into rslicer.
+`cargo parity` slices a corpus with both slicers and scores the table above, plus wall time and peak memory for each.
+The reference is the official app, native arm64.
+
+## Deliberate differences
+
+None yet.

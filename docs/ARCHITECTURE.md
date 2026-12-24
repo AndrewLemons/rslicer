@@ -1,6 +1,8 @@
 # Architecture
 
-One Cargo workspace. Arrows point at dependencies; there are no cycles.
+One Cargo workspace, no dependency cycles. Orca's source tells us **what** to compute. How it is structured is a product of
+fifteen years and four projects, and we do not inherit it: design each crate as you would if you knew the algorithms and
+had a blank page.
 
 ```
 app ─┬─ ui (design system)        cli ── engine
@@ -10,38 +12,53 @@ app ─┬─ ui (design system)        cli ── engine
                 ├─ support ─┐ │
                 ├─ fill ────┤ │
                 ├─ walls ───┴─┴─ print (data model) ─ model ─┬─ mesh ─ geometry ─┬─ clipper
-                └─ arrange, presets, formats                 └─ config           ├─ voronoi
-                                                                                 └─ compat
+                └─ arrange, presets, formats                 └─ config           └─ voronoi
 ```
 
-| Crate | Owns | Main reference files |
-| --- | --- | --- |
-| `compat` | libc++ sort/heap/hash order, RNG, number formatting | — |
-| `clipper` | Clipper2 port | `deps_src/clipper2` |
-| `voronoi` | boost::polygon voronoi port | boost headers |
-| `geometry` | points, polygons, expolygons, clipper ops, medial axis, voronoi offset, hulls, AABB trees, KD tree, edge grid, shortest path, region expansion | `Point`, `Polygon`, `ExPolygon`, `ClipperUtils`, `Geometry/`, `AABBTree*`, `EdgeGrid`, `ShortestPath`, `Algorithm/` |
-| `mesh` | indexed triangle sets, repair, slicing, booleans, decimation, triangle selector | `TriangleMesh*`, `MeshBoolean`, `MeshRepair`, `QuadricEdgeCollapse`, `TriangleSelector`, `CutSurface` |
-| `config` | option registry, typed configs, (de)serialization, placeholder parser | `Config`, `PrintConfig`, `PlaceholderParser`, `CustomGCode` |
-| `presets` | vendor profiles, inheritance, bundles | `Preset*`, `AppConfig` |
-| `model` | project document | `Model`, `ModelArrange`, `CutUtils`, `BuildVolume` |
-| `formats` | importers and exporters | `Format/` |
-| `print` | `Print`, `PrintObject`, `Layer`, `Surface`, `Flow`, extrusion entities, slicing parameters. **Data and small helpers only.** | `Print.hpp`, `Layer`, `Surface*`, `Flow`, `ExtrusionEntity*`, `Slicing*`, `PrintRegion`, `PrintApply` |
-| `walls` | perimeter generation, Arachne, fuzzy skin | `PerimeterGenerator`, `Arachne/`, `Feature/FuzzySkin` |
-| `fill` | infill, ironing, lightning, adaptive cubic | `Fill/` |
-| `support` | normal, tree, organic support, brim | `Support/`, `Brim` |
-| `gcode` | tool ordering, wipe tower, seams, travel, writer, cooling, processor | `GCode*`, `GCode/` |
-| `engine` | pipeline steps, invalidation, cancellation, progress | `Print.cpp`, `PrintObject*.cpp`, `MultiMaterialSegmentation` |
-| `arrange` | nesting and auto-orient | `Arrange`, `Orient`, libnest2d |
-| `device` | printer protocols and discovery | `slic3r/Utils` print hosts and agents |
-| `render` / `ui` / `app` | viewport, design system, application | `slic3r/GUI`, `libvgcode` (inspiration only) |
+| Crate | Owns |
+| --- | --- |
+| `compat` | text/number formatting and parsing fit for G-code and Orca's files |
+| `clipper` | polygon booleans and offsetting |
+| `voronoi` | Voronoi diagrams of points and segments |
+| `geometry` | points, polygons, polygon operations, medial axis, hulls, spatial indices, path ordering |
+| `mesh` | indexed meshes, repair, slicing, booleans, decimation, painted facets |
+| `config` | declarative option table, typed configs, (de)serialization, migrations, G-code template language |
+| `presets` | vendor profiles, inheritance, user presets, compatibility |
+| `model` | the project document: objects, parts, instances, painting, plates |
+| `formats` | importers and exporters |
+| `print` | shared engine data: layers, regions, surfaces, flow, toolpaths |
+| `walls`, `fill`, `support` | toolpath generation |
+| `gcode` | tool order, wipe tower, seams, travel, emission, cooling, time estimation |
+| `engine` | pipeline, incremental re-slicing, cancellation, progress, warnings |
+| `arrange` | nesting and auto-orient |
+| `device` | printer protocols and discovery |
+| `render` / `ui` / `app` | viewport, design system, application |
 
-## Principles
+## Core decisions
 
-- **The engine is UI-free.** `engine` takes an immutable snapshot of a project plus configs, and returns results through a
-  handle that offers progress, cancellation and typed warnings.
-- **Ownership is a tree, cross-references are ids.** No pointers back to parents: algorithms receive a context struct.
-- **Steps are pure where possible:** `fn step(&Input, &Config) -> Output`, run per layer with rayon.
-- **Configs are typed structs** generated from one declarative option table, which also carries label, tooltip, unit, range,
-  category and mode for the UI, CLI and serialization.
-- **The UI thread never blocks.** Import, slicing, arranging and network work run on background threads and post messages.
-- **Launch is lazy.** Window first, then the profile cache, then thumbnails. Profiles are packed at build time.
+- **Coordinates are `i32` in units of 10 nm** (`UNITS_PER_MM = 100_000`, a compile-time constant; range ±21 m, so no
+  "large printer" mode and no global scale). A point is 8 bytes, half of the reference's. Differences are taken in `i64`,
+  and dot/cross products return `i64`, which is exact for any bed under 10 m; the types make the widening automatic.
+  Real-valued millimetres are `f64` (`f32` for stored mesh vertices and per-segment attributes).
+- **Newtypes over bare numbers** where units get confused (mm, scaled units, mm/s, mm³/s), if they stay out of the way.
+- **Ownership is a tree; cross-references are typed ids.** No parent pointers, no `Rc<RefCell>`, no global state.
+- **The pipeline is pure functions** `fn step(input: &In, ctx: &Ctx) -> Out`, parallel per layer with rayon. Per-layer inputs
+  that need neighbours declare them. Step outputs are immutable and keyed by the settings they depend on, so changing one
+  setting recomputes only what it affects.
+- **Toolpaths are data, not a class hierarchy:** flat arrays of points and widths plus compact path records (role, flow,
+  speed class, flags), not nested boxed entities.
+- **The G-code stage works on typed moves.** Cooling, pressure equalising, fan timing, arc fitting and time estimation
+  transform a move stream; text is written once at the end. (The reference re-parses its own text at each stage.)
+  Statistics and the preview come from the same stream, so we never parse our own output.
+- **Configs are typed structs** generated from one option table that also drives the UI, CLI and files. Dynamic maps exist
+  only at the edges.
+- **The engine is UI-free.** It takes an immutable snapshot and returns a handle with progress, cancellation, partial results
+  and typed warnings.
+
+## Performance and memory budget
+
+- Beat the reference on wall time and peak memory on every corpus case; aim for 2x on both.
+- Free or compact intermediates as soon as no later step needs them. Stream output instead of building it in memory.
+- No per-point allocation. Prefer flat buffers with ranges, `SmallVec`, `Box<[T]>`, scratch reuse, and `Arc` sharing between
+  instances, undo snapshots, renderer and engine: one copy of each mesh.
+- Idle app: under 150 MB with an empty project. Window visible in under 300 ms. The UI thread never blocks.
