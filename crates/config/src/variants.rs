@@ -623,6 +623,21 @@ pub fn set_extruder_count(printer: &mut DynamicConfig, count: usize) {
     }
 }
 
+/// Whether filaments may leave the option unset, so that something else decides. Everywhere else `nil` in a preset only
+/// stands for the value of its parent.
+///
+/// Orca: PrintConfig.cpp::is_filament_extruder_override_key
+pub fn is_filament_override(id: OptionId) -> bool {
+    const ON_THEIR_OWN: [OptionId; 5] = [
+        keys::FILAMENT_RETRACT_LENGTH_NC.id,
+        keys::FILAMENT_IRONING_FLOW.id,
+        keys::FILAMENT_IRONING_SPACING.id,
+        keys::FILAMENT_IRONING_INSET.id,
+        keys::FILAMENT_IRONING_SPEED.id,
+    ];
+    id.def().group == "filament_overrides" || ON_THEIR_OWN.contains(&id)
+}
+
 /// Gives every list as many elements as its table has slots, repeating the first. Lists that are entirely unset take
 /// their default if `fill_unset`, except for the filament overrides, which may be unset.
 ///
@@ -638,7 +653,7 @@ pub fn fit_to_tables(config: &mut DynamicConfig, fill_unset: bool) {
         for (id, stride) in table.options(config) {
             let Some(value) = config.value(id) else { continue };
             let default = id.default_value();
-            let fill = fill_unset && value.is_nil() && id.def().group != "filament_overrides";
+            let fill = fill_unset && value.is_nil() && !is_filament_override(id);
             let fitted = if fill { default } else { value }.resized(slots * stride, default);
             config.insert(id, fitted);
         }
@@ -691,7 +706,7 @@ pub fn apply_child(parent: &mut DynamicConfig, child: &DynamicConfig, table: Tab
         let Some(ours) = parent.value(id) else { continue };
         let value = match Table::of(id) {
             Some((t, stride)) if t == table && ours.list_len() == Some(map.len() * stride) => {
-                let keep_nil = id.def().group == "filament_overrides";
+                let keep_nil = is_filament_override(id);
                 let pick = (0..map.len() * stride).map(|i| match map[i / stride] {
                     Some(slot) if keep_nil || !theirs.is_nil_at(slot * stride) => {
                         Source::Other(slot * stride + i % stride)
