@@ -160,7 +160,7 @@ impl<'a> Decoder<'a> {
         let args = self.file.args(id)?;
         let frame = || self.frame_with(args.get(1).reference()?, unit);
         let inner = |index: usize| self.curve_with(args.get(index).reference()?, unit, depth);
-        Ok(match kind {
+        let curve = match kind {
             Kind::Line => {
                 let origin = self.point_with(args.get(1).reference()?, unit)?;
                 let id = args.get(2).reference()?;
@@ -217,7 +217,7 @@ impl<'a> Decoder<'a> {
                 let mut pieces = Vec::new();
                 for segment in args.get(1).references()? {
                     // A piece is as large as a few points, and the same one can be used again and again.
-                    self.charge(4, id)?;
+                    self.charge(8, id)?;
                     let segment =
                         self.args_of(segment, &[Kind::CompositeCurveSegment], "a segment of a curve")?;
                     let piece = segment.get(2).reference()?;
@@ -247,7 +247,8 @@ impl<'a> Decoder<'a> {
                 Curve::Moved { curve: Box::new(inner(1)?), by: self.operator(args.get(2).reference()?)? }
             }
             _ => return Err(self.unsupported(id)),
-        })
+        };
+        if curve.cost() > limits::COST { Err(What::TooDeep.at(id)) } else { Ok(curve) }
     }
 
     /// The curve of a `DEFINITIONAL_REPRESENTATION`.
@@ -429,13 +430,13 @@ impl<'a> Decoder<'a> {
                 if !(direction.length() > 1e-12) {
                     return Err(What::Invalid("the extrusion has no direction").at(id));
                 }
-                return Ok(Surface::simplified(Shape::Extrusion { curve, direction }));
+                Shape::Extrusion { curve, direction }
             }
             Kind::SurfaceOfRevolution => {
                 let curve = self.curve_with(args.get(1).reference()?, self.length, depth)?;
                 let frame = self.frame(args.get(2).reference()?)?;
                 let domain = curve.domain().or(curve.period().map(|p| [0.0, p])).unwrap_or([-1e3, 1e3]);
-                return Ok(Surface::simplified(Shape::Revolution { curve, frame, domain }));
+                Shape::Revolution { curve, frame, domain }
             }
             Kind::OffsetSurface => {
                 let base = self.surface_with(args.get(1).reference()?, depth)?;
@@ -454,7 +455,10 @@ impl<'a> Decoder<'a> {
             }
             _ => return Err(self.unsupported(id)),
         };
-        Ok(Surface::new(shape))
+        if shape.cost() > limits::COST {
+            return Err(What::TooDeep.at(id));
+        }
+        Ok(Surface::simplified(shape))
     }
 }
 

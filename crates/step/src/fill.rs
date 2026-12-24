@@ -5,8 +5,10 @@
 
 use rslicer_geometry::glam::{DVec2, DVec3};
 use rustc_hash::{FxHashMap, FxHashSet};
-use spade::handles::FixedVertexHandle;
-use spade::{ConstrainedDelaunayTriangulation, HasPosition, Point2, PositionInTriangulation, Triangulation};
+use spade::handles::{FixedVertexHandle, VertexHandle};
+use spade::{
+    CdtEdge, ConstrainedDelaunayTriangulation, HasPosition, Point2, PositionInTriangulation, Triangulation,
+};
 
 use crate::budget::Budget;
 use crate::divide::Quality;
@@ -18,8 +20,8 @@ pub struct Filled {
     /// Wound so that `du` × `dv` points at the viewer. Numbers from [`OWN`] on count `own`.
     pub triangles: Vec<[u32; 3]>,
     pub own: Vec<DVec3>,
-    /// The outline crosses itself, so that triangles only close the hole.
-    pub is_rough: bool,
+    /// Why the triangles are further from the surface than they should be.
+    pub rough: Option<&'static str>,
 }
 
 #[derive(Clone, Copy)]
@@ -44,11 +46,14 @@ type Net = ConstrainedDelaunayTriangulation<Vertex>;
 /// How often points are added to a face.
 const ROUNDS: usize = 16;
 
+/// How far apart points inside of a face are, in units of the net.
+const STEP: f64 = 0.7;
+
 /// With `is_last`, outlines that cross themselves are filled all the same.
 pub fn fill(
     surface: &Surface,
     layout: Layout,
-    quality: Quality,
+    mut quality: Quality,
     budget: &Budget,
     is_last: bool,
 ) -> Result<Filled, Trouble> {
@@ -56,7 +61,7 @@ pub fn fill(
     rings.retain(|ring| ring.len() > 1);
     let corners = || rings.iter().flatten();
     if corners().next().is_none() {
-        return Ok(Filled { triangles: Vec::new(), own, is_rough: false });
+        return Ok(Filled { triangles: Vec::new(), own, rough: None });
     }
     if corners().count() > limits::FACE_POINTS {
         return Err(Trouble::Fail("its outline has too many points at this deflection"));
@@ -64,11 +69,30 @@ pub fn fill(
     let low = corners().fold(DVec2::INFINITY, |low, c| low.min(c.uv));
     let high = corners().fold(DVec2::NEG_INFINITY, |high, c| high.max(c.uv));
     let is_flat = surface.is_plane();
-    let scale = if is_flat {
+    let mut scale = if is_flat {
         DVec2::splat(1.0 / (high - low).max_element().max(1e-12))
     } else {
         scale(surface, low, high, quality)
     };
+    // Before any work is done, whether that many triangles would be too many.
+    let areas = rings.iter().map(|ring| {
+        let sides = (0..ring.len()).map(|i| (ring[i].uv - low, ring[(i + 1) % ring.len()].uv - low));
+        (sides.map(|(a, b)| a.perp_dot(b)).sum::<f64>() / 2.0).abs()
+    });
+    let (largest, all) = areas.fold((0f64, 0.0), |(largest, all), area| (largest.max(area), all + area));
+    let least = |scale: DVec2| (2.0 * largest - all) * scale.x * scale.y / (STEP * STEP);
+    let mut rough = None;
+    while !is_flat && (high - low).min_element() > 0.0 && least(scale) > 0.7 * limits::FACE_POINTS as f64 {
+        if quality.deflection > 100.0 {
+            return Err(Trouble::Fail("it needs too many points at this deflection"));
+        }
+        // A quarter of the triangles.
+        quality.deflection *= 4.0;
+        quality.angle = (2.0 * quality.angle).min(1.5);
+        scale = self::scale(surface, low, high, quality);
+        rough = Some("the face is too large for this deflection");
+    }
+    budget.work(16 * corners().count() * surface.shape.cost()).map_err(Trouble::Stop)?;
     let to_net = |uv: DVec2| {
         let q = (uv - low) * scale;
         // Numbers next to zero are refused.
@@ -126,7 +150,7 @@ pub fn fill(
         }
     }
     if sides.is_empty() && !is_tangled {
-        return Ok(Filled { triangles: Vec::new(), own, is_rough: false });
+        return Ok(Filled { triangles: Vec::new(), own, rough: None });
     }
 
     let mut order: Vec<[u32; 2]> = sides.keys().copied().collect();
@@ -156,31 +180,58 @@ pub fn fill(
             edges.sort_unstable();
             return Err(Trouble::Edges(edges));
         }
+        budget.work(rings.iter().map(Vec::len).sum::<usize>().min(4000).pow(2) / 4).map_err(Trouble::Stop)?;
         let triangles = close(&rings, scale).ok_or(Trouble::Fail("its outline crosses itself"))?;
         budget.triangles(triangles.len()).map_err(Trouble::Stop)?;
-        return Ok(Filled { triangles, own, is_rough: true });
+        return Ok(Filled { triangles, own, rough: Some("the outline of the face crosses itself") });
     };
 
+    let mut charged = 0;
     let mut is_inside = inside(&net);
     if !is_flat {
         let from_net = |p: Point2<f64>| DVec2::new(p.x, p.y) / scale + low;
-        let mut places = seeds(&net, &is_inside, (high - low) * scale)?;
-        for round in 0..ROUNDS {
-            if round > 0 {
-                places = too_far(&net, &is_inside, surface, quality, &from_net);
-            }
-            if places.is_empty() {
-                if round == 0 { continue } else { break }
-            }
-            if own.len() + places.len() > limits::FACE_POINTS {
+        // Each point makes two more triangles. Finding out where they are needed is most of the work.
+        let mut charge = |own: &[DVec3], count: usize, work: usize| {
+            if own.len() + count > limits::FACE_POINTS {
                 return Err(Trouble::Fail("it needs too many points at this deflection"));
             }
-            budget.check(2 * (own.len() + places.len())).map_err(Trouble::Stop)?;
-            for (at, hint) in places.drain(..) {
-                let uv = from_net(at);
+            charged += 2 * count;
+            budget.triangles(2 * count).map_err(Trouble::Stop)?;
+            budget.work(work * count * surface.shape.cost()).map_err(Trouble::Stop)
+        };
+        let places = seeds(&net, (high - low) * scale);
+        if !places.is_empty() {
+            charge(&own, places.len(), 8)?;
+            // All at once, which is much faster than one by one for as many as these.
+            let mut vertices: Vec<Vertex> = net.vertices().map(|v| *v.data()).collect();
+            for at in places {
+                let new = Vertex { at, ..vertex(from_net(at), OWN + own.len() as u32) };
+                if new.on.is_finite() {
+                    own.push(new.on);
+                    vertices.push(new);
+                }
+            }
+            let edges = order.iter().map(|side| side.map(|v| v as usize)).collect();
+            let loaded = Net::try_bulk_load_cdt(vertices, edges, |_| {});
+            if let Some(loaded) = loaded.ok().filter(|loaded| loaded.num_constraints() == order.len()) {
+                net = loaded;
+                is_inside = inside(&net);
+            }
+        }
+        for _ in 0..ROUNDS {
+            let places = too_far(&net, &is_inside, surface, quality, &from_net);
+            if places.is_empty() {
+                break;
+            }
+            if own.len() + places.len() > limits::FACE_POINTS {
+                rough = Some("the face is too large for this deflection");
+                break;
+            }
+            charge(&own, places.len(), 24)?;
+            for (at, hint) in places {
                 // Splitting an edge would open a gap to the next face.
                 let hint = match net.locate_with_hint(at, hint) {
-                    PositionInTriangulation::OnFace(face) => net.face(face).vertices()[0].fix(),
+                    PositionInTriangulation::OnFace(face) => closest(net.face(face).vertices(), at),
                     PositionInTriangulation::OnEdge(edge)
                         if !net.directed_edge(edge).is_constraint_edge() =>
                     {
@@ -188,11 +239,10 @@ pub fn fill(
                     }
                     _ => continue,
                 };
-                let new = Vertex { at, ..vertex(uv, OWN + own.len() as u32) };
-                if !new.on.is_finite() || net.insert_with_hint(new, hint).is_err() {
-                    continue;
+                let new = Vertex { at, ..vertex(from_net(at), OWN + own.len() as u32) };
+                if new.on.is_finite() && net.insert_with_hint(new, hint).is_ok() {
+                    own.push(new.on);
                 }
-                own.push(new.on);
             }
             is_inside = inside(&net);
         }
@@ -203,8 +253,8 @@ pub fn fill(
         .map(|face| face.vertices().map(|v| v.data().point))
         .filter(|[a, b, c]| a != b && b != c && c != a)
         .collect();
-    budget.triangles(triangles.len()).map_err(Trouble::Stop)?;
-    Ok(Filled { triangles, own, is_rough: false })
+    budget.triangles(triangles.len().saturating_sub(charged)).map_err(Trouble::Stop)?;
+    Ok(Filled { triangles, own, rough })
 }
 
 /// Whether each face is inside of an odd number of outlines.
@@ -273,39 +323,59 @@ fn scale(surface: &Surface, low: DVec2, high: DVec2, quality: Quality) -> DVec2 
 
 type Place = (Point2<f64>, FixedVertexHandle);
 
-/// A regular pattern of points for faces that bend in both directions.
-fn seeds(net: &Net, is_inside: &[bool], size: DVec2) -> Result<Vec<Place>, Trouble> {
-    const STEP: f64 = 0.7;
+/// The search for a place goes from corner to corner, so it matters to start at one that is near.
+fn closest(
+    vertices: [VertexHandle<'_, Vertex, (), CdtEdge<()>, ()>; 3],
+    at: Point2<f64>,
+) -> FixedVertexHandle {
+    let distance = |v: &VertexHandle<'_, Vertex, (), CdtEdge<()>, ()>| v.position().distance_2(at);
+    let [a, b, c] = vertices;
+    let nearer = if distance(&b) < distance(&a) { b } else { a };
+    if distance(&c) < distance(&nearer) { c.fix() } else { nearer.fix() }
+}
+
+/// A regular pattern of points for faces that bend in both directions. `size` is that of the net.
+fn seeds(net: &Net, size: DVec2) -> Vec<Point2<f64>> {
     let mut places = Vec::new();
-    if size.min_element() < 1.2 {
-        return Ok(places);
-    }
     let (nx, ny) = ((size.x / STEP).ceil(), (size.y / STEP).ceil());
-    if nx * ny > 4.0 * limits::FACE_POINTS as f64 {
-        // Most of it can be outside, but then points are added where they are needed.
-        return Ok(places);
+    // Most of a huge net is outside, or it would have been refused. Points are added where they are needed all the same.
+    if size.min_element() < 1.2 || nx * ny > 4.0 * limits::FACE_POINTS as f64 {
+        return places;
     }
-    let mut hint = FixedVertexHandle::from_index(0);
-    for j in 1..ny as usize {
-        for i in 0..nx as usize {
-            let shift = if j % 2 == 0 { 0.25 } else { 0.75 };
-            let at = Point2::new((i as f64 + shift) * size.x / nx, j as f64 * size.y / ny);
-            let PositionInTriangulation::OnFace(face) = net.locate_with_hint(at, hint) else { continue };
-            let vertices = net.face(face).vertices();
-            hint = vertices[0].fix();
-            let is_free = vertices.iter().all(|v| {
-                let p = v.position();
-                (p.x - at.x).powi(2) + (p.y - at.y).powi(2) > (0.5 * STEP).powi(2)
-            });
-            if is_inside[face.index()] && is_free {
-                if places.len() >= limits::FACE_POINTS {
-                    return Err(Trouble::Fail("it needs too many points at this deflection"));
-                }
-                places.push((at, hint));
-            }
+    let (count, height) = (ny as usize, size.y / ny);
+    // Where each row crosses the outline. In between it is inside and outside in turn.
+    let mut crossings: Vec<Vec<f64>> = vec![Vec::new(); count + 1];
+    let mut left = 4 * limits::FACE_POINTS;
+    let cell = |p: Point2<f64>| [(p.x / (0.4 * STEP)).floor() as i32, (p.y / (0.4 * STEP)).floor() as i32];
+    let mut taken: FxHashSet<[i32; 2]> = FxHashSet::default();
+    for edge in net.undirected_edges().filter(|edge| edge.is_constraint_edge()) {
+        let [a, b] = edge.positions();
+        taken.extend([cell(a), cell(b)]);
+        let (a, b) = if a.y < b.y { (a, b) } else { (b, a) };
+        // A row at the height of a corner crosses only what goes up from there.
+        let rows = (a.y / height).ceil() as usize..((b.y / height).ceil() as usize).min(count + 1);
+        for row in rows {
+            let Some(rest) = left.checked_sub(1) else { return places };
+            left = rest;
+            crossings[row].push(a.x + (b.x - a.x) * (row as f64 * height - a.y) / (b.y - a.y));
         }
     }
-    Ok(places)
+    let width = size.x / nx;
+    for (row, crossings) in crossings.iter_mut().enumerate().skip(1) {
+        crossings.sort_by(f64::total_cmp);
+        let shift = if row % 2 == 0 { 0.25 } else { 0.75 };
+        for [from, to] in crossings.as_chunks::<2>().0 {
+            let first = ((from / width - shift).floor() + 1.0).max(0.0) as usize;
+            let points =
+                (first..nx as usize).map(|i| Point2::new((i as f64 + shift) * width, row as f64 * height));
+            // Not next to the points of the outline.
+            places.extend(points.take_while(|p| p.x < *to).filter(|p| {
+                let [x, y] = cell(*p);
+                !(0..9).any(|k| taken.contains(&[x + k % 3 - 1, y + k / 3 - 1]))
+            }));
+        }
+    }
+    places
 }
 
 /// Where triangles are too far from the surface.

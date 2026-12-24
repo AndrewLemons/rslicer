@@ -282,7 +282,8 @@ impl<'a> File<'a> {
         let Ok(entry) = self.entry(id) else { return String::new() };
         let text = &self.data[entry.at as usize..];
         let text = if entry.kind == Kind::Complex { &text[1 + space(&text[1..])..] } else { text };
-        String::from_utf8_lossy(word(text)).into_owned()
+        let word = word(text);
+        String::from_utf8_lossy(&word[..word.len().min(100)]).into_owned()
     }
 
     /// Whether one of several types starts like this. Types are in the order of the alphabet, so this mostly is the first.
@@ -428,7 +429,7 @@ impl<'a> Arg<'a> {
 
     pub fn text(&self) -> String {
         let quoted = self.text.strip_prefix(b"'").and_then(|t| t.strip_suffix(b"'"));
-        quoted.map(string).unwrap_or_default()
+        quoted.map(|text| string(&text[..text.len().min(limits::NAME)])).unwrap_or_default()
     }
 
     /// The items of a list.

@@ -65,18 +65,15 @@ pub fn mesh(
             .map(|edge| {
                 let i = *edge as usize;
                 let ends = edges[i].ends.map(|end| corners[end as usize]);
-                divide(edges[i].curve.as_ref(), ends, quality, levels[i])
+                divide(edges[i].curve.as_ref(), ends, quality, levels[i], budget)
             })
-            .collect();
+            .collect::<Result<_, StepError>>()?;
         for (edge, divided) in stale.drain(..).zip(divided) {
             let ends = edges[edge as usize].ends;
             let inner = divided.unwrap_or_else(|what| {
                 problems.push(what.at(edges[edge as usize].id));
                 Vec::new()
             });
-            if points.len() + inner.len() > 2 * limits::TRIANGLES {
-                return Err(StepError::TooLarge("the number of points of edges"));
-            }
             let first = points.len() as u32;
             let count = inner.len() as u32;
             points.extend(inner);
@@ -92,7 +89,7 @@ pub fn mesh(
                     return (*index, Err(Trouble::Stop(error.into())));
                 }
                 let face = &faces[*index as usize];
-                let filled = lay_out(&face.surface, &face.loops, &shared, quality)
+                let filled = lay_out(&face.surface, &face.loops, &shared, quality, budget)
                     .and_then(|layout| fill(&face.surface, layout, quality, budget, is_last));
                 (*index, filled)
             })
@@ -133,8 +130,8 @@ pub fn mesh(
             continue;
         }
         let Some(filled) = filled else { continue };
-        if filled.is_rough {
-            problems.push(What::Rough("the outline of the face crosses itself").at(face.id));
+        if let Some(why) = filled.rough {
+            problems.push(What::Rough(why).at(face.id));
         }
         soup.add(filled, face.outward, face.id, face.shell);
     }
@@ -374,7 +371,7 @@ fn sew(brep: &mut Brep) {
         let [a, b] = brep.edges[edge as usize].ends;
         let others = by_ends.entry([a.min(b), a.max(b)]).or_default();
         // No more than a few edges really have the same ends.
-        let found = others.iter().take(64).position(|other| {
+        let found = others.iter().take(16).position(|other| {
             let half = middle(edge, 0.5);
             if (half - middle(*other, 0.5)).length() < SEWN {
                 return true;
@@ -417,7 +414,9 @@ fn sew(brep: &mut Brep) {
 
 /// Notes for each of the corners which one at the same place takes its place.
 fn join(points: &[DVec3], corners: &[u32], distance: f64, into: &mut [u32]) {
-    let cell = |p: DVec3| (p / distance).round().as_i64vec3();
+    // Damaged files have points so far out that the next cell has no number.
+    let far = DVec3::splat(1e18);
+    let cell = |p: DVec3| (p / distance).round().clamp(-far, far).as_i64vec3();
     let mut cells: FxHashMap<rslicer_geometry::glam::I64Vec3, u32> = FxHashMap::default();
     for corner in corners {
         let p = points[*corner as usize];

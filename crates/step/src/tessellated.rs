@@ -24,11 +24,17 @@ impl Triangles {
     pub fn add(&mut self, file: &File, id: Id, length: f64, budget: &Budget) -> Result<(), StepError> {
         let result = self.shape(file, id, length, budget, limits::NESTING);
         match result {
-            Err(Failure::Problem(problem)) => self.problems.push(problem),
+            Err(Failure::Problem(problem)) => self.lose(problem),
             Err(Failure::Stop(error)) => return Err(error),
             Ok(()) => {}
         }
         Ok(())
+    }
+
+    /// Leaves out a face that is damaged somewhere in the middle.
+    fn lose(&mut self, problem: Problem) {
+        self.triangles.truncate(self.face_of.len());
+        self.problems.push(problem);
     }
 
     fn shape(
@@ -42,10 +48,11 @@ impl Triangles {
         let depth = depth.checked_sub(1).ok_or(What::TooDeep.at(id))?;
         let kind = file.kind(id)?;
         let args = file.args(id)?;
+        budget.work(64).map_err(Failure::Stop)?;
         if matches!(kind, Kind::TessellatedSolid | Kind::TessellatedShell) {
             for face in args.get(1).references()? {
                 match self.shape(file, face, length, budget, depth) {
-                    Err(Failure::Problem(problem)) => self.problems.push(problem),
+                    Err(Failure::Problem(problem)) => self.lose(problem),
                     other => other?,
                 }
             }

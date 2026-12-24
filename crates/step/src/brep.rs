@@ -95,6 +95,7 @@ impl<'a> Reader<'a> {
                 if self.brep.faces.len() >= limits::FACES {
                     return Err(What::TooLarge("the number of faces").at(id));
                 }
+                self.decoder.share.work(64).map_err(|what| what.at(id))?;
                 if let Err(problem) = self.face(face, forward) {
                     self.brep.problems.push(problem);
                 }
@@ -265,6 +266,7 @@ impl<'a> Reader<'a> {
                 continue;
             }
             self.uses += around.len();
+            self.decoder.share.work(around.len()).map_err(|what| what.at(face))?;
             if self.uses > limits::EDGE_USES {
                 return Err(What::TooLarge("the number of edges").at(face));
             }
@@ -343,6 +345,8 @@ impl<'a> Reader<'a> {
             return Ok(None);
         }
         let [a, b] = ends.map(|end| self.brep.corners[end as usize]);
+        let work = 1 + curve.breaks().len().min(4000) / 4;
+        self.decoder.share.work(work * curve.cost()).map_err(|what| what.at(id))?;
         let [mut start, mut end] = [curve.nearest(a), curve.nearest(b)];
         for (t, p) in [(start, a), (end, b)] {
             let gap = (curve.eval(t).0 - p).length();

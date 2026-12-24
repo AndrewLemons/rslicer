@@ -2,8 +2,9 @@
 
 use rslicer_geometry::glam::DVec3;
 
+use crate::budget::Budget;
 use crate::curve::Curve;
-use crate::error::What;
+use crate::error::{StepError, What};
 use crate::limits;
 
 /// How closely triangles follow surfaces.
@@ -40,6 +41,20 @@ impl Quality {
 
 /// Points between the ends of an edge.
 pub fn divide(
+    curve: Option<&(std::sync::Arc<Curve>, [f64; 2])>,
+    ends: [DVec3; 2],
+    quality: Quality,
+    level: u8,
+    budget: &Budget,
+) -> Result<Result<Vec<DVec3>, What>, StepError> {
+    let points = inner(curve, ends, quality, level);
+    if let Ok(points) = &points {
+        budget.edge_points(points.len())?;
+    }
+    Ok(points)
+}
+
+fn inner(
     curve: Option<&(std::sync::Arc<Curve>, [f64; 2])>,
     ends: [DVec3; 2],
     quality: Quality,
@@ -154,7 +169,7 @@ mod tests {
         for (curve, most) in [(ellipse, 260), (circle, 129)] {
             let edge = (Arc::new(curve), [TAU, 0.0]);
             let end = edge.0.eval(0.0).0;
-            let points = divide(Some(&edge), [end; 2], Quality::default(), 0).unwrap();
+            let points = inner(Some(&edge), [end; 2], Quality::default(), 0).unwrap();
             assert!((100..most).contains(&points.len()), "{}", points.len());
             let all: Vec<_> = std::iter::once(end).chain(points).chain([end]).collect();
             for pair in all.windows(2) {
@@ -169,8 +184,8 @@ mod tests {
     fn asks_for_too_much_are_refused() {
         let edge = (Arc::new(Curve::Ellipse { frame: Frame::WORLD, radii: [1e6, 1e6] }), [0.0, TAU]);
         let quality = Quality { deflection: 1e-9, angle: 0.5 };
-        assert!(divide(Some(&edge), [DVec3::X; 2], quality, 0).is_err());
+        assert!(inner(Some(&edge), [DVec3::X; 2], quality, 0).is_err());
         let edge = (Arc::new(Curve::Hyperbola { frame: Frame::WORLD, radii: [1e6, 1e6] }), [-10.0, 10.0]);
-        assert!(divide(Some(&edge), [DVec3::X, DVec3::Y], quality, 0).is_err());
+        assert!(inner(Some(&edge), [DVec3::X, DVec3::Y], quality, 0).is_err());
     }
 }

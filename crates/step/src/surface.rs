@@ -67,6 +67,18 @@ pub enum Shape {
     },
 }
 
+impl Shape {
+    /// How many points of simple curves and surfaces it takes to find one.
+    pub fn cost(&self) -> usize {
+        match self {
+            Self::Extrusion { curve, .. } | Self::Revolution { curve, .. } => 1 + curve.cost(),
+            Self::Offset { base, .. } => 10 * base.shape.cost(),
+            Self::Moved { base, .. } => 1 + base.shape.cost(),
+            _ => 1,
+        }
+    }
+}
+
 /// Distance at which points are the same.
 const SAME: f64 = 1e-6;
 
@@ -413,8 +425,8 @@ impl Surface {
         self.seeds.get_or_init(|| match &self.shape {
             Shape::Spline(spline) => {
                 let places = |steps: Vec<(f64, usize)>, degree: usize| {
-                    // Enough that a search from the closest one arrives, but no more than a net of 1000 × 1000.
-                    let parts = (degree + 1).min(1000 / steps.len() + 1);
+                    // Enough that a search from the closest one arrives, but no more than a net of 400 × 400.
+                    let parts = (degree + 1).min(400 / steps.len() + 1);
                     let mut places: Vec<f64> = steps
                         .windows(2)
                         .flat_map(|w| {
@@ -422,7 +434,7 @@ impl Surface {
                         })
                         .collect();
                     places.extend(steps.last().map(|s| s.0));
-                    let skip = places.len().div_ceil(1000);
+                    let skip = places.len().div_ceil(400);
                     places.into_iter().step_by(skip).collect::<Vec<_>>()
                 };
                 let us = places(spline.u.steps(), spline.u.degree);
@@ -503,10 +515,12 @@ fn curve_places(curve: &Curve, domain: Option<[f64; 2]>) -> Vec<f64> {
     let breaks = curve.breaks();
     if breaks.len() > 1 {
         let parts = (2000 / breaks.len()).clamp(1, 6);
-        let mut places: Vec<f64> = breaks
+        let places: Vec<f64> = breaks
             .windows(2)
             .flat_map(|w| (0..parts).map(move |i| w[0].0 + (w[1].0 - w[0].0) * i as f64 / parts as f64))
             .collect();
+        let skip = places.len().div_ceil(4000);
+        let mut places: Vec<f64> = places.into_iter().step_by(skip).collect();
         places.push(breaks[breaks.len() - 1].0);
         return places;
     }

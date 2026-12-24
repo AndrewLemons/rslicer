@@ -67,6 +67,9 @@ struct Builder<'a> {
     item_of: FxHashMap<Id, (Option<u32>, Vec<Id>)>,
     units: FxHashMap<Id, Units>,
     places: usize,
+    /// How many items were looked at.
+    items: usize,
+    is_overrun: bool,
 }
 
 type Result<T> = std::result::Result<T, Problem>;
@@ -84,11 +87,16 @@ pub fn read(file: &File, share: &Share) -> std::result::Result<Tree, StepError> 
         item_of: FxHashMap::default(),
         units: FxHashMap::default(),
         places: 0,
+        items: 0,
+        is_overrun: false,
     };
     builder.index();
     builder.products()?;
     if builder.tree.items.iter().all(|item| item.shapes.is_empty()) {
         builder.loose()?;
+    }
+    if builder.is_overrun {
+        return Err(StepError::TooLarge("the number of parts"));
     }
     Ok(builder.tree)
 }
@@ -255,7 +263,7 @@ impl<'a> Builder<'a> {
             None => {
                 let mut all = representations.to_vec();
                 let mut at = 0;
-                while let Some(id) = all.get(at) {
+                while let Some(id) = all.get(at).filter(|_| all.len() < 1000) {
                     let more = self.same.get(id).into_iter().flatten();
                     let more: Vec<Id> =
                         more.filter(|id| !self.is_owned.contains(id) && !all.contains(id)).copied().collect();
@@ -333,7 +341,13 @@ impl<'a> Builder<'a> {
             Some(context) => self.units_of(context),
             None => [1.0; 2],
         };
-        Ok((args.get(1).references()?, units))
+        let items = args.get(1).references()?;
+        self.items += 1 + items.len();
+        if self.items > limits::ITEMS {
+            self.is_overrun = true;
+            return Err(What::TooLarge("the number of parts").at(id));
+        }
+        Ok((items, units))
     }
 
     fn shapes(&mut self, id: Id) -> Result<Vec<Shape>> {
@@ -453,11 +467,13 @@ impl<'a> Builder<'a> {
         self.item_of.clear();
         self.tree.items.clear();
         self.tree.roots.clear();
+        let mut seen: FxHashSet<Id> = FxHashSet::default();
         for id in all {
-            if inner.contains(&id) || self.item_of.values().any(|(_, all)| all.contains(&id)) {
+            if inner.contains(&id) || seen.contains(&id) {
                 continue;
             }
             let place = self.representation(id, DAffine3::IDENTITY, limits::LEVELS)?;
+            seen.extend(self.item_of.get(&id).into_iter().flat_map(|(_, all)| all));
             if place.item.is_some() || !place.inner.is_empty() {
                 self.tree.roots.push(place);
             }

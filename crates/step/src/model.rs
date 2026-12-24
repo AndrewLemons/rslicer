@@ -115,6 +115,7 @@ impl<'a> Step<'a> {
                 Ok((*item, *shape, meshed))
             })
             .collect::<Result<_, StepError>>()?;
+        budget.finish()?;
 
         let named = self.tree.items.iter().map(|item| Part { name: item.name.clone(), bodies: Vec::new() });
         let mut parts: Vec<Part> = named.collect();
@@ -157,6 +158,7 @@ impl<'a> Step<'a> {
             Ok(vec![shape.id])
         };
         let mut problems = Vec::new();
+        budget.work(1)?;
         match ids {
             Ok(ids) => problems.extend(ids.into_iter().filter_map(|id| reader.add(id).err())),
             Err(problem) => problems.push(problem),

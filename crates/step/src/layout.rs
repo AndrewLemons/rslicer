@@ -6,6 +6,7 @@
 use rslicer_geometry::glam::{DVec2, DVec3};
 
 use crate::brep::Loop;
+use crate::budget::Budget;
 use crate::divide::Quality;
 use crate::error::StepError;
 use crate::surface::Surface;
@@ -61,8 +62,9 @@ pub fn lay_out(
     loops: &[Loop],
     edges: &Edges,
     quality: Quality,
+    budget: &Budget,
 ) -> Result<Layout, Trouble> {
-    let mut work = Work { surface, edges, quality, own: Vec::new() };
+    let mut work = Work { surface, edges, quality, budget, own: Vec::new() };
     let mut tracks = Vec::new();
     for around in loops {
         if let Loop::Edges(around) = around {
@@ -87,6 +89,7 @@ struct Work<'a> {
     surface: &'a Surface,
     edges: &'a Edges<'a>,
     quality: Quality,
+    budget: &'a Budget,
     own: Vec<DVec3>,
 }
 
@@ -114,6 +117,7 @@ impl Work<'_> {
                 chain[1..].iter().rev().for_each(&mut push)
             }
         }
+        self.budget.work(points.len() * self.surface.shape.cost()).map_err(Trouble::Stop)?;
         while points.len() > 1 && points[0].0 == points[points.len() - 1].0 {
             points.pop();
         }
@@ -236,7 +240,7 @@ impl Work<'_> {
                 .max_by(|a, b| area(&closed[*a].corners).abs().total_cmp(&area(&closed[*b].corners).abs()));
             let outer = closed.swap_remove(outer.unwrap_or(0)).corners;
             let mut rings = vec![outer];
-            self.put_inside(&mut rings, closed);
+            self.put_inside(&mut rings, closed)?;
             return Ok(rings);
         }
 
@@ -291,7 +295,7 @@ impl Work<'_> {
             }
             rings.push(self.band(low, high, along, &mut closed)?);
         }
-        self.put_inside(&mut rings, closed);
+        self.put_inside(&mut rings, closed)?;
         Ok(rings)
     }
 
@@ -362,7 +366,7 @@ impl Work<'_> {
         let low = Track { corners: low, turns: [1, 0], has_seam: false };
         let high = Track { corners: reversed(high), turns: [-1, 0], has_seam: false };
         let mut rings = vec![self.band(low, high, 0, &mut holes)?];
-        self.put_inside(&mut rings, holes);
+        self.put_inside(&mut rings, holes)?;
         Ok(rings)
     }
 
@@ -407,6 +411,7 @@ impl Work<'_> {
                 return Err(Trouble::Fail("it needs too many points at this deflection"));
             }
         }
+        self.budget.work(16 * out.len() * self.surface.shape.cost()).map_err(Trouble::Stop)?;
         Ok(out)
     }
 
@@ -440,6 +445,7 @@ impl Work<'_> {
                     walls.extend(sides(&track.corners, next).map(|(a, b)| [a + turn(k), b + turn(k)]));
                 }
             }
+            self.budget.work(4 * walls.len()).map_err(Trouble::Stop)?;
             if let Some((i, j, k)) = self.bridge(&low.corners, &high.corners, &walls, &turn) {
                 let (a, b) = (low.corners[i], high.corners[j]);
                 let up = self.crossing(a, Corner { uv: b.uv + turn(k), ..b })?;
@@ -463,7 +469,7 @@ impl Work<'_> {
                 return Ok(ring);
             }
             // Something is in the way everywhere. Go there first.
-            let found = (0..holes.len()).find_map(|h| {
+            let found = (0..holes.len().min(16)).find_map(|h| {
                 self.bridge(&low.corners, &holes[h].corners, &walls, &turn).map(|(i, j, k)| (h, i, j, k))
             });
             let (h, i, j, k) = found.ok_or(Trouble::Fail("its surface could not be cut open"))?;
@@ -519,7 +525,7 @@ impl Work<'_> {
     }
 
     /// Moves holes by whole turns to the ring that they belong to.
-    fn put_inside(&self, rings: &mut Vec<Vec<Corner>>, holes: Vec<Track>) {
+    fn put_inside(&self, rings: &mut Vec<Vec<Corner>>, holes: Vec<Track>) -> Result<(), Trouble> {
         let [pu, pv] = self.surface.periods.map(|p| p.unwrap_or(0.0));
         let count = |p: f64| if p > 0.0 { -2..=2 } else { 0..=0 };
         let outer = rings.len();
@@ -528,6 +534,8 @@ impl Work<'_> {
                 .flat_map(|i| count(pv).map(move |j| DVec2::new(pu * f64::from(i), pv * f64::from(j))));
             // A corner can be on the outline itself, so ask a few of them.
             let step = hole.corners.len().div_ceil(7);
+            let sides: usize = rings[..outer].iter().map(Vec::len).sum();
+            self.budget.work(sides).map_err(Trouble::Stop)?;
             let votes = |shift: DVec2| {
                 let corners = hole.corners.iter().step_by(step);
                 corners.filter(|c| rings[..outer].iter().any(|ring| contains(ring, c.uv + shift))).count()
@@ -538,6 +546,7 @@ impl Work<'_> {
             let shift = best.map_or(DVec2::ZERO, |(_, shift)| shift);
             rings.push(hole.corners.into_iter().map(|c| Corner { uv: c.uv + shift, ..c }).collect());
         }
+        Ok(())
     }
 }
 

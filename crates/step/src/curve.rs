@@ -146,6 +146,17 @@ impl Curve {
         }
     }
 
+    /// How many points of simple curves and surfaces it takes to find one.
+    pub fn cost(&self) -> usize {
+        match self {
+            Self::Chain(pieces) => 1 + pieces.iter().map(|(curve, _)| curve.cost()).max().unwrap_or(0),
+            Self::OnSurface { surface, curve } => surface.shape.cost() + curve.cost(),
+            Self::Offset { curve, .. } => 3 * curve.cost(),
+            Self::Moved { curve, .. } => 1 + curve.cost(),
+            _ => 1,
+        }
+    }
+
     /// Where the curve ends, for those that do.
     pub fn domain(&self) -> Option<[f64; 2]> {
         match self {
@@ -233,7 +244,10 @@ impl Curve {
             Self::Moved { curve, by } => curve.nearest(by.inverse().transform_point3(p)),
             _ => {
                 let mut points = Vec::new();
-                for pair in self.breaks().windows(2) {
+                let breaks = self.breaks();
+                // Every few will do for one of thousands of parts, as the search goes on from there.
+                let breaks: Vec<_> = breaks.iter().step_by(breaks.len().div_ceil(4000).max(1)).collect();
+                for pair in breaks.windows(2) {
                     points.extend((0..4).map(|i| pair[0].0 + (pair[1].0 - pair[0].0) * f64::from(i) / 4.0));
                 }
                 let [start, end] = self.domain().unwrap_or([0.0, 1.0]);
