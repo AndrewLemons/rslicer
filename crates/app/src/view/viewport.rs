@@ -30,6 +30,7 @@ use rslicer_ui::{
     move_scrubber, progress_bar, segmented, slider, switch,
 };
 
+use super::bed_print::BedPrintCache;
 use super::gpu::{MeshCache, PathCache, SkinCache};
 use super::{Shell, bytes, duration, floating, menu_item, menu_row, tip};
 use crate::engine::LayerText;
@@ -70,6 +71,7 @@ pub struct ViewportPanel {
     view: Viewport,
     meshes: MeshCache,
     skins: SkinCache,
+    bed_print: BedPrintCache,
     paths: PathCache,
     paint: paint::PaintView,
     /// The part of an object's height that is pointed out.
@@ -172,6 +174,7 @@ impl ViewportPanel {
             skins: SkinCache::default(),
             paint: paint::PaintView::default(),
             cut: None,
+            bed_print: BedPrintCache::default(),
             paths: PathCache::default(),
             thumbnails: HashMap::new(),
             rect: Rect::NOTHING,
@@ -237,7 +240,11 @@ impl ViewportPanel {
     }
 
     pub fn is_settled(&mut self) -> bool {
-        self.view.is_ready() && self.meshes.is_settled() && self.skins.is_settled() && self.paths.is_settled()
+        self.view.is_ready()
+            && self.meshes.is_settled()
+            && self.skins.is_settled()
+            && self.paths.is_settled()
+            && self.bed_print.is_settled()
     }
 
     /// Turns the camera, for measuring.
@@ -257,6 +264,7 @@ impl ViewportPanel {
             + self.skins.memory()
             + self.paint.memory()
             + self.paths.memory()
+            + self.bed_print.memory()
     }
 
     pub fn value_range(&self) -> Option<ValueRange> {
@@ -440,6 +448,8 @@ fn bed(w: &Workspace, plate: PlateId, active: bool) -> Bed {
             let points = area.outline.iter().map(|p| p.as_vec2() - bed.min.truncate());
             points.fold([Vec2::INFINITY, Vec2::NEG_INFINITY], |[a, b], p| [a.min(p), b.max(p)])
         }),
+        front: 0.0,
+        print: None,
     }
 }
 
@@ -625,6 +635,8 @@ impl Shell {
         let active = w.plate();
         let document = w.document().clone();
         let dark = ui.visuals().dark_mode;
+        let render = self.viewport.render.clone();
+        self.viewport.bed_print.update(&render.device, &render.queue, ui.ctx(), w);
         let mut scene = Scene::empty(self.viewport.backdrop(ui));
         self.viewport.object_band = self.height_band().filter(|_| !toolpaths);
         self.viewport.budget = BUDGET;
@@ -632,7 +644,8 @@ impl Shell {
             if toolpaths && plate.id != active {
                 continue;
             }
-            scene.beds.push(bed(w, plate.id, plate.id == active));
+            let (front, print) = (self.viewport.bed_print.front(), self.viewport.bed_print.get().cloned());
+            scene.beds.push(Bed { front, print, ..bed(w, plate.id, plate.id == active) });
             if !toolpaths {
                 scene.instances.extend(self.viewport.instances(ui.ctx(), w, plate.id, dark, false));
             }

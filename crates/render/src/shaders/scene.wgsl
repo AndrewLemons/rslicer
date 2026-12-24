@@ -19,9 +19,11 @@ struct BackdropOut {
 struct BedIn {
     // Origin and size.
     @location(0) rect: vec4f,
-    // Round, active, margin.
+    // Round, active, how much further the plate goes in front.
     @location(1) flags: vec4f,
     @location(2) excluded: vec4f,
+    // Corners of what is printed on it.
+    @location(3) print: vec4f,
 }
 
 struct BedOut {
@@ -30,15 +32,19 @@ struct BedOut {
     @location(1) @interpolate(flat) size: vec2f,
     @location(2) @interpolate(flat) flags: vec4f,
     @location(3) @interpolate(flat) excluded: vec4f,
+    @location(4) @interpolate(flat) print: vec4f,
 }
+
+@group(1) @binding(0) var bed_print: texture_2d<f32>;
+@group(1) @binding(1) var bed_print_sampler: sampler;
 
 const BED_MARGIN = 6.0;
 
 @vertex fn bed_vs(@builtin(vertex_index) i: u32, bed: BedIn) -> BedOut {
     let corner = vec2f(f32(i & 1u), f32(i >> 1u));
-    let local = mix(vec2f(-BED_MARGIN), bed.rect.zw + BED_MARGIN, corner);
+    let local = mix(vec2f(-BED_MARGIN, -BED_MARGIN - bed.flags.z), bed.rect.zw + BED_MARGIN, corner);
     let world = vec3f(bed.rect.xy + local, -0.02);
-    return BedOut(g.clip * vec4f(world, 1.0), local, bed.rect.zw, bed.flags, bed.excluded);
+    return BedOut(g.clip * vec4f(world, 1.0), local, bed.rect.zw, bed.flags, bed.excluded, bed.print);
 }
 
 fn grid_line(p: vec2f, step: f32, width: f32) -> f32 {
@@ -55,10 +61,13 @@ fn grid_line(p: vec2f, step: f32, width: f32) -> f32 {
     let half = in.size * 0.5;
     let p = in.local - half;
     let radius = select(8.0, half.x + BED_MARGIN, in.flags.x > 0.5);
-    let q = abs(p) - (half + BED_MARGIN) + radius;
+    let front = vec2f(0.0, in.flags.z * 0.5);
+    let q = abs(p + front) - (half + front + BED_MARGIN) + radius;
     let edge = length(max(q, vec2f(0.0))) + min(max(q.x, q.y), 0.0) - radius;
     let inside_print = select(max(abs(p.x) - half.x, abs(p.y) - half.y), length(p) - half.x, in.flags.x > 0.5);
     let aa = max(fwidth(edge), 1e-4);
+    let on_print = (in.local - in.print.xy) / (in.print.zw - in.print.xy);
+    let ink = textureSample(bed_print, bed_print_sampler, vec2f(on_print.x, 1.0 - on_print.y)).r;
     let coverage = 1.0 - smoothstep(-aa, 0.0, edge);
     if coverage <= 0.0 { discard; }
 
@@ -75,6 +84,8 @@ fn grid_line(p: vec2f, step: f32, width: f32) -> f32 {
         let hatch = abs(fract((in.local.x + in.local.y) / 6.0) - 0.5) * 6.0;
         color = mix(color, g.grid.rgb, 0.25 + 0.6 * (1.0 - smoothstep(0.0, fwidth(hatch) + 0.5, hatch)));
     }
+    let is_on_print = all(on_print >= vec2f(0.0)) && all(on_print <= vec2f(1.0));
+    color = mix(color, g.grid.rgb, select(0.0, ink, is_on_print) * mix(0.3, 0.8, active_bed));
     // The printable limit, and a frame in the accent colour around the active plate.
     let limit = 1.0 - smoothstep(0.0, max(fwidth(inside_print), 0.15), abs(inside_print) - 0.1);
     color = mix(color, g.grid.rgb, limit * 0.9);

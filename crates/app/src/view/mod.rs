@@ -1,5 +1,6 @@
 //! The interface. [`Shell`] lays it out; each region lives in its own file and talks to the [`Workspace`] only.
 
+mod bed_print;
 mod bottom;
 mod dialogs;
 pub mod gpu;

@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use glam::{Mat4, Vec2, Vec3};
+use glam::{Mat4, UVec2, Vec2, Vec3};
 
 use crate::toolpath::filled;
 use crate::{Aabb, GpuToolpath, Visibility};
@@ -88,7 +88,7 @@ impl PartialEq for Instance {
 }
 
 /// A build plate.
-#[derive(Clone, PartialEq, Debug)]
+#[derive(Clone)]
 pub struct Bed {
     /// World position of the front left corner.
     pub origin: Vec2,
@@ -98,6 +98,85 @@ pub struct Bed {
     pub active: bool,
     /// An area the nozzle must not enter, as min and max corners relative to the origin.
     pub excluded: Option<[Vec2; 2]>,
+    /// How much further than on the other sides the plate goes in front.
+    pub front: f32,
+    pub print: Option<Arc<BedPrint>>,
+}
+
+impl PartialEq for Bed {
+    fn eq(&self, other: &Self) -> bool {
+        self.origin == other.origin
+            && self.size == other.size
+            && self.round == other.round
+            && self.active == other.active
+            && self.excluded == other.excluded
+            && self.front == other.front
+            && match (&self.print, &other.print) {
+                (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+                (a, b) => a.is_none() && b.is_none(),
+            }
+    }
+}
+
+/// What is printed on a build plate, in the colour of its grid.
+pub struct BedPrint {
+    pub(crate) view: wgpu::TextureView,
+    /// Corners relative to the origin of the bed.
+    pub(crate) rect: [Vec2; 2],
+    memory: u64,
+}
+
+impl BedPrint {
+    /// `ink` says how much is on each pixel, row by row from the back of the plate to its front. Safe to call from a worker
+    /// thread.
+    pub fn new(
+        device: &wgpu::Device,
+        queue: &wgpu::Queue,
+        size: UVec2,
+        mut ink: Vec<u8>,
+        rect: [Vec2; 2],
+    ) -> Self {
+        assert_eq!(ink.len(), (size.x * size.y) as usize);
+        let extent = wgpu::Extent3d { width: size.x, height: size.y, depth_or_array_layers: 1 };
+        let levels = extent.max_mips(wgpu::TextureDimension::D2);
+        let texture = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("bed print"),
+            size: extent,
+            mip_level_count: levels,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::R8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
+            view_formats: &[],
+        });
+        let (mut size, mut memory) = (size, 0);
+        for level in 0..levels {
+            memory += ink.len() as u64;
+            queue.write_texture(
+                wgpu::TexelCopyTextureInfo { mip_level: level, ..texture.as_image_copy() },
+                &ink,
+                wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(size.x), rows_per_image: None },
+                wgpu::Extent3d { width: size.x, height: size.y, depth_or_array_layers: 1 },
+            );
+            (size, ink) = halved(size, &ink);
+        }
+        Self { view: texture.create_view(&Default::default()), rect, memory }
+    }
+
+    pub fn memory(&self) -> u64 {
+        self.memory
+    }
+}
+
+/// The next smaller picture, each pixel the mean of four.
+fn halved(size: UVec2, ink: &[u8]) -> (UVec2, Vec<u8>) {
+    let half = (size / 2).max(UVec2::ONE);
+    let at = |x: u32, y: u32| u32::from(ink[(y.min(size.y - 1) * size.x + x.min(size.x - 1)) as usize]);
+    let mean = |(x, y): (u32, u32)| {
+        let sum = at(2 * x, 2 * y) + at(2 * x + 1, 2 * y) + at(2 * x, 2 * y + 1) + at(2 * x + 1, 2 * y + 1);
+        (sum / 4) as u8
+    };
+    (half, (0..half.y).flat_map(|y| (0..half.x).map(move |x| (x, y))).map(mean).collect())
 }
 
 /// Toolpaths of one plate.

@@ -85,6 +85,8 @@ fn main() {
     camera.fit(&path.bounds(), 1.5);
     let scene = |gpu: &Arc<GpuToolpath>, layers, visibility| Scene {
         beds: vec![Bed {
+            front: 0.0,
+            print: None,
             origin: Vec2::ZERO,
             size: Vec2::splat(256.0),
             round: false,

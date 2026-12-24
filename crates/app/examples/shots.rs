@@ -36,9 +36,15 @@ const SCREENS: &[Screen] = &[
     ("welcome-dark", NORMAL, true, |_| {}),
     ("first-run", NORMAL, false, |_| {}),
     ("first-run-maker", NORMAL, false, |app| app.shell.presets().show_vendor("Bambulab")),
-    ("first-run-printer-dark", NORMAL, true, |app| app.shell.presets().show_model("Bambu Lab X1 Carbon")),
+    ("first-run-printer-dark", NORMAL, true, |app| app.shell.presets().show_model("Bambu Lab P1S")),
     ("model", LARGE, false, arranged),
     ("model-dark", LARGE, true, arranged),
+    ("full-plate", NORMAL, false, |app| {
+        app.shell.workspace.run(Command::AddCone);
+        app.shell.workspace.scale(1.5);
+        app.shell.workspace.run(Command::FillPlate);
+    }),
+    ("plate-of-others-dark", NORMAL, true, |app| app.shell.workspace.run(Command::AddCube)),
     ("toolpaths", LARGE, false, toolpaths),
     ("toolpaths-dark", LARGE, true, toolpaths),
     ("layers-dark", LARGE, true, toolpaths),
@@ -581,7 +587,12 @@ fn main() {
         _ = std::fs::remove_dir_all(&presets);
         let prefs = Prefs {
             theme: if *dark { ThemeChoice::Dark } else { ThemeChoice::Light },
-            printer: if name.starts_with("first") { "" } else { "Bambu Lab X1 Carbon 0.4 nozzle" }.into(),
+            printer: match *name {
+                name if name.starts_with("first") => "",
+                "plate-of-others-dark" => "Creality K1 Max (0.4 nozzle)",
+                _ => "Bambu Lab P1S 0.4 nozzle",
+            }
+            .into(),
             connections: connections(name),
             ..Prefs::default()
         };

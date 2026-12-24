@@ -52,6 +52,7 @@ struct BedInstance {
     rect: Vec4,
     flags: Vec4,
     excluded: Vec4,
+    print: Vec4,
 }
 
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -122,6 +123,10 @@ pub struct Renderer {
     path_layout: wgpu::BindGroupLayout,
     chunk_layout: wgpu::BindGroupLayout,
     mask_layout: wgpu::BindGroupLayout,
+    print_layout: wgpu::BindGroupLayout,
+    print_sampler: wgpu::Sampler,
+    /// For beds with nothing printed on them.
+    blank: wgpu::TextureView,
     backdrop: wgpu::RenderPipeline,
     bed: wgpu::RenderPipeline,
     bed_below: wgpu::RenderPipeline,
@@ -149,7 +154,7 @@ const MESH_LAYOUT: [Option<wgpu::VertexBufferLayout>; 2] = [
 const BED_LAYOUT: [Option<wgpu::VertexBufferLayout>; 1] = [Some(wgpu::VertexBufferLayout {
     array_stride: size_of::<BedInstance>() as u64,
     step_mode: wgpu::VertexStepMode::Instance,
-    attributes: &wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Float32x4],
+    attributes: &wgpu::vertex_attr_array![0 => Float32x4, 1 => Float32x4, 2 => Float32x4, 3 => Float32x4],
 })];
 
 /// The same point buffer is bound twice, one point apart: once for where moves start and once for where they end.
@@ -267,6 +272,47 @@ impl Renderer {
                 count: None,
             }],
         });
+        let print_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("bed print"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+            ],
+        });
+        // Lettering is mostly seen at a flat angle.
+        let print_sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("bed print"),
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            mipmap_filter: wgpu::MipmapFilterMode::Linear,
+            anisotropy_clamp: 8,
+            ..Default::default()
+        });
+        // Textures start out as zeros.
+        let blank = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("nothing"),
+            size: wgpu::Extent3d::default(),
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::R8Unorm,
+            usage: wgpu::TextureUsages::TEXTURE_BINDING,
+            view_formats: &[],
+        });
         let shader = |label: &str, body: &str| {
             device.create_shader_module(wgpu::ShaderModuleDescriptor {
                 label: Some(label),
@@ -284,6 +330,7 @@ impl Renderer {
             })
         };
         let plain = layout(&[Some(&globals_layout)]);
+        let printed = layout(&[Some(&globals_layout), Some(&print_layout)]);
         let masked = layout(&[Some(&globals_layout), Some(&mask_layout)]);
         let pathed = layout(&[Some(&globals_layout), Some(&path_layout), Some(&chunk_layout)]);
 
@@ -302,6 +349,10 @@ impl Renderer {
             format: COLOR,
             samples: SAMPLES,
         };
+        let bed = |label, depth| PipelineSpec {
+            layout: &printed,
+            ..spec(label, ["bed_vs", "bed_fs"], &BED_LAYOUT, TriangleStrip, depth, true)
+        };
         let bed_stencil = Some((wgpu::CompareFunction::Always, Replace));
         Self {
             backdrop: spec(
@@ -313,24 +364,8 @@ impl Renderer {
                 false,
             )
             .build(device),
-            bed: spec(
-                "bed",
-                ["bed_vs", "bed_fs"],
-                &BED_LAYOUT,
-                TriangleStrip,
-                depth_state(true, true, bed_stencil),
-                true,
-            )
-            .build(device),
-            bed_below: spec(
-                "bed from below",
-                ["bed_vs", "bed_fs"],
-                &BED_LAYOUT,
-                TriangleStrip,
-                depth_state(false, true, None),
-                true,
-            )
-            .build(device),
+            bed: bed("bed", depth_state(true, true, bed_stencil)).build(device),
+            bed_below: bed("bed from below", depth_state(false, true, None)).build(device),
             shadow: spec(
                 "shadow",
                 ["shadow_vs", "shadow_fs"],
@@ -402,6 +437,9 @@ impl Renderer {
             path_layout,
             chunk_layout,
             mask_layout,
+            print_layout,
+            print_sampler,
+            blank: blank.create_view(&Default::default()),
         }
     }
 
@@ -506,11 +544,36 @@ impl Renderer {
             .iter()
             .map(|bed| BedInstance {
                 rect: Vec4::new(bed.origin.x, bed.origin.y, bed.size.x, bed.size.y),
-                flags: Vec4::new(bed.round as u8 as f32, bed.active as u8 as f32, 0.0, 0.0),
+                flags: Vec4::new(bed.round as u8 as f32, bed.active as u8 as f32, bed.front, 0.0),
                 excluded: bed.excluded.map_or(Vec4::ZERO, |[a, b]| Vec4::new(a.x, a.y, b.x, b.y)),
+                print: bed.print.as_ref().map_or(Vec4::ONE, |print| {
+                    let [a, b] = print.rect;
+                    Vec4::new(a.x, a.y, b.x, b.y)
+                }),
             })
             .collect();
         let bed_buffer = buffer("beds", bytemuck::cast_slice(&beds), wgpu::BufferUsages::VERTEX);
+        let prints: Vec<_> = scene
+            .beds
+            .iter()
+            .map(|bed| {
+                let view = bed.print.as_ref().map_or(&self.blank, |print| &print.view);
+                device.create_bind_group(&wgpu::BindGroupDescriptor {
+                    label: Some("bed print"),
+                    layout: &self.print_layout,
+                    entries: &[
+                        wgpu::BindGroupEntry {
+                            binding: 0,
+                            resource: wgpu::BindingResource::TextureView(view),
+                        },
+                        wgpu::BindGroupEntry {
+                            binding: 1,
+                            resource: wgpu::BindingResource::Sampler(&self.print_sampler),
+                        },
+                    ],
+                })
+            })
+            .collect();
         let meshes: Vec<MeshInstance> = scene.instances.iter().map(mesh_instance).collect();
         let mesh_buffer = buffer("mesh instances", bytemuck::cast_slice(&meshes), wgpu::BufferUsages::VERTEX);
 
@@ -566,7 +629,10 @@ impl Renderer {
                     pass.set_pipeline(pipeline);
                     pass.set_stencil_reference(1);
                     pass.set_vertex_buffer(0, bed_buffer.slice(..));
-                    pass.draw(0..4, 0..beds.len() as u32);
+                    for (i, print) in (0u32..).zip(&prints) {
+                        pass.set_bind_group(1, print, &[]);
+                        pass.draw(0..4, i..i + 1);
+                    }
                 }
             };
             let draw_meshes = |pass: &mut wgpu::RenderPass, pipeline, wanted: &dyn Fn(&Instance) -> bool| {

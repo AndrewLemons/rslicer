@@ -9,13 +9,13 @@ use rslicer_model::{Shared, SharedMesh};
 use rslicer_render::{ColorMode, GpuMesh, GpuToolpath, Toolpath};
 
 /// A value being made by a worker.
-enum Slot<T> {
+pub(super) enum Slot<T> {
     Pending(Receiver<T>),
     Ready(T),
 }
 
 impl<T: Send + 'static> Slot<T> {
-    fn start(ctx: &egui::Context, make: impl FnOnce() -> T + Send + 'static) -> Self {
+    pub fn start(ctx: &egui::Context, make: impl FnOnce() -> T + Send + 'static) -> Self {
         let (sender, receiver) = channel();
         let ctx = ctx.clone();
         rayon::spawn(move || {
@@ -25,13 +25,18 @@ impl<T: Send + 'static> Slot<T> {
         Self::Pending(receiver)
     }
 
-    fn get(&mut self) -> Option<&T> {
+    /// As of the last [`Self::get`].
+    pub fn ready(&self) -> Option<&T> {
+        if let Self::Ready(value) = self { Some(value) } else { None }
+    }
+
+    pub fn get(&mut self) -> Option<&T> {
         if let Self::Pending(receiver) = self
             && let Ok(value) = receiver.try_recv()
         {
             *self = Self::Ready(value);
         }
-        if let Self::Ready(value) = self { Some(value) } else { None }
+        self.ready()
     }
 }
 
