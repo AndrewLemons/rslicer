@@ -194,3 +194,21 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
 - **Brims** of auto width look at the bodies that stand apart, and at the worst material of an object. Brims keep off support by its
   outline. They combine when they touch, whatever the skirts are, but not when objects print one after the other. A painted
   ear belongs to the nearest island. Brims stay on the part of the bed that their nozzle can reach.
+- **Seams**:
+  - Of places that are equally good, the one farthest to the back right wins. The reference takes whichever comes first.
+  - Corners are judged by whether a wall surrounds a hole, not by the direction it is drawn in.
+  - Painted zones begin and end exactly where the paint does, and how much of a wall they cover is measured along the wall.
+  - Aligned seams follow a spline fitted in double precision.
+- **Order of islands** is improved by turning around parts of the tour until that stops helping, which also removes all crossings.
+  With a prime tower a layer ends near it. The reference means to do so, too, but mixes up units and ends near the origin.
+- **Lines without a fixed order**, such as infill, are ordered all together, also across regions that print one after the other.
+- **Lines of varying width** get their flow and speed line by line, so the limit for volumetric speed holds everywhere.
+- **Custom G-code** that changes the height of the nozzle is followed, so the next travel starts from where the nozzle really is.
+- **Avoiding walls**:
+  - Detours follow the walls at up to 1.5 times their distance, and closer in narrow parts. The reference varies the
+    distance from point to point.
+  - Travels between objects or copies stay straight. The reference leads them around holes only.
+  - Travels that go around an excluded volume choose the side that stays on the bed.
+- **Wiping inward** follows the outer wall at one distance, up to the inner wall. The reference tries up to five kinds of ways and
+  scores them. In `wipe-inward` both wipe inward after 97% to 98% of outer walls, with the same distance of 0.2 mm.
+- **Loading time** counts only where the file chooses a filament.
