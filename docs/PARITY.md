@@ -365,7 +365,7 @@ span of bridges over infill 0.96. A case fails if a single row does, so most of 
 | `overhang-walls` | Jerk | The reference forgets inner walls that hang over |
 | `brim-auto_brim` | Time | The reference gives small layers less time than they need |
 | `support-grid`, `support-tree_*` (3) | Volume, Coverage | Simpler outlines of supports, and overhangs that the reference loses |
-| `support-organic` | Time (+2.4%) | 13% more plastic in supports: near the bottom ours stand on four branches, the reference's on two |
+| `support-organic` | Time (+2.4%) | 13% more plastic in supports: on layers 96 to 120 ours have four branches, the reference's two |
 | `p1s-tree-support` | Coverage, Start G-code | The bridge of layer 32 runs across the reference's, and corners below it are filled differently; the probed area follows the branches |
 | `bunny-organic` | Feature sets, Start G-code | Small interface areas on branches; the probed area |
 | `tower-type1-*` (2), `tower-type2-*` (3), `flush-into-infill`, `support-interface`, `toolchanger`, `dual-nozzle`, `p1s-ams-tower` | many | One design of prime tower for all printers. `dual-nozzle` also purges by the least volume of each nozzle |
