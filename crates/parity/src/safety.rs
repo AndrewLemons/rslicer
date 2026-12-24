@@ -143,6 +143,8 @@ struct Machine {
     /// Where each nozzle can print, if not everywhere.
     areas: Vec<Polygon>,
     excluded: Vec<Polygon>,
+    /// Where the printer feels for clumps on the nozzle, so nothing may be printed there. Empty if it does not.
+    probed: Polygon,
     height: f64,
     z_offset: f64,
     hop: f64,
@@ -208,6 +210,11 @@ impl Machine {
                 .collect(),
             // One rectangle after the other.
             excluded: excluded.as_chunks::<4>().0.iter().map(|p| p.to_vec()).collect(),
+            probed: if text_of("enable_wrapping_detection") == "1" {
+                polygon(text_of("wrapping_exclude_area"))
+            } else {
+                Vec::new()
+            },
             height: number("printable_height", f64::INFINITY),
             z_offset: number("z_offset", 0.0),
             hop: numbers("z_hop").into_iter().chain(numbers("filament_z_hop")).fold(0.0, f64::max),
@@ -680,7 +687,7 @@ impl Printer {
         };
         let is_excluded = |[x, y, _]: [f64; 3]| {
             let deep = |area: &Polygon| contains(area, [x, y]) && distance_to_edge(area, [x, y]) > TOLERANCE;
-            machine.excluded.iter().any(deep)
+            machine.excluded.iter().any(deep) || extrudes && deep(&machine.probed)
         };
         // How far out in the plane and in height, for moves that only bring the nozzle back from where a template left it.
         let excess = |[x, y, z]: [f64; 3]| {
@@ -699,7 +706,8 @@ impl Printer {
         };
         // Start G-code may clean the nozzle there, and the first travel leads away.
         let starts_there = machine.excluded.iter().any(|area| covers(area, [way.from[0], way.from[1]]));
-        let enters = !machine.excluded.is_empty() && !starts_there && way.points(1.0).any(is_excluded);
+        let may_enter = machine.excluded.is_empty() && machine.probed.is_empty();
+        let enters = !may_enter && !starts_there && way.points(1.0).any(is_excluded);
         if is_out || enters {
             self.report(Kind::Outside, n, code.into());
         }
@@ -999,6 +1007,17 @@ mod tests {
         let at = good.match_indices("X160 Y50 E.33 F3600\n").nth(20).unwrap().0;
         let at = at + good[at..].find('\n').unwrap() + 1;
         format!("{}{planted}\n{}", &good[..at], &good[at..])
+    }
+
+    #[test]
+    fn nothing_is_printed_where_the_printer_feels_for_clumps() {
+        let area = "; wrapping_exclude_area = 170x40,190x40,190x60,170x60\n";
+        let over = "G1 X180 Y50 F9000\nG1 X160 Y50";
+        let prints = "G1 X180 Y50 E.66 F3600\nG1 X160 Y50";
+        for (planted, on, expected) in [(over, 1, &[][..]), (prints, 1, &[Kind::Outside]), (prints, 0, &[])] {
+            let text = with(planted) + area + &format!("; enable_wrapping_detection = {on}\n");
+            assert_eq!(kinds(&text), expected, "{planted} {on}");
+        }
     }
 
     #[test]

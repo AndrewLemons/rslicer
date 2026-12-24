@@ -81,7 +81,8 @@ How it scores:
   plastic that is already printed; the toolhead, rod or lid in a finished object when printing by object; travels that pass
   less than 0.4 mm above a finished object; travels that
   sink from above the usual lift while they cross the plate; positions outside the printable area and height or in the
-  excluded area, unless a template of the printer asks for them; extrusion below 170 °C or before the nozzle was waited for;
+  excluded area, unless a template of the printer asks for them; lines where the printer feels for clumps on the nozzle
+  (`wrapping_exclude_area`), if it does; extrusion below 170 °C or before the nozzle was waited for;
   more flow than the filament allows (forming a tip on the tower has its own limit); heaters left on at the end;
   placeholders and numbers that are none. Klipper macros are trusted: a file cannot tell what they do.
 - Commands in start, end and layer G-code are compared word by word. Numbers may differ by 0.05 if either has a decimal
@@ -150,6 +151,15 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
 - **Specks in Arachne corners.** Where the width of a corner is just at the limit for another bead, the reference prints a loop
   0.26 mm long in some corners and not in others of the same shape, as rounding has it (`brim-*`, layers 1 to 13). We
   print none, and widen the outer walls alike in all corners.
+- **Narrow areas with Arachne** get the same beads as their mirror image. The reference's `discretize_parabola` forgets to mark the
+  start of a curved edge if its loop did not reach it, so of two mirrored shapes one may get a single wide bead and the
+  other two thin ones. With that mistake copied, the inner walls of `contoured`, `benchy-voron` and `benchy-lightning` agree
+  within 1% instead of 4%. Such areas are also sensitive by themselves: in 464 of them from `p1s-petg`, the reference
+  differs from itself by more than 1% in 22 if points move by 1 µm, and from ours in 27.
+- **The last line of solid infill** is always printed. In an area that is a whole number of lines wide, as they arise beside
+  narrow parts, the reference shifts its scan by half an epsilon, the last line falls just outside, and a gap one line
+  wide stays open (3 lines instead of 4). This is why `hole-classic`, `thin-arachne` and others have more solid
+  infill than the reference and fail "Volume".
 - **Curled lines** are looked for in all outer walls. The reference skips each wall whose first piece hangs over, so it misses
   most of those that curl up. We slow down for more of them.
 - **One wall on top** judges the cover above an island by its whole outline. The reference clips that outline to a box first and
@@ -228,6 +238,7 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
   - The nozzle waits for the end of all moves (`G4 S0`, `M400` in Klipper) once in a change: when the filament was pulled out,
     so that no tool change begins too soon. The reference also waits before each temperature and at the end of each stay,
     where a wait does nothing but let the nozzle ooze.
+  - The tower of a tool changer has the default acceleration. In the reference it has whatever was set last.
   - Pressure advance stays on while nozzles of a tool changer ram. The reference turns it off, also where nothing turns it on
     again. For the tip of a filament that is pulled out it is off here as well.
   - The nozzle comes down to the first layer at the first line. The reference comes down first and then travels.
@@ -242,9 +253,16 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
   orders and keeps the one with the fewest paths, so there are 2% fewer than in the reference.
 - **Direction of bridges over infill** follows the lines below. Over a grid or cross hatch, both directions often have about the same
   number of anchors, and one more or less decides. A bridge that turns ends elsewhere, so the bridges on the next layers
-  move too (`p1s-benchy`, layers 187 to 195; `p1s-petg`, layer 27).
+  move too (`p1s-benchy`, layers 187 to 195; `p1s-petg`, layer 27). The reference's own `determine_bridging_angle` turns by 90
+  degrees in most of these cases if points move by 1 to 10 µm, or if the outline merely starts at another corner, because it
+  skips the closing edge.
 - **Limits on areas** are sharp. In `idler-rrf` and `idler-repetier`, layer 127, sparse infill of 15.1 mm² stays in the reference. Ours
   is a bit smaller there, so it falls below the limit of 15 mm² and becomes solid, and the bridge lies on that layer instead of the next.
+  In the `seam-*` cases, layer 37, one leg of the model is solid in ours and sparse in the reference, whose other leg, its
+  mirror image, is solid.
+- **Jerk of inner walls that hang over** is that of inner walls. The reference forgets them and uses the default (`overhang-walls`).
+- **Purge volumes of printers with two nozzles** start from the minimum of each nozzle. The reference's command line takes that of
+  the first nozzle for both (`dual-nozzle`).
 - **Lightning infill**:
   - Trees begin at places in a seeded random order. The order in the reference depends on how its library sorts, since
     its comparison contradicts itself. Both hold up the same areas, but no branch is in the same place.
