@@ -4,7 +4,9 @@ use rslicer_config::enums::{BedTemperatureFormula, GcodeFlavor, LiftType, PowerL
 use rslicer_gcode::variables::{MachineEnd, PrintVariables};
 use rslicer_gcode::{Cmd, Fan, Feature, Heater, Line, LineFlags, ObjectLabel, emit};
 use rslicer_geometry::glam::DVec2;
-use rslicer_geometry::{MultiPolygon, Point, Rect, Vector, convex_hull, mm_to_units};
+use rslicer_geometry::{
+    AreaOps, MultiPolygon, Point, ROUND, Rect, UNITS_PER_MM, Vector, convex_hull, mm_to_units,
+};
 use rslicer_print::{FilamentId, Flow, LayerId, SliceError, StrokeWidth, Toolpaths, coverage};
 
 use super::Input;
@@ -64,10 +66,17 @@ impl Footprint {
             add(&covered, Vector::new(0, 0));
         }
         // Skirts count with their outermost line.
-        for loops in input.skirts.iter().filter_map(|s| s.loops.chains().next()) {
-            points.extend_from_slice(loops.points());
+        for outer in input.skirts.iter().filter_map(|s| s.loops.paths().next()) {
+            let covered = coverage(outer.strokes(StrokeWidth::Spacing));
+            points.extend(covered.points());
         }
-        let hull = convex_hull(points.iter().copied());
+        let mut hull = convex_hull(points.iter().copied());
+        let skirt = &input.config.skirt;
+        if skirt.skirt_height > 0 && input.skirts.is_empty() {
+            // Room for a skirt without loops. Probing the bed a little beyond the print does no harm.
+            let around = hull.offset_with(skirt.skirt_distance * UNITS_PER_MM, ROUND);
+            hull = convex_hull(around.points().iter().copied());
+        }
         let all = if points.is_empty() { Rect::new(Point::ZERO, Point::ZERO) } else { hull.bounds() };
         let center = if bounds == Rect::EMPTY { DVec2::ZERO } else { bounds.center().to_mm() };
         Self {

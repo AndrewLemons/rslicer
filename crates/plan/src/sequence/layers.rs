@@ -338,6 +338,12 @@ impl<'a> Printer<'a> {
         } else if !self.left_first_layer {
             self.left_first_layer = true;
             self.power_loss_recovery(print.output.enable_power_loss_recovery);
+            if self.bambu && print.output.scan_first_layer {
+                // Not a drop may fall on what the lidar looks at.
+                self.writer.retract(&settings, Purpose::Travel, LiftType::Normal, false, None);
+                self.writer.nozzle.layer_mut().push_text("M976 S1 P1 ; look at the first layer\nM400 P100");
+                self.writer.nozzle.unretract();
+            }
             self.writer.nozzle.set_dynamics(either(accelerations, 0), either(jerks, 0), false);
             self.leave_first_layer();
         }
