@@ -3,6 +3,7 @@ use std::ops::Range;
 use rslicer_geometry::glam::{DVec3, Vec3};
 use rustc_hash::FxHashMap;
 
+use super::painter::depth_inside;
 use super::{Division, Paint, Reader, State, Step, midpoint};
 use crate::topology::{NONE, Topology};
 use crate::{Mesh, Plane};
@@ -202,13 +203,7 @@ impl Facets {
     pub fn at(&self, triangle: u32, point: DVec3) -> u32 {
         let range = self.of_triangle(triangle);
         let normal = self.normals[triangle as usize].as_dvec3();
-        // How far inside the point is, at worst a little outside due to rounding.
-        let depth = |facet: u32| {
-            let c = self.corners(facet).map(Vec3::as_dvec3);
-            let from_side =
-                |i: usize| normal.cross((c[(i + 1) % 3] - c[i]).normalize_or_zero()).dot(point - c[i]);
-            from_side(0).min(from_side(1)).min(from_side(2))
-        };
+        let depth = |facet: u32| depth_inside(self.corners(facet), normal, point);
         let start = range.start;
         range.map(|f| (f, depth(f))).max_by(|a, b| a.1.total_cmp(&b.1)).map_or(start, |f| f.0)
     }

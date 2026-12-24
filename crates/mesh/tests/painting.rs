@@ -312,3 +312,104 @@ fn colours_can_be_sliced() {
     assert_eq!((painted[0], painted[2]), (0.0, 0.0));
     assert_near(painted[1], whole[1], 1e-3);
 }
+
+/// The painted pieces of the blocks whose stamps are new, kept as a viewport does.
+#[derive(Default)]
+struct Shown {
+    stamps: Vec<u64>,
+    blocks: Vec<Vec<([Vec3; 3], State)>>,
+}
+
+impl Shown {
+    /// Returns how many blocks changed.
+    fn update(&mut self, painter: &Painter) -> usize {
+        self.stamps.resize(painter.stamps().len(), 0);
+        self.blocks.resize(painter.stamps().len(), Vec::new());
+        let mut changed = 0;
+        for i in (0..self.stamps.len()).filter(|&i| self.stamps[i] != painter.stamps()[i]) {
+            self.blocks[i].clear();
+            painter.visit_block(i, |corners, state| self.blocks[i].push((corners, state)));
+            changed += 1;
+        }
+        self.stamps.copy_from_slice(painter.stamps());
+        changed
+    }
+
+    fn assert_complete(&self, painter: &Painter) {
+        let facets = painter.facets();
+        let all = (0..facets.len() as u32).filter(|&f| facets.state(f) != 0);
+        let all: Vec<_> = all.map(|f| (facets.corners(f), facets.state(f))).collect();
+        assert_eq!(self.blocks.concat(), all);
+    }
+}
+
+#[test]
+fn strokes_change_only_the_blocks_they_touch() {
+    let mesh = shapes::sphere(20.0, 400);
+    let blocks = mesh.triangles().len().div_ceil(Painter::BLOCK);
+    assert!(blocks >= 8);
+    let mut painter = painter(mesh);
+    let mut shown = Shown::default();
+    assert_eq!(shown.update(&painter), blocks);
+    assert_eq!(shown.update(&painter), 0);
+
+    let mut undo = Vec::new();
+    for (i, to) in [DVec3::Z, DVec3::new(0.05, 0.0, 1.0), DVec3::new(0.0, 0.1, 1.0)].into_iter().enumerate() {
+        undo.push(painter.paint());
+        let eye = to.normalize() * 100.0;
+        let (triangle, at) = pick(painter.mesh(), eye, DVec3::ZERO);
+        let brush = Brush::Disc { from: at, to: at, eye, radius: 1.5 };
+        painter.stroke(triangle, &Stroke::new(brush, DAffine3::IDENTITY), i as State % 2 + 1);
+        let changed = shown.update(&painter);
+        assert!((1..blocks / 2).contains(&changed), "{changed} of {blocks}");
+        shown.assert_complete(&painter);
+    }
+    // Taking a step back is as cheap.
+    for paint in undo.iter().rev() {
+        painter.set(paint);
+        assert!((1..blocks / 2).contains(&shown.update(&painter)));
+        shown.assert_complete(&painter);
+        assert_eq!(painter.paint(), *paint);
+    }
+    painter.set(&undo[0]);
+    assert_eq!(shown.update(&painter), 0);
+    painter.set_triangles([5], 3);
+    assert_eq!(shown.update(&painter), 1);
+    painter.set_triangles([5], 3);
+    assert_eq!(shown.update(&painter), 0);
+    // Another painter of the same mesh is not mistaken for this one.
+    let other = Painter::new(painter.mesh().clone(), &painter.paint());
+    assert_eq!(shown.update(&other), blocks);
+}
+
+#[test]
+fn areas_without_facets_are_the_same() {
+    let mut painter = painter(shapes::cylinder(10.0, 10.0, 24));
+    let eye = DVec3::new(100.0, 3.0, 20.0);
+    let (triangle, at) = pick(painter.mesh(), eye, DVec3::new(0.0, 0.0, 5.0));
+    painter.stroke(
+        triangle,
+        &Stroke::new(Brush::Disc { from: at, to: at, eye, radius: 2.0 }, DAffine3::IDENTITY),
+        1,
+    );
+    let clip = Plane::through(DVec3::new(0.0, 4.0, 0.0), DVec3::Y);
+    for (max_angle, clip) in [(0.1, None), (0.5, None), (0.5, Some(clip)), (2.0, None)] {
+        let facets = painter.facets();
+        let expected = facets.fill(facets.at(triangle, at), Fill::Smooth { max_angle }, clip);
+        let mut expected: Vec<u32> = expected.facets().iter().map(|&f| facets.source(f)).collect();
+        expected.dedup();
+        assert_eq!(painter.smooth_area(triangle, max_angle, clip), expected);
+    }
+    for near in [at, at + DVec3::Z, at + DVec3::new(0.0, 0.7, -0.4), at - DVec3::Z * 3.0] {
+        let facets = painter.facets();
+        let facet = facets.at(triangle, near);
+        let (piece, corners) = painter.piece_at(triangle, near);
+        assert_eq!((piece, corners), (facet - facets.of_triangle(triangle).start, facets.corners(facet)));
+        let chosen = facets.fill(facet, Fill::Facet, None);
+        let mut other = Painter::new(painter.mesh().clone(), &painter.paint());
+        other.facets();
+        other.apply(&chosen, 2);
+        painter.set_piece(triangle, piece, 2);
+        assert_eq!(painter.paint(), other.paint());
+    }
+}

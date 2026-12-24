@@ -163,6 +163,45 @@ fn run(name: &str) {
             time("fill", || facets.fill(0, Fill::SamePaint { max_angle: None }, None));
             time("joined patch", || facets.joined_patch(4));
         }
+        // What a viewport does at each step of a stroke, on 3 million triangles.
+        "brushing" => {
+            let mesh = std::sync::Arc::new(blob(868));
+            println!("{mesh:?}");
+            let mut painter = time("start painting", || Painter::new(mesh.clone(), &Paint::default()));
+            let start = mesh.triangles().len() as u32 / 3;
+            let at = mesh.corners(start as usize)[0].as_dvec3();
+            for angle in [0.02, 3.0] {
+                let chosen = time("area to fill", || painter.smooth_area(start, angle, None));
+                println!("{} triangles", chosen.len());
+                time("fill", || painter.set_triangles(chosen.iter().copied(), 1));
+                let steps = [false, true].into_iter().cycle();
+                let mut steps = steps.map(|b| Brush::Ball { from: at, to: at, radius: 2.5 + b as u8 as f64 });
+                let mut state = 1;
+                let mut step = |painter: &mut Painter| {
+                    state = 3 - state;
+                    let stroke = Stroke::new(steps.next().unwrap(), DAffine3::IDENTITY);
+                    painter.stroke(start, &stroke, state + 1);
+                };
+                time("step", || step(&mut painter));
+                time("step, and all facets", || {
+                    step(&mut painter);
+                    let facets = painter.facets();
+                    let painted = (0..facets.len() as u32).filter(|&f| facets.state(f) != 0);
+                    painted.flat_map(|f| facets.corners(f)).collect::<Vec<Vec3>>()
+                });
+                time("step, and changed blocks", || {
+                    let before = painter.stamps().to_vec();
+                    step(&mut painter);
+                    let mut corners = Vec::new();
+                    for i in (0..before.len()).filter(|&i| painter.stamps()[i] != before[i]) {
+                        painter.visit_block(i, |c, _| corners.extend(c));
+                    }
+                    corners.len() / 3
+                });
+                let paint = time("save", || painter.paint());
+                time("load the same", || painter.set(&paint));
+            }
+        }
         _ => println!("no such benchmark"),
     }
 }
