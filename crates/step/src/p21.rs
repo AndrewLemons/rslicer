@@ -8,6 +8,7 @@ use std::fmt;
 use memchr::{memchr, memchr3, memmem};
 
 use crate::error::{Problem, StepError, What};
+use crate::limits;
 
 /// Number of an instance, as in `#12`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -221,6 +222,9 @@ impl<'a> File<'a> {
         loop {
             if entries.len() % 0x1_0000 == 0 {
                 stop()?;
+                if entries.len() > limits::INSTANCES {
+                    return Err(StepError::TooLarge("the number of instances"));
+                }
             }
             at += space(&data[at..]);
             let Some(first) = data.get(at) else { break };

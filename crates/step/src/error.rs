@@ -54,6 +54,8 @@ pub enum What {
     Unsupported(String),
     /// The numbers make no sense, such as a radius below zero.
     Invalid(&'static str),
+    /// More of something than any real file has, such as points of a spline.
+    TooLarge(&'static str),
     /// Instances that refer to each other in a circle, or almost without end.
     TooDeep,
     /// The surface of a face could not be filled.
@@ -74,6 +76,7 @@ impl fmt::Display for What {
             Self::Expected(wanted) => write!(f, "does not have {wanted} where it should"),
             Self::Unsupported(keyword) => write!(f, "{keyword} is not supported"),
             Self::Invalid(what) => f.write_str(what),
+            Self::TooLarge(what) => write!(f, "{what} is too large"),
             Self::TooDeep => f.write_str("nested too deeply"),
             Self::NoFace(why) => write!(f, "no triangles for the face: {why}"),
         }
