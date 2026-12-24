@@ -26,6 +26,15 @@ pub(crate) fn split(
 
     let turned = recipe.pattern != P::AlignedRectilinear && number / recipe.thickness % 2 == 1;
     let direction = recipe.angle + if turned { PI } else { FRAC_PI_2 };
+    split_by_lines(spacing, direction, areas)
+}
+
+/// Looks at the lines that would fill the areas along `direction`.
+fn split_by_lines(
+    spacing: f64,
+    direction: f64,
+    areas: &MultiPolygon,
+) -> Option<(MultiPolygon, MultiPolygon)> {
     let upright = Rotation::new(PI - direction);
     let step = spacing as i64;
     let mut traced = Vec::new();
@@ -74,8 +83,14 @@ pub(crate) fn split(
             narrow.push(part);
         }
     }
-    // The core was half a line smaller.
-    (!narrow.is_empty()).then(|| (wide.offset(0.5 * spacing).intersection(areas), narrow))
+    if narrow.is_empty() {
+        return None;
+    }
+    // The core was half a line smaller. The reference grows the wide areas into the narrow ones without taking that from them.
+    // Their lines would be half a line apart there, but it loses the last one, so they are one and a half apart.
+    let wide = wide.offset(0.5 * spacing).intersection(areas);
+    let narrow = narrow.difference(&wide);
+    Some((wide, narrow))
 }
 
 /// Shorter lines make the printer vibrate if there are many of them.
@@ -220,7 +235,27 @@ impl Stretches {
 
 #[cfg(test)]
 mod tests {
+    use rslicer_geometry::{Point, Polygon, Rect};
+
     use super::*;
+
+    /// Lines of both would overlap otherwise, or leave a gap.
+    #[test]
+    fn wide_and_narrow_areas_share_nothing_and_leave_nothing() {
+        let mm = |x: f64| (x * UNITS_PER_MM) as i32;
+        let rect = |x: f64, y: f64, w: f64, h: f64| {
+            Rect::new(Point::new(mm(x), mm(y)), Point::new(mm(x + w), mm(y + h)))
+        };
+        let block = Polygon::from(rect(0.0, 0.0, 20.0, 20.0));
+        let area = block.union(&Polygon::from(rect(20.0, 5.0, 15.0, 2.0)));
+        for direction in [0.6, FRAC_PI_2, 2.5] {
+            let (wide, narrow) = split_by_lines(0.4 * UNITS_PER_MM, direction, &area).unwrap();
+            let square_mm = |a: &MultiPolygon| a.area() / UNITS_PER_MM / UNITS_PER_MM;
+            assert!(square_mm(&narrow) > 20.0, "{direction}: {}", square_mm(&narrow));
+            assert!(square_mm(&wide.intersection(&narrow)) < 0.01, "{direction}");
+            assert!(square_mm(&area.difference(&wide.union(&narrow))) < 0.01, "{direction}");
+        }
+    }
 
     fn left(lengths: &[f64]) -> Vec<bool> {
         let mut out = Stretches::default();

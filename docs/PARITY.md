@@ -163,10 +163,10 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
   other two thin ones. With that mistake copied, the inner walls of `contoured`, `benchy-voron` and `benchy-lightning` agree
   within 1% instead of 4%. Such areas are also sensitive by themselves: in 464 of them from `p1s-petg`, the reference
   differs from itself by more than 1% in 22 if points move by 1 µm, and from ours in 27.
-- **The last line of solid infill** is always printed. In an area that is a whole number of lines wide, as they arise beside
-  narrow parts, the reference shifts its scan by half an epsilon, the last line falls just outside, and a gap one line
-  wide stays open (3 lines instead of 4). This is why `hole-classic`, `thin-arachne` and others have more solid
-  infill than the reference and fail "Volume".
+- **Solid infill beside narrow parts.** The reference grows the wide part of an area by half a line into the narrow one without
+  taking that from the narrow one. The lines would be half a line apart at the border, but since the wide part is then a whole
+  number of lines wide, rounding loses its last line, and they are one and a half lines apart: too little plastic
+  instead of too much. Ours share a border and never lose a line, so all are one line apart.
 - **Curled lines** are looked for in all outer walls. The reference skips each wall whose first piece hangs over, so it misses
   most of those that curl up. We slow down for more of them.
 - **One wall on top** judges the cover above an island by its whole outline. The reference clips that outline to a box first and
