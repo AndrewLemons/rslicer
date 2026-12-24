@@ -39,6 +39,14 @@ const MAX_FILES: usize = 10_000;
 const BED_ASSETS: [(rslicer_config::Key<Arc<str>>, &str, &[&str]); 2] =
     [(keys::BED_CUSTOM_TEXTURE, "texture", &["png", "svg"]), (keys::BED_CUSTOM_MODEL, "model", &["stl"])];
 
+/// Forgets which files the bed uses. A file from elsewhere could name any file of this computer, which the next
+/// export would then pack.
+pub(crate) fn drop_bed_files(config: &mut rslicer_config::DynamicConfig) {
+    for (key, ..) in BED_ASSETS {
+        config.remove(key);
+    }
+}
+
 /// Presets that the user imported together.
 #[derive(Clone, Debug)]
 pub struct Bundle {
@@ -260,7 +268,11 @@ impl Catalog {
             let fallback = path.file_stem().map(|name| name.to_string_lossy().into_owned());
             return match contents.get(STRUCTURE).and_then(|text| serde_json::from_slice(text).ok()) {
                 Some(structure) => self.import_contents(&contents, &structure, &fallback.unwrap_or_default()),
-                None => self.import_files(contents.presets(&Origin::User), replace),
+                None => {
+                    let mut files = contents.presets(&Origin::User);
+                    files.edit(|_, file| drop_bed_files(&mut file.config));
+                    self.import_files(files, replace)
+                }
             };
         }
         let text = String::from_utf8_lossy(&data);
@@ -269,6 +281,7 @@ impl Catalog {
         }
         let mut files = Files::default();
         add_preset(&mut files, path.to_owned(), &data, Origin::User);
+        files.edit(|_, file| drop_bed_files(&mut file.config));
         self.import_files(files, replace)
     }
 
@@ -358,6 +371,7 @@ impl Catalog {
         let mut files = contents.presets(&origin);
         let mut assets = Vec::new();
         files.edit(|path, file| {
+            drop_bed_files(&mut file.config);
             for (key, stem, formats) in BED_ASSETS {
                 let entry = structure.pointer("/printer_asset").and_then(|printers| {
                     printers.get(path.to_string_lossy().as_ref())?.get(key.id.key())?.as_str()

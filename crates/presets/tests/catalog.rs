@@ -8,7 +8,7 @@ use std::sync::Arc;
 use rslicer_config::{ConfigFile, FloatOrPercent, List, Lookup, OptionId, Setting, keys};
 use rslicer_presets::{
     Catalog, Choice, Entry, Issue, Kind, Library, OrcaSettings, Origin, Preset, SaveAs, Selection, Slot,
-    StoreError,
+    StoreError, load_file,
 };
 
 const X1C: &str = "Bambu Lab X1 Carbon 0.4 nozzle";
@@ -464,6 +464,72 @@ fn bundles_travel() {
     catalog.remove_bundle(&id).unwrap();
     assert!(!home.join(&*id).exists());
     assert_eq!(open(&home).own(Kind::Printer).count(), 1);
+}
+
+/// Else the next export would pack a file of this computer that a stranger chose.
+#[test]
+fn imported_presets_name_no_files_of_the_bed() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut catalog = open(&folder.path().join("user"));
+    let secret = folder.path().join("secret.png");
+    write(&secret, "secret");
+    let mut printer = choose(&catalog, Kind::Printer, VORON);
+    printer.set(keys::BED_CUSTOM_TEXTURE.id, secret.to_str().unwrap().into()).unwrap();
+    let own = catalog.save_as(&printer, as_name("Gift")).unwrap();
+    assert_eq!(own.get(keys::BED_CUSTOM_TEXTURE).as_deref(), secret.to_str());
+    let text = catalog.export(&own.preset);
+    assert!(text.contains("secret.png"));
+    let is_dropped = |catalog: &Catalog, name: &str| {
+        choose(catalog, Kind::Printer, name).get(keys::BED_CUSTOM_TEXTURE).unwrap_or_default().is_empty()
+    };
+
+    let mut catalog = open(&folder.path().join("other"));
+    let json = folder.path().join("Gift.json");
+    fs::write(&json, &text).unwrap();
+    assert_eq!(catalog.import(&json, |_, _| false).unwrap().presets.len(), 1);
+    assert!(is_dropped(&catalog, "Gift"));
+
+    for (folder_name, structure) in [("plain", None), ("bundle", Some(r#"{"bundle_id": "gift"}"#))] {
+        let mut catalog = open(&folder.path().join(folder_name));
+        let archive = folder.path().join("gift.zip");
+        let mut writer = zip::ZipWriter::new(fs::File::create(&archive).unwrap());
+        let structure = structure.map(|text| ("bundle_structure.json", text));
+        for (name, text) in [("printer/Gift.json", &*text)].into_iter().chain(structure) {
+            writer.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+            std::io::Write::write_all(&mut writer, text.as_bytes()).unwrap();
+        }
+        writer.finish().unwrap();
+        let imported = catalog.import(&archive, |_, _| false).unwrap();
+        assert_eq!((imported.presets.len(), imported.bundle.is_some()), (1, structure.is_some()));
+        assert!(is_dropped(&catalog, &imported.presets[0].name));
+    }
+
+    let mut catalog = vendors();
+    let (file, report) = ConfigFile::from_json(&text).unwrap();
+    assert!(catalog.set_project_presets([(Kind::Printer, file, report)]).is_empty());
+    assert!(is_dropped(&catalog, "Gift"));
+}
+
+#[test]
+fn vendors_list_only_files_in_their_folder() {
+    let folder = tempfile::tempdir().unwrap();
+    let preset = |name: &str, more: &str| {
+        format!(r#"{{"type": "process", "name": "{name}", "from": "system", "instantiation": "true"{more}}}"#)
+    };
+    write(&folder.path().join("outside.json"), &preset("Outside", r#", "wall_loops": "7""#));
+    write(&folder.path().join("Shop/inside.json"), &preset("Inside", r#", "wall_loops": "6""#));
+    for (parent, path, loops) in [("Inside", "inside.json", Some(6)), ("Outside", "../outside.json", None)] {
+        write(
+            &folder.path().join("Shop/mine.json"),
+            &preset("Mine", &format!(r#", "inherits": "{parent}""#)),
+        );
+        let list = format!(
+            r#"{{"process_list": [{{"name": "Mine", "sub_path": "mine.json"}}, {{"name": "{parent}", "sub_path": "{path}"}}]}}"#
+        );
+        write(&folder.path().join("Shop.json"), &list);
+        let loaded = load_file(&folder.path().join("Shop/mine.json"), Library::embedded()).ok();
+        assert_eq!(loaded.map(|loaded| loaded.preset.config.get(keys::WALL_LOOPS).unwrap()), loops);
+    }
 }
 
 #[test]

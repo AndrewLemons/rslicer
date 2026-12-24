@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 
 use rslicer_config::{ConfigFile, DynamicConfig, FileError, LoadReport, Lookup, keys};
@@ -188,7 +188,11 @@ fn manifest(folder: &Path, kind: Kind) -> Option<HashMap<String, PathBuf>> {
     let entries = manifest.get(format!("{kind}_list"))?.as_array()?;
     let entries = entries.iter().filter_map(|entry| {
         let field = |key| entry.get(key).and_then(Json::as_str);
-        Some((field("name")?.to_owned(), folder.join(field("sub_path")?)))
+        let path = Path::new(field("sub_path")?);
+        // Vendors come from strangers too, and have no business outside their folder.
+        let is_inside =
+            path.components().all(|part| matches!(part, Component::Normal(_) | Component::CurDir));
+        Some((field("name")?.to_owned(), is_inside.then(|| folder.join(path))?))
     });
     Some(entries.collect())
 }

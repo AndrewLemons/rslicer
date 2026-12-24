@@ -36,7 +36,8 @@ impl Catalog {
     ) -> Vec<Warning> {
         self.drop_own(|origin| *origin != Origin::Project);
         let mut files = Files::default();
-        for (kind, file, report) in presets {
+        for (kind, mut file, report) in presets {
+            crate::bundle::drop_bed_files(&mut file.config);
             let name = file.meta.name.clone();
             let path = Path::new(kind.name()).join(&name);
             files.add(Pending {
