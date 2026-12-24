@@ -354,7 +354,7 @@ impl Workspace {
     }
 
     /// Keeps what is chosen as the start of the next project.
-    fn remember(&mut self) {
+    pub(super) fn remember(&mut self) {
         let presets = self.presets();
         if presets.printer.preset.origin == Origin::Default {
             return;

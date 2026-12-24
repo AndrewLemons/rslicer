@@ -46,6 +46,18 @@ impl Shell {
                 region_title(ui, "G-code file", |_| {});
                 rslicer_ui::truncated(ui, &name, Type::Strong, colors(ui).ink);
                 ui.add_space(8.0);
+                if let Some((plates, shown)) = self.workspace.viewed_plates() {
+                    ui.horizontal_wrapped(|ui| {
+                        ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
+                        for plate in plates.iter() {
+                            let mut on = *plate == shown;
+                            if rslicer_ui::chip(ui, &mut on, &format!("Plate {plate}"), None).clicked() {
+                                self.workspace.view_plate(*plate);
+                            }
+                        }
+                    });
+                    ui.add_space(8.0);
+                }
                 if ui.add(Button::new("Close file").icon(Icon::X)).clicked() {
                     self.workspace.close_view();
                 }

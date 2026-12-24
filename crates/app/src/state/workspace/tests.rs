@@ -291,7 +291,7 @@ fn projects_come_back_with_their_presets_and_changes() {
     other.run(Command::AddSphere);
     other.open(&path, None);
     settle(&mut other);
-    assert!(other.requests.contains(&Request::Discard(Pending::Open)));
+    assert!(other.requests.contains(&Request::Ask(Pending::Open)));
     assert_eq!(other.document().objects[0].name, "Sphere");
     other.proceed(&Pending::Open);
     settle(&mut other);
@@ -374,4 +374,190 @@ fn project_files_not_understood_are_kept_when_saving() {
         let reveal = Some(NoteAction::Reveal(copies[0].clone()));
         assert!(w.notes.iter().any(|note| note.action == reveal));
     }
+}
+
+/// Writes a colour PLY: a cube of the given size whose bottom has another colour than the rest.
+fn two_colored(path: &Path, size: f32) {
+    let mesh = rslicer_mesh::shapes::cuboid(size.into(), size.into(), size.into());
+    let mut text = format!(
+        "ply\nformat ascii 1.0\nelement vertex {}\nproperty float x\nproperty float y\nproperty float z\n\
+         property uchar red\nproperty uchar green\nproperty uchar blue\nelement face {}\n\
+         property list uchar int vertex_indices\nend_header\n",
+        mesh.triangles().len() * 3,
+        mesh.triangles().len()
+    );
+    for i in 0..mesh.triangles().len() {
+        let corners = mesh.corners(i);
+        let color = if corners.iter().all(|c| c.z < size / 2.0) { "250 40 40" } else { "30 60 220" };
+        for c in corners {
+            text += &format!("{} {} {} {color}\n", c.x, c.y, c.z);
+        }
+    }
+    for i in 0..mesh.triangles().len() {
+        text += &format!("3 {} {} {}\n", i * 3, i * 3 + 1, i * 3 + 2);
+    }
+    std::fs::write(path, text).unwrap();
+}
+
+#[test]
+fn colours_of_models_become_filaments() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("two.ply");
+    two_colored(&path, 20.0);
+    let mut w = workspace();
+    w.open(&path, None);
+    settle(&mut w);
+    let matching = w.matching.as_ref().expect("a question about colours");
+    assert_eq!(matching.colors().len(), 2);
+    w.match_new();
+    assert_eq!(w.presets().filaments.len(), 3);
+    let slots: BTreeSet<_> = w.matching.as_ref().unwrap().colors().map(|(_, slot)| slot).collect();
+    assert_eq!(slots, [1, 2].into());
+    let states = |w: &Workspace| {
+        w.document().objects[0].parts[0].paint.color.states().map(usize::from).collect::<Vec<_>>()
+    };
+    assert_eq!(states(&w), [2, 3]);
+    for (tint, slot) in w.matching.as_ref().unwrap().colors() {
+        assert_eq!(w.project().color(slot), tint.color);
+    }
+    w.match_color(0, 0);
+    assert!(states(&w).contains(&1));
+    w.run(Command::Undo);
+    assert_eq!(states(&w), [2, 3]);
+    for _ in 0..3 {
+        w.run(Command::Undo);
+    }
+    w.tick();
+    assert!(w.document().objects.is_empty() && w.matching.is_none());
+}
+
+#[test]
+fn tiny_models_may_be_in_inches() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("tiny.stl");
+    let mesh = rslicer_mesh::shapes::cuboid(1.0, 1.0, 1.0);
+    rslicer_formats::write_stl(&mesh, std::fs::File::create(&path).unwrap()).unwrap();
+    let mut w = workspace();
+    w.open(&path, None);
+    settle(&mut w);
+    let action = w.notes.iter().find_map(|n| n.action.clone()).expect("an offer");
+    w.act(action);
+    let size = w.world_bounds(&w.document().objects[0].instances[0]).size();
+    assert!((size - 25.4).abs().max_element() < 1e-3, "{size}");
+}
+
+#[test]
+fn files_for_printers_show_each_of_their_plates() {
+    use rslicer_formats::threemf::{Export, SliceInfo, SlicedPlate};
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("both.gcode.3mf");
+    let mut document = Document::default();
+    document.add_plate();
+    let mut export = Export::new(&document, None);
+    for plate in [1, 2] {
+        let text = format!("G90\nM83\nG1 Z0.2\nG1 X10 Y10 F600\nG1 X{} Y10 E2\n", 10 + plate * 20);
+        export.sliced.push(SlicedPlate {
+            info: SliceInfo { plate, ..Default::default() },
+            gcode: Box::new(std::io::Cursor::new(text.into_bytes())),
+            layout: None,
+        });
+    }
+    export.is_only_gcode = true;
+    export.save(&path).unwrap();
+    let mut w = workspace();
+    w.open(&path, None);
+    settle(&mut w);
+    assert!(w.is_viewing(), "{:?}", w.notes);
+    let (plates, shown) = w.viewed_plates().unwrap();
+    assert_eq!((&*plates, shown), (&[1, 2][..], 1));
+    let width = |w: &Workspace| w.result(w.plate()).unwrap().sliced.toolpath.bounds().max.x;
+    let first = width(&w);
+    w.view_plate(2);
+    settle(&mut w);
+    assert_eq!(w.viewed_plates().unwrap().1, 2);
+    assert!(width(&w) > first + 15.0);
+}
+
+#[test]
+fn unsaved_work_survives_a_crash() {
+    let data = tempfile::tempdir().unwrap();
+    let start = || {
+        let mut w = workspace();
+        w.keep_copies(data.path());
+        w
+    };
+    let keep = |w: &mut Workspace| {
+        w.keep_now();
+        settle(w);
+    };
+    let left = || std::fs::read_dir(data.path().join("unsaved")).map_or(0, Iterator::count);
+    let mut w = start();
+    keep(&mut w);
+    assert_eq!(left(), 0, "nothing to keep");
+    w.run(Command::AddCube);
+    w.set_setting(&Target::Print, "wall_loops", Some("5"), None);
+    keep(&mut w);
+    assert_eq!(left(), 1);
+    assert_eq!(start().session.found.len(), 0, "it is in use");
+    // Without saying goodbye.
+    drop(w);
+
+    let mut w = start();
+    assert_eq!(w.session.found[0].name, "Untitled");
+    w.recover(0);
+    settle(&mut w);
+    assert_eq!(w.document().objects[0].name, "Cube");
+    assert_eq!(w.number(Scope::Print, 0, "wall_loops"), 5.0);
+    assert!(w.is_modified() && w.file.is_none());
+    drop(w);
+
+    let mut w = start();
+    assert_eq!(w.session.found.len(), 1, "it was not saved since");
+    w.recover(0);
+    settle(&mut w);
+    let path = data.path().join("cube.3mf");
+    w.save(&path);
+    settle(&mut w);
+    assert_eq!(left(), 0, "saved work needs no copy");
+    w.run(Command::AddSphere);
+    keep(&mut w);
+    drop(w);
+
+    let mut w = start();
+    assert_eq!(
+        (w.session.found[0].name.as_str(), w.session.found[0].file.as_ref()),
+        ("cube.3mf", Some(&path))
+    );
+    w.recover(0);
+    settle(&mut w);
+    assert_eq!(w.file.as_ref(), Some(&path));
+    assert_eq!(w.document().objects.len(), 2);
+    w.end();
+    assert_eq!(left(), 0, "given up");
+}
+
+#[test]
+fn many_copies_are_put_down_quickly_and_only_on_request() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("many.3mf");
+    let mut document = Document::default();
+    let mut object = Object::new("Dot", [rslicer_model::Part::new("Dot", Shape::Cube.mesh())]);
+    let plate = document.plates[0].id;
+    object.instances = (0..1500).map(|_| Instance::new(plate, DAffine3::IDENTITY)).collect();
+    document.insert(object);
+    threemf::Export::new(&document, None).save(&path).unwrap();
+    let mut w = workspace();
+    w.import(&path);
+    settle(&mut w);
+    let asked = w.requests.iter().find_map(|r| match r {
+        Request::Ask(pending @ Pending::Large { size, .. }) => Some((pending.clone(), size.copies)),
+        _ => None,
+    });
+    let (pending, copies) = asked.expect("a question");
+    assert_eq!(copies, 1500);
+    assert!(w.document().objects.is_empty());
+    let start = Instant::now();
+    w.proceed(&pending);
+    assert_eq!(w.document().objects[0].instances.len(), 1500);
+    assert!(start.elapsed() < Duration::from_secs(5), "{:?}", start.elapsed());
 }

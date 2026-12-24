@@ -1,5 +1,6 @@
 //! The plate: models, toolpaths and the tools that float over them.
 
+mod matching;
 mod paint;
 
 use std::collections::HashMap;
@@ -45,6 +46,9 @@ const SKIPPED: f32 = 0.35;
 /// Screen distance at which measuring snaps to a corner.
 const SNAP: f32 = 10.0;
 
+/// As many triangles as are drawn in one frame.
+const BUDGET: usize = 60_000_000;
+
 pub struct ViewportPanel {
     render: RenderState,
     view: Viewport,
@@ -72,6 +76,9 @@ pub struct ViewportPanel {
     lasso: Option<Pos2>,
     measured: Vec<Vec3>,
     uniform: bool,
+    /// Triangles that may still be drawn in this frame. What is beyond that shows as a box.
+    budget: usize,
+    crate_: Arc<rslicer_mesh::Mesh>,
 }
 
 struct Thumbnail {
@@ -153,6 +160,8 @@ impl ViewportPanel {
             lasso: None,
             measured: Vec::new(),
             uniform: true,
+            budget: BUDGET,
+            crate_: Arc::new(rslicer_mesh::shapes::cuboid(1.0, 1.0, 1.0)),
         }
     }
 
@@ -268,9 +277,20 @@ impl ViewportPanel {
             let placement = w.placement(copy);
             let selected = w.selection.copies.contains(&copy.id);
             for part in &object.parts {
-                let Some(mesh) = self.meshes.get(&self.render.device, ctx, part.mesh.mesh()) else {
+                let count = part.mesh.triangles().len();
+                let is_boxed = count > self.budget && count > self.crate_.triangles().len();
+                self.budget = self.budget.saturating_sub(count);
+                let mut place = placement * part.transform;
+                let mesh = if is_boxed { &self.crate_ } else { part.mesh.mesh() };
+                let Some(mesh) = self.meshes.get(&self.render.device, ctx, mesh) else {
                     continue;
                 };
+                if is_boxed {
+                    let (is, unit) = (part.mesh.bounds(), self.crate_.bounds());
+                    place *= DAffine3::from_translation(is.center().as_dvec3())
+                        * DAffine3::from_scale(is.size().as_dvec3().max(DVec3::splat(1e-3)))
+                        * DAffine3::from_translation(-unit.center().as_dvec3());
+                }
                 let filament = plain.unwrap_or_else(|| w.project().color(object.filament_of(part)));
                 let (color, opacity) = match part.kind {
                     PartKind::Solid => (filament, if copy.printable { 1.0 } else { SKIPPED }),
@@ -291,10 +311,10 @@ impl ViewportPanel {
                     overhang_angle: ((self.overhangs || only_overhangs) && part.is_solid())
                         .then_some(overhang),
                     band: band.filter(|_| part.is_solid()),
-                    ..Instance::new(mesh, matrix(&(placement * part.transform)), color)
+                    ..Instance::new(mesh, matrix(&place), color)
                 };
                 result.push(shown.clone());
-                if part.is_solid() {
+                if part.is_solid() && !is_boxed {
                     self.paint_instances(ctx, w, medium.unwrap_or(Medium::Color), part, &shown, &mut result);
                 }
             }
@@ -538,6 +558,7 @@ impl Shell {
         let document = w.document().clone();
         let dark = ui.visuals().dark_mode;
         let mut scene = Scene::empty(self.viewport.backdrop(ui));
+        self.viewport.budget = BUDGET;
         for plate in &document.plates {
             if toolpaths && plate.id != active {
                 continue;
@@ -860,9 +881,14 @@ impl Shell {
                 menu_item(ui, &mut self.workspace, command);
             }
             ui.separator();
-            for command in
-                [Command::Split, Command::Merge, Command::MakeIndependent, Command::TogglePrintable]
-            {
+            for command in [
+                Command::Split,
+                Command::Merge,
+                Command::MakeIndependent,
+                Command::TogglePrintable,
+                Command::Inches,
+                Command::Meters,
+            ] {
                 if self.workspace.can(command) {
                     menu_item(ui, &mut self.workspace, command);
                 }
@@ -1048,7 +1074,7 @@ impl Shell {
             Tool::Measure => hint(ui, beside, "Click two points. Corners attract the pointer."),
             Tool::Move | Tool::Rotate | Tool::Scale => hint(ui, beside, "Select something first."),
             Tool::Paint(medium) => self.paint_panel(ui, Self::below_switch(rect, beside, 236.0), medium),
-            Tool::Select => {}
+            Tool::Select => self.matching_panel(ui, Self::below_switch(rect, beside, 252.0), 252.0),
         }
     }
 

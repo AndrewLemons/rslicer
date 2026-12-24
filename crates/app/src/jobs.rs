@@ -71,6 +71,8 @@ pub enum JobKey {
     Arrange,
     Orient,
     Slice(u32),
+    /// Writes a copy for after a crash.
+    Keep,
     /// Never replaced.
     Independent,
 }

@@ -1,6 +1,7 @@
 //! The interface. [`Shell`] lays it out; each region lives in its own file and talks to the [`Workspace`] only.
 
 mod bottom;
+mod dialogs;
 pub mod gpu;
 mod images;
 mod keys;
@@ -20,16 +21,15 @@ use std::sync::Arc;
 
 use egui::{Id, Key, Modifiers, Rect, Stroke, Ui, vec2};
 use egui_wgpu::RenderState;
+use rslicer_model::Unit;
 use rslicer_ui::theme::{self, Colors, colors};
-use rslicer_ui::{
-    Button, CommandPalette, Icon, Toast, ToastKind, Toasts, Type, confirm, icon_button, label_color,
-};
+use rslicer_ui::{Button, CommandPalette, Icon, Toast, ToastKind, Toasts, Type, icon_button, label_color};
 
 use crate::printers::PrinterApi;
 use crate::state::catalogue::Scope;
 use crate::state::command::Command;
 use crate::state::prefs::Motion;
-use crate::state::workspace::{Note, NoteAction, NoteKind, Pending, Request, Sheet, Workspace};
+use crate::state::workspace::{Details, Note, NoteAction, NoteKind, Pending, Request, Sheet, Workspace};
 
 /// Below this width there is room for one side panel only.
 const NARROW: f32 = 1100.0;
@@ -62,6 +62,7 @@ pub struct Shell {
     pub system: Vec<SystemRequest>,
     sheet: Option<Sheet>,
     confirming: Option<Pending>,
+    explaining: Option<Details>,
     toasts: Toasts<NoteAction>,
     palette: CommandPalette,
     palette_items: palette::Items,
@@ -88,6 +89,7 @@ impl Shell {
             system: Vec::new(),
             sheet: None,
             confirming: None,
+            explaining: None,
             toasts: Toasts::default(),
             palette: CommandPalette::default(),
             palette_items: palette::Items::default(),
@@ -230,6 +232,10 @@ impl Shell {
                     NoteAction::Undo => "Undo",
                     NoteAction::Reveal(_) => "Show file",
                     NoteAction::DiscardChanges(..) => "Discard them",
+                    NoteAction::Rescale(_, Unit::Inch) => "Use inches",
+                    NoteAction::Rescale(_, Unit::Meter) => "Use metres",
+                    NoteAction::Rescale(..) => "Use millimetres",
+                    NoteAction::Explain(_) => "Show which",
                 };
                 (text.to_owned(), action)
             });
@@ -244,26 +250,7 @@ impl Shell {
             let target = self.palette_items.targets[index].clone();
             self.go_to(target);
         }
-        if let Some(pending) = self.confirming.clone() {
-            let (title, action) = match &pending {
-                Pending::New => ("Start a new project?", "Discard changes"),
-                Pending::Open => ("Open another project?", "Discard changes"),
-                Pending::Quit => ("Quit without saving?", "Quit"),
-            };
-            let body = format!(
-                "“{}” has changes that are not saved. They cannot be brought back.",
-                self.workspace.name()
-            );
-            if let Some(yes) = confirm(&ctx, title, &body, action, true) {
-                self.confirming = None;
-                if yes {
-                    self.workspace.proceed(&pending);
-                    if pending == Pending::Quit {
-                        self.system.push(SystemRequest::Quit);
-                    }
-                }
-            }
-        }
+        self.dialogs(ui);
         if ctx.input(|i| !i.raw.hovered_files.is_empty()) {
             let c = colors(ui);
             let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, Id::unique("drop")));
@@ -293,7 +280,12 @@ impl Shell {
 
     fn keyboard(&mut self, ui: &Ui) {
         let ctx = ui.ctx();
-        if self.confirming.is_some() || self.palette.is_open() || self.sheets.is_recording() {
+        if self.confirming.is_some()
+            || self.explaining.is_some()
+            || !self.workspace.session.found.is_empty()
+            || self.palette.is_open()
+            || self.sheets.is_recording()
+        {
             return;
         }
         let typing = ctx.text_edit_focused();
@@ -313,7 +305,10 @@ impl Shell {
     /// Closes or cancels the most local thing.
     fn escape(&mut self) {
         use crate::state::workspace::Tool;
-        if self.sheet.take().is_some() || self.settings.close_editor() {
+        let closed = self.sheet.take().is_some()
+            || self.settings.close_editor()
+            || self.workspace.matching.take().is_some();
+        if closed {
         } else if self.workspace.tool != Tool::Select {
             self.workspace.tool = Tool::Select;
         } else {
@@ -340,7 +335,8 @@ impl Shell {
                 Request::PickImport => self.system.push(SystemRequest::Import),
                 Request::PickProject => self.system.push(SystemRequest::SaveProject),
                 Request::PickGcode => self.system.push(SystemRequest::SaveGcode),
-                Request::Discard(pending) => self.confirming = Some(pending),
+                Request::Explain(details) => self.explaining = Some(details),
+                Request::Ask(pending) => self.confirming = Some(pending),
                 Request::Palette => self.open_palette(""),
                 Request::FindSetting => {
                     self.sheet = None;

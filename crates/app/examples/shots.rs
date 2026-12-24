@@ -16,7 +16,9 @@ use rslicer_app::state::command::Command;
 use rslicer_app::state::picking;
 use rslicer_app::state::prefs::{Prefs, ThemeChoice};
 use rslicer_app::state::settings_list::Target;
-use rslicer_app::state::workspace::{Medium, Request, Sheet, Sight, Tip, Tool, Touch, Workspace};
+use rslicer_app::state::workspace::{
+    Details, Medium, Pending, Request, Sheet, Sight, Size, Tip, Tool, Touch, Workspace,
+};
 use rslicer_model::PartKind;
 use rslicer_presets::{Catalog, Library};
 use rslicer_render::{ColorMode, Kind, Ray};
@@ -86,6 +88,35 @@ const SCREENS: &[Screen] = &[
     ("painted-model", NORMAL, false, |app| {
         painted(app, Medium::Color);
         app.shell.workspace.run(Command::PaintColor);
+    }),
+    ("colors", NORMAL, false, |app| colored(app, false)),
+    ("colors-added-dark", NORMAL, true, |app| colored(app, true)),
+    ("recovery", NORMAL, false, |app| {
+        let data = tempfile::tempdir().expect("a folder");
+        for name in ["Desk lamp.3mf", "Untitled"] {
+            let folder = data.path().join("unsaved").join(name);
+            std::fs::create_dir_all(&folder).expect("a folder");
+            std::fs::write(folder.join("project.3mf"), "").expect("write");
+            std::fs::write(folder.join("about.json"), format!("{{\"name\": \"{name}\"}}")).expect("write");
+        }
+        app.shell.workspace.keep_copies(data.path());
+    }),
+    ("details-dark", NORMAL, true, |app| {
+        model(app);
+        app.shell.workspace.requests.push(Request::Explain(Details {
+            title: "Settings of this project".into(),
+            sections: vec![
+                (
+                    "Not known to this version, left out".into(),
+                    vec!["new_wall_thing".into(), "zz_top".into()],
+                ),
+                ("Replaced by something close".into(), vec!["Sparse infill pattern: “hyperwave”".into()]),
+            ],
+        }));
+    }),
+    ("large", NORMAL, false, |app| {
+        let size = Size { copies: 4200, triangles: 118_000_000 };
+        app.shell.workspace.requests.push(Request::Ask(Pending::Large { name: "City.3mf".into(), size }));
     }),
     ("stale", NORMAL, false, |app| {
         toolpaths(app);
@@ -190,6 +221,50 @@ fn model(app: &mut App) {
     let id = w.document().objects[1].id;
     w.select_object(id, false);
     w.notes.clear();
+}
+
+/// A ring with stripes in five colours, as it comes from a file with coloured corners.
+fn colored(app: &mut App, add: bool) {
+    let mesh = rslicer_mesh::shapes::torus(30.0, 12.0, 180, 90);
+    let count = mesh.triangles().len();
+    let mut text = format!("ply\nformat ascii 1.0\nelement vertex {}\n", count * 3);
+    for axis in ["x", "y", "z"] {
+        text += &format!("property float {axis}\n");
+    }
+    for channel in ["red", "green", "blue"] {
+        text += &format!("property uchar {channel}\n");
+    }
+    text += &format!("element face {count}\nproperty list uchar int vertex_indices\nend_header\n");
+    let colors = [[222, 74, 52], [245, 182, 66], [64, 145, 108], [48, 99, 176], [240, 236, 224]];
+    for i in 0..count {
+        let corners = mesh.corners(i);
+        let middle = corners.iter().sum::<Vec3>() / 3.0;
+        let around = (middle.y.atan2(middle.x) / std::f32::consts::TAU + 0.5) * 15.0;
+        let [r, g, b] = colors[(around as usize) % 5];
+        for c in corners {
+            text += &format!("{} {} {} {r} {g} {b}\n", c.x, c.y, c.z);
+        }
+    }
+    for i in 0..count {
+        text += &format!("3 {} {} {}\n", i * 3, i * 3 + 1, i * 3 + 2);
+    }
+    let folder = tempfile::tempdir().expect("a folder");
+    let path = folder.path().join("Ring.ply");
+    std::fs::write(&path, text).expect("write");
+    let w = &mut app.shell.workspace;
+    w.open(&path, None);
+    while w.matching.is_none() {
+        w.tick();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    if add {
+        w.match_count(5);
+        while !w.is_idle() {
+            w.tick();
+        }
+        w.match_new();
+    }
+    w.run(Command::Deselect);
 }
 
 /// A sphere and a cube with some strokes on them.

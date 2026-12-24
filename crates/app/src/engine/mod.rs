@@ -4,7 +4,7 @@
 //! snapshots, never touch the interface, and report through [`JobCtx`], so the caller runs the slow ones on workers.
 
 mod calibration;
-mod check;
+pub mod check;
 mod gcode;
 pub mod open;
 pub mod place;
@@ -22,7 +22,7 @@ use rslicer_render::Toolpath;
 
 pub use self::calibration::Calibrated;
 pub use self::gcode::{Gcode, LayerText};
-pub use self::open::{Opened, View};
+pub use self::open::{Coloring, Models, Opened, Tint, View};
 pub use crate::jobs::{Cancelled, JobCtx};
 use crate::state::catalogue;
 use crate::state::project::Project;
@@ -324,7 +324,9 @@ pub(crate) mod tests {
         let Opened::Project(read) = engine.open(&path, false, &ctx).unwrap() else { panic!("a project") };
         assert_eq!(read.document.objects.len(), 2);
         assert_eq!(read.document.instances().count(), 2);
-        let Opened::Models(models) = engine.open(&path, true, &ctx).unwrap() else { panic!("models") };
+        let Opened::Models(Models { objects: models, .. }) = engine.open(&path, true, &ctx).unwrap() else {
+            panic!("models")
+        };
         assert_eq!(models.len(), 2);
 
         let sliced = engine.slice(&job(p), &ctx).unwrap();

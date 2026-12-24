@@ -22,6 +22,9 @@ pub fn kind_label(kind: PartKind) -> &'static str {
     }
 }
 
+/// Finding a free spot for each of more copies than this takes too long.
+pub(super) const EASY_TO_PLACE: usize = 60;
+
 /// Where things were when a drag began, on their plates.
 #[derive(Clone, Debug)]
 pub enum Grab {
@@ -101,7 +104,7 @@ impl Workspace {
         self.select(copies, extend);
     }
 
-    pub(super) fn place(&mut self, objects: Vec<Object>, at: Option<(PlateId, DVec2)>) {
+    pub(super) fn place(&mut self, objects: Vec<Object>, at: Option<(PlateId, DVec2)>) -> Vec<ObjectId> {
         self.close_view();
         let plate = at.map_or(self.plate, |(plate, _)| plate);
         let first = self.document().objects.is_empty();
@@ -112,14 +115,17 @@ impl Workspace {
         let spot = at.map(|(_, spot)| spot).filter(|_| count == 1);
         let ids = self.edit(&label, None, |d| {
             let put = |object| put(d, object, plate, spot, &volume);
-            objects.into_iter().flat_map(put).collect::<Vec<_>>()
+            objects.into_iter().map(put).collect::<Vec<_>>()
         });
+        let owner = |copies: &Vec<InstanceId>| Some(self.document().instance(*copies.first()?)?.0.id);
+        let objects = ids.iter().filter_map(owner).collect();
         self.plate = plate;
         self.show_toolpaths = false;
-        self.select(ids, false);
+        self.select(ids.into_iter().flatten(), false);
         if first {
             self.requests.push(Request::Frame(self.plate_bounds(plate)));
         }
+        objects
     }
 
     pub fn add_shape(&mut self, shape: Shape) {
@@ -496,6 +502,9 @@ pub(super) fn put(
     }
     object.instances = Default::default();
     let mut made = Vec::new();
+    if turns.len() > EASY_TO_PLACE {
+        return put_many(document, object, plate, &turns, volume);
+    }
     for turn in turns {
         let mut transform = DAffine3::from_mat3(turn);
         let size = object.bounds(&transform).size().truncate();
@@ -518,6 +527,29 @@ pub(super) fn put(
         }
     }
     made
+}
+
+/// Puts copies in rows around the middle of the plate, whether they fit or not.
+fn put_many(
+    document: &mut Document,
+    mut object: Object,
+    plate: PlateId,
+    turns: &[DMat3],
+    volume: &BuildVolume,
+) -> Vec<InstanceId> {
+    let sizes = turns.iter().map(|turn| object.bounds(&DAffine3::from_mat3(*turn)).size().truncate());
+    let step = sizes.fold(DVec2::ZERO, DVec2::max) + 4.0;
+    let columns = (turns.len() as f64).sqrt().ceil() as usize;
+    let first = volume.outline.bounds().center() - step * (columns - 1) as f64 / 2.0;
+    let copies = turns.iter().enumerate().map(|(i, turn)| {
+        let mut transform = DAffine3::from_mat3(*turn);
+        let at = first + step * DVec2::new((i % columns) as f64, (i / columns) as f64);
+        transform.translation = at.extend(0.0);
+        object.rest(&mut transform);
+        Instance::new(plate, transform)
+    });
+    object.instances = copies.collect::<Vec<_>>().into_iter().collect();
+    copies_of(document, [object])
 }
 
 /// Gives a part a new place on the plate, as seen in a copy.

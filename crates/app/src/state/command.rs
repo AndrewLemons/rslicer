@@ -102,6 +102,8 @@ commands! {
         MirrorY "mirror-y" "Mirror front to back" FlipHorizontal "";
         MirrorZ "mirror-z" "Mirror top to bottom" FlipHorizontal "";
         ResetTransform "reset-transform" "Reset rotation and scale" RotateCcw "";
+        Inches "inches" "Take as inches instead" Ruler "";
+        Meters "meters" "Take as metres instead" Ruler "";
         Split "split" "Split into objects" Split "";
         Merge "merge" "Combine into one object" Merge "";
         MakeIndependent "independent" "Make copy independent" Boxes "";

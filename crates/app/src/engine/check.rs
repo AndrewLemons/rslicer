@@ -14,10 +14,30 @@ use crate::state::workspace::plainly;
 /// Unsupported area worth a warning, mm².
 const OVERHANG_AREA: f64 = 25.0;
 
+/// Beyond this slicing may take more memory than there is, so it only starts when the user asks for it.
+pub const MANY_TRIANGLES: usize = 30_000_000;
+/// Beyond this it certainly does.
+const MOST_TRIANGLES: usize = 300_000_000;
+
 pub fn check(job: &SliceRequest) -> Vec<Problem> {
     let document = &job.project.document;
     if !document.on_plate(job.plate).any(|(_, copy)| copy.printable) {
         return Vec::new();
+    }
+    let triangles: usize = document
+        .on_plate(job.plate)
+        .filter(|(_, copy)| copy.printable)
+        .flat_map(|(object, _)| &object.parts)
+        .map(|part| part.mesh.triangles().len())
+        .sum();
+    if triangles > MOST_TRIANGLES {
+        return vec![Problem {
+            severity: Severity::Error,
+            text: format!("{} million triangles are too many for one plate.", triangles / 1_000_000),
+            object: None,
+            setting: None,
+            fix: None,
+        }];
     }
     let objects = snapshot_objects(job);
     let found = match rslicer_engine::check(&snapshot(job)) {
@@ -46,6 +66,13 @@ pub fn check(job: &SliceRequest) -> Vec<Problem> {
         if !is_known {
             problems.push(problem(job, &objects, found));
         }
+    }
+    if triangles > MANY_TRIANGLES {
+        let text = format!(
+            "{} million triangles on this plate. Slicing takes long and needs a lot of memory. Simplify the models if you can.",
+            triangles / 1_000_000
+        );
+        problems.push(Problem { severity: Severity::Warning, text, object: None, setting: None, fix: None });
     }
     for (object, copy) in document.on_plate(job.plate).filter(|(_, c)| c.printable) {
         let about = |severity, text: String, fix| Problem {

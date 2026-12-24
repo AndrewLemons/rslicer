@@ -336,6 +336,7 @@ impl eframe::App for App {
     }
 
     fn on_exit(&mut self) {
+        self.shell.workspace.end();
         self.save_prefs();
     }
 }

@@ -1,9 +1,12 @@
 //! The open project and everything that happens to it. Views read this and call [`Workspace::run`] or a method; they never
 //! change the document themselves.
 
+mod files;
+mod matching;
 mod objects;
 mod painting;
 mod presets;
+mod session;
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -18,7 +21,7 @@ use rslicer_config::{ConfigFile, DynamicConfig, Lookup, OptionId, keys, parse_th
 use rslicer_formats::threemf;
 use rslicer_model::{
     BuildVolume, Document, EmbeddedPreset, History, Instance, InstanceId, Object, ObjectId, PartId,
-    PlateGrid, PlateId, PresetKind, Thumbnails, edit,
+    PlateGrid, PlateId, PresetKind, Thumbnails, Unit, edit,
 };
 use rslicer_presets::{Catalog, Choice, Kind};
 use rslicer_render::{Aabb, GizmoDrag, View};
@@ -33,10 +36,15 @@ use crate::engine::{
 };
 use crate::jobs::{JobKey, Jobs};
 use crate::printers::{PrintJob, PrinterApi, SendError};
+use files::{Arrival, Origin};
+use session::Session;
 
+pub use files::{Details, Size};
+pub use matching::{MOST_COLORS, Matching};
 pub use objects::{Grab, HELPERS, angles, kind_label};
 pub use painting::{Brush, Easel, Medium, Sight, Tip, Touch, brush_band};
 pub use presets::{Offer, Offers, PresetError, plate_label};
+pub use session::Found;
 
 /// Plates stand in rows of this many, so adding one never moves the others.
 const COLUMNS: usize = 3;
@@ -89,6 +97,9 @@ pub enum NoteAction {
     Reveal(PathBuf),
     /// Drop the changes that were carried over to another preset.
     DiscardChanges(Scope, usize),
+    /// Take the numbers in the meshes of these objects as another unit.
+    Rescale(Vec<ObjectId>, Unit),
+    Explain(Details),
 }
 
 /// Something only the shell can do.
@@ -98,7 +109,8 @@ pub enum Request {
     PickImport,
     PickProject,
     PickGcode,
-    Discard(Pending),
+    Ask(Pending),
+    Explain(Details),
     Palette,
     FindSetting,
     /// Scrolls to a setting and draws attention to it.
@@ -113,12 +125,19 @@ pub enum Request {
     Sheet(Sheet),
 }
 
-/// What waits for the user to give up unsaved changes.
+/// What waits for an answer of the user, usually because of unsaved changes.
 #[derive(Clone, PartialEq, Debug)]
 pub enum Pending {
     New,
     /// The project that was read and waits to replace this one.
     Open,
+    /// What was read is so large that it could bring the computer to a halt.
+    Large {
+        name: String,
+        size: Size,
+    },
+    /// What was read, with nothing to ask.
+    Arrival,
     Quit,
 }
 
@@ -149,10 +168,16 @@ struct Viewing {
     outcome: Outcome,
     volume: Option<Arc<BuildVolume>>,
     colors: Vec<[u8; 3]>,
+    package: Option<engine::open::Sheaf>,
 }
 
 enum Done {
-    Opened(PathBuf, Option<(PlateId, DVec2)>, Result<Opened, EngineError>),
+    Opened(Origin, Option<(PlateId, DVec2)>, Result<Opened, EngineError>),
+    /// Another plate of the G-code file with this name.
+    Viewed(String, Result<engine::View, EngineError>),
+    Recolored(Result<engine::Coloring, EngineError>),
+    /// A copy for after a crash, of this state.
+    Kept(u64, Result<(), EngineError>),
     /// With a copy of the file that was there, if one was needed.
     Saved(PathBuf, u64, Result<Option<PathBuf>, EngineError>),
     Exported(Result<PathBuf, EngineError>),
@@ -205,8 +230,11 @@ pub struct Workspace {
     clipboard: Vec<(Arc<Object>, Vec<DAffine3>)>,
     pasted: u32,
     viewing: Option<Viewing>,
-    /// See [`Pending::Open`].
-    waiting: Option<(PathBuf, Box<threemf::Project>)>,
+    /// What was read, until the user has said that it may come in.
+    waiting: Option<Arrival>,
+    /// The colours of what was just added are being given filaments.
+    pub matching: Option<Matching>,
+    pub session: Session,
 }
 
 impl Workspace {
@@ -248,6 +276,8 @@ impl Workspace {
             pasted: 0,
             viewing: None,
             waiting: None,
+            matching: None,
+            session: Session::default(),
         };
         workspace.refresh();
         Ok(workspace)
@@ -493,7 +523,7 @@ impl Workspace {
 
     /// Jobs worth showing.
     pub fn activity(&self) -> impl Iterator<Item = &crate::jobs::Job> {
-        self.jobs.running().iter().filter(|j| j.key != JobKey::Check)
+        self.jobs.running().iter().filter(|j| !matches!(j.key, JobKey::Check | JobKey::Keep))
     }
 
     pub fn stop_job(&mut self, id: u64) {
@@ -525,6 +555,7 @@ impl Workspace {
         }
         self.refresh();
         self.sync_easel();
+        self.sync_matching();
         let plate = self.plate;
         let fingerprint = self.fingerprints.1.get(&plate).copied().unwrap_or_default();
         let checked = self.problems.get(&plate).is_some_and(|(f, _)| *f == fingerprint);
@@ -540,14 +571,15 @@ impl Workspace {
             && self.viewing.is_none()
             && !self.is_sliced(plate)
             && !self.is_slicing(plate);
-        if wanted && self.has_printable(plate) && !self.is_blocked(plate) {
+        if wanted && self.has_printable(plate) && !self.is_blocked(plate) && !self.is_heavy(plate) {
             let waited = self.changed_at.elapsed();
             if waited < AUTO_SLICE_DELAY {
+                self.keep();
                 return Some(AUTO_SLICE_DELAY - waited);
             }
             self.slice(plate);
         }
-        None
+        self.keep()
     }
 
     /// Brings everything derived from the document up to date.
@@ -589,39 +621,20 @@ impl Workspace {
 
     fn finish(&mut self, done: Done) {
         match done {
-            Done::Opened(path, at, Ok(Opened::Models(objects))) => {
-                if objects.is_empty() {
-                    return self.fail(format!("There are no models in {}.", file_name(&path)));
-                }
-                self.prefs.add_recent(&path);
-                self.place(objects, at);
-                // The usual view shows the whole plate, but not what towers over it.
-                let filled = self.filled_bounds(self.plate);
-                if filled.max.z > self.bed().size().max_element() * 0.35 {
-                    self.requests.push(Request::Frame(filled));
-                }
+            Done::Opened(origin, at, Ok(opened)) => self.arrive(origin, at, opened),
+            Done::Opened(Origin { recovered: Some(found), .. }, _, Err(error)) => {
+                let text =
+                    format!("Could not bring “{}” back, but the copy of it is kept. {error}", found.name);
+                self.note(NoteKind::Error, text, Some(NoteAction::Reveal(found.slot.project())));
             }
-            Done::Opened(path, _, Ok(Opened::Project(project))) => {
-                self.waiting = Some((path, project));
-                if self.is_modified() && !self.document().objects.is_empty() {
-                    self.requests.push(Request::Discard(Pending::Open));
-                } else {
-                    self.proceed(&Pending::Open);
+            Done::Viewed(name, Ok(view)) => {
+                // Unless it was closed or replaced in the meantime.
+                if self.viewing.as_ref().is_some_and(|v| v.name == name) {
+                    self.view(name, view);
                 }
             }
-            Done::Opened(path, _, Ok(Opened::Gcode(view))) => {
-                self.prefs.add_recent(&path);
-                let engine::View { sliced, volume, colors } = *view;
-                self.viewing = Some(Viewing {
-                    name: file_name(&path),
-                    outcome: Outcome { fingerprint: 0, sliced: Arc::new(sliced) },
-                    volume: volume.map(Arc::new),
-                    colors,
-                });
-                self.selection = Selection::default();
-                self.show_toolpaths = true;
-                self.requests.push(Request::Frame(self.plate_bounds(self.plate)));
-            }
+            Done::Recolored(Ok(coloring)) => self.recolored(coloring),
+            Done::Kept(state, result) => self.session.kept(state, result),
             Done::Saved(path, state, Ok(backup)) => {
                 self.history.mark_saved(state);
                 self.prefs.add_recent(&path);
@@ -682,6 +695,8 @@ impl Workspace {
             | Done::Exported(Err(e))
             | Done::Sliced(_, _, Err(e))
             | Done::Arranged(_, Err(e))
+            | Done::Viewed(_, Err(e))
+            | Done::Recolored(Err(e))
             | Done::Oriented(Err(e)) => {
                 if !matches!(e, EngineError::Cancelled(_)) {
                     self.fail(e.to_string());
@@ -808,73 +823,6 @@ impl Workspace {
         });
     }
 
-    /// Opens a project or G-code, or adds a model to the plate; `at` is a spot in the world, such as where a file was
-    /// dropped.
-    pub fn open(&mut self, path: &Path, at: Option<Vec2>) {
-        self.read(path, at, false);
-    }
-
-    /// Adds the models of a file, also of a project.
-    pub fn import(&mut self, path: &Path) {
-        self.read(path, None, true);
-    }
-
-    fn read(&mut self, path: &Path, at: Option<Vec2>, only_models: bool) {
-        let at = at.and_then(|world| self.plate_under(world));
-        let (engine, path) = (self.engine.clone(), path.to_owned());
-        self.jobs.start(JobKey::Independent, format!("Opening {}", file_name(&path)), move |ctx| {
-            let opened = engine.open(&path, only_models, ctx);
-            let objects: Vec<&Object> = match &opened {
-                Ok(Opened::Models(objects)) => objects.iter().collect(),
-                Ok(Opened::Project(project)) => project.document.objects.iter().map(|o| &**o).collect(),
-                _ => Vec::new(),
-            };
-            // What the first frame and the first click need: hulls and picking trees.
-            for part in objects.iter().flat_map(|o| &o.parts) {
-                ctx.progress(0.8, "Preparing");
-                part.mesh.hull();
-                super::picking::warm(&part.mesh);
-            }
-            Done::Opened(path, at, opened)
-        });
-    }
-
-    pub fn save(&mut self, path: &Path) {
-        let path = path.with_extension(engine::PROJECT);
-        let (engine, mut project) = (self.engine.clone(), (**self.project()).clone());
-        project.document.info.edit().presets = self.embedded_presets();
-        let (state, photographer) = (self.history.state(), self.photographer.clone());
-        let must_keep = self.partly_read.as_ref() == Some(&path) && path.exists();
-        self.jobs.start(JobKey::Independent, format!("Saving {}", file_name(&path)), move |ctx| {
-            if let Some(photographer) = photographer {
-                portray(&mut project, &*photographer);
-            }
-            let copy = || rslicer_presets::back_up(&path, engine::PROJECT);
-            let backup = must_keep.then(copy).transpose();
-            let backup = backup.map_err(|e| EngineError::Other(format!("Could not keep a copy of {e}")));
-            let result = backup.and_then(|backup| engine.save(&project, &path, ctx).map(|()| backup));
-            Done::Saved(path, state, result)
-        });
-    }
-
-    pub fn export_gcode(&mut self, path: &Path) {
-        let Some(outcome) = self.results.get(&self.plate) else { return };
-        let gcode = outcome.sliced.gcode.clone();
-        let (path, plate, project) = (path.to_owned(), self.plate, self.project().clone());
-        let photographer = self.photographer.clone();
-        self.jobs.start(JobKey::Independent, format!("Exporting {}", file_name(&path)), move |ctx| {
-            let pictures = photographer.and_then(|p| thumbnails(&*p, gcode.print()?, &project, plate));
-            Done::Exported(gcode.save(&pictures.unwrap_or_default(), &path, ctx))
-        });
-    }
-
-    /// The name for the G-code file of this plate that the settings ask for.
-    pub fn gcode_name(&self) -> String {
-        let print = self.result(self.plate).and_then(|r| r.sliced.gcode.print()?.file_name().ok());
-        let name = print.filter(|name| !name.trim().is_empty());
-        name.unwrap_or_else(|| format!("{} - {}.gcode", self.name(), self.document().plate_name(self.plate)))
-    }
-
     pub fn send(&mut self, printers: Arc<dyn PrinterApi>, name: String, job: PrintJob) {
         self.jobs.start(JobKey::Independent, format!("Sending to {name}"), move |ctx| {
             let start = job.start;
@@ -920,105 +868,9 @@ impl Workspace {
                 self.revert_target("Discard changes", &target);
             }
             NoteAction::Reveal(path) => reveal(&path),
+            NoteAction::Rescale(objects, unit) => self.rescale(&objects, unit),
+            NoteAction::Explain(details) => self.requests.push(Request::Explain(details)),
         }
-    }
-
-    pub fn proceed(&mut self, pending: &Pending) {
-        match pending {
-            Pending::New => self.start_new(),
-            Pending::Open => {
-                if let Some((path, project)) = self.waiting.take() {
-                    self.begin_file(path, *project);
-                }
-            }
-            Pending::Quit => {}
-        }
-    }
-
-    /// Replaces the open project with one from a file.
-    fn begin_file(&mut self, path: PathBuf, file: threemf::Project) {
-        let threemf::Project { document, report, .. } = file;
-        let mut damaged = 0;
-        let embedded = document.info.presets.iter().filter_map(|preset| {
-            let kind = match preset.kind {
-                PresetKind::Printer => Kind::Printer,
-                PresetKind::Process => Kind::Process,
-                PresetKind::Filament => Kind::Filament,
-            };
-            let (file, report) = ConfigFile::from_json(&preset.json)
-                .inspect_err(|error| {
-                    tracing::warn!(%error, "left out a preset of the project");
-                    damaged += 1;
-                })
-                .ok()?;
-            Some((kind, file, report))
-        });
-        let embedded = embedded.collect::<Vec<_>>();
-        for warning in self.catalog.set_project_presets(embedded) {
-            tracing::warn!(issue = %warning.issue, "left out a preset of the project");
-            damaged += 1;
-        }
-        let settings = document.setup.project.clone();
-        let presets = if settings.is_empty() {
-            self.presets().clone()
-        } else {
-            match self.catalog.open_project(settings, &file_name(&path)) {
-                Ok(presets) => presets,
-                Err(error) => {
-                    damaged += 1;
-                    self.fail(format!("The settings of this project cannot be used, so yours stay: {error}"));
-                    self.presets().clone()
-                }
-            }
-        };
-        self.prefs.add_recent(&path);
-        self.begin(Project::with(document, presets), Some(path.clone()));
-        let lost = report.unknown.len() + report.invalid.len();
-        self.partly_read = (damaged > 0 || !report.is_clean()).then_some(path);
-        if lost > 0 {
-            let text =
-                format!("{} of this project are not known here and were left out", counted(lost, "setting"));
-            self.note(NoteKind::Info, text, None);
-        }
-    }
-
-    /// Presets that exist only in this project, to be stored with it.
-    fn embedded_presets(&self) -> Vec<EmbeddedPreset> {
-        let own = self.catalog.project_presets().into_iter();
-        own.map(|(kind, file)| EmbeddedPreset {
-            kind: match kind {
-                Kind::Printer => PresetKind::Printer,
-                Kind::Process => PresetKind::Process,
-                Kind::Filament => PresetKind::Filament,
-            },
-            json: file.to_json().into(),
-        })
-        .collect()
-    }
-
-    fn start_new(&mut self) {
-        match presets::fresh(&self.catalog, &self.prefs) {
-            Ok(project) => self.begin(project, None),
-            Err(error) => self.fail(error.to_string()),
-        }
-    }
-
-    /// Replaces the open project.
-    fn begin(&mut self, project: Project, file: Option<PathBuf>) {
-        self.viewing = None;
-        self.engine.forget();
-        self.plate = project.document.plates[0].id;
-        self.history = History::new(project);
-        self.results.clear();
-        self.problems.clear();
-        self.bounds.clear();
-        self.fingerprints.0 = u64::MAX;
-        self.selection = Selection::default();
-        self.file = file;
-        self.partly_read = None;
-        self.show_toolpaths = false;
-        self.refresh();
-        self.requests.push(Request::Frame(self.plate_bounds(self.plate)));
     }
 
     // ---- Commands ----
@@ -1059,7 +911,7 @@ impl Workspace {
             Undo => self.undo_label().is_some(),
             Redo => self.redo_label().is_some(),
             Copy | Duplicate | Delete | Deselect | DropToPlate | MirrorX | MirrorY | MirrorZ
-            | ResetTransform | Move | Rotate | Scale | TogglePrintable => selected,
+            | ResetTransform | Inches | Meters | Move | Rotate | Scale | TogglePrintable => selected,
             Split => self.selected_objects().len() == 1,
             Merge => self.selected_objects().len() > 1,
             MakeIndependent => {
@@ -1090,7 +942,7 @@ impl Workspace {
         use Command as C;
         match command {
             C::New if self.is_modified() && !self.document().objects.is_empty() => {
-                self.requests.push(Request::Discard(Pending::New));
+                self.requests.push(Request::Ask(Pending::New));
             }
             C::New => self.start_new(),
             C::Open => self.requests.push(Request::PickOpen),
@@ -1160,6 +1012,8 @@ impl Workspace {
             C::MirrorY => self.mirror(DVec3::new(1.0, -1.0, 1.0)),
             C::MirrorZ => self.mirror(DVec3::new(1.0, 1.0, -1.0)),
             C::ResetTransform => self.reset_transform(),
+            C::Inches => self.rescale(&self.selected_objects(), Unit::Inch),
+            C::Meters => self.rescale(&self.selected_objects(), Unit::Meter),
             C::Split => self.split(),
             C::Merge => self.merge(),
             C::MakeIndependent => self.make_independent(),
@@ -1224,6 +1078,7 @@ impl Workspace {
 
     /// Choosing the active tool again puts it away.
     fn pick_tool(&mut self, tool: Tool) {
+        self.matching = None;
         self.tool = if self.tool == tool { Tool::Select } else { tool };
         self.show_toolpaths = false;
     }
@@ -1257,44 +1112,6 @@ pub(crate) fn sentence(text: impl Into<String>) -> String {
         first.make_ascii_uppercase();
     }
     text
-}
-
-/// Gives each plate with something on it the pictures that file managers and printers show.
-fn portray(project: &mut Project, photographer: &dyn Photographer) {
-    let plates: Vec<PlateId> = project.document.plates.iter().map(|p| p.id).collect();
-    for plate in plates {
-        let shoot = |view| {
-            let picture = photographer.shoot(project, plate, view, &[[512, 512]]).pop()?;
-            let mut png = std::io::Cursor::new(Vec::new());
-            picture.write_to(&mut png, image::ImageFormat::Png).ok()?;
-            Some(Arc::from(png.into_inner()))
-        };
-        let pictures =
-            Thumbnails { plate: shoot(View::Default), top: shoot(View::Top), ..Default::default() };
-        if let Some(plate) = project.document.plates.get_mut(plate) {
-            plate.thumbnails = pictures.plate.is_some().then(|| pictures.into());
-        }
-    }
-}
-
-/// The pictures that the printer wants in its files.
-fn thumbnails(
-    photographer: &dyn Photographer,
-    print: &rslicer_engine::Print,
-    project: &Project,
-    plate: PlateId,
-) -> Option<String> {
-    let format = print.settings.get_or_default(keys::THUMBNAILS_FORMAT);
-    let wanted = parse_thumbnails(&print.settings.get_or_default(keys::THUMBNAILS), format)
-        .inspect_err(|error| tracing::warn!(%error, "no pictures for the printer"))
-        .ok()?;
-    let sizes: Vec<_> = wanted.iter().map(|t| [t.width.max(1.0) as u32, t.height.max(1.0) as u32]).collect();
-    let pictures = photographer.shoot(project, plate, View::Default, &sizes);
-    if pictures.len() != wanted.len() {
-        return None;
-    }
-    let pictures: Vec<_> = wanted.iter().map(|t| t.format).zip(pictures).collect();
-    rslicer_gcode::write_thumbnails(&pictures).ok()
 }
 
 /// What is wrong with a value, for the row that shows it.

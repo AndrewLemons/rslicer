@@ -204,10 +204,15 @@ pub fn sheet_header(ui: &mut Ui, title: &str) -> bool {
     close
 }
 
+/// A plate in the middle that everything else waits for.
+pub fn dialog(ctx: &Context, id: Id) -> Modal {
+    Modal::new(id).frame(egui::Frame::popup(&ctx.global_style()).inner_margin(18))
+}
+
 /// Asks before something undo cannot bring back. Returns the answer once given.
 pub fn confirm(ctx: &Context, title: &str, body: &str, action: &str, destructive: bool) -> Option<bool> {
     let mut answer = None;
-    let modal = Modal::new(Id::unique(("confirm", title))).show(ctx, |ui| {
+    let modal = dialog(ctx, Id::unique(("confirm", title))).show(ctx, |ui| {
         ui.set_width(380.0);
         label(ui, title, Type::Heading);
         ui.add_space(2.0);

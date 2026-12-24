@@ -41,7 +41,7 @@ fn main() -> eframe::Result {
         "rslicer",
         options,
         Box::new(move |cc| {
-            let (catalog, warnings) = match folder {
+            let (catalog, warnings) = match &folder {
                 Some(folder) => Catalog::open(Library::embedded(), folder.join("presets")),
                 None => (Catalog::new(Library::embedded()), Vec::new()),
             };
@@ -51,6 +51,9 @@ fn main() -> eframe::Result {
                 app.shell.workspace.report_damage(damage);
             }
             app.shell.workspace.report_presets(&warnings);
+            if let Some(folder) = &folder {
+                app.shell.workspace.keep_copies(folder);
+            }
             app.attach_to_system(&cc.egui_ctx);
             app.shell.open_files(files);
             if measuring {
