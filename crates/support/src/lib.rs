@@ -17,6 +17,7 @@ mod grid;
 mod input;
 mod interface;
 mod normal;
+mod organic;
 mod overhang;
 mod params;
 mod raft;
@@ -24,9 +25,13 @@ mod stack;
 mod tree;
 mod util;
 
+#[cfg(test)]
+mod tests;
+
 pub use input::SupportInput;
 pub use stack::{Kind, Slab, Stack, StackLayer};
 
+use rslicer_config::enums::SupportStyle;
 use rslicer_print::{Job, ObjectContext, SliceError};
 
 /// The areas of all support, before they are filled with lines.
@@ -34,6 +39,9 @@ pub fn plan(job: &Job, object: &ObjectContext, input: &SupportInput) -> Result<S
     let params = params::Params::new(object)?;
     let support = &object.config.support;
     if support.enable_support && params::is_tree(support.support_type) {
+        if params.style == SupportStyle::Organic {
+            return organic::generate(job, object, input, &params);
+        }
         return tree::generate(job, object, input, &params);
     }
     normal::generate(job, object, input, &params)

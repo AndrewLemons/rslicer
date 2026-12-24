@@ -1,0 +1,240 @@
+//! The whole step on small shapes, given by their outline at each height.
+
+use std::sync::Arc;
+
+use rslicer_config::{DynamicConfig, ObjectConfig, OptionId, PrintConfig, RegionConfig, Settings};
+use rslicer_geometry::{
+    AreaOps, EPSILON_MM, MultiPolygon, Point, Polygon, Rect, glam::DVec2, mm_to_units_f64,
+};
+use rslicer_print::{
+    CancelToken, HeightProfile, IslandLayer, Job, LayerPlan, Layered, ObjectContext, ObjectId, PlanOptions,
+    RegionAreas, RegionContext, SlicingParams, Tools,
+};
+
+use crate::{Kind, Stack, SupportInput, plan};
+
+const MM2: f64 = 1e10;
+
+const STYLES: [[(&str, &str); 2]; 6] = [
+    [("support_type", "normal(auto)"), ("support_style", "grid")],
+    [("support_type", "normal(auto)"), ("support_style", "snug")],
+    [("support_type", "tree(auto)"), ("support_style", "tree_slim")],
+    [("support_type", "tree(auto)"), ("support_style", "tree_strong")],
+    [("support_type", "tree(auto)"), ("support_style", "tree_hybrid")],
+    [("support_type", "tree(auto)"), ("support_style", "organic")],
+];
+
+struct Model {
+    object: ObjectContext,
+    islands: Layered<IslandLayer>,
+    outlines: Layered<RegionAreas>,
+    enforcers: Vec<MultiPolygon>,
+    blockers: Vec<MultiPolygon>,
+}
+
+impl Model {
+    /// Layers of 0.2 mm. A layer has the outline of the shape in its middle.
+    fn new(height: f64, shape: impl Fn(f64) -> MultiPolygon, options: &[(&str, &str)]) -> Self {
+        let mut config = DynamicConfig::new();
+        let common = [
+            ("enable_support", "1"),
+            ("layer_height", "0.2"),
+            ("initial_layer_print_height", "0.2"),
+            ("nozzle_diameter", "0.4"),
+            ("brim_type", "no_brim"),
+        ];
+        for (key, value) in common.iter().chain(options) {
+            config.set_text(OptionId::from_key(key).unwrap(), value).unwrap();
+        }
+        let (print, object) = (PrintConfig::from_lookup(&config), ObjectConfig::from_lookup(&config));
+        let tools = Tools::new(&print, false);
+        let slicing = SlicingParams::new(&print, &object, &tools, &[], height, 1.0).unwrap();
+        let profile = HeightProfile::from_ranges(&slicing, &[]);
+        let plan = LayerPlan::new(&slicing, &profile, PlanOptions::default()).unwrap();
+        let bottom = slicing.object_bottom();
+        let layers: Vec<MultiPolygon> =
+            plan.iter().map(|(_, l)| shape(l.print_z - l.height / 2.0 - bottom)).collect();
+        Self {
+            islands: layers.iter().cloned().map(IslandLayer::new).collect(),
+            outlines: layers.iter().map(|l| RegionAreas::from_regions([l.iter()])).collect(),
+            object: ObjectContext {
+                id: ObjectId(0),
+                print: Arc::new(print),
+                config: Arc::new(object),
+                regions: vec![RegionContext { config: Arc::new(RegionConfig::from_lookup(&config)) }],
+                tools: Arc::new(tools),
+                slicing,
+                plan: Arc::new(plan),
+                bounds: layers.iter().fold(Rect::EMPTY, |all, l| all.union(l.bounds())),
+            },
+            enforcers: Vec::new(),
+            blockers: Vec::new(),
+        }
+    }
+
+    fn input(&self) -> SupportInput<'_> {
+        SupportInput {
+            islands: &self.islands,
+            outlines: &self.outlines,
+            enforcers: &self.enforcers,
+            blockers: &self.blockers,
+            enforced_points: &[],
+            bed: None,
+        }
+    }
+
+    fn support(&self) -> Stack {
+        plan(&job(), &self.object, &self.input()).unwrap()
+    }
+}
+
+fn job() -> Job {
+    Job::new(CancelToken::default(), Arc::new(()))
+}
+
+fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> MultiPolygon {
+    let corner = |x, y| Point::from_mm(DVec2::new(x, y));
+    Polygon::from(Rect::new(corner(x0, y0), corner(x1, y1))).merged()
+}
+
+/// A wide plate on a column.
+fn table(z: f64) -> MultiPolygon {
+    if z < 10.0 { rect(-3.0, -3.0, 3.0, 3.0) } else { rect(-15.0, -15.0, 15.0, 15.0) }
+}
+
+/// A plate that reaches out over a lower, longer one.
+fn shelf(z: f64) -> MultiPolygon {
+    match z {
+        z if z < 2.0 => rect(0.0, 0.0, 30.0, 20.0),
+        z if z < 12.0 => rect(0.0, 0.0, 5.0, 20.0),
+        _ => rect(0.0, 0.0, 20.0, 20.0),
+    }
+}
+
+fn volume(stack: &Stack) -> f64 {
+    stack.layers().iter().flat_map(|l| &l.slabs).map(|s| s.area.area() / MM2 * s.height).sum()
+}
+
+fn all_at(stack: &Stack, z: f64) -> MultiPolygon {
+    let layers = stack.layers();
+    let layer = layers.iter().find(|l| (l.print_z - z).abs() < EPSILON_MM);
+    layer.map_or_else(MultiPolygon::new, |l| l.slabs.iter().map(|s| &s.area).collect::<Vec<_>>().merged())
+}
+
+/// Everything that is close below the plate of the table.
+fn under_plate(stack: &Stack) -> MultiPolygon {
+    let layers = stack.layers();
+    let slabs = layers.iter().filter(|l| l.print_z > 9.5).flat_map(|l| &l.slabs);
+    slabs.map(|s| &s.area).collect::<Vec<_>>().merged()
+}
+
+#[test]
+fn a_cube_needs_none() {
+    for style in STYLES {
+        let model = Model::new(10.0, |_| rect(0.0, 0.0, 20.0, 20.0), &style);
+        assert!(model.support().is_empty(), "{style:?}");
+    }
+}
+
+#[test]
+fn every_style_holds_a_plate() {
+    for style in STYLES {
+        let model = Model::new(12.0, table, &style);
+        let stack = model.support();
+        let plate = rect(-15.0, -15.0, 15.0, 15.0).difference(&rect(-3.0, -3.0, 3.0, 3.0));
+        let held =
+            under_plate(&stack).offset(mm_to_units_f64(0.5)).intersection(&plate).area() / plate.area();
+        assert!(held > 0.95, "{style:?} holds {held}");
+
+        let layers = stack.layers();
+        let mut below = MultiPolygon::new();
+        let mut z = 0.0;
+        for layer in &layers {
+            assert!(layer.print_z > z && layer.height > 0.0 && layer.height < 0.4 + EPSILON_MM, "{style:?}");
+            z = layer.print_z;
+            let area: MultiPolygon = layer.slabs.iter().map(|s| &s.area).collect::<Vec<_>>().merged();
+            let inside = area.intersection(&table(z - 0.01).offset(mm_to_units_f64(0.1))).area() / MM2;
+            assert!(inside < 0.01, "{style:?} at {z}: {inside} mm²");
+            if !below.is_empty() {
+                let floating = area.iter().find(|a| a.area() > 0.1 * MM2 && !a.overlaps(&below));
+                assert!(floating.is_none(), "{style:?} floats at {z}");
+            }
+            below = area;
+        }
+        assert!(layers[0].print_z < 0.2 + EPSILON_MM, "{style:?} stands on the bed");
+        assert!(z < 10.0 - 0.1, "{style:?} leaves a gap below the plate");
+    }
+}
+
+#[test]
+fn stays_the_same_on_any_number_of_threads() {
+    let one = rayon::ThreadPoolBuilder::new().num_threads(1).build().unwrap();
+    for style in STYLES {
+        let model = Model::new(14.0, shelf, &style);
+        let (a, b) = (model.support(), one.install(|| model.support()));
+        let slabs = |stack: &Stack| -> Vec<(Kind, MultiPolygon)> {
+            stack.layers().iter().flat_map(|l| &l.slabs).map(|s| (s.kind, s.area.clone())).collect()
+        };
+        assert!(slabs(&a) == slabs(&b), "{style:?}");
+    }
+}
+
+#[test]
+fn can_stay_off_the_object() {
+    for style in STYLES {
+        let anywhere = Model::new(14.0, shelf, &style).support();
+        let options: Vec<_> = style.into_iter().chain([("support_on_build_plate_only", "1")]).collect();
+        let on_bed = Model::new(14.0, shelf, &options).support();
+        assert!(volume(&anywhere) > 100.0, "{style:?}");
+        // Slanted branches reach in from the side, but nothing begins on the plate.
+        let plate = rect(0.0, 0.0, 30.0, 20.0);
+        let low = all_at(&on_bed, 2.2);
+        assert!(
+            low.iter()
+                .all(|a| a.area() < 1e8 || a.overlaps(&rect(-50.0, -50.0, 80.0, 70.0).difference(&plate))),
+            "{style:?}"
+        );
+    }
+}
+
+#[test]
+fn enforcers_and_blockers_win() {
+    for style in STYLES {
+        let mut model = Model::new(12.0, table, &style);
+        let layers = model.object.plan.len();
+        let half = rect(0.0, -20.0, 20.0, 20.0);
+        model.blockers = vec![half.clone(); layers];
+        let stack = model.support();
+        let area = under_plate(&stack);
+        assert!(area.area() / MM2 > 100.0, "{style:?}");
+        let blocked = area.intersection(&rect(3.5, -20.0, 20.0, 20.0)).area() / MM2;
+        assert!(blocked < 1.0, "{style:?} has {blocked} mm² where it must not");
+
+        // A slope that holds itself, unless asked for.
+        let slope = |z: f64| rect(0.0, 0.0, 10.0 + z * 0.5, 20.0);
+        assert!(Model::new(12.0, slope, &style).support().is_empty(), "{style:?}");
+        let mut model = Model::new(12.0, slope, &style);
+        model.enforcers = vec![rect(0.0, 0.0, 30.0, 20.0); layers];
+        let volume = volume(&model.support());
+        assert!(volume > 10.0, "{style:?} has {volume} mm³");
+    }
+}
+
+#[test]
+fn rafts_have_the_configured_layers() {
+    for style in STYLES {
+        let options: Vec<_> = style.into_iter().chain([("raft_layers", "3")]).collect();
+        for (height, shape) in
+            [(4.0, (|_| rect(0.0, 0.0, 20.0, 20.0)) as fn(f64) -> MultiPolygon), (12.0, table)]
+        {
+            let model = Model::new(height, shape, &options);
+            let stack = model.support();
+            let below = model.object.slicing.object_bottom();
+            let layers = stack.layers().iter().filter(|l| l.print_z < below - EPSILON_MM).count();
+            assert!(layers >= 3, "{style:?} has {layers} layers below the object");
+            let first = &stack.layers()[0];
+            let area: MultiPolygon = first.slabs.iter().map(|s| &s.area).collect::<Vec<_>>().merged();
+            assert!(shape(0.1).difference(&area).is_empty(), "{style:?}");
+        }
+    }
+}

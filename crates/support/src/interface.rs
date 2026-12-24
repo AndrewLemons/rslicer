@@ -5,17 +5,23 @@ use rslicer_config::enums::SupportStyle;
 use rslicer_geometry::{AreaOps, EPSILON_MM, MultiPolygon, mm_to_units_f64};
 
 use crate::params::Params;
-use crate::stack::{Kind, Slab, Stack};
+use crate::stack::{Kind, Slab, Stack, at};
 use crate::util::{SQUARE, add, smooth_outward};
 
-/// Turns base within a few layers of contacts into interface.
+/// Turns base within a few layers of contacts into interface. Interface that is there already is kept, and the base cut.
 // Orca: SupportCommon.cpp::generate_interface_layers
 pub fn split(stack: &mut Stack, params: &Params) {
     if stack.base.is_empty() || !params.has_interfaces() {
         return;
     }
+    let mut given = [std::mem::take(&mut stack.interfaces), std::mem::take(&mut stack.base_interfaces)];
     let (top_layers, top_only) = params.top.below_contact();
-    let (bottom_layers, bottom_only) = params.bottom.below_contact();
+    let (mut bottom_layers, mut bottom_only) = params.bottom.below_contact();
+    if params.style == SupportStyle::Organic && params.bottom.layers > 0 {
+        // What organic branches stand on is not a layer of its own.
+        bottom_layers += 1;
+        bottom_only += usize::from(params.bottom.layers > params.bottom.base_layers);
+    }
     let line = mm_to_units_f64(params.interface_flow.spacing());
     // Grid cells are regular already, and their holes are meant.
     let smooth = params.style != SupportStyle::Grid;
@@ -65,13 +71,17 @@ pub fn split(stack: &mut Stack, params: &Params) {
                 bottom[usize::from(contact.print_z - EPSILON_MM <= lowest_dense)].push(&contact.area);
             }
         }
-        let mut take = |top: &[&MultiPolygon], bottom: &[&MultiPolygon], kind: Kind| {
-            if top.is_empty() && bottom.is_empty() || base.area.is_empty() {
+        let mut take = |top: &[&MultiPolygon], bottom: &[&MultiPolygon], given: &[Slab], kind: Kind| {
+            let given = at(given, base.print_z).map(|i| &given[i].area);
+            if top.is_empty() && bottom.is_empty() && given.is_none() || base.area.is_empty() {
                 return None;
             }
             let mut dense = regularize(top, params.top.density);
             add(&mut dense, regularize(bottom, params.bottom.density));
-            let area = dense.intersection(&base.area);
+            let mut area = dense.intersection(&base.area);
+            if let Some(given) = given {
+                area = area.union(given);
+            }
             if area.is_empty() {
                 return None;
             }
@@ -80,10 +90,21 @@ pub fn split(stack: &mut Stack, params: &Params) {
         };
         let kind = if top[0].is_empty() { Kind::BottomInterface } else { Kind::TopInterface };
         // Base interface comes second, so it only gets what is left.
-        (take(&top[0], &bottom[0], kind), take(&top[1], &bottom[1], Kind::BaseInterface))
+        (
+            take(&top[0], &bottom[0], &given[0], kind),
+            take(&top[1], &bottom[1], &given[1], Kind::BaseInterface),
+        )
     };
     let (interfaces, base_interfaces): (Vec<_>, Vec<_>) =
         stack.base.par_iter_mut().enumerate().map(split).unzip();
-    stack.interfaces = interfaces.into_iter().flatten().collect();
-    stack.base_interfaces = base_interfaces.into_iter().flatten().collect();
+    // Interface can also be where there is no base.
+    let join = |made: Vec<Option<Slab>>, given: &mut Vec<Slab>| {
+        let mut made: Vec<Slab> = made.into_iter().flatten().collect();
+        given.retain(|g| at(&made, g.print_z).is_none());
+        made.append(given);
+        made.sort_by(|a, b| a.print_z.total_cmp(&b.print_z));
+        made
+    };
+    stack.interfaces = join(interfaces, &mut given[0]);
+    stack.base_interfaces = join(base_interfaces, &mut given[1]);
 }

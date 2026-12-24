@@ -1,4 +1,4 @@
-use rslicer_geometry::{AreaOps, Join, MultiPolygon, Polygon, fill_narrow_corners};
+use rslicer_geometry::{AreaOps, Join, MultiPolygon, Point, Polygon, Rect, fill_narrow_corners};
 use rslicer_print::LayerPlan;
 
 /// Corners of support areas are cut, not mitered: they face the object, where a long spike would touch it.
@@ -67,4 +67,68 @@ pub fn layer_across_gap(plan: &LayerPlan, layer: usize, gap: f64, below: bool) -
         skipped = back(skipped);
     }
     step(skipped).unwrap_or(skipped)
+}
+
+/// `area` without `obstacle`. Much faster than a plain difference if the area is small and the obstacle large.
+// Orca: ClipperUtils.cpp::diff_clipped
+pub fn cut_locally(area: &MultiPolygon, obstacle: &MultiPolygon) -> MultiPolygon {
+    let near = clipped(obstacle, area.bounds().inflated(100.0));
+    if near.is_empty() { area.clone() } else { area.difference(&near) }
+}
+
+/// The outlines inside a rectangle, closed along its sides.
+// Orca: ClipperUtils.cpp::clip_clipper_polygons_with_subject_bbox
+fn clipped(area: &MultiPolygon, rect: Rect) -> Vec<Polygon> {
+    let sides: [(bool, i32, bool); 4] = [
+        (true, rect.min.x, false),
+        (true, rect.max.x, true),
+        (false, rect.min.y, false),
+        (false, rect.max.y, true),
+    ];
+    let mut out = Vec::new();
+    let (mut from, mut to): (Vec<Point>, Vec<Point>) = (Vec::new(), Vec::new());
+    for ring in area.rings() {
+        let bounds = ring.bounds();
+        if !bounds.intersects(rect) {
+            continue;
+        }
+        from.clear();
+        from.extend_from_slice(ring);
+        if !rect.contains_rect(bounds) {
+            for (by_x, limit, upper) in sides {
+                let value = |p: Point| if by_x { p.x } else { p.y };
+                let inside = |p: Point| if upper { value(p) <= limit } else { value(p) >= limit };
+                to.clear();
+                let Some(&last) = from.last() else { break };
+                let mut before = last;
+                for &p in &from {
+                    if inside(p) != inside(before) {
+                        let t = f64::from(limit - value(before)) / f64::from(value(p) - value(before));
+                        let mut cut = before.lerp(p, t);
+                        *(if by_x { &mut cut.x } else { &mut cut.y }) = limit;
+                        to.push(cut);
+                    }
+                    if inside(p) {
+                        to.push(p);
+                    }
+                    before = p;
+                }
+                std::mem::swap(&mut from, &mut to);
+            }
+        }
+        if from.len() >= 3 {
+            out.push(Polygon::from(from.clone()));
+        }
+    }
+    out
+}
+
+/// `p`, or the nearest point on the outline of `area` if it is outside.
+// Orca: TreeSupport3D.cpp::move_inside_if_outside
+pub fn into_area(area: &MultiPolygon, p: Point) -> Point {
+    if area.contains(p) {
+        return p;
+    }
+    let nearest = area.rings().filter_map(|r| r.closest_point(p)).min_by_key(|n| n.1.distance_sq(p));
+    nearest.map_or(p, |n| n.1)
 }

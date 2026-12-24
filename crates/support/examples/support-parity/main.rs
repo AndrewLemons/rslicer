@@ -42,6 +42,7 @@ fn main() -> Result<()> {
         };
         match what.as_str() {
             "areas" => areas(&name, &case)?,
+            "quality" => quality(&name, &case)?,
             other => anyhow::bail!("cannot compare {other}"),
         }
     }
@@ -85,6 +86,54 @@ fn draw(path: &str, layers: [&MultiPolygon; 3]) -> Result<()> {
         write!(out, "<path d='{d}' fill='{style}' fill-rule='evenodd'/>")?;
     }
     std::fs::write(path, out + "</svg>")?;
+    Ok(())
+}
+
+/// What makes support good, for trees whose branches need not be where those of the reference are: it stands, stays clear of
+/// the object, and carries the overhangs.
+fn quality(name: &str, case: &Case) -> Result<()> {
+    let stack = rslicer_support::plan(&job(), &case.object, &input(case))?;
+    let ours: Vec<(f64, MultiPolygon)> = stack
+        .layers()
+        .into_iter()
+        .map(|l| (l.print_z, l.slabs.iter().map(|s| &s.area).collect::<Vec<_>>().merged()))
+        .collect();
+    let theirs: Vec<(f64, MultiPolygon)> = case.support.iter().map(|l| (l.z, l.islands.clone())).collect();
+    let layers = case.object.plan.layers();
+    let nothing = MultiPolygon::new();
+    println!(
+        "{name}: floating mm², mm² inside of the object, share of steep overhangs above support, share of flat ones"
+    );
+    for (who, support) in [("ours", &ours), ("reference", &theirs)] {
+        let at = |z: f64| support.iter().find(|l| (l.0 - z).abs() < 2e-3).map_or(&nothing, |l| &l.1);
+        let (mut floating, mut inside) = (0.0, 0.0);
+        let mut held = [[0.0; 2]; 2];
+        for (i, layer) in layers.iter().enumerate() {
+            let object = case.islands.as_slice()[i].areas();
+            let area = at(layer.print_z);
+            inside += area.intersection(&object.offset(-1000.0)).area() / MM2;
+            if i > 0 {
+                let mut below = vec![at(layers[i - 1].print_z)];
+                below.extend((i.saturating_sub(4)..i).map(|j| case.islands.as_slice()[j].areas()));
+                let below = below.merged();
+                let alone = area.iter().filter(|a| a.area() > 0.05 * MM2 && !a.overlaps(&below));
+                floating += alone.map(|a| a.area() / MM2).sum::<f64>();
+            }
+            let gap = (case.object.slicing.support_top.gap / layer.height).round() as usize + 1;
+            if i > gap {
+                let below = case.islands.as_slice()[i - 1].areas();
+                for (kind, reach) in [1.8 * layer.height, 1.0].into_iter().enumerate() {
+                    let steep = object.difference(&below.offset(reach * 1e5));
+                    // Bridges count too: what matters is that both are measured alike.
+                    held[kind][0] += steep.area() / MM2;
+                    held[kind][1] +=
+                        steep.intersection(&at(layers[i - gap].print_z).offset(0.5e5)).area() / MM2;
+                }
+            }
+        }
+        let share = |h: [f64; 2]| 100.0 * h[1] / h[0].max(1e-9);
+        println!("  {who:9} {floating:8.2} {inside:8.3} {:6.1}% {:6.1}%", share(held[0]), share(held[1]));
+    }
     Ok(())
 }
 
@@ -141,6 +190,11 @@ fn areas(name: &str, case: &Case) -> Result<()> {
         println!("  extra layer at {z:.4}, height {height:.4}");
     }
     let own: f64 = ours.iter().map(|l| l.2.area() / MM2 * l.1).sum();
+    if let Some(step) = std::env::var("TABLE").ok().and_then(|s| s.parse().ok()) {
+        for (_, i, own, their) in worst.iter().step_by(step) {
+            println!("  layer {i}: {own:.1} {their:.1}");
+        }
+    }
     worst.sort_by(|a, b| b.0.total_cmp(&a.0));
     println!(
         "  volume {own:.1} mm³, {total:.1} in the reference, {:.2}% differs",
