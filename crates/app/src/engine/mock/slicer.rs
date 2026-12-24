@@ -4,12 +4,13 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 
 use glam::{IVec2, Vec2, Vec3};
 use rayon::prelude::*;
+use rslicer_config::{CustomGcodeItem, CustomGcodeKind};
 use rslicer_render::{Aabb, Feature, Kind, Move, ToolState, ToolpathBuilder};
 
 use super::gcode::MockGcode;
-use super::place::threshold_angle;
-use crate::engine::{EngineError, FilamentUse, JobCtx, Scope, SliceRequest, Sliced};
-use crate::state::document::{LayerEventKind, PartRole};
+
+use super::check::threshold_angle;
+use crate::engine::{EngineError, FilamentUse, JobCtx, SliceRequest, Sliced};
 
 type Loop = Vec<Vec2>;
 
@@ -49,24 +50,25 @@ struct Slab {
 }
 
 pub fn slice(job: &SliceRequest, ctx: &JobCtx) -> Result<Sliced, EngineError> {
-    let print = |key: &str| job.number(Scope::Print, key) as f32;
+    let print = |key: &str| job.number(None, key) as f32;
     let positive = |value: f32, otherwise: f32| if value > 0.0 { value } else { otherwise };
     let height = positive(print("layer_height"), 0.2).max(0.02);
     let first = positive(print("initial_layer_print_height"), height).max(0.02);
-    let nozzle: f32 = job.document.printer.nozzle.parse().unwrap_or(0.4);
+    let nozzle: f32 = print("nozzle_diameter");
     let width = positive(print("line_width"), nozzle * 1.1).max(0.1);
 
     ctx.progress(0.0, "Reading models");
     let bodies: Vec<Body> = job
+        .project
         .document
         .on_plate(job.plate)
         .filter(|(_, copy)| copy.printable)
         .map(|(object, copy)| {
-            let matrix = copy.transform.matrix();
+            let matrix = copy.transform;
             let mut triangles = Vec::new();
-            for part in object.parts.iter().filter(|p| p.role == PartRole::Solid) {
-                let matrix = matrix * part.matrix;
-                let flip = matrix.determinant() < 0.0;
+            for part in object.solids() {
+                let matrix = (matrix * part.transform).as_affine3();
+                let flip = matrix.matrix3.determinant() < 0.0;
                 triangles.extend((0..part.mesh.triangles().len()).map(|i| {
                     let mut t = part.mesh.corners(i).map(|v| matrix.transform_point3(v));
                     if flip {
@@ -75,23 +77,20 @@ pub fn slice(job: &SliceRequest, ctx: &JobCtx) -> Result<Sliced, EngineError> {
                     t
                 }));
             }
-            let pattern = object.changes.get("sparse_infill_pattern").map(str::to_owned);
-            let pattern = pattern.unwrap_or_else(|| {
-                job.document.value(&job.library, &job.catalogue, Scope::Print, 0, "sparse_infill_pattern")
-            });
-            let brim_type = job.document.value(&job.library, &job.catalogue, Scope::Print, 0, "brim_type");
+            let own = Some(&**object);
+            let number = |key: &str| job.number(own, key);
             Body {
-                slot: object.filament.min(job.document.filaments.len() - 1),
+                slot: object.filament().min(job.project.presets.filaments.len() - 1),
                 bounds: Aabb::from_points(triangles.iter().flatten().copied()),
                 triangles,
-                walls: job.object_number(object, "wall_loops").clamp(0.0, 50.0) as usize,
-                top: job.object_number(object, "top_shell_layers").max(0.0) as usize,
-                bottom: job.object_number(object, "bottom_shell_layers").max(0.0) as usize,
-                density: (job.object_number(object, "sparse_infill_density") / 100.0).clamp(0.0, 1.0) as f32,
-                gyroid: pattern == "gyroid",
-                supports: job.object_is_on(object, "enable_support"),
+                walls: number("wall_loops").clamp(0.0, 50.0) as usize,
+                top: number("top_shell_layers").max(0.0) as usize,
+                bottom: number("bottom_shell_layers").max(0.0) as usize,
+                density: (number("sparse_infill_density") / 100.0).clamp(0.0, 1.0) as f32,
+                gyroid: job.text(own, "sparse_infill_pattern") == "gyroid",
+                supports: job.is_on(own, "enable_support"),
                 support_angle: threshold_angle(job, object),
-                brim: if brim_type.starts_with("outer") { print("brim_width") } else { 0.0 },
+                brim: if job.text(own, "brim_type").starts_with("outer") { print("brim_width") } else { 0.0 },
             }
         })
         .filter(|b| !b.triangles.is_empty())
@@ -589,12 +588,9 @@ fn emit(
     tops: &[f32],
     flow: &dyn Fn(usize) -> Flow,
 ) -> Result<Sliced, EngineError> {
-    let document = &job.document;
-    let print = |key: &str| job.number(Scope::Print, key) as f32;
-    let of_slot = |slot: usize, key: &str| {
-        let value = document.value(&job.library, &job.catalogue, Scope::Filament, slot, key);
-        crate::engine::settings::number(&value).unwrap_or(0.0) as f32
-    };
+    let project = &job.project;
+    let print = |key: &str| job.number(None, key) as f32;
+    let of_slot = |slot: usize, key: &str| job.filament(slot, key) as f32;
     let speeds: Vec<f32> = Feature::ALL
         .iter()
         .map(|feature| {
@@ -627,15 +623,16 @@ fn emit(
 
     let mut order: Vec<usize> = (0..bodies.len()).collect();
     order.sort_by_key(|&i| bodies[i].slot);
-    let mut events = document.plate(job.plate).map(|p| p.events.clone()).unwrap_or_default();
-    events.sort_by(|a, b| b.z.total_cmp(&a.z));
+    let plate = project.document.plate(job.plate);
+    let mut events: Vec<CustomGcodeItem> = plate.map(|p| p.custom_gcode.items.clone()).unwrap_or_default();
+    events.sort_by(|a, b| b.print_z.total_cmp(&a.print_z));
 
     let start = Vec3::new(4.0, 4.0, tops[0]);
     let mut builder = ToolpathBuilder::new(start);
     let mut at = start;
     let mut slot = usize::MAX;
     let mut forced = None;
-    let mut volumes = vec![0.0f32; document.filaments.len()];
+    let mut volumes = vec![0.0f32; project.presets.filaments.len()];
     let mut layer_seconds = Vec::with_capacity(tops.len());
     for (index, &z) in tops.iter().enumerate() {
         if index % 32 == 0 {
@@ -647,11 +644,15 @@ fn emit(
         let mut seconds = 0.0;
         let still =
             |kind, at: Vec3| Move { to: at, width: 0.4, height, speed: 0.0, feature: Feature::Custom, kind };
-        while events.last().is_some_and(|e| e.z <= z + 1e-3) {
-            match events.pop().map(|e| e.kind) {
-                Some(LayerEventKind::Pause) => builder.push(still(Kind::Pause, at)),
-                Some(LayerEventKind::Filament(to)) => forced = Some(to.min(volumes.len() - 1)),
-                None => {}
+        while events.last().is_some_and(|e| e.print_z as f32 <= z + 1e-3) {
+            let Some(event) = events.pop() else { break };
+            match event.kind {
+                CustomGcodeKind::Pause => builder.push(still(Kind::Pause, at)),
+                CustomGcodeKind::ColorChange => builder.push(still(Kind::ColorChange, at)),
+                CustomGcodeKind::ToolChange => {
+                    forced = Some((event.extruder.max(1) as usize - 1).min(volumes.len() - 1));
+                }
+                _ => builder.push(still(Kind::CustomGcode, at)),
             }
         }
         for &b in &order {
@@ -734,8 +735,8 @@ fn emit(
     let header = vec![
         "; Made by the rslicer demo engine. NOT FOR PRINTING.".into(),
         "; The toolpaths only demonstrate the interface.".into(),
-        format!("; printer: {} ({} mm)", document.printer.model, document.printer.nozzle),
-        format!("; quality: {}", document.quality),
+        format!("; printer: {}", project.presets.printer.preset.name),
+        format!("; quality: {}", project.presets.process.preset.name),
         format!("; estimated printing time: {seconds:.0} s"),
         format!("; layers: {}", tops.len()),
         "M83 ; relative extrusion".into(),
@@ -752,17 +753,16 @@ fn of_flow(limit: f32, width: f32, height: f32) -> f32 {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::engine::mock::shapes;
-    use crate::engine::{Catalogue, Library, Mesh, Shape};
-    use crate::state::document::{Document, tests::document};
+    use rslicer_config::{DynamicConfig, OptionId, text};
+    use rslicer_mesh::Mesh;
 
-    fn job(document: Document) -> SliceRequest {
-        SliceRequest {
-            plate: document.plates[0].id,
-            document: Arc::new(document),
-            library: Arc::new(Library::reference().unwrap()),
-            catalogue: Arc::new(Catalogue::reference().unwrap()),
-        }
+    use crate::engine::Shape;
+    use crate::engine::mock::tests::job;
+    use crate::state::project::tests::project;
+
+    fn set(config: &mut DynamicConfig, key: &str, value: &str) {
+        let id = OptionId::from_key(key).unwrap();
+        config.set_value(id, text::parse_value(id.def(), value).unwrap()).unwrap();
     }
 
     fn section_area(mesh: &Mesh, z: f32) -> f32 {
@@ -773,8 +773,8 @@ mod tests {
 
     #[test]
     fn sections_have_the_right_area() {
-        assert!((section_area(&shapes::cube(Vec3::splat(20.0)), 7.0) - 400.0).abs() < 0.1);
-        let torus = shapes::shape(Shape::Torus);
+        assert!((section_area(&Shape::Cube.mesh(), 7.0) - 400.0).abs() < 0.1);
+        let torus = Shape::Torus.mesh();
         let ring = std::f32::consts::PI * (16.0f32.powi(2) - 8.0f32.powi(2));
         assert!((section_area(&torus, 0.01) - ring).abs() < 3.0, "{}", section_area(&torus, 0.01));
     }
@@ -791,7 +791,7 @@ mod tests {
 
     #[test]
     fn slices_a_cube() {
-        let sliced = slice(&job(document()), &JobCtx::detached()).unwrap();
+        let sliced = slice(&job(project()), &JobCtx::detached()).unwrap();
         let path = &sliced.toolpath;
         assert_eq!(path.layers().len(), 100);
         let bounds = path.bounds();
@@ -806,7 +806,7 @@ mod tests {
 
     #[test]
     fn gcode_lines_match_moves() {
-        let sliced = slice(&job(document()), &JobCtx::detached()).unwrap();
+        let sliced = slice(&job(project()), &JobCtx::detached()).unwrap();
         let (gcode, path) = (&sliced.gcode, &sliced.toolpath);
         for index in [0, 1, path.len() / 2, path.len() - 1] {
             let line = gcode.lines(gcode.line_of_move(index)..gcode.line_of_move(index) + 1).remove(0);
@@ -820,25 +820,27 @@ mod tests {
 
     #[test]
     fn settings_reach_the_toolpaths() {
-        let mut d = document();
-        let plain = slice(&job(d.clone()), &JobCtx::detached()).unwrap();
-        let id = d.objects[0].id;
-        d.object_mut(id).unwrap().changes.set("sparse_infill_density", "60%");
-        let dense = slice(&job(d.clone()), &JobCtx::detached()).unwrap();
+        let mut p = project();
+        let plain = slice(&job(p.clone()), &JobCtx::detached()).unwrap();
+        let id = p.document.objects[0].id;
+        set(&mut p.document.object_mut(id).unwrap().settings, "sparse_infill_density", "60%");
+        let dense = slice(&job(p.clone()), &JobCtx::detached()).unwrap();
         assert!(dense.filaments[0].grams > plain.filaments[0].grams * 1.3);
-        d.changes.set("enable_support", "1");
-        let copy = d.objects[0].copies[0].id;
-        d.copy_mut(copy).unwrap().transform.rotation = glam::Quat::from_rotation_x(0.3);
-        let object = d.objects[0].clone();
-        object.rest(&mut d.copy_mut(copy).unwrap().transform);
-        let supported = slice(&job(d), &JobCtx::detached()).unwrap();
+        set(&mut p.presets.process.edits, "enable_support", "1");
+        p.sync();
+        let copy = p.document.objects[0].instances[0].id;
+        p.document.edit_instances(&[copy], |object, copy| {
+            copy.transform.matrix3 = glam::DMat3::from_rotation_x(0.3);
+            object.rest(&mut copy.transform);
+        });
+        let supported = slice(&job(p), &JobCtx::detached()).unwrap();
         assert!(supported.toolpath.usage(Feature::Support).volume > 0.0);
     }
 
     #[test]
     fn stops_when_cancelled_and_refuses_an_empty_plate() {
-        let mut d = document();
-        d.objects.clear();
-        assert!(matches!(slice(&job(d), &JobCtx::detached()), Err(EngineError::Other(_))));
+        let mut p = project();
+        p.document.objects.retain(|_| false);
+        assert!(matches!(slice(&job(p), &JobCtx::detached()), Err(EngineError::Other(_))));
     }
 }

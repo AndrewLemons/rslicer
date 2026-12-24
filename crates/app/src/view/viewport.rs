@@ -8,7 +8,9 @@ use egui::{
     Ui, pos2, vec2,
 };
 use egui_wgpu::RenderState;
-use glam::{Mat4, UVec2, Vec2, Vec3};
+use glam::{DAffine3, DVec3, Mat4, UVec2, Vec2, Vec3};
+use rslicer_config::{CustomGcodeItem, CustomGcodeKind};
+use rslicer_model::{InstanceId, Outline, PartKind, PlateId};
 use rslicer_render::{
     Aabb, Backdrop, Bed, Camera, ColorMode, Feature, Gizmo, GizmoDrag, GizmoMode, GizmoStyle, Instance, Kind,
     Ray, Scene, SectionPlane, Target, ToolpathView, ValueRange, View, Viewport, Visibility, navigator,
@@ -21,9 +23,10 @@ use rslicer_ui::{
 
 use super::gpu::{MeshCache, PathCache};
 use super::{Shell, bytes, duration, floating, menu_item, menu_row, tip};
+use crate::state::catalogue::Scope;
 use crate::state::command::Command;
-use crate::state::document::{Id as DocId, LayerEvent, LayerEventKind, PartRole, Transform};
-use crate::state::workspace::{Tool, Workspace};
+use crate::state::picking;
+use crate::state::workspace::{Grab, Tool, Workspace, angles};
 
 pub const SHAPES: [Command; 6] = [
     Command::AddCube,
@@ -44,7 +47,7 @@ pub struct ViewportPanel {
     view: Viewport,
     meshes: MeshCache,
     paths: PathCache,
-    thumbnails: HashMap<DocId, Thumbnail>,
+    thumbnails: HashMap<PlateId, Thumbnail>,
     rect: Rect,
     /// Framed as soon as the size of the viewport is known.
     pending_frame: Option<Aabb>,
@@ -69,7 +72,7 @@ struct Thumbnail {
 }
 
 struct Drag {
-    from: Vec<(DocId, Transform)>,
+    from: Grab,
     center: Vec3,
     /// Where the pointer took hold, for dragging the object itself.
     grip: Option<Vec3>,
@@ -221,38 +224,37 @@ impl ViewportPanel {
         }
     }
 
-    fn instances(&mut self, ctx: &egui::Context, w: &Workspace, plate: DocId, dark: bool) -> Vec<Instance> {
+    fn instances(&mut self, ctx: &egui::Context, w: &Workspace, plate: PlateId, dark: bool) -> Vec<Instance> {
         let document = w.document();
-        let origin = Mat4::from_translation(w.plate_origin(plate).extend(0.0));
+        let angle = w.number(Scope::Print, 0, "support_threshold_angle") as f32;
+        let overhang = 90.0 - if angle > 0.0 { angle } else { 30.0 };
         let mut result = Vec::new();
         for (object, copy) in document.on_plate(plate) {
-            let matrix = origin * copy.transform.matrix();
+            let placement = w.placement(copy);
             let selected = w.selection.copies.contains(&copy.id);
             for part in &object.parts {
-                let Some(mesh) = self.meshes.get(&self.render.device, ctx, &part.mesh) else { continue };
-                let slot = part.filament.unwrap_or(object.filament);
-                let filament = document.filaments.get(slot).map_or([200; 3], |f| f.color);
-                let (color, opacity) = match part.role {
-                    PartRole::Solid => (filament, if copy.printable { 1.0 } else { SKIPPED }),
-                    PartRole::Negative => ([120, 128, 126], 0.35),
-                    PartRole::Modifier => (if dark { [0x9D, 0xB2, 0xFF] } else { [0x23, 0x49, 0xC6] }, 0.35),
-                    PartRole::SupportBlocker => ([0xC9, 0x3C, 0x34], 0.4),
-                    PartRole::SupportEnforcer => ([0x2E, 0x9E, 0x7B], 0.4),
+                let Some(mesh) = self.meshes.get(&self.render.device, ctx, part.mesh.mesh()) else {
+                    continue;
+                };
+                let filament = w.project().color(object.filament_of(part));
+                let (color, opacity) = match part.kind {
+                    PartKind::Solid => (filament, if copy.printable { 1.0 } else { SKIPPED }),
+                    PartKind::Negative => ([120, 128, 126], 0.35),
+                    PartKind::Modifier => (if dark { [0x9D, 0xB2, 0xFF] } else { [0x23, 0x49, 0xC6] }, 0.35),
+                    PartKind::SupportBlocker => ([0xC9, 0x3C, 0x34], 0.4),
+                    PartKind::SupportEnforcer => ([0x2E, 0x9E, 0x7B], 0.4),
+                    PartKind::Seam(_) => ([0xB9, 0x6A, 0xD9], 0.4),
                 };
                 result.push(Instance {
                     mesh,
-                    matrix: matrix * part.matrix,
+                    matrix: matrix(&(placement * part.transform)),
                     color,
                     opacity,
                     selected: match w.selection.part {
                         Some(id) => id == part.id,
                         None => selected,
                     },
-                    overhang_angle: (self.overhangs && part.role == PartRole::Solid).then(|| {
-                        let angle =
-                            w.number(crate::engine::Scope::Print, 0, "support_threshold_angle") as f32;
-                        90.0 - if angle > 0.0 { angle } else { 30.0 }
-                    }),
+                    overhang_angle: (self.overhangs && part.is_solid()).then_some(overhang),
                 });
             }
         }
@@ -260,7 +262,7 @@ impl ViewportPanel {
     }
 
     /// A small picture of a plate, redrawn when its content changed and the pointer is at rest.
-    pub fn thumbnail(&mut self, ui: &Ui, w: &Workspace, plate: DocId) -> Option<egui::TextureId> {
+    pub fn thumbnail(&mut self, ui: &Ui, w: &Workspace, plate: PlateId) -> Option<egui::TextureId> {
         let dark = ui.visuals().dark_mode;
         let key = (w.fingerprint(plate), dark);
         let known = self.thumbnails.get(&plate).map(|t| (t.key, t.texture));
@@ -306,7 +308,7 @@ impl ViewportPanel {
     }
 
     fn forget_thumbnails(&mut self, w: &Workspace) {
-        let gone: Vec<DocId> =
+        let gone: Vec<PlateId> =
             self.thumbnails.keys().copied().filter(|id| w.document().plate(*id).is_none()).collect();
         for id in gone {
             if let Some(thumbnail) = self.thumbnails.remove(&id) {
@@ -316,20 +318,27 @@ impl ViewportPanel {
     }
 }
 
-fn bed(w: &Workspace, plate: DocId, active: bool) -> Bed {
-    let size = w.bed().truncate();
+fn matrix(by: &DAffine3) -> Mat4 {
+    Mat4::from(by.as_affine3a())
+}
+
+fn bed(w: &Workspace, plate: PlateId, active: bool) -> Bed {
+    let bed = w.bed();
     Bed {
-        origin: w.plate_origin(plate),
-        size,
-        round: w.printer().is_some_and(|p| p.round),
+        origin: (w.plate_origin(plate) + bed.min).truncate(),
+        size: bed.size().truncate(),
+        round: matches!(w.volume().outline, Outline::Circle { .. }),
         active,
-        excluded: None,
+        excluded: w.volume().excluded.first().map(|area| {
+            let points = area.outline.iter().map(|p| p.as_vec2() - bed.min.truncate());
+            points.fold([Vec2::INFINITY, Vec2::NEG_INFINITY], |[a, b], p| [a.min(p), b.max(p)])
+        }),
     }
 }
 
 /// The copy, part and world position under a ray.
 struct Pick {
-    copy: DocId,
+    copy: InstanceId,
     at: Vec3,
     normal: Vec3,
     corners: [Vec3; 3],
@@ -337,20 +346,20 @@ struct Pick {
 
 fn pick(w: &Workspace, ray: &Ray) -> Option<Pick> {
     let mut best: Option<(f32, Pick)> = None;
-    for (object, copy) in w.document().copies() {
+    for (object, copy) in w.document().instances() {
         if ray.enters(&w.world_bounds(copy)).is_none() {
             continue;
         }
-        let place = Mat4::from_translation(w.plate_origin(copy.plate).extend(0.0)) * copy.transform.matrix();
-        for part in object.parts.iter().filter(|p| p.role == PartRole::Solid) {
-            let matrix = place * part.matrix;
+        let place = w.placement(copy);
+        for part in object.solids() {
+            let matrix = matrix(&(place * part.transform));
             let inverse = matrix.inverse();
             // Not normalised, so distances mean the same for every part.
             let local = Ray {
                 origin: inverse.transform_point3(ray.origin),
                 direction: inverse.transform_vector3(ray.direction),
             };
-            if let Some(hit) = part.mesh.cast(&local)
+            if let Some(hit) = picking::cast(&part.mesh, &local)
                 && best.as_ref().is_none_or(|(t, _)| hit.t < *t)
             {
                 let corners = part.mesh.corners(hit.triangle as usize).map(|v| matrix.transform_point3(v));
@@ -417,7 +426,7 @@ impl Shell {
     }
 
     /// Shows a new result from its last layer.
-    fn follow_result(&mut self, plate: DocId) {
+    fn follow_result(&mut self, plate: PlateId) {
         let Some(sliced) = self.workspace.result(plate).map(|r| &r.sliced) else {
             self.viewport.layers.of = 0;
             return;
@@ -460,7 +469,7 @@ impl Shell {
                 let moves = sliced.toolpath.layer_moves(layers.range[1]).len();
                 scene.toolpaths.push(ToolpathView {
                     path,
-                    offset: w.plate_origin(active).extend(0.0),
+                    offset: w.plate_origin(active),
                     layers: layers.range,
                     moves: layers.moves.unwrap_or(moves),
                     visibility: self.viewport.visibility,
@@ -472,7 +481,7 @@ impl Shell {
         }
         if let Some(section) = self.viewport.section {
             let bounds = w.plate_bounds(active);
-            let size = w.bed();
+            let size = w.bed().size();
             let mut normal = Vec3::ZERO;
             normal[section.axis] = if section.flipped { -1.0 } else { 1.0 };
             let span = [size.x, size.y, self.content_height(toolpaths)];
@@ -582,21 +591,15 @@ impl Shell {
     }
 
     fn enter_plate(&mut self, at: Vec2) {
-        let bed = self.workspace.bed().truncate();
-        let document = self.workspace.document().clone();
-        let over = document.plates.iter().find(|p| {
-            let local = at - self.workspace.plate_origin(p.id);
-            local.min_element() >= 0.0 && local.x <= bed.x && local.y <= bed.y
-        });
-        if let Some(plate) = over {
-            self.workspace.set_plate(plate.id);
+        if let Some((plate, _)) = self.workspace.plate_under(at) {
+            self.workspace.set_plate(plate);
         }
     }
 
     fn begin_drag(&mut self, grip: Option<Vec3>) {
         self.viewport.drags += 1;
         self.viewport.drag = Some(Drag {
-            from: self.workspace.transforms(),
+            from: self.workspace.grab(),
             center: self.workspace.selection_bounds().center(),
             grip,
             tag: Id::unique(("drag", self.viewport.drags)).value(),
@@ -611,7 +614,7 @@ impl Shell {
 
     fn select_area(&mut self, area: Rect, extend: bool) {
         let document = self.workspace.document().clone();
-        let inside: Vec<DocId> = document
+        let inside: Vec<InstanceId> = document
             .on_plate(self.workspace.plate())
             .filter(|(_, copy)| {
                 let bounds = self.workspace.world_bounds(copy);
@@ -718,8 +721,9 @@ impl Shell {
         }
         if !toolpaths {
             let step = if shift { 1.0 } else { 10.0 };
-            self.workspace.transform_selection("Nudge", Some(0x4E_55), false, |t| {
-                t.position += Vec3::new(x as f32, y as f32, 0.0) * step;
+            self.workspace.transform_selection("Nudge", Some(0x4E_55), false, |placed| {
+                DAffine3::from_translation(DVec3::new(f64::from(x), f64::from(y), 0.0) * step)
+                    * placed.transform
             });
             return;
         }
@@ -939,11 +943,9 @@ impl Shell {
 
     /// Exact numbers for the tool in use.
     fn transform_panel(&mut self, ui: &mut Ui, at: Pos2, width: f32) {
-        let Some((id, transform)) = self.workspace.transforms().first().copied() else { return };
-        let document = self.workspace.document().clone();
-        let Some((_, copy)) = document.copy(id) else { return };
-        let bounds = self.workspace.world_bounds(copy);
+        let Some((transform, bounds)) = self.workspace.first_placed() else { return };
         let size = bounds.size();
+        let (scale, _, _) = transform.to_scale_rotation_translation();
         let several = self.workspace.selection.copies.len() > 1;
         let tool = self.workspace.tool;
         let (title, unit) = match tool {
@@ -959,9 +961,9 @@ impl Shell {
                 ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
                 label(ui, title, Type::Strong);
                 let shown = match tool {
-                    Tool::Rotate => transform.angles(),
+                    Tool::Rotate => angles(&transform),
                     Tool::Scale => size,
-                    _ => transform.position,
+                    _ => bounds.center().with_z(bounds.min.z),
                 };
                 for (axis, name) in ["X", "Y", "Z"].into_iter().enumerate() {
                     ui.horizontal(|ui| {
@@ -974,19 +976,19 @@ impl Shell {
                             style.axes[axis],
                         );
                         let id = Id::unique(("transform", tool as u8, axis));
-                        let mut value = shown[axis] as f64;
+                        let mut value = shown[axis];
                         let field =
                             NumberField::new(name, &mut value).unit(unit).step(1.0).decimals(2).width(104.0);
                         let response = field.show(ui, id);
                         let tag = response.dragged().then(|| id.value());
                         if response.changed() {
-                            self.set_axis(tool, axis, value as f32, shown, tag);
+                            self.set_axis(tool, axis, value, shown, tag);
                         }
                         if response.drag_stopped() {
                             self.workspace.seal();
                         }
                         if tool == Tool::Scale {
-                            let mut percent = transform.scale[axis].abs() as f64 * 100.0;
+                            let mut percent = scale[axis].abs() * 100.0;
                             let id = id.with("percent");
                             let field = NumberField::new("Scale", &mut percent)
                                 .unit("%")
@@ -995,7 +997,7 @@ impl Shell {
                                 .width(82.0);
                             let response = field.range(1.0, 100_000.0).show(ui, id);
                             if response.changed() {
-                                let factor = percent as f32 / 100.0 / transform.scale[axis].abs().max(1e-6);
+                                let factor = percent / 100.0 / scale[axis].abs().max(1e-6);
                                 let tag = response.dragged().then(|| id.value());
                                 self.scale_by(axis, factor, tag);
                             }
@@ -1040,33 +1042,34 @@ impl Shell {
         });
     }
 
-    fn set_axis(&mut self, tool: Tool, axis: usize, value: f32, was: Vec3, tag: Option<u64>) {
+    fn set_axis(&mut self, tool: Tool, axis: usize, value: f64, was: DVec3, tag: Option<u64>) {
         match tool {
-            Tool::Rotate => self.workspace.transform_selection("Rotate", tag, true, |t| {
-                let mut angles = t.angles();
-                angles[axis] = value;
-                t.set_angles(angles);
-            }),
+            Tool::Rotate => self.workspace.turn_to(axis, value, tag),
             Tool::Scale => {
                 if value > 0.0 && was[axis] > 0.0 {
                     self.scale_by(axis, value / was[axis], tag);
                 }
             }
-            _ => self
-                .workspace
-                .transform_selection("Move", tag, false, |t| t.position[axis] += value - was[axis]),
+            _ => {
+                let mut by = DVec3::ZERO;
+                by[axis] = value - was[axis];
+                self.workspace.transform_selection("Move", tag, false, |placed| {
+                    DAffine3::from_translation(by) * placed.transform
+                });
+            }
         }
     }
 
     /// Scales along a world axis, or evenly while proportions are kept.
-    fn scale_by(&mut self, axis: usize, factor: f32, tag: Option<u64>) {
+    fn scale_by(&mut self, axis: usize, factor: f64, tag: Option<u64>) {
+        let factor = factor as f32;
         let mut factors = Vec3::ONE;
         if self.viewport.uniform {
             factors = Vec3::splat(factor)
         } else {
             factors[axis] = factor
         }
-        let (from, center) = (self.workspace.transforms(), self.workspace.selection_bounds().center());
+        let (from, center) = (self.workspace.grab(), self.workspace.selection_bounds().center());
         let once = tag.unwrap_or_else(|| {
             self.viewport.drags += 1;
             Id::unique(("scale", self.viewport.drags)).value()
@@ -1155,15 +1158,18 @@ impl Shell {
             pos2(rect.right() - 12.0, rect.bottom() - 14.0),
         );
         let document = self.workspace.document().clone();
-        let events = document.plate(plate).map(|p| p.events.as_slice()).unwrap_or_default();
+        let events = document.plate(plate).map(|p| p.custom_gcode.items.as_slice()).unwrap_or_default();
         let layer_of = |z: f32| tops.partition_point(|t| *t < z - 1e-3).min(tops.len() - 1);
         let marks: Vec<Mark> = events
             .iter()
-            .map(|e| match e.kind {
-                LayerEventKind::Pause => Mark { layer: layer_of(e.z), icon: Icon::Pause, name: "Pause" },
-                LayerEventKind::Filament(_) => {
-                    Mark { layer: layer_of(e.z), icon: Icon::Spool, name: "Change filament" }
-                }
+            .map(|e| {
+                let (icon, name) = match e.kind {
+                    CustomGcodeKind::Pause => (Icon::Pause, "Pause"),
+                    CustomGcodeKind::ToolChange => (Icon::Spool, "Change filament"),
+                    CustomGcodeKind::ColorChange => (Icon::Droplet, "Change colour"),
+                    _ => (Icon::Type, "Custom G-code"),
+                };
+                Mark { layer: layer_of(e.print_z as f32), icon, name }
             })
             .collect();
         let mut range = self.viewport.layers.range;
@@ -1268,7 +1274,7 @@ impl Shell {
 
     fn nozzle_marker(&self, ui: &Ui, rect: Rect, at: Option<Vec3>) {
         let c = colors(ui);
-        let origin = self.workspace.plate_origin(self.workspace.plate()).extend(0.0);
+        let origin = self.workspace.plate_origin(self.workspace.plate());
         if let Some(p) = at.and_then(|at| self.project(at + origin)) {
             // A nozzle: a cone standing on the point it prints.
             let painter = ui.painter_at(rect);
@@ -1288,7 +1294,7 @@ impl Shell {
         ui: &Ui,
         response: &rslicer_ui::RuleResponse,
         tops: &[f32],
-        events: &[LayerEvent],
+        events: &[CustomGcodeItem],
     ) {
         let memory = Id::unique("layer-menu");
         if response.context.secondary_clicked()
@@ -1297,22 +1303,30 @@ impl Shell {
             ui.data_mut(|d| d.insert_temp(memory, layer));
         }
         let layer = ui.data(|d| d.get_temp::<usize>(memory)).unwrap_or(0).min(tops.len() - 1);
-        let filaments = self.workspace.document().filaments.clone();
+        let filaments: Vec<String> =
+            self.workspace.presets().filaments.iter().map(|f| f.preset.name.to_string()).collect();
         Popup::context_menu(&response.context).show(|ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             label(ui, &format!("Before layer {}, {:.2} mm", layer + 1, tops[layer]), Type::Small);
             ui.add_space(4.0);
-            let z = tops[layer];
+            let z = f64::from(tops[layer]);
+            let event = |kind, slot: usize| CustomGcodeItem {
+                print_z: z,
+                kind,
+                extruder: slot as i32 + 1,
+                color: String::new(),
+                extra: String::new(),
+            };
             if menu_row(ui, Some(Icon::Pause), "Pause here", "", true) {
-                self.workspace.add_layer_event(LayerEvent { z, kind: LayerEventKind::Pause });
+                self.workspace.add_layer_event(event(CustomGcodeKind::Pause, 0));
             }
-            for (slot, filament) in filaments.iter().enumerate().filter(|_| filaments.len() > 1) {
-                let text = format!("Change to {}  {}", slot + 1, filament.preset);
+            for (slot, name) in filaments.iter().enumerate().filter(|_| filaments.len() > 1) {
+                let text = format!("Change to {}  {name}", slot + 1);
                 if menu_row(ui, Some(Icon::Spool), &text, "", true) {
-                    self.workspace.add_layer_event(LayerEvent { z, kind: LayerEventKind::Filament(slot) });
+                    self.workspace.add_layer_event(event(CustomGcodeKind::ToolChange, slot));
                 }
             }
-            if events.iter().any(|e| (e.z - z).abs() < 1e-3)
+            if events.iter().any(|e| (e.print_z - z).abs() < 1e-3)
                 && menu_row(ui, Some(Icon::Trash2), "Remove", "", true)
             {
                 self.workspace.remove_layer_event(z);
@@ -1374,7 +1388,7 @@ fn gcode_text(ui: &mut Ui, area: Rect, gcode: &dyn crate::engine::Gcode, line: u
 fn palette(w: &Workspace, mode: ColorMode) -> Vec<[u8; 3]> {
     match mode {
         ColorMode::Feature => Feature::ALL.iter().map(|f| w.prefs.feature_palette().color(*f)).collect(),
-        ColorMode::Filament => w.document().filaments.iter().map(|f| f.color).collect(),
+        ColorMode::Filament => (0..w.presets().filaments.len()).map(|slot| w.project().color(slot)).collect(),
         _ => (0..32).map(|i| w.prefs.ramp().color(i as f32 / 31.0)).collect(),
     }
 }

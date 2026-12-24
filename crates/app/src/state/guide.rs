@@ -1,6 +1,6 @@
 //! What a person needs to find and understand settings: the hand-picked essentials, plain explanations and everyday words.
 
-use crate::engine::Scope;
+use super::catalogue::Scope;
 
 /// A setting on the *Essentials* page.
 pub struct Essential {
@@ -173,6 +173,51 @@ const PRINTER: &[Essential] = &[
     e("machine_end_gcode", "G-code", "Commands sent after the print: cooling down, parking."),
 ];
 
+/// Names for settings whose label only works under its heading.
+const TITLES: &[(&str, &str)] = &[
+    ("nozzle_temperature", "Nozzle temperature"),
+    ("nozzle_temperature_initial_layer", "Nozzle temperature, first layer"),
+    ("hot_plate_temp", "Bed temperature"),
+    ("hot_plate_temp_initial_layer", "Bed temperature, first layer"),
+    ("textured_plate_temp", "Bed temperature, textured plate"),
+    ("textured_plate_temp_initial_layer", "Bed temperature, textured plate, first layer"),
+    ("fan_min_speed", "Slowest fan speed"),
+    ("fan_max_speed", "Fastest fan speed"),
+    ("slow_down_layer_time", "Minimum layer time"),
+    ("fan_cooling_layer_time", "Layer time for fan"),
+    ("retraction_length", "Retraction length"),
+    ("filament_retraction_length", "Retraction length for this filament"),
+    ("support_type", "Support type"),
+    ("support_style", "Support style"),
+    ("support_threshold_angle", "Support overhang angle"),
+    ("support_on_build_plate_only", "Supports on plate only"),
+    ("enable_support", "Supports"),
+    ("enable_prime_tower", "Prime tower"),
+    ("brim_type", "Brim"),
+    ("ironing_type", "Ironing"),
+    ("spiral_mode", "Vase mode"),
+    ("sparse_infill_density", "Infill density"),
+    ("sparse_infill_pattern", "Infill pattern"),
+    ("line_width", "Line width"),
+    ("outer_wall_speed", "Outer wall speed"),
+    ("inner_wall_speed", "Inner wall speed"),
+    ("sparse_infill_speed", "Infill speed"),
+    ("top_surface_speed", "Top surface speed"),
+    ("travel_speed", "Travel speed"),
+    ("initial_layer_speed", "First layer speed"),
+    ("default_acceleration", "Acceleration"),
+    ("elefant_foot_compensation", "Elephant foot compensation"),
+    ("filament_type", "Material"),
+    ("filament_cost", "Filament price"),
+    ("filament_density", "Filament density"),
+    ("filament_max_volumetric_speed", "Maximum flow"),
+];
+
+/// A name that stands on its own, for settings whose label does not.
+pub fn title(key: &str) -> Option<&'static str> {
+    TITLES.iter().find(|(k, _)| *k == key).map(|(_, title)| *title)
+}
+
 /// What people call a problem or a goal, and the settings that deal with it.
 pub const EVERYDAY: &[(&str, &[&str])] = &[
     (
@@ -246,11 +291,11 @@ pub const EVERYDAY: &[(&str, &[&str])] = &[
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::engine::Catalogue;
+    use crate::state::catalogue::catalogue;
 
     #[test]
     fn the_guide_only_mentions_settings_that_exist() {
-        let catalogue = Catalogue::reference().unwrap();
+        let catalogue = catalogue();
         for scope in [Scope::Print, Scope::Filament, Scope::Printer] {
             for essential in essentials(scope) {
                 let setting = catalogue.get(essential.key).unwrap_or_else(|| panic!("{}", essential.key));

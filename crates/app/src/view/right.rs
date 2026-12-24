@@ -8,11 +8,12 @@ use rslicer_ui::{
 };
 
 use super::setting_row::{ROW, RowAction, SettingRow, TALL_ROW};
-use super::{Shell, bytes, menu_row, rgb};
-use crate::engine::{Level, Scope};
+use super::{Shell, SystemRequest, bytes, menu_row, rgb};
+use crate::state::catalogue::{Level, Scope, catalogue};
 use crate::state::command::Command;
+use crate::state::project::FILAMENT_COLORS;
 use crate::state::settings_list::{Filter, Line, Target};
-use crate::state::workspace::{Request, Sheet, Workspace};
+use crate::state::workspace::{Offer, Request, Sheet, Workspace};
 
 pub struct SettingsPanel {
     scope: Scope,
@@ -26,6 +27,9 @@ pub struct SettingsPanel {
     /// Name typed for a new preset.
     naming: Option<String>,
 }
+
+/// Lists of many filaments are searched, so they get room for whole names.
+const LONG_LIST: f32 = 380.0;
 
 impl Default for SettingsPanel {
     fn default() -> Self {
@@ -67,7 +71,7 @@ impl SettingsPanel {
     pub fn target(&self, workspace: &Workspace) -> Target {
         match self.scope {
             Scope::Print => workspace.print_target(),
-            Scope::Filament => Target::Filament(self.slot.min(workspace.document().filaments.len() - 1)),
+            Scope::Filament => Target::Filament(self.slot.min(workspace.presets().filaments.len() - 1)),
             Scope::Printer => Target::Printer,
         }
     }
@@ -98,7 +102,9 @@ impl Shell {
 
     fn setup(&mut self, ui: &mut Ui) {
         ui.spacing_mut().item_spacing.y = 6.0;
-        let document = self.workspace.document().clone();
+        let project = self.workspace.project().clone();
+        let presets = &project.presets;
+        let offers = self.workspace.offers();
         let width = ui.available_width();
         let named = |ui: &mut Ui, name: &str| {
             let (rect, _) = ui.allocate_exact_size(vec2(62.0, 28.0), egui::Sense::hover());
@@ -108,46 +114,36 @@ impl Shell {
 
         ui.horizontal(|ui| {
             named(ui, "Printer");
-            let mine = self.workspace.prefs.printers.clone();
-            let names: Vec<String> = mine.iter().map(|p| format!("{} {}", p.model, p.nozzle)).collect();
-            let mut items: Vec<SelectItem> = names.iter().map(|n| SelectItem::new(n)).collect();
-            items.push(SelectItem { group: "More", ..SelectItem::new("Choose another printer…") });
-            let current = mine
-                .iter()
-                .position(|p| p.model == document.printer.model && p.nozzle == document.printer.nozzle);
+            let mut items = choices(&offers.printers);
+            items.push(SelectItem { group: "More", ..SelectItem::new("Add a printer…") });
+            let name = &presets.printer.preset.name;
+            let current = offers.printers.iter().position(|p| *p.name == **name);
+            let placeholder = if self.workspace.needs_printer() { "Choose your printer" } else { name };
             let select = Select::new("Printer", Id::unique("printer")).width(width - 70.0).strong();
-            let placeholder = document.printer.model.clone();
-            if let (_, Some(i)) = select.placeholder(&placeholder).show(ui, &items, current) {
-                match mine.get(i) {
-                    Some(printer) => self.workspace.choose_printer(&printer.model, &printer.nozzle),
+            if let (_, Some(i)) = select.placeholder(placeholder).show(ui, &items, current) {
+                match offers.printers.get(i) {
+                    Some(printer) => self.workspace.choose_printer(&printer.name),
                     None => self.workspace.requests.push(Request::Sheet(Sheet::Presets)),
                 }
             }
         });
 
-        let library = self.workspace.library.clone();
-        for (slot, filament) in document.filaments.iter().enumerate() {
+        let filaments = choices(&offers.filaments);
+        for (slot, filament) in presets.filaments.iter().enumerate() {
             ui.horizontal(|ui| {
                 named(ui, if slot == 0 { "Filament" } else { "" });
                 ui.spacing_mut().item_spacing.x = 6.0;
-                let color = rgb(filament.color);
+                let color = rgb(project.color(slot));
                 let name = format!("Colour of filament {}", slot + 1);
                 let picker = swatch(ui, color, &(slot + 1).to_string(), &name, 28.0);
                 self.color_menu(&picker, slot);
-                let items: Vec<SelectItem> = library
-                    .filaments
-                    .iter()
-                    .map(|p| SelectItem {
-                        label: &p.name,
-                        detail: p.values.get("filament_type").unwrap_or(""),
-                        group: if p.own { "Yours" } else { "Generic" },
-                    })
-                    .collect();
-                let current = library.filaments.iter().position(|p| p.name == filament.preset);
+                let name = &filament.preset.name;
+                let current = offers.filaments.iter().position(|p| *p.name == **name);
                 let select = Select::new("Filament", Id::unique(("filament", slot)))
-                    .width(width - 70.0 - 28.0 - 6.0 - 30.0);
-                if let (_, Some(i)) = select.placeholder(&filament.preset).show(ui, &items, current) {
-                    self.workspace.choose_filament(slot, &library.filaments[i].name);
+                    .width(width - 70.0 - 28.0 - 6.0 - 30.0)
+                    .list_width(LONG_LIST);
+                if let (_, Some(i)) = select.placeholder(name).show(ui, &filaments, current) {
+                    self.workspace.choose_filament(slot, &offers.filaments[i].name);
                 }
                 ui.spacing_mut().item_spacing.x = 2.0;
                 if slot == 0 {
@@ -162,19 +158,12 @@ impl Shell {
 
         ui.horizontal(|ui| {
             named(ui, "Quality");
-            let items: Vec<SelectItem> = library
-                .qualities
-                .iter()
-                .map(|p| SelectItem {
-                    label: &p.name,
-                    detail: &p.about,
-                    group: if p.own { "Yours" } else { "Built in" },
-                })
-                .collect();
-            let current = library.qualities.iter().position(|p| p.name == document.quality);
-            let select = Select::new("Quality", Id::unique("quality")).width(width - 70.0).list_width(400.0);
-            if let (_, Some(i)) = select.placeholder(&document.quality).show(ui, &items, current) {
-                self.workspace.choose_quality(&library.qualities[i].name);
+            let items = choices(&offers.processes);
+            let name = &presets.process.preset.name;
+            let current = offers.processes.iter().position(|p| *p.name == **name);
+            let select = Select::new("Quality", Id::unique("quality")).width(width - 70.0);
+            if let (_, Some(i)) = select.placeholder(name).show(ui, &items, current) {
+                self.workspace.choose_quality(&offers.processes[i].name);
             }
         });
     }
@@ -187,7 +176,7 @@ impl Shell {
             let mut chosen = None;
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
-                for (i, color) in crate::state::document::FILAMENT_COLORS.into_iter().enumerate() {
+                for (i, color) in FILAMENT_COLORS.into_iter().enumerate() {
                     if swatch(ui, rgb(color), "", &format!("Colour {}", i + 1), 28.0).clicked() {
                         chosen = Some((color, true));
                     }
@@ -195,7 +184,7 @@ impl Shell {
             });
             ui.add_space(8.0);
             ui.horizontal(|ui| {
-                let mut color = rgb(self.workspace.document().filaments[slot].color);
+                let mut color = rgb(self.workspace.project().color(slot));
                 if ui.color_edit_button_srgba(&mut color).changed() {
                     chosen = Some((bytes(color), false));
                 }
@@ -203,7 +192,7 @@ impl Shell {
             });
             if let Some((color, close)) = chosen {
                 let tag = (!close).then_some(0xC0_10_2E + slot as u64);
-                self.workspace.edit("Change colour", tag, |d| d.filaments[slot].color = color);
+                self.workspace.set_color(slot, color, tag);
                 if close {
                     ui.close();
                 }
@@ -253,6 +242,18 @@ impl Shell {
                 if let (_, Some(i)) = select.show(ui, &items, current) {
                     self.settings.filter.level = LEVELS[i].0;
                     self.workspace.prefs.level = LEVELS[i].0;
+                }
+                // Which nozzle the values are for, if any of them depend on it.
+                let editor = self.workspace.editor();
+                let variants = editor.variants(&target);
+                if variants.len() > 1 && editor.any_varies(&target) {
+                    let items: Vec<_> = variants.iter().map(|(_, name)| SelectItem::new(name)).collect();
+                    let current = variants.iter().position(|(v, _)| *v == self.workspace.variant);
+                    let select =
+                        Select::new("Values for", Id::unique("variant")).width(104.0).list_width(160.0);
+                    if let (_, Some(i)) = select.show(ui, &items, current) {
+                        self.workspace.variant = variants[i].0;
+                    }
                 }
                 if changed > 0 || self.settings.filter.changed_only {
                     chip(ui, &mut self.settings.filter.changed_only, "Changed", Some(changed));
@@ -308,18 +309,19 @@ impl Shell {
     fn whose(&mut self, ui: &mut Ui) {
         let c = colors(ui);
         let target = self.settings.target(&self.workspace);
-        let document = self.workspace.document().clone();
+        let project = self.workspace.project().clone();
+        let document = &project.document;
         let text = match &target {
             Target::Objects(ids) if ids.len() == 1 => {
                 document.object(ids[0]).map(|o| format!("Only for “{}”", o.name))
             }
             Target::Objects(ids) => Some(format!("Only for {} objects", ids.len())),
             Target::Part(id) => document.part(*id).map(|(_, p)| format!("Only inside “{}”", p.name)),
-            Target::Filament(slot) if document.filaments.len() > 1 => {
+            Target::Filament(slot) if project.presets.filaments.len() > 1 => {
                 ui.horizontal(|ui| {
-                    for (i, filament) in document.filaments.iter().enumerate() {
+                    for i in 0..project.presets.filaments.len() {
                         let name = format!("Settings of filament {}", i + 1);
-                        let response = swatch(ui, rgb(filament.color), &(i + 1).to_string(), &name, 26.0);
+                        let response = swatch(ui, rgb(project.color(i)), &(i + 1).to_string(), &name, 26.0);
                         if i == *slot {
                             let bar = Rect::from_min_size(
                                 response.rect.left_bottom() + vec2(3.0, 2.0),
@@ -354,22 +356,41 @@ impl Shell {
             Scope::Print => Target::Print,
             _ => self.settings.target(&self.workspace),
         };
-        let changed = !self.workspace.editor().changed(&target).is_empty();
+        let w = &mut self.workspace;
+        let changed = !w.editor().changed(&target).is_empty();
+        let slot = target.slot();
+        let can_save = w.can_save_preset(scope, slot);
+        let name = w.preset_name(scope, slot);
+        let own = w.has_own_preset(scope, &name);
+        let nothing = w.needs_printer();
+        let mut naming = false;
         Popup::menu(button).show(|ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
-            if scope != Scope::Printer && menu_row(ui, Some(Icon::Save), "Save as preset…", "", true) {
-                self.settings.naming = Some(String::new());
+            label_color(ui, &name, Type::Small, colors(ui).ink_3);
+            ui.add_space(4.0);
+            if own && menu_row(ui, Some(Icon::Save), "Save changes to the preset", "", can_save) {
+                w.save_preset(scope, slot, None);
+            }
+            if menu_row(ui, Some(Icon::Save), "Save as a new preset…", "", !nothing) {
+                naming = true;
             }
             if menu_row(ui, Some(Icon::RotateCcw), "Revert all changes", "", changed) {
-                self.workspace.revert_all(&target);
+                w.revert_all(&target);
             }
-            super::menu_item(ui, &mut self.workspace, Command::Presets);
+            if menu_row(ui, Some(Icon::Download), "Export preset…", "", true) {
+                self.system.push(SystemRequest::ExportPreset(scope, slot));
+            }
+            super::menu_item(ui, w, Command::Presets);
         });
+        if naming {
+            self.settings.naming = Some(String::new());
+        }
     }
 
     fn name_preset(&mut self, ui: &mut Ui) {
         let (scope, slot) = (self.settings.scope, self.settings.target(&self.workspace).slot());
         let Some(name) = &mut self.settings.naming else { return };
+        let replaces = self.workspace.has_own_preset(scope, name);
         let (mut save, mut close) = (false, false);
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
@@ -381,13 +402,14 @@ impl Shell {
                 response.request_focus();
             }
             save = response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            save |= ui.add_enabled(!name.trim().is_empty(), Button::new("Save")).clicked();
+            let button = Button::new(if replaces { "Replace" } else { "Save" });
+            save |= ui.add_enabled(!name.trim().is_empty(), button).clicked();
             close = icon_button(ui, Icon::X, "Cancel").clicked()
                 || response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Escape));
         });
         if save {
             let name = std::mem::take(name);
-            self.workspace.save_preset(scope, slot, &name);
+            self.workspace.save_preset(scope, slot, Some(&name));
         }
         if save || close {
             self.settings.naming = None;
@@ -398,7 +420,7 @@ impl Shell {
         let target = self.settings.target(&self.workspace);
         let filter = self.settings.filter.clone();
         let searching = !filter.query.trim().is_empty();
-        let catalogue = self.workspace.catalogue.clone();
+        let catalogue = catalogue();
         let mut actions = Vec::new();
         let mut everything = false;
         let editor = self.workspace.editor();
@@ -441,10 +463,14 @@ impl Shell {
                 Line::Heading { .. } => None,
             })
             .collect();
+        let invalid = |i: usize| match lines[i] {
+            Line::Setting { index, .. } => self.workspace.invalid(catalogue.settings[index].id),
+            Line::Heading { .. } => None,
+        };
         let height = |i: usize| match (&lines[i], &rows[i]) {
             (Line::Heading { depth: 0, .. }, _) => 40.0,
             (Line::Heading { .. }, _) => 32.0,
-            (_, Some(row)) if row.changed || searching => TALL_ROW,
+            (_, Some(row)) if row.changed || searching || invalid(i).is_some() => TALL_ROW,
             _ => ROW,
         };
         let mut tops = Vec::with_capacity(lines.len() + 1);
@@ -497,9 +523,10 @@ impl Shell {
                                 ui.ctx().request_repaint_after_secs(wait);
                             }
                         }
-                        let shown = SettingRow { setting, row, target: &target, alone, place: &place, glow };
+                        let (target, place, invalid) = (&target, &place, invalid(i));
+                        let shown = SettingRow { setting, row, target, alone, place, invalid, glow };
                         if let Some(action) = shown.show(ui, rect) {
-                            actions.push((setting.key.clone(), action));
+                            actions.push((setting.key, action));
                         }
                     }
                     _ => {}
@@ -511,18 +538,23 @@ impl Shell {
         }
         for (key, action) in actions {
             match action {
-                RowAction::Set(value) => self.workspace.set_setting(&target, &key, Some(&value), None),
+                RowAction::Set(value) => self.workspace.set_setting(&target, key, Some(&value), None),
+                RowAction::Own => {
+                    let printers = key.strip_prefix("filament_").and_then(|key| catalogue.get(key));
+                    let value = printers.map(|s| self.workspace.editor().row(&Target::Printer, s).value);
+                    self.workspace.set_setting(&target, key, Some(value.as_deref().unwrap_or("0")), None);
+                }
                 RowAction::Drag(value) => {
-                    let tag = Id::unique((&key, &target)).value();
-                    self.workspace.set_setting(&target, &key, Some(&value), Some(tag));
+                    let tag = Id::unique((key, &target)).value();
+                    self.workspace.set_setting(&target, key, Some(&value), Some(tag));
                 }
                 RowAction::DragEnded => self.workspace.seal(),
-                RowAction::Revert => self.workspace.set_setting(&target, &key, None, None),
+                RowAction::Revert => self.workspace.set_setting(&target, key, None, None),
                 RowAction::Edit => {
-                    let setting = catalogue.get(&key);
+                    let setting = catalogue.get(key);
                     let text =
                         setting.map(|s| self.workspace.editor().row(&target, s).value).unwrap_or_default();
-                    self.settings.block = Some((target.clone(), key, text));
+                    self.settings.block = Some((target.clone(), key.to_owned(), text));
                 }
             }
         }
@@ -532,15 +564,15 @@ impl Shell {
     fn block_editor(&mut self, ui: &mut Ui) {
         let Some((target, key, text)) = &mut self.settings.block else { return };
         let Some(setting) = self.workspace.catalogue.get(key) else { return };
-        let (title, tip) = (setting.title.clone(), setting.tip.clone());
+        let (title, tip) = (setting.title.as_str(), setting.tip);
         let mut done = None;
         egui::Frame::new().inner_margin(12).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 8.0;
-            if rslicer_ui::sheet_header(ui, &title) {
+            if rslicer_ui::sheet_header(ui, title) {
                 done = Some(false);
             }
             if !tip.is_empty() {
-                label_color(ui, &tip, Type::Body, colors(ui).ink_2);
+                label_color(ui, tip, Type::Body, colors(ui).ink_2);
             }
             let height = ui.available_height() - 44.0;
             ScrollArea::vertical().id_salt("block").max_height(height).auto_shrink([false, false]).show(
@@ -551,7 +583,7 @@ impl Shell {
                         .font(Type::Value.font())
                         .desired_width(f32::INFINITY)
                         .desired_rows((height / 18.0) as usize);
-                    let name = title.clone();
+                    let name = title.to_owned();
                     let response = ui.add(edit);
                     ui.ctx().accesskit_node_builder(response.id, |node| node.set_label(name));
                 },
@@ -573,6 +605,10 @@ impl Shell {
             self.settings.block = None;
         }
     }
+}
+
+fn choices(offers: &[Offer]) -> Vec<SelectItem<'_>> {
+    offers.iter().map(|o| SelectItem { label: &o.label, detail: &o.detail, group: &o.group }).collect()
 }
 
 fn heading(ui: &mut Ui, rect: Rect, title: &str, depth: usize, changed: usize) {

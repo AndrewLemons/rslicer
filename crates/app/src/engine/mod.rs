@@ -4,24 +4,21 @@
 //! the interface, and report through [`JobCtx`], so the caller runs the slow ones on workers. [`mock`] implements it with
 //! generated toolpaths until the real engine takes over.
 
-pub mod library;
-pub mod mesh;
 pub mod mock;
-pub mod settings;
+pub mod place;
 
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use rslicer_config::{DynamicConfig, Layers, Lookup, OptionId};
+use rslicer_mesh::{Mesh, Monitor, shapes};
+use rslicer_model::{BuildVolume, Object, ObjectId, PlateId};
 use rslicer_render::Toolpath;
 
-pub use library::{Library, Preset, PrinterModel, Vendor};
-pub use mesh::Mesh;
-pub use settings::{Catalogue, Level, Scope, Setting, ValueKind, Values};
-
 pub use crate::jobs::{Cancelled, JobCtx};
-pub use crate::state::document::PartRole;
-use crate::state::document::{Document, Id, Object, Transform};
+use crate::state::catalogue;
+use crate::state::project::Project;
 
 #[derive(Debug, thiserror::Error)]
 pub enum EngineError {
@@ -47,68 +44,63 @@ pub trait EngineApi: Send + Sync {
         None
     }
 
-    /// Setting definitions. Called once, on a worker.
-    fn catalogue(&self) -> Result<Catalogue, EngineError>;
-    /// Printers and built-in presets. Called once, on a worker.
-    fn library(&self) -> Result<Library, EngineError>;
-
     /// File extensions [`EngineApi::import`] reads, lower case.
     fn import_extensions(&self) -> &'static [&'static str];
-    /// Reads models. Each result is one object; meshes arrive with their picking tree built.
-    fn import(&self, path: &Path, ctx: &JobCtx) -> Result<Vec<ImportedObject>, EngineError>;
-    fn shape(&self, shape: Shape) -> Arc<Mesh>;
+    /// Reads models, as objects without copies.
+    fn import(&self, path: &Path, ctx: &JobCtx) -> Result<Vec<Object>, EngineError>;
 
     /// Extension of project files, without the dot.
     fn project_extension(&self) -> &'static str;
-    fn load_project(&self, path: &Path, ctx: &JobCtx) -> Result<Document, EngineError>;
-    fn save_project(&self, document: &Document, path: &Path, ctx: &JobCtx) -> Result<(), EngineError>;
+    fn load_project(&self, path: &Path, ctx: &JobCtx) -> Result<Project, EngineError>;
+    fn save_project(&self, project: &Project, path: &Path, ctx: &JobCtx) -> Result<(), EngineError>;
 
     /// What stands in the way of a good print. Called on a worker after every change, so it must take milliseconds.
     fn check(&self, job: &SliceRequest) -> Vec<Problem>;
     fn slice(&self, job: &SliceRequest, ctx: &JobCtx) -> Result<Sliced, EngineError>;
 
-    /// New transforms for the copies on one plate; copies that do not fit are left out.
-    fn arrange(&self, job: &SliceRequest, ctx: &JobCtx) -> Result<Vec<(Id, Transform)>, EngineError>;
-    /// The rotation that prints best.
-    fn orient(&self, object: &Object, ctx: &JobCtx) -> Result<glam::Quat, EngineError>;
     /// Objects of a calibration print, with the settings they need.
-    fn calibration(&self, kind: Calibration, job: &SliceRequest) -> Result<Vec<ImportedObject>, EngineError>;
+    fn calibration(&self, kind: Calibration, job: &SliceRequest) -> Result<Vec<Object>, EngineError>;
 }
 
-/// One plate of one version of the document.
+/// One plate of one version of the project.
 #[derive(Clone)]
 pub struct SliceRequest {
-    pub document: Arc<Document>,
-    pub plate: Id,
-    pub library: Arc<Library>,
-    pub catalogue: Arc<Catalogue>,
+    pub project: Arc<Project>,
+    pub plate: PlateId,
+    /// Every setting, from all presets together.
+    pub config: Arc<DynamicConfig>,
+    pub volume: Arc<BuildVolume>,
 }
 
 impl SliceRequest {
-    /// A print-wide or filament setting as a number.
-    pub fn number(&self, scope: Scope, key: &str) -> f64 {
-        let value = self.document.value(&self.library, &self.catalogue, scope, 0, key);
-        settings::number(&value).unwrap_or(0.0)
+    /// The text of a setting for the first filament and nozzle; as `object` sees it, if given.
+    pub fn text(&self, object: Option<&Object>, key: &str) -> String {
+        let Some(id) = OptionId::from_key(key) else { return String::new() };
+        let own: &dyn Lookup = match object {
+            Some(object) => &object.settings,
+            None => &*self.config,
+        };
+        let layers = [own, &*self.config];
+        let layers = Layers(&layers);
+        catalogue::read(id.def(), layers.value(id).unwrap_or_else(|| id.default_value()), Default::default())
     }
 
-    pub fn is_on(&self, key: &str) -> bool {
-        settings::is_on(&self.document.value(&self.library, &self.catalogue, Scope::Print, 0, key))
+    pub fn number(&self, object: Option<&Object>, key: &str) -> f64 {
+        catalogue::number(&self.text(object, key)).unwrap_or(0.0)
     }
 
-    /// A setting as `object` sees it.
-    pub fn object_number(&self, object: &Object, key: &str) -> f64 {
-        object.changes.get(key).and_then(settings::number).unwrap_or_else(|| self.number(Scope::Print, key))
+    pub fn is_on(&self, object: Option<&Object>, key: &str) -> bool {
+        catalogue::is_on(&self.text(object, key))
     }
 
-    pub fn object_is_on(&self, object: &Object, key: &str) -> bool {
-        object.changes.get(key).map_or_else(|| self.is_on(key), settings::is_on)
+    /// A setting of the filament in a slot.
+    pub fn filament(&self, slot: usize, key: &str) -> f64 {
+        let value = OptionId::from_key(key).and_then(|id| {
+            let value = self.project.presets.filaments.get(slot)?.value(id)?;
+            catalogue::number(&catalogue::read(id.def(), value, Default::default()))
+        });
+        value.unwrap_or(0.0)
     }
-}
-
-pub struct ImportedObject {
-    pub name: String,
-    pub parts: Vec<(String, Arc<Mesh>)>,
-    pub changes: Values,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, PartialOrd, Ord)]
@@ -135,6 +127,24 @@ impl Shape {
             Self::Disc => "Disc",
         }
     }
+
+    pub fn mesh(self) -> Mesh {
+        const SIDES: usize = 96;
+        match self {
+            Self::Cube => shapes::cuboid(20.0, 20.0, 20.0),
+            Self::Cylinder => shapes::cylinder(10.0, 20.0, SIDES),
+            Self::Sphere => shapes::sphere(10.0, SIDES),
+            Self::Cone => shapes::cone(10.0, 20.0, SIDES),
+            Self::Torus => shapes::torus(12.0, 4.0, SIDES, SIDES / 2),
+            Self::Disc => shapes::cylinder(15.0, 0.4, SIDES),
+        }
+    }
+}
+
+/// Runs mesh operations with the cancellation of a job.
+pub fn with_monitor<R>(ctx: &JobCtx, run: impl FnOnce(Monitor) -> R) -> R {
+    let cancelled = || ctx.check().is_err();
+    run(Monitor { cancelled: Some(&cancelled), progress: None })
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -184,7 +194,7 @@ pub struct Problem {
     pub severity: Severity,
     pub text: String,
     /// The object *Show me* frames.
-    pub object: Option<Id>,
+    pub object: Option<ObjectId>,
     /// The setting *Show me* opens.
     pub setting: Option<&'static str>,
     pub fix: Option<Fix>,

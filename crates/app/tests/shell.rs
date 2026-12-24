@@ -13,17 +13,26 @@ use rslicer_app::printers::MockPrinters;
 use rslicer_app::state::command::Command;
 use rslicer_app::state::prefs::Prefs;
 use rslicer_app::state::workspace::{Sheet, Workspace};
+use rslicer_presets::{Catalog, Library};
 
 fn window(width: f32, height: f32) -> Harness<'static, App> {
+    let printer = "Bambu Lab X1 Carbon 0.4 nozzle".into();
+    window_with(width, height, Prefs { printer, ..Prefs::default() })
+}
+
+fn window_with(width: f32, height: f32, prefs: Prefs) -> Harness<'static, App> {
     let mut harness = Harness::builder()
         .with_size(vec2(width, height))
         .with_os(egui::os::OperatingSystem::Mac)
         .with_max_steps(64)
         .wgpu()
         .build_eframe(|cc| {
-            let services =
-                Services { engine: Arc::new(MockEngine), printers: Arc::new(MockPrinters::default()) };
-            App::new(cc, services, Prefs::default(), None).expect("the app starts")
+            let services = Services {
+                engine: Arc::new(MockEngine),
+                catalog: Catalog::new(Library::embedded()),
+                printers: Arc::new(MockPrinters::default()),
+            };
+            App::new(cc, services, prefs, None).expect("the app starts")
         });
     settle(&mut harness);
     harness
@@ -100,15 +109,33 @@ fn every_control_has_a_name() {
 }
 
 #[test]
+fn the_first_run_asks_for_the_printer() {
+    let mut harness = window_with(1200.0, 780.0, Prefs::default());
+    harness.get_by_label("Choose your printer");
+    harness.get_by_label("Find a printer").focus();
+    harness.run_steps(2);
+    harness.event(egui::Event::Text("x1 carbon".into()));
+    harness.run_steps(6);
+    assert_eq!(unnamed(&harness), Vec::<String>::new());
+    harness.get_by_role_and_label(Role::Button, "Bambu Lab X1 Carbon").click();
+    harness.run_steps(3);
+    harness.get_by_label("Use this printer").click();
+    settle(&mut harness);
+    let w = workspace(&mut harness);
+    assert_eq!(w.prefs.printer, "Bambu Lab X1 Carbon 0.4 nozzle");
+    assert!(harness.query_by_label("Use this printer").is_none());
+}
+
+#[test]
 fn the_keyboard_is_enough() {
     let mut harness = window(1200.0, 780.0);
     workspace(&mut harness).run(Command::AddCube);
     settle(&mut harness);
     press(&mut harness, Modifiers::COMMAND, Key::D);
     settle(&mut harness);
-    assert_eq!(workspace(&mut harness).document().copies().count(), 2);
+    assert_eq!(workspace(&mut harness).document().instances().count(), 2);
     press(&mut harness, Modifiers::COMMAND, Key::Z);
-    assert_eq!(workspace(&mut harness).document().copies().count(), 1);
+    assert_eq!(workspace(&mut harness).document().instances().count(), 1);
 
     press(&mut harness, Modifiers::NONE, Key::V);
     settle(&mut harness);

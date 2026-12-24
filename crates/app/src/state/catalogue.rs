@@ -1,0 +1,397 @@
+//! The settings as the interface presents them: what each is called, how it is edited and where it is listed.
+//!
+//! Everything about a setting comes from `rslicer-config`; the order of the panel is in `assets/settings-layout.txt`.
+
+use std::collections::HashMap;
+use std::sync::LazyLock;
+
+use rslicer_config::{Choice, Editor, Kind, Mode, OptionDef, OptionId, Per, Presets, Value, text};
+use serde::{Deserialize, Serialize};
+
+use super::guide;
+
+/// Which preset a setting belongs to.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, PartialOrd, Ord)]
+pub enum Scope {
+    Print,
+    Filament,
+    Printer,
+}
+
+impl Scope {
+    pub const ALL: [Scope; 3] = [Self::Print, Self::Filament, Self::Printer];
+
+    pub fn kind(self) -> rslicer_presets::Kind {
+        match self {
+            Self::Print => rslicer_presets::Kind::Process,
+            Self::Filament => rslicer_presets::Kind::Filament,
+            Self::Printer => rslicer_presets::Kind::Printer,
+        }
+    }
+}
+
+/// How much experience a setting asks for.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default, Serialize, Deserialize)]
+pub enum Level {
+    #[default]
+    Essentials,
+    Standard,
+    Advanced,
+    Expert,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ValueKind {
+    Bool,
+    Integer,
+    Number,
+    Percent,
+    /// A length, or a percentage of something else.
+    NumberOrPercent,
+    Choice,
+    Text,
+    /// Text over several lines, such as G-code.
+    Block,
+}
+
+#[derive(Debug)]
+pub struct Setting {
+    pub id: OptionId,
+    pub key: &'static str,
+    /// Orca's label. May only make sense under its heading: "Length".
+    pub label: &'static str,
+    /// A label that stands on its own: "Retraction length".
+    pub title: String,
+    pub tip: &'static str,
+    pub unit: &'static str,
+    pub kind: ValueKind,
+    pub level: Level,
+    pub scope: Scope,
+    /// Objects and parts may have a value of their own.
+    pub per_object: bool,
+    /// Indices into [`Catalogue::pages`] and its groups.
+    pub place: (usize, usize),
+}
+
+impl Setting {
+    pub fn def(&self) -> &'static OptionDef {
+        self.id.def()
+    }
+
+    pub fn choices(&self) -> &'static [Choice] {
+        self.def().choices
+    }
+
+    /// The value as a person reads it: with its unit, or the choice's label.
+    pub fn display(&self, value: &str) -> String {
+        match self.kind {
+            _ if value == text::NIL => "As the printer".to_owned(),
+            ValueKind::Bool => (if is_on(value) { "On" } else { "Off" }).to_owned(),
+            ValueKind::Choice => self
+                .choices()
+                .iter()
+                .find(|c| c.value == value)
+                .map_or_else(|| value.to_owned(), |c| c.label.to_owned()),
+            ValueKind::Text if value.is_empty() => "Empty".to_owned(),
+            ValueKind::Block => match value.lines().count() {
+                0 => "Empty".to_owned(),
+                1 => "1 line".to_owned(),
+                n => format!("{n} lines"),
+            },
+            ValueKind::Text => value.to_owned(),
+            _ => match number(value) {
+                Some(v) if value.trim().ends_with('%') => format!("{}%", rslicer_ui::expr::format(v, 3)),
+                Some(v) if self.unit == "%" || self.unit == "°" => {
+                    format!("{}{}", rslicer_ui::expr::format(v, 3), self.unit)
+                }
+                Some(v) if !self.unit.is_empty() => {
+                    format!("{} {}", rslicer_ui::expr::format(v, 3), self.unit)
+                }
+                Some(v) => rslicer_ui::expr::format(v, 3),
+                None => value.to_owned(),
+            },
+        }
+    }
+}
+
+#[derive(Debug)]
+pub struct Page {
+    pub scope: Scope,
+    pub title: &'static str,
+    pub groups: Vec<Group>,
+}
+
+#[derive(Debug)]
+pub struct Group {
+    pub title: &'static str,
+    /// Indices into [`Catalogue::settings`].
+    pub settings: Vec<usize>,
+}
+
+/// Every setting there is, in the order it is listed.
+#[derive(Debug)]
+pub struct Catalogue {
+    pub settings: Vec<Setting>,
+    pub pages: Vec<Page>,
+    by_id: HashMap<OptionId, usize>,
+}
+
+static CATALOGUE: LazyLock<Catalogue> =
+    LazyLock::new(|| Catalogue::new(include_str!("../../assets/settings-layout.txt")));
+
+pub fn catalogue() -> &'static Catalogue {
+    &CATALOGUE
+}
+
+impl Catalogue {
+    fn new(layout: &'static str) -> Self {
+        let mut uses: HashMap<&str, usize> = HashMap::new();
+        for id in OptionId::all() {
+            *uses.entry(id.def().label).or_default() += 1;
+        }
+        let mut result = Self { settings: Vec::new(), pages: Vec::new(), by_id: HashMap::new() };
+        let mut scope = Scope::Print;
+        for line in layout.lines().skip(2) {
+            if let Some(title) = line.strip_prefix("= ") {
+                scope = match title {
+                    "Filament" => Scope::Filament,
+                    "Printer" => Scope::Printer,
+                    _ => Scope::Print,
+                };
+            } else if let Some(title) = line.strip_prefix("## ") {
+                if let Some(page) = result.pages.last_mut() {
+                    page.groups.push(Group { title, settings: Vec::new() });
+                }
+            } else if let Some(title) = line.strip_prefix("# ") {
+                result.pages.push(Page { scope, title, groups: Vec::new() });
+            } else {
+                for id in line.split_whitespace().filter_map(OptionId::from_key) {
+                    result.add(id, scope, &uses);
+                }
+            }
+        }
+        result
+    }
+
+    fn add(&mut self, id: OptionId, scope: Scope, uses: &HashMap<&str, usize>) {
+        let def = id.def();
+        let page = self.pages.len().wrapping_sub(1);
+        let Some(group) = self.pages.last_mut().and_then(|p| p.groups.last_mut()) else { return };
+        let label = if def.label.is_empty() { group.title } else { def.label };
+        let title = match guide::title(def.key) {
+            Some(title) => title.to_owned(),
+            None if !def.full_label.is_empty() => def.full_label.to_owned(),
+            None if uses.get(label).is_some_and(|n| *n > 1) => format!("{}: {label}", group.title),
+            None => label.to_owned(),
+        };
+        group.settings.push(self.settings.len());
+        let place = (page, self.pages[page].groups.len() - 1);
+        self.by_id.insert(id, self.settings.len());
+        self.settings.push(Setting {
+            id,
+            key: def.key,
+            label,
+            title,
+            tip: def.tooltip,
+            unit: if def.unit == "℃" { "°C" } else { def.unit },
+            kind: kind(def),
+            level: match def.mode {
+                Mode::Simple => Level::Standard,
+                Mode::Advanced => Level::Advanced,
+                Mode::Expert | Mode::Develop => Level::Expert,
+            },
+            scope,
+            per_object: scope == Scope::Print
+                && matches!(def.scope, rslicer_config::Scope::Region | rslicer_config::Scope::Object),
+            place,
+        });
+    }
+
+    pub fn find(&self, id: OptionId) -> Option<&Setting> {
+        self.by_id.get(&id).map(|&i| &self.settings[i])
+    }
+
+    pub fn index_of(&self, id: OptionId) -> Option<usize> {
+        self.by_id.get(&id).copied()
+    }
+
+    pub fn index(&self, key: &str) -> Option<usize> {
+        self.index_of(OptionId::from_key(key)?)
+    }
+
+    pub fn get(&self, key: &str) -> Option<&Setting> {
+        self.index(key).map(|i| &self.settings[i])
+    }
+}
+
+fn kind(def: &OptionDef) -> ValueKind {
+    match def.kind {
+        _ if whole_list(def) => ValueKind::Text,
+        Kind::Bool => ValueKind::Bool,
+        Kind::Int if def.editor == Editor::Default => ValueKind::Integer,
+        Kind::Float => ValueKind::Number,
+        Kind::Percent => ValueKind::Percent,
+        Kind::FloatOrPercent => ValueKind::NumberOrPercent,
+        Kind::Enum(_) => ValueKind::Choice,
+        Kind::String if def.multiline => ValueKind::Block,
+        Kind::Int if !def.choices.is_empty() => ValueKind::Choice,
+        _ if !def.choices.is_empty() && def.editor == Editor::Default => ValueKind::Choice,
+        _ => ValueKind::Text,
+    }
+}
+
+/// Whether the list is one value to the user, such as an outline, rather than a value for each nozzle.
+fn whole_list(def: &OptionDef) -> bool {
+    def.is_list && def.per.is_none()
+}
+
+/// Which element of a list belongs to one of the nozzle variants that a preset covers.
+fn slot(def: &OptionDef, variant: usize, extruder: usize) -> usize {
+    match def.per {
+        Some(Per::Extruder) => extruder,
+        // Normal and silent mode for each; silent mode is the same everywhere but on two old printers.
+        Some(Per::MachineMode) => variant * 2,
+        Some(Per::Filament) | None => 0,
+        Some(_) => variant,
+    }
+}
+
+/// One of the nozzle variants that the values of a preset are for.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Variant {
+    pub index: usize,
+    /// Counted from zero.
+    pub extruder: usize,
+}
+
+/// The text of a value, or for lists of the element that belongs to `variant`.
+pub fn read(def: &OptionDef, value: &Value, variant: Variant) -> String {
+    match value {
+        Value::Str(text) => text.to_string(),
+        _ if whole_list(def) => match text::list_items(value) {
+            Some(items) if matches!(value, Value::Strs(_)) => items.join("; "),
+            _ => text::format_value(value),
+        },
+        _ => match text::list_items(value) {
+            Some(items) => {
+                let at = slot(def, variant.index, variant.extruder);
+                items.get(at).or(items.first()).cloned().unwrap_or_default()
+            }
+            None => text::format_value(value),
+        },
+    }
+}
+
+/// `old` with the text of one element replaced; of all elements if they were the same so far.
+pub fn write(def: &OptionDef, old: &Value, variant: Variant, new: &str) -> Option<Value> {
+    if matches!(def.kind, Kind::String) && !def.is_list {
+        return Some(Value::Str(new.into()));
+    }
+    let Some(mut items) = text::list_items(old).filter(|_| !whole_list(def)) else {
+        let parts = |separator| new.split(separator).map(|s| s.trim().to_owned()).collect::<Vec<_>>();
+        return match def.kind {
+            Kind::String => text::parse_value(def, &text::join_strings(&parts(';'))),
+            _ => text::parse_value(def, new.trim()),
+        };
+    };
+    let at = slot(def, variant.index, variant.extruder);
+    if items.is_empty() {
+        items.push(new.to_owned());
+    } else if items.iter().all(|i| *i == items[0]) {
+        items.fill(new.to_owned());
+    } else {
+        let last = items.len() - 1;
+        items[at.min(last)] = new.to_owned();
+    }
+    let joined = if matches!(def.kind, Kind::String) { text::join_strings(&items) } else { items.join(",") };
+    text::parse_value(def, &joined)
+}
+
+/// Whether the nozzle variants have different values.
+pub fn varies(def: &OptionDef, value: &Value) -> bool {
+    let step = if def.per == Some(Per::MachineMode) { 2 } else { 1 };
+    !whole_list(def)
+        && def.is_list
+        && text::list_items(value).is_some_and(|i| i.iter().step_by(step).any(|x| *x != i[0]))
+}
+
+/// Reads "0.2", "15%" or "215,220" (the first of a list).
+pub fn number(value: &str) -> Option<f64> {
+    value.split(',').next()?.trim().trim_end_matches('%').parse().ok()
+}
+
+pub fn is_on(value: &str) -> bool {
+    matches!(value.trim(), "1" | "true")
+}
+
+/// Whether options of this kind of preset are what the panel's tab for it edits.
+pub fn belongs(def: &OptionDef, scope: Scope) -> bool {
+    def.presets.contains(match scope {
+        Scope::Print => Presets::PROCESS,
+        Scope::Filament => Presets::FILAMENT,
+        Scope::Printer => Presets::PRINTER,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Handled in other places or by the program itself, not values to set.
+    #[rustfmt::skip]
+    const UNLISTED: &[&str] = &[
+        // Which presets go together, what they are for and where they come from.
+        "compatible_printers", "compatible_prints", "default_filament_profile", "default_print_profile", "inherits",
+        "upward_compatible_machine", "printer_model", "printer_technology", "printer_variant",
+        // The nozzle variants that values are for.
+        "extruder_variant_list", "filament_extruder_variant", "print_extruder_id", "print_extruder_variant",
+        "printer_extruder_id", "printer_extruder_variant", "master_extruder_id",
+        // The colour beside each filament.
+        "filament_colour", "wiping_volumes_extruders",
+        // How to reach a printer belongs to the printer, not to a preset that people share.
+        "flashforge_serial_number", "host_type", "print_host", "print_host_webui", "printhost_apikey",
+        "printhost_authorization_type", "printhost_cafile", "printhost_password", "printhost_port",
+        "printhost_ssl_ignore_revoke", "printhost_user",
+    ];
+
+    #[test]
+    fn every_setting_has_its_place() {
+        let layout = include_str!("../../assets/settings-layout.txt");
+        let keys: Vec<&str> =
+            layout.lines().filter(|l| !l.starts_with(['#', '='])).flat_map(str::split_whitespace).collect();
+        let unknown: Vec<_> = keys.iter().filter(|k| OptionId::from_key(k).is_none()).collect();
+        assert!(unknown.is_empty(), "not settings: {unknown:?}");
+        let catalogue = catalogue();
+        assert_eq!(catalogue.settings.len(), keys.len(), "listed twice");
+        let wrong: Vec<_> =
+            catalogue.settings.iter().filter(|s| !belongs(s.def(), s.scope)).map(|s| s.key).collect();
+        assert!(wrong.is_empty(), "in the wrong tab: {wrong:?}");
+        let mut missing: Vec<_> = OptionId::all()
+            .filter(|id| {
+                let def = id.def();
+                let offered = Scope::ALL.iter().any(|s| belongs(def, *s));
+                offered && !def.label.is_empty() && def.mode != Mode::Develop && !def.readonly
+            })
+            .filter(|id| catalogue.find(*id).is_none())
+            .map(OptionId::key)
+            .collect();
+        let mut known = UNLISTED.to_vec();
+        known.sort_unstable();
+        missing.sort_unstable();
+        assert_eq!(missing, known);
+    }
+
+    #[test]
+    fn values_of_one_nozzle_change_alone_once_they_differ() {
+        let setting = catalogue().get("outer_wall_speed").unwrap();
+        let def = setting.def();
+        let same = text::parse_value(def, "200,200").unwrap();
+        let second = Variant { index: 1, extruder: 0 };
+        assert_eq!(write(def, &same, second, "150"), text::parse_value(def, "150,150"));
+        let different = text::parse_value(def, "200,350").unwrap();
+        assert!(varies(def, &different) && !varies(def, &same));
+        assert_eq!(read(def, &different, second), "350");
+        assert_eq!(write(def, &different, second, "300"), text::parse_value(def, "200,300"));
+        assert_eq!(write(def, &different, second, "fast"), None);
+    }
+}

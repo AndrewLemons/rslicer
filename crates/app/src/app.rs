@@ -6,10 +6,12 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
 use egui::ViewportCommand;
+use rslicer_presets::Catalog;
 use rslicer_ui::theme;
 
 use crate::engine::EngineApi;
 use crate::printers::PrinterApi;
+use crate::state::catalogue::Scope;
 use crate::state::prefs::{Prefs, ThemeChoice, Window};
 use crate::state::workspace::Workspace;
 use crate::view::{Shell, SystemRequest};
@@ -20,6 +22,7 @@ const SAVE_DELAY: Duration = Duration::from_secs(1);
 /// What the application is built from. Tests and the demo pass mocks.
 pub struct Services {
     pub engine: Arc<dyn EngineApi>,
+    pub catalog: Catalog,
     pub printers: Arc<dyn PrinterApi>,
 }
 
@@ -41,6 +44,9 @@ enum Picked {
     Files(Vec<PathBuf>),
     Project(PathBuf),
     Gcode(PathBuf),
+    PresetFile(Scope, usize, PathBuf),
+    Presets(Vec<PathBuf>),
+    Installation(PathBuf),
 }
 
 /// Window options that match the last session.
@@ -79,7 +85,8 @@ impl App {
         theme::install(&cc.egui_ctx);
         apply_theme(&cc.egui_ctx, &prefs);
         let wake = cc.egui_ctx.clone();
-        let workspace = Workspace::new(services.engine, prefs.clone(), move || wake.request_repaint())?;
+        let workspace =
+            Workspace::new(services.engine, services.catalog, prefs.clone(), move || wake.request_repaint())?;
         let mut shell = Shell::new(workspace, services.printers, render);
         shell.viewport().warm_up(&cc.egui_ctx);
         Ok(Self {
@@ -160,6 +167,32 @@ impl App {
                 let file = dialog.add_filter("G-code", &["gcode"]).set_file_name(name).save_file();
                 std::thread::spawn(move || {
                     answer(pollster::block_on(file).map(|f| Picked::Gcode(f.path().into())))
+                });
+            }
+            SystemRequest::ExportPreset(scope, slot) => {
+                let (scope, slot) = (*scope, *slot);
+                let name = format!("{}.json", workspace.preset_name(scope, slot).replace(['/', ':'], "-"));
+                let file = dialog.add_filter("Preset", &["json"]).set_file_name(name).save_file();
+                std::thread::spawn(move || {
+                    answer(pollster::block_on(file).map(|f| Picked::PresetFile(scope, slot, f.path().into())))
+                });
+            }
+            SystemRequest::ImportPresets => {
+                let kinds = ["json", "zip", "orca_printer", "orca_filament", "bbscfg", "bbsflmt"];
+                let files = dialog.add_filter("Presets", &kinds).pick_files();
+                std::thread::spawn(move || {
+                    let files = pollster::block_on(files);
+                    answer(files.map(|f| Picked::Presets(f.iter().map(|f| f.path().to_owned()).collect())));
+                });
+            }
+            SystemRequest::ImportInstallation(Some(name)) => {
+                // Read only now that the user asked for it.
+                answer(directories::BaseDirs::new().map(|d| Picked::Installation(d.config_dir().join(name))));
+            }
+            SystemRequest::ImportInstallation(None) => {
+                let folder = dialog.set_title("The data folder of OrcaSlicer or Bambu Studio").pick_folder();
+                std::thread::spawn(move || {
+                    answer(pollster::block_on(folder).map(|f| Picked::Installation(f.path().into())))
                 });
             }
             SystemRequest::Quit => {}
@@ -250,6 +283,18 @@ impl eframe::App for App {
                 Picked::Files(files) => self.shell.open_files(files),
                 Picked::Project(path) => self.shell.workspace.save(&path),
                 Picked::Gcode(path) => self.shell.workspace.export_gcode(&path),
+                Picked::PresetFile(scope, slot, path) => {
+                    self.shell.workspace.export_preset(scope, slot, &path);
+                }
+                Picked::Presets(files) => {
+                    files.iter().for_each(|path| self.shell.workspace.import_presets(path));
+                }
+                Picked::Installation(folder) => {
+                    self.shell.workspace.import_installation(&folder);
+                    if !self.shell.workspace.needs_printer() {
+                        self.shell.open_sheet(None);
+                    }
+                }
             }
         }
         if ctx.input(|i| i.viewport().close_requested()) && !self.quitting && !self.shell.may_quit() {

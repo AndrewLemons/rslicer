@@ -4,9 +4,8 @@ use std::collections::HashMap;
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Weak};
 
+use rslicer_mesh::Mesh;
 use rslicer_render::{ColorMode, GpuMesh, GpuToolpath, Toolpath};
-
-use crate::engine::Mesh;
 
 /// A value being made by a worker.
 enum Slot<T> {

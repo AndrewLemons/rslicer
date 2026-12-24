@@ -1,6 +1,7 @@
 //! What is being printed: plates, objects and, once sliced, the toolpath legend.
 
 use egui::{Id, Popup, Rect, ScrollArea, Sense, Stroke, StrokeKind, Ui, WidgetInfo, pos2, vec2};
+use rslicer_model::{Object, ObjectId, PartKind, PlateId};
 use rslicer_render::{ColorMode, Feature, Kind};
 use rslicer_ui::theme::{RADIUS, colors, focus_ring, readable_on};
 use rslicer_ui::{
@@ -10,14 +11,14 @@ use rslicer_ui::{
 use super::{Shell, command_button, duration, menu_item, menu_row, region_title, rgb};
 use crate::engine::Shape;
 use crate::state::command::Command;
-use crate::state::document::{Id as DocId, Object, PartRole};
+use crate::state::workspace::{HELPERS, kind_label};
 
 const MARGIN: f32 = 10.0;
 
 #[derive(Default)]
 pub struct LeftPanel {
-    collapsed: std::collections::HashSet<DocId>,
-    renaming: Option<(DocId, String, bool)>,
+    collapsed: std::collections::HashSet<ObjectId>,
+    renaming: Option<(ObjectId, String, bool)>,
     /// Height of all rows of the object list, from the last frame.
     list_height: f32,
 }
@@ -29,10 +30,10 @@ pub fn region_id() -> Id {
 /// What a menu of the object list asks for.
 enum Ask {
     Command(Command),
-    Rename(DocId, String),
+    Rename(ObjectId, String),
     Filament(usize),
-    Part(DocId, PartRole, Shape),
-    Plate(DocId),
+    Part(ObjectId, PartKind, Shape),
+    Plate(PlateId),
 }
 
 impl Shell {
@@ -76,10 +77,11 @@ impl Shell {
             ui,
             |ui| {
                 ui.spacing_mut().item_spacing = vec2(gap, gap);
-                for pair in document.plates.chunks(2) {
+                let plates: Vec<PlateId> = document.plates.iter().map(|p| p.id).collect();
+                for pair in plates.chunks(2) {
                     ui.horizontal(|ui| {
                         for plate in pair {
-                            self.plate_card(ui, plate.id, size);
+                            self.plate_card(ui, *plate, size);
                         }
                     });
                 }
@@ -87,7 +89,7 @@ impl Shell {
         );
     }
 
-    fn plate_card(&mut self, ui: &mut Ui, id: DocId, size: egui::Vec2) {
+    fn plate_card(&mut self, ui: &mut Ui, id: PlateId, size: egui::Vec2) {
         let c = colors(ui);
         let document = self.workspace.document().clone();
         let (name, active) = (document.plate_name(id), self.workspace.plate() == id);
@@ -219,13 +221,25 @@ impl Shell {
                 return self.start(ui);
             }
             let mut empty = true;
-            for object in document.objects.iter().filter(|o| o.copies.iter().any(|c| c.plate == plate)) {
-                empty = false;
-                self.object_rows(ui, object, plate, &mut asked);
+            for object in &document.objects {
+                if object.instances.iter().any(|c| c.plate == Some(plate)) {
+                    empty = false;
+                    self.object_rows(ui, object, Some(plate), &mut asked);
+                }
             }
             if empty {
                 ui.add_space(4.0);
                 label_color(ui, "Nothing on this plate yet.", Type::Body, colors(ui).ink_3);
+            }
+            // Copies whose plate is gone, or that a project keeps beside its plates.
+            let mut parked =
+                document.objects.iter().filter(|o| o.instances.iter().any(|c| c.plate.is_none()));
+            if let Some(first) = parked.next() {
+                ui.add_space(10.0);
+                label_color(ui, "On no plate", Type::Small, colors(ui).ink_2);
+                for object in std::iter::once(first).chain(parked) {
+                    self.object_rows(ui, object, None, &mut asked);
+                }
             }
             let rest = ui.available_rect_before_wrap();
             if ui.interact(rest, region_id(), Sense::click()).clicked() {
@@ -238,7 +252,7 @@ impl Shell {
                 Ask::Command(command) => self.workspace.run(command),
                 Ask::Rename(id, name) => self.left.renaming = Some((id, name, true)),
                 Ask::Filament(slot) => self.workspace.set_filament(slot),
-                Ask::Part(object, role, shape) => self.workspace.add_part(object, role, shape),
+                Ask::Part(object, kind, shape) => self.workspace.add_part(object, kind, shape),
                 Ask::Plate(plate) => self.workspace.move_to_plate(plate),
             }
         }
@@ -248,11 +262,11 @@ impl Shell {
         &mut self,
         ui: &mut Ui,
         object: &std::sync::Arc<Object>,
-        plate: DocId,
+        plate: Option<PlateId>,
         asked: &mut Vec<Ask>,
     ) {
         let c = colors(ui);
-        let here: Vec<_> = object.copies.iter().filter(|x| x.plate == plate).collect();
+        let here: Vec<_> = object.instances.iter().filter(|x| x.plate == plate).collect();
         let selected = here.iter().any(|x| self.workspace.selection.copies.contains(&x.id));
         let nested = object.parts.len() > 1 || here.len() > 1;
         let open = nested && !self.left.collapsed.contains(&object.id);
@@ -276,10 +290,11 @@ impl Shell {
         let printable = here.iter().any(|x| x.printable);
         let count = if here.len() > 1 { format!("{} copies", here.len()) } else { String::new() };
         let detail = if printable { count } else { "Skipped".into() };
-        let several = self.workspace.document().filaments.len() > 1;
-        let overridden = !object.changes.is_empty() || object.parts.iter().any(|p| !p.changes.is_empty());
+        let several = self.workspace.presets().filaments.len() > 1;
+        let overridden =
+            has_settings(&object.settings) || object.parts.iter().any(|p| has_settings(&p.settings));
         let icon_ink = if overridden { c.accent } else { c.ink_2 };
-        let row = TreeRow::new(Id::unique(("object", object.id)), &object.name)
+        let row = TreeRow::new(Id::unique(("object", object.id, plate)), &object.name)
             .expanded(nested.then_some(open))
             .selected(selected && self.workspace.selection.part.is_none())
             .icon(if overridden { Icon::SlidersHorizontal } else { Icon::Box }, icon_ink)
@@ -289,7 +304,7 @@ impl Shell {
             .show(ui);
         row.buttons(ui, |ui| {
             if several {
-                self.filament_dot(ui, object.filament);
+                self.filament_dot(ui, object.filament());
             }
             let (icon, name) =
                 if printable { (Icon::Eye, "Skip this object") } else { (Icon::EyeOff, "Print this object") };
@@ -302,7 +317,7 @@ impl Shell {
             self.left.collapsed.insert(object.id);
         }
         let extend = ui.input(|i| i.modifiers.command || i.modifiers.shift);
-        let all: Vec<DocId> = here.iter().map(|x| x.id).collect();
+        let all: Vec<_> = here.iter().map(|x| x.id).collect();
         if row.row.clicked() || row.row.secondary_clicked() && !selected {
             self.workspace.select(all, extend);
         }
@@ -315,14 +330,15 @@ impl Shell {
         }
         if object.parts.len() > 1 {
             for part in &object.parts {
-                let (icon, ink) = match part.role {
-                    PartRole::Solid => (Icon::Shapes, c.ink_3),
-                    PartRole::Negative => (Icon::SquareDashed, c.ink_3),
-                    PartRole::Modifier => (Icon::SlidersHorizontal, c.accent),
-                    PartRole::SupportBlocker => (Icon::Minus, c.danger),
-                    PartRole::SupportEnforcer => (Icon::Supports, c.success),
+                let (icon, ink) = match part.kind {
+                    PartKind::Solid => (Icon::Shapes, c.ink_3),
+                    PartKind::Negative => (Icon::SquareDashed, c.ink_3),
+                    PartKind::Modifier => (Icon::SlidersHorizontal, c.accent),
+                    PartKind::SupportBlocker => (Icon::Minus, c.danger),
+                    PartKind::SupportEnforcer => (Icon::Supports, c.success),
+                    PartKind::Seam(_) => (Icon::Droplet, c.ink_3),
                 };
-                let role = if part.role == PartRole::Solid { "" } else { part.role.label() };
+                let role = if part.is_solid() { "" } else { kind_label(part.kind) };
                 let row = TreeRow::new(Id::unique(("part", part.id)), &part.name)
                     .depth(1)
                     .selected(self.workspace.selection.part == Some(part.id))
@@ -368,21 +384,22 @@ impl Shell {
                 }
             }
             ui.separator();
-            for role in &PartRole::ALL[1..] {
-                ui.menu_button(format!("Add {}", role.label().to_lowercase()), |ui| {
+            for kind in HELPERS {
+                ui.menu_button(format!("Add {}", kind_label(kind).to_lowercase()), |ui| {
                     for shape in Shape::ALL {
                         if menu_row(ui, None, shape.label(), "", true) {
-                            asked.push(Ask::Part(object.id, *role, shape));
+                            asked.push(Ask::Part(object.id, kind, shape));
                         }
                     }
                 });
             }
             ui.separator();
             let document = self.workspace.document().clone();
-            if document.filaments.len() > 1 {
+            let filaments = self.workspace.presets().filaments.clone();
+            if filaments.len() > 1 {
                 ui.menu_button("Filament", |ui| {
-                    for (slot, filament) in document.filaments.iter().enumerate() {
-                        if menu_row(ui, None, &format!("{}  {}", slot + 1, filament.preset), "", true) {
+                    for (slot, filament) in filaments.iter().enumerate() {
+                        if menu_row(ui, None, &format!("{}  {}", slot + 1, filament.preset.name), "", true) {
                             asked.push(Ask::Filament(slot));
                         }
                     }
@@ -402,8 +419,7 @@ impl Shell {
     }
 
     fn filament_dot(&self, ui: &mut Ui, slot: usize) {
-        let document = self.workspace.document();
-        let color = rgb(document.filaments.get(slot).map_or([128; 3], |f| f.color));
+        let color = rgb(self.workspace.project().color(slot));
         let (rect, response) = ui.allocate_exact_size(vec2(20.0, 24.0), Sense::hover());
         let dot = Rect::from_center_size(rect.center(), vec2(17.0, 17.0));
         ui.painter().rect(dot, RADIUS, color, Stroke::new(1.0, colors(ui).outline), StrokeKind::Inside);
@@ -492,7 +508,7 @@ impl Shell {
         for used in used {
             ui.horizontal(|ui| {
                 self.filament_dot(ui, used.slot);
-                let name = self.workspace.document().filaments.get(used.slot).map(|f| f.preset.clone());
+                let name = self.workspace.presets().filaments.get(used.slot).map(|f| f.preset.name.clone());
                 ui.add_space(4.0);
                 label(ui, &name.unwrap_or_default(), Type::Body);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -531,6 +547,11 @@ impl Shell {
             });
         });
     }
+}
+
+/// Whether there are settings that the panel would show.
+fn has_settings(config: &rslicer_config::DynamicConfig) -> bool {
+    config.ids().any(|id| crate::state::catalogue::catalogue().find(id).is_some())
 }
 
 /// A line of the legend that shows or hides something. Hidden ones lose their colour, not their place.

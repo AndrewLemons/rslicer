@@ -1300,6 +1300,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "d8b14ccef22fc6f5a8f4d7d768562a182c04ce9a3b3157b91390b52ddfdf1a76"
 
 [[package]]
+name = "draco-core"
+version = "2.7.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6edb8d106f96b3fa749b43a07773a49c0bda93c364754caa54f85bf6f804c508"
+dependencies = [
+ "bytemuck",
+]
+
+[[package]]
 name = "earcut"
 version = "0.4.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1926,7 +1935,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "b93da4f759d49f7398a60c73c09a2a417115ca8056950037a3a7a8fa236ae73c"
 dependencies = [
  "bytemuck",
- "serde_core",
 ]
 
 [[package]]
@@ -4163,6 +4171,7 @@ dependencies = [
  "rslicer-ui",
  "serde",
  "serde_json",
+ "tempfile",
  "thiserror 2.0.24",
  "tracing",
  "tracing-subscriber",
@@ -4322,12 +4331,14 @@ name = "rslicer-formats"
 version = "0.1.0"
 dependencies = [
  "crc32fast",
+ "draco-core",
  "flate2",
  "image",
  "md-5 0.11.0",
  "memchr",
  "rayon",
  "rslicer-config",
+ "rslicer-emboss",
  "rslicer-geometry",
  "rslicer-mesh",
  "rslicer-model",

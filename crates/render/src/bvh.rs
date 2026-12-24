@@ -55,11 +55,9 @@ pub struct Bvh {
 const LEAF: usize = 8;
 
 impl Bvh {
-    pub fn build(vertices: &[[f32; 3]], triangles: &[[u32; 3]]) -> Self {
-        let centers: Vec<Vec3> = triangles
-            .iter()
-            .map(|t| t.iter().map(|&i| Vec3::from(vertices[i as usize])).sum::<Vec3>() / 3.0)
-            .collect();
+    pub fn build(vertices: &[Vec3], triangles: &[[u32; 3]]) -> Self {
+        let centers: Vec<Vec3> =
+            triangles.iter().map(|t| t.iter().map(|&i| vertices[i as usize]).sum::<Vec3>() / 3.0).collect();
         let mut order: Vec<u32> = (0..triangles.len() as u32).collect();
         let mut nodes = Vec::with_capacity(triangles.len() / (LEAF / 2) + 1);
         if !order.is_empty() {
@@ -69,7 +67,7 @@ impl Bvh {
     }
 
     /// The nearest triangle along `ray`, both sides.
-    pub fn cast(&self, vertices: &[[f32; 3]], triangles: &[[u32; 3]], ray: &Ray) -> Option<Hit> {
+    pub fn cast(&self, vertices: &[Vec3], triangles: &[[u32; 3]], ray: &Ray) -> Option<Hit> {
         let mut best: Option<Hit> = None;
         let mut stack = vec![0u32];
         while let Some(index) = stack.pop() {
@@ -84,7 +82,7 @@ impl Bvh {
                 continue;
             }
             for &triangle in &self.order[node.start as usize..(node.start + node.count) as usize] {
-                let corners = triangles[triangle as usize].map(|i| Vec3::from(vertices[i as usize]));
+                let corners = triangles[triangle as usize].map(|i| vertices[i as usize]);
                 if let Some(t) = intersect(ray, corners).filter(|t| best.is_none_or(|b| *t < b.t)) {
                     best = Some(Hit { t, triangle });
                 }
@@ -99,16 +97,15 @@ impl Bvh {
 }
 
 fn split(
-    vertices: &[[f32; 3]],
+    vertices: &[Vec3],
     triangles: &[[u32; 3]],
     centers: &[Vec3],
     order: &mut [u32],
     offset: u32,
     nodes: &mut Vec<Node>,
 ) {
-    let bounds = Aabb::from_points(
-        order.iter().flat_map(|&t| triangles[t as usize]).map(|i| Vec3::from(vertices[i as usize])),
-    );
+    let bounds =
+        Aabb::from_points(order.iter().flat_map(|&t| triangles[t as usize]).map(|i| vertices[i as usize]));
     let index = nodes.len();
     let (min, max) = (bounds.min.into(), bounds.max.into());
     nodes.push(Node { min, start: offset, max, count: order.len() as u32 });
@@ -154,10 +151,10 @@ mod tests {
     fn matches_brute_force() {
         // A bumpy grid with enough triangles for several levels.
         let n = 24u32;
-        let vertices: Vec<[f32; 3]> = (0..n * n)
+        let vertices: Vec<Vec3> = (0..n * n)
             .map(|i| {
                 let (x, y) = ((i % n) as f32, (i / n) as f32);
-                [x, y, (x * 0.9).sin() * (y * 0.7).cos() * 2.0]
+                vec3(x, y, (x * 0.9).sin() * (y * 0.7).cos() * 2.0)
             })
             .collect();
         let triangles: Vec<[u32; 3]> = (0..(n - 1) * (n - 1))

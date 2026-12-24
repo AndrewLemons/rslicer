@@ -7,7 +7,9 @@ use rslicer_ui::{
     text_field,
 };
 
-use crate::engine::{Setting, ValueKind, settings};
+use rslicer_config::text;
+
+use crate::state::catalogue::{self, Setting, ValueKind};
 use crate::state::guide;
 use crate::state::settings_list::{Row, Target};
 
@@ -22,6 +24,8 @@ pub enum RowAction {
     Drag(String),
     DragEnded,
     Revert,
+    /// Stop following the printer.
+    Own,
     /// Open the editor for long text.
     Edit,
 }
@@ -34,6 +38,8 @@ pub struct SettingRow<'a> {
     pub alone: bool,
     /// Second line when nothing is changed, such as where a search result lives.
     pub place: &'a str,
+    /// Why the value cannot be used, if so. Takes the second line.
+    pub invalid: Option<&'a str>,
     /// 0 to 1, fading: the row was just looked for.
     pub glow: f32,
 }
@@ -52,7 +58,8 @@ impl SettingRow<'_> {
         }
         let (mark, soft) =
             if self.target.is_override() { (c.accent, "Print") } else { (c.changed, "Preset") };
-        if self.row.changed {
+        let mark = if self.invalid.is_some() { c.danger } else { mark };
+        if self.row.changed || self.invalid.is_some() {
             let bar = Rect::from_min_size(rect.min + vec2(2.0, 5.0), vec2(3.0, rect.height() - 10.0));
             ui.painter().rect_filled(bar, 1.5, mark);
         }
@@ -66,7 +73,7 @@ impl SettingRow<'_> {
 
         // The label explains the setting; F1 does the same from the keyboard.
         let hover = ui.interact(text, id.with("label"), Sense::hover());
-        let title = if self.alone { &self.setting.title } else { &self.setting.label };
+        let title = if self.alone { self.setting.title.as_str() } else { self.setting.label };
         let first = Rect::from_min_size(text.min, vec2(text.width(), ROW));
         let builder =
             UiBuilder::new().max_rect(first).layout(egui::Layout::left_to_right(egui::Align::Center));
@@ -75,13 +82,16 @@ impl SettingRow<'_> {
             pos2(text.left(), rect.top() + 26.0),
             pos2(rect.right() - 12.0, rect.bottom()),
         );
-        if self.row.changed {
+        if self.row.changed || self.invalid.is_some() {
             let builder =
                 UiBuilder::new().max_rect(second).layout(egui::Layout::left_to_right(egui::Align::Center));
             let inner = ui.scope_builder(builder, |ui| {
                 ui.set_max_width(text.width() - 26.0);
-                let base = format!("{soft}: {}", self.setting.display(&self.row.base));
-                rslicer_ui::truncated(ui, &base, Type::Small, mark);
+                let text = match self.invalid {
+                    Some(reason) => reason.to_owned(),
+                    None => format!("{soft}: {}", self.setting.display(&self.row.base)),
+                };
+                rslicer_ui::truncated(ui, &text, Type::Small, mark);
             });
             let button = Rect::from_center_size(
                 pos2(inner.response.rect.right() + 15.0, second.center().y - 1.0),
@@ -89,7 +99,9 @@ impl SettingRow<'_> {
             );
             let builder = UiBuilder::new().max_rect(button).id_salt(id.with("revert"));
             let name = format!("Revert {title}");
-            if ui.scope_builder(builder, |ui| icon_button(ui, Icon::RotateCcw, &name)).inner.clicked() {
+            if self.row.changed
+                && ui.scope_builder(builder, |ui| icon_button(ui, Icon::RotateCcw, &name)).inner.clicked()
+            {
                 action = Some(RowAction::Revert);
             }
         } else if !self.place.is_empty() {
@@ -117,14 +129,14 @@ impl SettingRow<'_> {
 
     fn explain(&self, hover: egui::Response, focused: bool) {
         let s = self.setting;
-        let plain = guide::plain(&s.key).unwrap_or("");
-        let body = match (plain, s.tip.as_str()) {
+        let plain = guide::plain(s.key).unwrap_or("");
+        let body = match (plain, s.tip) {
             ("", tip) => tip,
             (plain, _) => plain,
         };
         let mut facts = Vec::new();
-        let unit = if s.unit.contains('%') { "" } else { s.unit.as_str() };
-        match (s.min, s.max) {
+        let unit = if s.unit.contains('%') { "" } else { s.unit };
+        match (s.def().min, s.def().max) {
             (Some(min), Some(max)) if max < 1e5 => facts.push(("Range", format!("{min} to {max} {unit}"))),
             (Some(min), _) => facts.push(("At least", format!("{min} {unit}"))),
             _ => {}
@@ -133,7 +145,7 @@ impl SettingRow<'_> {
         if s.kind != ValueKind::Block {
             facts.push((base, s.display(&self.row.base)));
         }
-        facts.push(("In files", s.key.clone()));
+        facts.push(("In files", s.key.to_owned()));
         let explanation = Explanation { title: &s.title, body, facts: &facts, shortcut: "" };
         if focused {
             hover.show_tooltip_ui(|ui| {
@@ -147,9 +159,16 @@ impl SettingRow<'_> {
     fn editor(&self, ui: &mut Ui, id: Id) -> (egui::Response, Option<RowAction>) {
         let s = self.setting;
         let value = self.row.value.as_str();
+        if value == text::NIL {
+            let button = ui.add(Button::new("As the printer").min_width(EDITOR));
+            let name = format!("{}: as the printer. Click to set a value for this filament", s.title);
+            button.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
+            let own = button.clicked().then_some(RowAction::Own);
+            return (button, own);
+        }
         match s.kind {
             ValueKind::Bool => {
-                let mut on = settings::is_on(value);
+                let mut on = catalogue::is_on(value);
                 let response = ui.allocate_ui(vec2(40.0, 28.0), |ui| {
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         switch(ui, &mut on, &s.title)
@@ -161,15 +180,14 @@ impl SettingRow<'_> {
                 (response, set)
             }
             ValueKind::Choice => {
-                let items: Vec<SelectItem> =
-                    s.choices.iter().map(|(_, label)| SelectItem::new(label)).collect();
-                let selected = s.choices.iter().position(|(v, _)| v == value).filter(|_| !self.row.mixed);
+                let items: Vec<SelectItem> = s.choices().iter().map(|c| SelectItem::new(c.label)).collect();
+                let selected = s.choices().iter().position(|c| c.value == value).filter(|_| !self.row.mixed);
                 let select = Select::new(&s.title, id.with("select"))
                     .width(EDITOR)
                     .list_width(220.0)
-                    .placeholder("Mixed");
+                    .placeholder(if self.row.mixed { "Mixed" } else { value });
                 let (response, picked) = select.show(ui, &items, selected);
-                (response, picked.map(|i| RowAction::Set(s.choices[i].0.clone())))
+                (response, picked.map(|i| RowAction::Set(s.choices()[i].value.to_owned())))
             }
             ValueKind::Text => {
                 // Commits when the field is left, so that half-typed text never reaches the engine.
@@ -196,13 +214,13 @@ impl SettingRow<'_> {
 
     fn number(&self, ui: &mut Ui, id: Id) -> (egui::Response, Option<RowAction>) {
         let s = self.setting;
-        let mut number = settings::number(&self.row.value).unwrap_or(0.0);
+        let mut number = catalogue::number(&self.row.value).unwrap_or(0.0);
         let mut percent = self.row.value.contains('%');
         let decimals = if s.kind == ValueKind::Integer { 0 } else { 3 };
         let unit = match s.kind {
             ValueKind::Percent => "%",
             ValueKind::NumberOrPercent => s.unit.split(" or").next().unwrap_or(""),
-            _ => &s.unit,
+            _ => s.unit,
         };
         let step = match s.kind {
             ValueKind::Integer | ValueKind::Percent => 1.0,
@@ -214,7 +232,7 @@ impl SettingRow<'_> {
             .unit(unit)
             .step(step)
             .decimals(decimals)
-            .range(s.min.unwrap_or(f64::NEG_INFINITY), s.max.unwrap_or(f64::INFINITY))
+            .range(s.def().min.unwrap_or(f64::NEG_INFINITY), s.def().max.unwrap_or(f64::INFINITY))
             .width(EDITOR);
         if s.kind == ValueKind::NumberOrPercent {
             field = field.percent(&mut percent);

@@ -7,15 +7,18 @@ use std::time::Duration;
 use egui::{Theme, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use glam::Vec3;
+use glam::{DAffine3, DMat3, DVec3};
 use rslicer_app::app::{App, Services};
 use rslicer_app::engine::mock::MockEngine;
-use rslicer_app::engine::{Calibration, PartRole, Shape};
+use rslicer_app::engine::{Calibration, Shape};
 use rslicer_app::printers::{MockPrinters, PrintJob, PrinterApi};
+use rslicer_app::state::catalogue::Scope;
 use rslicer_app::state::command::Command;
 use rslicer_app::state::prefs::{Prefs, ThemeChoice};
 use rslicer_app::state::settings_list::Target;
 use rslicer_app::state::workspace::{Sheet, Tool, Workspace};
+use rslicer_model::PartKind;
+use rslicer_presets::{Catalog, Library};
 use rslicer_render::{ColorMode, Kind};
 
 type Screen = (&'static str, [f32; 2], bool, fn(&mut App));
@@ -27,6 +30,9 @@ const SMALL: [f32; 2] = [880.0, 600.0];
 const SCREENS: &[Screen] = &[
     ("welcome", NORMAL, false, |_| {}),
     ("welcome-dark", NORMAL, true, |_| {}),
+    ("first-run", NORMAL, false, |_| {}),
+    ("first-run-maker", NORMAL, false, |app| app.shell.presets().show_vendor("Bambulab")),
+    ("first-run-printer-dark", NORMAL, true, |app| app.shell.presets().show_model("Bambu Lab X1 Carbon")),
     ("model", LARGE, false, arranged),
     ("model-dark", LARGE, true, arranged),
     ("toolpaths", LARGE, false, toolpaths),
@@ -66,7 +72,11 @@ const SCREENS: &[Screen] = &[
         let w = &mut app.shell.workspace;
         let id = w.document().objects[0].id;
         w.select_object(id, false);
-        w.transform_selection("Move", None, false, |t| t.position = Vec3::new(6.0, 60.0, 12.0));
+        w.transform_selection("Move", None, false, |p| {
+            let to = DVec3::new(6.0, 60.0, 12.0)
+                - p.bounds().min.with_x(p.bounds().center().x).with_y(p.bounds().center().y);
+            DAffine3::from_translation(to) * p.transform
+        });
         w.tool = Tool::Move;
         app.shell.problems_open = true;
     }),
@@ -94,7 +104,19 @@ const SCREENS: &[Screen] = &[
     }),
     ("presets", NORMAL, false, |app| {
         model(app);
+        app.shell.workspace.set_setting(&Target::Filament(0), "nozzle_temperature", Some("215"), None);
+        app.shell.workspace.save_preset(Scope::Filament, 0, Some("My PLA"));
+        app.shell.workspace.notes.clear();
         app.shell.open_sheet(Some(Sheet::Presets));
+        app.shell.presets().scope = Scope::Filament;
+    }),
+    ("presets-printers", NORMAL, false, |app| {
+        app.shell.open_sheet(Some(Sheet::Presets));
+    }),
+    ("invalid", NORMAL, false, |app| {
+        model(app);
+        app.shell.workspace.run(Command::Deselect);
+        app.shell.workspace.set_setting(&Target::Print, "layer_height", Some("0"), None);
     }),
     ("preferences-dark", NORMAL, true, |app| {
         model(app);
@@ -126,7 +148,7 @@ fn model(app: &mut App) {
     w.run(Command::Duplicate);
     w.run(Command::Duplicate);
     let cube = w.document().objects[2].id;
-    w.add_part(cube, PartRole::Modifier, Shape::Sphere);
+    w.add_part(cube, PartKind::Modifier, Shape::Sphere);
     w.run(Command::NewPlate);
     w.run(Command::AddCone);
     w.scale(2.0);
@@ -149,12 +171,14 @@ fn arranged(app: &mut App) {
 }
 
 trait Scale {
-    fn scale(&mut self, factor: f32);
+    fn scale(&mut self, factor: f64);
 }
 
 impl Scale for Workspace {
-    fn scale(&mut self, factor: f32) {
-        self.transform_selection("Scale", None, true, |t| t.scale *= factor);
+    fn scale(&mut self, factor: f64) {
+        self.transform_selection("Scale", None, true, |p| {
+            p.about_center(DMat3::from_diagonal(DVec3::splat(factor)))
+        });
     }
 }
 
@@ -170,7 +194,7 @@ fn seams(app: &mut App, distance: f32) {
     let path = w.result(w.plate()).expect("sliced").sliced.toolpath.clone();
     let layer = path.layer_moves(path.layers().len() / 2);
     let seam = layer.rev().find(|i| path.get(*i).is_some_and(|m| m.0.kind == Kind::Seam)).expect("a seam");
-    let at = path.position(seam).expect("in the path") + w.plate_origin(w.plate()).extend(0.0);
+    let at = path.position(seam).expect("in the path") + w.plate_origin(w.plate());
     let camera = app.shell.viewport().camera();
     (camera.target, camera.distance, camera.yaw, camera.pitch) = (at, distance, 1.0, 0.5);
 }
@@ -189,6 +213,8 @@ fn main() {
     let filter = args.next().unwrap_or_default();
     std::fs::create_dir_all(&dir).expect("create the directory");
     for (name, size, dark, prepare) in SCREENS.iter().filter(|s| s.0.contains(&filter)) {
+        let presets = Path::new(&dir).join("presets").join(name);
+        _ = std::fs::remove_dir_all(&presets);
         let printers = MockPrinters::default();
         if name.starts_with("printers") {
             let job = PrintJob {
@@ -203,8 +229,11 @@ fn main() {
             };
             printers.send(job, &rslicer_app::jobs::JobCtx::detached()).expect("the mock is idle");
         }
-        let prefs =
-            Prefs { theme: if *dark { ThemeChoice::Dark } else { ThemeChoice::Light }, ..Prefs::default() };
+        let prefs = Prefs {
+            theme: if *dark { ThemeChoice::Dark } else { ThemeChoice::Light },
+            printer: if name.starts_with("first") { "" } else { "Bambu Lab X1 Carbon 0.4 nozzle" }.into(),
+            ..Prefs::default()
+        };
         let mut harness = Harness::builder()
             .with_size(vec2(size[0], size[1]))
             .with_pixels_per_point(2.0)
@@ -213,7 +242,11 @@ fn main() {
             .with_max_steps(64)
             .wgpu()
             .build_eframe(|cc| {
-                let services = Services { engine: Arc::new(MockEngine), printers: Arc::new(printers) };
+                let services = Services {
+                    engine: Arc::new(MockEngine),
+                    catalog: Catalog::open(Library::embedded(), &presets).0,
+                    printers: Arc::new(printers),
+                };
                 let mut app = App::new(cc, services, prefs, None).expect("the app starts");
                 // As the window has on macOS, where the menu bar holds the menus.
                 app.shell.menu_button = false;

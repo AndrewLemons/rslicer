@@ -15,12 +15,12 @@ pub struct GpuMesh {
 
 impl GpuMesh {
     /// Safe to call from a worker thread.
-    pub fn new(device: &wgpu::Device, vertices: &[[f32; 3]], triangles: &[[u32; 3]]) -> Self {
+    pub fn new(device: &wgpu::Device, vertices: &[Vec3], triangles: &[[u32; 3]]) -> Self {
         Self {
             vertices: filled(device, "mesh vertices", bytemuck::cast_slice(vertices)),
             indices: filled(device, "mesh indices", bytemuck::cast_slice(triangles)),
             count: triangles.len() as u32 * 3,
-            bounds: Aabb::from_points(vertices.iter().map(|&v| v.into())),
+            bounds: Aabb::from_points(vertices.iter().copied()),
         }
     }
 

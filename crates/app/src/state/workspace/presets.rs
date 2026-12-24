@@ -1,0 +1,659 @@
+//! Choosing, changing and keeping presets.
+
+use std::collections::BTreeSet;
+
+use rslicer_config::{Lookup, OptionId, keys};
+use rslicer_presets::{
+    BundleError, Enabled, Entry, Kind, Model, OrcaSettings, Origin, PackError, Preset, Replaced, SaveAs,
+    Slot, StoreError, SystemPreset,
+};
+
+use super::*;
+use crate::state::prefs::LastUsed;
+
+/// A preset to choose from a list.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Offer {
+    pub name: String,
+    /// The name without what all in the list have in common.
+    pub label: String,
+    pub detail: String,
+    /// Offers of a group are next to each other.
+    pub group: String,
+    /// The user made it, so it can be renamed and deleted.
+    pub own: bool,
+}
+
+/// What goes with the printer.
+#[derive(Default, PartialEq, Debug)]
+pub struct Offers {
+    pub printers: Vec<Offer>,
+    pub processes: Vec<Offer>,
+    pub filaments: Vec<Offer>,
+}
+
+#[derive(Default)]
+pub(super) struct Cached {
+    /// The printer and process the offers are for.
+    of: Option<[Arc<Preset>; 2]>,
+    offers: Arc<Offers>,
+}
+
+/// A preset could not be stored or read.
+#[derive(Debug, thiserror::Error)]
+pub enum PresetError {
+    #[error(transparent)]
+    Library(#[from] PackError),
+    #[error(transparent)]
+    Store(#[from] StoreError),
+    #[error(transparent)]
+    Bundle(#[from] BundleError),
+    #[error("Could not read {}: {source}", path.display())]
+    Read { path: PathBuf, source: std::io::Error },
+    #[error("There is no preset called “{0}”")]
+    Unknown(String),
+}
+
+/// An empty project with what was used last.
+pub(super) fn fresh(catalog: &Catalog, prefs: &Prefs) -> Result<Project, EngineError> {
+    let unreadable = |e: PackError| EngineError::Other(format!("The preset library is damaged: {e}"));
+    let used = prefs.last_used.get(&prefs.printer).cloned().unwrap_or_default();
+    let mut project = DynamicConfig::default();
+    project.set(keys::FILAMENT_COLOUR, used.filaments.iter().map(|(_, c)| Arc::from(c.as_str())).collect());
+    let last = rslicer_presets::LastUsed {
+        printer: prefs.printer.clone(),
+        process: used.process,
+        filaments: used.filaments.into_iter().map(|(name, _)| name).collect(),
+        project,
+    };
+    if !last.filaments.is_empty()
+        && let Some(selection) = catalog.restore(&last).map_err(unreadable)?
+    {
+        return Ok(Project::new(selection));
+    }
+    let printer = match catalog.find(Kind::Printer, &last.printer) {
+        Some(entry) => entry.preset().map_err(unreadable)?,
+        None => Arc::new(Preset::default(Kind::Printer)),
+    };
+    let mut project = Project::new(catalog.start(printer).map_err(unreadable)?);
+    project.set_color(0, crate::state::project::FILAMENT_COLORS[0]);
+    Ok(project)
+}
+
+impl Offers {
+    fn new(catalog: &Catalog, presets: &rslicer_presets::Selection) -> Self {
+        let fit = catalog.fit(&presets.printer);
+        let library = catalog.library();
+        let vendor =
+            presets.printer.preset.system(library).map_or(String::new(), |p| squeezed(p.vendor().name()));
+        let group = |entry: &Entry, brand: &str| match entry.origin() {
+            Origin::User => "Yours".to_owned(),
+            Origin::Bundle(id) => id.to_string(),
+            Origin::Project => "In this project".to_owned(),
+            _ => brand.to_owned(),
+        };
+        let offer = |entry: Entry, label: &str, detail: String, brand: &str| Offer {
+            name: entry.name().to_owned(),
+            label: label.to_owned(),
+            detail,
+            group: group(&entry, brand),
+            own: matches!(entry.origin(), Origin::User),
+        };
+        let mut printers: Vec<_> = catalog
+            .presets(Kind::Printer)
+            .into_iter()
+            .map(|entry| offer(entry, entry.name().trim_end_matches(" nozzle"), String::new(), ""))
+            .collect();
+        // The one in use is on the list even if the user took it off or it came with a project.
+        let current = &presets.printer.preset;
+        if current.origin != Origin::Default && !printers.iter().any(|p| *p.name == *current.name) {
+            let label = current.name.trim_end_matches(" nozzle").to_owned();
+            let (name, group) = (current.name.to_string(), String::new());
+            printers.push(Offer { name, label, detail: String::new(), group, own: false });
+        }
+        let mut processes: Vec<_> = fit
+            .processes()
+            .into_iter()
+            .map(|entry| offer(entry, entry.alias(), String::new(), "Built in"))
+            .collect();
+        let mut filaments: Vec<_> = fit
+            .filaments(Some(&presets.process))
+            .into_iter()
+            .map(|entry| {
+                let brand = match entry {
+                    Entry::System(preset) => preset.brand(),
+                    Entry::Own(_) => "",
+                };
+                offer(entry, entry.alias(), entry.material().to_string(), brand)
+            })
+            .collect();
+        // The user's own first, then the maker of the printer, then generic ones, then all others.
+        let rank = |offer: &Offer| match offer.group.as_str() {
+            "Yours" => 0,
+            "In this project" => 1,
+            brand if !brand.is_empty() && vendor.starts_with(&squeezed(brand)) => 2,
+            "Generic" => 3,
+            _ => 4,
+        };
+        for list in [&mut printers, &mut processes, &mut filaments] {
+            list.sort_by(|a, b| {
+                (rank(a), &a.group).cmp(&(rank(b), &b.group)).then_with(|| natural(&a.label, &b.label))
+            });
+        }
+        Self { printers, processes, filaments }
+    }
+}
+
+/// A name of a maker without what its spellings differ in.
+fn squeezed(name: &str) -> String {
+    name.chars().filter(|c| c.is_alphanumeric()).flat_map(char::to_lowercase).collect()
+}
+
+/// Orders by name, but 0.4 before 0.16 only if it is less.
+fn natural(a: &str, b: &str) -> std::cmp::Ordering {
+    let number = |s: &str| {
+        let end = s.find(|c: char| !c.is_ascii_digit() && c != '.').unwrap_or(s.len());
+        s[..end].parse::<f64>().ok()
+    };
+    match (number(a), number(b)) {
+        (Some(x), Some(y)) if x != y => x.total_cmp(&y),
+        _ => a.cmp(b),
+    }
+}
+
+/// Carries changes over to another preset, except lists for other nozzles.
+fn carry_over(old: &Choice, new: &mut Choice) {
+    for (id, value) in old.edits.iter() {
+        let length =
+            |choice: &Choice| choice.preset.config.value(id).and_then(rslicer_config::Value::list_len);
+        if length(old) == length(new) {
+            // Fails only for options the preset does not have, and both are of one kind.
+            _ = new.set(id, value.clone());
+        }
+    }
+}
+
+impl Workspace {
+    /// The presets that can be chosen now.
+    pub fn offers(&mut self) -> Arc<Offers> {
+        let presets = self.presets();
+        let of = [&presets.printer, &presets.process].map(|choice| choice.preset.clone());
+        let known = self
+            .offers
+            .of
+            .as_ref()
+            .is_some_and(|known| known.iter().zip(&of).all(|(a, b)| Arc::ptr_eq(a, b)));
+        if !known {
+            let offers = Arc::new(Offers::new(&self.catalog, presets));
+            self.offers = Cached { of: Some(of), offers };
+        }
+        self.offers.offers.clone()
+    }
+
+    /// Every filament that fits, listed or not.
+    pub fn all_filaments(&mut self) -> Vec<Offer> {
+        let mut limited = self.catalog.enabled.take();
+        if let Some(limited) = &limited {
+            self.catalog.enabled = Some(Enabled { filaments: BTreeSet::new(), ..limited.clone() });
+        }
+        let filaments = Offers::new(&self.catalog, self.presets()).filaments;
+        self.catalog.enabled = limited.take();
+        filaments
+    }
+
+    /// The model name of the printer in use.
+    pub fn printer_model(&self) -> String {
+        self.presets().printer.get(keys::PRINTER_MODEL).map(|m| m.to_string()).unwrap_or_default()
+    }
+
+    fn load_preset(&self, kind: Kind, name: &str) -> Result<Arc<Preset>, PresetError> {
+        let entry = self.catalog.find(kind, name).ok_or_else(|| PresetError::Unknown(name.into()))?;
+        Ok(entry.preset()?)
+    }
+
+    /// The user has not said which printer they have.
+    pub fn needs_printer(&self) -> bool {
+        self.presets().printer.preset.origin == Origin::Default
+    }
+
+    pub fn choose_printer(&mut self, name: &str) {
+        if let Err(error) = self.switch_printer(name) {
+            self.fail(error.to_string());
+        }
+    }
+
+    fn switch_printer(&mut self, name: &str) -> Result<(), PresetError> {
+        let printer = self.load_preset(Kind::Printer, name)?;
+        let was_empty = self.needs_printer();
+        let mut presets = self.presets().clone();
+        let dropped = presets.printer.edits.len();
+        if was_empty || self.document().objects.is_empty() {
+            // Nothing depends on the old presets, so what suits the printer best is better than what is most similar.
+            let prefs = Prefs { printer: name.into(), ..self.prefs.clone() };
+            if let Ok(project) = fresh(&self.catalog, &prefs) {
+                presets = project.presets;
+            }
+        }
+        presets.set_printer(printer);
+        let replaced = self.catalog.adapt(&mut presets)?;
+        for Replaced { slot, old } in &replaced {
+            match slot {
+                Slot::Process => carry_over(old, &mut presets.process),
+                Slot::Filament(i) => carry_over(old, &mut presets.filaments[*i]),
+            }
+        }
+        self.set_presets("Change printer", presets);
+        self.requests.push(Request::Frame(self.plate_bounds(self.plate)));
+        let what: Vec<String> = replaced
+            .iter()
+            .map(|r| match r.slot {
+                Slot::Process => "quality".to_owned(),
+                Slot::Filament(i) if replaced.len() > 2 => format!("filament {}", i + 1),
+                Slot::Filament(_) => "filament".to_owned(),
+            })
+            .collect();
+        if dropped > 0 {
+            let text = format!("Your {} of the old printer do not apply", counted(dropped, "change"));
+            self.note(NoteKind::Info, text, Some(NoteAction::Undo));
+        } else if !what.is_empty() && !was_empty && !self.document().objects.is_empty() {
+            let text = format!("Switched {} to match the printer", what.join(" and "));
+            self.note(NoteKind::Info, text, Some(NoteAction::Undo));
+        }
+        Ok(())
+    }
+
+    pub fn choose_quality(&mut self, name: &str) {
+        let result = self.load_preset(Kind::Process, name).and_then(|preset| {
+            let mut presets = self.presets().clone();
+            let old = std::mem::replace(&mut presets.process, preset.into());
+            carry_over(&old, &mut presets.process);
+            // Some filaments are made for certain qualities only.
+            self.catalog.adapt(&mut presets)?;
+            self.set_presets("Change quality", presets);
+            Ok(())
+        });
+        match result {
+            Ok(()) => self.kept(Scope::Print, 0),
+            Err(error) => self.fail(error.to_string()),
+        }
+    }
+
+    pub fn choose_filament(&mut self, slot: usize, name: &str) {
+        match self.load_preset(Kind::Filament, name) {
+            Ok(preset) => {
+                let mut presets = self.presets().clone();
+                let Some(filament) = presets.filaments.get_mut(slot) else { return };
+                let old = std::mem::replace(filament, preset.into());
+                carry_over(&old, filament);
+                self.set_presets("Change filament", presets);
+                self.kept(Scope::Filament, slot);
+            }
+            Err(error) => self.fail(error.to_string()),
+        }
+    }
+
+    fn set_presets(&mut self, label: &str, presets: rslicer_presets::Selection) {
+        self.edit_project(label, None, |project| {
+            project.presets = presets;
+            project.sync();
+        });
+        self.remember();
+    }
+
+    /// Keeps what is chosen as the start of the next project.
+    fn remember(&mut self) {
+        let presets = self.presets();
+        if presets.printer.preset.origin == Origin::Default {
+            return;
+        }
+        let colors = presets.project.get_or_default(keys::FILAMENT_COLOUR);
+        let filament = |(i, choice): (usize, &Choice)| {
+            (choice.preset.name.to_string(), colors.get(i).map(|c| c.to_string()).unwrap_or_default())
+        };
+        let printer = presets.printer.preset.name.to_string();
+        let used = LastUsed {
+            process: presets.process.preset.name.to_string(),
+            filaments: presets.filaments.iter().enumerate().map(filament).collect(),
+        };
+        self.prefs.last_used.insert(printer.clone(), used);
+        self.prefs.printer = printer;
+    }
+
+    /// Tells the user that their changes survived a change of preset, and offers to drop them.
+    fn kept(&mut self, scope: Scope, slot: usize) {
+        let presets = self.presets();
+        let choice = if scope == Scope::Print { &presets.process } else { &presets.filaments[slot] };
+        let count = choice.edits.len();
+        if count > 0 {
+            let text = format!("Kept your {}", counted(count, "changed setting"));
+            self.note(NoteKind::Info, text, Some(NoteAction::DiscardChanges(scope, slot)));
+        }
+    }
+
+    // ---- Settings ----
+
+    /// Changes a setting, or reverts it. Text that is no value of the setting is refused.
+    pub fn set_setting(&mut self, target: &Target, key: &str, value: Option<&str>, tag: Option<u64>) {
+        let Some(id) = OptionId::from_key(key) else { return };
+        let title = self.catalogue.find(id).map_or(key, |s| s.title.as_str()).to_owned();
+        let label = match value {
+            Some(_) => format!("Change {}", lower_first(&title)),
+            None => format!("Revert {}", lower_first(&title)),
+        };
+        let mut changed = Project::clone(self.project());
+        if !settings_list::write(&mut changed, target, id, value, self.variant) {
+            return self.fail(format!(
+                "“{}” is not a value for {}",
+                value.unwrap_or(""),
+                lower_first(&title)
+            ));
+        }
+        self.edit_project(&label, tag, |project| {
+            *project = changed;
+            project.sync();
+        });
+    }
+
+    /// Reverts everything the target changes.
+    pub fn revert_all(&mut self, target: &Target) {
+        self.revert_target("Revert settings", target);
+        self.note(NoteKind::Info, "Settings reverted", Some(NoteAction::Undo));
+    }
+
+    pub(super) fn revert_target(&mut self, label: &str, target: &Target) {
+        let listed = |id: OptionId| catalogue::catalogue().find(id).is_none();
+        self.edit_project(label, None, |project| {
+            let presets = &mut project.presets;
+            match target {
+                // What the panel does not list, such as the filament, is no setting to the user.
+                Target::Objects(ids) => ids.iter().for_each(|id| {
+                    if let Some(object) = project.document.object_mut(*id) {
+                        object.settings.retain(|id, _| listed(id));
+                    }
+                }),
+                Target::Part(id) => {
+                    if let Some(part) = project.document.part_mut(*id) {
+                        part.settings.retain(|id, _| listed(id));
+                    }
+                }
+                Target::Print => presets.process.edits = DynamicConfig::default(),
+                Target::Printer => presets.printer.edits = DynamicConfig::default(),
+                Target::Filament(slot) => {
+                    if let Some(filament) = presets.filaments.get_mut(*slot) {
+                        filament.edits = DynamicConfig::default();
+                    }
+                }
+            }
+            project.sync();
+        });
+    }
+
+    // ---- Filaments ----
+
+    pub fn add_filament(&mut self) {
+        let Some(last) = self.presets().filaments.last().map(|f| f.preset.clone()) else { return };
+        self.edit_project("Add filament", None, |project| project.add_filament(last.into()));
+        self.remember();
+    }
+
+    pub fn remove_filament(&mut self, slot: usize) {
+        if self.presets().filaments.len() < 2 {
+            return;
+        }
+        self.edit_project("Remove filament", None, |project| project.remove_filament(slot));
+        self.remember();
+        self.note(NoteKind::Info, format!("Removed filament {}", slot + 1), Some(NoteAction::Undo));
+    }
+
+    pub fn set_color(&mut self, slot: usize, color: [u8; 3], tag: Option<u64>) {
+        self.edit_project("Change colour", tag, |project| project.set_color(slot, color));
+        self.remember();
+    }
+
+    // ---- Keeping presets ----
+
+    fn choice(&self, scope: Scope, slot: usize) -> Option<&Choice> {
+        let presets = self.presets();
+        match scope {
+            Scope::Print => Some(&presets.process),
+            Scope::Filament => presets.filaments.get(slot),
+            Scope::Printer => Some(&presets.printer),
+        }
+    }
+
+    pub fn preset_name(&self, scope: Scope, slot: usize) -> String {
+        self.choice(scope, slot).map(|c| c.preset.name.to_string()).unwrap_or_default()
+    }
+
+    /// Whether the changes can go into the preset itself.
+    pub fn can_save_preset(&self, scope: Scope, slot: usize) -> bool {
+        self.choice(scope, slot).is_some_and(|c| c.is_modified() && self.catalog.can_save(&c.preset))
+    }
+
+    /// Whether the user has a preset of this name, which saving under it would replace.
+    pub fn has_own_preset(&self, scope: Scope, name: &str) -> bool {
+        self.catalog
+            .own(scope.kind())
+            .any(|p| *p.preset.name == *name.trim() && p.preset.origin == Origin::User)
+    }
+
+    /// Stores the changes in the preset, or with a name in a new one.
+    pub fn save_preset(&mut self, scope: Scope, slot: usize, name: Option<&str>) {
+        let Some(choice) = self.choice(scope, slot).cloned() else { return };
+        let result = match name.map(str::trim) {
+            Some(name) => {
+                let replace = self.has_own_preset(scope, name);
+                self.catalog.save_as(&choice, SaveAs { name, in_project: false, detach: false, replace })
+            }
+            None => self.catalog.save(&choice),
+        };
+        let saved = match result {
+            Ok(saved) => saved,
+            Err(error) => return self.fail(error.to_string()),
+        };
+        let name = saved.preset.name.clone();
+        let mut presets = self.presets().clone();
+        match scope {
+            Scope::Print => presets.process = saved,
+            Scope::Printer => presets.printer = saved,
+            Scope::Filament => presets.filaments[slot] = saved,
+        }
+        self.catalog_changed(&mut presets);
+        self.set_presets("Save preset", presets);
+        self.note(NoteKind::Success, format!("Saved preset “{name}”"), None);
+    }
+
+    fn catalog_changed(&mut self, presets: &mut rslicer_presets::Selection) {
+        self.catalog.refresh(presets);
+        self.offers = Cached::default();
+    }
+
+    /// Applies a change to the stored presets, and what follows to the project.
+    fn change_catalog<R>(
+        &mut self,
+        label: &str,
+        change: impl FnOnce(&mut Catalog) -> Result<R, StoreError>,
+    ) -> Option<R> {
+        match change(&mut self.catalog) {
+            Ok(result) => {
+                let mut presets = self.presets().clone();
+                self.catalog_changed(&mut presets);
+                self.set_presets(label, presets);
+                Some(result)
+            }
+            Err(error) => {
+                self.fail(error.to_string());
+                None
+            }
+        }
+    }
+
+    pub fn delete_preset(&mut self, scope: Scope, name: &str) {
+        if self.change_catalog("Delete preset", |c| c.delete(scope.kind(), name)).is_some() {
+            self.note(NoteKind::Info, format!("Deleted preset “{name}”"), None);
+        }
+    }
+
+    pub fn rename_preset(&mut self, scope: Scope, old: &str, new: &str) {
+        let new = new.trim();
+        if !new.is_empty() && new != old {
+            if self.change_catalog("Rename preset", |c| c.rename(scope.kind(), old, new)).is_none() {
+                return;
+            }
+            let Ok(renamed) = self.load_preset(scope.kind(), new) else { return };
+            self.history.amend(|project| {
+                let presets = &mut project.presets;
+                let used = match scope {
+                    Scope::Print => std::slice::from_mut(&mut presets.process),
+                    Scope::Printer => std::slice::from_mut(&mut presets.printer),
+                    Scope::Filament => presets.filaments.as_mut_slice(),
+                };
+                for choice in used.iter_mut().filter(|c| *c.preset.name == *old) {
+                    choice.preset = renamed.clone();
+                }
+                project.sync();
+            });
+            self.refresh();
+            self.offers = Cached::default();
+            self.remember();
+        }
+    }
+
+    /// Makes a preset independent of the one it is based on.
+    pub fn detach_preset(&mut self, scope: Scope, name: &str) {
+        if self.change_catalog("Detach preset", |c| c.detach(scope.kind(), name)).is_some() {
+            self.note(NoteKind::Success, format!("“{name}” no longer follows another preset"), None);
+        }
+    }
+
+    pub fn export_preset(&mut self, scope: Scope, slot: usize, path: &Path) {
+        let Some(choice) = self.choice(scope, slot) else { return };
+        let text = self.catalog.export(&choice.preset);
+        match std::fs::write(path, text) {
+            Ok(()) => {
+                let text = format!("Exported {}", file_name(path));
+                self.note(NoteKind::Success, text, Some(NoteAction::Reveal(path.into())));
+            }
+            Err(source) => self.fail(EngineError::Write { path: path.into(), source }.to_string()),
+        }
+    }
+
+    /// Reads a preset file or a bundle. Presets the user has under the same name stay.
+    pub fn import_presets(&mut self, path: &Path) {
+        match self.catalog.import(path, |_, _| false) {
+            Ok(imported) => self.imported(&imported, &file_name(path)),
+            Err(error) => self.fail(error.to_string()),
+        }
+    }
+
+    fn imported(&mut self, imported: &rslicer_presets::Imported, from: &str) {
+        for warning in &imported.warnings {
+            tracing::warn!(file = %warning.file.display(), issue = %warning.issue, "importing presets");
+        }
+        let mut presets = self.presets().clone();
+        self.catalog_changed(&mut presets);
+        let count = counted(imported.presets.len(), "preset");
+        match imported.warnings.len() {
+            0 => self.note(NoteKind::Success, format!("Imported {count} from {from}"), None),
+            left => {
+                let first = &imported.warnings[0];
+                let text = format!(
+                    "Imported {count} from {from}, but not {left}. {}: {}",
+                    file_name(&first.file),
+                    first.issue
+                );
+                self.note(NoteKind::Error, text, None);
+            }
+        }
+    }
+
+    /// Takes over the printers and presets of an Orca or Bambu Studio installation. Only on the user's request: the folder
+    /// is theirs. Passwords of printers are not read.
+    pub fn import_installation(&mut self, folder: &Path) {
+        let read = |source| PresetError::Read { path: folder.into(), source };
+        let result = OrcaSettings::read(folder)
+            .map_err(read)
+            .and_then(|settings| Ok((settings, self.catalog.import_installation(folder)?)));
+        let (settings, imported) = match result {
+            Ok(found) => found,
+            Err(error) => return self.fail(error.to_string()),
+        };
+        let mut enabled = self.prefs.enabled();
+        enabled.printers.extend(settings.enabled.printers);
+        // No choice of filaments means all of them.
+        if !enabled.filaments.is_empty() || self.prefs.printer.is_empty() {
+            enabled.filaments.extend(settings.enabled.filaments);
+        }
+        self.prefs.set_enabled(&enabled);
+        self.catalog.enabled = Some(enabled);
+        for last in settings.last_used {
+            let colors = last.project.get_or_default(keys::FILAMENT_COLOUR);
+            let color = |i: usize| colors.get(i).map(|c| c.to_string()).unwrap_or_default();
+            let filaments = last.filaments.into_iter().enumerate().map(|(i, name)| (name, color(i)));
+            let used = LastUsed { process: last.process, filaments: filaments.collect() };
+            self.prefs.last_used.entry(last.printer).or_insert(used);
+        }
+        self.imported(&imported, &file_name(folder));
+        if self.needs_printer() && self.catalog.find(Kind::Printer, &settings.printer).is_some() {
+            self.choose_printer(&settings.printer);
+        }
+    }
+
+    // ---- The user's printers ----
+
+    /// Puts a printer on the list and uses it.
+    pub fn add_printer(&mut self, model: Model<'static>, nozzle: &str) {
+        let Some(preset) = model.printers().find(|p| p.variant() == nozzle) else { return };
+        match self.enable(preset) {
+            Ok(()) => self.choose_printer(preset.name()),
+            Err(error) => self.fail(error.to_string()),
+        }
+    }
+
+    fn enable(&mut self, preset: SystemPreset<'static>) -> Result<(), PackError> {
+        self.catalog.enable_printer(preset)?;
+        if let Some(enabled) = &self.catalog.enabled {
+            self.prefs.set_enabled(enabled);
+        }
+        self.offers = Cached::default();
+        Ok(())
+    }
+
+    /// Takes a printer off the list. The one in use stays.
+    pub fn remove_printer(&mut self, name: &str) {
+        let Some(preset) = self.catalog.library().find(Kind::Printer, name) else { return };
+        let Some(model) = preset.model().filter(|_| *self.presets().printer.preset.name != *name) else {
+            return;
+        };
+        self.prefs.printers.retain(|p| p.model != model.name() || p.nozzle != preset.variant());
+        self.catalog.enabled = Some(self.prefs.enabled());
+        self.offers = Cached::default();
+    }
+
+    /// Whether to list a filament.
+    pub fn offer_filament(&mut self, name: &str, on: bool) {
+        if self.prefs.filaments.is_empty() {
+            // All are on offer; leaving one out means naming the others.
+            let all: BTreeSet<String> = self.offers().filaments.iter().map(|f| f.name.clone()).collect();
+            self.prefs.filaments = all;
+        }
+        if on {
+            self.prefs.filaments.insert(name.into());
+        } else {
+            self.prefs.filaments.remove(name);
+        }
+        self.catalog.enabled = Some(self.prefs.enabled());
+        self.offers = Cached::default();
+    }
+}
+
+fn lower_first(text: &str) -> String {
+    let mut chars = text.chars();
+    match chars.next() {
+        // "X-Y hole compensation" and "G-code" keep their capital.
+        Some(c) if chars.clone().next().is_some_and(char::is_lowercase) => {
+            c.to_lowercase().chain(chars).collect()
+        }
+        _ => text.to_owned(),
+    }
+}

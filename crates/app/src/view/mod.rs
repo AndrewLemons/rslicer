@@ -2,10 +2,12 @@
 
 mod bottom;
 pub mod gpu;
+mod images;
 mod keys;
 mod left;
 pub mod menus;
 mod palette;
+mod presets;
 mod right;
 mod setting_row;
 mod sheets;
@@ -23,6 +25,7 @@ use rslicer_ui::{
 };
 
 use crate::printers::PrinterApi;
+use crate::state::catalogue::Scope;
 use crate::state::command::Command;
 use crate::state::prefs::Motion;
 use crate::state::workspace::{Note, NoteAction, NoteKind, Pending, Request, Sheet, Workspace};
@@ -37,6 +40,10 @@ pub enum SystemRequest {
     Import,
     SaveProject,
     SaveGcode,
+    ExportPreset(Scope, usize),
+    ImportPresets,
+    /// Takes over an installation: one in its usual place, or one the user points at.
+    ImportInstallation(Option<&'static str>),
     Quit,
 }
 
@@ -91,6 +98,11 @@ impl Shell {
             narrow: false,
         };
         shell.settings.filter.level = shell.workspace.prefs.level;
+        // Without a printer nothing else makes sense.
+        if shell.workspace.needs_printer() {
+            shell.sheet = Some(Sheet::Presets);
+            shell.workspace.prefs.right_open = true;
+        }
         shell
     }
 
@@ -100,13 +112,17 @@ impl Shell {
 
     pub fn open_sheet(&mut self, sheet: Option<Sheet>) {
         self.sheet = sheet;
-        self.sheets.reveal = true;
         self.workspace.prefs.right_open |= sheet.is_some();
     }
 
     pub fn open_palette(&mut self, query: &str) {
-        self.palette_items = palette::Items::build(&self.workspace);
+        self.palette_items = palette::Items::build(&mut self.workspace);
         self.palette.open(query);
+    }
+
+    /// The sheet of printers and presets.
+    pub fn presets(&mut self) -> &mut presets::PresetSheet {
+        &mut self.sheets.presets
     }
 
     pub fn find_setting(&mut self, query: &str) {

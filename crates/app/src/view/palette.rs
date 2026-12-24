@@ -1,9 +1,10 @@
 use rslicer_ui::{Icon, PaletteItem};
 
 use super::Shell;
-use crate::engine::Scope;
+use rslicer_model::{ObjectId, PlateId};
+
+use crate::state::catalogue::Scope;
 use crate::state::command::Command;
-use crate::state::document::Id;
 use crate::state::guide;
 use crate::state::settings_list::Target;
 use crate::state::workspace::{Request, Workspace};
@@ -11,9 +12,9 @@ use crate::state::workspace::{Request, Workspace};
 #[derive(Clone, Debug)]
 pub enum Destination {
     Command(Command),
-    Setting(String),
-    Object(Id),
-    Plate(Id),
+    Setting(&'static str),
+    Object(ObjectId),
+    Plate(PlateId),
     Quality(String),
     Filament(String),
 }
@@ -26,7 +27,8 @@ pub struct Items {
 }
 
 impl Items {
-    pub fn build(w: &Workspace) -> Self {
+    pub fn build(w: &mut Workspace) -> Self {
+        let offers = w.offers();
         let mut all = Self::default();
         let mut add = |icon, title: String, detail: String, keywords: String, shortcut: &str, target| {
             all.items.push(PaletteItem { icon, title, detail, keywords, shortcut: shortcut.into() });
@@ -45,7 +47,11 @@ impl Items {
         }
         let document = w.document();
         for object in &document.objects {
-            let plate = object.copies.first().map(|c| document.plate_name(c.plate)).unwrap_or_default();
+            let plate = object
+                .instances
+                .first()
+                .and_then(|c| Some(document.plate_name(c.plate?)))
+                .unwrap_or_default();
             add(Icon::Box, object.name.clone(), plate, "object".into(), "", Destination::Object(object.id));
         }
         for plate in document.plates.iter().filter(|_| document.plates.len() > 1) {
@@ -69,28 +75,28 @@ impl Items {
             };
             let value = setting.display(&editor.row(&target, setting).value);
             let detail = if value.len() > 32 { String::new() } else { value };
-            let everyday = guide::EVERYDAY.iter().filter(|(_, keys)| keys.contains(&setting.key.as_str()));
+            let everyday = guide::EVERYDAY.iter().filter(|(_, keys)| keys.contains(&setting.key));
             let words = everyday.map(|(words, _)| *words).collect::<Vec<_>>().join(" ");
             let keywords = format!("{} {words}", setting.key);
-            add(icon, setting.title.clone(), detail, keywords, "", Destination::Setting(setting.key.clone()));
+            add(icon, setting.title.clone(), detail, keywords, "", Destination::Setting(setting.key));
         }
-        for preset in &w.library.qualities {
-            let title = format!("Use quality {}", preset.name);
+        for preset in &offers.processes {
+            let title = format!("Use quality {}", preset.label);
             add(
                 Icon::Layers2,
                 title,
-                preset.about.clone(),
+                preset.group.clone(),
                 String::new(),
                 "",
                 Destination::Quality(preset.name.clone()),
             );
         }
-        for preset in &w.library.filaments {
-            let title = format!("Use filament {}", preset.name);
+        for preset in &offers.filaments {
+            let title = format!("Use filament {}", preset.label);
             add(
                 Icon::Spool,
                 title,
-                preset.about.clone(),
+                preset.group.clone(),
                 String::new(),
                 "",
                 Destination::Filament(preset.name.clone()),
@@ -117,7 +123,7 @@ impl Shell {
             Destination::Setting(key) => {
                 self.open_sheet(None);
                 self.workspace.prefs.right_open = true;
-                self.settings.reveal(&self.workspace, &key);
+                self.settings.reveal(&self.workspace, key);
             }
         }
     }

@@ -1,39 +1,47 @@
 //! The open project and everything that happens to it. Views read this and call [`Workspace::run`] or a method; they never
 //! change the document themselves.
 
+mod objects;
+mod presets;
+
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use glam::{Mat3, Mat4, Quat, Vec2, Vec3};
+use glam::{DAffine3, DMat3, DQuat, DVec2, DVec3, Vec2, Vec3};
+use rslicer_config::validate::{Reason, validate};
+use rslicer_config::{DynamicConfig, OptionId};
+use rslicer_model::{
+    BuildVolume, Document, History, Instance, InstanceId, Object, ObjectId, PartId, PlateGrid, PlateId, edit,
+};
+use rslicer_presets::{Catalog, Choice};
 use rslicer_render::{Aabb, GizmoDrag, View};
 
+use super::catalogue::{self, Catalogue, Scope, Variant};
 use super::command::{Command, Shortcuts};
-use super::document::{
-    Copy, Document, FILAMENT_COLORS, Filament, Id, LayerEvent, Object, Part, PartRole, Transform,
-};
-use super::history::History;
 use super::prefs::Prefs;
+use super::project::Project;
 use super::settings_list::{self, Editor, Target};
 use crate::engine::{
-    Calibration, Catalogue, EngineApi, EngineError, Fix, Gcode, GcodeError, ImportedObject, Library, Mesh,
-    Preset, PrinterModel, Problem, Scope, Severity, Shape, SliceRequest, Sliced, Values,
+    self, Calibration, EngineApi, EngineError, Fix, Gcode, GcodeError, Problem, Severity, Shape,
+    SliceRequest, Sliced,
 };
 use crate::jobs::{JobKey, Jobs};
 use crate::printers::{PrintJob, PrinterApi, SendError};
 
+pub use objects::{Grab, HELPERS, angles, kind_label};
+pub use presets::{Offer, Offers, PresetError};
+
 /// Plates stand in rows of this many, so adding one never moves the others.
 const COLUMNS: usize = 3;
-/// Space between plates, as a share of their size.
-const PLATE_GAP: f32 = 0.2;
 const AUTO_SLICE_DELAY: Duration = Duration::from_millis(600);
 
 #[derive(Clone, Default, PartialEq, Debug)]
 pub struct Selection {
-    pub copies: BTreeSet<Id>,
+    pub copies: BTreeSet<InstanceId>,
     /// A part of the one selected object.
-    pub part: Option<Id>,
+    pub part: Option<PartId>,
 }
 
 impl Selection {
@@ -123,21 +131,30 @@ pub struct Outcome {
 }
 
 enum Done {
-    Imported(Result<Vec<ImportedObject>, EngineError>, Option<(Id, Vec2)>),
-    Loaded(PathBuf, Result<Document, EngineError>),
+    Imported(Result<Vec<Object>, EngineError>, Option<(PlateId, DVec2)>),
+    Loaded(PathBuf, Result<Project, EngineError>),
     Saved(PathBuf, u64, Result<(), EngineError>),
     Exported(PathBuf, Result<(), EngineError>),
-    Checked(Id, u64, Vec<Problem>),
-    Sliced(Id, u64, Result<Sliced, EngineError>),
-    Arranged(Id, Result<Vec<(Id, Transform)>, EngineError>),
-    Oriented(Result<Vec<(Id, Quat)>, EngineError>),
+    Checked(PlateId, u64, Vec<Problem>),
+    Sliced(PlateId, u64, Result<Sliced, EngineError>),
+    Arranged(PlateId, Result<Vec<(InstanceId, DAffine3)>, EngineError>),
+    Oriented(Result<Vec<(InstanceId, DQuat)>, EngineError>),
     Sent(String, bool, Result<(), SendError>),
+}
+
+/// What follows from the presets, kept until they change.
+struct Derived {
+    /// Of the document's setup.
+    version: u64,
+    config: Arc<DynamicConfig>,
+    volume: Arc<BuildVolume>,
+    invalid: HashMap<OptionId, String>,
 }
 
 pub struct Workspace {
     pub engine: Arc<dyn EngineApi>,
-    pub library: Arc<Library>,
-    pub catalogue: Arc<Catalogue>,
+    pub catalog: Catalog,
+    pub catalogue: &'static Catalogue,
     pub prefs: Prefs,
     pub shortcuts: Shortcuts,
     pub selection: Selection,
@@ -146,17 +163,20 @@ pub struct Workspace {
     pub file: Option<PathBuf>,
     pub notes: Vec<Note>,
     pub requests: Vec<Request>,
-    history: History<Document>,
-    saved: u64,
-    plate: Id,
+    /// Which nozzle's values the settings panel shows where they differ.
+    pub variant: Variant,
+    history: History<Project>,
+    derived: Derived,
+    offers: presets::Cached,
+    plate: PlateId,
     jobs: Jobs<Done>,
-    results: HashMap<Id, Outcome>,
-    problems: HashMap<Id, (u64, Vec<Problem>)>,
+    results: HashMap<PlateId, Outcome>,
+    problems: HashMap<PlateId, (u64, Vec<Problem>)>,
     /// Bounds of every copy on its plate, with what they were computed from.
-    bounds: HashMap<Id, (Arc<Object>, Transform, Aabb)>,
-    fingerprints: (u64, HashMap<Id, u64>),
+    bounds: HashMap<InstanceId, (Arc<Object>, DAffine3, Aabb)>,
+    fingerprints: (u64, HashMap<PlateId, u64>),
     changed_at: Instant,
-    clipboard: Vec<(Arc<Object>, Vec<Transform>)>,
+    clipboard: Vec<(Arc<Object>, Vec<DAffine3>)>,
     pasted: u32,
 }
 
@@ -164,18 +184,16 @@ impl Workspace {
     /// `wake` asks for a redraw and may be called from any thread.
     pub fn new(
         engine: Arc<dyn EngineApi>,
+        mut catalog: Catalog,
         prefs: Prefs,
         wake: impl Fn() + Send + Sync + 'static,
     ) -> Result<Self, EngineError> {
-        let (library, catalogue) = rayon::join(|| engine.library(), || engine.catalogue());
-        let mut library = library?;
-        library.qualities.extend(prefs.qualities.iter().cloned());
-        library.filaments.extend(prefs.filaments.iter().cloned());
-        let document = fresh(&prefs);
-        Ok(Self {
+        catalog.enabled = Some(prefs.enabled());
+        let project = presets::fresh(&catalog, &prefs)?;
+        let mut workspace = Self {
             engine,
-            library: Arc::new(library),
-            catalogue: Arc::new(catalogue?),
+            catalog,
+            catalogue: catalogue::catalogue(),
             shortcuts: Shortcuts::new(prefs.shortcuts.clone()),
             prefs,
             selection: Selection::default(),
@@ -184,9 +202,11 @@ impl Workspace {
             file: None,
             notes: Vec::new(),
             requests: Vec::new(),
-            plate: document.plates[0].id,
-            history: History::new(document),
-            saved: 0,
+            variant: Variant::default(),
+            derived: Derived::of(&project),
+            offers: presets::Cached::default(),
+            plate: project.document.plates[0].id,
+            history: History::new(project),
             jobs: Jobs::new(wake),
             results: HashMap::new(),
             problems: HashMap::new(),
@@ -195,25 +215,36 @@ impl Workspace {
             changed_at: Instant::now(),
             clipboard: Vec::new(),
             pasted: 0,
-        })
+        };
+        workspace.refresh();
+        Ok(workspace)
     }
 
     // ---- Reading ----
 
-    pub fn document(&self) -> &Arc<Document> {
+    pub fn project(&self) -> &Arc<Project> {
         self.history.present()
     }
 
+    pub fn document(&self) -> &Document {
+        &self.history.present().document
+    }
+
+    /// The presets in use, with their edits.
+    pub fn presets(&self) -> &rslicer_presets::Selection {
+        &self.history.present().presets
+    }
+
     pub fn undo_label(&self) -> Option<&str> {
-        self.history.undo_label()
+        self.history.undo_labels().next()
     }
 
     pub fn redo_label(&self) -> Option<&str> {
-        self.history.redo_label()
+        self.history.redo_labels().next()
     }
 
     pub fn is_modified(&self) -> bool {
-        self.saved != self.history.revision()
+        self.history.is_modified()
     }
 
     pub fn name(&self) -> String {
@@ -223,36 +254,66 @@ impl Workspace {
         }
     }
 
-    pub fn plate(&self) -> Id {
+    pub fn plate(&self) -> PlateId {
         self.plate
     }
 
-    pub fn set_plate(&mut self, id: Id) {
+    pub fn set_plate(&mut self, id: PlateId) {
         if self.plate != id && self.document().plate(id).is_some() {
             self.plate = id;
             self.selection = Selection::default();
         }
     }
 
-    pub fn printer(&self) -> Option<&PrinterModel> {
-        self.library.printer(&self.document().printer.model)
+    pub fn volume(&self) -> &BuildVolume {
+        &self.derived.volume
     }
 
-    /// Width, depth and height of the plate; a common size if the printer is unknown.
-    pub fn bed(&self) -> Vec3 {
-        self.printer().map_or(Vec3::new(220.0, 220.0, 250.0), |p| p.bed.into())
+    /// Every setting, from all presets together.
+    pub fn config(&self) -> &Arc<DynamicConfig> {
+        &self.derived.config
     }
 
-    /// Where the front left corner of a plate is in the viewport's world.
-    pub fn plate_origin(&self, plate: Id) -> Vec2 {
-        let index = self.document().plate_index(plate);
-        let step = self.bed().truncate() * (1.0 + PLATE_GAP);
-        Vec2::new((index % COLUMNS) as f32, -((index / COLUMNS) as f32)) * step
+    /// Why the value of a setting cannot be used, if so.
+    pub fn invalid(&self, id: OptionId) -> Option<&str> {
+        self.derived.invalid.get(&id).map(String::as_str)
+    }
+
+    /// The printable space, in the coordinates of a plate. Their origin is not always a corner.
+    pub fn bed(&self) -> Aabb {
+        let bounds = self.volume().bounds();
+        Aabb::new(bounds.min.as_vec3(), bounds.max.as_vec3())
+    }
+
+    fn grid(&self) -> PlateGrid {
+        PlateGrid { bed: self.volume().size(), columns: COLUMNS }
+    }
+
+    /// Where the origin of a plate is in the viewport's world.
+    pub fn plate_origin(&self, plate: PlateId) -> Vec3 {
+        let index = self.document().plates.index_of(plate).unwrap_or(0);
+        self.grid().origin(index).as_vec3()
+    }
+
+    /// The plate under a point of the world, and the point on it.
+    pub fn plate_under(&self, at: Vec2) -> Option<(PlateId, DVec2)> {
+        let outline = self.volume().outline.bounds();
+        self.document().plates.iter().find_map(|plate| {
+            let on_it = at.as_dvec2() - self.plate_origin(plate.id).truncate().as_dvec2();
+            outline.contains(on_it).then_some((plate.id, on_it))
+        })
+    }
+
+    /// From an object to the viewport's world.
+    pub fn placement(&self, copy: &Instance) -> DAffine3 {
+        // Parked copies are placed relative to the first plate.
+        let origin = copy.plate.map_or(Vec3::ZERO, |plate| self.plate_origin(plate));
+        DAffine3::from_translation(origin.as_dvec3()) * copy.transform
     }
 
     /// Bounds of a copy in the viewport's world.
-    pub fn world_bounds(&self, copy: &Copy) -> Aabb {
-        let offset = self.plate_origin(copy.plate).extend(0.0);
+    pub fn world_bounds(&self, copy: &Instance) -> Aabb {
+        let offset = copy.plate.map_or(Vec3::ZERO, |plate| self.plate_origin(plate));
         match self.bounds.get(&copy.id) {
             Some((_, _, b)) if !b.is_empty() => Aabb::new(b.min + offset, b.max + offset),
             _ => Aabb::EMPTY,
@@ -261,30 +322,40 @@ impl Workspace {
 
     pub fn selection_bounds(&self) -> Aabb {
         let document = self.document();
-        self.selected().fold(Aabb::EMPTY, |b, id| match document.copy(id) {
+        if let Some((_, part, copy)) = self.selected_part() {
+            return boxed(part.mesh.extent(&(self.placement(copy) * part.transform)));
+        }
+        self.selected().fold(Aabb::EMPTY, |b, id| match document.instance(id) {
             Some((_, copy)) => b.union(self.world_bounds(copy)),
             None => b,
         })
     }
 
-    pub fn plate_bounds(&self, plate: Id) -> Aabb {
-        let origin = self.plate_origin(plate).extend(0.0);
-        Aabb::new(origin, origin + self.bed().truncate().extend(0.0))
+    /// The selected part, with its object and the copy that shows where it is.
+    pub fn selected_part(&self) -> Option<(&Arc<Object>, &Arc<rslicer_model::Part>, &Arc<Instance>)> {
+        let (object, part) = self.document().part(self.selection.part?)?;
+        let here = object.instances.iter().find(|c| c.plate == Some(self.plate));
+        Some((object, part, here.or(object.instances.first())?))
+    }
+
+    pub fn plate_bounds(&self, plate: PlateId) -> Aabb {
+        let (origin, bed) = (self.plate_origin(plate), self.bed());
+        Aabb::new(origin + bed.min, origin + bed.max.with_z(bed.min.z))
     }
 
     /// The plate and everything on it.
-    pub fn filled_bounds(&self, plate: Id) -> Aabb {
+    pub fn filled_bounds(&self, plate: PlateId) -> Aabb {
         let things = self.document().on_plate(plate).map(|(_, copy)| self.world_bounds(copy));
         things.fold(self.plate_bounds(plate), Aabb::union)
     }
 
-    pub fn selected(&self) -> impl Iterator<Item = Id> + '_ {
+    pub fn selected(&self) -> impl Iterator<Item = InstanceId> + '_ {
         self.selection.copies.iter().copied()
     }
 
     /// Objects with a selected copy, in document order.
-    pub fn selected_objects(&self) -> Vec<Id> {
-        let chosen = |o: &&Arc<Object>| o.copies.iter().any(|c| self.selection.copies.contains(&c.id));
+    pub fn selected_objects(&self) -> Vec<ObjectId> {
+        let chosen = |o: &&Arc<Object>| o.instances.iter().any(|c| self.selection.copies.contains(&c.id));
         self.document().objects.iter().filter(chosen).map(|o| o.id).collect()
     }
 
@@ -300,49 +371,55 @@ impl Workspace {
     }
 
     pub fn editor(&self) -> Editor<'_> {
-        Editor { document: self.document(), library: &self.library, catalogue: &self.catalogue }
+        Editor { project: self.project(), variant: self.variant, catalogue: self.catalogue }
     }
 
-    /// A print-wide setting as a number, or 0.
+    /// A setting of a preset in use as a number, or 0.
     pub fn number(&self, scope: Scope, slot: usize, key: &str) -> f64 {
-        let value = self.document().value(&self.library, &self.catalogue, scope, slot, key);
-        crate::engine::settings::number(&value).unwrap_or(0.0)
+        let Some(id) = OptionId::from_key(key) else { return 0.0 };
+        let target = match scope {
+            Scope::Print => Target::Print,
+            Scope::Filament => Target::Filament(slot),
+            Scope::Printer => Target::Printer,
+        };
+        catalogue::number(&catalogue::read(id.def(), self.editor().value(&target, id), self.variant))
+            .unwrap_or(0.0)
     }
 
-    pub fn result(&self, plate: Id) -> Option<&Outcome> {
+    pub fn result(&self, plate: PlateId) -> Option<&Outcome> {
         self.results.get(&plate)
     }
 
     /// See [`Document::fingerprint`]; current as of the last [`Workspace::tick`] or edit.
-    pub fn fingerprint(&self, plate: Id) -> u64 {
+    pub fn fingerprint(&self, plate: PlateId) -> u64 {
         self.fingerprints.1.get(&plate).copied().unwrap_or_default()
     }
 
     /// The document changed since the plate was sliced.
-    pub fn is_stale(&self, plate: Id) -> bool {
+    pub fn is_stale(&self, plate: PlateId) -> bool {
         self.results.get(&plate).is_some_and(|r| Some(&r.fingerprint) != self.fingerprints.1.get(&plate))
     }
 
-    pub fn is_sliced(&self, plate: Id) -> bool {
+    pub fn is_sliced(&self, plate: PlateId) -> bool {
         self.results.contains_key(&plate) && !self.is_stale(plate)
     }
 
-    pub fn is_slicing(&self, plate: Id) -> bool {
+    pub fn is_slicing(&self, plate: PlateId) -> bool {
         self.jobs.get(JobKey::Slice(plate.0)).is_some()
     }
 
-    pub fn has_printable(&self, plate: Id) -> bool {
+    pub fn has_printable(&self, plate: PlateId) -> bool {
         self.document().on_plate(plate).any(|(_, c)| c.printable)
     }
 
     /// Problems of a plate: live checks first, then what slicing found.
-    pub fn problems(&self, plate: Id) -> impl Iterator<Item = &Problem> {
+    pub fn problems(&self, plate: PlateId) -> impl Iterator<Item = &Problem> {
         let sliced = self.results.get(&plate).filter(|_| !self.is_stale(plate));
         let found = self.problems.get(&plate).map(|(_, p)| p.as_slice()).unwrap_or_default();
         found.iter().chain(sliced.map(|r| r.sliced.problems.as_slice()).unwrap_or_default())
     }
 
-    pub fn is_blocked(&self, plate: Id) -> bool {
+    pub fn is_blocked(&self, plate: PlateId) -> bool {
         self.problems(plate).any(|p| p.severity == Severity::Error)
     }
 
@@ -359,12 +436,12 @@ impl Workspace {
         self.jobs.running().is_empty()
     }
 
-    fn job(&self, plate: Id) -> SliceRequest {
+    fn job(&self, plate: PlateId) -> SliceRequest {
         SliceRequest {
-            document: self.document().clone(),
+            project: self.project().clone(),
             plate,
-            library: self.library.clone(),
-            catalogue: self.catalogue.clone(),
+            config: self.derived.config.clone(),
+            volume: self.derived.volume.clone(),
         }
     }
 
@@ -406,9 +483,13 @@ impl Workspace {
         if self.fingerprints.0 == revision {
             return;
         }
-        let document = self.history.present().clone();
+        let project = self.project().clone();
+        let document = &project.document;
         if document.plate(self.plate).is_none() {
             self.plate = document.plates[0].id;
+        }
+        if document.setup.version() != self.derived.version {
+            self.derived = Derived::of(&project);
         }
         self.fingerprints =
             (revision, document.plates.iter().map(|p| (p.id, document.fingerprint(p.id))).collect());
@@ -417,25 +498,20 @@ impl Workspace {
         self.changed_at = Instant::now();
 
         let mut old = std::mem::take(&mut self.bounds);
-        for (object, copy) in document.copies() {
-            let t = copy.transform;
-            let bounds = match old.remove(&copy.id) {
-                // Moving shifts the bounds; only turning, scaling or new geometry needs a pass over the vertices.
-                Some((o, was, b))
-                    if same_shape(&o, object) && was.rotation == t.rotation && was.scale == t.scale =>
-                {
-                    if b.is_empty() {
-                        b
-                    } else {
-                        Aabb::new(b.min + t.position - was.position, b.max + t.position - was.position)
-                    }
-                }
-                _ => object.bounds(&t.matrix()),
-            };
-            self.bounds.insert(copy.id, (object.clone(), t, bounds));
+        for (object, copy) in document.instances() {
+            let known = old
+                .remove(&copy.id)
+                .filter(|(o, transform, _)| Arc::ptr_eq(o, object) && *transform == copy.transform);
+            let known = known
+                .unwrap_or_else(|| (object.clone(), copy.transform, boxed(object.bounds(&copy.transform))));
+            self.bounds.insert(copy.id, known);
         }
-        self.selection.copies.retain(|id| document.copy(*id).is_some());
+        self.selection.copies.retain(|id| document.instance(*id).is_some());
         self.selection.part = self.selection.part.filter(|id| document.part(*id).is_some());
+        let variants = self.editor().variants(&Target::Print).len();
+        if self.variant.index >= variants.max(1) {
+            self.variant = Variant::default();
+        }
     }
 
     fn finish(&mut self, done: Done) {
@@ -444,27 +520,16 @@ impl Workspace {
                 self.place(objects, at);
                 // The usual view shows the whole plate, but not what towers over it.
                 let filled = self.filled_bounds(self.plate);
-                if filled.max.z > self.bed().max_element() * 0.35 {
+                if filled.max.z > self.bed().size().max_element() * 0.35 {
                     self.requests.push(Request::Frame(filled));
                 }
             }
-            Done::Loaded(path, Ok(document)) => {
-                self.plate = document.plates[0].id;
-                self.history = History::new(document);
-                self.saved = self.history.revision();
-                self.results.clear();
-                self.problems.clear();
-                self.bounds.clear();
-                self.fingerprints.0 = u64::MAX;
-                self.selection = Selection::default();
-                self.show_toolpaths = false;
+            Done::Loaded(path, Ok(project)) => {
                 self.prefs.add_recent(&path);
-                self.file = Some(path);
-                self.refresh();
-                self.requests.push(Request::Frame(self.plate_bounds(self.plate)));
+                self.begin(project, Some(path));
             }
-            Done::Saved(path, revision, Ok(())) => {
-                self.saved = revision;
+            Done::Saved(path, state, Ok(())) => {
+                self.history.mark_saved(state);
                 self.prefs.add_recent(&path);
                 self.note(NoteKind::Success, format!("Saved {}", file_name(&path)), None);
                 self.file = Some(path);
@@ -484,7 +549,7 @@ impl Workspace {
                 let left = total - places.len();
                 self.edit("Arrange", None, |d| {
                     for (id, transform) in &places {
-                        if let Some(copy) = d.copy_mut(*id) {
+                        if let Some(copy) = d.instance_mut(*id) {
                             copy.transform = *transform;
                         }
                     }
@@ -498,13 +563,11 @@ impl Workspace {
             Done::Oriented(Ok(turns)) => {
                 self.edit("Orient", None, |d| {
                     for (id, rotation) in turns {
-                        let Some(object) = d.object(id).cloned() else { continue };
-                        for copy in &object.copies {
-                            if let Some(copy) = d.copy_mut(copy.id) {
-                                copy.transform.rotation = rotation;
-                                object.rest(&mut copy.transform);
-                            }
-                        }
+                        d.edit_instances(&[id], |object, copy| {
+                            let center = object.bounds(&copy.transform).center();
+                            copy.transform = edit::about(center, DMat3::from_quat(rotation)) * copy.transform;
+                            object.rest(&mut copy.transform);
+                        });
                     }
                 });
             }
@@ -533,13 +596,22 @@ impl Workspace {
     }
 
     pub fn fail(&mut self, text: impl Into<String>) {
-        self.note(NoteKind::Error, text, None);
+        self.note(NoteKind::Error, sentence(text), None);
     }
 
     // ---- Changing the document ----
 
     /// Every change goes through here, so every change can be undone. See [`History::edit`] for `tag`.
     pub fn edit<R>(&mut self, label: &str, tag: Option<u64>, change: impl FnOnce(&mut Document) -> R) -> R {
+        self.edit_project(label, tag, |project| change(&mut project.document))
+    }
+
+    fn edit_project<R>(
+        &mut self,
+        label: &str,
+        tag: Option<u64>,
+        change: impl FnOnce(&mut Project) -> R,
+    ) -> R {
         let result = self.history.edit(label, tag, change);
         self.refresh();
         result
@@ -551,7 +623,7 @@ impl Workspace {
     }
 
     pub fn undo(&mut self) {
-        if let Some(label) = self.history.undo_label().map(str::to_owned) {
+        if let Some(label) = self.undo_label().map(str::to_owned) {
             self.history.undo();
             self.refresh();
             self.note(NoteKind::Info, format!("Undid “{label}”"), None);
@@ -559,434 +631,11 @@ impl Workspace {
     }
 
     pub fn redo(&mut self) {
-        if let Some(label) = self.history.redo_label().map(str::to_owned) {
+        if let Some(label) = self.redo_label().map(str::to_owned) {
             self.history.redo();
             self.refresh();
             self.note(NoteKind::Info, format!("Redid “{label}”"), None);
         }
-    }
-
-    pub fn set_setting(&mut self, target: &Target, key: &str, value: Option<&str>, tag: Option<u64>) {
-        let title = self.catalogue.get(key).map_or(key, |s| s.title.as_str()).to_owned();
-        let label = match value {
-            Some(_) => format!("Change {}", lower_first(&title)),
-            None => format!("Revert {}", lower_first(&title)),
-        };
-        self.edit(&label, tag, |d| settings_list::write(d, target, key, value));
-    }
-
-    /// Reverts everything the target changes.
-    pub fn revert_all(&mut self, target: &Target) {
-        self.edit("Revert settings", None, |d| match target {
-            Target::Objects(ids) => ids.iter().for_each(|id| {
-                if let Some(object) = d.object_mut(*id) {
-                    object.changes.clear();
-                }
-            }),
-            Target::Part(id) => {
-                if let Some(part) = d.part_mut(*id) {
-                    part.changes.clear();
-                }
-            }
-            _ => {
-                if let Some(values) = d.changes_mut(target.scope(), target.slot()) {
-                    values.clear();
-                }
-            }
-        });
-        self.note(NoteKind::Info, "Settings reverted", Some(NoteAction::Undo));
-    }
-
-    pub fn choose_printer(&mut self, model: &str, nozzle: &str) {
-        self.edit("Change printer", None, |d| {
-            d.printer.model = model.into();
-            d.printer.nozzle = nozzle.into();
-        });
-        let chosen = super::prefs::MyPrinter { model: model.into(), nozzle: nozzle.into() };
-        self.prefs.printers.retain(|p| *p != chosen);
-        self.prefs.printers.insert(0, chosen);
-        self.kept(Scope::Printer, 0);
-        self.requests.push(Request::Frame(self.plate_bounds(self.plate)));
-    }
-
-    pub fn choose_quality(&mut self, name: &str) {
-        self.edit("Change quality", None, |d| d.quality = name.into());
-        self.prefs.quality = name.into();
-        self.kept(Scope::Print, 0);
-    }
-
-    pub fn choose_filament(&mut self, slot: usize, name: &str) {
-        self.edit("Change filament", None, |d| {
-            if let Some(filament) = d.filaments.get_mut(slot) {
-                filament.preset = name.into();
-            }
-        });
-        if slot == 0 {
-            self.prefs.filament = name.into();
-        }
-        self.kept(Scope::Filament, slot);
-    }
-
-    /// Tells the user that their changes survived a change of preset, and offers to drop them.
-    fn kept(&mut self, scope: Scope, slot: usize) {
-        let count = match scope {
-            Scope::Print => self.editor().changed(&Target::Print).len(),
-            Scope::Filament => self.editor().changed(&Target::Filament(slot)).len(),
-            Scope::Printer => self.editor().changed(&Target::Printer).len(),
-        };
-        if count > 0 {
-            let text = format!("Kept your {}", counted(count, "changed setting"));
-            self.note(NoteKind::Info, text, Some(NoteAction::DiscardChanges(scope, slot)));
-        }
-    }
-
-    pub fn add_filament(&mut self) {
-        self.edit("Add filament", None, |d| {
-            let color = FILAMENT_COLORS[d.filaments.len() % FILAMENT_COLORS.len()];
-            let preset = d.filaments.last().map_or_else(|| "Generic PLA".into(), |f| f.preset.clone());
-            d.filaments.push(Filament { preset, color, changes: Values::default() });
-        });
-    }
-
-    pub fn remove_filament(&mut self, slot: usize) {
-        if self.document().filaments.len() < 2 {
-            return;
-        }
-        self.edit("Remove filament", None, |d| {
-            d.filaments.remove(slot);
-            let shift = |f: usize| {
-                if f > slot {
-                    f - 1
-                } else if f == slot {
-                    0
-                } else {
-                    f
-                }
-            };
-            for object in &mut d.objects {
-                let object = Arc::make_mut(object);
-                object.filament = shift(object.filament);
-                for part in &mut object.parts {
-                    part.filament = part.filament.filter(|f| *f != slot).map(shift);
-                }
-            }
-        });
-        self.note(NoteKind::Info, format!("Removed filament {}", slot + 1), Some(NoteAction::Undo));
-    }
-
-    pub fn save_preset(&mut self, scope: Scope, slot: usize, name: &str) {
-        let name = name.trim();
-        if name.is_empty() || scope == Scope::Printer {
-            return;
-        }
-        let document = self.document().clone();
-        let (base, list) = match scope {
-            Scope::Filament => {
-                let base = document.filaments.get(slot).and_then(|f| self.library.filament(&f.preset));
-                (base, &self.library.filaments)
-            }
-            _ => (self.library.quality(&document.quality), &self.library.qualities),
-        };
-        if list.iter().any(|p| p.name == name && !p.own) {
-            return self.fail(format!("“{name}” is a built-in preset. Choose another name."));
-        }
-        let mut values = base.map(|p| p.values.clone()).unwrap_or_default();
-        values.extend(document.changes(scope, slot));
-        let about = base.map_or_else(String::new, |p| format!("Based on {}", p.name));
-        let preset = Preset { name: name.into(), about, values, own: true };
-        let library = Arc::make_mut(&mut self.library);
-        let (all, own) = match scope {
-            Scope::Filament => (&mut library.filaments, &mut self.prefs.filaments),
-            _ => (&mut library.qualities, &mut self.prefs.qualities),
-        };
-        for list in [all, own] {
-            list.retain(|p| p.name != name);
-            list.push(preset.clone());
-        }
-        self.edit("Save preset", None, |d| {
-            if let Some(changes) = d.changes_mut(scope, slot) {
-                changes.clear();
-            }
-            match scope {
-                Scope::Filament => d.filaments[slot].preset = name.into(),
-                _ => d.quality = name.into(),
-            }
-        });
-        self.note(NoteKind::Success, format!("Saved preset “{name}”"), None);
-    }
-
-    pub fn delete_preset(&mut self, scope: Scope, name: &str) {
-        let library = Arc::make_mut(&mut self.library);
-        let (all, own) = match scope {
-            Scope::Filament => (&mut library.filaments, &mut self.prefs.filaments),
-            _ => (&mut library.qualities, &mut self.prefs.qualities),
-        };
-        all.retain(|p| !(p.own && p.name == name));
-        own.retain(|p| p.name != name);
-    }
-
-    // ---- Objects ----
-
-    pub fn select(&mut self, copies: impl IntoIterator<Item = Id>, extend: bool) {
-        let copies: Vec<Id> = copies.into_iter().collect();
-        if extend {
-            // Clicking something selected again takes it out.
-            let all = copies.iter().all(|id| self.selection.copies.contains(id));
-            for id in copies {
-                if all {
-                    self.selection.copies.remove(&id);
-                } else {
-                    self.selection.copies.insert(id);
-                }
-            }
-        } else {
-            self.selection.copies = copies.into_iter().collect();
-        }
-        self.selection.part = None;
-        let first = self.selection.copies.first().copied();
-        if let Some((_, copy)) = first.and_then(|id| self.document().copy(id)) {
-            self.plate = copy.plate;
-        }
-    }
-
-    pub fn select_part(&mut self, part: Id) {
-        let Some((object, _)) = self.document().part(part) else { return };
-        let copies = object.copies.iter().map(|c| c.id).collect();
-        self.selection = Selection { copies, part: Some(part) };
-    }
-
-    pub fn select_object(&mut self, object: Id, extend: bool) {
-        let copies: Vec<Id> = self
-            .document()
-            .object(object)
-            .map(|o| o.copies.iter().map(|c| c.id).collect())
-            .unwrap_or_default();
-        self.select(copies, extend);
-    }
-
-    fn place(&mut self, objects: Vec<ImportedObject>, at: Option<(Id, Vec2)>) {
-        let (plate, target) = at.unwrap_or((self.plate, self.bed().truncate() / 2.0));
-        let first = self.document().objects.is_empty();
-        let count = objects.len();
-        let label =
-            if count == 1 { format!("Add {}", objects[0].name) } else { format!("Add {count} objects") };
-        let bed = self.bed().truncate();
-        let ids = self.edit(&label, None, |d| {
-            let mut ids = Vec::new();
-            for object in objects {
-                let bounds = object.parts.iter().fold(Aabb::EMPTY, |b, (_, m)| b.union(m.bounds()));
-                let spot =
-                    if at.is_some() && count == 1 { target } else { free_spot(d, plate, bed, bounds.size()) };
-                let id = d.add_object(&object.name, object.parts, plate, spot.extend(0.0));
-                if let Some(added) = d.object_mut(id) {
-                    added.changes = object.changes;
-                    ids.extend(added.copies.iter().map(|c| c.id));
-                }
-            }
-            ids
-        });
-        self.plate = plate;
-        self.show_toolpaths = false;
-        self.select(ids, false);
-        if first {
-            self.requests.push(Request::Frame(self.plate_bounds(plate)));
-        }
-    }
-
-    pub fn add_shape(&mut self, shape: Shape) {
-        let mesh = self.engine.shape(shape);
-        let name = shape.label().to_owned();
-        let object = ImportedObject { parts: vec![(name.clone(), mesh)], name, changes: Values::default() };
-        self.place(vec![object], None);
-    }
-
-    /// Adds a shape to the selected object, as a modifier or the like.
-    pub fn add_part(&mut self, object: Id, role: PartRole, shape: Shape) {
-        let mesh = self.engine.shape(shape);
-        let part = self.edit(&format!("Add {}", role.label().to_lowercase()), None, |d| {
-            let id = d.new_id();
-            let object = d.object_mut(object)?;
-            let bounds = object.bounds(&Mat4::IDENTITY);
-            let size = mesh.bounds().size().max_element();
-            // Half as large as the object and in its middle, so that it is seen and does something.
-            let scale = bounds.size().max_element() / size * 0.5;
-            let matrix = Mat4::from_translation(bounds.center())
-                * Mat4::from_scale(Vec3::splat(scale))
-                * Mat4::from_translation(-mesh.bounds().center());
-            object.parts.push(Part {
-                id,
-                name: format!("{} {}", role.label(), shape.label().to_lowercase()),
-                role,
-                mesh,
-                matrix,
-                filament: None,
-                changes: Values::default(),
-            });
-            Some(id)
-        });
-        if let Some(part) = part {
-            self.select_part(part);
-        }
-    }
-
-    pub fn rename_object(&mut self, id: Id, name: &str) {
-        let name = name.trim();
-        if !name.is_empty() && self.document().object(id).is_some_and(|o| o.name != name) {
-            self.edit("Rename", None, |d| {
-                if let Some(object) = d.object_mut(id) {
-                    object.name = name.into();
-                }
-            });
-        }
-    }
-
-    pub fn set_filament(&mut self, slot: usize) {
-        let (objects, part) = (self.selected_objects(), self.selection.part);
-        self.edit("Assign filament", None, |d| match part {
-            Some(part) => {
-                if let Some(part) = d.part_mut(part) {
-                    part.filament = Some(slot);
-                }
-            }
-            None => objects.iter().for_each(|id| {
-                if let Some(object) = d.object_mut(*id) {
-                    object.filament = slot;
-                }
-            }),
-        });
-    }
-
-    /// The transforms a drag starts from.
-    pub fn transforms(&self) -> Vec<(Id, Transform)> {
-        let document = self.document();
-        self.selected().filter_map(|id| document.copy(id).map(|(_, c)| (id, c.transform))).collect()
-    }
-
-    /// Applies a drag that started at `from` around `center`, in world coordinates.
-    pub fn drag(&mut self, from: &[(Id, Transform)], center: Vec3, drag: GizmoDrag, tag: u64) {
-        let label = match drag {
-            GizmoDrag::Translate(_) => "Move",
-            GizmoDrag::Rotate(..) => "Rotate",
-            GizmoDrag::Scale(_) => "Scale",
-        };
-        let origins: Vec<Vec3> = from
-            .iter()
-            .map(|(id, _)| {
-                self.document().copy(*id).map_or(Vec2::ZERO, |(_, c)| self.plate_origin(c.plate)).extend(0.0)
-            })
-            .collect();
-        self.edit(label, Some(tag), |d| {
-            for ((id, from), origin) in from.iter().zip(origins) {
-                let transform = dragged(*from, center - origin, drag);
-                let Some(object) = d.copy(*id).map(|(o, _)| o.clone()) else { continue };
-                if let Some(copy) = d.copy_mut(*id) {
-                    copy.transform = transform;
-                    if !matches!(drag, GizmoDrag::Translate(_)) {
-                        object.rest(&mut copy.transform);
-                    }
-                }
-            }
-        });
-    }
-
-    /// Ends a drag: copies dropped over another plate now belong to it.
-    pub fn drop_selection(&mut self) {
-        let document = self.document().clone();
-        let bed = self.bed().truncate();
-        let mut moves = Vec::new();
-        for (_, copy) in self.selected().filter_map(|id| document.copy(id)) {
-            let bounds = self.world_bounds(copy);
-            if bounds.is_empty() {
-                continue;
-            }
-            let center = bounds.center().truncate();
-            let over = document.plates.iter().find(|p| {
-                let local = center - self.plate_origin(p.id);
-                local.min_element() >= 0.0 && local.x <= bed.x && local.y <= bed.y
-            });
-            if let Some(plate) = over.filter(|p| p.id != copy.plate) {
-                moves.push((copy.id, plate.id, self.plate_origin(copy.plate) - self.plate_origin(plate.id)));
-            }
-        }
-        if let Some(&(_, plate, _)) = moves.first() {
-            // Joins the drag that brought them here.
-            let tag = self.history.open_tag();
-            self.edit("Move", tag, |d| {
-                for (id, plate, offset) in moves {
-                    if let Some(copy) = d.copy_mut(id) {
-                        copy.plate = plate;
-                        copy.transform.position += offset.extend(0.0);
-                    }
-                }
-            });
-            self.plate = plate;
-        }
-        self.seal();
-    }
-
-    /// Changes the transform of every selected copy. `rest` puts them back on the plate.
-    pub fn transform_selection(
-        &mut self,
-        label: &str,
-        tag: Option<u64>,
-        rest: bool,
-        change: impl Fn(&mut Transform),
-    ) {
-        let ids: Vec<Id> = self.selected().collect();
-        if ids.is_empty() {
-            return;
-        }
-        self.edit(label, tag, |d| {
-            for id in ids {
-                let Some(object) = d.copy(id).map(|(o, _)| o.clone()) else { continue };
-                if let Some(copy) = d.copy_mut(id) {
-                    change(&mut copy.transform);
-                    if rest {
-                        object.rest(&mut copy.transform);
-                    }
-                }
-            }
-        });
-    }
-
-    /// Turns a copy so that the face with this world normal lies on the plate.
-    pub fn place_on_face(&mut self, copy: Id, normal: Vec3) {
-        self.select([copy], false);
-        let turn = Quat::from_rotation_arc(normal.normalize_or(Vec3::NEG_Z), Vec3::NEG_Z);
-        self.transform_selection("Place on face", None, true, |t| {
-            t.rotation = (turn * t.rotation).normalize()
-        });
-    }
-
-    pub fn move_to_plate(&mut self, plate: Id) {
-        let ids: Vec<Id> = self.selected().collect();
-        self.edit("Move to plate", None, |d| {
-            for id in &ids {
-                if let Some(copy) = d.copy_mut(*id) {
-                    copy.plate = plate;
-                }
-            }
-        });
-        self.plate = plate;
-    }
-
-    pub fn add_layer_event(&mut self, event: LayerEvent) {
-        let plate = self.plate;
-        self.edit("Add layer event", None, |d| {
-            if let Some(plate) = d.plate_mut(plate) {
-                plate.events.retain(|e| (e.z - event.z).abs() > 1e-3);
-                plate.events.push(event);
-            }
-        });
-    }
-
-    pub fn remove_layer_event(&mut self, z: f32) {
-        let plate = self.plate;
-        self.edit("Remove layer event", None, |d| {
-            if let Some(plate) = d.plate_mut(plate) {
-                plate.events.retain(|e| (e.z - z).abs() > 1e-3);
-            }
-        });
     }
 
     pub fn apply_fix(&mut self, problem: &Problem) {
@@ -996,7 +645,7 @@ impl Workspace {
                 if let Some(object) = problem.object {
                     self.select_object(object, false);
                 }
-                self.transform_selection("Drop to plate", None, true, |_| {});
+                self.transform_selection("Drop to plate", None, true, |placed| placed.transform);
             }
             Some(Fix::TurnOn(key)) => {
                 let target = problem.object.map_or(Target::Print, |id| Target::Objects(vec![id]));
@@ -1019,7 +668,7 @@ impl Workspace {
 
     // ---- Jobs ----
 
-    pub fn slice(&mut self, plate: Id) {
+    pub fn slice(&mut self, plate: PlateId) {
         self.refresh();
         if !self.has_printable(plate) || self.is_sliced(plate) || self.is_slicing(plate) {
             return;
@@ -1037,22 +686,26 @@ impl Workspace {
         if self.document().plate(plate).is_some_and(|p| p.locked) {
             return self.fail("This plate is locked.");
         }
-        let (engine, job) = (self.engine.clone(), self.job(plate));
-        self.jobs
-            .start(JobKey::Arrange, "Arranging", move |ctx| Done::Arranged(plate, engine.arrange(&job, ctx)));
+        let job = self.job(plate);
+        self.jobs.start(JobKey::Arrange, "Arranging", move |ctx| {
+            Done::Arranged(plate, engine::place::arrange(&job, ctx))
+        });
     }
 
+    /// Copies of the same object may stand differently, so each is judged by itself.
     fn orient(&mut self) {
-        let mut ids = self.selected_objects();
+        let mut ids: Vec<_> = self.selected().collect();
         if ids.is_empty() {
-            ids = self.document().on_plate(self.plate).map(|(o, _)| o.id).collect();
-            ids.dedup();
+            ids = self.document().on_plate(self.plate).map(|(_, copy)| copy.id).collect();
         }
-        let objects: Vec<Arc<Object>> =
-            ids.iter().filter_map(|id| self.document().object(*id).cloned()).collect();
-        let engine = self.engine.clone();
+        let job = self.job(self.plate);
         self.jobs.start(JobKey::Orient, "Orienting", move |ctx| {
-            Done::Oriented(objects.iter().map(|o| Ok((o.id, engine.orient(o, ctx)?))).collect())
+            let copies = ids.iter().filter_map(|id| job.project.document.instance(*id));
+            let turn = |(object, copy): (&Arc<Object>, &Arc<Instance>)| {
+                let angle = job.number(Some(object), "support_threshold_angle");
+                Ok((copy.id, engine::place::orient(object, copy, angle, ctx)?))
+            };
+            Done::Oriented(copies.map(turn).collect())
         });
     }
 
@@ -1068,17 +721,17 @@ impl Workspace {
             return;
         }
         self.prefs.add_recent(path);
-        let at = at.and_then(|world| {
-            let bed = self.bed().truncate();
-            let plate = self.document().plates.iter().find(|p| {
-                let local = world - self.plate_origin(p.id);
-                local.min_element() >= 0.0 && local.x <= bed.x && local.y <= bed.y
-            })?;
-            Some((plate.id, world - self.plate_origin(plate.id)))
-        });
+        let at = at.and_then(|world| self.plate_under(world));
         let (engine, owned) = (self.engine.clone(), path.to_owned());
         self.jobs.start(JobKey::Independent, format!("Opening {}", file_name(path)), move |ctx| {
-            Done::Imported(engine.import(&owned, ctx), at)
+            let objects = engine.import(&owned, ctx);
+            // What the first frame and the first click need: hulls and picking trees.
+            for part in objects.iter().flatten().flat_map(|o| &o.parts) {
+                ctx.progress(0.8, "Preparing");
+                part.mesh.hull();
+                super::picking::warm(&part.mesh);
+            }
+            Done::Imported(objects, at)
         });
     }
 
@@ -1092,11 +745,11 @@ impl Workspace {
 
     pub fn save(&mut self, path: &Path) {
         let path = path.with_extension(self.engine.project_extension());
-        let (engine, document) = (self.engine.clone(), self.document().clone());
-        let revision = self.history.revision();
+        let (engine, project) = (self.engine.clone(), self.project().clone());
+        let state = self.history.state();
         self.jobs.start(JobKey::Independent, format!("Saving {}", file_name(&path)), move |ctx| {
-            let result = engine.save_project(&document, &path, ctx);
-            Done::Saved(path, revision, result)
+            let result = engine.save_project(&project, &path, ctx);
+            Done::Saved(path, state, result)
         });
     }
 
@@ -1134,19 +787,14 @@ impl Workspace {
             Ok(objects) => objects,
             Err(error) => return self.fail(error.to_string()),
         };
-        let bed = self.bed().truncate();
+        let volume = self.derived.volume.clone();
         let plate = self.edit(&format!("Add {} calibration", kind.label().to_lowercase()), None, |d| {
             let id = d.add_plate();
-            if let Some(plate) = d.plate_mut(id) {
+            if let Some(plate) = d.plates.get_mut(id) {
                 plate.name = kind.label().into();
             }
             for object in objects {
-                let size = object.parts.iter().fold(Aabb::EMPTY, |b, (_, m)| b.union(m.bounds())).size();
-                let spot = free_spot(d, id, bed, size);
-                let added = d.add_object(&object.name, object.parts, id, spot.extend(0.0));
-                if let Some(added) = d.object_mut(added) {
-                    added.changes = object.changes;
-                }
+                objects::put(d, object, id, None, &volume);
             }
             id
         });
@@ -1163,11 +811,12 @@ impl Workspace {
                 self.refresh();
             }
             NoteAction::DiscardChanges(scope, slot) => {
-                self.edit("Discard changes", None, |d| {
-                    if let Some(changes) = d.changes_mut(scope, slot) {
-                        changes.clear();
-                    }
-                });
+                let target = match scope {
+                    Scope::Print => Target::Print,
+                    Scope::Filament => Target::Filament(slot),
+                    Scope::Printer => Target::Printer,
+                };
+                self.revert_target("Discard changes", &target);
             }
             NoteAction::Reveal(path) => reveal(&path),
         }
@@ -1182,16 +831,22 @@ impl Workspace {
     }
 
     fn start_new(&mut self) {
-        let document = fresh(&self.prefs);
-        self.plate = document.plates[0].id;
-        self.history = History::new(document);
-        self.saved = self.history.revision();
+        match presets::fresh(&self.catalog, &self.prefs) {
+            Ok(project) => self.begin(project, None),
+            Err(error) => self.fail(error.to_string()),
+        }
+    }
+
+    /// Replaces the open project.
+    fn begin(&mut self, project: Project, file: Option<PathBuf>) {
+        self.plate = project.document.plates[0].id;
+        self.history = History::new(project);
         self.results.clear();
         self.problems.clear();
         self.bounds.clear();
         self.fingerprints.0 = u64::MAX;
         self.selection = Selection::default();
-        self.file = None;
+        self.file = file;
         self.show_toolpaths = false;
         self.refresh();
         self.requests.push(Request::Frame(self.plate_bounds(self.plate)));
@@ -1205,8 +860,8 @@ impl Workspace {
         let selected = !self.selection.is_empty();
         let plate = self.plate;
         match command {
-            Undo => self.history.undo_label().is_some(),
-            Redo => self.history.redo_label().is_some(),
+            Undo => self.undo_label().is_some(),
+            Redo => self.redo_label().is_some(),
             Copy | Duplicate | Delete | Deselect | DropToPlate | MirrorX | MirrorY | MirrorZ
             | ResetTransform | Move | Rotate | Scale | TogglePrintable => selected,
             Split => self.selected_objects().len() == 1,
@@ -1216,8 +871,8 @@ impl Workspace {
                     && self
                         .selected()
                         .next()
-                        .and_then(|id| self.document().copy(id))
-                        .is_some_and(|(o, _)| o.copies.len() > 1)
+                        .and_then(|id| self.document().instance(id))
+                        .is_some_and(|(o, _)| o.instances.len() > 1)
             }
             Paste => !self.clipboard.is_empty(),
             SelectAll | Arrange | Orient | PlaceOnFace | Measure => {
@@ -1253,25 +908,12 @@ impl Workspace {
             C::Preferences => self.requests.push(Request::Sheet(Sheet::Preferences)),
             C::Undo => self.undo(),
             C::Redo => self.redo(),
-            C::Copy => {
-                let document = self.document().clone();
-                let chosen = |o: &Object| {
-                    let of = o.copies.iter().filter(|c| self.selection.copies.contains(&c.id));
-                    of.map(|c| c.transform).collect::<Vec<_>>()
-                };
-                self.clipboard = document
-                    .objects
-                    .iter()
-                    .map(|o| (o.clone(), chosen(o)))
-                    .filter(|(_, copies)| !copies.is_empty())
-                    .collect();
-                self.pasted = 0;
-            }
+            C::Copy => self.copy(),
             C::Paste => self.paste(),
             C::Duplicate => self.duplicate(),
             C::Delete => self.delete(),
             C::SelectAll => {
-                let all: Vec<Id> = self.document().on_plate(self.plate).map(|(_, c)| c.id).collect();
+                let all: Vec<_> = self.document().on_plate(self.plate).map(|(_, c)| c.id).collect();
                 self.select(all, false);
             }
             C::Deselect => self.selection = Selection::default(),
@@ -1311,27 +953,22 @@ impl Workspace {
             C::Measure => self.pick_tool(Tool::Measure),
             C::Arrange => self.arrange(),
             C::Orient => self.orient(),
-            C::DropToPlate => self.transform_selection("Drop to plate", None, true, |_| {}),
-            C::MirrorX => self.mirror(Vec3::new(-1.0, 1.0, 1.0)),
-            C::MirrorY => self.mirror(Vec3::new(1.0, -1.0, 1.0)),
-            C::MirrorZ => self.mirror(Vec3::new(1.0, 1.0, -1.0)),
-            C::ResetTransform => self.transform_selection("Reset rotation and scale", None, true, |t| {
-                t.rotation = Quat::IDENTITY;
-                t.scale = Vec3::ONE;
-            }),
+            C::DropToPlate => {
+                self.transform_selection("Drop to plate", None, true, |placed| placed.transform)
+            }
+            C::MirrorX => self.mirror(DVec3::new(-1.0, 1.0, 1.0)),
+            C::MirrorY => self.mirror(DVec3::new(1.0, -1.0, 1.0)),
+            C::MirrorZ => self.mirror(DVec3::new(1.0, 1.0, -1.0)),
+            C::ResetTransform => self.reset_transform(),
             C::Split => self.split(),
             C::Merge => self.merge(),
             C::MakeIndependent => self.make_independent(),
             C::TogglePrintable => {
-                let document = self.document().clone();
-                let ids: Vec<Id> = self.selected().collect();
-                let on = !ids.iter().filter_map(|id| document.copy(*id)).all(|(_, c)| c.printable);
+                let ids: Vec<_> = self.selected().collect();
+                let document = self.document();
+                let on = !ids.iter().filter_map(|id| document.instance(*id)).all(|(_, c)| c.printable);
                 self.edit(if on { "Print object" } else { "Skip object" }, None, |d| {
-                    ids.iter().for_each(|id| {
-                        if let Some(copy) = d.copy_mut(*id) {
-                            copy.printable = on;
-                        }
-                    });
+                    d.edit_instances(&ids, |_, copy| copy.printable = on);
                 });
             }
             C::AddCube => self.add_shape(Shape::Cube),
@@ -1360,7 +997,7 @@ impl Workspace {
             C::LockPlate => {
                 let plate = self.plate;
                 self.edit("Lock plate", None, |d| {
-                    if let Some(plate) = d.plate_mut(plate) {
+                    if let Some(plate) = d.plates.get_mut(plate) {
                         plate.locked = !plate.locked;
                     }
                 });
@@ -1370,7 +1007,7 @@ impl Workspace {
                 self.show_toolpaths = true;
             }
             C::SliceAll => {
-                let plates: Vec<Id> = self.document().plates.iter().map(|p| p.id).collect();
+                let plates: Vec<_> = self.document().plates.iter().map(|p| p.id).collect();
                 plates.into_iter().for_each(|p| self.slice(p));
                 self.show_toolpaths = true;
             }
@@ -1391,292 +1028,58 @@ impl Workspace {
         self.show_toolpaths = false;
     }
 
-    fn mirror(&mut self, factors: Vec3) {
-        self.transform_selection("Mirror", None, true, |t| {
-            // Mirroring in world space: conjugate the rotation and flip the scale.
-            let flip = Mat3::from_diagonal(factors);
-            let turned = flip * Mat3::from_quat(t.rotation) * flip;
-            t.rotation = Quat::from_mat3(&turned).normalize();
-            t.scale *= factors;
-        });
-    }
-
     fn step_plate(&mut self, by: isize) {
         let plates = &self.document().plates;
-        let index = self.document().plate_index(self.plate) as isize + by;
+        let index = self.document().plates.index_of(self.plate).unwrap_or(0) as isize + by;
         let id = plates[index.rem_euclid(plates.len() as isize) as usize].id;
         self.set_plate(id);
         self.requests.push(Request::Frame(self.plate_bounds(id)));
     }
+}
 
-    fn delete(&mut self) {
-        if let Some(part) = self.selection.part {
-            self.edit("Delete part", None, |d| d.remove_part(part));
-            self.note(NoteKind::Info, "Deleted part", Some(NoteAction::Undo));
-            return;
+impl Derived {
+    fn of(project: &Project) -> Self {
+        let config = project.presets.full_config();
+        let invalid = validate(&config, false).into_iter().map(|i| (i.id, plainly(&i.reason))).collect();
+        Self {
+            version: project.document.setup.version(),
+            volume: Arc::new(BuildVolume::of(&project.presets.printer)),
+            config: Arc::new(config),
+            invalid,
         }
-        let document = self.document().clone();
-        let locked = |id: Id| document.plate(id).is_some_and(|p| p.locked);
-        let doomed: BTreeSet<Id> =
-            self.selected().filter(|id| document.copy(*id).is_some_and(|(_, c)| !locked(c.plate))).collect();
-        if doomed.is_empty() {
-            return self.fail("This plate is locked.");
-        }
-        let label = match doomed.first().and_then(|id| document.copy(*id)) {
-            Some((object, _)) if doomed.len() == 1 => format!("Deleted {}", object.name),
-            _ => format!("Deleted {}", counted(doomed.len(), "object")),
-        };
-        self.edit("Delete", None, |d| d.remove_copies(|c| doomed.contains(&c.id)));
-        self.note(NoteKind::Info, label, Some(NoteAction::Undo));
-    }
-
-    /// Adds a linked copy of everything selected, beside the originals.
-    fn duplicate(&mut self) {
-        let (bed, document) = (self.bed().truncate(), self.document().clone());
-        let chosen: Vec<Id> = self.selected().collect();
-        let sizes: HashMap<Id, Vec3> =
-            chosen.iter().filter_map(|id| self.bounds.get(id).map(|(_, _, b)| (*id, b.size()))).collect();
-        let ids = self.edit("Duplicate", None, |d| {
-            let mut ids = Vec::new();
-            for (object, copy) in chosen.iter().filter_map(|id| document.copy(*id)) {
-                let size = sizes.get(&copy.id).copied().unwrap_or(Vec3::ONE);
-                let spot = free_spot(d, copy.plate, bed, size);
-                let id = d.new_id();
-                let mut transform = copy.transform;
-                transform.position = spot.extend(transform.position.z);
-                if let Some(object) = d.object_mut(object.id) {
-                    object.copies.push(Copy { id, transform, ..copy.clone() });
-                    ids.push(id);
-                }
-            }
-            ids
-        });
-        self.select(ids, false);
-    }
-
-    fn paste(&mut self) {
-        self.pasted += 1;
-        let shift = Vec3::new(8.0, -8.0, 0.0) * self.pasted as f32;
-        let (clipboard, plate) = (self.clipboard.clone(), self.plate);
-        let ids = self.edit("Paste", None, |d| {
-            let mut ids = Vec::new();
-            for (object, transforms) in &clipboard {
-                let mut object = (**object).clone();
-                object.id = d.new_id();
-                object.name = d.free_name(&object.name);
-                object.parts.iter_mut().for_each(|p| p.id = d.new_id());
-                object.copies = transforms
-                    .iter()
-                    .map(|t| Copy {
-                        id: d.new_id(),
-                        plate,
-                        transform: Transform { position: t.position + shift, ..*t },
-                        printable: true,
-                    })
-                    .collect();
-                ids.extend(object.copies.iter().map(|c| c.id));
-                d.objects.push(Arc::new(object));
-            }
-            d.repair();
-            ids
-        });
-        self.select(ids, false);
-    }
-
-    fn split(&mut self) {
-        let Some(object) =
-            self.selected_objects().first().and_then(|id| self.document().object(*id).cloned())
-        else {
-            return;
-        };
-        let bodies: Vec<(String, Arc<Mesh>, Mat4)> = object
-            .parts
-            .iter()
-            .filter(|p| p.role == PartRole::Solid)
-            .flat_map(|p| p.mesh.bodies().into_iter().map(|m| (p.name.clone(), m, p.matrix)))
-            .collect();
-        if bodies.len() < 2 {
-            return self.note(NoteKind::Info, format!("“{}” is a single body", object.name), None);
-        }
-        let ids = self.edit("Split", None, |d| {
-            let mut ids = Vec::new();
-            for (i, (name, mesh, matrix)) in bodies.into_iter().enumerate() {
-                let mut piece = (*object).clone();
-                piece.id = d.new_id();
-                piece.name = format!("{name} {}", i + 1);
-                // The origin moves under the body, so that it turns about its own middle.
-                let bounds = mesh.bounds_in(&matrix);
-                let shift = Vec3::new(bounds.center().x, bounds.center().y, bounds.min.z);
-                piece.parts = vec![Part {
-                    id: d.new_id(),
-                    name,
-                    role: PartRole::Solid,
-                    mesh,
-                    matrix: Mat4::from_translation(-shift) * matrix,
-                    filament: None,
-                    changes: Values::default(),
-                }];
-                for copy in &mut piece.copies {
-                    copy.id = d.new_id();
-                    copy.transform.position = copy.transform.matrix().transform_point3(shift);
-                    ids.push(copy.id);
-                }
-                d.objects.push(Arc::new(piece));
-            }
-            d.objects.retain(|o| o.id != object.id);
-            ids
-        });
-        self.select(ids, false);
-    }
-
-    /// Joins the selected objects, as they stand, into one with several parts.
-    fn merge(&mut self) {
-        let document = self.document().clone();
-        let chosen: Vec<_> = self.selected().filter_map(|id| document.copy(id)).collect();
-        let Some(&(first, first_copy)) = chosen.first() else { return };
-        let home = first_copy.transform.matrix().inverse();
-        let ids = self.edit("Combine", None, |d| {
-            let mut parts = Vec::new();
-            for (object, copy) in &chosen {
-                for part in &object.parts {
-                    let mut part = part.clone();
-                    part.id = d.new_id();
-                    part.matrix = home * copy.transform.matrix() * part.matrix;
-                    part.filament = part.filament.or(Some(object.filament));
-                    parts.push(part);
-                }
-            }
-            let id = d.new_id();
-            let copy = Copy { id: d.new_id(), ..first_copy.clone() };
-            let ids = vec![copy.id];
-            let gone: BTreeSet<Id> = chosen.iter().map(|(_, c)| c.id).collect();
-            d.remove_copies(|c| gone.contains(&c.id));
-            let object = Object { id, parts, copies: vec![copy], ..(**first).clone() };
-            d.objects.push(Arc::new(object));
-            ids
-        });
-        self.select(ids, false);
-    }
-
-    fn make_independent(&mut self) {
-        let Some(id) = self.selected().next() else { return };
-        self.edit("Make independent", None, |d| {
-            let Some((object, copy)) = d.copy(id).map(|(o, c)| (o.clone(), c.clone())) else { return };
-            d.remove_copies(|c| c.id == id);
-            let mut own = (*object).clone();
-            own.id = d.new_id();
-            own.name = d.free_name(&object.name);
-            own.parts.iter_mut().for_each(|p| p.id = d.new_id());
-            own.copies = vec![copy];
-            d.objects.push(Arc::new(own));
-        });
-    }
-
-    fn duplicate_plate(&mut self) {
-        let from = self.plate;
-        let id = self.edit("Duplicate plate", None, |d| {
-            let id = d.add_plate();
-            let source = d.plate(from).cloned();
-            if let (Some(plate), Some(source)) = (d.plate_mut(id), source) {
-                plate.name =
-                    if source.name.is_empty() { String::new() } else { format!("{} copy", source.name) };
-                plate.events = source.events;
-            }
-            let copies: Vec<(Id, Copy)> = d.on_plate(from).map(|(o, c)| (o.id, c.clone())).collect();
-            for (object, copy) in copies {
-                let copy = Copy { id: d.new_id(), plate: id, ..copy };
-                if let Some(object) = d.object_mut(object) {
-                    object.copies.push(copy);
-                }
-            }
-            id
-        });
-        self.set_plate(id);
-        self.requests.push(Request::Frame(self.plate_bounds(id)));
     }
 }
 
-fn fresh(prefs: &Prefs) -> Document {
-    let printer = &prefs.printers[0];
-    Document::new(&printer.model, &printer.nozzle, &prefs.quality, &prefs.filament)
-}
-
-fn same_shape(a: &Arc<Object>, b: &Arc<Object>) -> bool {
-    Arc::ptr_eq(a, b)
-        || a.parts.len() == b.parts.len()
-            && a.parts
-                .iter()
-                .zip(&b.parts)
-                .all(|(a, b)| Arc::ptr_eq(&a.mesh, &b.mesh) && a.matrix == b.matrix && a.role == b.role)
-}
-
-fn dragged(from: Transform, center: Vec3, drag: GizmoDrag) -> Transform {
-    let mut t = from;
-    match drag {
-        GizmoDrag::Translate(by) => t.position += by,
-        GizmoDrag::Rotate(axis, angle) => {
-            let turn = Quat::from_axis_angle(axis, angle);
-            t.position = center + turn * (from.position - center);
-            t.rotation = (turn * from.rotation).normalize();
-        }
-        GizmoDrag::Scale(factors) => {
-            t.position = center + factors * (from.position - center);
-            // Scaling a turned object along world axes would shear it, so each of its own axes takes the factors of the
-            // world axes it points along.
-            let axes = Mat3::from_quat(from.rotation);
-            let own = |axis: Vec3| (axis * axis).dot(factors);
-            t.scale = from.scale * Vec3::new(own(axes.x_axis), own(axes.y_axis), own(axes.z_axis));
-        }
+/// Errors of libraries are written to follow a colon.
+pub(crate) fn sentence(text: impl Into<String>) -> String {
+    let mut text = text.into();
+    if let Some(first) = text.get_mut(..1) {
+        first.make_ascii_uppercase();
     }
-    t
+    text
 }
 
-/// The free place for something of this size closest to the middle of the plate. The middle if there is none.
-fn free_spot(document: &Document, plate: Id, bed: Vec2, size: Vec3) -> Vec2 {
-    const GAP: f32 = 4.0;
-    const STEP: f32 = 5.0;
-    let taken: Vec<(Vec2, Vec2)> = document
-        .on_plate(plate)
-        .map(|(o, c)| o.bounds(&c.transform.matrix()))
-        .filter(|b| !b.is_empty())
-        .map(|b| (b.min.truncate() - GAP, b.max.truncate() + GAP))
-        .collect();
-    let half = size.truncate() / 2.0;
-    let middle = bed / 2.0;
-    let free = |at: Vec2| {
-        let (min, max) = (at - half, at + half);
-        min.min_element() >= 0.0
-            && max.x <= bed.x
-            && max.y <= bed.y
-            && taken.iter().all(|(a, b)| max.x <= a.x || min.x >= b.x || max.y <= a.y || min.y >= b.y)
-    };
-    let steps = (bed.max_element() / 2.0 / STEP) as i32;
-    let mut best: Option<(f32, Vec2)> = None;
-    for y in -steps..=steps {
-        for x in -steps..=steps {
-            let at = middle + Vec2::new(x as f32, y as f32) * STEP;
-            let distance = at.distance_squared(middle);
-            if best.is_none_or(|(d, _)| distance < d) && free(at) {
-                best = Some((distance, at));
-            }
+/// What is wrong with a value, for the row that shows it.
+fn plainly(reason: &Reason) -> String {
+    match reason {
+        Reason::Value(value) if value.trim_matches(['0', '.', '%']).is_empty() => {
+            "Must be more than 0".into()
         }
+        Reason::Value(value) => format!("{value} does not work here"),
+        Reason::OutOfRange { min: Some(min), max: Some(max), .. } => format!("Must be from {min} to {max}"),
+        Reason::OutOfRange { min: Some(min), .. } => format!("Must be at least {min}"),
+        Reason::OutOfRange { max: Some(max), .. } => format!("Must be at most {max}"),
+        Reason::LineTooWide(_) => "Too wide for this nozzle".into(),
+        other => sentence(other.to_string()),
     }
-    best.map_or(middle, |(_, at)| at)
+}
+
+fn boxed(bounds: rslicer_geometry::Aabb<DVec3>) -> Aabb {
+    if bounds.is_empty() { Aabb::EMPTY } else { Aabb::new(bounds.min.as_vec3(), bounds.max.as_vec3()) }
 }
 
 pub fn counted(count: usize, noun: &str) -> String {
     if count == 1 { format!("1 {noun}") } else { format!("{count} {noun}s") }
-}
-
-fn lower_first(text: &str) -> String {
-    let mut chars = text.chars();
-    match chars.next() {
-        // "X-Y hole compensation" and "G-code" keep their capital.
-        Some(c) if chars.clone().next().is_some_and(char::is_lowercase) => {
-            c.to_lowercase().chain(chars).collect()
-        }
-        _ => text.to_owned(),
-    }
 }
 
 fn file_name(path: &Path) -> String {
@@ -1697,198 +1100,4 @@ fn reveal(path: &Path) {
 }
 
 #[cfg(test)]
-pub(crate) mod tests {
-    use super::*;
-    use crate::engine::mock::MockEngine;
-
-    pub(crate) fn workspace() -> Workspace {
-        Workspace::new(Arc::new(MockEngine), Prefs::default(), || {}).unwrap()
-    }
-
-    pub(crate) fn settle(w: &mut Workspace) {
-        for _ in 0..2000 {
-            w.tick();
-            if w.is_idle() {
-                return;
-            }
-            std::thread::sleep(Duration::from_millis(2));
-        }
-        panic!("jobs never ended");
-    }
-
-    #[test]
-    fn everything_the_user_does_can_be_undone() {
-        let mut w = workspace();
-        w.run(Command::AddCube);
-        w.run(Command::Duplicate);
-        assert_eq!(w.document().objects[0].copies.len(), 2);
-        w.run(Command::Delete);
-        assert_eq!(w.document().objects[0].copies.len(), 1);
-        assert!(w.selection.is_empty(), "nothing deleted stays selected");
-        w.run(Command::Undo);
-        w.run(Command::Undo);
-        w.run(Command::Undo);
-        assert!(w.document().objects.is_empty());
-        w.run(Command::Redo);
-        assert_eq!(w.document().objects.len(), 1);
-    }
-
-    #[test]
-    fn slicing_goes_stale_and_undo_makes_it_current_again() {
-        let mut w = workspace();
-        w.run(Command::AddCube);
-        settle(&mut w);
-        w.run(Command::Slice);
-        settle(&mut w);
-        let plate = w.plate();
-        assert!(w.is_sliced(plate) && !w.can(Command::Slice) && w.can(Command::Print));
-        w.set_setting(&Target::Print, "wall_loops", Some("5"), None);
-        assert!(w.is_stale(plate) && w.can(Command::Slice) && !w.can(Command::Print));
-        assert!(w.result(plate).is_some(), "the old toolpaths stay for comparison");
-        w.run(Command::Undo);
-        assert!(w.is_sliced(plate));
-    }
-
-    #[test]
-    fn problems_block_slicing_until_fixed() {
-        let mut w = workspace();
-        w.run(Command::AddCube);
-        w.transform_selection("Move", None, false, |t| t.position.x = -5.0);
-        settle(&mut w);
-        assert!(w.is_blocked(w.plate()) && !w.can(Command::Slice));
-        let problem = w.problems(w.plate()).next().unwrap().clone();
-        w.apply_fix(&problem);
-        settle(&mut w);
-        assert!(!w.is_blocked(w.plate()));
-    }
-
-    #[test]
-    fn dropping_on_another_plate_moves_there() {
-        let mut w = workspace();
-        w.run(Command::AddCube);
-        let first = w.plate();
-        w.run(Command::NewPlate);
-        let second = w.plate();
-        w.run(Command::PreviousPlate);
-        assert_eq!(w.plate(), first);
-        w.run(Command::SelectAll);
-        let before = w.selection_bounds().center();
-        let from = w.transforms();
-        let shift = Vec3::new(w.bed().x * 1.2, 0.0, 0.0);
-        w.drag(&from, before, GizmoDrag::Translate(shift), 1);
-        w.drop_selection();
-        assert_eq!(w.plate(), second);
-        assert!(w.selection_bounds().center().distance(before + shift) < 1e-2, "it must not jump");
-        w.run(Command::Undo);
-        assert_eq!(w.document().on_plate(first).count(), 1, "one undo takes the whole move back");
-    }
-
-    #[test]
-    fn rotating_keeps_objects_on_the_plate_and_mirrors_flip() {
-        let mut w = workspace();
-        w.run(Command::AddCone);
-        let from = w.transforms();
-        let center = w.selection_bounds().center();
-        w.drag(&from, center, GizmoDrag::Rotate(Vec3::X, 1.0), 1);
-        assert!(w.selection_bounds().min.z.abs() < 1e-3);
-        let before = w.selection_bounds().size();
-        w.run(Command::MirrorY);
-        assert!(w.selection_bounds().size().distance(before) < 1e-3);
-        assert!(w.transforms()[0].1.matrix().determinant() < 0.0);
-    }
-
-    #[test]
-    fn scaling_a_turned_object_follows_the_world_axis() {
-        let mut w = workspace();
-        w.run(Command::AddCube);
-        w.transform_selection("Rotate", None, true, |t| t.set_angles(Vec3::new(0.0, 0.0, 90.0)));
-        let from = w.transforms();
-        w.drag(&from, w.selection_bounds().center(), GizmoDrag::Scale(Vec3::new(2.0, 1.0, 1.0)), 1);
-        let size = w.selection_bounds().size();
-        assert!(size.distance(Vec3::new(40.0, 20.0, 20.0)) < 1e-2, "{size}");
-    }
-
-    #[test]
-    fn merging_and_splitting_leave_everything_in_place() {
-        let mut w = workspace();
-        w.run(Command::AddCube);
-        w.run(Command::AddSphere);
-        w.run(Command::SelectAll);
-        let before = w.selection_bounds();
-        w.run(Command::Merge);
-        assert_eq!((w.document().objects.len(), w.document().objects[0].parts.len()), (1, 2));
-        let merged = w.selection_bounds();
-        assert!(merged.min.distance(before.min) < 1e-3 && merged.max.distance(before.max) < 1e-3);
-        w.run(Command::Split);
-        assert_eq!(w.document().objects.len(), 2);
-        assert!(w.selection_bounds().min.distance(before.min) < 1e-3);
-    }
-
-    #[test]
-    fn switching_presets_keeps_changes_and_offers_to_drop_them() {
-        let mut w = workspace();
-        w.set_setting(&Target::Print, "wall_loops", Some("7"), None);
-        w.choose_quality("0.12mm Fine");
-        assert_eq!(w.number(Scope::Print, 0, "wall_loops"), 7.0);
-        let action = w.notes.pop().unwrap().action.unwrap();
-        w.act(action);
-        assert!(w.document().changes.is_empty());
-        w.set_setting(&Target::Print, "wall_loops", Some("7"), None);
-        w.save_preset(Scope::Print, 0, "Strong");
-        assert!(w.document().changes.is_empty() && w.document().quality == "Strong");
-        assert_eq!(w.number(Scope::Print, 0, "wall_loops"), 7.0);
-        w.save_preset(Scope::Print, 0, "0.12mm Fine");
-        assert_eq!(w.notes.pop().unwrap().kind, NoteKind::Error, "built-in presets are read-only");
-    }
-
-    #[test]
-    fn removing_a_filament_renumbers_the_rest() {
-        let mut w = workspace();
-        w.add_filament();
-        w.add_filament();
-        w.run(Command::AddCube);
-        w.set_filament(2);
-        w.remove_filament(1);
-        assert_eq!(w.document().objects[0].filament, 1);
-        w.remove_filament(1);
-        assert_eq!(w.document().objects[0].filament, 0);
-        w.remove_filament(0);
-        assert_eq!(w.document().filaments.len(), 1, "the last one stays");
-    }
-
-    #[test]
-    fn calibration_adds_a_plate_and_keeps_the_project() {
-        let mut w = workspace();
-        w.run(Command::AddCube);
-        w.calibrate(Calibration::FlowRate);
-        assert_eq!(w.document().plates.len(), 2);
-        assert_eq!(w.document().on_plate(w.plate()).count(), 9);
-        settle(&mut w);
-        assert!(!w.is_blocked(w.plate()), "{:?}", w.problems(w.plate()).collect::<Vec<_>>());
-    }
-
-    #[test]
-    fn auto_slice_waits_for_calm_and_follows_changes() {
-        let mut w = workspace();
-        w.run(Command::AutoSlice);
-        w.run(Command::AddCube);
-        settle(&mut w);
-        assert!(w.tick().is_some_and(|wait| wait <= AUTO_SLICE_DELAY));
-        std::thread::sleep(AUTO_SLICE_DELAY);
-        w.tick();
-        settle(&mut w);
-        assert!(w.is_sliced(w.plate()));
-    }
-
-    #[test]
-    fn pasted_objects_are_independent() {
-        let mut w = workspace();
-        w.run(Command::AddCube);
-        w.run(Command::Copy);
-        w.run(Command::Paste);
-        assert_eq!(w.document().objects.len(), 2);
-        assert!(Arc::ptr_eq(&w.document().objects[0].parts[0].mesh, &w.document().objects[1].parts[0].mesh));
-        w.run(Command::DuplicatePlate);
-        assert_eq!(w.document().on_plate(w.plate()).count(), 2);
-    }
-}
+pub(crate) mod tests;

@@ -5,13 +5,15 @@ use std::time::Duration;
 use egui::{Id, ScrollArea, Ui, vec2};
 use rslicer_ui::theme::{RADIUS, Type, colors};
 use rslicer_ui::{
-    Button, ButtonKind, Icon, NumberField, badge, empty_state, hairline, icon_button, label, label_color,
-    progress_bar, search_field, segmented, switch,
+    Button, ButtonKind, Icon, NumberField, badge, empty_state, hairline, label, label_color, progress_bar,
+    search_field, segmented, switch,
 };
 
+use super::presets::PresetSheet;
 use super::{Shell, duration, keys, keys_text};
-use crate::engine::{Calibration, Scope};
+use crate::engine::Calibration;
 use crate::printers::{Activity, PrintJob, PrinterCommand, PrinterState};
+use crate::state::catalogue::Scope;
 use crate::state::command::{Command, Group, matching};
 use crate::state::prefs::{Motion, RampChoice, SCALES, ThemeChoice};
 use crate::state::workspace::{NoteKind, Sheet};
@@ -22,9 +24,7 @@ pub struct Sheets {
     printer: Option<u32>,
     level_bed: bool,
     timelapse: bool,
-    presets: Scope,
-    /// Scroll the list of printers to the one in use, once.
-    pub reveal: bool,
+    pub presets: PresetSheet,
 }
 
 impl Default for Sheets {
@@ -35,8 +35,7 @@ impl Default for Sheets {
             printer: None,
             level_bed: true,
             timelapse: false,
-            presets: Scope::Printer,
-            reveal: true,
+            presets: PresetSheet::default(),
         }
     }
 }
@@ -54,6 +53,7 @@ impl Shell {
             Sheet::Print => "Print",
             Sheet::Printers => "Printers",
             Sheet::Calibration => "Calibrate",
+            Sheet::Presets if self.workspace.needs_printer() => "Choose your printer",
             Sheet::Presets => "Printers and presets",
             Sheet::Preferences => "Preferences",
             Sheet::Shortcuts => "Keyboard shortcuts",
@@ -85,6 +85,7 @@ impl Shell {
         if close {
             self.sheet = None;
             self.sheets.recording = None;
+            self.sheets.presets.close();
         }
     }
 
@@ -115,7 +116,7 @@ impl Shell {
         ui.add_space(8.0);
         label(ui, "Send to", Type::Strong);
         let printers = self.printers.list();
-        let model = self.workspace.document().printer.model.clone();
+        let model = self.workspace.printer_model();
         // The first idle printer of the right kind is the likely one.
         let fits = |p: &PrinterState| p.model == model && p.activity == Activity::Idle;
         if self.sheets.printer.is_none() {
@@ -310,114 +311,6 @@ impl Shell {
         }
     }
 
-    fn presets_sheet(&mut self, ui: &mut Ui) {
-        let scopes =
-            [(Scope::Printer, "Printers"), (Scope::Filament, "Filaments"), (Scope::Print, "Qualities")];
-        if segmented(ui, &mut self.sheets.presets, &scopes, true) {
-            self.sheets.query.clear();
-        }
-        let hint = "Search";
-        search_field(
-            ui,
-            Id::unique("preset-search"),
-            hint,
-            &mut self.sheets.query,
-            hint,
-            ui.available_width(),
-        );
-        ui.add_space(2.0);
-        let library = self.workspace.library.clone();
-        let document = self.workspace.document().clone();
-        let query = self.sheets.query.trim().to_owned();
-        let found = |name: &str| query.is_empty() || rslicer_ui::fuzzy::score(&query, name).is_some();
-        let row = 34.0;
-        ui.spacing_mut().item_spacing.y = 0.0;
-        if self.sheets.presets == Scope::Printer {
-            let models: Vec<_> =
-                library.vendors.iter().flat_map(|v| &v.models).filter(|m| found(&m.name)).collect();
-            let mut chosen = None;
-            if let Some(model) = self.workspace.printer().cloned() {
-                ui.horizontal(|ui| {
-                    ui.set_min_height(36.0);
-                    label(ui, "Nozzle", Type::Body);
-                    ui.add_space(8.0);
-                    let mut nozzle = document.printer.nozzle.clone();
-                    let sizes: Vec<(usize, &str)> =
-                        model.nozzles.iter().enumerate().map(|(i, n)| (i, n.as_str())).take(6).collect();
-                    let mut at = model.nozzles.iter().position(|n| *n == nozzle).unwrap_or(0);
-                    if segmented(ui, &mut at, &sizes, false) {
-                        nozzle.clone_from(&model.nozzles[at]);
-                        chosen = Some((model.name.clone(), nozzle));
-                    }
-                    label(ui, "mm", Type::Small);
-                });
-            }
-            let mut list = ScrollArea::vertical().auto_shrink([false, false]);
-            if std::mem::take(&mut self.sheets.reveal)
-                && let Some(at) = models.iter().position(|m| m.name == document.printer.model)
-            {
-                list = list.vertical_scroll_offset(at.saturating_sub(4) as f32 * row);
-            }
-            list.show_rows(ui, row, models.len(), |ui, range| {
-                for model in &models[range] {
-                    let on = document.printer.model == model.name;
-                    let size = format!("{:.0} × {:.0} × {:.0} mm", model.bed[0], model.bed[1], model.bed[2]);
-                    if choice(ui, Id::unique(("model", &model.name)), on, &model.name, &size, true) {
-                        let keep =
-                            model.nozzles.iter().find(|n| **n == document.printer.nozzle || **n == "0.4");
-                        let nozzle = keep.or(model.nozzles.first()).cloned().unwrap_or_else(|| "0.4".into());
-                        chosen = Some((model.name.clone(), nozzle));
-                    }
-                }
-            });
-            if let Some((model, nozzle)) = chosen {
-                self.workspace.choose_printer(&model, &nozzle);
-            }
-            return;
-        }
-        let scope = self.sheets.presets;
-        let presets = if scope == Scope::Filament { &library.filaments } else { &library.qualities };
-        let current =
-            if scope == Scope::Filament { &document.filaments[0].preset } else { &document.quality };
-        let (mut chosen, mut doomed) = (None, None);
-        ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
-            for preset in presets.iter().filter(|p| found(&p.name)) {
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 4.0;
-                    let width = ui.available_width() - if preset.own { 32.0 } else { 0.0 };
-                    ui.allocate_ui(vec2(width, row), |ui| {
-                        let on = preset.name == *current;
-                        if choice(
-                            ui,
-                            Id::unique(("preset", scope, &preset.name)),
-                            on,
-                            &preset.name,
-                            &preset.about,
-                            true,
-                        ) {
-                            chosen = Some(preset.name.clone());
-                        }
-                    });
-                    if preset.own
-                        && icon_button(ui, Icon::Trash2, &format!("Delete preset {}", preset.name)).clicked()
-                    {
-                        doomed = Some(preset.name.clone());
-                    }
-                });
-            }
-        });
-        if let Some(name) = chosen {
-            match scope {
-                Scope::Filament => self.workspace.choose_filament(0, &name),
-                _ => self.workspace.choose_quality(&name),
-            }
-        }
-        if let Some(name) = doomed {
-            self.workspace.delete_preset(scope, &name);
-            self.workspace.note(NoteKind::Info, format!("Deleted preset “{name}”"), None);
-        }
-    }
-
     fn preferences_sheet(&mut self, ui: &mut Ui) {
         let p = &mut self.workspace.prefs;
         label(ui, "Appearance", Type::Heading);
@@ -553,7 +446,7 @@ impl Shell {
 }
 
 /// A selectable line with a detail on the right.
-fn choice(ui: &mut Ui, id: Id, on: bool, text: &str, detail: &str, enabled: bool) -> bool {
+pub(super) fn choice(ui: &mut Ui, id: Id, on: bool, text: &str, detail: &str, enabled: bool) -> bool {
     ui.add_enabled_ui(enabled, |ui| {
         let icon = if on { Icon::CircleDot } else { Icon::Circle };
         let ink = if on { colors(ui).accent } else { colors(ui).ink_3 };

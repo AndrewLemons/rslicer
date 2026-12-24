@@ -1,12 +1,13 @@
 //! Preferences and window layout, kept between sessions.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use rslicer_presets::{Enabled, EnabledPrinter};
 use rslicer_render::{FeaturePalette, Navigation, Ramp};
 use serde::{Deserialize, Serialize};
 
-use crate::engine::{Level, Preset};
+use super::catalogue::Level;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 pub enum ThemeChoice {
@@ -25,11 +26,21 @@ pub enum Motion {
     Reduced,
 }
 
-/// A printer in the user's list.
-#[derive(Clone, PartialEq, Eq, Debug, Serialize, Deserialize)]
+/// A printer of the library in the user's list.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug, Serialize, Deserialize)]
 pub struct MyPrinter {
+    pub vendor: String,
     pub model: String,
     pub nozzle: String,
+}
+
+/// The presets last used with a printer.
+#[derive(Clone, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct LastUsed {
+    pub process: String,
+    /// Names and colours.
+    pub filaments: Vec<(String, String)>,
 }
 
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
@@ -52,11 +63,13 @@ pub struct Prefs {
     pub plates_height: f32,
     pub window: Option<Window>,
 
-    pub printers: Vec<MyPrinter>,
-    pub quality: String,
-    pub filament: String,
-    pub qualities: Vec<Preset>,
-    pub filaments: Vec<Preset>,
+    /// Name of the printer preset in use. Empty until the user has chosen one.
+    pub printer: String,
+    pub printers: BTreeSet<MyPrinter>,
+    /// Names of the filament presets to offer; all if there are none.
+    pub filaments: BTreeSet<String>,
+    /// By name of the printer preset.
+    pub last_used: BTreeMap<String, LastUsed>,
     pub recent: Vec<PathBuf>,
     /// Command id to keys, where they differ from the defaults.
     pub shortcuts: BTreeMap<String, String>,
@@ -95,11 +108,10 @@ impl Default for Prefs {
             right_width: 344.0,
             plates_height: 148.0,
             window: None,
-            printers: vec![MyPrinter { model: "Bambu Lab X1 Carbon".into(), nozzle: "0.4".into() }],
-            quality: "0.20mm Standard".into(),
-            filament: "Generic PLA".into(),
-            qualities: Vec::new(),
-            filaments: Vec::new(),
+            printer: String::new(),
+            printers: BTreeSet::new(),
+            filaments: BTreeSet::new(),
+            last_used: BTreeMap::new(),
             recent: Vec::new(),
             shortcuts: BTreeMap::new(),
         }
@@ -118,9 +130,6 @@ impl Prefs {
             Self::default()
         });
         prefs.scale = prefs.scale.clamp(*SCALES.start(), *SCALES.end());
-        if prefs.printers.is_empty() {
-            prefs.printers = Self::default().printers;
-        }
         prefs
     }
 
@@ -137,6 +146,27 @@ impl Prefs {
     pub fn path() -> Option<PathBuf> {
         directories::ProjectDirs::from("org", "rslicer", "rslicer")
             .map(|dirs| dirs.config_dir().join("preferences.json"))
+    }
+
+    /// What the preset catalog offers.
+    pub fn enabled(&self) -> Enabled {
+        let printer = |p: &MyPrinter| EnabledPrinter {
+            vendor: p.vendor.clone(),
+            model: p.model.clone(),
+            nozzle: p.nozzle.clone(),
+        };
+        Enabled { printers: self.printers.iter().map(printer).collect(), filaments: self.filaments.clone() }
+    }
+
+    /// The other way round, after the catalog enabled something.
+    pub fn set_enabled(&mut self, enabled: &Enabled) {
+        let printer = |p: &EnabledPrinter| MyPrinter {
+            vendor: p.vendor.clone(),
+            model: p.model.clone(),
+            nozzle: p.nozzle.clone(),
+        };
+        self.printers = enabled.printers.iter().map(printer).collect();
+        self.filaments = enabled.filaments.clone();
     }
 
     pub fn add_recent(&mut self, path: &Path) {
@@ -174,9 +204,9 @@ mod tests {
         prefs.add_recent(Path::new("/a.stl"));
         prefs.save(&path).unwrap();
         assert_eq!(Prefs::load(&path), prefs);
-        std::fs::write(&path, r#"{"scale": 9.0, "unknown": 1, "printers": []}"#).unwrap();
+        std::fs::write(&path, r#"{"scale": 9.0, "unknown": 1}"#).unwrap();
         let loaded = Prefs::load(&path);
-        assert_eq!((loaded.scale, loaded.printers.len()), (2.0, 1));
+        assert_eq!(loaded, Prefs { scale: 2.0, ..Prefs::default() });
         std::fs::write(&path, "{").unwrap();
         assert_eq!(Prefs::load(&path), Prefs::default());
         std::fs::remove_dir_all(&dir).unwrap();
