@@ -47,6 +47,7 @@
 //! [`queries`], [`exclusions`] and [`mixed`] answer questions that involve several options.
 
 pub mod cli;
+pub mod color;
 pub mod custom_gcode;
 mod dynamic;
 pub mod enums;
