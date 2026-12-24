@@ -327,7 +327,8 @@ impl<'a> Printer<'a> {
             self.writer.retract(&settings, Purpose::Travel, kind, false, None);
         }
         self.writer.write_labels();
-        if print.spiral.spiral_mode {
+        // From above the finished objects only the next travel goes down, once it is there.
+        if print.spiral.spiral_mode && self.writer.nozzle.state().z < to {
             self.writer.nozzle.go_to_z(to);
         }
         self.writer.nozzle.enter_layer(to, layer.is_first);

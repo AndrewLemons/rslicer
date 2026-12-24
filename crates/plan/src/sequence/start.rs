@@ -475,8 +475,7 @@ impl Printer<'_> {
             let z = print.first_layer.initial_layer_print_height;
             self.change_filament(filament, visit.change.as_ref(), z, None, None)?;
         }
-        let above = mm_to_units(self.writer.max_layer_z + print.retraction.z_hop.at(filament.index()));
-        let above = above.max(self.writer.nozzle.state().z);
+        let above = self.writer.nozzle.safe_z().max(self.writer.nozzle.state().z);
         self.writer.write_labels();
         self.writer.nozzle.go_to_z(above);
         let (object, copy) = first_layer.only.unwrap_or_default();

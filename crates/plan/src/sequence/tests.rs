@@ -452,3 +452,96 @@ fn swaps_do_not_retract() {
     // Out of the hotend, and not pulled back once more.
     assert!(end < -20.0, "{end}");
 }
+
+/// Printed boxes as (cube, height), and the ways of the nozzle over them that are too low, with the layer.
+fn dives(layers: &[Layer]) -> Vec<String> {
+    // Of the cubes that `cubes` puts on the plate.
+    let cube_at = |p: rslicer_geometry::glam::DVec2| {
+        let i = ((p.x - 50.0) / 40.0).round();
+        (i >= 0.0 && (p.x - 50.0 - 40.0 * i).abs() < 9.9 && (p.y - 50.0).abs() < 9.9).then_some(i as usize)
+    };
+    let mut tops = [0; 4];
+    let mut found = vec![];
+    for (n, layer) in layers.iter().enumerate().filter(|(_, l)| l.section == Section::Layer) {
+        let (mut at, mut z) = (layer.start.pos, layer.start.z);
+        for op in &layer.ops {
+            let Cmd::Move { kind, to, dz, .. } = op.cmd() else { continue };
+            let [a, b] = [at, to].map(|p| p.to_mm());
+            for i in 0..=200 {
+                let t = f64::from(i) / 200.0;
+                let height = z + (f64::from(dz) * t).round() as i32;
+                if cube_at(a.lerp(b, t)).is_some_and(|cube| height < tops[cube]) {
+                    found.push(format!("layer {n}: {a} {z} to {b} {}", z + dz));
+                    break;
+                }
+            }
+            (at, z) = (to, z + dz);
+            if let (MoveKind::Extrude, Some(cube)) = (kind, cube_at(b)) {
+                tops[cube] = tops[cube].max(z);
+            }
+        }
+    }
+    found
+}
+
+/// Cubes one after the other, with walls of one filament and infill of the other.
+fn two_colours_by_object(change: &str, z_hop: f64) -> Input {
+    let mut settings = settings();
+    let print = &mut settings.print;
+    print.filament.filament_diameter = List::from(vec![1.75; 2]);
+    print.filament_change.single_extruder_multi_material = true;
+    print.sequence.print_sequence = PrintSequence::ByObject;
+    print.retraction.z_hop = List::from(vec![z_hop; 2]);
+    print.retraction.z_hop_types = List::from(vec![LiftType::Spiral; 2]);
+    print.flush.flush_volumes_matrix = List::from(vec![0.0, 70.0, 70.0, 0.0]);
+    print.templates.change_filament_gcode = change.into();
+    settings.region.infill.sparse_infill_filament_id = 2;
+    cubes(&settings, 2)
+}
+
+/// A filament change leaves the nozzle somewhere behind the finished cube.
+#[test]
+fn comes_back_from_a_change_over_finished_objects() {
+    // High up, low, and back where it was as far as anyone can tell.
+    for change in ["G1 Z{max_layer_z + 0.4}\nG1 X10 Y50", "G1 Z{max_layer_z + 0.4}\nG1 X10 Y50\nG1 Z0.1", "T"]
+    {
+        for z_hop in [0.0, 0.4] {
+            let layers = stream(&two_colours_by_object(change, z_hop));
+            assert_eq!(dives(&layers), Vec::<String>::new(), "{change:?} {z_hop}");
+        }
+    }
+}
+
+/// No travel sinks while it crosses the plate, and no circle leads down.
+#[test]
+fn sinks_only_in_place() {
+    let mut settings = settings();
+    settings.print.retraction.z_hop = List::from(vec![0.4]);
+    settings.print.retraction.z_hop_types = List::from(vec![LiftType::Spiral]);
+    settings.print.output.enable_arc_fitting = rslicer_config::enums::ArcFitting::Enabled;
+    let by_layer = cubes(&settings, 2);
+    settings.print.sequence.print_sequence = PrintSequence::ByObject;
+    let inputs = [
+        by_layer,
+        cubes(&settings, 2),
+        two_colours_by_object("G1 Z{max_layer_z + 3}\nG1 X10 Y50", 0.4),
+        two_colours_by_object("T", 0.4),
+    ];
+    let mut sinking = [0; 4];
+    for (input, sinking) in inputs.iter().zip(&mut sinking) {
+        for layer in stream(input).iter().filter(|l| l.section == Section::Layer) {
+            let (mut at, mut is_arc) = (layer.start.pos, false);
+            for op in &layer.ops {
+                match op.cmd() {
+                    Cmd::Arc { .. } => is_arc = true,
+                    Cmd::Move { to, dz, .. } => {
+                        *sinking += usize::from(dz < 0 && (at != to || is_arc));
+                        (at, is_arc) = (to, false);
+                    }
+                    _ => (),
+                }
+            }
+        }
+    }
+    assert_eq!(sinking, [0; 4]);
+}

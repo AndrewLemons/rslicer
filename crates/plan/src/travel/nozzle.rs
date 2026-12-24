@@ -62,9 +62,11 @@ pub struct Nozzle {
 
     /// Custom G-code may have left the nozzle anywhere.
     lost: bool,
-    /// Height that moves count from. It is the layer's as soon as the layer starts, although the nozzle gets there
-    /// only with the next travel.
+    /// Height that lifts count from. It is the layer's as soon as the layer starts, although the nozzle gets there only
+    /// with the next travel. Where the nozzle really is, `state` says: whether a travel sinks depends on that alone.
     z: i32,
+    /// Highest point printed so far, on any object.
+    printed_top: Option<i32>,
     /// Print height of the layer.
     layer_z: i32,
     /// The nozzle has not yet gone to the layer's height.
@@ -101,6 +103,7 @@ impl Nozzle {
             filament: None,
             lost: true,
             z: 0,
+            printed_top: None,
             layer_z: 0,
             has_to_rise: false,
             lifted: 0,
@@ -157,8 +160,14 @@ impl Nozzle {
 
     /// The lowest and the highest that the nozzle can be during a travel to a height in units, in mm.
     pub fn travel_heights(&self, to: i32) -> [f64; 2] {
+        let now = self.state.z;
         let top = self.z.max(to) + self.lift.map_or(0, |(height, _)| height);
-        [self.z.min(to), top].map(units_to_mm)
+        [self.z.min(to).min(now), top.max(now)].map(units_to_mm)
+    }
+
+    /// Height in units that clears everything printed so far.
+    pub fn safe_z(&self) -> i32 {
+        self.printed_top.unwrap_or(0) + mm_to_units(self.motion().lift)
     }
 
     pub fn layer_z(&self) -> i32 {
@@ -212,6 +221,8 @@ impl Nozzle {
     /// Custom G-code may have moved the nozzle.
     pub fn lose_position(&mut self) {
         self.lost = true;
+        // The nozzle is no longer where those lines ended.
+        self.wipe.clear();
     }
 
     /// The lines that a wipe goes back over, starting at the nozzle, in plate coordinates.
@@ -269,7 +280,8 @@ impl Nozzle {
         }
     }
 
-    /// Adds custom G-code with its effects. If it moves the nozzle, the next travel goes to X and Y before Z.
+    /// Adds custom G-code with its effects. If it moves the nozzle, the next travel starts from there, but does not rely
+    /// on it.
     pub fn custom(&mut self, text: &str) {
         if text.is_empty() {
             return;
@@ -279,7 +291,13 @@ impl Nozzle {
         self.interpreter.custom(&mut self.layer, text);
         self.state.clone_from(self.interpreter.state());
         if before != (self.state.pos, self.state.z) {
-            self.lost = true;
+            self.lose_position();
+        }
+        if before.1 != self.state.z {
+            // What the nozzle is now above the height it had without a lift.
+            let base = self.z - self.lifted;
+            self.z = self.state.z;
+            self.lifted = if self.lifted > 0 { (self.z - base).max(0) } else { 0 };
         }
     }
 
@@ -336,6 +354,7 @@ impl Nozzle {
     pub fn extrude(&mut self, to: Point, z: i32, e: f64) {
         self.z = z;
         self.move_to(MoveKind::Extrude, to, z, e);
+        self.printed_top = self.printed_top.max(Some(z));
         self.lost = false;
     }
 
@@ -383,12 +402,16 @@ impl Nozzle {
     }
 
     /// Follows `path`, which starts at the next point, and ends `z` units high, or at the layer's height without.
+    ///
+    /// Whatever height the nozzle comes from, it never sinks on the way, only at the end.
     // Orca: GCode.cpp::GCode::travel_to
     pub fn travel(&mut self, path: &[Point], z: Option<i32>) {
         let end = z.unwrap_or(self.layer_z);
-        // Along a detour the nozzle first goes to the height of the layer. If it is lifted, it stays up and descends
-        // only at the end, so it never sinks over the print.
-        let layer_first = path.len() > 1 && !(self.lifted > EPS && self.z > end + EPS);
+        if self.lost {
+            self.rise_from_anywhere(end);
+        }
+        // Along a detour the nozzle first goes to the height of the layer, unless it is higher.
+        let layer_first = path.len() > 1 && !self.lost && self.state.z <= end + EPS;
         for (i, &to) in path.iter().enumerate() {
             let rise = std::mem::take(&mut self.has_to_rise);
             if i == 0 && layer_first {
@@ -396,52 +419,79 @@ impl Nozzle {
             } else if i + 1 == path.len() && (z.is_some() || !layer_first) {
                 self.travel_straight(to, end, rise);
             } else {
-                self.go_across(to, self.z);
+                if i == 0 && self.lift.is_some() && !self.lost {
+                    self.travel_lifted(to, end);
+                    continue;
+                }
+                self.go_across(to, self.state.z);
             }
+        }
+    }
+
+    /// Rises in place above all that is printed. Custom G-code can leave the nozzle low behind a finished object.
+    fn rise_from_anywhere(&mut self, end: i32) {
+        // Before the first line there is nothing to run into, and homing may have left the nozzle higher than we know.
+        let Some(printed) = self.printed_top else { return };
+        let is_among_taller = printed > end + EPS;
+        let safe = if is_among_taller { self.safe_z() } else { end.max(printed) };
+        if self.state.z < safe {
+            self.go_vertically(safe);
         }
     }
 
     // Orca: GCodeWriter.cpp::GCodeWriter::travel_to_xyz
     fn travel_straight(&mut self, to: Point, z: i32, force_z: bool) {
-        if let Some((height, kind)) = self.lift.take() {
-            let mut top = z;
-            if (self.lost || self.state.pos != to || self.z != z) && self.z + height > z {
-                top = self.z + height;
-                self.lifted = top - z;
-            }
-            if self.lost {
-                self.go_across(to, self.state.z);
-                self.go_vertically(top);
-                return;
-            }
-            if top > self.z && to != self.state.pos {
-                self.rise(to, top, kind);
-            }
-            self.go_across(to, top);
+        if self.lost {
+            let height = self.lift.take().map_or(0, |(height, _)| height);
+            self.go_across(to, self.state.z);
+            self.lifted = height;
+            self.go_vertically(z + height);
+        } else if self.lift.is_some() {
+            self.travel_lifted(to, z);
         } else if !force_z && !self.would_move_to(z) {
             // Already up here thanks to a lift, of which less is left now.
-            self.lifted -= z - (self.z - self.lifted);
+            self.lifted = self.state.z - z;
             if self.lifted.abs() < EPS {
                 self.lifted = 0;
             }
-            self.go_across(to, self.z);
+            self.go_across(to, self.state.z);
         } else {
-            // Down only at the target, so as not to sink while crossing the print.
-            let after = self.lost || self.lifted > EPS && z < self.z - EPS && to != self.state.pos;
             self.lifted = 0;
-            if after {
-                self.go_across(to, self.state.z);
-                self.go_vertically(z);
-            } else {
-                self.go_across(to, z);
-            }
+            self.cross_and_sink(to, z);
+        }
+    }
+
+    /// Travels to a point above `z` with the lift that waits.
+    fn travel_lifted(&mut self, to: Point, z: i32) {
+        let Some((height, kind)) = self.lift.take() else { return };
+        let moves = self.state.pos != to || self.z != z;
+        let top = if moves { z.max(self.z + height) } else { z };
+        if self.state.z > top {
+            // Above the finished objects, which is higher than any lift.
+            self.lifted = 0;
+            return self.cross_and_sink(to, z);
+        }
+        self.lifted = top - z;
+        if top > self.z && to != self.state.pos {
+            self.rise(to, top, kind);
+        }
+        self.go_across(to, top);
+    }
+
+    /// Goes to a point and to `z`, but down only at the target, so as not to run into the print on the way.
+    fn cross_and_sink(&mut self, to: Point, z: i32) {
+        if self.state.z > z && to != self.state.pos {
+            self.go_across(to, self.state.z);
+            self.go_vertically(z);
+        } else {
+            self.go_across(to, z);
         }
     }
 
     /// Rises from where it is to `top` before or on the way to `to`.
     fn rise(&mut self, to: Point, top: i32, kind: LiftType) {
         let way = to - self.state.pos;
-        let height = f64::from(top - self.z);
+        let height = f64::from(top - self.z.max(self.state.z));
         let slope = self.motion().lift_slope;
         match kind {
             LiftType::Slope | LiftType::Auto => {
@@ -460,10 +510,14 @@ impl Nozzle {
         }
     }
 
-    /// Rises along a circle whose center lies in the direction `side`.
+    /// Rises along a circle whose center lies in the direction `side`. It never leads down.
     // Orca: GCodeWriter.cpp::GCodeWriter::_spiral_travel_to_z
     fn spiral(&mut self, top: i32, side: DVec2) {
-        let radius = f64::from(top - self.z) / (TAU * self.motion().lift_slope.atan());
+        let height = f64::from(top - self.z.max(self.state.z));
+        if height <= 0.0 {
+            return self.go_vertically(top);
+        }
+        let radius = height / (TAU * self.motion().lift_slope.atan());
         let from = self.state.pos;
         let center = from + Vector::from_f64(side * radius);
         if !self.motion().reaches_around(center, radius) {
@@ -516,7 +570,10 @@ impl Nozzle {
     // Orca: GCodeWriter.cpp::GCodeWriter::unretract
     pub fn unretract(&mut self) {
         if self.lifted > 0 {
-            self.go_vertically(self.z - self.lifted);
+            // Custom G-code may have gone where there is something below.
+            if !self.lost {
+                self.go_vertically(self.z - self.lifted);
+            }
             self.lifted = 0;
         }
         self.lift = None;
@@ -607,10 +664,11 @@ impl Nozzle {
             return;
         }
         self.lift = None;
+        let top = self.z.max(self.state.z) + height;
         if kind == LiftType::Spiral && !self.lost {
-            self.spiral(self.z + height, DVec2::X);
+            self.spiral(top, DVec2::X);
         } else {
-            self.go_vertically(self.z + height);
+            self.go_vertically(top);
         }
         self.lifted = height;
     }
