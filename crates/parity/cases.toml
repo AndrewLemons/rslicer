@@ -11,6 +11,11 @@ machine = "BBL/Bambu Lab X1 Carbon 0.4 nozzle"
 process = "BBL/0.20mm Standard @BBL X1C"
 filament = "BBL/Bambu PLA Basic @BBL X1C"
 
+[printer.p1s] # the profile names the X1C process as its default
+machine = "BBL/Bambu Lab P1S 0.4 nozzle"
+process = "BBL/0.20mm Standard @BBL X1C"
+filament = "BBL/Bambu PLA Basic @BBL P1S 0.4 nozzle"
+
 [printer.a1] # bed slinger
 machine = "BBL/Bambu Lab A1 0.4 nozzle"
 process = "BBL/0.20mm Standard @BBL A1"
@@ -435,3 +440,38 @@ printer = "x1c"
 set = { enable_support = "1", support_type = "tree(auto)", support_style = "organic" }
 tags = ["real", "perf", "support", "tree", "bambu"]
 unstable = ["Volume", "Coverage"] # branch merging tips on rounding: a rebuild of the reference scores 98.1% coverage
+
+# --- 9. Bambu Lab P1S, as its owners print ---
+# The profile's default bed is textured; the app applies that in its window only, and slices for a cool plate here.
+
+[[case]]
+name = "p1s-petg"
+models = ["tests/data/extruder_idler.obj"]
+printer = "p1s"
+filaments = ["BBL/Bambu PETG HF @BBL P1S 0.4 nozzle"]
+set = { curr_bed_type = "Textured PEI Plate" }
+tags = ["p1s", "bambu", "petg"]
+
+[[case]]
+name = "p1s-tree-support"
+models = ["tests/data/A_upsidedown.obj"]
+printer = "p1s"
+set = { curr_bed_type = "Textured PEI Plate", enable_support = "1", support_type = "tree(auto)" }
+tags = ["p1s", "bambu", "support", "tree"]
+
+[[case]]
+name = "p1s-ams-tower"
+models = ["tests/data/20mm_cube.obj", "tests/data/pyramid.obj"]
+printer = "p1s"
+filament_count = 2
+filament_ids = [1, 2]
+set = { curr_bed_type = "Textured PEI Plate", filament_colour = "#FFFFFF;#000000", enable_prime_tower = "1" }
+project = true
+tags = ["p1s", "bambu", "multi", "tower", "3mf"]
+
+[[case]]
+name = "p1s-benchy"
+models = ["resources/handy_models/3DBenchy.drc"]
+printer = "p1s"
+set = { curr_bed_type = "Textured PEI Plate" }
+tags = ["p1s", "bambu", "real", "perf"]
