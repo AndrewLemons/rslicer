@@ -255,7 +255,41 @@ fn blocks(runs: &[Run]) -> Vec<Block> {
         blocks[before as usize].next.push(after);
         blocks[after as usize].waits_for.push(before);
     }
+    break_circles(&mut blocks);
     blocks
+}
+
+/// Lets the first of blocks that wait for each other go ahead. Touching on one side only can lead to that.
+fn break_circles(blocks: &mut [Block]) {
+    let mut waiting: Vec<usize> = blocks.iter().map(|b| b.waits_for.len()).collect();
+    let mut done = vec![false; blocks.len()];
+    let mut ready: Vec<usize> = (0..blocks.len()).filter(|&b| waiting[b] == 0).collect();
+    let mut stuck = 0;
+    loop {
+        while let Some(block) = ready.pop() {
+            done[block] = true;
+            for &next in &blocks[block].next {
+                let next = next as usize;
+                waiting[next] = waiting[next].saturating_sub(1);
+                if waiting[next] == 0 && !done[next] {
+                    ready.push(next);
+                }
+            }
+        }
+        while stuck < done.len() && done[stuck] {
+            stuck += 1;
+        }
+        if stuck == done.len() {
+            return;
+        }
+        let (early, late): (Vec<u32>, Vec<u32>) =
+            std::mem::take(&mut blocks[stuck].waits_for).into_iter().partition(|&b| done[b as usize]);
+        blocks[stuck].waits_for = early;
+        for before in late {
+            blocks[before as usize].next.retain(|&b| b as usize != stuck);
+        }
+        ready.push(stuck);
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -434,5 +468,62 @@ impl<'a> Colony<'a> {
             }
         }
         best
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rslicer_geometry::{AreaOps, MultiPolygon, Polygon, Rotation, Workspace};
+
+    use super::*;
+
+    #[test]
+    fn blocks_that_wait_for_each_other_go_in_turn() {
+        let block = |runs: u32, waits_for: &[u32], next: &[u32]| Block {
+            runs: vec![runs],
+            lengths: [0.0; 2],
+            waits_for: waits_for.to_vec(),
+            next: next.to_vec(),
+        };
+        let mut blocks = [block(0, &[2], &[1]), block(1, &[0], &[2]), block(2, &[1], &[0])];
+        break_circles(&mut blocks);
+        assert!(blocks[0].waits_for.is_empty() && blocks[2].next.is_empty());
+        assert_eq!((&blocks[1].waits_for[..], &blocks[2].waits_for[..]), (&[0][..], &[1][..]));
+    }
+
+    /// Areas with holes and notches, some only partly covered by lines.
+    #[test]
+    fn every_stroke_is_printed_once() {
+        let mut state = 1_u64;
+        let mut random = |limit: i32| {
+            state = state.wrapping_mul(6_364_136_223_846_793_005).wrapping_add(1_442_695_040_888_963_407);
+            (state >> 33) as i32 % limit
+        };
+        for _ in 0..400 {
+            let mut area = MultiPolygon::new();
+            for i in 0..12 {
+                let (x, y) = (random(1_200_000), random(1_200_000));
+                let corner = |(dx, dy): (i32, i32)| Point::new(x + dx, y + dy);
+                let points = [(0, 0), (400_000, random(300_000)), (random(400_000), 400_000)];
+                let piece = points.into_iter().map(corner).collect::<Polygon>().merged();
+                area = if i % 3 == 2 { area.difference(&piece) } else { area.union(&piece) };
+            }
+            for piece in area.iter() {
+                let outlines =
+                    Outlines::new(piece, Rotation::new(0.0), -2_000.0, -20_000.0, &mut Workspace::default());
+                let from = i64::from(outlines.bounds.min.x);
+                let count = (i64::from(outlines.bounds.size().x) / 40_000) as usize;
+                for count in [count, count / 2] {
+                    let scan = Scan { start: from + 20_005, step: 40_000, count };
+                    for connect in [false, true] {
+                        let mut hatch = Hatch::default();
+                        let mut lines = Lines::default();
+                        hatch.monotonic(&outlines, scan, connect, &mut lines);
+                        let upright = lines.iter().flat_map(|l| l.windows(2)).filter(|s| s[0].x == s[1].x);
+                        assert!(upright.count() >= hatch.strokes.len());
+                    }
+                }
+            }
+        }
     }
 }
