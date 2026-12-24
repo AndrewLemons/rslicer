@@ -15,4 +15,6 @@ earcut = "0.4"
 glam.workspace = true
 rslicer-clipper = { path = "../clipper" }
 rslicer-primitives = { path = "../primitives" }
+rslicer-voronoi = { path = "../voronoi" }
 rustc-hash = "2"
+tracing.workspace = true

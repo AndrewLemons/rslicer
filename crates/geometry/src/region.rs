@@ -299,6 +299,17 @@ impl Workspace {
         out.replace_with(regions);
     }
 
+    /// [`Workspace::offset`] into plain rings, for when it does not matter which hole belongs where.
+    pub(crate) fn offset_rings(
+        &mut self,
+        area: &(impl Area + ?Sized),
+        distance: f64,
+        join: Join,
+        out: &mut Rings,
+    ) {
+        offset(&mut self.clipper, area, distance, join, &mut self.rings, out);
+    }
+
     pub fn offset_twice(
         &mut self,
         area: &(impl Area + ?Sized),

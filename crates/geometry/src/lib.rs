@@ -21,14 +21,19 @@
 
 mod aabb;
 mod arc;
+mod bridge;
 mod bvh;
+mod elephant_foot;
+mod expansion;
 mod expolygon;
 mod hull;
 mod iso;
 mod kdtree;
+mod medial_axis;
 mod moments;
 mod mst;
 mod order;
+mod parabola;
 mod path;
 mod point_grid;
 mod points;
@@ -40,6 +45,7 @@ mod simplify;
 mod smooth;
 mod spline;
 mod split;
+mod thick_path;
 mod transform3;
 mod triangle_tree;
 mod triangulate;
@@ -47,13 +53,21 @@ mod variable_offset;
 
 pub use aabb::Aabb;
 pub use arc::{Arc, ArcFit, FittedRun, fit_arcs};
+pub use bridge::{BridgeDetector, BridgeDirection, bridging_direction, bridging_direction_over};
+pub use elephant_foot::compensate_elephant_foot;
+pub use expansion::{
+    Expansion, ExpansionSteps, WaveSeed, expand, expand_by_source, expand_merged, merge_expansions,
+    propagate, wave_seeds,
+};
 pub use expolygon::{ExPolygon, ExPolygonRef, MultiPolygon};
 pub use hull::{OrientedRect, convex_hull, min_area_rect};
 pub use iso::{Contours, iso_contours};
 pub use kdtree::KdTree;
+pub use medial_axis::medial_axis;
 pub use moments::Moments;
 pub use mst::minimum_spanning_tree;
 pub use order::{PathEnds, Step, order_paths, order_points};
+pub use parabola::discretize_parabola;
 pub use path::{Path, Polyline};
 pub use point_grid::PointGrid;
 pub use points::PointsExt;
@@ -67,6 +81,7 @@ pub use simplify::{simplify_path, simplify_path_into};
 pub use smooth::fill_narrow_corners;
 pub use spline::CubicSpline;
 pub use split::{carry, split_line, value_at};
+pub use thick_path::ThickPolyline;
 pub use transform3::{Decomposed, TransformExt, euler_angles, rotation_from_euler};
 pub use triangle_tree::{Mesh, NearestTriangle, RayHit, TriangleTree};
 pub use triangulate::triangulate;
