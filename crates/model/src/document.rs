@@ -156,6 +156,11 @@ impl Document {
     /// plates that do not exist are parked.
     pub fn insert(&mut self, mut object: Object) -> ObjectId {
         object.name = self.free_name(&object.name);
+        self.append(object)
+    }
+
+    /// Like [`insert`](Self::insert), but keeps the name even if another object has it, as when a project is read.
+    pub fn append(&mut self, mut object: Object) -> ObjectId {
         self.adopt(&mut object, None);
         let id = object.id;
         self.objects.push(object);

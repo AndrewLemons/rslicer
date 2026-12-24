@@ -104,8 +104,9 @@ pub fn clashes<Id: Copy>(copies: &[CopyOutline<Id>], clearance: &SequentialClear
     } else {
         clearance.radius + clearance.skirt
     };
-    let grown =
-        |c: &CopyOutline<Id>| c.hull.offset_with(units(reach - TOLERANCE), Join::Round { tolerance: units(0.1) });
+    let grown = |c: &CopyOutline<Id>| {
+        c.hull.offset_with(units(reach - TOLERANCE), Join::Round { tolerance: units(0.1) })
+    };
     let zones: Vec<MultiPolygon> = copies.iter().map(grown).collect();
     let bounds: Vec<Rect> = zones.iter().map(MultiPolygon::bounds).collect();
     let mut out = Vec::new();
