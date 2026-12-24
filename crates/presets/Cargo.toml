@@ -17,6 +17,7 @@ pack = ["dep:brotli", "dep:color_quant", "dep:png"]
 rslicer-compat.workspace = true
 rslicer-config.workspace = true
 brotli = { version = "9", default-features = false, features = ["std"], optional = true }
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 brotli-decompressor = { version = "6.2", default-features = false, features = ["std"] }
 color_quant = { version = "1", optional = true }
 md-5 = "0.11"

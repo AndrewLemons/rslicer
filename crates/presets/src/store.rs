@@ -212,7 +212,7 @@ pub(crate) fn is_valid_name(name: &str) -> bool {
 }
 
 /// Replaces a file such that a crash leaves either the old or the new contents.
-pub(crate) fn write_atomically(path: &Path, contents: &[u8]) -> Result<(), StoreError> {
+pub fn write_atomically(path: &Path, contents: &[u8]) -> Result<(), StoreError> {
     let folder = path.parent().unwrap_or(Path::new("."));
     fs::create_dir_all(folder).map_err(StoreError::io(folder))?;
     let mut name = std::ffi::OsString::from(".");
@@ -242,6 +242,35 @@ pub(crate) fn write_atomically(path: &Path, contents: &[u8]) -> Result<(), Store
         let _ = fs::remove_file(&temporary);
         StoreError::io(path)(error)
     })
+}
+
+/// Copies a file that is about to be replaced without having been understood to `<name>.<date>.<extension>` beside it.
+/// Returns where the copy is.
+pub fn back_up(path: &Path, extension: &str) -> Result<PathBuf, StoreError> {
+    let stem = path.file_stem().unwrap_or_default().to_string_lossy();
+    let time = chrono::Local::now().format("%Y-%m-%d %H%M%S");
+    let names = std::iter::once(String::new()).chain((2..).map(|n| format!(" {n}")));
+    for again in names {
+        let backup = path.with_file_name(format!("{stem} {time}{again}.{extension}"));
+        match File::options().write(true).create_new(true).open(&backup) {
+            Ok(_) => {}
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(error) => return Err(StoreError::io(&backup)(error)),
+        }
+        let copy = || {
+            fs::copy(path, &backup)?;
+            File::open(&backup)?.sync_all()
+        };
+        if let Err(error) = copy() {
+            // What cannot be read can often still be moved.
+            fs::rename(path, &backup).map_err(|_| {
+                let _ = fs::remove_file(&backup);
+                StoreError::io(path)(error)
+            })?;
+        }
+        return Ok(backup);
+    }
+    unreachable!("the names never end")
 }
 
 /// Removes a preset's files.
@@ -300,6 +329,21 @@ mod tests {
         for name in ["", ".", "..", "../a", "a/b", "a\\b", "C:x", " a", "a ", "a\nb", ".hidden"] {
             assert!(!is_valid_name(name), "{name}");
         }
+    }
+
+    #[test]
+    fn backups_never_replace_each_other() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("PLA.json");
+        let mut backups = std::collections::BTreeSet::new();
+        for text in ["one", "two", "three"] {
+            fs::write(&path, text).unwrap();
+            let backup = back_up(&path, "json.bak").unwrap();
+            assert_eq!(fs::read_to_string(&backup).unwrap(), text);
+            assert!(path.exists() && backup.to_string_lossy().ends_with(".json.bak"));
+            backups.insert(backup);
+        }
+        assert_eq!(backups.len(), 3);
     }
 
     #[test]

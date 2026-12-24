@@ -3,11 +3,17 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-use rslicer_presets::{Enabled, EnabledPrinter};
+use rslicer_presets::{Enabled, EnabledPrinter, Library, StoreError, back_up, write_atomically};
 use rslicer_render::{FeaturePalette, Navigation, Ramp};
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
 use super::catalogue::Level;
+use super::salvage::{Salvaged, salvage};
+
+/// Of the file. Raise it when a field changes its meaning, and convert the old one in [`Prefs::load`]. New fields only
+/// need a default, in nested entries too.
+const VERSION: u32 = 1;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 pub enum ThemeChoice {
@@ -27,8 +33,10 @@ pub enum Motion {
 }
 
 /// A printer of the library in the user's list.
-#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug, Serialize, Deserialize)]
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord, Debug, Default, Serialize, Deserialize)]
+#[serde(default)]
 pub struct MyPrinter {
+    /// Empty in files from before version 1; see [`Prefs::complete`].
     pub vendor: String,
     pub model: String,
     pub nozzle: String,
@@ -48,6 +56,9 @@ pub struct LastUsed {
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Prefs {
+    /// 0 for files that do not say.
+    #[serde(default)]
+    pub version: u32,
     pub theme: ThemeChoice,
     pub scale: f32,
     pub motion: Motion,
@@ -75,6 +86,25 @@ pub struct Prefs {
     pub recent: Vec<PathBuf>,
     /// Command id to keys, where they differ from the defaults.
     pub shortcuts: BTreeMap<String, String>,
+    /// Fields of other versions, which get them back.
+    #[serde(flatten)]
+    pub others: BTreeMap<String, Value>,
+}
+
+/// What [`Prefs::load`] found.
+#[derive(Debug, Default)]
+pub struct Loaded {
+    pub prefs: Prefs,
+    pub damage: Option<Damage>,
+}
+
+/// A preferences file that could not be read completely.
+#[derive(Debug)]
+pub struct Damage {
+    /// The fields that lost something.
+    pub lost: Vec<String>,
+    /// The file as it was, or why there is no copy. Without one the file must not be written.
+    pub backup: Result<PathBuf, StoreError>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
@@ -86,15 +116,23 @@ pub enum RampChoice {
 }
 
 #[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(default)]
 pub struct Window {
     pub position: Option<[f32; 2]>,
     pub size: [f32; 2],
     pub maximized: bool,
 }
 
+impl Default for Window {
+    fn default() -> Self {
+        Self { position: None, size: [1360.0, 860.0], maximized: false }
+    }
+}
+
 impl Default for Prefs {
     fn default() -> Self {
         Self {
+            version: VERSION,
             theme: ThemeChoice::System,
             scale: 1.0,
             motion: Motion::System,
@@ -116,6 +154,7 @@ impl Default for Prefs {
             last_used: BTreeMap::new(),
             recent: Vec::new(),
             shortcuts: BTreeMap::new(),
+            others: BTreeMap::new(),
         }
     }
 }
@@ -124,30 +163,69 @@ pub const SCALES: std::ops::RangeInclusive<f32> = 0.8..=2.0;
 const RECENT: usize = 10;
 
 impl Prefs {
-    /// Reads preferences. A missing or damaged file gives the defaults: it must never keep the app from starting.
-    pub fn load(path: &Path) -> Self {
-        let Ok(text) = std::fs::read(path) else { return Self::default() };
-        let mut prefs: Self = serde_json::from_slice(&text).unwrap_or_else(|error| {
-            tracing::warn!(%error, path = %path.display(), "preferences are damaged; using defaults");
-            Self::default()
-        });
+    /// Reads preferences. Nothing about the file can keep the app from starting: what cannot be read is as in the
+    /// defaults. Such a file is copied before the readable part takes its place.
+    pub fn load(path: &Path) -> Loaded {
+        let text = match std::fs::read(path) {
+            Ok(text) => text,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Loaded::default(),
+            Err(error) => {
+                tracing::warn!(%error, path = %path.display(), "cannot read the preferences");
+                let damage = Damage { lost: vec!["everything".into()], backup: back_up(path, "json.bak") };
+                return Loaded { prefs: Self::default(), damage: Some(damage) };
+            }
+        };
+        let Salvaged { value: mut prefs, mut lost } = salvage::<Self>(&String::from_utf8_lossy(&text));
+        prefs.version = prefs.version.max(VERSION);
         prefs.scale = prefs.scale.clamp(*SCALES.start(), *SCALES.end());
-        prefs
-    }
-
-    pub fn save(&self, path: &Path) -> std::io::Result<()> {
-        if let Some(folder) = path.parent() {
-            std::fs::create_dir_all(folder)?;
+        let count = prefs.printers.len();
+        prefs.printers.retain(|printer| !printer.model.is_empty() && !printer.nozzle.is_empty());
+        let printers = "printers".to_owned();
+        if prefs.printers.len() < count && !lost.contains(&printers) {
+            lost.push(printers);
         }
-        let partial = path.with_extension("partial");
-        std::fs::write(&partial, serde_json::to_vec_pretty(self)?)?;
-        std::fs::rename(partial, path)
+        if lost.is_empty() {
+            return Loaded { prefs, damage: None };
+        }
+        tracing::warn!(?lost, path = %path.display(), "could not read all preferences");
+        let backup = back_up(path, "json.bak");
+        if backup.is_ok()
+            && let Err(error) = prefs.save(path)
+        {
+            tracing::warn!(%error, "could not save the readable part of the preferences");
+        }
+        Loaded { prefs, damage: Some(Damage { lost, backup }) }
     }
 
-    /// Where preferences live on this system.
-    pub fn path() -> Option<PathBuf> {
-        directories::ProjectDirs::from("org", "rslicer", "rslicer")
-            .map(|dirs| dirs.config_dir().join("preferences.json"))
+    pub fn save(&self, path: &Path) -> Result<(), StoreError> {
+        let text = serde_json::to_vec_pretty(self).map_err(std::io::Error::from);
+        write_atomically(path, &text.map_err(|source| StoreError::Io { path: path.to_owned(), source })?)
+    }
+
+    /// Fills in what files of older versions did not say: the vendors of printers, and which printer is in use.
+    pub fn complete(&mut self, library: &Library) {
+        if self.printers.iter().any(|printer| printer.vendor.is_empty()) {
+            let vendor = |model: &str| {
+                let has = |vendor: &rslicer_presets::Vendor| vendor.models().any(|m| m.name() == model);
+                library.vendors().find(has).map(|vendor| vendor.id().to_owned())
+            };
+            let complete = |mut printer: MyPrinter| {
+                if printer.vendor.is_empty() {
+                    printer.vendor = vendor(&printer.model).unwrap_or_default();
+                }
+                printer
+            };
+            self.printers = std::mem::take(&mut self.printers).into_iter().map(complete).collect();
+        }
+        if self.printer.is_empty() {
+            let preset = |mine: &MyPrinter| {
+                let models = library.find_vendor(&mine.vendor)?.models();
+                let model = models.into_iter().find(|model| model.name() == mine.model)?;
+                let preset = model.printers().find(|preset| preset.variant() == mine.nozzle)?;
+                Some(preset.name().to_owned())
+            };
+            self.printer = self.printers.iter().find_map(preset).unwrap_or_default();
+        }
     }
 
     /// What the preset catalog offers.
@@ -199,19 +277,105 @@ mod tests {
     use super::*;
 
     #[test]
-    fn preferences_survive_a_round_trip_and_damage() {
-        let dir = std::env::temp_dir().join(format!("rslicer-prefs-{}", std::process::id()));
-        let path = dir.join("deep").join("preferences.json");
+    fn preferences_survive_a_round_trip() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("deep").join("preferences.json");
+        assert_eq!(Prefs::load(&path).prefs, Prefs::default());
+        assert!(!path.exists(), "reading writes nothing");
         let mut prefs = Prefs { scale: 1.25, auto_slice: true, ..Prefs::default() };
         prefs.add_recent(Path::new("/a.stl"));
+        prefs.printers.insert(MyPrinter { vendor: "V".into(), model: "M".into(), nozzle: "0.4".into() });
+        prefs.window = Some(Window::default());
         prefs.save(&path).unwrap();
-        assert_eq!(Prefs::load(&path), prefs);
-        std::fs::write(&path, r#"{"scale": 9.0, "unknown": 1}"#).unwrap();
         let loaded = Prefs::load(&path);
-        assert_eq!(loaded, Prefs { scale: 2.0, ..Prefs::default() });
-        std::fs::write(&path, "{").unwrap();
-        assert_eq!(Prefs::load(&path), Prefs::default());
-        std::fs::remove_dir_all(&dir).unwrap();
+        assert!(loaded.damage.is_none());
+        assert_eq!(loaded.prefs, prefs);
+        assert!(std::fs::read_to_string(&path).unwrap().contains("\"version\": 1"));
+        assert_eq!(files(&folder), 1);
+    }
+
+    fn files(folder: &tempfile::TempDir) -> usize {
+        std::fs::read_dir(folder.path().join("deep")).unwrap().count()
+    }
+
+    /// As the version of 23 December 2026 wrote it, when printers had no vendor.
+    const OLD: &str = r#"{
+        "theme": "Dark", "scale": 1.25, "scroll_zooms": true, "left_width": 260.0,
+        "window": {"position": [10.0, 20.0], "size": [1400.0, 900.0], "maximized": false},
+        "printers": [
+            {"model": "Bambu Lab P1S", "nozzle": "0.4"},
+            {"model": "Voron 2.4 350", "nozzle": "0.6"}
+        ],
+        "quality": "0.20mm Standard", "filament": "Generic PLA", "qualities": [], "filaments": [],
+        "recent": ["/a.stl"], "shortcuts": {"arrange": "B"}
+    }"#;
+
+    #[test]
+    fn files_of_older_versions_keep_their_printers() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("preferences.json");
+        std::fs::write(&path, OLD).unwrap();
+        let Loaded { mut prefs, damage } = Prefs::load(&path);
+        assert!(damage.is_none(), "{damage:?}");
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), OLD, "reading writes nothing");
+        prefs.complete(Library::embedded());
+        let printer = |vendor: &str, model: &str, nozzle: &str| MyPrinter {
+            vendor: vendor.into(),
+            model: model.into(),
+            nozzle: nozzle.into(),
+        };
+        let expected = [printer("BBL", "Bambu Lab P1S", "0.4"), printer("Voron", "Voron 2.4 350", "0.6")];
+        assert_eq!(prefs.printers, BTreeSet::from(expected));
+        assert_eq!(prefs.printer, "Bambu Lab P1S 0.4 nozzle");
+        assert_eq!((prefs.theme, prefs.scale), (ThemeChoice::Dark, 1.25));
+        assert_eq!(prefs.shortcuts["arrange"], "B");
+        // What this version has no use for stays in the file.
+        prefs.save(&path).unwrap();
+        assert!(std::fs::read_to_string(&path).unwrap().contains("0.20mm Standard"));
+    }
+
+    #[test]
+    fn damaged_files_are_kept_and_read_as_far_as_possible() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("deep").join("preferences.json");
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        for (text, printers, lost) in [
+            (r#"{"theme": "Sepia", "printers": [{"model": "A", "nozzle": "0.4"}, 3]}"#, 1, 2),
+            (r#"{"printers": [{"model": "A", "nozzle": "0.4"}, {"nozzle": "0.4"}], "scale": 1}"#, 1, 1),
+            (
+                r#"{"printers": [{"model": "A", "nozzle": "0.4"}, {"model": "B", "nozzle": "0.4"}, {"mod"#,
+                2,
+                2,
+            ),
+            ("", 0, 1),
+        ] {
+            _ = std::fs::remove_dir_all(path.parent().unwrap());
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, text).unwrap();
+            let loaded = Prefs::load(&path);
+            assert_eq!(loaded.prefs.printers.len(), printers, "{text}");
+            let damage = loaded.damage.expect("something is wrong with the file");
+            assert_eq!(damage.lost.len(), lost, "{text}: {:?}", damage.lost);
+            assert_eq!(std::fs::read_to_string(damage.backup.unwrap()).unwrap(), text);
+            // The next start finds a file without damage and makes no more copies.
+            let again = Prefs::load(&path);
+            assert!(again.damage.is_none(), "{:?}", again.damage);
+            assert_eq!(again.prefs, loaded.prefs);
+            assert_eq!(files(&folder), 2);
+        }
+    }
+
+    #[test]
+    fn newer_versions_get_their_fields_back() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("preferences.json");
+        std::fs::write(&path, r#"{"version": 7, "scale": 9.0, "from_the_future": [1]}"#).unwrap();
+        let Loaded { prefs, damage } = Prefs::load(&path);
+        assert!(damage.is_none());
+        assert_eq!(prefs.scale, 2.0);
+        prefs.save(&path).unwrap();
+        let text: Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        assert_eq!((&text["version"], &text["from_the_future"][0]), (&Value::from(7), &Value::from(1)));
     }
 
     #[test]

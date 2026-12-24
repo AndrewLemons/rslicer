@@ -18,6 +18,8 @@ use crate::view::{Shell, SystemRequest};
 
 const MIN_SIZE: [f32; 2] = [880.0, 600.0];
 const SAVE_DELAY: Duration = Duration::from_secs(1);
+/// For this long after the start, changes of the layout are the system's and our own, not the user's.
+const SETTLING: Duration = Duration::from_secs(2);
 
 /// What the application is built from. Tests pass simulated printers.
 pub struct Services {
@@ -31,6 +33,8 @@ pub struct App {
     prefs_path: Option<PathBuf>,
     saved_prefs: Prefs,
     unsaved_since: Option<Instant>,
+    /// When the window was first shown.
+    shown_since: Option<Instant>,
     picked: (Sender<Picked>, Receiver<Picked>),
     quitting: bool,
     title: String,
@@ -75,24 +79,28 @@ impl App {
     pub fn new(
         cc: &eframe::CreationContext,
         services: Services,
-        prefs: Prefs,
+        mut prefs: Prefs,
         prefs_path: Option<PathBuf>,
     ) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
         let render = cc
             .wgpu_render_state
             .clone()
             .ok_or("rslicer needs a graphics card with Metal, Vulkan or DirectX 12")?;
+        prefs.complete(services.catalog.library());
         theme::install(&cc.egui_ctx);
         apply_theme(&cc.egui_ctx, &prefs);
         let wake = cc.egui_ctx.clone();
         let workspace = Workspace::new(services.catalog, prefs.clone(), move || wake.request_repaint())?;
         let mut shell = Shell::new(workspace, services.printers, render);
         shell.viewport().warm_up(&cc.egui_ctx);
+        // Without a printer the panel for it opens by itself.
+        let saved_prefs = Prefs { right_open: shell.workspace.prefs.right_open, ..prefs };
         Ok(Self {
             shell,
             prefs_path,
-            saved_prefs: prefs,
+            saved_prefs,
             unsaved_since: None,
+            shown_since: None,
             picked: channel(),
             quitting: false,
             title: String::new(),
@@ -191,6 +199,9 @@ impl App {
 
     fn save_prefs(&mut self) {
         self.unsaved_since = None;
+        if self.shell.workspace.prefs == self.saved_prefs {
+            return;
+        }
         self.saved_prefs = self.shell.workspace.prefs.clone();
         if let Some(path) = &self.prefs_path
             && let Err(error) = self.saved_prefs.save(path)
@@ -222,7 +233,14 @@ impl App {
                 self.shell.workspace.prefs.window = Some(place);
             }
         });
-        if self.shell.workspace.prefs == self.saved_prefs {
+        let prefs = &self.shell.workspace.prefs;
+        if self.shown_since.get_or_insert_with(Instant::now).elapsed() < SETTLING {
+            let saved = &mut self.saved_prefs;
+            saved.window = prefs.window;
+            (saved.left_width, saved.right_width) = (prefs.left_width, prefs.right_width);
+            saved.plates_height = prefs.plates_height;
+        }
+        if *prefs == self.saved_prefs {
             return;
         }
         let shortcuts_changed = self.shell.workspace.prefs.shortcuts != self.saved_prefs.shortcuts;

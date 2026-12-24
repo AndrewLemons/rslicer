@@ -150,7 +150,8 @@ struct Viewing {
 
 enum Done {
     Opened(PathBuf, Option<(PlateId, DVec2)>, Result<Opened, EngineError>),
-    Saved(PathBuf, u64, Result<(), EngineError>),
+    /// With a copy of the file that was there, if one was needed.
+    Saved(PathBuf, u64, Result<Option<PathBuf>, EngineError>),
     Exported(Result<PathBuf, EngineError>),
     Checked(PlateId, u64, Vec<Problem>),
     Sliced(PlateId, u64, Result<Sliced, EngineError>),
@@ -180,6 +181,8 @@ pub struct Workspace {
     pub tool: Tool,
     pub show_toolpaths: bool,
     pub file: Option<PathBuf>,
+    /// A project file that has more in it than was understood.
+    partly_read: Option<PathBuf>,
     pub notes: Vec<Note>,
     pub requests: Vec<Request>,
     /// Which nozzle's values the settings panel shows where they differ.
@@ -222,6 +225,7 @@ impl Workspace {
             tool: Tool::default(),
             show_toolpaths: false,
             file: None,
+            partly_read: None,
             notes: Vec::new(),
             requests: Vec::new(),
             variant: Variant::default(),
@@ -612,10 +616,16 @@ impl Workspace {
                 self.show_toolpaths = true;
                 self.requests.push(Request::Frame(self.plate_bounds(self.plate)));
             }
-            Done::Saved(path, state, Ok(())) => {
+            Done::Saved(path, state, Ok(backup)) => {
                 self.history.mark_saved(state);
                 self.prefs.add_recent(&path);
-                self.note(NoteKind::Success, format!("Saved {}", file_name(&path)), None);
+                let (mut text, mut action) = (format!("Saved {}", file_name(&path)), None);
+                if let Some(backup) = backup {
+                    self.partly_read = None;
+                    text += &format!(". The old file is kept as {}", file_name(&backup));
+                    action = Some(NoteAction::Reveal(backup));
+                }
+                self.note(NoteKind::Success, text, action);
                 self.file = Some(path);
             }
             Done::Exported(Ok(path)) => {
@@ -828,11 +838,15 @@ impl Workspace {
         let (engine, mut project) = (self.engine.clone(), (**self.project()).clone());
         project.document.info.edit().presets = self.embedded_presets();
         let (state, photographer) = (self.history.state(), self.photographer.clone());
+        let must_keep = self.partly_read.as_ref() == Some(&path) && path.exists();
         self.jobs.start(JobKey::Independent, format!("Saving {}", file_name(&path)), move |ctx| {
             if let Some(photographer) = photographer {
                 portray(&mut project, &*photographer);
             }
-            let result = engine.save(&project, &path, ctx);
+            let copy = || rslicer_presets::back_up(&path, engine::PROJECT);
+            let backup = must_keep.then(copy).transpose();
+            let backup = backup.map_err(|e| EngineError::Other(format!("Could not keep a copy of {e}")));
+            let result = backup.and_then(|backup| engine.save(&project, &path, ctx).map(|()| backup));
             Done::Saved(path, state, result)
         });
     }
@@ -918,6 +932,7 @@ impl Workspace {
     /// Replaces the open project with one from a file.
     fn begin_file(&mut self, path: PathBuf, file: threemf::Project) {
         let threemf::Project { document, report, .. } = file;
+        let mut damaged = 0;
         let embedded = document.info.presets.iter().filter_map(|preset| {
             let kind = match preset.kind {
                 PresetKind::Printer => Kind::Printer,
@@ -925,12 +940,17 @@ impl Workspace {
                 PresetKind::Filament => Kind::Filament,
             };
             let (file, report) = ConfigFile::from_json(&preset.json)
-                .inspect_err(|error| tracing::warn!(%error, "left out a preset of the project"))
+                .inspect_err(|error| {
+                    tracing::warn!(%error, "left out a preset of the project");
+                    damaged += 1;
+                })
                 .ok()?;
             Some((kind, file, report))
         });
-        for warning in self.catalog.set_project_presets(embedded.collect::<Vec<_>>()) {
+        let embedded = embedded.collect::<Vec<_>>();
+        for warning in self.catalog.set_project_presets(embedded) {
             tracing::warn!(issue = %warning.issue, "left out a preset of the project");
+            damaged += 1;
         }
         let settings = document.setup.project.clone();
         let presets = if settings.is_empty() {
@@ -939,14 +959,16 @@ impl Workspace {
             match self.catalog.open_project(settings, &file_name(&path)) {
                 Ok(presets) => presets,
                 Err(error) => {
+                    damaged += 1;
                     self.fail(format!("The settings of this project cannot be used, so yours stay: {error}"));
                     self.presets().clone()
                 }
             }
         };
         self.prefs.add_recent(&path);
-        self.begin(Project::with(document, presets), Some(path));
+        self.begin(Project::with(document, presets), Some(path.clone()));
         let lost = report.unknown.len() + report.invalid.len();
+        self.partly_read = (damaged > 0 || !report.is_clean()).then_some(path);
         if lost > 0 {
             let text =
                 format!("{} of this project are not known here and were left out", counted(lost, "setting"));
@@ -987,6 +1009,7 @@ impl Workspace {
         self.fingerprints.0 = u64::MAX;
         self.selection = Selection::default();
         self.file = file;
+        self.partly_read = None;
         self.show_toolpaths = false;
         self.refresh();
         self.requests.push(Request::Frame(self.plate_bounds(self.plate)));

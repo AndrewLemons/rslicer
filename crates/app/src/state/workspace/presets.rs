@@ -10,7 +10,7 @@ use rslicer_presets::{
 };
 
 use super::*;
-use crate::state::prefs::LastUsed;
+use crate::state::prefs::{Damage, LastUsed};
 
 /// A preset to choose from a list.
 #[derive(Clone, PartialEq, Debug)]
@@ -530,7 +530,9 @@ impl Workspace {
         label: &str,
         change: impl FnOnce(&mut Catalog) -> Result<R, StoreError>,
     ) -> Option<R> {
-        match change(&mut self.catalog) {
+        let result = change(&mut self.catalog);
+        self.report_backups();
+        match result {
             Ok(result) => {
                 let mut presets = self.presets().clone();
                 self.catalog_changed(&mut presets);
@@ -585,12 +587,60 @@ impl Workspace {
     pub fn export_preset(&mut self, scope: Scope, slot: usize, path: &Path) {
         let Some(choice) = self.choice(scope, slot) else { return };
         let text = self.catalog.export(&choice.preset);
-        match std::fs::write(path, text) {
+        match rslicer_presets::write_atomically(path, text.as_bytes()) {
             Ok(()) => {
                 let text = format!("Exported {}", file_name(path));
                 self.note(NoteKind::Success, text, Some(NoteAction::Reveal(path.into())));
             }
-            Err(source) => self.fail(EngineError::Write { path: path.into(), source }.to_string()),
+            Err(error) => self.fail(format!("Could not write {error}")),
+        }
+    }
+
+    /// Tells the user what the preferences lost, and where the old file is.
+    pub fn report_damage(&mut self, damage: &Damage) {
+        let mut lost = damage.lost.iter().take(4).map(String::as_str).collect::<Vec<_>>().join(", ");
+        if damage.lost.len() > 4 {
+            lost += " and more";
+        }
+        match &damage.backup {
+            Ok(backup) => {
+                let text = format!("Some preferences could not be read and were reset: {lost}. The old file is kept.");
+                self.note(NoteKind::Error, text, Some(NoteAction::Reveal(backup.clone())));
+            }
+            Err(error) => self.fail(format!(
+                "The preferences could not be read ({lost}) nor copied, so changes to them are not saved: {error}"
+            )),
+        }
+    }
+
+    /// Tells the user which of their presets could not be read. The files stay as they are.
+    pub fn report_presets(&mut self, warnings: &[rslicer_presets::Warning]) {
+        for warning in warnings {
+            tracing::warn!(file = %warning.file.display(), issue = %warning.issue, "a preset is damaged");
+        }
+        let name = |w: &rslicer_presets::Warning| {
+            w.file.file_stem().unwrap_or_default().to_string_lossy().into_owned()
+        };
+        let (partly, left_out): (Vec<_>, Vec<_>) =
+            warnings.iter().partition(|w| matches!(w.issue, rslicer_presets::Issue::Settings(_)));
+        if let Some(first) = left_out.first() {
+            let names = left_out.iter().map(|w| name(w)).collect::<Vec<_>>().join(", ");
+            let text =
+                format!("Could not read {}, which stay on disk: {names}", counted(left_out.len(), "preset"));
+            self.note(NoteKind::Error, text, Some(NoteAction::Reveal(first.file.clone())));
+        }
+        if let Some(first) = partly.first() {
+            let names = partly.iter().map(|w| name(w)).collect::<Vec<_>>().join(", ");
+            let text = format!("Some settings are not known here and are left out, in: {names}");
+            self.note(NoteKind::Info, text, Some(NoteAction::Reveal(first.file.clone())));
+        }
+    }
+
+    /// Tells the user about copies made of preset files that were replaced without being understood completely.
+    fn report_backups(&mut self) {
+        for backup in self.catalog.take_backups() {
+            let text = "The preset file had settings that are not known here, so the old one is kept";
+            self.note(NoteKind::Info, text, Some(NoteAction::Reveal(backup)));
         }
     }
 

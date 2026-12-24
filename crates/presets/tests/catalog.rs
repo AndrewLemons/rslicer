@@ -178,6 +178,37 @@ fn saved_presets_hold_their_changes() {
 /// Ported from `A user printer with more extruders than its parent keeps every extruder's values on load` and
 /// `A user preset synced to the cloud and back keeps its values on every nozzle variant`.
 #[test]
+fn files_not_understood_are_kept_when_they_are_replaced() {
+    let folder = tempfile::tempdir().unwrap();
+    let process = folder.path().join("process");
+    let standard = "0.20mm Standard @BBL X1C";
+    let of = |settings: &str| format!(r#"{{"from": "User", "inherits": "{standard}", {settings}}}"#);
+    let newer = of(r#""name": "Newer", "wall_loops": "5", "from_the_future": "1""#);
+    let orphan = r#"{"from": "User", "inherits": "gone", "name": "Orphan", "wall_loops": "7"}"#;
+    write(&process.join("Newer.json"), &newer);
+    write(&process.join("Damaged.json"), "{\"name\": \"Dam");
+    write(&process.join("Orphan.json"), orphan);
+    write(&process.join("Fine.json"), &of(r#""name": "Fine", "wall_loops": "3""#));
+
+    let (mut catalog, warnings) = Catalog::open(Library::embedded(), folder.path());
+    assert_eq!(warnings.len(), 3, "{warnings:?}");
+    for (name, text) in [("Newer", Some(&*newer)), ("Damaged", Some("{\"name\": \"Dam")), ("Fine", None)]
+        .into_iter()
+        .chain([("Orphan", Some(orphan))])
+    {
+        let mut choice = choose(&catalog, Kind::Process, standard);
+        choice.edits.set(keys::WALL_LOOPS, 4);
+        catalog.save_as(&choice, SaveAs { replace: true, ..as_name(name) }).unwrap();
+        let backups = catalog.take_backups();
+        let kept: Vec<_> = backups.iter().map(|path| fs::read_to_string(path).unwrap()).collect();
+        assert_eq!(kept, text.into_iter().collect::<Vec<_>>(), "{name}");
+    }
+    // Backups are not presets.
+    let catalog = open(folder.path());
+    assert_eq!(catalog.own(Kind::Process).count(), 4);
+}
+
+#[test]
 fn values_of_each_variant_survive() {
     let folder = tempfile::tempdir().unwrap();
     let mut catalog = open(folder.path());

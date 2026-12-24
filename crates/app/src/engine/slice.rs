@@ -117,6 +117,9 @@ fn filaments(statistics: &rslicer_gcode::Statistics) -> Vec<FilamentUse> {
     statistics.filaments.iter().enumerate().filter(|(_, used)| used.total() > 0.0).map(of).collect()
 }
 
+/// Between the prime tower and objects, in mm: room for brims.
+const TOWER_GAP: f64 = 5.0;
+
 pub(super) fn snapshot(job: &SliceRequest) -> Snapshot {
     let mut snapshot = Snapshot::of_plate(&job.project.document, job.plate, (*job.config).clone());
     let now = chrono::Local::now();
@@ -128,6 +131,10 @@ pub(super) fn snapshot(job: &SliceRequest) -> Snapshot {
         minute: now.minute(),
         second: now.second(),
     };
+    // Nobody has chosen a place for the tower yet.
+    if job.project.document.plate(job.plate).is_some_and(|plate| plate.tower.is_none()) {
+        rslicer_engine::make_room_for_tower(&mut snapshot, TOWER_GAP);
+    }
     snapshot
 }
 

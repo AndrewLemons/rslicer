@@ -19,7 +19,8 @@ use crate::pack::PackError;
 use crate::preset::{Origin, Preset};
 use crate::selection::{Choice, Selection};
 use crate::store::{
-    FolderLock, Info, StoreError, Stored, is_valid_name, remove, set_settings_id, stated, write_atomically,
+    FolderLock, Info, StoreError, Stored, back_up, is_valid_name, remove, set_settings_id, stated,
+    write_atomically,
 };
 
 /// Something about a preset file that users should know. Loading goes on without what is broken.
@@ -166,6 +167,7 @@ pub struct Catalog {
     folder: Option<PathBuf>,
     own: Own,
     pub(crate) bundles: Vec<Bundle>,
+    backups: Vec<PathBuf>,
     /// Restricts which presets of vendors are offered. `None` offers all.
     pub enabled: Option<Enabled>,
 }
@@ -173,13 +175,21 @@ pub struct Catalog {
 impl Catalog {
     /// Presets of vendors only.
     pub fn new(library: &'static Library) -> Self {
-        Self { library, folder: None, own: Default::default(), bundles: Vec::new(), enabled: None }
+        Self {
+            library,
+            folder: None,
+            own: Default::default(),
+            bundles: Vec::new(),
+            backups: Vec::new(),
+            enabled: None,
+        }
     }
 
     /// Reads the presets and bundles in `folder`, which is created when something is saved. Its layout is that of
     /// `user/default` in Orca's data folder.
     ///
-    /// Files that cannot be used stay where they are and are reported.
+    /// Files that cannot be used stay where they are and are reported. Before something else takes the place of a file that
+    /// was not understood completely, it is copied; see [`take_backups`](Self::take_backups).
     ///
     /// Orca: PresetBundle.cpp::load_user_presets
     pub fn open(library: &'static Library, folder: impl Into<PathBuf>) -> (Self, Vec<Warning>) {
@@ -195,6 +205,21 @@ impl Catalog {
         let warnings = this.add_files(files);
         this.folder = Some(folder);
         (this, warnings)
+    }
+
+    /// The copies made since the last call of files that were not understood completely and then replaced or removed.
+    pub fn take_backups(&mut self) -> Vec<PathBuf> {
+        std::mem::take(&mut self.backups)
+    }
+
+    /// Copies a preset file that has more in it than we know. To be called before it is replaced or removed. `is_loaded`
+    /// tells whether the preset in it was among those here.
+    fn preserve(&mut self, path: &Path, is_loaded: bool) -> Result<(), StoreError> {
+        let is_there = path.try_exists().map_err(StoreError::io(path))?;
+        if is_there && !(is_loaded && read(path).is_ok_and(|(_, report)| report.is_clean())) {
+            self.backups.push(back_up(path, "json.bak")?);
+        }
+        Ok(())
     }
 
     pub fn library(&self) -> &'static Library {
@@ -430,9 +455,11 @@ impl Catalog {
                 stored.info.sync = "update".into();
             }
             stored.info.base_id = self.setting_id_of_parent(&stored.preset);
+            self.preserve(&path, stored.path.as_ref() == Some(&path))?;
             write_atomically(&path, stored.to_file().to_json().as_bytes())?;
             write_atomically(&path.with_extension("info"), stored.info.format().as_bytes())?;
             if let Some(old) = stored.path.replace(path.clone()).filter(|old| *old != path) {
+                self.preserve(&old, true)?;
                 remove(&old)?;
             }
         }
@@ -440,6 +467,7 @@ impl Catalog {
             && let Some(path) = stored.path.take()
         {
             // It was the user's until now.
+            self.preserve(&path, true)?;
             remove(&path)?;
         }
         let preset = self.insert(stored);
@@ -645,6 +673,7 @@ impl Catalog {
         }
         self.own[kind as usize].remove(old);
         if let Some(path) = old_path {
+            self.preserve(&path, true)?;
             remove(&path)?;
         }
         self.replace_references(kind, old, new)?;

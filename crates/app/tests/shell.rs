@@ -234,3 +234,32 @@ fn layer_handles_follow_the_keyboard_and_say_their_height() {
     let node = harness.get_by_label("Bottom layer");
     assert_eq!(node.accesskit_node().value().as_deref(), Some("Layer 12 · 2.20 mm"));
 }
+
+#[test]
+fn preferences_are_written_only_after_a_change() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("preferences.json");
+    let start = |prefs: Prefs| {
+        let path = path.clone();
+        let mut harness = Harness::builder().with_size(vec2(1000.0, 700.0)).wgpu().build_eframe(|cc| {
+            let services = Services {
+                catalog: Catalog::new(Library::embedded()),
+                printers: Arc::new(MockPrinters::default()),
+            };
+            App::new(cc, services, prefs, Some(path)).expect("the app starts")
+        });
+        settle(&mut harness);
+        harness
+    };
+    let printer: String = "Bambu Lab X1 Carbon 0.4 nozzle".into();
+    for prefs in [Prefs::default(), Prefs { printer, left_width: 900.0, ..Prefs::default() }] {
+        let mut harness = start(prefs);
+        eframe::App::on_exit(harness.state_mut());
+        assert!(!path.exists(), "starting is no reason to write");
+    }
+    let mut harness = start(Prefs::default());
+    workspace(&mut harness).run(Command::AutoSlice);
+    harness.run_steps(2);
+    eframe::App::on_exit(harness.state_mut());
+    assert!(Prefs::load(&path).prefs.auto_slice);
+}

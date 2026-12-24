@@ -343,3 +343,35 @@ fn the_build_plate_follows_the_printer_until_the_user_picks_one() {
     w.proceed(&Pending::New);
     assert_eq!(w.build_plates().1, BedType::HighTemp, "and is remembered");
 }
+
+#[test]
+fn project_files_not_understood_are_kept_when_saving() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("lamp.3mf");
+    let mut w = workspace();
+    w.run(Command::AddCube);
+    let mut project = (**w.project()).clone();
+    project.document.info.edit().presets =
+        vec![EmbeddedPreset { kind: PresetKind::Process, json: "{\"name\": \"fut".into() }];
+    w.engine.save(&project, &path, &crate::jobs::JobCtx::detached()).unwrap();
+    let original = std::fs::read(&path).unwrap();
+    let files = || std::fs::read_dir(folder.path()).unwrap().map(|e| e.unwrap().path()).collect::<Vec<_>>();
+
+    let mut w = workspace();
+    w.open(&path, None);
+    settle(&mut w);
+    assert_eq!(w.name(), "lamp");
+    assert_eq!(files().len(), 1, "opening writes nothing");
+    for _ in 0..2 {
+        w.run(Command::AddSphere);
+        w.run(Command::Save);
+        settle(&mut w);
+        assert!(!w.is_modified(), "{:?}", w.notes);
+        // Only the first time is there anything to keep.
+        let copies: Vec<_> = files().into_iter().filter(|file| *file != path).collect();
+        assert_eq!(copies.len(), 1);
+        assert_eq!(std::fs::read(&copies[0]).unwrap(), original);
+        let reveal = Some(NoteAction::Reveal(copies[0].clone()));
+        assert!(w.notes.iter().any(|note| note.action == reveal));
+    }
+}

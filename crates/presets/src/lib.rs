@@ -61,4 +61,4 @@ pub use selection::{
     Change, Choice, DEFAULT_COLOR, Layer, Overrides, Selection, Traced, apply_overrides, is_project_option,
     settle,
 };
-pub use store::{StoreError, Stored};
+pub use store::{StoreError, Stored, back_up, write_atomically};

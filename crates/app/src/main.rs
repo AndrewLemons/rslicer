@@ -1,11 +1,13 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-use std::path::{Path, PathBuf};
+use std::ffi::OsString;
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use rslicer_app::app::{App, Services, window};
 use rslicer_app::printers::MockPrinters;
-use rslicer_app::state::prefs::Prefs;
+use rslicer_app::state::datadir;
+use rslicer_app::state::prefs::{Loaded, Prefs};
 use rslicer_presets::{Catalog, Library};
 use tracing_subscriber::EnvFilter;
 
@@ -17,25 +19,38 @@ fn main() -> eframe::Result {
         .with_env_filter(EnvFilter::try_from_env("RSLICER_LOG").unwrap_or_else(|_| "warn".into()))
         .with_writer(std::io::stderr)
         .init();
-    let mut files: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
-    let measuring = files.first().is_some_and(|f| f.as_os_str() == "--measure");
-    if measuring {
-        files.remove(0);
-    }
+    let Arguments { files, measuring, folder, user_data } = arguments(std::env::args_os().skip(1));
     // Measuring must neither depend on nor touch the user's preferences.
-    let path = if measuring { None } else { Prefs::path() };
-    let prefs = path.as_deref().map(Prefs::load).unwrap_or_default();
-    let presets = path.as_deref().and_then(|p| p.parent()).map(|folder| folder.join("presets"));
+    let folder = if measuring && folder.is_none() {
+        None
+    } else {
+        match datadir::find(folder, user_data) {
+            Ok(folder) => Some(folder),
+            Err(error) => {
+                eprintln!("rslicer-app: {error}");
+                std::process::exit(2);
+            }
+        }
+    };
+    let path = folder.as_ref().map(|folder| folder.join("preferences.json"));
+    let Loaded { prefs, damage } = path.as_deref().map(Prefs::load).unwrap_or_default();
+    // Without a copy of a file that could not be read, nothing may take its place.
+    let path = path.filter(|_| damage.as_ref().is_none_or(|damage| damage.backup.is_ok()));
     let options = eframe::NativeOptions { viewport: window(&prefs), ..Default::default() };
     eframe::run_native(
         "rslicer",
         options,
         Box::new(move |cc| {
-            let services = Services {
-                catalog: catalog(presets.as_deref()),
-                printers: Arc::new(MockPrinters::default()),
+            let (catalog, warnings) = match folder {
+                Some(folder) => Catalog::open(Library::embedded(), folder.join("presets")),
+                None => (Catalog::new(Library::embedded()), Vec::new()),
             };
+            let services = Services { catalog, printers: Arc::new(MockPrinters::default()) };
             let mut app = App::new(cc, services, prefs, path)?;
+            if let Some(damage) = &damage {
+                app.shell.workspace.report_damage(damage);
+            }
+            app.shell.workspace.report_presets(&warnings);
             app.attach_to_system(&cc.egui_ctx);
             app.shell.open_files(files);
             if measuring {
@@ -46,13 +61,30 @@ fn main() -> eframe::Result {
     )
 }
 
-/// The preset library with the user's own presets. Those that cannot be read must not keep the app from starting.
-fn catalog(folder: Option<&Path>) -> Catalog {
-    let library = Library::embedded();
-    let Some(folder) = folder else { return Catalog::new(library) };
-    let (catalog, warnings) = Catalog::open(library, folder);
-    for warning in warnings {
-        tracing::warn!(file = %warning.file.display(), issue = %warning.issue, "left out a preset");
+#[derive(Default)]
+struct Arguments {
+    files: Vec<PathBuf>,
+    /// `--measure`; see [`measure`].
+    measuring: bool,
+    /// `--datadir DIR`: keeps preferences and presets there.
+    folder: Option<PathBuf>,
+    /// `--user-data`: see [`datadir::find`].
+    user_data: bool,
+}
+
+fn arguments(mut given: impl Iterator<Item = OsString>) -> Arguments {
+    let mut arguments = Arguments::default();
+    while let Some(argument) = given.next() {
+        match argument.to_str() {
+            Some("--measure") => arguments.measuring = true,
+            Some("--user-data") => arguments.user_data = true,
+            // Without a folder after it this is a mistake, which must not lead to the user's own data.
+            Some("--datadir") => arguments.folder = Some(given.next().unwrap_or_default().into()),
+            Some(text) if text.starts_with("--datadir=") => {
+                arguments.folder = Some(text["--datadir=".len()..].into());
+            }
+            _ => arguments.files.push(argument.into()),
+        }
     }
-    catalog
+    arguments
 }
