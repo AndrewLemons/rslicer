@@ -376,7 +376,11 @@ fn insert_skipped(
             let done = between(a, end).dot(whole);
             let next = wanted.get(&end).into_iter().flatten().copied().filter(|&v| {
                 let to = between(a, v);
-                to.perp_dot(whole) == 0.0 && to.dot(whole) > done && to.dot(whole) <= whole.length_squared()
+                let ahead = to.dot(whole);
+                // Points can coincide after rounding.
+                to.perp_dot(whole) == 0.0
+                    && (ahead > done || ahead == done && !run.contains(&v))
+                    && ahead <= whole.length_squared()
             });
             match next.min_by(|&v, &w| between(end, v).dot(whole).total_cmp(&between(end, w).dot(whole))) {
                 Some(next) => end = next,

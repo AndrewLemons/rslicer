@@ -293,3 +293,22 @@ fn tiny_and_scaled_meshes_do_not_divide_forever() {
     painter.stroke(0, &Stroke::new(Brush::Ball { from: at, to: at, radius: 1.0 }, to_world), 1);
     painter.stroke(0, &Stroke::new(Brush::Ball { from: at, to: at, radius: 0.0 }, DAffine3::IDENTITY), 1);
 }
+
+#[test]
+fn colours_can_be_sliced() {
+    let mut painter = painter(shapes::cylinder(5.0, 20.0, 64));
+    let band = Brush::Heights { bottom: 5.0, top: 10.0 };
+    painter.stroke(0, &Stroke::new(band, DAffine3::IDENTITY), 2);
+    let paint = painter.paint();
+    let patch = &paint.patches(painter.mesh())[0];
+    let length = |mesh: &Mesh| {
+        let zs = [2.0, 7.0, 12.0];
+        slice_segments(mesh, &zs, &DAffine3::IDENTITY, Monitor::NONE, |_, segments| {
+            segments.iter().map(|s| s.a.to_mm().distance(s.b.to_mm())).sum::<f64>()
+        })
+        .unwrap()
+    };
+    let (whole, painted) = (length(painter.mesh()), length(&patch.mesh));
+    assert_eq!((painted[0], painted[2]), (0.0, 0.0));
+    assert_near(painted[1], whole[1], 1e-3);
+}

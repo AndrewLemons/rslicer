@@ -5,7 +5,8 @@ mod common;
 use common::{assert_near, at, merge};
 use rslicer_geometry::glam::{DAffine3, DMat3, DVec3};
 use rslicer_mesh::{
-    Connector, ConnectorKind, Dovetail, Mesh, Monitor, NONE, Plane, Topology, cut, cut_dovetail, shapes,
+    Connector, ConnectorKind, Dovetail, Mesh, Monitor, NONE, Plane, Topology, cut, cut_dovetail, repair,
+    shapes,
 };
 
 fn check_halves(mesh: &Mesh, plane: Plane) -> (f64, f64) {
@@ -134,4 +135,35 @@ fn dovetail_parts_fit_with_play() {
     let frame = DAffine3::from_mat3_translation(DMat3::from_rotation_x(0.7), DVec3::new(1.0, 2.0, 3.0));
     let [upper, lower] = cut_dovetail(&block, &frame, &joint, Monitor::NONE).unwrap();
     assert_near(upper.volume() + lower.volume(), block.volume(), 0.1);
+}
+
+#[test]
+#[ignore = "needs the reference's models"]
+fn cuts_the_reference_models() {
+    let mut cuts = 0;
+    for name in
+        ["frog_legs.obj", "extruder_idler.obj", "ipadstand.obj", "bridge.obj", "A.obj", "sloping_hole.obj"]
+    {
+        let mesh = common::model(name);
+        let mesh = repair(&mesh, Monitor::NONE).unwrap().map_or(mesh, |r| r.mesh);
+        let bounds = mesh.bounds();
+        let (centre, size) = ((bounds.min + bounds.max).as_dvec3() * 0.5, bounds.size().as_dvec3().length());
+        for i in 0..150 {
+            // Every third along an axis, where faces and edges lie in the plane.
+            let normal = match i % 6 {
+                0 => DVec3::Z,
+                2 => DVec3::X,
+                4 => DVec3::NEG_Y,
+                _ => {
+                    DVec3::new((i * 7 % 13) as f64 - 6.0, (i * 5 % 11) as f64 - 5.0, (i * 3 % 7) as f64 - 2.9)
+                }
+            };
+            let on_vertex = mesh.vertices()[i * 997 % mesh.vertices().len()].as_dvec3();
+            let at =
+                if i % 4 < 2 { on_vertex } else { centre + DVec3::splat(size * (i as f64 / 1000.0 - 0.07)) };
+            check_halves(&mesh, Plane::through(at, normal));
+            cuts += 1;
+        }
+    }
+    println!("{cuts} cuts");
 }

@@ -160,7 +160,8 @@ impl Tool {
     }
 }
 
-pub(super) fn normal_matrix(space: &DAffine3) -> DMat3 {
+/// Turns normals along with a surface. The results need not have unit length.
+pub(crate) fn normal_matrix(space: &DAffine3) -> DMat3 {
     let sign = if space.is_mirrored() { -1.0 } else { 1.0 };
     // The cofactors, which exist even if the matrix cannot be inverted.
     let DMat3 { x_axis: x, y_axis: y, z_axis: z } = space.matrix3;

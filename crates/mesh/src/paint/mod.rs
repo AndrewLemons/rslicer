@@ -11,6 +11,7 @@ mod transfer;
 use rslicer_geometry::glam::Vec3;
 
 pub use brush::{Brush, Stroke};
+pub(crate) use brush::{closest_between_segments, closest_on_segment, normal_matrix};
 pub use facets::{Facets, Fill, Patch, Selection};
 pub use painter::Painter;
 
