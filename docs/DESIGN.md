@@ -205,6 +205,9 @@ apart, which matters in an app made of numbers. Both are OFL.
 
 Beds, prints on them, meshes, paint and toolpaths are uploaded by workers. The print of a bed is one channel at 1536 pixels, 3 MB.
 
-Measured on an M4 Pro with `rslicer --measure [model.stl]`: first frame about 160 ms after `main`, 120 MB resident when idle, no
-redraws at rest. `cargo run -p rslicer-app --example shots -- DIR [name]` renders every screen without a window; look at them
+Measured on an M4 Pro with `rslicer-app --measure [model.stl]`: first frame about 150 ms after `main`, 123 MB resident when idle
+and no frames at rest. The Stanford bunny (53,000 triangles) takes 131 MB, 250 MB once sliced, and its 590,000 moves turn in 8 ms
+per frame. No more than two frames queue up at the GPU: a covered window is not slowed down by the system.
+
+`cargo run -p rslicer-app --example shots -- DIR [name]` renders every screen without a window; look at them
 after each visual change. A selection is in `docs/screenshots/`.
