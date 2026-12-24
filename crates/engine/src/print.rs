@@ -60,33 +60,50 @@ pub struct Print {
     created: String,
 }
 
-/// Decides which filaments and nozzles print each layer, and makes the prime tower. What the user should know about that
-/// comes with it.
-pub(crate) fn plan_tools(
+/// Calls `work` with what the plan and the tower are made from.
+fn with_request<T>(
     snapshot: &Snapshot,
     plate: &Plate,
     finished: &[Finished],
-) -> Result<(ToolPlan, Option<Tower>, Vec<Problem>), Failure> {
-    let of =
-        |(object, print): (&Finished, &crate::PrintObject)| -> (Arc<ObjectContext>, ObjectLayers, usize) {
-            (object.context.clone(), object.layers.clone(), print.copies.len())
-        };
-    let owned: Vec<_> = finished.iter().zip(&plate.objects).map(of).collect();
+    work: impl FnOnce(&tools::Request) -> T,
+) -> T {
+    let of = |(object, print): (&Finished, &crate::PrintObject)| {
+        (object.context.clone(), object.layers.clone(), print.copies.len())
+    };
+    let owned: Vec<(Arc<ObjectContext>, ObjectLayers, usize)> =
+        finished.iter().zip(&plate.objects).map(of).collect();
     let objects: Vec<tools::Object> = owned
         .iter()
         .map(|(context, layers, copies)| tools::Object { context, layers, copies: *copies })
         .collect();
     let avoid = avoid(snapshot, plate);
-    let request = tools::Request {
+    work(&tools::Request {
         maps_filaments: plate.is_bambu,
         avoid: &avoid,
         ..tools::Request::new(&plate.print, &objects, &snapshot.custom_gcode)
-    };
-    let plan = tools::plan(&request).map_err(|error| {
+    })
+}
+
+/// Decides which filaments and nozzles print each layer.
+pub(crate) fn plan_tools(
+    snapshot: &Snapshot,
+    plate: &Plate,
+    finished: &[Finished],
+) -> Result<ToolPlan, Failure> {
+    with_request(snapshot, plate, finished, tools::plan).map_err(|error| {
         Failure::Plate(SliceError::Step { step: Step::Tools, layer: None, reason: error.to_string() })
-    })?;
-    let (tower, notes) = make_tower(&request, &plan, plate, finished).map_err(Failure::Problems)?;
-    Ok((plan, tower, notes))
+    })
+}
+
+/// Makes the prime tower. What the user should know about it comes with it.
+pub(crate) fn plan_tower(
+    snapshot: &Snapshot,
+    plate: &Plate,
+    finished: &[Finished],
+    plan: &ToolPlan,
+) -> Result<(Option<Tower>, Vec<Problem>), Failure> {
+    with_request(snapshot, plate, finished, |request| make_tower(request, plan, plate, finished))
+        .map_err(Failure::Problems)
 }
 
 /// The extruders and nozzles that cannot print each filament.

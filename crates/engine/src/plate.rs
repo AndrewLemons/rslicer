@@ -181,6 +181,20 @@ struct Draft {
 }
 
 impl Plate {
+    /// The same plate once the filaments are at other extruders, which they may be after planning: some settings depend on
+    /// the extruder. `None` if nothing changes.
+    // Orca: Print.cpp::Print::update_filament_maps_to_config
+    pub(crate) fn remapped(&self, snapshot: &Snapshot, filament_map: Vec<i32>) -> Option<Self> {
+        let extruder = |(f, _): (usize, &i32)| i32::from(self.tools.tool(FilamentId::from_index(f)).0) + 1;
+        let is_same = filament_map.iter().enumerate().map(extruder).eq(filament_map.iter().copied());
+        if !self.is_bambu || is_same {
+            return None;
+        }
+        let mut snapshot = snapshot.clone();
+        Arc::make_mut(&mut snapshot.config).set(keys::FILAMENT_MAP, filament_map.into_iter().collect());
+        Self::new(&snapshot).ok()
+    }
+
     /// Settles everything that is known before slicing. Fails with the problems that leave nothing to slice.
     // Orca: PrintApply.cpp::Print::apply
     pub fn new(snapshot: &Snapshot) -> Result<Self, Vec<Problem>> {

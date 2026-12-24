@@ -22,7 +22,7 @@ use rslicer_print::{
 use rslicer_support::SupportInput;
 
 use crate::plate::{Plate, PrintObject};
-use crate::print::{Finished, Print, make_adhesion, plan_tools, sequence_input};
+use crate::print::{Finished, Print, make_adhesion, plan_tools, plan_tower, sequence_input};
 use crate::problem::{Problem, Reason};
 use crate::slice::{self, Sliced};
 use crate::snapshot::Snapshot;
@@ -377,13 +377,24 @@ impl Run {
             finished.push(Finished { context: Arc::new(object.context.clone()), layers });
         }
 
-        let mut planned = None;
+        let (mut planned, mut remapped) = (None, None);
         run(Step::Tools, &mut |_| {
-            planned = Some(plan_tools(snapshot, plate, &finished)?);
+            let tools = plan_tools(snapshot, plate, &finished)?;
+            remapped = plate.remapped(snapshot, tools.filament_map());
+            if let Some(Plate { print, tools, .. }) = &remapped {
+                for object in &mut finished {
+                    let context = Arc::make_mut(&mut object.context);
+                    (context.print, context.tools) = (print.clone(), tools.clone());
+                }
+            }
+            let plate = remapped.as_ref().unwrap_or(plate);
+            let (tower, notes) = plan_tower(snapshot, plate, &finished, &tools)?;
+            let (tools, tower) = (Arc::new(tools), tower.map(Arc::new));
+            planned = Some(Whole { tools, tower, notes, print: None });
             Ok(())
         })?;
-        let (tools, tower, notes) = planned.unwrap_or_else(|| unreachable!("the step has just made it"));
-        let mut whole = Whole { tools: Arc::new(tools), tower: tower.map(Arc::new), notes, print: None };
+        let plate = remapped.as_ref().unwrap_or(plate);
+        let mut whole = planned.unwrap_or_else(|| unreachable!("the step has just made it"));
         if self.until < Step::SkirtBrim {
             return Ok(whole);
         }
