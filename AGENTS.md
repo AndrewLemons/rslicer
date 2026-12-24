@@ -35,7 +35,11 @@ G-code, not identical digits. Architecture, UI, speed and memory use should all 
   create extra target directories (disk is limited).
 - Keep commands short. Run independent checks as separate parallel calls, not one long chain. Scripts, fuzzers and
   benchmarks finish in about a minute unless a reliable answer needs longer. Never skip a check to save time, and never
-  overload the machine: builds are capped at 4 jobs each because many run at once.
+  overload the machine: builds are capped at 3 jobs each because several run at once.
+- One runaway evaluation took this machine down repeatedly (three processes, 50 GB, 24 GB of memory). Start anything
+  whose memory use is not known through `tools/capped.py --gb 4 --seconds 120 <command>`: third-party programs and crates
+  under evaluation, fuzzers, parsers fed with new files, large models, new algorithms. Run at most two of them at once,
+  4 GB together. A program that hits the cap is a finding: do not raise the cap, find out why.
 
 ## Commits
 
