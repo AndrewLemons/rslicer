@@ -224,6 +224,11 @@ variables! {
         /// mm³/s and °C for purging, by filament.
         flush_volumetric_speeds: Vec<f64>,
         flush_temperatures: Vec<i32>,
+        /// By filament, whose own settings go before those of the printer.
+        long_retractions_when_cut: Vec<bool>,
+        retraction_distances_when_cut: Vec<f64>,
+        long_retractions_when_ec: Vec<bool>,
+        retraction_distances_when_ec: Vec<f64>,
 
         first_layer_height: f64,
         /// Printable height.

@@ -153,6 +153,7 @@ pub(super) fn variables(input: &Input, layers: &[PrintLayer<'_>]) -> PrintVariab
     let highest =
         |list: &rslicer_config::List<i32>| used.iter().map(|f| list.at(f.index())).max().unwrap_or(0);
     let (flush_volumetric_speeds, flush_temperatures) = flushing(input);
+    let (pull, filaments) = (&print.retraction, || 0..input.tools.filament_count());
     let fan = &print.cooling;
     let head_zone = {
         let zone: Vec<Point> = bed.head_wrap_detect_zone.iter().map(|&p| Point::from_mm(p)).collect();
@@ -228,6 +229,12 @@ pub(super) fn variables(input: &Input, layers: &[PrintLayer<'_>]) -> PrintVariab
         outer_wall_volumetric_speed: outer_wall_flow(input, plain),
         flush_volumetric_speeds,
         flush_temperatures,
+        long_retractions_when_cut: filaments().map(|f| pull.long_retractions_when_cut.at(f)).collect(),
+        retraction_distances_when_cut: filaments()
+            .map(|f| pull.retraction_distances_when_cut.at(f))
+            .collect(),
+        long_retractions_when_ec: filaments().map(|f| pull.long_retractions_when_ec.at(f)).collect(),
+        retraction_distances_when_ec: filaments().map(|f| pull.retraction_distances_when_ec.at(f)).collect(),
         first_layer_height: print.first_layer.initial_layer_print_height,
         max_print_height: bed.printable_height as i32,
         max_print_z: max_z.ceil() as i32,

@@ -195,6 +195,11 @@ impl Printer<'_> {
         self.writer.extruded[filament] += length.max(0.0) * self.writer.nozzle.motion().cross_section;
     }
 
+    /// Whether filaments are flushed elsewhere, so that the tower only gets nozzles ready.
+    pub fn primes_only(&self) -> bool {
+        self.bambu || self.input.config.tower.wipe_tower_type == WipeTowerType::Type1
+    }
+
     /// Tells the template for a change what is special about one at the tower.
     pub fn describe_turn(&self, turn: Turn<'_>, old: Option<FilamentId>, event: &mut ChangeFilament) {
         let print = &*self.input.config;
@@ -204,7 +209,7 @@ impl Printer<'_> {
         if stop.is_interface {
             event.new_filament_temp = event.filament_tower_interface_print_temp;
         }
-        if !self.bambu && print.tower.wipe_tower_type == WipeTowerType::Type2 {
+        if !self.primes_only() {
             return;
         }
         let new = FilamentId::from_index(event.next_extruder.max(0) as usize);

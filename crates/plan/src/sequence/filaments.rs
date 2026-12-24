@@ -15,6 +15,8 @@ use super::tower::Turn;
 use crate::tools::Change;
 use crate::travel::Purpose;
 
+/// The least that is flushed for a tower that only primes, unless nothing is, in mm³.
+const MIN_FLUSH: f64 = 100.0;
 /// Filament for one round of flushing, in mm³, and the most rounds that templates know.
 const FLUSH_ROUND: f64 = 135.0;
 const MAX_ROUNDS: usize = 4;
@@ -261,7 +263,7 @@ impl Printer<'_> {
             if !by_hand && !templates.change_filament_gcode.is_empty() {
                 let loaded = self.loaded.take();
                 let old = old.or(loaded);
-                let mut event = self.change_event(old, filament, change, z);
+                let mut event = self.change_event(old, filament, change, z, turn);
                 if let Some(turn) = turn {
                     self.describe_turn(turn, old, &mut event);
                 }
@@ -324,6 +326,7 @@ impl Printer<'_> {
         new: FilamentId,
         change: Option<&Change>,
         z: f64,
+        turn: Option<Turn<'_>>,
     ) -> ChangeFilament {
         let print = &*self.input.config;
         let (r, m, t, change_settings) =
@@ -341,7 +344,15 @@ impl Printer<'_> {
         };
         // The printer pulls some filament through anyway to see whether it is there.
         let grabbed = change_settings.grab_length.at(tool(new)) * GRABBED_AREA;
-        let volume = (change.map_or(0.0, |c| f64::from(c.volume)) - grabbed).max(0.0);
+        // Orca: GCode.cpp::WipeTowerIntegration::append_tcr, GCode::set_extruder
+        let volume = match change {
+            Some(change) if turn.is_some() && self.primes_only() => {
+                let volume = f64::from(change.rest) - grabbed;
+                if volume < EPSILON_MM { 0.0 } else { volume.max(MIN_FLUSH) }
+            }
+            Some(change) => (f64::from(change.volume) - grabbed).max(0.0),
+            None => 0.0,
+        };
         let length = volume / area;
         let rounds = ((volume / FLUSH_ROUND).round() as usize).min(MAX_ROUNDS);
         let mut flush_lengths = [0.0; MAX_ROUNDS];
