@@ -8,7 +8,9 @@ mod estimate;
 mod feature;
 mod interpreter;
 mod objects;
+mod pchip;
 mod reader;
+pub mod stages;
 mod stream;
 mod words;
 
@@ -17,4 +19,6 @@ pub use feature::Feature;
 pub use interpreter::{Dialect, Interpreter};
 pub use objects::ObjectLabel;
 pub use reader::{GcodeFile, GcodeReader, Probe, Producer};
-pub use stream::{Cmd, Fan, Heater, Layer, Limit, Line, LineFlags, Mark, MoveKind, Op, Section, State};
+pub use stream::{
+    Cmd, Fan, Heater, Layer, Limit, Line, LineFlags, Mark, MoveKind, Op, Section, Span, State, Step,
+};

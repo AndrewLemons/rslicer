@@ -13,7 +13,7 @@
 use std::f64::consts::TAU;
 use std::fmt;
 
-use rslicer_geometry::{Arc, Point, units_to_mm};
+use rslicer_geometry::{Arc, MM_PER_UNIT, Point, units_to_mm};
 
 use crate::Feature;
 
@@ -35,8 +35,6 @@ pub struct Line {
     pub width: f32,
     /// mm
     pub height: f32,
-    /// Volume in mm³ per mm of path, or 0 if not known.
-    pub flow: f32,
     pub flags: LineFlags,
 }
 
@@ -46,12 +44,12 @@ pub struct LineFlags(u8);
 
 impl LineFlags {
     pub const NONE: Self = Self(0);
-    /// Hangs over far enough for the overhang fan speed.
+    /// Hangs over by more than the filament's `overhang_fan_threshold`. Bridges and overhang walls need no flag.
     pub const OVERHANG_FAN: Self = Self(1);
     /// Within the first layers above a belt printer's belt, where the fan stays off.
     pub const BELT_BAND: Self = Self(2);
-    /// Follows its path without extruding.
-    pub const DRY: Self = Self(4);
+    /// Solid infill whose short lines get less flow, by `small_area_infill_flow_compensation_model`.
+    pub const EASE_SHORT: Self = Self(4);
 
     pub const fn with(self, other: Self) -> Self {
         Self(self.0 | other.0)
@@ -135,9 +133,11 @@ pub enum Mark {
     Unload,
     /// The extruder coordinate restarts at zero.
     ResetE,
+    /// Custom G-code may have changed the speed of the part cooling fan. Cooling sets it again.
+    ResumeFan,
 }
 
-const MARKS: [Mark; 9] = [
+const MARKS: [Mark; 10] = [
     Mark::ColorChange,
     Mark::Pause,
     Mark::CustomGcode,
@@ -147,6 +147,7 @@ const MARKS: [Mark; 9] = [
     Mark::TowerEnd,
     Mark::Unload,
     Mark::ResetE,
+    Mark::ResumeFan,
 ];
 
 /// One step of the stream.
@@ -271,6 +272,10 @@ impl Op {
         self.word >> 24 == tag::FEEDRATE
     }
 
+    const fn is_raw(self) -> bool {
+        self.word >> 24 == tag::RAW
+    }
+
     fn other(tag: u32, payload: u32, data: [u32; 3]) -> Self {
         debug_assert!(payload <= MAX_EFFECTS);
         Self { data, word: tag << 24 | payload }
@@ -294,7 +299,6 @@ impl Op {
                         feature: Feature::from_u8(payload as u8),
                         width: f(a),
                         height: f(b),
-                        flow: f(c),
                         flags: LineFlags((payload >> 8) as u8),
                     }),
                     tag::FIRMWARE_RETRACT => Cmd::FirmwareRetract(payload != 0),
@@ -353,7 +357,7 @@ impl From<Cmd> for Op {
             Cmd::Line(l) => Self::other(
                 tag::LINE,
                 l.feature as u32 | u32::from(l.flags.0) << 8,
-                [f(l.width), f(l.height), f(l.flow)],
+                [f(l.width), f(l.height), 0],
             ),
             Cmd::Purge(e) => Self::other(tag::PURGE, 0, [f(e), 0, 0]),
             Cmd::FirmwareRetract(on) => Self::other(tag::FIRMWARE_RETRACT, on.into(), [0; 3]),
@@ -469,6 +473,17 @@ impl State {
         self.nozzles.get(usize::from(self.tool)).copied().unwrap_or(0.0)
     }
 
+    /// The way that a move takes.
+    #[inline]
+    pub fn span(&self, to: Point, dz: i32) -> Span {
+        Span { from: self.pos, to, dz, arc: self.arc_to(to) }
+    }
+
+    /// Whether the next move runs along an arc.
+    pub const fn is_arc_next(&self) -> bool {
+        self.arc.is_some()
+    }
+
     /// The arc that a move to `to` runs along, if one was announced: a full circle if the ends are equal.
     pub fn arc_to(&self, to: Point) -> Option<Arc> {
         self.arc.map(|(center, ccw)| {
@@ -490,6 +505,55 @@ impl State {
     }
 }
 
+/// Where a move leads: straight on, or around an arc.
+#[derive(Clone, Copy, Debug)]
+pub struct Span {
+    pub from: Point,
+    pub to: Point,
+    /// Units.
+    pub dz: i32,
+    pub arc: Option<Arc>,
+}
+
+impl Span {
+    /// Length in the XY plane, in mm.
+    #[inline]
+    pub fn flat_length(&self) -> f64 {
+        units_to_mm(match &self.arc {
+            Some(arc) => arc.length(),
+            None => self.from.distance(self.to),
+        })
+    }
+
+    /// Length in space, in mm.
+    #[inline]
+    pub fn length(&self) -> f64 {
+        let flat = self.flat_length();
+        if self.dz == 0 { flat } else { flat.hypot(f64::from(self.dz) * MM_PER_UNIT) }
+    }
+
+    /// The point at a share of the length, and the height change up to there.
+    pub fn at(&self, share: f64) -> (Point, i32) {
+        if share >= 1.0 {
+            return (self.to, self.dz);
+        }
+        let point = match &self.arc {
+            Some(arc) => arc.point_at(share),
+            None => Point::from_f64(self.from.as_f64().lerp(self.to.as_f64(), share)),
+        };
+        (point, (f64::from(self.dz) * share).round() as i32)
+    }
+}
+
+/// An op of a layer, as [`Layer::steps`] finds it.
+#[derive(Clone, Copy, Debug)]
+pub struct Step {
+    pub index: usize,
+    pub op: Op,
+    /// The op is an effect of the [`Cmd::Raw`] before it: it happens, but cannot be changed.
+    pub is_effect: bool,
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Section {
     /// Everything before the first layer.
@@ -506,6 +570,8 @@ pub struct Layer {
     pub section: Section,
     /// Counts from 0. With objects printed one after another it goes on counting.
     pub index: u32,
+    /// Layers below in the same object, or on the plate if all objects are printed at once. Cooling goes by it.
+    pub below: u32,
     /// Print height in mm.
     pub z: f64,
     /// mm
@@ -523,7 +589,7 @@ pub struct Layer {
 
 impl Layer {
     pub fn new(section: Section, index: u32, z: f64, height: f32, start: State) -> Self {
-        Self { section, index, z, height, start, ..Self::default() }
+        Self { section, index, below: index, z, height, start, ..Self::default() }
     }
 
     pub fn push(&mut self, cmd: Cmd) {
@@ -553,6 +619,23 @@ impl Layer {
         state
     }
 
+    /// The ops, and which of them belong to raw text.
+    #[inline]
+    pub fn steps(&self) -> impl Iterator<Item = Step> + '_ {
+        let mut effects = 0;
+        self.ops.iter().enumerate().map(move |(index, &op)| {
+            let is_effect = effects > 0;
+            if is_effect {
+                effects -= 1;
+            } else if op.is_raw()
+                && let Cmd::Raw { effects: n, .. } = op.cmd()
+            {
+                effects = n;
+            }
+            Step { index, op, is_effect }
+        })
+    }
+
     /// The ops, each with the state before it.
     pub fn walk(&self, mut f: impl FnMut(&State, Cmd)) {
         let mut state = self.start.clone();
@@ -572,6 +655,12 @@ impl Layer {
     }
 }
 
+/// A point given in mm.
+#[cfg(test)]
+pub(crate) fn at(x: f64, y: f64) -> Point {
+    Point::from_mm(rslicer_geometry::glam::DVec2::new(x, y))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -582,8 +671,7 @@ mod tests {
             feature: Feature::OverhangWall,
             width: 0.42,
             height: 0.2,
-            flow: 0.08,
-            flags: LineFlags::OVERHANG_FAN.with(LineFlags::DRY),
+            flags: LineFlags::OVERHANG_FAN.with(LineFlags::EASE_SHORT),
         };
         let mut cmds = vec![
             Cmd::Move { kind: MoveKind::Travel, to: Point::new(-5, 12_345_678), dz: -40_000_000, e: 0.0 },
