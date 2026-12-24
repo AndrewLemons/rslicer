@@ -15,12 +15,12 @@ use rslicer_render::{
 };
 use rslicer_ui::theme::{Type, colors, reduced_motion};
 use rslicer_ui::{
-    Button, Icon, Mark, NumberField, badge, empty_state, icon_button, icon_toggle, label, label_color,
-    layer_rule, move_scrubber, progress_bar, segmented, switch,
+    Button, Icon, Mark, NumberField, badge, icon_button, icon_toggle, label, label_color, layer_rule,
+    move_scrubber, progress_bar, segmented, switch,
 };
 
 use super::gpu::{MeshCache, PathCache};
-use super::{Shell, bytes, duration, floating, keys_text, menu_item, menu_row};
+use super::{Shell, bytes, duration, floating, menu_item, menu_row, tip};
 use crate::state::command::Command;
 use crate::state::document::{Id as DocId, LayerEvent, LayerEventKind, PartRole, Transform};
 use crate::state::workspace::{Tool, Workspace};
@@ -149,6 +149,10 @@ impl ViewportPanel {
         self.pending_frame = Some(*bounds);
     }
 
+    pub fn camera(&mut self) -> &mut Camera {
+        &mut self.view.camera
+    }
+
     pub fn look(&mut self, view: View) {
         let mut to = self.view.camera;
         to.look(view);
@@ -190,6 +194,10 @@ impl ViewportPanel {
     pub fn show_layers(&mut self, range: [usize; 2]) {
         self.layers.range = range;
         self.layers.moves = None;
+    }
+
+    pub fn layer_range(&self) -> [usize; 2] {
+        self.layers.range
     }
 
     /// The point of the plate under a screen position.
@@ -863,11 +871,7 @@ impl Shell {
         let area = Rect::from_min_size(rect.min + vec2(12.0, 12.0), vec2(SIZE + 8.0, height));
         floating(ui, Id::unique("tools"), area, |ui| {
             ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
-            let tip = |ui: &Ui, w: &Workspace, command: Command| {
-                let keys = keys_text(ui.ctx(), w.shortcuts.keys(command));
-                let title = command.title().trim_end_matches('…');
-                if keys.is_empty() { title.to_owned() } else { format!("{title} ({keys})") }
-            };
+
             let rule = |ui: &mut Ui| {
                 ui.add_space(4.0);
                 rslicer_ui::hairline(ui);
@@ -1073,52 +1077,40 @@ impl Shell {
         }
     }
 
+    /// What to do with an empty plate, below it. The left panel offers more when it is there.
     fn welcome(&mut self, ui: &mut Ui, rect: Rect) {
-        let recent: Vec<_> =
-            self.workspace.prefs.recent.iter().filter(|p| p.exists()).take(4).cloned().collect();
-        let height = 236.0 + if recent.is_empty() { 0.0 } else { 34.0 + 30.0 * recent.len() as f32 };
-        let area = Rect::from_center_size(rect.center(), vec2(360.0, height));
-        let mut open = None;
+        let alone = !self.left_visible();
+        let width = if alone { 390.0 } else { 236.0 };
+        let area = Rect::from_center_size(rect.center_bottom() - vec2(0.0, 38.0), vec2(width, 40.0));
         floating(ui, Id::unique("welcome"), area, |ui| {
-            egui::Frame::new().inner_margin(16).show(ui, |ui| {
-                let body = "Drop a file here, open one, or start with a shape.";
-                empty_state(ui, Icon::Box, "What would you like to print?", body, |ui| {
-                    ui.vertical_centered(|ui| {
-                        if ui.add(Button::primary("Open…").icon(Icon::FolderOpen).min_width(140.0)).clicked()
-                        {
-                            self.workspace.run(Command::Open);
+            ui.horizontal_centered(|ui| {
+                ui.add_space(8.0);
+                Icon::Import.paint(
+                    ui.painter(),
+                    ui.cursor().left_center() + vec2(8.0, 0.0),
+                    16.0,
+                    colors(ui).ink_2,
+                );
+                ui.add_space(20.0);
+                label(
+                    ui,
+                    if alone { "Drop a model here, or" } else { "Drop models or projects here" },
+                    Type::Body,
+                );
+                if alone {
+                    if ui.add(Button::primary("Open…").compact()).clicked() {
+                        self.workspace.run(Command::Open);
+                    }
+                    let add = ui.add(Button::new("Add shape").trailing(Icon::ChevronDown).compact());
+                    Popup::menu(&add).align(egui::RectAlign::TOP_START).show(|ui| {
+                        ui.spacing_mut().item_spacing.y = 0.0;
+                        for command in SHAPES {
+                            menu_item(ui, &mut self.workspace, command);
                         }
                     });
-                });
-                ui.add_space(10.0);
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 4.0;
-                    ui.add_space((ui.available_width() - 6.0 * 38.0) / 2.0);
-                    for command in SHAPES {
-                        if icon_toggle(ui, command.icon(), command.title(), false, 34.0).clicked() {
-                            self.workspace.run(command);
-                        }
-                    }
-                });
-                if !recent.is_empty() {
-                    ui.add_space(8.0);
-                    rslicer_ui::hairline(ui);
-                    ui.add_space(8.0);
-                    label(ui, "Recent", Type::Small);
-                    for path in &recent {
-                        let name = path.file_name().unwrap_or_default().to_string_lossy();
-                        let button =
-                            Button::quiet(&name).icon(Icon::File).min_width(ui.available_width()).left();
-                        if ui.add(button).on_hover_text(path.display().to_string()).clicked() {
-                            open = Some(path.clone());
-                        }
-                    }
                 }
             });
         });
-        if let Some(path) = open {
-            self.workspace.open(&path, None);
-        }
     }
 
     fn section_bar(&mut self, ui: &mut Ui, rect: Rect, mut section: Section, toolpaths: bool) {
@@ -1204,12 +1196,25 @@ impl Shell {
                 let c = colors(ui);
                 let current = at.checked_sub(1).and_then(|i| path.get(moves.start + i));
                 let layer = &path.layers()[top];
-                let text = format!("Layer {} of {}", top + 1, tops.len());
+                let first = self.viewport.layers.range[0].min(top);
+                let (text, height) = if first == 0 {
+                    (format!("Layer {} of {}", top + 1, tops.len()), format!("{:.2} mm", layer.z))
+                } else {
+                    // Cut off below: where the visible part begins matters as much as where it ends.
+                    let which = if first == top {
+                        format!("Layer {}", top + 1)
+                    } else {
+                        format!("Layers {}–{}", first + 1, top + 1)
+                    };
+                    let text = format!("{which} of {}", tops.len());
+                    (text, format!("{:.2}–{:.2} mm", tops[first - 1], layer.z))
+                };
                 label(ui, &text, Type::Strong);
-                label(ui, &format!("{:.2} mm · {}", layer.z, duration(layer.seconds)), Type::ValueSmall);
+                label(ui, &format!("{height} · {}", duration(layer.seconds)), Type::ValueSmall);
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                     ui.spacing_mut().item_spacing.x = 4.0;
-                    if icon_toggle(ui, Icon::Type, "G-code text", self.viewport.gcode, 24.0).clicked() {
+                    let name = tip(ui, &self.workspace, Command::GcodeText);
+                    if icon_toggle(ui, Icon::Type, &name, self.viewport.gcode, 24.0).clicked() {
                         self.viewport.gcode = !self.viewport.gcode;
                     }
                     if icon_toggle(
@@ -1237,7 +1242,7 @@ impl Shell {
             ui.horizontal(|ui| {
                 ui.add_space(4.0);
                 let width = ui.available_width() - 4.0;
-                if move_scrubber(ui, Id::unique("scrubber"), width, &mut at, count) {
+                if move_scrubber(ui, Id::unique("scrubber"), width, &mut at, count, area.top() - 6.0) {
                     self.viewport.layers.playing = false;
                 }
             });

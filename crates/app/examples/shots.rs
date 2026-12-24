@@ -6,6 +6,7 @@ use std::time::Duration;
 
 use egui::{Theme, vec2};
 use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable;
 use glam::Vec3;
 use rslicer_app::app::{App, Services};
 use rslicer_app::engine::mock::MockEngine;
@@ -15,7 +16,7 @@ use rslicer_app::state::command::Command;
 use rslicer_app::state::prefs::{Prefs, ThemeChoice};
 use rslicer_app::state::settings_list::Target;
 use rslicer_app::state::workspace::{Sheet, Tool, Workspace};
-use rslicer_render::ColorMode;
+use rslicer_render::{ColorMode, Kind};
 
 type Screen = (&'static str, [f32; 2], bool, fn(&mut App));
 
@@ -37,6 +38,15 @@ const SCREENS: &[Screen] = &[
         app.shell.viewport().color_mode = ColorMode::Speed;
         app.shell.viewport().gcode = true;
     }),
+    ("seams", NORMAL, false, toolpaths),
+    ("seams-dark", NORMAL, true, toolpaths),
+    ("seams-near", NORMAL, false, toolpaths),
+    ("seams-near-dark", NORMAL, true, toolpaths),
+    ("range", NORMAL, false, toolpaths),
+    ("range-dark", NORMAL, true, toolpaths),
+    ("range-together", NORMAL, false, toolpaths),
+    ("range-ends-dark", NORMAL, true, toolpaths),
+    ("range-moves", NORMAL, false, toolpaths),
     ("stale", NORMAL, false, |app| {
         toolpaths(app);
         settle_result(app);
@@ -154,6 +164,17 @@ fn toolpaths(app: &mut App) {
     app.shell.workspace.run(Command::Slice);
 }
 
+/// Looks at the seams on the back of the last cube from `distance` mm.
+fn seams(app: &mut App, distance: f32) {
+    let w = &app.shell.workspace;
+    let path = w.result(w.plate()).expect("sliced").sliced.toolpath.clone();
+    let layer = path.layer_moves(path.layers().len() / 2);
+    let seam = layer.rev().find(|i| path.get(*i).is_some_and(|m| m.0.kind == Kind::Seam)).expect("a seam");
+    let at = path.position(seam).expect("in the path") + w.plate_origin(w.plate()).extend(0.0);
+    let camera = app.shell.viewport().camera();
+    (camera.target, camera.distance, camera.yaw, camera.pitch) = (at, distance, 1.0, 0.5);
+}
+
 fn settle_result(app: &mut App) {
     let w = &mut app.shell.workspace;
     while !w.is_idle() || !w.is_sliced(w.plate()) {
@@ -209,6 +230,23 @@ fn main() {
         }
         if name.starts_with("speed") || name.starts_with("layers") {
             harness.state_mut().shell.viewport().show_layers([0, 60]);
+        }
+        if name.starts_with("seams") {
+            seams(harness.state_mut(), if name.contains("near") { 9.0 } else { 180.0 });
+        }
+        let pointed = match *name {
+            "range" => Some(([29, 119], "Top layer")),
+            "range-dark" => Some(([29, 119], "Bottom layer")),
+            "range-together" => Some(([79, 79], "Top layer")),
+            "range-ends-dark" => Some(([159, 159], "Top layer")),
+            "range-moves" => Some(([0, 79], "Move within layer")),
+            _ => None,
+        };
+        if let Some((range, handle)) = pointed {
+            harness.state_mut().shell.viewport().show_layers(range);
+            harness.run_steps(2);
+            let at = harness.get_by_label(handle).rect().center();
+            harness.hover_at(at);
         }
         harness.run_steps(12);
         let path = Path::new(&dir).join(format!("{name}.png"));

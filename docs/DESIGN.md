@@ -48,7 +48,8 @@ Everything on that path is always on screen. Everything else is one search away.
 - **Right: how it is printed.** Setup on top, settings below.
 - **Bottom: the result and the next step.** One primary button that is always the next step: *Slice* → *Print* (or *Export*).
 - **Sheets** (print, printers, calibration, presets, preferences, shortcuts) cover the right panel only. Esc closes them;
-  the viewport stays live. There is no home screen: an empty plate offers *Open*, recent files and basic shapes.
+  the viewport stays live. There is no home screen: while the project is empty, the object list
+  offers *Open*, basic shapes and recent files, and the plate stays in view.
 - Narrow windows (< 1100 pt) collapse the left panel first, then the tool labels. Minimum 880 × 600.
 
 ## Settings
@@ -113,7 +114,9 @@ rules, no cards, no gradients, no glow. Only three things in the chrome are colo
 | Red | `#B3261E` | `#FF9A8F` | error |
 
 The primary button is solid ink, not a brand colour. The signature element is the **steel rule**: the layer slider and the move
-scrubber are engraved scales with real millimetre graduations.
+scrubber are engraved scales with real millimetre graduations. Handles sit centred on the value they mark and carry no number;
+the value appears beside the rule while a handle is hovered, dragged or focused, and the bar below always names the layers.
+Marks in the toolpaths, such as seams, are as large as the line they sit on.
 
 Type: **Atkinson Hyperlegible Next** (interface) and **Mono** (values, G-code). They are drawn to keep `0O`, `1lI` and `8B`
 apart, which matters in an app made of numbers. Both are OFL.

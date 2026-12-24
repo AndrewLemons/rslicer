@@ -144,7 +144,7 @@ fn typing_in_a_field_does_not_run_commands() {
 #[test]
 fn a_click_reaches_the_tools() {
     let mut harness = window(1200.0, 780.0);
-    harness.get_by_label("Add cube").click();
+    harness.get_by_label("Cube").click();
     harness.run_steps(2);
     settle(&mut harness);
     assert_eq!(workspace(&mut harness).document().objects.len(), 1);
@@ -166,4 +166,46 @@ fn small_windows_and_large_text_work() {
         settle(&mut harness);
         assert!(harness.query_by_label("Print…").is_some(), "{width} × {height} at {scale}");
     }
+}
+
+#[test]
+fn touching_layer_handles_go_the_way_they_are_pulled() {
+    let mut harness = window(1200.0, 780.0);
+    workspace(&mut harness).run(Command::AddCube);
+    workspace(&mut harness).run(Command::Slice);
+    settle(&mut harness);
+    for (up, grown) in [(true, 1), (false, 0)] {
+        harness.state_mut().shell.viewport().show_layers([40, 40]);
+        harness.run_steps(2);
+        let at = harness.get_by_label("Top layer").rect().center();
+        harness.hover_at(at);
+        harness.run_steps(1);
+        harness.drag_at(at);
+        harness.run_steps(1);
+        for step in 1..=6 {
+            harness.hover_at(at + vec2(0.0, if up { -10.0 } else { 10.0 } * step as f32));
+            harness.run_steps(1);
+        }
+        let range = harness.state_mut().shell.viewport().layer_range();
+        harness.drop_at(at);
+        harness.run_steps(2);
+        assert_eq!(range[1 - grown], 40, "the other handle stays: {range:?}");
+        assert!(range[1] - range[0] > 5, "{range:?}");
+    }
+}
+
+#[test]
+fn layer_handles_follow_the_keyboard_and_say_their_height() {
+    let mut harness = window(1200.0, 780.0);
+    workspace(&mut harness).run(Command::AddCube);
+    workspace(&mut harness).run(Command::Slice);
+    settle(&mut harness);
+    harness.state_mut().shell.viewport().show_layers([10, 40]);
+    harness.run_steps(2);
+    harness.get_by_label("Bottom layer").focus();
+    harness.run_steps(2);
+    press(&mut harness, Modifiers::NONE, Key::ArrowUp);
+    assert_eq!(harness.state_mut().shell.viewport().layer_range(), [11, 40]);
+    let node = harness.get_by_label("Bottom layer");
+    assert_eq!(node.accesskit_node().value().as_deref(), Some("Layer 12 · 2.20 mm"));
 }

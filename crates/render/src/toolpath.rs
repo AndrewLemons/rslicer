@@ -135,6 +135,7 @@ impl Kind {
 pub struct Move {
     /// Nozzle position in mm; Z is the top of the extruded line.
     pub to: Vec3,
+    /// Of the extruded line. Events in place, such as seams, take the size of the line before them.
     pub width: f32,
     pub height: f32,
     /// mm/s.
@@ -337,6 +338,8 @@ pub struct ToolpathBuilder {
     sizes: Vec<Size>,
     speeds: Vec<u16>,
     state: ToolState,
+    /// Size of the last line.
+    line: Size,
 }
 
 impl Default for ToolpathBuilder {
@@ -365,6 +368,7 @@ impl ToolpathBuilder {
             sizes: Vec::new(),
             speeds: Vec::new(),
             state: ToolState::default(),
+            line: Size { width: 40, height: 20 },
         }
     }
 
@@ -408,7 +412,15 @@ impl ToolpathBuilder {
         self.pending.push(m.to);
         self.flags.push(m.feature as u16 | (m.kind as u16) << 5 | (self.state.tool as u16 & 63) << 9);
         let byte = |mm: f32| (mm / SIZE_STEP).round().clamp(0.0, 255.0) as u8;
-        self.sizes.push(Size { width: byte(m.width), height: byte(m.height) });
+        let size = Size { width: byte(m.width), height: byte(m.height) };
+        self.sizes.push(match m.kind {
+            Kind::Extrude => {
+                self.line = size;
+                size
+            }
+            Kind::Travel | Kind::Wipe => size,
+            _ => self.line,
+        });
         self.speeds.push((m.speed / SPEED_STEP).round().clamp(0.0, 65535.0) as u16);
         self.done.count += 1;
         if self.flags.len() == CHUNK {

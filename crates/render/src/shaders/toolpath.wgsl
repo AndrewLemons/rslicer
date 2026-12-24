@@ -32,10 +32,14 @@ struct PathOut {
     @location(5) world: vec3f,
     // 1 where the line is wide enough on screen to show its roundness; below that it would only alias.
     @location(6) @interpolate(flat) detail: f32,
+    @location(7) along: f32,
+    // Events only: 1 for a disc, as seen from above, 0 for the rectangle it is from the side.
+    @location(8) @interpolate(flat) roundness: f32,
 }
 
 const KIND_EXTRUDE = 0u;
 const KIND_WIPE = 2u;
+const KIND_SEAM = 5u;
 // Outer, inner and overhang walls, skirt, support and prime tower.
 const WALLS = 0x2500Eu;
 
@@ -62,7 +66,8 @@ fn safe(v: vec3f, fallback: vec3f) -> vec3f {
     }
     var width = f32(attributes.x) * 0.01;
     var height = f32(attributes.y) * 0.01;
-    let drop = vec3f(0.0, 0.0, select(0.0, height * 0.5, extrude));
+    // The position is the tip of the nozzle: the line and what happens at its ends lie half a layer below.
+    let drop = vec3f(0.0, 0.0, select(0.0, height * 0.5, extrude || kind > KIND_WIPE));
     let base = chunk.origin.xyz + path.offset.xyz - drop;
     let a = base + vec3f(start.xyz) * chunk.origin.w;
     let b = base + vec3f(end.xyz) * chunk.origin.w;
@@ -75,14 +80,23 @@ fn safe(v: vec3f, fallback: vec3f) -> vec3f {
 
     var position: vec3f;
     if kind > KIND_WIPE {
-        // Events are dots of a readable size, not lines.
-        let size = max(0.3, 2.6 * pixel * g.scale);
+        // Events are as wide and high as the line they sit on, so that seams in a row draw a thin line. From far away
+        // they keep a size that can be found.
         let up = cross(g.back.xyz, camera_right);
-        position = b + (camera_right * along + up * across) * size + view * size;
+        let upright = vec2f(length(up.xy) * width, up.z * height);
+        let deep = vec2f(length(view.xy) * width, view.z * height);
+        let least = select(2.6, 1.0, kind == KIND_SEAM) * pixel * g.scale;
+        let half_width = max(width * 0.5, least);
+        let half_height = max(length(upright) * 0.5, least);
+        // Just in front of the line, whose ends reach out at corners, but not of the next one.
+        let lift = length(deep) * 0.8 + pixel;
+        position = b + camera_right * along * half_width + up * across * half_height + view * lift;
         out.side = up;
-        out.flatness = 0.0;
-        out.detail = 1.0;
-        out.middle = view;
+        out.flatness = 1.0;
+        out.detail = smoothstep(1.2, 5.0, 2.0 * half_height / pixel);
+        out.middle = normalize(mix(vec3f(0.0, 0.0, 1.0), view, 0.6));
+        out.along = along;
+        out.roundness = abs(view.z);
     } else {
         if !extrude {
             width = 0.08;
@@ -134,6 +148,10 @@ fn safe(v: vec3f, fallback: vec3f) -> vec3f {
 
 @fragment fn path_fs(in: PathOut) -> @location(0) vec4f {
     if cut_away(in.world) { discard; }
+    if in.roundness > 0.0 {
+        let corner = max(abs(vec2f(in.along, in.across)) - (1.0 - in.roundness), vec2f(0.0));
+        if length(corner) > in.roundness { discard; }
+    }
     let t = mix(in.across, in.across * in.across * in.across, in.flatness) * in.detail;
     let n = normalize(in.side * t + in.middle * sqrt(max(1.0 - t * t, 0.0)));
     // Darkened edges separate neighbouring lines at any zoom.

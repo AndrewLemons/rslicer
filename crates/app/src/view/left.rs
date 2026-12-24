@@ -4,7 +4,7 @@ use egui::{Id, Popup, Rect, ScrollArea, Sense, Stroke, StrokeKind, Ui, WidgetInf
 use rslicer_render::{ColorMode, Feature, Kind};
 use rslicer_ui::theme::{RADIUS, colors, focus_ring, readable_on};
 use rslicer_ui::{
-    Icon, Select, SelectItem, TreeRow, Type, hairline, icon_button, label, label_color, text_field,
+    Button, Icon, Select, SelectItem, TreeRow, Type, hairline, icon_button, label, label_color, text_field,
 };
 
 use super::{Shell, command_button, duration, menu_item, menu_row, region_title, rgb};
@@ -18,6 +18,8 @@ const MARGIN: f32 = 10.0;
 pub struct LeftPanel {
     collapsed: std::collections::HashSet<DocId>,
     renaming: Option<(DocId, String, bool)>,
+    /// Height of all rows of the object list, from the last frame.
+    list_height: f32,
 }
 
 pub fn region_id() -> Id {
@@ -41,7 +43,12 @@ impl Shell {
         hairline(ui);
         let legend = self.workspace.show_toolpaths && self.workspace.result(self.workspace.plate()).is_some();
         let height = ui.available_height();
-        let objects = if legend { (height * 0.36).max(120.0) } else { height };
+        // The list takes what it needs before the legend, up to half.
+        let objects = if legend {
+            (self.left.list_height + 46.0).clamp(110.0, (height * 0.5).max(110.0))
+        } else {
+            height
+        };
         ui.allocate_ui(vec2(ui.available_width(), objects), |ui| {
             ui.set_min_height(objects);
             frame.show(ui, |ui| self.objects(ui));
@@ -149,6 +156,48 @@ impl Shell {
         response.on_hover_text(state);
     }
 
+    /// Ways to begin, in place of the empty list.
+    fn start(&mut self, ui: &mut Ui) {
+        let c = colors(ui);
+        let width = ui.available_width();
+        ui.add_space(4.0);
+        let open = Button::primary("Open…").icon(Icon::FolderOpen).min_width(width);
+        if ui.add(open).on_hover_text(super::tip(ui, &self.workspace, Command::Open)).clicked() {
+            self.workspace.run(Command::Open);
+        }
+        ui.add_space(12.0);
+        label_color(ui, "Or start with a shape", Type::Small, c.ink_2);
+        ui.add_space(2.0);
+        for pair in super::viewport::SHAPES.chunks(2) {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 0.0;
+                for command in pair {
+                    let name = command.title().trim_start_matches("Add ");
+                    let name = name[..1].to_uppercase() + &name[1..];
+                    let button = Button::quiet(&name).icon(command.icon()).left().min_width(width / 2.0);
+                    if ui.add(button).clicked() {
+                        self.workspace.run(*command);
+                    }
+                }
+            });
+        }
+        let recent: Vec<_> =
+            self.workspace.prefs.recent.iter().filter(|p| p.exists()).take(6).cloned().collect();
+        if recent.is_empty() {
+            return;
+        }
+        ui.add_space(12.0);
+        label_color(ui, "Recent", Type::Small, c.ink_2);
+        ui.add_space(2.0);
+        for path in recent {
+            let name = path.file_name().unwrap_or_default().to_string_lossy();
+            let button = Button::quiet(&name).icon(Icon::File).min_width(width).left();
+            if ui.add(button).on_hover_text(path.display().to_string()).clicked() {
+                self.workspace.open(&path, None);
+            }
+        }
+    }
+
     fn objects(&mut self, ui: &mut Ui) {
         region_title(ui, "Objects", |ui| {
             let add = icon_button(ui, Icon::Plus, "Add object");
@@ -165,7 +214,10 @@ impl Shell {
         let plate = self.workspace.plate();
         let mut asked = Vec::new();
         let scroll = ScrollArea::vertical().id_salt("objects").auto_shrink([false, false]);
-        scroll.show(ui, |ui| {
+        let output = scroll.show(ui, |ui| {
+            if document.objects.is_empty() {
+                return self.start(ui);
+            }
             let mut empty = true;
             for object in document.objects.iter().filter(|o| o.copies.iter().any(|c| c.plate == plate)) {
                 empty = false;
@@ -180,6 +232,7 @@ impl Shell {
                 self.workspace.run(Command::Deselect);
             }
         });
+        self.left.list_height = output.content_size.y;
         for ask in asked {
             match ask {
                 Ask::Command(command) => self.workspace.run(command),

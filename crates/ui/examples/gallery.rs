@@ -299,7 +299,7 @@ impl Gallery {
             });
         });
         let width = ui.available_width();
-        move_scrubber(ui, Id::unique("moves"), width, &mut self.position, 1200);
+        move_scrubber(ui, Id::unique("moves"), width, &mut self.position, 1200, f32::INFINITY);
         heading(ui, "Type");
         for (style, text) in [
             (Type::Title, "Title 20"),

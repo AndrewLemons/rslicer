@@ -95,6 +95,7 @@ pub enum Request {
     ToggleSection,
     ToggleOverhangs,
     ToggleGcode,
+    ToggleLeftPanel,
     Sheet(Sheet),
 }
 
@@ -1301,7 +1302,7 @@ impl Workspace {
             C::Overhangs => self.requests.push(Request::ToggleOverhangs),
             C::Section => self.requests.push(Request::ToggleSection),
             C::GcodeText => self.requests.push(Request::ToggleGcode),
-            C::LeftPanel => self.prefs.left_open = !self.prefs.left_open,
+            C::LeftPanel => self.requests.push(Request::ToggleLeftPanel),
             C::RightPanel => self.prefs.right_open = !self.prefs.right_open,
             C::Move => self.pick_tool(Tool::Move),
             C::Rotate => self.pick_tool(Tool::Rotate),

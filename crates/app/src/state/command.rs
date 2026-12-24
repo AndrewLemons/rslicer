@@ -79,9 +79,9 @@ commands! {
         ViewLeft "view-left" "View from left" Square "cmd+5";
         ViewRight "view-right" "View from right" Square "cmd+6";
         Orthographic "orthographic" "Orthographic or perspective" Box "cmd+7";
-        Overhangs "overhangs" "Highlight overhangs" Triangle "";
+        Overhangs "overhangs" "Highlight overhangs" Triangle "O";
         Section "section" "Section view" Slice "X";
-        GcodeText "gcode-text" "G-code text" Type "";
+        GcodeText "gcode-text" "G-code text" Type "C";
         LeftPanel "left-panel" "Objects panel" PanelLeft "cmd+alt+1";
         RightPanel "right-panel" "Settings panel" PanelRight "cmd+alt+2";
     }

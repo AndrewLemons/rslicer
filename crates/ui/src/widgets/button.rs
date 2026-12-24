@@ -178,5 +178,5 @@ fn icon_control(ui: &mut Ui, icon: Icon, name: &str, on: Option<bool>, size: f32
     };
     icon.paint(ui.painter(), rect.center(), if size >= 32.0 { 18.0 } else { 16.0 }, ink);
     focus_ring(ui, &response, rect);
-    response.on_hover_text(name)
+    response.on_hover_text(name).on_disabled_hover_text(name)
 }

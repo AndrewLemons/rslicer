@@ -215,7 +215,13 @@ fn style(c: &'static Colors, dark: bool) -> Style {
     s.menu_margin = Margin::same(4);
     s.window_margin = Margin::same(16);
     s.tooltip_width = 300.0;
-    s.scroll = ScrollStyle { bar_width: 8.0, floating_width: 3.0, ..ScrollStyle::floating() };
+    // The handle stays faintly visible at rest: without it nothing says that a list goes on.
+    s.scroll = ScrollStyle {
+        bar_width: 8.0,
+        floating_width: 4.0,
+        dormant_handle_opacity: 0.45,
+        ..ScrollStyle::floating()
+    };
 
     let radius = CornerRadius::same(RADIUS);
     let widget = |bg: Color32, border: Color32, fg: Color32| WidgetVisuals {

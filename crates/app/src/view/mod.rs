@@ -27,7 +27,7 @@ use crate::state::command::Command;
 use crate::state::prefs::Motion;
 use crate::state::workspace::{Note, NoteAction, NoteKind, Pending, Request, Sheet, Workspace};
 
-/// Below this width the left panel makes way for the viewport.
+/// Below this width there is room for one side panel only.
 const NARROW: f32 = 1100.0;
 
 /// Jobs for the operating system, done by [`crate::app`].
@@ -64,6 +64,8 @@ pub struct Shell {
     /// Open the list of problems in the next frame.
     pub problems_open: bool,
     region: usize,
+    /// Whether the left panel has room beside the right one.
+    narrow: bool,
 }
 
 impl Shell {
@@ -86,6 +88,7 @@ impl Shell {
             sheets: sheets::Sheets::default(),
             problems_open: false,
             region: 0,
+            narrow: false,
         };
         shell.settings.filter.level = shell.workspace.prefs.level;
         shell
@@ -158,8 +161,8 @@ impl Shell {
             .show_separator_line(false);
         let bottom = bottom.show(ui, |ui| self.bottom_bar(ui)).response.rect;
 
-        let width = ui.ctx().content_rect().width();
-        if self.workspace.prefs.left_open && width >= NARROW {
+        self.narrow = ui.ctx().content_rect().width() < NARROW;
+        if self.left_visible() {
             let panel = egui::Panel::left("left")
                 .default_size(self.workspace.prefs.left_width)
                 .size_range(210.0..=400.0)
@@ -186,6 +189,11 @@ impl Shell {
 
         self.overlays(ui, center.response.rect);
         self.drain();
+    }
+
+    fn left_visible(&self) -> bool {
+        let prefs = &self.workspace.prefs;
+        prefs.left_open && !(self.narrow && prefs.right_open)
     }
 
     fn overlays(&mut self, ui: &mut Ui, viewport: Rect) {
@@ -334,6 +342,13 @@ impl Shell {
                 Request::ToggleSection => self.viewport.toggle_section(),
                 Request::ToggleOverhangs => self.viewport.overhangs = !self.viewport.overhangs,
                 Request::ToggleGcode => self.viewport.gcode = !self.viewport.gcode,
+                Request::ToggleLeftPanel => {
+                    let show = !self.left_visible();
+                    self.workspace.prefs.left_open = show;
+                    if show && self.narrow {
+                        self.workspace.prefs.right_open = false;
+                    }
+                }
             }
         }
     }
@@ -363,11 +378,18 @@ fn region_title(ui: &mut Ui, title: &str, buttons: impl FnOnce(&mut Ui)) {
 /// An icon button that runs a command and explains itself with its shortcut.
 fn command_button(ui: &mut Ui, workspace: &mut Workspace, command: Command) {
     let enabled = workspace.can(command);
-    let name = command.title().trim_end_matches('…');
-    let response = ui.add_enabled_ui(enabled, |ui| icon_button(ui, command.icon(), name)).inner;
+    let name = tip(ui, workspace, command);
+    let response = ui.add_enabled_ui(enabled, |ui| icon_button(ui, command.icon(), &name)).inner;
     if response.clicked() {
         workspace.run(command);
     }
+}
+
+/// What an icon stands for, with its shortcut: "Arrange plate (A)".
+fn tip(ui: &Ui, workspace: &Workspace, command: Command) -> String {
+    let keys = keys_text(ui.ctx(), workspace.shortcuts.keys(command));
+    let title = command.title().trim_end_matches('…');
+    if keys.is_empty() { title.to_owned() } else { format!("{title} ({keys})") }
 }
 
 /// A row of a menu that runs a command. Returns whether it was chosen.

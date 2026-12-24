@@ -23,7 +23,8 @@ pub struct RuleResponse {
 
 /// Vertical layer range slider. `tops` holds the top height of every layer in mm; `range` holds inclusive layer indices.
 ///
-/// The scale is linear in height, so its graduations are true millimetres even with variable layer heights.
+/// The scale is linear in height, so its graduations are true millimetres even with variable layer heights. The handles sit
+/// exactly on the heights they mark and tell their value only while they are used.
 pub fn layer_rule(
     ui: &mut Ui,
     id: Id,
@@ -36,81 +37,157 @@ pub fn layer_rule(
     let last = tops.len().saturating_sub(1);
     let total = tops.last().copied().unwrap_or(1.0).max(0.01);
     ui.painter().rect(rect, RADIUS, c.raised, Stroke::new(1.0, c.line), egui::StrokeKind::Inside);
-    // Room for the two value plates, which sit just outside the range they mark.
-    let scale = Rect::from_min_max(rect.min + vec2(0.0, 26.0), rect.max - vec2(0.0, 26.0));
+    let scale = rect.shrink2(vec2(0.0, 12.0));
     let y_of = |z: f32| scale.bottom() - z / total * scale.height();
     let layer_at = |y: f32| {
         let z = (scale.bottom() - y) / scale.height() * total;
         tops.partition_point(|&t| t < z).min(last)
     };
-    graduations(ui, scale, total, &y_of);
+    // The lower handle marks where the range begins, the upper one where it ends.
+    let height_of = |range: &[usize; 2], handle: usize| match (handle, range[0]) {
+        (1, _) => tops.get(range[1]).copied().unwrap_or(0.0),
+        (_, 0) => 0.0,
+        (_, first) => tops[first - 1],
+    };
 
-    let bottom_of = |layer: usize| if layer == 0 { 0.0 } else { tops[layer - 1] };
     let mut changed = false;
     let track = ui.interact(rect, id, Sense::click_and_drag() - Sense::FOCUSABLE);
-    let which = id.with("grabbed");
+    let grabbed = id.with("grabbed");
+    let mut dragged = None;
     if let Some(pos) = track.interact_pointer_pos() {
-        let layer = layer_at(pos.y);
-        if track.drag_started() || track.clicked() || track.is_pointer_button_down_on() && !track.dragged() {
-            let to =
-                |i: usize| (y_of(if i == 0 { bottom_of(range[0]) } else { tops[range[1]] }) - pos.y).abs();
-            let handle = usize::from(to(1) <= to(0));
-            ui.data_mut(|d| d.insert_temp(which, handle));
+        let pressed = ui.input(|i| i.pointer.press_origin()).unwrap_or(pos);
+        // With a single layer in between, the handles touch: the way the pointer goes tells which one it took.
+        let together = range[0] == range[1];
+        let nearest = || {
+            let middle = (y_of(height_of(range, 0)) + y_of(height_of(range, 1))) / 2.0;
+            usize::from(if together && track.dragged() { pos.y < pressed.y } else { pressed.y <= middle })
+        };
+        let handle = match ui.data(|d| d.get_temp(grabbed)) {
+            Some(handle) if !track.drag_started() => handle,
+            _ => nearest(),
+        };
+        if track.dragged() {
+            ui.data_mut(|d| d.insert_temp(grabbed, handle));
+            dragged = Some(handle);
         }
         if track.dragged() || track.clicked() {
-            let handle = ui.data(|d| d.get_temp(which)).unwrap_or(1usize);
-            changed |= set(range, handle, layer);
+            changed |= set(range, handle, layer_at(pos.y));
         }
+    } else {
+        ui.data_mut(|d| d.remove_temp::<usize>(grabbed));
+    }
+    let hovered = track.hover_pos().and_then(|p| {
+        let distance = |handle| (y_of(height_of(range, handle)) - p.y).abs();
+        let handle = usize::from(distance(1) <= distance(0));
+        (distance(handle) <= HANDLE.y / 2.0 + 3.0).then_some(handle)
+    });
+    if track.hovered() || dragged.is_some() {
+        ui.ctx().set_cursor_icon(CursorIcon::ResizeVertical);
     }
 
-    // Handles after the track, so they win focus and pointer.
+    let mut told = dragged.or(hovered);
+    let mut focused = [false; 2];
     for handle in [1usize, 0] {
-        let z = if handle == 1 { tops.get(range[1]).copied().unwrap_or(0.0) } else { bottom_of(range[0]) };
-        let y = y_of(z);
-        let plate = Rect::from_min_max(
-            pos2(rect.left() + 3.0, if handle == 1 { y - 22.0 } else { y + 2.0 }),
-            pos2(rect.right() - 3.0, if handle == 1 { y - 2.0 } else { y + 22.0 }),
+        let name = if handle == 1 { "Top layer" } else { "Bottom layer" };
+        let at = pos2(rect.left() + TRACK, y_of(height_of(range, handle)));
+        let response = ui.interact(
+            Rect::from_center_size(at, HANDLE),
+            id.with(handle),
+            Sense::focusable_noninteractive(),
         );
-        let response = ui.interact(plate, id.with(handle), Sense::click_and_drag());
-        if response.hovered() || response.dragged() {
-            ui.ctx().set_cursor_icon(CursorIcon::ResizeVertical);
-        }
-        if response.dragged()
-            && let Some(pos) = response.interact_pointer_pos()
-        {
-            let offset = if handle == 1 { 12.0 } else { -12.0 };
-            changed |= set(range, handle, layer_at(pos.y + offset));
-        }
         if response.has_focus() {
             let step = arrow_steps(ui, Key::ArrowUp, Key::ArrowDown);
             changed |= set(range, handle, range[handle].saturating_add_signed(step).min(last));
+            focused[handle] = focus_visible(ui.ctx());
         }
-        let name = if handle == 1 { "Top layer" } else { "Bottom layer" };
+        let step = spoken_steps(ui, response.id);
+        changed |= set(range, handle, range[handle].saturating_add_signed(step).min(last));
+        let value = value_text(range[handle], height_of(range, handle));
         response.widget_info(|| WidgetInfo::slider(true, (range[handle] + 1) as f64, name));
         ui.ctx().accesskit_node_builder(response.id, |node| {
             node.set_min_numeric_value(1.0);
             node.set_max_numeric_value((last + 1) as f64);
+            node.set_value(value);
         });
-        let focused = response.has_focus() && focus_visible(ui.ctx());
-        let fill = if focused || response.dragged() { c.accent } else { c.solid };
-        let ink = if focused || response.dragged() { c.on_accent } else { c.on_solid };
-        ui.painter().hline(rect.x_range(), y, Stroke::new(2.0, fill));
-        ui.painter().rect_filled(plate, 3.0, fill);
-        let text = format!("{z:.2}");
-        ui.painter().text(plate.center(), Align2::CENTER_CENTER, text, Type::ValueSmall.font(), ink);
-        response.on_hover_text(format!("{name}: {} of {}, {z:.2} mm", range[handle] + 1, last + 1));
+    }
+    if told.is_none() {
+        told = [1, 0].into_iter().find(|h| focused[*h]);
     }
 
+    let ends = [y_of(height_of(range, 0)), y_of(height_of(range, 1))];
+    let taken: Vec<f32> = marks.iter().filter_map(|m| tops.get(m.layer)).map(|z| y_of(*z)).collect();
+    graduations(ui, scale, total, &y_of, &taken, ends);
+    let x = rect.left() + TRACK;
+    let line = |ui: &Ui, from: f32, to: f32, width: f32, color| {
+        ui.painter().vline(x, to..=from, Stroke::new(width, color));
+    };
+    line(ui, scale.bottom(), scale.top(), 1.0, c.outline);
+    line(ui, ends[0], ends[1], 3.0, c.solid);
     for mark in marks {
         let y = y_of(tops.get(mark.layer).copied().unwrap_or(0.0));
-        let at = pos2(rect.left() + 9.0, y);
-        ui.painter().circle_filled(at, 8.0, c.raised);
-        mark.icon.paint(ui.painter(), at, 12.0, c.changed);
+        let at = pos2(rect.left() + 34.0, y);
+        mark.icon.paint(ui.painter(), at, 13.0, c.changed);
         let hit = Rect::from_center_size(at, vec2(16.0, 16.0));
         ui.interact(hit, id.with(("mark", mark.layer)), Sense::hover()).on_hover_text(mark.name);
     }
+    // The one in use lies on top where they meet.
+    let front = told.unwrap_or(1);
+    for handle in [1 - front, front] {
+        let active = dragged == Some(handle) || focused[handle];
+        let fill = if active { c.accent } else { c.solid };
+        knob(ui, pos2(x, ends[handle]), HANDLE, fill, told == Some(handle), c.raised);
+    }
+    if let Some(handle) = told {
+        let text = value_text(range[handle], height_of(range, handle));
+        value_tip(
+            ui,
+            pos2(rect.left() - 8.0, ends[handle]),
+            Align2::RIGHT_CENTER,
+            &text,
+            ui.ctx().content_rect().shrink(4.0),
+        );
+    }
     let hovered_layer = track.hover_pos().filter(|p| scale.contains(*p)).map(|p| layer_at(p.y));
     RuleResponse { changed, hovered_layer, context: track }
+}
+
+/// Size of the handles of the layer rule. The scrubber's is the same, turned.
+const HANDLE: egui::Vec2 = vec2(18.0, 8.0);
+/// Distance of the track from the left edge of the rule.
+const TRACK: f32 = 14.0;
+
+fn value_text(layer: usize, z: f32) -> String {
+    format!("Layer {} · {z:.2} mm", layer + 1)
+}
+
+/// A handle centred on the value it marks, with a rim that keeps two of them apart.
+fn knob(ui: &Ui, at: egui::Pos2, size: egui::Vec2, fill: Color32, grown: bool, rim: Color32) {
+    let size = if grown { size + vec2(2.0, 2.0) } else { size };
+    let rect = Rect::from_center_size(at, size);
+    ui.painter().rect_filled(rect.expand(1.5), size.min_elem() / 2.0 + 1.5, rim);
+    ui.painter().rect_filled(rect, size.min_elem() / 2.0, fill);
+}
+
+/// The value of a handle in use, beside it, above everything and always inside `room`.
+fn value_tip(ui: &Ui, at: egui::Pos2, align: Align2, text: &str, room: Rect) {
+    let c = colors(ui);
+    let layer = egui::LayerId::new(egui::Order::Tooltip, ui.scope_id().with("value-tip"));
+    let painter = ui.ctx().layer_painter(layer);
+    let galley = painter.layout_no_wrap(text.into(), Type::ValueSmall.font(), c.on_solid);
+    let plate = align.anchor_size(at, galley.size() + vec2(14.0, 8.0));
+    let shift = (room.min - plate.min).max(vec2(0.0, 0.0)) + (room.max - plate.max).min(vec2(0.0, 0.0));
+    let plate = plate.translate(shift);
+    painter.rect_filled(plate, RADIUS, c.solid);
+    painter.galley(plate.min + vec2(7.0, 4.0), galley, c.on_solid);
+}
+
+/// Steps asked for by a screen reader.
+fn spoken_steps(ui: &Ui, id: Id) -> isize {
+    use egui::accesskit::Action;
+    ui.input(|i| {
+        let count = |action| i.num_accesskit_action_requests(id, action) as isize;
+        count(Action::Increment) - count(Action::Decrement)
+    })
 }
 
 fn set(range: &mut [usize; 2], handle: usize, layer: usize) -> bool {
@@ -129,8 +206,9 @@ fn arrow_steps(ui: &Ui, more: Key, less: Key) -> isize {
     })
 }
 
-/// Engraves mm graduations along the right edge, choosing a step that keeps ticks at least 5 pt apart.
-fn graduations(ui: &Ui, scale: Rect, total: f32, y_of: &dyn Fn(f32) -> f32) {
+/// Engraves mm graduations along the right edge, choosing a step that keeps ticks at least 5 pt apart. Numbers make way for
+/// marks at the heights `taken`; what lies outside the two `ends` of the range is paler.
+fn graduations(ui: &Ui, scale: Rect, total: f32, y_of: &dyn Fn(f32) -> f32, taken: &[f32], ends: [f32; 2]) {
     let c = colors(ui);
     let per_mm = scale.height() / total;
     let step = [0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0]
@@ -141,57 +219,89 @@ fn graduations(ui: &Ui, scale: Rect, total: f32, y_of: &dyn Fn(f32) -> f32) {
     let mut last_label = f32::INFINITY;
     for i in 0..=(total / step + 0.001) as usize {
         let y = y_of(i as f32 * step);
-        let (length, color) = match i {
-            _ if i % 10 == 0 => (12.0, c.ink_2),
-            _ if i % 5 == 0 => (8.0, c.outline),
-            _ => (5.0, c.outline),
+        let inside = y <= ends[0] + 0.5 && y >= ends[1] - 0.5;
+        let color = if inside { c.ink_2 } else { c.outline };
+        let length = match i {
+            _ if i % 10 == 0 => 12.0,
+            _ if i % 5 == 0 => 8.0,
+            _ => 5.0,
         };
         painter.hline(scale.right() - 1.0 - length..=scale.right() - 1.0, y, Stroke::new(1.0, color));
-        if i % 10 == 0 && i > 0 && last_label - y > 16.0 && y > scale.top() + 8.0 {
+        let free = taken.iter().all(|t| (t - y).abs() > 14.0);
+        if i % 10 == 0 && i > 0 && last_label - y > 16.0 && free {
             let text = crate::expr::format((i as f32 * step) as f64, 1);
             let at = pos2(scale.right() - 16.0, y);
-            painter.text(at, Align2::RIGHT_CENTER, text, Type::ValueSmall.font(), c.ink_3);
+            painter.text(
+                at,
+                Align2::RIGHT_CENTER,
+                text,
+                Type::ValueSmall.font(),
+                if inside { c.ink_2 } else { c.ink_3 },
+            );
             last_label = y;
         }
     }
 }
 
-/// Horizontal scrubber through the moves of the top layer. Returns true when `position` changed.
-pub fn move_scrubber(ui: &mut Ui, id: Id, width: f32, position: &mut usize, count: usize) -> bool {
+/// Horizontal scrubber through the moves of the top layer: `position` of `count` are done. Its value shows above `tip_y`
+/// while it is used. Returns true when it changed.
+pub fn move_scrubber(
+    ui: &mut Ui,
+    id: Id,
+    width: f32,
+    position: &mut usize,
+    count: usize,
+    tip_y: f32,
+) -> bool {
     let c = colors(ui);
     let (_, rect) = ui.allocate_space(vec2(width, 28.0));
     let response = ui.interact(rect, id, Sense::click_and_drag());
-    let last = count.saturating_sub(1);
     let line =
         Rect::from_min_max(pos2(rect.left() + 8.0, rect.top()), pos2(rect.right() - 8.0, rect.bottom()));
     let old = *position;
     if let Some(pos) = response.interact_pointer_pos() {
         let t = ((pos.x - line.left()) / line.width()).clamp(0.0, 1.0);
-        *position = (t * last as f32).round() as usize;
+        *position = (t * count as f32).round() as usize;
     }
     if response.has_focus() {
         let step = arrow_steps(ui, Key::ArrowRight, Key::ArrowLeft);
-        *position = position.saturating_add_signed(step).min(last);
+        *position = position.saturating_add_signed(step).min(count);
     }
+    *position = position.saturating_add_signed(spoken_steps(ui, id)).min(count);
     response.widget_info(|| WidgetInfo::slider(ui.is_enabled(), *position as f64, "Move within layer"));
     ui.ctx().accesskit_node_builder(id, |node| {
         node.set_role(Role::Slider);
-        node.set_max_numeric_value(last as f64);
+        node.set_max_numeric_value(count as f64);
     });
     let painter = ui.painter();
-    let t = if last == 0 { 1.0 } else { *position as f32 / last as f32 };
+    let t = if count == 0 { 1.0 } else { (*position as f32 / count as f32).min(1.0) };
     let x = egui::lerp(line.x_range().min..=line.x_range().max, t);
     for i in 0..=50 {
         let tick = egui::lerp(line.left()..=line.right(), i as f32 / 50.0);
-        let length = if i % 10 == 0 { 9.0 } else { 5.0 };
+        let length = if i % 10 == 0 { 7.0 } else { 4.0 };
         let color = if tick <= x { c.ink_2 } else { c.outline };
-        painter.vline(tick, rect.bottom() - 4.0 - length..=rect.bottom() - 4.0, Stroke::new(1.0, color));
+        painter.vline(tick, rect.bottom() - 2.0 - length..=rect.bottom() - 2.0, Stroke::new(1.0, color));
     }
     let focused = response.has_focus() && focus_visible(ui.ctx());
-    let color: Color32 = if focused || response.dragged() { c.accent } else { c.solid };
-    painter.vline(x, rect.top() + 4.0..=rect.bottom() - 4.0, Stroke::new(2.0, color));
-    let knob = [pos2(x - 6.0, rect.top() + 2.0), pos2(x + 6.0, rect.top() + 2.0), pos2(x, rect.top() + 11.0)];
-    painter.add(egui::Shape::convex_polygon(knob.to_vec(), color, Stroke::NONE));
+    let y = rect.top() + 9.0;
+    painter.hline(line.x_range(), y, Stroke::new(1.0, c.outline));
+    painter.hline(line.left()..=x, y, Stroke::new(3.0, c.solid));
+    let fill = if focused || response.dragged() { c.accent } else { c.solid };
+    let told = focused || response.dragged() || response.hovered();
+    knob(ui, pos2(x, y), HANDLE.yx(), fill, told, c.raised);
+    if told {
+        let text = format!("Move {position} of {count}");
+        value_tip(
+            ui,
+            pos2(x, tip_y),
+            Align2::CENTER_BOTTOM,
+            &text,
+            ui.ctx()
+                .content_rect()
+                .intersect(Rect::everything_left_of(rect.right()))
+                .intersect(Rect::everything_right_of(rect.left())),
+        );
+    }
     if response.hovered() || response.dragged() {
         ui.ctx().set_cursor_icon(CursorIcon::ResizeHorizontal);
     }
