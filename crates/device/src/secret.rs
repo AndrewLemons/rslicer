@@ -55,18 +55,16 @@ pub enum SecretKind {
     Password,
     /// LAN access code of a Bambu printer or check code of a Flashforge printer.
     AccessCode,
-    RefreshToken,
 }
 
 impl SecretKind {
-    pub const ALL: [Self; 4] = [Self::ApiKey, Self::Password, Self::AccessCode, Self::RefreshToken];
+    pub const ALL: [Self; 3] = [Self::ApiKey, Self::Password, Self::AccessCode];
 
     fn name(self) -> &'static str {
         match self {
             Self::ApiKey => "api-key",
             Self::Password => "password",
             Self::AccessCode => "access-code",
-            Self::RefreshToken => "refresh-token",
         }
     }
 }
@@ -160,7 +158,6 @@ pub struct Credentials {
     pub api_key: Secret,
     pub password: Secret,
     pub access_code: Secret,
-    pub refresh_token: Secret,
 }
 
 impl Credentials {
@@ -169,7 +166,6 @@ impl Credentials {
             api_key: store.get(printer, SecretKind::ApiKey).await?.unwrap_or_default(),
             password: store.get(printer, SecretKind::Password).await?.unwrap_or_default(),
             access_code: store.get(printer, SecretKind::AccessCode).await?.unwrap_or_default(),
-            refresh_token: store.get(printer, SecretKind::RefreshToken).await?.unwrap_or_default(),
         })
     }
 
@@ -179,7 +175,6 @@ impl Credentials {
             (SecretKind::ApiKey, &self.api_key),
             (SecretKind::Password, &self.password),
             (SecretKind::AccessCode, &self.access_code),
-            (SecretKind::RefreshToken, &self.refresh_token),
         ] {
             if secret.is_empty() {
                 store.delete(printer, kind).await?;

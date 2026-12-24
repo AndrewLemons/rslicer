@@ -13,7 +13,6 @@ pub mod mks;
 pub mod obico;
 pub mod octoprint;
 pub mod repetier;
-pub mod simplyprint;
 pub mod threedprinteros;
 pub mod ultimaker;
 

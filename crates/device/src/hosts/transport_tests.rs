@@ -24,7 +24,7 @@ fn credentials() -> Credentials {
 }
 
 fn printer(kind: HostKind, http: &HttpMock) -> Arc<dyn Printer> {
-    connect(&config(kind, http.address()), credentials(), None).unwrap()
+    connect(&config(kind, http.address()), credentials()).unwrap()
 }
 
 async fn server(respond: impl Fn(&Seen) -> Reply + Send + Sync + 'static) -> HttpMock {
@@ -108,7 +108,7 @@ async fn prusalink_logs_in_with_a_digest_and_sends_the_file_once() {
     .await;
     let config = config(HostKind::PrusaLink, http.address());
     let login = |password: &str| Credentials { password: password.into(), ..Credentials::default() };
-    let printer = connect(&config, login("secret"), None).unwrap();
+    let printer = connect(&config, login("secret")).unwrap();
     upload(&*printer, AfterUpload::Print).await.unwrap();
     let requests = http.requests();
     let puts: Vec<_> = requests.iter().filter(|request| request.method == "PUT").collect();
@@ -118,7 +118,7 @@ async fn prusalink_logs_in_with_a_digest_and_sends_the_file_once() {
     assert_eq!(puts[1].header("overwrite"), Some("?1"));
     assert_eq!(puts[1].header("content-type"), Some("text/x.gcode"));
 
-    let printer = connect(&config, login("wrong"), None).unwrap();
+    let printer = connect(&config, login("wrong")).unwrap();
     let before = http.requests().len();
     assert!(matches!(printer.test().await, Err(Error::Unauthorized(_))));
     assert_eq!(http.requests().len(), before + 2, "a refused login is not repeated");
@@ -252,7 +252,7 @@ async fn obico_upload_and_printers() {
     .await;
     let mut config = config(HostKind::Obico, http.address());
     config.device = "Garage [7]".into();
-    let printer = connect(&config, credentials(), None).unwrap();
+    let printer = connect(&config, credentials()).unwrap();
     upload(&*printer, AfterUpload::Print).await.unwrap();
     let request = &http.requests()[1];
     assert_eq!(
@@ -262,7 +262,7 @@ async fn obico_upload_and_printers() {
     let fields = form(&[("print", "true"), ("path", "sub"), ("printer_id", "7"), ("filename", "a b.gcode")]);
     assert_eq!(request.form(), [fields, vec![file("file")]].concat());
     assert_eq!(printer.devices().await.unwrap(), [Device { id: "7".into(), name: "Garage".into() }]);
-    assert!(matches!(connect(&config, Credentials::default(), None), Err(Error::Unauthorized(_))));
+    assert!(matches!(connect(&config, Credentials::default()), Err(Error::Unauthorized(_))));
 }
 
 #[tokio::test]
@@ -296,7 +296,7 @@ async fn threedprinteros_upload() {
     })
     .await;
     let config = config(HostKind::ThreeDPrinterOs, http.url());
-    let printer = connect(&config, credentials(), None).unwrap();
+    let printer = connect(&config, credentials()).unwrap();
     let uploaded = upload(&*printer, AfterUpload::Print).await.unwrap();
     assert_eq!(uploaded.open_url, Some(format!("{}/quickprint?file_id=55", http.url())));
     assert_eq!(printer.groups().await.unwrap(), ["Work"]);
@@ -312,10 +312,7 @@ async fn threedprinteros_upload() {
     assert!(String::from_utf8_lossy(&requests[2].body).starts_with("session=key&updates[55][ptype]=K%201"));
     let expired = server(|_| Reply::json(json!({"result": false, "message": "expired"}))).await;
     let config = PrinterConfig { address: expired.url(), ..config };
-    assert!(matches!(
-        connect(&config, credentials(), None).unwrap().test().await,
-        Err(Error::Unauthorized(_))
-    ));
+    assert!(matches!(connect(&config, credentials()).unwrap().test().await, Err(Error::Unauthorized(_))));
 }
 
 #[tokio::test]
@@ -336,7 +333,7 @@ async fn failures_are_typed() {
     assert!(matches!(outcome(other).await, Error::WrongDevice { .. }));
 
     let closed = std::net::TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().to_string();
-    let printer = connect(&config(HostKind::OctoPrint, closed), credentials(), None).unwrap();
+    let printer = connect(&config(HostKind::OctoPrint, closed), credentials()).unwrap();
     assert!(matches!(printer.test().await, Err(Error::Connection { .. })));
 }
 
@@ -383,7 +380,7 @@ async fn certificates_are_pinned_on_first_use() {
     for identity in ["printer", "v1", "signed"] {
         let http = HttpMock::start_tls(Arc::new(|_| Reply::text(VERSION)), identity).await;
         let mut config = config(HostKind::OctoPrint, format!("https://{}", http.address()));
-        let test = async |config: &PrinterConfig| connect(config, credentials(), None).unwrap().test().await;
+        let test = async |config: &PrinterConfig| connect(config, credentials()).unwrap().test().await;
         let Err(Error::UntrustedCertificate(info)) = test(&config).await else {
             panic!("{identity} was accepted")
         };
@@ -440,7 +437,7 @@ fn every_kind_can_be_created_and_is_honest_about_itself() {
     let _guard = runtime.enter();
     let credentials = || Credentials { access_code: "12345678".into(), ..credentials() };
     for kind in HostKind::ALL {
-        let printer = connect(&config(kind, "10.255.255.1".into()), credentials(), None).unwrap();
+        let printer = connect(&config(kind, "10.255.255.1".into()), credentials()).unwrap();
         assert_eq!(printer.kind(), kind);
         assert!(!kind.label().is_empty());
         let stored: Value = serde_json::to_value(config(kind, String::new())).unwrap();

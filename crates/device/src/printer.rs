@@ -33,7 +33,6 @@ pub enum HostKind {
     CrealityPrint,
     Obico,
     Flashforge,
-    SimplyPrint,
     ElegooLink,
     ThreeDPrinterOs,
     UltiMaker,
@@ -48,7 +47,7 @@ pub enum HostKind {
 }
 
 impl HostKind {
-    pub const ALL: [Self; 22] = [
+    pub const ALL: [Self; 21] = [
         Self::PrusaLink,
         Self::PrusaConnect,
         Self::Sl1,
@@ -63,7 +62,6 @@ impl HostKind {
         Self::CrealityPrint,
         Self::Obico,
         Self::Flashforge,
-        Self::SimplyPrint,
         Self::ElegooLink,
         Self::ThreeDPrinterOs,
         Self::UltiMaker,
@@ -72,6 +70,31 @@ impl HostKind {
         Self::BambuLan,
         Self::Simulated,
     ];
+
+    /// The protocol a profile names in `host_type`. Services that rslicer leaves out are an
+    /// [`Error::UnsupportedHost`], so that the profile itself can still be used.
+    pub fn from_profile(host_type: &str) -> Result<Self> {
+        Ok(match host_type {
+            "prusalink" => Self::PrusaLink,
+            "prusaconnect" => Self::PrusaConnect,
+            "octoprint" => Self::OctoPrint,
+            "duet" => Self::Duet,
+            "ultimaker" => Self::UltiMaker,
+            "flashair" => Self::FlashAir,
+            "astrobox" => Self::AstroBox,
+            "repetier" => Self::Repetier,
+            "mks" => Self::Mks,
+            "esp3d" => Self::Esp3d,
+            "crealityprint" => Self::CrealityPrint,
+            "obico" => Self::Obico,
+            "flashforge" => Self::Flashforge,
+            "elegoolink" => Self::ElegooLink,
+            "3dprinteros" => Self::ThreeDPrinterOs,
+            "moonraker" => Self::Moonraker,
+            "simplyprint" => return Err(Error::UnsupportedHost("SimplyPrint".into())),
+            other => return Err(Error::UnsupportedHost(crate::error::excerpt(other))),
+        })
+    }
 
     pub fn label(self) -> &'static str {
         match self {
@@ -89,7 +112,6 @@ impl HostKind {
             Self::CrealityPrint => "Creality",
             Self::Obico => "Obico",
             Self::Flashforge => "Flashforge",
-            Self::SimplyPrint => "SimplyPrint",
             Self::ElegooLink => "Elegoo Link",
             Self::ThreeDPrinterOs => "3DPrinterOS",
             Self::UltiMaker => "UltiMaker",
@@ -120,7 +142,6 @@ impl HostKind {
             Self::Flashforge => (fields.serial, fields.access_code) = (true, true),
             Self::BambuLan => (fields.serial, fields.access_code) = (true, true),
             Self::ThreeDPrinterOs => fields.login = true,
-            Self::SimplyPrint => (fields.address, fields.login) = (false, true),
             Self::Simulated => fields.address = false,
             Self::FlashAir | Self::Mks | Self::Esp3d => {}
         }
@@ -504,13 +525,7 @@ pub trait Printer: Send + Sync {
 }
 
 /// Creates the connection for a stored printer. Nothing is sent yet.
-///
-/// `store` receives credentials that change during use, which only [`HostKind::SimplyPrint`] needs.
-pub fn connect(
-    config: &PrinterConfig,
-    credentials: Credentials,
-    store: Option<Arc<dyn SecretStore>>,
-) -> Result<Arc<dyn Printer>> {
+pub fn connect(config: &PrinterConfig, credentials: Credentials) -> Result<Arc<dyn Printer>> {
     use crate::{bambu, hosts, moonraker, simulated};
     Ok(match config.kind {
         HostKind::PrusaLink
@@ -526,7 +541,6 @@ pub fn connect(
         HostKind::CrealityPrint => Arc::new(hosts::creality::Creality::new(config, credentials)?),
         HostKind::Obico => Arc::new(hosts::obico::Obico::new(config, credentials)?),
         HostKind::Flashforge => Arc::new(hosts::flashforge::Flashforge::new(config, credentials)?),
-        HostKind::SimplyPrint => Arc::new(hosts::simplyprint::SimplyPrint::new(config, credentials, store)?),
         HostKind::ElegooLink => Arc::new(hosts::elegoo::Elegoo::new(config, credentials)?),
         HostKind::ThreeDPrinterOs => {
             Arc::new(hosts::threedprinteros::ThreeDPrinterOs::new(config, credentials)?)
@@ -541,11 +555,26 @@ pub fn connect(
 }
 
 /// [`connect`] with the credentials taken from a store.
-pub async fn open(config: &PrinterConfig, store: Arc<dyn SecretStore>) -> Result<Arc<dyn Printer>> {
-    connect(config, Credentials::load(&*store, &config.id).await?, Some(store))
+pub async fn open(config: &PrinterConfig, store: &dyn SecretStore) -> Result<Arc<dyn Printer>> {
+    connect(config, Credentials::load(store, &config.id).await?)
 }
 
 /// `name.gcode` for `/some/where/name.gcode`.
 pub fn default_remote_name(file: &Path) -> String {
     file.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn profiles_name_their_protocol() {
+        assert_eq!(HostKind::from_profile("crealityprint").unwrap(), HostKind::CrealityPrint);
+        assert_eq!(HostKind::from_profile("3dprinteros").unwrap(), HostKind::ThreeDPrinterOs);
+        let error = HostKind::from_profile("simplyprint").unwrap_err();
+        assert!(matches!(&error, Error::UnsupportedHost(name) if name == "SimplyPrint"));
+        assert_eq!(error.to_string(), "rslicer does not support connections to SimplyPrint");
+        assert!(matches!(HostKind::from_profile("new"), Err(Error::UnsupportedHost(_))));
+    }
 }
