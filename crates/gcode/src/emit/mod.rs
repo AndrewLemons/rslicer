@@ -338,6 +338,48 @@ impl<'a> Emitter<'a> {
     }
 }
 
+/// Comments in custom G-code that programs would take for tags of the slicer, in order. The user should be warned about
+/// them: previews show the wrong lines, and printers may see layers where none begin.
+// Orca: GCodeProcessor.cpp::GCodeProcessor::contains_reserved_tags
+pub fn reserved_tags<'a>(config: &PrintConfig, text: &'a str) -> impl Iterator<Item = &'a str> {
+    const BAMBU: [&str; 9] = [
+        " FEATURE: ",
+        " WIPE_START",
+        " WIPE_END",
+        " LAYER_HEIGHT: ",
+        " LINE_WIDTH: ",
+        " CHANGE_LAYER",
+        " COLOR_CHANGE",
+        " PAUSE_PRINTING",
+        " CUSTOM_GCODE",
+    ];
+    const OTHERS: [&str; 9] = [
+        "TYPE:",
+        "WIPE_START",
+        "WIPE_END",
+        "HEIGHT:",
+        "WIDTH:",
+        "LAYER_CHANGE",
+        "COLOR_CHANGE",
+        "PAUSE_PRINT",
+        "CUSTOM_GCODE",
+    ];
+    const SHARED: [&str; 7] = [
+        "_GP_",
+        "_DURING_PRINT_EXHAUST_FAN",
+        " MANUAL_TOOL_CHANGE ",
+        " WIPE_TOWER_START",
+        " WIPE_TOWER_END",
+        " PA_CHANGE:",
+        "@PRINT_TIME_",
+    ];
+    let own = if crate::interpreter::is_bambu(config) { BAMBU } else { OTHERS };
+    text.lines().filter_map(move |line| {
+        let comment = line.trim_start().strip_prefix(';')?;
+        own.iter().chain(&SHARED).any(|tag| comment.starts_with(tag)).then_some(comment)
+    })
+}
+
 fn push_lines(text: &str, out: &mut String) {
     out.push_str(text);
     if !text.is_empty() && !text.ends_with('\n') {

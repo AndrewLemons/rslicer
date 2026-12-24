@@ -19,7 +19,19 @@
 //! * Comments for line types, layers, widths and objects are written later and need no op. Custom G-code goes through
 //!   [`Interpreter::custom`], which finds out what it does to position, filament and temperatures. Commands that have
 //!   an op of their own must not be added as text, or the estimate misses them.
-//! * After custom G-code that may have set the fan, push [`Mark::ResumeFan`].
+//! * After custom G-code that may have set the fan, push [`Mark::ResumeFan`]. It may also have changed the
+//!   acceleration or jerk: [`Interpreter::state`] tells, so set again what differs.
+//! * Accelerations and jerk are written as they are. Keep them within the limits of the machine.
+//! * With `ooze_prevention`, set the standby temperature of a nozzle with a [`Cmd::Temperature`] once another took over.
+//!   [`preheat`] heats it again in time.
+//!
+//! # After the stages
+//!
+//! 1. [`Estimator`] gives the time of each op.
+//! 2. [`preheat`] lets idle nozzles heat up before their turn.
+//! 3. [`Counter`] sums up time and filament, and [`find_conflict`] looks for objects in each other's way.
+//! 4. [`preview`] turns layers into moves to draw.
+//! 5. [`emit::Emitter`] writes the file, and [`post_process`] runs the user's scripts on it.
 //!
 //! ```
 //! use rslicer_config::{DynamicConfig, PrintConfig, Settings, TemplateCache};
@@ -91,6 +103,9 @@ mod feature;
 mod interpreter;
 mod objects;
 mod pchip;
+mod post_process;
+mod preheat;
+mod preview;
 mod reader;
 pub mod stages;
 mod statistics;
@@ -104,6 +119,9 @@ pub use estimate::{Changes, Estimate, EstimateConfig, Estimator, LayerTimes, Mod
 pub use feature::Feature;
 pub use interpreter::{Dialect, Interpreter};
 pub use objects::ObjectLabel;
+pub use post_process::{Destination, PostProcessError, post_process};
+pub use preheat::preheat;
+pub use preview::{PreviewKind, PreviewMove, preview};
 pub use reader::{GcodeFile, GcodeReader, Probe, Producer};
 pub use statistics::{Counter, FilamentUse, LayerUse, Statistics, Usage, Warning};
 pub use stream::{

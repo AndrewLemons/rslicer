@@ -39,6 +39,8 @@ pub struct Dialect {
     pub filaments: usize,
     /// Offset of the nozzle that prints each filament, in mm.
     pub offsets: Vec<DVec2>,
+    /// Comments ask the user to change filament by hand, and there is no command for it.
+    pub manual_change: bool,
     /// Name of the printer model.
     pub model: Arc<str>,
 }
@@ -50,6 +52,7 @@ impl Default for Dialect {
             bambu: false,
             filaments: 0,
             offsets: vec![],
+            manual_change: false,
             model: "".into(),
         }
     }
@@ -64,6 +67,7 @@ impl Dialect {
             bambu: is_bambu(config),
             filaments,
             offsets: (0..filaments).map(|f| config.bed.extruder_offset.at(extruder(f))).collect(),
+            manual_change: config.filament_change.manual_filament_change,
             model: config.output.printer_model.clone(),
         }
     }
@@ -213,6 +217,11 @@ impl Interpreter {
                 let digits = tag.find(|c: char| c.is_ascii_digit()).unwrap_or(tag.len());
                 if let Some((e, _)) = rslicer_compat::parse_f64_prefix(&tag[digits..]) {
                     self.push(Cmd::Purge(e as f32), out);
+                }
+            }
+            _ if self.dialect.manual_change && tag.starts_with("MANUAL_TOOL_CHANGE T") => {
+                if let Some(tool) = small_number(&tag.as_bytes()["MANUAL_TOOL_CHANGE T".len()..]) {
+                    self.select(tool, out);
                 }
             }
             _ if tag.starts_with("COLOR_CHANGE") => self.push(Cmd::Mark(Mark::ColorChange), out),
@@ -560,6 +569,14 @@ impl Interpreter {
                 self.scale as f32,
                 out,
             ),
+            401 if flavor == F::Repetier => {
+                self.save("");
+                Meaning::Partial
+            }
+            402 if flavor == F::Repetier => {
+                self.go_back(words, out);
+                Meaning::Partial
+            }
             203 if flavor != F::Repetier => {
                 let per_second = matches!(flavor, F::MarlinLegacy | F::Marlin2 | F::Smoothie | F::Klipper);
                 self.limits(
@@ -698,23 +715,41 @@ impl Interpreter {
                 self.push(Cmd::Dwell(t.max(0.0) as f32), out);
             }
         } else if is("SAVE_GCODE_STATE") {
-            let key = klipper_param(args, "NAME").unwrap_or("default").to_owned();
-            self.saved.insert(
-                key,
-                Saved {
-                    origin: self.origin,
-                    e_origin: self.e_origin,
-                    position: self.position,
-                    e: self.e,
-                    relative: self.relative,
-                    relative_e: self.relative_e,
-                    feedrate: self.state.feedrate,
-                },
-            );
+            self.save(klipper_param(args, "NAME").unwrap_or("default"));
         } else if is("RESTORE_GCODE_STATE") {
             self.restore(args, out);
         }
         Meaning::Partial
+    }
+
+    fn save(&mut self, name: &str) {
+        let saved = Saved {
+            origin: self.origin,
+            e_origin: self.e_origin,
+            position: self.position,
+            e: self.e,
+            relative: self.relative,
+            relative_e: self.relative_e,
+            feedrate: self.state.feedrate,
+        };
+        self.saved.insert(name.to_owned(), saved);
+    }
+
+    /// Repetier's way back to where `M401` was, in the axes given or in all.
+    // Orca: GCodeProcessor.cpp::GCodeProcessor::process_M402
+    fn go_back(&mut self, words: &Words, out: &mut Vec<Op>) {
+        let Some(saved) = self.saved.get("").cloned() else { return };
+        let all = !words.has_any(b"XYZ");
+        let mut to = self.position;
+        for (axis, letter) in (*b"XYZ").into_iter().enumerate() {
+            if all || words.has(letter) {
+                to[axis] = saved.position[axis];
+            }
+        }
+        let speed = words.get(b'F').map_or(saved.feedrate, |f| f as f32);
+        self.push(Cmd::Feedrate(speed), out);
+        self.travel_to(to, &Words::default(), None, out);
+        self.e = saved.e;
     }
 
     // Orca: GCodeProcessor.cpp::GCodeProcessor::process_RESTORE_GCODE_STATE

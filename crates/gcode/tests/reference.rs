@@ -8,6 +8,7 @@ use rslicer_gcode::emit::{Document, Emitter};
 use rslicer_gcode::stages::{Cooling, FanLead, Pipeline, Stage};
 use rslicer_gcode::{
     Cmd, Counter, EstimateConfig, Estimator, Feature, GcodeFile, Layer, MoveKind, Section, find_conflict,
+    preview,
 };
 use rslicer_geometry::Point;
 
@@ -310,4 +311,72 @@ fn files_survive() {
         }
     }
     assert!(failures.is_empty(), "changed: {failures:?}");
+}
+
+/// Speed of all steps in million moves per second, and memory of the stream, on the largest files.
+#[test]
+#[ignore = "needs the reference cache"]
+fn throughput() {
+    let mut cases = cases();
+    cases.sort_by_key(|(_, path)| std::cmp::Reverse(std::fs::metadata(path).map_or(0, |m| m.len())));
+    println!(
+        "case                            moves  B/move  +times   read stages   time  count preview   emit"
+    );
+    for (name, path) in cases.into_iter().take(8) {
+        let mut took = vec![];
+        let mut started = Instant::now();
+        let mut lap = || {
+            took.push(started.elapsed().as_secs_f64());
+            started = Instant::now();
+        };
+        let file = GcodeFile::open(&path).expect("readable");
+        lap();
+        let config = file.probe.print_config();
+        let moves: usize = file.layers.iter().map(Layer::moves).sum();
+        let used: usize = file.layers.iter().map(|l| l.ops.len() * 16 + l.text.len()).sum();
+        let ops: usize = file.layers.iter().map(|l| l.ops.len()).sum();
+        let layers = file.layers.clone();
+        started = Instant::now();
+        let mut lap = || {
+            took.push(started.elapsed().as_secs_f64());
+            started = Instant::now();
+        };
+        let mut pipeline = Pipeline::new(&config).expect("valid settings");
+        let mut layers = pipeline.push(layers);
+        layers.extend(pipeline.finish());
+        lap();
+        let (times, estimate) = Estimator::run(EstimateConfig::new(&config, false), &layers);
+        lap();
+        let mut counter = Counter::new(&config);
+        layers.iter().zip(&times).for_each(|(layer, times)| counter.add(layer, times));
+        let statistics = counter.finish();
+        lap();
+        let mut shown = 0.0;
+        for (layer, times) in layers.iter().zip(&times) {
+            preview(layer, times, |_, m| shown += f64::from(m.seconds));
+        }
+        assert!(shown > 0.0);
+        lap();
+        let emitter = Emitter::new(Document {
+            config: &config,
+            settings: None,
+            layers: &layers,
+            times: &times,
+            estimate: &estimate,
+            statistics: &statistics,
+            objects: &file.objects,
+            thumbnails: "",
+            widths: &[],
+            file_start: "",
+            generator: "",
+            created: "",
+            first_layer_temperatures: [0, 0],
+        });
+        emitter.write(&mut std::io::sink()).expect("a sink takes all");
+        lap();
+        let count = moves as f64;
+        print!("{name:28} {moves:8} {:7.1} {:7.1}", used as f64 / count, ops as f64 * 4.0 / count);
+        took.iter().for_each(|t| print!(" {:6.1}", count / t * 1e-6));
+        println!();
+    }
 }

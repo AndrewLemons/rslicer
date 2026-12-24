@@ -398,3 +398,28 @@ fn raw_text_changes_the_state() {
     assert!(written.contains("G1 X50 E10\nM117 hello\n"), "{written}");
     assert!(written.contains("G1 F1200\nG1 X60 Y5 E11\n"), "{written}");
 }
+
+#[test]
+fn reserved_tags_depend_on_the_printer() {
+    let tags = |model, text| {
+        let config = common::config(&[("printer_model", model)]);
+        rslicer_gcode::emit::reserved_tags(&config, text).map(str::to_owned).collect::<Vec<_>>()
+    };
+    for (text, bambu, others) in [
+        (";TYPE:Prime tower", false, true),
+        (";LAYER_CHANGE", false, true),
+        ("; FEATURE: Outer wall", true, false),
+        (";_GP_FIRST_LINE_M73_PLACEHOLDER", true, true),
+        (";COLOR_CHANGE", false, true),
+        ("; heat the bed", false, false),
+        ("G1 X10 Y10 F3000", false, false),
+        ("; the TYPE:Prime tower marker", false, false),
+        ("G1 X10 ;TYPE:Prime tower", false, false),
+        ("  ;TYPE:Prime tower", false, true),
+    ] {
+        assert_eq!(tags("Bambu Lab X1 Carbon", text).len(), usize::from(bambu), "{text}");
+        assert_eq!(tags("Voron", text).len(), usize::from(others), "{text}");
+    }
+    let text = ";TYPE:Prime tower\nG1 X10\n;LAYER_CHANGE\n";
+    assert_eq!(tags("Voron", text), ["TYPE:Prime tower", "LAYER_CHANGE"]);
+}

@@ -3,7 +3,7 @@
 //! A print is a sequence of [`Layer`]s, each an array of 16-byte [`Op`]s. An `Op` packs one [`Cmd`]: a move with its
 //! end point, height change and filament length, or a change of the machine's state (speed, line, tool, fan, ...) that
 //! holds until the next change. State changes are rare next to moves, so storing them in line costs less than a
-//! column per property (a move costs 18 to 23 bytes all told), keeps the order of commands exact, and lets a stage
+//! column per property (real prints take 21 to 31 bytes for each move all told, a third of what the reference keeps), keeps the order of commands exact, and lets a stage
 //! change the speed of a whole path by editing one op.
 //!
 //! Positions are plate coordinates of the nozzle in 10 nm units. Heights are stored as differences, which are exact in

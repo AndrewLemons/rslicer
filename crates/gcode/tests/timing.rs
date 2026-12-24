@@ -322,3 +322,32 @@ fn hidden_commands_count_with_any_indent() {
     assert_eq!(run("  "), flat);
     assert_eq!(run("\t"), flat);
 }
+
+// test_gcodeprocessor.cpp: "Loaded manual tool change comments switch subsequent moves when enabled"
+#[test]
+fn manual_tool_changes_are_read() {
+    let text = "G90\nM83\nT0\nG1 X10 Y10 Z0.2 F3000\nG1 X20 E1\n; MANUAL_TOOL_CHANGE T1\nG1 X30\nG1 X40 E1\n";
+    for (manual, tools) in [("0", [0, 0, 0, 0]), ("1", [0, 0, 1, 1])] {
+        let config =
+            common::config(&[("filament_diameter", "1.75,1.75"), ("manual_filament_change", manual)]);
+        let mut used = vec![];
+        for layer in common::read(&config, text) {
+            layer.walk(|state, cmd| {
+                if matches!(cmd, rslicer_gcode::Cmd::Move { .. }) {
+                    used.push(state.tool);
+                }
+            });
+        }
+        assert_eq!(used, tools);
+    }
+}
+
+#[test]
+fn repetier_goes_back_to_a_stored_position() {
+    let config = common::config(&[("gcode_flavor", "repetier")]);
+    let text = "G90\nM83\nG1 X10 Y10 Z1 F600\nM401\nG1 X50 Y20 Z3 F1200\nM402 X\n";
+    let layers = common::read(&config, text);
+    let end = layers.last().expect("one").end();
+    assert_eq!(end.pos.to_mm().to_array(), [10.0, 20.0]);
+    assert_eq!((end.z, end.feedrate), (300_000, 600.0));
+}
