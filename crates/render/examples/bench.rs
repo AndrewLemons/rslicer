@@ -1,0 +1,140 @@
+//! Headless frame times and memory for a large toolpath: `cargo run --release -p rslicer-render --example bench -- 10 out.png`
+//! (millions of moves, optional picture).
+
+use std::sync::Arc;
+use std::time::Instant;
+
+use glam::{UVec2, Vec2, Vec3};
+use rslicer_render::*;
+
+fn toolpath(moves: usize) -> Toolpath {
+    let mut b = ToolpathBuilder::new(Vec3::ZERO);
+    let layers = 500;
+    let per_layer = moves / layers;
+    for layer in 0..layers {
+        let z = 0.2 * (layer + 1) as f32;
+        b.begin_layer(z, 0.2);
+        b.set_state(ToolState { fan: (layer % 100) as f32, temperature: 220.0, ..Default::default() });
+        let mut push = |to: Vec3, feature, kind, speed| {
+            b.push(Move { to, width: 0.42, height: 0.2, speed, feature, kind })
+        };
+        // Wavy concentric walls, then a serpentine infill, at the short segment lengths of organic models.
+        let walls = per_layer * 6 / 10;
+        for i in 0..walls {
+            let ring = i * 3 / walls;
+            let t = (i % (walls / 3)) as f32 / (walls / 3) as f32 * std::f32::consts::TAU;
+            let r = 80.0 + 6.0 * (t * 9.0 + z * 0.1).sin() - ring as f32 * 0.42;
+            let to = Vec3::new(128.0 + r * t.cos(), 128.0 + r * t.sin(), z);
+            let kind = if i % (walls / 3) == 0 { Kind::Travel } else { Kind::Extrude };
+            push(
+                to,
+                if ring == 0 { Feature::OuterWall } else { Feature::InnerWall },
+                kind,
+                60.0 + 140.0 * t.sin().abs(),
+            );
+        }
+        let infill = per_layer - walls;
+        for i in 0..infill {
+            let t = i as f32 / infill as f32;
+            let row = (t * 50.0) as i32;
+            let x = (t * 50.0).fract();
+            let x = if row % 2 == 0 { x } else { 1.0 - x };
+            let to = Vec3::new(78.0 + x * 100.0, 78.0 + row as f32 * 2.0, z);
+            push(
+                to,
+                if layer > layers - 6 { Feature::TopSurface } else { Feature::SparseInfill },
+                Kind::Extrude,
+                250.0,
+            );
+        }
+    }
+    b.finish()
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().collect();
+    let millions: f32 = args.get(1).and_then(|a| a.parse().ok()).unwrap_or(10.0);
+    let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+    let adapter = pollster::block_on(instance.request_adapter(&Default::default())).expect("adapter");
+    let (device, queue) = pollster::block_on(adapter.request_device(&Default::default())).expect("device");
+    println!("{}", adapter.get_info().name);
+
+    let start = Instant::now();
+    let path = Arc::new(toolpath((millions * 1e6) as usize));
+    println!("{} moves, {} layers, built in {:?}", path.len(), path.layers().len(), start.elapsed());
+    println!(
+        "CPU {:.1} MB ({:.1} B/move)",
+        path.memory() as f64 / 1e6,
+        path.memory() as f64 / path.len() as f64
+    );
+    let start = Instant::now();
+    let gpu = Arc::new(GpuToolpath::new(&device, path.clone(), ColorMode::Feature));
+    println!("upload {:?}, GPU {:.1} MB", start.elapsed(), gpu.memory() as f64 / 1e6);
+    let start = Instant::now();
+    let speed = Arc::new(gpu.recolored(&device, ColorMode::Speed));
+    println!("colour mode change {:?}", start.elapsed());
+
+    let start = Instant::now();
+    let renderer = Renderer::new(&device);
+    println!("pipelines {:?}", start.elapsed());
+    let size = UVec2::new(2400, 1600);
+    let target = renderer.target(&device, size);
+    let ramp: Vec<_> = (0..32).map(|i| Ramp::Viridis.color(i as f32 / 31.0)).collect();
+    let features: Vec<_> = Feature::ALL.map(|f| FeaturePalette::default().color(f)).into();
+    let mut camera = Camera::default();
+    camera.fit(&path.bounds(), 1.5);
+    let scene = |gpu: &Arc<GpuToolpath>, layers, visibility| Scene {
+        beds: vec![Bed {
+            origin: Vec2::ZERO,
+            size: Vec2::splat(256.0),
+            round: false,
+            active: true,
+            excluded: None,
+        }],
+        toolpaths: vec![ToolpathView {
+            path: gpu.clone(),
+            offset: Vec3::ZERO,
+            layers,
+            moves: usize::MAX / 2,
+            visibility,
+            palette: Arc::new(if gpu.mode() == ColorMode::Feature { features.clone() } else { ramp.clone() }),
+            focus_top: false,
+            fade: 0.0,
+        }],
+        ..Scene::empty(Backdrop {
+            top: [237, 240, 239],
+            bottom: [216, 221, 219],
+            bed: [250, 251, 250],
+            grid: [160, 168, 165],
+            accent: [35, 73, 198],
+        })
+    };
+    let all = Visibility::default();
+    for (name, scene) in [
+        ("all layers, feature", scene(&gpu, [0, 499], all)),
+        ("all layers, speed", scene(&speed, [0, 499], all)),
+        ("half the layers", scene(&gpu, [0, 250], all)),
+        ("outer walls only", scene(&gpu, [0, 499], Visibility::only(Feature::OuterWall))),
+        ("one layer", scene(&gpu, [250, 250], all)),
+    ] {
+        let mut times = Vec::new();
+        for frame in 0..24 {
+            camera.yaw += 0.02;
+            let start = Instant::now();
+            renderer.render(&device, &queue, &scene, &camera, &target, 2.0);
+            device.poll(wgpu::PollType::wait_indefinitely()).expect("poll");
+            if frame > 3 {
+                times.push(start.elapsed().as_secs_f64() * 1e3);
+            }
+        }
+        times.sort_by(f64::total_cmp);
+        println!("{name}: median {:.1} ms, worst {:.1} ms", times[times.len() / 2], times[times.len() - 1]);
+    }
+    if let Some(out) = args.get(2) {
+        camera.look(View::Default);
+        camera.fit(&path.bounds(), 1.5);
+        let image =
+            renderer.snapshot(&device, &queue, &scene(&gpu, [0, 400], all), &camera, size).expect("snapshot");
+        image::save_buffer(out, &image.rgba, size.x, size.y, image::ColorType::Rgba8).expect("write");
+    }
+}

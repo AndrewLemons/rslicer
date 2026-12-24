@@ -1,0 +1,175 @@
+use std::sync::Arc;
+use std::thread::JoinHandle;
+
+use egui::{PointerButton, Rect, Response, Sense, Ui};
+use egui_wgpu::RenderState;
+use glam::{UVec2, Vec2};
+
+use crate::{Camera, CameraMotion, Ray, Renderer, Scene, Target};
+
+/// How two-finger scrolling behaves on a trackpad. A mouse wheel always zooms.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub enum Navigation {
+    /// Scroll pans, Alt+scroll orbits, pinch zooms.
+    #[default]
+    ScrollPans,
+    /// Scroll zooms, as in OrcaSlicer.
+    ScrollZooms,
+}
+
+/// A 3D view inside egui. It owns a texture and redraws it only when the scene, the camera or its size change.
+#[derive(Default)]
+pub struct Viewport {
+    pub camera: Camera,
+    pub motion: CameraMotion,
+    pub navigation: Navigation,
+    renderer: Option<Arc<Renderer>>,
+    /// A renderer being built on another thread.
+    starting: Option<JoinHandle<Renderer>>,
+    target: Option<(Target, egui::TextureId)>,
+    drawn: Option<(Scene, Camera)>,
+    redraws: u64,
+}
+
+impl Viewport {
+    /// How often the scene was drawn. An idle app must not increase it.
+    pub fn redraws(&self) -> u64 {
+        self.redraws
+    }
+
+    /// Starts compiling shaders on a worker, so that the first frame need not wait for them.
+    pub fn warm_up(&mut self, device: &wgpu::Device, ctx: &egui::Context) {
+        if self.renderer.is_none() && self.starting.is_none() {
+            let (device, ctx) = (device.clone(), ctx.clone());
+            self.starting = Some(std::thread::spawn(move || {
+                let renderer = Renderer::new(&device);
+                ctx.request_repaint();
+                renderer
+            }));
+        }
+    }
+
+    /// The renderer, waiting for [`Viewport::warm_up`] to finish if need be.
+    pub fn renderer(&mut self, device: &wgpu::Device) -> &Arc<Renderer> {
+        let starting = &mut self.starting;
+        self.renderer.get_or_insert_with(|| {
+            let ready = starting.take().and_then(|thread| thread.join().ok());
+            Arc::new(ready.unwrap_or_else(|| Renderer::new(device)))
+        })
+    }
+
+    /// False while shaders are still compiling; [`Viewport::paint`] shows only the backdrop until then.
+    pub fn is_ready(&self) -> bool {
+        self.starting.as_ref().is_none_or(|thread| thread.is_finished())
+    }
+
+    /// GPU bytes of the viewport's own textures.
+    pub fn memory(&self) -> u64 {
+        self.target.as_ref().map_or(0, |(t, _)| t.memory())
+    }
+
+    /// Handles camera input for `rect` and returns its response, for the caller's own clicks and drags.
+    ///
+    /// Left-drag starting where `orbit_with_left` is true, and right-drag anywhere, orbit; middle-drag pans.
+    pub fn interact(&mut self, ui: &mut Ui, id: egui::Id, rect: Rect, orbit_with_left: bool) -> Response {
+        let response = ui.interact(rect, id, Sense::click_and_drag());
+        let size = Vec2::new(rect.width(), rect.height());
+        let drag = Vec2::new(response.drag_delta().x, response.drag_delta().y);
+        if drag != Vec2::ZERO {
+            let shift = ui.input(|i| i.modifiers.shift);
+            let pan = response.dragged_by(PointerButton::Middle)
+                || response.dragged_by(PointerButton::Secondary) && shift;
+            let orbit = response.dragged_by(PointerButton::Secondary)
+                || response.dragged_by(PointerButton::Primary) && orbit_with_left;
+            if pan || orbit {
+                self.motion.cancel();
+            }
+            if pan {
+                self.camera.pan(drag, size.y);
+            } else if orbit {
+                self.camera.orbit(drag);
+            }
+        }
+        if let Some(pointer) = response.hover_pos() {
+            let at = Vec2::new(pointer.x - rect.left(), pointer.y - rect.top());
+            let (scroll, trackpad, pinch, alt) = ui.input(|i| {
+                let trackpad = i
+                    .events
+                    .iter()
+                    .any(|e| matches!(e, egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, .. }));
+                (i.smooth_scroll_delta(), trackpad, i.zoom_delta(), i.modifiers.alt)
+            });
+            let scroll = Vec2::new(scroll.x, scroll.y);
+            // Momentum keeps arriving after the last wheel event; treat it like the gesture that caused it.
+            let memory = id.with("trackpad");
+            if trackpad || scroll == Vec2::ZERO {
+                ui.data_mut(|d| d.insert_temp(memory, trackpad));
+            }
+            let trackpad = trackpad || ui.data(|d| d.get_temp(memory)).unwrap_or(false);
+            if scroll != Vec2::ZERO || pinch != 1.0 {
+                self.motion.cancel();
+            }
+            if pinch != 1.0 {
+                self.camera.zoom(pinch, at, size);
+            } else if trackpad && self.navigation == Navigation::ScrollPans {
+                if alt {
+                    self.camera.orbit(scroll);
+                } else {
+                    self.camera.pan(scroll, size.y);
+                }
+            } else if scroll.y != 0.0 {
+                self.camera.zoom((scroll.y * 0.004).exp(), at, size);
+            }
+        }
+        response
+    }
+
+    /// The world ray under a screen position.
+    pub fn ray(&self, rect: Rect, at: egui::Pos2) -> Ray {
+        self.camera
+            .ray(Vec2::new(at.x - rect.left(), at.y - rect.top()), Vec2::new(rect.width(), rect.height()))
+    }
+
+    /// Paints `scene` into `rect`.
+    pub fn paint(&mut self, ui: &mut Ui, rect: Rect, state: &RenderState, scene: Scene) {
+        let dt = ui.input(|i| i.stable_dt).min(0.05);
+        if self.motion.advance(&mut self.camera, dt) {
+            ui.ctx().request_repaint();
+        }
+        if !self.is_ready() {
+            let [r, g, b] = scene.backdrop.top;
+            ui.painter().rect_filled(rect, 0.0, egui::Color32::from_rgb(r, g, b));
+            return;
+        }
+        let scale = ui.pixels_per_point();
+        let size = UVec2::new((rect.width() * scale).round() as u32, (rect.height() * scale).round() as u32)
+            .max(UVec2::ONE);
+        let renderer = self.renderer(&state.device).clone();
+        if self.target.as_ref().is_none_or(|(t, _)| t.size() != size) {
+            let target = renderer.target(&state.device, size);
+            let mut egui = state.renderer.write();
+            let id = match self.target.take() {
+                Some((_, id)) => {
+                    egui.update_egui_texture_from_wgpu_texture(
+                        &state.device,
+                        target.view(),
+                        wgpu::FilterMode::Nearest,
+                        id,
+                    );
+                    id
+                }
+                None => egui.register_native_texture(&state.device, target.view(), wgpu::FilterMode::Nearest),
+            };
+            self.target = Some((target, id));
+            self.drawn = None;
+        }
+        let Some((target, texture)) = &self.target else { return };
+        if self.drawn.as_ref().is_none_or(|(s, c)| *s != scene || *c != self.camera) {
+            renderer.render(&state.device, &state.queue, &scene, &self.camera, target, scale);
+            self.drawn = Some((scene, self.camera));
+            self.redraws += 1;
+        }
+        let uv = Rect::from_min_max(egui::Pos2::ZERO, egui::pos2(1.0, 1.0));
+        ui.painter().image(*texture, rect, uv, egui::Color32::WHITE);
+    }
+}

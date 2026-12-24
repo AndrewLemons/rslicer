@@ -3,7 +3,7 @@ name = "rslicer-render"
 description = "wgpu 3D viewport and toolpath renderer"
 version.workspace = true
 edition.workspace = true
-rust-version.workspace = true
+rust-version = "1.95" # required by egui 0.38
 license.workspace = true
 
 [lints]
@@ -11,5 +11,14 @@ workspace = true
 
 [dependencies]
 bytemuck.workspace = true
-tracing.workspace = true
+egui.workspace = true
+egui-wgpu.workspace = true
+glam.workspace = true
+rayon.workspace = true
 thiserror.workspace = true
+tracing.workspace = true
+wgpu.workspace = true
+
+[dev-dependencies]
+image.workspace = true
+pollster = "1"
