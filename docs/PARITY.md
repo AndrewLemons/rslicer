@@ -100,3 +100,11 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
 - **Offsets keep all points.** The reference first merges points closer than 0.5% of the offset distance, which can turn a
   narrow spike inside out. We only drop repeated points.
 - **Lines along a clip boundary count as outside**, always. In Clipper2 it varies.
+- **Layer height limits with mapped filaments.** Where `filament_map` feeds filaments to a few nozzles, the limits of adaptive
+  layers and the height of raft layers come from the nozzle that prints the filament. The reference takes the nozzle whose
+  number is that of the filament.
+- **Flow ratios above 1** widen a line that has room to its sides. `Flow::with_cross_section` passes on the old area there, so
+  nothing changes. It only matters where the spacing is wider than the line needs.
+- **Lines of varying width** keep a width per vertex, with even changes in between. The reference cuts them into pieces of
+  constant width in steps of 0.05 mm.
+- **Precise Z height** leaves a layer alone once it has reached the height limit. The reference goes on changing it.

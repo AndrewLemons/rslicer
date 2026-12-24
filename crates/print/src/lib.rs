@@ -23,5 +23,5 @@ pub use role::{Role, Roles};
 pub use surface::{AreaSlice, RegionAreas, Surface, SurfaceKind, Surfaces};
 pub use toolpaths::{
     ChainBuf, ChainInfo, ChainPoint, ChainRef, ChainWriter, GroupInfo, GroupRef, GroupWriter, Lift, Line,
-    Order, PathRef, PathStyle, Scarf, ScarfParams, Stroke, StrokeWidth, Toolpaths,
+    Order, PathRef, PathStyle, Scarf, ScarfParams, Stroke, StrokeWidth, Toolpaths, coverage,
 };

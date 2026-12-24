@@ -186,6 +186,29 @@ fn strokes_cover_width_or_spacing() {
 }
 
 #[test]
+fn coverage_merges_strokes() {
+    let mut paths = Toolpaths::new();
+    let mut group = paths.group(walls());
+    let flow = Flow::new(0.5, 0.2, 0.4).unwrap();
+    let s = PathStyle::new(Role::SolidInfill, &flow);
+    (0..3).for_each(|i| {
+        let y = f64::from(i) * 0.4;
+        group.line(&s, &mm(&[(0.0, y), (10.0, y)]));
+    });
+    group.chain(ChainInfo::default()).variable(
+        &s,
+        &mm(&[(20.0, 0.0), (30.0, 0.0), (40.0, 0.0)]),
+        &[0.4, 0.4, 0.6],
+    );
+    drop(group);
+    let covered = coverage(paths.paths().flat_map(|p| p.strokes(StrokeWidth::Line)));
+    assert_eq!(covered.len(), 2, "lines that overlap merge");
+    let area = covered.area() / UNITS_PER_MM / UNITS_PER_MM;
+    assert_near(area, 10.0 * 1.3 + 10.0 * 0.4 + 10.0 * 0.5, 1e-3);
+    assert!(coverage([]).is_empty());
+}
+
+#[test]
 fn dry_paths_have_no_volume() {
     let mut paths = Toolpaths::new();
     let dry = PathStyle { dry: true, ..style(Role::SupportInterface) };

@@ -9,7 +9,7 @@ use rslicer_geometry::{Point, Rect, Rotation, Vector};
 
 pub use buffer::{ChainBuf, ChainPoint};
 pub use scarf::{Scarf, ScarfParams};
-pub use view::{ChainRef, GroupRef, Line, PathRef, Stroke, StrokeWidth};
+pub use view::{ChainRef, GroupRef, Line, PathRef, Stroke, StrokeWidth, coverage};
 pub use write::{ChainInfo, ChainWriter, GroupInfo, GroupWriter};
 
 use crate::flow::cross_section;

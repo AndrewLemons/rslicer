@@ -132,8 +132,13 @@ fn at_seam(chain: ChainRef<'_>, seam: Point, gap: f64, buf: &mut ChainBuf) {
 }
 ```
 
-`ChainBuf::scarf` makes a scarf joint. `Toolpaths::simplified` drops vertices for output. For the area that lines cover,
-give the `PathRef::strokes` to `Clipper::stroke` with butt ends and square joins.
+`ChainBuf::scarf` makes a scarf joint. `Toolpaths::simplified` drops vertices for output. `coverage` returns the area that
+the `PathRef::strokes` of any lines take up.
+
+# Areas
+
+`RegionAreas` keeps the areas of all regions of a layer in one `MultiPolygon`, `Surfaces` adds a `Surface` to each. The
+areas of one region work with `AreaOps` as they are: `outlines[layer].region(id).difference(&walls)`.
 
 # Outputs and how long they live
 

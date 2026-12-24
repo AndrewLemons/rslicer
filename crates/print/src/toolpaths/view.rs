@@ -1,4 +1,8 @@
-use rslicer_geometry::{Path, PathEnds, Point, Segment, UNITS_PER_MM};
+use std::collections::BTreeMap;
+
+use rslicer_geometry::{
+    AreaOps, Cap, Join, MultiPolygon, Path, PathEnds, Point, Segment, UNITS_PER_MM, stroke,
+};
 
 use super::{
     ChainInfo, GroupInfo, Lift, NO_ISLAND, PathRecord, PathStyle, Toolpaths, chain_flags, path_flags,
@@ -217,7 +221,7 @@ impl<'a> PathRef<'a> {
         })
     }
 
-    /// The area the path covers, as strokes to paint with butt ends and square joins (`Clipper::stroke`).
+    /// The area the path covers, as strokes. [`coverage`] merges them.
     // Orca: ExtrusionEntity.cpp::ExtrusionPath::polygons_covered_by_width, polygons_covered_by_spacing
     pub fn strokes(self, kind: StrokeWidth) -> impl Iterator<Item = Stroke<'a>> {
         let style = self.style();
@@ -254,11 +258,28 @@ pub enum StrokeWidth {
     Spacing,
 }
 
-/// A line to paint with a flat brush of `radius` units.
+/// A line drawn with a flat brush of `radius` units: butt ends and square joins.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Stroke<'a> {
     pub points: &'a [Point],
     pub radius: f64,
+}
+
+/// The area that strokes cover together, for example `coverage(toolpaths.paths().flat_map(|p| p.strokes(kind)))`.
+pub fn coverage<'a>(strokes: impl IntoIterator<Item = Stroke<'a>>) -> MultiPolygon {
+    // By radius, because one pass of the clipper has one. Radii are positive, so their bits are in order.
+    let mut by_radius = BTreeMap::<u64, Vec<&Path>>::new();
+    for s in strokes.into_iter().filter(|s| s.radius > 0.0) {
+        by_radius.entry(s.radius.to_bits()).or_default().push(Path::new(s.points));
+    }
+    let mut parts = by_radius
+        .into_iter()
+        .map(|(radius, paths)| stroke(paths, f64::from_bits(radius), Join::Square, Cap::Butt));
+    let first = parts.next().unwrap_or_default();
+    match parts.collect::<Vec<_>>() {
+        rest if rest.is_empty() => first,
+        rest => first.union(&rest),
+    }
 }
 
 /// A straight line of a path.

@@ -1,4 +1,4 @@
-use rslicer_geometry::{ExPolygonRef, MultiPolygon, Ring};
+use rslicer_geometry::{Area, ExPolygonRef, MultiPolygon, Ring};
 
 use crate::RegionId;
 
@@ -158,7 +158,7 @@ impl<'a> AreaSlice<'a> {
         self.range.clone().map(move |i| areas.get(i).expect("the range is within the areas"))
     }
 
-    /// All rings, contours and holes, as input for a clipper.
+    /// All rings, contours and holes.
     pub fn rings(&self) -> impl Iterator<Item = &'a Ring> + Clone + use<'a> {
         self.iter().flat_map(|a| a.rings())
     }
@@ -170,6 +170,13 @@ impl<'a> AreaSlice<'a> {
 
     pub fn to_multi_polygon(&self) -> MultiPolygon {
         self.iter().collect()
+    }
+}
+
+/// Lets [`AreaOps`](rslicer_geometry::AreaOps) work on the areas of a region without a copy.
+impl Area for AreaSlice<'_> {
+    fn outlines(&self) -> impl Iterator<Item = &Ring> + Clone {
+        self.rings()
     }
 }
 
@@ -224,7 +231,7 @@ impl Surfaces {
 
 #[cfg(test)]
 mod tests {
-    use rslicer_geometry::{ExPolygon, Point, Polygon};
+    use rslicer_geometry::{AreaOps, ExPolygon, Point, Polygon};
 
     use super::*;
 
@@ -240,6 +247,8 @@ mod tests {
         assert_eq!((sizes(0), sizes(1), sizes(2)), (vec![100.0], vec![], vec![400.0, 100.0]));
         assert!(areas.region(RegionId(3)).is_empty(), "a region that was never written");
         assert!(RegionAreas::new().region(RegionId(0)).is_empty());
+        let common = areas.region(RegionId(2)).intersection(&areas.region(RegionId(0)));
+        assert_eq!(common.area(), 100.0);
         assert_eq!(areas.regions().map(|(_, r)| r.len()).sum::<usize>(), areas.all().len());
     }
 
