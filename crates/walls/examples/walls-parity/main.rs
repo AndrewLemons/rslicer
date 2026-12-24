@@ -2,7 +2,7 @@
 //!
 //! `cargo run --profile fast -p rslicer-walls --example walls-parity -- cube idler-mk4s`
 //!
-//! `CASES` is a directory with other cases. `LAYER=12` lists what differs on a layer.
+//! `BENCH=1` measures time and memory instead. `CASES` is a directory with other cases. `LAYER=12` lists what differs on a layer.
 
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -14,6 +14,7 @@ use rslicer_geometry::{AreaOps, Cap, Join, MultiPolygon, Path as RsPath, Point, 
 use rslicer_print::{CancelToken, Job, LayerId, Role, StrokeWidth};
 
 mod dump;
+mod heap;
 
 use dump::Case;
 
@@ -75,6 +76,24 @@ struct Row {
 fn compare(name: &str, case: &Case) -> Result<()> {
     let job = Job::new(CancelToken::default(), Arc::new(()));
     let (islands, outlines) = (case.islands(), case.outlines());
+    if std::env::var_os("BENCH").is_some() {
+        let run = || rslicer_walls::walls(&job, &case.object, &islands, &outlines);
+        let mut times = Vec::new();
+        for _ in 0..15 {
+            let started = Instant::now();
+            run()?;
+            times.push(started.elapsed().as_secs_f64() * 1e3);
+        }
+        times.sort_by(f64::total_cmp);
+        let (result, memory) = heap::measure(run);
+        result?;
+        let [kept, peak] = memory.map(|bytes| bytes as f64 / 1e6);
+        println!(
+            "{name}: {:.1} ms at best, {:.1} ms median, {kept:.2} MB kept, {peak:.2} MB at most",
+            times[0], times[7]
+        );
+        return Ok(());
+    }
     let started = Instant::now();
     let (toolpaths, areas, hazards) = rslicer_walls::walls(&job, &case.object, &islands, &outlines)?;
     let elapsed = started.elapsed().as_secs_f64() * 1e3;

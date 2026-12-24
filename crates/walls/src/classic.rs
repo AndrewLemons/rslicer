@@ -2,8 +2,8 @@
 
 use rslicer_config::enums::{WallDirection, WallSequence};
 use rslicer_geometry::{
-    AreaOps, ExPolygonRef, Keep, MITER, MultiPolygon, PathEnds, Point, Polygon, Rect, ThickPolyline,
-    UNITS_PER_MM, medial_axis, order_paths,
+    AreaOps, ExPolygonRef, Keep, MITER, MultiPolygon, PathEnds, Point, Polygon, Rect, SegmentTree,
+    ThickPolyline, UNITS_PER_MM, medial_axis, order_paths,
 };
 use rslicer_print::{Flow, Stroke};
 
@@ -358,7 +358,7 @@ fn fill_gaps(
     let mut lines: Vec<ThickPolyline> =
         gaps.iter().flat_map(|gap| medial_axis(gap, min_width, max_width)).collect();
     lines.retain(|line| line.length() >= min_length);
-    let covered = coverage(&lines, cx.height);
+    let covered = coverage(&lines, cx.height, &[&*last, &*reclaimed].map(SegmentTree::from));
     if !covered.is_empty() {
         *last = last.difference(&covered);
         *reclaimed = reclaimed.difference(&covered);
@@ -366,8 +366,8 @@ fn fill_gaps(
     out.gaps = lines;
 }
 
-/// The area that lines cover, whose widths are spacings.
-fn coverage(lines: &[ThickPolyline], height: f64) -> MultiPolygon {
+/// The area that lines cover, whose widths are spacings. Those far from `areas` are left out, as most run between walls.
+fn coverage(lines: &[ThickPolyline], height: f64, areas: &[SegmentTree]) -> MultiPolygon {
     let extra = height * (1.0 - std::f64::consts::FRAC_PI_4) * UNITS_PER_MM;
     let strokes = lines.iter().flat_map(|line| {
         line.points.windows(2).zip(line.widths.windows(2)).map(|(points, widths)| Stroke {
@@ -375,7 +375,11 @@ fn coverage(lines: &[ThickPolyline], height: f64) -> MultiPolygon {
             radius: ((widths[0] + widths[1]) / 2.0 + extra) / 2.0 + ROUNDING,
         })
     });
-    rslicer_print::coverage(strokes)
+    rslicer_print::coverage(strokes.filter(|stroke| {
+        let middle = stroke.points[0].midpoint(stroke.points[1]);
+        let reach = stroke.radius + stroke.points[0].distance(stroke.points[1]) / 2.0 + ROUNDING;
+        areas.iter().any(|area| area.contains(middle) || area.nearest_within(middle, reach).is_some())
+    }))
 }
 
 /// What the walls leave for infill, given what lies within the innermost ones.
