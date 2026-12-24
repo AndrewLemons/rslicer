@@ -4,7 +4,7 @@ use std::path::Path;
 
 use anyhow::{Context, Result};
 use rslicer_formats::threemf::Project;
-use rslicer_formats::{Contents, Format, FormatError, Options};
+use rslicer_formats::{Contents, Format, FormatError, Options, read_step};
 use rslicer_model::Object;
 
 use crate::hinted;
@@ -17,7 +17,8 @@ pub enum Model {
 }
 
 pub fn read(path: &Path) -> Result<Model> {
-    let contents = match rslicer_formats::read(path, Options::default()) {
+    let options = Options { step: Some(read_step), ..Options::default() };
+    let contents = match rslicer_formats::read(path, options) {
         Err(error @ FormatError::Unsupported(_)) if Format::of(path).is_none() => {
             let known: Vec<_> =
                 Format::EXTENSIONS.iter().map(|(extension, _)| format!(".{extension}")).collect();
