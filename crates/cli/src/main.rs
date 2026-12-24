@@ -90,17 +90,17 @@ fn main() -> ExitCode {
         return ExitCode::SUCCESS;
     }
     let hint = error.downcast_ref::<Hinted>().map(|h| h.hint.as_str());
+    let is_unprintable = matches!(error.downcast_ref(), Some(rslicer_engine::Failure::Problems(problems)) if !problems.is_empty());
+    // The cause would say the same again, without names.
+    let text = if is_unprintable { error.to_string() } else { format!("{error:#}") };
     if cli.json {
-        let _ = print_json(&json!({ "error": format!("{error:#}"), "hint": hint }));
+        let _ = print_json(&json!({ "error": text, "hint": hint }));
     }
-    eprintln!("{} {error:#}", styled("error:", "1;31"));
+    eprintln!("{} {text}", styled("error:", "1;31"));
     if let Some(hint) = hint {
         eprintln!("{} {hint}", styled("hint:", "1;36"));
     }
-    match error.downcast_ref::<rslicer_engine::Failure>() {
-        Some(rslicer_engine::Failure::Problems(_)) => ExitCode::from(NOT_PRINTABLE),
-        _ => ExitCode::FAILURE,
-    }
+    if is_unprintable { ExitCode::from(NOT_PRINTABLE) } else { ExitCode::FAILURE }
 }
 
 /// Text for standard error, in colour if it is a terminal.

@@ -168,9 +168,12 @@ impl Nozzle {
         [self.z.min(to).min(now), top.max(now)].map(units_to_mm)
     }
 
-    /// Height in units that clears everything printed so far.
+    /// Height in units that clears everything printed so far, also when lifts are off: to slide over the top of a
+    /// finished object, which may have warped or have blobs, could knock it off the bed.
     pub fn safe_z(&self) -> i32 {
-        self.printed_top.unwrap_or(0) + mm_to_units(self.motion().lift)
+        /// In mm. As much as presets usually lift.
+        const LEAST: f64 = 0.4;
+        self.printed_top.unwrap_or(0) + mm_to_units(self.motion().lift.max(LEAST))
     }
 
     pub fn layer_z(&self) -> i32 {

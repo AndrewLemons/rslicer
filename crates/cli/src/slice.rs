@@ -302,8 +302,11 @@ fn warn(text: &str) {
 
 fn describe(problem: &Problem, names: &[Arc<str>]) -> String {
     if let (Some(later), &Reason::TooCloseInTurn { earlier, missing }) = (problem.object, &problem.reason)
-        && let (Some(later), Some(earlier)) = (names.get(later), names.get(earlier))
+        && later != earlier
+        && let (Some(a), Some(b)) = (names.get(later), names.get(earlier))
     {
+        let number = |name: &str, index| if a == b { format!("{name} ({})", index + 1) } else { name.into() };
+        let (later, earlier) = (number(a, later), number(b, earlier));
         return format!(
             "{later} is too close to {earlier}, which is printed before it, so the toolhead may hit that one. \
              They need {missing:.1} mm more between them."

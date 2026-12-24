@@ -512,6 +512,32 @@ fn comes_back_from_a_change_over_finished_objects() {
     }
 }
 
+/// Also without lifts, or the nozzle would slide over the finished cube.
+#[test]
+fn leaves_room_above_finished_objects() {
+    let mut settings = settings();
+    settings.print.sequence.print_sequence = PrintSequence::ByObject;
+    settings.print.retraction.z_hop = List::from(vec![0.0]);
+    for input in [cubes(&settings, 3), two_colours_by_object("T", 0.0)] {
+        let (mut top, mut ways) = (0, 0);
+        for layer in stream(&input).iter().filter(|l| l.section == Section::Layer) {
+            let (mut at, mut z) = (layer.start.pos, layer.start.z);
+            for op in &layer.ops {
+                let Cmd::Move { kind, to, dz, .. } = op.cmd() else { continue };
+                if at.distance(to) > 30.0 * UNITS_PER_MM && top > 0 {
+                    assert!(z.min(z + dz) >= top + mm_to_units(0.4), "{z} {dz} {top}");
+                    ways += 1;
+                }
+                (at, z) = (to, z + dz);
+                if kind == MoveKind::Extrude {
+                    top = top.max(z);
+                }
+            }
+        }
+        assert!(ways > 0);
+    }
+}
+
 /// No travel sinks while it crosses the plate, and no circle leads down.
 #[test]
 fn sinks_only_in_place() {
