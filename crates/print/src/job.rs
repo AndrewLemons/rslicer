@@ -165,6 +165,11 @@ impl Job {
         self.listener.warning(warning);
     }
 
+    /// Reports progress, for steps that do not go layer by layer.
+    pub fn progress(&self, step: Step, done: usize, total: usize) {
+        self.listener.progress(step, done, total);
+    }
+
     /// Computes something for every layer in parallel, and returns it in layer order.
     ///
     /// Checks for cancellation before each layer and reports progress. If layers fail, the error is always that of the

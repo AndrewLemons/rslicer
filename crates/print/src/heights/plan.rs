@@ -76,6 +76,11 @@ impl LayerPlan {
         self.layers.is_empty()
     }
 
+    /// Drops the layers above the first `len`, for models that end below their bounds.
+    pub fn truncate(&mut self, len: usize) {
+        self.layers.truncate(len);
+    }
+
     pub fn layers(&self) -> &[LayerSpan] {
         &self.layers
     }
