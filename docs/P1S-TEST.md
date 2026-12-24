@@ -1,0 +1,69 @@
+# P1S live test
+
+First test of `crates/device` with a real Bambu Lab P1S over the local network. Until now only mock printers on
+loopback were used. Work from top to bottom: the steps go from reading to printing, and each relies on the ones before.
+
+Do not write addresses, serial numbers, access codes, certificate fingerprints or camera pictures into this file.
+Record `pass`, `fail` or `skipped`, and the wording of any error.
+
+**[C]** marks behaviour that rests on community documentation only, not on Bambu Lab's or on Orca's source. If such a
+step fails, suspect our assumption first:
+
+| Assumption | Used in steps |
+|---|---|
+| A job names its file as `file:///sdcard/...` | 9 |
+| Bit 29 of the reported `fun` value tells that Developer Mode is off (`commands_locked`) | 3, 6 |
+| "success" does not prove a start; the printer becoming busy within 30 s does, a new error code disproves it | 9 |
+
+## Before the start
+
+- Firmware version:
+- Date:
+- [ ] Memory card inserted, bed clear, AMS loaded.
+- [ ] LAN Only Mode on, then Developer Mode on, then LAN live view on.
+- [ ] Access code read again afterwards, since it may have changed.
+
+## Read only
+
+1. **Trust.** Run `test()` without a pinned certificate. It refuses and shows the certificate; compare the serial
+   number with the printer's, then accept. Proves TLS and the trust step.
+   - Result:
+2. **Login.** Run `test()` again, then once with a wrong access code. Proves the MQTT login, the firmware readout and
+   the error for a wrong code.
+   - Result:
+3. **Status [C: `commands_locked`].** Watch for a few minutes and compare temperatures and AMS slots with the
+   printer's screen. `commands_locked` is false. Proves that full and partial reports merge correctly.
+   - Result:
+4. **Camera.** Keep the picture open for a few minutes. Proves the JPEG stream on port 6000 and that it uses the same
+   certificate.
+   - Result:
+
+## Harmless control
+
+5. **Light.** Switch the chamber light on and off. Proves that the printer runs unsigned commands.
+   - Result:
+6. **Developer Mode off [C: `commands_locked`]** (optional). Switch it off and repeat step 5. The error names LAN Only
+   Mode and Developer Mode. Switch it on again and check the access code.
+   - Result:
+
+## Upload only
+
+7. **Upload.** Send a small `.gcode.3mf` without printing it and find it on the printer's screen. Proves FTPS, session
+   reuse on the data channel and an intact file.
+   - Result:
+8. **Cancel.** Cancel a large upload partway. Proves that the incomplete file is removed.
+   - Result:
+
+## Printing, with someone at the printer
+
+9. **Print [C: file path, start confirmation].** Print a small part in one colour from an AMS slot other than the
+   first. Proves the print command, the file path, the slot mapping and the start confirmation. If the job is accepted
+   but nothing starts, note the message on the screen and how long it took.
+   - Result:
+10. **Busy.** While it prints, send another job with print start: it is refused before the upload. Then send a file
+    without print start: it arrives and the print goes on.
+    - Result:
+11. **Control.** Pause, resume, then stop. Proves job control and that the status follows.
+    - Result:
+12. **Several spools** (optional). Print a small part in two colours. Proves the mapping of more than one spool.
+    - Result:

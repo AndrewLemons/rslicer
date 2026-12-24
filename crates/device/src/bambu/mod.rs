@@ -15,7 +15,7 @@ mod state;
 #[cfg(test)]
 mod tests;
 
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
 use serde_json::Value;
@@ -36,7 +36,7 @@ use crate::printer::{
     PrinterConfig, SpeedControl, UploadJob, Uploaded,
 };
 use crate::secret::{Credentials, Secret};
-use crate::status::{Fan, FilamentUnit, Link, StatusSink, device_text};
+use crate::status::{Fan, FilamentUnit, Link, PrinterStatus, StatusSink, device_text};
 use crate::tls::Tls;
 use crate::transfer::Transfer;
 
@@ -115,6 +115,27 @@ impl Bambu {
             }
             None => Ok(self.serial.clone()),
         }
+    }
+
+    /// The complete state, from the live connection if there is one.
+    async fn status(&self) -> Result<Arc<PrinterStatus>> {
+        let live = crate::lock(&self.live).clone();
+        if let Some(status) =
+            live.map(|live| live.status.latest()).filter(|status| status.link == Link::Online)
+        {
+            return Ok(status);
+        }
+        let (mut session, _) = self.session().await?;
+        let sink = StatusSink::default();
+        let mut status = sink.subscribe();
+        let (_orders, mut none) = mpsc::channel(1);
+        let latest = tokio::select! {
+            ended = session.run(&sink, &mut none) => return Err(ended.err().unwrap_or(Error::Cancelled)),
+            // The first change is the complete state. The sink lives as long as this function.
+            _ = status.changed() => sink.latest(),
+        };
+        session.close().await;
+        Ok(latest)
     }
 
     async fn order(&self, request: Request) -> Result<Value> {
@@ -227,6 +248,10 @@ impl Printer for Bambu {
         } else {
             return Err(Error::Unsupported("printing a file other than .gcode.3mf"));
         };
+        // Asked again when the print starts, but nobody should wait for an upload that is refused afterwards.
+        if member.is_some() && transfer.guard(self.status()).await?.activity.is_busy() {
+            return Err(Error::Busy(session::PRINTING.into()));
+        }
         let path = format!("/{}", job.remote_name.trim_start_matches('/'));
         let connecting = Ftps::connect(&self.host, self.ports.ftps, USER, &self.code, &self.tls);
         let mut ftp = transfer.guard(connecting).await?;
@@ -251,23 +276,7 @@ impl Printer for Bambu {
     }
 
     async fn filaments(&self) -> Result<Vec<FilamentUnit>> {
-        let live = crate::lock(&self.live).clone();
-        if let Some(status) =
-            live.map(|live| live.status.latest()).filter(|status| status.link == Link::Online)
-        {
-            return Ok(status.filaments.clone());
-        }
-        let (mut session, _) = self.session().await?;
-        let sink = StatusSink::default();
-        let mut status = sink.subscribe();
-        let (_orders, mut none) = mpsc::channel(1);
-        let filaments = tokio::select! {
-            ended = session.run(&sink, &mut none) => return Err(ended.err().unwrap_or(Error::Cancelled)),
-            // The first change is the complete state. The sink lives as long as this function.
-            _ = status.changed() => sink.latest().filaments.clone(),
-        };
-        session.close().await;
-        Ok(filaments)
+        Ok(self.status().await?.filaments.clone())
     }
 
     async fn stream_status(&self, sink: &StatusSink) -> Result<()> {

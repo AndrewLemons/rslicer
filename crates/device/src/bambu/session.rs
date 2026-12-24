@@ -80,6 +80,9 @@ enum Goal {
     Printing { error: u64 },
 }
 
+/// Why a busy printer gets no job.
+pub const PRINTING: &str = "it is already printing";
+
 /// Codes of "MQTT command verification failed".
 const NOT_SIGNED: [u64; 2] = [84_033_543, 84_033_547];
 
@@ -164,7 +167,7 @@ impl<S: Stream> Session<S> {
     async fn execute(&mut self, Order { request, reply }: Order) -> Result<()> {
         let message = match &request {
             Request::Print { .. } if self.state.status.activity.is_busy() => {
-                Err(Error::Busy("it is already printing".into()))
+                Err(Error::Busy(PRINTING.into()))
             }
             Request::Version => Ok(("info", json!({"command": "get_version"}))),
             Request::Command(command) => command::check(command, &self.state)

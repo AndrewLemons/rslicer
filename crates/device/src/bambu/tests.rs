@@ -39,6 +39,8 @@ enum Mode {
     /// Answers "success" to a job and then shows an error.
     PrintFails,
     Printing,
+    /// Someone else starts a print after the first connection.
+    GetsBusy,
     /// Stops reading in the middle of a file.
     Stalls,
 }
@@ -126,9 +128,11 @@ async fn serve_mqtt(mut stream: impl Stream, mode: Mode, log: Arc<Mutex<Log>>) {
                             br#"{"print":{"command":"push_status","msg":1,"gcode_state":"FINISH"}}"#,
                         )
                         .await;
+                        let busy =
+                            mode == Mode::Printing || (mode == Mode::GetsBusy && lock(&log).logins > 1);
                         let fun = if mode == Mode::SignedSilent { "20000000" } else { "0" };
                         json!({"print": {"command": "push_status", "sequence_id": "1", "msg": 0,
-                            "gcode_state": if mode == Mode::Printing { "RUNNING" } else { "IDLE" },
+                            "gcode_state": if busy { "RUNNING" } else { "IDLE" },
                             "nozzle_temper": 25.0, "fun": fun,
                             "ams": {"ams_exist_bits": "1", "tray_exist_bits": "1", "ams": [
                                 {"id": "0", "tray": [{"id": "0", "tray_type": "PLA"}]}]}}})
@@ -493,15 +497,30 @@ async fn a_print_counts_as_started_only_when_the_printer_begins() {
     for (mode, reason) in [
         (Mode::IgnoresPrints, "Developer Mode"),
         (Mode::PrintFails, "0500-4003"),
-        (Mode::Printing, "already printing"),
+        (Mode::GetsBusy, "already printing"),
     ] {
         let mock = Mock::start(mode, "printer").await;
         let printer = mock.trusted(CODE).await;
         let file = bundle();
         let error = printer.upload(&job(file.path()), &Transfer::new()).await.unwrap_err();
         assert!(matches!(error, Error::NotStarted(_)) && error.to_string().contains(reason), "{error}");
-        assert_eq!(mock.requests().is_empty(), mode == Mode::Printing, "a busy printer gets no second job");
+        assert_eq!(mock.requests().is_empty(), mode == Mode::GetsBusy, "a busy printer gets no second job");
     }
+}
+
+#[tokio::test]
+async fn a_busy_printer_takes_files_but_no_prints() {
+    let mock = Mock::start(Mode::Printing, "printer").await;
+    let printer = mock.trusted(CODE).await;
+    let file = bundle();
+    let mut job = job(file.path());
+    let error = printer.upload(&job, &Transfer::new()).await.unwrap_err();
+    assert!(matches!(error, Error::Busy(_)), "{error}");
+    assert!(lock(&mock.log).ftp.is_empty(), "refused before the upload");
+    job.after = AfterUpload::Nothing;
+    assert!(!printer.upload(&job, &Transfer::new()).await.unwrap().started);
+    assert_eq!(lock(&mock.log).files.len(), 1);
+    assert!(mock.requests().is_empty());
 }
 
 #[tokio::test]
