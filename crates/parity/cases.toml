@@ -132,6 +132,47 @@ set = { bottom_surface_pattern = "monotonic" }
 tags = ["infill", "surface"]
 each = { key = "top_surface_pattern", values = ["monotonicline", "rectilinear", "alignedrectilinear", "concentric", "spiralinset", "hilbertcurve", "archimedeanchords", "octagramspiral"] }
 
+[[case]]
+name = "infill-graded-{}"
+models = ["tests/data/20mm_cube.obj"]
+printer = "voron"
+set = { wall_generator = "classic", sparse_infill_density = "40%", sparse_infill_pattern = "gyroid", adaptive_infill_interior_density = "10%" }
+tags = ["infill", "graded"]
+[case.each]
+key = "adaptive_infill_mode"
+values = ["distance_warp", "smooth_blend", "stepped_shells", "lobes", "normal_z", "normal_x"]
+
+[[case]]
+name = "infill-double-{}"
+models = ["tests/data/20mm_cube.obj"]
+printer = "voron"
+set = { wall_generator = "classic", sparse_infill_density = "20%", fill_multiline = "2" }
+tags = ["infill", "multiline"]
+[case.each]
+key = "sparse_infill_pattern"
+values = ["rectilinear", "grid", "triangles", "tri-hexagon", "cubic", "honeycomb", "3dhoneycomb", "gyroid", "tpmsd", "crosshatch", "concentric", "adaptivecubic", "lightning", "lateral-lattice"]
+
+[[case]]
+name = "infill-combined"
+models = ["tests/data/20mm_cube.obj"]
+printer = "voron"
+set = { infill_combination = "1", sparse_infill_pattern = "grid" }
+tags = ["infill"]
+
+[[case]]
+name = "infill-turning"
+models = ["tests/data/20mm_cube.obj"]
+printer = "voron"
+set = { sparse_infill_pattern = "rectilinear", sparse_infill_rotate_template = "+15", solid_infill_rotate_template = "0,30,60" }
+tags = ["infill"]
+
+[[case]]
+name = "vertical-shells-{}"
+models = ["resources/handy_models/Voron_Design_Cube_v7.drc"]
+printer = "voron"
+tags = ["shells"]
+each = { key = "ensure_vertical_shell_thickness", values = ["none", "ensure_critical_only", "ensure_moderate"] }
+
 # --- 3. Walls ---
 
 [[case]]
@@ -227,6 +268,14 @@ models = ["tests/data/20mm_cube.obj"]
 printer = "x1c"
 set = { ironing_type = "top" }
 tags = ["ironing", "bambu"]
+
+[[case]]
+name = "ironing-{}"
+models = ["tests/data/20mm_cube.obj"]
+printer = "voron"
+set = { ironing_pattern = "concentric", ironing_inset = "0.3", ironing_angle = "30" }
+each = { key = "ironing_type", values = ["topmost", "solid"] }
+tags = ["ironing"]
 
 [[case]]
 name = "brim-{}"
