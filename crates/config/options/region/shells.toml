@@ -75,6 +75,7 @@ category = "Strength"
 unit = "°"
 mode = "advanced"
 steps = ["shells"]
+internal = true
 tooltip = """
 Internal Bridging angle override.
 If left to zero, the bridging angle will be calculated automatically for each specific bridge.
@@ -391,6 +392,7 @@ category = "Strength"
 unit = "°"
 mode = "advanced"
 steps = ["shells"]
+internal = true
 tooltip = "Angle for solid infill pattern, which controls the start or main direction of line."
 
 [top_layer_direction]
@@ -439,6 +441,7 @@ category = "Strength"
 unit = "°"
 mode = "advanced"
 steps = ["shells"]
+internal = true
 tooltip = """
 This parameter adds a rotation of solid infill direction to each layer according to the specified template. The \
 template is a comma-separated list of angles in degrees, e.g. '0,90'. The first angle is applied to the first \
@@ -470,6 +473,7 @@ category = "Strength"
 unit = "mm²"
 mode = "advanced"
 steps = ["shells"]
+internal = true
 tooltip = """
 Sparse infill areas which are smaller than this threshold value are replaced by internal solid infill."""
 
@@ -481,6 +485,7 @@ label = "Internal solid infill"
 category = "Extruders"
 mode = "advanced"
 steps = ["shells"]
+internal = true
 editor = "int_or_choice"
 tooltip = """
 Filament to print internal solid infill.

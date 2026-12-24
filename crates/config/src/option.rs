@@ -229,6 +229,9 @@ pub struct OptionDef {
     pub per: Option<Per>,
     /// The steps that read the option directly.
     pub steps: Steps,
+    /// Whether the option only shapes the inside of objects, which support does not see. Values at which it does more,
+    /// such as an infill density of 100 %, are covered by [`Derived`](crate::Derived).
+    pub internal: bool,
     /// Whether the option can be set on the command line.
     pub cli: bool,
     /// Other keys the option is known by on the command line.
@@ -253,8 +256,13 @@ impl OptionDef {
         if self.full_label.is_empty() { self.label } else { self.full_label }
     }
 
+    /// Whether a number is within the option's limits, give or take rounding.
+    ///
+    /// Orca: Config.cpp::ConfigOptionDef::is_value_valid
     pub fn accepts(&self, v: f64) -> bool {
-        self.min.is_none_or(|min| v >= min) && self.max.is_none_or(|max| v <= max)
+        const NOISE: f64 = 1e-4;
+        let min_noise = if self.min == Some(0.0) { 0.0 } else { NOISE };
+        self.min.is_none_or(|min| v >= min - min_noise) && self.max.is_none_or(|max| v <= max + NOISE)
     }
 
     /// The names of the option on the command line, without dashes.

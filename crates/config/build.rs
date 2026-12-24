@@ -42,6 +42,8 @@ struct Def {
     per: Option<String>,
     steps: Option<Vec<String>>,
     #[serde(default)]
+    internal: bool,
+    #[serde(default)]
     aliases: Vec<String>,
     #[serde(default)]
     choices: Vec<Value>,
@@ -223,7 +225,7 @@ fn def_code(e: &Entry) -> String {
         "OptionDef {{ key: {:?}, kind: {}, is_list: {}, nullable: {}, default: &{:?}, min: {}, max: {}, \
          percent_above: {:?}, ratio_over: {}, label: {:?}, full_label: {:?}, category: {:?}, tooltip: {:?}, \
          unit: {:?}, mode: Mode::{}, choices: {}, editor: Editor::{}, multiline: {}, full_width: {}, readonly: {}, \
-         height: {}, presets: Presets({}), scope: Scope::{}, group: {:?}, per: {}, steps: Steps::of(&[{}]), cli: {}, \
+         height: {}, presets: Presets({}), scope: Scope::{}, group: {:?}, per: {}, steps: Steps::of(&[{}]), internal: {}, cli: {}, \
          aliases: &{:?} }},\n",
         e.key,
         kind_code(ty.base),
@@ -251,6 +253,7 @@ fn def_code(e: &Entry) -> String {
         e.group,
         d.per.as_ref().map_or("None".into(), |p| format!("Some(Per::{})", pascal(p))),
         steps.join(","),
+        d.internal,
         d.cli.unwrap_or(true),
         d.aliases,
     )

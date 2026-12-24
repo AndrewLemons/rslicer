@@ -38,11 +38,16 @@ impl Step {
     ];
 
     /// The step itself and everything that consumes its result, directly or not.
+    ///
+    /// Support reads the walls, the exposed surfaces and the ends of bridges. Orca keeps the old support when those
+    /// change.
     pub const fn affected(self) -> Steps {
         match self {
             Self::Slice => Steps(0xFF),
             Self::Walls => Steps::of(&[Self::Walls]).union(Self::Shells.affected()),
-            Self::Shells => Steps::of(&[Self::Shells]).union(Self::Infill.affected()),
+            Self::Shells => {
+                Steps::of(&[Self::Shells]).union(Self::Infill.affected()).union(Self::Support.affected())
+            }
             Self::Infill => Steps::of(&[Self::Infill]).union(Self::Tools.affected()),
             Self::Support => Steps::of(&[Self::Support]).union(Self::Tools.affected()),
             Self::Tools => Steps::of(&[Self::Tools]).union(Self::SkirtBrim.affected()),
@@ -79,6 +84,10 @@ impl Steps {
 
     pub const fn union(self, other: Self) -> Self {
         Self(self.0 | other.0)
+    }
+
+    pub const fn without(self, other: Self) -> Self {
+        Self(self.0 & !other.0)
     }
 
     pub fn iter(self) -> impl Iterator<Item = Step> {
@@ -128,7 +137,10 @@ mod tests {
             Steps::of(&[Step::Infill, Step::Support]).affected(),
             Steps::of(&[Step::Infill, Step::Support, Step::Tools, Step::SkirtBrim, Step::Gcode])
         );
-        assert!(!Step::Walls.affected().contains(Step::Support));
+        for step in [Step::Walls, Step::Shells] {
+            assert!(step.affected().contains(Step::Support), "{step:?}");
+        }
+        assert!(!Step::Support.affected().contains(Step::Infill));
         assert!(Steps::NONE.affected().is_empty());
     }
 }

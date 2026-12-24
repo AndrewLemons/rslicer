@@ -131,11 +131,26 @@ pub trait Settings: Groups + Derived + Default + Clone + PartialEq {
         out
     }
 
-    /// The steps that have to run again when `self` replaces `old`; call [`Steps::affected`] on the result to include
-    /// those that consume their results.
+    /// The steps that read something that differs from `old`. Those that consume their results are in
+    /// [`steps_to_run`](Self::steps_to_run).
     fn changed_steps(&self, old: &Self) -> Steps {
         let direct = self.diff(old).iter().fold(Steps::NONE, |steps, id| steps | id.def().steps);
         direct | Step::ALL.into_iter().filter(|s| self.derived(*s) != old.derived(*s)).collect()
+    }
+
+    /// The steps that have to run again when `self` replaces `old`.
+    ///
+    /// This is less than [`Steps::affected`] of [`changed_steps`](Self::changed_steps): options that only shape the
+    /// [inside](crate::OptionDef::internal) of objects leave support alone.
+    fn steps_to_run(&self, old: &Self) -> Steps {
+        let mut steps = Steps::NONE;
+        for def in self.diff(old).iter().map(|id| id.def()) {
+            let affected = def.steps.affected();
+            let keeps_support = def.internal && !def.steps.contains(Step::Support);
+            steps |= if keeps_support { affected.without(Steps::of(&[Step::Support])) } else { affected };
+        }
+        let derived: Steps = Step::ALL.into_iter().filter(|s| self.derived(*s) != old.derived(*s)).collect();
+        steps | derived.affected()
     }
 
     /// A stable hash of everything `step` reads directly. Together with the fingerprints of the step's inputs it

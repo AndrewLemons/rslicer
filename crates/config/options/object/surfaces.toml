@@ -45,6 +45,7 @@ category = "Strength"
 unit = "%"
 mode = "advanced"
 steps = ["shells"]
+internal = true
 tooltip = """
 Controls the density (spacing) of internal bridge lines.
 Internal bridges act as intermediate support between sparse infill and top solid infill and can strongly affect \
@@ -142,6 +143,7 @@ label = "Filter out small internal bridges"
 category = "Quality"
 mode = "advanced"
 steps = ["shells"]
+internal = true
 choices = [
     ["disabled", "Filter"],
     ["limited", "Limited filtering"],
@@ -176,6 +178,7 @@ label = "Detect narrow internal solid infills"
 category = "Strength"
 mode = "advanced"
 steps = ["shells"]
+internal = true
 tooltip = """
 This option will auto-detect narrow internal solid infill areas. If enabled, the concentric pattern will be used \
 for the area to speed up printing. Otherwise, the rectilinear pattern will be used by default."""

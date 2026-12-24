@@ -107,10 +107,22 @@ fn fingerprints_follow_the_steps() {
     assert_eq!(base.fingerprint(Step::Walls), density.fingerprint(Step::Walls));
     assert_ne!(base.fingerprint(Step::Shells), density.fingerprint(Step::Shells));
     assert_eq!(density.changed_steps(&base), Steps::of(&[Step::Shells]));
+    let steps = density.steps_to_run(&base);
+    assert!(steps.contains(Step::Infill) && !steps.contains(Step::Support), "{steps:?}");
 
     density.infill.sparse_infill_density = Percent(100.0);
     assert_ne!(base.fingerprint(Step::Walls), density.fingerprint(Step::Walls));
     assert_eq!(density.changed_steps(&base), Steps::of(&[Step::Walls, Step::Shells]));
+    assert!(density.steps_to_run(&base).contains(Step::Support));
+
+    let run = |change: fn(&mut RegionConfig)| {
+        let mut changed = base.clone();
+        change(&mut changed);
+        changed.steps_to_run(&base)
+    };
+    assert!(run(|c| c.walls.wall_loops = 5).contains(Step::Support));
+    assert!(run(|c| c.shells.bridge_angle = 30.0).contains(Step::Support));
+    assert_eq!(run(|_| ()), Steps::NONE);
 
     let mut object = ObjectConfig::default();
     let steps = |o: &ObjectConfig| o.changed_steps(&ObjectConfig::default());
