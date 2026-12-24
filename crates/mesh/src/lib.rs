@@ -23,6 +23,7 @@
 mod boolean;
 mod builder;
 mod cut;
+mod ears;
 mod error;
 mod faces;
 mod hull;

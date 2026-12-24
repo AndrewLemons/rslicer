@@ -3,10 +3,11 @@
 use std::f64::consts::TAU;
 
 use rslicer_geometry::glam::{DAffine3, DMat3, DVec2, DVec3, Vec3};
-use rslicer_geometry::{ExPolygon, Point, Ring, rotation_from_euler, triangulate};
+use rslicer_geometry::{ExPolygon, Point, Ring, cross3, rotation_from_euler, triangulate};
 use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::boolean::{BooleanOp, boolean};
+use crate::ears::clip_ears;
 use crate::topology::NONE;
 use crate::{Mesh, MeshError, Monitor, shapes};
 
@@ -323,7 +324,21 @@ pub fn triangulate_loops(loops: &[Vec<u32>], place: impl Fn(u32) -> Point) -> Ve
         let area = ExPolygon::from_rings(members.iter().map(|&i| Ring::new(&rings[i])));
         let ids: Vec<u32> = members.iter().flat_map(|&i| loops[i].iter().copied()).collect();
         let first = triangles.len();
-        triangles.extend(triangulate(area.as_ref()).into_iter().map(|t| t.map(|i| ids[i as usize])));
+        let points = area.as_ref().points();
+        let covered = |triangles: &[[u32; 3]]| -> i128 {
+            let twice =
+                |t: &[u32; 3]| cross3(points[t[0] as usize], points[t[1] as usize], points[t[2] as usize]);
+            triangles.iter().map(|t| i128::from(twice(t))).sum()
+        };
+        let whole: i128 = members.iter().map(|&i| areas[i]).sum();
+        let mut found = triangulate(area.as_ref());
+        if covered(&found) != whole {
+            let members: Vec<&[Point]> = members.iter().map(|&i| &rings[i][..]).collect();
+            if let Some(exact) = clip_ears(&members).filter(|t| covered(t) == whole) {
+                found = exact;
+            }
+        }
+        triangles.extend(found.into_iter().map(|t| t.map(|i| ids[i as usize])));
         let rim = members.iter().flat_map(|&i| {
             let points = &loops[i];
             (0..points.len()).map(move |j| [points[j], points[(j + 1) % points.len()]])
