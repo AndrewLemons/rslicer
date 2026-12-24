@@ -1,0 +1,280 @@
+use i_overlay::core::fill_rule::FillRule as OverlayFill;
+use i_overlay::core::overlay::{Overlay, ShapeType};
+use i_overlay::core::overlay_rule::OverlayRule;
+use i_overlay::i_float::int::point::IntPoint;
+use i_overlay::i_shape::flat::buffer::FlatContoursBuffer;
+use rslicer_primitives::{MAX_COORD, Point, Rect};
+
+use crate::offset::Scratch;
+use crate::rings::{Regions, Rings};
+
+/// Which winding numbers count as inside. Winding is positive inside counter-clockwise rings.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum FillRule {
+    EvenOdd,
+    #[default]
+    NonZero,
+    Positive,
+    Negative,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum BooleanOp {
+    Union,
+    Intersection,
+    /// Subject minus clip.
+    Difference,
+    Xor,
+}
+
+/// Boolean operations and offsets, with scratch memory that is reused between calls.
+///
+/// Keep one per thread. Memory grown by an unusually large input is released after the call.
+///
+/// The arrangement of the input edges is computed by the `i_overlay` crate, with exact predicates.
+pub struct Clipper {
+    pub(crate) overlay: Overlay<i32>,
+    flat: FlatContoursBuffer<i32>,
+    pub(crate) scratch: Scratch,
+    pub(crate) added: usize,
+}
+
+/// Input size above which scratch memory is not kept for the next call.
+const KEEP_POINTS: usize = 1 << 18;
+
+impl Default for Clipper {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl FillRule {
+    #[inline]
+    pub(crate) fn is_filled(self, winding: i32) -> bool {
+        match self {
+            Self::EvenOdd => winding & 1 != 0,
+            Self::NonZero => winding != 0,
+            Self::Positive => winding > 0,
+            Self::Negative => winding < 0,
+        }
+    }
+
+    fn to_overlay(self) -> OverlayFill {
+        match self {
+            Self::EvenOdd => OverlayFill::EvenOdd,
+            Self::NonZero => OverlayFill::NonZero,
+            Self::Positive => OverlayFill::Positive,
+            Self::Negative => OverlayFill::Negative,
+        }
+    }
+}
+
+impl Clipper {
+    pub fn new() -> Self {
+        let mut overlay = Overlay::new(0);
+        // Holes that touch their outer ring stay holes.
+        overlay.options.ogc = true;
+        Self { overlay, flat: FlatContoursBuffer::default(), scratch: Scratch::default(), added: 0 }
+    }
+
+    /// Combines two sets of rings and replaces the contents of `out` with the result.
+    ///
+    /// `fill` decides what each set covers on its own, before they are combined.
+    ///
+    /// Rings, and stretches of rings, that cannot affect the result because they lie outside the other set's bounds are
+    /// skipped up front. Cutting a small part out of a big layer needs no clipping of the layer by the caller.
+    pub fn boolean<'s, 'c, S, C, O>(
+        &mut self,
+        op: BooleanOp,
+        fill: FillRule,
+        subject: S,
+        clip: C,
+        out: &mut O,
+    ) where
+        S: IntoIterator<Item = &'s [Point], IntoIter: Clone>,
+        C: IntoIterator<Item = &'c [Point], IntoIter: Clone>,
+        O: Output,
+    {
+        let (subject, clip) = (subject.into_iter(), clip.into_iter());
+        // Winding is zero outside a ring's bounds, so whatever lies outside the other operand cannot matter.
+        let subject_window = (op == BooleanOp::Intersection).then(|| bounds(clip.clone()));
+        let clip_window =
+            matches!(op, BooleanOp::Intersection | BooleanOp::Difference).then(|| bounds(subject.clone()));
+        self.add_all(subject, ShapeType::Subject, subject_window);
+        self.add_all(clip, ShapeType::Clip, clip_window);
+        let rule = match op {
+            BooleanOp::Union => OverlayRule::Union,
+            BooleanOp::Intersection => OverlayRule::Intersect,
+            BooleanOp::Difference => OverlayRule::Difference,
+            BooleanOp::Xor => OverlayRule::Xor,
+        };
+        self.finish(rule, fill, out);
+    }
+
+    /// Resolves overlaps and self-intersections within one set of rings.
+    pub fn union<'s, S, O>(&mut self, fill: FillRule, rings: S, out: &mut O)
+    where
+        S: IntoIterator<Item = &'s [Point]>,
+        O: Output,
+    {
+        self.add_all(rings.into_iter(), ShapeType::Subject, None);
+        self.finish(OverlayRule::Subject, fill, out);
+    }
+
+    fn add_all<'a>(
+        &mut self,
+        rings: impl Iterator<Item = &'a [Point]>,
+        kind: ShapeType,
+        window: Option<Rect>,
+    ) {
+        for ring in rings {
+            if let Some(window) = window {
+                let b = Rect::from_points(ring.iter().copied());
+                if !b.intersects(window) {
+                    continue;
+                }
+                if !window.contains_rect(b) {
+                    self.scratch.ring.clear();
+                    clip_to_window(ring, window, &mut self.scratch.ring);
+                    add_ring(&mut self.overlay, &mut self.added, &self.scratch.ring, kind);
+                    continue;
+                }
+            }
+            add_ring(&mut self.overlay, &mut self.added, ring, kind);
+        }
+    }
+
+    /// Evaluates the rings added so far and resets for the next operation.
+    pub(crate) fn finish<O: Output>(&mut self, rule: OverlayRule, fill: FillRule, out: &mut O) {
+        out.extract(&mut self.overlay, &mut self.flat, rule, fill);
+        self.overlay.clear();
+        if std::mem::take(&mut self.added) > KEEP_POINTS {
+            *self = Self::new();
+        }
+    }
+}
+
+pub(crate) fn add_ring(overlay: &mut Overlay<i32>, added: &mut usize, ring: &[Point], kind: ShapeType) {
+    if ring.len() < 3 {
+        return;
+    }
+    *added += ring.len();
+    overlay.add_path_iter(ring.iter().map(|&p| clamped(p)).map(|p| IntPoint::new(p.x, p.y)), kind);
+}
+
+/// Products of coordinate differences are exact only up to `MAX_COORD`.
+#[inline]
+pub(crate) fn clamped(p: Point) -> Point {
+    Point::new(p.x.clamp(-MAX_COORD, MAX_COORD), p.y.clamp(-MAX_COORD, MAX_COORD))
+}
+
+fn bounds<'a>(rings: impl Iterator<Item = &'a [Point]>) -> Rect {
+    rings.fold(Rect::EMPTY, |b, ring| b.union(Rect::from_points(ring.iter().copied())))
+}
+
+/// Drops vertices far from `window` without changing the winding number of any point in it.
+///
+/// A vertex may go when it and both its neighbours lie beyond the same side of the window: the shortcut then stays beyond
+/// that side too. Orca: ClipperUtils.cpp::clip_clipper_polygon_with_subject_bbox
+fn clip_to_window(ring: &[Point], window: Rect, out: &mut Vec<Point>) {
+    let side = |p: Point| {
+        (p.x < window.min.x) as u8
+            | (((p.x > window.max.x) as u8) << 1)
+            | (((p.y < window.min.y) as u8) << 2)
+            | (((p.y > window.max.y) as u8) << 3)
+    };
+    let (Some(&first), Some(&last)) = (ring.first(), ring.last()) else { return };
+    // Always kept, since its predecessor may be dropped.
+    out.push(first);
+    let mut prev = side(first);
+    let mut current = side(*ring.get(1).unwrap_or(&last));
+    for i in 1..ring.len() {
+        let next = side(if i + 1 == ring.len() { first } else { ring[i + 1] });
+        if prev & current & next == 0 {
+            out.push(ring[i]);
+            prev = current;
+        }
+        current = next;
+    }
+}
+
+mod sealed {
+    use super::{FillRule, FlatContoursBuffer, Overlay, OverlayRule};
+
+    pub trait Extract {
+        fn extract(
+            &mut self,
+            overlay: &mut Overlay<i32>,
+            flat: &mut FlatContoursBuffer<i32>,
+            rule: OverlayRule,
+            fill: FillRule,
+        );
+    }
+}
+
+/// Where results can go: [`Rings`] or [`Regions`].
+///
+/// `Rings` is a little cheaper, since holes need not be matched to outers. In it, a hole that touches its outer ring may be
+/// part of that ring; in `Regions` it is always a hole.
+pub trait Output: sealed::Extract {}
+
+impl Output for Rings {}
+impl Output for Regions {}
+
+impl sealed::Extract for Rings {
+    fn extract(
+        &mut self,
+        overlay: &mut Overlay<i32>,
+        flat: &mut FlatContoursBuffer<i32>,
+        rule: OverlayRule,
+        fill: FillRule,
+    ) {
+        self.clear();
+        overlay.overlay_into(rule, fill.to_overlay(), flat);
+        for range in &flat.ranges {
+            self.push(flat.points[range.clone()].iter().map(|p| Point::new(p.x, p.y)));
+        }
+    }
+}
+
+impl sealed::Extract for Regions {
+    fn extract(
+        &mut self,
+        overlay: &mut Overlay<i32>,
+        _flat: &mut FlatContoursBuffer<i32>,
+        rule: OverlayRule,
+        fill: FillRule,
+    ) {
+        self.clear();
+        for shape in overlay.overlay(rule, fill.to_overlay()) {
+            for contour in shape {
+                self.push_ring(contour.iter().map(|p| Point::new(p.x, p.y)));
+            }
+            self.finish_region();
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn window_keeps_winding_inside() {
+        let window = Rect::new(Point::new(0, 0), Point::new(10, 10));
+        let ring: Vec<Point> =
+            [(5, 5), (50, 5), (60, 7), (70, 90), (50, 80), (5, 70), (-9, 60), (-20, 5), (-9, 4)]
+                .map(Point::from)
+                .to_vec();
+        let mut out = Vec::new();
+        clip_to_window(&ring, window, &mut out);
+        assert!(out.len() < ring.len(), "{out:?}");
+        let mut clipper = Clipper::new();
+        let (mut a, mut b) = (Rings::default(), Rings::default());
+        let corners = window.corners();
+        clipper.union(FillRule::NonZero, [&ring[..]], &mut a);
+        clipper.boolean(BooleanOp::Intersection, FillRule::NonZero, a.iter(), [&corners[..]], &mut b);
+        clipper.boolean(BooleanOp::Intersection, FillRule::NonZero, [&out[..]], [&corners[..]], &mut a);
+        assert_eq!(a, b);
+    }
+}
