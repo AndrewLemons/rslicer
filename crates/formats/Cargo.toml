@@ -1,6 +1,6 @@
 [package]
 name = "rslicer-formats"
-description = "File formats: STL, OBJ, 3MF, AMF, STEP, SVG, DRC and glTF"
+description = "File formats: STL, OBJ, 3MF, AMF, STEP, PLY, SVG, DRC and glTF"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -14,9 +14,16 @@ rslicer-geometry.workspace = true
 rslicer-mesh.workspace = true
 rslicer-config.workspace = true
 rslicer-model.workspace = true
+rslicer-emboss.workspace = true
 crc32fast = "1.5"
+draco-core = { version = "2.7", default-features = false, features = [
+    "decoder",
+    "edgebreaker_valence_decode",
+    "encoder",
+    "legacy_bitstream_decode",
+] }
 flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
-image.workspace = true
+image = { workspace = true, features = ["jpeg"] }
 md-5 = "0.11"
 memchr = "2"
 rayon.workspace = true
