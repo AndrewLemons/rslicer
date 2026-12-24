@@ -241,6 +241,7 @@ impl ViewportPanel {
 
     pub fn is_settled(&mut self) -> bool {
         self.view.is_ready()
+            && !self.view.motion.is_flying()
             && self.meshes.is_settled()
             && self.skins.is_settled()
             && self.paths.is_settled()

@@ -492,7 +492,7 @@ impl Renderer {
         camera: &Camera,
         target: &Target,
         scale: f32,
-    ) {
+    ) -> wgpu::SubmissionIndex {
         let size = target.size.as_vec2();
         let below = camera.backward().z < 0.0;
         let b = &scene.backdrop;
@@ -707,7 +707,7 @@ impl Renderer {
             pass.set_pipeline(&self.outline);
             pass.draw(0..3, 0..1);
         }
-        queue.submit([encoder.finish()]);
+        queue.submit([encoder.finish()])
     }
 
     /// Renders off screen and reads the pixels back. Blocks until the GPU is done, so call it from a worker.

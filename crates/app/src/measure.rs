@@ -128,7 +128,8 @@ impl eframe::App for Measure {
                 }
                 ctx.request_repaint();
             }
-            Stage::Done => ctx.send_viewport_cmd(egui::ViewportCommand::Close),
+            // Closing the window would ask what to do with the model.
+            Stage::Done => std::process::exit(0),
             Stage::Loading | Stage::Slicing => ctx.request_repaint_after(Duration::from_millis(20)),
         }
     }

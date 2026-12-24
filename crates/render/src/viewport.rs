@@ -1,11 +1,15 @@
+use std::collections::VecDeque;
 use std::sync::Arc;
 use std::thread::JoinHandle;
+use std::time::Duration;
 
 use egui::{PointerButton, Rect, Response, Sense, Ui};
 use egui_wgpu::RenderState;
 use glam::{UVec2, Vec2};
 
 use crate::{Camera, CameraMotion, Ray, Renderer, Scene, Target};
+
+const FRAMES_IN_FLIGHT: usize = 2;
 
 /// How two-finger scrolling behaves on a trackpad. A mouse wheel always zooms.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
@@ -31,6 +35,8 @@ pub struct Viewport {
     target: Option<(Target, egui::TextureId)>,
     drawn: Option<(Scene, Camera)>,
     redraws: u64,
+    /// Pictures that the GPU may still be at, oldest first.
+    in_flight: VecDeque<wgpu::SubmissionIndex>,
 }
 
 impl Viewport {
@@ -167,7 +173,19 @@ impl Viewport {
         }
         let Some((target, texture)) = &self.target else { return };
         if self.drawn.as_ref().is_none_or(|(s, c)| *s != scene || *c != self.camera) {
-            renderer.render(&state.device, &state.queue, &scene, &self.camera, target, scale);
+            // The system slows down only windows that can be seen. Frames of a covered one would pile up by the thousand,
+            // with several megabytes each.
+            if self.in_flight.len() >= FRAMES_IN_FLIGHT {
+                let wait = wgpu::PollType::Wait {
+                    submission_index: self.in_flight.pop_front(),
+                    timeout: Some(Duration::from_secs(1)),
+                };
+                if let Err(error) = state.device.poll(wait) {
+                    tracing::warn!(%error, "the GPU is late");
+                }
+            }
+            let drawing = renderer.render(&state.device, &state.queue, &scene, &self.camera, target, scale);
+            self.in_flight.push_back(drawing);
             self.drawn = Some((scene, self.camera));
             self.redraws += 1;
         }

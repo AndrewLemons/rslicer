@@ -34,7 +34,11 @@ fn main() -> eframe::Result {
         }
     };
     let path = folder.as_ref().map(|folder| folder.join("preferences.json"));
-    let Loaded { prefs, damage } = path.as_deref().map(Prefs::load).unwrap_or_default();
+    let Loaded { mut prefs, damage } = path.as_deref().map(Prefs::load).unwrap_or_default();
+    if measuring && prefs.printer.is_empty() {
+        // Nothing can be sliced without one.
+        prefs.printer = "Bambu Lab P1S 0.4 nozzle".into();
+    }
     // Without a copy of a file that could not be read, nothing may take its place.
     let path = path.filter(|_| damage.as_ref().is_none_or(|damage| damage.backup.is_ok()));
     #[cfg(target_os = "macos")]
