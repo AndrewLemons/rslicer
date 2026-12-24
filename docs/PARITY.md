@@ -298,8 +298,10 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
   `cargo run --profile fast -p rslicer-support --example support-parity quality` measures the same before there are lines):
   - Tips below interface are as far apart as they are wide. Branches merge in a fixed order, neighbours first, so the
     result is always the same.
-  - Merging neighbours first and closer tips leave more branches side by side, so there are more travels from one to
-    the next: 17% more retractions within support in `p1s-tree-support`, 43% in `support-organic`, which takes 4% longer.
+  - Branches at most 1 mm apart are linked by a line there and one back, never in a circle, so that the outline of all still
+    runs around each one. The nozzle therefore retracts less: 923 instead of 1107 times in `p1s-tree-support`, 4177 instead
+    of 4960 in `bunny-organic`. Merging branches earlier would save as much, but only with thinner trunks.
+  - Whether an outline gets a second one is up to the size of each thick part, not of all that is linked.
   - Branches may climb past layers where they cannot be placed, and take steps of limited size next to walls.
   - Interface at the foot of all branches starts with their lowest layer. The reference leaves out one more layer below some.
 - **Slim, strong and hybrid trees** hold every overhang of a cluster. The reference loses the second one on a layer. Trees of

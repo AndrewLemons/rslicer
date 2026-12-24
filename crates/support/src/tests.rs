@@ -184,6 +184,18 @@ fn organic_trees_stand_on_thick_trunks() {
     assert!(trunks.len() >= 2 && trunks.iter().all(|&area| area > two_walls), "{trunks:?}");
 }
 
+/// The nozzle retracts on the way to each part, and right below interface every tip would be one: 263 here.
+#[test]
+fn organic_branches_are_linked_where_they_are_close() {
+    let stack = Model::new(12.0, table, &STYLES[STYLES.len() - 1]).support();
+    let parts: Vec<usize> = stack
+        .layers()
+        .iter()
+        .map(|l| l.slabs.iter().filter(|s| s.kind == Kind::Branch).map(|s| s.area.len()).sum())
+        .collect();
+    assert!(parts.iter().all(|&count| count <= 40), "{parts:?}");
+}
+
 #[test]
 fn stays_the_same_on_any_number_of_threads() {
     let one = rayon::ThreadPoolBuilder::new().num_threads(1).build().unwrap();

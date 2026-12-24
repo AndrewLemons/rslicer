@@ -160,7 +160,10 @@ impl Pen<'_> {
             let mut inner = single(island);
             let mut order = Order::Any;
             if island.area() > double_above {
+                // Several small branches with links between them are not a large one.
                 let second = inner.offset_twice(-1.5 * width, 0.5 * width, MITER);
+                let is_large = |part: &ExPolygonRef<'_>| part.offset(width).area() > double_above;
+                let second: MultiPolygon = second.iter().filter(is_large).collect();
                 if !second.is_empty() {
                     inner = second;
                     order = Order::Fixed;

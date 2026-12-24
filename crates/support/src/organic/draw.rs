@@ -2,7 +2,10 @@ use std::f64::consts::PI;
 
 use rayon::prelude::*;
 use rslicer_config::Step;
-use rslicer_geometry::{AreaOps, MultiPolygon, Point, Polygon, glam::DVec2, mm_to_units_f64, units_to_mm};
+use rslicer_geometry::{
+    AreaOps, Cap, Join, MultiPolygon, Path, Point, Polygon, Rect, Ring, SegmentTree, glam::DVec2,
+    mm_to_units_f64, stroke, units_to_mm,
+};
 use rslicer_print::SliceError;
 
 use super::reach::Element;
@@ -15,6 +18,10 @@ use crate::util::{cut, cut_locally, smooth_outward};
 const ERROR: f64 = 0.015;
 /// A branch that ends in the air is led down by up to this many times its radius.
 const LONGEST_REACH: f64 = 5.0;
+
+/// Branches are linked if no more than this is between them, in mm. Right below interface there are many tips next to each
+/// other, and the nozzle would retract on the way to each.
+const LONGEST_LINK: f64 = 1.0;
 
 /// What branches and the object are at one level.
 #[derive(Default)]
@@ -143,8 +150,19 @@ impl Organic<'_> {
         }
         let object = self.collision(0.0, index, true);
         let trim = |shapes: &[Polygon]| {
-            let area = shapes.merged();
-            if area.is_empty() { area } else { self.on_bed(cut_locally(&area, &object)).without_small(TINY) }
+            let mut area = shapes.merged();
+            if area.is_empty() {
+                return area;
+            }
+            let links = links(&area, mm_to_units_f64(LONGEST_LINK));
+            if !links.is_empty() {
+                let paths = links.iter().map(|l| &l[..]);
+                // Wide enough for a line there and one back.
+                let radius = mm_to_units_f64(self.params.line_width);
+                let links = stroke(paths.map(Path::new), radius, Join::Square, Cap::Square);
+                area = area.union(&links);
+            }
+            self.on_bed(cut_locally(&area, &object)).without_small(TINY)
         };
         let roofs = roofs.into_iter().map(|(depth, shapes)| (depth, trim(&shapes))).collect();
         Cut { branches: trim(&shapes), roofs }
@@ -233,6 +251,48 @@ impl Organic<'_> {
     }
 }
 
+/// The shortest lines that link areas which are at most `longest` units apart, without closing a circle: the outline of all
+/// then still runs around each branch.
+fn links(areas: &MultiPolygon, longest: f64) -> Vec<[Point; 2]> {
+    let parts: Vec<(Rect, SegmentTree)> =
+        areas.iter().map(|a| (a.bounds(), SegmentTree::from_rings([a.contour()]))).collect();
+    let contours: Vec<&Ring> = areas.iter().map(|a| a.contour()).collect();
+    let mut by_x: Vec<usize> = (0..parts.len()).collect();
+    by_x.sort_by_key(|&i| (parts[i].0.min.x, i));
+    let mut found: Vec<(f64, usize, usize, [Point; 2])> = Vec::new();
+    for (n, &i) in by_x.iter().enumerate() {
+        let near = parts[i].0.inflated(longest);
+        for &j in by_x[n + 1..].iter().take_while(|&&j| parts[j].0.min.x <= near.max.x) {
+            if !near.intersects(parts[j].0) {
+                continue;
+            }
+            let nearest = |from: usize, to: usize| {
+                let points = contours[from].iter();
+                let ways = points.filter_map(|&p| {
+                    let near = parts[to].1.nearest_within(p, longest)?;
+                    Some((near.distance, [p, near.point]))
+                });
+                ways.min_by(|a, b| a.0.total_cmp(&b.0))
+            };
+            let ways = [nearest(i, j), nearest(j, i)];
+            if let Some((distance, way)) = ways.into_iter().flatten().min_by(|a, b| a.0.total_cmp(&b.0)) {
+                found.push((distance, i, j, way));
+            }
+        }
+    }
+    found.sort_by(|a, b| a.0.total_cmp(&b.0).then((a.1, a.2).cmp(&(b.1, b.2))));
+    let mut group: Vec<usize> = (0..parts.len()).collect();
+    let mut out = Vec::new();
+    for (_, i, j, way) in found {
+        let (a, b) = (group[i], group[j]);
+        if a != b {
+            group.iter_mut().filter(|g| **g == b).for_each(|g| *g = a);
+            out.push(way);
+        }
+    }
+    out
+}
+
 fn middle(level: Level) -> f64 {
     f64::midpoint(level.bottom_z, level.print_z)
 }
@@ -245,4 +305,21 @@ fn sides(radius: f64) -> usize {
 fn circle(center: Point, radius: f64) -> Polygon {
     let shift = center - Point::ZERO;
     Polygon::regular(mm_to_units_f64(radius), sides(radius)).iter().map(|&p| p + shift).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A closed circle of branches would be printed as its outline alone, and lose the ones inside.
+    #[test]
+    fn links_close_no_circle() {
+        let spots = [(0, 0), (1500, 0), (1500, 1500), (0, 1500), (4000, 0)];
+        let areas = spots.map(|(x, y)| Rect::new(Point::new(x, y), Point::new(x + 1000, y + 1000)).into());
+        let areas = <[Polygon; 5]>::merged(&areas);
+        let found = links(&areas, 600.0);
+        assert_eq!(found.len(), 3, "the last one is too far away: {found:?}");
+        assert!(found.iter().all(|[a, b]| a.distance(*b) == 500.0));
+        assert_eq!(links(&areas, 400.0).len(), 0);
+    }
 }
