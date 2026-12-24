@@ -10,7 +10,7 @@ use rslicer_config::{
     variants,
 };
 use rslicer_geometry::glam::{DAffine3, DMat3, DVec2, DVec3};
-use rslicer_geometry::{Aabb, Point, Vector};
+use rslicer_geometry::{Aabb, Point, Polygon, Vector, convex_hull};
 use rslicer_print::{
     FilamentId, HeightProfile, HeightRange, LayerPlan, ObjectId, PlanOptions, SlicingParams, Tools,
     region_filaments,
@@ -19,6 +19,7 @@ use rslicer_print::{
 use crate::problem::{Problem, Reason};
 use crate::regions::{Overrides, RegionInput, RegionPlan, painted_colors};
 use crate::snapshot::{Object, Snapshot};
+use rayon::prelude::*;
 use rslicer_mesh::{Mesh, MeshError};
 use rslicer_model::PartKind;
 
@@ -68,6 +69,29 @@ impl PrintObject {
     /// From a part's mesh to the frame it is sliced in.
     pub(crate) fn part_transform(&self, part: usize) -> DAffine3 {
         self.transform * self.object.parts[part].transform
+    }
+
+    /// The hull of an object from above and its bounds, in the frame it is sliced in. What lies below the bed is not printed.
+    pub(crate) fn hull_from_above(&self) -> (Polygon, Aabb<DVec3>) {
+        let mut bounds = Aabb::EMPTY;
+        let mut points = Vec::new();
+        for (i, part) in self.object.parts.iter().enumerate().filter(|(_, p)| p.kind == PartKind::Solid) {
+            let transform = self.part_transform(i);
+            let own = part.mesh.bounds_above(&transform, 0.0);
+            bounds = bounds.union(own);
+            let flat = |p: DVec3| Point::from_mm(p.truncate());
+            if part.mesh.bounds_transformed(&transform).min.z < 0.0 {
+                points.extend(part.mesh.points_above(&transform, 0.0).map(flat));
+            } else {
+                // Few points of a detailed mesh are on the hull.
+                let chunks = part.mesh.vertices().par_chunks(1 << 14);
+                let hulls = chunks.map(|chunk| {
+                    convex_hull(chunk.iter().map(|v| flat(transform.transform_point3(v.as_dvec3()))))
+                });
+                points.extend(hulls.collect::<Vec<_>>().iter().flat_map(|h| h.points.iter().copied()));
+            }
+        }
+        (convex_hull(points), bounds)
     }
 
     /// How far the object is turned around the z axis, in radians.

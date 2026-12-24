@@ -1,12 +1,17 @@
 //! `rslicer slice`: from models to G-code.
 
-use std::path::PathBuf;
+use std::fs::File;
+use std::io::BufWriter;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Instant;
 
 use anyhow::{Context, Result, anyhow, bail};
+use chrono::{Datelike, Timelike};
 use rslicer_config::{Lookup, Step, keys};
-use rslicer_engine::{Failure, Keep, Problem, Session, Slicing, Snapshot};
+use rslicer_engine::{Failure, Keep, Moment, Print, Problem, Session, Slicing, Snapshot};
+use rslicer_gcode::emit::duration;
+use rslicer_gcode::{Destination, post_process};
 use rslicer_geometry::glam::DVec2;
 use rslicer_model::{Document, Object, PlateId};
 use rslicer_print::Warning;
@@ -16,6 +21,8 @@ use crate::models::{self, Model};
 use crate::progress::{self, Bar};
 use crate::settings;
 use crate::{hinted, place, print_json, styled};
+
+const GENERATOR: &str = concat!("rslicer ", env!("CARGO_PKG_VERSION"));
 
 #[derive(clap::Args)]
 pub struct Args {
@@ -82,7 +89,8 @@ pub fn run(args: Args, as_json: bool) -> Result<()> {
     let session = Session::new(Keep::Nothing);
     let mut plates = Vec::new();
     for (number, plate) in wanted {
-        let snapshot = Snapshot::of_plate(&document, plate, config.clone());
+        let mut snapshot = Snapshot::of_plate(&document, plate, config.clone());
+        snapshot.about.created = now();
         let names: Vec<Arc<str>> = snapshot.objects.iter().map(|o| o.name.clone()).collect();
         let bar = Arc::new(Bar::new());
         let until = args.until.unwrap_or(Step::Gcode);
@@ -104,7 +112,18 @@ pub fn run(args: Args, as_json: bool) -> Result<()> {
         };
         slicing.problems.iter().for_each(|p| warn(&describe(p, &names)));
         slicing.warnings.iter().for_each(|w| warn(&describe_warning(w, &slicing, &names)));
-        plates.push(report(number, &slicing, &names));
+        let file = match &slicing.print {
+            Some(print) => {
+                let path = args.output_dir.join(format!("plate_{number}.gcode"));
+                write(print, &path).with_context(|| format!("cannot write {}", path.display()))?;
+                if !as_json {
+                    summarize(print, &path);
+                }
+                Some(path)
+            }
+            None => None,
+        };
+        plates.push(report(number, &slicing, &names, file.as_deref()));
     }
     let times = json!({ "load": loaded.as_secs_f64(), "total": started.elapsed().as_secs_f64() });
     if as_json {
@@ -112,6 +131,53 @@ pub fn run(args: Args, as_json: bool) -> Result<()> {
     }
     eprintln!("done in {:.1} s", started.elapsed().as_secs_f64());
     Ok(())
+}
+
+/// Writes a file so that it is either complete or not there.
+fn write(print: &Print, path: &Path) -> Result<()> {
+    let partial = path.with_extension("gcode.part");
+    let mut out = BufWriter::with_capacity(1 << 20, File::create(&partial)?);
+    // TODO: thumbnails, once `rslicer-render` can draw without a window.
+    print.write("", &mut out)?;
+    out.into_inner().map_err(|e| e.into_error())?;
+    let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
+    let scripts = print.settings.get_or_default(keys::POST_PROCESS);
+    let destination = Destination::File(std::path::absolute(path)?.with_file_name(name));
+    let destination = post_process(&partial, scripts.iter().map(|s| &**s), &print.settings, destination);
+    let destination = destination.inspect_err(|_| {
+        let _ = std::fs::remove_file(&partial);
+    })?;
+    let path = match destination {
+        Destination::File(path) => path,
+        Destination::Host { .. } => path.to_owned(),
+    };
+    std::fs::rename(&partial, path)?;
+    Ok(())
+}
+
+fn summarize(print: &Print, path: &Path) {
+    let (weight, _) = print.statistics.weight_and_cost();
+    println!(
+        "{}: {} layers, {}, {weight:.2} g",
+        path.display(),
+        print.statistics.layers.len(),
+        duration(print.estimate.normal.time)
+    );
+    if let Some(conflict) = &print.conflict {
+        warn(&format!("objects print in the same place at a height of {:.2} mm", conflict.z));
+    }
+}
+
+fn now() -> Moment {
+    let now = chrono::Local::now();
+    Moment {
+        year: now.year(),
+        month: now.month(),
+        day: now.day(),
+        hour: now.hour(),
+        minute: now.minute(),
+        second: now.second(),
+    }
 }
 
 /// Reads models and settings, and puts models on plates.
@@ -178,7 +244,7 @@ fn describe_warning(warning: &Warning, slicing: &Slicing, names: &[Arc<str>]) ->
     }
 }
 
-fn report(number: usize, slicing: &Slicing, names: &[Arc<str>]) -> Value {
+fn report(number: usize, slicing: &Slicing, names: &[Arc<str>], file: Option<&Path>) -> Value {
     let mut steps = serde_json::Map::new();
     for timing in &slicing.timings {
         let seconds = steps.entry(progress::name(timing.step)).or_insert(json!(0.0));
@@ -189,5 +255,7 @@ fn report(number: usize, slicing: &Slicing, names: &[Arc<str>]) -> Value {
         "problems": slicing.problems.iter().map(|p| describe(p, names)).collect::<Vec<_>>(),
         "warnings": slicing.warnings.iter().map(|w| describe_warning(w, slicing, names)).collect::<Vec<_>>(),
         "step_seconds": steps,
+        "file": file.map(|f| f.display().to_string()),
+        "print": slicing.print.as_ref().map(|p| p.statistics.json(&p.estimate, &p.labels, GENERATOR)),
     })
 }

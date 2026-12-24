@@ -28,16 +28,20 @@ pub struct Tracker {
 }
 
 struct Entry {
-    object: ObjectId,
+    /// `None` for steps for the whole plate.
+    object: Option<ObjectId>,
     step: Step,
     weight: f64,
     done: f64,
 }
 
 impl Tracker {
-    pub fn new(observer: Arc<dyn Observer>, objects: impl Iterator<Item = (ObjectId, Steps, usize)>) -> Self {
+    pub fn new(
+        observer: Arc<dyn Observer>,
+        work: impl Iterator<Item = (Option<ObjectId>, Steps, usize)>,
+    ) -> Self {
         let mut entries = Vec::new();
-        for (object, steps, layers) in objects {
+        for (object, steps, layers) in work {
             entries.extend(steps.iter().map(|step| Entry {
                 object,
                 step,
@@ -48,8 +52,8 @@ impl Tracker {
         Self { observer, steps: Mutex::new(entries) }
     }
 
-    /// The listener for a step of an object.
-    pub fn of(self: &Arc<Self>, object: ObjectId, step: Step) -> StepListener {
+    /// The listener for a step of an object, or of the plate.
+    pub fn of(self: &Arc<Self>, object: Option<ObjectId>, step: Step) -> StepListener {
         StepListener {
             tracker: self.clone(),
             object,
@@ -59,7 +63,7 @@ impl Tracker {
         }
     }
 
-    fn report(&self, object: ObjectId, step: Step, part: f64) {
+    fn report(&self, object: Option<ObjectId>, step: Step, part: f64) {
         let mut steps = lock(&self.steps);
         let Some(entry) = steps.iter_mut().find(|e| (e.object, e.step) == (object, step)) else { return };
         if part <= entry.done {
@@ -75,7 +79,7 @@ impl Tracker {
 
 pub struct StepListener {
     tracker: Arc<Tracker>,
-    object: ObjectId,
+    object: Option<ObjectId>,
     step: Step,
     warnings: Mutex<Vec<Warning>>,
     over: AtomicBool,

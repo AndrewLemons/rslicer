@@ -14,9 +14,11 @@ use rslicer_config::enums::InfillPattern;
 use rslicer_config::{RegionConfig, Step, Steps};
 use rslicer_fill::Model;
 use rslicer_mesh::Mesh;
+use rslicer_plan::tools::ToolPlan;
 use rslicer_print::{CancelToken, Job, ObjectContext, ObjectId, ObjectLayers, SliceError, Warning};
 
-use crate::plate::{Plate, PrintObject};
+use crate::plate::{Plate, PrintObject, has_support};
+use crate::print::{Finished, Print, plan_tools, sequence_input};
 use crate::problem::Problem;
 use crate::slice::{self, Sliced};
 use crate::snapshot::Snapshot;
@@ -77,6 +79,10 @@ pub struct Slicing {
     pub objects: Vec<SlicedObject>,
     /// What the user should look at in the settings and the arrangement.
     pub problems: Vec<Problem>,
+    /// Which filament prints what, if the job went that far.
+    pub tools: Option<Arc<ToolPlan>>,
+    /// The finished print, if the job went that far.
+    pub print: Option<Arc<Print>>,
     /// What came up while slicing.
     pub warnings: Vec<Warning>,
     /// The steps that ran and how long they took. Steps of different objects run at the same time.
@@ -107,6 +113,9 @@ pub enum Failure {
     Problems(Vec<Problem>),
     #[error("{}: {error}", .name)]
     Object { object: usize, name: Arc<str>, error: SliceError },
+    /// A step for the whole plate.
+    #[error("{0}")]
+    Plate(SliceError),
     /// A bug in the engine.
     #[error("the slicing engine crashed: {0}")]
     Crashed(String),
@@ -215,6 +224,7 @@ impl Run {
             }
         };
         let wanted: Vec<Step> = Step::ALL.into_iter().filter(|s| *s <= self.until).collect();
+        let plate_steps: Steps = wanted.iter().copied().filter(|s| !OBJECT_STEPS.contains(s)).collect();
         let object_steps: Steps = OBJECT_STEPS.into_iter().filter(|s| wanted.contains(s)).collect();
 
         // Equal objects share all results.
@@ -248,7 +258,9 @@ impl Run {
 
         let tracker = Arc::new(Tracker::new(
             self.observer.clone(),
-            work.iter().map(|(made, o)| (o.id, object_steps.without(made.done), o.plan.len())),
+            work.iter()
+                .map(|(made, o)| (Some(o.id), object_steps.without(made.done), o.plan.len()))
+                .chain([(None, plate_steps, plate.objects.iter().map(|o| o.plan.len()).sum())]),
         ));
         let results: Vec<(Made, Result<(), SliceError>, Vec<Timing>)> = work
             .into_par_iter()
@@ -278,11 +290,6 @@ impl Run {
         if let Some(failure) = failure {
             return Err(failure);
         }
-        if let Some(step) = wanted.iter().find(|s| !OBJECT_STEPS.contains(s)) {
-            // TODO: tool order, skirt and G-code come with `rslicer-plan`.
-            return Err(Failure::Object { object: 0, name: "plate".into(), error: unavailable(*step) });
-        }
-
         let mut objects = Vec::with_capacity(plate.objects.len());
         let mut warnings = Vec::new();
         for (object, leader) in plate.objects.iter().zip(leader_of) {
@@ -295,7 +302,65 @@ impl Run {
         if self.keep == Keep::Nothing {
             made.clear();
         }
-        Ok(Slicing { plate, objects, problems, warnings, timings })
+        let (mut tools, mut print) = (None, None);
+        if !plate_steps.is_empty() {
+            let result = self.whole(snapshot, &plate, &mut objects, &tracker, &mut timings, &mut warnings);
+            let (planned, printed) = result.map_err(|error| match error {
+                SliceError::Cancelled => Failure::Cancelled,
+                error => Failure::Plate(error),
+            })?;
+            (tools, print) = (Some(planned), printed);
+        }
+        Ok(Slicing { plate, objects, problems, tools, print, warnings, timings })
+    }
+
+    /// Runs the steps for the whole plate.
+    fn whole(
+        &self,
+        snapshot: &Snapshot,
+        plate: &Plate,
+        objects: &mut [SlicedObject],
+        tracker: &Arc<Tracker>,
+        timings: &mut Vec<Timing>,
+        warnings: &mut Vec<Warning>,
+    ) -> Result<(Arc<ToolPlan>, Option<Arc<Print>>), SliceError> {
+        let mut run = |step: Step, work: &mut dyn FnMut(&Job) -> Result<(), SliceError>| {
+            let listener = Arc::new(tracker.of(None, step));
+            let job = Job::new(self.cancel.clone(), listener.clone());
+            job.check()?;
+            let started = Instant::now();
+            work(&job)?;
+            timings.push(Timing { object: None, step, time: started.elapsed() });
+            warnings.extend(listener.finish());
+            Ok::<_, SliceError>(())
+        };
+        let failed = |step, reason: String| SliceError::Step { step, layer: None, reason };
+        let mut finished = Vec::with_capacity(objects.len());
+        for object in objects.iter_mut() {
+            let layers = match self.keep {
+                Keep::Nothing => std::mem::take(&mut object.layers),
+                Keep::Latest => object.layers.clone(),
+            };
+            finished.push(Finished { context: Arc::new(object.context.clone()), layers });
+        }
+
+        let mut tools = None;
+        run(Step::Tools, &mut |_| {
+            let plan = plan_tools(snapshot, plate, &finished);
+            tools = Some(Arc::new(plan.map_err(|e| failed(Step::Tools, e.to_string()))?));
+            Ok(())
+        })?;
+        let tools = tools.unwrap_or_else(|| unreachable!("the step has just made it"));
+        if self.until < Step::Gcode {
+            return Ok((tools, None));
+        }
+        let mut print = None;
+        run(Step::Gcode, &mut |job| {
+            let input = sequence_input(snapshot, plate, tools.clone(), std::mem::take(&mut finished));
+            print = Some(Arc::new(Print::new(job, snapshot, plate, input)?));
+            Ok(())
+        })?;
+        Ok((tools, print))
     }
 
     /// Runs the steps that `made` lacks.
@@ -309,7 +374,7 @@ impl Run {
         timings: &mut Vec<Timing>,
     ) -> Result<(), SliceError> {
         for step in steps.without(made.done).iter() {
-            let listener = Arc::new(tracker.of(object.id, step));
+            let listener = Arc::new(tracker.of(Some(object.id), step));
             let job = Job::new(self.cancel.clone(), listener.clone());
             job.check()?;
             let started = Instant::now();
@@ -380,6 +445,11 @@ impl Run {
                 let fills =
                     rslicer_fill::infill(job, context, islands, exposed, surfaces, areas, guides, &model)?;
                 layers.fills = Some(Arc::new(fills));
+                Ok(())
+            }
+            // TODO: fill the areas of `rslicer_support::plan` once it makes toolpaths, after `slice::support_marks`.
+            Step::Support if !has_support(&object.config) => {
+                layers.support = Some(Arc::default());
                 Ok(())
             }
             _ => Err(unavailable(step)),

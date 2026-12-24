@@ -3,6 +3,7 @@
 use std::path::PathBuf;
 
 use anyhow::{Context, Result, bail};
+use rslicer_gcode::emit::duration;
 use rslicer_gcode::{Counter, EstimateConfig, Estimator, Feature, GcodeFile};
 
 use crate::print_json;
@@ -52,14 +53,4 @@ pub fn run(command: Command, as_json: bool) -> Result<()> {
     }
     println!("  {:<22} {:>10}", "travel", duration(statistics.travel_time));
     Ok(())
-}
-
-pub fn duration(seconds: f64) -> String {
-    let total = seconds.round() as u64;
-    let (hours, minutes, seconds) = (total / 3600, total / 60 % 60, total % 60);
-    match (hours, minutes) {
-        (0, 0) => format!("{seconds}s"),
-        (0, _) => format!("{minutes}m {seconds}s"),
-        _ => format!("{hours}h {minutes}m {seconds}s"),
-    }
 }

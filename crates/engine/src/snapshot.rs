@@ -17,6 +17,27 @@ pub struct Snapshot {
     pub objects: Vec<Object>,
     /// Pauses, filament changes and other insertions at heights.
     pub custom_gcode: Arc<CustomGcode>,
+    pub about: About,
+}
+
+/// What G-code and its templates say about a print besides its settings.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct About {
+    pub plate_name: Arc<str>,
+    /// Counts from one.
+    pub plate_number: u32,
+    pub created: Moment,
+}
+
+/// A local date and time. The engine has no clock, so that equal snapshots give equal files.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Moment {
+    pub year: i32,
+    pub month: u32,
+    pub day: u32,
+    pub hour: u32,
+    pub minute: u32,
+    pub second: u32,
 }
 
 impl Snapshot {
@@ -24,7 +45,11 @@ impl Snapshot {
     /// go on top of.
     pub fn of_plate(document: &Document, plate: PlateId, mut config: DynamicConfig) -> Self {
         let mut custom_gcode = Arc::default();
-        if let Some(plate) = document.plate(plate) {
+        let mut about = About::default();
+        if let Some(index) = document.plates.index_of(plate) {
+            let plate = &document.plates[index];
+            about.plate_name = plate.name.as_str().into();
+            about.plate_number = index as u32 + 1;
             config.apply(&plate.settings);
             if let Some(tower) = plate.tower {
                 config.set(keys::WIPE_TOWER_X, [tower.x].into_iter().collect());
@@ -44,6 +69,7 @@ impl Snapshot {
             config: Arc::new(config),
             objects: objects.into_iter().map(|(_, object)| object).collect(),
             custom_gcode,
+            about,
         }
     }
 }

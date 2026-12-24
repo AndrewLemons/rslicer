@@ -77,6 +77,8 @@ pub enum Reason {
     #[error("The gradient of a mixed filament needs mixed color sublayers.")]
     GradientNeedsSublayers,
 
+    #[error("rslicer does not make {0} yet.")]
+    Unfinished(&'static str),
     #[error("Belt printers are not supported.")]
     BeltPrinter,
     #[error("Printing copies with several toolheads at once is not supported.")]

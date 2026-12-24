@@ -3,17 +3,16 @@
 //! Collisions with the prime tower are found where the tower is planned, since its size is not known here.
 // Orca: Print.cpp::Print::validate. There, checking stops at the first error.
 
-use rayon::prelude::*;
 use rslicer_config::enums::{
     BedType, GcodeFlavor, PrintSequence, SupportPattern, SupportStyle, SupportType, TimelapseMode,
     WallSequence,
 };
 use rslicer_config::mixed::MixedFilaments;
 use rslicer_config::{
-    DynamicConfig, FloatOrPercent, Key, Lookup, OptionId, Settings, keys, queries, validate as config,
+    DynamicConfig, FloatOrPercent, Key, List, Lookup, OptionId, Settings, keys, queries, validate as config,
 };
-use rslicer_geometry::glam::{DVec2, DVec3};
-use rslicer_geometry::{Aabb, AreaOps, EPSILON_MM, Point, PointsExt, Polygon, convex_hull};
+use rslicer_geometry::glam::DVec2;
+use rslicer_geometry::{AreaOps, EPSILON_MM, Point, PointsExt, Polygon};
 use rslicer_model::{BuildVolume, Clash, CopyOutline, SequentialClearance, clashes};
 use rslicer_print::{FilamentId, Flow, FlowRole, region_filaments};
 
@@ -141,7 +140,7 @@ impl Check<'_> {
     // Orca: Print.cpp::Print::check_multi_filament_valid
     fn temperatures(&mut self, used: &[usize]) {
         let config = self.config;
-        let at = |key: Key<rslicer_config::List<i32>>, filament| config.get_or_default(key).at(filament);
+        let at = |key: Key<List<i32>>, filament| config.get_or_default(key).at(filament);
         let together: Vec<Vec<usize>> =
             if config.get_or_default(keys::PRINT_SEQUENCE) == PrintSequence::ByObject {
                 self.plate.objects.iter().map(|o| o.filaments.iter().map(|f| f.index()).collect()).collect()
@@ -174,14 +173,8 @@ impl Check<'_> {
         if !is_bambu && !self.is(keys::SUPPORT_MULTI_BED_TYPES) {
             return;
         }
-        let key = match self.config.get_or_default(keys::CURR_BED_TYPE) {
-            BedType::Default => return,
-            BedType::Cool => keys::COOL_PLATE_TEMP,
-            BedType::Engineering => keys::ENG_PLATE_TEMP,
-            BedType::HighTemp => keys::HOT_PLATE_TEMP,
-            BedType::TexturedPei => keys::TEXTURED_PLATE_TEMP,
-            BedType::TexturedCool => keys::TEXTURED_COOL_PLATE_TEMP,
-            BedType::Supertack => keys::SUPERTACK_PLATE_TEMP,
+        let Some((_, key)) = bed_temperatures(self.config.get_or_default(keys::CURR_BED_TYPE)) else {
+            return;
         };
         let temperatures = self.config.get_or_default(key);
         for filament in used.iter().filter(|f| temperatures.at(**f) == 0) {
@@ -203,6 +196,16 @@ impl Check<'_> {
 
     /// Kinds of printers that rslicer cannot drive.
     fn printer(&mut self) {
+        // TODO: remove once `rslicer-support` and `rslicer-plan` have them.
+        if self.config.get_or_default(keys::SKIRT_LOOPS) > 0 {
+            self.warn(keys::SKIRT_LOOPS, Reason::Unfinished("skirts"));
+        }
+        if self.plate.objects.iter().any(|o| has_brim(&o.config)) {
+            self.warn(keys::BRIM_TYPE, Reason::Unfinished("brims"));
+        }
+        if self.has_tower() {
+            self.warn(keys::ENABLE_PRIME_TOWER, Reason::Unfinished("prime towers"));
+        }
         if self.is(keys::BELT_PRINTER) {
             self.error(keys::BELT_PRINTER, Reason::BeltPrinter);
         }
@@ -249,7 +252,7 @@ impl Check<'_> {
         let bed = polygon(&volume.outline.points()).offset(10.0);
         let mut outlines: Vec<CopyOutline<usize>> = Vec::new();
         for object in &self.plate.objects {
-            let (hull, bounds) = hull_from_above(object);
+            let (hull, bounds) = object.hull_from_above();
             for copy in &object.copies {
                 let mut hull = hull.clone();
                 hull.translate(copy.to_vector());
@@ -495,7 +498,7 @@ impl Check<'_> {
     /// Settings beyond what the printer can do. They are capped.
     fn limits(&mut self) {
         let config = self.config;
-        let first = |key: Key<rslicer_config::List<f64>>| config.get_or_default(key).at(0);
+        let first = |key: Key<List<f64>>| config.get_or_default(key).at(0);
         let flavor = config.get_or_default(keys::GCODE_FLAVOR);
         let is_marlin = flavor == GcodeFlavor::Marlin2;
         let deviation = first(keys::MACHINE_MAX_JUNCTION_DEVIATION);
@@ -530,10 +533,9 @@ impl Check<'_> {
         }
         let has_travel_limit =
             matches!(flavor, GcodeFlavor::Repetier | GcodeFlavor::Marlin2 | GcodeFlavor::RepRapFirmware);
-        let absolute = |key: Key<rslicer_config::List<f64>>| (key.id, first(key));
-        let relative = |key: Key<rslicer_config::List<FloatOrPercent>>, over: f64| {
-            (key.id, config.get_or_default(key).at(0).over(over))
-        };
+        let absolute = |key: Key<List<f64>>| (key.id, first(key));
+        let relative =
+            |key: Key<List<FloatOrPercent>>, over: f64| (key.id, config.get_or_default(key).at(0).over(over));
         let printing = [
             absolute(keys::DEFAULT_ACCELERATION),
             absolute(keys::INNER_WALL_ACCELERATION),
@@ -557,27 +559,19 @@ impl Check<'_> {
     }
 }
 
-/// The hull of an object from above and its bounds, in the frame it is sliced in. What lies below the bed is not printed.
-fn hull_from_above(object: &PrintObject) -> (Polygon, Aabb<DVec3>) {
-    let mut bounds = Aabb::EMPTY;
-    let mut points = Vec::new();
-    for (i, part) in object.object.parts.iter().enumerate().filter(|(_, p)| p.kind == PartKind::Solid) {
-        let transform = object.part_transform(i);
-        let own = part.mesh.bounds_above(&transform, 0.0);
-        bounds = bounds.union(own);
-        let flat = |p: DVec3| Point::from_mm(p.truncate());
-        if part.mesh.bounds_transformed(&transform).min.z < 0.0 {
-            points.extend(part.mesh.points_above(&transform, 0.0).map(flat));
-        } else {
-            // Few points of a detailed mesh are on the hull.
-            let chunks = part.mesh.vertices().par_chunks(1 << 14);
-            let hulls = chunks.map(|chunk| {
-                convex_hull(chunk.iter().map(|v| flat(transform.transform_point3(v.as_dvec3()))))
-            });
-            points.extend(hulls.collect::<Vec<_>>().iter().flat_map(|h| h.points.iter().copied()));
+/// The settings for the temperature of a type of bed, on the first and on other layers.
+pub(crate) fn bed_temperatures(bed: BedType) -> Option<(Key<List<i32>>, Key<List<i32>>)> {
+    Some(match bed {
+        BedType::Default => return None,
+        BedType::Cool => (keys::COOL_PLATE_TEMP_INITIAL_LAYER, keys::COOL_PLATE_TEMP),
+        BedType::Engineering => (keys::ENG_PLATE_TEMP_INITIAL_LAYER, keys::ENG_PLATE_TEMP),
+        BedType::HighTemp => (keys::HOT_PLATE_TEMP_INITIAL_LAYER, keys::HOT_PLATE_TEMP),
+        BedType::TexturedPei => (keys::TEXTURED_PLATE_TEMP_INITIAL_LAYER, keys::TEXTURED_PLATE_TEMP),
+        BedType::TexturedCool => {
+            (keys::TEXTURED_COOL_PLATE_TEMP_INITIAL_LAYER, keys::TEXTURED_COOL_PLATE_TEMP)
         }
-    }
-    (convex_hull(points), bounds)
+        BedType::Supertack => (keys::SUPERTACK_PLATE_TEMP_INITIAL_LAYER, keys::SUPERTACK_PLATE_TEMP),
+    })
 }
 
 /// Whether custom G-code sets the position of the filament to zero.
@@ -609,7 +603,7 @@ impl Resets {
 
 #[cfg(test)]
 mod tests {
-    use rslicer_geometry::glam::DAffine3;
+    use rslicer_geometry::glam::{DAffine3, DVec3};
 
     use super::*;
     use crate::snapshot::{Object, Part};

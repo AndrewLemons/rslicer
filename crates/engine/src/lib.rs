@@ -1,6 +1,7 @@
 //! Slices plates: works out what has to be computed, runs the steps, and keeps their results for the next time.
 
 mod plate;
+mod print;
 mod problem;
 mod regions;
 mod session;
@@ -11,8 +12,9 @@ mod testing;
 mod validate;
 
 pub use plate::{Plate, PrintObject};
+pub use print::Print;
 pub use problem::{Problem, Reason};
 pub use rslicer_model::{BrimEar, PartKind};
 pub use session::{Failure, Handle, Keep, Observer, Session, SlicedObject, Slicing, Timing};
-pub use snapshot::{BLOCKED, ENFORCED, Object, Part, Range, Snapshot};
+pub use snapshot::{About, BLOCKED, ENFORCED, Moment, Object, Part, Range, Snapshot};
 pub use validate::check;

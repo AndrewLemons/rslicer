@@ -4185,6 +4185,7 @@ name = "rslicer-cli"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "chrono",
  "clap",
  "rslicer-arrange",
  "rslicer-config",
@@ -4290,9 +4291,11 @@ dependencies = [
  "rayon",
  "rslicer-config",
  "rslicer-fill",
+ "rslicer-gcode",
  "rslicer-geometry",
  "rslicer-mesh",
  "rslicer-model",
+ "rslicer-plan",
  "rslicer-print",
  "rslicer-voronoi",
  "rslicer-walls",
