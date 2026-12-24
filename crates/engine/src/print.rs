@@ -4,7 +4,7 @@ use std::io::{self, Write};
 use std::sync::Arc;
 
 use rayon::prelude::*;
-use rslicer_config::enums::BedTemperatureFormula;
+use rslicer_config::enums::{BedTemperatureFormula, ScarfSeam};
 use rslicer_config::{DynamicConfig, List, Lookup, PrintConfig, Step, TemplateCache, keys};
 use rslicer_gcode::emit::{Document, Emitter, LineWidths};
 use rslicer_gcode::stages::{Pipeline, StageError};
@@ -332,7 +332,7 @@ impl Print {
         let t = &snapshot.about.created;
         Ok(Self {
             config: plate.print.clone(),
-            settings: Arc::new(written_settings(plate, &tools, snapshot.about.plate_number)),
+            settings: Arc::new(written_settings(plate, &tools, &objects, snapshot.about.plate_number)),
             layers,
             times,
             estimate,
@@ -345,7 +345,7 @@ impl Print {
                 ..variables(snapshot, plate)
             },
             widths: line_widths(plate, &objects),
-            first_layer_temperatures: first_layer_temperatures(plate, first),
+            first_layer_temperatures: first_layer_temperatures(plate, &tools, first),
             file_start,
             created: format!(
                 "{:04}-{:02}-{:02} at {:02}:{:02}:{:02}",
@@ -389,13 +389,35 @@ impl Print {
 
 /// The settings with what was decided while slicing.
 // Orca: GCode.cpp::GCode::append_full_config
-fn written_settings(plate: &Plate, tools: &ToolPlan, plate_number: u32) -> DynamicConfig {
+fn written_settings(
+    plate: &Plate,
+    tools: &ToolPlan,
+    objects: &[Arc<ObjectContext>],
+    plate_number: u32,
+) -> DynamicConfig {
     let mut settings = (*plate.config).clone();
     if plate.is_bambu {
         settings.set(keys::FILAMENT_MAP, tools.filament_map().into_iter().collect());
     }
-    let slots = settings.get_or_default(keys::FILAMENT_MAP).iter().map(|tool| tool - 1).collect();
-    settings.set(keys::FILAMENT_MAP_2, slots);
+    let slots: List<i32> = settings.get_or_default(keys::FILAMENT_MAP).iter().map(|tool| tool - 1).collect();
+    settings.set(keys::FILAMENT_MAP_2, slots.clone());
+    settings.set(keys::FILAMENT_NOZZLE_MAP, slots);
+    let count = plate.tools.filament_count();
+    let volumes = settings.get_or_default(keys::FILAMENT_VOLUME_MAP);
+    settings.set(keys::FILAMENT_VOLUME_MAP, (0..count).map(|i| volumes.at(i)).collect());
+    // Programs that read projects back expect an entry for the process, each filament and the printer.
+    for (key, len) in [
+        (keys::COMPATIBLE_MACHINE_EXPRESSION_GROUP, count + 2),
+        (keys::COMPATIBLE_PROCESS_EXPRESSION_GROUP, count),
+        (keys::DIFFERENT_SETTINGS_TO_SYSTEM, count + 2),
+        (keys::INHERITS_GROUP, count + 2),
+    ] {
+        let list = settings.get_or_default(key);
+        settings.set(key, (0..len).map(|i| list.get(i).cloned().unwrap_or_default()).collect());
+    }
+    let has_scarf =
+        |o: &ObjectContext| o.regions.iter().any(|r| r.config.seam.seam_slope_type != ScarfSeam::None);
+    settings.set(keys::HAS_SCARF_JOINT_SEAM, objects.iter().any(|o| has_scarf(o)));
     // Viewers show filaments in these colours.
     settings.set(keys::EXTRUDER_COLOUR, settings.get_or_default(keys::FILAMENT_COLOUR));
     // The file is about one plate.
@@ -451,14 +473,12 @@ fn line_widths(plate: &Plate, objects: &[Arc<ObjectContext>]) -> Vec<LineWidths>
 
 /// Of the bed and the nozzle that prints first.
 // Orca: GCode.cpp::GCode::_do_export, get_highest_bed_temperature
-fn first_layer_temperatures(plate: &Plate, first: FilamentId) -> [i32; 2] {
+fn first_layer_temperatures(plate: &Plate, tools: &ToolPlan, first: FilamentId) -> [i32; 2] {
     let config = &*plate.config;
     let bed = bed_temperatures(config.get_or_default(keys::CURR_BED_TYPE)).map_or(0, |(key, _)| {
         let of = |f: FilamentId| config.get_or_default(key).at(f.index());
         match config.get_or_default(keys::BED_TEMPERATURE_FORMULA) {
-            BedTemperatureFormula::HighestTemperature => {
-                plate.filaments.iter().copied().map(of).max().unwrap_or_default()
-            }
+            BedTemperatureFormula::HighestTemperature => tools.on_bed().map(of).max().unwrap_or_default(),
             _ => of(first),
         }
     });

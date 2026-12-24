@@ -276,6 +276,14 @@ impl ToolPlan {
         self.visits().next().map(|v| v.filament)
     }
 
+    /// The filaments that touch the bed. Others, for instance those of support interfaces, must not raise its
+    /// temperature.
+    // Orca: Print.cpp::Print::get_slice_used_filaments
+    pub fn on_bed(&self) -> impl Iterator<Item = FilamentId> {
+        let first = self.passes.iter().filter_map(|p| p.layers.first());
+        first.flat_map(|l| &l.visits).map(|v| v.filament)
+    }
+
     pub fn visits(&self) -> impl Iterator<Item = &Visit> {
         self.passes.iter().flat_map(|p| &p.layers).flat_map(|l| &l.visits)
     }

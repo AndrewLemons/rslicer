@@ -222,6 +222,8 @@ fn support_takes_what_is_loaded() {
     let sequences = sequences(&plan.passes[0]);
     assert_eq!(sequences[0], [2]);
     assert_eq!(sequences[1..3], [vec![2, 1], vec![1, 2]]);
+    // The interface starts higher up, so the bed is not heated for it.
+    assert_eq!(plan.on_bed().collect::<Vec<_>>(), [FilamentId(2)]);
     assert_eq!(assigned(&plan, &model, 0, 0, Source::Support), FilamentId(2));
     assert_eq!(assigned(&plan, &model, 1, 0, Source::Support), FilamentId(1));
 }
