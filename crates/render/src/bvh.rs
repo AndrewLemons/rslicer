@@ -1,4 +1,5 @@
 use glam::Vec3;
+use rayon::prelude::*;
 
 use crate::Aabb;
 
@@ -37,6 +38,7 @@ pub struct Hit {
     pub triangle: u32,
 }
 
+#[derive(Default)]
 struct Node {
     min: [f32; 3],
     /// Leaf: first entry in `order`. Branch: index of the right child; the left child follows its parent.
@@ -52,18 +54,47 @@ pub struct Bvh {
     order: Box<[u32]>,
 }
 
+/// Triangles in a leaf at most. Trees of large meshes would take as much memory as the mesh with fewer.
 const LEAF: usize = 8;
+const LARGE_LEAF: usize = 32;
+const LARGE: usize = 1 << 20;
+/// Parts with fewer triangles are not split in parallel.
+const SERIAL: usize = 1 << 14;
+
+/// A triangle while the tree is built. Its centre is on a grid over the mesh, which is precise enough to split by.
+#[derive(Clone, Copy, Default)]
+struct Entry {
+    triangle: u32,
+    center: [u16; 3],
+}
 
 impl Bvh {
     pub fn build(vertices: &[Vec3], triangles: &[[u32; 3]]) -> Self {
-        let centers: Vec<Vec3> =
-            triangles.iter().map(|t| t.iter().map(|&i| vertices[i as usize]).sum::<Vec3>() / 3.0).collect();
-        let mut order: Vec<u32> = (0..triangles.len() as u32).collect();
-        let mut nodes = Vec::with_capacity(triangles.len() / (LEAF / 2) + 1);
-        if !order.is_empty() {
-            split(vertices, triangles, &centers, &mut order, 0, &mut nodes);
+        if triangles.is_empty() {
+            return Self { nodes: Box::default(), order: Box::default() };
         }
-        Self { nodes: nodes.into(), order: order.into() }
+        let whole = Aabb::from_points(vertices.iter().copied());
+        // Of the sum of three corners.
+        let scale =
+            Vec3::splat(f32::from(u16::MAX)) / (whole.size() * 3.0).max(Vec3::splat(f32::MIN_POSITIVE));
+        let mut entries: Vec<Entry> = triangles
+            .par_iter()
+            .enumerate()
+            .map(|(i, t)| {
+                let sum: Vec3 = t.iter().map(|&v| vertices[v as usize] - whole.min).sum();
+                Entry { triangle: i as u32, center: (sum * scale).to_array().map(|c| c as u16) }
+            })
+            .collect();
+        let leaf = if triangles.len() > LARGE { LARGE_LEAF } else { LEAF };
+        let mut nodes = Vec::new();
+        nodes.resize_with(count_nodes(entries.len(), leaf).0, Node::default);
+        Builder { vertices, triangles, leaf, step: whole.size().into() }.split(
+            &mut entries,
+            0,
+            &mut nodes,
+            0,
+        );
+        Self { nodes: nodes.into(), order: entries.iter().map(|e| e.triangle).collect() }
     }
 
     /// The nearest triangle along `ray`, both sides.
@@ -96,34 +127,71 @@ impl Bvh {
     }
 }
 
-fn split(
-    vertices: &[Vec3],
-    triangles: &[[u32; 3]],
-    centers: &[Vec3],
-    order: &mut [u32],
-    offset: u32,
-    nodes: &mut Vec<Node>,
-) {
-    let bounds =
-        Aabb::from_points(order.iter().flat_map(|&t| triangles[t as usize]).map(|i| vertices[i as usize]));
-    let index = nodes.len();
-    let (min, max) = (bounds.min.into(), bounds.max.into());
-    nodes.push(Node { min, start: offset, max, count: order.len() as u32 });
-    if order.len() <= LEAF {
-        return;
+/// Nodes of a tree with this many triangles, and with one more.
+fn count_nodes(triangles: usize, leaf: usize) -> (usize, usize) {
+    if triangles < leaf {
+        return (1, 1);
     }
-    let spread = Aabb::from_points(order.iter().map(|&t| centers[t as usize])).size();
-    let axis = spread.max_position();
-    // A median split needs no cost model, always terminates, and is plenty for a few rays per frame.
-    let middle = order.len() / 2;
-    order.select_nth_unstable_by(middle, |&a, &b| {
-        centers[a as usize][axis].total_cmp(&centers[b as usize][axis])
-    });
-    let (left, right) = order.split_at_mut(middle);
-    split(vertices, triangles, centers, left, offset, nodes);
-    nodes[index].start = nodes.len() as u32;
-    nodes[index].count = 0;
-    split(vertices, triangles, centers, right, offset + middle as u32, nodes);
+    // Parts of the same depth have at most two sizes, one apart.
+    let (half, more) = count_nodes(triangles / 2, leaf);
+    let (even, odd) = (1 + 2 * half, 1 + half + more);
+    let (this, next) = if triangles.is_multiple_of(2) { (even, odd) } else { (odd, 1 + 2 * more) };
+    (if triangles == leaf { 1 } else { this }, next)
+}
+
+struct Builder<'a> {
+    vertices: &'a [Vec3],
+    triangles: &'a [[u32; 3]],
+    leaf: usize,
+    /// Of the grid of centres, up to a factor.
+    step: [f32; 3],
+}
+
+impl Builder<'_> {
+    /// Fills `nodes`, which start at number `index` of the tree, with those of `entries`, which start at `offset`.
+    fn split(&self, entries: &mut [Entry], offset: u32, nodes: &mut [Node], index: u32) {
+        let Some((node, below)) = nodes.split_first_mut() else { return };
+        let count = entries.len();
+        if count <= self.leaf {
+            let corners = entries.iter().flat_map(|e| self.triangles[e.triangle as usize]);
+            let bounds = Aabb::from_points(corners.map(|i| self.vertices[i as usize]));
+            *node =
+                Node { min: bounds.min.into(), start: offset, max: bounds.max.into(), count: count as u32 };
+            return;
+        }
+        let (mut low, mut high) = ([u16::MAX; 3], [0; 3]);
+        for e in &*entries {
+            for axis in 0..3 {
+                low[axis] = low[axis].min(e.center[axis]);
+                high[axis] = high[axis].max(e.center[axis]);
+            }
+        }
+        let spread = |axis: usize| f32::from(high[axis] - low[axis]) * self.step[axis];
+        let axis = (1..3).fold(0, |best, axis| if spread(axis) > spread(best) { axis } else { best });
+        // A median split needs no cost model, always terminates, and is plenty for a few rays per frame.
+        let middle = count / 2;
+        entries.select_nth_unstable_by_key(middle, |e| e.center[axis]);
+        let (left, right) = entries.split_at_mut(middle);
+        let left_nodes = count_nodes(middle, self.leaf).0;
+        let (nodes_left, nodes_right) = below.split_at_mut(left_nodes);
+        let right_index = index + 1 + left_nodes as u32;
+        let mut go_left = || self.split(left, offset, nodes_left, index + 1);
+        let mut go_right = || self.split(right, offset + middle as u32, nodes_right, right_index);
+        if count > SERIAL {
+            rayon::join(go_left, go_right);
+        } else {
+            go_left();
+            go_right();
+        }
+        // The left child is next, the other one comes after everything below that.
+        let (left, right) = (&below[0], &below[left_nodes]);
+        *node = Node {
+            min: Vec3::from(left.min).min(right.min.into()).into(),
+            start: right_index,
+            max: Vec3::from(left.max).max(right.max.into()).into(),
+            count: 0,
+        };
+    }
 }
 
 /// Möller–Trumbore.
@@ -171,12 +239,50 @@ mod tests {
             let ray = Ray { origin, direction: vec3((f * 1.3).sin() * 0.6, (f * 2.1).cos() * 0.6, -1.0) };
             let brute = triangles
                 .iter()
-                .filter_map(|t| intersect(&ray, t.map(|i| vertices[i as usize].into())))
+                .filter_map(|t| intersect(&ray, t.map(|i| vertices[i as usize])))
                 .min_by(f32::total_cmp);
             assert_eq!(bvh.cast(&vertices, &triangles, &ray).map(|h| h.t), brute);
             hits += usize::from(brute.is_some());
         }
         assert!(hits > 100);
+    }
+
+    #[test]
+    fn large_trees_find_the_same() {
+        // A wavy sheet of over a million triangles, larger leaves and split in parallel.
+        let n = 800u32;
+        let height = |x: f32, y: f32| (x * 0.05).sin() * (y * 0.07).cos() * 5.0;
+        let vertices: Vec<Vec3> = (0..n * n)
+            .map(|i| ((i % n) as f32, (i / n) as f32))
+            .map(|(x, y)| vec3(x, y, height(x, y)))
+            .collect();
+        let triangles: Vec<[u32; 3]> = (0..(n - 1) * (n - 1))
+            .flat_map(|i| {
+                let a = i / (n - 1) * n + i % (n - 1);
+                [[a, a + 1, a + n], [a + 1, a + n + 1, a + n]]
+            })
+            .collect();
+        assert!(triangles.len() > LARGE);
+        let bvh = Bvh::build(&vertices, &triangles);
+        assert!(bvh.memory() < triangles.len() * 8, "{} bytes", bvh.memory());
+        for i in 0..500 {
+            let at = vec3((i as f32 * 37.13) % 798.0, (i as f32 * 91.7) % 798.0, 20.0);
+            let hit = bvh.cast(&vertices, &triangles, &Ray { origin: at, direction: Vec3::NEG_Z });
+            let hit = hit.expect("the sheet is everywhere");
+            assert!((20.0 - hit.t - height(at.x, at.y)).abs() < 0.05);
+            let corners = triangles[hit.triangle as usize].map(|v| vertices[v as usize]);
+            assert!(corners.iter().all(|c| (*c - at).truncate().length() < 1.5));
+        }
+    }
+
+    #[test]
+    fn nodes_are_counted_right() {
+        fn slow(n: usize, leaf: usize) -> usize {
+            if n <= leaf { 1 } else { 1 + slow(n / 2, leaf) + slow(n - n / 2, leaf) }
+        }
+        for leaf in [8, 32] {
+            (1..2000).for_each(|n| assert_eq!(count_nodes(n, leaf), (slow(n, leaf), slow(n + 1, leaf))));
+        }
     }
 
     #[test]
