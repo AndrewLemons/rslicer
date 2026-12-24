@@ -188,6 +188,7 @@ fn slice(args: &Args, loaded: &Loaded, started: Instant, as_json: bool) -> Resul
                 if !as_json {
                     summarize(print, &path);
                 }
+                faults(print).iter().for_each(|fault| warn(fault));
                 let package = args.package.then(|| pack(document, plate, print, &path)).transpose()?;
                 if let Some(package) = package.as_ref().filter(|_| !as_json) {
                     println!("{}", package.display());
@@ -244,9 +245,13 @@ fn summarize(print: &Print, path: &Path) {
         print.statistics.layers.len(),
         duration(print.estimate.normal.time)
     );
-    if let Some(conflict) = &print.conflict {
-        warn(&format!("objects print in the same place at a height of {:.2} mm", conflict.z));
-    }
+}
+
+/// What is wrong with the finished G-code.
+fn faults(print: &Print) -> Vec<String> {
+    let conflict = print.conflict.iter();
+    let conflict = conflict.map(|c| format!("objects print in the same place at a height of {:.2} mm", c.z));
+    conflict.chain(print.statistics.warnings.iter().map(ToString::to_string)).collect()
 }
 
 fn now() -> Moment {
@@ -358,10 +363,11 @@ fn report(
         let seconds = steps.entry(progress::name(timing.step)).or_insert(json!(0.0));
         *seconds = json!(seconds.as_f64().unwrap_or(0.0) + timing.time.as_secs_f64());
     }
+    let warnings = slicing.warnings.iter().map(|w| describe_warning(w, slicing, names));
     json!({
         "plate": number,
         "problems": slicing.problems.iter().map(|p| describe(p, names)).collect::<Vec<_>>(),
-        "warnings": slicing.warnings.iter().map(|w| describe_warning(w, slicing, names)).collect::<Vec<_>>(),
+        "warnings": warnings.chain(slicing.print.iter().flat_map(|p| faults(p))).collect::<Vec<_>>(),
         "step_seconds": steps,
         "file": gcode.map(|f| f.display().to_string()),
         "package": package.map(|f| f.display().to_string()),
