@@ -110,14 +110,18 @@ impl fmt::Display for Warning {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let list = |filaments: &[u16]| {
             let numbers: Vec<String> = filaments.iter().map(|i| (i + 1).to_string()).collect();
-            format!("filament {}", numbers.join(", "))
+            match numbers.split_last() {
+                Some((last, rest)) if !rest.is_empty() => format!("filaments {} and {last}", rest.join(", ")),
+                _ => format!("filament {}", numbers.join("")),
+            }
         };
         match self {
             Self::BedTooHot { filaments } => {
                 write!(f, "the bed is hot enough to soften {}, which may clog the nozzle", list(filaments))
             }
             Self::NozzleTooSoft { filaments } => {
-                write!(f, "{} wears out the nozzle, which is not hard enough", list(filaments))
+                let verb = if filaments.len() == 1 { "wears" } else { "wear" };
+                write!(f, "{} {verb} out the nozzle, which is not hard enough", list(filaments))
             }
             Self::Collision { extruder, z } => {
                 let extruder = extruder + 1;
