@@ -29,7 +29,7 @@ pub(crate) fn split(
     split_by_lines(spacing, direction, areas)
 }
 
-/// Looks at the lines that would fill the areas along `direction`.
+/// Looks at the lines that would fill the areas, which run across `direction`.
 fn split_by_lines(
     spacing: f64,
     direction: f64,
@@ -248,7 +248,7 @@ mod tests {
         };
         let block = Polygon::from(rect(0.0, 0.0, 20.0, 20.0));
         let area = block.union(&Polygon::from(rect(20.0, 5.0, 15.0, 2.0)));
-        for direction in [0.6, FRAC_PI_2, 2.5] {
+        for direction in [0.0, 0.6, 2.5] {
             let (wide, narrow) = split_by_lines(0.4 * UNITS_PER_MM, direction, &area).unwrap();
             let square_mm = |a: &MultiPolygon| a.area() / UNITS_PER_MM / UNITS_PER_MM;
             assert!(square_mm(&narrow) > 20.0, "{direction}: {}", square_mm(&narrow));
