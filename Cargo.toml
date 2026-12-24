@@ -30,6 +30,7 @@ rslicer-presets = { path = "crates/presets" }
 rslicer-primitives = { path = "crates/primitives" }
 rslicer-print = { path = "crates/print" }
 rslicer-render = { path = "crates/render" }
+rslicer-step = { path = "crates/step" }
 rslicer-support = { path = "crates/support" }
 rslicer-ui = { path = "crates/ui" }
 rslicer-voronoi = { path = "crates/voronoi" }

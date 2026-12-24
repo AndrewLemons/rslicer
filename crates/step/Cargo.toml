@@ -1,0 +1,21 @@
+[package]
+name = "rslicer-step"
+description = "Reads STEP files and turns their solids into closed triangle meshes"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+rslicer-geometry.workspace = true
+rslicer-mesh.workspace = true
+encoding_rs = "0.8.44"
+memchr = "2"
+rayon.workspace = true
+rustc-hash = "2"
+spade = "2.15"
+thiserror.workspace = true
+tracing.workspace = true
