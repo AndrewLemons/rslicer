@@ -15,7 +15,7 @@ mod viewport;
 
 pub use bvh::{Bvh, Hit, Ray};
 pub use camera::{Aabb, Camera, CameraMotion, View};
-pub use gizmo::{Axis, Gizmo, GizmoDrag, GizmoMode, GizmoStyle};
+pub use gizmo::{Axis, Gizmo, GizmoDrag, GizmoMode, GizmoResponse, GizmoStyle};
 pub use navigator::navigator;
 pub use palette::{FeaturePalette, Ramp};
 pub use renderer::{Image, Renderer, Target};

@@ -1,0 +1,136 @@
+//! The macOS menu bar and system settings.
+
+use std::sync::Arc;
+use std::sync::mpsc::{Receiver, channel};
+
+use muda::accelerator::Accelerator;
+use muda::{Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
+
+use crate::state::command::{Command, Group, Shortcuts};
+use crate::state::workspace::Workspace;
+use crate::view::menus;
+
+pub struct MenuBar {
+    // Dropping the menu would empty the menu bar.
+    _menu: Menu,
+    items: Vec<(Command, MenuItem, bool)>,
+    chosen: Receiver<Command>,
+}
+
+/// Keys that text fields need. The menu would take them away, so it does not show them.
+fn edits_text(command: Command) -> bool {
+    use Command::*;
+    matches!(command, Undo | Redo | Copy | Paste | SelectAll)
+}
+
+fn accelerator(shortcuts: &Shortcuts, command: Command) -> Option<Accelerator> {
+    let keys = shortcuts.keys(command);
+    // Single letters would fire while typing.
+    if edits_text(command) || !keys.starts_with("cmd+") {
+        return None;
+    }
+    keys.replace("cmd", "CmdOrCtrl").parse().ok()
+}
+
+impl MenuBar {
+    /// Must be called on the main thread, after the window exists.
+    pub fn install(shortcuts: &Shortcuts, ctx: &egui::Context) -> muda::Result<Self> {
+        let (sender, chosen) = channel();
+        let ctx = ctx.clone();
+        MenuEvent::set_event_handler(Some(Arc::new(move |event: MenuEvent| {
+            if let Some(command) = Command::from_id(event.id().as_ref()) {
+                _ = sender.send(command);
+                ctx.request_repaint();
+            }
+        })));
+        let item = |command: Command| {
+            MenuItem::with_id(command.id(), command.title(), true, accelerator(shortcuts, command))
+        };
+        let mut items = Vec::new();
+        let menu = Menu::new();
+        let app = Submenu::new("rslicer", true);
+        let preferences = item(Command::Preferences);
+        app.append_items(&[
+            &PredefinedMenuItem::about(None, None),
+            &PredefinedMenuItem::separator(),
+            &preferences,
+            &PredefinedMenuItem::separator(),
+            &PredefinedMenuItem::services(None),
+            &PredefinedMenuItem::separator(),
+            &PredefinedMenuItem::hide(None),
+            &PredefinedMenuItem::hide_others(None),
+            &PredefinedMenuItem::show_all(None),
+            &PredefinedMenuItem::separator(),
+            &PredefinedMenuItem::quit(None),
+        ])?;
+        items.push((Command::Preferences, preferences, true));
+        menu.append(&app)?;
+        for group in Group::ALL {
+            if group == Group::Help {
+                let window = Submenu::new("Window", true);
+                window.append_items(&[
+                    &PredefinedMenuItem::minimize(None),
+                    &PredefinedMenuItem::fullscreen(None),
+                ])?;
+                menu.append(&window)?;
+            }
+            let submenu = Submenu::new(group.title(), true);
+            for entry in menus::items(group) {
+                match entry {
+                    Some(Command::Preferences) => {}
+                    Some(command) => {
+                        let item = item(command);
+                        submenu.append(&item)?;
+                        items.push((command, item, true));
+                    }
+                    None => submenu.append(&PredefinedMenuItem::separator())?,
+                }
+            }
+            menu.append(&submenu)?;
+        }
+        menu.init_for_nsapp();
+        Ok(Self { _menu: menu, items, chosen })
+    }
+
+    /// Commands chosen since the last call.
+    pub fn poll(&self) -> Vec<Command> {
+        self.chosen.try_iter().collect()
+    }
+
+    /// Greys out what cannot be done.
+    pub fn update(&mut self, workspace: &Workspace) {
+        for (command, item, enabled) in &mut self.items {
+            let can = workspace.can(*command);
+            if can != *enabled {
+                item.set_enabled(can);
+                *enabled = can;
+            }
+        }
+    }
+
+    pub fn rebind(&self, shortcuts: &Shortcuts) {
+        for (command, item, _) in &self.items {
+            if let Err(error) = item.set_accelerator(accelerator(shortcuts, *command)) {
+                tracing::warn!(%error, command = command.id(), "could not change the menu shortcut");
+            }
+        }
+    }
+}
+
+pub fn reduces_motion() -> bool {
+    objc2_app_kit::NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn menu_shortcuts_are_understood() {
+        let shortcuts = Shortcuts::new(Default::default());
+        for &command in Command::ALL {
+            let wanted = shortcuts.keys(command).starts_with("cmd+") && !edits_text(command);
+            assert_eq!(accelerator(&shortcuts, command).is_some(), wanted, "{}", command.id());
+        }
+    }
+}

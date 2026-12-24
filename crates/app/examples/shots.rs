@@ -1,0 +1,218 @@
+//! Renders the main screens to PNGs without a window: `cargo run -p rslicer-app --example shots -- DIR [filter]`.
+
+use std::path::Path;
+use std::sync::Arc;
+use std::time::Duration;
+
+use egui::{Theme, vec2};
+use egui_kittest::Harness;
+use glam::Vec3;
+use rslicer_app::app::{App, Services};
+use rslicer_app::engine::mock::MockEngine;
+use rslicer_app::engine::{Calibration, PartRole, Shape};
+use rslicer_app::printers::{MockPrinters, PrintJob, PrinterApi};
+use rslicer_app::state::command::Command;
+use rslicer_app::state::prefs::{Prefs, ThemeChoice};
+use rslicer_app::state::settings_list::Target;
+use rslicer_app::state::workspace::{Sheet, Tool, Workspace};
+use rslicer_render::ColorMode;
+
+type Screen = (&'static str, [f32; 2], bool, fn(&mut App));
+
+const LARGE: [f32; 2] = [1440.0, 900.0];
+const NORMAL: [f32; 2] = [1200.0, 780.0];
+const SMALL: [f32; 2] = [880.0, 600.0];
+
+const SCREENS: &[Screen] = &[
+    ("welcome", NORMAL, false, |_| {}),
+    ("welcome-dark", NORMAL, true, |_| {}),
+    ("model", LARGE, false, arranged),
+    ("model-dark", LARGE, true, arranged),
+    ("toolpaths", LARGE, false, toolpaths),
+    ("toolpaths-dark", LARGE, true, toolpaths),
+    ("layers-dark", LARGE, true, toolpaths),
+    ("speed-dark", LARGE, true, |app| {
+        toolpaths(app);
+        settle_result(app);
+        app.shell.viewport().color_mode = ColorMode::Speed;
+        app.shell.viewport().gcode = true;
+    }),
+    ("stale", NORMAL, false, |app| {
+        toolpaths(app);
+        settle_result(app);
+        app.shell.workspace.set_setting(&Target::Print, "layer_height", Some("0.24"), None);
+        app.shell.workspace.set_setting(&Target::Print, "wall_loops", Some("4"), None);
+    }),
+    ("object", LARGE, false, |app| {
+        model(app);
+        let w = &mut app.shell.workspace;
+        let id = w.document().objects[1].id;
+        w.select_object(id, false);
+        w.set_setting(&w.print_target(), "sparse_infill_density", Some("40%"), None);
+        w.tool = Tool::Scale;
+    }),
+    ("problems", NORMAL, true, |app| {
+        model(app);
+        let w = &mut app.shell.workspace;
+        let id = w.document().objects[0].id;
+        w.select_object(id, false);
+        w.transform_selection("Move", None, false, |t| t.position = Vec3::new(6.0, 60.0, 12.0));
+        w.tool = Tool::Move;
+        app.shell.problems_open = true;
+    }),
+    ("search", NORMAL, false, |app| {
+        model(app);
+        app.shell.workspace.run(Command::Deselect);
+        app.shell.find_setting("stringing");
+    }),
+    ("palette", NORMAL, false, |app| {
+        model(app);
+        app.shell.open_palette("infill");
+    }),
+    ("print", NORMAL, false, |app| {
+        toolpaths(app);
+        settle_result(app);
+        app.shell.open_sheet(Some(Sheet::Print));
+    }),
+    ("printers-dark", NORMAL, true, |app| {
+        model(app);
+        app.shell.open_sheet(Some(Sheet::Printers));
+    }),
+    ("calibration", NORMAL, false, |app| {
+        app.shell.workspace.calibrate(Calibration::FlowRate);
+        app.shell.open_sheet(Some(Sheet::Calibration));
+    }),
+    ("presets", NORMAL, false, |app| {
+        model(app);
+        app.shell.open_sheet(Some(Sheet::Presets));
+    }),
+    ("preferences-dark", NORMAL, true, |app| {
+        model(app);
+        app.shell.open_sheet(Some(Sheet::Preferences));
+    }),
+    ("shortcuts", NORMAL, false, |app| {
+        model(app);
+        app.shell.open_sheet(Some(Sheet::Shortcuts));
+    }),
+    ("small", SMALL, false, model),
+    ("small-toolpaths-dark", SMALL, true, toolpaths),
+    ("scaled", NORMAL, false, |app| {
+        model(app);
+        app.shell.workspace.prefs.scale = 1.5;
+    }),
+];
+
+/// Two objects in two colours, a modifier, some copies, and a second plate.
+fn model(app: &mut App) {
+    let w: &mut Workspace = &mut app.shell.workspace;
+    w.add_filament();
+    w.run(Command::AddTorus);
+    w.scale(2.2);
+    w.run(Command::AddCylinder);
+    w.scale(1.6);
+    w.set_filament(1);
+    w.run(Command::AddCube);
+    w.scale(1.5);
+    w.run(Command::Duplicate);
+    w.run(Command::Duplicate);
+    let cube = w.document().objects[2].id;
+    w.add_part(cube, PartRole::Modifier, Shape::Sphere);
+    w.run(Command::NewPlate);
+    w.run(Command::AddCone);
+    w.scale(2.0);
+    w.run(Command::PreviousPlate);
+    let id = w.document().objects[1].id;
+    w.select_object(id, false);
+    w.notes.clear();
+}
+
+/// The same, spread out as the plate would be before slicing.
+fn arranged(app: &mut App) {
+    model(app);
+    app.shell.workspace.run(Command::Arrange);
+    let w = &mut app.shell.workspace;
+    while !w.is_idle() {
+        w.tick();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    w.notes.clear();
+}
+
+trait Scale {
+    fn scale(&mut self, factor: f32);
+}
+
+impl Scale for Workspace {
+    fn scale(&mut self, factor: f32) {
+        self.transform_selection("Scale", None, true, |t| t.scale *= factor);
+    }
+}
+
+fn toolpaths(app: &mut App) {
+    arranged(app);
+    app.shell.workspace.run(Command::Deselect);
+    app.shell.workspace.run(Command::Slice);
+}
+
+fn settle_result(app: &mut App) {
+    let w = &mut app.shell.workspace;
+    while !w.is_idle() || !w.is_sliced(w.plate()) {
+        w.tick();
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+fn main() {
+    let mut args = std::env::args().skip(1);
+    let dir = args.next().expect("usage: shots DIR [filter]");
+    let filter = args.next().unwrap_or_default();
+    std::fs::create_dir_all(&dir).expect("create the directory");
+    for (name, size, dark, prepare) in SCREENS.iter().filter(|s| s.0.contains(&filter)) {
+        let printers = MockPrinters::default();
+        if name.starts_with("printers") {
+            let job = PrintJob {
+                printer: 1,
+                file: "Bracket.gcode".into(),
+                duration: Duration::from_secs(5400),
+                nozzle: 220.0,
+                bed: 55.0,
+                level_bed: true,
+                timelapse: false,
+                start: true,
+            };
+            printers.send(job, &rslicer_app::jobs::JobCtx::detached()).expect("the mock is idle");
+        }
+        let prefs =
+            Prefs { theme: if *dark { ThemeChoice::Dark } else { ThemeChoice::Light }, ..Prefs::default() };
+        let mut harness = Harness::builder()
+            .with_size(vec2(size[0], size[1]))
+            .with_pixels_per_point(2.0)
+            .with_os(egui::os::OperatingSystem::Mac)
+            .with_theme(if *dark { Theme::Dark } else { Theme::Light })
+            .with_max_steps(64)
+            .wgpu()
+            .build_eframe(|cc| {
+                let services = Services { engine: Arc::new(MockEngine), printers: Arc::new(printers) };
+                let mut app = App::new(cc, services, prefs, None).expect("the app starts");
+                // As the window has on macOS, where the menu bar holds the menus.
+                app.shell.menu_button = false;
+                prepare(&mut app);
+                app
+            });
+        for _ in 0..600 {
+            harness.step();
+            let shell = &mut harness.state_mut().shell;
+            if shell.workspace.is_idle() && shell.viewport().is_settled() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        if name.starts_with("speed") || name.starts_with("layers") {
+            harness.state_mut().shell.viewport().show_layers([0, 60]);
+        }
+        harness.run_steps(12);
+        let path = Path::new(&dir).join(format!("{name}.png"));
+        harness.render().expect("render").save(&path).expect("write");
+        println!("{}", path.display());
+    }
+}

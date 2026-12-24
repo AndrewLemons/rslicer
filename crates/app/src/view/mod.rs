@@ -1,0 +1,476 @@
+//! The interface. [`Shell`] lays it out; each region lives in its own file and talks to the [`Workspace`] only.
+
+mod bottom;
+pub mod gpu;
+mod keys;
+mod left;
+pub mod menus;
+mod palette;
+mod right;
+mod setting_row;
+mod sheets;
+mod top;
+mod viewport;
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use egui::{Id, Key, Modifiers, Rect, Stroke, Ui, vec2};
+use egui_wgpu::RenderState;
+use rslicer_ui::theme::{self, Colors, colors};
+use rslicer_ui::{
+    Button, CommandPalette, Icon, Toast, ToastKind, Toasts, Type, confirm, icon_button, label_color,
+};
+
+use crate::printers::PrinterApi;
+use crate::state::command::Command;
+use crate::state::prefs::Motion;
+use crate::state::workspace::{Note, NoteAction, NoteKind, Pending, Request, Sheet, Workspace};
+
+/// Below this width the left panel makes way for the viewport.
+const NARROW: f32 = 1100.0;
+
+/// Jobs for the operating system, done by [`crate::app`].
+#[derive(Clone, PartialEq, Debug)]
+pub enum SystemRequest {
+    Open,
+    Import,
+    SaveProject,
+    SaveGcode,
+    Quit,
+}
+
+pub struct Shell {
+    pub workspace: Workspace,
+    pub printers: Arc<dyn PrinterApi>,
+    /// Space for the window buttons that macOS draws over the top bar.
+    pub title_inset: f32,
+    /// False where the system shows a menu bar.
+    pub menu_button: bool,
+    pub system_reduces_motion: bool,
+    pub system: Vec<SystemRequest>,
+    sheet: Option<Sheet>,
+    confirming: Option<Pending>,
+    toasts: Toasts<NoteAction>,
+    palette: CommandPalette,
+    palette_items: palette::Items,
+    viewport: viewport::ViewportPanel,
+    settings: right::SettingsPanel,
+    left: left::LeftPanel,
+    sheets: sheets::Sheets,
+    /// Open the list of problems in the next frame.
+    pub problems_open: bool,
+    region: usize,
+}
+
+impl Shell {
+    pub fn new(workspace: Workspace, printers: Arc<dyn PrinterApi>, render: RenderState) -> Self {
+        let mut shell = Self {
+            viewport: viewport::ViewportPanel::new(render, &workspace),
+            workspace,
+            printers,
+            title_inset: 0.0,
+            menu_button: true,
+            system_reduces_motion: false,
+            system: Vec::new(),
+            sheet: None,
+            confirming: None,
+            toasts: Toasts::default(),
+            palette: CommandPalette::default(),
+            palette_items: palette::Items::default(),
+            settings: right::SettingsPanel::default(),
+            left: left::LeftPanel::default(),
+            sheets: sheets::Sheets::default(),
+            problems_open: false,
+            region: 0,
+        };
+        shell.settings.filter.level = shell.workspace.prefs.level;
+        shell
+    }
+
+    pub fn viewport(&mut self) -> &mut viewport::ViewportPanel {
+        &mut self.viewport
+    }
+
+    pub fn open_sheet(&mut self, sheet: Option<Sheet>) {
+        self.sheet = sheet;
+        self.sheets.reveal = true;
+        self.workspace.prefs.right_open |= sheet.is_some();
+    }
+
+    pub fn open_palette(&mut self, query: &str) {
+        self.palette_items = palette::Items::build(&self.workspace);
+        self.palette.open(query);
+    }
+
+    pub fn find_setting(&mut self, query: &str) {
+        self.settings.filter.query = query.into();
+    }
+
+    pub fn open_files(&mut self, paths: Vec<PathBuf>) {
+        for path in paths {
+            self.workspace.open(&path, None);
+        }
+    }
+
+    /// Asks before unsaved work is lost. Returns true if the window may close now.
+    pub fn may_quit(&mut self) -> bool {
+        let safe = !self.workspace.is_modified() || self.workspace.document().objects.is_empty();
+        if !safe {
+            self.confirming = Some(Pending::Quit);
+        }
+        safe
+    }
+
+    pub fn ui(&mut self, ui: &mut Ui) {
+        let ctx = ui.ctx().clone();
+        theme::track_focus_source(&ctx);
+        let still = match self.workspace.prefs.motion {
+            Motion::System => self.system_reduces_motion,
+            motion => motion == Motion::Reduced,
+        };
+        theme::set_reduced_motion(&ctx, still);
+        if let Some(wait) = self.workspace.tick() {
+            ctx.request_repaint_after(wait);
+        }
+        if let Some(wait) = self.printers.refresh_after().filter(|_| self.sheet == Some(Sheet::Printers)) {
+            ctx.request_repaint_after(wait);
+        }
+        self.keyboard(ui);
+        self.drain();
+
+        let c = colors(ui);
+        let frame = egui::Frame::new().fill(c.panel);
+        let line = Stroke::new(1.0, c.line);
+        let top =
+            egui::Panel::top("top").exact_size(44.0).resizable(false).frame(frame).show_separator_line(false);
+        let top = top.show(ui, |ui| self.top_bar(ui)).response.rect;
+        let bottom = egui::Panel::bottom("bottom")
+            .exact_size(50.0)
+            .resizable(false)
+            .frame(frame)
+            .show_separator_line(false);
+        let bottom = bottom.show(ui, |ui| self.bottom_bar(ui)).response.rect;
+
+        let width = ui.ctx().content_rect().width();
+        if self.workspace.prefs.left_open && width >= NARROW {
+            let panel = egui::Panel::left("left")
+                .default_size(self.workspace.prefs.left_width)
+                .size_range(210.0..=400.0)
+                .frame(frame)
+                .show_separator_line(false);
+            let rect = panel.show(ui, |ui| self.left_panel(ui)).response.rect;
+            self.workspace.prefs.left_width = rect.width();
+            ui.painter().vline(rect.right() - 0.5, rect.y_range(), line);
+        }
+        if self.workspace.prefs.right_open {
+            let panel = egui::Panel::right("right")
+                .default_size(self.workspace.prefs.right_width)
+                .size_range(310.0..=520.0)
+                .frame(frame)
+                .show_separator_line(false);
+            let rect = panel.show(ui, |ui| self.right_panel(ui)).response.rect;
+            self.workspace.prefs.right_width = rect.width();
+            ui.painter().vline(rect.left() + 0.5, rect.y_range(), line);
+        }
+        let center =
+            egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.viewport_panel(ui));
+        ui.painter().hline(top.x_range(), top.bottom() - 0.5, line);
+        ui.painter().hline(bottom.x_range(), bottom.top() + 0.5, line);
+
+        self.overlays(ui, center.response.rect);
+        self.drain();
+    }
+
+    fn overlays(&mut self, ui: &mut Ui, viewport: Rect) {
+        let ctx = ui.ctx().clone();
+        for Note { kind, text, action } in self.workspace.notes.drain(..) {
+            let kind = match kind {
+                NoteKind::Info => ToastKind::Info,
+                NoteKind::Success => ToastKind::Success,
+                NoteKind::Error => ToastKind::Error,
+            };
+            let action = action.map(|action| {
+                let text = match action {
+                    NoteAction::Undo => "Undo",
+                    NoteAction::Reveal(_) => "Show file",
+                    NoteAction::DiscardChanges(..) => "Discard them",
+                };
+                (text.to_owned(), action)
+            });
+            self.toasts.push(Toast { kind, text, action });
+        }
+        // Above the move scrubber, where toasts would hide it.
+        let lift = if self.workspace.show_toolpaths { 74.0 } else { 16.0 };
+        if let Some(action) = self.toasts.show(&ctx, viewport.center_bottom() - vec2(0.0, lift)) {
+            self.workspace.act(action);
+        }
+        if let Some(index) = self.palette.show(&ctx, &self.palette_items.items) {
+            let target = self.palette_items.targets[index].clone();
+            self.go_to(target);
+        }
+        if let Some(pending) = self.confirming.clone() {
+            let (title, action) = match &pending {
+                Pending::New => ("Start a new project?", "Discard changes"),
+                Pending::Open(_) => ("Open another project?", "Discard changes"),
+                Pending::Quit => ("Quit without saving?", "Quit"),
+            };
+            let body = format!(
+                "“{}” has changes that are not saved. They cannot be brought back.",
+                self.workspace.name()
+            );
+            if let Some(yes) = confirm(&ctx, title, &body, action, true) {
+                self.confirming = None;
+                if yes {
+                    self.workspace.proceed(&pending);
+                    if pending == Pending::Quit {
+                        self.system.push(SystemRequest::Quit);
+                    }
+                }
+            }
+        }
+        if ctx.input(|i| !i.raw.hovered_files.is_empty()) {
+            let c = colors(ui);
+            let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, Id::unique("drop")));
+            let plate = viewport.shrink(12.0);
+            painter.rect(
+                plate,
+                8.0,
+                c.accent.gamma_multiply(0.12),
+                Stroke::new(2.0, c.accent),
+                egui::StrokeKind::Inside,
+            );
+            painter.text(
+                plate.center(),
+                egui::Align2::CENTER_CENTER,
+                "Drop to open",
+                Type::Title.font(),
+                c.ink,
+            );
+        }
+        let dropped: Vec<PathBuf> =
+            ctx.input(|i| i.raw.dropped_files.iter().map(|f| f.path().to_owned()).collect());
+        if !dropped.is_empty() {
+            let at = ctx.input(|i| i.pointer.latest_pos()).and_then(|p| self.viewport.plate_point(p));
+            dropped.iter().for_each(|path| self.workspace.open(path, at));
+        }
+    }
+
+    fn keyboard(&mut self, ui: &Ui) {
+        let ctx = ui.ctx();
+        if self.confirming.is_some() || self.palette.is_open() || self.sheets.is_recording() {
+            return;
+        }
+        let typing = ctx.text_edit_focused();
+        for keys in keys::pressed(ctx, typing) {
+            if let Some(command) = self.workspace.shortcuts.command(&keys) {
+                self.workspace.run(command);
+            }
+        }
+        if !typing && ctx.input(|i| i.key_pressed(Key::Escape)) {
+            self.escape();
+        }
+        if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::F6)) {
+            self.next_region(ui);
+        }
+    }
+
+    /// Closes or cancels the most local thing.
+    fn escape(&mut self) {
+        use crate::state::workspace::Tool;
+        if self.sheet.take().is_some() || self.settings.close_editor() {
+        } else if self.workspace.tool != Tool::Select {
+            self.workspace.tool = Tool::Select;
+        } else {
+            self.workspace.run(Command::Deselect);
+        }
+    }
+
+    /// F6 moves the focus to the first control of the next region.
+    fn next_region(&mut self, ui: &Ui) {
+        let regions = [left::region_id(), viewport::region_id(), right::region_id(), bottom::region_id()];
+        for _ in 0..regions.len() {
+            self.region = (self.region + 1) % regions.len();
+            if ui.ctx().read_response(regions[self.region]).is_some() {
+                ui.memory_mut(|m| m.request_focus(regions[self.region]));
+                return;
+            }
+        }
+    }
+
+    fn drain(&mut self) {
+        for request in std::mem::take(&mut self.workspace.requests) {
+            match request {
+                Request::PickOpen => self.system.push(SystemRequest::Open),
+                Request::PickImport => self.system.push(SystemRequest::Import),
+                Request::PickProject => self.system.push(SystemRequest::SaveProject),
+                Request::PickGcode => self.system.push(SystemRequest::SaveGcode),
+                Request::Discard(pending) => self.confirming = Some(pending),
+                Request::Palette => self.open_palette(""),
+                Request::FindSetting => {
+                    self.sheet = None;
+                    self.settings.focus_search = true;
+                }
+                Request::ShowSetting(key) => {
+                    self.open_sheet(None);
+                    self.workspace.prefs.right_open = true;
+                    self.settings.reveal(&self.workspace, key);
+                }
+                Request::Sheet(sheet) => {
+                    let sheet = Some(sheet).filter(|s| self.sheet != Some(*s));
+                    self.open_sheet(sheet);
+                }
+                Request::Frame(bounds) => self.viewport.frame(&bounds),
+                Request::View(view) => self.viewport.look(view),
+                Request::ToggleOrthographic => {
+                    self.workspace.prefs.orthographic = !self.workspace.prefs.orthographic;
+                }
+                Request::ToggleSection => self.viewport.toggle_section(),
+                Request::ToggleOverhangs => self.viewport.overhangs = !self.viewport.overhangs,
+                Request::ToggleGcode => self.viewport.gcode = !self.viewport.gcode,
+            }
+        }
+    }
+}
+
+/// A plate floating over the viewport. Pointer input on it does not reach what is behind.
+fn floating<R>(ui: &mut Ui, id: Id, rect: Rect, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let c = colors(ui);
+    ui.interact(rect, id, egui::Sense::click_and_drag() - egui::Sense::FOCUSABLE);
+    ui.painter().rect(rect, 6.0, c.raised, Stroke::new(1.0, c.line), egui::StrokeKind::Inside);
+    let builder = egui::UiBuilder::new().id_salt(id).max_rect(rect.shrink(4.0));
+    ui.scope_builder(builder, add).inner
+}
+
+/// Title of a panel region, with small buttons on the right.
+fn region_title(ui: &mut Ui, title: &str, buttons: impl FnOnce(&mut Ui)) {
+    ui.horizontal(|ui| {
+        ui.set_min_height(30.0);
+        label_color(ui, title, Type::Strong, colors(ui).ink_2);
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            ui.spacing_mut().item_spacing.x = 0.0;
+            buttons(ui);
+        });
+    });
+}
+
+/// An icon button that runs a command and explains itself with its shortcut.
+fn command_button(ui: &mut Ui, workspace: &mut Workspace, command: Command) {
+    let enabled = workspace.can(command);
+    let name = command.title().trim_end_matches('…');
+    let response = ui.add_enabled_ui(enabled, |ui| icon_button(ui, command.icon(), name)).inner;
+    if response.clicked() {
+        workspace.run(command);
+    }
+}
+
+/// A row of a menu that runs a command. Returns whether it was chosen.
+fn menu_item(ui: &mut Ui, workspace: &mut Workspace, command: Command) -> bool {
+    let keys = workspace.shortcuts.keys(command).to_owned();
+    let clicked = menu_row(ui, Some(command.icon()), command.title(), &keys, workspace.can(command));
+    if clicked {
+        workspace.run(command);
+    }
+    clicked
+}
+
+/// A row of a menu; closes the menu when chosen.
+fn menu_row(ui: &mut Ui, icon: Option<Icon>, text: &str, keys: &str, enabled: bool) -> bool {
+    ui.add_enabled_ui(enabled, |ui| {
+        ui.horizontal(|ui| {
+            let width = ui.available_width().max(190.0);
+            let mut button = Button::quiet(text).min_width(width).left();
+            if let Some(icon) = icon {
+                button = button.icon(icon);
+            }
+            let response = ui.add(button);
+            if !keys.is_empty() {
+                let text = keys_text(ui.ctx(), keys);
+                let ink = if enabled { colors(ui).ink_3 } else { colors(ui).outline };
+                let at = response.rect.right_center() - vec2(8.0, 0.0);
+                ui.painter().text(at, egui::Align2::RIGHT_CENTER, text, Type::Small.font(), ink);
+            }
+            if response.clicked() {
+                ui.close();
+            }
+            response.clicked()
+        })
+        .inner
+    })
+    .inner
+}
+
+/// Shortcut as the platform writes it: "⇧⌘S" on macOS, "Ctrl Shift S" elsewhere.
+fn keys_text(ctx: &egui::Context, keys: &str) -> String {
+    let mac = ctx.os().is_mac();
+    if mac {
+        let signs = [("alt", "⌥"), ("shift", "⇧"), ("cmd", "⌘")];
+        let mut text: String = signs
+            .iter()
+            .filter(|(name, _)| keys.split('+').any(|k| k == *name))
+            .map(|(_, sign)| *sign)
+            .collect();
+        if let Some(key) = keys.split('+').next_back() {
+            text += &if key == "delete" { "⌫".to_owned() } else { key.to_uppercase() };
+        }
+        return text;
+    }
+    let parts = keys.split('+').map(|part| match part {
+        "cmd" => "Ctrl".to_owned(),
+        "alt" => "Alt".to_owned(),
+        "shift" => "Shift".to_owned(),
+        "delete" => "Del".to_owned(),
+        part => part.to_uppercase(),
+    });
+    parts.collect::<Vec<_>>().join(" ")
+}
+
+fn rgb(color: [u8; 3]) -> egui::Color32 {
+    egui::Color32::from_rgb(color[0], color[1], color[2])
+}
+
+fn bytes(color: egui::Color32) -> [u8; 3] {
+    [color.r(), color.g(), color.b()]
+}
+
+/// "1 h 24 min", "3 min", "45 s".
+pub fn duration(seconds: f32) -> String {
+    let total = seconds.max(0.0).round() as u64;
+    let (days, hours, minutes) = (total / 86400, total / 3600 % 24, total / 60 % 60);
+    match (days, hours, minutes) {
+        (0, 0, 0) => format!("{total} s"),
+        (0, 0, m) => format!("{m} min"),
+        (0, h, m) => format!("{h} h {m:02} min"),
+        (d, h, _) => format!("{d} d {h} h"),
+    }
+}
+
+fn severity_look(
+    c: &'static Colors,
+    severity: crate::engine::Severity,
+) -> (Icon, egui::Color32, egui::Color32) {
+    use crate::engine::Severity;
+    match severity {
+        Severity::Note => (Icon::Info, c.ink_2, c.sunken),
+        Severity::Warning => (Icon::TriangleAlert, c.changed, c.changed_soft),
+        Severity::Error => (Icon::OctagonX, c.danger, c.danger_soft),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn durations_read_naturally() {
+        for (seconds, text) in [
+            (12.4, "12 s"),
+            (200.0, "3 min"),
+            (5400.0, "1 h 30 min"),
+            (3660.0, "1 h 01 min"),
+            (180_000.0, "2 d 2 h"),
+        ] {
+            assert_eq!(duration(seconds), text);
+        }
+    }
+}

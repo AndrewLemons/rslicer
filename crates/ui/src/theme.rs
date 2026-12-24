@@ -149,7 +149,7 @@ fn fonts() -> FontDefinitions {
     let mut fonts = FontDefinitions::empty();
     let mut add = |family: FontFamily, name: &str, bytes: &'static [u8]| {
         fonts.font_data.insert(name.into(), Arc::new(FontData::from_static(bytes)));
-        fonts.families.insert(family, vec![name.into()]);
+        fonts.families.insert(family, vec![name.into(), "keys".into()]);
     };
     add(
         FontFamily::Proportional,
@@ -171,6 +171,9 @@ fn fonts() -> FontDefinitions {
         "mono",
         include_bytes!("../assets/fonts/AtkinsonHyperlegibleMono-Regular.ttf"),
     );
+    // The four signs of macOS shortcuts that Atkinson Hyperlegible lacks.
+    let keys = FontData::from_static(include_bytes!("../assets/fonts/NotoSansSymbols2-Keys.ttf"));
+    fonts.font_data.insert("keys".into(), Arc::new(keys));
     fonts
 }
 

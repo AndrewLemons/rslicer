@@ -13,7 +13,7 @@ mod toggle;
 
 pub use button::{Button, ButtonKind, icon_button, icon_toggle};
 pub use number::NumberField;
-pub use overlay::{Explanation, Toast, ToastKind, Toasts, confirm, explain, sheet_header};
+pub use overlay::{Explanation, Toast, ToastKind, Toasts, confirm, explain, explanation_ui, sheet_header};
 pub use palette::{CommandPalette, PaletteItem};
 pub use rule::{Mark, RuleResponse, layer_rule, move_scrubber};
 pub use select::{Select, SelectItem};

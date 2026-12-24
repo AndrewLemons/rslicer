@@ -100,6 +100,7 @@ pub struct TreeRow<'a> {
     detail: &'a str,
     muted: bool,
     trailing: f32,
+    flat: bool,
 }
 
 pub struct TreeRowResponse {
@@ -122,6 +123,7 @@ impl<'a> TreeRow<'a> {
             detail: "",
             muted: false,
             trailing: 0.0,
+            flat: false,
         }
     }
 
@@ -162,6 +164,12 @@ impl<'a> TreeRow<'a> {
         self
     }
 
+    /// For lists without branches: no room for the chevron.
+    pub fn flat(mut self) -> Self {
+        self.flat = true;
+        self
+    }
+
     pub fn show(self, ui: &mut Ui) -> TreeRowResponse {
         let c = colors(ui);
         let (_, rect) = ui.allocate_space(vec2(ui.available_width(), CONTROL_HEIGHT));
@@ -193,7 +201,7 @@ impl<'a> TreeRow<'a> {
                 toggled |= ui.input_mut(|i| i.consume_key(egui::Modifiers::NONE, key));
             }
         }
-        x += 18.0;
+        x += if self.flat { 4.0 } else { 18.0 };
         if let Some((icon, color)) = self.icon {
             icon.paint(ui.painter(), pos2(x + 8.0, rect.center().y), 16.0, color);
             x += 21.0;

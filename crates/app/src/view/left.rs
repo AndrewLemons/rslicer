@@ -1,0 +1,539 @@
+//! What is being printed: plates, objects and, once sliced, the toolpath legend.
+
+use egui::{Id, Popup, Rect, ScrollArea, Sense, Stroke, StrokeKind, Ui, WidgetInfo, pos2, vec2};
+use rslicer_render::{ColorMode, Feature, Kind};
+use rslicer_ui::theme::{RADIUS, colors, focus_ring, readable_on};
+use rslicer_ui::{
+    Icon, Select, SelectItem, TreeRow, Type, hairline, icon_button, label, label_color, text_field,
+};
+
+use super::{Shell, command_button, duration, menu_item, menu_row, region_title, rgb};
+use crate::engine::Shape;
+use crate::state::command::Command;
+use crate::state::document::{Id as DocId, Object, PartRole};
+
+const MARGIN: f32 = 10.0;
+
+#[derive(Default)]
+pub struct LeftPanel {
+    collapsed: std::collections::HashSet<DocId>,
+    renaming: Option<(DocId, String, bool)>,
+}
+
+pub fn region_id() -> Id {
+    Id::unique("region-left")
+}
+
+/// What a menu of the object list asks for.
+enum Ask {
+    Command(Command),
+    Rename(DocId, String),
+    Filament(usize),
+    Part(DocId, PartRole, Shape),
+    Plate(DocId),
+}
+
+impl Shell {
+    pub(super) fn left_panel(&mut self, ui: &mut Ui) {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        let frame = egui::Frame::new().inner_margin(egui::Margin::symmetric(MARGIN as i8, 6));
+        frame.show(ui, |ui| self.plates(ui));
+        hairline(ui);
+        let legend = self.workspace.show_toolpaths && self.workspace.result(self.workspace.plate()).is_some();
+        let height = ui.available_height();
+        let objects = if legend { (height * 0.36).max(120.0) } else { height };
+        ui.allocate_ui(vec2(ui.available_width(), objects), |ui| {
+            ui.set_min_height(objects);
+            frame.show(ui, |ui| self.objects(ui));
+        });
+        if legend {
+            hairline(ui);
+            frame.show(ui, |ui| self.legend(ui));
+        }
+    }
+
+    fn plates(&mut self, ui: &mut Ui) {
+        region_title(ui, "Plates", |ui| {
+            let add = icon_button(ui, Icon::Plus, "Add plate");
+            if add.clicked() {
+                self.workspace.run(Command::NewPlate);
+            }
+        });
+        let document = self.workspace.document().clone();
+        let gap = 8.0;
+        let width = ((ui.available_width() - gap) / 2.0).floor();
+        let size = vec2(width, 92.0);
+        let rows = document.plates.len().div_ceil(2);
+        let height = rows as f32 * (size.y + gap);
+        ScrollArea::vertical().id_salt("plates").max_height(height.min(2.35 * (size.y + gap))).show(
+            ui,
+            |ui| {
+                ui.spacing_mut().item_spacing = vec2(gap, gap);
+                for pair in document.plates.chunks(2) {
+                    ui.horizontal(|ui| {
+                        for plate in pair {
+                            self.plate_card(ui, plate.id, size);
+                        }
+                    });
+                }
+            },
+        );
+    }
+
+    fn plate_card(&mut self, ui: &mut Ui, id: DocId, size: egui::Vec2) {
+        let c = colors(ui);
+        let document = self.workspace.document().clone();
+        let (name, active) = (document.plate_name(id), self.workspace.plate() == id);
+        let (_, rect) = ui.allocate_space(size);
+        let response = ui.interact(rect, Id::unique(("plate", id)), Sense::click());
+        response.widget_info(|| WidgetInfo::selected(egui::Role::Button, true, active, &name));
+        let picture = Rect::from_min_max(rect.min, pos2(rect.right(), rect.bottom() - 22.0));
+        ui.painter().rect_filled(picture, RADIUS, c.scene[1]);
+        if let Some(texture) = self.viewport.thumbnail(ui, &self.workspace, id) {
+            let uv = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+            egui::Image::new((texture, picture.size()))
+                .uv(uv)
+                .corner_radius(RADIUS)
+                .alt_text(&name)
+                .paint_at(ui, picture);
+        }
+        let stroke = match (active, response.hovered()) {
+            (true, _) => Stroke::new(2.0, c.accent),
+            (_, true) => Stroke::new(1.0, c.outline),
+            _ => Stroke::new(1.0, c.line),
+        };
+        ui.painter().rect_stroke(picture, RADIUS, stroke, StrokeKind::Inside);
+        focus_ring(ui, &response, rect);
+
+        let slicing = self.workspace.is_slicing(id);
+        let (icon, ink, state) = if slicing {
+            (Some(Icon::Hourglass), c.ink_3, "Slicing")
+        } else if self.workspace.is_stale(id) {
+            (Some(Icon::History), c.changed, "Toolpaths are out of date")
+        } else if self.workspace.is_sliced(id) {
+            (Some(Icon::CircleCheck), c.success, "Sliced")
+        } else {
+            (None, c.ink_3, "Not sliced yet")
+        };
+        let mut right = rect.right() - 2.0;
+        if let Some(icon) = icon {
+            icon.paint(ui.painter(), pos2(right - 8.0, rect.bottom() - 10.0), 14.0, ink);
+            right -= 20.0;
+        }
+        if document.plate(id).is_some_and(|p| p.locked) {
+            Icon::Lock.paint(ui.painter(), pos2(right - 8.0, rect.bottom() - 10.0), 13.0, c.ink_3);
+            right -= 18.0;
+        }
+        let text =
+            Rect::from_min_max(pos2(rect.left() + 2.0, rect.bottom() - 21.0), pos2(right, rect.bottom()));
+        let builder =
+            egui::UiBuilder::new().max_rect(text).layout(egui::Layout::left_to_right(egui::Align::Center));
+        // A separate child, because a scope would move the cursor of the row back to the end of the name.
+        let (style, ink) = if active { (Type::Strong, c.ink) } else { (Type::Body, c.ink_2) };
+        rslicer_ui::truncated(&mut ui.new_child(builder), &name, style, ink);
+        if response.clicked() || response.secondary_clicked() {
+            self.workspace.set_plate(id);
+        }
+        if response.double_clicked() {
+            self.workspace
+                .requests
+                .push(crate::state::workspace::Request::Frame(self.workspace.plate_bounds(id)));
+        }
+        Popup::context_menu(&response).show(|ui| {
+            for command in
+                [Command::DuplicatePlate, Command::LockPlate, Command::Arrange, Command::DeletePlate]
+            {
+                menu_item(ui, &mut self.workspace, command);
+            }
+        });
+        response.on_hover_text(state);
+    }
+
+    fn objects(&mut self, ui: &mut Ui) {
+        region_title(ui, "Objects", |ui| {
+            let add = icon_button(ui, Icon::Plus, "Add object");
+            Popup::menu(&add).show(|ui| {
+                menu_item(ui, &mut self.workspace, Command::Import);
+                ui.separator();
+                for command in super::viewport::SHAPES {
+                    menu_item(ui, &mut self.workspace, command);
+                }
+            });
+            command_button(ui, &mut self.workspace, Command::Arrange);
+        });
+        let document = self.workspace.document().clone();
+        let plate = self.workspace.plate();
+        let mut asked = Vec::new();
+        let scroll = ScrollArea::vertical().id_salt("objects").auto_shrink([false, false]);
+        scroll.show(ui, |ui| {
+            let mut empty = true;
+            for object in document.objects.iter().filter(|o| o.copies.iter().any(|c| c.plate == plate)) {
+                empty = false;
+                self.object_rows(ui, object, plate, &mut asked);
+            }
+            if empty {
+                ui.add_space(4.0);
+                label_color(ui, "Nothing on this plate yet.", Type::Body, colors(ui).ink_3);
+            }
+            let rest = ui.available_rect_before_wrap();
+            if ui.interact(rest, region_id(), Sense::click()).clicked() {
+                self.workspace.run(Command::Deselect);
+            }
+        });
+        for ask in asked {
+            match ask {
+                Ask::Command(command) => self.workspace.run(command),
+                Ask::Rename(id, name) => self.left.renaming = Some((id, name, true)),
+                Ask::Filament(slot) => self.workspace.set_filament(slot),
+                Ask::Part(object, role, shape) => self.workspace.add_part(object, role, shape),
+                Ask::Plate(plate) => self.workspace.move_to_plate(plate),
+            }
+        }
+    }
+
+    fn object_rows(
+        &mut self,
+        ui: &mut Ui,
+        object: &std::sync::Arc<Object>,
+        plate: DocId,
+        asked: &mut Vec<Ask>,
+    ) {
+        let c = colors(ui);
+        let here: Vec<_> = object.copies.iter().filter(|x| x.plate == plate).collect();
+        let selected = here.iter().any(|x| self.workspace.selection.copies.contains(&x.id));
+        let nested = object.parts.len() > 1 || here.len() > 1;
+        let open = nested && !self.left.collapsed.contains(&object.id);
+        if let Some((id, name, focus)) = &mut self.left.renaming
+            && *id == object.id
+        {
+            let field = Id::unique(("rename", object.id));
+            let response = text_field(ui, field, "Name", name, "Name", ui.available_width());
+            if std::mem::take(focus) {
+                response.request_focus();
+            }
+            if response.lost_focus() {
+                let (id, name) = (*id, name.clone());
+                self.left.renaming = None;
+                if !ui.input(|i| i.key_pressed(egui::Key::Escape)) {
+                    self.workspace.rename_object(id, &name);
+                }
+            }
+            return;
+        }
+        let printable = here.iter().any(|x| x.printable);
+        let count = if here.len() > 1 { format!("{} copies", here.len()) } else { String::new() };
+        let detail = if printable { count } else { "Skipped".into() };
+        let several = self.workspace.document().filaments.len() > 1;
+        let overridden = !object.changes.is_empty() || object.parts.iter().any(|p| !p.changes.is_empty());
+        let icon_ink = if overridden { c.accent } else { c.ink_2 };
+        let row = TreeRow::new(Id::unique(("object", object.id)), &object.name)
+            .expanded(nested.then_some(open))
+            .selected(selected && self.workspace.selection.part.is_none())
+            .icon(if overridden { Icon::SlidersHorizontal } else { Icon::Box }, icon_ink)
+            .detail(&detail)
+            .muted(!printable)
+            .trailing(if several { 50.0 } else { 26.0 })
+            .show(ui);
+        row.buttons(ui, |ui| {
+            if several {
+                self.filament_dot(ui, object.filament);
+            }
+            let (icon, name) =
+                if printable { (Icon::Eye, "Skip this object") } else { (Icon::EyeOff, "Print this object") };
+            if icon_button(ui, icon, name).clicked() {
+                self.workspace.select(here.iter().map(|x| x.id), false);
+                asked.push(Ask::Command(Command::TogglePrintable));
+            }
+        });
+        if row.toggled && !self.left.collapsed.remove(&object.id) {
+            self.left.collapsed.insert(object.id);
+        }
+        let extend = ui.input(|i| i.modifiers.command || i.modifiers.shift);
+        let all: Vec<DocId> = here.iter().map(|x| x.id).collect();
+        if row.row.clicked() || row.row.secondary_clicked() && !selected {
+            self.workspace.select(all, extend);
+        }
+        if row.row.double_clicked() {
+            asked.push(Ask::Rename(object.id, object.name.clone()));
+        }
+        self.object_menu(ui, &row.row, object, asked);
+        if !open {
+            return;
+        }
+        if object.parts.len() > 1 {
+            for part in &object.parts {
+                let (icon, ink) = match part.role {
+                    PartRole::Solid => (Icon::Shapes, c.ink_3),
+                    PartRole::Negative => (Icon::SquareDashed, c.ink_3),
+                    PartRole::Modifier => (Icon::SlidersHorizontal, c.accent),
+                    PartRole::SupportBlocker => (Icon::Minus, c.danger),
+                    PartRole::SupportEnforcer => (Icon::Supports, c.success),
+                };
+                let role = if part.role == PartRole::Solid { "" } else { part.role.label() };
+                let row = TreeRow::new(Id::unique(("part", part.id)), &part.name)
+                    .depth(1)
+                    .selected(self.workspace.selection.part == Some(part.id))
+                    .icon(icon, ink)
+                    .detail(if part.name.starts_with(role) { "" } else { role })
+                    .show(ui);
+                if row.row.clicked() || row.row.secondary_clicked() {
+                    self.workspace.select_part(part.id);
+                }
+                Popup::context_menu(&row.row).show(|ui| {
+                    if menu_row(ui, Some(Icon::Trash2), "Delete part", "", true) {
+                        asked.push(Ask::Command(Command::Delete));
+                    }
+                });
+            }
+        }
+        if here.len() > 1 {
+            for (i, copy) in here.iter().enumerate() {
+                let chosen = self.workspace.selection.copies.contains(&copy.id);
+                let row = TreeRow::new(Id::unique(("copy", copy.id)), &format!("Copy {}", i + 1))
+                    .depth(1)
+                    .selected(chosen && self.workspace.selection.part.is_none())
+                    .detail(if copy.printable { "" } else { "Skipped" })
+                    .muted(!copy.printable)
+                    .show(ui);
+                if row.row.clicked() || row.row.secondary_clicked() && !chosen {
+                    self.workspace.select([copy.id], extend);
+                }
+                self.object_menu(ui, &row.row, object, asked);
+            }
+        }
+    }
+
+    fn object_menu(&mut self, _ui: &Ui, response: &egui::Response, object: &Object, asked: &mut Vec<Ask>) {
+        Popup::context_menu(response).show(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            if menu_row(ui, Some(Icon::Pencil), "Rename", "", true) {
+                asked.push(Ask::Rename(object.id, object.name.clone()));
+            }
+            for command in [Command::Duplicate, Command::MakeIndependent, Command::Split, Command::Merge] {
+                if self.workspace.can(command) {
+                    menu_item(ui, &mut self.workspace, command);
+                }
+            }
+            ui.separator();
+            for role in &PartRole::ALL[1..] {
+                ui.menu_button(format!("Add {}", role.label().to_lowercase()), |ui| {
+                    for shape in Shape::ALL {
+                        if menu_row(ui, None, shape.label(), "", true) {
+                            asked.push(Ask::Part(object.id, *role, shape));
+                        }
+                    }
+                });
+            }
+            ui.separator();
+            let document = self.workspace.document().clone();
+            if document.filaments.len() > 1 {
+                ui.menu_button("Filament", |ui| {
+                    for (slot, filament) in document.filaments.iter().enumerate() {
+                        if menu_row(ui, None, &format!("{}  {}", slot + 1, filament.preset), "", true) {
+                            asked.push(Ask::Filament(slot));
+                        }
+                    }
+                });
+            }
+            if document.plates.len() > 1 {
+                ui.menu_button("Move to", |ui| {
+                    for plate in document.plates.iter().filter(|p| p.id != self.workspace.plate()) {
+                        if menu_row(ui, None, &document.plate_name(plate.id), "", true) {
+                            asked.push(Ask::Plate(plate.id));
+                        }
+                    }
+                });
+            }
+            menu_item(ui, &mut self.workspace, Command::Delete);
+        });
+    }
+
+    fn filament_dot(&self, ui: &mut Ui, slot: usize) {
+        let document = self.workspace.document();
+        let color = rgb(document.filaments.get(slot).map_or([128; 3], |f| f.color));
+        let (rect, response) = ui.allocate_exact_size(vec2(20.0, 24.0), Sense::hover());
+        let dot = Rect::from_center_size(rect.center(), vec2(17.0, 17.0));
+        ui.painter().rect(dot, RADIUS, color, Stroke::new(1.0, colors(ui).outline), StrokeKind::Inside);
+        let text = (slot + 1).to_string();
+        ui.painter().text(
+            dot.center(),
+            egui::Align2::CENTER_CENTER,
+            text,
+            Type::Small.font(),
+            readable_on(color),
+        );
+        response.on_hover_text(format!("Filament {}", slot + 1));
+    }
+
+    fn legend(&mut self, ui: &mut Ui) {
+        let plate = self.workspace.plate();
+        let Some(sliced) = self.workspace.result(plate).map(|r| r.sliced.clone()) else { return };
+        region_title(ui, "Toolpaths", |ui| {
+            if self.viewport.visibility != Default::default()
+                && icon_button(ui, Icon::RotateCcw, "Show the default lines").clicked()
+            {
+                self.viewport.visibility = Default::default();
+            }
+        });
+        let items: Vec<SelectItem> = ColorMode::ALL.iter().map(|m| SelectItem::new(m.label().0)).collect();
+        let current = ColorMode::ALL.iter().position(|m| *m == self.viewport.color_mode);
+        ui.horizontal(|ui| {
+            label(ui, "Colour by", Type::Body);
+            ui.add_space(6.0);
+            let select =
+                Select::new("Colour toolpaths by", Id::unique("color-mode")).width(ui.available_width());
+            if let (_, Some(picked)) = select.show(ui, &items, current) {
+                self.viewport.color_mode = ColorMode::ALL[picked];
+            }
+        });
+        ui.add_space(6.0);
+        if !self.viewport.color_mode.is_categorical() {
+            self.ramp_legend(ui);
+            ui.add_space(6.0);
+        }
+        let path = &sliced.toolpath;
+        let total: f32 = Feature::ALL.iter().map(|f| path.usage(*f).seconds).sum::<f32>().max(0.01);
+        let palette = self.workspace.prefs.feature_palette();
+        let colored = self.viewport.color_mode == ColorMode::Feature;
+        ScrollArea::vertical().id_salt("legend").auto_shrink([false, false]).show(ui, |ui| {
+            if self.viewport.color_mode == ColorMode::Filament {
+                self.filament_legend(ui, &sliced.filaments);
+                ui.add_space(6.0);
+            }
+            for feature in Feature::ALL {
+                let usage = path.usage(feature);
+                if usage.volume <= 0.0 {
+                    continue;
+                }
+                let on = self.viewport.visibility.feature(feature);
+                let color = colored.then(|| rgb(palette.color(feature)));
+                let detail = duration(usage.seconds);
+                let share = format!("{:.0}%", usage.seconds / total * 100.0);
+                let response = legend_row(ui, color, feature.label(), &detail, &share, on);
+                if response.clicked() {
+                    // Alt picks one line type and hides the rest.
+                    if ui.input(|i| i.modifiers.alt) {
+                        self.viewport.visibility = rslicer_render::Visibility::only(feature);
+                    } else {
+                        self.viewport.visibility.set_feature(feature, !on);
+                    }
+                }
+                response.on_hover_text("Click to show or hide. Alt-click shows only this.");
+            }
+            ui.add_space(4.0);
+            hairline(ui);
+            ui.add_space(4.0);
+            for kind in Kind::ALL.into_iter().skip(1).filter(|k| path.has_kind(*k)) {
+                let on = self.viewport.visibility.kind(kind);
+                let detail =
+                    if kind == Kind::Travel { duration(path.travel_seconds()) } else { String::new() };
+                let color = Some(rgb(super::viewport::kind_color(kind)));
+                if legend_row(ui, color, kind.label(), &detail, "", on).clicked() {
+                    self.viewport.visibility.set_kind(kind, !on);
+                }
+            }
+        });
+    }
+
+    fn filament_legend(&mut self, ui: &mut Ui, used: &[crate::engine::FilamentUse]) {
+        for used in used {
+            ui.horizontal(|ui| {
+                self.filament_dot(ui, used.slot);
+                let name = self.workspace.document().filaments.get(used.slot).map(|f| f.preset.clone());
+                ui.add_space(4.0);
+                label(ui, &name.unwrap_or_default(), Type::Body);
+                ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                    label(ui, &format!("{:.1} g", used.grams), Type::ValueSmall);
+                });
+            });
+        }
+    }
+
+    fn ramp_legend(&mut self, ui: &mut Ui) {
+        let c = colors(ui);
+        let Some(range) = self.viewport.value_range() else { return };
+        let (_, unit) = self.viewport.color_mode.label();
+        let ramp = self.workspace.prefs.ramp();
+        let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 14.0), Sense::hover());
+        let steps = 48;
+        for i in 0..steps {
+            let x = |i: usize| rect.left() + rect.width() * i as f32 / steps as f32;
+            let cell = Rect::from_min_max(pos2(x(i), rect.top()), pos2(x(i + 1) + 0.5, rect.bottom()));
+            ui.painter().rect_filled(cell, 0.0, rgb(ramp.color(i as f32 / (steps - 1) as f32)));
+        }
+        ui.painter().rect_stroke(rect, 0.0, Stroke::new(1.0, c.outline), StrokeKind::Inside);
+        response.widget_info(|| {
+            WidgetInfo::labeled(
+                egui::Role::Image,
+                true,
+                format!("From {:.2} to {:.2} {unit}", range.min, range.max),
+            )
+        });
+        let decimals = if range.max - range.min < 5.0 { 2 } else { 0 };
+        ui.add_space(3.0);
+        ui.horizontal(|ui| {
+            label(ui, &format!("{:.*}", decimals, range.min), Type::ValueSmall);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                label(ui, &format!("{:.*} {unit}", decimals, range.max), Type::ValueSmall);
+            });
+        });
+    }
+}
+
+/// A line of the legend that shows or hides something. Hidden ones lose their colour, not their place.
+fn legend_row(
+    ui: &mut Ui,
+    color: Option<egui::Color32>,
+    text: &str,
+    detail: &str,
+    share: &str,
+    on: bool,
+) -> egui::Response {
+    let c = colors(ui);
+    let (_, rect) = ui.allocate_space(vec2(ui.available_width(), 24.0));
+    let response = ui.interact(rect, Id::unique(("legend", text)), Sense::click());
+    response.widget_info(|| WidgetInfo::selected(egui::Role::CheckBox, true, on, text));
+    if response.hovered() {
+        ui.painter().rect_filled(rect, RADIUS, c.hover);
+    }
+    let y = rect.center().y;
+    let mark = Rect::from_center_size(pos2(rect.left() + 11.0, y), vec2(12.0, 12.0));
+    match color {
+        Some(color) if on => {
+            ui.painter().rect(mark, 2.0, color, Stroke::new(1.0, c.outline), StrokeKind::Inside);
+        }
+        _ => {
+            ui.painter().rect_stroke(mark, 2.0, Stroke::new(1.0, c.outline), StrokeKind::Inside);
+            if on {
+                Icon::Check.paint(ui.painter(), mark.center(), 11.0, c.ink);
+            }
+        }
+    }
+    let ink = if on { c.ink } else { c.ink_3 };
+    let painter = ui.painter();
+    let share = painter.text(
+        pos2(rect.right() - 4.0, y),
+        egui::Align2::RIGHT_CENTER,
+        share,
+        Type::ValueSmall.font(),
+        c.ink_3,
+    );
+    let detail_right = if share.width() > 0.0 { rect.right() - 40.0 } else { rect.right() - 4.0 };
+    let detail = painter.text(
+        pos2(detail_right, y),
+        egui::Align2::RIGHT_CENTER,
+        detail,
+        Type::ValueSmall.font(),
+        if on { c.ink_2 } else { c.ink_3 },
+    );
+    let room = Rect::from_min_max(rect.min, pos2(detail.left() - 4.0, rect.bottom()));
+    painter.with_clip_rect(room).text(
+        pos2(rect.left() + 26.0, y),
+        egui::Align2::LEFT_CENTER,
+        text,
+        Type::Body.font(),
+        ink,
+    );
+    focus_ring(ui, &response, rect);
+    response
+}

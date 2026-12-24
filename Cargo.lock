@@ -4136,6 +4136,8 @@ dependencies = [
  "glam",
  "image",
  "muda",
+ "objc2-app-kit 0.3.2",
+ "pollster",
  "rayon",
  "rfd",
  "rslicer-render",
@@ -4153,12 +4155,10 @@ name = "rslicer-arrange"
 version = "0.1.0"
 dependencies = [
  "rayon",
- "rslicer-compat",
- "rslicer-config",
  "rslicer-geometry",
  "rslicer-mesh",
- "rslicer-model",
- "tracing",
+ "rustc-hash 2.1.5",
+ "thiserror 2.0.24",
 ]
 
 [[package]]
@@ -4235,16 +4235,11 @@ name = "rslicer-engine"
 version = "0.1.0"
 dependencies = [
  "rayon",
- "rslicer-compat",
  "rslicer-config",
- "rslicer-fill",
- "rslicer-gcode",
  "rslicer-geometry",
  "rslicer-mesh",
- "rslicer-model",
  "rslicer-print",
- "rslicer-support",
- "rslicer-walls",
+ "rslicer-voronoi",
  "thiserror 2.0.24",
  "tracing",
 ]
@@ -4253,13 +4248,12 @@ dependencies = [
 name = "rslicer-fill"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "rayon",
  "rslicer-compat",
  "rslicer-config",
  "rslicer-geometry",
- "rslicer-mesh",
  "rslicer-print",
- "rslicer-walls",
  "tracing",
 ]
 
@@ -4350,14 +4344,17 @@ dependencies = [
  "brotli",
  "brotli-decompressor",
  "color_quant",
+ "md-5 0.11.0",
  "png",
  "rslicer-compat",
  "rslicer-config",
  "serde",
  "serde_json",
+ "tempfile",
  "thiserror 2.0.24",
  "tracing",
  "uuid",
+ "zip",
 ]
 
 [[package]]
@@ -4399,6 +4396,7 @@ dependencies = [
 name = "rslicer-support"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "rayon",
  "rslicer-compat",
  "rslicer-config",

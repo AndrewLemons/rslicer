@@ -28,7 +28,7 @@ fn stl(bytes: &[u8]) -> Result<Mesh, &'static str> {
     match count {
         // Binary files may start with "solid" too, so their length decides.
         Some(count) if count > 0 && bytes.len() >= count.saturating_mul(50).saturating_add(84) => {
-            for facet in bytes[84..].chunks_exact(50).take(count) {
+            for facet in bytes[84..].as_chunks::<50>().0.iter().take(count) {
                 let f =
                     |at: usize| f32::from_le_bytes([facet[at], facet[at + 1], facet[at + 2], facet[at + 3]]);
                 soup.triangle([12, 24, 36].map(|at| [f(at), f(at + 4), f(at + 8)]));

@@ -41,9 +41,10 @@ impl MockGcode {
         match m.kind {
             Kind::Extrude => {
                 let from = if at == 0 { m.to } else { self.path.position(at - 1).unwrap_or(m.to) };
-                let area = (m.width - m.height).max(0.0) * m.height + 0.7854 * m.height * m.height;
+                let area = (m.width - m.height).max(0.0) * m.height
+                    + std::f32::consts::FRAC_PI_4 * m.height * m.height;
                 let filament = from.distance(m.to) * area / 2.405;
-                format!("G1 X{x:.3} Y{y:.3} E{filament:.5} F{feed:.0} ; {}", m.feature.label())
+                format!("G1 X{x:.3} Y{y:.3} E{filament:.5} F{feed:.0}")
             }
             Kind::Travel | Kind::Wipe => format!("G0 X{x:.3} Y{y:.3} Z{z:.2} F{feed:.0}"),
             Kind::Retract => "G1 E-0.8 F1800 ; retract".into(),

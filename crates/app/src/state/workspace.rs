@@ -21,6 +21,7 @@ use crate::engine::{
     Preset, PrinterModel, Problem, Scope, Severity, Shape, SliceRequest, Sliced, Values,
 };
 use crate::jobs::{JobKey, Jobs};
+use crate::printers::{PrintJob, PrinterApi, SendError};
 
 /// Plates stand in rows of this many, so adding one never moves the others.
 const COLUMNS: usize = 3;
@@ -129,6 +130,7 @@ enum Done {
     Sliced(Id, u64, Result<Sliced, EngineError>),
     Arranged(Id, Result<Vec<(Id, Transform)>, EngineError>),
     Oriented(Result<Vec<(Id, Quat)>, EngineError>),
+    Sent(String, bool, Result<(), SendError>),
 }
 
 pub struct Workspace {
@@ -302,6 +304,11 @@ impl Workspace {
 
     pub fn result(&self, plate: Id) -> Option<&Outcome> {
         self.results.get(&plate)
+    }
+
+    /// See [`Document::fingerprint`]; current as of the last [`Workspace::tick`] or edit.
+    pub fn fingerprint(&self, plate: Id) -> u64 {
+        self.fingerprints.1.get(&plate).copied().unwrap_or_default()
     }
 
     /// The document changed since the plate was sliced.
@@ -487,6 +494,12 @@ impl Workspace {
                     }
                 });
             }
+            Done::Sent(printer, started, Ok(())) => {
+                let text = if started { "Printing on" } else { "Sent to" };
+                self.note(NoteKind::Success, format!("{text} {printer}"), None);
+            }
+            Done::Sent(_, _, Err(SendError::Cancelled(_))) => {}
+            Done::Sent(_, _, Err(error)) => self.fail(error.to_string()),
             Done::Imported(Err(e), _)
             | Done::Loaded(_, Err(e))
             | Done::Saved(_, _, Err(e))
@@ -1091,6 +1104,14 @@ impl Workspace {
                 }
             });
             Done::Exported(path, result)
+        });
+    }
+
+    pub fn send(&mut self, printers: Arc<dyn PrinterApi>, name: String, job: PrintJob) {
+        self.jobs.start(JobKey::Independent, format!("Sending to {name}"), move |ctx| {
+            let start = job.start;
+            let result = printers.send(job, ctx);
+            Done::Sent(name, start, result)
         });
     }
 

@@ -20,6 +20,7 @@ pub use mesh::Mesh;
 pub use settings::{Catalogue, Level, Scope, Setting, ValueKind, Values};
 
 pub use crate::jobs::{Cancelled, JobCtx};
+pub use crate::state::document::PartRole;
 use crate::state::document::{Document, Id, Object, Transform};
 
 #[derive(Debug, thiserror::Error)]

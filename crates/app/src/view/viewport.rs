@@ -1,0 +1,1375 @@
+//! The plate: models, toolpaths and the tools that float over them.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use egui::{
+    Align, Align2, Id, Key, Layout, PointerButton, Popup, Pos2, Rect, ScrollArea, Sense, Stroke, StrokeKind,
+    Ui, pos2, vec2,
+};
+use egui_wgpu::RenderState;
+use glam::{Mat4, UVec2, Vec2, Vec3};
+use rslicer_render::{
+    Aabb, Backdrop, Bed, Camera, ColorMode, Feature, Gizmo, GizmoDrag, GizmoMode, GizmoStyle, Instance, Kind,
+    Ray, Scene, SectionPlane, Target, ToolpathView, ValueRange, View, Viewport, Visibility, navigator,
+};
+use rslicer_ui::theme::{Type, colors, reduced_motion};
+use rslicer_ui::{
+    Button, Icon, Mark, NumberField, badge, empty_state, icon_button, icon_toggle, label, label_color,
+    layer_rule, move_scrubber, progress_bar, segmented, switch,
+};
+
+use super::gpu::{MeshCache, PathCache};
+use super::{Shell, bytes, duration, floating, keys_text, menu_item, menu_row};
+use crate::state::command::Command;
+use crate::state::document::{Id as DocId, LayerEvent, LayerEventKind, PartRole, Transform};
+use crate::state::workspace::{Tool, Workspace};
+
+pub const SHAPES: [Command; 6] = [
+    Command::AddCube,
+    Command::AddCylinder,
+    Command::AddSphere,
+    Command::AddCone,
+    Command::AddTorus,
+    Command::AddDisc,
+];
+
+/// Triangles are shown solid down to this opacity.
+const SKIPPED: f32 = 0.35;
+/// Screen distance at which measuring snaps to a corner.
+const SNAP: f32 = 10.0;
+
+pub struct ViewportPanel {
+    render: RenderState,
+    view: Viewport,
+    meshes: MeshCache,
+    paths: PathCache,
+    thumbnails: HashMap<DocId, Thumbnail>,
+    rect: Rect,
+    /// Framed as soon as the size of the viewport is known.
+    pending_frame: Option<Aabb>,
+    pub visibility: Visibility,
+    pub color_mode: ColorMode,
+    pub overhangs: bool,
+    pub gcode: bool,
+    section: Option<Section>,
+    layers: Layers,
+    /// Selected copies as they were when a drag began, and its pivot.
+    drag: Option<Drag>,
+    drags: u64,
+    lasso: Option<Pos2>,
+    measured: Vec<Vec3>,
+    uniform: bool,
+}
+
+struct Thumbnail {
+    key: (u64, bool),
+    target: Target,
+    texture: egui::TextureId,
+}
+
+struct Drag {
+    from: Vec<(DocId, Transform)>,
+    center: Vec3,
+    /// Where the pointer took hold, for dragging the object itself.
+    grip: Option<Vec3>,
+    tag: u64,
+}
+
+#[derive(Clone, Copy, PartialEq)]
+struct Section {
+    axis: usize,
+    /// 0 to 1 along the plate.
+    at: f32,
+    flipped: bool,
+}
+
+/// Which layers and moves are shown.
+#[derive(Default)]
+struct Layers {
+    /// The toolpath this applies to, by address.
+    of: usize,
+    range: [usize; 2],
+    /// Moves of the top layer; all of them if `None`.
+    moves: Option<usize>,
+    playing: bool,
+    focus_top: bool,
+}
+
+pub fn region_id() -> Id {
+    Id::unique("viewport")
+}
+
+pub fn kind_color(kind: Kind) -> [u8; 3] {
+    match kind {
+        Kind::Travel => [0x4E, 0x79, 0xA7],
+        Kind::Wipe => [0xE3, 0xB5, 0x2C],
+        Kind::Retract => [0xC9, 0x3C, 0x8E],
+        Kind::Unretract => [0x2E, 0x9E, 0x7B],
+        Kind::Seam => [0xE6, 0xE6, 0xE6],
+        Kind::ToolChange => [0xD9, 0x5B, 0x2B],
+        Kind::ColorChange => [0x9C, 0x5B, 0x8E],
+        Kind::Pause => [0xB3, 0x26, 0x1E],
+        Kind::Extrude | Kind::CustomGcode => [0x80, 0x80, 0x80],
+    }
+}
+
+impl ViewportPanel {
+    pub fn new(render: RenderState, workspace: &Workspace) -> Self {
+        let mut view = Viewport::default();
+        view.camera.orthographic = workspace.prefs.orthographic;
+        Self {
+            render,
+            view,
+            meshes: MeshCache::default(),
+            paths: PathCache::default(),
+            thumbnails: HashMap::new(),
+            rect: Rect::NOTHING,
+            pending_frame: Some(workspace.plate_bounds(workspace.plate())),
+            visibility: Visibility::default(),
+            color_mode: ColorMode::default(),
+            overhangs: false,
+            gcode: false,
+            section: None,
+            layers: Layers::default(),
+            drag: None,
+            drags: 0,
+            lasso: None,
+            measured: Vec::new(),
+            uniform: true,
+        }
+    }
+
+    /// Compiles shaders in the background.
+    pub fn warm_up(&mut self, ctx: &egui::Context) {
+        self.view.warm_up(&self.render.device, ctx);
+    }
+
+    pub fn frame(&mut self, bounds: &Aabb) {
+        self.pending_frame = Some(*bounds);
+    }
+
+    pub fn look(&mut self, view: View) {
+        let mut to = self.view.camera;
+        to.look(view);
+        self.view.motion.fly(&mut self.view.camera, to, true);
+    }
+
+    pub fn toggle_section(&mut self) {
+        self.section = match self.section {
+            Some(_) => None,
+            None => Some(Section { axis: 1, at: 0.5, flipped: true }),
+        };
+    }
+
+    pub fn is_settled(&mut self) -> bool {
+        self.view.is_ready() && self.meshes.is_settled() && self.paths.is_settled()
+    }
+
+    /// Turns the camera, for measuring.
+    pub fn orbit(&mut self, by: f32) {
+        self.view.camera.orbit(Vec2::new(by, 0.0));
+    }
+
+    pub fn redraws(&self) -> u64 {
+        self.view.redraws()
+    }
+
+    /// Bytes held on the GPU: viewport textures, thumbnails, meshes, toolpaths.
+    pub fn gpu_memory(&mut self) -> u64 {
+        self.view.memory()
+            + self.thumbnails.values().map(|t| t.target.memory()).sum::<u64>()
+            + self.meshes.memory()
+            + self.paths.memory()
+    }
+
+    pub fn value_range(&self) -> Option<ValueRange> {
+        self.paths.shown().map(|p| p.range())
+    }
+
+    pub fn show_layers(&mut self, range: [usize; 2]) {
+        self.layers.range = range;
+        self.layers.moves = None;
+    }
+
+    /// The point of the plate under a screen position.
+    pub fn plate_point(&self, at: Pos2) -> Option<Vec2> {
+        self.rect
+            .contains(at)
+            .then(|| self.view.ray(self.rect, at).plane(Vec3::ZERO, Vec3::Z))
+            .flatten()
+            .map(|p| p.truncate())
+    }
+
+    fn backdrop(&self, ui: &Ui) -> Backdrop {
+        let c = colors(ui);
+        let dark = ui.visuals().dark_mode;
+        Backdrop {
+            top: bytes(c.scene[0]),
+            bottom: bytes(c.scene[1]),
+            bed: bytes(if dark { c.raised } else { c.panel }),
+            grid: bytes(if dark { c.outline } else { c.ink_3 }),
+            accent: bytes(c.accent),
+        }
+    }
+
+    fn instances(&mut self, ctx: &egui::Context, w: &Workspace, plate: DocId, dark: bool) -> Vec<Instance> {
+        let document = w.document();
+        let origin = Mat4::from_translation(w.plate_origin(plate).extend(0.0));
+        let mut result = Vec::new();
+        for (object, copy) in document.on_plate(plate) {
+            let matrix = origin * copy.transform.matrix();
+            let selected = w.selection.copies.contains(&copy.id);
+            for part in &object.parts {
+                let Some(mesh) = self.meshes.get(&self.render.device, ctx, &part.mesh) else { continue };
+                let slot = part.filament.unwrap_or(object.filament);
+                let filament = document.filaments.get(slot).map_or([200; 3], |f| f.color);
+                let (color, opacity) = match part.role {
+                    PartRole::Solid => (filament, if copy.printable { 1.0 } else { SKIPPED }),
+                    PartRole::Negative => ([120, 128, 126], 0.35),
+                    PartRole::Modifier => (if dark { [0x9D, 0xB2, 0xFF] } else { [0x23, 0x49, 0xC6] }, 0.35),
+                    PartRole::SupportBlocker => ([0xC9, 0x3C, 0x34], 0.4),
+                    PartRole::SupportEnforcer => ([0x2E, 0x9E, 0x7B], 0.4),
+                };
+                result.push(Instance {
+                    mesh,
+                    matrix: matrix * part.matrix,
+                    color,
+                    opacity,
+                    selected: match w.selection.part {
+                        Some(id) => id == part.id,
+                        None => selected,
+                    },
+                    overhang_angle: (self.overhangs && part.role == PartRole::Solid).then(|| {
+                        let angle =
+                            w.number(crate::engine::Scope::Print, 0, "support_threshold_angle") as f32;
+                        90.0 - if angle > 0.0 { angle } else { 30.0 }
+                    }),
+                });
+            }
+        }
+        result
+    }
+
+    /// A small picture of a plate, redrawn when its content changed and the pointer is at rest.
+    pub fn thumbnail(&mut self, ui: &Ui, w: &Workspace, plate: DocId) -> Option<egui::TextureId> {
+        let dark = ui.visuals().dark_mode;
+        let key = (w.fingerprint(plate), dark);
+        let known = self.thumbnails.get(&plate).map(|t| (t.key, t.texture));
+        if let Some((k, texture)) = known
+            && (k == key || ui.input(|i| i.pointer.any_down()))
+        {
+            return Some(texture);
+        }
+        if !self.view.is_ready() {
+            return known.map(|(_, texture)| texture);
+        }
+        let parts: usize = w.document().on_plate(plate).map(|(o, _)| o.parts.len()).sum();
+        let mut instances = self.instances(ui.ctx(), w, plate, dark);
+        if instances.len() < parts {
+            return known.map(|(_, texture)| texture);
+        }
+        instances.iter_mut().for_each(|i| (i.selected, i.overhang_angle) = (false, None));
+        let renderer = self.view.renderer(&self.render.device).clone();
+        let thumbnail = self.thumbnails.entry(plate).or_insert_with(|| {
+            let target = renderer.target(&self.render.device, UVec2::new(240, 140));
+            let mut egui = self.render.renderer.write();
+            let texture =
+                egui.register_native_texture(&self.render.device, target.view(), wgpu::FilterMode::Linear);
+            Thumbnail { key, target, texture }
+        });
+        thumbnail.key = key;
+        let backdrop = {
+            let c = colors(ui);
+            Backdrop {
+                top: bytes(c.scene[0]),
+                bottom: bytes(c.scene[1]),
+                bed: bytes(c.raised),
+                grid: bytes(c.outline),
+                accent: bytes(c.outline),
+            }
+        };
+        let bounds = w.plate_bounds(plate);
+        let scene = Scene { beds: vec![bed(w, plate, false)], instances, ..Scene::empty(backdrop) };
+        let mut camera = Camera::default();
+        camera.fit(&bounds, 240.0 / 140.0);
+        renderer.render(&self.render.device, &self.render.queue, &scene, &camera, &thumbnail.target, 1.0);
+        Some(thumbnail.texture)
+    }
+
+    fn forget_thumbnails(&mut self, w: &Workspace) {
+        let gone: Vec<DocId> =
+            self.thumbnails.keys().copied().filter(|id| w.document().plate(*id).is_none()).collect();
+        for id in gone {
+            if let Some(thumbnail) = self.thumbnails.remove(&id) {
+                self.render.renderer.write().free_texture(&thumbnail.texture);
+            }
+        }
+    }
+}
+
+fn bed(w: &Workspace, plate: DocId, active: bool) -> Bed {
+    let size = w.bed().truncate();
+    Bed {
+        origin: w.plate_origin(plate),
+        size,
+        round: w.printer().is_some_and(|p| p.round),
+        active,
+        excluded: None,
+    }
+}
+
+/// The copy, part and world position under a ray.
+struct Pick {
+    copy: DocId,
+    at: Vec3,
+    normal: Vec3,
+    corners: [Vec3; 3],
+}
+
+fn pick(w: &Workspace, ray: &Ray) -> Option<Pick> {
+    let mut best: Option<(f32, Pick)> = None;
+    for (object, copy) in w.document().copies() {
+        if ray.enters(&w.world_bounds(copy)).is_none() {
+            continue;
+        }
+        let place = Mat4::from_translation(w.plate_origin(copy.plate).extend(0.0)) * copy.transform.matrix();
+        for part in object.parts.iter().filter(|p| p.role == PartRole::Solid) {
+            let matrix = place * part.matrix;
+            let inverse = matrix.inverse();
+            // Not normalised, so distances mean the same for every part.
+            let local = Ray {
+                origin: inverse.transform_point3(ray.origin),
+                direction: inverse.transform_vector3(ray.direction),
+            };
+            if let Some(hit) = part.mesh.cast(&local)
+                && best.as_ref().is_none_or(|(t, _)| hit.t < *t)
+            {
+                let corners = part.mesh.corners(hit.triangle as usize).map(|v| matrix.transform_point3(v));
+                let normal =
+                    (corners[1] - corners[0]).cross(corners[2] - corners[0]) * matrix.determinant().signum();
+                best = Some((hit.t, Pick { copy: copy.id, at: ray.at(hit.t), normal, corners }));
+            }
+        }
+    }
+    best.map(|(_, pick)| pick)
+}
+
+impl Shell {
+    pub(super) fn viewport_panel(&mut self, ui: &mut Ui) {
+        let rect = ui.max_rect();
+        self.viewport.rect = rect;
+        self.viewport.view.navigation = self.workspace.prefs.navigation();
+        self.viewport.view.camera.orthographic = self.workspace.prefs.orthographic;
+        if let Some(bounds) = self.viewport.pending_frame.take() {
+            let view = &mut self.viewport.view;
+            let mut to = view.camera;
+            to.fit(&bounds, rect.width() / rect.height().max(1.0));
+            let animate = view.redraws() > 0 && !reduced_motion(ui.ctx());
+            view.motion.fly(&mut view.camera, to, animate);
+        }
+        let plate = self.workspace.plate();
+        self.follow_result(plate);
+        let toolpaths = self.workspace.show_toolpaths && self.workspace.result(plate).is_some();
+
+        let shift = ui.input(|i| i.modifiers.shift);
+        let orbit = self.viewport.drag.is_none() && self.viewport.lasso.is_none() && (!shift || toolpaths);
+        let response = self.viewport.view.interact(ui, region_id(), rect, orbit);
+        response.widget_info(|| {
+            let count = self.workspace.document().on_plate(plate).count();
+            let text = crate::state::workspace::counted(count, "object");
+            egui::WidgetInfo::labeled(egui::Role::Image, true, format!("Plate with {text}"))
+        });
+        if !toolpaths {
+            self.point(ui, &response);
+        }
+        if !Self::is_typing(ui) {
+            self.arrow_keys(ui, toolpaths);
+        }
+
+        let scene = self.scene(ui, toolpaths);
+        self.viewport.view.paint(ui, rect, &self.viewport.render, scene);
+        self.viewport.meshes.sweep();
+        self.viewport.forget_thumbnails(&self.workspace);
+
+        if !toolpaths {
+            self.gizmo(ui, rect);
+            self.measure_overlay(ui, rect);
+        }
+        rslicer_ui::theme::focus_ring(ui, &response, rect.shrink(2.0));
+
+        self.overlay(ui, rect, toolpaths);
+        if !toolpaths {
+            self.context_menu(&response);
+        }
+    }
+
+    fn is_typing(ui: &Ui) -> bool {
+        ui.ctx().text_edit_focused()
+    }
+
+    /// Shows a new result from its last layer.
+    fn follow_result(&mut self, plate: DocId) {
+        let Some(sliced) = self.workspace.result(plate).map(|r| &r.sliced) else {
+            self.viewport.layers.of = 0;
+            return;
+        };
+        let of = Arc::as_ptr(&sliced.toolpath) as usize;
+        let layers = &mut self.viewport.layers;
+        if layers.of != of {
+            let last = sliced.toolpath.layers().len().saturating_sub(1);
+            // Slicing again keeps the place if there still is one.
+            let keep = layers.of != 0 && layers.range[1] < last && layers.range != [0, last];
+            *layers = Layers {
+                of,
+                range: if keep { layers.range } else { [0, last] },
+                focus_top: layers.focus_top,
+                ..Layers::default()
+            };
+        }
+    }
+
+    fn scene(&mut self, ui: &Ui, toolpaths: bool) -> Scene {
+        let w = &self.workspace;
+        let active = w.plate();
+        let document = w.document().clone();
+        let dark = ui.visuals().dark_mode;
+        let mut scene = Scene::empty(self.viewport.backdrop(ui));
+        for plate in &document.plates {
+            if toolpaths && plate.id != active {
+                continue;
+            }
+            scene.beds.push(bed(w, plate.id, plate.id == active));
+            if !toolpaths {
+                scene.instances.extend(self.viewport.instances(ui.ctx(), w, plate.id, dark));
+            }
+        }
+        if toolpaths && let Some(sliced) = w.result(active).map(|r| r.sliced.clone()) {
+            let mode = self.viewport.color_mode;
+            let device = &self.viewport.render.device;
+            if let Some(path) = self.viewport.paths.get(device, ui.ctx(), &sliced.toolpath, mode) {
+                let layers = &self.viewport.layers;
+                let moves = sliced.toolpath.layer_moves(layers.range[1]).len();
+                scene.toolpaths.push(ToolpathView {
+                    path,
+                    offset: w.plate_origin(active).extend(0.0),
+                    layers: layers.range,
+                    moves: layers.moves.unwrap_or(moves),
+                    visibility: self.viewport.visibility,
+                    palette: Arc::new(palette(w, mode)),
+                    focus_top: layers.focus_top,
+                    fade: if w.is_stale(active) { 0.55 } else { 0.0 },
+                });
+            }
+        }
+        if let Some(section) = self.viewport.section {
+            let bounds = w.plate_bounds(active);
+            let size = w.bed();
+            let mut normal = Vec3::ZERO;
+            normal[section.axis] = if section.flipped { -1.0 } else { 1.0 };
+            let span = [size.x, size.y, self.content_height(toolpaths)];
+            let mut point = bounds.min;
+            point[section.axis] += span[section.axis] * section.at;
+            scene.section = Some(SectionPlane { point, normal });
+        }
+        scene
+    }
+
+    fn content_height(&self, toolpaths: bool) -> f32 {
+        let plate = self.workspace.plate();
+        if toolpaths && let Some(result) = self.workspace.result(plate) {
+            return result.sliced.toolpath.bounds().max.z.max(1.0);
+        }
+        let copies =
+            self.workspace.document().on_plate(plate).map(|(_, c)| self.workspace.world_bounds(c).max.z);
+        copies.fold(1.0, f32::max)
+    }
+
+    /// Selecting, dragging objects, the lasso, and tools that work by clicking.
+    fn point(&mut self, ui: &mut Ui, response: &egui::Response) {
+        let rect = self.viewport.rect;
+        let Some(pointer) = ui.input(|i| i.pointer.interact_pos()) else { return };
+        let (shift, command) = ui.input(|i| (i.modifiers.shift, i.modifiers.command));
+        if response.drag_started_by(PointerButton::Primary) {
+            let origin = ui.input(|i| i.pointer.press_origin()).unwrap_or(pointer);
+            let ray = self.viewport.view.ray(rect, origin);
+            let hit = pick(&self.workspace, &ray);
+            if shift {
+                self.viewport.lasso = Some(origin);
+            } else if let Some(hit) = hit.filter(|_| matches!(self.workspace.tool, Tool::Select | Tool::Move))
+            {
+                if !self.workspace.selection.copies.contains(&hit.copy) {
+                    self.workspace.select([hit.copy], command);
+                }
+                self.viewport.view.motion.cancel();
+                self.begin_drag(Some(hit.at));
+            }
+        }
+        if response.dragged_by(PointerButton::Primary)
+            && let Some(drag) = &self.viewport.drag
+            && let Some(grip) = drag.grip
+            && let Some(to) = self.viewport.view.ray(rect, pointer).plane(grip, Vec3::Z)
+        {
+            let by = (to - grip) * Vec3::new(1.0, 1.0, 0.0);
+            let (from, center, tag) = (drag.from.clone(), drag.center, drag.tag);
+            self.workspace.drag(&from, center, GizmoDrag::Translate(by), tag);
+            ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
+        }
+        if let Some(start) = self.viewport.lasso {
+            let area = Rect::from_two_pos(start, pointer);
+            let c = colors(ui);
+            let painter =
+                ui.ctx().layer_painter(egui::LayerId::new(egui::Order::Middle, Id::unique("lasso")));
+            painter.rect(
+                area,
+                0.0,
+                c.accent.gamma_multiply(0.12),
+                Stroke::new(1.0, c.accent),
+                StrokeKind::Inside,
+            );
+            if response.drag_stopped() || !ui.input(|i| i.pointer.primary_down()) {
+                self.viewport.lasso = None;
+                self.select_area(area, command);
+            }
+        }
+        if response.drag_stopped() && self.viewport.drag.as_ref().is_some_and(|d| d.grip.is_some()) {
+            self.viewport.drag = None;
+            self.workspace.drop_selection();
+        }
+        if response.clicked_by(PointerButton::Primary) || response.clicked_by(PointerButton::Secondary) {
+            let ray = self.viewport.view.ray(rect, pointer);
+            let hit = pick(&self.workspace, &ray);
+            let secondary = response.clicked_by(PointerButton::Secondary);
+            match (hit, self.workspace.tool) {
+                (Some(hit), Tool::PlaceOnFace) if !secondary => {
+                    self.workspace.place_on_face(hit.copy, hit.normal);
+                    self.workspace.tool = Tool::Select;
+                }
+                (Some(hit), Tool::Measure) if !secondary => {
+                    if self.viewport.measured.len() >= 2 {
+                        self.viewport.measured.clear();
+                    }
+                    let at = self.snapped(&hit, pointer);
+                    self.viewport.measured.push(at);
+                }
+                (Some(hit), _) => {
+                    let already = self.workspace.selection.copies.contains(&hit.copy);
+                    if !(secondary && already) {
+                        self.workspace.select([hit.copy], shift || command);
+                    }
+                }
+                (None, Tool::Measure) => self.viewport.measured.clear(),
+                (None, _) if !(shift || command) => {
+                    self.workspace.run(Command::Deselect);
+                    if let Some(at) = self.viewport.plate_point(pointer) {
+                        self.enter_plate(at);
+                    }
+                }
+                _ => {}
+            }
+        }
+        if response.double_clicked() && !self.workspace.selection.is_empty() {
+            self.workspace.run(Command::Frame);
+        }
+    }
+
+    fn enter_plate(&mut self, at: Vec2) {
+        let bed = self.workspace.bed().truncate();
+        let document = self.workspace.document().clone();
+        let over = document.plates.iter().find(|p| {
+            let local = at - self.workspace.plate_origin(p.id);
+            local.min_element() >= 0.0 && local.x <= bed.x && local.y <= bed.y
+        });
+        if let Some(plate) = over {
+            self.workspace.set_plate(plate.id);
+        }
+    }
+
+    fn begin_drag(&mut self, grip: Option<Vec3>) {
+        self.viewport.drags += 1;
+        self.viewport.drag = Some(Drag {
+            from: self.workspace.transforms(),
+            center: self.workspace.selection_bounds().center(),
+            grip,
+            tag: Id::unique(("drag", self.viewport.drags)).value(),
+        });
+    }
+
+    fn project(&self, at: Vec3) -> Option<Pos2> {
+        let rect = self.viewport.rect;
+        let p = self.viewport.view.camera.project(at, Vec2::new(rect.width(), rect.height()))?;
+        Some(rect.min + vec2(p.x, p.y))
+    }
+
+    fn select_area(&mut self, area: Rect, extend: bool) {
+        let document = self.workspace.document().clone();
+        let inside: Vec<DocId> = document
+            .on_plate(self.workspace.plate())
+            .filter(|(_, copy)| {
+                let bounds = self.workspace.world_bounds(copy);
+                !bounds.is_empty() && self.project(bounds.center()).is_some_and(|p| area.contains(p))
+            })
+            .map(|(_, copy)| copy.id)
+            .collect();
+        self.workspace.select(inside, extend);
+    }
+
+    /// The corner of the face under the pointer if one is close, or the exact point.
+    fn snapped(&self, hit: &Pick, pointer: Pos2) -> Vec3 {
+        let near = hit.corners.into_iter().filter_map(|v| Some((self.project(v)?.distance(pointer), v)));
+        near.filter(|(d, _)| *d < SNAP).min_by(|a, b| a.0.total_cmp(&b.0)).map_or(hit.at, |(_, v)| v)
+    }
+
+    fn style(ui: &Ui) -> GizmoStyle {
+        let c = colors(ui);
+        let dark = ui.visuals().dark_mode;
+        let axes = if dark { [0xFF7A6E, 0x7CCB8A, 0x7FA8FF] } else { [0xC2372B, 0x2F7D42, 0x2F5BD0] };
+        GizmoStyle {
+            axes: axes.map(|v: u32| egui::Color32::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8)),
+            ink: c.ink,
+            plate: c.raised,
+            highlight: c.changed,
+            font: Type::ValueSmall.font(),
+        }
+    }
+
+    fn gizmo(&mut self, ui: &mut Ui, rect: Rect) {
+        let mode = match self.workspace.tool {
+            Tool::Move => GizmoMode::Move,
+            Tool::Rotate => GizmoMode::Rotate,
+            Tool::Scale => GizmoMode::Scale,
+            _ => return,
+        };
+        let bounds = self.workspace.selection_bounds();
+        if bounds.is_empty() {
+            return;
+        }
+        let style = Self::style(ui);
+        let camera = self.viewport.view.camera;
+        let gizmo = Gizmo {
+            mode,
+            center: bounds.center(),
+            half_size: bounds.size() / 2.0,
+            camera: &camera,
+            style: &style,
+        };
+        let response = gizmo.show(ui, Id::unique("gizmo"), rect);
+        if response.started {
+            self.begin_drag(None);
+        }
+        if let (Some(change), Some(drag)) = (response.drag, &self.viewport.drag) {
+            let (from, center, tag) = (drag.from.clone(), drag.center, drag.tag);
+            self.workspace.drag(&from, center, change, tag);
+        }
+        if response.finished {
+            self.viewport.drag = None;
+            self.workspace.drop_selection();
+        }
+    }
+
+    fn measure_overlay(&mut self, ui: &mut Ui, rect: Rect) {
+        if self.workspace.tool != Tool::Measure {
+            self.viewport.measured.clear();
+            return;
+        }
+        let c = colors(ui);
+        let points: Vec<Pos2> = self.viewport.measured.iter().filter_map(|p| self.project(*p)).collect();
+        let painter = ui.painter_at(rect);
+        if let ([a, b], [from, to]) = (points.as_slice(), self.viewport.measured.as_slice()) {
+            painter.line_segment([*a, *b], Stroke::new(4.0, c.raised));
+            painter.line_segment([*a, *b], Stroke::new(2.0, c.accent));
+            let d = *to - *from;
+            let text = format!("{:.2} mm", d.length());
+            let parts = format!("X {:.2}  Y {:.2}  Z {:.2}", d.x.abs(), d.y.abs(), d.z.abs());
+            let first = painter.layout_no_wrap(text, Type::Value.font(), c.ink);
+            let second = painter.layout_no_wrap(parts, Type::ValueSmall.font(), c.ink_2);
+            let size =
+                vec2(first.size().x.max(second.size().x) + 20.0, first.size().y + second.size().y + 12.0);
+            let plate = Rect::from_center_size(a.lerp(*b, 0.5) - vec2(0.0, 34.0), size);
+            painter.rect(plate, 4.0, c.raised, Stroke::new(1.0, c.line), StrokeKind::Inside);
+            let height = first.size().y;
+            painter.galley(plate.min + vec2(10.0, 5.0), first, c.ink);
+            painter.galley(plate.min + vec2(10.0, 7.0 + height), second, c.ink_2);
+        }
+        for p in points {
+            painter.circle(p, 4.5, c.raised, Stroke::new(2.0, c.accent));
+        }
+    }
+
+    fn arrow_keys(&mut self, ui: &Ui, toolpaths: bool) {
+        let free = ui.memory(|m| m.focused().is_none_or(|id| id == region_id()));
+        if !free {
+            return;
+        }
+        let (mut x, mut y, shift) = ui.input(|i| {
+            let axis = |plus, minus| i.num_presses(plus) as i32 - i.num_presses(minus) as i32;
+            (axis(Key::ArrowRight, Key::ArrowLeft), axis(Key::ArrowUp, Key::ArrowDown), i.modifiers.shift)
+        });
+        if (x, y) == (0, 0) {
+            return;
+        }
+        if !toolpaths {
+            let step = if shift { 1.0 } else { 10.0 };
+            self.workspace.transform_selection("Nudge", Some(0x4E_55), false, |t| {
+                t.position += Vec3::new(x as f32, y as f32, 0.0) * step;
+            });
+            return;
+        }
+        let Some(result) = self.workspace.result(self.workspace.plate()) else { return };
+        let path = result.sliced.toolpath.clone();
+        if shift {
+            (x, y) = (x * 10, y * 10);
+        }
+        let layers = &mut self.viewport.layers;
+        if y != 0 {
+            let last = path.layers().len().saturating_sub(1) as i32;
+            layers.range[1] = (layers.range[1] as i32 + y).clamp(layers.range[0] as i32, last) as usize;
+            layers.moves = None;
+        } else {
+            let count = path.layer_moves(layers.range[1]).len() as i32;
+            let at = layers.moves.map_or(count, |m| m as i32);
+            layers.moves = Some((at + x).clamp(1, count.max(1)) as usize);
+        }
+    }
+
+    fn context_menu(&mut self, response: &egui::Response) {
+        Popup::context_menu(response).show(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            if self.workspace.selection.is_empty() {
+                for command in
+                    [Command::Import, Command::Paste, Command::SelectAll, Command::Arrange, Command::Orient]
+                {
+                    menu_item(ui, &mut self.workspace, command);
+                }
+                ui.separator();
+                for command in SHAPES {
+                    menu_item(ui, &mut self.workspace, command);
+                }
+                return;
+            }
+            for command in [Command::Duplicate, Command::Copy, Command::Delete] {
+                menu_item(ui, &mut self.workspace, command);
+            }
+            ui.separator();
+            for command in [Command::PlaceOnFace, Command::Orient, Command::DropToPlate, Command::Frame] {
+                menu_item(ui, &mut self.workspace, command);
+            }
+            ui.separator();
+            for command in
+                [Command::Split, Command::Merge, Command::MakeIndependent, Command::TogglePrintable]
+            {
+                if self.workspace.can(command) {
+                    menu_item(ui, &mut self.workspace, command);
+                }
+            }
+        });
+    }
+
+    // ---- What floats on top ----
+
+    fn overlay(&mut self, ui: &mut Ui, rect: Rect, toolpaths: bool) {
+        let plate = self.workspace.plate();
+        let empty = self.workspace.document().on_plate(plate).next().is_none();
+        self.mode_switch(ui, rect);
+        if !toolpaths {
+            self.tool_rail(ui, rect);
+            if empty && self.workspace.document().objects.is_empty() {
+                self.welcome(ui, rect);
+            }
+        }
+        let radius = 30.0;
+        let center = pos2(rect.right() - radius - 26.0, rect.top() + radius + 24.0);
+        let style = Self::style(ui);
+        let camera = self.viewport.view.camera;
+        if let Some(view) = navigator(ui, Id::unique("navigator"), center, radius, &camera, &style) {
+            let mut to = camera;
+            to.look(view);
+            let animate = !reduced_motion(ui.ctx());
+            self.viewport.view.motion.fly(&mut self.viewport.view.camera, to, animate);
+        }
+        if let Some(section) = self.viewport.section {
+            self.section_bar(ui, rect, section, toolpaths);
+        }
+        if toolpaths {
+            self.toolpath_controls(ui, rect);
+        }
+        if self.workspace.show_toolpaths && self.workspace.is_slicing(plate) && !toolpaths {
+            let job = self.workspace.activity().last().map(|j| (j.progress(), j.label.clone()));
+            if let Some((progress, name)) = job {
+                let area = Rect::from_center_size(rect.center_bottom() - vec2(0.0, 60.0), vec2(280.0, 62.0));
+                floating(ui, Id::unique("slicing"), area, |ui| {
+                    ui.vertical_centered(|ui| {
+                        ui.add_space(4.0);
+                        label(ui, &name, Type::Strong);
+                        ui.add_space(8.0);
+                        progress_bar(ui, progress.fraction, 250.0, &name);
+                    });
+                });
+            }
+        }
+    }
+
+    fn mode_switch_area(rect: Rect) -> Rect {
+        Rect::from_center_size(pos2(rect.center().x, rect.top() + 28.0), vec2(212.0, 28.0))
+    }
+
+    /// Where a panel at the left can start without covering the switch.
+    fn below_switch(rect: Rect, at: Pos2, width: f32) -> Pos2 {
+        let switch = Self::mode_switch_area(rect);
+        if at.x + width + 8.0 > switch.left() { pos2(at.x, switch.bottom() + 12.0) } else { at }
+    }
+
+    fn mode_switch(&mut self, ui: &mut Ui, rect: Rect) {
+        let plate = self.workspace.plate();
+        if !self.workspace.has_printable(plate) && !self.workspace.show_toolpaths {
+            return;
+        }
+        let area = Self::mode_switch_area(rect);
+        let builder = egui::UiBuilder::new().max_rect(area).layout(Layout::top_down(Align::Center));
+        ui.scope_builder(builder, |ui| {
+            let mut on = self.workspace.show_toolpaths;
+            if segmented(ui, &mut on, &[(false, "Model"), (true, "Toolpaths")], true) {
+                if self.workspace.can(Command::ToggleToolpaths) {
+                    self.workspace.run(Command::ToggleToolpaths);
+                } else {
+                    // Only problems keep a plate with something on it from being sliced.
+                    self.problems_open = true;
+                }
+            }
+        });
+        if self.workspace.show_toolpaths
+            && self.workspace.is_stale(plate)
+            && !self.workspace.is_slicing(plate)
+        {
+            let area = Rect::from_center_size(pos2(rect.center().x, rect.top() + 60.0), vec2(270.0, 24.0));
+            let builder = egui::UiBuilder::new().max_rect(area).layout(Layout::top_down(Align::Center));
+            let c = colors(ui);
+            ui.scope_builder(builder, |ui| {
+                badge(ui, "Out of date: slice again to update", c.changed, c.changed_soft)
+            });
+        }
+    }
+
+    fn tool_rail(&mut self, ui: &mut Ui, rect: Rect) {
+        const SIZE: f32 = 34.0;
+        let tools = [
+            (Command::Move, Tool::Move),
+            (Command::Rotate, Tool::Rotate),
+            (Command::Scale, Tool::Scale),
+            (Command::PlaceOnFace, Tool::PlaceOnFace),
+            (Command::Measure, Tool::Measure),
+        ];
+        let height = 11.0 * SIZE + 2.0 * 9.0 + 8.0;
+        let area = Rect::from_min_size(rect.min + vec2(12.0, 12.0), vec2(SIZE + 8.0, height));
+        floating(ui, Id::unique("tools"), area, |ui| {
+            ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
+            let tip = |ui: &Ui, w: &Workspace, command: Command| {
+                let keys = keys_text(ui.ctx(), w.shortcuts.keys(command));
+                let title = command.title().trim_end_matches('…');
+                if keys.is_empty() { title.to_owned() } else { format!("{title} ({keys})") }
+            };
+            let rule = |ui: &mut Ui| {
+                ui.add_space(4.0);
+                rslicer_ui::hairline(ui);
+                ui.add_space(4.0);
+            };
+            for (command, tool) in tools {
+                let on = self.workspace.tool == tool;
+                let name = tip(ui, &self.workspace, command);
+                let enabled = on || self.workspace.can(command);
+                if ui
+                    .add_enabled_ui(enabled, |ui| icon_toggle(ui, command.icon(), &name, on, SIZE))
+                    .inner
+                    .clicked()
+                {
+                    self.workspace.run(command);
+                }
+            }
+            rule(ui);
+            let add = icon_toggle(ui, Icon::Plus, "Add a model or shape", false, SIZE);
+            Popup::menu(&add).align(egui::RectAlign::RIGHT_START).show(|ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                menu_item(ui, &mut self.workspace, Command::Import);
+                ui.separator();
+                for command in SHAPES {
+                    menu_item(ui, &mut self.workspace, command);
+                }
+            });
+            for command in [Command::Arrange, Command::Orient] {
+                let name = tip(ui, &self.workspace, command);
+                let enabled = self.workspace.can(command);
+                if ui
+                    .add_enabled_ui(enabled, |ui| icon_toggle(ui, command.icon(), &name, false, SIZE))
+                    .inner
+                    .clicked()
+                {
+                    self.workspace.run(command);
+                }
+            }
+            rule(ui);
+            let on = [self.viewport.section.is_some(), self.viewport.overhangs];
+            for (command, on) in [Command::Section, Command::Overhangs].into_iter().zip(on) {
+                let name = tip(ui, &self.workspace, command);
+                if icon_toggle(ui, command.icon(), &name, on, SIZE).clicked() {
+                    self.workspace.run(command);
+                }
+            }
+            if icon_toggle(ui, Icon::Maximize, &tip(ui, &self.workspace, Command::Frame), false, SIZE)
+                .clicked()
+            {
+                self.workspace.run(Command::Frame);
+            }
+        });
+        let beside = area.right_top() + vec2(8.0, 0.0);
+        match self.workspace.tool {
+            Tool::Move | Tool::Rotate | Tool::Scale if !self.workspace.selection.is_empty() => {
+                let width = if self.workspace.tool == Tool::Scale { 236.0 } else { 150.0 };
+                self.transform_panel(ui, Self::below_switch(rect, beside, width), width);
+            }
+            Tool::PlaceOnFace => hint(ui, beside, "Click the face that should lie on the plate."),
+            Tool::Measure => hint(ui, beside, "Click two points. Corners attract the pointer."),
+            Tool::Move | Tool::Rotate | Tool::Scale => hint(ui, beside, "Select something first."),
+            Tool::Select => {}
+        }
+    }
+
+    /// Exact numbers for the tool in use.
+    fn transform_panel(&mut self, ui: &mut Ui, at: Pos2, width: f32) {
+        let Some((id, transform)) = self.workspace.transforms().first().copied() else { return };
+        let document = self.workspace.document().clone();
+        let Some((_, copy)) = document.copy(id) else { return };
+        let bounds = self.workspace.world_bounds(copy);
+        let size = bounds.size();
+        let several = self.workspace.selection.copies.len() > 1;
+        let tool = self.workspace.tool;
+        let (title, unit) = match tool {
+            Tool::Rotate => ("Rotation", "°"),
+            Tool::Scale => ("Size", "mm"),
+            _ => ("Position", "mm"),
+        };
+        let height = if tool == Tool::Scale { 202.0 } else { 170.0 };
+        let area = Rect::from_min_size(at, vec2(width, height));
+        let style = Self::style(ui);
+        floating(ui, Id::unique("transform"), area, |ui| {
+            egui::Frame::new().inner_margin(8).show(ui, |ui| {
+                ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+                label(ui, title, Type::Strong);
+                let shown = match tool {
+                    Tool::Rotate => transform.angles(),
+                    Tool::Scale => size,
+                    _ => transform.position,
+                };
+                for (axis, name) in ["X", "Y", "Z"].into_iter().enumerate() {
+                    ui.horizontal(|ui| {
+                        let (rect, _) = ui.allocate_exact_size(vec2(14.0, 28.0), Sense::hover());
+                        ui.painter().text(
+                            rect.left_center(),
+                            Align2::LEFT_CENTER,
+                            name,
+                            Type::Strong.font(),
+                            style.axes[axis],
+                        );
+                        let id = Id::unique(("transform", tool as u8, axis));
+                        let mut value = shown[axis] as f64;
+                        let field =
+                            NumberField::new(name, &mut value).unit(unit).step(1.0).decimals(2).width(104.0);
+                        let response = field.show(ui, id);
+                        let tag = response.dragged().then(|| id.value());
+                        if response.changed() {
+                            self.set_axis(tool, axis, value as f32, shown, tag);
+                        }
+                        if response.drag_stopped() {
+                            self.workspace.seal();
+                        }
+                        if tool == Tool::Scale {
+                            let mut percent = transform.scale[axis].abs() as f64 * 100.0;
+                            let id = id.with("percent");
+                            let field = NumberField::new("Scale", &mut percent)
+                                .unit("%")
+                                .step(1.0)
+                                .decimals(1)
+                                .width(82.0);
+                            let response = field.range(1.0, 100_000.0).show(ui, id);
+                            if response.changed() {
+                                let factor = percent as f32 / 100.0 / transform.scale[axis].abs().max(1e-6);
+                                let tag = response.dragged().then(|| id.value());
+                                self.scale_by(axis, factor, tag);
+                            }
+                            if response.drag_stopped() {
+                                self.workspace.seal();
+                            }
+                        }
+                    });
+                }
+                if tool == Tool::Scale {
+                    ui.horizontal(|ui| {
+                        switch(ui, &mut self.viewport.uniform, "Keep proportions");
+                        label(ui, "Keep proportions", Type::Body);
+                    });
+                }
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 2.0;
+                    // Quiet buttons have no edge: align what is seen.
+                    ui.add_space(-8.0);
+                    let (command, text) = if tool == Tool::Move {
+                        (Command::DropToPlate, "Drop to plate")
+                    } else {
+                        (Command::ResetTransform, "Reset")
+                    };
+                    if ui.add(Button::quiet(text).icon(command.icon()).compact()).clicked() {
+                        self.workspace.run(command);
+                    }
+                    if tool == Tool::Scale {
+                        for command in [Command::MirrorX, Command::MirrorY, Command::MirrorZ] {
+                            let letter = command.id().trim_start_matches("mirror-").to_uppercase();
+                            let response = ui.add(Button::quiet(&letter).compact());
+                            if response.on_hover_text(command.title()).clicked() {
+                                self.workspace.run(command);
+                            }
+                        }
+                    }
+                });
+                if several {
+                    label(ui, "Applies to all selected", Type::Small);
+                }
+            });
+        });
+    }
+
+    fn set_axis(&mut self, tool: Tool, axis: usize, value: f32, was: Vec3, tag: Option<u64>) {
+        match tool {
+            Tool::Rotate => self.workspace.transform_selection("Rotate", tag, true, |t| {
+                let mut angles = t.angles();
+                angles[axis] = value;
+                t.set_angles(angles);
+            }),
+            Tool::Scale => {
+                if value > 0.0 && was[axis] > 0.0 {
+                    self.scale_by(axis, value / was[axis], tag);
+                }
+            }
+            _ => self
+                .workspace
+                .transform_selection("Move", tag, false, |t| t.position[axis] += value - was[axis]),
+        }
+    }
+
+    /// Scales along a world axis, or evenly while proportions are kept.
+    fn scale_by(&mut self, axis: usize, factor: f32, tag: Option<u64>) {
+        let mut factors = Vec3::ONE;
+        if self.viewport.uniform {
+            factors = Vec3::splat(factor)
+        } else {
+            factors[axis] = factor
+        }
+        let (from, center) = (self.workspace.transforms(), self.workspace.selection_bounds().center());
+        let once = tag.unwrap_or_else(|| {
+            self.viewport.drags += 1;
+            Id::unique(("scale", self.viewport.drags)).value()
+        });
+        self.workspace.drag(&from, center, GizmoDrag::Scale(factors), once);
+        if tag.is_none() {
+            self.workspace.seal();
+        }
+    }
+
+    fn welcome(&mut self, ui: &mut Ui, rect: Rect) {
+        let recent: Vec<_> =
+            self.workspace.prefs.recent.iter().filter(|p| p.exists()).take(4).cloned().collect();
+        let height = 236.0 + if recent.is_empty() { 0.0 } else { 34.0 + 30.0 * recent.len() as f32 };
+        let area = Rect::from_center_size(rect.center(), vec2(360.0, height));
+        let mut open = None;
+        floating(ui, Id::unique("welcome"), area, |ui| {
+            egui::Frame::new().inner_margin(16).show(ui, |ui| {
+                let body = "Drop a file here, open one, or start with a shape.";
+                empty_state(ui, Icon::Box, "What would you like to print?", body, |ui| {
+                    ui.vertical_centered(|ui| {
+                        if ui.add(Button::primary("Open…").icon(Icon::FolderOpen).min_width(140.0)).clicked()
+                        {
+                            self.workspace.run(Command::Open);
+                        }
+                    });
+                });
+                ui.add_space(10.0);
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    ui.add_space((ui.available_width() - 6.0 * 38.0) / 2.0);
+                    for command in SHAPES {
+                        if icon_toggle(ui, command.icon(), command.title(), false, 34.0).clicked() {
+                            self.workspace.run(command);
+                        }
+                    }
+                });
+                if !recent.is_empty() {
+                    ui.add_space(8.0);
+                    rslicer_ui::hairline(ui);
+                    ui.add_space(8.0);
+                    label(ui, "Recent", Type::Small);
+                    for path in &recent {
+                        let name = path.file_name().unwrap_or_default().to_string_lossy();
+                        let button =
+                            Button::quiet(&name).icon(Icon::File).min_width(ui.available_width()).left();
+                        if ui.add(button).on_hover_text(path.display().to_string()).clicked() {
+                            open = Some(path.clone());
+                        }
+                    }
+                }
+            });
+        });
+        if let Some(path) = open {
+            self.workspace.open(&path, None);
+        }
+    }
+
+    fn section_bar(&mut self, ui: &mut Ui, rect: Rect, mut section: Section, toolpaths: bool) {
+        let lift = if toolpaths { 112.0 } else { 36.0 };
+        let area = Rect::from_center_size(rect.center_bottom() - vec2(0.0, lift), vec2(420.0, 40.0));
+        let kept = floating(ui, Id::unique("section"), area, |ui| {
+            ui.horizontal_centered(|ui| {
+                ui.spacing_mut().item_spacing.x = 8.0;
+                ui.add_space(6.0);
+                label(ui, "Cut away", Type::Body);
+                let axes = [(0, "X"), (1, "Y"), (2, "Z")];
+                segmented(ui, &mut section.axis, &axes, false);
+                ui.spacing_mut().slider_width = 150.0;
+                let slider = egui::Slider::new(&mut section.at, 0.0..=1.0).show_value(false);
+                let response = ui.add(slider);
+                ui.ctx()
+                    .accesskit_node_builder(response.id, |node| node.set_label("Position of the section"));
+                if icon_button(ui, Icon::FlipHorizontal, "Show the other side").clicked() {
+                    section.flipped = !section.flipped;
+                }
+                if icon_button(ui, Icon::X, "Close section view").clicked() {
+                    return None;
+                }
+                Some(section)
+            })
+            .inner
+        });
+        self.viewport.section = kept;
+    }
+
+    fn toolpath_controls(&mut self, ui: &mut Ui, rect: Rect) {
+        let plate = self.workspace.plate();
+        let Some(sliced) = self.workspace.result(plate).map(|r| r.sliced.clone()) else { return };
+        let path = &sliced.toolpath;
+        let tops: Vec<f32> = path.layers().iter().map(|l| l.z).collect();
+        if tops.is_empty() {
+            return;
+        }
+        // Layers.
+        let rule = Rect::from_min_max(
+            pos2(rect.right() - 12.0 - 58.0, rect.top() + 116.0),
+            pos2(rect.right() - 12.0, rect.bottom() - 14.0),
+        );
+        let document = self.workspace.document().clone();
+        let events = document.plate(plate).map(|p| p.events.as_slice()).unwrap_or_default();
+        let layer_of = |z: f32| tops.partition_point(|t| *t < z - 1e-3).min(tops.len() - 1);
+        let marks: Vec<Mark> = events
+            .iter()
+            .map(|e| match e.kind {
+                LayerEventKind::Pause => Mark { layer: layer_of(e.z), icon: Icon::Pause, name: "Pause" },
+                LayerEventKind::Filament(_) => {
+                    Mark { layer: layer_of(e.z), icon: Icon::Spool, name: "Change filament" }
+                }
+            })
+            .collect();
+        let mut range = self.viewport.layers.range;
+        let response = layer_rule(ui, Id::unique("layers"), rule, &tops, &mut range, &marks);
+        if response.changed {
+            self.viewport.show_layers(range);
+        }
+        self.layer_menu(ui, &response, &tops, events);
+
+        // Moves of the top layer.
+        let top = self.viewport.layers.range[1];
+        let moves = path.layer_moves(top);
+        let count = moves.len();
+        let mut at = self.viewport.layers.moves.unwrap_or(count).min(count);
+        let width = (rect.width() - 180.0).clamp(260.0, 620.0);
+        let area =
+            Rect::from_center_size(pos2(rect.center().x - 20.0, rect.bottom() - 44.0), vec2(width, 60.0));
+        floating(ui, Id::unique("moves"), area, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 4.0;
+                let playing = self.viewport.layers.playing;
+                let (icon, name) =
+                    if playing { (Icon::Pause, "Stop playing") } else { (Icon::Play, "Play this layer") };
+                if icon_button(ui, icon, name).clicked() {
+                    self.viewport.layers.playing = !playing;
+                    if !playing && at == count {
+                        at = 0;
+                    }
+                }
+                let c = colors(ui);
+                let current = at.checked_sub(1).and_then(|i| path.get(moves.start + i));
+                let layer = &path.layers()[top];
+                let text = format!("Layer {} of {}", top + 1, tops.len());
+                label(ui, &text, Type::Strong);
+                label(ui, &format!("{:.2} mm · {}", layer.z, duration(layer.seconds)), Type::ValueSmall);
+                ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                    ui.spacing_mut().item_spacing.x = 4.0;
+                    if icon_toggle(ui, Icon::Type, "G-code text", self.viewport.gcode, 24.0).clicked() {
+                        self.viewport.gcode = !self.viewport.gcode;
+                    }
+                    if icon_toggle(
+                        ui,
+                        Icon::Layers2,
+                        "Dim the layers below",
+                        self.viewport.layers.focus_top,
+                        24.0,
+                    )
+                    .clicked()
+                    {
+                        self.viewport.layers.focus_top = !self.viewport.layers.focus_top;
+                    }
+                    if let Some((m, _)) = current.filter(|_| ui.available_width() > 150.0) {
+                        let what = if m.kind == Kind::Extrude { m.feature.label() } else { m.kind.label() };
+                        let text = if m.speed > 0.0 {
+                            format!("{what} · {:.0} mm/s", m.speed)
+                        } else {
+                            what.to_owned()
+                        };
+                        label_color(ui, &text, Type::Small, c.ink_2);
+                    }
+                });
+            });
+            ui.horizontal(|ui| {
+                ui.add_space(4.0);
+                let width = ui.available_width() - 4.0;
+                if move_scrubber(ui, Id::unique("scrubber"), width, &mut at, count) {
+                    self.viewport.layers.playing = false;
+                }
+            });
+        });
+        if self.viewport.layers.playing {
+            let dt = ui.input(|i| i.stable_dt).min(0.1);
+            // Every layer plays in about eight seconds, whatever its number of moves.
+            at = (at + ((count as f32 * dt / 8.0).ceil() as usize).max(1)).min(count);
+            self.viewport.layers.playing = at < count;
+            ui.ctx().request_repaint();
+        }
+        self.viewport.layers.moves = (at < count).then_some(at);
+        if at < count && at > 0 {
+            self.nozzle_marker(ui, rect, path.position(moves.start + at - 1));
+        }
+        if self.viewport.gcode {
+            let line = sliced.gcode.line_of_move((moves.start + at).saturating_sub(1));
+            let top = Self::below_switch(rect, rect.min + vec2(12.0, 12.0), 340.0);
+            let area = Rect::from_min_max(top, pos2(rect.left() + 352.0, rect.bottom() - 92.0));
+            gcode_text(ui, area, &*sliced.gcode, line);
+        }
+    }
+
+    fn nozzle_marker(&self, ui: &Ui, rect: Rect, at: Option<Vec3>) {
+        let c = colors(ui);
+        let origin = self.workspace.plate_origin(self.workspace.plate()).extend(0.0);
+        if let Some(p) = at.and_then(|at| self.project(at + origin)) {
+            // A nozzle: a cone standing on the point it prints.
+            let painter = ui.painter_at(rect);
+            let points = vec![
+                p,
+                p + vec2(-7.0, -13.0),
+                p + vec2(-7.0, -22.0),
+                p + vec2(7.0, -22.0),
+                p + vec2(7.0, -13.0),
+            ];
+            painter.add(egui::Shape::convex_polygon(points, c.accent, Stroke::new(1.5, c.raised)));
+        }
+    }
+
+    fn layer_menu(
+        &mut self,
+        ui: &Ui,
+        response: &rslicer_ui::RuleResponse,
+        tops: &[f32],
+        events: &[LayerEvent],
+    ) {
+        let memory = Id::unique("layer-menu");
+        if response.context.secondary_clicked()
+            && let Some(layer) = response.hovered_layer
+        {
+            ui.data_mut(|d| d.insert_temp(memory, layer));
+        }
+        let layer = ui.data(|d| d.get_temp::<usize>(memory)).unwrap_or(0).min(tops.len() - 1);
+        let filaments = self.workspace.document().filaments.clone();
+        Popup::context_menu(&response.context).show(|ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            label(ui, &format!("Before layer {}, {:.2} mm", layer + 1, tops[layer]), Type::Small);
+            ui.add_space(4.0);
+            let z = tops[layer];
+            if menu_row(ui, Some(Icon::Pause), "Pause here", "", true) {
+                self.workspace.add_layer_event(LayerEvent { z, kind: LayerEventKind::Pause });
+            }
+            for (slot, filament) in filaments.iter().enumerate().filter(|_| filaments.len() > 1) {
+                let text = format!("Change to {}  {}", slot + 1, filament.preset);
+                if menu_row(ui, Some(Icon::Spool), &text, "", true) {
+                    self.workspace.add_layer_event(LayerEvent { z, kind: LayerEventKind::Filament(slot) });
+                }
+            }
+            if events.iter().any(|e| (e.z - z).abs() < 1e-3)
+                && menu_row(ui, Some(Icon::Trash2), "Remove", "", true)
+            {
+                self.workspace.remove_layer_event(z);
+            }
+            if menu_row(ui, Some(Icon::Layers), "Show only this layer", "", true) {
+                self.viewport.show_layers([layer, layer]);
+            }
+            if menu_row(ui, Some(Icon::Layers2), "Show all layers", "", true) {
+                self.viewport.show_layers([0, tops.len() - 1]);
+            }
+        });
+    }
+}
+
+fn hint(ui: &mut Ui, at: Pos2, text: &str) {
+    let width = ui.painter().layout_no_wrap(text.into(), Type::Body.font(), egui::Color32::WHITE).size().x;
+    let area = Rect::from_min_size(at, vec2(width + 28.0, 36.0));
+    floating(ui, Id::unique("hint"), area, |ui| {
+        ui.horizontal_centered(|ui| {
+            ui.add_space(8.0);
+            label(ui, text, Type::Body);
+        });
+    });
+}
+
+/// The program around the current move. Only visible lines are ever made.
+fn gcode_text(ui: &mut Ui, area: Rect, gcode: &dyn crate::engine::Gcode, line: usize) {
+    const ROW: f32 = 18.0;
+    let c = colors(ui);
+    floating(ui, Id::unique("gcode"), area, |ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        let id = Id::unique("gcode-line");
+        let moved = ui.data(|d| d.get_temp::<usize>(id)) != Some(line);
+        ui.data_mut(|d| d.insert_temp(id, line));
+        let mut scroll = ScrollArea::both().auto_shrink([false, false]).id_salt("gcode");
+        if moved {
+            let top = line as f32 * ROW - ui.available_height() / 2.0;
+            scroll = scroll.vertical_scroll_offset(top.max(0.0));
+        }
+        scroll.show_rows(ui, ROW, gcode.line_count(), |ui, rows| {
+            let first = rows.start;
+            for (i, text) in gcode.lines(rows).into_iter().enumerate() {
+                let (_, rect) = ui.allocate_space(vec2(ui.available_width().max(320.0), ROW));
+                let current = first + i == line;
+                if current {
+                    ui.painter().rect_filled(rect, 2.0, c.accent_soft);
+                }
+                let number = (first + i + 1).to_string();
+                let gutter = rect.left_center() + vec2(58.0, 0.0);
+                ui.painter().text(gutter, Align2::RIGHT_CENTER, number, Type::ValueSmall.font(), c.ink_3);
+                let ink = if text.starts_with(';') { c.ink_3 } else { c.ink };
+                let at = rect.left_center() + vec2(68.0, 0.0);
+                ui.painter().text(at, Align2::LEFT_CENTER, text, Type::ValueSmall.font(), ink);
+            }
+        });
+    });
+}
+
+fn palette(w: &Workspace, mode: ColorMode) -> Vec<[u8; 3]> {
+    match mode {
+        ColorMode::Feature => Feature::ALL.iter().map(|f| w.prefs.feature_palette().color(*f)).collect(),
+        ColorMode::Filament => w.document().filaments.iter().map(|f| f.color).collect(),
+        _ => (0..32).map(|i| w.prefs.ramp().color(i as f32 / 31.0)).collect(),
+    }
+}

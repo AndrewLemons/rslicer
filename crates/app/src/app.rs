@@ -1,0 +1,277 @@
+//! The window around the [`Shell`]: start-up, dialogs, the menu bar, and saving preferences.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::time::{Duration, Instant};
+
+use egui::ViewportCommand;
+use rslicer_ui::theme;
+
+use crate::engine::EngineApi;
+use crate::printers::PrinterApi;
+use crate::state::prefs::{Prefs, ThemeChoice, Window};
+use crate::state::workspace::Workspace;
+use crate::view::{Shell, SystemRequest};
+
+const MIN_SIZE: [f32; 2] = [880.0, 600.0];
+const SAVE_DELAY: Duration = Duration::from_secs(1);
+
+/// What the application is built from. Tests and the demo pass mocks.
+pub struct Services {
+    pub engine: Arc<dyn EngineApi>,
+    pub printers: Arc<dyn PrinterApi>,
+}
+
+pub struct App {
+    pub shell: Shell,
+    /// `None` keeps preferences in memory only.
+    prefs_path: Option<PathBuf>,
+    saved_prefs: Prefs,
+    unsaved_since: Option<Instant>,
+    picked: (Sender<Picked>, Receiver<Picked>),
+    quitting: bool,
+    title: String,
+    #[cfg(target_os = "macos")]
+    menu: Option<crate::mac::MenuBar>,
+}
+
+/// The answer to a file dialog.
+enum Picked {
+    Files(Vec<PathBuf>),
+    Project(PathBuf),
+    Gcode(PathBuf),
+}
+
+/// Window options that match the last session.
+pub fn window(prefs: &Prefs) -> egui::ViewportBuilder {
+    let place = prefs.window;
+    let mut window = egui::ViewportBuilder::default()
+        .with_title("rslicer")
+        .with_app_id("rslicer")
+        .with_min_inner_size(MIN_SIZE)
+        .with_inner_size(place.map_or([1360.0, 860.0], |w| w.size))
+        .with_drag_and_drop(true)
+        // The top bar doubles as the title bar.
+        .with_fullsize_content_view(true)
+        .with_titlebar_shown(false)
+        .with_title_shown(false);
+    if let Some(place) = place {
+        window = window.with_maximized(place.maximized);
+        if let Some(position) = place.position {
+            window = window.with_position(position);
+        }
+    }
+    window
+}
+
+impl App {
+    pub fn new(
+        cc: &eframe::CreationContext,
+        services: Services,
+        prefs: Prefs,
+        prefs_path: Option<PathBuf>,
+    ) -> Result<Self, Box<dyn std::error::Error + Send + Sync>> {
+        let render = cc
+            .wgpu_render_state
+            .clone()
+            .ok_or("rslicer needs a graphics card with Metal, Vulkan or DirectX 12")?;
+        theme::install(&cc.egui_ctx);
+        apply_theme(&cc.egui_ctx, &prefs);
+        let wake = cc.egui_ctx.clone();
+        let workspace = Workspace::new(services.engine, prefs.clone(), move || wake.request_repaint())?;
+        let mut shell = Shell::new(workspace, services.printers, render);
+        shell.viewport().warm_up(&cc.egui_ctx);
+        Ok(Self {
+            shell,
+            prefs_path,
+            saved_prefs: prefs,
+            unsaved_since: None,
+            picked: channel(),
+            quitting: false,
+            title: String::new(),
+            #[cfg(target_os = "macos")]
+            menu: None,
+        })
+    }
+
+    /// Connects to the parts of the system that tests have no use for.
+    pub fn attach_to_system(&mut self, ctx: &egui::Context) {
+        #[cfg(target_os = "macos")]
+        {
+            self.shell.title_inset = 74.0;
+            self.shell.menu_button = false;
+            self.shell.system_reduces_motion = crate::mac::reduces_motion();
+            match crate::mac::MenuBar::install(&self.shell.workspace.shortcuts, ctx) {
+                Ok(menu) => self.menu = Some(menu),
+                Err(error) => {
+                    tracing::warn!(%error, "no menu bar; showing the menu button instead");
+                    self.shell.menu_button = true;
+                }
+            }
+        }
+        #[cfg(not(target_os = "macos"))]
+        let _ = ctx;
+    }
+
+    /// Opens a native dialog without blocking the interface.
+    fn dialog(&self, ctx: &egui::Context, frame: &eframe::Frame, request: &SystemRequest) {
+        let workspace = &self.shell.workspace;
+        let project = workspace.engine.project_extension();
+        let mut dialog = rfd::AsyncFileDialog::new().set_parent(frame);
+        if let Some(folder) =
+            workspace.file.as_deref().or(workspace.prefs.recent.first().map(PathBuf::as_path))
+        {
+            dialog = dialog.set_directory(folder.parent().unwrap_or(Path::new("/")));
+        }
+        let (sender, ctx) = (self.picked.0.clone(), ctx.clone());
+        let answer = move |picked: Option<Picked>| {
+            if let Some(picked) = picked {
+                _ = sender.send(picked);
+                ctx.request_repaint();
+            }
+        };
+        let models = workspace.engine.import_extensions();
+        // The dialog itself must be created here, on the main thread. Only the waiting happens elsewhere.
+        match request {
+            SystemRequest::Open | SystemRequest::Import => {
+                let mut all = models.to_vec();
+                if *request == SystemRequest::Open {
+                    all.push(project);
+                }
+                let files = dialog.add_filter("Models and projects", &all).pick_files();
+                std::thread::spawn(move || {
+                    let files = pollster::block_on(files);
+                    answer(files.map(|f| Picked::Files(f.iter().map(|f| f.path().to_owned()).collect())));
+                });
+            }
+            SystemRequest::SaveProject => {
+                let name = format!("{}.{project}", workspace.name());
+                let file = dialog.add_filter("Project", &[project]).set_file_name(name).save_file();
+                std::thread::spawn(move || {
+                    answer(pollster::block_on(file).map(|f| Picked::Project(f.path().into())))
+                });
+            }
+            SystemRequest::SaveGcode => {
+                let name = format!(
+                    "{} - {}.gcode",
+                    workspace.name(),
+                    workspace.document().plate_name(workspace.plate())
+                );
+                let file = dialog.add_filter("G-code", &["gcode"]).set_file_name(name).save_file();
+                std::thread::spawn(move || {
+                    answer(pollster::block_on(file).map(|f| Picked::Gcode(f.path().into())))
+                });
+            }
+            SystemRequest::Quit => {}
+        }
+    }
+
+    fn save_prefs(&mut self) {
+        self.unsaved_since = None;
+        self.saved_prefs = self.shell.workspace.prefs.clone();
+        if let Some(path) = &self.prefs_path
+            && let Err(error) = self.saved_prefs.save(path)
+        {
+            tracing::warn!(%error, "could not save preferences");
+        }
+    }
+
+    /// Notes changed preferences and writes them once they have been stable for a moment.
+    fn watch_prefs(&mut self, ctx: &egui::Context) {
+        ctx.input(|i| {
+            let v = i.viewport();
+            if let (Some(inner), false) = (v.inner_rect, v.minimized.unwrap_or(false)) {
+                let maximized = v.maximized.unwrap_or(false) || v.fullscreen.unwrap_or(false);
+                let old = self.shell.workspace.prefs.window;
+                // A maximised window keeps the size to return to.
+                let place = match (maximized, old) {
+                    (true, Some(old)) => Window { maximized, ..old },
+                    // Stored in points of an unscaled interface, which is what the window is created with.
+                    _ => Window {
+                        position: v.outer_rect.map(|r| {
+                            (r.min * i.pixels_per_point / v.native_pixels_per_point.unwrap_or(1.0)).into()
+                        }),
+                        size: (inner.size() * i.pixels_per_point / v.native_pixels_per_point.unwrap_or(1.0))
+                            .into(),
+                        maximized,
+                    },
+                };
+                self.shell.workspace.prefs.window = Some(place);
+            }
+        });
+        if self.shell.workspace.prefs == self.saved_prefs {
+            return;
+        }
+        let shortcuts_changed = self.shell.workspace.prefs.shortcuts != self.saved_prefs.shortcuts;
+        let since = *self.unsaved_since.get_or_insert_with(Instant::now);
+        #[cfg(target_os = "macos")]
+        if shortcuts_changed && let Some(menu) = &self.menu {
+            menu.rebind(&self.shell.workspace.shortcuts);
+        }
+        if since.elapsed() >= SAVE_DELAY || shortcuts_changed {
+            self.save_prefs();
+        } else {
+            ctx.request_repaint_after(SAVE_DELAY);
+        }
+    }
+}
+
+fn apply_theme(ctx: &egui::Context, prefs: &Prefs) {
+    let preference = match prefs.theme {
+        ThemeChoice::System => egui::ThemePreference::System,
+        ThemeChoice::Light => egui::ThemePreference::Light,
+        ThemeChoice::Dark => egui::ThemePreference::Dark,
+    };
+    if ctx.options(|o| o.theme_preference) != preference {
+        ctx.set_theme(preference);
+    }
+    if (ctx.zoom_factor() - prefs.scale).abs() > 1e-3 {
+        ctx.set_zoom_factor(prefs.scale);
+    }
+}
+
+impl eframe::App for App {
+    fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
+        let ctx = ui.ctx().clone();
+        #[cfg(target_os = "macos")]
+        if let Some(menu) = &mut self.menu {
+            for command in menu.poll() {
+                self.shell.workspace.run(command);
+            }
+            menu.update(&self.shell.workspace);
+        }
+        for picked in self.picked.1.try_iter().collect::<Vec<_>>() {
+            match picked {
+                Picked::Files(files) => self.shell.open_files(files),
+                Picked::Project(path) => self.shell.workspace.save(&path),
+                Picked::Gcode(path) => self.shell.workspace.export_gcode(&path),
+            }
+        }
+        if ctx.input(|i| i.viewport().close_requested()) && !self.quitting && !self.shell.may_quit() {
+            ctx.send_viewport_cmd(ViewportCommand::CancelClose);
+        }
+
+        self.shell.ui(ui);
+
+        for request in std::mem::take(&mut self.shell.system) {
+            if request == SystemRequest::Quit {
+                self.quitting = true;
+                ctx.send_viewport_cmd(ViewportCommand::Close);
+            } else {
+                self.dialog(&ctx, frame, &request);
+            }
+        }
+        apply_theme(&ctx, &self.shell.workspace.prefs);
+        let title = format!("{} - rslicer", self.shell.workspace.name());
+        if title != self.title {
+            ctx.send_viewport_cmd(ViewportCommand::Title(title.clone()));
+            self.title = title;
+        }
+        self.watch_prefs(&ctx);
+    }
+
+    fn on_exit(&mut self) {
+        self.save_prefs();
+    }
+}

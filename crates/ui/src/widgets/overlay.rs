@@ -23,7 +23,8 @@ pub fn explain(response: Response, explanation: &Explanation) -> Response {
     response.on_hover_ui(|ui| explanation_ui(ui, explanation))
 }
 
-fn explanation_ui(ui: &mut Ui, e: &Explanation) {
+/// The content of the tooltip, for showing it by other means than hovering.
+pub fn explanation_ui(ui: &mut Ui, e: &Explanation) {
     let c = colors(ui);
     ui.set_max_width(300.0);
     ui.spacing_mut().item_spacing = vec2(6.0, 4.0);

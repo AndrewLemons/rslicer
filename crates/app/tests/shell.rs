@@ -1,0 +1,169 @@
+//! Drives the whole window without a screen: names for assistive technology, the keyboard, small sizes.
+
+use std::sync::Arc;
+use std::time::Duration;
+
+use egui::accesskit::Role;
+use egui::{Key, Modifiers, vec2};
+use egui_kittest::Harness;
+use egui_kittest::kittest::{NodeT, Queryable};
+use rslicer_app::app::{App, Services};
+use rslicer_app::engine::mock::MockEngine;
+use rslicer_app::printers::MockPrinters;
+use rslicer_app::state::command::Command;
+use rslicer_app::state::prefs::Prefs;
+use rslicer_app::state::workspace::{Sheet, Workspace};
+
+fn window(width: f32, height: f32) -> Harness<'static, App> {
+    let mut harness = Harness::builder()
+        .with_size(vec2(width, height))
+        .with_os(egui::os::OperatingSystem::Mac)
+        .with_max_steps(64)
+        .wgpu()
+        .build_eframe(|cc| {
+            let services =
+                Services { engine: Arc::new(MockEngine), printers: Arc::new(MockPrinters::default()) };
+            App::new(cc, services, Prefs::default(), None).expect("the app starts")
+        });
+    settle(&mut harness);
+    harness
+}
+
+fn settle(harness: &mut Harness<'static, App>) {
+    for _ in 0..2000 {
+        harness.step();
+        let shell = &mut harness.state_mut().shell;
+        if shell.workspace.is_idle() && shell.viewport().is_settled() {
+            harness.run_steps(3);
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    panic!("the window never came to rest");
+}
+
+fn workspace<'a>(harness: &'a mut Harness<'static, App>) -> &'a mut Workspace {
+    &mut harness.state_mut().shell.workspace
+}
+
+/// Presses keys the way a person does, one frame each.
+fn press(harness: &mut Harness<'static, App>, modifiers: Modifiers, key: Key) {
+    harness.key_press_modifiers(modifiers, key);
+    harness.run_steps(3);
+}
+
+fn unnamed(harness: &Harness<'static, App>) -> Vec<String> {
+    let controls = [
+        Role::Button,
+        Role::CheckBox,
+        Role::ComboBox,
+        Role::MenuItem,
+        Role::RadioButton,
+        Role::Slider,
+        Role::SpinButton,
+        Role::Switch,
+        Role::Tab,
+        Role::TextInput,
+        Role::TreeItem,
+    ];
+    let nodes: Vec<_> = harness
+        .root()
+        .children_recursive()
+        .filter(|n| controls.contains(&n.accesskit_node().role()))
+        .collect();
+    assert!(nodes.len() > 25, "only {} controls are exposed", nodes.len());
+    nodes
+        .into_iter()
+        .filter(|n| n.accesskit_node().label().is_none_or(|l| l.trim().is_empty()))
+        .map(|n| format!("{n:?}"))
+        .collect()
+}
+
+#[test]
+fn every_control_has_a_name() {
+    let mut harness = window(1200.0, 780.0);
+    assert_eq!(unnamed(&harness), Vec::<String>::new(), "welcome");
+    workspace(&mut harness).run(Command::AddCube);
+    workspace(&mut harness).run(Command::Move);
+    settle(&mut harness);
+    assert_eq!(unnamed(&harness), Vec::<String>::new(), "model");
+    for sheet in [Sheet::Printers, Sheet::Calibration, Sheet::Presets, Sheet::Preferences, Sheet::Shortcuts] {
+        harness.state_mut().shell.open_sheet(Some(sheet));
+        harness.run_steps(3);
+        assert_eq!(unnamed(&harness), Vec::<String>::new(), "{sheet:?}");
+    }
+    harness.state_mut().shell.open_sheet(None);
+    workspace(&mut harness).run(Command::Slice);
+    settle(&mut harness);
+    assert!(harness.state_mut().shell.workspace.show_toolpaths);
+    assert_eq!(unnamed(&harness), Vec::<String>::new(), "toolpaths");
+}
+
+#[test]
+fn the_keyboard_is_enough() {
+    let mut harness = window(1200.0, 780.0);
+    workspace(&mut harness).run(Command::AddCube);
+    settle(&mut harness);
+    press(&mut harness, Modifiers::COMMAND, Key::D);
+    settle(&mut harness);
+    assert_eq!(workspace(&mut harness).document().copies().count(), 2);
+    press(&mut harness, Modifiers::COMMAND, Key::Z);
+    assert_eq!(workspace(&mut harness).document().copies().count(), 1);
+
+    press(&mut harness, Modifiers::NONE, Key::V);
+    settle(&mut harness);
+    let w = workspace(&mut harness);
+    assert!(w.show_toolpaths && w.is_sliced(w.plate()), "V slices and shows the toolpaths");
+    press(&mut harness, Modifiers::NONE, Key::V);
+    assert!(!workspace(&mut harness).show_toolpaths);
+
+    // The palette runs what it finds.
+    press(&mut harness, Modifiers::COMMAND, Key::K);
+    harness.event(egui::Event::Text("add sphere".into()));
+    harness.run_steps(3);
+    press(&mut harness, Modifiers::NONE, Key::Enter);
+    settle(&mut harness);
+    assert_eq!(workspace(&mut harness).document().objects.len(), 2);
+}
+
+#[test]
+fn typing_in_a_field_does_not_run_commands() {
+    let mut harness = window(1200.0, 780.0);
+    workspace(&mut harness).run(Command::AddCube);
+    settle(&mut harness);
+    press(&mut harness, Modifiers::COMMAND, Key::F);
+    for (key, text) in [(Key::M, "m"), (Key::V, "v")] {
+        harness.event(egui::Event::Text(text.into()));
+        press(&mut harness, Modifiers::NONE, key);
+    }
+    press(&mut harness, Modifiers::NONE, Key::Backspace);
+    let w = workspace(&mut harness);
+    assert!(!w.show_toolpaths && w.document().objects.len() == 1);
+}
+
+#[test]
+fn a_click_reaches_the_tools() {
+    let mut harness = window(1200.0, 780.0);
+    harness.get_by_label("Add cube").click();
+    harness.run_steps(2);
+    settle(&mut harness);
+    assert_eq!(workspace(&mut harness).document().objects.len(), 1);
+    harness.get_by_label("Toolpaths").click();
+    harness.run_steps(2);
+    settle(&mut harness);
+    let w = workspace(&mut harness);
+    assert!(w.is_sliced(w.plate()));
+}
+
+/// Nothing may be drawn over the panels or panic, however small the window or large the text.
+#[test]
+fn small_windows_and_large_text_work() {
+    for (width, height, scale) in [(640.0, 420.0, 1.0), (880.0, 600.0, 2.0), (2560.0, 1300.0, 0.8)] {
+        let mut harness = window(width, height);
+        workspace(&mut harness).prefs.scale = scale;
+        workspace(&mut harness).run(Command::AddCube);
+        workspace(&mut harness).run(Command::Slice);
+        settle(&mut harness);
+        assert!(harness.query_by_label("Print…").is_some(), "{width} × {height} at {scale}");
+    }
+}

@@ -124,7 +124,7 @@ pub fn slice(job: &SliceRequest, ctx: &JobCtx) -> Result<Sliced, EngineError> {
                 ctx.check()?;
                 let slab = slab(body, &outlines, supports.get(i), i, flow(i));
                 let done = done.fetch_add(1, Ordering::Relaxed);
-                if done % 64 == 0 {
+                if done.is_multiple_of(64) {
                     ctx.progress(0.05 + 0.75 * done as f32 / total as f32, "Generating toolpaths");
                 }
                 Ok(slab)
@@ -282,7 +282,7 @@ fn spans(loops: &[Loop], y: f32, out: &mut Vec<[f32; 2]>) {
     }
     crossings.sort_by(f32::total_cmp);
     out.clear();
-    out.extend(crossings.chunks_exact(2).map(|c| [c[0], c[1]]));
+    out.extend_from_slice(crossings.as_chunks::<2>().0);
 }
 
 fn intersect(a: &[[f32; 2]], b: &[[f32; 2]]) -> Vec<[f32; 2]> {

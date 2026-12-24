@@ -21,4 +21,4 @@ wgpu.workspace = true
 
 [dev-dependencies]
 image.workspace = true
-pollster = "1"
+pollster.workspace = true

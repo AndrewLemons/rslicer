@@ -81,6 +81,7 @@ pub fn notice<R>(
         .inner_margin(Margin::symmetric(10, 8))
         .stroke(Stroke::NONE)
         .show(ui, |ui| {
+            ui.set_min_width(ui.available_width());
             ui.with_layout(Layout::left_to_right(Align::Min), |ui| {
                 let (rect, _) = ui.allocate_exact_size(vec2(16.0, 18.0), Sense::hover());
                 icon.paint(ui.painter(), rect.center(), 16.0, ink);
