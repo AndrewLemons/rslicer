@@ -2,6 +2,7 @@
 //! change the document themselves.
 
 mod objects;
+mod painting;
 mod presets;
 
 use std::collections::{BTreeSet, HashMap};
@@ -34,6 +35,7 @@ use crate::jobs::{JobKey, Jobs};
 use crate::printers::{PrintJob, PrinterApi, SendError};
 
 pub use objects::{Grab, HELPERS, angles, kind_label};
+pub use painting::{Brush, Easel, Medium, Sight, Tip, Touch, brush_band};
 pub use presets::{Offer, Offers, PresetError, plate_label};
 
 /// Plates stand in rows of this many, so adding one never moves the others.
@@ -63,6 +65,7 @@ pub enum Tool {
     Scale,
     PlaceOnFace,
     Measure,
+    Paint(Medium),
 }
 
 /// A message for the user.
@@ -179,6 +182,7 @@ pub struct Workspace {
     pub shortcuts: Shortcuts,
     pub selection: Selection,
     pub tool: Tool,
+    pub easel: Easel,
     pub show_toolpaths: bool,
     pub file: Option<PathBuf>,
     /// A project file that has more in it than was understood.
@@ -223,6 +227,7 @@ impl Workspace {
             prefs,
             selection: Selection::default(),
             tool: Tool::default(),
+            easel: Easel::default(),
             show_toolpaths: false,
             file: None,
             partly_read: None,
@@ -519,6 +524,7 @@ impl Workspace {
             }
         }
         self.refresh();
+        self.sync_easel();
         let plate = self.plate;
         let fingerprint = self.fingerprints.1.get(&plate).copied().unwrap_or_default();
         let checked = self.problems.get(&plate).is_some_and(|(f, _)| *f == fingerprint);
@@ -1065,9 +1071,8 @@ impl Workspace {
                         .is_some_and(|(o, _)| o.instances.len() > 1)
             }
             Paste => !self.clipboard.is_empty(),
-            SelectAll | Arrange | Orient | PlaceOnFace | Measure => {
-                self.document().on_plate(plate).next().is_some()
-            }
+            SelectAll | Arrange | Orient | PlaceOnFace | Measure | PaintSupports | PaintSeam | PaintColor
+            | PaintFuzzy => self.document().on_plate(plate).next().is_some(),
             NextPlate | PreviousPlate | DeletePlate => self.document().plates.len() > 1,
             Slice => self.has_printable(plate) && !self.is_blocked(plate) && !self.is_sliced(plate),
             StopSlicing => self.is_slicing(plate),
@@ -1142,6 +1147,10 @@ impl Workspace {
             C::Scale => self.pick_tool(Tool::Scale),
             C::PlaceOnFace => self.pick_tool(Tool::PlaceOnFace),
             C::Measure => self.pick_tool(Tool::Measure),
+            C::PaintSupports => self.pick_tool(Tool::Paint(Medium::Supports)),
+            C::PaintSeam => self.pick_tool(Tool::Paint(Medium::Seam)),
+            C::PaintColor => self.pick_tool(Tool::Paint(Medium::Color)),
+            C::PaintFuzzy => self.pick_tool(Tool::Paint(Medium::Fuzzy)),
             C::Arrange => self.arrange(),
             C::Orient => self.orient(),
             C::DropToPlate => {

@@ -34,14 +34,13 @@ impl Studio {
                 });
                 let matrix = matrix(&(copy.transform * part.transform));
                 bounds = bounds.union(mesh.bounds().transformed(&matrix));
-                instances.push(Instance {
-                    mesh,
-                    matrix,
-                    color: project.color(object.filament_of(part)),
-                    opacity: 1.0,
-                    selected: false,
-                    overhang_angle: None,
-                });
+                instances.push(Instance::new(mesh, matrix, project.color(object.filament_of(part))));
+                for patch in part.paint.color.patches(source) {
+                    let skin =
+                        GpuMesh::new(&self.render.device, patch.mesh.vertices(), patch.mesh.triangles());
+                    let color = project.color(usize::from(patch.state) - 1);
+                    instances.push(Instance { skin: true, ..Instance::new(skin.into(), matrix, color) });
+                }
             }
         }
         (Scene { instances, ..Scene::empty(plain(0)) }, bounds)

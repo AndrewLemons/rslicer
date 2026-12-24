@@ -4,7 +4,8 @@ use std::collections::HashMap;
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Weak};
 
-use rslicer_mesh::Mesh;
+use rslicer_mesh::{Mesh, Paint, State};
+use rslicer_model::{Shared, SharedMesh};
 use rslicer_render::{ColorMode, GpuMesh, GpuToolpath, Toolpath};
 
 /// A value being made by a worker.
@@ -66,6 +67,55 @@ impl MeshCache {
 
     pub fn memory(&mut self) -> u64 {
         self.meshes.values_mut().filter_map(|(_, slot)| slot.get().map(|m| m.memory())).sum()
+    }
+}
+
+type Skins = Vec<(State, Arc<GpuMesh>)>;
+
+/// Painted parts of surfaces, by the versions of the mesh and of the paint. Those not asked for between two sweeps go.
+#[derive(Default)]
+pub struct SkinCache {
+    skins: HashMap<(u64, u64), (bool, Slot<Skins>)>,
+}
+
+impl SkinCache {
+    pub fn get(
+        &mut self,
+        device: &wgpu::Device,
+        ctx: &egui::Context,
+        mesh: &SharedMesh,
+        paint: &Shared<Paint>,
+    ) -> &[(State, Arc<GpuMesh>)] {
+        if paint.is_empty() {
+            return &[];
+        }
+        let entry = self.skins.entry((mesh.version(), paint.version())).or_insert_with(|| {
+            let (device, mesh, paint) = (device.clone(), mesh.mesh().clone(), paint.clone());
+            let make = move || {
+                let patches = paint.patches(&mesh).into_iter();
+                let upload = |patch: rslicer_mesh::Patch| {
+                    let skin = GpuMesh::new(&device, patch.mesh.vertices(), patch.mesh.triangles());
+                    (patch.state, Arc::new(skin))
+                };
+                patches.map(upload).collect()
+            };
+            (true, Slot::start(ctx, make))
+        });
+        entry.0 = true;
+        entry.1.get().map(Vec::as_slice).unwrap_or_default()
+    }
+
+    pub fn sweep(&mut self) {
+        self.skins.retain(|_, (is_used, _)| std::mem::take(is_used));
+    }
+
+    pub fn is_settled(&mut self) -> bool {
+        self.skins.values_mut().all(|(_, slot)| slot.get().is_some())
+    }
+
+    pub fn memory(&mut self) -> u64 {
+        let skins = self.skins.values_mut().filter_map(|(_, slot)| slot.get()).flatten();
+        skins.map(|(_, mesh)| mesh.memory()).sum()
     }
 }
 

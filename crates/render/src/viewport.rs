@@ -23,6 +23,8 @@ pub struct Viewport {
     pub camera: Camera,
     pub motion: CameraMotion,
     pub navigation: Navigation,
+    /// Leaves scrolling to someone else.
+    pub keeps_still: bool,
     renderer: Option<Arc<Renderer>>,
     /// A renderer being built on another thread.
     starting: Option<JoinHandle<Renderer>>,
@@ -90,7 +92,7 @@ impl Viewport {
                 self.camera.orbit(drag);
             }
         }
-        if let Some(pointer) = response.hover_pos() {
+        if let Some(pointer) = response.hover_pos().filter(|_| !self.keeps_still) {
             let at = Vec2::new(pointer.x - rect.left(), pointer.y - rect.top());
             let (scroll, trackpad, pinch, alt) = ui.input(|i| {
                 let trackpad = i

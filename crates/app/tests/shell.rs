@@ -263,3 +263,61 @@ fn preferences_are_written_only_after_a_change() {
     eframe::App::on_exit(harness.state_mut());
     assert!(Prefs::load(&path).prefs.auto_slice);
 }
+
+#[test]
+fn a_stroke_of_the_brush_is_one_step_to_undo() {
+    use rslicer_app::state::workspace::{Medium, Tip};
+    let mut harness = window(1200.0, 780.0);
+    workspace(&mut harness).run(Command::AddCube);
+    workspace(&mut harness).run(Command::Frame);
+    workspace(&mut harness).run(Command::PaintSupports);
+    workspace(&mut harness).easel.brush.radius = 1.5;
+    settle(&mut harness);
+    harness.run_steps(40);
+    let states = |harness: &mut Harness<'static, App>| {
+        let w = workspace(harness);
+        let part = w.document().objects[0].parts.first().unwrap().clone();
+        let paint = Medium::Supports.of(&part.paint);
+        let area = |state| {
+            let patches = paint.patches(part.mesh.mesh());
+            let patch = patches.into_iter().find(|patch| patch.state == state);
+            patch.map_or(0.0, |patch| patch.mesh.stats().area)
+        };
+        [area(1), area(2)]
+    };
+    let camera = harness.state_mut().shell.viewport().camera().yaw;
+    let center = harness.get_by_label("Plate with 1 object").rect().center();
+    let stroke = |harness: &mut Harness<'static, App>, from: egui::Vec2, to: egui::Vec2| {
+        harness.hover_at(center + from);
+        harness.run_steps(2);
+        harness.drag_at(center + from);
+        harness.run_steps(1);
+        for step in 1..=5 {
+            harness.hover_at(center + from + (to - from) * (step as f32 / 5.0));
+            harness.run_steps(1);
+        }
+        harness.drop_at(center + to);
+        harness.run_steps(3);
+    };
+    stroke(&mut harness, vec2(10.0, 20.0), vec2(50.0, 20.0));
+    let [first, _] = states(&mut harness);
+    assert!(first > 5.0, "{first}");
+    assert_eq!(workspace(&mut harness).undo_label(), Some("Paint supports"));
+    // The other kind of paint, by its number.
+    press(&mut harness, Modifiers::NONE, Key::Num2);
+    stroke(&mut harness, vec2(10.0, 40.0), vec2(50.0, 40.0));
+    let [_, second] = states(&mut harness);
+    assert!(second > 5.0, "{second}");
+    workspace(&mut harness).run(Command::Undo);
+    harness.run_steps(3);
+    assert_eq!(states(&mut harness), [first, 0.0]);
+    // Painting goes on from what undo left.
+    workspace(&mut harness).easel.brush.tip = Tip::Fill;
+    stroke(&mut harness, vec2(30.0, 20.0), vec2(30.0, 20.0));
+    let after = states(&mut harness);
+    assert!(after[1] > first, "{after:?}");
+    workspace(&mut harness).remove_paint(Medium::Supports);
+    assert_eq!(states(&mut harness), [0.0, 0.0]);
+    assert_eq!(harness.state_mut().shell.viewport().camera().yaw, camera, "painting does not turn the view");
+    assert_eq!(unnamed(&harness), Vec::<String>::new());
+}

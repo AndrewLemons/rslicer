@@ -92,7 +92,7 @@ struct MeshIn {
     @location(3) m2: vec4f,
     // Colour and opacity.
     @location(4) color: vec4f,
-    // x: normal.z below which a face counts as overhang.
+    // Normal.z below which a face counts as overhang, 1 for a skin, bottom and top of the marked heights.
     @location(5) extra: vec4f,
 }
 
@@ -101,6 +101,7 @@ struct MeshOut {
     @location(0) world: vec3f,
     @location(1) @interpolate(flat) color: vec4f,
     @location(2) @interpolate(flat) overhang: f32,
+    @location(3) @interpolate(flat) band: vec2f,
 }
 
 fn mesh_world(in: MeshIn) -> vec3f {
@@ -110,7 +111,9 @@ fn mesh_world(in: MeshIn) -> vec3f {
 
 @vertex fn mesh_vs(in: MeshIn) -> MeshOut {
     let world = mesh_world(in);
-    return MeshOut(g.clip * vec4f(world, 1.0), world, in.color, in.extra.x);
+    // A skin is in the same place as the surface below it. Half a pixel closer is enough to win.
+    let shown = world + towards_viewer(world) * mm_per_pixel(world) * 0.5 * in.extra.y;
+    return MeshOut(g.clip * vec4f(shown, 1.0), world, in.color, in.extra.x, in.extra.zw);
 }
 
 @fragment fn mesh_fs(in: MeshOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
@@ -130,6 +133,9 @@ fn mesh_world(in: MeshIn) -> vec3f {
     var color = in.color.rgb;
     if n.z < in.overhang && in.world.z > 0.05 {
         color = mix(color, vec3f(0.80, 0.16, 0.42), 0.75);
+    }
+    if in.world.z >= in.band.x && in.world.z < in.band.y {
+        color = mix(color, g.accent.rgb, 0.6);
     }
     // Ground contact: a little darkness where the part meets the plate.
     let contact = mix(0.82, 1.0, smoothstep(0.0, 4.0, in.world.z));

@@ -91,6 +91,10 @@ commands! {
         Scale "scale" "Scale" Scaling "S";
         PlaceOnFace "place-on-face" "Place on face" PlaceFace "F";
         Measure "measure" "Measure" Ruler "U";
+        PaintSupports "paint-supports" "Paint supports" Supports "P";
+        PaintSeam "paint-seam" "Paint seam" Seam "";
+        PaintColor "paint-color" "Paint colour" PaintBucket "N";
+        PaintFuzzy "paint-fuzzy" "Paint fuzzy skin" Fuzzy "";
         Arrange "arrange" "Arrange plate" LayoutGrid "A";
         Orient "orient" "Orient for printing" Orbit "Q";
         DropToPlate "drop" "Drop to plate" ArrowDownToLine "D";

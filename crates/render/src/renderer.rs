@@ -582,7 +582,7 @@ impl Renderer {
             };
             if !below {
                 draw_beds(&mut pass, &self.bed);
-                draw_meshes(&mut pass, &self.shadow, &|m| m.opacity >= 1.0);
+                draw_meshes(&mut pass, &self.shadow, &|m| m.opacity >= 1.0 && !m.skin);
             }
             draw_meshes(&mut pass, &self.mesh, &|m| m.opacity >= 1.0);
             pass.set_pipeline(&self.path);
@@ -698,7 +698,10 @@ fn mesh_instance(instance: &Instance) -> MeshInstance {
     MeshInstance {
         rows: [m.x_axis, m.y_axis, m.z_axis],
         color: rgb(instance.color).truncate().extend(instance.opacity),
-        extra: Vec4::new(overhang, 0.0, 0.0, 0.0),
+        extra: {
+            let [bottom, top] = instance.band.unwrap_or_default();
+            Vec4::new(overhang, instance.skin as u8 as f32, bottom, top)
+        },
     }
 }
 

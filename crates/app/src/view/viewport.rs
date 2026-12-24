@@ -1,5 +1,7 @@
 //! The plate: models, toolpaths and the tools that float over them.
 
+mod paint;
+
 use std::collections::HashMap;
 use std::sync::Arc;
 
@@ -10,7 +12,7 @@ use egui::{
 use egui_wgpu::RenderState;
 use glam::{DAffine3, DVec3, Mat4, UVec2, Vec2, Vec3};
 use rslicer_config::{CustomGcodeItem, CustomGcodeKind};
-use rslicer_model::{InstanceId, Outline, PartKind, PlateId};
+use rslicer_model::{InstanceId, Outline, PartId, PartKind, PlateId};
 use rslicer_render::{
     Aabb, Backdrop, Bed, Camera, ColorMode, Feature, Gizmo, GizmoDrag, GizmoMode, GizmoStyle, Instance, Kind,
     Ray, Scene, SectionPlane, Target, ToolpathView, ValueRange, View, Viewport, Visibility, navigator,
@@ -21,13 +23,13 @@ use rslicer_ui::{
     move_scrubber, progress_bar, segmented, switch,
 };
 
-use super::gpu::{MeshCache, PathCache};
+use super::gpu::{MeshCache, PathCache, SkinCache};
 use super::{Shell, bytes, duration, floating, menu_item, menu_row, tip};
 use crate::engine::LayerText;
-use crate::state::catalogue::Scope;
+
 use crate::state::command::Command;
 use crate::state::picking;
-use crate::state::workspace::{Grab, Tool, Workspace, angles};
+use crate::state::workspace::{Grab, Medium, Tool, Workspace, angles};
 
 pub const SHAPES: [Command; 6] = [
     Command::AddCube,
@@ -47,7 +49,11 @@ pub struct ViewportPanel {
     render: RenderState,
     view: Viewport,
     meshes: MeshCache,
+    skins: SkinCache,
     paths: PathCache,
+    paint: paint::PaintView,
+    /// What the section view cuts away.
+    cut: Option<SectionPlane>,
     thumbnails: HashMap<PlateId, Thumbnail>,
     rect: Rect,
     /// Framed as soon as the size of the viewport is known.
@@ -128,6 +134,9 @@ impl ViewportPanel {
             render,
             view,
             meshes: MeshCache::default(),
+            skins: SkinCache::default(),
+            paint: paint::PaintView::default(),
+            cut: None,
             paths: PathCache::default(),
             thumbnails: HashMap::new(),
             rect: Rect::NOTHING,
@@ -183,7 +192,7 @@ impl ViewportPanel {
     }
 
     pub fn is_settled(&mut self) -> bool {
-        self.view.is_ready() && self.meshes.is_settled() && self.paths.is_settled()
+        self.view.is_ready() && self.meshes.is_settled() && self.skins.is_settled() && self.paths.is_settled()
     }
 
     /// Turns the camera, for measuring.
@@ -200,6 +209,8 @@ impl ViewportPanel {
         self.view.memory()
             + self.thumbnails.values().map(|t| t.target.memory()).sum::<u64>()
             + self.meshes.memory()
+            + self.skins.memory()
+            + self.paint.memory()
             + self.paths.memory()
     }
 
@@ -237,10 +248,21 @@ impl ViewportPanel {
         }
     }
 
-    fn instances(&mut self, ctx: &egui::Context, w: &Workspace, plate: PlateId, dark: bool) -> Vec<Instance> {
+    fn instances(
+        &mut self,
+        ctx: &egui::Context,
+        w: &Workspace,
+        plate: PlateId,
+        dark: bool,
+        as_printed: bool,
+    ) -> Vec<Instance> {
         let document = w.document();
-        let angle = w.number(Scope::Print, 0, "support_threshold_angle") as f32;
-        let overhang = 90.0 - if angle > 0.0 { angle } else { 30.0 };
+        let overhang = 90.0 - w.support_threshold() as f32;
+        let medium = if as_printed { None } else { w.medium() };
+        // The colour of the filament would mix with that of the paint.
+        let plain = medium.filter(|m| *m != Medium::Color).map(|_| if dark { [0x9A; 3] } else { [0xC4; 3] });
+        let only_overhangs = medium == Some(Medium::Supports) && w.easel.brush.only_overhangs;
+        let band = self.band(w);
         let mut result = Vec::new();
         for (object, copy) in document.on_plate(plate) {
             let placement = w.placement(copy);
@@ -249,7 +271,7 @@ impl ViewportPanel {
                 let Some(mesh) = self.meshes.get(&self.render.device, ctx, part.mesh.mesh()) else {
                     continue;
                 };
-                let filament = w.project().color(object.filament_of(part));
+                let filament = plain.unwrap_or_else(|| w.project().color(object.filament_of(part)));
                 let (color, opacity) = match part.kind {
                     PartKind::Solid => (filament, if copy.printable { 1.0 } else { SKIPPED }),
                     PartKind::Negative => ([120, 128, 126], 0.35),
@@ -258,17 +280,23 @@ impl ViewportPanel {
                     PartKind::SupportEnforcer => ([0x2E, 0x9E, 0x7B], 0.4),
                     PartKind::Seam(_) => ([0xB9, 0x6A, 0xD9], 0.4),
                 };
-                result.push(Instance {
-                    mesh,
-                    matrix: matrix(&(placement * part.transform)),
-                    color,
+                let shown = Instance {
                     opacity,
-                    selected: match w.selection.part {
-                        Some(id) => id == part.id,
-                        None => selected,
-                    },
-                    overhang_angle: (self.overhangs && part.is_solid()).then_some(overhang),
-                });
+                    // The outline would hide what is painted at the edges.
+                    selected: medium.is_none()
+                        && match w.selection.part {
+                            Some(id) => id == part.id,
+                            None => selected,
+                        },
+                    overhang_angle: ((self.overhangs || only_overhangs) && part.is_solid())
+                        .then_some(overhang),
+                    band: band.filter(|_| part.is_solid()),
+                    ..Instance::new(mesh, matrix(&(placement * part.transform)), color)
+                };
+                result.push(shown.clone());
+                if part.is_solid() {
+                    self.paint_instances(ctx, w, medium.unwrap_or(Medium::Color), part, &shown, &mut result);
+                }
             }
         }
         result
@@ -288,11 +316,13 @@ impl ViewportPanel {
             return known.map(|(_, texture)| texture);
         }
         let parts: usize = w.document().on_plate(plate).map(|(o, _)| o.parts.len()).sum();
-        let mut instances = self.instances(ui.ctx(), w, plate, dark);
-        if instances.len() < parts {
+        let mut instances = self.instances(ui.ctx(), w, plate, dark, true);
+        if instances.iter().filter(|i| !i.skin).count() < parts || !self.skins.is_settled() {
             return known.map(|(_, texture)| texture);
         }
-        instances.iter_mut().for_each(|i| (i.selected, i.overhang_angle) = (false, None));
+        for instance in &mut instances {
+            (instance.selected, instance.overhang_angle, instance.band) = (false, None, None);
+        }
         let renderer = self.view.renderer(&self.render.device).clone();
         let thumbnail = self.thumbnails.entry(plate).or_insert_with(|| {
             let target = renderer.target(&self.render.device, UVec2::new(240, 140));
@@ -352,12 +382,29 @@ fn bed(w: &Workspace, plate: PlateId, active: bool) -> Bed {
 /// The copy, part and world position under a ray.
 struct Pick {
     copy: InstanceId,
+    part: PartId,
+    triangle: u32,
+    /// Seen from outside, and not through a section.
+    is_front: bool,
     at: Vec3,
     normal: Vec3,
     corners: [Vec3; 3],
 }
 
-fn pick(w: &Workspace, ray: &Ray) -> Option<Pick> {
+fn pick(w: &Workspace, ray: &Ray, section: Option<SectionPlane>) -> Option<Pick> {
+    // Start where the ray enters what the section leaves, and go no further than where it leaves that.
+    let (mut start, mut end) = (0.0, f32::INFINITY);
+    if let Some(SectionPlane { point, normal }) = section {
+        let (height, slope) = ((ray.origin - point).dot(normal), ray.direction.dot(normal));
+        match (height > 0.0, -height / slope) {
+            (true, t) if slope < 0.0 => start = t,
+            (true, _) => return None,
+            (false, t) if slope > 0.0 => end = t,
+            _ => {}
+        }
+    }
+    let ray = &Ray { origin: ray.at(start), direction: ray.direction };
+    let end = end - start;
     let mut best: Option<(f32, Pick)> = None;
     for (object, copy) in w.document().instances() {
         if ray.enters(&w.world_bounds(copy)).is_none() {
@@ -373,12 +420,22 @@ fn pick(w: &Workspace, ray: &Ray) -> Option<Pick> {
                 direction: inverse.transform_vector3(ray.direction),
             };
             if let Some(hit) = picking::cast(&part.mesh, &local)
+                && hit.t < end
                 && best.as_ref().is_none_or(|(t, _)| hit.t < *t)
             {
                 let corners = part.mesh.corners(hit.triangle as usize).map(|v| matrix.transform_point3(v));
                 let normal =
                     (corners[1] - corners[0]).cross(corners[2] - corners[0]) * matrix.determinant().signum();
-                best = Some((hit.t, Pick { copy: copy.id, at: ray.at(hit.t), normal, corners }));
+                let pick = Pick {
+                    copy: copy.id,
+                    part: part.id,
+                    triangle: hit.triangle,
+                    is_front: normal.dot(ray.direction) < 0.0,
+                    at: ray.at(hit.t),
+                    normal,
+                    corners,
+                };
+                best = Some((hit.t, pick));
             }
         }
     }
@@ -402,34 +459,50 @@ impl Shell {
         self.follow_result(plate);
         let toolpaths = self.workspace.show_toolpaths && self.workspace.result(plate).is_some();
 
-        let shift = ui.input(|i| i.modifiers.shift);
-        let orbit = self.viewport.drag.is_none() && self.viewport.lasso.is_none() && (!shift || toolpaths);
+        let medium = self.workspace.medium().filter(|_| !toolpaths);
+        let (shift, alt) = ui.input(|i| (i.modifiers.shift, i.modifiers.alt));
+        let busy = self.viewport.drag.is_some()
+            || self.viewport.lasso.is_some()
+            || self.viewport.paint.is_painting();
+        let orbit = !busy && (!shift || toolpaths || medium.is_some());
+        self.viewport.view.keeps_still = medium.is_some() && alt;
         let response = self.viewport.view.interact(ui, region_id(), rect, orbit);
         response.widget_info(|| {
             let count = self.workspace.document().on_plate(plate).count();
             let text = crate::state::workspace::counted(count, "object");
             egui::WidgetInfo::labeled(egui::Role::Image, true, format!("Plate with {text}"))
         });
-        if !toolpaths {
-            self.point(ui, &response);
+        self.viewport.cut = self.section_plane(toolpaths);
+        match medium {
+            Some(_) => self.paint_pointer(ui, &response),
+            None if !toolpaths => self.point(ui, &response),
+            None => {}
         }
         if !Self::is_typing(ui) {
-            self.arrow_keys(ui, toolpaths);
+            match medium {
+                Some(medium) => self.paint_keys(ui, medium),
+                None => self.arrow_keys(ui, toolpaths),
+            }
         }
 
         let scene = self.scene(ui, toolpaths);
         self.viewport.view.paint(ui, rect, &self.viewport.render, scene);
         self.viewport.meshes.sweep();
+        self.viewport.sweep_paint(&self.workspace);
+        if !toolpaths {
+            self.viewport.skins.sweep();
+        }
         self.viewport.forget_thumbnails(&self.workspace);
 
         if !toolpaths {
             self.gizmo(ui, rect);
             self.measure_overlay(ui, rect);
+            self.brush_ring(ui);
         }
         rslicer_ui::theme::focus_ring(ui, &response, rect.shrink(2.0));
 
         self.overlay(ui, rect, toolpaths);
-        if !toolpaths {
+        if !toolpaths && medium.is_none() {
             self.context_menu(&response);
         }
     }
@@ -471,7 +544,7 @@ impl Shell {
             }
             scene.beds.push(bed(w, plate.id, plate.id == active));
             if !toolpaths {
-                scene.instances.extend(self.viewport.instances(ui.ctx(), w, plate.id, dark));
+                scene.instances.extend(self.viewport.instances(ui.ctx(), w, plate.id, dark, false));
             }
         }
         if toolpaths && let Some(sliced) = w.result(active).map(|r| r.sliced.clone()) {
@@ -492,17 +565,26 @@ impl Shell {
                 });
             }
         }
-        if let Some(section) = self.viewport.section {
-            let bounds = w.plate_bounds(active);
-            let size = w.bed().size();
-            let mut normal = Vec3::ZERO;
-            normal[section.axis] = if section.flipped { -1.0 } else { 1.0 };
-            let span = [size.x, size.y, self.content_height(toolpaths)];
-            let mut point = bounds.min;
-            point[section.axis] += span[section.axis] * section.at;
-            scene.section = Some(SectionPlane { point, normal });
-        }
+        scene.instances.extend(self.viewport.fill_preview(&self.workspace).filter(|_| !toolpaths));
+        scene.section = self.viewport.cut;
         scene
+    }
+
+    fn section_plane(&self, toolpaths: bool) -> Option<SectionPlane> {
+        let (section, w) = (self.viewport.section?, &self.workspace);
+        let size = w.bed().size();
+        let mut normal = Vec3::ZERO;
+        normal[section.axis] = if section.flipped { -1.0 } else { 1.0 };
+        let span = [size.x, size.y, self.content_height(toolpaths)];
+        let mut point = w.plate_bounds(w.plate()).min;
+        point[section.axis] += span[section.axis] * section.at;
+        Some(SectionPlane { point, normal })
+    }
+
+    /// What is under a place on the screen.
+    fn pick(&self, at: Pos2) -> Option<Pick> {
+        let ray = self.viewport.view.ray(self.viewport.rect, at);
+        pick(&self.workspace, &ray, self.viewport.cut)
     }
 
     fn content_height(&self, toolpaths: bool) -> f32 {
@@ -522,8 +604,7 @@ impl Shell {
         let (shift, command) = ui.input(|i| (i.modifiers.shift, i.modifiers.command));
         if response.drag_started_by(PointerButton::Primary) {
             let origin = ui.input(|i| i.pointer.press_origin()).unwrap_or(pointer);
-            let ray = self.viewport.view.ray(rect, origin);
-            let hit = pick(&self.workspace, &ray);
+            let hit = self.pick(origin);
             if shift {
                 self.viewport.lasso = Some(origin);
             } else if let Some(hit) = hit.filter(|_| matches!(self.workspace.tool, Tool::Select | Tool::Move))
@@ -567,8 +648,7 @@ impl Shell {
             self.workspace.drop_selection();
         }
         if response.clicked_by(PointerButton::Primary) || response.clicked_by(PointerButton::Secondary) {
-            let ray = self.viewport.view.ray(rect, pointer);
-            let hit = pick(&self.workspace, &ray);
+            let hit = self.pick(pointer);
             let secondary = response.clicked_by(PointerButton::Secondary);
             match (hit, self.workspace.tool) {
                 (Some(hit), Tool::PlaceOnFace) if !secondary => {
@@ -878,7 +958,10 @@ impl Shell {
     }
 
     fn tool_rail(&mut self, ui: &mut Ui, rect: Rect) {
-        const SIZE: f32 = 34.0;
+        const BUTTONS: f32 = 12.0;
+        const RULES: f32 = 2.0 * 9.0 + 8.0;
+        // Low windows get smaller buttons.
+        let size = ((rect.height() - 24.0 - RULES) / BUTTONS).floor().clamp(26.0, 34.0);
         let tools = [
             (Command::Move, Tool::Move),
             (Command::Rotate, Tool::Rotate),
@@ -886,8 +969,8 @@ impl Shell {
             (Command::PlaceOnFace, Tool::PlaceOnFace),
             (Command::Measure, Tool::Measure),
         ];
-        let height = 11.0 * SIZE + 2.0 * 9.0 + 8.0;
-        let area = Rect::from_min_size(rect.min + vec2(12.0, 12.0), vec2(SIZE + 8.0, height));
+        let height = BUTTONS * size + RULES;
+        let area = Rect::from_min_size(rect.min + vec2(12.0, 12.0), vec2(size + 8.0, height));
         floating(ui, Id::unique("tools"), area, |ui| {
             ui.spacing_mut().item_spacing = vec2(0.0, 0.0);
 
@@ -901,15 +984,27 @@ impl Shell {
                 let name = tip(ui, &self.workspace, command);
                 let enabled = on || self.workspace.can(command);
                 if ui
-                    .add_enabled_ui(enabled, |ui| icon_toggle(ui, command.icon(), &name, on, SIZE))
+                    .add_enabled_ui(enabled, |ui| icon_toggle(ui, command.icon(), &name, on, size))
                     .inner
                     .clicked()
                 {
                     self.workspace.run(command);
                 }
             }
+            let medium = self.workspace.medium();
+            let (icon, name) =
+                medium.map_or((Icon::Paintbrush, "Paint"), |m| (m.command().icon(), m.label()));
+            let can_paint = medium.is_some() || self.workspace.can(Command::PaintSupports);
+            let paint =
+                ui.add_enabled_ui(can_paint, |ui| icon_toggle(ui, icon, name, medium.is_some(), size));
+            Popup::menu(&paint.inner).align(egui::RectAlign::RIGHT_START).show(|ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                for medium in Medium::ALL {
+                    menu_item(ui, &mut self.workspace, medium.command());
+                }
+            });
             rule(ui);
-            let add = icon_toggle(ui, Icon::Plus, "Add a model or shape", false, SIZE);
+            let add = icon_toggle(ui, Icon::Plus, "Add a model or shape", false, size);
             Popup::menu(&add).align(egui::RectAlign::RIGHT_START).show(|ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 menu_item(ui, &mut self.workspace, Command::Import);
@@ -922,7 +1017,7 @@ impl Shell {
                 let name = tip(ui, &self.workspace, command);
                 let enabled = self.workspace.can(command);
                 if ui
-                    .add_enabled_ui(enabled, |ui| icon_toggle(ui, command.icon(), &name, false, SIZE))
+                    .add_enabled_ui(enabled, |ui| icon_toggle(ui, command.icon(), &name, false, size))
                     .inner
                     .clicked()
                 {
@@ -933,11 +1028,11 @@ impl Shell {
             let on = [self.viewport.section.is_some(), self.viewport.overhangs];
             for (command, on) in [Command::Section, Command::Overhangs].into_iter().zip(on) {
                 let name = tip(ui, &self.workspace, command);
-                if icon_toggle(ui, command.icon(), &name, on, SIZE).clicked() {
+                if icon_toggle(ui, command.icon(), &name, on, size).clicked() {
                     self.workspace.run(command);
                 }
             }
-            if icon_toggle(ui, Icon::Maximize, &tip(ui, &self.workspace, Command::Frame), false, SIZE)
+            if icon_toggle(ui, Icon::Maximize, &tip(ui, &self.workspace, Command::Frame), false, size)
                 .clicked()
             {
                 self.workspace.run(Command::Frame);
@@ -952,6 +1047,7 @@ impl Shell {
             Tool::PlaceOnFace => hint(ui, beside, "Click the face that should lie on the plate."),
             Tool::Measure => hint(ui, beside, "Click two points. Corners attract the pointer."),
             Tool::Move | Tool::Rotate | Tool::Scale => hint(ui, beside, "Select something first."),
+            Tool::Paint(medium) => self.paint_panel(ui, Self::below_switch(rect, beside, 236.0), medium),
             Tool::Select => {}
         }
     }
@@ -990,7 +1086,7 @@ impl Shell {
                             Type::Strong.font(),
                             style.axes[axis],
                         );
-                        let id = Id::unique(("transform", tool as u8, axis));
+                        let id = Id::unique(("transform", title, axis));
                         let mut value = shown[axis];
                         let field =
                             NumberField::new(name, &mut value).unit(unit).step(1.0).decimals(2).width(104.0);

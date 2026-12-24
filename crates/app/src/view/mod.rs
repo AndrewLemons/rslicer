@@ -384,6 +384,30 @@ fn floating<R>(ui: &mut Ui, id: Id, rect: Rect, add: impl FnOnce(&mut Ui) -> R) 
     ui.scope_builder(builder, add).inner
 }
 
+/// A floating plate that is as high as what is in it. Knows its height from the frame before.
+fn fitted<R>(ui: &mut Ui, id: Id, at: egui::Pos2, width: f32, add: impl FnOnce(&mut Ui) -> R) -> R {
+    const MARGIN: f32 = 12.0;
+    let known = ui.data(|d| d.get_temp::<f32>(id));
+    let rect = Rect::from_min_size(at, vec2(width, known.unwrap_or(10.0)));
+    if known.is_none() {
+        // Measure first, so that it never shows at the wrong size.
+        ui.ctx().request_discard("measuring a floating panel");
+    }
+    floating(ui, id, rect, |ui| {
+        let inner = Rect::from_min_size(at, vec2(width, f32::INFINITY)).shrink(MARGIN);
+        let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(inner));
+        ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+        ui.set_width(inner.width());
+        let result = add(&mut ui);
+        let height = (ui.min_rect().height() + 2.0 * MARGIN).ceil();
+        if known != Some(height) {
+            ui.data_mut(|d| d.insert_temp(id, height));
+            ui.ctx().request_repaint();
+        }
+        result
+    })
+}
+
 /// Title of a panel region, with small buttons on the right.
 fn region_title(ui: &mut Ui, title: &str, buttons: impl FnOnce(&mut Ui)) {
     ui.horizontal(|ui| {

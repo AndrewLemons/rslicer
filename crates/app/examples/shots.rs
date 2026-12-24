@@ -7,18 +7,19 @@ use std::time::Duration;
 use egui::{Theme, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
-use glam::{DAffine3, DMat3, DVec3};
+use glam::{DAffine3, DMat3, DVec3, Vec3};
 use rslicer_app::app::{App, Services};
 use rslicer_app::engine::{Calibration, Shape};
 use rslicer_app::printers::{MockPrinters, PrintJob, PrinterApi};
 use rslicer_app::state::catalogue::Scope;
 use rslicer_app::state::command::Command;
+use rslicer_app::state::picking;
 use rslicer_app::state::prefs::{Prefs, ThemeChoice};
 use rslicer_app::state::settings_list::Target;
-use rslicer_app::state::workspace::{Sheet, Tool, Workspace};
+use rslicer_app::state::workspace::{Medium, Request, Sheet, Sight, Tip, Tool, Touch, Workspace};
 use rslicer_model::PartKind;
 use rslicer_presets::{Catalog, Library};
-use rslicer_render::{ColorMode, Kind};
+use rslicer_render::{ColorMode, Kind, Ray};
 
 type Screen = (&'static str, [f32; 2], bool, fn(&mut App));
 
@@ -67,6 +68,24 @@ const SCREENS: &[Screen] = &[
             w.tick();
         }
         _ = std::fs::remove_file(path);
+    }),
+    ("paint-supports", LARGE, false, |app| {
+        painted(app, Medium::Supports);
+        app.shell.workspace.easel.brush.only_overhangs = true;
+    }),
+    ("paint-color-dark", LARGE, true, |app| painted(app, Medium::Color)),
+    ("paint-fill", NORMAL, false, |app| {
+        painted(app, Medium::Seam);
+        app.shell.workspace.easel.brush.tip = Tip::Fill;
+    }),
+    ("paint-band", NORMAL, false, |app| {
+        painted(app, Medium::Fuzzy);
+        app.shell.workspace.easel.brush.tip = Tip::Band;
+        app.shell.workspace.easel.brush.height = 6.0;
+    }),
+    ("painted-model", NORMAL, false, |app| {
+        painted(app, Medium::Color);
+        app.shell.workspace.run(Command::PaintColor);
     }),
     ("stale", NORMAL, false, |app| {
         toolpaths(app);
@@ -171,6 +190,51 @@ fn model(app: &mut App) {
     let id = w.document().objects[1].id;
     w.select_object(id, false);
     w.notes.clear();
+}
+
+/// A sphere and a cube with some strokes on them.
+fn painted(app: &mut App, medium: Medium) {
+    let w = &mut app.shell.workspace;
+    w.add_filament();
+    w.set_color(1, [0xE0, 0x7A, 0x2F], None);
+    w.run(Command::AddSphere);
+    w.scale(2.0);
+    w.run(Command::AddCube);
+    w.scale(1.6);
+    w.run(Command::Deselect);
+    w.run(medium.command());
+    w.easel.brush.radius = 4.0;
+    let sight = Sight { eye: DVec3::new(100.0, -400.0, 300.0), section: None };
+    for (object, state, height) in [(0, 1, 0.6), (0, 2, 0.35), (1, 2, 0.5), (1, 1, 0.8)] {
+        w.easel.brush.load(medium, if medium == Medium::Fuzzy { 1 } else { state });
+        let (part, copy, bounds) = {
+            let object = &w.document().objects[object];
+            (object.parts.first().unwrap().clone(), object.instances.first().unwrap().clone(), {
+                w.world_bounds(object.instances.first().unwrap())
+            })
+        };
+        let place = w.placement(&copy) * part.transform;
+        let mut last = None;
+        for step in 0..24 {
+            let x = bounds.min.x + bounds.size().x * (0.15 + 0.7 * step as f32 / 23.0);
+            let z = bounds.min.z + bounds.size().z * height + (step as f32 * 0.5).sin();
+            let origin = Vec3::new(x, bounds.min.y - 50.0, z);
+            let home = place.inverse();
+            let ray = Ray {
+                origin: home.transform_point3(origin.as_dvec3()).as_vec3(),
+                direction: home.transform_vector3(DVec3::Y).as_vec3(),
+            };
+            let Some(hit) = picking::cast(&part.mesh, &ray) else { continue };
+            let at = place.transform_point3(ray.at(hit.t).as_dvec3());
+            let touch = Touch { part: part.id, copy: copy.id, triangle: hit.triangle, at };
+            w.stroke(last.as_ref(), &touch, &sight, false);
+            last = Some(touch);
+        }
+        w.end_stroke();
+    }
+    w.notes.clear();
+    let bounds = w.world_bounds(&w.document().objects[0].instances.first().unwrap().clone());
+    w.requests.push(Request::Frame(bounds));
 }
 
 /// The same, spread out as the plate would be before slicing.
@@ -294,6 +358,11 @@ fn main() {
             harness.run_steps(2);
             let at = harness.get_by_label(handle).rect().center();
             harness.hover_at(at);
+        }
+        if name.starts_with("paint-") {
+            // Onto the front of the sphere, which is in the middle.
+            harness.run_steps(30);
+            harness.hover_at(harness.ctx.content_rect().center() + vec2(-20.0, 40.0));
         }
         harness.run_steps(12);
         let path = Path::new(&dir).join(format!("{name}.png"));

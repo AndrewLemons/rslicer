@@ -24,6 +24,13 @@ impl GpuMesh {
         }
     }
 
+    /// From separate triangles, three corners each.
+    pub fn from_soup(device: &wgpu::Device, corners: &[Vec3]) -> Self {
+        let triangles: Vec<[u32; 3]> =
+            (0..corners.len() as u32 / 3).map(|i| [i * 3, i * 3 + 1, i * 3 + 2]).collect();
+        Self::new(device, corners, &triangles)
+    }
+
     pub fn bounds(&self) -> Aabb {
         self.bounds
     }
@@ -45,6 +52,26 @@ pub struct Instance {
     pub selected: bool,
     /// Marks faces steeper than this many degrees from vertical.
     pub overhang_angle: Option<f32>,
+    /// Part of the surface of another mesh, drawn over it. Casts no shadow.
+    pub skin: bool,
+    /// Marks what is between two heights.
+    pub band: Option<[f32; 2]>,
+}
+
+impl Instance {
+    /// Solid, without any marks.
+    pub fn new(mesh: Arc<GpuMesh>, matrix: Mat4, color: [u8; 3]) -> Self {
+        Self {
+            mesh,
+            matrix,
+            color,
+            opacity: 1.0,
+            selected: false,
+            overhang_angle: None,
+            skin: false,
+            band: None,
+        }
+    }
 }
 
 impl PartialEq for Instance {
@@ -55,6 +82,8 @@ impl PartialEq for Instance {
             && self.opacity == other.opacity
             && self.selected == other.selected
             && self.overhang_angle == other.overhang_angle
+            && self.skin == other.skin
+            && self.band == other.band
     }
 }
 
