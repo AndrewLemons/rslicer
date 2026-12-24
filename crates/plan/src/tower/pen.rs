@@ -141,7 +141,7 @@ impl<'a> Pen<'a> {
         }
     }
 
-    fn describe(&mut self, stroke: Stroke) {
+    pub fn describe(&mut self, stroke: Stroke) {
         let line = Line {
             feature: Feature::PrimeTower,
             width: stroke.width as f32,
@@ -200,6 +200,12 @@ impl<'a> Pen<'a> {
 
     /// Prints a line, no faster than the filament melts.
     pub fn draw(&mut self, to: DVec2, speed: f64) {
+        let fastest = self.filament.max_flow / self.mm3_per_mm().max(1e-9);
+        self.push_out(to, speed.min(fastest));
+    }
+
+    /// Prints a line at a speed that need not be good for printing.
+    pub fn push_out(&mut self, to: DVec2, speed: f64) {
         debug_assert!(self.started);
         let to = self.flip.apply(to);
         let length = to.distance(self.at);
@@ -208,7 +214,7 @@ impl<'a> Pen<'a> {
         }
         let flow = self.mm3_per_mm();
         self.describe(self.stroke);
-        self.speed(speed.min(self.filament.max_flow / flow.max(1e-9)));
+        self.speed(speed);
         self.volume += flow * length;
         let e = flow * length * self.per_mm3();
         self.push(Cmd::Move { kind: MoveKind::Extrude, to: self.placement.apply(to), dz: 0, e: e as f32 });

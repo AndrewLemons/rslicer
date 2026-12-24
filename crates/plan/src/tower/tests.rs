@@ -402,3 +402,37 @@ fn a_low_tower_needs_room_beside_it() {
     assert!(!far.kept_sparse && top(&far) < 5.0, "{}", top(&far));
     assert!(near.kept_sparse && (top(&near) - 20.0).abs() < 1e-9);
 }
+
+/// The tip of the filament gets thin only if a lot of plastic is pushed out quickly.
+#[test]
+fn rams_faster_than_it_prints() {
+    let mut config = config();
+    config.filament.filament_max_volumetric_speed = List::from(vec![2.0]);
+    let ramming = "120 100 6.6 6.8 7.2| 0.05 6.6 0.45 6.8 0.95 7.2";
+    config.filament_change.filament_ramming_parameters = List::from(vec![ramming.into(); COUNT]);
+    let mut plan = plan_of(&[&[0, 1], &[1, 0], &[0]], [0; COUNT]);
+    // The tower ends below the last layer, where there still is room for this.
+    plan.passes[0].layers[2].tower = None;
+    let tower = build(&config, &plan, false).unwrap();
+    let unload = tower.unload.as_ref().unwrap();
+    assert!((unload.z - 0.6).abs() < 1e-9);
+    for script in [tower.stop(0, 1).unwrap().before.as_ref().unwrap(), &unload.script] {
+        let (mut speed, mut flow) = (0.0, 0.0f64);
+        let mut at = script.start;
+        for op in &script.ops {
+            match op.cmd() {
+                Cmd::Feedrate(f) => speed = f64::from(f) / 60.0,
+                Cmd::Move { kind, to, e, .. } => {
+                    if kind == MoveKind::Extrude {
+                        let length = units_to_mm(at.distance(to).round() as i32);
+                        flow = flow.max(f64::from(e) * FILAMENT / length * speed);
+                    }
+                    at = to;
+                }
+                Cmd::Filament { .. } => break,
+                _ => {}
+            }
+        }
+        assert!((flow - 7.2).abs() < 0.1, "{flow}");
+    }
+}

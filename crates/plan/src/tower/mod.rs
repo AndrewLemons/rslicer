@@ -517,7 +517,7 @@ impl Painter<'_> {
         Some(Wait { at: at(x), celsius })
     }
 
-    /// Pulls out the last filament over the tower. If the tower is as high as the print, there is room for it on top.
+    /// Pulls out the last filament over the tower, at least at the height of the print.
     // Orca: WipeTower2.cpp::WipeTower2::generate
     fn last_unload(&self, plan: &ToolPlan, used: &mut [f64]) -> Option<Unload> {
         let settings = self.settings;
@@ -526,11 +526,13 @@ impl Painter<'_> {
         let row = self.layout.rows.last()?;
         let layers = &plan.passes[0].layers;
         let top = layers.last()?;
-        let reaches_top = top.tower.is_some() && !settings.skips_sparse;
-        let ramming = settings.filaments[filament.index()].ramming.as_ref().filter(|_| reaches_top);
-        let row =
-            Row { z: row.z + if reaches_top { row.height } else { 0.0 }, is_first: false, ..row.clone() };
+        // If the tower ends further down, the strand falls onto it. That is nothing against a thick tip of the filament,
+        // which gets stuck when the next print loads it.
+        let is_whole = top.tower.is_some() && !settings.skips_sparse;
+        let z = if is_whole { row.z + row.height } else { top.z };
+        let row = Row { z, is_first: false, ..row.clone() };
         let index = self.layout.rows.len();
+        let ramming = settings.filaments[filament.index()].ramming.as_ref();
         let slot = ramming.map(|r| Slot {
             block: 0,
             start: 0.0,
@@ -539,11 +541,11 @@ impl Painter<'_> {
         });
         let mut pen = self.pen(&row, filament);
         if slot.is_none() {
+            pen.describe(pen.stroke);
             pen.go(DVec2::new(settings.line, self.layout.span(&row, settings.line).start + settings.line));
         }
         self.unload(&mut pen, index, &row, slot.as_ref(), 0);
         used[filament.index()] += pen.volume;
-        let z = if reaches_top { row.z } else { top.z };
         Some(Unload { z, script: pen.finish()? })
     }
 }

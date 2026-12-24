@@ -476,7 +476,8 @@ impl<'a> Painter<'a> {
                     let at = pen.at();
                     let length = rest.min((end - at.x).abs());
                     let sign = if to_right { 1.0 } else { -1.0 };
-                    pen.draw(DVec2::new(at.x + sign * length, at.y), flow / section);
+                    // Far faster than for printing: that is what makes the tip thin.
+                    pen.push_out(DVec2::new(at.x + sign * length, at.y), flow / section);
                     rest -= length;
                     if (end - pen.at().x).abs() < 1e-5 {
                         if line + 1 == slot.rows {
