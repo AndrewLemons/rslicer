@@ -61,7 +61,9 @@ How it scores:
   0.6 mm of whatever else the reference prints there is left out of both coverage rows, but only if the sparse volume agrees
   within 4% and we have no more separate sparse paths than the reference. On such layers 4% is also the limit of the "Volume"
   row for sparse infill, as other joins have another length. Otherwise the layer counts as it is. The "Coverage" row says how
-  many layers used this rule. Lightning infill gets no exemption.
+  many layers used this rule. Lightning infill gets no exemption. "Filament" counts all joins, so `infill-octagramspiral`
+  fails there: on each layer the reference joins 1.7% more. Over all infill cases we leave 3% fewer separate paths, but in
+  single ones more (`infill-quartercubic`, 18 layers with three instead of two).
 - **Bridges over infill that turn.** Which way they run is often a tie (see "Direction of bridges over infill" below), and lines
   that run another way end elsewhere. Where a bridge turned but is as good as that of the reference, the rows "Volume" and
   "Coverage" leave out bridges over infill, solid infill and sparse infill on that layer and the three above, and say on how
@@ -90,6 +92,8 @@ How it scores:
   sink from above the usual lift while they cross the plate; positions outside the printable area and height or in the
   excluded area, unless a template of the printer asks for them; lines where the printer feels for clumps on the nozzle
   (`wrapping_exclude_area`), if it does; extrusion below 170 °C or before the nozzle was waited for;
+  a nozzle that has taken over from another one and prints more than 10 °C below its target, or any nozzle that prints below
+  the least temperature of its filament, if nozzles heat and cool at the rates of the printer profile;
   more flow than the filament allows (forming a tip on the tower has its own limit); heaters left on at the end;
   placeholders and numbers that are none. Klipper macros are trusted: a file cannot tell what they do.
 - Commands in start, end and layer G-code are compared word by word. Numbers may differ by 0.05 if either has a decimal
@@ -163,6 +167,8 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
   other two thin ones. With that mistake copied, the inner walls of `contoured`, `benchy-voron` and `benchy-lightning` agree
   within 1% instead of 4%. Such areas are also sensitive by themselves: in 464 of them from `p1s-petg`, the reference
   differs from itself by more than 1% in 22 if points move by 1 µm, and from ours in 27.
+  A single area can flip on its own: one crescent of 3.9 mm² in `seam-aligned` gets between 3.30 and 3.72 mm² of lines from
+  the reference after such moves, and 3.30 from us.
 - **Solid infill beside narrow parts.** The reference grows the wide part of an area by half a line into the narrow one without
   taking that from the narrow one. The lines would be half a line apart at the border, but since the wide part is then a whole
   number of lines wide, rounding loses its last line, and they are one and a half lines apart: too little plastic
@@ -202,6 +208,9 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
   words that change nothing. Rounding of relative E is always carried on to the next line.
 - **Pressure advance for RepRapFirmware** goes to the extruder that prints the filament.
 - **ColPic thumbnails** wider than 512 pixels are scaled down. The reference shears them.
+- **Skirts of height 0 loops.** `first_layer_print_min` and `first_layer_print_size` in the start G-code of printers that probe
+  only below the print come from the first layer. Without any skirt loops the reference still uses the outline that a skirt
+  would have, which includes the layers above it up to `skirt_height`, so its area is up to 0.3 mm larger (`idler-mk4s`).
 - **Preheating** starts with the first layer if a tool change follows sooner than the preheat time.
 - **Cooling idle nozzles** of Bambu printers with two nozzles (`enable_pre_heating`): the command to heat up, which stops the
   print for a moment, goes between two lines if there is a chance within 5 s, not into one. A nozzle that has no time to cool
@@ -289,6 +298,8 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
   `cargo run --profile fast -p rslicer-support --example support-parity quality` measures the same before there are lines):
   - Tips below interface are as far apart as they are wide. Branches merge in a fixed order, neighbours first, so the
     result is always the same.
+  - Merging neighbours first and closer tips leave more branches side by side, so there are more travels from one to
+    the next: 17% more retractions within support in `p1s-tree-support`, 43% in `support-organic`, which takes 4% longer.
   - Branches may climb past layers where they cannot be placed, and take steps of limited size next to walls.
   - Interface at the foot of all branches starts with their lowest layer. The reference leaves out one more layer below some.
 - **Slim, strong and hybrid trees** hold every overhang of a cluster. The reference loses the second one on a layer. Trees of

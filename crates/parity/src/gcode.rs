@@ -119,6 +119,8 @@ struct Parser {
     relative_xyz: bool,
     relative_e: bool,
     tool: usize,
+    /// All filaments go through the same nozzle.
+    one_nozzle: bool,
     temps: BTreeMap<usize, f64>,
     state: State,
     travel_accel: f64,
@@ -142,8 +144,10 @@ impl Parser {
             .map(|v| v.split([',', ';']).filter_map(|n| n.trim().parse().ok()).collect::<Vec<f64>>())
             .filter(|v| !v.is_empty())
             .unwrap_or_else(|| vec![1.75]);
+        let one_nozzle = print.config.get("nozzle_diameter").is_some_and(|v| !v.contains([',', ';']));
         Parser {
             print,
+            one_nozzle,
             diameters,
             position: [0.0; 3],
             e: 0.0,
@@ -267,6 +271,7 @@ impl Parser {
             }
             "M104" | "M109" => {
                 let tool = arg('T').map_or(self.tool, |t| t as usize);
+                let tool = if self.one_nozzle { 0 } else { tool };
                 if let Some(temp) = arg('S').or_else(|| arg('R')) {
                     self.temps.insert(tool, temp);
                 }
@@ -356,7 +361,8 @@ impl Parser {
             de = if self.relative_e { e } else { e - self.e };
             self.e = if self.relative_e { self.e + e } else { e };
         }
-        self.state.nozzle_temp = self.temps.get(&self.tool).copied().unwrap_or(0.0);
+        self.state.nozzle_temp =
+            self.temps.get(&if self.one_nozzle { 0 } else { self.tool }).copied().unwrap_or(0.0);
 
         let points = if name == "G2" || name == "G3" {
             flatten_arc(from, to, arg('I'), arg('J'), arg('R'), name == "G2")
@@ -564,6 +570,19 @@ M104 S0
         assert!(first.starts_path && !layer.extrusions[1].starts_path && layer.extrusions[2].starts_path);
         assert_eq!((first.state.speed, first.state.accel, first.state.nozzle_temp), (20.0, 500.0, 210.0));
         assert!(layer.purge_volume > 0.0, "the first prime follows no retraction");
+    }
+
+    #[test]
+    fn filaments_of_one_nozzle_share_its_temperature() {
+        for (nozzles, expected) in [("0.4", 210.0), ("0.4,0.4", 0.0)] {
+            let line = "G1 X20 E0.5\n; CONFIG_BLOCK_START";
+            let text = SAMPLE.replace("; CONFIG_BLOCK_START", line);
+            let text = text
+                .replace("M104 S0\n", "")
+                .replace("; filament", &format!("; nozzle_diameter = {nozzles}\n; filament"));
+            let print = Print::parse(&text);
+            assert_eq!(print.layers[0].extrusions.last().unwrap().state.nozzle_temp, expected);
+        }
     }
 
     #[test]

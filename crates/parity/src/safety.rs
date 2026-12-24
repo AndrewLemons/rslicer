@@ -19,6 +19,10 @@ const STEP: f64 = 0.1;
 const TOLERANCE: f64 = 0.021;
 /// Firmware refuses to extrude below this, in °C.
 const COLD: f64 = 170.0;
+/// How far below its target a nozzle may be when it prints, in °C. The rates of the profile are rough.
+const LAG: f64 = 10.0;
+/// Rate of nozzles whose profile gives none, in °C/s.
+const USUAL_RATE: f64 = 2.0;
 /// Filament that is pulled out this far, in mm, has left the nozzle.
 const UNLOADED: f64 = 10.0;
 /// Lines that follow the surface of the model differ by this much in height within a square, in mm.
@@ -40,6 +44,8 @@ pub enum Kind {
     Dive,
     Outside,
     ColdExtrusion,
+    /// The nozzle prints before it is hot enough, or while it already cools down.
+    TooCool,
     Flow,
     HeaterLeftOn,
     /// Placeholders, or numbers that are none.
@@ -57,6 +63,7 @@ impl Kind {
             Kind::Dive => "sinks on the way",
             Kind::Outside => "outside the machine",
             Kind::ColdExtrusion => "cold extrusion",
+            Kind::TooCool => "nozzle not hot enough",
             Kind::Flow => "too much flow",
             Kind::HeaterLeftOn => "heater left on",
             Kind::Malformed => "malformed",
@@ -162,6 +169,11 @@ struct Machine {
     nozzles: usize,
     /// Nozzle of each filament, if they are not the same.
     nozzle_of: Vec<usize>,
+    /// Lowest temperature that each filament prints at.
+    least_temperature: Vec<f64>,
+    /// Of each nozzle, in °C/s.
+    heating: Vec<f64>,
+    cooling: Vec<f64>,
     templates: Templates,
 }
 
@@ -200,6 +212,13 @@ impl Machine {
             let n = (n as usize).saturating_sub(1);
             physical.get(n).map_or(n, |p| *p as usize)
         };
+        // Someone who prints below the usual range wants that.
+        let usual = numbers("nozzle_temperature");
+        let least_temperature = numbers("nozzle_temperature_range_low").into_iter().enumerate();
+        let first = numbers("nozzle_temperature_initial_layer");
+        let least_temperature = least_temperature
+            .map(|(i, low)| [&usual, &first].iter().filter_map(|t| t.get(i)).fold(low, |a, &b| a.min(b)))
+            .collect();
         let diameters = Some(numbers("filament_diameter")).filter(|d| !d.is_empty()).unwrap_or(vec![1.75]);
         Machine {
             area: polygon(text_of("printable_area")),
@@ -232,9 +251,18 @@ impl Machine {
                 1 => vec![],
                 _ => numbers("filament_map").into_iter().map(nozzle_of).collect(),
             },
+            least_temperature,
+            heating: numbers("hotend_heating_rate"),
+            cooling: numbers("hotend_cooling_rate"),
             templates: Templates::new(&settings),
             settings,
         }
+    }
+
+    /// How fast a nozzle gets hotter, or cooler, in °C/s.
+    fn rate(&self, nozzle: usize, heats: bool) -> f64 {
+        let rates = if heats { &self.heating } else { &self.cooling };
+        rates.get(nozzle).or(rates.first()).copied().filter(|r| *r > 0.0).unwrap_or(USUAL_RATE)
     }
 
     fn nozzle(&self, tool: usize) -> usize {
@@ -365,6 +393,11 @@ struct Heater {
     target: f64,
     /// As far as the file has waited for it.
     reached: f64,
+    /// Where it is if it heats and cools at the rates of the profile.
+    actual: f64,
+    /// It has taken over from another nozzle and has not yet printed near its target. Once it has, a higher target is a
+    /// change on the way, as after the first layer, and nothing has to wait for that.
+    takes_over: bool,
 }
 
 struct Printer {
@@ -527,7 +560,15 @@ impl Printer {
                     let heater = self.nozzles.entry(nozzle).or_default();
                     heater.target = target;
                     heater.reached = if name == "M109" { target } else { heater.reached.min(target) };
+                    if name == "M109" {
+                        let actual = heater.actual;
+                        self.pass((target - actual).abs() / self.machine.rate(nozzle, target > actual));
+                        self.nozzles.entry(nozzle).or_default().actual = target;
+                    }
                 }
+            }
+            "G4" | "M400" => {
+                self.pass(number('S').unwrap_or(0.0) + number('P').unwrap_or(0.0) / 1000.0);
             }
             "M140" | "M190" | "M141" | "M191" => {
                 let heater = if matches!(name, "M140" | "M190") { "bed" } else { "chamber" };
@@ -539,6 +580,7 @@ impl Printer {
             "M621" if self.machine.nozzles > 1 => {
                 let heater = self.nozzles.entry(self.machine.nozzle(self.tool)).or_default();
                 heater.reached = heater.target;
+                heater.actual = heater.target;
             }
             "TURN_OFF_HEATERS" => {
                 self.nozzles.values_mut().for_each(|h| h.target = 0.0);
@@ -549,6 +591,10 @@ impl Printer {
                     // Higher ones are services of the firmware.
                     if tool < 64 {
                         self.ramming.clear();
+                        let nozzle = self.machine.nozzle(tool);
+                        if nozzle != self.machine.nozzle(self.tool) {
+                            self.nozzles.entry(nozzle).or_default().takes_over = true;
+                        }
                         self.tool = tool;
                     }
                 }
@@ -581,6 +627,15 @@ impl Printer {
         }
     }
 
+    /// Lets the nozzles heat and cool for some seconds.
+    fn pass(&mut self, seconds: f64) {
+        for (&nozzle, heater) in &mut self.nozzles {
+            let change = heater.target - heater.actual;
+            let most = seconds * self.machine.rate(nozzle, change > 0.0);
+            heater.actual += change.clamp(-most, most);
+        }
+    }
+
     fn motion(&mut self, n: usize, code: &str, name: &str, words: &[(char, f64)]) {
         let of = |letter: char| words.iter().find(|(l, _)| *l == letter).map(|(_, v)| *v);
         if let Some(f) = of('F') {
@@ -609,6 +664,11 @@ impl Printer {
                 self.report(Kind::ColdExtrusion, n, text);
             }
         }
+        let moved = [0, 1, 2].map(|i| self.position[i].zip(before[i]).map_or(0.0, |(a, b)| a - b));
+        let way = moved[0].hypot(moved[1]).hypot(moved[2]);
+        if self.speed > 0.0 {
+            self.pass(if way > 0.0 { way } else { e.abs() } / (self.speed * self.speed_factor));
+        }
         let ([Some(x0), Some(y0), Some(z0)], [Some(x1), Some(y1), Some(z1)]) = (before, self.position) else {
             return;
         };
@@ -633,6 +693,7 @@ impl Printer {
             self.has_extruded = true;
             self.ends_with_macro = false;
             self.check_flow(n, code, printed, length.hypot(z1 - z0));
+            self.check_temperature(n, code);
         } else if !is_template && length > 0.01 && z1 < z0 - TOLERANCE {
             let usual = self.layer_z + self.machine.hop + self.layer_height;
             if z0 > usual + TOLERANCE {
@@ -658,6 +719,17 @@ impl Printer {
                 self.map.raise(p, self.layer);
                 self.coarse.raise(p, self.layer);
             }
+        }
+    }
+
+    fn check_temperature(&mut self, n: usize, code: &str) {
+        let least = self.machine.least_temperature.get(self.tool).copied().unwrap_or(0.0);
+        let heater = self.nozzles.entry(self.machine.nozzle(self.tool)).or_default();
+        let lags = heater.actual < heater.target - LAG;
+        heater.takes_over &= lags;
+        if heater.takes_over || heater.actual < least - 1.0 {
+            let text = format!("{code} at {:.0} of {:.0} °C", heater.actual, heater.target.max(least));
+            self.report(Kind::TooCool, n, text);
         }
     }
 
@@ -1061,6 +1133,48 @@ mod tests {
         ] {
             let found = check(&with(planted));
             assert_eq!(count(&found).into_keys().collect::<Vec<_>>(), expected, "{planted}: {found:?}");
+        }
+    }
+
+    /// Two nozzles in turns on one tower. The one that rests cools down and has to be hot again when it takes over.
+    fn turns(change: &str, printing: &str) -> String {
+        let mut text = "M140 S60\nM109 T0 S220\nM109 T1 S220\nG1 X50 Y50 Z0.2 F9000\nM83\nT0\n".to_owned();
+        for layer in 1..=6 {
+            let (own, other) = (layer % 2, 1 - layer % 2);
+            let fill =
+                |text: &str| text.replace("{own}", &own.to_string()).replace("{other}", &other.to_string());
+            let z = f64::from(layer) * 0.2;
+            text +=
+                &format!(";LAYER_CHANGE\n;Z:{z:.1}\n;HEIGHT:0.2\n{}G1 X50 Y50 Z{z:.1} F9000\n", fill(change));
+            // About 8 s.
+            text += "G1 X90 Y50 E1.3 F1200\nG1 X90 Y90 E1.3\nG1 X50 Y90 E1.3\nG1 X50 Y51 E1.3\n";
+            text += &fill(printing);
+            text += "G1 X51 Y80 F9000\nG1 X51 Y60 E.6 F600\n";
+        }
+        let settings = SETTINGS.replace("nozzle_diameter = 0.4", "nozzle_diameter = 0.4,0.4");
+        text + "M104 T0 S0\nM104 T1 S0\nM140 S0\n"
+            + &settings
+            + "; filament_map = 1,2\n; hotend_heating_rate = 4,4\n; hotend_cooling_rate = 4,4\n; nozzle_temperature = 220,220\n\
+               ; nozzle_temperature_range_low = 190,190\n"
+    }
+
+    #[test]
+    fn finds_nozzles_that_take_over_before_they_are_hot() {
+        let rest = "M104 T{other} S180\n";
+        for (change, printing, expected) in [
+            // It waits, or heats up in time.
+            (format!("M109 T{{own}} S220\nT{{own}}\n{rest}"), "", &[][..]),
+            (format!("T{{own}}\n{rest}"), "M104 T{other} S220\nG4 S8\n", &[]),
+            (format!("T{{own}}\n{rest}"), "M104 T{other} S220\nG4 P8000\n", &[]),
+            // Too late, or not at all.
+            (format!("T{{own}}\n{rest}"), "M104 T{other} S220\n", &[Kind::TooCool]),
+            (format!("T{{own}}\n{rest}"), "", &[Kind::TooCool]),
+            // The nozzle that still prints gets the temperature for resting.
+            ("M109 T{own} S220\nT{own}\n".into(), "M104 T{own} S172\nG4 S20\n", &[Kind::TooCool]),
+            // Hotter from the second layer on, without a wait.
+            ("M109 T{own} S220\nT{own}\n".into(), "M104 T{own} S250\n", &[]),
+        ] {
+            assert_eq!(kinds(&turns(&change, printing)), expected, "{change}{printing}");
         }
     }
 
