@@ -36,6 +36,8 @@ pub(super) struct Printer<'a> {
     tours: BTreeMap<FilamentId, Tour>,
     /// The commands that end the first layer were given.
     pub left_first_layer: bool,
+    /// Temperature of the bed as last set, in °C.
+    pub bed: Option<i32>,
     /// Changes of filament so far.
     pub changes: i32,
     /// Weight in g of all filament up to the last layer change.
@@ -193,6 +195,7 @@ impl<'a> Printer<'a> {
             brims_done: vec![false; input.brims.len()],
             tours: BTreeMap::new(),
             left_first_layer: false,
+            bed: None,
             changes: 0,
             last_weight: 0.0,
             last_z: 0.0,
@@ -444,9 +447,14 @@ impl<'a> Printer<'a> {
         if tour.nodes != nodes {
             let points: Vec<Point> = nodes.iter().map(|n| n.at).collect();
             let tower = &input.config.tower;
-            let end = Point::from_mm(DVec2::new(tower.wipe_tower_x.at(0), tower.wipe_tower_y.at(0)));
+            let has_tower = tower.enable_prime_tower && input.plan.filaments.len() > 1;
+            // The reference mixes up units here and always ends near the origin, which is as good without a tower.
+            let end = match has_tower {
+                true => Point::from_mm(DVec2::new(tower.wipe_tower_x.at(0), tower.wipe_tower_y.at(0))),
+                false => Point::ZERO,
+            };
             let mut order = tour::order(&points, input.config.sequence.print_order, Some(end));
-            // The layer ends near the tower.
+            // The layer ends where the tour starts.
             order.reverse();
             tour.stops = join_stops(&nodes, &order);
             tour.nodes = nodes;

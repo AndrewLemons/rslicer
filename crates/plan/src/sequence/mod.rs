@@ -110,7 +110,6 @@ impl Sequence<'_> {
         }
         let Some(prepared) = self.prepared.pop_front() else { return Ok(None) };
         let (index, z) = (self.next as u32, layer.tools.z);
-        let done = printer.writer.nozzle.next_layer(Section::Layer, index, z, layer.tools.height as f32);
         let before = self.next.checked_sub(1).map(|i| self.layers[i].only);
         if let Some(before) = before
             && before != layer.only
@@ -118,6 +117,7 @@ impl Sequence<'_> {
             let objects = self.layers[..self.next].chunk_by(|a, b| a.only == b.only).count();
             printer.next_object(objects, layer)?;
         }
+        let done = printer.writer.nozzle.next_layer(Section::Layer, index, z, layer.tools.height as f32);
         printer.layer(layer, &prepared)?;
         self.next += 1;
         self.printer = Some(printer);

@@ -285,7 +285,11 @@ impl Printer<'_> {
         self.set_bed(celsius, wait);
     }
 
+    // Orca: GCodeWriter.cpp::GCodeWriter::set_bed_temperature
     fn set_bed(&mut self, celsius: i32, wait: bool) {
+        if self.bed.replace(celsius) == Some(celsius) && !wait {
+            return;
+        }
         let (heater, tool) = (Heater::Bed, Cmd::CURRENT_TOOL);
         self.writer.nozzle.push(Cmd::Temperature { heater, tool, celsius: celsius as f32, wait });
     }

@@ -185,7 +185,8 @@ fn objects_one_after_the_other() {
     let layers = stream(&cubes(&settings, 2));
     assert_eq!(layers.len(), 2 * LAYERS + 2);
     let texts: Vec<usize> = (0..layers.len()).filter(|&i| layers[i].text.contains("NEXT")).collect();
-    assert_eq!(texts, [LAYERS + 1]);
+    // Still in the last layer of the first object, where the printer can go on heating before the tag of the next.
+    assert_eq!(texts, [LAYERS]);
     let heights: Vec<i32> = layers[1..=2 * LAYERS].iter().map(|l| mm_to_units(l.z)).collect();
     assert_eq!(heights[..LAYERS], heights[LAYERS..]);
 }
