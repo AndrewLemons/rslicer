@@ -228,6 +228,7 @@ enum Done {
     Checked(PlateId, u64, Vec<Problem>),
     Sliced(PlateId, u64, Result<Sliced, EngineError>),
     Arranged(PlateId, Result<Vec<(InstanceId, DAffine3)>, EngineError>),
+    Filled(InstanceId, Result<Vec<DAffine3>, EngineError>),
     Oriented(Result<Vec<(InstanceId, DQuat)>, EngineError>),
     Packed(Result<Parcel, EngineError>),
 }
@@ -750,6 +751,7 @@ impl Workspace {
                     self.note(NoteKind::Error, text, None);
                 }
             }
+            Done::Filled(like, Ok(places)) => self.put_copies(like, places),
             Done::Oriented(Ok(turns)) => {
                 self.edit("Orient", None, |d| {
                     for (id, rotation) in turns {
@@ -768,6 +770,7 @@ impl Workspace {
             | Done::Packed(Err(e))
             | Done::Sliced(_, _, Err(e))
             | Done::Arranged(_, Err(e))
+            | Done::Filled(_, Err(e))
             | Done::Viewed(_, Err(e))
             | Done::Recolored(Err(e))
             | Done::Oriented(Err(e)) => {
@@ -885,6 +888,31 @@ impl Workspace {
         });
     }
 
+    fn fill_plate(&mut self) {
+        let Some(like) = self.selected().next() else { return };
+        let plate = self.plate;
+        if self.document().plate(plate).is_some_and(|p| p.locked) {
+            return self.fail("This plate is locked.");
+        }
+        let job = self.job(plate);
+        self.jobs.start(JobKey::Arrange, "Filling the plate", move |ctx| {
+            Done::Filled(like, engine::place::fill(&job, like, files::MANY_COPIES, ctx))
+        });
+    }
+
+    fn put_copies(&mut self, like: InstanceId, places: Vec<DAffine3>) {
+        let Some((object, copy)) = self.document().instance(like) else { return };
+        let (object, copy, count) = (object.id, Instance::clone(copy), places.len());
+        if count == 0 {
+            return self.note(NoteKind::Info, "There is no room for another copy", None);
+        }
+        let copies = places.into_iter().map(|transform| Instance { transform, ..copy.clone() });
+        let copies: Vec<_> = copies.collect();
+        self.edit("Fill plate", None, |d| d.add_instances(object, copies));
+        let text = if count == 1 { "Added a copy".into() } else { format!("Added {count} copies") };
+        self.note(NoteKind::Info, text, Some(NoteAction::Undo));
+    }
+
     /// Copies of the same object may stand differently, so each is judged by itself.
     fn orient(&mut self) {
         let mut ids: Vec<_> = self.selected().collect();
@@ -997,6 +1025,10 @@ impl Workspace {
                 .iter()
                 .filter_map(|id| self.document().object(*id))
                 .any(|o| o.parts.iter().any(|p| p.kind == rslicer_model::PartKind::Negative)),
+            FillPlate => {
+                let mut copies = self.selected().filter_map(|id| self.document().instance(id));
+                self.selection.copies.len() == 1 && copies.any(|(_, copy)| copy.plate == Some(plate))
+            }
             SplitParts => self.selected_objects().len() == 1,
             MakeIndependent => {
                 self.selection.copies.len() == 1
@@ -1122,6 +1154,7 @@ impl Workspace {
             C::PaintColor => self.pick_tool(Tool::Paint(Medium::Color)),
             C::PaintFuzzy => self.pick_tool(Tool::Paint(Medium::Fuzzy)),
             C::Arrange => self.arrange(),
+            C::FillPlate => self.fill_plate(),
             C::Orient => self.orient(),
             C::DropToPlate => {
                 self.transform_selection("Drop to plate", None, true, |placed| placed.transform)

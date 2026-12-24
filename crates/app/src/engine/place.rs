@@ -1,6 +1,7 @@
 //! Arranging a plate and finding the best side to print on.
 
 use std::collections::HashMap;
+use std::sync::Arc;
 
 use glam::{DAffine3, DMat3, DQuat, DVec2};
 use rslicer_arrange as arrange;
@@ -17,28 +18,69 @@ use super::{Cancelled, EngineError, JobCtx, SliceRequest, with_monitor};
 pub fn arrange(job: &SliceRequest, ctx: &JobCtx) -> Result<Vec<(InstanceId, DAffine3)>, EngineError> {
     ctx.progress(0.0, "Arranging");
     let copies: Vec<_> = job.project.document.on_plate(job.plate).collect();
+    let items = items(job, &copies, ctx)?;
+    let plate = plate(&job.volume);
+    let options = options(job);
+    let result = with_monitor(ctx, |monitor| arrange::arrange(&[plate], None, 1, &items, &options, monitor));
+    let result = result.map_err(|_| Cancelled)?;
+    let places = copies.iter().zip(&result.placements).filter_map(|((_, copy), place)| {
+        let pose = place.as_ref().ok()?.pose;
+        Some((copy.id, placed(&pose, &copy.transform)))
+    });
+    Ok(places.collect())
+}
+
+/// Places for as many more copies of one as fit on its plate with everything that is there, `most` at the most.
+pub fn fill(
+    job: &SliceRequest,
+    like: InstanceId,
+    most: usize,
+    ctx: &JobCtx,
+) -> Result<Vec<DAffine3>, EngineError> {
+    ctx.progress(0.0, "Filling the plate");
+    let copies: Vec<_> = job.project.document.on_plate(job.plate).collect();
+    let items = items(job, &copies, ctx)?;
+    let Some(index) = copies.iter().position(|(_, copy)| copy.id == like) else { return Ok(Vec::new()) };
+    let like = copies[index].1.transform;
+    let mut plate = plate(&job.volume);
+    plate.fixed = copies
+        .iter()
+        .zip(&items)
+        .map(|((_, copy), item)| arrange::Fixed {
+            part: item.clone(),
+            offset: Point::from_mm(copy.transform.translation.truncate()) - Point::ZERO,
+        })
+        .collect();
+    let options = options(job);
+    let poses =
+        with_monitor(ctx, |monitor| arrange::fill_plate(&plate, &items[index], &options, most, monitor));
+    let poses = poses.map_err(|_| Cancelled)?;
+    Ok(poses.iter().map(|pose| placed(pose, &like)).collect())
+}
+
+/// Where a copy stands with a pose.
+fn placed(pose: &arrange::Pose, copy: &DAffine3) -> DAffine3 {
+    let to = (Point::ZERO + pose.offset).to_mm();
+    let turn = DMat3::from_rotation_z(pose.rotation);
+    DAffine3 { matrix3: turn * copy.matrix3, translation: to.extend(copy.translation.z) }
+}
+
+fn items(
+    job: &SliceRequest,
+    copies: &[(&Arc<Object>, &Arc<Instance>)],
+    ctx: &JobCtx,
+) -> Result<Vec<arrange::Item>, EngineError> {
     // Copies that stand the same way have the same outline, which is the slow part.
     let mut outlines: HashMap<(ObjectId, [u64; 9]), MultiPolygon> = HashMap::new();
     let mut items = Vec::with_capacity(copies.len());
-    for (object, copy) in &copies {
+    for (object, copy) in copies {
         ctx.check()?;
         let turned = DAffine3::from_mat3(copy.transform.matrix3);
         let key = (object.id, turned.matrix3.to_cols_array().map(f64::to_bits));
         let outline = outlines.entry(key).or_insert_with(|| silhouette(object, &turned, ctx));
         items.push(item(job, object, copy, outline.clone()));
     }
-    let plate = plate(&job.volume);
-    let options = options(job);
-    let placed = with_monitor(ctx, |monitor| arrange::arrange(&[plate], None, 1, &items, &options, monitor));
-    let placed = placed.map_err(|_| Cancelled)?;
-    let places = copies.iter().zip(&placed.placements).filter_map(|((_, copy), place)| {
-        let pose = place.as_ref().ok()?.pose;
-        let to = (Point::ZERO + pose.offset).to_mm();
-        let turn = DMat3::from_rotation_z(pose.rotation);
-        let translation = to.extend(copy.transform.translation.z);
-        Some((copy.id, DAffine3 { matrix3: turn * copy.transform.matrix3, translation }))
-    });
-    Ok(places.collect())
+    Ok(items)
 }
 
 /// What the printed parts cover from above. The hull if the mesh cannot be projected.

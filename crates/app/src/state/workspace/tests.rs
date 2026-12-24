@@ -1030,3 +1030,20 @@ fn projects_without_settings_are_models_for_the_open_one() {
     let used: Vec<_> = w.document().objects.iter().skip(1).map(|o| o.filament()).collect();
     assert_eq!(used, [0, 1, 2]);
 }
+
+#[test]
+fn a_plate_fills_up_around_what_is_there() {
+    let mut w = workspace();
+    w.run(Command::AddCylinder);
+    w.run(Command::AddCube);
+    settle(&mut w);
+    w.run(Command::FillPlate);
+    settle(&mut w);
+    let copies = w.document().objects[1].instances.len();
+    // 256 mm in cubes of 20 mm with a little room, less the cylinder and the corner that the nozzle cannot use.
+    assert!((60..150).contains(&copies), "{copies}");
+    assert_eq!(w.document().objects[0].instances.len(), 1);
+    assert!(!w.is_blocked(w.plate()), "{:?}", w.problems(w.plate()).collect::<Vec<_>>());
+    w.run(Command::Undo);
+    assert_eq!(w.document().objects[1].instances.len(), 1);
+}

@@ -920,7 +920,7 @@ impl Shell {
                 }
                 ui.separator();
             }
-            for command in [Command::Duplicate, Command::Copy, Command::Delete] {
+            for command in [Command::Duplicate, Command::FillPlate, Command::Copy, Command::Delete] {
                 menu_item(ui, &mut self.workspace, command);
             }
             ui.separator();

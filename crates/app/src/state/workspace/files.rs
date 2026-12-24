@@ -7,7 +7,7 @@ use rslicer_model::Unit;
 use super::*;
 
 /// Showing more copies than this is slow.
-const MANY_COPIES: usize = 1000;
+pub(super) const MANY_COPIES: usize = 1000;
 
 /// Where something that is being opened comes from.
 #[derive(Debug)]

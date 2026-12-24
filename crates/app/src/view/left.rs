@@ -442,7 +442,13 @@ impl Shell {
             {
                 asked.push(Ask::Letter(part.id));
             }
-            for command in [Command::Duplicate, Command::MakeIndependent, Command::Split, Command::Merge] {
+            for command in [
+                Command::Duplicate,
+                Command::FillPlate,
+                Command::MakeIndependent,
+                Command::Split,
+                Command::Merge,
+            ] {
                 if self.workspace.can(command) {
                     menu_item(ui, &mut self.workspace, command);
                 }

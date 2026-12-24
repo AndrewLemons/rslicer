@@ -103,6 +103,7 @@ commands! {
         PaintColor "paint-color" "Paint colour" PaintBucket "N";
         PaintFuzzy "paint-fuzzy" "Paint fuzzy skin" Fuzzy "";
         Arrange "arrange" "Arrange plate" LayoutGrid "A";
+        FillPlate "fill-plate" "Fill plate with copies" LayoutGrid "";
         Orient "orient" "Orient for printing" Orbit "Q";
         DropToPlate "drop" "Drop to plate" ArrowDownToLine "D";
         MirrorX "mirror-x" "Mirror left to right" FlipHorizontal "";
