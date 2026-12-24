@@ -18,7 +18,7 @@ use serde::Deserialize;
 use crate::drc;
 use crate::error::{FormatError, Result, check};
 use crate::files::Folder;
-use crate::scene::{Body, Group, Looks, Material, Solid};
+use crate::scene::{Body, Group, IMAGES_MISSING, Looks, Material, Notes, Solid};
 
 /// Extensions that change geometry and are known here, or that do not matter to it.
 const KNOWN: [&str; 5] =
@@ -519,15 +519,11 @@ impl File<'_> {
     }
 
     fn image(&self, info: &Image, folder: &Folder) -> Option<Arc<RgbaImage>> {
-        let image = match (&info.uri, info.buffer_view) {
+        match (&info.uri, info.buffer_view) {
             (Some(uri), _) => load(uri, folder).and_then(|data| folder.decode(&data)),
             (None, Some(view)) => folder.decode(self.view(view).ok()?.0),
             _ => None,
-        };
-        if image.is_none() {
-            tracing::warn!("an image is missing, damaged or neither PNG nor JPEG");
         }
-        image
     }
 }
 
@@ -562,7 +558,7 @@ fn transform_of(node: &Node) -> Result<DAffine3> {
 }
 
 // Orca: AssimpImport.cpp::load_assimp_textured_model
-pub(crate) fn read(data: &[u8], folder: &Folder, monitor: Monitor) -> Result<Group> {
+pub(crate) fn read(data: &[u8], folder: &Folder, notes: &mut Notes, monitor: Monitor) -> Result<Group> {
     let (json, binary) = parts(data)?;
     let json = json.strip_prefix(b"\xef\xbb\xbf").unwrap_or(json);
     let root: Root = serde_json::from_slice(json.trim_ascii()).map_err(|error| damaged(error.to_string()))?;
@@ -618,7 +614,15 @@ pub(crate) fn read(data: &[u8], folder: &Folder, monitor: Monitor) -> Result<Gro
         open.extend(node.children.iter().rev().map(|child| (*child, transform)));
     }
 
-    let images: Vec<_> = root.images.iter().map(|image| file.image(image, folder)).collect();
+    let mut images = Vec::with_capacity(root.images.len());
+    for (index, info) in root.images.iter().enumerate() {
+        let image = file.image(info, folder);
+        if image.is_none() {
+            let uri = info.uri.as_deref().filter(|uri| !uri.starts_with("data:"));
+            notes.missing(IMAGES_MISSING, uri.map_or_else(|| format!("image {index}"), str::to_owned));
+        }
+        images.push(image);
+    }
     let materials = root.materials.iter().map(|info| {
         let surface = &info.pbr_metallic_roughness;
         let texture = surface.base_color_texture.as_ref().and_then(|t| root.textures.get(t.index));

@@ -14,6 +14,7 @@ use rslicer_model::{BrimEar, CutGroup, CutRole, HeightRange, Knot, Object, PartC
 use super::settings::merge;
 use crate::error::Result;
 use crate::number;
+use crate::scene::Notes;
 use crate::xml::{Element, HEADER, escape, parse};
 
 const MODES: [(&str, ToolMode); 3] = [
@@ -47,7 +48,7 @@ fn lines(data: &[u8], separator: char) -> impl Iterator<Item = (usize, Vec<f64>)
     lines.into_iter()
 }
 
-pub(super) fn read_layer_heights(data: &[u8], objects: &mut [Object]) {
+pub(super) fn read_layer_heights(data: &[u8], objects: &mut [Object], notes: &mut Notes) {
     for (index, values) in lines(data, ';') {
         // Heights must grow, or slicing would never end.
         let knots: Vec<_> = values.as_chunks().0.iter().map(|&[z, height]| Knot { z, height }).collect();
@@ -56,7 +57,8 @@ pub(super) fn read_layer_heights(data: &[u8], objects: &mut [Object]) {
             Some(object) if is_valid && knots.iter().all(|k| k.height > 0.0) => {
                 object.layer_heights = knots.into()
             }
-            _ => tracing::warn!(object = index + 1, "ignoring layer heights that are not valid"),
+            _ => notes
+                .missing("Variable layer heights are damaged and left out", format!("object {}", index + 1)),
         }
     }
 }
@@ -71,13 +73,13 @@ pub(super) fn write_layer_heights(objects: &[&Object]) -> String {
     out
 }
 
-pub(super) fn read_brim_ears(data: &[u8], objects: &mut [Object]) {
+pub(super) fn read_brim_ears(data: &[u8], objects: &mut [Object], notes: &mut Notes) {
     const VERSION: &str = "brim_points_format_version=";
     let first = data.split(|c| *c == b'\n').next().unwrap_or_default();
     if let Some(version) = first.strip_prefix(VERSION.as_bytes())
         && version.trim_ascii() != b"0"
     {
-        tracing::warn!("ignoring brim ears of an unknown version");
+        notes.missing("Brim ears are left out, because they are from a newer version", "");
         return;
     }
     for (index, values) in lines(data, ' ') {

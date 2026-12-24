@@ -8,7 +8,7 @@ use rslicer_mesh::Monitor;
 
 use crate::error::{FormatError, Result, check};
 use crate::files::{Folder, read_file};
-use crate::scene::{Scene, Solid};
+use crate::scene::{Notes, Scene, Solid};
 use crate::step::{self, StepOptions};
 use crate::threemf::{self, Package, Project};
 use crate::{amf, drc, gltf, obj, ply, stl, svg};
@@ -130,18 +130,20 @@ pub fn read_scene(
     let monitor = options.monitor;
     check(monitor)?;
     let of_corners = |corners| Scene::of_solid(Solid { corners, ..Solid::default() }, name);
+    let (folder, mut notes) = (Folder::new(folder), Notes::default());
     let mut scene = match format {
         Format::ThreeMf => Err(FormatError::Unsupported("3MF projects as a scene".into())),
         Format::Stl => of_corners(stl::read(data, 80, monitor)?),
         Format::Oltp => of_corners(stl::read(data, 256, monitor)?),
-        Format::Obj => Scene::of_solid(obj::read(data, &Folder::new(folder), monitor)?, name),
+        Format::Obj => Scene::of_solid(obj::read(data, &folder, &mut notes, monitor)?, name),
         Format::Ply => Scene::of_solid(ply::read(data, monitor)?, name),
         Format::Draco => Scene::of_solid(drc::read(data)?, name),
         Format::Amf => amf::read(data, name, monitor),
-        Format::Gltf => Scene::of_tree(name, &gltf::read(data, &Folder::new(folder), monitor)?),
-        Format::Svg => Scene::of_tree(name, &svg::read(data, monitor)?),
+        Format::Gltf => Scene::of_tree(name, &gltf::read(data, &folder, &mut notes, monitor)?),
+        Format::Svg => Scene::of_tree(name, &svg::read(data, &mut notes, monitor)?),
         Format::Step => step::read(data, name, &options.step, monitor),
     }?;
+    scene.problems.append(&mut notes.0);
     scene.find_gaps();
     Ok(scene)
 }

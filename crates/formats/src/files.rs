@@ -60,11 +60,7 @@ impl Folder {
     }
 
     pub fn image(&self, name: &str) -> Option<Arc<RgbaImage>> {
-        let image = self.read(name).and_then(|data| self.decode(&data));
-        if image.is_none() {
-            tracing::warn!(name, "an image is missing, damaged or too large");
-        }
-        image
+        self.read(name).and_then(|data| self.decode(&data))
     }
 
     /// Reads a PNG or JPEG image.

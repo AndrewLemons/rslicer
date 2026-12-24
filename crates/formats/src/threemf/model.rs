@@ -47,6 +47,8 @@ pub(super) struct RawMesh {
     pub masks: Vec<Paint>,
     /// Triangles that have a colour of their own: triangle, group and index.
     pub colors: Vec<(u32, Option<u32>, u32)>,
+    /// How many triangles had paint that makes no sense.
+    pub damaged: usize,
 }
 
 pub(super) struct Component {
@@ -480,12 +482,9 @@ impl Triangles {
             }
             damaged += paint[slot].set_hex(triangle, text).is_err() as usize;
         }
-        if damaged > 0 {
-            tracing::warn!(damaged, "ignoring damaged paint of triangles");
-        }
         let masks = paint.split_off(PAINTS);
         let paint = paint.try_into().unwrap_or_default();
-        Ok(RawMesh { mesh, paint, masks, colors: self.colors })
+        Ok(RawMesh { mesh, paint, masks, colors: self.colors, damaged })
     }
 }
 

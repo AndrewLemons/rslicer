@@ -27,6 +27,8 @@ pub struct Scene {
 /// How many details of a problem are kept.
 pub(crate) const DETAILS: usize = 100;
 
+pub(crate) const IMAGES_MISSING: &str = "Images are missing, damaged or too large, so colors are lost";
+
 /// Something that users should know about a [`Scene`].
 #[derive(Clone, Debug, PartialEq)]
 pub struct Problem {
@@ -54,6 +56,29 @@ pub enum ProblemKind {
 impl fmt::Display for Problem {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         if self.part.is_empty() { f.write_str(&self.text) } else { write!(f, "{}: {}", self.part, self.text) }
+    }
+}
+
+/// Collects what is missing, with the same about several things in one problem.
+#[derive(Default)]
+pub(crate) struct Notes(pub Vec<Problem>);
+
+impl Notes {
+    /// `text` is a sentence for everyone, `detail` says what exactly it is about.
+    pub fn missing(&mut self, text: &str, detail: impl Into<String>) {
+        let index = self.0.iter().position(|problem| problem.text == text).unwrap_or_else(|| {
+            self.0.push(Problem {
+                kind: ProblemKind::Missing,
+                part: String::new(),
+                text: text.to_owned(),
+                details: Vec::new(),
+            });
+            self.0.len() - 1
+        });
+        let (details, detail) = (&mut self.0[index].details, detail.into());
+        if details.len() < DETAILS && !detail.is_empty() {
+            details.push(detail);
+        }
     }
 }
 

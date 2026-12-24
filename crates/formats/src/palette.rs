@@ -2,9 +2,10 @@
 
 use rayon::prelude::*;
 use rslicer_config::color::Lab;
+use rslicer_config::{Lookup, keys};
 use rslicer_geometry::glam::{DAffine3, Vec3};
 use rslicer_mesh::{MAX_STATE, Mesh, Monitor, Paint, State};
-use rslicer_model::{Color, Shared};
+use rslicer_model::{Color, Object, Shared};
 
 use crate::error::{FormatError, Result, check};
 use crate::scene::{Looks, Scene};
@@ -333,6 +334,28 @@ impl Scene {
     }
 }
 
+/// Gives an object, its parts and what is painted on them other filaments: `slot` has the new one for each old one, both
+/// counted from zero. What has no filament of its own stays that way.
+pub fn change_filaments(object: &mut Object, slot: impl Fn(usize) -> usize) {
+    if object.settings.contains(keys::EXTRUDER) {
+        object.set_filament(slot(object.filament()));
+    }
+    object
+        .parts
+        .edit_where(|part| part.filament().is_some(), |part| part.set_filament(part.filament().map(&slot)));
+    object.parts.edit_where(
+        |part| !part.paint.color.is_empty(),
+        |part| part.paint.color = Shared::new(repaint(&part.paint.color, &slot)),
+    );
+}
+
+fn repaint(paint: &Paint, slot: impl Fn(usize) -> usize) -> Paint {
+    paint.map(|state| match state {
+        0 => 0,
+        state => (slot(state as usize - 1) + 1).min(MAX_STATE as usize) as State,
+    })
+}
+
 impl Palette {
     /// For each colour the filament that looks most like it.
     // Orca: TexturePainting.cpp::match_clusters_to_filaments
@@ -359,13 +382,7 @@ impl Palette {
             let part = object.parts.at_mut(painted.part);
             match painted.only {
                 Some(color) => part.set_filament(Some(slot(color))),
-                None => {
-                    let paint = painted.paint.map(|state| match state {
-                        0 => 0,
-                        state => (slot(state as usize - 1) + 1).min(MAX_STATE as usize) as State,
-                    });
-                    part.paint.color = Shared::new(paint);
-                }
+                None => part.paint.color = Shared::new(repaint(&painted.paint, slot)),
             }
         }
     }

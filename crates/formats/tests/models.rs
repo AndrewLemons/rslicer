@@ -267,6 +267,8 @@ fn obj_colors_come_from_vertices_or_materials() {
     let scene =
         load(format!("mtllib a.mtl\n{TETRAHEDRON}usemtl a\n{faces}").as_bytes(), Format::Obj).unwrap();
     assert!(scene.surfaces.is_empty());
+    assert_eq!(scene.problems[0].kind, ProblemKind::Missing);
+    assert_eq!(scene.problems[0].details, ["a.mtl"]);
 }
 
 #[test]
@@ -584,6 +586,9 @@ fn drawings_become_solids() {
     assert!(size(&scene).abs_diff_eq(DVec3::new(40.0, 20.0, 10.0), 1e-3), "{}", size(&scene));
     assert!((object.volume() - 6000.0).abs() < 1.0);
     assert!(load(b"<svg xmlns='http://www.w3.org/2000/svg'/>", Format::Svg).is_err());
+    assert!(scene.problems.is_empty());
+    let faint = svg.replace("fill='red'", "opacity='0.5'");
+    assert_eq!(load(faint.as_bytes(), Format::Svg).unwrap().problems.len(), 1);
     assert!(load(b"<nothing", Format::Svg).is_err());
 }
 

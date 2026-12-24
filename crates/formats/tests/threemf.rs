@@ -765,3 +765,15 @@ fn the_reference_understands_projects() {
         }
     }
 }
+
+#[test]
+fn says_what_is_left_out() {
+    let data = write(&painted_cube());
+    assert!(read(data.clone()).problems.is_empty());
+    let mut files = unzip(&data);
+    files.push(("Metadata/brim_ear_points.txt".into(), b"brim_points_format_version=9\n".to_vec()));
+    files.push(("Metadata/layer_heights_profile.txt".into(), b"object_id=1|0;0.2;5\n".to_vec()));
+    let problems = read(zip(&files)).problems;
+    assert_eq!(problems.len(), 2, "{problems:?}");
+    assert_eq!(problems[0].details, ["object 1"]);
+}

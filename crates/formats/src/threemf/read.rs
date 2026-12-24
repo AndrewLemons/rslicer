@@ -22,6 +22,7 @@ use super::{extras, model};
 use crate::archive::{Archive, Unpacker};
 use crate::error::{FormatError, Result, check};
 use crate::files::read_file;
+use crate::scene::{Notes, Problem};
 use crate::xml::{Element, parse};
 
 /// References to follow for one object. A small file can refer to itself a billion times over.
@@ -99,6 +100,8 @@ pub struct Project {
     pub program: Program,
     /// What could not be taken over from the settings.
     pub report: LoadReport,
+    /// What else of the file is not in the document. Users have to be told.
+    pub problems: Vec<Problem>,
     /// For models of other programs: the colours that the filament numbers of parts and painting stand for.
     pub colors: Vec<Color>,
     /// The plates that the file has G-code of.
@@ -204,6 +207,7 @@ struct Reader<'a> {
     plates: Vec<Element>,
     assembly: Vec<Element>,
     report: LoadReport,
+    notes: Notes,
     colors: Vec<Color>,
     parts: usize,
     copied: usize,
@@ -224,6 +228,7 @@ impl<'a> Reader<'a> {
             plates: Vec::new(),
             assembly: Vec::new(),
             report: LoadReport::default(),
+            notes: Notes::default(),
             colors: Vec::new(),
             parts: 0,
             copied: 0,
@@ -285,6 +290,10 @@ impl<'a> Reader<'a> {
             })
             .collect();
         meshes.sort_by_key(|(key, _)| *key);
+        for ((file, id), mesh) in meshes.iter().filter(|(_, mesh)| mesh.damaged > 0) {
+            let detail = format!("{} triangles of object {id} in {}", mesh.damaged, self.names[*file]);
+            self.notes.missing("Some of the painting is damaged and left out", detail);
+        }
         self.geometry = meshes.into_par_iter().map(|(key, mesh)| (key, Geometry::of(mesh))).collect();
         Ok(())
     }
@@ -300,14 +309,15 @@ impl<'a> Reader<'a> {
 
     /// The meshes that an object consists of, with their place in it.
     // Orca: bbs_3mf.cpp::_generate_current_object_list
-    fn leaves(&self, key: Key) -> Result<(Vec<(Key, DAffine3)>, usize)> {
+    fn leaves(&mut self, key: Key) -> Result<(Vec<(Key, DAffine3)>, usize)> {
         let mut leaves = Vec::new();
         let mut open = vec![(key, DAffine3::IDENTITY)];
         let mut count = 0;
         while let Some((key, transform)) = open.pop() {
             let (file, id) = key;
             let Some(object) = self.files[file].objects.get(&id) else {
-                tracing::warn!(file = self.names[file], id, "leaving out an object that is not in the file");
+                let detail = format!("object {id} of {}", self.names[file]);
+                self.notes.missing("An object refers to parts that are not in the file", detail);
                 continue;
             };
             if self.geometry.contains_key(&key) {
@@ -394,6 +404,7 @@ impl<'a> Reader<'a> {
             sliced: self.package.sliced()?,
             program: self.program,
             report: self.report,
+            problems: self.notes.0,
             colors: self.colors,
             numbers,
         })
@@ -476,7 +487,8 @@ impl<'a> Reader<'a> {
             for (index, (leaf, transform)) in leaves.iter().enumerate() {
                 let geometry = &self.geometry[leaf];
                 if geometry.mesh.is_empty() {
-                    tracing::warn!(object = leaf.1, "leaving out a part without triangles");
+                    let detail = format!("object {} of {}", leaf.1, self.names[leaf.0]);
+                    self.notes.missing("Parts without triangles are left out", detail);
                     continue;
                 }
                 let has_id = |info: &&&Element| info.number::<u32>("id") == Some(leaf.1);
@@ -509,8 +521,9 @@ impl<'a> Reader<'a> {
 
     /// Adds drawings and images that a part refers to. Only files in the package count: a project must not be able to have
     /// others of the computer read, and stored when it is saved.
-    fn read_files(&self, info: &Element, part: &mut Part, masks: &[Paint]) -> Result<()> {
-        let archive = &self.package.archive;
+    fn read_files(&mut self, info: &Element, part: &mut Part, masks: &[Paint]) -> Result<()> {
+        let package = self.package;
+        let archive = &package.archive;
         if let Some(emboss) = &mut part.emboss
             && let Some(entry) = emboss.shape.file.as_ref().map(|file| file.entry.clone())
             && let Some(data) = archive.read(&entry)?
@@ -531,7 +544,7 @@ impl<'a> Reader<'a> {
         });
         let Some((settings, root)) = layers else {
             if let Some(name) = name {
-                tracing::warn!(name, "ignoring damaged texture displacement");
+                self.notes.missing("The settings of a displacement by textures are damaged", name);
             }
             // What is painted is worth keeping even without the textures.
             part.texture = (!texture.masks.is_empty()).then(|| texture.into());
@@ -546,7 +559,7 @@ impl<'a> Reader<'a> {
             }
             match archive.read(entry)? {
                 Some(data) => images.push((entry.to_owned(), data.into())),
-                None => tracing::warn!(entry, "the image of a texture is missing"),
+                None => self.notes.missing("Images of textures are missing", entry),
             }
         }
         part.texture = Some(texture.into());
@@ -645,7 +658,7 @@ impl<'a> Reader<'a> {
         let archive = &self.package.archive;
         for name in [super::LAYER_HEIGHTS, PRUSA_LAYER_HEIGHTS] {
             if let Some(data) = archive.read_text(name)? {
-                extras::read_layer_heights(&data, objects);
+                extras::read_layer_heights(&data, objects, &mut self.notes);
             }
         }
         for name in [super::RANGES, PRUSA_RANGES] {
@@ -654,7 +667,7 @@ impl<'a> Reader<'a> {
             }
         }
         if let Some(data) = archive.read_text(super::BRIM_EARS)? {
-            extras::read_brim_ears(&data, objects);
+            extras::read_brim_ears(&data, objects, &mut self.notes);
         }
         if let Some(data) = archive.read_text(super::CUTS)? {
             extras::read_cuts(&data, objects).map_err(|e| e.at(super::CUTS))?;
@@ -692,7 +705,7 @@ impl<'a> Reader<'a> {
             let number = plates.get(index).map_or(index + 1, |(number, _)| *number);
             let plate = document.plates.at_mut(index);
             if let Some((_, element)) = plates.get(index) {
-                read_plate(element, plate);
+                read_plate(element, plate, &mut self.report);
             }
             plate.custom_gcode = custom.remove(&number).unwrap_or_default();
             plate.tower =
@@ -790,7 +803,7 @@ impl<'a> Reader<'a> {
     }
 
     /// What the project carries along.
-    fn info(&self) -> Result<Info> {
+    fn info(&mut self) -> Result<Info> {
         let mut info = Info::default();
         let entries = self.files[0].metadata.iter();
         for (name, value) in
@@ -825,7 +838,7 @@ impl<'a> Reader<'a> {
                 let json = std::str::from_utf8(&data).ok().and_then(super::without_connections);
                 match json {
                     Some(json) => info.presets.push(EmbeddedPreset { kind, json: json.into() }),
-                    None => tracing::warn!(name, "ignoring a damaged preset"),
+                    None => self.notes.missing("A preset in the project is damaged and left out", name),
                 }
                 continue;
             }
@@ -894,7 +907,7 @@ impl ModelFile {
 
 impl Geometry {
     fn of(raw: RawMesh) -> Self {
-        let RawMesh { mesh, paint: [supports, seam, color, fuzzy], masks, colors } = raw;
+        let RawMesh { mesh, paint: [supports, seam, color, fuzzy], masks, colors, .. } = raw;
         let mesh = if mesh.volume() < 0.0 { mesh.flipped() } else { mesh };
         let paint = Painting {
             supports: supports.into(),

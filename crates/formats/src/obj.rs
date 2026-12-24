@@ -13,7 +13,7 @@ use crate::error::{FormatError, Result, check};
 use crate::files::Folder;
 use crate::number::push_f32;
 use crate::polygon;
-use crate::scene::{Material, Solid};
+use crate::scene::{IMAGES_MISSING, Material, Notes, Solid};
 use crate::text;
 
 /// Marks numbers that count from the start of a chunk, until it is known how much comes before it.
@@ -89,7 +89,7 @@ fn read_chunk(data: &[u8]) -> Result<Chunk<'_>> {
 }
 
 // Orca: OBJ.cpp::load_obj
-pub(crate) fn read(data: &[u8], folder: &Folder, monitor: Monitor) -> Result<Solid> {
+pub(crate) fn read(data: &[u8], folder: &Folder, notes: &mut Notes, monitor: Monitor) -> Result<Solid> {
     let chunks = text::in_chunks(data, |chunk| {
         check(monitor)?;
         read_chunk(chunk)
@@ -98,8 +98,11 @@ pub(crate) fn read(data: &[u8], folder: &Folder, monitor: Monitor) -> Result<Sol
     let mut library: FxHashMap<Vec<u8>, Material> = FxHashMap::default();
     for name in names {
         match folder.read(&String::from_utf8_lossy(name)) {
-            Some(data) => read_materials(&data, folder, &mut library),
-            None => tracing::warn!(name = %String::from_utf8_lossy(name), "the materials are missing"),
+            Some(data) => read_materials(&data, folder, &mut library, notes),
+            None => notes.missing(
+                "The file with the materials is missing, so colors are lost",
+                String::from_utf8_lossy(name),
+            ),
         }
     }
 
@@ -192,7 +195,12 @@ pub(crate) fn read(data: &[u8], folder: &Folder, monitor: Monitor) -> Result<Sol
 
 /// Reads a material library.
 // Orca: objparser.cpp::mtl_parseline
-fn read_materials(data: &[u8], folder: &Folder, library: &mut FxHashMap<Vec<u8>, Material>) {
+fn read_materials(
+    data: &[u8],
+    folder: &Folder,
+    library: &mut FxHashMap<Vec<u8>, Material>,
+    notes: &mut Notes,
+) {
     #[derive(Default)]
     struct Raw {
         ambient: Vec3,
@@ -220,8 +228,14 @@ fn read_materials(data: &[u8], folder: &Folder, library: &mut FxHashMap<Vec<u8>,
         let diffuse = diffuse.unwrap_or(Vec3::splat(if image.is_some() { 1.0 } else { 0.8 }));
         let sum = ambient + diffuse;
         let color = if sum.max_element() > 1.0 { diffuse } else { sum };
-        let image =
-            image.and_then(|name| images.entry(name).or_insert_with_key(|name| folder.image(name)).clone());
+        let mut load = |name: &String| {
+            let image = folder.image(name);
+            if image.is_none() {
+                notes.missing(IMAGES_MISSING, name);
+            }
+            image
+        };
+        let image = image.and_then(|name| images.entry(name).or_insert_with_key(&mut load).clone());
         let material =
             Material { name: String::from_utf8_lossy(&name).into_owned(), color: color_of(color), image };
         library.insert(name, material);

@@ -3,11 +3,11 @@
 use std::io::Read;
 
 use flate2::read::MultiGzDecoder;
-use rslicer_emboss::{Drawing, Emboss, EmbossError, SVG_TOLERANCE, Svg, emboss};
+use rslicer_emboss::{Drawing, Emboss, EmbossError, Ignored, SVG_TOLERANCE, Svg, emboss};
 use rslicer_mesh::{MeshError, Monitor};
 
 use crate::error::{FormatError, Result, check};
-use crate::scene::{Body, Group};
+use crate::scene::{Body, Group, Notes};
 
 /// How high drawings are made, in mm.
 const HEIGHT: f64 = 10.0;
@@ -17,9 +17,21 @@ const MAX_SIZE: u64 = 64 << 20;
 /// As much as any packed drawing may have, and how many times its size.
 const UNPACKED: (u64, u64) = (8 << 20, 20);
 
+fn describe(ignored: Ignored) -> &'static str {
+    match ignored {
+        Ignored::Text => "text is left out; drawing programs can convert it to paths",
+        Ignored::Image => "pictures are left out",
+        Ignored::Gradient => "gradients are solid like a single color",
+        Ignored::Pattern => "patterns are solid like a single color",
+        Ignored::Transparency => "transparent shapes are solid like others",
+        Ignored::Mask => "masks hide nothing",
+        Ignored::Filter => "effects are left out",
+    }
+}
+
 /// Makes a solid of each fill and stroke.
 // Orca: svg.cpp::load_svg
-pub(crate) fn read(data: &[u8], monitor: Monitor) -> Result<Group> {
+pub(crate) fn read(data: &[u8], notes: &mut Notes, monitor: Monitor) -> Result<Group> {
     let bad = |error: EmbossError| match error {
         EmbossError::Mesh(error) => FormatError::from(error),
         EmbossError::TooLarge => FormatError::TooLarge("the drawing".into()),
@@ -41,8 +53,8 @@ pub(crate) fn read(data: &[u8], monitor: Monitor) -> Result<Group> {
         return Err(FormatError::TooLarge("the drawing".into()));
     }
     let svg = Svg::parse(data).map_err(bad)?;
-    if !svg.ignored().is_empty() {
-        tracing::warn!(ignored = ?svg.ignored(), "a drawing has things that cannot be printed");
+    for ignored in svg.ignored() {
+        notes.missing("The drawing has things that cannot be made solid as they are", describe(*ignored));
     }
     let drawing = svg.drawing(SVG_TOLERANCE, monitor).map_err(bad)?;
     let how = Emboss { depth: HEIGHT, ..Emboss::default() };

@@ -35,7 +35,7 @@ pub use drc::write_drc;
 pub use error::{FormatError, Result};
 pub use obj::write_obj;
 pub use open::{Contents, Format, Options, read, read_scene};
-pub use palette::Palette;
+pub use palette::{Palette, change_filaments};
 pub use scene::{Body, Group, Looks, Material, Problem, ProblemKind, Scene, Surface};
 pub use step::StepOptions;
 pub use stl::{write_stl, write_stl_text};

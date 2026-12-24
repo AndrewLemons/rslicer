@@ -4,7 +4,7 @@ use std::fmt::Write;
 use std::path::Path;
 use std::sync::Arc;
 
-use rslicer_config::{DynamicConfig, LoadReport, Loader, OptionId, keys};
+use rslicer_config::{DynamicConfig, LoadReport, Loader, OptionId, Problem, keys};
 use rslicer_geometry::glam::{DAffine3, DVec3};
 use rslicer_model::{
     Emboss, EmbossShape, Object, Origin, Part, PartKind, Plate, SeamModifier, Shared, SvgFile, TextStyle,
@@ -214,7 +214,7 @@ const SINGLE_HEAD: &str = "primary";
 
 /// Takes over the name, lock and settings of a plate.
 // Orca: bbs_3mf.cpp::_handle_start_config_metadata
-pub(super) fn read_plate(element: &Element, plate: &mut Plate) {
+pub(super) fn read_plate(element: &Element, plate: &mut Plate, report: &mut LoadReport) {
     for (key, value) in metadata(element) {
         // A slip in the names of the first versions with several heads.
         let key = if key == "ixex_parallel_mode" { "imex_parallel_mode" } else { key };
@@ -237,8 +237,8 @@ pub(super) fn read_plate(element: &Element, plate: &mut Plate) {
             "first_layer_print_sequence" | "other_layers_print_sequence" => list(value, |n| n),
             _ => value.to_owned(),
         };
-        if let Err(error) = plate.settings.set_text(*id, &value) {
-            tracing::warn!(key, %error, "ignoring a setting of a plate");
+        if plate.settings.set_text(*id, &value).is_err() {
+            report.invalid.push(Problem { id: *id, text: value });
         }
     }
 }
