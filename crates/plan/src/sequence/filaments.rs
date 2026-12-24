@@ -173,6 +173,7 @@ impl Printer<'_> {
     }
 
     pub fn set_temperature(&mut self, filament: FilamentId, celsius: i32, wait: bool) {
+        self.heated.insert(self.input.tools.tool(filament).0);
         let (heater, tool) = (Heater::Nozzle, filament.0);
         self.writer.nozzle.push(Cmd::Temperature { heater, tool, celsius: celsius as f32, wait });
     }
@@ -293,6 +294,11 @@ impl Printer<'_> {
                 false => &t.nozzle_temperature,
             };
             self.set_temperature(filament, list.at(f), false);
+        }
+        // Start G-code heats only the nozzle that begins.
+        let is_cold = !self.heated.contains(&input.tools.tool(filament).0);
+        if changes && self.bambu && is_cold {
+            self.set_temperature(filament, self.temperature(filament), true);
         }
         let variables = self.filament_variables(filament);
         self.writer.templates.set_filament(&variables);

@@ -293,12 +293,13 @@ impl Printer<'_> {
     }
 
     fn heat_bed(&mut self, first_layer: &PrintLayer<'_>, filament: FilamentId, text: &str, wait: bool) {
-        if sets_temperature(text, 140, 190) {
-            return;
-        }
         let used: Vec<FilamentId> = first_layer.tools.filaments().collect();
         let celsius = bed_temperature(self.input, bed_temperatures(self.input)[0], &used, filament);
-        self.set_bed(celsius, wait);
+        if sets_temperature(text, 140, 190) {
+            self.bed = Some(celsius);
+        } else {
+            self.set_bed(celsius, wait);
+        }
     }
 
     // Orca: GCodeWriter.cpp::GCodeWriter::set_bed_temperature
@@ -316,6 +317,7 @@ impl Printer<'_> {
             || self.input.config.output.gcode_flavor == GcodeFlavor::RepRapFirmware
                 && text.lines().any(|l| l.trim_start().starts_with("G10 ") && l.contains('S'));
         if sets {
+            self.heated.insert(self.input.tools.tool(first).0);
             return;
         }
         let t = &self.input.config.temperature;

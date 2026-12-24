@@ -78,6 +78,8 @@ pub struct Nozzle {
     first_layer: bool,
     /// Lines printed last, for wiping. Starts where the nozzle was when they ended.
     wipe: Vec<Point>,
+    /// Highest point of the last lines without a travel between them. Lines that follow a surface rise and fall.
+    wipe_top: i32,
 
     flavor: GcodeFlavor,
     cruise_ratio: Option<f32>,
@@ -110,6 +112,7 @@ impl Nozzle {
             lift: None,
             first_layer: true,
             wipe: Vec::new(),
+            wipe_top: 0,
             flavor,
             cruise_ratio: (flavor == GcodeFlavor::Klipper && config.travel.accel_to_decel_enable)
                 .then_some((1.0 - decel) as f32),
@@ -355,6 +358,7 @@ impl Nozzle {
         self.z = z;
         self.move_to(MoveKind::Extrude, to, z, e);
         self.printed_top = self.printed_top.max(Some(z));
+        self.wipe_top = self.wipe_top.max(z);
         self.lost = false;
     }
 
@@ -374,6 +378,7 @@ impl Nozzle {
     // Orca: GCodeWriter.cpp::GCodeWriter::_travel_to_z
     fn go_vertically(&mut self, z: i32) {
         self.z = z;
+        self.wipe_top = z;
         if z != self.state.z {
             let speed = match self.motion().vertical_speed {
                 0.0 => self.travel_speed(),
@@ -398,6 +403,7 @@ impl Nozzle {
         self.feedrate(self.travel_speed());
         self.move_to(MoveKind::Travel, to, z, 0.0);
         self.z = z;
+        self.wipe_top = z;
         self.lost = false;
     }
 
@@ -640,6 +646,10 @@ impl Nozzle {
         if distance < 1.0 || path.len() < 2 {
             return;
         }
+        // Back over a slope the nozzle would go through what it has just printed.
+        if self.wipe_top > self.state.z + EPS {
+            self.go_vertically(self.wipe_top);
+        }
         self.feedrate(60.0 * speed);
         let share = if self.firmware_retraction { 0.0 } else { during / distance };
         for s in path.segments() {
@@ -671,5 +681,42 @@ impl Nozzle {
             self.go_vertically(top);
         }
         self.lifted = height;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rslicer_config::List;
+    use rslicer_print::{FilamentId, Tools};
+
+    use super::*;
+
+    /// A line that follows a falling surface must not be wiped at the height of its end.
+    #[test]
+    fn wipes_above_the_slope() {
+        let mut config = PrintConfig::default();
+        config.retraction.wipe = List::from(vec![true]);
+        config.retraction.wipe_distance = List::from(vec![2.0]);
+        let motion = FilamentMotion::new(&config, &Tools::new(&config, false), FilamentId(0));
+        let mut nozzle = Nozzle::new(&config, vec![motion]);
+        nozzle.set_filament(0);
+        let at = |x: f64| Point::from_mm(DVec2::new(x, 0.0));
+        let [low, high] = [1.0, 1.2].map(mm_to_units);
+        nozzle.enter_layer(high, false);
+        nozzle.travel(&[at(0.0)], None);
+        nozzle.extrude(at(1.0), low, 0.1);
+        nozzle.set_wipe([at(1.0), at(0.0)]);
+        let purpose = Purpose::Travel;
+        nozzle.retract(Retraction { purpose, lift: None, lift_now: false, wipe_speed: 50.0, rest: true });
+        let (mut z, mut wiped_at) = (0, vec![]);
+        for op in &nozzle.into_layer().ops {
+            if let Cmd::Move { kind, dz, .. } = op.cmd() {
+                z += dz;
+                if kind == MoveKind::Wipe {
+                    wiped_at.push(z);
+                }
+            }
+        }
+        assert_eq!(wiped_at, [high]);
     }
 }

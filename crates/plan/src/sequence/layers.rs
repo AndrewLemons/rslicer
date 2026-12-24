@@ -1,7 +1,7 @@
 //! Prints layers: what happens between them, then filament by filament, and copy by copy with a short way around the
 //! plate.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use rslicer_config::enums::{DraftShield, GcodeFlavor, LiftType, PowerLossRecovery, PrinterStructure};
 use rslicer_gcode::variables::{BeforeLayerChange, LayerChange};
@@ -39,6 +39,8 @@ pub(super) struct Printer<'a> {
     pub left_first_layer: bool,
     /// Temperature of the bed as last set, in °C.
     pub bed: Option<i32>,
+    /// Tools that were told a temperature.
+    pub heated: BTreeSet<u8>,
     /// Changes of filament so far.
     pub changes: i32,
     /// Weight in g of all filament up to the last layer change.
@@ -199,6 +201,7 @@ impl<'a> Printer<'a> {
             tours: BTreeMap::new(),
             left_first_layer: false,
             bed: None,
+            heated: BTreeSet::new(),
             changes: 0,
             last_weight: 0.0,
             last_z: 0.0,
