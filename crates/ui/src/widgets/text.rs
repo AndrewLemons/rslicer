@@ -233,13 +233,14 @@ mod tests {
         let name = "ä".repeat(1_000_000);
         let ctx = Context::default();
         theme::install(&ctx);
-        let output = ctx.run_ui(RawInput::default(), |ui| {
+        let mut output = ctx.run_ui(RawInput::default(), |ui| {
             label(ui, &name, Type::Body);
             truncated(ui, &name, Type::Body, Color32::RED);
             ui.add(Button::new(&name));
             TreeRow::new(egui::Id::unique("row"), &name).detail(&name).show(ui);
             crate::badge(ui, &name, Color32::RED, Color32::BLACK);
         });
+        output.textures_delta.clear();
         let texts = output.shapes.iter().filter_map(|shape| match &shape.shape {
             egui::Shape::Text(text) => Some(text.galley.job.text.chars().count()),
             _ => None,

@@ -27,6 +27,7 @@ pub struct MenuBar {
 
 /// The system's own item would end the application at once.
 const QUIT: &str = "quit";
+const QUIT_KEYS: &str = "CmdOrCtrl+Q";
 
 /// Keys that text fields need. The menu would take them away, so it does not show them.
 fn edits_text(command: Command) -> bool {
@@ -76,7 +77,7 @@ impl MenuBar {
             &PredefinedMenuItem::hide_others(None),
             &PredefinedMenuItem::show_all(None),
             &PredefinedMenuItem::separator(),
-            &MenuItem::with_id(QUIT, "Quit rslicer", true, "CmdOrCtrl+Q".parse().ok()),
+            &MenuItem::with_id(QUIT, "Quit rslicer", true, QUIT_KEYS.parse().ok()),
         ])?;
         items.push((Command::Preferences, preferences, true));
         menu.append(&app)?;
@@ -192,5 +193,7 @@ mod tests {
             let wanted = shortcuts.keys(command).starts_with("cmd+") && !edits_text(command);
             assert_eq!(accelerator(&shortcuts, command).is_some(), wanted, "{}", command.id());
         }
+        assert!(QUIT_KEYS.parse::<Accelerator>().is_ok());
+        assert!(Command::from_id(QUIT).is_none());
     }
 }
