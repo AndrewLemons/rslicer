@@ -268,6 +268,49 @@ fn preferences_are_written_only_after_a_change() {
 }
 
 #[test]
+fn logins_leave_the_preferences_for_the_store_of_the_system() {
+    use rslicer_app::printers::{AttemptState, Printers};
+    use rslicer_device::{Credentials, HostKind, PrinterConfig, SecretKind, SecretStore};
+    let secrets = Arc::new(MemorySecretStore::default());
+    let config = PrinterConfig {
+        id: "one".into(),
+        kind: HostKind::OctoPrint,
+        address: "http://me:hunter2@printer.invalid".into(),
+        ..PrinterConfig::default()
+    };
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("preferences.json");
+    let prefs = Prefs { connections: vec![config.clone()], ..Prefs::default() };
+    let mut harness = Harness::builder().with_size(vec2(1000.0, 700.0)).wgpu().build_eframe(|cc| {
+        let services = Services {
+            catalog: Catalog::new(Library::embedded()),
+            network: Arc::new(Pretend),
+            secrets: secrets.clone(),
+        };
+        App::new(cc, services, prefs, Some(path.clone())).expect("the app starts")
+    });
+    for _ in 0..200 {
+        harness.run_steps(1);
+        if workspace(&mut harness).prefs.connections[0].user == "me" {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    harness.run_steps(2);
+    eframe::App::on_exit(harness.state_mut());
+    let known = &workspace(&mut harness).prefs.connections[0];
+    assert_eq!((known.address.as_str(), known.user.as_str()), ("http://printer.invalid", "me"));
+    assert!(!std::fs::read_to_string(&path).unwrap().contains("hunter2"));
+    let runtime = tokio::runtime::Builder::new_current_thread().build().unwrap();
+    let kept = runtime.block_on(secrets.get("one", SecretKind::Password)).unwrap();
+    assert_eq!(kept.unwrap().expose(), "hunter2");
+
+    let mut printers = Printers::new(Arc::new(Pretend), secrets, || {});
+    printers.attempt(config, Credentials { password: "other".into(), ..Credentials::default() });
+    assert!(matches!(printers.attempt.state, AttemptState::Refused(_)), "two different logins");
+}
+
+#[test]
 fn a_stroke_of_the_brush_is_one_step_to_undo() {
     use rslicer_app::state::workspace::{Medium, Tip};
     let mut harness = window(1200.0, 780.0);

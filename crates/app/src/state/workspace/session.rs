@@ -71,11 +71,23 @@ fn private_folder(folder: &Path) -> io::Result<()> {
     builder.create(folder)
 }
 
+/// The folder keeps others out already, but files can be copied elsewhere with their permissions.
+fn own_only(file: &Path) {
+    #[cfg(unix)]
+    if let Err(error) = std::fs::set_permissions(file, std::os::unix::fs::PermissionsExt::from_mode(0o600)) {
+        tracing::warn!(%error, "could not make a copy of unsaved work private");
+    }
+    #[cfg(not(unix))]
+    let _ = file;
+}
+
 impl Slot {
     /// Fails if somebody else holds it.
     fn hold(folder: PathBuf) -> io::Result<Self> {
-        let lock = File::options().create(true).truncate(false).write(true).open(folder.join("lock"))?;
+        let path = folder.join("lock");
+        let lock = File::options().create(true).truncate(false).write(true).open(&path)?;
         lock.try_lock()?;
+        own_only(&path);
         Ok(Self { folder, _lock: lock })
     }
 
@@ -233,7 +245,9 @@ impl Workspace {
                 let json = serde_json::to_vec_pretty(&about).unwrap_or_default();
                 rslicer_presets::write_atomically(&about_path, &json)
                     .map_err(|error| EngineError::Other(error.to_string()))?;
-                engine.save(&project, &path, ctx)
+                engine.save(&project, &path, ctx)?;
+                own_only(&path);
+                Ok(())
             })();
             Done::Kept(state, result)
         });

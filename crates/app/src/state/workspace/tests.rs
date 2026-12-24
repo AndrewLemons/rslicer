@@ -499,6 +499,16 @@ fn unsaved_work_survives_a_crash() {
     keep(&mut w);
     assert_eq!(left(), 1);
     assert_eq!(start().session.found.len(), 0, "it is in use");
+    #[cfg(unix)]
+    for file in std::fs::read_dir(
+        std::fs::read_dir(data.path().join("unsaved")).unwrap().next().unwrap().unwrap().path(),
+    )
+    .unwrap()
+    {
+        let file = file.unwrap();
+        let mode = std::os::unix::fs::PermissionsExt::mode(&file.metadata().unwrap().permissions());
+        assert_eq!(mode & 0o777, 0o600, "{:?} is private", file.file_name());
+    }
     // Without saying goodbye.
     drop(w);
 

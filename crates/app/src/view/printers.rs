@@ -196,6 +196,12 @@ impl Shell {
                     *known = *config;
                 }
             }
+            Event::LoginMoved(config) => {
+                let connections = &mut self.workspace.prefs.connections;
+                if let Some(known) = connections.iter_mut().find(|known| known.id == config.id) {
+                    (known.address, known.user) = (config.address, config.user);
+                }
+            }
             Event::NotKept(error) => {
                 let text = format!("You will be asked for the access code again next time: {error}");
                 self.workspace.note(NoteKind::Info, text, None);
@@ -1237,6 +1243,9 @@ fn fields(ui: &mut Ui, form: &mut Form) {
             open_page(&url);
         }
     }
+    if let Some(text) = readable_by_others(&form.config) {
+        label_color(ui, text, Type::Small, colors(ui).changed);
+    }
     let accepts_both = !matches!(form.config.kind, HostKind::BambuLan) && !wanted.login;
     if accepts_both && !form.is_new {
         ui.horizontal(|ui| {
@@ -1246,6 +1255,21 @@ fn fields(ui: &mut Ui, form: &mut Form) {
             });
         });
     }
+}
+
+/// Warns about printers that get their key or password without encryption.
+fn readable_by_others(config: &PrinterConfig) -> Option<&'static str> {
+    let wanted = config.kind.fields();
+    let some = |is_wanted: bool| Secret::new(if is_wanted { "any" } else { "" });
+    let credentials = Credentials {
+        api_key: some(wanted.api_key),
+        password: some(wanted.password || wanted.user_password),
+        access_code: some(wanted.access_code),
+    };
+    config.sends_credentials_in_clear(&credentials).then_some(match config.kind {
+        HostKind::Flashforge => "The check code is sent unencrypted: others in your network could read it.",
+        _ => "Unless the address begins with https://, keys and passwords are sent unencrypted: others in your network could read them.",
+    })
 }
 
 /// Where to find things on a Bambu Lab printer, and what has to be switched on.

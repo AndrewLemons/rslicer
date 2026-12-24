@@ -15,7 +15,8 @@ use async_trait::async_trait;
 use rslicer_device::discovery::{self, Found};
 use rslicer_device::{
     Command, Credentials, Device, DeviceInfo, Error, Fleet, HostKind, JobId, JobState, Printer,
-    PrinterConfig, PrinterStatus, QueuedJob, Secret, SecretStore, Storage, UploadJob, UploadQueue, login,
+    PrinterConfig, PrinterStatus, QueuedJob, Secret, SecretKind, SecretStore, Storage, UploadJob,
+    UploadQueue, login,
 };
 use tempfile::TempDir;
 use tokio::runtime::Runtime;
@@ -59,6 +60,8 @@ impl Network for Lan {
 pub enum Event {
     /// A new or changed connection works and is to be stored.
     Connected(Box<PrinterConfig>, DeviceInfo),
+    /// The login in this printer's address is in the system's store now, and gone from the address.
+    LoginMoved(Box<PrinterConfig>),
     /// The credentials are not in the system's store, so they are asked for again next time.
     NotKept(Arc<Error>),
     /// An order was refused.
@@ -140,6 +143,8 @@ pub struct Printers {
     /// Files that were made for sending. They go when their job is cleared.
     parcels: HashMap<JobId, Option<TempDir>>,
     reported: HashSet<JobId>,
+    /// Printers whose login is being moved out of the address.
+    moving: HashSet<String>,
     inbox: (Sender<Inner>, Receiver<Inner>),
     numbers: u64,
 }
@@ -166,6 +171,7 @@ impl Printers {
             camera: camera::Camera::default(),
             parcels: HashMap::new(),
             reported: HashSet::new(),
+            moving: HashSet::new(),
             inbox: channel(),
             numbers: 0,
         }
@@ -227,6 +233,31 @@ impl Printers {
             if self.known.get(&config.id).is_none_or(|(known, _)| known != config) {
                 self.reconnect(config);
             }
+        }
+    }
+
+    /// Earlier versions kept logins that were typed as part of an address in the preferences, which are plain text. This moves
+    /// them to the system's store; the address stays as it is until that has worked.
+    pub fn move_logins(&mut self, configs: &[PrinterConfig]) {
+        for config in configs {
+            if !config.address.contains('@') || self.moving.contains(&config.id) {
+                continue;
+            }
+            self.moving.insert(config.id.clone());
+            let (mut config, mut credentials) = (config.clone(), Credentials::default());
+            let before = config.address.clone();
+            // The one in the address is the one that was used.
+            config.user.clear();
+            if config.split_login(&mut credentials).is_err() || config.address == before {
+                continue;
+            }
+            let (secrets, post) = (self.secrets.clone(), self.post());
+            self.running().runtime.spawn(async move {
+                match secrets.set(&config.id, SecretKind::Password, &credentials.password).await {
+                    Ok(()) => post(Inner::Event(Event::LoginMoved(Box::new(config)))),
+                    Err(error) => tracing::warn!(%error, "could not move the login of a printer"),
+                }
+            });
         }
     }
 
@@ -329,8 +360,12 @@ impl Printers {
 
     /// Tests a connection and stores its credentials if it works. Empty credentials stand for those that are stored
     /// already.
-    pub fn attempt(&mut self, config: PrinterConfig, given: Credentials) {
+    pub fn attempt(&mut self, mut config: PrinterConfig, mut given: Credentials) {
         self.stop_attempt();
+        if let Err(error) = config.split_login(&mut given) {
+            self.attempt.state = AttemptState::Refused(error.into());
+            return;
+        }
         let number = self.number();
         let (network, secrets, post) = (self.network.clone(), self.secrets.clone(), self.post());
         let task = self.running().runtime.spawn(async move {

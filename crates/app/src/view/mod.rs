@@ -219,6 +219,7 @@ impl Shell {
     /// Nothing goes on the network before the user first looks at printers. From then on, connections stay.
     fn watch_printers(&mut self, ctx: &egui::Context) {
         let is_shown = matches!(self.sheet, Some(Sheet::Print | Sheet::Printers));
+        self.printers.move_logins(&self.workspace.prefs.connections);
         if is_shown {
             self.printers.follow(&self.workspace.prefs.connections);
         }
