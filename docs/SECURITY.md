@@ -57,8 +57,11 @@ An approved script can do everything that the user can. We approve commands, not
   loops, so this limits time as well.
 - Custom G-code of a print takes at most 128 MB as text and as ops (`MAX_CUSTOM`), whether it comes from templates or was
   inserted at a height. A print with 3123 layers of 0.08 mm and three changes of filament on each needs 28 MB.
-- Opened G-code has limited numbers of layers, objects and notes. All arcs of a file share a budget for the straight
-  pieces that show them (`Detail`), so many arcs look coarser. Those with a radius of 10 m or more are shown as lines.
+- Opened G-code has limited numbers of layers, objects and notes, and at most 50 million commands (`TooLong`); files with
+  more are not shown. That takes less than 2 GB; a print of 2100 layers with 19 million moves takes 0.7 GB. G-code in
+  packages is read as a stream, so its text is never in memory as a whole.
+- All arcs of a file share a budget for the straight pieces that show them (`Detail`), so many arcs look coarser, down to
+  one line for each. Those with a radius of 10 m or more are always shown as lines.
 - Names from files (presets, objects, parts, plates, filaments, materials) are cut to 256 characters and put on one line by
   `clean_name`, where they are read. So are unusable values and unknown keys that messages quote.
 - Regular expressions in templates are limited in number, size and backtracking.

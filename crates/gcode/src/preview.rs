@@ -45,10 +45,9 @@ const DEVIATION: f64 = 1000.0;
 /// Chords of one arc at most. A circle as large as any printer is still off by less than a tenth of a mm.
 const ARC_CHORDS: usize = 256;
 
-/// Chords of all arcs of a file together before they are shown more coarsely, and what each may have in any case. Large real
+/// Chords of all arcs of a file together before they are shown more coarsely, down to a straight line for each. Large real
 /// files have a few million; a short line in the file must not cost much more than a long one.
 const FILE_CHORDS: usize = 8_000_000;
-const ALWAYS: usize = 2;
 
 /// In units. No printer can follow an arc of 10 m, so it is a straight line, or was made to lead far away.
 const MAX_RADIUS: f64 = 10_000.0 / MM_PER_UNIT;
@@ -87,7 +86,7 @@ impl Detail {
         let mut left: usize = wanted.iter().sum();
         let (mut total, mut cap) = (0, 0);
         // Another chord for all arcs that want one more.
-        while cap < ARC_CHORDS && left > 0 && (cap < ALWAYS || total + left <= limit) {
+        while cap < ARC_CHORDS && left > 0 && (cap == 0 || total + left <= limit) {
             total += left;
             cap += 1;
             left -= wanted[cap];
@@ -307,7 +306,7 @@ mod tests {
         };
         assert!(count(usize::MAX) > 200_000);
         assert!((90_000..=100_000).contains(&count(100_000)));
-        assert_eq!(count(0), ALWAYS * 1998 + 2);
+        assert_eq!(count(0), 2000);
     }
 
     #[test]

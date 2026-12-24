@@ -63,6 +63,34 @@ pub struct Probe {
 }
 
 impl Probe {
+    /// Looks at the start and the end of something that can only be read from the front. It is read to its end only if the
+    /// settings are not at the start.
+    fn of_stream(mut source: impl Read) -> io::Result<Self> {
+        let mut start = Vec::new();
+        source.by_ref().take(SEARCHED).read_to_end(&mut start)?;
+        let probe = Self::from_text(&start);
+        if probe.config.is_some() || (start.len() as u64) < SEARCHED {
+            return Ok(probe);
+        }
+        // The last two pieces hold at least as much as is searched.
+        let (mut before, mut last, mut left_out) = (Vec::new(), Vec::new(), false);
+        loop {
+            let mut next = Vec::new();
+            if source.by_ref().take(SEARCHED).read_to_end(&mut next)? == 0 {
+                break;
+            }
+            left_out |= !before.is_empty();
+            before = std::mem::replace(&mut last, next);
+        }
+        if left_out {
+            // Whole lines only
+            start.truncate(start.iter().rposition(|&b| b == b'\n').map_or(0, |i| i + 1));
+        }
+        start.extend_from_slice(&before);
+        start.extend_from_slice(&last);
+        Ok(Self::from_text(&start))
+    }
+
     /// Looks at the start and the end of a file.
     pub fn new(source: &mut (impl Read + Seek)) -> io::Result<Self> {
         let mut head = Vec::new();
@@ -127,10 +155,15 @@ impl GcodeFile {
         Self::read(BufReader::with_capacity(1 << 18, file), probe)
     }
 
-    pub fn from_text(text: &str) -> Self {
-        let probe = Probe::from_text(text.as_bytes());
-        // Reading from memory cannot fail.
-        Self::read(text.as_bytes(), probe).unwrap_or_default()
+    pub fn from_text(text: &str) -> io::Result<Self> {
+        Self::read(text.as_bytes(), Probe::from_text(text.as_bytes()))
+    }
+
+    /// Reads what an archive contains, without ever holding all of its text. `open` starts from the front again, which it
+    /// has to twice.
+    pub fn from_stream<R: Read>(mut open: impl FnMut() -> io::Result<R>) -> io::Result<Self> {
+        let probe = Probe::of_stream(open()?)?;
+        Self::read(BufReader::with_capacity(1 << 18, open()?), probe)
     }
 
     fn read(source: impl BufRead, probe: Probe) -> io::Result<Self> {
@@ -153,6 +186,15 @@ const MAX_LAYERS: u32 = 200_000;
 const MAX_OBJECTS: usize = 10_000;
 const MAX_NOTES: usize = 10_000;
 
+/// Ops of a file. A short line makes one of 16 bytes, which grows to about 40 in a program that also shows it. Files of a
+/// gigabyte stay below this, and tiny archives cannot hold more by much.
+const MAX_OPS: usize = 50_000_000;
+
+/// The error of a file with too many commands to hold in memory.
+#[derive(Debug, thiserror::Error)]
+#[error("it has more than {} million commands, which is too much to show", MAX_OPS / 1_000_000)]
+pub struct TooLong;
+
 /// Reads a file layer by layer.
 ///
 /// What the ops can express becomes ops. Everything else, and all G-code from templates, is kept as text in
@@ -166,6 +208,9 @@ pub struct GcodeReader<R> {
     /// The layer that is complete, once the next one has begun.
     done: Vec<Layer>,
     layers: u32,
+    /// Ops of the layers before the current one.
+    ops: usize,
+    max_ops: usize,
     line: Line,
     /// `line` changed since it was last added to the stream.
     line_changed: bool,
@@ -204,6 +249,8 @@ impl<R: BufRead> GcodeReader<R> {
             layer,
             done: Vec::new(),
             layers: 0,
+            ops: 0,
+            max_ops: MAX_OPS,
             line: Line::default(),
             line_changed: false,
             raw: None,
@@ -600,6 +647,7 @@ impl<R: BufRead> GcodeReader<R> {
                 layer.height = if height > 0.0 { height } else { DEFAULT_HEIGHT };
             }
         }
+        self.ops += layer.ops.len();
         layer.ops.shrink_to_fit();
         layer.text.shrink_to_fit();
         if !layer.ops.is_empty() || !last {
@@ -642,6 +690,10 @@ impl<R: BufRead> Iterator for GcodeReader<R> {
                 }
             }
             self.buffer = buffer;
+            if self.ops + self.layer.ops.len() > self.max_ops {
+                self.finished = true;
+                return Some(Err(io::Error::other(TooLong)));
+            }
         }
         (!self.done.is_empty()).then(|| Ok(self.done.remove(0)))
     }
@@ -725,7 +777,8 @@ mod tests {
     #[test]
     fn short_lines_do_not_fill_the_memory() {
         let layers =
-            GcodeFile::from_text(&";LAYER_CHANGE\nG1 X1\nG1 X2\n".repeat(MAX_LAYERS as usize + 1000));
+            GcodeFile::from_text(&";LAYER_CHANGE\nG1 X1\nG1 X2\n".repeat(MAX_LAYERS as usize + 1000))
+                .unwrap();
         assert!((MAX_LAYERS as usize..MAX_LAYERS as usize + 3).contains(&layers.layers.len()));
         let moves = layers.layers.iter().flat_map(|l| &l.ops).filter(|op| op.is_move()).count();
         assert_eq!(moves, 2 * (MAX_LAYERS as usize + 1000));
@@ -733,7 +786,39 @@ mod tests {
         let text: String = (0..MAX_OBJECTS + 100)
             .map(|i| format!("; a: b\n; printing object {i}\nSAVE_GCODE_STATE NAME=s{i}\n"))
             .collect();
-        let file = GcodeFile::from_text(&format!("{text};LAYER_CHANGE\n{text}"));
+        let file = GcodeFile::from_text(&format!("{text};LAYER_CHANGE\n{text}")).unwrap();
         assert_eq!((file.objects.len(), file.notes.len()), (MAX_OBJECTS, MAX_NOTES));
+    }
+    #[test]
+    fn stops_at_too_many_commands() {
+        let read = |text: &str| {
+            let mut reader =
+                GcodeReader::new(text.as_bytes(), Dialect::new(&PrintConfig::default()), Producer::Orca);
+            reader.max_ops = 1000;
+            reader.collect::<io::Result<Vec<_>>>()
+        };
+        for line in ["G1 X1\nG1 X2\n", ";LAYER_CHANGE\nG1 X1\nG1 X2\n"] {
+            assert!(read(&line.repeat(499)).is_ok());
+            let error = read(&line.repeat(501)).unwrap_err();
+            assert!(error.get_ref().is_some_and(|e| e.is::<TooLong>()), "{error}");
+        }
+    }
+
+    #[test]
+    fn streams_are_searched_like_files() {
+        let settings: String = (0..100).map(|_| "; wall_loops = 7\n").collect();
+        let block = format!("; CONFIG_BLOCK_START\n{settings}; CONFIG_BLOCK_END\n");
+        let moves = |count: usize| "G1 X1 E1\nG1 X2 E1\n".repeat(count);
+        for (before, after) in
+            [(0, 200_000), (200_000, 0), (57_000, 0), (200_000, 100), (59_000, 50_000), (3, 3)]
+        {
+            let text = format!("; generated by OrcaSlicer\n{}{block}{}", moves(before), moves(after));
+            let of_file = Probe::new(&mut io::Cursor::new(&text)).unwrap();
+            let file = GcodeFile::from_stream(|| Ok(text.as_bytes())).unwrap();
+            assert_eq!(of_file.config.is_some(), file.probe.config.is_some(), "{before} {after}");
+            assert_eq!(file.probe.producer, Producer::Orca);
+            let count = file.layers.iter().flat_map(|l| &l.ops).filter(|op| op.is_move()).count();
+            assert_eq!(count, 2 * (before + after));
+        }
     }
 }

@@ -295,7 +295,7 @@ fn files_survive() {
             std::fs::write(dir.join(format!("{name}.gcode")), &text).expect("writable");
         }
 
-        let again = GcodeFile::from_text(&text);
+        let again = GcodeFile::from_text(&text).unwrap();
         let (_, time) = Estimator::run(EstimateConfig::new(&config, false), &again.layers);
         let drift = (time.normal.time / estimate.normal.time - 1.0) * 100.0;
         let different = changed_moves(&file.layers, &again.layers);

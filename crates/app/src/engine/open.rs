@@ -1,7 +1,7 @@
 //! Files: models, projects and G-code.
 
 use std::collections::BTreeMap;
-use std::io::Read;
+use std::io;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -290,13 +290,14 @@ impl Sheaf {
 
     pub fn view(self, ctx: &JobCtx) -> Result<View, EngineError> {
         ctx.progress(0.1, "Reading");
-        let missing = || EngineError::Other(format!("There is no G-code for plate {}", self.plate));
-        let mut text = Vec::new();
-        let unpacked = self.package.gcode(self.plate).ok_or_else(missing)?.read_to_end(&mut text);
-        unpacked.map_err(|e| EngineError::Other(format!("The G-code in this file is damaged: {e}")))?;
-        ctx.check()?;
-        let text = String::from_utf8_lossy(&text);
-        view(GcodeFile::from_text(&text), Some(self), ctx)
+        if self.package.gcode(self.plate).is_none() {
+            return Err(EngineError::Other(format!("There is no G-code for plate {}", self.plate)));
+        }
+        let missing = || io::Error::from(io::ErrorKind::NotFound);
+        let file = GcodeFile::from_stream(|| self.package.gcode(self.plate).ok_or_else(missing));
+        let file =
+            file.map_err(|e| EngineError::Other(format!("The G-code in this file cannot be shown: {e}")))?;
+        view(file, Some(self), ctx)
     }
 }
 

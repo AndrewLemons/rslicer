@@ -822,3 +822,16 @@ fn small_number(digits: &[u8]) -> Option<u32> {
     }
     Some(digits.iter().fold(0, |n, d| n * 10 + u32::from(d - b'0')))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn saves_a_limited_number_of_states() {
+        let mut interpreter = Interpreter::new(Dialect::new(&PrintConfig::default()));
+        let text: String = (0..MAX_SAVED + 100).map(|i| format!("SAVE_GCODE_STATE NAME=s{i}\n")).collect();
+        interpreter.custom(&mut Layer::default(), &text);
+        assert_eq!(interpreter.saved.len(), MAX_SAVED);
+    }
+}
