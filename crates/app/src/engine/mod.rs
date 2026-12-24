@@ -259,6 +259,8 @@ pub struct Sliced {
     pub gcode: Arc<Gcode>,
     /// Including heating and preparation.
     pub seconds: f32,
+    /// How often the printer changes filaments.
+    pub changes: u32,
     /// One entry per filament slot in use.
     pub filaments: Vec<FilamentUse>,
     pub problems: Vec<Problem>,
@@ -322,6 +324,12 @@ pub(crate) mod tests {
         assert!(sliced.seconds > 300.0 && sliced.filaments[0].grams > 1.0);
         // Heating, and little else: the rest is in the legend line by line.
         let waiting = sliced.waiting();
+        let moving: f32 = Feature::ALL.iter().map(|f| path.usage(*f).seconds).sum::<f32>()
+            + Kind::ALL.iter().skip(1).map(|k| path.kind_seconds(*k)).sum::<f32>();
+        assert!(
+            (moving + waiting - sliced.seconds).abs() < 1.0,
+            "the legend adds up to the time of the print"
+        );
         assert!((100.0..400.0).contains(&waiting), "{waiting} of {}", sliced.seconds);
         let text = sliced.gcode.layer(50);
         let moves = path.layer_moves(50);

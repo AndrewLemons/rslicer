@@ -9,7 +9,7 @@ use rslicer_ui::{
 };
 
 use super::{Shell, command_button, duration, menu_item, menu_row, region_title, rgb};
-use crate::engine::Shape;
+use crate::engine::{FilamentUse, Shape, Sliced};
 use crate::state::command::Command;
 use crate::state::workspace::{HELPERS, kind_label};
 
@@ -540,13 +540,19 @@ impl Shell {
             ui.add_space(6.0);
         }
         let path = &sliced.toolpath;
-        let total: f32 = Feature::ALL.iter().map(|f| path.usage(*f).seconds).sum::<f32>().max(0.01);
+        let share = |seconds: f32| format!("{:.0}%", seconds / sliced.seconds.max(0.01) * 100.0);
         let palette = self.workspace.prefs.feature_palette();
         let colored = self.viewport.color_mode == ColorMode::Feature;
+        // With several colours most of the time can go there, which nobody expects who has not seen it.
+        let changing = path.kind_seconds(Kind::ToolChange);
+        let is_mostly_changing = Feature::ALL.iter().all(|f| path.usage(*f).seconds < changing);
         ScrollArea::vertical().id_salt("legend").auto_shrink([false, false]).show(ui, |ui| {
             if self.viewport.color_mode == ColorMode::Filament {
                 self.filament_legend(ui, &sliced.filaments);
                 ui.add_space(6.0);
+            }
+            if is_mostly_changing {
+                self.legend_kind(ui, &sliced, Kind::ToolChange);
             }
             for feature in Feature::ALL {
                 let usage = path.usage(feature);
@@ -556,8 +562,8 @@ impl Shell {
                 let on = self.viewport.visibility.feature(feature);
                 let color = colored.then(|| rgb(palette.color(feature)));
                 let detail = duration(usage.seconds);
-                let share = format!("{:.0}%", usage.seconds / total * 100.0);
-                let response = legend_row(ui, color, feature.label(), &detail, &share, on);
+                let response =
+                    legend_row(ui, color, feature.label(), [&detail, &share(usage.seconds)], on, on);
                 if response.clicked() {
                     // Alt picks one line type and hides the rest.
                     if ui.input(|i| i.modifiers.alt) {
@@ -572,23 +578,49 @@ impl Shell {
             hairline(ui);
             ui.add_space(4.0);
             for kind in Kind::ALL.into_iter().skip(1).filter(|k| path.has_kind(*k)) {
-                let on = self.viewport.visibility.kind(kind);
-                let detail =
-                    Some(path.kind_seconds(kind)).filter(|s| *s >= 0.5).map(duration).unwrap_or_default();
-                let color = Some(rgb(super::viewport::kind_color(kind)));
-                if legend_row(ui, color, kind.label(), &detail, "", on).clicked() {
-                    self.viewport.visibility.set_kind(kind, !on);
+                if kind != Kind::ToolChange || !is_mostly_changing {
+                    self.legend_kind(ui, &sliced, kind);
                 }
             }
             // Without it the times above would not add up to that of the print.
             let waiting = sliced.waiting();
             if waiting >= 0.5 {
-                legend_time(ui, "Heating and waiting", waiting);
+                legend_time(ui, "Waiting", waiting, &share(waiting))
+                    .on_hover_text("Heating, probing and other times without moves.");
             }
         });
     }
 
-    fn filament_legend(&mut self, ui: &mut Ui, used: &[crate::engine::FilamentUse]) {
+    /// A line of the legend about something other than extruded lines.
+    fn legend_kind(&mut self, ui: &mut Ui, sliced: &Sliced, kind: Kind) {
+        let on = self.viewport.visibility.kind(kind);
+        let seconds = sliced.toolpath.kind_seconds(kind);
+        let (detail, share) = if seconds >= 0.5 {
+            (duration(seconds), format!("{:.0}%", seconds / sliced.seconds.max(0.01) * 100.0))
+        } else {
+            Default::default()
+        };
+        let text = match (kind, sliced.changes) {
+            (Kind::ToolChange, 1) => "1 change".into(),
+            (Kind::ToolChange, changes @ 2..) => format!("{changes} changes"),
+            _ => kind.label().to_owned(),
+        };
+        let response =
+            legend_row(ui, Some(rgb(super::viewport::kind_color(kind))), &text, [&detail, &share], on, true);
+        if response.clicked() {
+            self.viewport.visibility.set_kind(kind, !on);
+        }
+        response.on_hover_text(match kind {
+            Kind::ToolChange => {
+                "Changes of filament, with loading and unloading. Click to show or hide where it happens."
+            }
+            // Flushing consists of moves of the filament alone.
+            Kind::Unretract => "Includes pushing out the previous filament. Click to show or hide.",
+            _ => "Click to show or hide.",
+        });
+    }
+
+    fn filament_legend(&mut self, ui: &mut Ui, used: &[FilamentUse]) {
         for used in used {
             ui.horizontal(|ui| {
                 self.filament_dot(ui, used.slot);
@@ -644,7 +676,7 @@ fn has_settings(config: &rslicer_config::DynamicConfig) -> bool {
 }
 
 /// A line of the legend about time in which nothing is drawn.
-fn legend_time(ui: &mut Ui, text: &str, seconds: f32) {
+fn legend_time(ui: &mut Ui, text: &str, seconds: f32, share: &str) -> egui::Response {
     ui.allocate_ui_with_layout(
         vec2(ui.available_width(), 24.0),
         egui::Layout::left_to_right(egui::Align::Center),
@@ -653,20 +685,27 @@ fn legend_time(ui: &mut Ui, text: &str, seconds: f32) {
             label(ui, text, Type::Body);
             ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                 ui.add_space(4.0);
+                // Lined up with the rows above.
+                ui.scope(|ui| {
+                    ui.set_width(32.0);
+                    label_color(ui, share, Type::ValueSmall, colors(ui).ink_3);
+                });
                 label(ui, &duration(seconds), Type::ValueSmall);
             });
         },
-    );
+    )
+    .response
 }
 
-/// A line of the legend that shows or hides something. Hidden ones lose their colour, not their place.
+/// A line of the legend that shows or hides something. Hidden ones lose their colour, not their place. Those that
+/// are usually hidden are `is_strong` all the same: how long they take matters either way.
 fn legend_row(
     ui: &mut Ui,
     color: Option<egui::Color32>,
     text: &str,
-    detail: &str,
-    share: &str,
+    [detail, share]: [&str; 2],
     on: bool,
+    is_strong: bool,
 ) -> egui::Response {
     let c = colors(ui);
     let (_, rect) = ui.allocate_space(vec2(ui.available_width(), 24.0));
@@ -688,7 +727,7 @@ fn legend_row(
             }
         }
     }
-    let ink = if on { c.ink } else { c.ink_3 };
+    let ink = if is_strong { c.ink } else { c.ink_3 };
     let painter = ui.painter();
     let share = painter.text(
         pos2(rect.right() - 4.0, y),
@@ -703,7 +742,7 @@ fn legend_row(
         egui::Align2::RIGHT_CENTER,
         detail,
         Type::ValueSmall.font(),
-        if on { c.ink_2 } else { c.ink_3 },
+        if is_strong { c.ink_2 } else { c.ink_3 },
     );
     let room = Rect::from_min_max(rect.min, pos2(detail.left() - 4.0, rect.bottom()));
     painter.with_clip_rect(room).text(

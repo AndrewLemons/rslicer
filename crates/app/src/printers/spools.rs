@@ -101,6 +101,16 @@ pub fn fit(need: &Need, spool: &Spool, extruders: usize) -> Fit {
     }
 }
 
+/// Whether a spool looks clearly different from what is on the screen. Not if its colour is unknown.
+pub fn is_other_color(need: &Need, spool: &Spool) -> bool {
+    /// By CIEDE2000: beyond shades of a colour and what readers of tags get wrong.
+    const CLEAR: f32 = 20.0;
+    let wanted = Lab::new(need.color);
+    // Without an alpha nobody has said which colour it is.
+    let mut colors = spool.filament.colors.iter().filter(|c| c[3] > 0).peekable();
+    colors.peek().is_some() && colors.all(|[r, g, b, _]| wanted.distance(&Lab::new([*r, *g, *b])) > CLEAR)
+}
+
 /// Suggests a spool for each filament: of the same material, as close in colour as possible, and not the same one twice
 /// unless there are too few.
 // Orca: DevMapping.cpp::ams_filament_mapping
@@ -179,6 +189,19 @@ mod tests {
         assert_eq!(slots(&[need(0, "ASA", red)]), [None]);
         let four = [red; 4].map(|c| need(0, "PLA", c));
         assert!(slots(&four).iter().all(Option::is_some), "sharing is better than nothing");
+    }
+
+    #[test]
+    fn only_clearly_different_colors_are_remarked_on() {
+        let (cream, green, orange) = ([0xe8, 0xe4, 0xd8], [0x2b, 0x8c, 0x5a], [0xd9, 0x54, 0x2b]);
+        let is_other = |wanted, there| is_other_color(&need(0, "PLA", wanted), &spool(0, "PLA", there));
+        assert!(is_other(cream, green) && is_other(cream, [0; 3]) && is_other(green, orange));
+        assert!(!is_other(cream, [255; 3]) && !is_other(orange, [0xe8, 0x4a, 0x27]));
+        let mut two = spool(0, "PLA", green);
+        two.filament.colors.push([255; 4]);
+        assert!(!is_other_color(&need(0, "PLA", cream), &two), "one of its colours is right");
+        two.filament.colors = vec![[0; 4]];
+        assert!(!is_other_color(&need(0, "PLA", cream), &two), "unknown");
     }
 
     #[test]

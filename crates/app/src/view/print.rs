@@ -14,7 +14,9 @@ use rslicer_ui::{
 
 use super::sheets::{choice, toggle_line};
 use super::{Shell, duration, printers, rgb};
-use crate::printers::spools::{Fit, Need, Spool, assign, choice as spool_choice, fit, spools};
+use crate::printers::spools::{
+    Fit, Need, Spool, assign, choice as spool_choice, fit, is_other_color, spools,
+};
 use crate::state::command::Command;
 use crate::state::workspace::{Order, Sheet, find_model, model_name, plate_label};
 
@@ -390,6 +392,18 @@ impl PrintSheet {
                 ui.horizontal(|ui| {
                     small_icon(ui, Icon::TriangleAlert, c.changed);
                     label_color(ui, &text, Type::Small, c.changed);
+                });
+            }
+            // Often meant: the colour in the project is only a choice for the screen.
+            if chosen.is_some_and(|spool| usable(spool) && is_other_color(need, spool)) {
+                ui.horizontal(|ui| {
+                    small_icon(ui, Icon::Info, c.ink_2);
+                    label_color(
+                        ui,
+                        "It will look different: this spool has another colour.",
+                        Type::Small,
+                        c.ink_2,
+                    );
                 });
             }
         }

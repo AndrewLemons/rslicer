@@ -1,6 +1,6 @@
 //! The result and the next step.
 
-use egui::{Align, Id, Layout, Popup, RectAlign, ScrollArea, Ui, vec2};
+use egui::{Align, Id, Layout, Popup, RectAlign, ScrollArea, Ui, WidgetInfo, vec2};
 use rslicer_ui::theme::{Type, colors};
 use rslicer_ui::{Button, Icon, icon_button, label, label_color, notice, progress_bar};
 
@@ -172,10 +172,16 @@ impl Shell {
             let (rect, _) = ui.allocate_exact_size(vec2(16.0, 16.0), egui::Sense::hover());
             icon.paint(ui.painter(), rect.center(), 15.0, c.ink_3);
             ui.add_space(14.0);
+            response.widget_info(|| WidgetInfo::labeled(egui::Role::Label, true, format!("{about}: {text}")));
             response.on_hover_text(about);
         };
         if wide && cost > 0.0 {
-            fact(ui, Icon::Coins, format!("{cost:.2}"), "Cost of the filament, at the price in its settings");
+            fact(
+                ui,
+                Icon::Coins,
+                format!("{cost:.2}"),
+                "Cost of the filament, in the currency of the prices in the filament settings",
+            );
         }
         fact(ui, Icon::Spool, format!("{grams:.0} g"), &format!("Filament: {grams:.1} g, {meters:.2} m"));
         // Often longer than the printing itself, which nobody expects who has not seen it.

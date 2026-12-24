@@ -667,3 +667,26 @@ fn a_window_that_nobody_touches_comes_to_rest_at_any_height() {
         }
     }
 }
+
+/// Most of a print in two colours can go into changing them.
+#[test]
+fn the_legend_and_the_facts_say_where_time_and_money_go() {
+    let mut harness = window(1280.0, 1000.0);
+    let w = workspace(&mut harness);
+    w.add_filament();
+    w.run(Command::AddCube);
+    w.run(Command::AddCylinder);
+    w.set_filament(1);
+    w.run(Command::Arrange);
+    settle(&mut harness);
+    workspace(&mut harness).run(Command::Slice);
+    settle(&mut harness);
+    let w = workspace(&mut harness);
+    let changes = w.result(w.plate()).expect("it can be sliced").sliced.changes;
+    assert!(changes > 10, "{changes}");
+    let top = |label: &str| harness.get_by_label(label).rect().top();
+    assert!(top(&format!("{changes} changes")) < top("Outer wall"), "the biggest share comes first");
+    for start in ["Cost of the filament", "Printing time of"] {
+        harness.get_by(|node| node.value().is_some_and(|text| text.starts_with(start)));
+    }
+}

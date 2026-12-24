@@ -82,6 +82,7 @@ pub(super) fn slice(
     Ok(Sliced {
         toolpath: Arc::new(toolpath),
         seconds: print.estimate.normal.time as f32,
+        changes: print.estimate.changes.filament_changes + print.estimate.changes.extruder_changes,
         filaments: filaments(&print.statistics),
         problems,
         gcode: Arc::new(Gcode::new(Source::Print(print), parts)),
@@ -97,6 +98,7 @@ pub(super) fn view(file: Viewed, ctx: &JobCtx) -> Result<Sliced, EngineError> {
     Ok(Sliced {
         toolpath: Arc::new(toolpath),
         seconds: file.estimate.normal.time as f32,
+        changes: file.estimate.changes.filament_changes + file.estimate.changes.extruder_changes,
         filaments: filaments(&file.statistics),
         problems: Vec::new(),
         gcode: Arc::new(Gcode::new(Source::File(Box::new(file)), parts)),
