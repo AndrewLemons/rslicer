@@ -62,6 +62,13 @@ How it scores:
   within 4% and we have no more separate sparse paths than the reference. On such layers 4% is also the limit of the "Volume"
   row for sparse infill, as other joins have another length. Otherwise the layer counts as it is. The "Coverage" row says how
   many layers used this rule. Lightning infill gets no exemption.
+- **Bridges over infill that turn.** Which way they run is often a tie (see "Direction of bridges over infill" below), and lines
+  that run another way end elsewhere. Where a bridge turned but is as good as that of the reference, the rows "Volume" and
+  "Coverage" leave out bridges over infill, solid infill and sparse infill on that layer and the three above, and say on how
+  many layers. As good means (`crates/parity/src/bridges.rs`): our lines hang free at most 10% longer on average, three
+  quarters of each bridge are solid on the other side as well, and so is everything farther than half a mean span
+  inside its edge. A bridge that is too narrow to have such an inside gets no exemption. "Feature sets", "Line directions",
+  "Filament" and all other features count as usual. "Bridge spans" tells how far the lines hang free, for information.
 - **Organic support** is judged by what it holds, since its branches may stand elsewhere. Where the settings give organic
   trees, support is left out of the coverage rows and of the volumes per layer. The row "Support" takes their place
   (`crates/parity/src/holding.rs`): nothing in the air and nothing in the object (1 mm² in a whole print passes as rounding), at

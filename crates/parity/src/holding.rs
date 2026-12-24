@@ -35,7 +35,7 @@ pub fn is_support(feature: &str) -> bool {
     matches!(feature, "Support" | "Support interface" | "Support transition")
 }
 
-fn is_object(feature: &str) -> bool {
+pub fn is_object(feature: &str) -> bool {
     !is_support(feature) && !matches!(feature, "Skirt" | "Brim" | "Prime tower" | "Custom")
 }
 

@@ -16,7 +16,7 @@ const WORST: usize = 5;
 /// long, that rounding makes or drops.
 const SPECK: f64 = 0.1;
 
-const SPARSE: &str = "Sparse infill";
+pub const SPARSE: &str = "Sparse infill";
 /// Within this distance of what surrounds it, in mm, the ends of sparse infill are joined. Which neighbours get joined is
 /// often a tie, and the reference's own function decides otherwise when its lines come in another order.
 const JOINS: f64 = 0.6;
@@ -252,13 +252,17 @@ pub fn compare(reference: &Print, candidate: &Print) -> Report {
         joins_may_differ: !is_lightning(reference) && !is_lightning(candidate),
         organic: holding::is_organic(reference),
         speeds_may_differ: false,
+        bridge_turned: false,
     };
+    let [their_spans, our_spans] = [reference, candidate].map(bridges::measure);
+    let turned = bridges::affected_by_turns(reference, candidate, &pairs, &their_spans, &our_spans);
     let [their_cooling, our_cooling] = [reference, candidate].map(cooling::measure);
     let is_rushed = |i: usize, j: usize| their_cooling[i].is_shorter_than(&our_cooling[j]);
     let mut scores: Vec<LayerScore> = pairs
         .par_iter()
-        .map(|&(i, j)| {
-            let rules = Rules { speeds_may_differ: is_rushed(i, j), ..rules };
+        .zip(&turned)
+        .map(|(&(i, j), &bridge_turned)| {
+            let rules = Rules { speeds_may_differ: is_rushed(i, j), bridge_turned, ..rules };
             compare_layer(i, reference, &reference.layers[i], candidate, &candidate.layers[j], rules)
         })
         .collect();
@@ -278,11 +282,16 @@ pub fn compare(reference: &Print, candidate: &Print) -> Report {
     ));
 
     let bad: Vec<_> = scores.iter_mut().flat_map(|s| std::mem::take(&mut s.bad_volume)).collect();
+    let turned = turned.iter().filter(|t| **t).count();
+    let turned = match turned {
+        0 => String::new(),
+        n => format!(", infill of {n} layers left out for a turned bridge"),
+    };
     let share = scores.iter().map(|s| s.bad_volume_sum).sum::<f64>()
         / scores.iter().map(|s| s.volume).sum::<f64>().max(1e-9);
     rows.push(row(
         "Volume",
-        format!("{} of {groups} off, holding {:.2}% of plastic", bad.len(), share * 100.0),
+        format!("{} of {groups} off, holding {:.2}% of plastic{turned}", bad.len(), share * 100.0),
         "≤ 1% of plastic in layer features off by > 1%",
         check(share <= 0.01),
         worst(bad),
@@ -307,7 +316,7 @@ pub fn compare(reference: &Print, candidate: &Print) -> Report {
     };
     rows.push(row(
         "Coverage",
-        format!("{:.2}%, {below} of {} layers under 99%{note}", mean * 100.0, scores.len()),
+        format!("{:.2}%, {below} of {} layers under 99%{note}{turned}", mean * 100.0, scores.len()),
         "≥ 99% per layer, in ≥ 99% of layers",
         check(!scores.is_empty() && below as f64 <= scores.len() as f64 * 0.01),
         worst(places),
@@ -336,7 +345,6 @@ pub fn compare(reference: &Print, candidate: &Print) -> Report {
             sum.merge(part);
         }
     }
-    let [their_spans, our_spans] = [reference, candidate].map(bridges::measure);
     rows.extend(bridges::span_row(&their_spans, &our_spans, &pairs));
     rows.push(row(
         "Line directions",
@@ -496,6 +504,8 @@ struct Rules {
     organic: bool,
     /// The reference gives the layer less time to cool than it needs.
     speeds_may_differ: bool,
+    /// A bridge over infill runs another way here or just below, which moves its ends and what lies above.
+    bridge_turned: bool,
 }
 
 /// Coverage of a layer without the joins of sparse infill, for all features and for sparse infill, each as matched and
@@ -536,13 +546,14 @@ fn compare_layer(index: usize, a: &Print, la: &Layer, b: &Print, lb: &Layer, rul
         let by_quality = rules.organic && holding::is_support(name);
         let (x, y) = (ga.get(name).unwrap_or(&empty), gb.get(name).unwrap_or(&empty));
         let place = || format!("layer {index} {name}");
+        let is_left_out = rules.bridge_turned && bridges::MOVED_BY_TURNS.contains(&name);
         score.groups += 1;
         let one_width =
             if x.length > 0.0 { x.width * x.width * x.height } else { y.width * y.width * y.height };
         let off = (x.volume - y.volume).abs();
         let volume = x.volume.max(y.volume);
         score.volume += volume;
-        let off = if by_quality { 0.0 } else { off };
+        let off = if by_quality || is_left_out { 0.0 } else { off };
         let one_sided = (x.volume == 0.0) != (y.volume == 0.0);
         let paths = |g: &Group| g.moves.iter().filter(|e| e.starts_path).count();
         let joins_may_differ = rules.joins_may_differ
@@ -556,14 +567,15 @@ fn compare_layer(index: usize, a: &Print, la: &Layer, b: &Print, lb: &Layer, rul
                 let what = if x.volume == 0.0 { "extra" } else { "missing" };
                 score.feature_mismatch.push((volume, format!("{}: {what}, {volume:.2} mm³", place())));
             }
-            score.bad_volume_sum += volume;
-            let change = percent(y.volume, x.volume);
-            score
-                .bad_volume
-                .push((off, format!("{}: {:.2} vs {:.2} mm³ ({change:+.1}%)", place(), y.volume, x.volume)));
+            if !is_left_out {
+                score.bad_volume_sum += volume;
+                let change = percent(y.volume, x.volume);
+                let change = format!("{}: {:.2} vs {:.2} mm³ ({change:+.1}%)", place(), y.volume, x.volume);
+                score.bad_volume.push((off, change));
+            }
         }
 
-        if let Some([all_a, all_b, fa, fb]) = bitmaps.as_mut().filter(|_| !by_quality) {
+        if let Some([all_a, all_b, fa, fb]) = bitmaps.as_mut().filter(|_| !by_quality && !is_left_out) {
             fa.clear();
             fb.clear();
             x.moves.iter().for_each(|e| fa.draw(e));
@@ -647,7 +659,7 @@ fn compare_layer(index: usize, a: &Print, la: &Layer, b: &Print, lb: &Layer, rul
 }
 
 /// How differently two sets of moves are oriented, counting missing length as different, and their mean length.
-fn direction_difference(a: &[&Extrusion], b: &[&Extrusion]) -> (f64, f64) {
+pub fn direction_difference(a: &[&Extrusion], b: &[&Extrusion]) -> (f64, f64) {
     const BINS: usize = 12;
     let histogram = |moves: &[&Extrusion]| {
         let mut bins = [0.0; BINS];

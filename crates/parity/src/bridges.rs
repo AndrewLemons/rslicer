@@ -2,10 +2,21 @@
 
 use rayon::prelude::*;
 
-use crate::gcode::{Extrusion, Point, Print};
-use crate::score::{Row, Status, row, worst};
+use crate::gcode::{Extrusion, Layer, Point, Print};
+use crate::holding;
+use crate::raster::{Bitmap, Bounds, RESOLUTION};
+use crate::score::{Row, SPARSE, Status, direction_difference, row, worst};
 
-pub const BRIDGE: &str = "Internal Bridge";
+const BRIDGE: &str = "Internal Bridge";
+/// What moves with a bridge that turns: its lines end elsewhere, so there is more or less room for the others.
+pub const MOVED_BY_TURNS: [&str; 3] = [BRIDGE, "Internal solid infill", SPARSE];
+/// A bridge is looked for where infill is hollow almost as deep as a thread is thick, so one that turns moves those on this
+/// many layers above.
+const LAYERS_ABOVE: usize = 3;
+/// How much of the length of the lines has to run another way for a bridge that turned.
+const TURNED: f64 = 0.1;
+/// How much longer our lines may hang free than those of the reference if they run another way.
+const LONGER: f64 = 1.1;
 /// Shorter moves in mm link the lines of a bridge rather than span anything.
 const LINK: f64 = 1.5;
 
@@ -68,6 +79,56 @@ pub fn measure(print: &Print) -> Vec<Spans> {
     (0..print.layers.len()).into_par_iter().map(of_layer).collect()
 }
 
+/// Whether a turned bridge of ours does as well as that of the reference: lines hang free at most 10% longer, and both
+/// cover the same area but for their ends.
+///
+/// The lines end where they find hold, so the area they cover beyond what they have to depends on their direction. An end
+/// is no longer than about half a mean span. What lies farther inside, and three quarters of the whole, has to be solid on the
+/// other side as well. A bridge so narrow that it is nothing but ends proves nothing, and gets no exemption.
+fn is_as_good(layers: [(&Print, &Layer); 2], spans: [Spans; 2]) -> bool {
+    if spans[1].mean() > LONGER * spans[0].mean() {
+        return false;
+    }
+    let Some(bounds) = Bounds::of(layers.iter().flat_map(|(_, l)| &l.extrusions)) else { return false };
+    let draw = |(print, layer): (&Print, &Layer), is_drawn: fn(&str) -> bool| {
+        let mut out = Bitmap::new(bounds, RESOLUTION);
+        layer.extrusions.iter().filter(|e| is_drawn(print.feature(e.feature))).for_each(|e| out.draw(e));
+        out
+    };
+    let bridges = layers.map(|l| draw(l, |f| f == BRIDGE));
+    let solid = layers.map(|l| draw(l, |f| holding::is_object(f) && f != SPARSE));
+    let covers = |solid: &Bitmap, bridge: &Bitmap, share: f64| {
+        bridge.count() > 0 && bridge.matched(solid) as f64 >= share * bridge.count() as f64
+    };
+    // Lines leave gaps of a few pixels, which have to close first.
+    const GAPS: usize = 5;
+    let end = (spans[0].mean() / 2.0 / RESOLUTION).round() as usize;
+    let inside = |bridge: &Bitmap| bridge.grown(GAPS).inverted().grown(GAPS + end).inverted();
+    [(0, 1), (1, 0)].iter().all(|&(own, other)| {
+        covers(&solid[other], &bridges[own], 0.75) && covers(&solid[other], &inside(&bridges[own]), 0.99)
+    })
+}
+
+/// For each pair of layers, whether a bridge over infill turned there or shortly below and is as good as that of the reference.
+pub fn affected_by_turns(
+    reference: &Print,
+    candidate: &Print,
+    pairs: &[(usize, usize)],
+    their_spans: &[Spans],
+    our_spans: &[Spans],
+) -> Vec<bool> {
+    let turned = |&(i, j): &(usize, usize)| {
+        let layers = [(reference, &reference.layers[i]), (candidate, &candidate.layers[j])];
+        let lines = layers
+            .map(|(p, l)| l.extrusions.iter().filter(|e| p.feature(e.feature) == BRIDGE).collect::<Vec<_>>());
+        lines.iter().all(|l| !l.is_empty())
+            && direction_difference(&lines[0], &lines[1]).0 > TURNED
+            && is_as_good(layers, [their_spans[i], our_spans[j]])
+    };
+    let turned: Vec<bool> = pairs.par_iter().map(turned).collect();
+    (0..turned.len()).map(|k| turned[k.saturating_sub(LAYERS_ABOVE)..=k].contains(&true)).collect()
+}
+
 /// Tells how the spans compare, if there are any. For information: other rows judge the bridges.
 pub fn span_row(reference: &[Spans], candidate: &[Spans], pairs: &[(usize, usize)]) -> Option<Row> {
     let total = |spans: &[Spans]| {
@@ -114,5 +175,52 @@ mod tests {
         let row = span_row(&spans, &spans, &[(0, 0), (1, 1)]).unwrap();
         assert!(row.worst.is_empty() && row.value.starts_with("7.60 vs 7.60"), "{row:?}");
         assert!(span_row(&spans[..1], &spans[..1], &[(0, 0)]).is_none());
+    }
+
+    /// Six layers of 30 x 30 mm: a grid with lines every `cell` mm, and on the third layer a bridge over `area` along x or y.
+    fn bridged(along_x: bool, area: [f64; 4], cell: f64) -> Print {
+        let mut text = String::from("M83\n");
+        let line = |[x0, y0, x1, y1]: [f64; 4]| {
+            let e = (x1 - x0).hypot(y1 - y0) * 0.035;
+            format!("G1 X{x0} Y{y0} F9000\nG1 X{x1} Y{y1} E{e} F3000\n")
+        };
+        for layer in 1..=6 {
+            text +=
+                &format!(";LAYER_CHANGE\n;Z:{0}\n;HEIGHT:0.2\n;TYPE:Sparse infill\n", f64::from(layer) * 0.2);
+            for at in (0..).map(|i| f64::from(i) * cell).take_while(|at| *at <= 30.0) {
+                text += &(line([at, 0.0, at, 30.0]) + &line([0.0, at, 30.0, at]));
+            }
+            if layer == 3 {
+                text += ";TYPE:Internal Bridge\n";
+                let [x0, y0, x1, y1] = area;
+                let (low, high) = if along_x { (y0, y1) } else { (x0, x1) };
+                for at in (0..).map(|i| low + f64::from(i) * 0.42).take_while(|at| *at <= high) {
+                    text += &line(if along_x { [x0, at, x1, at] } else { [at, y0, at, y1] });
+                }
+            }
+        }
+        Print::parse(&text)
+    }
+
+    #[test]
+    fn turned_bridges_may_end_elsewhere() {
+        let affected = |a: &Print, b: &Print| {
+            let pairs: Vec<_> = (0..a.layers.len()).map(|i| (i, i)).collect();
+            affected_by_turns(a, b, &pairs, &measure(a), &measure(b))
+        };
+        // The solid area is 18 mm wide, and lines go on to the next line of the grid.
+        let reference = bridged(true, [5.0, 6.0, 25.0, 24.0], 5.0);
+        let turned = bridged(false, [6.0, 5.0, 24.0, 25.0], 5.0);
+        assert_eq!(affected(&reference, &turned), [false, false, true, true, true, true]);
+        assert_eq!(affected(&reference, &reference), [false; 6]);
+        // Part of the area is left open.
+        assert_eq!(affected(&reference, &bridged(false, [6.0, 5.0, 21.5, 25.0], 5.0)), [false; 6]);
+        // Nothing but ends.
+        let [a, b] = [bridged(true, [5.0, 8.0, 10.0, 10.0], 5.0), bridged(false, [6.0, 5.0, 8.0, 10.0], 5.0)];
+        assert_eq!(affected(&a, &b), [false; 6]);
+        // Ours hangs free for longer.
+        let mut sagging = turned.clone();
+        sagging.layers[1].extrusions.retain(|e| (e.from.y - 15.0).abs() > 0.1 || e.from.y != e.to.y);
+        assert_eq!(affected(&reference, &sagging), [false; 6]);
     }
 }
