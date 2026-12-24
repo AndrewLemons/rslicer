@@ -8,10 +8,11 @@ use egui::{Key, Modifiers, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use rslicer_app::app::{App, Services};
-use rslicer_app::printers::MockPrinters;
+use rslicer_app::printers::pretend::{self, Pretend};
 use rslicer_app::state::command::Command;
 use rslicer_app::state::prefs::Prefs;
 use rslicer_app::state::workspace::{Sheet, Workspace};
+use rslicer_device::MemorySecretStore;
 use rslicer_presets::{Catalog, Library};
 
 fn window(width: f32, height: f32) -> Harness<'static, App> {
@@ -28,7 +29,8 @@ fn window_with(width: f32, height: f32, prefs: Prefs) -> Harness<'static, App> {
         .build_eframe(|cc| {
             let services = Services {
                 catalog: Catalog::new(Library::embedded()),
-                printers: Arc::new(MockPrinters::default()),
+                network: Arc::new(Pretend),
+                secrets: Arc::new(MemorySecretStore::default()),
             };
             App::new(cc, services, prefs, None).expect("the app starts")
         });
@@ -244,7 +246,8 @@ fn preferences_are_written_only_after_a_change() {
         let mut harness = Harness::builder().with_size(vec2(1000.0, 700.0)).wgpu().build_eframe(|cc| {
             let services = Services {
                 catalog: Catalog::new(Library::embedded()),
-                printers: Arc::new(MockPrinters::default()),
+                network: Arc::new(Pretend),
+                secrets: Arc::new(MemorySecretStore::default()),
             };
             App::new(cc, services, prefs, Some(path)).expect("the app starts")
         });
@@ -321,4 +324,104 @@ fn a_stroke_of_the_brush_is_one_step_to_undo() {
     assert_eq!(states(&mut harness), [0.0, 0.0]);
     assert_eq!(harness.state_mut().shell.viewport().camera().yaw, camera, "painting does not turn the view");
     assert_eq!(unnamed(&harness), Vec::<String>::new());
+}
+
+/// Lets the printers' own threads answer until something is on the screen.
+fn wait_for(harness: &mut Harness<'static, App>, label: &str) {
+    for _ in 0..400 {
+        harness.step();
+        if harness.query_all_by_label(label).next().is_some() {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    panic!("“{label}” never appeared");
+}
+
+fn fill(harness: &mut Harness<'static, App>, label: &str, text: &str) {
+    harness.get_by_role_and_label(Role::TextInput, label).focus();
+    harness.run_steps(2);
+    harness.get_by_role_and_label(Role::TextInput, label).type_text(text);
+    harness.run_steps(2);
+}
+
+#[test]
+fn a_printer_is_found_verified_and_added() {
+    let mut harness = window(1400.0, 1000.0);
+    harness.state_mut().shell.open_sheet(Some(Sheet::Printers));
+    harness.run_steps(3);
+    harness.get_by_label("Add a printer").click();
+    wait_for(&mut harness, "Workshop P1S");
+    harness.get_by_label("Workshop P1S").click();
+    harness.run_steps(3);
+    fill(&mut harness, "Access code", "wrong");
+    harness.get_by_label("Connect").click();
+    wait_for(&mut harness, "Yes, connect");
+    assert!(workspace(&mut harness).prefs.connections.is_empty(), "not before the user agrees");
+    harness.get_by_label("Yes, connect").click();
+    wait_for(&mut harness, "Connect");
+    assert!(workspace(&mut harness).prefs.connections.is_empty(), "the code is wrong");
+    harness.get_by_role_and_label(Role::TextInput, "Access code").focus();
+    harness.run_steps(2);
+    press(&mut harness, Modifiers::COMMAND, Key::A);
+    fill(&mut harness, "Access code", pretend::ACCESS_CODE);
+    harness.get_by_label("Connect").click();
+    wait_for(&mut harness, "Filaments");
+    let connections = &workspace(&mut harness).prefs.connections;
+    assert_eq!((connections.len(), connections[0].serial.as_str()), (1, pretend::SERIAL));
+    assert_eq!(connections[0].trust.pins.len(), 1);
+    let stored = serde_json::to_string(connections).unwrap();
+    assert!(!stored.contains(pretend::ACCESS_CODE), "codes belong in the system's store");
+}
+
+#[test]
+fn a_plate_goes_to_the_printer() {
+    let printer = "Bambu Lab P1S 0.4 nozzle".into();
+    let connections = vec![pretend::config("p1s", "Workshop")];
+    let mut harness = window_with(1400.0, 1000.0, Prefs { printer, connections, ..Prefs::default() });
+    workspace(&mut harness).run(Command::AddCube);
+    workspace(&mut harness).run(Command::Slice);
+    settle(&mut harness);
+    harness.state_mut().shell.open_sheet(Some(Sheet::Print));
+    wait_for(&mut harness, "Start print");
+    harness.run_steps(3);
+    harness.get_by_label("Start print").click();
+    let is_printing = |harness: &Harness<'static, App>| {
+        let status = harness.state().shell.printers.status("p1s");
+        status.is_some_and(|status| status.activity.is_busy())
+    };
+    for _ in 0..1000 {
+        if is_printing(&harness) {
+            break;
+        }
+        harness.step();
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(is_printing(&harness));
+    wait_for(&mut harness, "Stop…");
+    // The light answers at once, the printer a little later.
+    harness.get_by_role_and_label(Role::Switch, "Light").click();
+    harness.run_steps(3);
+    // Stopping is asked for first.
+    harness.get_by_label("Stop…").click();
+    wait_for(&mut harness, "Stop the print");
+    assert!(is_printing(&harness));
+    harness.get_by_label("Stop the print").click();
+    for _ in 0..500 {
+        harness.step();
+        std::thread::sleep(Duration::from_millis(10));
+        if !is_printing(&harness) {
+            return;
+        }
+    }
+    panic!("the print was not stopped");
+}
+
+#[test]
+fn nothing_connects_before_printers_are_looked_at() {
+    let connections = vec![pretend::config("p1s", "Workshop")];
+    let printer = "Bambu Lab P1S 0.4 nozzle".into();
+    let mut harness = window_with(1200.0, 800.0, Prefs { printer, connections, ..Prefs::default() });
+    harness.run_steps(20);
+    assert!(harness.state().shell.printers.status("p1s").is_none());
 }

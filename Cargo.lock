@@ -4180,6 +4180,7 @@ dependencies = [
 name = "rslicer-app"
 version = "0.1.0"
 dependencies = [
+ "async-trait",
  "chrono",
  "directories",
  "eframe",
@@ -4196,6 +4197,7 @@ dependencies = [
  "rfd",
  "rslicer-arrange",
  "rslicer-config",
+ "rslicer-device",
  "rslicer-engine",
  "rslicer-formats",
  "rslicer-gcode",
@@ -4210,6 +4212,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror 2.0.24",
+ "tokio",
  "tracing",
  "tracing-subscriber",
  "wgpu",

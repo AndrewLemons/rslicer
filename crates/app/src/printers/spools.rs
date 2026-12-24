@@ -1,0 +1,201 @@
+//! Which spool of a printer prints which filament of a plate.
+
+use rslicer_config::color::Lab;
+use rslicer_device::{FilamentSlot, FilamentUnit, PrinterStatus, SlotId, SpoolChoice, UnitKind};
+
+/// A filament that a print needs.
+#[derive(Clone, PartialEq, Debug, Default)]
+pub struct Need {
+    /// Its number in the G-code, from 0.
+    pub slot: usize,
+    pub material: String,
+    pub color: [u8; 3],
+    pub grams: f32,
+    /// The extruder it is printed with as the printer counts them, if it matters and is known.
+    pub extruder: Option<usize>,
+}
+
+/// A spool in or on a printer.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Spool {
+    pub id: SlotId,
+    /// As on the printer's screen: "A1", or "Spool holder".
+    pub name: String,
+    pub extruder: Option<u8>,
+    pub filament: FilamentSlot,
+}
+
+/// How well a spool goes with a filament.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Fit {
+    Good,
+    /// The printer does not know what is on the spool.
+    Unknown,
+    OtherMaterial,
+    /// The other nozzle prints this filament.
+    OtherNozzle,
+    Empty,
+}
+
+pub fn unit_name(unit: &FilamentUnit) -> String {
+    let kind = match unit.kind {
+        UnitKind::ExternalSpool => return "Spool holder".into(),
+        UnitKind::ToolHeads => return "Tool heads".into(),
+        UnitKind::Ams => "AMS",
+        UnitKind::AmsLite => "AMS lite",
+        UnitKind::Ams2Pro => "AMS 2 Pro",
+        UnitKind::AmsHt => "AMS HT",
+        UnitKind::Cfs => "CFS",
+        UnitKind::QidiBox => "Qidi Box",
+        UnitKind::MaterialStation => "Material station",
+        UnitKind::Mmu => "Changer",
+    };
+    format!("{kind} {}", letter(unit))
+}
+
+/// Bambu counts its heated single slot units from 128.
+fn letter(unit: &FilamentUnit) -> char {
+    char::from(b'A' + (unit.id & 0x7f).min(25))
+}
+
+pub fn spool_name(unit: &FilamentUnit, slot: &FilamentSlot) -> String {
+    match unit.kind {
+        UnitKind::ExternalSpool => "Spool holder".into(),
+        UnitKind::ToolHeads => format!("Head {}", slot.index + 1),
+        UnitKind::AmsHt => format!("HT {}", letter(unit)),
+        _ => format!("{}{}", letter(unit), slot.index + 1),
+    }
+}
+
+/// Every spool of a printer, those of changers first.
+pub fn spools(status: &PrinterStatus) -> Vec<Spool> {
+    let of = |unit: &FilamentUnit| {
+        let spool = |slot: &FilamentSlot| Spool {
+            id: SlotId { unit: unit.id, slot: slot.index },
+            name: spool_name(unit, slot),
+            extruder: unit.extruder,
+            filament: slot.clone(),
+        };
+        unit.slots.iter().map(spool).collect::<Vec<_>>()
+    };
+    let mut spools: Vec<Spool> = status.filaments.iter().flat_map(of).collect();
+    spools.sort_by_key(|spool| spool.id.is_external());
+    spools
+}
+
+pub fn fit(need: &Need, spool: &Spool, extruders: usize) -> Fit {
+    let filament = &spool.filament;
+    // Holders do not notice whether there is a spool on them.
+    if !filament.loaded && !spool.id.is_external() {
+        Fit::Empty
+    } else if extruders > 1
+        && need.extruder.is_some_and(|needed| spool.extruder.is_some_and(|e| usize::from(e) != needed))
+    {
+        Fit::OtherNozzle
+    } else if filament.material.trim().is_empty() || need.material.is_empty() {
+        Fit::Unknown
+    } else if filament.material.trim().eq_ignore_ascii_case(need.material.trim()) {
+        Fit::Good
+    } else {
+        Fit::OtherMaterial
+    }
+}
+
+/// Suggests a spool for each filament: of the same material, as close in colour as possible, and not the same one twice
+/// unless there are too few.
+// Orca: DevMapping.cpp::ams_filament_mapping
+pub fn assign(needs: &[Need], spools: &[Spool], extruders: usize) -> Vec<Option<SlotId>> {
+    let mut pairs: Vec<(f64, usize, usize)> = Vec::new();
+    for (n, need) in needs.iter().enumerate() {
+        let wanted = Lab::new(need.color);
+        for (s, spool) in spools.iter().enumerate() {
+            // A holder is only suggested to printers without a changer: filaments cannot be changed there.
+            let is_reachable = !spool.id.is_external() || spools.iter().all(|s| s.id.is_external());
+            if is_reachable && fit(need, spool, extruders) == Fit::Good {
+                let color = spool.filament.colors.first().map_or([128; 3], |[r, g, b, _]| [*r, *g, *b]);
+                pairs.push((wanted.distance(&Lab::new(color)).into(), n, s));
+            }
+        }
+    }
+    pairs.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let mut choice = vec![None; needs.len()];
+    let mut taken = vec![false; spools.len()];
+    for shares in [false, true] {
+        for (_, n, s) in &pairs {
+            if choice[*n].is_none() && (shares || !taken[*s]) {
+                (choice[*n], taken[*s]) = (Some(spools[*s].id), true);
+            }
+        }
+    }
+    choice
+}
+
+/// What the printer is told.
+pub fn choice(need: &Need, spool: &Spool) -> SpoolChoice {
+    let [r, g, b] = need.color;
+    SpoolChoice {
+        tool: need.slot.min(255) as u8,
+        slot: spool.id,
+        material: need.material.clone(),
+        color: [r, g, b, 255],
+        slot_material: spool.filament.material.clone(),
+        slot_color: spool.filament.colors.first().copied().unwrap_or([255; 4]),
+        slot_preset_id: spool.filament.preset_id.clone(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn spool(slot: u8, material: &str, color: [u8; 3]) -> Spool {
+        let [r, g, b] = color;
+        let filament = FilamentSlot {
+            index: slot,
+            loaded: true,
+            material: material.into(),
+            colors: vec![[r, g, b, 255]],
+            ..FilamentSlot::default()
+        };
+        Spool { id: SlotId { unit: 0, slot }, name: format!("A{}", slot + 1), extruder: None, filament }
+    }
+
+    fn need(slot: usize, material: &str, color: [u8; 3]) -> Need {
+        Need { slot, material: material.into(), color, ..Need::default() }
+    }
+
+    #[test]
+    fn filaments_get_the_closest_spool_of_their_material() {
+        let (red, orange, white) = ([250, 20, 20], [240, 120, 30], [255; 3]);
+        let spools =
+            [spool(0, "PETG", red), spool(1, "PLA", orange), spool(2, "pla", red), spool(3, "PLA", white)];
+        let slots = |needs: &[Need]| -> Vec<Option<u8>> {
+            assign(needs, &spools, 1).into_iter().map(|id| id.map(|id| id.slot)).collect()
+        };
+        assert_eq!(slots(&[need(0, "PLA", red)]), [Some(2)], "not the PETG of the same colour");
+        assert_eq!(slots(&[need(0, "PLA", white), need(3, "PLA", [235, 112, 35])]), [Some(3), Some(1)]);
+        // Two reds: the closer one gets the red spool, the other the next best.
+        assert_eq!(slots(&[need(0, "PLA", [255, 60, 30]), need(1, "PLA", red)]), [Some(1), Some(2)]);
+        assert_eq!(slots(&[need(0, "ASA", red)]), [None]);
+        let four = [red; 4].map(|c| need(0, "PLA", c));
+        assert!(slots(&four).iter().all(Option::is_some), "sharing is better than nothing");
+    }
+
+    #[test]
+    fn holders_are_for_printers_without_a_changer() {
+        let holder = Spool { id: SlotId::EXTERNAL, ..spool(0, "PLA", [255; 3]) };
+        let needs = [need(0, "PLA", [255; 3])];
+        assert_eq!(assign(&needs, std::slice::from_ref(&holder), 1), [Some(SlotId::EXTERNAL)]);
+        assert_eq!(assign(&needs, &[holder, spool(1, "PETG", [255; 3])], 1), [None]);
+    }
+
+    #[test]
+    fn units_only_feed_their_own_nozzle() {
+        let left = Spool { extruder: Some(1), ..spool(0, "PLA", [255; 3]) };
+        let mut need = Need { extruder: Some(0), ..need(0, "PLA", [255; 3]) };
+        assert_eq!(fit(&need, &left, 2), Fit::OtherNozzle);
+        assert_eq!(fit(&need, &left, 1), Fit::Good);
+        need.extruder = Some(1);
+        assert_eq!(fit(&need, &left, 2), Fit::Good);
+    }
+}

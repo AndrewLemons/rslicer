@@ -6,11 +6,12 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::time::{Duration, Instant};
 
 use egui::ViewportCommand;
+use rslicer_device::SecretStore;
 use rslicer_presets::Catalog;
 use rslicer_ui::theme;
 
 use crate::engine;
-use crate::printers::PrinterApi;
+use crate::printers::{Network, Printers};
 use crate::state::catalogue::Scope;
 use crate::state::prefs::{Prefs, ThemeChoice, Window};
 use crate::state::workspace::Workspace;
@@ -21,10 +22,11 @@ const SAVE_DELAY: Duration = Duration::from_secs(1);
 /// For this long after the start, changes of the layout are the system's and our own, not the user's.
 const SETTLING: Duration = Duration::from_secs(2);
 
-/// What the application is built from. Tests pass simulated printers.
+/// What the application is built from. Tests pass printers that exist only in memory.
 pub struct Services {
     pub catalog: Catalog,
-    pub printers: Arc<dyn PrinterApi>,
+    pub network: Arc<dyn Network>,
+    pub secrets: Arc<dyn SecretStore>,
 }
 
 pub struct App {
@@ -91,7 +93,9 @@ impl App {
         apply_theme(&cc.egui_ctx, &prefs);
         let wake = cc.egui_ctx.clone();
         let workspace = Workspace::new(services.catalog, prefs.clone(), move || wake.request_repaint())?;
-        let mut shell = Shell::new(workspace, services.printers, render);
+        let wake = cc.egui_ctx.clone();
+        let printers = Printers::new(services.network, services.secrets, move || wake.request_repaint());
+        let mut shell = Shell::new(workspace, printers, render);
         shell.viewport().warm_up(&cc.egui_ctx);
         // Without a printer the panel for it opens by itself.
         let saved_prefs = Prefs { right_open: shell.workspace.prefs.right_open, ..prefs };
@@ -243,13 +247,15 @@ impl App {
         if *prefs == self.saved_prefs {
             return;
         }
+        // Setting up a printer is work that a crash must not undo.
+        let connections_changed = self.shell.workspace.prefs.connections != self.saved_prefs.connections;
         let shortcuts_changed = self.shell.workspace.prefs.shortcuts != self.saved_prefs.shortcuts;
         let since = *self.unsaved_since.get_or_insert_with(Instant::now);
         #[cfg(target_os = "macos")]
         if shortcuts_changed && let Some(menu) = &self.menu {
             menu.rebind(&self.shell.workspace.shortcuts);
         }
-        if since.elapsed() >= SAVE_DELAY || shortcuts_changed {
+        if since.elapsed() >= SAVE_DELAY || shortcuts_changed || connections_changed {
             self.save_prefs();
         } else {
             ctx.request_repaint_after(SAVE_DELAY);

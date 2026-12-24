@@ -5,9 +5,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use rslicer_app::app::{App, Services, window};
-use rslicer_app::printers::MockPrinters;
+use rslicer_app::printers::Lan;
 use rslicer_app::state::datadir;
 use rslicer_app::state::prefs::{Loaded, Prefs};
+use rslicer_device::SystemSecretStore;
 use rslicer_presets::{Catalog, Library};
 use tracing_subscriber::EnvFilter;
 
@@ -45,7 +46,8 @@ fn main() -> eframe::Result {
                 Some(folder) => Catalog::open(Library::embedded(), folder.join("presets")),
                 None => (Catalog::new(Library::embedded()), Vec::new()),
             };
-            let services = Services { catalog, printers: Arc::new(MockPrinters::default()) };
+            let secrets = Arc::new(SystemSecretStore::default());
+            let services = Services { catalog, network: Arc::new(Lan), secrets };
             let mut app = App::new(cc, services, prefs, path)?;
             if let Some(damage) = &damage {
                 app.shell.workspace.report_damage(damage);

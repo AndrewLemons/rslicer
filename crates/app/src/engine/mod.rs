@@ -7,6 +7,7 @@ mod calibration;
 pub mod check;
 mod gcode;
 pub mod open;
+pub mod parcel;
 pub mod place;
 mod slice;
 mod toolpath;

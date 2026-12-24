@@ -10,7 +10,7 @@ use egui_kittest::kittest::Queryable;
 use glam::{DAffine3, DMat3, DVec3, Vec3};
 use rslicer_app::app::{App, Services};
 use rslicer_app::engine::{Calibration, Shape};
-use rslicer_app::printers::{MockPrinters, PrintJob, PrinterApi};
+use rslicer_app::printers::pretend::{self, Pretend};
 use rslicer_app::state::catalogue::Scope;
 use rslicer_app::state::command::Command;
 use rslicer_app::state::picking;
@@ -19,6 +19,7 @@ use rslicer_app::state::settings_list::Target;
 use rslicer_app::state::workspace::{
     Details, Joint, Medium, Pending, Request, Sheet, Sight, Size, Tip, Tool, Touch, Workspace,
 };
+use rslicer_device::{MemorySecretStore, PrinterConfig};
 use rslicer_model::PartKind;
 use rslicer_presets::{Catalog, Library};
 use rslicer_render::{ColorMode, Kind, Ray};
@@ -190,9 +191,46 @@ const SCREENS: &[Screen] = &[
         settle_result(app);
         app.shell.open_sheet(Some(Sheet::Print));
     }),
-    ("printers-dark", NORMAL, true, |app| {
+    ("print-dark", NORMAL, true, |app| {
+        toolpaths(app);
+        settle_result(app);
+        app.shell.workspace.prefs.send_to = "idle".into();
+        app.shell.open_sheet(Some(Sheet::Print));
+    }),
+    ("printers", NORMAL, false, |app| {
         model(app);
         app.shell.open_sheet(Some(Sheet::Printers));
+    }),
+    ("printers-busy-dark", NORMAL, true, |app| {
+        model(app);
+        app.shell.open_sheet(Some(Sheet::Printers));
+    }),
+    ("printers-problems", NORMAL, false, |app| {
+        model(app);
+        app.shell.open_sheet(Some(Sheet::Printers));
+    }),
+    ("printers-many", NORMAL, false, |app| {
+        model(app);
+        app.shell.open_sheet(Some(Sheet::Printers));
+    }),
+    ("printers-none", NORMAL, false, |app| {
+        model(app);
+        app.shell.open_sheet(Some(Sheet::Printers));
+    }),
+    ("printers-find", NORMAL, false, |app| {
+        model(app);
+        app.shell.open_sheet(Some(Sheet::Printers));
+        app.shell.add_connection();
+    }),
+    ("printers-form", NORMAL, false, |app| {
+        model(app);
+        app.shell.open_sheet(Some(Sheet::Printers));
+        app.shell.add_connection();
+    }),
+    ("printers-trust-dark", NORMAL, true, |app| {
+        model(app);
+        app.shell.open_sheet(Some(Sheet::Printers));
+        app.shell.add_connection();
     }),
     ("calibration", NORMAL, false, |app| {
         app.shell.workspace.calibrate(Calibration::FlowRate);
@@ -392,6 +430,22 @@ fn settle_result(app: &mut App) {
     }
 }
 
+/// The printers that a picture shows.
+fn connections(screen: &str) -> Vec<PrinterConfig> {
+    let one = |id: &str, name: &str| pretend::config(id, name);
+    match screen {
+        "printers" => vec![one("idle", "Workshop P1S")],
+        "printers-busy-dark" => vec![one("busy", "Workshop P1S")],
+        "printers-problems" => vec![one("fault-locked", "Workshop P1S")],
+        "printers-many" | "print" | "print-dark" => vec![
+            one("idle", "Workshop P1S"),
+            PrinterConfig { model: "Bambu Lab X1 Carbon".into(), ..one("busy", "Upstairs") },
+            PrinterConfig { model: "Bambu Lab A1 mini".into(), ..one("away", "Old mini") },
+        ],
+        _ => Vec::new(),
+    }
+}
+
 fn main() {
     let mut args = std::env::args().skip(1);
     let dir = args.next().expect("usage: shots DIR [filter]");
@@ -400,23 +454,10 @@ fn main() {
     for (name, size, dark, prepare) in SCREENS.iter().filter(|s| s.0.contains(&filter)) {
         let presets = Path::new(&dir).join("presets").join(name);
         _ = std::fs::remove_dir_all(&presets);
-        let printers = MockPrinters::default();
-        if name.starts_with("printers") {
-            let job = PrintJob {
-                printer: 1,
-                file: "Bracket.gcode".into(),
-                duration: Duration::from_secs(5400),
-                nozzle: 220.0,
-                bed: 55.0,
-                level_bed: true,
-                timelapse: false,
-                start: true,
-            };
-            printers.send(job, &rslicer_app::jobs::JobCtx::detached()).expect("the mock is idle");
-        }
         let prefs = Prefs {
             theme: if *dark { ThemeChoice::Dark } else { ThemeChoice::Light },
             printer: if name.starts_with("first") { "" } else { "Bambu Lab X1 Carbon 0.4 nozzle" }.into(),
+            connections: connections(name),
             ..Prefs::default()
         };
         let mut harness = Harness::builder()
@@ -429,7 +470,8 @@ fn main() {
             .build_eframe(|cc| {
                 let services = Services {
                     catalog: Catalog::open(Library::embedded(), &presets).0,
-                    printers: Arc::new(printers),
+                    network: Arc::new(Pretend),
+                    secrets: Arc::new(MemorySecretStore::default()),
                 };
                 let mut app = App::new(cc, services, prefs, None).expect("the app starts");
                 // As the window has on macOS, where the menu bar holds the menus.
@@ -444,6 +486,30 @@ fn main() {
                 break;
             }
             std::thread::sleep(Duration::from_millis(5));
+        }
+        if name.starts_with("print") {
+            // Printers answer on their own time.
+            for _ in 0..60 {
+                std::thread::sleep(Duration::from_millis(20));
+                harness.step();
+            }
+        }
+        if name.starts_with("printers-form") || name.starts_with("printers-trust") {
+            harness.get_by_label("Workshop P1S").click();
+            harness.run_steps(3);
+        }
+        if name.starts_with("printers-trust") {
+            harness.get_by_role_and_label(egui::accesskit::Role::TextInput, "Access code").focus();
+            harness.run_steps(2);
+            harness
+                .get_by_role_and_label(egui::accesskit::Role::TextInput, "Access code")
+                .type_text(pretend::ACCESS_CODE);
+            harness.run_steps(2);
+            harness.get_by_label("Connect").click();
+            for _ in 0..20 {
+                std::thread::sleep(Duration::from_millis(20));
+                harness.step();
+            }
         }
         if name.starts_with("speed") || name.starts_with("layers") {
             harness.state_mut().shell.viewport().show_layers([0, 60]);

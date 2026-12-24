@@ -182,16 +182,17 @@ impl Workspace {
             }
             Opened::Gcode(view) => {
                 self.prefs.add_recent(&origin.path);
-                self.view(origin.name(), *view);
+                self.view(origin.path, *view);
                 self.requests.push(Request::Frame(self.plate_bounds(self.plate)));
             }
         }
     }
 
-    pub(super) fn view(&mut self, name: String, view: engine::View) {
+    pub(super) fn view(&mut self, path: PathBuf, view: engine::View) {
         let engine::View { sliced, volume, colors, package } = view;
         self.viewing = Some(Viewing {
-            name,
+            name: file_name(&path),
+            path,
             outcome: Outcome { fingerprint: 0, sliced: Arc::new(sliced) },
             volume: volume.map(Arc::new),
             colors,
@@ -211,9 +212,9 @@ impl Workspace {
     pub fn view_plate(&mut self, plate: usize) {
         let Some(viewing) = &self.viewing else { return };
         let Some(package) = viewing.package.clone().filter(|p| p.plates.contains(&plate)) else { return };
-        let name = viewing.name.clone();
+        let path = viewing.path.clone();
         self.jobs.start(JobKey::Load, format!("Opening plate {plate}"), move |ctx| {
-            Done::Viewed(name, package.with_plate(plate).view(ctx))
+            Done::Viewed(path, package.with_plate(plate).view(ctx))
         });
     }
 
@@ -301,7 +302,7 @@ impl Workspace {
                     self.take_in(arrival);
                 }
             }
-            Pending::Quit => {}
+            Pending::Quit | Pending::StopPrint { .. } | Pending::RemovePrinter { .. } => {}
         }
     }
 
@@ -426,7 +427,7 @@ fn portray(project: &mut Project, photographer: &dyn Photographer) {
 }
 
 /// The pictures that the printer wants in its files.
-fn thumbnails(
+pub(super) fn thumbnails(
     photographer: &dyn Photographer,
     print: &rslicer_engine::Print,
     project: &Project,

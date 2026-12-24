@@ -14,7 +14,7 @@ use super::images::Images;
 use super::sheets::choice;
 use super::{Shell, SystemRequest, menu_row};
 use crate::state::catalogue::Scope;
-use crate::state::workspace::Offer;
+use crate::state::workspace::{Offer, usual_nozzle};
 
 const ROW: f32 = 34.0;
 const CARD: f32 = 132.0;
@@ -73,13 +73,6 @@ impl PresetSheet {
 /// The name of a vendor as it writes it.
 fn maker(name: &'static str) -> &'static str {
     if name == "Bambulab" { "Bambu Lab" } else { name }
-}
-
-/// The nozzle to suggest: 0.4 mm if there is one.
-fn usual_nozzle(model: Model) -> String {
-    let mut variants = model.variants();
-    let first = variants.next().unwrap_or("0.4");
-    std::iter::once(first).chain(variants).find(|v| *v == "0.4").unwrap_or(first).to_owned()
 }
 
 impl Shell {
@@ -444,7 +437,7 @@ fn import_menu(ui: &mut Ui, system: &mut Vec<SystemRequest>) {
 }
 
 /// Draws a picture as large as fits, in the middle.
-fn fit(ui: &Ui, texture: &egui::TextureHandle, rect: Rect) {
+pub(super) fn fit(ui: &Ui, texture: &egui::TextureHandle, rect: Rect) {
     let size = texture.resolution_vec2();
     let scale = (rect.width() / size.x).min(rect.height() / size.y);
     let whole = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));

@@ -1,6 +1,7 @@
 //! Questions that need an answer first, and lists behind messages.
 
 use egui::{Align, Id, Layout, ScrollArea, Ui};
+use rslicer_device::Command as Order;
 use rslicer_ui::theme::{Type, colors};
 use rslicer_ui::{Button, confirm, dialog, hairline, label, label_color, truncated};
 
@@ -18,7 +19,15 @@ impl Shell {
             if let Some(yes) = confirm(&ctx, &title, &body, action, is_loss) {
                 self.confirming = None;
                 if yes {
-                    self.workspace.proceed(&pending);
+                    match &pending {
+                        Pending::StopPrint { printer, .. } => self.printers.command(printer, Order::Stop),
+                        Pending::RemovePrinter { id, .. } => {
+                            self.workspace.prefs.connections.retain(|config| config.id != *id);
+                            self.printers.forget(id);
+                            self.sheets.printers.close();
+                        }
+                        _ => self.workspace.proceed(&pending),
+                    }
                     if pending == Pending::Quit {
                         self.system.push(SystemRequest::Quit);
                     }
@@ -46,6 +55,14 @@ impl Shell {
                 ("Open another project?".into(), unsaved(), "Discard changes")
             }
             Pending::Quit => ("Quit without saving?".into(), unsaved(), "Quit"),
+            Pending::StopPrint { name, job, .. } => {
+                let body = format!("“{job}” cannot be continued after that.");
+                (format!("Stop the print on {name}?"), body, "Stop the print")
+            }
+            Pending::RemovePrinter { name, .. } => {
+                let body = "rslicer forgets its address and access code. Nothing changes on the printer.";
+                (format!("Remove {name}?"), body.into(), "Remove")
+            }
             Pending::Large { name, size } => {
                 let millions = size.triangles as f64 / 1e6;
                 let body = format!(

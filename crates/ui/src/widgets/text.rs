@@ -75,7 +75,31 @@ pub fn text_field(
     hint: &str,
     width: f32,
 ) -> Response {
-    field(ui, id, name, text, hint, width, CONTROL_HEIGHT, 8)
+    field(ui, id, name, text, hint, width, CONTROL_HEIGHT, 8, false)
+}
+
+/// A field for a password or key, with a button to see what was typed.
+pub fn secret_field(
+    ui: &mut Ui,
+    id: egui::Id,
+    name: &str,
+    text: &mut String,
+    hint: &str,
+    width: f32,
+) -> Response {
+    let mut is_shown = ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        let button = CONTROL_HEIGHT + 4.0;
+        let response = field(ui, id, name, text, hint, width - button, CONTROL_HEIGHT, 8, !is_shown);
+        let (icon, about) = if is_shown { (Icon::EyeOff, "Hide") } else { (Icon::Eye, "Show") };
+        if icon_button(ui, icon, &format!("{about} {}", name.to_lowercase())).clicked() {
+            is_shown = !is_shown;
+            ui.data_mut(|d| d.insert_temp(id, is_shown));
+        }
+        response
+    })
+    .inner
 }
 
 fn field(
@@ -87,12 +111,14 @@ fn field(
     width: f32,
     height: f32,
     left: i8,
+    is_hidden: bool,
 ) -> Response {
     let c = colors(ui);
     let background = ui.painter().add(egui::Shape::Noop);
     let response = ui.add(
         TextEdit::singleline(text)
             .id(id)
+            .password(is_hidden)
             .hint_text(RichText::new(hint).color(c.ink_3))
             .font(FontSelection::from(Type::Body.font()))
             .frame(egui::Frame::new().inner_margin(Margin { left, right: 8, top: 0, bottom: 0 }))
@@ -124,7 +150,7 @@ pub fn search_field(
     hint: &str,
     width: f32,
 ) -> Response {
-    let mut response = field(ui, id, name, text, hint, width, CONTROL_HEIGHT, 28);
+    let mut response = field(ui, id, name, text, hint, width, CONTROL_HEIGHT, 28, false);
     let c = colors(ui);
     Icon::Search.paint(ui.painter(), response.rect.left_center() + vec2(15.0, 0.0), 15.0, c.ink_3);
     if !text.is_empty() {

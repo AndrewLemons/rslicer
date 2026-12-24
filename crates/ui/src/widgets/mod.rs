@@ -21,5 +21,5 @@ pub use rule::{Mark, RuleResponse, layer_rule, move_scrubber};
 pub use select::{Select, SelectItem};
 pub use status::{badge, empty_state, notice, progress_bar};
 pub use structure::{Section, TreeRow, TreeRowResponse, hairline, splitter, tabs};
-pub use text::{keys, label, label_color, search_field, text_field, truncated};
+pub use text::{keys, label, label_color, search_field, secret_field, text_field, truncated};
 pub use toggle::{chip, segmented, swatch, switch};

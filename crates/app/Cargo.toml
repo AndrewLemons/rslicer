@@ -10,8 +10,10 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+async-trait = "0.1"
 rslicer-arrange.workspace = true
 rslicer-config.workspace = true
+rslicer-device.workspace = true
 rslicer-engine.workspace = true
 rslicer-formats.workspace = true
 rslicer-gcode.workspace = true
@@ -27,14 +29,16 @@ directories.workspace = true
 eframe.workspace = true
 egui.workspace = true
 egui-wgpu.workspace = true
-image.workspace = true
+image = { workspace = true, features = ["jpeg"] }
 glam.workspace = true
 pollster.workspace = true
 rayon.workspace = true
 rfd.workspace = true
 serde = { workspace = true, features = ["rc"] }
 serde_json.workspace = true
+tempfile = "3"
 thiserror.workspace = true
+tokio = { version = "1", features = ["macros", "rt-multi-thread", "sync", "time"] }
 tracing.workspace = true
 tracing-subscriber.workspace = true
 wgpu.workspace = true
@@ -46,4 +50,3 @@ objc2-app-kit.workspace = true
 
 [dev-dependencies]
 egui_kittest.workspace = true
-tempfile = "3"

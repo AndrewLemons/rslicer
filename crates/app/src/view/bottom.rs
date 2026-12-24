@@ -155,6 +155,11 @@ impl Shell {
     fn next_step(&mut self, ui: &mut Ui) {
         const HEIGHT: f32 = 34.0;
         if self.workspace.is_viewing() {
+            let print = ui.add(Button::primary("Print…").icon(Icon::Printer).height(HEIGHT).min_width(128.0));
+            ui.interact(print.rect, region_id(), egui::Sense::hover());
+            if print.clicked() {
+                self.workspace.run(Command::Print);
+            }
             return;
         }
         let plate = self.workspace.plate();

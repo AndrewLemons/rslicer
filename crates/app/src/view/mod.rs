@@ -10,6 +10,8 @@ pub mod menus;
 mod palette;
 mod pictures;
 mod presets;
+mod print;
+mod printers;
 mod right;
 mod setting_row;
 mod sheets;
@@ -25,11 +27,13 @@ use rslicer_model::Unit;
 use rslicer_ui::theme::{self, Colors, colors};
 use rslicer_ui::{Button, CommandPalette, Icon, Toast, ToastKind, Toasts, Type, icon_button, label_color};
 
-use crate::printers::PrinterApi;
+use crate::printers::Printers;
 use crate::state::catalogue::Scope;
 use crate::state::command::Command;
 use crate::state::prefs::Motion;
-use crate::state::workspace::{Details, Note, NoteAction, NoteKind, Pending, Request, Sheet, Workspace};
+use crate::state::workspace::{
+    Details, Note, NoteAction, NoteKind, Parcel, Pending, Request, Sheet, Workspace,
+};
 
 /// Below this width there is room for one side panel only.
 const NARROW: f32 = 1100.0;
@@ -53,7 +57,7 @@ pub const TOP_BAR: f32 = 44.0;
 
 pub struct Shell {
     pub workspace: Workspace,
-    pub printers: Arc<dyn PrinterApi>,
+    pub printers: Printers,
     /// Space for the window buttons that macOS draws over the top bar.
     pub title_inset: f32,
     /// False where the system shows a menu bar.
@@ -78,7 +82,7 @@ pub struct Shell {
 }
 
 impl Shell {
-    pub fn new(workspace: Workspace, printers: Arc<dyn PrinterApi>, render: RenderState) -> Self {
+    pub fn new(workspace: Workspace, printers: Printers, render: RenderState) -> Self {
         let mut shell = Self {
             viewport: viewport::ViewportPanel::new(render, &workspace),
             workspace,
@@ -161,9 +165,7 @@ impl Shell {
         if let Some(wait) = self.workspace.tick() {
             ctx.request_repaint_after(wait);
         }
-        if let Some(wait) = self.printers.refresh_after().filter(|_| self.sheet == Some(Sheet::Printers)) {
-            ctx.request_repaint_after(wait);
-        }
+        self.watch_printers(&ctx);
         self.keyboard(ui);
         self.drain();
 
@@ -214,6 +216,25 @@ impl Shell {
         self.drain();
     }
 
+    /// Nothing goes on the network before the user first looks at printers. From then on, connections stay.
+    fn watch_printers(&mut self, ctx: &egui::Context) {
+        let is_shown = matches!(self.sheet, Some(Sheet::Print | Sheet::Printers));
+        if is_shown {
+            self.printers.follow(&self.workspace.prefs.connections);
+        }
+        for event in self.printers.poll(is_shown) {
+            self.printer_event(event);
+        }
+        for Parcel { printer, job, folder } in std::mem::take(&mut self.workspace.parcels) {
+            if !self.printers.send(&printer, job, folder) {
+                self.workspace.fail("The file was not sent: there is no connection to the printer.");
+            }
+        }
+        if let Some(wait) = self.printers.refresh_after().filter(|_| is_shown) {
+            ctx.request_repaint_after(wait);
+        }
+    }
+
     fn left_visible(&self) -> bool {
         let prefs = &self.workspace.prefs;
         prefs.left_open && !(self.narrow && prefs.right_open)
@@ -236,6 +257,8 @@ impl Shell {
                     NoteAction::Rescale(_, Unit::Meter) => "Use metres",
                     NoteAction::Rescale(..) => "Use millimetres",
                     NoteAction::Explain(_) => "Show which",
+                    NoteAction::UsePrinter(_) => "Use its presets",
+                    NoteAction::Printers => "Show the printer",
                 };
                 (text.to_owned(), action)
             });

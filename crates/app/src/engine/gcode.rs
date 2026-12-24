@@ -5,8 +5,7 @@ use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use rslicer_config::Lookup;
-use rslicer_config::{PrintConfig, keys};
+use rslicer_config::{DynamicConfig, Lookup, PrintConfig, keys};
 use rslicer_engine::Print;
 use rslicer_gcode::emit::{Document, Emitter};
 use rslicer_gcode::{
@@ -177,6 +176,14 @@ impl Gcode {
             _ = std::fs::remove_file(&partial);
         }
         result
+    }
+
+    /// The settings it was made with. Files of other programs may not have them.
+    pub fn settings(&self) -> Option<&DynamicConfig> {
+        match &self.source {
+            Source::Print(print) => Some(&print.settings),
+            Source::File(viewed) => viewed.file.probe.config.as_ref(),
+        }
     }
 
     pub fn print(&self) -> Option<&Arc<Print>> {

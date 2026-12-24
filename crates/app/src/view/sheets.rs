@@ -1,43 +1,27 @@
 //! Tasks that take over the right panel and leave the viewport usable.
 
-use std::time::Duration;
-
 use egui::{Id, ScrollArea, Ui, vec2};
-use rslicer_ui::theme::{RADIUS, Type, colors};
+use rslicer_ui::theme::{Type, colors};
 use rslicer_ui::{
-    Button, ButtonKind, Icon, NumberField, badge, empty_state, hairline, label, label_color, progress_bar,
-    search_field, segmented, switch,
+    Button, ButtonKind, Icon, NumberField, hairline, label, label_color, search_field, segmented, switch,
 };
 
 use super::presets::PresetSheet;
-use super::{Shell, duration, keys, keys_text};
+use super::print::PrintSheet;
+use super::printers::PrinterSheet;
+use super::{Shell, keys, keys_text};
 use crate::engine::Calibration;
-use crate::printers::{Activity, PrintJob, PrinterCommand, PrinterState};
-use crate::state::catalogue::Scope;
 use crate::state::command::{Command, Group, matching};
 use crate::state::prefs::{Motion, RampChoice, SCALES, ThemeChoice};
 use crate::state::workspace::{NoteKind, Sheet};
 
+#[derive(Default)]
 pub struct Sheets {
     query: String,
     recording: Option<Command>,
-    printer: Option<u32>,
-    level_bed: bool,
-    timelapse: bool,
     pub presets: PresetSheet,
-}
-
-impl Default for Sheets {
-    fn default() -> Self {
-        Self {
-            query: String::new(),
-            recording: None,
-            printer: None,
-            level_bed: true,
-            timelapse: false,
-            presets: PresetSheet::default(),
-        }
-    }
+    pub print: PrintSheet,
+    pub printers: PrinterSheet,
 }
 
 impl Sheets {
@@ -86,189 +70,10 @@ impl Shell {
             self.sheet = None;
             self.sheets.recording = None;
             self.sheets.presets.close();
-        }
-    }
-
-    fn print_sheet(&mut self, ui: &mut Ui) {
-        let c = colors(ui);
-        let plate = self.workspace.plate();
-        let Some(sliced) = self
-            .workspace
-            .result(plate)
-            .map(|r| r.sliced.clone())
-            .filter(|_| self.workspace.is_sliced(plate))
-        else {
-            empty_state(ui, Icon::Layers, "Slice first", "The plate changed or was never sliced.", |ui| {
-                if ui.add(Button::primary("Slice plate").icon(Icon::Layers)).clicked() {
-                    self.workspace.run(Command::Slice);
-                }
-            });
-            return;
-        };
-        label(ui, &self.workspace.document().plate_name(plate), Type::Heading);
-        let grams: f32 = sliced.filaments.iter().map(|f| f.grams).sum();
-        let text = format!(
-            "{} · {grams:.0} g · {} layers",
-            duration(sliced.seconds),
-            sliced.toolpath.layers().len()
-        );
-        label_color(ui, &text, Type::Body, c.ink_2);
-        ui.add_space(8.0);
-        label(ui, "Send to", Type::Strong);
-        let printers = self.printers.list();
-        let model = self.workspace.printer_model();
-        // The first idle printer of the right kind is the likely one.
-        let fits = |p: &PrinterState| p.model == model && p.activity == Activity::Idle;
-        if self.sheets.printer.is_none() {
-            self.sheets.printer = printers.iter().find(|p| fits(p)).map(|p| p.id);
-        }
-        for printer in &printers {
-            let on = self.sheets.printer == Some(printer.id);
-            let state = match &printer.activity {
-                Activity::Offline => "Offline".to_owned(),
-                Activity::Idle if printer.model != model => format!("Sliced for {model}"),
-                Activity::Idle => "Ready".to_owned(),
-                Activity::Printing { remaining, .. } => {
-                    format!("Busy, {} left", duration(remaining.as_secs_f32()))
-                }
-            };
-            if choice(
-                ui,
-                Id::unique(("send-to", printer.id)),
-                on,
-                &printer.name,
-                &state,
-                printer.activity != Activity::Offline,
-            ) {
-                self.sheets.printer = Some(printer.id);
-            }
-        }
-        ui.add_space(8.0);
-        toggle_line(
-            ui,
-            &mut self.sheets.level_bed,
-            "Level the plate first",
-            "Takes a few minutes and avoids first layer trouble",
-        );
-        toggle_line(ui, &mut self.sheets.timelapse, "Record a timelapse", "");
-        ui.add_space(8.0);
-        let chosen = printers.iter().find(|p| Some(p.id) == self.sheets.printer).cloned();
-        let ready = chosen.as_ref().is_some_and(fits);
-        ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 8.0;
-            let start =
-                ui.add_enabled(ready, Button::primary("Start print").icon(Icon::Play).height(34.0)).clicked();
-            let send = ui.add_enabled(ready, Button::new("Only send the file").height(34.0)).clicked();
-            if let (Some(printer), true) = (chosen, start || send) {
-                let slot = sliced.filaments.first().map_or(0, |f| f.slot);
-                let job = PrintJob {
-                    printer: printer.id,
-                    file: format!("{}.gcode", self.workspace.name()),
-                    duration: Duration::from_secs_f32(sliced.seconds),
-                    nozzle: self.workspace.number(Scope::Filament, slot, "nozzle_temperature") as f32,
-                    bed: self.workspace.number(Scope::Filament, slot, "hot_plate_temp") as f32,
-                    level_bed: self.sheets.level_bed,
-                    timelapse: self.sheets.timelapse,
-                    start,
-                };
-                self.workspace.send(self.printers.clone(), printer.name, job);
-                self.sheet = if start { Some(Sheet::Printers) } else { None };
-            }
-        });
-        ui.add_space(8.0);
-        hairline(ui);
-        ui.add_space(8.0);
-        label(ui, "Or save the file", Type::Strong);
-        if ui.add(Button::new("Export G-code…").icon(Icon::Download)).clicked() {
-            self.workspace.run(Command::ExportGcode);
-        }
-    }
-
-    fn printers_sheet(&mut self, ui: &mut Ui) {
-        let c = colors(ui);
-        label_color(ui, "These printers are simulated. Nothing leaves this computer.", Type::Small, c.ink_3);
-        let printers = self.printers.list();
-        for printer in &printers {
-            egui::Frame::new()
-                .fill(c.raised)
-                .stroke(egui::Stroke::new(1.0, c.line))
-                .corner_radius(RADIUS)
-                .inner_margin(12)
-                .show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.spacing_mut().item_spacing.y = 6.0;
-                    ui.horizontal(|ui| {
-                        label(ui, &printer.name, Type::Heading);
-                        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| match &printer
-                            .activity
-                        {
-                            Activity::Offline => badge(ui, "Offline", c.ink_2, c.sunken),
-                            Activity::Idle => badge(ui, "Ready", c.success, c.sunken),
-                            Activity::Printing { paused: true, .. } => {
-                                badge(ui, "Paused", c.changed, c.changed_soft)
-                            }
-                            Activity::Printing { .. } => badge(ui, "Printing", c.accent, c.accent_soft),
-                        });
-                    });
-                    label_color(
-                        ui,
-                        &format!("{} · {}", printer.model, printer.address),
-                        Type::Small,
-                        c.ink_3,
-                    );
-                    if let Activity::Printing { file, fraction, remaining, paused } = &printer.activity {
-                        ui.add_space(4.0);
-                        rslicer_ui::truncated(ui, file, Type::Body, c.ink);
-                        progress_bar(ui, Some(*fraction), ui.available_width(), file);
-                        ui.horizontal(|ui| {
-                            let left = format!(
-                                "{:.0}%, {} left",
-                                fraction * 100.0,
-                                duration(remaining.as_secs_f32())
-                            );
-                            label(ui, &left, Type::Small);
-                        });
-                        ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = 6.0;
-                            let (icon, text, command) = if *paused {
-                                (Icon::Play, "Resume", PrinterCommand::Resume)
-                            } else {
-                                (Icon::Pause, "Pause", PrinterCommand::Pause)
-                            };
-                            if ui.add(Button::new(text).icon(icon).compact()).clicked() {
-                                self.printers.command(printer.id, command);
-                            }
-                            if ui
-                                .add(Button::new("Stop").icon(Icon::X).compact().kind(ButtonKind::Danger))
-                                .clicked()
-                            {
-                                self.printers.command(printer.id, PrinterCommand::Stop);
-                                self.workspace.note(
-                                    NoteKind::Info,
-                                    format!("Stopped {}", printer.name),
-                                    None,
-                                );
-                            }
-                        });
-                    }
-                    if printer.activity != Activity::Offline {
-                        ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = 6.0;
-                            for (icon, name, [now, goal]) in [
-                                (Icon::Nozzle, "Nozzle", printer.nozzle),
-                                (Icon::Plate, "Plate", printer.bed),
-                            ] {
-                                let (rect, _) =
-                                    ui.allocate_exact_size(vec2(16.0, 18.0), egui::Sense::hover());
-                                icon.paint(ui.painter(), rect.center(), 15.0, c.ink_3);
-                                let goal = if goal > 0.0 { format!(" / {goal:.0}") } else { String::new() };
-                                label(ui, &format!("{now:.0}{goal} °C"), Type::ValueSmall)
-                                    .on_hover_text(name);
-                                ui.add_space(8.0);
-                            }
-                        });
-                    }
-                });
+            self.sheets.print.close();
+            self.sheets.printers.close();
+            self.printers.stop_search();
+            self.printers.stop_attempt();
         }
     }
 
@@ -470,7 +275,7 @@ fn named(ui: &mut Ui, name: &str, control: impl FnOnce(&mut Ui)) {
     });
 }
 
-fn toggle_line(ui: &mut Ui, on: &mut bool, name: &str, about: &str) {
+pub(super) fn toggle_line(ui: &mut Ui, on: &mut bool, name: &str, about: &str) {
     ui.horizontal(|ui| {
         ui.vertical(|ui| {
             ui.set_width(ui.available_width() - 50.0);

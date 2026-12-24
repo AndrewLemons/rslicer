@@ -3,6 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use rslicer_device::PrinterConfig;
 use rslicer_presets::{Enabled, EnabledPrinter, Library, StoreError, back_up, write_atomically};
 use rslicer_render::{FeaturePalette, Navigation, Ramp};
 use serde::{Deserialize, Serialize};
@@ -81,6 +82,10 @@ pub struct Prefs {
     pub printers: BTreeSet<MyPrinter>,
     /// Names of the filament presets to offer; all if there are none.
     pub filaments: BTreeSet<String>,
+    /// The printers on the network. What they are secured with is in the system's store for passwords.
+    pub connections: Vec<PrinterConfig>,
+    /// Id of the one that was last sent something.
+    pub send_to: String,
     /// By name of the printer preset.
     pub last_used: BTreeMap<String, LastUsed>,
     pub recent: Vec<PathBuf>,
@@ -151,6 +156,8 @@ impl Default for Prefs {
             printer: String::new(),
             printers: BTreeSet::new(),
             filaments: BTreeSet::new(),
+            connections: Vec::new(),
+            send_to: String::new(),
             last_used: BTreeMap::new(),
             recent: Vec::new(),
             shortcuts: BTreeMap::new(),

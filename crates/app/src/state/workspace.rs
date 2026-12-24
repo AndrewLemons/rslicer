@@ -7,6 +7,7 @@ mod matching;
 mod objects;
 mod painting;
 mod presets;
+mod sending;
 mod session;
 mod shaping;
 
@@ -37,7 +38,6 @@ use crate::engine::{
     self, Calibration, Engine, EngineError, Fix, Opened, Problem, Severity, Shape, SliceRequest, Sliced,
 };
 use crate::jobs::{JobKey, Jobs};
-use crate::printers::{PrintJob, PrinterApi, SendError};
 use files::{Arrival, Origin};
 use session::Session;
 use shaping::Shaped;
@@ -48,6 +48,7 @@ pub use matching::{MOST_COLORS, Matching};
 pub use objects::{Grab, HELPERS, angles, kind_label};
 pub use painting::{Brush, Easel, Medium, Sight, Tip, Touch, brush_band};
 pub use presets::{Offer, Offers, PresetError, plate_label};
+pub use sending::{Order, Parcel, find_model, is_known, model_name, usual_nozzle};
 pub use session::Found;
 pub use shaping::{Draft, Thinning};
 
@@ -108,6 +109,10 @@ pub enum NoteAction {
     /// Take the numbers in the meshes of these objects as another unit.
     Rescale(Vec<ObjectId>, Unit),
     Explain(Details),
+    /// Switch to the presets of this printer.
+    UsePrinter(String),
+    /// Look at the printers.
+    Printers,
 }
 
 /// Something only the shell can do.
@@ -147,6 +152,15 @@ pub enum Pending {
     /// What was read, with nothing to ask.
     Arrival,
     Quit,
+    StopPrint {
+        printer: String,
+        name: String,
+        job: String,
+    },
+    RemovePrinter {
+        id: String,
+        name: String,
+    },
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
@@ -172,6 +186,7 @@ pub trait Photographer: Send + Sync {
 
 /// A G-code file on show. It takes the place of the project until it is closed.
 struct Viewing {
+    path: PathBuf,
     name: String,
     outcome: Outcome,
     volume: Option<Arc<BuildVolume>>,
@@ -181,8 +196,8 @@ struct Viewing {
 
 enum Done {
     Opened(Origin, Option<(PlateId, DVec2)>, Result<Opened, EngineError>),
-    /// Another plate of the G-code file with this name.
-    Viewed(String, Result<engine::View, EngineError>),
+    /// Another plate of this G-code file.
+    Viewed(PathBuf, Result<engine::View, EngineError>),
     Recolored(Result<engine::Coloring, EngineError>),
     /// A copy for after a crash, of this state.
     Kept(u64, Result<(), EngineError>),
@@ -194,7 +209,7 @@ enum Done {
     Sliced(PlateId, u64, Result<Sliced, EngineError>),
     Arranged(PlateId, Result<Vec<(InstanceId, DAffine3)>, EngineError>),
     Oriented(Result<Vec<(InstanceId, DQuat)>, EngineError>),
-    Sent(String, bool, Result<(), SendError>),
+    Packed(Result<Parcel, EngineError>),
 }
 
 /// What follows from the presets, kept until they change.
@@ -247,6 +262,8 @@ pub struct Workspace {
     /// What the cut tool is about to do.
     pub knife: Option<Knife>,
     pub draft: Option<Draft>,
+    /// Files that wait to be sent.
+    pub parcels: Vec<Parcel>,
 }
 
 impl Workspace {
@@ -292,6 +309,7 @@ impl Workspace {
             session: Session::default(),
             knife: None,
             draft: None,
+            parcels: Vec::new(),
         };
         workspace.refresh();
         Ok(workspace)
@@ -643,10 +661,10 @@ impl Workspace {
                     format!("Could not bring “{}” back, but the copy of it is kept. {error}", found.name);
                 self.note(NoteKind::Error, text, Some(NoteAction::Reveal(found.slot.project())));
             }
-            Done::Viewed(name, Ok(view)) => {
+            Done::Viewed(path, Ok(view)) => {
                 // Unless it was closed or replaced in the meantime.
-                if self.viewing.as_ref().is_some_and(|v| v.name == name) {
-                    self.view(name, view);
+                if self.viewing.as_ref().is_some_and(|v| v.path == path) {
+                    self.view(path, view);
                 }
             }
             Done::Shaped(shaped) => self.shaped(shaped),
@@ -701,15 +719,11 @@ impl Workspace {
                     }
                 });
             }
-            Done::Sent(printer, started, Ok(())) => {
-                let text = if started { "Printing on" } else { "Sent to" };
-                self.note(NoteKind::Success, format!("{text} {printer}"), None);
-            }
-            Done::Sent(_, _, Err(SendError::Cancelled(_))) => {}
-            Done::Sent(_, _, Err(error)) => self.fail(error.to_string()),
+            Done::Packed(Ok(parcel)) => self.parcels.push(parcel),
             Done::Opened(_, _, Err(e))
             | Done::Saved(_, _, Err(e))
             | Done::Exported(Err(e))
+            | Done::Packed(Err(e))
             | Done::Sliced(_, _, Err(e))
             | Done::Arranged(_, Err(e))
             | Done::Viewed(_, Err(e))
@@ -846,14 +860,6 @@ impl Workspace {
         });
     }
 
-    pub fn send(&mut self, printers: Arc<dyn PrinterApi>, name: String, job: PrintJob) {
-        self.jobs.start(JobKey::Independent, format!("Sending to {name}"), move |ctx| {
-            let start = job.start;
-            let result = printers.send(job, ctx);
-            Done::Sent(name, start, result)
-        });
-    }
-
     pub fn calibrate(&mut self, kind: Calibration) {
         self.close_view();
         let made = self.engine.calibration(kind, &self.job(self.plate));
@@ -892,6 +898,8 @@ impl Workspace {
             }
             NoteAction::Reveal(path) => reveal(&path),
             NoteAction::Rescale(objects, unit) => self.rescale(&objects, unit),
+            NoteAction::UsePrinter(name) => self.use_printer(&name),
+            NoteAction::Printers => self.requests.push(Request::Sheet(Sheet::Printers)),
             NoteAction::Explain(details) => self.requests.push(Request::Explain(details)),
         }
     }
@@ -924,6 +932,7 @@ impl Workspace {
                     | GcodeText
                     | LeftPanel
                     | ToggleToolpaths
+                    | Print
                     | Printers
                     | Calibrate
                     | Presets

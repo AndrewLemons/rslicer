@@ -1,9 +1,9 @@
 //! The rslicer desktop application.
 //!
-//! - [`engine`]: what the interface needs from a slicing engine, and a mock of it.
+//! - [`engine`]: what the interface needs from the crates that slice and read files.
 //! - [`state`]: the document, undo, selection, preferences; no egui, no GPU.
 //! - [`jobs`]: background work.
-//! - [`printers`]: printers on the network, simulated for now.
+//! - [`printers`]: the user's printers on the network.
 //! - [`view`]: the interface. [`app`] puts it in a window.
 
 pub mod app;

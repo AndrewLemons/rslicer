@@ -461,6 +461,34 @@ impl Workspace {
         self.note(NoteKind::Info, format!("Removed filament {}", slot + 1), Some(NoteAction::Undo));
     }
 
+    /// Uses these filaments instead of the ones in the project: names of presets, and colours.
+    pub(super) fn set_filaments(&mut self, filaments: &[(String, Option<[u8; 3]>)]) {
+        let mut presets = Vec::with_capacity(filaments.len());
+        for (name, _) in filaments {
+            match self.load_preset(Kind::Filament, name) {
+                Ok(preset) => presets.push(preset),
+                Err(error) => return self.fail(error.to_string()),
+            }
+        }
+        self.edit_project("Take over filaments", None, |project| {
+            while project.presets.filaments.len() > presets.len().max(1) {
+                project.remove_filament(project.presets.filaments.len() - 1);
+            }
+            for (slot, (preset, (_, color))) in presets.into_iter().zip(filaments).enumerate() {
+                match project.presets.filaments.get_mut(slot) {
+                    Some(filament) if filament.preset.name == preset.name => {}
+                    Some(filament) => *filament = preset.into(),
+                    None => project.add_filament(preset.into()),
+                }
+                if let Some(color) = color {
+                    project.set_color(slot, *color);
+                }
+            }
+            project.sync();
+        });
+        self.remember();
+    }
+
     pub fn set_color(&mut self, slot: usize, color: [u8; 3], tag: Option<u64>) {
         self.edit_project("Change colour", tag, |project| project.set_color(slot, color));
         self.remember();
