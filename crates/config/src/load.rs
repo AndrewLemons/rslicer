@@ -11,6 +11,9 @@ use crate::thumbnails::{format_thumbnails, parse_thumbnails};
 use crate::value::{List, Value};
 use crate::{keys, variants};
 
+/// Unknown options that are listed. A damaged or hostile file can have any number.
+const MAX_UNKNOWN: usize = 1000;
+
 /// What could not be taken over from a file as written.
 ///
 /// Loading never fails because of a single setting: files come from other versions and other slicers.
@@ -37,7 +40,7 @@ impl LoadReport {
     }
 
     fn unknown(&mut self, key: &str) {
-        if !self.unknown.iter().any(|k| k == key) {
+        if self.unknown.len() < MAX_UNKNOWN && !self.unknown.iter().any(|k| k == key) {
             self.unknown.push(key.to_owned());
         }
     }
