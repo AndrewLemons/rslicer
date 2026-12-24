@@ -67,6 +67,8 @@ static void dump(const std::string &dir, Print &print, const PrintObject *object
                     oracle::print(out, region.thin_fills, "    thin ");
                     fputs("    fill area\n", out);
                     oracle::print(out, region.fill_expolygons, "      ");
+                    fputs("    fill area without overlap\n", out);
+                    oracle::print(out, region.fill_no_overlap_expolygons, "      ");
                 }
                 if (step == Step::posPrepareInfill) surfaces(out, "fill", region.fill_surfaces);
                 if (step == Step::posInfill || step == Step::posIroning || step == Step::posContouring)
