@@ -6,6 +6,7 @@ mod cut;
 mod error;
 mod hull;
 mod mesh;
+mod paint;
 mod random;
 mod repair;
 pub mod shapes;
@@ -21,6 +22,7 @@ pub use cut::{
 pub use error::{MeshError, Monitor, Operand};
 pub use hull::convex_hull;
 pub use mesh::{MassProperties, Mesh, Stats};
+pub use paint::{BadPaint, Brush, Facets, Fill, MAX_STATE, Paint, Painter, Patch, Selection, State, Stroke};
 pub use repair::{RepairReport, Repaired, repair};
 pub use simplify::{Simplify, SurfaceSamples, collapse_short_edges, sample_surface, simplify};
 pub use slice::{

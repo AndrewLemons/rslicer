@@ -140,6 +140,29 @@ fn run(name: &str) {
         "samples" => {
             time("short edges and samples", || sample_surface(&collapse_short_edges(&mesh, 16_000), 30_000));
         }
+        "paint" => {
+            let mesh = std::sync::Arc::new(mesh);
+            let mut painter = time("start painting", || Painter::new(mesh.clone(), &Paint::default()));
+            let start = mesh.triangles().len() as u32 / 3;
+            let at = mesh.corners(start as usize)[0].as_dvec3();
+            for radius in [2.0, 10.0] {
+                let stroke = Stroke::new(Brush::Ball { from: at, to: at, radius }, DAffine3::IDENTITY);
+                let mut state = 0;
+                time(&format!("stroke of radius {radius}"), || {
+                    state += 1;
+                    painter.stroke(start, &stroke, state);
+                });
+            }
+            let stroke = Stroke::new(Brush::Heights { bottom: 10.0, top: 20.0 }, DAffine3::IDENTITY);
+            time("height range", || painter.stroke(0, &stroke, 4));
+            let paint = time("save", || painter.paint());
+            println!("{paint:?}");
+            time("load", || painter.set(&paint));
+            time("patches", || paint.patches(&mesh));
+            let facets = time("facets", || paint.facets(&mesh));
+            time("fill", || facets.fill(0, Fill::SamePaint { max_angle: None }, None));
+            time("joined patch", || facets.joined_patch(4));
+        }
         _ => println!("no such benchmark"),
     }
 }

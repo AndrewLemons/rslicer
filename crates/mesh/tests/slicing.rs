@@ -132,7 +132,10 @@ fn keeps_holes_and_nesting() {
     let mode = |mode| SliceParams { mode, ..Default::default() };
     assert_eq!(area(&cut_with(&hollow, 10.0, mode(SliceMode::Regular))), 304.0);
     assert_eq!(area(&cut_with(&hollow, 10.0, mode(SliceMode::CloseHoles))), 400.0);
-    assert_eq!(area(&cut_with(&hollow, 10.0, SliceParams { resolution: 0.0025, ..Default::default() })), 304.0);
+    assert_eq!(
+        area(&cut_with(&hollow, 10.0, SliceParams { resolution: 0.0025, ..Default::default() })),
+        304.0
+    );
     // Shells that all face outwards.
     let nested = merge(&[&outer, &cavity, &core]);
     assert_eq!(area(&cut_with(&nested, 10.0, mode(SliceMode::Regular))), 400.0);
