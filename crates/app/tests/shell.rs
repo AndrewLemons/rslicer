@@ -453,3 +453,48 @@ fn features_are_measured_by_clicking() {
     harness.get_by_label("Distance");
     harness.get_by_label(&format!("{:.2} mm", bounds.size().x));
 }
+
+#[test]
+fn layers_get_pauses_and_gcode() {
+    use rslicer_config::CustomGcodeKind::{Custom, Pause};
+
+    let mut harness = window(1200.0, 780.0);
+    workspace(&mut harness).run(Command::AddCube);
+    settle(&mut harness);
+    press(&mut harness, Modifiers::NONE, Key::V);
+    settle(&mut harness);
+    fn events(harness: &mut Harness<'static, App>) -> Vec<rslicer_config::CustomGcodeItem> {
+        let w = workspace(harness);
+        w.document().plate(w.plate()).unwrap().custom_gcode.items.clone()
+    }
+    fn menu(harness: &mut Harness<'static, App>, item: &str) {
+        let ends = ["Bottom layer", "Top layer"]
+            .map(|name| harness.get_by_role_and_label(Role::Slider, name).rect().center());
+        let at = ends[0].lerp(ends[1], 0.5);
+        harness.hover_at(at);
+        harness.run_steps(2);
+        for pressed in [true, false] {
+            let button = egui::PointerButton::Secondary;
+            harness.event(egui::Event::PointerButton {
+                pos: at,
+                button,
+                pressed,
+                modifiers: Modifiers::NONE,
+            });
+        }
+        harness.run_steps(3);
+        harness.get_by_label(item).click();
+        harness.run_steps(3);
+    }
+    menu(&mut harness, "Pause here");
+    assert_eq!(events(&mut harness)[0].kind, Pause);
+    menu(&mut harness, "Insert G-code…");
+    harness.event(egui::Event::Text("M300 S440".into()));
+    harness.run_steps(3);
+    harness.get_by_role_and_label(Role::Button, "Insert").click();
+    harness.run_steps(3);
+    let all = events(&mut harness);
+    assert_eq!((all.len(), all[0].kind, all[0].extra.as_str()), (1, Custom, "M300 S440"));
+    menu(&mut harness, "Remove “Custom G-code”");
+    assert!(events(&mut harness).is_empty());
+}

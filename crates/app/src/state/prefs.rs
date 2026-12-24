@@ -4,6 +4,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use rslicer_device::PrinterConfig;
+use rslicer_formats::StepOptions;
 use rslicer_presets::{Enabled, EnabledPrinter, Library, StoreError, back_up, write_atomically};
 use rslicer_render::{FeaturePalette, Navigation, Ramp};
 use serde::{Deserialize, Serialize};
@@ -68,6 +69,7 @@ pub struct Prefs {
     pub classic_features: bool,
     pub ramp: RampChoice,
     pub auto_slice: bool,
+    pub step: StepDetail,
     pub level: Level,
 
     pub left_open: bool,
@@ -112,6 +114,43 @@ pub struct Damage {
     pub backup: Result<PathBuf, StoreError>,
 }
 
+/// How to turn STEP files into triangles.
+#[derive(Clone, Copy, PartialEq, Debug, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StepDetail {
+    /// How far triangles may be from the exact shape, in mm.
+    pub deviation: f64,
+    /// How much neighbouring triangles may turn, in degrees.
+    pub angle: f64,
+    /// Whether each solid becomes a part, instead of each product.
+    pub split: bool,
+}
+
+impl StepDetail {
+    pub const DEVIATIONS: (f64, f64) = (0.001, 0.1);
+    pub const ANGLES: (f64, f64) = (1.0, 57.0);
+
+    /// Within what is allowed, also if the file with the preferences was edited.
+    pub fn options(&self) -> StepOptions {
+        let within = |value: f64, (min, max): (f64, f64), usual: f64| {
+            if value.is_finite() { value.clamp(min, max) } else { usual }
+        };
+        let usual = StepOptions::default();
+        StepOptions {
+            deflection: within(self.deviation, Self::DEVIATIONS, usual.deflection),
+            angle: within(self.angle, Self::ANGLES, usual.angle.to_degrees()).to_radians(),
+            split: self.split,
+        }
+    }
+}
+
+impl Default for StepDetail {
+    fn default() -> Self {
+        let StepOptions { deflection, angle, split } = StepOptions::default();
+        Self { deviation: deflection, angle: (angle.to_degrees() * 10.0).round() / 10.0, split }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default, Serialize, Deserialize)]
 pub enum RampChoice {
     #[default]
@@ -146,6 +185,7 @@ impl Default for Prefs {
             classic_features: false,
             ramp: RampChoice::Viridis,
             auto_slice: false,
+            step: StepDetail::default(),
             level: Level::Essentials,
             left_open: true,
             right_open: true,

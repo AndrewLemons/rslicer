@@ -12,7 +12,7 @@ use super::printers::PrinterSheet;
 use super::{Shell, keys, keys_text};
 use crate::engine::Calibration;
 use crate::state::command::{Command, Group, matching};
-use crate::state::prefs::{Motion, RampChoice, SCALES, ThemeChoice};
+use crate::state::prefs::{Motion, RampChoice, SCALES, StepDetail, ThemeChoice};
 use crate::state::workspace::{NoteKind, Sheet};
 
 #[derive(Default)]
@@ -175,6 +175,24 @@ impl Shell {
             "Slice automatically",
             "Updates the toolpaths shortly after every change",
         );
+        ui.add_space(10.0);
+        label(ui, "STEP files", Type::Heading);
+        for (name, value, unit, step, decimals, (min, max)) in [
+            ("Largest deviation", &mut p.step.deviation, "mm", 0.001, 3, StepDetail::DEVIATIONS),
+            ("Largest angle between triangles", &mut p.step.angle, "°", 1.0, 1, StepDetail::ANGLES),
+        ] {
+            named(ui, name, |ui| {
+                let field = NumberField::new(name, value).unit(unit).step(step).range(min, max);
+                field.decimals(decimals).show(ui, Id::unique(name));
+            });
+        }
+        toggle_line(
+            ui,
+            &mut p.step.split,
+            "Make a part of every solid",
+            "Otherwise, solids that belong to one product stay together",
+        );
+        label_color(ui, "For files opened from now on.", Type::Small, colors(ui).ink_3);
     }
 
     fn shortcuts_sheet(&mut self, ui: &mut Ui) {

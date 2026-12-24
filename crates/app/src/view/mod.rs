@@ -305,6 +305,7 @@ impl Shell {
         let ctx = ui.ctx();
         if self.confirming.is_some()
             || self.explaining.is_some()
+            || self.viewport.asking.is_some()
             || !self.workspace.session.found.is_empty()
             || self.palette.is_open()
             || self.sheets.is_recording()

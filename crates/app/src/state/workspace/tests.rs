@@ -740,3 +740,22 @@ fn height_ranges_keep_apart_and_have_settings() {
     assert_eq!(ranges(&w), [second]);
     assert_eq!(w.selected_range(), None);
 }
+
+#[test]
+fn what_a_file_lost_is_told() {
+    let flaw = |kind, text: &str| rslicer_formats::Problem {
+        kind,
+        part: "Lid".into(),
+        text: text.into(),
+        details: vec!["#12".into()],
+    };
+    use rslicer_formats::ProblemKind::{Coarse, Missing, Open};
+    let all = [flaw(Coarse, "is coarse"), flaw(Open, "has gaps"), flaw(Missing, "a face is lost")];
+    let (text, details) = files::flaws("lid.step", &all).expect("something to tell");
+    assert!(text.contains("could not be read"), "the worst comes first: {text}");
+    let titles: Vec<_> = details.sections.iter().map(|(title, _)| title.as_str()).collect();
+    assert_eq!(titles, ["Missing", "Coarser than usual"]);
+    assert_eq!(details.sections[0].1, ["Lid: a face is lost", "    #12"]);
+    // Gaps are a problem of the plate, with a way to close them.
+    assert!(files::flaws("lid.stl", &all[1..2]).is_none());
+}

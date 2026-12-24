@@ -1,5 +1,6 @@
 //! The plate: models, toolpaths and the tools that float over them.
 
+mod events;
 mod heights;
 mod matching;
 mod measure;
@@ -15,7 +16,6 @@ use egui::{
 };
 use egui_wgpu::RenderState;
 use glam::{DAffine3, DVec3, Mat4, UVec2, Vec2, Vec3};
-use rslicer_config::{CustomGcodeItem, CustomGcodeKind};
 use rslicer_mesh::BooleanOp;
 use rslicer_model::{InstanceId, ObjectId, Outline, PartId, PartKind, PlateId};
 use rslicer_render::{
@@ -29,7 +29,7 @@ use rslicer_ui::{
 };
 
 use super::gpu::{MeshCache, PathCache, SkinCache};
-use super::{Shell, bytes, duration, floating, menu_item, menu_row, tip};
+use super::{Shell, bytes, duration, floating, menu_item, tip};
 use crate::engine::LayerText;
 
 use crate::state::command::Command;
@@ -90,6 +90,8 @@ pub struct ViewportPanel {
     lasso: Option<Pos2>,
     ruler: measure::Ruler,
     heights: heights::HeightView,
+    /// What is asked about a layer.
+    pub(super) asking: Option<events::Asking>,
     uniform: bool,
     /// Triangles that may still be drawn in this frame. What is beyond that shows as a box.
     budget: usize,
@@ -180,6 +182,7 @@ impl ViewportPanel {
             lasso: None,
             ruler: measure::Ruler::default(),
             heights: heights::HeightView::default(),
+            asking: None,
             object_band: None,
             uniform: true,
             budget: BUDGET,
@@ -1337,12 +1340,7 @@ impl Shell {
         let marks: Vec<Mark> = events
             .iter()
             .map(|e| {
-                let (icon, name) = match e.kind {
-                    CustomGcodeKind::Pause => (Icon::Pause, "Pause"),
-                    CustomGcodeKind::ToolChange => (Icon::Spool, "Change filament"),
-                    CustomGcodeKind::ColorChange => (Icon::Droplet, "Change colour"),
-                    _ => (Icon::Type, "Custom G-code"),
-                };
+                let (icon, name) = events::look(e.kind);
                 Mark { layer: layer_of(e.print_z as f32), icon, name }
             })
             .collect();
@@ -1467,57 +1465,6 @@ impl Shell {
             ];
             painter.add(egui::Shape::convex_polygon(points, c.accent, Stroke::new(1.5, c.raised)));
         }
-    }
-
-    fn layer_menu(
-        &mut self,
-        ui: &Ui,
-        response: &rslicer_ui::RuleResponse,
-        tops: &[f32],
-        events: &[CustomGcodeItem],
-    ) {
-        let memory = Id::unique("layer-menu");
-        if response.context.secondary_clicked()
-            && let Some(layer) = response.hovered_layer
-        {
-            ui.data_mut(|d| d.insert_temp(memory, layer));
-        }
-        let layer = ui.data(|d| d.get_temp::<usize>(memory)).unwrap_or(0).min(tops.len() - 1);
-        let filaments: Vec<String> =
-            self.workspace.presets().filaments.iter().map(|f| f.preset.name.to_string()).collect();
-        Popup::context_menu(&response.context).show(|ui| {
-            ui.spacing_mut().item_spacing.y = 0.0;
-            label(ui, &format!("Before layer {}, {:.2} mm", layer + 1, tops[layer]), Type::Small);
-            ui.add_space(4.0);
-            let z = f64::from(tops[layer]);
-            let event = |kind, slot: usize| CustomGcodeItem {
-                print_z: z,
-                kind,
-                extruder: slot as i32 + 1,
-                color: String::new(),
-                extra: String::new(),
-            };
-            if menu_row(ui, Some(Icon::Pause), "Pause here", "", true) {
-                self.workspace.add_layer_event(event(CustomGcodeKind::Pause, 0));
-            }
-            for (slot, name) in filaments.iter().enumerate().filter(|_| filaments.len() > 1) {
-                let text = format!("Change to {}  {name}", slot + 1);
-                if menu_row(ui, Some(Icon::Spool), &text, "", true) {
-                    self.workspace.add_layer_event(event(CustomGcodeKind::ToolChange, slot));
-                }
-            }
-            if events.iter().any(|e| (e.print_z - z).abs() < 1e-3)
-                && menu_row(ui, Some(Icon::Trash2), "Remove", "", true)
-            {
-                self.workspace.remove_layer_event(z);
-            }
-            if menu_row(ui, Some(Icon::Layers), "Show only this layer", "", true) {
-                self.viewport.show_layers([layer, layer]);
-            }
-            if menu_row(ui, Some(Icon::Layers2), "Show all layers", "", true) {
-                self.viewport.show_layers([0, tops.len() - 1]);
-            }
-        });
     }
 }
 

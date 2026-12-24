@@ -1,6 +1,7 @@
 //! Opening, saving and exporting.
 
 use rslicer_config::LoadReport;
+use rslicer_formats::{Problem as Flaw, ProblemKind as FlawKind};
 use rslicer_model::Unit;
 
 use super::*;
@@ -98,6 +99,31 @@ fn in_plain_words(report: &LoadReport) -> Option<(String, Details)> {
     Some((text, Details { title: "Settings of this project".into(), sections }))
 }
 
+/// What became of the shapes in a file that are not as they were. Gaps are not mentioned here: they are among the problems
+/// of the plate for as long as they are there.
+pub(super) fn flaws(name: &str, flaws: &[Flaw]) -> Option<(String, Details)> {
+    let told = [
+        (FlawKind::Missing, "Missing", "Something in this file could not be read"),
+        (FlawKind::Doubtful, "May be wrong", "Some shapes in this file may be wrong"),
+        (FlawKind::Coarse, "Coarser than usual", "Some shapes are coarser than usual"),
+    ];
+    let mut text = None;
+    let mut sections = Vec::new();
+    for (kind, title, summary) in told {
+        let of_kind: Vec<_> = flaws.iter().filter(|flaw| flaw.kind == kind).collect();
+        if of_kind.is_empty() {
+            continue;
+        }
+        text = text.or(Some(summary));
+        let lines = of_kind.iter().flat_map(|flaw| {
+            let details = flaw.details.iter().map(|detail| format!("    {detail}"));
+            std::iter::once(sentence(flaw.to_string())).chain(details)
+        });
+        sections.push((title.to_owned(), lines.collect()));
+    }
+    Some((text?.into(), Details { title: format!("Shapes in {name}"), sections }))
+}
+
 impl Workspace {
     /// Opens a project or G-code, or adds a model to the plate; `at` is a spot in the world, such as where a file was
     /// dropped.
@@ -113,8 +139,9 @@ impl Workspace {
     pub(super) fn read(&mut self, origin: Origin, at: Option<Vec2>, only_models: bool) {
         let at = at.and_then(|world| self.plate_under(world));
         let (engine, path) = (self.engine.clone(), origin.path.clone());
+        let step = self.prefs.step.options();
         self.jobs.start(JobKey::Independent, format!("Opening {}", origin.name()), move |ctx| {
-            let opened = engine.open(&path, only_models, ctx);
+            let opened = engine.open(&path, only_models, step, ctx);
             let objects: Vec<&Object> = match &opened {
                 Ok(Opened::Models(models)) => models.objects.iter().collect(),
                 Ok(Opened::Project(project)) => project.document.objects.iter().map(|o| &**o).collect(),
@@ -148,7 +175,7 @@ impl Workspace {
 
     fn take_in(&mut self, Arrival { origin, at, opened }: Arrival) {
         match opened {
-            Opened::Models(engine::Models { objects, colors }) => {
+            Opened::Models(engine::Models { objects, colors, problems }) => {
                 if objects.is_empty() {
                     return self.fail(format!("There are no models in {}.", origin.name()));
                 }
@@ -161,6 +188,9 @@ impl Workspace {
                 self.matching = matching.map(|matching| matching.of(ids.clone()));
                 if self.matching.is_some() {
                     self.requests.push(Request::Frame(self.selection_bounds()));
+                }
+                if let Some((text, details)) = flaws(&origin.name(), &problems) {
+                    self.note(NoteKind::Error, text, Some(NoteAction::Explain(details)));
                 }
                 self.ask_for_unit(&ids, &units);
                 if count > objects::EASY_TO_PLACE {

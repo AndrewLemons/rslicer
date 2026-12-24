@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use rslicer_config::color::Lab;
 use rslicer_formats::threemf::{self, Export, Package, Program};
-use rslicer_formats::{Contents, Format, FormatError, Options, Palette, Scene, read, read_step};
+use rslicer_formats::{Contents, Format, FormatError, Options, Palette, Problem, Scene, StepOptions, read};
 use rslicer_gcode::GcodeFile;
 use rslicer_mesh::{MAX_STATE, Monitor, State};
 use rslicer_model::{BuildVolume, Color, Object, Shared};
@@ -35,6 +35,8 @@ pub enum Opened {
 pub struct Models {
     pub objects: Vec<Object>,
     pub colors: Option<Coloring>,
+    /// What is not as it is in the file.
+    pub problems: Vec<Problem>,
 }
 
 /// Models with more than one colour, before each colour has a filament.
@@ -88,7 +90,12 @@ pub fn extensions() -> Vec<&'static str> {
 }
 
 /// Projects of other programs, which have no plates, are taken as models. With `only_models` all are.
-pub(super) fn open(path: &Path, only_models: bool, ctx: &JobCtx) -> Result<Opened, EngineError> {
+pub(super) fn open(
+    path: &Path,
+    only_models: bool,
+    step: StepOptions,
+    ctx: &JobCtx,
+) -> Result<Opened, EngineError> {
     if is_gcode(path) {
         ctx.progress(0.1, "Reading");
         let file = GcodeFile::open(path).map_err(|source| EngineError::Read { path: path.into(), source })?;
@@ -117,18 +124,19 @@ pub(super) fn open(path: &Path, only_models: bool, ctx: &JobCtx) -> Result<Opene
         }
         return Ok(Opened::Models(models_of(project)));
     }
-    let contents = read(path, Options { monitor, step: Some(read_step), ..Options::default() });
+    let contents = read(path, Options { monitor, step, ..Options::default() });
     match contents.map_err(|e| failed(path, e, false))? {
         Contents::Project(project) => Ok(Opened::Models(models_of(*project))),
-        Contents::Scene(scene) if scene.surfaces.is_empty() => {
-            Ok(Opened::Models(Models { objects: scene.objects, colors: None }))
+        Contents::Scene(Scene { objects, surfaces, problems }) if surfaces.is_empty() => {
+            Ok(Opened::Models(Models { objects, colors: None, problems }))
         }
-        Contents::Scene(scene) => {
+        Contents::Scene(mut scene) => {
+            let problems = std::mem::take(&mut scene.problems);
             let objects = scene.objects.clone();
             ctx.progress(0.7, "Finding its colours");
             let coloring =
                 Coloring::find(Arc::new(scene), FEW_COLORS, ctx).map_err(|e| failed(path, e, false))?;
-            Ok(Opened::Models(coloring.settle(objects)))
+            Ok(Opened::Models(Models { problems, ..coloring.settle(objects) }))
         }
     }
 }
@@ -163,7 +171,7 @@ fn models_of(project: threemf::Project) -> Models {
     });
     let coloring = Coloring {
         colors: tints.collect(),
-        scene: Arc::new(Scene { objects: objects.clone(), surfaces: Vec::new() }),
+        scene: Arc::new(Scene { objects: objects.clone(), ..Scene::default() }),
         painted: Painted::Numbers,
     };
     coloring.settle(objects)
@@ -183,14 +191,14 @@ impl Coloring {
     /// A single colour is no reason to ask anything.
     fn settle(self, mut objects: Vec<Object>) -> Models {
         if self.colors.len() > 1 {
-            return Models { objects, colors: Some(self) };
+            return Models { objects, colors: Some(self), problems: Vec::new() };
         }
         for object in &mut objects {
             object.set_filament(0);
             object.parts.edit_where(|p| p.filament().is_some(), |p| p.set_filament(None));
             object.parts.edit_where(|p| !p.paint.color.is_empty(), |p| p.paint.color = Default::default());
         }
-        Models { objects, colors: None }
+        Models { objects, colors: None, problems: Vec::new() }
     }
 
     /// Whether there can be more or fewer colours.

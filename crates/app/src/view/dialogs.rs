@@ -39,6 +39,8 @@ impl Shell {
             if explained(&ctx, details) {
                 self.explaining = None;
             }
+        } else if self.viewport.asking.is_some() {
+            self.layer_dialog(&ctx);
         } else if !self.workspace.session.found.is_empty() {
             self.offer_recovery(&ctx);
         }

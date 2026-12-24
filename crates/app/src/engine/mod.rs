@@ -18,6 +18,7 @@ use std::sync::{Arc, Mutex};
 
 use rslicer_config::{DynamicConfig, Layers, Lookup, OptionId};
 use rslicer_engine::{Keep, Session};
+use rslicer_formats::StepOptions;
 use rslicer_mesh::{Mesh, Monitor, shapes};
 use rslicer_model::{BuildVolume, Object, ObjectId, PlateId};
 use rslicer_render::Toolpath;
@@ -65,8 +66,14 @@ impl Default for Engine {
 
 impl Engine {
     /// Reads a file. `only_models` leaves out plates and settings of projects.
-    pub fn open(&self, path: &Path, only_models: bool, ctx: &JobCtx) -> Result<Opened, EngineError> {
-        open::open(path, only_models, ctx)
+    pub fn open(
+        &self,
+        path: &Path,
+        only_models: bool,
+        step: StepOptions,
+        ctx: &JobCtx,
+    ) -> Result<Opened, EngineError> {
+        open::open(path, only_models, step, ctx)
     }
 
     pub fn save(&self, project: &Project, path: &Path, ctx: &JobCtx) -> Result<(), EngineError> {
@@ -326,17 +333,23 @@ pub(crate) mod tests {
         add_cube(&mut p.document, "Second", glam::DVec3::new(50.0, 60.0, 0.0));
         let path = folder.path().join("two.3mf");
         engine.save(&p, &path, &ctx).unwrap();
-        let Opened::Project(read) = engine.open(&path, false, &ctx).unwrap() else { panic!("a project") };
+        let Opened::Project(read) = engine.open(&path, false, StepOptions::default(), &ctx).unwrap() else {
+            panic!("a project")
+        };
         assert_eq!(read.document.objects.len(), 2);
         assert_eq!(read.document.instances().count(), 2);
-        let Opened::Models(Models { objects: models, .. }) = engine.open(&path, true, &ctx).unwrap() else {
+        let Opened::Models(Models { objects: models, .. }) =
+            engine.open(&path, true, StepOptions::default(), &ctx).unwrap()
+        else {
             panic!("models")
         };
         assert_eq!(models.len(), 2);
 
         let sliced = engine.slice(&job(p), &ctx).unwrap();
         let file = sliced.gcode.save("", &folder.path().join("two.gcode"), &ctx).unwrap();
-        let Opened::Gcode(view) = engine.open(&file, false, &ctx).unwrap() else { panic!("G-code") };
+        let Opened::Gcode(view) = engine.open(&file, false, StepOptions::default(), &ctx).unwrap() else {
+            panic!("G-code")
+        };
         assert_eq!(view.sliced.toolpath.layers().len(), sliced.toolpath.layers().len());
         assert!((view.sliced.seconds / sliced.seconds - 1.0).abs() < 0.02);
         assert_eq!(view.colors.len(), 1);

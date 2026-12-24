@@ -41,6 +41,8 @@ const SCREENS: &[Screen] = &[
     ("toolpaths", LARGE, false, toolpaths),
     ("toolpaths-dark", LARGE, true, toolpaths),
     ("layers-dark", LARGE, true, toolpaths),
+    ("layer-menu", NORMAL, false, toolpaths),
+    ("layer-gcode-dark", NORMAL, true, toolpaths),
     ("speed-dark", LARGE, true, |app| {
         toolpaths(app);
         settle_result(app);
@@ -595,6 +597,23 @@ fn main() {
                 harness.drag_at(at);
                 harness.drop_at(at);
                 harness.run_steps(2);
+            }
+        }
+        if name.starts_with("layer-") && !name.contains("range") {
+            harness.run_steps(30);
+            let ends = ["Bottom layer", "Top layer"].map(|name| harness.get_by_label(name).rect().center());
+            let at = ends[0].lerp(ends[1], 0.4);
+            harness.hover_at(at);
+            harness.run_steps(2);
+            for pressed in [true, false] {
+                let (button, modifiers) = (egui::PointerButton::Secondary, egui::Modifiers::NONE);
+                harness.event(egui::Event::PointerButton { pos: at, button, pressed, modifiers });
+            }
+            harness.run_steps(3);
+            if name.contains("gcode") {
+                harness.get_by_label("Insert G-code…").click();
+                harness.run_steps(3);
+                harness.event(egui::Event::Text("M117 Insert the nut now\nM300 S440 P200".into()));
             }
         }
         if name.starts_with("lay-flat") {
