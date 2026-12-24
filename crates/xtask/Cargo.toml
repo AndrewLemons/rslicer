@@ -10,3 +10,9 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+anyhow.workspace = true
+rslicer-presets = { workspace = true, features = ["pack"] }
+
+[dev-dependencies]
+rslicer-config.workspace = true
+tempfile = "3"

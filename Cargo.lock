@@ -4446,7 +4446,9 @@ name = "rslicer-xtask"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "rslicer-config",
  "rslicer-presets",
+ "tempfile",
 ]
 
 [[package]]

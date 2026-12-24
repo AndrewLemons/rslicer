@@ -9,10 +9,19 @@ license.workspace = true
 [lints]
 workspace = true
 
+[features]
+# Writing the preset library from vendor profiles; only `cargo xtask` needs it.
+pack = ["dep:brotli", "dep:color_quant", "dep:png"]
+
 [dependencies]
 rslicer-compat.workspace = true
 rslicer-config.workspace = true
+brotli = { version = "9", default-features = false, features = ["std"], optional = true }
+brotli-decompressor = { version = "6.2", default-features = false, features = ["std"] }
+color_quant = { version = "1", optional = true }
+png = { version = "0.18", optional = true }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
+uuid = { version = "1", features = ["v5"] }
