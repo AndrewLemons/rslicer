@@ -21,7 +21,7 @@ use rslicer_engine::{Keep, Session};
 use rslicer_formats::StepOptions;
 use rslicer_mesh::{Mesh, Monitor, shapes};
 use rslicer_model::{BuildVolume, Object, ObjectId, PlateId};
-use rslicer_render::Toolpath;
+use rslicer_render::{Feature, Kind, Toolpath};
 
 pub use self::calibration::Calibrated;
 pub use self::gcode::{Gcode, LayerText, Scripting};
@@ -264,6 +264,16 @@ pub struct Sliced {
     pub problems: Vec<Problem>,
 }
 
+impl Sliced {
+    /// Seconds that no move accounts for: heating, probing and other waits.
+    pub fn waiting(&self) -> f32 {
+        let path = &self.toolpath;
+        let lines: f32 = Feature::ALL.iter().map(|f| path.usage(*f).seconds).sum();
+        let kinds: f32 = Kind::ALL.iter().skip(1).map(|k| path.kind_seconds(*k)).sum();
+        (self.seconds - lines - kinds).max(0.0)
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct FilamentUse {
     pub slot: usize,
@@ -310,6 +320,9 @@ pub(crate) mod tests {
         assert_eq!(path.layers().len(), 100);
         assert!((path.bounds().max.z - 20.0).abs() < 0.01, "{:?}", path.bounds());
         assert!(sliced.seconds > 300.0 && sliced.filaments[0].grams > 1.0);
+        // Heating, and little else: the rest is in the legend line by line.
+        let waiting = sliced.waiting();
+        assert!((100.0..400.0).contains(&waiting), "{waiting} of {}", sliced.seconds);
         let text = sliced.gcode.layer(50);
         let moves = path.layer_moves(50);
         let mut extrusions = 0;

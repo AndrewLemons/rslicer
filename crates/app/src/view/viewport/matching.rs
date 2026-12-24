@@ -26,8 +26,9 @@ impl Shell {
             }
             rslicer_ui::hairline(ui);
             let filaments = w.presets().filaments.iter().enumerate();
-            let labels: Vec<String> =
-                filaments.map(|(i, f)| format!("{} {}", i + 1, f.preset.name)).collect();
+            let labels: Vec<String> = filaments
+                .map(|(i, f)| format!("{} {}", i + 1, rslicer_presets::alias(&f.preset.name)))
+                .collect();
             let items: Vec<_> = labels.iter().map(|label| SelectItem::new(label)).collect();
             let mut chosen = None;
             egui::ScrollArea::vertical().max_height(216.0).show(ui, |ui| {

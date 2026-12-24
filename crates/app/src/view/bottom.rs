@@ -178,8 +178,15 @@ impl Shell {
             fact(ui, Icon::Coins, format!("{cost:.2}"), "Cost of the filament, at the price in its settings");
         }
         fact(ui, Icon::Spool, format!("{grams:.0} g"), &format!("Filament: {grams:.1} g, {meters:.2} m"));
-        let about =
-            format!("Printing time, including preparation. {} layers.", sliced.toolpath.layers().len());
+        // Often longer than the printing itself, which nobody expects who has not seen it.
+        let changing = sliced.toolpath.kind_seconds(rslicer_render::Kind::ToolChange);
+        let mut about = format!("Printing time of {} layers", sliced.toolpath.layers().len());
+        if changing >= 60.0 {
+            about += &format!(", {} of it for changing filaments", duration(changing));
+        }
+        if sliced.waiting() >= 60.0 {
+            about += &format!(", {} for heating and waiting", duration(sliced.waiting()));
+        }
         fact(ui, Icon::Clock, duration(sliced.seconds), &about);
         if stale {
             rslicer_ui::badge(ui, "Out of date", c.changed, c.changed_soft)

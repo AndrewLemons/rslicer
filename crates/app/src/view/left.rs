@@ -472,7 +472,13 @@ impl Shell {
             if filaments.len() > 1 {
                 ui.menu_button("Filament", |ui| {
                     for (slot, filament) in filaments.iter().enumerate() {
-                        if menu_row(ui, None, &format!("{}  {}", slot + 1, filament.preset.name), "", true) {
+                        if menu_row(
+                            ui,
+                            None,
+                            &format!("{}  {}", slot + 1, rslicer_presets::alias(&filament.preset.name)),
+                            "",
+                            true,
+                        ) {
                             asked.push(Ask::Filament(slot));
                         }
                     }
@@ -574,6 +580,11 @@ impl Shell {
                     self.viewport.visibility.set_kind(kind, !on);
                 }
             }
+            // Without it the times above would not add up to that of the print.
+            let waiting = sliced.waiting();
+            if waiting >= 0.5 {
+                legend_time(ui, "Heating and waiting", waiting);
+            }
         });
     }
 
@@ -581,7 +592,12 @@ impl Shell {
         for used in used {
             ui.horizontal(|ui| {
                 self.filament_dot(ui, used.slot);
-                let name = self.workspace.presets().filaments.get(used.slot).map(|f| f.preset.name.clone());
+                let name = self
+                    .workspace
+                    .presets()
+                    .filaments
+                    .get(used.slot)
+                    .map(|f| rslicer_presets::alias(&f.preset.name).to_owned());
                 ui.add_space(4.0);
                 label(ui, &name.unwrap_or_default(), Type::Body);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
@@ -625,6 +641,22 @@ impl Shell {
 /// Whether there are settings that the panel would show.
 fn has_settings(config: &rslicer_config::DynamicConfig) -> bool {
     config.ids().any(|id| crate::state::catalogue::catalogue().find(id).is_some())
+}
+
+/// A line of the legend about time in which nothing is drawn.
+fn legend_time(ui: &mut Ui, text: &str, seconds: f32) {
+    ui.allocate_ui_with_layout(
+        vec2(ui.available_width(), 24.0),
+        egui::Layout::left_to_right(egui::Align::Center),
+        |ui| {
+            ui.add_space(26.0);
+            label(ui, text, Type::Body);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                ui.add_space(4.0);
+                label(ui, &duration(seconds), Type::ValueSmall);
+            });
+        },
+    );
 }
 
 /// A line of the legend that shows or hides something. Hidden ones lose their colour, not their place.

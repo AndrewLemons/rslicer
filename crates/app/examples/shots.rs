@@ -37,8 +37,8 @@ const SCREENS: &[Screen] = &[
     ("first-run", NORMAL, false, |_| {}),
     ("first-run-maker", NORMAL, false, |app| app.shell.presets().show_vendor("Bambulab")),
     ("first-run-printer-dark", NORMAL, true, |app| app.shell.presets().show_model("Bambu Lab P1S")),
-    ("model", LARGE, false, arranged),
-    ("model-dark", LARGE, true, arranged),
+    ("model", LARGE, false, model),
+    ("model-dark", LARGE, true, model),
     ("full-plate", NORMAL, false, |app| {
         app.shell.workspace.run(Command::AddCone);
         app.shell.workspace.scale(1.5);
@@ -377,6 +377,11 @@ fn model(app: &mut App) {
     w.run(Command::PreviousPlate);
     let id = w.document().objects[1].id;
     w.select_object(id, false);
+    w.run(Command::Arrange);
+    while !w.is_idle() {
+        w.tick();
+        std::thread::sleep(Duration::from_millis(5));
+    }
     w.notes.clear();
 }
 
@@ -470,17 +475,6 @@ fn painted(app: &mut App, medium: Medium) {
 }
 
 /// The same, spread out as the plate would be before slicing.
-fn arranged(app: &mut App) {
-    model(app);
-    app.shell.workspace.run(Command::Arrange);
-    let w = &mut app.shell.workspace;
-    while !w.is_idle() {
-        w.tick();
-        std::thread::sleep(Duration::from_millis(5));
-    }
-    w.notes.clear();
-}
-
 trait Scale {
     fn scale(&mut self, factor: f64);
 }
@@ -494,7 +488,7 @@ impl Scale for Workspace {
 }
 
 fn toolpaths(app: &mut App) {
-    arranged(app);
+    model(app);
     app.shell.workspace.run(Command::Deselect);
     app.shell.workspace.run(Command::Slice);
 }

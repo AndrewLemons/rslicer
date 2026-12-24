@@ -359,7 +359,9 @@ fn states(w: &Workspace, medium: Medium) -> Vec<String> {
         Medium::Supports => vec!["Support here".into(), "No support here".into()],
         Medium::Seam => vec!["Seam here".into(), "No seam here".into()],
         Medium::Fuzzy => vec!["Fuzzy here".into()],
-        Medium::Color => w.presets().filaments.iter().map(|f| f.preset.name.to_string()).collect(),
+        Medium::Color => {
+            w.presets().filaments.iter().map(|f| rslicer_presets::alias(&f.preset.name).to_owned()).collect()
+        }
     }
 }
 
