@@ -255,7 +255,9 @@ impl Printer<'_> {
             }
         }
         self.writer.nozzle.set_filament(f);
-        if !switched {
+        // With a single filament the file never names it, and choosing it must not count as loading it.
+        let has_choice = input.tools.filament_count() > 1 || print.filament_change.manual_filament_change;
+        if !switched && has_choice {
             self.writer.nozzle.push(Cmd::Tool(filament.0));
         }
         let writes_tool = changes || input.tools.filament_count() > 1 && !self.bambu;

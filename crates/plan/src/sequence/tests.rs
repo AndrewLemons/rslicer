@@ -253,3 +253,10 @@ fn gap_lines_are_infill() {
     assert_eq!(sides.len(), 4);
     assert!(sides[0] == sides[1] && sides[2] == sides[3], "{sides:?}");
 }
+
+/// Otherwise the time to load it would count.
+#[test]
+fn a_lone_filament_is_not_chosen() {
+    let layers = stream(&cubes(&settings(), 1));
+    assert!(!layers.iter().flat_map(|l| &l.ops).any(|op| matches!(op.cmd(), Cmd::Tool(_))));
+}
