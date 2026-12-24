@@ -24,6 +24,7 @@ mod assets;
 mod bundle;
 mod catalog;
 mod compose;
+mod filament_ids;
 mod fit;
 mod flush;
 mod inherit;
@@ -40,7 +41,8 @@ mod store;
 
 pub use assets::{AssetId, Assets, Format};
 pub use bundle::{Bundle, BundleError, BundleMetadata, Imported};
-pub use catalog::{Catalog, Enabled, EnabledPrinter, Entry, Issue, SaveAs, Warning};
+pub use catalog::{Catalog, Enabled, EnabledPrinter, Entry, Issue, SaveAs, Warning, is_connection};
+pub use filament_ids::{bambu_filament_id, preset_filament_id, printer_filament_id};
 pub use fit::{Fit, Replaced, Slot};
 pub use flush::flush_matrix;
 pub use kind::Kind;

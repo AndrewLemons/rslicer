@@ -127,6 +127,14 @@ impl<'a> Entry<'a> {
         }
     }
 
+    /// For filaments: the id by which printers know them.
+    pub fn filament_id(self) -> &'a str {
+        match self {
+            Self::System(preset) => preset.filament_id(),
+            Self::Own(stored) => &stored.preset.filament_id,
+        }
+    }
+
     /// For processes, in millimetres.
     pub fn layer_height(self) -> Option<f64> {
         match self {
@@ -764,7 +772,7 @@ impl Parents for Catalog {
 /// How to reach a printer over the network. Projects and shared presets must not contain it.
 ///
 /// Orca: Preset.cpp::Preset::load_external_config
-pub(crate) fn is_connection(id: OptionId) -> bool {
+pub fn is_connection(id: OptionId) -> bool {
     is_secret(id) || [keys::PRINT_HOST.id, keys::PRINT_HOST_WEBUI.id, keys::PRINTHOST_PORT.id].contains(&id)
 }
 
