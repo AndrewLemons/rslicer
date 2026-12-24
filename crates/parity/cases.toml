@@ -195,6 +195,20 @@ set = { sparse_infill_pattern = "rectilinear", sparse_infill_rotate_template = "
 tags = ["infill"]
 
 [[case]]
+name = "contoured"
+models = ["resources/handy_models/3DBenchy.drc"]
+printer = "voron"
+set = { zaa_enabled = "1" }
+tags = ["contouring"]
+
+[[case]]
+name = "contoured-ironing"
+models = ["resources/handy_models/3DBenchy.drc"]
+printer = "voron"
+set = { zaa_enabled = "1", ironing_type = "top" }
+tags = ["contouring"]
+
+[[case]]
 name = "vertical-shells-{}"
 models = ["resources/handy_models/Voron_Design_Cube_v7.drc"]
 printer = "voron"

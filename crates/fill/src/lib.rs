@@ -1,7 +1,8 @@
 //! Decides what the areas within the walls become, and fills them with lines.
 //!
 //! [`shells`] tells tops, bottoms and bridges from sparse infill. [`infill`] fills each kind with its pattern. What
-//! both need to know about the object as a whole, like the cubes of adaptive infill, is in [`Guides`].
+//! both need to know about the object as a whole, like the cubes of adaptive infill, is in [`Guides`]. [`contour`] moves
+//! finished lines to the height of the model.
 
 use rslicer_config::Step;
 use rslicer_geometry::Mesh;
@@ -10,6 +11,7 @@ use rslicer_print::{
     WallAreas,
 };
 
+pub use contour::contour;
 pub use guides::Guides;
 use infill::Filler;
 use patterns::Scratch;
@@ -18,6 +20,7 @@ pub use plain::{Branches, Hatcher, Hatching};
 mod angles;
 mod bodies;
 mod connect;
+mod contour;
 mod depth;
 mod gaps;
 mod groups;

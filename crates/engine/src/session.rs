@@ -16,7 +16,9 @@ use rslicer_fill::Model;
 use rslicer_mesh::Mesh;
 use rslicer_plan::tools::ToolPlan;
 use rslicer_plan::tower::Tower;
-use rslicer_print::{CancelToken, Job, ObjectContext, ObjectId, ObjectLayers, SliceError, Warning};
+use rslicer_print::{
+    CancelToken, Job, Layered, ObjectContext, ObjectId, ObjectLayers, SliceError, Toolpaths, Warning,
+};
 use rslicer_support::SupportInput;
 
 use crate::plate::{Plate, PrintObject};
@@ -465,6 +467,7 @@ impl Run {
             Step::Walls => {
                 let outlines = layers.outlines.as_deref().ok_or_else(missing)?;
                 let (walls, areas, hazards) = rslicer_walls::walls(job, context, islands, outlines)?;
+                let walls = contoured(job, step, context, object, walls)?;
                 layers.walls = Some(Arc::new(walls));
                 layers.wall_areas = Some(Arc::new(areas));
                 layers.hazards = Some(Arc::new(hazards));
@@ -489,6 +492,7 @@ impl Run {
                 let model = Model { rotation: object.rotation(), mesh: None };
                 let fills =
                     rslicer_fill::infill(job, context, islands, exposed, surfaces, areas, guides, &model)?;
+                let fills = contoured(job, step, context, object, fills)?;
                 layers.fills = Some(Arc::new(fills));
                 Ok(())
             }
@@ -523,8 +527,27 @@ fn infill_guide(object: &PrintObject, step: Step) -> Result<Option<Mesh>, SliceE
     if !object.region_configs().iter().any(follows) {
         return Ok(None);
     }
+    solid_mesh(object, step).map(Some)
+}
+
+fn solid_mesh(object: &PrintObject, step: Step) -> Result<Mesh, SliceError> {
     let mesh = object.solid_mesh();
-    mesh.map(Some).map_err(|error| SliceError::Step { step, layer: None, reason: error.to_string() })
+    mesh.map_err(|error| SliceError::Step { step, layer: None, reason: error.to_string() })
+}
+
+/// Moves lines to the height of the model, if a region wants that.
+fn contoured(
+    job: &Job,
+    step: Step,
+    context: &ObjectContext,
+    object: &PrintObject,
+    paths: Layered<Toolpaths>,
+) -> Result<Layered<Toolpaths>, SliceError> {
+    if !object.region_configs().iter().any(|region| region.contouring.zaa_enabled) {
+        return Ok(paths);
+    }
+    let mesh = solid_mesh(object, step)?;
+    rslicer_fill::contour(job, step, context, &paths, mesh.view())
 }
 
 fn of_object(warning: &Warning, id: ObjectId) -> Warning {
