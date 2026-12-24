@@ -249,6 +249,8 @@ impl Machine {
             nozzles,
             nozzle_of: match nozzles {
                 1 => vec![],
+                // With a tool for each filament there is nothing to choose, whatever the map says.
+                _ if text_of("single_extruder_multi_material") == "0" => vec![],
                 _ => numbers("filament_map").into_iter().map(nozzle_of).collect(),
             },
             least_temperature,
