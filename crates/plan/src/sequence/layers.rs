@@ -3,10 +3,8 @@
 
 use std::collections::BTreeMap;
 
-use rslicer_config::enums::{
-    DraftShield, GcodeFlavor, LiftType, PowerLossRecovery, PrinterStructure, TimelapseMode,
-};
-use rslicer_gcode::variables::{BeforeLayerChange, LayerChange, TimeLapse};
+use rslicer_config::enums::{DraftShield, GcodeFlavor, LiftType, PowerLossRecovery, PrinterStructure};
+use rslicer_gcode::variables::{BeforeLayerChange, LayerChange};
 use rslicer_gcode::{Cmd, Limit};
 use rslicer_geometry::glam::DVec2;
 use rslicer_geometry::{Point, UNITS_PER_MM, Vector, mm_to_units, order_points};

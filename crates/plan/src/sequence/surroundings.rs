@@ -3,9 +3,7 @@
 use std::sync::OnceLock;
 
 use rslicer_config::enums::LiftType;
-use rslicer_geometry::{
-    AreaOps, EPSILON_MM, MultiPolygon, Point, Rect, Segment, SegmentTree, UNITS_PER_MM, Vector,
-};
+use rslicer_geometry::{EPSILON_MM, MultiPolygon, Point, Rect, Segment, SegmentTree, UNITS_PER_MM, Vector};
 use rslicer_print::{ChainRef, LayerId, Toolpaths};
 
 use super::schedule::{Load, PrintLayer, toolpaths};
@@ -106,18 +104,14 @@ impl Surroundings {
     // Orca: RetractWhenCrossingPerimeters.cpp
     pub fn hides(&self, object: &Object, layer: LayerId, way: &[Point]) -> bool {
         let inside = self.inside.get_or_init(|| {
-            let layers = &object.layers;
-            let Some(outlines) = layers.outlines.as_ref().and_then(|o| o.get(layer)) else { return vec![] };
-            let exposed = layers.exposed.as_ref().and_then(|e| e.get(layer));
-            let inner = outlines.regions().map(|(region, areas)| {
-                let areas = areas.to_multi_polygon();
-                let mut open = MultiPolygon::new();
-                for (_, area) in exposed.into_iter().flat_map(|e| e.region(region)) {
-                    open.push(area);
-                }
-                if open.is_empty() { areas } else { areas.difference(&open) }
-            });
-            inner.map(|areas| Areas::new(SegmentTree::from(&areas))).collect()
+            let Some(surfaces) = object.layers.exposed.as_ref().and_then(|e| e.get(layer)) else {
+                return vec![];
+            };
+            let region = |region| {
+                let hidden = surfaces.region(region).filter(|(surface, _)| !surface.kind.is_external());
+                Areas::new(SegmentTree::from(&hidden.map(|(_, area)| area).collect::<MultiPolygon>()))
+            };
+            object.context.region_ids().map(region).collect()
         });
         inside.iter().any(|areas| areas.contain(way))
     }
