@@ -20,7 +20,7 @@ use serde_json::{Value, json};
 use crate::models::{self, Model};
 use crate::progress::{self, Bar};
 use crate::settings;
-use crate::{hinted, place, print_json, styled};
+use crate::{hinted, picture, place, print_json, styled};
 
 const GENERATOR: &str = concat!("rslicer ", env!("CARGO_PKG_VERSION"));
 
@@ -115,7 +115,11 @@ pub fn run(args: Args, as_json: bool) -> Result<()> {
         let file = match &slicing.print {
             Some(print) => {
                 let path = args.output_dir.join(format!("plate_{number}.gcode"));
-                write(print, &path).with_context(|| format!("cannot write {}", path.display()))?;
+                let pictures = picture::pictures(&document, plate, &print.settings).unwrap_or_else(|error| {
+                    warn(&format!("the file has no pictures: {error}"));
+                    String::new()
+                });
+                write(print, &pictures, &path).with_context(|| format!("cannot write {}", path.display()))?;
                 if !as_json {
                     summarize(print, &path);
                 }
@@ -134,11 +138,10 @@ pub fn run(args: Args, as_json: bool) -> Result<()> {
 }
 
 /// Writes a file so that it is either complete or not there.
-fn write(print: &Print, path: &Path) -> Result<()> {
+fn write(print: &Print, pictures: &str, path: &Path) -> Result<()> {
     let partial = path.with_extension("gcode.part");
     let mut out = BufWriter::with_capacity(1 << 20, File::create(&partial)?);
-    // TODO: thumbnails, once `rslicer-render` can draw without a window.
-    print.write("", &mut out)?;
+    print.write(pictures, &mut out)?;
     out.into_inner().map_err(|e| e.into_error())?;
     let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
     let scripts = print.settings.get_or_default(keys::POST_PROCESS);

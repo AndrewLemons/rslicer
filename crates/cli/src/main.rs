@@ -3,6 +3,7 @@
 mod gcode;
 mod info;
 mod models;
+mod picture;
 mod place;
 mod presets;
 mod progress;
