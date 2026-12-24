@@ -59,6 +59,17 @@ How it scores:
 - A feature that only one side has on a layer is ignored if it holds less than 0.1 mm³, about 1 mm of line: rounding makes
   or drops such specks. The "Feature sets" row says how many were ignored. Their plastic still counts in the totals.
 - Seams, travel distance and other matters of taste only warn.
+- Commands in start, end and layer G-code are compared word by word. Numbers may differ by 0.05 if either has a decimal
+  point. Whole numbers (temperatures, tools, fan speeds), letters, the number of lines, and their order in start and end
+  G-code are strict. The order of commands within a layer is not scored.
+- The config block has to agree on every key but six: `flashforge_serial_number`, always empty here, since we keep the serial
+  number of the printer out of files; `plugins`, `print_plugin_config_overrides`, `printer_plugin_config_overrides` and
+  `slicing_pipeline_plugin`, always empty, since Orca's plugins are out of scope; and `flush_volumes_vector`, which the
+  reference's command line leaves at eight values whatever the number of filaments, and which nothing reads.
+- The reference ends a vase with a layer that does not rise and prints the last ring once more, with less and less plastic. We
+  print the same ring as part of the last layer. Such a layer, at the same height and along the same lines as the one
+  below, is scored together with it.
+- Every printer in the manifest sets `curr_bed_type`, so that both sides slice for the same plate (see below).
 - `unstable` in the manifest names rows that only warn for a case, because the reference does not repeat itself there or
   a rounding difference changes the outcome.
 
@@ -142,6 +153,8 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
 - **Pressure advance for RepRapFirmware** goes to the extruder that prints the filament.
 - **ColPic thumbnails** wider than 512 pixels are scaled down. The reference shears them.
 - **Preheating** starts with the first layer if a tool change follows sooner than the preheat time.
+- **The plate** is the one that the profile of the printer names, or else the smooth PEI plate, also on the command line. The
+  reference does so in its window only; its command line slices for a cool plate.
 - **Order of filaments** wastes the least over all layers together, for any number of filaments. The reference looks one layer
   ahead and gives up on the optimum above eight. A custom order for a layer is kept exactly, also across nozzles.
 - **Filaments for nozzles** are chosen by a search with a fixed number of steps, so the result is always the same. The

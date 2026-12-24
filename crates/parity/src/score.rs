@@ -190,7 +190,37 @@ struct LayerScore {
     travel: [f64; 2],
 }
 
+/// The reference ends a vase with a layer of its own that does not rise: the last ring once more, with less and less
+/// plastic. rslicer prints the same ring as part of the last layer. Returns the print with the two layers as one.
+fn with_closing_ring_joined(print: &Print) -> Option<Print> {
+    const NEAR: f64 = 0.01;
+    let [.., below, ring] = &print.layers[..] else { return None };
+    let is_near = |a: Point, b: Point| a.distance(b) < NEAR;
+    let retraces =
+        |e: &Extrusion| below.extrusions.iter().any(|b| is_near(b.from, e.from) && is_near(b.to, e.to));
+    let length = |layer: &Layer| layer.extrusions.iter().map(Extrusion::length).sum::<f64>();
+    let is_ring = (ring.z - below.z).abs() < 1e-6
+        && ring.extrusions.iter().all(retraces)
+        // The last piece gets no plastic at all.
+        && length(ring) > 0.9 * length(below)
+        && length(ring) < length(below) + NEAR;
+    if !is_ring {
+        return None;
+    }
+    let mut print = print.clone();
+    let ring = print.layers.pop()?;
+    let last = print.layers.last_mut()?;
+    last.extrusions.extend(ring.extrusions);
+    last.travels.extend(ring.travels);
+    last.retractions.extend(ring.retractions);
+    last.commands.extend(ring.commands);
+    last.purge_volume += ring.purge_volume;
+    Some(print)
+}
+
 pub fn compare(reference: &Print, candidate: &Print) -> Report {
+    let joined = with_closing_ring_joined(reference);
+    let reference = joined.as_ref().unwrap_or(reference);
     let pairs = pair_layers(reference, candidate);
     let mut scores: Vec<LayerScore> = pairs
         .par_iter()
@@ -479,18 +509,15 @@ fn compare_layer(index: usize, a: &Print, la: &Layer, b: &Print, lb: &Layer) -> 
         score.travel[side] = layer.travels.iter().map(|t| t.from.distance(t.to)).sum();
     }
 
-    let mut counts: BTreeMap<String, i32> = BTreeMap::new();
-    for (commands, sign) in [(&la.commands, -1), (&lb.commands, 1)] {
-        for command in commands {
-            *counts.entry(normalise(command)).or_default() += sign;
+    for (commands, what) in unmatched(&la.commands, &lb.commands).into_iter().zip(["missing", "extra"]) {
+        score.command_difference += commands.len();
+        let mut counts: BTreeMap<&str, u32> = BTreeMap::new();
+        commands.into_iter().for_each(|command| *counts.entry(command).or_default() += 1);
+        for (command, count) in counts {
+            score
+                .command_places
+                .push((f64::from(count), format!("layer {index}: {what} {count}× {command}")));
         }
-    }
-    for (command, count) in counts.into_iter().filter(|(_, count)| *count != 0) {
-        score.command_difference += count.unsigned_abs() as usize;
-        let sign = if count > 0 { "extra" } else { "missing" };
-        score
-            .command_places
-            .push((f64::from(count.abs()), format!("layer {index}: {sign} {}× {command}", count.abs())));
     }
 
     let seams = |print: &Print, layer: &Layer| -> Vec<Point> {
@@ -560,32 +587,107 @@ fn distribution_difference(mut a: Vec<(f64, f64)>, mut b: Vec<(f64, f64)>, scale
     (relative.min(1.0), ma, mb)
 }
 
-/// Rounds numbers to 0.01, so that harmless digits do not make commands different.
-fn normalise(command: &str) -> String {
-    let words = command.split_ascii_whitespace().map(|word| {
-        let split = word.find(|c: char| c.is_ascii_digit() || c == '-' || c == '.').unwrap_or(word.len());
-        match word[split..].parse::<f64>() {
-            Ok(value) => format!("{}{}", &word[..split], (value * 100.0).round() / 100.0 + 0.0),
-            Err(_) => word.to_owned(),
+/// How much numbers in commands may differ, if at least one of them has a fraction. Whole numbers are temperatures, tools,
+/// fan speeds and the like, and have to be the same.
+const NUMBER_TOLERANCE: f64 = 0.05;
+
+/// A piece of a command.
+#[derive(Debug, PartialEq)]
+enum Piece<'a> {
+    Text(&'a str),
+    Number { value: f64, is_whole: bool },
+}
+
+/// Splits a word where numbers begin and end, as in `POLYGON=[[1.5,2],[3,4]]`.
+fn pieces(word: &str) -> Vec<Piece<'_>> {
+    let bytes = word.as_bytes();
+    let digit = |i: usize| bytes.get(i).is_some_and(u8::is_ascii_digit);
+    let digits = |mut i: usize| {
+        while digit(i) {
+            i += 1;
         }
-    });
-    words.collect::<Vec<_>>().join(" ")
+        i
+    };
+    let (mut out, mut text, mut i) = (Vec::new(), 0, 0);
+    while i < bytes.len() {
+        let start = i + usize::from(bytes[i] == b'-');
+        let has_point = |i: usize| bytes.get(i) == Some(&b'.') && digit(i + 1);
+        if !digit(start) && !has_point(start) {
+            i += 1;
+            continue;
+        }
+        let mut end = digits(start);
+        let mut is_whole = true;
+        if has_point(end) {
+            (end, is_whole) = (digits(end + 1), false);
+        }
+        // As in 4.5e-07, which is how the reference writes some zeros.
+        if bytes.get(end) == Some(&b'e') && bytes.get(end + 1) == Some(&b'-') && digit(end + 2) {
+            (end, is_whole) = (digits(end + 2), false);
+        }
+        if text < i {
+            out.push(Piece::Text(&word[text..i]));
+        }
+        out.push(Piece::Number { value: word[i..end].parse().unwrap_or(f64::NAN), is_whole });
+        (text, i) = (end, end);
+    }
+    if text < bytes.len() {
+        out.push(Piece::Text(&word[text..]));
+    }
+    out
+}
+
+/// Compares commands word by word.
+fn same_command(a: &str, b: &str) -> bool {
+    let same_piece = |(a, b): (&Piece, &Piece)| match (a, b) {
+        (Piece::Number { value: x, is_whole: p }, Piece::Number { value: y, is_whole: q }) => {
+            // The last term is for the rounding of the subtraction.
+            x == y || !(*p && *q) && (x - y).abs() <= NUMBER_TOLERANCE + 1e-9
+        }
+        (a, b) => a == b,
+    };
+    let same_word = |(a, b): (&str, &str)| {
+        a == b || {
+            let (a, b) = (pieces(a), pieces(b));
+            a.len() == b.len() && a.iter().zip(&b).all(same_piece)
+        }
+    };
+    let words = |c: &'_ str| c.split_ascii_whitespace().count();
+    a == b
+        || words(a) == words(b) && a.split_ascii_whitespace().zip(b.split_ascii_whitespace()).all(same_word)
+}
+
+/// The commands that only one side has, in any order: those that are missing, and those that are extra.
+fn unmatched<'a>(reference: &'a [String], candidate: &'a [String]) -> [Vec<&'a str>; 2] {
+    let mut extra: Vec<&str> = candidate.iter().map(String::as_str).collect();
+    let mut missing: Vec<&str> = reference.iter().map(String::as_str).collect();
+    // Exact matches first, so that a similar command does not take their place.
+    for same in [|a: &str, b: &str| a == b, same_command] {
+        missing.retain(|a| match extra.iter().position(|b| same(a, b)) {
+            Some(at) => {
+                extra.remove(at);
+                false
+            }
+            None => true,
+        });
+    }
+    [missing, extra]
 }
 
 fn code_row(name: &str, reference: &[String], candidate: &[String]) -> Row {
-    let a: Vec<String> = reference.iter().map(|l| normalise(l)).collect();
-    let b: Vec<String> = candidate.iter().map(|l| normalise(l)).collect();
+    let (a, b) = (reference, candidate);
+    let same: Vec<Vec<bool>> = a.iter().map(|x| b.iter().map(|y| same_command(x, y)).collect()).collect();
     // Longest common subsequence, from the back so the walk below runs forwards.
     let mut table = vec![vec![0u32; b.len() + 1]; a.len() + 1];
     for i in (0..a.len()).rev() {
         for j in (0..b.len()).rev() {
             table[i][j] =
-                if a[i] == b[j] { table[i + 1][j + 1] + 1 } else { table[i + 1][j].max(table[i][j + 1]) };
+                if same[i][j] { table[i + 1][j + 1] + 1 } else { table[i + 1][j].max(table[i][j + 1]) };
         }
     }
     let (mut i, mut j, mut changes) = (0, 0, Vec::new());
     while i < a.len() || j < b.len() {
-        if i < a.len() && j < b.len() && a[i] == b[j] {
+        if i < a.len() && j < b.len() && same[i][j] {
             i += 1;
             j += 1;
         } else if j == b.len() || (i < a.len() && table[i + 1][j] >= table[i][j + 1]) {
@@ -601,6 +703,19 @@ fn code_row(name: &str, reference: &[String], candidate: &[String]) -> Row {
     row(name, format!("{count} of {} lines differ", a.len()), "0", check(count == 0), changes)
 }
 
+/// Settings that the config block need not agree on, and why.
+const IGNORED_SETTINGS: [(&str, &str); 6] = [
+    (
+        "flashforge_serial_number",
+        "identifies the user's printer, so rslicer keeps it out of files; empty here",
+    ),
+    ("plugins", "Orca's plugin system is out of scope; always empty"),
+    ("print_plugin_config_overrides", "as above"),
+    ("printer_plugin_config_overrides", "as above"),
+    ("slicing_pipeline_plugin", "as above"),
+    ("flush_volumes_vector", "the reference's command line leaves it at eight values; nothing reads it"),
+];
+
 fn config_row(a: &Print, b: &Print) -> Row {
     let same = |x: &str, y: &str| {
         let split = |c: char| c == ',' || c == ';' || c == 'x';
@@ -615,6 +730,7 @@ fn config_row(a: &Print, b: &Print) -> Row {
     let mut keys: Vec<&String> = a.config.keys().chain(b.config.keys()).collect();
     keys.sort_unstable();
     keys.dedup();
+    keys.retain(|key| IGNORED_SETTINGS.iter().all(|(ignored, _)| key != ignored));
     let show = |v: &str| v.chars().take(60).collect::<String>();
     let differences: Vec<String> = keys
         .iter()
@@ -711,6 +827,83 @@ mod tests {
                 assert!(row.worst.iter().all(|w| w.contains(what)), "{row:?}");
             }
         }
+    }
+
+    #[test]
+    fn numbers_with_fractions_may_differ_a_little() {
+        for (a, b, expected) in [
+            ("M201 X3999.7 Y4000", "M201 X3999.69 Y4000", true),
+            ("M74 W0.2", "M74 W0.19", true),
+            ("G29 A X133.39 I8", "G29 A X133.34 I8", true),
+            ("G29 A X133.39 I8", "G29 A X133.33 I8", false),
+            ("M104 S220.0", "M104 S220", true),
+            ("M104 S220.04", "M104 S220", true),
+            ("M104 S220", "M104 S221", false),
+            ("T0", "T1", false),
+            ("M106 S25.5", "M107 S25.5", false),
+            ("G1 X1.5", "G1 Y1.5", false),
+            ("G1 X-0.02", "G1 X0.02", true),
+            ("G1 X1.5 Y2.5", "G1 X1.5", false),
+            (
+                "DEFINE CENTER=0,4.5e-07 POLYGON=[[1.5,2],[3,4]]",
+                "DEFINE CENTER=0,0 POLYGON=[[1.51,2],[3,4]]",
+                true,
+            ),
+            ("POLYGON=[[1.5,2],[3,4]]", "POLYGON=[[1.5,2],[3,5]]", false),
+            ("POLYGON=[[1.5,2],[3,4]]", "POLYGON=[[1.5,2]]", false),
+            ("START NAME=cube_1", "START NAME=cube_2", false),
+        ] {
+            assert_eq!(same_command(a, b), expected, "{a} | {b}");
+            assert_eq!(same_command(b, a), expected, "{b} | {a}");
+        }
+    }
+
+    #[test]
+    fn commands_keep_their_order_and_number() {
+        let lines = |text: &str| text.split('|').map(str::to_owned).collect::<Vec<_>>();
+        let (code, near) = (lines("M104 S200|G29 X1.52|T1"), lines("M104 S200|G29 X1.5|T1"));
+        assert_eq!(code_row("", &code, &near).status, Status::Pass);
+        for other in ["G29 X1.5|M104 S200|T1", "M104 S200|G29 X1.5", "M104 S200|G29 X1.5|T1|T1"] {
+            assert_eq!(code_row("", &code, &lines(other)).status, Status::Fail, "{other}");
+            assert_eq!(code_row("", &lines(other), &code).status, Status::Fail, "{other}");
+        }
+        let (a, b) = (lines("G4 P1.5|G4 P1.54"), lines("G4 P1.54|G4 P1.58"));
+        assert_eq!(unmatched(&a, &b), [vec!["G4 P1.5"], vec!["G4 P1.58"]]);
+    }
+
+    #[test]
+    fn only_named_settings_are_ignored() {
+        let with = |settings: &[(&str, &str)]| {
+            let mut print = print(0.0, 1800, 1.5);
+            print.config.extend(settings.iter().map(|(k, v)| ((*k).to_owned(), (*v).to_owned())));
+            print
+        };
+        let plain = with(&[]);
+        for (key, expected) in [("plugins", Status::Pass), ("wall_loops", Status::Fail)] {
+            let more = with(&[(key, "")]);
+            assert_eq!(status(&compare(&more, &plain), "Config block"), expected);
+            assert_eq!(status(&compare(&plain, &more), "Config block"), expected);
+        }
+    }
+
+    #[test]
+    fn only_a_closing_ring_joins_the_layer_below() {
+        let vase = |ring: &str| {
+            Print::parse(&format!(
+                "M83\n;LAYER_CHANGE\n;Z:0.2\n;HEIGHT:0.2\nG1 X0 Y0 F9000\n;TYPE:Outer wall\n\
+                 G1 X50 Y0 E1 F1800\nG1 X50 Y50 E1\nG1 X0 Y0 E1\n{ring}"
+            ))
+        };
+        let path = "G1 X50 Y0 E.6\nG1 X50 Y50 E.4\nG1 X0 Y0 E.1\n";
+        let ours = vase(path);
+        let layer = |z: f64, path: &str| vase(&format!(";LAYER_CHANGE\n;Z:{z}\n;HEIGHT:0.2\n{path}"));
+        assert_eq!(status(&compare(&layer(0.2, path), &ours), "Layers"), Status::Pass);
+        assert_eq!(status(&compare(&layer(0.2, path), &ours), "Volume"), Status::Pass);
+        // Only the reference may do so, and only without rising, and along the same way.
+        assert_eq!(status(&compare(&ours, &layer(0.2, path)), "Layers"), Status::Fail);
+        assert_eq!(status(&compare(&layer(0.4, path), &ours), "Layers"), Status::Fail);
+        assert_eq!(status(&compare(&layer(0.2, &path.replace("50", "49")), &ours), "Layers"), Status::Fail);
+        assert_eq!(status(&compare(&layer(0.2, "G1 X50 Y0 E.6\n"), &ours), "Layers"), Status::Fail);
     }
 
     #[test]

@@ -58,6 +58,9 @@ pub struct Printer {
     pub machine: String,
     pub process: String,
     pub filament: String,
+    /// Settings for all of its cases, which they can override.
+    #[serde(default)]
+    pub set: BTreeMap<String, String>,
 }
 
 #[derive(Deserialize)]
@@ -101,6 +104,11 @@ impl Corpus {
         }
         if let Some(case) = cases.iter().find(|c| !manifest.printer.contains_key(&c.printer)) {
             bail!("{}: no printer {}", case.name, case.printer);
+        }
+        for case in &mut cases {
+            for (key, value) in &manifest.printer[&case.printer].set {
+                case.set.entry(key.clone()).or_insert_with(|| value.clone());
+            }
         }
         Ok(Corpus { cases, printers: manifest.printer, root: root.to_owned() })
     }
@@ -243,5 +251,6 @@ mod tests {
                 .any(|c| c.name == "infill-gyroid" && c.set["sparse_infill_pattern"] == "gyroid")
         );
         assert!(corpus.select(Some("no such case")).is_err());
+        assert!(corpus.cases.iter().all(|c| c.set.contains_key("curr_bed_type")), "never left to a default");
     }
 }
