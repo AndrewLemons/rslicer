@@ -5,9 +5,10 @@ use std::fmt;
 
 use rslicer_config::PrintConfig;
 use rslicer_config::enums::{NozzleType, WipeTowerType};
-use rslicer_geometry::Rect;
+use rslicer_geometry::{Rect, UNITS_PER_MM};
 use serde_json::{Value, json};
 
+use crate::collision::Volumes;
 use crate::interpreter::{extruder_of, is_bambu};
 use crate::{
     Changes, Cmd, Estimate, Feature, Heater, Layer, LayerTimes, Mark, MoveKind, ObjectLabel, Section,
@@ -101,6 +102,8 @@ pub enum Warning {
     NozzleTooSoft { filaments: Vec<u16> },
     /// The bed cannot carry the print. In g.
     TooHeavy { weight: f64, limit: f64 },
+    /// An extruder, counted from 0, moves through a volume that it has to stay out of, at a height in mm.
+    Collision { extruder: usize, z: f64 },
 }
 
 impl fmt::Display for Warning {
@@ -115,6 +118,10 @@ impl fmt::Display for Warning {
             }
             Self::NozzleTooSoft { filaments } => {
                 write!(f, "{} wears out the nozzle, which is not hard enough", list(filaments))
+            }
+            Self::Collision { extruder, z } => {
+                let extruder = extruder + 1;
+                write!(f, "extruder {extruder} moves through an excluded volume at a height of {z:.2} mm")
             }
             Self::TooHeavy { weight, limit } => {
                 write!(f, "the print weighs {weight:.0} g, but the bed carries {limit:.0} g at most")
@@ -250,6 +257,8 @@ pub struct Counter {
     color: (f64, f64),
     /// What the bed can carry in g, or 0 if not known.
     max_weight: f64,
+    volumes: Option<Volumes>,
+    hit: Option<Warning>,
 }
 
 /// Printers with one nozzle for many filaments ram, cool and stamp the filament on the prime tower. Those moves count
@@ -328,6 +337,8 @@ impl Counter {
             extruders,
             color: (0.0, 0.0),
             max_weight: config.limits.machine_max_printed_mass,
+            volumes: Volumes::new(config),
+            hit: None,
         }
     }
 
@@ -346,6 +357,16 @@ impl Counter {
             let tool = usize::from(state.tool).min(self.out.filaments.len() - 1);
             match step.op.cmd() {
                 Cmd::Move { kind, to, dz, e } => {
+                    if let Some(volumes) = &self.volumes
+                        && self.hit.is_none()
+                        && layer.section == Section::Layer
+                    {
+                        let extruder = self.extruders.get(tool).copied().unwrap_or(0);
+                        let mm = |z: i32| f64::from(z) / UNITS_PER_MM;
+                        if volumes.are_hit(extruder, (state.pos, mm(state.z)), (to, mm(state.z + dz))) {
+                            self.hit = Some(Warning::Collision { extruder, z: mm(state.z) });
+                        }
+                    }
                     let e = f64::from(e);
                     if e != 0.0 {
                         let is_line = kind == MoveKind::Extrude;
@@ -481,6 +502,7 @@ impl Counter {
         if !soft.is_empty() {
             self.out.warnings.push(Warning::NozzleTooSoft { filaments: soft });
         }
+        self.out.warnings.extend(self.hit);
         // What is flushed does not stay on the bed.
         // Orca: GCode.cpp::GCode::do_export
         let weight: f64 = self.out.filaments.iter().map(|f| f.weight(f.total() - f.flush)).sum();

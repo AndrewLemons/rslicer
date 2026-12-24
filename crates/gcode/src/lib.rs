@@ -95,6 +95,7 @@
 //! # }
 //! ```
 
+mod collision;
 mod conflict;
 mod elegoo;
 pub mod emit;

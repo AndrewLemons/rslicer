@@ -354,7 +354,7 @@ impl Print {
                 Some(warning("the_actual_nozzle_hrc_smaller_than_the_required_nozzle_hrc", 3, "1000C002"))
             }
             // Printers have no code for it.
-            W::TooHeavy { .. } => None,
+            W::TooHeavy { .. } | W::Collision { .. } => None,
         });
         let mut warnings: Vec<Warning> = own.collect();
         // The head stays over the print for pictures, and the walls suffer.

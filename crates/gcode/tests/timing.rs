@@ -323,6 +323,26 @@ fn hidden_commands_count_with_any_indent() {
     assert_eq!(run("\t"), flat);
 }
 
+#[test]
+fn warns_of_moves_through_excluded_volumes() {
+    let warnings = |volumes: &str| {
+        let config = config(&[
+            ("nozzle_diameter", "0.4,0.4"),
+            ("bed_exclude_volumes", volumes),
+            ("printable_height", "100"),
+        ]);
+        let text = ";LAYER_CHANGE\n;Z:5\n;HEIGHT:0.2\nG90\nM83\nG1 X10 Y10 Z5 F3000\nG1 X90\n";
+        let (layers, times, _) = estimate(&config, text);
+        let mut counter = Counter::new(&config);
+        layers.iter().zip(&times).for_each(|(layer, times)| counter.add(layer, times));
+        counter.finish().warnings
+    };
+    assert_eq!(warnings("40x0,60x0,60x20,40x20"), [Warning::Collision { extruder: 0, z: 5.0 }]);
+    assert_eq!(warnings("40x12,60x12,60x20,40x20"), []);
+    assert_eq!(warnings("6..20;40x0,60x0,60x20,40x20"), []);
+    assert_eq!(warnings(""), []);
+}
+
 /// Beds that move fast carry little. What is flushed drops off.
 #[test]
 fn warns_of_prints_that_are_too_heavy() {
