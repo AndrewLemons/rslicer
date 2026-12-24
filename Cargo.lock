@@ -4233,7 +4233,6 @@ dependencies = [
  "anyhow",
  "chrono",
  "clap",
- "image",
  "rslicer-arrange",
  "rslicer-config",
  "rslicer-engine",
@@ -4335,20 +4334,26 @@ dependencies = [
 name = "rslicer-engine"
 version = "0.1.0"
 dependencies = [
+ "image",
+ "md-5 0.11.0",
  "rayon",
  "rslicer-config",
  "rslicer-fill",
+ "rslicer-formats",
  "rslicer-gcode",
  "rslicer-geometry",
  "rslicer-mesh",
  "rslicer-model",
  "rslicer-plan",
+ "rslicer-presets",
  "rslicer-print",
  "rslicer-support",
  "rslicer-voronoi",
  "rslicer-walls",
+ "serde_json",
  "thiserror 2.0.24",
  "tracing",
+ "zip",
 ]
 
 [[package]]

@@ -9,10 +9,12 @@ use std::time::Instant;
 use anyhow::{Context, Result, anyhow, bail};
 use chrono::{Datelike, Timelike};
 use rslicer_config::{Lookup, Step, keys};
-use rslicer_engine::{Failure, Keep, Moment, Print, Problem, Session, Slicing, Snapshot};
+use rslicer_engine::package::{PackedPlate, save_package};
+use rslicer_engine::{Failure, Keep, Moment, Print, Problem, Session, Slicing, Snapshot, gcode_pictures};
 use rslicer_gcode::emit::duration;
 use rslicer_gcode::{Destination, post_process};
 use rslicer_geometry::glam::DVec2;
+use rslicer_mesh::Monitor;
 use rslicer_model::{Document, Object, PlateId};
 use rslicer_print::Warning;
 use serde_json::{Value, json};
@@ -20,7 +22,7 @@ use serde_json::{Value, json};
 use crate::models::{self, Model};
 use crate::progress::{self, Bar};
 use crate::settings;
-use crate::{hinted, picture, place, print_json, styled};
+use crate::{hinted, place, print_json, styled};
 
 /// Between the prime tower and objects, in mm: room for brims.
 const TOWER_GAP: f64 = 5.0;
@@ -52,6 +54,9 @@ pub struct Args {
     /// Folder for the G-code, which is created if needed. Plates become `plate_1.gcode` and so on.
     #[arg(long, value_name = "FOLDER")]
     output_dir: PathBuf,
+    /// Also write a package with each plate, `plate_1.gcode.3mf` and so on: the file that printers of Bambu Lab take.
+    #[arg(long, conflicts_with = "until")]
+    package: bool,
     /// Stop after a step, without writing anything. For measuring.
     #[arg(long, hide = true, value_parser = step)]
     until: Option<Step>,
@@ -127,19 +132,24 @@ pub fn run(args: Args, as_json: bool) -> Result<()> {
         let file = match &slicing.print {
             Some(print) => {
                 let path = args.output_dir.join(format!("plate_{number}.gcode"));
-                let pictures = picture::pictures(&document, plate, &print.settings).unwrap_or_else(|error| {
+                let pictures = gcode_pictures(&document, plate, &print.settings).unwrap_or_else(|error| {
                     warn(&format!("the file has no pictures: {error}"));
                     String::new()
                 });
-                write(print, &pictures, &path).with_context(|| format!("cannot write {}", path.display()))?;
+                let path = write(print, &pictures, &path)
+                    .with_context(|| format!("cannot write {}", path.display()))?;
                 if !as_json {
                     summarize(print, &path);
                 }
-                Some(path)
+                let package = args.package.then(|| pack(&document, plate, print, &path)).transpose()?;
+                if let Some(package) = package.as_ref().filter(|_| !as_json) {
+                    println!("{}", package.display());
+                }
+                Some((path, package))
             }
             None => None,
         };
-        plates.push(report(number, &slicing, &names, file.as_deref()));
+        plates.push(report(number, &slicing, &names, file));
     }
     let times = json!({ "load": loaded.as_secs_f64(), "total": started.elapsed().as_secs_f64() });
     if as_json {
@@ -149,8 +159,18 @@ pub fn run(args: Args, as_json: bool) -> Result<()> {
     Ok(())
 }
 
-/// Writes a file so that it is either complete or not there.
-fn write(print: &Print, pictures: &str, path: &Path) -> Result<()> {
+/// Writes the package that belongs to a finished G-code file, next to it.
+fn pack(document: &Document, plate: PlateId, print: &Print, gcode: &Path) -> Result<PathBuf> {
+    let path = gcode.with_extension("gcode.3mf");
+    let cannot = || format!("cannot write {}", path.display());
+    let gcode = Box::new(File::open(gcode).with_context(cannot)?);
+    let packed = PackedPlate { plate, print, gcode, pictures: None };
+    save_package(document, vec![packed], &path, Monitor::NONE).with_context(cannot)?;
+    Ok(path)
+}
+
+/// Writes a file so that it is either complete or not there. Returns where it is, which scripts may change.
+fn write(print: &Print, pictures: &str, path: &Path) -> Result<PathBuf> {
     let partial = path.with_extension("gcode.part");
     let mut out = BufWriter::with_capacity(1 << 20, File::create(&partial)?);
     print.write(pictures, &mut out)?;
@@ -166,8 +186,8 @@ fn write(print: &Print, pictures: &str, path: &Path) -> Result<()> {
         Destination::File(path) => path,
         Destination::Host { .. } => path.to_owned(),
     };
-    std::fs::rename(&partial, path)?;
-    Ok(())
+    std::fs::rename(&partial, &path)?;
+    Ok(path)
 }
 
 fn summarize(print: &Print, path: &Path) {
@@ -259,7 +279,13 @@ fn describe_warning(warning: &Warning, slicing: &Slicing, names: &[Arc<str>]) ->
     }
 }
 
-fn report(number: usize, slicing: &Slicing, names: &[Arc<str>], file: Option<&Path>) -> Value {
+fn report(
+    number: usize,
+    slicing: &Slicing,
+    names: &[Arc<str>],
+    file: Option<(PathBuf, Option<PathBuf>)>,
+) -> Value {
+    let (gcode, package) = file.map_or((None, None), |(gcode, package)| (Some(gcode), package));
     let mut steps = serde_json::Map::new();
     for timing in &slicing.timings {
         let seconds = steps.entry(progress::name(timing.step)).or_insert(json!(0.0));
@@ -270,7 +296,8 @@ fn report(number: usize, slicing: &Slicing, names: &[Arc<str>], file: Option<&Pa
         "problems": slicing.problems.iter().map(|p| describe(p, names)).collect::<Vec<_>>(),
         "warnings": slicing.warnings.iter().map(|w| describe_warning(w, slicing, names)).collect::<Vec<_>>(),
         "step_seconds": steps,
-        "file": file.map(|f| f.display().to_string()),
+        "file": gcode.map(|f| f.display().to_string()),
+        "package": package.map(|f| f.display().to_string()),
         "print": slicing.print.as_ref().map(|p| p.statistics.json(&p.estimate, &p.labels, GENERATOR)),
     })
 }

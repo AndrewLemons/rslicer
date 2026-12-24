@@ -5,7 +5,7 @@ use std::sync::Arc;
 use rslicer_config::{CustomGcode, DynamicConfig, keys};
 use rslicer_geometry::glam::DAffine3;
 use rslicer_mesh::{Mesh, Paint, State};
-use rslicer_model::{BrimEar, Document, ObjectId, PartKind, PlateId, Shared};
+use rslicer_model::{BrimEar, Document, Instance, ObjectId, PartKind, PlateId, Shared};
 use rslicer_print::Knot;
 
 /// A plate with objects, settings included. Cheap to clone: meshes and settings are shared.
@@ -61,8 +61,11 @@ impl Snapshot {
         let mut objects: Vec<(ObjectId, Object)> = Vec::new();
         for (object, instance) in copies {
             match objects.last_mut() {
-                Some((id, last)) if *id == object.id => last.instances.push(instance.transform),
-                _ => objects.push((object.id, Object::with_copy(object, instance.transform))),
+                Some((id, last)) if *id == object.id => {
+                    last.instances.push(instance.transform);
+                    last.numbers.push(instance.id.0);
+                }
+                _ => objects.push((object.id, Object::with_copy(object, instance))),
             }
         }
         Self {
@@ -89,10 +92,12 @@ pub struct Object {
     /// Where copies stand: from the object to the plate, whose origin is that of the printer's coordinates, in mm. Leave
     /// out those that are not to be printed.
     pub instances: Vec<DAffine3>,
+    /// The numbers by which the project and the printer know the copies. Those without one get the next free ones.
+    pub numbers: Vec<u32>,
 }
 
 impl Object {
-    fn with_copy(object: &rslicer_model::Object, copy: DAffine3) -> Self {
+    fn with_copy(object: &rslicer_model::Object, copy: &Instance) -> Self {
         let part = |part: &Arc<rslicer_model::Part>| Part {
             mesh: part.mesh.mesh().clone(),
             transform: part.transform,
@@ -115,7 +120,8 @@ impl Object {
             ranges: object.height_ranges.iter().map(range).collect(),
             heights: object.layer_heights.iter().map(|k| Knot { z: k.z, height: k.height }).collect(),
             brim_ears: object.brim_ears.as_slice().into(),
-            instances: vec![copy],
+            instances: vec![copy.transform],
+            numbers: vec![copy.id.0],
         }
     }
 }

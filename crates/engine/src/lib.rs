@@ -1,5 +1,7 @@
 //! Slices plates: works out what has to be computed, runs the steps, and keeps their results for the next time.
 
+pub mod package;
+mod pictures;
 mod plate;
 mod print;
 mod problem;
@@ -13,6 +15,7 @@ mod testing;
 mod tower;
 mod validate;
 
+pub use pictures::{PictureError, gcode_pictures, package_pictures};
 pub use plate::{Plate, PrintObject};
 pub use print::Print;
 pub use problem::{Problem, Reason};

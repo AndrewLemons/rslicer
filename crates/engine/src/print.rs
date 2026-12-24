@@ -23,6 +23,7 @@ use rslicer_print::{
 };
 use rslicer_support::{Adhesion, Ear, PlacedObject};
 
+use crate::package::Facts;
 use crate::plate::{Plate, has_support};
 use crate::problem::Problem;
 use crate::seams::find_seams;
@@ -58,6 +59,9 @@ pub struct Print {
     first_layer_temperatures: [i32; 2],
     file_start: String,
     created: String,
+    /// Of the tallest object, in mm.
+    height: f64,
+    pub(crate) facts: Facts,
 }
 
 /// Calls `work` with what the plan and the tower are made from.
@@ -108,7 +112,7 @@ pub(crate) fn plan_tower(
 
 /// The extruders and nozzles that cannot print each filament.
 // Orca: Print.cpp::Print::get_geometric_unprintable_filaments, PartPlate.cpp::check_objects_state
-fn avoid(snapshot: &Snapshot, plate: &Plate) -> Vec<Avoid> {
+pub(crate) fn avoid(snapshot: &Snapshot, plate: &Plate) -> Vec<Avoid> {
     let mut avoid: Vec<Avoid> = (0..plate.tools.filament_count())
         .map(|f| Avoid { tools: 0, nozzles: tools::layers::avoided_nozzles(&*snapshot.config, f) })
         .collect();
@@ -224,17 +228,19 @@ pub(crate) fn sequence_input(
 }
 
 /// How the G-code calls each copy, by object.
+///
+/// Printers of Bambu Lab match copies by their numbers in the project. Other firmware counts them from zero.
 // Orca: GCode.cpp::GCode::set_object_info, assign_object_label_ids, get_instance_name
 fn labels(snapshot: &Snapshot, plate: &Plate) -> Vec<Vec<ObjectLabel>> {
     let output = &plate.print.output;
     let tolerance = output.exclude_object_tolerance * UNITS_PER_MM;
-    let mut number = 0;
+    let mut count = 0;
     let of_object = |(id, object): (usize, &crate::PrintObject)| {
         let name = &snapshot.objects[object.source].name;
         let (hull, bounds) = object.hull_from_above();
         let hull = hull.simplified(tolerance);
         let mut of_copy = |(copy, at): (usize, &Point)| {
-            number += 1;
+            count += 1;
             let at = at.to_mm();
             ObjectLabel {
                 comment: if output.gcode_label_objects {
@@ -243,7 +249,7 @@ fn labels(snapshot: &Snapshot, plate: &Plate) -> Vec<Vec<ObjectLabel>> {
                     String::new()
                 },
                 name: plain_name(&format!("{}_id_{id}_copy_{copy}", plain_name(name))),
-                number: number - 1,
+                number: if plate.is_bambu { object.numbers[copy] } else { count - 1 },
                 center: bounds.center().truncate() + at,
                 outline: hull.points.iter().map(|p| p.to_mm() + at).collect(),
             }
@@ -345,6 +351,7 @@ impl Print {
         let file_start = sequence::file_start(&input, job)?;
         let labels = input.labels();
         let tools = input.plan.clone();
+        let facts = Facts::new(snapshot, plate, &input);
         let objects: Vec<Arc<ObjectContext>> = input.objects.iter().map(|o| o.context.clone()).collect();
         // Frees the toolpaths unless they are kept.
         drop(input);
@@ -360,6 +367,7 @@ impl Print {
             },
         );
         let first = tools.first_filament().unwrap_or_default();
+        let top = |o: &Arc<ObjectContext>| o.plan.layers().last().map_or(0.0, |layer| layer.print_z);
         let t = &snapshot.about.created;
         Ok(Self {
             config: plate.print.clone(),
@@ -382,6 +390,8 @@ impl Print {
                 "{:04}-{:02}-{:02} at {:02}:{:02}:{:02}",
                 t.year, t.month, t.day, t.hour, t.minute, t.second
             ),
+            height: objects.iter().map(top).fold(0.0, f64::max),
+            facts,
             tools,
         })
     }
@@ -408,6 +418,7 @@ impl Print {
             created: &self.created,
             first_layer_temperatures: self.first_layer_temperatures,
         })
+        .with_height(self.height)
     }
 
     /// The name for the file that the settings ask for.
@@ -431,16 +442,7 @@ fn written_settings(plate: &Plate, tools: &ToolPlan, objects: &[Arc<ObjectContex
     let count = plate.tools.filament_count();
     let volumes = settings.get_or_default(keys::FILAMENT_VOLUME_MAP);
     settings.set(keys::FILAMENT_VOLUME_MAP, (0..count).map(|i| volumes.at(i)).collect());
-    // Programs that read projects back expect an entry for the process, each filament and the printer.
-    for (key, len) in [
-        (keys::COMPATIBLE_MACHINE_EXPRESSION_GROUP, count + 2),
-        (keys::COMPATIBLE_PROCESS_EXPRESSION_GROUP, count),
-        (keys::DIFFERENT_SETTINGS_TO_SYSTEM, count + 2),
-        (keys::INHERITS_GROUP, count + 2),
-    ] {
-        let list = settings.get_or_default(key);
-        settings.set(key, (0..len).map(|i| list.get(i).cloned().unwrap_or_default()).collect());
-    }
+    complete_groups(&mut settings, count);
     let has_scarf =
         |o: &ObjectContext| o.regions.iter().any(|r| r.config.seam.seam_slope_type != ScarfSeam::None);
     settings.set(keys::HAS_SCARF_JOINT_SEAM, objects.iter().any(|o| has_scarf(o)));
@@ -453,6 +455,19 @@ fn written_settings(plate: &Plate, tools: &ToolPlan, objects: &[Arc<ObjectContex
     let scaled = matrix.iter().enumerate().map(|(i, v)| (v * factors.at(i / per_nozzle)).round());
     settings.set(keys::FLUSH_VOLUMES_MATRIX, scaled.collect::<List<f64>>());
     settings
+}
+
+/// Programs that read projects back expect an entry for the process, each filament and the printer.
+pub(crate) fn complete_groups(settings: &mut DynamicConfig, count: usize) {
+    for (key, len) in [
+        (keys::COMPATIBLE_MACHINE_EXPRESSION_GROUP, count + 2),
+        (keys::COMPATIBLE_PROCESS_EXPRESSION_GROUP, count),
+        (keys::DIFFERENT_SETTINGS_TO_SYSTEM, count + 2),
+        (keys::INHERITS_GROUP, count + 2),
+    ] {
+        let list = settings.get_or_default(key);
+        settings.set(key, (0..len).map(|i| list.get(i).cloned().unwrap_or_default()).collect());
+    }
 }
 
 /// Widths of each region that differs from the others, by the layer height of the first object.

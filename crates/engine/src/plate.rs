@@ -54,6 +54,8 @@ pub struct PrintObject {
     pub transform: DAffine3,
     /// Where the origin of that frame is on the plate, for each copy.
     pub copies: Vec<Point>,
+    /// The number of each copy in the project.
+    pub numbers: Vec<u32>,
     pub slicing: SlicingParams,
     /// The layers before anything is known about what is in them.
     pub plan: LayerPlan,
@@ -144,23 +146,41 @@ struct Copies {
     /// Without the position on the plate.
     transform: DAffine3,
     offsets: Vec<DVec2>,
+    numbers: Vec<u32>,
 }
 
 // Orca: PrintApply.cpp::print_objects_from_model_object
-fn group_copies(instances: &[DAffine3]) -> Vec<Copies> {
+fn group_copies(instances: &[DAffine3], numbers: &[u32]) -> Vec<Copies> {
     /// Differences that come from computing the same transform in different ways.
     const TOLERANCE: f64 = 1e-9;
     let mut groups: Vec<Copies> = Vec::new();
-    for instance in instances {
+    for (instance, number) in instances.iter().zip(numbers) {
         let offset = instance.translation.truncate();
         let mut transform = *instance;
         transform.translation = DVec3::new(0.0, 0.0, instance.translation.z);
         match groups.iter_mut().find(|g| g.transform.abs_diff_eq(transform, TOLERANCE)) {
-            Some(group) => group.offsets.push(offset),
-            None => groups.push(Copies { transform, offsets: vec![offset] }),
+            Some(group) => {
+                group.offsets.push(offset);
+                group.numbers.push(*number);
+            }
+            None => groups.push(Copies { transform, offsets: vec![offset], numbers: vec![*number] }),
         }
     }
     groups
+}
+
+/// The number of every copy of every object. Those without one, or with one that is taken, get the next that is free.
+fn numbers(objects: &[Object]) -> Vec<Vec<u32>> {
+    let mut taken = BTreeSet::new();
+    let mut numbers: Vec<Vec<Option<u32>>> = Vec::with_capacity(objects.len());
+    for object in objects {
+        let own =
+            (0..object.instances.len()).map(|i| object.numbers.get(i).copied().filter(|n| taken.insert(*n)));
+        numbers.push(own.collect());
+    }
+    let mut free = (0..).filter(|n| !taken.contains(n));
+    let mut number = |own: Option<u32>| own.or_else(|| free.next()).unwrap_or_default();
+    numbers.into_iter().map(|own| own.into_iter().map(&mut number).collect()).collect()
 }
 
 /// Bounds of what is printed.
@@ -231,11 +251,12 @@ impl Plate {
 
         let mut problems = Vec::new();
         let plate_object = ObjectConfig::from_lookup(&full);
+        let numbers = numbers(&snapshot.objects);
         let make_drafts = |shrinkage: DVec3, problems: &mut Vec<Problem>| {
             let mut drafts = Vec::new();
             for (source, object) in snapshot.objects.iter().enumerate() {
                 let config = overrides.object(&plate_object, &object.config);
-                for copies in group_copies(&object.instances) {
+                for copies in group_copies(&object.instances, &numbers[source]) {
                     let bounds = solid_bounds(object, &copies.transform);
                     if bounds.is_empty() {
                         problems.push(Problem::error(Reason::NothingToPrint).of_object(source));
@@ -335,7 +356,8 @@ fn finish(
     };
     let plan = LayerPlan::new(&slicing, &profile, options)?;
     let filaments = object_filaments(&object, &config, &regions.regions, tools);
-    let copies = copies.offsets.iter().map(|o| Point::from_mm(*o) + Vector::from_mm(center)).collect();
+    let Copies { offsets, numbers, .. } = copies;
+    let copies = offsets.iter().map(|o| Point::from_mm(*o) + Vector::from_mm(center)).collect();
     Ok(PrintObject {
         id: ObjectId::from_index(index),
         source,
@@ -343,6 +365,7 @@ fn finish(
         config: Arc::new(config),
         transform,
         copies,
+        numbers,
         slicing,
         plan,
         filaments,

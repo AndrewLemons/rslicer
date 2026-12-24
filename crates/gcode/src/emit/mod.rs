@@ -79,6 +79,7 @@ pub struct Emitter<'a> {
     progress: Progress,
     decimals: usize,
     e_decimals: usize,
+    height: Option<f64>,
     /// Text that stands for facts which are known by now.
     deferred: Vec<(&'static str, String)>,
     /// By layer.
@@ -153,7 +154,15 @@ impl<'a> Emitter<'a> {
             deferred: FileStatistics::new(estimate, document.statistics, config).tags(),
             before,
             commands,
+            height: None,
         }
+    }
+
+    /// The height of the tallest object with the layers that print nothing, for the header. Without it, that of the
+    /// last layer.
+    pub fn with_height(mut self, height: f64) -> Self {
+        self.height = Some(height);
+        self
     }
 
     /// Appends the text of a layer. With `starts`, also adds the position in `out` at which the text of each op begins,
@@ -248,7 +257,7 @@ impl<'a> Emitter<'a> {
             |values: &[f64]| values.iter().map(|v| general(*v).to_string()).collect::<Vec<_>>().join(",");
         let _ = writeln!(out, "; filament_density: {}", list(&filament.filament_density));
         let _ = writeln!(out, "; filament_diameter: {}", list(&filament.filament_diameter));
-        let height = printed().map(|l| l.z).fold(0.0, f64::max);
+        let height = self.height.unwrap_or_else(|| printed().map(|l| l.z).fold(0.0, f64::max));
         let _ = writeln!(out, "; max_z_height: {}", fixed(height, 2));
         let filaments = d.statistics.filaments.iter().enumerate().filter(|(_, f)| f.total() > 0.0);
         let used: Vec<String> = filaments.map(|(i, _)| (i + 1).to_string()).collect();

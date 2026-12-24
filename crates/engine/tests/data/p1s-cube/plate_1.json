@@ -1,0 +1,1 @@
+{"bbox_all":[118.0,118.0,138.0,138.0],"bbox_objects":[{"area":400.0,"bbox":[118.0,118.0,138.0,138.0],"id":35,"layer_height":0.20000000298023224,"name":"20mm_cube.obj"}],"bed_type":"textured_plate","filament_colors":["#F2754E"],"filament_ids":[0],"first_extruder":0,"first_layer_time":0.0,"is_seq_print":false,"nozzle_diameter":0.4000000059604645,"version":2}

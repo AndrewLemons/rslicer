@@ -21,6 +21,14 @@ rslicer-plan.workspace = true
 rslicer-fill.workspace = true
 rslicer-support.workspace = true
 rslicer-voronoi.workspace = true
+rslicer-formats.workspace = true
+rslicer-presets.workspace = true
+image.workspace = true
+serde_json.workspace = true
 rayon.workspace = true
 thiserror.workspace = true
 tracing.workspace = true
+
+[dev-dependencies]
+md-5 = "0.11"
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
