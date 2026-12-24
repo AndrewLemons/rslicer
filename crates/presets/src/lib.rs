@@ -58,7 +58,7 @@ pub use pack::{
     write::{Packed, pack},
 };
 pub use preset::{Origin, Preset};
-pub use project::ProjectError;
+pub use project::{ProjectError, missing_presets};
 pub use selection::{
     Change, Choice, DEFAULT_COLOR, Layer, Overrides, Selection, Traced, apply_overrides, is_project_option,
     settle,

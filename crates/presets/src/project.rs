@@ -18,8 +18,8 @@ use crate::store::{Info, Stored};
 
 #[derive(Debug, thiserror::Error)]
 pub enum ProjectError {
-    #[error("the settings do not say which filaments are used")]
-    NoFilaments,
+    #[error("the settings do not say which {} they are for", list(missing))]
+    Incomplete { missing: Vec<Kind> },
     #[error("the settings of {found} nozzle variants do not fit {filaments} filaments")]
     Variants { filaments: usize, found: usize },
     #[error(transparent)]
@@ -68,11 +68,37 @@ impl Catalog {
     /// part of the project; `file` tells them apart from others of the same name.
     ///
     /// Orca: PresetBundle.cpp::load_config_file_config
-    pub fn open_project(&mut self, mut config: DynamicConfig, file: &str) -> Result<Selection, ProjectError> {
-        let count = config.get(keys::FILAMENT_COLOUR).unwrap_or_default().len();
-        if count == 0 {
-            return Err(ProjectError::NoFilaments);
+    pub fn open_project(&mut self, config: DynamicConfig, file: &str) -> Result<Selection, ProjectError> {
+        let missing = missing_presets(&config);
+        if !missing.is_empty() {
+            return Err(ProjectError::Incomplete { missing });
         }
+        self.load_project(config, file, None)
+    }
+
+    /// The same for settings that may lack a printer, a process or filaments, which are then those of `base`. Somebody may
+    /// have cleaned the file up to share just the models.
+    pub fn complete_project(
+        &mut self,
+        config: DynamicConfig,
+        file: &str,
+        base: &Selection,
+    ) -> Result<Selection, ProjectError> {
+        self.load_project(config, file, Some(base))
+    }
+
+    fn load_project(
+        &mut self,
+        mut config: DynamicConfig,
+        file: &str,
+        base: Option<&Selection>,
+    ) -> Result<Selection, ProjectError> {
+        let missing = missing_presets(&config);
+        let base_of = |kind| base.filter(|_| missing.contains(&kind));
+        let count = match base_of(Kind::Filament) {
+            Some(base) => base.filaments.len(),
+            None => filament_count(&config),
+        };
         // Tells what a printer had loaded when the project was saved.
         config.remove(keys::ENABLE_FILAMENT_DYNAMIC_MAP);
         config.retain(|id, _| !id.is_connection());
@@ -107,9 +133,11 @@ impl Catalog {
         let names = config.get_or_default(keys::FILAMENT_SETTINGS_ID);
         let ids = config.get_or_default(keys::FILAMENT_IDS);
         let mut filaments = Vec::new();
-        for (i, own) in
-            split_filaments(&own(Kind::Filament, &config), &config, count, self)?.into_iter().enumerate()
-        {
+        let split = match base_of(Kind::Filament) {
+            Some(_) => Vec::new(),
+            None => split_filaments(&own(Kind::Filament, &config), &config, count, self)?,
+        };
+        for (i, own) in split.into_iter().enumerate() {
             let mut saved = part(Kind::Filament, i + 1, own, text(&names, i));
             let name = if saved.parent.is_empty() { &mut saved.name } else { &mut saved.parent };
             if let Some(new) = split_preset(&printer_name, name) {
@@ -118,11 +146,29 @@ impl Catalog {
             filaments.push((saved, text(&ids, i)));
         }
 
-        let printer = self.recognize(printer, "".into(), file)?;
-        let process = self.recognize(process, "".into(), file)?;
-        let filaments = filaments.into_iter().map(|(saved, id)| self.recognize(saved, id, file));
-        let filaments = filaments.collect::<Result<Vec<_>, _>>()?;
+        let printer = match base_of(Kind::Printer) {
+            Some(base) => with_own(&base.printer, &printer.config),
+            None => self.recognize(printer, "".into(), file)?,
+        };
+        let process = match base_of(Kind::Process) {
+            Some(base) => with_own(&base.process, &process.config),
+            None => self.recognize(process, "".into(), file)?,
+        };
+        let filaments = match base_of(Kind::Filament) {
+            Some(base) => base.filaments.clone(),
+            None => {
+                let saved = filaments.into_iter().map(|(saved, id)| self.recognize(saved, id, file));
+                saved.collect::<Result<_, _>>()?
+            }
+        };
         let mut selection = Selection::new(printer, process, filaments);
+        if let Some(base) = base_of(Kind::Filament) {
+            for (slot, color) in
+                base.project.get_or_default(keys::FILAMENT_COLOUR).iter().enumerate().take(count)
+            {
+                selection.set_color(slot, color);
+            }
+        }
         let mut computed = selection.project.clone();
         for (id, value) in config.iter().filter(|(id, _)| is_project_option(*id)) {
             // Lists for each filament, nozzle or pair of them cannot be used with another length.
@@ -202,6 +248,51 @@ fn settled_thumbnails(config: &impl Lookup) -> Arc<str> {
         ids.iter().filter_map(|id| Some((*id, config.value(*id)?.clone()))).collect();
     settle(&mut settled);
     settled.get_or_default(keys::THUMBNAILS)
+}
+
+/// What the settings of a project say nothing about. Most settings may be missing, but one that every project has must be
+/// there, or the name of the preset.
+pub fn missing_presets(config: &DynamicConfig) -> Vec<Kind> {
+    let has = |kind: Kind| match kind {
+        Kind::Printer => {
+            config.contains(keys::PRINTABLE_AREA)
+                || !config.get_or_default(keys::PRINTER_SETTINGS_ID).is_empty()
+        }
+        Kind::Process => {
+            config.contains(keys::LAYER_HEIGHT) || !config.get_or_default(keys::PRINT_SETTINGS_ID).is_empty()
+        }
+        Kind::Filament => filament_count(config) > 0,
+    };
+    Kind::ALL.into_iter().filter(|kind| !has(*kind)).collect()
+}
+
+fn filament_count(config: &DynamicConfig) -> usize {
+    let length = |id| config.value(id).and_then(Value::list_len).unwrap_or(0);
+    match length(keys::FILAMENT_COLOUR.id) {
+        0 => length(keys::FILAMENT_SETTINGS_ID.id).max(length(keys::FILAMENT_TYPE.id)),
+        colors => colors,
+    }
+}
+
+fn list(kinds: &[Kind]) -> String {
+    let names = kinds.iter().map(|kind| match kind {
+        Kind::Printer => "printer",
+        Kind::Filament => "filament",
+        Kind::Process => "process",
+    });
+    names.collect::<Vec<_>>().join(" and ")
+}
+
+/// A preset with the settings of a project that does not name one.
+fn with_own(base: &Choice, own: &DynamicConfig) -> Choice {
+    let mut choice = base.clone();
+    for (id, value) in own.iter().filter(|(id, _)| !is_identity(*id) && !is_group(*id)) {
+        // Lists for each nozzle cannot be used with another number of them.
+        if choice.value(id).is_some_and(|old| old.list_len() == value.list_len()) {
+            choice.set(id, value.clone()).expect("both are values of the option");
+        }
+    }
+    choice
 }
 
 /// The part of a project's settings that belongs to one preset.

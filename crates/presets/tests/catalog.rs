@@ -673,6 +673,25 @@ fn projects_bring_unknown_presets() {
 }
 
 #[test]
+fn projects_can_lack_presets() {
+    let mut catalog = vendors();
+    let mut base = catalog.start(choose(&catalog, Kind::Printer, X1C)).unwrap();
+    base.set_color(0, "#123456");
+    let config = [(keys::WALL_LOOPS.id, 7.into())].into_iter().collect::<rslicer_config::DynamicConfig>();
+    assert_eq!(rslicer_presets::missing_presets(&config), Kind::ALL);
+    let opened = catalog.complete_project(config, "x", &base).unwrap();
+    assert_eq!(opened.process.get(keys::WALL_LOOPS), Some(7));
+    assert_eq!(opened.printer.preset.name, base.printer.preset.name);
+    assert_eq!(&*opened.project.get_or_default(keys::FILAMENT_COLOUR).at(0), "#123456");
+
+    // Everything but the colours of the filaments.
+    let mut config = base.full_config();
+    config.remove(keys::FILAMENT_COLOUR);
+    let opened = catalog.open_project(config, "x").unwrap();
+    assert_eq!(opened.filaments[0].preset.name, base.filaments[0].preset.name);
+}
+
+#[test]
 fn takes_over_an_installation() {
     let orca = tempfile::tempdir().unwrap();
     let theirs = orca.path().join("user/default");
