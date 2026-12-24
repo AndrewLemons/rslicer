@@ -270,6 +270,8 @@ impl Selection {
             let color = colors.get(i).filter(|color| !color.is_empty()).or(own.first()).cloned();
             this.add_filament_with_color(filament, color.as_deref().unwrap_or(DEFAULT_COLOR));
         }
+        // Unlike the command line of the reference, which heats for a cold plate that the printer may not even have.
+        this.use_default_bed();
         if this.nozzle_count() > 1 && !options.contains(keys::EXTRUDER_AMS_COUNT) {
             // One filament changer with four slots for each nozzle.
             let changers = (0..this.nozzle_count()).map(|_| "1#0|4#1".into());
@@ -282,6 +284,26 @@ impl Selection {
 
     pub fn nozzle_count(&self) -> usize {
         self.printer.get(keys::NOZZLE_DIAMETER).map_or(1, |list| list.len().max(1))
+    }
+
+    /// Chooses the plate that the printer comes with, if its preset or the profile of its model names one.
+    ///
+    /// Orca: Preset.cpp::Preset::get_default_bed_type
+    pub fn use_default_bed(&mut self) {
+        let mut name = self.printer.get_or_default(keys::DEFAULT_BED_TYPE);
+        if name.is_empty() {
+            let model = self.printer.get_or_default(keys::PRINTER_MODEL);
+            let mut models = Library::embedded().vendors().flat_map(|v| v.models());
+            let model = models.find(|m| m.name() == &*model);
+            name = model.and_then(|m| m.field("default_bed_type")).unwrap_or_default().into();
+        }
+        let choices = keys::CURR_BED_TYPE.id.def().choices;
+        // Old presets count the plates from one.
+        let number = name.parse().ok().and_then(|i: usize| i.checked_sub(1));
+        let bed = choices.iter().enumerate().find(|(i, c)| c.value == &*name || number == Some(*i));
+        if let Some((_, bed)) = bed {
+            self.project.set_text(keys::CURR_BED_TYPE.id, bed.value).expect("one of the choices");
+        }
     }
 
     /// Switches to another printer. The other presets may not go with it; see

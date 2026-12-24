@@ -167,3 +167,17 @@ fn edits_that_change_nothing_are_none() {
         "not an option of processes"
     );
 }
+
+#[test]
+fn runs_use_the_plate_of_the_printer() {
+    let bed = |printer: &str, run: DynamicConfig| {
+        let (_, start) = start(printer);
+        let selection = Selection::for_run(start.printer, start.process, start.filaments, run);
+        selection.full_config().text(keys::CURR_BED_TYPE).unwrap()
+    };
+    assert_eq!(bed("Bambu Lab P1S 0.4 nozzle", DynamicConfig::new()), "Textured PEI Plate");
+    assert_eq!(bed("Voron 2.4 250 0.4 nozzle", DynamicConfig::new()), "Cool Plate", "it does not say");
+    let mut run = DynamicConfig::new();
+    run.set_text(keys::CURR_BED_TYPE.id, "Engineering Plate").unwrap();
+    assert_eq!(bed("Bambu Lab P1S 0.4 nozzle", run), "Engineering Plate");
+}
