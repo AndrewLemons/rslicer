@@ -314,8 +314,29 @@ pub(crate) fn skin_and_core(request: &Request<'_>) -> [MultiPolygon; 2] {
 
 /// The part of the area where the middle of a line may be, or all of it if that is nothing.
 fn room(request: &Request<'_>) -> MultiPolygon {
-    let room = request.area.offset(-0.5 * request.spacing);
-    if room.is_empty() { request.area.merged() } else { room }
+    let mut room = request.area.offset(-0.5 * request.spacing);
+    if room.is_empty() {
+        room = request.area.merged();
+    }
+    start_after_lowest_corner(&mut room);
+    room
+}
+
+/// Lets each ring start after its lowest corner, or after the last of them.
+///
+/// Where links along the walls are equally long, the order along the ring decides which lines a pattern joins. That
+/// should not depend on how the area was made.
+// Orca: Clipper2 returns its rings like this.
+fn start_after_lowest_corner(area: &mut MultiPolygon) {
+    let sizes: Vec<usize> = area.rings().map(|ring| ring.len()).collect();
+    let mut rest = area.points_mut();
+    for size in sizes {
+        let (ring, others) = rest.split_at_mut(size);
+        rest = others;
+        let Some(low) = ring.iter().map(|p| p.y).min() else { continue };
+        let last = (0..size).find(|&i| ring[i].y == low && ring[(i + 1) % size].y != low).unwrap_or(0);
+        ring.rotate_left((last + 1) % size);
+    }
 }
 
 /// Cuts lines to `room` and links them along its outline. Lines and room may have been turned by `rotation` before.
@@ -344,5 +365,25 @@ fn finish(
     }
     if !spare.is_empty() {
         connect(spare, room, request.links(), out);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rslicer_geometry::{Point, Polygon, Rect};
+
+    use super::*;
+
+    #[test]
+    fn rings_start_after_their_lowest_corner() {
+        let square =
+            |size: i32| Polygon::from(Rect::new(Point::new(-size, -size), Point::new(size, size))).merged();
+        let mut area = square(100_000).difference(&square(50_000));
+        for turns in 0..4 {
+            area.points_mut()[..4].rotate_left(turns);
+            start_after_lowest_corner(&mut area);
+            let starts: Vec<Point> = area.rings().map(|ring| ring[0]).collect();
+            assert_eq!(starts, [Point::new(100_000, 100_000), Point::new(-50_000, 50_000)]);
+        }
     }
 }

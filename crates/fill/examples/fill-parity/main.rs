@@ -240,7 +240,14 @@ fn infill(name: &str, case: &Case, own_areas: bool) -> Result<()> {
         }
         if std::env::var_os("VOLUMES").is_some() {
             for (i, l) in layers.iter().enumerate().filter(|(_, l)| l[4] > 0.0) {
-                println!("    layer {i} {role:?} {:.2} {:.2} mm³, {} {} lines", l[0], l[1], l[5], l[6]);
+                println!(
+                    "    layer {i} {role:?} {:.2} {:.2} mm³, {} {} lines {:.5}",
+                    l[0],
+                    l[1],
+                    l[5],
+                    l[6],
+                    1.0 - (l[2] + l[3]) / l[4]
+                );
             }
         }
         let score = |l: &[f64; 7]| if l[4] > 0.0 { 1.0 - (l[2] + l[3]) / l[4] } else { 1.0 };

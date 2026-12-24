@@ -416,12 +416,13 @@ impl<'a> Connector<'a> {
             if joined || self.links.anchor <= SLACK {
                 continue;
             }
-            // A hook towards another open end shortens the way there.
+            // A hook towards another open end shortens the way there. If both are as far, the one with more room holds
+            // better.
             let free = self.ends[end as usize].free;
             let open = [BACK, FORWARD].map(|direction| self.distance_to_open_end(end, direction));
-            let direction = if open[BACK] < open[FORWARD] && free[BACK] > SLACK {
+            let direction = if open[BACK] < open[FORWARD] - SLACK && free[BACK] > SLACK {
                 BACK
-            } else if open[FORWARD] < open[BACK] && free[FORWARD] > SLACK {
+            } else if open[FORWARD] < open[BACK] - SLACK && free[FORWARD] > SLACK {
                 FORWARD
             } else if free[BACK] > free[FORWARD] {
                 BACK
@@ -718,6 +719,20 @@ mod tests {
         let out = connected(&lines, links(0.0, 5.5));
         let bottom = out.iter().flat_map(|l| l.segments()).filter(|s| s.a.y == 0 && s.b.y == 0).count();
         assert_eq!(bottom, 0, "{out:?}");
+    }
+
+    #[test]
+    fn rounding_does_not_choose_the_side_of_a_hook() {
+        let mut lines = Lines::default();
+        // The only other end is on the far side, 10 nm nearer by the left.
+        lines.push(&[mm(5.0, 0.0), mm(5.0, 4.0)]);
+        lines.push(&[mm(4.99999, 10.0), mm(5.0, 7.0)]);
+        // Other lines take some of the wall on both sides, and more on the left.
+        lines.push(&[mm(1.0, 0.1), mm(4.0, 0.1)]);
+        lines.push(&[mm(7.5, 0.1), mm(9.5, 0.1)]);
+        let out = connected(&lines, links(2.0, 2.0));
+        let hook = out.iter().flat_map(|line| line.iter()).filter(|p| p.y == 0 && p.x != mm(5.0, 0.0).x);
+        assert_eq!(hook.copied().collect::<Vec<_>>(), [mm(7.0, 0.0)], "{out:?}");
     }
 
     #[test]
