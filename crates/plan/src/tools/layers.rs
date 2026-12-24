@@ -101,6 +101,10 @@ pub(super) fn plan(request: &Request) -> Result<ToolPlan, ToolError> {
                 machine.arrange(needs, &maps, first_layer, state.last, &mut state.nozzles.clone());
             let mut layers: Vec<ToolLayer> = drafts.iter().map(|d| d.layer.clone()).collect();
             for (i, (layer, sequence)) in layers.iter_mut().zip(sequences).enumerate() {
+                if !drafts[i].any && drafts[i].slots.is_empty() {
+                    // Too thin for a line, like the tip of a cone. The layer is left out.
+                    continue;
+                }
                 let map = map_at(&maps, first_layer + i);
                 layer.visits = machine.visits(request, sequence, map, &mut state);
             }
