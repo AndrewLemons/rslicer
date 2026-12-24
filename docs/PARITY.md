@@ -108,3 +108,6 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
 - **Lines of varying width** keep a width per vertex, with even changes in between. The reference cuts them into pieces of
   constant width in steps of 0.05 mm.
 - **Precise Z height** leaves a layer alone once it has reached the height limit. The reference goes on changing it.
+- **Arranging** places the same parts differently, usually closer together. The room between two parts counts the brim or
+  support of these two; the reference gives every part the widest tree support of all. Parts go into each other's notches, and
+  a prime tower takes room only on plates that need one. Priority and filament groups work as they do there.
