@@ -1,4 +1,4 @@
-//! File formats: 3MF, STL, OBJ, AMF, PLY, glTF, Draco and SVG.
+//! File formats: 3MF, STL, OBJ, AMF, PLY, glTF, Draco, SVG and STEP.
 //!
 //! [`read`] opens a file of any [`Format`]. Projects have much more to them than models, and are in [`threemf`]; everything
 //! else becomes a [`Scene`] of objects that are not on a plate yet. [`write_stl`], [`write_stl_text`], [`write_obj`] and
@@ -34,8 +34,8 @@ pub use archive::Unpacker;
 pub use drc::write_drc;
 pub use error::{FormatError, Result};
 pub use obj::write_obj;
-pub use open::{Contents, Format, Options, ReadStep, read, read_scene};
+pub use open::{Contents, Format, Options, read, read_scene};
 pub use palette::Palette;
-pub use scene::{Body, Group, Looks, Material, Scene, Surface};
-pub use step::{read_step, step_tree};
+pub use scene::{Body, Group, Looks, Material, Problem, ProblemKind, Scene, Surface};
+pub use step::StepOptions;
 pub use stl::{write_stl, write_stl_text};

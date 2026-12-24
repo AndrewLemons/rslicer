@@ -8,7 +8,8 @@ use rslicer_mesh::Monitor;
 
 use crate::error::{FormatError, Result, check};
 use crate::files::{Folder, read_file};
-use crate::scene::{Group, Scene, Solid};
+use crate::scene::{Scene, Solid};
+use crate::step::{self, StepOptions};
 use crate::threemf::{self, Package, Project};
 use crate::{amf, drc, gltf, obj, ply, stl, svg};
 
@@ -26,19 +27,16 @@ pub enum Format {
     Gltf,
     Draco,
     Svg,
-    /// Needs [`Options::step`].
+    /// See [`Options::step`].
     Step,
 }
-
-/// Reads the solids of a STEP file. The crates that can do this are large, so that programs choose one.
-pub type ReadStep = fn(&[u8], Monitor) -> Result<Group>;
 
 /// How to read a file.
 #[derive(Clone, Copy, Default)]
 pub struct Options<'a> {
     /// See [`threemf::Options::bed`].
     pub bed: Option<DVec2>,
-    pub step: Option<ReadStep>,
+    pub step: StepOptions,
     pub monitor: Monitor<'a>,
 }
 
@@ -132,7 +130,7 @@ pub fn read_scene(
     let monitor = options.monitor;
     check(monitor)?;
     let of_corners = |corners| Scene::of_solid(Solid { corners, ..Solid::default() }, name);
-    match format {
+    let mut scene = match format {
         Format::ThreeMf => Err(FormatError::Unsupported("3MF projects as a scene".into())),
         Format::Stl => of_corners(stl::read(data, 80, monitor)?),
         Format::Oltp => of_corners(stl::read(data, 256, monitor)?),
@@ -142,9 +140,8 @@ pub fn read_scene(
         Format::Amf => amf::read(data, name, monitor),
         Format::Gltf => Scene::of_tree(name, &gltf::read(data, &Folder::new(folder), monitor)?),
         Format::Svg => Scene::of_tree(name, &svg::read(data, monitor)?),
-        Format::Step => match options.step {
-            Some(read) => Scene::of_tree(name, &read(data, monitor)?),
-            None => Err(FormatError::Unsupported("STEP files".into())),
-        },
-    }
+        Format::Step => step::read(data, name, &options.step, monitor),
+    }?;
+    scene.find_gaps();
+    Ok(scene)
 }

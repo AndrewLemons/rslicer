@@ -1,5 +1,6 @@
 //! What files with models contain, before it becomes part of a project.
 
+use std::fmt;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
@@ -19,6 +20,41 @@ pub struct Scene {
     pub objects: Vec<Object>,
     /// The looks of parts that have colours. [`Scene::palette`] turns them into filaments.
     pub surfaces: Vec<Surface>,
+    /// What is not as it is in the file, or as it should be for a print. Users have to be told.
+    pub problems: Vec<Problem>,
+}
+
+/// How many details of a problem are kept.
+pub(crate) const DETAILS: usize = 100;
+
+/// Something that users should know about a [`Scene`].
+#[derive(Clone, Debug, PartialEq)]
+pub struct Problem {
+    pub kind: ProblemKind,
+    /// The name of the part. Empty if it is about the whole file.
+    pub part: String,
+    /// A sentence in plain words, without the name of the part.
+    pub text: String,
+    /// The same more exactly, for people who know the format. Can be empty.
+    pub details: Vec<String>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum ProblemKind {
+    /// Something in the file is missing from the scene.
+    Missing,
+    /// The shape can be wrong.
+    Doubtful,
+    /// The mesh has gaps. [`rslicer_model::edit::repair`] can close them.
+    Open,
+    /// The shape is right, but coarser than asked for.
+    Coarse,
+}
+
+impl fmt::Display for Problem {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if self.part.is_empty() { f.write_str(&self.text) } else { write!(f, "{}: {}", self.part, self.text) }
+    }
 }
 
 /// The colours of a part.
@@ -174,6 +210,31 @@ impl Scene {
         }
         scene.objects.push(object);
         Ok(scene)
+    }
+
+    /// Notes the parts that are not closed, which happens in files of every format. To be called again after a repair.
+    pub fn find_gaps(&mut self) {
+        self.problems.retain(|problem| problem.kind != ProblemKind::Open);
+        let solids = self.objects.iter().flat_map(|object| object.solids());
+        let open: Vec<(&str, usize)> = solids
+            .map(|part| (part.name.as_str(), part.mesh.stats().open_edges))
+            .filter(|(_, open)| *open > 0)
+            .collect();
+        let detail = |(name, open): &(&str, usize)| {
+            let edges = if *open == 1 { "edge has" } else { "edges have" };
+            format!("{name}: {open} {edges} a triangle on one side only")
+        };
+        let problem = |part: &str, start: &str, open: &[(&str, usize)]| Problem {
+            kind: ProblemKind::Open,
+            part: part.to_owned(),
+            text: format!("{start} gaps, so walls can be missing from the print. A repair can close them"),
+            details: open.iter().take(DETAILS).map(detail).collect(),
+        };
+        let problems: Vec<Problem> = match open.len() {
+            0..=3 => open.iter().map(|one| problem(one.0, "the surface has", &[*one])).collect(),
+            count => vec![problem("", &format!("the surfaces of {count} parts have"), &open)],
+        };
+        self.problems.extend(problems);
     }
 
     pub(crate) fn of_solid(solid: Solid, name: &str) -> Result<Self> {

@@ -6,8 +6,8 @@ use std::path::{Path, PathBuf};
 
 use common::{from_env, mangle, random};
 use rslicer_formats::{
-    Body, Contents, Format, FormatError, Group, Options, Scene, read, read_scene, write_drc, write_obj,
-    write_stl, write_stl_text,
+    Contents, Format, FormatError, Options, ProblemKind, Scene, StepOptions, read, read_scene, write_drc,
+    write_obj, write_stl, write_stl_text,
 };
 use rslicer_geometry::glam::{DAffine3, DVec3, Vec2, Vec3};
 use rslicer_mesh::{Mesh, shapes};
@@ -588,30 +588,6 @@ fn drawings_become_solids() {
 }
 
 #[test]
-fn step_files_are_left_to_a_reader_of_choice() {
-    assert!(matches!(load(b"ISO-10303-21;", Format::Step), Err(FormatError::Unsupported(_))));
-    let options = Options {
-        step: Some(|_, _| {
-            let body = Body::new("", shapes::cuboid(1.0, 1.0, 1.0)).with_color(Color::rgb(1, 2, 3));
-            let bolt = |x| Group {
-                name: "Bolt".into(),
-                transform: DAffine3::from_translation(DVec3::new(x, 0.0, 0.0)),
-                bodies: vec![body.clone()],
-                ..Group::default()
-            };
-            let transform = DAffine3::from_scale(DVec3::splat(2.0));
-            Ok(Group { name: "All".into(), transform, bodies: vec![], groups: vec![bolt(0.0), bolt(4.0)] })
-        }),
-        ..Options::default()
-    };
-    let folder = Folder::new("step");
-    let Ok(Contents::Scene(scene)) = read(&folder.write("a.STP", "ISO"), options) else { panic!() };
-    assert_eq!(scene.objects[0].parts[1].name, "Bolt");
-    assert!(size(&scene).abs_diff_eq(DVec3::new(10.0, 2.0, 2.0), 1e-9));
-    assert_eq!(scene.surfaces[1].looks.materials[0].color, Color::rgb(1, 2, 3));
-}
-
-#[test]
 fn unknown_files_are_refused() {
     let folder = Folder::new("unknown");
     for name in ["a.fbx", "a", "stl"] {
@@ -866,10 +842,49 @@ fn mangled_files_do_no_harm() {
 #[test]
 fn step_files_become_parts_of_one_object() {
     let data = include_bytes!("../../step/tests/data/utf8_part_names.step");
-    let options = Options { step: Some(rslicer_formats::read_step), ..Options::default() };
+    let options = Options::default();
     let scene = read_scene(data, Format::Step, "case.step", None, options).unwrap();
     let names: Vec<_> = scene.objects[0].parts.iter().map(|part| part.name.as_str()).collect();
     assert_eq!((scene.objects.len(), names), (1, vec!["pièce", "Gehäuse", "bracket"]));
     let error = read_scene(&data[..200], Format::Step, "case.step", None, options).unwrap_err();
     assert!(matches!(error, FormatError::Empty), "{error}");
+}
+
+#[test]
+fn lost_faces_of_step_files_are_told() {
+    let text = include_str!("../../step/tests/data/utf8_part_names.step");
+    let load = |text: &str, step| {
+        read_scene(text.as_bytes(), Format::Step, "case.step", None, Options { step, ..Options::default() })
+    };
+    assert!(load(text, StepOptions::default()).unwrap().problems.is_empty());
+    let split = load(text, StepOptions { split: true, ..StepOptions::default() }).unwrap();
+    assert!(split.objects[0].parts[0].name.ends_with("-SOLID-1"), "{}", split.objects[0].parts[0].name);
+    assert!(load(text, StepOptions { deflection: 0.0, ..StepOptions::default() }).is_err());
+
+    // Without the surface of its first face.
+    let damaged = text.replacen("= PLANE(", "= PLAIN(", 1);
+    assert_ne!(damaged, text);
+    let scene = load(&damaged, StepOptions::default()).unwrap();
+    let missing = scene.problems.iter().find(|p| p.kind == ProblemKind::Missing).unwrap();
+    assert!(!missing.part.is_empty() && missing.text.starts_with("1 shape is of a kind"), "{missing}");
+    assert_eq!(missing.details.len(), 1);
+}
+
+#[test]
+fn gaps_are_found_in_every_format() {
+    let mut cube = cube();
+    let mut data = Vec::new();
+    write_stl(&cube, &mut data).unwrap();
+    assert!(load(&data, Format::Stl).unwrap().problems.is_empty());
+    let (vertices, mut triangles) = cube.into_parts();
+    triangles.pop();
+    cube = Mesh::new(vertices, triangles).unwrap();
+    data.clear();
+    write_stl(&cube, &mut data).unwrap();
+    let mut scene = load(&data, Format::Stl).unwrap();
+    assert_eq!(scene.problems.iter().map(|p| p.kind).collect::<Vec<_>>(), [ProblemKind::Open]);
+    let closed = rslicer_model::edit::repair(&scene.objects[0], rslicer_mesh::Monitor::NONE).unwrap();
+    scene.objects[0] = closed.unwrap().0;
+    scene.find_gaps();
+    assert!(scene.problems.is_empty());
 }
