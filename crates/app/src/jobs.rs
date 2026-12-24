@@ -1,0 +1,230 @@
+//! Background work with progress and cancellation.
+
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::{Arc, Mutex};
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("Cancelled")]
+pub struct Cancelled;
+
+/// A job panicked. The rest of the application carries on.
+#[derive(Clone, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("{label} stopped because of an internal error")]
+pub struct Crashed {
+    pub label: String,
+}
+
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct Progress {
+    /// `None` while the end is not in sight.
+    pub fraction: Option<f32>,
+    pub text: String,
+}
+
+/// What a job uses to talk to the interface.
+#[derive(Clone)]
+pub struct JobCtx {
+    cancelled: Arc<AtomicBool>,
+    progress: Arc<Mutex<Progress>>,
+    wake: Arc<dyn Fn() + Send + Sync>,
+}
+
+impl JobCtx {
+    /// A context nobody watches, for tests and calls that are quick enough to wait for.
+    pub fn detached() -> Self {
+        Self { cancelled: Default::default(), progress: Default::default(), wake: Arc::new(|| {}) }
+    }
+
+    /// Call this often. Returns an error to pass on once the user has cancelled.
+    pub fn check(&self) -> Result<(), Cancelled> {
+        if self.cancelled.load(Ordering::Relaxed) { Err(Cancelled) } else { Ok(()) }
+    }
+
+    /// Reports how far the job is, 0 to 1.
+    pub fn progress(&self, fraction: f32, text: &str) {
+        let percent = |f: Option<f32>| f.map(|f| (f * 100.0) as i32);
+        let mut progress = lock(&self.progress);
+        // Waking the interface for changes nobody can see would keep it redrawing.
+        let visible = percent(progress.fraction) != percent(Some(fraction)) || progress.text != text;
+        progress.fraction = Some(fraction.clamp(0.0, 1.0));
+        if progress.text != text {
+            progress.text = text.to_owned();
+        }
+        drop(progress);
+        if visible {
+            (self.wake)();
+        }
+    }
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Jobs with the same key replace each other: starting one cancels its predecessor.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+pub enum JobKey {
+    Load,
+    Check,
+    Arrange,
+    Orient,
+    Slice(u32),
+    /// Never replaced.
+    Independent,
+}
+
+pub struct Job {
+    id: u64,
+    pub key: JobKey,
+    pub label: String,
+    ctx: JobCtx,
+}
+
+impl Job {
+    pub fn id(&self) -> u64 {
+        self.id
+    }
+
+    pub fn progress(&self) -> Progress {
+        lock(&self.ctx.progress).clone()
+    }
+}
+
+/// Runs jobs and hands their results of type `T` back to the thread that polls.
+pub struct Jobs<T> {
+    running: Vec<Job>,
+    next: u64,
+    sender: Sender<(u64, Option<T>)>,
+    receiver: Receiver<(u64, Option<T>)>,
+    wake: Arc<dyn Fn() + Send + Sync>,
+}
+
+impl<T: Send + 'static> Jobs<T> {
+    /// `wake` is called from workers when there is something to show.
+    pub fn new(wake: impl Fn() + Send + Sync + 'static) -> Self {
+        let (sender, receiver) = channel();
+        Self { running: Vec::new(), next: 0, sender, receiver, wake: Arc::new(wake) }
+    }
+
+    pub fn start(
+        &mut self,
+        key: JobKey,
+        label: impl Into<String>,
+        work: impl FnOnce(&JobCtx) -> T + Send + 'static,
+    ) {
+        if key != JobKey::Independent {
+            self.cancel(key);
+        }
+        let id = self.next;
+        self.next += 1;
+        let ctx =
+            JobCtx { cancelled: Default::default(), progress: Default::default(), wake: self.wake.clone() };
+        self.running.push(Job { id, key, label: label.into(), ctx: ctx.clone() });
+        let sender = self.sender.clone();
+        std::thread::spawn(move || {
+            let result = catch_unwind(AssertUnwindSafe(|| work(&ctx))).ok();
+            _ = sender.send((id, result));
+            (ctx.wake)();
+        });
+    }
+
+    /// Asks jobs to stop. Their results are discarded even if they finish first.
+    pub fn cancel(&mut self, key: JobKey) {
+        self.stop(|job| job.key == key);
+    }
+
+    pub fn stop(&mut self, which: impl Fn(&Job) -> bool) {
+        self.running.retain(|job| {
+            let stop = which(job);
+            if stop {
+                job.ctx.cancelled.store(true, Ordering::Relaxed);
+            }
+            !stop
+        });
+    }
+
+    /// Results of jobs that ended and were not cancelled, in the order they ended.
+    pub fn poll(&mut self) -> Vec<Result<T, Crashed>> {
+        let mut results = Vec::new();
+        while let Ok((id, result)) = self.receiver.try_recv() {
+            if let Some(at) = self.running.iter().position(|job| job.id == id) {
+                let job = self.running.remove(at);
+                results.push(result.ok_or(Crashed { label: job.label }));
+            }
+        }
+        results
+    }
+
+    pub fn running(&self) -> &[Job] {
+        &self.running
+    }
+
+    pub fn get(&self, key: JobKey) -> Option<&Job> {
+        self.running.iter().find(|job| job.key == key)
+    }
+}
+
+impl<T> Drop for Jobs<T> {
+    fn drop(&mut self) {
+        for job in &self.running {
+            job.ctx.cancelled.store(true, Ordering::Relaxed);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::*;
+
+    fn wait<T: Send + 'static>(jobs: &mut Jobs<T>) -> Vec<Result<T, Crashed>> {
+        for _ in 0..500 {
+            let results = jobs.poll();
+            if !results.is_empty() {
+                return results;
+            }
+            std::thread::sleep(Duration::from_millis(2));
+        }
+        panic!("no result");
+    }
+
+    #[test]
+    fn results_arrive_and_wake_the_interface() {
+        let woken = Arc::new(AtomicBool::new(false));
+        let mut jobs = Jobs::new({
+            let woken = woken.clone();
+            move || woken.store(true, Ordering::Relaxed)
+        });
+        jobs.start(JobKey::Independent, "Add", |ctx| {
+            ctx.progress(0.5, "Half");
+            2 + 2
+        });
+        assert_eq!(wait(&mut jobs), [Ok(4)]);
+        assert!(jobs.running().is_empty() && woken.load(Ordering::Relaxed));
+    }
+
+    #[test]
+    fn a_new_job_replaces_the_old_one_with_its_key() {
+        let mut jobs = Jobs::new(|| {});
+        jobs.start(JobKey::Slice(1), "First", |ctx| {
+            while ctx.check().is_ok() {
+                std::thread::yield_now();
+            }
+            1
+        });
+        jobs.start(JobKey::Slice(1), "Second", |_| 2);
+        assert_eq!(wait(&mut jobs), [Ok(2)]);
+        std::thread::sleep(Duration::from_millis(20));
+        assert!(jobs.poll().is_empty(), "a cancelled job must stay silent");
+    }
+
+    #[test]
+    fn a_panic_is_reported() {
+        let mut jobs: Jobs<()> = Jobs::new(|| {});
+        jobs.start(JobKey::Load, "Import", |_| panic!("on purpose"));
+        assert_eq!(wait(&mut jobs), [Err(Crashed { label: "Import".into() })]);
+    }
+}

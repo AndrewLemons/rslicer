@@ -4298,7 +4298,9 @@ dependencies = [
  "glam",
  "rslicer-clipper",
  "rslicer-primitives",
+ "rslicer-voronoi",
  "rustc-hash 2.1.5",
+ "tracing",
 ]
 
 [[package]]
