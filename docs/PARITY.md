@@ -56,6 +56,8 @@ How it scores:
   the latter needs 97%, because the border between two features may move without changing the print.
 - Rows beyond the table (line directions, jerk, layer commands) exist because coverage misses them: solid
   infill turned by 90 degrees still covers everything.
+- A feature that only one side has on a layer is ignored if it holds less than 0.1 mm³, about 1 mm of line: rounding makes
+  or drops such specks. The "Feature sets" row says how many were ignored. Their plastic still counts in the totals.
 - Seams, travel distance and other matters of taste only warn.
 - `unstable` in the manifest names rows that only warn for a case, because the reference does not repeat itself there or
   a rounding difference changes the outcome.

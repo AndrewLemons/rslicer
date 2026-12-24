@@ -11,6 +11,10 @@ use crate::raster::{Bitmap, Bounds, RESOLUTION};
 /// How many of the worst places each row lists.
 const WORST: usize = 5;
 
+/// A feature that only one side has on a layer counts from this volume in mm³. Less is a speck of a line, about 1 mm
+/// long, that rounding makes or drops.
+const SPECK: f64 = 0.1;
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Status {
@@ -163,6 +167,8 @@ impl Spread {
 #[derive(Default)]
 struct LayerScore {
     feature_mismatch: Vec<(f64, String)>,
+    /// Features that only one side has, but no more than a [`SPECK`].
+    specks: usize,
     groups: usize,
     bad_volume: Vec<(f64, String)>,
     volume: f64,
@@ -195,9 +201,10 @@ pub fn compare(reference: &Print, candidate: &Print) -> Report {
     let groups: usize = scores.iter().map(|s| s.groups).sum();
     let mismatched: Vec<_> =
         scores.iter_mut().flat_map(|s| std::mem::take(&mut s.feature_mismatch)).collect();
+    let specks: usize = scores.iter().map(|s| s.specks).sum();
     rows.push(row(
         "Feature sets",
-        format!("{} of {groups} missing or extra", mismatched.len()),
+        format!("{} of {groups} missing or extra, {specks} specks ignored", mismatched.len()),
         "0",
         check(mismatched.is_empty()),
         worst(mismatched),
@@ -411,8 +418,11 @@ fn compare_layer(index: usize, a: &Print, la: &Layer, b: &Print, lb: &Layer) -> 
         let off = (x.volume - y.volume).abs();
         let volume = x.volume.max(y.volume);
         score.volume += volume;
-        if off > (0.01 * x.volume).max(one_width) {
-            if x.volume == 0.0 || y.volume == 0.0 {
+        let one_sided = (x.volume == 0.0) != (y.volume == 0.0);
+        if one_sided && volume < SPECK {
+            score.specks += 1;
+        } else if one_sided || off > (0.01 * x.volume).max(one_width) {
+            if one_sided {
                 let what = if x.volume == 0.0 { "extra" } else { "missing" };
                 score.feature_mismatch.push((volume, format!("{}: {what}, {volume:.2} mm³", place())));
             }
@@ -664,6 +674,43 @@ mod tests {
         let thicker = compare(&reference, &print(0.0, 1800, 1.6));
         assert_eq!(status(&thicker, "Volume"), Status::Fail);
         assert_eq!(status(&thicker, "Filament"), Status::Fail);
+    }
+
+    /// Three layers with a wall, and a line of a feature with some volume on the first.
+    fn with_feature(name: &str, volume: f64) -> Print {
+        let mut print = print(0.0, 1800, 1.5);
+        let area = std::f64::consts::PI * 1.75 * 1.75 / 4.0;
+        let line = Print::parse(&format!(
+            "M83\n;LAYER_CHANGE\n;Z:0.2\n;HEIGHT:0.2\nG1 X0 Y9 F9000\n;TYPE:{name}\nG1 X1 Y9 E{} F1800\n",
+            volume / area
+        ));
+        let feature = u16::try_from(print.features.len()).unwrap();
+        print.features.push(name.into());
+        print.layers[0]
+            .extrusions
+            .extend(line.layers[0].extrusions.iter().map(|e| Extrusion { feature, ..*e }));
+        print
+    }
+
+    #[test]
+    fn only_specks_may_be_missing_or_extra() {
+        let plain = print(0.0, 1800, 1.5);
+        for (name, volume, expected) in [
+            ("Gap infill", 0.04, Status::Pass),
+            ("Gap infill", 0.2, Status::Fail),
+            ("Brim", 5.0, Status::Fail),
+            ("Skirt", 5.0, Status::Fail),
+        ] {
+            let more = with_feature(name, volume);
+            for (report, what) in [(compare(&more, &plain), "missing"), (compare(&plain, &more), "extra")] {
+                let row = report.row("Feature sets").unwrap();
+                assert_eq!(row.status, expected, "{name}: {row:?}");
+                let specks = usize::from(expected == Status::Pass);
+                assert!(row.value.ends_with(&format!(", {specks} specks ignored")), "{row:?}");
+                assert_eq!(row.worst.len(), 1 - specks, "{row:?}");
+                assert!(row.worst.iter().all(|w| w.contains(what)), "{row:?}");
+            }
+        }
     }
 
     #[test]
