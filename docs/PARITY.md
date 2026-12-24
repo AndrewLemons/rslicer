@@ -153,6 +153,8 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
 - **Pressure advance for RepRapFirmware** goes to the extruder that prints the filament.
 - **ColPic thumbnails** wider than 512 pixels are scaled down. The reference shears them.
 - **Preheating** starts with the first layer if a tool change follows sooner than the preheat time.
+- **Cooling idle nozzles** of Bambu printers with two nozzles (`enable_pre_heating`) is missing so far: they stay at printing
+  temperature, so they may ooze more.
 - **The plate** is the one that the profile of the printer names, or else the smooth PEI plate, also on the command line. The
   reference does so in its window only; its command line slices for a cool plate.
 - **Order of filaments** wastes the least over all layers together, for any number of filaments. The reference looks one layer
@@ -173,6 +175,15 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
   - A tower with blocks for several kinds of filament keeps its depth up to the top. Ribs always run along the diagonals
     of the lowest layer, so nothing hangs over where a tower gets less deep.
   - Without sparse layers, the brim is below the first layer with a change, on all printers.
+  - Without sparse layers, the nozzle goes down to the tower only if nothing in reach of the toolhead stands in its way.
+    Otherwise the tower gets all its layers, with a note. The reference refuses to slice. The nozzle is only below the print
+    when it is above the tower.
+  - A tower that overlaps an object, its support or the edge of the bed is an error that names the object. The command line, and the
+    app until the user has placed the tower, move it to the closest free place first. The reference only keeps it on the bed.
+  - Fewer changes on the busiest layer make a smaller tower: `p1s-ams-tower` has as many changes as the reference, but
+    never two on a layer, so its tower takes a third less on the first layer and overlaps by about half.
+  - `M220` only sets the speed back to 100% on Marlin, which can restore it. After priming there is no pause.
+  - The last filament is always rammed before it is pulled out, also above the end of a lower tower.
   - The size shown before slicing comes from the same planner as the tower, so it is exact if all filaments print on one
     layer in the order of the list. Usually it is larger than the tower turns out.
 - **Ends of sparse infill** are linked along the walls, the nearest first. In regular patterns many links are equally long, and
