@@ -8,6 +8,7 @@ use serde_json::{Map, Value as Json};
 use crate::dynamic::{DynamicConfig, Lookup};
 use crate::keys;
 use crate::load::{LoadReport, Loader};
+use crate::names::clean_name;
 use crate::option::OptionId;
 use crate::text;
 use crate::value::Value;
@@ -151,21 +152,23 @@ impl Metadata {
     /// Takes over a field if it is metadata.
     fn read(&mut self, key: &str, value: &Json) -> bool {
         let text = || value.as_str().unwrap_or_default().to_owned();
+        let name = || clean_name(value.as_str().unwrap_or_default());
+        let names = || strings(value).iter().map(|name| clean_name(name)).collect();
         match key.to_ascii_lowercase().as_str() {
-            "name" => self.name = text(),
-            "version" => self.version = text(),
-            "from" => self.from = text(),
-            "type" => self.kind = Some(text()),
-            "setting_id" => self.setting_id = Some(text()),
-            "filament_id" => self.filament_id = Some(text()),
+            "name" => self.name = name(),
+            "version" => self.version = name(),
+            "from" => self.from = name(),
+            "type" => self.kind = Some(name()),
+            "setting_id" => self.setting_id = Some(name()),
+            "filament_id" => self.filament_id = Some(name()),
             "description" => self.description = Some(text()),
             "url" => self.url = Some(text()),
             "instantiation" => {
                 self.instantiation =
                     Some(value.as_bool().unwrap_or_else(|| text().eq_ignore_ascii_case("true")));
             }
-            "include" => self.include = strings(value),
-            "renamed_from" => self.renamed_from = strings(value),
+            "include" => self.include = names(),
+            "renamed_from" => self.renamed_from = names(),
             "is_custom_defined" => {}
             _ => return false,
         }

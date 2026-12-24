@@ -5,6 +5,7 @@ use std::borrow::Cow;
 use crate::dynamic::{DynamicConfig, Lookup};
 use crate::enums::{SupportStyle, ThumbnailFormat};
 use crate::legacy::{Migrated, migrate, migrate_key};
+use crate::names::{clean_name, clean_value, is_clean};
 use crate::option::{Kind, OptionDef, OptionId};
 use crate::text::{self, NIL};
 use crate::thumbnails::{format_thumbnails, parse_thumbnails};
@@ -27,7 +28,7 @@ pub struct LoadReport {
     pub invalid: Vec<Problem>,
 }
 
-/// A setting and its text in the file.
+/// A setting and the beginning of its text in the file.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Problem {
     pub id: OptionId,
@@ -40,6 +41,7 @@ impl LoadReport {
     }
 
     fn unknown(&mut self, key: &str) {
+        let key = &*clean_name(key);
         if self.unknown.len() < MAX_UNKNOWN && !self.unknown.iter().any(|k| k == key) {
             self.unknown.push(key.to_owned());
         }
@@ -86,7 +88,7 @@ impl Loader {
                     Migrated::Current(_, text) => text.as_ref().into(),
                     Migrated::Dropped => item.as_ref().into(),
                 });
-                self.config.insert(id, Value::Strs(items.collect()));
+                self.insert(id, Value::Strs(items.collect()));
             }
             Some(def) if matches!(def.kind, Kind::Points) => self.add(key, &items.join("#")),
             _ => self.add(key, &items.join(",")),
@@ -106,17 +108,25 @@ impl Loader {
 
     fn store(&mut self, id: OptionId, value: Option<Value>, text: impl FnOnce() -> String) {
         if let Some(value) = value {
-            self.config.insert(id, value);
+            self.insert(id, value);
             return;
         }
-        let problem = Problem { id, text: text() };
-        match substitute(id, &problem.text) {
+        let text = text();
+        let value = substitute(id, &text);
+        // A message can do without the rest.
+        let problem = Problem { id, text: if is_clean(&text) { text } else { clean_name(&text) } };
+        match value {
             Some(value) => {
                 self.config.insert(id, value);
                 self.report.substituted.push(problem);
             }
             None => self.report.invalid.push(problem),
         }
+    }
+
+    fn insert(&mut self, id: OptionId, mut value: Value) {
+        clean_value(id, &mut value);
+        self.config.insert(id, value);
     }
 
     /// Remembers values that stood for two of today's options.
@@ -204,7 +214,7 @@ impl Loader {
             Err(error) => {
                 tracing::warn!(%error, "ignoring the thumbnails of a config");
                 self.config.remove(keys::THUMBNAILS);
-                self.report.invalid.push(Problem { id: keys::THUMBNAILS.id, text: list.to_string() });
+                self.report.invalid.push(Problem { id: keys::THUMBNAILS.id, text: clean_name(&list) });
             }
         }
     }

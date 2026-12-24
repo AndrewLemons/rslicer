@@ -56,6 +56,7 @@ pub mod files;
 pub mod legacy;
 mod load;
 pub mod mixed;
+pub mod names;
 pub mod normalize;
 mod option;
 pub mod queries;
