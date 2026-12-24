@@ -3,6 +3,7 @@
 use std::io::{self, Write};
 use std::sync::Arc;
 
+use rayon::prelude::*;
 use rslicer_config::enums::BedTemperatureFormula;
 use rslicer_config::{DynamicConfig, List, Lookup, PrintConfig, Step, TemplateCache, keys};
 use rslicer_gcode::emit::{Document, Emitter, LineWidths};
@@ -21,6 +22,7 @@ use rslicer_print::{
 };
 
 use crate::plate::{Plate, has_support};
+use crate::seams::find_seams;
 use crate::snapshot::{About, Snapshot};
 use crate::validate::bed_temperatures;
 
@@ -100,24 +102,31 @@ fn avoid(snapshot: &Snapshot, plate: &Plate) -> Vec<Avoid> {
 
 /// Everything that the order of moves depends on.
 pub(crate) fn sequence_input(
+    job: &Job,
     snapshot: &Snapshot,
     plate: &Plate,
     tools: Arc<ToolPlan>,
     objects: Vec<Finished>,
-) -> sequence::Input {
+) -> Result<sequence::Input, SliceError> {
     let labels = labels(snapshot, plate);
-    let objects = objects.into_iter().zip(&plate.objects).zip(labels).map(|((object, print), labels)| {
-        let copies = print.copies.iter().zip(labels);
-        let copies = copies.map(|(copy, label)| sequence::Copy { shift: copy.to_vector(), label });
-        sequence::Object {
-            context: object.context,
-            layers: object.layers,
-            copies: copies.collect(),
-            // TODO: placed by `rslicer-plan` once it has seams.
-            seams: None,
-        }
-    });
-    sequence::Input {
+    let seams: Vec<_> = objects
+        .par_iter()
+        .zip(&plate.objects)
+        .map(|(object, print)| find_seams(job, object, print).map(Arc::new))
+        .collect::<Result<_, _>>()?;
+    let objects = objects.into_iter().zip(&plate.objects).zip(labels).zip(seams).map(
+        |(((object, print), labels), seams)| {
+            let copies = print.copies.iter().zip(labels);
+            let copies = copies.map(|(copy, label)| sequence::Copy { shift: copy.to_vector(), label });
+            sequence::Object {
+                context: object.context,
+                layers: object.layers,
+                copies: copies.collect(),
+                seams: Some(seams),
+            }
+        },
+    );
+    Ok(sequence::Input {
         settings: plate.config.clone(),
         config: plate.print.clone(),
         tools: plate.tools.clone(),
@@ -129,7 +138,7 @@ pub(crate) fn sequence_input(
         custom_gcode: snapshot.custom_gcode.clone(),
         variables: variables(snapshot, plate),
         templates: TemplateCache::default(),
-    }
+    })
 }
 
 /// How the G-code calls each copy, by object.

@@ -4,6 +4,7 @@ mod plate;
 mod print;
 mod problem;
 mod regions;
+mod seams;
 mod session;
 pub mod slice;
 mod snapshot;

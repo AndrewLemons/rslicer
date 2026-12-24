@@ -356,7 +356,7 @@ impl Run {
         }
         let mut print = None;
         run(Step::Gcode, &mut |job| {
-            let input = sequence_input(snapshot, plate, tools.clone(), std::mem::take(&mut finished));
+            let input = sequence_input(job, snapshot, plate, tools.clone(), std::mem::take(&mut finished))?;
             print = Some(Arc::new(Print::new(job, snapshot, plate, input)?));
             Ok(())
         })?;
