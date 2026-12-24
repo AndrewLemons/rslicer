@@ -264,10 +264,12 @@ impl Stretch<'_> {
             for area in [whole.offset(1.3 * spacing), limits.offset(0.3 * spacing)] {
                 supports.extend(area.rings().map(|r| r.open_at(0)));
             }
+            supports.extend(anchors.iter().cloned());
             let mut angle = self
                 .angle_across_curve(candidate, &bridged, turning && !anchors.is_empty(), layer_below)
                 .unwrap_or_else(|| {
-                    bridging_angle(&bridged, if anchors.is_empty() { &supports } else { &anchors })
+                    let voters = if anchors.is_empty() { &supports } else { &anchors };
+                    bridging_angle(&bridged, voters, &supports, spacing)
                 });
             let shells = &self.object.region(candidate.region).shells;
             if shells.internal_bridge_angle > 0.0 {
@@ -278,7 +280,6 @@ impl Stretch<'_> {
                     own + if infill.align_infill_direction_to_model { self.rotation } else { 0.0 }
                 };
             }
-            supports.extend(anchors.iter().cloned());
             if !lightning.is_empty() && bridged.overlaps(&lightning) {
                 let near = bridged.offset(mm_to_units_f64(10.0));
                 supports = near.clip_paths(supports.iter().map(|l| &**l), Keep::Inside);

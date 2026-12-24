@@ -10,54 +10,157 @@ use rslicer_print::Flow;
 use crate::scan::{ByLine, Scan};
 use crate::trace::Tracer;
 
-/// The direction across the lines nearest to the outline of `area`, in radians within `PI/2..3*PI/2`.
-///
-/// Directions within 18 degrees count as the same.
-// Orca: PrintObject.cpp::bridge_over_infill, determine_bridging_angle
-pub(super) fn bridging_angle(area: &MultiPolygon, anchors: &[Polyline]) -> f64 {
-    let tree = SegmentTree::from_paths(anchors.iter().map(|l| &**l));
-    let segments: Vec<Segment> = anchors.iter().flat_map(|l| l.segments()).collect();
-    let step = mm_to_units_f64(2.0);
-    let mut votes: Vec<f64> = Vec::new();
-    for ring in area.rings() {
-        let mut since_last = 0.0;
-        for edge in ring.segments() {
-            let length = edge.a.distance(edge.b);
-            since_last += length;
-            if since_last <= step {
-                continue;
-            }
-            since_last = 0.0;
-            let count = (length / step).ceil();
-            votes.extend((0..count as u32).filter_map(|i| {
-                let nearest = tree.nearest(edge.a.lerp(edge.b, f64::from(i) / count))?;
-                let line = segments[nearest.segment];
-                Some((line.b - line.a).angle().rem_euclid(PI) + FRAC_PI_2)
-            }));
-        }
-    }
-    votes.sort_by(f64::total_cmp);
+/// Votes are counted in steps of one degree.
+const DEGREES: usize = 180;
+/// Lines this many degrees apart no longer vote for the same direction; the closer they are, the more they do.
+const ALIKE: isize = 36;
+/// How many mm of outline cast one vote.
+const VOTE: f64 = 2.0;
+/// A line that is this much farther away in mm than the nearest one has no vote. In between it has a part, so that a line
+/// does not win or lose a whole vote because a point moved by a micrometre.
+const NEARLY: f64 = 0.1;
+/// A direction with this share of the most votes may win. If points move by 1 µm, counting whole votes, as the reference
+/// does, changes this share by up to 0.3 in 95% of the bridges of our test prints, so a smaller lead means nothing.
+const CLOSE: f64 = 0.7;
+/// The sine of the angle up to which lines count as running along each other.
+const ALONG: f64 = 0.1;
+/// Spans up to this many times the shortest count as equal to it. Where infill crosses at right angles, two directions often
+/// have the same span but for rounding, and few pairs in our test prints differ by about as much as this.
+const SAME_SPAN: f64 = 1.05;
 
-    // The window with most votes wins. Angles wrap around, so the votes repeat half a turn further.
-    let window = 0.1 * PI;
-    let around: Vec<f64> =
-        [-PI, 0.0, PI].iter().flat_map(|turn| votes.iter().map(move |v| v + turn)).collect();
-    let mut best = (0, 0.0);
-    let (mut start, mut end, mut sum) = (0, 0, 0.0);
-    for &center in &votes {
-        while end < around.len() && around[end] <= center + window {
-            sum += around[end];
-            end += 1;
+/// The direction in which lines over `area` are held best, in radians within `PI/2..3*PI/2`.
+///
+/// That is across the `lines` nearest to the outline of `area`. If those run in several directions and none has a clear
+/// majority, it is the one where lines hang free for the shortest way between `supports`, looked at every `step`.
+// Orca: PrintObject.cpp::bridge_over_infill, determine_bridging_angle
+pub(super) fn bridging_angle(
+    area: &MultiPolygon,
+    lines: &[Polyline],
+    supports: &[Polyline],
+    step: f64,
+) -> f64 {
+    let mut angles = directions(area, lines);
+    if angles.len() > 1 {
+        let spans: Vec<f64> = angles.iter().map(|&angle| mean_span(area, supports, angle, step)).collect();
+        let limit = spans.iter().fold(f64::INFINITY, |a, &b| a.min(b)) * SAME_SPAN;
+        let mut spans = spans.into_iter();
+        angles.retain(|_| spans.next().is_some_and(|span| span <= limit));
+    }
+    // Any fixed order will do. This one begins where infill rarely runs, so rounding does not send the first to the end.
+    let order = |angle: &f64| (angle + 7_f64.to_radians()).rem_euclid(PI);
+    let angle = angles.into_iter().min_by(|a, b| order(a).total_cmp(&order(b)));
+    angle.map_or(0.0, |angle| (angle - FRAC_PI_2).rem_euclid(PI) + FRAC_PI_2)
+}
+
+/// The directions across the lines nearest to the outline of `area` that have the most votes, or nearly as many.
+///
+/// Every bit of the outline counts by its length, so it does not matter where the outline begins.
+fn directions(area: &MultiPolygon, lines: &[Polyline]) -> Vec<f64> {
+    let tree = SegmentTree::from_paths(lines.iter().map(|l| &**l));
+    let across = |s: Segment| ((s.b - s.a).angle() + FRAC_PI_2).rem_euclid(PI).to_degrees();
+    let across: Vec<f64> = lines.iter().flat_map(|l| l.segments()).map(across).collect();
+    // The votes for each degree, and the sum of their distances from it.
+    let mut votes = [(0.0, 0.0); DEGREES];
+    let mut vote = |angle: f64, weight: f64| {
+        for (degree, share) in [(angle.floor(), 1.0 - angle.fract()), (angle.floor() + 1.0, angle.fract())] {
+            let (count, offsets) = &mut votes[degree as usize % DEGREES];
+            *count += weight * share;
+            *offsets += weight * share * (angle - degree);
         }
-        while around[start] < center - window {
-            sum -= around[start];
-            start += 1;
-        }
-        if end - start > best.0 {
-            best = (end - start, sum / (end - start) as f64);
+    };
+    let (step, nearly) = (mm_to_units_f64(VOTE), mm_to_units_f64(NEARLY));
+    for edge in area.rings().flat_map(|r| r.segments()) {
+        let length = edge.a.distance(edge.b);
+        let count = (length / step).ceil();
+        for i in 0..count as u32 {
+            let p = edge.a.lerp(edge.b, (f64::from(i) + 0.5) / count);
+            let Some(first) = tree.nearest(p) else { return Vec::new() };
+            let angle = across[first.segment];
+            let differs = |other: usize| turn(across[other], angle) > ALIKE as f64 / 2.0;
+            let second = tree.nearest_where(p, first.distance + nearly, differs);
+            let share = second.map_or(0.0, |s| (1.0 - (s.distance - first.distance) / nearly) / 2.0);
+            vote(angle, (1.0 - share) * length / count);
+            if let Some(second) = second {
+                vote(across[second.segment], share * length / count);
+            }
         }
     }
-    best.1
+
+    let nearby = |degree: usize, reach: isize| {
+        (1 - reach..reach).map(move |d| {
+            let (count, offsets) = votes[(degree as isize + d).rem_euclid(DEGREES as isize) as usize];
+            let share = 1.0 - d.abs() as f64 / reach as f64;
+            (share * count, share * (count * d as f64 + offsets))
+        })
+    };
+    let around: Vec<f64> = (0..DEGREES).map(|i| nearby(i, ALIKE).map(|(count, _)| count).sum()).collect();
+    let most = around.iter().copied().fold(0.0, f64::max);
+    let is_peak = |&i: &usize| {
+        let [before, own, after] = [i + DEGREES - 1, i, i + 1].map(|i| around[i % DEGREES]);
+        own > before && own >= after && own >= CLOSE * most
+    };
+    // Only votes for much the same direction decide on its exact angle.
+    let mean = |degree: usize| {
+        let (count, sum) = nearby(degree, ALIKE / 2).fold((0.0, 0.0), |a, b| (a.0 + b.0, a.1 + b.1));
+        if count > 0.0 { degree as f64 + sum / count } else { degree as f64 }
+    };
+    (0..DEGREES).filter(is_peak).map(|i| mean(i).to_radians()).collect()
+}
+
+/// The angle between two directions within half a turn, in degrees.
+fn turn(a: f64, b: f64) -> f64 {
+    let turn = (a - b).abs();
+    turn.min(DEGREES as f64 - turn)
+}
+
+/// How long the free piece is that a bit of line belongs to, on average over all bits, if lines run over `area` along
+/// `angle` and rest on `supports`.
+fn mean_span(area: &MultiPolygon, supports: &[Polyline], angle: f64, step: f64) -> f64 {
+    // Whether a line crosses one that runs along it is a matter of rounding.
+    let crosses = |s: &Segment| ((s.b - s.a).angle() - angle).sin().abs() > ALONG;
+    let supports = supports.iter().flat_map(|l| l.segments()).filter(crosses);
+    let (scan, area, supports) = upright_crossings(area, supports, angle, step);
+    let (mut length, mut squares) = (0.0, 0.0);
+    for i in 0..scan.count {
+        let supports = supports.of(i);
+        for pair in area.of(i).as_chunks::<2>().0 {
+            let (low, high) = (pair[0].0, pair[1].0);
+            length += high - low;
+            let mut from = low;
+            let mut next = supports.partition_point(|&(y, _)| y <= low);
+            while from < high {
+                // Pieces go on beyond the area, up to where the bridge will be stretched.
+                let start = next.checked_sub(1).map_or(low, |i| supports[i].0);
+                let end = supports.get(next).map_or(high, |s| s.0);
+                let to = end.min(high);
+                squares += (to - from) * (end - start);
+                (from, next) = (to, next + 1);
+            }
+        }
+    }
+    if length > 0.0 { squares / length } else { 0.0 }
+}
+
+/// Turns everything so that `angle` points up, and finds where upright lines, `step` apart, cross the outline of `area`
+/// and the `anchors`.
+fn upright_crossings(
+    area: &MultiPolygon,
+    anchors: impl Iterator<Item = Segment>,
+    angle: f64,
+    step: f64,
+) -> (Scan, ByLine, ByLine) {
+    let upright = Rotation::new(FRAC_PI_2 - angle);
+    let mut area = area.clone();
+    area.points_mut().rotate(upright);
+    let bounds = area.bounds();
+    let step = step.round().max(1.0) as i64;
+    let count = (bounds.size().x + step - 1).div_euclid(step).max(1) as usize;
+    let scan = Scan { start: i64::from(bounds.min.x) + step / 2, step, count };
+    let (mut area_crossings, mut anchor_crossings) = (ByLine::default(), ByLine::default());
+    area_crossings.sort_segments(scan, area.rings().flat_map(|r| r.segments()));
+    anchor_crossings
+        .sort_segments(scan, anchors.map(|s| Segment { a: s.a.rotated(upright), b: s.b.rotated(upright) }));
+    (scan, area_crossings, anchor_crossings)
 }
 
 /// Extends `area` along `angle` to the next anchor on both sides, and a line's width further, in strips `step` wide.
@@ -75,25 +178,14 @@ pub(super) fn stretch_to_anchors(
     if area.is_empty() {
         return MultiPolygon::new();
     }
-    let upright = Rotation::new(FRAC_PI_2 - angle);
-    let mut area = area.clone();
-    area.points_mut().rotate(upright);
-    let bounds = area.bounds();
-    let step = step.round().max(1.0) as i64;
-    let count = (bounds.size().x + step - 1).div_euclid(step).max(1) as usize;
-    let scan = Scan { start: i64::from(bounds.min.x) + step / 2, step, count };
-
-    let (mut area_crossings, mut anchor_crossings) = (ByLine::default(), ByLine::default());
-    area_crossings.sort_segments(scan, area.rings().flat_map(|r| r.segments()));
-    let turned = anchors.iter().flat_map(|l| l.segments());
-    anchor_crossings
-        .sort_segments(scan, turned.map(|s| Segment { a: s.a.rotated(upright), b: s.b.rotated(upright) }));
+    let (scan, area_crossings, anchor_crossings) =
+        upright_crossings(area, anchors.iter().flat_map(|l| l.segments()), angle, step);
 
     let width = mm_to_units_f64(flow.width());
     let contact = if keep_contact { width + 10.0 } else { 0.0 };
-    let mut tracer = Tracer::new(step, 6.0 * mm_to_units_f64(flow.spacing()));
+    let mut tracer = Tracer::new(scan.step, 6.0 * mm_to_units_f64(flow.spacing()));
     let mut sections: Vec<[f64; 2]> = Vec::new();
-    for i in 0..count {
+    for i in 0..scan.count {
         let anchors = anchor_crossings.of(i);
         sections.clear();
         for pair in area_crossings.of(i).as_chunks::<2>().0 {
@@ -115,10 +207,10 @@ pub(super) fn stretch_to_anchors(
                 sections.pop();
             }
         }
-        tracer.advance(scan.start + i as i64 * step, &sections);
+        tracer.advance(scan.x(i), &sections);
     }
     let mut out = tracer.finish().snug();
-    out.points_mut().rotate(upright.inverse());
+    out.points_mut().rotate(Rotation::new(angle - FRAC_PI_2));
     out
 }
 
@@ -144,7 +236,7 @@ mod tests {
     #[test]
     fn bridges_run_across_the_lines_below() {
         let area = rect(-7.0, -3.0, 6.0, 9.0);
-        let angle = bridging_angle(&area, &lines());
+        let angle = bridging_angle(&area, &lines(), &lines(), mm_to_units_f64(0.4));
         assert!((angle - PI).abs() < 1e-9, "{angle}");
         // Lines just left and right of the direction of the x axis are close to each other.
         let slightly: Vec<Polyline> = (-20..=20)
@@ -153,8 +245,68 @@ mod tests {
                 vec![mm(-50.0, y - tilt), mm(50.0, y + tilt)].into()
             })
             .collect();
-        let angle = bridging_angle(&area, &slightly).rem_euclid(PI);
+        let angle = bridging_angle(&area, &slightly, &slightly, mm_to_units_f64(0.4)).rem_euclid(PI);
         assert!((angle - FRAC_PI_2).abs() < 0.02, "{angle}");
+    }
+
+    /// Lines in two directions, the given numbers of mm apart, turned by 45 degrees.
+    fn grid(spacings: [f64; 2]) -> Vec<Polyline> {
+        let turned = |x: f64, y: f64| mm((x - y) * 0.5_f64.sqrt(), (x + y) * 0.5_f64.sqrt());
+        let lines = |d: f64| (-20..=20).map(move |i| f64::from(i) * d);
+        lines(spacings[0])
+            .map(|x| vec![turned(x, -60.0), turned(x, 60.0)].into())
+            .chain(lines(spacings[1]).map(|y| vec![turned(-60.0, y), turned(60.0, y)].into()))
+            .collect()
+    }
+
+    fn degrees(area: &MultiPolygon, lines: &[Polyline]) -> f64 {
+        bridging_angle(area, lines, lines, mm_to_units_f64(0.4)).rem_euclid(PI).to_degrees()
+    }
+
+    #[test]
+    fn close_votes_go_to_the_shorter_span() {
+        let area = rect(-14.0, -11.0, 17.0, 13.0);
+        assert!(directions(&area, &grid([5.0, 4.0])).len() == 2);
+        // Lines that run up to the right cross those that are apart in that direction.
+        assert!((degrees(&area, &grid([5.0, 4.0])) - 135.0).abs() < 0.1);
+        assert!((degrees(&area, &grid([4.0, 5.0])) - 45.0).abs() < 0.1);
+        // A clear majority wins without a look at the spans.
+        assert!(directions(&area, &grid([5.0, 1.0])).len() == 1);
+    }
+
+    /// The reference counts from the first corner and skips the last edge, and a line takes a vote as a whole.
+    #[test]
+    fn rounding_does_not_turn_bridges() {
+        let mut random = crate::random::Random::new(1);
+        for (area, spacings) in [
+            (rect(-10.0, -10.0, 10.0, 10.0), [5.0, 5.0]),
+            (rect(-14.0, -11.0, 17.0, 13.0), [5.0, 5.0]),
+            (rect(-14.0, -11.0, 17.0, 13.0), [4.6, 5.0]),
+            (rect(0.0, 0.0, 9.0, 31.0), [3.0, 3.0]),
+        ] {
+            let lines = grid(spacings);
+            let expected = degrees(&area, &lines);
+            let corners: Vec<Point> = area.rings().next().unwrap().to_vec();
+            for first in 0..corners.len() {
+                let mut corners = corners.clone();
+                corners.rotate_left(first);
+                // A corner in the middle of an edge changes nothing either.
+                let middle = corners[0].lerp(corners[1], 0.3);
+                corners.insert(1, middle);
+                assert!((degrees(&Polygon::new(corners).merged(), &lines) - expected).abs() < 0.1);
+            }
+            for _ in 0..50 {
+                let mut nudge = |p: &mut Point| {
+                    let mut shift = || mm_to_units_f64(0.005 * (2.0 * f64::from(random.unit()) - 1.0)) as i32;
+                    (p.x, p.y) = (p.x + shift(), p.y + shift());
+                };
+                let (mut area, mut lines) = (area.clone(), lines.clone());
+                area.points_mut().iter_mut().for_each(&mut nudge);
+                lines.iter_mut().flat_map(|l| l.as_mut()).for_each(&mut nudge);
+                let angle = degrees(&area, &lines);
+                assert!((angle - expected).abs() < 0.5, "{angle} instead of {expected}");
+            }
+        }
     }
 
     #[test]

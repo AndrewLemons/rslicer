@@ -251,11 +251,14 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
   coverage is 99.5% or more for all patterns but lightning. Such a layer can hold up to 4% more or less infill.
   The reference's own function gives 1 to 5 paths for the same lines, depending on the order they come in. Ours tries more
   orders and keeps the one with the fewest paths, so there are 2% fewer than in the reference.
-- **Direction of bridges over infill** follows the lines below. Over a grid or cross hatch, both directions often have about the same
-  number of anchors, and one more or less decides. A bridge that turns ends elsewhere, so the bridges on the next layers
-  move too (`p1s-benchy`, layers 187 to 195; `p1s-petg`, layer 27). The reference's own `determine_bridging_angle` turns by 90
-  degrees in most of these cases if points move by 1 to 10 µm, or if the outline merely starts at another corner, because it
-  skips the closing edge.
+- **Direction of bridges over infill** follows the lines below that are nearest to the edge of the bridge. Over a grid or
+  cross hatch, two directions often have about the same number of votes. The reference's `determine_bridging_angle` then
+  turns the bridge if points move by 1 µm, or if the outline merely starts at another corner, as it skips the last edge and
+  a line takes a vote as a whole. Ours counts by length and shares votes between lines that are nearly as close. If another
+  direction has at least 70% of the most votes, the one wins in which the lines hang free for the shorter way. Moving the
+  points of 282 bridges of our test prints by up to 1, 5 and 20 µm turns 7, 19 and 42 of them, and 34, 47 and 69 with the
+  rule of the reference. Of several directions with the same span (5%), it is always the same one. A bridge that turns ends
+  elsewhere, so those on the next layers move too.
 - **Limits on areas** are sharp. In `idler-rrf` and `idler-repetier`, layer 127, sparse infill of 15.1 mm² stays in the reference. Ours
   is a bit smaller there, so it falls below the limit of 15 mm² and becomes solid, and the bridge lies on that layer instead of the next.
   In the `seam-*` cases, layer 37, one leg of the model is solid in ours and sparse in the reference, whose other leg, its
