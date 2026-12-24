@@ -20,9 +20,12 @@ pub fn walls(job: &Job, object: &ObjectContext, islands: &Layered<IslandLayer>, 
     -> Result<(Layered<Toolpaths>, Layered<WallAreas>, Layered<Hazards>), SliceError>;
 
 // fill: decides what each area becomes, then fills it
-pub fn shells(job: &Job, object: &ObjectContext, outlines: &Layered<RegionAreas>, areas: &Layered<WallAreas>)
-    -> Result<(Layered<Surfaces>, Layered<Surfaces>), SliceError>;
-pub fn infill(job: &Job, object: &ObjectContext, islands: &Layered<IslandLayer>, fill: &Layered<Surfaces>, ..)
+pub fn shells(job: &Job, object: &ObjectContext, islands: &Layered<IslandLayer>, outlines: &Layered<RegionAreas>,
+    areas: &Layered<WallAreas>, model: &Model) -> Result<Shells, SliceError>;
+pub fn infill(job: &Job, object: &ObjectContext, islands: &Layered<IslandLayer>, exposed: &Layered<Surfaces>,
+    fill: &Layered<Surfaces>, areas: &Layered<WallAreas>, guides: &Guides, model: &Model)
+    -> Result<Layered<Toolpaths>, SliceError>;
+pub fn contour(job: &Job, step: Step, object: &ObjectContext, paths: &Layered<Toolpaths>, mesh: Mesh)
     -> Result<Layered<Toolpaths>, SliceError>;
 
 // support, whose layers have heights of their own

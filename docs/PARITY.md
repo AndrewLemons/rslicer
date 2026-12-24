@@ -175,6 +175,23 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
   - Without sparse layers, the brim is below the first layer with a change, on all printers.
   - The size shown before slicing comes from the same planner as the tower, so it is exact if all filaments print on one
     layer in the order of the list. Usually it is larger than the tower turns out.
+- **Ends of sparse infill** are linked along the walls, the nearest first. In regular patterns many links are equally long, and
+  rounding below 1 nm decides which come first; each choice moves all that follow. So on some layers our links run between
+  the other pairs of lines, often as a mirror image. The lines themselves are the same: away from the walls (0.6 mm),
+  coverage is 99.5% or more for all patterns but lightning. Such a layer can hold up to 4% more or less infill.
+- **Direction of bridges over infill** follows the lines below. Over a grid or cross hatch, both directions often have about the same
+  number of anchors, and one more or less decides. A bridge that turns ends elsewhere, so the bridges on the next layers
+  move too (`p1s-benchy`, layers 187 to 195; `p1s-petg`, layer 27).
+- **Limits on areas** are sharp. In `idler-rrf` and `idler-repetier`, layer 127, sparse infill of 15.1 mm² stays in the reference. Ours
+  is a bit smaller there, so it falls below the limit of 15 mm² and becomes solid, and the bridge lies on that layer instead of the next.
+- **Lightning infill**:
+  - Trees begin at places in a seeded random order. The order in the reference depends on how its library sorts, since
+    its comparison contradicts itself. Both hold up the same areas, but no branch is in the same place.
+    The amount varies by about 10% either way with the order alone.
+  - Branches are cut where they cross the wall. The reference passes end points where a function takes directions, and
+    cuts some branches at random places.
+- **Expanded surfaces**, such as tops and bridges, have finer arcs, so small ones are 1% to 2% larger.
+- **Contouring in Z** measures heights from the object, not from the raft below it.
 - **Support** reads only what slicing made, so no setting of walls or infill computes it anew, unless it reads that setting.
   Where the reference reads infill and bridges, ours finds them again from the outlines. Infill held at one end is not a bridge.
 - **Overhangs** are looked for in the same way whatever the size of the model. The reference stops looking for sharp tails and
