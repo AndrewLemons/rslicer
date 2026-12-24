@@ -11,6 +11,7 @@
 
 mod commands;
 mod layer;
+mod number;
 mod progress;
 
 use std::fmt::Write as _;
@@ -27,6 +28,7 @@ use crate::variables::FileStatistics;
 use crate::{Cmd, Dialect, Estimate, Layer, LayerTimes, Mark, ObjectLabel, Section, Statistics};
 use commands::Commands;
 use layer::{Before, Labels};
+use number::Numbered;
 use progress::{Clock, Progress};
 
 /// Line widths of one part of the settings, in mm, for the notes at the start of a file.
@@ -175,9 +177,10 @@ impl<'a> Emitter<'a> {
 
     /// Writes the file. Layers are formatted in parallel, some at a time, so little text is in memory at once.
     pub fn write(&self, out: &mut impl Write) -> io::Result<()> {
+        let mut out = Numbered::new(out, self.document.config.output.gcode_add_line_number);
         let mut text = String::new();
         self.head(&mut text)?;
-        out.write_all(text.as_bytes())?;
+        out.write(&text)?;
         let batch = rayon::current_num_threads() * 4;
         let mut texts = vec![String::new(); batch];
         let indices: Vec<usize> = (0..self.document.layers.len()).collect();
@@ -187,12 +190,12 @@ impl<'a> Emitter<'a> {
                 self.layer(i, text, None);
             });
             for text in &texts[..indices.len()] {
-                out.write_all(text.as_bytes())?;
+                out.write(text)?;
             }
         }
         text.clear();
         self.tail(&mut text)?;
-        out.write_all(text.as_bytes())?;
+        out.write(&text)?;
         out.flush()
     }
 

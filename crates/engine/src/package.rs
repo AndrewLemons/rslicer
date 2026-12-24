@@ -348,11 +348,13 @@ impl Print {
         use rslicer_gcode::Warning as W;
         let warning =
             |message: &str, level, code: &str| Warning { message: message.into(), level, code: code.into() };
-        let own = self.statistics.warnings.iter().map(|w| match w {
-            W::BedTooHot { .. } => warning("bed_temperature_too_high_than_filament", 3, "1000C001"),
+        let own = self.statistics.warnings.iter().filter_map(|w| match w {
+            W::BedTooHot { .. } => Some(warning("bed_temperature_too_high_than_filament", 3, "1000C001")),
             W::NozzleTooSoft { .. } => {
-                warning("the_actual_nozzle_hrc_smaller_than_the_required_nozzle_hrc", 3, "1000C002")
+                Some(warning("the_actual_nozzle_hrc_smaller_than_the_required_nozzle_hrc", 3, "1000C002"))
             }
+            // Printers have no code for it.
+            W::TooHeavy { .. } => None,
         });
         let mut warnings: Vec<Warning> = own.collect();
         // The head stays over the print for pictures, and the walls suffer.

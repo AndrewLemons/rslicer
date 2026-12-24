@@ -1,6 +1,7 @@
 //! What a print takes: time and filament by layer, feature, filament and object.
 
 use std::f64::consts::FRAC_PI_4;
+use std::fmt;
 
 use rslicer_config::PrintConfig;
 use rslicer_config::enums::{NozzleType, WipeTowerType};
@@ -92,12 +93,34 @@ impl FilamentUse {
 }
 
 /// Something about the finished G-code that the user should know.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub enum Warning {
     /// The bed is hot enough to soften these filaments, which may clog the extruder.
     BedTooHot { filaments: Vec<u16> },
     /// These filaments wear out the nozzle they are printed with.
     NozzleTooSoft { filaments: Vec<u16> },
+    /// The bed cannot carry the print. In g.
+    TooHeavy { weight: f64, limit: f64 },
+}
+
+impl fmt::Display for Warning {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let list = |filaments: &[u16]| {
+            let numbers: Vec<String> = filaments.iter().map(|i| (i + 1).to_string()).collect();
+            format!("filament {}", numbers.join(", "))
+        };
+        match self {
+            Self::BedTooHot { filaments } => {
+                write!(f, "the bed is hot enough to soften {}, which may clog the nozzle", list(filaments))
+            }
+            Self::NozzleTooSoft { filaments } => {
+                write!(f, "{} wears out the nozzle, which is not hard enough", list(filaments))
+            }
+            Self::TooHeavy { weight, limit } => {
+                write!(f, "the print weighs {weight:.0} g, but the bed carries {limit:.0} g at most")
+            }
+        }
+    }
 }
 
 /// Totals of a print, collected layer by layer.
@@ -225,6 +248,8 @@ pub struct Counter {
     /// Rockwell hardness of each filament's nozzle, and what the filament needs.
     hardness: Vec<(i32, i32)>,
     color: (f64, f64),
+    /// What the bed can carry in g, or 0 if not known.
+    max_weight: f64,
 }
 
 /// Printers with one nozzle for many filaments ram, cool and stamp the filament on the prime tower. Those moves count
@@ -302,6 +327,7 @@ impl Counter {
                 .collect(),
             extruders,
             color: (0.0, 0.0),
+            max_weight: config.limits.machine_max_printed_mass,
         }
     }
 
@@ -454,6 +480,12 @@ impl Counter {
         }
         if !soft.is_empty() {
             self.out.warnings.push(Warning::NozzleTooSoft { filaments: soft });
+        }
+        // What is flushed does not stay on the bed.
+        // Orca: GCode.cpp::GCode::do_export
+        let weight: f64 = self.out.filaments.iter().map(|f| f.weight(f.total() - f.flush)).sum();
+        if self.max_weight > 0.0 && weight > self.max_weight {
+            self.out.warnings.push(Warning::TooHeavy { weight, limit: self.max_weight });
         }
         self.out
     }

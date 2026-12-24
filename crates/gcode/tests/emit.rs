@@ -411,6 +411,25 @@ fn raw_text_changes_the_state() {
     assert!(written.contains("G1 F1200\nG1 X60 Y5 E11\n"), "{written}");
 }
 
+/// Comments stay as they are, so that the file can still be read.
+#[test]
+fn commands_can_be_numbered() {
+    let layers = [layer(&[
+        Cmd::Fan(Fan::Part, 100.0),
+        Cmd::Move { kind: MoveKind::Travel, to: at(1.0, 2.0), dz: 0, e: 0.0 },
+    ])];
+    let plain = file(&[], &layers, &[]);
+    let numbered = file(&[("gcode_add_line_number", "1")], &layers, &[]);
+    let commands = |text: &str| -> Vec<String> {
+        text.lines().filter(|l| !l.is_empty() && !l.starts_with(';')).map(String::from).collect()
+    };
+    let expected: Vec<String> =
+        commands(&plain).iter().enumerate().map(|(i, line)| format!("N{} {line}", i + 1)).collect();
+    assert!(expected.len() >= 2);
+    assert_eq!(commands(&numbered), expected);
+    assert!(numbered.contains("\n; gcode_add_line_number = 1\n"));
+}
+
 #[test]
 fn reserved_tags_depend_on_the_printer() {
     let tags = |model, text| {

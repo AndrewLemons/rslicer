@@ -206,6 +206,12 @@ fn problems(job: &SliceRequest, slicing: &Slicing, objects: &[ObjectId]) -> Vec<
                 format!("{} wears out the nozzle. Use one of hardened steel.", filaments(slots)),
                 Some("nozzle_type"),
             ),
+            rslicer_gcode::Warning::TooHeavy { weight, limit } => (
+                format!(
+                    "The print weighs {weight:.0} g, but the bed carries {limit:.0} g at most. Print fewer objects at once."
+                ),
+                None,
+            ),
         };
         problems.push(Problem { setting, ..plain(Severity::Warning, text) });
     }

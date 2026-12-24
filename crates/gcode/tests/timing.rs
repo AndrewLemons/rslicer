@@ -8,7 +8,7 @@ use std::fmt::Write;
 
 use common::{config, estimate, time};
 use rslicer_config::PrintConfig;
-use rslicer_gcode::{Cmd, Counter, State};
+use rslicer_gcode::{Cmd, Counter, State, Warning};
 
 const ACCELERATION: f64 = 1000.0;
 const CRUISE_RATIO: f64 = 0.5;
@@ -321,6 +321,34 @@ fn hidden_commands_count_with_any_indent() {
     assert_near(flat.0, PI * 0.875 * 0.875 * 4.0, 1e-4);
     assert_eq!(run("  "), flat);
     assert_eq!(run("\t"), flat);
+}
+
+/// Beds that move fast carry little. What is flushed drops off.
+#[test]
+fn warns_of_prints_that_are_too_heavy() {
+    let print = "G90\nM83\nG1 X10 Y10 Z0.2 F3000\nG1 X20 E100\n";
+    let grams = PI * 0.875 * 0.875 * 100.0 * 1.25e-3;
+    let warnings = |limit: f64, text: &str| {
+        let limit = limit.to_string();
+        let config = config(&[
+            ("printer_model", "Bambu Lab A2L"),
+            ("filament_density", "1.25"),
+            ("machine_max_printed_mass", &limit),
+        ]);
+        let (layers, times, _) = estimate(&config, text);
+        let mut counter = Counter::new(&config);
+        layers.iter().zip(&times).for_each(|(layer, times)| counter.add(layer, times));
+        counter.finish().warnings
+    };
+    let [Warning::TooHeavy { weight, limit }] = warnings(grams * 0.9, print)[..] else {
+        panic!("no warning");
+    };
+    assert_near(weight, grams, 1e-3);
+    assert_near(limit, grams * 0.9, 1e-9);
+    assert_eq!(warnings(grams * 1.1, print), []);
+    assert_eq!(warnings(0.0, print), []);
+    let flushed = format!("{print}; FEATURE: Custom\n; VFLUSH_START\n;VG1 E100 F200\n; VFLUSH_END\n");
+    assert_eq!(warnings(grams * 1.1, &flushed), []);
 }
 
 // test_gcodeprocessor.cpp: "Loaded manual tool change comments switch subsequent moves when enabled"
