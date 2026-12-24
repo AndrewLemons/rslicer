@@ -11,6 +11,8 @@ const SLACK: f64 = EPSILON as f64;
 const NONE: u32 = u32::MAX;
 const BACK: usize = 0;
 const FORWARD: usize = 1;
+/// From how many places along a ring to try the order of links.
+const STARTS: u32 = 4;
 
 /// How to connect lines. Lengths in units.
 #[derive(Clone, Copy, Debug)]
@@ -286,23 +288,31 @@ impl<'a> Connector<'a> {
             .collect();
         arcs.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
 
-        // Distances often are about the same. Then going around the boundary in order can join more.
+        // Distances often are about the same. Then going around the boundary in order can join more, and where to start
+        // matters too.
         let mut most = self.count_joins(&arcs);
         let bucket = |length: f64| (length / (0.5 * self.links.spacing)).round() as i64;
-        for backwards in [false, true] {
-            let mut ordered = arcs.clone();
-            ordered.sort_by(|a, b| {
-                let (x, y) = (&self.ends[a.1 as usize], &self.ends[b.1 as usize]);
-                let along = x.at.total_cmp(&y.at);
-                bucket(a.0)
-                    .cmp(&bucket(b.0))
-                    .then(x.ring.cmp(&y.ring))
-                    .then(if backwards { along.reverse() } else { along })
-                    .then(a.1.cmp(&b.1))
-            });
-            let count = self.count_joins(&ordered);
-            if count > most {
-                (most, arcs) = (count, ordered);
+        for start in 0..STARTS {
+            let from_start = |end: &End| {
+                let ring = end.ring as usize;
+                let length = self.along[self.starts[ring] as usize + self.rings[ring].len()];
+                (end.at - length * f64::from(start) / f64::from(STARTS)).rem_euclid(length)
+            };
+            for backwards in [false, true] {
+                let mut ordered = arcs.clone();
+                ordered.sort_by(|a, b| {
+                    let (x, y) = (&self.ends[a.1 as usize], &self.ends[b.1 as usize]);
+                    let along = from_start(x).total_cmp(&from_start(y));
+                    bucket(a.0)
+                        .cmp(&bucket(b.0))
+                        .then(x.ring.cmp(&y.ring))
+                        .then(if backwards { along.reverse() } else { along })
+                        .then(a.1.cmp(&b.1))
+                });
+                let count = self.count_joins(&ordered);
+                if count > most {
+                    (most, arcs) = (count, ordered);
+                }
             }
         }
 
@@ -335,6 +345,7 @@ impl<'a> Connector<'a> {
     fn count_joins(&self, arcs: &[(f64, u32)]) -> usize {
         let mut used: Vec<bool> = self.ends.iter().map(|e| e.used).collect();
         let mut joined = self.joined.clone();
+        let mut open = vec![true; self.ends.len()];
         let mut joins = 0;
         let anchored = self.links.anchor > SLACK;
         for &(length, end) in arcs {
@@ -347,6 +358,7 @@ impl<'a> Connector<'a> {
             }
             if length < self.join_length() {
                 unite(&mut joined, end / 2, other / 2);
+                (open[end as usize], open[other as usize]) = (false, false);
                 joins += 1;
             } else if !anchored {
                 continue;
@@ -381,8 +393,24 @@ impl<'a> Connector<'a> {
                 unite(&mut joined, end / 2, other / 2);
                 used[end as usize] = true;
                 used[other as usize] = true;
+                (open[end as usize], open[other as usize]) = (false, false);
                 joins += 1;
                 break;
+            }
+        }
+        // Ends that come close by their hooks get joined later.
+        for end in 0..self.ends.len() as u32 {
+            let own = &self.ends[end as usize];
+            let other = own.next[FORWARD];
+            if own.ring == NONE || !open[end as usize] || !open[other as usize] {
+                continue;
+            }
+            let hook = own.free[FORWARD].max(self.ends[other as usize].free[BACK]).min(self.links.anchor);
+            if self.distance(end, other, FORWARD) - hook < 2.0 * self.links.spacing
+                && find(&mut joined, end / 2) != find(&mut joined, other / 2)
+            {
+                unite(&mut joined, end / 2, other / 2);
+                joins += 1;
             }
         }
         joins

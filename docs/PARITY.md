@@ -190,9 +190,8 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
   rounding below 1 nm decides which come first; each choice moves all that follow. So on some layers our links run between
   the other pairs of lines, often as a mirror image. The lines themselves are the same: away from the walls (0.6 mm),
   coverage is 99.5% or more for all patterns but lightning. Such a layer can hold up to 4% more or less infill.
-  Lengths changed by 10 nm at random give the links of the reference on most of these layers. On the others, whole sides
-  of a wall are linked in the other phase. The number of separate paths is about the same: fewer in some patterns
-  (Schwarz D, graded infill), more in others (quarter cubic, two lines of Schwarz D).
+  The reference's own function gives 1 to 5 paths for the same lines, depending on the order they come in. Ours tries more
+  orders and keeps the one with the fewest paths, so there are 2% fewer than in the reference.
 - **Direction of bridges over infill** follows the lines below. Over a grid or cross hatch, both directions often have about the same
   number of anchors, and one more or less decides. A bridge that turns ends elsewhere, so the bridges on the next layers
   move too (`p1s-benchy`, layers 187 to 195; `p1s-petg`, layer 27).

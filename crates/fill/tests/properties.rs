@@ -231,6 +231,18 @@ fn strands_of_several_lines_do_not_cross() {
 
 // Orca: test_fill.cpp, "Multiline infill of an object matches the infill of a larger object with the same center",
 // "Gyroid infill of an object matches the infill of a larger object with the same center"
+/// Links along the walls are equally long in regular patterns, and a bad choice among them leaves many pieces.
+#[test]
+fn strands_of_two_lines_print_in_few_pieces() {
+    for (pattern, most) in [("tpmsd", 2.5), ("3dhoneycomb", 1.3)] {
+        let layers = sparse(pattern, &[("fill_multiline", "2")]).print();
+        let pieces: Vec<_> = layers.iter().map(|(_, layer)| lines(layer, Role::SparseInfill).len()).collect();
+        let filled = pieces.iter().filter(|&&n| n > 0).count();
+        let mean = pieces.iter().sum::<usize>() as f64 / filled as f64;
+        assert!(mean <= most, "{pattern}: {mean} pieces per layer");
+    }
+}
+
 #[test]
 fn patterns_are_centered_on_the_object() {
     for pattern in
