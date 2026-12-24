@@ -10,8 +10,14 @@ license.workspace = true
 workspace = true
 
 [dependencies]
-rslicer-compat.workspace = true
+rslicer-clipper.workspace = true
 rslicer-geometry.workspace = true
+manifold-rust = { version = "0.19.10", features = ["parallel"] }
 rayon.workspace = true
-tracing.workspace = true
+rustc-hash = "2"
+smallvec = "1"
 thiserror.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+rayon.workspace = true
