@@ -64,7 +64,7 @@ target/release/rslicer slice part.stl --package --output-dir out \
 
 7. **Upload.** Send a small `.gcode.3mf` without printing it and find it on the printer's screen. Proves FTPS, session
    reuse on the data channel and an intact file.
-   - Result:
+   - Result: pass (`examples/bambu-upload.rs`). 50 KB in 1.6 s, the printer stayed idle.
 8. **Cancel.** Cancel a large upload partway. Proves that the incomplete file is removed.
    - Result:
 
@@ -73,7 +73,9 @@ target/release/rslicer slice part.stl --package --output-dir out \
 9. **Print [C: file path, start confirmation].** Print a small part in one colour from an AMS slot other than the
    first. Proves the print command, the file path, the slot mapping and the start confirmation. If the job is accepted
    but nothing starts, note the message on the screen and how long it took.
-   - Result:
+   - Result: pass (`examples/bambu-print.rs`). PLA from the second AMS slot, 20 layers. Busy 4.1 s after the
+     command, so path, mapping and start confirmation hold. 10 min 29 s against 8 min 35 s estimated. No faults, heaters
+     off at the end. Until the job begins, percent and layers are still those of the previous one.
 10. **Busy.** While it prints, send another job with print start: it is refused before the upload. Then send a file
     without print start: it arrives and the print goes on.
     - Result:
