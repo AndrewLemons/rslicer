@@ -17,6 +17,8 @@ pub(super) const PAINTS: usize = 4;
 pub(super) const MASKS: usize = 8;
 
 const MAX_DEPTH: usize = 64;
+/// Elements of a file other than vertices, triangles and colours.
+const MAX_ELEMENTS: usize = 1 << 20;
 
 /// What a `.model` file says, not yet put together.
 #[derive(Default)]
@@ -90,7 +92,7 @@ fn quoted<T>(text: &mut &[u8], before: &[u8], read: impl Fn(&[u8]) -> Option<(T,
 }
 
 fn index_prefix(text: &[u8]) -> Option<(u32, usize)> {
-    let length = text.iter().take(10).position(|c| !c.is_ascii_digit()).unwrap_or(10);
+    let length = text.iter().take(10).take_while(|c| c.is_ascii_digit()).count();
     number::u32(&text[..length]).map(|value| (value, length))
 }
 
@@ -275,6 +277,8 @@ struct Reader {
     triangles: Triangles,
     metadata: Option<(String, String)>,
     group: Option<u32>,
+    /// Objects, components, items and the like so far.
+    count: usize,
 }
 
 /// Reads a file, on all processors.
@@ -288,6 +292,7 @@ pub(super) fn read(source: impl Read + Send, monitor: Monitor) -> Result<ModelFi
         triangles: Triangles::default(),
         metadata: None,
         group: None,
+        count: 0,
     };
     in_order(Chunks::of(source), read_chunk, |pieces| {
         check(monitor)?;
@@ -402,7 +407,11 @@ impl Reader {
             }
             _ => {}
         }
-        Ok(())
+        self.count += !matches!(local(name.as_bytes()), b"color" | b"base") as usize;
+        match self.count > MAX_ELEMENTS {
+            true => Err(FormatError::TooLarge("the list of objects".into())),
+            false => Ok(()),
+        }
     }
 
     fn end(&mut self, name: &str) -> Result<()> {

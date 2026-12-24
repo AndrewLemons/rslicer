@@ -14,6 +14,8 @@ const HEIGHT: f64 = 10.0;
 
 /// Drawings with this much text take minutes and gigabytes to read.
 const MAX_SIZE: u64 = 64 << 20;
+/// As much as any packed drawing may have, and how many times its size.
+const UNPACKED: (u64, u64) = (8 << 20, 20);
 
 /// Makes a solid of each fill and stroke.
 // Orca: svg.cpp::load_svg
@@ -24,10 +26,13 @@ pub(crate) fn read(data: &[u8], monitor: Monitor) -> Result<Group> {
         EmbossError::Empty => FormatError::Empty,
         error => FormatError::damaged("SVG", error.to_string()),
     };
+    let limit = (data.len() as u64 * UNPACKED.1).max(UNPACKED.0).min(MAX_SIZE);
     let mut unpacked = Vec::new();
     let data = if data.starts_with(b"\x1f\x8b") {
-        let mut source = MultiGzDecoder::new(data).take(MAX_SIZE + 1);
-        source.read_to_end(&mut unpacked)?;
+        let mut source = MultiGzDecoder::new(data).take(limit + 1);
+        if source.read_to_end(&mut unpacked)? as u64 > limit {
+            return Err(FormatError::TooLarge("the drawing".into()));
+        }
         &unpacked
     } else {
         data

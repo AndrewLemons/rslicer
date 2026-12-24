@@ -27,7 +27,7 @@ pub struct Surface {
     /// Index of the object in the scene, and of the part in the object.
     pub object: usize,
     pub part: usize,
-    pub looks: Looks,
+    pub looks: Arc<Looks>,
 }
 
 /// The colours of the triangles of a mesh.
@@ -152,11 +152,7 @@ impl Scene {
                         .with_transform(transform);
                 part.origin = origin(0, parts.len());
                 if !body.looks.is_plain() {
-                    scene.surfaces.push(Surface {
-                        object: 0,
-                        part: parts.len(),
-                        looks: (*body.looks).clone(),
-                    });
+                    scene.surfaces.push(Surface { object: 0, part: parts.len(), looks: body.looks.clone() });
                 }
                 parts.push(part);
             }

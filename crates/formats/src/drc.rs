@@ -20,11 +20,13 @@ fn damaged(problem: impl Into<String>) -> FormatError {
 
 pub(crate) fn decode(data: &[u8]) -> Result<Mesh> {
     let mut mesh = Mesh::new();
-    // No sensible file packs its triangles much tighter than one per bit.
-    let limit = data.len() as u64 * 256 + (1 << 20);
+    // The leanest of sensible files take more than a byte for each triangle.
+    let limit = data.len() as u64 * 4 + (1 << 20);
     let limits = DecodeLimits::default();
-    let limits =
-        limits.with_max_points(limits.max_points.min(limit)).with_max_faces(limits.max_faces.min(limit));
+    let limits = limits
+        .with_max_points(limits.max_points.min(limit))
+        .with_max_faces(limits.max_faces.min(limit))
+        .with_max_decoded_bytes(limits.max_decoded_bytes.min(limit * 64));
     MeshDecoder::new()
         .decode(&mut DecoderBuffer::new(data).with_limits(limits), &mut mesh)
         .map_err(|error| damaged(error.to_string()))?;

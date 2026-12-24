@@ -6,7 +6,7 @@ use rslicer_geometry::glam::{DAffine3, Vec3};
 use rslicer_mesh::{MAX_STATE, Mesh, Monitor, Paint, State};
 use rslicer_model::{Color, Shared};
 
-use crate::error::{Result, check};
+use crate::error::{FormatError, Result, check};
 use crate::scene::{Looks, Scene};
 
 /// Colours are grouped by this many bits of each channel.
@@ -15,6 +15,8 @@ const BITS: u32 = 6;
 const SAMPLES: f64 = 1e6;
 /// Leaves of all divided triangles together, before the detail is reduced.
 const MAX_LEAVES: u64 = 1 << 26;
+/// Triangles of all parts together. Parts that share a mesh are painted one by one.
+const MAX_TRIANGLES: usize = 1 << 25;
 /// Triangles are never divided more often than this.
 const MAX_DEPTH: u32 = 10;
 /// Colours closer than this in the Oklab space count as the same.
@@ -211,6 +213,9 @@ impl Scene {
         });
         let sources: Vec<_> = known.collect();
 
+        if sources.iter().map(|(_, s)| s.mesh.triangles().len()).sum::<usize>() > MAX_TRIANGLES {
+            return Err(FormatError::TooLarge("the painted surface".into()));
+        }
         let area = |source: &Source, triangle: usize| {
             let [a, b, c] = source.corners(triangle);
             (b - a).cross(c - a).length() as f64 / 2.0

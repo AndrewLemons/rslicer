@@ -17,6 +17,8 @@ use crate::xml::{Chunks, Token, Tokens, unescape};
 
 /// How much text entities may add, unless it is in proportion to the file.
 const MAX_ADDED: usize = 8 << 20;
+/// Objects, volumes, materials and copies.
+const MAX_ITEMS: usize = 200_000;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 enum Kind {
@@ -74,6 +76,7 @@ struct RawObject {
 }
 
 struct Reader {
+    items: usize,
     unit: f64,
     path: Vec<Kind>,
     text: String,
@@ -109,7 +112,7 @@ fn expand(data: &[u8]) -> Result<Cow<'_, [u8]>> {
         (&head[open + 1..close], close + 1 + end.ok_or_else(|| damaged("the document type does not end"))?)
     };
     let mut entities: BTreeMap<Vec<u8>, Vec<u8>> = BTreeMap::new();
-    let mut limit = data.len().saturating_mul(4).saturating_add(MAX_ADDED);
+    let mut limit = data.len().saturating_add(MAX_ADDED);
     let mut rest = declarations;
     while let Some(at) = memmem::find(rest, b"<!ENTITY") {
         rest = rest[at + 8..].trim_ascii_start();
@@ -221,6 +224,12 @@ impl Reader {
             (Some(Triangle), [b'v', digit @ b'1'..=b'3']) => Value(digit - b'1'),
             _ => Other,
         };
+        if matches!(kind, Object | Volume | Material | Instance) {
+            self.items += 1;
+            if self.items > MAX_ITEMS {
+                return Err(FormatError::TooLarge("the number of objects".into()));
+            }
+        }
         self.path.push(kind);
         self.text.clear();
         Ok(())
@@ -311,7 +320,11 @@ impl Reader {
                     if color != Color::rgb(255, 255, 255) {
                         let material = Material { name: String::new(), color, image: None };
                         let looks = Looks { materials: vec![material], ..Looks::default() };
-                        scene.surfaces.push(Surface { object: index, part: parts.len(), looks });
+                        scene.surfaces.push(Surface {
+                            object: index,
+                            part: parts.len(),
+                            looks: looks.into(),
+                        });
                     }
                 }
                 parts.push(part);
@@ -390,6 +403,7 @@ pub(crate) fn read(data: &[u8], file: &str, monitor: Monitor) -> Result<Scene> {
 fn read_xml(data: &[u8], file: &str, monitor: Monitor) -> Result<Scene> {
     let data = expand(data)?;
     let mut reader = Reader {
+        items: 0,
         unit: 1.0,
         path: Vec::new(),
         text: String::new(),

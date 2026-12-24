@@ -8,6 +8,9 @@ use crate::error::{FormatError, Result};
 /// Elements inside each other. Files of all formats need far fewer.
 const MAX_DEPTH: usize = 64;
 
+/// Elements and attributes of a file that is read as a tree.
+const MAX_ITEMS: usize = 3_000_000;
+
 pub(crate) enum Token<'a> {
     Start(Tag<'a>),
     End(&'a [u8]),
@@ -210,6 +213,7 @@ pub(crate) fn parse(text: &[u8]) -> Result<Element> {
     let text = Chunks::new(text, usize::MAX).next()?.unwrap_or_default();
     let mut tokens = Tokens::new(&text);
     let mut open: Vec<Element> = Vec::new();
+    let mut count = 0;
     loop {
         let Some(token) = tokens.next()? else { return Err(damaged("the file ends too early")) };
         let done = match token {
@@ -220,11 +224,16 @@ pub(crate) fn parse(text: &[u8]) -> Result<Element> {
                 continue;
             }
             Token::Start(mut tag) => {
+                count += 1;
                 let mut element =
                     Element { name: String::from_utf8_lossy(tag.name).into_owned(), ..Default::default() };
                 while let Some((name, value)) = tag.attributes.next()? {
                     let name = String::from_utf8_lossy(name).into_owned();
                     element.attributes.push((name, unescape(value).into_owned()));
+                    count += 1;
+                }
+                if count > MAX_ITEMS {
+                    return Err(FormatError::TooLarge("the number of elements".into()));
                 }
                 if !tag.is_empty {
                     if open.len() == MAX_DEPTH {

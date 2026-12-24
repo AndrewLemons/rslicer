@@ -572,6 +572,35 @@ fn models_of_other_programs_stand_on_the_plate_in_their_colors() {
     assert_eq!(*object.parts[0].paint.color, paint(&[(0, 2)]));
 }
 
+/// Changes files within a project at random. `FUZZ=100000 cargo nextest run -p rslicer-formats mangled` tries more.
+#[test]
+fn mangled_projects_do_no_harm() {
+    let files = unzip(&write(&rich()));
+    let mut random = random();
+    let mut good = 0;
+    for _ in 0..from_env("FUZZ", 300) {
+        let mut files = files.clone();
+        for _ in 0..1 + random(3) {
+            let index = random(files.len());
+            mangle(&mut files[index].1, &mut random);
+        }
+        let mut data = zip(&files);
+        // Now and then the archive itself.
+        if random(8) == 0 {
+            mangle(&mut data, &mut random);
+        }
+        let start = std::time::Instant::now();
+        if let Ok(project) = open(data) {
+            // What could be read can also be written.
+            write(&project.document);
+            good += 1;
+        }
+        assert!(start.elapsed().as_secs() < 5);
+    }
+    println!("{good} could still be read");
+    assert!(good > 0);
+}
+
 #[test]
 fn damaged_files_are_errors() {
     let good = write(&painted_cube());

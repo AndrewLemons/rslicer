@@ -15,6 +15,8 @@ use super::model::transform;
 use crate::number;
 use crate::xml::{Element, escape};
 
+/// Unknown options that are listed.
+const MAX_UNKNOWN: usize = 1000;
 const SEAM_KIND: &str = "precise_seam_type";
 /// Settings of seam modifiers do nothing, but come back when the part becomes something else.
 const SEAM_SETTING: &str = "precise_seam_config:";
@@ -58,7 +60,7 @@ pub(super) fn metadata(element: &Element) -> impl Iterator<Item = (&str, &str)> 
 
 pub(super) fn merge(report: &mut LoadReport, more: LoadReport) {
     for key in more.unknown {
-        if !report.unknown.contains(&key) {
+        if report.unknown.len() < MAX_UNKNOWN && !report.unknown.contains(&key) {
             report.unknown.push(key);
         }
     }

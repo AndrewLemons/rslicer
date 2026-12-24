@@ -1,7 +1,10 @@
 //! Files with models, of all formats but 3MF.
 
+mod common;
+
 use std::path::{Path, PathBuf};
 
+use common::{from_env, mangle, random};
 use rslicer_formats::{
     Body, Contents, Format, FormatError, Group, Options, Scene, read, read_scene, write_drc, write_obj,
     write_stl, write_stl_text,
@@ -801,7 +804,7 @@ fn deep_and_repeated_things_do_no_harm() {
 /// Changes files at random. `FUZZ=100000 cargo nextest run -p rslicer-formats mangled` tries more.
 #[test]
 fn mangled_files_do_no_harm() {
-    let rounds = std::env::var("FUZZ").ok().and_then(|n| n.parse().ok()).unwrap_or(300);
+    let rounds = from_env("FUZZ", 300) as usize;
     let ball = shapes::sphere(5.0, 8);
     let [mut binary, mut text, mut obj, mut exact, mut rounded] = [const { Vec::new() }; 5];
     write_stl(&ball, &mut binary).unwrap();
@@ -843,36 +846,12 @@ fn mangled_files_do_no_harm() {
         (entity.as_bytes(), Format::Amf),
         (svg.as_bytes(), Format::Svg),
     ];
-    let mut state = std::env::var("SEED").ok().and_then(|n| n.parse().ok()).unwrap_or(1u64);
-    let mut random = |below: usize| {
-        state ^= state << 13;
-        state ^= state >> 7;
-        state ^= state << 17;
-        (state >> 20) as usize % below.max(1)
-    };
-    let odd = ["-1", "0", "4294967295", "99999999999999999999", "1e38", "nan", "<", "\"", "\n", "/", "-", ""];
+    let mut random = random();
     for (seed, format) in seeds {
         let (mut good, begin) = (0, std::time::Instant::now());
         for _ in 0..rounds {
             let mut data = seed.to_vec();
-            for _ in 0..1 + random(4) {
-                let at = random(data.len());
-                let end = (at + random(40)).min(data.len());
-                match random(6) {
-                    0 => data.truncate(at),
-                    1 => data.iter_mut().skip(at).take(1).for_each(|c| *c ^= 1 << random(8)),
-                    2 => data.iter_mut().skip(at).take(4).for_each(|c| *c = [0, 0xff, 0x7f, 0x80][random(4)]),
-                    3 => drop(
-                        data.splice(at..(at + 1 + random(6)).min(data.len()), odd[random(odd.len())].bytes()),
-                    ),
-                    4 => drop(data.drain(at..end)),
-                    _ => {
-                        let piece = data[at..end].to_vec();
-                        let place = random(data.len());
-                        data.splice(place..place, piece);
-                    }
-                }
-            }
+            mangle(&mut data, &mut random);
             let start = std::time::Instant::now();
             good += load(&data, format).is_ok() as usize;
             assert!(start.elapsed().as_secs() < 5, "{format}: {data:?}");

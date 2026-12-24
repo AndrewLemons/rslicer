@@ -21,12 +21,19 @@ use super::slice_info::{self, SliceInfo};
 use super::{extras, model};
 use crate::archive::{Archive, Unpacker};
 use crate::error::{FormatError, Result, check};
+use crate::files::read_file;
 use crate::xml::{Element, parse};
 
 /// References to follow for one object. A small file can refer to itself a billion times over.
 const MAX_COMPONENTS: usize = 100_000;
 /// Parts of a whole project.
-const MAX_PARTS: usize = 1_000_000;
+const MAX_PARTS: usize = 200_000;
+/// Many more filaments than there are states of paint.
+const MAX_FILAMENTS: usize = 1000;
+/// No package is larger.
+const MAX_SIZE: u64 = 16 << 30;
+/// Memory for paint that many parts have in common, but each on its own.
+const MAX_COPIED: usize = 256 << 20;
 
 /// Files that are read, or that are written anew for every project.
 const KNOWN: [&str; 14] = [
@@ -126,13 +133,13 @@ impl Package {
     pub fn open(path: &Path) -> Result<Self> {
         let name = path.file_stem().unwrap_or_default().to_string_lossy();
         // Sliced projects have two extensions.
-        Self::new(std::fs::read(path)?, name.strip_suffix(".gcode").unwrap_or(&name))
+        Self::new(read_file(path, MAX_SIZE)?, name.strip_suffix(".gcode").unwrap_or(&name))
     }
 
     /// Takes the contents of a file, and its name for objects without one.
     pub fn new(data: Vec<u8>, name: &str) -> Result<Self> {
         let archive = Archive::new(data)?;
-        let related = match archive.read("_rels/.rels")? {
+        let related = match archive.read_text("_rels/.rels")? {
             Some(data) => {
                 let root = parse(&data).map_err(|e| e.at("_rels/.rels"))?;
                 let main = root.children.iter().find(|r| r.attribute("Type") == Some(super::MODEL_RELATION));
@@ -154,9 +161,9 @@ impl Package {
 
     /// What is known about the G-code in the file.
     pub fn sliced(&self) -> Result<Vec<SliceInfo>> {
-        let Some(data) = self.archive.read(super::SLICE_INFO)? else { return Ok(Vec::new()) };
+        let Some(data) = self.archive.read_text(super::SLICE_INFO)? else { return Ok(Vec::new()) };
         let mut plates = slice_info::read(&data).map_err(|e| e.at(super::SLICE_INFO))?;
-        if let Some(data) = self.archive.read(super::SEQUENCES)? {
+        if let Some(data) = self.archive.read_json(super::SEQUENCES)? {
             slice_info::read_sequences(&data, &mut plates);
         }
         Ok(plates)
@@ -168,7 +175,7 @@ impl Package {
     }
 
     fn tree(&self, name: &str) -> Result<Option<Element>> {
-        let Some(data) = self.archive.read(name)? else { return Ok(None) };
+        let Some(data) = self.archive.read_text(name)? else { return Ok(None) };
         parse(&data).map(Some).map_err(|e| e.at(name))
     }
 }
@@ -199,6 +206,9 @@ struct Reader<'a> {
     report: LoadReport,
     colors: Vec<Color>,
     parts: usize,
+    copied: usize,
+    /// Where each of `colors` is.
+    color_slots: FxHashMap<[u8; 4], usize>,
 }
 
 impl<'a> Reader<'a> {
@@ -216,6 +226,8 @@ impl<'a> Reader<'a> {
             report: LoadReport::default(),
             colors: Vec::new(),
             parts: 0,
+            copied: 0,
+            color_slots: FxHashMap::default(),
         };
         this.read_models()?;
         let is_prusa = matches!(this.program, Program::Prusa(_));
@@ -288,7 +300,7 @@ impl<'a> Reader<'a> {
 
     /// The meshes that an object consists of, with their place in it.
     // Orca: bbs_3mf.cpp::_generate_current_object_list
-    fn leaves(&self, key: Key) -> Result<Vec<(Key, DAffine3)>> {
+    fn leaves(&self, key: Key) -> Result<(Vec<(Key, DAffine3)>, usize)> {
         let mut leaves = Vec::new();
         let mut open = vec![(key, DAffine3::IDENTITY)];
         let mut count = 0;
@@ -313,7 +325,7 @@ impl<'a> Reader<'a> {
                 open.push(((file, component.object), transform * component.transform));
             }
         }
-        Ok(leaves)
+        Ok((leaves, count))
     }
 
     fn read(mut self) -> Result<Project> {
@@ -389,7 +401,7 @@ impl<'a> Reader<'a> {
 
     /// The config of the whole project.
     fn settings(&mut self) -> Result<DynamicConfig> {
-        let Some(data) = self.package.archive.read(super::PROJECT_SETTINGS)? else {
+        let Some(data) = self.package.archive.read_json(super::PROJECT_SETTINGS)? else {
             return Ok(DynamicConfig::new());
         };
         let text = String::from_utf8_lossy(&data);
@@ -404,7 +416,7 @@ impl<'a> Reader<'a> {
         let profile = |name: &str| Profile::new(name, DynamicConfig::new());
         let filaments = settings.get(keys::FILAMENT_SETTINGS_ID).unwrap_or_default();
         let colors = settings.get(keys::FILAMENT_COLOUR).map_or(0, |colors| colors.len());
-        let filaments = (0..filaments.len().max(colors).max(1))
+        let filaments = (0..filaments.len().max(colors).clamp(1, MAX_FILAMENTS))
             .map(|slot| profile(filaments.get(slot).map_or("", |name| name)))
             .collect();
         Document::new(Setup {
@@ -417,8 +429,8 @@ impl<'a> Reader<'a> {
 
     /// Makes an object with its parts.
     fn object(&mut self, key: Key, index: usize) -> Result<Object> {
-        let leaves = self.leaves(key)?;
-        self.parts += leaves.len();
+        let (leaves, count) = self.leaves(key)?;
+        self.parts += leaves.len() + count;
         if self.parts > MAX_PARTS {
             return Err(FormatError::TooLarge("the number of parts".into()));
         }
@@ -439,6 +451,7 @@ impl<'a> Reader<'a> {
         let is_split = infos.first().is_some_and(|part| part.attribute("firstid").is_some());
         if let (true, [(leaf, transform)]) = (is_split, leaves.as_slice()) {
             // All parts are in one mesh, one after the other.
+            let mut left = self.geometry[leaf].mesh.triangles().len();
             for info in &infos {
                 let bound = |name| info.number::<u32>(name);
                 let (Some(first), Some(last)) = (bound("firstid"), bound("lastid")) else { continue };
@@ -449,6 +462,11 @@ impl<'a> Reader<'a> {
                         "a part has triangles that do not exist",
                     ));
                 }
+                // Each triangle belongs to one part.
+                let count = (last - first) as usize + 1;
+                left = left
+                    .checked_sub(count)
+                    .ok_or_else(|| FormatError::damaged(&self.names[0], "parts have triangles in common"))?;
                 let mut part = geometry.piece(first, last).part(*transform);
                 read_part(info, &mut part, &mut self.report);
                 self.read_files(info, &mut part, &[])?;
@@ -468,8 +486,16 @@ impl<'a> Reader<'a> {
                 if let Some(info) = info {
                     read_part(info, &mut part, &mut self.report);
                     let masks = geometry.masks.clone();
+                    self.copied += masks.iter().map(Paint::memory).sum::<usize>();
+                    if self.copied > MAX_COPIED {
+                        return Err(FormatError::TooLarge("the paint of textures".into()));
+                    }
                     self.read_files(info, &mut part, &masks)?;
                 } else {
+                    self.copied += geometry.colors.len() * size_of::<(u32, usize)>();
+                    if self.copied > MAX_COPIED {
+                        return Err(FormatError::TooLarge("the number of colours".into()));
+                    }
                     self.color(&mut part, *leaf, color);
                 }
                 object.parts.push(part);
@@ -494,7 +520,7 @@ impl<'a> Reader<'a> {
         }
         let mut texture = TextureDisplacement { masks: masks.to_vec(), ..TextureDisplacement::default() };
         let name = metadata(info).find(|(key, _)| *key == TEXTURE).map(|(_, name)| name);
-        let settings = name.map(|name| archive.read(name)).transpose()?.flatten();
+        let settings = name.map(|name| archive.read_json(name)).transpose()?.flatten();
         let layers = settings.and_then(|data| {
             let text = String::from_utf8(data).ok()?;
             let root: serde_json::Value = serde_json::from_str(&text).ok()?;
@@ -536,10 +562,9 @@ impl<'a> Reader<'a> {
             let colors = file.colors.get(&group.or(own.map(|(group, _)| group))?)?;
             colors.get(index as usize).copied()
         };
-        let palette = &mut self.colors;
+        let (palette, slots) = (&mut self.colors, &mut self.color_slots);
         let mut slot = |color: Color| {
-            let known = palette.iter().position(|c| *c == color);
-            known.unwrap_or_else(|| {
+            *slots.entry(color.0).or_insert_with(|| {
                 palette.push(color);
                 palette.len() - 1
             })
@@ -619,19 +644,19 @@ impl<'a> Reader<'a> {
     fn read_extras(&mut self, objects: &mut [Object]) -> Result<()> {
         let archive = &self.package.archive;
         for name in [super::LAYER_HEIGHTS, PRUSA_LAYER_HEIGHTS] {
-            if let Some(data) = archive.read(name)? {
+            if let Some(data) = archive.read_text(name)? {
                 extras::read_layer_heights(&data, objects);
             }
         }
         for name in [super::RANGES, PRUSA_RANGES] {
-            if let Some(data) = archive.read(name)? {
+            if let Some(data) = archive.read_text(name)? {
                 extras::read_ranges(&data, objects, &mut self.report).map_err(|e| e.at(name))?;
             }
         }
-        if let Some(data) = archive.read(super::BRIM_EARS)? {
+        if let Some(data) = archive.read_text(super::BRIM_EARS)? {
             extras::read_brim_ears(&data, objects);
         }
-        if let Some(data) = archive.read(super::CUTS)? {
+        if let Some(data) = archive.read_text(super::CUTS)? {
             extras::read_cuts(&data, objects).map_err(|e| e.at(super::CUTS))?;
         }
         Ok(())
@@ -654,7 +679,7 @@ impl<'a> Reader<'a> {
 
         let mut custom = None;
         for name in [super::CUSTOM_GCODE, PRUSA_CUSTOM_GCODE] {
-            if let Some(data) = archive.read(name)? {
+            if let Some(data) = archive.read_text(name)? {
                 custom = Some(extras::read_custom_gcode(&data).map_err(|e| e.at(name))?);
             }
         }

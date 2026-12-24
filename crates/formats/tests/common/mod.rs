@@ -380,3 +380,41 @@ pub fn rich() -> Document {
     ];
     document
 }
+
+pub fn from_env(name: &str, default: u64) -> u64 {
+    std::env::var(name).ok().and_then(|n| n.parse().ok()).unwrap_or(default)
+}
+
+/// Random numbers below the given one, the same each time unless `SEED` says otherwise.
+pub fn random() -> impl FnMut(usize) -> usize {
+    let mut state = from_env("SEED", 1);
+    move |below| {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        (state >> 20) as usize % below.max(1)
+    }
+}
+
+/// Changes a file in up to four places.
+pub fn mangle(data: &mut Vec<u8>, random: &mut impl FnMut(usize) -> usize) {
+    let odd = ["-1", "0", "4294967295", "99999999999999999999", "1e38", "nan", "<", "\"", "\n", "/", "-", ""];
+    for _ in 0..1 + random(4) {
+        let at = random(data.len());
+        let end = (at + random(40)).min(data.len());
+        match random(6) {
+            0 => data.truncate(at),
+            1 => data.iter_mut().skip(at).take(1).for_each(|c| *c ^= 1 << random(8)),
+            2 => data.iter_mut().skip(at).take(4).for_each(|c| *c = [0, 0xff, 0x7f, 0x80][random(4)]),
+            3 => {
+                drop(data.splice(at..(at + 1 + random(6)).min(data.len()), odd[random(odd.len())].bytes()));
+            }
+            4 => drop(data.drain(at..end)),
+            _ => {
+                let piece = data[at..end].to_vec();
+                let place = random(data.len());
+                data.splice(place..place, piece);
+            }
+        }
+    }
+}

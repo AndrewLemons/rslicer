@@ -10,9 +10,13 @@ use zip::{CompressionMethod, ZipArchive};
 use crate::error::{FormatError, Result};
 
 /// How many times larger than the archive its contents may be. Meshes and G-code shrink to a tenth, not to a thousandth.
-const MAX_RATIO: u64 = 200;
+const MAX_RATIO: u64 = 60;
+/// What a file may contain that becomes a tree of values, which take many times the memory of the text.
+const MAX_TEXT: u64 = 32 << 20;
+/// Values in a file with JSON.
+const MAX_VALUES: usize = 1 << 21;
 /// What any archive may contain.
-const SMALL: u64 = 256 << 20;
+const SMALL: u64 = 128 << 20;
 
 struct Entry {
     /// With `/` between folders, and none at the start.
@@ -131,6 +135,32 @@ impl Archive {
     pub fn stream(&self, name: &str) -> Option<Unpacker> {
         let budget = Arc::new(AtomicU64::new(budget_of(&self.0.data)));
         self.open(name).map(|file| Unpacker { budget, ..file })
+    }
+
+    /// Unpacks a file with settings or the like.
+    pub fn read_text(&self, name: &str) -> Result<Option<Vec<u8>>> {
+        let Some(file) = self.open(name) else { return Ok(None) };
+        let limit = MAX_TEXT.max(self.0.data.len() as u64 / 4);
+        let mut data = Vec::new();
+        file.take(limit + 1).read_to_end(&mut data).map_err(|error| FormatError::from(error).at(name))?;
+        if data.len() as u64 > limit {
+            return Err(FormatError::TooLarge(name.to_owned()));
+        }
+        Ok(Some(data))
+    }
+
+    /// Unpacks a file with JSON that is a reasonable tree. Each value takes far more memory than its text.
+    pub fn read_json(&self, name: &str) -> Result<Option<Vec<u8>>> {
+        let data = self.read_text(name)?;
+        let weight = |c: &u8| match c {
+            b',' | b'[' => 1,
+            b'{' => 16,
+            _ => 0,
+        };
+        match data.as_ref().is_some_and(|data| data.iter().map(weight).sum::<usize>() > MAX_VALUES) {
+            true => Err(FormatError::TooLarge(name.to_owned())),
+            false => Ok(data),
+        }
     }
 
     /// Unpacks a whole file.

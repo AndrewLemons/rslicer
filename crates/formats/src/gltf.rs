@@ -6,6 +6,7 @@
 use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
 use image::RgbaImage;
 use rayon::prelude::*;
@@ -16,12 +17,14 @@ use serde::Deserialize;
 
 use crate::drc;
 use crate::error::{FormatError, Result, check};
-use crate::files::{Folder, decode_image};
+use crate::files::Folder;
 use crate::scene::{Body, Group, Looks, Material, Solid};
 
 /// Extensions that change geometry and are known here, or that do not matter to it.
 const KNOWN: [&str; 5] =
     [DRACO, "KHR_mesh_quantization", "KHR_texture_transform", "KHR_lights_punctual", "KHR_animation_pointer"];
+/// What any file may have. Beyond that it is limited by its size.
+const MIN_CORNERS: usize = 3 << 19;
 const DRACO: &str = "KHR_draco_mesh_compression";
 
 #[derive(Deserialize, Default)]
@@ -204,6 +207,8 @@ struct File<'a> {
     root: Root,
     buffers: Vec<Cow<'a, [u8]>>,
     size: usize,
+    /// Corners that may still be read. Many primitives can share the same data.
+    corners: AtomicUsize,
 }
 
 /// Splits a GLB file into its description and data.
@@ -392,6 +397,14 @@ impl File<'_> {
         Self::whole(data, stride, accessor.count, accessor.component_type)
     }
 
+    fn charge(&self, corners: usize) -> Result<()> {
+        let take = |left: usize| left.checked_sub(corners);
+        match self.corners.try_update(Ordering::Relaxed, Ordering::Relaxed, take) {
+            Ok(_) => Ok(()),
+            Err(_) => Err(FormatError::TooLarge("the geometry".into())),
+        }
+    }
+
     /// Adds the triangles of a primitive to a solid.
     fn add(&self, primitive: &Primitive, materials: &[Material], solid: &mut Solid) -> Result<()> {
         let mode = primitive.mode.unwrap_or(4);
@@ -425,9 +438,14 @@ impl File<'_> {
                 uvs = drc::uvs(&mesh, uv)?;
             }
             order = drc::triangles(&mesh)?.into_flattened();
+            // Compressed corners take a part of a byte.
+            self.charge(order.len() / 3)?;
         } else {
             let find = |name: &str| primitive.attributes.get(name).copied();
             let Some(position) = find("POSITION") else { return Ok(()) };
+            for accessor in [Some(position), primitive.indices].into_iter().flatten() {
+                self.charge(self.root.accessors.get(accessor).map_or(0, |a| a.count))?;
+            }
             positions = self.floats::<3>(position)?.into_iter().map(Vec3::from).collect();
             if let Some(uv) = uv_name.as_deref().and_then(find) {
                 uvs = self.floats::<2>(uv)?.into_iter().map(Vec2::from).collect();
@@ -502,8 +520,8 @@ impl File<'_> {
 
     fn image(&self, info: &Image, folder: &Folder) -> Option<Arc<RgbaImage>> {
         let image = match (&info.uri, info.buffer_view) {
-            (Some(uri), _) => load(uri, folder).and_then(|data| decode_image(&data)),
-            (None, Some(view)) => decode_image(self.view(view).ok()?.0),
+            (Some(uri), _) => load(uri, folder).and_then(|data| folder.decode(&data)),
+            (None, Some(view)) => folder.decode(self.view(view).ok()?.0),
             _ => None,
         };
         if image.is_none() {
@@ -567,7 +585,8 @@ pub(crate) fn read(data: &[u8], folder: &Folder, monitor: Monitor) -> Result<Gro
         });
     }
     let size = data.len() + buffers.iter().map(|b| b.len()).sum::<usize>();
-    let file = File { root, buffers, size };
+    let corners = AtomicUsize::new(size.saturating_add(MIN_CORNERS));
+    let file = File { root, buffers, size, corners };
     let root = &file.root;
 
     // Which nodes are there, before any work is done for their meshes.
@@ -599,7 +618,7 @@ pub(crate) fn read(data: &[u8], folder: &Folder, monitor: Monitor) -> Result<Gro
         open.extend(node.children.iter().rev().map(|child| (*child, transform)));
     }
 
-    let images: Vec<_> = root.images.par_iter().map(|image| file.image(image, folder)).collect();
+    let images: Vec<_> = root.images.iter().map(|image| file.image(image, folder)).collect();
     let materials = root.materials.iter().map(|info| {
         let surface = &info.pbr_metallic_roughness;
         let texture = surface.base_color_texture.as_ref().and_then(|t| root.textures.get(t.index));
