@@ -36,19 +36,19 @@ pub fn resting_faces(points: impl IntoIterator<Item = DVec3>, placement: &DAffin
     let faces = Faces::new(&hull);
     let normals = normal_matrix(placement);
     let mut out = Vec::new();
-    for (face, &normal) in faces.normals.iter().enumerate() {
-        let borders = faces.borders(&hull, face as u32);
+    for face in 0..faces.normals.len() as u32 {
+        let borders = faces.borders(&hull, face);
         let Some(outline) = borders.into_iter().max_by_key(Vec::len) else { continue };
         let placed: Vec<DVec3> = outline.iter().map(|&p| placement.transform_vector3(p)).collect();
         let n = placed.len();
         if n == 3 && (0..3).any(|i| placed[i].distance(placed[(i + 1) % 3]) < MIN_SIDE) {
             continue;
         }
-        let area = 0.5
-            * (1..n - 1)
-                .map(|i| (placed[i] - placed[0]).cross(placed[i + 1] - placed[0]))
-                .sum::<DVec3>()
-                .length();
+        // Twice the area as a vector.
+        let span = |points: &[DVec3]| -> DVec3 {
+            (1..n - 1).map(|i| (points[i] - points[0]).cross(points[i + 1] - points[0])).sum()
+        };
+        let area = 0.5 * span(&placed).length();
         let pointed = (0..n).any(|i| {
             let [before, after] = [n - 1, 1].map(|k| (placed[(i + k) % n] - placed[i]).normalize_or_zero());
             before.dot(after) > MIN_ANGLE.to_radians().cos()
@@ -56,6 +56,8 @@ pub fn resting_faces(points: impl IntoIterator<Item = DVec3>, placement: &DAffin
         if area < MIN_AREA || pointed {
             continue;
         }
+        // More precise than the normal of a single triangle, of which some are tiny.
+        let normal = span(&outline).normalize_or_zero();
         let downward = -(normals * normal).normalize_or_zero().z;
         let centre = outline.iter().sum::<DVec3>() / n as f64;
         out.push(RestingFace { normal, centre, outline, area, downward });

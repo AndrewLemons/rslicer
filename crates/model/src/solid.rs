@@ -37,12 +37,13 @@ impl SharedMesh {
         Arc::ptr_eq(&self.0.mesh, &other.0.mesh)
     }
 
-    /// The convex hull, or an empty mesh for a flat one.
+    /// The convex hull, or an empty mesh for a flat one. That of a large mesh leaves out what sticks out by a few
+    /// thousandths of a millimetre at most, see [`Mesh::convex_hull`].
     pub fn hull(&self) -> &Mesh {
         self.0.hull.get_or_init(|| self.0.mesh.convex_hull())
     }
 
-    /// Few points with the same bounds in every direction as the whole mesh.
+    /// Few points with the same bounds in every direction as the whole mesh, as closely as those of the hull.
     pub fn extreme_points(&self) -> &[Vec3] {
         let hull = self.hull().vertices();
         if hull.is_empty() { self.vertices() } else { hull }

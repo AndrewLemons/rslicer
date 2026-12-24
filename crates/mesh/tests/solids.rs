@@ -145,6 +145,63 @@ fn hulls() {
     assert!(convex_hull([]).is_empty());
 }
 
+/// On a smooth body every vertex is on the hull. An exact one of these would have 480 000 triangles, and that of a scan
+/// takes gigabytes.
+#[test]
+fn hulls_of_dense_round_bodies_are_reduced() {
+    let turn = DAffine3::from_axis_angle(DVec3::new(0.3, 0.5, 1.0).normalize(), 0.37);
+    let ball = shapes::sphere(50.0, 700);
+    let shapes = [
+        DVec3::ONE,
+        // Thin bodies, straight and at an angle.
+        DVec3::new(2.0, 1.0, 0.005),
+        DVec3::new(3.0, 0.02, 0.02),
+    ];
+    for (scale, turn) in shapes.into_iter().flat_map(|s| [(s, DAffine3::IDENTITY), (s, turn)]) {
+        let mesh = ball.transformed(&(turn * DAffine3::from_scale(scale))).unwrap();
+        let hull = mesh.convex_hull();
+        assert!(hull.stats().is_manifold());
+        assert!(hull.triangles().len() < 300_000, "{} triangles for {scale}", hull.triangles().len());
+        assert_eq!(hull.bounds(), mesh.bounds());
+        let allowed = f64::from(mesh.bounds().size().max_element()) * 2e-5 + 1e-5;
+        for i in 0..20 {
+            let (z, angle) = (f64::from(i) / 10.0 - 0.95, f64::from(i) * 2.4);
+            let side = (1.0 - z * z).sqrt();
+            let direction = DVec3::new(side * angle.cos(), side * angle.sin(), z);
+            let reach = |mesh: &Mesh| {
+                mesh.vertices().iter().map(|v| v.as_dvec3().dot(direction)).fold(f64::MIN, f64::max)
+            };
+            let missing = reach(&mesh) - reach(&hull);
+            assert!((0.0..=allowed).contains(&missing), "{missing} for {scale} towards {direction}");
+        }
+    }
+}
+
+#[test]
+fn reduced_hulls_keep_flat_faces_and_corners() {
+    let turn = DAffine3::from_axis_angle(DVec3::new(0.3, 0.5, 1.0).normalize(), 0.37);
+    // A dense ball pressed into a cube, and half a ball.
+    let ball = shapes::sphere(50.0, 700);
+    let pressed = |low: f32, high: f32| {
+        let (mut vertices, triangles) = ball.clone().into_parts();
+        vertices
+            .iter_mut()
+            .for_each(|v| *v = (*v * 2.0).clamp(Vec3::new(-high, -high, low), Vec3::splat(high)));
+        Mesh::new(vertices, triangles).unwrap().transformed(&turn).unwrap()
+    };
+    let cube = pressed(-40.0, 40.0).convex_hull();
+    assert_near(cube.volume(), 80f64.powi(3), 1.0);
+    assert_eq!(resting_faces(cube.vertices().iter().map(|v| v.as_dvec3()), &turn).len(), 6);
+    let half = pressed(0.0, 100.0).convex_hull();
+    let faces = resting_faces(half.vertices().iter().map(|v| v.as_dvec3()), &DAffine3::IDENTITY);
+    let down = turn.transform_vector3(DVec3::NEG_Z);
+    let angle = faces.iter().map(|f| f.normal.angle_between(down)).fold(f64::MAX, f64::min);
+    assert!(angle < 1e-6, "{angle}");
+    let (mut vertices, triangles) = ball.into_parts();
+    vertices.iter_mut().for_each(|v| v.z = 0.0);
+    assert!(Mesh::new(vertices, triangles).unwrap().convex_hull().is_empty());
+}
+
 #[test]
 fn corner_normals_keep_sharp_edges() {
     let cube = shapes::cuboid(1.0, 1.0, 1.0);
