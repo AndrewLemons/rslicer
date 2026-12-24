@@ -1,0 +1,19 @@
+[package]
+name = "rslicer-formats"
+description = "File formats: STL, OBJ, 3MF, AMF, STEP, SVG, DRC and glTF"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+rslicer-compat.workspace = true
+rslicer-geometry.workspace = true
+rslicer-mesh.workspace = true
+rslicer-config.workspace = true
+rslicer-model.workspace = true
+thiserror.workspace = true
+tracing.workspace = true

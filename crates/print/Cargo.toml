@@ -1,0 +1,20 @@
+[package]
+name = "rslicer-print"
+description = "Print data model: Print, PrintObject, Layer, Surface, Flow and extrusion entities"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+rslicer-compat.workspace = true
+rslicer-geometry.workspace = true
+rslicer-mesh.workspace = true
+rslicer-config.workspace = true
+rslicer-model.workspace = true
+rayon.workspace = true
+thiserror.workspace = true
+tracing.workspace = true

@@ -1,0 +1,3 @@
+[alias]
+xtask = "run --package rslicer-xtask --"
+parity = "run --profile fast --package rslicer-parity --"

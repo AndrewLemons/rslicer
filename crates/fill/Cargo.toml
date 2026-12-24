@@ -1,0 +1,20 @@
+[package]
+name = "rslicer-fill"
+description = "Infill pattern generators"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+rslicer-compat.workspace = true
+rslicer-geometry.workspace = true
+rslicer-mesh.workspace = true
+rslicer-config.workspace = true
+rslicer-print.workspace = true
+rslicer-walls.workspace = true
+rayon.workspace = true
+tracing.workspace = true

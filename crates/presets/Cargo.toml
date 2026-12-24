@@ -1,0 +1,18 @@
+[package]
+name = "rslicer-presets"
+description = "Vendor profiles, preset inheritance, bundles and compatibility rules"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+rslicer-compat.workspace = true
+rslicer-config.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true

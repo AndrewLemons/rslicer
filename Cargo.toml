@@ -1,0 +1,76 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+default-members = ["crates/app", "crates/cli"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.94"
+license = "AGPL-3.0-only"
+
+[workspace.dependencies]
+rslicer-arrange = { path = "crates/arrange" }
+rslicer-cli = { path = "crates/cli" }
+rslicer-clipper = { path = "crates/clipper" }
+rslicer-compat = { path = "crates/compat" }
+rslicer-config = { path = "crates/config" }
+rslicer-device = { path = "crates/device" }
+rslicer-engine = { path = "crates/engine" }
+rslicer-fill = { path = "crates/fill" }
+rslicer-formats = { path = "crates/formats" }
+rslicer-gcode = { path = "crates/gcode" }
+rslicer-geometry = { path = "crates/geometry" }
+rslicer-mesh = { path = "crates/mesh" }
+rslicer-model = { path = "crates/model" }
+rslicer-parity = { path = "crates/parity" }
+rslicer-presets = { path = "crates/presets" }
+rslicer-print = { path = "crates/print" }
+rslicer-render = { path = "crates/render" }
+rslicer-support = { path = "crates/support" }
+rslicer-ui = { path = "crates/ui" }
+rslicer-voronoi = { path = "crates/voronoi" }
+rslicer-walls = { path = "crates/walls" }
+
+rayon = "1"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+thiserror = "2"
+anyhow = "1"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+bytemuck = { version = "1", features = ["derive"] }
+
+[workspace.lints.rust]
+unsafe_op_in_unsafe_fn = "deny"
+unused_must_use = "deny"
+
+[workspace.lints.clippy]
+all = { level = "warn", priority = -1 }
+# Parity: results must match the reference bit for bit, and these rewrites change rounding.
+suboptimal_flops = "allow"
+excessive_precision = "allow"
+too_many_arguments = "allow"
+type_complexity = "allow"
+
+[profile.dev]
+opt-level = 1
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 3
+debug = false
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+panic = "unwind"
+strip = "symbols"
+
+# Fast-to-build optimised profile for parity runs and day-to-day work.
+[profile.fast]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true
+strip = "none"

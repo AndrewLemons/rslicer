@@ -1,0 +1,25 @@
+[package]
+name = "rslicer-engine"
+description = "Slicing pipeline orchestration, invalidation, progress and cancellation"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+rslicer-compat.workspace = true
+rslicer-geometry.workspace = true
+rslicer-mesh.workspace = true
+rslicer-config.workspace = true
+rslicer-model.workspace = true
+rslicer-print.workspace = true
+rslicer-walls.workspace = true
+rslicer-fill.workspace = true
+rslicer-support.workspace = true
+rslicer-gcode.workspace = true
+rayon.workspace = true
+thiserror.workspace = true
+tracing.workspace = true

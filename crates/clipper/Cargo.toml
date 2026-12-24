@@ -1,0 +1,13 @@
+[package]
+name = "rslicer-clipper"
+description = "Port of Clipper2 polygon clipping and offsetting"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+rslicer-compat.workspace = true

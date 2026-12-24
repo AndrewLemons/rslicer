@@ -1,0 +1,16 @@
+[package]
+name = "rslicer-geometry"
+description = "2D/3D geometry primitives, polygon operations and spatial indices"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+rslicer-compat.workspace = true
+rslicer-clipper.workspace = true
+rslicer-voronoi.workspace = true
+rayon.workspace = true

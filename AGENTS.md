@@ -1,0 +1,37 @@
+# rslicer contributor guide
+
+rslicer is a Rust rewrite of OrcaSlicer **v2.5.4**. Same settings plus same model must give the same G-code;
+everything around that (architecture, UI, speed) should be better than the original.
+
+- Reference source: `.reference/orca-v2.5.4` (git-ignored). Reference binary: `.reference/app-2.5.4/OrcaSlicer.app`.
+- Out of scope: Bambu's proprietary network plugin, Orca's Python plugin system, Orca/Bambu cloud accounts.
+- Pure Rust only. No C/C++ dependencies built or linked by our crates, apart from OS frameworks through Rust bindings.
+- Read `docs/ARCHITECTURE.md` for crate boundaries and `docs/PARITY.md` for the parity rules before you port anything.
+
+## Working rules
+
+- Own only the crates named in your task. Need a change elsewhere? Small additive changes are fine; tell the
+  coordinator in your report. Never rewrite another crate's API.
+- Port behaviour, not C++. Use enums, slices, iterators, ownership, and `Result`. No `Rc<RefCell>` graphs where indices do.
+  Keep arithmetic (operation order, casts, float widths) exactly as the reference has it.
+- Do not leave stubs that silently return wrong results. If something must wait, return a typed error or
+  `todo!("reason")` and list it in your report.
+- Comments explain why, not what. Keep a `// Orca: File.cpp::function` pointer on ported algorithms so parity
+  bugs can be traced.
+- Library crates: `thiserror` errors, `tracing` logs, no `println!`, no panics on user input.
+- Tests: port the relevant Catch2 cases from `.reference/orca-v2.5.4/tests`, and add differential tests against
+  the reference where they catch more. Tests must not need `.reference` to pass unless marked `#[ignore]`.
+
+## Commands
+
+- `cargo nextest run -p rslicer-<crate>`; `cargo clippy -p rslicer-<crate> --all-targets`; `cargo fmt -p rslicer-<crate>`
+- `cargo parity ...` compares our G-code with the reference (see `docs/PARITY.md`).
+- Several agents share one checkout and one `target/`: always pass `-p`, never run `cargo clean`, and do not
+  create extra target directories (disk is limited).
+
+## Commits
+
+Commit straight to `main`, small and tested, only your own paths: `git add <paths> && git commit -m "..." -- <paths>`.
+Never `git add -A`, `stash`, `reset`, `checkout`, `rebase` or amend: other agents have uncommitted work in this tree.
+Never push. Subject style: `geometry: port medial axis`.
+End messages with `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`.

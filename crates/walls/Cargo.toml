@@ -1,0 +1,19 @@
+[package]
+name = "rslicer-walls"
+description = "Classic and Arachne variable-width wall generation"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+rslicer-compat.workspace = true
+rslicer-geometry.workspace = true
+rslicer-voronoi.workspace = true
+rslicer-config.workspace = true
+rslicer-print.workspace = true
+rayon.workspace = true
+tracing.workspace = true

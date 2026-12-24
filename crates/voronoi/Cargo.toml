@@ -1,0 +1,13 @@
+[package]
+name = "rslicer-voronoi"
+description = "Port of boost::polygon Voronoi diagrams of points and segments"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+rslicer-compat.workspace = true

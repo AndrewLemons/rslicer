@@ -1,0 +1,19 @@
+[package]
+name = "rslicer-gcode"
+description = "G-code planning, emission, post-processing and time estimation"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+rslicer-compat.workspace = true
+rslicer-geometry.workspace = true
+rslicer-config.workspace = true
+rslicer-print.workspace = true
+rayon.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
