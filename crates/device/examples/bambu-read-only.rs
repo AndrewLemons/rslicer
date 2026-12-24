@@ -107,6 +107,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
 
 fn show(status: &PrinterStatus) {
     println!("   {:?}, commands locked: {}", status.activity, status.commands_locked);
+    println!("   installed nozzle {:?}", status.nozzle_info);
     println!("   nozzle {:?}, bed {:?}, chamber {:?}", status.nozzles, status.bed, status.chamber);
     println!(
         "   light {:?}, storage ready {:?}, wifi {:?} dBm, fans {:?}",

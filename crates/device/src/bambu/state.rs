@@ -9,8 +9,8 @@ use serde_json::Value;
 
 use super::model::Model;
 use crate::status::{
-    Activity, Fan, FanSpeed, Fault, FilamentSlot, FilamentUnit, Heater, Link, PrinterStatus, Severity,
-    SlotId, UnitKind, device_text, number, parse_color, percent,
+    Activity, Fan, FanSpeed, Fault, FilamentSlot, FilamentUnit, Heater, Link, Nozzle, NozzleMaterial,
+    PrintId, PrinterStatus, Severity, SlotId, UnitKind, device_text, number, parse_color, percent,
 };
 
 const MAX_UNITS: usize = 24;
@@ -39,7 +39,12 @@ pub struct State {
     faults: Vec<Fault>,
     pub print_error: u64,
     pub subtask_id: String,
+    /// The other numbers that change with every print, as far as the model reports them.
+    job_id: String,
+    task_id: String,
+    start_time: String,
     pub air_duct: bool,
+    lists_nozzles: bool,
     /// The printer has reported its state at least once.
     pub known: bool,
 }
@@ -98,7 +103,11 @@ impl State {
             faults: Vec::new(),
             print_error: 0,
             subtask_id: String::new(),
+            job_id: String::new(),
+            task_id: String::new(),
+            start_time: String::new(),
             air_duct: false,
+            lists_nozzles: false,
             known: false,
         }
     }
@@ -139,6 +148,7 @@ impl State {
         }
         self.apply_job(report);
         self.apply_heat(report);
+        self.apply_nozzles(report);
         self.apply_fans(report);
         if let Some(lights) = get("lights_report").and_then(Value::as_array) {
             let chamber = lights.iter().find(|light| light["node"] == "chamber_light");
@@ -176,8 +186,17 @@ impl State {
                 _ => Activity::Unknown,
             };
         }
-        if let Some(id) = get("subtask_id").and_then(text) {
-            self.subtask_id = id;
+        for (name, id) in [
+            ("job_id", &mut self.job_id),
+            ("task_id", &mut self.task_id),
+            ("subtask_id", &mut self.subtask_id),
+            ("gcode_start_time", &mut self.start_time),
+        ] {
+            match get(name) {
+                Some(Value::String(text)) => *id = device_text(text),
+                Some(Value::Number(number)) => *id = number.to_string(),
+                _ => {}
+            }
         }
         let job = self.status.job.get_or_insert_default();
         if let Some(skipped) = get("s_obj").and_then(Value::as_array) {
@@ -206,6 +225,16 @@ impl State {
         if let Some(layers) = get("total_layer_num").and_then(integer) {
             job.layers = Some(layers as u32).filter(|layers| *layers > 0);
         }
+        let numbers = [&self.job_id, &self.task_id, &self.subtask_id, &self.start_time];
+        // Prints that were started over the local network have the number 0 on some models.
+        let is_known = numbers.iter().any(|number| !matches!(number.as_str(), "" | "0"));
+        job.id = self.status.activity.is_busy().then(|| {
+            if is_known {
+                PrintId::unique(numbers.map(String::as_str).join("/"))
+            } else {
+                PrintId::by_name(&job.name)
+            }
+        });
         if job.name.is_empty() || self.status.activity == Activity::Idle {
             self.status.job = None;
         }
@@ -255,6 +284,44 @@ impl State {
             if let Some(chamber) = packed(&device["ctc"]["info"]["temp"]) {
                 status.chamber = Some(chamber);
             }
+        }
+    }
+
+    /// Orca: DevNozzleSystem.cpp::ParseV1_0 and ParseV2_0
+    fn apply_nozzles(&mut self, report: &Value) {
+        let nozzles = &mut self.status.nozzle_info;
+        if let Some(items) = report["device"]["nozzle"]["info"].as_array() {
+            nozzles.clear();
+            for item in items {
+                let Some(id) = item["id"].as_u64() else { continue };
+                // Those with a second digit wait in a rack.
+                let index = bits(id, 0, 4) as usize;
+                if id > 0xf || index >= MAX_EXTRUDERS {
+                    continue;
+                }
+                if nozzles.len() <= index {
+                    nozzles.resize(index + 1, Nozzle::default());
+                }
+                nozzles[index] = Nozzle::of_diameter(float(&item["diameter"]));
+                describe_nozzle(&mut nozzles[index], item["type"].as_str().unwrap_or_default());
+            }
+            self.lists_nozzles = true;
+        }
+        // Newer models send both, and only the list tells about a second nozzle.
+        if self.lists_nozzles {
+            return;
+        }
+        let (diameter, kind) =
+            (report.get("nozzle_diameter").and_then(float), report["nozzle_type"].as_str());
+        if diameter.is_none() && kind.is_none() {
+            return;
+        }
+        nozzles.resize(1, Nozzle::default());
+        if diameter.is_some() {
+            nozzles[0].diameter = Nozzle::of_diameter(diameter).diameter;
+        }
+        if let Some(kind) = kind {
+            describe_nozzle(&mut nozzles[0], kind);
         }
     }
 
@@ -436,6 +503,34 @@ impl State {
         }
         self.status.faults = faults;
     }
+}
+
+/// Reads `hardened_steel` or a part number like `HS01`: flow in the second letter, material in the digits.
+/// Orca: DevNozzleSystem.cpp::s_parse_nozzle_type
+fn describe_nozzle(nozzle: &mut Nozzle, kind: &str) {
+    let by_name = match kind {
+        "hardened_steel" => Some(NozzleMaterial::HardenedSteel),
+        "stainless_steel" => Some(NozzleMaterial::StainlessSteel),
+        "tungsten_carbide" => Some(NozzleMaterial::TungstenCarbide),
+        "brass" => Some(NozzleMaterial::Brass),
+        _ => None,
+    };
+    (nozzle.material, nozzle.high_flow) = match by_name {
+        Some(material) => (Some(material), None),
+        None => (
+            match kind.get(2..4) {
+                Some("00") => Some(NozzleMaterial::StainlessSteel),
+                Some("01") => Some(NozzleMaterial::HardenedSteel),
+                Some("05") => Some(NozzleMaterial::TungstenCarbide),
+                _ => None,
+            },
+            match kind.get(1..2).filter(|_| kind.len() >= 4) {
+                Some("H" | "E" | "U" | "B") => Some(true),
+                Some("S" | "A" | "X") => Some(false),
+                _ => None,
+            },
+        ),
+    };
 }
 
 /// Orca: DevHMS.cpp::parse_hms_info and get_long_error_code
@@ -634,6 +729,57 @@ mod tests {
         assert_eq!((status.filaments[0].kind, status.filaments[0].extruder), (UnitKind::AmsHt, Some(1)));
         assert!(status.filaments[0].slots[0].loaded);
         assert_eq!(status.filaments.iter().map(|unit| unit.id).collect::<Vec<_>>(), [128, 254, 255]);
+    }
+
+    #[test]
+    fn nozzles_are_read_in_both_forms() {
+        let mut state = p1s();
+        state.apply(&json!({"nozzle_diameter": "0.4", "nozzle_type": "hardened_steel"}));
+        state.apply(&json!({"nozzle_diameter": "0.6"}));
+        let expected =
+            Nozzle { diameter: Some(0.6), material: Some(NozzleMaterial::HardenedSteel), high_flow: None };
+        assert_eq!(state.status.nozzle_info, [expected]);
+        state.apply(&json!({"nozzle_diameter": "0.0", "nozzle_type": "N/A"}));
+        assert_eq!(state.status.nozzle_info, [Nozzle::default()], "nothing was entered at the printer");
+
+        let mut state = State::new(Model::new("O1D"));
+        state.apply(&json!({"nozzle_diameter": "0.4", "nozzle_type": "HS00", "device": {"nozzle": {"info": [
+            {"id": 1, "diameter": 0.8, "type": "HH01"}, {"id": 0, "diameter": 0.4, "type": "HS00"},
+            {"id": 16, "diameter": 0.2, "type": "HS00"}, {"id": "x"}, 5
+        ]}}}));
+        state.apply(&json!({"nozzle_diameter": "0.2"}));
+        let nozzle = |diameter, material, high_flow| Nozzle {
+            diameter: Some(diameter),
+            material: Some(material),
+            high_flow: Some(high_flow),
+        };
+        assert_eq!(
+            state.status.nozzle_info,
+            [
+                nozzle(0.4, NozzleMaterial::StainlessSteel, false),
+                nozzle(0.8, NozzleMaterial::HardenedSteel, true)
+            ]
+        );
+    }
+
+    #[test]
+    fn prints_are_told_apart() {
+        let mut state = p1s();
+        let id = |state: &State| state.status.job.clone().and_then(|job| job.id);
+        state.apply(
+            &json!({"gcode_state": "RUNNING", "subtask_name": "cube", "task_id": "0", "subtask_id": "0"}),
+        );
+        let local = id(&state).unwrap();
+        assert_eq!(local, PrintId::by_name("cube"));
+        state.apply(&json!({"job_id": 9_876_543_210_u64, "subtask_id": "77"}));
+        let first = id(&state).unwrap();
+        assert!(first.is_unique);
+        state.apply(&json!({"gcode_state": "PAUSE", "mc_percent": 5}));
+        assert_eq!(id(&state).as_ref(), Some(&first));
+        state.apply(&json!({"subtask_id": "78"}));
+        assert_ne!(id(&state).unwrap(), first);
+        state.apply(&json!({"gcode_state": "FINISH"}));
+        assert_eq!(id(&state), None);
     }
 
     #[test]

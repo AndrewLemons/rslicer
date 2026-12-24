@@ -13,8 +13,12 @@ use crate::printer::{
     Capabilities, Command, Controls, DeviceInfo, HostKind, PrintOptions, Printer, PrinterConfig, UploadJob,
     Uploaded,
 };
+use crate::safety;
+use crate::status::Activity;
 use crate::transfer::Transfer;
 
+/// Answers that are kept; the ones we ask for are short.
+const MAX_LINES: usize = 32;
 const CONSOLE_PORT: u16 = 8080;
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(10);
 /// The firmware does not answer G-code right after an upload.
@@ -32,10 +36,11 @@ impl Mks {
 
     /// Sends commands one at a time, each after the previous one was acknowledged with `ok`.
     /// Orca: TCPConsole.cpp::run_queue
-    async fn console(&self, commands: &[&str]) -> Result<()> {
+    async fn console(&self, commands: &[&str]) -> Result<Vec<String>> {
         let host = self.site.host()?;
         let stream = crate::net::connect(&host, self.console_port).await?;
         let mut stream = BufReader::new(stream);
+        let mut answers = Vec::new();
         for command in commands {
             let network = |error| Error::network(&host, error);
             stream.get_mut().write_all(format!("{command}\n").as_bytes()).await.map_err(network)?;
@@ -52,13 +57,23 @@ impl Mks {
                     if line == "ok" || line.starts_with("ok ") {
                         return Ok(());
                     }
+                    if answers.len() < MAX_LINES {
+                        answers.push(line);
+                    }
                 }
             };
             tokio::time::timeout(ANSWER_TIMEOUT, acknowledged)
                 .await
                 .map_err(|_| Error::Timeout(ANSWER_TIMEOUT))??;
         }
-        Ok(())
+        Ok(answers)
+    }
+
+    /// Choosing a file ends a print that is running, and the firmware does not ask.
+    async fn check_start(&self) -> Result<()> {
+        let is_printing =
+            self.console(&["M27"]).await?.iter().any(|line| line.starts_with("sd printing byte"));
+        safety::check_start(if is_printing { Activity::Printing } else { Activity::Idle })
     }
 }
 
@@ -80,6 +95,9 @@ impl Printer for Mks {
 
     async fn upload(&self, job: &UploadJob, transfer: &Transfer) -> Result<Uploaded> {
         let file = prepare(job, transfer).await?;
+        if job.prints() {
+            transfer.guard(self.check_start()).await?;
+        }
         // The module has no HTTPS and listens on the default port whatever the address says.
         let host = url_host(&self.site.host()?);
         let url = format!("http://{host}/upload?X-Filename={}", encode(&job.remote_name));
@@ -96,14 +114,17 @@ impl Printer for Mks {
         if path.chars().any(char::is_control) {
             return Err(Error::InvalidConfig("the file name contains control characters".into()));
         }
-        self.console(&[&format!("M23 {path}"), "M24"]).await
+        self.check_start().await?;
+        self.console(&[&format!("M23 {path}"), "M24"]).await.map(drop)
     }
 
     async fn command(&self, command: Command) -> Result<()> {
         match command {
-            Command::Gcode(text) => {
+            Command::Gcode(ref text) => {
+                // Firmwares answer M27 in different ways, and silence about a print does not rule one out.
+                command.check(Activity::Unknown)?;
                 let lines: Vec<_> = text.lines().map(str::trim).filter(|line| !line.is_empty()).collect();
-                self.console(&lines).await
+                self.console(&lines).await.map(drop)
             }
             _ => Err(Error::Unsupported("this command")),
         }
@@ -122,23 +143,41 @@ mod tests {
         Mks { console_port: port, ..Mks::new(&config).unwrap() }
     }
 
-    #[tokio::test]
-    async fn the_console_waits_for_every_ok() {
+    /// Answers one connection after the other, each line with the next of these, and returns the lines.
+    async fn console(connections: Vec<Vec<&'static str>>) -> (Mks, tokio::task::JoinHandle<Vec<String>>) {
         let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
         let mks = printer(listener.local_addr().unwrap().port()).await;
         let server = tokio::spawn(async move {
-            let mut stream = BufReader::new(listener.accept().await.unwrap().0);
             let mut seen = Vec::new();
-            for answer in ["T:20 /0\r\nok\r\n", "OK\n"] {
-                let mut line = String::new();
-                stream.read_line(&mut line).await.unwrap();
-                seen.push(line);
-                stream.get_mut().write_all(answer.as_bytes()).await.unwrap();
+            for answers in connections {
+                let mut stream = BufReader::new(listener.accept().await.unwrap().0);
+                for answer in answers {
+                    let mut line = String::new();
+                    stream.read_line(&mut line).await.unwrap();
+                    seen.push(line);
+                    stream.get_mut().write_all(answer.as_bytes()).await.unwrap();
+                }
             }
             seen
         });
+        (mks, server)
+    }
+
+    #[tokio::test]
+    async fn a_running_print_is_not_replaced() {
+        let (mks, server) = console(vec![vec!["SD printing byte 12/345\r\nok\r\n"]]).await;
+        let refused = mks.start("a.gcode", None, &PrintOptions::default()).await;
+        assert!(matches!(refused, Err(Error::Busy(_))));
+        assert_eq!(server.await.unwrap(), ["M27\n"]);
+        assert!(matches!(mks.command(Command::Gcode("G28".into())).await, Err(Error::NotNow { .. })));
+    }
+
+    #[tokio::test]
+    async fn the_console_waits_for_every_ok() {
+        let (mks, server) =
+            console(vec![vec!["Not SD printing\r\nok\r\n"], vec!["T:20 /0\r\nok\r\n", "OK\n"]]).await;
         mks.start("a b.gcode", None, &PrintOptions::default()).await.unwrap();
-        assert_eq!(server.await.unwrap(), ["M23 a b.gcode\n", "M24\n"]);
+        assert_eq!(server.await.unwrap(), ["M27\n", "M23 a b.gcode\n", "M24\n"]);
         assert!(mks.start("a\nM112", None, &PrintOptions::default()).await.is_err());
     }
 

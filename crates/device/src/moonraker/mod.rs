@@ -15,8 +15,9 @@ use crate::printer::{
     Capabilities, Command, Controls, DeviceInfo, HostKind, PrintOptions, Printer, PrinterConfig,
     SpeedControl, Storage, UploadJob, Uploaded,
 };
+use crate::safety;
 use crate::secret::{Credentials, Secret};
-use crate::status::{Fan, FilamentUnit, StatusSink};
+use crate::status::{Fan, FilamentUnit, Nozzle, PrintId, StatusSink};
 use crate::transfer::Transfer;
 
 /// Klipper answers a script when it has run, and homing or heating takes a while.
@@ -69,12 +70,26 @@ impl Moonraker {
         self.site.send(request.timeout(SCRIPT_TIMEOUT)).await.map(drop)
     }
 
+    /// Runs a command if the printer's state allows it. The state is asked for at that moment, as the live status may be a
+    /// second old.
+    async fn carry_out(&self, print: Option<&PrintId>, command: Command) -> Result<()> {
+        let script = gcode(&command)?;
+        if print.is_some() || command.depends_on_state() {
+            let status = self.now(print.is_some()).await?;
+            print.map_or(Ok(()), |print| safety::check_print(print, &status))?;
+            command.check(status.activity)?;
+        }
+        self.script(&script).await
+    }
+
+    /// Klipper refuses a second file while one is printing, but not while one is paused.
     async fn start_file(&self, path: &str, plate: Option<u32>) -> Result<()> {
         let mut request = json!({"filename": path});
         if let Some(plate) = plate {
             // Text, as the reference sends it.
             request["plateindex"] = (plate + 1).to_string().into();
         }
+        safety::check_start(self.now(false).await?.activity)?;
         let request = self.site.post("printer/print/start", Body::json(&request))?;
         self.site.send(request.timeout(START_TIMEOUT)).await.map(drop)
     }
@@ -198,6 +213,14 @@ impl Printer for Moonraker {
     async fn upload(&self, job: &UploadJob, transfer: &Transfer) -> Result<Uploaded> {
         let mut file = prepare(job, transfer).await?;
         transfer.guard(self.info()).await?;
+        if job.prints() {
+            // Moonraker may first have to switch the printer on, and then Klipper does not answer yet.
+            match transfer.guard(self.now(false)).await {
+                Ok(status) if status.activity.is_busy() => safety::check_start(status.activity)?,
+                Ok(_) | Err(Error::Http { .. }) => {}
+                Err(error) => return Err(error),
+            }
+        }
         let is_3mf = job.file.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("3mf"));
         let bundle = is_3mf && self.accepts_3mf;
         // Klipper reads any file as G-code. The extracted file is deleted when this goes out of scope.
@@ -254,6 +277,7 @@ impl Printer for Moonraker {
         if self.kind == HostKind::Qidi
             && let Some(script) = filament::qidi_slot_script(&options.spools)
         {
+            safety::check_start(self.now(false).await?.activity)?;
             self.script(&script).await?;
         }
         let bundle = path.to_ascii_lowercase().ends_with(".3mf");
@@ -291,7 +315,15 @@ impl Printer for Moonraker {
     }
 
     async fn command(&self, command: Command) -> Result<()> {
-        self.script(&gcode(&command)?).await
+        self.carry_out(None, command).await
+    }
+
+    async fn command_on(&self, print: &PrintId, command: Command) -> Result<()> {
+        self.carry_out(Some(print), command).await
+    }
+
+    async fn nozzles(&self) -> Result<Vec<Nozzle>> {
+        self.configured_nozzles().await
     }
 }
 
@@ -302,7 +334,7 @@ mod tests {
     use super::*;
     use crate::mock::{Field, HttpMock, Reply, gcode_file};
     use crate::printer::{AfterUpload, Axis, SpoolChoice};
-    use crate::status::SlotId;
+    use crate::status::{Activity, SlotId};
 
     pub(super) fn printer(http: &HttpMock, kind: HostKind) -> Moonraker {
         let config = PrinterConfig { address: http.address(), kind, ..PrinterConfig::default() };
@@ -318,11 +350,20 @@ mod tests {
         }
     }
 
+    const NOW: &str = "/printer/objects/query?print_stats";
+
+    fn state(state: &str) -> Reply {
+        Reply::json(
+            json!({"result": {"status": {"print_stats": {"state": state, "filename": "sub/vase.gcode"}}}}),
+        )
+    }
+
     /// Answers `server/info` and an upload; everything else succeeds.
     async fn server(upload: Value) -> HttpMock {
         HttpMock::start(Arc::new(move |request| match request.target.as_str() {
             "/server/info" => Reply::json(json!({"result": {"klippy_state": "ready"}})),
             "/server/files/upload" => Reply::json(upload.clone()),
+            NOW => state("standby"),
             _ => Reply::json(json!({"result": "ok"})),
         }))
         .await
@@ -362,10 +403,10 @@ mod tests {
                 Uploaded { path: "sub/a.gcode".into(), started: true, ..Default::default() }
             );
             let requests = http.requests();
-            assert_eq!(requests.len(), 2);
-            assert_eq!(requests[1].header("x-api-key"), Some("key"));
+            assert_eq!(requests.len(), 3);
+            assert_eq!(requests[2].header("x-api-key"), Some("key"));
             assert_eq!(
-                requests[1].form(),
+                requests[2].form(),
                 [
                     Field::text("root", "gcodes"),
                     Field::text("print", "true"),
@@ -394,6 +435,7 @@ mod tests {
         let http = HttpMock::start(Arc::new(|request| match request.target.as_str() {
             "/server/info" => Reply::json(json!({"result": {"klippy_state": "ready"}})),
             "/server/files/upload" => Reply::text("not json"),
+            NOW => state("complete"),
             _ => Reply::status(400, "start rejected"),
         }))
         .await;
@@ -444,10 +486,17 @@ mod tests {
         let targets: Vec<_> = http.requests().iter().map(|request| request.target.clone()).collect();
         assert_eq!(
             targets,
-            ["/server/info", "/server/files/upload", "/printer/gcode/script", "/printer/print/start"]
+            [
+                "/server/info",
+                NOW,
+                "/server/files/upload",
+                "/printer/gcode/script",
+                NOW,
+                "/printer/print/start"
+            ]
         );
-        assert_eq!(http.requests()[1].form()[1], Field::text("print", "false"));
-        let script: Value = serde_json::from_slice(&http.requests()[2].body).unwrap();
+        assert_eq!(http.requests()[2].form()[1], Field::text("print", "false"));
+        let script: Value = serde_json::from_slice(&http.requests()[3].body).unwrap();
         assert_eq!(
             script["script"],
             "SAVE_VARIABLE VARIABLE=enable_box VALUE=1\nSAVE_VARIABLE VARIABLE=value_t0 VALUE=\"'slot6'\""
@@ -474,6 +523,67 @@ mod tests {
         }
         assert!(printer.command(Command::Jog { axis: Axis::X, mm: f32::NAN, mm_per_min: 1 }).await.is_err());
         assert!(matches!(printer.command(Command::DismissError).await, Err(Error::Unsupported(_))));
+    }
+
+    /// A printer in this state whose history knows the print as number 2B.
+    async fn printing(now: &'static str) -> HttpMock {
+        HttpMock::start(Arc::new(move |request| match request.target.as_str() {
+            "/server/info" => Reply::json(json!({"result": {"klippy_state": "ready"}})),
+            NOW => state(now),
+            "/server/history/list?limit=1&order=desc" => Reply::json(json!({"result": {"jobs": [
+                {"job_id": "00002B", "filename": "sub/vase.gcode", "status": "in_progress"}
+            ]}})),
+            _ => Reply::json(json!({"result": "ok"})),
+        }))
+        .await
+    }
+
+    #[tokio::test]
+    async fn nothing_moves_through_a_running_print() {
+        for (now, activity) in
+            [("printing", Activity::Printing), ("paused", Activity::Paused), ("surprise", Activity::Unknown)]
+        {
+            let http = printing(now).await;
+            let printer = printer(&http, HostKind::Moonraker);
+            for command in [
+                Command::Home,
+                Command::Jog { axis: Axis::Z, mm: -1.0, mm_per_min: 600 },
+                Command::Gcode("G28 Z".into()),
+            ] {
+                let refused = printer.command(command).await;
+                assert!(matches!(refused, Err(Error::NotNow { activity: found, .. }) if found == activity));
+            }
+            assert!(printer.start("other.gcode", None, &PrintOptions::default()).await.is_err());
+            assert!(http.requests().iter().all(|request| request.target == NOW), "{now}");
+            // Pushing filament is part of changing it.
+            let extrude = Command::Extrude { extruder: 0, mm: 5.0, mm_per_min: 300 };
+            assert_eq!(printer.command(extrude).await.is_ok(), now == "paused");
+        }
+    }
+
+    #[tokio::test]
+    async fn a_busy_printer_is_noticed_before_the_upload() {
+        let http = printing("paused").await;
+        let printer = printer(&http, HostKind::Moonraker);
+        let file = gcode_file(b"G1\n");
+        let job = job(file.path(), "a.gcode");
+        assert!(matches!(printer.upload(&job, &Transfer::new()).await, Err(Error::Busy(_))));
+        assert!(http.requests().iter().all(|request| request.target != "/server/files/upload"));
+        let job = UploadJob { after: AfterUpload::Nothing, ..job };
+        assert!(!printer.upload(&job, &Transfer::new()).await.unwrap().started);
+    }
+
+    #[tokio::test]
+    async fn only_the_expected_print_is_stopped() {
+        let http = printing("printing").await;
+        let printer = printer(&http, HostKind::Moonraker);
+        let refused = printer.command_on(&PrintId::unique("00002A"), Command::Stop).await;
+        assert!(
+            matches!(refused, Err(Error::OtherPrint { running: Some(name) }) if name == "sub/vase.gcode")
+        );
+        assert!(http.requests().iter().all(|request| request.target != "/printer/gcode/script"));
+        printer.command_on(&PrintId::unique("00002B"), Command::Stop).await.unwrap();
+        assert_eq!(http.requests().pop().unwrap().target, "/printer/gcode/script");
     }
 
     #[tokio::test]

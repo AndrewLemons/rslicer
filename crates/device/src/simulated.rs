@@ -14,9 +14,10 @@ use crate::printer::{
     AfterUpload, Capabilities, Command, Controls, DeviceInfo, HostKind, PrintOptions, PrintSwitches, Printer,
     SpeedControl, Storage, UploadJob, Uploaded,
 };
+use crate::safety;
 use crate::status::{
-    Activity, Fan, FanSpeed, FilamentSlot, FilamentUnit, Heater, Job, Link, PrinterStatus, SlotId,
-    StatusSink, UnitKind,
+    Activity, Fan, FanSpeed, FilamentSlot, FilamentUnit, Heater, Job, Link, Nozzle, NozzleMaterial, PrintId,
+    PrinterStatus, SlotId, StatusSink, UnitKind,
 };
 use crate::transfer::Transfer;
 
@@ -41,6 +42,7 @@ struct State {
     status: PrinterStatus,
     printed: Duration,
     stored: Vec<String>,
+    prints: u32,
     updated: Instant,
 }
 
@@ -76,6 +78,11 @@ impl Simulated {
             link: Link::Online,
             activity: Activity::Idle,
             nozzles: vec![cold],
+            nozzle_info: vec![Nozzle {
+                diameter: Some(0.4),
+                material: Some(NozzleMaterial::HardenedSteel),
+                high_flow: Some(false),
+            }],
             bed: Some(cold),
             chamber: Some(cold),
             fans: [Fan::Part, Fan::Auxiliary, Fan::Chamber].map(|fan| FanSpeed { fan, percent: 0 }).into(),
@@ -88,8 +95,15 @@ impl Simulated {
             wifi_dbm: Some(-52),
             ..PrinterStatus::default()
         };
-        let state = State { status, printed: Duration::ZERO, stored: Vec::new(), updated: Instant::now() };
+        let state =
+            State { status, printed: Duration::ZERO, stored: Vec::new(), prints: 0, updated: Instant::now() };
         Self { state: Mutex::new(state), print_time: Duration::from_secs(120) }
+    }
+
+    /// Fits another nozzle, or one of unknown size.
+    pub fn with_nozzle(self, diameter: Option<f32>) -> Self {
+        crate::lock(&self.state).status.nozzle_info = vec![Nozzle { diameter, ..Nozzle::default() }];
+        self
     }
 
     /// Advances the simulation to now and applies `change`.
@@ -101,15 +115,19 @@ impl Simulated {
 
     fn begin(&self, path: &str) -> Result<()> {
         self.with(|state| {
-            if state.status.activity.is_busy() {
-                return Err(Error::Busy("it is printing".into()));
-            }
+            safety::check_start(state.status.activity)?;
             if !state.stored.iter().any(|stored| stored == path) {
                 return Err(Error::Rejected(format!("there is no file {path}")));
             }
             state.printed = Duration::ZERO;
             state.status.activity = Activity::Preparing;
-            state.status.job = Some(Job { name: path.to_owned(), layers: Some(LAYERS), ..Job::default() });
+            state.prints += 1;
+            state.status.job = Some(Job {
+                name: path.to_owned(),
+                id: Some(PrintId::unique(state.prints.to_string())),
+                layers: Some(LAYERS),
+                ..Job::default()
+            });
             state.status.nozzles[0].target = 220.0;
             state.status.bed.get_or_insert_default().target = 60.0;
             state.status.active_slot = Some(SlotId { unit: 0, slot: 0 });
@@ -167,12 +185,13 @@ impl State {
 
     fn run(&mut self, command: Command) -> Result<()> {
         let activity = self.status.activity;
+        command.check(activity)?;
         let refuse = |reason: &str| Err(Error::Rejected(reason.into()));
         match command {
             Command::Pause if activity == Activity::Printing => self.status.activity = Activity::Paused,
-            Command::Resume if activity == Activity::Paused => self.status.activity = Activity::Printing,
+            Command::Resume => self.status.activity = Activity::Printing,
             Command::Stop if activity.is_busy() => self.end(Activity::Failed),
-            Command::Pause | Command::Resume | Command::Stop => return refuse("this is not possible now"),
+            Command::Pause | Command::Stop => return refuse("this is not possible now"),
             Command::Nozzle { extruder, celsius } => match self.status.nozzles.get_mut(extruder as usize) {
                 Some(nozzle) => nozzle.target = celsius.min(300) as f32,
                 None => return refuse("there is no such extruder"),
@@ -189,11 +208,6 @@ impl State {
                 }
             }
             Command::ChamberLight(on) => self.status.chamber_light = Some(on),
-            Command::Home | Command::Jog { .. } | Command::Extrude { .. }
-                if activity == Activity::Printing =>
-            {
-                return refuse("it is printing");
-            }
             Command::Home => self.status.position = Some([0.0; 3]),
             Command::Jog { axis, mm, .. } => {
                 let position = self.status.position.get_or_insert_default();
@@ -210,8 +224,8 @@ impl State {
             }
             Command::UnloadFilament => self.status.active_slot = None,
             Command::SkipObjects(objects) => match &mut self.status.job {
-                Some(job) if activity.is_busy() => job.skipped.extend(objects),
-                _ => return refuse("it is not printing"),
+                Some(job) => job.skipped.extend(objects),
+                None => return refuse("it is not printing"),
             },
             Command::EditSlot { slot, filament } => {
                 let slot = self.slot(slot)?;
@@ -325,6 +339,17 @@ impl Printer for Simulated {
         self.with(|state| state.run(command))
     }
 
+    async fn command_on(&self, print: &PrintId, command: Command) -> Result<()> {
+        self.with(|state| {
+            safety::check_print(print, &state.status)?;
+            state.run(command)
+        })
+    }
+
+    async fn nozzles(&self) -> Result<Vec<Nozzle>> {
+        self.with(|state| Ok(state.status.nozzle_info.clone()))
+    }
+
     async fn camera(&self) -> Result<CameraStream> {
         Ok(CameraStream::spawn(|sink| async move {
             loop {
@@ -372,6 +397,39 @@ mod tests {
         let end = status.wait_for(|status| status.activity == Activity::Finished).await.unwrap().clone();
         assert_eq!(end.job.as_ref().unwrap().layer, Some(LAYERS));
         assert!(matches!(printer.command(Command::Pause).await, Err(Error::Rejected(_))));
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn a_command_only_reaches_the_print_it_was_meant_for() {
+        let printer = Simulated::new().with_nozzle(Some(0.6));
+        assert_eq!(printer.nozzles().await.unwrap()[0].diameter, Some(0.6));
+        let file = crate::mock::gcode_file(b"G28");
+        let job = UploadJob {
+            file: file.path().into(),
+            remote_name: "a.gcode".into(),
+            after: AfterUpload::Print,
+            ..UploadJob::default()
+        };
+        let id = || printer.with(|state| Ok(state.status.job.clone().unwrap().id.unwrap())).unwrap();
+        printer.upload(&job, &Transfer::new()).await.unwrap();
+        let first = id();
+        assert!(first.is_unique);
+        printer.command_on(&first, Command::SkipObjects(vec![1])).await.unwrap();
+        printer.command_on(&first, Command::Stop).await.unwrap();
+        assert!(matches!(
+            printer.command_on(&first, Command::Stop).await,
+            Err(Error::OtherPrint { running: None })
+        ));
+        // The same file again is another print.
+        printer.start("a.gcode", None, &PrintOptions::default()).await.unwrap();
+        for command in [Command::Stop, Command::SkipObjects(vec![1])] {
+            let refused = printer.command_on(&first, command).await;
+            assert!(matches!(refused, Err(Error::OtherPrint { running: Some(name) }) if name == "a.gcode"));
+        }
+        assert!(printer.with(|state| Ok(state.status.job.clone().unwrap().skipped.is_empty())).unwrap());
+        assert!(matches!(printer.command(Command::Home).await, Err(Error::NotNow { .. })));
+        printer.command_on(&id(), Command::Stop).await.unwrap();
+        printer.command(Command::Home).await.unwrap();
     }
 
     #[tokio::test]

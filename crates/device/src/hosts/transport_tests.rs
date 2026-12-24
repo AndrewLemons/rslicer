@@ -183,14 +183,17 @@ async fn duet_upload_with_both_firmwares() {
     let targets = targets(&http);
     assert!(targets[0].starts_with("GET /rr_connect?password=secret&time=20"), "{targets:?}");
     assert!(
-        targets[1].starts_with("POST /rr_upload?name=0:/gcodes/sub%2Fa%20b.gcode&time=20"),
+        targets[2].starts_with("POST /rr_upload?name=0:/gcodes/sub%2Fa%20b.gcode&time=20"),
         "{targets:?}"
     );
     assert_eq!(
-        targets[2..],
+        targets[3..],
         ["GET /rr_gcode?gcode=M37%20P%220:/gcodes/sub%2Fa%20b.gcode%22", "GET /rr_disconnect"]
     );
-    assert_eq!(http.requests()[1].body, b"G1");
+    assert_eq!(
+        (targets[1].as_str(), &*http.requests()[2].body),
+        ("GET /rr_model?key=state.status", b"G1".as_slice())
+    );
 
     let http = server(|request| match request.method.as_str() {
         _ if request.target.starts_with("/rr_") => Reply::status(404, ""),
@@ -200,11 +203,34 @@ async fn duet_upload_with_both_firmwares() {
     .await;
     upload(&*printer(HostKind::Duet, &http), AfterUpload::Print).await.unwrap();
     let requests = http.requests();
-    assert_eq!(requests[2].target, "/machine/file/gcodes/sub%2Fa%20b.gcode");
+    assert_eq!(requests[3].target, "/machine/file/gcodes/sub%2Fa%20b.gcode");
     assert_eq!(
-        (requests[3].target.as_str(), requests[3].body.as_slice()),
+        (requests[4].target.as_str(), requests[4].body.as_slice()),
         ("/machine/code", b"M32 \"0:/gcodes/sub/a b.gcode\"".as_slice())
     );
+
+    for (path, answer) in [
+        ("/rr_model?key=state.status", json!({"key": "state.status", "result": "paused"})),
+        ("/machine/status", json!({"state": {"status": "processing"}})),
+    ] {
+        let http = server(move |request| match request.target.as_str() {
+            target if target == path => Reply::json(answer.clone()),
+            target if target.starts_with("/rr_connect") && !path.starts_with("/rr_") => {
+                Reply::status(404, "")
+            }
+            _ => Reply::json(json!({"err": 0})),
+        })
+        .await;
+        let printer = printer(HostKind::Duet, &http);
+        assert!(matches!(upload(&*printer, AfterUpload::Print).await, Err(Error::Busy(_))));
+        let started = printer.start("a.gcode", None, &Default::default()).await;
+        assert!(matches!(started, Err(Error::Busy(_))));
+        assert!(
+            http.requests()
+                .iter()
+                .all(|request| request.method == "GET" && !request.target.contains("gcode"))
+        );
+    }
 
     let refusing = server(|_| Reply::json(json!({"err": 1}))).await;
     assert!(matches!(printer(HostKind::Duet, &refusing).test().await, Err(Error::Unauthorized(_))));
@@ -230,7 +256,9 @@ async fn esp3d_upload_and_gcode() {
     let printer = printer(HostKind::Esp3d, &http);
     let uploaded = upload(&*printer, AfterUpload::Print).await.unwrap();
     assert_eq!(uploaded.path, "a_b.gco");
-    printer.command(Command::Gcode("M104 S200\n\nG28".into())).await.unwrap();
+    printer.command(Command::Gcode("M104 S200\n\nM107".into())).await.unwrap();
+    let home = printer.command(Command::Gcode("G28".into())).await;
+    assert!(matches!(home, Err(Error::NotNow { activity: crate::Activity::Unknown, .. })));
     assert_eq!(
         targets(&http),
         [
@@ -238,7 +266,7 @@ async fn esp3d_upload_and_gcode() {
             "GET /command?plain=M23%20a_b.gco",
             "GET /command?plain=M24",
             "GET /command?plain=M104%20S200",
-            "GET /command?plain=G28"
+            "GET /command?plain=M107"
         ]
     );
 }
@@ -263,6 +291,25 @@ async fn obico_upload_and_printers() {
     assert_eq!(request.form(), [fields, vec![file("file")]].concat());
     assert_eq!(printer.devices().await.unwrap(), [Device { id: "7".into(), name: "Garage".into() }]);
     assert!(matches!(connect(&config, Credentials::default()), Err(Error::Unauthorized(_))));
+}
+
+#[tokio::test]
+async fn nozzle_sizes_are_read_where_the_host_knows_them() {
+    let http = server(|request| match request.target.as_str() {
+        "/api/v1/info" => Reply::json(json!({"nozzle_diameter": 0.6, "serial": "S"})),
+        "/api/v1/printer/heads/0/extruders" => {
+            Reply::json(json!([{"hotend": {"id": "AA 0.8"}}, {"hotend": {"id": ""}}]))
+        }
+        _ => Reply::status(404, ""),
+    })
+    .await;
+    let sizes = async |kind| {
+        let nozzles = printer(kind, &http).nozzles().await;
+        nozzles.map(|nozzles| nozzles.iter().map(|nozzle| nozzle.diameter).collect::<Vec<_>>())
+    };
+    assert_eq!(sizes(HostKind::PrusaLink).await.unwrap(), [Some(0.6)]);
+    assert_eq!(sizes(HostKind::UltiMaker).await.unwrap(), [Some(0.8), None]);
+    assert!(matches!(sizes(HostKind::OctoPrint).await, Err(Error::Unsupported(_))));
 }
 
 #[tokio::test]

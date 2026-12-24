@@ -37,6 +37,8 @@ step fails, suspect our assumption first:
    printer's screen. `commands_locked` is false. Proves that full and partial reports merge correctly.
    - Result: pass for 25 s: full and partial reports, AMS slots, `commands_locked` false. Not yet
      compared with the screen.
+   - Nozzle: does `bambu-read-only.rs` show the size and material that are set at the printer?
+   - Result:
 4. **Camera.** Keep the picture open for a few minutes. Proves the JPEG stream on port 6000 and that it uses the same
    certificate.
    - Result: pass for 15 s, 10 pictures (0.7 per second), same certificate. A run of minutes is still to do.
@@ -80,6 +82,11 @@ target/release/rslicer slice part.stl --package --output-dir out \
     without print start: it arrives and the print goes on.
     - Result:
 11. **Control.** Pause, resume, then stop. Proves job control and that the status follows.
+    - Result:
+    - During the pause, homing and moving an axis are refused, and unloading filament works.
+    - Result:
+    - Does the status give the print a number of its own (`is_unique`), or only its name? A stop that expects another
+      print is refused.
     - Result:
 12. **Several spools** (optional). Print a small part in two colours. Proves the mapping of more than one spool.
     - Result:

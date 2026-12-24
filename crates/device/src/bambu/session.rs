@@ -13,7 +13,8 @@ use super::state::State;
 use crate::error::{Error, Result, excerpt};
 use crate::net::Stream;
 use crate::printer::{Command, PrintOptions};
-use crate::status::StatusSink;
+use crate::safety;
+use crate::status::{PrintId, StatusSink};
 
 #[derive(Debug, Clone)]
 pub struct Timing {
@@ -40,7 +41,13 @@ pub const TIMING: Timing = Timing {
 pub enum Request {
     Version,
     Command(Command),
-    Print { path: String, member: String, options: PrintOptions },
+    /// Only while this print is running.
+    CommandOn(PrintId, Command),
+    Print {
+        path: String,
+        member: String,
+        options: PrintOptions,
+    },
 }
 
 pub struct Order {
@@ -79,9 +86,6 @@ enum Goal {
     /// error that was shown before, to recognise a new one.
     Printing { error: u64 },
 }
-
-/// Why a busy printer gets no job.
-pub const PRINTING: &str = "it is already printing";
 
 /// Codes of "MQTT command verification failed".
 const NOT_SIGNED: [u64; 2] = [84_033_543, 84_033_547];
@@ -166,15 +170,14 @@ impl<S: Stream> Session<S> {
 
     async fn execute(&mut self, Order { request, reply }: Order) -> Result<()> {
         let message = match &request {
-            Request::Print { .. } if self.state.status.activity.is_busy() => {
-                Err(Error::Busy(PRINTING.into()))
-            }
             Request::Version => Ok(("info", json!({"command": "get_version"}))),
             Request::Command(command) => command::check(command, &self.state)
                 .and_then(|()| command::build(command, &self.state, self.model)),
-            Request::Print { path, member, options } => {
-                Ok(command::project(path, &self.model.file_url(path), member, options))
-            }
+            Request::CommandOn(print, command) => safety::check_print(print, &self.state.status)
+                .and_then(|()| command::check(command, &self.state))
+                .and_then(|()| command::build(command, &self.state, self.model)),
+            Request::Print { path, member, options } => safety::check_start(self.state.status.activity)
+                .map(|()| command::project(path, &self.model.file_url(path), member, options)),
         };
         let message = match message {
             Ok(message) => message,
@@ -189,7 +192,7 @@ impl<S: Stream> Session<S> {
         let (sequence, packet) = self.publish(message).await?;
         let (goal, limit) = match request {
             Request::Version => (Goal::Answer, self.timing.reply),
-            Request::Command(_) => (Goal::Accepted, self.timing.reply),
+            Request::Command(_) | Request::CommandOn(..) => (Goal::Accepted, self.timing.reply),
             Request::Print { .. } => (Goal::Printing { error: self.state.print_error }, self.timing.start),
         };
         let deadline = Instant::now() + limit;

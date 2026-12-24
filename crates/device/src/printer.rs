@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 use crate::camera::CameraStream;
 use crate::error::{Error, Result};
 use crate::secret::{Credentials, SecretStore};
-use crate::status::{Fan, FilamentUnit, SlotId, StatusSink};
+use crate::status::{Fan, FilamentUnit, Nozzle, PrintId, SlotId, StatusSink};
 use crate::tls::Trust;
 use crate::transfer::Transfer;
 
@@ -572,8 +572,20 @@ pub trait Printer: Send + Sync {
         Err(Error::Unsupported("live status"))
     }
 
+    /// Refuses with [`Error::NotNow`] what would do damage in the printer's present state; see [`Command::check`].
     async fn command(&self, _command: Command) -> Result<()> {
         Err(Error::Unsupported("remote control"))
+    }
+
+    /// Like [`Self::command`], but refuses with [`Error::OtherPrint`] unless this print is still running. For everything
+    /// that was decided while looking at a certain print, above all stopping it and skipping its objects.
+    async fn command_on(&self, _print: &PrintId, _command: Command) -> Result<()> {
+        Err(Error::Unsupported("remote control"))
+    }
+
+    /// The installed nozzles, by extruder. A live status has them as well.
+    async fn nozzles(&self) -> Result<Vec<Nozzle>> {
+        Err(Error::Unsupported("reading the nozzle size"))
     }
 
     async fn camera(&self) -> Result<CameraStream> {

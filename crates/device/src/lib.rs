@@ -20,6 +20,7 @@ mod plate;
 mod printer;
 mod queue;
 mod rtsp;
+mod safety;
 mod secret;
 mod simulated;
 mod status;
@@ -35,8 +36,8 @@ pub use queue::{JobId, JobState, QueuedJob, UploadQueue};
 pub use secret::{Credentials, MemorySecretStore, Secret, SecretKind, SecretStore, SystemSecretStore};
 pub use simulated::Simulated;
 pub use status::{
-    Activity, Fan, FanSpeed, Fault, FilamentSlot, FilamentUnit, Heater, Job, Link, PrinterStatus, Severity,
-    SlotId, StatusSink, UnitKind,
+    Activity, Fan, FanSpeed, Fault, FilamentSlot, FilamentUnit, Heater, Job, Link, Nozzle, NozzleMaterial,
+    PrintId, PrinterStatus, Severity, SlotId, StatusSink, UnitKind,
 };
 pub use tls::{CertificateInfo, Fingerprint, Trust};
 pub use transfer::{Progress, Transfer};

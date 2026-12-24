@@ -35,8 +35,9 @@ use crate::printer::{
     Capabilities, Command, Controls, DeviceInfo, HostKind, PrintOptions, PrintSwitches, Printer,
     PrinterConfig, SpeedControl, UploadJob, Uploaded,
 };
+use crate::safety;
 use crate::secret::{Credentials, Secret};
-use crate::status::{Fan, FilamentUnit, Link, PrinterStatus, StatusSink, device_text};
+use crate::status::{Fan, FilamentUnit, Link, Nozzle, PrintId, PrinterStatus, StatusSink, device_text};
 use crate::tls::Tls;
 use crate::transfer::Transfer;
 
@@ -249,8 +250,8 @@ impl Printer for Bambu {
             return Err(Error::Unsupported("printing a file other than .gcode.3mf"));
         };
         // Asked again when the print starts, but nobody should wait for an upload that is refused afterwards.
-        if member.is_some() && transfer.guard(self.status()).await?.activity.is_busy() {
-            return Err(Error::Busy(session::PRINTING.into()));
+        if member.is_some() {
+            safety::check_start(transfer.guard(self.status()).await?.activity)?;
         }
         let path = format!("/{}", job.remote_name.trim_start_matches('/'));
         let connecting = Ftps::connect(&self.host, self.ports.ftps, USER, &self.code, &self.tls);
@@ -291,6 +292,14 @@ impl Printer for Bambu {
 
     async fn command(&self, command: Command) -> Result<()> {
         self.order(Request::Command(command)).await.map(drop)
+    }
+
+    async fn command_on(&self, print: &PrintId, command: Command) -> Result<()> {
+        self.order(Request::CommandOn(print.clone(), command)).await.map(drop)
+    }
+
+    async fn nozzles(&self) -> Result<Vec<Nozzle>> {
+        Ok(self.status().await?.nozzle_info.clone())
     }
 
     async fn camera(&self) -> Result<CameraStream> {

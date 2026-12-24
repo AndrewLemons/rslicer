@@ -11,6 +11,7 @@ use crate::printer::{
     AfterUpload, Capabilities, DeviceInfo, HostKind, Printer, PrinterConfig, Storage, UploadJob, Uploaded,
 };
 use crate::secret::Credentials;
+use crate::status::Nozzle;
 use crate::transfer::Transfer;
 
 const API_KEY: &str = "x-api-key";
@@ -94,6 +95,15 @@ impl Printer for OctoPrint {
 
     async fn test(&self) -> Result<DeviceInfo> {
         Ok(self.version().await?.info)
+    }
+
+    async fn nozzles(&self) -> Result<Vec<Nozzle>> {
+        // OctoPrint's profiles have a size too, but nobody who does not need it changes it from 0.4.
+        if self.kind != HostKind::PrusaLink {
+            return Err(Error::Unsupported("reading the nozzle size"));
+        }
+        let info = self.site.json(self.site.get("api/v1/info")?).await?;
+        Ok(vec![Nozzle::of_diameter(info.get("nozzle_diameter").and_then(Value::as_f64))])
     }
 
     async fn upload(&self, job: &UploadJob, transfer: &Transfer) -> Result<Uploaded> {

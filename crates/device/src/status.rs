@@ -18,6 +18,8 @@ pub struct PrinterStatus {
     pub job: Option<Job>,
     /// One per extruder.
     pub nozzles: Vec<Heater>,
+    /// What is installed, by extruder like [`Self::nozzles`]. May be shorter; what is missing is unknown.
+    pub nozzle_info: Vec<Nozzle>,
     pub bed: Option<Heater>,
     pub chamber: Option<Heater>,
     pub fans: Vec<FanSpeed>,
@@ -81,6 +83,8 @@ impl Activity {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Job {
     pub name: String,
+    /// Tells this print from others. Only while it is running.
+    pub id: Option<PrintId>,
     /// 0 to 100.
     pub percent: f32,
     pub remaining: Option<Duration>,
@@ -89,6 +93,57 @@ pub struct Job {
     pub layers: Option<u32>,
     /// Numbers of the objects that were skipped, as in the G-code.
     pub skipped: Vec<u32>,
+}
+
+/// Tells one print from another, to make sure that a command still means the same one; see
+/// [`crate::Printer::command_on`].
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct PrintId {
+    pub text: String,
+    /// The printer numbers its prints. Otherwise this is just the name of the file, so that a second print of the same
+    /// file cannot be told from the first.
+    pub is_unique: bool,
+}
+
+impl PrintId {
+    pub(crate) fn unique(text: impl Into<String>) -> Self {
+        Self { text: text.into(), is_unique: true }
+    }
+
+    pub(crate) fn by_name(name: &str) -> Self {
+        Self { text: name.into(), is_unique: false }
+    }
+}
+
+/// A nozzle as the printer knows it, which is what somebody entered there unless it has a sensor.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub struct Nozzle {
+    /// In mm.
+    pub diameter: Option<f32>,
+    pub material: Option<NozzleMaterial>,
+    pub high_flow: Option<bool>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum NozzleMaterial {
+    Brass,
+    StainlessSteel,
+    HardenedSteel,
+    TungstenCarbide,
+}
+
+impl Nozzle {
+    pub(crate) fn of_diameter(mm: Option<f64>) -> Self {
+        // Printers report 0 when nothing was entered.
+        let mm = mm.filter(|mm| (0.05..=3.0).contains(mm));
+        Self { diameter: mm.map(|mm| ((mm * 100.0).round() / 100.0) as f32), ..Self::default() }
+    }
+
+    /// Finds the diameter in a name such as `0.4mm` or `AA 0.4`.
+    pub(crate) fn of_name(name: &str) -> Self {
+        let mut numbers = name.split(|c: char| !c.is_ascii_digit() && c != '.');
+        Self::of_diameter(numbers.find_map(|number| number.parse().ok()))
+    }
 }
 
 /// Temperatures in °C.
@@ -302,6 +357,21 @@ mod tests {
         for text in ["", "FF80", "red", "FF8000FF00", "FF80000"] {
             assert_eq!(parse_color(text), None, "{text}");
         }
+    }
+
+    #[test]
+    fn nozzles_are_read_from_names() {
+        for (name, diameter) in [
+            ("0.4mm", Some(0.4)),
+            ("AA+ 0.8", Some(0.8)),
+            ("", None),
+            ("0", None),
+            ("CC Red", None),
+            ("400", None),
+        ] {
+            assert_eq!(Nozzle::of_name(name).diameter, diameter, "{name}");
+        }
+        assert_eq!(Nozzle::of_diameter(Some(f64::NAN)).diameter, None);
     }
 
     #[test]

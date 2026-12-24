@@ -10,7 +10,9 @@ use crate::printer::{
     AfterUpload, Capabilities, DeviceInfo, HostKind, PrintOptions, Printer, PrinterConfig, UploadJob,
     Uploaded,
 };
+use crate::safety;
 use crate::secret::{Credentials, Secret};
+use crate::status::Activity;
 use crate::transfer::Transfer;
 
 /// What libcurl labels a raw body with. The firmware ignores it, but some proxies in front of it do not.
@@ -58,6 +60,37 @@ impl Duet {
         }
     }
 
+    /// Whether a print is running, paused prints included. `None` if the firmware is too old to tell; it then has to
+    /// refuse a second print itself, but nobody would hear about it.
+    async fn is_printing(&self, firmware: Firmware) -> Result<Option<bool>> {
+        let (path, field) = match firmware {
+            Firmware::Framework => ("machine/status", "/state/status"),
+            Firmware::RepRap => ("rr_model?key=state.status", "/result"),
+        };
+        let answer = match self.site.send(self.site.get(path)?).await {
+            Ok(answer) => answer.json().unwrap_or_default(),
+            Err(Error::Http { .. }) => return Ok(None),
+            Err(error) => return Err(error),
+        };
+        Ok(answer.pointer(field).and_then(serde_json::Value::as_str).map(|status| {
+            matches!(
+                status,
+                "processing"
+                    | "simulating"
+                    | "pausing"
+                    | "paused"
+                    | "resuming"
+                    | "cancelling"
+                    | "changingTool"
+            )
+        }))
+    }
+
+    async fn check_start(&self, firmware: Firmware) -> Result<()> {
+        let is_printing = self.is_printing(firmware).await?.unwrap_or(false);
+        safety::check_start(if is_printing { Activity::Printing } else { Activity::Idle })
+    }
+
     async fn run(&self, firmware: Firmware, name: &str, simulate: bool) -> Result<()> {
         // A quotation mark inside a G-code string is written twice.
         let command = |name: &str| {
@@ -77,6 +110,10 @@ impl Duet {
 
     async fn send(&self, firmware: Firmware, job: &UploadJob, transfer: &Transfer) -> Result<()> {
         let file = prepare(job, transfer).await?;
+        let runs = matches!(job.after, AfterUpload::Print | AfterUpload::Simulate);
+        if runs {
+            transfer.guard(self.check_start(firmware)).await?;
+        }
         let name = encode(&job.remote_name);
         match firmware {
             Firmware::Framework => {
@@ -154,7 +191,11 @@ impl Printer for Duet {
             return Err(Error::InvalidConfig("the file name contains control characters".into()));
         }
         let firmware = self.open().await?;
-        let outcome = self.run(firmware, path, false).await;
+        let outcome = async {
+            self.check_start(firmware).await?;
+            self.run(firmware, path, false).await
+        }
+        .await;
         self.close(firmware).await;
         outcome
     }

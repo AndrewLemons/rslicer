@@ -12,6 +12,7 @@ use crate::printer::{
     Capabilities, Command, Controls, DeviceInfo, HostKind, PrintOptions, Printer, PrinterConfig, UploadJob,
     Uploaded,
 };
+use crate::status::Activity;
 use crate::transfer::Transfer;
 
 /// The bridge holds the serial line for a moment after writing to the card.
@@ -84,7 +85,9 @@ impl Printer for Esp3d {
 
     async fn command(&self, command: Command) -> Result<()> {
         match command {
-            Command::Gcode(text) => {
+            Command::Gcode(ref text) => {
+                // The bridge does not pass answers on, so it is never known whether a print is running.
+                command.check(Activity::Unknown)?;
                 for line in text.lines().map(str::trim).filter(|line| !line.is_empty()) {
                     self.gcode(line).await?;
                 }

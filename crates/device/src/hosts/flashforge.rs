@@ -17,8 +17,9 @@ use crate::printer::{
     Capabilities, DeviceInfo, HostKind, PrintOptions, PrintSwitches, Printer, PrinterConfig, UploadJob,
     Uploaded,
 };
+use crate::safety;
 use crate::secret::{Credentials, Secret};
-use crate::status::{FilamentSlot, FilamentUnit, UnitKind, device_text, parse_color};
+use crate::status::{Activity, FilamentSlot, FilamentUnit, Nozzle, UnitKind, device_text, parse_color};
 use crate::transfer::Transfer;
 
 const ANSWER_TIMEOUT: Duration = Duration::from_secs(10);
@@ -77,8 +78,20 @@ impl Flashforge {
         Ok(answer)
     }
 
+    /// Refuses a start when the printer says that it is printing. What else it may say is not documented, so that counts
+    /// as free.
+    async fn check_start(&self) -> Result<()> {
+        let answer = self.detail().await?;
+        let status = answer.get("detail").unwrap_or(&answer).get("status").and_then(Value::as_str);
+        let is_printing = matches!(status, Some("heating" | "printing" | "pausing" | "pause" | "paused"));
+        safety::check_start(if is_printing { Activity::Printing } else { Activity::Idle })
+    }
+
     async fn upload_api(&self, job: &UploadJob, file: FileSlice, transfer: &Transfer) -> Result<Uploaded> {
         let name = file_name(job, true);
+        if job.prints() {
+            transfer.guard(self.check_start()).await?;
+        }
         let options = &job.options;
         let color = |[red, green, blue, _]: [u8; 4]| format!("#{red:02X}{green:02X}{blue:02X}");
         let spools: Vec<_> = options
@@ -133,7 +146,7 @@ impl Flashforge {
                 console.run("~M601 S1\r\n").await?;
                 console.run("~M115").await?;
                 console.run(if self.klipper { "~M640" } else { "~M650" }).await?;
-                console.run("~M119").await?;
+                console.report("~M119", job.prints()).await?;
                 console.run(&format!("~M28 {} 0:/user/{name}", file.total())).await?;
                 let mut source = tokio::fs::File::open(&file.path).await.map_err(Error::File)?;
                 let mut chunk = vec![0; CHUNK];
@@ -170,7 +183,19 @@ impl Console {
         sent.map_err(|_| Error::Timeout(ANSWER_TIMEOUT))?.map_err(|error| Error::network(&self.host, error))
     }
 
+    /// Reads the state, and refuses to go on if a print is to be started while there is one.
+    async fn report(&mut self, command: &str, starts: bool) -> Result<()> {
+        let is_printing = self.ask(command).await?;
+        safety::check_start(if starts && is_printing { Activity::Printing } else { Activity::Idle })
+    }
+
     async fn run(&mut self, command: &str) -> Result<()> {
+        self.ask(command).await.map(drop)
+    }
+
+    /// Waits for the acknowledgement and returns whether the answer spoke of a running print, as that to M119 does.
+    async fn ask(&mut self, command: &str) -> Result<bool> {
+        let mut is_printing = false;
         self.write(format!("{command}\n").as_bytes()).await?;
         let acknowledged = async {
             loop {
@@ -179,9 +204,12 @@ impl Console {
                 if read.map_err(|error| Error::network(&self.host, error))? == 0 {
                     return Err(Error::Disconnected("the console was closed".into()));
                 }
-                if String::from_utf8_lossy(&line).trim().eq_ignore_ascii_case("ok") {
-                    return Ok(());
+                let line = String::from_utf8_lossy(&line).trim().to_ascii_lowercase();
+                if line == "ok" {
+                    return Ok(is_printing);
                 }
+                is_printing |= line.starts_with("machinestatus:")
+                    && ["building_from_sd", "paused"].iter().any(|state| line.contains(state));
             }
         };
         tokio::time::timeout(ANSWER_TIMEOUT, acknowledged)
@@ -313,7 +341,15 @@ impl Printer for Flashforge {
         if path.chars().any(char::is_control) {
             return Err(Error::InvalidConfig("the file name contains control characters".into()));
         }
-        self.console().await?.run(&format!("~M23 0:/user/{path}")).await
+        let mut console = self.console().await?;
+        console.report("~M119", true).await?;
+        console.run(&format!("~M23 0:/user/{path}")).await
+    }
+
+    async fn nozzles(&self) -> Result<Vec<Nozzle>> {
+        let answer = self.detail().await?;
+        let name = answer.get("detail").unwrap_or(&answer).get("nozzleModel").and_then(Value::as_str);
+        Ok(vec![name.map(Nozzle::of_name).unwrap_or_default()])
     }
 
     async fn filaments(&self) -> Result<Vec<FilamentUnit>> {
@@ -393,7 +429,7 @@ mod tests {
             ..Default::default()
         };
         printer.upload(&job, &Transfer::new()).await.unwrap();
-        let request = &http.requests()[0];
+        let request = &http.requests()[1];
         assert_eq!((request.method.as_str(), request.target.as_str()), ("POST", "/uploadGcode"));
         for (name, value) in [
             ("serialNumber", "SN1"),
@@ -417,6 +453,48 @@ mod tests {
             json!([{"toolId": 0, "slotId": 2, "materialName": "PETG", "toolMaterialColor": "#010203", "slotMaterialColor": "#FF0000"}])
         );
         assert_eq!(request.form(), [("gcodeFile", "a b_1_.gcode", "G1\n")].map(file_field));
+    }
+
+    #[tokio::test]
+    async fn a_running_print_is_not_replaced() {
+        let http = HttpMock::start(Arc::new(|_| {
+            Reply::json(json!({"code": 0, "detail": {"status": "pause", "nozzleModel": "0.6mm"}}))
+        }))
+        .await;
+        let config =
+            PrinterConfig { address: "127.0.0.1".into(), serial: "SN1".into(), ..Default::default() };
+        let credentials = Credentials { access_code: "1234".into(), ..Default::default() };
+        let printer = Flashforge { api_port: http.port(), ..Flashforge::new(&config, credentials).unwrap() };
+        assert_eq!(printer.nozzles().await.unwrap()[0].diameter, Some(0.6));
+        let file = gcode_file(b"G1\n");
+        let job = UploadJob {
+            file: file.path().into(),
+            remote_name: "a.gcode".into(),
+            after: AfterUpload::Print,
+            ..Default::default()
+        };
+        assert!(matches!(printer.upload(&job, &Transfer::new()).await, Err(Error::Busy(_))));
+        assert!(http.requests().iter().all(|request| request.target == "/detail"));
+
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let server = tokio::spawn(async move {
+            let mut stream = BufReader::new(listener.accept().await.unwrap().0);
+            let mut line = String::new();
+            stream.read_line(&mut line).await.unwrap();
+            assert_eq!(line, "~M119\n");
+            stream.get_mut().write_all(b"MachineStatus: BUILDING_FROM_SD\r\nok\r\n").await.unwrap();
+            line.clear();
+            assert_eq!(stream.read_line(&mut line).await.unwrap(), 0, "no start may follow");
+        });
+        let config = PrinterConfig { address: "127.0.0.1".into(), ..Default::default() };
+        let printer =
+            Flashforge { console_port: port, ..Flashforge::new(&config, Credentials::default()).unwrap() };
+        assert!(matches!(
+            printer.start("a.gcode", None, &PrintOptions::default()).await,
+            Err(Error::Busy(_))
+        ));
+        server.await.unwrap();
     }
 
     #[tokio::test]

@@ -12,6 +12,7 @@ use crate::http::{Auth, FileSlice, Form};
 use crate::net::encode;
 use crate::printer::{Capabilities, DeviceInfo, HostKind, Printer, PrinterConfig, UploadJob, Uploaded};
 use crate::secret::Credentials;
+use crate::status::Nozzle;
 use crate::transfer::Transfer;
 
 const HEADER_SEARCH: usize = 64 << 10;
@@ -132,6 +133,14 @@ impl Printer for UltiMaker {
         }
         self.check_login().await?;
         Ok(DeviceInfo { name: variant.clone(), model: variant, ..DeviceInfo::default() })
+    }
+
+    /// The print cores name themselves, like `AA 0.4`.
+    async fn nozzles(&self) -> Result<Vec<Nozzle>> {
+        let answer = self.site.json(self.site.get("api/v1/printer/heads/0/extruders")?).await?;
+        let extruders = answer.as_array().map(Vec::as_slice).unwrap_or_default();
+        let name = |extruder: &Value| extruder.pointer("/hotend/id")?.as_str().map(Nozzle::of_name);
+        Ok(extruders.iter().take(8).map(|extruder| name(extruder).unwrap_or_default()).collect())
     }
 
     async fn upload(&self, job: &UploadJob, transfer: &Transfer) -> Result<Uploaded> {

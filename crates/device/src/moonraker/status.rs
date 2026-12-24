@@ -8,8 +8,8 @@ use tokio::time::{Instant, timeout};
 use super::Moonraker;
 use crate::error::{Error, Result};
 use crate::status::{
-    Activity, Fan, FanSpeed, Heater, Job, Link, PrinterStatus, StatusSink, device_text, number, percent,
-    seconds,
+    Activity, Fan, FanSpeed, Heater, Job, Link, Nozzle, PrintId, PrinterStatus, StatusSink, device_text,
+    number, percent, seconds,
 };
 use crate::ws::{Incoming, Socket};
 
@@ -52,6 +52,8 @@ struct Klipper {
     fan: Option<u8>,
     speed: Option<f64>,
     position: Option<[f32; 3]>,
+    /// The latest print in Moonraker's history if it is running: its number and file.
+    running: Option<(String, String)>,
 }
 
 impl Klipper {
@@ -117,15 +119,26 @@ impl Klipper {
         }
     }
 
-    fn write(&self, status: &mut PrinterStatus) {
-        // Orca: MoonrakerPrinterAgent.cpp::map_moonraker_state
-        status.activity = match self.state.as_str() {
+    /// Orca: MoonrakerPrinterAgent.cpp::map_moonraker_state
+    fn activity(&self) -> Activity {
+        match self.state.as_str() {
+            "standby" => Activity::Idle,
             "printing" => Activity::Printing,
             "paused" => Activity::Paused,
             "complete" => Activity::Finished,
             "error" | "cancelled" => Activity::Failed,
-            _ => Activity::Idle,
-        };
+            _ => Activity::Unknown,
+        }
+    }
+
+    /// The number changes with every print, but Moonraker only gives it with its history switched on.
+    fn print(&self) -> PrintId {
+        let number = self.running.as_ref().filter(|(_, file)| *file == self.file);
+        number.map_or_else(|| PrintId::by_name(&self.file), |(number, _)| PrintId::unique(number))
+    }
+
+    fn write(&self, status: &mut PrinterStatus) {
+        status.activity = self.activity();
         status.job = (!self.file.is_empty()).then(|| {
             let progress = self.progress.unwrap_or(0.0).clamp(0.0, 1.0);
             // The reference shows total minus print duration, which is the time spent heating. Extrapolating is
@@ -134,6 +147,7 @@ impl Klipper {
                 .then(|| self.print_seconds * (1.0 / progress - 1.0));
             Job {
                 name: self.file.clone(),
+                id: status.activity.is_busy().then(|| self.print()),
                 percent: percent(progress * 100.0),
                 remaining: left.and_then(seconds),
                 elapsed: seconds(self.print_seconds),
@@ -183,7 +197,10 @@ impl Moonraker {
             self.objects().await.into_iter().map(|name| (name, Value::Null)).collect();
         socket.send(call(1, "printer.objects.subscribe", json!({"objects": objects}))).await?;
 
-        let mut klipper = Klipper::default();
+        let nozzles = self.configured_nozzles().await.unwrap_or_default();
+        sink.update(|status| status.nozzle_info = nozzles);
+        let mut klipper =
+            Klipper { running: self.running_print().await.unwrap_or_default(), ..Klipper::default() };
         let mut storage_ready = self.has_space().await;
         let mut storage_checked = Instant::now();
         let mut published: Option<Instant> = None;
@@ -278,6 +295,45 @@ impl Moonraker {
         names
     }
 
+    /// What the printer is doing at this moment. Which print that is takes another question.
+    pub(super) async fn now(&self, identify: bool) -> Result<PrinterStatus> {
+        let answer = self.result("printer/objects/query?print_stats").await?;
+        let mut klipper = Klipper::default();
+        if let Some(objects) = answer.get("status").and_then(Value::as_object) {
+            klipper.apply(objects);
+        }
+        if identify && klipper.activity().is_busy() {
+            klipper.running = self.running_print().await?;
+        }
+        let mut status = PrinterStatus::default();
+        klipper.write(&mut status);
+        Ok(status)
+    }
+
+    async fn running_print(&self) -> Result<Option<(String, String)>> {
+        match self.result("server/history/list?limit=1&order=desc").await {
+            Ok(history) => Ok(history.pointer("/jobs/0").and_then(running)),
+            // The history is optional.
+            Err(Error::Http { .. }) => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// The nozzle sizes in Klipper's configuration, which its limits for extrusion are based on.
+    pub(super) async fn configured_nozzles(&self) -> Result<Vec<Nozzle>> {
+        let answer = self.result("printer/objects/query?configfile=settings").await?;
+        let mut nozzles = Vec::new();
+        let settings = answer.pointer("/status/configfile/settings").and_then(Value::as_object);
+        for (name, section) in settings.into_iter().flatten() {
+            let Some(index) = extruder_index(name) else { continue };
+            if nozzles.len() <= index {
+                nozzles.resize(index + 1, Nozzle::default());
+            }
+            nozzles[index] = Nozzle::of_diameter(section.get("nozzle_diameter").and_then(Value::as_f64));
+        }
+        Ok(nozzles)
+    }
+
     async fn has_space(&self) -> Option<bool> {
         let folder = self.result("server/files/directory?path=gcodes").await.ok()?;
         Some(folder.pointer("/disk_usage/free")?.as_f64()? > 0.0)
@@ -286,6 +342,12 @@ impl Moonraker {
 
 fn call(id: u32, method: &str, params: Value) -> String {
     json!({"jsonrpc": "2.0", "method": method, "params": params, "id": id}).to_string()
+}
+
+/// Number and file of a print in the history if it is running.
+fn running(print: &Value) -> Option<(String, String)> {
+    let text = |name: &str| print.get(name)?.as_str().map(device_text);
+    (text("status")? == "in_progress").then_some((text("job_id")?, text("filename")?))
 }
 
 enum Applied {
@@ -306,6 +368,9 @@ fn apply(klipper: &mut Klipper, text: &str) -> Applied {
             Some(status) => klipper.apply(status),
             None => return Applied::Nothing,
         },
+        Some("notify_history_changed") => {
+            klipper.running = message.pointer("/params/0/job").and_then(running);
+        }
         Some("notify_klippy_ready") => klipper.state = "standby".into(),
         Some("notify_klippy_shutdown") => klipper.state = "error".into(),
         Some("notify_klippy_disconnected") => {
@@ -355,6 +420,38 @@ mod tests {
     }
 
     #[test]
+    fn prints_have_the_number_of_the_history() {
+        let mut klipper = Klipper::default();
+        let id = |klipper: &Klipper| {
+            let mut status = PrinterStatus::default();
+            klipper.write(&mut status);
+            status.job.unwrap().id
+        };
+        let stats = |state: &str| {
+            json!({"method": "notify_status_update", "params": [{"print_stats": {"state": state, "filename": "a.gcode"}}]})
+                .to_string()
+        };
+        let history = |action: &str, status: &str| {
+            json!({"method": "notify_history_changed", "params": [{"action": action,
+                "job": {"job_id": "0001", "filename": "a.gcode", "status": status}}]})
+            .to_string()
+        };
+        apply(&mut klipper, &stats("printing"));
+        assert_eq!(id(&klipper), Some(PrintId::by_name("a.gcode")));
+        apply(&mut klipper, &history("added", "in_progress"));
+        assert_eq!(id(&klipper), Some(PrintId::unique("0001")));
+        apply(&mut klipper, &stats("complete"));
+        apply(&mut klipper, &history("finished", "completed"));
+        assert_eq!(id(&klipper), None);
+        apply(&mut klipper, &stats("printing"));
+        assert_eq!(
+            id(&klipper),
+            Some(PrintId::by_name("a.gcode")),
+            "the old number is not taken for the new one"
+        );
+    }
+
+    #[test]
     fn hostile_numbers_do_not_overflow() {
         let mut klipper = Klipper::default();
         let message = json!({"result": {"status": {
@@ -372,6 +469,8 @@ mod tests {
         let http = HttpMock::start_with_ws(
             Arc::new(|request| match request.target.as_str() {
                 "/server/info" => Reply::json(json!({"result": {"klippy_state": "ready", "moonraker_version": "v1"}})),
+                "/printer/objects/query?configfile=settings" => Reply::json(json!({"result": {"status": {"configfile":
+                    {"settings": {"extruder1": {"nozzle_diameter": 0.6}, "extruder": {"nozzle_diameter": 0.4}, "fan": {}}}}}})),
                 "/printer/objects/list" => Reply::json(json!({"result": {"objects": ["extruder", "fan", "mcu"]}})),
                 "/server/files/directory?path=gcodes" => Reply::json(json!({"result": {"disk_usage": {"free": 5}}})),
                 _ => Reply::status(404, ""),
@@ -396,6 +495,10 @@ mod tests {
         assert!(matches!(outcome, Err(Error::Disconnected(_))));
         let status = sink.latest();
         assert_eq!((status.activity, status.storage_ready), (Activity::Failed, Some(true)));
+        assert_eq!(
+            status.nozzle_info.iter().map(|nozzle| nozzle.diameter).collect::<Vec<_>>(),
+            [Some(0.4), Some(0.6)]
+        );
         assert_eq!(status.firmware.as_deref(), Some("v1"));
         assert_eq!(status.job.as_ref().unwrap().name, "a");
     }

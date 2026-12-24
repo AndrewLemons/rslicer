@@ -6,7 +6,7 @@ use super::model::Model;
 use super::state::State;
 use crate::error::{Error, Result};
 use crate::printer::{Axis, Command, PrintOptions, SpeedLevel};
-use crate::status::{Activity, Fan, SlotId};
+use crate::status::{Fan, SlotId};
 
 /// A message without its sequence number: the section it belongs to and the content.
 pub type Message = (&'static str, Value);
@@ -61,8 +61,6 @@ pub fn build(command: &Command, state: &State, model: Model) -> Result<Message> 
             ("system", light)
         }
         Command::Home if state.homes_by_command() => print("back_to_center", json!({})),
-        // While something is on the bed only X may be homed.
-        Command::Home if state.status.activity.is_busy() => gcode("G28 X\n".into()),
         Command::Home => gcode("G28 \n".into()),
         Command::Jog { axis, mm, mm_per_min } => jog(*axis, finite(*mm)?, *mm_per_min, state, model),
         Command::Extrude { mm, mm_per_min, .. } => {
@@ -215,10 +213,7 @@ pub fn second_light((section, message): &Message) -> Option<Message> {
 
 /// Whether a command makes sense now, for models that would ignore it silently.
 pub fn check(command: &Command, state: &State) -> Result<()> {
-    let moves = matches!(command, Command::Home | Command::Jog { .. } | Command::Extrude { .. });
-    if moves && matches!(state.status.activity, Activity::Printing | Activity::Preparing) {
-        return Err(Error::Busy("it is printing".into()));
-    }
+    command.check(state.status.activity)?;
     if matches!(command, Command::SkipObjects(_)) && !state.skips_objects() {
         return Err(Error::Unsupported("skipping objects"));
     }
@@ -252,7 +247,9 @@ mod tests {
             "M106 P2 S255 \n"
         );
         assert_eq!(param(Command::Home, "C12", old()), "G28 \n");
-        assert_eq!(param(Command::Home, "C12", json!({"gcode_state": "PAUSE"})), "G28 X\n");
+        let paused = state("C12", json!({"gcode_state": "PAUSE"}));
+        assert!(matches!(check(&Command::Home, &paused), Err(Error::NotNow { .. })));
+        assert!(check(&Command::UnloadFilament, &paused).is_ok());
         let jog = Command::Jog { axis: Axis::Y, mm: 10.0, mm_per_min: 3000 };
         assert_eq!(
             param(jog.clone(), "C12", old()),

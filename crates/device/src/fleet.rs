@@ -75,8 +75,11 @@ async fn supervise(printer: Arc<dyn Printer>, sink: StatusSink) {
 async fn presence(printer: &dyn Printer, sink: &StatusSink) -> Result<()> {
     loop {
         let info = printer.test().await?;
+        // Extra information; not every host has it.
+        let nozzles = printer.nozzles().await.unwrap_or_default();
         sink.update(|status| {
             status.link = Link::Online;
+            status.nozzle_info = nozzles;
             status.firmware = Some(info.firmware).filter(|firmware| !firmware.is_empty());
         });
         tokio::time::sleep(PRESENCE).await;

@@ -39,6 +39,7 @@ enum Mode {
     /// Answers "success" to a job and then shows an error.
     PrintFails,
     Printing,
+    Paused,
     /// Someone else starts a print after the first connection.
     GetsBusy,
     /// Stops reading in the middle of a file.
@@ -132,7 +133,8 @@ async fn serve_mqtt(mut stream: impl Stream, mode: Mode, log: Arc<Mutex<Log>>) {
                             mode == Mode::Printing || (mode == Mode::GetsBusy && lock(&log).logins > 1);
                         let fun = if mode == Mode::SignedSilent { "20000000" } else { "0" };
                         json!({"print": {"command": "push_status", "sequence_id": "1", "msg": 0,
-                            "gcode_state": if busy { "RUNNING" } else { "IDLE" },
+                            "gcode_state": if busy { "RUNNING" } else if mode == Mode::Paused { "PAUSE" } else { "IDLE" },
+                            "subtask_name": "vase", "subtask_id": "7", "nozzle_diameter": "0.4",
                             "nozzle_temper": 25.0, "fun": fun,
                             "ams": {"ams_exist_bits": "1", "tray_exist_bits": "1", "ams": [
                                 {"id": "0", "tray": [{"id": "0", "tray_type": "PLA"}]}]}}})
@@ -146,9 +148,9 @@ async fn serve_mqtt(mut stream: impl Stream, mode: Mode, log: Arc<Mutex<Log>>) {
                             Mode::SignedSilent => continue,
                             Mode::Signed => json!({section: {"command": command, "sequence_id": sequence,
                                 "result": "failed", "err_code": 84033547, "reason": "mqtt message verify failed"}}),
-                            _ if command == "resume" => {
+                            _ if command == "clean_print_error" => {
                                 json!({section: {"command": command, "sequence_id": sequence,
-                                "result": "fail", "reason": "nothing to resume"}})
+                                "result": "fail", "reason": "nothing to dismiss"}})
                             }
                             _ => {
                                 json!({section: {"command": command, "sequence_id": sequence, "result": "success"}})
@@ -359,7 +361,7 @@ async fn status_and_commands_share_a_connection() {
     assert_eq!(status.filaments[0].slots[0].material, "PLA");
     printer.command(Command::Pause).await.unwrap();
     assert!(
-        matches!(printer.command(Command::Resume).await, Err(Error::Rejected(reason)) if reason == "nothing to resume")
+        matches!(printer.command(Command::DismissError).await, Err(Error::Rejected(reason)) if reason == "nothing to dismiss")
     );
     printer.command(Command::ChamberLight(true)).await.unwrap();
     let requests = mock.requests();
@@ -521,6 +523,33 @@ async fn a_busy_printer_takes_files_but_no_prints() {
     assert!(!printer.upload(&job, &Transfer::new()).await.unwrap().started);
     assert_eq!(lock(&mock.log).files.len(), 1);
     assert!(mock.requests().is_empty());
+}
+
+#[tokio::test]
+async fn a_paused_print_is_protected() {
+    let mock = Mock::start(Mode::Paused, "printer").await;
+    let printer = Arc::new(mock.trusted(CODE).await);
+    assert_eq!(printer.nozzles().await.unwrap()[0].diameter, Some(0.4));
+    let monitor = Monitor::start(printer.clone());
+    let status =
+        monitor.subscribe().wait_for(|status| status.activity == Activity::Paused).await.unwrap().clone();
+    let print = status.job.as_ref().unwrap().id.clone().unwrap();
+    let jog = Command::Jog { axis: crate::printer::Axis::X, mm: 1.0, mm_per_min: 600 };
+    for command in [Command::Home, jog, Command::Gcode("G28".into())] {
+        assert!(matches!(
+            printer.command(command).await,
+            Err(Error::NotNow { activity: Activity::Paused, .. })
+        ));
+    }
+    let other = crate::PrintId { text: "other".into(), is_unique: true };
+    let refused = printer.command_on(&other, Command::Stop).await;
+    assert!(matches!(refused, Err(Error::OtherPrint { running: Some(name) }) if name == "vase"));
+    assert!(mock.requests().is_empty(), "nothing of it reached the printer");
+    printer.command(Command::UnloadFilament).await.unwrap();
+    drop(monitor);
+    eventually(|| lock(&printer.live).is_none()).await;
+    printer.command_on(&print, Command::Stop).await.unwrap();
+    assert_eq!(mock.requests()[1]["print"]["command"], "stop");
 }
 
 #[tokio::test]

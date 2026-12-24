@@ -1,5 +1,6 @@
 use std::time::Duration;
 
+use crate::status::Activity;
 use crate::tls::CertificateInfo;
 
 pub type Result<T, E = Error> = std::result::Result<T, E>;
@@ -47,6 +48,12 @@ pub enum Error {
     Rejected(String),
     #[error("the printer is busy: {0}")]
     Busy(String),
+    /// The command would do damage in this state; see [`crate::Command::check`].
+    #[error("{what} is not possible while {}", describe(*.activity))]
+    NotNow { what: &'static str, activity: Activity },
+    /// The print that a command was meant for is over.
+    #[error("the printer is no longer working on that print{}", .running.as_ref().map(|name| format!(", but on {name}")).unwrap_or_default())]
+    OtherPrint { running: Option<String> },
     /// Bambu firmware with authorization control only runs commands signed by Bambu's own software unless
     /// Developer Mode is switched on at the printer.
     #[error(
@@ -77,6 +84,7 @@ impl Error {
             | Self::Disconnected(_)
             | Self::Timeout(_)
             | Self::Busy(_)
+            | Self::NotNow { .. }
             | Self::Malformed(_) => true,
             Self::Http { status, .. } => *status >= 500 || matches!(status, 408 | 429),
             _ => false,
@@ -97,6 +105,16 @@ impl Error {
             TimedOut => Self::Timeout(crate::net::CONNECT_TIMEOUT),
             _ => Self::Connection { host: host.to_owned(), detail: error.to_string() },
         }
+    }
+}
+
+fn describe(activity: Activity) -> &'static str {
+    match activity {
+        Activity::Unknown => "the printer does not say what it is doing",
+        Activity::Preparing => "the printer is preparing a print",
+        Activity::Printing => "the printer is printing",
+        Activity::Paused => "a print is paused",
+        Activity::Idle | Activity::Finished | Activity::Failed => "nothing is being printed",
     }
 }
 
