@@ -33,21 +33,42 @@
 //! assert!(new.changed_steps(&old).contains(Step::Walls));
 //! assert!(!new.changed_steps(&old).contains(Step::Slice));
 //! ```
+//!
+//! # From files to slicing
+//!
+//! 1. [`ConfigFile::from_json`], [`files::from_gcode`] and [`CommandLine::parse`] read settings, migrate those of older
+//!    versions ([`legacy`]) and report what they could not use.
+//! 2. [`variants`] matches settings that differ between nozzles and filaments to the extruders of a printer.
+//! 3. [`normalize`](mod@normalize) settles what follows from other settings, and [`validate`](mod@validate) finds what
+//!    cannot be printed.
+//! 4. [`Settings::from_lookup`] makes the typed configs, and [`Settings::steps_to_run`] compares them with the last ones.
+//! 5. [`template`] fills in custom G-code, file names and conditions.
+//!
+//! [`queries`], [`exclusions`] and [`mixed`] answer questions that involve several options.
 
+pub mod cli;
+pub mod custom_gcode;
 mod dynamic;
 pub mod enums;
+pub mod exclusions;
 pub mod files;
 pub mod legacy;
 mod load;
+pub mod mixed;
+pub mod normalize;
 mod option;
+pub mod queries;
 mod settings;
 mod steps;
 pub mod template;
 pub mod text;
 mod thumbnails;
+pub mod validate;
 mod value;
 pub mod variants;
 
+pub use cli::{CliError, CliGroup, CliOption, CommandLine};
+pub use custom_gcode::{CustomGcode, CustomGcodeItem, CustomGcodeKind, ToolMode};
 pub use dynamic::{Defaults, DynamicConfig, Layers, Lookup, SetError};
 pub use files::{ConfigFile, FileError, Metadata};
 pub use load::{LoadReport, Loader, Problem};

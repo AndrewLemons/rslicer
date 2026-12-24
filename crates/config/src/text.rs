@@ -180,9 +180,13 @@ fn parse_list<T>(text: &str, nullable: bool, parse: impl Fn(&str) -> Option<T>) 
 
 /// Parses the text form of an option's value. `None` if it is malformed.
 pub fn parse_value(def: &OptionDef, text: &str) -> Option<Value> {
-    if !def.is_list {
+    parse_typed(def.kind, def.is_list, def.nullable, text)
+}
+
+pub(crate) fn parse_typed(kind: Kind, is_list: bool, nullable: bool, text: &str) -> Option<Value> {
+    if !is_list {
         // Orca reads scalars from lists too, for settings that used to be per extruder.
-        return Some(match def.kind {
+        return Some(match kind {
             Kind::Bool => Value::Bool(parse_bool(text.split(',').next()?)?),
             Kind::Int => Value::Int(parse_int(text)?),
             Kind::Float => Value::Float(parse_number(text)?),
@@ -194,8 +198,7 @@ pub fn parse_value(def: &OptionDef, text: &str) -> Option<Value> {
             Kind::Points => return None,
         });
     }
-    let nil = def.nullable;
-    match def.kind {
+    match kind {
         Kind::String => return Some(Value::Strs(split_strings(text)?.into_iter().map(Arc::from).collect())),
         Kind::Point => return Some(Value::Points(parse_points(text)?.into())),
         Kind::Points => {
@@ -210,7 +213,7 @@ pub fn parse_value(def: &OptionDef, text: &str) -> Option<Value> {
     }
     if text.trim().is_empty() {
         // Orca reads an empty list of numbers as a single zero, and of anything else as empty.
-        return Some(match def.kind {
+        return Some(match kind {
             Kind::Float => Value::Floats(List::One(Some(0.0))),
             Kind::Int => Value::Ints(List::One(Some(0))),
             Kind::Percent => Value::Percents(List::One(Some(Percent(0.0)))),
@@ -219,13 +222,13 @@ pub fn parse_value(def: &OptionDef, text: &str) -> Option<Value> {
             _ => Value::Bools(List::Empty),
         });
     }
-    Some(match def.kind {
-        Kind::Bool => Value::Bools(parse_list(text, nil, parse_bool)?),
-        Kind::Int => Value::Ints(parse_list(text, nil, parse_int)?),
-        Kind::Float => Value::Floats(parse_list(text, nil, parse_number)?),
-        Kind::Percent => Value::Percents(parse_list(text, nil, |t| parse_number(t).map(Percent))?),
-        Kind::FloatOrPercent => Value::FloatsOrPercents(parse_list(text, nil, parse_float_or_percent)?),
-        Kind::Enum(info) => Value::Enums(parse_list(text, nil, |t| EnumValue::from_name(info, t))?),
+    Some(match kind {
+        Kind::Bool => Value::Bools(parse_list(text, nullable, parse_bool)?),
+        Kind::Int => Value::Ints(parse_list(text, nullable, parse_int)?),
+        Kind::Float => Value::Floats(parse_list(text, nullable, parse_number)?),
+        Kind::Percent => Value::Percents(parse_list(text, nullable, |t| parse_number(t).map(Percent))?),
+        Kind::FloatOrPercent => Value::FloatsOrPercents(parse_list(text, nullable, parse_float_or_percent)?),
+        Kind::Enum(info) => Value::Enums(parse_list(text, nullable, |t| EnumValue::from_name(info, t))?),
         Kind::Point | Kind::Points | Kind::String => unreachable!("handled above"),
     })
 }
