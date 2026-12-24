@@ -28,6 +28,7 @@ mod stl;
 mod svg;
 mod text;
 pub mod threemf;
+mod weld;
 mod xml;
 
 pub use archive::Unpacker;

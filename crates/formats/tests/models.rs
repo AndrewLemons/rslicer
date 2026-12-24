@@ -86,6 +86,25 @@ fn stl_text_can_have_any_line_breaks_and_odd_endings() {
     }
 }
 
+/// Binary files are read in parts, and from memory as a whole.
+#[test]
+fn large_stl_files_give_the_same_from_disk_and_memory() {
+    let ball = rslicer_mesh::shapes::sphere(20.0, 1100);
+    assert!(ball.triangles().len() > 1 << 20);
+    let mut data = Vec::new();
+    write_stl(&ball, &mut data).unwrap();
+    let folder = Folder::new("large");
+    let from_disk = open(&folder.write("ball.stl", &data));
+    let from_memory = read_scene(&data, Format::Stl, "ball.stl", None, Options::default()).unwrap();
+    let mesh = |scene: &Scene| scene.objects[0].parts[0].mesh.mesh().clone();
+    assert_eq!(mesh(&from_disk), mesh(&from_memory));
+    assert_eq!(mesh(&from_disk).triangles().len(), ball.triangles().len());
+    assert!(mesh(&from_disk).stats().is_manifold());
+    // Not all of it is there.
+    let path = folder.write("cut.stl", &data[..data.len() - 60]);
+    assert!(read(&path, Options::default()).is_err());
+}
+
 // test_stl.cpp: umlauts in the path of a binary STL file, Czech characters in the file name
 #[test]
 fn paths_can_have_any_characters() {

@@ -8,7 +8,7 @@ use rslicer_mesh::Monitor;
 
 use crate::error::{FormatError, Result, check};
 use crate::files::{Folder, read_file};
-use crate::scene::{Notes, Scene, Solid};
+use crate::scene::{Notes, Scene};
 use crate::step::{self, StepOptions};
 use crate::threemf::{self, Package, Project};
 use crate::{amf, drc, gltf, obj, ply, stl, svg};
@@ -110,13 +110,31 @@ pub fn read(path: &Path, options: Options) -> Result<Contents> {
         Contents::Project(Box::new(Package::open(path)?.project(project_options)?))
     } else {
         let name = path.file_name().unwrap_or_default().to_string_lossy();
-        let scene = read_scene(&read_file(path, MAX_SIZE)?, format, &name, path.parent(), options);
+        let scene = match read_large(path, format, &name, options.monitor) {
+            Ok(Some(scene)) => Ok(scene),
+            Ok(None) => read_scene(&read_file(path, MAX_SIZE)?, format, &name, path.parent(), options),
+            Err(error @ FormatError::Io(_)) => return Err(error),
+            Err(error) => Err(error),
+        };
         Contents::Scene(scene.map_err(|error| error.at(&format.to_string()))?)
     };
     if let Contents::Scene(scene) = &mut contents {
         scene.set_file(path);
     }
     Ok(contents)
+}
+
+/// Reads formats of which files are often large, and that need not be in memory as a whole. `None` for all others.
+fn read_large(path: &Path, format: Format, name: &str, monitor: Monitor) -> Result<Option<Scene>> {
+    let header = match format {
+        Format::Stl => stl::HEADER,
+        Format::Oltp => stl::LONG_HEADER,
+        _ => return Ok(None),
+    };
+    let Some(pieces) = stl::read_binary(path, header, monitor)? else { return Ok(None) };
+    let mut scene = Scene::of_pieces(pieces, name)?;
+    scene.find_gaps();
+    Ok(Some(scene))
 }
 
 /// Reads the contents of a file of any format but 3MF. Images and the like are looked for in `folder` only.
@@ -129,12 +147,11 @@ pub fn read_scene(
 ) -> Result<Scene> {
     let monitor = options.monitor;
     check(monitor)?;
-    let of_corners = |corners| Scene::of_solid(Solid { corners, ..Solid::default() }, name);
     let (folder, mut notes) = (Folder::new(folder), Notes::default());
     let mut scene = match format {
         Format::ThreeMf => Err(FormatError::Unsupported("3MF projects as a scene".into())),
-        Format::Stl => of_corners(stl::read(data, 80, monitor)?),
-        Format::Oltp => of_corners(stl::read(data, 256, monitor)?),
+        Format::Stl => Scene::of_pieces(stl::read(data, stl::HEADER, monitor)?, name),
+        Format::Oltp => Scene::of_pieces(stl::read(data, stl::LONG_HEADER, monitor)?, name),
         Format::Obj => Scene::of_solid(obj::read(data, &folder, &mut notes, monitor)?, name),
         Format::Ply => Scene::of_solid(ply::read(data, monitor)?, name),
         Format::Draco => Scene::of_solid(drc::read(data)?, name),

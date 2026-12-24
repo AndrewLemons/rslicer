@@ -3,17 +3,15 @@
 use std::fmt;
 use std::path::Path;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU32, Ordering::Relaxed};
 
 use image::RgbaImage;
-use rayon::prelude::*;
 use rslicer_config::names::clean_name;
 use rslicer_geometry::glam::{DAffine3, Vec2, Vec3};
-use rslicer_mesh::{Mesh, MeshBuilder};
+use rslicer_mesh::Mesh;
 use rslicer_model::{Color, Object, Origin, Part, SharedMesh};
-use rustc_hash::{FxBuildHasher, FxHashMap};
 
 use crate::error::{FormatError, Result};
+use crate::weld::{Piece, join, weld};
 
 /// Objects from a file. They are not on a plate yet; those of formats that place things have instances without one.
 #[derive(Clone, Debug, Default)]
@@ -163,9 +161,14 @@ pub(crate) struct Solid {
 impl Solid {
     /// Joins corners at the same place, leaves out triangles that are only a line, and turns the outside out.
     pub fn build(self) -> Result<(Mesh, Looks)> {
-        let Self { corners, materials, mut material_of, mut uvs, mut corner_colors } = self;
-        let (vertices, mut triangles) = weld(&corners)?;
+        let Self { corners, materials, material_of, uvs, corner_colors } = self;
+        let joined = weld(&corners)?;
         drop(corners);
+        Self::finish(joined, Looks { materials, material_of, uvs, corner_colors })
+    }
+
+    fn finish((vertices, mut triangles): (Vec<Vec3>, Vec<[u32; 3]>), looks: Looks) -> Result<(Mesh, Looks)> {
+        let Looks { materials, mut material_of, mut uvs, mut corner_colors } = looks;
         let is_good = |t: &[u32; 3]| t[0] != t[1] && t[1] != t[2] && t[2] != t[0];
         if !triangles.iter().all(is_good) {
             keep(&mut material_of, &triangles, is_good);
@@ -266,7 +269,15 @@ impl Scene {
     }
 
     pub(crate) fn of_solid(solid: Solid, name: &str) -> Result<Self> {
-        let (mesh, looks) = solid.build()?;
+        Self::of_mesh(solid.build()?, name)
+    }
+
+    /// A solid without colours.
+    pub(crate) fn of_pieces(pieces: Vec<Piece>, name: &str) -> Result<Self> {
+        Self::of_mesh(Solid::finish(join(pieces)?, Looks::default())?, name)
+    }
+
+    fn of_mesh((mesh, looks): (Mesh, Looks), name: &str) -> Result<Self> {
         let body = Body { looks: Arc::new(looks), ..Body::new("", mesh) };
         Self::of_tree(name, &Group { bodies: vec![body], ..Group::default() })
     }
@@ -286,80 +297,4 @@ impl Scene {
 /// Where a part is in its file.
 pub(crate) fn origin(object: usize, part: usize) -> Origin {
     Origin { object: Some(object as u32), part: Some(part as u32), ..Origin::default() }
-}
-
-/// Finds corners at the same place. Vertices are in order of first use, whatever the number of threads.
-pub(crate) fn weld(corners: &[[Vec3; 3]]) -> Result<(Vec<Vec3>, Vec<[u32; 3]>)> {
-    const SHARDS: usize = 64;
-    const CHUNK: usize = 1 << 16;
-    if corners.len() < CHUNK {
-        let mut builder = MeshBuilder::with_capacity(corners.len());
-        corners.iter().for_each(|t| builder.triangle(*t));
-        return Ok(builder.build()?.into_parts());
-    }
-    let corners = corners.as_flattened();
-    if corners.len() >= u32::MAX as usize {
-        return Err(FormatError::TooLarge("the mesh".into()));
-    }
-    // Adding zero turns -0 into 0.
-    let key = |corner: usize| (corners[corner] + Vec3::ZERO).to_array().map(f32::to_bits);
-    let shard = |key: [u32; 3]| {
-        let mixed =
-            key.iter().fold(0u64, |h, k| (h.rotate_left(21) ^ *k as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15));
-        (mixed >> 58) as usize
-    };
-    let chunks: Vec<Vec<Vec<u32>>> = (0..corners.len())
-        .into_par_iter()
-        .step_by(CHUNK)
-        .map(|start| {
-            let mut shards = vec![Vec::new(); SHARDS];
-            for corner in start..corners.len().min(start + CHUNK) {
-                shards[shard(key(corner))].push(corner as u32);
-            }
-            shards
-        })
-        .collect();
-    // For each corner the first one at the same place.
-    let first: Vec<AtomicU32> = (0..corners.len()).into_par_iter().map(|_| AtomicU32::new(0)).collect();
-    (0..SHARDS).into_par_iter().for_each(|shard| {
-        let count: usize = chunks.iter().map(|chunk| chunk[shard].len()).sum();
-        let mut known = FxHashMap::with_capacity_and_hasher(count / 5, FxBuildHasher);
-        for corner in chunks.iter().flat_map(|chunk| &chunk[shard]) {
-            first[*corner as usize].store(*known.entry(key(*corner as usize)).or_insert(*corner), Relaxed);
-        }
-    });
-    drop(chunks);
-    let is_first = |corner: usize| first[corner].load(Relaxed) as usize == corner;
-    let pieces: Vec<Vec<u32>> = (0..corners.len())
-        .into_par_iter()
-        .step_by(CHUNK)
-        .map(|start| {
-            let piece = start..corners.len().min(start + CHUNK);
-            piece.filter(|corner| is_first(*corner)).map(|corner| corner as u32).collect()
-        })
-        .collect();
-    let firsts = pieces.concat();
-    let vertices = firsts.par_iter().map(|corner| corners[*corner as usize] + Vec3::ZERO).collect();
-    let numbers: Vec<AtomicU32> = (0..corners.len()).into_par_iter().map(|_| AtomicU32::new(0)).collect();
-    firsts.par_iter().enumerate().for_each(|(i, corner)| numbers[*corner as usize].store(i as u32, Relaxed));
-    let number = |corner: usize| numbers[first[corner].load(Relaxed) as usize].load(Relaxed);
-    let triangles =
-        (0..corners.len() / 3).into_par_iter().map(|t| [0, 1, 2].map(|i| number(3 * t + i))).collect();
-    Ok((vertices, triangles))
-}
-
-#[cfg(test)]
-mod tests {
-    use rslicer_mesh::shapes;
-
-    use super::*;
-
-    #[test]
-    fn welding_in_parallel_gives_the_same_as_one_by_one() {
-        let sphere = shapes::sphere(10.0, 600);
-        let corners: Vec<_> = (0..sphere.triangles().len()).map(|t| sphere.corners(t)).collect();
-        assert!(corners.len() > 1 << 16);
-        let (vertices, triangles) = weld(&corners).unwrap();
-        assert_eq!(Mesh::new(vertices, triangles).unwrap(), Mesh::from_soup(&corners).unwrap());
-    }
 }
