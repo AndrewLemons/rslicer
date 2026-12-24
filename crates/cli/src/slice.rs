@@ -24,9 +24,10 @@ use crate::{hinted, picture, place, print_json, styled};
 
 const GENERATOR: &str = concat!("rslicer ", env!("CARGO_PKG_VERSION"));
 
+/// What to put on plates.
 #[derive(clap::Args)]
-pub struct Args {
-    /// STL or OBJ files, or a 3MF project, which brings its own settings and placement.
+pub struct Input {
+    /// Model files (STL, OBJ, 3MF, AMF, PLY, glTF, Draco or SVG), or a 3MF project, which brings its own settings and placement.
     #[arg(required = true)]
     models: Vec<PathBuf>,
     #[command(flatten)]
@@ -37,6 +38,12 @@ pub struct Args {
     /// Where the middle of a model goes on the plate, in mm. Repeat for each model.
     #[arg(long, value_name = "X,Y", value_parser = point, allow_hyphen_values = true)]
     position: Vec<DVec2>,
+}
+
+#[derive(clap::Args)]
+pub struct Args {
+    #[command(flatten)]
+    input: Input,
     /// Slice only this plate of a project, counted from 1.
     #[arg(long, value_name = "NUMBER")]
     plate: Option<usize>,
@@ -63,7 +70,7 @@ fn step(text: &str) -> Result<Step, String> {
 
 pub fn run(args: Args, as_json: bool) -> Result<()> {
     let started = Instant::now();
-    let (document, config) = load(&args)?;
+    let (document, config) = load(&args.input)?;
     let loaded = started.elapsed();
 
     let wanted: Vec<(usize, PlateId)> = match args.plate {
@@ -184,7 +191,7 @@ fn now() -> Moment {
 }
 
 /// Reads models and settings, and puts models on plates.
-fn load(args: &Args) -> Result<(Document, rslicer_config::DynamicConfig)> {
+pub fn load(args: &Input) -> Result<(Document, rslicer_config::DynamicConfig)> {
     let mut objects: Vec<Object> = Vec::new();
     for path in &args.models {
         match models::read(path)? {

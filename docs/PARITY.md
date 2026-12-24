@@ -88,7 +88,8 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
 - Priority, lowest first: defaults, project settings, profiles, `--set`.
 - Profiles are files from `resources/profiles/<vendor>/`. Resolve `inherits` by name within the vendor, then in
   `OrcaFilamentLibrary`.
-- Models are dropped on the bed and arranged as the reference does; a single model goes to the centre of the bed. A 3MF
+- Models are dropped on the bed. A single model goes where the reference puts it. Several are arranged by `rslicer-arrange`,
+  whose result differs, so cases with several models slice a project that the reference exported. A 3MF
   project keeps its placement and brings its own settings, so it needs no profile flags.
 - Write the first plate to `<dir>/plate_1.gcode`. Exit 0 on success; otherwise exit non-zero with the reason as the last
   lines on stderr, which `cargo parity run` quotes.

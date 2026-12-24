@@ -1,5 +1,6 @@
 //! `rslicer`: slices models and looks into models, presets and G-code from the command line.
 
+mod export;
 mod gcode;
 mod info;
 mod models;
@@ -36,6 +37,11 @@ enum Command {
         #[arg(required = true)]
         models: Vec<PathBuf>,
     },
+    /// Arrange models and save them as a project with all settings.
+    #[command(name = "export-3mf")]
+    ExportProject(export::ProjectArgs),
+    /// Join models, or a plate of a project, to one STL file.
+    ExportStl(export::StlArgs),
     /// Look up the presets that come with rslicer.
     #[command(subcommand)]
     Presets(presets::Command),
@@ -74,6 +80,8 @@ fn main() -> ExitCode {
     let result = match cli.command {
         Command::Slice(args) => slice::run(args, cli.json),
         Command::Info { models } => info::run(&models, cli.json),
+        Command::ExportProject(args) => export::project(&args, cli.json),
+        Command::ExportStl(args) => export::stl(&args, cli.json),
         Command::Presets(command) => presets::run(command, cli.json),
         Command::Gcode(command) => gcode::run(command, cli.json),
     };
