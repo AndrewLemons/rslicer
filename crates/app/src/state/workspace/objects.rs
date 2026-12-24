@@ -1,8 +1,9 @@
 //! Selecting, placing and changing objects.
 
-use glam::DAffine3;
+use glam::{DAffine3, DQuat};
 use rslicer_config::CustomGcodeItem;
 use rslicer_geometry::Aabb as Bounds;
+use rslicer_mesh::Feature;
 use rslicer_model::{Part, PartKind};
 
 use super::*;
@@ -307,13 +308,40 @@ impl Workspace {
         });
     }
 
-    /// Turns a copy so that the face with this world normal lies on the plate.
-    pub fn place_on_face(&mut self, copy: InstanceId, normal: Vec3) {
+    /// Turns a copy so that the face with this normal, in the coordinates of the object, lies on the plate.
+    pub fn place_on_face(&mut self, copy: InstanceId, normal: DVec3) {
         self.select([copy], false);
         self.edit("Place on face", None, |d| {
             d.edit_instances(&[copy], |object, copy| {
-                copy.transform = edit::place_on_face(object, &copy.transform, normal.as_dvec3());
+                copy.transform = edit::place_on_face(object, &copy.transform, normal);
             });
+        });
+    }
+
+    /// Moves a copy, or only one of its parts, until its face touches another, middle on middle. Both are in the world.
+    // Orca: Measure.cpp::get_assembly_action
+    pub fn mate(&mut self, copy: InstanceId, part: Option<PartId>, face: &Feature, onto: &Feature) {
+        let (Feature::Face { normal: a, .. }, Feature::Face { normal: b, .. }) = (face, onto) else { return };
+        let turn = DQuat::from_rotation_arc(a.normalize(), -b.normalize());
+        let by = DAffine3::from_translation(onto.centre())
+            * DAffine3::from_quat(turn)
+            * DAffine3::from_translation(-face.centre());
+        let Some((_, instance)) = self.document().instance(copy) else { return };
+        // From the world to where transforms of copies apply, or those of parts.
+        let mut frame = self.placement(instance);
+        if part.is_none() {
+            frame = frame * instance.transform.inverse();
+        }
+        let by = frame.inverse() * by * frame;
+        self.edit("Put faces together", None, |document| match part {
+            None => {
+                document.edit_instances(&[copy], |_, copy| copy.transform = by * copy.transform);
+            }
+            Some(part) => {
+                if let Some(part) = document.part_mut(part) {
+                    part.transform = by * part.transform;
+                }
+            }
         });
     }
 

@@ -659,3 +659,27 @@ fn step_files_open_like_any_model() {
     settle(&mut w);
     assert!(!w.document().objects.is_empty(), "{:?}", w.notes);
 }
+
+#[test]
+fn faces_are_put_together_and_on_the_plate() {
+    use rslicer_mesh::Feature;
+
+    let mut w = workspace();
+    w.run(Command::AddCube);
+    w.run(Command::AddCylinder);
+    let ids: Vec<InstanceId> = w.document().instances().map(|(_, copy)| copy.id).collect();
+    let face = |normal: DVec3, point: DVec3| Feature::Face { normal, point, edges: [].into() };
+    let bounds = |w: &Workspace, id| w.world_bounds(w.document().instance(id).unwrap().1);
+    let (cube, cylinder) = (bounds(&w, ids[0]), bounds(&w, ids[1]));
+    // The bottom of the cylinder onto the right side of the cube.
+    let bottom = cylinder.center().with_z(cylinder.min.z).as_dvec3();
+    let side = cube.center().with_x(cube.max.x).as_dvec3();
+    w.mate(ids[1], None, &face(DVec3::NEG_Z, bottom), &face(DVec3::X, side));
+    let moved = bounds(&w, ids[1]);
+    assert!((moved.min.x - cube.max.x).abs() < 1e-3);
+    assert!((moved.size().x - cylinder.size().z).abs() < 1e-3, "it lies on its side");
+    // Its round end down again, given as the face of the object, however it is turned now.
+    w.place_on_face(ids[1], DVec3::NEG_Z);
+    let placed = bounds(&w, ids[1]);
+    assert!(placed.min.z.abs() < 1e-3 && (placed.size().z - cylinder.size().z).abs() < 1e-3);
+}

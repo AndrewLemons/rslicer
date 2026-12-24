@@ -111,6 +111,17 @@ const SCREENS: &[Screen] = &[
         let bounds = w.selection_bounds();
         w.requests.push(Request::Frame(bounds));
     }),
+    ("measure", NORMAL, false, |app| {
+        model(app);
+        closer(app);
+        app.shell.workspace.run(Command::Measure);
+    }),
+    ("lay-flat-dark", NORMAL, true, |app| {
+        app.shell.workspace.run(Command::AddCube);
+        app.shell.workspace.run(Command::AddCone);
+        closer(app);
+        app.shell.workspace.run(Command::PlaceOnFace);
+    }),
     ("simplify", NORMAL, false, |app| {
         app.shell.workspace.run(Command::AddTorus);
         app.shell.workspace.scale(2.5);
@@ -430,6 +441,15 @@ fn settle_result(app: &mut App) {
     }
 }
 
+/// Looks at what is on the plate, not at all of it.
+fn closer(app: &mut App) {
+    let w = &mut app.shell.workspace;
+    w.run(Command::SelectAll);
+    let bounds = w.selection_bounds();
+    w.run(Command::Deselect);
+    w.requests.push(Request::Frame(bounds));
+}
+
 /// The printers that a picture shows.
 fn connections(screen: &str) -> Vec<PrinterConfig> {
     let one = |id: &str, name: &str| pretend::config(id, name);
@@ -535,6 +555,39 @@ fn main() {
             // Onto the front of the sphere, which is in the middle.
             harness.run_steps(30);
             harness.hover_at(harness.ctx.content_rect().center() + vec2(-20.0, 40.0));
+        }
+        if *name == "measure" {
+            harness.run_steps(30);
+            let w = &harness.state().shell.workspace;
+            let places: Vec<glam::Vec3> = w
+                .document()
+                .objects
+                .iter()
+                .filter(|object| ["Cylinder", "Cube"].contains(&object.name.as_str()))
+                .map(|object| {
+                    let bounds = w.world_bounds(&object.instances[0]);
+                    let top = bounds.center().with_z(bounds.max.z);
+                    if object.name == "Cylinder" { top.with_y(bounds.min.y) } else { top }
+                })
+                .collect();
+            for place in places {
+                let at = harness.state_mut().shell.viewport().on_screen(place).expect("in view");
+                harness.hover_at(at);
+                harness.run_steps(2);
+                std::thread::sleep(Duration::from_millis(100));
+                harness.drag_at(at);
+                harness.drop_at(at);
+                harness.run_steps(2);
+            }
+        }
+        if name.starts_with("lay-flat") {
+            harness.run_steps(30);
+            let w = &harness.state().shell.workspace;
+            let (_, copy) = w.document().instances().next().expect("a cube");
+            let bounds = w.world_bounds(copy);
+            let top = bounds.center().with_z(bounds.max.z);
+            let at = harness.state_mut().shell.viewport().on_screen(top).expect("in view");
+            harness.hover_at(at);
         }
         harness.run_steps(12);
         let path = Path::new(&dir).join(format!("{name}.png"));

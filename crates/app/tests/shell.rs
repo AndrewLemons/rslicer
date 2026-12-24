@@ -425,3 +425,31 @@ fn nothing_connects_before_printers_are_looked_at() {
     harness.run_steps(20);
     assert!(harness.state().shell.printers.status("p1s").is_none());
 }
+
+#[test]
+fn features_are_measured_by_clicking() {
+    let mut harness = window(1400.0, 900.0);
+    workspace(&mut harness).run(Command::AddCube);
+    settle(&mut harness);
+    workspace(&mut harness).run(Command::Measure);
+    harness.run_steps(30);
+    let copy = workspace(&mut harness).document().instances().next().unwrap().1.clone();
+    let bounds = workspace(&mut harness).world_bounds(&copy);
+    let top = bounds.center().with_z(bounds.max.z);
+    let corners =
+        [top.with_x(bounds.min.x).with_y(bounds.min.y), top.with_x(bounds.max.x).with_y(bounds.min.y)];
+    for corner in corners {
+        // A little inside, where the corner attracts the pointer.
+        let at = harness.state_mut().shell.viewport().on_screen(corner.lerp(top, 0.03)).unwrap();
+        harness.hover_at(at);
+        harness.run_steps(2);
+        // The features of the mesh come from another thread.
+        std::thread::sleep(Duration::from_millis(50));
+        harness.drag_at(at);
+        harness.drop_at(at);
+        harness.run_steps(3);
+    }
+    assert_eq!(harness.get_all_by_label("Corner").count(), 2);
+    harness.get_by_label("Distance");
+    harness.get_by_label(&format!("{:.2} mm", bounds.size().x));
+}

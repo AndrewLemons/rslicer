@@ -1,6 +1,7 @@
 //! The plate: models, toolpaths and the tools that float over them.
 
 mod matching;
+mod measure;
 mod paint;
 mod shaping;
 
@@ -45,9 +46,6 @@ pub const SHAPES: [Command; 6] = [
 
 /// Triangles are shown solid down to this opacity.
 const SKIPPED: f32 = 0.35;
-/// Screen distance at which measuring snaps to a corner.
-const SNAP: f32 = 10.0;
-
 /// Commands that change the mesh of what is selected.
 const RESHAPE: [Command; 7] = [
     Command::Simplify,
@@ -87,7 +85,7 @@ pub struct ViewportPanel {
     drag: Option<Drag>,
     drags: u64,
     lasso: Option<Pos2>,
-    measured: Vec<Vec3>,
+    ruler: measure::Ruler,
     uniform: bool,
     /// Triangles that may still be drawn in this frame. What is beyond that shows as a box.
     budget: usize,
@@ -176,7 +174,7 @@ impl ViewportPanel {
             drag: None,
             drags: 0,
             lasso: None,
-            measured: Vec::new(),
+            ruler: measure::Ruler::default(),
             uniform: true,
             budget: BUDGET,
             knife: Default::default(),
@@ -264,6 +262,12 @@ impl ViewportPanel {
             .then(|| self.view.ray(self.rect, at).plane(Vec3::ZERO, Vec3::Z))
             .flatten()
             .map(|p| p.truncate())
+    }
+
+    /// Where a point of the world is on the screen.
+    pub fn on_screen(&self, at: Vec3) -> Option<Pos2> {
+        let size = Vec2::new(self.rect.width(), self.rect.height());
+        self.view.camera.project(at, size).map(|p| self.rect.min + vec2(p.x, p.y))
     }
 
     fn backdrop(&self, ui: &Ui) -> Backdrop {
@@ -429,7 +433,6 @@ struct Pick {
     is_front: bool,
     at: Vec3,
     normal: Vec3,
-    corners: [Vec3; 3],
 }
 
 fn pick(w: &Workspace, ray: &Ray, section: Option<SectionPlane>) -> Option<Pick> {
@@ -474,7 +477,6 @@ fn pick(w: &Workspace, ray: &Ray, section: Option<SectionPlane>) -> Option<Pick>
                     is_front: normal.dot(ray.direction) < 0.0,
                     at: ray.at(hit.t),
                     normal,
-                    corners,
                 };
                 best = Some((hit.t, pick));
             }
@@ -491,7 +493,7 @@ impl Shell {
         self.viewport.view.camera.orthographic = self.workspace.prefs.orthographic;
         if let Some(bounds) = self.viewport.pending_frame.take() {
             // Beside the panel of the tool in use, not behind it.
-            let has_panel = !matches!(self.workspace.tool, Tool::Select | Tool::Measure | Tool::PlaceOnFace)
+            let has_panel = !matches!(self.workspace.tool, Tool::Select | Tool::PlaceOnFace)
                 || self.workspace.matching.is_some();
             let taken = if has_panel && rect.width() > 500.0 { 300.0 } else { 0.0 };
             let view = &mut self.viewport.view;
@@ -558,7 +560,8 @@ impl Shell {
         if !toolpaths {
             self.gizmo(ui, rect);
             self.knife_overlay(ui, rect);
-            self.measure_overlay(ui, rect);
+            self.measure_overlay(ui, rect, response.hovered());
+            self.rest_overlay(ui, rect, response.hovered());
             self.brush_ring(ui);
         }
         rslicer_ui::theme::focus_ring(ui, &response, rect.shrink(2.0));
@@ -718,16 +721,13 @@ impl Shell {
             let hit = self.pick(pointer);
             let secondary = response.clicked_by(PointerButton::Secondary);
             match (hit, self.workspace.tool) {
-                (Some(hit), Tool::PlaceOnFace) if !secondary => {
-                    self.workspace.place_on_face(hit.copy, hit.normal);
-                    self.workspace.tool = Tool::Select;
-                }
-                (Some(hit), Tool::Measure) if !secondary => {
-                    if self.viewport.measured.len() >= 2 {
-                        self.viewport.measured.clear();
+                (hit, Tool::PlaceOnFace) if !secondary => {
+                    if self.rest_click(hit.as_ref(), pointer) {
+                        self.workspace.tool = Tool::Select;
                     }
-                    let at = self.snapped(&hit, pointer);
-                    self.viewport.measured.push(at);
+                }
+                (hit, Tool::Measure) if !secondary => {
+                    self.measure_click(&ui.ctx().clone(), hit.as_ref(), pointer);
                 }
                 (Some(hit), _) => {
                     let already = self.workspace.selection.copies.contains(&hit.copy);
@@ -735,7 +735,6 @@ impl Shell {
                         self.workspace.select([hit.copy], shift || command);
                     }
                 }
-                (None, Tool::Measure) => self.viewport.measured.clear(),
                 (None, _) if !(shift || command) => {
                     self.workspace.run(Command::Deselect);
                     if let Some(at) = self.viewport.plate_point(pointer) {
@@ -767,9 +766,7 @@ impl Shell {
     }
 
     fn project(&self, at: Vec3) -> Option<Pos2> {
-        let rect = self.viewport.rect;
-        let p = self.viewport.view.camera.project(at, Vec2::new(rect.width(), rect.height()))?;
-        Some(rect.min + vec2(p.x, p.y))
+        self.viewport.on_screen(at)
     }
 
     fn select_area(&mut self, area: Rect, extend: bool) {
@@ -783,12 +780,6 @@ impl Shell {
             .map(|(_, copy)| copy.id)
             .collect();
         self.workspace.select(inside, extend);
-    }
-
-    /// The corner of the face under the pointer if one is close, or the exact point.
-    fn snapped(&self, hit: &Pick, pointer: Pos2) -> Vec3 {
-        let near = hit.corners.into_iter().filter_map(|v| Some((self.project(v)?.distance(pointer), v)));
-        near.filter(|(d, _)| *d < SNAP).min_by(|a, b| a.0.total_cmp(&b.0)).map_or(hit.at, |(_, v)| v)
     }
 
     fn style(ui: &Ui) -> GizmoStyle {
@@ -835,35 +826,6 @@ impl Shell {
         if response.finished {
             self.viewport.drag = None;
             self.workspace.drop_selection();
-        }
-    }
-
-    fn measure_overlay(&mut self, ui: &mut Ui, rect: Rect) {
-        if self.workspace.tool != Tool::Measure {
-            self.viewport.measured.clear();
-            return;
-        }
-        let c = colors(ui);
-        let points: Vec<Pos2> = self.viewport.measured.iter().filter_map(|p| self.project(*p)).collect();
-        let painter = ui.painter_at(rect);
-        if let ([a, b], [from, to]) = (points.as_slice(), self.viewport.measured.as_slice()) {
-            painter.line_segment([*a, *b], Stroke::new(4.0, c.raised));
-            painter.line_segment([*a, *b], Stroke::new(2.0, c.accent));
-            let d = *to - *from;
-            let text = format!("{:.2} mm", d.length());
-            let parts = format!("X {:.2}  Y {:.2}  Z {:.2}", d.x.abs(), d.y.abs(), d.z.abs());
-            let first = painter.layout_no_wrap(text, Type::Value.font(), c.ink);
-            let second = painter.layout_no_wrap(parts, Type::ValueSmall.font(), c.ink_2);
-            let size =
-                vec2(first.size().x.max(second.size().x) + 20.0, first.size().y + second.size().y + 12.0);
-            let plate = Rect::from_center_size(a.lerp(*b, 0.5) - vec2(0.0, 34.0), size);
-            painter.rect(plate, 4.0, c.raised, Stroke::new(1.0, c.line), StrokeKind::Inside);
-            let height = first.size().y;
-            painter.galley(plate.min + vec2(10.0, 5.0), first, c.ink);
-            painter.galley(plate.min + vec2(10.0, 7.0 + height), second, c.ink_2);
-        }
-        for p in points {
-            painter.circle(p, 4.5, c.raised, Stroke::new(2.0, c.accent));
         }
     }
 
@@ -1130,8 +1092,11 @@ impl Shell {
             Tool::Cut => self.knife_panel(ui, Self::below_switch(rect, beside, shaping::WIDTH)),
             Tool::Simplify => self.simplify_panel(ui, Self::below_switch(rect, beside, shaping::WIDTH)),
             Tool::Combine => self.combine_panel(ui, Self::below_switch(rect, beside, shaping::WIDTH)),
-            Tool::PlaceOnFace => hint(ui, beside, "Click the face that should lie on the plate."),
-            Tool::Measure => hint(ui, beside, "Click two points. Corners attract the pointer."),
+            Tool::PlaceOnFace => {
+                let text = "Click the face that should lie on the plate.";
+                hint(ui, Self::below_switch(rect, beside, 290.0), text);
+            }
+            Tool::Measure => self.measure_panel(ui, Self::below_switch(rect, beside, measure::WIDTH)),
             Tool::Move | Tool::Rotate | Tool::Scale => hint(ui, beside, "Select something first."),
             Tool::Paint(medium) => self.paint_panel(ui, Self::below_switch(rect, beside, 236.0), medium),
             Tool::Select => self.matching_panel(ui, Self::below_switch(rect, beside, 252.0), 252.0),
