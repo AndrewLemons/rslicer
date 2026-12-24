@@ -15,5 +15,6 @@ rslicer-geometry.workspace = true
 rslicer-config.workspace = true
 rslicer-print.workspace = true
 rayon.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
 tracing.workspace = true

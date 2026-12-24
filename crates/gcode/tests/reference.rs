@@ -5,7 +5,9 @@ use std::path::PathBuf;
 use std::time::Instant;
 
 use rslicer_gcode::stages::{Cooling, FanLead, Pipeline, Stage};
-use rslicer_gcode::{Cmd, EstimateConfig, Estimator, Feature, GcodeFile, Layer, MoveKind, Section};
+use rslicer_gcode::{
+    Cmd, Counter, EstimateConfig, Estimator, Feature, GcodeFile, Layer, MoveKind, Section, find_conflict,
+};
 
 /// The reference G-code of each case.
 fn cases() -> Vec<(String, PathBuf)> {
@@ -169,6 +171,52 @@ fn cooling_matches() {
             took.as_secs_f64() * 1e3,
         );
         if !(-0.1..5.0).contains(&slower) || wrong[0] > 2.5 || wrong[1] > 0.0 {
+            failures.push(name);
+        }
+    }
+    assert!(failures.is_empty(), "{failures:?}");
+}
+
+/// Compares the filament used with the statistics at the end of each file.
+#[test]
+#[ignore = "needs the reference cache"]
+fn filament_matches() {
+    let mut failures = vec![];
+    for (name, path) in cases() {
+        let file = GcodeFile::open(&path).expect("readable");
+        let config = file.probe.print_config();
+        let (times, _) = Estimator::run(EstimateConfig::new(&config, false), &file.layers);
+        let started = Instant::now();
+        let mut counter = Counter::new(&config);
+        for (layer, times) in file.layers.iter().zip(&times) {
+            counter.add(layer, times);
+        }
+        let stats = counter.finish();
+        let took = started.elapsed();
+        let numbers = |key: &str| -> Vec<f64> {
+            let text = file.note(key).unwrap_or_default();
+            text.split(',').filter_map(|n| n.trim().parse().ok()).collect()
+        };
+        let theirs = numbers("filament used [mm]");
+        let ours: Vec<f64> = stats.filaments.iter().map(|f| f.length(f.total())).collect();
+        let off = theirs
+            .iter()
+            .zip(&ours)
+            .map(|(a, b)| if *a > 0.0 { (b / a - 1.0) * 100.0 } else { *b })
+            .fold(0.0, |worst: f64, d| if d.abs() > worst.abs() { d } else { worst });
+        let started = Instant::now();
+        let conflict = find_conflict(&file.layers);
+        println!(
+            "{name:28} {off:+6.2}%  {theirs:?} {ours:.2?} cost {:?} {:.2} g {:?} {:.2}  {:.2} ms, conflict {conflict:?} {:.2} ms {:?}",
+            numbers("filament cost"),
+            stats.weight_and_cost().1,
+            numbers("filament used [g]"),
+            stats.weight_and_cost().0,
+            took.as_secs_f64() * 1e3,
+            started.elapsed().as_secs_f64() * 1e3,
+            stats.warnings,
+        );
+        if off.abs() > 0.5 || theirs.is_empty() {
             failures.push(name);
         }
     }
