@@ -7,6 +7,7 @@ use tokio::net::TcpStream;
 use url::{Host, Url};
 
 use crate::error::{Error, Result};
+use crate::secret::Secret;
 
 /// Orca: Http.cpp::DEFAULT_TIMEOUT_CONNECT
 pub(crate) const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -66,7 +67,50 @@ pub(crate) fn join(address: &str, scheme: &str, path: &str) -> Result<String> {
 
 fn has_scheme(address: &str) -> bool {
     let lower = address.get(..8).unwrap_or(address).to_ascii_lowercase();
-    lower.starts_with("http://") || lower.starts_with("https://")
+    ["http://", "https://", "ws://", "wss://"].iter().any(|scheme| lower.starts_with(scheme))
+}
+
+pub(crate) fn is_https(address: &str) -> bool {
+    address.trim().get(..8).is_some_and(|start| start.eq_ignore_ascii_case("https://"))
+}
+
+/// Takes `user:password@` out of an address.
+pub(crate) fn split_login(address: &str) -> Option<(String, String, Secret)> {
+    let address = address.trim();
+    let start = if has_scheme(address) { address.find("://")? + 3 } else { 0 };
+    let end = address[start..].find(['/', '?', '#']).map_or(address.len(), |end| start + end);
+    let at = start + address[start..end].rfind('@')?;
+    let (user, password) = address[start..at].split_once(':').unwrap_or((&address[start..at], ""));
+    let rest = format!("{}{}", &address[..start], &address[at + 1..]);
+    Some((rest, decode(user), Secret::new(decode(password))))
+}
+
+/// The address with a login, for connections that send it as HTTP does by itself.
+pub(crate) fn with_login(address: &str, user: &str, password: &Secret) -> String {
+    let address = address.trim();
+    let start = if has_scheme(address) { address.find("://").map_or(0, |at| at + 3) } else { 0 };
+    format!("{}{}:{}@{}", &address[..start], encode(user), encode(password.expose()), &address[start..])
+}
+
+/// Undoes [`encode`]. A percent sign that means nothing stays, since people type addresses.
+fn decode(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        let hex = |at: usize| (*bytes.get(at)? as char).to_digit(16);
+        match (bytes[i], hex(i + 1), hex(i + 2)) {
+            (b'%', Some(high), Some(low)) => {
+                out.push((high * 16 + low) as u8);
+                i += 3;
+            }
+            (byte, ..) => {
+                out.push(byte);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }
 
 fn parse(address: &str, scheme: &str) -> Result<Url> {
@@ -114,6 +158,23 @@ mod tests {
         assert!(matches!(join(" ", "http", "a"), Err(Error::InvalidConfig(_))));
         let error = join("http://user:hunter2@[bad", "http", "a").unwrap_err().to_string();
         assert!(!error.contains("hunter2"), "{error}");
+    }
+
+    #[test]
+    fn logins_are_taken_out_of_addresses() {
+        for (address, rest, user, password) in [
+            ("https://me:p%40ss:w@p.lan:81/x@y", "https://p.lan:81/x@y", "me", "p@ss:w"),
+            ("me@p.lan", "p.lan", "me", ""),
+            ("me:100%@p.lan/a", "p.lan/a", "me", "100%"),
+        ] {
+            let (found, name, secret) = split_login(address).unwrap();
+            assert_eq!((found.as_str(), name.as_str(), secret.expose()), (rest, user, password));
+        }
+        assert!(split_login("p.lan/a@b").is_none() && split_login("fe80::1").is_none());
+        let address = with_login("https://p.lan/x", "m e", &"p@ss:w".into());
+        let (rest, user, password) = split_login(&address).unwrap();
+        assert_eq!((rest.as_str(), user.as_str(), password.expose()), ("https://p.lan/x", "m e", "p@ss:w"));
+        assert!(is_https(" HTTPS://p.lan") && !is_https("http://p.lan") && !is_https("p.lan"));
     }
 
     #[test]

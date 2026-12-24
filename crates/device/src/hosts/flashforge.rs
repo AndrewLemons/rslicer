@@ -40,8 +40,16 @@ impl Flashforge {
     pub fn new(config: &PrinterConfig, credentials: Credentials) -> Result<Self> {
         let check_code =
             [credentials.access_code, credentials.api_key].into_iter().find(|code| !code.is_empty());
+        let site = Site::new(config, Auth::None)?;
+        if check_code.is_some() && crate::net::is_https(&config.address) {
+            return Err(Error::InvalidConfig(
+                "Flashforge printers do not offer https, so the check code would be sent unencrypted. Use an \
+                 address without https:// if you trust your network"
+                    .into(),
+            ));
+        }
         Ok(Self {
-            site: Site::new(config, Auth::None)?,
+            site,
             serial: config.serial.trim().to_owned(),
             check_code: check_code.unwrap_or_default(),
             api_port: 8898,
@@ -349,6 +357,15 @@ mod tests {
             matches!(check(&json!({"code": 1, "message": "bad code"})), Err(Error::Rejected(text)) if text == "bad code (1)")
         );
         assert!(check(&json!([])).is_err());
+    }
+
+    #[test]
+    fn https_is_not_taken_for_granted() {
+        let config =
+            PrinterConfig { address: "https://p.lan".into(), serial: "S".into(), ..Default::default() };
+        let credentials = Credentials { access_code: "1234".into(), ..Default::default() };
+        assert!(matches!(Flashforge::new(&config, credentials), Err(Error::InvalidConfig(_))));
+        assert!(Flashforge::new(&config, Credentials::default()).is_ok(), "nothing to protect");
     }
 
     #[tokio::test]

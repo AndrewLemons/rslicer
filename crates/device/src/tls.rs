@@ -85,9 +85,9 @@ impl FromStr for Fingerprint {
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Trust {
-    /// Certificates the user accepted for this device.
+    /// Certificates the user accepted for this device. If there are any, no other is accepted, whoever signed it.
     pub pins: Vec<Fingerprint>,
-    /// Extra certificate authorities, PEM (Orca: `printhost_cafile`).
+    /// Extra certificate authorities, PEM (Orca: `printhost_cafile`). They only count without pins.
     pub ca_file: Option<PathBuf>,
 }
 
@@ -259,7 +259,9 @@ impl ServerCertVerifier for PinningVerifier {
         if self.pins.contains(&Fingerprint::of(end_entity)) {
             return Ok(ServerCertVerified::assertion());
         }
-        for authorities in [self.custom.as_deref(), system_authorities()].into_iter().flatten() {
+        // Whoever pinned a certificate does not want the word of an authority instead, of which anyone can get one.
+        let authorities = [self.custom.as_deref(), system_authorities()].into_iter().flatten();
+        for authorities in authorities.filter(|_| self.pins.is_empty()) {
             let outcome =
                 authorities.verify_server_cert(end_entity, intermediates, server_name, ocsp_response, now);
             if let Ok(verified) = outcome {

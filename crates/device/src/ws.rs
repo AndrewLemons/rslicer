@@ -46,8 +46,19 @@ impl Socket {
         let _ = url.set_scheme(if secure { "wss" } else { "ws" });
         let host = url.host_str().unwrap_or_default().trim_matches(['[', ']']).to_owned();
         let port = url.port_or_known_default().unwrap_or(80);
-        let mut request = url.as_str().into_client_request().map_err(|error| invalid(error.to_string()))?;
+        // Only HTTP libraries send the login in an address by themselves.
+        let login = crate::net::split_login(url.as_str());
+        let url = login.as_ref().map_or(url.as_str(), |(address, ..)| address);
+        let mut request = url.into_client_request().map_err(|error| invalid(error.to_string()))?;
         request.headers_mut().insert("user-agent", HeaderValue::from_static(crate::USER_AGENT));
+        if let Some((_, user, password)) = &login {
+            use base64::Engine;
+            let login = Secret::new(format!("{user}:{}", password.expose()));
+            let login = base64::engine::general_purpose::STANDARD.encode(login.expose());
+            let mut value = HeaderValue::from_str(&format!("Basic {login}")).expect("base64 is ASCII");
+            value.set_sensitive(true);
+            request.headers_mut().insert("authorization", value);
+        }
         if let Some((name, secret)) = header.filter(|(_, secret)| !secret.is_empty()) {
             let mut value = HeaderValue::from_str(secret.expose()).map_err(|_| {
                 Error::InvalidConfig("the key contains characters that are not allowed".into())
@@ -124,5 +135,34 @@ fn classify(host: &str, error: WsError) -> Error {
         },
         WsError::Capacity(_) => Error::TooLarge { limit: MAX_MESSAGE },
         error => Error::Disconnected(error.to_string()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    #[tokio::test]
+    async fn a_login_in_the_address_is_sent_as_a_header_only() {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let address = listener.local_addr().unwrap();
+        let server = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let mut head = Vec::new();
+            while !head.ends_with(b"\r\n\r\n") {
+                head.push(stream.read_u8().await.unwrap());
+            }
+            stream.write_all(b"HTTP/1.1 403 No\r\nContent-Length: 0\r\n\r\n").await.unwrap();
+            String::from_utf8(head).unwrap().to_ascii_lowercase()
+        });
+        let url = format!("http://me:a%40b@{address}/websocket");
+        let tls = Tls::new(&crate::Trust::default()).unwrap();
+        assert!(Socket::connect(&url, None, &tls, Duration::from_secs(5)).await.is_err());
+        let head = server.await.unwrap();
+        // The Base64 text of `me:a@b`.
+        assert!(head.contains("authorization: basic bwu6yubi\r\n"), "{head}");
+        assert!(head.starts_with("get /websocket ") && head.contains(&format!("host: {address}\r\n")));
+        assert!(!head.contains("me:a"));
     }
 }

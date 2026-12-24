@@ -8,8 +8,11 @@ use tempfile::NamedTempFile;
 use crate::error::{Error, Result};
 use crate::transfer::Transfer;
 
-/// Protects the disk from a crafted archive. No printer takes larger files.
-const MAX_GCODE: u64 = 8 << 30;
+/// The most a plate may unpack to, to protect the disk from a crafted archive. G-code shrinks to a tenth or, if it is very
+/// regular, to a thirtieth, but a crafted file to a thousandth. No printer takes larger files.
+fn limit(packed: u64) -> u64 {
+    packed.saturating_mul(100).clamp(64 << 20, 8 << 30)
+}
 
 /// Unpacks `Metadata/plate_N.gcode` to a temporary file. When the bundle has a single plate, that one is taken
 /// whatever its number, because a sliced plate can be exported on its own.
@@ -55,7 +58,16 @@ fn open(bundle: &Path, plate: Option<u32>) -> Result<(Archive, String)> {
 
 fn unpack(bundle: &Path, plate: Option<u32>, transfer: &Transfer) -> Result<NamedTempFile> {
     let (mut archive, name) = open(bundle, plate)?;
-    let mut entry = archive.by_name(&name).map_err(invalid)?.take(MAX_GCODE);
+    let mut entry = archive.by_name(&name).map_err(invalid)?;
+    let limit = limit(entry.compressed_size());
+    let too_large = || {
+        let text = format!("{} unpacks to more than {} MB, which is no G-code", name, limit >> 20);
+        Err(Error::File(std::io::Error::other(text)))
+    };
+    if entry.size() > limit {
+        return too_large();
+    }
+    let mut left = limit;
     let mut target = tempfile::Builder::new().suffix(".gcode").tempfile().map_err(Error::File)?;
     let mut buffer = vec![0; 256 << 10];
     loop {
@@ -66,6 +78,11 @@ fn unpack(bundle: &Path, plate: Option<u32>, transfer: &Transfer) -> Result<Name
         if read == 0 {
             return Ok(target);
         }
+        // The archive can lie about the size.
+        left = match left.checked_sub(read as u64) {
+            Some(left) => left,
+            None => return too_large(),
+        };
         target.write_all(&buffer[..read]).map_err(Error::File)?;
     }
 }
@@ -83,6 +100,18 @@ pub(crate) mod tests {
             archive.write_all(text.as_bytes()).unwrap();
         }
         archive.finish().unwrap();
+    }
+
+    #[tokio::test]
+    async fn bombs_are_refused_instead_of_cut() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("a.3mf");
+        write_bundle(&path, &[(1, &";".repeat(70 << 20))]);
+        assert!(matches!(extract(&path, None, &Transfer::new()).await, Err(Error::File(_))));
+        write_bundle(&path, &[(1, &"G1\n".repeat(20 << 20))]);
+        let whole = extract(&path, None, &Transfer::new()).await.unwrap();
+        assert_eq!(whole.path().metadata().unwrap().len(), 60 << 20);
+        assert_eq!(limit(1 << 30), 8 << 30);
     }
 
     #[tokio::test]

@@ -2,7 +2,7 @@
 //!
 //! It sends what libcurl sends for the reference (multipart layout, percent-encoding, digest handshake, repeated
 //! POST after a redirect), but streams files from disk, bounds every answer, verifies TLS, and never forwards
-//! credentials to another host.
+//! credentials to another host or port.
 
 use std::collections::VecDeque;
 use std::path::PathBuf;
@@ -372,13 +372,12 @@ impl Http {
                 let location = response.headers().get("location").and_then(|value| value.to_str().ok());
                 if let Some(next) = location.and_then(|location| url.join(location).ok()) {
                     redirects += 1;
-                    if next.host_str() != url.host_str()
-                        || (url.scheme() == "https" && next.scheme() != "https")
-                    {
+                    if !is_same_server(&url, &next) {
                         if !matches!(request.method, Method::GET) {
                             return Err(Error::Rejected(format!(
-                                "the request was redirected to another host ({})",
-                                next.host_str().unwrap_or("unknown")
+                                "the request was redirected to another server ({}:{})",
+                                next.host_str().unwrap_or("unknown"),
+                                next.port_or_known_default().unwrap_or_default()
                             )));
                         }
                         request.auth = Auth::None;
@@ -496,6 +495,14 @@ impl Http {
             Error::Disconnected(detail)
         }
     }
+}
+
+/// Whether credentials for one address may go to another, to which its server redirects. Another port can be another
+/// program of another user. The step from HTTP to HTTPS is the exception that many servers need.
+fn is_same_server(from: &Url, to: &Url) -> bool {
+    let place = |url: &Url| (url.scheme().to_owned(), url.port_or_known_default());
+    let (http, https) = (("http".into(), Some(80)), ("https".into(), Some(443)));
+    from.host() == to.host() && (place(from) == place(to) || (place(from), place(to)) == (http, https))
 }
 
 /// Fails `work` when it neither sends nor finishes for too long.
@@ -760,5 +767,23 @@ mod tests {
             "--B\r\nContent-Disposition: form-data; name=\"print\"\r\n\r\ntrue\r\n\
              --B\r\nContent-Disposition: form-data; name=\"a%22b\"\r\n\r\nü\r\n--B--\r\n"
         );
+    }
+
+    #[test]
+    fn credentials_stay_with_their_server() {
+        let is_same =
+            |from: &str, to: &str| is_same_server(&Url::parse(from).unwrap(), &Url::parse(to).unwrap());
+        assert!(is_same("http://p.lan/a", "http://p.lan:80/b"));
+        assert!(is_same("http://p.lan/a", "https://p.lan/a"));
+        for (from, to) in [
+            ("http://p.lan", "http://p.lan:8080"),
+            ("http://p.lan", "https://p.lan:8443"),
+            ("http://p.lan:5000", "https://p.lan"),
+            ("https://p.lan", "http://p.lan"),
+            ("https://p.lan:80", "http://p.lan"),
+            ("http://p.lan", "http://q.lan"),
+        ] {
+            assert!(!is_same(from, to), "{from} {to}");
+        }
     }
 }

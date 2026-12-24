@@ -361,18 +361,27 @@ async fn silence_ends_in_a_timeout_and_cancelling_does_not_wait_for_it() {
 async fn redirects_never_carry_credentials_to_another_host() {
     let other = server(|_| Reply::text(VERSION)).await;
     // Another name for the same machine is another host.
-    let elsewhere = format!("http://localhost:{}/x", other.port());
-    let http = server(move |request| match request.target.as_str() {
-        "/x" => Reply::text(VERSION),
-        "/api/version" => Reply::status(302, "").with("Location", "/x"),
-        _ => Reply::status(302, "").with("Location", &elsewhere),
-    })
-    .await;
-    let printer = printer(HostKind::OctoPrint, &http);
-    printer.test().await.unwrap();
-    assert_eq!(http.requests()[1].header("x-api-key"), Some("key"));
-    assert!(matches!(upload(&*printer, AfterUpload::Nothing).await, Err(Error::Rejected(_))));
-    assert!(other.requests().is_empty());
+    let elsewhere = ["localhost", "127.0.0.1"].map(|host| format!("http://{host}:{}/x", other.port()));
+    for (count, elsewhere) in elsewhere.into_iter().enumerate() {
+        let target = elsewhere.clone();
+        let http = server(move |request| match request.target.as_str() {
+            "/x" => Reply::text(VERSION),
+            "/api/version" => Reply::status(302, "").with("Location", "/x"),
+            _ => Reply::status(302, "").with("Location", &target),
+        })
+        .await;
+        let one = printer(HostKind::OctoPrint, &http);
+        one.test().await.unwrap();
+        assert_eq!(http.requests()[1].header("x-api-key"), Some("key"));
+        assert!(matches!(upload(&*one, AfterUpload::Nothing).await, Err(Error::Rejected(_))));
+        assert_eq!(other.requests().len(), count);
+
+        // Reading may go on elsewhere, but as nobody.
+        let http = server(move |_| Reply::status(302, "").with("Location", &elsewhere)).await;
+        printer(HostKind::OctoPrint, &http).test().await.unwrap();
+        let request = &other.requests()[count];
+        assert!(request.header("x-api-key").is_none() && request.header("authorization").is_none());
+    }
 }
 
 #[tokio::test]
@@ -391,6 +400,8 @@ async fn certificates_are_pinned_on_first_use() {
         assert!(
             matches!(test(&config).await, Err(Error::CertificateChanged(new)) if new.fingerprint == info.fingerprint)
         );
+        config.trust.ca_file = Some(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/ca.crt").into());
+        assert!(matches!(test(&config).await, Err(Error::CertificateChanged(_))), "a pin beats an authority");
         config.trust = Trust {
             ca_file: Some(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/ca.crt").into()),
             ..Trust::default()

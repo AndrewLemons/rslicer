@@ -172,7 +172,7 @@ pub struct PrinterConfig {
     pub id: String,
     pub name: String,
     pub kind: HostKind,
-    /// Host name, IP address or URL (Orca: `print_host`).
+    /// Host name, IP address or URL (Orca: `print_host`). A login in it belongs elsewhere: see [`Self::split_login`].
     pub address: String,
     pub user: String,
     /// Which printer behind the address (Orca: `printhost_port`).
@@ -199,6 +199,63 @@ impl Default for PrinterConfig {
             accepts_3mf: false,
             trust: Trust::default(),
         }
+    }
+}
+
+impl PrinterConfig {
+    /// Moves `user:password@` from the address to [`Self::user`] and `credentials`. To be called on what the user typed and
+    /// on what earlier versions stored, before storing it: a config is plain text.
+    pub fn split_login(&mut self, credentials: &mut Credentials) -> Result<()> {
+        let Some((address, user, password)) = crate::net::split_login(&self.address) else { return Ok(()) };
+        let clashes = !self.user.is_empty() && self.user != user
+            || !credentials.password.is_empty() && credentials.password != password;
+        if clashes {
+            let text = "there is one login in the address and another in the fields; remove one of them";
+            return Err(Error::InvalidConfig(text.into()));
+        }
+        (self.address, self.user, credentials.password) = (address, user, password);
+        Ok(())
+    }
+
+    /// Whether the credentials cross the network so that others in it can read them. Say so where the user enters them.
+    pub fn sends_credentials_in_clear(&self, credentials: &Credentials) -> bool {
+        let Credentials { api_key, password, access_code } = credentials;
+        let is_encrypted = crate::net::is_https(&self.address);
+        match self.kind {
+            HostKind::BambuLan | HostKind::Simulated => false,
+            HostKind::FlashAir | HostKind::Mks | HostKind::Esp3d => false,
+            // It has no other way, whatever the address says.
+            HostKind::Flashforge => !access_code.is_empty() || !api_key.is_empty(),
+            HostKind::ThreeDPrinterOs => {
+                !api_key.is_empty() && self.address.trim().to_ascii_lowercase().starts_with("http://")
+            }
+            // Passwords only leave as hashes.
+            HostKind::PrusaLink => !is_encrypted && !api_key.is_empty(),
+            HostKind::UltiMaker => false,
+            _ => !is_encrypted && !(api_key.is_empty() && password.is_empty()),
+        }
+    }
+
+    /// Printers behind a web server that asks for a login of its own get it with every request.
+    fn with_login(&self, credentials: &Credentials) -> Self {
+        let is_own = matches!(
+            self.kind,
+            HostKind::PrusaLink
+                | HostKind::UltiMaker
+                | HostKind::ThreeDPrinterOs
+                | HostKind::Flashforge
+                | HostKind::BambuLan
+                | HostKind::Simulated
+        );
+        let mut config = self.clone();
+        if !is_own
+            && !self.user.is_empty()
+            && !credentials.password.is_empty()
+            && crate::net::split_login(&self.address).is_none()
+        {
+            config.address = crate::net::with_login(&self.address, &self.user, &credentials.password);
+        }
+        config
     }
 }
 
@@ -527,6 +584,7 @@ pub trait Printer: Send + Sync {
 /// Creates the connection for a stored printer. Nothing is sent yet.
 pub fn connect(config: &PrinterConfig, credentials: Credentials) -> Result<Arc<dyn Printer>> {
     use crate::{bambu, hosts, moonraker, simulated};
+    let config = &config.with_login(&credentials);
     Ok(match config.kind {
         HostKind::PrusaLink
         | HostKind::PrusaConnect
@@ -567,6 +625,35 @@ pub fn default_remote_name(file: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn logins_do_not_stay_in_the_address() {
+        let config = |address: &str| PrinterConfig { address: address.into(), ..PrinterConfig::default() };
+        let (mut one, mut credentials) = (config("https://me:hunter2@p.lan/octo"), Credentials::default());
+        one.split_login(&mut credentials).unwrap();
+        assert_eq!((one.address.as_str(), one.user.as_str()), ("https://p.lan/octo", "me"));
+        assert_eq!(credentials.password.expose(), "hunter2");
+        assert!(!serde_json::to_string(&one).unwrap().contains("hunter2"));
+        assert_eq!(one.with_login(&credentials).address, "https://me:hunter2@p.lan/octo");
+        assert!(config("https://me:other@p.lan").split_login(&mut credentials).is_err());
+    }
+
+    #[test]
+    fn unencrypted_credentials_are_known() {
+        let key = Credentials { api_key: "key".into(), ..Credentials::default() };
+        let is_clear = |kind, address: &str, credentials: &Credentials| {
+            let config = PrinterConfig { kind, address: address.into(), ..PrinterConfig::default() };
+            config.sends_credentials_in_clear(credentials)
+        };
+        assert!(is_clear(HostKind::OctoPrint, "p.lan", &key));
+        assert!(!is_clear(HostKind::OctoPrint, "https://p.lan", &key));
+        assert!(!is_clear(HostKind::OctoPrint, "p.lan", &Credentials::default()));
+        let code = Credentials { access_code: "code".into(), ..Credentials::default() };
+        assert!(
+            is_clear(HostKind::Flashforge, "p.lan", &code) && !is_clear(HostKind::BambuLan, "p.lan", &code)
+        );
+        assert!(!is_clear(HostKind::ThreeDPrinterOs, "cloud.example", &key));
+    }
 
     #[test]
     fn profiles_name_their_protocol() {
