@@ -271,7 +271,9 @@ fn graduations(
             _ => 5.0,
         };
         painter.hline(scale.right() - 1.0 - length..=scale.right() - 1.0, y, Stroke::new(1.0, color));
-        let free = taken.iter().all(|t| (t - y).abs() > 14.0);
+        let free = taken.iter().all(|t| (t - y).abs() > 14.0)
+            // The line between two objects would cross out the number.
+            && starts.iter().skip(1).all(|start| (y_of(*start) - y).abs() > 8.0);
         if i % 10 == 0 && i > 0 && last_label - y > 16.0 && free {
             let text = crate::expr::format((i as f32 * step) as f64, 1);
             let at = pos2(scale.right() - 16.0, y);

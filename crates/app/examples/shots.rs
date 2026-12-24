@@ -48,6 +48,19 @@ const SCREENS: &[Screen] = &[
     ("toolpaths", LARGE, false, toolpaths),
     ("toolpaths-dark", LARGE, true, toolpaths),
     ("layers-dark", LARGE, true, toolpaths),
+    ("in-turn", NORMAL, false, |app| {
+        app.shell.workspace.set_setting(&Target::Print, "print_sequence", Some("by object"), None);
+        app.shell.workspace.run(Command::AddCube);
+        app.shell.workspace.run(Command::Duplicate);
+        app.shell.workspace.run(Command::Duplicate);
+        app.shell.workspace.run(Command::Deselect);
+        app.shell.workspace.run(Command::Arrange);
+        while !app.shell.workspace.is_idle() {
+            app.shell.workspace.tick();
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        app.shell.workspace.run(Command::Slice);
+    }),
     ("layer-menu", NORMAL, false, toolpaths),
     ("layer-gcode-dark", NORMAL, true, toolpaths),
     ("speed-dark", LARGE, true, |app| {

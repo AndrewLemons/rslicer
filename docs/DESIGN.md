@@ -69,7 +69,13 @@ Everything on that path is always on screen. Everything else is one search away.
 ## Interaction model
 
 - **Undo covers everything** in the project: transforms, settings, presets, plates, names. A drag is one step. Toasts for
-  destructive actions carry *Undo*.
+  destructive actions carry *Undo*. Saving, renaming and deleting the user's own presets are steps too, and undo restores
+  their files, unless something else changed them since.
+- **Messages about errors stay** until they are dismissed. At most three are shown, with a count of the rest, so a run of
+  notices cannot push an error out.
+- **Questions wait their turn.** One is shown at a time, and each belongs to what it was asked about: a plate, a print, a
+  project. When that is gone, so is the question.
+- **Typing counts.** A command first takes over the value that is still being typed, so ⌘S or ⌘R never uses the old one.
 - **Toolpaths stay visible when they go stale,** dimmed and labelled "out of date", so you can compare before re-slicing.
   *Slice automatically* is an option in the Slice menu.
 - **Problems** come from live validation (off plate, collisions, unsupported overhangs, incompatible filament). *Show me* frames
@@ -88,7 +94,7 @@ Choosing it again, or Esc, puts it away. Slow parts run on workers; each finishe
 | Cut | Drag a plane; pins, dovetail or plain. Pins are placed by clicking the cut face; both halves are kept unless one is unticked |
 | Measure, place on face | Faces, edges, circles and corners light up under the pointer. Two picks give distance and angle, and can be turned into a move |
 | Layer heights | A curve beside the plate, drawn with the pointer or fitted to the shape, and ranges with settings of their own. The object shows the band in question |
-| Between layers | Right-click on the layer rule: pause, change filament, insert G-code. Marks stay on the rule |
+| Between layers | Right-click on the layer rule: pause, change filament, insert G-code. Marks stay on the rule. Objects printed in turn have their layers stacked on the rule, one object above the other; nothing can be inserted there, as in the reference |
 | Brim ears | A click next to a corner adds one, dragging moves it, a right-click removes it; or all sharp corners at once |
 | Text and drawings | Parts that remember their text or SVG, so double-click edits them later. Raised, cut in, or standing alone; dragging slides them along the surface. Styles can be kept |
 | Colours of a model | A model with several colours arrives with a panel that gives each one a filament, or adds filaments |
@@ -105,8 +111,10 @@ is drawn in the colour of the grid. A person can see which plate the settings ar
 - 3MF files without settings count as models: they are printed with the printer and filaments in use.
 - What a file lost, or what was replaced, is said once with the list behind *Details*. The first save over a file that was read
   only in part keeps a copy of it.
+- Quitting asks when work would be lost, whichever way it comes: the menu, the window, the Dock or logging out. A result that
+  arrives late (a save, an arrangement, sliced G-code) is applied only to the project and state it was made from.
 - Unsaved work is copied to the data folder five seconds after the last change, at most every thirty, and offered again after a
-  crash. Those copies are readable only by their owner.
+  crash. The copy is removed only when the work was saved or the user chose to lose it. Those copies are readable only by their owner.
 
 ## Printers
 
@@ -117,16 +125,17 @@ is drawn in the colour of the grid. A person can see which plate the settings ar
   the plate the print is for, because the printer does not notice another one.
 - **Status is what the printer said.** Unknown values are left out, never shown as 0. The camera picture tells its age once it
   is older than five seconds.
-- **Orders that spoil a print are asked for first**: stopping, skipping objects. Objects to skip are chosen on a map of the
-  plate, or in a list.
+- **Orders that spoil a print are asked for first**: stopping, skipping objects. They name the print and are sent only while
+  that print is still running. Objects to skip are chosen on a map of the plate, or in a list, for prints started from here.
 - Nothing connects to a printer before the user looks at printers or prints.
 
 ## Trust
 
 - Access codes, keys and passwords live in the system's keychain, never in preferences, projects or logs. Logins typed into an
-  address are moved there. Where a protocol sends them unencrypted, the form says so.
-- Projects and presets can carry commands to run on finished G-code. Each is shown in full and runs only after a yes for exactly
-  that text.
+  address are moved there. A stored secret is not sent to a new address: it is asked for again, unless the printer proves with
+  its known certificate that it is the same one. Where a protocol sends them unencrypted, the form says so.
+- Projects and presets can carry commands to run on finished G-code. Each is shown in full, has to be seen to its end,
+  and runs only after a yes for exactly that text in that project.
 - Presets of an existing OrcaSlicer are imported only when asked, and its files are not changed.
 - Development builds refuse the user's own data folder. Start them with `--datadir DIR`.
 
@@ -159,7 +168,7 @@ text field has focus. The table of commands in `state/command.rs` is the source 
 ## Accessibility rules
 
 - Text contrast ≥ 4.5:1, control outlines and marks ≥ 3:1, in both themes. `ui::theme` tests enforce it for every token pair.
-- Everything works by keyboard, in reading order. Focus shows a 2 pt ring, drawn only for keyboard focus.
+- Everything works by keyboard, in reading order. A sheet takes the focus when it opens and gives it back when it closes. Focus shows a 2 pt ring, drawn only for keyboard focus.
 - Every control has an AccessKit role, name and value. Icon-only buttons take a mandatory label, which is also the tooltip.
 - Colour never stands alone: marks pair with text or shape; the legend names every colour.
 - Toolpath palettes: *Feature* uses a colour-blind-safe set (default) or Orca's classic one. Scales use viridis or cividis.
