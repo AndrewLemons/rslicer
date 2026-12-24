@@ -40,7 +40,7 @@ mod selection;
 mod store;
 
 pub use assets::{AssetId, Assets, Format};
-pub use bundle::{Bundle, BundleError, BundleMetadata, Imported};
+pub use bundle::{Bundle, BundleError, BundleMetadata, Imported, drop_bed_files};
 pub use catalog::{Catalog, Enabled, EnabledPrinter, Entry, Issue, SaveAs, Warning};
 pub use filament_ids::{bambu_filament_id, preset_filament_id, printer_filament_id};
 pub use fit::{Fit, Replaced, Slot};

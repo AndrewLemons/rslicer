@@ -5,6 +5,7 @@ use std::io::Cursor;
 use std::path::Path;
 use std::sync::Arc;
 
+use rslicer_config::names::MAX_NAME;
 use rslicer_config::{ConfigFile, FloatOrPercent, List, Lookup, OptionId, Setting, keys};
 use rslicer_presets::{
     Catalog, Choice, Entry, Issue, Kind, Library, OrcaSettings, Origin, Preset, SaveAs, Selection, Slot,
@@ -508,6 +509,35 @@ fn imported_presets_name_no_files_of_the_bed() {
     let (file, report) = ConfigFile::from_json(&text).unwrap();
     assert!(catalog.set_project_presets([(Kind::Printer, file, report)]).is_empty());
     assert!(is_dropped(&catalog, "Gift"));
+
+    // Nor do the settings of a project itself, whether its printer is known or not.
+    for name in [VORON, "Unknown"] {
+        let printer = choose(&catalog, Kind::Printer, VORON);
+        let process = Preset::default(Kind::Process);
+        let mut project = Selection::new(printer, process, [Preset::default(Kind::Filament)]).full_config();
+        project.set(keys::PRINTER_SETTINGS_ID, name.into());
+        project.set(keys::INHERITS_GROUP, Default::default());
+        project.set(keys::BED_CUSTOM_TEXTURE, secret.to_str().unwrap().into());
+        project.set(keys::BED_CUSTOM_MODEL, "//example.com/x.stl".into());
+        let opened = catalog.open_project(project, "a.3mf").unwrap().full_config();
+        assert_eq!(&*opened.get_or_default(keys::BED_CUSTOM_TEXTURE), "", "{name}");
+        assert_eq!(&*opened.get_or_default(keys::BED_CUSTOM_MODEL), "", "{name}");
+    }
+}
+
+/// The names of a project and of the preset made from it are drawn again and again.
+#[test]
+fn unknown_presets_of_projects_get_short_names() {
+    let mut catalog = vendors();
+    let printer = choose(&catalog, Kind::Printer, VORON);
+    let process = Preset::default(Kind::Process);
+    let mut project = Selection::new(printer, process, [Preset::default(Kind::Filament)]).full_config();
+    project.set(keys::PRINTER_SETTINGS_ID, "ä".repeat(MAX_NAME).into());
+    project.set(keys::INHERITS_GROUP, Default::default());
+    let opened = catalog.open_project(project, &format!("{}.3mf", "b".repeat(300))).unwrap();
+    let name = &opened.printer.preset.name;
+    assert!(name.starts_with("ää") && name.contains("(bb"), "{name}");
+    assert_eq!(rslicer_config::names::clean_name(name), **name);
 }
 
 #[test]

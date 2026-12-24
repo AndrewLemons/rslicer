@@ -6,9 +6,11 @@
 use std::path::Path;
 use std::sync::Arc;
 
+use rslicer_config::names::{MAX_NAME, clean_name};
 use rslicer_config::variants::{Table, refresh_from_base, resize_mixed_filaments};
 use rslicer_config::{ConfigFile, DynamicConfig, List, LoadReport, Lookup, OptionId, Value, keys};
 
+use crate::bundle::drop_bed_files;
 use crate::catalog::{Catalog, Entry, Files, Pending, Warning};
 use crate::kind::Kind;
 use crate::pack::PackError;
@@ -37,7 +39,7 @@ impl Catalog {
         self.drop_own(|origin| *origin != Origin::Project);
         let mut files = Files::default();
         for (kind, mut file, report) in presets {
-            crate::bundle::drop_bed_files(&mut file.config);
+            drop_bed_files(&mut file.config);
             let name = file.meta.name.clone();
             let path = Path::new(kind.name()).join(&name);
             files.add(Pending {
@@ -102,6 +104,7 @@ impl Catalog {
         // Tells what a printer had loaded when the project was saved.
         config.remove(keys::ENABLE_FILAMENT_DYNAMIC_MAP);
         config.retain(|id, _| !id.is_connection());
+        drop_bed_files(&mut config);
 
         let parents = config.get_or_default(keys::INHERITS_GROUP);
         let changed = config.get_or_default(keys::DIFFERENT_SETTINGS_TO_SYSTEM);
@@ -222,6 +225,9 @@ impl Catalog {
             return Ok(choice);
         }
         let base = if name.is_empty() { "Unnamed".into() } else { name.replace(['/', '\\'], "_") };
+        // Together no longer than a name may be, so that it stays the same when the project is saved and read again.
+        let part = |text: &str| text.chars().take(MAX_NAME / 2 - 8).collect::<String>();
+        let (base, file) = (part(&base), part(&clean_name(file)));
         let mut unique = format!("{base} ({file})");
         for i in 2.. {
             match self.get(kind, &unique) {

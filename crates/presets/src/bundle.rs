@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use rslicer_config::names::clean_name;
 use rslicer_config::{ConfigFile, FileError, Lookup, keys};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value as Json, json};
@@ -41,7 +42,7 @@ const BED_ASSETS: [(rslicer_config::Key<Arc<str>>, &str, &[&str]); 2] =
 
 /// Forgets which files the bed uses. A file from elsewhere could name any file of this computer, which the next
 /// export would then pack.
-pub(crate) fn drop_bed_files(config: &mut rslicer_config::DynamicConfig) {
+pub fn drop_bed_files(config: &mut rslicer_config::DynamicConfig) {
     for (key, ..) in BED_ASSETS {
         config.remove(key);
     }
@@ -59,12 +60,15 @@ pub struct Bundle {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct BundleMetadata {
+    #[serde(deserialize_with = "name")]
     pub id: String,
-    #[serde(alias = "bundle_id")]
+    #[serde(alias = "bundle_id", deserialize_with = "name")]
     pub name: String,
+    #[serde(deserialize_with = "name")]
     pub version: String,
     #[serde(alias = "bundle_type")]
     pub description: String,
+    #[serde(deserialize_with = "name")]
     pub author: String,
     /// In seconds since 1970.
     pub imported_time: i64,
@@ -72,6 +76,10 @@ pub struct BundleMetadata {
     pub printer_presets: Vec<String>,
     pub filament_presets: Vec<String>,
     pub print_presets: Vec<String>,
+}
+
+fn name<'de, D: serde::Deserializer<'de>>(source: D) -> Result<String, D::Error> {
+    Ok(clean_name(&String::deserialize(source)?))
 }
 
 #[derive(Debug, thiserror::Error)]
