@@ -165,6 +165,24 @@ fn switching_presets_keeps_changes_and_offers_to_drop_them() {
 }
 
 #[test]
+fn a_quality_that_needs_another_filament_says_so() {
+    let mut w = with_prefs(Prefs { printer: "Snapmaker U1 (0.4 nozzle)".into(), ..Prefs::default() });
+    w.choose_quality("0.25 Benchy @Snapmaker U1 (0.4 nozzle)");
+    w.choose_filament(0, "Snapmaker ABS Benchy @U1");
+    w.set_setting(&Target::Filament(0), "filament_density", Some("1.31"), None);
+    w.notes.clear();
+    let other = w.offers().processes.iter().map(|o| o.name.to_string()).find(|name| !name.contains("Benchy"));
+    w.choose_quality(&other.unwrap());
+    let filament = w.preset_name(Scope::Filament, 0);
+    assert_ne!(filament, "Snapmaker ABS Benchy @U1");
+    assert_eq!(w.number(Scope::Filament, 0, "filament_density"), 1.31, "changes are carried over");
+    let note = w.notes.iter().find(|note| note.text.contains("which fits this quality")).unwrap().clone();
+    assert!(note.text.contains(&filament), "{}", note.text);
+    w.act(note.moment, note.action.unwrap());
+    assert_eq!(w.preset_name(Scope::Filament, 0), "Snapmaker ABS Benchy @U1");
+}
+
+#[test]
 fn another_printer_brings_presets_that_suit_it() {
     let mut w = workspace();
     w.run(Command::AddCube);
