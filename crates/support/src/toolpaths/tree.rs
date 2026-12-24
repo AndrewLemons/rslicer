@@ -135,7 +135,8 @@ impl Plan<'_> {
                     for island in slab.area.iter() {
                         // Lines alone only hold where there are a few.
                         let area: MultiPolygon = [island].into_iter().collect();
-                        let is_thin = area.offset(-1.5 * gap).is_empty();
+                        // Moving so many short edges so far would be slow.
+                        let is_thin = area.simplify(mm_to_units_f64(0.02)).offset(-1.5 * gap).is_empty();
                         let walls = Walls::Loops(wall_count.max(usize::from(is_thin)));
                         pen.draw(&area, &Look { walls, ..look });
                     }
