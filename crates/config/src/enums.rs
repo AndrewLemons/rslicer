@@ -561,3 +561,21 @@ config_enums! {
         Rib = "rib",
     }
 }
+
+impl NozzleVolumeType {
+    /// The number that `filament_volume_map` and printers use. Four is reserved.
+    pub fn wire_id(self) -> i32 {
+        match self {
+            Self::Standard => 0,
+            Self::HighFlow => 1,
+            Self::Hybrid => 2,
+            Self::TpuHighFlow => 3,
+            Self::E3dHighFlow => 5,
+            Self::ExtraHighFlow => 6,
+        }
+    }
+
+    pub fn from_wire_id(id: i32) -> Option<Self> {
+        Self::ALL.iter().copied().find(|t| t.wire_id() == id)
+    }
+}

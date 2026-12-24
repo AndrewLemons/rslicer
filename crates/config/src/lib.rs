@@ -36,16 +36,24 @@
 
 mod dynamic;
 pub mod enums;
+pub mod files;
+pub mod legacy;
+mod load;
 mod option;
 mod settings;
 mod steps;
 pub mod text;
+mod thumbnails;
 mod value;
+pub mod variants;
 
 pub use dynamic::{Defaults, DynamicConfig, Layers, Lookup, SetError};
+pub use files::{ConfigFile, FileError, Metadata};
+pub use load::{LoadReport, Loader, Problem};
 pub use option::{Choice, Editor, Key, Kind, Mode, OptionDef, OptionId, Per, Presets, Scope};
 pub use settings::{Derived, Field, Group, Groups, Settings};
 pub use steps::{Step, Steps};
+pub use thumbnails::{Thumbnail, ThumbnailError, format_thumbnails, parse_thumbnails};
 pub use value::{
     ConfigEnum, DVec2, Element, EnumInfo, EnumValue, FloatOrPercent, List, Percent, Setting, Source, Value,
 };

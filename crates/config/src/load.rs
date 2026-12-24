@@ -1,0 +1,232 @@
+//! Turning text from files into configs: migration, tolerance for foreign values, and a report of what was lost.
+
+use std::borrow::Cow;
+
+use crate::dynamic::{DynamicConfig, Lookup};
+use crate::enums::{SupportStyle, ThumbnailFormat};
+use crate::legacy::{Migrated, migrate, migrate_key};
+use crate::option::{Kind, OptionDef, OptionId};
+use crate::text::{self, NIL};
+use crate::thumbnails::{format_thumbnails, parse_thumbnails};
+use crate::value::{List, Value};
+use crate::{keys, variants};
+
+/// What could not be taken over from a file as written.
+///
+/// Loading never fails because of a single setting: files come from other versions and other slicers.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct LoadReport {
+    /// Keys that are neither options nor known leftovers of older versions.
+    pub unknown: Vec<String>,
+    /// Values replaced by something close, for example a pattern added in a newer version by the default pattern.
+    pub substituted: Vec<Problem>,
+    /// Values that made no sense; the options were left unset.
+    pub invalid: Vec<Problem>,
+}
+
+/// A setting and its text in the file.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Problem {
+    pub id: OptionId,
+    pub text: String,
+}
+
+impl LoadReport {
+    pub fn is_clean(&self) -> bool {
+        self.unknown.is_empty() && self.substituted.is_empty() && self.invalid.is_empty()
+    }
+
+    fn unknown(&mut self, key: &str) {
+        if !self.unknown.iter().any(|k| k == key) {
+            self.unknown.push(key.to_owned());
+        }
+    }
+}
+
+/// Builds a [`DynamicConfig`] from keys and texts, then settles what depends on several of them.
+#[derive(Default)]
+pub struct Loader {
+    config: DynamicConfig,
+    report: LoadReport,
+    is_project: bool,
+    hybrid_support: bool,
+    infill_first: bool,
+    outer_wall_first: bool,
+}
+
+impl Loader {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// For the settings of a project, which record how they differ from the system presets.
+    pub fn for_project() -> Self {
+        Self { is_project: true, ..Self::default() }
+    }
+
+    /// Adds a setting in its one-line text form.
+    pub fn add(&mut self, key: &str, text: &str) {
+        self.note_split_options(key, text);
+        let Some((id, text)) = self.resolve(key, text) else { return };
+        let value = text::parse_value(id.def(), &text);
+        self.store(id, value, || text.into_owned());
+    }
+
+    /// Adds a setting whose elements are already separated.
+    pub fn add_list(&mut self, key: &str, items: &[Cow<'_, str>]) {
+        let Some(name) = migrate_key(key) else { return };
+        match OptionId::from_key(&name).map(OptionId::def) {
+            // Strings may contain any separator, so they must not take the detour over one line of text.
+            Some(def) if def.is_list && matches!(def.kind, Kind::String) => {
+                let id = OptionId::from_key(def.key).expect("just looked up");
+                let items = items.iter().map(|item| match migrate(key, item) {
+                    Migrated::Current(_, text) => text.as_ref().into(),
+                    Migrated::Dropped => item.as_ref().into(),
+                });
+                self.config.insert(id, Value::Strs(items.collect()));
+            }
+            Some(def) if matches!(def.kind, Kind::Points) => self.add(key, &items.join("#")),
+            _ => self.add(key, &items.join(",")),
+        }
+    }
+
+    /// Migrates a setting and looks up its option.
+    fn resolve<'a>(&mut self, key: &'a str, text: &'a str) -> Option<(OptionId, Cow<'a, str>)> {
+        let Migrated::Current(name, text) = migrate(key, text) else { return None };
+        let id = OptionId::from_key(&name)
+            .or_else(|| OptionId::all().find(|id| id.def().aliases.contains(&name.as_ref())));
+        if id.is_none() {
+            self.report.unknown(key);
+        }
+        Some((id?, text))
+    }
+
+    fn store(&mut self, id: OptionId, value: Option<Value>, text: impl FnOnce() -> String) {
+        if let Some(value) = value {
+            self.config.insert(id, value);
+            return;
+        }
+        let problem = Problem { id, text: text() };
+        match substitute(id, &problem.text) {
+            Some(value) => {
+                self.config.insert(id, value);
+                self.report.substituted.push(problem);
+            }
+            None => self.report.invalid.push(problem),
+        }
+    }
+
+    /// Remembers values that stood for two of today's options.
+    fn note_split_options(&mut self, key: &str, text: &str) {
+        match key {
+            "support_type" => self.hybrid_support = text == "hybrid(auto)",
+            "wall_infill_order" => {
+                self.infill_first = text.starts_with("infill/");
+                self.outer_wall_first =
+                    !matches!(text, "inner wall/outer wall/infill" | "infill/inner wall/outer wall");
+            }
+            _ => {}
+        }
+    }
+
+    /// Settles what depends on several options and returns the result.
+    ///
+    /// Orca: PrintConfig.cpp::handle_legacy_composite, Config.cpp::ConfigBase::load_from_json
+    pub fn finish(mut self) -> (DynamicConfig, LoadReport) {
+        if self.hybrid_support {
+            self.config.set(keys::SUPPORT_STYLE, SupportStyle::TreeHybrid);
+        }
+        if self.infill_first {
+            self.config.set(keys::IS_INFILL_FIRST, true);
+        }
+        self.update_differences();
+        self.normalize_thumbnails();
+        variants::normalize_filament_values_to_variants(&mut self.config);
+        self.config.shrink();
+        (self.config, self.report)
+    }
+
+    /// Keeps `different_settings_to_system` in step with migrated keys. Its entries are lists of keys: the first for
+    /// the process preset, the last for the printer, one per filament in between.
+    fn update_differences(&mut self) {
+        let mut entries: Vec<Vec<String>> = self
+            .config
+            .get(keys::DIFFERENT_SETTINGS_TO_SYSTEM)
+            .map(|list| {
+                let split =
+                    |entry: &str| entry.split(';').map(|k| k.trim_matches(['"', ' ']).to_owned()).collect();
+                list.iter().map(|entry| split(entry)).collect()
+            })
+            .unwrap_or_default();
+        for keys in &mut entries {
+            let mut seen = Vec::<String>::with_capacity(keys.len());
+            for key in keys.iter().filter(|k| !k.is_empty()).filter_map(|k| migrate_key(k)) {
+                if !seen.iter().any(|k| *k == key) {
+                    seen.push(key.into_owned());
+                }
+            }
+            *keys = seen;
+        }
+        if self.is_project && (self.hybrid_support || self.infill_first) {
+            if entries.is_empty() {
+                let filaments = self.config.get(keys::FILAMENT_SETTINGS_ID).map_or(0, |ids| ids.len());
+                entries.resize(filaments + 2, Vec::new());
+            }
+            if !self.outer_wall_first {
+                entries.iter_mut().for_each(|keys| keys.retain(|k| k != "wall_sequence"));
+            }
+            let hybrid: &[&str] = if self.hybrid_support { &["support_type", "support_style"] } else { &[] };
+            let infill: &[&str] = if self.infill_first { &["is_infill_first"] } else { &[] };
+            for key in hybrid.iter().chain(infill) {
+                if !entries[0].iter().any(|k| k == key) {
+                    entries[0].push((*key).to_owned());
+                }
+            }
+        }
+        if !entries.is_empty() {
+            let entries = entries.iter().map(|keys| keys.join(";").into()).collect::<List<_>>();
+            self.config.set(keys::DIFFERENT_SETTINGS_TO_SYSTEM, entries);
+        }
+    }
+
+    /// Merges `thumbnails_format` into the entries of `thumbnails`.
+    fn normalize_thumbnails(&mut self) {
+        let Some(list) = self.config.get(keys::THUMBNAILS) else { return };
+        let format = self.config.get(keys::THUMBNAILS_FORMAT).unwrap_or(ThumbnailFormat::Png);
+        match parse_thumbnails(&list, format) {
+            Ok(items) if items.is_empty() => {}
+            Ok(items) => self.config.set(keys::THUMBNAILS, format_thumbnails(&items).into()),
+            Err(error) => {
+                tracing::warn!(%error, "ignoring the thumbnails of a config");
+                self.config.remove(keys::THUMBNAILS);
+                self.report.invalid.push(Problem { id: keys::THUMBNAILS.id, text: list.to_string() });
+            }
+        }
+    }
+}
+
+/// Finds a value for text that a newer version or another slicer wrote: options turn from booleans into enumerations,
+/// and enumerations gain names.
+///
+/// Orca: Config.cpp::ConfigBase::set_deserialize_raw
+fn substitute(id: OptionId, text: &str) -> Option<Value> {
+    let def: &OptionDef = id.def();
+    let on = |text: &str| ["enabled", "on"].iter().any(|t| text.trim().eq_ignore_ascii_case(t));
+    let is_word = |text: &str| text.trim().starts_with(|c: char| c.is_ascii_alphabetic());
+    match (def.kind, def.is_list) {
+        (Kind::Enum(_), _) => Some(id.default_value().clone()),
+        (Kind::Bool, false) => Some(Value::Bool(on(text))),
+        (Kind::Bool, true) => {
+            let default = matches!(id.default_value(), Value::Bools(l) if l.first() == Some(&Some(true)));
+            let item = |item: &str| match item.trim() {
+                "1" => Some(Some(true)),
+                "0" => Some(Some(false)),
+                NIL if def.nullable => Some(None),
+                word if is_word(word) && word != NIL => Some(Some(on(word) || default)),
+                _ => None,
+            };
+            text.split(',').map(item).collect::<Option<Vec<_>>>().map(|v| Value::Bools(v.into()))
+        }
+        _ => None,
+    }
+}

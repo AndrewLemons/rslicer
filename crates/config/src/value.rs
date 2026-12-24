@@ -385,6 +385,22 @@ impl Value {
         .unwrap_or_else(|| self.clone())
     }
 
+    /// The list with the slots that `unset` picks turned to `nil`. Lists that cannot hold `nil` stay as they are.
+    pub fn with_nil(&self, unset: impl Fn(usize) -> bool) -> Value {
+        fn cut<T: Clone>(list: &List<Option<T>>, unset: impl Fn(usize) -> bool) -> List<Option<T>> {
+            list.iter().enumerate().map(|(i, v)| v.clone().filter(|_| !unset(i))).collect()
+        }
+        match self {
+            Self::Bools(v) => Self::Bools(cut(v, unset)),
+            Self::Ints(v) => Self::Ints(cut(v, unset)),
+            Self::Floats(v) => Self::Floats(cut(v, unset)),
+            Self::Percents(v) => Self::Percents(cut(v, unset)),
+            Self::FloatsOrPercents(v) => Self::FloatsOrPercents(cut(v, unset)),
+            Self::Enums(v) => Self::Enums(cut(v, unset)),
+            _ => self.clone(),
+        }
+    }
+
     /// Equality that ignores the noise a trip through text or a UI field adds to numbers.
     pub fn is_close(&self, other: &Value) -> bool {
         fn close(a: f64, b: f64) -> bool {
