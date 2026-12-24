@@ -40,6 +40,24 @@ impl Shell {
     pub(super) fn left_panel(&mut self, ui: &mut Ui) {
         ui.spacing_mut().item_spacing.y = 0.0;
         let frame = egui::Frame::new().inner_margin(egui::Margin::symmetric(MARGIN as i8, 6));
+        if self.workspace.is_viewing() {
+            frame.show(ui, |ui| {
+                let name = self.workspace.name();
+                region_title(ui, "G-code file", |_| {});
+                rslicer_ui::truncated(ui, &name, Type::Strong, colors(ui).ink);
+                ui.add_space(8.0);
+                if ui.add(Button::new("Close file").icon(Icon::X)).clicked() {
+                    self.workspace.close_view();
+                }
+                ui.add_space(8.0);
+            });
+            hairline(ui);
+            // It may just have been closed.
+            if self.workspace.is_viewing() {
+                frame.show(ui, |ui| self.legend(ui));
+            }
+            return;
+        }
         frame.show(ui, |ui| self.plates(ui));
         hairline(ui);
         let legend = self.workspace.show_toolpaths && self.workspace.result(self.workspace.plate()).is_some();
@@ -495,7 +513,7 @@ impl Shell {
             for kind in Kind::ALL.into_iter().skip(1).filter(|k| path.has_kind(*k)) {
                 let on = self.viewport.visibility.kind(kind);
                 let detail =
-                    if kind == Kind::Travel { duration(path.travel_seconds()) } else { String::new() };
+                    Some(path.kind_seconds(kind)).filter(|s| *s >= 0.5).map(duration).unwrap_or_default();
                 let color = Some(rgb(super::viewport::kind_color(kind)));
                 if legend_row(ui, color, kind.label(), &detail, "", on).clicked() {
                     self.viewport.visibility.set_kind(kind, !on);

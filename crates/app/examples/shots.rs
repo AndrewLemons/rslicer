@@ -9,7 +9,6 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable;
 use glam::{DAffine3, DMat3, DVec3};
 use rslicer_app::app::{App, Services};
-use rslicer_app::engine::mock::MockEngine;
 use rslicer_app::engine::{Calibration, Shape};
 use rslicer_app::printers::{MockPrinters, PrintJob, PrinterApi};
 use rslicer_app::state::catalogue::Scope;
@@ -53,6 +52,22 @@ const SCREENS: &[Screen] = &[
     ("range-together", NORMAL, false, toolpaths),
     ("range-ends-dark", NORMAL, true, toolpaths),
     ("range-moves", NORMAL, false, toolpaths),
+    ("gcode-file", NORMAL, false, |app| {
+        toolpaths(app);
+        settle_result(app);
+        let path = std::env::temp_dir().join(format!("rslicer-shot-{}.gcode", std::process::id()));
+        let w = &mut app.shell.workspace;
+        w.export_gcode(&path);
+        while !w.is_idle() {
+            w.tick();
+        }
+        w.notes.clear();
+        w.open(&path, None);
+        while !w.is_viewing() {
+            w.tick();
+        }
+        _ = std::fs::remove_file(path);
+    }),
     ("stale", NORMAL, false, |app| {
         toolpaths(app);
         settle_result(app);
@@ -243,7 +258,6 @@ fn main() {
             .wgpu()
             .build_eframe(|cc| {
                 let services = Services {
-                    engine: Arc::new(MockEngine),
                     catalog: Catalog::open(Library::embedded(), &presets).0,
                     printers: Arc::new(printers),
                 };

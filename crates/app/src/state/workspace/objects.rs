@@ -102,6 +102,7 @@ impl Workspace {
     }
 
     pub(super) fn place(&mut self, objects: Vec<Object>, at: Option<(PlateId, DVec2)>) {
+        self.close_view();
         let plate = at.map_or(self.plate, |(plate, _)| plate);
         let first = self.document().objects.is_empty();
         let count = objects.len();
@@ -488,11 +489,35 @@ pub(super) fn put(
     at: Option<DVec2>,
     volume: &BuildVolume,
 ) -> Vec<InstanceId> {
-    let size = object.bounds(&DAffine3::IDENTITY).size().truncate();
-    let spot = at.unwrap_or_else(|| free_spot(document, plate, volume, size));
-    object.instances =
-        [Instance::new(plate, DAffine3::from_translation(spot.extend(0.0)))].into_iter().collect();
-    copies_of(document, [object])
+    // Files can say how copies stand. Where, was meant for another plate.
+    let mut turns: Vec<DMat3> = object.instances.iter().map(|copy| copy.transform.matrix3).collect();
+    if turns.is_empty() {
+        turns.push(DMat3::IDENTITY);
+    }
+    object.instances = Default::default();
+    let mut made = Vec::new();
+    for turn in turns {
+        let mut transform = DAffine3::from_mat3(turn);
+        let size = object.bounds(&transform).size().truncate();
+        let spot = at.unwrap_or_else(|| free_spot(document, plate, volume, size));
+        transform.translation = spot.extend(0.0);
+        object.rest(&mut transform);
+        match made.first() {
+            None => {
+                object.instances = [Instance::new(plate, transform)].into_iter().collect();
+                made = copies_of(document, [object.clone()]);
+            }
+            Some(first) => {
+                let id = document.instance(*first).map(|(object, _)| object.id);
+                made.extend(
+                    id.map(|id| document.add_instances(id, [Instance::new(plate, transform)]))
+                        .into_iter()
+                        .flatten(),
+                );
+            }
+        }
+    }
+    made
 }
 
 /// Gives a part a new place on the plate, as seen in a copy.

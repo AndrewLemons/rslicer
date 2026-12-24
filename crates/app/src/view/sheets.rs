@@ -285,7 +285,6 @@ impl Shell {
                 "Surfaces bulge or show gaps. Finds the right amount of plastic.",
             ),
             (Calibration::PressureAdvance, Icon::Gauge, "Corners bulge or thin out at speed."),
-            (Calibration::Retraction, Icon::Undo2, "Strings between parts."),
             (Calibration::MaxFlow, Icon::Zap, "Print faster. Finds what your hotend can melt."),
             (Calibration::Tolerance, Icon::Ruler, "Parts that must fit together."),
         ] {

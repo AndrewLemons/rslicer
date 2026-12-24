@@ -49,6 +49,13 @@ impl Project {
         project
     }
 
+    /// A document from a file, with the presets that its settings were taken apart into.
+    pub fn with(document: Document, presets: Selection) -> Self {
+        let mut project = Self { document, presets, bases: Vec::new() };
+        project.sync();
+        project
+    }
+
     /// Makes the document's setup follow the presets.
     pub fn sync(&mut self) {
         let old = std::mem::take(&mut self.bases);

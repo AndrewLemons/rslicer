@@ -23,6 +23,7 @@ use rslicer_ui::{
 
 use super::gpu::{MeshCache, PathCache};
 use super::{Shell, bytes, duration, floating, menu_item, menu_row, tip};
+use crate::engine::LayerText;
 use crate::state::catalogue::Scope;
 use crate::state::command::Command;
 use crate::state::picking;
@@ -55,6 +56,8 @@ pub struct ViewportPanel {
     pub color_mode: ColorMode,
     pub overhangs: bool,
     pub gcode: bool,
+    /// The commands on show, with the toolpath and layer they are of.
+    text: ((usize, usize), LayerText),
     section: Option<Section>,
     layers: Layers,
     /// Selected copies as they were when a drag began, and its pivot.
@@ -133,6 +136,7 @@ impl ViewportPanel {
             color_mode: ColorMode::default(),
             overhangs: false,
             gcode: false,
+            text: Default::default(),
             section: None,
             layers: Layers::default(),
             drag: None,
@@ -146,6 +150,15 @@ impl ViewportPanel {
     /// Compiles shaders in the background.
     pub fn warm_up(&mut self, ctx: &egui::Context) {
         self.view.warm_up(&self.render.device, ctx);
+    }
+
+    /// Takes pictures of plates, once the shaders are compiled.
+    pub(super) fn studio(&mut self) -> Option<super::pictures::Studio> {
+        let ready = self.view.is_ready();
+        ready.then(|| super::pictures::Studio {
+            renderer: self.view.renderer(&self.render.device).clone(),
+            render: self.render.clone(),
+        })
     }
 
     pub fn frame(&mut self, bounds: &Aabb) {
@@ -318,7 +331,7 @@ impl ViewportPanel {
     }
 }
 
-fn matrix(by: &DAffine3) -> Mat4 {
+pub(super) fn matrix(by: &DAffine3) -> Mat4 {
     Mat4::from(by.as_affine3a())
 }
 
@@ -833,7 +846,9 @@ impl Shell {
 
     fn mode_switch(&mut self, ui: &mut Ui, rect: Rect) {
         let plate = self.workspace.plate();
-        if !self.workspace.has_printable(plate) && !self.workspace.show_toolpaths {
+        if self.workspace.is_viewing()
+            || !self.workspace.has_printable(plate) && !self.workspace.show_toolpaths
+        {
             return;
         }
         let area = Self::mode_switch_area(rect);
@@ -1265,10 +1280,16 @@ impl Shell {
             self.nozzle_marker(ui, rect, path.position(moves.start + at - 1));
         }
         if self.viewport.gcode {
-            let line = sliced.gcode.line_of_move((moves.start + at).saturating_sub(1));
-            let top = Self::below_switch(rect, rect.min + vec2(12.0, 12.0), 340.0);
-            let area = Rect::from_min_max(top, pos2(rect.left() + 352.0, rect.bottom() - 92.0));
-            gcode_text(ui, area, &*sliced.gcode, line);
+            let key = (Arc::as_ptr(path) as usize, top);
+            if self.viewport.text.0 != key {
+                self.viewport.text = (key, sliced.gcode.layer(top));
+            }
+            let corner = Self::below_switch(rect, rect.min + vec2(12.0, 12.0), 340.0);
+            let area = Rect::from_min_max(corner, pos2(rect.left() + 352.0, rect.bottom() - 92.0));
+            let text = &self.viewport.text.1;
+            gcode_text(ui, area, text, text.line_of_move(at.saturating_sub(1)));
+        } else if self.viewport.text.0 != (0, 0) {
+            self.viewport.text = Default::default();
         }
     }
 
@@ -1353,7 +1374,8 @@ fn hint(ui: &mut Ui, at: Pos2, text: &str) {
 }
 
 /// The program around the current move. Only visible lines are ever made.
-fn gcode_text(ui: &mut Ui, area: Rect, gcode: &dyn crate::engine::Gcode, line: usize) {
+/// The commands of a layer, with the one that made the last visible move.
+fn gcode_text(ui: &mut Ui, area: Rect, gcode: &LayerText, line: usize) {
     const ROW: f32 = 18.0;
     let c = colors(ui);
     floating(ui, Id::unique("gcode"), area, |ui| {
@@ -1366,15 +1388,14 @@ fn gcode_text(ui: &mut Ui, area: Rect, gcode: &dyn crate::engine::Gcode, line: u
             let top = line as f32 * ROW - ui.available_height() / 2.0;
             scroll = scroll.vertical_scroll_offset(top.max(0.0));
         }
-        scroll.show_rows(ui, ROW, gcode.line_count(), |ui, rows| {
-            let first = rows.start;
-            for (i, text) in gcode.lines(rows).into_iter().enumerate() {
+        scroll.show_rows(ui, ROW, gcode.len(), |ui, rows| {
+            for i in rows {
+                let text = gcode.line(i);
                 let (_, rect) = ui.allocate_space(vec2(ui.available_width().max(320.0), ROW));
-                let current = first + i == line;
-                if current {
+                if i == line {
                     ui.painter().rect_filled(rect, 2.0, c.accent_soft);
                 }
-                let number = (first + i + 1).to_string();
+                let number = (i + 1).to_string();
                 let gutter = rect.left_center() + vec2(58.0, 0.0);
                 ui.painter().text(gutter, Align2::RIGHT_CENTER, number, Type::ValueSmall.font(), c.ink_3);
                 let ink = if text.starts_with(';') { c.ink_3 } else { c.ink };
@@ -1388,7 +1409,7 @@ fn gcode_text(ui: &mut Ui, area: Rect, gcode: &dyn crate::engine::Gcode, line: u
 fn palette(w: &Workspace, mode: ColorMode) -> Vec<[u8; 3]> {
     match mode {
         ColorMode::Feature => Feature::ALL.iter().map(|f| w.prefs.feature_palette().color(*f)).collect(),
-        ColorMode::Filament => (0..w.presets().filaments.len()).map(|slot| w.project().color(slot)).collect(),
+        ColorMode::Filament => w.filament_colors(),
         _ => (0..32).map(|i| w.prefs.ramp().color(i as f32 / 31.0)).collect(),
     }
 }

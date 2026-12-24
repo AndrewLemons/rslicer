@@ -10,12 +10,16 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use glam::{DAffine3, DMat3, DQuat, DVec2, DVec3, Vec2, Vec3};
+use image::RgbaImage;
+
 use rslicer_config::validate::{Reason, validate};
-use rslicer_config::{DynamicConfig, OptionId};
+use rslicer_config::{ConfigFile, DynamicConfig, Lookup, OptionId, keys, parse_thumbnails};
+use rslicer_formats::threemf;
 use rslicer_model::{
-    BuildVolume, Document, History, Instance, InstanceId, Object, ObjectId, PartId, PlateGrid, PlateId, edit,
+    BuildVolume, Document, EmbeddedPreset, History, Instance, InstanceId, Object, ObjectId, PartId,
+    PlateGrid, PlateId, PresetKind, Thumbnails, edit,
 };
-use rslicer_presets::{Catalog, Choice};
+use rslicer_presets::{Catalog, Choice, Kind};
 use rslicer_render::{Aabb, GizmoDrag, View};
 
 use super::catalogue::{self, Catalogue, Scope, Variant};
@@ -24,8 +28,7 @@ use super::prefs::Prefs;
 use super::project::Project;
 use super::settings_list::{self, Editor, Target};
 use crate::engine::{
-    self, Calibration, EngineApi, EngineError, Fix, Gcode, GcodeError, Problem, Severity, Shape,
-    SliceRequest, Sliced,
+    self, Calibration, Engine, EngineError, Fix, Opened, Problem, Severity, Shape, SliceRequest, Sliced,
 };
 use crate::jobs::{JobKey, Jobs};
 use crate::printers::{PrintJob, PrinterApi, SendError};
@@ -111,7 +114,8 @@ pub enum Request {
 #[derive(Clone, PartialEq, Debug)]
 pub enum Pending {
     New,
-    Open(PathBuf),
+    /// The project that was read and waits to replace this one.
+    Open,
     Quit,
 }
 
@@ -130,11 +134,24 @@ pub struct Outcome {
     pub sliced: Arc<Sliced>,
 }
 
+/// Draws plates for files.
+pub trait Photographer: Send + Sync {
+    /// Pictures of what is printed on a plate, without a background. Called on workers.
+    fn shoot(&self, project: &Project, plate: PlateId, view: View, sizes: &[[u32; 2]]) -> Vec<RgbaImage>;
+}
+
+/// A G-code file on show. It takes the place of the project until it is closed.
+struct Viewing {
+    name: String,
+    outcome: Outcome,
+    volume: Option<Arc<BuildVolume>>,
+    colors: Vec<[u8; 3]>,
+}
+
 enum Done {
-    Imported(Result<Vec<Object>, EngineError>, Option<(PlateId, DVec2)>),
-    Loaded(PathBuf, Result<Project, EngineError>),
+    Opened(PathBuf, Option<(PlateId, DVec2)>, Result<Opened, EngineError>),
     Saved(PathBuf, u64, Result<(), EngineError>),
-    Exported(PathBuf, Result<(), EngineError>),
+    Exported(Result<PathBuf, EngineError>),
     Checked(PlateId, u64, Vec<Problem>),
     Sliced(PlateId, u64, Result<Sliced, EngineError>),
     Arranged(PlateId, Result<Vec<(InstanceId, DAffine3)>, EngineError>),
@@ -152,7 +169,9 @@ struct Derived {
 }
 
 pub struct Workspace {
-    pub engine: Arc<dyn EngineApi>,
+    pub engine: Arc<Engine>,
+    /// Absent until the graphics card is ready, and in tests without one.
+    pub photographer: Option<Arc<dyn Photographer>>,
     pub catalog: Catalog,
     pub catalogue: &'static Catalogue,
     pub prefs: Prefs,
@@ -178,12 +197,14 @@ pub struct Workspace {
     changed_at: Instant,
     clipboard: Vec<(Arc<Object>, Vec<DAffine3>)>,
     pasted: u32,
+    viewing: Option<Viewing>,
+    /// See [`Pending::Open`].
+    waiting: Option<(PathBuf, Box<threemf::Project>)>,
 }
 
 impl Workspace {
     /// `wake` asks for a redraw and may be called from any thread.
     pub fn new(
-        engine: Arc<dyn EngineApi>,
         mut catalog: Catalog,
         prefs: Prefs,
         wake: impl Fn() + Send + Sync + 'static,
@@ -191,7 +212,8 @@ impl Workspace {
         catalog.enabled = Some(prefs.enabled());
         let project = presets::fresh(&catalog, &prefs)?;
         let mut workspace = Self {
-            engine,
+            engine: Arc::default(),
+            photographer: None,
             catalog,
             catalogue: catalogue::catalogue(),
             shortcuts: Shortcuts::new(prefs.shortcuts.clone()),
@@ -215,6 +237,8 @@ impl Workspace {
             changed_at: Instant::now(),
             clipboard: Vec::new(),
             pasted: 0,
+            viewing: None,
+            waiting: None,
         };
         workspace.refresh();
         Ok(workspace)
@@ -248,9 +272,31 @@ impl Workspace {
     }
 
     pub fn name(&self) -> String {
-        match &self.file {
-            Some(path) => path.file_stem().unwrap_or_default().to_string_lossy().into_owned(),
-            None => "Untitled".into(),
+        match (&self.viewing, &self.file) {
+            (Some(viewing), _) => viewing.name.clone(),
+            (None, Some(path)) => path.file_stem().unwrap_or_default().to_string_lossy().into_owned(),
+            (None, None) => "Untitled".into(),
+        }
+    }
+
+    /// A G-code file is on show instead of the project.
+    pub fn is_viewing(&self) -> bool {
+        self.viewing.is_some()
+    }
+
+    /// Returns from a G-code file to the project.
+    pub fn close_view(&mut self) {
+        if self.viewing.take().is_some() {
+            self.show_toolpaths = false;
+            self.requests.push(Request::Frame(self.filled_bounds(self.plate)));
+        }
+    }
+
+    /// The colours of the filaments behind the toolpaths on show.
+    pub fn filament_colors(&self) -> Vec<[u8; 3]> {
+        match &self.viewing {
+            Some(viewing) if !viewing.colors.is_empty() => viewing.colors.clone(),
+            _ => (0..self.presets().filaments.len()).map(|slot| self.project().color(slot)).collect(),
         }
     }
 
@@ -266,7 +312,7 @@ impl Workspace {
     }
 
     pub fn volume(&self) -> &BuildVolume {
-        &self.derived.volume
+        self.viewing.as_ref().and_then(|v| v.volume.as_deref()).unwrap_or(&self.derived.volume)
     }
 
     /// Every setting, from all presets together.
@@ -387,7 +433,10 @@ impl Workspace {
     }
 
     pub fn result(&self, plate: PlateId) -> Option<&Outcome> {
-        self.results.get(&plate)
+        match &self.viewing {
+            Some(viewing) => Some(&viewing.outcome),
+            None => self.results.get(&plate),
+        }
     }
 
     /// See [`Document::fingerprint`]; current as of the last [`Workspace::tick`] or edit.
@@ -397,11 +446,15 @@ impl Workspace {
 
     /// The document changed since the plate was sliced.
     pub fn is_stale(&self, plate: PlateId) -> bool {
-        self.results.get(&plate).is_some_and(|r| Some(&r.fingerprint) != self.fingerprints.1.get(&plate))
+        self.viewing.is_none()
+            && self
+                .results
+                .get(&plate)
+                .is_some_and(|r| Some(&r.fingerprint) != self.fingerprints.1.get(&plate))
     }
 
     pub fn is_sliced(&self, plate: PlateId) -> bool {
-        self.results.contains_key(&plate) && !self.is_stale(plate)
+        self.result(plate).is_some() && !self.is_stale(plate)
     }
 
     pub fn is_slicing(&self, plate: PlateId) -> bool {
@@ -414,9 +467,15 @@ impl Workspace {
 
     /// Problems of a plate: live checks first, then what slicing found.
     pub fn problems(&self, plate: PlateId) -> impl Iterator<Item = &Problem> {
-        let sliced = self.results.get(&plate).filter(|_| !self.is_stale(plate));
-        let found = self.problems.get(&plate).map(|(_, p)| p.as_slice()).unwrap_or_default();
-        found.iter().chain(sliced.map(|r| r.sliced.problems.as_slice()).unwrap_or_default())
+        let sliced = self.result(plate).filter(|_| !self.is_stale(plate));
+        let sliced = sliced.map(|r| r.sliced.problems.as_slice()).unwrap_or_default();
+        let found = self.problems.get(&plate).filter(|_| self.viewing.is_none());
+        let found = found.map(|(_, p)| p.as_slice()).unwrap_or_default();
+        // Slicing may confirm what a look at the models told before.
+        let is_known = |p: &Problem| {
+            p.setting.is_some() && found.iter().any(|f| (f.setting, f.object) == (p.setting, p.object))
+        };
+        found.iter().chain(sliced.iter().filter(move |p| !is_known(p)))
     }
 
     pub fn is_blocked(&self, plate: PlateId) -> bool {
@@ -466,7 +525,11 @@ impl Workspace {
                 Done::Checked(plate, fingerprint, engine.check(&job))
             });
         }
-        let wanted = self.prefs.auto_slice && checked && !self.is_sliced(plate) && !self.is_slicing(plate);
+        let wanted = self.prefs.auto_slice
+            && checked
+            && self.viewing.is_none()
+            && !self.is_sliced(plate)
+            && !self.is_slicing(plate);
         if wanted && self.has_printable(plate) && !self.is_blocked(plate) {
             let waited = self.changed_at.elapsed();
             if waited < AUTO_SLICE_DELAY {
@@ -516,7 +579,11 @@ impl Workspace {
 
     fn finish(&mut self, done: Done) {
         match done {
-            Done::Imported(Ok(objects), at) => {
+            Done::Opened(path, at, Ok(Opened::Models(objects))) => {
+                if objects.is_empty() {
+                    return self.fail(format!("There are no models in {}.", file_name(&path)));
+                }
+                self.prefs.add_recent(&path);
                 self.place(objects, at);
                 // The usual view shows the whole plate, but not what towers over it.
                 let filled = self.filled_bounds(self.plate);
@@ -524,9 +591,26 @@ impl Workspace {
                     self.requests.push(Request::Frame(filled));
                 }
             }
-            Done::Loaded(path, Ok(project)) => {
+            Done::Opened(path, _, Ok(Opened::Project(project))) => {
+                self.waiting = Some((path, project));
+                if self.is_modified() && !self.document().objects.is_empty() {
+                    self.requests.push(Request::Discard(Pending::Open));
+                } else {
+                    self.proceed(&Pending::Open);
+                }
+            }
+            Done::Opened(path, _, Ok(Opened::Gcode(view))) => {
                 self.prefs.add_recent(&path);
-                self.begin(project, Some(path));
+                let engine::View { sliced, volume, colors } = *view;
+                self.viewing = Some(Viewing {
+                    name: file_name(&path),
+                    outcome: Outcome { fingerprint: 0, sliced: Arc::new(sliced) },
+                    volume: volume.map(Arc::new),
+                    colors,
+                });
+                self.selection = Selection::default();
+                self.show_toolpaths = true;
+                self.requests.push(Request::Frame(self.plate_bounds(self.plate)));
             }
             Done::Saved(path, state, Ok(())) => {
                 self.history.mark_saved(state);
@@ -534,7 +618,7 @@ impl Workspace {
                 self.note(NoteKind::Success, format!("Saved {}", file_name(&path)), None);
                 self.file = Some(path);
             }
-            Done::Exported(path, Ok(())) => {
+            Done::Exported(Ok(path)) => {
                 let text = format!("Exported {}", file_name(&path));
                 self.note(NoteKind::Success, text, Some(NoteAction::Reveal(path)));
             }
@@ -577,10 +661,9 @@ impl Workspace {
             }
             Done::Sent(_, _, Err(SendError::Cancelled(_))) => {}
             Done::Sent(_, _, Err(error)) => self.fail(error.to_string()),
-            Done::Imported(Err(e), _)
-            | Done::Loaded(_, Err(e))
+            Done::Opened(_, _, Err(e))
             | Done::Saved(_, _, Err(e))
-            | Done::Exported(_, Err(e))
+            | Done::Exported(Err(e))
             | Done::Sliced(_, _, Err(e))
             | Done::Arranged(_, Err(e))
             | Done::Oriented(Err(e)) => {
@@ -709,69 +792,67 @@ impl Workspace {
         });
     }
 
-    /// Opens a project, or adds a model to the plate; `at` is a spot in the world, such as where a file was dropped.
+    /// Opens a project or G-code, or adds a model to the plate; `at` is a spot in the world, such as where a file was
+    /// dropped.
     pub fn open(&mut self, path: &Path, at: Option<Vec2>) {
-        let extension = path.extension().unwrap_or_default().to_string_lossy().to_lowercase();
-        if extension == self.engine.project_extension() {
-            if self.is_modified() && !self.document().objects.is_empty() {
-                self.requests.push(Request::Discard(Pending::Open(path.into())));
-            } else {
-                self.load(path);
-            }
-            return;
-        }
-        self.prefs.add_recent(path);
+        self.read(path, at, false);
+    }
+
+    /// Adds the models of a file, also of a project.
+    pub fn import(&mut self, path: &Path) {
+        self.read(path, None, true);
+    }
+
+    fn read(&mut self, path: &Path, at: Option<Vec2>, only_models: bool) {
         let at = at.and_then(|world| self.plate_under(world));
-        let (engine, owned) = (self.engine.clone(), path.to_owned());
-        self.jobs.start(JobKey::Independent, format!("Opening {}", file_name(path)), move |ctx| {
-            let objects = engine.import(&owned, ctx);
+        let (engine, path) = (self.engine.clone(), path.to_owned());
+        self.jobs.start(JobKey::Independent, format!("Opening {}", file_name(&path)), move |ctx| {
+            let opened = engine.open(&path, only_models, ctx);
+            let objects: Vec<&Object> = match &opened {
+                Ok(Opened::Models(objects)) => objects.iter().collect(),
+                Ok(Opened::Project(project)) => project.document.objects.iter().map(|o| &**o).collect(),
+                _ => Vec::new(),
+            };
             // What the first frame and the first click need: hulls and picking trees.
-            for part in objects.iter().flatten().flat_map(|o| &o.parts) {
+            for part in objects.iter().flat_map(|o| &o.parts) {
                 ctx.progress(0.8, "Preparing");
                 part.mesh.hull();
                 super::picking::warm(&part.mesh);
             }
-            Done::Imported(objects, at)
-        });
-    }
-
-    pub fn load(&mut self, path: &Path) {
-        let (engine, path) = (self.engine.clone(), path.to_owned());
-        self.jobs.start(JobKey::Load, format!("Opening {}", file_name(&path)), move |ctx| {
-            let result = engine.load_project(&path, ctx);
-            Done::Loaded(path, result)
+            Done::Opened(path, at, opened)
         });
     }
 
     pub fn save(&mut self, path: &Path) {
-        let path = path.with_extension(self.engine.project_extension());
-        let (engine, project) = (self.engine.clone(), self.project().clone());
-        let state = self.history.state();
+        let path = path.with_extension(engine::PROJECT);
+        let (engine, mut project) = (self.engine.clone(), (**self.project()).clone());
+        project.document.info.edit().presets = self.embedded_presets();
+        let (state, photographer) = (self.history.state(), self.photographer.clone());
         self.jobs.start(JobKey::Independent, format!("Saving {}", file_name(&path)), move |ctx| {
-            let result = engine.save_project(&project, &path, ctx);
+            if let Some(photographer) = photographer {
+                portray(&mut project, &*photographer);
+            }
+            let result = engine.save(&project, &path, ctx);
             Done::Saved(path, state, result)
         });
     }
 
     pub fn export_gcode(&mut self, path: &Path) {
         let Some(outcome) = self.results.get(&self.plate) else { return };
-        let gcode: Arc<dyn Gcode> = outcome.sliced.gcode.clone();
-        let path = path.to_owned();
+        let gcode = outcome.sliced.gcode.clone();
+        let (path, plate, project) = (path.to_owned(), self.plate, self.project().clone());
+        let photographer = self.photographer.clone();
         self.jobs.start(JobKey::Independent, format!("Exporting {}", file_name(&path)), move |ctx| {
-            let result = std::fs::File::create(&path).map_err(GcodeError::from).and_then(|file| {
-                let mut out = std::io::BufWriter::with_capacity(1 << 20, file);
-                gcode.write(&mut out, ctx)?;
-                Ok(std::io::Write::flush(&mut out)?)
-            });
-            let result = result.map_err(|error| {
-                _ = std::fs::remove_file(&path);
-                match error {
-                    GcodeError::Cancelled(cancelled) => EngineError::Cancelled(cancelled),
-                    GcodeError::Io(source) => EngineError::Write { path: path.clone(), source },
-                }
-            });
-            Done::Exported(path, result)
+            let pictures = photographer.and_then(|p| thumbnails(&*p, gcode.print()?, &project, plate));
+            Done::Exported(gcode.save(&pictures.unwrap_or_default(), &path, ctx))
         });
+    }
+
+    /// The name for the G-code file of this plate that the settings ask for.
+    pub fn gcode_name(&self) -> String {
+        let print = self.result(self.plate).and_then(|r| r.sliced.gcode.print()?.file_name().ok());
+        let name = print.filter(|name| !name.trim().is_empty());
+        name.unwrap_or_else(|| format!("{} - {}.gcode", self.name(), self.document().plate_name(self.plate)))
     }
 
     pub fn send(&mut self, printers: Arc<dyn PrinterApi>, name: String, job: PrintJob) {
@@ -783,17 +864,17 @@ impl Workspace {
     }
 
     pub fn calibrate(&mut self, kind: Calibration) {
-        let objects = match self.engine.calibration(kind, &self.job(self.plate)) {
-            Ok(objects) => objects,
-            Err(error) => return self.fail(error.to_string()),
-        };
+        self.close_view();
+        let made = self.engine.calibration(kind, &self.job(self.plate));
         let volume = self.derived.volume.clone();
         let plate = self.edit(&format!("Add {} calibration", kind.label().to_lowercase()), None, |d| {
             let id = d.add_plate();
             if let Some(plate) = d.plates.get_mut(id) {
                 plate.name = kind.label().into();
+                plate.settings = made.settings;
+                plate.custom_gcode.items = made.events;
             }
-            for object in objects {
+            for object in made.objects {
                 objects::put(d, object, id, None, &volume);
             }
             id
@@ -801,7 +882,7 @@ impl Workspace {
         self.set_plate(plate);
         self.show_toolpaths = false;
         self.requests.push(Request::Frame(self.plate_bounds(plate)));
-        self.note(NoteKind::Info, format!("Added a plate for “{}”", kind.label()), Some(NoteAction::Undo));
+        self.note(NoteKind::Info, made.about, Some(NoteAction::Undo));
     }
 
     pub fn act(&mut self, action: NoteAction) {
@@ -825,9 +906,66 @@ impl Workspace {
     pub fn proceed(&mut self, pending: &Pending) {
         match pending {
             Pending::New => self.start_new(),
-            Pending::Open(path) => self.load(path),
+            Pending::Open => {
+                if let Some((path, project)) = self.waiting.take() {
+                    self.begin_file(path, *project);
+                }
+            }
             Pending::Quit => {}
         }
+    }
+
+    /// Replaces the open project with one from a file.
+    fn begin_file(&mut self, path: PathBuf, file: threemf::Project) {
+        let threemf::Project { document, report, .. } = file;
+        let embedded = document.info.presets.iter().filter_map(|preset| {
+            let kind = match preset.kind {
+                PresetKind::Printer => Kind::Printer,
+                PresetKind::Process => Kind::Process,
+                PresetKind::Filament => Kind::Filament,
+            };
+            let (file, report) = ConfigFile::from_json(&preset.json)
+                .inspect_err(|error| tracing::warn!(%error, "left out a preset of the project"))
+                .ok()?;
+            Some((kind, file, report))
+        });
+        for warning in self.catalog.set_project_presets(embedded.collect::<Vec<_>>()) {
+            tracing::warn!(issue = %warning.issue, "left out a preset of the project");
+        }
+        let settings = document.setup.project.clone();
+        let presets = if settings.is_empty() {
+            self.presets().clone()
+        } else {
+            match self.catalog.open_project(settings, &file_name(&path)) {
+                Ok(presets) => presets,
+                Err(error) => {
+                    self.fail(format!("The settings of this project cannot be used, so yours stay: {error}"));
+                    self.presets().clone()
+                }
+            }
+        };
+        self.prefs.add_recent(&path);
+        self.begin(Project::with(document, presets), Some(path));
+        let lost = report.unknown.len() + report.invalid.len();
+        if lost > 0 {
+            let text =
+                format!("{} of this project are not known here and were left out", counted(lost, "setting"));
+            self.note(NoteKind::Info, text, None);
+        }
+    }
+
+    /// Presets that exist only in this project, to be stored with it.
+    fn embedded_presets(&self) -> Vec<EmbeddedPreset> {
+        let own = self.catalog.project_presets().into_iter();
+        own.map(|(kind, file)| EmbeddedPreset {
+            kind: match kind {
+                Kind::Printer => PresetKind::Printer,
+                Kind::Process => PresetKind::Process,
+                Kind::Filament => PresetKind::Filament,
+            },
+            json: file.to_json().into(),
+        })
+        .collect()
     }
 
     fn start_new(&mut self) {
@@ -839,6 +977,8 @@ impl Workspace {
 
     /// Replaces the open project.
     fn begin(&mut self, project: Project, file: Option<PathBuf>) {
+        self.viewing = None;
+        self.engine.forget();
         self.plate = project.document.plates[0].id;
         self.history = History::new(project);
         self.results.clear();
@@ -859,6 +999,33 @@ impl Workspace {
         use Command::*;
         let selected = !self.selection.is_empty();
         let plate = self.plate;
+        if self.viewing.is_some() {
+            // There is nothing to change about a finished file.
+            return matches!(
+                command,
+                New | Open
+                    | Import
+                    | Preferences
+                    | Palette
+                    | Frame
+                    | ViewDefault
+                    | ViewTop
+                    | ViewBottom
+                    | ViewFront
+                    | ViewBack
+                    | ViewLeft
+                    | ViewRight
+                    | Orthographic
+                    | Section
+                    | GcodeText
+                    | LeftPanel
+                    | ToggleToolpaths
+                    | Printers
+                    | Calibrate
+                    | Presets
+                    | Shortcuts
+            );
+        }
         match command {
             Undo => self.undo_label().is_some(),
             Redo => self.redo_label().is_some(),
@@ -922,6 +1089,7 @@ impl Workspace {
                 self.prefs.right_open = true;
                 self.requests.push(Request::FindSetting);
             }
+            C::ToggleToolpaths if self.viewing.is_some() => self.close_view(),
             C::ToggleToolpaths => {
                 self.show_toolpaths = !self.show_toolpaths;
                 if self.show_toolpaths && !self.results.contains_key(&self.plate) {
@@ -1059,8 +1227,46 @@ pub(crate) fn sentence(text: impl Into<String>) -> String {
     text
 }
 
+/// Gives each plate with something on it the pictures that file managers and printers show.
+fn portray(project: &mut Project, photographer: &dyn Photographer) {
+    let plates: Vec<PlateId> = project.document.plates.iter().map(|p| p.id).collect();
+    for plate in plates {
+        let shoot = |view| {
+            let picture = photographer.shoot(project, plate, view, &[[512, 512]]).pop()?;
+            let mut png = std::io::Cursor::new(Vec::new());
+            picture.write_to(&mut png, image::ImageFormat::Png).ok()?;
+            Some(Arc::from(png.into_inner()))
+        };
+        let pictures =
+            Thumbnails { plate: shoot(View::Default), top: shoot(View::Top), ..Default::default() };
+        if let Some(plate) = project.document.plates.get_mut(plate) {
+            plate.thumbnails = pictures.plate.is_some().then(|| pictures.into());
+        }
+    }
+}
+
+/// The pictures that the printer wants in its files.
+fn thumbnails(
+    photographer: &dyn Photographer,
+    print: &rslicer_engine::Print,
+    project: &Project,
+    plate: PlateId,
+) -> Option<String> {
+    let format = print.settings.get_or_default(keys::THUMBNAILS_FORMAT);
+    let wanted = parse_thumbnails(&print.settings.get_or_default(keys::THUMBNAILS), format)
+        .inspect_err(|error| tracing::warn!(%error, "no pictures for the printer"))
+        .ok()?;
+    let sizes: Vec<_> = wanted.iter().map(|t| [t.width.max(1.0) as u32, t.height.max(1.0) as u32]).collect();
+    let pictures = photographer.shoot(project, plate, View::Default, &sizes);
+    if pictures.len() != wanted.len() {
+        return None;
+    }
+    let pictures: Vec<_> = wanted.iter().map(|t| t.format).zip(pictures).collect();
+    rslicer_gcode::write_thumbnails(&pictures).ok()
+}
+
 /// What is wrong with a value, for the row that shows it.
-fn plainly(reason: &Reason) -> String {
+pub(crate) fn plainly(reason: &Reason) -> String {
     match reason {
         Reason::Value(value) if value.trim_matches(['0', '.', '%']).is_empty() => {
             "Must be more than 0".into()

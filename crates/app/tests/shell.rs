@@ -8,7 +8,6 @@ use egui::{Key, Modifiers, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 use rslicer_app::app::{App, Services};
-use rslicer_app::engine::mock::MockEngine;
 use rslicer_app::printers::MockPrinters;
 use rslicer_app::state::command::Command;
 use rslicer_app::state::prefs::Prefs;
@@ -28,7 +27,6 @@ fn window_with(width: f32, height: f32, prefs: Prefs) -> Harness<'static, App> {
         .wgpu()
         .build_eframe(|cc| {
             let services = Services {
-                engine: Arc::new(MockEngine),
                 catalog: Catalog::new(Library::embedded()),
                 printers: Arc::new(MockPrinters::default()),
             };

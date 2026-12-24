@@ -43,7 +43,9 @@ impl Shell {
                 command_button(ui, &mut self.workspace, Command::Redo);
                 ui.add_space(8.0);
                 let name = self.workspace.name();
-                let modified = self.workspace.is_modified() && !self.workspace.document().objects.is_empty();
+                let modified = self.workspace.is_modified()
+                    && !self.workspace.is_viewing()
+                    && !self.workspace.document().objects.is_empty();
                 let room = ui.available_width() - if modified { 56.0 } else { 0.0 };
                 ui.scope(|ui| {
                     ui.set_max_width(room.max(40.0));

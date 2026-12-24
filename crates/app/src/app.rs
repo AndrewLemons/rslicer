@@ -9,7 +9,7 @@ use egui::ViewportCommand;
 use rslicer_presets::Catalog;
 use rslicer_ui::theme;
 
-use crate::engine::EngineApi;
+use crate::engine;
 use crate::printers::PrinterApi;
 use crate::state::catalogue::Scope;
 use crate::state::prefs::{Prefs, ThemeChoice, Window};
@@ -19,9 +19,8 @@ use crate::view::{Shell, SystemRequest};
 const MIN_SIZE: [f32; 2] = [880.0, 600.0];
 const SAVE_DELAY: Duration = Duration::from_secs(1);
 
-/// What the application is built from. Tests and the demo pass mocks.
+/// What the application is built from. Tests pass simulated printers.
 pub struct Services {
-    pub engine: Arc<dyn EngineApi>,
     pub catalog: Catalog,
     pub printers: Arc<dyn PrinterApi>,
 }
@@ -42,6 +41,7 @@ pub struct App {
 /// The answer to a file dialog.
 enum Picked {
     Files(Vec<PathBuf>),
+    Models(Vec<PathBuf>),
     Project(PathBuf),
     Gcode(PathBuf),
     PresetFile(Scope, usize, PathBuf),
@@ -85,8 +85,7 @@ impl App {
         theme::install(&cc.egui_ctx);
         apply_theme(&cc.egui_ctx, &prefs);
         let wake = cc.egui_ctx.clone();
-        let workspace =
-            Workspace::new(services.engine, services.catalog, prefs.clone(), move || wake.request_repaint())?;
+        let workspace = Workspace::new(services.catalog, prefs.clone(), move || wake.request_repaint())?;
         let mut shell = Shell::new(workspace, services.printers, render);
         shell.viewport().warm_up(&cc.egui_ctx);
         Ok(Self {
@@ -123,7 +122,7 @@ impl App {
     /// Opens a native dialog without blocking the interface.
     fn dialog(&self, ctx: &egui::Context, frame: &eframe::Frame, request: &SystemRequest) {
         let workspace = &self.shell.workspace;
-        let project = workspace.engine.project_extension();
+        let project = engine::PROJECT;
         let mut dialog = rfd::AsyncFileDialog::new().set_parent(frame);
         if let Some(folder) =
             workspace.file.as_deref().or(workspace.prefs.recent.first().map(PathBuf::as_path))
@@ -137,19 +136,17 @@ impl App {
                 ctx.request_repaint();
             }
         };
-        let models = workspace.engine.import_extensions();
+        let models = engine::open::extensions();
         // The dialog itself must be created here, on the main thread. Only the waiting happens elsewhere.
         match request {
-            SystemRequest::Open | SystemRequest::Import => {
-                let mut all = models.to_vec();
-                if *request == SystemRequest::Open {
-                    all.push(project);
-                }
-                let files = dialog.add_filter("Models and projects", &all).pick_files();
-                std::thread::spawn(move || {
-                    let files = pollster::block_on(files);
-                    answer(files.map(|f| Picked::Files(f.iter().map(|f| f.path().to_owned()).collect())));
-                });
+            SystemRequest::Open => {
+                let all: Vec<&str> = models.into_iter().chain(engine::open::GCODE).collect();
+                let files = dialog.add_filter("Projects, models and G-code", &all).pick_files();
+                std::thread::spawn(move || answer(paths(pollster::block_on(files)).map(Picked::Files)));
+            }
+            SystemRequest::Import => {
+                let files = dialog.add_filter("Models", &models).pick_files();
+                std::thread::spawn(move || answer(paths(pollster::block_on(files)).map(Picked::Models)));
             }
             SystemRequest::SaveProject => {
                 let name = format!("{}.{project}", workspace.name());
@@ -159,11 +156,7 @@ impl App {
                 });
             }
             SystemRequest::SaveGcode => {
-                let name = format!(
-                    "{} - {}.gcode",
-                    workspace.name(),
-                    workspace.document().plate_name(workspace.plate())
-                );
+                let name = workspace.gcode_name().replace(['/', ':'], "-");
                 let file = dialog.add_filter("G-code", &["gcode"]).set_file_name(name).save_file();
                 std::thread::spawn(move || {
                     answer(pollster::block_on(file).map(|f| Picked::Gcode(f.path().into())))
@@ -180,10 +173,7 @@ impl App {
             SystemRequest::ImportPresets => {
                 let kinds = ["json", "zip", "orca_printer", "orca_filament", "bbscfg", "bbsflmt"];
                 let files = dialog.add_filter("Presets", &kinds).pick_files();
-                std::thread::spawn(move || {
-                    let files = pollster::block_on(files);
-                    answer(files.map(|f| Picked::Presets(f.iter().map(|f| f.path().to_owned()).collect())));
-                });
+                std::thread::spawn(move || answer(paths(pollster::block_on(files)).map(Picked::Presets)));
             }
             SystemRequest::ImportInstallation(Some(name)) => {
                 // Read only now that the user asked for it.
@@ -249,6 +239,10 @@ impl App {
     }
 }
 
+fn paths(files: Option<Vec<rfd::FileHandle>>) -> Option<Vec<PathBuf>> {
+    files.map(|files| files.iter().map(|file| file.path().to_owned()).collect())
+}
+
 fn apply_theme(ctx: &egui::Context, prefs: &Prefs) {
     let preference = match prefs.theme {
         ThemeChoice::System => egui::ThemePreference::System,
@@ -281,6 +275,9 @@ impl eframe::App for App {
         for picked in self.picked.1.try_iter().collect::<Vec<_>>() {
             match picked {
                 Picked::Files(files) => self.shell.open_files(files),
+                Picked::Models(files) => {
+                    files.iter().for_each(|path| self.shell.workspace.import(path));
+                }
                 Picked::Project(path) => self.shell.workspace.save(&path),
                 Picked::Gcode(path) => self.shell.workspace.export_gcode(&path),
                 Picked::PresetFile(scope, slot, path) => {

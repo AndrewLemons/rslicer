@@ -17,12 +17,17 @@ workspace = true
 [dependencies]
 rslicer-arrange.workspace = true
 rslicer-config.workspace = true
+rslicer-engine.workspace = true
+rslicer-formats.workspace = true
+rslicer-gcode.workspace = true
 rslicer-geometry.workspace = true
 rslicer-mesh.workspace = true
 rslicer-model.workspace = true
 rslicer-presets.workspace = true
+rslicer-print.workspace = true
 rslicer-render.workspace = true
 rslicer-ui.workspace = true
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 directories.workspace = true
 eframe.workspace = true
 egui.workspace = true

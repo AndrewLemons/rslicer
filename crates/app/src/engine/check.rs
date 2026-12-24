@@ -1,26 +1,52 @@
+//! What stands in the way of a good print, found while the user still arranges things: the engine's own checks, and a few
+//! that need only a glance at the models.
+
 use glam::DAffine3;
 use rslicer_config::validate::validate;
-use rslicer_model::{Object, PartKind, Placement, SequentialClearance, overlaps, sequence_clashes};
+use rslicer_engine::Reason;
+use rslicer_model::{Object, ObjectId, Placement, SequentialClearance, overlaps, sequence_clashes};
 
-use crate::engine::{Fix, Problem, Severity, SliceRequest};
+use super::slice::{snapshot, snapshot_objects};
+use super::{Fix, Problem, Severity, SliceRequest};
 use crate::state::catalogue::catalogue;
+use crate::state::workspace::plainly;
 
 /// Unsupported area worth a warning, mm².
 const OVERHANG_AREA: f64 = 25.0;
 
 pub fn check(job: &SliceRequest) -> Vec<Problem> {
-    let mut problems = Vec::new();
-    for invalid in validate(&*job.config, false) {
-        let name = catalogue().find(invalid.id).map_or(invalid.id.key(), |s| s.title.as_str());
-        problems.push(Problem {
-            severity: Severity::Error,
-            text: format!("{name}: {}", invalid.reason),
-            object: None,
-            setting: Some(invalid.id.key()),
-            fix: None,
-        });
-    }
     let document = &job.project.document;
+    if !document.on_plate(job.plate).any(|(_, copy)| copy.printable) {
+        return Vec::new();
+    }
+    let objects = snapshot_objects(job);
+    let found = match rslicer_engine::check(&snapshot(job)) {
+        Ok((_, problems)) | Err(problems) => problems,
+    };
+    // These are said below, with names and ways out.
+    let is_ours = |reason: &Reason| {
+        matches!(
+            reason,
+            Reason::EmptyPlate
+                | Reason::OutsideBed
+                | Reason::InExcludedArea
+                | Reason::TooClose
+                | Reason::TooTall { .. }
+                | Reason::TooHigh
+        )
+    };
+    // The engine stops at the first thing that makes no sense; the user wants to see all of it.
+    let invalid = validate(&*job.config, false).into_iter();
+    let mut problems: Vec<Problem> = invalid
+        .map(|i| rslicer_engine::Problem::error(Reason::Setting(i.reason)).with_setting(i.id))
+        .map(|p| problem(job, &objects, &p))
+        .collect();
+    for found in found.iter().filter(|p| !is_ours(&p.reason)) {
+        let is_known = found.setting.is_some_and(|id| problems.iter().any(|p| p.setting == Some(id.key())));
+        if !is_known {
+            problems.push(problem(job, &objects, found));
+        }
+    }
     for (object, copy) in document.on_plate(job.plate).filter(|(_, c)| c.printable) {
         let about = |severity, text: String, fix| Problem {
             severity,
@@ -70,10 +96,6 @@ pub fn check(job: &SliceRequest) -> Vec<Problem> {
                 });
             }
         }
-        if object.parts.iter().any(|p| p.kind != PartKind::Solid) {
-            let text = format!("The demo engine ignores the cut-outs and modifiers of “{}”.", object.name);
-            problems.push(about(Severity::Note, text, None));
-        }
     }
     let name = |id| document.instance(id).map(|(o, _)| (o.id, o.name.clone())).unwrap_or_default();
     let mut met = Vec::new();
@@ -120,8 +142,41 @@ pub fn check(job: &SliceRequest) -> Vec<Problem> {
     problems
 }
 
+/// A problem in the engine's words, with the names that the user knows.
+pub(super) fn problem(
+    job: &SliceRequest,
+    objects: &[ObjectId],
+    problem: &rslicer_engine::Problem,
+) -> Problem {
+    let object = problem.object.and_then(|index| objects.get(index)).copied();
+    let name = object.and_then(|id| job.project.document.object(id)).map(|o| o.name.as_str());
+    let text = match (&problem.reason, problem.setting) {
+        (Reason::Setting(reason), Some(id)) => {
+            let title = catalogue().find(id).map_or(id.key(), |s| s.title.as_str());
+            format!("{title}: {}", plainly(reason))
+        }
+        (reason, _) => about(name, &reason.to_string()),
+    };
+    let severity = match (&problem.warning, &problem.reason) {
+        (None, _) => Severity::Error,
+        (Some(rslicer_print::Severity::Notice), Reason::Unfinished(_)) => Severity::Warning,
+        (Some(rslicer_print::Severity::Notice), _) => Severity::Note,
+        (Some(rslicer_print::Severity::Critical), _) => Severity::Warning,
+    };
+    Problem { severity, text, object, setting: problem.setting.map(|id| id.key()), fix: None }
+}
+
+/// Puts the name of an object into a sentence about "the object".
+pub(super) fn about(name: Option<&str>, text: &str) -> String {
+    match name {
+        Some(name) if text.contains("The object") => text.replacen("The object", &format!("“{name}”"), 1),
+        Some(name) => format!("“{name}”: {text}"),
+        None => text.to_owned(),
+    }
+}
+
 /// Overhangs flatter than this need support, in degrees from the horizontal.
-pub fn threshold_angle(job: &SliceRequest, object: &Object) -> f32 {
+fn threshold_angle(job: &SliceRequest, object: &Object) -> f32 {
     let angle = job.number(Some(object), "support_threshold_angle") as f32;
     if angle <= 0.0 { 30.0 } else { angle }
 }
@@ -150,7 +205,7 @@ mod tests {
     use glam::DVec3;
 
     use super::*;
-    use crate::engine::mock::tests::job;
+    use crate::engine::tests::job;
     use crate::state::project::Project;
     use crate::state::project::tests::{add_cube, project};
 

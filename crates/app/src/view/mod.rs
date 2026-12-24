@@ -7,6 +7,7 @@ mod keys;
 mod left;
 pub mod menus;
 mod palette;
+mod pictures;
 mod presets;
 mod right;
 mod setting_row;
@@ -152,6 +153,9 @@ impl Shell {
             motion => motion == Motion::Reduced,
         };
         theme::set_reduced_motion(&ctx, still);
+        if self.workspace.photographer.is_none() {
+            self.workspace.photographer = self.viewport.studio().map(|studio| Arc::new(studio) as _);
+        }
         if let Some(wait) = self.workspace.tick() {
             ctx.request_repaint_after(wait);
         }
@@ -188,7 +192,8 @@ impl Shell {
             self.workspace.prefs.left_width = rect.width();
             ui.painter().vline(rect.right() - 0.5, rect.y_range(), line);
         }
-        if self.workspace.prefs.right_open {
+        // Settings do not change a finished file.
+        if self.workspace.prefs.right_open && (!self.workspace.is_viewing() || self.sheet.is_some()) {
             let panel = egui::Panel::right("right")
                 .default_size(self.workspace.prefs.right_width)
                 .size_range(310.0..=520.0)
@@ -242,7 +247,7 @@ impl Shell {
         if let Some(pending) = self.confirming.clone() {
             let (title, action) = match &pending {
                 Pending::New => ("Start a new project?", "Discard changes"),
-                Pending::Open(_) => ("Open another project?", "Discard changes"),
+                Pending::Open => ("Open another project?", "Discard changes"),
                 Pending::Quit => ("Quit without saving?", "Quit"),
             };
             let body = format!(

@@ -4148,6 +4148,7 @@ dependencies = [
 name = "rslicer-app"
 version = "0.1.0"
 dependencies = [
+ "chrono",
  "directories",
  "eframe",
  "egui",
@@ -4163,10 +4164,14 @@ dependencies = [
  "rfd",
  "rslicer-arrange",
  "rslicer-config",
+ "rslicer-engine",
+ "rslicer-formats",
+ "rslicer-gcode",
  "rslicer-geometry",
  "rslicer-mesh",
  "rslicer-model",
  "rslicer-presets",
+ "rslicer-print",
  "rslicer-render",
  "rslicer-ui",
  "serde",

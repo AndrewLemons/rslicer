@@ -4,7 +4,6 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use rslicer_app::app::{App, Services, window};
-use rslicer_app::engine::mock::MockEngine;
 use rslicer_app::printers::MockPrinters;
 use rslicer_app::state::prefs::Prefs;
 use rslicer_presets::{Catalog, Library};
@@ -33,7 +32,6 @@ fn main() -> eframe::Result {
         options,
         Box::new(move |cc| {
             let services = Services {
-                engine: Arc::new(MockEngine),
                 catalog: catalog(presets.as_deref()),
                 printers: Arc::new(MockPrinters::default()),
             };

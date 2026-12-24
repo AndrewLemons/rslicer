@@ -1,5 +1,4 @@
 use super::*;
-use crate::engine::mock::MockEngine;
 use crate::state::project::tests::PRINTER;
 
 /// A workspace for a Bambu Lab X1 Carbon.
@@ -13,7 +12,7 @@ fn with_prefs(prefs: Prefs) -> Workspace {
 }
 
 fn with_catalog(catalog: Catalog, prefs: Prefs) -> Workspace {
-    Workspace::new(Arc::new(MockEngine), catalog, prefs, || {}).unwrap()
+    Workspace::new(catalog, prefs, || {}).unwrap()
 }
 
 pub(crate) fn settle(w: &mut Workspace) {
@@ -272,4 +271,58 @@ fn pasted_objects_are_independent() {
     ));
     w.run(Command::DuplicatePlate);
     assert_eq!(w.document().on_plate(w.plate()).count(), 2);
+}
+
+#[test]
+fn projects_come_back_with_their_presets_and_changes() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("lamp.3mf");
+    let mut w = workspace();
+    w.run(Command::AddCube);
+    w.add_filament();
+    w.set_color(1, [10, 200, 30], None);
+    w.set_setting(&Target::Print, "wall_loops", Some("5"), None);
+    w.save(&path);
+    settle(&mut w);
+    assert!(!w.is_modified(), "{:?}", w.notes);
+
+    // Unsaved work is not lost without asking.
+    let mut other = workspace();
+    other.run(Command::AddSphere);
+    other.open(&path, None);
+    settle(&mut other);
+    assert!(other.requests.contains(&Request::Discard(Pending::Open)));
+    assert_eq!(other.document().objects[0].name, "Sphere");
+    other.proceed(&Pending::Open);
+    settle(&mut other);
+    assert_eq!(other.document().objects[0].name, "Cube");
+    assert_eq!(other.name(), "lamp");
+    assert_eq!(other.number(Scope::Print, 0, "wall_loops"), 5.0);
+    assert_eq!(other.project().color(1), [10, 200, 30]);
+    let (mine, theirs) = (w.config(), other.config());
+    let differs = |id: &OptionId| mine.value(*id) != theirs.value(*id);
+    assert_eq!(mine.ids().chain(theirs.ids()).filter(differs).collect::<Vec<_>>(), [], "nothing got lost");
+    assert!(other.notes.iter().all(|n| n.kind != NoteKind::Error), "{:?}", other.notes);
+}
+
+#[test]
+fn gcode_files_are_shown_and_the_project_stays() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("cube.gcode");
+    let mut w = workspace();
+    w.run(Command::AddCube);
+    settle(&mut w);
+    w.run(Command::Slice);
+    settle(&mut w);
+    w.export_gcode(&path);
+    settle(&mut w);
+    w.run(Command::New);
+    w.proceed(&Pending::New);
+    w.open(&path, None);
+    settle(&mut w);
+    assert!(w.is_viewing() && w.show_toolpaths, "{:?}", w.notes);
+    assert_eq!(w.name(), "cube.gcode");
+    assert!(!w.can(Command::AddCube) && !w.can(Command::Save));
+    w.run(Command::ToggleToolpaths);
+    assert!(!w.is_viewing() && !w.show_toolpaths && w.document().objects.is_empty());
 }

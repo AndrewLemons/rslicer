@@ -1,0 +1,206 @@
+//! From a plate to its toolpaths, with the engine's session.
+
+use std::sync::{Arc, Mutex, TryLockError};
+use std::time::Duration;
+
+use chrono::{Datelike, Timelike};
+use rslicer_config::Step;
+use rslicer_engine::{Failure, Moment, Observer, Session, Slicing, Snapshot};
+use rslicer_gcode::Owner;
+use rslicer_model::ObjectId;
+
+use super::gcode::{Gcode, Source, Viewed};
+use super::{
+    Cancelled, EngineError, FilamentUse, JobCtx, Problem, Severity, SliceRequest, Sliced, check, toolpath,
+};
+
+/// How often a waiting job looks whether it was cancelled.
+const PATIENCE: Duration = Duration::from_millis(4);
+
+struct Watcher(JobCtx);
+
+impl Observer for Watcher {
+    fn progress(&self, step: Step, total: f32) {
+        // The rest is for turning the result into something to look at.
+        self.0.progress(total * 0.95, title(step));
+    }
+}
+
+fn title(step: Step) -> &'static str {
+    match step {
+        Step::Slice => "Cutting layers",
+        Step::Walls => "Walls",
+        Step::Shells => "Top and bottom",
+        Step::Infill => "Infill",
+        Step::Support => "Supports",
+        Step::Tools => "Filaments",
+        Step::SkirtBrim => "Skirt and brim",
+        Step::Gcode => "G-code",
+    }
+}
+
+pub(super) fn slice(
+    session: &Mutex<Session>,
+    job: &SliceRequest,
+    ctx: &JobCtx,
+) -> Result<Sliced, EngineError> {
+    // Plates take turns: each uses all cores by itself.
+    let session = loop {
+        ctx.check()?;
+        match session.try_lock() {
+            Ok(session) => break session,
+            Err(TryLockError::Poisoned(poisoned)) => break poisoned.into_inner(),
+            Err(TryLockError::WouldBlock) => std::thread::sleep(PATIENCE),
+        }
+    };
+    let snapshot = snapshot(job);
+    let objects = snapshot_objects(job);
+    let handle = session.start(snapshot, Step::Gcode, Arc::new(Watcher(ctx.clone())));
+    let outcome = loop {
+        ctx.check()?;
+        match handle.poll() {
+            Some(outcome) => break outcome,
+            None => std::thread::sleep(PATIENCE),
+        }
+    };
+    let slicing = outcome.map_err(|failure| match failure {
+        Failure::Cancelled => Cancelled.into(),
+        Failure::Problems(problems) => {
+            let error = problems.iter().find(|p| p.is_error());
+            let text = error.map(|p| check::problem(job, &objects, p).text);
+            EngineError::Other(text.unwrap_or_else(|| "This plate cannot be sliced.".into()))
+        }
+        Failure::Object { name, error, .. } => EngineError::Other(format!("“{name}”: {error}")),
+        failure => EngineError::Other(failure.to_string()),
+    })?;
+    let Some(print) = slicing.print.clone() else {
+        return Err(EngineError::Other("The slicer stopped before the G-code was done.".into()));
+    };
+    ctx.progress(0.95, "Preview");
+    let problems = problems(job, &slicing, &objects);
+    let (toolpath, parts) = toolpath::build(&print.layers, &print.times, ctx)?;
+    Ok(Sliced {
+        toolpath: Arc::new(toolpath),
+        seconds: print.estimate.normal.time as f32,
+        filaments: filaments(&print.statistics),
+        problems,
+        gcode: Arc::new(Gcode::new(Source::Print(print), parts)),
+    })
+}
+
+/// Shows a file as if it had just been sliced.
+pub(super) fn view(file: Viewed, ctx: &JobCtx) -> Result<Sliced, EngineError> {
+    let (toolpath, parts) = toolpath::build(&file.file.layers, &file.times, ctx)?;
+    if toolpath.is_empty() {
+        return Err(EngineError::Other("There are no moves in this file.".into()));
+    }
+    Ok(Sliced {
+        toolpath: Arc::new(toolpath),
+        seconds: file.estimate.normal.time as f32,
+        filaments: filaments(&file.statistics),
+        problems: Vec::new(),
+        gcode: Arc::new(Gcode::new(Source::File(Box::new(file)), parts)),
+    })
+}
+
+fn filaments(statistics: &rslicer_gcode::Statistics) -> Vec<FilamentUse> {
+    let of = |(slot, used): (usize, &rslicer_gcode::FilamentUse)| {
+        let total = used.total();
+        FilamentUse {
+            slot,
+            grams: used.weight(total) as f32,
+            meters: (used.length(total) / 1000.0) as f32,
+            cost: used.cost(total) as f32,
+            wasted_grams: used.weight(used.tower + used.flush) as f32,
+        }
+    };
+    statistics.filaments.iter().enumerate().filter(|(_, used)| used.total() > 0.0).map(of).collect()
+}
+
+pub(super) fn snapshot(job: &SliceRequest) -> Snapshot {
+    let mut snapshot = Snapshot::of_plate(&job.project.document, job.plate, (*job.config).clone());
+    let now = chrono::Local::now();
+    snapshot.about.created = Moment {
+        year: now.year(),
+        month: now.month(),
+        day: now.day(),
+        hour: now.hour(),
+        minute: now.minute(),
+        second: now.second(),
+    };
+    snapshot
+}
+
+/// The document's objects behind those of [`Snapshot::of_plate`], which has one for each run of copies.
+pub(super) fn snapshot_objects(job: &SliceRequest) -> Vec<ObjectId> {
+    let copies = job.project.document.on_plate(job.plate).filter(|(_, copy)| copy.printable);
+    let mut ids: Vec<ObjectId> = copies.map(|(object, _)| object.id).collect();
+    ids.dedup();
+    ids
+}
+
+/// What came up while slicing.
+fn problems(job: &SliceRequest, slicing: &Slicing, objects: &[ObjectId]) -> Vec<Problem> {
+    let document = &job.project.document;
+    let name = |id: ObjectId| document.object(id).map(|o| o.name.as_str()).unwrap_or_default();
+    let mut problems: Vec<Problem> = Vec::new();
+    for warning in &slicing.warnings {
+        let source = warning.object().and_then(|id| slicing.plate.objects.get(id.index()));
+        let object = source.and_then(|o| objects.get(o.source)).copied();
+        let severity = match warning.severity() {
+            rslicer_print::Severity::Notice => Severity::Note,
+            rslicer_print::Severity::Critical => Severity::Warning,
+        };
+        let is_support = matches!(warning, rslicer_print::Warning::SupportRecommended { .. });
+        let text = check::about(object.map(name), &warning.to_string());
+        // Several copies of an object are one problem.
+        if problems.iter().any(|p| p.text == text && p.object == object) {
+            continue;
+        }
+        problems.push(Problem {
+            severity: if is_support { Severity::Warning } else { severity },
+            text,
+            object,
+            setting: is_support.then_some("enable_support"),
+            fix: is_support.then_some(super::Fix::TurnOn("enable_support")),
+        });
+    }
+    let Some(print) = &slicing.print else { return problems };
+    let plain = |severity, text| Problem { severity, text, object: None, setting: None, fix: None };
+    if let Some(conflict) = &print.conflict {
+        let owner = |owner: Owner| match owner {
+            Owner::PrimeTower => "the prime tower".to_owned(),
+            Owner::Object(label) => match print.labels.iter().find(|l| l.number == label) {
+                Some(label) => format!("“{}”", label.name),
+                None => "an object".to_owned(),
+            },
+        };
+        let [a, b] = conflict.owners.map(owner);
+        let text = format!("{a} and {b} print in the same place at a height of {:.2} mm.", conflict.z);
+        problems.push(plain(Severity::Warning, crate::state::workspace::sentence(text)));
+    }
+    let filaments = |slots: &[u16]| {
+        let setup = &document.setup;
+        let names = slots.iter().filter_map(|slot| setup.filaments.get(usize::from(*slot)));
+        let mut names: Vec<String> = names.map(|f| f.name.to_string()).collect();
+        names.dedup();
+        names.join(", ")
+    };
+    for warning in &print.statistics.warnings {
+        let (text, setting) = match warning {
+            rslicer_gcode::Warning::BedTooHot { filaments: slots } => (
+                format!(
+                    "The bed is hot enough to soften {}. Open the lid or lower the temperature, or the nozzle may clog.",
+                    filaments(slots)
+                ),
+                None,
+            ),
+            rslicer_gcode::Warning::NozzleTooSoft { filaments: slots } => (
+                format!("{} wears out the nozzle. Use one of hardened steel.", filaments(slots)),
+                Some("nozzle_type"),
+            ),
+        };
+        problems.push(Problem { setting, ..plain(Severity::Warning, text) });
+    }
+    problems
+}

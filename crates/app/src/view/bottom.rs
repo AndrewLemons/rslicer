@@ -109,11 +109,6 @@ impl Shell {
             if icon_button(ui, Icon::X, "Stop").clicked() {
                 stop = Some(job.id());
             }
-        } else if let Some(notice) = self.workspace.engine.notice() {
-            let short = notice.split('.').next().unwrap_or(notice);
-            if ui.available_width() > 90.0 {
-                rslicer_ui::badge(ui, short, c.ink_2, c.sunken).on_hover_text(notice);
-            }
         }
         if let Some(id) = stop {
             self.workspace.stop_job(id);
@@ -159,6 +154,9 @@ impl Shell {
     /// The one primary button: always the next thing to do. Laid out from the right.
     fn next_step(&mut self, ui: &mut Ui) {
         const HEIGHT: f32 = 34.0;
+        if self.workspace.is_viewing() {
+            return;
+        }
         let plate = self.workspace.plate();
         let sliced = self.workspace.is_sliced(plate);
         let slicing = self.workspace.is_slicing(plate);

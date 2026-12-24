@@ -1,0 +1,84 @@
+//! Pictures of plates for files and for the screens of printers. Drawn off screen on workers.
+
+use std::sync::Arc;
+
+use egui_wgpu::RenderState;
+use glam::UVec2;
+use image::RgbaImage;
+use rslicer_model::PlateId;
+use rslicer_render::{Aabb, Backdrop, Camera, GpuMesh, Instance, Renderer, Scene, View};
+
+use super::viewport::matrix;
+use crate::state::project::Project;
+use crate::state::workspace::Photographer;
+
+pub(super) struct Studio {
+    pub render: RenderState,
+    pub renderer: Arc<Renderer>,
+}
+
+impl Studio {
+    fn scene(&self, project: &Project, plate: PlateId) -> (Scene, Aabb) {
+        let mut meshes: Vec<(*const rslicer_mesh::Mesh, Arc<GpuMesh>)> = Vec::new();
+        let mut instances = Vec::new();
+        let mut bounds = Aabb::EMPTY;
+        for (object, copy) in project.document.on_plate(plate).filter(|(_, copy)| copy.printable) {
+            for part in object.solids() {
+                let source = part.mesh.mesh();
+                let known = meshes.iter().find(|(of, _)| *of == Arc::as_ptr(source));
+                let mesh = known.map(|(_, mesh)| mesh.clone()).unwrap_or_else(|| {
+                    let mesh = GpuMesh::new(&self.render.device, source.vertices(), source.triangles());
+                    let mesh = Arc::new(mesh);
+                    meshes.push((Arc::as_ptr(source), mesh.clone()));
+                    mesh
+                });
+                let matrix = matrix(&(copy.transform * part.transform));
+                bounds = bounds.union(mesh.bounds().transformed(&matrix));
+                instances.push(Instance {
+                    mesh,
+                    matrix,
+                    color: project.color(object.filament_of(part)),
+                    opacity: 1.0,
+                    selected: false,
+                    overhang_angle: None,
+                });
+            }
+        }
+        (Scene { instances, ..Scene::empty(plain(0)) }, bounds)
+    }
+}
+
+impl Photographer for Studio {
+    fn shoot(&self, project: &Project, plate: PlateId, view: View, sizes: &[[u32; 2]]) -> Vec<RgbaImage> {
+        let (mut scene, bounds) = self.scene(project, plate);
+        if bounds.is_empty() {
+            return Vec::new();
+        }
+        let mut shoot = |size: [u32; 2]| {
+            let mut camera = Camera::default();
+            camera.look(view);
+            camera.fit(&bounds, size[0] as f32 / size[1] as f32);
+            let mut on = |shade: u8| {
+                scene.backdrop = plain(shade);
+                let (device, queue) = (&self.render.device, &self.render.queue);
+                self.renderer.snapshot(device, queue, &scene, &camera, UVec2::from(size))
+            };
+            // What black and white backgrounds do not agree on is transparent.
+            let (black, white) = (on(0)?, on(255)?);
+            let pixels = black.rgba.as_chunks::<4>().0.iter().zip(white.rgba.as_chunks::<4>().0);
+            let rgba = pixels.flat_map(|(black, white)| {
+                let through = (0..3).map(|i| white[i].saturating_sub(black[i])).max().unwrap_or(0);
+                let alpha = 255 - through;
+                let full = |c: u8| (u32::from(c) * 255 / u32::from(alpha.max(1))).min(255) as u8;
+                [full(black[0]), full(black[1]), full(black[2]), alpha]
+            });
+            RgbaImage::from_raw(size[0], size[1], rgba.collect())
+        };
+        sizes.iter().filter_map(|size| shoot(*size)).collect()
+    }
+}
+
+fn plain(shade: u8) -> Backdrop {
+    let c = [shade; 3];
+    Backdrop { top: c, bottom: c, bed: c, grid: c, accent: c }
+}

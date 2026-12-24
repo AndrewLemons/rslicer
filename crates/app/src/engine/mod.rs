@@ -1,21 +1,28 @@
 //! Everything the interface needs from a slicing engine.
 //!
-//! [`EngineApi`] is the only door between the application and the engine. Its methods take immutable snapshots, never touch
-//! the interface, and report through [`JobCtx`], so the caller runs the slow ones on workers. [`mock`] implements it with
-//! generated toolpaths until the real engine takes over.
+//! [`Engine`] is the only door between the application and the crates that slice and read files. Its methods take immutable
+//! snapshots, never touch the interface, and report through [`JobCtx`], so the caller runs the slow ones on workers.
 
-pub mod mock;
+mod calibration;
+mod check;
+mod gcode;
+pub mod open;
 pub mod place;
+mod slice;
+mod toolpath;
 
-use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
 use rslicer_config::{DynamicConfig, Layers, Lookup, OptionId};
+use rslicer_engine::{Keep, Session};
 use rslicer_mesh::{Mesh, Monitor, shapes};
 use rslicer_model::{BuildVolume, Object, ObjectId, PlateId};
 use rslicer_render::Toolpath;
 
+pub use self::calibration::Calibrated;
+pub use self::gcode::{Gcode, LayerText};
+pub use self::open::{Opened, View};
 pub use crate::jobs::{Cancelled, JobCtx};
 use crate::state::catalogue;
 use crate::state::project::Project;
@@ -38,28 +45,50 @@ fn name(path: &Path) -> String {
     path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned()
 }
 
-pub trait EngineApi: Send + Sync {
-    /// Shown permanently in the interface, for engines whose output must not be printed.
-    fn notice(&self) -> Option<&'static str> {
-        None
+/// Extension of project files, without the dot.
+pub const PROJECT: &str = "3mf";
+
+/// Slices plates one after the other and keeps the results of the last one, so that slicing after a change only redoes what
+/// the change affects.
+pub struct Engine {
+    session: Mutex<Session>,
+}
+
+impl Default for Engine {
+    fn default() -> Self {
+        Self { session: Mutex::new(Session::new(Keep::Latest)) }
+    }
+}
+
+impl Engine {
+    /// Reads a file. `only_models` leaves out plates and settings of projects.
+    pub fn open(&self, path: &Path, only_models: bool, ctx: &JobCtx) -> Result<Opened, EngineError> {
+        open::open(path, only_models, ctx)
     }
 
-    /// File extensions [`EngineApi::import`] reads, lower case.
-    fn import_extensions(&self) -> &'static [&'static str];
-    /// Reads models, as objects without copies.
-    fn import(&self, path: &Path, ctx: &JobCtx) -> Result<Vec<Object>, EngineError>;
+    pub fn save(&self, project: &Project, path: &Path, ctx: &JobCtx) -> Result<(), EngineError> {
+        open::save(project, path, ctx)
+    }
 
-    /// Extension of project files, without the dot.
-    fn project_extension(&self) -> &'static str;
-    fn load_project(&self, path: &Path, ctx: &JobCtx) -> Result<Project, EngineError>;
-    fn save_project(&self, project: &Project, path: &Path, ctx: &JobCtx) -> Result<(), EngineError>;
+    /// What stands in the way of a good print. Takes milliseconds, so that it can follow every change.
+    pub fn check(&self, job: &SliceRequest) -> Vec<Problem> {
+        check::check(job)
+    }
 
-    /// What stands in the way of a good print. Called on a worker after every change, so it must take milliseconds.
-    fn check(&self, job: &SliceRequest) -> Vec<Problem>;
-    fn slice(&self, job: &SliceRequest, ctx: &JobCtx) -> Result<Sliced, EngineError>;
+    pub fn slice(&self, job: &SliceRequest, ctx: &JobCtx) -> Result<Sliced, EngineError> {
+        slice::slice(&self.session, job, ctx)
+    }
 
-    /// Objects of a calibration print, with the settings they need.
-    fn calibration(&self, kind: Calibration, job: &SliceRequest) -> Result<Vec<Object>, EngineError>;
+    pub fn calibration(&self, kind: Calibration, job: &SliceRequest) -> Calibrated {
+        calibration::plate(kind, job)
+    }
+
+    /// Frees what is kept for slicing again. Does nothing while a plate is being sliced.
+    pub fn forget(&self) {
+        if let Ok(session) = self.session.try_lock() {
+            session.clear();
+        }
+    }
 }
 
 /// One plate of one version of the project.
@@ -152,27 +181,20 @@ pub enum Calibration {
     Temperature,
     FlowRate,
     PressureAdvance,
-    Retraction,
     MaxFlow,
     Tolerance,
 }
 
 impl Calibration {
-    pub const ALL: [Calibration; 6] = [
-        Self::Temperature,
-        Self::FlowRate,
-        Self::PressureAdvance,
-        Self::Retraction,
-        Self::MaxFlow,
-        Self::Tolerance,
-    ];
+    pub const ALL: [Calibration; 5] =
+        [Self::Temperature, Self::FlowRate, Self::PressureAdvance, Self::MaxFlow, Self::Tolerance];
 
     pub fn label(self) -> &'static str {
         match self {
             Self::Temperature => "Temperature",
             Self::FlowRate => "Flow rate",
             Self::PressureAdvance => "Pressure advance",
-            Self::Retraction => "Retraction",
+
             Self::MaxFlow => "Maximum flow",
             Self::Tolerance => "Tolerance",
         }
@@ -222,7 +244,7 @@ impl Fix {
 /// The result of slicing one plate.
 pub struct Sliced {
     pub toolpath: Arc<Toolpath>,
-    pub gcode: Arc<dyn Gcode>,
+    pub gcode: Arc<Gcode>,
     /// Including heating and preparation.
     pub seconds: f32,
     /// One entry per filament slot in use.
@@ -236,21 +258,110 @@ pub struct FilamentUse {
     pub grams: f32,
     pub meters: f32,
     pub cost: f32,
+    /// Part of `grams` that does not end up in the objects: prime tower and flushing.
+    pub wasted_grams: f32,
 }
 
-/// G-code that is written on demand, so that the text of a large print never sits in memory for the preview's sake.
-pub trait Gcode: Send + Sync {
-    fn line_count(&self) -> usize;
-    /// The line that performs a move of the toolpath.
-    fn line_of_move(&self, index: usize) -> usize;
-    fn lines(&self, range: std::ops::Range<usize>) -> Vec<String>;
-    fn write(&self, out: &mut dyn Write, ctx: &JobCtx) -> Result<(), GcodeError>;
-}
+#[cfg(test)]
+pub(crate) mod tests {
+    use rslicer_config::Value;
 
-#[derive(Debug, thiserror::Error)]
-pub enum GcodeError {
-    #[error(transparent)]
-    Cancelled(#[from] Cancelled),
-    #[error(transparent)]
-    Io(#[from] std::io::Error),
+    use super::*;
+    use crate::state::project::tests::{add_cube, project};
+
+    pub(crate) fn job(project: Project) -> SliceRequest {
+        SliceRequest {
+            plate: project.document.plates[0].id,
+            config: Arc::new(project.presets.full_config()),
+            volume: Arc::new(BuildVolume::of(&project.presets.printer)),
+            project: Arc::new(project),
+        }
+    }
+
+    #[test]
+    fn settings_of_objects_win() {
+        let mut p = project();
+        let id = OptionId::from_key("wall_loops").unwrap();
+        let object = p.document.objects[0].id;
+        p.document.object_mut(object).unwrap().settings.set_value(id, Value::Int(7)).unwrap();
+        let job = job(p);
+        assert_eq!(job.number(Some(&job.project.document.objects[0]), "wall_loops"), 7.0);
+        assert_eq!(job.number(None, "wall_loops"), 2.0);
+        assert_eq!(job.number(None, "nozzle_diameter"), 0.4);
+    }
+
+    #[test]
+    fn slices_and_shows_the_commands_behind_each_move() {
+        let engine = Engine::default();
+        let sliced = engine.slice(&job(project()), &JobCtx::detached()).unwrap();
+        let path = &sliced.toolpath;
+        assert_eq!(path.layers().len(), 100);
+        assert!((path.bounds().max.z - 20.0).abs() < 0.01, "{:?}", path.bounds());
+        assert!(sliced.seconds > 300.0 && sliced.filaments[0].grams > 1.0);
+        let text = sliced.gcode.layer(50);
+        let moves = path.layer_moves(50);
+        let mut extrusions = 0;
+        for i in 0..moves.len() {
+            let (m, _) = path.get(moves.start + i).unwrap();
+            if m.kind == rslicer_render::Kind::Extrude {
+                let line = text.line(text.line_of_move(i));
+                assert!(line.starts_with('G') && line.contains('E'), "{line}");
+                extrusions += 1;
+            }
+        }
+        assert!(extrusions > 20);
+    }
+
+    #[test]
+    fn files_come_back_as_they_were() {
+        let folder = tempfile::tempdir().unwrap();
+        let ctx = JobCtx::detached();
+        let engine = Engine::default();
+        let mut p = project();
+        add_cube(&mut p.document, "Second", glam::DVec3::new(50.0, 60.0, 0.0));
+        let path = folder.path().join("two.3mf");
+        engine.save(&p, &path, &ctx).unwrap();
+        let Opened::Project(read) = engine.open(&path, false, &ctx).unwrap() else { panic!("a project") };
+        assert_eq!(read.document.objects.len(), 2);
+        assert_eq!(read.document.instances().count(), 2);
+        let Opened::Models(models) = engine.open(&path, true, &ctx).unwrap() else { panic!("models") };
+        assert_eq!(models.len(), 2);
+
+        let sliced = engine.slice(&job(p), &ctx).unwrap();
+        let file = sliced.gcode.save("", &folder.path().join("two.gcode"), &ctx).unwrap();
+        let Opened::Gcode(view) = engine.open(&file, false, &ctx).unwrap() else { panic!("G-code") };
+        assert_eq!(view.sliced.toolpath.layers().len(), sliced.toolpath.layers().len());
+        assert!((view.sliced.seconds / sliced.seconds - 1.0).abs() < 0.02);
+        assert_eq!(view.colors.len(), 1);
+        assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 2, "no leftovers");
+    }
+
+    #[test]
+    fn calibrations_can_be_sliced() {
+        for kind in Calibration::ALL {
+            let mut p = project();
+            let engine = Engine::default();
+            let made = engine.calibration(kind, &job(p.clone()));
+            let plate = p.document.plates[0].id;
+            p.document.objects = Default::default();
+            // One is enough here; the application arranges them.
+            let mut object = made.objects.into_iter().next().unwrap();
+            let at = glam::DAffine3::from_translation(glam::DVec3::new(128.0, 128.0, 0.0));
+            object.instances.push(rslicer_model::Instance::new(plate, at));
+            p.document.insert(object);
+            let on = p.document.plates.get_mut(plate).unwrap();
+            on.settings = made.settings;
+            on.custom_gcode.items = made.events;
+            let count = on.custom_gcode.items.len();
+            let job = job(p);
+            let errors: Vec<_> =
+                engine.check(&job).into_iter().filter(|p| p.severity == Severity::Error).collect();
+            assert_eq!(errors, [], "{kind:?}");
+            let sliced = engine.slice(&job, &JobCtx::detached()).unwrap();
+            let print = sliced.gcode.print().unwrap();
+            let marks = print.layers.iter().flat_map(|l| &l.ops);
+            let custom = rslicer_gcode::Cmd::Mark(rslicer_gcode::Mark::CustomGcode);
+            assert_eq!(marks.filter(|op| op.cmd() == custom).count(), count, "{kind:?}");
+        }
+    }
 }

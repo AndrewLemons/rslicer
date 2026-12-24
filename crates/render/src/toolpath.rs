@@ -327,7 +327,8 @@ pub struct Toolpath {
     count: usize,
     bounds: Aabb,
     usage: [Usage; Feature::ALL.len()],
-    travel_seconds: f32,
+    /// What takes time besides extruding, by [`Kind`].
+    kind_seconds: [f32; Kind::ALL.len()],
 }
 
 /// Collects moves in print order.
@@ -357,7 +358,7 @@ impl ToolpathBuilder {
             count: 0,
             bounds: Aabb::EMPTY,
             usage: Default::default(),
-            travel_seconds: 0.0,
+            kind_seconds: Default::default(),
         };
         let mut pending = Vec::with_capacity(CHUNK + 1);
         pending.push(start);
@@ -387,13 +388,24 @@ impl ToolpathBuilder {
         }
     }
 
+    /// Adds a move that takes as long as its speed says.
     pub fn push(&mut self, m: Move) {
+        let length = self.position().distance(m.to);
+        self.push_timed(m, if m.speed > 0.0 { length / m.speed } else { 0.0 });
+    }
+
+    /// Where the last move ended.
+    fn position(&self) -> Vec3 {
+        *self.pending.last().expect("a chunk always has a start point")
+    }
+
+    /// Adds a move whose time is known from a better estimate.
+    pub fn push_timed(&mut self, m: Move, seconds: f32) {
         if self.done.layers.is_empty() {
             self.begin_layer(m.to.z, m.height);
         }
-        let from = *self.pending.last().expect("a chunk always has a start point");
+        let from = self.position();
         let length = from.distance(m.to);
-        let seconds = if m.speed > 0.0 { length / m.speed } else { 0.0 };
         if let Some(layer) = self.done.layers.last_mut() {
             layer.seconds += seconds;
         }
@@ -407,7 +419,7 @@ impl ToolpathBuilder {
                 self.done.bounds = self.done.bounds.union(Aabb::new(p - half - foot, p + half));
             }
         } else {
-            self.done.travel_seconds += seconds;
+            self.done.kind_seconds[m.kind as usize] += seconds;
         }
         self.pending.push(m.to);
         self.flags.push(m.feature as u16 | (m.kind as u16) << 5 | (self.state.tool as u16 & 63) << 9);
@@ -485,8 +497,9 @@ impl Toolpath {
         self.usage[feature as usize]
     }
 
-    pub fn travel_seconds(&self) -> f32 {
-        self.travel_seconds
+    /// Of moves and events other than extrusions.
+    pub fn kind_seconds(&self, kind: Kind) -> f32 {
+        self.kind_seconds[kind as usize]
     }
 
     pub fn has_kind(&self, kind: Kind) -> bool {
