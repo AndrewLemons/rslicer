@@ -4,10 +4,12 @@
 use std::path::PathBuf;
 use std::time::Instant;
 
+use rslicer_gcode::emit::{Document, Emitter};
 use rslicer_gcode::stages::{Cooling, FanLead, Pipeline, Stage};
 use rslicer_gcode::{
     Cmd, Counter, EstimateConfig, Estimator, Feature, GcodeFile, Layer, MoveKind, Section, find_conflict,
 };
+use rslicer_geometry::Point;
 
 /// The reference G-code of each case.
 fn cases() -> Vec<(String, PathBuf)> {
@@ -221,4 +223,91 @@ fn filament_matches() {
         }
     }
     assert!(failures.is_empty(), "{failures:?}");
+}
+
+/// Moves that differ in where they lead, how much they extrude, how fast, with what or as part of what.
+fn changed_moves(a: &[Layer], b: &[Layer]) -> usize {
+    let moves = |layers: &[Layer]| {
+        let mut moves = vec![];
+        for layer in layers {
+            layer.walk(|state, cmd| {
+                let (to, dz, e) = match cmd {
+                    Cmd::Move { to, dz, e, .. } => (to, dz, e),
+                    Cmd::Filament { e } => (state.pos, 0, e),
+                    _ => return,
+                };
+                let feature = if e > 0.0 { state.line.feature } else { Feature::Unknown };
+                let center = state.arc_to(to).map(|arc| arc.center);
+                moves.push(((to, state.z + dz, e), center, state.feedrate, state.tool, feature));
+            });
+        }
+        moves
+    };
+    let (a, b) = (moves(a), moves(b));
+    let near = |a: Point, b: Point| (a.x - b.x).abs() <= 1 && (a.y - b.y).abs() <= 1;
+    let changed = a.iter().zip(&b).filter(|(a, b)| {
+        let ((to, z, e), center, ..) = a;
+        !(near(*to, b.0.0)
+            && (z - b.0.1).abs() <= 1
+            && (e - b.0.2).abs() < 1.1e-5
+            && center.is_some() == b.1.is_some()
+            && center.zip(b.1).is_none_or(|(a, b)| near(a, b))
+            && (a.2, a.3, a.4) == (b.2, b.3, b.4))
+    });
+    changed.count() + a.len().abs_diff(b.len())
+}
+
+#[test]
+#[ignore = "needs the reference cache"]
+fn files_survive() {
+    let dump = std::env::var_os("GCODE_DUMP").map(PathBuf::from);
+    let mut failures = vec![];
+    for (name, path) in cases() {
+        let original = std::fs::read_to_string(&path).expect("readable");
+        let file = GcodeFile::open(&path).expect("readable");
+        let config = file.probe.print_config();
+        let (times, estimate) = Estimator::run(EstimateConfig::new(&config, false), &file.layers);
+        let mut counter = Counter::new(&config);
+        file.layers.iter().zip(&times).for_each(|(layer, times)| counter.add(layer, times));
+        let statistics = counter.finish();
+        let started = Instant::now();
+        let emitter = Emitter::new(Document {
+            config: &config,
+            settings: file.probe.config.as_ref(),
+            layers: &file.layers,
+            times: &times,
+            estimate: &estimate,
+            statistics: &statistics,
+            objects: &file.objects,
+            thumbnails: "",
+            widths: &[],
+            file_start: "",
+            generator: "OrcaSlicer 2.5.4",
+            created: "2026-12-23 at 23:05:01",
+            first_layer_temperatures: [0, 0],
+        });
+        let mut out = Vec::with_capacity(original.len());
+        emitter.write(&mut out).expect("memory is writable");
+        let took = started.elapsed().as_secs_f64();
+        let text = String::from_utf8(out).expect("text");
+        if let Some(dir) = &dump {
+            std::fs::write(dir.join(format!("{name}.gcode")), &text).expect("writable");
+        }
+
+        let again = GcodeFile::from_text(&text);
+        let (_, time) = Estimator::run(EstimateConfig::new(&config, false), &again.layers);
+        let drift = (time.normal.time / estimate.normal.time - 1.0) * 100.0;
+        let different = changed_moves(&file.layers, &again.layers);
+        let moves: usize = file.layers.iter().map(Layer::moves).sum();
+        println!(
+            "{name:28} moves {moves:8} different {different:6}  time {drift:+.3}%  size {:+.2}%  {:5.1} ms  {:5.1} M moves/s",
+            (text.len() as f64 / original.len() as f64 - 1.0) * 100.0,
+            took * 1e3,
+            moves as f64 / took * 1e-6,
+        );
+        if drift.abs() > 0.1 || different * 10_000 > moves {
+            failures.push(name);
+        }
+    }
+    assert!(failures.is_empty(), "changed: {failures:?}");
 }

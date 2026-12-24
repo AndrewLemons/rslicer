@@ -320,6 +320,7 @@ impl<R: BufRead> GcodeReader<R> {
             let line = Line { width, height, ..self.line };
             self.line.width = width;
             self.layer.ops.insert(at, Cmd::Line(line).into());
+            self.interpreter.set_line(line);
         }
     }
 
@@ -347,6 +348,7 @@ impl<R: BufRead> GcodeReader<R> {
         if std::mem::take(&mut self.line_changed) {
             self.raw = None;
             self.layer.push(Cmd::Line(self.line));
+            self.interpreter.set_line(self.line);
         }
     }
 

@@ -4,8 +4,13 @@
 //! [`MachineVariables`]. Those that run on an occasion get one more struct about it, an [`Event`]. [`Templates`] puts
 //! all of them together. Fields have the names of the variables, unless they say otherwise.
 
-use rslicer_config::{Env, Session, Template, TemplateCache, TemplateError, Value, Variables, Vars};
+use rslicer_config::{
+    Env, PrintConfig, Session, Template, TemplateCache, TemplateError, Value, Variables, Vars,
+};
 use rslicer_geometry::glam::DVec2;
+
+use crate::emit::short_duration;
+use crate::{Estimate, FilamentUse, Statistics};
 
 /// A value that becomes one or more variables.
 trait Assign {
@@ -581,6 +586,7 @@ fn set_deferred(variables: &mut Variables) {
 /// Fills in `filename_format`, for which all statistics are known.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct FileStatistics {
+    pub seconds: f64,
     pub print_time: String,
     pub silent_print_time: String,
     /// m
@@ -595,6 +601,44 @@ pub struct FileStatistics {
 }
 
 impl FileStatistics {
+    // Orca: Print.hpp::PrintStatistics, GCode.cpp::DoExport::update_print_estimated_stats
+    pub fn new(estimate: &Estimate, statistics: &Statistics, config: &PrintConfig) -> Self {
+        let sum = |f: &dyn Fn(&FilamentUse) -> f64| statistics.filaments.iter().map(f).sum::<f64>();
+        let (weight, cost) = statistics.weight_and_cost();
+        Self {
+            seconds: estimate.normal.time,
+            print_time: short_duration(estimate.normal.time),
+            silent_print_time: estimate.silent.map_or_else(|| "N/A".into(), |t| short_duration(t.time)),
+            used_filament: sum(&|f| f.length(f.total())) * 1e-3,
+            extruded_volume: sum(&|f| f.total()),
+            total_weight: weight,
+            total_cost: cost + config.output.time_cost * estimate.normal.time / 3600.0,
+            total_wipe_tower_cost: sum(&|f| f.cost(f.tower)),
+            total_wipe_tower_filament: sum(&|f| f.weight(f.tower)),
+        }
+    }
+
+    /// What the tags of [`DEFERRED`] stand for.
+    // Orca: GCodeProcessor.cpp::GCodeProcessor::run_post_process
+    pub(crate) fn tags(&self) -> Vec<(&'static str, String)> {
+        let whole = self.seconds as u64;
+        let number = |v: f64| rslicer_compat::fixed(v, 2).to_string();
+        vec![
+            ("@PRINT_TIME_TOTAL_SEC@", number(self.seconds)),
+            ("@PRINT_TIME_DAY@", (whole / 86400).to_string()),
+            ("@PRINT_TIME_HOUR@", (whole / 3600 % 24).to_string()),
+            ("@PRINT_TIME_MINUTE@", (whole / 60 % 60).to_string()),
+            ("@PRINT_TIME_SEC@", (whole % 60).to_string()),
+            ("@USED_FILAMENT_LENGTH@", number(self.used_filament)),
+            ("@NORMAL_PRINT_TIME@", self.print_time.clone()),
+            ("@SILENT_PRINT_TIME@", self.silent_print_time.clone()),
+            ("@TOTAL_WEIGHT@", number(self.total_weight)),
+            ("@TOTAL_COST@", number(self.total_cost)),
+            ("@TOTAL_WIPE_TOWER_COST@", number(self.total_wipe_tower_cost)),
+            ("@TOTAL_WIPE_TOWER_FILAMENT@", number(self.total_wipe_tower_filament)),
+        ]
+    }
+
     // Orca: Print.cpp::PrintStatistics::config
     fn set(&self, to: &mut Variables) {
         self.print_time.assign(&["print_time", "normal_print_time"], to);

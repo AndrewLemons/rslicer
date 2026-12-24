@@ -85,6 +85,7 @@
 
 mod conflict;
 mod elegoo;
+pub mod emit;
 mod estimate;
 mod feature;
 mod interpreter;
@@ -94,6 +95,7 @@ mod reader;
 pub mod stages;
 mod statistics;
 mod stream;
+mod thumbnails;
 pub mod variables;
 mod words;
 
@@ -107,3 +109,4 @@ pub use statistics::{Counter, FilamentUse, LayerUse, Statistics, Usage, Warning}
 pub use stream::{
     Cmd, Fan, Heater, Layer, Limit, Line, LineFlags, Mark, MoveKind, Op, Section, Span, State, Step,
 };
+pub use thumbnails::write_thumbnails;

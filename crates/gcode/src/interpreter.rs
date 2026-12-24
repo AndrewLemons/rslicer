@@ -11,7 +11,7 @@ use rslicer_geometry::{MM_PER_UNIT, Point, mm_to_units};
 use crate::elegoo;
 use crate::stream::MAX_EFFECTS;
 use crate::words::{Words, klipper_param};
-use crate::{Cmd, Fan, Heater, Layer, Limit, Mark, MoveKind, Op, State};
+use crate::{Cmd, Fan, Heater, Layer, Limit, Line, Mark, MoveKind, Op, State};
 
 /// Time that bed leveling is assumed to take, in seconds.
 const BED_LEVELING_TIME: f32 = 260.0;
@@ -145,6 +145,10 @@ impl Interpreter {
 
     pub fn state(&self) -> &State {
         &self.state
+    }
+
+    pub(crate) fn set_line(&mut self, line: Line) {
+        self.state.line = line;
     }
 
     /// Continues from `state`. Call this when the stream was extended by other means.
