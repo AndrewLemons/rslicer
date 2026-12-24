@@ -4416,6 +4416,7 @@ dependencies = [
  "rslicer-config",
  "rslicer-gcode",
  "rslicer-geometry",
+ "rslicer-mesh",
  "rslicer-print",
  "serde_json",
  "thiserror 2.0.24",
