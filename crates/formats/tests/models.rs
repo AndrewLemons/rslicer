@@ -902,7 +902,8 @@ fn names_are_cut() {
     for list in ["nodes", "meshes"] {
         json[list].as_array_mut().unwrap().iter_mut().for_each(|item| item["name"] = long.as_str().into());
     }
-    let amf = amf("", &format!("<metadata type=\"name\">{long}</metadata>"));
+    let name = format!("<metadata type=\"name\">{long}</metadata>");
+    let amf = amf("", &name).replace("<volume>", &format!("<volume>{name}"));
     let scenes = [
         load(&glb(&json, &data), Format::Gltf).unwrap(),
         load(amf.as_bytes(), Format::Amf).unwrap(),
@@ -924,5 +925,14 @@ fn names_are_cut() {
                 object.parts[0].name.len()
             );
         }
+    }
+    json["materials"][0]["name"] = long.as_str().into();
+    let folder = Folder::new("names");
+    folder.write("a.mtl", format!("newmtl {long}\nKd 1 0 0\n"));
+    let text = format!(
+        "mtllib a.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nv 0 0 1\nusemtl {long}\nf 1 3 2\nf 1 2 4\nf 2 3 4\nf 3 1 4\n"
+    );
+    for scene in [load(&glb(&json, &data), Format::Gltf).unwrap(), open(&folder.write("a.obj", text))] {
+        assert_eq!(scene.surfaces[0].looks.materials[0].name.len(), MAX_NAME);
     }
 }

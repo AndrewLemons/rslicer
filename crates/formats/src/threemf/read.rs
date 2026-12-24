@@ -162,6 +162,18 @@ impl Package {
         self.archive.stream(&format!("Metadata/plate_{plate}.gcode"))
     }
 
+    /// The plates whose G-code is in the file.
+    pub fn gcode_plates(&self) -> Vec<usize> {
+        let number = |name: &str| {
+            let name = name.to_ascii_lowercase();
+            name.strip_prefix("metadata/plate_")?.strip_suffix(".gcode")?.parse().ok()
+        };
+        let mut plates: Vec<usize> = self.archive.names().filter_map(number).collect();
+        plates.sort_unstable();
+        plates.dedup();
+        plates
+    }
+
     /// What is known about the G-code in the file.
     pub fn sliced(&self) -> Result<Vec<SliceInfo>> {
         let Some(data) = self.archive.read_text(super::SLICE_INFO)? else { return Ok(Vec::new()) };

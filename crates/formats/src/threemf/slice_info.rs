@@ -341,3 +341,21 @@ fn write_plate(out: &mut String, plate: &SliceInfo) {
         out.push_str("    </layer_filament_lists>\n");
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_are_cut() {
+        let long = "x".repeat(5000);
+        let text = format!(
+            "<config><plate><metadata key=\"index\" value=\"1\"/><metadata key=\"printer_model_id\" value=\"{long}\"/>\
+             <object identify_id=\"1\" name=\"{long}\"/><filament id=\"1\" type=\"{long}\"/></plate></config>"
+        );
+        let [plate] = &read(text.as_bytes()).unwrap()[..] else { panic!("there is one plate") };
+        for name in [&plate.printer_model, &plate.objects[0].name, &plate.filaments[0].kind] {
+            assert_eq!(name.len(), rslicer_config::names::MAX_NAME);
+        }
+    }
+}
