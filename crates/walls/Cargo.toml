@@ -17,3 +17,6 @@ rslicer-config.workspace = true
 rslicer-print.workspace = true
 rayon.workspace = true
 tracing.workspace = true
+
+[dev-dependencies]
+anyhow.workspace = true
