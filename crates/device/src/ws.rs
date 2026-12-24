@@ -1,0 +1,128 @@
+//! WebSocket client with bounded messages and time limits on every step.
+
+use std::time::Duration;
+
+use futures_util::{SinkExt, StreamExt};
+use tokio::time::timeout;
+use tokio_tungstenite::WebSocketStream;
+use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+use tokio_tungstenite::tungstenite::http::{HeaderName, HeaderValue};
+use tokio_tungstenite::tungstenite::protocol::WebSocketConfig;
+use tokio_tungstenite::tungstenite::{Error as WsError, Message};
+use url::Url;
+
+use crate::error::{Error, Result};
+use crate::net::Stream;
+use crate::secret::Secret;
+use crate::tls::Tls;
+
+const MAX_MESSAGE: usize = 4 << 20;
+const CLOSE_TIMEOUT: Duration = Duration::from_secs(1);
+
+pub(crate) struct Socket {
+    inner: WebSocketStream<Box<dyn Stream>>,
+    host: String,
+}
+
+pub(crate) enum Incoming {
+    Text(String),
+    /// A ping, a pong or data this client does not use. It still proves that the peer is alive.
+    Other,
+    Closed,
+}
+
+impl Socket {
+    /// `url` may start with `http`, `https`, `ws` or `wss`.
+    pub async fn connect(
+        url: &str,
+        header: Option<(&'static str, &Secret)>,
+        tls: &Tls,
+        limit: Duration,
+    ) -> Result<Self> {
+        let invalid =
+            |error: String| Error::InvalidConfig(format!("the printer's address is not valid: {error}"));
+        let mut url = Url::parse(url).map_err(|error| invalid(error.to_string()))?;
+        let secure = matches!(url.scheme(), "https" | "wss");
+        let _ = url.set_scheme(if secure { "wss" } else { "ws" });
+        let host = url.host_str().unwrap_or_default().trim_matches(['[', ']']).to_owned();
+        let port = url.port_or_known_default().unwrap_or(80);
+        let mut request = url.as_str().into_client_request().map_err(|error| invalid(error.to_string()))?;
+        request.headers_mut().insert("user-agent", HeaderValue::from_static(crate::USER_AGENT));
+        if let Some((name, secret)) = header.filter(|(_, secret)| !secret.is_empty()) {
+            let mut value = HeaderValue::from_str(secret.expose()).map_err(|_| {
+                Error::InvalidConfig("the key contains characters that are not allowed".into())
+            })?;
+            value.set_sensitive(true);
+            request.headers_mut().insert(HeaderName::from_static(name), value);
+        }
+        let opening = async {
+            let stream = crate::net::connect(&host, port).await?;
+            let stream: Box<dyn Stream> =
+                if secure { Box::new(tls.connect(&host, stream).await?) } else { Box::new(stream) };
+            let config = WebSocketConfig::default()
+                .read_buffer_size(16 << 10)
+                .write_buffer_size(0)
+                .max_message_size(Some(MAX_MESSAGE))
+                .max_frame_size(Some(MAX_MESSAGE));
+            let opened = tokio_tungstenite::client_async_with_config(request, stream, Some(config)).await;
+            let (inner, _) = opened.map_err(|error| classify(&host, error))?;
+            Ok(Self { inner, host: host.clone() })
+        };
+        timeout(limit, opening).await.map_err(|_| Error::Timeout(limit))?
+    }
+
+    /// Always a text frame: some firmware ignores binary ones.
+    pub async fn send(&mut self, text: impl Into<String>) -> Result<()> {
+        self.write(Message::text(text.into())).await
+    }
+
+    pub async fn ping(&mut self) -> Result<()> {
+        self.write(Message::Ping(Default::default())).await
+    }
+
+    async fn write(&mut self, message: Message) -> Result<()> {
+        let limit = crate::net::CONNECT_TIMEOUT;
+        let sent = timeout(limit, self.inner.send(message)).await.map_err(|_| Error::Timeout(limit))?;
+        sent.map_err(|error| classify(&self.host, error))
+    }
+
+    pub async fn next(&mut self) -> Result<Incoming> {
+        match self.inner.next().await {
+            None | Some(Ok(Message::Close(_))) => Ok(Incoming::Closed),
+            Some(Ok(Message::Text(text))) => Ok(Incoming::Text(text.as_str().to_owned())),
+            Some(Ok(_)) => Ok(Incoming::Other),
+            Some(Err(WsError::ConnectionClosed | WsError::AlreadyClosed)) => Ok(Incoming::Closed),
+            Some(Err(error)) => Err(classify(&self.host, error)),
+        }
+    }
+
+    /// The next text message, or `None` when the peer closed the connection.
+    pub async fn text(&mut self) -> Result<Option<String>> {
+        loop {
+            match self.next().await? {
+                Incoming::Text(text) => return Ok(Some(text)),
+                Incoming::Other => {}
+                Incoming::Closed => return Ok(None),
+            }
+        }
+    }
+
+    /// Printers often drop the connection instead of answering, so the outcome does not matter.
+    pub async fn close(mut self) {
+        let _ = timeout(CLOSE_TIMEOUT, self.inner.close(None)).await;
+    }
+}
+
+fn classify(host: &str, error: WsError) -> Error {
+    match error {
+        WsError::Io(error) => Error::network(host, error),
+        WsError::Http(response) => match response.status().as_u16() {
+            status @ (401 | 403) => {
+                Error::Unauthorized(format!("the connection was refused with HTTP {status}"))
+            }
+            status => Error::Http { status, message: "the connection was not accepted".into() },
+        },
+        WsError::Capacity(_) => Error::TooLarge { limit: MAX_MESSAGE },
+        error => Error::Disconnected(error.to_string()),
+    }
+}
