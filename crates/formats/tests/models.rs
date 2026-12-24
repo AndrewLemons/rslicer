@@ -862,3 +862,14 @@ fn mangled_files_do_no_harm() {
         );
     }
 }
+
+#[test]
+fn step_files_become_parts_of_one_object() {
+    let data = include_bytes!("../../step/tests/data/utf8_part_names.step");
+    let options = Options { step: Some(rslicer_formats::read_step), ..Options::default() };
+    let scene = read_scene(data, Format::Step, "case.step", None, options).unwrap();
+    let names: Vec<_> = scene.objects[0].parts.iter().map(|part| part.name.as_str()).collect();
+    assert_eq!((scene.objects.len(), names), (1, vec!["pièce", "Gehäuse", "bracket"]));
+    let error = read_scene(&data[..200], Format::Step, "case.step", None, options).unwrap_err();
+    assert!(matches!(error, FormatError::Empty), "{error}");
+}

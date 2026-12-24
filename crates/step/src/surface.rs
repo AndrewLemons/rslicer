@@ -347,7 +347,7 @@ impl Surface {
                 };
                 let domain = curve.domain().filter(|_| curve.period().is_none());
                 let q = flat(p);
-                let (u, _) = self.search(q, near.map(|n| n.x), eval, domain, &flat, |uv| uv.x)?;
+                let (u, _) = self.search(q, near.map(|n| n.x), eval, domain, flat, |uv| uv.x)?;
                 DVec2::new(u, (p - curve.eval(u).0).dot(axis) / direction.length())
             }
             Shape::Revolution { curve, frame, domain } => {
@@ -364,8 +364,7 @@ impl Surface {
                     (flat(p), DVec3::new((q.x * d.x + q.y * d.y) / out, d.z, 0.0))
                 };
                 let domain = (self.periods[1].is_none() && curve.domain().is_some()).then_some(*domain);
-                let (v, _) =
-                    self.search(flat(p), near.map(|n| n.y), eval, domain, &flat, |uv| uv.y)?;
+                let (v, _) = self.search(flat(p), near.map(|n| n.y), eval, domain, flat, |uv| uv.y)?;
                 let (from, to) = (frame.local(curve.eval(v).0), frame.local(p));
                 DVec2::new(to.y.atan2(to.x) - from.y.atan2(from.x), v)
             }

@@ -15,6 +15,7 @@ rslicer-mesh.workspace = true
 rslicer-config.workspace = true
 rslicer-model.workspace = true
 rslicer-emboss.workspace = true
+rslicer-step.workspace = true
 crc32fast = "1.5"
 draco-core = { version = "2.7", default-features = false, features = [
     "decoder",

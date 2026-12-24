@@ -4381,6 +4381,7 @@ dependencies = [
  "rslicer-geometry",
  "rslicer-mesh",
  "rslicer-model",
+ "rslicer-step",
  "rustc-hash 2.1.5",
  "serde",
  "serde_json",
