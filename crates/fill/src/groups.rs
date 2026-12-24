@@ -104,6 +104,12 @@ pub(crate) struct Group<'a> {
     pub without_overlap: MultiPolygon,
 }
 
+/// Makes areas next to each other one, so that lines cross the border, and leaves out what is taken.
+fn joined_without(areas: &MultiPolygon, taken: &MultiPolygon) -> MultiPolygon {
+    let joined = if areas.len() > 1 { areas.snug() } else { areas.clone() };
+    if taken.is_empty() { joined } else { joined.difference(&taken.snug()) }
+}
+
 /// Groups the surfaces of a layer. Nothing overlaps afterwards; bridges come first.
 // Orca: Fill.cpp::group_fills
 pub(crate) fn group<'a>(
@@ -148,13 +154,7 @@ pub(crate) fn group<'a>(
             all => all.iter().map(|&r| areas.without_overlap.region(r)).collect::<Vec<_>>().merged(),
         };
         let own = std::mem::take(&mut group.area);
-        group.area = if !taken.is_empty() {
-            own.difference(&taken.snug())
-        } else if own.len() > 1 {
-            own.snug()
-        } else {
-            own.clone()
-        };
+        group.area = joined_without(&own, &taken);
         if i < last {
             own.iter().for_each(|a| taken.push(a));
         }
@@ -377,5 +377,23 @@ fn can_smooth(pattern: InfillPattern, multiline: u32) -> bool {
         | P::CrossHatch => true,
         P::Grid | P::Triangles | P::TriHexagon | P::Cubic => multiline > 1,
         _ => false,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rslicer_geometry::{Point, Polygon, Rect};
+
+    use super::*;
+
+    #[test]
+    fn areas_side_by_side_become_one() {
+        let square = |x: i32| Polygon::from(Rect::new(Point::new(x, 0), Point::new(x + 1000, 1000)));
+        // Rounding left a gap of one unit.
+        let areas = square(0).union(&square(1001));
+        assert_eq!(areas.len(), 2);
+        for taken in [MultiPolygon::new(), square(5000).merged()] {
+            assert_eq!(joined_without(&areas, &taken).len(), 1);
+        }
     }
 }
