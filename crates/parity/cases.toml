@@ -1,0 +1,378 @@
+# The parity corpus, easiest first: climb it from the top. Format: src/corpus.rs.
+# Settings use Orca's option names and values, exactly as they appear in its preset files.
+
+[printer.voron] # Klipper, arcs off
+machine = "Voron/Voron 2.4 250 0.4 nozzle"
+process = "Voron/0.20mm Standard @Voron"
+filament = "OrcaFilamentLibrary/Generic PLA @System"
+
+[printer.x1c] # Marlin-like, arcs on, Bambu G-code dialect, prime tower "type 1"
+machine = "BBL/Bambu Lab X1 Carbon 0.4 nozzle"
+process = "BBL/0.20mm Standard @BBL X1C"
+filament = "BBL/Bambu PLA Basic @BBL X1C"
+
+[printer.a1] # bed slinger
+machine = "BBL/Bambu Lab A1 0.4 nozzle"
+process = "BBL/0.20mm Standard @BBL A1"
+filament = "BBL/Bambu PLA Basic @BBL A1"
+
+[printer.h2d] # two nozzles
+machine = "BBL/Bambu Lab H2D 0.4 nozzle"
+process = "BBL/0.20mm Standard @BBL H2D"
+filament = "BBL/Bambu PLA Basic @BBL H2D"
+
+[printer.mk4s]
+machine = "Prusa/Prusa MK4S 0.4 nozzle"
+process = "Prusa/0.20mm SPEED @MK4S 0.4"
+filament = "Prusa/Prusament PLA @MK4S"
+
+[printer.mk3s]
+machine = "Prusa/Prusa MK3S 0.4 nozzle"
+process = "Prusa/0.20mm Standard @MK3S 0.4"
+filament = "OrcaFilamentLibrary/Generic PLA @System"
+
+[printer.mmu3] # one nozzle, filament changer, prime tower "type 2"
+machine = "Prusa/Prusa MK4 MMU3 0.4 nozzle"
+process = "Prusa/0.20mm SPEED @MK4 MMU3 0.4"
+filament = "Prusa/Prusament PLA @MK4 MMU3"
+
+[printer.xl5] # five tool heads
+machine = "Prusa/Prusa XL 5T 0.4 nozzle"
+process = "Prusa/0.15mm Speed @Prusa XL 5T 0.4"
+filament = "Prusa/Prusament PLA @XL"
+
+[printer.ender3]
+machine = "Creality/Creality Ender-3 V2 0.4 nozzle"
+process = "Creality/0.20mm Standard @Creality Ender3V2"
+filament = "Creality/CR-PLA @Ender-3 V2-all"
+
+[printer.rrf]
+machine = "Custom/MyRRF 0.4 nozzle"
+process = "Custom/0.20mm Standard @MyRRF"
+filament = "OrcaFilamentLibrary/Generic PLA @System"
+
+[printer.repetier]
+machine = "Custom/MyRepetier 0.4 nozzle"
+process = "Custom/0.20mm Standard @MyRepetier"
+filament = "OrcaFilamentLibrary/Generic PLA @System"
+
+[printer.delta] # round bed
+machine = "FLSun/FLSun V400 0.4 nozzle"
+process = "FLSun/0.20mm Standard @FLSun V400"
+filament = "FLSun/Generic PLA @FLSun"
+
+# --- 1. One outline per layer, nothing else ---
+
+[[case]]
+name = "cube-outline"
+models = ["tests/data/20mm_cube.obj"]
+printer = "voron"
+tags = ["basic", "classic", "klipper"]
+[case.set]
+wall_generator = "classic"
+wall_loops = "1"
+sparse_infill_density = "0%"
+top_shell_layers = "0"
+bottom_shell_layers = "0"
+top_shell_thickness = "0"
+bottom_shell_thickness = "0"
+skirt_loops = "0"
+brim_type = "no_brim"
+elefant_foot_compensation = "0"
+
+[[case]]
+name = "cube-walls"
+models = ["tests/data/20mm_cube.obj"]
+printer = "voron"
+set = { wall_generator = "classic", wall_loops = "3", sparse_infill_density = "0%", top_shell_layers = "0", bottom_shell_layers = "0", top_shell_thickness = "0", bottom_shell_thickness = "0", skirt_loops = "2" }
+tags = ["basic", "classic", "klipper"]
+
+[[case]]
+name = "cube-shells"
+models = ["tests/data/20mm_cube.obj"]
+printer = "voron"
+set = { wall_generator = "classic", sparse_infill_density = "0%" }
+tags = ["basic", "classic", "klipper"]
+
+[[case]]
+name = "cube-solid"
+models = ["tests/data/20mm_cube.obj"]
+printer = "voron"
+set = { wall_generator = "classic", sparse_infill_density = "100%", sparse_infill_pattern = "rectilinear" }
+tags = ["basic", "classic", "klipper"]
+
+[[case]]
+name = "cube-default"
+models = ["tests/data/20mm_cube.obj"]
+printer = "voron"
+tags = ["basic", "klipper"]
+
+# --- 2. Every sparse infill pattern, on the same cube ---
+
+[[case]]
+name = "infill-{}"
+models = ["tests/data/20mm_cube.obj"]
+printer = "voron"
+set = { wall_generator = "classic", sparse_infill_density = "20%" }
+tags = ["infill"]
+[case.each]
+key = "sparse_infill_pattern"
+values = [
+    "rectilinear", "alignedrectilinear", "zigzag", "crosszag", "lockedzag", "line", "grid", "triangles", "tri-hexagon",
+    "cubic", "quartercubic", "adaptivecubic", "supportcubic", "honeycomb", "3dhoneycomb", "lateral-honeycomb",
+    "lateral-lattice", "crosshatch", "gyroid", "tpmsd", "tpmsfk", "concentric", "hilbertcurve",
+    "archimedeanchords", "octagramspiral", "lightning",
+]
+
+[[case]]
+name = "surface-{}"
+models = ["tests/data/20mm_cube.obj"]
+printer = "voron"
+set = { bottom_surface_pattern = "monotonic" }
+tags = ["infill", "surface"]
+each = { key = "top_surface_pattern", values = ["monotonicline", "rectilinear", "alignedrectilinear", "concentric", "spiralinset", "hilbertcurve", "archimedeanchords", "octagramspiral"] }
+
+# --- 3. Walls ---
+
+[[case]]
+name = "hole-classic"
+models = ["tests/data/cube_with_hole.obj"]
+printer = "mk3s"
+set = { wall_generator = "classic", enable_arc_fitting = "disabled" }
+tags = ["walls", "classic", "marlin"]
+
+[[case]]
+name = "hole-arachne"
+models = ["tests/data/cube_with_hole.obj"]
+printer = "voron"
+set = { wall_generator = "arachne" }
+tags = ["walls", "arachne", "klipper"]
+
+[[case]]
+name = "thin-arachne"
+models = ["tests/data/A.obj"]
+printer = "voron"
+set = { wall_generator = "arachne" }
+tags = ["walls", "arachne"]
+
+[[case]]
+name = "thin-classic"
+models = ["tests/data/A.obj"]
+printer = "voron"
+set = { wall_generator = "classic", detect_thin_wall = "1" }
+tags = ["walls", "classic"]
+
+[[case]]
+name = "overhang-walls"
+models = ["tests/data/overhang.obj"]
+printer = "voron"
+set = { extra_perimeters_on_overhangs = "1", overhang_reverse = "1", wall_generator = "classic" }
+tags = ["walls", "overhang"]
+
+[[case]]
+name = "bridge"
+models = ["tests/data/bridge.obj"]
+printer = "voron"
+tags = ["walls", "bridge"]
+
+[[case]]
+name = "seam-{}"
+models = ["tests/data/extruder_idler.obj"]
+printer = "voron"
+each = { key = "seam_position", values = ["aligned", "nearest", "back", "random"] }
+tags = ["seam"]
+
+[[case]]
+name = "seam-scarf"
+models = ["tests/data/extruder_idler.obj"]
+printer = "voron"
+set = { seam_slope_type = "all", seam_slope_conditional = "0" }
+tags = ["seam"]
+
+[[case]]
+name = "fuzzy-classic"
+models = ["tests/data/20mm_cube.obj"]
+printer = "voron"
+set = { fuzzy_skin = "external", wall_generator = "classic", fuzzy_skin_noise_type = "classic" }
+tags = ["walls", "fuzzy", "random"]
+
+[[case]]
+name = "fuzzy-perlin"
+models = ["tests/data/20mm_cube.obj"]
+printer = "voron"
+set = { fuzzy_skin = "all", wall_generator = "arachne", fuzzy_skin_noise_type = "perlin" }
+tags = ["walls", "fuzzy"]
+
+# --- 4. Special modes ---
+
+[[case]]
+name = "spiral-vase"
+models = ["tests/data/20mm_cube.obj"]
+printer = "voron"
+set = { spiral_mode = "1", wall_loops = "1", sparse_infill_density = "0%", top_shell_layers = "0", enable_support = "0", detect_thin_wall = "0", timelapse_type = "0" }
+tags = ["spiral"]
+
+[[case]]
+name = "ironing"
+models = ["tests/data/20mm_cube.obj"]
+printer = "x1c"
+set = { ironing_type = "top" }
+tags = ["ironing", "bambu"]
+
+[[case]]
+name = "brim-{}"
+models = ["tests/data/two_hollow_squares.obj"]
+printer = "voron"
+set = { brim_width = "5" }
+each = { key = "brim_type", values = ["auto_brim", "outer_only", "inner_only", "outer_and_inner", "brim_ears"] }
+tags = ["brim"]
+
+[[case]]
+name = "raft"
+models = ["tests/data/20mm_cube.obj"]
+printer = "voron"
+set = { raft_layers = "3" }
+tags = ["raft", "support"]
+
+[[case]]
+name = "adaptive-layers"
+models = ["adaptive_layers.3mf"]
+printer = "voron"
+tags = ["layers", "3mf"]
+
+# --- 5. Printers and G-code flavours, on one real part ---
+
+[[case]]
+name = "idler-x1c-arcs"
+models = ["tests/data/extruder_idler.obj"]
+printer = "x1c"
+set = { enable_arc_fitting = "enabled" }
+tags = ["flavor", "bambu", "arcs"]
+
+[[case]]
+name = "idler-x1c-no-arcs"
+models = ["tests/data/extruder_idler.obj"]
+printer = "x1c"
+set = { enable_arc_fitting = "disabled" }
+tags = ["flavor", "bambu"]
+
+[[case]]
+name = "idler-{}"
+models = ["tests/data/extruder_idler.obj"]
+printer = "voron"
+each = { key = "printer", values = ["a1", "mk4s", "mk3s", "ender3", "rrf", "repetier", "delta"] }
+tags = ["flavor"]
+
+# --- 6. Supports ---
+
+[[case]]
+name = "support-{}"
+models = ["tests/data/A_upsidedown.obj"]
+printer = "voron"
+set = { enable_support = "1", support_type = "normal(auto)" }
+each = { key = "support_style", values = ["grid", "snug"] }
+tags = ["support"]
+
+[[case]]
+name = "support-{}"
+models = ["tests/data/A_upsidedown.obj"]
+printer = "voron"
+set = { enable_support = "1", support_type = "tree(auto)" }
+each = { key = "support_style", values = ["tree_slim", "tree_strong", "tree_hybrid", "organic"] }
+tags = ["support", "tree"]
+
+[[case]]
+name = "support-interface"
+models = ["tests/data/bridge.obj"]
+printer = "x1c"
+filaments = ["BBL/Bambu PLA Basic @BBL X1C", "BBL/Bambu Support For PLA @BBL X1C"]
+set = { enable_support = "1", support_type = "normal(auto)", support_interface_filament = "2", support_top_z_distance = "0", filament_colour = "#FF0000;#FFFFFF" }
+tags = ["support", "multi", "tower"]
+
+# --- 7. Several objects and filaments ---
+
+[[case]]
+name = "sequential"
+models = ["tests/data/20mm_cube.obj", "tests/data/pyramid.obj"]
+printer = "voron"
+set = { print_sequence = "by object" }
+project = true
+tags = ["plate", "3mf"]
+
+[[case]]
+name = "plate-by-layer"
+models = ["tests/data/20mm_cube.obj", "tests/data/pyramid.obj", "tests/data/A.obj"]
+printer = "voron"
+project = true
+tags = ["plate", "3mf"]
+
+[[case]]
+name = "tower-type1-{}"
+models = ["tests/data/20mm_cube.obj"]
+printer = "x1c"
+filament_count = 2
+set = { sparse_infill_filament_id = "2", filament_colour = "#FF0000;#0000FF", enable_prime_tower = "1" }
+each = { key = "wipe_tower_wall_type", values = ["rectangle", "rib"] }
+tags = ["multi", "tower", "bambu"]
+
+[[case]]
+name = "tower-type2-{}"
+models = ["tests/data/20mm_cube.obj"]
+printer = "mmu3"
+filament_count = 2
+set = { sparse_infill_filament_id = "2", filament_colour = "#FF0000;#0000FF", enable_prime_tower = "1" }
+each = { key = "wipe_tower_wall_type", values = ["rectangle", "cone", "rib"] }
+tags = ["multi", "tower", "prusa"]
+
+[[case]]
+name = "flush-into-infill"
+models = ["tests/data/20mm_cube.obj"]
+printer = "x1c"
+filament_count = 2
+set = { outer_wall_filament_id = "2", filament_colour = "#FF0000;#0000FF", flush_into_infill = "1" }
+tags = ["multi", "tower", "bambu"]
+
+[[case]]
+name = "toolchanger"
+models = ["tests/data/20mm_cube.obj", "tests/data/pyramid.obj"]
+printer = "xl5"
+filament_count = 2
+filament_ids = [1, 2]
+set = { filament_colour = "#FF0000;#0000FF" }
+project = true
+tags = ["multi", "tower", "prusa", "3mf"]
+
+[[case]]
+name = "dual-nozzle"
+models = ["tests/data/20mm_cube.obj"]
+printer = "h2d"
+filament_count = 2
+set = { sparse_infill_filament_id = "2", filament_colour = "#FF0000;#0000FF", wipe_tower_x = "150", wipe_tower_y = "200" }
+tags = ["multi", "tower", "bambu"]
+
+# --- 8. Real models ---
+
+[[case]]
+name = "voron-cube"
+models = ["resources/handy_models/Voron_Design_Cube_v7.drc"]
+printer = "voron"
+tags = ["real"]
+
+[[case]]
+name = "benchy-voron"
+models = ["resources/handy_models/3DBenchy.drc"]
+printer = "voron"
+tags = ["real", "perf"]
+
+[[case]]
+name = "benchy-x1c"
+models = ["resources/handy_models/3DBenchy.drc"]
+printer = "x1c"
+tags = ["real", "perf", "bambu"]
+
+[[case]]
+name = "bunny-organic"
+models = ["resources/handy_models/Stanford_Bunny.drc"]
+printer = "x1c"
+set = { enable_support = "1", support_type = "tree(auto)", support_style = "organic" }
+tags = ["real", "perf", "support", "tree", "bambu"]

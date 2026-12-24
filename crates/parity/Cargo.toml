@@ -1,6 +1,6 @@
 [package]
 name = "rslicer-parity"
-description = "OrcaSlicer output comparison harness"
+description = "Scores rslicer against OrcaSlicer over a corpus of prints"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,5 +10,11 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+anyhow.workspace = true
+clap = { version = "4", features = ["derive"] }
+libc = "0.2"
+png = "0.18"
+rayon.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+toml = "1"
