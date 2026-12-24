@@ -17,26 +17,29 @@ step fails, suspect our assumption first:
 
 ## Before the start
 
-- Firmware version:
-- Date:
+- Firmware version: 01.06.30.01
+- Date: 2026-12-24
 - [ ] Memory card inserted, bed clear, AMS loaded.
 - [ ] LAN Only Mode on, then Developer Mode on, then LAN live view on.
 - [ ] Access code read again afterwards, since it may have changed.
 
 ## Read only
 
+`crates/device/examples/bambu-read-only.rs` runs these four steps.
+
 1. **Trust.** Run `test()` without a pinned certificate. It refuses and shows the certificate; compare the serial
    number with the printer's, then accept. Proves TLS and the trust step.
-   - Result:
+   - Result: pass. The certificate names the printer's serial number.
 2. **Login.** Run `test()` again, then once with a wrong access code. Proves the MQTT login, the firmware readout and
    the error for a wrong code.
-   - Result:
+   - Result: pass. The wrong code gives "the printer refused the credentials: the access code is wrong".
 3. **Status [C: `commands_locked`].** Watch for a few minutes and compare temperatures and AMS slots with the
    printer's screen. `commands_locked` is false. Proves that full and partial reports merge correctly.
-   - Result:
+   - Result: pass for 25 s: full and partial reports, AMS slots, `commands_locked` false. Not yet
+     compared with the screen.
 4. **Camera.** Keep the picture open for a few minutes. Proves the JPEG stream on port 6000 and that it uses the same
    certificate.
-   - Result:
+   - Result: pass for 15 s, 10 pictures (0.7 per second), same certificate. A run of minutes is still to do.
 
 ## Harmless control
 
