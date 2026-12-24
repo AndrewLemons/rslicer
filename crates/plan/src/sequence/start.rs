@@ -474,6 +474,10 @@ impl Printer<'_> {
             self.writer.retract(&settings, Purpose::Travel, kind, false, None);
         } else {
             self.writer.write_labels();
+            if let Some((object, copy)) = first_layer.only.filter(|_| self.names_flushes()) {
+                self.writer.flushed_for =
+                    Some(self.set_of(&[input.objects[object].copies[copy].label.number]));
+            }
             let z = print.first_layer.initial_layer_print_height;
             self.change_filament(filament, visit.change.as_ref(), z, None, None)?;
         }

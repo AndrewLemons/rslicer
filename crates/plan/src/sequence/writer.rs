@@ -61,6 +61,8 @@ pub(super) struct Writer<'a> {
     next: Option<u32>,
     /// To be taken once the nozzle gets to a certain point.
     pub picture: Option<Picture>,
+    /// What the next change of filament is for, see [`Printer::objects_to_flush_for`](super::layers::Printer).
+    pub flushed_for: Option<String>,
     /// For the chain being printed, to save allocations.
     pub buf: ChainBuf,
 }
@@ -109,6 +111,7 @@ impl<'a> Writer<'a> {
             done: None,
             next: None,
             picture: None,
+            flushed_for: None,
             buf: ChainBuf::default(),
         }
     }

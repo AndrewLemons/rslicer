@@ -5,6 +5,7 @@
 //! in the middle of a line, while the nozzle is as far from the camera as it gets.
 
 use std::fmt::Write;
+use std::ops::Range;
 
 use rslicer_config::enums::{LiftType, PrinterStructure, TimelapseMode};
 use rslicer_gcode::emit;
@@ -168,30 +169,61 @@ impl Printer<'_> {
         if !self.bambu || !(2..=MAX_OBJECTS).contains(&count) {
             return None;
         }
-        let mut all: Vec<u32> =
-            self.input.objects.iter().flat_map(|o| o.copies.iter().map(|c| c.label.number)).collect();
-        all.sort_unstable();
-        let mut here = vec![];
-        for (i, part) in layer.tools.parts.iter().enumerate() {
-            let object = part.object as usize;
-            for (copy, at) in self.input.objects[object].copies.iter().enumerate() {
-                let is_here = layer.only.is_none_or(|only| only == (object, copy));
-                if is_here && (0..layer.tools.visits.len()).any(|v| !prepared.load(v, i, copy).is_empty()) {
-                    here.push(at.label.number);
-                }
-            }
-        }
+        let here = self.numbers_of(layer, prepared, 0..layer.tools.visits.len());
         if here.is_empty() {
             return None;
         }
-        here.sort_unstable();
         let list = here.iter().map(u32::to_string).collect::<Vec<_>>().join(",");
-        let set = emit::object_set(here.iter().filter_map(|n| all.binary_search(n).ok()));
+        let set = self.set_of(&here);
         let number = self.writer.layer + 1;
         let (mut start, mut end) = (String::new(), String::new());
         let _ = writeln!(start, "; object ids of layer {number} start: {list}\nM624 {set}");
         let _ = writeln!(end, "; object ids of this layer{number} end: {list}\nM625");
         Some((start, end))
+    }
+
+    /// The objects that a visit prints, for `M624`: the filament for it is not needed if all of them are skipped.
+    // Orca: GCode.cpp::GCode::process_layer
+    pub(super) fn objects_to_flush_for(
+        &self,
+        layer: &PrintLayer<'_>,
+        prepared: &Prepared,
+        visit: usize,
+    ) -> Option<String> {
+        if !self.names_flushes() {
+            return None;
+        }
+        let here = self.numbers_of(layer, prepared, visit..visit + 1);
+        (!here.is_empty()).then(|| self.set_of(&here))
+    }
+
+    /// Whether the printer can leave out changes of filament for objects that are skipped.
+    pub(super) fn names_flushes(&self) -> bool {
+        let count: usize = self.input.objects.iter().map(|o| o.copies.len()).sum();
+        self.bambu && self.input.config.flush.support_object_skip_flush && count <= MAX_OBJECTS
+    }
+
+    /// The numbers of the copies that some visits print, in order.
+    fn numbers_of(&self, layer: &PrintLayer<'_>, prepared: &Prepared, visits: Range<usize>) -> Vec<u32> {
+        let mut here = vec![];
+        for (i, part) in layer.tools.parts.iter().enumerate() {
+            let object = part.object as usize;
+            for (copy, at) in self.input.objects[object].copies.iter().enumerate() {
+                let is_here = layer.only.is_none_or(|only| only == (object, copy));
+                if is_here && visits.clone().any(|v| !prepared.load(v, i, copy).is_empty()) {
+                    here.push(at.label.number);
+                }
+            }
+        }
+        here.sort_unstable();
+        here
+    }
+
+    pub(super) fn set_of(&self, numbers: &[u32]) -> String {
+        let mut all: Vec<u32> =
+            self.input.objects.iter().flat_map(|o| o.copies.iter().map(|c| c.label.number)).collect();
+        all.sort_unstable();
+        emit::object_set(numbers.iter().filter_map(|n| all.binary_search(n).ok()))
     }
 }
 

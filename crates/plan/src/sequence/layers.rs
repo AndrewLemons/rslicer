@@ -4,7 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use rslicer_config::enums::{DraftShield, GcodeFlavor, LiftType, PowerLossRecovery, PrinterStructure};
-use rslicer_gcode::variables::{BeforeLayerChange, LayerChange};
+use rslicer_gcode::variables::{BeforeLayerChange, LayerChange, WrappingDetection};
 use rslicer_gcode::{Cmd, Limit};
 use rslicer_geometry::glam::DVec2;
 use rslicer_geometry::{Point, Polygon, UNITS_PER_MM, Vector, mm_to_units, order_points};
@@ -237,10 +237,16 @@ impl<'a> Printer<'a> {
             self.take_picture(layer, prepared)?;
         }
         let mut has_picture = moment != Moment::BetweenLines;
+        let mut probes = input.config.bed.enable_wrapping_detection
+            && !input.config.templates.wrapping_detection_gcode.is_empty();
 
         for (i, visit) in layer.tools.visits.iter().enumerate() {
             let filament = visit.filament;
             let turn = Turn::new(input.tower.as_deref(), layer, i);
+            if probes && input.tower.is_none() {
+                self.probe_for_clumps(layer)?;
+                probes = false;
+            }
             used_tower |= turn.is_some();
             if turn.is_some() || self.writer.nozzle.filament() != Some(filament.index()) {
                 let last = self.writer.nozzle.filament().map(FilamentId::from_index);
@@ -251,7 +257,14 @@ impl<'a> Printer<'a> {
                     self.take_picture(layer, prepared)?;
                     has_picture = true;
                 }
+                if probes && turn.is_some() {
+                    self.probe_for_clumps(layer)?;
+                    probes = false;
+                }
                 let change = visit.change.as_ref();
+                if self.writer.nozzle.filament() != Some(filament.index()) {
+                    self.writer.flushed_for = self.objects_to_flush_for(layer, prepared, i);
+                }
                 match turn {
                     Some(turn) => self.visit_tower(filament, change, turn, layer)?,
                     None => self.change_filament(filament, change, layer.tools.z, Some(layer), None)?,
@@ -406,6 +419,26 @@ impl<'a> Printer<'a> {
             curr_accumulated_mass: weight,
             previous_layer_mass: weight - std::mem::replace(&mut self.last_weight, weight),
         }
+    }
+
+    /// Lets the printer find out whether filament has wrapped around the nozzle. Its G-code knows on which layers.
+    // Orca: GCode.cpp::GCode::process_layer, insert_wrapping_detection_gcode
+    fn probe_for_clumps(&mut self, layer: &PrintLayer<'_>) -> Result<(), SliceError> {
+        let settings = self.settings_of(Some(layer));
+        self.writer.retract(&settings, Purpose::Travel, LiftType::Spiral, true, None);
+        self.writer.write_labels();
+        let tool = self.input.tools.tool(FilamentId::from_index(self.writer.filament())).index();
+        let event = WrappingDetection {
+            layer_num: self.writer.layer,
+            layer_z: layer.tools.z,
+            max_layer_z: self.writer.max_layer_z,
+            most_used_physical_extruder_id: self.physical(self.most_used_tool),
+            curr_physical_extruder_id: self.physical(tool),
+        };
+        let templates = &self.input.config.templates;
+        self.writer.custom("wrapping_detection_gcode", &templates.wrapping_detection_gcode, &event)?;
+        self.writer.nozzle.lose_position();
+        Ok(())
     }
 
     pub(super) fn physical(&self, tool: usize) -> i32 {

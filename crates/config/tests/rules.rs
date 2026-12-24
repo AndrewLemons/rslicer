@@ -337,6 +337,15 @@ mod exclusion {
     }
 
     #[test]
+    fn the_place_to_probe_for_clumps_stays_free() {
+        let area = ("wrapping_exclude_area", "70x70,80x70,80x80,70x80");
+        assert_eq!(by_extruder(&two_extruders(&[area]))[0].len(), 1);
+        let volumes = by_extruder(&two_extruders(&[area, ("enable_wrapping_detection", "1")]));
+        assert_eq!((volumes[0].len(), volumes[0][0].kind), (2, Exclusion::Material));
+        assert_eq!(volumes[0][0].outline, square(70.0, 70.0, 10.0));
+    }
+
+    #[test]
     fn belt_tilts_the_bed_area_only() {
         for (axis, angle, scale) in [
             ("x", "60", (1.0, 0.5)),

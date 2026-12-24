@@ -306,7 +306,7 @@ default = false
 label = "Enable clumping detection"
 mode = "advanced"
 presets = ["process"]
-steps = ["tools"]
+steps = ["support", "tools"]
 tooltip = "Enable clumping detection"
 
 [wrapping_detection_layers]
@@ -323,7 +323,7 @@ type = "[point]"
 default = []
 label = "Probing exclude area of clumping"
 mode = "advanced"
-steps = ["tools"]
+steps = ["support", "tools"]
 editor = "single_line"
 tooltip = "Probing exclude area of clumping."
 

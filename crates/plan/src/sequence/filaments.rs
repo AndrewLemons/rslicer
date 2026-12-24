@@ -229,6 +229,7 @@ impl Printer<'_> {
         let f = filament.index();
         let old = self.writer.nozzle.filament().map(FilamentId::from_index);
         let mut switched = false;
+        let flushed_for = self.writer.flushed_for.take().filter(|_| old.is_some());
         let changes = self.has_changes();
         if changes {
             self.changes += 1;
@@ -241,6 +242,10 @@ impl Printer<'_> {
                     self.writer.retract(&settings, Purpose::FilamentChange, kind, false, None);
                 }
                 self.writer.nozzle.set_wipe([]);
+                if let Some(objects) = &flushed_for {
+                    self.writer.write_labels();
+                    self.writer.nozzle.layer_mut().push_text(&format!("M624 {objects}"));
+                }
                 let event = FilamentSwitch {
                     filament_extruder_id: i32::from(input.tools.tool(old).0),
                     ..self.switch_event(old)
@@ -308,6 +313,9 @@ impl Printer<'_> {
         self.writer.templates.set_filament(&variables);
         let event = self.switch_event(filament);
         self.writer.custom("filament_start_gcode", &templates.filament_start_gcode.at(f), &event)?;
+        if flushed_for.is_some() && changes {
+            self.writer.nozzle.layer_mut().push_text("M625");
+        }
         if changes && self.prevents_ooze() && print.temperature.standby_temperature_delta != 0 {
             let celsius = self.temperature(filament);
             let waits_later = turn.is_some_and(|t| t.stop.wait.is_some());

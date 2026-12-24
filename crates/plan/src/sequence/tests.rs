@@ -571,3 +571,61 @@ fn sinks_only_in_place() {
     }
     assert_eq!(sinking, [0; 4]);
 }
+
+/// Where the printer looks for clumps, once a layer and never while it prints.
+#[test]
+fn probes_for_clumps() {
+    let mut settings = settings();
+    settings.print.templates.wrapping_detection_gcode = "PROBE {layer_num} {max_layer_z}".into();
+    let count = |input: &Input| -> Vec<usize> {
+        stream(input)[1..=LAYERS].iter().map(|l| l.text.matches("PROBE").count()).collect()
+    };
+    assert_eq!(count(&cubes(&settings, 2)), [0; LAYERS]);
+    settings.print.bed.enable_wrapping_detection = true;
+    let alone = cubes(&settings, 2);
+    assert_eq!(count(&alone), [1; LAYERS]);
+    assert!(stream(&alone)[3].text.contains("PROBE 2 0.6"));
+    let input = with_tower(&mut settings, &[0, 1, 2, 3, 4]);
+    assert_eq!(count(&input), [1; LAYERS]);
+    follow(&input, &stream(&input));
+}
+
+/// Printers can leave out the change of filament if all objects that it is for are skipped.
+#[test]
+fn changes_name_the_objects_they_are_for() {
+    for by_object in [false, true] {
+        let mut settings = settings();
+        let print = &mut settings.print;
+        print.output.printer_model = "Bambu Lab P2S".into();
+        print.filament.filament_diameter = List::from(vec![1.75; 2]);
+        print.filament_change.single_extruder_multi_material = true;
+        print.flush.flush_volumes_matrix = List::from(vec![0.0, 70.0, 70.0, 0.0]);
+        print.templates.change_filament_gcode = "CHANGE".into();
+        if by_object {
+            print.sequence.print_sequence = PrintSequence::ByObject;
+        }
+        settings.region.infill.sparse_infill_filament_id = 2;
+        for enabled in [false, true] {
+            settings.print.flush.support_object_skip_flush = enabled;
+            let mut input = cubes(&settings, 2);
+            for (i, copy) in input.objects[0].copies.iter_mut().enumerate() {
+                copy.label.number = 10 + i as u32;
+            }
+            let text: String =
+                stream(&input).iter().filter(|l| l.section == Section::Layer).map(|l| &*l.text).collect();
+            let commands: Vec<&str> = text
+                .lines()
+                .filter(|l| ["M624", "CHANGE", "M625"].iter().any(|c| l.starts_with(c)))
+                .collect();
+            // Pictures name objects as well.
+            let named =
+                commands.windows(3).filter(|c| c[0].starts_with("M624 ") && c[1..] == ["CHANGE", "M625"]);
+            let named: Vec<&str> = named.map(|c| &c[0][5..]).collect();
+            let changes = commands.iter().filter(|c| **c == "CHANGE").count();
+            assert!(changes >= LAYERS);
+            assert_eq!(named.len(), if enabled { changes } else { 0 }, "{commands:?}");
+            let both = rslicer_gcode::emit::object_set([0, 1].into_iter());
+            assert!(named.iter().all(|set| (*set == both) != by_object), "{named:?}");
+        }
+    }
+}

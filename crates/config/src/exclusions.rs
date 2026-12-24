@@ -13,7 +13,8 @@ use crate::{PrintConfig, keys};
 /// Why a [`ExcludedVolume`] is off limits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Exclusion {
-    /// No plastic may be placed here, as in the corner where some printers cut the filament.
+    /// No plastic may be placed here, as in the corner where some printers cut the filament, or where they look for
+    /// filament that has wrapped around the nozzle.
     Material,
     /// Something is in the way of the toolhead.
     Collision,
@@ -45,6 +46,8 @@ impl ExcludedVolume {
 pub struct Exclusions {
     height: f64,
     area: List<DVec2>,
+    /// Where the printer probes for clumps, if it does.
+    clumping: List<DVec2>,
     shared: Arc<str>,
     per_extruder: List<Arc<str>>,
     mode: BedExcludeVolumeMode,
@@ -62,6 +65,10 @@ impl From<&PrintConfig> for Exclusions {
         Self {
             height: bed.printable_height.max(0.0),
             area: bed.bed_exclude_area.clone(),
+            clumping: match bed.enable_wrapping_detection {
+                true => bed.wrapping_exclude_area.clone(),
+                false => List::default(),
+            },
             shared: bed.bed_exclude_volumes.clone(),
             per_extruder: bed.extruder_bed_exclude_volumes.clone(),
             mode: bed.bed_exclude_volume_mode,
@@ -95,6 +102,10 @@ impl Exclusions {
         Self {
             height: config.get(keys::PRINTABLE_HEIGHT).unwrap_or(0.0).max(0.0),
             area: config.get(keys::BED_EXCLUDE_AREA).unwrap_or_default(),
+            clumping: match config.get(keys::ENABLE_WRAPPING_DETECTION).unwrap_or(false) {
+                true => config.get(keys::WRAPPING_EXCLUDE_AREA).unwrap_or_default(),
+                false => List::default(),
+            },
             shared: config.get(keys::BED_EXCLUDE_VOLUMES).unwrap_or_default(),
             per_extruder: config.get(keys::EXTRUDER_BED_EXCLUDE_VOLUMES).unwrap_or_default(),
             mode: config.get(keys::BED_EXCLUDE_VOLUME_MODE).unwrap_or(BedExcludeVolumeMode::Shared),
@@ -136,7 +147,7 @@ impl Exclusions {
     }
 
     fn for_extruder(&self, extruder: usize) -> Vec<ExcludedVolume> {
-        let mut out: Vec<_> = self.material().into_iter().collect();
+        let mut out: Vec<_> = self.material().collect();
         match self.mode() {
             BedExcludeVolumeMode::Shared => out.extend(parse_volumes(&self.shared, self.height)),
             BedExcludeVolumeMode::PerExtruder => {
@@ -161,17 +172,17 @@ impl Exclusions {
         out
     }
 
-    /// `bed_exclude_area`, which applies to all extruders and lies on the bed even if that is tilted.
-    fn material(&self) -> Option<ExcludedVolume> {
-        if self.area.len() < 3 {
-            return None;
-        }
-        let mut outline: Vec<_> = self.area.iter().map(|p| *p * self.tilt).collect();
-        if area(&outline) < 0.0 {
-            outline.reverse();
-        }
-        let kind = Exclusion::Material;
-        Some(ExcludedVolume { outline, z_min: 0.0, z_max: self.height, kind, has_z_range: false })
+    /// `bed_exclude_area` and `wrapping_exclude_area`, which apply to all extruders and lie on the bed even if that is
+    /// tilted.
+    fn material(&self) -> impl Iterator<Item = ExcludedVolume> {
+        [&self.area, &self.clumping].into_iter().filter(|points| points.len() >= 3).map(|points| {
+            let mut outline: Vec<_> = points.iter().map(|p| *p * self.tilt).collect();
+            if area(&outline) < 0.0 {
+                outline.reverse();
+            }
+            let kind = Exclusion::Material;
+            ExcludedVolume { outline, z_min: 0.0, z_max: self.height, kind, has_z_range: false }
+        })
     }
 
     /// Everything that some extruder has to avoid.
@@ -181,7 +192,7 @@ impl Exclusions {
         if self.mode() == BedExcludeVolumeMode::Shared {
             return self.for_extruder(0);
         }
-        let mut out: Vec<_> = self.material().into_iter().collect();
+        let mut out: Vec<_> = self.material().collect();
         let volumes = self.by_extruder().into_iter().flatten();
         out.extend(volumes.filter(|v| v.kind == Exclusion::Collision));
         out
