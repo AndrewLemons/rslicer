@@ -37,4 +37,4 @@ G-code, not identical digits. Architecture, UI, speed and memory use should all 
 Commit straight to `main`, small and tested, only your own paths: `git add <paths> && git commit -m "..." -- <paths>`.
 Never `git add -A`, `stash`, `reset`, `checkout`, `rebase` or amend: other agents have uncommitted work in this tree.
 Never push. Subject style: `geometry: port medial axis`.
-End messages with `Co-Authored-By: Claude Opus 5.6 <noreply@anthropic.com>`.
+Never end messages with any kind of `Co-Authored-By:`.
