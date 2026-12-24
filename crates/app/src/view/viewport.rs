@@ -1,5 +1,6 @@
 //! The plate: models, toolpaths and the tools that float over them.
 
+mod ears;
 mod events;
 mod heights;
 mod matching;
@@ -90,6 +91,7 @@ pub struct ViewportPanel {
     lasso: Option<Pos2>,
     ruler: measure::Ruler,
     heights: heights::HeightView,
+    ears: ears::EarView,
     /// What is asked about a layer.
     pub(super) asking: Option<events::Asking>,
     uniform: bool,
@@ -182,6 +184,7 @@ impl ViewportPanel {
             lasso: None,
             ruler: measure::Ruler::default(),
             heights: heights::HeightView::default(),
+            ears: ears::EarView::default(),
             asking: None,
             object_band: None,
             uniform: true,
@@ -577,6 +580,7 @@ impl Shell {
             self.rest_overlay(ui, rect, response.hovered());
             self.brush_ring(ui);
             self.height_curve(ui, rect);
+            self.ears_overlay(ui, rect, response.hovered());
         }
         rslicer_ui::theme::focus_ring(ui, &response, rect.shrink(2.0));
 
@@ -744,6 +748,7 @@ impl Shell {
                 (hit, Tool::Measure) if !secondary => {
                     self.measure_click(&ui.ctx().clone(), hit.as_ref(), pointer);
                 }
+                (_, Tool::Ears) if !secondary && self.ear_click(pointer) => {}
                 (Some(hit), _) => {
                     let already = self.workspace.selection.copies.contains(&hit.copy);
                     if !(secondary && already) {
@@ -1043,16 +1048,22 @@ impl Shell {
                 }
             }
             let medium = self.workspace.medium();
-            let (icon, name) =
-                medium.map_or((Icon::Paintbrush, "Paint"), |m| (m.command().icon(), m.label()));
-            let can_paint = medium.is_some() || self.workspace.can(Command::PaintSupports);
-            let paint =
-                ui.add_enabled_ui(can_paint, |ui| icon_toggle(ui, icon, name, medium.is_some(), size));
+            let has_ears = self.workspace.tool == Tool::Ears;
+            let (icon, name) = match medium {
+                Some(medium) => (medium.command().icon(), medium.label()),
+                None if has_ears => (Icon::BrimEars, "Brim ears"),
+                None => (Icon::Paintbrush, "Paint"),
+            };
+            let can_paint = medium.is_some() || has_ears || self.workspace.can(Command::PaintSupports);
+            let paint = ui.add_enabled_ui(can_paint, |ui| {
+                icon_toggle(ui, icon, name, medium.is_some() || has_ears, size)
+            });
             Popup::menu(&paint.inner).align(egui::RectAlign::RIGHT_START).show(|ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 for medium in Medium::ALL {
                     menu_item(ui, &mut self.workspace, medium.command());
                 }
+                menu_item(ui, &mut self.workspace, Command::BrimEars);
             });
             let on = matches!(self.workspace.tool, Tool::Simplify | Tool::Combine);
             let can = on || self.workspace.can(Command::Repair);
@@ -1105,6 +1116,7 @@ impl Shell {
                 let width = if self.workspace.tool == Tool::Scale { 236.0 } else { 150.0 };
                 self.transform_panel(ui, Self::below_switch(rect, beside, width), width);
             }
+            Tool::Ears => self.ears_panel(ui, Self::below_switch(rect, beside, ears::WIDTH)),
             Tool::Layers => self.heights_panel(ui, Self::below_switch(rect, beside, heights::WIDTH)),
             Tool::Cut => self.knife_panel(ui, Self::below_switch(rect, beside, shaping::WIDTH)),
             Tool::Simplify => self.simplify_panel(ui, Self::below_switch(rect, beside, shaping::WIDTH)),

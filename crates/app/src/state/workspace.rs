@@ -1,6 +1,7 @@
 //! The open project and everything that happens to it. Views read this and call [`Workspace::run`] or a method; they never
 //! change the document themselves.
 
+mod ears;
 mod files;
 mod heights;
 mod knife;
@@ -43,6 +44,7 @@ use files::{Arrival, Origin};
 use session::Session;
 use shaping::Shaped;
 
+pub use ears::EarWork;
 pub use files::{Details, Size};
 pub use heights::{Ladder, Pull};
 pub use knife::{Joint, Keep, Knife};
@@ -84,6 +86,7 @@ pub enum Tool {
     PlaceOnFace,
     Measure,
     Layers,
+    Ears,
     Cut,
     Combine,
     Simplify,
@@ -266,6 +269,8 @@ pub struct Workspace {
     pub session: Session,
     /// The object whose layer heights are being changed.
     pub ladder: Option<Ladder>,
+    /// The object that is getting brim ears.
+    pub ears: Option<EarWork>,
     /// What the cut tool is about to do.
     pub knife: Option<Knife>,
     pub draft: Option<Draft>,
@@ -316,6 +321,7 @@ impl Workspace {
             session: Session::default(),
             knife: None,
             ladder: None,
+            ears: None,
             draft: None,
             parcels: Vec::new(),
         };
@@ -602,6 +608,7 @@ impl Workspace {
         self.sync_draft();
         self.sync_knife();
         self.sync_ladder();
+        self.sync_ears();
         let plate = self.plate;
         let fingerprint = self.fingerprints.1.get(&plate).copied().unwrap_or_default();
         let checked = self.problems.get(&plate).is_some_and(|(f, _)| *f == fingerprint);
@@ -977,8 +984,10 @@ impl Workspace {
                         .is_some_and(|(o, _)| o.instances.len() > 1)
             }
             Paste => !self.clipboard.is_empty(),
-            SelectAll | Arrange | Orient | Repair | PlaceOnFace | Measure | LayerHeights | PaintSupports
-            | PaintSeam | PaintColor | PaintFuzzy => self.document().on_plate(plate).next().is_some(),
+            SelectAll | Arrange | Orient | Repair | PlaceOnFace | Measure | LayerHeights | BrimEars
+            | PaintSupports | PaintSeam | PaintColor | PaintFuzzy => {
+                self.document().on_plate(plate).next().is_some()
+            }
             NextPlate | PreviousPlate | DeletePlate => self.document().plates.len() > 1,
             Slice => self.has_printable(plate) && !self.is_blocked(plate) && !self.is_sliced(plate),
             StopSlicing => self.is_slicing(plate),
@@ -1056,6 +1065,10 @@ impl Workspace {
             C::Scale => self.pick_tool(Tool::Scale),
             C::PlaceOnFace => self.pick_tool(Tool::PlaceOnFace),
             C::Measure => self.pick_tool(Tool::Measure),
+            C::BrimEars => {
+                self.select_something();
+                self.pick_tool(Tool::Ears);
+            }
             C::LayerHeights => {
                 self.select_something();
                 self.pick_tool(Tool::Layers);

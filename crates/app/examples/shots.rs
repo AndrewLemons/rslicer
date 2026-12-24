@@ -132,6 +132,14 @@ const SCREENS: &[Screen] = &[
         app.shell.workspace.tick();
         app.shell.workspace.adapt_curve(0.4, None);
     }),
+    ("brim-ears", NORMAL, false, |app| {
+        app.shell.workspace.run(Command::AddCube);
+        closer(app);
+        app.shell.workspace.run(Command::BrimEars);
+        app.shell.workspace.tick();
+        app.shell.workspace.add_ears_at_corners(125.0, 1.0, 8.0);
+        app.shell.workspace.remove_ear(0);
+    }),
     ("layer-ranges-dark", NORMAL, true, |app| {
         app.shell.workspace.run(Command::AddCylinder);
         closer(app);

@@ -97,6 +97,7 @@ commands! {
         Combine "combine" "Join or subtract" Boolean "";
         Carve "carve" "Apply cut-outs" Combine "";
         Repair "repair" "Repair" Wrench "";
+        BrimEars "brim-ears" "Brim ears" BrimEars "B";
         PaintSupports "paint-supports" "Paint supports" Supports "P";
         PaintSeam "paint-seam" "Paint seam" Seam "";
         PaintColor "paint-color" "Paint colour" PaintBucket "N";

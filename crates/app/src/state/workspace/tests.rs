@@ -759,3 +759,30 @@ fn what_a_file_lost_is_told() {
     // Gaps are a problem of the plate, with a way to close them.
     assert!(files::flaws("lid.stl", &all[1..2]).is_none());
 }
+
+#[test]
+fn ears_hold_down_corners() {
+    use rslicer_config::enums::BrimType;
+
+    let mut w = workspace();
+    w.run(Command::AddCube);
+    let id = w.document().objects[0].id;
+    let kind = |w: &Workspace| w.document().object(id).unwrap().settings.get(keys::BRIM_TYPE);
+    w.turn_to(2, 20.0, None);
+    w.run(Command::BrimEars);
+    w.tick();
+    assert_eq!(w.add_ears_at_corners(125.0, 1.0, 8.0), 4);
+    assert_eq!(w.add_ears_at_corners(125.0, 1.0, 8.0), 0, "corners have one each");
+    assert_eq!(kind(&w), Some(BrimType::Painted), "or else they would not count");
+    let work = w.ears.as_ref().unwrap();
+    let corner = work.place(&w.brim_ears()[0]).expect("on the bed");
+    let (near, _) = work.snap(corner + DVec2::splat(0.5), 2.0).unwrap();
+    assert!(near.distance(corner) < 1e-3, "corners attract");
+    w.move_ear(0, corner, 1);
+    w.remove_ear(0);
+    assert_eq!(w.brim_ears().len(), 3);
+    w.remove_ears();
+    assert_eq!(kind(&w), None);
+    w.run(Command::Undo);
+    assert_eq!((w.brim_ears().len(), kind(&w)), (3, Some(BrimType::Painted)));
+}

@@ -107,17 +107,43 @@ pub(super) fn state(
         (Link::Online, Activity::Unknown) => ("Online", c.ink_2, c.sunken),
         (Link::Online, Activity::Idle) => ("Ready", c.success, c.sunken),
         (Link::Online, Activity::Finished) => ("Finished", c.success, c.sunken),
-        (Link::Online, Activity::Preparing) => ("Preparing", c.accent, c.accent_soft),
-        (Link::Online, Activity::Printing) => ("Printing", c.accent, c.accent_soft),
+        (Link::Online, _) if gets_ready(status) => (GETTING_READY, c.accent, c.accent_soft),
+        (Link::Online, Activity::Printing | Activity::Preparing) => ("Printing", c.accent, c.accent_soft),
         (Link::Online, Activity::Paused) => ("Paused", c.changed, c.changed_soft),
         (Link::Online, Activity::Failed) => ("Stopped", c.changed, c.changed_soft),
     }
 }
 
+const GETTING_READY: &str = "Getting ready";
+
+/// Whether a print was started that has not put down anything yet. Printers say that they are printing while they heat up,
+/// flush and level, which takes minutes.
+fn gets_ready(status: &PrinterStatus) -> bool {
+    match (status.activity, &status.job) {
+        (Activity::Preparing, _) => true,
+        (Activity::Printing, Some(job)) => match job.layer {
+            Some(layer) => layer == 0 && job.percent < 1.0,
+            None => job.percent <= 0.0,
+        },
+        _ => false,
+    }
+}
+
+/// How much of the print is done, from 0 to 1. `None` while the printer gets ready.
+fn progress_of(status: &PrinterStatus) -> Option<f32> {
+    let job = status.job.as_ref().filter(|_| !gets_ready(status))?;
+    Some(job.percent / 100.0)
+}
+
 /// "43%, 1 h 05 min left".
 pub(super) fn progress_text(status: &PrinterStatus) -> Option<String> {
     let job = status.job.as_ref().filter(|_| status.activity.is_busy())?;
-    let mut text = format!("{:.0}%", job.percent);
+    if status.activity == Activity::Preparing {
+        // Everything else is still about the print before this one.
+        return Some(GETTING_READY.into());
+    }
+    let done = progress_of(status).map(|done| format!("{:.0}%", done * 100.0));
+    let mut text = done.unwrap_or_else(|| GETTING_READY.into());
     if let Some(left) = job.remaining.filter(|left| !left.is_zero()) {
         text += &format!(", {} left", duration(left.as_secs_f32()));
     }
@@ -296,11 +322,11 @@ impl Shell {
                     });
                 });
             });
-            match (&progress, status.as_ref().and_then(|s| s.job.as_ref())) {
-                (Some(progress), Some(job)) => {
+            match (&progress, status.as_ref().and_then(|s| Some((s, s.job.as_ref()?)))) {
+                (Some(progress), Some((status, job))) => {
                     truncated(ui, &job.name, Type::Small, c.ink_2);
                     let width = ui.available_width();
-                    progress_bar(ui, Some(job.percent / 100.0), width, &job.name);
+                    progress_bar(ui, progress_of(status), width, &job.name);
                     label_color(ui, progress, Type::Small, c.ink_2);
                 }
                 _ => {
@@ -559,9 +585,11 @@ impl Shell {
         ui.add_space(4.0);
         truncated(ui, &job.name, Type::Strong, c.ink);
         let width = ui.available_width();
-        progress_bar(ui, Some(job.percent / 100.0), width, &job.name);
+        progress_bar(ui, progress_of(status), width, &job.name);
         let mut facts = Vec::from_iter(progress_text(status));
-        if let (Some(layer), Some(layers)) = (job.layer, job.layers.filter(|n| *n > 0)) {
+        if !gets_ready(status)
+            && let (Some(layer), Some(layers)) = (job.layer, job.layers.filter(|n| *n > 0))
+        {
             facts.push(format!("layer {layer} of {layers}"));
         }
         label_color(ui, &facts.join(" · "), Type::Small, c.ink_2);
@@ -1326,4 +1354,35 @@ fn choose_device(ui: &mut Ui, devices: &[Device], config: &mut PrinterConfig) ->
 
 pub(super) fn error_text(error: &Arc<Error>) -> String {
     full_stop(&sentence(error.to_string()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn progress_is_that_of_this_print() {
+        let of = |activity, percent, layer| PrinterStatus {
+            link: Link::Online,
+            activity,
+            job: Some(rslicer_device::Job {
+                percent,
+                layer: Some(layer),
+                layers: Some(51),
+                remaining: Some(std::time::Duration::from_secs(1200)),
+                ..Default::default()
+            }),
+            ..PrinterStatus::default()
+        };
+        // What a P1S says after the start: the numbers of its last print, then zeros while it heats and levels.
+        let status = of(Activity::Preparing, 100.0, 51);
+        assert_eq!((progress_text(&status).as_deref(), progress_of(&status)), (Some("Getting ready"), None));
+        let status = of(Activity::Printing, 0.0, 0);
+        assert_eq!(progress_text(&status).as_deref(), Some("Getting ready, 20 min left"));
+        let status = of(Activity::Printing, 0.0, 1);
+        assert_eq!(
+            (progress_text(&status).as_deref(), progress_of(&status)),
+            (Some("0%, 20 min left"), Some(0.0))
+        );
+    }
 }
