@@ -456,3 +456,94 @@ fn scarf_over_the_whole_loop() {
     let total = Path::new(gapped.chain().points()).length();
     assert_near(total, 2.0 * length - 0.4 * UNITS_PER_MM, 5.0);
 }
+
+/// Random loops with sudden changes of width, overhangs and lifts go through every operation. Their volume and shape
+/// have to survive.
+#[test]
+fn editing_keeps_the_volume() {
+    let mut state = 0x2545_f491_4f6c_dd1d_u64;
+    let mut random = move |below: u32| {
+        state ^= state << 13;
+        state ^= state >> 7;
+        state ^= state << 17;
+        (state >> 33) as u32 % below
+    };
+    for round in 0..2000 {
+        let mut paths = Toolpaths::new();
+        let mut group = paths.group(walls());
+        let mut chain = group.chain(ChainInfo::LOOP);
+        let start = Point::ZERO;
+        let mut at = start;
+        let pieces = 1 + random(5);
+        for piece in 0..pieces {
+            let mut points = vec![at];
+            points.extend(
+                (0..1 + random(4)).map(|_| Point::new(random(500_000) as i32, random(500_000) as i32)),
+            );
+            if piece == pieces - 1 {
+                points.push(Point::new(123_456, 7));
+                points.push(start);
+            }
+            at = points[points.len() - 1];
+            let role = [Role::OuterWall, Role::OverhangWall][random(2) as usize];
+            let widths: Vec<_> = points.iter().map(|_| 0.3 + 0.1 * random(5) as f32).collect();
+            let lifts: Vec<_> =
+                points.iter().map(|_| Lift { z: 0.01 * random(9) as f32, flow: 1.0 }).collect();
+            let (widths, lifts) =
+                ((random(2) == 0).then_some(&widths[..]), (random(3) == 0).then_some(&lifts[..]));
+            chain.shaped(&style(role), &points, widths, lifts);
+        }
+        drop(chain);
+        drop(group);
+        let chain = paths.chain_at(0);
+        assert!(chain.is_closed());
+        let (volume, length) = (chain.volume(), chain.length());
+        let check = |buf: &ChainBuf, what: &str| {
+            let c = buf.chain();
+            assert!(c.widths.is_empty() || c.widths.len() == c.points.len());
+            assert!(c.lifts.is_empty() || c.lifts.len() == c.points.len());
+            assert!(c.paths().all(|p| p.points().len() >= 2 && p.length() > 0.0), "round {round}: {what}");
+            assert!(c.paths().zip(c.paths().skip(1)).all(|(a, b)| a.points().last() == b.points().first()));
+        };
+
+        let mut buf = ChainBuf::new(chain);
+        check(&buf, "load");
+        buf.reverse();
+        assert_near(buf.chain().volume(), volume, 1e-9 * volume);
+        let seam = Point::new(random(500_000) as i32, random(500_000) as i32);
+        let at = buf.nearest(seam, random(2) == 0).unwrap();
+        buf.start_at(at, 100.0);
+        check(&buf, "start");
+        assert!(buf.chain().is_closed() && buf.chain().points()[0].distance(at.point) <= 100.0);
+        assert_near(buf.chain().volume(), volume, 1e-4 * volume);
+        assert_near(buf.chain().length(), length, 20.0);
+
+        let mut cut = buf.clone();
+        let at = cut.at_length(length * f64::from(random(100)) / 100.0).unwrap();
+        let rest = cut.split_off(at);
+        check(&cut, "split");
+        check(&rest, "rest");
+        assert_near(cut.chain().volume() + rest.chain().volume(), volume, 1e-4 * volume);
+
+        let gap = length * f64::from(random(100)) / 100.0;
+        let mut clipped = buf.clone();
+        clipped.clip_end(gap);
+        check(&clipped, "clip");
+        assert_near(clipped.chain().length(), length - gap, 20.0);
+
+        let params = ScarfParams {
+            length: length * f64::from(1 + random(120)) / 100.0,
+            max_segment: length / 20.0,
+            start_ratio: 0.1 * f64::from(random(9)),
+            gap: 0.0,
+        };
+        let parts = buf.scarf(&params).unwrap();
+        check(&buf, "scarf");
+        let chain = buf.chain();
+        let marks: Vec<_> = chain.paths().map(PathRef::is_scarf).collect();
+        let wall = marks.len() - parts.start - parts.end;
+        assert_eq!(marks, [vec![true; parts.start], vec![false; wall], vec![true; parts.end]].concat());
+        // Trimming the seam and skipping a vertex move the line by up to 0.05 mm.
+        assert_near(buf.chain().volume(), volume, 2e-2 * volume);
+    }
+}

@@ -95,12 +95,25 @@ impl ChainBuf {
     fn trim_ends(&mut self) {
         let short = f64::from(mm_to_units(SEAM_TOLERANCE));
         while self.points.len() > 2 && self.points[0].distance(self.points[1]) < short {
+            self.copy_shape(1, 0);
             self.remove_vertex(1);
         }
-        while self.points.len() > 2
-            && self.points[self.points.len() - 2].distance(self.points[self.points.len() - 1]) < short
+        while let last = self.points.len() - 1
+            && last > 1
+            && self.points[last - 1].distance(self.points[last]) < short
         {
-            self.remove_vertex(self.points.len() - 2);
+            self.copy_shape(last - 1, last);
+            self.remove_vertex(last - 1);
+        }
+    }
+
+    /// Gives a vertex the width and lift of another, so that the line beyond the other keeps its shape without it.
+    fn copy_shape(&mut self, from: usize, to: usize) {
+        if !self.widths.is_empty() {
+            self.widths[to] = self.widths[from];
+        }
+        if !self.lifts.is_empty() {
+            self.lifts[to] = self.lifts[from];
         }
     }
 
@@ -156,11 +169,15 @@ impl ChainBuf {
         let chord = Segment::new(from, self.points[vertex + 1]);
         let p = self.points[vertex];
         let tolerance = f64::from(mm_to_units(SEAM_TOLERANCE));
-        let level = self.lifts.is_empty() || {
-            let (a, b) = (self.lifts[vertex - 1].z, self.lifts[vertex + 1].z);
-            f64::from((self.lifts[vertex].z - super::lerp(a, b, chord.project(p))).abs()) <= SEAM_TOLERANCE
+        let t = chord.project(p);
+        let split = Segment::new(self.points[vertex - 1], p).project(from);
+        let straight = |at: &dyn Fn(usize) -> f32| {
+            let expected = super::lerp(super::lerp(at(vertex - 1), at(vertex), split), at(vertex + 1), t);
+            f64::from((at(vertex) - expected).abs()) <= SEAM_TOLERANCE
         };
-        level && chord.distance_sq(p) <= tolerance * tolerance
+        let even = (self.widths.is_empty() || straight(&|i| self.widths[i]))
+            && (self.lifts.is_empty() || straight(&|i| self.lifts[i].z));
+        even && chord.distance_sq(p) <= tolerance * tolerance
     }
 
     /// Halves segments until none is longer than `max_length` units.

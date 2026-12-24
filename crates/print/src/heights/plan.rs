@@ -4,6 +4,7 @@ use rslicer_geometry::EPSILON_MM;
 
 use super::{HeightError, HeightProfile, SlicingParams};
 use crate::LayerId;
+use crate::context::MIN_LAYER_HEIGHT;
 
 /// The heights of an object layer in mm.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -114,13 +115,15 @@ fn layer_tops(params: &SlicingParams, profile: &HeightProfile) -> Vec<f64> {
         tops.push(z);
     }
     let mut cursor = 0;
+    // Ranges may leave the limits of the nozzle, as the user wishes, but a typo must not make a million layers.
+    let thinnest = MIN_LAYER_HEIGHT.min(params.min_layer_height);
     loop {
         // A layer is as high as the profile is at the middle of the thinnest layer that could be there.
         let probe = z + 0.5 * params.min_layer_height;
         if probe >= top {
             break;
         }
-        let height = params.clamp(profile.height_from(probe / params.z_scale, &mut cursor));
+        let height = profile.height_from(probe / params.z_scale, &mut cursor).max(thinnest);
         if z + 0.5 * height >= top {
             break;
         }

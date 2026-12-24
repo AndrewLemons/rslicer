@@ -216,6 +216,17 @@ fn ranges() {
 }
 
 #[test]
+fn ranges_may_leave_the_limits() {
+    let params = HIGHER.params();
+    let layers = |height| {
+        let ranges = [HeightRange { from: 1.0, to: 3.0, height }];
+        plan(&params, &HeightProfile::from_ranges(&params, &ranges), false)
+    };
+    assert_close(layers(0.35).layers()[6].height, 0.35);
+    assert!(layers(1e-9).len() < 250);
+}
+
+#[test]
 fn edits() {
     let params = HIGHER.params();
     let base = increased(&params);

@@ -11,7 +11,7 @@ pub use profile::{FacetSlopes, HeightEdit, HeightProfile, HeightRange, Knot, Smo
 
 #[derive(Clone, Copy, Debug, PartialEq, thiserror::Error)]
 pub enum HeightError {
-    #[error("the layer height has to be positive, not {0} mm")]
+    #[error("a layer height of {0} mm is not possible")]
     LayerHeight(f64),
     #[error("the object has no height ({0} mm)")]
     ObjectHeight(f64),
@@ -91,7 +91,7 @@ impl SlicingParams {
         z_scale: f64,
     ) -> Result<Self, HeightError> {
         let layer_height = object.slicing.layer_height;
-        if !(layer_height > 0.0 && layer_height.is_finite()) {
+        if !(layer_height > EPSILON_MM && layer_height.is_finite()) {
             return Err(HeightError::LayerHeight(layer_height));
         }
         if !(object_height > 0.0 && (object_height * z_scale).is_finite() && z_scale > 0.0) {

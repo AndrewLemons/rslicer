@@ -8,8 +8,9 @@ use crate::{
     SlicingParams, ToolId,
 };
 
-/// Smallest and default layer heights in mm.
-const MIN_LAYER_HEIGHT: f64 = 0.01;
+/// The thinnest layer that any nozzle may have as its limit, in mm.
+pub(crate) const MIN_LAYER_HEIGHT: f64 = 0.01;
+/// The limit of a nozzle that has none set, in mm.
 const DEFAULT_MIN_LAYER_HEIGHT: f64 = 0.07;
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -280,5 +281,174 @@ pub fn region_filaments(config: &RegionConfig, tools: &Tools, has_brim: bool, ou
         if used && !out.contains(&filament) {
             out.push(filament);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rslicer_config::{List, Percent};
+
+    use super::*;
+    use crate::{HeightProfile, PlanOptions};
+
+    /// Two nozzles of 0.4 and 0.6 mm, four filaments, layers of 0.2 mm on a first one of 0.3 mm.
+    fn context(
+        edit: impl FnOnce(&mut PrintConfig, &mut ObjectConfig, &mut RegionConfig),
+        mapped: bool,
+    ) -> ObjectContext {
+        let (mut print, mut config, mut region) =
+            (PrintConfig::default(), ObjectConfig::default(), RegionConfig::default());
+        print.extruders.nozzle_diameter = List::from(vec![0.4, 0.6]);
+        print.filament.filament_diameter = List::from(vec![1.75; 4]);
+        print.sequence.filament_map = List::from(vec![2, 2, 1, 1]);
+        print.first_layer.initial_layer_print_height = 0.3;
+        print.first_layer.initial_layer_line_width = FloatOrPercent::Value(0.0);
+        config.slicing.layer_height = 0.2;
+        config.slicing.line_width = FloatOrPercent::Value(0.0);
+        region.walls.outer_wall_filament_id = 1;
+        region.walls.inner_wall_filament_id = 2;
+        region.infill.sparse_infill_filament_id = 3;
+        region.shells.internal_solid_filament_id = 4;
+        region.shells.top_surface_filament_id = 9;
+        edit(&mut print, &mut config, &mut region);
+        let tools = Tools::new(&print, mapped);
+        let slicing = SlicingParams::new(&print, &config, &tools, &[], 2.0, 1.0).unwrap();
+        let profile = HeightProfile::from_ranges(&slicing, &[]);
+        ObjectContext {
+            id: ObjectId(0),
+            print: Arc::new(print),
+            config: Arc::new(config),
+            regions: vec![RegionContext { config: Arc::new(region) }],
+            tools: Arc::new(tools),
+            slicing,
+            plan: Arc::new(LayerPlan::new(&slicing, &profile, PlanOptions::default()).unwrap()),
+            bounds: Rect::EMPTY,
+        }
+    }
+
+    const REGION: RegionId = RegionId(0);
+
+    #[track_caller]
+    fn assert_close(a: f64, b: f64) {
+        assert!((a - b).abs() < 1e-9, "{a} != {b}");
+    }
+
+    #[test]
+    fn filaments_find_their_nozzles() {
+        let tools = |mapped| {
+            (0..5).map(|f| context(|_, _, _| (), mapped).tools.tool(FilamentId(f)).0).collect::<Vec<_>>()
+        };
+        assert_eq!(
+            tools(false),
+            [0, 1, 0, 0, 0],
+            "filaments without a nozzle or that do not exist take the first"
+        );
+        assert_eq!(tools(true), [1, 1, 0, 0, 1]);
+        let c = context(|_, _, _| (), false);
+        assert_eq!(
+            (c.tools.filament(0), c.tools.filament(3), c.tools.filament(9)),
+            (FilamentId(0), FilamentId(2), FilamentId(0))
+        );
+        assert_eq!(FilamentId::from_config(0), None);
+        assert_eq!(FilamentId::from_config(i32::MIN), None);
+    }
+
+    #[test]
+    fn nozzles_limit_layer_heights() {
+        let c = context(
+            |p, _, _| {
+                p.extruders.min_layer_height = List::from(vec![0.0, 0.001]);
+                p.extruders.max_layer_height = List::from(vec![0.0, 0.5]);
+            },
+            false,
+        );
+        let limits: Vec<_> =
+            c.tools.nozzles().iter().map(|n| (n.min_layer_height, n.max_layer_height)).collect();
+        assert_eq!(limits, [(0.07, 0.75 * 0.4), (0.01, 0.5)]);
+    }
+
+    #[test]
+    fn widths_come_from_the_settings() {
+        let c = context(
+            |p, o, r| {
+                p.first_layer.initial_layer_line_width = FloatOrPercent::Value(0.55);
+                o.slicing.line_width = FloatOrPercent::Percent(100.0);
+                r.walls.outer_wall_line_width = FloatOrPercent::Value(0.42);
+                r.walls.inner_wall_line_width = FloatOrPercent::Value(0.0);
+            },
+            false,
+        );
+        let flow = |role, layer| c.flow(REGION, role, LayerId(layer)).unwrap();
+        let first = flow(FlowRole::OuterWall, 0);
+        assert_close(first.width(), 0.55);
+        assert_close(first.height(), 0.3);
+        assert_close(flow(FlowRole::OuterWall, 1).width(), 0.42);
+        assert_close(flow(FlowRole::OuterWall, 1).height(), 0.2);
+        assert_close(flow(FlowRole::InnerWall, 1).width(), 0.6);
+        // On a raft, no object layer is the first layer.
+        let c = context(
+            |p, o, r| {
+                p.first_layer.initial_layer_line_width = FloatOrPercent::Value(0.55);
+                o.support.raft_layers = 2;
+                r.walls.outer_wall_line_width = FloatOrPercent::Value(0.42);
+            },
+            false,
+        );
+        assert_close(c.flow(REGION, FlowRole::OuterWall, LayerId(0)).unwrap().width(), 0.42);
+        assert_close(c.support_first_layer_flow().unwrap().width(), 0.55);
+    }
+
+    #[test]
+    fn bridges_are_thick_or_thin() {
+        let c = context(
+            |_, _, r| {
+                r.shells.bridge_flow = 0.81;
+                r.shells.bridge_line_width = FloatOrPercent::Value(0.0);
+                r.walls.outer_wall_line_width = FloatOrPercent::Value(0.45);
+            },
+            false,
+        );
+        let flow = |thick| c.bridging_flow(REGION, FlowRole::OuterWall, LayerId(1), thick).unwrap();
+        assert!(flow(true).is_bridging() && !flow(false).is_bridging());
+        assert_close(flow(true).width(), 0.36);
+        assert_close(flow(false).area(), 0.81 * Flow::new(0.45, 0.2, 0.4).unwrap().area());
+    }
+
+    #[test]
+    fn support_widths() {
+        let c = context(|_, o, _| o.support.support_line_width = FloatOrPercent::Value(0.0), false);
+        assert_close(c.support_flow(FlowRole::Support, 0.2).unwrap().width(), 0.4);
+        assert!(c.support_flow(FlowRole::SupportTransition, 0.2).unwrap().is_bridging());
+    }
+
+    #[test]
+    fn groups_have_one_filament() {
+        let c = context(|_, o, _| o.support.support_interface_filament = 2, false);
+        let filament = |roles: &[Role]| c.group_filament(REGION, Roles::of(roles)).map(|f| f.0);
+        assert_eq!(filament(&[Role::InnerWall]), Some(1));
+        assert_eq!(filament(&[Role::InnerWall, Role::OverhangWall]), Some(0));
+        assert_eq!(filament(&[Role::SparseInfill]), Some(2));
+        assert_eq!(filament(&[Role::SparseInfill, Role::SolidInfill]), Some(3));
+        assert_eq!(filament(&[Role::TopSurface, Role::GapFill]), Some(0), "filament 9 does not exist");
+        assert_eq!(filament(&[Role::Bridge]), Some(3));
+        assert_eq!(filament(&[Role::Support]), None);
+        assert_eq!(filament(&[Role::SupportInterface]), Some(1));
+    }
+
+    #[test]
+    fn regions_list_their_filaments() {
+        let used = |edit: fn(&mut RegionConfig)| {
+            let c = context(|_, _, r| edit(r), false);
+            let mut out = Vec::new();
+            region_filaments(c.region(REGION), &c.tools, false, &mut out);
+            out.iter().map(|f| f.0).collect::<Vec<_>>()
+        };
+        assert_eq!(used(|r| r.walls.wall_loops = 2), [0, 1, 2, 3]);
+        let hollow = |r: &mut RegionConfig| {
+            r.walls.wall_loops = 1;
+            r.infill.sparse_infill_density = Percent(0.0);
+            (r.shells.top_shell_layers, r.shells.bottom_shell_layers) = (0, 0);
+        };
+        assert_eq!(used(hollow), [0]);
     }
 }
