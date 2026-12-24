@@ -117,7 +117,7 @@ fn overlap((a, a_bounds): (ExPolygonRef<'_>, Rect), (b, b_bounds): (ExPolygonRef
 
 #[cfg(test)]
 mod tests {
-    use rslicer_geometry::{MultiPolygon, Polygon};
+    use rslicer_geometry::Polygon;
 
     use super::*;
 

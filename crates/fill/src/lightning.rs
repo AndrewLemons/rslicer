@@ -16,6 +16,8 @@ const CELL: i64 = 400_000;
 const MAX_STRAIGHT: f64 = 200_000.0;
 /// A branch leaves the area for good only if it does so this near to its foot.
 const NEAR_FOOT: f64 = 800_000.0;
+/// Points this near to a wall are on it.
+const TOUCH: f64 = 2.0;
 
 /// How far each branch of a fork pulls it, in units.
 const PULL: f64 = 100.0;
@@ -116,11 +118,13 @@ impl Samples {
         let area = area.offset_twice(-half, half, rslicer_geometry::MITER);
         let bounds = area.bounds();
         let size = bounds.size();
-        let columns = if area.is_empty() { 0 } else { size.x / step + 1 } as usize;
-        let rows = if area.is_empty() { 0 } else { size.y / step + 1 } as usize;
+        // Columns begin at the area, rows lie at multiples of their distance.
+        let bottom = i64::from(bounds.min.y).div_euclid(step) * step;
+        let columns = if area.is_empty() { 0 } else { (size.x + step - 1) / step } as usize;
+        let rows = if area.is_empty() { 0 } else { (i64::from(bounds.max.y) - bottom) / step + 1 } as usize;
         let mut out = Self {
             reach,
-            origin: bounds.min,
+            origin: Point::new(bounds.min.x, bottom as i32),
             step,
             columns,
             is_open: vec![false; columns * rows],
@@ -134,10 +138,10 @@ impl Samples {
         let mut found = Vec::new();
         for column in 0..columns {
             for pair in crossings.of(column).as_chunks::<2>().0 {
-                let row = |y: f64| (y - f64::from(bounds.min.y)) / step as f64;
+                let row = |y: f64| (y - bottom as f64) / step as f64;
                 for row in row(pair[0].0).ceil() as usize..=(row(pair[1].0).floor().max(-1.0) + 1.0) as usize
                 {
-                    if row as f64 > (pair[1].0 - f64::from(bounds.min.y)) / step as f64 || row >= rows {
+                    if row as f64 > (pair[1].0 - bottom as f64) / step as f64 || row >= rows {
                         break;
                     }
                     let cell = row * columns + column;
@@ -400,7 +404,7 @@ impl Forest {
             };
             match ground {
                 None => {}
-                Some(Ground::Wall(p)) if p == at => {}
+                Some(Ground::Wall(p)) if p.distance(at) <= TOUCH => {}
                 Some(Ground::Wall(p)) => {
                     let new = self.node(p);
                     self.nodes[new as usize].foot = Some(p);
@@ -587,9 +591,11 @@ impl Forest {
                         self.remove_child(node, child);
                         continue;
                     }
+                    // Feet stand on the wall, which is not to leave through it.
                     let leaves = || {
                         let hits = walls.crossings(Segment::new(own, at));
-                        hits.last().is_some_and(|hit| hit.point.distance(at) < NEAR_FOOT)
+                        let is_between = |p: Point| p.distance(at) > TOUCH && p.distance(own) > TOUCH;
+                        hits.iter().any(|hit| is_between(hit.point) && hit.point.distance(at) < NEAR_FOOT)
                     };
                     let is_cut = !is_inside || leaves();
                     if is_cut {
@@ -664,7 +670,9 @@ mod tests {
         let trees = Lightning::new(&Job::default(), &block(20.0, 100), &growth()).unwrap();
         let length = |layer: usize| trees.branches(LayerId::from_index(layer)).length() / MM;
         assert!(length(99) > 60.0, "{}", length(99));
-        assert!(length(60) < 0.5 * length(99));
+        // Feet on the wall stay there. Planting them anew on every layer would keep the trees from shrinking.
+        assert!(length(86) < 0.75 * length(99), "{} {}", length(86), length(99));
+        assert!(length(60) < 0.25 * length(99), "{} {}", length(60), length(99));
         assert!(length(0) < 0.2 * length(99), "{} {}", length(0), length(99));
 
         // Every place on top is near a branch.
