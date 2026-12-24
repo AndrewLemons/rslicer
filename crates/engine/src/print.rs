@@ -281,7 +281,7 @@ impl Print {
         let t = &snapshot.about.created;
         Ok(Self {
             config: plate.print.clone(),
-            settings: Arc::new(written_settings(plate, &tools)),
+            settings: Arc::new(written_settings(plate, &tools, snapshot.about.plate_number)),
             layers,
             times,
             estimate,
@@ -337,10 +337,20 @@ impl Print {
 }
 
 /// The settings with what was decided while slicing.
-fn written_settings(plate: &Plate, tools: &ToolPlan) -> DynamicConfig {
+// Orca: GCode.cpp::GCode::append_full_config
+fn written_settings(plate: &Plate, tools: &ToolPlan, plate_number: u32) -> DynamicConfig {
     let mut settings = (*plate.config).clone();
     if plate.is_bambu {
         settings.set(keys::FILAMENT_MAP, tools.filament_map().into_iter().collect());
+    }
+    let slots = settings.get_or_default(keys::FILAMENT_MAP).iter().map(|tool| tool - 1).collect();
+    settings.set(keys::FILAMENT_MAP_2, slots);
+    // Viewers show filaments in these colours.
+    settings.set(keys::EXTRUDER_COLOUR, settings.get_or_default(keys::FILAMENT_COLOUR));
+    // The file is about one plate.
+    for key in [keys::WIPE_TOWER_X, keys::WIPE_TOWER_Y] {
+        let position = settings.get_or_default(key).at(plate_number.saturating_sub(1) as usize);
+        settings.set(key, [position].into_iter().collect());
     }
     // The volumes that are purged, not those before the factors of the nozzles.
     let matrix = settings.get_or_default(keys::FLUSH_VOLUMES_MATRIX);
