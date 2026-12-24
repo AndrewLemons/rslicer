@@ -12,7 +12,7 @@
 //! | find the surfaces facing up and down in each layer | [`slice_slabs`], [`project`] |
 //! | combine solids | [`boolean`], or [`Solid`] for several steps in a row |
 //! | cut in two and join again | [`cut`], [`cut_dovetail`], [`Connector`] |
-//! | reduce triangles | [`simplify`], [`collapse_short_edges`] |
+//! | reduce triangles | [`simplify`], [`collapse_short_edges`], [`coarsened`] |
 //! | paint supports, seams and colours | [`Painter`] to edit, [`Paint`] to store, [`Facets`] to show |
 //! | measure | [`Features`], [`measure`] |
 //! | lay an object flat | [`resting_faces`], [`lay_flat`] |
@@ -53,7 +53,7 @@ pub use repair::{RepairReport, Repaired, repair};
 pub use rest::{
     RestingFace, largest_resting_face, lay_flat, resting_face_at, resting_face_towards, resting_faces,
 };
-pub use simplify::{Simplify, SurfaceSamples, collapse_short_edges, sample_surface, simplify};
+pub use simplify::{Simplify, SurfaceSamples, coarsened, collapse_short_edges, sample_surface, simplify};
 pub use slice::{
     Slabs, SliceMode, SliceParams, SliceSegment, project, slice, slice_loops, slice_segments, slice_slabs,
 };

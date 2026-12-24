@@ -6,7 +6,7 @@ use rayon::prelude::*;
 use rslicer_config::Step;
 use rslicer_geometry::glam::{DAffine3, DVec2, DVec3, Vec3};
 use rslicer_geometry::{Aabb, KdTree, SegmentTree, TriangleTree};
-use rslicer_mesh::{Mesh, MeshError, Paint, SliceParams, State, collapse_short_edges, sample_surface};
+use rslicer_mesh::{Mesh, MeshError, Paint, SliceParams, State, coarsened, collapse_short_edges, sample_surface};
 use rslicer_print::{Job, SliceError, ZoneTrouble};
 
 /// The states of seam paint.
@@ -94,7 +94,9 @@ impl Visibility {
     pub fn new(job: &Job, surface: &Surface<'_>, prefers_back: bool) -> Result<Self, SliceError> {
         let merged = |holes: bool| -> Result<Mesh, MeshError> {
             let parts = surface.parts.iter().filter(|p| p.is_hole == holes);
-            let parts = parts.map(|p| p.mesh.transformed(&p.transform)).collect::<Result<Vec<_>, _>>()?;
+            // Before anything is copied, since the mesh can take hundreds of megabytes.
+            let parts = parts.map(|p| coarsened(p.mesh).transformed(&p.transform));
+            let parts = parts.collect::<Result<Vec<_>, _>>()?;
             Ok(collapse_short_edges(&Mesh::merged(&parts)?, TRIANGLES))
         };
         let (solid, holes) = (merged(false).map_err(mesh_error)?, merged(true).map_err(mesh_error)?);

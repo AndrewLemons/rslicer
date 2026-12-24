@@ -1,7 +1,10 @@
 //! Fewer triangles for the same shape.
 
+use std::borrow::Cow;
+
 use rayon::prelude::*;
 use rslicer_geometry::glam::{DVec3, Vec3};
+use rustc_hash::FxHashMap;
 
 use crate::random::Mt64;
 use crate::topology::{NONE, Topology, VertexEdges};
@@ -437,10 +440,56 @@ impl Collapse {
     }
 }
 
+/// Meshes with more triangles than this are made coarser before rough estimates.
+const DENSE: usize = 4_000_000;
+/// About as many cells of the grid for that are on the surface.
+const CELLS: f64 = 500_000.0;
+
+/// A stand-in for rough estimates such as visibility: a mesh of more than four million triangles with vertices joined that
+/// are close together, others as they are. The outcome need not be closed.
+///
+/// Edges get about 1/700 as long as the side of a square with the area of the surface.
+pub fn coarsened(mesh: &Mesh) -> Cow<'_, Mesh> {
+    if mesh.triangles().len() <= DENSE { Cow::Borrowed(mesh) } else { Cow::Owned(join_close(mesh, CELLS)) }
+}
+
+fn join_close(mesh: &Mesh, cells: f64) -> Mesh {
+    let area: f64 =
+        (0..mesh.triangles().len()).into_par_iter().map(|t| mesh.area_vector(t).length() * 0.5).sum();
+    let size = (area / cells).sqrt();
+    if size <= 0.0 || !size.is_finite() {
+        return mesh.clone();
+    }
+    let low = mesh.bounds().min.as_dvec3();
+    let mut found = FxHashMap::default();
+    let mut sums: Vec<(DVec3, f64)> = Vec::new();
+    let joined: Vec<u32> = mesh
+        .vertices()
+        .iter()
+        .map(|&v| {
+            let from_low = v.as_dvec3() - low;
+            let joined = *found.entry((from_low / size).as_i64vec3()).or_insert(sums.len() as u32);
+            if joined as usize == sums.len() {
+                sums.push((DVec3::ZERO, 0.0));
+            }
+            let sum = &mut sums[joined as usize];
+            *sum = (sum.0 + from_low, sum.1 + 1.0);
+            joined
+        })
+        .collect();
+    drop(found);
+    let vertices = sums.iter().map(|&(sum, count)| (low + sum / count).as_vec3()).collect();
+    let triangles = mesh.triangles().iter().map(|t| t.map(|v| joined[v as usize]));
+    let triangles = triangles.filter(|[a, b, c]| a != b && b != c && c != a).collect();
+    Mesh::from_valid(vertices, triangles)
+}
+
 /// Collapses short edges in random order until no more than `target` triangles remain. Much faster than [`simplify`], but
-/// only good enough for rough estimates such as visibility. The outcome need not be closed.
+/// only good enough for rough estimates such as visibility. The outcome need not be closed. Starts from the mesh that
+/// [`coarsened`] gives.
 // Orca: ShortEdgeCollapse.cpp::its_short_edge_collpase, followed to the letter, as seams depend on what remains.
 pub fn collapse_short_edges(mesh: &Mesh, target: usize) -> Mesh {
+    let mesh = &*coarsened(mesh);
     if mesh.triangles().len() <= target {
         return mesh.clone();
     }
@@ -604,4 +653,27 @@ pub fn sample_surface(mesh: &Mesh, count: usize) -> SurfaceSamples {
         samples.triangles.push(t as u32);
     }
     samples
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::shapes;
+
+    #[test]
+    fn close_vertices_are_joined() {
+        let ball = shapes::sphere(50.0, 600);
+        assert!(matches!(coarsened(&ball), Cow::Borrowed(_)));
+        let coarse = join_close(&ball, 20_000.0);
+        let count = coarse.triangles().len();
+        assert!((20_000..90_000).contains(&count), "{count} triangles");
+        assert!(coarse.vertices().iter().all(|v| (v.length() - 50.0).abs() < 1e-2));
+        assert!((coarse.volume() / ball.volume() - 1.0).abs() < 1e-3, "{}", coarse.volume());
+        let outwards = |t: usize| coarse.normal(t).dot(coarse.corners(t)[0]) > 0.0;
+        let inwards = (0..count).filter(|&t| !outwards(t)).count();
+        assert!(inwards * 100 < count, "{inwards} of {count} triangles are turned over");
+        // Without any area.
+        let point = Mesh::new(vec![Vec3::ONE; 3], vec![[0, 1, 2]]).unwrap();
+        assert_eq!(join_close(&point, 10.0), point);
+    }
 }
