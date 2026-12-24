@@ -7,7 +7,7 @@ use common::*;
 use rslicer_emboss::{
     Emboss, EmbossError, Relief, SURFACE_OVERLAP, Surface, TextStyle, emboss, lay_out, place,
 };
-use rslicer_geometry::glam::{DAffine3, DMat3, DVec3, Vec3};
+use rslicer_geometry::glam::{DAffine3, DMat3, DVec3};
 use rslicer_mesh::{Mesh, MeshError, Monitor, shapes};
 
 const RAISED: Emboss =
@@ -239,5 +239,4 @@ fn open_and_empty_models_do_no_harm() {
     let nothing = Surface::new([], Monitor::NONE).unwrap();
     assert!(nothing.hit(DVec3::ZERO, DVec3::Z).is_none());
     assert!(emboss(&shape, &RAISED, Some((&nothing, &at)), Monitor::NONE).is_err());
-    let _ = Vec3::ZERO;
 }

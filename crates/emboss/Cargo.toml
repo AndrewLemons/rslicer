@@ -10,9 +10,9 @@ license.workspace = true
 workspace = true
 
 [dependencies]
-rslicer-compat.workspace = true
 rslicer-geometry.workspace = true
 rslicer-mesh.workspace = true
+rslicer-model.workspace = true
 # Loads fontconfig at run time where there is one, instead of linking to it.
 fontique = { version = "0.13", default-features = false, features = ["system", "fontconfig-dlopen"] }
 harfrust = "0.15"

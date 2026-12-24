@@ -75,6 +75,12 @@ impl Surface {
         self.tree.get_or_init(|| TriangleTree::new(self.mesh.view()))
     }
 
+    /// Builds the index that [`Surface::hit`] and [`Surface::nearest`] need, which they otherwise do when first used. Worth
+    /// doing in the background for big models before the user drags something.
+    pub fn index(&self) {
+        self.tree();
+    }
+
     /// The first point that a ray meets, in the coordinates of the object. Use it to place a shape under the mouse.
     pub fn hit(&self, origin: DVec3, direction: DVec3) -> Option<SurfacePoint> {
         let inverse = self.placement.inverse();

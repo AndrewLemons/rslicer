@@ -38,6 +38,9 @@ const MIN_FACING: f64 = 0.001_745_328_4;
 
 const CHUNK: usize = 1024;
 
+/// With no more outlines than this it pays to leave out the triangles away from all of them first.
+const MAX_TESTED: usize = 64;
+
 impl Facing {
     /// Finds the triangles that face Z and may meet `bounds`. `flip` tells that `points` are mirrored.
     pub fn new(points: Vec<DVec3>, triangles: &[[u32; 3]], flip: bool, bounds: Rect) -> Self {
@@ -217,11 +220,16 @@ struct Edges {
 }
 
 impl Edges {
-    fn new(surface: &Facing, shape: &Shape<'_>, monitor: Monitor) -> Result<Self, MeshError> {
+    fn new(
+        surface: &Facing,
+        triangles: &[[u32; 3]],
+        shape: &Shape<'_>,
+        monitor: Monitor,
+    ) -> Result<Self, MeshError> {
         let mut index = FxHashMap::default();
-        index.reserve(surface.triangles.len() * 2);
-        let mut ends = Vec::with_capacity(surface.triangles.len() * 2);
-        for t in &surface.triangles {
+        index.reserve(triangles.len() * 2);
+        let mut ends = Vec::with_capacity(triangles.len() * 2);
+        for t in triangles {
             for i in 0..3 {
                 let (a, b) = (t[i], t[(i + 1) % 3]);
                 index.entry([a.min(b), a.max(b)]).or_insert_with(|| {
@@ -259,7 +267,7 @@ impl Edges {
 
 /// What is left of one triangle.
 struct Remnant {
-    source: u32,
+    source: [u32; 3],
     corners: Vec<Corner>,
     triangles: Vec<[u32; 3]>,
 }
@@ -272,16 +280,26 @@ pub(crate) fn clip(surface: &Facing, area: &MultiPolygon, monitor: Monitor) -> R
         return Ok(Clipped::default());
     }
     let shape = Shape::new(area);
-    let edges = Edges::new(surface, &shape, monitor)?;
-    let remnants: Vec<Vec<Remnant>> = surface
-        .triangles
+    let near;
+    let triangles = if area.len() <= MAX_TESTED {
+        let bounds: Vec<Rect> = area.iter().map(|outline| outline.bounds().inflated(1.0)).collect();
+        let meets = |t: &&[u32; 3]| {
+            let around = Rect::from_points(t.map(|v| surface.grid[v as usize]));
+            bounds.iter().any(|b| b.intersects(around))
+        };
+        near = surface.triangles.par_iter().with_min_len(8192).filter(meets).copied().collect::<Vec<_>>();
+        &near
+    } else {
+        &surface.triangles
+    };
+    let edges = Edges::new(surface, triangles, &shape, monitor)?;
+    let remnants: Vec<Vec<Remnant>> = triangles
         .par_chunks(CHUNK)
-        .enumerate()
-        .map(|(chunk, triangles)| {
+        .map(|triangles| {
             monitor.check()?;
             let mut out = Vec::new();
-            for (i, &t) in triangles.iter().enumerate() {
-                clip_triangle(surface, &shape, &edges, (chunk * CHUNK + i) as u32, t, &mut out);
+            for &t in triangles {
+                clip_triangle(surface, &shape, &edges, t, &mut out);
             }
             Ok(out)
         })
@@ -319,7 +337,7 @@ pub(crate) fn clip(surface: &Facing, area: &MultiPolygon, monitor: Monitor) -> R
     Ok(out)
 }
 
-fn locate(surface: &Facing, shape: &Shape<'_>, edges: &Edges, source: u32, corner: Corner) -> DVec3 {
+fn locate(surface: &Facing, shape: &Shape<'_>, edges: &Edges, source: [u32; 3], corner: Corner) -> DVec3 {
     match corner {
         Corner::Vertex(v) => surface.points[v as usize],
         Corner::Crossing(c) => {
@@ -329,7 +347,7 @@ fn locate(surface: &Facing, shape: &Shape<'_>, edges: &Edges, source: u32, corne
         }
         Corner::Shape(p) => {
             let at: DVec2 = shape.points[p as usize].to_mm();
-            let [a, b, c] = surface.triangles[source as usize].map(|v| surface.points[v as usize]);
+            let [a, b, c] = source.map(|v| surface.points[v as usize]);
             let normal = (b - a).cross(c - a);
             let z = a.z - normal.truncate().dot(at - a.truncate()) / normal.z;
             // Rounding matters on steep triangles.
@@ -342,7 +360,6 @@ fn clip_triangle(
     surface: &Facing,
     shape: &Shape<'_>,
     edges: &Edges,
-    source: u32,
     triangle: [u32; 3],
     out: &mut Vec<Remnant>,
 ) {
@@ -450,7 +467,7 @@ fn clip_triangle(
         Corner::Vertex(v) => on(v),
         Corner::Shape(p) => shape.points[p as usize],
         corner @ Corner::Crossing(_) => {
-            Point::from_mm(locate(surface, shape, edges, source, corner).truncate())
+            Point::from_mm(locate(surface, shape, edges, triangle, corner).truncate())
         }
     };
     let triangles = match &loops[..] {
@@ -469,7 +486,7 @@ fn clip_triangle(
         }
         _ => fill(loops, cut, place),
     };
-    out.push(Remnant { source, corners, triangles });
+    out.push(Remnant { source: triangle, corners, triangles });
 }
 
 /// Triangulates outlines and holes, of which the first `cut` are outlines so thin at times that rounding turns them over.

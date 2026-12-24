@@ -98,24 +98,26 @@ fn choose(
         let corners = |patch: &Patch| -> Vec<u32> {
             patch.triangles.iter().flat_map(|&t| clipped.triangles[t as usize]).collect()
         };
-        let target = depth_at(&mut chosen.iter().copied(), near).unwrap_or(0.0);
         let best = match &patches[island][..] {
             [] => continue,
             [only] => only,
-            several => several
-                .iter()
-                .min_by(|a, b| {
-                    let off = |patch: &Patch| {
-                        let mut points = corners(patch)
-                            .into_iter()
-                            .map(|v| clipped.points[v as usize])
-                            .collect::<Vec<_>>()
-                            .into_iter();
-                        depth_at(&mut points, near).map_or(f64::INFINITY, |z| (z - target).abs())
-                    };
-                    off(a).total_cmp(&off(b))
-                })
-                .expect("several patches"),
+            several => {
+                let target = depth_at(&mut chosen.iter().copied(), near).unwrap_or(0.0);
+                several
+                    .iter()
+                    .min_by(|a, b| {
+                        let off = |patch: &Patch| {
+                            let mut points = corners(patch)
+                                .into_iter()
+                                .map(|v| clipped.points[v as usize])
+                                .collect::<Vec<_>>()
+                                .into_iter();
+                            depth_at(&mut points, near).map_or(f64::INFINITY, |z| (z - target).abs())
+                        };
+                        off(a).total_cmp(&off(b))
+                    })
+                    .expect("several patches")
+            }
         };
         let triangles: Vec<[u32; 3]> =
             best.triangles.iter().map(|&t| clipped.triangles[t as usize]).collect();

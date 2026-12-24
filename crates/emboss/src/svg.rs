@@ -2,6 +2,7 @@
 
 use rslicer_geometry::glam::{DAffine2, DVec2};
 use rslicer_geometry::{AreaOps, FillRule, MultiPolygon, Rect, Workspace};
+use rslicer_mesh::{MeshError, Monitor};
 use usvg::tiny_skia_path::{Path, PathSegment, Transform};
 use usvg::{Group, Node, Options, Paint, Resolvers, Tree};
 
@@ -66,18 +67,18 @@ impl Svg {
     /// `tolerance` is how far the outlines may be from the true curves, in mm. Divide [`SVG_TOLERANCE`] by the scale if
     /// the placement enlarges the drawing much.
     // Orca: NSVGUtils.cpp::create_shape_with_ids, EmbossShape
-    pub fn drawing(&self, tolerance: f64) -> Drawing {
+    pub fn drawing(&self, tolerance: f64, monitor: Monitor) -> Result<Drawing, EmbossError> {
         let mut painter =
             Painter { tolerance: tolerance.max(1e-4), workspace: Workspace::default(), pieces: Vec::new() };
         let to_mm = DAffine2::from_scale(DVec2::new(MM_PER_PX, -MM_PER_PX));
-        painter.group(self.tree.root(), to_mm, None);
+        painter.group(self.tree.root(), to_mm, None, monitor)?;
         let mut pieces = painter.pieces;
         let bounds = pieces.iter().map(|p| p.area.bounds()).fold(Rect::EMPTY, Rect::union);
         if !bounds.is_empty() {
             let centre = bounds.center();
             pieces.iter_mut().for_each(|p| p.area.translate(-(centre - rslicer_geometry::Point::ZERO)));
         }
-        Drawing { pieces, lines: Vec::new() }
+        Ok(Drawing { pieces, lines: Vec::new() })
     }
 }
 
@@ -89,18 +90,28 @@ struct Painter {
 
 impl Painter {
     /// `to_mm` maps the coordinates of the canvas, or of the clip path that is being collected.
-    fn group(&mut self, group: &Group, to_mm: DAffine2, clip: Option<&MultiPolygon>) {
-        let own_clip = group.clip_path().map(|path| {
-            let area = self.clip(path, to_mm * affine(group.abs_transform()));
-            clip.map_or_else(|| area.clone(), |outer| area.intersection(outer))
-        });
+    fn group(
+        &mut self,
+        group: &Group,
+        to_mm: DAffine2,
+        clip: Option<&MultiPolygon>,
+        monitor: Monitor,
+    ) -> Result<(), MeshError> {
+        let own_clip = match group.clip_path() {
+            Some(path) => {
+                let area = self.clip(path, to_mm * affine(group.abs_transform()), monitor)?;
+                Some(clip.map_or_else(|| area.clone(), |outer| area.intersection(outer)))
+            }
+            None => None,
+        };
         let clip = own_clip.as_ref().or(clip);
         if group.opacity().get() == 0.0 {
-            return;
+            return Ok(());
         }
         for node in group.children() {
+            monitor.check()?;
             match node {
-                Node::Group(inner) => self.group(inner, to_mm, clip),
+                Node::Group(inner) => self.group(inner, to_mm, clip, monitor)?,
                 Node::Path(path) if path.is_visible() => {
                     let place = to_mm * affine(path.abs_transform());
                     if let Some(fill) = path.fill().filter(|f| f.opacity().get() > 0.0) {
@@ -131,6 +142,7 @@ impl Painter {
                 Node::Path(_) | Node::Image(_) | Node::Text(_) => {}
             }
         }
+        Ok(())
     }
 
     fn push(&mut self, area: MultiPolygon, clip: Option<&MultiPolygon>) {
@@ -144,17 +156,22 @@ impl Painter {
     }
 
     /// Everything the shapes of a clip path cover. Their paint does not matter.
-    fn clip(&mut self, path: &usvg::ClipPath, to_mm: DAffine2) -> MultiPolygon {
+    fn clip(
+        &mut self,
+        path: &usvg::ClipPath,
+        to_mm: DAffine2,
+        monitor: Monitor,
+    ) -> Result<MultiPolygon, MeshError> {
         let to_mm = to_mm * affine(path.transform());
         let kept = std::mem::take(&mut self.pieces);
-        self.group(path.root(), to_mm, None);
+        self.group(path.root(), to_mm, None, monitor)?;
         let areas: Vec<MultiPolygon> =
             std::mem::replace(&mut self.pieces, kept).into_iter().map(|p| p.area).collect();
         let area = areas.merged();
-        match path.clip_path() {
-            Some(outer) => area.intersection(&self.clip(outer, to_mm)),
+        Ok(match path.clip_path() {
+            Some(outer) => area.intersection(&self.clip(outer, to_mm, monitor)?),
             None => area,
-        }
+        })
     }
 
     fn area(&mut self, path: &Path, place: DAffine2, rule: FillRule) -> MultiPolygon {
@@ -257,7 +274,8 @@ mod tests {
     #[test]
     fn keeps_size_and_turns_y_up() {
         // 10 by 5 mm, with a notch at the top left.
-        let drawing = svg(r#"<path d="M20 0H100V50H0V20H20z"/>"#).drawing(SVG_TOLERANCE);
+        let drawing =
+            svg(r#"<path d="M20 0H100V50H0V20H20z"/>"#).drawing(SVG_TOLERANCE, Monitor::NONE).unwrap();
         let area = &drawing.pieces[0].area;
         assert!((mm2(area) - (50.0 - 4.0)).abs() < 1e-3, "{}", mm2(area));
         let bounds = area.bounds();
@@ -272,7 +290,8 @@ mod tests {
         let drawing = svg(r##"<rect width="100" height="100" fill="#fff" stroke="red" stroke-width="10"/>
             <path d="M0 0H100" stroke="#000" stroke-width="10" stroke-dasharray="10 10"/>
             <path d="M0 0H100V100" visibility="hidden"/><g display="none"><path d="M0 0H100V100"/></g>"##)
-        .drawing(SVG_TOLERANCE);
+        .drawing(SVG_TOLERANCE, Monitor::NONE)
+        .unwrap();
         let areas: Vec<f64> = drawing.pieces.iter().map(|p| mm2(&p.area)).collect();
         assert_eq!(areas.len(), 3);
         for (area, expected) in areas.iter().zip([100.0, 11.0 * 11.0 - 9.0 * 9.0, 5.0]) {
@@ -289,7 +308,8 @@ mod tests {
             <circle cx="50" cy="50" r="50"/>
             <g transform="translate(10 0)"><g clip-path="url(#c)"><rect width="100" height="100"/></g></g>"##
         ))
-        .drawing(SVG_TOLERANCE);
+        .drawing(SVG_TOLERANCE, Monitor::NONE)
+        .unwrap();
         let areas: Vec<f64> = drawing.pieces.iter().map(|p| mm2(&p.area)).collect();
         assert!((areas[0] - 100.0).abs() < 1e-3);
         assert!((areas[1] - 75.0).abs() < 1e-3);
