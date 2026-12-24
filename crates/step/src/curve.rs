@@ -18,6 +18,7 @@ pub struct Frame {
 }
 
 impl Frame {
+    #[cfg(test)]
     pub const WORLD: Self = Self { origin: DVec3::ZERO, x: DVec3::X, y: DVec3::Y, z: DVec3::Z };
 
     /// `x` only needs to be about right, as it is made perpendicular to `z`.

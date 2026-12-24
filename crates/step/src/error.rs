@@ -12,6 +12,9 @@ pub enum StepError {
     NotStep,
     #[error("the file does not contain any solids or surfaces")]
     Empty,
+    /// An assembly whose parts are in files of their own.
+    #[error("the parts are in other files: {0}")]
+    Elsewhere(String),
     /// Out of proportion, as in files made to exhaust memory.
     #[error("{0} is too large")]
     TooLarge(&'static str),
@@ -50,6 +53,8 @@ pub enum What {
     Damaged,
     /// An attribute is not what the type of the instance asks for.
     Expected(&'static str),
+    /// A part is in this other file.
+    Elsewhere(String),
     /// A type of instance that this version does not read.
     Unsupported(String),
     /// The numbers make no sense, such as a radius below zero.
@@ -60,6 +65,8 @@ pub enum What {
     TooDeep,
     /// The surface of a face could not be filled.
     NoFace(&'static str),
+    /// The surface of a face is only closed roughly.
+    Rough(&'static str),
 }
 
 impl What {
@@ -74,11 +81,13 @@ impl fmt::Display for What {
             Self::Missing => f.write_str("missing from the file"),
             Self::Damaged => f.write_str("damaged"),
             Self::Expected(wanted) => write!(f, "does not have {wanted} where it should"),
+            Self::Elsewhere(name) => write!(f, "refers to a part in another file, {name}"),
             Self::Unsupported(keyword) => write!(f, "{keyword} is not supported"),
             Self::Invalid(what) => f.write_str(what),
             Self::TooLarge(what) => write!(f, "{what} is too large"),
             Self::TooDeep => f.write_str("nested too deeply"),
             Self::NoFace(why) => write!(f, "no triangles for the face: {why}"),
+            Self::Rough(why) => write!(f, "only roughly right: {why}"),
         }
     }
 }

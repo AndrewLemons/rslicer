@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use rslicer_geometry::glam::{DAffine3, DMat3, DVec3};
 
+use crate::budget::Share;
 use crate::curve::{Curve, Frame};
 use crate::error::{Problem, What};
 use crate::limits;
@@ -19,11 +20,16 @@ pub struct Decoder<'a> {
     pub length: f64,
     /// Size of the unit of angles in radians.
     pub angle: f64,
+    pub share: &'a Share<'a>,
 }
 
 type Result<T> = std::result::Result<T, Problem>;
 
 impl<'a> Decoder<'a> {
+    fn charge(&self, points: usize, id: Id) -> Result<()> {
+        self.share.control_points(points).map_err(|what| what.at(id))
+    }
+
     pub fn unsupported(&self, id: Id) -> Problem {
         What::Unsupported(self.file.keyword(id)).at(id)
     }
@@ -210,6 +216,8 @@ impl<'a> Decoder<'a> {
             | Kind::OuterBoundaryCurve => {
                 let mut pieces = Vec::new();
                 for segment in args.get(1).references()? {
+                    // A piece is as large as a few points, and the same one can be used again and again.
+                    self.charge(4, id)?;
                     let segment =
                         self.args_of(segment, &[Kind::CompositeCurveSegment], "a segment of a curve")?;
                     let piece = segment.get(2).reference()?;
@@ -263,7 +271,9 @@ impl<'a> Decoder<'a> {
     }
 
     fn points(&self, list: Arg<'a>, unit: f64) -> Result<Vec<DVec3>> {
-        list.references()?.into_iter().map(|id| self.point_with(id, unit)).collect()
+        let ids = list.references()?;
+        self.charge(ids.len(), ids.first().copied().unwrap_or(Id(0)))?;
+        ids.into_iter().map(|id| self.point_with(id, unit)).collect()
     }
 
     /// Where a trimmed curve starts and ends.
@@ -334,6 +344,7 @@ impl<'a> Decoder<'a> {
         if rows.iter().any(|row| row.len() != nv) || nu.saturating_mul(nv) > limits::CONTROL_POINTS {
             return Err(What::Invalid("the net of the spline is not a rectangle, or too large").at(id));
         }
+        self.charge(nu * nv, id)?;
         let by_v = |j: usize| rows.iter().map(move |row| row[j]);
         let points = (0..nv).flat_map(by_v).map(|id| self.point(id)).collect::<Result<Vec<_>>>()?;
         let counts = [nu, nv];
@@ -481,7 +492,8 @@ mod tests {
     fn with<T>(body: &str, check: impl FnOnce(Decoder) -> T) -> T {
         let text = format!("ISO-10303-21;HEADER;ENDSEC;DATA;{body}ENDSEC;END-ISO-10303-21;");
         let file = File::open(text.as_bytes(), &|| Ok(())).unwrap();
-        check(Decoder { file: &file, length: 25.4, angle: 1f64.to_radians() })
+        let budget = crate::budget::Budget::default();
+        check(Decoder { file: &file, length: 25.4, angle: 1f64.to_radians(), share: &budget.share() })
     }
 
     const PLACE: &str = "#1=CARTESIAN_POINT('',(1.,0.,0.));#2=DIRECTION('',(0.,0.,1.));#3=DIRECTION('',(1.,0.,0.));\

@@ -347,7 +347,7 @@ impl Surface {
                 };
                 let domain = curve.domain().filter(|_| curve.period().is_none());
                 let q = flat(p);
-                let (u, _) = self.search(q, near.map(|n| n.x), eval, domain, |seed| flat(seed), |uv| uv.x)?;
+                let (u, _) = self.search(q, near.map(|n| n.x), eval, domain, &flat, |uv| uv.x)?;
                 DVec2::new(u, (p - curve.eval(u).0).dot(axis) / direction.length())
             }
             Shape::Revolution { curve, frame, domain } => {
@@ -365,7 +365,7 @@ impl Surface {
                 };
                 let domain = (self.periods[1].is_none() && curve.domain().is_some()).then_some(*domain);
                 let (v, _) =
-                    self.search(flat(p), near.map(|n| n.y), eval, domain, |seed| flat(seed), |uv| uv.y)?;
+                    self.search(flat(p), near.map(|n| n.y), eval, domain, &flat, |uv| uv.y)?;
                 let (from, to) = (frame.local(curve.eval(v).0), frame.local(p));
                 DVec2::new(to.y.atan2(to.x) - from.y.atan2(from.x), v)
             }
@@ -497,20 +497,6 @@ impl Surface {
             }
         }
         (uv, distance.sqrt())
-    }
-
-    /// Parameters between which it is simple, for each direction, as places to begin with.
-    pub fn breaks(&self) -> [Vec<f64>; 2] {
-        let of_curve = |curve: &Curve| curve.breaks().into_iter().map(|(t, _)| t).collect();
-        match &self.shape {
-            Shape::Spline(spline) => {
-                [&spline.u, &spline.v].map(|knots| knots.steps().into_iter().map(|(t, _)| t).collect())
-            }
-            Shape::Extrusion { curve, .. } => [of_curve(curve), Vec::new()],
-            Shape::Revolution { curve, .. } => [Vec::new(), of_curve(curve)],
-            Shape::Offset { base, .. } | Shape::Moved { base, .. } => base.breaks(),
-            _ => Default::default(),
-        }
     }
 }
 

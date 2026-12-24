@@ -64,6 +64,7 @@ kinds! {
     ProductDefinitionFormationWithSpecifiedSource b"PRODUCT_DEFINITION_FORMATION_WITH_SPECIFIED_SOURCE"
     ProductDefinitionShape b"PRODUCT_DEFINITION_SHAPE"
     ShapeDefinitionRepresentation b"SHAPE_DEFINITION_REPRESENTATION"
+    DocumentFile b"DOCUMENT_FILE"
     // Representations.
     AdvancedBrepShapeRepresentation b"ADVANCED_BREP_SHAPE_REPRESENTATION"
     FacetedBrepShapeRepresentation b"FACETED_BREP_SHAPE_REPRESENTATION"
@@ -282,6 +283,15 @@ impl<'a> File<'a> {
         let text = &self.data[entry.at as usize..];
         let text = if entry.kind == Kind::Complex { &text[1 + space(&text[1..])..] } else { text };
         String::from_utf8_lossy(word(text)).into_owned()
+    }
+
+    /// Whether one of several types starts like this. Types are in the order of the alphabet, so this mostly is the first.
+    pub fn starts_with(&self, id: Id, keyword: &[u8]) -> bool {
+        self.entry(id).is_ok_and(|entry| {
+            let text = &self.data[entry.at as usize..];
+            let text = if entry.kind == Kind::Complex { &text[1 + space(&text[1..])..] } else { text };
+            text.starts_with(keyword)
+        })
     }
 
     /// The attributes of an instance of a known simple type.
