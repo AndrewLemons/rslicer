@@ -25,3 +25,8 @@ pub use pack::{
     unpack::{UnpackError, unpack},
     write::{Packed, pack},
 };
+pub use preset::{Origin, Preset};
+pub use selection::{
+    Change, Choice, DEFAULT_COLOR, Layer, Overrides, Selection, Traced, apply_overrides, is_project_option,
+    settle,
+};
