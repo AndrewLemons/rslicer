@@ -1,6 +1,7 @@
 //! Finds what is wrong with settings and arrangement before anything is sliced.
 //!
-//! Collisions with the prime tower are found where the tower is planned, since its size is not known here.
+//! Collisions with the prime tower are only guessed here. They are checked where the tower is planned, since its size is
+//! not known before.
 // Orca: Print.cpp::Print::validate. There, checking stops at the first error.
 
 use rslicer_config::enums::{
@@ -76,10 +77,6 @@ impl Check<'_> {
 
     fn by_object(&self) -> bool {
         self.config.get_or_default(keys::PRINT_SEQUENCE) == PrintSequence::ByObject && self.copies() > 1
-    }
-
-    fn has_tower(&self) -> bool {
-        self.is(keys::ENABLE_PRIME_TOWER) && self.plate.filaments.len() > 1
     }
 
     fn settings(&mut self) {
@@ -196,10 +193,6 @@ impl Check<'_> {
 
     /// Kinds of printers that rslicer cannot drive.
     fn printer(&mut self) {
-        // TODO: remove once `rslicer-plan` has them.
-        if self.has_tower() {
-            self.warn(keys::ENABLE_PRIME_TOWER, Reason::Unfinished("prime towers"));
-        }
         if self.is(keys::BELT_PRINTER) {
             self.error(keys::BELT_PRINTER, Reason::BeltPrinter);
         }
@@ -436,7 +429,8 @@ impl Check<'_> {
         {
             self.warn(keys::PRECISE_Z_HEIGHT, Reason::PreciseHeightWithTower);
         }
-        if !self.has_tower() {
+        // It is off by now if it has no use.
+        if !self.is(keys::ENABLE_PRIME_TOWER) {
             return;
         }
         let filament = self.config.get_or_default(keys::WIPE_TOWER_FILAMENT);
@@ -458,6 +452,7 @@ impl Check<'_> {
         if self.plate.filaments.iter().map(size).any(differs) {
             self.warn(keys::ENABLE_PRIME_TOWER, Reason::TowerWithSizes);
         }
+        self.problems.extend(self.plate.guess_tower_problems());
         // Objects of one filament need the tower only if their support has another one, which slicing finds out.
         let colors: std::collections::BTreeSet<_> =
             self.plate.objects.iter().flat_map(|o| &o.filaments).collect();

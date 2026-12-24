@@ -10,6 +10,7 @@ pub mod slice;
 mod snapshot;
 #[cfg(test)]
 mod testing;
+mod tower;
 mod validate;
 
 pub use plate::{Plate, PrintObject};
@@ -18,4 +19,5 @@ pub use problem::{Problem, Reason};
 pub use rslicer_model::{BrimEar, PartKind};
 pub use session::{Failure, Handle, Keep, Observer, Session, SlicedObject, Slicing, Timing};
 pub use snapshot::{About, BLOCKED, ENFORCED, Moment, Object, Part, Range, Snapshot};
+pub use tower::Overlap;
 pub use validate::check;

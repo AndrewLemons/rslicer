@@ -187,6 +187,12 @@ impl Plate {
         let mut full = DynamicConfig::defaults();
         full.apply(&snapshot.config);
         normalize::normalize(&mut full);
+        // Projects have an entry for each plate.
+        for key in [keys::WIPE_TOWER_X, keys::WIPE_TOWER_Y] {
+            let position =
+                full.get_or_default(key).at(snapshot.about.plate_number.saturating_sub(1) as usize);
+            full.set(key, [position].into_iter().collect());
+        }
         let process_slots = variants::expand_to_extruders(&mut full);
         let printer_slots = variants::select_filament_variants(&mut full, &[]);
         let resolved = variants::resolve_filament_overrides(&full, &printer_slots);

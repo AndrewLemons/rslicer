@@ -199,3 +199,112 @@ fn says_what_is_wrong() {
     let failure = run(plate(vec![cube(-50.0)]), Step::Slice).unwrap_err();
     assert_eq!(failure.to_string(), "The object is not entirely on the bed.");
 }
+
+/// Two cubes of different filaments, and a tower at a place on a bed of 200 mm.
+fn with_tower(at: [f64; 2]) -> Snapshot {
+    let mut red = cube(20.0);
+    let mut config = DynamicConfig::default();
+    config.set(keys::EXTRUDER, 2);
+    red.config = config.into();
+    let mut snapshot = plate(vec![cube(50.0), red]);
+    let config = Arc::make_mut(&mut snapshot.config);
+    let corners = [(0.0, 0.0), (200.0, 0.0), (200.0, 200.0), (0.0, 200.0)];
+    config.set(keys::PRINTABLE_AREA, corners.map(rslicer_geometry::glam::DVec2::from).to_vec().into());
+    config.set(keys::FILAMENT_DIAMETER, vec![1.75; 2].into());
+    config.set(keys::FLUSH_VOLUMES_MATRIX, vec![0.0, 70.0, 70.0, 0.0].into());
+    config.set(keys::SINGLE_EXTRUDER_MULTI_MATERIAL, true);
+    config.set(keys::USE_RELATIVE_E_DISTANCES, true);
+    config.set(keys::ENABLE_PRIME_TOWER, true);
+    config.set(keys::PRIME_TOWER_WIDTH, 30.0);
+    config.set(keys::SKIRT_LOOPS, 0);
+    config.set(keys::WIPE_TOWER_X, vec![at[0]].into());
+    config.set(keys::WIPE_TOWER_Y, vec![at[1]].into());
+    snapshot
+}
+
+fn slice(snapshot: &Snapshot) -> Result<Slicing, Failure> {
+    Session::new(Keep::Nothing).start(snapshot.clone(), Step::Gcode, Arc::new(())).wait()
+}
+
+#[test]
+fn prints_the_tower_that_it_expects() {
+    let mut snapshot = with_tower([100.0, 100.0]);
+    // Each plate has its own position.
+    Arc::make_mut(&mut snapshot.config).set(keys::WIPE_TOWER_X, vec![10.0, 120.0].into());
+    snapshot.about.plate_number = 2;
+    let sliced = slice(&snapshot).unwrap();
+    let about_tower = |p: &&Problem| p.setting.as_ref().is_none_or(|s| s.to_string().contains("tower"));
+    assert_eq!(sliced.problems.iter().find(about_tower), None);
+    let shape = &sliced.tower.as_ref().unwrap().shape;
+    let bounds = shape.footprint.bounds();
+    assert!(bounds.min.to_mm().x > 100.0, "{:?}", bounds.min.to_mm());
+    let expected = sliced.plate.expected_tower().unwrap().unwrap();
+    assert!((expected.width - shape.width).abs() < 1e-6 && expected.depth + 1e-6 >= shape.depth);
+    let print = sliced.print.unwrap();
+    let mut file = Vec::new();
+    print.write("", &mut file).unwrap();
+    let file = String::from_utf8(file).unwrap();
+    assert!(file.contains("; wipe_tower_x = 120\n"));
+    assert!(file.contains("Prime tower"));
+}
+
+#[test]
+fn a_tower_needs_room() {
+    use crate::tower::Overlap;
+    let reasons = |snapshot: &Snapshot| match slice(snapshot) {
+        Err(Failure::Problems(problems)) => {
+            problems.into_iter().filter(Problem::is_error).map(|p| (p.object, p.reason)).collect()
+        }
+        other => panic!("{:?}", other.map(|s| s.problems)),
+    };
+    let on_cube: Vec<_> = reasons(&with_tower([45.0, 45.0]));
+    assert_eq!(on_cube, [(Some(0), Reason::TowerOverlap(Overlap::Object))]);
+    let guessed = crate::check(&with_tower([45.0, 45.0])).unwrap().1;
+    assert!(guessed.iter().any(|p| p.object == Some(0) && !p.is_error()), "{guessed:?}");
+    assert_eq!(reasons(&with_tower([190.0, 100.0])), [(None, Reason::TowerOffBed)]);
+    let mut narrow = with_tower([100.0, 100.0]);
+    Arc::make_mut(&mut narrow.config).set(keys::PRIME_TOWER_WIDTH, 2.0);
+    assert!(matches!(reasons(&narrow)[..], [(None, Reason::Tower(_))]));
+}
+
+/// A frame around the tower has the tower in its hull, but not in its way.
+#[test]
+fn a_tower_may_stand_inside_of_an_object() {
+    let mut snapshot = with_tower([80.0, 80.0]);
+    let bar = |x: f64, y: f64, w: f64, d: f64| {
+        Part::new(cuboid(DVec3::new(x, y, 0.0), DVec3::new(x + w, y + d, 2.0)))
+    };
+    let parts = [
+        bar(0.0, 0.0, 120.0, 4.0),
+        bar(0.0, 116.0, 120.0, 4.0),
+        bar(0.0, 0.0, 4.0, 120.0),
+        bar(116.0, 0.0, 4.0, 120.0),
+    ];
+    snapshot.objects[0].parts = parts.into();
+    snapshot.objects[0].instances = vec![DAffine3::from_translation(DVec3::new(40.0, 40.0, 0.0))];
+    snapshot.objects[1].instances = vec![DAffine3::from_translation(DVec3::new(10.0, 10.0, 0.0))];
+    assert!(slice(&snapshot).unwrap().tower.is_some());
+}
+
+/// The nozzle must not go down to a low tower beside something high.
+#[test]
+fn a_low_tower_needs_more_room() {
+    let kept = |z_other: f64, x: f64| {
+        let mut snapshot = with_tower([100.0, 100.0]);
+        let config = Arc::make_mut(&mut snapshot.config);
+        config.set(keys::WIPE_TOWER_NO_SPARSE_LAYERS, true);
+        let tall = Part::new(cuboid(DVec3::ZERO, DVec3::new(4.0, 4.0, z_other)));
+        snapshot.objects[0].parts = [tall].into();
+        snapshot.objects[0].instances = vec![DAffine3::from_translation(DVec3::new(x, 100.0, 0.0))];
+        snapshot.objects[0].config = {
+            let mut config = DynamicConfig::default();
+            // A change far above the last one of the cubes.
+            config.set(keys::TOP_SURFACE_FILAMENT_ID, 2);
+            config.into()
+        };
+        let sliced = slice(&snapshot).unwrap();
+        sliced.problems.iter().any(|p| p.reason == Reason::TowerKeptWhole)
+    };
+    assert!(kept(20.0, 92.0));
+    assert!(!kept(20.0, 20.0));
+}

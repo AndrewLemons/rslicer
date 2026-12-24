@@ -13,18 +13,22 @@ use rslicer_gcode::{
     Conflict, Counter, Estimate, EstimateConfig, Estimator, Layer, LayerTimes, ObjectLabel, Statistics,
     find_conflict, preheat,
 };
-use rslicer_geometry::{MultiPolygon, Point, UNITS_PER_MM, Vector};
+use rslicer_geometry::{AreaOps, Point, UNITS_PER_MM, Vector};
 use rslicer_model::{BuildVolume, PartKind};
 use rslicer_plan::sequence;
 use rslicer_plan::tools::{self, Avoid, ToolPlan};
+use rslicer_plan::tower::Tower;
 use rslicer_print::{
     FilamentId, FlowRole, Job, LayerId, ObjectContext, ObjectLayers, SliceError, SlicingParams,
 };
 use rslicer_support::{Adhesion, Ear, PlacedObject};
 
 use crate::plate::{Plate, has_support};
+use crate::problem::Problem;
 use crate::seams::find_seams;
+use crate::session::Failure;
 use crate::snapshot::{About, Snapshot};
+use crate::tower::make_tower;
 use crate::validate::bed_temperatures;
 
 /// An object with its toolpaths, by [`ObjectId`](rslicer_print::ObjectId).
@@ -56,17 +60,18 @@ pub struct Print {
     created: String,
 }
 
-/// Decides which filaments and nozzles print each layer.
+/// Decides which filaments and nozzles print each layer, and makes the prime tower. What the user should know about that
+/// comes with it.
 pub(crate) fn plan_tools(
     snapshot: &Snapshot,
     plate: &Plate,
-    objects: &[Finished],
-) -> Result<ToolPlan, tools::ToolError> {
+    finished: &[Finished],
+) -> Result<(ToolPlan, Option<Tower>, Vec<Problem>), Failure> {
     let of =
         |(object, print): (&Finished, &crate::PrintObject)| -> (Arc<ObjectContext>, ObjectLayers, usize) {
             (object.context.clone(), object.layers.clone(), print.copies.len())
         };
-    let owned: Vec<_> = objects.iter().zip(&plate.objects).map(of).collect();
+    let owned: Vec<_> = finished.iter().zip(&plate.objects).map(of).collect();
     let objects: Vec<tools::Object> = owned
         .iter()
         .map(|(context, layers, copies)| tools::Object { context, layers, copies: *copies })
@@ -77,7 +82,11 @@ pub(crate) fn plan_tools(
         avoid: &avoid,
         ..tools::Request::new(&plate.print, &objects, &snapshot.custom_gcode)
     };
-    tools::plan(&request)
+    let plan = tools::plan(&request).map_err(|error| {
+        Failure::Plate(SliceError::Step { step: Step::Tools, layer: None, reason: error.to_string() })
+    })?;
+    let (tower, notes) = make_tower(&request, &plan, plate, finished).map_err(Failure::Problems)?;
+    Ok((plan, tower, notes))
 }
 
 /// The extruders and nozzles that cannot print each filament.
@@ -102,7 +111,12 @@ fn avoid(snapshot: &Snapshot, plate: &Plate) -> Vec<Avoid> {
 }
 
 /// Makes the skirts and brims.
-pub(crate) fn make_adhesion(job: &Job, plate: &Plate, objects: &[Finished]) -> Result<Adhesion, SliceError> {
+pub(crate) fn make_adhesion(
+    job: &Job,
+    plate: &Plate,
+    objects: &[Finished],
+    tower: Option<&Tower>,
+) -> Result<Adhesion, SliceError> {
     /// Ears belong to the first layer. Rounding must not lift them off the bed.
     const ON_BED: f64 = 1e-3;
     let placed: Vec<(Vec<Vector>, Vec<Ear>)> = plate
@@ -138,8 +152,7 @@ pub(crate) fn make_adhesion(job: &Job, plate: &Plate, objects: &[Finished]) -> R
         &rslicer_support::Plate {
             print: &plate.print,
             objects: &together,
-            // TODO: the prime tower, once `rslicer-plan` places it.
-            tower: &MultiPolygon::new(),
+            tower: &tower.map(|t| t.shape.footprint.merged()).unwrap_or_default(),
             filaments: &plate.filaments,
         },
     )
@@ -150,7 +163,7 @@ pub(crate) fn sequence_input(
     job: &Job,
     snapshot: &Snapshot,
     plate: &Plate,
-    tools: Arc<ToolPlan>,
+    (tools, tower): (Arc<ToolPlan>, Option<Arc<Tower>>),
     objects: Vec<Finished>,
     adhesion: Adhesion,
 ) -> Result<sequence::Input, SliceError> {
@@ -183,7 +196,7 @@ pub(crate) fn sequence_input(
         config: plate.print.clone(),
         tools: plate.tools.clone(),
         plan: tools,
-        tower: None,
+        tower,
         objects: objects.collect(),
         skirts: adhesion.skirts.into_iter().map(skirt).collect(),
         brims: adhesion.brims.into_iter().map(brim).collect(),
@@ -333,7 +346,7 @@ impl Print {
         let t = &snapshot.about.created;
         Ok(Self {
             config: plate.print.clone(),
-            settings: Arc::new(written_settings(plate, &tools, &objects, snapshot.about.plate_number)),
+            settings: Arc::new(written_settings(plate, &tools, &objects)),
             layers,
             times,
             estimate,
@@ -390,12 +403,7 @@ impl Print {
 
 /// The settings with what was decided while slicing.
 // Orca: GCode.cpp::GCode::append_full_config
-fn written_settings(
-    plate: &Plate,
-    tools: &ToolPlan,
-    objects: &[Arc<ObjectContext>],
-    plate_number: u32,
-) -> DynamicConfig {
+fn written_settings(plate: &Plate, tools: &ToolPlan, objects: &[Arc<ObjectContext>]) -> DynamicConfig {
     let mut settings = (*plate.config).clone();
     if plate.is_bambu {
         settings.set(keys::FILAMENT_MAP, tools.filament_map().into_iter().collect());
@@ -421,11 +429,6 @@ fn written_settings(
     settings.set(keys::HAS_SCARF_JOINT_SEAM, objects.iter().any(|o| has_scarf(o)));
     // Viewers show filaments in these colours.
     settings.set(keys::EXTRUDER_COLOUR, settings.get_or_default(keys::FILAMENT_COLOUR));
-    // The file is about one plate.
-    for key in [keys::WIPE_TOWER_X, keys::WIPE_TOWER_Y] {
-        let position = settings.get_or_default(key).at(plate_number.saturating_sub(1) as usize);
-        settings.set(key, [position].into_iter().collect());
-    }
     // The volumes that are purged, not those before the factors of the nozzles.
     let matrix = settings.get_or_default(keys::FLUSH_VOLUMES_MATRIX);
     let factors = settings.get_or_default(keys::FLUSH_MULTIPLIER);

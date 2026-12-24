@@ -3,6 +3,8 @@
 use rslicer_config::OptionId;
 use rslicer_print::{HeightError, Severity};
 
+use crate::tower::Overlap;
+
 /// Something for the user to look at before slicing.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Problem {
@@ -132,6 +134,18 @@ pub enum Reason {
     OozePreventionWithTower,
     #[error("Prime towers may not work well with nozzles or filaments of different diameters.")]
     TowerWithSizes,
+    #[error("The prime tower does not work: {0}.")]
+    Tower(rslicer_plan::tower::TowerError),
+    #[error("The prime tower is not entirely where all nozzles can print.")]
+    TowerOffBed,
+    #[error("The prime tower is in an area that has to stay free.")]
+    TowerInExcludedArea,
+    #[error("The prime tower is in the same place as the {0}.")]
+    TowerOverlap(Overlap),
+    #[error("The prime tower has all layers, because the toolhead would hit something beside a lower one.")]
+    TowerKeptWhole,
+    #[error("Something is printed where the filaments are primed at the edge of the bed.")]
+    PrimingOverlap,
     #[error("With a prime tower, all objects need the same number of raft layers.")]
     TowerNeedsRafts,
     #[error("With a prime tower, all objects need the same layer heights.")]

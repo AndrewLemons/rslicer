@@ -15,12 +15,13 @@ use rslicer_config::{RegionConfig, Step, Steps};
 use rslicer_fill::Model;
 use rslicer_mesh::Mesh;
 use rslicer_plan::tools::ToolPlan;
+use rslicer_plan::tower::Tower;
 use rslicer_print::{CancelToken, Job, ObjectContext, ObjectId, ObjectLayers, SliceError, Warning};
 use rslicer_support::SupportInput;
 
 use crate::plate::{Plate, PrintObject};
 use crate::print::{Finished, Print, make_adhesion, plan_tools, sequence_input};
-use crate::problem::Problem;
+use crate::problem::{Problem, Reason};
 use crate::slice::{self, Sliced};
 use crate::snapshot::Snapshot;
 use crate::validate::check;
@@ -82,6 +83,8 @@ pub struct Slicing {
     pub problems: Vec<Problem>,
     /// Which filament prints what, if the job went that far.
     pub tools: Option<Arc<ToolPlan>>,
+    /// The prime tower, if the job went that far and there is one.
+    pub tower: Option<Arc<Tower>>,
     /// The finished print, if the job went that far.
     pub print: Option<Arc<Print>>,
     /// What came up while slicing.
@@ -120,6 +123,15 @@ pub enum Failure {
     /// A bug in the engine.
     #[error("the slicing engine crashed: {0}")]
     Crashed(String),
+}
+
+impl From<SliceError> for Failure {
+    fn from(error: SliceError) -> Self {
+        match error {
+            SliceError::Cancelled => Self::Cancelled,
+            error => Self::Plate(error),
+        }
+    }
 }
 
 fn first_error(problems: &[Problem]) -> String {
@@ -199,6 +211,14 @@ impl Drop for Handle {
 /// Steps that are done for each object by itself.
 const OBJECT_STEPS: [Step; 5] = [Step::Slice, Step::Walls, Step::Shells, Step::Infill, Step::Support];
 
+/// What the steps for the whole plate make.
+struct Whole {
+    tools: Arc<ToolPlan>,
+    tower: Option<Arc<Tower>>,
+    notes: Vec<Problem>,
+    print: Option<Arc<Print>>,
+}
+
 struct Run {
     keep: Keep,
     until: Step,
@@ -216,7 +236,7 @@ impl Run {
     ) -> Result<Slicing, Failure> {
         let _span = tracing::info_span!("slicing", until = ?self.until).entered();
         let checked = check(snapshot);
-        let (plate, problems) = match checked {
+        let (plate, mut problems) = match checked {
             Ok((plate, problems)) if !problems.iter().any(Problem::is_error) => (Arc::new(plate), problems),
             Ok((_, problems)) | Err(problems) => {
                 // Nothing was wrong with the results so far.
@@ -303,16 +323,27 @@ impl Run {
         if self.keep == Keep::Nothing {
             made.clear();
         }
-        let (mut tools, mut print) = (None, None);
+        let (mut tools, mut tower, mut print) = (None, None, None);
         if !plate_steps.is_empty() {
+            // The place of the tower was only guessed.
+            problems.retain(|p| {
+                !matches!(
+                    p.reason,
+                    Reason::TowerOffBed | Reason::TowerInExcludedArea | Reason::TowerOverlap(_)
+                )
+            });
             let result = self.whole(snapshot, &plate, &mut objects, &tracker, &mut timings, &mut warnings);
-            let (planned, printed) = result.map_err(|error| match error {
-                SliceError::Cancelled => Failure::Cancelled,
-                error => Failure::Plate(error),
-            })?;
-            (tools, print) = (Some(planned), printed);
+            let whole = match result {
+                Err(Failure::Problems(mut found)) => {
+                    found.append(&mut problems);
+                    return Err(Failure::Problems(found));
+                }
+                result => result?,
+            };
+            problems.extend(whole.notes);
+            (tools, tower, print) = (Some(whole.tools), whole.tower, whole.print);
         }
-        Ok(Slicing { plate, objects, problems, tools, print, warnings, timings })
+        Ok(Slicing { plate, objects, problems, tools, tower, print, warnings, timings })
     }
 
     /// Runs the steps for the whole plate.
@@ -324,8 +355,8 @@ impl Run {
         tracker: &Arc<Tracker>,
         timings: &mut Vec<Timing>,
         warnings: &mut Vec<Warning>,
-    ) -> Result<(Arc<ToolPlan>, Option<Arc<Print>>), SliceError> {
-        let mut run = |step: Step, work: &mut dyn FnMut(&Job) -> Result<(), SliceError>| {
+    ) -> Result<Whole, Failure> {
+        let mut run = |step: Step, work: &mut dyn FnMut(&Job) -> Result<(), Failure>| {
             let listener = Arc::new(tracker.of(None, step));
             let job = Job::new(self.cancel.clone(), listener.clone());
             job.check()?;
@@ -333,9 +364,8 @@ impl Run {
             work(&job)?;
             timings.push(Timing { object: None, step, time: started.elapsed() });
             warnings.extend(listener.finish());
-            Ok::<_, SliceError>(())
+            Ok::<_, Failure>(())
         };
-        let failed = |step, reason: String| SliceError::Step { step, layer: None, reason };
         let mut finished = Vec::with_capacity(objects.len());
         for object in objects.iter_mut() {
             let layers = match self.keep {
@@ -345,38 +375,37 @@ impl Run {
             finished.push(Finished { context: Arc::new(object.context.clone()), layers });
         }
 
-        let mut tools = None;
+        let mut planned = None;
         run(Step::Tools, &mut |_| {
-            let plan = plan_tools(snapshot, plate, &finished);
-            tools = Some(Arc::new(plan.map_err(|e| failed(Step::Tools, e.to_string()))?));
+            planned = Some(plan_tools(snapshot, plate, &finished)?);
             Ok(())
         })?;
-        let tools = tools.unwrap_or_else(|| unreachable!("the step has just made it"));
+        let (tools, tower, notes) = planned.unwrap_or_else(|| unreachable!("the step has just made it"));
+        let mut whole = Whole { tools: Arc::new(tools), tower: tower.map(Arc::new), notes, print: None };
         if self.until < Step::SkirtBrim {
-            return Ok((tools, None));
+            return Ok(whole);
         }
         let mut adhesion = None;
         run(Step::SkirtBrim, &mut |job| {
-            adhesion = Some(make_adhesion(job, plate, &finished)?);
+            adhesion = Some(make_adhesion(job, plate, &finished, whole.tower.as_deref())?);
             Ok(())
         })?;
         if self.until < Step::Gcode {
-            return Ok((tools, None));
+            return Ok(whole);
         }
-        let mut print = None;
         run(Step::Gcode, &mut |job| {
             let input = sequence_input(
                 job,
                 snapshot,
                 plate,
-                tools.clone(),
+                (whole.tools.clone(), whole.tower.clone()),
                 std::mem::take(&mut finished),
                 adhesion.take().unwrap_or_default(),
             )?;
-            print = Some(Arc::new(Print::new(job, snapshot, plate, input)?));
+            whole.print = Some(Arc::new(Print::new(job, snapshot, plate, input)?));
             Ok(())
         })?;
-        Ok((tools, print))
+        Ok(whole)
     }
 
     /// Runs the steps that `made` lacks.
