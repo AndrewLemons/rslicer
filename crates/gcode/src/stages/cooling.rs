@@ -374,7 +374,8 @@ fn slow_down(config: &print::Cooling, layers: &[Layer]) -> Slowed {
                         part.fixed += f64::from(e.abs()) / speed;
                     }
                 }
-                Cmd::Dwell(seconds) if has_begun => part.fixed += f64::from(seconds),
+                // Printers skip waits of custom G-code that they do not need, such as for the pictures of a time-lapse.
+                Cmd::Dwell(seconds) if has_begun && !step.is_effect => part.fixed += f64::from(seconds),
                 // Lines go on around the center of an arc, and through settings that do not matter here.
                 Cmd::Arc { .. } | Cmd::PressureAdvance(_) | Cmd::Limit(..) => {}
                 _ => open = false,
@@ -487,7 +488,7 @@ fn stretch(lines: &mut [Line], group: &mut Vec<(usize, f64)>, seconds: f64) {
 mod tests {
     use super::*;
     use crate::stream::at;
-    use crate::{Line as Style, State};
+    use crate::{Dialect, Interpreter, Line as Style, State};
     use rslicer_config::List;
 
     /// Lines of 100 mm with their feature, tool and speed in mm/s.
@@ -558,6 +559,19 @@ mod tests {
         assert!((after[0] - 100.0 / 4.91).abs() < 0.01 && after[1] == 20.0, "{after:?}");
         let after = speeds(&config(), &[(WALL, 0, 100.0), (WALL, 0, 50.0)]);
         assert!(after[0] == after[1] && (after[0] - 200.0 / 9.91).abs() < 0.01, "{after:?}");
+    }
+
+    #[test]
+    fn waits_of_custom_gcode_do_not_cool() {
+        let lines = [(WALL, 0, 100.0), (WALL, 0, 100.0)];
+        let mut waiting = layer(5, &lines);
+        let mut interpreter = Interpreter::new(Dialect::new(&config()));
+        interpreter.custom(&mut waiting, "M622 J1\nM400 P3000\nM623");
+        assert!(waiting.ops.iter().any(|op| op.cmd() == Cmd::Dwell(3.0)));
+        assert_eq!(
+            cooled(&config(), vec![waiting])[0].iter().map(|l| l.0).collect::<Vec<_>>(),
+            speeds(&config(), &lines)
+        );
     }
 
     #[test]
