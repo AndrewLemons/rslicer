@@ -1,6 +1,6 @@
 //! How a preset combines with its parent.
 
-use rslicer_config::variants::{Table, apply_child, fit_to_tables, set_extruder_count};
+use rslicer_config::variants::{Table, apply_child, fit_to_tables, is_filament_override, set_extruder_count};
 use rslicer_config::{DynamicConfig, Lookup, OptionId, keys};
 
 use crate::kind::Kind;
@@ -27,7 +27,7 @@ pub fn derive(
 
 /// Whether `nil` in a list means the parent's value.
 pub(crate) fn inherits_nil(id: OptionId) -> bool {
-    Table::of(id).is_some() && id.def().group != "filament_overrides"
+    Table::of(id).is_some() && !is_filament_override(id)
 }
 
 /// Gives all lists of a preset the length they need.

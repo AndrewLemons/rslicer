@@ -3,7 +3,7 @@
 use std::fmt;
 use std::sync::OnceLock;
 
-use rslicer_config::variants::Table;
+use rslicer_config::variants::{Table, is_filament_override};
 use rslicer_config::{DynamicConfig, OptionId, Presets, keys};
 
 /// What a preset describes.
@@ -70,7 +70,7 @@ impl Kind {
             let ids = OptionId::all().filter(|id| self.has(*id));
             ids.map(|id| {
                 let value = id.default_value();
-                let is_override = self == Self::Filament && id.def().group == "filament_overrides";
+                let is_override = self == Self::Filament && is_filament_override(id);
                 (id, if is_override { value.with_nil(|_| true) } else { value.clone() })
             })
             .collect()

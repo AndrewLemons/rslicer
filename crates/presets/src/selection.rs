@@ -286,7 +286,8 @@ impl Selection {
         self.printer.get(keys::NOZZLE_DIAMETER).map_or(1, |list| list.len().max(1))
     }
 
-    /// Chooses the plate that the printer comes with, if its preset or the profile of its model names one.
+    /// Chooses the plate that the printer comes with, as its preset or the profile of its model names it, or else a smooth
+    /// PEI plate.
     ///
     /// Orca: Preset.cpp::Preset::get_default_bed_type
     pub fn use_default_bed(&mut self) {
@@ -301,9 +302,8 @@ impl Selection {
         // Old presets count the plates from one.
         let number = name.parse().ok().and_then(|i: usize| i.checked_sub(1));
         let bed = choices.iter().enumerate().find(|(i, c)| c.value == &*name || number == Some(*i));
-        if let Some((_, bed)) = bed {
-            self.project.set_text(keys::CURR_BED_TYPE.id, bed.value).expect("one of the choices");
-        }
+        let bed = bed.map_or("High Temp Plate", |(_, choice)| choice.value);
+        self.project.set_text(keys::CURR_BED_TYPE.id, bed).expect("one of the choices");
     }
 
     /// Switches to another printer. The other presets may not go with it; see
