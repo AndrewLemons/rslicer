@@ -30,6 +30,69 @@ stable sorts or total orders, `f64::total_cmp`, no hash-map iteration that reach
 `cargo parity` slices a corpus with both slicers and scores the table above, plus wall time and peak memory for each.
 The reference is the official app, native arm64.
 
+```
+cargo parity list [filter]                 # cases, tags and models
+cargo parity run [filter] [-v]             # build rslicer, slice, score, one line per case and a summary
+cargo parity run infill --bin path/to/rslicer
+cargo parity run benchy --bench            # time both slicers now, best of five; use it for any speed claim
+cargo parity show cube-default             # every row of the last run, with the worst places
+cargo parity diff cube-default -n 20       # first textual differences with layer and feature; an aid, not a verdict
+cargo parity overlay cube-default --layer 12 [--feature "Sparse infill"] [--reference-only] [-o out]
+cargo parity compare a.gcode b.gcode       # score any two files
+cargo parity reference [filter] [--force]  # fill the reference cache
+cargo parity project tower-type1-rib       # the arranged plate as 3MF, to open in OrcaSlicer
+```
+
+A filter is a comma-separated list of tags and name fragments. Cases live in `crates/parity/cases.toml`, easiest first;
+results in `.reference/cases/<case>/{reference,rslicer}/`. Overlays are PNG and SVG: grey where both extrude, red where
+only the reference does, blue where only rslicer does. Without `--layer` you get the worst layer.
+
+`run` exits non-zero when a case fails. The time and memory columns are rslicer / OrcaSlicer, so below 1 is better.
+Without `--bench` the reference cost comes from the cache, measured under whatever load the machine had then.
+
+How it scores:
+
+- Coverage forgives one pixel (0.05 mm) along edges. It is scored for all features together and for each feature alone;
+  the latter needs 97%, because the border between two features may move without changing the print.
+- Rows beyond the table (line directions, jerk, layer commands) exist because coverage misses them: solid
+  infill turned by 90 degrees still covers everything.
+- Seams, travel distance and other matters of taste only warn.
+- `unstable` in the manifest names rows that only warn for a case, because the reference does not repeat itself there or
+  a rounding difference changes the outcome.
+
+The reference repeats itself: slicing the corpus twice gave identical files apart from the timestamp, except for
+`fuzzy-classic` (coverage 98.7% against itself) and `fuzzy-perlin` (seams only). So a failing row elsewhere is ours.
+
+`tools/oracle` builds libslic3r from the reference source, to run C++ snippets against it and to dump the slices,
+walls, fills and supports of each stage. See its README.
+
+## Command line that `cargo parity` needs
+
+The reference takes every setting as its own flag. We take profiles and key/value pairs instead:
+
+```
+rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
+```
+
+| Flag | Meaning | Reference equivalent |
+| --- | --- | --- |
+| `--machine <file.json>` | printer profile | first part of `--load-settings` |
+| `--process <file.json>` | process profile | second part of `--load-settings` |
+| `--filament <file.json>` | filament profile; repeat once per filament slot, in order | `--load-filaments "a;b"` |
+| `--filament-ids <1,2,...>` | filament of each model, 1-based | `--load-filament-ids` |
+| `--set <key>=<value>` | override one option, value spelled as in a profile; repeatable | `--key-name=value` |
+| `--output-dir <dir>` | where the G-code goes | `--outputdir` |
+
+- Priority, lowest first: defaults, project settings, profiles, `--set`.
+- Profiles are files from `resources/profiles/<vendor>/`. Resolve `inherits` by name within the vendor, then in
+  `OrcaFilamentLibrary`.
+- Models are dropped on the bed and arranged as the reference does; a single model goes to the centre of the bed. A 3MF
+  project keeps its placement and brings its own settings, so it needs no profile flags.
+- Write the first plate to `<dir>/plate_1.gcode`. Exit 0 on success; otherwise exit non-zero with the reason as the last
+  lines on stderr, which `cargo parity run` quotes.
+- An unknown key or an unparsable value in `--set` is an error.
+- The package is `rslicer-cli` and its binary is `rslicer`.
+
 ## Deliberate differences
 
 None yet.

@@ -32,6 +32,10 @@ pub struct Case {
     /// that nesting does not decide the comparison.
     #[serde(default)]
     pub project: bool,
+    /// Report rows that the reference's own algorithm does not pin down (random numbers, or results that tip on the last
+    /// digit). They warn instead of failing. Say why in the manifest.
+    #[serde(default)]
+    pub unstable: Vec<String>,
     #[serde(default)]
     pub tags: Vec<String>,
 }

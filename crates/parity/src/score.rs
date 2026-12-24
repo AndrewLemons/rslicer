@@ -44,6 +44,13 @@ impl Report {
         self.rows.iter().map(|r| r.status).max().unwrap_or(Status::Fail)
     }
 
+    /// Turns failures of the named rows into warnings.
+    pub fn excuse(&mut self, names: &[String]) {
+        for row in self.rows.iter_mut().filter(|r| r.status == Status::Fail && names.contains(&r.name)) {
+            row.status = Status::Warn;
+        }
+    }
+
     pub fn row(&self, name: &str) -> Option<&Row> {
         self.rows.iter().find(|r| r.name == name)
     }

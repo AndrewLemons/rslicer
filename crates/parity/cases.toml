@@ -179,8 +179,16 @@ tags = ["walls", "bridge"]
 name = "seam-{}"
 models = ["tests/data/extruder_idler.obj"]
 printer = "voron"
-each = { key = "seam_position", values = ["aligned", "nearest", "back", "random"] }
+each = { key = "seam_position", values = ["aligned", "nearest", "back"] }
 tags = ["seam"]
+
+[[case]]
+name = "seam-random"
+models = ["tests/data/extruder_idler.obj"]
+printer = "voron"
+set = { seam_position = "random" }
+tags = ["seam"]
+unstable = ["Coverage"] # a rebuild of the reference puts 22% of the seams elsewhere
 
 [[case]]
 name = "seam-scarf"
@@ -194,7 +202,8 @@ name = "fuzzy-classic"
 models = ["tests/data/20mm_cube.obj"]
 printer = "voron"
 set = { fuzzy_skin = "external", wall_generator = "classic", fuzzy_skin_noise_type = "classic" }
-tags = ["walls", "fuzzy", "random"]
+tags = ["walls", "fuzzy"]
+unstable = ["Volume", "Coverage"] # seeded from the clock: two runs of the reference score 98.7% coverage
 
 [[case]]
 name = "fuzzy-perlin"
@@ -376,3 +385,4 @@ models = ["resources/handy_models/Stanford_Bunny.drc"]
 printer = "x1c"
 set = { enable_support = "1", support_type = "tree(auto)", support_style = "organic" }
 tags = ["real", "perf", "support", "tree", "bambu"]
+unstable = ["Volume", "Coverage"] # branch merging tips on rounding: a rebuild of the reference scores 98.1% coverage

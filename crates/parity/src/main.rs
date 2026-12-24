@@ -51,6 +51,9 @@ enum Action {
         /// Use this rslicer instead of building target/fast/rslicer.
         #[arg(long)]
         bin: Option<PathBuf>,
+        /// Measure both slicers now, best of five, instead of using the cached cost of the reference.
+        #[arg(long)]
+        bench: bool,
         /// Print every row of every case.
         #[arg(long, short)]
         verbose: bool,
@@ -98,8 +101,9 @@ fn main() -> Result<ExitCode> {
         Action::Reference { filter, force, repeat } => {
             return reference(&corpus, filter.as_deref(), force, repeat);
         }
-        Action::Run { filter, repeat, bin, verbose } => {
-            return run(&corpus, filter.as_deref(), repeat, bin, verbose);
+        Action::Run { filter, repeat, bin, bench, verbose } => {
+            let repeat = if bench { 5 } else { repeat };
+            return run(&corpus, filter.as_deref(), repeat, bin, bench, verbose);
         }
         Action::Project { case } => {
             let runner = Runner { corpus: &corpus, repeat: 1 };
@@ -190,7 +194,9 @@ fn score_cached(corpus: &Corpus, case: &Case) -> Result<Report> {
     let print = |side: &str| -> Result<Print> {
         Ok(Print::parse(&read_text(&dir.join(side).join("plate_1.gcode"))?))
     };
-    Ok(score::compare(&print("reference")?, &print("rslicer")?))
+    let mut report = score::compare(&print("reference")?, &print("rslicer")?);
+    report.excuse(&case.unstable);
+    Ok(report)
 }
 
 fn reference(corpus: &Corpus, filter: Option<&str>, force: bool, repeat: u32) -> Result<ExitCode> {
@@ -244,6 +250,7 @@ fn run(
     filter: Option<&str>,
     repeat: u32,
     bin: Option<PathBuf>,
+    bench: bool,
     verbose: bool,
 ) -> Result<ExitCode> {
     let cases = corpus.select(filter)?;
@@ -255,7 +262,8 @@ fn run(
     let runs: Vec<Result<(Run, Run)>> = cases
         .iter()
         .map(|case| {
-            let (reference, _) = Runner { corpus, repeat: 3 }.reference(case, false).context("reference")?;
+            let (reference, _) =
+                Runner { corpus, repeat: repeat.max(3) }.reference(case, bench).context("reference")?;
             let (candidate, _) = Runner { corpus, repeat }.rslicer(&binary, case)?;
             Ok((reference, candidate))
         })
