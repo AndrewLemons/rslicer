@@ -133,6 +133,9 @@ fn bambu_marks<'a>(
     };
     // This one has no lettering of its own in front.
     let below = if name == "pct" { "pc" } else { name };
+    let known = |name: &str| PLATES.iter().find(|(known, _)| *known == name).map(|(known, _)| *known);
+    // Not every plate exists for the printers with their own lettering.
+    let ending = ending.filter(|end| known(&format!("{below}_bottom_{end}")).is_some());
     let marks = if !is_large {
         let bottom = ending.map_or(format!("{below}_bottom"), |end| format!("{below}_bottom_{end}"));
         // Measured on a bed of 256 mm.
@@ -157,8 +160,7 @@ fn bambu_marks<'a>(
         };
         [side, front]
     };
-    let known = |name: String| PLATES.iter().find(|(known, _)| *known == name).map(|(known, _)| *known);
-    marks.into_iter().filter_map(|(name, area)| Some((Drawing::Plate(known(name)?), area))).collect()
+    marks.into_iter().filter_map(|(name, area)| Some((Drawing::Plate(known(&name)?), area))).collect()
 }
 
 /// The ink on each pixel, and the area that all of them cover.

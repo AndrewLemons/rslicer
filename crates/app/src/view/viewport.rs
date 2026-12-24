@@ -524,7 +524,11 @@ impl Shell {
             // Beside the panels of the tool in use, not behind them.
             let has_panel = !matches!(self.workspace.tool, Tool::Select | Tool::PlaceOnFace)
                 || self.workspace.matching.is_some();
-            let left = if has_panel && rect.width() > 500.0 { 300.0 } else { 0.0 };
+            let left = match has_panel {
+                _ if rect.width() <= 500.0 => 0.0,
+                true => 300.0,
+                false => 60.0,
+            };
             let right =
                 if self.workspace.tool == Tool::Layers && left > 0.0 { heights::CURVE + 12.0 } else { 0.0 };
             let view = &mut self.viewport.view;
