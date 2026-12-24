@@ -643,3 +643,19 @@ fn changes_name_the_objects_they_are_for() {
         }
     }
 }
+
+/// A few KB in a project, once more on every layer, could otherwise fill the memory.
+#[test]
+fn custom_gcode_is_limited() {
+    // Text alone, and short lines that are mostly ops.
+    for (line, size) in [("; nothing at all to do here\n", 15 << 20), ("G1X1\nG1X2\n", 9 << 20)] {
+        let mut settings = settings();
+        let text = line.repeat(size / line.len());
+        settings.print.templates.layer_change_gcode = text.as_str().into();
+        settings.print.templates.before_layer_change_gcode = text.as_str().into();
+        let input = cubes(&settings, 1);
+        let layers = sequence(&Job::default(), &input).unwrap();
+        let error = layers.collect::<Result<Vec<_>, _>>().unwrap_err().to_string();
+        assert!(error.contains("too long for a print"), "{error}");
+    }
+}

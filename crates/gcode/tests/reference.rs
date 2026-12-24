@@ -7,8 +7,8 @@ use std::time::Instant;
 use rslicer_gcode::emit::{Document, Emitter};
 use rslicer_gcode::stages::{Cooling, FanLead, Pipeline, Stage};
 use rslicer_gcode::{
-    Cmd, Counter, EstimateConfig, Estimator, Feature, GcodeFile, Layer, MoveKind, Section, find_conflict,
-    preview,
+    Cmd, Counter, Detail, EstimateConfig, Estimator, Feature, GcodeFile, Layer, MoveKind, Section,
+    find_conflict, preview,
 };
 use rslicer_geometry::Point;
 
@@ -352,8 +352,9 @@ fn throughput() {
         let statistics = counter.finish();
         lap();
         let mut shown = 0.0;
+        let detail = Detail::of(&layers);
         for (layer, times) in layers.iter().zip(&times) {
-            preview(layer, times, |_, m| shown += f64::from(m.seconds));
+            preview(layer, times, detail, |_, m| shown += f64::from(m.seconds));
         }
         assert!(shown > 0.0);
         lap();

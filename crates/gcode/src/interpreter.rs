@@ -89,6 +89,13 @@ pub(crate) fn extruder_of(config: &PrintConfig, filament: usize) -> usize {
     usize::try_from(extruder - 1).unwrap_or(0)
 }
 
+/// How much memory the custom G-code of a print may take, in bytes. The later stages need some more for the same: times,
+/// moves to look at, and the finished text.
+pub const MAX_CUSTOM: usize = 128 << 20;
+
+/// Names under which macros may save the state. They use a few.
+const MAX_SAVED: usize = 1000;
+
 #[derive(Clone)]
 struct Saved {
     origin: [f64; 3],
@@ -124,6 +131,8 @@ pub struct Interpreter {
     pub(crate) finished: bool,
     saved: BTreeMap<String, Saved>,
     words: Words,
+    /// See [`custom_size`](Self::custom_size).
+    custom_size: usize,
 }
 
 impl Interpreter {
@@ -144,6 +153,7 @@ impl Interpreter {
             finished: false,
             saved: BTreeMap::new(),
             words: Words::default(),
+            custom_size: 0,
         }
     }
 
@@ -164,6 +174,12 @@ impl Interpreter {
         }
     }
 
+    /// The memory that all [`custom`](Self::custom) G-code took so far, as text and as ops. It can be from strangers and is
+    /// repeated on every layer, so whoever adds it must stop at [`MAX_CUSTOM`].
+    pub fn custom_size(&self) -> usize {
+        self.custom_size
+    }
+
     /// Adds custom G-code to a layer: the text as it is, followed by its effects. `self` must be at the layer's end.
     pub fn custom(&mut self, layer: &mut Layer, text: &str) {
         if text.is_empty() {
@@ -180,6 +196,7 @@ impl Interpreter {
         for line in text.lines() {
             self.line(line, &mut layer.ops);
         }
+        self.custom_size += text.len() + (layer.ops.len() - raw) * size_of::<Op>();
         let effects = (layer.ops.len() - raw - 1) as u32;
         // More would be a file, not a template. They would be written as commands of their own.
         layer.ops[raw] = Cmd::Raw { start, len, effects: effects.min(MAX_EFFECTS) }.into();
@@ -732,7 +749,9 @@ impl Interpreter {
             relative_e: self.relative_e,
             feedrate: self.state.feedrate,
         };
-        self.saved.insert(name.to_owned(), saved);
+        if self.saved.len() < MAX_SAVED || self.saved.contains_key(name) {
+            self.saved.insert(name.to_owned(), saved);
+        }
     }
 
     /// Repetier's way back to where `M401` was, in the axes given or in all.

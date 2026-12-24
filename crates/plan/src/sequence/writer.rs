@@ -1,7 +1,7 @@
 use rslicer_config::CustomGcodeKind;
 use rslicer_config::enums::{InfillPattern, LiftSurfaces, LiftType};
 use rslicer_gcode::variables::{Event, MachineVariables, RoleChange, Templates};
-use rslicer_gcode::{Cmd, Line, LineFlags, Mark};
+use rslicer_gcode::{Cmd, Line, LineFlags, MAX_CUSTOM, Mark};
 use rslicer_geometry::{Point, Segment, UNITS_PER_MM, Vector, mm_to_units, units_to_mm};
 use rslicer_print::{ChainBuf, FilamentId, LayerId, ObjectId, PathRef, Role, SliceError};
 
@@ -142,11 +142,21 @@ impl<'a> Writer<'a> {
         self.machine().extruded_weight_total
     }
 
+    /// Whether there may be more custom G-code. Each piece is limited, so it is enough to look before the next one.
+    fn check_custom(&self) -> Result<(), SliceError> {
+        if self.nozzle.custom_size() <= MAX_CUSTOM {
+            return Ok(());
+        }
+        Err(self
+            .failed("the custom G-code of the printer, the filaments and the layers is too long for a print"))
+    }
+
     /// Fills in a template without adding its G-code.
     pub fn render<E: Event>(&mut self, name: &str, source: &str, event: &E) -> Result<String, SliceError> {
         if source.is_empty() {
             return Ok(String::new());
         }
+        self.check_custom()?;
         let (machine, filament) = (self.machine(), self.filament());
         let mut tracked = self.nozzle.tracked();
         let text = self.templates.render(name, source, event, &machine, &mut tracked, filament);
@@ -178,6 +188,7 @@ impl<'a> Writer<'a> {
                 self.custom("template_custom_gcode", &templates.template_custom_gcode, &())
             }
             _ => {
+                self.check_custom()?;
                 self.nozzle.custom(&item.extra);
                 Ok(())
             }

@@ -9,8 +9,8 @@ use rslicer_config::{DynamicConfig, PrintConfig};
 use rslicer_engine::Print;
 use rslicer_gcode::emit::{Document, Emitter};
 use rslicer_gcode::{
-    Approval, Counter, Destination, Estimate, EstimateConfig, Estimator, GcodeFile, Layer, LayerTimes,
-    Scripts, Statistics, post_process, preview,
+    Approval, Counter, Destination, Detail, Estimate, EstimateConfig, Estimator, GcodeFile, Layer,
+    LayerTimes, Scripts, Statistics, post_process, preview,
 };
 
 use super::toolpath::Parts;
@@ -20,6 +20,7 @@ use super::{EngineError, JobCtx};
 pub struct Gcode {
     source: Source,
     parts: Parts,
+    detail: Detail,
 }
 
 pub(super) enum Source {
@@ -78,7 +79,11 @@ impl Viewed {
 
 impl Gcode {
     pub(super) fn new(source: Source, parts: Parts) -> Self {
-        Self { source, parts }
+        let layers = match &source {
+            Source::Print(print) => &print.layers,
+            Source::File(viewed) => &viewed.file.layers,
+        };
+        Self { detail: Detail::of(layers), source, parts }
     }
 
     fn layers(&self) -> (&[Layer], &[LayerTimes]) {
@@ -127,7 +132,7 @@ impl Gcode {
             for step in layers[i].steps().filter(|step| step.is_effect) {
                 at[step.index] = starts[step.index];
             }
-            preview(&layers[i], times.get(i).unwrap_or(&unknown), |_, m| {
+            preview(&layers[i], times.get(i).unwrap_or(&unknown), self.detail, |_, m| {
                 moves.push(at.get(m.op as usize).copied().unwrap_or_default());
             });
         }

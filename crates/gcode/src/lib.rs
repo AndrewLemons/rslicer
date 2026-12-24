@@ -120,11 +120,11 @@ pub use conflict::{Conflict, Owner, find_conflict};
 pub use estimate::{Changes, Estimate, EstimateConfig, Estimator, LayerTimes, Mode, Totals};
 pub use feature::Feature;
 pub use idle::rest_idle;
-pub use interpreter::{Dialect, Interpreter};
+pub use interpreter::{Dialect, Interpreter, MAX_CUSTOM};
 pub use objects::ObjectLabel;
 pub use post_process::{Approval, Destination, PostProcessError, Scripts, post_process};
 pub use preheat::preheat;
-pub use preview::{PreviewKind, PreviewMove, preview};
+pub use preview::{Detail, PreviewKind, PreviewMove, preview};
 pub use reader::{GcodeFile, GcodeReader, Probe, Producer};
 pub use statistics::{Counter, FilamentUse, LayerUse, Statistics, Usage, Warning};
 pub use stream::{

@@ -286,6 +286,11 @@ impl Nozzle {
         }
     }
 
+    /// What [`custom`](Self::custom) took so far, in bytes.
+    pub fn custom_size(&self) -> usize {
+        self.interpreter.custom_size()
+    }
+
     /// Adds custom G-code with its effects. If it moves the nozzle, the next travel starts from there, but does not rely
     /// on it.
     pub fn custom(&mut self, text: &str) {

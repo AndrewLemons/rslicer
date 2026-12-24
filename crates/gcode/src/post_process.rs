@@ -8,6 +8,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+use rslicer_config::names::visible;
 use rslicer_config::{DynamicConfig, Lookup, keys};
 use sha2::{Digest, Sha256};
 
@@ -113,17 +114,11 @@ impl Scripts {
     }
 }
 
-/// Commands one below the other. Nothing in them can hide or change what a terminal shows.
+/// Commands one below the other, as [`visible`] shows them: nothing in them can hide or pass for something else.
 impl std::fmt::Display for Scripts {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         for command in &self.0 {
-            write!(f, "\n  ")?;
-            for c in command.chars() {
-                // Marks that turn the direction of text can make a command look like another one.
-                let is_hidden = c.is_control()
-                    || matches!(c, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}');
-                if is_hidden { write!(f, "{}", c.escape_unicode())? } else { write!(f, "{c}")? }
-            }
+            write!(f, "\n  {}", visible(command))?;
         }
         Ok(())
     }
@@ -368,7 +363,7 @@ mod tests {
         assert_ne!(print(&["ab"]), print(&["a", "b"]));
         assert_eq!(print(&["a"]).len(), 64);
         let shown = Scripts::of(&with(&["rm x #\u{1b}[2K\rls \u{202e}"])).to_string();
-        assert_eq!(shown, "\n  rm x #\\u{1b}[2K\\u{d}ls \\u{202e}");
+        assert_eq!(shown, "\n  rm x #\\u{1b}[2K\\rls \\u{202e}");
     }
 
     #[test]

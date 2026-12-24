@@ -3,7 +3,7 @@
 use std::ops::Range;
 
 use glam::Vec3;
-use rslicer_gcode::{Feature as F, Layer, LayerTimes, PreviewKind, PreviewMove, Section, preview};
+use rslicer_gcode::{Detail, Feature as F, Layer, LayerTimes, PreviewKind, PreviewMove, Section, preview};
 
 use rslicer_render::{Feature, Kind, Move, ToolState, Toolpath, ToolpathBuilder};
 
@@ -18,6 +18,7 @@ pub fn build(layers: &[Layer], times: &[LayerTimes], ctx: &JobCtx) -> Result<(To
     let mut builder = ToolpathBuilder::default();
     let mut seconds = Vec::with_capacity(parts.len());
     let unknown = LayerTimes::default();
+    let detail = Detail::of(layers);
     for part in &parts {
         ctx.check()?;
         let mut layers_here = layers[part.clone()].iter();
@@ -31,7 +32,7 @@ pub fn build(layers: &[Layer], times: &[LayerTimes], ctx: &JobCtx) -> Result<(To
             if layers[i].section == Section::Layer {
                 total += times.total();
             }
-            preview(&layers[i], times, |state, m| {
+            preview(&layers[i], times, detail, |state, m| {
                 builder.set_state(ToolState {
                     tool: state.tool.min(63) as u8,
                     temperature: state.nozzle(),

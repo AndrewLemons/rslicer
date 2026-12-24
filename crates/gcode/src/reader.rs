@@ -146,6 +146,13 @@ impl GcodeFile {
     }
 }
 
+/// What a file may have of things that take far more memory than the few letters which ask for one, or time for each
+/// that is there already. What comes after belongs to the last layer, or is left out. The highest printers have 10,000 layers;
+/// printing by object makes more.
+const MAX_LAYERS: u32 = 200_000;
+const MAX_OBJECTS: usize = 10_000;
+const MAX_NOTES: usize = 10_000;
+
 /// Reads a file layer by layer.
 ///
 /// What the ops can express becomes ops. Everything else, and all G-code from templates, is kept as text in
@@ -268,7 +275,11 @@ impl<R: BufRead> GcodeReader<R> {
     fn after_move(&mut self, cmd: Cmd, from: Point) {
         let Cmd::Move { kind: MoveKind::Extrude, to, e, .. } = cmd else { return };
         let z = self.interpreter.state().z;
-        if self.split_by_height && z > self.extruded_z && self.interpreter.state().z > 0 {
+        if self.split_by_height
+            && self.layers < MAX_LAYERS
+            && z > self.extruded_z
+            && self.interpreter.state().z > 0
+        {
             self.extruded_z = z;
             let at = self.layer.ops.len();
             // Moves from the last extrusion on belong to the new layer.
@@ -399,7 +410,9 @@ impl<R: BufRead> GcodeReader<R> {
     fn note(&mut self, comment: &str) {
         // Bambu Studio puts several into a line.
         for part in comment.split(';') {
-            if let Some((key, value)) = part.split_once(" = ").or_else(|| part.split_once(": ")) {
+            if self.notes.len() < MAX_NOTES
+                && let Some((key, value)) = part.split_once(" = ").or_else(|| part.split_once(": "))
+            {
                 self.notes.push((key.trim().to_owned(), value.trim().to_owned()));
             }
         }
@@ -448,6 +461,9 @@ impl<R: BufRead> GcodeReader<R> {
             Producer::CraftWare => tag.starts_with(" Layer #"),
             _ => matches!(tag, "LAYER_CHANGE" | " CHANGE_LAYER"),
         };
+        if new && self.layers >= MAX_LAYERS {
+            return true;
+        }
         if new {
             self.split_by_height = false;
             self.end = None;
@@ -504,10 +520,14 @@ impl<R: BufRead> GcodeReader<R> {
     }
 
     fn switch_object(&mut self, label: ObjectLabel, start: bool) {
-        let id = self.objects.iter().position(|o| o.is_same(&label)).unwrap_or_else(|| {
-            self.objects.push(label);
-            self.objects.len() - 1
-        }) as u32;
+        let id = match self.objects.iter().position(|o| o.is_same(&label)) {
+            Some(id) => id as u32,
+            None if self.objects.len() >= MAX_OBJECTS => return,
+            None => {
+                self.objects.push(label);
+                self.objects.len() as u32 - 1
+            }
+        };
         self.flush_line();
         self.raw = None;
         self.object = start.then_some(id);
@@ -695,5 +715,25 @@ fn foreign_feature(producer: Producer, tag: &str) -> Option<Feature> {
             tag,
         ),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn short_lines_do_not_fill_the_memory() {
+        let layers =
+            GcodeFile::from_text(&";LAYER_CHANGE\nG1 X1\nG1 X2\n".repeat(MAX_LAYERS as usize + 1000));
+        assert!((MAX_LAYERS as usize..MAX_LAYERS as usize + 3).contains(&layers.layers.len()));
+        let moves = layers.layers.iter().flat_map(|l| &l.ops).filter(|op| op.is_move()).count();
+        assert_eq!(moves, 2 * (MAX_LAYERS as usize + 1000));
+
+        let text: String = (0..MAX_OBJECTS + 100)
+            .map(|i| format!("; a: b\n; printing object {i}\nSAVE_GCODE_STATE NAME=s{i}\n"))
+            .collect();
+        let file = GcodeFile::from_text(&format!("{text};LAYER_CHANGE\n{text}"));
+        assert_eq!((file.objects.len(), file.notes.len()), (MAX_OBJECTS, MAX_NOTES));
     }
 }

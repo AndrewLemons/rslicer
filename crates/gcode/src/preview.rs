@@ -1,6 +1,7 @@
 //! The stream as a preview shows it: straight moves and events, each with where, how wide and how fast.
 
-use rslicer_geometry::{MM_PER_UNIT, Point};
+use rayon::prelude::*;
+use rslicer_geometry::{Arc, MM_PER_UNIT, Point};
 
 use crate::{Cmd, Feature, Layer, LayerTimes, Mark, MoveKind, State};
 
@@ -41,14 +42,68 @@ pub struct PreviewMove {
 /// How far chords may stray from an arc, in units. Finer than a preview can show.
 const DEVIATION: f64 = 1000.0;
 
+/// Chords of one arc at most. A circle as large as any printer is still off by less than a tenth of a mm.
+const ARC_CHORDS: usize = 256;
+
+/// Chords of all arcs of a file together before they are shown more coarsely, and what each may have in any case. Large real
+/// files have a few million; a short line in the file must not cost much more than a long one.
+const FILE_CHORDS: usize = 8_000_000;
+const ALWAYS: usize = 2;
+
+/// In units. No printer can follow an arc of 10 m, so it is a straight line, or was made to lead far away.
+const MAX_RADIUS: f64 = 10_000.0 / MM_PER_UNIT;
+
+/// How finely the preview of a file shows its arcs, so that no file can ask for moves without limit.
+#[derive(Clone, Copy, Debug)]
+pub struct Detail {
+    chords: u32,
+}
+
+impl Detail {
+    /// Looks at all layers of a file.
+    pub fn of(layers: &[Layer]) -> Self {
+        Self::within(layers, FILE_CHORDS)
+    }
+
+    fn within(layers: &[Layer], limit: usize) -> Self {
+        // How many arcs want each number of chords.
+        let count = |mut wanted: Vec<usize>, layer: &Layer| {
+            if layer.ops.iter().any(|op| matches!(op.cmd(), Cmd::Arc { .. })) {
+                let mut state = layer.start.clone();
+                for &op in &layer.ops {
+                    if let Cmd::Move { to, .. } = op.cmd()
+                        && let Some(arc) = state.arc_to(to)
+                    {
+                        wanted[chords(&arc) as usize] += 1;
+                    }
+                    state.apply(op);
+                }
+            }
+            wanted
+        };
+        let none = || vec![0; ARC_CHORDS + 1];
+        let add = |a: Vec<usize>, b: Vec<usize>| a.iter().zip(&b).map(|(a, b)| a + b).collect();
+        let wanted = layers.par_iter().fold(none, count).reduce(none, add);
+        let mut left: usize = wanted.iter().sum();
+        let (mut total, mut cap) = (0, 0);
+        // Another chord for all arcs that want one more.
+        while cap < ARC_CHORDS && left > 0 && (cap < ALWAYS || total + left <= limit) {
+            total += left;
+            cap += 1;
+            left -= wanted[cap];
+        }
+        Self { chords: if left == 0 { ARC_CHORDS } else { cap } as u32 }
+    }
+}
+
 /// How close the ends of a wall are where it has a seam, in mm.
 const SEAM_GAP: f32 = 0.25;
 
 /// Calls `show` with each move of a layer and the state it runs in: tool, fans, temperature, acceleration and so on.
 /// Layers do not depend on each other, so many can be converted at once.
 ///
-/// `times` are the layer's own, or empty if unknown.
-pub fn preview(layer: &Layer, times: &LayerTimes, mut show: impl FnMut(&State, PreviewMove)) {
+/// `times` are the layer's own, or empty if unknown. `detail` is that of the whole file.
+pub fn preview(layer: &Layer, times: &LayerTimes, detail: Detail, mut show: impl FnMut(&State, PreviewMove)) {
     let mut state = layer.start.clone();
     let mut wall = Wall::default();
     for (i, &op) in layer.ops.iter().enumerate() {
@@ -103,7 +158,7 @@ pub fn preview(layer: &Layer, times: &LayerTimes, mut show: impl FnMut(&State, P
         }
         if let Cmd::Move { to, dz, .. } = cmd {
             let span = state.span(to, dz);
-            let chords = span.arc.as_ref().map_or(1, |arc| chords(arc.length(), arc.sweep));
+            let chords = span.arc.as_ref().map_or(1, |arc| chords(arc).min(detail.chords));
             for c in 1..=chords {
                 let (point, dz) = span.at(f64::from(c) / f64::from(chords));
                 let to = place(point, state.z + dz);
@@ -138,16 +193,18 @@ fn place(point: Point, z: i32) -> [f32; 3] {
     [p.x as f32, p.y as f32, (f64::from(z) * MM_PER_UNIT) as f32]
 }
 
-/// How many chords show an arc of a length in units.
-fn chords(length: f64, sweep: f64) -> u32 {
-    let sweep = sweep.abs();
-    if sweep == 0.0 {
+/// How many chords show an arc well.
+fn chords(arc: &Arc) -> u32 {
+    let sweep = arc.sweep.abs();
+    let radius = arc.length() / sweep;
+    // Also if it is not a number.
+    if !(sweep > 0.0 && radius < MAX_RADIUS) {
         return 1;
     }
-    let cos = 1.0 - DEVIATION / (length / sweep);
+    let cos = 1.0 - DEVIATION / radius;
     // Even a tiny circle is drawn as one.
     let step = cos.clamp(0.5, 1.0).acos() * 2.0;
-    (sweep / step).ceil().clamp(1.0, 10_000.0) as u32
+    (sweep / step).ceil().clamp(1.0, ARC_CHORDS as f64) as u32
 }
 
 /// Finds where outer walls close.
@@ -191,7 +248,9 @@ mod tests {
 
     fn show(layer: &Layer, times: &LayerTimes) -> Vec<(u16, PreviewMove)> {
         let mut moves = vec![];
-        preview(layer, times, |state, m| moves.push((state.tool, m)));
+        preview(layer, times, Detail::of(std::slice::from_ref(layer)), |state, m| {
+            moves.push((state.tool, m))
+        });
         moves
     }
 
@@ -223,6 +282,32 @@ mod tests {
         let seam = moves[4].1;
         assert_eq!((seam.to, seam.width, seam.speed), ([1.0, 1.05, 0.2], 0.42, 50.0));
         assert_eq!((moves[5].0, moves[6].0), (0, 1));
+    }
+
+    /// Full circles are the shortest lines that make many moves.
+    #[test]
+    fn files_full_of_arcs_do_not_fill_the_memory() {
+        let mut layer = Layer::default();
+        let circle = |layer: &mut Layer, x: f64| {
+            layer.push(Cmd::Arc { center: at(x, 0.0), ccw: true });
+            layer.push(extrude(0.0, 0.0));
+        };
+        circle(&mut layer, 1e6);
+        assert_eq!(show(&layer, &LayerTimes::default()).len(), 1);
+        circle(&mut layer, 5000.0);
+        assert_eq!(show(&layer, &LayerTimes::default()).len(), 1 + ARC_CHORDS);
+        for _ in 0..998 {
+            circle(&mut layer, 100.0);
+        }
+        let layers = [layer.clone(), layer];
+        let count = |limit| {
+            let (detail, mut count) = (Detail::within(&layers, limit), 0);
+            layers.iter().for_each(|l| preview(l, &LayerTimes::default(), detail, |_, _| count += 1));
+            count
+        };
+        assert!(count(usize::MAX) > 200_000);
+        assert!((90_000..=100_000).contains(&count(100_000)));
+        assert_eq!(count(0), ALWAYS * 1998 + 2);
     }
 
     #[test]

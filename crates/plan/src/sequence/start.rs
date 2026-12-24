@@ -577,6 +577,7 @@ impl Printer<'_> {
         };
         self.writer.custom("machine_end_gcode", &templates.machine_end_gcode, &event)?;
         self.writer.nozzle.custom(emit::postamble(print));
+        tracing::debug!(bytes = self.writer.nozzle.custom_size(), "custom G-code");
         if self.chamber_temperature().is_some() {
             self.set_chamber(0, false);
         }
