@@ -272,11 +272,6 @@ impl Selection {
         }
         // Unlike the command line of the reference, which heats for a cold plate that the printer may not even have.
         this.use_default_bed();
-        if this.nozzle_count() > 1 && !options.contains(keys::EXTRUDER_AMS_COUNT) {
-            // One filament changer with four slots for each nozzle.
-            let changers = (0..this.nozzle_count()).map(|_| "1#0|4#1".into());
-            this.project.set(keys::EXTRUDER_AMS_COUNT, changers.collect());
-        }
         this.run = options;
         this.update_flush_volumes();
         this
@@ -323,6 +318,11 @@ impl Selection {
         let factors = self.project.get_or_default(keys::FLUSH_MULTIPLIER);
         let factors = (0..count).map(|i| factors.get(i).copied().unwrap_or(1.0));
         self.project.set(keys::FLUSH_MULTIPLIER, factors.collect());
+        // One filament changer with four slots for each of several nozzles, until somebody says what is there.
+        let changers = self.project.get_or_default(keys::EXTRUDER_AMS_COUNT);
+        let changers = (0..if count > 1 { count } else { 0 })
+            .map(|i| changers.get(i).cloned().unwrap_or_else(|| "1#0|4#1".into()));
+        self.project.set(keys::EXTRUDER_AMS_COUNT, changers.collect());
     }
 
     pub fn add_filament(&mut self, filament: impl Into<Choice>) {

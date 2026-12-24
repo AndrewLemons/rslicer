@@ -627,6 +627,20 @@ fn projects_come_back_with_their_changes() {
     }
 }
 
+/// Orca saves projects without them when it runs on the command line.
+#[test]
+fn projects_can_lack_filament_changers() {
+    let mut catalog = vendors();
+    for (printer, count) in [(X1C, 0), (H2D, 2), ("Prusa XL 5T 0.4 nozzle", 5)] {
+        let selection = catalog.start(choose(&catalog, Kind::Printer, printer)).unwrap();
+        let mut saved = selection.full_config();
+        saved.set(keys::EXTRUDER_AMS_COUNT, Vec::<std::sync::Arc<str>>::new().into());
+        let opened = catalog.open_project(saved, "test.3mf").unwrap();
+        let changers = opened.project.get_or_default(keys::EXTRUDER_AMS_COUNT);
+        assert_eq!(changers.iter().map(|c| &**c).collect::<Vec<_>>(), vec!["1#0|4#1"; count], "{printer}");
+    }
+}
+
 /// Values that a project did not change follow newer versions of its presets.
 #[test]
 fn projects_follow_updated_presets() {
