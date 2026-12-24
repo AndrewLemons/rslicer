@@ -1,6 +1,6 @@
 [package]
 name = "rslicer-compat"
-description = "libc++/Eigen/printf-compatible ordering, hashing, RNG and number formatting"
+description = "Number formatting and tolerant parsing for G-code and Orca files"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
