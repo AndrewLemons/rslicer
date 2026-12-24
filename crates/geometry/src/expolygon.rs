@@ -261,6 +261,22 @@ impl MultiPolygon {
         }
     }
 
+    /// Takes over the result of a clipper operation, keeping the buffers.
+    pub(crate) fn replace_with(&mut self, regions: &rslicer_clipper::Regions) {
+        self.clear();
+        let rings = regions.rings();
+        self.points.extend_from_slice(rings.points());
+        let mut first_ring = 0;
+        let mut start = 0;
+        for &end_ring in regions.ends() {
+            let ends = &rings.ends()[first_ring..end_ring as usize];
+            let (&end, holes) = ends.split_last().expect("a region has a contour");
+            self.hole_starts.extend(holes.iter().map(|&hole| hole - start));
+            self.ends.push((end, index(self.hole_starts.len())));
+            (first_ring, start) = (end_ring as usize, end);
+        }
+    }
+
     fn close_area(&mut self) {
         self.ends.push((index(self.points.len()), index(self.hole_starts.len())));
     }

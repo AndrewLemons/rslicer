@@ -75,7 +75,7 @@ impl ArcFit {
 
 /// A run of points `first..=last` of a fitted path. Neighbouring runs share a point.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Piece {
+pub struct FittedRun {
     pub first: usize,
     pub last: usize,
     /// `None` for straight lines through the points.
@@ -84,8 +84,8 @@ pub struct Piece {
 
 /// Splits a path into arcs and straight runs. Arcs span at least three points and are as long as possible from the front.
 // Orca: ArcFitter.cpp::ArcFitter::do_arc_fitting
-pub fn fit_arcs(path: &Path, fit: ArcFit) -> Vec<Piece> {
-    let mut pieces: Vec<Piece> = Vec::new();
+pub fn fit_arcs(path: &Path, fit: ArcFit) -> Vec<FittedRun> {
+    let mut pieces: Vec<FittedRun> = Vec::new();
     let end = path.len().saturating_sub(1);
     let mut first = 0;
     while first < end {
@@ -94,10 +94,10 @@ pub fn fit_arcs(path: &Path, fit: ArcFit) -> Vec<Piece> {
         while last <= end
             && let Some(arc) = fit_arc(&path[first..=last], fit)
         {
-            found = Some(Piece { first, last, arc: Some(arc) });
+            found = Some(FittedRun { first, last, arc: Some(arc) });
             last += 1;
         }
-        let piece = found.unwrap_or(Piece { first, last: first + 1, arc: None });
+        let piece = found.unwrap_or(FittedRun { first, last: first + 1, arc: None });
         first = piece.last;
         match pieces.last_mut() {
             Some(previous) if previous.arc.is_none() && piece.arc.is_none() => previous.last = piece.last,
@@ -211,7 +211,7 @@ mod tests {
             let p: Polyline = (0..n).map(|i| Point::new(i * 100_000, i * 50_000)).collect();
             assert_eq!(
                 fit_arcs(&p, ArcFit::new(1000.0)),
-                [Piece { first: 0, last: n as usize - 1, arc: None }]
+                [FittedRun { first: 0, last: n as usize - 1, arc: None }]
             );
         }
         assert!(fit_arcs(Path::new(&[]), ArcFit::new(1000.0)).is_empty());

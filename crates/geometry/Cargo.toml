@@ -13,5 +13,6 @@ workspace = true
 bytemuck.workspace = true
 earcut = "0.4"
 glam.workspace = true
+rslicer-clipper = { path = "../clipper" }
 rslicer-primitives = { path = "../primitives" }
 rustc-hash = "2"
