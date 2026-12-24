@@ -16,6 +16,7 @@
 //! Within a layer, the changes take rows of the tower's blocks one after the other (`layout`). One filament prints the
 //! walls (`wall`) and loose fill for the rest.
 
+mod clearance;
 mod draw;
 mod estimate;
 mod layout;
@@ -31,9 +32,10 @@ use rslicer_config::PrintConfig;
 use rslicer_config::enums::WipeTowerWallType;
 use rslicer_gcode::{Cmd, Op};
 use rslicer_geometry::glam::DVec2;
-use rslicer_geometry::{Point, Polygon, Rotation};
+use rslicer_geometry::{AreaOps, Point, Polygon, Rect, Rotation};
 use rslicer_print::{FilamentId, RegionId};
 
+pub use clearance::Obstacle;
 pub use estimate::{Expected, estimate};
 pub use place::PlaceError;
 
@@ -148,6 +150,8 @@ pub struct Tower {
     pub shape: Shape,
     /// mm³ of each filament.
     pub used: Vec<f64>,
+    /// Layers without a change were to be left out, but then the toolhead would hit something beside the tower.
+    pub kept_sparse: bool,
 }
 
 #[derive(Clone, Debug, PartialEq, thiserror::Error)]
@@ -249,25 +253,58 @@ fn settings_for(request: &Request, plan: &ToolPlan) -> Settings {
     settings
 }
 
-fn bed(config: &PrintConfig) -> Polygon {
-    let mut bed: Polygon = config.bed.printable_area.iter().map(|p| Point::from_mm(*p)).collect();
-    bed.make_ccw();
-    bed
+/// Where all nozzles can print: the tower is for each of them. Empty if the bed is unknown.
+// Orca: Print.cpp::Print::get_extruder_shared_printable_polygon
+pub fn shared_area(config: &PrintConfig) -> Polygon {
+    let polygon = |points: &[DVec2]| -> Polygon {
+        let mut out: Polygon = points.iter().map(|p| Point::from_mm(*p)).collect();
+        out.make_ccw();
+        out
+    };
+    let bed = polygon(&config.bed.printable_area);
+    let mut shared = bed.merged();
+    for own in config.bed.extruder_printable_area.iter().filter(|a| a.len() >= 3) {
+        shared = shared.intersection(&polygon(own));
+    }
+    let largest = shared.iter().map(|part| part.contour()).max_by(|a, b| a.area().total_cmp(&b.area()));
+    largest.map_or(bed, |ring| ring.iter().copied().collect())
 }
 
 impl Tower {
     /// Builds the tower that a plan needs, or none if it needs none.
+    ///
+    /// Layers without a change are only left out if the toolhead can go down to the tower beside all `obstacles`, which
+    /// have to be everything on the plate.
     // Orca: Print.cpp::Print::_make_wipe_tower
-    pub fn new(request: &Request, plan: &ToolPlan) -> Result<Option<Self>, TowerError> {
+    pub fn new(
+        request: &Request,
+        plan: &ToolPlan,
+        obstacles: &[Obstacle],
+    ) -> Result<Option<Self>, TowerError> {
         let settings = settings_for(request, plan);
-        let (needs, shared) = needs(&settings, plan);
+        let tower = Self::build(request, plan, &settings)?;
+        let is_clear = |tower: &Self| {
+            let layers = plan.passes[0].layers.iter().zip(&tower.layers);
+            let levels = layers.filter_map(|(print, tower)| Some([print.z, tower.as_ref()?.z]));
+            let levels: Vec<_> = levels.collect();
+            clearance::is_clear(request.config, &tower.shape.footprint, &levels, obstacles)
+        };
+        if !settings.skips_sparse || tower.as_ref().is_none_or(is_clear) {
+            return Ok(tower);
+        }
+        let full = Self::build(request, plan, &Settings { skips_sparse: false, ..settings })?;
+        Ok(full.map(|tower| Self { kept_sparse: true, ..tower }))
+    }
+
+    fn build(request: &Request, plan: &ToolPlan, settings: &Settings) -> Result<Option<Self>, TowerError> {
+        let (needs, shared) = needs(settings, plan);
         if needs.is_empty() || settings.skips_sparse && needs.iter().all(|n| n.changes.is_empty()) {
             return Ok(None);
         }
         let printed = needs.iter().filter(|n| !(settings.skips_sparse && n.changes.is_empty()));
-        let layout = arrange(&settings, &needs, printed.map(|n| n.height).sum())?;
-        let placement = placement(&settings, &layout);
-        let painter = Painter { settings: &settings, layout: &layout, placement };
+        let layout = arrange(settings, &needs, printed.map(|n| n.height).sum())?;
+        let placement = placement(settings, &layout);
+        let painter = Painter { settings, layout: &layout, placement };
         let layer_count = plan.passes[0].layers.len();
         let mut tower = Self {
             layers: vec![None; layer_count],
@@ -275,8 +312,9 @@ impl Tower {
             unload: None,
             shape: painter.shape(),
             used: vec![0.0; settings.filaments.len()],
+            kept_sparse: false,
         };
-        let bed = bed(request.config);
+        let bed = shared_area(request.config);
         // (layer, visit, stop) and what each filament takes, by row.
         type Printed = (Vec<(usize, usize, Stop)>, Vec<(FilamentId, f64)>);
         let print = |(index, row): (usize, &Row)| -> Printed {
@@ -309,10 +347,23 @@ impl Tower {
             }
         }
         if settings.primes_first {
-            tower.priming = prime(&settings, plan, &bed, &mut tower.used);
+            tower.priming = prime(settings, plan, &bed, &mut tower.used);
         }
         tower.unload = painter.last_unload(plan, &mut tower.used);
         Ok(Some(tower))
+    }
+
+    /// The area that priming takes, without the space between filaments.
+    pub fn primed_area(&self) -> Rect {
+        let scripts = self.priming.iter().flat_map(|(_, stop)| stop.before.iter().chain(&stop.after));
+        let points = scripts.flat_map(|script| {
+            let moves = script.ops.iter().filter_map(|op| match op.cmd() {
+                Cmd::Move { to, .. } => Some(to),
+                _ => None,
+            });
+            std::iter::once(script.start).chain(moves)
+        });
+        Rect::from_points(points)
     }
 
     /// The moves for a visit of a layer.
@@ -390,7 +441,10 @@ impl Painter<'_> {
         if i == 0 {
             self.finish(&mut pen, index, row, After::Start);
         }
+        let is_interface = self.is_interface(row, change);
         let to_temperature = settings.filaments[to.index()].temperature[usize::from(!row.is_first)];
+        let first_temperature =
+            if is_interface { settings.filaments[to.index()].interface.temperature } else { to_temperature };
         let mut swaps = false;
         if settings.primes_only {
             if settings.ramming && change.wanted.leaves_nozzle {
@@ -414,7 +468,6 @@ impl Painter<'_> {
         }
         self.wipe(&mut pen, index, row, change);
         self.finish(&mut pen, index, row, After::Change(i));
-        let is_interface = self.is_interface(row, change);
         if is_interface && !settings.cools_after_interfaces {
             pen.push(Cmd::Temperature {
                 heater: rslicer_gcode::Heater::Nozzle,
@@ -430,7 +483,7 @@ impl Painter<'_> {
             change_at: (before.is_none() && goes_there && !settings.primes_only)
                 .then(|| self.placement.apply(entry)),
             before,
-            wait: settings.waits_beside.then(|| self.wait(row, entry, to_temperature, bed)).flatten(),
+            wait: settings.waits_beside.then(|| self.wait(row, entry, first_temperature, bed)).flatten(),
             after: pen.finish(),
             is_interface,
         }

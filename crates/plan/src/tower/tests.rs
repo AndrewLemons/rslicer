@@ -66,7 +66,7 @@ fn plan_of(layers: &[&[u16]], nozzle_of: [u8; COUNT]) -> ToolPlan {
 fn build(config: &PrintConfig, plan: &ToolPlan, bambu: bool) -> Option<Tower> {
     let custom = CustomGcode::default();
     let request = Request { maps_filaments: bambu, ..Request::new(config, &[], &custom) };
-    Tower::new(&request, plan).unwrap()
+    Tower::new(&request, plan, &[]).unwrap()
 }
 
 /// What a script does with the filament, in mm.
@@ -311,7 +311,7 @@ fn primes_all_filaments_before_the_print() {
     let tower = build(&config, &plan_of(&[&[0, 1, 2, 3], &[3, 2]], [0; COUNT]), false).unwrap();
     let order: Vec<_> = tower.priming.iter().map(|(f, _)| f.0).collect();
     assert_eq!(order, [1, 2, 3, 0]);
-    let bed = bed(&config).snug();
+    let bed = shared_area(&config).snug();
     let moved: Vec<f64> =
         tower.priming.iter().map(|(_, s)| follow(s.after.as_ref().unwrap(), Some(&bed)).moved).collect();
     // All but the last are pulled out again.
@@ -375,10 +375,30 @@ fn a_tower_that_is_too_narrow_is_an_error() {
     let custom = CustomGcode::default();
     let request = Request::new(&config, &[], &custom);
     let plan = plan_of(&[&[0, 1]], [0; COUNT]);
-    assert!(matches!(Tower::new(&request, &plan), Err(TowerError::TooNarrow { .. })));
+    assert!(matches!(Tower::new(&request, &plan, &[]), Err(TowerError::TooNarrow { .. })));
 }
 
 #[test]
 fn lines_have_round_sides() {
     assert!((section(0.5, 0.2) / FILAMENT - 0.4941 / 13.0).abs() < 1e-5);
+}
+
+#[test]
+fn a_low_tower_needs_room_beside_it() {
+    let mut config = config();
+    config.tower.wipe_tower_no_sparse_layers = true;
+    config.skirt.skirt_loops = 0;
+    let layers: Vec<&[u16]> = (0..100).map(|i| if i % 10 == 9 { &[0u16, 1][..] } else { &[0] }).collect();
+    let plan = plan_of(&layers, [0; COUNT]);
+    let custom = CustomGcode::default();
+    let request = Request::new(&config, &[], &custom);
+    let beside = |x: f64| {
+        let corners = [[x, 120.0], [x + 20.0, 120.0], [x + 20.0, 140.0], [x, 140.0]];
+        let hull = corners.into_iter().map(|c| Point::from_mm(c.into())).collect();
+        Tower::new(&request, &plan, &[Obstacle { hull, top: 20.0 }]).unwrap().unwrap()
+    };
+    let top = |tower: &Tower| tower.layers.iter().flatten().last().unwrap().z;
+    let (far, near) = (beside(220.0), beside(150.0));
+    assert!(!far.kept_sparse && top(&far) < 5.0, "{}", top(&far));
+    assert!(near.kept_sparse && (top(&near) - 20.0).abs() < 1e-9);
 }

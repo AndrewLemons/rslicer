@@ -160,7 +160,11 @@ impl<'a> Painter<'a> {
         }
 
         if is_interface {
-            set_temperature(pen, filament.interface.temperature);
+            // The change itself heats printers of the other design, and so does waiting beside the tower.
+            let wait = !settings.primes_only && !settings.waits_beside;
+            let (heater, tool) = (Heater::Nozzle, Cmd::CURRENT_TOOL);
+            let celsius = filament.interface.temperature as f32;
+            pen.push(Cmd::Temperature { heater, tool, celsius, wait });
             pen.go(DVec2::new(left - filament.interface.distance, y));
             pen.filament_by(filament.interface.extra_length, filament.unretract_speed);
         } else {

@@ -202,7 +202,7 @@ fn main() {
         ..Request::new(&slicing.plate.print, &objects, &snapshot.custom_gcode)
     };
     let started = std::time::Instant::now();
-    let tower = Tower::new(&request, plan).unwrap();
+    let tower = Tower::new(&request, plan, &[]).unwrap();
     let time = started.elapsed();
 
     let mut ours = Seen::default();
