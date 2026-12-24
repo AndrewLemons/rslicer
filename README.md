@@ -2,9 +2,87 @@
 
 # rslicer
 
-A Rust rewrite of [OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer), aiming for the same G-code from a faster,
-more accessible app. macOS first; Linux and Windows are kept buildable.
+A slicer for 3D printers: it turns models into G-code. rslicer is a rewrite in Rust of
+[OrcaSlicer](https://github.com/OrcaSlicer/OrcaSlicer) 2.5.4. The same settings and the same model should give the same
+print, from a program that is faster, needs less memory and is easier to use. It comes with OrcaSlicer's profiles of
+printers and filaments and contains no C or C++.
 
-**Status:** early development. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and [docs/PARITY.md](docs/PARITY.md).
+## Status
 
-Licensed under AGPL-3.0, like OrcaSlicer, PrusaSlicer and Slic3r before it.
+Early development. **Do not leave a printer alone with its G-code yet.**
+
+- Slicing works from model to G-code: walls (classic and Arachne), all infill patterns, supports, prime tower, seams,
+  ironing, arcs, cooling. We compare it with OrcaSlicer over 131 cases. Judged strictly, 50 pass, 3 are close and
+  78 still differ in at least one measure. Many of the differences are deliberate or small, but not all of them are
+  explained. [docs/PARITY.md](docs/PARITY.md) tells how we judge and lists what we do differently on purpose.
+- The app and the command line work on macOS, the only system they have run on. The code is written for Linux and Windows
+  as well, but nobody has run it there.
+- Connections to printers (Bambu Lab in LAN mode, Klipper with Moonraker, and OctoPrint and similar hosts) are tested
+  against simulated printers. The only real one so far is a Bambu Lab P1S, which has printed one small part:
+  [docs/P1S-TEST.md](docs/P1S-TEST.md) has the state.
+- There are no releases, and settings and files may still change.
+
+## Build
+
+You need [rustup](https://rustup.rs), which fetches the right version of Rust, and Apple's command line tools on macOS. For Linux, see [docs/PACKAGING.md](docs/PACKAGING.md).
+
+```
+cargo xtask bundle                       # macOS: target/bundle/rslicer.app, with the command line inside
+cargo build --release -p rslicer-app     # target/release/rslicer-app
+cargo build --release -p rslicer-cli     # target/release/rslicer
+```
+
+## Use
+
+**App.** Start `rslicer.app`, add models, choose the printer, filament and process, then slice. It keeps its data in a folder
+of its own and does not touch OrcaSlicer's; `--datadir <folder>` chooses another one. It opens 3MF, STL, OBJ, AMF, PLY,
+glTF, Draco, SVG and STEP.
+
+**Command line.** `rslicer --help` lists everything, and `--json` gives results for scripts.
+
+```
+rslicer presets list machine --search "P1S 0.4"
+rslicer presets list process --machine "Bambu Lab P1S 0.4 nozzle"
+rslicer slice part.stl \
+    --machine "Bambu Lab P1S 0.4 nozzle" --process "0.20mm Standard @BBL X1C" --filament "Generic PLA" \
+    --set sparse_infill_density=20% --output-dir out
+```
+
+A project (3MF) brings its own settings: `rslicer slice project.3mf --output-dir out`. `--package` also writes the
+`.gcode.3mf` that Bambu Lab's printers take.
+
+## Speed and memory
+
+From start to finished G-code with the command lines of both programs, on 2026-12-24:
+
+| Case | OrcaSlicer 2.5.4 | rslicer | Time | Memory |
+| --- | --- | --- | --- | --- |
+| `benchy-voron`: 3DBenchy, Voron 2.4 | 1.8 s, 333 MB | 0.85 s, 132 MB | 0.47 | 0.40 |
+| `benchy-x1c`: 3DBenchy, Bambu Lab X1 Carbon | 2.3 s, 379 MB | 0.91 s, 141 MB | 0.40 | 0.37 |
+| `p1s-benchy`: 3DBenchy, Bambu Lab P1S | 2.7 s, 382 MB | 1.1 s, 142 MB | 0.41 | 0.37 |
+| `bunny-organic`: Stanford bunny, organic supports | 6.8 s, 974 MB | 5.0 s, 162 MB | 0.73 | 0.17 |
+
+Both ran five times on an Apple M4 Pro with 24 GB. Time is the fastest run, memory the largest resident set of all runs.
+**The machine was busy with other builds**, so the seconds are longer than on a quiet one, and the ratios are only
+rough. OrcaSlicer is the official build for Apple silicon. In all four cases our G-code still fails at least one measure of the
+comparison. To repeat it with the reference app in `.reference`: `cargo parity run perf --bench`.
+
+## Deliberately missing
+
+- Bambu Lab's proprietary network plugin, and with it printing through their cloud
+- the accounts and cloud services of Bambu Lab and Orca
+- OrcaSlicer's Python plugins
+
+## Documentation
+
+- [ARCHITECTURE.md](docs/ARCHITECTURE.md): the crates and the decisions behind them
+- [PARITY.md](docs/PARITY.md): what must match OrcaSlicer, and the tools that check it
+- [DESIGN.md](docs/DESIGN.md): the design of the app
+- [PROFILES.md](docs/PROFILES.md): where the profiles come from
+- [PACKAGING.md](docs/PACKAGING.md): the app bundle, other systems, licences of dependencies
+
+## License
+
+GNU Affero General Public License, version 3: see [LICENSE](LICENSE). rslicer is derived from OrcaSlicer, which is derived
+from Bambu Studio, PrusaSlicer and Slic3r, all under the same license. `cargo xtask notice <target> <file>` writes the notices of
+everything else it contains. rslicer is not connected with any of these projects or with the makers of printers.
