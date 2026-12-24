@@ -19,6 +19,8 @@ const ANGLE_IMPORTANCE: f32 = 0.6;
 const ANGLE_IMPORTANCE_NEAREST: f32 = 1.0;
 /// How much worse a place may be and still be taken for a straight seam.
 const SCORE_TOLERANCE: f32 = 0.3;
+/// Smaller differences than one over this do not count.
+const SCORE_STEPS: f32 = 1e4;
 /// Seams this far inside of the object do not show, in mm.
 const HIDDEN: f32 = -0.5;
 
@@ -393,7 +395,11 @@ impl Judge {
             SeamPosition::Nearest => 1.0 - gauss(c.at.distance(near), 0.005),
             _ => 0.0,
         };
-        self.penalty(a) + distance(a) < self.penalty(b) + distance(b)
+        // Among corners that only rounding tells apart, take the one at the back right on every layer.
+        let score = |c: &Candidate| ((self.penalty(c) + distance(c)) * SCORE_STEPS).round();
+        let corner = |c: &Candidate| (c.at.element_sum() * 100.0).round();
+        let (first, second) = (score(a), score(b));
+        first < second || first == second && corner(a) > corner(b)
     }
 
     /// Whether `a` can be taken in place of `b`.

@@ -529,6 +529,8 @@ impl Nozzle {
         let extra = motion.restart_extra[how.purpose as usize];
         if motion.wipe_distance > 10.0 && self.wipe.len() > 1 {
             self.wipe_and_pull(&motion, length, extra, how.wipe_speed.max(MIN_WIPE_SPEED));
+            // Custom G-code may move the nozzle before the next retraction, so never go back there.
+            self.wipe.clear();
         }
         if how.rest {
             self.pull(length, extra);

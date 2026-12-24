@@ -1,7 +1,6 @@
 //! What the surface of an object says about seams: how well each place can be seen, and paint.
 
 use std::ops::ControlFlow;
-use std::sync::Arc;
 
 use rayon::prelude::*;
 use rslicer_config::Step;
@@ -25,26 +24,26 @@ const LIFT: f64 = 0.01;
 /// The shape of an object, for the seams on it. Transforms lead to the coordinates of its toolpaths, with heights
 /// from the bottom of the object.
 #[derive(Clone, Debug, Default)]
-pub struct Surface {
-    pub parts: Vec<SurfacePart>,
+pub struct Surface<'a> {
+    pub parts: Vec<SurfacePart<'a>>,
     /// Those that come first win.
-    pub zones: Vec<Zone>,
+    pub zones: Vec<Zone<'a>>,
 }
 
 #[derive(Clone, Debug)]
-pub struct SurfacePart {
-    pub mesh: Arc<Mesh>,
+pub struct SurfacePart<'a> {
+    pub mesh: &'a Mesh,
     pub transform: DAffine3,
     /// Taken away from the object.
     pub is_hole: bool,
     /// State 1 attracts seams, and state 2 repels them.
-    pub paint: Arc<Paint>,
+    pub paint: &'a Paint,
 }
 
 /// A body that says where seams go on the walls it crosses.
 #[derive(Clone, Debug)]
-pub struct Zone {
-    pub mesh: Arc<Mesh>,
+pub struct Zone<'a> {
+    pub mesh: &'a Mesh,
     pub transform: DAffine3,
     pub kind: ZoneKind,
 }
@@ -90,7 +89,7 @@ pub(super) struct Visibility {
 
 impl Visibility {
     // Orca: SeamPlacer.cpp::compute_global_occlusion
-    pub fn new(job: &Job, surface: &Surface, prefers_back: bool) -> Result<Self, SliceError> {
+    pub fn new(job: &Job, surface: &Surface<'_>, prefers_back: bool) -> Result<Self, SliceError> {
         let merged = |holes: bool| -> Result<Mesh, MeshError> {
             let parts = surface.parts.iter().filter(|p| p.is_hole == holes);
             let parts = parts.map(|p| p.mesh.transformed(&p.transform)).collect::<Result<Vec<_>, _>>()?;
@@ -207,15 +206,14 @@ pub(super) struct Painted {
 }
 
 impl Painted {
-    fn new(surface: &Surface, state: State, heights: &[f32]) -> Result<Option<Self>, MeshError> {
+    fn new(surface: &Surface<'_>, state: State, heights: &[f32]) -> Result<Option<Self>, MeshError> {
         let mut patches = vec![];
         let mut contour = vec![vec![]; heights.len()];
         for part in &surface.parts {
             if !part.paint.states().any(|s| s == state) {
                 continue;
             }
-            let patch =
-                part.paint.facets(&part.mesh).joined_patch(state).mesh.transformed(&part.transform)?;
+            let patch = part.paint.facets(part.mesh).joined_patch(state).mesh.transformed(&part.transform)?;
             add_contour(&patch, heights, &mut contour);
             patches.push(patch);
         }
@@ -281,14 +279,14 @@ pub(super) struct Guides {
 
 impl Guides {
     // Orca: SeamPlacer.cpp::gather_enforcers_blockers
-    pub fn new(job: &Job, surface: &Surface, heights: &[f32]) -> Result<Self, SliceError> {
+    pub fn new(job: &Job, surface: &Surface<'_>, heights: &[f32]) -> Result<Self, SliceError> {
         let painted = |state| Painted::new(surface, state, heights).map_err(mesh_error);
         let (enforced, blocked) = (painted(ENFORCED)?, painted(BLOCKED)?);
         let mut not_enforced = None;
         if enforced.is_some() {
             let mut rest = vec![];
             for part in &surface.parts {
-                let facets = part.paint.facets(&part.mesh);
+                let facets = part.paint.facets(part.mesh);
                 for state in [0, BLOCKED] {
                     rest.push(
                         facets.joined_patch(state).mesh.transformed(&part.transform).map_err(mesh_error)?,
@@ -299,11 +297,11 @@ impl Guides {
             let tree = TriangleTree::new(mesh.view());
             not_enforced = (!mesh.is_empty()).then_some((mesh, tree));
         }
-        let slice = |zone: &Zone| {
+        let slice = |zone: &Zone<'_>| {
             job.check()?;
             let params = SliceParams { transform: zone.transform, ..SliceParams::default() };
             let monitor = rslicer_mesh::Monitor::NONE;
-            let layers = rslicer_mesh::slice(&zone.mesh, heights, &params, monitor).map_err(mesh_error)?;
+            let layers = rslicer_mesh::slice(zone.mesh, heights, &params, monitor).map_err(mesh_error)?;
             Ok((zone.kind, layers.iter().map(|l| SegmentTree::from_rings(l.rings())).collect()))
         };
         let zones = surface.zones.iter().map(slice).collect::<Result<_, SliceError>>()?;
@@ -351,14 +349,16 @@ mod tests {
 
     #[test]
     fn hollows_are_hard_to_see() {
-        let part = |mesh: Mesh, at: DVec3, is_hole| SurfacePart {
-            mesh: Arc::new(mesh),
+        let none = Paint::default();
+        let part = |mesh, at: DVec3, is_hole| SurfacePart {
+            mesh,
             transform: DAffine3::from_translation(at),
             is_hole,
-            paint: Arc::default(),
+            paint: &none,
         };
-        let block = part(shapes::cuboid(20.0, 20.0, 20.0), DVec3::ZERO, false);
-        let slot = part(shapes::cuboid(4.0, 10.0, 30.0), DVec3::new(8.0, -2.0, -5.0), true);
+        let (block, slot) = (shapes::cuboid(20.0, 20.0, 20.0), shapes::cuboid(4.0, 10.0, 30.0));
+        let block = part(&block, DVec3::ZERO, false);
+        let slot = part(&slot, DVec3::new(8.0, -2.0, -5.0), true);
         let surface = Surface { parts: vec![block, slot], zones: vec![] };
         let bounds = surface.parts[0].mesh.bounds();
         let visibility = Visibility::new(&Job::default(), &surface, false).unwrap();

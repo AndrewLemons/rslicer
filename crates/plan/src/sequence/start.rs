@@ -325,7 +325,9 @@ impl Printer<'_> {
         }
         let first = input.plan.first_filament().unwrap_or_default();
         let celsius = bed_temperature(input, bed_temperatures(input)[1], &input.plan.filaments, first);
-        if self.writer.nozzle.state().bed != celsius as f32 {
+        // Macros of Klipper can heat to anything.
+        let is_klipper = input.config.output.gcode_flavor == GcodeFlavor::Klipper;
+        if is_klipper || self.writer.nozzle.state().bed != celsius as f32 {
             self.set_bed(celsius, false);
         }
     }

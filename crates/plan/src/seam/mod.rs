@@ -91,7 +91,7 @@ impl Seams {
         job: &Job,
         context: &ObjectContext,
         layers: &ObjectLayers,
-        surface: &Surface,
+        surface: &Surface<'_>,
     ) -> Result<Self, SliceError> {
         let is_staggered = context.config.beads.staggered_inner_seams;
         let Some(walls) = &layers.walls else { return Ok(Self { layers: vec![], is_staggered }) };
