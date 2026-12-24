@@ -22,6 +22,8 @@ G-code, not identical digits. Architecture, UI, speed and memory use should all 
 - Comments explain why, not what. Keep a `// Orca: File.cpp::function` pointer on ported algorithms so parity
   bugs can be traced.
 - Library crates: `thiserror` errors, `tracing` logs, no `println!`, no panics on user input.
+- Never read the user's own slicer data (`~/Library/Application Support/{OrcaSlicer,BambuStudio,PrusaSlicer}`): it holds
+  printer passwords and API keys. Use fixtures and temp directories, and pass `--datadir` to the reference app.
 - Tests: port the relevant Catch2 cases from `.reference/orca-v2.5.4/tests`, and add differential tests against
   the reference where they catch more. Tests must not need `.reference` to pass unless marked `#[ignore]`.
 
