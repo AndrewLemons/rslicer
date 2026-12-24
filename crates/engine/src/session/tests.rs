@@ -200,6 +200,23 @@ fn says_what_is_wrong() {
     assert_eq!(failure.to_string(), "The object is not entirely on the bed.");
 }
 
+/// The nozzle touches the bed there to find out whether filament has wrapped around it.
+#[test]
+fn the_place_to_look_for_clumps_stays_free() {
+    let mut snapshot = plate(vec![cube(50.0)]);
+    let config = Arc::make_mut(&mut snapshot.config);
+    let corners = [(40.0, 40.0), (52.0, 40.0), (52.0, 60.0), (40.0, 60.0)];
+    let area = corners.map(rslicer_geometry::glam::DVec2::from).to_vec();
+    config.set(keys::WRAPPING_EXCLUDE_AREA, area.into());
+    let is_in_the_way = |snapshot: &Snapshot| {
+        let (_, problems) = crate::check(snapshot).unwrap_or_else(|problems| panic!("{problems:?}"));
+        problems.iter().any(|p| p.is_error() && p.reason == crate::Reason::InExcludedArea)
+    };
+    assert!(!is_in_the_way(&snapshot));
+    Arc::make_mut(&mut snapshot.config).set(keys::ENABLE_WRAPPING_DETECTION, true);
+    assert!(is_in_the_way(&snapshot));
+}
+
 /// Two cubes of different filaments, and a tower at a place on a bed of 200 mm.
 fn with_tower(at: [f64; 2]) -> Snapshot {
     let mut red = cube(20.0);

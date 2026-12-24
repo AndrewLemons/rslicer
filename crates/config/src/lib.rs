@@ -64,6 +64,7 @@ mod steps;
 pub mod template;
 pub mod text;
 mod thumbnails;
+mod unread;
 pub mod validate;
 mod value;
 pub mod variants;
@@ -78,6 +79,7 @@ pub use settings::{Derived, Field, Group, Groups, Settings};
 pub use steps::{Step, Steps};
 pub use template::{Condition, Env, Session, Template, TemplateCache, TemplateError, Variables, Vars};
 pub use thumbnails::{Thumbnail, ThumbnailError, format_thumbnails, parse_thumbnails};
+pub use unread::Unread;
 pub use value::{
     ConfigEnum, DVec2, Element, EnumInfo, EnumValue, FloatOrPercent, List, Percent, Setting, Source, Value,
 };
