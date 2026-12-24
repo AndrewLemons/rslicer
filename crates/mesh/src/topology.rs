@@ -45,6 +45,11 @@ impl VertexEdges {
         Self { starts, edges }
     }
 
+    /// Where the edges of each vertex start, with the total at the end, and the edges.
+    pub fn into_parts(self) -> (Vec<u32>, Vec<u32>) {
+        (self.starts, self.edges)
+    }
+
     #[inline]
     pub fn of(&self, vertex: u32) -> &[u32] {
         let v = vertex as usize;

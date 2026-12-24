@@ -74,8 +74,16 @@ fn main() {
                 slice(&mesh, &zs, &params, Monitor::NONE).unwrap()
             });
         }
+        ["simplify", path, levels, target] => {
+            let mesh = load(path, levels.parse().unwrap());
+            let limits = Simplify { triangles: target.parse().unwrap(), ..Default::default() };
+            let (out, error) = time("simplify", || simplify(&mesh, limits, Monitor::NONE).unwrap());
+            println!("{mesh:?} to {out:?}, error {error}, volume {} to {}", mesh.volume(), out.volume());
+        }
         [name] => run(name),
-        _ => println!("bench <slice|slabs|...> | obj <path> <levels> <layer height>"),
+        _ => println!(
+            "bench <slice|slabs|...> | obj <path> <levels> <layer height> | simplify <path> <levels> <triangles>"
+        ),
     }
 }
 
@@ -109,6 +117,28 @@ fn run(name: &str) {
         }
         "hull" => {
             time("convex hull", || mesh.convex_hull());
+        }
+        "cut" => {
+            let plane = Plane::through(DVec3::ZERO, DVec3::new(0.1, 0.2, 1.0));
+            time("cut", || cut(&mesh, plane));
+        }
+        "repair" => {
+            // A soup without every 128th triangle.
+            let soup: Vec<Vec3> = (0..mesh.triangles().len()).flat_map(|t| mesh.corners(t)).collect();
+            let triangles: Vec<[u32; 3]> = (0..soup.len() as u32 / 3)
+                .filter(|t| t.wrapping_mul(2_654_435_761) >> 25 != 0)
+                .map(|t| [3 * t, 3 * t + 1, 3 * t + 2])
+                .collect();
+            let soup = Mesh::new(soup, triangles).unwrap();
+            let out = time("repair", || repair(&soup, Monitor::NONE).unwrap().unwrap());
+            println!("{:?}", out.report);
+        }
+        "simplify" => {
+            let limits = Simplify { triangles: mesh.triangles().len() / 10, ..Default::default() };
+            time("simplify to a tenth", || simplify(&mesh, limits, Monitor::NONE).unwrap());
+        }
+        "samples" => {
+            time("short edges and samples", || sample_surface(&collapse_short_edges(&mesh, 16_000), 30_000));
         }
         _ => println!("no such benchmark"),
     }

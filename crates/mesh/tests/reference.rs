@@ -155,3 +155,42 @@ fn compare_slices(path: &std::path::Path, height: f64, angles: DVec3, damaged: b
     );
     assert!(total_wrong <= if damaged { 5e-2 } else { 1e-5 } * total);
 }
+
+#[test]
+#[ignore = "needs the reference and tools/oracle"]
+fn samples_seam_visibility_like_the_reference() {
+    for (name, target) in
+        [("frog_legs.obj", 4000), ("frog_legs.obj", 12_000), ("extruder_idler.obj", 1000), ("A.obj", 300)]
+    {
+        let path = reference(name);
+        let output =
+            oracle("seam_samples.cpp", &[path.display().to_string(), target.to_string(), "5000".to_string()]);
+        let small = collapse_short_edges(&load(&path), target);
+        let samples = sample_surface(&small, 5000);
+        let numbers = |key: &str| {
+            output
+                .lines()
+                .filter_map(|l| l.strip_prefix(key))
+                .map(|l| l.split_whitespace().map(|w| w.parse().unwrap()).collect::<Vec<f64>>())
+                .collect::<Vec<_>>()
+        };
+        let (vertices, triangles, points) = (numbers("v "), numbers("f "), numbers("s "));
+        let same_vertices = small
+            .vertices()
+            .iter()
+            .zip(&vertices)
+            .take_while(|(a, b)| a.as_dvec3().distance(DVec3::from_slice(b)) < 1e-6);
+        assert_eq!(
+            (same_vertices.count(), small.triangles().len()),
+            (vertices.len(), triangles.len()),
+            "{name}"
+        );
+        let same = samples
+            .positions
+            .iter()
+            .zip(&points)
+            .filter(|(a, b)| a.as_dvec3().distance(DVec3::from_slice(b)) < 1e-4);
+        // Rounding can move a sample across an edge.
+        assert!(same.count() >= points.len() - 5, "{name}");
+    }
+}
