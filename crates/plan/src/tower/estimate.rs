@@ -37,8 +37,8 @@ pub fn estimate(config: &PrintConfig, expected: &Expected) -> Result<Option<Shap
     let settings = Settings::new(config, tower_type, tools.tool(filaments[0]), [0.0; 2]);
     let volume = |from: FilamentId, to: FilamentId| {
         let flush = &config.flush;
-        if !(config.tower.purge_in_prime_tower && config.filament_change.single_extruder_multi_material) {
-            return config.tower.prime_volume;
+        if let Some(volume) = settings.prime_volume {
+            return volume;
         }
         let (tool, count) = (tools.tool(to).index(), config.extruders.nozzle_diameter.len().max(1));
         let matrix = queries::flush_volumes(&flush.flush_volumes_matrix, tool, count);

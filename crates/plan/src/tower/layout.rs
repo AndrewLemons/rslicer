@@ -4,6 +4,7 @@
 //! one if that does not matter. In each row, the layers of the tower, changes take slots of their block from its
 //! start. What is left of a block is filled loosely, for as deep as a row above needs it.
 
+use rayon::prelude::*;
 use rslicer_config::enums::WipeTowerWallType;
 use rslicer_geometry::EPSILON_MM;
 use rslicer_print::{FilamentId, ToolId};
@@ -13,6 +14,8 @@ use super::wall::{Body, min_depth, rib_length};
 
 /// Rounds of deducting what the walls take from the purges, as less purging also makes smaller walls.
 const ROUNDS: usize = 5;
+/// Purges that change by a smaller share are settled.
+const SETTLED: f64 = 0.02;
 /// Rows below lines that would not stick to loose fill of another kind are solid.
 const SOLID_ROWS: usize = 4;
 
@@ -394,7 +397,7 @@ impl Layout {
         settings: &Settings,
         needs: &[Need],
         height: f64,
-        finish_volume: impl Fn(&Self, &Row) -> f64,
+        finish_volume: impl Fn(&Self, &Row) -> f64 + Sync,
     ) -> Self {
         let mut planner = Planner { settings, needs, categories: vec![], pitches: vec![], spread: 1.0 };
         for need in needs {
@@ -425,10 +428,17 @@ impl Layout {
             let mut rows = fit(&planner, width);
             let is_idle = depth(&rows) < EPSILON_MM;
             if is_rib && !is_idle {
-                // A square of the same size.
-                width =
-                    lines(((depth(&rows) + settings.line) * width).sqrt()).max(5.0 * settings.wipe_line());
+                // A square of the same size, or a smaller one if fewer rows are filled better.
+                let min = 5.0 * settings.wipe_line().max(settings.parting_line());
+                width = lines(((depth(&rows) + settings.line) * width).sqrt()).max(min);
                 rows = fit(&planner, width);
+                while width - settings.line >= min {
+                    let smaller = fit(&planner, width - settings.line);
+                    if depth(&smaller) + settings.line > width - settings.line {
+                        break;
+                    }
+                    (width, rows) = (width - settings.line, smaller);
+                }
             }
             let min = min_depth(height);
             if is_idle {
@@ -458,11 +468,20 @@ impl Layout {
             if round >= rounds {
                 return layout;
             }
-            for row in &layout.rows {
-                let Some(i) = row.walls_after else { continue };
+            let saved = layout.rows.par_iter().filter_map(|row| {
+                let i = row.walls_after?;
                 let wanted = row.changes[i].wanted;
                 let min = settings.filaments[wanted.to.index()].min_purge.min(wanted.volume);
-                volumes[row.need][i] = (wanted.volume - finish_volume(&layout, row)).max(min);
+                Some((row.need, i, (wanted.volume - finish_volume(&layout, row)).max(min)))
+            });
+            let saved: Vec<_> = saved.collect();
+            let mut is_settled = true;
+            for (need, i, volume) in saved {
+                let old = std::mem::replace(&mut volumes[need][i], volume);
+                is_settled &= (old - volume).abs() < SETTLED * volume;
+            }
+            if is_settled {
+                return layout;
             }
         }
     }

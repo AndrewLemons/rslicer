@@ -3,10 +3,10 @@
 //! [`plan`] merges the layers of all objects by height and decides for the whole print:
 //!
 //! 1. [`layers`]: what has to be printed at each height, and with which filaments;
-//! 2. [`mix`]: the real filaments that stand in for mixed ones;
+//! 2. `mix`: the real filaments that stand in for mixed ones;
 //! 3. [`group`]: the nozzle for each filament, if the printer gives a choice;
 //! 4. [`order`]: the order of the filaments on each layer;
-//! 5. [`purge`]: how much to flush at each change, and which infill, support or objects take up some of it.
+//! 5. `purge`: how much to flush at each change, and which infill, support or objects take up some of it.
 //!
 //! The result is a [`ToolPlan`]. The prime tower is built from it, and the sequence of moves follows it: for every
 //! [`Visit`] of a layer, all lines whose [`Assigned`] filament is that of the visit.

@@ -127,6 +127,8 @@ pub(super) struct Settings {
     /// The design for printers of Bambu Lab, which flush elsewhere and only prime on the tower. They also have several
     /// nozzles for many filaments.
     pub primes_only: bool,
+    /// mm³ to wipe after each change, unless that depends on the filaments.
+    pub prime_volume: Option<f64>,
     pub position: DVec2,
     /// Radians.
     pub rotation: f64,
@@ -208,6 +210,8 @@ impl Settings {
         let count = config.filament.filament_diameter.len().max(1);
         Self {
             primes_only,
+            prime_volume: (!(tower.purge_in_prime_tower && changes.single_extruder_multi_material))
+                .then_some(tower.prime_volume.max(0.0)),
             position: DVec2::new(tower.wipe_tower_x.at(0), tower.wipe_tower_y.at(0)),
             rotation: tower.wipe_tower_rotation_angle.to_radians(),
             width: tower.prime_tower_width,
@@ -231,7 +235,6 @@ impl Settings {
             bridge: tower.wipe_tower_bridging.max(1.0),
             keeps_depth: primes_only && tower.prime_tower_enable_framework,
             leaves_gaps: tower.prime_tower_skip_points
-                && !swaps
                 && tower.wipe_tower_wall_type != WipeTowerWallType::Cone,
             irons: !primes_only || tower.prime_tower_flat_ironing,
             handles_interfaces: tower.enable_tower_interface_features,

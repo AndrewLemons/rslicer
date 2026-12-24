@@ -137,3 +137,22 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
 - **Pressure advance for RepRapFirmware** goes to the extruder that prints the filament.
 - **ColPic thumbnails** wider than 512 pixels are scaled down. The reference shears them.
 - **Preheating** starts with the first layer if a tool change follows sooner than the preheat time.
+- **Order of filaments** wastes the least over all layers together, for any number of filaments. The reference looks one layer
+  ahead and gives up on the optimum above eight. A custom order for a layer is kept exactly, also across nozzles.
+- **Filaments for nozzles** are chosen by a search with a fixed number of steps, so the result is always the same. The
+  reference searches until a time limit. On its golden cases ours scores at most 1.2% worse and up to 4% better, but for
+  two: a tiny one (6 s instead of 4 s) and one that matches loaded colours, where we tell finer differences apart (19% worse
+  by its measure). Identical filaments may use different nozzles, and the nozzle on the main extruder only swaps with another if that wastes hardly more.
+- **Purging into support** is decided for each copy and each part of the support.
+- **Prime towers** share one design for all printers (`cargo run -p rslicer-engine --example towers` compares them):
+  - Those of the generic design end with the last change of filament, like the others, instead of a layer above it.
+  - All lines of a wipe are whole and meander from side to side, and each layer starts in the next of four corners. The
+    reference has this for one design and turns the other around on every second layer.
+  - A purge gets the volume it asks for, less what walls and fill of the layer take. The generic design with ribs deducts
+    more than that in the reference: in `tower-type2-rib` about 97 of 118 mm³ are purged. Ours takes 6% more filament there.
+  - Towers with ribs are as small a square as the rows allow.
+  - A tower with blocks for several kinds of filament keeps its depth up to the top. Ribs always run along the diagonals
+    of the lowest layer, so nothing hangs over where a tower gets less deep.
+  - Without sparse layers, the brim is below the first layer with a change, on all printers.
+  - The size shown before slicing comes from the same planner as the tower, so it is exact if all filaments print on one
+    layer in the order of the list. Usually it is larger than the tower turns out.

@@ -177,7 +177,7 @@ impl<'a> Painter<'a> {
         let mut speed = 0.0;
         for i in 0..rows {
             speed = RAMP.get(i).map_or_else(|| f64::min(target, speed + RAMP_STEP), |share| share * target);
-            if i == 0 && settings.leaves_gaps && !is_contact && !is_interface {
+            if i == 0 && settings.leaves_gaps && settings.hotend.is_none() && !is_contact && !is_interface {
                 self.scrub(pen, right, speed);
             }
             let to = if i % 2 == 0 { right } else { left };
@@ -454,6 +454,7 @@ impl<'a> Painter<'a> {
             pen.flip = self.flip(index, row, slot.block);
             pen.hop(DVec2::new(left, y));
             if is_cold {
+                // Pressure advance stays on until the filament is pulled out.
                 set_temperature(pen, normal - COLD_RAMMING);
                 pen.text("M591 S0");
                 pen.push(Cmd::Dwell(1.5));
@@ -517,6 +518,9 @@ impl<'a> Painter<'a> {
         }
         let (left, right) = (self.settings.line, self.layout.body.width - self.settings.line);
         if cools {
+            if is_cold {
+                pen.push(Cmd::PressureAdvance(0.0));
+            }
             let old = pen.at();
             let turn = if right - old.x > old.x - left { right } else { left };
             let [first, last] = swap.cooling_speeds;

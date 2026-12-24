@@ -13,8 +13,8 @@
 //! the change. Everything between the two, that is retracting, the G-code for the change and getting back to the tower,
 //! is up to [`sequence`](crate::sequence).
 //!
-//! Within a layer, the changes take rows of the tower's blocks one after the other ([`layout`]). One filament prints the
-//! walls ([`wall`]) and loose fill for the rest.
+//! Within a layer, the changes take rows of the tower's blocks one after the other (`layout`). One filament prints the
+//! walls (`wall`) and loose fill for the rest.
 
 mod draw;
 mod estimate;
@@ -26,6 +26,7 @@ mod settings;
 mod tests;
 mod wall;
 
+use rayon::prelude::*;
 use rslicer_config::PrintConfig;
 use rslicer_config::enums::WipeTowerWallType;
 use rslicer_gcode::{Cmd, Op};
@@ -178,8 +179,11 @@ fn wanted(settings: &Settings, plan: &ToolPlan, visit: &Visit, from: Option<&Vis
     let to = &settings.filaments[visit.filament.index()];
     if settings.primes_only {
         wanted.volume = to.prime[kind(&wanted)];
-    } else if settings.handles_interfaces {
-        wanted.volume += to.interface.volume;
+    } else {
+        wanted.volume = settings.prime_volume.unwrap_or(wanted.volume);
+        if settings.handles_interfaces {
+            wanted.volume += to.interface.volume;
+        }
     }
     Some(wanted)
 }
@@ -273,9 +277,28 @@ impl Tower {
             used: vec![0.0; settings.filaments.len()],
         };
         let bed = bed(request.config);
-        for (index, row) in layout.rows.iter().enumerate() {
+        // (layer, visit, stop) and what each filament takes, by row.
+        type Printed = (Vec<(usize, usize, Stop)>, Vec<(FilamentId, f64)>);
+        let print = |(index, row): (usize, &Row)| -> Printed {
             let shared = &shared[row.need];
-            let mut stop = |layer: usize, visit: usize, stop: Stop| {
+            let mut used = vec![];
+            if row.changes.is_empty() {
+                let mut pen = painter.pen(row, row.filament);
+                painter.finish(&mut pen, index, row, After::Start);
+                used.push((row.filament, pen.volume));
+                let stop = Stop { after: pen.finish(), ..Stop::default() };
+                return (vec![(shared.last, 0, stop)], used);
+            }
+            let stop = |(i, &(layer, visit)): (usize, &(usize, usize))| {
+                let nozzle = request.regroups.then(|| plan.passes[0].layers[layer].visits[visit].nozzle);
+                (layer, visit, painter.stop((index, row), i, nozzle, request, &bed, &mut used))
+            };
+            (shared.changes.iter().enumerate().map(stop).collect(), used)
+        };
+        let printed: Vec<Printed> = layout.rows.par_iter().enumerate().map(print).collect();
+        for (row, (stops, used)) in layout.rows.iter().zip(printed) {
+            used.iter().for_each(|(filament, volume)| tower.used[filament.index()] += volume);
+            for (layer, visit, stop) in stops {
                 let visits = plan.passes[0].layers[layer].visits.len();
                 let layer = tower.layers[layer].get_or_insert_with(|| TowerLayer {
                     z: row.z,
@@ -283,17 +306,6 @@ impl Tower {
                     stops: vec![None; visits],
                 });
                 layer.stops[visit] = Some(stop);
-            };
-            if row.changes.is_empty() {
-                let mut pen = painter.pen(row, row.filament);
-                painter.finish(&mut pen, index, row, After::Start);
-                tower.used[row.filament.index()] += pen.volume;
-                stop(shared.last, 0, Stop { after: pen.finish(), ..Stop::default() });
-                continue;
-            }
-            for (i, &(layer, visit)) in shared.changes.iter().enumerate() {
-                let nozzle = request.regroups.then(|| plan.passes[0].layers[layer].visits[visit].nozzle);
-                stop(layer, visit, painter.stop(index, row, i, nozzle, request, &bed, &mut tower.used));
             }
         }
         if settings.primes_first {
@@ -317,7 +329,7 @@ fn arrange(settings: &Settings, needs: &[Need], height: f64) -> Result<Layout, T
     }
     Ok(Layout::new(settings, needs, height, |layout, row| {
         let painter = Painter { settings, layout, placement: placement(settings, layout) };
-        let index = layout.rows.iter().position(|r| r.need == row.need).unwrap_or(0);
+        let index = layout.rows.partition_point(|r| r.need < row.need);
         let after = row.walls_after.map_or(After::Start, After::Change);
         let mut pen = painter.pen(row, row.filament_after(row.walls_after));
         painter.finish(&mut pen, index, row, after);
@@ -364,13 +376,12 @@ impl Painter<'_> {
 
     fn stop(
         &self,
-        index: usize,
-        row: &Row,
+        (index, row): (usize, &Row),
         i: usize,
         nozzle: Option<u8>,
         request: &Request,
         bed: &Polygon,
-        used: &mut [f64],
+        used: &mut Vec<(FilamentId, f64)>,
     ) -> Stop {
         let settings = self.settings;
         let change = &row.changes[i];
@@ -393,7 +404,7 @@ impl Painter<'_> {
             }
             self.unload(&mut pen, index, row, change.ram.as_ref(), to_temperature);
         }
-        used[from.index()] += pen.volume;
+        used.push((from, pen.volume));
         let before = pen.finish();
 
         let entry = self.entry(index, row, change);
@@ -412,7 +423,7 @@ impl Painter<'_> {
                 wait: false,
             });
         }
-        used[to.index()] += pen.volume;
+        used.push((to, pen.volume));
         let goes_there = request.config.tower.tool_change_on_wipe_tower || settings.hotend.is_some();
         Stop {
             swaps,
