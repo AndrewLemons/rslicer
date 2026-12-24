@@ -3,10 +3,17 @@ name = "rslicer-ui"
 description = "egui design system: tokens, icons and accessible widgets"
 version.workspace = true
 edition.workspace = true
-rust-version.workspace = true
+rust-version = "1.95" # required by egui 0.38
 license.workspace = true
 
 [lints]
 workspace = true
 
 [dependencies]
+egui.workspace = true
+resvg.workspace = true
+
+[dev-dependencies]
+eframe.workspace = true
+egui_kittest.workspace = true
+image.workspace = true

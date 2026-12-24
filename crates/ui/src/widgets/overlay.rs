@@ -1,0 +1,231 @@
+use egui::{
+    Align, Align2, Area, Context, Frame, Id, Layout, Margin, Modal, Order, Response, Role, Sense, Stroke, Ui,
+    vec2,
+};
+
+use super::text::{keys, label, label_color};
+use super::{Button, ButtonKind, icon_button};
+use crate::Icon;
+use crate::theme::{FLOATING_RADIUS, Type, colors};
+
+/// The content of a rich tooltip.
+#[derive(Default)]
+pub struct Explanation<'a> {
+    pub title: &'a str,
+    pub body: &'a str,
+    /// Short facts, such as ("Higher", "stronger, slower").
+    pub facts: &'a [(&'a str, String)],
+    pub shortcut: &'a str,
+}
+
+/// Shows `explanation` when `response` is hovered.
+pub fn explain(response: Response, explanation: &Explanation) -> Response {
+    response.on_hover_ui(|ui| explanation_ui(ui, explanation))
+}
+
+fn explanation_ui(ui: &mut Ui, e: &Explanation) {
+    let c = colors(ui);
+    ui.set_max_width(300.0);
+    ui.spacing_mut().item_spacing = vec2(6.0, 4.0);
+    ui.horizontal(|ui| {
+        label(ui, e.title, Type::Strong);
+        if !e.shortcut.is_empty() {
+            ui.add_space(6.0);
+            keys(ui, e.shortcut);
+        }
+    });
+    if !e.body.is_empty() {
+        label_color(ui, e.body, Type::Body, c.ink_2);
+    }
+    if !e.facts.is_empty() {
+        ui.add_space(4.0);
+        egui::Grid::new("facts").num_columns(2).striped(false).spacing(vec2(12.0, 3.0)).show(ui, |ui| {
+            for (name, text) in e.facts {
+                label(ui, name, Type::Small);
+                label_color(ui, text, Type::Small, c.ink);
+                ui.end_row();
+            }
+        });
+    }
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ToastKind {
+    Info,
+    Success,
+    Error,
+}
+
+/// A brief message with at most one action. Errors stay until dismissed.
+pub struct Toast<A> {
+    pub kind: ToastKind,
+    pub text: String,
+    pub action: Option<(String, A)>,
+}
+
+struct Shown<A> {
+    toast: Toast<A>,
+    id: u64,
+    remaining: f32,
+}
+
+pub struct Toasts<A> {
+    shown: Vec<Shown<A>>,
+    next: u64,
+}
+
+impl<A> Default for Toasts<A> {
+    fn default() -> Self {
+        Self { shown: Vec::new(), next: 0 }
+    }
+}
+
+impl<A: Clone> Toasts<A> {
+    pub fn push(&mut self, toast: Toast<A>) {
+        // Long enough to read and reach the button; hovering pauses the clock.
+        let remaining = if toast.kind == ToastKind::Error { f32::INFINITY } else { 7.0 };
+        self.shown.retain(|s| s.toast.text != toast.text);
+        self.shown.push(Shown { toast, id: self.next, remaining });
+        self.next += 1;
+        if self.shown.len() > 3 {
+            self.shown.remove(0);
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.shown.is_empty()
+    }
+
+    /// Shows the stack centred above `bottom` and returns an action that was chosen.
+    pub fn show(&mut self, ctx: &Context, bottom: egui::Pos2) -> Option<A> {
+        if self.shown.is_empty() {
+            return None;
+        }
+        let mut chosen = None;
+        let mut dismissed = None;
+        let mut hovered = false;
+        Area::new(Id::unique("toasts"))
+            .order(Order::Foreground)
+            .pivot(Align2::CENTER_BOTTOM)
+            .fixed_pos(bottom)
+            .role(Role::Status)
+            .accessible_name("Notifications")
+            .show(ctx, |ui| {
+                ui.spacing_mut().item_spacing.y = 6.0;
+                ui.with_layout(Layout::top_down(Align::Center), |ui| {
+                    for shown in &self.shown {
+                        let inner = toast_ui(ui, shown);
+                        hovered |= inner.response.contains_pointer();
+                        match inner.inner {
+                            Some(Pressed::Action) => chosen = Some(shown.id),
+                            Some(Pressed::Dismiss) => dismissed = Some(shown.id),
+                            None => {}
+                        }
+                    }
+                });
+            });
+        let dt = ctx.input(|i| i.stable_dt).min(0.1);
+        if !hovered {
+            for shown in &mut self.shown {
+                shown.remaining -= dt;
+            }
+            if let Some(next) =
+                self.shown.iter().map(|s| s.remaining).filter(|r| r.is_finite()).reduce(f32::min)
+            {
+                // Waking up a few times a second keeps the clock honest without a constant frame rate.
+                ctx.request_repaint_after_secs(next.clamp(0.02, 0.1));
+            }
+        }
+        let action = chosen
+            .and_then(|id| self.shown.iter().find(|s| s.id == id))
+            .and_then(|s| s.toast.action.as_ref().map(|(_, action)| action.clone()));
+        self.shown.retain(|s| s.remaining > 0.0 && Some(s.id) != chosen && Some(s.id) != dismissed);
+        action
+    }
+}
+
+enum Pressed {
+    Action,
+    Dismiss,
+}
+
+fn floating_frame(ui: &Ui) -> Frame {
+    let c = colors(ui);
+    Frame::new()
+        .fill(c.raised)
+        .stroke(Stroke::new(1.0, c.line))
+        .corner_radius(FLOATING_RADIUS)
+        .shadow(ui.visuals().popup_shadow)
+}
+
+fn toast_ui<A>(ui: &mut Ui, shown: &Shown<A>) -> egui::InnerResponse<Option<Pressed>> {
+    let c = colors(ui);
+    ui.push_id(shown.id, |ui| {
+        let frame = floating_frame(ui).inner_margin(Margin { left: 12, right: 6, top: 5, bottom: 5 });
+        frame
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    let mut pressed = None;
+                    let (icon, ink) = match shown.toast.kind {
+                        ToastKind::Info => (Icon::Info, c.ink_2),
+                        ToastKind::Success => (Icon::CircleCheck, c.success),
+                        ToastKind::Error => (Icon::OctagonX, c.danger),
+                    };
+                    let (rect, _) = ui.allocate_exact_size(vec2(16.0, 24.0), Sense::hover());
+                    icon.paint(ui.painter(), rect.center(), 16.0, ink);
+                    label(ui, &shown.toast.text, Type::Body);
+                    ui.add_space(4.0);
+                    if let Some((text, _)) = &shown.toast.action
+                        && ui.add(Button::new(text).compact()).clicked()
+                    {
+                        pressed = Some(Pressed::Action);
+                    }
+                    if icon_button(ui, Icon::X, "Dismiss").clicked() {
+                        pressed = Some(Pressed::Dismiss);
+                    }
+                    pressed
+                })
+                .inner
+            })
+            .inner
+    })
+}
+
+/// The title row of a sheet. Returns true when it should close, by button or Esc.
+pub fn sheet_header(ui: &mut Ui, title: &str) -> bool {
+    let mut close = false;
+    ui.horizontal(|ui| {
+        label(ui, title, Type::Title);
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            close = icon_button(ui, Icon::X, "Close").clicked();
+        });
+    });
+    close
+}
+
+/// Asks before something undo cannot bring back. Returns the answer once given.
+pub fn confirm(ctx: &Context, title: &str, body: &str, action: &str, destructive: bool) -> Option<bool> {
+    let mut answer = None;
+    let modal = Modal::new(Id::unique(("confirm", title))).show(ctx, |ui| {
+        ui.set_width(380.0);
+        label(ui, title, Type::Heading);
+        ui.add_space(2.0);
+        let c = colors(ui);
+        label_color(ui, body, Type::Body, c.ink_2);
+        ui.add_space(12.0);
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let kind = if destructive { ButtonKind::Danger } else { ButtonKind::Primary };
+            if ui.add(Button::new(action).kind(kind)).clicked() {
+                answer = Some(true);
+            }
+            let cancel = ui.add(Button::new("Cancel"));
+            if ui.memory(|m| m.focused().is_none()) {
+                cancel.request_focus();
+            }
+            if cancel.clicked() {
+                answer = Some(false);
+            }
+        });
+    });
+    if modal.should_close() { answer.or(Some(false)) } else { answer }
+}
