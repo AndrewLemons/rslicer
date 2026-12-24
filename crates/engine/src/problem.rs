@@ -113,6 +113,11 @@ pub enum Reason {
     ResetInLowercase,
     #[error("Relative extruder positions need \"G92 E0\" on each layer, or they get less precise.")]
     NoReset,
+    #[error(
+        "The G-code has the comment \";{0}\", which the slicer uses itself. Previews and printers may take it for \
+         something else."
+    )]
+    ReservedComment(String),
 
     #[error("The layer is higher than the nozzle is wide.")]
     LayerOverNozzle,

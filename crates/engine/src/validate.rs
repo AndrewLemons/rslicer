@@ -10,8 +10,10 @@ use rslicer_config::enums::{
 };
 use rslicer_config::mixed::MixedFilaments;
 use rslicer_config::{
-    DynamicConfig, FloatOrPercent, Key, List, Lookup, OptionId, Settings, keys, queries, validate as config,
+    DynamicConfig, FloatOrPercent, Key, List, Lookup, OptionId, Settings, Value, keys, queries,
+    validate as config,
 };
+use rslicer_gcode::emit::reserved_tags;
 use rslicer_geometry::glam::DVec2;
 use rslicer_geometry::{AreaOps, EPSILON_MM, Point, PointsExt, Polygon};
 use rslicer_model::{BuildVolume, Clash, CopyOutline, Reach, SequentialClearance, clashes};
@@ -95,6 +97,23 @@ impl Check<'_> {
             self.warn(keys::PRECISE_OUTER_WALL, Reason::PreciseWallNeedsInnerFirst);
         }
         self.extruder_reset();
+        self.reserved_comments();
+    }
+
+    /// Finds comments in custom G-code that previews and printers would misread.
+    // Orca: Tab.cpp::Tab::validate_custom_gcode
+    fn reserved_comments(&mut self) {
+        for id in OptionId::all().filter(|id| id.def().multiline && id.def().key.contains("gcode")) {
+            let texts: &[_] = match self.config.value(id) {
+                Some(Value::Str(text)) => std::slice::from_ref(text),
+                Some(Value::Strs(texts)) => texts,
+                _ => continue,
+            };
+            let mut found = texts.iter().flat_map(|text| reserved_tags(&self.plate.print, text));
+            if let Some(comment) = found.next() {
+                self.warn(id, Reason::ReservedComment(comment.trim_end().to_owned()));
+            }
+        }
     }
 
     /// Rounding of long absolute positions is avoided by going back to zero on each layer.
@@ -698,5 +717,22 @@ mod tests {
         let found = problems(&thin);
         let problem = found.iter().find(|p| p.reason == Reason::ThinLines).unwrap();
         assert_eq!((problem.object, problem.setting), (Some(0), Some(keys::OUTER_WALL_LINE_WIDTH.id)));
+    }
+
+    #[test]
+    fn comments_of_the_slicer_are_not_for_custom_gcode() {
+        let snapshot = snapshot(&[(DVec2::splat(100.0), DVec3::splat(10.0))]);
+        assert!(reasons_of_comments(&snapshot).is_empty());
+        let code = "M104 S0\n;LAYER_CHANGE\n; fine".to_owned();
+        let found = reasons_of_comments(&with(&snapshot, keys::MACHINE_END_GCODE, code.into()));
+        assert_eq!(found, [(Some(keys::MACHINE_END_GCODE.id), "LAYER_CHANGE".to_owned())]);
+    }
+
+    fn reasons_of_comments(snapshot: &Snapshot) -> Vec<(Option<OptionId>, String)> {
+        let comment = |problem: Problem| match problem.reason {
+            Reason::ReservedComment(comment) => Some((problem.setting, comment)),
+            _ => None,
+        };
+        problems(snapshot).into_iter().filter_map(comment).collect()
     }
 }
