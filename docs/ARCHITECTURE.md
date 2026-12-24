@@ -18,6 +18,7 @@ app ─┬─ ui (design system)        cli ── engine
 | Crate | Owns |
 | --- | --- |
 | `compat` | text/number formatting and parsing fit for G-code and Orca's files |
+| `primitives` | `Point`, `Vector`, `Rect`, unit conversions, exact predicates; the leaf crate every geometry crate shares |
 | `clipper` | polygon booleans and offsetting |
 | `voronoi` | Voronoi diagrams of points and segments |
 | `geometry` | points, polygons, polygon operations, medial axis, hulls, spatial indices, path ordering |
