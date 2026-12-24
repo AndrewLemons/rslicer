@@ -19,9 +19,10 @@ Custom G-code goes to the printer as it is. We do not judge whether it is safe f
 - Only `post_process` can start programs. `rslicer_gcode::post_process` needs an `Approval`, which can only be made from
   `Scripts` and holds for exactly that text. Without one it returns `NotApproved` and runs nothing.
 - An approval never comes from a project, a preset, a bundle or G-code. The app asks and remembers hashes in its own
-  data. The command line refuses commands of a project unless `--allow-scripts` is given; those that the user names with
-  `--process` or `--set` need no more consent.
-- Commands are shown with control characters and changes of writing direction made visible.
+  data. The command line shows and refuses all commands unless `--allow-scripts` is given, those from a file named with
+  `--process` as well: people download presets. Only a command typed with `--set` needs no more consent.
+- `rslicer_config::names::visible` shows commands, and names in a terminal. It writes blanks beyond ASCII, control, format
+  and other characters that nobody sees as `\u{202e}`, and long runs of blanks as their number.
 - Scripts get the settings in their environment, without those about the connection to the printer.
 
 An approved script can do everything that the user can. We approve commands, not the contents of the programs they call.
@@ -43,7 +44,7 @@ An approved script can do everything that the user can. We approve commands, not
 - Models can use files in their own folder, after links are resolved. Projects can only use what they contain.
 - Names in archives are never used as paths. Bundles of presets are unpacked under names that `is_valid_name` accepts.
 - Presets from elsewhere lose the picture and model of the bed (`bed_custom_texture`, `bed_custom_model`), unless their
-  bundle contains them.
+  bundle contains them. The settings of a project lose them too.
 - The manifest of a vendor lists only files in the vendor's folder.
 - Whatever is opened by a path from a file is checked first: a regular file, of limited size. Devices and pipes never
   end.
@@ -54,6 +55,12 @@ An approved script can do everything that the user can. We approve commands, not
   are an error; nothing is cut silently. The sizes that they state are not trusted.
 - Templates share a budget for all text that they make, for each template and for the whole print. The language has no
   loops, so this limits time as well.
+- Custom G-code of a print takes at most 128 MB as text and as ops (`MAX_CUSTOM`), whether it comes from templates or was
+  inserted at a height. A print with 3123 layers of 0.08 mm and three changes of filament on each needs 28 MB.
+- Opened G-code has limited numbers of layers, objects and notes. All arcs of a file share a budget for the straight
+  pieces that show them (`Detail`), so many arcs look coarser. Those with a radius of 10 m or more are shown as lines.
+- Names from files (presets, objects, parts, plates, filaments, materials) are cut to 256 characters and put on one line by
+  `clean_name`, where they are read. So are unusable values and unknown keys that messages quote.
 - Regular expressions in templates are limited in number, size and backtracking.
 
 ## Printers and the network
