@@ -42,12 +42,15 @@ pub struct Clipper {
     pub(crate) added: usize,
 }
 
-/// Input size above which scratch memory is not kept for the next call.
+/// Input size above which the memory of an arrangement is not kept for the next call.
 ///
-/// The arrangement needs some 300 bytes for each point, and a layer with many small islands has 100 000 points and more.
-/// Every thread meets such a layer sooner or later, so what is kept counts as often as there are cores. Up to this size
-/// that is 2 or 3 MB each. Larger inputs take so long that getting the memory anew does not show.
+/// It needs some 300 bytes for each point, and a layer with many small islands has 100 000 points and more. Every thread
+/// meets such a layer sooner or later, so what is kept counts as often as there are cores. Up to this size that is 2 or
+/// 3 MB each. Larger inputs take so long that getting the memory anew does not show.
 pub const KEEP_POINTS: usize = 1 << 13;
+
+/// The same for the memory of [`OutlineUnion`]. An outline that is grown a lot has far more crossings than points.
+const KEEP_BYTES: usize = 1 << 21;
 
 impl Default for Clipper {
     fn default() -> Self {
@@ -78,11 +81,8 @@ impl FillRule {
 
 impl Clipper {
     pub fn new() -> Self {
-        let mut overlay = Overlay::new(0);
-        // Holes that touch their outer ring stay holes.
-        overlay.options.ogc = true;
         Self {
-            overlay,
+            overlay: arrangement(),
             flat: FlatContoursBuffer::default(),
             scratch: Scratch::default(),
             outlines: OutlineUnion::default(),
@@ -160,16 +160,16 @@ impl Clipper {
     /// Unites the outlines in `outlines.raw` under the positive fill rule.
     pub(crate) fn finish_outlines<O: Output>(&mut self, out: &mut O) {
         let done = self.outlines.positive().is_some_and(|rings| out.assign(rings));
-        self.added = self.outlines.raw.points().len();
         if !done {
             for ring in self.outlines.raw.iter() {
                 add_ring(&mut self.overlay, &mut self.added, ring, ShapeType::Subject);
             }
             self.finish(OverlayRule::Subject, FillRule::Positive, out);
-        } else if std::mem::take(&mut self.added) > KEEP_POINTS {
-            *self = Self::new();
         }
         self.outlines.raw.clear();
+        if self.outlines.memory() > KEEP_BYTES {
+            self.outlines = OutlineUnion::default();
+        }
     }
 
     /// Evaluates the rings added so far and resets for the next operation.
@@ -177,9 +177,18 @@ impl Clipper {
         out.extract(&mut self.overlay, &mut self.flat, rule, fill);
         self.overlay.clear();
         if std::mem::take(&mut self.added) > KEEP_POINTS {
-            *self = Self::new();
+            self.overlay = arrangement();
+            self.flat = FlatContoursBuffer::default();
+            self.scratch = Scratch::default();
         }
     }
+}
+
+fn arrangement() -> Overlay<i32> {
+    let mut overlay = Overlay::new(0);
+    // Holes that touch their outer ring stay holes.
+    overlay.options.ogc = true;
+    overlay
 }
 
 pub(crate) fn add_ring(overlay: &mut Overlay<i32>, added: &mut usize, ring: &[Point], kind: ShapeType) {
@@ -299,6 +308,7 @@ impl sealed::Extract for Regions {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Join;
 
     #[test]
     fn window_keeps_winding_inside() {
@@ -317,5 +327,23 @@ mod tests {
         clipper.boolean(BooleanOp::Intersection, FillRule::NonZero, a.iter(), [&corners[..]], &mut b);
         clipper.boolean(BooleanOp::Intersection, FillRule::NonZero, [&out[..]], [&corners[..]], &mut a);
         assert_eq!(a, b);
+    }
+
+    #[test]
+    fn many_crossings_do_not_stay_in_memory() {
+        // Slanted triangles that grow over a dozen of their neighbours each.
+        let triangle = |i: i32| {
+            let (x, y) = (i % 60 * 1000 + i * 7 % 13, i / 60 * 1000 + i * 5 % 11);
+            [(x, y), (x + 501, y + 37), (x + 203, y + 604)].map(Point::from)
+        };
+        let triangles: Vec<_> = (0..3600).map(triangle).collect();
+        let mut clipper = Clipper::new();
+        let mut out = Rings::default();
+        clipper.offset(triangles[..100].iter().map(|t| &t[..]), 300.0, Join::Square, &mut out);
+        let usual = clipper.outlines.memory();
+        assert!(usual > 0 && usual <= KEEP_BYTES);
+        clipper.offset(triangles.iter().map(|t| &t[..]), 4000.0, Join::Square, &mut out);
+        assert!(!out.is_empty());
+        assert!(clipper.outlines.memory() <= KEEP_BYTES);
     }
 }

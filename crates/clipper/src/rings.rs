@@ -68,6 +68,11 @@ impl Rings {
         self.ends.clear();
     }
 
+    /// Bytes held, in use or not.
+    pub(crate) fn memory(&self) -> usize {
+        self.points.capacity() * size_of::<Point>() + self.ends.capacity() * size_of::<u32>()
+    }
+
     pub fn into_parts(self) -> (Vec<Point>, Vec<u32>) {
         (self.points, self.ends)
     }

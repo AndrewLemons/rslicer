@@ -50,6 +50,12 @@ impl Seen {
 }
 
 impl Grid {
+    /// Bytes held for the next build.
+    pub fn memory(&self) -> usize {
+        self.edges.capacity() * size_of::<Edge>()
+            + (self.starts.capacity() + self.items.capacity()) * size_of::<u32>()
+    }
+
     /// Indexes `self.edges`.
     pub fn build(&mut self) {
         let edges = std::mem::take(&mut self.edges);

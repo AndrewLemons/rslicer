@@ -72,6 +72,21 @@ pub(crate) fn push_tidy(ring: &mut [Point], out: &mut Rings) {
 }
 
 impl OutlineUnion {
+    /// Bytes held for the next call.
+    pub fn memory(&self) -> usize {
+        fn of<T>(items: &Vec<T>) -> usize {
+            items.capacity() * size_of::<T>()
+        }
+        of(&self.boxes)
+            + of(&self.unsorted)
+            + of(&self.passes)
+            + of(&self.starts)
+            + of(&self.ring)
+            + self.raw.memory()
+            + self.result.memory()
+            + self.grid.memory()
+    }
+
     /// Finds what `raw` covers with a positive winding number. `None` if that takes a general arrangement.
     pub fn positive(&mut self) -> Option<&Rings> {
         self.result.clear();
