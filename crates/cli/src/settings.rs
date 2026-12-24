@@ -3,11 +3,12 @@
 use std::path::Path;
 
 use anyhow::{Result, anyhow, bail};
-use rslicer_config::{DynamicConfig, LoadReport, Loader, Lookup, OptionId, keys};
+use rslicer_config::{DynamicConfig, LoadReport, Loader, OptionId, keys};
 use rslicer_gcode::{Approval, Scripts};
 use rslicer_model::Color;
 use rslicer_presets::{
-    Catalog, Kind, Library, Preset, ProjectError, Selection, load_file, missing_presets, settle,
+    Catalog, Kind, Library, Preset, ProjectError, Selection, drop_bed_files, load_file, missing_presets,
+    settle,
 };
 
 use crate::hinted;
@@ -87,6 +88,7 @@ impl Args {
         if printer.is_none() && process.is_none() && filaments.is_empty() {
             // As it was saved, which `Selection` may update to newer versions of the presets.
             let mut config = project.clone();
+            drop_bed_files(&mut config);
             config.apply(&run);
             settle(&mut config);
             return Ok(config);
@@ -116,13 +118,10 @@ impl Args {
 }
 
 impl Args {
-    /// Which scripts may run without being asked for: those that the arguments name, not those that came with a project.
+    /// Which scripts may run without being asked for: only those that are typed as an argument. Files with presets come from
+    /// strangers as much as projects do.
     pub fn approval(&self) -> Result<Approval> {
-        let mut named = overrides(&self.set)?;
-        if let (None, Some(process)) = (named.get(keys::POST_PROCESS), &self.process) {
-            named = load(Kind::Process, process)?.config.clone();
-        }
-        Ok(Scripts::of(&named).approve())
+        Ok(Scripts::of(&overrides(&self.set)?).approve())
     }
 }
 
@@ -261,6 +260,30 @@ mod tests {
         assert!(!is_allowed(&args(&[("wall_loops", "3")])));
         assert!(is_allowed(&args(&[("post_process", "mine")])));
         assert!(is_allowed(&args(&[("post_process", "")])));
+
+        // People download presets as well.
+        let file = std::env::temp_dir().join(format!("rslicer-process-{}.json", std::process::id()));
+        let preset =
+            r#"{"type": "process", "name": "Fine", "from": "User", "post_process": ["touch evil;"]}"#;
+        std::fs::write(&file, preset).unwrap();
+        let process = Args { process: Some(file.to_string_lossy().into_owned()), ..args(&[]) };
+        let config = process.resolve(Some(&project)).unwrap();
+        std::fs::remove_file(&file).unwrap();
+        assert!(
+            !Scripts::of(&config).is_empty() && !process.approval().unwrap().covers(&Scripts::of(&config))
+        );
+    }
+
+    #[test]
+    fn projects_name_no_files_for_the_bed() {
+        let mut project = DynamicConfig::defaults();
+        project.set(keys::BED_CUSTOM_TEXTURE, "/etc/passwd".into());
+        project.set(keys::BED_CUSTOM_MODEL, "//example.com/x.stl".into());
+        for args in [args(&[]), Args { process: Some("0.20mm Standard @BBL X1C".into()), ..args(&[]) }] {
+            let config = args.resolve(Some(&project)).unwrap();
+            assert_eq!(&*config.get_or_default(keys::BED_CUSTOM_TEXTURE), "");
+            assert_eq!(&*config.get_or_default(keys::BED_CUSTOM_MODEL), "");
+        }
     }
 
     #[test]

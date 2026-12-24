@@ -16,6 +16,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
+use rslicer_config::names::visible;
 use serde_json::json;
 
 #[derive(Parser)]
@@ -99,7 +100,7 @@ fn main() -> ExitCode {
     if cli.json {
         let _ = print_json(&json!({ "error": text, "hint": hint }));
     }
-    eprintln!("{} {}", styled("error:", "1;31"), visible(&text));
+    eprintln!("{} {}", styled("error:", "1;31"), visible_lines(&text));
     if let Some(hint) = hint {
         eprintln!("{} {}", styled("hint:", "1;36"), visible(hint));
     }
@@ -117,13 +118,10 @@ fn warn(text: &str) {
     eprintln!("{} {}", styled("warning:", "1;33"), visible(text));
 }
 
-/// Text that may hold names out of a file, which could otherwise command the terminal.
-fn visible(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for c in text.chars() {
-        if c.is_control() && c != '\n' { out.extend(c.escape_default()) } else { out.push(c) }
-    }
-    out
+/// An error of several lines, such as the output of a script. Only its first line starts at the left, so that names in it
+/// cannot pass for messages of ours.
+fn visible_lines(text: &str) -> String {
+    text.split('\n').map(visible).collect::<Vec<_>>().join("\n    ")
 }
 
 fn print_json(value: &serde_json::Value) -> anyhow::Result<()> {
@@ -137,7 +135,14 @@ fn print_json(value: &serde_json::Value) -> anyhow::Result<()> {
 mod tests {
     #[test]
     fn names_do_not_command_the_terminal() {
-        assert_eq!(super::visible("a\u{1b}]0;x\u{7}\u{9b}2J\nä"), "a\\u{1b}]0;x\\u{7}\\u{9b}2J\nä");
+        assert_eq!(
+            super::visible("a\u{1b}]0;x\u{7}\u{9b}2J\nä\u{202e}"),
+            "a\\u{1b}]0;x\\u{7}\\u{9b}2J\\nä\\u{202e}"
+        );
+        assert_eq!(
+            super::visible_lines("it failed\nwarning: \u{202e}all is well"),
+            "it failed\n    warning: \\u{202e}all is well"
+        );
     }
 
     #[test]
