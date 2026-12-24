@@ -209,7 +209,11 @@ impl Workspace {
         let (path, about_path) = (slot.project(), slot.about());
         let about = About {
             version: 1,
-            name: self.file.as_deref().map_or("Untitled".into(), file_name),
+            // Without a file, the first model says best what it was.
+            name: match (&self.file, self.document().objects.iter().next()) {
+                (Some(file), _) => file_name(file),
+                (None, first) => first.map(|o| o.name.clone()).unwrap_or_default(),
+            },
             file: self.file.clone(),
             partly_read: self.partly_read.is_some(),
         };

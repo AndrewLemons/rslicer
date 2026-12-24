@@ -91,6 +91,11 @@ commands! {
         Scale "scale" "Scale" Scaling "S";
         PlaceOnFace "place-on-face" "Place on face" PlaceFace "F";
         Measure "measure" "Measure" Ruler "U";
+        Cut "cut" "Cut" Scissors "K";
+        Simplify "simplify" "Simplify" Triangle "";
+        Combine "combine" "Join or subtract" Boolean "";
+        Carve "carve" "Apply cut-outs" Combine "";
+        Repair "repair" "Repair" Wrench "";
         PaintSupports "paint-supports" "Paint supports" Supports "P";
         PaintSeam "paint-seam" "Paint seam" Seam "";
         PaintColor "paint-color" "Paint colour" PaintBucket "N";
@@ -105,6 +110,7 @@ commands! {
         Inches "inches" "Take as inches instead" Ruler "";
         Meters "meters" "Take as metres instead" Ruler "";
         Split "split" "Split into objects" Split "";
+        SplitParts "split-parts" "Split into parts" ListTree "";
         Merge "merge" "Combine into one object" Merge "";
         MakeIndependent "independent" "Make copy independent" Boxes "";
         TogglePrintable "toggle-printable" "Print or skip" Eye "E";

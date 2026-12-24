@@ -17,7 +17,7 @@ use rslicer_app::state::picking;
 use rslicer_app::state::prefs::{Prefs, ThemeChoice};
 use rslicer_app::state::settings_list::Target;
 use rslicer_app::state::workspace::{
-    Details, Medium, Pending, Request, Sheet, Sight, Size, Tip, Tool, Touch, Workspace,
+    Details, Joint, Medium, Pending, Request, Sheet, Sight, Size, Tip, Tool, Touch, Workspace,
 };
 use rslicer_model::PartKind;
 use rslicer_presets::{Catalog, Library};
@@ -88,6 +88,37 @@ const SCREENS: &[Screen] = &[
     ("painted-model", NORMAL, false, |app| {
         painted(app, Medium::Color);
         app.shell.workspace.run(Command::PaintColor);
+    }),
+    ("cut-pins", NORMAL, false, |app| {
+        app.shell.workspace.run(Command::AddCylinder);
+        let w = &mut app.shell.workspace;
+        w.scale(2.5);
+        w.run(Command::Cut);
+        w.knife.as_mut().expect("a plane").joint = Joint::Pins;
+        w.place_pins();
+        let bounds = w.selection_bounds();
+        w.requests.push(Request::Frame(bounds));
+    }),
+    ("cut-dovetail-dark", NORMAL, true, |app| {
+        app.shell.workspace.run(Command::AddCube);
+        let w = &mut app.shell.workspace;
+        w.scale(2.5);
+        w.run(Command::Cut);
+        let knife = w.knife.as_mut().expect("a plane");
+        knife.joint = Joint::Dovetail;
+        (knife.angles.x, knife.turning) = (20.0, true);
+        let bounds = w.selection_bounds();
+        w.requests.push(Request::Frame(bounds));
+    }),
+    ("simplify", NORMAL, false, |app| {
+        app.shell.workspace.run(Command::AddTorus);
+        app.shell.workspace.scale(2.5);
+        app.shell.workspace.run(Command::Simplify);
+    }),
+    ("combine", SMALL, false, |app| {
+        model(app);
+        app.shell.workspace.run(Command::SelectAll);
+        app.shell.workspace.run(Command::Combine);
     }),
     ("colors", NORMAL, false, |app| colored(app, false)),
     ("colors-added-dark", NORMAL, true, |app| colored(app, true)),

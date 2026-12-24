@@ -70,6 +70,8 @@ pub enum JobKey {
     Check,
     Arrange,
     Orient,
+    /// Changes meshes.
+    Shape,
     Slice(u32),
     /// Writes a copy for after a crash.
     Keep,

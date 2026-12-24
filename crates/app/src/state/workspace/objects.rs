@@ -64,7 +64,7 @@ pub fn angles(transform: &DAffine3) -> DVec3 {
     DVec3::new(x, y, z).map(f64::to_degrees)
 }
 
-fn rotation(degrees: DVec3) -> DQuat {
+pub(super) fn rotation(degrees: DVec3) -> DQuat {
     let [x, y, z] = degrees.to_array().map(f64::to_radians);
     DQuat::from_euler(glam::EulerRot::ZYX, z, y, x)
 }
@@ -437,6 +437,27 @@ impl Workspace {
         self.select(ids, false);
     }
 
+    /// Makes a part of each body of the selected part or object.
+    pub(super) fn split_parts(&mut self) {
+        let Some(object) =
+            self.selected_objects().first().and_then(|id| self.document().object(*id)).cloned()
+        else {
+            return;
+        };
+        let chosen: Vec<PartId> = match self.selection.part {
+            Some(part) => vec![part],
+            None => object.solids().map(|p| p.id).collect(),
+        };
+        let mut split = None;
+        for part in chosen {
+            split = edit::split_part(split.as_ref().unwrap_or(&object), part).or(split);
+        }
+        let Some(split) = split else {
+            return self.note(NoteKind::Info, format!("“{}” is a single body", object.name), None);
+        };
+        self.edit("Split into parts", None, |d| d.replace_object(object.id, [split]));
+    }
+
     /// Joins the selected objects, as they stand, into one with several parts.
     pub(super) fn merge(&mut self) {
         let document = self.document().clone();
@@ -482,7 +503,10 @@ fn instances_of(document: &Document, object: ObjectId) -> Vec<InstanceId> {
 }
 
 /// Adds objects and returns their copies.
-fn copies_of(document: &mut Document, objects: impl IntoIterator<Item = Object>) -> Vec<InstanceId> {
+pub(super) fn copies_of(
+    document: &mut Document,
+    objects: impl IntoIterator<Item = Object>,
+) -> Vec<InstanceId> {
     let ids: Vec<_> = objects.into_iter().map(|object| document.insert(object)).collect();
     ids.into_iter().flat_map(|id| instances_of(document, id)).collect()
 }

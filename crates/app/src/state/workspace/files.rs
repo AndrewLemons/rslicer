@@ -159,6 +159,9 @@ impl Workspace {
                 let units: Vec<_> = objects.iter().map(edit::guess_unit).collect();
                 let ids = self.place(objects, at);
                 self.matching = matching.map(|matching| matching.of(ids.clone()));
+                if self.matching.is_some() {
+                    self.requests.push(Request::Frame(self.selection_bounds()));
+                }
                 self.ask_for_unit(&ids, &units);
                 if count > objects::EASY_TO_PLACE {
                     self.arrange();

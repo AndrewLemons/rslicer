@@ -2,11 +2,13 @@
 //! change the document themselves.
 
 mod files;
+mod knife;
 mod matching;
 mod objects;
 mod painting;
 mod presets;
 mod session;
+mod shaping;
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
@@ -38,13 +40,16 @@ use crate::jobs::{JobKey, Jobs};
 use crate::printers::{PrintJob, PrinterApi, SendError};
 use files::{Arrival, Origin};
 use session::Session;
+use shaping::Shaped;
 
 pub use files::{Details, Size};
+pub use knife::{Joint, Keep, Knife};
 pub use matching::{MOST_COLORS, Matching};
 pub use objects::{Grab, HELPERS, angles, kind_label};
 pub use painting::{Brush, Easel, Medium, Sight, Tip, Touch, brush_band};
 pub use presets::{Offer, Offers, PresetError, plate_label};
 pub use session::Found;
+pub use shaping::{Draft, Thinning};
 
 /// Plates stand in rows of this many, so adding one never moves the others.
 const COLUMNS: usize = 3;
@@ -73,6 +78,9 @@ pub enum Tool {
     Scale,
     PlaceOnFace,
     Measure,
+    Cut,
+    Combine,
+    Simplify,
     Paint(Medium),
 }
 
@@ -181,6 +189,7 @@ enum Done {
     /// With a copy of the file that was there, if one was needed.
     Saved(PathBuf, u64, Result<Option<PathBuf>, EngineError>),
     Exported(Result<PathBuf, EngineError>),
+    Shaped(Shaped),
     Checked(PlateId, u64, Vec<Problem>),
     Sliced(PlateId, u64, Result<Sliced, EngineError>),
     Arranged(PlateId, Result<Vec<(InstanceId, DAffine3)>, EngineError>),
@@ -235,6 +244,9 @@ pub struct Workspace {
     /// The colours of what was just added are being given filaments.
     pub matching: Option<Matching>,
     pub session: Session,
+    /// What the cut tool is about to do.
+    pub knife: Option<Knife>,
+    pub draft: Option<Draft>,
 }
 
 impl Workspace {
@@ -278,6 +290,8 @@ impl Workspace {
             waiting: None,
             matching: None,
             session: Session::default(),
+            knife: None,
+            draft: None,
         };
         workspace.refresh();
         Ok(workspace)
@@ -556,6 +570,8 @@ impl Workspace {
         self.refresh();
         self.sync_easel();
         self.sync_matching();
+        self.sync_draft();
+        self.sync_knife();
         let plate = self.plate;
         let fingerprint = self.fingerprints.1.get(&plate).copied().unwrap_or_default();
         let checked = self.problems.get(&plate).is_some_and(|(f, _)| *f == fingerprint);
@@ -633,6 +649,7 @@ impl Workspace {
                     self.view(name, view);
                 }
             }
+            Done::Shaped(shaped) => self.shaped(shaped),
             Done::Recolored(Ok(coloring)) => self.recolored(coloring),
             Done::Kept(state, result) => self.session.kept(state, result),
             Done::Saved(path, state, Ok(backup)) => {
@@ -760,6 +777,12 @@ impl Workspace {
                     self.select_object(object, false);
                 }
                 self.transform_selection("Drop to plate", None, true, |placed| placed.transform);
+            }
+            Some(Fix::Repair) => {
+                if let Some(object) = problem.object {
+                    self.select_object(object, false);
+                }
+                self.repair();
             }
             Some(Fix::TurnOn(key)) => {
                 let target = problem.object.map_or(Target::Print, |id| Target::Objects(vec![id]));
@@ -911,9 +934,18 @@ impl Workspace {
             Undo => self.undo_label().is_some(),
             Redo => self.redo_label().is_some(),
             Copy | Duplicate | Delete | Deselect | DropToPlate | MirrorX | MirrorY | MirrorZ
-            | ResetTransform | Inches | Meters | Move | Rotate | Scale | TogglePrintable => selected,
+            | ResetTransform | Inches | Meters | Cut | Simplify | Move | Rotate | Scale | TogglePrintable => {
+                selected
+            }
             Split => self.selected_objects().len() == 1,
             Merge => self.selected_objects().len() > 1,
+            Combine => self.combinable().len() > 1,
+            Carve => self
+                .selected_objects()
+                .iter()
+                .filter_map(|id| self.document().object(*id))
+                .any(|o| o.parts.iter().any(|p| p.kind == rslicer_model::PartKind::Negative)),
+            SplitParts => self.selected_objects().len() == 1,
             MakeIndependent => {
                 self.selection.copies.len() == 1
                     && self
@@ -923,8 +955,8 @@ impl Workspace {
                         .is_some_and(|(o, _)| o.instances.len() > 1)
             }
             Paste => !self.clipboard.is_empty(),
-            SelectAll | Arrange | Orient | PlaceOnFace | Measure | PaintSupports | PaintSeam | PaintColor
-            | PaintFuzzy => self.document().on_plate(plate).next().is_some(),
+            SelectAll | Arrange | Orient | Repair | PlaceOnFace | Measure | PaintSupports | PaintSeam
+            | PaintColor | PaintFuzzy => self.document().on_plate(plate).next().is_some(),
             NextPlate | PreviousPlate | DeletePlate => self.document().plates.len() > 1,
             Slice => self.has_printable(plate) && !self.is_blocked(plate) && !self.is_sliced(plate),
             StopSlicing => self.is_slicing(plate),
@@ -999,6 +1031,22 @@ impl Workspace {
             C::Scale => self.pick_tool(Tool::Scale),
             C::PlaceOnFace => self.pick_tool(Tool::PlaceOnFace),
             C::Measure => self.pick_tool(Tool::Measure),
+            C::Cut => {
+                if self.tool == Tool::Cut || self.draw_knife() {
+                    self.pick_tool(Tool::Cut);
+                    if self.tool == Tool::Cut {
+                        self.requests.push(Request::Frame(self.selection_bounds()));
+                    }
+                }
+            }
+            C::Simplify => {
+                if self.tool == Tool::Simplify || self.start_draft() {
+                    self.pick_tool(Tool::Simplify);
+                }
+            }
+            C::Combine => self.pick_tool(Tool::Combine),
+            C::Carve => self.carve(),
+            C::Repair => self.repair(),
             C::PaintSupports => self.pick_tool(Tool::Paint(Medium::Supports)),
             C::PaintSeam => self.pick_tool(Tool::Paint(Medium::Seam)),
             C::PaintColor => self.pick_tool(Tool::Paint(Medium::Color)),
@@ -1015,6 +1063,7 @@ impl Workspace {
             C::Inches => self.rescale(&self.selected_objects(), Unit::Inch),
             C::Meters => self.rescale(&self.selected_objects(), Unit::Meter),
             C::Split => self.split(),
+            C::SplitParts => self.split_parts(),
             C::Merge => self.merge(),
             C::MakeIndependent => self.make_independent(),
             C::TogglePrintable => {

@@ -226,6 +226,7 @@ pub struct Problem {
 pub enum Fix {
     Arrange,
     DropToPlate,
+    Repair,
     /// Turn a print setting on, for one object or for the whole print.
     TurnOn(&'static str),
 }
@@ -235,6 +236,7 @@ impl Fix {
         match self {
             Self::Arrange => "Arrange",
             Self::DropToPlate => "Drop to plate",
+            Self::Repair => "Repair",
             Self::TurnOn("enable_support") => "Turn on supports",
             Self::TurnOn(_) => "Turn on",
         }

@@ -503,7 +503,7 @@ fn unsaved_work_survives_a_crash() {
     drop(w);
 
     let mut w = start();
-    assert_eq!(w.session.found[0].name, "Untitled");
+    assert_eq!(w.session.found[0].name, "Cube");
     w.recover(0);
     settle(&mut w);
     assert_eq!(w.document().objects[0].name, "Cube");
@@ -560,4 +560,102 @@ fn many_copies_are_put_down_quickly_and_only_on_request() {
     w.proceed(&pending);
     assert_eq!(w.document().objects[0].instances.len(), 1500);
     assert!(start.elapsed() < Duration::from_secs(5), "{:?}", start.elapsed());
+}
+
+#[test]
+fn cuts_with_pins_give_two_halves_that_fit() {
+    let mut w = workspace();
+    w.run(Command::AddCube);
+    w.run(Command::Cut);
+    let knife = w.knife.as_mut().unwrap();
+    knife.joint = Joint::Pins;
+    assert!(w.is_in_cut(DVec2::ZERO) && !w.is_in_cut(DVec2::new(30.0, 0.0)));
+    w.place_pins();
+    assert_eq!(w.knife.as_ref().unwrap().pins.len(), 2);
+    w.toggle_pin(DVec2::ZERO);
+    w.toggle_pin(DVec2::new(0.5, 0.0));
+    w.toggle_pin(DVec2::new(50.0, 0.0));
+    assert_eq!(w.knife.as_ref().unwrap().pins.len(), 2);
+    w.cut();
+    settle(&mut w);
+    assert_eq!(w.tool, Tool::Select);
+    let objects = &w.document().objects;
+    assert_eq!(objects.len(), 2, "{:?}", w.notes);
+    // Pegs are solid on one side and holes in the other.
+    assert!(objects.iter().all(|o| o.parts.len() == 3));
+    w.run(Command::Undo);
+    assert_eq!(w.document().objects.len(), 1);
+}
+
+#[test]
+fn subtracting_keeps_the_chosen_one() {
+    use rslicer_mesh::BooleanOp;
+    let mut w = workspace();
+    w.run(Command::AddCube);
+    w.run(Command::AddCylinder);
+    let cylinder = w.selected().next().unwrap();
+    let cube = w.document().objects[0].instances[0].clone();
+    w.edit("Move", None, |d| {
+        let at = cube.transform.translation;
+        d.instance_mut(cylinder).unwrap().transform.translation = at + DVec3::new(0.0, 0.0, 5.0);
+    });
+    w.run(Command::SelectAll);
+    assert_eq!(w.combinable(), ["Cube", "Cylinder"]);
+    w.combine(BooleanOp::Difference, 0);
+    settle(&mut w);
+    assert_eq!(w.document().objects.len(), 1, "{:?}", w.notes);
+    let object = &w.document().objects[0];
+    let expected = 8000.0 - std::f64::consts::PI * 100.0 * 15.0;
+    assert!((object.volume() - expected).abs() < 10.0, "{} instead of {expected}", object.volume());
+}
+
+#[test]
+fn simplifying_follows_its_settings_and_can_be_taken_back() {
+    let mut w = workspace();
+    w.run(Command::AddSphere);
+    w.run(Command::Simplify);
+    settle(&mut w);
+    let [before, fine] = w.draft.as_ref().unwrap().triangles();
+    let thinning = Thinning { by_count: true, deviation: 0.0, percent: 10.0 };
+    w.thin(thinning);
+    settle(&mut w);
+    let now = w.draft.as_ref().expect("still open").triangles()[1];
+    assert!(fine < before && now <= before / 10 + 1, "{before} {fine} {now}");
+    w.run(Command::Undo);
+    let count = |w: &Workspace| w.document().objects[0].parts[0].mesh.triangles().len();
+    assert_eq!(count(&w), before, "one step");
+    w.run(Command::Redo);
+    w.run(Command::Undo);
+    w.tick();
+    w.run(Command::Simplify);
+    settle(&mut w);
+    w.drop_draft();
+    assert_eq!(count(&w), before);
+}
+
+#[test]
+fn repair_says_what_it_did() {
+    let mesh = rslicer_mesh::shapes::cuboid(20.0, 20.0, 20.0);
+    let open = mesh.subset(1..mesh.triangles().len() as u32);
+    let mut w = workspace();
+    w.place(vec![Object::new("Open", [rslicer_model::Part::new("Open", open)])], None);
+    settle(&mut w);
+    let problem = w.problems(w.plate()).find(|p| p.fix == Some(Fix::Repair)).expect("a hint").clone();
+    w.apply_fix(&problem);
+    settle(&mut w);
+    assert!(w.notes.iter().any(|n| n.text.starts_with("Closed 1 hole")), "{:?}", w.notes);
+    assert!(!w.problems(w.plate()).any(|p| p.fix == Some(Fix::Repair)));
+    w.notes.clear();
+    w.run(Command::Repair);
+    settle(&mut w);
+    assert!(w.notes[0].text.starts_with("Nothing to repair"));
+}
+
+#[test]
+fn step_files_open_like_any_model() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../step/tests/data/utf8_part_names.step");
+    let mut w = workspace();
+    w.open(&path, None);
+    settle(&mut w);
+    assert!(!w.document().objects.is_empty(), "{:?}", w.notes);
 }

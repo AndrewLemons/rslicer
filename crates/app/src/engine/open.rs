@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use rslicer_config::color::Lab;
 use rslicer_formats::threemf::{self, Export, Package, Program};
-use rslicer_formats::{Contents, Format, FormatError, Options, Palette, Scene, read};
+use rslicer_formats::{Contents, Format, FormatError, Options, Palette, Scene, read, read_step};
 use rslicer_gcode::GcodeFile;
 use rslicer_mesh::{MAX_STATE, Monitor, State};
 use rslicer_model::{BuildVolume, Color, Object, Shared};
@@ -82,9 +82,9 @@ pub fn is_gcode(path: &Path) -> bool {
     GCODE.contains(&extension.as_str())
 }
 
-/// Endings of files that can be opened. STEP waits for a crate that reads it.
+/// Endings of files that can be opened.
 pub fn extensions() -> Vec<&'static str> {
-    Format::EXTENSIONS.iter().filter(|(_, format)| *format != Format::Step).map(|(e, _)| *e).collect()
+    Format::EXTENSIONS.iter().map(|(extension, _)| *extension).collect()
 }
 
 /// Projects of other programs, which have no plates, are taken as models. With `only_models` all are.
@@ -117,7 +117,7 @@ pub(super) fn open(path: &Path, only_models: bool, ctx: &JobCtx) -> Result<Opene
         }
         return Ok(Opened::Models(models_of(project)));
     }
-    let contents = read(path, Options { monitor, ..Options::default() });
+    let contents = read(path, Options { monitor, step: Some(read_step), ..Options::default() });
     match contents.map_err(|e| failed(path, e, false))? {
         Contents::Project(project) => Ok(Opened::Models(models_of(*project))),
         Contents::Scene(scene) if scene.surfaces.is_empty() => {

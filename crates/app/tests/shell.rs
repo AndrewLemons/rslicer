@@ -286,7 +286,8 @@ fn a_stroke_of_the_brush_is_one_step_to_undo() {
         [area(1), area(2)]
     };
     let camera = harness.state_mut().shell.viewport().camera().yaw;
-    let center = harness.get_by_label("Plate with 1 object").rect().center();
+    // Things are framed beside the panel of the tool.
+    let center = harness.get_by_label("Plate with 1 object").rect().center() + vec2(140.0, 0.0);
     let stroke = |harness: &mut Harness<'static, App>, from: egui::Vec2, to: egui::Vec2| {
         harness.hover_at(center + from);
         harness.run_steps(2);

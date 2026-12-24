@@ -2,6 +2,7 @@
 
 mod matching;
 mod paint;
+mod shaping;
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -13,6 +14,7 @@ use egui::{
 use egui_wgpu::RenderState;
 use glam::{DAffine3, DVec3, Mat4, UVec2, Vec2, Vec3};
 use rslicer_config::{CustomGcodeItem, CustomGcodeKind};
+use rslicer_mesh::BooleanOp;
 use rslicer_model::{InstanceId, Outline, PartId, PartKind, PlateId};
 use rslicer_render::{
     Aabb, Backdrop, Bed, Camera, ColorMode, Feature, Gizmo, GizmoDrag, GizmoMode, GizmoStyle, Instance, Kind,
@@ -46,6 +48,17 @@ const SKIPPED: f32 = 0.35;
 /// Screen distance at which measuring snaps to a corner.
 const SNAP: f32 = 10.0;
 
+/// Commands that change the mesh of what is selected.
+const RESHAPE: [Command; 7] = [
+    Command::Simplify,
+    Command::Combine,
+    Command::Carve,
+    Command::Repair,
+    Command::SplitParts,
+    Command::Split,
+    Command::Merge,
+];
+
 /// As many triangles as are drawn in one frame.
 const BUDGET: usize = 60_000_000;
 
@@ -78,6 +91,11 @@ pub struct ViewportPanel {
     uniform: bool,
     /// Triangles that may still be drawn in this frame. What is beyond that shows as a box.
     budget: usize,
+    knife: shaping::KnifeView,
+    /// What to do with the selected objects, and which of them comes first.
+    combine: (BooleanOp, usize),
+    /// The settings for simplifying changed, but not for good yet.
+    thin_later: bool,
     crate_: Arc<rslicer_mesh::Mesh>,
 }
 
@@ -161,6 +179,9 @@ impl ViewportPanel {
             measured: Vec::new(),
             uniform: true,
             budget: BUDGET,
+            knife: Default::default(),
+            combine: (BooleanOp::Union, 0),
+            thin_later: false,
             crate_: Arc::new(rslicer_mesh::shapes::cuboid(1.0, 1.0, 1.0)),
         }
     }
@@ -469,9 +490,22 @@ impl Shell {
         self.viewport.view.navigation = self.workspace.prefs.navigation();
         self.viewport.view.camera.orthographic = self.workspace.prefs.orthographic;
         if let Some(bounds) = self.viewport.pending_frame.take() {
+            // Beside the panel of the tool in use, not behind it.
+            let has_panel = !matches!(self.workspace.tool, Tool::Select | Tool::Measure | Tool::PlaceOnFace)
+                || self.workspace.matching.is_some();
+            let taken = if has_panel && rect.width() > 500.0 { 300.0 } else { 0.0 };
             let view = &mut self.viewport.view;
             let mut to = view.camera;
-            to.fit(&bounds, rect.width() / rect.height().max(1.0));
+            to.fit(&bounds, (rect.width() - taken) / rect.height().max(1.0));
+            let ray = to.ray(
+                Vec2::new((rect.width() - taken) / 2.0, rect.height() / 2.0),
+                Vec2::new(rect.width(), rect.height()),
+            );
+            let straight =
+                to.ray(Vec2::new(rect.width(), rect.height()) / 2.0, Vec2::new(rect.width(), rect.height()));
+            if let Some(target) = ray.plane(to.target, straight.direction) {
+                to.target = target;
+            }
             let animate = view.redraws() > 0 && !reduced_motion(ui.ctx());
             view.motion.fly(&mut view.camera, to, animate);
         }
@@ -492,10 +526,17 @@ impl Shell {
             let text = crate::state::workspace::counted(count, "object");
             egui::WidgetInfo::labeled(egui::Role::Image, true, format!("Plate with {text}"))
         });
-        self.viewport.cut = self.section_plane(toolpaths);
+        self.viewport.cut =
+            self.knife_section().filter(|_| !toolpaths).or_else(|| self.section_plane(toolpaths));
         match medium {
             Some(_) => self.paint_pointer(ui, &response),
-            None if !toolpaths => self.point(ui, &response),
+            None if !toolpaths => {
+                if self.workspace.tool == Tool::Cut {
+                    self.knife_pointer(ui, &response);
+                } else {
+                    self.point(ui, &response);
+                }
+            }
             None => {}
         }
         if !Self::is_typing(ui) {
@@ -516,6 +557,7 @@ impl Shell {
 
         if !toolpaths {
             self.gizmo(ui, rect);
+            self.knife_overlay(ui, rect);
             self.measure_overlay(ui, rect);
             self.brush_ring(ui);
         }
@@ -587,6 +629,10 @@ impl Shell {
             }
         }
         scene.instances.extend(self.viewport.fill_preview(&self.workspace).filter(|_| !toolpaths));
+        if !toolpaths {
+            let accent = bytes(colors(ui).accent);
+            scene.instances.extend(self.knife_instances(ui.ctx(), accent));
+        }
         scene.section = self.viewport.cut;
         scene
     }
@@ -984,7 +1030,7 @@ impl Shell {
     }
 
     fn tool_rail(&mut self, ui: &mut Ui, rect: Rect) {
-        const BUTTONS: f32 = 12.0;
+        const BUTTONS: f32 = 14.0;
         const RULES: f32 = 2.0 * 9.0 + 8.0;
         // Low windows get smaller buttons.
         let size = ((rect.height() - 24.0 - RULES) / BUTTONS).floor().clamp(26.0, 34.0);
@@ -994,6 +1040,7 @@ impl Shell {
             (Command::Scale, Tool::Scale),
             (Command::PlaceOnFace, Tool::PlaceOnFace),
             (Command::Measure, Tool::Measure),
+            (Command::Cut, Tool::Cut),
         ];
         let height = BUTTONS * size + RULES;
         let area = Rect::from_min_size(rect.min + vec2(12.0, 12.0), vec2(size + 8.0, height));
@@ -1027,6 +1074,16 @@ impl Shell {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 for medium in Medium::ALL {
                     menu_item(ui, &mut self.workspace, medium.command());
+                }
+            });
+            let on = matches!(self.workspace.tool, Tool::Simplify | Tool::Combine);
+            let can = on || self.workspace.can(Command::Repair);
+            let shape =
+                ui.add_enabled_ui(can, |ui| icon_toggle(ui, Icon::Shapes, "Change the shape", on, size));
+            Popup::menu(&shape.inner).align(egui::RectAlign::RIGHT_START).show(|ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                for command in RESHAPE {
+                    menu_item(ui, &mut self.workspace, command);
                 }
             });
             rule(ui);
@@ -1070,6 +1127,9 @@ impl Shell {
                 let width = if self.workspace.tool == Tool::Scale { 236.0 } else { 150.0 };
                 self.transform_panel(ui, Self::below_switch(rect, beside, width), width);
             }
+            Tool::Cut => self.knife_panel(ui, Self::below_switch(rect, beside, shaping::WIDTH)),
+            Tool::Simplify => self.simplify_panel(ui, Self::below_switch(rect, beside, shaping::WIDTH)),
+            Tool::Combine => self.combine_panel(ui, Self::below_switch(rect, beside, shaping::WIDTH)),
             Tool::PlaceOnFace => hint(ui, beside, "Click the face that should lie on the plate."),
             Tool::Measure => hint(ui, beside, "Click two points. Corners attract the pointer."),
             Tool::Move | Tool::Rotate | Tool::Scale => hint(ui, beside, "Select something first."),
