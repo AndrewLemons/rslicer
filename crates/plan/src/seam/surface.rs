@@ -6,7 +6,9 @@ use rayon::prelude::*;
 use rslicer_config::Step;
 use rslicer_geometry::glam::{DAffine3, DVec2, DVec3, Vec3};
 use rslicer_geometry::{Aabb, KdTree, SegmentTree, TriangleTree};
-use rslicer_mesh::{Mesh, MeshError, Paint, SliceParams, State, coarsened, collapse_short_edges, sample_surface};
+use rslicer_mesh::{
+    Mesh, MeshError, Paint, SliceParams, State, coarsened, collapse_short_edges, sample_surface,
+};
 use rslicer_print::{Job, SliceError, ZoneTrouble};
 
 /// The states of seam paint.
