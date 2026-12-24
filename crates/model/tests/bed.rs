@@ -170,5 +170,8 @@ fn copies_are_printed_in_their_order() {
         0.0,
     );
     let first = document.object(id).unwrap().instances[0].id;
-    assert_eq!(sequence_clashes(&document, plate, &clearance), [Clash::TooTall(first, 10.0)]);
+    assert_eq!(
+        sequence_clashes(&document, plate, &DynamicConfig::default(), &clearance),
+        [Clash::TooTall(first, 10.0)]
+    );
 }

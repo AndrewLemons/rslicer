@@ -40,7 +40,7 @@ pub struct StlArgs {
 
 /// Puts models on plates and saves them with all settings.
 pub fn project(args: &ProjectArgs, as_json: bool) -> Result<()> {
-    let (document, config) = slice::load(&args.input)?;
+    let slice::Loaded { document, config, .. } = slice::load(&args.input, 0.0)?;
     let export = Export::new(&document, Some(&config));
     export.save(&args.output).with_context(|| format!("cannot write {}", args.output.display()))?;
     if as_json {

@@ -5,17 +5,13 @@ use std::collections::HashMap;
 use glam::{DAffine3, DMat3, DQuat, DVec2};
 use rslicer_arrange as arrange;
 use rslicer_arrange::orient;
-use rslicer_config::enums::{PrintSequence, SupportType};
-use rslicer_config::{Lookup, keys, queries};
+use rslicer_config::enums::PrintSequence;
+use rslicer_config::{Layers, Lookup, keys, queries};
 use rslicer_geometry::{AreaOps, MultiPolygon, Point, Polygon};
 use rslicer_mesh::{Mesh, project};
-use rslicer_model::{BuildVolume, Instance, InstanceId, Object, ObjectId, SequentialClearance};
+use rslicer_model::{BuildVolume, Instance, InstanceId, Object, ObjectId, Reach, SequentialClearance};
 
 use super::{Cancelled, EngineError, JobCtx, SliceRequest, with_monitor};
-
-/// Of the widest nozzle tip, in mm.
-// Orca: libslic3r.h::MAX_OUTER_NOZZLE_DIAMETER
-const NOZZLE_RADIUS: f64 = 2.0;
 
 /// New transforms for the copies on a plate; those that do not fit are left out.
 pub fn arrange(job: &SliceRequest, ctx: &JobCtx) -> Result<Vec<(InstanceId, DAffine3)>, EngineError> {
@@ -58,22 +54,14 @@ fn silhouette(object: &Object, by: &DAffine3, ctx: &JobCtx) -> MultiPolygon {
 }
 
 fn item(job: &SliceRequest, object: &Object, copy: &Instance, outline: MultiPolygon) -> arrange::Item {
-    // Orca: Arrange.cpp::update_arrange_params, get_instance_arrange_poly
-    let tree = matches!(
-        job.config.get_or_default(keys::SUPPORT_TYPE),
-        SupportType::TreeAuto | SupportType::TreeManual
-    );
-    let support = match (job.is_on(Some(object), "enable_support"), tree) {
-        (false, _) => 1.0,
-        (true, true) => 12.0,
-        (true, false) => 6.0,
-    };
     let bounds = object.bounds(&copy.transform);
+    let reach = Reach::expected(&Layers(&[&object.settings, &*job.config]), bounds.size());
     arrange::Item {
         outline,
         height: bounds.size().z,
         bottom: bounds.min.z.max(0.0),
-        reach: job.number(Some(object), "brim_width").max(support),
+        reach: reach.base,
+        high_reach: reach.tall,
         filaments: vec![object.filament() as u16],
         ..arrange::Item::default()
     }
@@ -102,11 +90,11 @@ fn options(job: &SliceRequest) -> arrange::Options {
     let by_object = (config.get_or_default(keys::PRINT_SEQUENCE) == PrintSequence::ByObject).then(|| {
         let room = SequentialClearance::of(config, skirt);
         arrange::Clearance {
-            radius: room.radius + room.skirt,
-            nozzle_radius: room.skirt.max(NOZZLE_RADIUS),
+            radius: room.distance(false),
+            nozzle_radius: room.distance(true),
             nozzle_height: room.nozzle,
             rod_height: room.rod,
-            rod_distance: 0.0,
+            rod_distance: 0.5 * room.distance(false),
             lid_height: room.lid,
         }
     });

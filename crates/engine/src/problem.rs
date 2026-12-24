@@ -57,6 +57,16 @@ pub enum Reason {
     InExcludedArea,
     #[error("The object is too close to another one, so they may collide.")]
     TooClose,
+    #[error(
+        "The object is too close to the one printed before it, so the toolhead may hit that one. \
+         They need {missing:.1} mm more between them."
+    )]
+    TooCloseInTurn {
+        /// The one printed before it, as an index into the snapshot.
+        earlier: usize,
+        /// In mm.
+        missing: f64,
+    },
     #[error("The object is higher than {limit} mm, so the printer hits it while printing the next one.")]
     TooTall { limit: f64 },
     #[error("The object is higher than the printer can print.")]

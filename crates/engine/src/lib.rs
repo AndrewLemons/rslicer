@@ -6,6 +6,7 @@ mod plate;
 mod print;
 mod problem;
 mod regions;
+mod room;
 mod seams;
 mod session;
 pub mod slice;

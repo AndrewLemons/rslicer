@@ -8,9 +8,11 @@ use std::time::Instant;
 
 use anyhow::{Context, Result, anyhow, bail};
 use chrono::{Datelike, Timelike};
-use rslicer_config::{Lookup, Step, keys};
+use rslicer_config::{DynamicConfig, Lookup, Step, keys};
 use rslicer_engine::package::{PackedPlate, save_package};
-use rslicer_engine::{Failure, Keep, Moment, Print, Problem, Session, Slicing, Snapshot, gcode_pictures};
+use rslicer_engine::{
+    Failure, Keep, Moment, Print, Problem, Reason, Session, Slicing, Snapshot, gcode_pictures,
+};
 use rslicer_gcode::emit::duration;
 use rslicer_gcode::{Destination, post_process};
 use rslicer_geometry::glam::DVec2;
@@ -76,8 +78,38 @@ fn step(text: &str) -> Result<Step, String> {
 }
 
 pub fn run(args: Args, as_json: bool) -> Result<()> {
-    let started = Instant::now();
-    let (document, config) = load(&args.input)?;
+    let (mut room, mut tries) = (0.0, 0);
+    loop {
+        let started = Instant::now();
+        let loaded = load(&args.input, room)?;
+        tries += 1;
+        match slice(&args, &loaded, started, as_json) {
+            // Only slicing tells how wide some brims get and where support stands.
+            Err(error)
+                if loaded.is_arranged
+                    && tries < 4
+                    && let Some(missing) = missing_room(&error) =>
+            {
+                room += missing + 0.5;
+            }
+            result => return result,
+        }
+    }
+}
+
+/// How much further apart objects have to be so that they can be printed one after another, if that is all there is
+/// against printing them.
+fn missing_room(error: &anyhow::Error) -> Option<f64> {
+    let Failure::Problems(problems) = error.downcast_ref()? else { return None };
+    let missing = problems.iter().filter(|p| p.is_error()).map(|p| match p.reason {
+        Reason::TooCloseInTurn { missing, .. } => Some(missing),
+        _ => None,
+    });
+    missing.collect::<Option<Vec<_>>>()?.into_iter().reduce(f64::max)
+}
+
+fn slice(args: &Args, loaded: &Loaded, started: Instant, as_json: bool) -> Result<()> {
+    let Loaded { document, config, .. } = loaded;
     let loaded = started.elapsed();
 
     let wanted: Vec<(usize, PlateId)> = match args.plate {
@@ -103,7 +135,7 @@ pub fn run(args: Args, as_json: bool) -> Result<()> {
     let session = Session::new(Keep::Nothing);
     let mut plates = Vec::new();
     for (number, plate) in wanted {
-        let mut snapshot = Snapshot::of_plate(&document, plate, config.clone());
+        let mut snapshot = Snapshot::of_plate(document, plate, config.clone());
         snapshot.about.created = now();
         if let Some(at) = rslicer_engine::make_room_for_tower(&mut snapshot, TOWER_GAP) {
             warn(&format!("The prime tower had no room, so it is now at {:.1}, {:.1} mm.", at.x, at.y));
@@ -132,7 +164,7 @@ pub fn run(args: Args, as_json: bool) -> Result<()> {
         let file = match &slicing.print {
             Some(print) => {
                 let path = args.output_dir.join(format!("plate_{number}.gcode"));
-                let pictures = gcode_pictures(&document, plate, &print.settings).unwrap_or_else(|error| {
+                let pictures = gcode_pictures(document, plate, &print.settings).unwrap_or_else(|error| {
                     warn(&format!("the file has no pictures: {error}"));
                     String::new()
                 });
@@ -141,7 +173,7 @@ pub fn run(args: Args, as_json: bool) -> Result<()> {
                 if !as_json {
                     summarize(print, &path);
                 }
-                let package = args.package.then(|| pack(&document, plate, print, &path)).transpose()?;
+                let package = args.package.then(|| pack(document, plate, print, &path)).transpose()?;
                 if let Some(package) = package.as_ref().filter(|_| !as_json) {
                     println!("{}", package.display());
                 }
@@ -215,8 +247,16 @@ fn now() -> Moment {
     }
 }
 
-/// Reads models and settings, and puts models on plates.
-pub fn load(args: &Input) -> Result<(Document, rslicer_config::DynamicConfig)> {
+/// What to slice.
+pub struct Loaded {
+    pub document: Document,
+    pub config: DynamicConfig,
+    /// The objects are where [`place`] thought best.
+    pub is_arranged: bool,
+}
+
+/// Reads models and settings, and puts models on plates, `room` mm further apart than seems necessary.
+pub fn load(args: &Input, room: f64) -> Result<Loaded> {
     let mut objects: Vec<Object> = Vec::new();
     for path in &args.models {
         match models::read(path)? {
@@ -234,7 +274,7 @@ pub fn load(args: &Input) -> Result<(Document, rslicer_config::DynamicConfig)> {
                 }
                 settings::warn_about(&project.report, &path.display().to_string());
                 let config = args.settings.resolve(Some(&project.document.setup.project))?;
-                return Ok((project.document, config));
+                return Ok(Loaded { document: project.document, config, is_arranged: false });
             }
         }
     }
@@ -252,8 +292,8 @@ pub fn load(args: &Input) -> Result<(Document, rslicer_config::DynamicConfig)> {
         }
     }
     let mut document = Document::default();
-    place::place(&mut document, objects, &config, &args.position)?;
-    Ok((document, config))
+    place::place(&mut document, objects, &config, &args.position, room)?;
+    Ok(Loaded { document, config, is_arranged: args.position.is_empty() })
 }
 
 fn warn(text: &str) {
@@ -261,6 +301,14 @@ fn warn(text: &str) {
 }
 
 fn describe(problem: &Problem, names: &[Arc<str>]) -> String {
+    if let (Some(later), &Reason::TooCloseInTurn { earlier, missing }) = (problem.object, &problem.reason)
+        && let (Some(later), Some(earlier)) = (names.get(later), names.get(earlier))
+    {
+        return format!(
+            "{later} is too close to {earlier}, which is printed before it, so the toolhead may hit that one. \
+             They need {missing:.1} mm more between them."
+        );
+    }
     let object = problem.object.and_then(|i| names.get(i)).map(|n| format!("{n}: ")).unwrap_or_default();
     let setting = problem.setting.map(|s| format!(" (setting `{s}`)")).unwrap_or_default();
     format!("{object}{}{setting}", problem.reason)

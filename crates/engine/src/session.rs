@@ -24,6 +24,7 @@ use rslicer_support::SupportInput;
 use crate::plate::{Plate, PrintObject};
 use crate::print::{Finished, Print, make_adhesion, plan_tools, plan_tower, sequence_input};
 use crate::problem::{Problem, Reason};
+use crate::room::check_room;
 use crate::slice::{self, Sliced};
 use crate::snapshot::Snapshot;
 use crate::validate::check;
@@ -400,7 +401,12 @@ impl Run {
         }
         let mut adhesion = None;
         run(Step::SkirtBrim, &mut |job| {
-            adhesion = Some(make_adhesion(job, plate, &finished, whole.tower.as_deref())?);
+            let made = make_adhesion(job, plate, &finished, whole.tower.as_deref())?;
+            let problems = check_room(plate, &finished, &made);
+            if !problems.is_empty() {
+                return Err(Failure::Problems(problems));
+            }
+            adhesion = Some(made);
             Ok(())
         })?;
         if self.until < Step::Gcode {

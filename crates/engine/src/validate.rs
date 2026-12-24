@@ -14,7 +14,7 @@ use rslicer_config::{
 };
 use rslicer_geometry::glam::DVec2;
 use rslicer_geometry::{AreaOps, EPSILON_MM, Point, PointsExt, Polygon};
-use rslicer_model::{BuildVolume, Clash, CopyOutline, SequentialClearance, clashes};
+use rslicer_model::{BuildVolume, Clash, CopyOutline, Reach, SequentialClearance, clashes};
 use rslicer_print::{FilamentId, Flow, FlowRole, region_filaments};
 
 use crate::plate::{Plate, PrintObject, has_brim, has_support};
@@ -252,20 +252,12 @@ impl Check<'_> {
                 if volume.excluded.iter().any(is_blocked) {
                     self.problems.push(Problem::error(Reason::InExcludedArea).of_object(object.source));
                 }
-                outlines.push(CopyOutline { id: object.source, hull, height: bounds.max.z });
+                let reach = Reach::certain(&object.config.to_dynamic());
+                outlines.push(CopyOutline::new(object.source, hull, bounds.max.z, reach));
             }
         }
         if self.by_object() {
-            // The list of objects gives the order.
-            outlines.sort_by_key(|o| o.id);
-            let clearance = SequentialClearance::of(self.config, queries::skirt_reach(self.config));
-            for clash in clashes(&outlines, &clearance) {
-                let (object, reason) = match clash {
-                    Clash::TooClose(_, object) => (object, Reason::TooClose),
-                    Clash::TooTall(object, limit) => (object, Reason::TooTall { limit }),
-                };
-                self.problems.push(Problem::error(reason).of_object(object));
-            }
+            self.problems.extend(in_turn(outlines, self.config));
         } else {
             for (i, b) in outlines.iter().enumerate() {
                 if outlines[..i]
@@ -590,8 +582,27 @@ impl Resets {
     }
 }
 
+/// What the toolhead would hit when objects are printed one after another.
+// Orca: Print.cpp::Print::sequential_print_clearance_valid
+pub(crate) fn in_turn(mut outlines: Vec<CopyOutline<usize>>, config: &DynamicConfig) -> Vec<Problem> {
+    // The list of objects gives the order.
+    outlines.sort_by_key(|o| o.id);
+    let clearance = SequentialClearance::of(config, queries::skirt_reach(config));
+    let problem = |clash| {
+        let (object, reason) = match clash {
+            Clash::TooClose(earlier, object, missing) => {
+                (object, Reason::TooCloseInTurn { earlier, missing })
+            }
+            Clash::TooTall(object, limit) => (object, Reason::TooTall { limit }),
+        };
+        Problem::error(reason).of_object(object)
+    };
+    clashes(&outlines, &clearance).into_iter().map(problem).collect()
+}
+
 #[cfg(test)]
 mod tests {
+    use rslicer_config::enums::BrimType;
     use rslicer_geometry::glam::{DAffine3, DVec3};
 
     use super::*;
@@ -645,12 +656,34 @@ mod tests {
     }
 
     #[test]
+    fn brims_and_rafts_need_room_when_printed_one_by_one() {
+        let cube = DVec3::splat(20.0);
+        let far = snapshot(&[(DVec2::new(20.0, 50.0), cube), (DVec2::new(75.0, 50.0), cube)]);
+        let far = with(&far, keys::PRINT_SEQUENCE, PrintSequence::ByObject);
+        let far = with(&far, keys::EXTRUDER_CLEARANCE_RADIUS, 34.0);
+        let far = with(&far, keys::BRIM_TYPE, BrimType::None);
+        let far = with(&far, keys::SKIRT_LOOPS, 0);
+        let missing = |snapshot: &Snapshot| {
+            let of = |r: Reason| match r {
+                Reason::TooCloseInTurn { earlier: 0, missing } => Some(missing.round()),
+                _ => None,
+            };
+            reasons(snapshot).into_iter().find_map(of)
+        };
+        assert_eq!(missing(&far), None);
+        let brim = with(&far, keys::BRIM_TYPE, BrimType::Outer);
+        assert_eq!(missing(&with(&brim, keys::BRIM_WIDTH, 4.0)), Some(3.0));
+        let raft = with(&far, keys::RAFT_LAYERS, 2);
+        assert_eq!(missing(&with(&raft, keys::RAFT_FIRST_LAYER_EXPANSION, 6.0)), Some(5.0));
+    }
+
+    #[test]
     fn neighbours_matter_more_when_printed_one_by_one() {
         let cube = DVec3::splat(20.0);
         let near = snapshot(&[(DVec2::new(50.0, 50.0), cube), (DVec2::new(75.0, 50.0), cube)]);
         assert_eq!(reasons(&near), []);
         let near = with(&near, keys::PRINT_SEQUENCE, PrintSequence::ByObject);
-        assert!(reasons(&near).contains(&Reason::TooClose));
+        assert!(reasons(&near).iter().any(|r| matches!(r, Reason::TooCloseInTurn { earlier: 0, .. })));
         let over = snapshot(&[(DVec2::new(50.0, 50.0), cube), (DVec2::new(65.0, 50.0), cube)]);
         let found = problems(&over);
         assert!(found.iter().any(|p| p.reason == Reason::TooClose && !p.is_error() && p.object == Some(1)));

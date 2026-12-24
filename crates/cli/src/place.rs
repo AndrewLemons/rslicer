@@ -4,28 +4,26 @@ use std::f64::consts::{FRAC_PI_2, PI};
 
 use anyhow::{Result, anyhow, bail};
 use rslicer_arrange as arrange;
-use rslicer_config::enums::{PrintSequence, PrinterStructure, SupportType};
-use rslicer_config::{DynamicConfig, Lookup, keys, queries};
+use rslicer_config::enums::{PrintSequence, PrinterStructure};
+use rslicer_config::{DynamicConfig, Layers, Lookup, keys, queries};
 use rslicer_geometry::glam::{DAffine3, DVec2, DVec3};
 use rslicer_geometry::{Aabb, AreaOps, Moments, MultiPolygon, Point, Polygon, convex_hull};
 use rslicer_mesh::{Monitor, project};
-use rslicer_model::{BuildVolume, Document, Instance, Object, Outline, PlateId, SequentialClearance};
+use rslicer_model::{BuildVolume, Document, Instance, Object, Outline, PlateId, Reach, SequentialClearance};
 
 use crate::hinted;
 
-/// Of the widest nozzle tip, in mm.
-// Orca: libslic3r.h::MAX_OUTER_NOZZLE_DIAMETER
-const NOZZLE_RADIUS: f64 = 2.0;
 /// Room to the edge of the plate, in mm.
 const EDGE_MARGIN: f64 = 1.0;
 
 /// Adds objects to a project. `positions` say where the middle of each goes, or else a single one goes to the middle of
-/// the plate, and several are arranged on as many plates as they need.
+/// the plate, and several are arranged on as many plates as they need, `room` mm further apart than seems necessary.
 pub fn place(
     document: &mut Document,
     objects: Vec<Object>,
     config: &DynamicConfig,
     positions: &[DVec2],
+    room: f64,
 ) -> Result<()> {
     let volume = BuildVolume::of(config);
     if !positions.is_empty() {
@@ -51,8 +49,11 @@ pub fn place(
         return Ok(());
     }
     // TODO: keep clear of the prime tower once `rslicer-plan` tells its size.
-    let items =
-        objects.iter().zip(&turns).map(|(o, turn)| item(o, turn, config)).collect::<Result<Vec<_>>>()?;
+    let items = objects
+        .iter()
+        .zip(&turns)
+        .map(|(o, turn)| item(o, turn, config, room))
+        .collect::<Result<Vec<_>>>()?;
     let plate = plate(&volume);
     let options = options(config);
     let placed = arrange::arrange(&[], Some(&plate), items.len(), &items, &options, Monitor::NONE)?;
@@ -153,24 +154,15 @@ fn outline(object: &Object, by: &DAffine3) -> Result<MultiPolygon> {
     Ok(outline)
 }
 
-fn item(object: &Object, turn: &DAffine3, config: &DynamicConfig) -> Result<arrange::Item> {
+fn item(object: &Object, turn: &DAffine3, config: &DynamicConfig, room: f64) -> Result<arrange::Item> {
     let outline = outline(object, turn)?;
-    // Orca: Arrange.cpp::update_arrange_params, get_instance_arrange_poly
-    let has_support = config.get_or_default(keys::ENABLE_SUPPORT);
-    let is_tree =
-        matches!(config.get_or_default(keys::SUPPORT_TYPE), SupportType::TreeAuto | SupportType::TreeManual);
-    let support = if !has_support {
-        1.0
-    } else if is_tree {
-        12.0
-    } else {
-        6.0
-    };
-    let bounds = object.bounds(&DAffine3::IDENTITY);
+    let size = object.bounds(turn).size();
+    let reach = Reach::expected(&Layers(&[&object.settings, config]), size);
     Ok(arrange::Item {
         outline,
-        height: bounds.size().z,
-        reach: config.get_or_default(keys::BRIM_WIDTH).max(support),
+        height: size.z,
+        reach: reach.base + room,
+        high_reach: reach.tall,
         filaments: vec![object.filament() as u16],
         ..arrange::Item::default()
     })
@@ -198,11 +190,11 @@ fn options(config: &DynamicConfig) -> arrange::Options {
     let by_object = (config.get_or_default(keys::PRINT_SEQUENCE) == PrintSequence::ByObject).then(|| {
         let room = SequentialClearance::of(config, skirt);
         arrange::Clearance {
-            radius: room.radius + room.skirt,
-            nozzle_radius: room.skirt.max(NOZZLE_RADIUS),
+            radius: room.distance(false),
+            nozzle_radius: room.distance(true),
             nozzle_height: room.nozzle,
             rod_height: room.rod,
-            rod_distance: 0.0,
+            rod_distance: 0.5 * room.distance(false),
             lid_height: room.lid,
         }
     });

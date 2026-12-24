@@ -208,6 +208,8 @@ fn printing_by_object_is_safe() {
         let items: Vec<Item> = (0..12)
             .map(|_| Item {
                 height: random.next(1.0, high),
+                reach: random.next(3.0, 6.0),
+                high_reach: random.next(0.0, 3.0),
                 ..item(rect(random.next(5.0, 40.0), random.next(5.0, 40.0)))
             })
             .collect();
@@ -218,7 +220,12 @@ fn printing_by_object_is_safe() {
         let low = items.iter().all(|i| i.height < head.nozzle_height);
         for (k, order) in result.print_order.iter().enumerate() {
             let parts = placed(&result, &items, k);
-            check_apart(&parts, |_, _| if low { 4.0 } else { 30.0 });
+            let turn = |i| order.iter().position(|p| *p == Part::Item(i));
+            check_apart(&parts, |i, j| {
+                let (first, later) = if turn(i) < turn(j) { (i, j) } else { (j, i) };
+                let head = if low { head.nozzle_radius } else { head.radius };
+                head + items[first].high_reach + items[later].reach
+            });
             let bounds = |p: &Part| {
                 let &Part::Item(i) = p else { unreachable!() };
                 (items[i].height, parts.iter().find(|x| x.0 == i).unwrap().1.bounds())

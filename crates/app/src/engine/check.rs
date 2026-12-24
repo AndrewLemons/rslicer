@@ -51,6 +51,7 @@ pub fn check(job: &SliceRequest) -> Vec<Problem> {
                 | Reason::OutsideBed
                 | Reason::InExcludedArea
                 | Reason::TooClose
+                | Reason::TooCloseInTurn { .. }
                 | Reason::TooTall { .. }
                 | Reason::TooHigh
         )
@@ -147,11 +148,14 @@ pub fn check(job: &SliceRequest) -> Vec<Problem> {
     }
     if job.text(None, "print_sequence") == "by object" {
         let room = SequentialClearance::of(&*job.config, rslicer_config::queries::skirt_reach(&*job.config));
-        for clash in sequence_clashes(document, job.plate, &room) {
+        for clash in sequence_clashes(document, job.plate, &job.config, &room) {
             let (id, text) = match clash {
-                rslicer_model::Clash::TooClose(a, b) => {
+                rslicer_model::Clash::TooClose(a, b, missing) => {
                     let ((id, first), (_, second)) = (name(a), name(b));
-                    (id, format!("“{first}” and “{second}” are too close to print one after the other."))
+                    let text = format!(
+                        "“{first}” and “{second}” are {missing:.0} mm too close to print one after the other."
+                    );
+                    (id, text)
                 }
                 rslicer_model::Clash::TooTall(a, limit) => {
                     let (id, name) = name(a);

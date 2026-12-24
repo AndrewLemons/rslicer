@@ -318,3 +318,35 @@ fn a_low_tower_needs_more_room() {
     assert!(kept(20.0, 92.0));
     assert!(!kept(20.0, 20.0));
 }
+
+/// Only slicing tells how wide automatic brims get.
+#[test]
+fn the_toolhead_needs_room_for_what_only_slicing_finds() {
+    use rslicer_config::enums::{BrimType, PrintSequence};
+    let tower = |x: f64| Object {
+        parts: [Part::new(cuboid(DVec3::ZERO, DVec3::new(6.0, 6.0, 60.0)))].into(),
+        ..cube(x)
+    };
+    let missing = |brim, gap: f64| {
+        let mut snapshot = plate(vec![tower(50.0), tower(56.0 + gap)]);
+        let config = Arc::make_mut(&mut snapshot.config);
+        config.set(keys::PRINT_SEQUENCE, PrintSequence::ByObject);
+        config.set(keys::EXTRUDER_CLEARANCE_RADIUS, 20.0);
+        config.set(keys::EXTRUDER_CLEARANCE_HEIGHT_TO_ROD, 100.0);
+        config.set(keys::EXTRUDER_CLEARANCE_HEIGHT_TO_LID, 100.0);
+        config.set(keys::SKIRT_LOOPS, 0);
+        config.set(keys::BRIM_TYPE, brim);
+        assert!(!crate::check(&snapshot).unwrap().1.iter().any(Problem::is_error));
+        match slice(&snapshot) {
+            Err(Failure::Problems(problems)) => match problems[0].reason {
+                Reason::TooCloseInTurn { earlier: 0, missing } => missing,
+                ref other => panic!("{other:?}"),
+            },
+            other => other.map(|_| 0.0).unwrap(),
+        }
+    };
+    assert_eq!(missing(BrimType::None, 21.0), 0.0);
+    let brim = missing(BrimType::Auto, 21.0);
+    assert!((3.0..18.0).contains(&brim), "{brim}");
+    assert_eq!(missing(BrimType::Auto, 21.0 + brim), 0.0);
+}

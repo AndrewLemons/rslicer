@@ -43,6 +43,8 @@ pub struct Item {
     /// How far a brim or support sticks out from the outline. Orca assumes 1 without support, 6 with normal and 12 with
     /// tree support.
     pub reach: f64,
+    /// How far something that the print head can hit sticks out higher up: supports, but no brim or raft.
+    pub high_reach: f64,
     /// Items of high priority get their place first.
     pub priority: i32,
     /// Filament slots the part uses.
@@ -103,9 +105,10 @@ pub struct Plate {
 /// The room the print head needs when it comes down next to something printed earlier.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Clearance {
-    /// Around parts higher than `nozzle_height`, because the head is this wide there. Includes skirts around the parts.
+    /// From anything high of a part printed earlier to all of a part printed later, its brim, raft and support included.
+    /// The head is this wide above `nozzle_height`. Includes skirts around the parts.
     pub radius: f64,
-    /// Around parts lower than that.
+    /// The same if all parts are lower than that.
     pub nozzle_radius: f64,
     pub nozzle_height: f64,
     /// The gantry sweeps the whole width of the plate at this height above the nozzle, over the depth of the part being

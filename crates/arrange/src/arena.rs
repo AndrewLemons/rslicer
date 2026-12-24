@@ -355,9 +355,11 @@ impl<'a> Arena<'a> {
             if lower > c.lid_height {
                 return never;
             }
+            // Which of them prints first is not known yet.
+            let reach = (a.item.high_reach + b.item.reach).max(b.item.high_reach + a.item.reach);
             let radius = if self.low { c.nozzle_radius } else { c.radius };
-            let band = (lower > c.rod_height).then(|| units(c.rod_distance));
-            return Distance { gap: gap.max(units(radius)), band };
+            let band = (lower > c.rod_height).then(|| units(c.rod_distance + reach));
+            return Distance { gap: gap.max(units(radius + reach)), band };
         }
         Distance { gap, band: None }
     }
