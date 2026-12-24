@@ -4252,6 +4252,7 @@ dependencies = [
  "rslicer-print",
  "serde_json",
  "tracing-subscriber",
+ "zip",
 ]
 
 [[package]]

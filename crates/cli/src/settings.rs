@@ -4,6 +4,7 @@ use std::path::Path;
 
 use anyhow::{Result, anyhow, bail};
 use rslicer_config::{DynamicConfig, LoadReport, Loader, OptionId, keys};
+use rslicer_formats::Format;
 use rslicer_gcode::{Approval, Scripts};
 use rslicer_model::Color;
 use rslicer_presets::{
@@ -12,6 +13,7 @@ use rslicer_presets::{
 };
 
 use crate::hinted;
+use crate::models::is_gcode;
 
 // Groups are named after the type, and the one of `slice` has the same name.
 #[derive(clap::Args)]
@@ -167,6 +169,11 @@ fn load(kind: Kind, text: &str) -> Result<Preset> {
             anyhow!("there is no {kind} preset `{text}`"),
             format!("`rslicer presets list {kind}` shows what there is"),
         ));
+    }
+    let is_model = Format::of(path).map(|format| format!("a {format} file"));
+    if let Some(what) = is_model.or(is_gcode(path).then(|| "G-code".into())) {
+        let error = anyhow!("--{kind}: {text} is {what}, not a preset");
+        return Err(hinted(error, "presets are .json files. A 3MF project is sliced with its own settings"));
     }
     let loaded = load_file(path, library)?;
     if loaded.preset.kind != kind {

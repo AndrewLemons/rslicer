@@ -2,8 +2,8 @@
 
 use std::path::Path;
 
-use anyhow::{Context, Result};
-use rslicer_formats::threemf::Project;
+use anyhow::{Context, Result, anyhow};
+use rslicer_formats::threemf::{Package, Project};
 use rslicer_formats::{Contents, Format, FormatError, Options, Problem, ProblemKind, Scene, StepOptions};
 use rslicer_mesh::Monitor;
 use rslicer_model::{Color, edit};
@@ -55,6 +55,13 @@ pub enum Model {
     Objects(Models),
 }
 
+const GCODE_HINT: &str = "it is ready to print. `rslicer gcode info` shows what is in it";
+
+pub fn is_gcode(path: &Path) -> bool {
+    let known = ["gcode", "gco", "g", "ngc", "nc"];
+    path.extension().is_some_and(|e| known.iter().any(|known| e.eq_ignore_ascii_case(known)))
+}
+
 pub fn read(path: &Path, reading: &Reading) -> Result<Model> {
     let step = StepOptions {
         deflection: reading.step_deflection,
@@ -64,13 +71,24 @@ pub fn read(path: &Path, reading: &Reading) -> Result<Model> {
     let options = Options { step, ..Options::default() };
     let contents = match rslicer_formats::read(path, options) {
         Err(error @ FormatError::Unsupported(_)) if Format::of(path).is_none() => {
-            let known: Vec<_> =
-                Format::EXTENSIONS.iter().map(|(extension, _)| format!(".{extension}")).collect();
-            let hint = format!("these can be read: {}", known.join(", "));
+            let hint = if is_gcode(path) {
+                GCODE_HINT.to_owned()
+            } else {
+                let known: Vec<_> =
+                    Format::EXTENSIONS.iter().map(|(extension, _)| format!(".{extension}")).collect();
+                format!("these can be read: {}", known.join(", "))
+            };
             return Err(hinted(anyhow::Error::from(error).context(path.display().to_string()), hint));
         }
         contents => contents.with_context(|| path.display().to_string())?,
     };
+    if let Contents::Project(project) = &contents
+        && project.document.objects.is_empty()
+        && !Package::open(path)?.gcode_plates().is_empty()
+    {
+        let error = anyhow!("{}: the file holds finished G-code and no models", path.display());
+        return Err(hinted(error, GCODE_HINT));
+    }
     Ok(match contents {
         Contents::Project(project) if project.program.has_plates() => Model::Project(project),
         Contents::Project(project) => Model::Objects((*project).into()),

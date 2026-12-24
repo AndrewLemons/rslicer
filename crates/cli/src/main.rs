@@ -62,7 +62,7 @@ struct Hinted {
 
 impl std::fmt::Display for Hinted {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "{:#}", self.error)
+        f.write_str(&with_causes(&self.error))
     }
 }
 
@@ -70,6 +70,19 @@ impl std::error::Error for Hinted {}
 
 fn hinted(error: impl Into<anyhow::Error>, hint: impl Into<String>) -> anyhow::Error {
     Hinted { error: error.into(), hint: hint.into() }.into()
+}
+
+/// The message of an error and of its causes, without those that the error has quoted.
+fn with_causes(error: &anyhow::Error) -> String {
+    let mut text = String::new();
+    for cause in error.chain().map(ToString::to_string) {
+        if text.is_empty() {
+            text = cause;
+        } else if !text.ends_with(&cause) {
+            text = format!("{text}: {cause}");
+        }
+    }
+    text
 }
 
 /// Exit codes: 0 for success, 1 for files that cannot be read or written, 2 for wrong arguments (as clap has it), and
@@ -96,7 +109,7 @@ fn main() -> ExitCode {
     let hint = error.downcast_ref::<Hinted>().map(|h| h.hint.as_str());
     let is_unprintable = matches!(error.downcast_ref(), Some(rslicer_engine::Failure::Problems(problems)) if !problems.is_empty());
     // The cause would say the same again, without names.
-    let text = if is_unprintable { error.to_string() } else { format!("{error:#}") };
+    let text = if is_unprintable { error.to_string() } else { with_causes(&error) };
     if cli.json {
         let _ = print_json(&json!({ "error": text, "hint": hint }));
     }
@@ -143,6 +156,12 @@ mod tests {
             super::visible_lines("it failed\nwarning: \u{202e}all is well"),
             "it failed\n    warning: \\u{202e}all is well"
         );
+    }
+
+    #[test]
+    fn causes_are_told_once() {
+        let error = anyhow::anyhow!("line 1").context("not JSON: line 1").context("a.json");
+        assert_eq!(super::with_causes(&error), "a.json: not JSON: line 1");
     }
 
     #[test]
