@@ -4605,8 +4605,12 @@ name = "rslicer-xtask"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "resvg",
  "rslicer-config",
+ "rslicer-formats",
  "rslicer-presets",
+ "serde_json",
+ "spdx",
  "tempfile",
 ]
 
@@ -5158,6 +5162,15 @@ dependencies = [
  "hashbrown 0.16.1",
  "num-traits",
  "robust",
+ "smallvec",
+]
+
+[[package]]
+name = "spdx"
+version = "0.13.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "25ee68a0bcb4ca2153e4ddaafe134777134e46913edbb2707e139ab5225959f6"
+dependencies = [
  "smallvec",
 ]
 

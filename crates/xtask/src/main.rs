@@ -6,12 +6,18 @@ use std::{env, fs};
 use anyhow::{Context, bail};
 use rslicer_presets::{Assets, Library};
 
+mod bundle;
+mod licenses;
+
 const USAGE: &str = "\
 usage: cargo xtask <command>
 
   pack-profiles [<profiles>]   rebuild crates/presets/data from a tree of vendor profiles,
                                by default the one of the reference in .reference/
-  unpack-profiles <directory>  write the vendor profiles as files, to edit them";
+  unpack-profiles <directory>  write the vendor profiles as files, to edit them
+  bundle [<folder>]            build rslicer.app for macOS, by default in target/bundle/
+  licenses                     check that all dependencies go with our license and contain no C or C++
+  notice <target> <file>       write what is to be said about the work of others in the programs";
 
 fn main() -> anyhow::Result<()> {
     let args: Vec<String> = env::args().skip(1).collect();
@@ -21,6 +27,10 @@ fn main() -> anyhow::Result<()> {
         ["unpack-profiles", directory] => {
             Ok(rslicer_presets::unpack(Library::embedded(), Assets::embedded(), Path::new(directory))?)
         }
+        ["bundle"] => bundle::bundle(&bundle::usual_folder()),
+        ["bundle", folder] => bundle::bundle(Path::new(folder)),
+        ["licenses"] => licenses::check(),
+        ["notice", target, file] => Ok(fs::write(file, licenses::notice(target)?)?),
         _ => bail!("{USAGE}"),
     }
 }

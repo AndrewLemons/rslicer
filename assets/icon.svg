@@ -1,4 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
-  <rect width="64" height="64" rx="14" fill="#c026d3"/>
-  <text x="32" y="32" dy="0.35em" text-anchor="middle" font-family="ui-sans-serif, system-ui, -apple-system, sans-serif" font-size="32" font-weight="600" fill="#ffffff">R</text>
+<!-- The layers of a print, the last of which is not finished. `cargo xtask bundle` makes the icon of the app from this. -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024">
+  <rect x="100" y="100" width="824" height="824" rx="186" fill="#2349C6"/>
+  <g fill="#FFFFFF">
+    <rect x="322" y="702" width="380" height="92" rx="46"/>
+    <rect x="262" y="584" width="500" height="92" rx="46"/>
+    <rect x="232" y="466" width="560" height="92" rx="46"/>
+    <rect x="262" y="348" width="500" height="92" rx="46"/>
+  </g>
+  <rect x="322" y="230" width="230" height="92" rx="46" fill="#FFC14D"/>
 </svg>
