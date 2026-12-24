@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use rslicer_config::enums::{BrimType, SupportType};
+use rslicer_config::exclusions::Exclusions;
 use rslicer_config::mixed::MixedFilaments;
 use rslicer_config::{
     Defaults, DynamicConfig, Layers, Lookup, ObjectConfig, PrintConfig, RegionConfig, Settings, keys,
@@ -95,7 +96,7 @@ impl PrintObject {
     }
 
     /// Where the branches of support are above the bed for all copies, in the frame the object is sliced in. `None` if
-    /// they cannot get to the edge of the bed, so that moving the object does not change its support.
+    /// they cannot get to the edge of the bed or an excluded area, so that moving the object does not change its support.
     pub(crate) fn room_for_branches(&self, print: &PrintConfig) -> Option<MultiPolygon> {
         let support = &self.config.support;
         let is_tree = matches!(support.support_type, SupportType::TreeAuto | SupportType::TreeManual);
@@ -103,11 +104,17 @@ impl PrintObject {
         if !support.enable_support || !is_tree || bed.len() < 3 {
             return None;
         }
+        let mut bed = bed.merged();
+        let volumes = Exclusions::from(print).by_extruder();
+        for volume in volumes.iter().flatten().filter(|v| v.touches_bed()) {
+            let outline: Polygon = volume.outline.iter().map(|p| Point::from_mm(*p)).collect();
+            bed = bed.difference(&outline.merged());
+        }
         let (hull, bounds) = self.hull_from_above();
         // Branches lean by 45° at most over a long way.
         let reach = hull.offset(bounds.max.z * UNITS_PER_MM);
         let place = |copy: &Point| {
-            let mut own = bed.merged();
+            let mut own = bed.clone();
             own.translate(-copy.to_vector());
             own
         };

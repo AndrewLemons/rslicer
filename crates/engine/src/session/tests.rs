@@ -122,6 +122,41 @@ fn fills_what_walls_leave() {
 }
 
 #[test]
+fn support_minds_the_bed_but_not_the_infill() {
+    let mut table = cube(50.0);
+    table.parts = [
+        Part::new(cuboid(DVec3::ZERO, DVec3::new(6.0, 24.0, 10.0))),
+        Part::new(cuboid(DVec3::new(0.0, 0.0, 9.0), DVec3::new(24.0, 24.0, 12.0))),
+    ]
+    .into();
+    let mut snapshot = plate(vec![table]);
+    let config = Arc::make_mut(&mut snapshot.config);
+    config.set(keys::ENABLE_SUPPORT, true);
+    config.set(keys::SUPPORT_TYPE, rslicer_config::enums::SupportType::TreeAuto);
+    let session = Session::new(Keep::Latest);
+    // How much support there is on the bed near the end of the table.
+    let run = |snapshot: &Snapshot| {
+        let result = session.start(snapshot.clone(), Step::Support, Arc::new(())).wait().unwrap();
+        let object = &result.objects[0];
+        let support = object.layers.support.clone().unwrap();
+        let own = object.layers.islands.as_ref().unwrap()[rslicer_print::LayerId(0)].areas().bounds();
+        let far = support[0].islands.bounds().max.x - own.min.x;
+        (50.0 + f64::from(far) / rslicer_geometry::UNITS_PER_MM, support)
+    };
+    let (far, before) = run(&snapshot);
+    assert!(far > 74.5, "{far}");
+
+    Arc::make_mut(&mut snapshot.config).set(keys::SPARSE_INFILL_DENSITY, rslicer_config::Percent(40.0));
+    assert!(Arc::ptr_eq(&before, &run(&snapshot).1));
+
+    let area = [(74.1, 0.0), (90.0, 0.0), (90.0, 90.0), (74.1, 90.0)];
+    let area: Vec<_> = area.map(rslicer_geometry::glam::DVec2::from).to_vec();
+    Arc::make_mut(&mut snapshot.config).set(keys::BED_EXCLUDE_AREA, area.into());
+    let (far, _) = run(&snapshot);
+    assert!(far > 65.0 && far < 74.11, "{far}");
+}
+
+#[test]
 fn equal_objects_share_results() {
     let log = Arc::new(Log::default());
     let session = Session::new(Keep::Nothing);
