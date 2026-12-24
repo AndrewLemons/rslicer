@@ -59,13 +59,14 @@ How it scores:
 - **Joins of sparse infill.** Along the walls, it is often a tie which neighbouring lines get joined, and the reference's own
   function decides otherwise when its lines come in another order. So on a layer whose coverage is off, sparse infill within
   0.6 mm of whatever else the reference prints there is left out of both coverage rows, but only if the sparse volume agrees
-  within 4% and we have no more separate sparse paths than the reference. Otherwise the layer counts as it is. The
-  "Coverage" row says how many layers used this rule. Lightning infill gets no exemption.
+  within 4% and we have no more separate sparse paths than the reference. On such layers 4% is also the limit of the "Volume"
+  row for sparse infill, as other joins have another length. Otherwise the layer counts as it is. The "Coverage" row says how
+  many layers used this rule. Lightning infill gets no exemption.
 - **Organic support** is judged by what it holds, since its branches may stand elsewhere. Where the settings give organic
   trees, support is left out of the coverage rows and of the volumes per layer. The row "Support" takes their place
   (`crates/parity/src/holding.rs`): nothing in the air and nothing in the object (1 mm² in a whole print passes as rounding), at
   least as much of the steep overhangs above support as in the reference minus 1 point, and a total volume of support within
-  15%. All other features and rows are as strict as elsewhere, so a different amount of support still shows in "Filament".
+  15%. "Filament" leaves support out too, as its volume has that limit. All other features and rows are as strict as elsewhere.
 - Rows beyond the table (line directions, jerk, layer commands) exist because coverage misses them: solid
   infill turned by 90 degrees still covers everything.
 - A feature that only one side has on a layer is ignored if it holds less than 0.1 mm³, about 1 mm of line: rounding makes
@@ -239,7 +240,7 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
   small overhangs when that takes long.
 - **Organic support** has branches in other places, so it is scored by what it holds (see above;
   `cargo run --profile fast -p rslicer-support --example support-parity quality` measures the same before there are lines):
-  - Tips below interface are as far apart as they are wide. Branches merge in a fixed order, the farthest first, so the
+  - Tips below interface are as far apart as they are wide. Branches merge in a fixed order, neighbours first, so the
     result is always the same.
   - Branches may climb past layers where they cannot be placed, and take steps of limited size next to walls.
   - Interface at the foot of all branches starts with their lowest layer. The reference leaves out one more layer below some.

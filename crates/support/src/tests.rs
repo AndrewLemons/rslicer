@@ -166,6 +166,24 @@ fn every_style_holds_a_plate() {
     }
 }
 
+/// A plate above a smaller one, both on a column.
+fn shelves(z: f64) -> MultiPolygon {
+    match z {
+        z if z > 24.0 => rect(-12.0, -6.0, 12.0, 6.0),
+        z if z > 8.0 && z < 10.0 => rect(-8.0, -6.0, 8.0, 6.0),
+        _ => rect(-3.0, -6.0, 3.0, 6.0),
+    }
+}
+
+/// Branches that merge with far ones first leave some of their neighbours to stand alone, as thin as a single wall.
+#[test]
+fn organic_trees_stand_on_thick_trunks() {
+    let stack = Model::new(26.0, shelves, &STYLES[STYLES.len() - 1]).support();
+    let trunks: Vec<f64> = all_at(&stack, 3.0).iter().map(|p| p.area() / MM2).collect();
+    let two_walls = std::f64::consts::PI * 2.5 * 2.5;
+    assert!(trunks.len() >= 2 && trunks.iter().all(|&area| area > two_walls), "{trunks:?}");
+}
+
 #[test]
 fn stays_the_same_on_any_number_of_threads() {
     let one = rayon::ThreadPoolBuilder::new().num_threads(1).build().unwrap();

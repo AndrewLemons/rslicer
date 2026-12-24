@@ -489,7 +489,8 @@ impl Organic<'_> {
         Some(Moving { state, parents: Vec::new(), area, to_bed: bed, to_object: object })
     }
 
-    /// Merges branches whose areas meet. Those with tips far apart come first, as the others will still meet further down.
+    /// Merges branches whose areas meet, neighbours first. If far ones came first, all trees would lean towards a single
+    /// one, and too few trunks would be left that reach the bed from high up and so get thick.
     // Orca: TreeSupport3D.cpp::merge_influence_areas
     fn merge(&self, obstacles: &Obstacles, moving: Vec<Moving>, level: usize) -> Vec<Moving> {
         let bounds: Vec<_> = moving
@@ -520,7 +521,7 @@ impl Organic<'_> {
         if pairs.is_empty() {
             return moving;
         }
-        pairs.par_sort_unstable_by_key(|&(distance, i, j)| (std::cmp::Reverse(distance), i, j));
+        pairs.par_sort_unstable();
         // Areas only get smaller by merging, so pairs that do not meet now never will at this level.
         let merged: Vec<(usize, usize, Moving)> = pairs
             .into_par_iter()
