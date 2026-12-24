@@ -46,6 +46,7 @@ use files::{Arrival, Origin};
 use session::Session;
 use shaping::Shaped;
 
+pub use super::prefs::{Sent, SentObject};
 pub use ears::EarWork;
 pub use files::{Details, Size};
 pub use heights::{Ladder, Pull};

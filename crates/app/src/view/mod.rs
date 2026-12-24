@@ -15,6 +15,8 @@ mod printers;
 mod right;
 mod setting_row;
 mod sheets;
+mod skipping;
+mod spool_edit;
 mod top;
 mod viewport;
 
@@ -233,9 +235,11 @@ impl Shell {
         for event in self.printers.poll(is_shown) {
             self.printer_event(event);
         }
-        for Parcel { printer, job, folder } in std::mem::take(&mut self.workspace.parcels) {
+        for Parcel { printer, job, folder, sent } in std::mem::take(&mut self.workspace.parcels) {
             if !self.printers.send(&printer, job, folder) {
                 self.workspace.fail("The file was not sent: there is no connection to the printer.");
+            } else if let Some(sent) = sent {
+                self.workspace.prefs.sent.insert(printer, sent);
             }
         }
         if let Some(wait) = self.printers.refresh_after().filter(|_| is_shown) {

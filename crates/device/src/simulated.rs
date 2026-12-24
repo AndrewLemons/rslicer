@@ -209,6 +209,10 @@ impl State {
                 self.status.active_slot = Some(slot);
             }
             Command::UnloadFilament => self.status.active_slot = None,
+            Command::SkipObjects(objects) => match &mut self.status.job {
+                Some(job) if activity.is_busy() => job.skipped.extend(objects),
+                _ => return refuse("it is not printing"),
+            },
             Command::EditSlot { slot, filament } => {
                 let slot = self.slot(slot)?;
                 slot.loaded = true;
@@ -251,6 +255,7 @@ impl Printer for Simulated {
                 speed: SpeedControl::Percent,
                 change_filament: true,
                 edit_slots: true,
+                skip_objects: true,
                 ..Controls::default()
             },
             print_options: PrintSwitches { level_bed: true, timelapse: true, ..PrintSwitches::default() },

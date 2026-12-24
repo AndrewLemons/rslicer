@@ -1,6 +1,6 @@
 //! From a sliced plate, or a G-code file on show, to something a printer can be sent.
 
-use rslicer_device::{PrinterConfig, UploadJob, discovery::Found};
+use rslicer_device::{PrinterConfig, SlotFilament, UploadJob, discovery::Found};
 use rslicer_presets::{Library, Model};
 use tempfile::TempDir;
 
@@ -24,7 +24,13 @@ pub struct Parcel {
     pub job: UploadJob,
     /// Holds the file if it was made for this.
     pub folder: Option<TempDir>,
+    /// What can be skipped later.
+    pub sent: Option<Sent>,
 }
+
+/// Printers of Bambu Lab skip objects only on plates with no more than this.
+// Orca: PartSkipDialog.cpp::PartSkipDialog::UpdateApplyButtonStatus
+const MOST_SKIPPED: usize = 64;
 
 /// The library's name for a printer: connections may only know a code such as `C12`.
 pub fn model_name(model: &str) -> &str {
@@ -108,7 +114,7 @@ impl Workspace {
             let Order { printer, mut job, .. } = order;
             job.file.clone_from(&viewing.path);
             job.plate = viewing.package.as_ref().map(|package| package.plate as u32 - 1);
-            self.parcels.push(Parcel { printer, job, folder: None });
+            self.parcels.push(Parcel { printer, job, folder: None, sent: None });
             return;
         }
         if let Some((scripts::Held::Send(order), scripting)) =
@@ -133,12 +139,47 @@ impl Workspace {
                 parcel::pack(&request, &sliced, &thumbnails.unwrap_or_default(), is_bundle, &scripting, ctx);
             Done::Packed(packed.map(|parcel| {
                 job.file = parcel.file;
-                Parcel { printer, job, folder: Some(parcel.folder) }
+                let sent = sent_objects(&sliced, &job.remote_name, &request.volume);
+                Parcel { printer, job, folder: Some(parcel.folder), sent }
             }))
         });
     }
 
     // ---- What printers know ----
+
+    /// The preset that fits what a printer says about a spool.
+    pub fn filament_of(&self, offers: &[Offer], spool: &rslicer_device::FilamentSlot) -> Option<String> {
+        self.filament_like(offers, rslicer_presets::preset_filament_id(&spool.preset_id), &spool.material)
+    }
+
+    /// What to tell a printer of Bambu Lab about a spool with the filament of a preset.
+    // Orca: AMSMaterialsSetting.cpp::AMSMaterialsSetting::on_select_ok
+    pub fn slot_filament(&self, name: &str, [r, g, b]: [u8; 3]) -> Result<SlotFilament, PresetError> {
+        let entry =
+            self.catalog.find(Kind::Filament, name).ok_or_else(|| PresetError::Unknown(name.into()))?;
+        let id = rslicer_presets::bambu_filament_id(entry.filament_id()).to_owned();
+        let setting_id = match &entry {
+            rslicer_presets::Entry::System(preset) => preset.setting_id().unwrap_or_default(),
+            // Only the cloud gives presets of users one, and the printer does without.
+            rslicer_presets::Entry::Own(_) => String::new(),
+        };
+        let material = entry.material().to_string();
+        let filament = Choice::from(entry.preset()?);
+        let celsius = |key: rslicer_config::Key<_>| {
+            let list: rslicer_config::List<i32> = filament.get(key).unwrap_or_default();
+            list.first().map_or(0, |celsius| (*celsius).clamp(0, 500) as u16)
+        };
+        Ok(SlotFilament {
+            material,
+            color: [r, g, b, 255],
+            preset_id: id,
+            setting_id,
+            nozzle_range: (
+                celsius(keys::NOZZLE_TEMPERATURE_RANGE_LOW),
+                celsius(keys::NOZZLE_TEMPERATURE_RANGE_HIGH),
+            ),
+        })
+    }
 
     /// Offers the presets of a printer that was just connected, unless it is in use already.
     pub fn suggest_presets(&mut self, connection: &PrinterConfig) {
@@ -203,6 +244,24 @@ impl Workspace {
         let entry = fitting().find(same).or_else(|| fitting().find(generic));
         entry.or_else(|| fitting().find(of_material)).map(|entry| entry.name().to_owned())
     }
+}
+
+/// `None` if there is nothing to choose from.
+fn sent_objects(sliced: &Sliced, name: &str, volume: &BuildVolume) -> Option<Sent> {
+    let print = sliced.gcode.print()?;
+    // The names in the G-code are for firmware, these are the user's.
+    let names = print.slice_info(1).objects;
+    if !(2..=MOST_SKIPPED).contains(&names.len()) || names.len() != print.labels.len() {
+        return None;
+    }
+    let bounds = volume.bounds();
+    let edges = [bounds.min.x, bounds.min.y, bounds.max.x, bounds.max.y].map(|v| v as f32);
+    let objects = names.into_iter().zip(&print.labels).map(|(object, label)| SentObject {
+        number: label.number,
+        name: object.name,
+        outline: label.outline.iter().map(|at| at.as_vec2().to_array()).collect(),
+    });
+    Some(Sent { name: name.into(), bed: edges, objects: objects.collect() })
 }
 
 /// The nozzle to suggest: 0.4 mm if there is one.

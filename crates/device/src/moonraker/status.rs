@@ -139,6 +139,7 @@ impl Klipper {
                 elapsed: seconds(self.print_seconds),
                 layer: self.layer,
                 layers: self.layers,
+                skipped: Vec::new(),
             }
         });
         status.nozzles.clone_from(&self.nozzles);

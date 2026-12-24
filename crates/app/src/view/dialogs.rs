@@ -23,6 +23,7 @@ impl Shell {
                         Pending::StopPrint { printer, .. } => self.printers.command(printer, Order::Stop),
                         Pending::RemovePrinter { id, .. } => {
                             self.workspace.prefs.connections.retain(|config| config.id != *id);
+                            self.workspace.prefs.sent.remove(id);
                             self.printers.forget(id);
                             self.sheets.printers.close();
                         }

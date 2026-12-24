@@ -149,6 +149,7 @@ impl Pretended {
                 remaining: Some(Duration::from_secs(5520)),
                 layer: Some(112),
                 layers: Some(260),
+                skipped: vec![3],
                 ..Job::default()
             });
             status.nozzles = vec![Heater { current: 219.6, target: 220.0 }];

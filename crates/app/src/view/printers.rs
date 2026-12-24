@@ -34,6 +34,8 @@ pub struct PrinterSheet {
     /// The picture of the camera on the graphics card, and which one it is.
     camera: Option<(String, u64, TextureHandle)>,
     is_camera_off: bool,
+    pub(super) skipping: Option<super::skipping::Skipping>,
+    pub(super) spool: Option<super::spool_edit::SpoolEdit>,
 }
 
 #[derive(Default)]
@@ -457,11 +459,13 @@ impl Shell {
         ui.add_enabled_ui(is_online, |ui| {
             self.job(ui, id, &config.name, &status, &able.controls);
             self.climate(ui, id, &status, &able.controls);
-            self.filaments(ui, id, &status, able.controls.change_filament);
+            self.filaments(ui, id, &status, &able.controls);
             if able.controls.jog {
                 self.movement(ui, id, &status);
             }
         });
+        self.skipping_dialog(ui, id, &status);
+        self.spool_dialog(ui, id);
         ui.add_space(6.0);
         hairline(ui);
         ui.add_space(4.0);
@@ -613,6 +617,14 @@ impl Shell {
                 let text = if waits { wait } else { text };
                 if ui.add_enabled(can, Button::new(text).icon(icon)).clicked() {
                     self.printers.command(id, order);
+                }
+            }
+            if controls.skip_objects && self.skippable(id, status).is_some() {
+                let waits = |wish: &Order| matches!(wish, Order::SkipObjects(_)).then_some(());
+                let waits = self.printers.wished(id, waits).is_some();
+                let button = Button::new("Skip objects…").icon(Icon::SquareDashed);
+                if ui.add_enabled(!waits, button).clicked() {
+                    self.sheets.printers.skipping = Some(super::skipping::Skipping::new(id));
                 }
             }
             if controls.stop {
@@ -810,7 +822,13 @@ impl Shell {
 
     // ---- Filaments ----
 
-    fn filaments(&mut self, ui: &mut Ui, id: &str, status: &PrinterStatus, can_change: bool) {
+    fn filaments(
+        &mut self,
+        ui: &mut Ui,
+        id: &str,
+        status: &PrinterStatus,
+        controls: &rslicer_device::Controls,
+    ) {
         let units: Vec<&FilamentUnit> =
             status.filaments.iter().filter(|unit| !unit.slots.is_empty()).collect();
         if units.is_empty() {
@@ -847,7 +865,7 @@ impl Shell {
                     let response = spool(ui, slot, &name, is_active, at.is_external(), unit.slots.len());
                     Popup::menu(&response).show(|ui| {
                         ui.spacing_mut().item_spacing.y = 0.0;
-                        let can = can_change && !status.activity.is_busy();
+                        let can = controls.change_filament && !status.activity.is_busy();
                         let is_loaded = slot.loaded || at.is_external();
                         let celsius = slot.nozzle_range.map_or(220, |(low, high)| (low + high) / 2);
                         let load = can && is_loaded && !is_active;
@@ -856,6 +874,29 @@ impl Shell {
                         }
                         if menu_row(ui, Some(Icon::ArrowUp), "Unload", "", can && is_active) {
                             self.printers.command(id, Order::UnloadFilament);
+                        }
+                        if controls.edit_slots {
+                            if menu_row(
+                                ui,
+                                Some(Icon::Pencil),
+                                "Say what it is…",
+                                "",
+                                !status.commands_locked,
+                            ) {
+                                self.edit_spool(id, at, name.clone(), slot);
+                            }
+                            if matches!(
+                                unit.kind,
+                                UnitKind::Ams | UnitKind::AmsLite | UnitKind::Ams2Pro | UnitKind::AmsHt
+                            ) && menu_row(
+                                ui,
+                                Some(Icon::ScanLine),
+                                "Read the tag again",
+                                "",
+                                can && slot.loaded,
+                            ) {
+                                self.printers.command(id, Order::ReadSlot(at));
+                            }
                         }
                     });
                 }

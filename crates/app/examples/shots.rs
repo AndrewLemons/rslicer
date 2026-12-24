@@ -17,7 +17,8 @@ use rslicer_app::state::picking;
 use rslicer_app::state::prefs::{Prefs, ThemeChoice};
 use rslicer_app::state::settings_list::Target;
 use rslicer_app::state::workspace::{
-    Details, Joint, Medium, Motif, Pending, Request, Sheet, Sight, Size, Tip, Tool, Touch, Workspace,
+    Details, Joint, Medium, Motif, Pending, Request, Sent, SentObject, Sheet, Sight, Size, Tip, Tool, Touch,
+    Workspace,
 };
 use rslicer_device::{MemorySecretStore, PrinterConfig};
 use rslicer_model::PartKind;
@@ -277,6 +278,15 @@ const SCREENS: &[Screen] = &[
         model(app);
         app.shell.open_sheet(Some(Sheet::Printers));
     }),
+    ("printers-skip", NORMAL, false, |app| {
+        model(app);
+        app.shell.open_sheet(Some(Sheet::Printers));
+        app.shell.workspace.prefs.sent.insert("busy".into(), sent());
+    }),
+    ("printers-spool-dark", NORMAL, true, |app| {
+        model(app);
+        app.shell.open_sheet(Some(Sheet::Printers));
+    }),
     ("printers-problems", NORMAL, false, |app| {
         model(app);
         app.shell.open_sheet(Some(Sheet::Printers));
@@ -529,7 +539,8 @@ fn connections(screen: &str) -> Vec<PrinterConfig> {
     let one = |id: &str, name: &str| pretend::config(id, name);
     match screen {
         "printers" => vec![one("idle", "Workshop P1S")],
-        "printers-busy-dark" => vec![one("busy", "Workshop P1S")],
+        "printers-spool-dark" => vec![one("idle", "Workshop P1S")],
+        "printers-busy-dark" | "printers-skip" => vec![one("busy", "Workshop P1S")],
         "printers-problems" => vec![one("fault-locked", "Workshop P1S")],
         "printers-many" | "print" | "print-dark" => vec![
             one("idle", "Workshop P1S"),
@@ -537,6 +548,26 @@ fn connections(screen: &str) -> Vec<PrinterConfig> {
             PrinterConfig { model: "Bambu Lab A1 mini".into(), ..one("away", "Old mini") },
         ],
         _ => Vec::new(),
+    }
+}
+
+/// A plate that a printer is printing.
+fn sent() -> Sent {
+    let places = [[40.0, 60.0], [128.0, 60.0], [216.0, 60.0], [84.0, 160.0], [172.0, 160.0]];
+    let object = |(i, [x, y]): (usize, [f32; 2])| SentObject {
+        number: i as u32 + 1,
+        name: format!("Lamp shade {}", i + 1),
+        outline: (0..24)
+            .map(|step| {
+                let angle = step as f32 / 24.0 * std::f32::consts::TAU;
+                [x + 32.0 * angle.cos(), y + 32.0 * angle.sin()]
+            })
+            .collect(),
+    };
+    Sent {
+        name: "Lamp shade - Plate 2.gcode.3mf".into(),
+        bed: [0.0, 0.0, 256.0, 256.0],
+        objects: places.into_iter().enumerate().map(object).collect(),
     }
 }
 
@@ -590,6 +621,18 @@ fn main() {
         }
         if name.starts_with("printers-form") || name.starts_with("printers-trust") {
             harness.get_by_label("Workshop P1S").click();
+            harness.run_steps(3);
+        }
+        if *name == "printers-skip" {
+            harness.get_by_label("Skip objects…").click();
+            harness.run_steps(10);
+            harness.get_by_label("Lamp shade 2").click();
+            harness.run_steps(3);
+        }
+        if *name == "printers-spool-dark" {
+            harness.get_by_label("A4: Empty").click();
+            harness.run_steps(3);
+            harness.get_by_label("Say what it is…").click();
             harness.run_steps(3);
         }
         if name.starts_with("printers-trust") {

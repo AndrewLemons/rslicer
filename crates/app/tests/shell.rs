@@ -423,6 +423,7 @@ fn a_plate_goes_to_the_printer() {
     let connections = vec![pretend::config("p1s", "Workshop")];
     let mut harness = window_with(1400.0, 1000.0, Prefs { printer, connections, ..Prefs::default() });
     workspace(&mut harness).run(Command::AddCube);
+    workspace(&mut harness).run(Command::AddCylinder);
     workspace(&mut harness).run(Command::Slice);
     settle(&mut harness);
     harness.state_mut().shell.open_sheet(Some(Sheet::Print));
@@ -445,6 +446,36 @@ fn a_plate_goes_to_the_printer() {
     // The light answers at once, the printer a little later.
     harness.get_by_role_and_label(Role::Switch, "Light").click();
     harness.run_steps(3);
+    // One of the objects comes loose.
+    harness.get_by_label("Skip objects…").click();
+    wait_for(&mut harness, "Skip objects");
+    let choose = |harness: &mut Harness<'static, App>, name: &str| {
+        harness.query_all_by_label(name).last().unwrap().click();
+        harness.run_steps(3);
+    };
+    choose(&mut harness, "Cube");
+    choose(&mut harness, "Cylinder");
+    assert!(
+        harness.get_by_label("Skip 2 objects").accesskit_node().is_disabled(),
+        "that is what stopping is for"
+    );
+    choose(&mut harness, "Cylinder");
+    harness.get_by_label("Skip 1 object").click();
+    let number = workspace(&mut harness).prefs.sent["p1s"].objects[0].number;
+    let is_skipped = |harness: &Harness<'static, App>| {
+        let status = harness.state().shell.printers.status("p1s");
+        status.and_then(|status| Some(status.job.as_ref()?.skipped == [number])).unwrap_or(false)
+    };
+    for _ in 0..500 {
+        harness.step();
+        if is_skipped(&harness) {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(is_skipped(&harness));
+    harness.run_steps(3);
+    assert!(harness.query_by_label("Skip objects…").is_none(), "only one is left");
     // Stopping is asked for first.
     harness.get_by_label("Stop…").click();
     wait_for(&mut harness, "Stop the print");

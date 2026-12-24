@@ -87,6 +87,8 @@ pub struct Job {
     pub elapsed: Option<Duration>,
     pub layer: Option<u32>,
     pub layers: Option<u32>,
+    /// Numbers of the objects that were skipped, as in the G-code.
+    pub skipped: Vec<u32>,
 }
 
 /// Temperatures in °C.

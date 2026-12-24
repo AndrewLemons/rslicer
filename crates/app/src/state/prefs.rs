@@ -88,6 +88,8 @@ pub struct Prefs {
     pub connections: Vec<PrinterConfig>,
     /// Id of the one that was last sent something.
     pub send_to: String,
+    /// The last print sent to each connection, by its id.
+    pub sent: BTreeMap<String, Sent>,
     /// By name of the printer preset.
     pub last_used: BTreeMap<String, LastUsed>,
     pub recent: Vec<PathBuf>,
@@ -101,6 +103,39 @@ pub struct Prefs {
     /// Fields of other versions, which get them back.
     #[serde(flatten)]
     pub others: BTreeMap<String, Value>,
+}
+
+/// What can be skipped in a print that was sent, which printers do not tell.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Sent {
+    /// Of the file on the printer.
+    pub name: String,
+    /// Left, front, right and back edge of the plate in mm.
+    pub bed: [f32; 4],
+    pub objects: Vec<SentObject>,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SentObject {
+    /// In the G-code.
+    pub number: u32,
+    pub name: String,
+    /// Convex, on the plate, in mm.
+    pub outline: Vec<[f32; 2]>,
+}
+
+impl Sent {
+    /// Whether a printer means this file. Some leave out the extension.
+    pub fn is_of(&self, job: &str) -> bool {
+        fn stem(name: &str) -> &str {
+            let name = name.rsplit('/').next().unwrap_or(name);
+            let name = name.strip_suffix(".3mf").unwrap_or(name);
+            name.strip_suffix(".gcode").unwrap_or(name)
+        }
+        !self.name.is_empty() && stem(&self.name) == stem(job)
+    }
 }
 
 /// What [`Prefs::load`] found.
@@ -203,6 +238,7 @@ impl Default for Prefs {
             filaments: BTreeSet::new(),
             connections: Vec::new(),
             send_to: String::new(),
+            sent: BTreeMap::new(),
             last_used: BTreeMap::new(),
             recent: Vec::new(),
             text: None,

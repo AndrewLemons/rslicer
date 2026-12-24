@@ -974,3 +974,16 @@ fn overhangs_are_turned_towards_the_auxiliary_fan() {
     assert!(lean("right", "1") > 0.99);
     assert!(lean("undefine", "1") > 0.99 && lean("left", "0") > 0.99, "stays as it is");
 }
+
+#[test]
+fn spools_are_described_as_the_printer_knows_them() {
+    let mut w = workspace();
+    let offers = w.all_filaments();
+    let spool = rslicer_device::FilamentSlot { material: "PETG".into(), ..Default::default() };
+    let name = w.filament_of(&offers, &spool).unwrap();
+    assert!(name.starts_with("Generic PETG"), "{name}");
+    let filament = w.slot_filament(&name, [1, 2, 3]).unwrap();
+    assert_eq!((filament.material.as_str(), filament.color), ("PETG", [1, 2, 3, 255]));
+    assert_eq!(filament.preset_id, "GFG99");
+    assert!(filament.nozzle_range.0 >= 200 && filament.nozzle_range.1 > filament.nozzle_range.0);
+}

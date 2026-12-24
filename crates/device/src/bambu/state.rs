@@ -23,6 +23,8 @@ const HOMING: u32 = 32;
 const AXIS_CONTROL: u32 = 38;
 const BED_CONTROL: u32 = 39;
 const SKIP_OBJECTS: u32 = 49;
+/// More than any printer lets the user skip.
+const MAX_SKIPPED: usize = 1024;
 /// Commands must be signed. Not in the reference, but documented by the Home Assistant integration.
 const SIGNED_COMMANDS: u32 = 29;
 
@@ -178,7 +180,14 @@ impl State {
             self.subtask_id = id;
         }
         let job = self.status.job.get_or_insert_default();
+        if let Some(skipped) = get("s_obj").and_then(Value::as_array) {
+            let numbers = skipped.iter().filter_map(integer).filter_map(|n| u32::try_from(n).ok());
+            job.skipped = numbers.take(MAX_SKIPPED).collect();
+        }
         if let Some(name) = get("subtask_name").and_then(text).filter(|name| !name.is_empty()) {
+            if job.name != name && get("s_obj").is_none() {
+                job.skipped.clear();
+            }
             job.name = name;
         } else if let Some(file) = get("gcode_file").and_then(text)
             && (job.name.is_empty() || get("subtask_name").is_some())
@@ -509,10 +518,11 @@ mod tests {
             "nozzle_temper": 219.5, "nozzle_target_temper": 220, "bed_temper": 60.0, "bed_target_temper": 60,
             "chamber_temper": 5, "cooling_fan_speed": "15", "big_fan1_speed": "8", "big_fan2_speed": "0",
             "spd_lvl": 3, "spd_mag": 124, "wifi_signal": "-52dBm", "home_flag": 256, "print_error": 0,
-            "lights_report": [{"node": "chamber_light", "mode": "on"}], "hms": [],
+            "lights_report": [{"node": "chamber_light", "mode": "on"}], "hms": [], "s_obj": [12, 15],
         }));
         assert!(state.known);
         let status = &state.status;
+        assert_eq!(status.job.as_ref().unwrap().skipped, [12, 15]);
         assert_eq!(status.activity, Activity::Printing);
         let job = status.job.as_ref().unwrap();
         assert_eq!(
