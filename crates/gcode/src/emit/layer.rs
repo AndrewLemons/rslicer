@@ -71,8 +71,7 @@ impl Labels {
             (Some(Style::Marlin), false) => writeln!(out, "M486 S-1"),
             (Some(Style::Bambu), _) => match self.numbers.binary_search(number) {
                 Ok(i) if i < 64 && start => {
-                    use base64::Engine;
-                    let set = base64::prelude::BASE64_STANDARD.encode((1u64 << i).to_le_bytes());
+                    let set = object_set([i].into_iter());
                     writeln!(out, "; start printing object, unique label id: {number}\nM624 {set}")
                 }
                 Ok(i) if i < 64 => {
@@ -83,6 +82,14 @@ impl Labels {
             (None, _) => Ok(()),
         };
     }
+}
+
+/// Objects by their place among the numbers of all, up to 64, for `M624` of Bambu printers.
+// Orca: GCode.cpp::_encode_label_ids_to_base64
+pub fn object_set(places: impl Iterator<Item = usize>) -> String {
+    use base64::Engine;
+    let bits = places.filter(|i| *i < 64).fold(0u64, |bits, i| bits | 1 << i);
+    base64::prelude::BASE64_STANDARD.encode(bits.to_le_bytes())
 }
 
 /// Line tags as far as they are written.
