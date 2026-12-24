@@ -1,0 +1,699 @@
+//! Projects as 3MF files. Cases from test_3mf.cpp and test_precise_seam_3mf.cpp are marked as such.
+
+mod common;
+
+use std::io::Cursor;
+
+use common::*;
+use rslicer_config::{Lookup, keys};
+use rslicer_formats::FormatError;
+use rslicer_formats::threemf::{Export, Options, Package, Program, SliceInfo, SlicedPlate};
+use rslicer_geometry::Aabb;
+use rslicer_geometry::glam::{DAffine3, DMat3, DVec3};
+use rslicer_mesh::shapes;
+use rslicer_model::*;
+
+const MODEL: &str = "3D/3dmodel.model";
+const SETTINGS: &str = "Metadata/model_settings.config";
+
+#[test]
+fn a_project_with_everything_survives() {
+    let document = rich();
+    let data = write(&document);
+    let project = read(data);
+    assert_eq!(project.program, Program::Orca("2.5.4".into()));
+    assert!(project.report.is_clean(), "{:?}", project.report);
+    assert_same(&document, &project.document);
+}
+
+#[test]
+fn parts_with_the_same_mesh_still_share_it() {
+    let project = read(write(&rich()));
+    let parts = &project.document.objects[0].parts;
+    assert!(parts.iter().skip(1).all(|part| part.mesh.is_same(&parts[1].mesh)));
+    assert!(project.document.objects[2].parts[1].mesh.is_same(&parts[1].mesh));
+}
+
+#[test]
+fn files_are_the_same_every_time() {
+    let data = write(&rich());
+    assert!(data == write(&rich()));
+    // Copies have other numbers when they are read, but only once.
+    let data = write(&read(data).document);
+    assert!(data == write(&read(data.clone()).document));
+}
+
+// test_3mf.cpp: Mirrored instance transforms survive 3mf round trips
+#[test]
+fn mirrored_copies_stay_mirrored() {
+    let mirrored = DAffine3::from_mat3_translation(
+        DMat3::from_cols_array(&[
+            4.4408921e-16,
+            0.819152044,
+            0.573576436,
+            1.0,
+            -4.4408921e-16,
+            -1.11022302e-16,
+            -5.55111512e-17,
+            -0.573576436,
+            0.819152044,
+        ])
+        .transpose(),
+        DVec3::new(100.41477, 169.930939, 63.392571),
+    );
+    let mut document = Document::default();
+    add(&mut document, "Cone", [Part::new("Cone", shapes::cone(5.0, 9.0, 30))], &[[0.0; 2]]);
+    let copy = document.objects[0].instances[0].id;
+    document.instance_mut(copy).unwrap().transform = mirrored;
+    let read = read(write(&document)).document;
+    assert_eq!(read.objects[0].instances[0].transform, mirrored);
+    assert_eq!(read.objects[0].parts[0].mesh.vertices(), document.objects[0].parts[0].mesh.vertices());
+}
+
+// test_3mf.cpp: Volumetric per-extruder exclusions survive a 3MF round-trip
+#[test]
+fn excluded_volumes_survive() {
+    let mut document = painted_cube();
+    document.setup.edit().project = settings(&[
+        ("bed_exclude_volume_mode", "per_extruder"),
+        ("bed_exclude_area", "0x0,10x0,10x10,0x10"),
+        ("bed_exclude_volumes", "0..10;1x1,2x1,2x2,1x2"),
+        (
+            "extruder_bed_exclude_volumes",
+            "\"0..25;5x5,15x5,15x15,5x15\";\"30..80;40x40,55x40,55x55,40x55|0..5;70x10,80x10,80x20,70x20\"",
+        ),
+        ("filament_colour", "#FF0000;#00FF00;#0000FF"),
+    ]);
+    assert_eq!(read(write(&document)).document.setup.project, document.setup.project);
+}
+
+fn sliced<'a>(document: &Document) -> SlicedPlate<'a> {
+    let copy = &document.objects[0].instances[0];
+    let info = SliceInfo {
+        plate: 1,
+        printer_model: "Some printer".into(),
+        nozzle_diameters: vec![0.4],
+        seconds: 4000,
+        grams: 12.5,
+        first_layer_seconds: 60.5,
+        has_labels: true,
+        filament_maps: vec![1, 2, 1],
+        objects: vec![rslicer_formats::threemf::SlicedObject {
+            id: copy.id,
+            name: "Cube & more".into(),
+            is_skipped: false,
+        }],
+        filaments: vec![rslicer_formats::threemf::UsedFilament {
+            slot: 1,
+            code: "GFL99".into(),
+            kind: "PLA".into(),
+            color: "#00FF00".into(),
+            meters: 4.25,
+            grams: 12.5,
+            nozzles: vec![0],
+            nozzle_diameter: 0.5,
+            nozzle_volume: "Standard".into(),
+            is_for_objects: true,
+            is_for_supports: false,
+        }],
+        nozzles: vec![
+            rslicer_formats::threemf::UsedNozzle {
+                id: 0,
+                extruder: 1,
+                diameter: "0.5".into(),
+                volume: "Standard".into(),
+            },
+            rslicer_formats::threemf::UsedNozzle {
+                id: 1,
+                extruder: 2,
+                diameter: "0.4".into(),
+                volume: "High Flow".into(),
+            },
+        ],
+        ..SliceInfo::default()
+    };
+    SlicedPlate {
+        info,
+        gcode: Box::new(Cursor::new("G1 X10 Y10 E1\n".repeat(200_000).into_bytes())),
+        layout: Some("{\"version\": 1}".into()),
+    }
+}
+
+// test_3mf.cpp: Nozzle-group metadata .3mf round-trip, Non-standard nozzle diameter survives .3mf save
+#[test]
+fn sliced_plates_survive() {
+    use std::io::Read;
+
+    let document = painted_cube();
+    for is_only_gcode in [false, true] {
+        let mut export = Export::new(&document, Some(&document.setup.project));
+        export.sliced.push(sliced(&document));
+        export.is_only_gcode = is_only_gcode;
+        let data = export.write(Cursor::new(Vec::new())).unwrap().into_inner();
+        let package = Package::new(data.clone(), "Test").unwrap();
+        let project = package.project(Options::default()).unwrap();
+        assert_eq!(project.document.objects.len(), !is_only_gcode as usize);
+        assert_eq!(package.sliced().unwrap(), project.sliced);
+        let [info] = project.sliced.as_slice() else { panic!("{:?}", project.sliced) };
+        assert_eq!(*info, sliced(&document).info);
+        let mut gcode = String::new();
+        package.gcode(1).unwrap().read_to_string(&mut gcode).unwrap();
+        assert_eq!(gcode, "G1 X10 Y10 E1\n".repeat(200_000));
+        assert!(package.gcode(2).is_none());
+        let sum = entry(&data, "Metadata/plate_1.gcode.md5");
+        assert!(sum.len() == 32 && sum.chars().all(|c| matches!(c, '0'..='9' | 'A'..='F')), "{sum}");
+        if !is_only_gcode {
+            let copy = project.document.objects[0].instances[0].id;
+            assert_eq!(project.numbers, [(document.objects[0].instances[0].id.0, copy)]);
+        }
+    }
+}
+
+// test_3mf.cpp: A project with a plate id below 1 fails to load
+#[test]
+fn plates_without_a_valid_number_are_an_error() {
+    let data = write(&painted_cube());
+    for id in ["0", "-1", "x", "99999999999"] {
+        let to = format!("key=\"plater_id\" value=\"{id}\"");
+        let data = edit(&data, SETTINGS, |text| text.replace("key=\"plater_id\" value=\"1\"", &to));
+        assert!(matches!(open(data), Err(FormatError::Damaged { .. })), "{id}");
+    }
+}
+
+fn open(data: Vec<u8>) -> Result<rslicer_formats::threemf::Project, FormatError> {
+    Package::new(data, "Test")?.project(Options::default())
+}
+
+// test_3mf.cpp: A project whose components reference themselves fails to load
+#[test]
+fn objects_that_contain_themselves_are_an_error() {
+    let data = write(&painted_cube());
+    for count in [1, 1000] {
+        let data = edit(&data, MODEL, |text| {
+            let start = text.find("<components>").unwrap() + 12;
+            let end = text.find("</components>").unwrap();
+            let own = "<component objectid=\"2\"/>".repeat(count);
+            format!("{}{own}{}", &text[..start], &text[end..])
+        });
+        assert!(matches!(open(data), Err(FormatError::Damaged { .. })), "{count}");
+    }
+}
+
+// test_3mf.cpp: An object loads up to the component reference budget and fails past it
+#[test]
+fn references_to_objects_that_do_not_exist_are_ignored_but_not_without_end() {
+    let data = write(&painted_cube());
+    for (count, loads) in [(99_999, true), (100_000, false)] {
+        let dangling = "<component objectid=\"999999\"/>".repeat(count) + "</components>";
+        let data = edit(&data, MODEL, |text| text.replace("</components>", &dangling));
+        let project = open(data);
+        assert_eq!(project.is_ok(), loads, "{count}");
+        assert!(project.is_ok_and(|p| p.document.objects[0].parts.len() == 1) == loads);
+    }
+}
+
+/// A box from (10, 0, 0) to (12, 4, 1) that four components use, as in shared_mesh_components.3mf.
+fn shared_box() -> Vec<u8> {
+    let vertices: String = [10, 12]
+        .iter()
+        .flat_map(|x| [0, 4].map(|y| [0, 1].map(|z| format!("<vertex x=\"{x}\" y=\"{y}\" z=\"{z}\"/>"))))
+        .flatten()
+        .collect();
+    let corners = [
+        [0, 1, 3],
+        [0, 3, 2],
+        [4, 6, 7],
+        [4, 7, 5],
+        [0, 4, 5],
+        [0, 5, 1],
+        [2, 3, 7],
+        [2, 7, 6],
+        [0, 2, 6],
+        [0, 6, 4],
+        [1, 5, 7],
+        [1, 7, 3],
+    ];
+    let triangles: String =
+        corners.iter().map(|[a, b, c]| format!("<triangle v1=\"{a}\" v2=\"{b}\" v3=\"{c}\"/>")).collect();
+    let places = [
+        "1 0 0 0 0 1 0 -1 0 0 0 0",
+        "1 0 0 0 0 1 0 -1 0 20 0 0",
+        "2 0 0 0 1 0 0 0 1 40 0 0",
+        "1 0 0 0 1 0 0 0 1 80 0 0",
+    ];
+    let components = places.map(|t| format!("<component objectid=\"1\" transform=\"{t}\"/>")).concat();
+    zip(&[(
+        MODEL,
+        format!(
+            "<model unit=\"millimeter\"><resources><object id=\"1\"><mesh><vertices>{vertices}</vertices><triangles>\
+             {triangles}</triangles></mesh></object><object id=\"2\"><components>{components}</components></object>\
+             </resources><build><item objectid=\"2\"/></build></model>"
+        ),
+    )])
+}
+
+// test_3mf.cpp: Components that share an off-center mesh keep their placement
+#[test]
+fn components_that_share_a_mesh_keep_their_place() {
+    let project = read(shared_box());
+    assert_eq!(project.document.objects.len(), 1);
+    let object = &project.document.objects[0];
+    let boxes: Vec<Aabb<DVec3>> =
+        object.parts.iter().map(|part| part.mesh.bounds_transformed(&part.transform)).collect();
+    let expected = [
+        ([10.0, -1.0, 0.0], [12.0, 0.0, 4.0]),
+        ([30.0, -1.0, 0.0], [32.0, 0.0, 4.0]),
+        ([60.0, 0.0, 0.0], [64.0, 4.0, 1.0]),
+        ([90.0, 0.0, 0.0], [92.0, 4.0, 1.0]),
+    ];
+    assert_eq!(boxes.len(), 4);
+    let shift = boxes[0].min - DVec3::from(expected[0].0);
+    for (part, (bounds, (min, max))) in object.parts.iter().zip(boxes.iter().zip(expected)) {
+        assert!(part.mesh.is_same(&object.parts[0].mesh));
+        assert!(bounds.min.abs_diff_eq(shift + DVec3::from(min), 1e-6), "{bounds:?}");
+        assert!(bounds.max.abs_diff_eq(shift + DVec3::from(max), 1e-6), "{bounds:?}");
+    }
+}
+
+// test_3mf.cpp: A project in the 2.4.x layout keeps auto drop off from its build item
+#[test]
+fn older_projects_say_with_the_copy_that_an_object_floats() {
+    let mut document = painted_cube();
+    document.objects.at_mut(0).floats = true;
+    let data = write(&document);
+    let data = edit(&data, SETTINGS, |text| text.replace(" auto_drop=\"0\"", ""));
+    assert!(!read(data.clone()).document.objects[0].floats);
+    let data =
+        edit(&data, MODEL, |text| text.replace("printable=\"1\"/>", "printable=\"1\" auto_drop=\"0\"/>"));
+    assert!(read(data).document.objects[0].floats);
+}
+
+// test_3mf.cpp: A project with malformed paint data loads without the damaged facet
+#[test]
+fn damaged_paint_of_a_triangle_is_left_out() {
+    let data = write(&painted_cube());
+    let name = "3D/Objects/object_1.model";
+    let data =
+        edit(&data, name, |text| text.replace("paint_color=\"8\"", "paint_color=\"FFFFFFFFFFFFFFFF3\""));
+    let project = read(data);
+    assert_eq!(*project.document.objects[0].parts[0].paint.color, paint(&[(5, 3)]));
+}
+
+// test_3mf.cpp: Volumes sharing a mesh keep their own texture displacement paint
+#[test]
+fn parts_with_a_common_mesh_keep_their_own_paint() {
+    let mut document = Document::default();
+    let mesh = SharedMesh::from(cube(10.0));
+    let textured = |triangle| {
+        let mut part = Part::new("Part", mesh.clone());
+        part.texture =
+            Some(TextureDisplacement { masks: vec![paint(&[(triangle, 1)])], ..Default::default() }.into());
+        part
+    };
+    add(&mut document, "A", [textured(3)], &[[20.0; 2]]);
+    add(&mut document, "B", [textured(7)], &[[50.0; 2]]);
+    let read = read(write(&document)).document;
+    for (object, triangle) in read.objects.iter().zip([3, 7]) {
+        assert_eq!(object.parts[0].texture.as_ref().unwrap().masks, [paint(&[(triangle, 1)])]);
+    }
+}
+
+// test_3mf.cpp: A texture displacement layer never loads its image from outside the project
+#[test]
+fn images_come_only_from_the_package() {
+    let file = std::env::temp_dir().join("rslicer-not-in-the-project.png");
+    std::fs::write(&file, "not part of the project").unwrap();
+    let mut document = Document::default();
+    let mut part = Part::new("Part", cube(10.0));
+    let path = serde_json::json!({ "layers": [{ "slot": 0, "path": file, "path_in_3mf": file }] });
+    part.texture = Some(TextureDisplacement { settings: path.to_string(), ..Default::default() }.into());
+    part.emboss = Some(
+        Emboss {
+            shape: EmbossShape {
+                file: Some(SvgFile {
+                    path: file.to_string_lossy().into(),
+                    entry: file.to_string_lossy().into(),
+                    data: None,
+                }),
+                ..Default::default()
+            },
+            text: None,
+        }
+        .into(),
+    );
+    add(&mut document, "A", [part], &[[20.0; 2]]);
+    let read = read(write(&document)).document;
+    std::fs::remove_file(&file).unwrap();
+    let part = &read.objects[0].parts[0];
+    assert!(part.texture.as_ref().unwrap().images.is_empty());
+    assert!(part.emboss.as_ref().unwrap().shape.file.as_ref().unwrap().data.is_none());
+}
+
+// test_3mf.cpp: A project with a malformed texture displacement value still loads
+#[test]
+fn damaged_texture_settings_are_dropped_but_not_the_paint() {
+    let document = rich();
+    let data = write(&document);
+    let files = unzip(&data);
+    let (name, _) =
+        files.iter().find(|(n, _)| n.contains("texture_displacement") && n.ends_with(".json")).unwrap();
+    for (from, to) in [("\"slot\":1", "\"slot\":8"), ("[{", "[null,{"), ("{\"layers\"", "{{")] {
+        let read = read(edit(&data, name, |text| text.replace(from, to))).document;
+        let texture = read.objects[1].parts[2].texture.as_ref().unwrap_or_else(|| panic!("{to}"));
+        assert!(texture.settings.is_empty() && texture.images.is_empty());
+        assert_eq!(texture.masks, document.objects[1].parts[2].texture.as_ref().unwrap().masks);
+    }
+}
+
+// test_3mf.cpp: a project saved under the pre-rename recipe name still loads
+#[test]
+fn the_old_name_of_the_cad_recipe_is_replaced() {
+    let data = write(&rich());
+    let mut files = unzip(&data);
+    let recipe = files.iter_mut().find(|(name, _)| name == "Metadata/orca_cad.bin").unwrap();
+    recipe.0 = "Metadata/SnapOrca_cad.bin".into();
+    let recipe = recipe.1.clone();
+    let files = unzip(&write(&read(zip(&files)).document));
+    assert!(files.iter().any(|(name, data)| name == "Metadata/orca_cad.bin" && *data == recipe));
+    assert!(!files.iter().any(|(name, _)| name.contains("SnapOrca")));
+}
+
+// test_3mf.cpp: H2C multi-nozzle .3mf round-trip
+#[test]
+fn unknown_kinds_of_nozzles_count_as_standard() {
+    let mut document = painted_cube();
+    document.plates.at_mut(0).settings = settings(&[
+        ("filament_map_mode", "Manual"),
+        ("filament_map", "1,2,1"),
+        ("filament_volume_map", "0,2,1,3"),
+    ]);
+    let read = read(write(&document)).document;
+    assert_eq!(read.plates[0].settings.get(keys::FILAMENT_MAP), Some(vec![1, 2, 1].into()));
+    assert_eq!(read.plates[0].settings.get(keys::FILAMENT_VOLUME_MAP), Some(vec![0, 0, 1, 0].into()));
+}
+
+// test_3mf.cpp: BBS 3MF round-trips distinct IMEX state across multiple plates, and does not emit it in primary mode
+#[test]
+fn plates_keep_how_several_heads_print_on_them() {
+    let mut document = painted_cube();
+    document.add_plate();
+    document.add_plate();
+    let states = [("copy_mode", "1:2"), ("a<b>&\"'c", "2:4,3:5"), ("primary", "")];
+    for (index, (mode, heads)) in states.into_iter().enumerate() {
+        let mut settings = settings(&[("skirt_start_angle", "12.5")]);
+        settings.set(keys::IMEX_PARALLEL_MODE, mode.into());
+        settings.set(keys::IMEX_HEAD_FILAMENT_MAP, heads.into());
+        document.plates.at_mut(index).settings = settings;
+    }
+    let read = read(write(&document)).document;
+    for (plate, (mode, heads)) in read.plates.iter().zip(states) {
+        let is_single = mode == "primary";
+        let expected = |text: &str| (!is_single).then(|| text.into());
+        assert_eq!(plate.settings.get(keys::IMEX_PARALLEL_MODE), expected(mode));
+        assert_eq!(plate.settings.get(keys::IMEX_HEAD_FILAMENT_MAP), expected(heads));
+        assert_eq!(plate.settings.get(keys::SKIRT_START_ANGLE), Some(12.5));
+    }
+}
+
+// test_3mf.cpp: Mixed-color filament setup and painting round-trip through a .3mf
+#[test]
+fn mixed_filaments_survive() {
+    let mut document = painted_cube();
+    document.setup.edit().project = settings(&[
+        ("filament_colour", "#FF0000;#00FF00;#0000FF;#FFFFFF;#808080"),
+        ("filament_is_mixed", "0,0,0,0,1"),
+        ("filament_mixed_components", ";;;;\"3,2\""),
+        ("filament_mixed_sublayer_ratios", ";;;;\"0.4200,0.5800\""),
+    ]);
+    document.objects.at_mut(0).parts.at_mut(0).paint.color = paint(&[(0, 2), (1, 5)]).into();
+    let read = read(write(&document)).document;
+    assert_eq!(read.setup.project, document.setup.project);
+    assert_eq!(read.setup.filaments.len(), 5);
+    assert_eq!(read.objects[0].parts[0].paint, document.objects[0].parts[0].paint);
+}
+
+// test_3mf.cpp: Published 3MF round-trips the published flag and published_keys metadata
+#[test]
+fn metadata_of_published_projects_survives() {
+    let mut document = painted_cube();
+    let info = document.info.edit();
+    info.set("orca_published", "1");
+    info.set("orca_published_keys", "[\"layer_height\",\"wall_thickness\"]");
+    assert_eq!(read(write(&document)).document.info, document.info);
+}
+
+// test_precise_seam_3mf.cpp: All Precise Seam types and dormant settings survive a 3MF round trip
+#[test]
+fn seam_modifiers_look_like_plain_modifiers_to_others() {
+    let notes = "quoted \"value\" & <tag>\tcolumn\nnext line &amp; path\\file";
+    let mut document = painted_cube();
+    let object = document.objects.at_mut(0);
+    let mut part = Part::new("Helper", cube(2.0)).with_kind(PartKind::Seam(SeamModifier::Right));
+    part.settings = settings(&[("extruder", "2"), ("sparse_infill_density", "95%")]);
+    part.settings.set(keys::NOTES, notes.into());
+    object.parts.push(part);
+    let data = write(&document);
+    let text = entry(&data, SETTINGS);
+    let block = text.split("<part ").nth(2).unwrap();
+    assert!(block.contains("subtype=\"modifier_part\""));
+    assert!(block.contains("key=\"precise_seam_type\" value=\"precise_seam_right\""));
+    for key in ["extruder", "sparse_infill_density", "notes"] {
+        assert!(!block.contains(&format!("key=\"{key}\"")), "{block}");
+        assert!(block.contains(&format!("key=\"precise_seam_config:{key}\"")), "{block}");
+    }
+    assert_same(&read(data.clone()).document, &{
+        let mut document = document.clone();
+        document.repair();
+        read(write(&document)).document
+    });
+    let read_part = read(data.clone()).document.objects[0].parts[1].clone();
+    assert_eq!(read_part.kind, PartKind::Seam(SeamModifier::Right));
+    assert_eq!(read_part.settings, document.objects[0].parts[1].settings);
+
+    // Only modifiers can become seam modifiers, and only of kinds that exist.
+    let unknown = edit(&data, SETTINGS, |text| {
+        text.replace("value=\"precise_seam_right\"", "value=\"precise_seam_up\"")
+    });
+    assert_eq!(read(unknown).document.objects[0].parts[1].kind, PartKind::Modifier);
+    let solid = edit(&data, SETTINGS, |text| text.replace("modifier_part", "negative_part"));
+    assert_eq!(read(solid).document.objects[0].parts[1].kind, PartKind::Negative);
+}
+
+#[test]
+fn projects_of_prusaslicer_open() {
+    let mesh = |x: f64, first: u32| {
+        let cube = shapes::cuboid(10.0, 10.0, 10.0).translated(DVec3::new(x, 0.0, 5.0)).unwrap();
+        let vertices: String = cube
+            .vertices()
+            .iter()
+            .map(|v| format!("<vertex x=\"{}\" y=\"{}\" z=\"{}\"/>\n", v.x, v.y, v.z))
+            .collect();
+        let triangles: String = cube
+            .triangles()
+            .iter()
+            .map(|t| t.map(|i| i + first))
+            .map(|[a, b, c]| format!("<triangle v1=\"{a}\" v2=\"{b}\" v3=\"{c}\"/>\n"))
+            .collect();
+        (vertices, triangles)
+    };
+    let (a, b) = (mesh(0.0, 0), mesh(20.0, 8));
+    let painted = b.1.replacen("/>", " slic3rpe:custom_supports=\"4\" slic3rpe:mmu_segmentation=\"8\"/>", 1);
+    let model = format!(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<model unit=\"millimeter\" xml:lang=\"en-US\" \
+         xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\" \
+         xmlns:slic3rpe=\"http://schemas.slic3r.org/3mf/2017/06\">\n\
+         <metadata name=\"slic3rpe:Version3mf\">1</metadata>\n\
+         <metadata name=\"Application\">PrusaSlicer-2.9.0</metadata>\n<resources>\n\
+         <object id=\"1\" type=\"model\"><mesh><vertices>{}{}</vertices><triangles>{}{painted}</triangles></mesh>\
+         </object></resources><build><item objectid=\"1\" transform=\"1 0 0 0 1 0 0 0 1 100 90 0\" printable=\"0\"/>\
+         </build></model>",
+        a.0, b.0, a.1
+    );
+    let config = "<config><object id=\"1\" instances_count=\"1\"><metadata type=\"object\" key=\"name\" value=\"Two\"/>\
+        <metadata type=\"object\" key=\"layer_height\" value=\"0.15\"/>\
+        <volume firstid=\"0\" lastid=\"11\"><metadata type=\"volume\" key=\"name\" value=\"First\"/>\
+        <metadata type=\"volume\" key=\"volume_type\" value=\"ModelPart\"/>\
+        <metadata type=\"volume\" key=\"source_in_inches\" value=\"1\"/></volume>\
+        <volume firstid=\"12\" lastid=\"23\"><metadata type=\"volume\" key=\"name\" value=\"Second\"/>\
+        <metadata type=\"volume\" key=\"volume_type\" value=\"ParameterModifier\"/>\
+        <metadata type=\"volume\" key=\"extruder\" value=\"2\"/></volume></object></config>";
+    let files = [
+        (MODEL, model.as_str()),
+        ("Metadata/Slic3r_PE_model.config", config),
+        ("Metadata/Slic3r_PE.config", "; layer_height = 0.2\n"),
+        ("Metadata/Slic3r_PE_layer_heights_profile.txt", "object_id=1|0;0.2;5;0.1;10;0.2"),
+    ];
+    let project = read(zip(&files));
+    assert_eq!(project.program, Program::Prusa("2.9.0".into()));
+    assert_eq!(project.document.objects.len(), 1);
+    let object = &project.document.objects[0];
+    assert_eq!(object.name, "Two");
+    assert_eq!(object.settings.get(keys::LAYER_HEIGHT), Some(0.15));
+    assert_eq!(object.layer_heights.len(), 3);
+    assert!(!object.instances[0].printable);
+    assert_eq!(object.parts.len(), 2);
+    let (first, second) = (&object.parts[0], &object.parts[1]);
+    assert_eq!((first.name.as_str(), first.kind, first.origin.unit), ("First", PartKind::Solid, Unit::Inch));
+    assert_eq!(
+        (second.name.as_str(), second.kind, second.filament()),
+        ("Second", PartKind::Modifier, Some(1))
+    );
+    assert_eq!((first.mesh.triangles().len(), second.mesh.triangles().len()), (12, 12));
+    assert!(first.paint.is_empty());
+    assert_eq!(*second.paint.supports, paint(&[(0, 1)]));
+    assert_eq!(*second.paint.color, paint(&[(0, 2)]));
+
+    // A part that claims triangles that are not there.
+    let config = config.replace("lastid=\"23\"", "lastid=\"24\"");
+    let files = files.map(|(name, data)| (name, if name.ends_with("model.config") { &config } else { data }));
+    assert!(matches!(open(zip(&files)), Err(FormatError::Damaged { .. })));
+}
+
+#[test]
+fn models_of_other_programs_stand_on_the_plate_in_their_colors() {
+    let data = edit(&shared_box(), MODEL, |text| {
+        text.replace("unit=\"millimeter\"", "unit=\"centimeter\"")
+            .replace(
+                "<resources>",
+                "<resources><basematerials id=\"9\"><base name=\"Red\" displaycolor=\"#FF0000FF\"/><base name=\"B\" \
+                 displaycolor=\"#0000FF\"/></basematerials>",
+            )
+            .replace("<object id=\"1\"", "<object id=\"1\" pid=\"9\" pindex=\"0\" name=\"Box\"")
+            .replacen("v3=\"3\"/>", "v3=\"3\" pid=\"9\" p1=\"1\"/>", 1)
+    });
+    let project = read(data);
+    assert_eq!(project.program, Program::Other);
+    assert_eq!(project.colors, [Color::rgb(255, 0, 0), Color::rgb(0, 0, 255)]);
+    let object = &project.document.objects[0];
+    let bounds = object.bounds(&object.instances[0].transform);
+    assert!(bounds.min.z.abs() < 1e-6 && (bounds.size().x - 820.0).abs() < 1e-3, "{bounds:?}");
+    assert_eq!(object.parts[0].name, "Box");
+    assert_eq!(object.parts[0].filament(), Some(0));
+    assert_eq!(*object.parts[0].paint.color, paint(&[(0, 2)]));
+}
+
+#[test]
+fn damaged_files_are_errors() {
+    let good = write(&painted_cube());
+    assert!(matches!(open(Vec::new()), Err(FormatError::Zip(_) | FormatError::Damaged { .. })));
+    assert!(matches!(
+        open(good[..good.len() / 2].to_vec()),
+        Err(FormatError::Zip(_) | FormatError::Damaged { .. })
+    ));
+    assert!(matches!(open(zip(&[("readme.txt", "")])), Err(FormatError::Damaged { .. })));
+    let edits = [
+        ("v3=\"3\"", "v3=\"300\""),
+        ("</mesh>", ""),
+        ("<?xml version=\"1.0\" encoding=\"UTF-8\"?>", "<!DOCTYPE a [<!ENTITY b \"c\">]>"),
+    ];
+    for (from, to) in edits {
+        let data = edit(&good, "3D/Objects/object_1.model", |text| text.replace(from, to));
+        assert!(open(data).is_err(), "{to}");
+    }
+    let data = edit(&good, MODEL, |text| text.replace("object_1.model", "object_2.model"));
+    assert!(open(data).is_err());
+    let data = edit(&good, MODEL, |text| text.replace("<item objectid=\"2\"", "<item objectid=\"7\""));
+    assert!(open(data).is_err());
+}
+
+#[test]
+fn saving_can_be_cancelled_and_leaves_the_old_file() {
+    let path = std::env::temp_dir().join(format!("rslicer-cancelled-{}.3mf", std::process::id()));
+    std::fs::write(&path, "old").unwrap();
+    let document = painted_cube();
+    let mut export = Export::new(&document, None);
+    export.monitor.cancelled = Some(&|| true);
+    assert!(matches!(export.save(&path), Err(FormatError::Cancelled)));
+    assert_eq!(std::fs::read(&path).unwrap(), b"old");
+    Export::new(&document, None).save(&path).unwrap();
+    assert_eq!(Package::open(&path).unwrap().project(Options::default()).unwrap().document.objects.len(), 1);
+    std::fs::remove_file(&path).unwrap();
+}
+
+/// Files of the reference: `cargo nextest run -p rslicer-formats --run-ignored all reference`.
+#[test]
+#[ignore = "needs .reference"]
+fn projects_of_the_reference_survive() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.reference/orca-v2.5.4");
+    let mut open = vec![root.join("resources"), root.join("tests/data")];
+    let mut count = 0;
+    while let Some(folder) = open.pop() {
+        for entry in std::fs::read_dir(folder).unwrap().map(|entry| entry.unwrap().path()) {
+            if entry.is_dir() {
+                open.push(entry);
+            } else if entry.extension().is_some_and(|e| e.eq_ignore_ascii_case("3mf")) {
+                let mut document =
+                    Package::open(&entry).unwrap().project(Options::default()).unwrap().document;
+                let private = ["CreationDate", "ModificationDate", "DesignerUserId"];
+                document.info.edit().metadata.retain(|(name, _)| !private.contains(&name.as_str()));
+                println!("{}", entry.display());
+                assert_same(&document, &read(write(&document)).document);
+                count += 1;
+            }
+        }
+    }
+    assert!(count > 10);
+}
+
+/// The program itself reads and writes a project with everything in it, and nothing gets lost on the way.
+#[test]
+#[ignore = "needs .reference"]
+fn the_reference_understands_projects() {
+    let root =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.reference").canonicalize().unwrap();
+    let folder = std::env::temp_dir().join(format!("rslicer-official-{}", std::process::id()));
+    std::fs::create_dir_all(folder.join("data")).unwrap();
+    let ours = rich();
+    std::fs::write(folder.join("ours.3mf"), write(&ours)).unwrap();
+    let mut app = std::process::Command::new(root.join("app-2.5.4/OrcaSlicer.app/Contents/MacOS/OrcaSlicer"));
+    app.current_dir(&folder).arg("--datadir").arg(folder.join("data")).arg("--outputdir").arg(&folder);
+    let output = app.args(["--arrange", "0", "--export-3mf", "theirs.3mf", "ours.3mf"]).output().unwrap();
+    let theirs = Package::open(&folder.join("theirs.3mf"));
+    std::fs::remove_dir_all(&folder).unwrap();
+    let theirs =
+        theirs.unwrap_or_else(|e| panic!("{e}: {output:?}")).project(Options::default()).unwrap().document;
+
+    let project = |document: &Document, id| document.setup.project.text(id);
+    for id in ours.setup.project.ids() {
+        assert_eq!(project(&theirs, id), project(&ours, id), "{id}");
+    }
+    for (a, b) in ours.plates.iter().zip(&theirs.plates) {
+        assert_eq!((&a.name, a.locked, &a.custom_gcode), (&b.name, b.locked, &b.custom_gcode));
+        a.settings.ids().for_each(|id| assert_eq!(a.settings.text(id), b.settings.text(id), "{id}"));
+    }
+    assert_eq!((ours.plates.len(), ours.objects.len()), (theirs.plates.len(), theirs.objects.len()));
+    assert_eq!(ours.info.metadata, theirs.info.metadata);
+    assert_eq!(ours.info.files.len(), theirs.info.files.len());
+    assert_eq!(ours.info.presets.len(), theirs.info.presets.len());
+    for (a, b) in ours.objects.iter().zip(&theirs.objects) {
+        assert_eq!(
+            (&a.name, &a.module, a.floats, a.parts.len()),
+            (&b.name, &b.module, b.floats, b.parts.len())
+        );
+        assert_eq!((&a.settings, &a.height_ranges, &a.cut), (&b.settings, &b.height_ranges, &b.cut));
+        assert_eq!((&a.layer_heights, &a.brim_ears), (&b.layer_heights, &b.brim_ears));
+        for (i, j) in a.instances.iter().zip(&b.instances) {
+            let index =
+                |document: &Document, id: Option<PlateId>| id.and_then(|id| document.plates.index_of(id));
+            assert_eq!((index(&ours, i.plate), i.printable), (index(&theirs, j.plate), j.printable));
+            for (p, q) in a.parts.iter().zip(&b.parts) {
+                let (p, q) = (
+                    p.mesh.bounds_transformed(&(i.transform * p.transform)),
+                    q.mesh.bounds_transformed(&(j.transform * q.transform)),
+                );
+                assert!(p.min.abs_diff_eq(q.min, 1e-4) && p.max.abs_diff_eq(q.max, 1e-4), "{p:?} {q:?}");
+            }
+        }
+        for (p, q) in a.parts.iter().zip(&b.parts) {
+            assert_eq!((&p.name, p.kind, &p.settings, &p.paint), (&q.name, q.kind, &q.settings, &q.paint));
+            assert_eq!((p.origin.unit, &p.origin.file), (q.origin.unit, &q.origin.file));
+            assert_eq!(p.cut.is_some(), q.cut.is_some());
+            let text = |part: &Part| part.emboss.as_ref().map(|emboss| emboss.text.is_some());
+            let drawing = |part: &Part| part.emboss.as_ref().and_then(|emboss| emboss.shape.file.clone());
+            assert_eq!((text(p), drawing(p)), (text(q), drawing(q)));
+            let texture =
+                |part: &Part| part.texture.as_ref().map(|t| (t.masks.clone(), t.images[0].1.clone()));
+            assert_eq!(texture(p), texture(q));
+        }
+    }
+}

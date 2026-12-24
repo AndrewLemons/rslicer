@@ -1,0 +1,896 @@
+//! Putting a document together from the files of a package.
+
+use std::collections::BTreeSet;
+use std::path::Path;
+use std::sync::Arc;
+
+use rayon::prelude::*;
+use rslicer_config::{ConfigFile, DynamicConfig, LoadReport, Lookup, OptionId, keys};
+use rslicer_geometry::glam::{DAffine3, DVec2};
+use rslicer_mesh::{MAX_STATE, Monitor, Paint, State};
+use rslicer_model::{
+    Attachment, Color, Document, EmbeddedPreset, Info, Instance, InstanceId, Object, Origin, Painting, Part,
+    Plate, PlateGrid, PlateId, PresetKind, Profile, Setup, Shared, SharedMesh, TextureDisplacement,
+    Thumbnails,
+};
+use rustc_hash::FxHashMap;
+
+use super::model::{Item, ModelFile, RawMesh, transform};
+use super::settings::{TEXTURE, merge, metadata, read_object, read_part, read_plate};
+use super::slice_info::{self, SliceInfo};
+use super::{extras, model};
+use crate::archive::{Archive, Unpacker};
+use crate::error::{FormatError, Result, check};
+use crate::xml::{Element, parse};
+
+/// References to follow for one object. A small file can refer to itself a billion times over.
+const MAX_COMPONENTS: usize = 100_000;
+/// Parts of a whole project.
+const MAX_PARTS: usize = 1_000_000;
+
+/// Files that are read, or that are written anew for every project.
+const KNOWN: [&str; 14] = [
+    super::MODEL_SETTINGS,
+    super::PROJECT_SETTINGS,
+    super::SLICE_INFO,
+    super::SEQUENCES,
+    super::LAYER_HEIGHTS,
+    super::RANGES,
+    super::BRIM_EARS,
+    super::CUSTOM_GCODE,
+    super::CUTS,
+    "[Content_Types].xml",
+    PRUSA_SETTINGS,
+    PRUSA_MODEL_SETTINGS,
+    // From older versions.
+    "Metadata/print_profile.config",
+    "Metadata/Slic3r_PE_sla_support_points.txt",
+];
+
+const PRUSA_SETTINGS: &str = "Metadata/Slic3r_PE.config";
+const PRUSA_MODEL_SETTINGS: &str = "Metadata/Slic3r_PE_model.config";
+const PRUSA_LAYER_HEIGHTS: &str = "Metadata/Slic3r_PE_layer_heights_profile.txt";
+const PRUSA_RANGES: &str = "Metadata/Prusa_Slicer_layer_config_ranges.xml";
+const PRUSA_CUSTOM_GCODE: &str = "Metadata/Prusa_Slicer_custom_gcode_per_print_z.xml";
+
+const CAD: &str = "Metadata/orca_cad.bin";
+const OLD_CAD: &str = "Metadata/SnapOrca_cad.bin";
+
+/// An opened 3MF file.
+#[derive(Clone)]
+pub struct Package {
+    archive: Archive,
+    /// Name of the file without its extension.
+    name: String,
+    /// Where the main model is.
+    model: String,
+}
+
+/// What wrote a file, with its version.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub enum Program {
+    Orca(String),
+    Bambu(String),
+    Prusa(String),
+    #[default]
+    Other,
+}
+
+/// How to read a project.
+#[derive(Clone, Copy, Default)]
+pub struct Options<'a> {
+    /// Size of the bed for files that do not say. Matters only for those with several plates.
+    pub bed: Option<DVec2>,
+    pub monitor: Monitor<'a>,
+}
+
+/// The contents of a 3MF file.
+#[derive(Clone, Debug, Default)]
+pub struct Project {
+    /// All settings are in `setup.project`; see the [module](super::threemf) documentation.
+    pub document: Document,
+    pub program: Program,
+    /// What could not be taken over from the settings.
+    pub report: LoadReport,
+    /// For models of other programs: the colours that the filament numbers of parts and painting stand for.
+    pub colors: Vec<Color>,
+    /// The plates that the file has G-code of.
+    pub sliced: Vec<SliceInfo>,
+    /// The numbers of the copies in the G-code, and which copies these are now.
+    pub numbers: Vec<(u32, InstanceId)>,
+}
+
+impl Program {
+    /// Whether the file is a project with plates, instead of just a model.
+    pub fn has_plates(&self) -> bool {
+        matches!(self, Self::Orca(_) | Self::Bambu(_))
+    }
+
+    fn of(metadata: &[(String, String)]) -> Self {
+        let get = |name: &str| metadata.iter().find(|(key, _)| key == name).map(|(_, value)| value.trim());
+        if let Some(version) = get("OrcaSlicer") {
+            return Self::Orca(version.to_owned());
+        }
+        let program = get("Application").unwrap_or_default();
+        let Some((name, version)) = program.split_once('-') else { return Self::Other };
+        match name {
+            "OrcaSlicer" => Self::Orca(version.to_owned()),
+            "BambuStudio" => Self::Bambu(version.to_owned()),
+            "PrusaSlicer" | "Slic3rPE" | "SuperSlicer" => Self::Prusa(version.to_owned()),
+            _ => Self::Other,
+        }
+    }
+}
+
+impl Package {
+    pub fn open(path: &Path) -> Result<Self> {
+        let name = path.file_stem().unwrap_or_default().to_string_lossy();
+        // Sliced projects have two extensions.
+        Self::new(std::fs::read(path)?, name.strip_suffix(".gcode").unwrap_or(&name))
+    }
+
+    /// Takes the contents of a file, and its name for objects without one.
+    pub fn new(data: Vec<u8>, name: &str) -> Result<Self> {
+        let archive = Archive::new(data)?;
+        let related = match archive.read("_rels/.rels")? {
+            Some(data) => {
+                let root = parse(&data).map_err(|e| e.at("_rels/.rels"))?;
+                let main = root.children.iter().find(|r| r.attribute("Type") == Some(super::MODEL_RELATION));
+                main.and_then(|r| r.attribute("Target")).map(str::to_owned)
+            }
+            None => None,
+        };
+        let model =
+            related.as_deref().into_iter().chain([super::MODEL]).find_map(|path| archive.name_of(path));
+        let model = model.or_else(|| archive.names().find(|name| name.ends_with(".model")));
+        let model = model.ok_or_else(|| FormatError::damaged("3MF", "there is no model in it"))?.to_owned();
+        Ok(Self { archive, name: name.to_owned(), model })
+    }
+
+    /// The G-code of a plate, counted from one.
+    pub fn gcode(&self, plate: usize) -> Option<Unpacker> {
+        self.archive.stream(&format!("Metadata/plate_{plate}.gcode"))
+    }
+
+    /// What is known about the G-code in the file.
+    pub fn sliced(&self) -> Result<Vec<SliceInfo>> {
+        let Some(data) = self.archive.read(super::SLICE_INFO)? else { return Ok(Vec::new()) };
+        let mut plates = slice_info::read(&data).map_err(|e| e.at(super::SLICE_INFO))?;
+        if let Some(data) = self.archive.read(super::SEQUENCES)? {
+            slice_info::read_sequences(&data, &mut plates);
+        }
+        Ok(plates)
+    }
+
+    /// Reads everything but the G-code.
+    pub fn project(&self, options: Options) -> Result<Project> {
+        Reader::new(self, options)?.read()
+    }
+
+    fn tree(&self, name: &str) -> Result<Option<Element>> {
+        let Some(data) = self.archive.read(name)? else { return Ok(None) };
+        parse(&data).map(Some).map_err(|e| e.at(name))
+    }
+}
+
+/// A file with an object in it, and the number of the object.
+type Key = (usize, u32);
+
+/// A mesh that parts can share.
+struct Geometry {
+    mesh: SharedMesh,
+    paint: Painting,
+    masks: Vec<Paint>,
+    colors: Vec<(u32, Option<u32>, u32)>,
+}
+
+struct Reader<'a> {
+    package: &'a Package,
+    options: Options<'a>,
+    /// The main model comes first.
+    files: Vec<ModelFile>,
+    names: Vec<String>,
+    geometry: FxHashMap<Key, Geometry>,
+    program: Program,
+    /// `model_settings.config` by the number of the object.
+    objects: FxHashMap<u32, Element>,
+    plates: Vec<Element>,
+    assembly: Vec<Element>,
+    report: LoadReport,
+    colors: Vec<Color>,
+    parts: usize,
+}
+
+impl<'a> Reader<'a> {
+    fn new(package: &'a Package, options: Options<'a>) -> Result<Self> {
+        let mut this = Self {
+            package,
+            options,
+            files: Vec::new(),
+            names: Vec::new(),
+            geometry: FxHashMap::default(),
+            program: Program::Other,
+            objects: FxHashMap::default(),
+            plates: Vec::new(),
+            assembly: Vec::new(),
+            report: LoadReport::default(),
+            colors: Vec::new(),
+            parts: 0,
+        };
+        this.read_models()?;
+        let is_prusa = matches!(this.program, Program::Prusa(_));
+        let settings = if is_prusa { PRUSA_MODEL_SETTINGS } else { super::MODEL_SETTINGS };
+        for element in package.tree(settings)?.map(|root| root.children).unwrap_or_default() {
+            match element.name.as_str() {
+                "object" => {
+                    if let Some(id) = element.number("id") {
+                        this.objects.insert(id, element);
+                    }
+                }
+                "plate" => this.plates.push(element),
+                "assemble" => this.assembly = element.children,
+                _ => {}
+            }
+        }
+        Ok(this)
+    }
+
+    /// Reads the main model and all that it refers to.
+    fn read_models(&mut self) -> Result<()> {
+        let archive = &self.package.archive;
+        let mut wanted = vec![self.package.model.clone()];
+        while !wanted.is_empty() {
+            let files = wanted.par_iter().map(|name| {
+                check(self.options.monitor)?;
+                let Some(source) = archive.open(name) else {
+                    return Err(FormatError::damaged(name, "it is not in the archive"));
+                };
+                model::read(source, self.options.monitor).map_err(|e| e.at(name))
+            });
+            self.files.extend(files.collect::<Result<Vec<_>>>()?);
+            self.names.append(&mut wanted);
+            if self.names.len() == 1 {
+                self.program = Program::of(&self.files[0].metadata);
+            }
+            let missing: BTreeSet<_> = self.files.iter().flat_map(ModelFile::paths).collect();
+            for path in missing {
+                let name = archive.name_of(path).unwrap_or(path);
+                if !self.names.iter().chain(&wanted).any(|known| known == name) {
+                    wanted.push(name.to_owned());
+                }
+            }
+        }
+        if let Some(progress) = self.options.monitor.progress {
+            progress(0.7);
+        }
+        let files = self.files.iter_mut().enumerate();
+        let mut meshes: Vec<(Key, RawMesh)> = files
+            .flat_map(|(file, model)| {
+                model
+                    .objects
+                    .iter_mut()
+                    .filter_map(move |(id, object)| Some(((file, *id), object.mesh.take()?)))
+            })
+            .collect();
+        meshes.sort_by_key(|(key, _)| *key);
+        self.geometry = meshes.into_par_iter().map(|(key, mesh)| (key, Geometry::of(mesh))).collect();
+        Ok(())
+    }
+
+    fn file(&self, path: Option<&str>, otherwise: usize) -> Result<usize> {
+        let Some(path) = path else { return Ok(otherwise) };
+        let name = self.package.archive.name_of(path).unwrap_or(path);
+        self.names
+            .iter()
+            .position(|n| n == name)
+            .ok_or_else(|| FormatError::damaged(path, "it is not in the archive"))
+    }
+
+    /// The meshes that an object consists of, with their place in it.
+    // Orca: bbs_3mf.cpp::_generate_current_object_list
+    fn leaves(&self, key: Key) -> Result<Vec<(Key, DAffine3)>> {
+        let mut leaves = Vec::new();
+        let mut open = vec![(key, DAffine3::IDENTITY)];
+        let mut count = 0;
+        while let Some((key, transform)) = open.pop() {
+            let (file, id) = key;
+            let Some(object) = self.files[file].objects.get(&id) else {
+                tracing::warn!(file = self.names[file], id, "leaving out an object that is not in the file");
+                continue;
+            };
+            if self.geometry.contains_key(&key) {
+                leaves.push((key, transform));
+            }
+            count += object.components.len();
+            if count > MAX_COMPONENTS {
+                return Err(FormatError::damaged(
+                    &self.names[file],
+                    "an object contains itself or too many others",
+                ));
+            }
+            for component in object.components.iter().rev() {
+                let file = self.file(component.path.as_deref(), file)?;
+                open.push(((file, component.object), transform * component.transform));
+            }
+        }
+        Ok(leaves)
+    }
+
+    fn read(mut self) -> Result<Project> {
+        let settings = self.settings()?;
+        let mut document = self.setup(settings);
+        let filaments = document.setup.filaments.len();
+        let has_filaments = self.program.has_plates() && !document.setup.project.is_empty();
+
+        // Every copy is an object of its own in files of programs that do not know settings of objects.
+        let has_copies = self.program.has_plates();
+        let items = std::mem::take(&mut self.files[0].items);
+        let mut objects: Vec<Object> = Vec::new();
+        let mut index_of: FxHashMap<Key, usize> = FxHashMap::default();
+        // Newer versions say with the object whether it falls onto the bed, older ones with the copies.
+        let mut decided = Vec::new();
+        for item in &items {
+            check(self.options.monitor)?;
+            let key = (self.file(item.path.as_deref(), 0)?, item.object);
+            let instance = |_: &Item| Instance {
+                id: InstanceId::default(),
+                plate: None,
+                transform: item.transform,
+                printable: item.is_printable,
+                assembly: None,
+            };
+            if let Some(index) = index_of.get(&key).filter(|_| has_copies) {
+                objects[*index].instances.push(instance(item));
+                continue;
+            }
+            let kind = &self.files[key.0].objects.get(&key.1).map(|o| o.kind.as_str()).unwrap_or("model");
+            if matches!(*kind, "support" | "solidsupport" | "other") {
+                tracing::info!(object = key.1, kind, "leaving out an object that is not to be printed");
+                continue;
+            }
+            let says = self.objects.get(&key.1).is_some_and(|info| info.attribute("auto_drop").is_some());
+            decided.push(key.0 == 0 && says);
+            let mut object = self.object(key, objects.len())?;
+            object.instances.push(instance(item));
+            index_of.insert(key, objects.len());
+            objects.push(object);
+        }
+        // An object must not fall if any of its copies was not to.
+        for item in items.iter().filter(|item| item.auto_drop == Some(false)) {
+            let key = (self.file(item.path.as_deref(), 0)?, item.object);
+            if let Some(index) = index_of.get(&key).filter(|index| !decided[**index]) {
+                objects[*index].floats = true;
+            }
+        }
+        self.read_extras(&mut objects)?;
+        for (index, object) in objects.iter_mut().enumerate() {
+            self.name_parts(object, index, items.len());
+            if has_filaments {
+                fix_filaments(object, filaments);
+            }
+        }
+
+        self.read_plates(&mut document)?;
+        let numbers = self.place(&mut document, objects, &index_of);
+        document.info = self.info()?.into();
+        document.repair();
+        if let Some(progress) = self.options.monitor.progress {
+            progress(1.0);
+        }
+        Ok(Project {
+            document,
+            sliced: self.package.sliced()?,
+            program: self.program,
+            report: self.report,
+            colors: self.colors,
+            numbers,
+        })
+    }
+
+    /// The config of the whole project.
+    fn settings(&mut self) -> Result<DynamicConfig> {
+        let Some(data) = self.package.archive.read(super::PROJECT_SETTINGS)? else {
+            return Ok(DynamicConfig::new());
+        };
+        let text = String::from_utf8_lossy(&data);
+        let (file, report) = ConfigFile::from_json(&text)
+            .map_err(|error| FormatError::damaged(super::PROJECT_SETTINGS, error.to_string()))?;
+        merge(&mut self.report, report);
+        Ok(file.config)
+    }
+
+    fn setup(&self, settings: DynamicConfig) -> Document {
+        let name = |id: OptionId| settings.text(id).unwrap_or_default();
+        let profile = |name: &str| Profile::new(name, DynamicConfig::new());
+        let filaments = settings.get(keys::FILAMENT_SETTINGS_ID).unwrap_or_default();
+        let colors = settings.get(keys::FILAMENT_COLOUR).map_or(0, |colors| colors.len());
+        let filaments = (0..filaments.len().max(colors).max(1))
+            .map(|slot| profile(filaments.get(slot).map_or("", |name| name)))
+            .collect();
+        Document::new(Setup {
+            printer: profile(&name(keys::PRINTER_SETTINGS_ID.id)),
+            process: profile(&name(keys::PRINT_SETTINGS_ID.id)),
+            filaments,
+            project: settings,
+        })
+    }
+
+    /// Makes an object with its parts.
+    fn object(&mut self, key: Key, index: usize) -> Result<Object> {
+        let leaves = self.leaves(key)?;
+        self.parts += leaves.len();
+        if self.parts > MAX_PARTS {
+            return Err(FormatError::TooLarge("the number of parts".into()));
+        }
+        let raw = self.files[key.0].objects.get(&key.1);
+        let raw = raw.ok_or_else(|| {
+            FormatError::damaged(&self.names[key.0], format!("there is no object {}", key.1))
+        })?;
+        let mut object = Object { name: raw.name.clone(), ..Object::default() };
+        let color = raw.color;
+        let info = if key.0 == 0 { self.objects.remove(&key.1) } else { None };
+        let infos: Vec<&Element> = info.iter().flat_map(|info| &info.children).collect();
+        let infos: Vec<&Element> =
+            infos.into_iter().filter(|e| matches!(e.name.as_str(), "part" | "volume")).collect();
+
+        if let Some(info) = &info {
+            read_object(info, &mut object, &mut self.report);
+        }
+        let is_split = infos.first().is_some_and(|part| part.attribute("firstid").is_some());
+        if let (true, [(leaf, transform)]) = (is_split, leaves.as_slice()) {
+            // All parts are in one mesh, one after the other.
+            for info in &infos {
+                let bound = |name| info.number::<u32>(name);
+                let (Some(first), Some(last)) = (bound("firstid"), bound("lastid")) else { continue };
+                let geometry = &self.geometry[leaf];
+                if first > last || last as usize >= geometry.mesh.triangles().len() {
+                    return Err(FormatError::damaged(
+                        &self.names[0],
+                        "a part has triangles that do not exist",
+                    ));
+                }
+                let mut part = geometry.piece(first, last).part(*transform);
+                read_part(info, &mut part, &mut self.report);
+                self.read_files(info, &mut part, &[])?;
+                object.parts.push(part);
+            }
+        } else {
+            for (index, (leaf, transform)) in leaves.iter().enumerate() {
+                let geometry = &self.geometry[leaf];
+                if geometry.mesh.is_empty() {
+                    tracing::warn!(object = leaf.1, "leaving out a part without triangles");
+                    continue;
+                }
+                let has_id = |info: &&&Element| info.number::<u32>("id") == Some(leaf.1);
+                let info = infos.get(index).filter(has_id).or_else(|| infos.iter().find(has_id)).copied();
+                let mut part = geometry.part(*transform);
+                part.name = self.files[leaf.0].objects[&leaf.1].name.clone();
+                if let Some(info) = info {
+                    read_part(info, &mut part, &mut self.report);
+                    let masks = geometry.masks.clone();
+                    self.read_files(info, &mut part, &masks)?;
+                } else {
+                    self.color(&mut part, *leaf, color);
+                }
+                object.parts.push(part);
+            }
+        }
+        if object.name.is_empty() && self.program == Program::Other {
+            object.name = format!("Object_{}", index + 1);
+        }
+        Ok(object)
+    }
+
+    /// Adds drawings and images that a part refers to. Only files in the package count: a project must not be able to have
+    /// others of the computer read, and stored when it is saved.
+    fn read_files(&self, info: &Element, part: &mut Part, masks: &[Paint]) -> Result<()> {
+        let archive = &self.package.archive;
+        if let Some(emboss) = &mut part.emboss
+            && let Some(entry) = emboss.shape.file.as_ref().map(|file| file.entry.clone())
+            && let Some(data) = archive.read(&entry)?
+            && let Some(file) = &mut emboss.edit().shape.file
+        {
+            file.data = Some(data.into());
+        }
+        let mut texture = TextureDisplacement { masks: masks.to_vec(), ..TextureDisplacement::default() };
+        let name = metadata(info).find(|(key, _)| *key == TEXTURE).map(|(_, name)| name);
+        let settings = name.map(|name| archive.read(name)).transpose()?.flatten();
+        let layers = settings.and_then(|data| {
+            let text = String::from_utf8(data).ok()?;
+            let root: serde_json::Value = serde_json::from_str(&text).ok()?;
+            let is_layer = |layer: &serde_json::Value| {
+                layer.is_object() && layer["slot"].as_u64().is_none_or(|slot| slot < model::MASKS as u64)
+            };
+            root["layers"].as_array()?.iter().all(is_layer).then_some((text, root))
+        });
+        let Some((settings, root)) = layers else {
+            if let Some(name) = name {
+                tracing::warn!(name, "ignoring damaged texture displacement");
+            }
+            // What is painted is worth keeping even without the textures.
+            part.texture = (!texture.masks.is_empty()).then(|| texture.into());
+            return Ok(());
+        };
+        texture.settings = settings;
+        let images = &mut texture.images;
+        for layer in root["layers"].as_array().into_iter().flatten() {
+            let Some(entry) = layer["path_in_3mf"].as_str().filter(|e| !e.is_empty()) else { continue };
+            if images.iter().any(|(name, _)| name == entry) {
+                continue;
+            }
+            match archive.read(entry)? {
+                Some(data) => images.push((entry.to_owned(), data.into())),
+                None => tracing::warn!(entry, "the image of a texture is missing"),
+            }
+        }
+        part.texture = Some(texture.into());
+        Ok(())
+    }
+
+    /// Turns the colours of other programs into filaments.
+    fn color(&mut self, part: &mut Part, leaf: Key, of_object: Option<(u32, u32)>) {
+        let geometry = &self.geometry[&leaf];
+        let file = &self.files[leaf.0];
+        let own = file.objects[&leaf.1].color.or(of_object);
+        let find = |group: Option<u32>, index: u32| {
+            let colors = file.colors.get(&group.or(own.map(|(group, _)| group))?)?;
+            colors.get(index as usize).copied()
+        };
+        let palette = &mut self.colors;
+        let mut slot = |color: Color| {
+            let known = palette.iter().position(|c| *c == color);
+            known.unwrap_or_else(|| {
+                palette.push(color);
+                palette.len() - 1
+            })
+        };
+        let base = own.and_then(|(group, index)| find(Some(group), index)).map(&mut slot);
+        let mut colored: Vec<(u32, usize)> = Vec::new();
+        for &(triangle, group, index) in &geometry.colors {
+            if let Some(color) = find(group, index) {
+                colored.push((triangle, slot(color)));
+            }
+        }
+        // The filament of the part is the one that most of it has; only the rest needs painting.
+        let mut counts: Vec<usize> = Vec::new();
+        for (slot, count) in colored
+            .iter()
+            .map(|(_, slot)| (*slot, 1))
+            .chain(base.map(|b| (b, geometry.mesh.triangles().len() - colored.len())))
+        {
+            counts.resize(counts.len().max(slot + 1), 0);
+            counts[slot] += count;
+        }
+        let Some(main) = (0..counts.len()).rev().max_by_key(|slot| counts[*slot]).filter(|s| counts[*s] > 0)
+        else {
+            return;
+        };
+        // Triangles without a colour stay as they are if any have one.
+        let main =
+            if base.is_none() && colored.len() < geometry.mesh.triangles().len() { None } else { Some(main) };
+        part.set_filament(main);
+        let mut paint = Paint::default();
+        let state = |slot: usize| State::try_from(slot + 1).ok().filter(|state| *state <= MAX_STATE);
+        let mut has_own =
+            vec![false; if base.is_some() && base != main { geometry.mesh.triangles().len() } else { 0 }];
+        let mut painted: Vec<(u32, usize)> =
+            colored.iter().copied().filter(|(_, slot)| Some(*slot) != main).collect();
+        if let Some(base) = base.filter(|_| !has_own.is_empty()) {
+            colored.iter().for_each(|(triangle, _)| has_own[*triangle as usize] = true);
+            painted.extend((0..has_own.len()).filter(|t| !has_own[*t]).map(|t| (t as u32, base)));
+            painted.sort_unstable();
+        }
+        for (triangle, slot) in painted {
+            if let Some(state) = state(slot) {
+                paint.set(triangle, state);
+            }
+        }
+        part.paint.color = Shared::new(paint);
+    }
+
+    fn name_parts(&self, object: &mut Object, index: usize, count: usize) {
+        if object.name.is_empty() {
+            object.name =
+                if count == 1 { self.package.name.clone() } else { format!("Object_{}", index + 1) };
+        }
+        let name = object.name.clone();
+        let mut unnamed = 0;
+        for i in 0..object.parts.len() {
+            let has_file = object.parts[i].origin.file.is_some();
+            let part = object.parts.at_mut(i);
+            if part.name.is_empty() {
+                unnamed += 1;
+                part.name = if unnamed == 1 { name.clone() } else { format!("{name}_{unnamed}") };
+            }
+            if !has_file && part.is_solid() {
+                let file: Arc<Path> = Arc::from(Path::new(&format!("{}.3mf", self.package.name)));
+                let origin = &mut part.origin;
+                *origin = Origin {
+                    file: Some(file),
+                    object: origin.object.or(Some(index as u32)),
+                    part: origin.part.or(Some(i as u32)),
+                    ..origin.clone()
+                };
+            }
+        }
+    }
+
+    /// Reads the files that number objects from one.
+    fn read_extras(&mut self, objects: &mut [Object]) -> Result<()> {
+        let archive = &self.package.archive;
+        for name in [super::LAYER_HEIGHTS, PRUSA_LAYER_HEIGHTS] {
+            if let Some(data) = archive.read(name)? {
+                extras::read_layer_heights(&data, objects);
+            }
+        }
+        for name in [super::RANGES, PRUSA_RANGES] {
+            if let Some(data) = archive.read(name)? {
+                extras::read_ranges(&data, objects, &mut self.report).map_err(|e| e.at(name))?;
+            }
+        }
+        if let Some(data) = archive.read(super::BRIM_EARS)? {
+            extras::read_brim_ears(&data, objects);
+        }
+        if let Some(data) = archive.read(super::CUTS)? {
+            extras::read_cuts(&data, objects).map_err(|e| e.at(super::CUTS))?;
+        }
+        Ok(())
+    }
+
+    fn read_plates(&mut self, document: &mut Document) -> Result<()> {
+        let archive = &self.package.archive;
+        let mut plates: Vec<(usize, &Element)> = Vec::new();
+        for element in &self.plates {
+            let number = metadata(element)
+                .find(|(key, _)| *key == "plater_id")
+                .and_then(|(_, id)| id.trim().parse().ok());
+            let number = number.filter(|n| (1..=1000).contains(n));
+            let number = number
+                .ok_or_else(|| FormatError::damaged(super::MODEL_SETTINGS, "a plate has no valid number"))?;
+            plates.push((number, element));
+        }
+        plates.sort_by_key(|(number, _)| *number);
+        plates.dedup_by_key(|(number, _)| *number);
+
+        let mut custom = None;
+        for name in [super::CUSTOM_GCODE, PRUSA_CUSTOM_GCODE] {
+            if let Some(data) = archive.read(name)? {
+                custom = Some(extras::read_custom_gcode(&data).map_err(|e| e.at(name))?);
+            }
+        }
+        let mut custom = custom.unwrap_or_default();
+        let settings = document.setup.project.clone();
+        let towers = settings.get(keys::WIPE_TOWER_X).zip(settings.get(keys::WIPE_TOWER_Y));
+
+        document.plates = (0..plates.len().max(1)).map(|_| Plate::default()).collect();
+        for index in 0..document.plates.len() {
+            let number = plates.get(index).map_or(index + 1, |(number, _)| *number);
+            let plate = document.plates.at_mut(index);
+            if let Some((_, element)) = plates.get(index) {
+                read_plate(element, plate);
+            }
+            plate.custom_gcode = custom.remove(&number).unwrap_or_default();
+            plate.tower =
+                towers.as_ref().and_then(|(x, y)| Some(DVec2::new(*x.get(number - 1)?, *y.get(number - 1)?)));
+            let picture = |slot: usize| -> Result<Option<Arc<[u8]>>> {
+                let entries = plates.get(index).into_iter().flat_map(|(_, element)| metadata(element));
+                let named = entries.filter(|(key, _)| *key == PICTURE_KEYS[slot]).map(|(_, name)| name);
+                let usual = format!("Metadata/{}{number}.png", super::PICTURES[slot]);
+                let name = named.chain([usual.as_str()]).find(|name| archive.contains(name));
+                Ok(archive.read(name.unwrap_or_default())?.map(Arc::from))
+            };
+            let thumbnails =
+                Thumbnails { plate: picture(0)?, no_light: picture(1)?, top: picture(2)?, pick: picture(3)? };
+            plate.thumbnails = (thumbnails != Thumbnails::default()).then(|| thumbnails.into());
+        }
+        document.repair();
+        Ok(())
+    }
+
+    /// Moves copies from the world, in which plates lie side by side, to their plates.
+    fn place(
+        &self,
+        document: &mut Document,
+        mut objects: Vec<Object>,
+        index_of: &FxHashMap<Key, usize>,
+    ) -> Vec<(u32, InstanceId)> {
+        let bed =
+            super::write::bed(&document.setup.project).or(self.options.bed).unwrap_or(DVec2::splat(200.0));
+        let count = document.plates.len();
+        let grid = PlateGrid::for_count(bed, count);
+        let ids: Vec<PlateId> = document.plates.iter().map(|plate| plate.id).collect();
+
+        // The file tells which copy is on which plate, but only for plates with a list of them.
+        let mut listed: FxHashMap<(usize, usize), (usize, u32)> = FxHashMap::default();
+        for (plate, element) in self.plates.iter().enumerate() {
+            for entry in element.all("model_instance") {
+                let get = |name| {
+                    metadata(entry).find(|(key, _)| *key == name).and_then(|(_, v)| v.trim().parse().ok())
+                };
+                let object = get("object_id").and_then(|id: u32| index_of.get(&(0, id)));
+                if let (Some(object), Some(instance)) = (object, get("instance_id")) {
+                    listed.insert((*object, instance as usize), (plate, get("identify_id").unwrap_or(0)));
+                }
+            }
+        }
+        for item in &self.assembly {
+            let object = item.number::<u32>("object_id").and_then(|id| index_of.get(&(0, id)));
+            let transform = item.attribute("transform").and_then(|text| transform(text, 1.0));
+            if let (Some(object), Some(instance), Some(transform)) =
+                (object, item.number("instance_id"), transform)
+                && instance < objects[*object].instances.len()
+            {
+                objects[*object].instances.at_mut(instance).assembly = Some(transform);
+            }
+        }
+
+        let mut numbers = Vec::new();
+        for (index, mut object) in objects.into_iter().enumerate() {
+            if !self.program.has_plates() {
+                object.sort_parts();
+                object.recenter_in_place();
+            }
+            for copy in 0..object.instances.len() {
+                let mut transform = object.instances[copy].transform;
+                let known =
+                    listed.get(&(index, copy)).map(|(plate, _)| *plate).filter(|plate| *plate < count);
+                // Other programs have other beds; what matters is that objects stay together.
+                let plate = match self.program.has_plates() {
+                    true => known.or_else(|| grid.plate_at(object.footprint_center(&transform), count)),
+                    false => Some(0),
+                };
+                if let Some(plate) = plate {
+                    transform.translation -= grid.origin(plate);
+                }
+                if !self.program.has_plates() && !object.floats {
+                    object.rest(&mut transform);
+                }
+                let instance = object.instances.at_mut(copy);
+                instance.transform = transform;
+                instance.plate = plate.map(|plate| ids[plate]);
+            }
+            let id = document.append(object);
+            if let Some(object) = document.object(id) {
+                for (copy, instance) in object.instances.iter().enumerate() {
+                    if let Some((_, number)) = listed.get(&(index, copy)).filter(|(_, number)| *number > 0) {
+                        numbers.push((*number, instance.id));
+                    }
+                }
+            }
+        }
+        numbers.sort_unstable();
+        numbers
+    }
+
+    /// What the project carries along.
+    fn info(&self) -> Result<Info> {
+        let mut info = Info::default();
+        let entries = self.files[0].metadata.iter();
+        for (name, value) in
+            entries.filter(|(name, value)| !value.is_empty() && !super::OWN_METADATA.contains(&name.as_str()))
+        {
+            // Descriptions are web pages, which some programs escape twice.
+            info.metadata.push((name.clone(), crate::xml::unescape(value.as_bytes()).into_owned()));
+        }
+        if !self.program.has_plates() {
+            return Ok(info);
+        }
+        let archive = &self.package.archive;
+        let mut used: BTreeSet<&str> =
+            KNOWN.into_iter().chain(self.names.iter().map(String::as_str)).collect();
+        for plate in &self.plates {
+            used.extend(metadata(plate).filter(|(key, _)| key.ends_with("_file")).map(|(_, name)| name));
+        }
+        for name in archive.names() {
+            let lower = name.to_ascii_lowercase();
+            let is_known = used.iter().any(|known| known.eq_ignore_ascii_case(name))
+                || lower.starts_with("_rels/")
+                || lower.starts_with("3d/")
+                || lower.contains("/_rels/")
+                || name.starts_with(super::TEXTURES)
+                || (name == OLD_CAD && archive.contains(CAD))
+                || is_of_plate(&lower);
+            if is_known {
+                continue;
+            }
+            let Some(data) = archive.read(name)? else { continue };
+            if let Some(kind) = preset_kind(&lower) {
+                match String::from_utf8(data) {
+                    Ok(json) => info.presets.push(EmbeddedPreset { kind, json: json.into() }),
+                    Err(_) => tracing::warn!(name, "ignoring a damaged preset"),
+                }
+                continue;
+            }
+            let path = if name == OLD_CAD { CAD } else { name };
+            info.files.push(Attachment { path: path.to_owned(), data: data.into() });
+        }
+        Ok(info)
+    }
+}
+
+/// Entries of a plate that name its pictures, in the order of [`PICTURES`](super::PICTURES).
+pub(super) const PICTURE_KEYS: [&str; 4] =
+    ["thumbnail_file", "thumbnail_no_light_file", "top_file", "pick_file"];
+
+/// Whether a file is one of those that each plate has.
+fn is_of_plate(name: &str) -> bool {
+    let Some(name) = name.strip_prefix("metadata/") else { return false };
+    let number = super::PICTURES.iter().rev().find_map(|prefix| {
+        name.strip_prefix(prefix).filter(|rest| rest.starts_with(|c: char| c.is_ascii_digit()))
+    });
+    number.is_some_and(|rest| {
+        let rest = rest.trim_start_matches(|c: char| c.is_ascii_digit());
+        matches!(rest, ".png" | "_small.png" | ".json" | ".gcode" | ".gcode.md5")
+    })
+}
+
+fn preset_kind(name: &str) -> Option<PresetKind> {
+    let name = name.strip_prefix("metadata/")?.strip_suffix(".config")?;
+    let (kind, number) = name.rsplit_once('_')?;
+    number.parse::<u32>().ok()?;
+    match kind {
+        "machine_settings" => Some(PresetKind::Printer),
+        "process_settings" | "print_setting" => Some(PresetKind::Process),
+        "filament_settings" => Some(PresetKind::Filament),
+        _ => None,
+    }
+}
+
+/// Makes sure that all filaments exist.
+// Orca: bbs_3mf.cpp::_load_model_from_file
+fn fix_filaments(object: &mut Object, count: usize) {
+    let is_valid = |number: Option<i32>| number.is_some_and(|n| n >= 1 && n as usize <= count);
+    if !is_valid(object.settings.get(keys::EXTRUDER)) {
+        object.settings.set(keys::EXTRUDER, 1);
+    }
+    let is_single = object.parts.len() == 1;
+    for index in 0..object.parts.len() {
+        let Some(number) = object.parts[index].settings.get(keys::EXTRUDER) else { continue };
+        if is_single || !is_valid(Some(number)) {
+            let settings = &mut object.parts.at_mut(index).settings;
+            match is_single || number <= 0 {
+                true => drop(settings.remove(keys::EXTRUDER)),
+                false => settings.set(keys::EXTRUDER, 1),
+            }
+        }
+    }
+}
+
+impl ModelFile {
+    /// Other files that this one refers to.
+    fn paths(&self) -> impl Iterator<Item = &str> {
+        let components = self.objects.values().flat_map(|o| &o.components).filter_map(|c| c.path.as_deref());
+        components.chain(self.items.iter().filter_map(|i| i.path.as_deref()))
+    }
+}
+
+impl Geometry {
+    fn of(raw: RawMesh) -> Self {
+        let RawMesh { mesh, paint: [supports, seam, color, fuzzy], masks, colors } = raw;
+        let mesh = if mesh.volume() < 0.0 { mesh.flipped() } else { mesh };
+        let paint = Painting {
+            supports: supports.into(),
+            seam: seam.into(),
+            color: color.into(),
+            fuzzy: fuzzy.into(),
+        };
+        Self { mesh: mesh.into(), paint, masks, colors }
+    }
+
+    /// The triangles from `first` to `last` on their own.
+    fn piece(&self, first: u32, last: u32) -> Self {
+        let mesh = self.mesh.subset(first..=last);
+        let mesh = if mesh.volume() < 0.0 { mesh.flipped() } else { mesh };
+        let paint = self.paint.map(|paint| {
+            let mut piece = Paint::default();
+            let triangles = paint.triangles().filter(|t| (first..=last).contains(t));
+            triangles.for_each(|triangle| piece.copy(triangle - first, paint, triangle));
+            piece
+        });
+        Self { mesh: mesh.into(), paint, masks: Vec::new(), colors: Vec::new() }
+    }
+
+    fn part(&self, transform: DAffine3) -> Part {
+        Part { paint: self.paint.clone(), ..Part::new("", self.mesh.clone()).with_transform(transform) }
+    }
+}
