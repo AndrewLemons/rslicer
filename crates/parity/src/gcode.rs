@@ -124,6 +124,8 @@ struct Parser {
     travel_accel: f64,
     feature: u16,
     height: f64,
+    /// The height of the layer that just began is still to come.
+    expects_height: bool,
     extruding: bool,
     retracted: f64,
     /// Filament pulled back since the last extrusion.
@@ -153,6 +155,7 @@ impl Parser {
             travel_accel: 0.0,
             feature: 0,
             height: 0.2,
+            expects_height: false,
             extruding: false,
             retracted: 0.0,
             retraction: 0.0,
@@ -203,6 +206,7 @@ impl Parser {
     fn comment(&mut self, line: &str) -> bool {
         if tag(line, ["LAYER_CHANGE", "CHANGE_LAYER"]) == Some("") {
             self.print.layers.push(Layer { height: self.height, ..Layer::default() });
+            self.expects_height = true;
         } else if let Some(name) = tag(line, ["TYPE:", "FEATURE:"]) {
             self.feature = match self.print.features.iter().position(|f| f == name) {
                 Some(index) => index as u16,
@@ -218,7 +222,10 @@ impl Parser {
             }
         } else if let Some(height) = tag(line, ["HEIGHT:", "LAYER_HEIGHT:"]).and_then(|v| v.parse().ok()) {
             self.height = height;
-            if let Some(layer) = self.print.layers.last_mut().filter(|l| l.extrusions.is_empty()) {
+            // Support on the same layer may be higher, so only the tag of the layer itself counts.
+            if std::mem::take(&mut self.expects_height)
+                && let Some(layer) = self.print.layers.last_mut()
+            {
                 layer.height = height;
             }
         }
@@ -521,7 +528,10 @@ M83
 ;HEIGHT:0.2
 G1 X0 Y0 F6000
 G1 E1 F1800
+;TYPE:Support
+;HEIGHT:0.3
 ;TYPE:Outer wall
+;HEIGHT:0.2
 M204 S500
 G1 X10 Y0 E0.5 F1200
 G1 X10 Y10 E0.5
@@ -538,6 +548,7 @@ M104 S0
 ; CONFIG_BLOCK_END
 ";
 
+    /// Support that prints first does not give the layer its height.
     #[test]
     fn reads_layers_features_and_state() {
         let print = Print::parse(SAMPLE);
