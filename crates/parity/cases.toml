@@ -130,6 +130,14 @@ values = [
 ]
 
 [[case]]
+name = "benchy-lightning"
+models = ["resources/handy_models/3DBenchy.drc"]
+printer = "voron"
+set = { sparse_infill_pattern = "lightning" }
+tags = ["infill"]
+unstable = ["Coverage"] # trees grow from sample points in an order that rounding decides; amounts agree
+
+[[case]]
 name = "surface-{}"
 models = ["tests/data/20mm_cube.obj"]
 printer = "voron"
