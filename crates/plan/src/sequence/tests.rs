@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use rslicer_config::enums::PrintSequence;
+use rslicer_config::enums::{LiftSurfaces, LiftType, PrintSequence};
 use rslicer_config::{
     CustomGcode, DynamicConfig, List, ObjectConfig, PrintConfig, RegionConfig, TemplateCache,
 };
@@ -259,4 +259,59 @@ fn gap_lines_are_infill() {
 fn a_lone_filament_is_not_chosen() {
     let layers = stream(&cubes(&settings(), 1));
     assert!(!layers.iter().flat_map(|l| &l.ops).any(|op| matches!(op.cmd(), Cmd::Tool(_))));
+}
+
+// Orca: test_gcode.cpp "A lift enforced on top surfaces only never lifts before the first top surface"
+#[test]
+fn lifts_only_where_it_may() {
+    let lifts = |surfaces: LiftSurfaces| {
+        let mut settings = settings();
+        settings.print.retraction.z_hop = List::from(vec![0.4]);
+        settings.print.retraction.z_hop_types = List::from(vec![LiftType::Normal]);
+        settings.print.retraction.retraction_length = List::from(vec![0.8]);
+        settings.print.retraction.retract_lift_enforce = List::from(vec![surfaces]);
+        let layers = stream(&cubes(&settings, 2));
+        let rises = |layer: &Layer| {
+            let of = |cmd| matches!(cmd, Cmd::Move { dz, .. } if dz == mm_to_units(0.4));
+            layer.ops.iter().filter(|op| of(op.cmd())).count()
+        };
+        [rises(&layers[1]), layers[2..=LAYERS].iter().map(rises).sum()]
+    };
+    let all = lifts(LiftSurfaces::All);
+    assert!(all[0] > 0 && all[1] > 0, "{all:?}");
+    // The cubes have no top surfaces.
+    assert_eq!(lifts(LiftSurfaces::TopOnly), [0, 0]);
+    assert_eq!(lifts(LiftSurfaces::BottomOnly), [all[0], 0]);
+}
+
+/// A detour is still a single way to the same place, and only longer.
+#[test]
+fn travels_keep_out_of_excluded_volumes() {
+    let mut settings = settings();
+    settings.print.bed.printable_area = [(0.0, 0.0), (200.0, 0.0), (200.0, 200.0), (0.0, 200.0)]
+        .map(rslicer_geometry::glam::DVec2::from)
+        .to_vec()
+        .into();
+    settings.print.bed.printable_height = 100.0;
+    let free = stream(&cubes(&settings, 2));
+    settings.print.bed.bed_exclude_volumes = "68x30,72x30,72x90,68x90".into();
+    let around = stream(&cubes(&settings, 2));
+    let hits = |layers: &[Layer]| {
+        let mut count = 0;
+        for layer in &layers[1..=LAYERS] {
+            let mut at = layer.start.pos;
+            for op in &layer.ops {
+                if let Cmd::Move { to, .. } = op.cmd() {
+                    let [a, b] = [at, to].map(|p| p.to_mm());
+                    let t = (70.0 - a.x) / (b.x - a.x);
+                    count += usize::from((0.0..1.0).contains(&t) && (30.0..90.0).contains(&a.lerp(b, t).y));
+                    at = to;
+                }
+            }
+        }
+        count
+    };
+    assert!(hits(&free) >= LAYERS);
+    assert_eq!(hits(&around), 0);
+    assert_eq!(filament(&free[2]), filament(&around[2]));
 }

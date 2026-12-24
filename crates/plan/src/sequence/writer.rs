@@ -322,9 +322,8 @@ impl<'a> Writer<'a> {
         let inside = site.object.filter(|_| avoids_walls);
         let mut way = inside.and_then(|(object, around)| around.detour(object, a, b)).unwrap_or(vec![a, b]);
         let extruder = self.input.tools.tool(FilamentId(self.filament() as _)).index();
-        if self.nozzle.position().is_some()
-            && let Some(obstacles) = self.obstacles.get_mut(extruder).filter(|o| !o.is_empty())
-        {
+        // Also after custom G-code: where that seems to have left the nozzle is the best guess there is.
+        if let Some(obstacles) = self.obstacles.get_mut(extruder).filter(|o| !o.is_empty()) {
             way.iter_mut().for_each(|p| *p += site.shift);
             obstacles.avoid(&mut way, self.nozzle.travel_heights(height));
             way.iter_mut().for_each(|p| *p += back);
