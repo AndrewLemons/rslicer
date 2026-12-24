@@ -16,8 +16,6 @@ pub(crate) struct Smoothing {
 }
 
 impl Smoothing {
-    pub const NONE: Self = Self { factor: 0.0, tolerance: 0.0, max_reach: f64::INFINITY };
-
     // Orca: FillCornerSmoothing.cpp::corner_smoothing_tolerance
     pub fn new(factor: f64, resolution: f64) -> Self {
         let factor = if factor.is_finite() { factor.clamp(0.0, 1.0) } else { 0.0 };

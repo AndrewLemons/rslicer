@@ -1,9 +1,11 @@
 //! Decides what each area of a layer becomes: tops, bottoms, bridges, solid shells or sparse infill.
 
-use rslicer_geometry::Polyline;
+use rslicer_geometry::{MultiPolygon, Polyline};
 use rslicer_print::{
     IslandLayer, Job, LayerId, Layered, ObjectContext, RegionAreas, RegionId, SliceError, Surfaces, WallAreas,
 };
+
+use crate::guides::Load;
 
 mod anchoring;
 mod areas;
@@ -45,15 +47,15 @@ impl Draft {
         Ok(Self { lines, exposed, fill, candidates })
     }
 
-    /// The areas of a layer as infill generators should see them.
-    pub fn areas_for_guides(&self, object: &ObjectContext, layer: LayerId) -> Surfaces {
-        let extended = over_infill::extend_for_lightning(object, &self.fill, &self.candidates, layer);
-        pack(extended.as_ref().unwrap_or(&self.fill[layer]), object.plan[layer].height)
+    /// The sparse infill of a layer that lightning has to hold.
+    pub fn held_by_lightning(&self, object: &ObjectContext, layer: LayerId) -> MultiPolygon {
+        over_infill::held_by_lightning(object, &self.fill, &self.candidates, layer)
     }
 
-    /// Whether any bridge needs to know the infill below.
-    pub fn has_bridges(&self) -> bool {
-        self.candidates.iter().any(|(_, c)| !c.is_empty())
+    /// The solid areas that want to be bridges.
+    pub fn loads(&self) -> Vec<Load<'_>> {
+        let candidates = self.candidates.iter().flat_map(|(layer, own)| own.iter().map(move |c| (layer, c)));
+        candidates.map(|(layer, candidate)| Load { layer, area: &candidate.solid }).collect()
     }
 
     /// Builds the bridges over infill, and returns what is exposed and what to fill.

@@ -142,8 +142,4 @@ impl Lines {
     pub fn to_polylines(&self) -> Vec<Polyline> {
         self.iter().map(|l| l.to_polyline()).collect()
     }
-
-    pub fn length(&self) -> f64 {
-        self.iter().map(|l| l.length()).sum()
-    }
 }

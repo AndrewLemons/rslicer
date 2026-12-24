@@ -1,6 +1,6 @@
 //! Compares the steps of this crate with the stage dumps of the reference. See `tools/oracle/README.md`.
 //!
-//! `cargo run --profile fast -p rslicer-fill --example parity -- shells cube idler-mk4s`
+//! `cargo run --profile fast -p rslicer-fill --example fill-parity -- shells cube idler-mk4s`
 //!
 //! - `shells` compares the areas of each kind,
 //! - `infill` compares the lines, made from the areas of the reference,
@@ -14,7 +14,7 @@ use std::time::Instant;
 
 use anyhow::{Context as _, Result};
 use rayon::prelude::*;
-use rslicer_geometry::{AreaOps, Cap, Join, MITER, MultiPolygon, Path as Line, stroke};
+use rslicer_geometry::{AreaOps, Cap, Join, MITER, Mesh, MultiPolygon, Path as Line, glam::Vec3, stroke};
 use rslicer_print::{
     CancelToken, Job, LayerId, Layered, RegionId, Role, StrokeWidth, Surface, SurfaceKind, Surfaces, coverage,
 };
@@ -58,6 +58,37 @@ fn job() -> Job {
     Job::new(CancelToken::default(), Arc::new(()))
 }
 
+/// The bounds of the object as a mesh, which is all of a cube.
+struct Block([Vec3; 8]);
+
+impl Block {
+    fn new(case: &Case) -> Self {
+        let (bounds, height) = (case.object.bounds, case.object.slicing.printed_height());
+        Self(std::array::from_fn(|i| {
+            let corner = bounds.corners()[i % 4].as_f64() / 1e5;
+            corner.extend(if i < 4 { 0.0 } else { height }).as_vec3()
+        }))
+    }
+
+    fn model(&self) -> rslicer_fill::Model<'_> {
+        const TRIANGLES: [[u32; 3]; 12] = [
+            [0, 2, 1],
+            [0, 3, 2],
+            [4, 5, 6],
+            [4, 6, 7],
+            [0, 1, 5],
+            [0, 5, 4],
+            [1, 2, 6],
+            [1, 6, 5],
+            [2, 3, 7],
+            [2, 7, 6],
+            [3, 0, 4],
+            [3, 4, 7],
+        ];
+        rslicer_fill::Model { rotation: 0.0, mesh: Some(Mesh { vertices: &self.0, triangles: &TRIANGLES }) }
+    }
+}
+
 /// For each kind: area in mm² in the reference and here, how much of it differs, and the layers with the most difference.
 fn shells(name: &str, case: &Case) -> Result<()> {
     let out = rslicer_fill::shells(
@@ -66,7 +97,7 @@ fn shells(name: &str, case: &Case) -> Result<()> {
         &case.islands(),
         &case.outlines(),
         &case.walls(),
-        &rslicer_fill::Model::default(),
+        &Block::new(case).model(),
     )?;
     println!("{name}");
     use SurfaceKind::*;
@@ -133,16 +164,14 @@ fn surfaces(case: &Case) -> Layered<Surfaces> {
 /// 0.05 mm, and the worst layers.
 fn infill(name: &str, case: &Case, own_areas: bool) -> Result<()> {
     let (job, islands, walls) = (job(), case.islands(), case.walls());
-    let model = rslicer_fill::Model::default();
+    let block = Block::new(case);
+    let model = block.model();
     let start = Instant::now();
-    let fill = if own_areas {
-        rslicer_fill::shells(&job, &case.object, &islands, &case.outlines(), &walls, &model)?.fill
-    } else {
-        surfaces(case)
-    };
+    let own = rslicer_fill::shells(&job, &case.object, &islands, &case.outlines(), &walls, &model)?;
+    let fill = if own_areas { own.fill } else { surfaces(case) };
     let shells = start.elapsed();
     let start = Instant::now();
-    let out = rslicer_fill::infill(&job, &case.object, &islands, &fill, &walls, &model)?;
+    let out = rslicer_fill::infill(&job, &case.object, &islands, &fill, &walls, &own.guides, &model)?;
     println!("{name}: shells {shells:.0?}, infill {:.0?}", start.elapsed());
 
     let forgiven = 5000.0;

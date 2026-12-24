@@ -12,7 +12,7 @@ use rslicer_print::{
 };
 
 use super::anchoring::{bridging_angle, stretch_to_anchors};
-use super::areas::{Areas, LineTable, State, append};
+use super::areas::{LineTable, State, append};
 use SurfaceKind::{Internal, InternalBridge, InternalSolid, Top, Void};
 
 const SLACK: f64 = EPSILON as f64;
@@ -96,40 +96,36 @@ fn worth_bridging(solid: ExPolygonRef<'_>, unsupported: &MultiPolygon, spacing: 
     area.closed(SLACK).intersection(&solid)
 }
 
-/// Grows lightning infill a little around the bridges to be, so that it is there to hold them.
+/// The sparse infill of a layer that lightning has to hold.
 ///
-/// Returns the fill areas for the infill generator only.
+/// Without a margin around bridges to be, so that there are branches below to hold those.
 // Orca: PrintObject.cpp::bridge_over_infill, "LIGHTNING INFILL SECTION"
-pub(super) fn extend_for_lightning(
+pub(super) fn held_by_lightning(
     object: &ObjectContext,
     fill: &State,
     candidates: &Layered<Vec<Candidate>>,
     layer: LayerId,
-) -> Option<Vec<Areas>> {
-    let candidates = &candidates[layer];
-    let below = fill.get(layer.below()?)?;
+) -> MultiPolygon {
     let is_lightning =
         |region: RegionId| object.region(region).infill.sparse_infill_pattern == InfillPattern::Lightning;
-    let needed =
-        object.region_ids().zip(below).any(|(r, areas)| is_lightning(r) && !areas.of(Internal).is_empty());
-    if candidates.is_empty() || !needed {
-        return None;
-    }
-    let mut out = fill[layer].clone();
-    for (region, areas) in object.region_ids().zip(&mut out) {
-        if areas.of(Internal).is_empty() {
-            continue;
+    let rests_on_lightning = layer.below().is_some_and(|below| {
+        let mut regions = object.region_ids().zip(&fill[below]);
+        regions.any(|(region, areas)| is_lightning(region) && !areas.of(Internal).is_empty())
+    });
+    let mut out = MultiPolygon::new();
+    for (region, areas) in object.region_ids().zip(&fill[layer]) {
+        append(&mut out, areas.of(Void));
+        let mut margins = MultiPolygon::new();
+        for candidate in candidates[layer].iter().filter(|c| rests_on_lightning && c.region == region) {
+            append(&mut margins, &candidate.area.offset(mm_to_units_f64(3.0)));
         }
-        let mut solid = areas.of(InternalSolid).clone();
-        for candidate in candidates.iter().filter(|c| c.region == region) {
-            let grown = candidate.area.offset(mm_to_units_f64(3.0));
-            append(&mut solid, &areas.of(Internal).intersection(&grown));
+        if margins.is_empty() {
+            append(&mut out, areas.of(Internal));
+        } else {
+            append(&mut out, &areas.of(Internal).difference(&margins));
         }
-        let solid = solid.snug();
-        areas.set(Internal, areas.of(Internal).difference(&solid));
-        areas.set(InternalSolid, solid);
     }
-    Some(out)
+    out.snug()
 }
 
 /// Stretches the candidates until they rest on something, and turns them the best way.

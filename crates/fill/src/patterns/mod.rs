@@ -13,9 +13,12 @@ use rslicer_walls::arachne::Arachne;
 use crate::connect::{Links, connect};
 use crate::hatch::Hatch;
 use crate::join::{join_close_ends, join_cut_strands, make_strands};
+use crate::lightning::shorten_ends;
 use crate::lines::Lines;
+use crate::octree::Octree;
 use crate::smooth::Smoothing;
 
+mod adaptive;
 mod curves;
 mod plane_paths;
 mod rings;
@@ -54,6 +57,12 @@ pub(crate) struct Request<'a> {
     /// Top of the layer in mm.
     pub z: f64,
     pub layer_height: f64,
+    /// Top of the layer above the bottom of the model, in mm.
+    pub model_z: f64,
+    /// For patterns that follow the surface of the model.
+    pub octree: Option<&'a Octree>,
+    /// The branches of lightning infill on this layer.
+    pub branches: Option<&'a Lines>,
     pub smoothing: Smoothing,
     pub order: SurfaceFillOrder,
     /// What a pattern with a center is centered on, if it is not sparse infill.
@@ -210,8 +219,9 @@ pub(crate) fn fill(request: &Request<'_>, scratch: &mut Scratch, filled: &mut Fi
         P::Gyroid => curves::gyroid(request, scratch, out),
         P::TpmsD => curves::diamond(request, scratch, out),
         P::TpmsFk => curves::fischer_koch(request, scratch, out),
+        P::AdaptiveCubic | P::SupportCubic => adaptive::fill(request, scratch, out),
+        P::Lightning => lightning(request, scratch, out),
         P::Line => return curves::line(request, scratch, out),
-        other => todo!("{other:?}"),
     }
     request.spacing
 }
@@ -238,6 +248,25 @@ fn steady(request: &Request<'_>, shift: f64, scratch: &mut Scratch, out: &mut Li
 fn mirror(area: &mut ExPolygon, x: i32) {
     area.points_mut().mirror_x(x);
     area.fix_orientation();
+}
+
+/// Cuts the branches of the whole layer to the area.
+// Orca: FillLightning.cpp::Filler::_fill_surface_single
+fn lightning(request: &Request<'_>, scratch: &mut Scratch, out: &mut Lines) {
+    let Some(branches) = request.branches else { return };
+    let room = room(request);
+    let Scratch { pieces, lines, spare, .. } = scratch;
+    spare.clear();
+    shorten_ends(branches, 0.5 * request.spacing, spare);
+    lines.clear();
+    spare.clip(&mut room.path_clipper(), Keep::Inside, pieces, lines);
+    // Branches are longer than the lines of other patterns, so rounding must not move them into the next ones, nor out
+    // of their strands.
+    let width = request.spacing * f64::from(request.multiline);
+    let apart = if request.multiline > 1 { width } else { width / request.density };
+    Smoothing { max_reach: 0.5 * apart, ..request.smoothing }.apply(lines);
+    make_strands(lines, request.multiline, request.spacing);
+    finish(request, &room, 0.0, scratch, out);
 }
 
 /// The skin and the core of an area, which overlap to lock into each other.

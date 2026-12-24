@@ -1,4 +1,7 @@
-//! Infill pattern generators
+//! Decides what the areas within the walls become, and fills them with lines.
+//!
+//! [`shells`] tells tops, bottoms and bridges from sparse infill. [`infill`] fills each kind with its pattern. What
+//! both need to know about the object as a whole, like the cubes of adaptive infill, is in [`Guides`].
 
 use rslicer_config::Step;
 use rslicer_geometry::Mesh;
@@ -7,18 +10,24 @@ use rslicer_print::{
     WallAreas,
 };
 
+pub use guides::Guides;
 use infill::Filler;
 use patterns::Scratch;
 
 mod angles;
+mod bodies;
 mod connect;
 mod gaps;
 mod groups;
+mod guides;
 mod hatch;
+mod hooks;
 mod infill;
 mod join;
+mod lightning;
 mod lines;
 mod narrow;
+mod octree;
 mod patterns;
 mod random;
 mod scan;
@@ -40,8 +49,11 @@ pub struct Model<'a> {
 pub struct Shells {
     pub exposed: Layered<Surfaces>,
     pub fill: Layered<Surfaces>,
+    /// What [`infill`] has to follow.
+    pub guides: Guides,
 }
 
+/// Decides what each area within the walls becomes.
 pub fn shells(
     job: &Job,
     object: &ObjectContext,
@@ -50,14 +62,15 @@ pub fn shells(
     areas: &Layered<WallAreas>,
     model: &Model<'_>,
 ) -> Result<Shells, SliceError> {
-    let filler = Filler::new(object, model.rotation)?;
     let draft = shells::Draft::new(job, object, islands, outlines, areas, model.rotation)?;
+    let guides = Guides::new(job, object, islands, &draft, model.mesh)?;
+    let filler = Filler::new(object, islands, &guides, model.rotation)?;
     let direction = |region, layer| filler.sparse_direction(region, layer);
     let sparse_lines = |layer: LayerId, surfaces: &Surfaces| {
         filler.sparse_lines(layer, surfaces, &areas[layer], &mut Scratch::default())
     };
     let (exposed, fill) = draft.finish(job, object, areas, model.rotation, &direction, &sparse_lines)?;
-    Ok(Shells { exposed, fill })
+    Ok(Shells { exposed, fill, guides })
 }
 
 /// Fills the areas of all layers.
@@ -67,12 +80,13 @@ pub fn infill(
     islands: &Layered<IslandLayer>,
     fill: &Layered<Surfaces>,
     areas: &Layered<WallAreas>,
+    guides: &Guides,
     model: &Model<'_>,
 ) -> Result<Layered<Toolpaths>, SliceError> {
-    let filler = Filler::new(object, model.rotation)?;
+    let filler = Filler::new(object, islands, guides, model.rotation)?;
     job.par_layers_with(Step::Infill, object.plan.len(), Scratch::default, |scratch, layer| {
         let mut out = Toolpaths::new();
-        filler.layer(layer, &islands[layer], &fill[layer], &areas[layer], scratch, &mut out)?;
+        filler.layer(layer, &fill[layer], &areas[layer], scratch, &mut out)?;
         out.shrink_to_fit();
         Ok(out)
     })

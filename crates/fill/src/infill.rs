@@ -7,13 +7,14 @@ use rslicer_geometry::{
     mm_to_units_f64,
 };
 use rslicer_print::{
-    ChainInfo, Flow, FlowError, FlowRole, GroupInfo, GroupWriter, IslandId, IslandLayer, LayerId,
+    ChainInfo, Flow, FlowError, FlowRole, GroupInfo, GroupWriter, IslandId, IslandLayer, LayerId, Layered,
     ObjectContext, Order, PathStyle, RegionId, Role, SliceError, Stroke, Surfaces, Toolpaths, WallAreas,
     coverage,
 };
 
 use crate::gaps::{self, Item};
 use crate::groups::{Group, Recipe, RegionPlan, group};
+use crate::guides::{Guides, follows_surface};
 use crate::join::join_close_ends;
 use crate::patterns::{self, Filled, Request, Scratch};
 use crate::smooth::Smoothing;
@@ -21,6 +22,8 @@ use crate::smooth::Smoothing;
 /// Fills layers of an object.
 pub(crate) struct Filler<'a> {
     object: &'a ObjectContext,
+    islands: &'a Layered<IslandLayer>,
+    guides: &'a Guides,
     regions: Vec<RegionPlan>,
     /// Of the model around the z axis, in radians.
     rotation: f64,
@@ -29,10 +32,17 @@ pub(crate) struct Filler<'a> {
 }
 
 impl<'a> Filler<'a> {
-    pub fn new(object: &'a ObjectContext, rotation: f64) -> Result<Self, FlowError> {
+    pub fn new(
+        object: &'a ObjectContext,
+        islands: &'a Layered<IslandLayer>,
+        guides: &'a Guides,
+        rotation: f64,
+    ) -> Result<Self, FlowError> {
         let nozzles = object.tools.nozzles().iter();
         Ok(Self {
             object,
+            islands,
+            guides,
             regions: object.region_ids().map(|r| RegionPlan::new(object, r)).collect::<Result<_, _>>()?,
             rotation,
             nozzle: nozzles.map(|n| n.diameter).fold(f64::INFINITY, f64::min) * UNITS_PER_MM,
@@ -48,11 +58,12 @@ impl<'a> Filler<'a> {
         group(self.object, &self.regions, self.rotation, layer, surfaces, areas)
     }
 
-    fn request<'r>(&self, layer: LayerId, group: &'r Group<'a>, area: ExPolygonRef<'r>) -> Request<'r> {
+    fn request<'r>(&'r self, layer: LayerId, group: &'r Group<'a>, area: ExPolygonRef<'r>) -> Request<'r> {
         let Group { region, recipe, .. } = group;
         let config = self.object.region(*region);
         let span = &self.object.plan[layer];
         let resolution = self.object.print.output.resolution * UNITS_PER_MM;
+        let body = self.body(layer, group, area);
         Request {
             area,
             pattern: recipe.pattern,
@@ -67,11 +78,14 @@ impl<'a> Filler<'a> {
             keep_direction: config.contouring.zaa_enabled
                 && config.contouring.zaa_dont_alternate_fill_direction,
             bridge_angle: recipe.bridge_angle,
-            bounds: self.object.bounds,
+            bounds: body.and_then(|b| self.guides.body_bounds(b)).unwrap_or(self.object.bounds),
             layer: self.object.plan.number_from_bed(layer),
             thickness: recipe.thickness,
             z: span.print_z,
             layer_height: span.height,
+            model_z: span.print_z - self.object.slicing.object_bottom(),
+            branches: self.guides.branches(layer),
+            octree: self.guides.octree(*region, body).filter(|_| follows_surface(recipe.pattern)),
             smoothing: Smoothing::new(recipe.smoothing, resolution),
             order: recipe.order,
             surface_center: match recipe.role {
@@ -85,6 +99,20 @@ impl<'a> Filler<'a> {
             gap: config.seam.seam_gap.over(recipe.flow.nozzle()) * UNITS_PER_MM,
             config: recipe.sparse.unwrap_or(&config.infill),
         }
+    }
+
+    /// The body that the pattern is laid out for, if not the whole object.
+    // Orca: Fill.cpp::infill_body
+    fn body(&self, layer: LayerId, group: &Group<'a>, area: ExPolygonRef<'_>) -> Option<usize> {
+        use InfillPattern::{ArchimedeanChords, OctagramSpiral};
+        let shells = &self.object.region(group.region).shells;
+        let Recipe { role, pattern, .. } = group.recipe;
+        let alone = group.recipe.separated
+            || follows_surface(pattern)
+            || matches!(role, Role::TopSurface | Role::BottomSurface)
+                && shells.center_of_surface_pattern == SurfaceCenter::EachModel
+                && matches!(pattern, ArchimedeanChords | OctagramSpiral);
+        alone.then(|| self.guides.body(layer, &self.islands[layer], &area)).flatten()
     }
 
     /// Whether this is the top of a flow calibration.
@@ -139,13 +167,13 @@ impl<'a> Filler<'a> {
     pub fn layer(
         &self,
         layer: LayerId,
-        islands: &IslandLayer,
         surfaces: &Surfaces,
         areas: &WallAreas,
         scratch: &mut Scratch,
         out: &mut Toolpaths,
     ) -> Result<(), SliceError> {
         let mut filled = Filled::default();
+        let islands = &self.islands[layer];
         for group in &self.groups(layer, surfaces, areas)? {
             let recipe = &group.recipe;
             for area in group.area.iter() {
