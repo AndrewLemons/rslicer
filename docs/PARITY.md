@@ -15,6 +15,7 @@ same things in the same places at the same speeds; the digits, vertex order and 
 | Total filament / estimated time | within 0.5% / within 2% |
 | Start/end/tool-change G-code and config block | same commands and values |
 | Seam position, order of islands and lines | same strategy; ties may resolve differently |
+| Safety | no violation, whatever the reference does |
 
 A difference that comes from us doing better (fewer artefacts, less travel, a reference bug fixed) is welcome. Record it
 under "Deliberate differences" below. A difference we cannot explain is a bug.
@@ -39,6 +40,7 @@ cargo parity show cube-default             # every row of the last run, with the
 cargo parity diff cube-default -n 20       # first textual differences with layer and feature; an aid, not a verdict
 cargo parity overlay cube-default --layer 12 [--feature "Sparse infill"] [--reference-only] [-o out]
 cargo parity compare a.gcode b.gcode       # score any two files
+cargo parity check a.gcode ...             # only the safety of any files, from either slicer
 cargo parity reference [filter] [--force]  # fill the reference cache
 cargo parity project tower-type1-rib       # the arranged plate as 3MF, to open in OrcaSlicer
 ```
@@ -59,6 +61,13 @@ How it scores:
 - A feature that only one side has on a layer is ignored if it holds less than 0.1 mm³, about 1 mm of line: rounding makes
   or drops such specks. The "Feature sets" row says how many were ignored. Their plastic still counts in the totals.
 - Seams, travel distance and other matters of taste only warn.
+- **Safety** is not a comparison. `crates/parity/src/safety.rs` runs our file on a pretend printer that shares no code with
+  the slicer. A single violation fails the case, and `unstable` does not excuse it. It looks for: moves through
+  plastic that is already printed; the toolhead, rod or lid in a finished object when printing by object; travels that
+  sink from above the usual lift while they cross the plate; positions outside the printable area and height or in the
+  excluded area, unless a template of the printer asks for them; extrusion below 170 °C or before the nozzle was waited for;
+  more flow than the filament allows (forming a tip on the tower has its own limit); heaters left on at the end;
+  placeholders and numbers that are none. Klipper macros are trusted: a file cannot tell what they do.
 - Commands in start, end and layer G-code are compared word by word. Numbers may differ by 0.05 if either has a decimal
   point. Whole numbers (temperatures, tools, fan speeds), letters, the number of lines, and their order in start and end
   G-code are strict. The order of commands within a layer is not scored.
@@ -234,6 +243,11 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
 - **Lines without a fixed order**, such as infill, are ordered all together, also across regions that print one after the other.
 - **Lines of varying width** get their flow and speed line by line, so the limit for volumetric speed holds everywhere.
 - **Custom G-code** that changes the height of the nozzle is followed, so the next travel starts from where the nozzle really is.
+- **Travels never sink on the way.** From any height above the target the nozzle crosses first and goes down there. The
+  reference sinks along the way from above a finished object to the next one. If custom G-code leaves the nozzle lower
+  than the print, or a tool change might have, it first rises above everything printed so far.
+- **Wiping back over a slope** (`zaa_enabled`) happens at the height of its highest point. The reference wipes at the height
+  of its end, through the ridge.
 - **Avoiding walls**:
   - Detours follow the walls at up to 1.5 times their distance, and closer in narrow parts. The reference varies the
     distance from point to point.

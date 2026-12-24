@@ -5,6 +5,7 @@ mod gcode;
 mod overlay;
 mod raster;
 mod runner;
+mod safety;
 mod score;
 
 use std::fs;
@@ -85,6 +86,8 @@ enum Action {
         #[arg(long, short)]
         output: Option<PathBuf>,
     },
+    /// Run any G-code files on a pretend printer and list what would damage a real one.
+    Check { files: Vec<PathBuf> },
     /// Score any two G-code files.
     Compare { reference: PathBuf, candidate: PathBuf },
 }
@@ -161,11 +164,18 @@ fn main() -> Result<ExitCode> {
                 println!("{}", path.display());
             }
         }
+        Action::Check { files } => {
+            let mut ok = true;
+            for file in files {
+                let row = safety::row(&read_text(&file)?, None);
+                ok &= row.status != Status::Fail;
+                println!("{}: {}", file.display(), row.value);
+                row.worst.iter().for_each(|place| println!("  - {place}"));
+            }
+            return Ok(exit(ok));
+        }
         Action::Compare { reference, candidate } => {
-            let report = score::compare(
-                &Print::parse(&read_text(&reference)?),
-                &Print::parse(&read_text(&candidate)?),
-            );
+            let report = score(&read_text(&reference)?, &read_text(&candidate)?, &[]);
             print_report(&report);
             return Ok(exit(report.status() != Status::Fail));
         }
@@ -190,13 +200,16 @@ fn read_text(path: &Path) -> Result<String> {
 }
 
 fn score_cached(corpus: &Corpus, case: &Case) -> Result<Report> {
-    let dir = corpus.dir(case);
-    let print = |side: &str| -> Result<Print> {
-        Ok(Print::parse(&read_text(&dir.join(side).join("plate_1.gcode"))?))
-    };
-    let mut report = score::compare(&print("reference")?, &print("rslicer")?);
-    report.excuse(&case.unstable);
-    Ok(report)
+    let read = |side: &str| read_text(&corpus.dir(case).join(side).join("plate_1.gcode"));
+    Ok(score(&read("reference")?, &read("rslicer")?, &case.unstable))
+}
+
+/// All rows. Nothing excuses the one about safety.
+fn score(reference: &str, candidate: &str, unstable: &[String]) -> Report {
+    let mut report = score::compare(&Print::parse(reference), &Print::parse(candidate));
+    report.excuse(unstable);
+    report.rows.push(safety::row(candidate, Some(reference)));
+    report
 }
 
 fn reference(corpus: &Corpus, filter: Option<&str>, force: bool, repeat: u32) -> Result<ExitCode> {

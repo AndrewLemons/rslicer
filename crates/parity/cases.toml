@@ -523,3 +523,32 @@ models = ["tests/data/extruder_idler.obj"]
 printer = "voron"
 set = { wipe_inward = "1", wipe = "1" }
 tags = ["travel", "seam"]
+
+# --- 10. One object after the other, where the nozzle has to pass over finished ones ---
+
+[[case]]
+name = "p1s-by-object"
+models = ["tests/data/20mm_cube.obj", "tests/data/20mm_cube.obj", "tests/data/pyramid.obj"]
+printer = "p1s"
+set = { print_sequence = "by object" }
+project = true
+tags = ["p1s", "bambu", "plate", "by-object", "3mf"]
+
+[[case]]
+name = "p1s-by-object-two-colours" # in each of the objects
+models = ["tests/data/20mm_cube.obj", "tests/data/20mm_cube.obj"]
+printer = "p1s"
+filament_count = 2
+set = { print_sequence = "by object", filament_colour = "#FFFFFF;#000000", sparse_infill_filament_id = "2" }
+project = true
+tags = ["p1s", "bambu", "plate", "by-object", "multi", "3mf"]
+
+[[case]]
+name = "p1s-by-object-colour-each"
+models = ["tests/data/20mm_cube.obj", "tests/data/20mm_cube.obj"]
+printer = "p1s"
+filament_count = 2
+filament_ids = [1, 2]
+set = { print_sequence = "by object", filament_colour = "#FFFFFF;#000000" }
+project = true
+tags = ["p1s", "bambu", "plate", "by-object", "multi", "3mf"]
