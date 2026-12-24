@@ -48,7 +48,7 @@ mod outline;
 mod path_clip;
 mod rings;
 
-pub use boolean::{BooleanOp, Clipper, FillRule, Output};
+pub use boolean::{BooleanOp, Clipper, FillRule, KEEP_POINTS, Output};
 pub use offset::{Cap, Join};
 pub use path_clip::{Cut, Keep, PathClipper, Piece, Pieces};
 pub use rings::{Region, Regions, Rings};

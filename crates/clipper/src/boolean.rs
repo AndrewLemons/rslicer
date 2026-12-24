@@ -43,7 +43,11 @@ pub struct Clipper {
 }
 
 /// Input size above which scratch memory is not kept for the next call.
-const KEEP_POINTS: usize = 1 << 18;
+///
+/// The arrangement needs some 300 bytes for each point, and a layer with many small islands has 100 000 points and more.
+/// Every thread meets such a layer sooner or later, so what is kept counts as often as there are cores. Up to this size
+/// that is 2 or 3 MB each. Larger inputs take so long that getting the memory anew does not show.
+pub const KEEP_POINTS: usize = 1 << 13;
 
 impl Default for Clipper {
     fn default() -> Self {

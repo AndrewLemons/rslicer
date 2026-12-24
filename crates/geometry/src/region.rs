@@ -1,6 +1,8 @@
 use std::cell::Cell;
 
-use rslicer_clipper::{BooleanOp, Cap, Clipper, FillRule, Join, Keep, PathClipper, Pieces, Regions, Rings};
+use rslicer_clipper::{
+    BooleanOp, Cap, Clipper, FillRule, Join, KEEP_POINTS, Keep, PathClipper, Pieces, Regions, Rings,
+};
 
 use crate::{ExPolygon, ExPolygonRef, MultiPolygon, Path, Point, Polygon, Polyline, Ring};
 
@@ -338,6 +340,12 @@ impl Workspace {
         out.replace_with(&self.regions);
     }
 
+    /// Whether the last operation was so large that its buffers should not wait for the next one.
+    fn is_outgrown(&self) -> bool {
+        let sizes = [self.regions.rings().points().len(), self.rings.points().len(), self.points.len()];
+        sizes.into_iter().any(|size| size > KEEP_POINTS)
+    }
+
     pub fn simplify(&mut self, area: &(impl Area + ?Sized), tolerance: f64, out: &mut MultiPolygon) {
         self.rings.clear();
         for ring in area.outlines() {
@@ -397,7 +405,9 @@ pub(crate) fn collect(run: impl FnOnce(&mut Workspace, &mut MultiPolygon)) -> Mu
     let mut workspace = WORKSPACE.take().unwrap_or_default();
     let mut out = MultiPolygon::new();
     run(&mut workspace, &mut out);
-    WORKSPACE.set(Some(workspace));
+    if !workspace.is_outgrown() && out.points().len() <= KEEP_POINTS {
+        WORKSPACE.set(Some(workspace));
+    }
     out
 }
 
