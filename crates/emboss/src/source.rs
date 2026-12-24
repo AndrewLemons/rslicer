@@ -32,21 +32,9 @@ pub struct Preset {
     pub angle: f64,
 }
 
-/// What we store of a text beyond the reference, as further attributes of the text element in a 3MF file. The reference
-/// ignores attributes it does not know.
-///
-/// Both are absent for texts that look the same there.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
-pub struct TextExtras {
-    /// Attribute `shaping`: "full", followed by "kern" and "liga" where these are on, such as `full kern liga`.
-    pub shaping: Option<String>,
-    /// Attribute `variations`: the instance of a variable font, such as `wght=700,wdth=80`.
-    pub variations: Option<String>,
-}
-
 impl TextSource {
-    pub fn from_model(text: &model::TextStyle, extras: &TextExtras) -> Self {
-        let shaping = extras.shaping.as_deref().map_or(Shaping::Plain, |words| {
+    pub fn from_model(text: &model::TextStyle) -> Self {
+        let shaping = text.shaping.as_deref().map_or(Shaping::Plain, |words| {
             let has = |word| words.split_whitespace().any(|w| w == word);
             if has("full") {
                 Shaping::Full { kerning: has("kern"), ligatures: has("liga") }
@@ -71,12 +59,7 @@ impl TextSource {
                 family_kind: text.family.clone(),
                 slope: text.style.clone(),
                 weight: text.weight.clone(),
-                variations: extras
-                    .variations
-                    .iter()
-                    .flat_map(|v| v.split(','))
-                    .filter_map(variation)
-                    .collect(),
+                variations: text.variations.iter().flat_map(|v| v.split(',')).filter_map(variation).collect(),
             },
             style: TextStyle {
                 size: text.size,
@@ -99,7 +82,7 @@ impl TextSource {
         }
     }
 
-    pub fn to_model(&self, how: &Emboss) -> (model::TextStyle, TextExtras) {
+    pub fn to_model(&self, how: &Emboss) -> model::TextStyle {
         let Self { text, preset, font, style } = self;
         let shaping = match style.shaping {
             Shaping::Plain => None,
@@ -110,7 +93,7 @@ impl TextSource {
         };
         let variations: Vec<String> =
             font.variations.iter().map(|v| format!("{}={}", v.axis, v.value)).collect();
-        let stored = model::TextStyle {
+        model::TextStyle {
             text: text.clone(),
             name: preset.clone(),
             font: font.descriptor.clone(),
@@ -138,8 +121,9 @@ impl TextSource {
             face: font.family.clone(),
             style: font.slope.clone(),
             weight: font.weight.clone(),
-        };
-        (stored, TextExtras { shaping, variations: (!variations.is_empty()).then(|| variations.join(",")) })
+            shaping,
+            variations: (!variations.is_empty()).then(|| variations.join(",")),
+        }
     }
 
     /// The name of the part that holds the text.

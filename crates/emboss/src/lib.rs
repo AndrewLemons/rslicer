@@ -36,7 +36,7 @@ pub use font::{Font, FontData, Metrics, Variation};
 pub use font_ref::{DescriptorKind, FontRef};
 pub use fonts::{Face, Fonts, Found};
 pub use solid::{Emboss, Relief, SURFACE_OVERLAP, emboss};
-pub use source::{Preset, TextExtras, TextSource, placement};
+pub use source::{Preset, TextSource, placement};
 pub use surface::{Surface, SurfacePoint};
 pub use svg::{Ignored, SVG_TOLERANCE, Svg};
 pub use text::{Horizontal, Shaping, TEXT_TOLERANCE, TextDrawing, TextStyle, Vertical, lay_out};

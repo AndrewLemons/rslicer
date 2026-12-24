@@ -186,6 +186,8 @@ fn read_text(element: &Element) -> TextStyle {
         face: some_text("face_name"),
         style: some_text("style"),
         weight: some_text("weight"),
+        shaping: some_text("shaping"),
+        variations: some_text("variations"),
     }
 }
 
@@ -373,6 +375,9 @@ fn write_text(out: &mut String, text: &TextStyle) {
     put("face_name", text.face.clone());
     put("style", text.style.clone());
     put("weight", text.weight.clone());
+    // Of our own. The reference ignores them.
+    put("shaping", text.shaping.clone());
+    put("variations", text.variations.clone());
     out.push_str("/>\n");
 }
 

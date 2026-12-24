@@ -296,6 +296,8 @@ pub fn rich() -> Document {
                 face: Some("Bold".into()),
                 style: Some("Italic".into()),
                 weight: Some("bold".into()),
+                shaping: Some("full kern liga".into()),
+                variations: Some("wght=700,wdth=80".into()),
             }),
         }
         .into(),

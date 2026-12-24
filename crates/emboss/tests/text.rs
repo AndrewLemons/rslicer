@@ -160,22 +160,24 @@ fn projects_keep_everything() {
     };
     assert_eq!(source.part_name(), "Two lines");
     let how = Emboss { depth: 2.5, per_glyph: true, on_surface: true, relief: Relief::Sunk, distance: 0.0 };
-    let (stored, extras) = source.to_model(&how);
-    assert_eq!(extras.shaping.as_deref(), Some("full kern"));
-    assert_eq!(extras.variations.as_deref(), Some("wght=1.25,wdth=0.7"));
-    assert_eq!(TextSource::from_model(&stored, &extras), source);
+    let stored = source.to_model(&how);
+    assert_eq!(stored.shaping.as_deref(), Some("full kern"));
+    assert_eq!(stored.variations.as_deref(), Some("wght=1.25,wdth=0.7"));
+    assert_eq!(TextSource::from_model(&stored), source);
     let shape = how.to_model(None, Some((&source.style, &font())));
     assert!((shape.scale - 4.5e-6).abs() < 1e-9);
     let emboss = rslicer_model::Emboss { shape, text: Some(stored.clone()) };
     assert_eq!(Emboss::from_model(&emboss, PartKind::Negative), how);
 
     // Texts of the reference look as they do there.
-    let theirs = TextSource::from_model(&stored, &TextExtras::default());
+    let theirs =
+        TextSource::from_model(&rslicer_model::TextStyle { shaping: None, variations: None, ..stored });
     assert_eq!(theirs.style.shaping, Shaping::Plain);
     assert!(theirs.font.variations.is_empty());
     source.style.shaping = Shaping::Plain;
     source.font.variations.clear();
-    assert_eq!(source.to_model(&how).1, TextExtras::default());
+    let stored = source.to_model(&how);
+    assert_eq!((stored.shaping, stored.variations), (None, None));
 
     let preset =
         Preset { name: "Mine".into(), font: source.font, style: source.style, emboss: how, angle: 0.5 };

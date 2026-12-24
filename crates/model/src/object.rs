@@ -211,7 +211,7 @@ pub struct EmbossShape {
     /// Whether the outline had to be repaired and may differ from the drawing.
     pub is_healed: bool,
     pub file: Option<SvgFile>,
-    /// Undoes the rounding of the mesh in a project file.
+    /// How the mesh in a project file was moved against the drawing. `None` once the solid is made anew.
     pub correction: Option<DAffine3>,
 }
 
@@ -243,7 +243,7 @@ pub struct TextStyle {
     /// In font units.
     pub char_gap: Option<i32>,
     pub line_gap: Option<i32>,
-    /// Outward offset in mm.
+    /// Outward offset in font units.
     pub boldness: Option<f64>,
     pub skew: Option<f64>,
     /// Each glyph is turned to the surface on its own.
@@ -256,6 +256,11 @@ pub struct TextStyle {
     pub face: Option<String>,
     pub style: Option<String>,
     pub weight: Option<String>,
+    /// How glyphs are chosen and placed: `full`, followed by `kern` and `liga` where these are on. `None` is the simple way
+    /// of the reference, which knows neither this nor `variations`.
+    pub shaping: Option<String>,
+    /// The instance of a variable font, such as `wght=700,wdth=80`.
+    pub variations: Option<String>,
 }
 
 /// Displacement of a surface by images.
