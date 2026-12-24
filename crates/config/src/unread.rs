@@ -131,8 +131,6 @@ const LIST: &[(Unread, &[&str])] = &[
             "imex_gantry_count",
             "imex_head_filament_map",
             "imex_mode_active_tools",
-            "imex_mode_gcodes",
-            "imex_mode_names",
             "imex_nozzle_clearance_x",
             "imex_nozzle_clearance_y",
             "imex_tool_layout",

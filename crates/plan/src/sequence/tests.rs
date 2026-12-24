@@ -138,6 +138,20 @@ fn prints_a_cube() {
     assert!(used.iter().all(|u| (u - used[0]).abs() < 1e-4 && *u > 5.0), "{used:?}");
 }
 
+/// Printers with several toolheads that can copy each other would go on doing so.
+#[test]
+fn ends_the_copying_of_an_earlier_print() {
+    let mut settings = settings();
+    settings.print.imex.imex_mode_names = ["copy".into(), "primary".into()].into_iter().collect();
+    settings.print.imex.imex_mode_gcodes =
+        ["COPY".into(), "SINGLE {imex_mode_index}".into()].into_iter().collect();
+    let start = |settings: &Settings| stream(&cubes(settings, 1))[0].text.to_string();
+    assert!(!start(&settings).contains("SINGLE"));
+    settings.print.imex.is_imex = true;
+    let text = start(&settings);
+    assert!(text.find("SINGLE 1").unwrap() < text.find("START T0").unwrap());
+}
+
 #[test]
 fn temperatures_change_after_the_first_layer() {
     let layers = stream(&cubes(&settings(), 1));

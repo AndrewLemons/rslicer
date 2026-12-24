@@ -1,5 +1,6 @@
 //! What comes before the first layer, between objects and after the last layer.
 
+use rslicer_config::PrintConfig;
 use rslicer_config::enums::{BedTemperatureFormula, GcodeFlavor, LiftType, PowerLossRecovery};
 use rslicer_gcode::variables::{MachineEnd, PrintVariables};
 use rslicer_gcode::{Cmd, Fan, Feature, Heater, Line, LineFlags, ObjectLabel, emit};
@@ -251,9 +252,22 @@ pub(super) fn variables(input: &Input, layers: &[PrintLayer<'_>]) -> PrintVariab
         adaptive_bed_mesh_max: mesh_max,
         bed_mesh_probe_count: probes.to_vec(),
         bed_mesh_algo: mesh.to_owned(),
-        imex_mode: if print.imex.is_imex { "Primary".to_owned() } else { String::new() },
+        imex_mode: if print.imex.is_imex { PRIMARY.to_owned() } else { String::new() },
+        imex_mode_index: primary_mode(print).map_or(0, |(index, _)| index as i32),
+        imex_mode_gcode: primary_mode(print).map(|(_, gcode)| gcode.to_owned()).unwrap_or_default(),
         ..input.variables.clone()
     }
+}
+
+/// The mode of printers with several toolheads in which they do not copy each other.
+const PRIMARY: &str = "primary";
+
+/// The number of that mode and the G-code that switches to it, which matters if the last print used another one.
+// Orca: IMEXHelpers.cpp::find_imex_mode
+fn primary_mode(print: &PrintConfig) -> Option<(usize, &str)> {
+    let imex = Some(&print.imex).filter(|imex| imex.is_imex)?;
+    let index = imex.imex_mode_names.iter().position(|name| **name == *PRIMARY)?;
+    Some((index, imex.imex_mode_gcodes.get(index).map_or("", |gcode| gcode)))
 }
 
 /// mm³/s for outer walls with the settings of the first object.
@@ -419,6 +433,10 @@ impl Printer<'_> {
         let chamber = self.chamber_temperature().filter(|_| !sets_temperature(&text, 141, 191));
         if let Some(celsius) = chamber {
             self.set_chamber(celsius, true);
+        }
+        if let Some((_, gcode)) = primary_mode(print).filter(|(_, gcode)| !gcode.is_empty()) {
+            let text = self.writer.render("imex_mode_gcode", gcode, &())?;
+            self.writer.nozzle.custom(&text);
         }
         self.writer.nozzle.custom(&text);
         if print.temperature.enable_pre_heating {
