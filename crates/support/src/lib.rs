@@ -9,8 +9,9 @@
 //! 4. `interface` turns the layers near the object into denser ones, `raft` widens the lowest and adds those below the
 //!    object, and `toolpaths` fills all of them with lines.
 //!
-//! [`brims`] and [`skirt`] make up the SkirtBrim step.
+//! [`adhesion()`] is the SkirtBrim step.
 
+mod adhesion;
 mod bridges;
 mod clearance;
 mod grid;
@@ -28,6 +29,7 @@ mod util;
 #[cfg(test)]
 mod tests;
 
+pub use adhesion::{Adhesion, Brim, Ear, PlacedObject, Plate, Skirt, adhesion, has_brim};
 pub use input::SupportInput;
 pub use stack::{Kind, Slab, Stack, StackLayer};
 

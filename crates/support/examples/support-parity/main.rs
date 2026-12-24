@@ -7,9 +7,9 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use anyhow::{Context as _, Result};
-use rslicer_geometry::{AreaOps, MultiPolygon, Rect};
-use rslicer_print::{CancelToken, Job};
-use rslicer_support::SupportInput;
+use rslicer_geometry::{AreaOps, Cap, Join, MultiPolygon, Point, Rect};
+use rslicer_print::{CancelToken, Job, Role};
+use rslicer_support::{PlacedObject, Plate, SupportInput};
 
 mod dump;
 
@@ -41,6 +41,7 @@ fn main() -> Result<()> {
             }
         };
         match what.as_str() {
+            "adhesion" => adhesion(&name, &case)?,
             "areas" => areas(&name, &case)?,
             "quality" => quality(&name, &case)?,
             other => anyhow::bail!("cannot compare {other}"),
@@ -133,6 +134,69 @@ fn quality(name: &str, case: &Case) -> Result<()> {
         }
         let share = |h: [f64; 2]| 100.0 * h[1] / h[0].max(1e-9);
         println!("  {who:9} {floating:8.2} {inside:8.3} {:6.1}% {:6.1}%", share(held[0]), share(held[1]));
+    }
+    Ok(())
+}
+
+/// Length, volume and coverage of skirt and brim, for plates with one object.
+fn adhesion(name: &str, case: &Case) -> Result<()> {
+    let bed = Rect::from_points(case.object.print.bed.printable_area.iter().map(|p| Point::from_mm(*p)));
+    let objects = [PlacedObject {
+        context: &case.object,
+        islands: &case.islands,
+        outlines: &case.outlines,
+        support: &[],
+        copies: &[bed.center() - case.object.bounds.center()],
+        ears: &[],
+        has_parts: false,
+    }];
+    let tower = MultiPolygon::new();
+    let plate = Plate {
+        print: &case.object.print,
+        objects: &objects,
+        tower: &tower,
+        filaments: &[rslicer_print::FilamentId(0)],
+    };
+    let start = Instant::now();
+    let ours = rslicer_support::adhesion(&job(), &plate)?;
+    let time = start.elapsed();
+    let skirts = ours.skirts.iter().flat_map(|s| s.loops.paths());
+    let ours: Vec<_> = skirts.chain(ours.brims.iter().flat_map(|b| b.loops.paths())).collect();
+    for role in [Role::Skirt, Role::Brim] {
+        let own = ours.iter().filter(|p| p.role() == role);
+        let line = |points: &[Point], width: f64| {
+            let path = rslicer_geometry::Path::new(points);
+            rslicer_geometry::stroke(
+                [path],
+                width * 5e4,
+                Join::Round { tolerance: 500.0 },
+                Cap::Round { tolerance: 500.0 },
+            )
+        };
+        let their: Vec<_> = case.first_layer.iter().filter(|l| l.role == role).collect();
+        let covers = [
+            own.clone().map(|p| line(p.points(), p.style().width.into())).collect::<Vec<_>>().merged(),
+            their.iter().map(|l| line(&l.points, l.width)).collect::<Vec<_>>().merged(),
+        ];
+        let length = |points: &[Point]| rslicer_geometry::Path::new(points).length() / 1e5;
+        let volume: f64 = own.clone().map(|p| p.volume()).sum();
+        let expected: f64 = their.iter().map(|l| length(&l.points) * l.flow).sum();
+        if covers.iter().all(|c| c.is_empty()) {
+            continue;
+        }
+        let mut shifted = covers[0].clone();
+        shifted.translate(covers[1].bounds().center() - covers[0].bounds().center());
+        let missed = covers[1].difference(&shifted).area() / covers[1].area();
+        let extra = shifted.difference(&covers[1]).area() / covers[1].area();
+        println!(
+            "{name:20} {role:?}: {} of {} loops, {volume:.3} of {expected:.3} mm³ ({:+.2}%), {:.2}% missing, {:.2}% \
+             extra, {time:.1?}",
+            own.count(),
+            their.len(),
+            100.0 * (volume / expected - 1.0),
+            100.0 * missed,
+            100.0 * extra
+        );
     }
     Ok(())
 }

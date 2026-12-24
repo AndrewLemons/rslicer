@@ -1,0 +1,423 @@
+use std::f64::consts::PI;
+
+use rayon::prelude::*;
+use rslicer_config::enums::{BrimType, PrintSequence};
+use rslicer_config::exclusions::{Exclusion, Exclusions};
+use rslicer_geometry::{
+    AreaOps, EPSILON, ExPolygonRef, MultiPolygon, Point, Polygon, ROUND, Rect, UNITS_PER_MM, Vector,
+    loops_outside_in, mm_to_units_f64,
+};
+use rslicer_print::{
+    ChainInfo, FilamentId, FlowRole, GroupInfo, Job, LayerId, ObjectContext, Order, RegionId, Role,
+    SliceError, Toolpaths,
+};
+
+use super::auto_width::{self, Sets};
+use super::{Brim, Ear, Line, PlacedObject, Plate, line};
+
+/// Loops are simplified this much, in units.
+const RESOLUTION: f64 = 1250.0;
+
+/// Whether an object can have a brim, though it may turn out not to need one.
+// Orca: Print.hpp::PrintObject::has_brim
+pub fn has_brim(object: &ObjectContext, has_ears: bool) -> bool {
+    let brim = &object.config.brim;
+    let wants = match brim.brim_type {
+        BrimType::None => false,
+        BrimType::Auto => true,
+        BrimType::Painted => has_ears,
+        _ => brim.brim_width > 0.0,
+    };
+    wants && object.slicing.raft.is_none()
+}
+
+/// The brim of a copy, on the plate.
+pub struct Area {
+    pub object: usize,
+    pub copy: usize,
+    pub area: MultiPolygon,
+    bounds: Rect,
+}
+
+impl Area {
+    fn new(object: usize, copy: usize, area: MultiPolygon) -> Self {
+        Self { object, copy, bounds: area.bounds(), area }
+    }
+}
+
+/// What the first layer of an object looks like, in its own coordinates.
+struct Base {
+    brim: MultiPolygon,
+    /// Where no brim may be, that of others included.
+    taken: MultiPolygon,
+    /// What a brim has to touch to be of use.
+    islands: MultiPolygon,
+}
+
+/// The area of the brim of every copy that has one.
+// Orca: Brim.cpp::outer_inner_brim_area
+pub fn areas(job: &Job, plate: &Plate<'_>) -> Result<Vec<Area>, SliceError> {
+    if !plate.objects.iter().any(|o| has_brim(o.context, !o.ears.is_empty())) {
+        return Ok(Vec::new());
+    }
+    let line = line(plate, Role::Brim)?;
+    let spacing = mm_to_units_f64(line.spacing);
+    let bases: Vec<Base> = plate.objects.par_iter().map(|o| base(o, spacing)).collect();
+    job.check()?;
+
+    let copies: Vec<(usize, usize, Vector)> = (plate.objects.iter().enumerate())
+        .flat_map(|(o, object)| object.copies.iter().enumerate().map(move |(c, &shift)| (o, c, shift)))
+        .collect();
+    let forbidden: Vec<MultiPolygon> =
+        plate.objects.par_iter().map(|o| off_limits(plate, o.context, &line)).collect();
+    let mut areas: Vec<Area> = copies
+        .par_iter()
+        .filter(|(o, ..)| !bases[*o].brim.is_empty())
+        .map(|&(object, copy, shift)| {
+            let area = translated(&bases[object].brim, shift);
+            let mut taken: Vec<MultiPolygon> = near(&bases, &copies, area.bounds(), |b| &b.taken);
+            if plate.tower.bounds().intersects(area.bounds()) {
+                taken.push(plate.tower.clone());
+            }
+            let area = area.difference(&(&taken, &forbidden[object]));
+            Area::new(object, copy, area)
+        })
+        .collect();
+    job.check()?;
+
+    // Without anything to hold on to, a piece of brim is of no use.
+    let useful: Vec<MultiPolygon> = areas
+        .par_iter()
+        .map(|own| {
+            let mut out = MultiPolygon::new();
+            for (i, piece) in own.area.iter().enumerate() {
+                let reach = piece.offset_with(2.0 * spacing, ROUND);
+                let bounds = reach.bounds();
+                let is_near = |p: ExPolygonRef<'_>| bounds.intersects(p.bounds()) && reach.overlaps(&p);
+                let holds = near(&bases, &copies, bounds, |b| &b.islands).iter().any(|a| reach.overlaps(a))
+                    || own.area.iter().enumerate().any(|(j, p)| i != j && is_near(p))
+                    || areas.iter().any(|a| {
+                        !std::ptr::eq(a, own) && a.bounds.intersects(bounds) && a.area.iter().any(is_near)
+                    });
+                if holds {
+                    out.push(piece);
+                }
+            }
+            out
+        })
+        .collect();
+    for (area, useful) in areas.iter_mut().zip(useful) {
+        *area = Area::new(area.object, area.copy, useful);
+    }
+    if !combines(plate) {
+        // Every line is printed once: whoever comes first has it.
+        for i in 1..areas.len() {
+            let (before, rest) = areas.split_at_mut(i);
+            let own = &mut rest[0];
+            let taken: Vec<&MultiPolygon> =
+                before.iter().filter(|a| a.bounds.intersects(own.bounds)).map(|a| &a.area).collect();
+            if !taken.is_empty() {
+                *own = Area::new(own.object, own.copy, own.area.difference(&taken));
+            }
+        }
+    }
+    areas.retain(|a| !a.area.is_empty());
+    Ok(areas)
+}
+
+/// Neighbors that are printed one after another do not share a brim.
+fn combines(plate: &Plate<'_>) -> bool {
+    plate.print.skirt.combine_brims && plate.print.sequence.print_sequence != PrintSequence::ByObject
+}
+
+fn translated(area: &MultiPolygon, by: Vector) -> MultiPolygon {
+    let mut area = area.clone();
+    area.translate(by);
+    area
+}
+
+/// Areas of all copies that reach into `bounds`.
+fn near(
+    bases: &[Base],
+    copies: &[(usize, usize, Vector)],
+    bounds: Rect,
+    of: impl Fn(&Base) -> &MultiPolygon,
+) -> Vec<MultiPolygon> {
+    let all = copies.iter().map(|&(object, _, shift)| (of(&bases[object]), shift));
+    let near = all.filter(|(area, shift)| area.bounds().translated(*shift).intersects(bounds));
+    near.map(|(area, shift)| translated(area, shift)).collect()
+}
+
+/// Where the nozzle that prints the brim cannot go, on the plate.
+// Orca: Print.cpp::Print::get_extruder_printable_polygons, bed_exclusion_footprints
+fn off_limits(plate: &Plate<'_>, object: &ObjectContext, line: &Line) -> MultiPolygon {
+    let tool = object.tools.tool(filament(object)).index();
+    let bed = &plate.print.bed;
+    let outline = |points: &[rslicer_geometry::glam::DVec2]| {
+        points.iter().map(|p| Point::from_mm(*p)).collect::<Polygon>()
+    };
+    let own = bed.extruder_printable_area.get(tool).map(|a| &a[..]).filter(|a| a.len() >= 3);
+    let mut out = Vec::new();
+    for printable in [Some(&bed.printable_area[..]).filter(|a| a.len() >= 3), own].into_iter().flatten() {
+        let printable = outline(printable).merged();
+        out.push(printable.offset(30.0 * UNITS_PER_MM).difference(&printable));
+    }
+    let volumes = Exclusions::from(plate.print).by_extruder();
+    let clearance =
+        (f64::from(line.style.width) - line.spacing).max(0.0) / 2.0 * UNITS_PER_MM + f64::from(EPSILON);
+    for volume in volumes.get(tool).into_iter().flatten().filter(|v| v.touches_bed()) {
+        let area = outline(&volume.outline).merged();
+        out.push(if volume.kind == Exclusion::Collision { area.offset(clearance) } else { area });
+    }
+    out.merged()
+}
+
+/// The filament for the brim of an object: that of its outer walls on the bed.
+// Orca: Print.cpp::getObjectExtruderMap
+fn filament(object: &ObjectContext) -> FilamentId {
+    let all = object.region_ids().map(|r| object.filament(r, FlowRole::OuterWall));
+    all.min().unwrap_or_default()
+}
+
+fn base(object: &PlacedObject<'_>, spacing: f64) -> Base {
+    let (context, brim) = (object.context, &object.context.config.brim);
+    let empty = MultiPolygon::new();
+    let raw = object.islands.get(LayerId::FIRST).map_or(&empty, |l| l.areas());
+    let raw = if context.slicing.raft.is_some() { &empty } else { raw };
+    let compensation = &context.config.slicing;
+    let follows = brim.brim_use_efc_outline
+        && compensation.elefant_foot_compensation > 0.0
+        && compensation.elefant_foot_compensation_layers > 0;
+    let compensated = || {
+        object.outlines.get(LayerId::FIRST).map(|o| o.all().closed(f64::from(EPSILON))).unwrap_or_default()
+    };
+    let outline = if follows { &compensated() } else { raw };
+
+    let gap = mm_to_units_f64(brim.brim_object_gap);
+    let kind = if has_brim(context, !object.ears.is_empty()) { brim.brim_type } else { BrimType::None };
+    let has_ears = matches!(kind, BrimType::Ears | BrimType::Painted);
+    let outer = has_ears
+        || matches!(kind, BrimType::Outer | BrimType::OuterAndInner | BrimType::Auto | BrimType::LeadingEdge);
+    let inner =
+        matches!(kind, BrimType::Inner | BrimType::OuterAndInner) || has_ears && !brim.brim_ears_outer_only;
+
+    let mut taken = Vec::new();
+    for island in outline.iter() {
+        // Brims of neighbors keep off sides without a brim of their own.
+        let around = |on: bool| if on { gap } else { spacing.max(gap) };
+        let filled = island.contour().offset_with(around(outer), ROUND);
+        let holes: Vec<MultiPolygon> = holes(island).map(|h| h.offset_with(-around(inner), ROUND)).collect();
+        taken.push(filled.difference(&holes));
+    }
+    let support = object.support.first().filter(|_| context.slicing.raft.is_none());
+    taken.extend(support.map(|s| s.islands.clone()));
+
+    let mut parts: Vec<MultiPolygon> = Vec::new();
+    if outer || inner {
+        let ears = ears_by_island(object, raw, outline, follows);
+        for (i, width) in widths(object, raw, outline, spacing) {
+            let Some(island) = outline.get(i) else { continue };
+            let corners = |ring: &MultiPolygon, width: f64| corners(brim, ring, width - gap - spacing);
+            if outer {
+                let start = island.contour().offset_with(gap, ROUND);
+                let end = match kind {
+                    BrimType::Painted => ears[i].clone(),
+                    BrimType::Ears => corners(&start, width.around),
+                    _ => start.offset_with(width.around, ROUND),
+                };
+                parts.push(end.difference(&start));
+            }
+            for hole in holes(island).filter(|_| inner) {
+                let start = hole.offset(-gap);
+                let end = hole.offset(-gap - width.within);
+                let filled = match kind {
+                    BrimType::Painted => ears[i].intersection(&hole),
+                    // Seen from the hole, the corners of the object are those that point inwards.
+                    BrimType::Ears => corners(&inside_out(&start), width.within).intersection(&hole),
+                    _ => start,
+                };
+                parts.push(filled.difference(&end));
+            }
+        }
+    }
+    Base { brim: parts.merged(), taken: taken.merged(), islands: outline.offset_with(gap, ROUND) }
+}
+
+fn holes(island: ExPolygonRef<'_>) -> impl Iterator<Item = Polygon> {
+    island.holes().map(|h| {
+        let mut hole = h.to_polygon();
+        hole.make_ccw();
+        hole
+    })
+}
+
+/// The rings of an area, reversed.
+fn inside_out(area: &MultiPolygon) -> MultiPolygon {
+    let mut out = MultiPolygon::new();
+    for ring in area.rings() {
+        let mut ring = ring.to_polygon();
+        ring.points.reverse();
+        out.push(rslicer_geometry::ExPolygon::new(ring).as_ref());
+    }
+    out
+}
+
+/// The widths of a brim in units, always for an even number of lines.
+struct Width {
+    around: f64,
+    within: f64,
+}
+
+fn widths(
+    object: &PlacedObject<'_>,
+    raw: &MultiPolygon,
+    outline: &MultiPolygon,
+    spacing: f64,
+) -> Vec<(usize, Width)> {
+    let even = |width: f64| (width / spacing / 2.0 + 1e-6).floor() * spacing * 2.0;
+    let brim = &object.context.config.brim;
+    if brim.brim_type != BrimType::Auto {
+        let width = even(mm_to_units_f64(brim.brim_width));
+        return (0..outline.len()).map(|i| (i, Width { around: width, within: width })).collect();
+    }
+    let mut out = Vec::new();
+    for body in auto_width::bodies(object) {
+        let rings = body.islands.iter().filter_map(|&i| raw.get(i)).flat_map(|a| a.rings());
+        let moments = rslicer_geometry::Moments::of_rings(rings);
+        let bounds = body.islands.iter().filter_map(|&i| raw.get(i));
+        let bounds = bounds.fold(Rect::EMPTY, |all, a| all.union(a.bounds()));
+        let width = auto_width::width(object.context, &moments, bounds, body.height);
+        let width = even(mm_to_units_f64(width));
+        for (i, island) in outline.iter().enumerate() {
+            let on_body = |j: &usize| {
+                raw.get(*j).is_some_and(|r| {
+                    std::ptr::eq(raw, outline) && i == *j
+                        || !std::ptr::eq(raw, outline) && island.contour().iter().any(|p| r.contains(*p))
+                })
+            };
+            if !body.islands.iter().any(on_body) {
+                continue;
+            }
+            // Thin walls that are not low get some brim in any case.
+            let is_thin = island.area() / island.contour().length() < mm_to_units_f64(1.1);
+            let extra =
+                if body.height > 10.0 && is_thin && width < spacing { even(5.0 * UNITS_PER_MM) } else { 0.0 };
+            let size = island.bounds().size();
+            let size = size.x.max(size.y) as f64;
+            out.push((i, Width { around: even((width + extra).min(size)), within: width }));
+        }
+    }
+    out
+}
+
+/// Discs in all corners that are sharp enough. `rings` has the object to its left.
+// Orca: Brim.cpp::make_brim_ears_auto
+fn corners(brim: &rslicer_config::object::Brim, rings: &MultiPolygon, radius: f64) -> MultiPolygon {
+    if radius <= 0.0 {
+        return MultiPolygon::new();
+    }
+    let min_turn = (180.0 - brim.brim_ears_max_angle) / 180.0 * PI;
+    let mut discs = Vec::new();
+    for ring in rings.rings() {
+        let mut ring = ring.to_polygon();
+        if brim.brim_ears_detection_length > 0.0 {
+            let simple = ring.simplified(mm_to_units_f64(brim.brim_ears_detection_length));
+            // Fewer corners than a square has are not simplified any more.
+            if simple.len() >= 4 {
+                ring = simple;
+            }
+        }
+        discs.extend(ring.left_turns(min_turn).map(|i| disc(ring[i], radius)));
+    }
+    discs.merged()
+}
+
+fn disc(center: Point, radius: f64) -> Polygon {
+    let mut disc = Polygon::regular(radius, 24);
+    disc.points.iter_mut().for_each(|p| *p += center.to_vector());
+    disc
+}
+
+/// The discs placed by hand, by the island they are on or nearest to.
+// Orca: Brim.cpp::make_brim_ears
+fn ears_by_island(
+    object: &PlacedObject<'_>,
+    raw: &MultiPolygon,
+    outline: &MultiPolygon,
+    follows: bool,
+) -> Vec<MultiPolygon> {
+    let mut discs: Vec<Vec<Polygon>> = vec![Vec::new(); outline.len()];
+    if object.context.config.brim.brim_type == BrimType::Painted {
+        for &Ear { center, radius } in object.ears {
+            // The outline may have moved away from under the ear.
+            let own = raw.iter().find(|i| i.contains(center)).filter(|_| follows);
+            let on = |i: ExPolygonRef<'_>| own.is_none_or(|own| i.contour().iter().any(|p| own.contains(*p)));
+            let nearest = |i: ExPolygonRef<'_>| i.closest_point(center).unwrap_or(center);
+            let islands = outline.iter().enumerate();
+            let island = islands.min_by_key(|(_, i)| (!on(*i), nearest(*i).distance_sq(center)));
+            if let Some((i, island)) = island {
+                let center = if follows { nearest(island) } else { center };
+                discs[i].push(disc(center, mm_to_units_f64(radius)));
+            }
+        }
+    }
+    discs.into_iter().map(|d| d.merged()).collect()
+}
+
+/// Fills areas with loops. Neighbors share one brim if the settings say so.
+// Orca: Print.cpp::Print::_make_skirt
+pub fn brims(plate: &Plate<'_>, areas: Vec<Area>) -> Result<Vec<Brim>, SliceError> {
+    if areas.is_empty() {
+        return Ok(Vec::new());
+    }
+    let line = line(plate, Role::Brim)?;
+    let spacing = mm_to_units_f64(line.spacing);
+    let mut sets = Sets::of(areas.len());
+    if combines(plate) {
+        for i in 0..areas.len() {
+            let reach = areas[i].area.offset_with(2.0 * spacing, ROUND);
+            let bounds = reach.bounds();
+            for (j, other) in areas.iter().enumerate().skip(i + 1) {
+                if other.bounds.intersects(bounds) && reach.overlaps(&other.area) {
+                    sets.join(i, j);
+                }
+            }
+        }
+    }
+    let brim = |group: &Vec<usize>| {
+        let all: Vec<&MultiPolygon> = group.iter().map(|&i| &areas[i].area).collect();
+        let area = match all[..] {
+            [one] => one.clone(),
+            _ => {
+                let gap = mm_to_units_f64(plate.print.output.resolution).max(f64::from(EPSILON));
+                all.offset_twice(gap, -gap, ROUND)
+            }
+        };
+        Brim {
+            copies: group.iter().map(|&i| (areas[i].object, areas[i].copy)).collect(),
+            filament: filament(plate.objects[areas[group[0]].object].context),
+            loops: loops(&area, &line),
+        }
+    };
+    Ok(sets.groups().par_iter().map(brim).collect())
+}
+
+// Orca: Brim.cpp::tryExPolygonOffset, makeBrimInfillImpl
+fn loops(area: &MultiPolygon, line: &Line) -> Toolpaths {
+    let spacing = mm_to_units_f64(line.spacing);
+    let mut rings: Vec<Polygon> = Vec::new();
+    let mut inside = area.simplify(RESOLUTION).offset_with(-0.5 * spacing, ROUND).simplify(RESOLUTION);
+    while !inside.is_empty() {
+        rings.extend(inside.rings().map(|r| r.to_polygon()));
+        // Narrow remains get no loop: opening removes them.
+        inside = inside.offset_twice(-1.3 * spacing, 0.3 * spacing, ROUND).simplify(RESOLUTION);
+    }
+    let mut out = Toolpaths::default();
+    let mut group = out.group(GroupInfo::without_island(RegionId(0), Order::Fixed));
+    for ring in loops_outside_in(&rings) {
+        group.ring(&line.style, &ring, ChainInfo::LOOP);
+    }
+    drop(group);
+    out.shrink_to_fit();
+    out
+}

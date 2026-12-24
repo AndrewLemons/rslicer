@@ -24,17 +24,17 @@ const STYLES: [[(&str, &str); 2]; 6] = [
     [("support_type", "tree(auto)"), ("support_style", "organic")],
 ];
 
-struct Model {
-    object: ObjectContext,
-    islands: Layered<IslandLayer>,
-    outlines: Layered<RegionAreas>,
+pub(crate) struct Model {
+    pub object: ObjectContext,
+    pub islands: Layered<IslandLayer>,
+    pub outlines: Layered<RegionAreas>,
     enforcers: Vec<MultiPolygon>,
     blockers: Vec<MultiPolygon>,
 }
 
 impl Model {
     /// Layers of 0.2 mm. A layer has the outline of the shape in its middle.
-    fn new(height: f64, shape: impl Fn(f64) -> MultiPolygon, options: &[(&str, &str)]) -> Self {
+    pub fn new(height: f64, shape: impl Fn(f64) -> MultiPolygon, options: &[(&str, &str)]) -> Self {
         let mut config = DynamicConfig::new();
         let common = [
             ("enable_support", "1"),
@@ -88,11 +88,11 @@ impl Model {
     }
 }
 
-fn job() -> Job {
+pub(crate) fn job() -> Job {
     Job::new(CancelToken::default(), Arc::new(()))
 }
 
-fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> MultiPolygon {
+pub(crate) fn rect(x0: f64, y0: f64, x1: f64, y1: f64) -> MultiPolygon {
     let corner = |x, y| Point::from_mm(DVec2::new(x, y));
     Polygon::from(Rect::new(corner(x0, y0), corner(x1, y1))).merged()
 }
