@@ -1,0 +1,314 @@
+//! Works out what follows from a snapshot before any slicing: typed settings, regions, copies and layer heights.
+
+use std::collections::BTreeSet;
+use std::sync::Arc;
+
+use rslicer_config::mixed::MixedFilaments;
+use rslicer_config::{Defaults, enums::BrimType};
+use rslicer_config::{
+    DynamicConfig, Layers, Lookup, ObjectConfig, PrintConfig, RegionConfig, Settings, keys, normalize,
+    variants,
+};
+use rslicer_geometry::glam::{DAffine3, DMat3, DVec2, DVec3};
+use rslicer_geometry::{Aabb, Point, Vector};
+use rslicer_print::{
+    FilamentId, HeightProfile, HeightRange, LayerPlan, ObjectId, PlanOptions, SlicingParams, Tools,
+    region_filaments,
+};
+
+use crate::problem::{Problem, Reason};
+use crate::regions::{Overrides, RegionInput, RegionPlan, painted_colors};
+use crate::snapshot::{Object, PartKind, Snapshot};
+
+/// A plate ready for slicing.
+#[derive(Clone, Debug)]
+pub struct Plate {
+    /// All settings, with the values of the mounted nozzles and what follows from others.
+    pub config: Arc<DynamicConfig>,
+    pub print: Arc<PrintConfig>,
+    pub tools: Arc<Tools>,
+    /// By [`ObjectId`].
+    pub objects: Vec<PrintObject>,
+    /// The filaments that the plate uses, mixed ones included, in ascending order.
+    pub filaments: Vec<FilamentId>,
+}
+
+/// An object that is sliced once. Copies turned or scaled differently are objects of their own.
+///
+/// It is sliced in a frame whose origin is the centre of the object, seen from above, at the height of the bed.
+#[derive(Clone, Debug)]
+pub struct PrintObject {
+    pub id: ObjectId,
+    /// Index into the snapshot.
+    pub source: usize,
+    pub object: Object,
+    pub config: Arc<ObjectConfig>,
+    /// From the object to the frame it is sliced in.
+    pub transform: DAffine3,
+    /// Where the origin of that frame is on the plate, for each copy.
+    pub copies: Vec<Point>,
+    pub slicing: SlicingParams,
+    /// The layers before anything is known about what is in them.
+    pub plan: LayerPlan,
+    pub(crate) regions: Arc<RegionPlan>,
+}
+
+impl PrintObject {
+    pub fn region_configs(&self) -> &[Arc<RegionConfig>] {
+        &self.regions.regions
+    }
+
+    /// From a part's mesh to the frame it is sliced in.
+    pub(crate) fn part_transform(&self, part: usize) -> DAffine3 {
+        self.transform * self.object.parts[part].transform
+    }
+}
+
+/// Copies that are turned and scaled alike.
+struct Copies {
+    /// Without the position on the plate.
+    transform: DAffine3,
+    offsets: Vec<DVec2>,
+}
+
+// Orca: PrintApply.cpp::print_objects_from_model_object
+fn group_copies(instances: &[DAffine3]) -> Vec<Copies> {
+    /// Differences that come from computing the same transform in different ways.
+    const TOLERANCE: f64 = 1e-9;
+    let mut groups: Vec<Copies> = Vec::new();
+    for instance in instances {
+        let offset = instance.translation.truncate();
+        let mut transform = *instance;
+        transform.translation = DVec3::new(0.0, 0.0, instance.translation.z);
+        match groups.iter_mut().find(|g| g.transform.abs_diff_eq(transform, TOLERANCE)) {
+            Some(group) => group.offsets.push(offset),
+            None => groups.push(Copies { transform, offsets: vec![offset] }),
+        }
+    }
+    groups
+}
+
+/// Bounds of what is printed.
+pub(crate) fn solid_bounds(object: &Object, transform: &DAffine3) -> Aabb<DVec3> {
+    let solid = object.parts.iter().filter(|p| p.kind == PartKind::Solid);
+    solid.map(|p| p.mesh.bounds_transformed(&(*transform * p.transform))).fold(Aabb::EMPTY, Aabb::union)
+}
+
+/// An object on its way to a [`PrintObject`].
+struct Draft {
+    source: usize,
+    copies: Copies,
+    config: ObjectConfig,
+    regions: RegionPlan,
+    transform: DAffine3,
+    center: DVec2,
+    height: f64,
+}
+
+impl Plate {
+    /// Settles everything that is known before slicing. Fails with the problems that leave nothing to slice.
+    // Orca: PrintApply.cpp::Print::apply
+    pub fn new(snapshot: &Snapshot) -> Result<Self, Vec<Problem>> {
+        let mut full = DynamicConfig::defaults();
+        full.apply(&snapshot.config);
+        normalize::normalize(&mut full);
+        let process_slots = variants::expand_to_extruders(&mut full);
+        let printer_slots = variants::select_filament_variants(&mut full, &[]);
+        let resolved = variants::resolve_filament_overrides(&full, &printer_slots);
+
+        let typed = |full: &DynamicConfig| PrintConfig::from_lookup(&Layers(&[&resolved, full, &Defaults]));
+        let print = typed(&full);
+        let tools = Arc::new(Tools::new(&print, snapshot.maps_filaments));
+        let count = tools.filament_count();
+        let plate = RegionConfig::from_lookup(&full);
+        let overrides = Overrides { filaments: count, process_slots: &process_slots };
+        let mixed = MixedFilaments::of(&full);
+        let gradient_per_part: Vec<bool> = (0..count)
+            .map(|i| {
+                let is = |list: &rslicer_config::List<bool>| list.get(i) == Some(&true);
+                is(&print.mixing.filament_is_mixed)
+                    && is(&print.mixing.filament_mixed_gradient)
+                    && is(&print.mixing.filament_mixed_gradient_per_part)
+                    && mixed.components(i).len() == 2
+            })
+            .collect();
+
+        let mut problems = Vec::new();
+        let plate_object = ObjectConfig::from_lookup(&full);
+        let make_drafts = |shrinkage: DVec3, problems: &mut Vec<Problem>| {
+            let mut drafts = Vec::new();
+            for (source, object) in snapshot.objects.iter().enumerate() {
+                let config = overrides.object(&plate_object, &object.config);
+                for copies in group_copies(&object.instances) {
+                    let bounds = solid_bounds(object, &copies.transform);
+                    if bounds.is_empty() {
+                        problems.push(Problem::error(Reason::NothingToPrint).of_object(source));
+                        continue;
+                    }
+                    let center = bounds.center().truncate();
+                    let scaled = DAffine3::from_mat3(DMat3::from_diagonal(shrinkage)) * copies.transform;
+                    let transform = DAffine3::from_translation(-center.extend(0.0)) * scaled;
+                    let regions = RegionPlan::new(&RegionInput {
+                        object,
+                        transform,
+                        z_scale: shrinkage.z,
+                        plate: &plate,
+                        overrides,
+                        growth: config.slicing.xy_contour_compensation,
+                        gradient_per_part: &gradient_per_part,
+                    });
+                    let config = config.clone();
+                    let height = bounds.max.z;
+                    drafts.push(Draft { source, copies, config, regions, transform, center, height });
+                }
+            }
+            drafts
+        };
+        // The filaments decide about the shrinkage, which moves the bounds of regions, but never the filaments.
+        let mut drafts = make_drafts(DVec3::ONE, &mut problems);
+        let filaments = used_filaments(snapshot, &drafts, &print, &tools, &full);
+        let shrinkage = shrinkage_compensation(&print, &filaments);
+        if shrinkage != DVec3::ONE {
+            problems.clear();
+            drafts = make_drafts(shrinkage, &mut problems);
+        }
+
+        let real = mixed.expand(filaments.iter().map(|f| f.index()));
+        let used = filaments.iter().map(|f| f.index()).chain(real).collect::<BTreeSet<_>>().len();
+        let copies = drafts.iter().map(|d| d.copies.offsets.len()).sum();
+        let print = if normalize::settle_prime_tower(&mut full, copies, used).is_empty() {
+            print
+        } else {
+            let plate_object = ObjectConfig::from_lookup(&full);
+            for draft in &mut drafts {
+                draft.config = overrides.object(&plate_object, &snapshot.objects[draft.source].config);
+            }
+            typed(&full)
+        };
+
+        let mut objects = Vec::with_capacity(drafts.len());
+        for draft in drafts {
+            let (source, object) = (draft.source, snapshot.objects[draft.source].clone());
+            match finish(draft, object, objects.len(), &print, &tools, shrinkage.z) {
+                Ok(object) => objects.push(object),
+                Err(error) => {
+                    problems.push(Problem::error(Reason::Heights(error)).of_object(source));
+                }
+            }
+        }
+        if objects.is_empty() && problems.is_empty() {
+            problems.push(Problem::error(Reason::EmptyPlate));
+        }
+        if problems.is_empty() {
+            Ok(Self { config: Arc::new(full), print: Arc::new(print), tools, objects, filaments })
+        } else {
+            Err(problems)
+        }
+    }
+}
+
+fn finish(
+    draft: Draft,
+    object: Object,
+    index: usize,
+    print: &PrintConfig,
+    tools: &Tools,
+    z_scale: f64,
+) -> Result<PrintObject, rslicer_print::HeightError> {
+    let Draft { source, copies, config, regions, transform, center, height } = draft;
+    let has_brim = has_brim(&config);
+    let mut filaments = Vec::new();
+    for region in &regions.regions {
+        region_filaments(region, tools, has_brim, &mut filaments);
+    }
+    let slicing = SlicingParams::new(print, &config, tools, &filaments, height, z_scale)?;
+    let ranges: Vec<HeightRange> = object
+        .ranges
+        .iter()
+        .filter_map(|r| {
+            Some(HeightRange { from: r.from, to: r.to, height: r.config.get(keys::LAYER_HEIGHT)? })
+        })
+        .collect();
+    let edited = HeightProfile::from_knots(object.heights.to_vec(), &slicing);
+    let profile = edited.unwrap_or_else(|| HeightProfile::from_ranges(&slicing, &ranges));
+    // Orca: PrintObjectSlice.cpp::compute_slice_z
+    let offsets = regions.regions.iter().filter(|r| r.contouring.zaa_enabled).map(|r| r.contouring.zaa_min_z);
+    let options = PlanOptions {
+        precise_height: config.slicing.precise_z_height,
+        slice_offset: offsets.reduce(f64::min),
+    };
+    let plan = LayerPlan::new(&slicing, &profile, options)?;
+    let copies = copies.offsets.iter().map(|o| Point::from_mm(*o) + Vector::from_mm(center)).collect();
+    Ok(PrintObject {
+        id: ObjectId::from_index(index),
+        source,
+        object,
+        config: Arc::new(config),
+        transform,
+        copies,
+        slicing,
+        plan,
+        regions: Arc::new(regions),
+    })
+}
+
+pub(crate) fn has_brim(config: &ObjectConfig) -> bool {
+    config.brim.brim_type != BrimType::None && config.brim.brim_width > 0.0
+}
+
+pub(crate) fn has_support(config: &ObjectConfig) -> bool {
+    let support = &config.support;
+    support.enable_support || support.raft_layers > 0 || support.enforce_support_layers > 0
+}
+
+/// Every filament that something on the plate may print with.
+// Orca: Print.cpp::Print::extruders
+fn used_filaments(
+    snapshot: &Snapshot,
+    drafts: &[Draft],
+    print: &PrintConfig,
+    tools: &Tools,
+    full: &DynamicConfig,
+) -> Vec<FilamentId> {
+    let mut used = Vec::new();
+    for draft in drafts {
+        for region in &draft.regions.regions {
+            region_filaments(region, tools, has_brim(&draft.config), &mut used);
+        }
+        let object = &snapshot.objects[draft.source];
+        let colors = painted_colors(&object.parts, tools.filament_count());
+        used.extend(colors.into_iter().map(|c| tools.filament(c.into())));
+    }
+    for draft in drafts.iter().filter(|d| has_support(&d.config)) {
+        let support = &draft.config.support;
+        used.extend(FilamentId::from_config(support.support_filament));
+        used.extend(FilamentId::from_config(support.support_interface_filament));
+    }
+    used.extend(
+        snapshot.custom_gcode.tool_changes(tools.filament_count()).map(|(_, f)| FilamentId::from_index(f)),
+    );
+    let tower = print.tower.wipe_tower_filament;
+    if full.get_or_default(keys::ENABLE_PRIME_TOWER) && tower > 0 && used.iter().any(|f| *f != used[0]) {
+        used.push(tools.filament(tower));
+    }
+    used.sort_unstable();
+    used.dedup();
+    used
+}
+
+/// How much larger to print so that the object has the right size once it has cooled. Filaments that shrink differently
+/// cannot share an object, so then nothing is made up for.
+// Orca: PrintApply.cpp::Print::update_shrinkage_compensation
+fn shrinkage_compensation(print: &PrintConfig, filaments: &[FilamentId]) -> DVec3 {
+    let of = |f: FilamentId| {
+        let filament = &print.filament;
+        (filament.filament_shrink.at(f.index()).0, filament.filament_shrinkage_compensation_z.at(f.index()).0)
+    };
+    let mut all = filaments.iter().map(|f| of(*f));
+    match all.next() {
+        Some((xy, z)) if xy > 0.0 && z > 0.0 && all.all(|other| other == (xy, z)) => {
+            DVec3::new(100.0 / xy, 100.0 / xy, 100.0 / z)
+        }
+        _ => DVec3::ONE,
+    }
+}
