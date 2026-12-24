@@ -3,8 +3,8 @@
 use std::f64::consts::{PI, TAU};
 use std::ops::Range;
 
-use rslicer_config::enums::{ScarfSeam, SupportType, WallDirection};
-use rslicer_geometry::{Path, PathEnds, Point, Ring, Rotation, UNITS_PER_MM, order_paths};
+use rslicer_config::enums::{ScarfSeam, SupportType, WallDirection, WallSequence};
+use rslicer_geometry::{AreaOps, Path, PathEnds, Point, Ring, Rotation, UNITS_PER_MM, order_paths};
 use rslicer_print::{ChainBuf, ChainRef, Order, Role, ScarfParams, SliceError, Toolpaths};
 
 use super::schedule::Unit;
@@ -79,6 +79,58 @@ fn beside_start(buf: &ChainBuf, nozzle: f64, walls: &[ChainRef<'_>], hole: bool,
         nearest.is_some_and(|(_, p)| p.distance(to) <= nozzle)
     };
     (walls.iter().filter(is_near).take(2).count() == 2).then_some(to)
+}
+
+/// A way for wiping that follows an outer wall `offset` units inside of it, in the direction of the loop. `None` where no
+/// inner wall lies next to the end of the loop, as then there is nothing hot to wipe over.
+// Orca: WipePathHelpers.cpp::offset_wipe_path_toward_support
+fn inward_wipe(
+    buf: &ChainBuf,
+    walls: &[ChainRef<'_>],
+    offset: f64,
+    reach: f64,
+    hole: bool,
+    ccw: bool,
+) -> Option<Vec<Point>> {
+    let points = buf.chain().points();
+    let end = points[points.len() - 1];
+    let mut ring: Vec<Point> = points.to_vec();
+    if !ccw {
+        ring.reverse();
+    }
+    let inner = || walls.iter().filter(|w| w.path_at(0).role() == Role::InnerWall);
+    let nearest = |p: Point| {
+        let distances =
+            inner().filter_map(|w| Path::new(w.points()).closest_point(p)).map(|(_, q)| q.distance(p));
+        distances.min_by(f64::total_cmp)
+    };
+    let offset = offset.min(nearest(end)?);
+    if offset <= rslicer_geometry::EPSILON as f64 {
+        return None;
+    }
+    let area = Ring::new(&ring).offset(if hole { offset } else { -offset });
+    let closest = area.rings().filter_map(|r| {
+        let (i, _, p) = r
+            .segments()
+            .enumerate()
+            .map(|(i, s)| (i, s, s.closest_point(end)))
+            .min_by(|(_, _, a), (_, _, b)| a.distance(end).total_cmp(&b.distance(end)))?;
+        Some((r, i, p))
+    });
+    let (ring, i, start) =
+        closest.min_by(|(_, _, a), (_, _, b)| a.distance(end).total_cmp(&b.distance(end)))?;
+    // At sharp corners the way inside is longer, but not by much, and it leads towards the inner wall.
+    if start.distance(end) > 3.0 * offset || nearest(start)? > reach {
+        return None;
+    }
+    let count = ring.len();
+    let corner =
+        |step: usize| if ccw { ring[(i + 1 + step) % count] } else { ring[(i + count - step) % count] };
+    let mut way = vec![end, start];
+    way.extend((0..count).map(corner));
+    way.push(start);
+    way.dedup();
+    Some(way)
 }
 
 /// How to print a loop.
@@ -386,7 +438,20 @@ impl Writer<'_> {
         // which the end of the loop has covered.
         let chain = buf.chain();
         let skipped: usize = chain.paths().take(wipe_from).map(|p| p.points().len() - 1).sum();
-        self.wipe_over(chain.points()[skipped..].iter().copied(), site);
+        let outer = chain.paths().find(|p| p.role() == Role::OuterWall);
+        let inward = outer.filter(|_| seam.wipe_inward && self.nozzle.motion().wipe_distance > 0.0);
+        let inward = inward.and_then(|path| {
+            let width = f64::from(path.style().width);
+            // Unless inner walls come first, only the inner half of this one is there to wipe over.
+            let sequence = region.walls.wall_sequence;
+            let most = if sequence == WallSequence::InnerOuter { width } else { 0.5 * width };
+            let offset = seam.wipe_inward_distance.over(width).min(most) * UNITS_PER_MM;
+            inward_wipe(buf, walls, offset, nozzle.max(width * UNITS_PER_MM), hole, ccw)
+        });
+        match inward {
+            Some(way) => self.wipe_over(way.into_iter(), site),
+            None => self.wipe_over(chain.points()[skipped..].iter().copied(), site),
+        }
 
         let ends_outside = chain.path_at(chain.path_count() - 1).role() == Role::OuterWall;
         if seam.wipe_on_loops
@@ -410,5 +475,57 @@ impl Writer<'_> {
             self.path(dry.chain().path_at(0), None, true, site)?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rslicer_print::{ChainInfo, Flow, GroupInfo, IslandId, PathStyle, RegionId};
+
+    use super::*;
+
+    fn walls(rings: &[(Role, f64)]) -> Toolpaths {
+        let mut out = Toolpaths::new();
+        for &(role, half) in rings {
+            let style = PathStyle::new(role, &Flow::new(0.45, 0.2, 0.4).unwrap());
+            let mut group = out.group(GroupInfo::new(RegionId(0), IslandId(0), Order::Fixed));
+            let corners = [(-half, -half), (half, -half), (half, half), (-half, half)];
+            let ring: Vec<_> = corners.into_iter().map(|c| Point::from_mm(c.into())).collect();
+            group.ring(&style, Ring::new(&ring), ChainInfo::LOOP);
+        }
+        out
+    }
+
+    fn way(rings: &[(Role, f64)], hole: bool, reversed: bool) -> Option<Vec<Point>> {
+        let toolpaths = walls(rings);
+        let chains: Vec<_> = toolpaths.chains().collect();
+        let mut buf = ChainBuf::default();
+        buf.load(chains[0]);
+        if reversed {
+            buf.reverse();
+        }
+        buf.start_at(buf.nearest(Point::from_mm((0.0, -10.0).into()), true).unwrap(), 10.0);
+        buf.clip_end(0.05 * UNITS_PER_MM);
+        inward_wipe(&buf, &chains, 0.2 * UNITS_PER_MM, 0.45 * UNITS_PER_MM, hole, !reversed)
+    }
+
+    #[test]
+    fn wipes_inside_of_the_wall_in_its_direction() {
+        for reversed in [false, true] {
+            let way = way(&[(Role::OuterWall, 10.0), (Role::InnerWall, 9.6)], false, reversed).unwrap();
+            let sign = if reversed { -1.0 } else { 1.0 };
+            let at = way.iter().map(|p| p.to_mm()).collect::<Vec<_>>();
+            assert!((at[1].y + 9.8).abs() < 1e-3 && at[1].x.abs() < 0.1, "{at:?}");
+            assert!((at[2].x - sign * 9.8).abs() < 1e-3 && (at[2].y + 9.8).abs() < 1e-3, "{at:?}");
+        }
+        // The wall around a hole has its neighbor outside.
+        let way = way(&[(Role::OuterWall, 10.0), (Role::InnerWall, 10.4)], true, true).unwrap();
+        assert!((way[1].to_mm().y + 10.2).abs() < 1e-3);
+    }
+
+    #[test]
+    fn needs_an_inner_wall_nearby() {
+        assert_eq!(way(&[(Role::OuterWall, 10.0)], false, false), None);
+        assert_eq!(way(&[(Role::OuterWall, 10.0), (Role::InnerWall, 8.0)], false, false), None);
     }
 }
