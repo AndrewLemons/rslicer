@@ -106,7 +106,19 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
 - **Flow ratios above 1** widen a line that has room to its sides. `Flow::with_cross_section` passes on the old area there, so
   nothing changes. It only matters where the spacing is wider than the line needs.
 - **Lines of varying width** keep a width per vertex, with even changes in between. The reference cuts them into pieces of
-  constant width in steps of 0.05 mm.
+  constant width in steps of 0.05 mm, and gives most of them the width of their thicker end. Our Arachne walls therefore take
+  up to 0.9% less plastic where many lines change width.
+- **Specks in Arachne corners.** Where the width of a corner is just at the limit for another bead, the reference prints a loop
+  0.26 mm long in some corners and not in others of the same shape, as rounding has it (`brim-*`, layers 1 to 13). We
+  print none, and widen the outer walls alike in all corners.
+- **Curled lines** are looked for in all outer walls. The reference skips each wall whose first piece hangs over, so it misses
+  most of those that curl up. We slow down for more of them.
+- **One wall on top** judges the cover above an island by its whole outline. The reference clips that outline to a box first and
+  sometimes loses it, and then fills an area that should have walls (`benchy-x1c`, layer 159).
+- **Extra walls on overhangs** start at the point that is anchored deepest. The reference means to do so, too, but compares
+  yes and no instead of distances.
+- **Fuzzy skin** draws its random numbers from the place of a wall, so it repeats itself. Voronoi noise keeps within its
+  thickness; in the reference an integer overflow lets it reach three times as far.
 - **Precise Z height** leaves a layer alone once it has reached the height limit. The reference goes on changing it.
 - **Arranging** places the same parts differently, usually closer together. The room between two parts counts the brim or
   support of these two; the reference gives every part the widest tree support of all. Parts go into each other's notches, and
