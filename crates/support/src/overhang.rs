@@ -49,12 +49,6 @@ pub struct Overhangs {
     pub dropped: bool,
 }
 
-impl Overhangs {
-    pub fn is_empty(&self) -> bool {
-        self.areas.is_empty() && self.enforced.is_empty() && self.under_tips.is_empty()
-    }
-}
-
 /// How overhangs are measured. Lengths are in mm.
 struct Measure {
     tree: bool,

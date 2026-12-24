@@ -32,8 +32,6 @@ impl Face {
 #[derive(Clone, Debug)]
 pub struct Params {
     pub style: SupportStyle,
-    /// Overhangs are found, not just those that are enforced.
-    pub auto: bool,
     pub top: Face,
     pub bottom: Face,
 
@@ -199,7 +197,6 @@ impl Params {
 
         Ok(Self {
             style,
-            auto: matches!(support.support_type, SupportType::NormalAuto | SupportType::TreeAuto),
             top,
             bottom,
             first_flow: object.support_first_layer_flow()?,

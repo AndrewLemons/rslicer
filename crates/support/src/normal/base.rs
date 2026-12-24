@@ -9,7 +9,7 @@ use crate::stack::{Kind, Slab};
 #[derive(Clone, Copy, Debug)]
 enum End {
     Top(usize),
-    Bottom(usize),
+    Bottom,
 }
 
 impl Normal<'_> {
@@ -24,7 +24,7 @@ impl Normal<'_> {
 
         let mut ends: Vec<(f64, End)> = Vec::with_capacity(contacts.len() + bottoms.len());
         ends.extend(contacts.iter().enumerate().map(|(i, c)| (c.slab.bottom_z, End::Top(i))));
-        ends.extend(bottoms.iter().enumerate().map(|(i, b)| (b.print_z, End::Bottom(i))));
+        ends.extend(bottoms.iter().map(|b| (b.print_z, End::Bottom)));
         // Stable, so tops stay in front of bottoms.
         ends.sort_by(|a, b| a.0.total_cmp(&b.0));
         if ends.first().is_some_and(|e| (e.0 - raft_top).abs() < EPSILON_MM) {

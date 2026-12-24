@@ -43,6 +43,7 @@ fn main() -> Result<()> {
         match what.as_str() {
             "adhesion" => adhesion(&name, &case)?,
             "areas" => areas(&name, &case)?,
+            "lines" => lines(&name, &case)?,
             "quality" => quality(&name, &case)?,
             other => anyhow::bail!("cannot compare {other}"),
         }
@@ -138,6 +139,98 @@ fn quality(name: &str, case: &Case) -> Result<()> {
     Ok(())
 }
 
+fn cover(points: &[Point], width: f64) -> MultiPolygon {
+    let path = rslicer_geometry::Path::new(points);
+    let round = Join::Round { tolerance: 500.0 };
+    rslicer_geometry::stroke([path], width * 5e4, round, Cap::Round { tolerance: 500.0 })
+}
+
+/// Volume and coverage of the lines, by role. `LAYER` picks a layer to look at closely.
+fn lines(name: &str, case: &Case) -> Result<()> {
+    let start = Instant::now();
+    let ours = rslicer_support::support(&job(), &case.object, &input(case))?;
+    let time = start.elapsed();
+    println!("{name}: {} layers, {} in the reference, {time:.1?}", ours.len(), case.support.len());
+    let chosen: Option<usize> = std::env::var("LAYER").ok().and_then(|l| l.parse().ok());
+    for role in [Role::Support, Role::SupportInterface, Role::SupportTransition, Role::Ironing] {
+        let (mut volumes, mut areas, mut worst) = ([0.0; 2], [0.0; 3], Vec::new());
+        for (i, theirs) in case.support.iter().enumerate() {
+            let own = ours.iter().find(|l| (l.print_z - theirs.z).abs() < 2e-3);
+            let own: Vec<_> =
+                own.iter().flat_map(|l| l.toolpaths.paths()).filter(|p| p.role() == role).collect();
+            let their: Vec<_> = theirs.lines.iter().filter(|l| l.role == role).collect();
+            let length = |points: &[Point]| rslicer_geometry::Path::new(points).length() / 1e5;
+            let volume = [
+                own.iter().map(|p| p.volume()).sum::<f64>(),
+                their.iter().map(|l| length(&l.points) * l.flow).sum(),
+            ];
+            let covers = [
+                own.iter().map(|p| cover(p.points(), p.style().width.into())).collect::<Vec<_>>().merged(),
+                their.iter().map(|l| cover(&l.points, l.width)).collect::<Vec<_>>().merged(),
+            ];
+            let missing = covers[1].difference(&covers[0].offset(5000.0)).area() / MM2;
+            let extra = covers[0].difference(&covers[1].offset(5000.0)).area() / MM2;
+            for (sum, v) in volumes.iter_mut().zip(volume) {
+                *sum += v;
+            }
+            for (sum, a) in areas.iter_mut().zip([covers[1].area() / MM2, missing, extra]) {
+                *sum += a;
+            }
+            worst.push((missing + extra, i, volume, missing, extra));
+            if chosen == Some(i) && !their.is_empty() {
+                for (who, lines) in [
+                    (
+                        "ours",
+                        own.iter()
+                            .map(|p| (p.points(), p.style().width, p.style().height, p.style().flow))
+                            .collect::<Vec<_>>(),
+                    ),
+                    (
+                        "theirs",
+                        their
+                            .iter()
+                            .map(|l| (&*l.points, l.width as f32, l.height as f32, l.flow as f32))
+                            .collect(),
+                    ),
+                ] {
+                    println!("  {who} {role:?}");
+                    for (points, width, height, flow) in lines.iter().take(12) {
+                        let shown: Vec<String> =
+                            points.iter().take(4).map(|p| p.to_mm().to_string()).collect();
+                        println!(
+                            "    w {width:.3} h {height:.3} f {flow:.4} {:.2} mm: {}",
+                            length(points),
+                            shown.join(" ")
+                        );
+                    }
+                }
+                if let Ok(path) = std::env::var("SVG") {
+                    draw(&path, [&theirs.islands, &covers[0], &covers[1]])?;
+                }
+            }
+        }
+        if volumes == [0.0; 2] {
+            continue;
+        }
+        println!(
+            "  {role:?}: {:.2} of {:.2} mm³ ({:+.2}%), {:.2}% missing, {:.2}% extra",
+            volumes[0],
+            volumes[1],
+            100.0 * (volumes[0] / volumes[1] - 1.0),
+            100.0 * areas[1] / areas[0],
+            100.0 * areas[2] / areas[0]
+        );
+        worst.sort_by(|a, b| b.0.total_cmp(&a.0));
+        for (_, i, volume, missing, extra) in worst.iter().take(4).filter(|w| w.0 > 0.2) {
+            println!(
+                "    layer {i} at {:.3}: {:.3} {:.3} mm³, {missing:.2} mm² missing, {extra:.2} extra",
+                case.support[*i].z, volume[0], volume[1]
+            );
+        }
+    }
+    Ok(())
+}
+
 /// Length, volume and coverage of skirt and brim, for plates with one object.
 fn adhesion(name: &str, case: &Case) -> Result<()> {
     let bed = Rect::from_points(case.object.print.bed.printable_area.iter().map(|p| Point::from_mm(*p)));
@@ -164,19 +257,10 @@ fn adhesion(name: &str, case: &Case) -> Result<()> {
     let ours: Vec<_> = skirts.chain(ours.brims.iter().flat_map(|b| b.loops.paths())).collect();
     for role in [Role::Skirt, Role::Brim] {
         let own = ours.iter().filter(|p| p.role() == role);
-        let line = |points: &[Point], width: f64| {
-            let path = rslicer_geometry::Path::new(points);
-            rslicer_geometry::stroke(
-                [path],
-                width * 5e4,
-                Join::Round { tolerance: 500.0 },
-                Cap::Round { tolerance: 500.0 },
-            )
-        };
         let their: Vec<_> = case.first_layer.iter().filter(|l| l.role == role).collect();
         let covers = [
-            own.clone().map(|p| line(p.points(), p.style().width.into())).collect::<Vec<_>>().merged(),
-            their.iter().map(|l| line(&l.points, l.width)).collect::<Vec<_>>().merged(),
+            own.clone().map(|p| cover(p.points(), p.style().width.into())).collect::<Vec<_>>().merged(),
+            their.iter().map(|l| cover(&l.points, l.width)).collect::<Vec<_>>().merged(),
         ];
         let length = |points: &[Point]| rslicer_geometry::Path::new(points).length() / 1e5;
         let volume: f64 = own.clone().map(|p| p.volume()).sum();

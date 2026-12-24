@@ -8,10 +8,10 @@ use rslicer_geometry::{
 };
 use rslicer_print::{
     CancelToken, HeightProfile, IslandLayer, Job, LayerPlan, Layered, ObjectContext, ObjectId, PlanOptions,
-    RegionAreas, RegionContext, SlicingParams, Tools,
+    RegionAreas, RegionContext, Role, SlicingParams, Tools,
 };
 
-use crate::{Kind, Stack, SupportInput, plan};
+use crate::{Kind, Stack, SupportInput, plan, support};
 
 const MM2: f64 = 1e10;
 
@@ -237,4 +237,71 @@ fn rafts_have_the_configured_layers() {
             assert!(shape(0.1).difference(&area).is_empty(), "{style:?}");
         }
     }
+}
+
+/// Volume of the lines with each role, after checking that all of them lie within the areas.
+fn printed(model: &Model) -> [f64; 3] {
+    let layers = support(&job(), &model.object, &model.input()).unwrap();
+    let mut volumes = [0.0; 3];
+    for layer in &layers {
+        // Ends of lines reach over the edge a bit.
+        let room = layer.islands.offset(mm_to_units_f64(0.25));
+        for path in layer.toolpaths.paths() {
+            let role = match path.role() {
+                Role::Support => 0,
+                Role::SupportInterface => 1,
+                Role::Ironing => 2,
+                other => panic!("{other:?}"),
+            };
+            volumes[role] += path.volume();
+            let line = rslicer_geometry::Path::new(path.points());
+            let model = &model.object.config.support;
+            assert!(
+                room.contains_path(line),
+                "{:?} at {} with {:?} {:?} {} {}",
+                path.role(),
+                layer.print_z,
+                model.support_type,
+                model.support_style,
+                model.tree_support_wall_count,
+                model.raft_layers
+            );
+            assert!(f64::from(path.style().height) < layer.height + 0.5 && path.style().flow > 0.0);
+        }
+    }
+    volumes
+}
+
+#[test]
+fn every_style_prints_base_and_interface() {
+    let walls = [("tree_support_wall_count", "0"), ("tree_support_wall_count", "2")];
+    let rafts = [("raft_layers", "0"), ("raft_layers", "3")];
+    for style in STYLES {
+        for (walls, raft) in walls.into_iter().flat_map(|w| rafts.map(|r| (w, r))) {
+            let options = [&style[..], &[walls, raft]].concat();
+            let [base, interface, ironing] = printed(&Model::new(12.0, table, &options));
+            assert!(base > 100.0 && interface > 50.0, "{options:?} {base} {interface}");
+            assert_eq!(ironing, 0.0);
+        }
+    }
+}
+
+#[test]
+fn interfaces_can_be_ironed_or_have_loops() {
+    for style in STYLES {
+        let [_, _, ironing] =
+            printed(&Model::new(12.0, table, &[&style[..], &[("support_ironing", "1")]].concat()));
+        assert!(ironing > 1.0, "{style:?}");
+    }
+    let plain = printed(&Model::new(12.0, table, &STYLES[0]));
+    let looped = [&STYLES[0][..], &[("support_interface_loop_pattern", "1")]].concat();
+    let looped = printed(&Model::new(12.0, table, &looped));
+    assert!(looped[1] > 0.5 * plain[1] && looped != plain);
+}
+
+#[test]
+fn a_raft_alone_carries_the_object() {
+    let options = [("enable_support", "0"), ("raft_layers", "4")];
+    let [base, interface, _] = printed(&Model::new(4.0, |_| rect(0.0, 0.0, 20.0, 20.0), &options));
+    assert!(base > 50.0 && interface > 50.0, "{base} {interface}");
 }
