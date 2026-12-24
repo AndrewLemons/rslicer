@@ -21,14 +21,14 @@ use crate::smooth::Smoothing;
 
 /// Fills layers of an object.
 pub(crate) struct Filler<'a> {
-    object: &'a ObjectContext,
-    islands: &'a Layered<IslandLayer>,
+    pub(crate) object: &'a ObjectContext,
+    pub(crate) islands: &'a Layered<IslandLayer>,
     guides: &'a Guides,
-    regions: Vec<RegionPlan>,
+    pub(crate) regions: Vec<RegionPlan>,
     /// Of the model around the z axis, in radians.
     rotation: f64,
     /// Diameter of the smallest nozzle in units.
-    nozzle: f64,
+    pub(crate) nozzle: f64,
 }
 
 impl<'a> Filler<'a> {
@@ -70,13 +70,13 @@ impl<'a> Filler<'a> {
             density: recipe.density,
             spacing: recipe.spacing,
             keep_spacing: recipe.keep_spacing,
+            vary_width: !recipe.keep_spacing,
             multiline: recipe.multiline,
             anchor: recipe.anchor,
             anchor_max: recipe.anchor_max,
             angle: recipe.angle,
             fixed_angle: recipe.fixed_angle,
-            keep_direction: config.contouring.zaa_enabled
-                && config.contouring.zaa_dont_alternate_fill_direction,
+            keep_direction: self.keeps_direction(*region),
             bridge_angle: recipe.bridge_angle,
             bounds: body.and_then(|b| self.guides.body_bounds(b)).unwrap_or(self.object.bounds),
             layer: self.object.plan.number_from_bed(layer),
@@ -125,7 +125,12 @@ impl<'a> Filler<'a> {
         self.regions[region.index()].sparse_angle(layer) + self.rotation_of(region)
     }
 
-    fn rotation_of(&self, region: RegionId) -> f64 {
+    pub(crate) fn keeps_direction(&self, region: RegionId) -> bool {
+        let contouring = &self.object.region(region).contouring;
+        contouring.zaa_enabled && contouring.zaa_dont_alternate_fill_direction
+    }
+
+    pub(crate) fn rotation_of(&self, region: RegionId) -> f64 {
         if self.object.region(region).infill.align_infill_direction_to_model { self.rotation } else { 0.0 }
     }
 
@@ -350,7 +355,12 @@ impl<'a> Filler<'a> {
     }
 }
 
-fn write_thick(writer: &mut GroupWriter<'_>, style: &PathStyle, flow: &Flow, line: &ThickPolyline) {
+pub(crate) fn write_thick(
+    writer: &mut GroupWriter<'_>,
+    style: &PathStyle,
+    flow: &Flow,
+    line: &ThickPolyline,
+) {
     let width = |spacing: f64| Flow::width_for_spacing(spacing / UNITS_PER_MM, flow.height()) as f32;
     let info = ChainInfo { closed: line.is_loop(), ..ChainInfo::default() };
     if let Some(&first) = line.widths.first()
@@ -365,7 +375,7 @@ fn write_thick(writer: &mut GroupWriter<'_>, style: &PathStyle, flow: &Flow, lin
 }
 
 /// The island that a line belongs to. Lines can stick out a bit.
-fn nearest_island(islands: &IslandLayer, p: Point) -> Option<IslandId> {
+pub(crate) fn nearest_island(islands: &IslandLayer, p: Point) -> Option<IslandId> {
     islands.at(p).or_else(|| {
         let distance = |i: &usize| {
             let area = islands.areas().get(*i).and_then(|a| a.closest_point(p));

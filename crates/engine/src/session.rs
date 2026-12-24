@@ -372,11 +372,13 @@ impl Run {
                 Ok(())
             }
             Step::Infill => {
+                let exposed = layers.exposed.as_deref().ok_or_else(missing)?;
                 let surfaces = layers.fill_surfaces.as_deref().ok_or_else(missing)?;
                 let areas = layers.wall_areas.as_deref().ok_or_else(missing)?;
                 let guides = made.guides.as_deref().ok_or_else(missing)?;
                 let model = Model { rotation: object.rotation(), mesh: None };
-                let fills = rslicer_fill::infill(job, context, islands, surfaces, areas, guides, &model)?;
+                let fills =
+                    rslicer_fill::infill(job, context, islands, exposed, surfaces, areas, guides, &model)?;
                 layers.fills = Some(Arc::new(fills));
                 Ok(())
             }

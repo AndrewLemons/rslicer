@@ -10,6 +10,7 @@ use rslicer_walls::arachne::{Bead, Params};
 
 use super::{Request, Scratch, make_strands};
 use crate::lines::Lines;
+use crate::patterns::straight::even_spacing;
 
 /// Rings of varying width that fill the area evenly if it is solid, or at a constant distance if not.
 pub(super) fn concentric(
@@ -42,7 +43,7 @@ pub(super) fn narrow(request: &Request<'_>, scratch: &mut Scratch, thick: &mut V
 }
 
 fn is_even(request: &Request<'_>) -> bool {
-    request.is_full() && !request.keep_spacing
+    request.is_full() && request.vary_width
 }
 
 /// Lines of varying width that fill all of an area. They change in number over a length of `transition`.
@@ -118,7 +119,10 @@ fn insets(area: &MultiPolygon, distance: f64, spacing: f64) -> Vec<Polygon> {
 }
 
 fn sparse(request: &Request<'_>, area: ExPolygonRef<'_>, out: &mut Lines) {
-    let distance = request.distance();
+    let mut distance = request.distance();
+    if request.is_full() && !request.keep_spacing {
+        distance = even_spacing(area.bounds().size().x, distance as i64) as f64;
+    }
     let area = area.offset(-0.5 * f64::from(request.multiline - 1) * request.spacing);
     let mut loops = insets(&area, distance, f64::from(request.multiline) * request.spacing);
     if request.smoothing.is_on() {

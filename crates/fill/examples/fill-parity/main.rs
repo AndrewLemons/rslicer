@@ -171,7 +171,8 @@ fn infill(name: &str, case: &Case, own_areas: bool) -> Result<()> {
     let fill = if own_areas { own.fill } else { surfaces(case) };
     let shells = start.elapsed();
     let start = Instant::now();
-    let out = rslicer_fill::infill(&job, &case.object, &islands, &fill, &walls, &own.guides, &model)?;
+    let out =
+        rslicer_fill::infill(&job, &case.object, &islands, &own.exposed, &fill, &walls, &own.guides, &model)?;
     println!("{name}: shells {shells:.0?}, infill {:.0?}", start.elapsed());
 
     let forgiven = 5000.0;

@@ -36,6 +36,8 @@ pub(crate) struct Request<'a> {
     pub spacing: f64,
     /// Do not widen solid lines to fill the area evenly.
     pub keep_spacing: bool,
+    /// Whether rings may vary in width, to fill the area evenly.
+    pub vary_width: bool,
     /// Lines side by side that make up one.
     pub multiline: u32,
     pub anchor: f64,

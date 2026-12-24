@@ -16,7 +16,7 @@ use crate::narrow;
 #[derive(Debug)]
 pub(crate) struct RegionPlan {
     sparse_angles: Angles,
-    solid_angles: Angles,
+    pub(crate) solid_angles: Angles,
     /// Between sparse lines, in mm, whatever the height of a layer.
     sparse_spacing: f64,
 }

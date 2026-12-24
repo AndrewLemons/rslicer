@@ -23,6 +23,7 @@ mod guides;
 mod hatch;
 mod hooks;
 mod infill;
+mod ironing;
 mod join;
 mod lightning;
 mod lines;
@@ -73,11 +74,12 @@ pub fn shells(
     Ok(Shells { exposed, fill, guides })
 }
 
-/// Fills the areas of all layers.
+/// Fills the areas of all layers, and irons what is exposed.
 pub fn infill(
     job: &Job,
     object: &ObjectContext,
     islands: &Layered<IslandLayer>,
+    exposed: &Layered<Surfaces>,
     fill: &Layered<Surfaces>,
     areas: &Layered<WallAreas>,
     guides: &Guides,
@@ -87,6 +89,7 @@ pub fn infill(
     job.par_layers_with(Step::Infill, object.plan.len(), Scratch::default, |scratch, layer| {
         let mut out = Toolpaths::new();
         filler.layer(layer, &fill[layer], &areas[layer], scratch, &mut out)?;
+        filler.iron(layer, &exposed[layer], &fill[layer], scratch, &mut out);
         out.shrink_to_fit();
         Ok(out)
     })
