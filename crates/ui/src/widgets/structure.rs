@@ -73,8 +73,13 @@ impl<'a> Section<'a> {
             let chevron = if open { Icon::ChevronDown } else { Icon::ChevronRight };
             chevron.paint(ui.painter(), rect.left_center() + vec2(8.0, 0.0), 14.0, c.ink_3);
             let detail = rect.right_center() - vec2(6.0, 0.0);
-            let detail =
-                ui.painter().text(detail, Align2::RIGHT_CENTER, self.detail, Type::Small.font(), c.ink_3);
+            let detail = ui.painter().text(
+                detail,
+                Align2::RIGHT_CENTER,
+                crate::line(self.detail),
+                Type::Small.font(),
+                c.ink_3,
+            );
             let galley = elided(ui, self.title, Type::Strong, c.ink, rect.width() - detail.width() - 34.0);
             ui.painter().galley(
                 pos2(rect.left() + 19.0, rect.center().y - galley.size().y / 2.0),
@@ -174,7 +179,8 @@ impl<'a> TreeRow<'a> {
         let c = colors(ui);
         let (_, rect) = ui.allocate_space(vec2(ui.available_width(), CONTROL_HEIGHT));
         let row = ui.interact(rect, self.id, Sense::click_and_drag());
-        row.widget_info(|| WidgetInfo::selected(Role::TreeItem, ui.is_enabled(), self.selected, self.text));
+        let text = crate::line(self.text);
+        row.widget_info(|| WidgetInfo::selected(Role::TreeItem, ui.is_enabled(), self.selected, &*text));
         ui.ctx().accesskit_node_builder(self.id, |node| {
             node.set_level(self.depth + 1);
             if let Some(expanded) = self.expanded {
@@ -208,11 +214,16 @@ impl<'a> TreeRow<'a> {
         }
         let right = trailing.left() - 4.0;
         let detail = pos2(right, rect.center().y);
-        let detail =
-            ui.painter().text(detail, Align2::RIGHT_CENTER, self.detail, Type::Small.font(), c.ink_3);
+        let detail = ui.painter().text(
+            detail,
+            Align2::RIGHT_CENTER,
+            crate::line(self.detail),
+            Type::Small.font(),
+            c.ink_3,
+        );
         let ink = if self.muted { c.ink_3 } else { c.ink };
         let style = if self.selected { Type::Strong } else { Type::Body };
-        let galley = elided(ui, self.text, style, ink, right - detail.width() - 6.0 - x);
+        let galley = elided(ui, &text, style, ink, right - detail.width() - 6.0 - x);
         ui.painter().galley(pos2(x, rect.center().y - galley.size().y / 2.0), galley, ink);
         focus_ring(ui, &row, rect.shrink(1.0));
         TreeRowResponse { row, toggled, trailing }

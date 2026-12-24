@@ -1206,7 +1206,8 @@ impl Shell {
                             Type::Strong.font(),
                             style.axes[axis],
                         );
-                        let id = Id::unique(("transform", title, axis));
+                        // Not that of the last selection, should it change while somebody types.
+                        let id = Id::unique(("transform", title, axis, &self.workspace.selection.copies));
                         let mut value = shown[axis];
                         let field =
                             NumberField::new(name, &mut value).unit(unit).step(1.0).decimals(2).width(104.0);
@@ -1558,7 +1559,13 @@ fn gcode_text(ui: &mut Ui, area: Rect, gcode: &LayerText, line: usize) {
                 ui.painter().text(gutter, Align2::RIGHT_CENTER, number, Type::ValueSmall.font(), c.ink_3);
                 let ink = if text.starts_with(';') { c.ink_3 } else { c.ink };
                 let at = rect.left_center() + vec2(68.0, 0.0);
-                ui.painter().text(at, Align2::LEFT_CENTER, text, Type::ValueSmall.font(), ink);
+                ui.painter().text(
+                    at,
+                    Align2::LEFT_CENTER,
+                    rslicer_ui::line(text),
+                    Type::ValueSmall.font(),
+                    ink,
+                );
             }
         });
     });

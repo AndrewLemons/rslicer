@@ -85,19 +85,21 @@ impl<'a> Button<'a> {
 impl Widget for Button<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let c = colors(ui);
+        let text = crate::line(self.text);
         let font = if self.kind == ButtonKind::Primary { Type::Strong } else { Type::Body }.font();
         let icon_space = |icon: Option<Icon>| if icon.is_some() { 21.0 } else { 0.0 };
         let icons = icon_space(self.icon) + icon_space(self.trailing);
         let padding = if self.height > CONTROL_HEIGHT { 16.0 } else { 10.0 };
         let max_text = (ui.available_width() - icons - padding * 2.0).max(16.0);
-        let mut job = egui::text::LayoutJob::simple_singleline(self.text.into(), font, Color32::PLACEHOLDER);
+        let mut job =
+            egui::text::LayoutJob::simple_singleline(text.clone().into(), font, Color32::PLACEHOLDER);
         job.wrap = egui::text::TextWrapping::truncate_at_width(max_text);
         let galley = ui.painter().layout_job(job);
         let content = galley.size().x + icons;
         let size = vec2((content + padding * 2.0).max(self.min_width), self.height);
         let (rect, response) = ui.allocate_exact_size(size, Sense::click());
         let enabled = ui.is_enabled();
-        response.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, self.text));
+        response.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, &*text));
         if !ui.is_rect_visible(rect) {
             return response;
         }

@@ -15,6 +15,7 @@ pub fn region_id() -> Id {
 
 /// As much of a text as fits.
 fn shortened(ui: &Ui, text: &str, room: f32) -> String {
+    let text = &*rslicer_ui::line(text);
     let width = |text: &str| {
         let galley = ui.painter().layout_no_wrap(text.into(), Type::Body.font(), egui::Color32::PLACEHOLDER);
         galley.size().x

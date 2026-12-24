@@ -34,6 +34,16 @@ pub(super) struct Arrival {
     opened: Opened,
 }
 
+impl Arrival {
+    fn size(&self) -> Size {
+        match &self.opened {
+            Opened::Models(models) => Size::of(models.objects.iter()),
+            Opened::Project(project) => Size::of(project.document.objects.iter().map(|o| &**o)),
+            Opened::Gcode(_) => Size::default(),
+        }
+    }
+}
+
 /// How much there is to show and to slice.
 #[derive(Clone, Copy, Default, PartialEq, Debug)]
 pub struct Size {
@@ -181,17 +191,22 @@ impl Workspace {
 
     /// Takes in what was read, after asking about anything that needs it.
     pub(super) fn arrive(&mut self, origin: Origin, at: Option<(PlateId, DVec2)>, opened: Opened) {
-        let size = match &opened {
-            Opened::Models(models) => Size::of(models.objects.iter()),
-            Opened::Project(project) => Size::of(project.document.objects.iter().map(|o| &**o)),
-            Opened::Gcode(_) => Size::default(),
-        };
-        let name = origin.name();
-        self.waiting = Some(Arrival { origin, at, opened });
-        if size.is_large() {
-            self.requests.push(Request::Ask(Pending::Large { name, size }));
-        } else {
-            self.proceed(&Pending::Arrival);
+        self.arrivals.push_back(Arrival { origin, at, opened });
+        self.take_arrivals();
+    }
+
+    /// Goes on with what was read, up to the first that needs an answer.
+    fn take_arrivals(&mut self) {
+        while self.waiting.is_none()
+            && let Some(arrival) = self.arrivals.pop_front()
+        {
+            let size = arrival.size();
+            if size.is_large() {
+                self.requests.push(Request::Ask(Pending::Large { name: arrival.origin.name(), size }));
+                self.waiting = Some(arrival);
+            } else {
+                self.take_in(arrival);
+            }
         }
     }
 
@@ -226,11 +241,11 @@ impl Workspace {
                 }
             }
             Opened::Project(project) => {
-                self.waiting = Some(Arrival { origin, at, opened: Opened::Project(project) });
-                if self.is_modified() && !self.document().objects.is_empty() {
+                if self.has_unsaved_work() {
+                    self.waiting = Some(Arrival { origin, at, opened: Opened::Project(project) });
                     self.requests.push(Request::Ask(Pending::Open));
                 } else {
-                    self.proceed(&Pending::Open);
+                    self.begin_file(origin, *project);
                 }
             }
             Opened::Gcode(view) => {
@@ -306,13 +321,31 @@ impl Workspace {
         self.requests.push(Request::Frame(self.filled_bounds(self.plate)));
     }
 
+    /// Saves under a name that the user typed. `moment` is when they were asked for it.
+    pub fn save_as(&mut self, path: &Path, moment: Moment) {
+        let full = with_ending(path, engine::PROJECT);
+        if !self.is_open(moment) {
+            return self.fail(format!("{} was not saved, because its project was closed.", file_name(&full)));
+        }
+        // The system asked about the name as it was typed.
+        if full != path && full.exists() {
+            return self.fail(format!("There is a {} already. Choose another name.", file_name(&full)));
+        }
+        self.save(&full);
+    }
+
     pub fn save(&mut self, path: &Path) {
-        let path = path.with_extension(engine::PROJECT);
+        let path = with_ending(path, engine::PROJECT);
         let (engine, mut project) = (self.engine.clone(), (**self.project()).clone());
         project.document.info.edit().presets = self.embedded_presets();
-        let (state, photographer) = (self.history.state(), self.photographer.clone());
+        let (moment, photographer) = (self.moment(), self.photographer.clone());
         let must_keep = self.partly_read.as_ref() == Some(&path) && path.exists();
-        self.jobs.start(JobKey::Independent, format!("Saving {}", file_name(&path)), move |ctx| {
+        let (saving, next) = std::sync::mpsc::channel();
+        let before = self.last_save.replace(next);
+        self.jobs.start(JobKey::Write, format!("Saving {}", file_name(&path)), move |ctx| {
+            // Gone when this ends, which is what the next one waits for.
+            let _saving = saving;
+            _ = before.map(|before| before.recv());
             if let Some(photographer) = photographer {
                 portray(&mut project, &*photographer);
             }
@@ -320,24 +353,21 @@ impl Workspace {
             let backup = must_keep.then(copy).transpose();
             let backup = backup.map_err(|e| EngineError::Other(format!("Could not keep a copy of {e}")));
             let result = backup.and_then(|backup| engine.save(&project, &path, ctx).map(|()| backup));
-            Done::Saved(path, state, result)
+            Done::Saved(path, moment, result)
         });
     }
 
-    pub fn export_gcode(&mut self, path: &Path) {
-        if let Some((_, scripting)) = self.may_run_scripts(scripts::Held::Export(path.into())) {
-            self.write_gcode(path, scripting);
-        }
+    /// Writes a plate as it was when the user asked for it.
+    pub fn export_gcode(&mut self, finished: Finished, path: &Path) {
+        self.check_scripts(finished, scripts::Held::Export(path.into()));
     }
 
-    pub(super) fn write_gcode(&mut self, path: &Path, scripting: engine::Scripting) {
-        let Some(outcome) = self.results.get(&self.plate) else { return };
-        let gcode = outcome.sliced.gcode.clone();
-        let (path, plate, project) = (path.to_owned(), self.plate, self.project().clone());
+    pub(super) fn write_gcode(&mut self, finished: Finished, path: PathBuf, scripting: engine::Scripting) {
         let photographer = self.photographer.clone();
-        self.jobs.start(JobKey::Independent, format!("Exporting {}", file_name(&path)), move |ctx| {
-            let pictures = photographer.and_then(|p| thumbnails(&*p, gcode.print()?, &project, plate));
-            Done::Exported(gcode.save(&pictures.unwrap_or_default(), &path, &scripting, ctx))
+        self.jobs.start(JobKey::Write, format!("Exporting {}", file_name(&path)), move |ctx| {
+            let pictures = photographer.and_then(|p| finished.thumbnails(&*p)).unwrap_or_default();
+            let result = finished.sliced.gcode.save(&pictures, &path, &scripting, ctx);
+            Done::Exported(finished, result)
         });
     }
 
@@ -355,19 +385,27 @@ impl Workspace {
                 if let Some(Arrival { origin, opened: Opened::Project(project), .. }) = self.waiting.take() {
                     self.begin_file(origin, *project);
                 }
+                self.take_arrivals();
             }
-            Pending::Large { .. } | Pending::Arrival => {
+            Pending::Large { .. } => {
                 if let Some(arrival) = self.waiting.take() {
                     self.take_in(arrival);
                 }
+                self.take_arrivals();
             }
-            Pending::Quit | Pending::StopPrint { .. } | Pending::RemovePrinter { .. } => {}
+            Pending::Quit
+            | Pending::StopPrint { .. }
+            | Pending::Home { .. }
+            | Pending::RemovePrinter { .. } => {}
         }
     }
 
-    /// The user does not want what was read.
-    pub fn turn_away(&mut self) {
-        self.waiting = None;
+    /// The user said no.
+    pub fn turn_away(&mut self, pending: &Pending) {
+        if matches!(pending, Pending::Open | Pending::Large { .. }) {
+            self.waiting = None;
+            self.take_arrivals();
+        }
     }
 
     /// Replaces the open project with one from a file.
@@ -390,15 +428,16 @@ impl Workspace {
             Some((kind, file, report))
         });
         let embedded = embedded.collect::<Vec<_>>();
+        self.offers = presets::Cached::default();
         for warning in self.catalog.set_project_presets(embedded) {
             tracing::warn!(issue = %warning.issue, "left out a preset of the project");
             damaged += 1;
         }
+        let mine = self.presets_for_next();
         let settings = document.setup.project.clone();
         let presets = if settings.is_empty() {
-            self.presets().clone()
+            mine
         } else {
-            let mine = self.presets().clone();
             match self.catalog.complete_project(settings, &file_name(&path), &mine) {
                 Ok(presets) => presets,
                 Err(error) => {
@@ -444,7 +483,20 @@ impl Workspace {
         .collect()
     }
 
+    /// The presets in use, unless they belong to the open project: those must not get into another one.
+    fn presets_for_next(&self) -> rslicer_presets::Selection {
+        let presets = self.presets();
+        let choices = presets.filaments.iter().chain([&presets.printer, &presets.process]);
+        let is_bound = choices.into_iter().any(|c| c.preset.origin == rslicer_presets::Origin::Project);
+        match presets::fresh(&self.catalog, &self.prefs) {
+            Ok(project) if is_bound => project.presets,
+            _ => presets.clone(),
+        }
+    }
+
     pub(super) fn start_new(&mut self) {
+        self.catalog.set_project_presets([]);
+        self.offers = presets::Cached::default();
         match presets::fresh(&self.catalog, &self.prefs) {
             Ok(project) => self.begin(project, None),
             Err(error) => self.fail(error.to_string()),
@@ -456,6 +508,13 @@ impl Workspace {
         self.viewing = None;
         self.matching = None;
         self.end();
+        // Whatever is still going on was meant for the project that goes. Files on their way in and out are not.
+        self.jobs.stop(|job| !matches!(job.key, JobKey::Independent | JobKey::Write));
+        self.number += 1;
+        self.script_question = None;
+        self.tool = Tool::default();
+        (self.ladder, self.ears, self.lettering, self.knife, self.draft) = (None, None, None, None, None);
+        self.auto_sliced = None;
         self.engine.forget();
         self.plate = project.document.plates[0].id;
         self.history = History::new(project);

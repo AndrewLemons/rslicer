@@ -9,6 +9,23 @@ use super::*;
 use crate::engine::parcel;
 use crate::printers::spools::{Need, Spool};
 
+/// A sliced plate at the moment when the user decided what becomes of it. The project may go on changing, or be closed,
+/// before that is done.
+#[derive(Clone)]
+pub struct Finished {
+    pub(super) sliced: Arc<Sliced>,
+    pub(super) request: SliceRequest,
+    pub(super) moment: Moment,
+    fingerprint: u64,
+}
+
+impl Finished {
+    pub(super) fn thumbnails(&self, photographer: &dyn Photographer) -> Option<String> {
+        let SliceRequest { project, plate, .. } = &self.request;
+        files::thumbnails(photographer, self.sliced.gcode.print()?, project, *plate)
+    }
+}
+
 /// What the user decided about a print.
 pub struct Order {
     /// Id of the connection.
@@ -17,6 +34,8 @@ pub struct Order {
     pub is_bundle: bool,
     /// Everything but the file.
     pub job: UploadJob,
+    /// Those that the user chose, as they were then.
+    pub spools: Vec<Spool>,
 }
 
 /// A file that is ready to be sent.
@@ -27,6 +46,7 @@ pub struct Parcel {
     pub folder: Option<TempDir>,
     /// What can be skipped later.
     pub sent: Option<Sent>,
+    pub spools: Vec<Spool>,
 }
 
 /// Printers of Bambu Lab skip objects only on plates with no more than this.
@@ -55,6 +75,22 @@ fn is_bambu(model: &str) -> bool {
 }
 
 impl Workspace {
+    /// The plate as it was sliced, unless it was changed since.
+    pub fn finished(&self) -> Option<Finished> {
+        let plate = self.plate;
+        let outcome = self.results.get(&plate).filter(|_| !self.is_viewing() && self.is_sliced(plate))?;
+        Some(Finished {
+            sliced: outcome.sliced.clone(),
+            request: self.job(plate),
+            moment: self.moment(),
+            fingerprint: outcome.fingerprint,
+        })
+    }
+
+    pub(super) fn is_current(&self, finished: &Finished) -> bool {
+        self.is_open(finished.moment) && self.fingerprint(finished.request.plate) == finished.fingerprint
+    }
+
     /// The settings that the G-code on show was made with, if they are known.
     fn sliced_with(&self) -> Option<&DynamicConfig> {
         self.result(self.plate)?.sliced.gcode.settings()
@@ -86,6 +122,22 @@ impl Workspace {
             }),
         };
         result.sliced.filaments.iter().map(need).collect()
+    }
+
+    /// The size of each nozzle that the G-code on show is for, with its number as the printer counts them.
+    pub fn nozzles_needed(&self) -> Vec<(usize, f64)> {
+        let Some(sizes) = self.sliced_with().and_then(|s| s.get(keys::NOZZLE_DIAMETER)) else {
+            return Vec::new();
+        };
+        let needs = self.needs();
+        let is_bambu = is_bambu(&self.sliced_for());
+        let count = sizes.len();
+        let numbered = sizes.iter().enumerate().map(|(i, size)| {
+            // See `needs`.
+            (if is_bambu && count == 2 { 1 - i } else { i }, *size)
+        });
+        // Nobody minds the nozzle that is not used.
+        numbered.filter(|(i, _)| count == 1 || needs.iter().any(|need| need.extruder == Some(*i))).collect()
     }
 
     /// The file on show, if it is not one for the plate of the project.
@@ -130,28 +182,24 @@ impl Workspace {
     /// Prepares a file for a printer. It arrives in [`Workspace::parcels`].
     pub fn dispatch(&mut self, order: Order) {
         if let Some(viewing) = &self.viewing {
-            let Order { printer, mut job, .. } = order;
+            let Order { printer, mut job, spools, .. } = order;
             job.file.clone_from(&viewing.path);
             job.plate = viewing.package.as_ref().map(|package| package.plate as u32 - 1);
-            self.parcels.push(Parcel { printer, job, folder: None, sent: None });
+            self.parcels.push(Parcel { printer, job, folder: None, sent: None, spools });
             return;
         }
-        if let Some((scripts::Held::Send(order), scripting)) =
-            self.may_run_scripts(scripts::Held::Send(order))
-        {
-            self.pack_order(order, scripting);
+        match self.finished() {
+            Some(finished) => self.check_scripts(finished, scripts::Held::Send(order)),
+            None => self.fail("The plate was not sent, because it has to be sliced again first."),
         }
     }
 
-    pub(super) fn pack_order(&mut self, order: Order, scripting: engine::Scripting) {
-        let Order { printer, is_bundle, mut job } = order;
-        let Some(outcome) = self.results.get(&self.plate) else { return };
-        let (sliced, request) = (outcome.sliced.clone(), self.job(self.plate));
+    pub(super) fn pack_order(&mut self, finished: Finished, order: Order, scripting: engine::Scripting) {
+        let Order { printer, is_bundle, mut job, spools } = order;
         let photographer = self.photographer.clone();
-        self.jobs.start(JobKey::Independent, "Preparing the file", move |ctx| {
-            let thumbnails = photographer.and_then(|photographer| {
-                files::thumbnails(&*photographer, sliced.gcode.print()?, &request.project, request.plate)
-            });
+        self.jobs.start(JobKey::Write, "Preparing the file", move |ctx| {
+            let thumbnails = photographer.and_then(|photographer| finished.thumbnails(&*photographer));
+            let Finished { sliced, request, .. } = finished;
             job.plate = is_bundle
                 .then(|| request.project.document.plates.index_of(request.plate).unwrap_or(0) as u32);
             let packed =
@@ -159,7 +207,7 @@ impl Workspace {
             Done::Packed(packed.map(|parcel| {
                 job.file = parcel.file;
                 let sent = sent_objects(&sliced, &job.remote_name, &request.volume);
-                Parcel { printer, job, folder: Some(parcel.folder), sent }
+                Parcel { printer, job, folder: Some(parcel.folder), sent, spools }
             }))
         });
     }
@@ -280,7 +328,7 @@ fn sent_objects(sliced: &Sliced, name: &str, volume: &BuildVolume) -> Option<Sen
         name: object.name,
         outline: label.outline.iter().map(|at| at.as_vec2().to_array()).collect(),
     });
-    Some(Sent { name: name.into(), bed: edges, objects: objects.collect() })
+    Some(Sent { name: name.into(), bed: edges, objects: objects.collect(), print: String::new() })
 }
 
 /// The nozzle to suggest: 0.4 mm if there is one.

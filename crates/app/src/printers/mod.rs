@@ -14,15 +14,18 @@ use std::time::{Duration, Instant};
 use async_trait::async_trait;
 use rslicer_device::discovery::{self, Found};
 use rslicer_device::{
-    Command, Credentials, Device, DeviceInfo, Error, Fleet, HostKind, JobId, JobState, Printer,
-    PrinterConfig, PrinterStatus, QueuedJob, Secret, SecretKind, SecretStore, Storage, UploadJob,
-    UploadQueue, login,
+    Activity, Command, Credentials, Device, DeviceInfo, Error, FilamentSlot, Fleet, HostKind, Job, JobId,
+    JobState, Link, PrintId, Printer, PrinterConfig, PrinterStatus, QueuedJob, Secret, SecretKind,
+    SecretStore, Storage, UploadQueue, login,
 };
 use tempfile::TempDir;
 use tokio::runtime::Runtime;
 use tokio::task::AbortHandle;
 
 pub use camera::{Picture, Sight};
+
+use crate::state::prefs::Sent;
+use crate::state::workspace::Parcel;
 
 /// The slowest makers announce their printers every five seconds.
 const SEARCH: Duration = Duration::from_secs(12);
@@ -67,6 +70,17 @@ pub enum Event {
     /// An order was refused.
     Refused(String, Arc<Error>),
     Uploaded(QueuedJob),
+    /// A print that was sent is being printed. This is what can be skipped of it.
+    Began(String, Sent),
+    /// Nothing is being printed.
+    Rests(String),
+}
+
+/// What belongs to a file on its way.
+struct Load {
+    _folder: Option<TempDir>,
+    sent: Option<Sent>,
+    spools: Vec<spools::Spool>,
 }
 
 enum Inner {
@@ -140,8 +154,10 @@ pub struct Printers {
     pub attempt: Attempt,
     pub search: Search,
     camera: camera::Camera,
-    /// Files that were made for sending. They go when their job is cleared.
-    parcels: HashMap<JobId, Option<TempDir>>,
+    /// Of files that did not arrive yet, and of those that may be sent again.
+    loads: HashMap<JobId, Load>,
+    /// By printer, what it was told to print but does not report yet.
+    started: HashMap<String, Sent>,
     reported: HashSet<JobId>,
     /// Printers whose login is being moved out of the address.
     moving: HashSet<String>,
@@ -169,7 +185,8 @@ impl Printers {
             attempt: Attempt::default(),
             search: Search::default(),
             camera: camera::Camera::default(),
-            parcels: HashMap::new(),
+            loads: HashMap::new(),
+            started: HashMap::new(),
             reported: HashSet::new(),
             moving: HashSet::new(),
             inbox: channel(),
@@ -368,9 +385,14 @@ impl Printers {
         }
         let number = self.number();
         let (network, secrets, post) = (self.network.clone(), self.secrets.clone(), self.post());
+        // What is stored was given for one printer and must not be shown to another.
+        let is_same = self.known.get(&config.id).is_none_or(|(known, _)| is_same_printer(known, &config));
         let task = self.running().runtime.spawn(async move {
             let test = async {
-                let stored = Credentials::load(&*secrets, &config.id).await.unwrap_or_default();
+                let stored = match is_same {
+                    true => Credentials::load(&*secrets, &config.id).await.unwrap_or_default(),
+                    false => Credentials::default(),
+                };
                 let either = |given: Secret, stored: Secret| if given.is_empty() { stored } else { given };
                 let credentials = Credentials {
                     api_key: either(given.api_key, stored.api_key),
@@ -430,6 +452,11 @@ impl Printers {
 
     /// Sends an order. The printer's status tells when it was carried out; until then see [`Printers::wished`].
     pub fn command(&mut self, id: &str, command: Command) {
+        self.command_on(id, None, command);
+    }
+
+    /// The same for something that was decided about a certain print. It does not reach the next one.
+    pub fn command_on(&mut self, id: &str, print: Option<PrintId>, command: Command) {
         let Some(printer) = self.printer(id) else { return };
         let same = |wish: &Wish| {
             wish.printer == id && std::mem::discriminant(&wish.command) == std::mem::discriminant(&command)
@@ -438,7 +465,11 @@ impl Printers {
         self.wishes.push(Wish { printer: id.into(), command: command.clone(), since: Instant::now() });
         let (post, id) = (self.post(), id.to_owned());
         self.running().runtime.spawn(async move {
-            if let Err(error) = printer.command(command).await {
+            let result = match print {
+                Some(print) => printer.command_on(&print, command).await,
+                None => printer.command(command).await,
+            };
+            if let Err(error) = result {
                 post(Inner::Event(Event::Refused(id, error.into())));
             }
         });
@@ -452,18 +483,40 @@ impl Printers {
 
     // ---- Files ----
 
-    /// Queues a file for a printer. `folder` holds it if it was made for this.
-    pub fn send(&mut self, id: &str, job: UploadJob, folder: Option<TempDir>) -> bool {
-        let Some(printer) = self.printer(id) else { return false };
+    /// Queues a file for a printer. Returns whether there is a connection to it.
+    pub fn send(&mut self, parcel: Parcel) -> bool {
+        let Parcel { printer: id, job, folder, sent, spools } = parcel;
+        let Some(printer) = self.printer(&id) else { return false };
         let running = self.running();
         let _guard = running.runtime.enter();
         let job = running.queue.add(id, printer, job);
-        self.parcels.insert(job, folder);
+        self.loads.insert(job, Load { _folder: folder, sent, spools });
         true
+    }
+
+    /// Whether other spools are in the printer than when the user chose some of them for this print.
+    pub fn has_other_spools(&self, job: &QueuedJob) -> bool {
+        let Some(load) = self.loads.get(&job.id) else { return false };
+        let Some(status) = self.status(&job.printer).filter(|status| status.link == Link::Online) else {
+            return false;
+        };
+        let now = spools::spools(&status);
+        let look = |f: &FilamentSlot| {
+            (f.loaded, f.material.clone(), f.brand.clone(), f.preset_id.clone(), f.colors.clone())
+        };
+        load.spools.iter().any(|then| {
+            let now = now.iter().find(|spool| spool.id == then.id);
+            now.is_none_or(|now| look(&now.filament) != look(&then.filament))
+        })
     }
 
     pub fn jobs(&self) -> Vec<QueuedJob> {
         self.running.get().map(|running| running.queue.jobs()).unwrap_or_default()
+    }
+
+    /// Whether a file has not arrived yet.
+    pub fn is_sending(&self) -> bool {
+        self.jobs().iter().any(|job| !job.state.is_over())
     }
 
     pub fn retry(&mut self, job: JobId) {
@@ -479,12 +532,12 @@ impl Printers {
         }
     }
 
-    /// Forgets everything that was sent, failed or was cancelled, with the files that were made for it.
-    pub fn clear_jobs(&mut self) {
+    /// Forgets a job that is over, with the file that was made for it.
+    pub fn forget_job(&mut self, job: JobId) {
         if let Some(running) = self.running.get() {
-            running.queue.clear();
-            let left: HashSet<JobId> = running.queue.jobs().iter().map(|job| job.id).collect();
-            self.parcels.retain(|job, _| left.contains(job));
+            running.queue.remove(job);
+            self.loads.remove(&job);
+            self.reported.remove(&job);
         }
     }
 
@@ -542,13 +595,40 @@ impl Printers {
         for job in self.jobs() {
             if job.state.is_over() && self.reported.insert(job.id) {
                 // A failed job may be tried again and needs its file.
-                if matches!(job.state, JobState::Done(_)) {
-                    self.parcels.remove(&job.id);
+                if !matches!(job.state, JobState::Failed(_)) {
+                    let sent = self.loads.remove(&job.id).and_then(|load| load.sent);
+                    if matches!(&job.state, JobState::Done(uploaded) if uploaded.started) {
+                        // Without anything to skip, what is known about the print before is outdated all the same.
+                        self.started.insert(job.printer.clone(), sent.unwrap_or_default());
+                    }
+                    self.forget_job(job.id);
                 }
                 events.push(Event::Uploaded(job));
             }
         }
+        self.follow_prints(&mut events);
         events
+    }
+
+    /// Finds out under which name of its own a printer runs what it was sent.
+    fn follow_prints(&mut self, events: &mut Vec<Event>) {
+        let ids: Vec<String> = self.known.keys().cloned().collect();
+        for id in ids {
+            let Some(status) = self.status(&id).filter(|status| status.link == Link::Online) else {
+                continue;
+            };
+            match status.job.as_ref().filter(|_| status.activity.is_busy()) {
+                Some(Job { name, id: Some(print), .. }) => {
+                    if let Some(sent) = self.started.remove(&id)
+                        && sent.is_of(name)
+                    {
+                        events.push(Event::Began(id, Sent { print: print.text.clone(), ..sent }));
+                    }
+                }
+                None if status.activity != Activity::Unknown => events.push(Event::Rests(id)),
+                _ => {}
+            }
+        }
     }
 
     /// How long until there is something new to show that nobody wakes for.
@@ -559,6 +639,20 @@ impl Printers {
         }
         (!self.wishes.is_empty()).then_some(Duration::from_millis(500))
     }
+}
+
+/// Whether what is stored for `known` may be sent to `now`: to the same address, or to whoever proves to be the printer
+/// that was trusted before.
+pub fn is_same_printer(known: &PrinterConfig, now: &PrinterConfig) -> bool {
+    let place = |config: &PrinterConfig| {
+        let address = config.address.trim().trim_end_matches('/').to_lowercase();
+        match address.split_once("://") {
+            Some((scheme, rest)) => (scheme.to_owned(), rest.rsplit('@').next().unwrap_or(rest).to_owned()),
+            None => (String::new(), address.rsplit('@').next().unwrap_or(&address).to_owned()),
+        }
+    };
+    let is_proven = !known.trust.pins.is_empty() && known.trust.pins == now.trust.pins;
+    place(known) == place(now) || is_proven && known.kind == HostKind::BambuLan
 }
 
 /// Opens a page in the user's browser.

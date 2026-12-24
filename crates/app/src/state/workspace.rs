@@ -15,9 +15,10 @@ mod sending;
 mod session;
 mod shaping;
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeSet, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::sync::mpsc::Receiver;
 use std::time::{Duration, Instant};
 
 use glam::{DAffine3, DMat3, DQuat, DVec2, DVec3, Vec2, Vec3};
@@ -25,6 +26,7 @@ use image::RgbaImage;
 
 use rslicer_config::validate::{Reason, validate};
 use rslicer_config::{ConfigFile, DynamicConfig, Lookup, OptionId, keys, parse_thumbnails};
+use rslicer_device::PrintId;
 use rslicer_formats::threemf;
 use rslicer_model::{
     BuildVolume, Document, EmbeddedPreset, History, Instance, InstanceId, Object, ObjectId, PartId,
@@ -57,7 +59,7 @@ pub use objects::{Grab, HELPERS, angles, kind_label};
 pub use painting::{Brush, Easel, Medium, Sight, Tip, Touch, brush_band};
 pub use presets::{Offer, Offers, PresetError, plate_label};
 pub use scripts::{ScriptAnswer, ScriptQuestion};
-pub use sending::{Order, Parcel, find_model, is_known, model_name, usual_nozzle};
+pub use sending::{Finished, Order, Parcel, find_model, is_known, model_name, usual_nozzle};
 pub use session::Found;
 pub use shaping::{Draft, Thinning};
 
@@ -107,6 +109,14 @@ pub struct Note {
     pub kind: NoteKind,
     pub text: String,
     pub action: Option<NoteAction>,
+    pub moment: Moment,
+}
+
+/// A state of a project. No two of them are the same while the application runs.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct Moment {
+    project: u64,
+    state: u64,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -118,10 +128,11 @@ pub enum NoteKind {
 
 #[derive(Clone, PartialEq, Debug)]
 pub enum NoteAction {
+    /// Take back what the message is about.
     Undo,
     Reveal(PathBuf),
-    /// Drop the changes that were carried over to another preset.
-    DiscardChanges(Scope, usize),
+    /// Drop the changes that were carried over to the preset of this name.
+    DiscardChanges(Scope, usize, String),
     /// Take the numbers in the meshes of these objects as another unit.
     Rescale(Vec<ObjectId>, Unit),
     Explain(Details),
@@ -170,13 +181,16 @@ pub enum Pending {
         name: String,
         size: Size,
     },
-    /// What was read, with nothing to ask.
-    Arrival,
     Quit,
     StopPrint {
         printer: String,
         name: String,
         job: String,
+        print: Option<PrintId>,
+    },
+    /// Homing after a print, which may still be on the bed.
+    Home {
+        printer: String,
     },
     RemovePrinter {
         id: String,
@@ -223,15 +237,17 @@ enum Done {
     /// A copy for after a crash, of this state.
     Kept(u64, Result<(), EngineError>),
     /// With a copy of the file that was there, if one was needed.
-    Saved(PathBuf, u64, Result<Option<PathBuf>, EngineError>),
-    Exported(Result<PathBuf, EngineError>),
+    Saved(PathBuf, Moment, Result<Option<PathBuf>, EngineError>),
+    /// A plate as it was when the user asked for it.
+    Exported(Finished, Result<PathBuf, EngineError>),
     Shaped(Shaped),
     Lettered(lettering::Lettered),
     Checked(PlateId, u64, Vec<Problem>),
     Sliced(PlateId, u64, Result<Sliced, EngineError>),
-    Arranged(PlateId, Result<Vec<(InstanceId, DAffine3)>, EngineError>),
-    Filled(InstanceId, Result<Vec<DAffine3>, EngineError>),
-    Oriented(Result<Vec<(InstanceId, DQuat)>, EngineError>),
+    // These come with what they were computed from.
+    Arranged(SliceRequest, Result<Vec<(InstanceId, DAffine3)>, EngineError>),
+    Filled(SliceRequest, InstanceId, Result<Vec<DAffine3>, EngineError>),
+    Oriented(SliceRequest, Result<Vec<(InstanceId, DQuat)>, EngineError>),
     Packed(Result<Parcel, EngineError>),
 }
 
@@ -264,10 +280,16 @@ pub struct Workspace {
     /// Which nozzle's values the settings panel shows where they differ.
     pub variant: Variant,
     history: History<Project>,
+    /// Tells the open project from those that were open before.
+    number: u64,
     derived: Derived,
     offers: presets::Cached,
     plate: PlateId,
     jobs: Jobs<Done>,
+    /// Ends when the last save does. They wait for each other, so that the latest one is what stays in the file.
+    last_save: Option<Receiver<()>>,
+    /// The version of each plate that is being sliced.
+    slicing: HashMap<PlateId, u64>,
     results: HashMap<PlateId, Outcome>,
     /// The version last sliced without being asked. If that was stopped or failed, it is not started again.
     auto_sliced: Option<(PlateId, u64)>,
@@ -279,7 +301,9 @@ pub struct Workspace {
     clipboard: Vec<(Arc<Object>, Vec<DAffine3>)>,
     pasted: u32,
     viewing: Option<Viewing>,
-    /// What was read, until the user has said that it may come in.
+    /// What was read and is not taken in yet, one after the other.
+    arrivals: VecDeque<Arrival>,
+    /// The one that the user is being asked about.
     waiting: Option<Arrival>,
     /// The colours of what was just added are being given filaments.
     pub matching: Option<Matching>,
@@ -329,7 +353,10 @@ impl Workspace {
             offers: presets::Cached::default(),
             plate: project.document.plates[0].id,
             history: History::new(project),
+            number: 0,
             jobs: Jobs::new(wake),
+            last_save: None,
+            slicing: HashMap::new(),
             results: HashMap::new(),
             auto_sliced: None,
             problems: HashMap::new(),
@@ -339,6 +366,7 @@ impl Workspace {
             clipboard: Vec::new(),
             pasted: 0,
             viewing: None,
+            arrivals: VecDeque::new(),
             waiting: None,
             matching: None,
             session: Session::default(),
@@ -382,12 +410,34 @@ impl Workspace {
         self.history.is_modified()
     }
 
+    /// Whether something would be lost with the project.
+    pub fn has_unsaved_work(&self) -> bool {
+        self.is_modified() && !self.document().objects.is_empty()
+    }
+
+    /// Of what is on show.
     pub fn name(&self) -> String {
-        match (&self.viewing, &self.file) {
-            (Some(viewing), _) => viewing.name.clone(),
-            (None, Some(path)) => path.file_stem().unwrap_or_default().to_string_lossy().into_owned(),
-            (None, None) => "Untitled".into(),
+        match &self.viewing {
+            Some(viewing) => viewing.name.clone(),
+            None => self.project_name(),
         }
+    }
+
+    pub fn project_name(&self) -> String {
+        match &self.file {
+            Some(path) => path.file_stem().unwrap_or_default().to_string_lossy().into_owned(),
+            None => "Untitled".into(),
+        }
+    }
+
+    /// Identifies what the user has before them, for things that are decided now and done later.
+    pub fn moment(&self) -> Moment {
+        Moment { project: self.number, state: self.history.state() }
+    }
+
+    /// Whether the project of that moment is still open.
+    pub fn is_open(&self, moment: Moment) -> bool {
+        moment.project == self.number
     }
 
     /// A G-code file is on show instead of the project.
@@ -608,6 +658,11 @@ impl Workspace {
         self.jobs.stop(|job| job.id() == id);
     }
 
+    /// Whether a file that the user asked for is being written.
+    pub fn is_writing(&self) -> bool {
+        self.jobs.get(JobKey::Write).is_some()
+    }
+
     pub fn is_idle(&self) -> bool {
         self.jobs.running().is_empty()
     }
@@ -621,11 +676,21 @@ impl Workspace {
         }
     }
 
+    /// Whether everything on the plate stands where it did, so that what was computed for it can be used.
+    fn is_as_before(&self, job: &SliceRequest) -> bool {
+        let (old, new) = (job.project.document.on_plate(job.plate), self.document().on_plate(job.plate));
+        let (old, new) = (old.collect::<Vec<_>>(), new.collect::<Vec<_>>());
+        self.document().plate(job.plate).is_some_and(|plate| !plate.locked)
+            && job.volume.bounds() == self.derived.volume.bounds()
+            && old.len() == new.len()
+            && old.iter().zip(&new).all(|(old, new)| is_unmoved(*old, *new))
+    }
+
     // ---- Time passing ----
 
     /// Collects finished jobs and starts the ones that changes call for. Returns when to call again even if nothing happens.
     pub fn tick(&mut self) -> Option<Duration> {
-        for done in self.jobs.poll() {
+        while let Some(done) = self.jobs.take() {
             match done {
                 Ok(done) => self.finish(done),
                 Err(crashed) => self.fail(crashed.to_string()),
@@ -723,20 +788,31 @@ impl Workspace {
             Done::Lettered(lettered) => self.lettered(lettered),
             Done::Recolored(Ok(coloring)) => self.recolored(coloring),
             Done::Kept(state, result) => self.session.kept(state, result),
-            Done::Saved(path, state, Ok(backup)) => {
-                self.history.mark_saved(state);
+            Done::Saved(path, moment, Ok(backup)) => {
+                // Otherwise the file belongs to a project that was closed in the meantime.
+                let is_open = self.is_open(moment);
+                if is_open {
+                    self.history.mark_saved(moment.state);
+                }
                 self.prefs.add_recent(&path);
                 let (mut text, mut action) = (format!("Saved {}", file_name(&path)), None);
                 if let Some(backup) = backup {
-                    self.partly_read = None;
+                    if is_open {
+                        self.partly_read = None;
+                    }
                     text += &format!(". The old file is kept as {}", file_name(&backup));
                     action = Some(NoteAction::Reveal(backup));
                 }
                 self.note(NoteKind::Success, text, action);
-                self.file = Some(path);
+                if is_open {
+                    self.file = Some(path);
+                }
             }
-            Done::Exported(Ok(path)) => {
-                let text = format!("Exported {}", file_name(&path));
+            Done::Exported(finished, Ok(path)) => {
+                let mut text = format!("Exported {}", file_name(&path));
+                if self.is_open(finished.moment) && !self.is_current(&finished) {
+                    text += ", without what you changed since";
+                }
                 self.note(NoteKind::Success, text, Some(NoteAction::Reveal(path)));
             }
             Done::Checked(plate, fingerprint, problems) => {
@@ -745,9 +821,13 @@ impl Workspace {
             Done::Sliced(plate, fingerprint, Ok(sliced)) => {
                 self.results.insert(plate, Outcome { fingerprint, sliced: Arc::new(sliced) });
             }
-            Done::Arranged(plate, Ok(places)) => {
-                let total = self.document().on_plate(plate).count();
-                let left = total - places.len();
+            Done::Arranged(job, Ok(_)) | Done::Filled(job, _, Ok(_)) if !self.is_as_before(&job) => {
+                let text = "The plate changed in the meantime, so everything stayed where it is. Try again.";
+                self.note(NoteKind::Info, text, None);
+            }
+            Done::Arranged(job, Ok(places)) => {
+                let total = self.document().on_plate(job.plate).count();
+                let left = total.saturating_sub(places.len());
                 self.edit("Arrange", None, |d| {
                     for (id, transform) in &places {
                         if let Some(copy) = d.instance_mut(*id) {
@@ -761,8 +841,20 @@ impl Workspace {
                     self.note(NoteKind::Error, text, None);
                 }
             }
-            Done::Filled(like, Ok(places)) => self.put_copies(like, places),
-            Done::Oriented(Ok(turns)) => {
+            Done::Filled(_, like, Ok(places)) => self.put_copies(like, places),
+            Done::Oriented(job, Ok(mut turns)) => {
+                let (count, before) = (turns.len(), &job.project.document);
+                turns.retain(|(id, _)| {
+                    let same = |old, new| is_unmoved(old, new);
+                    before.instance(*id).zip(self.document().instance(*id)).is_some_and(|(a, b)| same(a, b))
+                });
+                if turns.len() < count {
+                    let text = "What changed in the meantime was not turned";
+                    self.note(NoteKind::Info, text, None);
+                }
+                if turns.is_empty() {
+                    return;
+                }
                 self.edit("Orient", None, |d| {
                     for (id, rotation) in turns {
                         d.edit_instances(&[id], |object, copy| {
@@ -776,14 +868,14 @@ impl Workspace {
             Done::Packed(Ok(parcel)) => self.parcels.push(parcel),
             Done::Opened(_, _, Err(e))
             | Done::Saved(_, _, Err(e))
-            | Done::Exported(Err(e))
+            | Done::Exported(_, Err(e))
             | Done::Packed(Err(e))
             | Done::Sliced(_, _, Err(e))
             | Done::Arranged(_, Err(e))
-            | Done::Filled(_, Err(e))
+            | Done::Filled(_, _, Err(e))
             | Done::Viewed(_, Err(e))
             | Done::Recolored(Err(e))
-            | Done::Oriented(Err(e)) => {
+            | Done::Oriented(_, Err(e)) => {
                 if !matches!(e, EngineError::Cancelled(_)) {
                     self.fail(e.to_string());
                 }
@@ -792,7 +884,7 @@ impl Workspace {
     }
 
     pub fn note(&mut self, kind: NoteKind, text: impl Into<String>, action: Option<NoteAction>) {
-        self.notes.push(Note { kind, text: text.into(), action });
+        self.notes.push(Note { kind, text: text.into(), action, moment: self.moment() });
     }
 
     pub fn fail(&mut self, text: impl Into<String>) {
@@ -876,10 +968,13 @@ impl Workspace {
 
     pub fn slice(&mut self, plate: PlateId) {
         self.refresh();
-        if !self.has_printable(plate) || self.is_sliced(plate) || self.is_slicing(plate) {
+        let fingerprint = self.fingerprint(plate);
+        // An older version that is being sliced makes room.
+        let is_on_it = self.is_slicing(plate) && self.slicing.get(&plate) == Some(&fingerprint);
+        if !self.has_printable(plate) || self.is_sliced(plate) || is_on_it {
             return;
         }
-        let fingerprint = self.fingerprints.1.get(&plate).copied().unwrap_or_default();
+        self.slicing.insert(plate, fingerprint);
         let (engine, job) = (self.engine.clone(), self.job(plate));
         let label = format!("Slicing {}", self.document().plate_name(plate));
         self.jobs.start(JobKey::Slice(plate.0), label, move |ctx| {
@@ -894,7 +989,8 @@ impl Workspace {
         }
         let job = self.job(plate);
         self.jobs.start(JobKey::Arrange, "Arranging", move |ctx| {
-            Done::Arranged(plate, engine::place::arrange(&job, ctx))
+            let places = engine::place::arrange(&job, ctx);
+            Done::Arranged(job, places)
         });
     }
 
@@ -906,7 +1002,8 @@ impl Workspace {
         }
         let job = self.job(plate);
         self.jobs.start(JobKey::Arrange, "Filling the plate", move |ctx| {
-            Done::Filled(like, engine::place::fill(&job, like, files::MANY_COPIES, ctx))
+            let places = engine::place::fill(&job, like, files::MANY_COPIES, ctx);
+            Done::Filled(job, like, places)
         });
     }
 
@@ -937,7 +1034,8 @@ impl Workspace {
                 let angle = job.number(Some(object), "support_threshold_angle");
                 Ok((copy.id, engine::place::orient(object, copy, angle, cooling, ctx)?))
             };
-            Done::Oriented(copies.map(turn).collect())
+            let turns = copies.map(turn).collect();
+            Done::Oriented(job, turns)
         });
     }
 
@@ -963,13 +1061,28 @@ impl Workspace {
         self.note(NoteKind::Info, made.about, Some(NoteAction::Undo));
     }
 
-    pub fn act(&mut self, action: NoteAction) {
+    /// Whether the action of a message still means what it says there.
+    pub fn applies(&self, moment: Moment, action: &NoteAction) -> bool {
+        match action {
+            NoteAction::Reveal(_) | NoteAction::Explain(_) | NoteAction::Printers => true,
+            NoteAction::Undo => moment == self.moment(),
+            NoteAction::Rescale(..) | NoteAction::UsePrinter(_) => self.is_open(moment),
+            NoteAction::DiscardChanges(scope, slot, preset) => {
+                self.is_open(moment) && self.preset_name(*scope, *slot) == *preset
+            }
+        }
+    }
+
+    pub fn act(&mut self, moment: Moment, action: NoteAction) {
+        if !self.applies(moment, &action) {
+            return;
+        }
         match action {
             NoteAction::Undo => {
                 self.history.undo();
                 self.refresh();
             }
-            NoteAction::DiscardChanges(scope, slot) => {
+            NoteAction::DiscardChanges(scope, slot, _) => {
                 let target = match scope {
                     Scope::Print => Target::Print,
                     Scope::Filament => Target::Filament(slot),
@@ -1069,7 +1182,7 @@ impl Workspace {
         }
         use Command as C;
         match command {
-            C::New if self.is_modified() && !self.document().objects.is_empty() => {
+            C::New if self.has_unsaved_work() => {
                 self.requests.push(Request::Ask(Pending::New));
             }
             C::New => self.start_new(),
@@ -1291,6 +1404,26 @@ pub(crate) fn plainly(reason: &Reason) -> String {
     }
 }
 
+/// Whether a copy has the same shape in the same place.
+fn is_unmoved(old: (&Arc<Object>, &Arc<Instance>), new: (&Arc<Object>, &Arc<Instance>)) -> bool {
+    let shape = |object: &Object| {
+        object.parts.iter().map(|p| (p.mesh.version(), p.transform, p.kind)).collect::<Vec<_>>()
+    };
+    let place = |copy: &Instance| (copy.id, copy.plate, copy.transform, copy.printable);
+    place(old.1) == place(new.1) && (Arc::ptr_eq(old.0, new.0) || shape(old.0) == shape(new.0))
+}
+
+/// The path with this ending, if it lacks it. What the user typed stays, also if there is a dot in it.
+fn with_ending(path: &Path, ending: &str) -> PathBuf {
+    if path.extension().is_some_and(|own| own.eq_ignore_ascii_case(ending)) {
+        return path.into();
+    }
+    let mut name = path.file_name().unwrap_or_default().to_owned();
+    name.push(".");
+    name.push(ending);
+    path.with_file_name(name)
+}
+
 fn boxed(bounds: rslicer_geometry::Aabb<DVec3>) -> Aabb {
     if bounds.is_empty() { Aabb::EMPTY } else { Aabb::new(bounds.min.as_vec3(), bounds.max.as_vec3()) }
 }
@@ -1316,5 +1449,7 @@ fn reveal(path: &Path) {
     }
 }
 
+#[cfg(test)]
+mod late;
 #[cfg(test)]
 pub(crate) mod tests;

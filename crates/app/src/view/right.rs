@@ -7,7 +7,7 @@ use rslicer_ui::{
     search_field, swatch, tabs, text_field,
 };
 
-use super::setting_row::{ROW, RowAction, SettingRow, TALL_ROW};
+use super::setting_row::{ROW, RowAction, SettingRow, TALL_ROW, is_typed_in as types_in};
 use super::{Shell, SystemRequest, bytes, menu_row, rgb};
 use crate::state::catalogue::{Level, Scope, catalogue};
 use crate::state::command::Command;
@@ -26,6 +26,8 @@ pub struct SettingsPanel {
     block: Option<(Target, String, String)>,
     /// Name typed for a new preset.
     naming: Option<String>,
+    /// What the list was last about.
+    shown: Option<Target>,
 }
 
 /// Lists of many filaments are searched, so they get room for whole names.
@@ -41,6 +43,7 @@ impl Default for SettingsPanel {
             reveal: None,
             block: None,
             naming: None,
+            shown: None,
         }
     }
 }
@@ -65,6 +68,7 @@ impl SettingsPanel {
     }
 
     pub fn close_editor(&mut self) -> bool {
+        (self.naming, self.shown) = (None, None);
         self.block.take().is_some()
     }
 
@@ -434,7 +438,19 @@ impl Shell {
     }
 
     fn setting_list(&mut self, ui: &mut Ui) {
-        let target = self.settings.target(&self.workspace);
+        let mut target = self.settings.target(&self.workspace);
+        let field = ui.memory(|m| m.focused()).filter(|_| ui.ctx().text_edit_focused());
+        let is_typed_in = |key: &str, target: &Target| field.is_some_and(|id| types_in(id, key, target));
+        // Something else may come into view while somebody types, such as a file that was opened. What was typed is for what
+        // was on show then.
+        if let Some(shown) = self.settings.shown.replace(target.clone())
+            && shown != target
+            && catalogue().settings.iter().any(|setting| is_typed_in(setting.key, &shown))
+        {
+            rslicer_ui::finish_typing(ui.ctx());
+            self.settings.shown = Some(shown.clone());
+            target = shown;
+        }
         let filter = self.settings.filter.clone();
         let searching = !filter.query.trim().is_empty();
         let catalogue = catalogue();
@@ -515,12 +531,17 @@ impl Shell {
                 ui.scroll_to_rect(rect, Some(egui::Align::Center));
                 *since = Some(now);
             }
-            let first = tops.partition_point(|t| *t < visible.top() - 3.0 * TALL_ROW);
-            for i in first.saturating_sub(1)..lines.len() {
-                // A few rows beyond the edge stay alive, so that Tab can walk out of view and take the list along.
-                if tops[i] > visible.bottom() + 3.0 * TALL_ROW {
-                    break;
-                }
+            // A few rows beyond the edge stay alive, so that Tab can walk out of view and take the list along.
+            let first = tops.partition_point(|t| *t < visible.top() - 3.0 * TALL_ROW).saturating_sub(1);
+            let end = tops.partition_point(|t| *t <= visible.bottom() + 3.0 * TALL_ROW);
+            // And the one that somebody types in, wherever it is, or what they typed would be lost.
+            let typed = field.and_then(|_| {
+                lines.iter().position(
+                    |l| matches!(l, Line::Setting { index, .. } if is_typed_in(catalogue.settings[*index].key, &target)),
+                )
+            });
+            let typed = typed.filter(|i| !(first..end).contains(i));
+            for i in (first..end).chain(typed) {
                 let rect = Rect::from_min_size(origin + vec2(0.0, tops[i]), vec2(width, height(i)));
                 match (&lines[i], &rows[i]) {
                     (Line::Heading { title, depth, changed }, _) => {

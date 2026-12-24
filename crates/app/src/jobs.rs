@@ -77,6 +77,8 @@ pub enum JobKey {
     Slice(u32),
     /// Writes a copy for after a crash.
     Keep,
+    /// Writes a file that the user asked for. Never replaced, and not to be cut short.
+    Write,
     /// Never replaced.
     Independent,
 }
@@ -120,7 +122,7 @@ impl<T: Send + 'static> Jobs<T> {
         label: impl Into<String>,
         work: impl FnOnce(&JobCtx) -> T + Send + 'static,
     ) {
-        if key != JobKey::Independent {
+        if !matches!(key, JobKey::Independent | JobKey::Write) {
             self.cancel(key);
         }
         let id = self.next;
@@ -151,16 +153,16 @@ impl<T: Send + 'static> Jobs<T> {
         });
     }
 
-    /// Results of jobs that ended and were not cancelled, in the order they ended.
-    pub fn poll(&mut self) -> Vec<Result<T, Crashed>> {
-        let mut results = Vec::new();
+    /// The next result of a job that was not cancelled, in the order they ended. One at a time, because what one job
+    /// brings can make another one pointless.
+    pub fn take(&mut self) -> Option<Result<T, Crashed>> {
         while let Ok((id, result)) = self.receiver.try_recv() {
             if let Some(at) = self.running.iter().position(|job| job.id == id) {
                 let job = self.running.remove(at);
-                results.push(result.ok_or(Crashed { label: job.label }));
+                return Some(result.ok_or(Crashed { label: job.label }));
             }
         }
-        results
+        None
     }
 
     pub fn running(&self) -> &[Job] {
@@ -186,11 +188,10 @@ mod tests {
 
     use super::*;
 
-    fn wait<T: Send + 'static>(jobs: &mut Jobs<T>) -> Vec<Result<T, Crashed>> {
+    fn wait<T: Send + 'static>(jobs: &mut Jobs<T>) -> Result<T, Crashed> {
         for _ in 0..500 {
-            let results = jobs.poll();
-            if !results.is_empty() {
-                return results;
+            if let Some(result) = jobs.take() {
+                return result;
             }
             std::thread::sleep(Duration::from_millis(2));
         }
@@ -208,7 +209,7 @@ mod tests {
             ctx.progress(0.5, "Half");
             2 + 2
         });
-        assert_eq!(wait(&mut jobs), [Ok(4)]);
+        assert_eq!(wait(&mut jobs), Ok(4));
         assert!(jobs.running().is_empty() && woken.load(Ordering::Relaxed));
     }
 
@@ -222,15 +223,15 @@ mod tests {
             1
         });
         jobs.start(JobKey::Slice(1), "Second", |_| 2);
-        assert_eq!(wait(&mut jobs), [Ok(2)]);
+        assert_eq!(wait(&mut jobs), Ok(2));
         std::thread::sleep(Duration::from_millis(20));
-        assert!(jobs.poll().is_empty(), "a cancelled job must stay silent");
+        assert!(jobs.take().is_none(), "a cancelled job must stay silent");
     }
 
     #[test]
     fn a_panic_is_reported() {
         let mut jobs: Jobs<()> = Jobs::new(|| {});
         jobs.start(JobKey::Load, "Import", |_| panic!("on purpose"));
-        assert_eq!(wait(&mut jobs), [Err(Crashed { label: "Import".into() })]);
+        assert_eq!(wait(&mut jobs), Err(Crashed { label: "Import".into() }));
     }
 }

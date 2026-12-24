@@ -322,8 +322,22 @@ impl Workspace {
             let old = std::mem::replace(&mut presets.process, preset.into());
             carry_over(&old, &mut presets.process);
             // Some filaments are made for certain qualities only.
-            self.catalog.adapt(&mut presets)?;
+            let replaced = self.catalog.adapt(&mut presets)?;
+            for Replaced { slot, old } in &replaced {
+                if let Slot::Filament(i) = slot {
+                    carry_over(old, &mut presets.filaments[*i]);
+                }
+            }
             self.set_presets("Change quality", presets);
+            let name = |slot: &Slot| match slot {
+                Slot::Filament(i) => Some(self.presets().filaments[*i].preset.name.to_string()),
+                Slot::Process => None,
+            };
+            let names: Vec<_> = replaced.iter().filter_map(|r| name(&r.slot)).collect();
+            if !names.is_empty() {
+                let text = format!("Switched to {}, which fits this quality", names.join(" and "));
+                self.note(NoteKind::Info, text, Some(NoteAction::Undo));
+            }
             Ok(())
         });
         match result {
@@ -380,10 +394,10 @@ impl Workspace {
     fn kept(&mut self, scope: Scope, slot: usize) {
         let presets = self.presets();
         let choice = if scope == Scope::Print { &presets.process } else { &presets.filaments[slot] };
-        let count = choice.edits.len();
+        let (count, preset) = (choice.edits.len(), choice.preset.name.to_string());
         if count > 0 {
             let text = format!("Kept your {}", counted(count, "changed setting"));
-            self.note(NoteKind::Info, text, Some(NoteAction::DiscardChanges(scope, slot)));
+            self.note(NoteKind::Info, text, Some(NoteAction::DiscardChanges(scope, slot, preset)));
         }
     }
 

@@ -21,7 +21,7 @@ use rslicer_ui::{
 use super::images::Images;
 use super::presets::fit;
 use super::{Shell, duration, menu_row};
-use crate::printers::{AttemptState, Event, open_page, spools};
+use crate::printers::{AttemptState, Event, is_same_printer, open_page, spools};
 use crate::state::workspace::{
     NoteAction, NoteKind, Pending, Sheet, find_model, is_known, model_name, sentence,
 };
@@ -167,6 +167,11 @@ impl Shell {
         self.workspace.prefs.connections.iter().find(|config| config.id == id)
     }
 
+    /// Whether a connection was changed so much that the stored key must not go there.
+    fn is_elsewhere(&self, config: &PrinterConfig) -> bool {
+        self.connection(&config.id).is_some_and(|known| !is_same_printer(known, config))
+    }
+
     fn connection_name(&self, id: &str) -> String {
         self.connection(id).map(|config| config.name.clone()).unwrap_or_default()
     }
@@ -222,6 +227,8 @@ impl Shell {
             Event::Refused(id, error) => {
                 self.workspace.fail(format!("{}: {error}", self.connection_name(&id)));
             }
+            Event::Began(id, sent) => _ = self.workspace.prefs.sent.insert(id, sent),
+            Event::Rests(id) => _ = self.workspace.prefs.sent.remove(&id),
             Event::Uploaded(job) => {
                 let printer = self.connection_name(&job.printer);
                 let look = Some(NoteAction::Printers);
@@ -366,18 +373,26 @@ impl Shell {
             only.is_none_or(|id| job.printer == id)
                 && !matches!(job.state, JobState::Done(_) | JobState::Cancelled)
         };
-        let mut clears = false;
+        let mut dismissed = None;
         for job in jobs.iter().filter(shown) {
             match &job.state {
                 JobState::Failed(error) => {
                     let text = format!("{}: {error}", job.name);
+                    let has_other_spools = self.printers.has_other_spools(job);
                     notice(ui, Icon::TriangleAlert, c.danger, c.danger_soft, &sentence(text), |ui| {
+                        if has_other_spools {
+                            let text = "Other spools are in the printer now. Print the plate again to choose from them.";
+                            label_color(ui, text, Type::Small, c.ink_2);
+                        }
                         ui.add_space(4.0);
                         ui.horizontal(|ui| {
-                            if ui.add(Button::new("Try again").compact()).clicked() {
+                            let again = Button::new("Try again").compact();
+                            if !has_other_spools && ui.add(again).clicked() {
                                 self.printers.retry(job.id);
                             }
-                            clears = ui.add(Button::quiet("Dismiss").compact()).clicked();
+                            if ui.add(Button::quiet("Dismiss").compact()).clicked() {
+                                dismissed = Some(job.id);
+                            }
                         });
                     });
                 }
@@ -401,8 +416,8 @@ impl Shell {
             }
             ui.add_space(4.0);
         }
-        if clears {
-            self.printers.clear_jobs();
+        if let Some(job) = dismissed {
+            self.printers.forget_job(job);
         }
     }
 
@@ -426,8 +441,7 @@ impl Shell {
                         self.printers.reconnect(&config);
                     }
                     if menu_row(ui, Some(Icon::Trash2), "Remove…", "", true) {
-                        self.confirming =
-                            Some(Pending::RemovePrinter { id: id.into(), name: config.name.clone() });
+                        self.ask(Pending::RemovePrinter { id: id.into(), name: config.name.clone() });
                     }
                 });
                 ui.add_space(4.0);
@@ -635,17 +649,18 @@ impl Shell {
                 let waits = self.printers.wished(id, waits).is_some();
                 let button = Button::new("Skip objects…").icon(Icon::SquareDashed);
                 if ui.add_enabled(!waits, button).clicked() {
-                    self.sheets.printers.skipping = Some(super::skipping::Skipping::new(id));
+                    self.sheets.printers.skipping = Some(super::skipping::Skipping::new(id, job.id.clone()));
                 }
             }
             if controls.stop {
                 let waits = self.printers.wished(id, |wish| (*wish == Order::Stop).then_some(())).is_some();
                 let button = Button::new(if waits { "Stopping" } else { "Stop…" }).icon(Icon::X);
                 if ui.add_enabled(!waits, button.kind(ButtonKind::Danger)).clicked() {
-                    self.confirming = Some(Pending::StopPrint {
+                    self.ask(Pending::StopPrint {
                         printer: id.into(),
                         name: name.into(),
                         job: job.name.clone(),
+                        print: job.id.clone(),
                     });
                 }
             }
@@ -876,7 +891,10 @@ impl Shell {
                     let response = spool(ui, slot, &name, is_active, at.is_external(), unit.slots.len());
                     Popup::menu(&response).show(|ui| {
                         ui.spacing_mut().item_spacing.y = 0.0;
-                        let can = controls.change_filament && !status.activity.is_busy();
+                        let allows =
+                            |order: &Order| controls.change_filament && order.check(status.activity).is_ok();
+                        // Also in a pause, to change filament in the middle of a print.
+                        let can = allows(&Order::UnloadFilament);
                         let is_loaded = slot.loaded || at.is_external();
                         let celsius = slot.nozzle_range.map_or(220, |(low, high)| (low + high) / 2);
                         let load = can && is_loaded && !is_active;
@@ -904,7 +922,7 @@ impl Shell {
                                 Some(Icon::ScanLine),
                                 "Read the tag again",
                                 "",
-                                can && slot.loaded,
+                                allows(&Order::ReadSlot(at)) && slot.loaded,
                             ) {
                                 self.printers.command(id, Order::ReadSlot(at));
                             }
@@ -919,10 +937,17 @@ impl Shell {
     // ---- Moving ----
 
     fn movement(&mut self, ui: &mut Ui, id: &str, status: &PrinterStatus) {
-        let can = !matches!(status.activity, Activity::Printing | Activity::Preparing);
+        let can = Order::Home.check(status.activity).is_ok();
+        let push = |mm| Order::Extrude { extruder: 0, mm, mm_per_min: 300 };
+        let can_push = push(1.0).check(status.activity).is_ok();
         Section::new("Move", Id::unique((id, "move"))).default_open(false).show(ui, |ui| {
+            let why = match status.activity {
+                Activity::Paused => "The nozzle stays where it is, because the print is on the bed.",
+                Activity::Unknown => "The printer does not say what it is doing.",
+                _ => "Not while it is printing.",
+            };
             if !can {
-                label_color(ui, "Not while it is printing.", Type::Small, colors(ui).ink_3);
+                label_color(ui, why, Type::Small, colors(ui).ink_3);
             }
             ui.add_enabled_ui(can, |ui| {
                 for (axis, name, minus, plus, speed) in [
@@ -945,21 +970,26 @@ impl Shell {
                         }
                     });
                 }
-                ui.add_space(4.0);
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = 6.0;
-                    if ui.add(Button::new("Home").icon(Icon::House).compact()).clicked() {
+            });
+            ui.add_space(4.0);
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = 6.0;
+                let home = Button::new("Home").icon(Icon::House).compact();
+                if ui.add_enabled(can, home).on_disabled_hover_text(why).clicked() {
+                    if matches!(status.activity, Activity::Finished | Activity::Failed) {
+                        self.ask(Pending::Home { printer: id.into() });
+                    } else {
                         self.printers.command(id, Order::Home);
                     }
-                    let is_hot = status.nozzles.first().is_some_and(|nozzle| nozzle.current >= 170.0);
-                    for (text, mm) in [("Push filament", 10.0), ("Pull filament", -10.0)] {
-                        let button = ui.add_enabled(is_hot, Button::new(text).compact());
-                        if button.on_disabled_hover_text("Heat the nozzle to at least 170 °C first").clicked()
-                        {
-                            self.printers.command(id, Order::Extrude { extruder: 0, mm, mm_per_min: 300 });
-                        }
+                }
+                let is_hot = status.nozzles.first().is_some_and(|nozzle| nozzle.current >= 170.0);
+                let why = if can_push { "Heat the nozzle to at least 170 °C first" } else { why };
+                for (text, mm) in [("Push filament", 10.0), ("Pull filament", -10.0)] {
+                    let button = ui.add_enabled(is_hot && can_push, Button::new(text).compact());
+                    if button.on_disabled_hover_text(why).clicked() {
+                        self.printers.command(id, push(mm));
                     }
-                });
+                }
             });
         });
     }
@@ -1076,9 +1106,11 @@ impl Shell {
             AttemptState::Choose(devices) => connects = choose_device(ui, devices, &mut form.config),
         }
         if !is_question {
-            ui.add_enabled_ui(!is_trying, |ui| fields(ui, &mut form));
+            let is_elsewhere = !form.is_new && self.is_elsewhere(&form.config);
+            ui.add_enabled_ui(!is_trying, |ui| fields(ui, &mut form, is_elsewhere));
         }
         let wanted = kind.fields();
+        let keeps_secret = !form.is_new && !self.is_elsewhere(&form.config);
         ui.add_space(4.0);
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
@@ -1101,7 +1133,7 @@ impl Shell {
                 return;
             }
             let is_complete = (!wanted.address || !form.config.address.trim().is_empty())
-                && (!wanted.access_code || !form.is_new || !form.access_code.trim().is_empty());
+                && (!wanted.access_code || keeps_secret || !form.access_code.trim().is_empty());
             let text = if form.is_new { "Connect" } else { "Save" };
             let button = ui.add_enabled(is_complete, Button::primary(text).height(34.0));
             if button.on_disabled_hover_text("Fill in the fields first").clicked() {
@@ -1274,7 +1306,7 @@ fn place(ui: &mut Ui, form: &mut Form) {
 }
 
 /// The fields that a kind of connection needs.
-fn fields(ui: &mut Ui, form: &mut Form) {
+fn fields(ui: &mut Ui, form: &mut Form, is_elsewhere: bool) {
     let wanted = form.config.kind.fields();
     let width = ui.available_width();
     let secret = |ui: &mut Ui, name: &str, text: &mut String, hint: &str| {
@@ -1282,11 +1314,21 @@ fn fields(ui: &mut Ui, form: &mut Form) {
         secret_field(ui, Id::unique(("connection", name)), name, text, hint, width);
         ui.add_space(2.0);
     };
-    let kept = if form.is_new { "" } else { "Unchanged" };
+    let kept = match (form.is_new, is_elsewhere) {
+        (true, _) => "",
+        (_, true) => "Enter it again",
+        _ => "Unchanged",
+    };
     // What was found on the network needs no more than a code.
     let is_found = form.is_new && form.is_found;
     if !is_found {
         place(ui, form);
+    }
+    if is_elsewhere && (wanted.access_code || wanted.user_password || wanted.password || wanted.api_key) {
+        let text = "The address is another one now. What is stored was meant for the printer at the old address, so it is \
+                    not sent to the new one.";
+        label_color(ui, text, Type::Small, colors(ui).changed);
+        ui.add_space(2.0);
     }
     if wanted.access_code {
         let name = if form.config.kind == HostKind::Flashforge { "Check code" } else { "Access code" };

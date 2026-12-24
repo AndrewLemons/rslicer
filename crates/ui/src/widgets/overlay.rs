@@ -97,6 +97,13 @@ impl<A: Clone> Toasts<A> {
         self.shown.is_empty()
     }
 
+    /// Takes the buttons off messages that nothing can be done about any more.
+    pub fn drop_actions(&mut self, is_over: impl Fn(&A) -> bool) {
+        for shown in &mut self.shown {
+            shown.toast.action.take_if(|(_, action)| is_over(action));
+        }
+    }
+
     /// Shows the stack centred above `bottom` and returns an action that was chosen.
     pub fn show(&mut self, ctx: &Context, bottom: egui::Pos2) -> Option<A> {
         if self.shown.is_empty() {

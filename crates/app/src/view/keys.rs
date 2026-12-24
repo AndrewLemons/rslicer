@@ -59,9 +59,7 @@ pub fn pressed(ctx: &Context, typing: bool) -> Vec<String> {
             .iter()
             .filter_map(|event| match event {
                 Event::Key { key, pressed: true, repeat: false, modifiers, .. } if is_free(*key) => {
-                    let edits = matches!(key, Key::A | Key::C | Key::V | Key::X | Key::Z | Key::Y);
-                    let allowed =
-                        !typing || modifiers.command && !edits && write(Modifiers::NONE, *key) != "delete";
+                    let allowed = !typing || !rslicer_ui::edits_text(*modifiers, *key);
                     allowed.then(|| write(*modifiers, *key))
                 }
                 // The platform layer turns these keys into clipboard events.

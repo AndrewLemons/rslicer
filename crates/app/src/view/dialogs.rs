@@ -1,39 +1,41 @@
 //! Questions that need an answer first, and lists behind messages.
 
 use egui::{Align, Id, Layout, ScrollArea, Ui};
-use rslicer_device::Command as Order;
+use rslicer_device::{Command as Order, Link};
 use rslicer_ui::theme::{RADIUS, Type, colors};
-use rslicer_ui::{Button, confirm, dialog, hairline, label, label_color, truncated};
+use rslicer_ui::{Button, Icon, confirm, dialog, hairline, label, label_color, truncated};
 
 use super::{Shell, SystemRequest};
-use crate::state::workspace::{Details, Found, Pending, ScriptAnswer, counted};
+use crate::state::workspace::{Details, Found, NoteKind, Pending, ScriptAnswer, counted};
 
 const WIDTH: f32 = 440.0;
+/// Height of the list of commands that want to run.
+const LIST: f32 = 180.0;
+/// Nobody reads more than this, in bytes.
+const READABLE: usize = 20_000;
 
 impl Shell {
     pub(super) fn dialogs(&mut self, ui: &Ui) {
         let ctx = ui.ctx().clone();
-        if let Some(pending) = self.confirming.clone() {
+        if let Some(at) = self.confirming.iter().position(|pending| self.is_over(pending))
+            && let Some(Pending::StopPrint { job, .. }) = self.confirming.remove(at)
+        {
+            self.workspace.note(NoteKind::Info, format!("“{job}” is not being printed any more"), None);
+        }
+        while self.confirming.front().is_some_and(|pending| self.is_moot(pending)) {
+            if let Some(pending) = self.confirming.pop_front() {
+                self.confirmed(&pending);
+            }
+        }
+        if let Some(pending) = self.confirming.front().cloned() {
             let (title, body, action) = self.question(&pending);
             let is_loss = !matches!(pending, Pending::Large { .. });
             if let Some(yes) = confirm(&ctx, &title, &body, action, is_loss) {
-                self.confirming = None;
+                self.confirming.pop_front();
                 if yes {
-                    match &pending {
-                        Pending::StopPrint { printer, .. } => self.printers.command(printer, Order::Stop),
-                        Pending::RemovePrinter { id, .. } => {
-                            self.workspace.prefs.connections.retain(|config| config.id != *id);
-                            self.workspace.prefs.sent.remove(id);
-                            self.printers.forget(id);
-                            self.sheets.printers.close();
-                        }
-                        _ => self.workspace.proceed(&pending),
-                    }
-                    if pending == Pending::Quit {
-                        self.system.push(SystemRequest::Quit);
-                    }
+                    self.confirmed(&pending);
                 } else {
-                    self.workspace.turn_away();
+                    self.workspace.turn_away(&pending);
                 }
             }
         } else if let Some(details) = &self.explaining {
@@ -49,20 +51,81 @@ impl Shell {
         }
     }
 
+    fn confirmed(&mut self, pending: &Pending) {
+        match pending {
+            Pending::StopPrint { printer, print, .. } => {
+                self.printers.command_on(printer, print.clone(), Order::Stop);
+            }
+            Pending::Home { printer } => self.printers.command(printer, Order::Home),
+            Pending::RemovePrinter { id, .. } => {
+                self.workspace.prefs.connections.retain(|config| config.id != *id);
+                self.workspace.prefs.sent.remove(id);
+                self.printers.forget(id);
+                self.sheets.printers.close();
+            }
+            Pending::Quit => self.system.push(SystemRequest::Quit),
+            _ => self.workspace.proceed(pending),
+        }
+    }
+
+    /// Whether there is nothing left to lose, so that a question needs no answer: the work was saved, or is gone since an
+    /// earlier question.
+    pub(super) fn is_moot(&self, pending: &Pending) -> bool {
+        match pending {
+            Pending::New | Pending::Open => !self.workspace.has_unsaved_work(),
+            Pending::Quit => {
+                !self.workspace.has_unsaved_work()
+                    && !self.workspace.is_writing()
+                    && !self.printers.is_sending()
+            }
+            _ => false,
+        }
+    }
+
+    /// Whether a question about a printer came too late.
+    fn is_over(&self, pending: &Pending) -> bool {
+        let status = |id: &str| self.printers.status(id).filter(|status| status.link == Link::Online);
+        match pending {
+            Pending::StopPrint { printer, print, .. } => status(printer).is_some_and(|status| {
+                let running = status.job.as_ref().filter(|_| status.activity.is_busy());
+                running.is_none_or(|job| print.is_some() && job.id != *print)
+            }),
+            Pending::Home { printer } => {
+                status(printer).is_some_and(|status| Order::Home.check(status.activity).is_err())
+            }
+            _ => false,
+        }
+    }
+
     fn question(&self, pending: &Pending) -> (String, String, &'static str) {
         let unsaved = || {
-            let name = self.workspace.name();
+            let name = self.workspace.project_name();
             format!("“{name}” has changes that are not saved. They cannot be brought back.")
         };
         match pending {
             Pending::New => ("Start a new project?".into(), unsaved(), "Discard changes"),
-            Pending::Open | Pending::Arrival => {
-                ("Open another project?".into(), unsaved(), "Discard changes")
+            Pending::Open => ("Open another project?".into(), unsaved(), "Discard changes"),
+            Pending::Quit if self.workspace.has_unsaved_work() => {
+                let more =
+                    if self.printers.is_sending() { " A file is on its way to a printer." } else { "" };
+                ("Quit without saving?".into(), unsaved() + more, "Quit")
             }
-            Pending::Quit => ("Quit without saving?".into(), unsaved(), "Quit"),
+            Pending::Quit if self.printers.is_sending() => {
+                let body =
+                    "A file is on its way to a printer. It would not arrive, and nothing would be printed.";
+                ("Quit while sending?".into(), body.into(), "Quit")
+            }
+            Pending::Quit => {
+                let body = "A file is being written. It would be missing or stay as it was.";
+                ("Quit while saving?".into(), body.into(), "Quit")
+            }
             Pending::StopPrint { name, job, .. } => {
                 let body = format!("“{job}” cannot be continued after that.");
                 (format!("Stop the print on {name}?"), body, "Stop the print")
+            }
+            Pending::Home { .. } => {
+                let body = "The printer moves the nozzle down to the bed. If the last print is still there, they collide.";
+                ("Is the bed clear?".into(), body.into(), "It is clear")
             }
             Pending::RemovePrinter { name, .. } => {
                 let body = "rslicer forgets its address and access code. Nothing changes on the printer.";
@@ -82,7 +145,7 @@ impl Shell {
 
     /// Nothing that a file brings along runs unseen.
     fn ask_for_scripts(&mut self, ctx: &egui::Context) {
-        let Some(question) = &self.workspace.script_question else { return };
+        let Some(question) = &mut self.workspace.script_question else { return };
         let mut answer = None;
         let modal = dialog(ctx, Id::unique("scripts")).show(ctx, |ui| {
             let c = colors(ui);
@@ -97,14 +160,42 @@ impl Shell {
             );
             label_color(ui, &text, Type::Body, c.ink_2);
             ui.add_space(8.0);
+            let commands = question.scripts.to_string();
+            let is_readable = commands.len() <= READABLE;
+            let list = Id::unique("scripts-list");
+            let page = ui.data_mut(|d| d.remove_temp::<f32>(list));
             egui::Frame::new().fill(c.sunken).corner_radius(RADIUS).inner_margin(8).show(ui, |ui| {
-                ScrollArea::vertical().max_height(180.0).show(ui, |ui| {
+                let mut scroll = ScrollArea::vertical().id_salt(list).max_height(LIST);
+                if let Some(to) = page {
+                    scroll = scroll.vertical_scroll_offset(to);
+                }
+                let shown = scroll.show(ui, |ui| {
                     ui.set_width(ui.available_width());
-                    for line in question.scripts.to_string().trim_matches('\n').lines() {
-                        label(ui, line.trim_start(), Type::Value);
+                    for (index, line) in commands.trim_matches('\n').lines().enumerate() {
+                        if !is_readable {
+                            break;
+                        }
+                        ui.horizontal_top(|ui| {
+                            ui.spacing_mut().item_spacing.x = 8.0;
+                            // Tells a new command from a line that goes on.
+                            label_color(ui, &format!("{}", index + 1), Type::Value, c.ink_3);
+                            ui.vertical(|ui| {
+                                // As it is, not cut like other labels.
+                                let text = egui::RichText::new(line.trim_start()).font(Type::Value.font()).color(c.ink);
+                                ui.add(egui::Label::new(text).wrap());
+                            });
+                        });
                     }
                 });
+                let bottom = shown.state.clamped_offset().y + shown.inner_rect.height();
+                // It grows into its size during the first frames.
+                question.is_seen |= is_readable && bottom + 2.0 >= shown.content_size.y && shown.content_size.y > 10.0;
+                ui.data_mut(|d| d.insert_temp(list.with("next"), shown.state.clamped_offset().y + LIST * 0.9));
             });
+            if !is_readable {
+                ui.add_space(6.0);
+                label_color(ui, "This is too long to check, so it cannot run.", Type::Body, c.danger);
+            }
             ui.add_space(12.0);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let skip = ui.add(Button::primary("Don’t run"));
@@ -118,9 +209,19 @@ impl Shell {
                     answer = Some(ScriptAnswer::Cancel);
                 }
                 ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    let run = ui.add(Button::quiet("Run and remember"));
-                    if run.on_hover_text("Does not ask again for exactly these commands").clicked() {
-                        answer = Some(ScriptAnswer::Run);
+                    if question.is_seen {
+                        let run = ui.add(Button::quiet("Run and remember"));
+                        if run.on_hover_text("Does not ask again for exactly these commands").clicked() {
+                            answer = Some(ScriptAnswer::Run);
+                        }
+                    } else if is_readable {
+                        // In the place of the other, so that the keyboard and VoiceOver find out why they cannot run yet.
+                        let more = ui.add(Button::quiet("Show the rest").icon(Icon::ChevronDown));
+                        if more.on_hover_text("They can run once you have seen all of them").clicked() {
+                            let next = ui.data(|d| d.get_temp::<f32>(list.with("next"))).unwrap_or_default();
+                            ui.data_mut(|d| d.insert_temp(list, next));
+                            ui.ctx().request_repaint();
+                        }
                     }
                 });
             });

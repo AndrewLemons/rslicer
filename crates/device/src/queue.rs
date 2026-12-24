@@ -128,6 +128,12 @@ impl UploadQueue {
         self.0.bump();
     }
 
+    /// Forgets one job that is over.
+    pub fn remove(&self, id: JobId) {
+        crate::lock(&self.0.jobs).entries.retain(|entry| entry.id != id || !entry.state.is_over());
+        self.0.bump();
+    }
+
     /// Forgets all jobs that are over.
     pub fn clear(&self) {
         crate::lock(&self.0.jobs).entries.retain(|entry| !entry.state.is_over());
@@ -290,6 +296,8 @@ mod tests {
         queue.retry(ids[3]);
         finished(&queue).await;
         assert_eq!(crate::lock(&printer.log).last().unwrap(), "-2");
+        queue.remove(ids[2]);
+        assert_eq!(queue.jobs().iter().map(|job| job.id).collect::<Vec<_>>(), [ids[0], ids[1], ids[3]]);
         queue.clear();
         assert!(queue.jobs().is_empty());
     }

@@ -8,9 +8,9 @@ use async_trait::async_trait;
 use rslicer_device::discovery::Found;
 use rslicer_device::{
     Activity, CameraStream, Capabilities, CertificateInfo, Command, Controls, Credentials, DeviceInfo, Error,
-    Fault, FilamentSlot, FilamentUnit, Fingerprint, Heater, HostKind, Job, PrintOptions, PrintSwitches,
-    Printer, PrinterConfig, PrinterStatus, Severity, Simulated, SlotId, SpeedControl, SpeedLevel, StatusSink,
-    Transfer, UnitKind, UploadJob, Uploaded,
+    Fault, FilamentSlot, FilamentUnit, Fingerprint, Heater, HostKind, Job, Nozzle, PrintId, PrintOptions,
+    PrintSwitches, Printer, PrinterConfig, PrinterStatus, Severity, Simulated, SlotId, SpeedControl,
+    SpeedLevel, StatusSink, Transfer, UnitKind, UploadJob, Uploaded,
 };
 
 use super::Network;
@@ -41,7 +41,10 @@ pub fn config(id: &str, name: &str) -> PrinterConfig {
 #[async_trait]
 impl Network for Pretend {
     fn connect(&self, config: &PrinterConfig, credentials: Credentials) -> Result<Arc<dyn Printer>, Error> {
-        let inner = Simulated::new();
+        let mut inner = Simulated::new();
+        if config.address.contains("nozzle") {
+            inner = inner.with_nozzle(Some(0.6));
+        }
         Ok(Arc::new(Pretended { inner, config: config.clone(), credentials }))
     }
 
@@ -102,6 +105,23 @@ impl Pretended {
         Ok(())
     }
 
+    /// Like a printer of Bambu Lab: after a moment, with levels for the speed, and not without Developer Mode.
+    async fn receive(&self, command: Command) -> Result<Command, Error> {
+        if self.config.address.contains("locked") {
+            return Err(Error::SignedCommandsRequired);
+        }
+        tokio::time::sleep(Duration::from_millis(100)).await;
+        Ok(match command {
+            Command::SpeedLevel(level) => Command::SpeedPercent(match level {
+                SpeedLevel::Silent => 50,
+                SpeedLevel::Standard => 100,
+                SpeedLevel::Sport => 124,
+                SpeedLevel::Ludicrous => 166,
+            }),
+            command => command,
+        })
+    }
+
     /// Makes the status of the simulated printer look like that of a P1S.
     fn disguise(&self, mut status: PrinterStatus) -> PrinterStatus {
         if !self.is_bambu() {
@@ -150,6 +170,7 @@ impl Pretended {
                 layer: Some(112),
                 layers: Some(260),
                 skipped: vec![3],
+                id: Some(PrintId { text: "1".into(), is_unique: true }),
                 ..Job::default()
             });
             status.nozzles = vec![Heater { current: 219.6, target: 220.0 }];
@@ -237,20 +258,15 @@ impl Printer for Pretended {
     }
 
     async fn command(&self, command: Command) -> Result<(), Error> {
-        if self.config.address.contains("locked") {
-            return Err(Error::SignedCommandsRequired);
-        }
-        tokio::time::sleep(Duration::from_millis(100)).await;
-        let command = match command {
-            Command::SpeedLevel(level) => Command::SpeedPercent(match level {
-                SpeedLevel::Silent => 50,
-                SpeedLevel::Standard => 100,
-                SpeedLevel::Sport => 124,
-                SpeedLevel::Ludicrous => 166,
-            }),
-            command => command,
-        };
-        self.inner.command(command).await
+        self.inner.command(self.receive(command).await?).await
+    }
+
+    async fn command_on(&self, print: &PrintId, command: Command) -> Result<(), Error> {
+        self.inner.command_on(print, self.receive(command).await?).await
+    }
+
+    async fn nozzles(&self) -> Result<Vec<Nozzle>, Error> {
+        self.inner.nozzles().await
     }
 
     async fn camera(&self) -> Result<CameraStream, Error> {

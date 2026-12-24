@@ -4,7 +4,7 @@
 use rslicer_gcode::Scripts;
 use rslicer_presets::Origin;
 
-use super::sending::Order;
+use super::sending::{Finished, Order};
 use super::*;
 use crate::engine::Scripting;
 
@@ -18,6 +18,9 @@ pub struct ScriptQuestion {
     pub scripts: Scripts,
     /// Where they come from, in words.
     pub source: String,
+    /// Whether all of the commands were on the screen, down to the last line. They cannot run before that.
+    pub is_seen: bool,
+    finished: Finished,
     held: Held,
 }
 
@@ -29,23 +32,29 @@ pub enum ScriptAnswer {
 }
 
 impl Workspace {
-    /// Whether the file may be written now. If not, the user is asked first and `held` goes on after that.
-    pub(super) fn may_run_scripts(&mut self, held: Held) -> Option<(Held, Scripting)> {
-        let scripts = self.results.get(&self.plate).and_then(|outcome| outcome.sliced.gcode.scripts());
-        let scripts = scripts.unwrap_or_default();
+    /// Goes on with a plate, after the user was asked about commands that they have not seen yet.
+    pub(super) fn check_scripts(&mut self, finished: Finished, held: Held) {
+        let scripts = finished.sliced.gcode.scripts().unwrap_or_default();
         if scripts.is_empty() || self.prefs.approved_scripts.contains(&scripts.fingerprint()) {
-            return Some((held, Scripting::Run(scripts.approve())));
+            return self.go_on(finished, held, Scripting::Run(scripts.approve()));
         }
-        self.script_question = Some(ScriptQuestion { scripts, source: self.source_of_scripts(), held });
-        None
+        let source = self.source_of_scripts(&finished);
+        self.script_question = Some(ScriptQuestion { scripts, source, is_seen: false, finished, held });
     }
 
-    fn source_of_scripts(&self) -> String {
-        let process = &self.presets().process;
+    fn go_on(&mut self, finished: Finished, held: Held, scripting: Scripting) {
+        match held {
+            Held::Export(path) => self.write_gcode(finished, path, scripting),
+            Held::Send(order) => self.pack_order(finished, order, scripting),
+        }
+    }
+
+    fn source_of_scripts(&self, finished: &Finished) -> String {
+        let process = &finished.request.project.presets.process;
         let is_edited = process.edits.get(keys::POST_PROCESS).is_some();
         match &process.preset.origin {
-            Origin::Project | Origin::File => format!("the project “{}”", self.name()),
-            _ if is_edited => format!("the changed settings of the project “{}”", self.name()),
+            Origin::Project | Origin::File => format!("the project “{}”", self.project_name()),
+            _ if is_edited => format!("the changed settings of the project “{}”", self.project_name()),
             Origin::Bundle(bundle) => {
                 format!("the preset “{}” of the bundle “{bundle}”", process.preset.name)
             }
@@ -54,7 +63,9 @@ impl Workspace {
     }
 
     pub fn answer_scripts(&mut self, answer: ScriptAnswer) {
-        let Some(ScriptQuestion { scripts, held, .. }) = self.script_question.take() else { return };
+        let Some(ScriptQuestion { scripts, finished, held, .. }) = self.script_question.take() else {
+            return;
+        };
         let scripting = match answer {
             ScriptAnswer::Cancel => return,
             ScriptAnswer::Skip => Scripting::Skip,
@@ -64,9 +75,6 @@ impl Workspace {
                 Scripting::Run(scripts.approve())
             }
         };
-        match held {
-            Held::Export(path) => self.write_gcode(&path, scripting),
-            Held::Send(order) => self.pack_order(order, scripting),
-        }
+        self.go_on(finished, held, scripting);
     }
 }

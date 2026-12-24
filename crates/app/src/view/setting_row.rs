@@ -3,7 +3,7 @@
 use egui::{Id, Rect, Sense, Ui, UiBuilder, pos2, vec2};
 use rslicer_ui::theme::{Type, colors};
 use rslicer_ui::{
-    Button, Explanation, Icon, NumberField, Select, SelectItem, explain, expr, icon_button, switch,
+    Button, Draft, Explanation, Icon, NumberField, Select, SelectItem, explain, expr, icon_button, switch,
     text_field,
 };
 
@@ -44,10 +44,16 @@ pub struct SettingRow<'a> {
     pub glow: f32,
 }
 
+/// Whether somebody types in the editor of a setting.
+pub fn is_typed_in(field: Id, key: &str, target: &Target) -> bool {
+    let id = Id::unique(("setting", key, target));
+    field == id.with("text") || field == id.with("number")
+}
+
 impl SettingRow<'_> {
     pub fn show(&self, ui: &mut Ui, rect: Rect) -> Option<RowAction> {
         let c = colors(ui);
-        let id = Id::unique(("setting", &self.setting.key, self.target));
+        let id = Id::unique(("setting", self.setting.key, self.target));
         let mut action = None;
         if self.glow > 0.0 {
             ui.painter().rect_filled(
@@ -192,13 +198,15 @@ impl SettingRow<'_> {
             ValueKind::Text => {
                 // Commits when the field is left, so that half-typed text never reaches the engine.
                 let draft = id.with("draft");
-                let mut text = ui.data(|d| d.get_temp::<String>(draft)).unwrap_or_else(|| value.to_owned());
+                let mut text =
+                    ui.data(|d| d.get_temp::<Draft>(draft)).map_or_else(|| value.to_owned(), |d| d.0);
                 let response = text_field(ui, id.with("text"), &s.title, &mut text, "", EDITOR);
                 if response.has_focus() {
-                    ui.data_mut(|d| d.insert_temp(draft, text));
+                    ui.data_mut(|d| d.insert_temp(draft, Draft(text)));
                     (response, None)
                 } else {
-                    let drafted = ui.data_mut(|d| d.remove_temp::<String>(draft)).filter(|t| t != value);
+                    let drafted =
+                        ui.data_mut(|d| d.remove_temp::<Draft>(draft)).map(|d| d.0).filter(|t| t != value);
                     (response, drafted.map(RowAction::Set))
                 }
             }

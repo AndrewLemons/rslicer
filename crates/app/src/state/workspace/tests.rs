@@ -148,7 +148,7 @@ fn switching_presets_keeps_changes_and_offers_to_drop_them() {
     assert_eq!(w.number(Scope::Print, 0, "wall_loops"), 7.0);
     let note = w.notes.pop().unwrap();
     assert_eq!(note.text, "Kept your 1 changed setting");
-    w.act(note.action.unwrap());
+    w.act(note.moment, note.action.unwrap());
     assert!(!w.presets().process.is_modified());
     w.set_setting(&Target::Print, "wall_loops", Some("7"), None);
     assert!(!w.can_save_preset(Scope::Print, 0), "built-in presets are read-only");
@@ -324,7 +324,7 @@ fn gcode_files_are_shown_and_the_project_stays() {
     settle(&mut w);
     w.run(Command::Slice);
     settle(&mut w);
-    w.export_gcode(&path);
+    w.export_gcode(w.finished().unwrap(), &path);
     settle(&mut w);
     w.run(Command::New);
     w.proceed(&Pending::New);
@@ -451,7 +451,7 @@ fn tiny_models_may_be_in_inches() {
     w.open(&path, None);
     settle(&mut w);
     let action = w.notes.iter().find_map(|n| n.action.clone()).expect("an offer");
-    w.act(action);
+    w.act(w.moment(), action);
     let size = w.world_bounds(&w.document().objects[0].instances[0]).size();
     assert!((size - 25.4).abs().max_element() < 1e-3, "{size}");
 }
@@ -822,7 +822,7 @@ fn commands_of_files_run_only_after_a_yes() {
     let path = folder.path().join("cube.gcode");
     let is_asked = |w: &Workspace| w.script_question.as_ref().map(|q| q.scripts.to_string());
 
-    w.export_gcode(&path);
+    w.export_gcode(w.finished().unwrap(), &path);
     settle(&mut w);
     assert!(is_asked(&w).expect("a question").contains(&command));
     assert!(!path.exists() && !proof.exists(), "nothing happens before the answer");
@@ -830,17 +830,17 @@ fn commands_of_files_run_only_after_a_yes() {
     settle(&mut w);
     assert!(!path.exists() && !proof.exists());
 
-    w.export_gcode(&path);
+    w.export_gcode(w.finished().unwrap(), &path);
     w.answer_scripts(ScriptAnswer::Skip);
     settle(&mut w);
     assert!(path.exists() && !proof.exists() && w.prefs.approved_scripts.is_empty());
 
-    w.export_gcode(&path);
+    w.export_gcode(w.finished().unwrap(), &path);
     w.answer_scripts(ScriptAnswer::Run);
     settle(&mut w);
     assert!(proof.exists(), "{:?}", w.notes);
     std::fs::remove_file(&proof).unwrap();
-    w.export_gcode(&path);
+    w.export_gcode(w.finished().unwrap(), &path);
     assert_eq!(is_asked(&w), None, "the same commands are known now");
     settle(&mut w);
     assert!(proof.exists());
@@ -850,7 +850,7 @@ fn commands_of_files_run_only_after_a_yes() {
     settle(&mut w);
     w.slice(w.plate());
     settle(&mut w);
-    w.export_gcode(&path);
+    w.export_gcode(w.finished().unwrap(), &path);
     assert!(is_asked(&w).is_some());
 }
 

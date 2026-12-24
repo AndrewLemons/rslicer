@@ -21,6 +21,7 @@ mod spool_edit;
 mod top;
 mod viewport;
 
+use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -35,7 +36,7 @@ use crate::state::catalogue::Scope;
 use crate::state::command::Command;
 use crate::state::prefs::Motion;
 use crate::state::workspace::{
-    Details, Note, NoteAction, NoteKind, Parcel, Pending, Request, Sheet, Workspace,
+    Details, Moment, Note, NoteAction, NoteKind, Pending, Request, Sheet, Workspace,
 };
 
 /// Below this width there is room for one side panel only.
@@ -68,10 +69,15 @@ pub struct Shell {
     pub menu_button: bool,
     pub system_reduces_motion: bool,
     pub system: Vec<SystemRequest>,
+    /// Chosen in the menu bar.
+    commands: Vec<Command>,
     sheet: Option<Sheet>,
-    confirming: Option<Pending>,
+    /// Questions, the first of which is on show.
+    confirming: VecDeque<Pending>,
+    /// When the panels were last made for another project.
+    project: Moment,
     explaining: Option<Details>,
-    toasts: Toasts<NoteAction>,
+    toasts: Toasts<(Moment, NoteAction)>,
     palette: CommandPalette,
     palette_items: palette::Items,
     viewport: viewport::ViewportPanel,
@@ -95,8 +101,10 @@ impl Shell {
             menu_button: true,
             system_reduces_motion: false,
             system: Vec::new(),
+            commands: Vec::new(),
             sheet: None,
-            confirming: None,
+            confirming: VecDeque::new(),
+            project: Moment::default(),
             explaining: None,
             toasts: Toasts::default(),
             palette: CommandPalette::default(),
@@ -152,13 +160,57 @@ impl Shell {
         self.workspace.begin_drawing(path, sight);
     }
 
-    /// Asks before unsaved work is lost. Returns true if the window may close now.
+    /// Asks before unsaved work or a file on its way is lost. Returns true if the window may close now.
     pub fn may_quit(&mut self) -> bool {
-        let safe = !self.workspace.is_modified() || self.workspace.document().objects.is_empty();
-        if !safe {
-            self.confirming = Some(Pending::Quit);
+        let is_safe = self.is_moot(&Pending::Quit);
+        if !is_safe {
+            self.ask(Pending::Quit);
         }
-        safe
+        is_safe
+    }
+
+    /// Runs a command that does not come from the window itself, as soon as what is being typed counts.
+    pub fn command(&mut self, command: Command) {
+        self.commands.push(command);
+    }
+
+    fn run_commands(&mut self, ctx: &egui::Context) {
+        if self.commands.is_empty() || rslicer_ui::finish_typing(ctx) {
+            return;
+        }
+        for command in std::mem::take(&mut self.commands) {
+            // A question is about how things are now.
+            if !self.is_asking() {
+                self.workspace.run(command);
+                self.drain();
+            }
+        }
+    }
+
+    fn ask(&mut self, pending: Pending) {
+        if !self.confirming.contains(&pending) {
+            self.confirming.push_back(pending);
+        }
+    }
+
+    /// Whether something has to be answered before anything else can go on.
+    pub fn is_asking(&self) -> bool {
+        !self.confirming.is_empty()
+            || self.explaining.is_some()
+            || self.viewport.asking.is_some()
+            || self.workspace.script_question.is_some()
+            || !self.workspace.session.found.is_empty()
+    }
+
+    /// What was open in the panels belongs to a project that is gone. Its numbers now stand for other things.
+    fn follow_project(&mut self, ctx: &egui::Context) {
+        if !self.workspace.is_open(self.project) {
+            self.project = self.workspace.moment();
+            rslicer_ui::drop_typing(ctx);
+            self.left.close_editor();
+            self.settings.close_editor();
+            self.viewport.asking = None;
+        }
     }
 
     pub fn ui(&mut self, ui: &mut Ui) {
@@ -175,6 +227,8 @@ impl Shell {
         if let Some(wait) = self.workspace.tick() {
             ctx.request_repaint_after(wait);
         }
+        self.run_commands(&ctx);
+        self.follow_project(&ctx);
         self.watch_printers(&ctx);
         self.keyboard(ui);
         self.drain();
@@ -236,11 +290,9 @@ impl Shell {
         for event in self.printers.poll(is_shown) {
             self.printer_event(event);
         }
-        for Parcel { printer, job, folder, sent } in std::mem::take(&mut self.workspace.parcels) {
-            if !self.printers.send(&printer, job, folder) {
+        for parcel in std::mem::take(&mut self.workspace.parcels) {
+            if !self.printers.send(parcel) {
                 self.workspace.fail("The file was not sent: there is no connection to the printer.");
-            } else if let Some(sent) = sent {
-                self.workspace.prefs.sent.insert(printer, sent);
             }
         }
         if let Some(wait) = self.printers.refresh_after().filter(|_| is_shown) {
@@ -255,7 +307,7 @@ impl Shell {
 
     fn overlays(&mut self, ui: &mut Ui, viewport: Rect) {
         let ctx = ui.ctx().clone();
-        for Note { kind, text, action } in self.workspace.notes.drain(..) {
+        for Note { kind, text, action, moment } in self.workspace.notes.drain(..) {
             let kind = match kind {
                 NoteKind::Info => ToastKind::Info,
                 NoteKind::Success => ToastKind::Success,
@@ -273,14 +325,16 @@ impl Shell {
                     NoteAction::UsePrinter(_) => "Use its presets",
                     NoteAction::Printers => "Show the printer",
                 };
-                (text.to_owned(), action)
+                (text.to_owned(), (moment, action))
             });
             self.toasts.push(Toast { kind, text, action });
         }
         // Above the move scrubber, where toasts would hide it.
         let lift = if self.workspace.show_toolpaths { 74.0 } else { 16.0 };
-        if let Some(action) = self.toasts.show(&ctx, viewport.center_bottom() - vec2(0.0, lift)) {
-            self.workspace.act(action);
+        let workspace = &self.workspace;
+        self.toasts.drop_actions(|(moment, action)| !workspace.applies(*moment, action));
+        if let Some((moment, action)) = self.toasts.show(&ctx, viewport.center_bottom() - vec2(0.0, lift)) {
+            self.workspace.act(moment, action);
         }
         if let Some(index) = self.palette.show(&ctx, &self.palette_items.items) {
             let target = self.palette_items.targets[index].clone();
@@ -316,14 +370,7 @@ impl Shell {
 
     fn keyboard(&mut self, ui: &Ui) {
         let ctx = ui.ctx();
-        if self.confirming.is_some()
-            || self.explaining.is_some()
-            || self.viewport.asking.is_some()
-            || self.workspace.script_question.is_some()
-            || !self.workspace.session.found.is_empty()
-            || self.palette.is_open()
-            || self.sheets.is_recording()
-        {
+        if self.is_asking() || self.palette.is_open() || self.sheets.is_recording() {
             return;
         }
         let typing = ctx.text_edit_focused();
@@ -380,7 +427,7 @@ impl Shell {
                 }
                 Request::Draw(path) => self.draw(&path),
                 Request::Explain(details) => self.explaining = Some(details),
-                Request::Ask(pending) => self.confirming = Some(pending),
+                Request::Ask(pending) => self.ask(pending),
                 Request::Palette => self.open_palette(""),
                 Request::FindSetting => {
                     self.sheet = None;

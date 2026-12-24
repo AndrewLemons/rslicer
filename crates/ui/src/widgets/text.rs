@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use egui::{
     Align2, Color32, FontSelection, Label, Margin, Response, RichText, Role, Sense, Stroke, TextEdit, Ui,
     WidgetInfo, vec2,
@@ -6,6 +8,25 @@ use egui::{
 use crate::theme::{COMPACT_HEIGHT, CONTROL_HEIGHT, RADIUS, Type, colors, focus_visible};
 use crate::{Icon, icon_button};
 
+/// More than fits in any line. Laying out a text takes some hundred times the memory of the text.
+const LINE: usize = 400;
+/// More than anyone reads in a label.
+const PASSAGE: usize = 10_000;
+
+/// The beginning of a text, if it is too long to be laid out.
+fn cut(text: &str, most: usize) -> Cow<'_, str> {
+    match text.char_indices().nth(most) {
+        // Most are short, which is known without counting.
+        Some((end, _)) if text.len() > most => Cow::Owned(format!("{}…", &text[..end])),
+        _ => Cow::Borrowed(text),
+    }
+}
+
+/// As much of a text as can matter for one line. For everything that is drawn without the widgets here.
+pub fn line(text: &str) -> Cow<'_, str> {
+    cut(text, LINE)
+}
+
 pub fn label(ui: &mut Ui, text: &str, style: Type) -> Response {
     let c = colors(ui);
     let color = if matches!(style, Type::Small | Type::ValueSmall) { c.ink_3 } else { c.ink };
@@ -13,12 +34,12 @@ pub fn label(ui: &mut Ui, text: &str, style: Type) -> Response {
 }
 
 pub fn label_color(ui: &mut Ui, text: &str, style: Type, color: Color32) -> Response {
-    ui.add(Label::new(RichText::new(text).font(style.font()).color(color)))
+    ui.add(Label::new(RichText::new(cut(text, PASSAGE)).font(style.font()).color(color)))
 }
 
 /// One line that ends in an ellipsis when it does not fit; egui shows the full text on hover.
 pub fn truncated(ui: &mut Ui, text: &str, style: Type, color: Color32) -> Response {
-    ui.add(Label::new(RichText::new(text).font(style.font()).color(color)).truncate())
+    ui.add(Label::new(RichText::new(line(text)).font(style.font()).color(color)).truncate())
 }
 
 /// A keyboard shortcut drawn as key caps. `shortcut` uses `cmd+shift+S` notation.
@@ -198,4 +219,35 @@ pub fn search_field(
     }
     ui.ctx().accesskit_node_builder(id, |node| node.set_role(Role::SearchInput));
     response
+}
+
+#[cfg(test)]
+mod tests {
+    use egui::{Color32, Context, RawInput};
+
+    use super::*;
+    use crate::{Button, TreeRow, theme};
+
+    #[test]
+    fn long_texts_are_cut_before_they_are_laid_out() {
+        let name = "ä".repeat(1_000_000);
+        let ctx = Context::default();
+        theme::install(&ctx);
+        let output = ctx.run_ui(RawInput::default(), |ui| {
+            label(ui, &name, Type::Body);
+            truncated(ui, &name, Type::Body, Color32::RED);
+            ui.add(Button::new(&name));
+            TreeRow::new(egui::Id::unique("row"), &name).detail(&name).show(ui);
+            crate::badge(ui, &name, Color32::RED, Color32::BLACK);
+        });
+        let texts = output.shapes.iter().filter_map(|shape| match &shape.shape {
+            egui::Shape::Text(text) => Some(text.galley.job.text.chars().count()),
+            _ => None,
+        });
+        let longest = texts.max().unwrap();
+        assert!((LINE..=PASSAGE + 1).contains(&longest), "{longest}");
+        assert_eq!(line("short"), "short");
+        assert_eq!(line(&"a".repeat(LINE)).len(), LINE);
+        assert_eq!(line(&"a".repeat(LINE + 1)).chars().count(), LINE + 1);
+    }
 }

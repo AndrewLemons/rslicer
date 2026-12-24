@@ -109,6 +109,8 @@ pub struct Prefs {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Sent {
+    /// What the printer calls this print. The same file can be printed again, or another one of that name.
+    pub print: String,
     /// Of the file on the printer.
     pub name: String,
     /// Left, front, right and back edge of the plate in mm.

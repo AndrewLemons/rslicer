@@ -70,7 +70,8 @@ const SCREENS: &[Screen] = &[
         settle_result(app);
         let path = std::env::temp_dir().join(format!("rslicer-shot-{}.gcode", std::process::id()));
         let w = &mut app.shell.workspace;
-        w.export_gcode(&path);
+        let finished = w.finished().expect("a sliced plate");
+        w.export_gcode(finished, &path);
         while !w.is_idle() {
             w.tick();
         }
@@ -565,6 +566,8 @@ fn sent() -> Sent {
             .collect(),
     };
     Sent {
+        // See `pretend`.
+        print: "1".into(),
         name: "Lamp shade - Plate 2.gcode.3mf".into(),
         bed: [0.0, 0.0, 256.0, 256.0],
         objects: places.into_iter().enumerate().map(object).collect(),
@@ -655,7 +658,9 @@ fn main() {
         }
         if *name == "scripts" {
             let folder = tempfile::tempdir().unwrap();
-            harness.state_mut().shell.workspace.export_gcode(&folder.path().join("a.gcode"));
+            let w = &mut harness.state_mut().shell.workspace;
+            let finished = w.finished().expect("a sliced plate");
+            w.export_gcode(finished, &folder.path().join("a.gcode"));
             harness.run_steps(5);
         }
         if name.starts_with("speed") || name.starts_with("layers") {

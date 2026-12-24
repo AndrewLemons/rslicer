@@ -23,7 +23,7 @@ pub struct NumberField<'a> {
 }
 
 #[derive(Clone)]
-struct Edit {
+pub(crate) struct Edit {
     text: String,
     invalid: bool,
 }

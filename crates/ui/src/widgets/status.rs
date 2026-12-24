@@ -33,6 +33,7 @@ pub fn progress_bar(ui: &mut Ui, fraction: Option<f32>, width: f32, name: &str) 
 
 /// A small count or word on a tinted ground.
 pub fn badge(ui: &mut Ui, text: &str, ink: Color32, fill: Color32) -> Response {
+    let text = &*crate::line(text);
     let galley = ui.painter().layout_no_wrap(text.into(), Type::Small.font(), ink);
     let (rect, response) = ui.allocate_exact_size(vec2(galley.size().x + 10.0, 18.0), Sense::hover());
     ui.painter().rect_filled(rect, 3.0, fill);

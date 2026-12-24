@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use egui::{
     Align, Color32, Id, Layout, Pos2, Rect, ScrollArea, Sense, Shape, Stroke, StrokeKind, Ui, pos2, vec2,
 };
-use rslicer_device::{Command as Order, PrinterStatus};
+use rslicer_device::{Command as Order, PrintId, PrinterStatus};
 use rslicer_ui::theme::{RADIUS, Type, colors};
 use rslicer_ui::{Button, ButtonKind, Icon, TreeRow, dialog, label, label_color};
 
@@ -18,13 +18,15 @@ const MAP: f32 = 260.0;
 /// Objects being chosen, and of which printer.
 pub(super) struct Skipping {
     pub printer: String,
+    /// What it was printing then.
+    print: Option<PrintId>,
     chosen: BTreeSet<u32>,
     pointed: Option<u32>,
 }
 
 impl Skipping {
-    pub fn new(printer: &str) -> Self {
-        Self { printer: printer.into(), chosen: BTreeSet::new(), pointed: None }
+    pub fn new(printer: &str, print: Option<PrintId>) -> Self {
+        Self { printer: printer.into(), print, chosen: BTreeSet::new(), pointed: None }
     }
 }
 
@@ -47,14 +49,17 @@ impl Shell {
         let job = status.job.as_ref().filter(|_| status.activity.is_busy())?;
         let sent = self.workspace.prefs.sent.get(id)?;
         let left = sent.objects.iter().filter(|object| !job.skipped.contains(&object.number)).count();
-        (sent.is_of(&job.name) && left > 1).then_some(sent)
+        (job.id.as_ref().is_some_and(|id| id.text == sent.print) && left > 1).then_some(sent)
     }
 
     pub(super) fn skipping_dialog(&mut self, ui: &Ui, id: &str, status: &PrinterStatus) {
         let Some(mut work) = self.sheets.printers.skipping.take().filter(|work| work.printer == id) else {
             return;
         };
-        // It may have ended meanwhile.
+        // It may have ended meanwhile, and another may have begun.
+        if status.job.as_ref().is_none_or(|job| job.id != work.print) {
+            return;
+        }
         let Some(sent) = self.skippable(id, status).cloned() else { return };
         let skipped = status.job.as_ref().map(|job| job.skipped.clone()).unwrap_or_default();
         let mut done = None;
@@ -110,7 +115,8 @@ impl Shell {
         });
         match done {
             Some(true) => {
-                self.printers.command(id, Order::SkipObjects(work.chosen.into_iter().collect()));
+                let order = Order::SkipObjects(work.chosen.into_iter().collect());
+                self.printers.command_on(id, work.print, order);
             }
             Some(false) => {}
             None if modal.should_close() => {}

@@ -11,8 +11,7 @@ use objc2::MainThreadMarker;
 use objc2_app_kit::{NSApplication, NSWindowButton, NSWindowStyleMask};
 
 use crate::state::command::{Command, Group, Shortcuts};
-use crate::state::workspace::Workspace;
-use crate::view::menus;
+use crate::view::{Shell, menus};
 
 pub use files::{accept_files, take_files};
 
@@ -104,9 +103,10 @@ impl MenuBar {
     }
 
     /// Greys out what cannot be done.
-    pub fn update(&mut self, workspace: &Workspace) {
+    pub fn update(&mut self, shell: &Shell) {
+        let is_asking = shell.is_asking();
         for (command, item, enabled) in &mut self.items {
-            let can = workspace.can(*command);
+            let can = !is_asking && shell.workspace.can(*command);
             if can != *enabled {
                 item.set_enabled(can);
                 *enabled = can;

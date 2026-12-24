@@ -224,7 +224,12 @@ fn list(
             }
             let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
             response.widget_info(|| {
-                WidgetInfo::selected(Role::ListBoxOption, true, Some(index) == selected, item.label)
+                WidgetInfo::selected(
+                    Role::ListBoxOption,
+                    true,
+                    Some(index) == selected,
+                    &*crate::line(item.label),
+                )
             });
             if (up || down || opening) && row == position {
                 response.scroll_to_me(None);
@@ -238,8 +243,13 @@ fn list(
                 Icon::Check.paint(ui.painter(), rect.left_center() + vec2(14.0, 0.0), 14.0, c.accent);
             }
             let detail = Align2::RIGHT_CENTER.pos_in_rect(&rect.shrink(8.0));
-            let detail =
-                ui.painter().text(detail, Align2::RIGHT_CENTER, item.detail, Type::Small.font(), c.ink_3);
+            let detail = ui.painter().text(
+                detail,
+                Align2::RIGHT_CENTER,
+                crate::line(item.detail),
+                Type::Small.font(),
+                c.ink_3,
+            );
             let galley = elided(ui, item.label, Type::Body, c.ink, rect.width() - detail.width() - 44.0);
             ui.painter().galley(
                 pos2(rect.left() + 28.0, rect.center().y - galley.size().y / 2.0),
@@ -262,7 +272,7 @@ pub(crate) fn elided(
     color: Color32,
     width: f32,
 ) -> std::sync::Arc<egui::Galley> {
-    let mut job = egui::text::LayoutJob::simple_singleline(text.into(), style.font(), color);
+    let mut job = egui::text::LayoutJob::simple_singleline(crate::line(text).into(), style.font(), color);
     job.wrap = egui::text::TextWrapping::truncate_at_width(width.max(8.0));
     ui.painter().layout_job(job)
 }

@@ -177,11 +177,12 @@ fn fonts() -> FontDefinitions {
     fonts
 }
 
-/// Installs fonts and both themes. Call once, before the first frame.
+/// Installs fonts, both themes, and that text is handed over in time. Call once, before the first frame.
 pub fn install(ctx: &Context) {
     ctx.set_fonts(fonts());
     ctx.set_style_of(Theme::Light, style(&LIGHT, false));
     ctx.set_style_of(Theme::Dark, style(&DARK, true));
+    ctx.add_plugin(crate::typing::FinishTyping::default());
 }
 
 /// Turns transitions off or on. Widgets read this through `Style::animation_time`.

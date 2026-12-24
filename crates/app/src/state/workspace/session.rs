@@ -204,7 +204,7 @@ impl Workspace {
     /// Makes a copy of unsaved work when it is time. Returns when to call again.
     pub(super) fn keep(&mut self) -> Option<Duration> {
         let root = self.session.root.clone()?;
-        if !self.is_modified() || self.document().objects.is_empty() {
+        if !self.has_unsaved_work() {
             self.end();
             return None;
         }

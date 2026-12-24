@@ -23,6 +23,13 @@ pub struct LeftPanel {
     list_height: f32,
 }
 
+impl LeftPanel {
+    pub fn close_editor(&mut self) {
+        self.renaming = None;
+        self.collapsed.clear();
+    }
+}
+
 pub fn region_id() -> Id {
     Id::unique("region-left")
 }

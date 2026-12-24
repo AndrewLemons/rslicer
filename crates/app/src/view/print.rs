@@ -4,12 +4,13 @@ use std::sync::Arc;
 
 use egui::{Align, Id, Layout, Ui, vec2};
 use rslicer_device::{
-    AfterUpload, Capabilities, HostKind, Link, PrintOptions, PrintSwitches, PrinterConfig, PrinterStatus,
-    SlotId, UploadJob,
+    AfterUpload, Capabilities, HostKind, Link, Nozzle, PrintOptions, PrintSwitches, PrinterConfig,
+    PrinterStatus, SlotId, UploadJob,
 };
 use rslicer_ui::theme::{Colors, Type, colors};
 use rslicer_ui::{
-    Button, Icon, Select, SelectItem, badge, empty_state, hairline, label, label_color, notice, text_field,
+    Button, ButtonKind, Icon, Select, SelectItem, badge, empty_state, hairline, label, label_color, notice,
+    text_field,
 };
 
 use super::sheets::{choice, toggle_line};
@@ -193,14 +194,26 @@ impl Shell {
         if let Some(text) = obstacle.filter(|_| target.is_online()) {
             notice(ui, Icon::Info, c.ink_2, c.sunken, text, |_| {});
         }
+        let nozzles = target.status.as_ref().map_or(&[][..], |status| &status.nozzle_info);
+        let other_nozzle = other_nozzle(&self.workspace.nozzles_needed(), nozzles);
+        if let Some((needed, there)) = other_nozzle {
+            let text = format!(
+                "This was sliced for a {needed} mm nozzle, but there is a {there} mm nozzle in the printer. Slice it for \
+                 that one, or correct the size at the printer if it is wrong."
+            );
+            notice(ui, Icon::TriangleAlert, c.danger, c.danger_soft, &text, |_| {});
+        }
         let can_print = target.able.print_after_upload || target.able.start_stored;
         let mut after = None;
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
             if can_print {
                 let ready = obstacle.is_none() && is_complete;
-                let button =
-                    ui.add_enabled(ready, Button::primary("Start print").icon(Icon::Play).height(34.0));
+                let button = match other_nozzle {
+                    None => Button::primary("Start print"),
+                    Some(_) => Button::new("Print anyway").kind(ButtonKind::Danger),
+                };
+                let button = ui.add_enabled(ready, button.icon(Icon::Play).height(34.0));
                 let why = obstacle.unwrap_or("Choose a spool for every filament first.");
                 if button.on_disabled_hover_text(why).clicked() {
                     after = Some(AfterUpload::Print);
@@ -213,12 +226,14 @@ impl Shell {
         });
         let Some(after) = after else { return };
         let mut options = self.sheets.print.options.clone();
+        let mut chosen_spools = Vec::new();
         if let Some(status) = target.status.as_ref().filter(|_| has_spools) {
             let spools = spools(status);
             let pairs = needs.iter().zip(&self.sheets.print.chosen);
             options.spools = pairs
                 .filter_map(|(need, chosen)| {
                     let spool = spools.iter().find(|spool| Some(spool.id) == *chosen)?;
+                    chosen_spools.push(spool.clone());
                     Some(spool_choice(need, spool))
                 })
                 .collect();
@@ -232,7 +247,7 @@ impl Shell {
         };
         let storage = self.sheets.print.storage.clone();
         let job = UploadJob { remote_name, after, storage, options, ..UploadJob::default() };
-        self.workspace.dispatch(Order { printer: id.clone(), is_bundle, job });
+        self.workspace.dispatch(Order { printer: id.clone(), is_bundle, job, spools: chosen_spools });
         self.sheets.print.close();
         self.sheets.printers.show(&id);
         self.sheet = Some(Sheet::Printers);
@@ -412,6 +427,15 @@ impl PrintSheet {
             spool.is_some_and(|spool| !matches!(fit(need, spool, extruders), Fit::Empty | Fit::OtherNozzle))
         })
     }
+}
+
+/// The first nozzle that is not of the size the G-code needs, as (needed, installed). Unknown ones are given the benefit of
+/// the doubt.
+fn other_nozzle(needed: &[(usize, f64)], installed: &[Nozzle]) -> Option<(f64, f64)> {
+    needed.iter().find_map(|(extruder, size)| {
+        let there = f64::from(installed.get(*extruder)?.diameter?);
+        ((there - size).abs() > 0.02).then_some((*size, (there * 100.0).round() / 100.0))
+    })
 }
 
 fn usable(spool: &Spool) -> bool {

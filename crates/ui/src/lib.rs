@@ -4,8 +4,10 @@ pub mod expr;
 pub mod fuzzy;
 pub mod icons;
 pub mod theme;
+mod typing;
 pub mod widgets;
 
 pub use icons::Icon;
 pub use theme::{Colors, Type, colors, install};
+pub use typing::{Draft, drop_typing, edits_text, finish_typing};
 pub use widgets::*;

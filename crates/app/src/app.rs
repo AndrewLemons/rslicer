@@ -14,7 +14,7 @@ use crate::engine;
 use crate::printers::{Network, Printers};
 use crate::state::catalogue::Scope;
 use crate::state::prefs::{Prefs, ThemeChoice, Window};
-use crate::state::workspace::Workspace;
+use crate::state::workspace::{Finished, Moment, Workspace};
 use crate::view::{Shell, SystemRequest};
 
 const MIN_SIZE: [f32; 2] = [880.0, 600.0];
@@ -48,8 +48,8 @@ pub struct App {
 enum Picked {
     Files(Vec<PathBuf>),
     Models(Vec<PathBuf>),
-    Project(PathBuf),
-    Gcode(PathBuf),
+    Project(Moment, PathBuf),
+    Gcode(Finished, PathBuf),
     Drawing(PathBuf),
     PresetFile(Scope, usize, PathBuf),
     Presets(Vec<PathBuf>),
@@ -176,17 +176,20 @@ impl App {
                 std::thread::spawn(move || answer(paths(pollster::block_on(files)).map(Picked::Models)));
             }
             SystemRequest::SaveProject => {
-                let name = format!("{}.{project}", workspace.name());
+                let moment = workspace.moment();
+                let name = format!("{}.{project}", workspace.project_name());
                 let file = dialog.add_filter("Project", &[project]).set_file_name(name).save_file();
                 std::thread::spawn(move || {
-                    answer(pollster::block_on(file).map(|f| Picked::Project(f.path().into())))
+                    answer(pollster::block_on(file).map(|f| Picked::Project(moment, f.path().into())))
                 });
             }
             SystemRequest::SaveGcode => {
+                // The project may change while the user looks for a place.
+                let Some(finished) = workspace.finished() else { return };
                 let name = workspace.gcode_name().replace(['/', ':'], "-");
                 let file = dialog.add_filter("G-code", &["gcode"]).set_file_name(name).save_file();
                 std::thread::spawn(move || {
-                    answer(pollster::block_on(file).map(|f| Picked::Gcode(f.path().into())))
+                    answer(pollster::block_on(file).map(|f| Picked::Gcode(finished, f.path().into())))
                 });
             }
             SystemRequest::Drawing => {
@@ -308,9 +311,9 @@ impl eframe::App for App {
         #[cfg(target_os = "macos")]
         if let Some(menu) = &mut self.menu {
             for command in menu.poll() {
-                self.shell.workspace.run(command);
+                self.shell.command(command);
             }
-            menu.update(&self.shell.workspace);
+            menu.update(&self.shell);
 
             // The system draws its buttons at one size, whatever the scale of the interface.
             let zoom = ctx.zoom_factor();
@@ -326,8 +329,8 @@ impl eframe::App for App {
                 Picked::Models(files) => {
                     files.iter().for_each(|path| self.shell.workspace.import(path));
                 }
-                Picked::Project(path) => self.shell.workspace.save(&path),
-                Picked::Gcode(path) => self.shell.workspace.export_gcode(&path),
+                Picked::Project(moment, path) => self.shell.workspace.save_as(&path, moment),
+                Picked::Gcode(finished, path) => self.shell.workspace.export_gcode(finished, &path),
                 Picked::Drawing(path) => self.shell.draw(&path),
                 Picked::PresetFile(scope, slot, path) => {
                     self.shell.workspace.export_preset(scope, slot, &path);
