@@ -132,11 +132,13 @@ pub(super) fn write(
         out,
     };
     let mut meter = times.map(|times| Meter::new(&emitter.progress, before.clock, times));
-    if layer.section == Section::Layer {
-        w.layer_tags(layer);
-    }
+    // Fans are set between layers, as the first thing.
+    let fans = layer.ops.iter().take_while(|op| matches!(op.cmd(), Cmd::Fan(..))).count();
     let mut effects = 0;
     for (i, &op) in layer.ops.iter().enumerate() {
+        if i == fans && layer.section == Section::Layer {
+            w.layer_tags(layer);
+        }
         if let Some(starts) = &mut starts {
             starts.push(w.out.len() as u32);
         }
@@ -159,6 +161,9 @@ pub(super) fn write(
                 meter.write(w.out);
             }
         }
+    }
+    if fans == layer.ops.len() && layer.section == Section::Layer {
+        w.layer_tags(layer);
     }
     w.flush_acceleration();
     w.end_wipe();

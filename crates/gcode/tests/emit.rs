@@ -159,21 +159,25 @@ fn pressure_advance() {
 
 #[test]
 fn fans() {
+    // Fans that come first are set ahead of the layer's tags, which `body` leaves out.
     let cmds = [
+        Cmd::Tool(0),
         Cmd::Fan(Fan::Part, 50.0),
         Cmd::Fan(Fan::Part, 0.0),
         Cmd::Fan(Fan::Auxiliary, 70.0),
         Cmd::Fan(Fan::Exhaust, 100.0),
     ];
     assert_eq!(body(&[], &cmds), "M106 S127\nM106 S0\nM106 P2 S178\nM106 P3 S255\n");
-    assert_eq!(body(&[("part_cooling_fan_min_pwm", "60")], &cmds[..2]), "M106 S153\nM106 S0\n");
-    assert_eq!(body(&[("gcode_flavor", "makerware")], &cmds[..2]), "M126\nM127\n");
+    assert_eq!(body(&[("part_cooling_fan_min_pwm", "60")], &cmds[..3]), "M106 S153\nM106 S0\n");
+    assert_eq!(body(&[("gcode_flavor", "makerware")], &cmds[..3]), "M126\nM127\n");
     // Speeds in files are parts of 255, which have to survive.
     for s in 0..=255u8 {
         let percent = (f32::from(s) * 100.0) / 255.0;
-        assert_eq!(body(&[], &[Cmd::Fan(Fan::Part, percent)]), format!("M106 S{s}\n"));
-        assert_eq!(body(&[], &[Cmd::Fan(Fan::Auxiliary, percent)]), format!("M106 P2 S{s}\n"));
+        assert_eq!(body(&[], &[Cmd::Tool(0), Cmd::Fan(Fan::Part, percent)]), format!("M106 S{s}\n"));
+        assert_eq!(body(&[], &[Cmd::Tool(0), Cmd::Fan(Fan::Auxiliary, percent)]), format!("M106 P2 S{s}\n"));
     }
+    let first = file(&[("disable_m73", "1")], &[layer(&cmds[1..2])], &[]);
+    assert!(first.contains("M106 S127\n;LAYER_CHANGE\n") || first.contains("M106 S127\n; CHANGE_LAYER\n"));
 }
 
 #[test]
