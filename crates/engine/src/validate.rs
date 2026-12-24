@@ -196,13 +196,7 @@ impl Check<'_> {
 
     /// Kinds of printers that rslicer cannot drive.
     fn printer(&mut self) {
-        // TODO: remove once `rslicer-support` and `rslicer-plan` have them.
-        if self.config.get_or_default(keys::SKIRT_LOOPS) > 0 {
-            self.warn(keys::SKIRT_LOOPS, Reason::Unfinished("skirts"));
-        }
-        if self.plate.objects.iter().any(|o| has_brim(&o.config)) {
-            self.warn(keys::BRIM_TYPE, Reason::Unfinished("brims"));
-        }
+        // TODO: remove once `rslicer-plan` has them.
         if self.has_tower() {
             self.warn(keys::ENABLE_PRIME_TOWER, Reason::Unfinished("prime towers"));
         }

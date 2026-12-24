@@ -149,7 +149,7 @@ areas of one region work with `AreaOps` as they are: `outlines[layer].region(id)
 | --- | --- | --- | --- |
 | `Plan` | `LayerPlan` | Slice | all |
 | `Islands` | `Layered<IslandLayer>` | Slice | all but Tools |
-| `Outlines` | `Layered<RegionAreas>` | Slice | Walls, Shells, Infill, Support, Tools |
+| `Outlines` | `Layered<RegionAreas>` | Slice | all |
 | `Walls` | `Layered<Toolpaths>` | Walls | Support, Tools, Gcode |
 | `WallAreas` | `Layered<WallAreas>` | Walls | Shells, Infill |
 | `Hazards` | `Layered<Hazards>` | Walls | Gcode |

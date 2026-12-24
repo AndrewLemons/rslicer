@@ -19,6 +19,7 @@ rslicer-walls.workspace = true
 rslicer-gcode.workspace = true
 rslicer-plan.workspace = true
 rslicer-fill.workspace = true
+rslicer-support.workspace = true
 rslicer-voronoi.workspace = true
 rayon.workspace = true
 thiserror.workspace = true

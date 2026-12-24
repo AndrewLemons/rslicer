@@ -13,13 +13,14 @@ use rslicer_gcode::{
     Conflict, Counter, Estimate, EstimateConfig, Estimator, Layer, LayerTimes, ObjectLabel, Statistics,
     find_conflict, preheat,
 };
-use rslicer_geometry::{Point, UNITS_PER_MM};
-use rslicer_model::BuildVolume;
+use rslicer_geometry::{MultiPolygon, Point, UNITS_PER_MM, Vector};
+use rslicer_model::{BuildVolume, PartKind};
 use rslicer_plan::sequence;
 use rslicer_plan::tools::{self, Avoid, ToolPlan};
 use rslicer_print::{
     FilamentId, FlowRole, Job, LayerId, ObjectContext, ObjectLayers, SliceError, SlicingParams,
 };
+use rslicer_support::{Adhesion, Ear, PlacedObject};
 
 use crate::plate::{Plate, has_support};
 use crate::seams::find_seams;
@@ -100,6 +101,50 @@ fn avoid(snapshot: &Snapshot, plate: &Plate) -> Vec<Avoid> {
     avoid
 }
 
+/// Makes the skirts and brims.
+pub(crate) fn make_adhesion(job: &Job, plate: &Plate, objects: &[Finished]) -> Result<Adhesion, SliceError> {
+    /// Ears belong to the first layer. Rounding must not lift them off the bed.
+    const ON_BED: f64 = 1e-3;
+    let placed: Vec<(Vec<Vector>, Vec<Ear>)> = plate
+        .objects
+        .iter()
+        .map(|object| {
+            let ears = object.object.brim_ears.iter().filter_map(|ear| {
+                let at = object.transform.transform_point3(ear.position);
+                let ear = Ear { center: Point::from_mm(at.truncate()), radius: ear.radius };
+                (at.z < ON_BED).then_some(ear)
+            });
+            (object.copies.iter().map(|c| c.to_vector()).collect(), ears.collect())
+        })
+        .collect();
+    let missing =
+        || SliceError::Step { step: Step::SkirtBrim, layer: None, reason: "an object is not sliced".into() };
+    let mut together = Vec::with_capacity(objects.len());
+    for ((object, print), (copies, ears)) in objects.iter().zip(&plate.objects).zip(&placed) {
+        let layers = &object.layers;
+        let solid = print.object.parts.iter().filter(|p| p.kind == PartKind::Solid);
+        together.push(PlacedObject {
+            context: &object.context,
+            islands: layers.islands.as_deref().ok_or_else(missing)?,
+            outlines: layers.outlines.as_deref().ok_or_else(missing)?,
+            support: layers.support.as_deref().map_or(&[], Vec::as_slice),
+            copies,
+            ears,
+            has_parts: solid.count() > 1,
+        });
+    }
+    rslicer_support::adhesion(
+        job,
+        &rslicer_support::Plate {
+            print: &plate.print,
+            objects: &together,
+            // TODO: the prime tower, once `rslicer-plan` places it.
+            tower: &MultiPolygon::new(),
+            filaments: &plate.filaments,
+        },
+    )
+}
+
 /// Everything that the order of moves depends on.
 pub(crate) fn sequence_input(
     job: &Job,
@@ -107,6 +152,7 @@ pub(crate) fn sequence_input(
     plate: &Plate,
     tools: Arc<ToolPlan>,
     objects: Vec<Finished>,
+    adhesion: Adhesion,
 ) -> Result<sequence::Input, SliceError> {
     let labels = labels(snapshot, plate);
     let seams: Vec<_> = objects
@@ -126,15 +172,20 @@ pub(crate) fn sequence_input(
             }
         },
     );
+    let skirt = |s: rslicer_support::Skirt| sequence::Skirt { copies: s.copies, loops: s.loops };
+    let brim = |b: rslicer_support::Brim| sequence::Brim {
+        copies: b.copies,
+        filament: Some(b.filament),
+        loops: b.loops,
+    };
     Ok(sequence::Input {
         settings: plate.config.clone(),
         config: plate.print.clone(),
         tools: plate.tools.clone(),
         plan: tools,
         objects: objects.collect(),
-        // TODO: from `rslicer-support`, which does not make them yet.
-        skirts: Vec::new(),
-        brims: Vec::new(),
+        skirts: adhesion.skirts.into_iter().map(skirt).collect(),
+        brims: adhesion.brims.into_iter().map(brim).collect(),
         custom_gcode: snapshot.custom_gcode.clone(),
         variables: variables(snapshot, plate),
         templates: TemplateCache::default(),

@@ -18,7 +18,7 @@ use rslicer_plan::tools::ToolPlan;
 use rslicer_print::{CancelToken, Job, ObjectContext, ObjectId, ObjectLayers, SliceError, Warning};
 
 use crate::plate::{Plate, PrintObject, has_support};
-use crate::print::{Finished, Print, plan_tools, sequence_input};
+use crate::print::{Finished, Print, make_adhesion, plan_tools, sequence_input};
 use crate::problem::Problem;
 use crate::slice::{self, Sliced};
 use crate::snapshot::Snapshot;
@@ -351,12 +351,27 @@ impl Run {
             Ok(())
         })?;
         let tools = tools.unwrap_or_else(|| unreachable!("the step has just made it"));
+        if self.until < Step::SkirtBrim {
+            return Ok((tools, None));
+        }
+        let mut adhesion = None;
+        run(Step::SkirtBrim, &mut |job| {
+            adhesion = Some(make_adhesion(job, plate, &finished)?);
+            Ok(())
+        })?;
         if self.until < Step::Gcode {
             return Ok((tools, None));
         }
         let mut print = None;
         run(Step::Gcode, &mut |job| {
-            let input = sequence_input(job, snapshot, plate, tools.clone(), std::mem::take(&mut finished))?;
+            let input = sequence_input(
+                job,
+                snapshot,
+                plate,
+                tools.clone(),
+                std::mem::take(&mut finished),
+                adhesion.take().unwrap_or_default(),
+            )?;
             print = Some(Arc::new(Print::new(job, snapshot, plate, input)?));
             Ok(())
         })?;

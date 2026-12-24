@@ -300,8 +300,13 @@ fn finish(
     })
 }
 
+/// Whether the object can have a brim. Automatic ones do not go by the width that is set.
 pub(crate) fn has_brim(config: &ObjectConfig) -> bool {
-    config.brim.brim_type != BrimType::None && config.brim.brim_width > 0.0
+    match config.brim.brim_type {
+        BrimType::None => false,
+        BrimType::Auto | BrimType::Painted => true,
+        _ => config.brim.brim_width > 0.0,
+    }
 }
 
 pub(crate) fn has_support(config: &ObjectConfig) -> bool {

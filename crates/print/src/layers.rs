@@ -190,7 +190,7 @@ outputs! {
     /// The separate areas of each layer.
     Islands, islands: Layered<IslandLayer>, Slice => [Walls, Shells, Infill, Support, SkirtBrim, Gcode];
     /// The outline of each region.
-    Outlines, outlines: Layered<RegionAreas>, Slice => [Walls, Shells, Infill, Support, Tools, Gcode];
+    Outlines, outlines: Layered<RegionAreas>, Slice => [Walls, Shells, Infill, Support, Tools, SkirtBrim, Gcode];
     /// Walls, with gap fill.
     Walls, walls: Layered<Toolpaths>, Walls => [Support, Tools, Gcode];
     /// The room that walls leave.
