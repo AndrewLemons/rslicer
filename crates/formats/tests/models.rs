@@ -680,9 +680,122 @@ fn models_of_the_reference_can_be_read() {
         assert!(looks.materials.iter().all(|m| m.image.is_some()), "{name}");
         assert_eq!(looks.uvs.len(), mesh(&scene).triangles().len());
     }
+    let filaments = [Color::rgb(255, 0, 0), Color::rgb(0, 0, 255)];
+    for name in [
+        "two_color_jpeg.glb",
+        "two_color_png.glb",
+        "two_color_sphere/test_two_color_sphere_textured.obj",
+        "two_color_sphere/test_two_color_sphere.obj",
+    ] {
+        let mut scene = open(&textures.join(name));
+        let palette = scene.palette(16, 0.2, Default::default()).unwrap();
+        let slots = palette.nearest(&filaments);
+        println!("{name}: {:?} {slots:?}", palette.colors);
+        assert!(slots.contains(&0) && slots.contains(&1));
+        palette.apply(&mut scene, &slots);
+        assert_eq!(scene.objects[0].parts[0].paint.color.states().collect::<Vec<_>>(), [1, 2]);
+    }
     let scene = open(&textures.join("two_color_sphere/test_two_color_sphere.obj"));
     let colors: Vec<_> = scene.surfaces[0].looks.materials.iter().map(|m| m.color).collect();
     assert_eq!(colors, [Color::rgb(191, 64, 64), Color::rgb(18, 54, 179)]);
+}
+
+/// The area of each state of the paint of the first part, in mm².
+fn painted(scene: &Scene) -> Vec<f64> {
+    let part = &scene.objects[0].parts[0];
+    let facets = part.paint.color.facets(part.mesh.mesh());
+    let mut areas = vec![0.0; 40];
+    for facet in 0..facets.len() as u32 {
+        let [a, b, c] = facets.corners(facet);
+        areas[facets.state(facet) as usize] += ((b - a).cross(c - a).length() / 2.0) as f64;
+    }
+    areas
+}
+
+#[test]
+fn images_become_paint_with_sharp_edges() {
+    // A square of 40 mm that is red up to a quarter and blue after that.
+    let folder = Folder::new("palette");
+    folder.write("a.png", png(&[[250, 10, 10], [10, 10, 250], [10, 10, 250], [12, 10, 250]]));
+    folder.write("a.mtl", "newmtl a\nmap_Kd a.png\n");
+    let square = "mtllib a.mtl\nv 0 0 0\nv 40 0 0\nv 40 40 0\nv 0 40 0\nvt 0 0\nvt 1 0\nvt 1 1\nvt 0 1\nusemtl a\nf 1/1 2/2 3/3 4/4\n";
+    let mut scene = open(&folder.write("a.obj", square));
+    let palette = scene.palette(16, 0.2, Default::default()).unwrap();
+    assert_eq!(palette.colors.len(), 2, "{:?}", palette.colors);
+    let filaments = ["#FFFFFF", "#0000FF", "#00FF00", "#FF0000"].map(|c| Color::parse(c).unwrap());
+    let slots = palette.nearest(&filaments);
+    let mut sorted = slots.clone();
+    sorted.sort_unstable();
+    assert_eq!(sorted, [1, 3]);
+    palette.apply(&mut scene, &slots);
+    let areas = painted(&scene);
+    assert!((areas[4] - 400.0).abs() < 10.0 && (areas[2] - 1200.0).abs() < 10.0, "{areas:?}");
+    assert!(scene.palette(1, 0.2, Default::default()).unwrap().colors.len() == 1);
+}
+
+#[test]
+fn colors_of_materials_and_vertices_become_filaments() {
+    let folder = Folder::new("filaments");
+    let library = (0..5).map(|i| format!("newmtl m{i}\nKd {} 0.{i} 0\n", i as f32 / 4.0)).collect::<String>();
+    folder.write("a.mtl", library);
+    let faces = "usemtl m0\nf 1 3 2\nusemtl m1\nf 1 2 4\nusemtl m2\nf 1 4 3\nusemtl m4\nf 2 3 4\n";
+    let mut scene = open(&folder.write("a.obj", format!("mtllib a.mtl\n{TETRAHEDRON}{faces}")));
+    let palette = scene.palette(32, 0.2, Default::default()).unwrap();
+    assert_eq!(palette.colors.len(), 4);
+    assert!(palette.colors.contains(&Color::rgb(64, 26, 0)), "{:?}", palette.colors);
+    palette.apply(&mut scene, &[2, 20, 4, 31]);
+    assert_eq!(scene.objects[0].parts[0].paint.color.states().collect::<Vec<_>>(), [3, 5, 21, 32]);
+
+    // One colour needs no paint.
+    let mut scene = open(&folder.write(
+        "b.obj",
+        format!("mtllib a.mtl\n{TETRAHEDRON}usemtl m2\nf 1 3 2\nf 1 2 4\nf 1 4 3\nf 2 3 4\n"),
+    ));
+    let palette = scene.palette(32, 0.2, Default::default()).unwrap();
+    palette.apply(&mut scene, &[6]);
+    let part = &scene.objects[0].parts[0];
+    assert!(part.paint.is_empty());
+    assert_eq!(part.filament(), Some(6));
+
+    // From red to blue, with the border in the middle.
+    let text = "v 0 0 0 1 0 0\nv 40 0 0 0 0 1\nv 40 40 0 0 0 1\nv 0 40 0 1 0 0\nf 1 2 3 4\n";
+    let mut scene = load(text.as_bytes(), Format::Obj).unwrap();
+    let palette = scene.palette(2, 0.2, Default::default()).unwrap();
+    palette.apply(&mut scene, &[0, 1]);
+    let areas = painted(&scene);
+    assert!(areas[1] > 500.0 && areas[2] > 500.0 && (areas[1] + areas[2] - 1600.0).abs() < 0.1, "{areas:?}");
+}
+
+#[test]
+fn deep_and_repeated_things_do_no_harm() {
+    let svg =
+        |body: &str| format!("<svg xmlns='http://www.w3.org/2000/svg' width='9mm' height='9mm'>{body}</svg>");
+    let deep = |count: usize| {
+        svg(&format!(
+            "{}<path d='M0 0H9V9Z'/>{}",
+            "<g transform='scale(1)'>".repeat(count),
+            "</g>".repeat(count)
+        ))
+    };
+    assert!(load(deep(100).as_bytes(), Format::Svg).is_ok());
+    for count in [2000, 10_000, 100_000] {
+        assert!(load(deep(count).as_bytes(), Format::Svg).is_err());
+    }
+    // Each group shows the one before ten times.
+    let mut groups = "<g id='g0'><path d='M0 0H9V9Z'/></g>".to_owned();
+    for level in 1..12 {
+        groups += &format!("<g id='g{level}'>{}</g>", format!("<use href='#g{}'/>", level - 1).repeat(10));
+    }
+    assert!(load(svg(&groups).as_bytes(), Format::Svg).is_err());
+    let dashes = svg("<path d='M0 0H9000' stroke='red' stroke-dasharray='0.00001'/>");
+    let _ = load(dashes.as_bytes(), Format::Svg);
+
+    for (json, part) in [("{\"a\":", "}"), ("[", "]")] {
+        let json = format!("{}1{}", json.repeat(100_000), part.repeat(100_000));
+        assert!(load(json.as_bytes(), Format::Gltf).is_err());
+    }
+    let nested = format!("<amf>{}{}</amf>", "<x>".repeat(100_000), "</x>".repeat(100_000));
+    assert!(load(nested.as_bytes(), Format::Amf).is_err());
 }
 
 /// Changes files at random. `FUZZ=100000 cargo nextest run -p rslicer-formats mangled` tries more.

@@ -17,7 +17,7 @@ use crate::error::{FormatError, Result};
 #[derive(Clone, Debug, Default)]
 pub struct Scene {
     pub objects: Vec<Object>,
-    /// The looks of parts that have colours.
+    /// The looks of parts that have colours. [`Scene::palette`] turns them into filaments.
     pub surfaces: Vec<Surface>,
 }
 
