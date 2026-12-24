@@ -162,3 +162,22 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
   - Without sparse layers, the brim is below the first layer with a change, on all printers.
   - The size shown before slicing comes from the same planner as the tower, so it is exact if all filaments print on one
     layer in the order of the list. Usually it is larger than the tower turns out.
+- **Support** reads only what slicing made, so no setting of walls or infill computes it anew, unless it reads that setting.
+  Where the reference reads infill and bridges, ours finds them again from the outlines. Infill held at one end is not a bridge.
+- **Overhangs** are looked for in the same way whatever the size of the model. The reference stops looking for sharp tails and
+  small overhangs when that takes long.
+- **Organic support** has branches in other places, so its cases miss the target for coverage. They have to hold at
+  least the same overhangs, stand on something, and stay clear of the object
+  (`cargo run --profile fast -p rslicer-support --example support-parity quality`):
+  - Tips below interface are as far apart as they are wide. Branches merge in a fixed order, the farthest first, so the
+    result is always the same.
+  - Branches may climb past layers where they cannot be placed, and take steps of limited size next to walls.
+  - Interface at the foot of all branches starts with their lowest layer. The reference leaves out one more layer below some.
+- **Slim, strong and hybrid trees** hold every overhang of a cluster. The reference loses the second one on a layer. Trees of
+  the hollow pattern hold up holes without moving anything sideways. Lightning branches are spaced by the width of
+  support lines rather than that of the first region's infill.
+- **Lines of support** that nothing carries lie on parts of the outline that a simpler rule picks, which gives up to 5% more
+  plastic on layers of small columns. Lines above contacts are thinned also where the contacts were merged into the base.
+- **Brims** of auto width look at the bodies that stand apart, and at the worst material of an object. Brims keep off support by its
+  outline. They combine when they touch, whatever the skirts are, but not when objects print one after the other. A painted
+  ear belongs to the nearest island. Brims stay on the part of the bed that their nozzle can reach.
