@@ -161,7 +161,7 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
   a prime tower takes room only on plates that need one. Priority and filament groups work as they do there.
 - **Room between objects printed one after another** is measured from what stands of the earlier object, with its support, to
   everything that the later one prints: brim, raft, support and skirt. The reference looks at the objects and skirts only, so its toolhead
-  hits a finished object while it prints a brim next to it. The settings tell about most brims and rafts before slicing;
+  hits a finished object while it prints a brim or raft next to it, also on plates that it has arranged itself. The settings tell about most brims and rafts before slicing;
   the rest (automatic brims, support) is checked again once they are known. The error names both objects and the
   missing distance. Arranging leaves this room, and the command line arranges again with more of it if slicing finds
   that it was not enough. Positions that are given are never changed.

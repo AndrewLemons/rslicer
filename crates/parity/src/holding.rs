@@ -299,7 +299,7 @@ mod tests {
         let status = |style, support, moved: f64| {
             let reference = settings(shelf(0, [11.0, 30.0], 1.0), style);
             let mut candidate = settings(shelf(0, support, 1.0), style);
-            let object = candidate.features.iter().position(|f| is_object(f)).unwrap();
+            let object = candidate.features.iter().position(|f| f == "Internal solid infill").unwrap();
             let lines = candidate.layers.iter_mut().flat_map(|l| &mut l.extrusions);
             for e in lines.filter(|e| usize::from(e.feature) == object) {
                 (e.from.x, e.to.x) = (e.from.x + moved, e.to.x + moved);
@@ -307,7 +307,7 @@ mod tests {
             let report = crate::score::compare(&reference, &candidate);
             ["Coverage", "Coverage by feature"].map(|name| report.row(name).unwrap().status)
         };
-        let shifted = [11.3, 32.0];
+        let shifted = [16.0, 35.0];
         assert_eq!(status("organic", shifted, 0.0), [Status::Pass; 2]);
         assert_eq!(status("tree_slim", shifted, 0.0), [Status::Fail; 2]);
         assert_eq!(status("organic", [11.0, 30.0], 2.0), [Status::Fail; 2]);

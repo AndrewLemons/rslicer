@@ -637,7 +637,9 @@ impl Printer {
         }
         self.check_collision(n, code, &way);
         self.check_clearance(n, code, &way);
-        if !extrudes {
+        // The nozzle wipes on what it has just printed.
+        let is_wipe = e < -1e-9;
+        if !extrudes && !is_wipe {
             self.look_below(n, code, &way);
         }
         if extrudes {
@@ -979,9 +981,12 @@ mod tests {
     /// With lifts off, the way to the next object used to lead over the finished one at exactly its height.
     #[test]
     fn finds_nozzles_that_slide_over_finished_objects() {
-        for (lift, expected) in
-            [("G1 Z10.4\n", &[][..]), ("", &[Kind::Grazing]), ("G1 Z10.2\n", &[Kind::Grazing])]
-        {
+        for (lift, expected) in [
+            ("G1 Z10.4\n", &[][..]),
+            ("G1 X60 Y58 E-.2\nG1 Z10.4\n", &[]),
+            ("", &[Kind::Grazing]),
+            ("G1 Z10.2\n", &[Kind::Grazing]),
+        ] {
             let text =
                 towers(CHANGE, BACK).replacen("G1 Z10.4\n", &format!("{lift}G1 X55 Y70\nG1 X55 Y30\n"), 1);
             assert_eq!(kinds(&text), expected, "{lift}");
