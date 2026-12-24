@@ -1,6 +1,7 @@
-use rslicer_primitives::{Coord, Point, Rect, Vector};
+use rslicer_primitives::{Point, Rect};
 
 use crate::boolean::{FillRule, clamped};
+use crate::grid::{Edge, Grid, Seen};
 
 /// Cuts lines by a region.
 ///
@@ -12,7 +13,6 @@ use crate::boolean::{FillRule, clamped};
 /// rounded to the grid.
 pub struct PathClipper {
     fill: FillRule,
-    edges: Vec<Edge>,
     grid: Grid,
     scratch: Scratch,
 }
@@ -59,18 +59,9 @@ pub struct Cut {
     pub ring: Option<u32>,
 }
 
-#[derive(Clone, Copy)]
-struct Edge {
-    a: Point,
-    b: Point,
-    ring: u32,
-}
-
 #[derive(Default)]
 struct Scratch {
-    /// Last query that saw each edge, so an edge in several cells is tested once.
-    seen: Vec<u32>,
-    query: u32,
+    seen: Seen,
     events: Vec<Event>,
 }
 
@@ -88,18 +79,6 @@ struct Event {
 struct Sides {
     left: i32,
     right: i32,
-}
-
-/// Buckets of edges on a uniform grid over the region's bounds, with about one cell per edge.
-struct Grid {
-    bounds: Rect,
-    /// Cells are squares with a side of 2^shift units.
-    shift: u32,
-    columns: usize,
-    rows: usize,
-    /// `items[starts[c]..starts[c + 1]]` are the edges near cell `c`.
-    starts: Vec<u32>,
-    items: Vec<u32>,
 }
 
 impl Pieces {
@@ -172,21 +151,20 @@ impl Pieces {
 impl PathClipper {
     /// Prepares a region for clipping. Rings may overlap and self-intersect; `fill` decides what is inside.
     pub fn new<'a>(fill: FillRule, rings: impl IntoIterator<Item = &'a [Point]>) -> Self {
-        let mut edges = Vec::new();
+        let mut grid = Grid::default();
         for (i, ring) in rings.into_iter().enumerate() {
             let Some(&last) = ring.last() else { continue };
             let mut a = clamped(last);
             for &b in ring {
                 let b = clamped(b);
                 if a != b {
-                    edges.push(Edge { a, b, ring: i as u32 });
+                    grid.edges.push(Edge { a, b, ring: i as u32 });
                 }
                 a = b;
             }
         }
-        let grid = Grid::new(&edges);
-        let scratch = Scratch { seen: vec![0; edges.len()], ..Scratch::default() };
-        Self { fill, edges, grid, scratch }
+        grid.build();
+        Self { fill, grid, scratch: Scratch::default() }
     }
 
     /// Clips open lines and replaces the contents of `out` with the pieces.
@@ -233,11 +211,12 @@ impl PathClipper {
             }
             let mut sides = match winding {
                 Some(w) => Sides { left: w, right: w },
-                None => {
-                    Sides { left: self.winding_beside(a, b - a, 1), right: self.winding_beside(a, b - a, -1) }
-                }
+                None => Sides {
+                    left: self.grid.winding_beside(&mut self.scratch.seen, a, b - a, 1),
+                    right: self.grid.winding_beside(&mut self.scratch.seen, a, b - a, -1),
+                },
             };
-            let touched_at_b = self.scratch.find_crossings(&self.grid, &self.edges, a, b);
+            let touched_at_b = self.scratch.find_crossings(&self.grid, a, b);
 
             let cut = |t: f64, ring: Option<u32>| Cut { segment: segment as u32, t, ring };
             let mut from = (a, cut(0.0, None));
@@ -256,7 +235,7 @@ impl PathClipper {
                             is_open = true;
                             let mut start = from.1;
                             if start.t == 0.0 {
-                                start.ring = touched.unwrap_or_else(|| ring_at(&self.grid, &self.edges, a));
+                                start.ring = touched.unwrap_or_else(|| ring_at(&self.grid, a));
                             }
                             out.begin(path, from.0, start);
                         }
@@ -295,48 +274,6 @@ impl PathClipper {
             }
         }
     }
-
-    /// Winding number next to `p`: a step in direction `d`, then an infinitely smaller one to its left (`side` = 1) or
-    /// right (-1). Exact, by casting a ray towards +x from that symbolic point.
-    fn winding_beside(&mut self, p: Point, d: Vector, side: i64) -> i32 {
-        let grid = &self.grid;
-        if self.edges.is_empty()
-            || p.y < grid.bounds.min.y
-            || p.y > grid.bounds.max.y
-            || p.x > grid.bounds.max.x
-        {
-            return 0;
-        }
-        let n = d.perp() * side;
-        let rises = if d.y != 0 { d.y > 0 } else { n.y > 0 };
-        let above = |c: Coord| c > p.y || (c == p.y && !rises);
-        let row = grid.row(p.y);
-        let mut winding = 0;
-        let query = self.scratch.next_query();
-        for column in grid.column(p.x)..grid.columns {
-            for &i in grid.cell(row * grid.columns + column) {
-                let e = self.edges[i as usize];
-                if above(e.a.y) == above(e.b.y)
-                    || std::mem::replace(&mut self.scratch.seen[i as usize], query) == query
-                {
-                    continue;
-                }
-                let along = e.b - e.a;
-                let mut turn = along.cross(p - e.a);
-                if turn == 0 {
-                    turn = along.cross(d);
-                }
-                if turn == 0 {
-                    turn = along.cross(n);
-                }
-                let upward = above(e.b.y);
-                if upward == (turn > 0) {
-                    winding += if upward { 1 } else { -1 };
-                }
-            }
-        }
-        winding
-    }
 }
 
 /// Whether only repeats of the first point come before segment `start`.
@@ -348,41 +285,35 @@ fn on_edge(e: &Edge, p: Point) -> bool {
     Rect::new(e.a, e.b).contains(p) && (e.b - e.a).cross(p - e.a) == 0
 }
 
-fn ring_at(grid: &Grid, edges: &[Edge], p: Point) -> Option<u32> {
+fn ring_at(grid: &Grid, p: Point) -> Option<u32> {
     if !grid.bounds.contains(p) {
         return None;
     }
-    let cell = grid.row(p.y) * grid.columns + grid.column(p.x);
-    grid.cell(cell).iter().map(|&i| &edges[i as usize]).find(|e| on_edge(e, p)).map(|e| e.ring)
+    grid.cell(grid.cell_at(p))
+        .iter()
+        .map(|&i| &grid.edges[i as usize])
+        .find(|e| on_edge(e, p))
+        .map(|e| e.ring)
 }
 
 impl Scratch {
-    fn next_query(&mut self) -> u32 {
-        if self.query == u32::MAX {
-            self.seen.fill(0);
-            self.query = 0;
-        }
-        self.query += 1;
-        self.query
-    }
-
     /// Collects the edges that cross the open segment `ab`, sorted along it. Returns a ring that passes through `b`.
     ///
     /// Crossings are counted for two copies of the segment shifted infinitely little to its left and right. An edge that
     /// ends on the segment then crosses one copy or neither, and an edge along the segment crosses none, so touching and
     /// overlapping need no special cases.
-    fn find_crossings(&mut self, grid: &Grid, edges: &[Edge], a: Point, b: Point) -> Option<u32> {
+    fn find_crossings(&mut self, grid: &Grid, a: Point, b: Point) -> Option<u32> {
         self.events.clear();
-        let query = self.next_query();
+        self.seen.begin(grid.edges.len());
         let d = b - a;
         let bounds = Rect::new(a, b);
         let mut touched_at_b = None;
         grid.visit(a, b, |cell| {
             for &i in grid.cell(cell) {
-                if std::mem::replace(&mut self.seen[i as usize], query) == query {
+                if !self.seen.is_new(i) {
                     continue;
                 }
-                let e = &edges[i as usize];
+                let e = &grid.edges[i as usize];
                 if !bounds.intersects(Rect::new(e.a, e.b)) {
                     continue;
                 }
@@ -411,91 +342,5 @@ impl Scratch {
         });
         self.events.sort_unstable_by(|x, y| x.t.total_cmp(&y.t).then(x.ring.cmp(&y.ring)));
         touched_at_b
-    }
-}
-
-impl Grid {
-    fn new(edges: &[Edge]) -> Self {
-        let bounds: Rect = edges.iter().flat_map(|e| [e.a, e.b]).collect();
-        let size = bounds.size();
-        let mut shift = 0;
-        let cells = |shift: u32| ((size.x >> shift) + 1) as u128 * ((size.y >> shift) + 1) as u128;
-        while cells(shift) > edges.len().max(1) as u128 {
-            shift += 1;
-        }
-        let (columns, rows) = (((size.x >> shift) + 1) as usize, ((size.y >> shift) + 1) as usize);
-        let mut grid =
-            Self { bounds, shift, columns, rows, starts: vec![0; columns * rows + 1], items: Vec::new() };
-
-        // Counting sort: count per cell, turn counts into ends, then fill each cell backwards.
-        let mut starts = std::mem::take(&mut grid.starts);
-        for e in edges {
-            grid.visit(e.a, e.b, |c| starts[c] += 1);
-        }
-        let mut total = 0u32;
-        for s in &mut starts {
-            total = total.checked_add(*s).expect("region too large to index");
-            *s = total;
-        }
-        let mut items = vec![0; total as usize];
-        for (i, e) in edges.iter().enumerate().rev() {
-            grid.visit(e.a, e.b, |c| {
-                starts[c] -= 1;
-                items[starts[c] as usize] = i as u32;
-            });
-        }
-        grid.starts = starts;
-        grid.items = items;
-        grid
-    }
-
-    #[inline]
-    fn cell(&self, c: usize) -> &[u32] {
-        &self.items[self.starts[c] as usize..self.starts[c + 1] as usize]
-    }
-
-    #[inline]
-    fn column(&self, x: Coord) -> usize {
-        ((x as i64 - self.bounds.min.x as i64).max(0) >> self.shift).min(self.columns as i64 - 1) as usize
-    }
-
-    #[inline]
-    fn row(&self, y: Coord) -> usize {
-        ((y as i64 - self.bounds.min.y as i64).max(0) >> self.shift).min(self.rows as i64 - 1) as usize
-    }
-
-    /// Calls `f` once for every cell the segment passes through or comes within a unit of.
-    fn visit(&self, a: Point, b: Point, mut f: impl FnMut(usize)) {
-        let (a, b) = if a.y <= b.y { (a, b) } else { (b, a) };
-        let bounds = self.bounds;
-        if b.y < bounds.min.y
-            || a.y > bounds.max.y
-            || a.x.max(b.x) < bounds.min.x
-            || a.x.min(b.x) > bounds.max.x
-        {
-            return;
-        }
-        let (low, high) = (a.x.min(b.x), a.x.max(b.x));
-        let (first, last) = (self.row(a.y), self.row(b.y));
-        if first == last {
-            let base = first * self.columns;
-            (self.column(low)..=self.column(high)).for_each(|c| f(base + c));
-            return;
-        }
-        let slope = (b.x as f64 - a.x as f64) / (b.y as f64 - a.y as f64);
-        let x_at = |y: i64| a.x as f64 + (y - a.y as i64) as f64 * slope;
-        for row in first..=last {
-            let bottom = bounds.min.y as i64 + ((row as i64) << self.shift);
-            let x0 = x_at(bottom.max(a.y as i64));
-            let x1 = x_at((bottom + (1 << self.shift)).min(b.y as i64));
-            // The casts saturate, and a unit of slack covers the rounding.
-            let from = ((x0.min(x1) - 1.0).floor() as Coord).max(low);
-            let to = ((x0.max(x1) + 1.0).ceil() as Coord).min(high);
-            if to < bounds.min.x || from > bounds.max.x {
-                continue;
-            }
-            let base = row * self.columns;
-            (self.column(from)..=self.column(to)).for_each(|c| f(base + c));
-        }
     }
 }

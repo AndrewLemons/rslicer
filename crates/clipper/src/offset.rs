@@ -1,11 +1,10 @@
 use std::f64::consts::PI;
 
-use i_overlay::core::overlay::ShapeType;
-use i_overlay::core::overlay_rule::OverlayRule;
 use rslicer_primitives::glam::DVec2;
-use rslicer_primitives::{MAX_COORD, Point};
+use rslicer_primitives::{MAX_COORD, Point, Rect};
 
-use crate::boolean::{Clipper, FillRule, Output, add_ring, clamped};
+use crate::boolean::{Clipper, FillRule, Output, clamped};
+use crate::outline::push_tidy;
 
 /// How offset edges are joined around a convex corner. Lengths are in units.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -54,7 +53,13 @@ pub(crate) struct Scratch {
 #[derive(Clone, Copy)]
 struct Arc {
     steps_per_radian: f64,
+    /// Turns with a greater cosine get a single vertex, where the edges cross.
+    min_miter_cos: f64,
 }
+
+/// How far such a vertex may stick out, as a fraction of the tolerance. Chords err to the inside by up to the whole
+/// tolerance, but corners of nearly smooth outlines would all err to the outside.
+const MITER_SHARE: f64 = 0.125;
 
 impl Arc {
     fn new(radius: f64, tolerance: f64) -> Self {
@@ -64,17 +69,18 @@ impl Arc {
             radius * DEFAULT_TOLERANCE
         };
         let steps = (PI / (1.0 - (tolerance / radius).min(1.0)).acos()).min(radius * PI);
-        Self { steps_per_radian: steps / (2.0 * PI) }
+        let reach = 1.0 + MITER_SHARE * (tolerance / radius).min(1.0);
+        Self { steps_per_radian: steps / (2.0 * PI), min_miter_cos: 2.0 / (reach * reach) - 1.0 }
     }
 
     /// Appends points from `center + from` turning by `angle`, without the last one.
     fn append(self, center: DVec2, mut from: DVec2, angle: f64, out: &mut Vec<Point>) {
         let steps = (self.steps_per_radian * angle.abs()).round().max(1.0);
         let step = DVec2::from_angle(angle / steps);
-        out.push(Point::from_f64(center + from));
+        out.push(clamped(Point::from_f64(center + from)));
         for _ in 1..steps as usize {
             from = step.rotate(from);
-            out.push(Point::from_f64(center + from));
+            out.push(clamped(Point::from_f64(center + from)));
         }
     }
 }
@@ -102,7 +108,7 @@ impl<'a> Outline<'a> {
     }
 
     fn push(&mut self, p: DVec2) {
-        self.out.push(Point::from_f64(p));
+        self.out.push(clamped(Point::from_f64(p)));
     }
 
     fn miter(&mut self, corner: DVec2, n0: DVec2, n1: DVec2, cos: f64) {
@@ -133,13 +139,11 @@ impl<'a> Outline<'a> {
             return;
         }
         if let Some(arc) = self.arc {
-            // At a spike the sign of the sine is noise; convex corners always turn the way the offset goes.
-            let angle = sin.atan2(cos).abs().copysign(d);
-            // Within one step the miter is as close to the arc as a chord would be. Tiny radii have steps so coarse that
-            // the miter of a spike must be ruled out separately.
-            if cos > 0.0 && angle.abs() * arc.steps_per_radian < 1.0 {
+            if cos > arc.min_miter_cos {
                 self.miter(corner, n0, n1, cos);
             } else {
+                // At a spike the sign of the sine is noise; convex corners always turn the way the offset goes.
+                let angle = sin.atan2(cos).abs().copysign(d);
                 arc.append(corner, n0 * d, angle, self.out);
                 self.push(corner + n1 * d);
             }
@@ -212,15 +216,15 @@ impl Clipper {
             let mut outline = Outline::new(distance, join, ring);
             for ring in rings {
                 distinct(ring, true, source);
-                if source.len() < 3 {
+                if source.len() < 3 || vanishes(source, distance) {
                     continue;
                 }
                 outline.out.clear();
                 offset_ring(&mut outline, source, normals);
-                add_ring(&mut self.overlay, &mut self.added, outline.out, ShapeType::Subject);
+                push_tidy(outline.out, &mut self.outlines.raw);
             }
         }
-        self.finish(OverlayRule::Subject, FillRule::Positive, out);
+        self.finish_outlines(out);
     }
 
     /// Covers everything within `radius` of the given lines, and replaces the contents of `out` with the result.
@@ -243,18 +247,28 @@ impl Clipper {
                     (1, _) => dot(&mut outline, source[0], cap),
                     (3.., Cap::Closed) => {
                         offset_ring(&mut outline, source, normals);
-                        add_ring(&mut self.overlay, &mut self.added, outline.out, ShapeType::Subject);
+                        push_tidy(outline.out, &mut self.outlines.raw);
                         outline.out.clear();
                         source.reverse();
                         offset_ring(&mut outline, source, normals);
                     }
                     _ => offset_line(&mut outline, source, cap, normals),
                 }
-                add_ring(&mut self.overlay, &mut self.added, outline.out, ShapeType::Subject);
+                push_tidy(outline.out, &mut self.outlines.raw);
             }
         }
-        self.finish(OverlayRule::Subject, FillRule::Positive, out);
+        self.finish_outlines(out);
     }
+}
+
+/// Whether a ring is so narrow that its offset leaves nothing. Its outline would only fold over itself.
+fn vanishes(ring: &[Point], distance: f64) -> bool {
+    let size = Rect::from_points(ring.iter().copied()).size();
+    if size.x.min(size.y) as f64 >= 2.0 * distance.abs() - 2.0 {
+        return false;
+    }
+    let area: f64 = ring.windows(2).map(|w| (w[0] - ring[0]).cross(w[1] - ring[0]) as f64).sum();
+    area * distance < 0.0
 }
 
 fn normal(a: Point, b: Point) -> DVec2 {

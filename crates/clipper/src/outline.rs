@@ -1,0 +1,345 @@
+//! Union of raw offset outlines.
+//!
+//! The outline of an offset layer crosses itself in few places, if any. Here the crossings are found on a grid, the
+//! winding numbers follow from walking along the rings, and the boundary is traced from crossing to crossing. That takes
+//! a fraction of the time of a general arrangement. In return it handles only crossings in general position: where an
+//! edge touches a vertex or another edge runs along it, or where rounding a crossing to the grid would make the result
+//! cross itself, it gives up and leaves the input to `i_overlay`.
+
+use rslicer_primitives::{Point, Rect, cross3};
+
+use crate::grid::{Edge, Grid, Seen};
+use crate::rings::{Regions, Rings};
+
+#[derive(Default)]
+pub(crate) struct OutlineUnion {
+    /// The input. Rings must have been through [`push_tidy`].
+    pub raw: Rings,
+    grid: Grid,
+    seen: Seen,
+    boxes: Vec<Rect>,
+    /// In the order they are found, perhaps several times.
+    unsorted: Vec<Pass>,
+    /// In the order along the rings.
+    passes: Vec<Pass>,
+    /// `passes[starts[e]..starts[e + 1]]` are on edge `e`.
+    starts: Vec<u32>,
+    result: Rings,
+    ring: Vec<Point>,
+}
+
+/// One of the two edges at a crossing.
+#[derive(Clone, Copy, Default)]
+struct Pass {
+    edge: u32,
+    other: u32,
+    /// Where on `edge`, from 0 to 1.
+    t: f64,
+    /// Winding number to the right of the edge after the crossing. To the left it is one more.
+    right: i32,
+    /// By how much the crossing changes the winding numbers beside the edge, 1 or -1.
+    change: i8,
+    traced: bool,
+}
+
+/// Positions on an edge closer than this may be in the wrong order.
+const SAME_POSITION: f64 = 1e-13;
+
+/// Appends a ring without repeated points, points on straight edges and spikes without width. None of these affect
+/// winding numbers.
+pub(crate) fn push_tidy(ring: &mut [Point], out: &mut Rings) {
+    let mut len = 0;
+    for i in 0..ring.len() {
+        let p = ring[i];
+        while len > 0 && (ring[len - 1] == p || (len > 1 && cross3(ring[len - 2], ring[len - 1], p) == 0)) {
+            len -= 1;
+        }
+        ring[len] = p;
+        len += 1;
+    }
+    let mut start = 0;
+    while len - start > 2 {
+        let (first, last) = (ring[start], ring[len - 1]);
+        if first == last || cross3(ring[len - 2], last, first) == 0 {
+            len -= 1;
+        } else if cross3(last, first, ring[start + 1]) == 0 {
+            start += 1;
+        } else {
+            out.push(ring[start..len].iter().copied());
+            return;
+        }
+    }
+}
+
+impl OutlineUnion {
+    /// Finds what `raw` covers with a positive winding number. `None` if that takes a general arrangement.
+    pub fn positive(&mut self) -> Option<&Rings> {
+        self.result.clear();
+        if self.raw.is_empty() {
+            return Some(&self.result);
+        }
+        self.index(false);
+        if !self.find_crossings(false) {
+            return None;
+        }
+        if !self.order_passes() || !self.trace() {
+            return None;
+        }
+        if !self.passes.is_empty() {
+            self.index(true);
+            if !self.find_crossings(true) || !self.unsorted.is_empty() {
+                return None;
+            }
+        }
+        Some(&self.result)
+    }
+
+    fn index(&mut self, result: bool) {
+        let rings = if result { &self.result } else { &self.raw };
+        let edges = &mut self.grid.edges;
+        edges.clear();
+        self.boxes.clear();
+        for (i, ring) in rings.iter().enumerate() {
+            let next = ring[1..].iter().chain(&ring[..1]);
+            edges.extend(ring.iter().zip(next).map(|(&a, &b)| Edge { a, b, ring: i as u32 }));
+        }
+        self.boxes.extend(edges.iter().map(|e| Rect::new(e.a, e.b)));
+        self.grid.build();
+    }
+
+    /// Fills `unsorted`, or returns false if edges touch in any other way.
+    fn find_crossings(&mut self, result: bool) -> bool {
+        let ends = if result { self.result.ends() } else { self.raw.ends() };
+        let (grid, boxes) = (&self.grid, &self.boxes);
+        self.unsorted.clear();
+        for cell in 0..grid.cell_count() {
+            let items = grid.cell(cell);
+            for (k, &i) in items.iter().enumerate() {
+                let bounds = boxes[i as usize];
+                for &j in &items[k + 1..] {
+                    if !bounds.intersects(boxes[j as usize]) {
+                        continue;
+                    }
+                    let (e, f) = (grid.edges[i as usize], grid.edges[j as usize]);
+                    if e.ring == f.ring {
+                        // Neighbours share a point and nothing else, see `push_tidy`. Indices ascend within a cell.
+                        let start = if e.ring == 0 { 0 } else { ends[e.ring as usize - 1] };
+                        if j == i + 1 || (i == start && j + 1 == ends[e.ring as usize]) {
+                            continue;
+                        }
+                    }
+                    let (de, df, between) = (e.b - e.a, f.b - f.a, f.a - e.a);
+                    let (a, b) = (de.cross(between), de.cross(f.b - e.a));
+                    if (a > 0 && b > 0) || (a < 0 && b < 0) {
+                        continue;
+                    }
+                    // The same for the ends of `e` beside `f`.
+                    let (c, d) = (between.cross(df), (f.a - e.b).cross(df));
+                    if (c > 0 && d > 0) || (c < 0 && d < 0) {
+                        continue;
+                    }
+                    if a == 0 || b == 0 || c == 0 || d == 0 {
+                        return false;
+                    }
+                    let den = de.cross(df) as f64;
+                    // An edge heading to the left of the other gets one more winding number on both sides.
+                    let change = if den > 0.0 { 1 } else { -1 };
+                    let pass =
+                        Pass { edge: i, other: j, t: c as f64 / den, change: -change, ..Pass::default() };
+                    self.unsorted.push(pass);
+                    self.unsorted.push(Pass { edge: j, other: i, t: -a as f64 / den, change, ..pass });
+                }
+            }
+        }
+        true
+    }
+
+    /// Lines up the crossings along the rings.
+    fn order_passes(&mut self) -> bool {
+        let Self { unsorted, passes, starts, grid, .. } = self;
+        passes.clear();
+        starts.clear();
+        starts.resize(grid.edges.len() + 1, 0);
+        if unsorted.is_empty() {
+            return true;
+        }
+        // Counting sort by edge, as in `Grid::build`.
+        unsorted.iter().for_each(|p| starts[p.edge as usize] += 1);
+        let mut total = 0;
+        for s in starts.iter_mut() {
+            total += *s;
+            *s = total;
+        }
+        passes.resize(unsorted.len(), Pass::default());
+        for pass in unsorted.iter() {
+            let at = &mut starts[pass.edge as usize];
+            *at -= 1;
+            passes[*at as usize] = *pass;
+        }
+        // Then along each edge. Edges that meet in several cells are listed several times.
+        let mut kept = 0;
+        let mut begin = 0;
+        for edge in 0..grid.edges.len() {
+            let end = starts[edge + 1] as usize;
+            passes[begin..end].sort_unstable_by(|x, y| x.t.total_cmp(&y.t).then(x.other.cmp(&y.other)));
+            starts[edge] = kept as u32;
+            for i in begin..end {
+                let pass = passes[i];
+                if kept > starts[edge] as usize {
+                    let previous = &passes[kept - 1];
+                    if previous.other == pass.other {
+                        continue;
+                    }
+                    if pass.t - previous.t < SAME_POSITION {
+                        return false;
+                    }
+                }
+                passes[kept] = pass;
+                kept += 1;
+            }
+            begin = end;
+        }
+        starts[grid.edges.len()] = kept as u32;
+        passes.truncate(kept);
+        true
+    }
+
+    /// Follows the boundary: edges with nothing to their right and a winding number of 1 to their left. At a crossing it
+    /// always changes over to the other edge.
+    fn trace(&mut self) -> bool {
+        let Self { raw, grid, seen, passes, starts, result, .. } = self;
+        let mut first_edge = 0;
+        for (i, ring) in raw.iter().enumerate() {
+            let edges = first_edge..raw.ends()[i] as usize;
+            first_edge = edges.end;
+            let on_ring = &mut passes[starts[edges.start] as usize..starts[edges.end] as usize];
+            let is_whole = on_ring.is_empty();
+            let start = grid.winding_beside(seen, ring[0], ring[1] - ring[0], -1);
+            let mut right = start;
+            for pass in on_ring {
+                right += pass.change as i32;
+                pass.right = right;
+            }
+            debug_assert_eq!(right, start);
+            if is_whole && start == 0 {
+                result.push(ring.iter().copied());
+            }
+        }
+        for i in 0..self.passes.len() {
+            if self.passes[i].right != 0 || self.passes[i].traced {
+                continue;
+            }
+            self.ring.clear();
+            let mut at = i;
+            while !self.passes[at].traced {
+                at = self.follow(at);
+            }
+            if at != i {
+                return false;
+            }
+            // Rounding can turn slivers inside out.
+            if width(&self.ring) > 1.0 {
+                push_tidy(&mut self.ring, &mut self.result);
+            }
+        }
+        true
+    }
+
+    /// Copies the points from a pass to the next one on the same ring. Returns the other pass there.
+    fn follow(&mut self, at: usize) -> usize {
+        let pass = &mut self.passes[at];
+        pass.traced = true;
+        let Pass { edge, t, .. } = *pass;
+        let Edge { a, b, ring } = self.grid.edges[edge as usize];
+        self.ring.push(a.lerp(b, t));
+
+        let end = self.raw.ends()[ring as usize];
+        let start = if ring == 0 { 0 } else { self.raw.ends()[ring as usize - 1] };
+        let mut next = at + 1;
+        if next == self.starts[end as usize] as usize {
+            next = self.starts[start as usize] as usize;
+        }
+        let last = self.passes[next].edge;
+        let points = self.raw.points();
+        if next <= at || last != edge {
+            if last > edge {
+                self.ring.extend_from_slice(&points[edge as usize + 1..=last as usize]);
+            } else {
+                self.ring.extend_from_slice(&points[edge as usize + 1..end as usize]);
+                self.ring.extend_from_slice(&points[start as usize..=last as usize]);
+            }
+        }
+        let Pass { edge, other, .. } = self.passes[next];
+        let first = self.starts[other as usize] as usize;
+        let on_other = &self.passes[first..self.starts[other as usize + 1] as usize];
+        first + on_other.iter().position(|p| p.other == edge).expect("crossings are listed on both edges")
+    }
+}
+
+/// Twice the signed area, relative to the first point to keep the numbers small.
+fn double_area(ring: &[Point]) -> f64 {
+    ring.windows(2).map(|w| (w[0] - ring[0]).cross(w[1] - ring[0]) as f64).sum()
+}
+
+/// About the average width of a narrow ring.
+fn width(ring: &[Point]) -> f64 {
+    let length: f64 = ring.windows(2).map(|w| (w[1] - w[0]).length()).sum();
+    double_area(ring).abs() / length.max(1.0)
+}
+
+/// Whether a ring that does not touch `p` goes around it.
+fn contains(ring: &[Point], p: Point) -> bool {
+    let mut inside = false;
+    let mut a = ring[ring.len() - 1];
+    for &b in ring {
+        if (a.y > p.y) != (b.y > p.y) && (cross3(a, b, p) > 0) == (b.y > a.y) {
+            inside = !inside;
+        }
+        a = b;
+    }
+    inside
+}
+
+/// Matches holes to outer rings. The rings must not touch. Returns false if a hole is not inside any ring.
+pub(crate) fn nest(rings: &Rings, out: &mut Regions) -> bool {
+    out.clear();
+    let areas: Vec<f64> = rings.iter().map(double_area).collect();
+    let holes = areas.iter().filter(|a| **a < 0.0).count();
+    if holes == 0 || holes + 1 == rings.len() {
+        // The usual cases: nothing to match, or a single outer ring.
+        let outers = (0..rings.len()).filter(|&i| areas[i] > 0.0);
+        for i in outers {
+            out.push_ring(rings.ring(i).iter().copied());
+            if holes > 0 {
+                (0..rings.len())
+                    .filter(|&i| areas[i] < 0.0)
+                    .for_each(|i| out.push_ring(rings.ring(i).iter().copied()));
+            }
+            out.finish_region();
+        }
+        return true;
+    }
+    let mut outers: Vec<(usize, Rect)> = (0..rings.len())
+        .filter(|&i| areas[i] > 0.0)
+        .map(|i| (i, Rect::from_points(rings.ring(i).iter().copied())))
+        .collect();
+    // The smallest ring around a hole is its outer ring.
+    outers.sort_by(|x, y| areas[x.0].total_cmp(&areas[y.0]));
+    let mut owned: Vec<(usize, usize)> = Vec::with_capacity(holes);
+    for hole in (0..rings.len()).filter(|&i| areas[i] < 0.0) {
+        let p = rings.ring(hole)[0];
+        let around = |&&(i, bounds): &&(usize, Rect)| bounds.contains(p) && contains(rings.ring(i), p);
+        let Some(&(outer, _)) = outers.iter().find(around) else { return false };
+        owned.push((outer, hole));
+    }
+    owned.sort_unstable();
+    let mut owned = owned.into_iter().peekable();
+    for i in (0..rings.len()).filter(|&i| areas[i] > 0.0) {
+        out.push_ring(rings.ring(i).iter().copied());
+        while let Some((_, hole)) = owned.next_if(|o| o.0 == i) {
+            out.push_ring(rings.ring(hole).iter().copied());
+        }
+        out.finish_region();
+    }
+    true
+}

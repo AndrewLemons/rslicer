@@ -54,8 +54,24 @@ impl Rng {
             .collect()
     }
 
+    /// A finely divided wavy blob, like a slice of a curved model.
+    pub fn blob(&mut self, size: i32) -> Vec<Point> {
+        let n = 20 + self.below(180);
+        let (waves, depth, phase) = (1 + self.below(12), 0.4 * self.unit(), self.unit() * 6.0);
+        let center = 0.5 * size as f64 + (self.unit() - 0.5) * 0.4 * size as f64;
+        let radius = 0.3 * size as f64 * self.unit();
+        let point = |i: i32| {
+            let angle = i as f64 / n as f64 * std::f64::consts::TAU;
+            let r = radius * (1.0 + depth * (waves as f64 * angle + phase).sin());
+            Point::from_f64((center + r * angle.cos(), center + r * angle.sin()).into())
+        };
+        (0..n).map(point).collect()
+    }
+
     pub fn rings(&mut self, style: i32, size: i32, max_points: i32, count: i32) -> Vec<Vec<Point>> {
-        (0..count).map(|_| self.ring(style, size, max_points)).collect()
+        (0..count)
+            .map(|_| if style == 5 { self.blob(size) } else { self.ring(style, size, max_points) })
+            .collect()
     }
 }
 

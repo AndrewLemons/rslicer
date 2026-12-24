@@ -42,7 +42,9 @@
 //! ```
 
 mod boolean;
+mod grid;
 mod offset;
+mod outline;
 mod path_clip;
 mod rings;
 

@@ -6,6 +6,7 @@ use i_overlay::i_shape::flat::buffer::FlatContoursBuffer;
 use rslicer_primitives::{MAX_COORD, Point, Rect};
 
 use crate::offset::Scratch;
+use crate::outline::{OutlineUnion, nest};
 use crate::rings::{Regions, Rings};
 
 /// Which winding numbers count as inside. Winding is positive inside counter-clockwise rings.
@@ -31,11 +32,13 @@ pub enum BooleanOp {
 ///
 /// Keep one per thread. Memory grown by an unusually large input is released after the call.
 ///
-/// The arrangement of the input edges is computed by the `i_overlay` crate, with exact predicates.
+/// The arrangement of the input edges is computed by the `i_overlay` crate, with exact predicates. Offsets need it only
+/// where outlines touch or run along each other, see `outline.rs`.
 pub struct Clipper {
     pub(crate) overlay: Overlay<i32>,
     flat: FlatContoursBuffer<i32>,
     pub(crate) scratch: Scratch,
+    pub(crate) outlines: OutlineUnion,
     pub(crate) added: usize,
 }
 
@@ -74,7 +77,13 @@ impl Clipper {
         let mut overlay = Overlay::new(0);
         // Holes that touch their outer ring stay holes.
         overlay.options.ogc = true;
-        Self { overlay, flat: FlatContoursBuffer::default(), scratch: Scratch::default(), added: 0 }
+        Self {
+            overlay,
+            flat: FlatContoursBuffer::default(),
+            scratch: Scratch::default(),
+            outlines: OutlineUnion::default(),
+            added: 0,
+        }
     }
 
     /// Combines two sets of rings and replaces the contents of `out` with the result.
@@ -144,6 +153,21 @@ impl Clipper {
         }
     }
 
+    /// Unites the outlines in `outlines.raw` under the positive fill rule.
+    pub(crate) fn finish_outlines<O: Output>(&mut self, out: &mut O) {
+        let done = self.outlines.positive().is_some_and(|rings| out.assign(rings));
+        self.added = self.outlines.raw.points().len();
+        if !done {
+            for ring in self.outlines.raw.iter() {
+                add_ring(&mut self.overlay, &mut self.added, ring, ShapeType::Subject);
+            }
+            self.finish(OverlayRule::Subject, FillRule::Positive, out);
+        } else if std::mem::take(&mut self.added) > KEEP_POINTS {
+            *self = Self::new();
+        }
+        self.outlines.raw.clear();
+    }
+
     /// Evaluates the rings added so far and resets for the next operation.
     pub(crate) fn finish<O: Output>(&mut self, rule: OverlayRule, fill: FillRule, out: &mut O) {
         out.extract(&mut self.overlay, &mut self.flat, rule, fill);
@@ -200,6 +224,7 @@ fn clip_to_window(ring: &[Point], window: Rect, out: &mut Vec<Point>) {
 
 mod sealed {
     use super::{FillRule, FlatContoursBuffer, Overlay, OverlayRule};
+    use crate::rings::Rings;
 
     pub trait Extract {
         fn extract(
@@ -209,6 +234,9 @@ mod sealed {
             rule: OverlayRule,
             fill: FillRule,
         );
+
+        /// Takes over finished rings that do not touch. Returns false if they are inconsistent.
+        fn assign(&mut self, rings: &Rings) -> bool;
     }
 }
 
@@ -235,6 +263,11 @@ impl sealed::Extract for Rings {
             self.push(flat.points[range.clone()].iter().map(|p| Point::new(p.x, p.y)));
         }
     }
+
+    fn assign(&mut self, rings: &Rings) -> bool {
+        self.clone_from(rings);
+        true
+    }
 }
 
 impl sealed::Extract for Regions {
@@ -252,6 +285,10 @@ impl sealed::Extract for Regions {
             }
             self.finish_region();
         }
+    }
+
+    fn assign(&mut self, rings: &Rings) -> bool {
+        nest(rings, self)
     }
 }
 

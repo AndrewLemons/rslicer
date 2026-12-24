@@ -50,7 +50,7 @@ fn fuzz_offset(seed: u64, cases: i32) {
     for case in 0..cases {
         let size = [300, 10_000, 1_000_000, 100_000_000][rng.below(4) as usize];
         let count = 1 + rng.below(3);
-        let rings = rng.rings(case % 5, size, 16, count);
+        let rings = rng.rings(case % 6, size, 16, count);
         clipper.union(FillRule::NonZero, slices(&rings), &mut source);
         let d = size as f64 * 0.2 * rng.unit().powi(2) * if rng.below(2) == 0 { 1.0 } else { -1.0 };
         let join = joins(&mut rng);
@@ -81,7 +81,7 @@ fn fuzz_stroke(seed: u64, cases: i32) {
     for case in 0..cases {
         let size = [300, 10_000, 1_000_000, 100_000_000][rng.below(4) as usize];
         let count = 1 + rng.below(3);
-        let paths = rng.rings(case % 5, size, 10, count);
+        let paths = rng.rings(case % 6, size, 10, count);
         let r = 1.0 + size as f64 * 0.1 * rng.unit().powi(2);
         let join = joins(&mut rng);
         let cap = [Cap::Butt, Cap::Square, Cap::Round { tolerance: 0.0 }, Cap::Closed][rng.below(4) as usize];
@@ -199,6 +199,30 @@ fn round_tolerance_bounds_the_deviation() {
         assert!(e.len() < previous);
         previous = e.len();
         assert!(distance(&e, (0.0, 0.0)) > 10_000.0 - tolerance * 1.2 - 1.0);
+    }
+}
+
+#[test]
+fn coarse_round_joins_stay_close() {
+    let mut clipper = Clipper::new();
+    let mut out = Rings::default();
+    let (radius, d) = (100_000.0, 40_000.0);
+    for sides in [6, 8, 12, 24, 60, 400] {
+        let circle: Vec<Point> = (0..sides)
+            .map(|i| f64::from(i) / f64::from(sides) * 2.0 * PI)
+            .map(|a| Point::from_f64((radius * a.cos(), radius * a.sin()).into()))
+            .collect();
+        clipper.offset([&circle[..]], d, Join::Round { tolerance: 0.0 }, &mut out);
+        let exact = area(out.iter());
+        for tolerance in [1_000.0, 5_000.0, 10_000.0] {
+            clipper.offset([&circle[..]], d, Join::Round { tolerance }, &mut out);
+            let source = edges([&circle[..]]);
+            let far =
+                out.points().iter().map(|p| distance(&source, (p.x as f64, p.y as f64))).fold(0.0, f64::max);
+            assert!(far < d + tolerance / 8.0 + 2.0, "{sides} sides, {tolerance}: reaches {far}");
+            let error = area(out.iter()) / exact - 1.0;
+            assert!(error < 0.01 && error > -0.06, "{sides} sides, {tolerance}: {error}");
+        }
     }
 }
 
