@@ -256,3 +256,8 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
 - **Wiping inward** follows the outer wall at one distance, up to the inner wall. The reference tries up to five kinds of ways and
   scores them. In `wipe-inward` both wipe inward after 97% to 98% of outer walls, with the same distance of 0.2 mm.
 - **Loading time** counts only where the file chooses a filament.
+- **Packages for printers** (`.gcode.3mf`) have the model of the printer and the ids of filaments, translated to those of Bambu
+  Lab. The reference does this in its window, but its command line leaves them empty. The other differences are deliberate:
+  layers that print nothing are not listed, `filament_maps` has an entry for each filament, the layout has the numbers by which
+  the G-code knows the objects and the size of the prime tower, `pick_1.png` has exactly these numbers as colours, and the
+  settings do not say how to reach a printer. `crates/engine/tests/package.rs` compares the rest.

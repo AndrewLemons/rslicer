@@ -51,6 +51,17 @@ step fails, suspect our assumption first:
 
 ## Upload only
 
+The file for these steps comes from our slicer. For a small part in Bambu PLA Basic on the textured plate:
+
+```
+cargo build --release -p rslicer-cli
+target/release/rslicer slice part.stl --package --output-dir out \
+    --machine "Bambu Lab P1S 0.4 nozzle" --process "0.20mm Standard @BBL X1C" \
+    --filament "Bambu PLA Basic @BBL P1S 0.4 nozzle" --set "curr_bed_type=Textured PEI Plate"
+```
+
+`out/plate_1.gcode.3mf` is the package. Slice again after every change to the slicer.
+
 7. **Upload.** Send a small `.gcode.3mf` without printing it and find it on the printer's screen. Proves FTPS, session
    reuse on the data channel and an intact file.
    - Result:
