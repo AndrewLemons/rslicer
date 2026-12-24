@@ -273,20 +273,20 @@ pub fn compare(reference: &Print, candidate: &Print) -> Report {
     let mismatched: Vec<_> =
         scores.iter_mut().flat_map(|s| std::mem::take(&mut s.feature_mismatch)).collect();
     let specks: usize = scores.iter().map(|s| s.specks).sum();
+    let turned = turned.iter().filter(|t| **t).count();
+    let turned = match turned {
+        0 => String::new(),
+        n => format!(", infill of {n} layers left out for a turned bridge"),
+    };
     rows.push(row(
         "Feature sets",
-        format!("{} of {groups} missing or extra, {specks} specks ignored", mismatched.len()),
+        format!("{} of {groups} missing or extra, {specks} specks ignored{turned}", mismatched.len()),
         "0",
         check(mismatched.is_empty()),
         worst(mismatched),
     ));
 
     let bad: Vec<_> = scores.iter_mut().flat_map(|s| std::mem::take(&mut s.bad_volume)).collect();
-    let turned = turned.iter().filter(|t| **t).count();
-    let turned = match turned {
-        0 => String::new(),
-        n => format!(", infill of {n} layers left out for a turned bridge"),
-    };
     let share = scores.iter().map(|s| s.bad_volume_sum).sum::<f64>()
         / scores.iter().map(|s| s.volume).sum::<f64>().max(1e-9);
     rows.push(row(
@@ -348,7 +348,7 @@ pub fn compare(reference: &Print, candidate: &Print) -> Report {
     rows.extend(bridges::span_row(&their_spans, &our_spans, &pairs));
     rows.push(row(
         "Line directions",
-        format!("{:.2}% alike", (1.0 - directions.mean()) * 100.0),
+        format!("{:.2}% alike{turned}", (1.0 - directions.mean()) * 100.0),
         "≥ 95%",
         check(directions.mean() <= 0.05),
         worst(directions.places),
@@ -563,7 +563,7 @@ fn compare_layer(index: usize, a: &Print, la: &Layer, b: &Print, lb: &Layer, rul
         if one_sided && volume < SPECK {
             score.specks += 1;
         } else if one_sided || !joins_may_differ && off > (0.01 * x.volume).max(one_width) {
-            if one_sided {
+            if one_sided && !is_left_out {
                 let what = if x.volume == 0.0 { "extra" } else { "missing" };
                 score.feature_mismatch.push((volume, format!("{}: {what}, {volume:.2} mm³", place())));
             }
@@ -589,7 +589,7 @@ fn compare_layer(index: usize, a: &Print, la: &Layer, b: &Print, lb: &Layer, rul
             }
         }
 
-        if x.length > 0.0 || y.length > 0.0 {
+        if !is_left_out && (x.length > 0.0 || y.length > 0.0) {
             let (difference, weight) = direction_difference(&x.moves, &y.moves);
             score
                 .directions

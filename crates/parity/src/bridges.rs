@@ -213,6 +213,23 @@ mod tests {
         let turned = bridged(false, [6.0, 5.0, 24.0, 25.0], 5.0);
         assert_eq!(affected(&reference, &turned), [false, false, true, true, true, true]);
         assert_eq!(affected(&reference, &reference), [false; 6]);
+        let row = |candidate: &Print, name: &str| {
+            let report = crate::score::compare(&reference, candidate);
+            let row = report.rows.into_iter().find(|r| r.name == name).unwrap();
+            (row.status, row.value.contains("infill of 4 layers left out"))
+        };
+        // Solid infill that only one side has on the layer above.
+        let mut more = turned.clone();
+        let mut extra = more.layers[2].extrusions.clone();
+        let solid = more.features.len() as u16;
+        more.features.push("Internal solid infill".into());
+        extra.iter_mut().for_each(|e| e.feature = solid);
+        more.layers[3].extrusions.extend(extra.clone());
+        for name in ["Feature sets", "Line directions"] {
+            assert_eq!(row(&more, name), (Status::Pass, true), "{name}");
+        }
+        more.layers[1].extrusions.extend(extra);
+        assert_eq!(row(&more, "Feature sets"), (Status::Fail, true));
         // Part of the area is left open.
         assert_eq!(affected(&reference, &bridged(false, [6.0, 5.0, 21.5, 25.0], 5.0)), [false; 6]);
         // Nothing but ends.
