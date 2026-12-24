@@ -2,7 +2,8 @@
 
 use std::fs::{self, File};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
+use std::process::{Child, Command, Stdio};
+#[cfg(unix)]
 use std::sync::mpsc::{self, RecvTimeoutError};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -157,6 +158,14 @@ fn measure(program: &Path, args: &[String], dir: &Path, log: &str) -> Result<(f6
     bail!("hung for {} s, four times", TIMEOUT.as_secs())
 }
 
+/// How a process ended.
+struct End {
+    /// Bytes, or 0 where the system does not tell.
+    peak_rss: u64,
+    /// What went wrong, if anything did.
+    failure: Option<String>,
+}
+
 /// None when the run timed out.
 fn measure_once(program: &Path, args: &[String], dir: &Path, log: &str) -> Result<Option<(f64, u64)>> {
     let log = dir.join(log);
@@ -170,6 +179,19 @@ fn measure_once(program: &Path, args: &[String], dir: &Path, log: &str) -> Resul
         .stderr(file)
         .spawn()
         .with_context(|| format!("starting {}", program.display()))?;
+    let Some(end) = wait(child)? else { return Ok(None) };
+    let wall = start.elapsed().as_secs_f64();
+    if let Some(how) = end.failure {
+        let text = fs::read_to_string(&log).unwrap_or_default();
+        let tail: Vec<&str> = text.lines().rev().filter(|l| !l.trim().is_empty()).take(4).collect();
+        bail!("{how}: {}", tail.into_iter().rev().collect::<Vec<_>>().join(" | "));
+    }
+    Ok(Some((wall, end.peak_rss)))
+}
+
+/// Waits for a process, and ends it after [`TIMEOUT`]: then there is no result.
+#[cfg(unix)]
+fn wait(child: Child) -> Result<Option<End>> {
     let pid = child.id() as libc::pid_t;
     let (finished, watch) = mpsc::channel::<()>();
     let watchdog = thread::spawn(move || {
@@ -189,22 +211,36 @@ fn measure_once(program: &Path, args: &[String], dir: &Path, log: &str) -> Resul
         }
         usage
     };
-    let wall = start.elapsed().as_secs_f64();
     drop(finished);
     if watchdog.join().unwrap_or(false) {
         return Ok(None);
     }
-    if status != 0 {
-        let text = fs::read_to_string(&log).unwrap_or_default();
-        let tail: Vec<&str> = text.lines().rev().filter(|l| !l.trim().is_empty()).take(4).collect();
-        let how = if libc::WIFSIGNALED(status) {
+    let failure = (status != 0).then(|| {
+        if libc::WIFSIGNALED(status) {
             format!("signal {}", libc::WTERMSIG(status))
         } else {
             format!("exit code {}", libc::WEXITSTATUS(status) as i8)
-        };
-        bail!("{how}: {}", tail.into_iter().rev().collect::<Vec<_>>().join(" | "));
-    }
+        }
+    });
     // macOS reports bytes, Linux kilobytes.
     let unit = if cfg!(target_os = "macos") { 1 } else { 1024 };
-    Ok(Some((wall, usage.ru_maxrss as u64 * unit)))
+    Ok(Some(End { peak_rss: usage.ru_maxrss as u64 * unit, failure }))
+}
+
+/// Waits for a process, and ends it after [`TIMEOUT`]: then there is no result.
+#[cfg(not(unix))]
+fn wait(mut child: Child) -> Result<Option<End>> {
+    let start = Instant::now();
+    loop {
+        if let Some(status) = child.try_wait()? {
+            let failure = (!status.success()).then(|| status.to_string());
+            return Ok(Some(End { peak_rss: 0, failure }));
+        }
+        if start.elapsed() > TIMEOUT {
+            child.kill()?;
+            child.wait()?;
+            return Ok(None);
+        }
+        thread::sleep(Duration::from_millis(5));
+    }
 }

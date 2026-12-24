@@ -12,9 +12,11 @@ workspace = true
 [dependencies]
 anyhow.workspace = true
 clap = { version = "4", features = ["derive"] }
-libc = "0.2"
 png = "0.18"
 rayon.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 toml = "1"
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"

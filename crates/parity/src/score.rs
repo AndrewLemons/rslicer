@@ -6,8 +6,8 @@ use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::gcode::{Extrusion, Layer, PURGE, Point, Print, State};
-use crate::holding;
 use crate::raster::{Bitmap, Bounds, RESOLUTION};
+use crate::{cooling, holding};
 
 /// How many of the worst places each row lists.
 const WORST: usize = 5;
@@ -68,16 +68,16 @@ impl Report {
     }
 }
 
-fn row(name: &str, value: String, target: &str, status: Status, worst: Vec<String>) -> Row {
+pub fn row(name: &str, value: String, target: &str, status: Status, worst: Vec<String>) -> Row {
     Row { name: name.into(), value, target: target.into(), status, worst }
 }
 
-fn check(ok: bool) -> Status {
+pub fn check(ok: bool) -> Status {
     if ok { Status::Pass } else { Status::Fail }
 }
 
 /// Sorts descending by severity and keeps the first few descriptions.
-fn worst(mut items: Vec<(f64, String)>) -> Vec<String> {
+pub fn worst(mut items: Vec<(f64, String)>) -> Vec<String> {
     items.sort_by(|a, b| b.0.total_cmp(&a.0));
     items.into_iter().take(WORST).map(|(_, text)| text).collect()
 }
@@ -135,10 +135,11 @@ pub fn pair_layers(a: &Print, b: &Print) -> Vec<(usize, usize)> {
     pairs
 }
 
+const SPEED: &str = "Speed";
 /// State values compared as length-weighted distributions: name, getter, absolute scale (0 = relative), tolerance.
 type Quantity = (&'static str, fn(&State) -> f64, f64, f64);
 const QUANTITIES: [Quantity; 5] = [
-    ("Speed", |s| s.speed, 0.0, 0.02),
+    (SPEED, |s| s.speed, 0.0, 0.02),
     ("Acceleration", |s| s.accel, 0.0, 0.01),
     ("Jerk", |s| s.jerk, 0.0, 0.01),
     ("Fan", |s| s.fan, 255.0, 0.01),
@@ -237,6 +238,7 @@ fn with_closing_ring_joined(print: &Print) -> Option<Print> {
     last.retractions.extend(ring.retractions);
     last.commands.extend(ring.commands);
     last.purge_volume += ring.purge_volume;
+    last.time += ring.time;
     Some(print)
 }
 
@@ -249,13 +251,18 @@ pub fn compare(reference: &Print, candidate: &Print) -> Report {
     let rules = Rules {
         joins_may_differ: !is_lightning(reference) && !is_lightning(candidate),
         organic: holding::is_organic(reference),
+        speeds_may_differ: false,
     };
+    let [their_cooling, our_cooling] = [reference, candidate].map(cooling::measure);
+    let is_rushed = |i: usize, j: usize| their_cooling[i].is_shorter_than(&our_cooling[j]);
     let mut scores: Vec<LayerScore> = pairs
         .par_iter()
         .map(|&(i, j)| {
+            let rules = Rules { speeds_may_differ: is_rushed(i, j), ..rules };
             compare_layer(i, reference, &reference.layers[i], candidate, &candidate.layers[j], rules)
         })
         .collect();
+    let rushed = pairs.iter().filter(|&&(i, j)| is_rushed(i, j)).count();
     let mut rows = vec![layer_row(reference, candidate, &pairs)];
 
     let groups: usize = scores.iter().map(|s| s.groups).sum();
@@ -338,14 +345,19 @@ pub fn compare(reference: &Print, candidate: &Print) -> Report {
     ));
     for ((name, _, _, tolerance), spread) in QUANTITIES.iter().zip(quantities) {
         let difference = spread.mean();
+        let note = match *name {
+            SPEED if rushed > 0 => format!(", without {rushed} layers that the reference cools too briefly"),
+            _ => String::new(),
+        };
         rows.push(row(
             name,
-            format!("{:.2}% off", difference * 100.0),
+            format!("{:.2}% off{note}", difference * 100.0),
             &format!("≤ {}%", tolerance * 100.0),
             check(difference <= *tolerance),
             worst(spread.places),
         ));
     }
+    rows.push(cooling::time_row(&our_cooling));
     rows.push(row(
         "Travel speed",
         format!("{:.2}% off", travel_speed.mean() * 100.0),
@@ -480,6 +492,8 @@ struct Rules {
     joins_may_differ: bool,
     /// Branches may be elsewhere, so the row about support judges its volume and place.
     organic: bool,
+    /// The reference gives the layer less time to cool than it needs.
+    speeds_may_differ: bool,
 }
 
 /// Coverage of a layer without the joins of sparse infill, for all features and for sparse infill, each as matched and
@@ -568,7 +582,10 @@ fn compare_layer(index: usize, a: &Print, la: &Layer, b: &Print, lb: &Layer, rul
                 .add(weight, difference, || format!("{}: {:.0}% alike", place(), (1.0 - difference) * 100.0));
         }
         if x.length > 0.0 && y.length > 0.0 {
-            for ((_, get, scale, _), spread) in QUANTITIES.iter().zip(&mut score.quantities) {
+            for ((quantity, get, scale, _), spread) in QUANTITIES.iter().zip(&mut score.quantities) {
+                if rules.speeds_may_differ && *quantity == SPEED {
+                    continue;
+                }
                 let samples =
                     |g: &Group| g.moves.iter().map(|e| (get(&e.state), e.length())).collect::<Vec<_>>();
                 let (difference, ma, mb) = distribution_difference(samples(x), samples(y), *scale);

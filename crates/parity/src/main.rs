@@ -1,5 +1,6 @@
 //! `cargo parity`: slices a corpus with OrcaSlicer and rslicer and scores how alike the prints are.
 
+mod cooling;
 mod corpus;
 mod gcode;
 mod holding;

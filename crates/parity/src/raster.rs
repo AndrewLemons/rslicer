@@ -269,6 +269,7 @@ mod tests {
     fn line(x0: f64, y0: f64, x1: f64, y1: f64) -> Extrusion {
         Extrusion {
             feature: 0,
+            tool: 0,
             from: Point { x: x0, y: y0 },
             to: Point { x: x1, y: y1 },
             volume: 1.0,

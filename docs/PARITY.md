@@ -67,6 +67,10 @@ How it scores:
   (`crates/parity/src/holding.rs`): nothing in the air and nothing in the object (1 mm² in a whole print passes as rounding), at
   least as much of the steep overhangs above support as in the reference minus 1 point, and a total volume of support within
   15%. "Filament" leaves support out too, as its volume has that limit. All other features and rows are as strict as elsewhere.
+- **Speeds of layers that cool.** The reference gives such layers less time than their filament needs (see "Cooling" below), so
+  its speeds there are no measure. The "Speed" row leaves a layer out only if ours takes the needed time within 2% and the
+  reference's is too short, and says how many those are. The row "Layer time" (`crates/parity/src/cooling.rs`) checks ours
+  instead: it fails if one of our layers is more than 2% short of that time while slower lines could still add some.
 - Rows beyond the table (line directions, jerk, layer commands) exist because coverage misses them: solid
   infill turned by 90 degrees still covers everything.
 - A feature that only one side has on a layer is ignored if it holds less than 0.1 mm³, about 1 mm of line: rounding makes

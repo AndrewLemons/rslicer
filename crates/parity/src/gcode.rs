@@ -37,6 +37,7 @@ pub struct State {
 #[derive(Clone, Copy, Debug)]
 pub struct Extrusion {
     pub feature: u16,
+    pub tool: u16,
     pub from: Point,
     pub to: Point,
     /// mm³
@@ -66,6 +67,10 @@ pub struct Travel {
 pub struct Layer {
     pub z: f64,
     pub height: f64,
+    /// Seconds that the moves take before the first line, at their full speed.
+    pub lead_time: f64,
+    /// Seconds from the first line on.
+    pub time: f64,
     pub extrusions: Vec<Extrusion>,
     pub travels: Vec<Travel>,
     /// Total filament pulled back before each un-retract, in mm.
@@ -332,6 +337,7 @@ impl Parser {
             self.state.speed = f / 60.0;
         }
         let from = Point { x: self.position[0], y: self.position[1] };
+        let from_z = self.position[2];
         for (axis, letter) in ['X', 'Y', 'Z'].into_iter().enumerate() {
             if let Some(v) = arg(letter) {
                 self.position[axis] = if self.relative_xyz { self.position[axis] + v } else { v };
@@ -366,6 +372,17 @@ impl Parser {
             self.finish_retraction();
         }
         let layer = self.print.layers.last_mut().expect("checked above");
+        let feature = self.print.features[usize::from(self.feature)].as_str();
+        let is_line = de > 0.0 && length > 1e-6 && !matches!(feature, "Custom" | "Prime tower");
+        if self.state.speed > 0.0 {
+            let way = length.hypot(self.position[2] - from_z);
+            let time = if way > 0.0 { way } else { de.abs() } / self.state.speed;
+            if is_line || layer.time > 0.0 {
+                layer.time += time;
+            } else {
+                layer.lead_time += time;
+            }
+        }
         if de > 0.0 && length > 1e-6 {
             self.retracted = 0.0;
             let section = de * area / length;
@@ -374,6 +391,7 @@ impl Parser {
             for pair in points.windows(2) {
                 layer.extrusions.push(Extrusion {
                     feature: self.feature,
+                    tool: self.tool as u16,
                     from: pair[0],
                     to: pair[1],
                     volume: section * pair[0].distance(pair[1]),
