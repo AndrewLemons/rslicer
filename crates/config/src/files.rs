@@ -276,10 +276,32 @@ impl<R: BufRead> Lines<R> {
     }
 }
 
-/// Options that stay out of G-code: credentials, addresses, and lists that only concern presets.
+/// Options that stay out of G-code: credentials, addresses, and what only concerns presets, projects or printers.
+// Orca: GCode.cpp::GCode::append_full_config
 const NOT_IN_GCODE: &[OptionId] = &[
+    keys::BRIM_EARS.id,
     keys::COMPATIBLE_PRINTERS.id,
     keys::COMPATIBLE_PRINTS.id,
+    keys::COMPATIBLE_PRINTS_CONDITION.id,
+    keys::DERETRACT_SPEED_EXTRUDER_CHANGE.id,
+    keys::EXTRUDER_NOZZLE_COUNT.id,
+    keys::EXTRUDER_NOZZLE_VOLUME_TYPE.id,
+    keys::FARTHEST_POINT_TIMELAPSE.id,
+    keys::FILAMENT_DEV_VALUE_COUNT.id,
+    keys::FILAMENT_EXTRUDER_COMPATIBILITY.id,
+    keys::FILAMENT_FLUSH_TEMP_FAST.id,
+    keys::FILAMENT_MAX_TEMPERATURE_DROP_WHEN_EC.id,
+    keys::FILAMENT_MULTI_COLOUR.id,
+    keys::FIRST_LAYER_SEQUENCE_CHOICE.id,
+    keys::FLUSH_MULTIPLIER_FAST.id,
+    keys::HANDLE_HOTEND_AS_EXTRUDER.id,
+    keys::INHERITS.id,
+    keys::OTHER_LAYERS_SEQUENCE_CHOICE.id,
+    keys::PRESET_NAME.id,
+    keys::PRESET_NAMES.id,
+    keys::PRIME_VOLUME_MODE.id,
+    keys::SUPPORT_FAST_PURGE_MODE.id,
+    keys::TREE_SUPPORT_WITH_INFILL.id,
     keys::FILAMENT_COLOUR_TYPE.id,
     keys::FLASHFORGE_SERIAL_NUMBER.id,
     keys::PRINT_HOST.id,
@@ -289,8 +311,6 @@ const NOT_IN_GCODE: &[OptionId] = &[
     keys::PRINTHOST_PASSWORD.id,
     keys::PRINTHOST_PORT.id,
     keys::PRINTHOST_USER.id,
-    // Some firmware (Anycubic Kobra) scans the block for "bed_temperature" and shows this value.
-    keys::BED_TEMPERATURE_FORMULA.id,
 ];
 
 /// Writes the settings block that [`from_gcode`] reads. IMEX options are only written for IMEX printers.
@@ -298,9 +318,13 @@ const NOT_IN_GCODE: &[OptionId] = &[
 /// Orca: GCode.cpp::GCode::append_full_config
 pub fn write_gcode_block(config: &DynamicConfig, out: &mut impl Write) -> io::Result<()> {
     let is_imex = config.get_or_default(keys::IS_IMEX);
+    let is_bambu = config.get_or_default(keys::PRINTER_MODEL).starts_with("Bambu Lab");
     writeln!(out, "{BLOCK_START}")?;
     for (id, value) in config.iter() {
-        if value.is_nil() || NOT_IN_GCODE.contains(&id) || (id.def().group == "imex" && !is_imex) {
+        // Some firmware (Anycubic Kobra) scans the block for "bed_temperature" and shows the formula.
+        let is_hidden =
+            id.def().group == "imex" && !is_imex || id == keys::BED_TEMPERATURE_FORMULA.id && !is_bambu;
+        if value.is_nil() || is_hidden || NOT_IN_GCODE.contains(&id) {
             continue;
         }
         writeln!(out, "; {id} = {}", text::format_value(value))?;
