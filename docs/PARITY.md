@@ -219,6 +219,14 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
   - Fewer changes on the busiest layer make a smaller tower: `p1s-ams-tower` has as many changes as the reference, but
     never two on a layer, so its tower takes a third less on the first layer and overlaps by about half.
   - `M220` only sets the speed back to 100% on Marlin, which can restore it. After priming there is no pause.
+  - Every wipe speeds up to the speed that is set. The reference's tower for Bambu printers stays at 80 of the 90 mm/s. Travels on
+    the tower always have the travel speed.
+  - The nozzle waits for the end of all moves (`G4 S0`, `M400` in Klipper) once in a change: when the filament was pulled out,
+    so that no tool change begins too soon. The reference also waits before each temperature and at the end of each stay,
+    where a wait does nothing but let the nozzle ooze.
+  - Pressure advance stays on while nozzles of a tool changer ram. The reference turns it off, also where nothing turns it on
+    again. For the tip of a filament that is pulled out it is off here as well.
+  - The nozzle comes down to the first layer at the first line. The reference comes down first and then travels.
   - The last filament is always rammed before it is pulled out, also above the end of a lower tower.
   - The size shown before slicing comes from the same planner as the tower, so it is exact if all filaments print on one
     layer in the order of the list. Usually it is larger than the tower turns out.

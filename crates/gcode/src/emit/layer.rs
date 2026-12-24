@@ -260,6 +260,10 @@ impl Writer<'_> {
             Cmd::Dwell(seconds) => {
                 if seconds > 0.0 {
                     let _ = writeln!(self.out, "G4 P{}", (f64::from(seconds) * 1000.0).round());
+                } else if commands.flavor == GcodeFlavor::Klipper {
+                    self.out.push_str("M400\n");
+                } else {
+                    self.out.push_str("G4 S0\n");
                 }
             }
             Cmd::FlowFactor(factor) => {

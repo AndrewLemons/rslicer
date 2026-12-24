@@ -115,6 +115,14 @@ fn temperatures() {
 }
 
 #[test]
+fn waits() {
+    let text = |flavor| body(&[("gcode_flavor", flavor)], &[Cmd::Dwell(1.5), Cmd::Dwell(0.0)]);
+    // The second only waits until all moves are done, for which Klipper has a command of its own.
+    assert_eq!(text("marlin"), "G4 P1500\nG4 S0\n");
+    assert_eq!(text("klipper"), "G4 P1500\nM400\n");
+}
+
+#[test]
 fn accelerations_and_jerk() {
     let cmds =
         [Cmd::Acceleration { print: 2000.0, travel: 3000.0, retract: 0.0 }, Cmd::Jerk { x: 8.0, y: 8.0 }];
