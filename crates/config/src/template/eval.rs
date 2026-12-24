@@ -40,6 +40,8 @@ pub struct Session {
     /// Global variables whose declaration was skipped, for [`Env::check_all_branches`].
     skipped_globals: BTreeSet<Arc<str>>,
     random: u64,
+    /// What the templates made and wrote so far, in bytes.
+    spent: u64,
 }
 
 impl Session {
@@ -70,6 +72,25 @@ const RIGHT_NOT_NUMERIC: &str = "Right side is not a numeric expression";
 const RIGHT_NOT_BOOLEAN: &str = "Right side is not a boolean expression";
 const DEFERRED: &str = "This value is known only after the G-code is generated. \
     It can be printed, but not used in a calculation or a comparison.";
+
+/// The text that a template may make, copy, search and write, in bytes. Templates come with projects of strangers, and a few
+/// letters can double a text again and again. There are no loops, so this also limits the time.
+const MAX_WORK: usize = 16 << 20;
+
+/// The same for all templates of a print together, since most of them run again on every layer.
+const MAX_SESSION_WORK: u64 = 2 << 30;
+
+/// What a match of a regular expression costs besides its text, and an element of a list.
+const MATCH_WORK: usize = 256;
+const ELEMENT_WORK: usize = 8;
+
+/// What compiling a regular expression costs besides its text. A short one can be as large as any.
+const COMPILE_WORK: usize = 64 << 10;
+
+/// The longest text to search with regular expressions, which can take time in proportion to the square of it.
+const MAX_SEARCHED: usize = 256 << 10;
+
+const TOO_MUCH_TEXT: &str = "The template makes too much text.";
 
 /// `repeat()` makes no longer lists than this.
 const MAX_REPEAT: i32 = 1_000_000;
@@ -114,6 +135,11 @@ impl Scalar {
             Self::Float(v) => format_number(*v).into(),
             Self::Str(v, _) => (&**v).into(),
         }
+    }
+
+    /// Bytes of text; next to nothing for everything else.
+    fn len(&self) -> usize {
+        if let Self::Str(text, _) = self { text.len() } else { 0 }
     }
 
     fn as_f64(&self) -> Option<f64> {
@@ -169,8 +195,15 @@ impl Operand {
 pub(super) fn render(source: &str, nodes: &[Node], env: Env) -> Run<String> {
     let mut machine = Machine::new(env);
     let mut out = String::with_capacity(source.len());
-    machine.run(source, nodes, &mut out)?;
-    Ok(out)
+    let result = machine.run(source, nodes, &mut out);
+    let spent = (MAX_WORK - machine.left) as u64;
+    if let Some(session) = machine.env.session.as_deref_mut() {
+        session.spent += spent;
+        if session.spent > MAX_SESSION_WORK {
+            return Err(Fault::new(0, "The templates of this print make too much text."));
+        }
+    }
+    result.map(|()| out)
 }
 
 pub(super) fn condition(expr: &Expr, vars: &[&dyn Vars]) -> Run<bool> {
@@ -182,6 +215,8 @@ struct Machine<'a> {
     locals: Variables,
     /// Local variables whose declaration was skipped, for [`Env::check_all_branches`].
     skipped_locals: BTreeSet<Arc<str>>,
+    /// What is left of [`MAX_WORK`].
+    left: usize,
 }
 
 /// Whether two lists or two scalars are of one kind.
@@ -191,15 +226,34 @@ fn same_kind(a: &Value, b: &Value) -> bool {
 
 impl<'a> Machine<'a> {
     fn new(env: Env<'a>) -> Self {
-        Self { env, locals: Variables::new(), skipped_locals: BTreeSet::new() }
+        Self { env, locals: Variables::new(), skipped_locals: BTreeSet::new(), left: MAX_WORK }
+    }
+
+    /// To be called before making or going through text of a length.
+    fn spend(&mut self, bytes: usize, at: usize) -> Run<()> {
+        self.left = self.left.checked_sub(bytes).ok_or_else(|| Fault::new(at, TOO_MUCH_TEXT))?;
+        Ok(())
+    }
+
+    fn write(&mut self, text: &str, at: usize, out: &mut String) -> Run<()> {
+        self.spend(text.len(), at)?;
+        out.push_str(text);
+        Ok(())
     }
 
     fn run(&mut self, source: &str, nodes: &[Node], out: &mut String) -> Run<()> {
         for node in nodes {
             match node {
-                Node::Text(span) => out.push_str(&source[span.start..span.end]),
-                Node::Print(expr) => out.push_str(&self.eval(expr)?.value.text()),
-                Node::Legacy { name, index } => self.legacy(name, index.as_ref(), out)?,
+                Node::Text(span) => self.write(&source[span.start..span.end], span.start, out)?,
+                Node::Print(expr) => {
+                    let value = self.eval(expr)?.value;
+                    self.write(&value.text(), expr.span.start, out)?;
+                }
+                Node::Legacy { name, index } => {
+                    let before = out.len();
+                    self.legacy(name, index.as_ref(), out)?;
+                    self.spend(out.len() - before, name.span.start)?;
+                }
                 Node::Assign { target, value } => self.assign(target, value)?,
                 Node::Declare { global, name, value } => self.declare(*global, name, value)?,
                 Node::If(branches) => {
@@ -285,6 +339,8 @@ impl<'a> Machine<'a> {
             }
             _ => return Err(fault(LIST_AS_SCALAR)),
         };
+        // Below, all of it is searched, and what follows goes through it once more.
+        self.spend(scalar.len(), name.span.start)?;
         Ok(self.mark_deferred(scalar))
     }
 
@@ -460,6 +516,8 @@ impl<'a> Machine<'a> {
         if self.read_only(name).is_some() {
             return Err(fault("Cannot modify a read-only variable"));
         }
+        // Lists are copied to change an element.
+        self.spend(ELEMENT_WORK * old.list_len().unwrap_or(0), name.span.start)?;
         let new = match (index, old.list_len()) {
             (Some(i), Some(len)) => {
                 let item = match value {
@@ -500,6 +558,7 @@ impl<'a> Machine<'a> {
             Assigned::List(items, _) => items.iter().map(|item| self.eval(item)).collect::<Run<Vec<_>>>()?,
             Assigned::Repeat(count, value) => {
                 let (count, value) = (self.count(count)?, self.eval(value)?);
+                self.spend(count * (ELEMENT_WORK + value.value.len()), start)?;
                 (0..count).map(|_| Operand { value: value.value.clone(), span: value.span }).collect()
             }
             Assigned::Expr(expr) => {
@@ -601,6 +660,7 @@ impl<'a> Machine<'a> {
             },
             (None, Assigned::Repeat(count, value)) => {
                 let (count, value) = (self.count(count)?, self.eval(value)?);
+                self.spend(count * ELEMENT_WORK, name.span.start)?;
                 let list = new_list(std::slice::from_ref(&value))?;
                 list.select((0..count).map(|_| 0))
             }
@@ -642,11 +702,13 @@ impl<'a> Machine<'a> {
             ExprKind::Not(inner) => Scalar::Bool(!self.eval(inner)?.bool("Cannot apply a not operator.")?),
             ExprKind::Binary(op, left, right) => {
                 let (left, right) = (self.eval(left)?, self.eval(right)?);
+                self.spend(left.value.len() + right.value.len(), start)?;
                 binary(*op, &left, &right)?
             }
             ExprKind::Matches { text, pattern, negate } => {
                 let text = self.eval(text)?;
                 let text = text.string("Left hand side of a regex match must be a string.")?;
+                self.search(text, start)?;
                 Scalar::Bool(is_match(usable(pattern)?, text, start)? != *negate)
             }
             ExprKind::Ternary(parts) => {
@@ -716,7 +778,9 @@ impl<'a> Machine<'a> {
             ExprKind::RegexReplace { text, pattern, replacement } => {
                 let (text, replacement) = (self.eval(text)?, self.eval(replacement)?);
                 let text = text.string("regex_replace() first parameter must be a string.")?;
-                let replaced = replace_all(usable(pattern)?, text, &replacement.value.text(), start)?;
+                self.search(text, start)?;
+                let replaced =
+                    replace_all(usable(pattern)?, text, &replacement.value.text(), start, &mut self.left)?;
                 self.mark_deferred(Scalar::str(replaced))
             }
             ExprKind::IsNil(reference) => {
@@ -739,6 +803,14 @@ impl<'a> Machine<'a> {
             ExprKind::InterpolateTable(x, points) => self.interpolate(x, points)?,
         };
         Ok(Operand { value, span: expr.span })
+    }
+
+    /// To be called before a search with a regular expression.
+    fn search(&mut self, text: &str, at: usize) -> Run<()> {
+        if text.len() > MAX_SEARCHED {
+            return Err(Fault::new(at, "The text is too long for a regular expression."));
+        }
+        self.spend(MATCH_WORK + text.len(), at)
     }
 
     fn digit_count(&mut self, expr: &Expr, message: &'static str) -> Run<usize> {
@@ -767,13 +839,20 @@ impl<'a> Machine<'a> {
             let text = value
                 .string("one_of(): First parameter (the string to match against) has to be a string value")?;
             found = match (choice, &expr) {
-                (OneOf::Pattern(pattern), _) => is_match(usable(pattern)?, text, value.span.start)?,
+                (OneOf::Pattern(pattern), _) => {
+                    self.search(text, value.span.start)?;
+                    is_match(usable(pattern)?, text, value.span.start)?
+                }
                 (_, None) => false,
                 (OneOf::Text(_), Some(expr)) => {
+                    self.spend(text.len(), expr.span.start)?;
                     text == expr.string("one_of(): Pattern has to be a string value")?
                 }
                 (OneOf::Computed(_), Some(expr)) => {
                     let pattern = expr.string("one_of(): Pattern has to be a string value")?;
+                    self.search(text, value.span.start)?;
+                    // Compiling takes much longer than reading.
+                    self.spend(COMPILE_WORK + 16 * pattern.len(), expr.span.start)?;
                     is_match(usable(&compile(pattern, true, expr.span.start))?, text, value.span.start)?
                 }
             };
@@ -941,8 +1020,16 @@ fn is_match(pattern: &Regex, text: &str, at: usize) -> Run<bool> {
     pattern.is_match(text).map_err(regex_failed(at))
 }
 
-/// Replaces all matches. In the replacement, `$1` and `\1` stand for groups and `$&` and `$0` for the whole match.
-fn replace_all(pattern: &Regex, text: &str, replacement: &str, at: usize) -> Run<String> {
+/// Replaces all matches, for bytes that are taken from `left`. In the replacement, `$1` and `\1` stand for groups and `$&` and `$0` for the whole match.
+fn replace_all(pattern: &Regex, text: &str, replacement: &str, at: usize, left: &mut usize) -> Run<String> {
+    // Each marker gives at most the whole text, but there can be many in a replacement.
+    let mut spend = |bytes: usize| match left.checked_sub(bytes) {
+        Some(rest) => {
+            *left = rest;
+            Ok(())
+        }
+        None => Err(Fault::new(at, TOO_MUCH_TEXT)),
+    };
     let mut out = String::with_capacity(text.len());
     let mut copied = 0;
     // As in Perl and Orca's Boost, an empty match right after another match counts. `captures_iter` would skip it.
@@ -955,6 +1042,7 @@ fn replace_all(pattern: &Regex, text: &str, replacement: &str, at: usize) -> Run
         } else {
             text[whole.end()..].chars().next().map(|c| whole.end() + c.len_utf8())
         };
+        spend(MATCH_WORK + replacement.len())?;
         out.push_str(&text[copied..whole.start()]);
         copied = whole.end();
         let mut rest = replacement;
@@ -969,10 +1057,13 @@ fn replace_all(pattern: &Regex, text: &str, replacement: &str, at: usize) -> Run
             let end = digits_at + digits + braced as usize;
             match (group, rest.chars().next()) {
                 (Some(group), _) if !braced || rest[..end].ends_with('}') => {
-                    out.push_str(captures.get(group).map_or("", |m| m.as_str()));
+                    let group = captures.get(group).map_or("", |m| m.as_str());
+                    spend(group.len())?;
+                    out.push_str(group);
                     rest = &rest[end..];
                 }
                 (_, Some('&')) if marker == "$" => {
+                    spend(whole.as_str().len())?;
                     out.push_str(whole.as_str());
                     rest = &rest[1..];
                 }

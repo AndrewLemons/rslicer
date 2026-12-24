@@ -476,3 +476,48 @@ fn hostile_templates_do_not_overflow_the_stack() {
         assert!(Template::parse(&template).is_err());
     }
 }
+
+#[test]
+fn hostile_templates_do_not_fill_the_memory() {
+    let start = format!("local s = \"{}\"; ", "x".repeat(64));
+    let double = "s = s + s; ".repeat(60);
+    let long = format!("{start}{}", "s = s + s; ".repeat(11));
+    for template in [
+        format!("{{{start}{double}if false}}{{s}}{{endif}}"),
+        format!("{{{start}{double}}}"),
+        format!("{{{long}}}{}", "{s}".repeat(1_000)),
+        format!("{{{long}local l = repeat(100000, \"\"); l = repeat(100000, s)}}"),
+        format!("{{{long}s = regex_replace(s, /x/, \"$&$&$&$&$&$&$&$&\")}}"),
+        format!("{{{start}{}}}", "s = regex_replace(s, /.*/, \"$0$0$0$0$0$0$0$0$0$0$0$0\"); ".repeat(20)),
+        format!("{{local l = repeat(1000000, 1); {}}}", "l[0] = 1; ".repeat(1_000)),
+        format!("{{{}}}", "one_of(\"a\", ~\"(x{100}){99}\"); ".repeat(10_000)),
+        format!("{{{}}}", "\"a\" =~ /(x{100}){99}/; ".repeat(10_000)),
+    ] {
+        let started = std::time::Instant::now();
+        let mut setup = scripting();
+        let error = setup.render(&template).expect_err("refused");
+        assert!(["too much text", "too long", "too complex"].iter().any(|m| error.contains(m)), "{error}");
+        assert!(started.elapsed().as_secs() < 20);
+    }
+}
+
+#[test]
+fn templates_of_a_print_share_a_limit() {
+    let mut setup = scripting();
+    setup.check("{global s = \"0123456789abcdef\"}", "");
+    setup.render(&format!("{{{}}}", "s = s + s; ".repeat(16))).unwrap();
+    let mut layers = 0;
+    while setup.render("{s}{s}").is_ok() {
+        layers += 1;
+        assert!(layers < 10_000);
+    }
+    assert!(layers > 100);
+}
+
+#[test]
+fn ordinary_replacements_fit_the_limit() {
+    let mut setup = scripting();
+    setup.vars.set("gcode", "G1 X10.5 Y20.25 E0.1\n".repeat(5_000));
+    let text = setup.render("{regex_replace(gcode, /E/, \"F\")}").unwrap();
+    assert_eq!(text.matches('F').count(), 5_000);
+}

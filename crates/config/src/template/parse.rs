@@ -13,6 +13,12 @@ type Parsed<T> = Result<T, Fault>;
 /// Limits that keep hostile input from exhausting the stack.
 const MAX_NESTING: usize = 100;
 const MAX_HEIGHT: u16 = 500;
+/// Regular expressions in a template. A few letters can stand for one of [`MAX_PATTERN_SIZE`].
+const MAX_PATTERNS: usize = 200;
+/// Memory for a compiled regular expression, in bytes.
+const MAX_PATTERN_SIZE: usize = 1 << 20;
+/// Steps of a search that has to try combinations. A bad pattern would need more than the age of the universe.
+const MAX_BACKTRACKING: usize = 100_000;
 
 const TOO_COMPLEX: &str = "The expression is too complex.";
 const EXPECTED_EXPRESSION: &str = "Expecting an expression.";
@@ -53,11 +59,11 @@ const KEYWORDS: &[&str] = &[
 pub(super) fn template(source: &str) -> Parsed<Vec<Node>> {
     // Orca drops blanks and line breaks at the start.
     let pos = source.len() - source.trim_start_matches([' ', '\t', '\r', '\n']).len();
-    Parser { source, pos, nesting: 0 }.text_block(true)
+    Parser { source, pos, nesting: 0, patterns: 0 }.text_block(true)
 }
 
 pub(super) fn condition(source: &str) -> Parsed<Expr> {
-    let mut parser = Parser { source, pos: 0, nesting: 0 };
+    let mut parser = Parser { source, pos: 0, nesting: 0, patterns: 0 };
     let expr = parser.expression()?;
     parser.space()?;
     if parser.pos < source.len() { parser.fail("Unknown syntax error") } else { Ok(expr) }
@@ -67,6 +73,7 @@ struct Parser<'a> {
     source: &'a str,
     pos: usize,
     nesting: usize,
+    patterns: usize,
 }
 
 impl Parser<'_> {
@@ -610,6 +617,10 @@ impl Parser<'_> {
             return self.fail("Expecting a regular expression.");
         }
         let start = self.pos;
+        self.patterns += 1;
+        if self.patterns > MAX_PATTERNS {
+            return self.fail(TOO_COMPLEX);
+        }
         let text = self.delimited(b'/', "Expecting a regular expression.")?;
         Ok(compile(text, whole, start))
     }
@@ -705,7 +716,12 @@ impl Parser<'_> {
 /// has several lines, rely on it.
 pub(super) fn compile(pattern: &str, whole: bool, at: usize) -> Pattern {
     let text = if whole { format!(r"(?sm)\A(?:{pattern})\z") } else { format!("(?sm){pattern}") };
-    fancy_regex::Regex::new(&text).map(Box::new).map_err(|error| SharedFault {
+    let mut builder = fancy_regex::RegexBuilder::new(&text);
+    builder
+        .backtrack_limit(MAX_BACKTRACKING)
+        .delegate_size_limit(MAX_PATTERN_SIZE)
+        .max_prog_size(MAX_PATTERN_SIZE);
+    builder.build().map(Box::new).map_err(|error| SharedFault {
         at,
         message: format!("Regular expression compilation failed: {error}").into(),
     })
