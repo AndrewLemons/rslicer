@@ -535,6 +535,30 @@ project = true
 tags = ["p1s", "bambu", "plate", "by-object", "3mf"]
 
 [[case]]
+name = "p1s-by-object-no-hop" # over finished objects all the same
+models = ["tests/data/20mm_cube.obj", "tests/data/pyramid.obj"]
+printer = "p1s"
+set = { print_sequence = "by object", z_hop = "0", filament_z_hop = "0" }
+project = true
+tags = ["p1s", "bambu", "plate", "by-object", "3mf"]
+
+[[case]]
+name = "p1s-by-object-brim"
+models = ["tests/data/20mm_cube.obj", "tests/data/pyramid.obj"]
+printer = "p1s"
+set = { print_sequence = "by object", brim_type = "outer_only", brim_width = "4" }
+project = true
+tags = ["p1s", "bambu", "plate", "by-object", "3mf"]
+
+[[case]]
+name = "p1s-by-object-raft"
+models = ["tests/data/20mm_cube.obj", "tests/data/pyramid.obj"]
+printer = "p1s"
+set = { print_sequence = "by object", raft_layers = "3", raft_first_layer_expansion = "4" }
+project = true
+tags = ["p1s", "bambu", "plate", "by-object", "3mf"]
+
+[[case]]
 name = "p1s-by-object-two-colours" # in each of the objects
 models = ["tests/data/20mm_cube.obj", "tests/data/20mm_cube.obj"]
 printer = "p1s"

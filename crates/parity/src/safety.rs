@@ -23,6 +23,8 @@ const COLD: f64 = 170.0;
 const UNLOADED: f64 = 10.0;
 /// Lines that follow the surface of the model differ by this much in height within a square, in mm.
 const CONTOUR: f64 = 0.1;
+/// Room that a nozzle has to leave above finished objects, in mm. Their tops may have blobs or have warped.
+const ABOVE_FINISHED: f64 = 0.4;
 /// How many places the row lists for each kind of violation.
 const LISTED: usize = 2;
 
@@ -32,6 +34,8 @@ pub enum Kind {
     Collision,
     /// The toolhead runs into a finished object.
     Clearance,
+    /// The nozzle slides over the top of a finished object.
+    Grazing,
     /// The nozzle comes down from above the usual lift while it crosses the plate.
     Dive,
     Outside,
@@ -49,6 +53,7 @@ impl Kind {
         match self {
             Kind::Collision => "through the print",
             Kind::Clearance => "toolhead into an object",
+            Kind::Grazing => "no room above an object",
             Kind::Dive => "sinks on the way",
             Kind::Outside => "outside the machine",
             Kind::ColdExtrusion => "cold extrusion",
@@ -383,10 +388,20 @@ struct Printer {
     ramming: Vec<Violation>,
     /// A macro after the last line of the print, which may turn off the heaters.
     ends_with_macro: bool,
+    /// Level moves since the last line, close above something printed. The next line tells whether that is finished.
+    close: Vec<Close>,
     map: HeightMap,
     coarse: HeightMap,
     /// For the heights used last.
     obstacles: Vec<Obstacles>,
+}
+
+/// A move with little room to the highest thing below it.
+struct Close {
+    line: usize,
+    text: String,
+    top: f64,
+    z: f64,
 }
 
 /// Letters and their numbers. A letter without a number that can be read has none.
@@ -410,6 +425,7 @@ impl Printer {
             coarse: HeightMap::new(if machine.by_object { &machine.area } else { &[] }, COARSE),
             machine,
             found: vec![],
+            close: vec![],
             position: [None; 3],
             e: 0.0,
             relative: false,
@@ -621,7 +637,11 @@ impl Printer {
         }
         self.check_collision(n, code, &way);
         self.check_clearance(n, code, &way);
+        if !extrudes {
+            self.look_below(n, code, &way);
+        }
         if extrudes {
+            self.check_room_above(z1);
             // On a slope a square is as high as its lowest corner, so that the next line along it does not count as deep.
             let slope = CELL * ((z1 - z0) / length).abs();
             for [x, y, z] in way.points(STEP) {
@@ -705,6 +725,32 @@ impl Printer {
                 n,
                 format!("{code} from {x:.3} {y:.3} {z:.3}, {deepest:.2} mm deep"),
             );
+        }
+    }
+
+    /// Remembers level travel moves that pass closely over something.
+    fn look_below(&mut self, n: usize, code: &str, way: &Way) {
+        let z = way.to[2];
+        let is_short = way.length() < 1.0;
+        let least = ABOVE_FINISHED - TOLERANCE;
+        if !self.machine.by_object || is_short || (way.from[2] - z).abs() > 1e-6 || z >= self.map.top + least
+        {
+            return;
+        }
+        let tops =
+            way.points(STEP).filter_map(|[x, y, _]| self.map.index([x, y]).map(|i| self.map.cells[i].0));
+        let top = tops.map(f64::from).filter(|top| z - top < least).fold(0.0, f64::max);
+        if top > 0.0 {
+            self.close.push(Close { line: n, text: code.into(), top, z });
+        }
+    }
+
+    /// Whatever is higher than the line that is printed next, at `z`, belongs to a finished object.
+    fn check_room_above(&mut self, z: f64) {
+        for Close { line, text, top, z: height } in std::mem::take(&mut self.close) {
+            if top > z + self.layer_height + TOLERANCE {
+                self.report(Kind::Grazing, line, format!("{text} at {height:.3}, over a top at {top:.3}"));
+            }
         }
     }
 
@@ -928,6 +974,18 @@ mod tests {
     fn finds_circles_that_lead_down() {
         let circle = "G17\nG1 X150 Y50 F30000\nG3 Z{z} I1.2 J0 P1 F30000\n";
         assert_eq!(kinds(&towers(CHANGE, circle)), [Kind::Dive]);
+    }
+
+    /// With lifts off, the way to the next object used to lead over the finished one at exactly its height.
+    #[test]
+    fn finds_nozzles_that_slide_over_finished_objects() {
+        for (lift, expected) in
+            [("G1 Z10.4\n", &[][..]), ("", &[Kind::Grazing]), ("G1 Z10.2\n", &[Kind::Grazing])]
+        {
+            let text =
+                towers(CHANGE, BACK).replacen("G1 Z10.4\n", &format!("{lift}G1 X55 Y70\nG1 X55 Y30\n"), 1);
+            assert_eq!(kinds(&text), expected, "{lift}");
+        }
     }
 
     /// Replaces a line in the middle of the second tower.
