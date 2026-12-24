@@ -11,7 +11,7 @@ max = 2
 label = "Flow ratio"
 mode = "advanced"
 per = "filament_variant"
-steps = ["gcode"]
+steps = ["skirt_brim", "gcode"]
 tooltip = """
 The material may have volumetric change after switching between molten and crystalline states. This setting \
 changes all extrusion flow of this filament in G-code proportionally. The recommended value range is between \
@@ -189,7 +189,7 @@ min = 0
 label = "Diameter"
 unit = "mm"
 per = "filament"
-steps = ["gcode"]
+steps = ["skirt_brim", "gcode"]
 tooltip = """
 Filament diameter is used to calculate extrusion variables in G-code, so it is important that this is accurate \
 and precise."""

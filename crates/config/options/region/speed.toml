@@ -10,7 +10,7 @@ label = "Slow down for overhangs"
 category = "Speed"
 mode = "advanced"
 per = "process_variant"
-steps = ["walls", "support"]
+steps = ["walls"]
 tooltip = """
 Enable this option to slow down when printing overhangs. The speeds for different overhang percentages are set \
 below."""

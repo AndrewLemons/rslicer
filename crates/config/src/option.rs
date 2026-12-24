@@ -229,9 +229,6 @@ pub struct OptionDef {
     pub per: Option<Per>,
     /// The steps that read the option directly.
     pub steps: Steps,
-    /// Whether the option only shapes the inside of objects, which support does not see. Values at which it does more,
-    /// such as an infill density of 100 %, are covered by [`Derived`](crate::Derived).
-    pub internal: bool,
     /// Whether the option can be set on the command line.
     pub cli: bool,
     /// Other keys the option is known by on the command line.

@@ -43,7 +43,7 @@ default = "default"
 label = "Intra-layer order"
 mode = "advanced"
 presets = ["process"]
-steps = ["walls", "support"]
+steps = ["walls"]
 choices = [
     ["default", "Default"],
     ["as_obj_list", "As object list"],

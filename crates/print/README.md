@@ -21,12 +21,12 @@ pub fn walls(job: &Job, object: &ObjectContext, islands: &Layered<IslandLayer>, 
 
 // fill: decides what each area becomes, then fills it
 pub fn shells(job: &Job, object: &ObjectContext, outlines: &Layered<RegionAreas>, areas: &Layered<WallAreas>)
-    -> Result<(Layered<Surfaces>, Layered<Surfaces>, Layered<BridgeEdges>), SliceError>;
+    -> Result<(Layered<Surfaces>, Layered<Surfaces>), SliceError>;
 pub fn infill(job: &Job, object: &ObjectContext, islands: &Layered<IslandLayer>, fill: &Layered<Surfaces>, ..)
     -> Result<Layered<Toolpaths>, SliceError>;
 
 // support, whose layers have heights of their own
-pub fn support(job: &Job, object: &ObjectContext, islands: &Layered<IslandLayer>, exposed: &Layered<Surfaces>, ..)
+pub fn support(job: &Job, object: &ObjectContext, input: &SupportInput)
     -> Result<Vec<SupportLayer>, SliceError>;
 
 // gcode
@@ -150,13 +150,12 @@ areas of one region work with `AreaOps` as they are: `outlines[layer].region(id)
 | `Plan` | `LayerPlan` | Slice | all |
 | `Islands` | `Layered<IslandLayer>` | Slice | all but Tools |
 | `Outlines` | `Layered<RegionAreas>` | Slice | all |
-| `Walls` | `Layered<Toolpaths>` | Walls | Support, Tools, Gcode |
+| `Walls` | `Layered<Toolpaths>` | Walls | Tools, Gcode |
 | `WallAreas` | `Layered<WallAreas>` | Walls | Shells, Infill |
 | `Hazards` | `Layered<Hazards>` | Walls | Gcode |
-| `Exposed` | `Layered<Surfaces>` | Shells | Infill, Support |
-| `FillSurfaces` | `Layered<Surfaces>` | Shells | Infill, Support, Gcode |
-| `BridgeEdges` | `Layered<BridgeEdges>` | Shells | Support |
-| `Fills` | `Layered<Toolpaths>` | Infill | Support, Tools, Gcode |
+| `Exposed` | `Layered<Surfaces>` | Shells | Infill, Gcode |
+| `FillSurfaces` | `Layered<Surfaces>` | Shells | Infill, Gcode |
+| `Fills` | `Layered<Toolpaths>` | Infill | Tools, Gcode |
 | `Support` | `Vec<SupportLayer>` | Support | Tools, SkirtBrim, Gcode |
 
 A step that starts to read another output has to be added there.

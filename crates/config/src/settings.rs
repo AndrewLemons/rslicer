@@ -59,10 +59,15 @@ impl Derived for PrintConfig {}
 
 impl Derived for RegionConfig {
     fn derived(&self, step: Step) -> u64 {
+        let density = self.infill.sparse_infill_density.0;
+        if step == Step::Support {
+            // Which filaments the region prints with.
+            let used = [density > 0.0, self.shells.top_shell_layers > 0, self.shells.bottom_shell_layers > 0];
+            return used.iter().fold(0, |bits, used| bits << 1 | *used as u64);
+        }
         if step != Step::Walls {
             return 0;
         }
-        let density = self.infill.sparse_infill_density.0;
         let facts = [
             density <= 0.0,
             density >= 100.0,
@@ -139,18 +144,8 @@ pub trait Settings: Groups + Derived + Default + Clone + PartialEq {
     }
 
     /// The steps that have to run again when `self` replaces `old`.
-    ///
-    /// This is less than [`Steps::affected`] of [`changed_steps`](Self::changed_steps): options that only shape the
-    /// [inside](crate::OptionDef::internal) of objects leave support alone.
     fn steps_to_run(&self, old: &Self) -> Steps {
-        let mut steps = Steps::NONE;
-        for def in self.diff(old).iter().map(|id| id.def()) {
-            let affected = def.steps.affected();
-            let keeps_support = def.internal && !def.steps.contains(Step::Support);
-            steps |= if keeps_support { affected.without(Steps::of(&[Step::Support])) } else { affected };
-        }
-        let derived: Steps = Step::ALL.into_iter().filter(|s| self.derived(*s) != old.derived(*s)).collect();
-        steps | derived.affected()
+        self.changed_steps(old).affected()
     }
 
     /// A stable hash of everything `step` reads directly. Together with the fingerprints of the step's inputs it

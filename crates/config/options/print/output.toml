@@ -20,7 +20,7 @@ default = "disabled"
 label = "Arc fitting"
 mode = "advanced"
 presets = ["process"]
-steps = ["walls", "support"]
+steps = ["walls"]
 choices = [
     ["disabled", "Disabled"],
     ["enabled", "Enabled"],

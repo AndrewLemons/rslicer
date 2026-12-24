@@ -27,7 +27,6 @@ category = "Strength"
 unit = "°"
 mode = "advanced"
 steps = ["shells"]
-internal = true
 tooltip = "This is the angle for sparse infill pattern, which controls the start or main direction of lines."
 
 [sparse_infill_density]
@@ -39,7 +38,6 @@ label = "Sparse infill density"
 category = "Strength"
 unit = "%"
 steps = ["shells"]
-internal = true
 tooltip = """
 Density of internal sparse infill, 100% turns all sparse infill into solid infill and internal solid infill \
 pattern will be used."""
@@ -51,7 +49,6 @@ label = "Align directions to model"
 category = "Strength"
 mode = "advanced"
 steps = ["shells"]
-internal = true
 tooltip = """
 Aligns infill, bridge, ironing, and top/bottom surface directions to follow the model's orientation on the build \
 plate.
@@ -67,7 +64,6 @@ max = 10
 label = "Fill Multiline"
 category = "Strength"
 steps = ["shells"]
-internal = true
 tooltip = "Using multiple lines for the infill pattern, if supported by infill pattern."
 
 [adaptive_infill_mode]
@@ -77,7 +73,6 @@ label = "Adaptive density (experimental)"
 category = "Strength"
 mode = "advanced"
 steps = ["shells"]
-internal = true
 choices = [
     ["disabled", "Disabled"],
     ["distance_warp", "Distance warp"],
@@ -114,7 +109,6 @@ category = "Strength"
 unit = "%"
 mode = "advanced"
 steps = ["shells"]
-internal = true
 tooltip = "Density of the adaptive infill at the center of the object."
 
 [adaptive_infill_gradient]
@@ -124,7 +118,6 @@ label = "Adaptive gradient"
 category = "Strength"
 mode = "advanced"
 steps = ["shells"]
-internal = true
 choices = [
     ["linear", "Linear"],
     ["quadratic", "Quadratic"],
@@ -154,7 +147,6 @@ default = "crosshatch"
 label = "Sparse infill pattern"
 category = "Strength"
 steps = ["shells"]
-internal = true
 choices = [
     ["rectilinear", "Rectilinear"],
     ["alignedrectilinear", "Aligned Rectilinear"],
@@ -195,7 +187,6 @@ category = "Strength"
 unit = "%"
 mode = "advanced"
 steps = ["shells"]
-internal = true
 tooltip = """
 Controls how strongly sparse infill corners are rounded. 0% keeps the original sharp path, while 100% produces \
 the largest possible curves between adjacent infill lines."""
@@ -207,7 +198,6 @@ label = "Infill combination"
 category = "Strength"
 mode = "advanced"
 steps = ["shells"]
-internal = true
 tooltip = """
 Automatically combine sparse infill of several layers to print together in order to reduce time. Walls are still \
 printed with original layer height."""
@@ -222,7 +212,6 @@ category = "Strength"
 unit = "mm"
 mode = "advanced"
 steps = ["shells"]
-internal = true
 tooltip = "This parameter adds a slight displacement to each layer of infill to create a cross texture."
 
 [sparse_infill_rotate_template]
@@ -233,7 +222,6 @@ category = "Strength"
 unit = "°"
 mode = "advanced"
 steps = ["shells"]
-internal = true
 tooltip = """
 Rotate the sparse infill direction per layer using a template of angles. Enter comma-separated degrees (e.g., \
 '0,30,60,90'). Angles are applied in order by layer and repeat when the list ends.
@@ -255,7 +243,6 @@ category = "Strength"
 unit = "%"
 mode = "advanced"
 steps = ["shells"]
-internal = true
 tooltip = """
 The remaining part of the model contour after removing a certain depth from the surface is called the skeleton. \
 This parameter is used to adjust the density of this section. When two regions have the same sparse infill \
@@ -272,7 +259,6 @@ category = "Strength"
 unit = "%"
 mode = "advanced"
 steps = ["shells"]
-internal = true
 tooltip = """
 The portion of the model's outer surface within a certain depth range is called the skin. This parameter is used \
 to adjust the density of this section. When two regions have the same sparse infill settings but different skin \
@@ -288,7 +274,6 @@ category = "Strength"
 unit = "mm"
 mode = "advanced"
 steps = ["shells"]
-internal = true
 tooltip = "The parameter sets the depth of skin."
 
 [infill_lock_depth]
@@ -301,7 +286,6 @@ category = "Strength"
 unit = "mm"
 mode = "advanced"
 steps = ["shells"]
-internal = true
 tooltip = "The parameter sets the overlapping depth between the interior and skin."
 
 [skin_infill_line_width]
@@ -335,7 +319,6 @@ label = "Symmetric infill Y axis"
 category = "Strength"
 mode = "advanced"
 steps = ["shells"]
-internal = true
 tooltip = """
 If the model has two parts that are symmetric about the Y axis, and you want these parts to have symmetric \
 textures, please click this option on one of the parts."""
@@ -347,7 +330,6 @@ label = "Fill pattern tops"
 category = "Strength"
 mode = "advanced"
 steps = ["shells"]
-internal = true
 tooltip = "Choose this option if you want to completely fill in the tops of the infill pattern"
 
 [infill_combination_max_layer_height]
@@ -359,7 +341,6 @@ category = "Strength"
 unit = "mm or %"
 mode = "advanced"
 steps = ["shells"]
-internal = true
 tooltip = """
 Maximum layer height for the combined sparse infill.
 
@@ -418,7 +399,6 @@ category = "Strength"
 unit = "°"
 mode = "expert"
 steps = ["shells"]
-internal = true
 tooltip = "Maximum overhang angle for Lightning infill support propagation."
 
 [lightning_prune_angle]
@@ -431,7 +411,6 @@ category = "Strength"
 unit = "°"
 mode = "expert"
 steps = ["shells"]
-internal = true
 tooltip = """
 Controls how aggressively short or unsupported Lightning branches are pruned.
 This angle is converted internally to a per-layer distance."""
@@ -446,7 +425,6 @@ category = "Strength"
 unit = "°"
 mode = "expert"
 steps = ["shells"]
-internal = true
 tooltip = "Maximum straightening angle used to simplify Lightning branches."
 
 [infill_anchor]
@@ -511,8 +489,7 @@ min = 0
 label = "Infill"
 category = "Extruders"
 mode = "advanced"
-steps = ["shells"]
-internal = true
+steps = ["shells", "support"]
 editor = "int_or_choice"
 tooltip = """
 Filament to print internal sparse infill.

@@ -8,7 +8,7 @@ type = "enum:FuzzySkin"
 default = "disabled_fuzzy"
 label = "Fuzzy skin"
 category = "Others"
-steps = ["walls", "support"]
+steps = ["walls"]
 choices = [
     ["none", "Painted only"],
     ["external", "Contour"],
@@ -29,7 +29,7 @@ max = 2
 label = "Fuzzy skin thickness"
 category = "Others"
 unit = "mm"
-steps = ["walls", "support"]
+steps = ["walls"]
 tooltip = "The width of jittering: it’s recommended to keep this lower than the outer wall line width."
 
 [fuzzy_skin_point_distance]
@@ -40,7 +40,7 @@ max = 5
 label = "Fuzzy skin point distance"
 category = "Others"
 unit = "mm"
-steps = ["walls", "support"]
+steps = ["walls"]
 tooltip = "The average distance between the random points introduced on each line segment."
 
 [fuzzy_skin_first_layer]
@@ -48,7 +48,7 @@ type = "bool"
 default = false
 label = "Apply fuzzy skin to first layer"
 category = "Others"
-steps = ["walls", "support"]
+steps = ["walls"]
 tooltip = "Whether to apply fuzzy skin on the first layer."
 
 [fuzzy_skin_mode]
@@ -56,7 +56,7 @@ type = "enum:FuzzySkinMode"
 default = "displacement"
 label = "Fuzzy skin generator mode"
 category = "Others"
-steps = ["walls", "support"]
+steps = ["walls"]
 choices = [
     ["displacement", "Displacement"],
     ["extrusion", "Extrusion"],
@@ -83,7 +83,7 @@ type = "enum:FuzzyNoise"
 default = "classic"
 label = "Fuzzy skin noise type"
 category = "Others"
-steps = ["walls", "support"]
+steps = ["walls"]
 choices = [
     ["classic", "Classic"],
     ["perlin", "Perlin"],
@@ -112,7 +112,7 @@ label = "Fuzzy skin feature size"
 category = "Others"
 unit = "mm"
 mode = "advanced"
-steps = ["walls", "support"]
+steps = ["walls"]
 tooltip = "The base size of the coherent noise features, in mm. Higher values will result in larger features."
 
 [fuzzy_skin_octaves]
@@ -123,7 +123,7 @@ max = 10
 label = "Fuzzy Skin Noise Octaves"
 category = "Others"
 mode = "advanced"
-steps = ["walls", "support"]
+steps = ["walls"]
 tooltip = """
 The number of octaves of coherent noise to use. Higher values increase the detail of the noise, but also \
 increase computation time."""
@@ -136,7 +136,7 @@ max = 1
 label = "Fuzzy skin noise persistence"
 category = "Others"
 mode = "advanced"
-steps = ["walls", "support"]
+steps = ["walls"]
 tooltip = """
 The decay rate for higher octaves of the coherent noise. Lower values will result in smoother noise."""
 

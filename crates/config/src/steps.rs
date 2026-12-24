@@ -39,15 +39,12 @@ impl Step {
 
     /// The step itself and everything that consumes its result, directly or not.
     ///
-    /// Support reads the walls, the exposed surfaces and the ends of bridges. Orca keeps the old support when those
-    /// change.
+    /// Support only reads what slicing made, so other walls or infill leave it alone.
     pub const fn affected(self) -> Steps {
         match self {
             Self::Slice => Steps(0xFF),
             Self::Walls => Steps::of(&[Self::Walls]).union(Self::Shells.affected()),
-            Self::Shells => {
-                Steps::of(&[Self::Shells]).union(Self::Infill.affected()).union(Self::Support.affected())
-            }
+            Self::Shells => Steps::of(&[Self::Shells]).union(Self::Infill.affected()),
             Self::Infill => Steps::of(&[Self::Infill]).union(Self::Tools.affected()),
             Self::Support => Steps::of(&[Self::Support]).union(Self::Tools.affected()),
             Self::Tools => Steps::of(&[Self::Tools]).union(Self::SkirtBrim.affected()),
@@ -138,7 +135,7 @@ mod tests {
             Steps::of(&[Step::Infill, Step::Support, Step::Tools, Step::SkirtBrim, Step::Gcode])
         );
         for step in [Step::Walls, Step::Shells] {
-            assert!(step.affected().contains(Step::Support), "{step:?}");
+            assert!(!step.affected().contains(Step::Support), "{step:?}");
         }
         assert!(!Step::Support.affected().contains(Step::Infill));
         assert!(Steps::NONE.affected().is_empty());

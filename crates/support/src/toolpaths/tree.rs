@@ -95,9 +95,12 @@ impl Plan<'_> {
                     pen.draw(&slab.area, &self.look(index, hatch, Role::Support, flow, Walls::SheathFirst));
                 }
                 Kind::Base => {
-                    let hatch = Hatch::base(params, &base_flow, params.base_angle);
+                    // The gap between lines is the same at all heights.
+                    let distance = support.support_base_pattern_spacing + base_flow.spacing();
+                    let density = (base_flow.spacing() / distance).min(1.0);
+                    let hatch = Hatch { density, ..Hatch::base(params, &base_flow, params.base_angle) };
                     let look = self.look(index, hatch, Role::Support, &base_flow, Walls::None);
-                    let gap = mm_to_units_f64(support.support_base_pattern_spacing) + look.spacing;
+                    let gap = mm_to_units_f64(distance);
                     for island in slab.area.iter() {
                         // Lines alone only hold where there are a few.
                         let area: MultiPolygon = [island].into_iter().collect();

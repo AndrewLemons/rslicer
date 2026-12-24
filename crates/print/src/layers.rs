@@ -109,10 +109,6 @@ pub struct WallAreas {
     pub without_overlap: RegionAreas,
 }
 
-/// Lines that bridging infill could not anchor, as pairs of points. Support has to hold them.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct BridgeEdges(pub Vec<[Point; 2]>);
-
 /// A support or raft layer. Their heights are independent of the object's layers.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct SupportLayer {
@@ -192,19 +188,17 @@ outputs! {
     /// The outline of each region.
     Outlines, outlines: Layered<RegionAreas>, Slice => [Walls, Shells, Infill, Support, Tools, SkirtBrim, Gcode];
     /// Walls, with gap fill.
-    Walls, walls: Layered<Toolpaths>, Walls => [Support, Tools, Gcode];
+    Walls, walls: Layered<Toolpaths>, Walls => [Tools, Gcode];
     /// The room that walls leave.
     WallAreas, wall_areas: Layered<WallAreas>, Walls => [Shells, Infill];
     /// Places that travel moves avoid.
     Hazards, hazards: Layered<Hazards>, Walls => [Gcode];
-    /// What is open above or below, before walls are taken off. Ironing and support start from these.
-    Exposed, exposed: Layered<Surfaces>, Shells => [Infill, Support, Gcode];
+    /// What is open above or below, before walls are taken off. Ironing starts from these.
+    Exposed, exposed: Layered<Surfaces>, Shells => [Infill, Gcode];
     /// The areas to fill, within the walls.
-    FillSurfaces, fill_surfaces: Layered<Surfaces>, Shells => [Infill, Support, Gcode];
-    /// Unanchored ends of bridges.
-    BridgeEdges, bridge_edges: Layered<BridgeEdges>, Shells => [Support];
+    FillSurfaces, fill_surfaces: Layered<Surfaces>, Shells => [Infill, Gcode];
     /// Infill and ironing.
-    Fills, fills: Layered<Toolpaths>, Infill => [Support, Tools, Gcode];
+    Fills, fills: Layered<Toolpaths>, Infill => [Tools, Gcode];
     /// Support and raft, by height.
     Support, support: Vec<SupportLayer>, Support => [Tools, SkirtBrim, Gcode];
 }

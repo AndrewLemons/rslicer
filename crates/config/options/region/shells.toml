@@ -75,7 +75,6 @@ category = "Strength"
 unit = "°"
 mode = "advanced"
 steps = ["shells"]
-internal = true
 tooltip = """
 Internal Bridging angle override.
 If left to zero, the bridging angle will be calculated automatically for each specific bridge.
@@ -169,7 +168,7 @@ max = 2
 label = "Internal bridge flow ratio"
 category = "Quality"
 mode = "advanced"
-steps = ["walls", "support"]
+steps = ["walls"]
 tooltip = """
 This value governs the thickness of the internal bridge layer. This is the first layer over sparse infill so \
 increasing it may increase strength and upper layer quality.
@@ -392,7 +391,6 @@ category = "Strength"
 unit = "°"
 mode = "advanced"
 steps = ["shells"]
-internal = true
 tooltip = "Angle for solid infill pattern, which controls the start or main direction of line."
 
 [top_layer_direction]
@@ -441,7 +439,6 @@ category = "Strength"
 unit = "°"
 mode = "advanced"
 steps = ["shells"]
-internal = true
 tooltip = """
 This parameter adds a rotation of solid infill direction to each layer according to the specified template. The \
 template is a comma-separated list of angles in degrees, e.g. '0,90'. The first angle is applied to the first \
@@ -473,7 +470,6 @@ category = "Strength"
 unit = "mm²"
 mode = "advanced"
 steps = ["shells"]
-internal = true
 tooltip = """
 Sparse infill areas which are smaller than this threshold value are replaced by internal solid infill."""
 
@@ -484,8 +480,7 @@ min = 0
 label = "Internal solid infill"
 category = "Extruders"
 mode = "advanced"
-steps = ["shells"]
-internal = true
+steps = ["shells", "support"]
 editor = "int_or_choice"
 tooltip = """
 Filament to print internal solid infill.
@@ -498,7 +493,7 @@ min = 0
 label = "Top surface"
 category = "Extruders"
 mode = "advanced"
-steps = ["shells"]
+steps = ["shells", "support"]
 editor = "int_or_choice"
 tooltip = """
 Filament to print top surface.
@@ -511,7 +506,7 @@ min = 0
 label = "Bottom surface"
 category = "Extruders"
 mode = "advanced"
-steps = ["shells"]
+steps = ["shells", "support"]
 editor = "int_or_choice"
 tooltip = """
 Filament to print bottom surface.

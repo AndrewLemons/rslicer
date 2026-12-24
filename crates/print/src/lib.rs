@@ -18,7 +18,7 @@ pub use heights::{
 };
 pub use ids::{FilamentId, IslandId, LayerId, ObjectId, RegionId, ToolId};
 pub use job::{CancelToken, Job, Listener, Painted, Severity, SliceError, SupportReason, Warning};
-pub use layers::{BridgeEdges, Hazards, IslandLayer, Layered, ObjectLayers, Output, SupportLayer, WallAreas};
+pub use layers::{Hazards, IslandLayer, Layered, ObjectLayers, Output, SupportLayer, WallAreas};
 pub use role::{Role, Roles};
 pub use surface::{AreaSlice, RegionAreas, Surface, SurfaceKind, Surfaces};
 pub use toolpaths::{
