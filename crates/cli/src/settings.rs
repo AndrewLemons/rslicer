@@ -3,7 +3,8 @@
 use std::path::Path;
 
 use anyhow::{Result, anyhow, bail};
-use rslicer_config::{DynamicConfig, LoadReport, Loader, OptionId};
+use rslicer_config::{DynamicConfig, LoadReport, Loader, Lookup, OptionId, keys};
+use rslicer_gcode::{Approval, Scripts};
 use rslicer_presets::{Catalog, Kind, Library, Preset, Selection, load_file, settle};
 
 use crate::{hinted, styled};
@@ -24,6 +25,10 @@ pub struct Args {
     /// Override a setting, with the value spelled as in a preset. Can be repeated.
     #[arg(long, value_name = "KEY=VALUE", value_parser = key_value)]
     set: Vec<(String, String)>,
+    /// Run the post-processing scripts of a project, which can do anything on this computer. Those of --process and --set
+    /// need no permission.
+    #[arg(long)]
+    allow_scripts: bool,
 }
 
 fn key_value(text: &str) -> Result<(String, String), String> {
@@ -75,6 +80,20 @@ impl Args {
         }
         selection.run = run;
         Ok(selection.full_config())
+    }
+}
+
+impl Args {
+    /// Which scripts of the `resolved` settings may run: those that the arguments name, not those that came with a project.
+    pub fn approval(&self, resolved: &DynamicConfig) -> Result<Approval> {
+        if self.allow_scripts {
+            return Ok(Scripts::of(resolved).approve());
+        }
+        let mut named = overrides(&self.set)?;
+        if let (None, Some(process)) = (named.get(keys::POST_PROCESS), &self.process) {
+            named = load(Kind::Process, process)?.config.clone();
+        }
+        Ok(Scripts::of(&named).approve())
     }
 }
 
@@ -173,7 +192,7 @@ mod tests {
 
     fn args(set: &[(&str, &str)]) -> Args {
         let set = set.iter().map(|(k, v)| key_value(&format!("{k}={v}")).unwrap()).collect();
-        Args { machine: None, process: None, filament: Vec::new(), set }
+        Args { machine: None, process: None, filament: Vec::new(), set, allow_scripts: false }
     }
 
     #[test]
@@ -194,6 +213,21 @@ mod tests {
         let config = named.resolve(None).unwrap();
         assert_eq!(config.get_or_default(keys::WALL_LOOPS), 7);
         assert_eq!(&*config.get_or_default(keys::PRINTER_MODEL), "Bambu Lab X1 Carbon");
+    }
+
+    #[test]
+    fn scripts_of_projects_need_permission() {
+        let mut project = DynamicConfig::defaults();
+        project.set(keys::POST_PROCESS, ["touch evil;".into()].into_iter().collect());
+        let is_allowed = |args: &Args| {
+            let config = args.resolve(Some(&project)).unwrap();
+            args.approval(&config).unwrap().covers(&Scripts::of(&config))
+        };
+        assert!(!is_allowed(&args(&[])));
+        assert!(!is_allowed(&args(&[("wall_loops", "3")])));
+        assert!(is_allowed(&args(&[("post_process", "mine")])));
+        assert!(is_allowed(&args(&[("post_process", "")])));
+        assert!(is_allowed(&Args { allow_scripts: true, ..args(&[]) }));
     }
 
     #[test]

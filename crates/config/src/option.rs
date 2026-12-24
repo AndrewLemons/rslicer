@@ -4,6 +4,7 @@ use std::fmt;
 use std::marker::PhantomData;
 use std::sync::OnceLock;
 
+use crate::keys;
 use crate::steps::Steps;
 use crate::text;
 use crate::value::{EnumInfo, Setting, Value};
@@ -34,6 +35,27 @@ impl OptionId {
         static DEFAULTS: OnceLock<Box<[Value]>> = OnceLock::new();
         let defaults = DEFAULTS.get_or_init(|| OPTIONS.iter().map(OptionDef::parse_default).collect());
         &defaults[self.0 as usize]
+    }
+
+    /// Whether this is a password, a key or whatever else lets others use a printer. It must never leave this computer.
+    pub fn is_secret(self) -> bool {
+        const SECRETS: [OptionId; 5] = [
+            keys::PRINTHOST_APIKEY.id,
+            keys::PRINTHOST_CAFILE.id,
+            keys::PRINTHOST_USER.id,
+            keys::PRINTHOST_PASSWORD.id,
+            keys::FLASHFORGE_SERIAL_NUMBER.id,
+        ];
+        SECRETS.contains(&self)
+    }
+
+    /// Whether this tells how to reach a printer over the network, secrets included. Projects, G-code, shared presets and
+    /// scripts must not contain it, and what such files of others say about it does not count.
+    // Orca: Preset.cpp::Preset::load_external_config
+    pub fn is_connection(self) -> bool {
+        const ADDRESSES: [OptionId; 3] =
+            [keys::PRINT_HOST.id, keys::PRINT_HOST_WEBUI.id, keys::PRINTHOST_PORT.id];
+        self.is_secret() || ADDRESSES.contains(&self)
     }
 
     pub fn all() -> impl Iterator<Item = Self> {

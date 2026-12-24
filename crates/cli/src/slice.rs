@@ -14,7 +14,7 @@ use rslicer_engine::{
     Failure, Keep, Moment, Print, Problem, Reason, Session, Slicing, Snapshot, gcode_pictures,
 };
 use rslicer_gcode::emit::duration;
-use rslicer_gcode::{Destination, post_process};
+use rslicer_gcode::{Approval, Destination, Scripts, post_process};
 use rslicer_geometry::glam::DVec2;
 use rslicer_mesh::Monitor;
 use rslicer_model::{Document, Object, PlateId};
@@ -113,6 +113,15 @@ fn missing_room(error: &anyhow::Error) -> Option<f64> {
 fn slice(args: &Args, loaded: &Loaded, started: Instant, as_json: bool) -> Result<()> {
     let Loaded { document, config, .. } = loaded;
     let loaded = started.elapsed();
+    let approval = args.input.settings.approval(config)?;
+    let scripts = Scripts::of(config);
+    if !approval.covers(&scripts) {
+        let error = anyhow!("the project wants to run commands on this computer:{scripts}");
+        return Err(hinted(
+            error,
+            "add --allow-scripts to run them, or --set post_process= to leave them out",
+        ));
+    }
 
     let wanted: Vec<(usize, PlateId)> = match args.plate {
         Some(number) => {
@@ -170,7 +179,7 @@ fn slice(args: &Args, loaded: &Loaded, started: Instant, as_json: bool) -> Resul
                     warn(&format!("the file has no pictures: {error}"));
                     String::new()
                 });
-                let path = write(print, &pictures, &path)
+                let path = write(print, &pictures, &approval, &path)
                     .with_context(|| format!("cannot write {}", path.display()))?;
                 if !as_json {
                     summarize(print, &path);
@@ -204,15 +213,14 @@ fn pack(document: &Document, plate: PlateId, print: &Print, gcode: &Path) -> Res
 }
 
 /// Writes a file so that it is either complete or not there. Returns where it is, which scripts may change.
-fn write(print: &Print, pictures: &str, path: &Path) -> Result<PathBuf> {
+fn write(print: &Print, pictures: &str, approval: &Approval, path: &Path) -> Result<PathBuf> {
     let partial = path.with_extension("gcode.part");
     let mut out = BufWriter::with_capacity(1 << 20, File::create(&partial)?);
     print.write(pictures, &mut out)?;
     out.into_inner().map_err(|e| e.into_error())?;
     let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
-    let scripts = print.settings.get_or_default(keys::POST_PROCESS);
     let destination = Destination::File(std::path::absolute(path)?.with_file_name(name));
-    let destination = post_process(&partial, scripts.iter().map(|s| &**s), &print.settings, destination);
+    let destination = post_process(&partial, &print.settings, approval, destination);
     let destination = destination.inspect_err(|_| {
         let _ = std::fs::remove_file(&partial);
     })?;

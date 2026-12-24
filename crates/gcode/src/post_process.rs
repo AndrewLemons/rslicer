@@ -1,14 +1,20 @@
-//! Scripts of the user that change a finished file.
+//! Scripts that change a finished file.
+//!
+//! They are commands for the shell with all rights of the user, and settings are full of text by strangers: a project from
+//! the internet can bring its own. So [`post_process`] wants an [`Approval`] of exactly the commands it is about to run.
 
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use rslicer_config::DynamicConfig;
+use rslicer_config::{DynamicConfig, Lookup, keys};
+use sha2::{Digest, Sha256};
 
 #[derive(Debug, thiserror::Error)]
 pub enum PostProcessError {
+    #[error("these settings want to run commands on this computer that nobody has approved: {0}")]
+    NotApproved(Scripts),
     #[error("post-processing script {script} could not be started: {source}")]
     Start { script: String, source: io::Error },
     #[error("post-processing script {script} failed with {status}\n{output}")]
@@ -69,24 +75,95 @@ impl Destination {
     }
 }
 
-/// Runs the scripts of `post_process` on the file at `path`, one after another. They change it in place, so it should be
-/// a temporary file that is moved to its destination afterwards.
+/// The commands that settings want to run on a finished file, in order.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Scripts(Vec<String>);
+
+impl Scripts {
+    /// Each line of an entry of `post_process` is a command.
+    pub fn of(settings: &DynamicConfig) -> Self {
+        let entries = settings.get_or_default(keys::POST_PROCESS);
+        let lines = entries.iter().flat_map(|entry| entry.lines()).map(str::trim);
+        Self(lines.filter(|line| !line.is_empty()).map(str::to_owned).collect())
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// Exactly what the shell gets, so it may contain control characters. Use [`Display`](std::fmt::Display) to show it.
+    pub fn commands(&self) -> impl ExactSizeIterator<Item = &str> {
+        self.0.iter().map(String::as_str)
+    }
+
+    /// Stands for exactly these commands, for remembering that the user approved them. Never keep it in a file that
+    /// others can send, such as a project or a preset.
+    pub fn fingerprint(&self) -> String {
+        let mut hash = Sha256::new();
+        for command in &self.0 {
+            hash.update((command.len() as u64).to_le_bytes());
+            hash.update(command);
+        }
+        hash.finalize().iter().map(|byte| format!("{byte:02x}")).collect()
+    }
+
+    /// Only for commands that the user typed, or has seen and agreed to.
+    pub fn approve(&self) -> Approval {
+        Approval(self.clone())
+    }
+}
+
+/// Commands one below the other. Nothing in them can hide or change what a terminal shows.
+impl std::fmt::Display for Scripts {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        for command in &self.0 {
+            write!(f, "\n  ")?;
+            for c in command.chars() {
+                // Marks that turn the direction of text can make a command look like another one.
+                let is_hidden = c.is_control()
+                    || matches!(c, '\u{200b}'..='\u{200f}' | '\u{2028}'..='\u{202e}' | '\u{2060}'..='\u{206f}' | '\u{feff}');
+                if is_hidden { write!(f, "{}", c.escape_unicode())? } else { write!(f, "{c}")? }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// That the user wants to run some [`Scripts`]. It is good for exactly these and for no others.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Approval(Scripts);
+
+impl Approval {
+    /// Enough for settings without scripts, and a refusal of all others.
+    pub fn none() -> Self {
+        Self::default()
+    }
+
+    pub fn covers(&self, scripts: &Scripts) -> bool {
+        scripts.is_empty() || self.0 == *scripts
+    }
+}
+
+/// Runs the scripts of `post_process` on the file at `path`, one after another, if `approval` covers them. They change it in
+/// place, so it should be a temporary file that is moved to its destination afterwards.
 ///
-/// Each line of an entry is a command for the shell, and gets the path as its last argument. Scripts find all settings
-/// in environment variables such as `SLIC3R_LAYER_HEIGHT`, and the destination in `SLIC3R_PP_HOST` and
+/// Scripts get the path as their last argument. They find all settings but those about the connection to a printer in
+/// environment variables such as `SLIC3R_LAYER_HEIGHT`, and the destination in `SLIC3R_PP_HOST` and
 /// `SLIC3R_PP_OUTPUT_NAME`. A script can choose another name by writing it to a file at the path plus `.output_name`.
 /// Returns the destination to use.
 // Orca: PostProcessor.cpp::run_post_process_scripts_impl
-pub fn post_process<'a>(
+pub fn post_process(
     path: &Path,
-    scripts: impl IntoIterator<Item = &'a str>,
     settings: &DynamicConfig,
+    approval: &Approval,
     destination: Destination,
 ) -> Result<Destination, PostProcessError> {
-    let scripts: Vec<&str> =
-        scripts.into_iter().flat_map(str::lines).map(str::trim).filter(|s| !s.is_empty()).collect();
+    let scripts = Scripts::of(settings);
     if scripts.is_empty() {
         return Ok(destination);
+    }
+    if !approval.covers(&scripts) {
+        return Err(PostProcessError::NotApproved(scripts));
     }
     let mut name_file = path.as_os_str().to_owned();
     name_file.push(".output_name");
@@ -95,12 +172,13 @@ pub fn post_process<'a>(
 
     let mut env: Vec<_> = settings
         .iter()
+        .filter(|(id, _)| !id.is_connection())
         .filter_map(|(id, _)| {
             Some((format!("SLIC3R_{}", id.key().to_ascii_uppercase()).into(), settings.text(id)?.into()))
         })
         .collect::<Vec<(std::ffi::OsString, std::ffi::OsString)>>();
     env.extend(destination.env().map(|(key, value)| (key.into(), value)));
-    for script in scripts {
+    for script in scripts.commands() {
         let owned = || script.to_owned();
         tracing::info!(script, path = %path.display(), "post-processing");
         let output = shell(script, path)
@@ -204,6 +282,16 @@ mod tests {
         }
     }
 
+    fn with(scripts: &[&str]) -> DynamicConfig {
+        let mut settings = DynamicConfig::defaults();
+        settings.set(keys::POST_PROCESS, scripts.iter().map(|s| (*s).into()).collect());
+        settings
+    }
+
+    fn run(path: &Path, settings: &DynamicConfig, to: Destination) -> Result<Destination, PostProcessError> {
+        post_process(path, settings, &Scripts::of(settings).approve(), to)
+    }
+
     fn append(text: &str) -> String {
         format!("f() {{ echo \"{text}\" >> \"$1\"; }}; f")
     }
@@ -212,10 +300,9 @@ mod tests {
     fn scripts_change_the_file() {
         let folder = Folder::new("change");
         let path = folder.file();
-        let settings = DynamicConfig::defaults();
         let to = Destination::File(folder.0.join("out.gcode"));
         let scripts = format!("\n{}\n  {}\n", append("$SLIC3R_LAYER_HEIGHT"), append("$SLIC3R_PP_HOST"));
-        let end = post_process(&path, [scripts.as_str(), ""], &settings, to.clone()).expect("works");
+        let end = run(&path, &with(&[&scripts, ""]), to.clone()).expect("works");
         assert_eq!(end, to);
         assert_eq!(fs::read_to_string(&path).expect("exists"), "G28\n0.2\nFile\n");
     }
@@ -224,32 +311,78 @@ mod tests {
     fn scripts_rename_the_file() {
         let folder = Folder::new("rename");
         let path = folder.file();
-        let settings = DynamicConfig::defaults();
-        let run = |name: &str, to: Destination| {
+        let rename = |name: &str, to: Destination| {
             let script = format!("f() {{ echo '{name}' > \"$1.output_name\"; }}; f");
-            let end = post_process(&path, [script.as_str()], &settings, to);
+            let end = run(&path, &with(&[&script]), to);
             assert_eq!(fs::read_dir(&folder.0).expect("exists").count(), 1, "leaves nothing behind");
             end
         };
         let file = Destination::File(folder.0.join("a.gcode"));
-        assert_eq!(run("b.gcode", file.clone()).expect("works"), Destination::File(folder.0.join("b.gcode")));
-        let error = run("/no/such/folder/b.gcode", file.clone()).expect_err("no folder");
+        assert_eq!(
+            rename("b.gcode", file.clone()).expect("works"),
+            Destination::File(folder.0.join("b.gcode"))
+        );
+        let error = rename("/no/such/folder/b.gcode", file.clone()).expect_err("no folder");
         assert!(matches!(error, PostProcessError::NoFolder(_)));
-        assert!(matches!(run("sub/b.gcode", file), Err(PostProcessError::BadName { .. })));
+        assert!(matches!(rename("sub/b.gcode", file), Err(PostProcessError::BadName { .. })));
         let host = |name: &str| Destination::Host { kind: "OctoPrint".into(), name: name.into() };
-        assert_eq!(run("sub/b.gcode", host("a.gcode")).expect("works"), host("sub/b.gcode"));
+        assert_eq!(rename("sub/b.gcode", host("a.gcode")).expect("works"), host("sub/b.gcode"));
     }
 
     #[test]
     fn failures_are_reported() {
         let folder = Folder::new("fail");
         let path = folder.file();
-        let run = |script: &str| {
+        let fail = |script: &str| {
             let to = Destination::Host { kind: "Duet".into(), name: "a".into() };
-            post_process(&path, [script], &DynamicConfig::defaults(), to).expect_err("fails")
+            run(&path, &with(&[script]), to).expect_err("fails")
         };
-        let error = run("echo no filament >&2; exit 3;").to_string();
+        let error = fail("echo no filament >&2; exit 3;").to_string();
         assert!(error.contains("no filament") && error.contains('3'), "{error}");
-        assert!(matches!(run("rm"), PostProcessError::Deleted { .. }));
+        assert!(matches!(fail("rm"), PostProcessError::Deleted { .. }));
+    }
+
+    #[test]
+    fn only_approved_commands_run() {
+        let folder = Folder::new("approval");
+        let path = folder.file();
+        let to = Destination::File(folder.0.join("out.gcode"));
+        let evil = with(&["touch evil;"]);
+        let similar = Scripts::of(&with(&["touch evil; "])).approve();
+        assert!(similar.covers(&Scripts::of(&evil)), "space around commands means nothing");
+        for approval in [Approval::none(), Scripts::of(&with(&["touch", "evil;"])).approve()] {
+            let refused = post_process(&path, &evil, &approval, to.clone());
+            assert!(matches!(refused, Err(PostProcessError::NotApproved(s)) if s == Scripts::of(&evil)));
+        }
+        assert_eq!(fs::read_to_string(&path).expect("exists"), "G28\n");
+        assert_eq!(
+            post_process(&path, &with(&[" \n"]), &Approval::none(), to.clone()).expect("no scripts"),
+            to
+        );
+    }
+
+    #[test]
+    fn fingerprints_and_texts_tell_commands_apart() {
+        let print = |scripts: &[&str]| Scripts::of(&with(scripts)).fingerprint();
+        assert_eq!(print(&["a\nb"]), print(&["a", " b"]));
+        assert_ne!(print(&["ab"]), print(&["a", "b"]));
+        assert_eq!(print(&["a"]).len(), 64);
+        let shown = Scripts::of(&with(&["rm x #\u{1b}[2K\rls \u{202e}"])).to_string();
+        assert_eq!(shown, "\n  rm x #\\u{1b}[2K\\u{d}ls \\u{202e}");
+    }
+
+    #[test]
+    fn scripts_get_no_passwords() {
+        let folder = Folder::new("secrets");
+        let path = folder.file();
+        let mut settings = with(&["f() { env > \"$1\"; }; f"]);
+        let private: Vec<_> = rslicer_config::OptionId::all().filter(|id| id.is_connection()).collect();
+        for id in &private {
+            settings.set_text(*id, "hunter2").expect("they are texts");
+        }
+        run(&path, &settings, Destination::File(folder.0.join("out.gcode"))).expect("works");
+        let env = fs::read_to_string(&path).expect("exists");
+        assert!(env.contains("SLIC3R_LAYER_HEIGHT=") && !env.contains("hunter2"), "{env}");
+        assert!(!env.contains("SLIC3R_PRINTHOST_APIKEY"));
     }
 }

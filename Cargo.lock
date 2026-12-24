@@ -4318,6 +4318,7 @@ dependencies = [
 name = "rslicer-emboss"
 version = "0.1.0"
 dependencies = [
+ "flate2",
  "fontique",
  "harfrust",
  "rayon",
@@ -4412,6 +4413,7 @@ dependencies = [
  "rslicer-geometry",
  "rslicer-print",
  "serde_json",
+ "sha2 0.10.9",
  "thiserror 2.0.24",
  "tracing",
 ]
@@ -5827,7 +5829,6 @@ checksum = "df9fda038c83cfdaa2e872e0ca3256df6e5c31961285e316e642520c66d72074"
 dependencies = [
  "data-url",
  "filtra_types",
- "flate2",
  "imagesize",
  "kurbo",
  "log",

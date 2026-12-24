@@ -119,7 +119,7 @@ pub use estimate::{Changes, Estimate, EstimateConfig, Estimator, LayerTimes, Mod
 pub use feature::Feature;
 pub use interpreter::{Dialect, Interpreter};
 pub use objects::ObjectLabel;
-pub use post_process::{Destination, PostProcessError, post_process};
+pub use post_process::{Approval, Destination, PostProcessError, Scripts, post_process};
 pub use preheat::preheat;
 pub use preview::{PreviewKind, PreviewMove, preview};
 pub use reader::{GcodeFile, GcodeReader, Probe, Producer};
