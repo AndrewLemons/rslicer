@@ -128,8 +128,9 @@ impl State {
     /// Applies the content of a `push_status` message.
     pub fn apply(&mut self, report: &Value) {
         let get = |name: &str| report.get(name);
-        // The full report of every model has it, the small updates do not matter for this.
-        self.known |= get("gcode_state").is_some();
+        // P1 and A1 printers number their partial reports; 0 or nothing marks a complete one. A partial report may
+        // arrive before it and must not pass for the whole state.
+        self.known |= get("gcode_state").is_some() && get("msg").is_none_or(|kind| *kind == 0);
         if let Some(fun) = get("fun").and_then(hex) {
             self.fun = fun;
             self.status.commands_locked = self.can(SIGNED_COMMANDS);
@@ -500,9 +501,10 @@ mod tests {
     #[test]
     fn a_full_report_and_partial_updates_are_merged() {
         let mut state = p1s();
-        assert!(!state.known);
+        state.apply(&json!({"command": "push_status", "msg": 1, "gcode_state": "RUNNING"}));
+        assert!(!state.known, "a partial report is not the whole state");
         state.apply(&json!({
-            "command": "push_status", "gcode_state": "RUNNING", "mc_percent": 42, "mc_remaining_time": 90,
+            "command": "push_status", "msg": 0, "gcode_state": "RUNNING", "mc_percent": 42, "mc_remaining_time": 90,
             "layer_num": 10, "total_layer_num": 200, "subtask_name": "cube", "gcode_file": "/sdcard/cube.gcode.3mf",
             "nozzle_temper": 219.5, "nozzle_target_temper": 220, "bed_temper": 60.0, "bed_target_temper": 60,
             "chamber_temper": 5, "cooling_fan_speed": "15", "big_fan1_speed": "8", "big_fan2_speed": "0",
@@ -622,6 +624,16 @@ mod tests {
         assert_eq!((status.filaments[0].kind, status.filaments[0].extruder), (UnitKind::AmsHt, Some(1)));
         assert!(status.filaments[0].slots[0].loaded);
         assert_eq!(status.filaments.iter().map(|unit| unit.id).collect::<Vec<_>>(), [128, 254, 255]);
+    }
+
+    #[test]
+    fn developer_mode_is_recognised() {
+        let mut state = p1s();
+        // Published values of one printer with Developer Mode switched off and on.
+        for (fun, locked) in [("3EC1AFFF9CFF", true), ("3EC18FFF9CFF", false)] {
+            state.apply(&json!({"fun": fun}));
+            assert_eq!(state.status.commands_locked, locked);
+        }
     }
 
     #[test]

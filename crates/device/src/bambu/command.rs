@@ -182,7 +182,7 @@ pub fn project(path: &str, url: &str, member: &str, options: &PrintOptions) -> M
     let name = name.strip_suffix(".3mf").unwrap_or(name);
     let name = name.strip_suffix(".gcode").unwrap_or(name);
     let mut fields = json!({
-        "param": member, "url": url, "subtask_name": name, "file": "", "md5": "",
+        "param": member, "url": url, "subtask_name": name,
         "project_id": "0", "profile_id": "0", "task_id": "0", "subtask_id": "0",
         "bed_type": "auto", "bed_leveling": options.level_bed, "flow_cali": options.calibrate_flow,
         "vibration_cali": options.calibrate_vibration, "layer_inspect": options.inspect_first_layer,

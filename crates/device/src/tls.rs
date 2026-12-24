@@ -162,6 +162,23 @@ pub(crate) struct Tls {
 
 impl Tls {
     pub fn new(trust: &Trust) -> Result<Self> {
+        Self::with_versions(trust, rustls::DEFAULT_VERSIONS)
+    }
+
+    /// For Bambu Lab printers: none needs TLS 1.3, and some firmware hangs when it is offered.
+    pub fn tls12(trust: &Trust) -> Result<Self> {
+        Self::with_versions(trust, &[&rustls::version::TLS12])
+    }
+
+    /// The same trust with a session memory of its own. Sessions are remembered per host name only, so several
+    /// services on one printer would otherwise resume each other's sessions.
+    pub fn isolated(&self) -> Self {
+        let mut config = (*self.config).clone();
+        config.resumption = rustls::client::Resumption::in_memory_sessions(4);
+        Self { config: Arc::new(config), verifier: self.verifier.clone() }
+    }
+
+    fn with_versions(trust: &Trust, versions: &[&'static rustls::SupportedProtocolVersion]) -> Result<Self> {
         let custom = match &trust.ca_file {
             None => None,
             Some(path) => {
@@ -184,7 +201,7 @@ impl Tls {
             refused: Mutex::new(None),
         });
         let config = ClientConfig::builder_with_provider(provider().clone())
-            .with_safe_default_protocol_versions()
+            .with_protocol_versions(versions)
             .map_err(|error| Error::Tls(error.to_string()))?
             .dangerous()
             .with_custom_certificate_verifier(verifier.clone())

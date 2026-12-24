@@ -21,6 +21,8 @@ pub struct Timing {
     pub first_report: Duration,
     /// How long the outcome of a command is awaited.
     pub reply: Duration,
+    /// How long a print may take to begin after the printer got the job.
+    pub start: Duration,
     /// Silence before the connection counts as lost; a ping goes out after half of it.
     pub idle: Duration,
     /// Printers report every second, some of them faster than anyone reads.
@@ -30,6 +32,7 @@ pub struct Timing {
 pub const TIMING: Timing = Timing {
     first_report: Duration::from_secs(10),
     reply: Duration::from_secs(5),
+    start: Duration::from_secs(30),
     idle: Duration::from_secs(30),
     publish: Duration::from_millis(500),
 };
@@ -51,8 +54,7 @@ struct Pending {
     packet: u16,
     acknowledged: bool,
     deadline: Instant,
-    /// The answer itself is wanted, not just the success.
-    query: bool,
+    goal: Goal,
     reply: oneshot::Sender<Result<Value>>,
 }
 
@@ -64,6 +66,18 @@ pub struct Session<S> {
     timing: Timing,
     sequence: u32,
     pending: Vec<Pending>,
+}
+
+/// What completes an order.
+#[derive(Clone, Copy, PartialEq)]
+enum Goal {
+    /// The answer itself is wanted.
+    Answer,
+    /// Any sign that the printer accepted the command.
+    Accepted,
+    /// The print really began. Firmware is known to answer "success" to a job that it then ignores. Holds the
+    /// error that was shown before, to recognise a new one.
+    Printing { error: u64 },
 }
 
 /// Codes of "MQTT command verification failed".
@@ -149,6 +163,9 @@ impl<S: Stream> Session<S> {
 
     async fn execute(&mut self, Order { request, reply }: Order) -> Result<()> {
         let message = match &request {
+            Request::Print { .. } if self.state.status.activity.is_busy() => {
+                Err(Error::Busy("it is already printing".into()))
+            }
             Request::Version => Ok(("info", json!({"command": "get_version"}))),
             Request::Command(command) => command::check(command, &self.state)
                 .and_then(|()| command::build(command, &self.state, self.model)),
@@ -167,9 +184,13 @@ impl<S: Stream> Session<S> {
             self.publish(message).await?;
         }
         let (sequence, packet) = self.publish(message).await?;
-        let deadline = Instant::now() + self.timing.reply;
-        let query = matches!(request, Request::Version);
-        self.pending.push(Pending { sequence, packet, acknowledged: false, deadline, query, reply });
+        let (goal, limit) = match request {
+            Request::Version => (Goal::Answer, self.timing.reply),
+            Request::Command(_) => (Goal::Accepted, self.timing.reply),
+            Request::Print { .. } => (Goal::Printing { error: self.state.print_error }, self.timing.start),
+        };
+        let deadline = Instant::now() + limit;
+        self.pending.push(Pending { sequence, packet, acknowledged: false, deadline, goal, reply });
         Ok(())
     }
 
@@ -187,6 +208,7 @@ impl<S: Stream> Session<S> {
         for (section, content) in report.as_object().into_iter().flatten() {
             if section == "print" && content["command"] == "push_status" {
                 self.state.apply(content);
+                self.confirm_prints();
                 changed = true;
                 continue;
             }
@@ -204,24 +226,49 @@ impl<S: Stream> Session<S> {
             // The command itself is echoed by some models; only answers have a result.
             let found = self.pending.iter().position(|sent| {
                 sent.sequence == sequence
-                    && (sent.query || content.get("result").is_some() || refusal(content).is_some())
+                    && (sent.goal == Goal::Answer
+                        || content.get("result").is_some()
+                        || refusal(content).is_some())
             });
             if let Some(index) = found {
+                let refused = refusal(content);
+                if refused.is_none() && matches!(self.pending[index].goal, Goal::Printing { .. }) {
+                    continue;
+                }
                 let sent = self.pending.swap_remove(index);
-                let _ = sent.reply.send(refusal(content).map_or_else(|| Ok(content.clone()), Err));
+                let _ = sent.reply.send(refused.map_or_else(|| Ok(content.clone()), Err));
             }
         }
         changed
+    }
+
+    /// Completes print orders once the printer shows that it works on them, or why it does not.
+    fn confirm_prints(&mut self) {
+        let shown = self.state.print_error;
+        let begun = self.state.status.activity.is_busy();
+        while let Some(index) = self.pending.iter().position(
+            |sent| matches!(sent.goal, Goal::Printing { error } if begun || (shown != 0 && shown != error)),
+        ) {
+            let sent = self.pending.swap_remove(index);
+            let code = || Error::Rejected(format!("error {:04X}-{:04X}", shown >> 16, shown & 0xffff));
+            let _ = sent.reply.send(if begun { Ok(Value::Null) } else { Err(code()) });
+        }
     }
 
     fn expire(&mut self) {
         let now = Instant::now();
         while let Some(index) = self.pending.iter().position(|sent| sent.deadline <= now) {
             let sent = self.pending.swap_remove(index);
-            let outcome = if sent.query || !sent.acknowledged {
+            let outcome = if sent.goal == Goal::Answer || !sent.acknowledged {
                 Err(Error::Timeout(self.timing.reply))
             } else if self.state.status.commands_locked {
                 Err(Error::SignedCommandsRequired)
+            } else if sent.goal != Goal::Accepted {
+                Err(Error::Rejected(
+                    "it received the job but did not begin to print. Check its screen and memory card, and that \
+                     \"LAN Only Mode\" and \"Developer Mode\" are on in its network settings"
+                        .into(),
+                ))
             } else {
                 // Many commands are never answered. The printer has it, which is all that can be known.
                 Ok(Value::Null)

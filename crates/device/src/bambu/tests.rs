@@ -34,6 +34,11 @@ enum Mode {
     Drops,
     Garbage,
     CardFull,
+    /// Answers "success" to a job and leaves it at that.
+    IgnoresPrints,
+    /// Answers "success" to a job and then shows an error.
+    PrintFails,
+    Printing,
     /// Stops reading in the middle of a file.
     Stalls,
 }
@@ -45,6 +50,7 @@ struct Log {
     ftp: Vec<String>,
     files: Vec<(String, Vec<u8>)>,
     resumed: Vec<bool>,
+    versions: Vec<rustls::ProtocolVersion>,
 }
 
 struct Mock {
@@ -114,8 +120,15 @@ async fn serve_mqtt(mut stream: impl Stream, mode: Mode, log: Arc<Mutex<Log>>) {
                         continue;
                     }
                     ("pushall", _) => {
+                        // A partial report that was under way already.
+                        report(
+                            &mut stream,
+                            br#"{"print":{"command":"push_status","msg":1,"gcode_state":"FINISH"}}"#,
+                        )
+                        .await;
                         let fun = if mode == Mode::SignedSilent { "20000000" } else { "0" };
-                        json!({"print": {"command": "push_status", "sequence_id": "1", "gcode_state": "IDLE",
+                        json!({"print": {"command": "push_status", "sequence_id": "1", "msg": 0,
+                            "gcode_state": if mode == Mode::Printing { "RUNNING" } else { "IDLE" },
                             "nozzle_temper": 25.0, "fun": fun,
                             "ams": {"ams_exist_bits": "1", "tray_exist_bits": "1", "ams": [
                                 {"id": "0", "tray": [{"id": "0", "tray_type": "PLA"}]}]}}})
@@ -140,6 +153,17 @@ async fn serve_mqtt(mut stream: impl Stream, mode: Mode, log: Arc<Mutex<Log>>) {
                     }
                 };
                 report(&mut stream, answer.to_string().as_bytes()).await;
+                let change = match (command, mode) {
+                    ("project_file", Mode::Good) => json!({"gcode_state": "PREPARE"}),
+                    ("project_file", Mode::PrintFails) => {
+                        json!({"gcode_state": "FAILED", "print_error": 0x0500_4003})
+                    }
+                    _ => continue,
+                };
+                let mut change = json!({"print": change});
+                change["print"]["command"] = "push_status".into();
+                change["print"]["msg"] = 1.into();
+                report(&mut stream, change.to_string().as_bytes()).await;
             }
             12 => stream.write_all(&[0xd0, 0]).await.unwrap(),
             _ => return,
@@ -172,7 +196,9 @@ async fn serve_ftp(stream: impl Stream, acceptor: TlsAcceptor, mode: Mode, log: 
                 let mut stream = acceptor.accept(stream).await.unwrap();
                 let resumed = stream.get_ref().1.handshake_kind() == Some(rustls::HandshakeKind::Resumed);
                 lock(&log).resumed.push(resumed);
-                if mode == Mode::Stalls {
+                if !resumed {
+                    "522 SSL connection failed: session reuse required".into()
+                } else if mode == Mode::Stalls {
                     let mut some = [0; 1000];
                     stream.read_exact(&mut some).await.unwrap();
                     // Until the client gives up and closes.
@@ -200,16 +226,17 @@ impl Mock {
         let log = Arc::new(Mutex::new(Log::default()));
         let mut tasks = tokio::task::JoinSet::new();
         let mut ports = [0; 3];
-        let acceptor = TlsAcceptor::from(server_tls(identity));
         for (index, port) in ports.iter_mut().enumerate() {
             let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
             *port = listener.local_addr().unwrap().port();
-            let (acceptor, log) = (acceptor.clone(), log.clone());
+            // Every service of the printer remembers its own TLS sessions.
+            let (acceptor, log) = (TlsAcceptor::from(server_tls(identity)), log.clone());
             tasks.spawn(async move {
                 while let Ok((stream, _)) = listener.accept().await {
                     let (acceptor, log) = (acceptor.clone(), log.clone());
                     tokio::spawn(async move {
                         let Ok(mut stream) = acceptor.accept(stream).await else { return };
+                        lock(&log).versions.extend(stream.get_ref().1.protocol_version());
                         match index {
                             0 => serve_mqtt(stream, mode, log).await,
                             1 => serve_ftp(stream, acceptor, mode, log).await,
@@ -243,6 +270,7 @@ impl Mock {
         printer.timing = Timing {
             first_report: Duration::from_secs(2),
             reply: Duration::from_millis(300),
+            start: Duration::from_millis(300),
             idle: Duration::from_secs(10),
             publish: Duration::from_millis(10),
         };
@@ -335,6 +363,8 @@ async fn status_and_commands_share_a_connection() {
     assert_eq!(requests[2]["system"]["led_node"], "chamber_light2");
     assert_eq!(requests[3]["system"]["led_node"], "chamber_light");
     assert_eq!(lock(&mock.log).logins, 1);
+    assert_eq!(printer.filaments().await.unwrap().len(), 1);
+    assert_eq!(lock(&mock.log).logins, 1, "the live connection already knows the spools");
     drop(monitor);
     eventually(|| lock(&printer.live).is_none()).await;
     printer.command(Command::Stop).await.unwrap();
@@ -450,10 +480,82 @@ async fn cancelling_removes_the_incomplete_file() {
 #[tokio::test]
 async fn the_camera_is_opened_like_everything_else() {
     let mut mock = Mock::start(Mode::Good, "printer").await;
-    let mut printer = mock.trusted(CODE).await;
-    printer.model = Model::new("C12");
+    // Known by its address only, so the certificate has to tell that this is a P1.
+    let printer = mock.trusted(CODE).await;
     let mut stream = printer.camera().await.unwrap();
     assert!(matches!(stream.next().await, Ok(crate::CameraFrame::Jpeg(_))));
     mock.tasks.shutdown().await;
     assert!(matches!(printer.camera().await, Err(Error::Connection { .. })));
+}
+
+#[tokio::test]
+async fn a_print_counts_as_started_only_when_the_printer_begins() {
+    for (mode, reason) in [
+        (Mode::IgnoresPrints, "Developer Mode"),
+        (Mode::PrintFails, "0500-4003"),
+        (Mode::Printing, "already printing"),
+    ] {
+        let mock = Mock::start(mode, "printer").await;
+        let printer = mock.trusted(CODE).await;
+        let file = bundle();
+        let error = printer.upload(&job(file.path()), &Transfer::new()).await.unwrap_err();
+        assert!(matches!(error, Error::NotStarted(_)) && error.to_string().contains(reason), "{error}");
+        assert_eq!(mock.requests().is_empty(), mode == Mode::Printing, "a busy printer gets no second job");
+    }
+}
+
+#[tokio::test]
+async fn spools_of_the_ams_are_mapped() {
+    let mock = Mock::start(Mode::Good, "printer").await;
+    let printer = mock.trusted(CODE).await;
+    let file = bundle();
+    let mut job = job(file.path());
+    let spool = |tool, slot| crate::printer::SpoolChoice {
+        tool,
+        slot: crate::SlotId { unit: 0, slot },
+        material: "PLA".into(),
+        color: [255; 4],
+        slot_material: "PLA".into(),
+        slot_color: [255; 4],
+        slot_preset_id: String::new(),
+    };
+    job.options.spools = vec![spool(0, 3), spool(2, 1)];
+    printer.upload(&job, &Transfer::new()).await.unwrap();
+    let print = &mock.requests()[0]["print"];
+    assert_eq!((&print["use_ams"], &print["ams_mapping"]), (&json!(true), &json!([3, -1, 1])));
+}
+
+#[tokio::test]
+async fn the_file_channel_resumes_its_own_session() {
+    let mock = Mock::start(Mode::Good, "printer").await;
+    let printer = mock.trusted(CODE).await;
+    let ftp = Ftps::connect(&printer.host, printer.ports.ftps, USER, &printer.code, &printer.tls).await;
+    let mut ftp = ftp.unwrap();
+    // Another service on the same address is used before the file is sent.
+    printer.test().await.unwrap();
+    let file = crate::mock::gcode_file(b"G28");
+    let slice = crate::http::FileSlice::whole(file.path()).await.unwrap();
+    ftp.store("/a.gcode", &slice, &Transfer::new()).await.unwrap();
+    let log = lock(&mock.log);
+    assert_eq!(log.resumed, [true]);
+    assert!(
+        log.versions.iter().all(|version| *version == rustls::ProtocolVersion::TLSv1_2),
+        "{:?}",
+        log.versions
+    );
+}
+
+#[tokio::test]
+async fn a_queued_upload_cleans_up_when_cancelled() {
+    let mock = Mock::start(Mode::Stalls, "printer").await;
+    let printer = Arc::new(mock.trusted(CODE).await);
+    let file = crate::mock::gcode_file(&vec![b'x'; 40 << 20]);
+    let queue = crate::UploadQueue::new();
+    let job = UploadJob { after: AfterUpload::Nothing, ..job(file.path()) };
+    let id = queue.add("p1s", printer, job);
+    let progress = queue.progress(id).unwrap();
+    eventually(|| progress.borrow().sent > 0).await;
+    queue.cancel(id);
+    eventually(|| lock(&mock.log).ftp.iter().any(|line| line == "DELE /jobs/cube.gcode.3mf")).await;
+    eventually(|| matches!(queue.jobs()[0].state, crate::JobState::Cancelled)).await;
 }

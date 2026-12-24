@@ -13,7 +13,7 @@ use crate::secret::Secret;
 
 pub const PORT: u16 = 6000;
 /// These cameras send a picture every one to two seconds.
-const FRAME_TIMEOUT: Duration = Duration::from_secs(20);
+const FRAME_TIMEOUT: Duration = Duration::from_secs(30);
 
 fn login(user: &str, code: &Secret) -> Result<BytesMut> {
     if code.expose().len() > 32 {
@@ -73,10 +73,12 @@ pub async fn run(
                 });
             }
         };
-        if !(data.starts_with(&[0xff, 0xd8]) && data.ends_with(&[0xff, 0xd9])) {
-            return Err(Error::Malformed("the camera did not send a JPEG picture".into()));
-        }
         received = true;
+        if !(data.starts_with(&[0xff, 0xd8]) && data.ends_with(&[0xff, 0xd9])) {
+            // The length still leads to the next picture, so one that is cut off is only skipped.
+            tracing::debug!(length = data.len(), "skipped an incomplete picture of the camera");
+            continue;
+        }
         sink.push(CameraFrame::Jpeg(data.freeze()));
     }
 }
@@ -120,6 +122,7 @@ mod tests {
         let mut text = vec![4, 0, 0, 0];
         text.extend([0; 12]);
         text.extend(b"text");
-        assert!(matches!(open(text).next().await, Err(Error::Malformed(_))));
+        text.extend(picture(b"two"));
+        assert!(matches!(open(text).next().await, Ok(CameraFrame::Jpeg(data)) if data[2..5] == *b"two"));
     }
 }

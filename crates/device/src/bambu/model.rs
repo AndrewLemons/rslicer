@@ -15,6 +15,10 @@ struct Traits {
     chamber_max: u16,
     /// JPEG pictures on port 6000 instead of RTSP.
     jpeg_camera: bool,
+    /// Can calibrate the flow before a print.
+    calibrates_flow: bool,
+    /// Inspects the first layer.
+    lidar: bool,
     /// The memory card is addressed by its path in the printer's file system.
     card_path: bool,
 }
@@ -28,16 +32,34 @@ const ENCLOSED: Traits = Traits {
     chamber_sensor: true,
     chamber_max: 0,
     jpeg_camera: false,
+    calibrates_flow: true,
+    lidar: false,
     card_path: false,
 };
-const P1: Traits = Traits { chamber_sensor: false, jpeg_camera: true, card_path: true, ..ENCLOSED };
-const A1: Traits = Traits { moves_bed: true, extra_fans: false, ..P1 };
+const P1: Traits =
+    Traits { chamber_sensor: false, jpeg_camera: true, card_path: true, calibrates_flow: false, ..ENCLOSED };
+const A1: Traits = Traits { moves_bed: true, extra_fans: false, calibrates_flow: true, ..P1 };
 const HEATED: Traits = Traits { chamber_max: 65, ..ENCLOSED };
 
 const MODELS: [Traits; 15] = [
-    Traits { code: "BL-P001", serial: "00M", name: "Bambu Lab X1 Carbon", ..ENCLOSED },
-    Traits { code: "BL-P002", serial: "00W", name: "Bambu Lab X1", ..ENCLOSED },
-    Traits { code: "C13", serial: "03W", name: "Bambu Lab X1E", chamber_max: 60, ..ENCLOSED },
+    Traits {
+        code: "BL-P001",
+        serial: "00M",
+        name: "Bambu Lab X1 Carbon",
+        lidar: true,
+        card_path: true,
+        ..ENCLOSED
+    },
+    Traits { code: "BL-P002", serial: "00W", name: "Bambu Lab X1", lidar: true, card_path: true, ..ENCLOSED },
+    Traits {
+        code: "C13",
+        serial: "03W",
+        name: "Bambu Lab X1E",
+        chamber_max: 60,
+        lidar: true,
+        card_path: true,
+        ..ENCLOSED
+    },
     Traits { code: "C11", serial: "01S", name: "Bambu Lab P1P", ..P1 },
     Traits { code: "C12", serial: "01P", name: "Bambu Lab P1S", ..P1 },
     Traits { code: "N1", serial: "030", name: "Bambu Lab A1 mini", ..A1 },
@@ -64,11 +86,15 @@ impl Model {
     }
 
     pub fn or_by_serial(self, serial: &str) -> Self {
-        if !self.0.code.is_empty() {
+        if self.is_known() {
             return self;
         }
         let known = MODELS.iter().find(|known| !known.serial.is_empty() && serial.starts_with(known.serial));
         known.map_or(self, Self)
+    }
+
+    pub fn is_known(self) -> bool {
+        !self.0.code.is_empty()
     }
 
     pub fn name(self) -> &'static str {
@@ -93,6 +119,14 @@ impl Model {
 
     pub fn jpeg_camera(self) -> bool {
         self.0.jpeg_camera
+    }
+
+    pub fn calibrates_flow(self) -> bool {
+        self.0.calibrates_flow
+    }
+
+    pub fn lidar(self) -> bool {
+        self.0.lidar
     }
 
     /// How the printer is told where an uploaded file is.

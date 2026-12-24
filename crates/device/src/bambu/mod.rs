@@ -36,7 +36,7 @@ use crate::printer::{
     PrinterConfig, SpeedControl, UploadJob, Uploaded,
 };
 use crate::secret::{Credentials, Secret};
-use crate::status::{Fan, FilamentUnit, StatusSink, device_text};
+use crate::status::{Fan, FilamentUnit, Link, StatusSink, device_text};
 use crate::tls::Tls;
 use crate::transfer::Transfer;
 
@@ -61,7 +61,7 @@ pub struct Bambu {
     ports: Ports,
     timing: Timing,
     /// Takes orders for the connection that reports the status, while there is one. Printers allow few connections.
-    live: Mutex<Option<mpsc::Sender<Order>>>,
+    live: Mutex<Option<Live>>,
 }
 
 impl Bambu {
@@ -80,7 +80,7 @@ impl Bambu {
             model: Model::new(&config.model).or_by_serial(&serial),
             serial,
             code,
-            tls: Tls::new(&config.trust)?,
+            tls: Tls::tls12(&config.trust)?,
             ports: PORTS,
             timing: TIMING,
             live: Mutex::new(None),
@@ -121,7 +121,7 @@ impl Bambu {
         let live = crate::lock(&self.live).clone();
         if let Some(live) = live {
             let (reply, answer) = oneshot::channel();
-            if live.send(Order { request, reply }).await.is_ok() {
+            if live.orders.send(Order { request, reply }).await.is_ok() {
                 return answer
                     .await
                     .unwrap_or_else(|_| Err(Error::Disconnected("the connection was lost".into())));
@@ -145,10 +145,16 @@ fn certificate_name(stream: &TlsStream<TcpStream>) -> Option<String> {
     Some(device_text(name))
 }
 
-/// Removes the entry for the live connection however the status stream ends.
-struct Live<'a>(&'a Mutex<Option<mpsc::Sender<Order>>>);
+#[derive(Clone)]
+struct Live {
+    orders: mpsc::Sender<Order>,
+    status: StatusSink,
+}
 
-impl Drop for Live<'_> {
+/// Removes the entry for the live connection however the status stream ends.
+struct Connected<'a>(&'a Mutex<Option<Live>>);
+
+impl Drop for Connected<'_> {
     fn drop(&mut self) {
         *crate::lock(self.0) = None;
     }
@@ -195,9 +201,9 @@ impl Printer for Bambu {
             },
             print_options: PrintSwitches {
                 level_bed: true,
-                calibrate_flow: true,
+                calibrate_flow: self.model.calibrates_flow(),
                 calibrate_vibration: true,
-                inspect_first_layer: true,
+                inspect_first_layer: self.model.lidar(),
                 timelapse: true,
                 self_test: false,
             },
@@ -228,7 +234,11 @@ impl Printer for Bambu {
         ftp.quit().await;
         let started = member.is_some();
         if let Some(member) = member {
-            transfer.guard(self.print(&path, member, &job.options)).await.map_err(not_started)?;
+            if transfer.is_cancelled() {
+                return Err(Error::Cancelled);
+            }
+            // Not cancelled from here on: the printer may already be printing, which only a stop can end.
+            self.print(&path, member, &job.options).await.map_err(not_started)?;
         }
         Ok(Uploaded { path, started, ..Uploaded::default() })
     }
@@ -241,6 +251,12 @@ impl Printer for Bambu {
     }
 
     async fn filaments(&self) -> Result<Vec<FilamentUnit>> {
+        let live = crate::lock(&self.live).clone();
+        if let Some(status) =
+            live.map(|live| live.status.latest()).filter(|status| status.link == Link::Online)
+        {
+            return Ok(status.filaments.clone());
+        }
         let (mut session, _) = self.session().await?;
         let sink = StatusSink::default();
         let mut status = sink.subscribe();
@@ -257,8 +273,10 @@ impl Printer for Bambu {
     async fn stream_status(&self, sink: &StatusSink) -> Result<()> {
         let (mut session, _) = self.session().await?;
         let (sender, mut orders) = mpsc::channel(16);
-        *crate::lock(&self.live) = Some(sender);
-        let _live = Live(&self.live);
+        // The sink may still hold the state from before a reconnect.
+        sink.update(|status| status.link = Link::Connecting);
+        *crate::lock(&self.live) = Some(Live { orders: sender, status: sink.clone() });
+        let _connected = Connected(&self.live);
         session.run(sink, &mut orders).await
     }
 
@@ -268,7 +286,13 @@ impl Printer for Bambu {
 
     async fn camera(&self) -> Result<CameraStream> {
         let (host, code) = (self.host.clone(), self.code.clone());
-        if self.model.jpeg_camera() {
+        let mut model = self.model.or_by_serial(&self.serial);
+        if !model.is_known() {
+            // Entered by address only. The certificate has the serial number, which tells the kind of camera.
+            let stream = self.open(self.ports.mqtt).await?;
+            model = model.or_by_serial(&certificate_name(&stream).unwrap_or_default());
+        }
+        if model.jpeg_camera() {
             let stream = self.open(self.ports.jpeg).await?;
             return Ok(CameraStream::spawn(|sink| async move {
                 camera::run(stream, &host, USER, &code, sink).await

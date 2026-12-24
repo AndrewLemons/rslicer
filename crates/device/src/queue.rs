@@ -190,7 +190,8 @@ impl Shared {
 async fn work(shared: Arc<Shared>, printer_id: String) {
     while let Some((id, printer, job, transfer)) = shared.take(&printer_id) {
         shared.bump();
-        let state = match transfer.guard(printer.upload(&job, &transfer)).await {
+        // Uploads end by themselves when cancelled, after removing the incomplete file from the printer.
+        let state = match printer.upload(&job, &transfer).await {
             Ok(uploaded) => JobState::Done(uploaded),
             Err(Error::Cancelled) => JobState::Cancelled,
             Err(error) => JobState::Failed(Arc::new(error)),
@@ -230,7 +231,11 @@ mod tests {
         async fn upload(&self, job: &UploadJob, transfer: &Transfer) -> Result<Uploaded> {
             crate::lock(&self.log).push(format!("+{}", job.remote_name));
             transfer.begin(10);
-            tokio::time::sleep(Duration::from_secs(1)).await;
+            let slow = async {
+                tokio::time::sleep(Duration::from_secs(1)).await;
+                Ok(())
+            };
+            transfer.guard(slow).await?;
             transfer.advance(10);
             crate::lock(&self.log).push(format!("-{}", job.remote_name));
             if job.remote_name == "bad" {

@@ -46,9 +46,10 @@ impl Reply {
 
 impl Ftps {
     pub async fn connect(host: &str, port: u16, user: &str, code: &Secret, tls: &Tls) -> Result<Self> {
+        // The data connection has to resume the session of this control connection, not that of the camera or MQTT.
+        let tls = tls.isolated();
         let stream = tls.connect(host, crate::net::connect(host, port).await?).await?;
-        let mut ftp =
-            Self { control: Box::new(stream), input: Vec::new(), host: host.to_owned(), tls: tls.clone() };
+        let mut ftp = Self { control: Box::new(stream), input: Vec::new(), host: host.to_owned(), tls };
         ftp.reply(REPLY_TIMEOUT).await?.expect_ok()?;
         if ftp.command(&format!("USER {user}")).await?.expect_ok()?.code == 331 {
             ftp.command(&format!("PASS {}", code.expose())).await?.expect_ok()?;
@@ -175,8 +176,9 @@ impl Ftps {
             .map_err(network)?;
         // Some printers close without an orderly end; the answer below tells whether the file is complete.
         let _ = timeout(CLEANUP_TIMEOUT, data.shutdown()).await;
-        drop(data);
         self.reply(STORE_TIMEOUT).await?.expect_ok()?;
+        // Closing earlier could reset the connection and lose what the printer has not read yet.
+        drop(data);
         Ok(())
     }
 
