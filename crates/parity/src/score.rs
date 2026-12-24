@@ -6,6 +6,7 @@ use rayon::prelude::*;
 use serde::{Deserialize, Serialize};
 
 use crate::gcode::{Extrusion, Layer, PURGE, Point, Print, State};
+use crate::holding;
 use crate::raster::{Bitmap, Bounds, RESOLUTION};
 
 /// How many of the worst places each row lists.
@@ -14,6 +15,13 @@ const WORST: usize = 5;
 /// A feature that only one side has on a layer counts from this volume in mm³. Less is a speck of a line, about 1 mm
 /// long, that rounding makes or drops.
 const SPECK: f64 = 0.1;
+
+const SPARSE: &str = "Sparse infill";
+/// Within this distance of what surrounds it, in mm, the ends of sparse infill are joined. Which neighbours get joined is
+/// often a tie, and the reference's own function decides otherwise when its lines come in another order.
+const JOINS: f64 = 0.6;
+/// How much sparse volumes may differ on a layer whose joins are not compared.
+const JOINED_VOLUME: f64 = 0.04;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -178,6 +186,8 @@ struct LayerScore {
     feature_matched: u64,
     feature_pixels: u64,
     feature_places: Vec<(f64, String)>,
+    /// The joins of sparse infill are left out of the coverage.
+    without_joins: bool,
     directions: Spread,
     quantities: [Spread; QUANTITIES.len()],
     travel_speed: Spread,
@@ -188,6 +198,18 @@ struct LayerScore {
     /// Reference, then candidate.
     retractions: [(usize, f64); 2],
     travel: [f64; 2],
+}
+
+impl LayerScore {
+    /// Takes the pixels that match and all of them, for one feature.
+    fn cover_feature(&mut self, (matched, pixels): (u64, u64), place: impl Fn() -> String) {
+        self.feature_matched += matched;
+        self.feature_pixels += pixels;
+        if pixels > 0 && (matched as f64) < 0.97 * pixels as f64 {
+            let share = matched as f64 / pixels as f64 * 100.0;
+            self.feature_places.push(((pixels - matched) as f64, format!("{}: {share:.1}%", place())));
+        }
+    }
 }
 
 /// The reference ends a vase with a layer of its own that does not rise: the last ring once more, with less and less
@@ -222,9 +244,17 @@ pub fn compare(reference: &Print, candidate: &Print) -> Report {
     let joined = with_closing_ring_joined(reference);
     let reference = joined.as_ref().unwrap_or(reference);
     let pairs = pair_layers(reference, candidate);
+    let is_lightning =
+        |p: &Print| p.config.get("sparse_infill_pattern").is_some_and(|v| v.contains("lightning"));
+    let rules = Rules {
+        joins_may_differ: !is_lightning(reference) && !is_lightning(candidate),
+        organic: holding::is_organic(reference),
+    };
     let mut scores: Vec<LayerScore> = pairs
         .par_iter()
-        .map(|&(i, j)| compare_layer(i, reference, &reference.layers[i], candidate, &candidate.layers[j]))
+        .map(|&(i, j)| {
+            compare_layer(i, reference, &reference.layers[i], candidate, &candidate.layers[j], rules)
+        })
         .collect();
     let mut rows = vec![layer_row(reference, candidate, &pairs)];
 
@@ -262,9 +292,15 @@ pub fn compare(reference: &Print, candidate: &Print) -> Report {
         .filter(|(s, _)| overlap(s) < 0.99)
         .map(|(s, &(i, _))| (1.0 - overlap(s), format!("layer {i}: {:.2}%", overlap(s) * 100.0)))
         .collect();
+    let without_joins = scores.iter().filter(|s| s.without_joins).count();
+    let note = if without_joins > 0 {
+        format!(", {without_joins} without the joins of sparse infill")
+    } else {
+        String::new()
+    };
     rows.push(row(
         "Coverage",
-        format!("{:.2}%, {below} of {} layers under 99%", mean * 100.0, scores.len()),
+        format!("{:.2}%, {below} of {} layers under 99%{note}", mean * 100.0, scores.len()),
         "≥ 99% per layer, in ≥ 99% of layers",
         check(!scores.is_empty() && below as f64 <= scores.len() as f64 * 0.01),
         worst(places),
@@ -278,6 +314,10 @@ pub fn compare(reference: &Print, candidate: &Print) -> Report {
         check(placed >= 0.97),
         worst(scores.iter_mut().flat_map(|s| std::mem::take(&mut s.feature_places)).collect()),
     ));
+
+    if rules.organic {
+        rows.push(holding::row(reference, candidate));
+    }
 
     let mut directions = Spread::default();
     let mut quantities: [Spread; QUANTITIES.len()] = Default::default();
@@ -429,7 +469,37 @@ fn layer_row(a: &Print, b: &Print, pairs: &[(usize, usize)]) -> Row {
     )
 }
 
-fn compare_layer(index: usize, a: &Print, la: &Layer, b: &Print, lb: &Layer) -> LayerScore {
+/// What is compared in another way.
+#[derive(Clone, Copy)]
+struct Rules {
+    joins_may_differ: bool,
+    /// Branches may be elsewhere, so the row about support judges its volume and place.
+    organic: bool,
+}
+
+/// Coverage of a layer without the joins of sparse infill, for all features and for sparse infill, each as matched and
+/// all pixels. `rest` is what else each side prints.
+fn coverage_without_joins(sparse: &[Bitmap; 2], rest: &[Bitmap; 2]) -> [(u64, u64); 2] {
+    let zone = rest[0].grown((JOINS / RESOLUTION).round() as usize);
+    let compare = |whole: [&Bitmap; 2], counted: [&Bitmap; 2]| {
+        let matched = counted[0].matched(whole[1]) + counted[1].matched(whole[0]);
+        (matched, counted[0].count() + counted[1].count())
+    };
+    let inner = sparse.each_ref().map(|s| {
+        let mut inner = s.clone();
+        inner.remove(&zone);
+        inner
+    });
+    let with_rest = |s: &[Bitmap; 2]| {
+        let mut both = s.clone();
+        both.iter_mut().zip(rest).for_each(|(b, r)| b.merge(r));
+        both
+    };
+    let (all, counted) = (with_rest(sparse), with_rest(&inner));
+    [compare(all.each_ref(), counted.each_ref()), compare(sparse.each_ref(), inner.each_ref())]
+}
+
+fn compare_layer(index: usize, a: &Print, la: &Layer, b: &Print, lb: &Layer, rules: Rules) -> LayerScore {
     let mut score = LayerScore::default();
     let (ga, gb) = (group(a, la), group(b, lb));
     let empty = Group::default();
@@ -439,7 +509,10 @@ fn compare_layer(index: usize, a: &Print, la: &Layer, b: &Print, lb: &Layer) -> 
     let mut names: Vec<&str> = ga.keys().chain(gb.keys()).copied().collect();
     names.sort_unstable();
     names.dedup();
+    // For each side, and whether its joins may be others.
+    let mut sparse: Option<([Bitmap; 2], bool)> = None;
     for name in names {
+        let by_quality = rules.organic && holding::is_support(name);
         let (x, y) = (ga.get(name).unwrap_or(&empty), gb.get(name).unwrap_or(&empty));
         let place = || format!("layer {index} {name}");
         score.groups += 1;
@@ -448,6 +521,7 @@ fn compare_layer(index: usize, a: &Print, la: &Layer, b: &Print, lb: &Layer) -> 
         let off = (x.volume - y.volume).abs();
         let volume = x.volume.max(y.volume);
         score.volume += volume;
+        let off = if by_quality { 0.0 } else { off };
         let one_sided = (x.volume == 0.0) != (y.volume == 0.0);
         if one_sided && volume < SPECK {
             score.specks += 1;
@@ -463,19 +537,20 @@ fn compare_layer(index: usize, a: &Print, la: &Layer, b: &Print, lb: &Layer) -> 
                 .push((off, format!("{}: {:.2} vs {:.2} mm³ ({change:+.1}%)", place(), y.volume, x.volume)));
         }
 
-        if let Some([all_a, all_b, fa, fb]) = &mut bitmaps {
+        if let Some([all_a, all_b, fa, fb]) = bitmaps.as_mut().filter(|_| !by_quality) {
             fa.clear();
             fb.clear();
             x.moves.iter().for_each(|e| fa.draw(e));
             y.moves.iter().for_each(|e| fb.draw(e));
-            all_a.merge(fa);
-            all_b.merge(fb);
-            let (matched, pixels) = fa.overlap(fb);
-            score.feature_matched += matched;
-            score.feature_pixels += pixels;
-            if pixels > 0 && (matched as f64) < 0.97 * pixels as f64 {
-                let share = matched as f64 / pixels as f64 * 100.0;
-                score.feature_places.push(((pixels - matched) as f64, format!("{}: {share:.1}%", place())));
+            if name == SPARSE {
+                let paths = |g: &Group| g.moves.iter().filter(|e| e.starts_path).count();
+                let may_differ =
+                    rules.joins_may_differ && off <= JOINED_VOLUME * x.volume && paths(y) <= paths(x);
+                sparse = Some(([fa.clone(), fb.clone()], may_differ));
+            } else {
+                all_a.merge(fa);
+                all_b.merge(fb);
+                score.cover_feature(fa.overlap(fb), place);
             }
         }
 
@@ -494,8 +569,23 @@ fn compare_layer(index: usize, a: &Print, la: &Layer, b: &Print, lb: &Layer) -> 
             }
         }
     }
-    if let Some([all_a, all_b, ..]) = &bitmaps {
-        (score.matched, score.pixels) = all_a.overlap(all_b);
+    if let Some([all_a, all_b, ..]) = &mut bitmaps {
+        let rest = sparse.is_some().then(|| [all_a.clone(), all_b.clone()]);
+        if let Some(([a, b], _)) = &sparse {
+            all_a.merge(a);
+            all_b.merge(b);
+        }
+        let mut all = all_a.overlap(all_b);
+        if let (Some((sparse, may_differ)), Some(rest)) = (&sparse, &rest) {
+            let mut own = sparse[0].overlap(&sparse[1]);
+            let is_off = |(matched, pixels): (u64, u64)| (matched as f64) < 0.99 * pixels as f64;
+            if *may_differ && (is_off(all) || is_off(own)) {
+                [all, own] = coverage_without_joins(sparse, rest);
+                score.without_joins = true;
+            }
+            score.cover_feature(own, || format!("layer {index} {SPARSE}"));
+        }
+        (score.matched, score.pixels) = all;
     }
 
     let travels =
@@ -827,6 +917,75 @@ mod tests {
                 assert!(row.worst.iter().all(|w| w.contains(what)), "{row:?}");
             }
         }
+    }
+
+    /// Walls around parallel lines of sparse infill, joined at their ends in turns.
+    #[derive(Clone, Copy)]
+    struct Infill {
+        /// The first two lines are joined at the far end.
+        far_first: bool,
+        /// A line that is missing.
+        without: Option<usize>,
+        /// A line that is not joined to the one before it.
+        cut: Option<usize>,
+        flow: f64,
+        pattern: &'static str,
+    }
+
+    const JOINED: Infill = Infill { far_first: true, without: None, cut: None, flow: 1.0, pattern: "grid" };
+
+    impl Infill {
+        fn print(&self) -> Print {
+            let mut text = String::from("M83\n");
+            for layer in 1..=3 {
+                text += &format!(";LAYER_CHANGE\n;Z:{0:.1}\n;HEIGHT:0.2\n", f64::from(layer) * 0.2);
+                text += "G1 X0 Y0 F9000\n;TYPE:Outer wall\n";
+                text += "G1 X40 Y0 E1.4 F1800\nG1 X40 Y40 E1.4\nG1 X0 Y40 E1.4\nG1 X0 Y0 E1.4\n";
+                text += ";TYPE:Sparse infill\n";
+                let mut is_far = !self.far_first;
+                for line in (1..=30).filter(|l| Some(*l) != self.without) {
+                    let x = 1.25 * line as f64;
+                    let (from, to) = if is_far { (39.5, 0.5) } else { (0.5, 39.5) };
+                    is_far = !is_far;
+                    text += &if line == 1 || self.cut == Some(line) {
+                        format!("G1 X{x} Y{from} F9000\n")
+                    } else {
+                        format!("G1 X{x} Y{from} E{} F1800\n", 0.044 * self.flow)
+                    };
+                    text += &format!("G1 X{x} Y{to} E{} F1800\n", 1.365 * self.flow);
+                }
+            }
+            let mut print = Print::parse(&text);
+            print.config.insert("sparse_infill_pattern".into(), self.pattern.into());
+            print
+        }
+    }
+
+    #[test]
+    fn joins_of_sparse_infill_may_differ_but_not_the_lines() {
+        let reference = JOINED.print();
+        let mirrored = Infill { far_first: false, ..JOINED };
+        for (candidate, expected, what) in [
+            (JOINED, Status::Pass, "the same"),
+            (mirrored, Status::Pass, "other joins"),
+            (Infill { flow: 0.97, ..mirrored }, Status::Pass, "a little less"),
+            (Infill { without: Some(15), ..mirrored }, Status::Fail, "a missing line"),
+            (Infill { cut: Some(15), ..mirrored }, Status::Fail, "more paths"),
+            (Infill { flow: 0.95, ..mirrored }, Status::Fail, "5% less"),
+            (Infill { flow: 1.05, ..mirrored }, Status::Fail, "5% more"),
+            (Infill { pattern: "lightning", ..mirrored }, Status::Fail, "lightning"),
+        ] {
+            let report = compare(&reference, &candidate.print());
+            let row = report.row("Coverage").unwrap();
+            assert_eq!(row.status, expected, "{what}: {row:?}");
+            let is_used = !matches!(what, "the same" | "more paths" | "5% less" | "5% more" | "lightning");
+            assert_eq!(row.value.contains(", 3 without the joins"), is_used, "{what}: {row:?}");
+        }
+        // Fewer paths are fine, and an extra line is not.
+        let report = compare(&Infill { cut: Some(15), ..JOINED }.print(), &mirrored.print());
+        assert_eq!(status(&report, "Coverage"), Status::Pass);
+        let report = compare(&Infill { without: Some(15), ..JOINED }.print(), &mirrored.print());
+        assert_eq!(status(&report, "Coverage"), Status::Fail);
     }
 
     #[test]

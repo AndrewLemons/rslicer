@@ -2,6 +2,7 @@
 
 mod corpus;
 mod gcode;
+mod holding;
 mod overlay;
 mod raster;
 mod runner;

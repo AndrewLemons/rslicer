@@ -56,6 +56,16 @@ How it scores:
 
 - Coverage forgives one pixel (0.05 mm) along edges. It is scored for all features together and for each feature alone;
   the latter needs 97%, because the border between two features may move without changing the print.
+- **Joins of sparse infill.** Along the walls, it is often a tie which neighbouring lines get joined, and the reference's own
+  function decides otherwise when its lines come in another order. So on a layer whose coverage is off, sparse infill within
+  0.6 mm of whatever else the reference prints there is left out of both coverage rows, but only if the sparse volume agrees
+  within 4% and we have no more separate sparse paths than the reference. Otherwise the layer counts as it is. The
+  "Coverage" row says how many layers used this rule. Lightning infill gets no exemption.
+- **Organic support** is judged by what it holds, since its branches may stand elsewhere. Where the settings give organic
+  trees, support is left out of the coverage rows and of the volumes per layer. The row "Support" takes their place
+  (`crates/parity/src/holding.rs`): nothing in the air and nothing in the object (1 mm² in a whole print passes as rounding), at
+  least as much of the steep overhangs above support as in the reference minus 1 point, and a total volume of support within
+  15%. All other features and rows are as strict as elsewhere, so a different amount of support still shows in "Filament".
 - Rows beyond the table (line directions, jerk, layer commands) exist because coverage misses them: solid
   infill turned by 90 degrees still covers everything.
 - A feature that only one side has on a layer is ignored if it holds less than 0.1 mm³, about 1 mm of line: rounding makes
@@ -63,7 +73,8 @@ How it scores:
 - Seams, travel distance and other matters of taste only warn.
 - **Safety** is not a comparison. `crates/parity/src/safety.rs` runs our file on a pretend printer that shares no code with
   the slicer. A single violation fails the case, and `unstable` does not excuse it. It looks for: moves through
-  plastic that is already printed; the toolhead, rod or lid in a finished object when printing by object; travels that
+  plastic that is already printed; the toolhead, rod or lid in a finished object when printing by object; travels that pass
+  less than 0.4 mm above a finished object; travels that
   sink from above the usual lift while they cross the plate; positions outside the printable area and height or in the
   excluded area, unless a template of the printer asks for them; extrusion below 170 °C or before the nozzle was waited for;
   more flow than the filament allows (forming a tip on the tower has its own limit); heaters left on at the end;
@@ -148,6 +159,14 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
 - **Arranging** places the same parts differently, usually closer together. The room between two parts counts the brim or
   support of these two; the reference gives every part the widest tree support of all. Parts go into each other's notches, and
   a prime tower takes room only on plates that need one. Priority and filament groups work as they do there.
+- **Room between objects printed one after another** is measured from what stands of the earlier object, with its support, to
+  everything that the later one prints: brim, raft, support and skirt. The reference looks at the objects and skirts only, so its toolhead
+  hits a finished object while it prints a brim next to it. The settings tell about most brims and rafts before slicing;
+  the rest (automatic brims, support) is checked again once they are known. The error names both objects and the
+  missing distance. Arranging leaves this room, and the command line arranges again with more of it if slicing finds
+  that it was not enough. Positions that are given are never changed.
+- **Travels over finished objects** stay at least 0.4 mm above them, also with lifts off. The reference slides over
+  them at exactly their height.
 - **Cooling** slows layers to the time they really need. The reference takes the last E value for a length on lines that set a
   speed and carry no E, so with relative E it believes that layers take longer than they do; small layers come out up to 5% slower
   here. Waits in custom G-code count toward the layer time, too. With a minimum speed of 0, only the filaments with
@@ -218,9 +237,8 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
   Where the reference reads infill and bridges, ours finds them again from the outlines. Infill held at one end is not a bridge.
 - **Overhangs** are looked for in the same way whatever the size of the model. The reference stops looking for sharp tails and
   small overhangs when that takes long.
-- **Organic support** has branches in other places, so its cases miss the target for coverage. They have to hold at
-  least the same overhangs, stand on something, and stay clear of the object
-  (`cargo run --profile fast -p rslicer-support --example support-parity quality`):
+- **Organic support** has branches in other places, so it is scored by what it holds (see above;
+  `cargo run --profile fast -p rslicer-support --example support-parity quality` measures the same before there are lines):
   - Tips below interface are as far apart as they are wide. Branches merge in a fixed order, the farthest first, so the
     result is always the same.
   - Branches may climb past layers where they cannot be placed, and take steps of limited size next to walls.

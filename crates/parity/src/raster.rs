@@ -61,6 +61,52 @@ impl Bitmap {
         self.words.fill(0);
     }
 
+    pub fn empty_like(other: &Bitmap) -> Bitmap {
+        Bitmap { words: vec![0; other.words.len()], ..*other }
+    }
+
+    /// Everything that is not marked.
+    pub fn inverted(mut self) -> Bitmap {
+        for row in self.words.chunks_exact_mut(self.stride) {
+            row.iter_mut().for_each(|w| *w = !*w);
+            if !self.width.is_multiple_of(64) {
+                row[self.stride - 1] &= (1 << (self.width % 64)) - 1;
+            }
+        }
+        self
+    }
+
+    /// All that are marked, row by row.
+    pub fn pixels(&self) -> impl Iterator<Item = (usize, usize)> + '_ {
+        let stride = self.stride;
+        self.words.iter().enumerate().flat_map(move |(i, &word)| {
+            let mut rest = word;
+            std::iter::from_fn(move || {
+                let bit = rest.trailing_zeros() as usize;
+                (rest != 0).then(|| {
+                    rest &= rest - 1;
+                    (i % stride * 64 + bit, i / stride)
+                })
+            })
+        })
+    }
+
+    /// Those that share an edge with a pixel.
+    pub fn neighbours(&self, x: usize, y: usize) -> impl Iterator<Item = (usize, usize)> + use<> {
+        let (width, height) = (self.width, self.height);
+        [(x.wrapping_sub(1), y), (x + 1, y), (x, y.wrapping_sub(1)), (x, y + 1)]
+            .into_iter()
+            .filter(move |&(x, y)| x < width && y < height)
+    }
+
+    pub fn unset(&mut self, x: usize, y: usize) {
+        self.words[y * self.stride + x / 64] &= !(1 << (x % 64));
+    }
+
+    pub fn set(&mut self, x: usize, y: usize) {
+        self.words[y * self.stride + x / 64] |= 1 << (x % 64);
+    }
+
     pub fn get(&self, x: usize, y: usize) -> bool {
         self.words[y * self.stride + x / 64] >> (x % 64) & 1 == 1
     }
@@ -143,8 +189,45 @@ impl Bitmap {
         }
     }
 
+    /// Leaves only what `other` does not have.
+    pub fn remove(&mut self, other: &Bitmap) {
+        self.words.iter_mut().zip(&other.words).for_each(|(a, b)| *a &= !b);
+    }
+
+    /// Leaves only what `other` has, too.
+    pub fn keep(&mut self, other: &Bitmap) {
+        self.words.iter_mut().zip(&other.words).for_each(|(a, b)| *a &= b);
+    }
+
+    /// What is within `pixels` of `self`, to about 5%.
+    pub fn grown(&self, pixels: usize) -> Bitmap {
+        let mut grown = self.clone();
+        for step in 0..pixels {
+            let from = grown.words.clone();
+            // Squares and diamonds in turn make an octagon.
+            let is_square = step % 5 < 2;
+            let row_of = |row: usize| &from[row * self.stride..(row + 1) * self.stride];
+            let sideways = |row: &[u64], w: usize| {
+                let left = if w > 0 { row[w - 1] >> 63 } else { 0 };
+                let right = if w + 1 < row.len() { row[w + 1] << 63 } else { 0 };
+                row[w] | row[w] << 1 | left | row[w] >> 1 | right
+            };
+            for (y, out) in grown.words.chunks_exact_mut(self.stride).enumerate() {
+                for (w, out) in out.iter_mut().enumerate() {
+                    *out |= sideways(row_of(y), w);
+                    for next in
+                        [y.checked_sub(1), Some(y + 1).filter(|y| *y < self.height)].into_iter().flatten()
+                    {
+                        *out |= if is_square { sideways(row_of(next), w) } else { row_of(next)[w] };
+                    }
+                }
+            }
+        }
+        grown
+    }
+
     /// Pixels of `self` that are within one pixel of a pixel of `other`.
-    fn matched(&self, other: &Bitmap) -> u64 {
+    pub fn matched(&self, other: &Bitmap) -> u64 {
         let spread = |row: usize, word: usize| {
             let at = |w: usize| other.words[row * self.stride + w];
             let here = at(word);
@@ -210,6 +293,18 @@ mod tests {
             let area = bitmap(&e).count() as f64 * RESOLUTION * RESOLUTION;
             assert!((area / expected - 1.0).abs() < 0.03, "{area} vs {expected}");
         }
+    }
+
+    #[test]
+    fn grows_evenly() {
+        let dot = bitmap(&Extrusion { width: 0.06, ..line(5.025, 5.025, 5.025, 5.025) });
+        let grown = dot.grown(20);
+        let expected = std::f64::consts::PI * (20.0f64 + 0.5).powi(2);
+        assert!((grown.count() as f64 / expected - 1.0).abs() < 0.12, "{} {expected}", grown.count());
+        let (mut both, mut rest) = (grown.clone(), grown.clone());
+        both.keep(&dot);
+        rest.remove(&dot);
+        assert_eq!((both.count(), rest.count()), (dot.count(), grown.count() - dot.count()));
     }
 
     #[test]
