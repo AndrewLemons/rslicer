@@ -6,7 +6,8 @@ use rslicer_print::{Job, ObjectContext, SliceError};
 
 use super::{Phases, append};
 use crate::plate::PrintObject;
-use crate::snapshot::{BLOCKED, ENFORCED, PartKind};
+use crate::snapshot::{BLOCKED, ENFORCED};
+use rslicer_model::PartKind;
 
 /// Volumes and painting that force or forbid support, by layer. Each list is empty if nothing of its kind is there.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -82,7 +83,7 @@ pub fn support_marks(
                     }
                 }
             }
-            PartKind::Negative | PartKind::Modifier => {}
+            PartKind::Negative | PartKind::Modifier | PartKind::Seam(_) => {}
         }
     }
     for areas in [&mut marks.enforcers, &mut marks.blockers] {

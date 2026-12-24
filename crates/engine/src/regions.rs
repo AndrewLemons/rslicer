@@ -16,7 +16,8 @@ use rslicer_geometry::{Aabb, EPSILON_MM};
 use rslicer_mesh::Mesh;
 use rslicer_print::RegionId;
 
-use crate::snapshot::{Object, Part, PartKind, Range};
+use crate::snapshot::{Object, Part, Range};
+use rslicer_model::PartKind;
 
 /// The settings of an object divided by region.
 #[derive(Clone, Debug, PartialEq)]
@@ -231,7 +232,7 @@ impl RegionPlan {
         let mut boxes: Vec<Vec<Aabb<DVec3>>> = vec![Vec::new(); spans.len()];
         // Regions print in the order in which they are found: that of the parts, and for each that of the heights.
         for (i, part) in parts.iter().enumerate() {
-            if matches!(part.kind, PartKind::SupportEnforcer | PartKind::SupportBlocker) {
+            if matches!(part.kind, PartKind::SupportEnforcer | PartKind::SupportBlocker | PartKind::Seam(_)) {
                 continue;
             }
             for ((from, to, range), (RangeRegions { members, .. }, boxes)) in

@@ -8,7 +8,7 @@ use rslicer_print::{ObjectContext, SliceError};
 use super::{Phases, Regions, append};
 use crate::plate::PrintObject;
 use crate::regions::{Member, RangeRegions};
-use crate::snapshot::PartKind;
+use rslicer_model::PartKind;
 
 /// Points off the outline by less than this are left out, in mm. Too small to see, and it makes slicing detailed models
 /// much faster.

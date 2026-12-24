@@ -19,17 +19,18 @@ use rslicer_print::{FilamentId, Flow, FlowRole, region_filaments};
 
 use crate::plate::{Plate, PrintObject, has_brim, has_support};
 use crate::problem::{Problem, Reason};
-use crate::snapshot::{ENFORCED, PartKind, Snapshot};
+use crate::snapshot::{ENFORCED, Snapshot};
+use rslicer_model::PartKind;
 
 /// Settles a plate and checks it, which takes milliseconds. It can be sliced unless one of the problems is an error.
 pub fn check(snapshot: &Snapshot) -> Result<(Plate, Vec<Problem>), Vec<Problem>> {
     let plate = Plate::new(snapshot)?;
-    let problems = validate(snapshot, &plate);
+    let problems = validate(&plate);
     Ok((plate, problems))
 }
 
-fn validate(snapshot: &Snapshot, plate: &Plate) -> Vec<Problem> {
-    let mut check = Check { snapshot, plate, config: &plate.config, problems: Vec::new() };
+fn validate(plate: &Plate) -> Vec<Problem> {
+    let mut check = Check { plate, config: &plate.config, problems: Vec::new() };
     check.settings();
     check.filaments();
     check.printer();
@@ -52,7 +53,6 @@ fn validate(snapshot: &Snapshot, plate: &Plate) -> Vec<Problem> {
 }
 
 struct Check<'a> {
-    snapshot: &'a Snapshot,
     plate: &'a Plate,
     config: &'a DynamicConfig,
     problems: Vec<Problem>,
@@ -117,7 +117,7 @@ impl Check<'_> {
         let flavor = self.config.get_or_default(keys::GCODE_FLAVOR);
         let needs_reset = is_relative
             && matches!(flavor, GcodeFlavor::MarlinLegacy | GcodeFlavor::Marlin2)
-            && !self.snapshot.maps_filaments;
+            && !self.plate.is_bambu;
         if needs_reset && !before.any && !layer.any {
             self.error(keys::BEFORE_LAYER_CHANGE_GCODE, Reason::NoReset);
         }
@@ -170,7 +170,7 @@ impl Check<'_> {
     }
 
     fn bed(&mut self, used: &[usize]) {
-        let is_bambu = self.snapshot.maps_filaments;
+        let is_bambu = self.plate.is_bambu;
         if !is_bambu && !self.is(keys::SUPPORT_MULTI_BED_TYPES) {
             return;
         }

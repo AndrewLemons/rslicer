@@ -35,7 +35,7 @@ pub fn project(
 
     let (mut tops, mut bottoms) = (empty(), empty());
     for (part, object_part) in object.object.parts.iter().enumerate() {
-        if object_part.kind != crate::snapshot::PartKind::Solid {
+        if object_part.kind != rslicer_model::PartKind::Solid {
             continue;
         }
         let transform = object.part_transform(part);

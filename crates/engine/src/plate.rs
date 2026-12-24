@@ -18,7 +18,8 @@ use rslicer_print::{
 
 use crate::problem::{Problem, Reason};
 use crate::regions::{Overrides, RegionInput, RegionPlan, painted_colors};
-use crate::snapshot::{Object, PartKind, Snapshot};
+use crate::snapshot::{Object, Snapshot};
+use rslicer_model::PartKind;
 
 /// A plate ready for slicing.
 #[derive(Clone, Debug)]
@@ -29,6 +30,9 @@ pub struct Plate {
     pub tools: Arc<Tools>,
     /// By [`ObjectId`].
     pub objects: Vec<PrintObject>,
+    /// The printer is from Bambu Lab, whose machines need some things their own way.
+    // Orca: Print.hpp::Print::is_BBL_printer
+    pub is_bambu: bool,
     /// The filaments that the plate uses, mixed ones included, in ascending order.
     pub filaments: Vec<FilamentId>,
 }
@@ -120,7 +124,8 @@ impl Plate {
 
         let typed = |full: &DynamicConfig| PrintConfig::from_lookup(&Layers(&[&resolved, full, &Defaults]));
         let print = typed(&full);
-        let tools = Arc::new(Tools::new(&print, snapshot.maps_filaments));
+        let is_bambu = print.output.printer_model.starts_with("Bambu Lab");
+        let tools = Arc::new(Tools::new(&print, is_bambu));
         let count = tools.filament_count();
         let plate = RegionConfig::from_lookup(&full);
         let overrides = Overrides { filaments: count, process_slots: &process_slots };
@@ -202,7 +207,7 @@ impl Plate {
             problems.push(Problem::error(Reason::EmptyPlate));
         }
         if problems.is_empty() {
-            Ok(Self { config: Arc::new(full), print: Arc::new(print), tools, objects, filaments })
+            Ok(Self { config: Arc::new(full), print: Arc::new(print), tools, objects, is_bambu, filaments })
         } else {
             Err(problems)
         }

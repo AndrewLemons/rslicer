@@ -14,7 +14,8 @@ use rslicer_print::{FlowRole, ObjectContext, RegionId, SliceError};
 use super::{Phases, Regions, append, near};
 use crate::plate::PrintObject;
 use crate::regions::painted_colors;
-use crate::snapshot::{Part, PartKind};
+use crate::snapshot::Part;
+use rslicer_model::PartKind;
 
 /// Outlines that were cut apart are merged again if they are this close, in units.
 const GAP: f64 = 100.0;

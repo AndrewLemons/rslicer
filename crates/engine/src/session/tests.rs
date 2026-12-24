@@ -95,7 +95,7 @@ fn only_redoes_what_changed() {
 
     // Seams are placed long after walls.
     let mut parts = snapshot.objects[0].parts.to_vec();
-    Arc::make_mut(&mut parts[0].seams).set(0, ENFORCED);
+    parts[0].seams.edit().set(0, ENFORCED);
     snapshot.objects[0].parts = parts.into();
     assert_eq!(run(&snapshot).1, []);
 }

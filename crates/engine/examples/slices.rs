@@ -23,10 +23,7 @@ fn main() {
     };
     let (config, _) = files::from_gcode(BufReader::new(File::open(settings).unwrap())).unwrap();
     let object = read_model(&read_to_string(model).unwrap());
-    let maps_filaments =
-        config.text(rslicer_config::keys::PRINTER_MODEL).is_some_and(|m| m.starts_with("Bambu Lab"));
-    let snapshot =
-        Snapshot { config: config.into(), maps_filaments, objects: vec![object], ..Snapshot::default() };
+    let snapshot = Snapshot { config: config.into(), objects: vec![object], ..Snapshot::default() };
 
     let started = Instant::now();
     let (plate, problems) = rslicer_engine::check(&snapshot).unwrap_or_else(|p| panic!("{p:?}"));
@@ -177,7 +174,7 @@ fn read_model(text: &str) -> Object {
                     "supports" => &mut part.supports,
                     _ => &mut part.fuzzy_skin,
                 };
-                Arc::make_mut(paint).set_hex(triangles.len() as u32 - 1, words[1]).unwrap();
+                paint.edit().set_hex(triangles.len() as u32 - 1, words[1]).unwrap();
             }
             _ => {}
         }
