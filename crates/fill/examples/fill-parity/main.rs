@@ -6,6 +6,8 @@
 //! - `infill` compares the lines, made from the areas of the reference,
 //! - `both` compares the lines made from our own areas.
 //!
+//! `VOLUMES=1` lists all layers.
+//! `INNER=1` only looks at what is 0.6 mm or more from the edge, where no links run that join lines along walls.
 //! `PIECES=12` lists what differs on a layer, `LINES=12` prints its lines.
 
 use std::path::Path;
@@ -161,7 +163,7 @@ fn surfaces(case: &Case) -> Layered<Surfaces> {
 }
 
 /// For each role: volume in mm³ in the reference and here, how much of the covered area is covered by both, give or take
-/// 0.05 mm, and the worst layers.
+/// 0.05 mm, the number of lines in both, and the worst layers.
 fn infill(name: &str, case: &Case, own_areas: bool) -> Result<()> {
     let (job, islands, walls) = (job(), case.islands(), case.walls());
     let block = Block::new(case);
@@ -176,19 +178,26 @@ fn infill(name: &str, case: &Case, own_areas: bool) -> Result<()> {
     println!("{name}: shells {shells:.0?}, infill {:.0?}", start.elapsed());
 
     let forgiven = 5000.0;
+    let inner = std::env::var_os("INNER").is_some();
     use Role::*;
     for role in
         [SparseInfill, SolidInfill, TopSurface, BottomSurface, Bridge, InternalBridge, GapFill, Ironing]
     {
-        let layers: Vec<[f64; 5]> = (0..case.layers.len())
+        let layers: Vec<[f64; 7]> = (0..case.layers.len())
             .into_par_iter()
             .map(|i| {
                 let theirs: Vec<_> = case.layers[i].lines.iter().filter(|l| l.role == role).collect();
                 let paths = || out[LayerId::from_index(i)].paths().filter(|p| p.style().role == role);
                 if theirs.is_empty() && paths().next().is_none() {
-                    return [0.0; 5];
+                    return [0.0; 7];
                 }
                 let volume = |l: &&dump::Line| Line::new(&l.points).length() / 1e5 * l.flow;
+                let filled = case.layers[i].fill.iter().flat_map(|(_, _, a)| a.iter());
+                let room = inner.then(|| filled.collect::<MultiPolygon>().snug().offset(-60_000.0));
+                let clip = |area: MultiPolygon| match &room {
+                    Some(room) => area.intersection(room),
+                    None => area,
+                };
                 let their_area = |by: f64| -> MultiPolygon {
                     let parts: Vec<_> = theirs
                         .iter()
@@ -196,10 +205,10 @@ fn infill(name: &str, case: &Case, own_areas: bool) -> Result<()> {
                             stroke([Line::new(&l.points)], 0.5 * l.width * 1e5 + by, Join::Square, Cap::Butt)
                         })
                         .collect();
-                    parts.merged()
+                    clip(parts.merged())
                 };
                 let (theirs_area, own) =
-                    (their_area(0.0), coverage(paths().flat_map(|p| p.strokes(StrokeWidth::Line))));
+                    (their_area(0.0), clip(coverage(paths().flat_map(|p| p.strokes(StrokeWidth::Line)))));
                 let missing = theirs_area.difference(&own.offset_with(forgiven, MITER)).area();
                 let extra = own.difference(&their_area(forgiven)).area();
                 let ours: f64 =
@@ -214,14 +223,27 @@ fn infill(name: &str, case: &Case, own_areas: bool) -> Result<()> {
                         println!("    our {role:?} w={:.3} f={:.4} {p:?}", l.style().width, l.style().flow);
                     }
                 }
-                [theirs.iter().map(volume).sum(), ours, missing, extra, theirs_area.area() + own.area()]
+                [
+                    theirs.iter().map(volume).sum(),
+                    ours,
+                    missing,
+                    extra,
+                    theirs_area.area() + own.area(),
+                    theirs.len() as f64,
+                    paths().count() as f64,
+                ]
             })
             .collect();
         let sum = |k: usize| layers.iter().map(|l| l[k]).sum::<f64>();
         if sum(4) == 0.0 {
             continue;
         }
-        let score = |l: &[f64; 5]| if l[4] > 0.0 { 1.0 - (l[2] + l[3]) / l[4] } else { 1.0 };
+        if std::env::var_os("VOLUMES").is_some() {
+            for (i, l) in layers.iter().enumerate().filter(|(_, l)| l[4] > 0.0) {
+                println!("    layer {i} {role:?} {:.2} {:.2} mm³, {} {} lines", l[0], l[1], l[5], l[6]);
+            }
+        }
+        let score = |l: &[f64; 7]| if l[4] > 0.0 { 1.0 - (l[2] + l[3]) / l[4] } else { 1.0 };
         let mut worst: Vec<usize> = (0..layers.len()).collect();
         worst.sort_by(|&a, &b| score(&layers[a]).total_cmp(&score(&layers[b])));
         let places: Vec<_> = worst
@@ -232,12 +254,14 @@ fn infill(name: &str, case: &Case, own_areas: bool) -> Result<()> {
             .map(|(l, s)| format!("{l}:{:.1}", 100.0 * s))
             .collect();
         println!(
-            "  {:22} {:9.2} {:9.2} {:+6.2}%  covered {:6.2}%  {}",
+            "  {:22} {:9.2} {:9.2} {:+6.2}%  covered {:6.2}%  {:5} {:5} lines  {}",
             role.name(),
             sum(0),
             sum(1),
             100.0 * (sum(1) / sum(0) - 1.0),
-            100.0 * score(&[0.0, 0.0, sum(2), sum(3), sum(4)]),
+            100.0 * score(&[0.0, 0.0, sum(2), sum(3), sum(4), 0.0, 0.0]),
+            sum(5),
+            sum(6),
             places.join(" ")
         );
     }

@@ -38,7 +38,7 @@ pub(crate) fn split(
             .offset_twice(-2.0 * spacing, 3.0 * spacing, rslicer_geometry::MITER)
             .intersection(&area)
             .offset(-0.5 * spacing);
-        let count = (i64::from(bounds.size().x) + step - 1) / step;
+        let count = (bounds.size().x + step - 1) / step;
         let scan = Scan { start: bounds.min.x.into(), step, count: count.max(0) as usize };
         by_line.sort_segments(scan, core.rings().flat_map(|r| r.segments()));
         let mut stretches = Stretches::default();

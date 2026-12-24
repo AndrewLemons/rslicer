@@ -711,11 +711,11 @@ impl Stretch {
         let mut out = [growth.at(1.0); 257];
         let last = (out.len() - 1) as f64;
         let mut volume = 0.0;
-        for i in 1..out.len() {
+        for (i, scale) in out.iter_mut().enumerate().skip(1) {
             let (inner, outer) = ((i - 1) as f64 / last, i as f64 / last);
             volume +=
                 (outer.powi(dimensions) - inner.powi(dimensions)) * growth.at(1.0 - 0.5 * (inner + outer));
-            out[i] = volume / outer.powi(dimensions);
+            *scale = volume / outer.powi(dimensions);
         }
         Self(out, dimensions)
     }

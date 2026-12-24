@@ -45,8 +45,9 @@ fn groups(object: &ObjectContext, region: RegionId) -> Vec<(usize, usize)> {
     let max_height = if limit > 0.0 { limit.min(nozzle) } else { nozzle };
     let mut out = Vec::new();
     let mut height = 0.0;
-    let mut first = usize::from(object.is_on_bed(LayerId::FIRST));
-    for i in first..object.plan.len() {
+    let start = usize::from(object.is_on_bed(LayerId::FIRST));
+    let mut first = start;
+    for i in start..object.plan.len() {
         let layer = object.plan[LayerId::from_index(i)].height;
         if height + layer >= max_height + EPSILON_MM {
             out.push((first, i - first));

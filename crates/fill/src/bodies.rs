@@ -149,7 +149,7 @@ mod tests {
         );
         assert_eq!(at(3, 1), None);
         assert_eq!(bodies.bounds(0), Rect::new(Point::ZERO, Point::new(700_000, 200_000)));
-        let area = MultiPolygon::from(layers[LayerId::FIRST].areas().clone());
+        let area = layers[LayerId::FIRST].areas().clone();
         assert_eq!(bodies.under(LayerId::FIRST, &layers[LayerId::FIRST], &area.get(2).unwrap()), Some(1));
         assert!(Bodies::new(&job, &islands(&[&[0], &[1]])).unwrap().is_none());
     }
