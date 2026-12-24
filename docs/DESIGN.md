@@ -47,6 +47,7 @@ Everything on that path is always on screen. Everything else is one search away.
 - **Left: what is being printed.** Plates, objects, and once sliced the toolpath legend.
 - **Right: how it is printed.** Setup on top, settings below.
 - **Bottom: the result and the next step.** One primary button that is always the next step: *Slice* → *Print* (or *Export*).
+  The worst problem is written out beside it; the rest are one click away.
 - **Sheets** (print, printers, calibration, presets, preferences, shortcuts) cover the right panel only. Esc closes them;
   the viewport stays live. There is no home screen: while the project is empty, the object list
   offers *Open*, basic shapes and recent files, and the plate stays in view.
@@ -59,7 +60,8 @@ Everything on that path is always on screen. Everything else is one search away.
    *Advanced* and *Everything* follow Orca's modes. Search always looks through every level, labels the settings hidden from
    the current one, and says how many more it found behind the other tabs.
 3. **Changed** lists only what differs from the preset. Each changed row carries an ochre bar, the preset value, and revert.
-4. **In context.** With an object selected, the panel edits that object. Overridden rows carry a blue bar and the inherited
+4. **In context.** With an object selected, the panel edits that object, and says so. An object that was only just added is
+   selected too, but nobody chose it, so the panel stays with the whole print until the object is clicked. Overridden rows carry a blue bar and the inherited
    value; other rows show what they inherit.
 5. **Explained.** Hover or press F1 on a row: what it does, what happens when you go up or down, range, preset value, file key.
 6. Number fields take expressions (`0.4*1.1`), units and percentages, arrow keys (Shift ×10, Alt ×0.1), and drag.
@@ -75,6 +77,65 @@ Everything on that path is always on screen. Everything else is one search away.
 - **Command palette** (⌘K): actions, settings (with current value), objects, presets, plates in one list.
 - **Nothing blocks.** Import, slicing, arranging, saving run as jobs with progress and cancel in the bottom bar.
 
+## Tools
+
+A tool opens a small panel beside the tool bar, works on the plate itself, and shows what it would do before it does it.
+Choosing it again, or Esc, puts it away. Slow parts run on workers; each finished step is one step to undo.
+
+| Tool | Decisions |
+| --- | --- |
+| Painting (supports, seam, colour, fuzzy skin) | One easel for all four: circle, sphere, fill up to sharp edges, height band. ⇧ erases. The brush shows its true size on the surface. Paint is drawn as a skin over the model, in the colours of the filaments or of the meaning |
+| Cut | Drag a plane; pins, dovetail or plain. Pins are placed by clicking the cut face; both halves are kept unless one is unticked |
+| Measure, place on face | Faces, edges, circles and corners light up under the pointer. Two picks give distance and angle, and can be turned into a move |
+| Layer heights | A curve beside the plate, drawn with the pointer or fitted to the shape, and ranges with settings of their own. The object shows the band in question |
+| Between layers | Right-click on the layer rule: pause, change filament, insert G-code. Marks stay on the rule |
+| Brim ears | A click next to a corner adds one, dragging moves it, a right-click removes it; or all sharp corners at once |
+| Text and drawings | Parts that remember their text or SVG, so double-click edits them later. Raised, cut in, or standing alone; dragging slides them along the surface. Styles can be kept |
+| Colours of a model | A model with several colours arrives with a panel that gives each one a filament, or adds filaments |
+| Repair, simplify, join, subtract | Report what changed; undo brings the old mesh back |
+| Fill plate | As many copies as fit around what is there |
+
+The plate shows what is printed on the real one: the kind of plate on Bambu Lab printers, the marks of the vendor on others. It
+is drawn in the colour of the grid. A person can see which plate the settings are for without reading the panel.
+
+## Files
+
+- A project, a model and G-code all open the same way: *Open*, drop, Finder, Dock. Models are added, projects ask before they
+  replace unsaved work, G-code is shown beside the project without touching it.
+- 3MF files without settings count as models: they are printed with the printer and filaments in use.
+- What a file lost, or what was replaced, is said once with the list behind *Details*. The first save over a file that was read
+  only in part keeps a copy of it.
+- Unsaved work is copied to the data folder five seconds after the last change, at most every thirty, and offered again after a
+  crash. Those copies are readable only by their owner.
+
+## Printers
+
+- **Adding one takes a click and a code.** The search lists what announces itself; only the access code is asked for, with
+  directions to it. The first contact shows the certificate and asks whether this is the printer; a changed certificate is never
+  accepted silently. After *Print → Add a printer* the way leads straight back to the print.
+- **The print sheet** assigns each filament of the plate to a spool by material and colour, and lets the user change it. It names
+  the plate the print is for, because the printer does not notice another one.
+- **Status is what the printer said.** Unknown values are left out, never shown as 0. The camera picture tells its age once it
+  is older than five seconds.
+- **Orders that spoil a print are asked for first**: stopping, skipping objects. Objects to skip are chosen on a map of the
+  plate, or in a list.
+- Nothing connects to a printer before the user looks at printers or prints.
+
+## Trust
+
+- Access codes, keys and passwords live in the system's keychain, never in preferences, projects or logs. Logins typed into an
+  address are moved there. Where a protocol sends them unencrypted, the form says so.
+- Projects and presets can carry commands to run on finished G-code. Each is shown in full and runs only after a yes for exactly
+  that text.
+- Presets of an existing OrcaSlicer are imported only when asked, and its files are not changed.
+- Development builds refuse the user's own data folder. Start them with `--datadir DIR`.
+
+## Not there yet
+
+Missing on purpose from the interface, so that nothing pretends to work: drying filament in an AMS, the camera of printers that
+send H.264 (X1 and H2 series), sending one plate to several printers at once, skipping objects on Klipper, the 3D bed models of
+vendors, Orca's calibration of retraction over height, plates' own custom bed pictures.
+
 ## Keyboard
 
 ⌘ is Ctrl on Windows and Linux. All are rebindable except those marked •.
@@ -87,11 +148,13 @@ Everything on that path is always on screen. Everything else is one search away.
 | V model / toolpaths | A arrange | Q orient | Z frame selection |
 | M move | R rotate | S scale | F place on face |
 | X section view | U measure | D drop to plate | E print or skip |
+| P paint supports | N paint colour | H layer heights | K cut |
+| B brim ears | T text | O overhangs | C G-code text |
 | ⌘0–⌘6 views, ⌘7 projection | [ ] previous / next plate | ⌘, preferences | ? shortcuts |
 | ← → ↑ ↓ • nudge 10 mm (⇧ 1 mm); in toolpaths, step moves and layers (⇧ ×10) | F6 • next region | Esc • cancel, close, deselect | F1 • explain |
 
 ⇧⌘R slices all plates, ⌘⌥1 and ⌘⌥2 fold the side panels, ⇧ and drag selects with a box. Single letters work only while no
-text field has focus. C, L, P and N are kept free for cut, support, seam and colour painting.
+text field has focus. The table of commands in `state/command.rs` is the source of menus, shortcuts, tooltips and the palette.
 
 ## Accessibility rules
 
@@ -139,6 +202,8 @@ apart, which matters in an app made of numbers. Both are OFL.
   current colour mode. Changing layer, range, visibility or palette changes uniforms only; changing colour mode rewrites one
   4-byte stream.
 - The preview consumes the engine's typed move stream. It never parses G-code.
+
+Beds, prints on them, meshes, paint and toolpaths are uploaded by workers. The print of a bed is one channel at 1536 pixels, 3 MB.
 
 Measured on an M4 Pro with `rslicer --measure [model.stl]`: first frame about 160 ms after `main`, 120 MB resident when idle, no
 redraws at rest. `cargo run -p rslicer-app --example shots -- DIR [name]` renders every screen without a window; look at them
