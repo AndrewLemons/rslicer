@@ -197,7 +197,7 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
   them at exactly their height.
 - **Cooling** slows layers to the time they really need. The reference takes the last E value for a length on lines that set a
   speed and carry no E, so with relative E it believes that layers take longer than they do; small layers come out up to 5% slower
-  here. Waits in custom G-code do not count toward the layer time, as printers may skip them (time-lapse).
+  here (`brim-auto_brim` takes 3% longer). Waits in custom G-code do not count toward the layer time, as printers may skip them (time-lapse).
   With a minimum speed of 0, only the filaments with that setting are stretched.
 - **Fan lead time** counts the time of arcs.
 - **The pressure equaliser** looks at a whole run of lines rather than the last 128, includes the last line, and handles arcs.
