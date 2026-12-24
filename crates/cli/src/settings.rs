@@ -6,7 +6,9 @@ use anyhow::{Result, anyhow, bail};
 use rslicer_config::{DynamicConfig, LoadReport, Loader, Lookup, OptionId, keys};
 use rslicer_gcode::{Approval, Scripts};
 use rslicer_model::Color;
-use rslicer_presets::{Catalog, Kind, Library, Preset, Selection, load_file, settle};
+use rslicer_presets::{
+    Catalog, Kind, Library, Preset, ProjectError, Selection, load_file, missing_presets, settle,
+};
 
 use crate::hinted;
 
@@ -71,6 +73,17 @@ impl Args {
             }
             return Ok(Selection::for_run(printer, process, filaments, run).full_config());
         };
+        let is_given = |kind: &Kind| match kind {
+            Kind::Printer => printer.is_some(),
+            Kind::Process => process.is_some(),
+            Kind::Filament => !filaments.is_empty(),
+        };
+        let missing: Vec<Kind> = missing_presets(project).into_iter().filter(|k| !is_given(k)).collect();
+        if !missing.is_empty() {
+            let options: Vec<String> = missing.iter().map(|kind| format!("--{kind}")).collect();
+            let error = ProjectError::Incomplete { missing };
+            return Err(hinted(error, format!("add {}", options.join(", "))));
+        }
         if printer.is_none() && process.is_none() && filaments.is_empty() {
             // As it was saved, which `Selection` may update to newer versions of the presets.
             let mut config = project.clone();
@@ -78,7 +91,13 @@ impl Args {
             settle(&mut config);
             return Ok(config);
         }
-        let mut selection = Catalog::new(Library::embedded()).open_project(project.clone(), "project")?;
+        // What the project lacks is replaced below.
+        let base = {
+            let plain = |kind| Preset::default(kind);
+            Selection::new(plain(Kind::Printer), plain(Kind::Process), [plain(Kind::Filament)])
+        };
+        let mut catalog = Catalog::new(Library::embedded());
+        let mut selection = catalog.complete_project(project.clone(), "project", &base)?;
         if let Some(printer) = printer {
             selection.set_printer(printer);
         }

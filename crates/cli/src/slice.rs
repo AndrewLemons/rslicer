@@ -17,7 +17,7 @@ use rslicer_gcode::emit::duration;
 use rslicer_gcode::{Approval, Destination, Scripts, post_process};
 use rslicer_geometry::glam::DVec2;
 use rslicer_mesh::Monitor;
-use rslicer_model::{Color, Document, PlateId};
+use rslicer_model::{Color, Document, Object, PlateId};
 use rslicer_print::Warning;
 use serde_json::{Value, json};
 
@@ -25,7 +25,7 @@ use crate::colors::{self, Filaments};
 use crate::models::{self, Model, Models, Reading};
 use crate::progress::{self, Bar};
 use crate::settings;
-use crate::{hinted, place, print_json, styled, visible, warn};
+use crate::{Hinted, hinted, place, print_json, styled, visible, warn};
 
 /// Between the prime tower and objects, in mm: room for brims.
 const TOWER_GAP: f64 = 5.0;
@@ -119,7 +119,8 @@ fn missing_room(error: &anyhow::Error) -> Option<f64> {
 }
 
 fn slice(args: &Args, loaded: &Loaded, started: Instant, as_json: bool) -> Result<()> {
-    let Loaded { document, config, colors, .. } = loaded;
+    let Loaded { document, config, colors, is_project, .. } = loaded;
+    let is_project = *is_project;
     let loaded = started.elapsed();
     let scripts = Scripts::of(config);
     let approval = if args.allow_scripts { scripts.approve() } else { args.input.settings.approval()? };
@@ -174,7 +175,14 @@ fn slice(args: &Args, loaded: &Loaded, started: Instant, as_json: bool) -> Resul
                     eprintln!("{} {}", styled("error:", "1;31"), visible(&describe(error, &names)));
                 }
                 let text = errors.first().map(|p| describe(p, &names)).unwrap_or_default();
-                return Err(anyhow!(Failure::Problems(problems)).context(text));
+                let is_outside = problems.iter().any(|p| p.reason == Reason::OutsideBed);
+                let error = anyhow!(Failure::Problems(problems));
+                if is_outside && is_project {
+                    let hint = "the project is arranged for its own printer: leave out --machine, or arrange it again \
+                                in the app";
+                    return Err(error.context(Hinted { error: anyhow!(text), hint: hint.into() }));
+                }
+                return Err(error.context(text));
             }
             Err(failure) => return Err(failure.into()),
         };
@@ -281,6 +289,8 @@ pub struct Loaded {
     pub colors: Vec<(Color, usize)>,
     /// The objects are where [`place`] thought best.
     pub is_arranged: bool,
+    /// The objects are where a project has them.
+    pub is_project: bool,
 }
 
 /// Reads models and settings, and puts models on plates, `room` mm further apart than seems necessary.
@@ -295,6 +305,14 @@ pub fn load(args: &Input, room: f64) -> Result<Loaded> {
                     models::tell(path, &read.scene.problems);
                 }
                 files.push(read);
+            }
+            // Somebody took the settings out to share just the models, so that they do not belong to a certain bed.
+            Model::Project(project) if project.document.setup.project.is_empty() => {
+                if is_first {
+                    settings::warn_about(&project.report, &path.display().to_string());
+                    models::tell(path, &project.problems);
+                }
+                files.push((*project).into());
             }
             Model::Project(project) => {
                 if args.models.len() > 1 {
@@ -311,7 +329,13 @@ pub fn load(args: &Input, room: f64) -> Result<Loaded> {
                 models::tell(path, &project.problems);
                 let config = args.settings.resolve(Some(&project.document.setup.project))?;
                 let colors = Vec::new();
-                return Ok(Loaded { document: project.document, config, colors, is_arranged: false });
+                return Ok(Loaded {
+                    document: project.document,
+                    config,
+                    colors,
+                    is_arranged: false,
+                    is_project: true,
+                });
             }
         }
     }
@@ -349,9 +373,24 @@ pub fn load(args: &Input, room: f64) -> Result<Loaded> {
             object.set_filament(*id as usize - 1);
         }
     }
+    let wanted = objects.iter().flat_map(filaments_of).max().map_or(0, |last| last + 1);
+    if wanted > filaments && is_first {
+        warn(&format!(
+            "the models are for {wanted} filaments, but there {}. Repeat --filament, or the first one prints the rest",
+            if filaments == 1 { "is only one".to_owned() } else { format!("are only {filaments}") }
+        ));
+    }
     let mut document = Document::default();
     place::place(&mut document, objects, &config, &args.position, room)?;
-    Ok(Loaded { document, config, colors, is_arranged: args.position.is_empty() })
+    Ok(Loaded { document, config, colors, is_arranged: args.position.is_empty(), is_project: false })
+}
+
+/// The slots of all filaments that an object asks for.
+fn filaments_of(object: &Object) -> impl Iterator<Item = usize> {
+    object.solids().flat_map(|part| {
+        let painted = part.paint.color.states().filter(|state| *state > 0).map(|state| state as usize - 1);
+        painted.chain([object.filament_of(part)])
+    })
 }
 
 fn describe(problem: &Problem, names: &[Arc<str>]) -> String {
@@ -407,4 +446,82 @@ fn report(
         "package": package.map(|f| f.display().to_string()),
         "print": slicing.print.as_ref().map(|p| p.statistics.json(&p.estimate, &p.labels, GENERATOR)),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use clap::Parser;
+    use rslicer_config::DynamicConfig;
+    use rslicer_formats::threemf::Export;
+    use rslicer_geometry::glam::{DAffine3, DVec3};
+    use rslicer_mesh::shapes;
+    use rslicer_model::{Instance, Part};
+
+    use super::*;
+
+    #[derive(Parser)]
+    struct Command {
+        #[command(flatten)]
+        input: Input,
+    }
+
+    /// Loads a project with settings, or with an empty list of them.
+    fn load_project(name: &str, settings: &DynamicConfig, more: &[&str]) -> Result<Loaded> {
+        let mut document = Document::default();
+        let mut object = Object::new("Cube", [Part::new("Cube", shapes::cuboid(10.0, 10.0, 10.0))]);
+        object.set_filament(2);
+        let at = |x, scale| {
+            let place = DAffine3::from_translation(DVec3::new(x, 500.0, 5.0 * scale));
+            Instance::new(document.plates[0].id, place * DAffine3::from_scale(DVec3::splat(scale)))
+        };
+        object.instances.push(at(20.0, 1.0));
+        object.instances.push(at(60.0, 2.0));
+        document.append(object);
+        let path = std::env::temp_dir().join(format!("rslicer-{}-{name}.3mf", std::process::id()));
+        Export::new(&document, Some(settings)).save(&path).unwrap();
+        let args = ["test", path.to_str().unwrap()].into_iter().chain(more.iter().copied());
+        let loaded = load(&Command::parse_from(args).input, 0.0);
+        std::fs::remove_file(&path).unwrap();
+        loaded
+    }
+
+    const PRESETS: [&str; 6] = [
+        "--machine",
+        "Bambu Lab P1S 0.4 nozzle",
+        "--process",
+        "0.20mm Standard @BBL X1C",
+        "--filament",
+        "Bambu PLA Basic @BBL X1C",
+    ];
+
+    #[test]
+    fn projects_without_settings_are_models() {
+        let loaded = load_project("empty", &DynamicConfig::new(), &PRESETS).unwrap();
+        assert!(loaded.is_arranged && !loaded.is_project);
+        // Both copies are there in their size, on the bed.
+        let object = &loaded.document.objects[0];
+        let mut sizes: Vec<f64> = object
+            .instances
+            .iter()
+            .map(|copy| {
+                let bounds = object.bounds(&copy.transform);
+                assert!(bounds.min.min_element() > -1e-6 && bounds.max.max_element() < 256.0, "{bounds:?}");
+                bounds.size().z.round()
+            })
+            .collect();
+        sizes.sort_by(f64::total_cmp);
+        assert_eq!(sizes, [10.0, 20.0]);
+        assert!(load_project("bare", &DynamicConfig::new(), &[]).is_err());
+    }
+
+    #[test]
+    fn projects_with_some_settings_need_the_rest() {
+        let config: DynamicConfig = [(keys::LAYER_HEIGHT.id, 0.1.into())].into_iter().collect();
+        let error = load_project("partial", &config, &PRESETS[4..]).err().unwrap();
+        assert_eq!(error.downcast_ref::<Hinted>().unwrap().hint, "add --machine");
+        let loaded = load_project("whole", &config, &[&PRESETS[..2], &PRESETS[4..]].concat()).unwrap();
+        assert!(loaded.is_project);
+        assert_eq!(loaded.config.get_or_default(keys::LAYER_HEIGHT), 0.1);
+        assert_eq!(&*loaded.config.get_or_default(keys::PRINTER_MODEL), "Bambu Lab P1S");
+    }
 }

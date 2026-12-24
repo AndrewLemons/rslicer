@@ -26,33 +26,33 @@ pub fn place(
     room: f64,
 ) -> Result<()> {
     let volume = BuildVolume::of(config);
+    let copies: Vec<(usize, DAffine3)> = objects.iter().enumerate().flat_map(copies).collect();
     if !positions.is_empty() {
-        if positions.len() != objects.len() {
-            bail!("there are {} models, but {} positions", objects.len(), positions.len());
+        if positions.len() != copies.len() {
+            bail!("there are {} models, but {} positions", copies.len(), positions.len());
         }
         let first = first_plate(document)?;
-        for (object, position) in objects.into_iter().zip(positions) {
-            add(document, object, first, position.extend(0.0));
-        }
+        let at = |(&(index, own), position): (&(usize, DAffine3), &DVec2)| {
+            (index, first, DAffine3::from_translation(position.extend(0.0)) * own)
+        };
+        add(document, objects, copies.iter().zip(positions).map(at).collect());
         return Ok(());
     }
-    let mut turns = Vec::with_capacity(objects.len());
-    for object in &objects {
-        turns.push(turn(object, config)?);
+    let mut turns = Vec::with_capacity(copies.len());
+    for (index, own) in &copies {
+        turns.push(turn(&objects[*index], own, config)?);
     }
-    if let (1, Some(turn)) = (objects.len(), turns.first()) {
+    if let ([_], [turn]) = (&copies[..], &turns[..]) {
         let first = first_plate(document)?;
-        let center = best_place(&volume, config);
-        for object in objects {
-            add_turned(document, object, first, *turn, center);
-        }
+        let center = best_place(&volume, config) - objects[0].footprint_center(turn);
+        add(document, objects, vec![(0, first, DAffine3::from_translation(center.extend(0.0)) * *turn)]);
         return Ok(());
     }
     // TODO: keep clear of the prime tower once `rslicer-plan` tells its size.
-    let items = objects
+    let items = copies
         .iter()
         .zip(&turns)
-        .map(|(o, turn)| item(o, turn, config, room))
+        .map(|((index, _), turn)| item(&objects[*index], turn, config, room))
         .collect::<Result<Vec<_>>>()?;
     let plate = plate(&volume);
     let options = options(config);
@@ -64,10 +64,13 @@ pub fn place(
             arrange::Reason::TooLarge => "is too large for the plate",
             arrange::Reason::NoRoom => "does not fit on a plate",
         };
-        return Err(hinted(anyhow!("{} {reason}", objects[index].name), "`rslicer info` shows sizes"));
+        return Err(hinted(
+            anyhow!("{} {reason}", objects[copies[index].0].name),
+            "`rslicer info` shows sizes",
+        ));
     }
     // Objects print in the order of the document, which matters if that is one after the other.
-    let mut objects: Vec<Option<Object>> = objects.into_iter().map(Some).collect();
+    let mut placements = Vec::with_capacity(copies.len());
     for (index, order) in placed.print_order.iter().enumerate() {
         let plate = match document.plates.iter().nth(index) {
             Some(plate) => plate.id,
@@ -75,15 +78,24 @@ pub fn place(
         };
         for part in order {
             let arrange::Part::Item(item) = part else { continue };
-            if let (Some(object), Ok(placement)) = (objects[*item].take(), placed.placements[*item]) {
+            if let Ok(placement) = placed.placements[*item] {
                 let offset = (Point::ZERO + placement.pose.offset).to_mm();
                 let mut transform = turns[*item];
                 transform.translation += offset.extend(0.0);
-                add_with(document, object, plate, transform);
+                placements.push((copies[*item].0, plate, transform));
             }
         }
     }
+    add(document, objects, placements);
     Ok(())
+}
+
+/// How an object is turned and scaled in each of its copies that are to be printed. Most formats have none, which makes one.
+fn copies((index, object): (usize, &Object)) -> impl Iterator<Item = (usize, DAffine3)> {
+    let own = object.instances.iter().filter(|copy| copy.printable);
+    let own = own.map(|copy| DAffine3 { translation: DVec3::ZERO, ..copy.transform });
+    let single = object.instances.is_empty().then_some(DAffine3::IDENTITY);
+    own.chain(single).map(move |transform| (index, transform))
 }
 
 fn first_plate(document: &Document) -> Result<PlateId> {
@@ -112,11 +124,11 @@ fn shared_area(volume: &BuildVolume) -> Outline {
 
 /// Turns long objects along the Y axis on printers that move the bed, where they shake less.
 // Orca: Arrange.cpp::update_selected_items_axis_align
-fn turn(object: &Object, config: &DynamicConfig) -> Result<DAffine3> {
+fn turn(object: &Object, own: &DAffine3, config: &DynamicConfig) -> Result<DAffine3> {
     if config.get_or_default(keys::PRINTER_STRUCTURE) != PrinterStructure::I3 {
-        return Ok(DAffine3::IDENTITY);
+        return Ok(*own);
     }
-    let area = outline(object, &DAffine3::IDENTITY)?;
+    let area = outline(object, own)?;
     let points = area.iter().flat_map(|e| e.contour().iter().copied()).collect::<Vec<_>>();
     let hull = convex_hull(points);
     let angle = Moments::of_ring(&hull).covariance().map_or(0.0, |(xx, yy, xy)| {
@@ -125,23 +137,29 @@ fn turn(object: &Object, config: &DynamicConfig) -> Result<DAffine3> {
         if ratio > 0.66 { 0.0 } else { FRAC_PI_2 - (2.0 * xy).atan2(xx - yy) / 2.0 }
     });
     let is_upright = angle.abs() < 0.01 || (angle.abs() - PI).abs() < 0.01;
-    Ok(if is_upright { DAffine3::IDENTITY } else { DAffine3::from_rotation_z(angle) })
+    Ok(if is_upright { *own } else { DAffine3::from_rotation_z(angle) * *own })
 }
 
-fn add_turned(document: &mut Document, object: Object, plate: PlateId, turn: DAffine3, center: DVec2) {
-    let own = object.footprint_center(&turn);
-    let transform = DAffine3::from_translation((center - own).extend(0.0)) * turn;
-    add_with(document, object, plate, transform);
-}
-
-fn add(document: &mut Document, object: Object, plate: PlateId, at: DVec3) {
-    add_with(document, object, plate, DAffine3::from_translation(at));
-}
-
-fn add_with(document: &mut Document, mut object: Object, plate: PlateId, mut transform: DAffine3) {
-    object.rest(&mut transform);
-    object.instances = [Instance::new(plate, transform)].into_iter().collect();
-    document.insert(object);
+/// Puts copies of objects on plates. The objects get the order in which they come first.
+fn add(document: &mut Document, objects: Vec<Object>, placements: Vec<(usize, PlateId, DAffine3)>) {
+    let mut placed: Vec<Object> = Vec::with_capacity(objects.len());
+    let mut objects: Vec<Result<Object, usize>> = objects.into_iter().map(Ok).collect();
+    for (index, plate, mut transform) in placements {
+        let target = match std::mem::replace(&mut objects[index], Err(placed.len())) {
+            Ok(mut object) => {
+                object.instances = Default::default();
+                placed.push(object);
+                placed.len() - 1
+            }
+            Err(target) => target,
+        };
+        objects[index] = Err(target);
+        placed[target].rest(&mut transform);
+        placed[target].instances.push(Instance::new(plate, transform));
+    }
+    for object in placed {
+        document.insert(object);
+    }
 }
 
 /// The object as seen from above.

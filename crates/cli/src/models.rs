@@ -39,6 +39,14 @@ pub struct Models {
     pub numbered: Vec<Color>,
 }
 
+impl From<Project> for Models {
+    fn from(project: Project) -> Self {
+        let objects = project.document.objects.iter().map(|object| (**object).clone()).collect();
+        let scene = Scene { objects, problems: project.problems, ..Scene::default() };
+        Self { scene, numbered: project.colors }
+    }
+}
+
 /// What a file holds.
 pub enum Model {
     /// A project with plates, on which its objects have their places.
@@ -65,11 +73,7 @@ pub fn read(path: &Path, reading: &Reading) -> Result<Model> {
     };
     Ok(match contents {
         Contents::Project(project) if project.program.has_plates() => Model::Project(project),
-        Contents::Project(project) => {
-            let objects = project.document.objects.iter().map(|o| (**o).clone()).collect();
-            let scene = Scene { objects, problems: project.problems, ..Scene::default() };
-            Model::Objects(Models { scene, numbered: project.colors })
-        }
+        Contents::Project(project) => Model::Objects((*project).into()),
         Contents::Scene(mut scene) => {
             if reading.repair && scene.problems.iter().any(|p| p.kind == ProblemKind::Open) {
                 for object in &mut scene.objects {
