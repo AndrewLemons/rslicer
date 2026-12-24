@@ -6,6 +6,7 @@ mod cut;
 mod error;
 mod hull;
 mod mesh;
+mod repair;
 pub mod shapes;
 mod slice;
 mod topology;
@@ -18,6 +19,7 @@ pub use cut::{
 pub use error::{MeshError, Monitor, Operand};
 pub use hull::convex_hull;
 pub use mesh::{MassProperties, Mesh, Stats};
+pub use repair::{RepairReport, Repaired, repair};
 pub use slice::{
     Slabs, SliceMode, SliceParams, SliceSegment, project, slice, slice_loops, slice_segments, slice_slabs,
 };

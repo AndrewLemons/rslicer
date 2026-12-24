@@ -58,7 +58,7 @@ impl Plane {
     }
 
     /// Two directions that span the plane, right-handed with the normal.
-    fn axes(&self) -> (DVec3, DVec3) {
+    pub(crate) fn axes(&self) -> (DVec3, DVec3) {
         // Axis-aligned planes keep axis-aligned coordinates.
         let seed = if self.normal.z.abs() > 0.5 { DVec3::X } else { DVec3::Z };
         let x = (seed - self.normal * seed.dot(self.normal)).normalize();
@@ -290,7 +290,7 @@ fn chain(edges: &[[u32; 2]]) -> Vec<Vec<u32>> {
 }
 
 /// Triangulates the area inside loops of vertices, using each edge of the loops exactly once.
-fn fill(loops: &[Vec<u32>], place: impl Fn(u32) -> Point) -> Vec<[u32; 3]> {
+pub(crate) fn fill(loops: &[Vec<u32>], place: impl Fn(u32) -> Point) -> Vec<[u32; 3]> {
     let rings: Vec<Vec<Point>> = loops.iter().map(|l| l.iter().map(|&v| place(v)).collect()).collect();
     let areas: Vec<i128> = rings.iter().map(|r| Ring::new(r).twice_area()).collect();
     let mut outers: Vec<usize> = (0..loops.len()).filter(|&i| areas[i] > 0).collect();
