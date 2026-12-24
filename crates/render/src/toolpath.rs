@@ -11,6 +11,7 @@ use glam::Vec3;
 use rayon::prelude::*;
 
 use crate::Aabb;
+use crate::upload::{UploadError, filled};
 
 /// What an extrusion is for.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -651,40 +652,39 @@ pub struct GpuToolpath {
 
 impl GpuToolpath {
     /// Safe to call from a worker thread, and worth it: this copies the whole path.
-    pub fn new(device: &wgpu::Device, source: Arc<Toolpath>, mode: ColorMode) -> Self {
+    pub fn new(device: &wgpu::Device, source: Arc<Toolpath>, mode: ColorMode) -> Result<Self, UploadError> {
         let range = source.range(mode);
         let chunks = (0..source.chunks.len())
             .into_par_iter()
             .map(|i| {
                 let chunk = &source.chunks[i];
-                let points = filled(device, "toolpath points", bytemuck::cast_slice(&chunk.points));
-                GpuChunk {
+                let points = filled(device, "toolpath points", bytemuck::cast_slice(&chunk.points))?;
+                Ok(GpuChunk {
                     origin: chunk.origin,
                     step: chunk.step,
                     first: i * CHUNK,
                     count: chunk.sizes.len(),
                     points,
-                    attributes: attributes(device, &source, i, mode, range),
-                }
+                    attributes: attributes(device, &source, i, mode, range)?,
+                })
             })
-            .collect();
-        Self { chunks, mode, range, source }
+            .collect::<Result<_, _>>()?;
+        Ok(Self { chunks, mode, range, source })
     }
 
     /// The same path coloured by another mode. Shares the position buffers.
-    pub fn recolored(&self, device: &wgpu::Device, mode: ColorMode) -> Self {
+    pub fn recolored(&self, device: &wgpu::Device, mode: ColorMode) -> Result<Self, UploadError> {
         let range = self.source.range(mode);
         let chunks = self
             .chunks
             .par_iter()
             .enumerate()
-            .map(|(i, c)| GpuChunk {
-                points: c.points.clone(),
-                attributes: attributes(device, &self.source, i, mode, range),
-                ..*c
+            .map(|(i, c)| {
+                let attributes = attributes(device, &self.source, i, mode, range)?;
+                Ok(GpuChunk { points: c.points.clone(), attributes, ..*c })
             })
-            .collect();
-        Self { chunks, mode, range, source: self.source.clone() }
+            .collect::<Result<_, _>>()?;
+        Ok(Self { chunks, mode, range, source: self.source.clone() })
     }
 
     pub fn source(&self) -> &Arc<Toolpath> {
@@ -711,16 +711,10 @@ fn attributes(
     chunk: usize,
     mode: ColorMode,
     range: ValueRange,
-) -> wgpu::Buffer {
+) -> Result<wgpu::Buffer, UploadError> {
     let mut data = vec![[0u8; 4]; source.chunks[chunk].sizes.len()];
     source.write_attributes(chunk, mode, range, &mut data);
     filled(d, "toolpath attributes", bytemuck::cast_slice(&data))
-}
-
-pub(crate) fn filled(device: &wgpu::Device, label: &str, data: &[u8]) -> wgpu::Buffer {
-    use wgpu::util::DeviceExt;
-    let usage = wgpu::BufferUsages::VERTEX | wgpu::BufferUsages::INDEX;
-    device.create_buffer_init(&wgpu::util::BufferInitDescriptor { label: Some(label), contents: data, usage })
 }
 
 #[cfg(test)]

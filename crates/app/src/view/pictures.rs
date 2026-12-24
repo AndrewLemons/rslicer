@@ -6,7 +6,7 @@ use egui_wgpu::RenderState;
 use glam::UVec2;
 use image::RgbaImage;
 use rslicer_model::PlateId;
-use rslicer_render::{Aabb, Backdrop, Camera, GpuMesh, Instance, Renderer, Scene, View};
+use rslicer_render::{Aabb, Backdrop, Camera, GpuMesh, Instance, Renderer, Scene, UploadError, View};
 
 use super::viewport::matrix;
 use crate::state::project::Project;
@@ -18,7 +18,7 @@ pub(super) struct Studio {
 }
 
 impl Studio {
-    fn scene(&self, project: &Project, plate: PlateId) -> (Scene, Aabb) {
+    fn scene(&self, project: &Project, plate: PlateId) -> Result<(Scene, Aabb), UploadError> {
         let mut meshes: Vec<(*const rslicer_mesh::Mesh, Arc<GpuMesh>)> = Vec::new();
         let mut instances = Vec::new();
         let mut bounds = Aabb::EMPTY;
@@ -26,30 +26,40 @@ impl Studio {
             for part in object.solids() {
                 let source = part.mesh.mesh();
                 let known = meshes.iter().find(|(of, _)| *of == Arc::as_ptr(source));
-                let mesh = known.map(|(_, mesh)| mesh.clone()).unwrap_or_else(|| {
-                    let mesh = GpuMesh::new(&self.render.device, source.vertices(), source.triangles());
-                    let mesh = Arc::new(mesh);
-                    meshes.push((Arc::as_ptr(source), mesh.clone()));
-                    mesh
-                });
+                let mesh = match known {
+                    Some((_, mesh)) => mesh.clone(),
+                    None => {
+                        let device = &self.render.device;
+                        let mesh = Arc::new(GpuMesh::new(device, source.vertices(), source.triangles())?);
+                        meshes.push((Arc::as_ptr(source), mesh.clone()));
+                        mesh
+                    }
+                };
                 let matrix = matrix(&(copy.transform * part.transform));
                 bounds = bounds.union(mesh.bounds().transformed(&matrix));
                 instances.push(Instance::new(mesh, matrix, project.color(object.filament_of(part))));
                 for patch in part.paint.color.patches(source) {
                     let skin =
-                        GpuMesh::new(&self.render.device, patch.mesh.vertices(), patch.mesh.triangles());
+                        GpuMesh::new(&self.render.device, patch.mesh.vertices(), patch.mesh.triangles())?;
                     let color = project.color(usize::from(patch.state) - 1);
                     instances.push(Instance { skin: true, ..Instance::new(skin.into(), matrix, color) });
                 }
             }
         }
-        (Scene { instances, ..Scene::empty(plain(0)) }, bounds)
+        Ok((Scene { instances, ..Scene::empty(plain(0)) }, bounds))
     }
 }
 
 impl Photographer for Studio {
     fn shoot(&self, project: &Project, plate: PlateId, view: View, sizes: &[[u32; 2]]) -> Vec<RgbaImage> {
-        let (mut scene, bounds) = self.scene(project, plate);
+        // No picture is better than one with parts missing.
+        let (mut scene, bounds) = match self.scene(project, plate) {
+            Ok(scene) => scene,
+            Err(error) => {
+                tracing::warn!(%error, "no pictures");
+                return Vec::new();
+            }
+        };
         if bounds.is_empty() {
             return Vec::new();
         }

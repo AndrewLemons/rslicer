@@ -2,33 +2,125 @@ use std::sync::Arc;
 
 use glam::{Mat4, UVec2, Vec2, Vec3};
 
-use crate::toolpath::filled;
-use crate::{Aabb, GpuToolpath, Visibility};
+use crate::upload::filled;
+use crate::{Aabb, GpuToolpath, UploadError, Visibility};
 
 /// Vertex and index buffers of one mesh. The CPU copy stays with whoever owns the document.
 pub struct GpuMesh {
-    pub(crate) vertices: wgpu::Buffer,
-    pub(crate) indices: wgpu::Buffer,
-    pub(crate) count: u32,
+    pub(crate) pieces: Vec<Piece>,
     bounds: Aabb,
+    memory: u64,
 }
+
+/// Triangles that are drawn at once. Large meshes have several, as the size of a buffer is limited. A clone shares the
+/// buffers.
+#[derive(Clone)]
+pub(crate) struct Piece {
+    vertices: wgpu::Buffer,
+    /// Without it every three vertices are a triangle.
+    indices: Option<wgpu::Buffer>,
+    count: u32,
+}
+
+const POINT: usize = size_of::<Vec3>();
+const TRIANGLE: usize = size_of::<[u32; 3]>();
 
 impl GpuMesh {
     /// Safe to call from a worker thread.
-    pub fn new(device: &wgpu::Device, vertices: &[Vec3], triangles: &[[u32; 3]]) -> Self {
-        Self {
-            vertices: filled(device, "mesh vertices", bytemuck::cast_slice(vertices)),
-            indices: filled(device, "mesh indices", bytemuck::cast_slice(triangles)),
-            count: triangles.len() as u32 * 3,
-            bounds: Aabb::from_points(vertices.iter().copied()),
+    pub fn new(
+        device: &wgpu::Device,
+        vertices: &[Vec3],
+        triangles: &[[u32; 3]],
+    ) -> Result<Self, UploadError> {
+        Self::within(device, vertices, triangles, device.limits().max_buffer_size)
+    }
+
+    /// With no buffer over `limit` bytes.
+    fn within(
+        device: &wgpu::Device,
+        vertices: &[Vec3],
+        triangles: &[[u32; 3]],
+        limit: u64,
+    ) -> Result<Self, UploadError> {
+        let limit = usize::try_from(limit).unwrap_or(usize::MAX);
+        let indices =
+            |triangles: &[[u32; 3]]| filled(device, "mesh indices", bytemuck::cast_slice(triangles));
+        let points = |points: &[Vec3]| filled(device, "mesh vertices", bytemuck::cast_slice(points));
+        let per_piece = (limit / TRIANGLE).clamp(1, u32::MAX as usize / 3);
+        let mut memory = 0;
+        let mut pieces = Vec::new();
+        let mut add = |vertices: wgpu::Buffer, triangles: &[[u32; 3]]| {
+            let indices = indices(triangles)?;
+            memory += indices.size();
+            pieces.push(Piece { vertices, indices: Some(indices), count: triangles.len() as u32 * 3 });
+            Ok(())
+        };
+        if triangles.is_empty() {
+        } else if size_of_val(vertices) <= limit {
+            let shared = points(vertices)?;
+            for part in triangles.chunks(per_piece) {
+                add(shared.clone(), part)?;
+            }
+            memory += shared.size();
+        } else {
+            const UNUSED: u32 = u32::MAX;
+            let most = (limit / POINT).max(3);
+            let mut places = vec![UNUSED; vertices.len()];
+            let (mut used, mut own, mut part) = (Vec::new(), Vec::new(), Vec::new());
+            let mut shared = 0;
+            for (i, triangle) in triangles.iter().enumerate() {
+                part.push(triangle.map(|v| {
+                    let place = &mut places[v as usize];
+                    if *place == UNUSED {
+                        *place = own.len() as u32;
+                        own.push(vertices[v as usize]);
+                        used.push(v);
+                    }
+                    *place
+                }));
+                if own.len() + 3 > most || part.len() == per_piece || i + 1 == triangles.len() {
+                    let buffer = points(&own)?;
+                    shared += buffer.size();
+                    add(buffer, &part)?;
+                    used.drain(..).for_each(|v: u32| places[v as usize] = UNUSED);
+                    own.clear();
+                    part.clear();
+                }
+            }
+            memory += shared;
         }
+        Ok(Self { pieces, bounds: Aabb::from_points(vertices.iter().copied()), memory })
     }
 
     /// From separate triangles, three corners each.
-    pub fn from_soup(device: &wgpu::Device, corners: &[Vec3]) -> Self {
-        let triangles: Vec<[u32; 3]> =
-            (0..corners.len() as u32 / 3).map(|i| [i * 3, i * 3 + 1, i * 3 + 2]).collect();
-        Self::new(device, corners, &triangles)
+    pub fn from_soup(device: &wgpu::Device, corners: &[Vec3]) -> Result<Self, UploadError> {
+        Self::soup_within(device, corners, device.limits().max_buffer_size)
+    }
+
+    fn soup_within(device: &wgpu::Device, corners: &[Vec3], limit: u64) -> Result<Self, UploadError> {
+        let limit = usize::try_from(limit).unwrap_or(usize::MAX);
+        let per_piece = (limit / POINT).clamp(3, u32::MAX as usize) / 3 * 3;
+        let whole = &corners[..corners.len() / 3 * 3];
+        let pieces: Vec<Piece> = whole
+            .chunks(per_piece)
+            .map(|part| {
+                let vertices = filled(device, "mesh corners", bytemuck::cast_slice(part))?;
+                Ok(Piece { vertices, indices: None, count: part.len() as u32 })
+            })
+            .collect::<Result<_, _>>()?;
+        let memory = pieces.iter().map(|p| p.vertices.size()).sum();
+        Ok(Self { pieces, bounds: Aabb::from_points(whole.iter().copied()), memory })
+    }
+
+    /// Several meshes as one. They share their buffers, so this costs next to nothing.
+    pub fn joined<'a>(parts: impl IntoIterator<Item = &'a Self>) -> Self {
+        let mut all = Self { pieces: Vec::new(), bounds: Aabb::EMPTY, memory: 0 };
+        for part in parts {
+            all.pieces.extend_from_slice(&part.pieces);
+            all.bounds = all.bounds.union(part.bounds);
+            all.memory += part.memory;
+        }
+        all
     }
 
     pub fn bounds(&self) -> Aabb {
@@ -36,7 +128,21 @@ impl GpuMesh {
     }
 
     pub fn memory(&self) -> u64 {
-        self.vertices.size() + self.indices.size()
+        self.memory
+    }
+
+    /// Draws one instance, whose vertex buffer is already set.
+    pub(crate) fn draw(&self, pass: &mut wgpu::RenderPass, instance: u32) {
+        for piece in &self.pieces {
+            pass.set_vertex_buffer(0, piece.vertices.slice(..));
+            match &piece.indices {
+                Some(indices) => {
+                    pass.set_index_buffer(indices.slice(..), wgpu::IndexFormat::Uint32);
+                    pass.draw_indexed(0..piece.count, 0, instance..instance + 1);
+                }
+                None => pass.draw(0..piece.count, instance..instance + 1),
+            }
+        }
     }
 }
 
@@ -241,5 +347,109 @@ pub struct Scene {
 impl Scene {
     pub fn empty(backdrop: Backdrop) -> Self {
         Self { backdrop, beds: Vec::new(), instances: Vec::new(), toolpaths: Vec::new(), section: None }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use pollster::block_on;
+
+    use super::*;
+    use crate::{Camera, ColorMode, Feature, Kind, Move, Renderer, ToolpathBuilder};
+
+    /// `None` where there is no graphics card, as on some build machines.
+    fn gpu(limits: wgpu::Limits) -> Option<(wgpu::Device, wgpu::Queue)> {
+        let instance = wgpu::Instance::new(wgpu::InstanceDescriptor::new_without_display_handle());
+        let adapter = block_on(instance.request_adapter(&Default::default())).ok()?;
+        let wanted = wgpu::DeviceDescriptor { required_limits: limits, ..Default::default() };
+        block_on(adapter.request_device(&wanted)).ok()
+    }
+
+    /// A wavy sheet of `n` by `n` squares.
+    fn sheet(n: u32) -> (Vec<Vec3>, Vec<[u32; 3]>) {
+        let at = |i: u32| (i as f32 / n as f32 - 0.5) * 40.0;
+        let points = (0..=n).flat_map(|y| (0..=n).map(move |x| (x, y)));
+        let points = points.map(|(x, y)| Vec3::new(at(x), at(y), 4.0 * (at(x) * 0.4).sin())).collect();
+        let squares = (0..n).flat_map(|y| (0..n).map(move |x| y * (n + 1) + x));
+        let triangles = squares.flat_map(|i| [[i, i + 1, i + n + 2], [i, i + n + 2, i + n + 1]]).collect();
+        (points, triangles)
+    }
+
+    #[test]
+    fn large_meshes_are_split_and_look_the_same() {
+        let Some((device, queue)) = gpu(wgpu::Limits::default()) else { return };
+        let (points, triangles) = sheet(40);
+        let corners: Vec<Vec3> = triangles.iter().flatten().map(|v| points[*v as usize]).collect();
+        let renderer = Renderer::new(&device);
+        let gray = Backdrop { top: [9; 3], bottom: [9; 3], bed: [9; 3], grid: [9; 3], accent: [250; 3] };
+        let picture = |mesh: GpuMesh| {
+            let mut camera = Camera::default();
+            camera.fit(&mesh.bounds(), 1.0);
+            let instance =
+                Instance { selected: true, ..Instance::new(mesh.into(), Mat4::IDENTITY, [200; 3]) };
+            let scene = Scene { instances: vec![instance], ..Scene::empty(gray) };
+            renderer.snapshot(&device, &queue, &scene, &camera, UVec2::splat(128)).unwrap().rgba
+        };
+        let whole = GpuMesh::within(&device, &points, &triangles, 1 << 20).unwrap();
+        assert_eq!(whole.pieces.len(), 1);
+        assert_eq!(whole.memory(), (size_of_val(&points[..]) + size_of_val(&triangles[..])) as u64);
+        let whole = picture(whole);
+        assert!(whole.as_chunks::<4>().0.iter().any(|p| p[0] > 100));
+
+        // The indices are too large for one buffer, then the vertices as well.
+        for limit in [size_of_val(&points[..]) as u64, 1000] {
+            let split = GpuMesh::within(&device, &points, &triangles, limit).unwrap();
+            assert!(split.pieces.len() > 1);
+            for piece in &split.pieces {
+                assert!(piece.vertices.size() <= limit && piece.indices.as_ref().unwrap().size() <= limit);
+            }
+            assert_eq!(split.pieces.iter().map(|p| p.count as usize).sum::<usize>(), corners.len());
+            assert!(picture(split) == whole, "split at {limit}");
+        }
+        let soup = GpuMesh::soup_within(&device, &corners, 1000).unwrap();
+        assert!(soup.pieces.len() > 1 && soup.pieces.iter().all(|p| p.vertices.size() <= 1000));
+        assert!(picture(soup) == whole);
+        let halves = corners.split_at(corners.len() / 6 * 3);
+        let halves = [halves.0, halves.1].map(|half| GpuMesh::from_soup(&device, half).unwrap());
+        assert!(picture(GpuMesh::joined(&halves)) == whole);
+    }
+
+    #[test]
+    fn takes_more_than_a_device_allows_in_one_buffer() {
+        let limits = wgpu::Limits { max_buffer_size: 1 << 16, ..Default::default() };
+        let Some((device, _)) = gpu(limits) else { return };
+        let (points, triangles) = sheet(120);
+        assert!(size_of_val(&points[..]) > 1 << 16);
+        let mesh = GpuMesh::new(&device, &points, &triangles).unwrap();
+        assert!(mesh.pieces.len() > 1);
+        let corners: Vec<Vec3> = triangles.iter().flatten().map(|v| points[*v as usize]).collect();
+        assert!(GpuMesh::from_soup(&device, &corners).unwrap().pieces.len() > 1);
+        assert!(GpuMesh::new(&device, &[], &[]).unwrap().pieces.is_empty());
+    }
+
+    #[test]
+    fn a_failed_upload_is_an_error() {
+        let limits = wgpu::Limits { max_buffer_size: 1 << 16, ..Default::default() };
+        let Some((device, _)) = gpu(limits) else { return };
+        let (points, triangles) = sheet(120);
+        // As if the memory of the card had run out.
+        let failed = GpuMesh::within(&device, &points, &triangles, 1 << 30).err().unwrap();
+        assert_eq!(failed.bytes, size_of_val(&points[..]) as u64);
+        let mut path = ToolpathBuilder::new(Vec3::ZERO);
+        path.begin_layer(0.2, 0.2);
+        for i in 0..20_000 {
+            path.push(Move {
+                to: Vec3::new(i as f32 * 0.01, 0.0, 0.2),
+                width: 0.4,
+                height: 0.2,
+                speed: 50.0,
+                feature: Feature::OuterWall,
+                kind: Kind::Extrude,
+            });
+        }
+        let path = Arc::new(path.finish());
+        assert!(GpuToolpath::new(&device, path, ColorMode::Feature).is_err());
+        // The device still works.
+        assert!(GpuMesh::new(&device, &points, &triangles).is_ok());
     }
 }

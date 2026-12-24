@@ -11,6 +11,7 @@ mod palette;
 mod renderer;
 mod scene;
 mod toolpath;
+mod upload;
 mod viewport;
 
 pub use bvh::{Bvh, Hit, Ray};
@@ -24,4 +25,5 @@ pub use toolpath::{
     ColorMode, Feature, GpuToolpath, Kind, Layer, Move, ToolState, Toolpath, ToolpathBuilder, ValueRange,
     Visibility,
 };
+pub use upload::UploadError;
 pub use viewport::{Navigation, Viewport};

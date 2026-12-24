@@ -2,7 +2,7 @@
 
 use std::collections::HashMap;
 
-use rslicer_mesh::{self as mesh, Facets, Fill, Paint, Painter, Plane, State, Stroke};
+use rslicer_mesh::{self as mesh, Mesh, Paint, Painter, Plane, State, Stroke};
 use rslicer_model::{Painting, Part, Shared};
 
 use super::*;
@@ -136,11 +136,61 @@ pub struct Canvas {
     /// Counts changes.
     pub revision: u64,
     is_wet: bool,
+    smooth: Option<Smooth>,
+}
+
+/// A connected surface without sharp edges, kept for when the pointer moves on it.
+struct Smooth {
+    start: u32,
+    angle: f64,
+    clip: Option<Plane>,
+    /// In ascending order.
+    triangles: Arc<Vec<u32>>,
+}
+
+/// What a click with the fill tip paints.
+#[derive(Clone)]
+pub enum Area {
+    Triangles(Arc<Mesh>, Arc<Vec<u32>>),
+    /// Part of a triangle, by its number in there.
+    Piece(u32, u32, [Vec3; 3]),
+}
+
+impl Area {
+    /// Of its triangles, in the coordinates of the part.
+    pub fn corners(&self) -> Vec<Vec3> {
+        match self {
+            Self::Triangles(mesh, triangles) => {
+                triangles.iter().flat_map(|t| mesh.corners(*t as usize)).collect()
+            }
+            Self::Piece(_, _, corners) => corners.to_vec(),
+        }
+    }
 }
 
 impl Canvas {
-    pub fn facets(&self) -> &Facets {
-        self.painter.facets()
+    pub fn painter(&self) -> &Painter {
+        &self.painter
+    }
+
+    /// What to fill from a point on a triangle, up to edges sharper than an angle in degrees.
+    fn area(&mut self, triangle: u32, at: DVec3, angle: f64, clip: Option<Plane>) -> Area {
+        if angle <= 0.0 {
+            let (piece, corners) = self.painter.piece_at(triangle, at);
+            return Area::Piece(triangle, piece, corners);
+        }
+        let known = self.smooth.take().filter(|s| {
+            // Every triangle of a surface leads to the same surface, but for the clipped one a fill may start from.
+            let is_on = s.start == triangle || clip.is_none() && s.triangles.binary_search(&triangle).is_ok();
+            is_on && s.angle == angle && s.clip == clip
+        });
+        let smooth = known.unwrap_or_else(|| {
+            let triangles = Arc::new(self.painter.smooth_area(triangle, angle.to_radians(), clip));
+            Smooth { start: triangle, angle, clip, triangles }
+        });
+        let area = Area::Triangles(self.painter.mesh().clone(), smooth.triangles.clone());
+        self.smooth = Some(smooth);
+        area
     }
 }
 
@@ -171,8 +221,10 @@ impl Easel {
             mesh,
             revision: 0,
             is_wet: false,
+            smooth: None,
         });
         if canvas.mesh != mesh {
+            canvas.smooth = None;
             canvas.painter = Painter::new(part.mesh.mesh().clone(), paint);
         } else if canvas.synced != version && !canvas.is_wet {
             canvas.painter.set(paint);
@@ -241,9 +293,12 @@ impl Workspace {
                 mesh::Brush::Heights { bottom, top }
             }
             Tip::Fill => {
-                let facets = canvas.painter.facets();
-                let chosen = facets.fill(facets.at(to.triangle, end), fill_of(&brush), clip);
-                canvas.painter.apply(&chosen, state);
+                match canvas.area(to.triangle, end, brush.angle, clip) {
+                    Area::Triangles(_, chosen) => {
+                        canvas.painter.set_triangles(chosen.iter().copied(), state);
+                    }
+                    Area::Piece(triangle, piece, _) => canvas.painter.set_piece(triangle, piece, state),
+                }
                 (canvas.is_wet, canvas.revision) = (true, canvas.revision + 1);
                 return;
             }
@@ -321,15 +376,14 @@ impl Workspace {
         self.sync_easel();
     }
 
-    /// What a click with the fill tip would paint, as corners of triangles in the coordinates of the part.
-    pub fn would_fill(&mut self, touch: &Touch, sight: &Sight) -> Vec<Vec3> {
-        let Some(medium) = self.medium() else { return Vec::new() };
-        let Some((part, space)) = self.touched(touch) else { return Vec::new() };
-        let fill = fill_of(&self.easel.brush);
+    /// What a click with the fill tip would paint.
+    pub fn would_fill(&mut self, touch: &Touch, sight: &Sight) -> Option<Area> {
+        let medium = self.medium()?;
+        let (part, space) = self.touched(touch)?;
+        let angle = self.easel.brush.angle;
         let clip = sight.section.map(|plane| plane_in(&space, &plane));
-        let facets = self.easel.prepare(medium, &part).painter.facets();
-        let start = facets.at(touch.triangle, space.inverse().transform_point3(touch.at));
-        facets.fill(start, fill, clip).facets().iter().flat_map(|f| facets.corners(*f)).collect()
+        let at = space.inverse().transform_point3(touch.at);
+        Some(self.easel.prepare(medium, &part).area(touch.triangle, at, angle, clip))
     }
 
     /// Surfaces tilted less than this from level need support, in degrees.
@@ -343,8 +397,4 @@ impl Workspace {
 pub fn brush_band(brush: &Brush, z: f64) -> [f64; 2] {
     let bottom = (z - brush.height / 2.0).max(0.0);
     [bottom, bottom + brush.height]
-}
-
-fn fill_of(brush: &Brush) -> Fill {
-    if brush.angle > 0.0 { Fill::Smooth { max_angle: brush.angle.to_radians() } } else { Fill::Facet }
 }

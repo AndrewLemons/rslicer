@@ -56,7 +56,7 @@ pub use knife::{Joint, Keep, Knife};
 pub use lettering::{Lettering, Motif, Recipe, Sketch};
 pub use matching::{MOST_COLORS, Matching};
 pub use objects::{Grab, HELPERS, angles, kind_label};
-pub use painting::{Brush, Easel, Medium, Sight, Tip, Touch, brush_band};
+pub use painting::{Area, Brush, Easel, Medium, Sight, Tip, Touch, brush_band};
 pub use presets::{Offer, Offers, PresetError, plate_label};
 pub use scripts::{ScriptAnswer, ScriptQuestion};
 pub use sending::{Finished, Order, Parcel, find_model, is_known, model_name, usual_nozzle};

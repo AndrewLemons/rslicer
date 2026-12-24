@@ -1,25 +1,46 @@
 //! Geometry on its way to the GPU. Uploads run on workers, so that a large model never stalls a frame.
 
 use std::collections::HashMap;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Weak};
 
 use rslicer_mesh::{Mesh, Paint, State};
 use rslicer_model::{Shared, SharedMesh};
-use rslicer_render::{ColorMode, GpuMesh, GpuToolpath, Toolpath};
+use rslicer_render::{ColorMode, GpuMesh, GpuToolpath, Toolpath, UploadError};
 
 /// A value being made by a worker.
 pub(super) enum Slot<T> {
-    Pending(Receiver<T>),
+    Pending(Receiver<Option<T>>),
     Ready(T),
+    /// Not tried again. Says whether the user still has to hear of it.
+    Failed {
+        is_news: bool,
+    },
 }
 
 impl<T: Send + 'static> Slot<T> {
-    pub fn start(ctx: &egui::Context, make: impl FnOnce() -> T + Send + 'static) -> Self {
+    pub fn start(
+        ctx: &egui::Context,
+        make: impl FnOnce() -> Result<T, UploadError> + Send + 'static,
+    ) -> Self {
         let (sender, receiver) = channel();
         let ctx = ctx.clone();
         rayon::spawn(move || {
-            _ = sender.send(make());
+            // A panic that leaves a rayon thread would end the process.
+            let made = match catch_unwind(AssertUnwindSafe(make)) {
+                Ok(Ok(value)) => Some(value),
+                Ok(Err(error)) => {
+                    tracing::error!(%error, "an upload failed");
+                    None
+                }
+                Err(_) => {
+                    tracing::error!("an upload panicked");
+                    None
+                }
+            };
+            _ = sender.send(made);
             ctx.request_repaint();
         });
         Self::Pending(receiver)
@@ -32,11 +53,20 @@ impl<T: Send + 'static> Slot<T> {
 
     pub fn get(&mut self) -> Option<&T> {
         if let Self::Pending(receiver) = self
-            && let Ok(value) = receiver.try_recv()
+            && let Ok(made) = receiver.try_recv()
         {
-            *self = Self::Ready(value);
+            *self = made.map_or(Self::Failed { is_news: true }, Self::Ready);
         }
         self.ready()
+    }
+
+    pub fn is_pending(&self) -> bool {
+        matches!(self, Self::Pending(_))
+    }
+
+    /// Whether it failed, once.
+    pub fn take_failure(&mut self) -> bool {
+        if let Self::Failed { is_news } = self { std::mem::take(is_news) } else { false }
     }
 }
 
@@ -55,10 +85,20 @@ impl MeshCache {
     ) -> Option<Arc<GpuMesh>> {
         let entry = self.meshes.entry(Arc::as_ptr(mesh) as usize).or_insert_with(|| {
             let (device, source) = (device.clone(), mesh.clone());
-            let make = move || Arc::new(GpuMesh::new(&device, source.vertices(), source.triangles()));
+            let make = move || GpuMesh::new(&device, source.vertices(), source.triangles()).map(Arc::new);
             (Arc::downgrade(mesh), Slot::start(ctx, make))
         });
         entry.1.get().cloned()
+    }
+
+    /// Whether the mesh can only be shown as something simpler.
+    pub fn has_failed(&self, mesh: &Arc<Mesh>) -> bool {
+        self.meshes.get(&(Arc::as_ptr(mesh) as usize)).is_some_and(|m| matches!(m.1, Slot::Failed { .. }))
+    }
+
+    /// Whether a mesh failed since the last time.
+    pub fn take_failure(&mut self) -> bool {
+        self.meshes.values_mut().fold(false, |any, (_, slot)| slot.take_failure() | any)
     }
 
     /// Frees meshes that are gone. The weak reference keeps their address from being reused until then.
@@ -67,7 +107,7 @@ impl MeshCache {
     }
 
     pub fn is_settled(&mut self) -> bool {
-        self.meshes.values_mut().all(|(_, slot)| slot.get().is_some())
+        self.meshes.values_mut().all(|(_, slot)| slot.get().is_some() || !slot.is_pending())
     }
 
     pub fn memory(&mut self) -> u64 {
@@ -99,8 +139,8 @@ impl SkinCache {
             let make = move || {
                 let patches = paint.patches(&mesh).into_iter();
                 let upload = |patch: rslicer_mesh::Patch| {
-                    let skin = GpuMesh::new(&device, patch.mesh.vertices(), patch.mesh.triangles());
-                    (patch.state, Arc::new(skin))
+                    let skin = GpuMesh::new(&device, patch.mesh.vertices(), patch.mesh.triangles())?;
+                    Ok((patch.state, Arc::new(skin)))
                 };
                 patches.map(upload).collect()
             };
@@ -115,7 +155,12 @@ impl SkinCache {
     }
 
     pub fn is_settled(&mut self) -> bool {
-        self.skins.values_mut().all(|(_, slot)| slot.get().is_some())
+        self.skins.values_mut().all(|(_, slot)| slot.get().is_some() || !slot.is_pending())
+    }
+
+    /// Whether paint failed since the last time.
+    pub fn take_failure(&mut self) -> bool {
+        self.skins.values_mut().fold(false, |any, (_, slot)| slot.take_failure() | any)
     }
 
     pub fn memory(&mut self) -> u64 {
@@ -153,10 +198,11 @@ impl PathCache {
             let (device, path) = (device.clone(), path.clone());
             let base = self.shown.clone().filter(same);
             let make = move || {
-                Arc::new(match base {
+                let made = match base {
                     Some(base) => base.recolored(&device, mode),
                     None => GpuToolpath::new(&device, path, mode),
-                })
+                };
+                made.map(Arc::new)
             };
             self.coming = Some((key, mode, Slot::start(ctx, make)));
         }
@@ -172,10 +218,85 @@ impl PathCache {
     }
 
     pub fn is_settled(&self) -> bool {
-        self.coming.is_none()
+        self.coming.as_ref().is_none_or(|(_, _, slot)| !slot.is_pending())
+    }
+
+    /// Whether the toolpath failed since the last time.
+    pub fn take_failure(&mut self) -> bool {
+        self.coming.as_mut().is_some_and(|(_, _, slot)| slot.take_failure())
     }
 
     pub fn memory(&self) -> u64 {
         self.shown.as_ref().map_or(0, |p| p.memory())
+    }
+}
+
+/// Keeps errors of the graphics card that no one waits for from ending the program. Returns whether there were any, for the
+/// one who shows them.
+pub(super) fn survive_errors(device: &wgpu::Device) -> Arc<AtomicBool> {
+    let seen = Arc::new(AtomicBool::new(false));
+    let any = seen.clone();
+    device.on_uncaptured_error(Arc::new(move |error| {
+        // Those would be mistakes in our own drawing, which developers should notice.
+        assert!(!(cfg!(debug_assertions) && matches!(error, wgpu::Error::Validation { .. })), "{error}");
+        // The same is likely to happen in every frame from now on.
+        if !any.swap(true, Ordering::Relaxed) {
+            tracing::error!(%error, "the graphics card reported an error");
+        }
+    }));
+    seen
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::{Duration, Instant};
+
+    use super::*;
+
+    fn settle<T: Send + 'static>(mut slot: Slot<T>) -> Slot<T> {
+        let start = Instant::now();
+        while slot.get().is_none() && slot.is_pending() {
+            assert!(start.elapsed() < Duration::from_secs(20));
+            std::thread::yield_now();
+        }
+        slot
+    }
+
+    #[test]
+    fn failed_uploads_are_told_once() {
+        let ctx = egui::Context::default();
+        let error = UploadError { bytes: 1 << 30, reason: "no room".into() };
+        // Without the net the second one ends the process.
+        let slots = [
+            settle(Slot::<u8>::start(&ctx, move || Err(error))),
+            settle(Slot::<u8>::start(&ctx, || panic!("on purpose"))),
+        ];
+        for mut slot in slots {
+            assert!(slot.get().is_none());
+            assert!(slot.take_failure());
+            assert!(!slot.take_failure());
+        }
+        assert_eq!(settle(Slot::start(&ctx, || Ok(5))).ready(), Some(&5));
+    }
+
+    #[test]
+    fn a_failed_mesh_is_told_from_one_that_is_coming() {
+        let [failed, coming] = [1.0, 2.0].map(|size| Arc::new(rslicer_mesh::shapes::cuboid(size, 1.0, 1.0)));
+        let mut cache = MeshCache::default();
+        let mut add = |mesh: &Arc<Mesh>, slot| {
+            cache.meshes.insert(Arc::as_ptr(mesh) as usize, (Arc::downgrade(mesh), slot));
+        };
+        add(&failed, Slot::Failed { is_news: true });
+        let (_sender, receiver) = channel();
+        add(&coming, Slot::Pending(receiver));
+        assert!(cache.has_failed(&failed) && !cache.has_failed(&coming));
+        assert!(!cache.is_settled());
+        cache.meshes.remove(&(Arc::as_ptr(&coming) as usize));
+        assert!(cache.is_settled(), "nothing waits for a mesh that will not come");
+        assert!(cache.take_failure() && !cache.take_failure());
+        // A new try is possible once the mesh was gone.
+        drop(failed);
+        cache.sweep();
+        assert!(cache.meshes.is_empty());
     }
 }

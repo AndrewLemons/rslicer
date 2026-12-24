@@ -638,12 +638,8 @@ impl Renderer {
             let draw_meshes = |pass: &mut wgpu::RenderPass, pipeline, wanted: &dyn Fn(&Instance) -> bool| {
                 pass.set_pipeline(pipeline);
                 pass.set_vertex_buffer(1, mesh_buffer.slice(..));
-                for (i, instance) in
-                    (0u32..).zip(&scene.instances).filter(|(_, m)| m.mesh.count > 0 && wanted(m))
-                {
-                    pass.set_vertex_buffer(0, instance.mesh.vertices.slice(..));
-                    pass.set_index_buffer(instance.mesh.indices.slice(..), wgpu::IndexFormat::Uint32);
-                    pass.draw_indexed(0..instance.mesh.count, 0, i..i + 1);
+                for (i, instance) in (0u32..).zip(&scene.instances).filter(|(_, m)| wanted(m)) {
+                    instance.mesh.draw(pass, i);
                 }
             };
             if !below {
@@ -689,12 +685,8 @@ impl Renderer {
                 pass.set_bind_group(0, &globals, &[]);
                 pass.set_pipeline(&self.mask);
                 pass.set_vertex_buffer(1, mesh_buffer.slice(..));
-                for (i, instance) in
-                    (0u32..).zip(&scene.instances).filter(|(_, m)| m.selected && m.mesh.count > 0)
-                {
-                    pass.set_vertex_buffer(0, instance.mesh.vertices.slice(..));
-                    pass.set_index_buffer(instance.mesh.indices.slice(..), wgpu::IndexFormat::Uint32);
-                    pass.draw_indexed(0..instance.mesh.count, 0, i..i + 1);
+                for (i, instance) in (0u32..).zip(&scene.instances).filter(|(_, m)| m.selected) {
+                    instance.mesh.draw(&mut pass, i);
                 }
             }
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {

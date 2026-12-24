@@ -65,8 +65,8 @@ impl BedPrintCache {
             self.marks.clone_from(&marks);
             let (device, queue) = (device.clone(), queue.clone());
             let make = move || {
-                let (size, ink, rect) = draw(&marks)?;
-                Some(Arc::new(BedPrint::new(&device, &queue, size, ink, rect)))
+                let print = |(size, ink, rect)| Arc::new(BedPrint::new(&device, &queue, size, ink, rect));
+                Ok(draw(&marks).map(print))
             };
             self.slot = (!self.marks.is_empty()).then(|| Slot::start(ctx, make));
         }
@@ -85,7 +85,7 @@ impl BedPrintCache {
     }
 
     pub fn is_settled(&self) -> bool {
-        self.slot.as_ref().is_none_or(|slot| slot.ready().is_some())
+        self.slot.as_ref().is_none_or(|slot| !slot.is_pending())
     }
 
     pub fn memory(&self) -> u64 {

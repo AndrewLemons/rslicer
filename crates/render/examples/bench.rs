@@ -68,10 +68,10 @@ fn main() {
         path.memory() as f64 / path.len() as f64
     );
     let start = Instant::now();
-    let gpu = Arc::new(GpuToolpath::new(&device, path.clone(), ColorMode::Feature));
+    let gpu = Arc::new(GpuToolpath::new(&device, path.clone(), ColorMode::Feature).expect("upload"));
     println!("upload {:?}, GPU {:.1} MB", start.elapsed(), gpu.memory() as f64 / 1e6);
     let start = Instant::now();
-    let speed = Arc::new(gpu.recolored(&device, ColorMode::Speed));
+    let speed = Arc::new(gpu.recolored(&device, ColorMode::Speed).expect("upload"));
     println!("colour mode change {:?}", start.elapsed());
 
     let start = Instant::now();

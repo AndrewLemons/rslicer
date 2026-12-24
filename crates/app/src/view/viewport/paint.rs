@@ -1,11 +1,11 @@
 //! Painting on parts: the brush under the pointer, what it leaves behind and the panel to set it up.
 
-use std::collections::HashMap;
+use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use egui::{Id, Key, PointerButton, Pos2, Sense, Stroke, Ui, vec2};
 use glam::Mat4;
-use rslicer_mesh::{Plane, State};
+use rslicer_mesh::{Painter, Plane, State};
 use rslicer_model::{InstanceId, Part, PartId};
 use rslicer_render::{GpuMesh, Instance};
 use rslicer_ui::theme::{Type, colors};
@@ -14,7 +14,8 @@ use rslicer_ui::{Button, Icon, NumberField, icon_toggle, label, label_color, swa
 use super::{ViewportPanel, matrix};
 use crate::state::catalogue::Scope;
 use crate::state::settings_list::Target;
-use crate::state::workspace::{Brush, Medium, Sight, Tip, Touch, Workspace, brush_band};
+use crate::state::workspace::{Area, Brush, Medium, Sight, Tip, Touch, Workspace, brush_band};
+use crate::view::gpu::Slot;
 use crate::view::{Shell, fitted, rgb};
 
 const YES: [u8; 3] = [0x2E, 0x9E, 0x7B];
@@ -29,12 +30,70 @@ pub(super) struct PaintView {
     stroke: Option<Touch>,
     hover: Option<Touch>,
     /// What filling would paint, with what it was computed from.
-    preview: Option<(Asked, InstanceId, Arc<GpuMesh>)>,
-    /// Paint on canvases, by their revision.
-    wet: HashMap<PartId, (Medium, u64, Skins)>,
+    preview: Option<Preview>,
+    /// Paint on canvases.
+    wet: HashMap<PartId, Wet>,
+    /// Paint had no room in the graphics memory.
+    has_failed: bool,
+    told_failure: bool,
 }
 
-/// The part, its revision, the triangle and the angle in bits.
+struct Preview {
+    asked: Asked,
+    copy: InstanceId,
+    area: Area,
+    mesh: Slot<Arc<GpuMesh>>,
+}
+
+/// The paint of a canvas as it was last seen. A stroke changes few of its blocks, even on a large model.
+#[derive(Default)]
+struct Wet {
+    stamps: Vec<u64>,
+    blocks: Vec<Vec<(State, GpuMesh)>>,
+    /// All blocks together.
+    skins: Skins,
+}
+
+impl Wet {
+    /// Returns whether all of the paint could be uploaded.
+    fn update(&mut self, device: &wgpu::Device, painter: &Painter) -> bool {
+        let stamps = painter.stamps();
+        if self.stamps == stamps {
+            return true;
+        }
+        let mut is_whole = true;
+        self.stamps.resize(stamps.len(), 0);
+        self.blocks.resize_with(stamps.len(), Vec::new);
+        for (i, block) in self.blocks.iter_mut().enumerate().filter(|(i, _)| self.stamps[*i] != stamps[*i]) {
+            let mut corners: Vec<(State, Vec<glam::Vec3>)> = Vec::new();
+            painter.visit_block(i, |piece, state| {
+                let known = corners.iter().position(|(s, _)| *s == state);
+                let at = known.unwrap_or_else(|| {
+                    corners.push((state, Vec::new()));
+                    corners.len() - 1
+                });
+                corners[at].1.extend(piece);
+            });
+            block.clear();
+            for (state, corners) in corners {
+                match GpuMesh::from_soup(device, &corners) {
+                    Ok(mesh) => block.push((state, mesh)),
+                    Err(error) => {
+                        tracing::error!(%error, "paint was not uploaded");
+                        is_whole = false;
+                    }
+                }
+            }
+        }
+        self.stamps.copy_from_slice(stamps);
+        let states: BTreeSet<State> = self.blocks.iter().flatten().map(|(state, _)| *state).collect();
+        let of = |state| self.blocks.iter().flatten().filter(move |(s, _)| *s == state).map(|(_, mesh)| mesh);
+        self.skins = states.into_iter().map(|state| (state, Arc::new(GpuMesh::joined(of(state))))).collect();
+        is_whole
+    }
+}
+
+/// The part, its revision if that matters, the triangle and the angle in bits.
 type Asked = (PartId, u64, u32, u64);
 
 impl PaintView {
@@ -43,7 +102,17 @@ impl PaintView {
     }
 
     pub fn memory(&self) -> u64 {
-        self.wet.values().flat_map(|(_, _, skins)| skins).map(|(_, mesh)| mesh.memory()).sum()
+        self.wet.values().flat_map(|wet| &wet.skins).map(|(_, mesh)| mesh.memory()).sum()
+    }
+
+    pub fn is_settled(&self) -> bool {
+        self.preview.as_ref().is_none_or(|preview| !preview.mesh.is_pending())
+    }
+
+    /// Whether paint could not be shown, once until painting ends.
+    pub fn take_failure(&mut self) -> bool {
+        self.has_failed |= self.preview.as_mut().is_some_and(|preview| preview.mesh.take_failure());
+        self.has_failed && !std::mem::replace(&mut self.told_failure, true)
     }
 }
 
@@ -71,19 +140,11 @@ impl ViewportPanel {
         let device = &self.render.device;
         let skins = match w.easel.canvas(part.id).filter(|_| w.medium() == Some(medium)) {
             Some(canvas) => {
-                let known = self.paint.wet.get(&part.id);
-                if known.is_none_or(|(m, revision, _)| (*m, *revision) != (medium, canvas.revision)) {
-                    let facets = canvas.facets();
-                    let mut corners: HashMap<State, Vec<glam::Vec3>> = HashMap::new();
-                    for facet in (0..facets.len() as u32).filter(|f| facets.state(*f) != 0) {
-                        corners.entry(facets.state(facet)).or_default().extend(facets.corners(facet));
-                    }
-                    let skins = corners
-                        .into_iter()
-                        .map(|(state, corners)| (state, Arc::new(GpuMesh::from_soup(device, &corners))));
-                    self.paint.wet.insert(part.id, (medium, canvas.revision, skins.collect()));
+                let wet = self.paint.wet.entry(part.id).or_default();
+                if !wet.update(device, canvas.painter()) {
+                    self.paint.has_failed = true;
                 }
-                self.paint.wet.get(&part.id).map(|(_, _, skins)| skins.as_slice()).unwrap_or_default()
+                &wet.skins
             }
             None => self.skins.get(device, ctx, &part.mesh, medium.of(&part.paint)),
         };
@@ -106,7 +167,8 @@ impl ViewportPanel {
 
     pub(super) fn fill_preview(&self, w: &Workspace) -> Option<Instance> {
         let medium = w.medium()?;
-        let ((part, ..), copy, mesh) = self.paint.preview.as_ref()?;
+        let Preview { asked: (part, ..), copy, mesh, .. } = self.paint.preview.as_ref()?;
+        let mesh = mesh.ready()?;
         let (_, part) = w.document().part(*part)?;
         let (_, copy) = w.document().instance(*copy)?;
         let place: Mat4 = matrix(&(w.placement(copy) * part.transform));
@@ -164,7 +226,7 @@ impl Shell {
             self.workspace.end_stroke();
         }
         self.viewport.paint.hover = touch.filter(|_| response.contains_pointer());
-        self.preview_fill();
+        self.preview_fill(ui.ctx());
         if self.viewport.paint.hover.is_some() && response.hovered() {
             ui.ctx().set_cursor_icon(egui::CursorIcon::Crosshair);
         }
@@ -175,26 +237,35 @@ impl Shell {
         Some(Touch { part: hit.part, copy: hit.copy, triangle: hit.triangle, at: hit.at.as_dvec3() })
     }
 
-    fn preview_fill(&mut self) {
+    fn preview_fill(&mut self, ctx: &egui::Context) {
         let brush = self.workspace.easel.brush;
         let painting = self.viewport.paint.is_painting();
         let Some(touch) = self.viewport.paint.hover.filter(|_| brush.tip == Tip::Fill && !painting) else {
             self.viewport.paint.preview = None;
             return;
         };
-        let revision = self.workspace.easel.canvas(touch.part).map_or(0, |canvas| canvas.revision);
+        // Paint divides triangles, but does not stop a fill that takes whole ones.
+        let canvas = self.workspace.easel.canvas(touch.part).filter(|_| brush.angle <= 0.0);
+        let revision = canvas.map_or(0, |canvas| canvas.revision);
         let asked = (touch.part, revision, touch.triangle, brush.angle.to_bits());
-        if self
-            .viewport
-            .paint
-            .preview
-            .as_ref()
-            .is_none_or(|(was, copy, _)| (was, copy) != (&asked, &touch.copy))
-        {
-            let corners = self.workspace.would_fill(&touch, &self.viewport.sight());
-            let mesh = GpuMesh::from_soup(&self.viewport.render.device, &corners);
-            self.viewport.paint.preview = Some((asked, touch.copy, Arc::new(mesh)));
-        }
+        let known = self.viewport.paint.preview.take();
+        self.viewport.paint.preview = match known {
+            Some(mut known) if (known.asked, known.copy) == (asked, touch.copy) => {
+                known.mesh.get();
+                Some(known)
+            }
+            known => self.workspace.would_fill(&touch, &self.viewport.sight()).map(|area| {
+                let same = known.filter(|known| match (&known.area, &area) {
+                    (Area::Triangles(_, a), Area::Triangles(_, b)) => Arc::ptr_eq(a, b),
+                    _ => false,
+                });
+                let mesh = same.map(|known| known.mesh).unwrap_or_else(|| {
+                    let (device, area) = (self.viewport.render.device.clone(), area.clone());
+                    Slot::start(ctx, move || GpuMesh::from_soup(&device, &area.corners()).map(Arc::new))
+                });
+                Preview { asked, copy: touch.copy, area, mesh }
+            }),
+        };
     }
 
     /// Numbers choose what to paint with, as they do for filaments elsewhere.

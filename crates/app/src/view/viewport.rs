@@ -11,6 +11,7 @@ mod shaping;
 
 use std::collections::HashMap;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use egui::{
     Align, Align2, Id, Key, Layout, PointerButton, Popup, Pos2, Rect, ScrollArea, Sense, Stroke, StrokeKind,
@@ -31,7 +32,7 @@ use rslicer_ui::{
 };
 
 use super::bed_print::BedPrintCache;
-use super::gpu::{MeshCache, PathCache, SkinCache};
+use super::gpu::{MeshCache, PathCache, SkinCache, survive_errors};
 use super::{Shell, bytes, duration, floating, menu_item, menu_row, tip};
 use crate::engine::LayerText;
 
@@ -74,6 +75,9 @@ pub struct ViewportPanel {
     bed_print: BedPrintCache,
     paths: PathCache,
     paint: paint::PaintView,
+    /// The graphics card had a problem that nothing else tells of.
+    has_errors: Arc<AtomicBool>,
+    told_errors: bool,
     /// The part of an object's height that is pointed out.
     object_band: Option<(ObjectId, [f32; 2])>,
     /// What the section view cuts away.
@@ -168,6 +172,8 @@ impl ViewportPanel {
         let mut view = Viewport::default();
         view.camera.orthographic = workspace.prefs.orthographic;
         Self {
+            has_errors: survive_errors(&render.device),
+            told_errors: false,
             render,
             view,
             meshes: MeshCache::default(),
@@ -244,6 +250,7 @@ impl ViewportPanel {
             && !self.view.motion.is_flying()
             && self.meshes.is_settled()
             && self.skins.is_settled()
+            && self.paint.is_settled()
             && self.paths.is_settled()
             && self.bed_print.is_settled()
     }
@@ -266,6 +273,29 @@ impl ViewportPanel {
             + self.paint.memory()
             + self.paths.memory()
             + self.bed_print.memory()
+    }
+
+    /// What the user has to know about the graphics memory, once.
+    fn take_trouble(&mut self) -> Vec<&'static str> {
+        let trouble = [
+            (
+                self.meshes.take_failure(),
+                "The graphics memory has no room for a model, so it is shown as a box. It is sliced and saved as usual.",
+            ),
+            (
+                self.skins.take_failure() | self.paint.take_failure(),
+                "The graphics memory has no room for all of the paint, so some of it is not shown. It is still there.",
+            ),
+            (
+                self.paths.take_failure(),
+                "The graphics memory has no room for the toolpaths, so they are not shown. The G-code is complete.",
+            ),
+            (
+                self.has_errors.swap(false, Ordering::Relaxed) && !std::mem::replace(&mut self.told_errors, true),
+                "The graphics card reported an error, so the view may be incomplete. Save your project and start again.",
+            ),
+        ];
+        trouble.into_iter().filter(|t| t.0).map(|t| t.1).collect()
     }
 
     pub fn value_range(&self) -> Option<ValueRange> {
@@ -329,7 +359,8 @@ impl ViewportPanel {
             let selected = w.selection.copies.contains(&copy.id);
             for part in &object.parts {
                 let count = part.mesh.triangles().len();
-                let is_boxed = count > self.budget && count > self.crate_.triangles().len();
+                let is_boxed = (count > self.budget || self.meshes.has_failed(part.mesh.mesh()))
+                    && count > self.crate_.triangles().len();
                 self.budget = self.budget.saturating_sub(count);
                 let mut place = placement * part.transform;
                 let mesh = if is_boxed { &self.crate_ } else { part.mesh.mesh() };
@@ -592,6 +623,9 @@ impl Shell {
             self.viewport.skins.sweep();
         }
         self.viewport.forget_thumbnails(&self.workspace);
+        for trouble in self.viewport.take_trouble() {
+            self.workspace.fail(trouble);
+        }
 
         if !toolpaths {
             self.gizmo(ui, rect);
