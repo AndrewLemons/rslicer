@@ -44,7 +44,7 @@ step fails, suspect our assumption first:
 ## Harmless control
 
 5. **Light.** Switch the chamber light on and off. Proves that the printer runs unsigned commands.
-   - Result: pass (`crates/device/examples/bambu-light.rs`). The printer reported off after 4.0 s, on after 1.1 s.
+   - Result: pass (`crates/device/examples/bambu-light.rs`). Reported off after 4.0 s, on after 1.1 s, and seen by eye.
 6. **Developer Mode off [C: `commands_locked`]** (optional). Switch it off and repeat step 5. The error names LAN Only
    Mode and Developer Mode. Switch it on again and check the access code.
    - Result:
