@@ -1,5 +1,7 @@
 //! The macOS menu bar and system settings.
 
+mod files;
+
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, channel};
 
@@ -11,6 +13,8 @@ use objc2_app_kit::{NSApplication, NSWindowButton, NSWindowStyleMask};
 use crate::state::command::{Command, Group, Shortcuts};
 use crate::state::workspace::Workspace;
 use crate::view::menus;
+
+pub use files::{accept_files, take_files};
 
 pub struct MenuBar {
     // Dropping the menu would empty the menu bar.

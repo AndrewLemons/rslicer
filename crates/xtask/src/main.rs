@@ -16,6 +16,7 @@ usage: cargo xtask <command>
                                by default the one of the reference in .reference/
   unpack-profiles <directory>  write the vendor profiles as files, to edit them
   bundle [<folder>]            build rslicer.app for macOS, by default in target/bundle/
+  icons                        draw assets/icon.png and assets/icon.ico from assets/icon.svg
   licenses                     check that all dependencies go with our license and contain no C or C++
   notice <target> <file>       write what is to be said about the work of others in the programs";
 
@@ -29,6 +30,7 @@ fn main() -> anyhow::Result<()> {
         }
         ["bundle"] => bundle::bundle(&bundle::usual_folder()),
         ["bundle", folder] => bundle::bundle(Path::new(folder)),
+        ["icons"] => bundle::icons(),
         ["licenses"] => licenses::check(),
         ["notice", target, file] => Ok(fs::write(file, licenses::notice(target)?)?),
         _ => bail!("{USAGE}"),

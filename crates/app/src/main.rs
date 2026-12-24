@@ -37,6 +37,8 @@ fn main() -> eframe::Result {
     let Loaded { prefs, damage } = path.as_deref().map(Prefs::load).unwrap_or_default();
     // Without a copy of a file that could not be read, nothing may take its place.
     let path = path.filter(|_| damage.as_ref().is_none_or(|damage| damage.backup.is_ok()));
+    #[cfg(target_os = "macos")]
+    rslicer_app::mac::accept_files();
     let options = eframe::NativeOptions { viewport: window(&prefs), ..Default::default() };
     eframe::run_native(
         "rslicer",

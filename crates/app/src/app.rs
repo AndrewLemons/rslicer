@@ -61,6 +61,7 @@ pub fn window(prefs: &Prefs) -> egui::ViewportBuilder {
     let mut window = egui::ViewportBuilder::default()
         .with_title("rslicer")
         .with_app_id("rslicer")
+        .with_icon(icon())
         .with_min_inner_size(MIN_SIZE)
         .with_inner_size(place.map_or([1360.0, 860.0], |w| w.size))
         .with_drag_and_drop(true)
@@ -75,6 +76,18 @@ pub fn window(prefs: &Prefs) -> egui::ViewportBuilder {
         }
     }
     window
+}
+
+/// For the title bar and the task bar. Windows on macOS have none, and the Dock shows that of the bundle.
+fn icon() -> egui::IconData {
+    if cfg!(target_os = "macos") {
+        return egui::IconData::default();
+    }
+    let icon = eframe::icon_data::from_png_bytes(include_bytes!("../../../assets/icon.png"));
+    icon.unwrap_or_else(|error| {
+        tracing::warn!(%error, "the icon is broken");
+        egui::IconData::default()
+    })
 }
 
 impl App {
@@ -290,12 +303,15 @@ impl eframe::App for App {
                 self.shell.workspace.run(command);
             }
             menu.update(&self.shell.workspace);
+
             // The system draws its buttons at one size, whatever the scale of the interface.
             let zoom = ctx.zoom_factor();
             let fullscreen = ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
             self.shell.title_inset = if fullscreen { 0.0 } else { 74.0 / zoom };
             crate::mac::place_window_buttons(f64::from(crate::view::TOP_BAR / 2.0 * zoom));
         }
+        #[cfg(target_os = "macos")]
+        self.shell.open_files(crate::mac::take_files(&ctx));
         for picked in self.picked.1.try_iter().collect::<Vec<_>>() {
             match picked {
                 Picked::Files(files) => self.shell.open_files(files),

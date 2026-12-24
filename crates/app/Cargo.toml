@@ -47,6 +47,11 @@ wgpu.workspace = true
 muda.workspace = true
 objc2.workspace = true
 objc2-app-kit.workspace = true
+objc2-foundation.workspace = true
+
+# Only builds on Windows can use the tool of the system for this.
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
 
 [dev-dependencies]
 egui_kittest.workspace = true

@@ -10,7 +10,7 @@ pub mod app;
 pub mod engine;
 pub mod jobs;
 #[cfg(target_os = "macos")]
-mod mac;
+pub mod mac;
 pub mod printers;
 pub mod state;
 pub mod view;

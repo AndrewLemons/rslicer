@@ -164,17 +164,45 @@ fn info() -> String {
     )
 }
 
-/// An icon file with all sizes of a square drawing.
-fn icon(svg: &str) -> anyhow::Result<Vec<u8>> {
+/// A square drawing as PNG files of these sizes.
+fn pictures(svg: &str, sides: &[u32]) -> anyhow::Result<Vec<Vec<u8>>> {
     let tree =
         Tree::from_str(svg, &Options::default(), &Resolvers::default()).context("the icon cannot be read")?;
-    let mut entries = Vec::new();
-    for (kind, side) in PICTURES {
+    let draw = |&side: &u32| {
         let mut picture = Pixmap::new(side, side).context("the icon has no size")?;
         let scale = side as f32 / tree.size().width();
         resvg::render(&tree, Transform::from_scale(scale, scale), &mut picture.as_mut());
-        let png = picture.encode_png()?;
-        entries.extend_from_slice(kind);
+        Ok(picture.encode_png()?)
+    };
+    sides.iter().map(draw).collect()
+}
+
+/// Writes the icons for windows and for the `.exe`, from `assets/icon.svg`.
+pub fn icons() -> anyhow::Result<()> {
+    const SIDES: [u32; 5] = [16, 32, 48, 64, 256];
+    let assets = root().join("assets");
+    let all = pictures(&fs::read_to_string(assets.join("icon.svg"))?, &SIDES)?;
+    fs::write(assets.join("icon.png"), &all[4])?;
+    // The list of an ICO file comes before all pictures; 0 stands for 256.
+    let mut file = vec![0, 0, 1, 0, SIDES.len() as u8, 0];
+    let mut at = file.len() + 16 * SIDES.len();
+    for (side, png) in SIDES.iter().zip(&all) {
+        let side = (side % 256) as u8;
+        file.extend_from_slice(&[side, side, 0, 0, 1, 0, 32, 0]);
+        file.extend_from_slice(&u32::try_from(png.len())?.to_le_bytes());
+        file.extend_from_slice(&u32::try_from(at)?.to_le_bytes());
+        at += png.len();
+    }
+    all.iter().for_each(|png| file.extend_from_slice(png));
+    fs::write(assets.join("icon.ico"), file)?;
+    Ok(())
+}
+
+/// An icon file with all sizes of a square drawing.
+fn icon(svg: &str) -> anyhow::Result<Vec<u8>> {
+    let mut entries = Vec::new();
+    for ((kind, _), png) in PICTURES.iter().zip(pictures(svg, &PICTURES.map(|(_, side)| side))?) {
+        entries.extend_from_slice(*kind);
         entries.extend_from_slice(&u32::try_from(png.len() + 8)?.to_be_bytes());
         entries.extend_from_slice(&png);
     }

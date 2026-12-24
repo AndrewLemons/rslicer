@@ -55,6 +55,7 @@ glam = { version = "0.34", features = ["bytemuck"] }
 resvg = { version = "0.51", default-features = false }
 rfd = "0.18"
 objc2-app-kit = { version = "0.3", default-features = false, features = ["NSWorkspace", "NSAccessibility", "NSApplication", "NSResponder", "NSWindow", "NSView", "NSControl", "NSButton"] }
+objc2-foundation = { version = "0.3", default-features = false, features = ["std", "NSArray", "NSDictionary", "NSNotification", "NSString", "NSURL", "NSUserDefaults"] }
 objc2 = { version = "0.6", default-features = false }
 pollster = "1"
 muda = { version = "0.22.3", default-features = false }
