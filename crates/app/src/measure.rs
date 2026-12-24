@@ -15,6 +15,7 @@ pub struct Measure {
 
 enum Stage {
     Launching(u32),
+    Calming(Instant),
     /// Waiting for calm; holds the redraw count and when it was taken.
     Idle(u64, u32, Instant),
     Loading,
@@ -74,8 +75,18 @@ impl eframe::App for Measure {
             }
             Stage::Loading if settled => {
                 println!("viewport ready {:.0} ms after main", self.started.elapsed().as_secs_f64() * 1e3);
-                self.stage = Stage::Idle(self.app.shell.viewport().redraws(), 0, Instant::now());
-                ctx.request_repaint_after(Duration::from_secs(3));
+                self.stage = Stage::Calming(Instant::now());
+                ctx.request_repaint();
+            }
+            // The last things fade in.
+            Stage::Calming(since) => {
+                let left = Duration::from_millis(500).saturating_sub(since.elapsed());
+                if left.is_zero() {
+                    self.stage = Stage::Idle(self.app.shell.viewport().redraws(), 0, Instant::now());
+                    ctx.request_repaint_after(Duration::from_secs(3));
+                } else {
+                    ctx.request_repaint_after(left);
+                }
             }
             Stage::Idle(redraws, frames, since) => {
                 *frames += 1;

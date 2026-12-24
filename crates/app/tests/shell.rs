@@ -646,3 +646,24 @@ fn the_first_print_of_a_new_user() {
     let job = harness.state().shell.printers.status(&id).unwrap().job.clone();
     assert_eq!(job.unwrap().name, "Wall hook.gcode.3mf");
 }
+
+/// A list whose scroll bar comes and goes would keep the processor busy for as long as the window is open.
+#[test]
+fn a_window_that_nobody_touches_comes_to_rest_at_any_height() {
+    let mut harness = window(1280.0, 800.0);
+    for with_model in [false, true] {
+        if with_model {
+            workspace(&mut harness).run(Command::AddCube);
+        }
+        for height in (480..1100).step_by(20) {
+            harness.set_size(vec2(1280.0, height as f32));
+            settle(&mut harness);
+            let rest = harness.try_run();
+            assert!(
+                rest.is_ok(),
+                "{height} points high, with a model: {with_model}: {:?}",
+                harness.ctx.repaint_causes()
+            );
+        }
+    }
+}
