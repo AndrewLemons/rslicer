@@ -683,3 +683,76 @@ plain_list! {
     Arc<str> => Strs;
     Arc<[DVec2]> => PointGroups;
 }
+
+macro_rules! into_value {
+    ($($type:ty => $variant:ident;)+) => {$(
+        impl From<$type> for Value {
+            fn from(v: $type) -> Self {
+                Self::$variant(v.into())
+            }
+        }
+
+        impl From<&[$type]> for Value {
+            fn from(v: &[$type]) -> Self {
+                v.iter().cloned().collect::<Vec<$type>>().into()
+            }
+        }
+    )+};
+}
+
+into_value! {
+    bool => Bool;
+    i32 => Int;
+    f64 => Float;
+    &str => Str;
+    String => Str;
+    Arc<str> => Str;
+}
+
+impl From<DVec2> for Value {
+    fn from(v: DVec2) -> Self {
+        Self::Point(v)
+    }
+}
+
+impl From<Vec<bool>> for Value {
+    fn from(v: Vec<bool>) -> Self {
+        Self::Bools(v.into_iter().map(Some).collect())
+    }
+}
+
+impl From<Vec<i32>> for Value {
+    fn from(v: Vec<i32>) -> Self {
+        Self::Ints(v.into_iter().map(Some).collect())
+    }
+}
+
+impl From<Vec<f64>> for Value {
+    fn from(v: Vec<f64>) -> Self {
+        Self::Floats(v.into_iter().map(Some).collect())
+    }
+}
+
+impl From<Vec<DVec2>> for Value {
+    fn from(v: Vec<DVec2>) -> Self {
+        Self::Points(v.into())
+    }
+}
+
+impl From<Vec<&str>> for Value {
+    fn from(v: Vec<&str>) -> Self {
+        Self::Strs(v.into_iter().map(Arc::from).collect())
+    }
+}
+
+impl From<Vec<String>> for Value {
+    fn from(v: Vec<String>) -> Self {
+        Self::Strs(v.into_iter().map(Arc::from).collect())
+    }
+}
+
+impl From<Vec<Arc<str>>> for Value {
+    fn from(v: Vec<Arc<str>>) -> Self {
+        Self::Strs(v.into())
+    }
+}
