@@ -12,6 +12,6 @@ workspace = true
 [dependencies]
 bytemuck.workspace = true
 earcut = "0.4"
-glam = { version = "0.33", features = ["bytemuck"] }
+glam.workspace = true
 rslicer-primitives = { path = "../primitives" }
 rustc-hash = "2"

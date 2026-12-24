@@ -11,4 +11,4 @@ workspace = true
 
 [dependencies]
 bytemuck.workspace = true
-glam = { version = "0.33", features = ["bytemuck"] }
+glam.workspace = true
