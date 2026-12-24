@@ -13,7 +13,7 @@ use crate::state::catalogue::{Level, Scope, catalogue};
 use crate::state::command::Command;
 use crate::state::project::FILAMENT_COLORS;
 use crate::state::settings_list::{Filter, Line, Target};
-use crate::state::workspace::{Offer, Request, Sheet, Workspace};
+use crate::state::workspace::{Offer, Request, Sheet, Workspace, plate_label};
 
 pub struct SettingsPanel {
     scope: Scope,
@@ -127,6 +127,19 @@ impl Shell {
                 }
             }
         });
+
+        let (plates, plate) = self.workspace.build_plates();
+        if !plates.is_empty() {
+            ui.horizontal(|ui| {
+                named(ui, "Plate");
+                let items: Vec<_> = plates.iter().map(|p| SelectItem::new(plate_label(*p))).collect();
+                let current = plates.iter().position(|p| *p == plate);
+                let select = Select::new("Build plate", Id::unique("build-plate")).width(width - 70.0);
+                if let (_, Some(i)) = select.placeholder(plate_label(plate)).show(ui, &items, current) {
+                    self.workspace.choose_build_plate(plates[i]);
+                }
+            });
+        }
 
         let filaments = choices(&offers.filaments);
         for (slot, filament) in presets.filaments.iter().enumerate() {

@@ -2,7 +2,8 @@
 
 use std::collections::BTreeSet;
 
-use rslicer_config::{Lookup, OptionId, keys};
+use rslicer_config::enums::BedType;
+use rslicer_config::{ConfigEnum, Lookup, OptionId, keys};
 use rslicer_presets::{
     BundleError, Enabled, Entry, Kind, Model, OrcaSettings, Origin, PackError, Preset, Replaced, SaveAs,
     Slot, StoreError, SystemPreset,
@@ -54,12 +55,33 @@ pub enum PresetError {
     Unknown(String),
 }
 
+fn usual_plate(presets: &rslicer_presets::Selection) -> Option<BedType> {
+    let mut presets = presets.clone();
+    presets.use_default_bed();
+    presets.project.get(keys::CURR_BED_TYPE)
+}
+
+/// What users call a kind of build plate.
+pub fn plate_label(plate: BedType) -> &'static str {
+    let choices = keys::CURR_BED_TYPE.id.def().choices.iter();
+    choices.clone().find(|c| c.value == plate.name()).map_or(plate.name(), |c| c.label)
+}
+
 /// An empty project with what was used last.
 pub(super) fn fresh(catalog: &Catalog, prefs: &Prefs) -> Result<Project, EngineError> {
     let unreadable = |e: PackError| EngineError::Other(format!("The preset library is damaged: {e}"));
     let used = prefs.last_used.get(&prefs.printer).cloned().unwrap_or_default();
     let mut project = DynamicConfig::default();
     project.set(keys::FILAMENT_COLOUR, used.filaments.iter().map(|(_, c)| Arc::from(c.as_str())).collect());
+    let plate = used.plate.as_deref().and_then(BedType::from_name);
+    let on_plate = |mut project: Project| {
+        project.presets.use_default_bed();
+        if let Some(plate) = plate {
+            project.presets.project.set(keys::CURR_BED_TYPE, plate);
+        }
+        project.sync();
+        project
+    };
     let last = rslicer_presets::LastUsed {
         printer: prefs.printer.clone(),
         process: used.process,
@@ -69,7 +91,7 @@ pub(super) fn fresh(catalog: &Catalog, prefs: &Prefs) -> Result<Project, EngineE
     if !last.filaments.is_empty()
         && let Some(selection) = catalog.restore(&last).map_err(unreadable)?
     {
-        return Ok(Project::new(selection));
+        return Ok(on_plate(Project::new(selection)));
     }
     let printer = match catalog.find(Kind::Printer, &last.printer) {
         Some(entry) => entry.preset().map_err(unreadable)?,
@@ -77,7 +99,7 @@ pub(super) fn fresh(catalog: &Catalog, prefs: &Prefs) -> Result<Project, EngineE
     };
     let mut project = Project::new(catalog.start(printer).map_err(unreadable)?);
     project.set_color(0, crate::state::project::FILAMENT_COLORS[0]);
-    Ok(project)
+    Ok(on_plate(project))
 }
 
 impl Offers {
@@ -227,14 +249,20 @@ impl Workspace {
         let was_empty = self.needs_printer();
         let mut presets = self.presets().clone();
         let dropped = presets.printer.edits.len();
-        if was_empty || self.document().objects.is_empty() {
+        let starts_anew = was_empty || self.document().objects.is_empty();
+        if starts_anew {
             // Nothing depends on the old presets, so what suits the printer best is better than what is most similar.
             let prefs = Prefs { printer: name.into(), ..self.prefs.clone() };
             if let Ok(project) = fresh(&self.catalog, &prefs) {
                 presets = project.presets;
             }
         }
+        let had_usual_plate = presets.project.get(keys::CURR_BED_TYPE) == usual_plate(&presets);
         presets.set_printer(printer);
+        // A plate that the user picked stays.
+        if had_usual_plate && !starts_anew {
+            presets.use_default_bed();
+        }
         let replaced = self.catalog.adapt(&mut presets)?;
         for Replaced { slot, old } in &replaced {
             match slot {
@@ -260,6 +288,31 @@ impl Workspace {
             self.note(NoteKind::Info, text, Some(NoteAction::Undo));
         }
         Ok(())
+    }
+
+    /// The build plates that go with the printer, and which one is in use. Empty for printers with a single one.
+    // Orca: Plater.cpp::Sidebar::reset_bed_type_combox_choices
+    pub fn build_plates(&self) -> (Vec<BedType>, BedType) {
+        let printer = &self.presets().printer;
+        let current = self.presets().project.get_or_default(keys::CURR_BED_TYPE);
+        let library = self.catalog.library();
+        let system = printer.preset.system(library);
+        let is_bambu = printer.get_or_default(keys::PRINTER_MODEL).starts_with("Bambu Lab");
+        if !is_bambu && !printer.get_or_default(keys::SUPPORT_MULTI_BED_TYPES) {
+            return (Vec::new(), current);
+        }
+        let refused = system.and_then(|p| p.model()?.field("not_support_bed_type")).unwrap_or_default();
+        let fits = |bed: &BedType| {
+            let label = plate_label(*bed);
+            *bed != BedType::Default && !refused.split(';').any(|r| r == bed.name() || r == label)
+        };
+        ((0..).map_while(BedType::from_index).filter(fits).collect(), current)
+    }
+
+    pub fn choose_build_plate(&mut self, plate: BedType) {
+        let mut presets = self.presets().clone();
+        presets.project.set(keys::CURR_BED_TYPE, plate);
+        self.set_presets("Change build plate", presets);
     }
 
     pub fn choose_quality(&mut self, name: &str) {
@@ -314,6 +367,9 @@ impl Workspace {
         let used = LastUsed {
             process: presets.process.preset.name.to_string(),
             filaments: presets.filaments.iter().enumerate().map(filament).collect(),
+            plate: Some(presets.project.get_or_default(keys::CURR_BED_TYPE))
+                .filter(|plate| Some(*plate) != usual_plate(presets))
+                .map(|plate| plate.name().to_owned()),
         };
         self.prefs.last_used.insert(printer.clone(), used);
         self.prefs.printer = printer;
@@ -590,7 +646,8 @@ impl Workspace {
             let colors = last.project.get_or_default(keys::FILAMENT_COLOUR);
             let color = |i: usize| colors.get(i).map(|c| c.to_string()).unwrap_or_default();
             let filaments = last.filaments.into_iter().enumerate().map(|(i, name)| (name, color(i)));
-            let used = LastUsed { process: last.process, filaments: filaments.collect() };
+            let plate = last.project.get(keys::CURR_BED_TYPE).map(|plate| plate.name().to_owned());
+            let used = LastUsed { process: last.process, filaments: filaments.collect(), plate };
             self.prefs.last_used.entry(last.printer).or_insert(used);
         }
         self.imported(&imported, &file_name(folder));

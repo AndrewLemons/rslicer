@@ -34,7 +34,7 @@ use crate::jobs::{JobKey, Jobs};
 use crate::printers::{PrintJob, PrinterApi, SendError};
 
 pub use objects::{Grab, HELPERS, angles, kind_label};
-pub use presets::{Offer, Offers, PresetError};
+pub use presets::{Offer, Offers, PresetError, plate_label};
 
 /// Plates stand in rows of this many, so adding one never moves the others.
 const COLUMNS: usize = 3;

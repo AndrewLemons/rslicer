@@ -326,3 +326,20 @@ fn gcode_files_are_shown_and_the_project_stays() {
     w.run(Command::ToggleToolpaths);
     assert!(!w.is_viewing() && !w.show_toolpaths && w.document().objects.is_empty());
 }
+
+#[test]
+fn the_build_plate_follows_the_printer_until_the_user_picks_one() {
+    use rslicer_config::enums::BedType;
+    let mut w = workspace();
+    w.choose_printer("Bambu Lab P1S 0.4 nozzle");
+    let (plates, plate) = w.build_plates();
+    assert_eq!(plate, BedType::TexturedPei);
+    assert!(plates.len() > 3 && !plates.contains(&BedType::Default));
+    w.run(Command::AddCube);
+    w.choose_build_plate(BedType::HighTemp);
+    w.choose_printer(PRINTER);
+    assert_eq!(w.build_plates().1, BedType::HighTemp, "what the user picked stays");
+    w.choose_printer("Bambu Lab P1S 0.4 nozzle");
+    w.proceed(&Pending::New);
+    assert_eq!(w.build_plates().1, BedType::HighTemp, "and is remembered");
+}

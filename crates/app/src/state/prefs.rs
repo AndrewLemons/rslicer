@@ -41,6 +41,8 @@ pub struct LastUsed {
     pub process: String,
     /// Names and colours.
     pub filaments: Vec<(String, String)>,
+    /// The kind of build plate, if not the usual one.
+    pub plate: Option<String>,
 }
 
 #[derive(Clone, PartialEq, Debug, Serialize, Deserialize)]
