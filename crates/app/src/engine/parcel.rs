@@ -7,7 +7,7 @@ use rslicer_engine::package::{PackageError, PackedPlate, save_package};
 use rslicer_mesh::Monitor;
 use tempfile::TempDir;
 
-use super::{EngineError, JobCtx, SliceRequest, Sliced, open};
+use super::{EngineError, JobCtx, Scripting, SliceRequest, Sliced, open};
 
 /// A file that was made to be sent, in a folder that goes with it.
 #[derive(Debug)]
@@ -23,11 +23,12 @@ pub fn pack(
     sliced: &Sliced,
     thumbnails: &str,
     is_bundle: bool,
+    scripting: &Scripting,
     ctx: &JobCtx,
 ) -> Result<Parcel, EngineError> {
     let failed = |source| EngineError::Write { path: "the file for the printer".into(), source };
     let folder = tempfile::Builder::new().prefix("rslicer-").tempdir().map_err(failed)?;
-    let gcode = sliced.gcode.save(thumbnails, &folder.path().join("plate.gcode"), ctx)?;
+    let gcode = sliced.gcode.save(thumbnails, &folder.path().join("plate.gcode"), scripting, ctx)?;
     if !is_bundle {
         return Ok(Parcel { folder, file: gcode });
     }
@@ -67,7 +68,7 @@ mod tests {
         let job = job(project());
         let ctx = JobCtx::detached();
         let sliced = Engine::default().slice(&job, &ctx).unwrap();
-        let parcel = pack(&job, &sliced, "", true, &ctx).unwrap();
+        let parcel = pack(&job, &sliced, "", true, &Scripting::Skip, &ctx).unwrap();
         assert_eq!(std::fs::read_dir(parcel.folder.path()).unwrap().count(), 1, "only what is sent");
         let package = threemf::Package::open(&parcel.file).unwrap();
         let infos = package.sliced().unwrap();

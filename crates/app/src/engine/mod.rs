@@ -24,7 +24,7 @@ use rslicer_model::{BuildVolume, Object, ObjectId, PlateId};
 use rslicer_render::Toolpath;
 
 pub use self::calibration::Calibrated;
-pub use self::gcode::{Gcode, LayerText};
+pub use self::gcode::{Gcode, LayerText, Scripting};
 pub use self::layering::layering;
 pub use self::open::{Coloring, Models, Opened, Tint, View};
 pub use crate::jobs::{Cancelled, JobCtx};
@@ -346,7 +346,7 @@ pub(crate) mod tests {
         assert_eq!(models.len(), 2);
 
         let sliced = engine.slice(&job(p), &ctx).unwrap();
-        let file = sliced.gcode.save("", &folder.path().join("two.gcode"), &ctx).unwrap();
+        let file = sliced.gcode.save("", &folder.path().join("two.gcode"), &Scripting::Skip, &ctx).unwrap();
         let Opened::Gcode(view) = engine.open(&file, false, StepOptions::default(), &ctx).unwrap() else {
             panic!("G-code")
         };

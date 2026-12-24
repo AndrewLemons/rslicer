@@ -104,13 +104,22 @@ impl Workspace {
 
     /// Prepares a file for a printer. It arrives in [`Workspace::parcels`].
     pub fn dispatch(&mut self, order: Order) {
-        let Order { printer, is_bundle, mut job } = order;
         if let Some(viewing) = &self.viewing {
+            let Order { printer, mut job, .. } = order;
             job.file.clone_from(&viewing.path);
             job.plate = viewing.package.as_ref().map(|package| package.plate as u32 - 1);
             self.parcels.push(Parcel { printer, job, folder: None });
             return;
         }
+        if let Some((scripts::Held::Send(order), scripting)) =
+            self.may_run_scripts(scripts::Held::Send(order))
+        {
+            self.pack_order(order, scripting);
+        }
+    }
+
+    pub(super) fn pack_order(&mut self, order: Order, scripting: engine::Scripting) {
+        let Order { printer, is_bundle, mut job } = order;
         let Some(outcome) = self.results.get(&self.plate) else { return };
         let (sliced, request) = (outcome.sliced.clone(), self.job(self.plate));
         let photographer = self.photographer.clone();
@@ -120,7 +129,8 @@ impl Workspace {
             });
             job.plate = is_bundle
                 .then(|| request.project.document.plates.index_of(request.plate).unwrap_or(0) as u32);
-            let packed = parcel::pack(&request, &sliced, &thumbnails.unwrap_or_default(), is_bundle, ctx);
+            let packed =
+                parcel::pack(&request, &sliced, &thumbnails.unwrap_or_default(), is_bundle, &scripting, ctx);
             Done::Packed(packed.map(|parcel| {
                 job.file = parcel.file;
                 Parcel { printer, job, folder: Some(parcel.folder) }

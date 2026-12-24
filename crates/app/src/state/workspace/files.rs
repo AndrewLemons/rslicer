@@ -302,13 +302,19 @@ impl Workspace {
     }
 
     pub fn export_gcode(&mut self, path: &Path) {
+        if let Some((_, scripting)) = self.may_run_scripts(scripts::Held::Export(path.into())) {
+            self.write_gcode(path, scripting);
+        }
+    }
+
+    pub(super) fn write_gcode(&mut self, path: &Path, scripting: engine::Scripting) {
         let Some(outcome) = self.results.get(&self.plate) else { return };
         let gcode = outcome.sliced.gcode.clone();
         let (path, plate, project) = (path.to_owned(), self.plate, self.project().clone());
         let photographer = self.photographer.clone();
         self.jobs.start(JobKey::Independent, format!("Exporting {}", file_name(&path)), move |ctx| {
             let pictures = photographer.and_then(|p| thumbnails(&*p, gcode.print()?, &project, plate));
-            Done::Exported(gcode.save(&pictures.unwrap_or_default(), &path, ctx))
+            Done::Exported(gcode.save(&pictures.unwrap_or_default(), &path, &scripting, ctx))
         });
     }
 

@@ -306,6 +306,7 @@ impl Shell {
         if self.confirming.is_some()
             || self.explaining.is_some()
             || self.viewport.asking.is_some()
+            || self.workspace.script_question.is_some()
             || !self.workspace.session.found.is_empty()
             || self.palette.is_open()
             || self.sheets.is_recording()

@@ -62,6 +62,15 @@ pub struct Session {
     pub found: Vec<Found>,
 }
 
+/// Work that nobody has shared yet is nobody else's business.
+fn private_folder(folder: &Path) -> io::Result<()> {
+    let mut builder = std::fs::DirBuilder::new();
+    builder.recursive(true);
+    #[cfg(unix)]
+    std::os::unix::fs::DirBuilderExt::mode(&mut builder, 0o700);
+    builder.create(folder)
+}
+
 impl Slot {
     /// Fails if somebody else holds it.
     fn hold(folder: PathBuf) -> io::Result<Self> {
@@ -73,7 +82,7 @@ impl Slot {
     fn new(root: &Path) -> io::Result<Self> {
         let now = chrono::Local::now().format("%Y-%m-%d %H%M%S");
         let folder = root.join(format!("{now} {}", std::process::id()));
-        std::fs::create_dir_all(&folder)?;
+        private_folder(&folder)?;
         Self::hold(folder)
     }
 

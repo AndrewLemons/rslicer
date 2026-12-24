@@ -9,6 +9,7 @@ mod matching;
 mod objects;
 mod painting;
 mod presets;
+mod scripts;
 mod sending;
 mod session;
 mod shaping;
@@ -52,6 +53,7 @@ pub use matching::{MOST_COLORS, Matching};
 pub use objects::{Grab, HELPERS, angles, kind_label};
 pub use painting::{Brush, Easel, Medium, Sight, Tip, Touch, brush_band};
 pub use presets::{Offer, Offers, PresetError, plate_label};
+pub use scripts::{ScriptAnswer, ScriptQuestion};
 pub use sending::{Order, Parcel, find_model, is_known, model_name, usual_nozzle};
 pub use session::Found;
 pub use shaping::{Draft, Thinning};
@@ -276,6 +278,8 @@ pub struct Workspace {
     pub draft: Option<Draft>,
     /// Files that wait to be sent.
     pub parcels: Vec<Parcel>,
+    /// Commands that wait for the user's approval.
+    pub script_question: Option<ScriptQuestion>,
 }
 
 impl Workspace {
@@ -324,6 +328,7 @@ impl Workspace {
             ears: None,
             draft: None,
             parcels: Vec::new(),
+            script_question: None,
         };
         workspace.refresh();
         Ok(workspace)

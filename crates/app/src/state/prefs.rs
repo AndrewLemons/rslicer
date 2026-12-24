@@ -91,6 +91,8 @@ pub struct Prefs {
     /// By name of the printer preset.
     pub last_used: BTreeMap<String, LastUsed>,
     pub recent: Vec<PathBuf>,
+    /// Fingerprints of commands in settings that the user has allowed to run.
+    pub approved_scripts: BTreeSet<String>,
     /// Command id to keys, where they differ from the defaults.
     pub shortcuts: BTreeMap<String, String>,
     /// Fields of other versions, which get them back.
@@ -200,6 +202,7 @@ impl Default for Prefs {
             send_to: String::new(),
             last_used: BTreeMap::new(),
             recent: Vec::new(),
+            approved_scripts: BTreeSet::new(),
             shortcuts: BTreeMap::new(),
             others: BTreeMap::new(),
         }

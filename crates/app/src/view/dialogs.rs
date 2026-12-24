@@ -2,11 +2,11 @@
 
 use egui::{Align, Id, Layout, ScrollArea, Ui};
 use rslicer_device::Command as Order;
-use rslicer_ui::theme::{Type, colors};
+use rslicer_ui::theme::{RADIUS, Type, colors};
 use rslicer_ui::{Button, confirm, dialog, hairline, label, label_color, truncated};
 
 use super::{Shell, SystemRequest};
-use crate::state::workspace::{Details, Found, Pending, counted};
+use crate::state::workspace::{Details, Found, Pending, ScriptAnswer, counted};
 
 const WIDTH: f32 = 440.0;
 
@@ -39,6 +39,8 @@ impl Shell {
             if explained(&ctx, details) {
                 self.explaining = None;
             }
+        } else if self.workspace.script_question.is_some() {
+            self.ask_for_scripts(&ctx);
         } else if self.viewport.asking.is_some() {
             self.layer_dialog(&ctx);
         } else if !self.workspace.session.found.is_empty() {
@@ -74,6 +76,59 @@ impl Shell {
                 );
                 (format!("“{name}” is very large"), body, "Open anyway")
             }
+        }
+    }
+
+    /// Nothing that a file brings along runs unseen.
+    fn ask_for_scripts(&mut self, ctx: &egui::Context) {
+        let Some(question) = &self.workspace.script_question else { return };
+        let mut answer = None;
+        let modal = dialog(ctx, Id::unique("scripts")).show(ctx, |ui| {
+            let c = colors(ui);
+            ui.set_width(WIDTH);
+            let count = question.scripts.commands().len();
+            label(ui, &format!("Run {} on this computer?", counted(count, "command")), Type::Heading);
+            ui.add_space(2.0);
+            let text = format!(
+                "They come from {} and would change the finished G-code. A command can do everything that you can, such \
+                 as reading and deleting your files. Run it only if you know what it does.",
+                question.source
+            );
+            label_color(ui, &text, Type::Body, c.ink_2);
+            ui.add_space(8.0);
+            egui::Frame::new().fill(c.sunken).corner_radius(RADIUS).inner_margin(8).show(ui, |ui| {
+                ScrollArea::vertical().max_height(180.0).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    for line in question.scripts.to_string().trim_matches('\n').lines() {
+                        label(ui, line.trim_start(), Type::Value);
+                    }
+                });
+            });
+            ui.add_space(12.0);
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let skip = ui.add(Button::primary("Don’t run"));
+                if ui.memory(|m| m.focused().is_none()) {
+                    skip.request_focus();
+                }
+                if skip.on_hover_text("Goes on with the G-code as it was sliced").clicked() {
+                    answer = Some(ScriptAnswer::Skip);
+                }
+                if ui.add(Button::new("Cancel")).clicked() {
+                    answer = Some(ScriptAnswer::Cancel);
+                }
+                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                    let run = ui.add(Button::quiet("Run and remember"));
+                    if run.on_hover_text("Does not ask again for exactly these commands").clicked() {
+                        answer = Some(ScriptAnswer::Run);
+                    }
+                });
+            });
+        });
+        if modal.should_close() {
+            answer = answer.or(Some(ScriptAnswer::Cancel));
+        }
+        if let Some(answer) = answer {
+            self.workspace.answer_scripts(answer);
         }
     }
 

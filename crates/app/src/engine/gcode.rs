@@ -5,12 +5,12 @@ use std::io::{self, BufWriter, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use rslicer_config::{DynamicConfig, Lookup, PrintConfig, keys};
+use rslicer_config::{DynamicConfig, PrintConfig};
 use rslicer_engine::Print;
 use rslicer_gcode::emit::{Document, Emitter};
 use rslicer_gcode::{
-    Counter, Destination, Estimate, EstimateConfig, Estimator, GcodeFile, Layer, LayerTimes, Statistics,
-    post_process, preview,
+    Approval, Counter, Destination, Estimate, EstimateConfig, Estimator, GcodeFile, Layer, LayerTimes,
+    Scripts, Statistics, post_process, preview,
 };
 
 use super::toolpath::Parts;
@@ -140,7 +140,13 @@ impl Gcode {
 
     /// Writes the file, unless this is one that was opened. It is either complete or not there. Returns where it is, which
     /// scripts for finished files may change.
-    pub fn save(&self, thumbnails: &str, path: &Path, ctx: &JobCtx) -> Result<PathBuf, EngineError> {
+    pub fn save(
+        &self,
+        thumbnails: &str,
+        path: &Path,
+        scripting: &Scripting,
+        ctx: &JobCtx,
+    ) -> Result<PathBuf, EngineError> {
         let Source::Print(print) = &self.source else {
             return Err(EngineError::Other(
                 "This file was opened, not sliced. There is nothing to export.".into(),
@@ -158,17 +164,17 @@ impl Gcode {
             let mut out = BufWriter::with_capacity(1 << 20, file);
             print.write(thumbnails, &mut out).map_err(failed)?;
             out.into_inner().map_err(|e| failed(e.into_error()))?;
-            let scripts = print.settings.get_or_default(keys::POST_PROCESS);
-            if scripts.iter().any(|s| !s.trim().is_empty()) {
-                ctx.progress(0.9, "Running scripts");
+            let mut path = path.to_owned();
+            if let Scripting::Run(approval) = scripting {
+                if !Scripts::of(&print.settings).is_empty() {
+                    ctx.progress(0.9, "Running scripts");
+                }
+                let destination = Destination::File(std::path::absolute(&path).map_err(failed)?);
+                let destination = post_process(&partial, &print.settings, approval, destination);
+                if let Destination::File(to) = destination.map_err(|e| EngineError::Other(e.to_string()))? {
+                    path = to;
+                }
             }
-            let destination = Destination::File(std::path::absolute(path).map_err(failed)?);
-            let scripts = scripts.iter().map(|s| &**s);
-            let destination = post_process(&partial, scripts, &print.settings, destination);
-            let path = match destination.map_err(|e| EngineError::Other(e.to_string()))? {
-                Destination::File(path) => path,
-                Destination::Host { .. } => path.to_owned(),
-            };
             std::fs::rename(&partial, &path).map_err(failed)?;
             Ok(path)
         })();
@@ -176,6 +182,11 @@ impl Gcode {
             _ = std::fs::remove_file(&partial);
         }
         result
+    }
+
+    /// The commands that its settings want to run on the finished file.
+    pub fn scripts(&self) -> Option<Scripts> {
+        Some(Scripts::of(&self.print()?.settings))
     }
 
     /// The settings it was made with. Files of other programs may not have them.
@@ -192,6 +203,14 @@ impl Gcode {
             Source::File(_) => None,
         }
     }
+}
+
+/// What becomes of the commands when a file is written.
+#[derive(Clone, Debug)]
+pub enum Scripting {
+    Run(Approval),
+    /// Write the file as if there were none.
+    Skip,
 }
 
 /// Stops writing when the job is cancelled.

@@ -786,3 +786,50 @@ fn ears_hold_down_corners() {
     w.run(Command::Undo);
     assert_eq!((w.brim_ears().len(), kind(&w)), (3, Some(BrimType::Painted)));
 }
+
+#[test]
+#[cfg(unix)]
+fn commands_of_files_run_only_after_a_yes() {
+    let folder = tempfile::tempdir().unwrap();
+    let proof = folder.path().join("ran");
+    let command = format!("touch {}", proof.display());
+    let mut w = workspace();
+    w.run(Command::AddCube);
+    w.set_setting(&Target::Print, "post_process", Some(&command), None);
+    settle(&mut w);
+    w.slice(w.plate());
+    settle(&mut w);
+    let path = folder.path().join("cube.gcode");
+    let is_asked = |w: &Workspace| w.script_question.as_ref().map(|q| q.scripts.to_string());
+
+    w.export_gcode(&path);
+    settle(&mut w);
+    assert!(is_asked(&w).expect("a question").contains(&command));
+    assert!(!path.exists() && !proof.exists(), "nothing happens before the answer");
+    w.answer_scripts(ScriptAnswer::Cancel);
+    settle(&mut w);
+    assert!(!path.exists() && !proof.exists());
+
+    w.export_gcode(&path);
+    w.answer_scripts(ScriptAnswer::Skip);
+    settle(&mut w);
+    assert!(path.exists() && !proof.exists() && w.prefs.approved_scripts.is_empty());
+
+    w.export_gcode(&path);
+    w.answer_scripts(ScriptAnswer::Run);
+    settle(&mut w);
+    assert!(proof.exists(), "{:?}", w.notes);
+    std::fs::remove_file(&proof).unwrap();
+    w.export_gcode(&path);
+    assert_eq!(is_asked(&w), None, "the same commands are known now");
+    settle(&mut w);
+    assert!(proof.exists());
+
+    // One more letter is another command.
+    w.set_setting(&Target::Print, "post_process", Some(&format!("{command}2")), None);
+    settle(&mut w);
+    w.slice(w.plate());
+    settle(&mut w);
+    w.export_gcode(&path);
+    assert!(is_asked(&w).is_some());
+}
