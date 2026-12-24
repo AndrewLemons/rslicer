@@ -9,7 +9,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use rslicer_config::{DynamicConfig, OptionId, files};
-use rslicer_engine::{Object, Part, PartKind, Plate, Range, Snapshot, slice};
+use rslicer_engine::{Object, Part, PartKind, Range, Snapshot, slice};
 use rslicer_geometry::glam::{DAffine3, Vec3};
 use rslicer_geometry::{Area, AreaOps, MultiPolygon, Point, Polygon, UNITS_PER_MM};
 use rslicer_mesh::Mesh;
@@ -29,9 +29,14 @@ fn main() {
         Snapshot { config: config.into(), maps_filaments, objects: vec![object], ..Snapshot::default() };
 
     let started = Instant::now();
-    let plate = Plate::new(&snapshot).unwrap_or_else(|p| panic!("{p:?}"));
+    let (plate, problems) = rslicer_engine::check(&snapshot).unwrap_or_else(|p| panic!("{p:?}"));
+    let checked = started.elapsed();
     let sliced = slice::slice(&Job::default(), &plate, &plate.objects[0]).unwrap();
     let elapsed = started.elapsed();
+    for p in &problems {
+        let kind = if p.is_error() { "error" } else { "warning" };
+        println!("{kind}: {} ({:?}, checked in {checked:?})", p.reason, p.setting);
+    }
 
     let expected = read_dump(&read_to_string(reference).unwrap());
     let layers = sliced.context.plan.layers();
