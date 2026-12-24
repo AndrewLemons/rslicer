@@ -27,11 +27,16 @@ const ALONG: f64 = 0.1;
 /// Spans up to this many times the shortest count as equal to it. Where infill crosses at right angles, two directions often
 /// have the same span but for rounding, and few pairs in our test prints differ by about as much as this.
 const SAME_SPAN: f64 = 1.05;
+/// Lines that would run along those below, or meet them late, meet more of them with this much of a turn, in degrees.
+const TILT: f64 = 15.0;
+/// How much of the span has to be left at most for a turn to be worth it.
+const WORTH: f64 = 0.9;
 
 /// The direction in which lines over `area` are held best, in radians within `PI/2..3*PI/2`.
 ///
 /// That is across the `lines` nearest to the outline of `area`. If those run in several directions and none has a clear
-/// majority, it is the one where lines hang free for the shortest way between `supports`, looked at every `step`.
+/// majority, it is the one where lines hang free for the shortest way between `supports`, looked at every `step`. It is turned
+/// a little if that makes them hang free for a clearly shorter way.
 // Orca: PrintObject.cpp::bridge_over_infill, determine_bridging_angle
 pub(super) fn bridging_angle(
     area: &MultiPolygon,
@@ -49,7 +54,17 @@ pub(super) fn bridging_angle(
     // Any fixed order will do. This one begins where infill rarely runs, so rounding does not send the first to the end.
     let order = |angle: &f64| (angle + 7_f64.to_radians()).rem_euclid(PI);
     let angle = angles.into_iter().min_by(|a, b| order(a).total_cmp(&order(b)));
-    angle.map_or(0.0, |angle| (angle - FRAC_PI_2).rem_euclid(PI) + FRAC_PI_2)
+    let span = |angle| mean_span(area, supports, angle, step);
+    angle.map_or(0.0, |angle| (tilted(angle, span) - FRAC_PI_2).rem_euclid(PI) + FRAC_PI_2)
+}
+
+/// Turns `angle` a little to one side if lines have a shorter `span` there.
+fn tilted(angle: f64, span: impl Fn(f64) -> f64) -> f64 {
+    let sides = [angle + TILT.to_radians(), angle - TILT.to_radians()];
+    let spans = sides.map(&span);
+    // Often both are the same but for rounding.
+    let better = usize::from(spans[1] * SAME_SPAN < spans[0]);
+    if spans[better] < WORTH * span(angle) { sides[better] } else { angle }
 }
 
 /// The directions across the lines nearest to the outline of `area` that have the most votes, or nearly as many.
@@ -272,6 +287,26 @@ mod tests {
         assert!((degrees(&area, &grid([4.0, 5.0])) - 45.0).abs() < 0.1);
         // A clear majority wins without a look at the spans.
         assert!(directions(&area, &grid([5.0, 1.0])).len() == 1);
+    }
+
+    /// Lines below that end at the edge vote for bridges along those next to them.
+    #[test]
+    fn bridges_do_not_run_along_the_lines_below() {
+        let span = |angle: f64| 1.0 / (0.1 + (angle - 0.05).sin().abs());
+        assert_eq!(tilted(0.0, span), -TILT.to_radians());
+        assert_eq!(tilted(0.1, span), 0.1 + TILT.to_radians());
+        // The first of two equal ones, and none if there is little to gain.
+        assert_eq!(tilted(0.05, span), 0.05 + TILT.to_radians());
+        assert_eq!(tilted(1.5, span), 1.5);
+        let area = rect(-7.0, -13.0, 6.0, 19.0);
+        let along = mean_span(&area, &lines(), FRAC_PI_2, mm_to_units_f64(0.4));
+        let turned = mean_span(
+            &area,
+            &lines(),
+            tilted(FRAC_PI_2, |a| mean_span(&area, &lines(), a, 40_000.0)),
+            40_000.0,
+        );
+        assert!(turned < 0.7 * along, "{turned} instead of {along}");
     }
 
     /// The reference counts from the first corner and skips the last edge, and a line takes a vote as a whole.

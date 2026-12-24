@@ -64,13 +64,14 @@ How it scores:
   many layers used this rule. Lightning infill gets no exemption. "Filament" counts all joins, so `infill-octagramspiral`
   fails there: on each layer the reference joins 1.7% more. Over all infill cases we leave 3% fewer separate paths, but in
   single ones more (`infill-quartercubic`, 18 layers with three instead of two).
-- **Bridges over infill that turn.** Which way they run is often a tie (see "Direction of bridges over infill" below), and lines
-  that run another way end elsewhere. Where a bridge turned but is as good as that of the reference, the rows "Volume" and
-  "Coverage" leave out bridges over infill, solid infill and sparse infill on that layer and the three above, and say on how
-  many layers. As good means (`crates/parity/src/bridges.rs`): our lines hang free at most 10% longer on average, three
-  quarters of each bridge are solid on the other side as well, and so is everything farther than half a mean span
-  inside its edge. A bridge that is too narrow to have such an inside gets no exemption. "Feature sets", "Line directions",
-  "Filament" and all other features count as usual. "Bridge spans" tells how far the lines hang free, for information.
+- **Bridges over infill that turn.** Which way they run is often a tie (see "Direction of bridges over infill" below), and
+  lines that run another way end elsewhere. Where a bridge turned but is as good as that of the reference, the rows
+  "Volume", "Coverage", "Feature sets" and "Line directions" leave out bridges over infill, solid infill and sparse infill
+  on that layer and the three above, and say on how many layers. As good means (`crates/parity/src/bridges.rs`): our lines
+  hang free at most 10% longer on average, three quarters of each bridge are solid on the other side as well, and so is
+  everything farther than half a mean span inside its edge. A bridge that is too narrow to have such an inside gets no
+  exemption. "Filament" and all other features count as usual. "Bridge spans" tells how far the lines hang free, for
+  information.
 - **Organic support** is judged by what it holds, since its branches may stand elsewhere. Where the settings give organic
   trees, support is left out of the coverage rows and of the volumes per layer. The row "Support" takes their place
   (`crates/parity/src/holding.rs`): nothing in the air and nothing in the object (1 mm² in a whole print passes as rounding), at
@@ -275,6 +276,8 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
   points of 282 bridges of our test prints by up to 1, 5 and 20 µm turns 7, 19 and 42 of them, and 34, 47 and 69 with the
   rule of the reference. Of several directions with the same span (5%), it is always the same one. A bridge that turns ends
   elsewhere, so those on the next layers move too.
+  Lines that would run along those below, or cross them late, are then turned by 15 degrees to the side where they hang free
+  for less, if that is less than 90% (`infill-concentric`: 4.4 instead of 8.8 mm).
 - **Limits on areas** are sharp. In `idler-rrf` and `idler-repetier`, layer 127, sparse infill of 15.1 mm² stays in the reference. Ours
   is a bit smaller there, so it falls below the limit of 15 mm² and becomes solid, and the bridge lies on that layer instead of the next.
   In the `seam-*` cases, layer 37, one leg of the model is solid in ours and sparse in the reference, whose other leg, its
