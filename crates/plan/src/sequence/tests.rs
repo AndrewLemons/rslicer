@@ -2,7 +2,8 @@ use std::sync::Arc;
 
 use rslicer_config::enums::{LiftSurfaces, LiftType, PrintSequence};
 use rslicer_config::{
-    CustomGcode, DynamicConfig, List, ObjectConfig, PrintConfig, RegionConfig, TemplateCache,
+    CustomGcode, CustomGcodeItem, CustomGcodeKind, DynamicConfig, List, ObjectConfig, PrintConfig,
+    RegionConfig, TemplateCache,
 };
 use rslicer_gcode::variables::PrintVariables;
 use rslicer_gcode::{Cmd, Feature, Heater, Layer, Mark, MoveKind, ObjectLabel, Section};
@@ -658,4 +659,26 @@ fn custom_gcode_is_limited() {
         let error = layers.collect::<Result<Vec<_>, _>>().unwrap_err().to_string();
         assert!(error.contains("too long for a print"), "{error}");
     }
+    // The user's own G-code does not come from a template, so there need not be any.
+    let mut settings = settings();
+    settings.print.templates = Default::default();
+    settings.print.templates.filament_start_gcode = List::default();
+    settings.print.templates.filament_end_gcode = List::default();
+    settings.print.templates.machine_end_gcode = "".into();
+    let mut input = cubes(&settings, 1);
+    let item = |i: usize| CustomGcodeItem {
+        print_z: 0.2 * (i + 1) as f64,
+        kind: CustomGcodeKind::Custom,
+        extra: "; nothing at all to do here\n".repeat(2 << 20),
+        ..CustomGcodeItem::default()
+    };
+    input.custom_gcode =
+        Arc::new(CustomGcode { items: (0..LAYERS).map(item).collect(), ..CustomGcode::default() });
+    let object = &input.objects[0];
+    let objects = [tools::Object { context: &object.context, layers: &object.layers, copies: 1 }];
+    let plan = tools::plan(&Request::new(&input.config, &objects, &input.custom_gcode)).unwrap();
+    input.plan = Arc::new(plan);
+    let layers = sequence(&Job::default(), &input).unwrap();
+    let error = layers.collect::<Result<Vec<_>, _>>().map(|_| ()).unwrap_err().to_string();
+    assert!(error.contains("too long for a print"), "{error}");
 }

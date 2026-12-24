@@ -577,3 +577,19 @@ fn is_asset(entry: &str, stem: &str, formats: &[&str]) -> bool {
             .is_some_and(|(s, f)| s == stem && formats.contains(&f))
         && parts.next().is_none()
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn names_of_bundles_are_cut() {
+        let long = "x".repeat(5000);
+        let fields =
+            ["id", "name", "version", "author"].map(|key| format!("\"{key}\": \"{long}\"")).join(",");
+        let read: BundleMetadata = serde_json::from_str(&format!("{{{fields}}}")).unwrap();
+        for name in [read.id, read.name, read.version, read.author] {
+            assert_eq!(name.len(), rslicer_config::names::MAX_NAME);
+        }
+    }
+}
