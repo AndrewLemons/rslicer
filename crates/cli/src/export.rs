@@ -12,7 +12,7 @@ use rslicer_mesh::Mesh;
 use rslicer_model::{Object, PlateId};
 use serde_json::json;
 
-use crate::models::{self, Model, Reading};
+use crate::models::{self, Model, Models, Reading};
 use crate::slice::{self, Input};
 use crate::{hinted, print_json};
 
@@ -57,9 +57,9 @@ pub fn stl(args: &StlArgs, as_json: bool) -> Result<()> {
     let mut meshes = Vec::new();
     for path in &args.models {
         match models::read(path, &args.reading)? {
-            Model::Objects(objects, problems) => {
-                models::tell(path, &problems);
-                for object in &objects {
+            Model::Objects(Models { scene, .. }) => {
+                models::tell(path, &scene.problems);
+                for object in &scene.objects {
                     add(&mut meshes, object, &DAffine3::IDENTITY)?;
                 }
             }
@@ -67,6 +67,7 @@ pub fn stl(args: &StlArgs, as_json: bool) -> Result<()> {
                 if args.models.len() > 1 {
                     bail!("{} is a project, which has to be exported on its own", path.display());
                 }
+                models::tell(path, &project.problems);
                 let document = &project.document;
                 let plate = choose(document.plates.iter().map(|p| p.id).collect(), args.plate)?;
                 for (object, copy) in document.on_plate(plate) {

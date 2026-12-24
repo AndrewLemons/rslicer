@@ -14,7 +14,7 @@ pub fn run(paths: &[PathBuf], reading: &Reading, as_json: bool) -> Result<()> {
     let mut files = Vec::new();
     for path in paths {
         let (objects, plates, settings, problems) = match models::read(path, reading)? {
-            Model::Objects(objects, problems) => (objects, None, None, problems),
+            Model::Objects(models) => (models.scene.objects, None, None, models.scene.problems),
             Model::Project(project) => {
                 let document = &project.document;
                 let objects = document.objects.iter().map(|o| (**o).clone()).collect();
@@ -24,7 +24,7 @@ pub fn run(paths: &[PathBuf], reading: &Reading, as_json: bool) -> Result<()> {
                     "process": &*setup.process.name,
                     "filaments": setup.filaments.iter().map(|f| &*f.name).collect::<Vec<_>>(),
                 });
-                (objects, Some(document.plates.len()), Some(names), Vec::new())
+                (objects, Some(document.plates.len()), Some(names), project.problems)
             }
         };
         if !as_json {

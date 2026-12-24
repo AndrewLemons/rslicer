@@ -1,5 +1,6 @@
 //! `rslicer`: slices models and looks into models, presets and G-code from the command line.
 
+mod colors;
 mod export;
 mod gcode;
 mod info;

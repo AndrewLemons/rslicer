@@ -4,9 +4,9 @@ use std::path::Path;
 
 use anyhow::{Context, Result};
 use rslicer_formats::threemf::Project;
-use rslicer_formats::{Contents, Format, FormatError, Options, Problem, ProblemKind, StepOptions};
+use rslicer_formats::{Contents, Format, FormatError, Options, Problem, ProblemKind, Scene, StepOptions};
 use rslicer_mesh::Monitor;
-use rslicer_model::{Object, edit};
+use rslicer_model::{Color, edit};
 use serde_json::{Value, json};
 
 use crate::{hinted, warn};
@@ -32,12 +32,19 @@ fn positive(text: &str) -> Result<f64, String> {
     text.parse().ok().filter(|n: &f64| *n > 0.0 && n.is_finite()).ok_or("expected a number above 0".into())
 }
 
+/// Objects that are not on plates yet.
+pub struct Models {
+    pub scene: Scene,
+    /// The colours that the filaments of the objects stand for, if the file says so instead of having surfaces.
+    pub numbered: Vec<Color>,
+}
+
 /// What a file holds.
 pub enum Model {
     /// A project with plates, on which its objects have their places.
     Project(Box<Project>),
-    /// Everything else, with what users have to be told about it: see [`tell`].
-    Objects(Vec<Object>, Vec<Problem>),
+    /// Everything else. See [`tell`] for its problems.
+    Objects(Models),
 }
 
 pub fn read(path: &Path, reading: &Reading) -> Result<Model> {
@@ -59,7 +66,9 @@ pub fn read(path: &Path, reading: &Reading) -> Result<Model> {
     Ok(match contents {
         Contents::Project(project) if project.program.has_plates() => Model::Project(project),
         Contents::Project(project) => {
-            Model::Objects(project.document.objects.iter().map(|o| (**o).clone()).collect(), Vec::new())
+            let objects = project.document.objects.iter().map(|o| (**o).clone()).collect();
+            let scene = Scene { objects, problems: project.problems, ..Scene::default() };
+            Model::Objects(Models { scene, numbered: project.colors })
         }
         Contents::Scene(mut scene) => {
             if reading.repair && scene.problems.iter().any(|p| p.kind == ProblemKind::Open) {
@@ -73,7 +82,7 @@ pub fn read(path: &Path, reading: &Reading) -> Result<Model> {
                 }
                 scene.find_gaps();
             }
-            Model::Objects(scene.objects, scene.problems)
+            Model::Objects(Models { scene, numbered: Vec::new() })
         }
     })
 }

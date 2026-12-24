@@ -17,11 +17,12 @@ use rslicer_gcode::emit::duration;
 use rslicer_gcode::{Approval, Destination, Scripts, post_process};
 use rslicer_geometry::glam::DVec2;
 use rslicer_mesh::Monitor;
-use rslicer_model::{Document, Object, PlateId};
+use rslicer_model::{Color, Document, PlateId};
 use rslicer_print::Warning;
 use serde_json::{Value, json};
 
-use crate::models::{self, Model, Reading};
+use crate::colors::{self, Filaments};
+use crate::models::{self, Model, Models, Reading};
 use crate::progress::{self, Bar};
 use crate::settings;
 use crate::{hinted, place, print_json, styled, visible, warn};
@@ -40,7 +41,10 @@ pub struct Input {
     reading: Reading,
     #[command(flatten)]
     settings: settings::Args,
-    /// Filament for each model, counted from 1.
+    /// Print models with colors like others, instead of finding the filament that looks most like each color.
+    #[arg(long)]
+    ignore_colors: bool,
+    /// Filament for each model, counted from 1. Colors are ignored.
     #[arg(long, value_name = "1,2,...", value_delimiter = ',')]
     filament_ids: Vec<u32>,
     /// Where the middle of a model goes on the plate, in mm. Repeat for each model.
@@ -115,7 +119,7 @@ fn missing_room(error: &anyhow::Error) -> Option<f64> {
 }
 
 fn slice(args: &Args, loaded: &Loaded, started: Instant, as_json: bool) -> Result<()> {
-    let Loaded { document, config, .. } = loaded;
+    let Loaded { document, config, colors, .. } = loaded;
     let loaded = started.elapsed();
     let scripts = Scripts::of(config);
     let approval = if args.allow_scripts { scripts.approve() } else { args.input.settings.approval()? };
@@ -199,9 +203,12 @@ fn slice(args: &Args, loaded: &Loaded, started: Instant, as_json: bool) -> Resul
         };
         plates.push(report(number, &slicing, &names, file));
     }
+    let colors =
+        colors.iter().map(|(color, slot)| json!({ "color": color.to_string(), "filament": slot + 1 }));
+    let colors: Vec<Value> = colors.collect();
     let times = json!({ "load": loaded.as_secs_f64(), "total": started.elapsed().as_secs_f64() });
     if as_json {
-        return print_json(&json!({ "plates": plates, "seconds": times }));
+        return print_json(&json!({ "plates": plates, "colors": colors, "seconds": times }));
     }
     eprintln!("done in {:.1} s", started.elapsed().as_secs_f64());
     Ok(())
@@ -270,21 +277,24 @@ fn now() -> Moment {
 pub struct Loaded {
     pub document: Document,
     pub config: DynamicConfig,
+    /// The colours of the models with the filament for each, counted from zero.
+    pub colors: Vec<(Color, usize)>,
     /// The objects are where [`place`] thought best.
     pub is_arranged: bool,
 }
 
 /// Reads models and settings, and puts models on plates, `room` mm further apart than seems necessary.
 pub fn load(args: &Input, room: f64) -> Result<Loaded> {
-    let mut objects: Vec<Object> = Vec::new();
+    // Nothing is told again when objects only get more room.
+    let is_first = room == 0.0;
+    let mut files: Vec<Models> = Vec::new();
     for path in &args.models {
         match models::read(path, &args.reading)? {
-            Model::Objects(read, problems) => {
-                // Not again when objects only get more room.
-                if room == 0.0 {
-                    models::tell(path, &problems);
+            Model::Objects(read) => {
+                if is_first {
+                    models::tell(path, &read.scene.problems);
                 }
-                objects.extend(read);
+                files.push(read);
             }
             Model::Project(project) => {
                 if args.models.len() > 1 {
@@ -298,13 +308,36 @@ pub fn load(args: &Input, room: f64) -> Result<Loaded> {
                     bail!("--position and --filament-ids are for models, not for projects");
                 }
                 settings::warn_about(&project.report, &path.display().to_string());
+                models::tell(path, &project.problems);
                 let config = args.settings.resolve(Some(&project.document.setup.project))?;
-                return Ok(Loaded { document: project.document, config, is_arranged: false });
+                let colors = Vec::new();
+                return Ok(Loaded { document: project.document, config, colors, is_arranged: false });
             }
         }
     }
-    let config = args.settings.resolve(None)?;
+    let mut config = args.settings.resolve(None)?;
     let filaments = config.get(keys::FILAMENT_TYPE).map_or(1, |list| list.len());
+    let (mut objects, colors) = if args.ignore_colors || !args.filament_ids.is_empty() {
+        (colors::ignore(files), Vec::new())
+    } else {
+        let known: Vec<Color> = config
+            .get_or_default(keys::FILAMENT_COLOUR)
+            .iter()
+            .map(|color| Color::parse(color).unwrap_or(Color::rgb(255, 255, 255)))
+            .collect();
+        // Presets do not say which colour is loaded. If nobody does, filaments get the colours of the models.
+        let is_chosen =
+            args.settings.sets(keys::FILAMENT_COLOUR) || known.windows(2).any(|pair| pair[0] != pair[1]);
+        let filaments = if is_chosen { Filaments::Colored(&known) } else { Filaments::Any(filaments) };
+        let found = colors::assign(files, filaments)?;
+        if let Some(chosen) = &found.chosen {
+            config = args.settings.resolve_colored(chosen)?;
+        }
+        if is_first {
+            colors::tell(&found);
+        }
+        (found.objects, found.colors)
+    };
     if !args.filament_ids.is_empty() {
         if args.filament_ids.len() != objects.len() {
             bail!("there are {} models, but {} filament ids", objects.len(), args.filament_ids.len());
@@ -318,7 +351,7 @@ pub fn load(args: &Input, room: f64) -> Result<Loaded> {
     }
     let mut document = Document::default();
     place::place(&mut document, objects, &config, &args.position, room)?;
-    Ok(Loaded { document, config, is_arranged: args.position.is_empty() })
+    Ok(Loaded { document, config, colors, is_arranged: args.position.is_empty() })
 }
 
 fn describe(problem: &Problem, names: &[Arc<str>]) -> String {

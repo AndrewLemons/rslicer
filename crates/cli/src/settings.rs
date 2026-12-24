@@ -5,6 +5,7 @@ use std::path::Path;
 use anyhow::{Result, anyhow, bail};
 use rslicer_config::{DynamicConfig, LoadReport, Loader, Lookup, OptionId, keys};
 use rslicer_gcode::{Approval, Scripts};
+use rslicer_model::Color;
 use rslicer_presets::{Catalog, Kind, Library, Preset, Selection, load_file, settle};
 
 use crate::hinted;
@@ -35,7 +36,23 @@ fn key_value(text: &str) -> Result<(String, String), String> {
 impl Args {
     /// All settings: the defaults, those of the project, the presets and the overrides, each on top of the one before.
     pub fn resolve(&self, project: Option<&DynamicConfig>) -> Result<DynamicConfig> {
-        let run = overrides(&self.set)?;
+        self.resolve_with(project, overrides(&self.set)?)
+    }
+
+    /// The settings with these colours of the filaments, which decide how much is purged between them.
+    pub fn resolve_colored(&self, colors: &[Color]) -> Result<DynamicConfig> {
+        let mut run = overrides(&self.set)?;
+        run.set(keys::FILAMENT_COLOUR, colors.iter().map(|color| color.to_string().into()).collect());
+        self.resolve_with(None, run)
+    }
+
+    /// Whether the arguments have a value for a setting themselves, instead of a preset.
+    pub fn sets(&self, id: impl Into<OptionId>) -> bool {
+        let id = id.into();
+        self.set.iter().any(|(key, _)| OptionId::from_key(key) == Some(id))
+    }
+
+    fn resolve_with(&self, project: Option<&DynamicConfig>, run: DynamicConfig) -> Result<DynamicConfig> {
         let load = |kind, text: &Option<String>| text.as_deref().map(|t| load(kind, t)).transpose();
         let (printer, process) = (load(Kind::Printer, &self.machine)?, load(Kind::Process, &self.process)?);
         let filaments: Vec<Preset> =
