@@ -346,7 +346,8 @@ fn describe_warning(warning: &Warning, slicing: &Slicing, names: &[Arc<str>]) ->
     match warning {
         Warning::EmptyLayers { object, .. }
         | Warning::SupportRecommended { object, .. }
-        | Warning::CompensationIgnored { object, .. } => format!("{}{warning}", name(*object)),
+        | Warning::CompensationIgnored { object, .. }
+        | Warning::SeamZone { object, .. } => format!("{}{warning}", name(*object)),
         _ => warning.to_string(),
     }
 }

@@ -7,7 +7,7 @@ use rslicer_config::Step;
 use rslicer_geometry::glam::{DAffine3, DVec2, DVec3, Vec3};
 use rslicer_geometry::{Aabb, KdTree, SegmentTree, TriangleTree};
 use rslicer_mesh::{Mesh, MeshError, Paint, SliceParams, State, collapse_short_edges, sample_surface};
-use rslicer_print::{Job, SliceError};
+use rslicer_print::{Job, SliceError, ZoneTrouble};
 
 /// The states of seam paint.
 const ENFORCED: State = 1;
@@ -43,6 +43,8 @@ pub struct SurfacePart<'a> {
 /// A body that says where seams go on the walls it crosses.
 #[derive(Clone, Debug)]
 pub struct Zone<'a> {
+    /// To tell users about it.
+    pub name: &'a str,
     pub mesh: &'a Mesh,
     pub transform: DAffine3,
     pub kind: ZoneKind,
@@ -265,6 +267,37 @@ fn add_contour(patch: &Mesh, heights: &[f32], contour: &mut [Vec<Crossing>]) {
             let t = (f64::from(heights[layer]) - a.z) / (b.z - a.z);
             contour[layer].push(Crossing { at: a.lerp(b, t).truncate(), inward: inward.truncate() });
         }
+    }
+}
+
+/// What became of a zone on the walls that asked it.
+#[derive(Clone, Copy, Debug, Default)]
+pub(super) struct ZoneUse {
+    pub asked: bool,
+    pub reached: bool,
+    pub all_around: bool,
+    pub blocks_all: bool,
+    pub many_places: bool,
+}
+
+impl ZoneUse {
+    pub fn add(&mut self, other: Self) {
+        self.asked |= other.asked;
+        self.reached |= other.reached;
+        self.all_around |= other.all_around;
+        self.blocks_all |= other.blocks_all;
+        self.many_places |= other.many_places;
+    }
+
+    // Orca: SeamPlacer.cpp::SeamPlacer::init
+    pub fn troubles(self) -> impl Iterator<Item = ZoneTrouble> {
+        let all = [
+            (self.asked && !self.reached, ZoneTrouble::Unreached),
+            (self.all_around, ZoneTrouble::AllAround),
+            (self.blocks_all, ZoneTrouble::BlocksAll),
+            (self.many_places, ZoneTrouble::ManyPlaces),
+        ];
+        all.into_iter().filter(|t| t.0).map(|t| t.1)
     }
 }
 

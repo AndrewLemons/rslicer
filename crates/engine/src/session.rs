@@ -573,7 +573,8 @@ fn of_object(warning: &Warning, id: ObjectId) -> Warning {
     match &mut warning {
         Warning::EmptyLayers { object, .. }
         | Warning::SupportRecommended { object, .. }
-        | Warning::CompensationIgnored { object, .. } => *object = id,
+        | Warning::CompensationIgnored { object, .. }
+        | Warning::SeamZone { object, .. } => *object = id,
         _ => {}
     }
     warning

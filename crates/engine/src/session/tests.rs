@@ -217,6 +217,42 @@ fn the_place_to_look_for_clumps_stays_free() {
     assert!(is_in_the_way(&snapshot));
 }
 
+#[test]
+fn says_which_seam_zones_do_little() {
+    use rslicer_model::{PartKind, SeamModifier};
+    use rslicer_print::{Warning, ZoneTrouble};
+    let zone = |name: &str, kind, from: DVec3, to: DVec3| Part {
+        name: name.into(),
+        kind: PartKind::Seam(kind),
+        ..Part::new(cuboid(from, to))
+    };
+    let troubles = |zones: Vec<Part>| -> Vec<(String, ZoneTrouble)> {
+        let mut object = cube(50.0);
+        object.parts = object.parts.iter().cloned().chain(zones).collect();
+        let slicing = slice(&plate(vec![object])).unwrap();
+        let of_zone = |w: &Warning| match w {
+            Warning::SeamZone { name, trouble, .. } => Some((name.to_string(), *trouble)),
+            _ => None,
+        };
+        slicing.warnings.iter().filter_map(of_zone).collect()
+    };
+    let everywhere = [DVec3::splat(-1.0), DVec3::splat(5.0)];
+    let corner = zone("corner", SeamModifier::Left, DVec3::splat(-1.0), DVec3::new(1.0, 1.0, 5.0));
+    assert_eq!(troubles(vec![corner.clone()]), []);
+    let away = zone("away", SeamModifier::Neutral, DVec3::splat(20.0), DVec3::splat(21.0));
+    let around = zone("around", SeamModifier::Center, everywhere[0], everywhere[1]);
+    let across = zone("across", SeamModifier::Right, DVec3::new(-1.0, 1.0, -1.0), DVec3::new(5.0, 3.0, 5.0));
+    let block = zone("block", SeamModifier::Blocked, everywhere[0], everywhere[1]);
+    let expected = |name: &str, trouble| (name.to_owned(), trouble);
+    assert_eq!(troubles(vec![away]), [expected("away", ZoneTrouble::Unreached)]);
+    assert_eq!(troubles(vec![around]), [expected("around", ZoneTrouble::AllAround)]);
+    assert_eq!(troubles(vec![across]), [expected("across", ZoneTrouble::ManyPlaces)]);
+    assert_eq!(troubles(vec![block.clone()]), [expected("block", ZoneTrouble::BlocksAll)]);
+    // Zones that come first count more.
+    let open = zone("open", SeamModifier::Neutral, everywhere[0], everywhere[1]);
+    assert_eq!(troubles(vec![open, block]), []);
+}
+
 /// Two cubes of different filaments, and a tower at a place on a bed of 200 mm.
 fn with_tower(at: [f64; 2]) -> Snapshot {
     let mut red = cube(20.0);

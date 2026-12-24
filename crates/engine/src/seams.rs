@@ -32,7 +32,7 @@ pub(crate) fn find_seams(job: &Job, finished: &Finished, object: &PrintObject) -
                     SeamModifier::Blocked => ZoneKind::Blocked,
                     SeamModifier::Neutral => ZoneKind::Neutral,
                 };
-                surface.zones.push(Zone { mesh, transform, kind });
+                surface.zones.push(Zone { name: &part.name, mesh, transform, kind });
             }
             PartKind::Modifier | PartKind::SupportBlocker | PartKind::SupportEnforcer => (),
         }

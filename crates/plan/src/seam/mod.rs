@@ -21,11 +21,12 @@ use rslicer_geometry::{Point, SegmentTree, UNITS_PER_MM};
 pub use rslicer_print::Job;
 use rslicer_print::{
     ChainBuf, ChainPoint, FlowRole, LayerId, ObjectContext, ObjectLayers, Role, SliceError, Toolpaths,
+    Warning,
 };
 
 use candidates::{Collector, Judge, LayerCandidates, WallInfo, random_place};
 use outline::Outline;
-use surface::{Guides, Visibility};
+use surface::{Guides, Visibility, ZoneUse};
 pub use surface::{Surface, SurfacePart, Zone, ZoneKind};
 
 /// Walls may hang over by the height of the layer, that is by 45°.
@@ -137,6 +138,13 @@ impl Seams {
             Ok((layer, wall_of))
         })?;
         let (all, wall_of): (Vec<LayerCandidates>, Vec<Vec<u32>>) = gathered.into_vec().into_iter().unzip();
+        for (i, zone) in surface.zones.iter().enumerate() {
+            let mut used = ZoneUse::default();
+            all.iter().for_each(|layer| used.add(layer.zones[i]));
+            for trouble in used.troubles() {
+                job.warn(Warning::SeamZone { object: context.id, name: zone.name.into(), trouble });
+            }
+        }
         let choices: Vec<Choice> = if mode == SeamPosition::Nearest {
             all.into_iter().map(Choice::Nearest).collect()
         } else {

@@ -40,6 +40,24 @@ pub enum Warning {
         object: ObjectId,
         painted: Painted,
     },
+    /// A zone for seams does less than it should.
+    SeamZone {
+        object: ObjectId,
+        name: Arc<str>,
+        trouble: ZoneTrouble,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum ZoneTrouble {
+    /// No outer wall crosses it.
+    Unreached,
+    /// Some wall is in it all around, so there is no place to choose.
+    AllAround,
+    /// It repels seams from all of some wall.
+    BlocksAll,
+    /// Some wall crosses it more than once.
+    ManyPlaces,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -67,14 +85,17 @@ impl Warning {
         match *self {
             Self::EmptyLayers { object, .. }
             | Self::SupportRecommended { object, .. }
-            | Self::CompensationIgnored { object, .. } => Some(object),
+            | Self::CompensationIgnored { object, .. }
+            | Self::SeamZone { object, .. } => Some(object),
         }
     }
 
     pub fn severity(&self) -> Severity {
         match self {
             Self::EmptyLayers { .. } => Severity::Critical,
-            Self::SupportRecommended { .. } | Self::CompensationIgnored { .. } => Severity::Notice,
+            Self::SupportRecommended { .. } | Self::CompensationIgnored { .. } | Self::SeamZone { .. } => {
+                Severity::Notice
+            }
         }
     }
 }
@@ -103,6 +124,29 @@ impl fmt::Display for Warning {
                 };
                 write!(f, "XY size compensation is ignored because the object has painted {what}.")
             }
+            Self::SeamZone { name, trouble, .. } => match trouble {
+                ZoneTrouble::Unreached => {
+                    write!(
+                        f,
+                        "The seam zone \"{name}\" has no effect, because it does not reach any outer wall."
+                    )
+                }
+                ZoneTrouble::AllAround => {
+                    write!(f, "The seam zone \"{name}\" is ignored for walls that are all inside of it.")
+                }
+                ZoneTrouble::BlocksAll => {
+                    write!(
+                        f,
+                        "The seam zone \"{name}\" blocks some walls all around, so their seams are in it."
+                    )
+                }
+                ZoneTrouble::ManyPlaces => {
+                    write!(
+                        f,
+                        "Some walls cross the seam zone \"{name}\" more than once. The longest part counts."
+                    )
+                }
+            },
         }
     }
 }

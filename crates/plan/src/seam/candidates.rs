@@ -7,7 +7,7 @@ use rslicer_geometry::KdTree;
 use rslicer_geometry::glam::{DVec2, Vec2};
 
 use super::outline::{Interval, Outline, Overlap, TOLERANCE};
-use super::surface::{Guides, ZoneKind};
+use super::surface::{Guides, ZoneKind, ZoneUse};
 
 // Orca: SeamPlacer.hpp
 /// Corners sharper than this hold the seam, in radians.
@@ -88,6 +88,8 @@ pub(super) struct LayerCandidates {
     pub walls: Vec<Wall>,
     pub candidates: Vec<Candidate>,
     pub tree: KdTree<f32, 2>,
+    /// As in [`Guides::zones`].
+    pub zones: Vec<ZoneUse>,
 }
 
 impl LayerCandidates {
@@ -118,16 +120,24 @@ pub(super) struct Collector<'a> {
     z: f64,
     walls: Vec<Wall>,
     candidates: Vec<Candidate>,
+    zones: Vec<ZoneUse>,
 }
 
 impl<'a> Collector<'a> {
     pub fn new(guides: &'a Guides, layer: usize, z: f64) -> Self {
-        Self { guides, layer, z, walls: vec![], candidates: vec![] }
+        Self {
+            guides,
+            layer,
+            z,
+            walls: vec![],
+            candidates: vec![],
+            zones: vec![ZoneUse::default(); guides.zones.len()],
+        }
     }
 
     pub fn finish(self) -> LayerCandidates {
         let tree = KdTree::new(self.candidates.iter().map(|c| c.at));
-        LayerCandidates { walls: self.walls, candidates: self.candidates, tree }
+        LayerCandidates { walls: self.walls, candidates: self.candidates, tree, zones: self.zones }
     }
 
     /// Adds the vertices of a wall, and more places where paint and zones ask for them.
@@ -272,10 +282,22 @@ impl<'a> Collector<'a> {
     /// Where the first zone that chooses a single place puts the seam, or else what the other zones say, with the parts
     /// that they cover, or none if that is everything. Later ones count more.
     // Orca: PreciseSeam.cpp::insert_strong_seam_point, collect_weak_modifier_segments
-    fn zones(&self, outline: &Outline) -> (Option<f64>, Vec<(Kind, Option<Vec<Interval>>)>) {
-        let zones = || self.guides.zones.iter().map(|(kind, layers)| (*kind, &layers[self.layer]));
-        for (kind, areas) in zones().filter(|z| z.0.is_strong()) {
-            let Overlap::Parts(parts) = outline.overlap(areas) else { continue };
+    fn zones(&mut self, outline: &Outline) -> (Option<f64>, Vec<(Kind, Option<Vec<Interval>>)>) {
+        let layer = self.layer;
+        let zones = self
+            .guides
+            .zones
+            .iter()
+            .zip(&mut self.zones)
+            .map(|((kind, layers), used)| (*kind, &layers[layer], used));
+        let (strong, others): (Vec<_>, Vec<_>) = zones.partition(|z| z.0.is_strong());
+        for (kind, areas, used) in strong {
+            used.asked = true;
+            let overlap = outline.overlap(areas);
+            used.reached |= !matches!(overlap, Overlap::None);
+            used.all_around |= matches!(overlap, Overlap::Whole);
+            let Overlap::Parts(parts) = overlap else { continue };
+            used.many_places |= parts.len() > 1;
             let place = |part: &Interval| match kind {
                 ZoneKind::Left => part.begin,
                 ZoneKind::Right => part.end,
@@ -290,17 +312,25 @@ impl<'a> Collector<'a> {
             return (parts.iter().max_by(better).map(place), vec![]);
         }
         let mut weak = vec![];
-        for (kind, areas) in zones().filter(|z| !z.0.is_strong()) {
+        let mut is_covered = false;
+        for (kind, areas, used) in others {
             let kind = match kind {
                 ZoneKind::Enforced => Kind::Enforced,
                 ZoneKind::Blocked => Kind::Blocked,
                 _ => Kind::Neutral,
             };
+            used.asked = true;
             match outline.overlap(areas) {
-                Overlap::None => (),
+                Overlap::None => continue,
                 Overlap::Parts(parts) => weak.push((kind, Some(parts))),
-                Overlap::Whole => weak.push((kind, None)),
+                Overlap::Whole => {
+                    // An earlier zone that covers everything hides this one.
+                    used.blocks_all |= kind == Kind::Blocked && !is_covered;
+                    is_covered = true;
+                    weak.push((kind, None));
+                }
             }
+            used.reached = true;
         }
         weak.reverse();
         (None, weak)

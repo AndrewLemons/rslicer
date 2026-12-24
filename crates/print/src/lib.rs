@@ -17,7 +17,9 @@ pub use heights::{
     PlanOptions, Raft, SlicingParams, Smoothing,
 };
 pub use ids::{FilamentId, IslandId, LayerId, ObjectId, RegionId, ToolId};
-pub use job::{CancelToken, Job, Listener, Painted, Severity, SliceError, SupportReason, Warning};
+pub use job::{
+    CancelToken, Job, Listener, Painted, Severity, SliceError, SupportReason, Warning, ZoneTrouble,
+};
 pub use layers::{Hazards, IslandLayer, Layered, ObjectLayers, Output, SupportLayer, WallAreas};
 pub use role::{Role, Roles};
 pub use surface::{AreaSlice, RegionAreas, Surface, SurfaceKind, Surfaces};

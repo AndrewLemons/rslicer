@@ -105,6 +105,7 @@ impl Object {
             config: Arc::new(part.settings.clone()),
             colors: part.paint.color.clone(),
             supports: part.paint.supports.clone(),
+            name: part.name.as_str().into(),
             seams: part.paint.seam.clone(),
             fuzzy_skin: part.paint.fuzzy.clone(),
         };
@@ -140,6 +141,8 @@ pub const BLOCKED: State = 2;
 
 #[derive(Clone, Debug)]
 pub struct Part {
+    /// To tell users about it.
+    pub name: Arc<str>,
     pub mesh: Arc<Mesh>,
     /// From the mesh to the object.
     pub transform: DAffine3,
@@ -157,6 +160,7 @@ pub struct Part {
 impl Part {
     pub fn new(mesh: impl Into<Arc<Mesh>>) -> Self {
         Self {
+            name: "".into(),
             mesh: mesh.into(),
             transform: DAffine3::IDENTITY,
             kind: PartKind::Solid,
