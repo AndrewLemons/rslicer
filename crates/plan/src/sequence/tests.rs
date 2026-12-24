@@ -5,7 +5,7 @@ use rslicer_config::{
     CustomGcode, DynamicConfig, List, ObjectConfig, PrintConfig, RegionConfig, TemplateCache,
 };
 use rslicer_gcode::variables::PrintVariables;
-use rslicer_gcode::{Cmd, Feature, Heater, Layer, MoveKind, ObjectLabel, Section};
+use rslicer_gcode::{Cmd, Feature, Heater, Layer, Mark, MoveKind, ObjectLabel, Section};
 use rslicer_geometry::{Point, Rect, Ring, UNITS_PER_MM, Vector, mm_to_units};
 use rslicer_print::{
     ChainInfo, Flow, GroupInfo, HeightProfile, IslandId, IslandLayer, Job, LayerPlan, ObjectContext,
@@ -315,4 +315,140 @@ fn travels_keep_out_of_excluded_volumes() {
     assert!(hits(&free) >= LAYERS);
     assert_eq!(hits(&around), 0);
     assert_eq!(filament(&free[2]), filament(&around[2]));
+}
+
+/// A cube with walls of one filament and infill of another on some layers, beside a tower.
+fn with_tower(settings: &mut Settings, infill_on: &[usize]) -> Input {
+    let print = &mut settings.print;
+    print.filament.filament_diameter = List::from(vec![1.75; 2]);
+    print.filament_change.single_extruder_multi_material = true;
+    print.templates.change_filament_gcode = "CHANGE".into();
+    print.bed.printable_area = [(0.0, 0.0), (200.0, 0.0), (200.0, 200.0), (0.0, 200.0)]
+        .map(rslicer_geometry::glam::DVec2::from)
+        .to_vec()
+        .into();
+    print.tower.enable_prime_tower = true;
+    print.tower.prime_tower_width = 30.0;
+    print.tower.wipe_tower_x = List::from(vec![120.0]);
+    print.tower.wipe_tower_y = List::from(vec![100.0]);
+    print.skirt.skirt_loops = 0;
+    print.flush.flush_volumes_matrix = List::from(vec![0.0, 70.0, 70.0, 0.0]);
+    settings.region.infill.sparse_infill_filament_id = 2;
+    let mut input = cubes(settings, 1);
+    let fill = |i: usize| {
+        if infill_on.contains(&i) { toolpaths(&[Role::SparseInfill]) } else { Toolpaths::new() }
+    };
+    input.objects[0].layers.fills = Some(Arc::new((0..LAYERS).map(fill).collect()));
+    let object = &input.objects[0];
+    let objects = [tools::Object { context: &object.context, layers: &object.layers, copies: 1 }];
+    let request = Request::new(&input.config, &objects, &input.custom_gcode);
+    let plan = tools::plan(&request).unwrap();
+    let tower = crate::tower::Tower::new(&request, &plan, &[]).unwrap();
+    (input.plan, input.tower) = (Arc::new(plan), tower.map(Arc::new));
+    input
+}
+
+/// What happens at the tower and with the filament.
+#[derive(Debug, Default)]
+struct Visits {
+    scripts: usize,
+    changes: usize,
+    /// The nozzle was below the print.
+    sinks: bool,
+}
+
+/// Checks that scripts are printed at the tower and the rest is not, and that the nozzle is only below the print there.
+fn follow(input: &Input, layers: &[Layer]) -> Visits {
+    use rslicer_geometry::AreaOps;
+    let tower = input.tower.as_ref().unwrap();
+    let footprint = tower.shape.footprint.offset(2.0);
+    let mut out = Visits::default();
+    // Up to the first line, the start G-code decides about the height.
+    let (mut before, mut has_printed) = (0, false);
+    for layer in &layers[1..=LAYERS] {
+        out.changes += layer.text.matches("CHANGE").count();
+        let (mut at, mut height, mut in_script) = (layer.start.pos, layer.start.z, false);
+        for op in &layer.ops {
+            match op.cmd() {
+                Cmd::Mark(Mark::TowerStart) => {
+                    in_script = true;
+                    out.scripts += 1;
+                }
+                Cmd::Mark(Mark::TowerEnd) => in_script = false,
+                Cmd::Move { kind, to, dz, .. } => {
+                    let is_inside = [at, to].iter().all(|p| footprint.iter().any(|a| a.contains(*p)));
+                    // Entering a layer may lead up from the one below.
+                    let low = height.max(height + dz) < mm_to_units(layer.z) - rslicer_geometry::EPSILON
+                        || height.min(height + dz) < before - rslicer_geometry::EPSILON;
+                    if low && to != at && has_printed {
+                        assert!(is_inside, "{} at {:?}", layer.z, to.to_mm());
+                        out.sinks = true;
+                    }
+                    if kind == MoveKind::Extrude {
+                        has_printed = true;
+                        assert_eq!(is_inside, in_script, "{} at {:?}", layer.z, to.to_mm());
+                    }
+                    height += dz;
+                    at = to;
+                }
+                _ => {}
+            }
+        }
+        before = mm_to_units(layer.z);
+    }
+    out
+}
+
+#[test]
+fn changes_filaments_at_the_tower() {
+    let mut settings = settings();
+    settings.print.filament_change.single_extruder_multi_material = false;
+    let input = with_tower(&mut settings, &[0, 1, 2, 3, 4]);
+    let visits = follow(&input, &stream(&input));
+    assert_eq!(visits.changes, LAYERS, "{visits:?}");
+    assert!(visits.scripts >= LAYERS && !visits.sinks, "{visits:?}");
+}
+
+#[test]
+fn a_lower_tower_is_only_entered_from_above() {
+    let mut settings = settings();
+    settings.print.retraction.z_hop = List::from(vec![0.4]);
+    settings.print.tower.wipe_tower_no_sparse_layers = true;
+    let input = with_tower(&mut settings, &[0, 4]);
+    assert!(!input.tower.as_ref().unwrap().kept_sparse);
+    let visits = follow(&input, &stream(&input));
+    assert!(visits.changes == 3 && visits.sinks, "{visits:?}");
+}
+
+/// The tower pulls out the old filament and pushes in the new one: retracting as well would leave gaps or blobs.
+#[test]
+fn swaps_do_not_retract() {
+    let input = with_tower(&mut settings(), &[0, 1, 2, 3, 4]);
+    let tower = input.tower.as_ref().unwrap();
+    assert!(tower.layers.iter().flatten().flat_map(|l| l.stops.iter().flatten()).any(|s| s.swaps));
+    let layers = stream(&input);
+    follow(&input, &layers);
+    // What happens to the filament between two scripts.
+    let (mut gap, mut printed, mut swaps) = (vec![], true, 0);
+    for op in layers[1..=LAYERS].iter().flat_map(|l| &l.ops) {
+        match op.cmd() {
+            Cmd::Mark(Mark::TowerEnd) => (gap, printed) = (vec![], false),
+            Cmd::Mark(Mark::TowerStart) if !printed => {
+                assert!(gap.is_empty(), "{gap:?}");
+                swaps += 1;
+            }
+            Cmd::Filament { e } => gap.push(e),
+            Cmd::Move { kind: MoveKind::Extrude, .. } => printed = true,
+            _ => {}
+        }
+    }
+    assert_eq!(swaps, LAYERS);
+    assert!(input.tower.as_ref().unwrap().unload.is_some());
+    let end: f32 = layers[LAYERS + 1]
+        .ops
+        .iter()
+        .map(|op| if let Cmd::Filament { e } = op.cmd() { e } else { 0.0 })
+        .sum();
+    // Out of the hotend, and not pulled back once more.
+    assert!(end < -20.0, "{end}");
 }
