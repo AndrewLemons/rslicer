@@ -1,3 +1,4 @@
+use std::collections::{HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
 use std::sync::Arc;
 
@@ -251,6 +252,43 @@ impl Document {
             added.into_iter().for_each(|i| object.instances.push(i));
         }
         ids
+    }
+
+    /// Gives copies the numbers that a file has for them, because G-code and printers refer to those. Numbers that are
+    /// out of range or claimed more than once are ignored. Afterwards `wanted` has the new ids of the copies.
+    // Orca: Model.hpp::ModelInstance::loaded_id
+    pub fn number_instances(&mut self, wanted: &mut [(u32, InstanceId)]) {
+        /// Pictures tell copies apart by a colour with the number in it.
+        const LIMIT: u32 = 1 << 24;
+        let mut claims: HashMap<u32, u32> = HashMap::new();
+        for (number, _) in &*wanted {
+            *claims.entry(*number).or_default() += 1;
+        }
+        let is_good = |number: u32| (1..LIMIT).contains(&number) && claims.get(&number) == Some(&1);
+        let numbers: HashMap<InstanceId, u32> =
+            wanted.iter().filter(|(number, _)| is_good(*number)).map(|(number, id)| (*id, *number)).collect();
+        let Some(last) = numbers.values().max() else { return };
+        self.next_id = self.next_id.max(last + 1);
+        let taken: HashSet<u32> = numbers.values().copied().collect();
+        let mut next_id = self.next_id;
+        let mut changed = HashMap::new();
+        let is_affected = |i: &Instance| numbers.contains_key(&i.id) || taken.contains(&i.id.0);
+        self.objects.edit_where(
+            |o| o.instances.iter().any(|i| is_affected(i)),
+            |o| {
+                o.instances.edit_where(is_affected, |i| {
+                    let id = InstanceId(numbers.get(&i.id).copied().unwrap_or_else(|| {
+                        next_id += 1;
+                        next_id - 1
+                    }));
+                    changed.insert(std::mem::replace(&mut i.id, id), id);
+                });
+            },
+        );
+        self.next_id = next_id;
+        for (_, id) in wanted {
+            *id = changed.get(id).copied().unwrap_or(*id);
+        }
     }
 
     /// Removes the copies for which `which` holds, and objects that have none left.

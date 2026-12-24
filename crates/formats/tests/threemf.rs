@@ -169,6 +169,19 @@ fn sliced_plates_survive() {
     }
 }
 
+/// Printers and the G-code of the project know the copies by these numbers.
+#[test]
+fn copies_keep_their_numbers() {
+    let document = painted_cube();
+    let old = document.objects[0].instances[0].id.0;
+    let from = format!("key=\"identify_id\" value=\"{old}\"");
+    let data =
+        edit(&write(&document), SETTINGS, |text| text.replace(&from, "key=\"identify_id\" value=\"69\""));
+    let project = open(data).unwrap();
+    let id = project.document.objects[0].instances[0].id;
+    assert_eq!((id.0, &*project.numbers), (69, &[(69, id)][..]));
+}
+
 // test_3mf.cpp: A project with a plate id below 1 fails to load
 #[test]
 fn plates_without_a_valid_number_are_an_error() {

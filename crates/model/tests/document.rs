@@ -52,6 +52,24 @@ fn ids_are_never_used_twice() {
 }
 
 #[test]
+fn copies_can_have_the_numbers_of_a_file() {
+    let (mut document, _, id) = project(1);
+    let copies = vec![Instance::clone(&document.objects[0].instances[0]); 3];
+    document.add_instances(id, copies);
+    let numbers = |d: &Document| d.objects[0].instances.iter().map(|i| i.id.0).collect::<Vec<_>>();
+    let [a, b, c, d] = numbers(&document)[..] else { panic!() };
+    // The second wants the number of the last, which has to give it up; two want the same; one is out of range.
+    let mut wanted = [(69, a), (d, b), (88, c), (88, d), (u32::MAX, c)].map(|(n, id)| (n, InstanceId(id)));
+    document.number_instances(&mut wanted);
+    let new = numbers(&document);
+    assert_eq!(new[..3], [69, d, c]);
+    assert!(new[3] > 69, "{new:?}");
+    assert_eq!(wanted.map(|(_, id)| id.0), [69, d, c, new[3], c]);
+    let next = document.duplicate_objects(&[id], DVec3::X)[0];
+    assert!(document.object(next).unwrap().instances.iter().all(|i| i.id.0 > new[3]));
+}
+
+#[test]
 fn replacing_keeps_the_ids_that_still_mean_the_same() {
     let (mut document, _, id) = project(1);
     let old = Object::clone(document.object(id).unwrap());

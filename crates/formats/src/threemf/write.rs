@@ -630,6 +630,10 @@ fn model_settings(
         }
         out.push_str("  </plate>\n");
     }
+    if entries.is_empty() {
+        out.push_str("</config>\n");
+        return out;
+    }
     out.push_str("  <assemble>\n");
     for entry in entries {
         for (copy, instance) in entry.object.instances.iter().enumerate() {

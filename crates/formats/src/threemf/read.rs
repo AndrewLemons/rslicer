@@ -749,7 +749,7 @@ impl<'a> Reader<'a> {
             }
         }
 
-        let mut numbers = Vec::new();
+        let mut numbers: Vec<(u32, InstanceId)> = Vec::new();
         for (index, mut object) in objects.into_iter().enumerate() {
             if !self.program.has_plates() {
                 object.sort_parts();
@@ -783,6 +783,8 @@ impl<'a> Reader<'a> {
                 }
             }
         }
+        // The G-code in the file, printers and other programs know the copies by these numbers.
+        document.number_instances(&mut numbers);
         numbers.sort_unstable();
         numbers
     }
