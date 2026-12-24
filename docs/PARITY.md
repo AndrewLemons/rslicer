@@ -140,9 +140,10 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
 - **Order of filaments** wastes the least over all layers together, for any number of filaments. The reference looks one layer
   ahead and gives up on the optimum above eight. A custom order for a layer is kept exactly, also across nozzles.
 - **Filaments for nozzles** are chosen by a search with a fixed number of steps, so the result is always the same. The
-  reference searches until a time limit. On its golden cases ours scores at most 1.2% worse and up to 4% better, but for
-  two: a tiny one (6 s instead of 4 s) and one that matches loaded colours, where we tell finer differences apart (19% worse
-  by its measure). Identical filaments may use different nozzles, and the nozzle on the main extruder only swaps with another if that wastes hardly more.
+  reference searches until a time limit. On its golden cases ours scores from 1.2% worse to 5% better, except
+  for three: a tiny one (6 s instead of 4 s), one that matches loaded colours, where we tell finer differences apart (19%
+  worse by its measure), and another of these that takes less than half. Identical filaments may use different nozzles, and
+  the nozzle on the main extruder only swaps with another if that wastes hardly more.
 - **Purging into support** is decided for each copy and each part of the support.
 - **Prime towers** share one design for all printers (`cargo run -p rslicer-engine --example towers` compares them):
   - Those of the generic design end with the last change of filament, like the others, instead of a layer above it.
