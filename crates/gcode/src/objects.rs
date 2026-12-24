@@ -1,3 +1,5 @@
+use rslicer_geometry::glam::DVec2;
+
 /// How G-code refers to one copy of an object, so that firmware can skip it.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct ObjectLabel {
@@ -7,6 +9,10 @@ pub struct ObjectLabel {
     pub name: String,
     /// Number for `M486` and Bambu's `M624`.
     pub number: u32,
+    /// Middle and convex outline of the copy in mm on the plate, for the definitions at the start of the file. Unknown
+    /// in files that were read.
+    pub center: DVec2,
+    pub outline: Vec<DVec2>,
 }
 
 impl ObjectLabel {
