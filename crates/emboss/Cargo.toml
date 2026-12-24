@@ -15,6 +15,7 @@ rslicer-mesh.workspace = true
 rslicer-model.workspace = true
 # Loads fontconfig at run time where there is one, instead of linking to it.
 fontique = { version = "0.13", default-features = false, features = ["system", "fontconfig-dlopen"] }
+flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 harfrust = "0.15"
 rayon.workspace = true
 rustc-hash = "2"
@@ -24,7 +25,7 @@ thiserror.workspace = true
 tracing.workspace = true
 unicode-bidi = "0.3.18"
 unicode-script = "0.5.9"
-usvg = { version = "0.51", default-features = false, features = ["svgz"] }
+usvg = { version = "0.51", default-features = false }
 
 [dev-dependencies]
 serde_json.workspace = true

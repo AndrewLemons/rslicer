@@ -1,10 +1,14 @@
 //! SVG files to outlines.
 
+use std::borrow::Cow;
+use std::io::Read;
+
+use flate2::read::GzDecoder;
 use rslicer_geometry::glam::{DAffine2, DVec2};
 use rslicer_geometry::{AreaOps, FillRule, MultiPolygon, Point, Rect, Workspace};
 use rslicer_mesh::Monitor;
 use usvg::tiny_skia_path::{Path, PathSegment, Transform};
-use usvg::{Group, Node, Options, Paint, Resolvers, Tree};
+use usvg::{Group, ImageHrefResolver, Node, Options, Paint, Resolvers, Tree};
 
 use crate::effort::{Effort, MAX_POINTS};
 use crate::outline::{Outline, merge, point};
@@ -45,24 +49,32 @@ const MAX_SIZE: f64 = 10_000.0;
 /// The largest number that makes sense in a drawing, in whatever units.
 const MAX_NUMBER: f64 = 1e8;
 
+/// The most text a packed drawing can have, in bytes. A few kilobytes can unpack to gigabytes.
+const MAX_TEXT: u64 = 64 << 20;
+
 /// SVG has 96 px to the inch.
 const MM_PER_PX: f64 = 25.4 / 96.0;
 
 impl Svg {
     /// Reads the content of an `.svg` or `.svgz` file.
     pub fn parse(data: &[u8]) -> Result<Self, EmbossError> {
+        let unpacked = unpack(data)?;
         // Some programs write a byte order mark, which the parser takes for text.
-        let data = data.strip_prefix(b"\xef\xbb\xbf").unwrap_or(data);
-        let (has_text, has_huge_numbers) = inspect(data);
-        if has_huge_numbers {
+        let data = unpacked.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&unpacked);
+        let text = std::str::from_utf8(data).map_err(|_| usvg::Error::NotAnUtf8Str)?;
+        let found = inspect(text);
+        if found.has_huge_numbers {
             return Err(EmbossError::TooLarge);
         }
         let options = Options { dpi: 96.0, ..Options::default() };
-        let tree = Tree::from_data(data, &options, &Resolvers::default())?;
+        let tree = Tree::from_str(text, &options, &no_images())?;
         let mut ignored = Vec::new();
         find_ignored(tree.root(), &mut ignored);
-        if has_text {
+        if found.has_text {
             ignored.push(Ignored::Text);
+        }
+        if found.has_images {
+            ignored.push(Ignored::Image);
         }
         ignored.sort_unstable();
         ignored.dedup();
@@ -272,36 +284,49 @@ fn find_ignored(group: &Group, found: &mut Vec<Ignored>) {
                 }
             }
             Node::Path(_) => {}
-            Node::Image(_) => found.push(Ignored::Image),
-            Node::Text(_) => found.push(Ignored::Text),
+            // `inspect` looks for them, since the parser drops them.
+            Node::Image(_) | Node::Text(_) => {}
         }
     }
 }
 
-/// Looks for text, which the parser drops without a trace as it has no fonts, and for coordinates so large that it would
-/// make millions of pieces of a single arc.
-fn inspect(data: &[u8]) -> (bool, bool) {
-    let unpacked;
-    let data = if data.starts_with(&[0x1f, 0x8b]) {
-        match usvg::decompress_svgz(data) {
-            Ok(data) => {
-                unpacked = data;
-                &unpacked
-            }
-            Err(_) => return (false, false),
-        }
-    } else {
-        data
-    };
+/// The text of an `.svgz` file, or `data` as it is.
+fn unpack(data: &[u8]) -> Result<Cow<'_, [u8]>, EmbossError> {
+    if !data.starts_with(&[0x1f, 0x8b]) {
+        return Ok(data.into());
+    }
+    let mut text = Vec::new();
+    let read = GzDecoder::new(data).take(MAX_TEXT + 1).read_to_end(&mut text);
+    read.map_err(|_| usvg::Error::MalformedGZip)?;
+    if text.len() as u64 > MAX_TEXT { Err(EmbossError::TooLarge) } else { Ok(text.into()) }
+}
+
+/// Finds no image of a drawing. The usual resolvers open every file that a drawing names, which strangers can use to read
+/// from devices, pipes or other computers, and we have no use for pictures anyway.
+fn no_images() -> Resolvers<'static> {
+    Resolvers {
+        image_href: ImageHrefResolver {
+            resolve_data: Box::new(|_, _, _, _| None),
+            resolve_string: Box::new(|_, _, _| None),
+        },
+    }
+}
+
+#[derive(Default)]
+struct Found {
+    has_text: bool,
+    has_images: bool,
+    has_huge_numbers: bool,
+}
+
+/// Looks for text and images, which the parser drops without a trace as it has neither fonts nor files, and for coordinates
+/// so large that it would make millions of pieces of a single arc.
+fn inspect(text: &str) -> Found {
     let options = usvg::roxmltree::ParsingOptions { allow_dtd: true, ..Default::default() };
-    let Ok(text) = std::str::from_utf8(data) else { return (false, false) };
     let Ok(document) = usvg::roxmltree::Document::parse_with_options(text, options) else {
-        return (false, false);
+        return Found::default();
     };
-    let has_text = document.descendants().any(|n| {
-        n.has_tag_name(("http://www.w3.org/2000/svg", "text"))
-            && n.descendants().any(|t| t.text().is_some_and(|t| !t.trim().is_empty()))
-    });
+    let is = |name| move |n: &usvg::roxmltree::Node| n.has_tag_name(("http://www.w3.org/2000/svg", name));
     let is_place = |name: &str| {
         matches!(
             name,
@@ -309,7 +334,14 @@ fn inspect(data: &[u8]) -> (bool, bool) {
         )
     };
     let mut attributes = document.descendants().flat_map(|n| n.attributes()).filter(|a| is_place(a.name()));
-    (has_text, attributes.any(|a| has_huge_number(a.value())))
+    Found {
+        has_text: document
+            .descendants()
+            .filter(is("text"))
+            .any(|n| n.descendants().any(|t| t.text().is_some_and(|t| !t.trim().is_empty()))),
+        has_images: document.descendants().any(|n| is("image")(&n)),
+        has_huge_numbers: attributes.any(|a| has_huge_number(a.value())),
+    }
 }
 
 fn has_huge_number(text: &str) -> bool {
@@ -416,5 +448,43 @@ mod tests {
         assert!(Svg::parse(b"<html/>").is_err());
         assert!(Svg::parse(b"").is_err());
         assert!(Svg::parse(&[0x1f, 0x8b, 3, 4]).is_err());
+    }
+
+    #[test]
+    fn opens_no_other_files() {
+        let path = std::env::temp_dir().join(format!("rslicer-{}-linked.svg", std::process::id()));
+        let inner = r#"<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><rect width="9" height="9" fill="url(#none) red" opacity="0.5"/></svg>"#;
+        std::fs::write(&path, inner).unwrap();
+        let hex: String = inner.bytes().map(|b| format!("%{b:02x}")).collect();
+        for href in [path.display().to_string(), format!("data:image/svg+xml,{hex}")] {
+            let svg = svg(&format!(
+                r##"<filter id="f"><feImage href="{href}"/></filter><rect width="9" height="9" filter="url(#f)"/>
+                <image href="{href}" width="9" height="9"/>"##
+            ));
+            fn images(group: &Group) -> usize {
+                let count = |node: &Node| match node {
+                    Node::Group(group) => images(group),
+                    node => usize::from(matches!(node, Node::Image(_))),
+                };
+                group.children().iter().map(count).sum()
+            }
+            assert_eq!(images(svg.tree.root()), 0, "{href}");
+            assert!(svg.ignored().contains(&Ignored::Image));
+        }
+        std::fs::remove_file(&path).unwrap();
+    }
+
+    #[test]
+    fn packed_drawings_are_limited() {
+        use std::io::Write;
+        let pack = |parts: &[&[u8]]| {
+            let mut out = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+            parts.iter().for_each(|part| out.write_all(part).unwrap());
+            out.finish().unwrap()
+        };
+        let (start, end) = (br#"<svg xmlns="http://www.w3.org/2000/svg">"#.as_slice(), b"</svg>".as_slice());
+        assert!(Svg::parse(&pack(&[start, end])).is_ok());
+        let space = vec![b' '; MAX_TEXT as usize];
+        assert!(matches!(Svg::parse(&pack(&[start, &space, end])), Err(EmbossError::TooLarge)));
     }
 }
