@@ -51,8 +51,9 @@ const KEYWORDS: &[&str] = &[
 ];
 
 pub(super) fn template(source: &str) -> Parsed<Vec<Node>> {
-    let mut parser = Parser { source, pos: 0, nesting: 0 };
-    parser.text_block(true)
+    // Orca drops blanks and line breaks at the start.
+    let pos = source.len() - source.trim_start_matches([' ', '\t', '\r', '\n']).len();
+    Parser { source, pos, nesting: 0 }.text_block(true)
 }
 
 pub(super) fn condition(source: &str) -> Parsed<Expr> {

@@ -1,11 +1,15 @@
 //! Checks against the profiles that ship with OrcaSlicer. Needs the reference sources:
 //! `cargo nextest run -p rslicer-config --run-ignored only`
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
-use rslicer_config::{ConfigFile, DynamicConfig, LoadReport, Lookup, keys};
+use rslicer_config::template::{Placeholder, PlaceholderGroup};
+use rslicer_config::{
+    Condition, ConfigFile, DynamicConfig, Env, Kind, LoadReport, Lookup, Session, TemplateCache, Value,
+    Variables, keys,
+};
 
 fn profiles() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.reference/orca-v2.5.4/resources/profiles")
@@ -113,5 +117,76 @@ fn all_profiles_find_their_parents() {
         for name in presets.keys() {
             assert!(inherited(name, &known).is_some(), "{}: {name}", dir.display());
         }
+    }
+}
+
+/// Every template of the profiles can be filled in with the documented variables.
+#[test]
+#[ignore = "needs the reference sources"]
+fn all_profile_templates_render() {
+    let mut vars = Variables::new();
+    let mut outputs = Variables::new();
+    for p in Placeholder::all() {
+        let one: Value = match p.kind {
+            Kind::Bool => false.into(),
+            Kind::Int => 1.into(),
+            Kind::Float => 1.5.into(),
+            Kind::String => "PLA".into(),
+            _ => continue,
+        };
+        let value = match p.kind {
+            _ if !p.is_list => one,
+            Kind::Bool => vec![false; 16].into(),
+            Kind::Int => vec![1; 16].into(),
+            Kind::Float => vec![1.5; 16].into(),
+            _ => vec![String::from("PLA"); 16].into(),
+        };
+        let target = if p.group == PlaceholderGroup::WritableState { &mut outputs } else { &mut vars };
+        target.set(p.name, value);
+    }
+    let defaults = DynamicConfig::defaults();
+    let templates = TemplateCache::default();
+    let mut count = 0;
+    let mut failures = BTreeSet::new();
+    for (path, file, _) in load_all() {
+        for (id, value) in file.config.iter() {
+            if !(id.key().ends_with("gcode") || id.key() == "filename_format") {
+                continue;
+            }
+            let texts = match value {
+                Value::Str(text) => vec![text.clone()],
+                Value::Strs(texts) => texts.to_vec(),
+                _ => continue,
+            };
+            for text in texts {
+                count += 1;
+                let env = Env {
+                    vars: &[&vars, &file.config, &defaults],
+                    outputs: Some(&mut outputs.clone()),
+                    session: Some(&mut Session::new(1)),
+                    ..Env::default()
+                };
+                if let Err(e) = templates.get(&text).and_then(|t| t.render(env)) {
+                    let name = path.file_stem().unwrap().to_str().unwrap();
+                    failures.insert(format!("{name}: {id}: {e}"));
+                }
+            }
+        }
+        for key in [keys::COMPATIBLE_PRINTERS_CONDITION, keys::COMPATIBLE_PRINTS_CONDITION] {
+            if let Some(text) = file.config.get(key).filter(|text| !text.is_empty()) {
+                count += 1;
+                Condition::parse(&text).unwrap().evaluate(&[&vars, &file.config, &defaults]).unwrap();
+            }
+        }
+    }
+    println!("{count} templates");
+    for failure in &failures {
+        println!("{failure}");
+    }
+    // Names that Orca does not know either.
+    let unknown =
+        ["used_tools", "chamber_temperatures", "nozzle_temperature_inital_layer", "retract_toolchange"];
+    for failure in &failures {
+        assert!(unknown.iter().any(|name| failure.contains(name)), "{failure}");
     }
 }

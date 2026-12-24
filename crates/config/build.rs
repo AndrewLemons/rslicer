@@ -77,7 +77,8 @@ fn main() {
         let mut files: Vec<_> = fs::read_dir(Path::new("options").join(dir))
             .unwrap()
             .map(|f| f.unwrap().path())
-            .filter(|p| p.extension().is_some_and(|e| e == "toml") && p.file_stem().unwrap() != "cli")
+            .filter(|p| p.extension().is_some_and(|e| e == "toml"))
+            .filter(|p| !["cli.toml", "placeholders.toml"].iter().any(|other| p.ends_with(other)))
             .collect();
         files.sort();
         for file in files {
@@ -104,6 +105,8 @@ fn main() {
     fs::write(Path::new(&out).join("configs.rs"), configs_code(&entries, &groups)).unwrap();
     let cli = fs::read_to_string("options/cli.toml").unwrap();
     fs::write(Path::new(&out).join("cli.rs"), cli_code(&cli)).unwrap();
+    let placeholders = fs::read_to_string("options/placeholders.toml").unwrap();
+    fs::write(Path::new(&out).join("placeholders.rs"), placeholders_code(&placeholders)).unwrap();
 }
 
 /// The parts of a type such as `[enum:NozzleType?]`.
@@ -392,10 +395,11 @@ fn cli_code(text: &str) -> String {
     for (key, value) in table {
         let d: CliDef = value.try_into().unwrap_or_else(|e| panic!("cli.toml: {key}: {e}"));
         let ty = parse_type(&d.ty);
-        let default = d.default.as_ref().map(|_| ()).map_or(vec![], |()| match d.default.as_ref().unwrap() {
-            Value::Array(items) => items.iter().map(scalar_text).collect(),
-            v => vec![scalar_text(v)],
-        });
+        let default = match &d.default {
+            None => vec![],
+            Some(Value::Array(items)) => items.iter().map(scalar_text).collect(),
+            Some(v) => vec![scalar_text(v)],
+        };
         let names = d.cli.unwrap_or_else(|| key.replace('_', "-"));
         let names: Vec<_> = names.split('|').collect();
         writeln!(
@@ -414,6 +418,43 @@ fn cli_code(text: &str) -> String {
             choices_code(&d.choices),
         )
         .unwrap();
+    }
+    out + "];\n"
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PlaceholderDef {
+    #[serde(rename = "type")]
+    ty: String,
+    #[serde(default)]
+    label: String,
+    #[serde(default)]
+    tooltip: String,
+    #[serde(default)]
+    templates: Vec<String>,
+}
+
+fn placeholders_code(text: &str) -> String {
+    let table: BTreeMap<String, BTreeMap<String, PlaceholderDef>> =
+        toml::from_str(text).unwrap_or_else(|e| panic!("placeholders.toml: {e}"));
+    let mut out = String::from("static PLACEHOLDERS: &[Placeholder] = &[\n");
+    for (group, items) in table {
+        for (name, d) in items {
+            let ty = parse_type(&d.ty);
+            writeln!(
+                out,
+                "Placeholder {{ name: {name:?}, group: PlaceholderGroup::{}, kind: {}, is_list: {}, label: {:?}, \
+                 tooltip: {:?}, templates: &{:?} }},",
+                pascal(&group),
+                kind_code(ty.base),
+                ty.list,
+                d.label,
+                d.tooltip,
+                d.templates,
+            )
+            .unwrap();
+        }
     }
     out + "];\n"
 }

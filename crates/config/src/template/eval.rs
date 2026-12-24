@@ -686,14 +686,13 @@ impl<'a> Machine<'a> {
                 let value = self.eval(value)?;
                 let number = value.number(NOT_NUMERIC)?;
                 let width = self.digit_count(width, "digits: second parameter must be integer")?;
-                let decimals = match decimals {
+                let (number, decimals) = match decimals {
                     Some(decimals) => {
-                        self.digit_count(decimals, "digits: third parameter must be integer")?
+                        (number, self.digit_count(decimals, "digits: third parameter must be integer")?)
                     }
-                    None => 0,
+                    // Adding zero makes a negative zero positive.
+                    None => (number.round() + 0.0, 0),
                 };
-                // Without decimals, Orca rounds halves away from zero.
-                let number = if decimals == 0 { number.round() + 0.0 } else { number };
                 Scalar::str(if *zeros {
                     format!("{number:0width$.decimals$}")
                 } else {
@@ -946,9 +945,16 @@ fn is_match(pattern: &Regex, text: &str, at: usize) -> Run<bool> {
 fn replace_all(pattern: &Regex, text: &str, replacement: &str, at: usize) -> Run<String> {
     let mut out = String::with_capacity(text.len());
     let mut copied = 0;
-    for captures in pattern.captures_iter(text) {
-        let captures = captures.map_err(regex_failed(at))?;
-        let Some(whole) = captures.get(0) else { continue };
+    // As in Perl and Orca's Boost, an empty match right after another match counts. `captures_iter` would skip it.
+    let mut next = Some(0);
+    while let Some(from) = next {
+        let captures = pattern.captures_from_pos(text, from).map_err(regex_failed(at))?;
+        let Some((captures, whole)) = captures.and_then(|c| c.get(0).map(|whole| (c, whole))) else { break };
+        next = if whole.start() < whole.end() {
+            Some(whole.end())
+        } else {
+            text[whole.end()..].chars().next().map(|c| whole.end() + c.len_utf8())
+        };
         out.push_str(&text[copied..whole.start()]);
         copied = whole.end();
         let mut rest = replacement;

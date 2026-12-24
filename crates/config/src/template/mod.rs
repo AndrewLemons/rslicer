@@ -16,6 +16,7 @@
 
 mod eval;
 mod parse;
+mod placeholders;
 mod vars;
 
 use std::collections::HashMap;
@@ -27,6 +28,7 @@ use fancy_regex::Regex;
 use crate::option::OptionId;
 
 pub use eval::{Env, Session};
+pub use placeholders::{Placeholder, PlaceholderGroup};
 pub use vars::{Variables, Vars};
 
 /// A template or condition is malformed, or fails for the values it was given.

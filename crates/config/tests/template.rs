@@ -71,6 +71,7 @@ fn text_and_variables() {
     s.check("{nozzle_temperature[foo]}", "357");
     s.check("test [ nozzle_temperature [foo] ] \n hu", "test 357 \n hu");
     s.check("a}b]c", "a}b]c");
+    s.check(" \n G28 \n", "G28 \n");
     s.check("Käse {\"größer\"} 🧀", "Käse größer 🧀");
     s.check(r#"{"a\nb\"c\\"}"#, "a\nb\"c\\");
     s.fails(r#"{"a\t"}"#, "Invalid escape sequence");
@@ -118,6 +119,7 @@ fn arithmetic() {
         ("{digits(13.84375892476, 15, 8)}", "    13.84375892"),
         ("{zdigits(13.84375892476, 15, 8)}", "000013.84375892"),
         ("{zdigits(-3, 5)}", "-0003"),
+        ("{zdigits(2.5, 2)}{zdigits(2.5, 2, 0)}", "0302"),
         ("{interpolate_table(13.5, (0, 0), (20, 20))}", "13.5"),
         ("{interpolate_table(13, (0, 0), (20, 20), (30, 20))}", "13"),
         ("{interpolate_table(25, (0, 0), (20, 20), (30, 20))}", "20"),
@@ -144,6 +146,7 @@ fn regular_expressions() {
     s.check(r#"{regex_replace("part.stl", /\.[^.]*$/, "")}"#, "part");
     s.check(r#"{regex_replace("Bracket v2.1", /\.stl$/, "")}"#, "Bracket v2.1");
     s.check(r#"{regex_replace("a-b-c", /-/, "_")}"#, "a_b_c");
+    s.check(r#"{regex_replace("a b", / */, "_")}"#, "_a__b_");
     s.check(r#"{regex_replace("v12", /v(\d+)/, "$1")}"#, "12");
     s.check(r#"{regex_replace("v12", /v(\d+)/, "<$&|${1}mm|$$>")}"#, "<v12|12mm|$>");
     s.check(r#"{regex_replace("part.stl", /\.[^.]*$/, "") + ".gcode"}"#, "part.gcode");
