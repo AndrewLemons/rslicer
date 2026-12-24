@@ -67,6 +67,51 @@ impl Topology {
     }
 
     pub(crate) fn with_edges(edges: &VertexEdges, triangles: &[[u32; 3]]) -> Self {
+        // Looking through the edges of both ends is fastest, unless very many meet in one place.
+        let looks: usize = edges.starts.windows(2).map(|w| ((w[1] - w[0]) as usize).pow(2)).sum();
+        if looks > 100 * edges.edges.len() {
+            Self::by_sorting(triangles)
+        } else {
+            Self::by_looking(edges, triangles)
+        }
+    }
+
+    /// The same as [`Self::by_looking`], in a time that does not depend on how many edges a vertex has.
+    fn by_sorting(triangles: &[[u32; 3]]) -> Self {
+        let mut sides: Vec<([u32; 2], bool, u32)> = triangles
+            .as_flattened()
+            .par_iter()
+            .enumerate()
+            .filter_map(|(edge, &from)| {
+                let to = triangles[edge / 3][(edge % 3 + 1) % 3];
+                (from != to).then(|| ([from.min(to), from.max(to)], from > to, edge as u32))
+            })
+            .collect();
+        sides.par_sort_unstable();
+        let mut neighbors = vec![[NONE; 3]; triangles.len()].into_boxed_slice();
+        let mut open_edges = triangles.len() * 3;
+        let mut crowded_edges = 0;
+        for same in sides.chunk_by(|a, b| a.0 == b.0) {
+            let (there, back) = same.split_at(same.partition_point(|side| !side.1));
+            for (&(.., a), &(.., b)) in there.iter().zip(back) {
+                neighbors.as_flattened_mut()[a as usize] = b / 3;
+                neighbors.as_flattened_mut()[b as usize] = a / 3;
+                open_edges -= 2;
+            }
+            if same.len() > 2 {
+                crowded_edges += same.len();
+            }
+        }
+        // An edge from a vertex to itself counts twice in the search.
+        let loops =
+            |t: &[u32; 3]| (0..3).filter(|&e| t[e] == t[(e + 1) % 3]).map(|e| t[e]).collect::<Vec<_>>();
+        let mut own: Vec<u32> = triangles.iter().flat_map(loops).collect();
+        own.sort_unstable();
+        crowded_edges += own.chunk_by(|a, b| a == b).filter(|c| c.len() > 1).map(<[u32]>::len).sum::<usize>();
+        Self { neighbors, open_edges, crowded_edges }
+    }
+
+    fn by_looking(edges: &VertexEdges, triangles: &[[u32; 3]]) -> Self {
         let end = |edge: u32| triangles[edge as usize / 3][(edge as usize % 3 + 1) % 3];
         let neighbors: Box<[[u32; 3]]> = (0..triangles.len() as u32)
             .into_par_iter()
@@ -131,5 +176,35 @@ impl Topology {
             count += 1;
         }
         (body, count as usize)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn both_ways_to_find_neighbors_agree() {
+        let mut seed = 1u64;
+        let mut random = |below: u64| {
+            seed = seed.wrapping_mul(0x5851_f42d_4c95_7f2d).wrapping_add(0x1405_7b7e_f767_814f);
+            ((seed >> 33) % below) as u32
+        };
+        for round in 0..200 {
+            let vertices = 3 + round % 20;
+            let count = 1 + random(60);
+            let triangles: Vec<[u32; 3]> = (0..count).map(|_| [0; 3].map(|_| random(vertices))).collect();
+            let edges = VertexEdges::new(vertices as usize, &triangles);
+            let (a, b) = (Topology::by_looking(&edges, &triangles), Topology::by_sorting(&triangles));
+            assert_eq!(a.neighbors, b.neighbors);
+            assert_eq!((a.open_edges, a.crowded_edges), (b.open_edges, b.crowded_edges));
+        }
+    }
+
+    #[test]
+    fn a_vertex_can_have_a_million_edges() {
+        let count = 1 << 20;
+        let triangles: Vec<[u32; 3]> = (1..count).map(|i| [0, i, i + 1]).collect();
+        assert_eq!(Topology::of(count as usize + 1, &triangles).open_edges, count as usize + 1);
     }
 }
