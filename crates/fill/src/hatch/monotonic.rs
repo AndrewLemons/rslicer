@@ -512,7 +512,7 @@ mod tests {
                 let outlines =
                     Outlines::new(piece, Rotation::new(0.0), -2_000.0, -20_000.0, &mut Workspace::default());
                 let from = i64::from(outlines.bounds.min.x);
-                let count = (i64::from(outlines.bounds.size().x) / 40_000) as usize;
+                let count = (outlines.bounds.size().x / 40_000) as usize;
                 for count in [count, count / 2] {
                     let scan = Scan { start: from + 20_005, step: 40_000, count };
                     for connect in [false, true] {
