@@ -81,8 +81,10 @@ pub fn compensate(
     })
 }
 
+/// Areas narrower than two outer walls keep their size.
 fn foot_width(context: &ObjectContext, layer: LayerId) -> Result<f64, SliceError> {
-    Ok(mm_to_units_f64(context.flow(RegionId(0), FlowRole::OuterWall, layer)?.elephant_foot_spacing()))
+    let flow = context.flow(RegionId(0), FlowRole::OuterWall, layer)?;
+    Ok(mm_to_units_f64(flow.width() + flow.spacing()))
 }
 
 fn single(

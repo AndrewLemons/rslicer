@@ -178,9 +178,12 @@ impl Interlocking<'_> {
                     });
                 }
             }
+            // Tops and bottoms count half a cell lower than sides. Cells below the bed are dropped later.
+            let skin_level = (i as i32 + level_shift as i32 - self.beam_layers as i32)
+                .div_euclid(self.cell_layers() as i32);
             let skin = if i == 0 { areas[0].clone() } else { areas[i].xor(&areas[i - 1]) };
             let skin = skin.opened(f64::from(width) / 2.0);
-            cells_within(&skin, width, shift, |x, y| out.push([x, y, level]));
+            cells_within(&skin, width, shift, |x, y| out.push([x, y, skin_level]));
             out.sort_unstable();
             out.dedup();
             Ok(out)

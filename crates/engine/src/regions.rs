@@ -61,7 +61,8 @@ impl RegionPlan {
     }
 
     pub fn range_at(&self, z: f64) -> &RangeRegions {
-        let i = self.ranges.partition_point(|r| r.to <= z);
+        // Heights may add up to a little less than the end of a range where they should meet it.
+        let i = self.ranges.partition_point(|r| r.to <= z + EPSILON_MM);
         &self.ranges[i.min(self.ranges.len() - 1)]
     }
 
@@ -225,15 +226,18 @@ impl RegionPlan {
         let shared_gradients = shared_gradients(input, |part| part_config(part, spans[0].2));
 
         let mut regions = Regions::default();
-        let mut ranges = Vec::with_capacity(spans.len());
-        for (from, to, range) in spans {
-            let mut members: Vec<Member> = Vec::new();
-            let mut boxes: Vec<Aabb<DVec3>> = Vec::new();
-            for (i, part) in parts.iter().enumerate() {
-                if matches!(part.kind, PartKind::SupportEnforcer | PartKind::SupportBlocker) {
-                    continue;
-                }
-                let bounds = bounds_between(&part.mesh, &(input.transform * part.transform), from, to);
+        let mut ranges: Vec<_> =
+            spans.iter().map(|&(from, to, _)| RangeRegions { from, to, members: Vec::new() }).collect();
+        let mut boxes: Vec<Vec<Aabb<DVec3>>> = vec![Vec::new(); spans.len()];
+        // Regions print in the order in which they are found: that of the parts, and for each that of the heights.
+        for (i, part) in parts.iter().enumerate() {
+            if matches!(part.kind, PartKind::SupportEnforcer | PartKind::SupportBlocker) {
+                continue;
+            }
+            for ((from, to, range), (RangeRegions { members, .. }, boxes)) in
+                spans.iter().zip(ranges.iter_mut().zip(&mut boxes))
+            {
+                let bounds = bounds_between(&part.mesh, &(input.transform * part.transform), *from, *to);
                 if bounds.is_empty() {
                     continue;
                 }
@@ -245,7 +249,7 @@ impl RegionPlan {
                 };
                 match part.kind {
                     PartKind::Solid => {
-                        let mut config = part_config(part, range);
+                        let mut config = part_config(part, *range);
                         let owner = feature_filaments(&mut config)
                             .into_iter()
                             .any(|f| shared_gradients.get(*f as usize - 1) == Some(&true))
@@ -254,23 +258,15 @@ impl RegionPlan {
                     }
                     PartKind::Negative => add(None, None),
                     _ => {
-                        for (parent, config) in
-                            modified(&members, &boxes, &bounds, &regions.configs, |config| {
-                                overrides.region(config, &[&part.config], false)
-                            })
-                        {
-                            members.push(Member {
-                                part: i,
-                                kind: part.kind,
-                                parent: Some(parent),
-                                region: Some(regions.find_or_add(config, None)),
-                            });
+                        let modify = |config: &_| overrides.region(config, &[&part.config], false);
+                        for (parent, config) in modified(members, boxes, &bounds, &regions.configs, modify) {
+                            let region = Some(regions.find_or_add(config, None));
+                            members.push(Member { part: i, kind: part.kind, parent: Some(parent), region });
                             boxes.push(bounds);
                         }
                     }
                 }
             }
-            ranges.push(RangeRegions { from, to, members });
         }
 
         let mut painted: Vec<(RegionId, u8, RegionId)> = Vec::new();

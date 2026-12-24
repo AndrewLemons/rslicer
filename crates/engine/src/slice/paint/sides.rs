@@ -236,7 +236,7 @@ fn colorize_ring(ring: &rslicer_geometry::Ring, first_edge: usize, spans: &[(usi
 /// Stretches of one colour around a ring, as the first run and the number of runs.
 fn stretches(runs: &[Run]) -> Vec<(usize, usize)> {
     let n = runs.len();
-    let Some(start) = (0..n).find(|i| runs[*i].color != runs[(i + n - 1) % n].color) else {
+    let Some(start) = (1..=n).find(|i| runs[i % n].color != runs[i - 1].color) else {
         return vec![(0, n)];
     };
     let mut out: Vec<(usize, usize)> = Vec::new();
@@ -250,35 +250,36 @@ fn stretches(runs: &[Run]) -> Vec<(usize, usize)> {
 }
 
 /// Takes colours away from runs that are too short to print.
-// Orca: MultiMaterialSegmentation.cpp::filter_colorized_polygon. Its last pass means to do what `ENCLOSED` does here, but
-// recolours the wrong stretch.
+// Orca: MultiMaterialSegmentation.cpp::filter_colorized_polygon. It has another pass, which changes nothing.
 fn absorb_short(runs: &mut [Run]) {
     let n = runs.len();
-    let pass = |runs: &mut [Run], takes: &dyn Fn(Color, f64, Color, f64, Color) -> bool| {
-        let stretches = stretches(runs);
-        if stretches.len() < 2 {
-            return;
+    // One or two runs between others of the same colour take that colour.
+    for between in [1, 2] {
+        for last in between + 1..n {
+            let color = runs[last].color;
+            let inner = last - between..last;
+            let length: f64 = runs[inner.clone()].iter().map(|r| r.length).sum();
+            if color.is_some() && runs[inner.start - 1].color == color && length <= ENCLOSED {
+                runs[inner].iter_mut().for_each(|r| r.color = color);
+            }
         }
+    }
+    let pass = |runs: &mut [Run], takes: &dyn Fn(Color, f64) -> bool| {
+        let stretches = stretches(runs);
         let length = |runs: &[Run], (first, count): (usize, usize)| -> f64 {
             (first..first + count).map(|i| runs[i % n].length).sum()
         };
-        for i in 0..stretches.len() {
-            let [this, next, after] = [i, i + 1, i + 2].map(|i| stretches[i % stretches.len()]);
-            let (color, next_color) = (runs[this.0].color, runs[next.0].color);
-            let after_color = runs[after.0].color;
-            if color != next_color
-                && takes(color, length(runs, this), next_color, length(runs, next), after_color)
+        for (i, this) in stretches.iter().enumerate() {
+            let next = stretches[(i + 1) % stretches.len()];
+            let color = runs[this.0].color;
+            if color != runs[next.0].color && length(runs, next) <= SHORT && takes(color, length(runs, *this))
             {
                 (next.0..next.0 + next.1).for_each(|i| runs[i % n].color = color);
             }
         }
     };
-    let enclosed =
-        |color: Color, _, _, next: f64, after: Color| color.is_some() && color == after && next <= ENCLOSED;
-    pass(runs, &enclosed);
-    pass(runs, &|_, this, _, next, _| this >= JOIN && next <= SHORT);
-    pass(runs, &|color, _, _, next, _| color.is_some() && next <= SHORT);
-    pass(runs, &enclosed);
+    pass(runs, &|_, length| length >= JOIN);
+    pass(runs, &|color, _| color.is_some());
 }
 
 fn divide_island(

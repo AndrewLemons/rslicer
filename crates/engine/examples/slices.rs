@@ -1,14 +1,15 @@
-//! Compares the slice step with the reference: slices <model.obj> <settings.gcode> <object-1-slices.txt>
+//! Compares the slice step with the reference: slices <model.obj> <settings.gcode> <object-1-slices.txt> [marks.txt]
 //!
-//! The settings are those at the end of a G-code file, and the slices come from `tools/oracle/dump.sh`. Every object in
-//! the OBJ file (`o` line) becomes a part.
+//! The settings are those at the end of a G-code file, and the slices come from `tools/oracle/dump.sh`. The marks
+//! have the same format, with support enforcers as region 0 and blockers as region 1. See [`read_model`] for the model.
 
 use std::fs::{File, read_to_string};
 use std::io::BufReader;
+use std::sync::Arc;
 use std::time::Instant;
 
-use rslicer_config::files;
-use rslicer_engine::{Object, Part, Plate, Snapshot, slice};
+use rslicer_config::{DynamicConfig, OptionId, files};
+use rslicer_engine::{Object, Part, PartKind, Plate, Range, Snapshot, slice};
 use rslicer_geometry::glam::{DAffine3, Vec3};
 use rslicer_geometry::{Area, AreaOps, MultiPolygon, Point, Polygon, UNITS_PER_MM};
 use rslicer_mesh::Mesh;
@@ -16,13 +17,12 @@ use rslicer_print::Job;
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let [model, settings, reference] = &args[..] else {
-        eprintln!("usage: slices <model.obj> <settings.gcode> <object-1-slices.txt>");
+    let ([model, settings, reference] | [model, settings, reference, _]) = &args[..] else {
+        eprintln!("usage: slices <model.obj> <settings.gcode> <object-1-slices.txt> [marks.txt]");
         std::process::exit(2);
     };
     let (config, _) = files::from_gcode(BufReader::new(File::open(settings).unwrap())).unwrap();
-    let parts: Vec<Part> = read_obj(&read_to_string(model).unwrap()).into_iter().map(Part::new).collect();
-    let object = Object { parts: parts.into(), instances: vec![DAffine3::IDENTITY], ..Object::default() };
+    let object = read_model(&read_to_string(model).unwrap());
     let maps_filaments =
         config.text(rslicer_config::keys::PRINTER_MODEL).is_some_and(|m| m.starts_with("Bambu Lab"));
     let snapshot =
@@ -39,31 +39,71 @@ fn main() {
     let mut worst = [(0.0f64, 0); 2];
     let mut total = [0.0; 2];
     let mut whole = 0.0;
+    let mut apart = Vec::new();
     for (i, (ours, theirs)) in layers.iter().zip(&expected).enumerate() {
         for (a, b) in [(ours.print_z, theirs.z[0]), (ours.height, theirs.z[1]), (ours.slice_z, theirs.z[2])] {
             heights = heights.max((a - b).abs());
         }
         let id = rslicer_print::LayerId::from_index(i);
         if std::env::var("LAYER").is_ok_and(|l| l == i.to_string()) {
-            println!("ours {:?}\ntheirs {:?}", sliced.islands[id].areas(), theirs.islands);
+            let ours: Vec<f64> = sliced.outlines[id].regions().map(|(_, a)| a.area() / mm2()).collect();
+            let layer = theirs;
+            let theirs: Vec<f64> = theirs.regions.iter().map(|a| a.area() / mm2()).collect();
+            for (r, area) in sliced.outlines[id].regions() {
+                for part in area.xor(&layer.regions[r.index()]).iter().filter(|p| p.area() / mm2() > 0.05) {
+                    let bounds = part.bounds();
+                    println!(
+                        "region {}: {:.3} mm2 at {:?} - {:?}",
+                        r.index(),
+                        part.area() / mm2(),
+                        bounds.min.to_mm(),
+                        bounds.max.to_mm()
+                    );
+                }
+            }
+            println!("areas of regions: ours {ours:.3?}, theirs {theirs:.3?}");
         }
         let islands = difference(sliced.islands[id].areas(), &theirs.islands);
         let regions = sliced.outlines[id].regions().map(|(r, area)| {
             theirs.regions.get(r.index()).map_or(area.area(), |t| difference(&area, t)) / mm2()
         });
         whole += theirs.islands.area() / mm2();
-        for (k, difference) in [islands / mm2(), regions.sum()].into_iter().enumerate() {
+        let regions: f64 = regions.sum();
+        if regions > 0.1 {
+            apart.push(format!("{i}: {regions:.2}"));
+        }
+        for (k, difference) in [islands / mm2(), regions].into_iter().enumerate() {
             total[k] += difference;
             if difference > worst[k].0 {
                 worst[k] = (difference, i);
             }
         }
     }
+    if !apart.is_empty() {
+        println!("mm2 apart by layer: {}", apart.join(", "));
+    }
     let points: usize = sliced.outlines.iter().map(|(_, l)| l.all().points().len()).sum();
     println!("layers {} / {}, heights within {heights:.6} mm, {points} points", layers.len(), expected.len());
     for (name, k) in [("islands", 0), ("regions", 1)] {
         let (area, layer) = worst[k];
         println!("{name}: {:.5}% apart, worst {area:.4} mm2 on layer {layer}", 100.0 * total[k] / whole);
+    }
+    if let Some(marks) = args.get(3) {
+        let theirs = read_dump(&read_to_string(marks).unwrap());
+        let object = &plate.objects[0];
+        let ours = slice::support_marks(&Job::default(), &sliced.context, object).unwrap();
+        for (k, ours) in [&ours.enforcers, &ours.blockers].into_iter().enumerate() {
+            let of = |i: usize| ours.get(i).cloned().unwrap_or_default();
+            let apart: Vec<f64> =
+                theirs.iter().enumerate().map(|(i, t)| difference(&of(i), &t.regions[k]) / mm2()).collect();
+            let whole: f64 = theirs.iter().map(|t| t.regions[k].area() / mm2()).sum();
+            let worst = apart.iter().copied().fold(0.0, f64::max);
+            println!(
+                "{}: {:.4} of {whole:.2} mm2 apart, worst {worst:.4}",
+                ["enforcers", "blockers"][k],
+                apart.iter().sum::<f64>()
+            );
+        }
     }
     println!("{:.1} ms", elapsed.as_secs_f64() * 1e3);
 }
@@ -76,30 +116,79 @@ fn difference(a: &(impl Area + ?Sized), b: &MultiPolygon) -> f64 {
     a.xor(b).area()
 }
 
-fn read_obj(text: &str) -> Vec<Mesh> {
+/// Reads an OBJ file with a few additions: `o <kind>` starts a part, `c <key> <value>` overrides a setting of it,
+/// `p <color|supports|fuzzy> <code>` paints the triangle before it as 3MF files do, and `r <from> <to> <key>=<value>...`
+/// is a height range.
+fn read_model(text: &str) -> Object {
     let mut vertices = Vec::new();
-    let mut parts: Vec<Vec<[Vec3; 3]>> = Vec::new();
+    let mut parts: Vec<(Part, Vec<[u32; 3]>)> = Vec::new();
+    let mut ranges = Vec::new();
     for line in text.lines() {
-        let mut words = line.split_whitespace();
-        match words.next() {
-            Some("o") => parts.push(Vec::new()),
-            Some("v") => {
-                let v: Vec<f32> = words.map(|w| w.parse().unwrap()).collect();
+        let words: Vec<&str> = line.split_whitespace().collect();
+        let Some((kind, words)) = words.split_first() else { continue };
+        match *kind {
+            "o" => {
+                let mut part = Part::new(Mesh::default());
+                part.kind = match words.first() {
+                    Some(&"negative") => PartKind::Negative,
+                    Some(&"modifier") => PartKind::Modifier,
+                    Some(&"enforcer") => PartKind::SupportEnforcer,
+                    Some(&"blocker") => PartKind::SupportBlocker,
+                    _ => PartKind::Solid,
+                };
+                parts.push((part, Vec::new()));
+            }
+            "c" => set(&mut parts.last_mut().unwrap().0.config, words[0], words[1]),
+            "r" => {
+                let [from, to] = [0, 1].map(|i: usize| words[i].parse().unwrap());
+                let mut config = Default::default();
+                for option in &words[2..] {
+                    let (key, value) = option.split_once('=').unwrap();
+                    set(&mut config, key, value);
+                }
+                ranges.push(Range { from, to, config });
+            }
+            "v" => {
+                let v: Vec<f32> = words.iter().map(|w| w.parse().unwrap()).collect();
                 vertices.push(Vec3::new(v[0], v[1], v[2]));
             }
-            Some("f") => {
-                let f: Vec<usize> =
-                    words.map(|w| w.split('/').next().unwrap().parse::<usize>().unwrap() - 1).collect();
+            "f" => {
+                let f: Vec<u32> =
+                    words.iter().map(|w| w.split('/').next().unwrap().parse::<u32>().unwrap() - 1).collect();
                 if parts.is_empty() {
-                    parts.push(Vec::new());
+                    parts.push((Part::new(Mesh::default()), Vec::new()));
                 }
-                let fan = (2..f.len()).map(|i| [vertices[f[0]], vertices[f[i - 1]], vertices[f[i]]]);
-                parts.last_mut().unwrap().extend(fan);
+                parts.last_mut().unwrap().1.extend((2..f.len()).map(|i| [f[0], f[i - 1], f[i]]));
+            }
+            "p" => {
+                let (part, triangles) = parts.last_mut().unwrap();
+                let paint = match words[0] {
+                    "color" => &mut part.colors,
+                    "supports" => &mut part.supports,
+                    _ => &mut part.fuzzy_skin,
+                };
+                Arc::make_mut(paint).set_hex(triangles.len() as u32 - 1, words[1]).unwrap();
             }
             _ => {}
         }
     }
-    parts.iter().filter(|p| !p.is_empty()).map(|p| Mesh::from_soup(p).unwrap()).collect()
+    let build = |(mut part, triangles): (Part, Vec<[u32; 3]>)| {
+        let corners: Vec<[Vec3; 3]> = triangles.iter().map(|t| t.map(|v| vertices[v as usize])).collect();
+        part.mesh = Mesh::from_soup(&corners).unwrap().into();
+        assert_eq!(part.mesh.triangles().len(), corners.len());
+        part
+    };
+    let parts: Vec<Part> = parts.into_iter().map(build).collect();
+    Object {
+        parts: parts.into(),
+        ranges: ranges.into(),
+        instances: vec![DAffine3::IDENTITY],
+        ..Object::default()
+    }
+}
+
+fn set(config: &mut Arc<DynamicConfig>, key: &str, value: &str) {
+    Arc::make_mut(config).set_text(OptionId::from_key(key).unwrap(), value).unwrap();
 }
 
 #[derive(Default)]
