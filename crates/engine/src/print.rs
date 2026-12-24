@@ -11,7 +11,7 @@ use rslicer_gcode::stages::{Pipeline, StageError};
 use rslicer_gcode::variables::{FileStatistics, PrintVariables, file_name};
 use rslicer_gcode::{
     Conflict, Counter, Estimate, EstimateConfig, Estimator, Layer, LayerTimes, ObjectLabel, Statistics,
-    find_conflict, preheat,
+    find_conflict, preheat, rest_idle,
 };
 use rslicer_geometry::{AreaOps, Point, UNITS_PER_MM, Vector};
 use rslicer_model::{BuildVolume, PartKind};
@@ -358,6 +358,7 @@ impl Print {
         let mut layers = done;
         let (mut times, estimate) = Estimator::run(EstimateConfig::new(config, false), &layers);
         preheat(config, &mut layers, &mut times);
+        rest_idle(config, &mut layers, &mut times);
         let (conflict, statistics) = rayon::join(
             || find_conflict(&layers),
             || {

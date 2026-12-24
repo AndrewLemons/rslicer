@@ -186,8 +186,12 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
 - **Pressure advance for RepRapFirmware** goes to the extruder that prints the filament.
 - **ColPic thumbnails** wider than 512 pixels are scaled down. The reference shears them.
 - **Preheating** starts with the first layer if a tool change follows sooner than the preheat time.
-- **Cooling idle nozzles** of Bambu printers with two nozzles (`enable_pre_heating`) is missing so far: they stay at printing
-  temperature, so they may ooze more.
+- **Cooling idle nozzles** of Bambu printers with two nozzles (`enable_pre_heating`): the command to heat up, which stops the
+  print for a moment, goes between two lines if there is a chance within 5 s, not into one. A nozzle that has no time to cool
+  is still heated early, where the reference leaves it to the change. On the first layer a nozzle starts with the full
+  temperature of that layer.
+- **Line numbers** (`gcode_add_line_number`) only go in front of commands. The reference numbers comments and settings as well,
+  so that no program finds them any more.
 - **Files of strangers** can do less: commands in `post_process` need consent, `filename_format` cannot choose a folder or an
   ending other than those of G-code, and settings about the connection to a printer are neither written to files nor read
   from them. See [SECURITY.md](SECURITY.md).

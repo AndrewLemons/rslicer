@@ -4,7 +4,7 @@ use rslicer_config::PrintConfig;
 
 use crate::{Cmd, Heater, Layer, LayerTimes, Op, Section};
 
-enum Edit {
+pub(crate) enum Edit {
     /// Puts the command in front of the op.
     Insert(Cmd),
     /// As `Insert`, with text that does the command.
@@ -77,6 +77,11 @@ pub fn preheat(config: &PrintConfig, layers: &mut [Layer], times: &mut [LayerTim
             }
         }
     }
+    apply_all(layers, times, edits);
+}
+
+/// Makes changes to layers, each before the op with its index.
+pub(crate) fn apply_all(layers: &mut [Layer], times: &mut [LayerTimes], edits: Vec<Vec<(usize, Edit)>>) {
     if edits.iter().all(Vec::is_empty) {
         return;
     }

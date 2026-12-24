@@ -28,7 +28,7 @@
 //! # After the stages
 //!
 //! 1. [`Estimator`] gives the time of each op.
-//! 2. [`preheat`] lets idle nozzles heat up before their turn.
+//! 2. [`preheat`] and [`rest_idle`] let idle nozzles heat up before their turn, the latter also cool.
 //! 3. [`Counter`] sums up time and filament, and [`find_conflict`] looks for objects in each other's way.
 //! 4. [`preview`] turns layers into moves to draw.
 //! 5. [`emit::Emitter`] writes the file, and [`post_process`] runs the user's scripts on it.
@@ -100,6 +100,7 @@ mod elegoo;
 pub mod emit;
 mod estimate;
 mod feature;
+mod idle;
 mod interpreter;
 mod objects;
 mod pchip;
@@ -117,6 +118,7 @@ mod words;
 pub use conflict::{Conflict, Owner, find_conflict};
 pub use estimate::{Changes, Estimate, EstimateConfig, Estimator, LayerTimes, Mode, Totals};
 pub use feature::Feature;
+pub use idle::rest_idle;
 pub use interpreter::{Dialect, Interpreter};
 pub use objects::ObjectLabel;
 pub use post_process::{Approval, Destination, PostProcessError, Scripts, post_process};
