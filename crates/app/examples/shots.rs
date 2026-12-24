@@ -122,6 +122,23 @@ const SCREENS: &[Screen] = &[
         closer(app);
         app.shell.workspace.run(Command::PlaceOnFace);
     }),
+    ("layers", NORMAL, false, |app| {
+        app.shell.workspace.run(Command::AddSphere);
+        app.shell.workspace.scale(3.0);
+        closer(app);
+        app.shell.workspace.run(Command::LayerHeights);
+        app.shell.workspace.tick();
+        app.shell.workspace.adapt_curve(0.4, None);
+    }),
+    ("layer-ranges-dark", NORMAL, true, |app| {
+        app.shell.workspace.run(Command::AddCylinder);
+        closer(app);
+        app.shell.workspace.run(Command::LayerHeights);
+        let object = app.shell.workspace.document().objects[0].id;
+        app.shell.workspace.add_range(object);
+        let target = app.shell.workspace.print_target();
+        app.shell.workspace.set_setting(&target, "wall_loops", Some("5"), None);
+    }),
     ("simplify", NORMAL, false, |app| {
         app.shell.workspace.run(Command::AddTorus);
         app.shell.workspace.scale(2.5);

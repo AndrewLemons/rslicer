@@ -2,6 +2,7 @@
 //! change the document themselves.
 
 mod files;
+mod heights;
 mod knife;
 mod matching;
 mod objects;
@@ -43,6 +44,7 @@ use session::Session;
 use shaping::Shaped;
 
 pub use files::{Details, Size};
+pub use heights::{Ladder, Pull};
 pub use knife::{Joint, Keep, Knife};
 pub use matching::{MOST_COLORS, Matching};
 pub use objects::{Grab, HELPERS, angles, kind_label};
@@ -61,6 +63,8 @@ pub struct Selection {
     pub copies: BTreeSet<InstanceId>,
     /// A part of the one selected object.
     pub part: Option<PartId>,
+    /// A height range of that object, by position.
+    pub range: Option<usize>,
 }
 
 impl Selection {
@@ -79,6 +83,7 @@ pub enum Tool {
     Scale,
     PlaceOnFace,
     Measure,
+    Layers,
     Cut,
     Combine,
     Simplify,
@@ -259,6 +264,8 @@ pub struct Workspace {
     /// The colours of what was just added are being given filaments.
     pub matching: Option<Matching>,
     pub session: Session,
+    /// The object whose layer heights are being changed.
+    pub ladder: Option<Ladder>,
     /// What the cut tool is about to do.
     pub knife: Option<Knife>,
     pub draft: Option<Draft>,
@@ -308,6 +315,7 @@ impl Workspace {
             matching: None,
             session: Session::default(),
             knife: None,
+            ladder: None,
             draft: None,
             parcels: Vec::new(),
         };
@@ -481,6 +489,9 @@ impl Workspace {
         if let Some(part) = self.selection.part {
             return Target::Part(part);
         }
+        if let Some((object, index)) = self.selected_range() {
+            return Target::Range(object, index);
+        }
         match self.selected_objects() {
             objects if objects.is_empty() => Target::Print,
             objects => Target::Objects(objects),
@@ -590,6 +601,7 @@ impl Workspace {
         self.sync_matching();
         self.sync_draft();
         self.sync_knife();
+        self.sync_ladder();
         let plate = self.plate;
         let fingerprint = self.fingerprints.1.get(&plate).copied().unwrap_or_default();
         let checked = self.problems.get(&plate).is_some_and(|(f, _)| *f == fingerprint);
@@ -647,6 +659,7 @@ impl Workspace {
         }
         self.selection.copies.retain(|id| document.instance(*id).is_some());
         self.selection.part = self.selection.part.filter(|id| document.part(*id).is_some());
+        self.selection.range = self.selected_range().map(|(_, index)| index);
         let variants = self.editor().variants(&Target::Print).len();
         if self.variant.index >= variants.max(1) {
             self.variant = Variant::default();
@@ -964,8 +977,8 @@ impl Workspace {
                         .is_some_and(|(o, _)| o.instances.len() > 1)
             }
             Paste => !self.clipboard.is_empty(),
-            SelectAll | Arrange | Orient | Repair | PlaceOnFace | Measure | PaintSupports | PaintSeam
-            | PaintColor | PaintFuzzy => self.document().on_plate(plate).next().is_some(),
+            SelectAll | Arrange | Orient | Repair | PlaceOnFace | Measure | LayerHeights | PaintSupports
+            | PaintSeam | PaintColor | PaintFuzzy => self.document().on_plate(plate).next().is_some(),
             NextPlate | PreviousPlate | DeletePlate => self.document().plates.len() > 1,
             Slice => self.has_printable(plate) && !self.is_blocked(plate) && !self.is_sliced(plate),
             StopSlicing => self.is_slicing(plate),
@@ -999,7 +1012,10 @@ impl Workspace {
             C::Copy => self.copy(),
             C::Paste => self.paste(),
             C::Duplicate => self.duplicate(),
-            C::Delete => self.delete(),
+            C::Delete => match self.selected_range() {
+                Some((object, index)) => self.remove_range(object, index),
+                None => self.delete(),
+            },
             C::SelectAll => {
                 let all: Vec<_> = self.document().on_plate(self.plate).map(|(_, c)| c.id).collect();
                 self.select(all, false);
@@ -1040,6 +1056,13 @@ impl Workspace {
             C::Scale => self.pick_tool(Tool::Scale),
             C::PlaceOnFace => self.pick_tool(Tool::PlaceOnFace),
             C::Measure => self.pick_tool(Tool::Measure),
+            C::LayerHeights => {
+                self.select_something();
+                self.pick_tool(Tool::Layers);
+                if self.tool == Tool::Layers {
+                    self.requests.push(Request::Frame(self.selection_bounds()));
+                }
+            }
             C::Cut => {
                 if self.tool == Tool::Cut || self.draw_knife() {
                     self.pick_tool(Tool::Cut);

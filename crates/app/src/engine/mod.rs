@@ -6,6 +6,7 @@
 mod calibration;
 pub mod check;
 mod gcode;
+mod layering;
 pub mod open;
 pub mod parcel;
 pub mod place;
@@ -23,6 +24,7 @@ use rslicer_render::Toolpath;
 
 pub use self::calibration::Calibrated;
 pub use self::gcode::{Gcode, LayerText};
+pub use self::layering::layering;
 pub use self::open::{Coloring, Models, Opened, Tint, View};
 pub use crate::jobs::{Cancelled, JobCtx};
 use crate::state::catalogue;

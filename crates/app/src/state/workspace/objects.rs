@@ -86,17 +86,25 @@ impl Workspace {
         } else {
             self.selection.copies = copies.into_iter().collect();
         }
-        self.selection.part = None;
+        (self.selection.part, self.selection.range) = (None, None);
         let first = self.selection.copies.first().copied();
         if let Some(plate) = first.and_then(|id| self.document().instance(id)?.1.plate) {
             self.plate = plate;
         }
     }
 
+    /// For tools that work on one object: the first of the plate, unless one is selected.
+    pub(super) fn select_something(&mut self) {
+        if self.selection.is_empty() {
+            let first = self.document().on_plate(self.plate).next().map(|(_, copy)| copy.id);
+            self.select(first, false);
+        }
+    }
+
     pub fn select_part(&mut self, part: PartId) {
         let Some((object, _)) = self.document().part(part) else { return };
         let copies = object.instances.iter().map(|c| c.id).collect();
-        self.selection = Selection { copies, part: Some(part) };
+        self.selection = Selection { copies, part: Some(part), range: None };
     }
 
     pub fn select_object(&mut self, object: ObjectId, extend: bool) {
@@ -330,7 +338,7 @@ impl Workspace {
         // From the world to where transforms of copies apply, or those of parts.
         let mut frame = self.placement(instance);
         if part.is_none() {
-            frame = frame * instance.transform.inverse();
+            frame *= instance.transform.inverse();
         }
         let by = frame.inverse() * by * frame;
         self.edit("Put faces together", None, |document| match part {

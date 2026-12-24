@@ -330,6 +330,10 @@ impl Shell {
             }
             Target::Objects(ids) => Some(format!("Only for {} objects", ids.len())),
             Target::Part(id) => document.part(*id).map(|(_, p)| format!("Only inside “{}”", p.name)),
+            Target::Range(id, index) => document.object(*id).and_then(|object| {
+                let range = object.height_ranges.get(*index)?;
+                Some(format!("Only from {:.2} to {:.2} mm of “{}”", range.from, range.to, object.name))
+            }),
             Target::Filament(slot) if project.presets.filaments.len() > 1 => {
                 ui.horizontal(|ui| {
                     for i in 0..project.presets.filaments.len() {

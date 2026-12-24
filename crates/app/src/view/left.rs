@@ -298,7 +298,7 @@ impl Shell {
         let c = colors(ui);
         let here: Vec<_> = object.instances.iter().filter(|x| x.plate == plate).collect();
         let selected = here.iter().any(|x| self.workspace.selection.copies.contains(&x.id));
-        let nested = object.parts.len() > 1 || here.len() > 1;
+        let nested = object.parts.len() > 1 || here.len() > 1 || !object.height_ranges.is_empty();
         let open = nested && !self.left.collapsed.contains(&object.id);
         if let Some((id, name, focus)) = &mut self.left.renaming
             && *id == object.id
@@ -326,7 +326,11 @@ impl Shell {
         let icon_ink = if overridden { c.accent } else { c.ink_2 };
         let row = TreeRow::new(Id::unique(("object", object.id, plate)), &object.name)
             .expanded(nested.then_some(open))
-            .selected(selected && self.workspace.selection.part.is_none())
+            .selected(
+                selected
+                    && self.workspace.selection.part.is_none()
+                    && self.workspace.selection.range.is_none(),
+            )
             .icon(if overridden { Icon::SlidersHorizontal } else { Icon::Box }, icon_ink)
             .detail(&detail)
             .muted(!printable)
@@ -385,6 +389,23 @@ impl Shell {
                 });
             }
         }
+        for (index, range) in object.height_ranges.iter().enumerate() {
+            let name = format!("{:.1} to {:.1} mm", range.from, range.to);
+            let row = TreeRow::new(Id::unique(("height range", object.id, index)), &name)
+                .depth(1)
+                .selected(self.workspace.selected_range() == Some((object.id, index)))
+                .icon(Icon::Layers2, c.accent)
+                .detail("Height range")
+                .show(ui);
+            if row.row.clicked() || row.row.secondary_clicked() {
+                self.workspace.select_range(object.id, index);
+            }
+            Popup::context_menu(&row.row).show(|ui| {
+                if menu_row(ui, Some(Icon::Trash2), "Remove height range", "", true) {
+                    self.workspace.remove_range(object.id, index);
+                }
+            });
+        }
         if here.len() > 1 {
             for (i, copy) in here.iter().enumerate() {
                 let chosen = self.workspace.selection.copies.contains(&copy.id);
@@ -414,6 +435,9 @@ impl Shell {
                 }
             }
             ui.separator();
+            if menu_row(ui, Some(Icon::Layers2), "Add height range", "", true) {
+                self.workspace.add_range(object.id);
+            }
             for kind in HELPERS {
                 ui.menu_button(format!("Add {}", kind_label(kind).to_lowercase()), |ui| {
                     for shape in Shape::ALL {

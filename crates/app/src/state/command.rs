@@ -91,6 +91,7 @@ commands! {
         Scale "scale" "Scale" Scaling "S";
         PlaceOnFace "place-on-face" "Place on face" PlaceFace "F";
         Measure "measure" "Measure" Ruler "U";
+        LayerHeights "layer-heights" "Layer heights" Layers2 "H";
         Cut "cut" "Cut" Scissors "K";
         Simplify "simplify" "Simplify" Triangle "";
         Combine "combine" "Join or subtract" Boolean "";

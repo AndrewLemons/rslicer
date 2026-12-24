@@ -1,5 +1,6 @@
 //! The plate: models, toolpaths and the tools that float over them.
 
+mod heights;
 mod matching;
 mod measure;
 mod paint;
@@ -16,7 +17,7 @@ use egui_wgpu::RenderState;
 use glam::{DAffine3, DVec3, Mat4, UVec2, Vec2, Vec3};
 use rslicer_config::{CustomGcodeItem, CustomGcodeKind};
 use rslicer_mesh::BooleanOp;
-use rslicer_model::{InstanceId, Outline, PartId, PartKind, PlateId};
+use rslicer_model::{InstanceId, ObjectId, Outline, PartId, PartKind, PlateId};
 use rslicer_render::{
     Aabb, Backdrop, Bed, Camera, ColorMode, Feature, Gizmo, GizmoDrag, GizmoMode, GizmoStyle, Instance, Kind,
     Ray, Scene, SectionPlane, Target, ToolpathView, ValueRange, View, Viewport, Visibility, navigator,
@@ -24,7 +25,7 @@ use rslicer_render::{
 use rslicer_ui::theme::{Type, colors, reduced_motion};
 use rslicer_ui::{
     Button, Icon, Mark, NumberField, badge, icon_button, icon_toggle, label, label_color, layer_rule,
-    move_scrubber, progress_bar, segmented, switch,
+    move_scrubber, progress_bar, segmented, slider, switch,
 };
 
 use super::gpu::{MeshCache, PathCache, SkinCache};
@@ -67,6 +68,8 @@ pub struct ViewportPanel {
     skins: SkinCache,
     paths: PathCache,
     paint: paint::PaintView,
+    /// The part of an object's height that is pointed out.
+    object_band: Option<(ObjectId, [f32; 2])>,
     /// What the section view cuts away.
     cut: Option<SectionPlane>,
     thumbnails: HashMap<PlateId, Thumbnail>,
@@ -86,6 +89,7 @@ pub struct ViewportPanel {
     drags: u64,
     lasso: Option<Pos2>,
     ruler: measure::Ruler,
+    heights: heights::HeightView,
     uniform: bool,
     /// Triangles that may still be drawn in this frame. What is beyond that shows as a box.
     budget: usize,
@@ -175,6 +179,8 @@ impl ViewportPanel {
             drags: 0,
             lasso: None,
             ruler: measure::Ruler::default(),
+            heights: heights::HeightView::default(),
+            object_band: None,
             uniform: true,
             budget: BUDGET,
             knife: Default::default(),
@@ -335,7 +341,9 @@ impl ViewportPanel {
                         },
                     overhang_angle: ((self.overhangs || only_overhangs) && part.is_solid())
                         .then_some(overhang),
-                    band: band.filter(|_| part.is_solid()),
+                    band: band
+                        .or(self.object_band.filter(|(id, _)| *id == object.id).map(|(_, band)| band))
+                        .filter(|_| part.is_solid()),
                     ..Instance::new(mesh, matrix(&place), color)
                 };
                 result.push(shown.clone());
@@ -492,15 +500,17 @@ impl Shell {
         self.viewport.view.navigation = self.workspace.prefs.navigation();
         self.viewport.view.camera.orthographic = self.workspace.prefs.orthographic;
         if let Some(bounds) = self.viewport.pending_frame.take() {
-            // Beside the panel of the tool in use, not behind it.
+            // Beside the panels of the tool in use, not behind them.
             let has_panel = !matches!(self.workspace.tool, Tool::Select | Tool::PlaceOnFace)
                 || self.workspace.matching.is_some();
-            let taken = if has_panel && rect.width() > 500.0 { 300.0 } else { 0.0 };
+            let left = if has_panel && rect.width() > 500.0 { 300.0 } else { 0.0 };
+            let right =
+                if self.workspace.tool == Tool::Layers && left > 0.0 { heights::CURVE + 12.0 } else { 0.0 };
             let view = &mut self.viewport.view;
             let mut to = view.camera;
-            to.fit(&bounds, (rect.width() - taken) / rect.height().max(1.0));
+            to.fit(&bounds, (rect.width() - left - right) / rect.height().max(1.0));
             let ray = to.ray(
-                Vec2::new((rect.width() - taken) / 2.0, rect.height() / 2.0),
+                Vec2::new((rect.width() - left + right) / 2.0, rect.height() / 2.0),
                 Vec2::new(rect.width(), rect.height()),
             );
             let straight =
@@ -563,6 +573,7 @@ impl Shell {
             self.measure_overlay(ui, rect, response.hovered());
             self.rest_overlay(ui, rect, response.hovered());
             self.brush_ring(ui);
+            self.height_curve(ui, rect);
         }
         rslicer_ui::theme::focus_ring(ui, &response, rect.shrink(2.0));
 
@@ -603,6 +614,7 @@ impl Shell {
         let document = w.document().clone();
         let dark = ui.visuals().dark_mode;
         let mut scene = Scene::empty(self.viewport.backdrop(ui));
+        self.viewport.object_band = self.height_band().filter(|_| !toolpaths);
         self.viewport.budget = BUDGET;
         for plate in &document.plates {
             if toolpaths && plate.id != active {
@@ -992,7 +1004,7 @@ impl Shell {
     }
 
     fn tool_rail(&mut self, ui: &mut Ui, rect: Rect) {
-        const BUTTONS: f32 = 14.0;
+        const BUTTONS: f32 = 15.0;
         const RULES: f32 = 2.0 * 9.0 + 8.0;
         // Low windows get smaller buttons.
         let size = ((rect.height() - 24.0 - RULES) / BUTTONS).floor().clamp(26.0, 34.0);
@@ -1002,6 +1014,7 @@ impl Shell {
             (Command::Scale, Tool::Scale),
             (Command::PlaceOnFace, Tool::PlaceOnFace),
             (Command::Measure, Tool::Measure),
+            (Command::LayerHeights, Tool::Layers),
             (Command::Cut, Tool::Cut),
         ];
         let height = BUTTONS * size + RULES;
@@ -1089,6 +1102,7 @@ impl Shell {
                 let width = if self.workspace.tool == Tool::Scale { 236.0 } else { 150.0 };
                 self.transform_panel(ui, Self::below_switch(rect, beside, width), width);
             }
+            Tool::Layers => self.heights_panel(ui, Self::below_switch(rect, beside, heights::WIDTH)),
             Tool::Cut => self.knife_panel(ui, Self::below_switch(rect, beside, shaping::WIDTH)),
             Tool::Simplify => self.simplify_panel(ui, Self::below_switch(rect, beside, shaping::WIDTH)),
             Tool::Combine => self.combine_panel(ui, Self::below_switch(rect, beside, shaping::WIDTH)),
@@ -1288,11 +1302,9 @@ impl Shell {
                 label(ui, "Cut away", Type::Body);
                 let axes = [(0, "X"), (1, "Y"), (2, "Z")];
                 segmented(ui, &mut section.axis, &axes, false);
-                ui.spacing_mut().slider_width = 150.0;
-                let slider = egui::Slider::new(&mut section.at, 0.0..=1.0).show_value(false);
-                let response = ui.add(slider);
-                ui.ctx()
-                    .accesskit_node_builder(response.id, |node| node.set_label("Position of the section"));
+                let mut at = f64::from(section.at);
+                slider(ui, "Position of the section", &mut at, 0.0..=1.0, 150.0);
+                section.at = at as f32;
                 if icon_button(ui, Icon::FlipHorizontal, "Show the other side").clicked() {
                     section.flipped = !section.flipped;
                 }

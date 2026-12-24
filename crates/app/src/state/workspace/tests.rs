@@ -683,3 +683,60 @@ fn faces_are_put_together_and_on_the_plate() {
     let placed = bounds(&w, ids[1]);
     assert!(placed.min.z.abs() < 1e-3 && (placed.size().z - cylinder.size().z).abs() < 1e-3);
 }
+
+#[test]
+fn layer_heights_are_drawn_and_reset() {
+    let mut w = workspace();
+    w.run(Command::AddSphere);
+    w.run(Command::LayerHeights);
+    w.tick();
+    let ladder = w.ladder.as_ref().expect("an object");
+    let (top, layers, normal) = (ladder.top(), ladder.layers, ladder.params.layer_height);
+    assert!(layers > 10 && !w.has_curve());
+    // A stroke is one step to undo, whatever it goes through.
+    for _ in 0..4 {
+        w.pull_curve(top / 2.0, Pull::To(normal * 0.6), 4.0, 7);
+        w.tick();
+    }
+    w.seal();
+    let ladder = w.ladder.as_ref().unwrap();
+    assert!(ladder.profile.height_at(top / 2.0) < normal * 0.75, "{}", ladder.profile.height_at(top / 2.0));
+    assert!(ladder.layers > layers && w.has_curve());
+    w.run(Command::Undo);
+    w.tick();
+    assert!(!w.has_curve());
+    assert_eq!(w.ladder.as_ref().unwrap().layers, layers);
+    // A ball has shallow slopes at the top and the bottom.
+    w.adapt_curve(0.3, None);
+    w.tick();
+    let ladder = w.ladder.as_ref().unwrap();
+    assert!(ladder.profile.height_at(top - 0.5) < ladder.profile.height_at(top / 2.0));
+    w.drop_curve();
+    w.tick();
+    assert!(!w.has_curve());
+}
+
+#[test]
+fn height_ranges_keep_apart_and_have_settings() {
+    let mut w = workspace();
+    w.run(Command::AddCube);
+    let id = w.document().objects[0].id;
+    w.add_range(id);
+    w.add_range(id);
+    let ranges = |w: &Workspace| -> Vec<[f64; 2]> {
+        w.document().object(id).unwrap().height_ranges.iter().map(|r| [r.from, r.to]).collect()
+    };
+    let [first, second] = ranges(&w)[..] else { panic!("two ranges") };
+    assert!(first[1] <= second[0]);
+    w.move_range(id, 0, first[0], 1000.0, None);
+    assert_eq!(ranges(&w)[0][1], second[0], "up to the next one");
+    w.select_range(id, 0);
+    let target = w.print_target();
+    assert_eq!(target, Target::Range(id, 0));
+    w.run(Command::LayerHeights);
+    w.tick();
+    assert_eq!(w.selected_range(), Some((id, 0)), "opening the tool keeps the selection");
+    w.run(Command::Delete);
+    assert_eq!(ranges(&w), [second]);
+    assert_eq!(w.selected_range(), None);
+}

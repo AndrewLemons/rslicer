@@ -432,6 +432,13 @@ impl Workspace {
                         part.settings.retain(|id, _| listed(id));
                     }
                 }
+                Target::Range(id, index) => {
+                    let object = project.document.object_mut(*id);
+                    if let Some(range) = object.and_then(|o| o.height_ranges.get_mut(*index)) {
+                        // What makes the range one.
+                        range.settings.retain(|id, _| listed(id) || id == keys::LAYER_HEIGHT.id);
+                    }
+                }
                 Target::Print => presets.process.edits = DynamicConfig::default(),
                 Target::Printer => presets.printer.edits = DynamicConfig::default(),
                 Target::Filament(slot) => {

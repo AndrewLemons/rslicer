@@ -19,6 +19,8 @@ pub enum Target {
     Printer,
     Objects(Vec<ObjectId>),
     Part(PartId),
+    /// A height range of an object, by position.
+    Range(ObjectId, usize),
 }
 
 impl Target {
@@ -26,7 +28,7 @@ impl Target {
         match self {
             Self::Filament(_) => Scope::Filament,
             Self::Printer => Scope::Printer,
-            Self::Print | Self::Objects(_) | Self::Part(_) => Scope::Print,
+            Self::Print | Self::Objects(_) | Self::Part(_) | Self::Range(..) => Scope::Print,
         }
     }
 
@@ -36,7 +38,7 @@ impl Target {
 
     /// Overrides of objects are listed per object rather than against a preset.
     pub fn is_override(&self) -> bool {
-        matches!(self, Self::Objects(_) | Self::Part(_))
+        matches!(self, Self::Objects(_) | Self::Part(_) | Self::Range(..))
     }
 }
 
@@ -94,6 +96,10 @@ impl<'a> Editor<'a> {
                 ids.iter().filter_map(|id| Some(&document.object(*id)?.settings)).collect()
             }
             Target::Part(id) => document.part(*id).map(|(_, p)| &p.settings).into_iter().collect(),
+            Target::Range(id, index) => {
+                let range = document.object(*id).and_then(|object| object.height_ranges.get(*index));
+                range.map(|range| &range.settings).into_iter().collect()
+            }
             _ => self.choice(target).map(|c| &c.edits).into_iter().collect(),
         }
     }
@@ -106,6 +112,10 @@ impl<'a> Editor<'a> {
             Target::Objects(_) => choice.and_then(|c| c.value(id)),
             Target::Part(part) => {
                 let object = self.project.document.part(*part).and_then(|(o, _)| o.settings.value(id));
+                object.or_else(|| choice.and_then(|c| c.value(id)))
+            }
+            Target::Range(object, _) => {
+                let object = self.project.document.object(*object).and_then(|o| o.settings.value(id));
                 object.or_else(|| choice.and_then(|c| c.value(id)))
             }
             _ => saved(),
@@ -314,6 +324,14 @@ pub fn write(
             return done;
         }
         Target::Part(id) => return project.document.part_mut(*id).is_none_or(|p| apply(&mut p.settings)),
+        Target::Range(object, index) => {
+            let Some(object) = project.document.object_mut(*object) else { return true };
+            if id == keys::LAYER_HEIGHT.id {
+                // A curve that was drawn would hide the change.
+                object.layer_heights = Default::default();
+            }
+            return object.height_ranges.get_mut(*index).is_none_or(|range| apply(&mut range.settings));
+        }
         Target::Print => &mut presets.process,
         Target::Printer => &mut presets.printer,
         Target::Filament(slot) => match presets.filaments.get_mut(*slot) {

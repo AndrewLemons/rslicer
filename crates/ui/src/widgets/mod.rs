@@ -6,6 +6,7 @@ mod overlay;
 mod palette;
 mod rule;
 mod select;
+mod slider;
 mod status;
 mod structure;
 mod text;
@@ -19,6 +20,7 @@ pub use overlay::{
 pub use palette::{CommandPalette, PaletteItem};
 pub use rule::{Mark, RuleResponse, layer_rule, move_scrubber};
 pub use select::{Select, SelectItem};
+pub use slider::slider;
 pub use status::{badge, empty_state, notice, progress_bar};
 pub use structure::{Section, TreeRow, TreeRowResponse, hairline, splitter, tabs};
 pub use text::{keys, label, label_color, search_field, secret_field, text_field, truncated};
