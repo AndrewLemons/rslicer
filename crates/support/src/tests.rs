@@ -7,8 +7,8 @@ use rslicer_geometry::{
     AreaOps, EPSILON_MM, MultiPolygon, Point, Polygon, Rect, glam::DVec2, mm_to_units_f64,
 };
 use rslicer_print::{
-    CancelToken, HeightProfile, IslandLayer, Job, LayerPlan, Layered, ObjectContext, ObjectId, PlanOptions,
-    RegionAreas, RegionContext, Role, SlicingParams, Tools,
+    CancelToken, HeightProfile, IslandLayer, Job, LayerPlan, Layered, Listener, ObjectContext, ObjectId,
+    PlanOptions, RegionAreas, RegionContext, Role, SlicingParams, SupportLayer, Tools, Warning,
 };
 
 use crate::{Kind, Stack, SupportInput, plan, support};
@@ -314,4 +314,108 @@ fn trees_can_be_filled_with_branches() {
     };
     let [hollow, branches] = ["hollow", "lightning"].map(|p| with(p)[0]);
     assert!(hollow < branches && branches < 1.5 * hollow, "{hollow} {branches}");
+}
+
+/// Heights at which lines with a role are printed.
+fn heights(model: &Model, role: Role) -> Vec<f64> {
+    let layers = support(&job(), &model.object, &model.input()).unwrap();
+    let has = |l: &&SupportLayer| l.toolpaths.paths().any(|p| p.role() == role);
+    layers.iter().filter(has).map(|l| l.print_z).collect()
+}
+
+#[test]
+fn interfaces_have_the_configured_layers() {
+    for style in STYLES {
+        let with = |shape: fn(f64) -> MultiPolygon, top, bottom| {
+            let layers = [("support_interface_top_layers", top), ("support_interface_bottom_layers", bottom)];
+            let options = [&style[..], &layers, &[("independent_support_layer_height", "0")]].concat();
+            heights(&Model::new(14.0, shape, &options), Role::SupportInterface)
+        };
+        assert_eq!(with(table, "4", "0").len(), 4, "{style:?}");
+        assert_eq!(with(table, "1", "0").len(), 1, "{style:?}");
+        assert!(with(table, "0", "0").is_empty(), "{style:?}");
+        let (top, both) = (with(shelf, "3", "0"), with(shelf, "3", "2"));
+        assert_eq!(top.len(), 3, "{style:?} {top:?}");
+        // Trees can stand next to the lower plate instead.
+        if !both.iter().all(|z| top.contains(z)) {
+            assert_eq!(both.len(), 5, "{style:?} {both:?}");
+            assert_eq!(with(shelf, "3", "-1").len(), 6, "{style:?} has as many below as above");
+        }
+    }
+}
+
+#[test]
+fn support_keeps_its_distance_above_and_below() {
+    for style in STYLES {
+        for (top, bottom) in [("0.2", "0.2"), ("0.4", "0.4"), ("0", "0")] {
+            let gaps = [("support_top_z_distance", top), ("support_bottom_z_distance", bottom)];
+            let model = Model::new(14.0, shelf, &[&style[..], &gaps].concat());
+            let layers = support(&job(), &model.object, &model.input()).unwrap();
+            let under = rect(6.0, 1.0, 19.0, 19.0);
+            let own = layers.iter().filter(|l| !l.islands.intersection(&under).is_empty());
+            let within: Vec<_> = own.filter(|l| l.print_z > 1.0 && l.print_z < 12.1).collect();
+            let gap = |text: &str| text.parse::<f64>().unwrap();
+            let above = 12.0 - within.last().unwrap().print_z;
+            assert!((above - gap(top)).abs() < 0.11, "{style:?} {above} instead of {top}");
+            let below = within[0].print_z - within[0].height - 2.0;
+            assert!(below > gap(bottom) - 0.11, "{style:?} {below} instead of {bottom}");
+        }
+    }
+}
+
+#[test]
+fn spacing_thins_out_the_interface() {
+    for style in STYLES {
+        let with = |spacing| {
+            let options = [("support_interface_top_layers", "3"), ("support_interface_spacing", spacing)];
+            printed(&Model::new(12.0, table, &[&style[..], &options].concat()))[1]
+        };
+        let (solid, loose) = (with("0"), with("1.2"));
+        assert!(loose < 0.6 * solid, "{style:?} {solid} {loose}");
+    }
+}
+
+/// Support of layers far apart used to move the lines of all others.
+// Orca: tests/fff_print/test_support_material.cpp, "A grid support column keeps its fill lines"
+#[test]
+fn columns_keep_their_lines() {
+    let roofs = |z: f64| {
+        let low = if z < 5.0 { rect(0.0, 0.0, 4.0, 4.0) } else { rect(0.0, 0.0, 20.0, 10.0) };
+        let high = if z < 29.0 { rect(0.0, 62.0, 4.0, 66.0) } else { rect(0.0, 56.0, 20.0, 72.0) };
+        if z < 6.0 { low.union(&high) } else { high }
+    };
+    let options = [&STYLES[0][..], &[("independent_support_layer_height", "0")]].concat();
+    let model = Model::new(30.0, roofs, &options);
+    let layers = support(&job(), &model.object, &model.input()).unwrap();
+    let mut lowest: Vec<i32> = layers
+        .iter()
+        .filter(|l| l.print_z > 1.0 && l.print_z < 28.0)
+        .map(|l| {
+            let points = l.toolpaths.paths().flat_map(|p| p.points().iter().map(|p| p.y));
+            points.filter(|y| f64::from(*y) > mm_to_units_f64(40.0)).min().unwrap()
+        })
+        .collect();
+    lowest.sort_unstable();
+    lowest.dedup();
+    assert!(lowest.len() <= 2, "{lowest:?}");
+}
+
+#[test]
+fn says_when_support_is_needed() {
+    #[derive(Default)]
+    struct Warnings(std::sync::Mutex<Vec<Warning>>);
+    impl Listener for Warnings {
+        fn warning(&self, warning: Warning) {
+            self.0.lock().unwrap().push(warning);
+        }
+    }
+    let count = |shape: fn(f64) -> MultiPolygon| {
+        let model = Model::new(12.0, shape, &[("enable_support", "0")]);
+        let warnings = Arc::new(Warnings::default());
+        let job = Job::new(CancelToken::default(), warnings.clone());
+        assert!(support(&job, &model.object, &model.input()).unwrap().is_empty());
+        let warnings = warnings.0.lock().unwrap();
+        warnings.iter().filter(|w| matches!(w, Warning::SupportRecommended { .. })).count()
+    };
+    assert_eq!((count(table), count(|_| rect(0.0, 0.0, 20.0, 20.0))), (1, 0));
 }
