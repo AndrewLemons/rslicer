@@ -77,6 +77,7 @@ comparison. To repeat it with the reference app in `.reference`: `cargo parity r
 
 - [ARCHITECTURE.md](docs/ARCHITECTURE.md): the crates and the decisions behind them
 - [PARITY.md](docs/PARITY.md): what must match OrcaSlicer, and the tools that check it
+- [SECURITY.md](docs/SECURITY.md): what files of strangers may and may not do
 - [DESIGN.md](docs/DESIGN.md): the design of the app
 - [PROFILES.md](docs/PROFILES.md): where the profiles come from
 - [PACKAGING.md](docs/PACKAGING.md): the app bundle, other systems, licences of dependencies

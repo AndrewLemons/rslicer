@@ -184,6 +184,9 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
 - **Preheating** starts with the first layer if a tool change follows sooner than the preheat time.
 - **Cooling idle nozzles** of Bambu printers with two nozzles (`enable_pre_heating`) is missing so far: they stay at printing
   temperature, so they may ooze more.
+- **Files of strangers** can do less: commands in `post_process` need consent, `filename_format` cannot choose a folder or an
+  ending other than those of G-code, and settings about the connection to a printer are neither written to files nor read
+  from them. See [SECURITY.md](SECURITY.md).
 - **The plate** is the one that the profile of the printer names, or else the smooth PEI plate, also on the command line. The
   reference does so in its window only; its command line slices for a cool plate.
 - **Order of filaments** wastes the least over all layers together, for any number of filaments. The reference looks one layer
