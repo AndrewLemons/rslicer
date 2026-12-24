@@ -483,3 +483,17 @@ models = ["resources/handy_models/3DBenchy.drc"]
 printer = "p1s"
 set = { curr_bed_type = "Textured PEI Plate" }
 tags = ["p1s", "bambu", "real", "perf"]
+
+[[case]]
+name = "avoid-walls"
+models = ["tests/data/extruder_idler.obj"]
+printer = "voron"
+set = { reduce_crossing_wall = "1" }
+tags = ["travel"]
+
+[[case]]
+name = "wipe-inward"
+models = ["tests/data/extruder_idler.obj"]
+printer = "voron"
+set = { wipe_inward = "1", wipe = "1" }
+tags = ["travel", "seam"]

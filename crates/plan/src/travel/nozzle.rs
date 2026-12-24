@@ -155,6 +155,12 @@ impl Nozzle {
         self.z
     }
 
+    /// The lowest and the highest that the nozzle can be during a travel to a height in units, in mm.
+    pub fn travel_heights(&self, to: i32) -> [f64; 2] {
+        let top = self.z.max(to) + self.lift.map_or(0, |(height, _)| height);
+        [self.z.min(to), top].map(units_to_mm)
+    }
+
     pub fn layer_z(&self) -> i32 {
         self.layer_z
     }

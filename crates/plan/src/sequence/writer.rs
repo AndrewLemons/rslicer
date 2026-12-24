@@ -3,7 +3,7 @@ use rslicer_config::enums::{InfillPattern, LiftSurfaces, LiftType};
 use rslicer_gcode::variables::{Event, MachineVariables, RoleChange, Templates};
 use rslicer_gcode::{Cmd, Line, LineFlags, Mark};
 use rslicer_geometry::{Point, Segment, UNITS_PER_MM, Vector, mm_to_units, units_to_mm};
-use rslicer_print::{ChainBuf, LayerId, PathRef, Role, SliceError};
+use rslicer_print::{ChainBuf, FilamentId, LayerId, ObjectId, PathRef, Role, SliceError};
 
 use super::picture::Picture;
 use super::schedule::failed;
@@ -11,7 +11,7 @@ use super::speeds::{Pace, Settings};
 use super::surroundings::{Prepared, Surroundings};
 use super::{Input, Object};
 use crate::overhang::Knot;
-use crate::travel::{Nozzle, Purpose, Retraction};
+use crate::travel::{Nozzle, Obstacles, Purpose, Retraction};
 
 /// Changes of speed up to this many mm/s are not worth a command.
 const SAME_SPEED: f64 = 1.0;
@@ -49,6 +49,10 @@ pub(super) struct Writer<'a> {
     pub clips_loops: bool,
     /// Extruded so far in mm³, by filament.
     pub extruded: Vec<f64>,
+    /// By extruder.
+    obstacles: Vec<Obstacles>,
+    /// Where the last line belongs, with its shift.
+    last_place: Option<(ObjectId, Vector)>,
     last_role: Option<Role>,
     /// The same without gap fill, which the choice of lifts leaves out.
     last_main_role: Option<Role>,
@@ -98,6 +102,8 @@ impl<'a> Writer<'a> {
             goes_straight: false,
             clips_loops: true,
             extruded: vec![0.0; input.tools.filament_count()],
+            obstacles: Obstacles::of(&input.config),
+            last_place: None,
             last_role: None,
             last_main_role: None,
             done: None,
@@ -280,16 +286,50 @@ impl<'a> Writer<'a> {
         let is_short = from.distance(to) < self.nozzle.motion().min_travel;
         let (acceleration, jerk) = site.settings.travel_dynamics(role, is_short);
         self.nozzle.set_dynamics(acceleration, jerk, true);
-        self.goes_straight = false;
-        let back = Vector::new(-site.shift.x, -site.shift.y);
-        let way = [from + back, to + back];
+        let avoids_walls = !std::mem::take(&mut self.goes_straight) && self.stays_in(site);
+        let height = z.unwrap_or(self.nozzle.layer_z());
+        let mut way = self.way(from, to, height, avoids_walls, site);
         if let Some(kind) = self.needs_retraction(&way, role, site) {
             self.retract(&site.settings, Purpose::Travel, kind, false, Some(role));
+            // Wiping moves the nozzle, and lifting may get it over something.
+            way = self.way(self.nozzle.last_position(), to, height, avoids_walls, site);
         } else {
             self.nozzle.set_wipe([]);
         }
         self.write_labels();
-        self.nozzle.travel(&[to], z);
+        way.iter_mut().for_each(|p| *p += site.shift);
+        self.nozzle.travel(&way[1..], z);
+    }
+
+    /// Whether the last line belongs to the same copy of the same object.
+    fn stays_in(&self, site: &Site<'_>) -> bool {
+        let last = self.last_place.filter(|_| self.nozzle.position().is_some());
+        last.zip(site.object)
+            .is_some_and(|((id, shift), (object, _))| (id, shift) == (object.context.id, site.shift))
+    }
+
+    /// The way between two points on the plate, up to `height`. The result is relative to the site.
+    fn way(
+        &mut self,
+        from: Point,
+        to: Point,
+        height: i32,
+        avoids_walls: bool,
+        site: &Site<'_>,
+    ) -> Vec<Point> {
+        let back = Vector::new(-site.shift.x, -site.shift.y);
+        let (a, b) = (from + back, to + back);
+        let inside = site.object.filter(|_| avoids_walls);
+        let mut way = inside.and_then(|(object, around)| around.detour(object, a, b)).unwrap_or(vec![a, b]);
+        let extruder = self.input.tools.tool(FilamentId(self.filament() as _)).index();
+        if self.nozzle.position().is_some()
+            && let Some(obstacles) = self.obstacles.get_mut(extruder).filter(|o| !o.is_empty())
+        {
+            way.iter_mut().for_each(|p| *p += site.shift);
+            obstacles.avoid(&mut way, self.nozzle.travel_heights(height));
+            way.iter_mut().for_each(|p| *p += back);
+        }
+        way
     }
 
     /// Runs the templates for a change of line type.
@@ -357,6 +397,7 @@ impl<'a> Writer<'a> {
         if site.settings.always_cooled(role) {
             flags = flags.with(LineFlags::OVERHANG_FAN);
         }
+        self.last_place = site.object.map(|(object, _)| (object.context.id, site.shift));
         let line = Line { feature: role.into(), width: style.width, height: style.height * share, flags };
         let slowdown = if supported { None } else { site.settings.slowdown(&style, scarf, &pace) };
         let underlay = site.object.and_then(|(_, around)| around.underlay.as_ref());
@@ -445,5 +486,6 @@ impl<'a> Writer<'a> {
     /// Marks that something else than lines was printed, as after a prime tower.
     pub fn forget_role(&mut self) {
         self.last_role = None;
+        self.last_place = None;
     }
 }

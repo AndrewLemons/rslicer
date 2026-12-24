@@ -3,13 +3,16 @@
 use std::sync::OnceLock;
 
 use rslicer_config::enums::LiftType;
-use rslicer_geometry::{EPSILON_MM, MultiPolygon, Point, Rect, Segment, SegmentTree, UNITS_PER_MM, Vector};
-use rslicer_print::{ChainRef, LayerId, Toolpaths};
+use rslicer_geometry::{
+    AreaOps, EPSILON_MM, MultiPolygon, Point, Rect, Segment, SegmentTree, UNITS_PER_MM, Vector,
+};
+use rslicer_print::{ChainRef, Flow, FlowRole, LayerId, SurfaceKind, Toolpaths};
 
 use super::schedule::{Load, PrintLayer, toolpaths};
 use super::{Input, Object};
 use crate::overhang::Underlay;
 use crate::tools::{Part, Source};
+use crate::travel::Interior;
 
 /// Curled overhangs of layers this many mm below can still touch the nozzle.
 const CURL_HEIGHT: f64 = 0.4;
@@ -50,6 +53,8 @@ pub(super) struct Surroundings {
     /// The parts of each region that nothing shows of from above or below.
     inside: OnceLock<Vec<Areas>>,
     support: Option<Areas>,
+    /// If travels are to avoid walls.
+    interior: Option<Interior>,
 }
 
 /// A layer of the print.
@@ -64,9 +69,10 @@ pub(super) struct Prepared {
 }
 
 impl Surroundings {
-    fn new(object: &Object, part: &Part) -> Self {
+    fn new(object: &Object, part: &Part, z: f64) -> Self {
         let layers = &object.layers;
-        let mut out = Self::default();
+        let interior = object.context.print.travel.reduce_crossing_wall.then(|| interior(object, part, z));
+        let mut out = Self { interior: interior.flatten(), ..Self::default() };
         if let Some(i) = part.support
             && let Some(support) = layers.support.as_ref().and_then(|s| s.get(i as usize))
         {
@@ -116,6 +122,12 @@ impl Surroundings {
         inside.iter().any(|areas| areas.contain(way))
     }
 
+    /// A way inside the object, relative to it, that crosses few walls.
+    pub fn detour(&self, object: &Object, from: Point, to: Point) -> Option<Vec<Point>> {
+        let longest = object.context.print.travel.max_travel_detour_distance;
+        self.interior.as_ref().map(|interior| interior.detour(from, to, longest))
+    }
+
     pub fn is_in_support(&self, way: &[Point]) -> bool {
         self.support.as_ref().is_some_and(|areas| areas.contain(way))
     }
@@ -127,7 +139,7 @@ impl Prepared {
             .tools
             .parts
             .iter()
-            .map(|p| Surroundings::new(&input.objects[p.object as usize], p))
+            .map(|p| Surroundings::new(&input.objects[p.object as usize], p, layer.tools.z))
             .collect();
         let kinds = &input.config.retraction.z_hop_types;
         let overhangs = match kinds.contains(&LiftType::Auto) {
@@ -161,6 +173,32 @@ impl Prepared {
             })
         })
     }
+}
+
+/// What travels can use to get around walls. Support goes between the walls of the layer below it.
+fn interior(object: &Object, part: &Part, z: f64) -> Option<Interior> {
+    let context = &object.context;
+    let below = || context.plan.layers().iter().rposition(|span| span.print_z <= z + EPSILON_MM);
+    let layer = part.layer.or_else(|| below().map(LayerId::from_index))?;
+    let slices = object.layers.islands.as_ref()?.get(layer)?.areas();
+    let regions = || context.region_ids();
+    let flow = |role| {
+        let flows: Vec<_> = regions().filter_map(|r| context.flow(r, role, layer).ok()).collect();
+        let count = flows.len().max(1) as f64;
+        [Flow::width, Flow::spacing].map(|of| flows.iter().map(of).sum::<f64>() / count)
+    };
+    let ([width, _], [_, spacing]) = (flow(FlowRole::OuterWall), flow(FlowRole::InnerWall));
+    let mut visible = MultiPolygon::default();
+    if let Some(surfaces) = object.layers.exposed.as_ref().and_then(|e| e.get(layer)) {
+        for region in regions() {
+            let top = surfaces.region(region).filter(|(surface, _)| surface.kind == SurfaceKind::Top);
+            let top: MultiPolygon = top.map(|(_, area)| area).collect();
+            // The walls cover the edge of it, and passing over them leaves no marks.
+            let walls = f64::from(context.region(region).walls.wall_loops.max(0));
+            visible.extend(top.offset(-(walls + 0.6) * spacing * UNITS_PER_MM).iter());
+        }
+    }
+    Some(Interior::new(slices, &visible, width, spacing))
 }
 
 fn overhangs(input: &Input, z: f64) -> Vec<(usize, Areas)> {
