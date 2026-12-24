@@ -305,3 +305,13 @@ fn a_raft_alone_carries_the_object() {
     let [base, interface, _] = printed(&Model::new(4.0, |_| rect(0.0, 0.0, 20.0, 20.0), &options));
     assert!(base > 50.0 && interface > 50.0, "{base} {interface}");
 }
+
+#[test]
+fn trees_can_be_filled_with_branches() {
+    let with = |pattern| {
+        let options = [&STYLES[2][..], &[("support_base_pattern", pattern)]].concat();
+        printed(&Model::new(24.0, table, &options))
+    };
+    let [hollow, branches] = ["hollow", "lightning"].map(|p| with(p)[0]);
+    assert!(hollow < branches && branches < 1.5 * hollow, "{hollow} {branches}");
+}

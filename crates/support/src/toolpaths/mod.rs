@@ -6,7 +6,7 @@ mod tree;
 
 use rslicer_config::Step;
 use rslicer_config::enums::{InfillPattern, SupportInterfacePattern, SupportPattern, SupportStyle};
-use rslicer_fill::{Hatcher, Hatching};
+use rslicer_fill::{Branches, Hatcher, Hatching};
 use rslicer_geometry::{AreaOps, EPSILON_MM, MultiPolygon, mm_to_units_f64};
 use rslicer_print::{
     Flow, FlowError, Job, ObjectContext, Order, PathStyle, Role, SliceError, SupportLayer, Toolpaths,
@@ -33,7 +33,12 @@ pub fn toolpaths(
     let is_tree =
         support.enable_support && is_tree(support.support_type) && params.style != SupportStyle::Organic;
     let turns = if is_tree { tree::interface_turns(&layers) } else { interface_turns(&layers) };
-    let plan = Plan { object, params, stack, layers: &layers, turns: &turns, first_layer };
+    let branches = if is_tree && support.support_base_pattern == SupportPattern::Lightning {
+        Some(tree::branches(job, object, params, &layers)?)
+    } else {
+        None
+    };
+    let plan = Plan { object, params, stack, layers: &layers, turns: &turns, first_layer, branches };
     let layers = job.par_layers_with(Step::Support, layers.len(), Hatcher::default, |hatcher, id| {
         plan.layer(id.index(), hatcher, is_tree)
     })?;
@@ -70,6 +75,8 @@ struct Plan<'a> {
     layers: &'a [StackLayer<'a>],
     turns: &'a [usize],
     first_layer: &'a MultiPolygon,
+    /// What fills trees with the lightning pattern.
+    branches: Option<Branches>,
 }
 
 /// What is printed in one go on a layer.

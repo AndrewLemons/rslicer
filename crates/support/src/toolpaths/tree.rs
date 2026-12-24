@@ -1,10 +1,12 @@
 //! Slim, strong and hybrid trees, whose layers have one height each and are cut into areas that do not overlap.
 
-use rslicer_geometry::{AreaOps, EPSILON_MM, MultiPolygon, mm_to_units_f64};
-use rslicer_print::{Role, SliceError};
+use rslicer_fill::Branches;
+use rslicer_geometry::{AreaOps, EPSILON_MM, MultiPolygon, Path, mm_to_units_f64};
+use rslicer_print::{Job, LayerId, ObjectContext, Role, SliceError};
 
 use super::pen::{Look, Pen, Walls};
 use super::{Hatch, Plan};
+use crate::params::Params;
 use crate::stack::{Kind, StackLayer};
 use crate::util::SQUARE;
 use std::f64::consts::FRAC_PI_2;
@@ -22,6 +24,26 @@ pub fn interface_turns(layers: &[StackLayer<'_>]) -> Vec<usize> {
         turn
     };
     layers.iter().map(turn).collect()
+}
+
+/// Grows branches in all layers of trees.
+// Orca: TreeSupport.cpp::TreeSupport::draw_circles
+pub fn branches(
+    job: &Job,
+    object: &ObjectContext,
+    params: &Params,
+    layers: &[StackLayer<'_>],
+) -> Result<Branches, SliceError> {
+    /// How much denser tips are than lines, as they thin out further down.
+    const SPREAD: f64 = 2.0;
+    const LEAST_DENSITY: f64 = 0.15;
+    let areas = |layer: &StackLayer<'_>| -> MultiPolygon {
+        layer.slabs.iter().filter(|s| s.kind == Kind::Base).flat_map(|s| s.area.iter()).collect()
+    };
+    let areas: Vec<MultiPolygon> = layers.iter().map(areas).collect();
+    let density = (params.base_density * SPREAD).clamp(LEAST_DENSITY, 1.0);
+    let gap = mm_to_units_f64(params.base_flow.width() / density);
+    Branches::new(job, &areas.into(), gap, mm_to_units_f64(object.slicing.layer_height))
 }
 
 impl Plan<'_> {
@@ -93,6 +115,15 @@ impl Plan<'_> {
                     let density = support.raft_first_layer_density.fraction();
                     let hatch = Hatch::lines(density, flow, params.base_angle);
                     pen.draw(&slab.area, &self.look(index, hatch, Role::Support, flow, Walls::SheathFirst));
+                }
+                Kind::Base if let Some(branches) = &self.branches => {
+                    let hatch = Hatch::lines(params.base_density, &base_flow, params.base_angle);
+                    let walls = Walls::Hollow { double_above: params.double_wall_area };
+                    let look = self.look(index, hatch, Role::Support, &base_flow, walls);
+                    let lines: Vec<&Path> = branches.lines(LayerId::from_index(index)).collect();
+                    for island in slab.area.iter() {
+                        pen.branched(&[island].into_iter().collect(), &look, &lines);
+                    }
                 }
                 Kind::Base => {
                     // The gap between lines is the same at all heights.

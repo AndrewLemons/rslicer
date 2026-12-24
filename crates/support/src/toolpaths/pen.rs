@@ -139,6 +139,19 @@ impl Pen<'_> {
         }
     }
 
+    /// An area with outlines, and the parts of lines that are within them.
+    // Orca: TreeSupport.cpp::TreeSupport::generate_toolpaths
+    pub fn branched(&mut self, area: &MultiPolygon, look: &Look, lines: &[&Path]) {
+        const SHORTEST: f64 = 100_000.0;
+        self.draw(area, look);
+        let mut group = self.out.group(group(Order::Together).after_previous());
+        for line in area.offset(-look.spacing).clip_paths(lines.iter().copied(), Keep::Inside) {
+            if line.length() >= SHORTEST {
+                self.covers.line(&mut group, &look.style, &line, false);
+            }
+        }
+    }
+
     /// Outlines only. Every loop starts with a line on its inside, so that it sticks before it gets to the edge.
     // Orca: SupportCommon.cpp::tree_supports_generate_paths
     fn hollow(&mut self, area: &MultiPolygon, style: &PathStyle, spacing: f64, double_above: f64) {

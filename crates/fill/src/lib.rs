@@ -13,7 +13,7 @@ use rslicer_print::{
 pub use guides::Guides;
 use infill::Filler;
 use patterns::Scratch;
-pub use plain::{Hatcher, Hatching};
+pub use plain::{Branches, Hatcher, Hatching};
 
 mod angles;
 mod bodies;

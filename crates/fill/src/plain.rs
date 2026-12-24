@@ -3,14 +3,16 @@
 use rslicer_config::enums::{InfillPattern, SurfaceCenter, SurfaceFillOrder};
 use rslicer_config::region::Infill;
 use rslicer_geometry::{MultiPolygon, Path, Point, Rect, UNITS_PER_MM};
+use rslicer_print::{Job, LayerId, Layered, SliceError};
 
+use crate::lightning::{Growth, Lightning};
 use crate::patterns::{self, Filled, Request, Scratch};
 use crate::smooth::Smoothing;
 
 /// Lines at least as far apart as given, in the same places on every layer.
 #[derive(Clone, Copy, Debug)]
 pub struct Hatching {
-    /// Those that follow the model are not possible: adaptive and support cubic, and lightning.
+    /// Those that follow the model are not possible: adaptive and support cubic. For lightning there is [`Branches`].
     pub pattern: InfillPattern,
     /// From 0 to 1, where lines touch.
     pub density: f64,
@@ -81,6 +83,25 @@ impl Hatcher {
 impl std::fmt::Debug for Hatcher {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("Hatcher").finish_non_exhaustive()
+    }
+}
+
+/// Lightning: branches that hold the tops of areas, and get fewer further down.
+#[derive(Clone, Debug)]
+pub struct Branches(Lightning);
+
+impl Branches {
+    /// `gap` is the distance between what branches hold, and `height` that of the layers. Both are in units.
+    // Orca: Lightning/Generator.cpp::Generator::Generator, the one for support
+    pub fn new(job: &Job, areas: &Layered<MultiPolygon>, gap: f64, height: f64) -> Result<Self, SliceError> {
+        // Everything leans by up to 45°.
+        let growth = Growth { reach: gap, wall_reach: height, prune: height, straighten: height };
+        Lightning::new(job, areas, &growth).map(Self)
+    }
+
+    /// The branches of a layer. They end on the outline of the area, or on each other.
+    pub fn lines(&self, layer: LayerId) -> impl Iterator<Item = &Path> {
+        self.0.branches(layer).iter()
     }
 }
 
