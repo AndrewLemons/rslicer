@@ -1,12 +1,13 @@
 //! SVG files to outlines.
 
 use rslicer_geometry::glam::{DAffine2, DVec2};
-use rslicer_geometry::{AreaOps, FillRule, MultiPolygon, Rect, Workspace};
+use rslicer_geometry::{AreaOps, FillRule, MultiPolygon, Point, Rect, Workspace};
 use rslicer_mesh::Monitor;
 use usvg::tiny_skia_path::{Path, PathSegment, Transform};
 use usvg::{Group, Node, Options, Paint, Resolvers, Tree};
 
-use crate::outline::{Outline, point};
+use crate::effort::{Effort, MAX_POINTS};
+use crate::outline::{Outline, merge, point};
 use crate::{Drawing, EmbossError, Piece};
 
 /// An SVG file, read once and turned into outlines as finely as needed.
@@ -78,8 +79,12 @@ impl Svg {
     /// the placement enlarges the drawing much.
     // Orca: NSVGUtils.cpp::create_shape_with_ids, EmbossShape
     pub fn drawing(&self, tolerance: f64, monitor: Monitor) -> Result<Drawing, EmbossError> {
-        let mut painter =
-            Painter { tolerance: tolerance.max(1e-4), workspace: Workspace::default(), pieces: Vec::new() };
+        let mut painter = Painter {
+            tolerance: tolerance.max(1e-4),
+            workspace: Workspace::default(),
+            pieces: Vec::new(),
+            effort: Effort::default(),
+        };
         let to_mm = DAffine2::from_scale(DVec2::new(MM_PER_PX, -MM_PER_PX));
         painter.group(self.tree.root(), to_mm, None, monitor)?;
         let mut pieces = painter.pieces;
@@ -96,6 +101,7 @@ struct Painter {
     tolerance: f64,
     workspace: Workspace,
     pieces: Vec<Piece>,
+    effort: Effort,
 }
 
 impl Painter {
@@ -110,7 +116,10 @@ impl Painter {
         let own_clip = match group.clip_path() {
             Some(path) => {
                 let area = self.clip(path, to_mm * affine(group.abs_transform()), monitor)?;
-                Some(clip.map_or_else(|| area.clone(), |outer| area.intersection(outer)))
+                Some(match clip {
+                    Some(outer) => self.common(&area, outer)?,
+                    None => area,
+                })
             }
             None => None,
         };
@@ -136,8 +145,8 @@ impl Painter {
                             usvg::FillRule::NonZero => FillRule::NonZero,
                             usvg::FillRule::EvenOdd => FillRule::EvenOdd,
                         };
-                        let area = self.area(path.data(), place, rule);
-                        self.push(area, clip);
+                        let area = self.area(path.data(), place, rule)?;
+                        self.push(area, clip)?;
                     }
                     if let Some(stroke) = path.stroke().filter(|s| s.opacity().get() > 0.0) {
                         let stroke = stroke.to_tiny_skia();
@@ -151,8 +160,8 @@ impl Painter {
                             None => path.data(),
                         };
                         if let Some(outline) = line.stroke(&stroke, resolution) {
-                            let area = self.area(&outline, place, FillRule::NonZero);
-                            self.push(area, clip);
+                            let area = self.area(&outline, place, FillRule::NonZero)?;
+                            self.push(area, clip)?;
                         }
                     }
                 }
@@ -162,14 +171,20 @@ impl Painter {
         Ok(())
     }
 
-    fn push(&mut self, area: MultiPolygon, clip: Option<&MultiPolygon>) {
+    fn push(&mut self, area: MultiPolygon, clip: Option<&MultiPolygon>) -> Result<(), EmbossError> {
         let area = match clip {
-            Some(clip) => area.intersection(clip),
+            Some(clip) => self.common(&area, clip)?,
             None => area,
         };
         if !area.is_empty() {
             self.pieces.push(Piece { area, line: 0 });
         }
+        Ok(())
+    }
+
+    fn common(&mut self, a: &MultiPolygon, b: &MultiPolygon) -> Result<MultiPolygon, EmbossError> {
+        self.effort.spend([a, b].into_iter().flat_map(rings))?;
+        Ok(a.intersection(b))
     }
 
     /// Everything the shapes of a clip path cover. Their paint does not matter.
@@ -184,14 +199,18 @@ impl Painter {
         self.group(path.root(), to_mm, None, monitor)?;
         let areas: Vec<MultiPolygon> =
             std::mem::replace(&mut self.pieces, kept).into_iter().map(|p| p.area).collect();
+        self.effort.spend(areas.iter().flat_map(rings))?;
         let area = areas.merged();
         Ok(match path.clip_path() {
-            Some(outer) => area.intersection(&self.clip(outer, to_mm, monitor)?),
+            Some(outer) => {
+                let outer = self.clip(outer, to_mm, monitor)?;
+                self.common(&area, &outer)?
+            }
             None => area,
         })
     }
 
-    fn area(&mut self, path: &Path, place: DAffine2, rule: FillRule) -> MultiPolygon {
+    fn area(&mut self, path: &Path, place: DAffine2, rule: FillRule) -> Result<MultiPolygon, EmbossError> {
         let mut outline = Outline::new(self.tolerance);
         let at = |p: usvg::tiny_skia_path::Point| place.transform_point2(point(p.x, p.y));
         for segment in path.segments() {
@@ -202,9 +221,19 @@ impl Painter {
                 PathSegment::CubicTo(c, d, p) => outline.cubic(at(c), at(d), at(p)),
                 PathSegment::Close => outline.finish_contour(),
             }
+            if self.effort.points + outline.len() > MAX_POINTS {
+                return Err(EmbossError::TooLarge);
+            }
         }
-        outline.take_area(rule, &mut self.workspace, |p| p)
+        self.effort.points += outline.len();
+        let rings = outline.take_rings(|p| p);
+        self.effort.spend(rings.iter().map(|ring| &ring[..]))?;
+        Ok(merge(&rings, rule, &mut self.workspace))
     }
+}
+
+fn rings(area: &MultiPolygon) -> impl Iterator<Item = &[Point]> {
+    area.rings().map(|ring| &ring[..])
 }
 
 fn affine(t: Transform) -> DAffine2 {

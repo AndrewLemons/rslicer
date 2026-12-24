@@ -11,6 +11,8 @@ pub(crate) struct Outline {
     origin: DVec2,
     contour: Vec<DVec2>,
     contours: Vec<Vec<DVec2>>,
+    /// Points in `contours`.
+    count: usize,
 }
 
 /// More steps than any curve on a print bed needs, so that damaged input cannot exhaust the memory.
@@ -18,7 +20,7 @@ const MAX_STEPS: f64 = 1000.0;
 
 impl Outline {
     pub fn new(tolerance: f64) -> Self {
-        Self { tolerance, origin: DVec2::ZERO, contour: Vec::new(), contours: Vec::new() }
+        Self { tolerance, origin: DVec2::ZERO, contour: Vec::new(), contours: Vec::new(), count: 0 }
     }
 
     pub fn move_origin(&mut self, to: DVec2) {
@@ -29,6 +31,7 @@ impl Outline {
     pub fn finish_contour(&mut self) {
         let contour = std::mem::take(&mut self.contour);
         if contour.len() >= 3 && contour.iter().all(|p| p.is_finite()) {
+            self.count += contour.len();
             self.contours.push(contour);
         }
     }
@@ -72,6 +75,19 @@ impl Outline {
         (error_of_one / self.tolerance).sqrt().ceil().clamp(1.0, MAX_STEPS) as u32
     }
 
+    /// Points collected so far.
+    pub fn len(&self) -> usize {
+        self.count + self.contour.len()
+    }
+
+    /// The contours collected so far, which are then forgotten. `place` maps to mm.
+    pub fn take_rings(&mut self, place: impl Fn(DVec2) -> DVec2) -> Vec<Polygon> {
+        self.finish_contour();
+        self.count = 0;
+        let to_ring = |c: Vec<DVec2>| Polygon::new(c.into_iter().map(|p| Point::from_mm(place(p))).collect());
+        self.contours.drain(..).map(to_ring).collect()
+    }
+
     /// The area inside the contours collected so far, which are then forgotten. `place` maps to mm.
     pub fn take_area(
         &mut self,
@@ -79,18 +95,17 @@ impl Outline {
         workspace: &mut Workspace,
         place: impl Fn(DVec2) -> DVec2,
     ) -> MultiPolygon {
-        self.finish_contour();
-        let rings: Vec<Polygon> = self
-            .contours
-            .drain(..)
-            .map(|c| Polygon::new(c.into_iter().map(|p| Point::from_mm(place(p))).collect()))
-            .collect();
-        let mut area = MultiPolygon::default();
-        if !rings.is_empty() {
-            workspace.merge(&rings, fill, &mut area);
-        }
-        area
+        merge(&self.take_rings(place), fill, workspace)
     }
+}
+
+/// The area inside rings that can cross.
+pub fn merge(rings: &[Polygon], fill: FillRule, workspace: &mut Workspace) -> MultiPolygon {
+    let mut area = MultiPolygon::default();
+    if !rings.is_empty() {
+        workspace.merge(rings, fill, &mut area);
+    }
+    area
 }
 
 impl PathSink for Outline {

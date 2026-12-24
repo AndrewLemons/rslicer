@@ -16,6 +16,7 @@
 
 mod clip;
 mod drawing;
+mod effort;
 mod error;
 mod font;
 mod font_ref;
