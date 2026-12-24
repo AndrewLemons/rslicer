@@ -289,7 +289,7 @@ impl ViewportPanel {
                 accent: bytes(c.outline),
             }
         };
-        let bounds = w.plate_bounds(plate);
+        let bounds = w.filled_bounds(plate);
         let scene = Scene { beds: vec![bed(w, plate, false)], instances, ..Scene::empty(backdrop) };
         let mut camera = Camera::default();
         camera.fit(&bounds, 240.0 / 140.0);

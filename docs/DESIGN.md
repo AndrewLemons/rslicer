@@ -27,6 +27,7 @@ Everything on that path is always on screen. Everything else is one search away.
 | Warnings stack over the viewport and vanish | One problems list with *Show me* and, when we can, *Fix* |
 | Calibration replaces the open project | Calibration adds a plate to it |
 | ⌘D deletes everything | ⌘D duplicates. Deleting is always undoable |
+| Preview is empty until you slice in another tab | *Toolpaths* slices if it has to, or opens the problems that prevent it |
 | Tab switches views, so the keyboard cannot reach controls | Tab moves focus, everywhere |
 
 ## Structure
@@ -53,8 +54,9 @@ Everything on that path is always on screen. Everything else is one search away.
 ## Settings
 
 1. **Search first.** Matches label, key, explanation, and everyday words ("stringing" finds retraction).
-2. **Essentials** is a hand-picked page of about 20 settings with plain explanations. *Advanced* and *Expert* use Orca's modes.
-   Search always looks through every level and labels the ones hidden from the current one.
+2. **Essentials** is a hand-picked page of about 20 settings with plain explanations. *Standard*,
+   *Advanced* and *Everything* follow Orca's modes. Search always looks through every level, labels the settings hidden from
+   the current one, and says how many more it found behind the other tabs.
 3. **Changed** lists only what differs from the preset. Each changed row carries an ochre bar, the preset value, and revert.
 4. **In context.** With an object selected, the panel edits that object. Overridden rows carry a blue bar and the inherited
    value; other rows show what they inherit.
@@ -83,11 +85,12 @@ Everything on that path is always on screen. Everything else is one search away.
 | ⌘G export G-code | ⌘D duplicate | ⌘A select all | ⌫ delete |
 | V model / toolpaths | A arrange | Q orient | Z frame selection |
 | M move | R rotate | S scale | F place on face |
-| C cut | L paint supports | P paint seam | N paint colour |
-| ⌘0–⌘6 views | [ ] previous / next plate | ⌘, preferences | ? shortcuts |
+| X section view | U measure | D drop to plate | E print or skip |
+| ⌘0–⌘6 views, ⌘7 projection | [ ] previous / next plate | ⌘, preferences | ? shortcuts |
 | ← → ↑ ↓ • nudge 10 mm (⇧ 1 mm); in toolpaths, step moves and layers (⇧ ×10) | F6 • next region | Esc • cancel, close, deselect | F1 • explain |
 
-Single letters work only while no text field has focus.
+⇧⌘R slices all plates, ⌘⌥1 and ⌘⌥2 fold the side panels, ⇧ and drag selects with a box. Single letters work only while no
+text field has focus. C, L, P and N are kept free for cut, support, seam and colour painting.
 
 ## Accessibility rules
 
@@ -131,5 +134,9 @@ apart, which matters in an app made of numbers. Both are OFL.
 - Meshes exist once: `Arc` shared by document, undo history and engine. Undo stores the document tree, not geometry.
 - A toolpath segment is 12 bytes on the GPU: chunk-relative 10 µm positions, width, height, flags and one value for the
   current colour mode. Changing layer, range, visibility or palette changes uniforms only; changing colour mode rewrites one
-  2-byte stream.
+  4-byte stream.
 - The preview consumes the engine's typed move stream. It never parses G-code.
+
+Measured on an M4 Pro with `rslicer --measure [model.stl]`: first frame about 160 ms after `main`, 120 MB resident when idle, no
+redraws at rest. `cargo run -p rslicer-app --example shots -- DIR [name]` renders every screen without a window; look at them
+after each visual change. A selection is in `docs/screenshots/`.

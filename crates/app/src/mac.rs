@@ -5,6 +5,8 @@ use std::sync::mpsc::{Receiver, channel};
 
 use muda::accelerator::Accelerator;
 use muda::{Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
+use objc2::MainThreadMarker;
+use objc2_app_kit::{NSApplication, NSWindowButton, NSWindowStyleMask};
 
 use crate::state::command::{Command, Group, Shortcuts};
 use crate::state::workspace::Workspace;
@@ -119,6 +121,30 @@ impl MenuBar {
 
 pub fn reduces_motion() -> bool {
     objc2_app_kit::NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion()
+}
+
+/// Centres the window buttons on the top bar, `center` points below the edge of the window. Cheap enough for every
+/// frame, which it takes: the system puts them back whenever the window is resized.
+pub fn place_window_buttons(center: f64) {
+    let Some(main) = MainThreadMarker::new() else { return };
+    for window in NSApplication::sharedApplication(main).windows() {
+        let Some(close) = window.standardWindowButton(NSWindowButton::CloseButton) else { continue };
+        // SAFETY: the views belong to `window`, which is alive, and views may be used on the main thread.
+        let bar = unsafe { close.superview().and_then(|view| view.superview()) };
+        let Some(bar) = bar else { continue };
+        let button = close.frame();
+        // The buttons keep their distance to the bottom of the title bar, so its height decides where they are.
+        let height = center + button.size.height / 2.0 + button.origin.y;
+        let mut frame = bar.frame();
+        if window.styleMask().contains(NSWindowStyleMask::FullScreen)
+            || (frame.size.height - height).abs() < 0.5
+        {
+            continue;
+        }
+        frame.size.height = height;
+        frame.origin.y = window.frame().size.height - height;
+        bar.setFrame(frame);
+    }
 }
 
 #[cfg(test)]

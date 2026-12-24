@@ -40,6 +40,9 @@ pub enum SystemRequest {
     Quit,
 }
 
+/// Height of the top bar, which is also the title bar on macOS.
+pub const TOP_BAR: f32 = 44.0;
+
 pub struct Shell {
     pub workspace: Workspace,
     pub printers: Arc<dyn PrinterApi>,
@@ -142,8 +145,11 @@ impl Shell {
         let c = colors(ui);
         let frame = egui::Frame::new().fill(c.panel);
         let line = Stroke::new(1.0, c.line);
-        let top =
-            egui::Panel::top("top").exact_size(44.0).resizable(false).frame(frame).show_separator_line(false);
+        let top = egui::Panel::top("top")
+            .exact_size(TOP_BAR)
+            .resizable(false)
+            .frame(frame)
+            .show_separator_line(false);
         let top = top.show(ui, |ui| self.top_bar(ui)).response.rect;
         let bottom = egui::Panel::bottom("bottom")
             .exact_size(50.0)

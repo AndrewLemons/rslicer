@@ -99,7 +99,6 @@ impl App {
     pub fn attach_to_system(&mut self, ctx: &egui::Context) {
         #[cfg(target_os = "macos")]
         {
-            self.shell.title_inset = 74.0;
             self.shell.menu_button = false;
             self.shell.system_reduces_motion = crate::mac::reduces_motion();
             match crate::mac::MenuBar::install(&self.shell.workspace.shortcuts, ctx) {
@@ -240,6 +239,11 @@ impl eframe::App for App {
                 self.shell.workspace.run(command);
             }
             menu.update(&self.shell.workspace);
+            // The system draws its buttons at one size, whatever the scale of the interface.
+            let zoom = ctx.zoom_factor();
+            let fullscreen = ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
+            self.shell.title_inset = if fullscreen { 0.0 } else { 74.0 / zoom };
+            crate::mac::place_window_buttons(f64::from(crate::view::TOP_BAR / 2.0 * zoom));
         }
         for picked in self.picked.1.try_iter().collect::<Vec<_>>() {
             match picked {

@@ -104,8 +104,9 @@ impl Target {
 
     /// Bytes on the GPU.
     pub fn memory(&self) -> u64 {
-        // Colour, 4x colour, 4x depth-stencil (stored as 8 bytes on Apple GPUs), mask.
-        self.size.x as u64 * self.size.y as u64 * (4 + 16 + 32 + 1)
+        // Colour and mask, then 4x colour and 4x depth-stencil, which are transient: Apple GPUs keep them in tile memory.
+        let transient = if cfg!(all(target_vendor = "apple", target_arch = "aarch64")) { 0 } else { 16 + 32 };
+        self.size.x as u64 * self.size.y as u64 * (4 + 1 + transient)
     }
 }
 

@@ -271,6 +271,12 @@ impl Workspace {
         Aabb::new(origin, origin + self.bed().truncate().extend(0.0))
     }
 
+    /// The plate and everything on it.
+    pub fn filled_bounds(&self, plate: Id) -> Aabb {
+        let things = self.document().on_plate(plate).map(|(_, copy)| self.world_bounds(copy));
+        things.fold(self.plate_bounds(plate), Aabb::union)
+    }
+
     pub fn selected(&self) -> impl Iterator<Item = Id> + '_ {
         self.selection.copies.iter().copied()
     }
@@ -433,7 +439,14 @@ impl Workspace {
 
     fn finish(&mut self, done: Done) {
         match done {
-            Done::Imported(Ok(objects), at) => self.place(objects, at),
+            Done::Imported(Ok(objects), at) => {
+                self.place(objects, at);
+                // The usual view shows the whole plate, but not what towers over it.
+                let filled = self.filled_bounds(self.plate);
+                if filled.max.z > self.bed().max_element() * 0.35 {
+                    self.requests.push(Request::Frame(filled));
+                }
+            }
             Done::Loaded(path, Ok(document)) => {
                 self.plate = document.plates[0].id;
                 self.history = History::new(document);
