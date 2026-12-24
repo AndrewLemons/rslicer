@@ -591,18 +591,10 @@ fn code_row(name: &str, reference: &[String], candidate: &[String]) -> Row {
     row(name, format!("{count} of {} lines differ", a.len()), "0", check(count == 0), changes)
 }
 
-/// Settings of the reference that nothing reads.
-const UNUSED: [&str; 1] = ["flush_volumes_vector"];
-
-/// Compares the settings in the files. Those that only rslicer writes are fine: the reference leaves out what is
-/// new, to keep its files as they were.
 fn config_row(a: &Print, b: &Print) -> Row {
-    // `;;` and `""` are lists of empty strings.
-    let is_empty = |x: &str| x.chars().all(|c| matches!(c, ';' | '"' | ' '));
     let same = |x: &str, y: &str| {
         let split = |c: char| c == ',' || c == ';' || c == 'x';
         x == y
-            || is_empty(x) && is_empty(y)
             || x.split(split).count() == y.split(split).count()
                 && x.split(split).zip(y.split(split)).all(|(p, q)| {
                     let number = |s: &str| s.trim().parse::<f64>().ok();
@@ -610,19 +602,17 @@ fn config_row(a: &Print, b: &Print) -> Row {
                         || number(p).zip(number(q)).is_some_and(|(p, q)| (p - q).abs() < 1e-4)
                 })
     };
-    let mut keys: Vec<&String> = a.config.keys().collect();
+    let mut keys: Vec<&String> = a.config.keys().chain(b.config.keys()).collect();
     keys.sort_unstable();
+    keys.dedup();
     let show = |v: &str| v.chars().take(60).collect::<String>();
     let differences: Vec<String> = keys
         .iter()
         .filter_map(|key| match (a.config.get(*key), b.config.get(*key)) {
-            _ if UNUSED.contains(&key.as_str()) => None,
             (Some(x), Some(y)) if same(x, y) => None,
-            // Settings that rslicer does not have (plugins), left empty.
-            (Some(x), None) if is_empty(x) => None,
             (Some(x), Some(y)) => Some(format!("{key}: {} vs {}", show(y), show(x))),
             (Some(x), None) => Some(format!("{key}: missing ({})", show(x))),
-            (None, _) => None,
+            (None, _) => Some(format!("{key}: extra")),
         })
         .collect();
     let mut worst = differences.clone();
