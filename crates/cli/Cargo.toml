@@ -1,13 +1,30 @@
 [package]
 name = "rslicer-cli"
-description = "rslicer cli"
+description = "rslicer for the command line"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
+[[bin]]
+name = "rslicer"
+path = "src/main.rs"
+
 [lints]
 workspace = true
 
 [dependencies]
-tracing.workspace = true
+rslicer-arrange.workspace = true
+rslicer-config.workspace = true
+rslicer-engine.workspace = true
+rslicer-formats.workspace = true
+rslicer-gcode.workspace = true
+rslicer-geometry.workspace = true
+rslicer-mesh.workspace = true
+rslicer-model.workspace = true
+rslicer-presets.workspace = true
+rslicer-print.workspace = true
+anyhow.workspace = true
+clap = { version = "4", features = ["derive"] }
+serde_json.workspace = true
+tracing-subscriber.workspace = true

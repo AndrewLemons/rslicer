@@ -1,0 +1,193 @@
+//! `rslicer slice`: from models to G-code.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Instant;
+
+use anyhow::{Context, Result, anyhow, bail};
+use rslicer_config::{Lookup, Step, keys};
+use rslicer_engine::{Failure, Keep, Problem, Session, Slicing, Snapshot};
+use rslicer_geometry::glam::DVec2;
+use rslicer_model::{Document, Object, PlateId};
+use rslicer_print::Warning;
+use serde_json::{Value, json};
+
+use crate::models::{self, Model};
+use crate::progress::{self, Bar};
+use crate::settings;
+use crate::{hinted, place, print_json, styled};
+
+#[derive(clap::Args)]
+pub struct Args {
+    /// STL or OBJ files, or a 3MF project, which brings its own settings and placement.
+    #[arg(required = true)]
+    models: Vec<PathBuf>,
+    #[command(flatten)]
+    settings: settings::Args,
+    /// Filament for each model, counted from 1.
+    #[arg(long, value_name = "1,2,...", value_delimiter = ',')]
+    filament_ids: Vec<u32>,
+    /// Where the middle of a model goes on the plate, in mm. Repeat for each model.
+    #[arg(long, value_name = "X,Y", value_parser = point, allow_hyphen_values = true)]
+    position: Vec<DVec2>,
+    /// Slice only this plate of a project, counted from 1.
+    #[arg(long, value_name = "NUMBER")]
+    plate: Option<usize>,
+    /// Folder for the G-code, which is created if needed. Plates become `plate_1.gcode` and so on.
+    #[arg(long, value_name = "FOLDER")]
+    output_dir: PathBuf,
+    /// Stop after a step, without writing anything. For measuring.
+    #[arg(long, hide = true, value_parser = step)]
+    until: Option<Step>,
+}
+
+fn point(text: &str) -> Result<DVec2, String> {
+    let numbers = text.split_once(',').map(|(x, y)| (x.trim().parse(), y.trim().parse()));
+    match numbers {
+        Some((Ok(x), Ok(y))) => Ok(DVec2::new(x, y)),
+        _ => Err("expected X,Y".into()),
+    }
+}
+
+fn step(text: &str) -> Result<Step, String> {
+    let known = |step: &Step| format!("{step:?}").eq_ignore_ascii_case(text);
+    Step::ALL.into_iter().find(known).ok_or_else(|| format!("the steps are {:?}", Step::ALL))
+}
+
+pub fn run(args: Args, as_json: bool) -> Result<()> {
+    let started = Instant::now();
+    let (document, config) = load(&args)?;
+    let loaded = started.elapsed();
+
+    let wanted: Vec<(usize, PlateId)> = match args.plate {
+        Some(number) => {
+            let plate = number.checked_sub(1).and_then(|i| document.plates.iter().nth(i));
+            let plate = plate.ok_or_else(|| {
+                hinted(anyhow!("there is no plate {number}"), format!("there are {}", document.plates.len()))
+            })?;
+            vec![(number, plate.id)]
+        }
+        None => {
+            let is_used = |id| document.on_plate(id).any(|(_, i)| i.printable);
+            let used = document.plates.iter().enumerate().filter(|(_, p)| is_used(p.id));
+            used.map(|(i, p)| (i + 1, p.id)).collect()
+        }
+    };
+    if wanted.is_empty() {
+        bail!("there is nothing to print");
+    }
+    std::fs::create_dir_all(&args.output_dir)
+        .with_context(|| format!("cannot create {}", args.output_dir.display()))?;
+
+    let session = Session::new(Keep::Nothing);
+    let mut plates = Vec::new();
+    for (number, plate) in wanted {
+        let snapshot = Snapshot::of_plate(&document, plate, config.clone());
+        let names: Vec<Arc<str>> = snapshot.objects.iter().map(|o| o.name.clone()).collect();
+        let bar = Arc::new(Bar::new());
+        let until = args.until.unwrap_or(Step::Gcode);
+        let result = session.start(snapshot, until, bar.clone()).wait();
+        bar.clear();
+        let slicing = match result {
+            Ok(slicing) => slicing,
+            Err(Failure::Problems(problems)) => {
+                // The reasons come last, where scripts look for them.
+                let (errors, warnings): (Vec<_>, Vec<_>) = problems.iter().partition(|p| p.is_error());
+                warnings.into_iter().for_each(|p| warn(&describe(p, &names)));
+                for error in errors.iter().skip(1) {
+                    eprintln!("{} {}", styled("error:", "1;31"), describe(error, &names));
+                }
+                let text = errors.first().map(|p| describe(p, &names)).unwrap_or_default();
+                return Err(anyhow!(Failure::Problems(problems)).context(text));
+            }
+            Err(failure) => return Err(failure.into()),
+        };
+        slicing.problems.iter().for_each(|p| warn(&describe(p, &names)));
+        slicing.warnings.iter().for_each(|w| warn(&describe_warning(w, &slicing, &names)));
+        plates.push(report(number, &slicing, &names));
+    }
+    let times = json!({ "load": loaded.as_secs_f64(), "total": started.elapsed().as_secs_f64() });
+    if as_json {
+        return print_json(&json!({ "plates": plates, "seconds": times }));
+    }
+    eprintln!("done in {:.1} s", started.elapsed().as_secs_f64());
+    Ok(())
+}
+
+/// Reads models and settings, and puts models on plates.
+fn load(args: &Args) -> Result<(Document, rslicer_config::DynamicConfig)> {
+    let mut objects: Vec<Object> = Vec::new();
+    for path in &args.models {
+        match models::read(path)? {
+            Model::Objects(read) => objects.extend(read),
+            Model::Project(project) => {
+                if args.models.len() > 1 {
+                    let error = anyhow!(
+                        "{} is a project, which cannot be sliced together with other models",
+                        path.display()
+                    );
+                    return Err(hinted(error, "slice it on its own"));
+                }
+                if !args.position.is_empty() || !args.filament_ids.is_empty() {
+                    bail!("--position and --filament-ids are for models, not for projects");
+                }
+                settings::warn_about(&project.report, &path.display().to_string());
+                let config = args.settings.resolve(Some(&project.document.setup.project))?;
+                return Ok((project.document, config));
+            }
+        }
+    }
+    let config = args.settings.resolve(None)?;
+    let filaments = config.get(keys::FILAMENT_TYPE).map_or(1, |list| list.len());
+    if !args.filament_ids.is_empty() {
+        if args.filament_ids.len() != objects.len() {
+            bail!("there are {} models, but {} filament ids", objects.len(), args.filament_ids.len());
+        }
+        for (object, id) in objects.iter_mut().zip(&args.filament_ids) {
+            if *id == 0 || *id as usize > filaments {
+                bail!("--filament-ids: there is no filament {id}, only {filaments} are given");
+            }
+            object.set_filament(*id as usize - 1);
+        }
+    }
+    let mut document = Document::default();
+    place::place(&mut document, objects, &config, &args.position)?;
+    Ok((document, config))
+}
+
+fn warn(text: &str) {
+    eprintln!("{} {text}", styled("warning:", "1;33"));
+}
+
+fn describe(problem: &Problem, names: &[Arc<str>]) -> String {
+    let object = problem.object.and_then(|i| names.get(i)).map(|n| format!("{n}: ")).unwrap_or_default();
+    let setting = problem.setting.map(|s| format!(" (setting `{s}`)")).unwrap_or_default();
+    format!("{object}{}{setting}", problem.reason)
+}
+
+fn describe_warning(warning: &Warning, slicing: &Slicing, names: &[Arc<str>]) -> String {
+    let name = |id: rslicer_print::ObjectId| {
+        let source = slicing.plate.objects.get(id.index()).map(|o| o.source);
+        source.and_then(|s| names.get(s)).map(|n| format!("{n}: ")).unwrap_or_default()
+    };
+    match warning {
+        Warning::EmptyLayers { object, .. }
+        | Warning::SupportRecommended { object, .. }
+        | Warning::CompensationIgnored { object, .. } => format!("{}{warning}", name(*object)),
+        _ => warning.to_string(),
+    }
+}
+
+fn report(number: usize, slicing: &Slicing, names: &[Arc<str>]) -> Value {
+    let mut steps = serde_json::Map::new();
+    for timing in &slicing.timings {
+        let seconds = steps.entry(progress::name(timing.step)).or_insert(json!(0.0));
+        *seconds = json!(seconds.as_f64().unwrap_or(0.0) + timing.time.as_secs_f64());
+    }
+    json!({
+        "plate": number,
+        "problems": slicing.problems.iter().map(|p| describe(p, names)).collect::<Vec<_>>(),
+        "warnings": slicing.warnings.iter().map(|w| describe_warning(w, slicing, names)).collect::<Vec<_>>(),
+        "step_seconds": steps,
+    })
+}

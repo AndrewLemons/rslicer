@@ -1,1 +1,110 @@
-fn main() {}
+//! `rslicer`: slices models and looks into models, presets and G-code from the command line.
+
+mod gcode;
+mod info;
+mod models;
+mod place;
+mod presets;
+mod progress;
+mod settings;
+mod slice;
+
+use std::io::{IsTerminal, Write};
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use clap::{Parser, Subcommand};
+use serde_json::json;
+
+#[derive(Parser)]
+#[command(name = "rslicer", version, about = "Slices models for 3D printers", max_term_width = 100)]
+struct Cli {
+    /// Print results as JSON on standard output.
+    #[arg(long, global = true)]
+    json: bool,
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Slice models or a project and write G-code.
+    Slice(slice::Args),
+    /// Show what is in model files.
+    Info {
+        #[arg(required = true)]
+        models: Vec<PathBuf>,
+    },
+    /// Look up the presets that come with rslicer.
+    #[command(subcommand)]
+    Presets(presets::Command),
+    /// Look into G-code files.
+    #[command(subcommand)]
+    Gcode(gcode::Command),
+}
+
+/// An error with advice on what to do about it.
+#[derive(Debug)]
+struct Hinted {
+    error: anyhow::Error,
+    hint: String,
+}
+
+impl std::fmt::Display for Hinted {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{:#}", self.error)
+    }
+}
+
+impl std::error::Error for Hinted {}
+
+fn hinted(error: impl Into<anyhow::Error>, hint: impl Into<String>) -> anyhow::Error {
+    Hinted { error: error.into(), hint: hint.into() }.into()
+}
+
+/// Exit codes: 0 for success, 1 for files that cannot be read or written, 2 for wrong arguments (as clap has it), and
+/// this for a plate that cannot be printed as it is.
+const NOT_PRINTABLE: u8 = 3;
+
+fn main() -> ExitCode {
+    let filter = tracing_subscriber::EnvFilter::from_env("RSLICER_LOG");
+    tracing_subscriber::fmt().with_env_filter(filter).with_writer(std::io::stderr).init();
+    let cli = Cli::parse();
+    let result = match cli.command {
+        Command::Slice(args) => slice::run(args, cli.json),
+        Command::Info { models } => info::run(&models, cli.json),
+        Command::Presets(command) => presets::run(command, cli.json),
+        Command::Gcode(command) => gcode::run(command, cli.json),
+    };
+    let Err(error) = result else { return ExitCode::SUCCESS };
+    if error.downcast_ref::<std::io::Error>().is_some_and(|e| e.kind() == std::io::ErrorKind::BrokenPipe) {
+        // The reader, such as `head`, has seen enough.
+        return ExitCode::SUCCESS;
+    }
+    let hint = error.downcast_ref::<Hinted>().map(|h| h.hint.as_str());
+    if cli.json {
+        let _ = print_json(&json!({ "error": format!("{error:#}"), "hint": hint }));
+    }
+    eprintln!("{} {error:#}", styled("error:", "1;31"));
+    if let Some(hint) = hint {
+        eprintln!("{} {hint}", styled("hint:", "1;36"));
+    }
+    match error.downcast_ref::<rslicer_engine::Failure>() {
+        Some(rslicer_engine::Failure::Problems(_)) => ExitCode::from(NOT_PRINTABLE),
+        _ => ExitCode::FAILURE,
+    }
+}
+
+/// Text for standard error, in colour if it is a terminal.
+fn styled(text: &str, code: &str) -> String {
+    let plain =
+        !std::io::stderr().is_terminal() || std::env::var_os("NO_COLOR").is_some_and(|v| !v.is_empty());
+    if plain { text.to_owned() } else { format!("\x1b[{code}m{text}\x1b[0m") }
+}
+
+fn print_json(value: &serde_json::Value) -> anyhow::Result<()> {
+    let mut out = std::io::stdout().lock();
+    serde_json::to_writer_pretty(&mut out, value).map_err(std::io::Error::from)?;
+    writeln!(out)?;
+    Ok(())
+}

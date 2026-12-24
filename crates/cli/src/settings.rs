@@ -1,0 +1,212 @@
+//! Printer, process and filament settings from the arguments.
+
+use std::path::Path;
+
+use anyhow::{Result, anyhow, bail};
+use rslicer_config::{DynamicConfig, LoadReport, Loader, OptionId};
+use rslicer_presets::{Catalog, Kind, Library, Preset, Selection, load_file, settle};
+
+use crate::{hinted, styled};
+
+#[derive(clap::Args)]
+pub struct Args {
+    /// Printer preset: a JSON file, or the name of one that comes with rslicer.
+    #[arg(long, value_name = "PRESET")]
+    machine: Option<String>,
+    /// Process preset.
+    #[arg(long, value_name = "PRESET")]
+    process: Option<String>,
+    /// Filament preset. Repeat for each filament, in order.
+    #[arg(long, value_name = "PRESET")]
+    filament: Vec<String>,
+    /// Override a setting, with the value spelled as in a preset. Can be repeated.
+    #[arg(long, value_name = "KEY=VALUE", value_parser = key_value)]
+    set: Vec<(String, String)>,
+}
+
+fn key_value(text: &str) -> Result<(String, String), String> {
+    let (key, value) = text.split_once('=').ok_or("expected KEY=VALUE")?;
+    Ok((key.trim().replace('-', "_"), value.to_owned()))
+}
+
+impl Args {
+    /// All settings: the defaults, those of the project, the presets and the overrides, each on top of the one before.
+    pub fn resolve(&self, project: Option<&DynamicConfig>) -> Result<DynamicConfig> {
+        let run = overrides(&self.set)?;
+        let load = |kind, text: &Option<String>| text.as_deref().map(|t| load(kind, t)).transpose();
+        let (printer, process) = (load(Kind::Printer, &self.machine)?, load(Kind::Process, &self.process)?);
+        let filaments: Vec<Preset> =
+            self.filament.iter().map(|f| self::load(Kind::Filament, f)).collect::<Result<_>>()?;
+
+        let Some(project) = project else {
+            let (Some(printer), Some(process)) = (printer, process) else {
+                return Err(hinted(
+                    anyhow!("no settings to slice with"),
+                    "give --machine, --process and --filament, or slice a 3MF project. \
+                     `rslicer presets list` shows what there is",
+                ));
+            };
+            if filaments.is_empty() {
+                return Err(hinted(anyhow!("no filament is given"), "add --filament <PRESET>"));
+            }
+            return Ok(Selection::for_run(printer, process, filaments, run).full_config());
+        };
+        if printer.is_none() && process.is_none() && filaments.is_empty() {
+            // As it was saved, which `Selection` may update to newer versions of the presets.
+            let mut config = project.clone();
+            config.apply(&run);
+            settle(&mut config);
+            return Ok(config);
+        }
+        let mut selection = Catalog::new(Library::embedded()).open_project(project.clone(), "project")?;
+        if let Some(printer) = printer {
+            selection.set_printer(printer);
+        }
+        if let Some(process) = process {
+            selection.process = process.into();
+        }
+        for (i, filament) in filaments.into_iter().enumerate() {
+            match selection.filaments.get_mut(i) {
+                Some(slot) => *slot = filament.into(),
+                None => selection.add_filament(filament),
+            }
+        }
+        selection.run = run;
+        Ok(selection.full_config())
+    }
+}
+
+fn overrides(set: &[(String, String)]) -> Result<DynamicConfig> {
+    let mut loader = Loader::new();
+    set.iter().for_each(|(key, value)| loader.add(key, value));
+    let (config, report) = loader.finish();
+    if let Some(key) = report.unknown.first() {
+        let error = anyhow!("--set: there is no setting `{key}`");
+        return Err(match closest(key) {
+            Some(known) => hinted(error, format!("did you mean `{known}`?")),
+            None => error,
+        });
+    }
+    // Presets of other programs may have values that are only close to one, but nobody means to type those.
+    if let Some(problem) = report.invalid.iter().chain(&report.substituted).next() {
+        let error = anyhow!("--set: `{}` is not a value for `{}`", problem.text, problem.id);
+        return Err(match expected(problem.id) {
+            Some(values) => hinted(error, values),
+            None => error,
+        });
+    }
+    Ok(config)
+}
+
+/// A preset by path or name.
+fn load(kind: Kind, text: &str) -> Result<Preset> {
+    let library = Library::embedded();
+    let path = Path::new(text);
+    if !path.is_file() {
+        if let Some(found) = library.find(kind, text) {
+            return Ok(Preset::from_system(found)?);
+        }
+        if path.extension().is_some_and(|e| e == "json") {
+            bail!("{text}: no such file");
+        }
+        return Err(hinted(
+            anyhow!("there is no {kind} preset `{text}`"),
+            format!("`rslicer presets list {kind}` shows what there is"),
+        ));
+    }
+    let loaded = load_file(path, library)?;
+    if loaded.preset.kind != kind {
+        bail!("{text} is a {} preset, not a {kind} preset", loaded.preset.kind);
+    }
+    warn_about(&loaded.report, text);
+    Ok(loaded.preset)
+}
+
+/// Settings of a file that were not understood.
+pub fn warn_about(report: &LoadReport, file: &str) {
+    let warn = |text: String| eprintln!("{} {file}: {text}", styled("warning:", "1;33"));
+    for key in &report.unknown {
+        warn(format!("unknown setting `{key}`"));
+    }
+    for problem in &report.substituted {
+        warn(format!("`{}` for `{}` is replaced by something close", problem.text, problem.id));
+    }
+    for problem in &report.invalid {
+        warn(format!("`{}` for `{}` makes no sense", problem.text, problem.id));
+    }
+}
+
+fn expected(id: OptionId) -> Option<String> {
+    match id.def().kind {
+        rslicer_config::Kind::Enum(info) => Some(format!("it can be {}", info.names.join(", "))),
+        _ => None,
+    }
+}
+
+/// The setting whose key differs least, if it may be a slip.
+fn closest(key: &str) -> Option<&'static str> {
+    let distances = OptionId::all().map(|id| (distance(key, id.key()), id.key()));
+    distances.min().filter(|(d, _)| *d <= 1 + key.len() / 5).map(|(_, known)| known)
+}
+
+/// The number of letters to add, remove or replace.
+fn distance(a: &str, b: &str) -> usize {
+    let mut row: Vec<usize> = (0..=b.len()).collect();
+    for (i, x) in a.bytes().enumerate() {
+        let mut diagonal = std::mem::replace(&mut row[0], i + 1);
+        for (j, y) in b.bytes().enumerate() {
+            let replaced = diagonal + usize::from(x != y);
+            diagonal = row[j + 1];
+            row[j + 1] = replaced.min(diagonal + 1).min(row[j] + 1);
+        }
+    }
+    row[b.len()]
+}
+
+#[cfg(test)]
+mod tests {
+    use rslicer_config::{Lookup, keys};
+
+    use super::*;
+
+    fn args(set: &[(&str, &str)]) -> Args {
+        let set = set.iter().map(|(k, v)| key_value(&format!("{k}={v}")).unwrap()).collect();
+        Args { machine: None, process: None, filament: Vec::new(), set }
+    }
+
+    #[test]
+    fn overrides_win() {
+        let mut project = DynamicConfig::defaults();
+        project.set(keys::WALL_LOOPS, 5);
+        project.set(keys::LAYER_HEIGHT, 0.1);
+        let config = args(&[("wall-loops", "3")]).resolve(Some(&project)).unwrap();
+        assert_eq!(
+            (config.get_or_default(keys::WALL_LOOPS), config.get_or_default(keys::LAYER_HEIGHT)),
+            (3, 0.1)
+        );
+
+        let mut named = args(&[("wall_loops", "7"), ("curr_bed_type", "Textured PEI Plate")]);
+        named.machine = Some("Bambu Lab X1 Carbon 0.4 nozzle".into());
+        named.process = Some("0.20mm Standard @BBL X1C".into());
+        named.filament = vec!["Bambu PLA Basic @BBL X1C".into()];
+        let config = named.resolve(None).unwrap();
+        assert_eq!(config.get_or_default(keys::WALL_LOOPS), 7);
+        assert_eq!(&*config.get_or_default(keys::PRINTER_MODEL), "Bambu Lab X1 Carbon");
+    }
+
+    #[test]
+    fn explains_mistakes() {
+        let fail = |args: Args| {
+            let error = args.resolve(None).unwrap_err();
+            (error.to_string(), error.downcast_ref::<crate::Hinted>().map(|h| h.hint.clone()))
+        };
+        let (error, hint) = fail(args(&[("wall_lops", "3")]));
+        assert_eq!(error, "--set: there is no setting `wall_lops`");
+        assert_eq!(hint.unwrap(), "did you mean `wall_loops`?");
+        assert_eq!(fail(args(&[("wall_loops", "many")])).0, "--set: `many` is not a value for `wall_loops`");
+        assert!(fail(args(&[("seam_position", "left")])).1.unwrap().contains("nearest"));
+        let unknown = Args { machine: Some("Toaster".into()), ..args(&[]) };
+        assert_eq!(fail(unknown).0, "there is no machine preset `Toaster`");
+        assert!(key_value("wall_loops").is_err());
+    }
+}

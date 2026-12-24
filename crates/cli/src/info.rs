@@ -1,0 +1,97 @@
+//! `rslicer info`: what is in model files.
+
+use std::path::PathBuf;
+
+use anyhow::Result;
+use rslicer_geometry::glam::DAffine3;
+use rslicer_model::Object;
+use serde_json::{Value, json};
+
+use crate::models::{self, Model};
+use crate::print_json;
+
+pub fn run(paths: &[PathBuf], as_json: bool) -> Result<()> {
+    let mut files = Vec::new();
+    for path in paths {
+        let (objects, plates, settings) = match models::read(path)? {
+            Model::Objects(objects) => (objects, None, None),
+            Model::Project(project) => {
+                let document = &project.document;
+                let objects = document.objects.iter().map(|o| (**o).clone()).collect();
+                let setup = &document.setup;
+                let names = json!({
+                    "machine": &*setup.printer.name,
+                    "process": &*setup.process.name,
+                    "filaments": setup.filaments.iter().map(|f| &*f.name).collect::<Vec<_>>(),
+                });
+                (objects, Some(document.plates.len()), Some(names))
+            }
+        };
+        if !as_json {
+            print(path, &objects, plates, settings.as_ref());
+        }
+        files.push(json!({
+            "file": path.display().to_string(),
+            "plates": plates,
+            "presets": settings,
+            "objects": objects.iter().map(describe).collect::<Vec<_>>(),
+        }));
+    }
+    if as_json { print_json(&Value::Array(files)) } else { Ok(()) }
+}
+
+fn describe(object: &Object) -> Value {
+    let size = object.bounds(&DAffine3::IDENTITY).size();
+    let parts = object.parts.iter().map(|part| {
+        let stats = part.mesh.mesh().stats();
+        json!({
+            "name": part.name,
+            "kind": format!("{:?}", part.kind).to_lowercase(),
+            "triangles": part.mesh.mesh().triangles().len(),
+            "open_edges": stats.open_edges,
+        })
+    });
+    json!({
+        "name": object.name,
+        "size": size.to_array().map(|v| (v * 1e3).round() / 1e3),
+        "volume": (object.volume() * 1e3).round() / 1e3,
+        "triangles": object.triangles(),
+        "copies": object.instances.len(),
+        "parts": parts.collect::<Vec<_>>(),
+    })
+}
+
+fn print(path: &std::path::Path, objects: &[Object], plates: Option<usize>, settings: Option<&Value>) {
+    println!("{}", path.display());
+    if let Some(plates) = plates {
+        println!("  project with {plates} plate{}", if plates == 1 { "" } else { "s" });
+    }
+    for (kind, name) in settings.and_then(Value::as_object).into_iter().flatten() {
+        let name = match name {
+            Value::Array(names) => names.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(", "),
+            name => name.as_str().unwrap_or_default().to_owned(),
+        };
+        println!("  {kind}: {name}");
+    }
+    for object in objects {
+        let size = object.bounds(&DAffine3::IDENTITY).size();
+        println!(
+            "  {}: {:.2} × {:.2} × {:.2} mm, {:.2} cm³, {} triangles",
+            object.name,
+            size.x,
+            size.y,
+            size.z,
+            object.volume() / 1000.0,
+            object.triangles()
+        );
+        for part in object.parts.iter() {
+            if object.parts.len() > 1 {
+                println!("    {} ({:?})", part.name, part.kind);
+            }
+            let open = part.mesh.mesh().stats().open_edges;
+            if open > 0 {
+                println!("    {open} edges have a triangle on one side only");
+            }
+        }
+    }
+}
