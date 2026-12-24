@@ -286,19 +286,23 @@ impl Printer<'_> {
             self.writer.nozzle.push(Cmd::Tool(filament.0));
         }
         let writes_tool = changes || input.tools.filament_count() > 1 && !self.bambu;
+        // Start G-code heats only the nozzle that begins.
+        let is_cold = changes && self.bambu && !self.heated.contains(&input.tools.tool(filament).0);
+        if is_cold {
+            self.set_temperature(filament, self.temperature(filament), true);
+        }
         // Firmware may change the temperature along with the tool.
-        if writes_tool && print.filament_change.single_extruder_multi_material && input.tower.is_none() {
+        if !is_cold
+            && writes_tool
+            && print.filament_change.single_extruder_multi_material
+            && input.tower.is_none()
+        {
             let t = &print.temperature;
             let list = match self.writer.layer <= 0 {
                 true => &t.nozzle_temperature_initial_layer,
                 false => &t.nozzle_temperature,
             };
             self.set_temperature(filament, list.at(f), false);
-        }
-        // Start G-code heats only the nozzle that begins.
-        let is_cold = !self.heated.contains(&input.tools.tool(filament).0);
-        if changes && self.bambu && is_cold {
-            self.set_temperature(filament, self.temperature(filament), true);
         }
         let variables = self.filament_variables(filament);
         self.writer.templates.set_filament(&variables);
