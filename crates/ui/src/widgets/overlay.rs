@@ -123,7 +123,7 @@ impl<A: Clone> Toasts<A> {
         }
         let mut chosen = None;
         let mut dismissed = None;
-        let mut hovered = false;
+        let (mut hovered, mut is_cleared) = (false, false);
         Area::new(Id::unique("toasts"))
             .order(Order::Foreground)
             .pivot(Align2::CENTER_BOTTOM)
@@ -135,9 +135,12 @@ impl<A: Clone> Toasts<A> {
                 ui.with_layout(Layout::top_down(Align::Center), |ui| {
                     let hidden = self.shown.len().saturating_sub(ROOM);
                     if hidden > 0 {
-                        floating_frame(ui).inner_margin(Margin::symmetric(12, 4)).show(ui, |ui| {
-                            label(ui, &format!("{hidden} more"), Type::Small);
-                        });
+                        let frame = floating_frame(ui);
+                        let inner = frame
+                            .inner_margin(Margin { left: 12, right: 6, top: 3, bottom: 3 })
+                            .show(ui, |ui| ui.horizontal(|ui| rest_ui(ui, hidden)).inner);
+                        hovered |= inner.response.contains_pointer();
+                        is_cleared = inner.inner;
                     }
                     for shown in &self.shown[hidden..] {
                         let inner = toast_ui(ui, shown);
@@ -166,8 +169,18 @@ impl<A: Clone> Toasts<A> {
             .and_then(|id| self.shown.iter().find(|s| s.id == id))
             .and_then(|s| s.toast.action.as_ref().map(|(_, action)| action.clone()));
         self.shown.retain(|s| s.remaining > 0.0 && Some(s.id) != chosen && Some(s.id) != dismissed);
+        if is_cleared {
+            self.shown.clear();
+        }
         action
     }
+}
+
+/// Says how many messages have no room. Returns whether the user wants to see none of them.
+fn rest_ui(ui: &mut Ui, hidden: usize) -> bool {
+    let what = if hidden == 1 { "message" } else { "messages" };
+    label(ui, &format!("{hidden} more {what}"), Type::Small);
+    ui.add(Button::quiet("Dismiss all").compact()).clicked()
 }
 
 enum Pressed {

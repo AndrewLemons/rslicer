@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use rslicer_app::printers::Chosen;
 use rslicer_app::printers::spools::spools;
 use rslicer_app::state::settings_list::Target;
 use rslicer_app::state::workspace::{Parcel, Pending, Sent, SentObject};
@@ -379,12 +380,38 @@ fn a_file_is_not_sent_again_for_spools_that_are_gone() {
             order.spools[0].filament.colors = vec![[1, 2, 3, 255]];
         }
         assert!(harness.state_mut().shell.printers.send(order));
-        wait_for(&mut harness, "Dismiss");
-        harness.run_steps(3);
+        // Not until something says so: the message about the first file is still there when the second one fails.
+        let name = name.to_owned();
+        until(&mut harness, "it fails", |app| {
+            let jobs = app.shell.printers.jobs();
+            jobs.iter().any(|job| job.name == name && matches!(job.state, JobState::Failed(_)))
+        });
         assert_eq!(has(&harness, "Try again"), !is_changed);
         assert_eq!(says(&harness, "Other spools are in the printer now"), is_changed);
         dismiss(&mut harness);
+        until(&mut harness, "it is gone", |app| app.shell.printers.jobs().is_empty());
     }
+}
+
+/// The spools may have been changed while the printer could not be asked.
+#[test]
+fn a_file_waits_for_a_look_at_the_spools() {
+    let mut harness = with_printer("p1s");
+    until(&mut harness, "a connection", |app| is_online(app, "p1s"));
+    let mut order = parcel("p1s", Path::new("/nowhere/one.gcode.3mf"), None);
+    order.spools = vec![spools(&status(harness.state(), "p1s").unwrap())[0].clone()];
+    let printers = &mut harness.state_mut().shell.printers;
+    assert!(printers.send(order));
+    let is_failed = |app: &mut App| matches!(app.shell.printers.jobs()[0].state, JobState::Failed(_));
+    until(&mut harness, "it fails", is_failed);
+    assert!(!harness.get_by_label("Try again").accesskit_node().is_disabled());
+    workspace(&mut harness).prefs.connections.clear();
+    harness.run_steps(3);
+    let printers = &mut harness.state_mut().shell.printers;
+    let job = printers.jobs().remove(0);
+    assert_eq!(printers.spools_for(&job), Chosen::Unknown);
+    printers.retry(job.id);
+    assert!(is_failed(harness.state_mut()), "it was not sent");
 }
 
 #[test]
@@ -444,6 +471,19 @@ fn a_stored_code_does_not_go_to_another_address() {
     assert!(!save(&harness), "the code is missing");
     fill(&mut harness, "Access code", pretend::ACCESS_CODE);
     assert!(save(&harness));
+}
+
+#[test]
+fn messages_without_room_are_counted_and_can_all_go() {
+    let mut harness = with_cube();
+    for n in 0..5 {
+        workspace(&mut harness).fail(format!("File {n} could not be read."));
+    }
+    harness.run_steps(4);
+    assert!(says(&harness, "2 more messages"));
+    assert!(!says(&harness, "File 1") && says(&harness, "File 4"));
+    click(&mut harness, "Dismiss all");
+    assert!(!says(&harness, "File 4") && !says(&harness, "File 0"));
 }
 
 #[test]

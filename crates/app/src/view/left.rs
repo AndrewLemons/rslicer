@@ -14,20 +14,42 @@ use crate::state::command::Command;
 use crate::state::workspace::{HELPERS, kind_label};
 
 const MARGIN: f32 = 10.0;
+/// Rows that objects may have below them and still start open: of one, and of all on the plate.
+const FEW: [usize; 2] = [5, 12];
 
 #[derive(Default)]
 pub struct LeftPanel {
-    collapsed: std::collections::HashSet<ObjectId>,
+    /// Whether the rows of an object are shown. Decided when it gets some, and after that by the user.
+    open: std::collections::HashMap<ObjectId, bool>,
     renaming: Option<(ObjectId, String, bool)>,
     /// Height of all rows of the object list, from the last frame.
     list_height: f32,
 }
 
 impl LeftPanel {
+    /// Objects start closed where their rows would hide everything else.
+    fn begin(&mut self, objects: &rslicer_model::List<Object>, plate: Option<PlateId>) {
+        let rows = |object: &Object| rows_below(object, plate);
+        if objects.iter().all(|object| rows(object) == 0 || self.open.contains_key(&object.id)) {
+            return;
+        }
+        let is_calm = objects.iter().map(|object| rows(object)).sum::<usize>() <= FEW[1];
+        for object in objects.iter().filter(|object| rows(object) > 0) {
+            self.open.entry(object.id).or_insert(is_calm && rows(object) <= FEW[0]);
+        }
+    }
+
     pub fn close_editor(&mut self) {
         self.renaming = None;
-        self.collapsed.clear();
+        self.open.clear();
     }
+}
+
+/// How many rows an object has below its own.
+fn rows_below(object: &Object, plate: Option<PlateId>) -> usize {
+    let several = |count: usize| if count > 1 { count } else { 0 };
+    let copies = object.instances.iter().filter(|copy| copy.plate == plate).count();
+    several(object.parts.len()) + several(copies) + object.height_ranges.len()
 }
 
 pub fn region_id() -> Id {
@@ -258,6 +280,7 @@ impl Shell {
             if document.objects.is_empty() {
                 return self.start(ui);
             }
+            self.left.begin(&document.objects, Some(plate));
             let mut empty = true;
             for object in &document.objects {
                 if object.instances.iter().any(|c| c.plate == Some(plate)) {
@@ -275,6 +298,7 @@ impl Shell {
             if let Some(first) = parked.next() {
                 ui.add_space(10.0);
                 label_color(ui, "On no plate", Type::Small, colors(ui).ink_2);
+                self.left.begin(&document.objects, None);
                 for object in std::iter::once(first).chain(parked) {
                     self.object_rows(ui, object, None, &mut asked);
                 }
@@ -312,8 +336,8 @@ impl Shell {
         let c = colors(ui);
         let here: Vec<_> = object.instances.iter().filter(|x| x.plate == plate).collect();
         let selected = here.iter().any(|x| self.workspace.selection.copies.contains(&x.id));
-        let nested = object.parts.len() > 1 || here.len() > 1 || !object.height_ranges.is_empty();
-        let open = nested && !self.left.collapsed.contains(&object.id);
+        let nested = rows_below(object, plate) > 0;
+        let open = nested && self.left.open.get(&object.id).is_none_or(|open| *open);
         if let Some((id, name, focus)) = &mut self.left.renaming
             && *id == object.id
         {
@@ -341,9 +365,11 @@ impl Shell {
         let row = TreeRow::new(Id::unique(("object", object.id, plate)), &object.name)
             .expanded(nested.then_some(open))
             .selected(
+                // While its rows are hidden, the object stands for them.
                 selected
-                    && self.workspace.selection.part.is_none()
-                    && self.workspace.selection.range.is_none(),
+                    && (!open
+                        || self.workspace.selection.part.is_none()
+                            && self.workspace.selection.range.is_none()),
             )
             .icon(if overridden { Icon::SlidersHorizontal } else { Icon::Box }, icon_ink)
             .detail(&detail)
@@ -361,8 +387,8 @@ impl Shell {
                 asked.push(Ask::Command(Command::TogglePrintable));
             }
         });
-        if row.toggled && !self.left.collapsed.remove(&object.id) {
-            self.left.collapsed.insert(object.id);
+        if row.toggled {
+            self.left.open.insert(object.id, !open);
         }
         let extend = ui.input(|i| i.modifiers.command || i.modifiers.shift);
         let all: Vec<_> = here.iter().map(|x| x.id).collect();

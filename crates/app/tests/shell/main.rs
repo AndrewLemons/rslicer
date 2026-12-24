@@ -580,6 +580,37 @@ fn layers_get_pauses_and_gcode() {
     assert!(events(&mut harness).is_empty());
 }
 
+/// How many rows of the object list are open.
+fn open_rows(harness: &Harness<'static, App>) -> usize {
+    let is_open = |node: &egui_kittest::kittest::AccessKitNode<'_>| {
+        node.role() == Role::TreeItem && node.data().is_expanded() == Some(true)
+    };
+    harness.query_all_by(is_open).count()
+}
+
+#[test]
+fn objects_of_many_parts_start_closed() {
+    use rslicer_app::engine::Calibration;
+
+    for kind in Calibration::ALL {
+        let mut harness = window(1400.0, 900.0);
+        let wish = workspace(&mut harness).wish(0);
+        workspace(&mut harness).calibrate(kind, wish);
+        harness.run_steps(4);
+        assert_eq!(open_rows(&harness), 0, "{kind:?}");
+    }
+    let mut harness = window(1400.0, 900.0);
+    workspace(&mut harness).run(Command::AddCube);
+    workspace(&mut harness).run(Command::Duplicate);
+    harness.run_steps(4);
+    assert_eq!(open_rows(&harness), 1, "a few rows are no trouble");
+    for _ in 0..20 {
+        workspace(&mut harness).run(Command::Duplicate);
+    }
+    harness.run_steps(4);
+    assert_eq!(open_rows(&harness), 1, "what was open stays open");
+}
+
 /// Everything between the first start and the first print, as somebody with a P1S would do it. Saves a picture of each step
 /// if `RSLICER_WALK` names a folder.
 #[test]

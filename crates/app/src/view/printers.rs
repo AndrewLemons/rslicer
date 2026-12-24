@@ -21,7 +21,7 @@ use rslicer_ui::{
 use super::images::Images;
 use super::presets::fit;
 use super::{Shell, duration, menu_row};
-use crate::printers::{AttemptState, Event, is_same_printer, open_page, spools};
+use crate::printers::{AttemptState, Chosen, Event, is_same_printer, open_page, spools};
 use crate::state::workspace::{
     NoteAction, NoteKind, Pending, Sheet, find_model, is_known, model_name, sentence,
 };
@@ -378,17 +378,22 @@ impl Shell {
             match &job.state {
                 JobState::Failed(error) => {
                     let text = format!("{}: {error}", job.name);
-                    let has_other_spools = self.printers.has_other_spools(job);
+                    let chosen = self.printers.spools_for(job);
                     notice(ui, Icon::TriangleAlert, c.danger, c.danger_soft, &sentence(text), |ui| {
-                        if has_other_spools {
+                        if chosen == Chosen::Other {
                             let text = "Other spools are in the printer now. Print the plate again to choose from them.";
                             label_color(ui, text, Type::Small, c.ink_2);
                         }
                         ui.add_space(4.0);
                         ui.horizontal(|ui| {
-                            let again = Button::new("Try again").compact();
-                            if !has_other_spools && ui.add(again).clicked() {
-                                self.printers.retry(job.id);
+                            if chosen != Chosen::Other {
+                                let again = Button::new("Try again").compact();
+                                let again = ui.add_enabled(chosen == Chosen::Same, again);
+                                let why =
+                                    "Waits for the connection, to see whether the spools are still the same.";
+                                if again.on_disabled_hover_text(why).clicked() {
+                                    self.printers.retry(job.id);
+                                }
                             }
                             if ui.add(Button::quiet("Dismiss").compact()).clicked() {
                                 dismissed = Some(job.id);

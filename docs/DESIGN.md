@@ -71,8 +71,11 @@ Everything on that path is always on screen. Everything else is one search away.
 - **Undo covers everything** in the project: transforms, settings, presets, plates, names. A drag is one step. Toasts for
   destructive actions carry *Undo*. Saving, renaming and deleting the user's own presets are steps too, and undo restores
   their files, unless something else changed them since.
-- **Messages about errors stay** until they are dismissed. At most three are shown, with a count of the rest, so a run of
-  notices cannot push an error out.
+- **Messages about errors stay** until they are dismissed. At most three are shown, with a count of the rest and
+  *Dismiss all*, so a run of notices cannot push an error out.
+- **Changes come along to another preset**: one value for all nozzles stays that, others go to the same nozzle. What has no
+  place there is named, with *Undo*.
+- **Objects with many rows start closed** in the list, so that a calibration tower does not hide the rest.
 - **Questions wait their turn.** One is shown at a time, and each belongs to what it was asked about: a plate, a print, a
   project. When that is gone, so is the question.
 - **Typing counts.** A command first takes over the value that is still being typed, so ⌘S or ⌘R never uses the old one.
@@ -127,6 +130,7 @@ is drawn in the colour of the grid. A person can see which plate the settings ar
   is older than five seconds.
 - **Orders that spoil a print are asked for first**: stopping, skipping objects. They name the print and are sent only while
   that print is still running. Objects to skip are chosen on a map of the plate, or in a list, for prints started from here.
+- A file that failed can be sent again only while the spools chosen for it are known to be in the printer still.
 - Nothing connects to a printer before the user looks at printers or prints.
 
 ## Trust

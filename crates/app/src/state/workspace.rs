@@ -2,6 +2,7 @@
 //! change the document themselves.
 
 mod calibrating;
+mod carrying;
 mod ears;
 mod files;
 mod heights;

@@ -169,17 +169,55 @@ fn a_quality_that_needs_another_filament_says_so() {
     let mut w = with_prefs(Prefs { printer: "Snapmaker U1 (0.4 nozzle)".into(), ..Prefs::default() });
     w.choose_quality("0.25 Benchy @Snapmaker U1 (0.4 nozzle)");
     w.choose_filament(0, "Snapmaker ABS Benchy @U1");
-    w.set_setting(&Target::Filament(0), "filament_density", Some("1.31"), None);
+    for (key, value) in [("filament_density", "1.31"), ("filament_flow_ratio", "0.91")] {
+        w.set_setting(&Target::Filament(0), key, Some(value), None);
+    }
     w.notes.clear();
     let other = w.offers().processes.iter().map(|o| o.name.to_string()).find(|name| !name.contains("Benchy"));
     w.choose_quality(&other.unwrap());
     let filament = w.preset_name(Scope::Filament, 0);
     assert_ne!(filament, "Snapmaker ABS Benchy @U1");
-    assert_eq!(w.number(Scope::Filament, 0, "filament_density"), 1.31, "changes are carried over");
+    for (key, value) in [("filament_density", 1.31), ("filament_flow_ratio", 0.91)] {
+        assert_eq!(w.number(Scope::Filament, 0, key), value, "changes are carried over");
+    }
+    assert!(!w.notes.iter().any(|note| note.text.contains("was for a nozzle")));
     let note = w.notes.iter().find(|note| note.text.contains("which fits this quality")).unwrap().clone();
     assert!(note.text.contains(&filament), "{}", note.text);
     w.act(note.moment, note.action.unwrap());
     assert_eq!(w.preset_name(Scope::Filament, 0), "Snapmaker ABS Benchy @U1");
+}
+
+#[test]
+fn changes_for_a_nozzle_that_is_gone_are_named() {
+    let mut w = with_prefs(Prefs { printer: "Bambu Lab H2D 0.4 nozzle".into(), ..Prefs::default() });
+    let usual = w.preset_name(Scope::Filament, 0);
+    // The third nozzle it knows is one for TPU, which others do not have.
+    w.choose_filament(0, "Bambu TPU 95A @BBL H2D");
+    let flow = rslicer_config::keys::FILAMENT_FLOW_RATIO.id;
+    let before = w.presets().filaments[0].value(flow).unwrap().select(0..4);
+    let mut values = rslicer_config::text::list_items(&before).unwrap();
+    values[2] = "0.5".into();
+    let values = values.join(",");
+    w.edit_project("Change", None, |p| p.presets.filaments[0].edits.set_text(flow, &values).unwrap());
+    let edits = w.presets().filaments[0].edits.clone();
+    w.notes.clear();
+    w.choose_filament(0, &usual);
+    let note = w.notes.last().unwrap().clone();
+    assert!(note.text.starts_with("Your change to “Flow ratio” was for a nozzle"), "{}", note.text);
+    assert!(!w.presets().filaments[0].is_modified());
+    w.act(note.moment, note.action.unwrap());
+    assert_eq!(w.presets().filaments[0].edits, edits);
+}
+
+#[test]
+fn a_new_printer_on_an_empty_plate_says_what_it_replaces() {
+    let mut w = workspace();
+    w.set_setting(&Target::Print, "wall_loops", Some("7"), None);
+    w.choose_printer("Snapmaker U1 (0.4 nozzle)");
+    let note = w.notes.last().unwrap().clone();
+    assert_eq!(note.text, "Your 1 change for the old printer did not come along");
+    w.act(note.moment, note.action.unwrap());
+    assert_eq!(w.number(Scope::Print, 0, "wall_loops"), 7.0);
 }
 
 #[test]

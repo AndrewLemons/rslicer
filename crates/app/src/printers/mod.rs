@@ -165,6 +165,15 @@ pub struct Printers {
     numbers: u64,
 }
 
+/// What is in the places of the spools that the user chose for a print.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Chosen {
+    Same,
+    Other,
+    /// Without a connection nobody knows.
+    Unknown,
+}
+
 impl Printers {
     /// `wake` asks for a redraw and may be called from any thread.
     pub fn new(
@@ -494,20 +503,23 @@ impl Printers {
         true
     }
 
-    /// Whether other spools are in the printer than when the user chose some of them for this print.
-    pub fn has_other_spools(&self, job: &QueuedJob) -> bool {
-        let Some(load) = self.loads.get(&job.id) else { return false };
+    /// Whether the spools that the user chose for this print are still in the printer.
+    pub fn spools_for(&self, job: &QueuedJob) -> Chosen {
+        let Some(load) = self.loads.get(&job.id).filter(|load| !load.spools.is_empty()) else {
+            return Chosen::Same;
+        };
         let Some(status) = self.status(&job.printer).filter(|status| status.link == Link::Online) else {
-            return false;
+            return Chosen::Unknown;
         };
         let now = spools::spools(&status);
         let look = |f: &FilamentSlot| {
             (f.loaded, f.material.clone(), f.brand.clone(), f.preset_id.clone(), f.colors.clone())
         };
-        load.spools.iter().any(|then| {
+        let is_same = load.spools.iter().all(|then| {
             let now = now.iter().find(|spool| spool.id == then.id);
-            now.is_none_or(|now| look(&now.filament) != look(&then.filament))
-        })
+            now.is_some_and(|now| look(&now.filament) == look(&then.filament))
+        });
+        if is_same { Chosen::Same } else { Chosen::Other }
     }
 
     pub fn jobs(&self) -> Vec<QueuedJob> {
@@ -519,7 +531,12 @@ impl Printers {
         self.jobs().iter().any(|job| !job.state.is_over())
     }
 
+    /// Sends a file again, unless it would now be printed from other spools than the user chose.
     pub fn retry(&mut self, job: JobId) {
+        let is_safe = |job: &QueuedJob| self.spools_for(job) == Chosen::Same;
+        if !self.jobs().iter().find(|known| known.id == job).is_some_and(is_safe) {
+            return;
+        }
         self.reported.remove(&job);
         let running = self.running();
         let _guard = running.runtime.enter();

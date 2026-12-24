@@ -9,6 +9,7 @@ use rslicer_presets::{
     Slot, StoreError, SystemPreset, Version,
 };
 
+use super::carrying::carry_over;
 use super::*;
 use crate::state::prefs::{Damage, LastUsed};
 
@@ -190,18 +191,6 @@ fn natural(a: &str, b: &str) -> std::cmp::Ordering {
     }
 }
 
-/// Carries changes over to another preset, except lists for other nozzles.
-fn carry_over(old: &Choice, new: &mut Choice) {
-    for (id, value) in old.edits.iter() {
-        let length =
-            |choice: &Choice| choice.preset.config.value(id).and_then(rslicer_config::Value::list_len);
-        if length(old) == length(new) {
-            // Fails only for options the preset does not have, and both are of one kind.
-            _ = new.set(id, value.clone());
-        }
-    }
-}
-
 impl Workspace {
     /// The presets that can be chosen now.
     pub fn offers(&mut self) -> Arc<Offers> {
@@ -255,12 +244,14 @@ impl Workspace {
         let printer = self.load_preset(Kind::Printer, name)?;
         let was_empty = self.needs_printer();
         let mut presets = self.presets().clone();
-        let dropped = presets.printer.edits.len();
+        let mut dropped = presets.printer.edits.len();
         let starts_anew = was_empty || self.document().objects.is_empty();
         if starts_anew {
             // Nothing depends on the old presets, so what suits the printer best is better than what is most similar.
             let prefs = Prefs { printer: name.into(), ..self.prefs.clone() };
             if let Ok(project) = fresh(&self.catalog, &prefs) {
+                let others = presets.filaments.iter().chain([&presets.process]);
+                dropped += others.map(|choice| choice.edits.len()).sum::<usize>();
                 presets = project.presets;
             }
         }
@@ -271,11 +262,12 @@ impl Workspace {
             presets.use_default_bed();
         }
         let replaced = self.catalog.adapt(&mut presets)?;
+        let mut lost = Vec::new();
         for Replaced { slot, old } in &replaced {
-            match slot {
+            lost.extend(match slot {
                 Slot::Process => carry_over(old, &mut presets.process),
                 Slot::Filament(i) => carry_over(old, &mut presets.filaments[*i]),
-            }
+            });
         }
         self.set_presets("Change printer", presets);
         self.requests.push(Request::Frame(self.plate_bounds(self.plate)));
@@ -288,12 +280,13 @@ impl Workspace {
             })
             .collect();
         if dropped > 0 {
-            let text = format!("Your {} of the old printer do not apply", counted(dropped, "change"));
+            let text = format!("Your {} for the old printer did not come along", counted(dropped, "change"));
             self.note(NoteKind::Info, text, Some(NoteAction::Undo));
         } else if !what.is_empty() && !was_empty && !self.document().objects.is_empty() {
             let text = format!("Switched {} to match the printer", what.join(" and "));
             self.note(NoteKind::Info, text, Some(NoteAction::Undo));
         }
+        self.left_behind(&lost);
         Ok(())
     }
 
@@ -326,12 +319,12 @@ impl Workspace {
         let result = self.load_preset(Kind::Process, name).and_then(|preset| {
             let mut presets = self.presets().clone();
             let old = std::mem::replace(&mut presets.process, preset.into());
-            carry_over(&old, &mut presets.process);
+            let mut lost = carry_over(&old, &mut presets.process);
             // Some filaments are made for certain qualities only.
             let replaced = self.catalog.adapt(&mut presets)?;
             for Replaced { slot, old } in &replaced {
                 if let Slot::Filament(i) = slot {
-                    carry_over(old, &mut presets.filaments[*i]);
+                    lost.extend(carry_over(old, &mut presets.filaments[*i]));
                 }
             }
             self.set_presets("Change quality", presets);
@@ -344,6 +337,7 @@ impl Workspace {
                 let text = format!("Switched to {}, which fits this quality", names.join(" and "));
                 self.note(NoteKind::Info, text, Some(NoteAction::Undo));
             }
+            self.left_behind(&lost);
             Ok(())
         });
         match result {
@@ -357,10 +351,11 @@ impl Workspace {
             Ok(preset) => {
                 let Some(old) = self.presets().filaments.get(slot) else { return };
                 let mut filament = preset.into();
-                carry_over(old, &mut filament);
+                let lost = carry_over(old, &mut filament);
                 self.edit_project("Change filament", None, |project| project.choose_filament(slot, filament));
                 self.remember();
                 self.kept(Scope::Filament, slot);
+                self.left_behind(&lost);
             }
             Err(error) => self.fail(error.to_string()),
         }
@@ -394,6 +389,23 @@ impl Workspace {
         };
         self.prefs.last_used.insert(printer.clone(), used);
         self.prefs.printer = printer;
+    }
+
+    /// Says which changes did not fit the new preset.
+    fn left_behind(&mut self, lost: &[OptionId]) {
+        let mut names: Vec<&str> =
+            lost.iter().map(|id| self.catalogue.find(*id).map_or(id.def().key, |s| s.label)).collect();
+        names.sort_unstable();
+        names.dedup();
+        let what = match &names[..] {
+            [] => return,
+            [one] => format!("“{one}”"),
+            [one, two] => format!("“{one}” and “{two}”"),
+            [one, two, rest @ ..] => format!("“{one}”, “{two}” and {} more", rest.len()),
+        };
+        let text =
+            format!("Your change to {what} was for a nozzle that the new preset does not have values for");
+        self.note(NoteKind::Info, text, Some(NoteAction::Undo));
     }
 
     /// Tells the user that their changes survived a change of preset, and offers to drop them.

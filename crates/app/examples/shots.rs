@@ -17,8 +17,8 @@ use rslicer_app::state::picking;
 use rslicer_app::state::prefs::{Prefs, ThemeChoice};
 use rslicer_app::state::settings_list::Target;
 use rslicer_app::state::workspace::{
-    Details, Joint, Medium, Motif, Pending, Request, Sent, SentObject, Sheet, Sight, Size, Tip, Tool, Touch,
-    Workspace,
+    Details, Joint, Medium, Motif, NoteAction, NoteKind, Pending, Request, Sent, SentObject, Sheet, Sight,
+    Size, Tip, Tool, Touch, Workspace,
 };
 use rslicer_device::{MemorySecretStore, PrinterConfig};
 use rslicer_model::PartKind;
@@ -195,6 +195,23 @@ const SCREENS: &[Screen] = &[
         app.shell.workspace.set_setting(&Target::Print, "post_process", Some(commands), None);
         app.shell.workspace.run(Command::Slice);
     }),
+    ("scripts-long-dark", NORMAL, true, |app| {
+        model(app);
+        let words: Vec<String> =
+            (1..=70).map(|i| format!("--part-{i} /Volumes/Shared/jobs/{i:03}")).collect();
+        let commands = format!("/usr/bin/python3 -c 'import sys';/opt/tools/collect {}", words.join(" "));
+        app.shell.workspace.set_setting(&Target::Print, "post_process", Some(&commands), None);
+        app.shell.workspace.run(Command::Slice);
+    }),
+    ("messages", NORMAL, false, |app| {
+        model(app);
+        let w = &mut app.shell.workspace;
+        for name in ["Lid", "Hinge", "Bracket"] {
+            w.fail(format!("{name}.step could not be read: the file ends too early."));
+        }
+        w.note(NoteKind::Success, "Exported Lamp shade - Plate 2.gcode.3mf", None);
+        w.note(NoteKind::Info, "Deleted 3 objects", Some(NoteAction::Undo));
+    }),
     ("layer-ranges-dark", NORMAL, true, |app| {
         app.shell.workspace.run(Command::AddCylinder);
         closer(app);
@@ -280,6 +297,11 @@ const SCREENS: &[Screen] = &[
         app.shell.open_palette("infill");
     }),
     ("print", NORMAL, false, |app| {
+        toolpaths(app);
+        settle_result(app);
+        app.shell.open_sheet(Some(Sheet::Print));
+    }),
+    ("print-nozzle", NORMAL, false, |app| {
         toolpaths(app);
         settle_result(app);
         app.shell.open_sheet(Some(Sheet::Print));
@@ -560,6 +582,7 @@ fn connections(screen: &str) -> Vec<PrinterConfig> {
         "printers" => vec![one("idle", "Workshop P1S")],
         "printers-spool-dark" => vec![one("idle", "Workshop P1S")],
         "printers-busy-dark" | "printers-skip" => vec![one("busy", "Workshop P1S")],
+        "print-nozzle" => vec![one("other-nozzle", "Workshop P1S")],
         "printers-problems" => vec![one("fault-locked", "Workshop P1S")],
         "printers-many" | "print" | "print-dark" => vec![
             one("idle", "Workshop P1S"),
@@ -674,7 +697,7 @@ fn main() {
                 harness.step();
             }
         }
-        if *name == "scripts" {
+        if name.starts_with("scripts") {
             let folder = tempfile::tempdir().unwrap();
             let w = &mut harness.state_mut().shell.workspace;
             let finished = w.finished().expect("a sliced plate");
