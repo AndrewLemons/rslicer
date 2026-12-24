@@ -55,6 +55,8 @@ pub struct Nozzle {
     state: State,
     interpreter: Interpreter,
     filaments: Vec<FilamentMotion>,
+    /// By [`FilamentMotion::feed`].
+    // Orca: Extruder.cpp::Extruder::m_share_retracted
     pulled: Vec<Pulled>,
     filament: Option<usize>,
 
@@ -94,7 +96,7 @@ impl Nozzle {
             layer: Layer::new(Section::Start, 0, 0.0, 0.0, state.clone()),
             state,
             interpreter,
-            pulled: vec![Pulled::default(); filaments.len()],
+            pulled: vec![Pulled::default(); filaments.iter().map(|f| f.feed + 1).max().unwrap_or(0)],
             filaments,
             filament: None,
             lost: true,
@@ -184,7 +186,7 @@ impl Nozzle {
     }
 
     pub fn pulled(&self, filament: usize) -> f64 {
-        self.pulled[filament].length
+        self.pulled[self.filaments[filament].feed].length
     }
 
     pub fn set_filament(&mut self, filament: usize) {
@@ -235,11 +237,12 @@ impl Nozzle {
     /// Variables for templates.
     pub fn tracked(&self) -> Tracked {
         let at = self.state.pos.to_mm();
+        let pulled = || self.filaments.iter().map(|f| self.pulled[f.feed]);
         Tracked {
             position: [at.x, at.y, units_to_mm(self.z)],
             e_position: self.absolute_e.then(|| vec![0.0; self.filaments.len()]),
-            e_retracted: self.pulled.iter().map(|p| p.length).collect(),
-            e_restart_extra: self.pulled.iter().map(|p| p.extra).collect(),
+            e_retracted: pulled().map(|p| p.length).collect(),
+            e_restart_extra: pulled().map(|p| p.extra).collect(),
         }
     }
 
@@ -249,10 +252,14 @@ impl Nozzle {
 
     /// Takes over what a template says it did with the filaments.
     pub fn set_tracked(&mut self, tracked: &Tracked) {
-        for (p, (length, extra)) in
-            self.pulled.iter_mut().zip(tracked.e_retracted.iter().zip(&tracked.e_restart_extra))
-        {
-            *p = Pulled { length: *length, extra: *extra };
+        let before = self.tracked();
+        let now = tracked.e_retracted.iter().zip(&tracked.e_restart_extra);
+        let before = before.e_retracted.iter().zip(&before.e_restart_extra);
+        for ((filament, now), before) in self.filaments.iter().zip(now).zip(before) {
+            // Filaments may share a feed, and a template sets only one of them.
+            if now != before {
+                self.pulled[filament.feed] = Pulled { length: *now.0, extra: *now.1 };
+            }
         }
     }
 
@@ -484,7 +491,7 @@ impl Nozzle {
     fn pull(&mut self, length: f64, extra: f64) {
         let Some(filament) = self.filament else { return };
         let length = if self.firmware_retraction { 1.0 } else { length };
-        let pulled = &mut self.pulled[filament];
+        let pulled = &mut self.pulled[self.filaments[filament].feed];
         let by = (length - pulled.length).max(0.0);
         pulled.extra = extra;
         if by <= rslicer_geometry::EPSILON_MM {
@@ -508,7 +515,7 @@ impl Nozzle {
         }
         self.lift = None;
         let Some(filament) = self.filament else { return };
-        let Pulled { length, extra } = std::mem::take(&mut self.pulled[filament]);
+        let Pulled { length, extra } = std::mem::take(&mut self.pulled[self.filaments[filament].feed]);
         if length + extra == 0.0 {
             return;
         }
@@ -543,6 +550,12 @@ impl Nozzle {
         }
     }
 
+    /// Prepares a lift, or lifts `now`, and leaves the filament where it is.
+    pub fn lift(&mut self, kind: LiftType, now: bool) {
+        let motion = self.motion().clone();
+        self.prepare_lift(&motion, kind, now);
+    }
+
     // Orca: GCode.cpp::Wipe::wipe, Wipe::calculateWipeRetractionLengths
     fn wipe_and_pull(&mut self, motion: &FilamentMotion, length: f64, extra: f64, speed: f64) {
         self.wipe[0] = self.state.pos;
@@ -570,7 +583,7 @@ impl Nozzle {
             let e = share * s.length();
             self.push(Cmd::Move { kind: MoveKind::Wipe, to: s.b, dz: 0, e: -e as f32 });
         }
-        if let Some(pulled) = self.filament.map(|f| &mut self.pulled[f]) {
+        if let Some(pulled) = self.filament.map(|f| &mut self.pulled[self.filaments[f].feed]) {
             pulled.length += share * distance;
         }
     }

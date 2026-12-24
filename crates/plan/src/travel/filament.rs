@@ -8,6 +8,8 @@ use rslicer_print::{FilamentId, Tools};
 /// How the machine moves with a filament: the settings of the filament and of the nozzle that prints it.
 #[derive(Clone, Debug)]
 pub struct FilamentMotion {
+    /// Filaments with the same number are fed by the same motor, so what one leaves pulled back holds for the next.
+    pub feed: usize,
     /// mm² of the raw filament.
     pub cross_section: f64,
     pub flow_ratio: f64,
@@ -96,6 +98,7 @@ impl FilamentMotion {
         area.make_ccw();
         let diameter = m.filament_diameter.at(f);
         Self {
+            feed: if config.filament_change.single_extruder_multi_material { n } else { f },
             cross_section: std::f64::consts::PI / 4.0 * diameter * diameter,
             flow_ratio: m.filament_flow_ratio.at(f),
             max_flow: m.filament_max_volumetric_speed.at(f),
