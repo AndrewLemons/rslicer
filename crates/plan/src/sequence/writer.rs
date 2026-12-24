@@ -279,6 +279,13 @@ impl<'a> Writer<'a> {
         self.nozzle.retract(Retraction { purpose, lift, lift_now: now, wipe_speed, rest: !continues });
     }
 
+    /// Prepares a lift for when there is no filament to pull back.
+    pub fn lift(&mut self, kind: LiftType) {
+        if self.may_lift(Purpose::FilamentChange) {
+            self.nozzle.lift(kind, false);
+        }
+    }
+
     /// Goes to a point on the plate to print `role` there, `z` units high or at the height of the layer.
     // Orca: GCode.cpp::GCode::travel_to
     pub fn travel(&mut self, to: Point, role: Role, z: Option<i32>, site: &Site<'_>) {
@@ -321,14 +328,19 @@ impl<'a> Writer<'a> {
         let (a, b) = (from + back, to + back);
         let inside = site.object.filter(|_| avoids_walls);
         let mut way = inside.and_then(|(object, around)| around.detour(object, a, b)).unwrap_or(vec![a, b]);
+        way.iter_mut().for_each(|p| *p += site.shift);
+        self.avoid_obstacles(&mut way, height);
+        way.iter_mut().for_each(|p| *p += back);
+        way
+    }
+
+    /// Leads a way on the plate that ends at `height` around what the toolhead must not run into.
+    pub fn avoid_obstacles(&mut self, way: &mut Vec<Point>, height: i32) {
         let extruder = self.input.tools.tool(FilamentId(self.filament() as _)).index();
         // Also after custom G-code: where that seems to have left the nozzle is the best guess there is.
         if let Some(obstacles) = self.obstacles.get_mut(extruder).filter(|o| !o.is_empty()) {
-            way.iter_mut().for_each(|p| *p += site.shift);
-            obstacles.avoid(&mut way, self.nozzle.travel_heights(height));
-            way.iter_mut().for_each(|p| *p += back);
+            obstacles.avoid(way, self.nozzle.travel_heights(height));
         }
-        way
     }
 
     /// Runs the templates for a change of line type.

@@ -13,6 +13,8 @@ use super::Input;
 use super::filaments::{bed_temperatures, flushing, last_tool, sets_temperature};
 use super::layers::Printer;
 use super::schedule::PrintLayer;
+use super::tower::wait_place;
+use crate::tower::shared_area;
 use crate::travel::Purpose;
 
 /// Lists in templates have at least as many items as printers can have extruders.
@@ -65,6 +67,7 @@ impl Footprint {
             area += covered.area() * mm2;
             add(&covered, Vector::new(0, 0));
         }
+        points.extend(input.tower.iter().flat_map(|t| t.shape.footprint.iter().copied()));
         // Skirts count with their outermost line.
         for outer in input.skirts.iter().filter_map(|s| s.loops.paths().next()) {
             let covered = coverage(outer.strokes(StrokeWidth::Spacing));
@@ -165,6 +168,12 @@ pub(super) fn variables(input: &Input, layers: &[PrintLayer<'_>]) -> PrintVariab
         num_filaments: count as i32,
         total_layer_count: layers.len() as i32,
         total_toolchanges: plan.stats.changes as i32,
+        has_wipe_tower: input.tower.is_some(),
+        wipe_tower_center: (input.tower.as_deref())
+            .map(|tower| wait_place(tower, &shared_area(&input.config)))
+            .unwrap_or_default(),
+        has_single_extruder_multi_material_priming: (input.tower.as_ref())
+            .is_some_and(|tower| !tower.priming.is_empty()),
         is_extruder_used,
         initial_tool: i32::from(initial.0),
         initial_no_support_tool: i32::from(plain.0),
@@ -425,7 +434,10 @@ impl Printer<'_> {
         self.writer.nozzle.start_at(mm_to_units(print.first_layer.z_offset));
         if !self.bambu || self.writer.nozzle.filament() != Some(first.index()) {
             self.writer.nozzle.unload();
-            self.change_filament(first, None, 0.0, None)?;
+            match input.tower.as_deref().filter(|t| !t.priming.is_empty()) {
+                Some(tower) => self.prime(tower, first_layer.tools.z)?,
+                None => self.change_filament(first, None, 0.0, None, None)?,
+            }
         }
         if self.bambu {
             self.writer.nozzle.layer_mut().push_text("M981 S1 P20000 ;open spaghetti detector");
@@ -451,7 +463,7 @@ impl Printer<'_> {
         } else {
             self.writer.write_labels();
             let z = print.first_layer.initial_layer_print_height;
-            self.change_filament(filament, visit.change.as_ref(), z, None)?;
+            self.change_filament(filament, visit.change.as_ref(), z, None, None)?;
         }
         let above = mm_to_units(self.writer.max_layer_z + print.retraction.z_hop.at(filament.index()));
         let above = above.max(self.writer.nozzle.state().z);
@@ -480,12 +492,17 @@ impl Printer<'_> {
         if self.left_first_layer && print.output.enable_power_loss_recovery == PowerLossRecovery::Enable {
             self.power_loss_recovery(PowerLossRecovery::Disable);
         }
+        let is_out = self.unload_at_tower();
         let settings = self.settings_of(None);
         let kind = match self.writer.nozzle.motion().lift_kind {
             LiftType::Auto => LiftType::Normal,
             kind => kind,
         };
-        self.writer.retract(&settings, Purpose::Travel, kind, false, None);
+        if is_out {
+            self.writer.lift(kind);
+        } else {
+            self.writer.retract(&settings, Purpose::Travel, kind, false, None);
+        }
         self.writer.write_labels();
         self.writer.nozzle.push(Cmd::Fan(Fan::Part, 0.0));
         if print.cooling.auxiliary_fan {

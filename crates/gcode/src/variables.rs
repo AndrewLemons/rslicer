@@ -429,6 +429,10 @@ variables! {
         deretraction_from_wipe_tower_generator: Option<String>,
         /// G-code that goes back to the height of the layer.
         restore_layer_z_before_toolchange: Option<String>,
+        /// Beside the prime tower, next to where the nozzle goes afterwards.
+        wipe_tower_wait: Option<Place> as
+            "wipe_tower_center_pos_valid", "wipe_tower_center_pos_x", "wipe_tower_center_pos_y",
+            "wipe_tower_wait_pos_valid", "wipe_tower_wait_pos_x", "wipe_tower_wait_pos_y",
     }
 }
 

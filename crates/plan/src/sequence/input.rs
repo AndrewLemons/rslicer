@@ -8,6 +8,7 @@ use rslicer_print::{FilamentId, ObjectContext, ObjectLayers, Tools};
 
 use crate::seam::Seams;
 use crate::tools::ToolPlan;
+use crate::tower::Tower;
 
 /// Everything that a print consists of.
 pub struct Input {
@@ -17,6 +18,8 @@ pub struct Input {
     pub tools: Arc<Tools>,
     /// What each filament prints on each layer.
     pub plan: Arc<ToolPlan>,
+    /// The prime tower that was made for `plan`.
+    pub tower: Option<Arc<Tower>>,
     /// In the order of the object list.
     pub objects: Vec<Object>,
     pub skirts: Vec<Skirt>,

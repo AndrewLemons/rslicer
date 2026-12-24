@@ -7,7 +7,7 @@ use rslicer_config::enums::{DraftShield, GcodeFlavor, LiftType, PowerLossRecover
 use rslicer_gcode::variables::{BeforeLayerChange, LayerChange};
 use rslicer_gcode::{Cmd, Limit};
 use rslicer_geometry::glam::DVec2;
-use rslicer_geometry::{Point, UNITS_PER_MM, Vector, mm_to_units, order_points};
+use rslicer_geometry::{Point, Polygon, UNITS_PER_MM, Vector, mm_to_units, order_points};
 use rslicer_print::{ChainBuf, ChainRef, FilamentId, Flow, RegionId, SliceError, Toolpaths};
 
 use super::lines::RingPlan;
@@ -16,6 +16,7 @@ use super::schedule::{IslandLoad, Load, PrintLayer, Unit, failed, goes_by_list, 
 use super::speeds::Settings;
 use super::surroundings::Prepared;
 use super::tour;
+use super::tower::Turn;
 use super::writer::{Site, Writer};
 use super::{Input, Skirt};
 use crate::tools::{Part, Source, ToolLayer};
@@ -47,6 +48,8 @@ pub(super) struct Printer<'a> {
     pub most_used_tool: usize,
     /// Height up to which each filament is used, in mm.
     pub last_use: Vec<f64>,
+    /// Where all nozzles can go.
+    pub shared_area: Polygon,
     /// The filament that the start G-code loaded.
     pub loaded: Option<FilamentId>,
 }
@@ -202,6 +205,7 @@ impl<'a> Printer<'a> {
             // Of several, the last.
             most_used_tool: (0..uses.len()).max_by_key(|&i| uses[i]).unwrap_or(0),
             last_use,
+            shared_area: crate::tower::shared_area(&input.config),
             loaded: None,
             input,
             writer,
@@ -218,11 +222,13 @@ impl<'a> Printer<'a> {
 
     /// Prints a layer. The stream's layer has been started.
     // Orca: GCode.cpp::GCode::process_layer
-    pub fn layer(&mut self, layer: &PrintLayer<'_>, prepared: &Prepared) -> Result<(), SliceError> {
+    pub fn layer(&mut self, layer: &PrintLayer<'a>, prepared: &Prepared) -> Result<(), SliceError> {
         let is_vase = self.is_vase(layer);
         self.writer.clips_loops = !is_vase;
         self.change_layer(layer)?;
+        let input = self.input;
         let changes = self.changes;
+        let mut used_tower = false;
         let moment = self.plan_picture(layer, prepared);
         if moment == Moment::BeforeLayer {
             self.take_picture(layer, prepared)?;
@@ -231,15 +237,22 @@ impl<'a> Printer<'a> {
 
         for (i, visit) in layer.tools.visits.iter().enumerate() {
             let filament = visit.filament;
-            if self.writer.nozzle.filament() != Some(filament.index()) {
+            let turn = Turn::new(input.tower.as_deref(), layer, i);
+            used_tower |= turn.is_some();
+            if turn.is_some() || self.writer.nozzle.filament() != Some(filament.index()) {
                 let last = self.writer.nozzle.filament().map(FilamentId::from_index);
                 let from_camera =
                     last.is_some_and(|f| self.input.tools.tool(f).index() == self.most_used_tool);
-                if !has_picture && from_camera && self.input.tools.nozzles().len() == 2 {
+                let leaves_view = if input.tools.nozzles().len() == 2 { from_camera } else { turn.is_some() };
+                if !has_picture && leaves_view {
                     self.take_picture(layer, prepared)?;
                     has_picture = true;
                 }
-                self.change_filament(filament, visit.change.as_ref(), layer.tools.z, Some(layer))?;
+                let change = visit.change.as_ref();
+                match turn {
+                    Some(turn) => self.visit_tower(filament, change, turn, layer)?,
+                    None => self.change_filament(filament, change, layer.tools.z, Some(layer), None)?,
+                }
             }
             for skirt in 0..self.input.skirts.len() {
                 if self.input.skirts[skirt].copies.is_empty() {
@@ -253,7 +266,7 @@ impl<'a> Printer<'a> {
         if !has_picture || self.writer.picture.is_some() {
             self.take_picture(layer, prepared)?;
         }
-        self.writer.nozzle.layer_mut().spiral = is_vase && self.changes == changes;
+        self.writer.nozzle.layer_mut().spiral = is_vase && self.changes == changes && !used_tower;
         Ok(())
     }
 

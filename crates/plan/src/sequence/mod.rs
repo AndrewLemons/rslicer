@@ -14,6 +14,7 @@ mod speeds;
 mod start;
 mod surroundings;
 mod tour;
+mod tower;
 mod writer;
 
 use std::collections::VecDeque;

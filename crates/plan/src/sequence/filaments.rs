@@ -11,6 +11,7 @@ use rslicer_print::{FilamentId, SliceError};
 use super::Input;
 use super::layers::Printer;
 use super::schedule::PrintLayer;
+use super::tower::Turn;
 use crate::tools::Change;
 use crate::travel::Purpose;
 
@@ -134,6 +135,11 @@ impl Printer<'_> {
         grouped.unwrap_or(i32::from(self.input.tools.tool(filament).0))
     }
 
+    /// Whether two filaments print with different nozzles.
+    pub fn has_other_nozzle(&self, a: Option<FilamentId>, b: FilamentId) -> bool {
+        a.is_some_and(|a| self.nozzle_id(a) != self.nozzle_id(b))
+    }
+
     /// Whether the print uses more than the first filament.
     pub fn has_changes(&self) -> bool {
         self.input.plan.filaments.last().is_some_and(|f| f.0 > 0)
@@ -201,7 +207,8 @@ impl Printer<'_> {
         self.set_temperature(filament, celsius, false);
     }
 
-    /// Switches to a filament. `z` is the height in mm at which it prints next.
+    /// Switches to a filament. `z` is the height in mm at which it prints next, and `turn` says what the tower does
+    /// around the change.
     // Orca: GCode.cpp::GCode::set_extruder
     pub fn change_filament(
         &mut self,
@@ -209,8 +216,11 @@ impl Printer<'_> {
         change: Option<&Change>,
         z: f64,
         layer: Option<&PrintLayer<'_>>,
+        turn: Option<Turn<'_>>,
     ) -> Result<(), SliceError> {
         let input = self.input;
+        // The tower has pulled the old filament out.
+        let is_out = turn.is_some_and(|t| t.stop.swaps);
         let print = &*input.config;
         let templates = &print.templates;
         let f = filament.index();
@@ -222,7 +232,11 @@ impl Printer<'_> {
             let settings = self.settings_of(layer);
             if let Some(old) = old {
                 let kind = self.writer.nozzle.motion().lift_kind;
-                self.writer.retract(&settings, Purpose::FilamentChange, kind, false, None);
+                if is_out {
+                    self.writer.lift(kind);
+                } else {
+                    self.writer.retract(&settings, Purpose::FilamentChange, kind, false, None);
+                }
                 self.writer.nozzle.set_wipe([]);
                 let event = FilamentSwitch {
                     filament_extruder_id: i32::from(input.tools.tool(old).0),
@@ -236,13 +250,21 @@ impl Printer<'_> {
                 if self.prevents_ooze() {
                     self.cool_down(old, layer.map_or(0.0, |l| l.tools.z));
                 }
-                self.writer.retract(&settings, Purpose::Travel, LiftType::Spiral, true, None);
+                if is_out {
+                    self.writer.nozzle.lift(LiftType::Spiral, true);
+                } else {
+                    self.writer.retract(&settings, Purpose::Travel, LiftType::Spiral, true, None);
+                }
             }
             // The user puts in the first filament before the print starts.
             let by_hand = print.filament_change.manual_filament_change && self.changes == 1;
             if !by_hand && !templates.change_filament_gcode.is_empty() {
                 let loaded = self.loaded.take();
-                let event = self.change_event(old.or(loaded), filament, change, z);
+                let old = old.or(loaded);
+                let mut event = self.change_event(old, filament, change, z);
+                if let Some(turn) = turn {
+                    self.describe_turn(turn, old, &mut event);
+                }
                 let text =
                     self.writer.render("change_filament_gcode", &templates.change_filament_gcode, &event)?;
                 self.writer.nozzle.custom(&text);
@@ -262,10 +284,7 @@ impl Printer<'_> {
         }
         let writes_tool = changes || input.tools.filament_count() > 1 && !self.bambu;
         // Firmware may change the temperature along with the tool.
-        if writes_tool
-            && print.filament_change.single_extruder_multi_material
-            && !print.tower.enable_prime_tower
-        {
+        if writes_tool && print.filament_change.single_extruder_multi_material && input.tower.is_none() {
             let t = &print.temperature;
             let list = match self.writer.layer <= 0 {
                 true => &t.nozzle_temperature_initial_layer,
@@ -279,7 +298,8 @@ impl Printer<'_> {
         self.writer.custom("filament_start_gcode", &templates.filament_start_gcode.at(f), &event)?;
         if changes && self.prevents_ooze() && print.temperature.standby_temperature_delta != 0 {
             let celsius = self.temperature(filament);
-            self.set_temperature(filament, celsius, true);
+            let waits_later = turn.is_some_and(|t| t.stop.wait.is_some());
+            self.set_temperature(filament, celsius, !waits_later);
         }
         self.set_pressure_advance(filament);
         if changes {
@@ -376,6 +396,7 @@ impl Printer<'_> {
             filament_cooling_before_tower: vec![0.0; self.input.tools.filament_count()],
             deretraction_from_wipe_tower_generator: None,
             restore_layer_z_before_toolchange: None,
+            wipe_tower_wait: None,
         }
     }
 }

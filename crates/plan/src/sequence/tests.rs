@@ -97,6 +97,7 @@ fn cubes(settings: &Settings, copies: usize) -> Input {
         config,
         tools,
         plan,
+        tower: None,
         objects: vec![Object { context, layers, copies: (0..copies).map(copy).collect(), seams: None }],
         skirts: vec![],
         brims: vec![],

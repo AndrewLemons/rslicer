@@ -9,11 +9,13 @@ use rslicer_print::{FilamentId, IslandId, Job, LayerId, Role, SliceError, Toolpa
 
 use super::{Input, Object};
 use crate::tools::{Assigned, Part, Source, ToolLayer};
+use crate::tower::TowerLayer;
 
 /// Everything at one height.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct PrintLayer<'a> {
     pub tools: &'a ToolLayer,
+    pub tower: Option<&'a TowerLayer>,
     /// The object and its copy, if objects are finished one by one.
     pub only: Option<(usize, usize)>,
     /// Layers below in the same object, or on the plate.
@@ -149,15 +151,19 @@ pub(super) fn schedule<'a>(job: &Job, input: &'a Input) -> Result<Vec<PrintLayer
         if pass.object.is_none_or(|(_, copy)| copy == 0) {
             warn_of_gaps(job, input, &pass.layers);
         }
-        let mut layers = (0..).zip(pass.layers.iter().filter(|l| !l.visits.is_empty())).peekable();
-        if let Some((_, first)) = layers.peek()
+        // The tower has a layer for each of the only pass.
+        let tower = input.tower.iter().flat_map(|t| &t.layers).map(Option::as_ref);
+        let printed = pass.layers.iter().zip(tower.chain(std::iter::repeat(None)));
+        let printed = printed.filter(|(l, _)| !l.visits.is_empty());
+        let mut layers = (0..).zip(printed).peekable();
+        if let Some((_, (first, _))) = layers.peek()
             && first.bottom_z() > EPSILON_MM
         {
             let reason =
                 format!("nothing is printed below {:.2} mm: the print would start in the air", first.z);
             return Err(failed(Some(LayerId(0)), reason));
         }
-        while let Some((below, tools)) = layers.next() {
+        while let Some((below, (tools, tower))) = layers.next() {
             let is_raft = |part: &Part| {
                 let supports = input.objects[part.object as usize].layers.support.as_ref();
                 part.support.and_then(|i| supports?.get(i as usize)).is_some_and(|s| s.raft)
@@ -165,6 +171,7 @@ pub(super) fn schedule<'a>(job: &Job, input: &'a Input) -> Result<Vec<PrintLayer
             let cools_alone = tools.parts.iter().any(|p| p.layer.is_some() || is_raft(p));
             out.push(PrintLayer {
                 tools,
+                tower,
                 only: pass.object.map(|(object, copy)| (object as usize, copy as usize)),
                 below,
                 is_first: tools.bottom_z() < EPSILON_MM,

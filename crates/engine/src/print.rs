@@ -183,6 +183,7 @@ pub(crate) fn sequence_input(
         config: plate.print.clone(),
         tools: plate.tools.clone(),
         plan: tools,
+        tower: None,
         objects: objects.collect(),
         skirts: adhesion.skirts.into_iter().map(skirt).collect(),
         brims: adhesion.brims.into_iter().map(brim).collect(),
