@@ -1,6 +1,7 @@
 //! The open project and everything that happens to it. Views read this and call [`Workspace::run`] or a method; they never
 //! change the document themselves.
 
+mod calibrating;
 mod ears;
 mod files;
 mod heights;
@@ -668,12 +669,8 @@ impl Workspace {
     }
 
     fn job(&self, plate: PlateId) -> SliceRequest {
-        SliceRequest {
-            project: self.project().clone(),
-            plate,
-            config: self.derived.config.clone(),
-            volume: self.derived.volume.clone(),
-        }
+        let (config, volume) = (self.derived.config.clone(), self.derived.volume.clone());
+        SliceRequest::new(self.project().clone(), plate, config, volume)
     }
 
     /// Whether everything on the plate stands where it did, so that what was computed for it can be used.
@@ -1037,28 +1034,6 @@ impl Workspace {
             let turns = copies.map(turn).collect();
             Done::Oriented(job, turns)
         });
-    }
-
-    pub fn calibrate(&mut self, kind: Calibration) {
-        self.close_view();
-        let made = self.engine.calibration(kind, &self.job(self.plate));
-        let volume = self.derived.volume.clone();
-        let plate = self.edit(&format!("Add {} calibration", kind.label().to_lowercase()), None, |d| {
-            let id = d.add_plate();
-            if let Some(plate) = d.plates.get_mut(id) {
-                plate.name = kind.label().into();
-                plate.settings = made.settings;
-                plate.custom_gcode.items = made.events;
-            }
-            for object in made.objects {
-                objects::put(d, object, id, None, &volume);
-            }
-            id
-        });
-        self.set_plate(plate);
-        self.show_toolpaths = false;
-        self.requests.push(Request::Frame(self.plate_bounds(plate)));
-        self.note(NoteKind::Info, made.about, Some(NoteAction::Undo));
     }
 
     /// Whether the action of a message still means what it says there.

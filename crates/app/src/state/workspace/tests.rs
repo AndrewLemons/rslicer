@@ -238,7 +238,7 @@ fn removing_a_filament_renumbers_the_rest() {
 fn calibration_adds_a_plate_and_keeps_the_project() {
     let mut w = workspace();
     w.run(Command::AddCube);
-    w.calibrate(Calibration::FlowRate);
+    w.calibrate(Calibration::FlowRate, w.wish(0));
     assert_eq!(w.document().plates.len(), 2);
     assert_eq!(w.document().on_plate(w.plate()).count(), 9);
     settle(&mut w);

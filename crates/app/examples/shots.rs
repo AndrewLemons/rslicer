@@ -322,8 +322,13 @@ const SCREENS: &[Screen] = &[
         app.shell.add_connection();
     }),
     ("calibration", NORMAL, false, |app| {
-        app.shell.workspace.calibrate(Calibration::FlowRate);
+        let wish = app.shell.workspace.wish(0);
+        app.shell.workspace.calibrate(Calibration::FlowRate, wish);
         app.shell.open_sheet(Some(Sheet::Calibration));
+    }),
+    ("calibrated-dark", NORMAL, true, |app| {
+        let wish = app.shell.workspace.wish(0);
+        app.shell.workspace.calibrate(Calibration::Temperature, wish);
     }),
     ("presets", NORMAL, false, |app| {
         model(app);

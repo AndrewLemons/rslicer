@@ -7,6 +7,7 @@ mod calibration;
 pub mod check;
 mod gcode;
 mod layering;
+mod numerals;
 pub mod open;
 pub mod parcel;
 pub mod place;
@@ -21,9 +22,10 @@ use rslicer_engine::{Keep, Session};
 use rslicer_formats::StepOptions;
 use rslicer_mesh::{Mesh, Monitor, shapes};
 use rslicer_model::{BuildVolume, Object, ObjectId, PlateId};
+pub use rslicer_model::{Calibration, Trial};
 use rslicer_render::{Feature, Kind, Toolpath};
 
-pub use self::calibration::Calibrated;
+pub use self::calibration::{Calibrated, Wish, about, is_bowden, value_text};
 pub use self::gcode::{Gcode, LayerText, Scripting};
 pub use self::layering::layering;
 pub use self::open::{Coloring, Models, Opened, Tint, View};
@@ -89,8 +91,8 @@ impl Engine {
         slice::slice(&self.session, job, ctx)
     }
 
-    pub fn calibration(&self, kind: Calibration, job: &SliceRequest) -> Calibrated {
-        calibration::plate(kind, job)
+    pub fn calibration(&self, kind: Calibration, wish: Wish, job: &SliceRequest) -> Calibrated {
+        calibration::plate(kind, wish, job)
     }
 
     /// Frees what is kept for slicing again. Does nothing while a plate is being sliced.
@@ -106,12 +108,26 @@ impl Engine {
 pub struct SliceRequest {
     pub project: Arc<Project>,
     pub plate: PlateId,
-    /// Every setting, from all presets together.
+    /// Every setting, from all presets together, with those of the plate on top.
     pub config: Arc<DynamicConfig>,
     pub volume: Arc<BuildVolume>,
 }
 
 impl SliceRequest {
+    /// `config` are the settings from all presets together.
+    pub fn new(
+        project: Arc<Project>,
+        plate: PlateId,
+        mut config: Arc<DynamicConfig>,
+        volume: Arc<BuildVolume>,
+    ) -> Self {
+        let own = project.document.plate(plate).map(|plate| &plate.settings);
+        if let Some(own) = own.filter(|own| !own.is_empty()) {
+            Arc::make_mut(&mut config).apply(own);
+        }
+        Self { project, plate, config, volume }
+    }
+
     /// The text of a setting for the first filament and nozzle; as `object` sees it, if given.
     pub fn text(&self, object: Option<&Object>, key: &str) -> String {
         let Some(id) = OptionId::from_key(key) else { return String::new() };
@@ -130,6 +146,11 @@ impl SliceRequest {
 
     pub fn is_on(&self, object: Option<&Object>, key: &str) -> bool {
         catalogue::is_on(&self.text(object, key))
+    }
+
+    /// Whether the plate is a test print. These hang over on purpose, and supports would spoil them.
+    pub fn is_trial(&self) -> bool {
+        self.project.document.plate(self.plate).is_some_and(|plate| plate.trial.is_some())
     }
 
     /// A setting of the filament in a slot.
@@ -184,31 +205,6 @@ impl Shape {
 pub fn with_monitor<R>(ctx: &JobCtx, run: impl FnOnce(Monitor) -> R) -> R {
     let cancelled = || ctx.check().is_err();
     run(Monitor { cancelled: Some(&cancelled), progress: None })
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
-pub enum Calibration {
-    Temperature,
-    FlowRate,
-    PressureAdvance,
-    MaxFlow,
-    Tolerance,
-}
-
-impl Calibration {
-    pub const ALL: [Calibration; 5] =
-        [Self::Temperature, Self::FlowRate, Self::PressureAdvance, Self::MaxFlow, Self::Tolerance];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Self::Temperature => "Temperature",
-            Self::FlowRate => "Flow rate",
-            Self::PressureAdvance => "Pressure advance",
-
-            Self::MaxFlow => "Maximum flow",
-            Self::Tolerance => "Tolerance",
-        }
-    }
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
@@ -294,12 +290,10 @@ pub(crate) mod tests {
     use crate::state::project::tests::{add_cube, project};
 
     pub(crate) fn job(project: Project) -> SliceRequest {
-        SliceRequest {
-            plate: project.document.plates[0].id,
-            config: Arc::new(project.presets.full_config()),
-            volume: Arc::new(BuildVolume::of(&project.presets.printer)),
-            project: Arc::new(project),
-        }
+        let plate = project.document.plates[0].id;
+        let config = Arc::new(project.presets.full_config());
+        let volume = Arc::new(BuildVolume::of(&project.presets.printer));
+        SliceRequest::new(Arc::new(project), plate, config, volume)
     }
 
     #[test]
@@ -375,34 +369,5 @@ pub(crate) mod tests {
         assert!((view.sliced.seconds / sliced.seconds - 1.0).abs() < 0.02);
         assert_eq!(view.colors.len(), 1);
         assert_eq!(std::fs::read_dir(folder.path()).unwrap().count(), 2, "no leftovers");
-    }
-
-    #[test]
-    fn calibrations_can_be_sliced() {
-        for kind in Calibration::ALL {
-            let mut p = project();
-            let engine = Engine::default();
-            let made = engine.calibration(kind, &job(p.clone()));
-            let plate = p.document.plates[0].id;
-            p.document.objects = Default::default();
-            // One is enough here; the application arranges them.
-            let mut object = made.objects.into_iter().next().unwrap();
-            let at = glam::DAffine3::from_translation(glam::DVec3::new(128.0, 128.0, 0.0));
-            object.instances.push(rslicer_model::Instance::new(plate, at));
-            p.document.insert(object);
-            let on = p.document.plates.get_mut(plate).unwrap();
-            on.settings = made.settings;
-            on.custom_gcode.items = made.events;
-            let count = on.custom_gcode.items.len();
-            let job = job(p);
-            let errors: Vec<_> =
-                engine.check(&job).into_iter().filter(|p| p.severity == Severity::Error).collect();
-            assert_eq!(errors, [], "{kind:?}");
-            let sliced = engine.slice(&job, &JobCtx::detached()).unwrap();
-            let print = sliced.gcode.print().unwrap();
-            let marks = print.layers.iter().flat_map(|l| &l.ops);
-            let custom = rslicer_gcode::Cmd::Mark(rslicer_gcode::Mark::CustomGcode);
-            assert_eq!(marks.filter(|op| op.cmd() == custom).count(), count, "{kind:?}");
-        }
     }
 }

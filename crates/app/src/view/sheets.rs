@@ -1,16 +1,16 @@
 //! Tasks that take over the right panel and leave the viewport usable.
 
-use egui::{Id, ScrollArea, Ui, vec2};
+use egui::{Id, ScrollArea, Ui};
 use rslicer_ui::theme::{Type, colors};
 use rslicer_ui::{
     Button, ButtonKind, Icon, NumberField, hairline, label, label_color, search_field, segmented, switch,
 };
 
+use super::calibrating::Calibrating;
 use super::presets::PresetSheet;
 use super::print::PrintSheet;
 use super::printers::PrinterSheet;
 use super::{Shell, keys, keys_text};
-use crate::engine::Calibration;
 use crate::state::command::{Command, Group, matching};
 use crate::state::prefs::{Motion, RampChoice, SCALES, StepDetail, ThemeChoice};
 use crate::state::workspace::{NoteKind, Sheet};
@@ -22,6 +22,7 @@ pub struct Sheets {
     pub presets: PresetSheet,
     pub print: PrintSheet,
     pub printers: PrinterSheet,
+    pub calibrating: Calibrating,
 }
 
 impl Sheets {
@@ -74,44 +75,6 @@ impl Shell {
             self.sheets.printers.close();
             self.printers.stop_search();
             self.printers.stop_attempt();
-        }
-    }
-
-    fn calibration_sheet(&mut self, ui: &mut Ui) {
-        let c = colors(ui);
-        let text = "Each calibration adds a plate to this project. Your own plates stay as they are.";
-        label_color(ui, text, Type::Body, c.ink_2);
-        ui.add_space(4.0);
-        for (kind, icon, when) in [
-            (Calibration::Temperature, Icon::Thermometer, "New filament. Finds the best nozzle temperature."),
-            (
-                Calibration::FlowRate,
-                Icon::Droplet,
-                "Surfaces bulge or show gaps. Finds the right amount of plastic.",
-            ),
-            (Calibration::PressureAdvance, Icon::Gauge, "Corners bulge or thin out at speed."),
-            (Calibration::MaxFlow, Icon::Zap, "Print faster. Finds what your hotend can melt."),
-            (Calibration::Tolerance, Icon::Ruler, "Parts that must fit together."),
-        ] {
-            ui.horizontal(|ui| {
-                ui.set_min_height(48.0);
-                let (rect, _) = ui.allocate_exact_size(vec2(24.0, 24.0), egui::Sense::hover());
-                icon.paint(ui.painter(), rect.center(), 18.0, c.ink_2);
-                ui.add_space(6.0);
-                ui.vertical(|ui| {
-                    ui.spacing_mut().item_spacing.y = 1.0;
-                    ui.set_width(ui.available_width() - 52.0);
-                    label(ui, kind.label(), Type::Strong);
-                    label_color(ui, when, Type::Small, c.ink_2);
-                });
-                let add = ui.add(Button::new("Add").compact());
-                let name = format!("Add {} calibration", kind.label());
-                add.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, &name));
-                if add.clicked() {
-                    self.workspace.calibrate(kind);
-                }
-            });
-            hairline(ui);
         }
     }
 

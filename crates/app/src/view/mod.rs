@@ -2,6 +2,7 @@
 
 mod bed_print;
 mod bottom;
+mod calibrating;
 mod dialogs;
 pub mod gpu;
 mod images;
@@ -209,6 +210,7 @@ impl Shell {
             rslicer_ui::drop_typing(ctx);
             self.left.close_editor();
             self.settings.close_editor();
+            self.sheets.calibrating = Default::default();
             self.viewport.asking = None;
         }
     }

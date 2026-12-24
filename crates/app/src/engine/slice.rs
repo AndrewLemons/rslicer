@@ -161,6 +161,9 @@ fn problems(job: &SliceRequest, slicing: &Slicing, objects: &[ObjectId]) -> Vec<
             rslicer_print::Severity::Critical => Severity::Warning,
         };
         let is_support = matches!(warning, rslicer_print::Warning::SupportRecommended { .. });
+        if is_support && job.is_trial() {
+            continue;
+        }
         let text = check::about(object.map(name), &warning.to_string());
         // Several copies of an object are one problem.
         if problems.iter().any(|p| p.text == text && p.object == object) {

@@ -119,7 +119,7 @@ pub fn check(job: &SliceRequest) -> Vec<Problem> {
             let text = format!("“{}” floats {:.1} mm above the plate.", object.name, bounds.min.z);
             problems.push(about(Severity::Warning, text, Some(Fix::DropToPlate)));
         }
-        if !job.is_on(Some(object), "enable_support") {
+        if !job.is_on(Some(object), "enable_support") && !job.is_trial() {
             let area = overhang(object, &copy.transform, f64::from(threshold_angle(job, object)));
             if area > OVERHANG_AREA {
                 let text = format!("“{}” has steep overhangs and no supports.", object.name);

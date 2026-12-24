@@ -101,6 +101,7 @@ impl Shell {
             egui::Frame::new().inner_margin(egui::Margin { left: 12, right: 12, top: 10, bottom: 12 });
         frame.show(ui, |ui| self.setup(ui));
         hairline(ui);
+        self.calibration_card(ui);
         self.settings_panel(ui);
     }
 

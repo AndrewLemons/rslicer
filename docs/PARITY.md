@@ -344,6 +344,11 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
   layers that print nothing are not listed, `filament_maps` has an entry for each filament, the layout has the numbers by which
   the G-code knows the objects and the size of the prime tower, `pick_1.png` has exactly these numbers as colours, and the
   settings do not say how to reach a printer. `crates/engine/tests/package.rs` compares the rest.
+- **Calibrations** have the purpose and the ranges of the reference's, but pieces of our own with the values on them, and
+  settings on their plate that switch off whatever would spoil the result. The temperature tower covers the range of the
+  filament, maximum flow runs from 0.3 to 2 times the present limit as far as the printer can move, and results are written into
+  the filament that was tested. Retraction, VFA, input shaping, cornering and the lines and patterns for pressure advance are
+  not offered.
 
 ## Results
 
