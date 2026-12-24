@@ -3,7 +3,7 @@ use rslicer_config::enums::OverhangThreshold;
 use rslicer_config::{PrintConfig, print};
 
 use super::{Rewriter, Stage};
-use crate::{Cmd, Fan, Feature, Layer, LineFlags, Mark, MoveKind, Section};
+use crate::{Cmd, Fan, Feature, Layer, LineFlags, Mark, MoveKind, Op, Section};
 
 /// Speeds this close count as equal, in mm/s.
 const EPSILON: f64 = 1e-4;
@@ -70,7 +70,9 @@ impl Cooling {
         let mut lines = lines.iter().peekable();
         let mut tool = layer.start.tool;
         let mut feature = layer.start.line;
+        let mut is_over = false;
         self.fans.write_levels(&mut out);
+        let prints = |op: &Op| matches!(op.cmd(), Cmd::Move { kind: MoveKind::Extrude, .. });
         for step in layer.steps() {
             let cmd = step.op.cmd();
             if let Cmd::Tool(t) = cmd {
@@ -84,9 +86,16 @@ impl Cooling {
             // After a tool change that a template made, this waits for the end of the text.
             match cmd {
                 Cmd::Mark(Mark::ResumeFan) => {
-                    self.fans.resume(&mut out);
+                    // Between two objects nothing is left to cool, and the next layer sets its own speeds.
+                    if !layer.ops[step.index..].iter().any(prints) {
+                        self.fans.forget();
+                        is_over = true;
+                    } else {
+                        self.fans.resume(&mut out);
+                    }
                     continue;
                 }
+                _ if is_over => {}
                 Cmd::Tool(_) => {}
                 _ => self.fans.write_levels(&mut out),
             }
@@ -104,7 +113,9 @@ impl Cooling {
             }
             out.copy(step.op, None);
         }
-        self.fans.write_levels(&mut out);
+        if !is_over {
+            self.fans.write_levels(&mut out);
+        }
         let (ops, speed) = out.finish();
         layer.ops = ops;
         self.speed = speed;
@@ -228,10 +239,15 @@ impl Fans {
         }
     }
 
-    /// Sets the speeds even if they should be set already.
-    fn resume(&mut self, out: &mut Rewriter) {
+    /// The speeds are to be set again, even if they should be set already.
+    fn forget(&mut self) {
         self.changed = true;
         (self.part, self.auxiliary) = (None, None);
+    }
+
+    /// Sets the speeds even if they should be set already.
+    fn resume(&mut self, out: &mut Rewriter) {
+        self.forget();
         self.write_levels(out);
     }
 
@@ -619,6 +635,29 @@ mod tests {
         config.cooling.close_fan_the_first_x_layers = List::from(vec![0]);
         config.cooling.initial_layer_fan_speed = List::from(vec![60]);
         assert_eq!(fans(&config), [60.0, 70.0, 80.0, 90.0, 100.0, 100.0]);
+    }
+
+    #[test]
+    fn fans_resume_only_where_more_is_printed() {
+        let mut config = config();
+        config.cooling.fan_min_speed = List::from(vec![100.0]);
+        config.cooling.auxiliary_fan = true;
+        config.cooling.additional_cooling_fan_speed = List::from(vec![70]);
+        // How often fans are set in a layer with these ops at its end, and in the next one.
+        let fans = |ops: &[Cmd]| -> Vec<usize> {
+            let mut changed = layer(5, &[(WALL, 0, 100.0)]);
+            ops.iter().for_each(|&op| changed.push(op));
+            let mut pipeline = super::super::Pipeline::with_stages(vec![Box::new(Cooling::new(&config))]);
+            let mut done = pipeline.push(vec![changed, layer(6, &[(WALL, 0, 100.0)])]);
+            done.extend(pipeline.finish());
+            let is_fan = |op: &&Op| matches!(op.cmd(), Cmd::Fan(..));
+            done.iter().map(|l| l.ops.iter().filter(is_fan).count()).collect()
+        };
+        let line = Cmd::Move { kind: MoveKind::Extrude, to: at(0.0, 0.0), dz: 0, e: 3.0 };
+        let resume = Cmd::Mark(Mark::ResumeFan);
+        assert_eq!(fans(&[]), [2, 0]);
+        assert_eq!(fans(&[resume, line]), [4, 0]);
+        assert_eq!(fans(&[resume, Cmd::Tool(0)]), [2, 2]);
     }
 
     #[test]
