@@ -1,0 +1,113 @@
+//! Times the heavy operations on big meshes. Run each in its own process to read off peak memory:
+//!
+//! `cargo build -p rslicer-mesh --profile fast --example bench && /usr/bin/time -l target/fast/examples/bench slice`
+
+use std::time::Instant;
+
+use rslicer_geometry::glam::{DAffine3, DVec3, Vec3};
+use rslicer_mesh::*;
+
+/// A sphere with ripples, so that nothing is flat or aligned. Has `4 * n²` triangles.
+fn blob(n: usize) -> Mesh {
+    let ball = shapes::sphere(50.0, 2 * n);
+    let (mut vertices, triangles) = ball.into_parts();
+    for v in &mut vertices {
+        let ripple = 1.0 + 0.03 * (v.x * 0.5).sin() * (v.y * 0.4).cos() * (v.z * 0.6).sin();
+        *v *= Vec3::splat(ripple);
+    }
+    Mesh::new(vertices, triangles).unwrap()
+}
+
+fn time<T>(what: &str, mut work: impl FnMut() -> T) -> T {
+    let mut best = f64::INFINITY;
+    let mut result = None;
+    for _ in 0..3 {
+        drop(result.take());
+        let start = Instant::now();
+        result = Some(work());
+        best = best.min(start.elapsed().as_secs_f64() * 1e3);
+    }
+    println!("{what}: {best:.1} ms");
+    result.unwrap()
+}
+
+/// Reads an OBJ file of triangles and splits each into four, `levels` times, as `tests/oracle/slice.cpp` does.
+fn load(path: &str, levels: usize) -> Mesh {
+    let text = std::fs::read_to_string(path).unwrap();
+    let numbers = |tag: &'static str| text.lines().filter_map(move |l| l.strip_prefix(tag));
+    let vertices = numbers("v ").map(|l| {
+        let v: Vec<f32> = l.split_whitespace().take(3).map(|w| w.parse().unwrap()).collect();
+        Vec3::from_slice(&v)
+    });
+    let triangles = numbers("f ").map(|l| {
+        let mut t = l.split_whitespace().map(|w| w.split('/').next().unwrap().parse::<u32>().unwrap() - 1);
+        [(); 3].map(|_| t.next().unwrap())
+    });
+    let mut mesh = Mesh::new(vertices.collect(), triangles.collect()).unwrap();
+    for _ in 0..levels {
+        let mut builder = MeshBuilder::with_capacity(mesh.triangles().len() * 4);
+        for t in 0..mesh.triangles().len() {
+            let [a, b, c] = mesh.corners(t);
+            let [ab, bc, ca] = [a.midpoint(b), b.midpoint(c), c.midpoint(a)];
+            [[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]].into_iter().for_each(|t| builder.triangle(t));
+        }
+        mesh = builder.build().unwrap();
+    }
+    mesh
+}
+
+fn main() {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let args: Vec<&str> = args.iter().map(String::as_str).collect();
+    match args[..] {
+        ["obj", path, levels, height] => {
+            let mesh = load(path, levels.parse().unwrap());
+            let (bounds, height) = (mesh.bounds(), height.parse::<f64>().unwrap());
+            let zs: Vec<f32> = (0..)
+                .map(|i| (bounds.min.z as f64 + (i as f64 + 0.5) * height) as f32)
+                .take_while(|&z| z < bounds.max.z)
+                .collect();
+            let params = SliceParams { closing_radius: 0.049, ..Default::default() };
+            time(&format!("slice {mesh:?} into {} layers", zs.len()), || {
+                slice(&mesh, &zs, &params, Monitor::NONE).unwrap()
+            });
+        }
+        [name] => run(name),
+        _ => println!("bench <slice|slabs|...> | obj <path> <levels> <layer height>"),
+    }
+}
+
+fn run(name: &str) {
+    let mesh = blob(550);
+    let zs: Vec<f32> = (-250..250).map(|i| i as f32 * 0.2 + 0.1).collect();
+    println!("{mesh:?}");
+    match name {
+        "nothing" => {}
+        "stats" => {
+            time("bounds and stats", || *mesh.translated(DVec3::ZERO).unwrap().stats());
+        }
+        "split" => {
+            time("split", || mesh.split());
+        }
+        "slice" => {
+            let params = SliceParams { closing_radius: 0.049, ..Default::default() };
+            time("slice into 500 layers", || slice(&mesh, &zs, &params, Monitor::NONE).unwrap());
+        }
+        "loops" => {
+            time("slice into 500 layers of loops", || {
+                slice_loops(&mesh, &zs, &DAffine3::IDENTITY, Monitor::NONE).unwrap()
+            });
+        }
+        "slabs" => {
+            time("500 slabs", || slice_slabs(&mesh, &zs, &DAffine3::IDENTITY, Monitor::NONE).unwrap());
+        }
+        "boolean" => {
+            let other = mesh.translated(DVec3::new(20.0, 5.0, 3.0)).unwrap();
+            time("union", || boolean(BooleanOp::Union, &mesh, &other, Monitor::NONE).unwrap());
+        }
+        "hull" => {
+            time("convex hull", || mesh.convex_hull());
+        }
+        _ => println!("no such benchmark"),
+    }
+}

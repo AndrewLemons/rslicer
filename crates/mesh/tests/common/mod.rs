@@ -28,7 +28,12 @@ pub fn reference(path: &str) -> PathBuf {
 
 /// Loads a model from the reference's test data.
 pub fn model(name: &str) -> Mesh {
-    let text = std::fs::read_to_string(reference(name)).unwrap();
+    load(&reference(name))
+}
+
+/// Reads an OBJ file.
+pub fn load(path: &std::path::Path) -> Mesh {
+    let text = std::fs::read_to_string(path).unwrap();
     let (mut vertices, mut triangles) = (Vec::new(), Vec::new());
     for line in text.lines() {
         let mut words = line.split_ascii_whitespace();
