@@ -49,7 +49,9 @@ fn load(path: &str, levels: usize) -> Mesh {
         for t in 0..mesh.triangles().len() {
             let [a, b, c] = mesh.corners(t);
             let [ab, bc, ca] = [a.midpoint(b), b.midpoint(c), c.midpoint(a)];
-            [[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]].into_iter().for_each(|t| builder.triangle(t));
+            [[a, ab, ca], [ab, b, bc], [ca, bc, c], [ab, bc, ca]]
+                .into_iter()
+                .for_each(|t| builder.triangle(t));
         }
         mesh = builder.build().unwrap();
     }
