@@ -275,7 +275,7 @@ impl<'a> Builder<'a> {
                     let found = self.shapes(*id);
                     item.shapes.extend(self.note(found).into_iter().flatten());
                 }
-                leave_out_copies(self.file, &mut item.shapes);
+                self.tree.problems.extend(leave_out_copies(self.file, &mut item.shapes));
                 if !item.shapes.is_empty() {
                     place.item = Some(self.tree.items.len() as u32);
                     self.tree.items.push(item);
@@ -585,22 +585,27 @@ fn is_solid(file: &File, id: Id) -> bool {
     file.parts(id).is_ok_and(|parts| parts.iter().any(|(kind, _)| is_solid(kind)))
 }
 
-/// Triangles in a file that also has the exact shape are only there for a quick look.
-fn leave_out_copies(file: &File, shapes: &mut Vec<Shape>) {
+/// Triangles in a file that also has the exact shape are only there for a quick look. Returns those that do not say what
+/// they are a copy of, as they could be something else.
+fn leave_out_copies(file: &File, shapes: &mut Vec<Shape>) -> Vec<Problem> {
     let mut seen = FxHashSet::default();
     shapes.retain(|shape| seen.insert(shape.id));
     let has_exact = shapes.iter().any(|shape| !is_tessellated(shape.kind));
-    let is_copy = |shape: &Shape| {
-        let link = match shape.kind {
-            Kind::TessellatedSolid | Kind::TessellatedShell => 2,
-            _ => return false,
-        };
-        file.args(shape.id)
-            .ok()
-            .and_then(|args| args.get(link).reference_opt())
-            .is_some_and(|id| seen.contains(&id))
-    };
-    shapes.retain(|shape| !is_tessellated(shape.kind) || !has_exact && !is_copy(shape));
+    let is_solid = |shape: &Shape| matches!(shape.kind, Kind::TessellatedSolid | Kind::TessellatedShell);
+    let original = |shape: &Shape| file.args(shape.id).ok()?.get(2).reference_opt();
+    let mut unclear = Vec::new();
+    shapes.retain(|shape| {
+        if !is_tessellated(shape.kind) {
+            return true;
+        }
+        let original = is_solid(shape).then(|| original(shape)).flatten();
+        if has_exact && is_solid(shape) && original.is_none() {
+            let what = format!("{} next to exact shapes", file.keyword(shape.id));
+            unclear.push(What::Unsupported(what).at(shape.id));
+        }
+        !has_exact && !original.is_some_and(|id| seen.contains(&id))
+    });
+    unclear
 }
 
 /// Whether a unit is of lengths (0) or of angles (1), and its size in mm or radians.

@@ -46,8 +46,8 @@ static COUNTER: Counter = Counter;
 
 /// A small file, in bytes.
 const SMALL: usize = 5 << 20;
-/// What reading it may take. A mesh of as many triangles as are allowed is about as large.
-const MOST: usize = 1800 << 20;
+/// What reading it may take.
+const MOST: usize = 1000 << 20;
 
 /// The same item many times in a list.
 fn many(id: usize, count: usize) -> String {

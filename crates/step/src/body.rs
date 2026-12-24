@@ -90,7 +90,7 @@ pub fn mesh(
                 }
                 let face = &faces[*index as usize];
                 let filled = lay_out(&face.surface, &face.loops, &shared, quality, budget)
-                    .and_then(|layout| fill(&face.surface, layout, quality, budget, is_last));
+                    .and_then(|layout| fill(&face.surface, layout, &points, quality, budget, is_last));
                 (*index, filled)
             })
             .collect();
@@ -130,9 +130,8 @@ pub fn mesh(
             continue;
         }
         let Some(filled) = filled else { continue };
-        if let Some(why) = filled.rough {
-            problems.push(What::Rough(why).at(face.id));
-        }
+        let off = Some(filled.off).filter(|off| *off > limits::OFF).map(What::OffSurface);
+        problems.extend(filled.rough.clone().into_iter().chain(off).map(|what| what.at(face.id)));
         soup.add(filled, face.outward, face.id, face.shell);
     }
     soup.finish(id, is_solid, problems, monitor)
@@ -244,11 +243,11 @@ impl Soup {
                         .map(|source| face_of.get(*source as usize).copied().unwrap_or(last))
                         .collect();
                     mesh = fixed.mesh;
-                    problems.push(What::Rough("the solid had gaps, which were closed").at(id));
+                    problems.push(What::Closed.at(id));
                 }
                 Ok(None) => {}
                 Err(rslicer_mesh::MeshError::Cancelled) => return Err(StepError::Cancelled),
-                Err(_) => problems.push(What::Rough("the solid is open").at(id)),
+                Err(_) => problems.push(What::Open.at(id)),
             }
         }
         Ok(Meshed { mesh: Some(Arc::new(mesh)), face_of, problems })

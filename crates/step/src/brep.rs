@@ -24,6 +24,8 @@ pub struct Brep {
     pub faces: Vec<Face>,
     /// What could not be read, all of which is missing here.
     pub problems: Vec<Problem>,
+    /// Every face that was looked at, also those with a problem.
+    pub seen: Vec<Id>,
     /// What each shell was read from.
     pub shells: Vec<Id>,
 }
@@ -168,6 +170,7 @@ impl<'a> Reader<'a> {
             id = args.get(2).reference()?;
             kind = file.kind(id)?;
         }
+        self.brep.seen.push(id);
         match kind {
             Kind::AdvancedFace | Kind::FaceSurface => {
                 let args = file.args(id)?;

@@ -1,12 +1,12 @@
 //! Files as a whole.
 
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use rayon::prelude::*;
 use rslicer_geometry::glam::DAffine3;
 use rslicer_mesh::{Mesh, Monitor};
-use rustc_hash::FxHashMap;
+use rustc_hash::{FxHashMap, FxHashSet};
 
 use crate::body::{self, Meshed};
 use crate::brep::Reader;
@@ -104,11 +104,12 @@ impl<'a> Step<'a> {
             .flat_map(|(index, item)| item.shapes.iter().map(move |shape| (index, *shape)))
             .collect();
         let done = AtomicUsize::new(0);
+        let seen = Mutex::new(FxHashSet::default());
         let meshed: Vec<(usize, Shape, Meshed)> = all
             .par_iter()
             .map(|(item, shape)| {
                 monitor.check()?;
-                let meshed = self.shape(*shape, quality, &budget, monitor)?;
+                let meshed = self.shape(*shape, quality, &budget, &seen, monitor)?;
                 if let Some(progress) = monitor.progress {
                     progress((done.fetch_add(1, Relaxed) + 1) as f32 / all.len() as f32);
                 }
@@ -122,12 +123,13 @@ impl<'a> Step<'a> {
         let mut problems = self.tree.problems.clone();
         for (item, shape, meshed) in meshed {
             let Meshed { mesh, face_of, problems: more } = meshed;
-            problems.extend(more);
+            problems.extend(more.into_iter().map(|p| Problem { part: Some(item as u32), ..p }));
             let Some(mesh) = mesh else { continue };
             let (colors, color_of) = self.colors(shape, &face_of);
             let is_solid = is_solid(shape.kind);
             parts[item].bodies.push(Body { mesh, is_solid, colors, color_of });
         }
+        problems.extend(self.unread(&seen.into_inner().unwrap_or_else(PoisonError::into_inner)));
         for problem in &problems {
             tracing::warn!("{problem}");
         }
@@ -140,6 +142,7 @@ impl<'a> Step<'a> {
         shape: Shape,
         quality: Quality,
         budget: &Budget,
+        seen: &Mutex<FxHashSet<Id>>,
         monitor: Monitor,
     ) -> Result<Meshed, StepError> {
         let [length, angle] = shape.units;
@@ -165,7 +168,16 @@ impl<'a> Step<'a> {
         }
         let mut brep = reader.finish();
         brep.problems.extend(problems);
+        seen.lock().unwrap_or_else(PoisonError::into_inner).extend(std::mem::take(&mut brep.seen));
         body::mesh(brep, shape.id, is_solid(shape.kind), quality, budget, monitor)
+    }
+
+    /// Whatever the reason, no face may go missing without a word.
+    fn unread(&self, seen: &FxHashSet<Id>) -> Option<Problem> {
+        let faces = [Kind::AdvancedFace, Kind::FaceSurface].into_iter().flat_map(|k| self.file.of_kind(k));
+        let mut lost = faces.filter(|id| !seen.contains(id));
+        let first = lost.next()?;
+        Some(What::Unread(1 + lost.count()).at(first))
     }
 
     /// Colours of faces come before those of the body, and these before that of the whole representation.

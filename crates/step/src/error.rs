@@ -41,6 +41,8 @@ impl From<MeshError> for StepError {
 pub struct Problem {
     /// The instance in the file.
     pub id: Id,
+    /// Index in [`Model::parts`](crate::Model::parts), if it is about one of them.
+    pub part: Option<u32>,
     pub what: What,
 }
 
@@ -65,13 +67,23 @@ pub enum What {
     TooDeep,
     /// The surface of a face could not be filled.
     NoFace(&'static str),
-    /// The surface of a face is only closed roughly.
-    Rough(&'static str),
+    /// This many faces are not part of any shape that was read. The problem has the number of the first one.
+    Unread(usize),
+    /// The outline of a face crosses itself, so that nobody knows what is inside of it.
+    Crossed,
+    /// The edges of a face are this far from its surface, in mm.
+    OffSurface(f64),
+    /// A face would need too many triangles, and got fewer.
+    Coarse,
+    /// A solid had gaps, which were closed.
+    Closed,
+    /// A solid has gaps that could not be closed.
+    Open,
 }
 
 impl What {
     pub(crate) fn at(self, id: Id) -> Problem {
-        Problem { id, what: self }
+        Problem { id, part: None, what: self }
     }
 }
 
@@ -87,7 +99,15 @@ impl fmt::Display for What {
             Self::TooLarge(what) => write!(f, "{what} is too large"),
             Self::TooDeep => f.write_str("nested too deeply"),
             Self::NoFace(why) => write!(f, "no triangles for the face: {why}"),
-            Self::Rough(why) => write!(f, "only roughly right: {why}"),
+            Self::Unread(1) => f.write_str("the face is not part of a shape that can be read"),
+            Self::Unread(count) => {
+                write!(f, "this face and {} others are not part of a shape that can be read", count - 1)
+            }
+            Self::Crossed => f.write_str("the outline of the face crosses itself"),
+            Self::OffSurface(mm) => write!(f, "the edges of the face are up to {mm:.3} mm from its surface"),
+            Self::Coarse => f.write_str("the face is too large for this deflection"),
+            Self::Closed => f.write_str("the solid had gaps, which were closed"),
+            Self::Open => f.write_str("the solid has gaps"),
         }
     }
 }

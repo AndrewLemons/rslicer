@@ -12,6 +12,7 @@ use spade::{
 
 use crate::budget::Budget;
 use crate::divide::Quality;
+use crate::error::What;
 use crate::layout::{CUT, Corner, Layout, OWN, Trouble};
 use crate::limits;
 use crate::surface::Surface;
@@ -20,8 +21,10 @@ pub struct Filled {
     /// Wound so that `du` × `dv` points at the viewer. Numbers from [`OWN`] on count `own`.
     pub triangles: Vec<[u32; 3]>,
     pub own: Vec<DVec3>,
-    /// Why the triangles are further from the surface than they should be.
-    pub rough: Option<&'static str>,
+    /// Why the triangles are not as they should be.
+    pub rough: Option<What>,
+    /// How far the edges are from the surface.
+    pub off: f64,
 }
 
 #[derive(Clone, Copy)]
@@ -53,6 +56,7 @@ const STEP: f64 = 0.7;
 pub fn fill(
     surface: &Surface,
     layout: Layout,
+    points: &[DVec3],
     mut quality: Quality,
     budget: &Budget,
     is_last: bool,
@@ -61,7 +65,7 @@ pub fn fill(
     rings.retain(|ring| ring.len() > 1);
     let corners = || rings.iter().flatten();
     if corners().next().is_none() {
-        return Ok(Filled { triangles: Vec::new(), own, rough: None });
+        return Ok(Filled { triangles: Vec::new(), own, rough: None, off: 0.0 });
     }
     if corners().count() > limits::FACE_POINTS {
         return Err(Trouble::Fail("its outline has too many points at this deflection"));
@@ -90,9 +94,14 @@ pub fn fill(
         quality.deflection *= 4.0;
         quality.angle = (2.0 * quality.angle).min(1.5);
         scale = self::scale(surface, low, high, quality);
-        rough = Some("the face is too large for this deflection");
+        rough = Some(What::Coarse);
     }
+    let inner = if is_flat { 0.0 } else { least(scale).max(0.0) };
+    let _room = budget.room(corners().count() + inner as usize);
     budget.work(16 * corners().count() * surface.shape.cost()).map_err(Trouble::Stop)?;
+    let on_edges = corners().filter(|c| c.point < OWN);
+    let off = on_edges.map(|c| (surface.eval(c.uv.x, c.uv.y).0 - points[c.point as usize]).length());
+    let off = off.filter(|off| off.is_finite()).fold(0.0, f64::max);
     let to_net = |uv: DVec2| {
         let q = (uv - low) * scale;
         // Numbers next to zero are refused.
@@ -150,7 +159,7 @@ pub fn fill(
         }
     }
     if sides.is_empty() && !is_tangled {
-        return Ok(Filled { triangles: Vec::new(), own, rough: None });
+        return Ok(Filled { triangles: Vec::new(), own, rough: None, off: 0.0 });
     }
 
     let mut order: Vec<[u32; 2]> = sides.keys().copied().collect();
@@ -183,7 +192,7 @@ pub fn fill(
         budget.work(rings.iter().map(Vec::len).sum::<usize>().min(4000).pow(2) / 4).map_err(Trouble::Stop)?;
         let triangles = close(&rings, scale).ok_or(Trouble::Fail("its outline crosses itself"))?;
         budget.triangles(triangles.len()).map_err(Trouble::Stop)?;
-        return Ok(Filled { triangles, own, rough: Some("the outline of the face crosses itself") });
+        return Ok(Filled { triangles, own, rough: Some(What::Crossed), off });
     };
 
     let mut charged = 0;
@@ -224,7 +233,7 @@ pub fn fill(
                 break;
             }
             if own.len() + places.len() > limits::FACE_POINTS {
-                rough = Some("the face is too large for this deflection");
+                rough = Some(What::Coarse);
                 break;
             }
             charge(&own, places.len(), 24)?;
@@ -254,7 +263,7 @@ pub fn fill(
         .filter(|[a, b, c]| a != b && b != c && c != a)
         .collect();
     budget.triangles(triangles.len().saturating_sub(charged)).map_err(Trouble::Stop)?;
-    Ok(Filled { triangles, own, rough })
+    Ok(Filled { triangles, own, rough, off })
 }
 
 /// Whether each face is inside of an odd number of outlines.

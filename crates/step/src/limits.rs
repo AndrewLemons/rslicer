@@ -22,7 +22,9 @@ pub const EDGE_POINTS: usize = 8 << 20;
 /// Points inside of a face, which has twice as many triangles.
 pub const FACE_POINTS: usize = 1 << 18;
 /// Triangles of all bodies together.
-pub const TRIANGLES: usize = 16 << 20;
+pub const TRIANGLES: usize = 8 << 20;
+/// Points of faces that are filled at the same moment, each of which takes about 400 bytes until the face is done.
+pub const LIVE_FACE_POINTS: usize = 3 * FACE_POINTS;
 /// Points found on surfaces and the like, all together. Real files need less than a tenth.
 pub const WORK: usize = 1 << 28;
 /// Items of representations that are looked at, all together.
@@ -33,5 +35,7 @@ pub const NAME: usize = 1000;
 pub const PLACES: usize = 100_000;
 /// Coordinates in mm, after which 32 bits are no longer good for a tenth of a mm.
 pub const SIZE: f64 = 1e6;
+/// How far edges may be from their surface, in mm, before anyone is told.
+pub const OFF: f64 = 0.01;
 /// Assemblies in assemblies.
 pub const LEVELS: usize = 40;

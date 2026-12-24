@@ -319,7 +319,7 @@ fn missing_faces_are_reported() {
     let model = read(&text.replace(plane, &format!("#{id}=BLOB_SURFACE('',1.);")));
     let mut found = model.problems.iter().map(|problem| (problem.id.0.to_string(), &problem.what));
     assert_eq!(found.next(), Some((id.to_owned(), &What::Unsupported("BLOB_SURFACE".into()))));
-    assert!(matches!(found.next(), Some((_, What::Rough(_)))));
+    assert!(matches!(found.next(), Some((_, What::Closed))));
     // The hole can still be closed here.
     assert_eq!(model.parts[0].bodies[0].mesh.volume(), 1.0);
 }
