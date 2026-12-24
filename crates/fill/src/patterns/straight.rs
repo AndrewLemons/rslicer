@@ -33,7 +33,7 @@ pub(super) fn by_lines(request: &Request<'_>, style: Style, scratch: &mut Scratc
     let rotation = Rotation::new(angle);
     let spacing = request.spacing;
     let outlines =
-        Outlines::new(request.area, rotation, -0.05 * spacing, -0.5 * spacing, &mut scratch.workspace);
+        Outlines::new(request.area, rotation, -0.05 * spacing, inner_offset(spacing), &mut scratch.workspace);
     if outlines.is_empty() {
         return spacing;
     }
@@ -52,18 +52,14 @@ pub(super) fn by_lines(request: &Request<'_>, style: Style, scratch: &mut Scratc
     } else {
         start = align(start, step, center.x.into());
     }
-    let mut count = (i64::from(bounds.max.x) - start + step - 1) / step;
-    if request.is_full() {
-        start += (step + i64::from(EPSILON)) / 2;
-    }
+    let mut scan = lines_between(start, bounds.max.x.into(), step, request.is_full());
     if let Style::Steady { shift } = style {
         // Lines alternate between up and down, so only a shift by two of them changes nothing.
         let lines = (shift / step as f64) as i64;
         let odd = lines.rem_euclid(2);
-        start += shift as i64 - (lines - odd) * step;
-        count += odd;
+        scan.start += shift as i64 - (lines - odd) * step;
+        scan.count += odd as usize;
     }
-    let scan = Scan { start, step, count: count.max(0) as usize };
 
     let connect = !request.links().are_off();
     let lines = &mut scratch.lines;
@@ -79,12 +75,27 @@ pub(super) fn by_lines(request: &Request<'_>, style: Style, scratch: &mut Scratc
     used
 }
 
+/// Solid lines begin half a line inside.
+fn lines_between(start: i64, end: i64, step: i64, solid: bool) -> Scan {
+    let count = (end - start + step - 1) / step;
+    let inside = if solid { (step + i64::from(EPSILON)) / 2 } else { 0 };
+    Scan { start: start + inside, step, count: count.max(0) as usize }
+}
+
+/// How far the outline that lines turn along is from the area. The first and last line lie half a line inside, and
+/// rounding must not make them miss it.
+fn inner_offset(spacing: f64) -> f64 {
+    f64::from(EPSILON) - 0.5 * spacing
+}
+
 /// Widens the distance between solid lines so that they fill a width evenly.
+///
+/// Areas next to narrow ones are a whole number of lines wide, give or take a unit. The reference loses a line there.
 // Orca: FillBase.cpp::Fill::_adjust_solid_spacing
 pub(super) fn even_spacing(width: i64, distance: i64) -> i64 {
-    match (width - 1).max(0) / distance {
+    match (width + i64::from(EPSILON)) / distance {
         0 => distance,
-        intervals => ((width - 1) / intervals).min((1.2 * distance as f64) as i64),
+        intervals => (width / intervals).min((1.2 * distance as f64) as i64),
     }
 }
 
@@ -207,13 +218,40 @@ pub(super) fn lateral_honeycomb(request: &Request<'_>, scratch: &mut Scratch, ou
 
 #[cfg(test)]
 mod tests {
+    use rslicer_geometry::{AreaOps, Polygon, Rect, Workspace};
+
     use super::*;
+    use crate::hatch::Hatch;
 
     #[test]
     fn solid_lines_spread_evenly() {
-        assert_eq!(even_spacing(1001, 100), 100);
-        assert_eq!(even_spacing(1090, 100), 108);
-        assert_eq!(even_spacing(190, 100), 120, "no more than a fifth");
-        assert_eq!(even_spacing(90, 100), 100);
+        assert_eq!(even_spacing(100_100, 10_000), 10_010);
+        assert_eq!(even_spacing(109_000, 10_000), 10_900);
+        assert_eq!(even_spacing(19_000, 10_000), 12_000, "no more than a fifth");
+        assert_eq!(even_spacing(9_000, 10_000), 10_000);
+    }
+
+    #[test]
+    fn widths_of_whole_lines_get_all_of_them() {
+        const SPACING: i32 = 37_708;
+        for count in [2, 3, 9, 10, 40] {
+            for off in -8..=8 {
+                let width = count * SPACING + off;
+                let area = Polygon::from(Rect::new(Point::ZERO, Point::new(width, 1_000_000))).merged();
+                let spacing = f64::from(SPACING);
+                let outlines = Outlines::new(
+                    area.get(0).unwrap(),
+                    Rotation::new(0.0),
+                    -0.05 * spacing,
+                    inner_offset(spacing),
+                    &mut Workspace::default(),
+                );
+                let step = even_spacing(width.into(), SPACING.into());
+                let scan = lines_between(0, width.into(), step, true);
+                let mut lines = Lines::default();
+                Hatch::default().monotonic(&outlines, scan, false, &mut lines);
+                assert_eq!(lines.iter().count(), count as usize, "{count} lines and {off} units");
+            }
+        }
     }
 }
