@@ -288,17 +288,32 @@ impl Catalog {
         }
     }
 
-    /// Adds a printer to those that are offered, and its usual filaments if it cannot use any of those that are.
+    /// Adds a printer to those that are offered, and its usual filaments unless the one it comes with is offered already.
+    ///
+    /// Vendors name the usual filaments as they are for one of their printers. Others of them have their own under the same
+    /// alias: Orca offers no Bambu PLA Basic for the P1S this way.
     ///
     /// Orca: PresetBundle.cpp::load_installed_filaments
     pub fn enable_printer(&mut self, printer: SystemPreset) -> Result<(), PackError> {
         let choice = Choice::from(Preset::from_system(printer)?);
         let fit = Fit::new(self, &choice);
         let mut enabled = self.enabled.clone().unwrap_or_default();
-        let mut filaments = enabled.filaments.iter().filter_map(|name| self.find(Kind::Filament, name));
-        let has_filament = filaments.any(|filament| fit.accepts(filament));
-        if !has_filament && let Some(model) = printer.model() {
-            enabled.filaments.extend(model.default_materials().map(|f| f.name().to_owned()));
+        let own = choice.get_or_default(keys::DEFAULT_FILAMENT_PROFILE);
+        let own = own.first().and_then(|name| self.find(Kind::Filament, name)).filter(|f| fit.accepts(*f));
+        let is_ready = match own {
+            Some(own) => enabled.filaments.contains(own.name()),
+            None => {
+                let mut offered = enabled.filaments.iter().filter_map(|name| self.find(Kind::Filament, name));
+                offered.any(|filament| fit.accepts(filament))
+            }
+        };
+        if !is_ready && let Some(model) = printer.model() {
+            let usual: Vec<_> = model.default_materials().collect();
+            let is_usual = |f: &SystemPreset| usual.iter().any(|usual| usual.alias() == f.alias());
+            let system = self.library.presets(Kind::Filament);
+            let fitting = system.filter(|f| is_usual(f) && fit.accepts(Entry::System(*f)));
+            let names: Vec<_> = usual.iter().map(|f| f.name()).chain(fitting.map(|f| f.name())).collect();
+            enabled.filaments.extend(names.into_iter().chain(own.map(|f| f.name())).map(str::to_owned));
         }
         enabled.printers.extend(EnabledPrinter::of(printer));
         self.enabled = Some(enabled);
