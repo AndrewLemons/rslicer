@@ -75,7 +75,8 @@ type_complexity = "allow"
 
 [profile.dev]
 opt-level = 1
-debug = "line-tables-only"
+# Without line tables builds take far less disk. Panics still name their line.
+debug = false
 
 [profile.dev.package."*"]
 opt-level = 3
