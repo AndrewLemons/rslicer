@@ -31,6 +31,9 @@ G-code, not identical digits. Architecture, UI, speed and memory use should all 
 - `cargo parity ...` compares our G-code with the reference (see `docs/PARITY.md`).
 - Several agents share one checkout and one `target/`: always pass `-p`, never run `cargo clean`, and do not
   create extra target directories (disk is limited).
+- Keep commands short. Run independent checks as separate parallel calls, not one long chain. Scripts, fuzzers and
+  benchmarks finish in about a minute unless a reliable answer needs longer. Never skip a check to save time, and never
+  overload the machine: builds are capped at 4 jobs each because many run at once.
 
 ## Commits
 

@@ -1,13 +1,39 @@
 [package]
 name = "rslicer-app"
-description = "rslicer app"
+description = "rslicer desktop application"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+default-run = "rslicer"
+
+[[bin]]
+name = "rslicer"
+path = "src/main.rs"
 
 [lints]
 workspace = true
 
 [dependencies]
+rslicer-render.workspace = true
+rslicer-ui.workspace = true
+directories.workspace = true
+eframe.workspace = true
+egui.workspace = true
+egui-wgpu.workspace = true
+glam = { workspace = true, features = ["serde"] }
+rayon.workspace = true
+rfd.workspace = true
+serde = { workspace = true, features = ["rc"] }
+serde_json.workspace = true
+thiserror.workspace = true
 tracing.workspace = true
+tracing-subscriber.workspace = true
+wgpu.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+muda.workspace = true
+
+[dev-dependencies]
+egui_kittest.workspace = true
+image.workspace = true

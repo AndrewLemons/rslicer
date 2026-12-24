@@ -1,3 +1,7 @@
 [alias]
 xtask = "run --package rslicer-xtask --"
 parity = "run --profile fast --package rslicer-parity --"
+
+# Several builds often run at once on one machine.
+[build]
+jobs = 4
