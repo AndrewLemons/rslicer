@@ -419,6 +419,9 @@ impl Printer<'_> {
             self.set_chamber(celsius, true);
         }
         self.writer.nozzle.custom(&text);
+        if print.temperature.enable_pre_heating {
+            self.writer.nozzle.custom("; MACHINE_START_GCODE_END");
+        }
         self.writer.nozzle.lose_position();
         self.loaded = last_tool(&text)
             .map(|t| FilamentId(t as u16))
@@ -519,6 +522,10 @@ impl Printer<'_> {
             self.writer.nozzle.layer_mut().push_text("M981 S0 P20000 ; close spaghetti detector");
         }
         self.custom_line();
+        if print.temperature.enable_pre_heating {
+            // The time of what follows does not count, such as minutes of cleaning the air.
+            self.writer.nozzle.custom("; MACHINE_END_GCODE_START");
+        }
 
         let templates = &print.templates;
         let current = FilamentId::from_index(self.writer.filament());
