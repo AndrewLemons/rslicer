@@ -9,13 +9,14 @@ app ─┬─ ui (design system)        cli ── engine
      ├─ render (wgpu viewport)
      ├─ device (printer connections)
      ├─ emboss (text and SVG) ─ mesh
-     ├─ step (CAD files) ─ mesh
      └─ engine ─┬─ plan ─ gcode ┐
                 ├─ support ─┐   │
                 ├─ fill ────┤   │
                 ├─ walls ───┴───┴─ print (data model) ─ model ─┬─ mesh ─ geometry ─┬─ clipper
                 └─ arrange, presets, formats                 └─ config           └─ voronoi
 ```
+
+`formats` also uses `step` (CAD files), which needs only `mesh`.
 
 | Crate | Owns |
 | --- | --- |
