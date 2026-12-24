@@ -439,7 +439,9 @@ impl Assembler {
         let mut kept = 0;
         let new_ids: Vec<u32> = d
             .edges
-            .chunks_exact(2)
+            .as_chunks::<2>()
+            .0
+            .iter()
             .map(|pair| if pair[0].cell == NONE { NONE } else { (kept, kept += 1).0 })
             .collect();
         let renamed = |e: u32| if e == NONE { NONE } else { (2 * new_ids[e as usize / 2]) | (e & 1) };
