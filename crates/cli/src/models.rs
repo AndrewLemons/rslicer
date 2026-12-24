@@ -4,20 +4,49 @@ use std::path::Path;
 
 use anyhow::{Context, Result};
 use rslicer_formats::threemf::Project;
-use rslicer_formats::{Contents, Format, FormatError, Options, read_step};
-use rslicer_model::Object;
+use rslicer_formats::{Contents, Format, FormatError, Options, Problem, ProblemKind, StepOptions};
+use rslicer_mesh::Monitor;
+use rslicer_model::{Object, edit};
+use serde_json::{Value, json};
 
-use crate::hinted;
+use crate::{hinted, warn};
+
+/// How to read models.
+#[derive(clap::Args)]
+pub struct Reading {
+    /// How far the triangles of STEP files may be from the exact shape, in mm.
+    #[arg(long, value_name = "MM", default_value_t = StepOptions::default().deflection, value_parser = positive)]
+    step_deflection: f64,
+    /// How much neighbouring triangles of STEP files may turn, in radians.
+    #[arg(long, value_name = "RADIANS", default_value_t = StepOptions::default().angle, value_parser = positive)]
+    step_angle: f64,
+    /// Make a part of each solid in STEP files, instead of each product.
+    #[arg(long)]
+    step_split: bool,
+    /// Close gaps in models. Has no effect on projects.
+    #[arg(long)]
+    repair: bool,
+}
+
+fn positive(text: &str) -> Result<f64, String> {
+    text.parse().ok().filter(|n: &f64| *n > 0.0 && n.is_finite()).ok_or("expected a number above 0".into())
+}
 
 /// What a file holds.
 pub enum Model {
     /// A project with plates, on which its objects have their places.
     Project(Box<Project>),
-    Objects(Vec<Object>),
+    /// Everything else, with what users have to be told about it: see [`tell`].
+    Objects(Vec<Object>, Vec<Problem>),
 }
 
-pub fn read(path: &Path) -> Result<Model> {
-    let options = Options { step: Some(read_step), ..Options::default() };
+pub fn read(path: &Path, reading: &Reading) -> Result<Model> {
+    let step = StepOptions {
+        deflection: reading.step_deflection,
+        angle: reading.step_angle,
+        split: reading.step_split,
+    };
+    let options = Options { step, ..Options::default() };
     let contents = match rslicer_formats::read(path, options) {
         Err(error @ FormatError::Unsupported(_)) if Format::of(path).is_none() => {
             let known: Vec<_> =
@@ -30,8 +59,50 @@ pub fn read(path: &Path) -> Result<Model> {
     Ok(match contents {
         Contents::Project(project) if project.program.has_plates() => Model::Project(project),
         Contents::Project(project) => {
-            Model::Objects(project.document.objects.iter().map(|o| (**o).clone()).collect())
+            Model::Objects(project.document.objects.iter().map(|o| (**o).clone()).collect(), Vec::new())
         }
-        Contents::Scene(scene) => Model::Objects(scene.objects),
+        Contents::Scene(mut scene) => {
+            if reading.repair && scene.problems.iter().any(|p| p.kind == ProblemKind::Open) {
+                for object in &mut scene.objects {
+                    let repaired = edit::repair(object, Monitor::NONE);
+                    if let Some((closed, _)) =
+                        repaired.with_context(|| format!("cannot repair {}", object.name))?
+                    {
+                        *object = closed;
+                    }
+                }
+                scene.find_gaps();
+            }
+            Model::Objects(scene.objects, scene.problems)
+        }
+    })
+}
+
+/// How many details are printed for each problem.
+const DETAILS: usize = 3;
+
+/// Prints what is wrong with a file.
+pub fn tell(path: &Path, problems: &[Problem]) {
+    let name = path.file_name().unwrap_or_default().to_string_lossy();
+    for problem in problems {
+        warn(&format!("{name}: {problem}"));
+        for detail in problem.details.iter().take(DETAILS) {
+            eprintln!("    {detail}");
+        }
+        if problem.details.len() > DETAILS {
+            eprintln!("    and more like these");
+        }
+    }
+    if problems.iter().any(|p| p.kind == ProblemKind::Open) {
+        eprintln!("    --repair closes gaps");
+    }
+}
+
+pub fn describe(problem: &Problem) -> Value {
+    json!({
+        "kind": format!("{:?}", problem.kind).to_lowercase(),
+        "part": problem.part,
+        "text": problem.text,
+        "details": problem.details,
     })
 }

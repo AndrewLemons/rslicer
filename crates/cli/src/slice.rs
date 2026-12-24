@@ -21,10 +21,10 @@ use rslicer_model::{Document, Object, PlateId};
 use rslicer_print::Warning;
 use serde_json::{Value, json};
 
-use crate::models::{self, Model};
+use crate::models::{self, Model, Reading};
 use crate::progress::{self, Bar};
 use crate::settings;
-use crate::{hinted, place, print_json, styled};
+use crate::{hinted, place, print_json, styled, warn};
 
 /// Between the prime tower and objects, in mm: room for brims.
 const TOWER_GAP: f64 = 5.0;
@@ -33,9 +33,11 @@ const GENERATOR: &str = concat!("rslicer ", env!("CARGO_PKG_VERSION"));
 /// What to put on plates.
 #[derive(clap::Args)]
 pub struct Input {
-    /// Model files (STL, OBJ, 3MF, AMF, PLY, glTF, Draco or SVG), or a 3MF project, which brings its own settings and placement.
+    /// Model files (STL, OBJ, 3MF, AMF, PLY, glTF, Draco, SVG or STEP), or a 3MF project, which brings its own settings and placement.
     #[arg(required = true)]
     models: Vec<PathBuf>,
+    #[command(flatten)]
+    reading: Reading,
     #[command(flatten)]
     settings: settings::Args,
     /// Filament for each model, counted from 1.
@@ -259,8 +261,14 @@ pub struct Loaded {
 pub fn load(args: &Input, room: f64) -> Result<Loaded> {
     let mut objects: Vec<Object> = Vec::new();
     for path in &args.models {
-        match models::read(path)? {
-            Model::Objects(read) => objects.extend(read),
+        match models::read(path, &args.reading)? {
+            Model::Objects(read, problems) => {
+                // Not again when objects only get more room.
+                if room == 0.0 {
+                    models::tell(path, &problems);
+                }
+                objects.extend(read);
+            }
             Model::Project(project) => {
                 if args.models.len() > 1 {
                     let error = anyhow!(
@@ -294,10 +302,6 @@ pub fn load(args: &Input, room: f64) -> Result<Loaded> {
     let mut document = Document::default();
     place::place(&mut document, objects, &config, &args.position, room)?;
     Ok(Loaded { document, config, is_arranged: args.position.is_empty() })
-}
-
-fn warn(text: &str) {
-    eprintln!("{} {text}", styled("warning:", "1;33"));
 }
 
 fn describe(problem: &Problem, names: &[Arc<str>]) -> String {

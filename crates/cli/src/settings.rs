@@ -8,7 +8,9 @@ use rslicer_presets::{Catalog, Kind, Library, Preset, Selection, load_file, sett
 
 use crate::{hinted, styled};
 
+// Groups are named after the type, and the one of `slice` has the same name.
 #[derive(clap::Args)]
+#[group(id = "settings")]
 pub struct Args {
     /// Printer preset: a JSON file, or the name of one that comes with rslicer.
     #[arg(long, value_name = "PRESET")]

@@ -35,6 +35,8 @@ enum Command {
     Info {
         #[arg(required = true)]
         models: Vec<PathBuf>,
+        #[command(flatten)]
+        reading: models::Reading,
     },
     /// Arrange models and save them as a project with all settings.
     #[command(name = "export-3mf")]
@@ -78,7 +80,7 @@ fn main() -> ExitCode {
     let cli = Cli::parse();
     let result = match cli.command {
         Command::Slice(args) => slice::run(args, cli.json),
-        Command::Info { models } => info::run(&models, cli.json),
+        Command::Info { models, reading } => info::run(&models, &reading, cli.json),
         Command::ExportProject(args) => export::project(&args, cli.json),
         Command::ExportStl(args) => export::stl(&args, cli.json),
         Command::Presets(command) => presets::run(command, cli.json),
@@ -110,9 +112,21 @@ fn styled(text: &str, code: &str) -> String {
     if plain { text.to_owned() } else { format!("\x1b[{code}m{text}\x1b[0m") }
 }
 
+fn warn(text: &str) {
+    eprintln!("{} {text}", styled("warning:", "1;33"));
+}
+
 fn print_json(value: &serde_json::Value) -> anyhow::Result<()> {
     let mut out = std::io::stdout().lock();
     serde_json::to_writer_pretty(&mut out, value).map_err(std::io::Error::from)?;
     writeln!(out)?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn arguments_do_not_contradict_each_other() {
+        <super::Cli as clap::CommandFactory>::command().debug_assert();
+    }
 }

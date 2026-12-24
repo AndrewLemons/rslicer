@@ -12,7 +12,7 @@ use rslicer_mesh::Mesh;
 use rslicer_model::{Object, PlateId};
 use serde_json::json;
 
-use crate::models::{self, Model};
+use crate::models::{self, Model, Reading};
 use crate::slice::{self, Input};
 use crate::{hinted, print_json};
 
@@ -30,6 +30,8 @@ pub struct StlArgs {
     /// Models, or one 3MF project.
     #[arg(required = true)]
     models: Vec<PathBuf>,
+    #[command(flatten)]
+    reading: Reading,
     /// The plate of a project, counted from 1.
     #[arg(long, value_name = "NUMBER")]
     plate: Option<usize>,
@@ -54,8 +56,9 @@ pub fn project(args: &ProjectArgs, as_json: bool) -> Result<()> {
 pub fn stl(args: &StlArgs, as_json: bool) -> Result<()> {
     let mut meshes = Vec::new();
     for path in &args.models {
-        match models::read(path)? {
-            Model::Objects(objects) => {
+        match models::read(path, &args.reading)? {
+            Model::Objects(objects, problems) => {
+                models::tell(path, &problems);
                 for object in &objects {
                     add(&mut meshes, object, &DAffine3::IDENTITY)?;
                 }

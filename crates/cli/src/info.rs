@@ -7,14 +7,14 @@ use rslicer_geometry::glam::DAffine3;
 use rslicer_model::Object;
 use serde_json::{Value, json};
 
-use crate::models::{self, Model};
+use crate::models::{self, Model, Reading};
 use crate::print_json;
 
-pub fn run(paths: &[PathBuf], as_json: bool) -> Result<()> {
+pub fn run(paths: &[PathBuf], reading: &Reading, as_json: bool) -> Result<()> {
     let mut files = Vec::new();
     for path in paths {
-        let (objects, plates, settings) = match models::read(path)? {
-            Model::Objects(objects) => (objects, None, None),
+        let (objects, plates, settings, problems) = match models::read(path, reading)? {
+            Model::Objects(objects, problems) => (objects, None, None, problems),
             Model::Project(project) => {
                 let document = &project.document;
                 let objects = document.objects.iter().map(|o| (**o).clone()).collect();
@@ -24,16 +24,18 @@ pub fn run(paths: &[PathBuf], as_json: bool) -> Result<()> {
                     "process": &*setup.process.name,
                     "filaments": setup.filaments.iter().map(|f| &*f.name).collect::<Vec<_>>(),
                 });
-                (objects, Some(document.plates.len()), Some(names))
+                (objects, Some(document.plates.len()), Some(names), Vec::new())
             }
         };
         if !as_json {
             print(path, &objects, plates, settings.as_ref());
+            models::tell(path, &problems);
         }
         files.push(json!({
             "file": path.display().to_string(),
             "plates": plates,
             "presets": settings,
+            "problems": problems.iter().map(models::describe).collect::<Vec<_>>(),
             "objects": objects.iter().map(describe).collect::<Vec<_>>(),
         }));
     }
