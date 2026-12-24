@@ -104,6 +104,22 @@ fn finds_fonts_again() {
 }
 
 #[test]
+fn projects_open_only_known_fonts() {
+    let mut fonts = Fonts::empty();
+    let wanted = FontRef {
+        kind: DescriptorKind::FileName,
+        descriptor: font_path().display().to_string(),
+        ..FontRef::default()
+    };
+    assert!(fonts.find(&wanted).is_none(), "a font, but nobody added it");
+    fonts.add_file(&font_path()).unwrap();
+    assert!(fonts.find(&wanted).unwrap().exact);
+    assert!(fonts.find(&FontRef { collection: 7, ..wanted }).is_none());
+    #[cfg(unix)]
+    assert!(matches!(fonts.add_file("/dev/zero".as_ref()), Err(EmbossError::FontFile { .. })));
+}
+
+#[test]
 #[ignore = "needs system fonts"]
 fn finds_every_system_font_again() {
     let mut fonts = Fonts::system();

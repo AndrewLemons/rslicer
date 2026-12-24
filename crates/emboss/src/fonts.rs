@@ -69,8 +69,7 @@ impl Fonts {
     /// Makes the fonts of a file available and returns their faces.
     pub fn add_file(&mut self, path: &Path) -> Result<Vec<Face>, EmbossError> {
         // Fontique skips files it cannot read, so look for ourselves to tell the user why.
-        let data =
-            std::fs::read(path).map_err(|source| EmbossError::FontFile { path: path.to_owned(), source })?;
+        let data = crate::font::read(path)?;
         let count = skrifa::raw::FileRef::new(&data).map_err(|_| EmbossError::BadFont)?.fonts().count();
         let mut faces: Vec<Face> = Vec::new();
         for index in 0..count as u32 {
@@ -165,12 +164,14 @@ impl Fonts {
     }
 
     /// Opens the font that a project or preset names, or else the most similar one. `None` if even the family is missing.
+    /// Paths count only if they lead to a font that is here already: projects of strangers must not open other files.
     // Orca: GLGizmoEmboss.cpp::StyleManager::load_style, WxFontUtils.cpp::create_wxFont
     pub fn find(&mut self, wanted: &FontRef) -> Option<Found> {
         let found = |font| Some(Found { font, exact: true });
         let parsed = wanted.wanted();
         if let Some(path) = &parsed.path
-            && let Ok(font) = Font::open(Path::new(path), wanted.collection, &wanted.variations)
+            && let Some(info) = self.by_path(Path::new(path), wanted.collection, &parsed.families)
+            && let Ok(font) = self.load_with(&info, &wanted.variations)
         {
             return found(font);
         }
@@ -208,6 +209,19 @@ impl Fonts {
             }
         }
         None
+    }
+
+    /// The font of a file, if it is one of the system or was added.
+    fn by_path(&mut self, path: &Path, index: u32, likely: &[String]) -> Option<FontInfo> {
+        let is_it = |info: &FontInfo| {
+            info.index() == index && matches!(&info.source().kind, SourceKind::Path(own) if **own == *path)
+        };
+        let mut families = likely.to_vec();
+        families.extend(self.collection.family_names().map(str::to_owned));
+        families.iter().find_map(|name| {
+            let family = self.collection.family_by_name(name)?;
+            family.fonts().iter().find(|info| is_it(info)).cloned()
+        })
     }
 
     fn by_postscript_name(&mut self, name: &str, parsed: &Wanted) -> Option<Face> {

@@ -32,6 +32,22 @@ struct Inner {
     metrics: Metrics,
 }
 
+/// The largest font file, in bytes. Collections for Chinese, Japanese and Korean have up to 200 MB.
+const MAX_FILE: u64 = 512 << 20;
+
+/// Reads a font file. Pipes and devices are refused, as they may never end.
+pub(crate) fn read(path: &Path) -> Result<Vec<u8>, EmbossError> {
+    let read = || {
+        let about = std::fs::metadata(path)?;
+        match () {
+            () if !about.is_file() => Err(std::io::Error::other("this is not a file")),
+            () if about.len() > MAX_FILE => Err(std::io::ErrorKind::FileTooLarge.into()),
+            () => std::fs::read(path),
+        }
+    };
+    read().map_err(|source| EmbossError::FontFile { path: path.to_owned(), source })
+}
+
 /// Vertical measures of a font, in font units.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Metrics {
@@ -50,9 +66,7 @@ impl Font {
     }
 
     pub fn open(path: &Path, index: u32, variations: &[Variation]) -> Result<Self, EmbossError> {
-        let data =
-            std::fs::read(path).map_err(|source| EmbossError::FontFile { path: path.to_owned(), source })?;
-        Self::load(Arc::new(data), Some(path.to_owned()), index, variations)
+        Self::load(Arc::new(read(path)?), Some(path.to_owned()), index, variations)
     }
 
     pub(crate) fn load(
