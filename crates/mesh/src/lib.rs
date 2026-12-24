@@ -41,6 +41,7 @@ pub use boolean::{BooleanOp, Solid, Source, boolean, boolean_traced, intersects_
 pub use builder::MeshBuilder;
 pub use cut::{
     Connector, ConnectorKind, Cut, CutPart, Dovetail, HOLE_OVERLAP, Plane, cut, cut_dovetail, cut_open,
+    triangulate_loops,
 };
 pub use error::{MeshError, Monitor, Operand};
 pub use hull::convex_hull;

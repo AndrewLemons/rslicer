@@ -16,6 +16,7 @@ rslicer-clipper = { path = "crates/clipper" }
 rslicer-compat = { path = "crates/compat" }
 rslicer-config = { path = "crates/config" }
 rslicer-device = { path = "crates/device" }
+rslicer-emboss = { path = "crates/emboss" }
 rslicer-engine = { path = "crates/engine" }
 rslicer-fill = { path = "crates/fill" }
 rslicer-formats = { path = "crates/formats" }

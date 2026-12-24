@@ -8,6 +8,7 @@ had a blank page.
 app ─┬─ ui (design system)        cli ── engine
      ├─ render (wgpu viewport)
      ├─ device (printer connections)
+     ├─ emboss (text and SVG) ─ mesh
      └─ engine ─┬─ plan ─ gcode ┐
                 ├─ support ─┐   │
                 ├─ fill ────┤   │
@@ -23,6 +24,7 @@ app ─┬─ ui (design system)        cli ── engine
 | `voronoi` | Voronoi diagrams of points and segments |
 | `geometry` | points, polygons, polygon operations, medial axis, hulls, spatial indices, path ordering |
 | `mesh` | indexed meshes, repair, slicing, booleans, decimation, painted facets |
+| `emboss` | text and SVG as solids, flat or following a surface; fonts; how they stay editable |
 | `config` | declarative option table, typed configs, (de)serialization, migrations, G-code template language |
 | `presets` | vendor profiles, inheritance, user presets, compatibility |
 | `model` | the project document: objects, parts, instances, painting, plates |

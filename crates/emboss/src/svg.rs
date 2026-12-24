@@ -1,0 +1,311 @@
+//! SVG files to outlines.
+
+use rslicer_geometry::glam::{DAffine2, DVec2};
+use rslicer_geometry::{AreaOps, FillRule, MultiPolygon, Rect, Workspace};
+use usvg::tiny_skia_path::{Path, PathSegment, Transform};
+use usvg::{Group, Node, Options, Paint, Resolvers, Tree};
+
+use crate::outline::{Outline, point};
+use crate::{Drawing, EmbossError, Piece};
+
+/// An SVG file, read once and turned into outlines as finely as needed.
+#[derive(Clone, Debug)]
+pub struct Svg {
+    tree: Tree,
+    ignored: Vec<Ignored>,
+}
+
+/// Something in an SVG file that has no counterpart in a solid, for telling the user.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Ignored {
+    /// Left out. Drawing programs can convert text to paths.
+    Text,
+    /// Left out.
+    Image,
+    /// Extruded as if painted with one colour.
+    Gradient,
+    /// Extruded as if painted with one colour.
+    Pattern,
+    /// Extruded like any other shape.
+    Transparency,
+    /// The shape is there as a whole.
+    Mask,
+    /// The shape is there without the effect.
+    Filter,
+}
+
+/// How far outlines of a drawing may be from the true curves by default, in mm.
+pub const SVG_TOLERANCE: f64 = 0.0125;
+
+/// SVG has 96 px to the inch.
+const MM_PER_PX: f64 = 25.4 / 96.0;
+
+impl Svg {
+    /// Reads the content of an `.svg` or `.svgz` file.
+    pub fn parse(data: &[u8]) -> Result<Self, EmbossError> {
+        // Some programs write a byte order mark, which the parser takes for text.
+        let data = data.strip_prefix(b"\xef\xbb\xbf").unwrap_or(data);
+        let options = Options { dpi: 96.0, ..Options::default() };
+        let tree = Tree::from_data(data, &options, &Resolvers::default())?;
+        let mut ignored = Vec::new();
+        find_ignored(tree.root(), &mut ignored);
+        if has_text(data) {
+            ignored.push(Ignored::Text);
+        }
+        ignored.sort_unstable();
+        ignored.dedup();
+        Ok(Self { tree, ignored })
+    }
+
+    pub fn ignored(&self) -> &[Ignored] {
+        &self.ignored
+    }
+
+    /// The visible fills and strokes in their real size, one piece each, with the middle of their bounds at the origin.
+    ///
+    /// `tolerance` is how far the outlines may be from the true curves, in mm. Divide [`SVG_TOLERANCE`] by the scale if
+    /// the placement enlarges the drawing much.
+    // Orca: NSVGUtils.cpp::create_shape_with_ids, EmbossShape
+    pub fn drawing(&self, tolerance: f64) -> Drawing {
+        let mut painter =
+            Painter { tolerance: tolerance.max(1e-4), workspace: Workspace::default(), pieces: Vec::new() };
+        let to_mm = DAffine2::from_scale(DVec2::new(MM_PER_PX, -MM_PER_PX));
+        painter.group(self.tree.root(), to_mm, None);
+        let mut pieces = painter.pieces;
+        let bounds = pieces.iter().map(|p| p.area.bounds()).fold(Rect::EMPTY, Rect::union);
+        if !bounds.is_empty() {
+            let centre = bounds.center();
+            pieces.iter_mut().for_each(|p| p.area.translate(-(centre - rslicer_geometry::Point::ZERO)));
+        }
+        Drawing { pieces, lines: Vec::new() }
+    }
+}
+
+struct Painter {
+    tolerance: f64,
+    workspace: Workspace,
+    pieces: Vec<Piece>,
+}
+
+impl Painter {
+    /// `to_mm` maps the coordinates of the canvas, or of the clip path that is being collected.
+    fn group(&mut self, group: &Group, to_mm: DAffine2, clip: Option<&MultiPolygon>) {
+        let own_clip = group.clip_path().map(|path| {
+            let area = self.clip(path, to_mm * affine(group.abs_transform()));
+            clip.map_or_else(|| area.clone(), |outer| area.intersection(outer))
+        });
+        let clip = own_clip.as_ref().or(clip);
+        if group.opacity().get() == 0.0 {
+            return;
+        }
+        for node in group.children() {
+            match node {
+                Node::Group(inner) => self.group(inner, to_mm, clip),
+                Node::Path(path) if path.is_visible() => {
+                    let place = to_mm * affine(path.abs_transform());
+                    if let Some(fill) = path.fill().filter(|f| f.opacity().get() > 0.0) {
+                        let rule = match fill.rule() {
+                            usvg::FillRule::NonZero => FillRule::NonZero,
+                            usvg::FillRule::EvenOdd => FillRule::EvenOdd,
+                        };
+                        let area = self.area(path.data(), place, rule);
+                        self.push(area, clip);
+                    }
+                    if let Some(stroke) = path.stroke().filter(|s| s.opacity().get() > 0.0) {
+                        let stroke = stroke.to_tiny_skia();
+                        // The stroker works to a quarter of a unit at a scale of 1.
+                        let resolution = (0.25 * scale_of(place) / self.tolerance).clamp(1e-3, 1e6) as f32;
+                        let dashed = stroke.dash.as_ref().map(|dash| path.data().dash(dash, resolution));
+                        let line = match &dashed {
+                            Some(Some(dashed)) => dashed,
+                            // Nothing but gaps.
+                            Some(None) => continue,
+                            None => path.data(),
+                        };
+                        if let Some(outline) = line.stroke(&stroke, resolution) {
+                            let area = self.area(&outline, place, FillRule::NonZero);
+                            self.push(area, clip);
+                        }
+                    }
+                }
+                Node::Path(_) | Node::Image(_) | Node::Text(_) => {}
+            }
+        }
+    }
+
+    fn push(&mut self, area: MultiPolygon, clip: Option<&MultiPolygon>) {
+        let area = match clip {
+            Some(clip) => area.intersection(clip),
+            None => area,
+        };
+        if !area.is_empty() {
+            self.pieces.push(Piece { area, line: 0 });
+        }
+    }
+
+    /// Everything the shapes of a clip path cover. Their paint does not matter.
+    fn clip(&mut self, path: &usvg::ClipPath, to_mm: DAffine2) -> MultiPolygon {
+        let to_mm = to_mm * affine(path.transform());
+        let kept = std::mem::take(&mut self.pieces);
+        self.group(path.root(), to_mm, None);
+        let areas: Vec<MultiPolygon> =
+            std::mem::replace(&mut self.pieces, kept).into_iter().map(|p| p.area).collect();
+        let area = areas.merged();
+        match path.clip_path() {
+            Some(outer) => area.intersection(&self.clip(outer, to_mm)),
+            None => area,
+        }
+    }
+
+    fn area(&mut self, path: &Path, place: DAffine2, rule: FillRule) -> MultiPolygon {
+        let mut outline = Outline::new(self.tolerance);
+        let at = |p: usvg::tiny_skia_path::Point| place.transform_point2(point(p.x, p.y));
+        for segment in path.segments() {
+            match segment {
+                PathSegment::MoveTo(p) => outline.move_to_point(at(p)),
+                PathSegment::LineTo(p) => outline.line_to_point(at(p)),
+                PathSegment::QuadTo(c, p) => outline.quad(at(c), at(p)),
+                PathSegment::CubicTo(c, d, p) => outline.cubic(at(c), at(d), at(p)),
+                PathSegment::Close => outline.finish_contour(),
+            }
+        }
+        outline.take_area(rule, &mut self.workspace, |p| p)
+    }
+}
+
+fn affine(t: Transform) -> DAffine2 {
+    DAffine2::from_cols_array(&[t.sx, t.ky, t.kx, t.sy, t.tx, t.ty].map(f64::from))
+}
+
+fn scale_of(place: DAffine2) -> f64 {
+    place.matrix2.x_axis.length().max(place.matrix2.y_axis.length())
+}
+
+fn find_ignored(group: &Group, found: &mut Vec<Ignored>) {
+    if group.mask().is_some() {
+        found.push(Ignored::Mask);
+    }
+    if !group.filters().is_empty() {
+        found.push(Ignored::Filter);
+    }
+    if group.opacity().get() < 1.0 {
+        found.push(Ignored::Transparency);
+    }
+    for node in group.children() {
+        match node {
+            Node::Group(inner) => find_ignored(inner, found),
+            Node::Path(path) if path.is_visible() => {
+                let fill = path.fill().map(|f| (f.paint(), f.opacity()));
+                let stroke = path.stroke().map(|s| (s.paint(), s.opacity()));
+                for (paint, opacity) in fill.into_iter().chain(stroke) {
+                    match paint {
+                        Paint::Color(_) => {}
+                        Paint::LinearGradient(_) | Paint::RadialGradient(_) => found.push(Ignored::Gradient),
+                        Paint::Pattern(_) => found.push(Ignored::Pattern),
+                    }
+                    if opacity.get() < 1.0 {
+                        found.push(Ignored::Transparency);
+                    }
+                }
+            }
+            Node::Path(_) => {}
+            Node::Image(_) => found.push(Ignored::Image),
+            Node::Text(_) => found.push(Ignored::Text),
+        }
+    }
+}
+
+/// The parser drops text without a trace, as it has no fonts.
+fn has_text(data: &[u8]) -> bool {
+    let unpacked;
+    let data = if data.starts_with(&[0x1f, 0x8b]) {
+        match usvg::decompress_svgz(data) {
+            Ok(data) => {
+                unpacked = data;
+                &unpacked
+            }
+            Err(_) => return false,
+        }
+    } else {
+        data
+    };
+    let options = usvg::roxmltree::ParsingOptions { allow_dtd: true, ..Default::default() };
+    let Ok(text) = std::str::from_utf8(data) else { return false };
+    usvg::roxmltree::Document::parse_with_options(text, options).is_ok_and(|document| {
+        document.descendants().any(|n| {
+            n.has_tag_name(("http://www.w3.org/2000/svg", "text"))
+                && n.descendants().any(|t| t.text().is_some_and(|t| !t.trim().is_empty()))
+        })
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn svg(body: &str) -> Svg {
+        let text = format!(
+            r#"<svg xmlns="http://www.w3.org/2000/svg" width="40mm" height="20mm" viewBox="0 0 400 200">{body}</svg>"#
+        );
+        Svg::parse(text.as_bytes()).unwrap()
+    }
+
+    fn mm2(area: &MultiPolygon) -> f64 {
+        area.area() / (rslicer_geometry::UNITS_PER_MM * rslicer_geometry::UNITS_PER_MM)
+    }
+
+    #[test]
+    fn keeps_size_and_turns_y_up() {
+        // 10 by 5 mm, with a notch at the top left.
+        let drawing = svg(r#"<path d="M20 0H100V50H0V20H20z"/>"#).drawing(SVG_TOLERANCE);
+        let area = &drawing.pieces[0].area;
+        assert!((mm2(area) - (50.0 - 4.0)).abs() < 1e-3, "{}", mm2(area));
+        let bounds = area.bounds();
+        assert!((bounds.min.to_mm() - DVec2::new(-5.0, -2.5)).length() < 1e-4);
+        assert!((bounds.max.to_mm() - DVec2::new(5.0, 2.5)).length() < 1e-4);
+        assert!(area.contains(rslicer_geometry::Point::from_mm(DVec2::new(-4.0, -2.0))));
+        assert!(!area.contains(rslicer_geometry::Point::from_mm(DVec2::new(-4.0, 2.0))));
+    }
+
+    #[test]
+    fn strokes_and_fills_are_pieces() {
+        let drawing = svg(r##"<rect width="100" height="100" fill="#fff" stroke="red" stroke-width="10"/>
+            <path d="M0 0H100" stroke="#000" stroke-width="10" stroke-dasharray="10 10"/>
+            <path d="M0 0H100V100" visibility="hidden"/><g display="none"><path d="M0 0H100V100"/></g>"##)
+        .drawing(SVG_TOLERANCE);
+        let areas: Vec<f64> = drawing.pieces.iter().map(|p| mm2(&p.area)).collect();
+        assert_eq!(areas.len(), 3);
+        for (area, expected) in areas.iter().zip([100.0, 11.0 * 11.0 - 9.0 * 9.0, 5.0]) {
+            assert!((area - expected).abs() < 1e-3, "{areas:?}");
+        }
+    }
+
+    #[test]
+    fn fill_rules_curves_and_clips() {
+        let nested = "M0 0H100V100H0zM25 25H75V75H25z";
+        let drawing = svg(&format!(
+            r##"<defs><clipPath id="c" transform="translate(50 0)"><rect width="100" height="200"/></clipPath></defs>
+            <path d="{nested}"/><path fill-rule="evenodd" d="{nested}"/>
+            <circle cx="50" cy="50" r="50"/>
+            <g transform="translate(10 0)"><g clip-path="url(#c)"><rect width="100" height="100"/></g></g>"##
+        ))
+        .drawing(SVG_TOLERANCE);
+        let areas: Vec<f64> = drawing.pieces.iter().map(|p| mm2(&p.area)).collect();
+        assert!((areas[0] - 100.0).abs() < 1e-3);
+        assert!((areas[1] - 75.0).abs() < 1e-3);
+        assert!((areas[2] - 25.0 * std::f64::consts::PI).abs() < 0.3 && areas[2] < 78.54, "{}", areas[2]);
+        assert!((areas[3] - 50.0).abs() < 1e-3, "{}", areas[3]);
+    }
+
+    #[test]
+    fn tells_what_it_ignores() {
+        let svg = svg(
+            r##"<defs><linearGradient id="g"><stop stop-color="red"/><stop offset="1"/></linearGradient></defs>
+            <text>Hi</text><rect width="9" height="9" fill="url(#g)"/><rect width="9" height="9" opacity="0.5"/>"##,
+        );
+        assert_eq!(svg.ignored(), [Ignored::Text, Ignored::Gradient, Ignored::Transparency]);
+        assert!(Svg::parse(b"<html/>").is_err());
+        assert!(Svg::parse(b"").is_err());
+        assert!(Svg::parse(&[0x1f, 0x8b, 3, 4]).is_err());
+    }
+}

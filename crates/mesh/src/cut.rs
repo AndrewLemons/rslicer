@@ -207,7 +207,7 @@ impl<'m> Side<'m> {
                     let p = self.vertices[v as usize].as_dvec3();
                     Point::from_mm(DVec2::new(p.dot(x), p.dot(y)))
                 };
-                for triangle in fill(&rim, place) {
+                for triangle in triangulate_loops(&rim, place) {
                     self.push(triangle, NONE);
                 }
             }
@@ -290,7 +290,10 @@ fn chain(edges: &[[u32; 2]]) -> Vec<Vec<u32>> {
 }
 
 /// Triangulates the area inside loops of vertices, using each edge of the loops exactly once.
-pub(crate) fn fill(loops: &[Vec<u32>], place: impl Fn(u32) -> Point) -> Vec<[u32; 3]> {
+///
+/// `place` tells where a vertex lies in the plane. Counter-clockwise loops are outlines, clockwise loops are holes. The
+/// triangles are counter-clockwise and join the loops edge to edge, also where points lie in line or coincide.
+pub fn triangulate_loops(loops: &[Vec<u32>], place: impl Fn(u32) -> Point) -> Vec<[u32; 3]> {
     let rings: Vec<Vec<Point>> = loops.iter().map(|l| l.iter().map(|&v| place(v)).collect()).collect();
     let areas: Vec<i128> = rings.iter().map(|r| Ring::new(r).twice_area()).collect();
     let mut outers: Vec<usize> = (0..loops.len()).filter(|&i| areas[i] > 0).collect();

@@ -45,7 +45,8 @@ pub struct Monitor<'a> {
 impl Monitor<'_> {
     pub const NONE: Self = Self { cancelled: None, progress: None };
 
-    pub(crate) fn check(&self) -> Result<(), MeshError> {
+    /// Fails with [`MeshError::Cancelled`] once the caller wants to stop.
+    pub fn check(&self) -> Result<(), MeshError> {
         if self.cancelled.is_some_and(|cancelled| cancelled()) { Err(MeshError::Cancelled) } else { Ok(()) }
     }
 

@@ -4,7 +4,7 @@ use rslicer_geometry::glam::{DVec2, DVec3, Vec3};
 use rslicer_geometry::{KdTree, Point, TriangleTree};
 use rustc_hash::FxHashMap;
 
-use crate::cut::{Plane, fill};
+use crate::cut::{Plane, triangulate_loops};
 use crate::topology::{NONE, Topology};
 use crate::{Mesh, MeshError, Monitor};
 
@@ -570,7 +570,7 @@ impl Work {
                 .sum::<f64>()
         };
         let loops: Vec<Vec<u32>> = rims.iter().map(|r| r.to_vec()).collect();
-        let triangles = fill(&loops, place);
+        let triangles = triangulate_loops(&loops, place);
         let wanted: f64 = rims.iter().map(|r| area(r)).sum();
         let covered: f64 = triangles.iter().map(|t| area(t).abs()).sum();
         let whole = rims.len() > 1 || triangles.len() == rims[0].len() - 2;
