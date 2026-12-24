@@ -95,4 +95,8 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
 
 ## Deliberate differences
 
-None yet.
+- **Nearly coincident edges** are resolved correctly in polygon booleans. Clipper2 rounds as it sweeps and sometimes loses a
+  sliver, misplaces a hole or leaves rings that cross; the reference has code to repair the results.
+- **Offsets keep all points.** The reference first merges points closer than 0.5% of the offset distance, which can turn a
+  narrow spike inside out. We only drop repeated points.
+- **Lines along a clip boundary count as outside**, always. In Clipper2 it varies.
