@@ -1,0 +1,198 @@
+use std::sync::Arc;
+
+use rslicer_config::enums::PrintSequence;
+use rslicer_config::{
+    CustomGcode, DynamicConfig, List, ObjectConfig, PrintConfig, RegionConfig, TemplateCache,
+};
+use rslicer_gcode::variables::PrintVariables;
+use rslicer_gcode::{Cmd, Heater, Layer, MoveKind, ObjectLabel, Section};
+use rslicer_geometry::{Point, Rect, Ring, Vector, mm_to_units};
+use rslicer_print::{
+    ChainInfo, Flow, GroupInfo, HeightProfile, IslandId, IslandLayer, Job, LayerPlan, ObjectContext,
+    ObjectId, ObjectLayers, Order, PathStyle, PlanOptions, RegionContext, RegionId, Role, SlicingParams,
+    Toolpaths, Tools,
+};
+
+use super::*;
+use crate::tools::{self, Request};
+
+const LAYERS: usize = 5;
+
+struct Settings {
+    print: PrintConfig,
+    object: ObjectConfig,
+    region: RegionConfig,
+}
+
+fn settings() -> Settings {
+    let mut print = PrintConfig::default();
+    print.first_layer.initial_layer_print_height = 0.2;
+    print.templates.machine_start_gcode = "START T[initial_tool] ; of {total_layer_count}".into();
+    print.templates.machine_end_gcode = "END".into();
+    print.templates.layer_change_gcode = "LAYER {layer_num}".into();
+    print.temperature.nozzle_temperature_initial_layer = List::from(vec![215]);
+    print.temperature.nozzle_temperature = List::from(vec![205]);
+    let mut object = ObjectConfig::default();
+    object.slicing.layer_height = 0.2;
+    Settings { print, object, region: RegionConfig::default() }
+}
+
+fn square(size: f64) -> Vec<Point> {
+    let s = mm_to_units(size / 2.0);
+    [(-s, -s), (s, -s), (s, s), (-s, s)].map(|(x, y)| Point::new(x, y)).to_vec()
+}
+
+/// Two walls and a line of infill, 20 mm wide.
+fn toolpaths(roles: &[Role]) -> Toolpaths {
+    let mut out = Toolpaths::new();
+    for role in roles {
+        let style = PathStyle::new(*role, &Flow::new(0.45, 0.2, 0.4).unwrap());
+        let mut group = out.group(GroupInfo::new(RegionId(0), IslandId(0), Order::Any));
+        match role {
+            Role::OuterWall => group.ring(&style, Ring::new(&square(19.55)), ChainInfo::LOOP),
+            Role::InnerWall => group.ring(&style, Ring::new(&square(18.7)), ChainInfo::LOOP),
+            _ => group.line(&style, &[Point::from_mm((-9.0, 0.0).into()), Point::from_mm((9.0, 0.0).into())]),
+        };
+    }
+    out
+}
+
+/// Cubes side by side.
+fn cubes(settings: &Settings, copies: usize) -> Input {
+    let config = Arc::new(settings.print.clone());
+    let object = Arc::new(settings.object.clone());
+    let tools = Arc::new(Tools::new(&config, false));
+    let slicing = SlicingParams::new(&config, &object, &tools, &[], 0.2 * LAYERS as f64, 1.0).unwrap();
+    let profile = HeightProfile::from_ranges(&slicing, &[]);
+    let plan = Arc::new(LayerPlan::new(&slicing, &profile, PlanOptions::default()).unwrap());
+    let bounds = Rect::from_points(square(20.0));
+    let context = Arc::new(ObjectContext {
+        id: ObjectId(0),
+        print: config.clone(),
+        config: object,
+        regions: vec![RegionContext { config: Arc::new(settings.region.clone()) }],
+        tools: tools.clone(),
+        slicing,
+        plan: plan.clone(),
+        bounds,
+    });
+    let of = |roles: &[Role]| Some(Arc::new((0..LAYERS).map(|_| toolpaths(roles)).collect()));
+    let island = IslandLayer::new(rslicer_geometry::ExPolygon::new(bounds.into()).into());
+    let layers = ObjectLayers {
+        plan: Some(plan),
+        walls: of(&[Role::InnerWall, Role::OuterWall]),
+        fills: of(&[Role::SparseInfill]),
+        islands: Some(Arc::new((0..LAYERS).map(|_| island.clone()).collect())),
+        ..ObjectLayers::default()
+    };
+    let custom_gcode = Arc::new(CustomGcode::default());
+    let objects = [tools::Object { context: &context, layers: &layers, copies }];
+    let plan = Arc::new(tools::plan(&Request::new(&config, &objects, &custom_gcode)).unwrap());
+    let copy = |i: usize| Copy {
+        shift: Vector::new(i64::from(mm_to_units(50.0 + 40.0 * i as f64)), i64::from(mm_to_units(50.0))),
+        label: ObjectLabel::default(),
+    };
+    Input {
+        settings: Arc::new(DynamicConfig::default()),
+        config,
+        tools,
+        plan,
+        objects: vec![Object { context, layers, copies: (0..copies).map(copy).collect(), seams: None }],
+        skirts: vec![],
+        brims: vec![],
+        custom_gcode,
+        variables: PrintVariables::default(),
+        templates: TemplateCache::default(),
+    }
+}
+
+fn stream(input: &Input) -> Vec<Layer> {
+    sequence(&Job::default(), input).unwrap().collect::<Result<_, _>>().unwrap()
+}
+
+fn sections(layers: &[Layer]) -> Vec<Section> {
+    layers.iter().map(|l| l.section).collect()
+}
+
+/// Filament that extruding moves use, in mm.
+fn filament(layer: &Layer) -> f64 {
+    let of = |cmd| match cmd {
+        Cmd::Move { kind: MoveKind::Extrude, e, .. } => f64::from(e),
+        _ => 0.0,
+    };
+    layer.ops.iter().map(|op| of(op.cmd())).sum()
+}
+
+#[test]
+fn prints_a_cube() {
+    let input = cubes(&settings(), 1);
+    let layers = stream(&input);
+    let mut expected = vec![Section::Layer; LAYERS + 2];
+    (expected[0], expected[LAYERS + 1]) = (Section::Start, Section::End);
+    assert_eq!(sections(&layers), expected);
+    assert!(layers[0].text.contains("START T0 ; of 5"), "{}", layers[0].text);
+    assert!(layers[1].text.contains("LAYER 0") && layers[LAYERS].text.contains("LAYER 4"));
+    assert!(layers[LAYERS + 1].text.contains("END"));
+    let used: Vec<f64> = layers[1..=LAYERS].iter().map(filament).collect();
+    assert!(used.iter().all(|u| (u - used[0]).abs() < 1e-4 && *u > 5.0), "{used:?}");
+}
+
+#[test]
+fn temperatures_change_after_the_first_layer() {
+    let layers = stream(&cubes(&settings(), 1));
+    let of_nozzle = |layer: &Layer| -> Vec<f32> {
+        let cmds = layer.ops.iter().map(|op| op.cmd());
+        cmds.filter_map(|cmd| match cmd {
+            Cmd::Temperature { heater: Heater::Nozzle, celsius, .. } => Some(celsius),
+            _ => None,
+        })
+        .collect()
+    };
+    assert_eq!(of_nozzle(&layers[0]), [215.0]);
+    assert_eq!(of_nozzle(&layers[2]), [205.0]);
+    assert!(of_nozzle(&layers[1]).is_empty() && layers[3..].iter().all(|l| of_nozzle(l).is_empty()));
+}
+
+/// Every retraction is undone, and the nozzle is at the height of the layer when it extrudes.
+#[test]
+fn moves_add_up() {
+    let mut settings = settings();
+    settings.print.retraction.z_hop = List::from(vec![0.4]);
+    let layers = stream(&cubes(&settings, 2));
+    let (mut pulled, mut height) = (0.0f32, 0);
+    for layer in &layers[1..=LAYERS] {
+        for op in &layer.ops {
+            match op.cmd() {
+                Cmd::Filament { e } => pulled += e,
+                Cmd::Move { kind, dz, .. } => {
+                    height += dz;
+                    if kind == MoveKind::Extrude {
+                        assert!(pulled.abs() < 1e-4, "{pulled}");
+                        assert_eq!(height, mm_to_units(layer.z));
+                    }
+                }
+                _ => (),
+            }
+        }
+    }
+}
+
+#[test]
+fn objects_one_after_the_other() {
+    let mut settings = settings();
+    settings.print.sequence.print_sequence = PrintSequence::ByObject;
+    settings.print.templates.printing_by_object_gcode = "NEXT".into();
+    let layers = stream(&cubes(&settings, 2));
+    assert_eq!(layers.len(), 2 * LAYERS + 2);
+    let texts: Vec<usize> = (0..layers.len()).filter(|&i| layers[i].text.contains("NEXT")).collect();
+    assert_eq!(texts, [LAYERS + 1]);
+    let heights: Vec<i32> = layers[1..=2 * LAYERS].iter().map(|l| mm_to_units(l.z)).collect();
+    assert_eq!(heights[..LAYERS], heights[LAYERS..]);
+}
+
+#[test]
+fn is_the_same_every_time() {
+    let input = cubes(&settings(), 3);
+    let (a, b) = (stream(&input), stream(&input));
+    assert!(a.iter().zip(&b).all(|(a, b)| a.ops == b.ops && a.text == b.text));
+}

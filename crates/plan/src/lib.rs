@@ -6,6 +6,7 @@
 //! * [`travel`]: getting from one line to the next without scarring or stringing;
 //! * [`sequence`]: the order of objects, islands and lines, and the moves that result.
 
+mod overhang;
 pub mod seam;
 pub mod sequence;
 pub mod tools;
