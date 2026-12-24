@@ -11,6 +11,9 @@ use super::{Input, Object};
 use crate::tools::{Assigned, Part, Source, ToolLayer};
 use crate::tower::TowerLayer;
 
+const NOTHING: &str = "there is nothing to print. Models thinner than a line leave none; thinner lines or walls by \
+                       Arachne may help";
+
 /// Everything at one height.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct PrintLayer<'a> {
@@ -159,8 +162,11 @@ pub(super) fn schedule<'a>(job: &Job, input: &'a Input) -> Result<Vec<PrintLayer
         if let Some((_, (first, _))) = layers.peek()
             && first.bottom_z() > EPSILON_MM
         {
-            let reason =
-                format!("nothing is printed below {:.2} mm: the print would start in the air", first.z);
+            let reason = format!(
+                "nothing is printed below {:.2} mm, so the print would start in the air. Turn on support, or repair the \
+                 model if it has gaps",
+                first.z
+            );
             return Err(failed(Some(LayerId(0)), reason));
         }
         while let Some((below, (tools, tower))) = layers.next() {
@@ -179,7 +185,7 @@ pub(super) fn schedule<'a>(job: &Job, input: &'a Input) -> Result<Vec<PrintLayer
             });
         }
     }
-    if out.is_empty() { Err(failed(None, "there is nothing to print")) } else { Ok(out) }
+    if out.is_empty() { Err(failed(None, NOTHING)) } else { Ok(out) }
 }
 
 pub(super) fn failed(layer: Option<LayerId>, reason: impl ToString) -> SliceError {
