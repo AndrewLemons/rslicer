@@ -400,9 +400,14 @@ pub fn compare(reference: &Print, candidate: &Print) -> Report {
         vec![],
     ));
 
-    rows.push(total_row("Filament", reference.volume, candidate.volume, 0.005, |v| {
-        format!("{:.2} cm³", v / 1000.0)
-    }));
+    let [theirs, ours] = [reference, candidate]
+        .map(|p| if rules.organic { p.volume - holding::support_volume(p) } else { p.volume });
+    let show = if rules.organic {
+        |v: f64| format!("{:.2} cm³ without support", v / 1000.0)
+    } else {
+        |v: f64| format!("{:.2} cm³", v / 1000.0)
+    };
+    rows.push(total_row("Filament", theirs, ours, 0.005, show));
     rows.push(match (reference.time, candidate.time) {
         (Some(a), Some(b)) => total_row("Time", a, b, 0.02, |v| format!("{v:.0} s")),
         (a, b) => {
@@ -523,9 +528,14 @@ fn compare_layer(index: usize, a: &Print, la: &Layer, b: &Print, lb: &Layer, rul
         score.volume += volume;
         let off = if by_quality { 0.0 } else { off };
         let one_sided = (x.volume == 0.0) != (y.volume == 0.0);
+        let paths = |g: &Group| g.moves.iter().filter(|e| e.starts_path).count();
+        let joins_may_differ = rules.joins_may_differ
+            && name == SPARSE
+            && off <= JOINED_VOLUME * x.volume
+            && paths(y) <= paths(x);
         if one_sided && volume < SPECK {
             score.specks += 1;
-        } else if one_sided || off > (0.01 * x.volume).max(one_width) {
+        } else if one_sided || !joins_may_differ && off > (0.01 * x.volume).max(one_width) {
             if one_sided {
                 let what = if x.volume == 0.0 { "extra" } else { "missing" };
                 score.feature_mismatch.push((volume, format!("{}: {what}, {volume:.2} mm³", place())));
@@ -543,10 +553,7 @@ fn compare_layer(index: usize, a: &Print, la: &Layer, b: &Print, lb: &Layer, rul
             x.moves.iter().for_each(|e| fa.draw(e));
             y.moves.iter().for_each(|e| fb.draw(e));
             if name == SPARSE {
-                let paths = |g: &Group| g.moves.iter().filter(|e| e.starts_path).count();
-                let may_differ =
-                    rules.joins_may_differ && off <= JOINED_VOLUME * x.volume && paths(y) <= paths(x);
-                sparse = Some(([fa.clone(), fb.clone()], may_differ));
+                sparse = Some(([fa.clone(), fb.clone()], joins_may_differ));
             } else {
                 all_a.merge(fa);
                 all_b.merge(fb);
@@ -970,17 +977,31 @@ mod tests {
             (mirrored, Status::Pass, "other joins"),
             (Infill { flow: 0.97, ..mirrored }, Status::Pass, "a little less"),
             (Infill { without: Some(15), ..mirrored }, Status::Fail, "a missing line"),
-            (Infill { cut: Some(15), ..mirrored }, Status::Fail, "more paths"),
+            (Infill { cut: Some(15), flow: 0.98, ..mirrored }, Status::Fail, "more paths"),
             (Infill { flow: 0.95, ..mirrored }, Status::Fail, "5% less"),
             (Infill { flow: 1.05, ..mirrored }, Status::Fail, "5% more"),
-            (Infill { pattern: "lightning", ..mirrored }, Status::Fail, "lightning"),
+            (Infill { pattern: "lightning", flow: 0.97, ..mirrored }, Status::Fail, "lightning"),
         ] {
             let report = compare(&reference, &candidate.print());
             let row = report.row("Coverage").unwrap();
             assert_eq!(row.status, expected, "{what}: {row:?}");
             let is_used = !matches!(what, "the same" | "more paths" | "5% less" | "5% more" | "lightning");
             assert_eq!(row.value.contains(", 3 without the joins"), is_used, "{what}: {row:?}");
+            let volume = match what {
+                "the same" | "other joins" | "a little less" | "a missing line" => Status::Pass,
+                _ => Status::Fail,
+            };
+            assert_eq!(status(&report, "Volume"), volume, "{what}");
         }
+        let mut thinner = reference.clone();
+        let wall = thinner.features.iter().position(|f| f == "Outer wall").unwrap();
+        let walls = thinner
+            .layers
+            .iter_mut()
+            .flat_map(|l| &mut l.extrusions)
+            .filter(|e| usize::from(e.feature) == wall);
+        walls.for_each(|e| e.volume *= 0.97);
+        assert_eq!(status(&compare(&reference, &thinner), "Volume"), Status::Fail);
         // Fewer paths are fine, and an extra line is not.
         let report = compare(&Infill { cut: Some(15), ..JOINED }.print(), &mirrored.print());
         assert_eq!(status(&report, "Coverage"), Status::Pass);

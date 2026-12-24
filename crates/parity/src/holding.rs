@@ -68,6 +68,12 @@ struct Slice {
     support: Bitmap,
 }
 
+/// In mm³.
+pub fn support_volume(print: &Print) -> f64 {
+    let all = print.layers.iter().flat_map(|l| &l.extrusions);
+    all.filter(|e| is_support(print.feature(e.feature))).map(|e| e.volume).sum()
+}
+
 pub fn measure(print: &Print) -> Quality {
     let used = |l: &Layer, of: fn(&str) -> bool| {
         let moves = l.extrusions.iter().filter(|e| of(print.feature(e.feature)));
@@ -311,6 +317,23 @@ mod tests {
         assert_eq!(status("organic", shifted, 0.0), [Status::Pass; 2]);
         assert_eq!(status("tree_slim", shifted, 0.0), [Status::Fail; 2]);
         assert_eq!(status("organic", [11.0, 30.0], 2.0), [Status::Fail; 2]);
+
+        // Its amount has limits of its own, and that of all else is as strict as ever.
+        let filament = |style, thinner: &str| {
+            let reference = settings(shelf(0, [11.0, 30.0], 1.0), style);
+            let mut candidate = settings(shelf(0, [11.0, 30.0], 1.0), style);
+            let feature = candidate.features.iter().position(|f| f == thinner).unwrap();
+            let lines = candidate.layers.iter_mut().flat_map(|l| &mut l.extrusions);
+            for e in lines.filter(|e| usize::from(e.feature) == feature) {
+                candidate.volume -= 0.1 * e.volume;
+                e.volume *= 0.9;
+            }
+            crate::score::compare(&reference, &candidate).row("Filament").unwrap().status
+        };
+        let object = "Internal solid infill";
+        assert_eq!(filament("organic", "Support"), Status::Pass);
+        assert_eq!(filament("tree_slim", "Support"), Status::Fail);
+        assert_eq!(filament("organic", object), Status::Fail);
     }
 
     #[test]
