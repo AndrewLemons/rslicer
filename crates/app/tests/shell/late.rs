@@ -147,6 +147,24 @@ fn typed_values_are_saved_and_stay_with_what_they_are_for() {
     assert_eq!(walls(&mut harness), 7, "it was typed for the print");
 }
 
+/// Laying out all of it would take more memory than there is.
+#[test]
+fn texts_of_any_length_can_be_looked_at() {
+    let mut harness = with_cube();
+    let text = "a comment that goes on ".repeat(20_000);
+    workspace(&mut harness).set_setting(&Target::Print, "post_process", Some(&text), None);
+    harness.state_mut().shell.find_setting("post-processing scripts");
+    harness.run_steps(4);
+    harness
+        .get_by(|node| {
+            node.role() == Role::Button && node.label().is_some_and(|label| label.contains("a comment that"))
+        })
+        .click();
+    harness.run_steps(4);
+    assert!(says(&harness, "too long to edit here"));
+    assert!(!has(&harness, "Apply"));
+}
+
 // ---- Questions ----
 
 #[test]

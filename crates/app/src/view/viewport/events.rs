@@ -5,6 +5,7 @@ use rslicer_config::{CustomGcodeItem, CustomGcodeKind, Lookup, keys};
 use rslicer_ui::theme::{Type, colors};
 use rslicer_ui::{Button, Icon, NumberField, RuleResponse, dialog, label, label_color};
 
+use crate::view::right::LONGEST_TEXT;
 use crate::view::{Shell, menu_row};
 
 const WIDTH: f32 = 440.0;
@@ -83,7 +84,8 @@ impl Shell {
             let here = events.iter().find(|e| (e.print_z - z).abs() < 1e-3);
             let code = here.filter(|e| e.kind == CustomGcodeKind::Custom).map(|e| e.extra.clone());
             let name = if code.is_some() { "Edit G-code…" } else { "Insert G-code…" };
-            if menu_row(ui, Some(Icon::Type), name, "", can) {
+            let is_short = code.as_ref().is_none_or(|code| code.len() <= LONGEST_TEXT);
+            if menu_row(ui, Some(Icon::Type), name, "", can && is_short) {
                 self.viewport.asking = Some(Asking::Code { z, layer, text: code.unwrap_or_default() });
             }
             if let Some(here) = here {

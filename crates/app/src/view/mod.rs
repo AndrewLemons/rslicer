@@ -224,6 +224,7 @@ impl Shell {
             self.settings.close_editor();
             self.sheets.calibrating = Default::default();
             self.viewport.asking = None;
+            self.palette.close();
         }
     }
 

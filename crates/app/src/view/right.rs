@@ -614,6 +614,22 @@ impl Shell {
             if !tip.is_empty() {
                 label_color(ui, tip, Type::Body, colors(ui).ink_2);
             }
+            if text.len() > LONGEST_TEXT {
+                // An editor lays out all of it, which can take more memory than there is.
+                label_color(
+                    ui,
+                    "This text is too long to edit here. It begins with:",
+                    Type::Body,
+                    colors(ui).changed,
+                );
+                let height = ui.available_height() - 44.0;
+                ScrollArea::vertical()
+                    .id_salt("block")
+                    .max_height(height)
+                    .auto_shrink([false, false])
+                    .show(ui, |ui| label(ui, text, Type::Value));
+                return;
+            }
             let height = ui.available_height() - 44.0;
             ScrollArea::vertical().id_salt("block").max_height(height).auto_shrink([false, false]).show(
                 ui,
@@ -646,6 +662,9 @@ impl Shell {
         }
     }
 }
+
+/// What can be edited, in bytes.
+pub(super) const LONGEST_TEXT: usize = 200_000;
 
 fn choices(offers: &[Offer]) -> Vec<SelectItem<'_>> {
     offers.iter().map(|o| SelectItem { label: &o.label, detail: &o.detail, group: &o.group }).collect()

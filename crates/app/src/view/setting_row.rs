@@ -18,6 +18,9 @@ pub const TALL_ROW: f32 = 50.0;
 /// Every editor but the switch has this width, so that they form one column.
 const EDITOR: f32 = 128.0;
 
+/// Longer texts get the large editor, in bytes. A field lays out all of its text.
+const LONGEST_LINE: usize = 2_000;
+
 pub enum RowAction {
     Set(String),
     /// Part of a drag; joined with the others into one undo step.
@@ -195,7 +198,7 @@ impl SettingRow<'_> {
                 let (response, picked) = select.show(ui, &items, selected);
                 (response, picked.map(|i| RowAction::Set(s.choices()[i].value.to_owned())))
             }
-            ValueKind::Text => {
+            ValueKind::Text if value.len() <= LONGEST_LINE => {
                 // Commits when the field is left, so that half-typed text never reaches the engine.
                 let draft = id.with("draft");
                 let mut text =
@@ -210,7 +213,7 @@ impl SettingRow<'_> {
                     (response, drafted.map(RowAction::Set))
                 }
             }
-            ValueKind::Block => {
+            ValueKind::Text | ValueKind::Block => {
                 let text = s.display(value);
                 let response = ui.add(Button::new(&text).trailing(Icon::Pencil).min_width(EDITOR));
                 let edit = response.clicked().then_some(RowAction::Edit);
