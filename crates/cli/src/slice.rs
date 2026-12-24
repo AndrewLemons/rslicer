@@ -22,6 +22,8 @@ use crate::progress::{self, Bar};
 use crate::settings;
 use crate::{hinted, picture, place, print_json, styled};
 
+/// Between the prime tower and objects, in mm: room for brims.
+const TOWER_GAP: f64 = 5.0;
 const GENERATOR: &str = concat!("rslicer ", env!("CARGO_PKG_VERSION"));
 
 /// What to put on plates.
@@ -98,6 +100,9 @@ pub fn run(args: Args, as_json: bool) -> Result<()> {
     for (number, plate) in wanted {
         let mut snapshot = Snapshot::of_plate(&document, plate, config.clone());
         snapshot.about.created = now();
+        if let Some(at) = rslicer_engine::make_room_for_tower(&mut snapshot, TOWER_GAP) {
+            warn(&format!("The prime tower had no room, so it is now at {:.1}, {:.1} mm.", at.x, at.y));
+        }
         let names: Vec<Arc<str>> = snapshot.objects.iter().map(|o| o.name.clone()).collect();
         let bar = Arc::new(Bar::new());
         let until = args.until.unwrap_or(Step::Gcode);

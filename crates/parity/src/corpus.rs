@@ -1,6 +1,7 @@
 //! The case list in `cases.toml` and the command lines it stands for.
 
 use std::collections::BTreeMap;
+use std::io::BufRead;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
@@ -206,6 +207,14 @@ impl Corpus {
         Ok(args)
     }
 
+    /// A setting in the G-code of the reference.
+    fn reference_setting(&self, case: &Case, key: &str) -> Option<String> {
+        let file = std::fs::File::open(self.dir(case).join("reference/plate_1.gcode")).ok()?;
+        let prefix = format!("; {key} = ");
+        let lines = std::io::BufReader::new(file).lines().map_while(Result::ok);
+        lines.filter_map(|line| line.strip_prefix(&prefix).map(str::to_owned)).last()
+    }
+
     /// Arguments of `rslicer`, as specified in docs/PARITY.md.
     pub fn rslicer_args(&self, case: &Case, output: &Path) -> Result<Vec<String>> {
         let text = |path: PathBuf| path.display().to_string();
@@ -224,6 +233,12 @@ impl Corpus {
             }
             for (key, value) in &case.set {
                 args.extend(["--set".into(), format!("{key}={value}")]);
+            }
+            // The official app moves towers that have no room, and not always to the closest place.
+            for key in ["wipe_tower_x", "wipe_tower_y"] {
+                if let Some(value) = self.reference_setting(case, key) {
+                    args.extend(["--set".into(), format!("{key}={value}")]);
+                }
             }
             args.extend(self.models(case)?.into_iter().map(text));
         }

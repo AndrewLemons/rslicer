@@ -267,6 +267,16 @@ fn a_tower_needs_room() {
     assert!(matches!(reasons(&narrow)[..], [(None, Reason::Tower(_))]));
 }
 
+#[test]
+fn a_tower_makes_room() {
+    for at in [[45.0, 45.0], [190.0, 100.0], [15.0, 220.0]] {
+        let mut snapshot = with_tower(at);
+        let to = crate::make_room_for_tower(&mut snapshot, 5.0).unwrap();
+        assert!(slice(&snapshot).is_ok(), "{at:?} {to:?}");
+        assert_eq!(crate::make_room_for_tower(&mut snapshot, 5.0), None);
+    }
+}
+
 /// A frame around the tower has the tower in its hull, but not in its way.
 #[test]
 fn a_tower_may_stand_inside_of_an_object() {

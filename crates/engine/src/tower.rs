@@ -1,5 +1,8 @@
 //! Where the prime tower stands, and what is in its way.
 
+use std::sync::Arc;
+
+use rslicer_config::keys;
 use rslicer_config::mixed::MixedFilaments;
 use rslicer_geometry::glam::DVec2;
 use rslicer_geometry::{AreaOps, EPSILON_MM, Point, PointsExt, Polygon, UNITS_PER_MM, Vector, convex_hull};
@@ -11,10 +14,13 @@ use rslicer_print::{FilamentId, Severity};
 use crate::plate::Plate;
 use crate::print::Finished;
 use crate::problem::{Problem, Reason};
+use crate::snapshot::Snapshot;
 
 /// More than half the width of any line on the tower, in mm: outlines are in the middle of lines.
 const HALF_LINE: f64 = 0.5;
 const MARGIN: f64 = 2.0;
+/// mm
+const ROUNDING: f64 = 1e-3;
 
 impl Plate {
     /// The room that the prime tower takes at most, to show it before slicing and to keep objects away from it.
@@ -40,13 +46,16 @@ impl Plate {
         estimate(&self.print, &expected)
     }
 
-    /// Whether a tower up to `top` mm stands where all nozzles can print.
-    fn check_tower_place(&self, shape: &Shape, top: f64) -> Option<Reason> {
+    /// Where nothing up to `top` mm may stand.
+    fn excluded_areas(&self, top: f64) -> Vec<Polygon> {
         let polygon = |points: &[DVec2]| -> Polygon { points.iter().map(|p| Point::from_mm(*p)).collect() };
         let excluded = BuildVolume::of(&*self.config).excluded;
-        let excluded: Vec<Polygon> =
-            excluded.iter().filter(|v| v.z_min < top).map(|v| polygon(&v.outline)).collect();
-        shape.check(&shared_area(&self.print), &excluded).err().map(|error| match error {
+        excluded.iter().filter(|v| v.z_min < top).map(|v| polygon(&v.outline)).collect()
+    }
+
+    /// Whether a tower up to `top` mm stands where all nozzles can print.
+    fn check_tower_place(&self, shape: &Shape, top: f64) -> Option<Reason> {
+        shape.check(&shared_area(&self.print), &self.excluded_areas(top)).err().map(|error| match error {
             PlaceError::OffBed => Reason::TowerOffBed,
             PlaceError::Blocked => Reason::TowerInExcludedArea,
         })
@@ -76,6 +85,39 @@ impl Plate {
         }
         out
     }
+}
+
+/// Moves the prime tower to the closest place on the bed that is `gap` mm away from all objects, if it is outside of the
+/// bed or in the way of an object. Returns its new position in mm if it was moved.
+///
+/// It stays where it is if there is no room at all: [`check`](crate::check) then says what is wrong.
+// Orca: Print.cpp::nearest_clear_wipe_tower_anchor, PartPlate.cpp::PartPlateList::set_default_wipe_tower_pos_for_plate
+pub fn make_room_for_tower(snapshot: &mut Snapshot, gap: f64) -> Option<DVec2> {
+    let plate = Plate::new(snapshot).ok()?;
+    if plate.guess_tower_problems().is_empty() {
+        return None;
+    }
+    let shape = plate.expected_tower().ok()??;
+    let mut taken: Vec<Polygon> = plate.excluded_areas(shape.height);
+    for object in &plate.objects {
+        let (hull, _) = object.hull_from_above();
+        taken.extend(object.copies.iter().map(|copy| {
+            let mut hull = hull.clone();
+            hull.translate(copy.to_vector());
+            hull
+        }));
+    }
+    // Settings are written with three decimals, which must not put it over the edge again.
+    let bed = shared_area(&plate.print).offset(-ROUNDING * UNITS_PER_MM);
+    let bed: Polygon = bed.points().iter().copied().collect();
+    let shift = shape.shift_to_clear(&bed, &taken, gap)?;
+    let tower = &plate.print.tower;
+    let to = DVec2::new(tower.wipe_tower_x.at(0), tower.wipe_tower_y.at(0)) + shift.to_mm();
+    let to = (to * 1e3).round() / 1e3;
+    let config = Arc::make_mut(&mut snapshot.config);
+    config.set(keys::WIPE_TOWER_X, [to.x].into_iter().collect());
+    config.set(keys::WIPE_TOWER_Y, [to.y].into_iter().collect());
+    Some(to)
 }
 
 /// What the tower would be printed into.
@@ -185,7 +227,7 @@ pub(crate) fn make_tower(
 
     let mut notes = vec![];
     if tower.kept_sparse {
-        let setting = rslicer_config::keys::WIPE_TOWER_NO_SPARSE_LAYERS;
+        let setting = keys::WIPE_TOWER_NO_SPARSE_LAYERS;
         notes.push(Problem::warning(Reason::TowerKeptWhole).with_setting(setting));
     }
     let primed = tower.primed_area();
