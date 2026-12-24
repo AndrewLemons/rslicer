@@ -61,10 +61,13 @@ pub fn bridged(area: &impl Area, lower: &MultiPolygon, lines: Lines) -> MultiPol
             let size = a.bounds().size().as_f64();
             size.x < longest && size.y < longest
         };
-        if !own.is_empty()
-            && lands.iter().all(fits)
-            && BridgeDetector::new(&part, lower, width).best_angle().is_some()
-        {
+        if own.is_empty() || !lands.iter().all(fits) {
+            continue;
+        }
+        let detector = BridgeDetector::new(&part, lower, width);
+        let bridge = detector.best_angle().map_or_else(MultiPolygon::new, |angle| detector.coverage(angle));
+        // Infill that is held at one end only is no bridge.
+        if own.difference(&bridge).area() < 0.5 * own.area() {
             // Together with the lines it leaves no cracks.
             out.push(own.offset(0.5 * spacing));
         }
