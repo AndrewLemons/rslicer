@@ -1002,3 +1002,31 @@ fn models_arrive_turned_the_way_the_printer_prefers() {
     let size = object.bounds(&copy.transform).size();
     assert!((size - DVec3::new(10.0, 40.0, 5.0)).length() < 1e-3, "{size}");
 }
+
+#[test]
+fn projects_without_settings_are_models_for_the_open_one() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("badge.3mf");
+    let mut document = Document::default();
+    let plate = document.plates[0].id;
+    for slot in 0..3 {
+        let mut object = Object::new("Piece", [rslicer_model::Part::new("Piece", Shape::Cube.mesh())]);
+        object.set_filament(slot);
+        object.instances.push(Instance::new(plate, DAffine3::IDENTITY));
+        document.insert(object);
+    }
+    threemf::Export::new(&document, None).save(&path).unwrap();
+    let mut w = workspace();
+    w.run(Command::AddCube);
+    w.open(&path, None);
+    settle(&mut w);
+    assert_eq!(w.document().objects.len(), 4, "nothing is replaced");
+    assert!(!w.is_blocked(w.plate()), "nothing lies on anything else");
+    // The file says that there are three filaments, but not which.
+    assert_eq!(w.presets().filaments.len(), 1);
+    assert!(w.matching.is_some());
+    w.match_new();
+    assert_eq!(w.presets().filaments.len(), 3);
+    let used: Vec<_> = w.document().objects.iter().skip(1).map(|o| o.filament()).collect();
+    assert_eq!(used, [0, 1, 2]);
+}

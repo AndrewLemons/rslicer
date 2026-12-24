@@ -62,8 +62,7 @@ impl Workspace {
         let had = filaments.len();
         let mut slots = Vec::new();
         for (tint, nearest) in matching.colors() {
-            let known = filaments.iter().position(|f| *f == tint.color);
-            slots.push(match known {
+            slots.push(match tint.exact(&filaments[..had]) {
                 Some(slot) => slot,
                 None if filaments.len() < usize::from(rslicer_mesh::MAX_STATE) => {
                     filaments.push(tint.color);

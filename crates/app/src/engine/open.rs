@@ -16,7 +16,7 @@ use rslicer_model::{BuildVolume, Color, Object};
 
 use super::gcode::Viewed;
 use super::{EngineError, JobCtx, Sliced, slice};
-use crate::state::project::Project;
+use crate::state::project::{FILAMENT_COLORS, Project};
 
 /// Endings of files with G-code, which is shown and cannot be changed.
 pub const GCODE: [&str; 5] = ["gcode", "gco", "g", "ngc", "nc"];
@@ -54,6 +54,18 @@ pub struct Tint {
     pub color: [u8; 3],
     /// Its number in the file, counted from zero.
     number: usize,
+    /// The file has only the number. The colour is there to tell it from the others.
+    is_made_up: bool,
+}
+
+impl Tint {
+    /// The filament for exactly this colour, if there is one. Without a colour, it is the one with the same number.
+    pub fn exact(&self, filaments: &[[u8; 3]]) -> Option<usize> {
+        if self.is_made_up {
+            return (self.number < filaments.len()).then_some(self.number);
+        }
+        filaments.iter().position(|color| *color == self.color)
+    }
 }
 
 /// What says where the colours are.
@@ -124,7 +136,9 @@ pub(super) fn open(
         {
             return sheaf.view(ctx).map(|v| Opened::Gcode(Box::new(v)));
         }
-        if project.program.has_plates() && !only_models {
+        // Without settings it is meant to be printed with those in use, and nothing says where its objects should be.
+        // Orca: Plater.cpp::Plater::priv::load_files
+        if project.program.has_plates() && !project.document.setup.project.is_empty() && !only_models {
             return Ok(Opened::Project(Box::new(project)));
         }
         return Ok(Opened::Models(models_of(project)));
@@ -167,12 +181,15 @@ fn models_of(project: threemf::Project) -> Models {
     }
     if is_ours {
         let count = used.last().map_or(0, |last| last + 1);
-        let color = |slot| document.setup.color(slot).unwrap_or(Color::rgb(128, 128, 128));
-        colors = (0..count).map(color).collect();
+        colors = (0..count).map_while(|slot| document.setup.color(slot)).collect();
     }
     let tints = used.iter().map(|&number| {
-        let Color([r, g, b, _]) = colors.get(number).copied().unwrap_or(Color::rgb(128, 128, 128));
-        Tint { color: [r, g, b], number }
+        let color = colors.get(number).map(|Color([r, g, b, _])| [*r, *g, *b]);
+        Tint {
+            color: color.unwrap_or(FILAMENT_COLORS[number % FILAMENT_COLORS.len()]),
+            number,
+            is_made_up: color.is_none(),
+        }
     });
     let coloring = Coloring {
         colors: tints.collect(),
@@ -189,7 +206,9 @@ impl Coloring {
         let monitor = Monitor { cancelled: Some(&cancelled), progress: None };
         let palette = scene.palette(most, DETAIL, monitor)?;
         let tints = palette.colors.iter().enumerate();
-        let colors = tints.map(|(number, c)| Tint { color: [c.0[0], c.0[1], c.0[2]], number }).collect();
+        let colors = tints
+            .map(|(number, c)| Tint { color: [c.0[0], c.0[1], c.0[2]], number, is_made_up: false })
+            .collect();
         Ok(Self { scene, colors, painted: Painted::Surfaces(palette) })
     }
 
@@ -219,6 +238,9 @@ impl Coloring {
     /// The most similar of some filaments for each colour.
     pub fn nearest(&self, filaments: &[[u8; 3]]) -> Vec<usize> {
         let nearest = |tint: &Tint| {
+            if tint.is_made_up {
+                return tint.exact(filaments).unwrap_or(0);
+            }
             let color = Lab::new(tint.color);
             let distances = filaments.iter().map(|f| color.distance(&Lab::new(*f))).enumerate();
             distances.min_by(|a, b| a.1.total_cmp(&b.1)).map_or(0, |(slot, _)| slot)

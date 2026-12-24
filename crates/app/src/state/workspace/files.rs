@@ -398,12 +398,13 @@ impl Workspace {
         let presets = if settings.is_empty() {
             self.presets().clone()
         } else {
-            match self.catalog.open_project(settings, &file_name(&path)) {
+            let mine = self.presets().clone();
+            match self.catalog.complete_project(settings, &file_name(&path), &mine) {
                 Ok(presets) => presets,
                 Err(error) => {
                     damaged += 1;
                     self.fail(format!("The settings of this project cannot be used, so yours stay: {error}"));
-                    self.presets().clone()
+                    mine
                 }
             }
         };
