@@ -1458,6 +1458,17 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_form_says_who_sends_keys_unencrypted() {
+        let warning = |kind, address: &str| {
+            readable_by_others(&PrinterConfig { kind, address: address.into(), ..PrinterConfig::default() })
+        };
+        assert!(warning(HostKind::OctoPrint, "printer.invalid").is_some());
+        assert!(warning(HostKind::OctoPrint, "https://printer.invalid").is_none());
+        assert!(warning(HostKind::Flashforge, "printer.invalid").is_some());
+        assert!(warning(HostKind::BambuLan, "printer.invalid").is_none(), "always encrypted");
+    }
+
+    #[test]
     fn progress_is_that_of_this_print() {
         let of = |activity, percent, layer| PrinterStatus {
             link: Link::Online,

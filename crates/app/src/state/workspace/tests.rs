@@ -1070,3 +1070,72 @@ fn a_new_p1s_starts_with_its_usual_filaments() {
         assert_eq!(offered.iter().filter(|label| *label == usual).count(), 1, "{usual}: {offered:?}");
     }
 }
+
+/// That projects as such have none is tested where they are written.
+#[test]
+fn copies_of_unsaved_work_have_no_keys_of_printers() {
+    let data = tempfile::tempdir().unwrap();
+    let mut w = workspace();
+    w.keep_copies(data.path());
+    w.run(Command::AddCube);
+    w.set_setting(&Target::Printer, "printhost_apikey", Some("hunter2"), None);
+    let key = |w: &Workspace| {
+        w.presets().printer.get_or_default(rslicer_config::keys::PRINTHOST_APIKEY).to_string()
+    };
+    assert_eq!(key(&w), "hunter2");
+    w.keep_now();
+    settle(&mut w);
+    drop(w);
+    let mut folders = vec![data.path().to_owned()];
+    let mut files = 0;
+    while let Some(folder) = folders.pop() {
+        for entry in std::fs::read_dir(folder).unwrap() {
+            let path = entry.unwrap().path();
+            if path.is_dir() {
+                folders.push(path);
+            } else {
+                files += 1;
+                let bytes = std::fs::read(&path).unwrap();
+                assert!(!bytes.windows(7).any(|w| w == b"hunter2"), "{path:?}");
+            }
+        }
+    }
+    assert!(files > 0);
+    let mut w = workspace();
+    w.keep_copies(data.path());
+    w.recover(0);
+    settle(&mut w);
+    assert_eq!((w.document().objects.len(), key(&w).as_str()), (1, ""));
+}
+
+/// The project that OrcaSlicer itself brings along: a badge in several colours without settings.
+#[test]
+#[ignore = "needs .reference"]
+fn the_badge_of_the_reference_opens_arranged_and_can_be_sliced() {
+    let path = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../.reference/orca-v2.5.4/resources/handy_models/OrcaSliced.3mf"
+    );
+    let mut w = workspace();
+    w.open(std::path::Path::new(path), None);
+    settle(&mut w);
+    if w.matching.is_some() {
+        w.match_new();
+        settle(&mut w);
+    }
+    assert!(!w.document().objects.is_empty());
+    let problems = w.problems(w.plate()).cloned().collect::<Vec<_>>();
+    assert!(!w.is_blocked(w.plate()), "{problems:?}");
+    w.run(Command::Slice);
+    settle(&mut w);
+    let result = w.result(w.plate()).expect("it can be sliced");
+    println!(
+        "{} objects, {} filaments, {} layers, {} s, {:?}, notes {:?}",
+        w.document().objects.len(),
+        w.presets().filaments.len(),
+        result.sliced.toolpath.layers().len(),
+        result.sliced.seconds,
+        problems,
+        w.notes
+    );
+}

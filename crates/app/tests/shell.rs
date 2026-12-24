@@ -265,6 +265,11 @@ fn preferences_are_written_only_after_a_change() {
     harness.run_steps(2);
     eframe::App::on_exit(harness.state_mut());
     assert!(Prefs::load(&path).prefs.auto_slice);
+    #[cfg(unix)]
+    {
+        let mode = std::os::unix::fs::PermissionsExt::mode(&path.metadata().unwrap().permissions());
+        assert_eq!(mode & 0o777, 0o600, "nobody else may read them");
+    }
 }
 
 #[test]
