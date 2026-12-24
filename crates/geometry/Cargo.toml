@@ -10,7 +10,8 @@ license.workspace = true
 workspace = true
 
 [dependencies]
-rslicer-compat.workspace = true
-rslicer-clipper.workspace = true
-rslicer-voronoi.workspace = true
-rayon.workspace = true
+bytemuck.workspace = true
+earcut = "0.4"
+glam = { version = "0.33", features = ["bytemuck"] }
+rslicer-primitives = { path = "../primitives" }
+rustc-hash = "2"

@@ -1,1 +1,66 @@
-//! 2D/3D geometry primitives, polygon operations and spatial indices
+//! Points, polygons and the algorithms on them.
+//!
+//! # Types
+//!
+//! | Owned | Borrowed | Meaning |
+//! | --- | --- | --- |
+//! | [`Polyline`] | [`Path`] | open chain of points |
+//! | [`Polygon`] | [`Ring`] | closed chain; the last point connects to the first and is not repeated |
+//! | [`ExPolygon`] | [`ExPolygonRef`] | counter-clockwise contour with clockwise holes |
+//! | [`MultiPolygon`] | iterator of [`ExPolygonRef`] | many of the above in one flat buffer |
+//!
+//! Write algorithms against the borrowed forms: they accept owned values and slices of flat storage alike. Rings and paths
+//! dereference to `[Point]`, and [`PointsExt`] adds moving, rotating, scaling and bounds to any point slice.
+//!
+//! Units and exactness are described in `rslicer_primitives`, which this crate re-exports.
+
+mod aabb;
+mod arc;
+mod bvh;
+mod expolygon;
+mod hull;
+mod iso;
+mod kdtree;
+mod moments;
+mod mst;
+mod order;
+mod path;
+mod point_grid;
+mod points;
+mod ring;
+mod segment;
+mod segment_tree;
+mod simplify;
+mod smooth;
+mod spline;
+mod transform3;
+mod triangle_tree;
+mod triangulate;
+
+pub use aabb::Aabb;
+pub use arc::{Arc, ArcFit, Piece, fit_arcs};
+pub use expolygon::{ExPolygon, ExPolygonRef, MultiPolygon};
+pub use hull::{OrientedRect, convex_hull, min_area_rect};
+pub use iso::{Contours, iso_contours};
+pub use kdtree::KdTree;
+pub use moments::Moments;
+pub use mst::minimum_spanning_tree;
+pub use order::{PathEnds, Step, order_paths, order_points};
+pub use path::{Path, Polyline};
+pub use point_grid::PointGrid;
+pub use points::PointsExt;
+pub use ring::{Location, Polygon, Ring};
+pub use rslicer_primitives::*;
+pub use segment::Segment;
+pub use segment_tree::{Crossing, NearestSegment, SegmentTree};
+pub use simplify::{simplify_path, simplify_path_into};
+pub use smooth::fill_narrow_corners;
+pub use spline::CubicSpline;
+pub use transform3::{Decomposed, TransformExt, euler_angles, rotation_from_euler};
+pub use triangle_tree::{Mesh, NearestTriangle, RayHit, TriangleTree};
+pub use triangulate::triangulate;
+
+/// Distances below 0.1 µm count as zero. (Orca: `EPSILON`.)
+pub const EPSILON_MM: f64 = 1e-4;
+/// [`EPSILON_MM`] in units. (Orca: `SCALED_EPSILON`.)
+pub const EPSILON: Coord = 10;
