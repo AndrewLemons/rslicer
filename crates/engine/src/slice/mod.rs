@@ -18,8 +18,7 @@ use rslicer_config::{RegionConfig, Step};
 use rslicer_geometry::{AreaOps, MultiPolygon, Point, Rect, order_points};
 use rslicer_mesh::{MeshError, Monitor};
 use rslicer_print::{
-    IslandLayer, Job, LayerId, Layered, ObjectContext, Painted, RegionAreas, RegionContext, SliceError,
-    Warning,
+    IslandLayer, Job, LayerId, Layered, ObjectContext, Painted, RegionAreas, SliceError, Warning,
 };
 
 use crate::plate::{Plate, PrintObject};
@@ -46,12 +45,11 @@ fn failed(layer: Option<LayerId>, reason: impl ToString) -> SliceError {
 pub fn slice(job: &Job, plate: &Plate, object: &PrintObject) -> Result<Sliced, SliceError> {
     let _span = tracing::debug_span!("slice", object = &*object.object.name).entered();
     let phases = Phases { job, done: AtomicUsize::new(0) };
-    let configs = &object.regions.regions;
     let mut context = ObjectContext {
         id: object.id,
         print: plate.print.clone(),
         config: object.config.clone(),
-        regions: configs.iter().map(|config| RegionContext { config: config.clone() }).collect(),
+        regions: object.region_contexts(),
         tools: plate.tools.clone(),
         slicing: object.slicing,
         plan: object.plan.clone().into(),

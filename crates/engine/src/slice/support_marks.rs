@@ -1,6 +1,6 @@
 //! Where the user wants support, and where not.
 
-use rslicer_geometry::{AreaOps, MultiPolygon, Point, mm_to_units};
+use rslicer_geometry::{AreaOps, MultiPolygon, Point, Vector, mm_to_units};
 use rslicer_mesh::{SliceParams, slice, slice_slabs};
 use rslicer_print::{Job, ObjectContext, SliceError};
 
@@ -13,8 +13,8 @@ use crate::snapshot::{BLOCKED, ENFORCED, PartKind};
 pub struct SupportMarks {
     pub enforcers: Vec<MultiPolygon>,
     pub blockers: Vec<MultiPolygon>,
-    /// Middles of vertical triangles painted as enforcers. They have no area on any layer.
-    pub enforced_points: Vec<Vec<Point>>,
+    /// Middles of vertical triangles painted as enforcers, which have no area on any layer, and where they face.
+    pub enforced_points: Vec<Vec<(Point, Vector)>>,
 }
 
 /// Finds the marks for the layers of a sliced object.
@@ -73,7 +73,11 @@ pub fn support_marks(
                         let layer = zs.partition_point(|z| f64::from(*z) < middle.z);
                         if (1..zs.len()).contains(&layer) {
                             marks.enforced_points.resize(zs.len(), Vec::new());
-                            marks.enforced_points[layer].push(Point::from_mm(middle.truncate()));
+                            let normal = (corners[1] - corners[0]).cross(corners[2] - corners[0]).normalize();
+                            marks.enforced_points[layer].push((
+                                Point::from_mm(middle.truncate()),
+                                Vector::from_mm(normal.truncate()),
+                            ));
                         }
                     }
                 }

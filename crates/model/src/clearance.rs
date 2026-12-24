@@ -8,11 +8,11 @@ use crate::{Document, InstanceId, PlateId};
 
 /// A problem between copies on a plate.
 #[derive(Clone, Copy, Debug, PartialEq)]
-pub enum Clash {
+pub enum Clash<Id = InstanceId> {
     /// The second is so close to the first that the toolhead hits one while it prints the other.
-    TooClose(InstanceId, InstanceId),
+    TooClose(Id, Id),
     /// Taller than the toolhead can pass when it prints the next ones; the limit is in mm.
-    TooTall(InstanceId, f64),
+    TooTall(Id, f64),
 }
 
 /// Pairs of copies on a plate that overlap as seen from above. Holes and overhangs are taken into account, but not whether
@@ -81,18 +81,22 @@ impl SequentialClearance {
 pub fn sequence_clashes(document: &Document, plate: PlateId, clearance: &SequentialClearance) -> Vec<Clash> {
     let copies = document.on_plate(plate).filter(|(_, i)| i.printable).map(|(object, instance)| {
         let (hull, bounds) = hull_from_above(object, &instance.transform);
-        Copy { id: instance.id, hull, height: bounds.max.z }
+        CopyOutline { id: instance.id, hull, height: bounds.max.z }
     });
     clashes(&copies.filter(|c| !c.hull.is_empty()).collect::<Vec<_>>(), clearance)
 }
 
-struct Copy {
-    id: InstanceId,
-    hull: Polygon,
-    height: f64,
+/// What a copy takes up on the plate, for [`clashes`].
+#[derive(Clone, Debug)]
+pub struct CopyOutline<Id = InstanceId> {
+    pub id: Id,
+    /// Convex, from above.
+    pub hull: Polygon,
+    pub height: f64,
 }
 
-fn clashes(copies: &[Copy], clearance: &SequentialClearance) -> Vec<Clash> {
+/// [`sequence_clashes`] for outlines from elsewhere, in the order in which they are printed.
+pub fn clashes<Id: Copy>(copies: &[CopyOutline<Id>], clearance: &SequentialClearance) -> Vec<Clash<Id>> {
     let units = |mm: f64| mm * rslicer_geometry::UNITS_PER_MM;
     let is_short = copies.iter().all(|c| c.height < clearance.nozzle);
     let reach = if is_short {
@@ -101,7 +105,7 @@ fn clashes(copies: &[Copy], clearance: &SequentialClearance) -> Vec<Clash> {
         clearance.radius + clearance.skirt
     };
     let grown =
-        |c: &Copy| c.hull.offset_with(units(reach - TOLERANCE), Join::Round { tolerance: units(0.1) });
+        |c: &CopyOutline<Id>| c.hull.offset_with(units(reach - TOLERANCE), Join::Round { tolerance: units(0.1) });
     let zones: Vec<MultiPolygon> = copies.iter().map(grown).collect();
     let bounds: Vec<Rect> = zones.iter().map(MultiPolygon::bounds).collect();
     let mut out = Vec::new();
@@ -141,13 +145,13 @@ mod tests {
     // Orca: test_sequential_clearance.cpp
 
     /// 5 mm along X and 10 mm along Y.
-    fn copy(id: u32, x: f64, y: f64, height: f64) -> Copy {
+    fn copy(id: u32, x: f64, y: f64, height: f64) -> CopyOutline {
         let corner = |dx, dy| Point::from_mm(DVec2::new(x + dx, y + dy));
         let hull = [corner(0.0, 0.0), corner(5.0, 0.0), corner(5.0, 10.0), corner(0.0, 10.0)];
-        Copy { id: InstanceId(id), hull: hull.into_iter().collect(), height }
+        CopyOutline { id: InstanceId(id), hull: hull.into_iter().collect(), height }
     }
 
-    fn too_tall(copies: &[Copy]) -> Vec<(u32, f64)> {
+    fn too_tall(copies: &[CopyOutline]) -> Vec<(u32, f64)> {
         let clearance = SequentialClearance {
             radius: 0.1,
             rod: 10.0,

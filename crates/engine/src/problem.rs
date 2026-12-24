@@ -46,4 +46,97 @@ pub enum Reason {
     NothingToPrint,
     #[error("The layer heights cannot be used: {0}.")]
     Heights(HeightError),
+    #[error("The setting cannot be used: {0}.")]
+    Setting(rslicer_config::validate::Reason),
+
+    #[error("The object is not entirely on the bed.")]
+    OutsideBed,
+    #[error("The object is in an area that has to stay free.")]
+    InExcludedArea,
+    #[error("The object is too close to another one, so they may collide.")]
+    TooClose,
+    #[error("The object is higher than {limit} mm, so the printer hits it while printing the next one.")]
+    TooTall { limit: f64 },
+    #[error("The object is higher than the printer can print.")]
+    TooHigh,
+    #[error(
+        "The object is higher than the printer can print, because it is made larger to make up for shrinkage."
+    )]
+    GrownTooHigh,
+
+    #[error("The flow ratio of filament {filament} has to be greater than 0.")]
+    NoFlow { filament: usize },
+    #[error("The lowest recommended temperature of a filament is above the highest.")]
+    TemperatureRange,
+    #[error("The filaments need nozzle temperatures that are too far apart for a single nozzle.")]
+    TemperaturesApart,
+    #[error("Filament {filament} is not meant for this type of bed.")]
+    BedType { filament: usize },
+    #[error("Adaptive pressure advance is on, but there are no measurements for it.")]
+    NoPressureModel,
+    #[error("The gradient of a mixed filament needs mixed color sublayers.")]
+    GradientNeedsSublayers,
+
+    #[error("Belt printers are not supported.")]
+    BeltPrinter,
+    #[error("Printing copies with several toolheads at once is not supported.")]
+    ParallelMode,
+
+    #[error("{0} does not work when objects are printed one after the other.")]
+    NotByObject(&'static str),
+    #[error("Clumping detection needs a prime tower.")]
+    ClumpingNeedsTower,
+    #[error("Several objects in vase mode have to be printed one after the other.")]
+    SpiralNeedsByObject,
+    #[error("Vase mode works with a single filament for each object.")]
+    SpiralWithFilaments,
+    #[error("Precise walls need inner walls to be printed first.")]
+    PreciseWallNeedsInnerFirst,
+
+    #[error("\"G92 E0\" does not work with absolute extruder positions.")]
+    ResetNeedsRelative,
+    #[error("\"G92 E0\" has to be written in capitals.")]
+    ResetInLowercase,
+    #[error("Relative extruder positions need \"G92 E0\" on each layer, or they get less precise.")]
+    NoReset,
+
+    #[error("The layer is higher than the nozzle is wide.")]
+    LayerOverNozzle,
+    #[error("The lines are not wider than the layer is high.")]
+    ThinLines,
+    #[error("Bridge lines cannot be wider than the nozzle.")]
+    WideBridges,
+
+    #[error("Support is enforced in places, but support is off.")]
+    EnforcersWithoutSupport,
+    #[error("This kind of support does not have the pattern. Rectilinear is used instead.")]
+    SupportPattern,
+    #[error("Organic supports only have two walls if they are hollow.")]
+    OrganicWalls,
+    #[error("Organic supports need layers of the same height.")]
+    OrganicHeights,
+    #[error("The tips of organic supports have to be as wide as a line of support.")]
+    ThinTips,
+    #[error("Organic branches have to be as wide as two lines of support, and as their tips.")]
+    ThinBranches,
+
+    #[error("Precise height and a prime tower do not work well together.")]
+    PreciseHeightWithTower,
+    #[error("The filament of the prime tower cannot be a mixed one.")]
+    MixedTowerFilament,
+    #[error("A prime tower needs relative extruder positions.")]
+    TowerNeedsRelative,
+    #[error("Ooze prevention does not work with a prime tower if all filaments share a nozzle.")]
+    OozePreventionWithTower,
+    #[error("Prime towers may not work well with nozzles or filaments of different diameters.")]
+    TowerWithSizes,
+    #[error("With a prime tower, all objects need the same number of raft layers.")]
+    TowerNeedsRafts,
+    #[error("With a prime tower, all objects need the same layer heights.")]
+    TowerNeedsLayers,
+
+    #[error("A jerk of 1 mm/s may leave marks on curved surfaces.")]
+    LowJerk,
+    #[error("The printer allows no more than {limit}, which is used instead.")]
+    OverLimit { limit: f64 },
 }

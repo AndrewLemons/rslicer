@@ -13,7 +13,7 @@ use rslicer_engine::{Object, Part, PartKind, Plate, Range, Snapshot, slice};
 use rslicer_geometry::glam::{DAffine3, Vec3};
 use rslicer_geometry::{Area, AreaOps, MultiPolygon, Point, Polygon, UNITS_PER_MM};
 use rslicer_mesh::Mesh;
-use rslicer_print::Job;
+use rslicer_print::{Job, Knot};
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -118,11 +118,12 @@ fn difference(a: &(impl Area + ?Sized), b: &MultiPolygon) -> f64 {
 
 /// Reads an OBJ file with a few additions: `o <kind>` starts a part, `c <key> <value>` overrides a setting of it,
 /// `p <color|supports|fuzzy> <code>` paints the triangle before it as 3MF files do, and `r <from> <to> <key>=<value>...`
-/// is a height range.
+/// is a height range. `h <z> <height>...` are edited layer heights.
 fn read_model(text: &str) -> Object {
     let mut vertices = Vec::new();
     let mut parts: Vec<(Part, Vec<[u32; 3]>)> = Vec::new();
     let mut ranges = Vec::new();
+    let mut heights: Vec<Knot> = Vec::new();
     for line in text.lines() {
         let words: Vec<&str> = line.split_whitespace().collect();
         let Some((kind, words)) = words.split_first() else { continue };
@@ -147,6 +148,10 @@ fn read_model(text: &str) -> Object {
                     set(&mut config, key, value);
                 }
                 ranges.push(Range { from, to, config });
+            }
+            "h" => {
+                let numbers: Vec<f64> = words.iter().map(|w| w.parse().unwrap()).collect();
+                heights = numbers.chunks(2).map(|k| Knot { z: k[0], height: k[1] }).collect();
             }
             "v" => {
                 let v: Vec<f32> = words.iter().map(|w| w.parse().unwrap()).collect();
@@ -182,6 +187,7 @@ fn read_model(text: &str) -> Object {
     Object {
         parts: parts.into(),
         ranges: ranges.into(),
+        heights: heights.into(),
         instances: vec![DAffine3::IDENTITY],
         ..Object::default()
     }

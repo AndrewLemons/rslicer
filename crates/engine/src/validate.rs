@@ -1,0 +1,686 @@
+//! Finds what is wrong with settings and arrangement before anything is sliced.
+//!
+//! Collisions with the prime tower are found where the tower is planned, since its size is not known here.
+// Orca: Print.cpp::Print::validate. There, checking stops at the first error.
+
+use rayon::prelude::*;
+use rslicer_config::enums::{
+    BedType, GcodeFlavor, PrintSequence, SupportPattern, SupportStyle, SupportType, TimelapseMode,
+    WallSequence,
+};
+use rslicer_config::mixed::MixedFilaments;
+use rslicer_config::{
+    DynamicConfig, FloatOrPercent, Key, Lookup, OptionId, Settings, keys, queries, validate as config,
+};
+use rslicer_geometry::glam::{DVec2, DVec3};
+use rslicer_geometry::{Aabb, AreaOps, EPSILON_MM, Point, PointsExt, Polygon, convex_hull};
+use rslicer_model::{BuildVolume, Clash, CopyOutline, SequentialClearance, clashes};
+use rslicer_print::{FilamentId, Flow, FlowRole, region_filaments};
+
+use crate::plate::{Plate, PrintObject, has_brim, has_support};
+use crate::problem::{Problem, Reason};
+use crate::snapshot::{ENFORCED, PartKind, Snapshot};
+
+/// Settles a plate and checks it, which takes milliseconds. It can be sliced unless one of the problems is an error.
+pub fn check(snapshot: &Snapshot) -> Result<(Plate, Vec<Problem>), Vec<Problem>> {
+    let plate = Plate::new(snapshot)?;
+    let problems = validate(snapshot, &plate);
+    Ok((plate, problems))
+}
+
+fn validate(snapshot: &Snapshot, plate: &Plate) -> Vec<Problem> {
+    let mut check = Check { snapshot, plate, config: &plate.config, problems: Vec::new() };
+    check.settings();
+    check.filaments();
+    check.printer();
+    check.sequence();
+    check.placement();
+    for object in &plate.objects {
+        check.object(object);
+    }
+    check.tower();
+    check.limits();
+    // Copies turned differently are objects of their own but share most problems.
+    let mut problems: Vec<Problem> = Vec::with_capacity(check.problems.len());
+    for problem in check.problems {
+        if !problems.contains(&problem) {
+            problems.push(problem);
+        }
+    }
+    problems.sort_by_key(|p| !p.is_error());
+    problems
+}
+
+struct Check<'a> {
+    snapshot: &'a Snapshot,
+    plate: &'a Plate,
+    config: &'a DynamicConfig,
+    problems: Vec<Problem>,
+}
+
+impl Check<'_> {
+    fn error(&mut self, setting: impl Into<OptionId>, reason: Reason) {
+        self.problems.push(Problem::error(reason).with_setting(setting));
+    }
+
+    fn warn(&mut self, setting: impl Into<OptionId>, reason: Reason) {
+        self.problems.push(Problem::warning(reason).with_setting(setting));
+    }
+
+    fn is(&self, key: Key<bool>) -> bool {
+        self.config.get_or_default(key)
+    }
+
+    fn copies(&self) -> usize {
+        self.plate.objects.iter().map(|o| o.copies.len()).sum()
+    }
+
+    fn by_object(&self) -> bool {
+        self.config.get_or_default(keys::PRINT_SEQUENCE) == PrintSequence::ByObject && self.copies() > 1
+    }
+
+    fn has_tower(&self) -> bool {
+        self.is(keys::ENABLE_PRIME_TOWER) && self.plate.filaments.len() > 1
+    }
+
+    fn settings(&mut self) {
+        for invalid in config::validate(self.config, true) {
+            self.error(invalid.id, Reason::Setting(invalid.reason));
+        }
+        let mixed = MixedFilaments::of(self.config);
+        if !self.is(keys::ENABLE_MIXED_COLOR_SUBLAYER)
+            && self.plate.filaments.iter().any(|f| mixed.gradient(f.index()).is_some())
+        {
+            self.warn(keys::ENABLE_MIXED_COLOR_SUBLAYER, Reason::GradientNeedsSublayers);
+        }
+        if self.is(keys::PRECISE_OUTER_WALL)
+            && self.config.get_or_default(keys::WALL_SEQUENCE) != WallSequence::InnerOuter
+        {
+            self.warn(keys::PRECISE_OUTER_WALL, Reason::PreciseWallNeedsInnerFirst);
+        }
+        self.extruder_reset();
+    }
+
+    /// Rounding of long absolute positions is avoided by going back to zero on each layer.
+    fn extruder_reset(&mut self) {
+        let before = Resets::find(&self.config.get_or_default(keys::BEFORE_LAYER_CHANGE_GCODE));
+        let layer = Resets::find(&self.config.get_or_default(keys::LAYER_CHANGE_GCODE));
+        let is_relative = self.is(keys::USE_RELATIVE_E_DISTANCES);
+        for (key, resets) in [(keys::BEFORE_LAYER_CHANGE_GCODE, &before), (keys::LAYER_CHANGE_GCODE, &layer)]
+        {
+            if !is_relative && resets.any {
+                self.error(key, Reason::ResetNeedsRelative);
+            } else if resets.any && !resets.exact {
+                self.error(key, Reason::ResetInLowercase);
+            }
+        }
+        let flavor = self.config.get_or_default(keys::GCODE_FLAVOR);
+        let needs_reset = is_relative
+            && matches!(flavor, GcodeFlavor::MarlinLegacy | GcodeFlavor::Marlin2)
+            && !self.snapshot.maps_filaments;
+        if needs_reset && !before.any && !layer.any {
+            self.error(keys::BEFORE_LAYER_CHANGE_GCODE, Reason::NoReset);
+        }
+    }
+
+    fn filaments(&mut self) {
+        let list = |key| self.config.get_or_default(key);
+        let ratios = list(keys::FILAMENT_FLOW_RATIO);
+        let used: Vec<usize> = self.plate.filaments.iter().map(|f| f.index()).collect();
+        if let Some(filament) = used.iter().find(|f| ratios.get(**f).is_some_and(|r| r.is_nan() || *r <= 0.0))
+        {
+            self.error(keys::FILAMENT_FLOW_RATIO, Reason::NoFlow { filament: filament + 1 });
+        }
+        if self.plate.tools.nozzles().len() < 2 && used.len() > 1 {
+            self.temperatures(&used);
+        }
+        self.bed(&used);
+        self.pressure_advance(&used);
+    }
+
+    // Orca: Print.cpp::Print::check_multi_filament_valid
+    fn temperatures(&mut self, used: &[usize]) {
+        let config = self.config;
+        let at = |key: Key<rslicer_config::List<i32>>, filament| config.get_or_default(key).at(filament);
+        let together: Vec<Vec<usize>> =
+            if config.get_or_default(keys::PRINT_SEQUENCE) == PrintSequence::ByObject {
+                self.plate.objects.iter().map(|o| o.filaments.iter().map(|f| f.index()).collect()).collect()
+            } else {
+                vec![used.to_vec()]
+            };
+        for filaments in together.iter().filter(|f| f.len() > 1) {
+            // Unknown ranges fit everything.
+            let ranges: Vec<_> = filaments
+                .iter()
+                .map(|f| {
+                    let low = at(keys::NOZZLE_TEMPERATURE_RANGE_LOW, *f);
+                    let high = at(keys::NOZZLE_TEMPERATURE_RANGE_HIGH, *f);
+                    (at(keys::NOZZLE_TEMPERATURE, *f), low, if high == 0 { i32::MAX } else { high })
+                })
+                .collect();
+            if ranges.iter().any(|(_, low, high)| low >= high) {
+                return self.error(keys::NOZZLE_TEMPERATURE_RANGE_LOW, Reason::TemperatureRange);
+            }
+            let fits =
+                |(t, _, _): &(i32, i32, i32), (_, low, high): &(i32, i32, i32)| (low..=high).contains(&t);
+            if ranges.iter().any(|a| ranges.iter().any(|b| !fits(a, b))) {
+                return self.error(keys::NOZZLE_TEMPERATURE, Reason::TemperaturesApart);
+            }
+        }
+    }
+
+    fn bed(&mut self, used: &[usize]) {
+        let is_bambu = self.snapshot.maps_filaments;
+        if !is_bambu && !self.is(keys::SUPPORT_MULTI_BED_TYPES) {
+            return;
+        }
+        let key = match self.config.get_or_default(keys::CURR_BED_TYPE) {
+            BedType::Default => return,
+            BedType::Cool => keys::COOL_PLATE_TEMP,
+            BedType::Engineering => keys::ENG_PLATE_TEMP,
+            BedType::HighTemp => keys::HOT_PLATE_TEMP,
+            BedType::TexturedPei => keys::TEXTURED_PLATE_TEMP,
+            BedType::TexturedCool => keys::TEXTURED_COOL_PLATE_TEMP,
+            BedType::Supertack => keys::SUPERTACK_PLATE_TEMP,
+        };
+        let temperatures = self.config.get_or_default(key);
+        for filament in used.iter().filter(|f| temperatures.at(**f) == 0) {
+            let reason = Reason::BedType { filament: filament + 1 };
+            // Others may well mean to leave the bed cold.
+            if is_bambu { self.error(key, reason) } else { self.warn(key, reason) }
+        }
+    }
+
+    fn pressure_advance(&mut self, used: &[usize]) {
+        let models = self.config.get_or_default(keys::ADAPTIVE_PRESSURE_ADVANCE_MODEL);
+        let enabled = [keys::ENABLE_PRESSURE_ADVANCE, keys::ADAPTIVE_PRESSURE_ADVANCE]
+            .map(|k| self.config.get_or_default(k));
+        let mut on = used.iter().filter(|f| enabled.iter().all(|e| e.at(**f)));
+        if on.any(|f| models.at(*f).trim().is_empty()) {
+            self.warn(keys::ADAPTIVE_PRESSURE_ADVANCE_MODEL, Reason::NoPressureModel);
+        }
+    }
+
+    /// Kinds of printers that rslicer cannot drive.
+    fn printer(&mut self) {
+        if self.is(keys::BELT_PRINTER) {
+            self.error(keys::BELT_PRINTER, Reason::BeltPrinter);
+        }
+        let mode = self.config.get_or_default(keys::IMEX_PARALLEL_MODE);
+        if self.is(keys::IS_IMEX) && !mode.is_empty() && !mode.eq_ignore_ascii_case("primary") {
+            self.error(keys::IMEX_PARALLEL_MODE, Reason::ParallelMode);
+        }
+    }
+
+    fn sequence(&mut self) {
+        let by_object = self.by_object();
+        if by_object {
+            if self.config.get_or_default(keys::TIMELAPSE_TYPE) == TimelapseMode::Smooth {
+                self.error(keys::TIMELAPSE_TYPE, Reason::NotByObject("Smooth timelapse"));
+            }
+            if self.is(keys::ENABLE_WRAPPING_DETECTION) {
+                self.error(keys::ENABLE_WRAPPING_DETECTION, Reason::NotByObject("Clumping detection"));
+            }
+        } else if self.is(keys::ENABLE_WRAPPING_DETECTION) && !self.is(keys::ENABLE_PRIME_TOWER) {
+            self.warn(keys::ENABLE_PRIME_TOWER, Reason::ClumpingNeedsTower);
+        }
+        if self.is(keys::SPIRAL_MODE) {
+            if self.copies() > 1 && !by_object {
+                self.error(keys::PRINT_SEQUENCE, Reason::SpiralNeedsByObject);
+            }
+            let mixed = MixedFilaments::of(self.config);
+            for object in &self.plate.objects {
+                if object.filaments.len() > 1 || object.filaments.iter().any(|f| mixed.is_mixed(f.index())) {
+                    self.problems.push(
+                        Problem::error(Reason::SpiralWithFilaments)
+                            .of_object(object.source)
+                            .with_setting(keys::SPIRAL_MODE),
+                    );
+                }
+            }
+        }
+    }
+
+    /// Whether everything is on the bed and out of each other's way.
+    // Orca: Print.cpp::Print::sequential_print_clearance_valid, layered_print_cleareance_valid
+    fn placement(&mut self) {
+        let volume = BuildVolume::of(self.config);
+        let polygon = |points: &[DVec2]| -> Polygon { points.iter().map(|p| Point::from_mm(*p)).collect() };
+        let bed = polygon(&volume.outline.points()).offset(10.0);
+        let mut outlines: Vec<CopyOutline<usize>> = Vec::new();
+        for object in &self.plate.objects {
+            let (hull, bounds) = hull_from_above(object);
+            for copy in &object.copies {
+                let mut hull = hull.clone();
+                hull.translate(copy.to_vector());
+                if !hull.difference(&bed).is_empty() {
+                    self.problems.push(Problem::error(Reason::OutsideBed).of_object(object.source));
+                }
+                let is_blocked = |v: &rslicer_config::exclusions::ExcludedVolume| {
+                    bounds.min.z < v.z_max && bounds.max.z > v.z_min && polygon(&v.outline).overlaps(&hull)
+                };
+                if volume.excluded.iter().any(is_blocked) {
+                    self.problems.push(Problem::error(Reason::InExcludedArea).of_object(object.source));
+                }
+                outlines.push(CopyOutline { id: object.source, hull, height: bounds.max.z });
+            }
+        }
+        if self.by_object() {
+            // The list of objects gives the order.
+            outlines.sort_by_key(|o| o.id);
+            let clearance = SequentialClearance::of(self.config, queries::skirt_reach(self.config));
+            for clash in clashes(&outlines, &clearance) {
+                let (object, reason) = match clash {
+                    Clash::TooClose(_, object) => (object, Reason::TooClose),
+                    Clash::TooTall(object, limit) => (object, Reason::TooTall { limit }),
+                };
+                self.problems.push(Problem::error(reason).of_object(object));
+            }
+        } else {
+            for (i, b) in outlines.iter().enumerate() {
+                if outlines[..i]
+                    .iter()
+                    .any(|a| a.hull.bounds().intersects(b.hull.bounds()) && a.hull.overlaps(&b.hull))
+                {
+                    self.problems.push(Problem::warning(Reason::TooClose).of_object(b.id));
+                }
+            }
+        }
+    }
+
+    fn object(&mut self, object: &PrintObject) {
+        let config = object.config.to_dynamic();
+        let mut found: Vec<Problem> = Vec::new();
+        let error = |key: OptionId, reason| Problem::error(reason).with_setting(key);
+        let diameters: Vec<f64> =
+            self.plate.filaments.iter().map(|f| self.plate.tools.nozzle(*f).diameter).collect();
+        let smallest = diameters.iter().copied().fold(f64::INFINITY, f64::min);
+
+        // The height of the build volume.
+        let limit = self.config.get_or_default(keys::PRINTABLE_HEIGHT) + EPSILON_MM;
+        if let Some(top) = object.plan.layers().last()
+            && limit > EPSILON_MM
+            && top.print_z > limit
+        {
+            let fits = object.slicing.object_bottom() + object.slicing.object_height <= limit
+                && object.slicing.z_scale > 1.0;
+            found.push(Problem::error(if fits { Reason::GrownTooHigh } else { Reason::TooHigh }));
+        }
+
+        let supported = has_support(&object.config);
+        if supported {
+            self.supports(object, &config, &mut found);
+        } else if object.object.parts.iter().any(|p| {
+            p.kind == PartKind::SupportEnforcer
+                || p.kind == PartKind::Solid && p.supports.states().any(|s| s == ENFORCED)
+        }) {
+            found.push(Problem::warning(Reason::EnforcersWithoutSupport).with_setting(keys::ENABLE_SUPPORT));
+        }
+
+        // Layer heights.
+        let raft = config.get_or_default(keys::RAFT_LAYERS);
+        let first_nozzle = if raft > 0 {
+            let filament = if raft == 1 { keys::SUPPORT_INTERFACE_FILAMENT } else { keys::SUPPORT_FILAMENT };
+            FilamentId::from_config(config.get_or_default(filament))
+                .map_or(smallest, |f| self.plate.tools.nozzle(f).diameter)
+        } else {
+            smallest
+        };
+        if self.config.get_or_default(keys::INITIAL_LAYER_PRINT_HEIGHT) > first_nozzle {
+            found.push(error(keys::INITIAL_LAYER_PRINT_HEIGHT.into(), Reason::LayerOverNozzle));
+        }
+        let height = config.get_or_default(keys::LAYER_HEIGHT);
+        if height > smallest {
+            found.push(error(keys::LAYER_HEIGHT.into(), Reason::LayerOverNozzle));
+        }
+
+        // Line widths.
+        let is_thin = |width: Option<FloatOrPercent>, nozzle: f64| {
+            let width = width.map_or(0.0, |w| w.over(nozzle));
+            width != 0.0 && width <= height
+        };
+        let widths = [keys::LINE_WIDTH].into_iter().chain(supported.then_some(keys::SUPPORT_LINE_WIDTH));
+        for key in widths.filter(|key| is_thin(config.get(*key), smallest)) {
+            found.push(error(key.into(), Reason::ThinLines));
+        }
+        let thin_bridges =
+            config.get_or_default(keys::THICK_BRIDGES) && config.get_or_default(keys::THICK_INTERNAL_BRIDGES);
+        for region in object.region_configs() {
+            let region_config = region.to_dynamic();
+            let walls = [
+                keys::INNER_WALL_LINE_WIDTH,
+                keys::OUTER_WALL_LINE_WIDTH,
+                keys::SPARSE_INFILL_LINE_WIDTH,
+                keys::INTERNAL_SOLID_INFILL_LINE_WIDTH,
+                keys::TOP_SURFACE_LINE_WIDTH,
+            ];
+            for key in walls.into_iter().filter(|key| is_thin(region_config.get(*key), smallest)) {
+                found.push(error(key.into(), Reason::ThinLines));
+            }
+            let width = region_config.get_or_default(keys::BRIDGE_LINE_WIDTH);
+            let mut filaments = Vec::new();
+            region_filaments(region, &self.plate.tools, has_brim(&object.config), &mut filaments);
+            for filament in filaments {
+                let nozzle = self.plate.tools.nozzle(filament).diameter;
+                let width = width.over(nozzle);
+                if width > nozzle {
+                    found.push(error(keys::BRIDGE_LINE_WIDTH.into(), Reason::WideBridges));
+                } else if width > 0.0 && !thin_bridges && width < height {
+                    found.push(error(keys::BRIDGE_LINE_WIDTH.into(), Reason::ThinLines));
+                }
+            }
+        }
+        self.problems.extend(found.into_iter().map(|p| p.of_object(object.source)));
+    }
+
+    fn supports(&self, object: &PrintObject, config: &DynamicConfig, found: &mut Vec<Problem>) {
+        let pattern = config.get_or_default(keys::SUPPORT_BASE_PATTERN);
+        let warn = |reason| Problem::warning(reason).with_setting(keys::SUPPORT_BASE_PATTERN);
+        let is_tree = matches!(
+            config.get_or_default(keys::SUPPORT_TYPE),
+            SupportType::TreeAuto | SupportType::TreeManual
+        );
+        if !is_tree {
+            if matches!(pattern, SupportPattern::Lightning | SupportPattern::Hollow) {
+                found.push(warn(Reason::SupportPattern));
+            }
+            return;
+        }
+        let style = config.get_or_default(keys::SUPPORT_STYLE);
+        if !matches!(style, SupportStyle::Organic | SupportStyle::Default) {
+            return;
+        }
+        if config.get_or_default(keys::TREE_SUPPORT_WALL_COUNT) > 1
+            && !matches!(pattern, SupportPattern::Hollow | SupportPattern::Default)
+        {
+            found.push(warn(Reason::OrganicWalls));
+        }
+        if pattern == SupportPattern::Lightning {
+            found.push(warn(Reason::SupportPattern));
+        }
+        if !object.object.heights.is_empty() {
+            let has_steps = object
+                .plan
+                .layers()
+                .windows(2)
+                .skip(1)
+                .any(|w| (w[0].height - w[1].height).abs() > EPSILON_MM);
+            if has_steps {
+                found.push(Problem::error(Reason::OrganicHeights).with_setting(keys::SUPPORT_STYLE));
+            }
+        }
+        let support = &object.config.support;
+        let width = |filament| -> f64 {
+            let nozzle = self.plate.tools.nozzle(self.plate.tools.filament(filament)).diameter;
+            let width = FlowRole::Support.resolve_width(
+                support.support_line_width,
+                object.config.slicing.line_width,
+                nozzle,
+            );
+            Flow::new(width, object.config.slicing.layer_height, nozzle).map_or(width, |f| f.width())
+        };
+        let width =
+            width(support.support_filament).min(width(support.support_interface_filament)) - EPSILON_MM;
+        let tip = config.get_or_default(keys::TREE_SUPPORT_TIP_DIAMETER);
+        let branch = config.get_or_default(keys::TREE_SUPPORT_BRANCH_DIAMETER_ORGANIC);
+        if tip < width {
+            found.push(Problem::error(Reason::ThinTips).with_setting(keys::TREE_SUPPORT_TIP_DIAMETER));
+        }
+        if branch < 2.0 * width || branch < tip {
+            found.push(
+                Problem::error(Reason::ThinBranches).with_setting(keys::TREE_SUPPORT_BRANCH_DIAMETER_ORGANIC),
+            );
+        }
+    }
+
+    fn tower(&mut self) {
+        if self.is(keys::ENABLE_PRIME_TOWER)
+            && self.plate.objects.iter().any(|o| o.config.slicing.precise_z_height)
+        {
+            self.warn(keys::PRECISE_Z_HEIGHT, Reason::PreciseHeightWithTower);
+        }
+        if !self.has_tower() {
+            return;
+        }
+        let filament = self.config.get_or_default(keys::WIPE_TOWER_FILAMENT);
+        if filament > 0 && MixedFilaments::of(self.config).is_mixed(filament as usize - 1) {
+            self.error(keys::WIPE_TOWER_FILAMENT, Reason::MixedTowerFilament);
+        }
+        if !self.is(keys::USE_RELATIVE_E_DISTANCES) {
+            self.error(keys::USE_RELATIVE_E_DISTANCES, Reason::TowerNeedsRelative);
+        }
+        if self.is(keys::OOZE_PREVENTION) && self.is(keys::SINGLE_EXTRUDER_MULTI_MATERIAL) {
+            self.error(keys::OOZE_PREVENTION, Reason::OozePreventionWithTower);
+        }
+        let diameters = self.config.get_or_default(keys::FILAMENT_DIAMETER);
+        let size = |f: &FilamentId| (self.plate.tools.nozzle(*f).diameter, diameters.at(f.index()));
+        let first = size(&self.plate.filaments[0]);
+        let differs = |(nozzle, filament): (f64, f64)| {
+            (nozzle - first.0).abs() > EPSILON_MM || ((filament - first.1) / first.1).abs() > 0.1
+        };
+        if self.plate.filaments.iter().map(size).any(differs) {
+            self.warn(keys::ENABLE_PRIME_TOWER, Reason::TowerWithSizes);
+        }
+        // Objects of one filament need the tower only if their support has another one, which slicing finds out.
+        let colors: std::collections::BTreeSet<_> =
+            self.plate.objects.iter().flat_map(|o| &o.filaments).collect();
+        if colors.len() > 1 {
+            self.shared_layers();
+        }
+    }
+
+    /// The tower grows with the objects, so all of them need the same layers up to the height of the lower one.
+    // Orca: Print.cpp::Print::validate_wipe_tower_layering
+    fn shared_layers(&mut self) {
+        let Some(tallest) = self.plate.objects.iter().max_by_key(|o| o.plan.len()) else { return };
+        let reference = tallest.plan.layers();
+        for object in &self.plate.objects {
+            let raft = object.slicing.raft_layers() != tallest.slicing.raft_layers();
+            // The last layers may differ if they are fitted to the object's height.
+            let own = object.plan.layers();
+            let own = &own[..if object.config.slicing.precise_z_height {
+                own.len().saturating_sub(5)
+            } else {
+                own.len()
+            }];
+            let apart = own.iter().zip(reference).any(|(a, b)| (a.print_z - b.print_z).abs() > EPSILON_MM);
+            if raft || apart {
+                let setting = if raft { keys::RAFT_LAYERS.id } else { keys::LAYER_HEIGHT.id };
+                let reason = if raft { Reason::TowerNeedsRafts } else { Reason::TowerNeedsLayers };
+                self.problems.push(Problem::error(reason).of_object(object.source).with_setting(setting));
+            }
+        }
+    }
+
+    /// Settings beyond what the printer can do. They are capped.
+    fn limits(&mut self) {
+        let config = self.config;
+        let first = |key: Key<rslicer_config::List<f64>>| config.get_or_default(key).at(0);
+        let flavor = config.get_or_default(keys::GCODE_FLAVOR);
+        let is_marlin = flavor == GcodeFlavor::Marlin2;
+        let deviation = first(keys::MACHINE_MAX_JUNCTION_DEVIATION);
+        if !(is_marlin && deviation > 0.0) {
+            let slowest = [keys::OUTER_WALL_JERK, keys::INNER_WALL_JERK, keys::DEFAULT_JERK];
+            let limit = first(keys::MACHINE_MAX_JERK_X).min(first(keys::MACHINE_MAX_JERK_Y));
+            let all = [
+                keys::DEFAULT_JERK,
+                keys::OUTER_WALL_JERK,
+                keys::INNER_WALL_JERK,
+                keys::INFILL_JERK,
+                keys::TOP_SURFACE_JERK,
+                keys::INITIAL_LAYER_JERK,
+                keys::TRAVEL_JERK,
+            ];
+            if let Some(key) = slowest.into_iter().find(|k| first(*k) == 1.0) {
+                return self.warn(key, Reason::LowJerk);
+            }
+            if first(keys::DEFAULT_JERK) > 0.0
+                && let Some(key) = all.into_iter().find(|k| first(*k) > limit)
+            {
+                return self.warn(key, Reason::OverLimit { limit });
+            }
+        }
+        if is_marlin && first(keys::DEFAULT_JUNCTION_DEVIATION) > deviation {
+            return self.warn(keys::DEFAULT_JUNCTION_DEVIATION, Reason::OverLimit { limit: deviation });
+        }
+        let base = first(keys::DEFAULT_ACCELERATION);
+        let limit = first(keys::MACHINE_MAX_ACCELERATION_EXTRUDING);
+        if base <= 0.0 || limit <= 0.0 {
+            return;
+        }
+        let has_travel_limit =
+            matches!(flavor, GcodeFlavor::Repetier | GcodeFlavor::Marlin2 | GcodeFlavor::RepRapFirmware);
+        let absolute = |key: Key<rslicer_config::List<f64>>| (key.id, first(key));
+        let relative = |key: Key<rslicer_config::List<FloatOrPercent>>, over: f64| {
+            (key.id, config.get_or_default(key).at(0).over(over))
+        };
+        let printing = [
+            absolute(keys::DEFAULT_ACCELERATION),
+            absolute(keys::INNER_WALL_ACCELERATION),
+            absolute(keys::OUTER_WALL_ACCELERATION),
+            relative(keys::BRIDGE_ACCELERATION, first(keys::OUTER_WALL_ACCELERATION)),
+            absolute(keys::INITIAL_LAYER_ACCELERATION),
+            relative(keys::SPARSE_INFILL_ACCELERATION, base),
+            relative(keys::INTERNAL_SOLID_INFILL_ACCELERATION, base),
+            absolute(keys::TOP_SURFACE_ACCELERATION),
+        ];
+        let travel = absolute(keys::TRAVEL_ACCELERATION);
+        let limits = printing.into_iter().map(|p| (p, limit)).chain([(
+            travel,
+            if has_travel_limit { first(keys::MACHINE_MAX_ACCELERATION_TRAVEL) } else { limit },
+        )]);
+        for ((key, value), limit) in limits {
+            if limit > 0.0 && value > limit {
+                return self.warn(key, Reason::OverLimit { limit });
+            }
+        }
+    }
+}
+
+/// The hull of an object from above and its bounds, in the frame it is sliced in. What lies below the bed is not printed.
+fn hull_from_above(object: &PrintObject) -> (Polygon, Aabb<DVec3>) {
+    let mut bounds = Aabb::EMPTY;
+    let mut points = Vec::new();
+    for (i, part) in object.object.parts.iter().enumerate().filter(|(_, p)| p.kind == PartKind::Solid) {
+        let transform = object.part_transform(i);
+        let own = part.mesh.bounds_above(&transform, 0.0);
+        bounds = bounds.union(own);
+        let flat = |p: DVec3| Point::from_mm(p.truncate());
+        if part.mesh.bounds_transformed(&transform).min.z < 0.0 {
+            points.extend(part.mesh.points_above(&transform, 0.0).map(flat));
+        } else {
+            // Few points of a detailed mesh are on the hull.
+            let chunks = part.mesh.vertices().par_chunks(1 << 14);
+            let hulls = chunks.map(|chunk| {
+                convex_hull(chunk.iter().map(|v| flat(transform.transform_point3(v.as_dvec3()))))
+            });
+            points.extend(hulls.collect::<Vec<_>>().iter().flat_map(|h| h.points.iter().copied()));
+        }
+    }
+    (convex_hull(points), bounds)
+}
+
+/// Whether custom G-code sets the position of the filament to zero.
+struct Resets {
+    any: bool,
+    /// In a way that firmwares and Orca's own reader understand.
+    exact: bool,
+}
+
+impl Resets {
+    fn find(gcode: &str) -> Self {
+        let mut out = Self { any: false, exact: false };
+        for line in gcode.lines() {
+            let blank = [' ', '\t'];
+            let command = line.split(';').next().unwrap_or_default().trim_matches(blank);
+            let Some((letter, rest)) = command.split_at_checked(1) else { continue };
+            let Some(rest) = rest.strip_prefix("92") else { continue };
+            let Some((axis, value)) = rest.trim_start_matches(blank).split_at_checked(1) else { continue };
+            let is_zero = value.starts_with(['0', '.']) && value.bytes().all(|b| b"0.".contains(&b));
+            let is_zero = is_zero && value.parse::<f64>() == Ok(0.0);
+            if is_zero && letter.eq_ignore_ascii_case("g") && axis.eq_ignore_ascii_case("e") {
+                out.any = true;
+                out.exact |= (letter, axis) == ("G", "E");
+            }
+        }
+        out
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rslicer_geometry::glam::DAffine3;
+
+    use super::*;
+    use crate::snapshot::{Object, Part};
+    use crate::testing::{cuboid, settings};
+
+    fn snapshot(boxes: &[(DVec2, DVec3)]) -> Snapshot {
+        let object = |(at, size): &(DVec2, DVec3)| Object {
+            parts: [Part::new(cuboid(DVec3::ZERO, *size))].into(),
+            instances: vec![DAffine3::from_translation(at.extend(0.0))],
+            ..Object::default()
+        };
+        Snapshot {
+            config: settings().into(),
+            objects: boxes.iter().map(object).collect(),
+            ..Snapshot::default()
+        }
+    }
+
+    fn problems(snapshot: &Snapshot) -> Vec<Problem> {
+        check(snapshot).unwrap().1
+    }
+
+    fn with<T: rslicer_config::Setting>(snapshot: &Snapshot, key: Key<T>, value: T) -> Snapshot {
+        let mut snapshot = snapshot.clone();
+        std::sync::Arc::make_mut(&mut snapshot.config).set(key, value);
+        snapshot
+    }
+
+    fn reasons(snapshot: &Snapshot) -> Vec<Reason> {
+        problems(snapshot).into_iter().filter(Problem::is_error).map(|p| p.reason).collect()
+    }
+
+    #[test]
+    fn finds_resets_of_the_extruder() {
+        let find = |text| (Resets::find(text).any, Resets::find(text).exact);
+        assert_eq!(find("; hi\n G92 E0.0 ; reset"), (true, true));
+        assert_eq!(find("G92E0"), (true, true));
+        assert_eq!(find("g92 e0"), (true, false));
+        assert_eq!(find("G92 E1\nG92 X0\nG92 E0 X0\n;G92 E0"), (false, false));
+    }
+
+    #[test]
+    fn objects_have_to_be_on_the_bed() {
+        let cube = DVec3::splat(20.0);
+        let at = |x| snapshot(&[(DVec2::new(x, 50.0), cube)]);
+        assert_eq!(reasons(&at(50.0)), []);
+        assert_eq!(reasons(&at(-5.0)), [Reason::OutsideBed]);
+        let high = snapshot(&[(DVec2::splat(50.0), DVec3::new(10.0, 10.0, 150.0))]);
+        assert_eq!(reasons(&high), [Reason::TooHigh]);
+    }
+
+    #[test]
+    fn neighbours_matter_more_when_printed_one_by_one() {
+        let cube = DVec3::splat(20.0);
+        let near = snapshot(&[(DVec2::new(50.0, 50.0), cube), (DVec2::new(75.0, 50.0), cube)]);
+        assert_eq!(reasons(&near), []);
+        let near = with(&near, keys::PRINT_SEQUENCE, PrintSequence::ByObject);
+        assert!(reasons(&near).contains(&Reason::TooClose));
+        let over = snapshot(&[(DVec2::new(50.0, 50.0), cube), (DVec2::new(65.0, 50.0), cube)]);
+        let found = problems(&over);
+        assert!(found.iter().any(|p| p.reason == Reason::TooClose && !p.is_error() && p.object == Some(1)));
+    }
+
+    #[test]
+    fn layers_fit_through_the_nozzle() {
+        let one = snapshot(&[(DVec2::splat(50.0), DVec3::splat(20.0))]);
+        let high = with(&one, keys::LAYER_HEIGHT, 0.5);
+        assert!(reasons(&high).contains(&Reason::LayerOverNozzle));
+        let thin = with(&one, keys::OUTER_WALL_LINE_WIDTH, FloatOrPercent::Value(0.1));
+        let found = problems(&thin);
+        let problem = found.iter().find(|p| p.reason == Reason::ThinLines).unwrap();
+        assert_eq!((problem.object, problem.setting), (Some(0), Some(keys::OUTER_WALL_LINE_WIDTH.id)));
+    }
+}

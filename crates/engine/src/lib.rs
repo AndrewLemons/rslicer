@@ -3,9 +3,15 @@
 mod plate;
 mod problem;
 mod regions;
+mod session;
 pub mod slice;
 mod snapshot;
+#[cfg(test)]
+mod testing;
+mod validate;
 
 pub use plate::{Plate, PrintObject};
 pub use problem::{Problem, Reason};
+pub use session::{Failure, Handle, Keep, Observer, Session, SlicedObject, Slicing, Timing};
 pub use snapshot::{BLOCKED, ENFORCED, Object, Part, PartKind, Range, Snapshot};
+pub use validate::check;

@@ -50,6 +50,8 @@ pub struct PrintObject {
     pub slicing: SlicingParams,
     /// The layers before anything is known about what is in them.
     pub plan: LayerPlan,
+    /// Those that may print something of it, mixed ones included, in ascending order.
+    pub filaments: Vec<FilamentId>,
     pub(crate) regions: Arc<RegionPlan>,
 }
 
@@ -238,6 +240,7 @@ fn finish(
         slice_offset: offsets.reduce(f64::min),
     };
     let plan = LayerPlan::new(&slicing, &profile, options)?;
+    let filaments = object_filaments(&object, &config, &regions.regions, tools);
     let copies = copies.offsets.iter().map(|o| Point::from_mm(*o) + Vector::from_mm(center)).collect();
     Ok(PrintObject {
         id: ObjectId::from_index(index),
@@ -248,6 +251,7 @@ fn finish(
         copies,
         slicing,
         plan,
+        filaments,
         regions: Arc::new(regions),
     })
 }
@@ -261,6 +265,28 @@ pub(crate) fn has_support(config: &ObjectConfig) -> bool {
     support.enable_support || support.raft_layers > 0 || support.enforce_support_layers > 0
 }
 
+// Orca: PrintObject.cpp::PrintObject::object_extruders, Print.cpp::Print::support_material_extruders
+fn object_filaments(
+    object: &Object,
+    config: &ObjectConfig,
+    regions: &[Arc<RegionConfig>],
+    tools: &Tools,
+) -> Vec<FilamentId> {
+    let mut used = Vec::new();
+    for region in regions {
+        region_filaments(region, tools, has_brim(config), &mut used);
+    }
+    let colors = painted_colors(&object.parts, tools.filament_count());
+    used.extend(colors.into_iter().map(|c| tools.filament(c.into())));
+    if has_support(config) {
+        used.extend(FilamentId::from_config(config.support.support_filament));
+        used.extend(FilamentId::from_config(config.support.support_interface_filament));
+    }
+    used.sort_unstable();
+    used.dedup();
+    used
+}
+
 /// Every filament that something on the plate may print with.
 // Orca: Print.cpp::Print::extruders
 fn used_filaments(
@@ -270,20 +296,10 @@ fn used_filaments(
     tools: &Tools,
     full: &DynamicConfig,
 ) -> Vec<FilamentId> {
-    let mut used = Vec::new();
-    for draft in drafts {
-        for region in &draft.regions.regions {
-            region_filaments(region, tools, has_brim(&draft.config), &mut used);
-        }
-        let object = &snapshot.objects[draft.source];
-        let colors = painted_colors(&object.parts, tools.filament_count());
-        used.extend(colors.into_iter().map(|c| tools.filament(c.into())));
-    }
-    for draft in drafts.iter().filter(|d| has_support(&d.config)) {
-        let support = &draft.config.support;
-        used.extend(FilamentId::from_config(support.support_filament));
-        used.extend(FilamentId::from_config(support.support_interface_filament));
-    }
+    let mut used: Vec<_> = drafts
+        .iter()
+        .flat_map(|d| object_filaments(&snapshot.objects[d.source], &d.config, &d.regions.regions, tools))
+        .collect();
     used.extend(
         snapshot.custom_gcode.tool_changes(tools.filament_count()).map(|(_, f)| FilamentId::from_index(f)),
     );

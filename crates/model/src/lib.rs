@@ -39,7 +39,7 @@ mod usage;
 
 pub use bed::{BuildVolume, Outline, Placement};
 pub use changes::{Changes, ObjectChanges};
-pub use clearance::{Clash, SequentialClearance, overlaps, sequence_clashes};
+pub use clearance::{Clash, CopyOutline, SequentialClearance, clashes, overlaps, sequence_clashes};
 pub use document::Document;
 pub use history::{History, Snapshot};
 pub use id::{InstanceId, ObjectId, PartId, PlateId};

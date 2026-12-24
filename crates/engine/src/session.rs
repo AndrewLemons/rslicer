@@ -1,0 +1,378 @@
+//! Runs the steps for a whole plate on a thread of its own, and only those that something changed for.
+
+mod cache;
+mod progress;
+
+use std::any::Any;
+use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::mpsc::{Receiver, channel};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::time::{Duration, Instant};
+
+use rayon::prelude::*;
+use rslicer_config::{Step, Steps};
+use rslicer_print::{CancelToken, Job, ObjectContext, ObjectId, ObjectLayers, SliceError, Warning};
+
+use crate::plate::{Plate, PrintObject};
+use crate::problem::Problem;
+use crate::slice::{self, Sliced};
+use crate::snapshot::Snapshot;
+use crate::validate::check;
+use cache::{Made, steps_to_run};
+use progress::Tracker;
+
+/// Hears what happens while slicing. Called from worker threads, so return quickly.
+pub trait Observer: Send + Sync {
+    /// `total` is the part of the whole job that is done, from 0 to 1. It never goes down.
+    fn progress(&self, step: Step, total: f32) {
+        let _ = (step, total);
+    }
+
+    /// Something that came up while slicing. Those found again in results that were kept are reported again.
+    fn warning(&self, warning: &Warning) {
+        let _ = warning;
+    }
+
+    /// A step is done with an object. Its results are in `layers`, with those of earlier steps that are still there.
+    fn output(&self, object: &ObjectContext, step: Step, layers: &ObjectLayers) {
+        let _ = (object, step, layers);
+    }
+}
+
+impl Observer for () {}
+
+/// What to do with results that no later step needs.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Keep {
+    /// Free them at once, which needs the least memory.
+    Nothing,
+    /// Keep all results of the latest plate, so that slicing after a change only redoes what the change affects.
+    Latest,
+}
+
+/// Slices versions of a plate, one after the other.
+#[derive(Debug)]
+pub struct Session {
+    keep: Keep,
+    /// The results of the last job. A job holds the lock while it runs, so the next one waits for it to give up.
+    made: Arc<Mutex<Vec<Made>>>,
+    running: Mutex<CancelToken>,
+}
+
+/// A job. Dropping it cancels the job.
+#[derive(Debug)]
+pub struct Handle {
+    cancel: CancelToken,
+    outcome: Receiver<Result<Slicing, Failure>>,
+}
+
+/// A plate that is sliced as far as was asked for.
+#[derive(Clone, Debug)]
+pub struct Slicing {
+    pub plate: Arc<Plate>,
+    /// By [`ObjectId`].
+    pub objects: Vec<SlicedObject>,
+    /// What the user should look at in the settings and the arrangement.
+    pub problems: Vec<Problem>,
+    /// What came up while slicing.
+    pub warnings: Vec<Warning>,
+    /// The steps that ran and how long they took. Steps of different objects run at the same time.
+    pub timings: Vec<Timing>,
+}
+
+#[derive(Clone, Debug)]
+pub struct SlicedObject {
+    pub context: ObjectContext,
+    pub layers: ObjectLayers,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Timing {
+    /// `None` for steps for the whole plate.
+    pub object: Option<ObjectId>,
+    pub step: Step,
+    pub time: Duration,
+}
+
+/// Why there is no result.
+#[derive(Clone, Debug, PartialEq, thiserror::Error)]
+pub enum Failure {
+    #[error("cancelled")]
+    Cancelled,
+    /// Settings or objects that cannot be printed. At least one is an error.
+    #[error("{}", first_error(.0))]
+    Problems(Vec<Problem>),
+    #[error("{}: {error}", .name)]
+    Object { object: usize, name: Arc<str>, error: SliceError },
+    /// A bug in the engine.
+    #[error("the slicing engine crashed: {0}")]
+    Crashed(String),
+}
+
+fn first_error(problems: &[Problem]) -> String {
+    problems.iter().find(|p| p.is_error()).map(|p| p.reason.to_string()).unwrap_or_default()
+}
+
+fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+impl Session {
+    pub fn new(keep: Keep) -> Self {
+        Self { keep, made: Arc::default(), running: Mutex::default() }
+    }
+
+    /// Slices a plate up to and including a step. Returns at once, and cancels the session's previous job.
+    pub fn start(&self, snapshot: Snapshot, until: Step, observer: Arc<dyn Observer>) -> Handle {
+        let cancel = CancelToken::default();
+        std::mem::replace(&mut *lock(&self.running), cancel.clone()).cancel();
+        let (sender, outcome) = channel();
+        let (made, keep, token) = (self.made.clone(), self.keep, cancel.clone());
+        let run = move || {
+            let mut made = lock(&made);
+            let old = std::mem::take(&mut *made);
+            let run = Run { keep, until, cancel: token, observer };
+            let result = catch_unwind(AssertUnwindSafe(|| run.plate(&snapshot, old, &mut made)));
+            let result = result.unwrap_or_else(|panic| {
+                made.clear();
+                Err(Failure::Crashed(panic_text(&*panic)))
+            });
+            drop(made);
+            // Nobody may be waiting any more.
+            let _ = sender.send(result);
+        };
+        if let Err(error) = std::thread::Builder::new().name("slicing".into()).spawn(run) {
+            // The sender is gone with the closure, so `wait` reports it.
+            tracing::error!(%error, "no thread for slicing");
+        }
+        Handle { cancel, outcome }
+    }
+
+    /// Frees all results that are kept. Waits for a running job to give up.
+    pub fn clear(&self) {
+        lock(&self.running).cancel();
+        lock(&self.made).clear();
+    }
+}
+
+fn panic_text(panic: &(dyn Any + Send)) -> String {
+    let text = panic.downcast_ref::<&str>().map(|s| s.to_string());
+    text.or_else(|| panic.downcast_ref::<String>().cloned()).unwrap_or_else(|| "unknown reason".into())
+}
+
+impl Handle {
+    /// Asks the job to stop, which takes some ten milliseconds.
+    pub fn cancel(&self) {
+        self.cancel.cancel();
+    }
+
+    /// The outcome, once there is one. It is given out only once.
+    pub fn poll(&self) -> Option<Result<Slicing, Failure>> {
+        self.outcome.try_recv().ok()
+    }
+
+    /// Waits for the outcome.
+    pub fn wait(self) -> Result<Slicing, Failure> {
+        self.outcome.recv().unwrap_or_else(|_| Err(Failure::Crashed("the job did not start".into())))
+    }
+}
+
+impl Drop for Handle {
+    fn drop(&mut self) {
+        self.cancel.cancel();
+    }
+}
+
+/// Steps that are done for each object by itself.
+const OBJECT_STEPS: [Step; 5] = [Step::Slice, Step::Walls, Step::Shells, Step::Infill, Step::Support];
+
+struct Run {
+    keep: Keep,
+    until: Step,
+    cancel: CancelToken,
+    observer: Arc<dyn Observer>,
+}
+
+impl Run {
+    /// `made` gets everything that was finished, also if the job as a whole was not.
+    fn plate(
+        &self,
+        snapshot: &Snapshot,
+        mut old: Vec<Made>,
+        made: &mut Vec<Made>,
+    ) -> Result<Slicing, Failure> {
+        let _span = tracing::info_span!("slicing", until = ?self.until).entered();
+        let checked = check(snapshot);
+        let (plate, problems) = match checked {
+            Ok((plate, problems)) if !problems.iter().any(Problem::is_error) => (Arc::new(plate), problems),
+            Ok((_, problems)) | Err(problems) => {
+                // Nothing was wrong with the results so far.
+                *made = old;
+                return Err(Failure::Problems(problems));
+            }
+        };
+        let wanted: Vec<Step> = Step::ALL.into_iter().filter(|s| *s <= self.until).collect();
+        let object_steps: Steps = OBJECT_STEPS.into_iter().filter(|s| wanted.contains(s)).collect();
+
+        // Equal objects share all results.
+        let mut leaders: Vec<usize> = Vec::new();
+        let leader_of: Vec<usize> = plate
+            .objects
+            .iter()
+            .enumerate()
+            .map(|(i, object)| {
+                let twin = leaders.iter().position(|l| plate.objects[*l].is_twin(object));
+                twin.unwrap_or_else(|| {
+                    leaders.push(i);
+                    leaders.len() - 1
+                })
+            })
+            .collect();
+        let mut work: Vec<(Made, &PrintObject)> = Vec::with_capacity(leaders.len());
+        for object in leaders.iter().map(|i| &plate.objects[*i]) {
+            let candidates = old.iter().enumerate().map(|(i, made)| (steps_to_run(made, &plate, object), i));
+            let best = candidates.min_by_key(|(steps, i)| (steps.iter().count(), *i));
+            let made = match best {
+                Some((steps, i)) if !steps.contains(Step::Slice) => {
+                    old.remove(i).updated(steps, &plate, object)
+                }
+                _ => Made::new(&plate, object),
+            };
+            work.push((made, object));
+        }
+        // Whatever fits nothing any more.
+        drop(old);
+
+        let tracker = Arc::new(Tracker::new(
+            self.observer.clone(),
+            work.iter().map(|(made, o)| (o.id, object_steps.without(made.done), o.plan.len())),
+        ));
+        let results: Vec<(Made, Result<(), SliceError>, Vec<Timing>)> = work
+            .into_par_iter()
+            .with_max_len(1)
+            .map(|(mut made, object)| {
+                for (_, warning) in &made.warnings {
+                    self.observer.warning(warning);
+                }
+                let mut timings = Vec::new();
+                let result = self.object(&mut made, &plate, object, object_steps, &tracker, &mut timings);
+                (made, result, timings)
+            })
+            .collect();
+
+        let mut timings = Vec::new();
+        let mut failure = None;
+        for ((result_of, result, times), leader) in results.into_iter().zip(&leaders) {
+            timings.extend(times);
+            made.push(result_of);
+            let Err(error) = result else { continue };
+            let object = &plate.objects[*leader];
+            failure.get_or_insert(match error {
+                SliceError::Cancelled => Failure::Cancelled,
+                error => Failure::Object { object: object.source, name: object.object.name.clone(), error },
+            });
+        }
+        if let Some(failure) = failure {
+            return Err(failure);
+        }
+        if let Some(step) = wanted.iter().find(|s| !OBJECT_STEPS.contains(s)) {
+            // TODO: tool order, skirt and G-code come with `rslicer-plan`.
+            return Err(Failure::Object { object: 0, name: "plate".into(), error: unavailable(*step) });
+        }
+
+        let mut objects = Vec::with_capacity(plate.objects.len());
+        let mut warnings = Vec::new();
+        for (object, leader) in plate.objects.iter().zip(leader_of) {
+            let made = &made[leader];
+            let Some(context) = &made.context else { continue };
+            let context = ObjectContext { id: object.id, ..context.clone() };
+            warnings.extend(made.warnings.iter().map(|(_, w)| of_object(w, object.id)));
+            objects.push(SlicedObject { context, layers: made.layers.clone() });
+        }
+        if self.keep == Keep::Nothing {
+            made.clear();
+        }
+        Ok(Slicing { plate, objects, problems, warnings, timings })
+    }
+
+    /// Runs the steps that `made` lacks.
+    fn object(
+        &self,
+        made: &mut Made,
+        plate: &Plate,
+        object: &PrintObject,
+        steps: Steps,
+        tracker: &Arc<Tracker>,
+        timings: &mut Vec<Timing>,
+    ) -> Result<(), SliceError> {
+        for step in steps.without(made.done).iter() {
+            let listener = Arc::new(tracker.of(object.id, step));
+            let job = Job::new(self.cancel.clone(), listener.clone());
+            job.check()?;
+            let started = Instant::now();
+            self.step(&job, step, made, plate, object)?;
+            timings.push(Timing { object: Some(object.id), step, time: started.elapsed() });
+            made.warnings.extend(listener.finish().into_iter().map(|w| (step, w)));
+            made.done |= Steps::of(&[step]);
+            if let Some(context) = &made.context {
+                self.observer.output(context, step, &made.layers);
+            }
+            if self.keep == Keep::Nothing {
+                made.layers.release(made.done);
+            }
+        }
+        Ok(())
+    }
+
+    fn step(
+        &self,
+        job: &Job,
+        step: Step,
+        made: &mut Made,
+        plate: &Plate,
+        object: &PrintObject,
+    ) -> Result<(), SliceError> {
+        if step == Step::Slice {
+            let Sliced { context, islands, outlines } = slice::slice(job, plate, object)?;
+            made.layers.plan = Some(context.plan.clone());
+            made.layers.islands = Some(Arc::new(islands));
+            made.layers.outlines = Some(Arc::new(outlines));
+            made.context = Some(context);
+            return Ok(());
+        }
+        let layers = &mut made.layers;
+        let missing =
+            || SliceError::Step { step, layer: None, reason: "an earlier result is missing".into() };
+        let context = made.context.as_ref().ok_or_else(missing)?;
+        match step {
+            Step::Walls => {
+                let islands = layers.islands.as_deref().ok_or_else(missing)?;
+                let outlines = layers.outlines.as_deref().ok_or_else(missing)?;
+                let (walls, areas, hazards) = rslicer_walls::walls(job, context, islands, outlines)?;
+                layers.walls = Some(Arc::new(walls));
+                layers.wall_areas = Some(Arc::new(areas));
+                layers.hazards = Some(Arc::new(hazards));
+                Ok(())
+            }
+            _ => Err(unavailable(step)),
+        }
+    }
+}
+
+fn unavailable(step: Step) -> SliceError {
+    SliceError::Step { step, layer: None, reason: "this step is not part of rslicer yet".into() }
+}
+
+fn of_object(warning: &Warning, id: ObjectId) -> Warning {
+    let mut warning = warning.clone();
+    match &mut warning {
+        Warning::EmptyLayers { object, .. }
+        | Warning::SupportRecommended { object, .. }
+        | Warning::CompensationIgnored { object, .. } => *object = id,
+        _ => {}
+    }
+    warning
+}
+
+#[cfg(test)]
+mod tests;
