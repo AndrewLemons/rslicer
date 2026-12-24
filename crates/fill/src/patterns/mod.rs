@@ -20,6 +20,7 @@ use crate::octree::Octree;
 use crate::smooth::Smoothing;
 
 mod adaptive;
+mod bounce;
 mod curves;
 mod plane_paths;
 mod rings;
