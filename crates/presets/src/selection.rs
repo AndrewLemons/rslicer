@@ -235,7 +235,8 @@ impl Selection {
             this.project.set_value(*id, empty).expect("an empty list is of every type");
         }
         this.fit_nozzles();
-        filaments.into_iter().for_each(|filament| this.add_filament(filament));
+        filaments.into_iter().for_each(|filament| this.push_filament(filament.into(), DEFAULT_COLOR));
+        this.update_flush_volumes();
         this
     }
 
@@ -268,7 +269,7 @@ impl Selection {
             let filament = filament.into();
             let own = filament.get_or_default(keys::FILAMENT_COLOUR);
             let color = colors.get(i).filter(|color| !color.is_empty()).or(own.first()).cloned();
-            this.add_filament_with_color(filament, color.as_deref().unwrap_or(DEFAULT_COLOR));
+            this.push_filament(filament, color.as_deref().unwrap_or(DEFAULT_COLOR));
         }
         // Unlike the command line of the reference, which heats for a cold plate that the printer may not even have.
         this.use_default_bed();
@@ -325,6 +326,12 @@ impl Selection {
     }
 
     pub fn add_filament_with_color(&mut self, filament: impl Into<Choice>, color: &str) {
+        self.push_filament(filament.into(), color);
+        self.update_flush_volumes_of(self.filaments.len() - 1);
+    }
+
+    /// Leaves out how much to purge, which takes long and is needed only once for several filaments.
+    fn push_filament(&mut self, filament: Choice, color: &str) {
         fn push<E: Element>(
             config: &mut DynamicConfig,
             key: Key<List<E>>,
@@ -338,7 +345,7 @@ impl Selection {
             config.set(key, list.into());
         }
         let count = self.filaments.len();
-        self.filaments.push(filament.into());
+        self.filaments.push(filament);
         let project = &mut self.project;
         push(project, keys::FILAMENT_COLOUR, count, || color.into());
         push(project, keys::FILAMENT_MULTI_COLOUR, count, || color.into());
@@ -348,11 +355,16 @@ impl Selection {
         push(project, keys::FILAMENT_NOZZLE_MAP, count, || 0);
         resize_mixed_filaments(project, count, count + 1);
         self.resize_flush_vector();
-        self.update_flush_volumes_of(count);
     }
 
     /// Changes the colour of a filament, and with it how much to purge.
     pub fn set_color(&mut self, filament: usize, color: &str) {
+        self.put_color(filament, color);
+        self.update_flush_volumes_of(filament);
+    }
+
+    /// Leaves out how much to purge.
+    pub(crate) fn put_color(&mut self, filament: usize, color: &str) {
         for key in [keys::FILAMENT_COLOUR, keys::FILAMENT_MULTI_COLOUR] {
             let mut list = self.project.get_or_default(key).to_vec();
             if let Some(entry) = list.get_mut(filament) {
@@ -360,7 +372,6 @@ impl Selection {
                 self.project.set(key, list.into());
             }
         }
-        self.update_flush_volumes_of(filament);
     }
 
     /// Removes a filament, counted from zero. Those after it move up; features printed with it go to the default.
@@ -666,5 +677,47 @@ impl Selection {
     pub fn choices(&self) -> impl Iterator<Item = (Kind, &Choice)> {
         let filaments = self.filaments.iter().map(|filament| (Kind::Filament, filament));
         [(Kind::Printer, &self.printer), (Kind::Process, &self.process)].into_iter().chain(filaments)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use rslicer_config::MAX_FILAMENTS;
+
+    use super::*;
+    use crate::flush::COMPUTED;
+    use crate::{Catalog, Kind, Preset, ProjectError};
+
+    fn plain(filaments: usize) -> Selection {
+        let default = |kind| Preset::default(kind);
+        let filaments = std::iter::repeat_n(default(Kind::Filament), filaments);
+        Selection::new(default(Kind::Printer), default(Kind::Process), filaments)
+    }
+
+    #[test]
+    fn volumes_are_computed_once_for_all_filaments() {
+        COMPUTED.set(0);
+        let selection = plain(MAX_FILAMENTS);
+        assert_eq!(COMPUTED.get(), 1);
+        let count = MAX_FILAMENTS * MAX_FILAMENTS;
+        assert_eq!(selection.project.get_or_default(keys::FLUSH_VOLUMES_MATRIX).len(), count);
+        // One more by hand gives the same as all at once.
+        let mut one_by_one = plain(2);
+        one_by_one.add_filament(Preset::default(Kind::Filament));
+        assert_eq!(one_by_one.project, plain(3).project);
+    }
+
+    #[test]
+    fn projects_have_a_limited_number_of_filaments_and_nozzles() {
+        let open = |filaments: usize, nozzles: usize| {
+            let mut config = plain(1).full_config();
+            config.set(keys::FILAMENT_COLOUR, (0..filaments).map(|_| "#FFFFFF".into()).collect());
+            config.set(keys::NOZZLE_DIAMETER, (0..nozzles).map(|_| 0.4).collect());
+            Catalog::new(Library::embedded()).open_project(config, "a").map(|s| s.filaments.len())
+        };
+        assert_eq!(open(MAX_FILAMENTS, 1).unwrap(), MAX_FILAMENTS);
+        let error = open(400, 1).unwrap_err();
+        assert!(matches!(error, ProjectError::TooMany { what: "filaments", found: 400 }), "{error}");
+        assert!(matches!(open(1, 400), Err(ProjectError::TooMany { what: "nozzles", .. })));
     }
 }

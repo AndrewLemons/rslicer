@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 use rslicer_config::color::{Lab, Rgb, parse_color};
 use rslicer_config::enums::{ExtruderType, NozzleVolumeType};
 use rslicer_config::variants::{Columns, Table, variant_name};
-use rslicer_config::{List, Lookup, keys};
+use rslicer_config::{List, Lookup, MAX_FILAMENTS, keys};
 
 /// Supports must not take on the colour, or weaken, what they were printed after.
 const TO_SUPPORT: i32 = 230;
@@ -17,8 +17,10 @@ const MAX: i32 = 20_000;
 ///
 /// Orca: OrcaSlicer.cpp::CLI::run, Plater.cpp::Sidebar::auto_calc_flushing_volumes_internal
 pub fn flush_matrix(config: &impl Lookup) -> List<f64> {
+    #[cfg(test)]
+    COMPUTED.set(COMPUTED.get() + 1);
     let colors = Colors::new(config);
-    let nozzles = config.get(keys::NOZZLE_DIAMETER).map_or(1, |list| list.len().max(1));
+    let nozzles = config.get(keys::NOZZLE_DIAMETER).map_or(1, |list| list.len().clamp(1, MAX_FILAMENTS));
     let is_support = config.get(keys::FILAMENT_IS_SUPPORT).unwrap_or_default();
     let is_support = |filament: usize| is_support.get(filament).copied().unwrap_or(false);
     let is_mixed = config.get(keys::FILAMENT_IS_MIXED).unwrap_or_default();
@@ -47,6 +49,12 @@ pub fn flush_matrix(config: &impl Lookup) -> List<f64> {
         }
     }
     matrix.into()
+}
+
+#[cfg(test)]
+thread_local! {
+    /// How often a matrix was computed.
+    pub(crate) static COMPUTED: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
 }
 
 /// Where the settings of the printer for the variant of a mounted nozzle are.
@@ -105,11 +113,13 @@ struct Colors(Vec<Vec<Rgb>>);
 
 impl Colors {
     fn new(config: &impl Lookup) -> Self {
+        /// More than any filament has. Each is compared with each of the others.
+        const MOST: usize = 16;
         let single = config.get(keys::FILAMENT_COLOUR).unwrap_or_default();
         let multi = config.get(keys::FILAMENT_MULTI_COLOUR).unwrap_or_default();
         let colors = single.iter().enumerate().map(|(i, color)| {
             let many = multi.get(i).map(|list| list.split_ascii_whitespace()).into_iter().flatten();
-            let many: Vec<_> = many.map(parse_color).collect();
+            let many: Vec<_> = many.take(MOST).map(parse_color).collect();
             if many.len() > 1 { many } else { vec![parse_color(color)] }
         });
         Self(colors.collect())

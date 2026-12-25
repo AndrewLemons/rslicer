@@ -8,7 +8,7 @@ use std::sync::Arc;
 
 use rslicer_config::names::{MAX_NAME, clean_name};
 use rslicer_config::variants::{Table, refresh_from_base, resize_mixed_filaments};
-use rslicer_config::{ConfigFile, DynamicConfig, List, LoadReport, Lookup, OptionId, Value, keys};
+use rslicer_config::{ConfigFile, DynamicConfig, List, LoadReport, Lookup, MAX_FILAMENTS, OptionId, Value, keys};
 
 use crate::bundle::drop_bed_files;
 use crate::catalog::{Catalog, Entry, Files, Pending, Warning};
@@ -24,6 +24,8 @@ pub enum ProjectError {
     Incomplete { missing: Vec<Kind> },
     #[error("the settings of {found} nozzle variants do not fit {filaments} filaments")]
     Variants { filaments: usize, found: usize },
+    #[error("{found} {what} are more than the {MAX_FILAMENTS} that can be used")]
+    TooMany { what: &'static str, found: usize },
     #[error(transparent)]
     Library(#[from] PackError),
 }
@@ -95,6 +97,7 @@ impl Catalog {
         file: &str,
         base: Option<&Selection>,
     ) -> Result<Selection, ProjectError> {
+        check_counts(&config)?;
         let missing = missing_presets(&config);
         let base_of = |kind| base.filter(|_| missing.contains(&kind));
         let count = match base_of(Kind::Filament) {
@@ -169,8 +172,9 @@ impl Catalog {
             for (slot, color) in
                 base.project.get_or_default(keys::FILAMENT_COLOUR).iter().enumerate().take(count)
             {
-                selection.set_color(slot, color);
+                selection.put_color(slot, color);
             }
+            selection.update_flush_volumes();
         }
         let mut computed = selection.project.clone();
         for (id, value) in config.iter().filter(|(id, _)| is_project_option(*id)) {
@@ -270,6 +274,17 @@ pub fn missing_presets(config: &DynamicConfig) -> Vec<Kind> {
         Kind::Filament => filament_count(config) > 0,
     };
     Kind::ALL.into_iter().filter(|kind| !has(*kind)).collect()
+}
+
+/// Purging needs a volume for each pair of filaments on each nozzle.
+pub fn check_counts(config: &DynamicConfig) -> Result<(), ProjectError> {
+    let nozzles = config.value(keys::NOZZLE_DIAMETER.id).and_then(Value::list_len).unwrap_or(0);
+    for (what, found) in [("filaments", filament_count(config)), ("nozzles", nozzles)] {
+        if found > MAX_FILAMENTS {
+            return Err(ProjectError::TooMany { what, found });
+        }
+    }
+    Ok(())
 }
 
 fn filament_count(config: &DynamicConfig) -> usize {

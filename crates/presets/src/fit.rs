@@ -4,7 +4,7 @@ use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-use rslicer_config::{Condition, DynamicConfig, Lookup, Variables, Vars, keys};
+use rslicer_config::{Condition, DynamicConfig, Lookup, MAX_FILAMENTS, Variables, Vars, keys};
 
 use crate::catalog::{Catalog, Entry};
 use crate::kind::Kind;
@@ -316,6 +316,6 @@ fn min_filaments(printer: &impl Lookup) -> usize {
     if printer.get_or_default(keys::SINGLE_EXTRUDER_MULTI_MATERIAL) {
         1
     } else {
-        printer.get_or_default(keys::NOZZLE_DIAMETER).len().max(1)
+        printer.get_or_default(keys::NOZZLE_DIAMETER).len().clamp(1, MAX_FILAMENTS)
     }
 }

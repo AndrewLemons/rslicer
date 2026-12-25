@@ -8,7 +8,8 @@ use rslicer_formats::Format;
 use rslicer_gcode::{Approval, Scripts};
 use rslicer_model::Color;
 use rslicer_presets::{
-    Catalog, Kind, Library, Preset, ProjectError, Selection, drop_bed_files, load_file, missing_presets,
+    Catalog, Kind, Library, Preset, ProjectError, Selection, check_counts, drop_bed_files, load_file,
+    missing_presets,
     settle,
 };
 
@@ -76,6 +77,7 @@ impl Args {
             }
             return Ok(Selection::for_run(printer, process, filaments, run).full_config());
         };
+        check_counts(project)?;
         let is_given = |kind: &Kind| match kind {
             Kind::Printer => printer.is_some(),
             Kind::Process => process.is_some(),

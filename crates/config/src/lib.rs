@@ -46,6 +46,10 @@
 //!
 //! [`queries`], [`exclusions`] and [`mixed`] answer questions that involve several options.
 
+/// The most filaments, and the most nozzles, of a printer or a project.
+// Orca: libslic3r.h::MAXIMUM_EXTRUDER_NUMBER
+pub const MAX_FILAMENTS: usize = 64;
+
 pub mod cli;
 pub mod color;
 pub mod custom_gcode;

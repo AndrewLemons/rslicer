@@ -5,7 +5,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use rayon::prelude::*;
-use rslicer_config::{ConfigFile, DynamicConfig, LoadReport, Lookup, OptionId, keys};
+use rslicer_config::{ConfigFile, DynamicConfig, LoadReport, Lookup, MAX_FILAMENTS, OptionId, keys};
 use rslicer_geometry::glam::{DAffine3, DVec2};
 use rslicer_mesh::{MAX_STATE, Monitor, Paint, State};
 use rslicer_model::{
@@ -29,8 +29,6 @@ use crate::xml::{Element, parse};
 const MAX_COMPONENTS: usize = 100_000;
 /// Parts of a whole project.
 const MAX_PARTS: usize = 200_000;
-/// Many more filaments than there are states of paint.
-const MAX_FILAMENTS: usize = 1000;
 /// No package is larger.
 const MAX_SIZE: u64 = 16 << 30;
 /// Memory for paint that many parts have in common, but each on its own.
