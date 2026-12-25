@@ -9,10 +9,14 @@ use rslicer_presets::check::{Finding, Severity, check_library};
 use rslicer_presets::sources::{
     Https, NewLibrary, OpenProblem, Source, SourceError, Sources, Staged, Update, create, publish,
 };
+use rslicer_presets::trust::Risk;
 use rslicer_presets::{Kind, Library, LibraryId};
 use serde_json::{Value, json};
 
-use crate::{NOT_AGREED, Told, data, hinted, print_json, warn};
+use crate::{NOT_AGREED, Told, data, hinted, print_json, risks, warn};
+
+/// More than anybody reads before an answer.
+const MAX_RISKS: usize = 30;
 
 #[derive(clap::Args)]
 pub struct Args {
@@ -244,8 +248,8 @@ fn add(mut sources: Sources, source: &str, yes: bool, as_json: bool) -> Result<(
         }
         _ => error.into(),
     })?;
-    let outcome = decide(&mut sources, &staged, yes, as_json)?;
-    finish(vec![(staged, outcome)], as_json, None)
+    let result = decide(&mut sources, staged, yes, as_json)?;
+    finish(vec![result], as_json, None)
 }
 
 fn accept(mut sources: Sources, id: &LibraryId, as_json: bool) -> Result<()> {
@@ -257,6 +261,13 @@ fn accept(mut sources: Sources, id: &LibraryId, as_json: bool) -> Result<()> {
     done(as_json, value, &format!("`{id}` {version} is in use"))
 }
 
+/// What became of something that was fetched.
+struct Decided {
+    staged: Staged,
+    risks: Vec<Risk>,
+    outcome: Outcome,
+}
+
 #[derive(Clone, Copy, PartialEq)]
 enum Outcome {
     Accepted,
@@ -265,15 +276,16 @@ enum Outcome {
 }
 
 /// Shows what was fetched and asks whether to use it.
-fn decide(sources: &mut Sources, staged: &Staged, yes: bool, as_json: bool) -> Result<Outcome> {
+fn decide(sources: &mut Sources, staged: Staged, yes: bool, as_json: bool) -> Result<Decided> {
     let id = &staged.pending.id;
+    let risks = sources.risks(&staged.pending)?;
     if !as_json {
-        describe(staged)?;
+        describe(&staged, &risks)?;
     }
     let can_ask = !as_json && std::io::stdin().is_terminal() && std::io::stderr().is_terminal();
     let is_accepted = match (yes, can_ask) {
         (true, _) => true,
-        (false, false) => return Ok(Outcome::Waits),
+        (false, false) => return Ok(Decided { staged, risks, outcome: Outcome::Waits }),
         (false, true) => {
             eprint!("Use it? [y/N] ");
             let mut answer = String::new();
@@ -281,16 +293,17 @@ fn decide(sources: &mut Sources, staged: &Staged, yes: bool, as_json: bool) -> R
             matches!(answer.trim().to_lowercase().as_str(), "y" | "yes")
         }
     };
-    if is_accepted {
+    let outcome = if is_accepted {
         sources.agree(id, staged.pending.content.hash)?;
-        Ok(Outcome::Accepted)
+        Outcome::Accepted
     } else {
         sources.refuse(id)?;
-        Ok(Outcome::Refused)
-    }
+        Outcome::Refused
+    };
+    Ok(Decided { staged, risks, outcome })
 }
 
-fn describe(staged: &Staged) -> Result<()> {
+fn describe(staged: &Staged, risks: &[Risk]) -> Result<()> {
     let (pending, manifest) = (&staged.pending, &staged.manifest);
     let library = Library::open_folder(&pending.folder)?;
     let old = pending.current.as_ref().map(|folder| Library::open_folder(folder)).transpose()?;
@@ -313,6 +326,17 @@ fn describe(staged: &Staged) -> Result<()> {
             writeln!(out, "  {label:<12} {}", visible(text))?;
         }
     }
+    if !risks.is_empty() {
+        let new = if old.is_some() { " and is new" } else { "" };
+        writeln!(out, "\nWhat could do harm{new}, the worst first:")?;
+        for risk in risks.iter().take(MAX_RISKS) {
+            writeln!(out, "  {}", visible(&risks::sentence(risk)))?;
+        }
+        if risks.len() > MAX_RISKS {
+            writeln!(out, "  and {} more, which --json lists", risks.len() - MAX_RISKS)?;
+        }
+        writeln!(out)?;
+    }
     drop(out);
     for missing in &staged.missing {
         let place = missing.source.as_deref().map(|source| format!(": rslicer library add {source}"));
@@ -328,10 +352,10 @@ fn describe(staged: &Staged) -> Result<()> {
     Ok(())
 }
 
-fn finish(results: Vec<(Staged, Outcome)>, as_json: bool, more: Option<Value>) -> Result<()> {
+fn finish(results: Vec<Decided>, as_json: bool, more: Option<Value>) -> Result<()> {
     let mut waiting = Vec::new();
     let mut all = Vec::new();
-    for (staged, outcome) in &results {
+    for Decided { staged, risks, outcome } in &results {
         let (id, content) = (&staged.pending.id, &staged.pending.content);
         let word = match outcome {
             Outcome::Accepted => "accepted",
@@ -345,6 +369,7 @@ fn finish(results: Vec<(Staged, Outcome)>, as_json: bool, more: Option<Value>) -
             "missing": staged.missing.iter()
                 .map(|one| json!({ "id": one.id.as_str(), "source": one.source })).collect::<Vec<_>>(),
             "findings": findings_json(&staged.findings),
+            "risks": risks.iter().map(risks::to_json).collect::<Vec<_>>(),
         }));
         match outcome {
             Outcome::Accepted if !as_json => {
@@ -438,8 +463,7 @@ fn update(mut sources: Sources, id: Option<LibraryId>, yes: bool, as_json: bool)
                 current.push(id.to_string());
             }
             Ok(Update::Staged(staged)) => {
-                let outcome = decide(&mut sources, &staged, yes, as_json)?;
-                results.push((*staged, outcome));
+                results.push(decide(&mut sources, *staged, yes, as_json)?);
             }
             Err(error) => failed.push((id, error)),
         }

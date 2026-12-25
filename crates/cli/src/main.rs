@@ -13,6 +13,7 @@ mod place;
 mod preset;
 mod presets;
 mod progress;
+mod risks;
 mod settings;
 mod slice;
 

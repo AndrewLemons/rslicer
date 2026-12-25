@@ -84,6 +84,24 @@ fn a_folder_is_added_after_an_agreement() {
 }
 
 #[test]
+fn what_could_do_harm_is_told_before() {
+    let home = Home::new();
+    let folder = home.library();
+    let quiet = home.json(4, &["library", "add", &folder]);
+    assert_eq!(quiet["libraries"][0]["risks"].as_array().unwrap().len(), 0, "{quiet}");
+    home.write(
+        "acme/filaments/acme/hot.toml",
+        "schema = 1\nkind = \"filament\"\nid = \"acme/hot\"\nname = \"Hot\\u001b[2J\"\n\
+         extends = \"rslicer:generic/pla\"\n\n[settings.temperature]\nnozzle = 330\n",
+    );
+    let text = home.text(4, &["library", "add", &folder]);
+    assert!(text.contains("line 8: heat: temperature.nozzle = 330, usual is 220"), "{text}");
+    assert!(!text.contains('\u{1b}'), "{text}");
+    let risks = home.json(4, &["library", "add", &folder])["libraries"][0]["risks"].clone();
+    assert_eq!((risks[0]["preset"].as_str(), risks[0]["line"].as_u64()), (Some("acme:acme/hot"), Some(8)));
+}
+
+#[test]
 fn errors_are_one_json_value_too() {
     let home = Home::new();
     let error = home.json(1, &["library", "add", "http://example.org/a.zip"]);

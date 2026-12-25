@@ -338,19 +338,15 @@ fn value_text(id: OptionId, value: &rslicer_config::Value) -> String {
         .map_or_else(|_| rslicer_config::text::format_value(value), |one| one.to_string())
 }
 
-fn condition(
-    scope: impl Into<Option<Scope>>,
-    key: &PresetKey,
-    chain: &rslicer_presets::Chain,
-) -> Option<String> {
-    let Some(Scope::When(index)) = scope.into() else { return None };
+fn condition(scope: Option<Scope>, key: &PresetKey, chain: &rslicer_presets::Chain) -> Option<String> {
+    let Some(Scope::When(index)) = scope else { return None };
     let (_, preset) = chain.presets().find(|(one, _)| *one == key)?;
     Some(facts_text(&preset.when.get(index)?.conditions))
 }
 
 /// The preset, the line in its file, and for which printers it says this.
 fn place(origin: &rslicer_presets::Origin, chain: &rslicer_presets::Chain) -> String {
-    if origin.line == 0 {
+    if origin.scope.is_none() {
         return format!("what is installed, by {}", origin.preset);
     }
     let condition = condition(origin.scope, origin.preset, chain);
