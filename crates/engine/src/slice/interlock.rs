@@ -13,9 +13,9 @@ use rslicer_geometry::{
 use rslicer_print::{FlowRole, ObjectContext, RegionId, SliceError};
 
 use super::{Phases, Regions};
+use cells::{Cells, Kernel, Layer, Run};
 
-/// Column, row and level. Levels are counted in cell heights.
-type Cell = [i32; 3];
+mod cells;
 
 /// Regions this close count as touching, in units.
 const GAP: f64 = 10.0;
@@ -77,37 +77,6 @@ pub fn generate(
     Ok(layers)
 }
 
-/// The cells around one, as a diamond in the plane and a block in height.
-// Orca: VoxelUtils.cpp::DilationKernel
-fn kernel(size: usize) -> Vec<Cell> {
-    let size = size as i32;
-    let (start, end) = (-(size / 2), size - size / 2);
-    let mut out = Vec::new();
-    // The share of the way from the middle to the rim, in whole numbers.
-    let share = |v: i32| {
-        let limit = if v < 0 { start } else { (end - 1).max(1) };
-        size.pow(3) * v / limit
-    };
-    for x in start..end {
-        for y in start..end {
-            if share(x) + share(y) <= size.pow(3) {
-                out.extend((start..end).map(|z| [x, y, z]));
-            }
-        }
-    }
-    out
-}
-
-fn dilate(mut cells: Vec<Cell>, kernel: &[Cell]) -> Vec<Cell> {
-    cells.sort_unstable();
-    cells.dedup();
-    let near = |c: &Cell| kernel.iter().map(|k| [c[0] + k[0], c[1] + k[1], c[2] + k[2]]).collect::<Vec<_>>();
-    let mut out: Vec<Cell> = cells.par_iter().flat_map_iter(near).filter(|c| c[2] >= 0).collect();
-    out.par_sort_unstable();
-    out.dedup();
-    out
-}
-
 fn turned(area: &MultiPolygon, rotation: Rotation) -> MultiPolygon {
     let mut area = area.clone();
     area.points_mut().rotate(rotation);
@@ -138,9 +107,7 @@ impl Interlocking<'_> {
             self.boundary_cells(&areas, self.depth)
         });
         let [a, b] = shells;
-        let b = b?;
-        let mut cells = a?;
-        cells.retain(|c| b.binary_search(c).is_ok());
+        let mut cells = a?.common(&b?);
         if cells.is_empty() {
             return Ok(layers);
         }
@@ -153,7 +120,7 @@ impl Interlocking<'_> {
         let mut layers = layers;
         if self.avoidance > 0 {
             let air = self.boundary_cells(&whole, self.avoidance)?;
-            cells.retain(|c| air.binary_search(c).is_err());
+            cells = cells.without(&air);
             layers = self.widen_thin_parts(layers, pair, &cells, line)?;
         }
         self.weave(layers, pair, &cells, &whole)
@@ -161,51 +128,43 @@ impl Interlocking<'_> {
 
     /// The cells near the surface of a body, given its area on each layer.
     // Orca: InterlockingGenerator.cpp::InterlockingGenerator::addBoundaryCells
-    fn boundary_cells(&self, areas: &[MultiPolygon], size: usize) -> Result<Vec<Cell>, SliceError> {
+    fn boundary_cells(&self, areas: &[MultiPolygon], size: usize) -> Result<Cells, SliceError> {
         let width = self.cell_width();
         // Cells of an even kernel lie around a corner instead of a middle.
         let shift = if size.is_multiple_of(2) { width / 2 } else { 0 };
         let level_shift = if size.is_multiple_of(2) { self.beam_layers } else { 0 };
-        let mut cells: Vec<Cell> = Vec::new();
         let found = self.phases.layers(84..84, (0..areas.len()).collect(), |_, i: usize| {
-            let level = ((i + level_shift) / self.cell_layers()) as i32;
-            let mut out = Vec::new();
+            let mut sides = Vec::new();
             let move_by = Point::new(shift, shift).to_vector();
             for ring in areas[i].rings() {
                 for s in ring.segments() {
-                    walk_line(Segment::new(s.a + move_by, s.b + move_by), width, |x, y| {
-                        out.push([x, y, level])
+                    walk_line(Segment::new(s.a + move_by, s.b + move_by), width, |column, y| {
+                        sides.push(Run { column, from: y, to: y });
                     });
                 }
             }
-            // Tops and bottoms count half a cell lower than sides. Cells below the bed are dropped later.
-            let skin_level = (i as i32 + level_shift as i32 - self.beam_layers as i32)
-                .div_euclid(self.cell_layers() as i32);
             let skin = if i == 0 { areas[0].clone() } else { areas[i].xor(&areas[i - 1]) };
             let skin = skin.opened(f64::from(width) / 2.0);
-            cells_within(&skin, width, shift, |x, y| out.push([x, y, skin_level]));
-            out.sort_unstable();
-            out.dedup();
-            Ok(out)
+            Ok([Layer::new(sides), Layer::new(runs_within(&skin, width, shift))])
         })?;
-        found.into_iter().for_each(|f| cells.extend(f));
-        Ok(dilate(cells, &kernel(size)))
-    }
-
-    fn cell_square(&self, [x, y, _]: Cell) -> Polygon {
-        let width = self.cell_width();
-        Rect::new(Point::new(x * width, y * width), Point::new((x + 1) * width, (y + 1) * width)).into()
-    }
-
-    /// The cells of each level, which are sorted by column first.
-    fn by_level<'c>(&self, cells: &'c [Cell], layer_count: usize) -> Vec<Vec<&'c Cell>> {
-        let mut levels = vec![Vec::new(); layer_count.div_ceil(self.cell_layers())];
-        for cell in cells {
-            if let Some(level) = levels.get_mut(cell[2] as usize) {
-                level.push(cell);
-            }
+        // Tops and bottoms count half a cell lower than sides, so there is one level below the bed.
+        let skin_level = |i: usize| {
+            (i + level_shift + self.cell_layers()).saturating_sub(self.beam_layers) / self.cell_layers()
+        };
+        let mut levels = vec![Vec::new(); areas.len().div_ceil(self.cell_layers()) + 2];
+        for (i, [sides, skin]) in found.into_iter().enumerate() {
+            levels[(i + level_shift) / self.cell_layers() + 1].extend(sides.into_runs());
+            levels[skin_level(i)].extend(skin.into_runs());
         }
-        levels
+        let levels = levels.into_par_iter().map(Layer::new).collect();
+        Ok(Kernel::new(size).dilate(levels))
+    }
+
+    /// A row of cells, and the part of each of its cells between two distances across the row.
+    fn beam(&self, run: Run, from: i32, to: i32) -> Rect {
+        let width = self.cell_width();
+        let start = run.column * width;
+        Rect::new(Point::new(start + from, run.from * width), Point::new(start + to, (run.to + 1) * width))
     }
 
     /// Where a strip is too thin to hold beams that stay away from the surface, it grows into the other region.
@@ -214,16 +173,17 @@ impl Interlocking<'_> {
         &self,
         layers: Vec<Regions>,
         pair: [usize; 2],
-        cells: &[Cell],
+        cells: &Cells,
         line: f64,
     ) -> Result<Vec<Regions>, SliceError> {
         let detect = f64::from(self.beam_width) * self.avoidance as f64 + ROUNDING;
         let expand = f64::from(self.beam_width) * (self.avoidance - 1) as f64 + ROUNDING;
-        let near: Vec<MultiPolygon> = self
-            .by_level(cells, layers.len())
+        let near: Vec<MultiPolygon> = cells
+            .levels(layers.len().div_ceil(self.cell_layers()))
             .par_iter()
             .map(|cells| {
-                let squares: Vec<Polygon> = cells.iter().map(|c| self.cell_square(**c)).collect();
+                let whole = |run: &Run| Polygon::from(self.beam(*run, 0, self.cell_width()));
+                let squares: Vec<Polygon> = cells.runs().iter().map(whole).collect();
                 turned(&squares.closed(ROUNDING).offset(detect), self.rotation.inverse())
             })
             .collect();
@@ -252,27 +212,26 @@ impl Interlocking<'_> {
         &self,
         layers: Vec<Regions>,
         pair: [usize; 2],
-        cells: &[Cell],
+        cells: &Cells,
         whole: &[MultiPolygon],
     ) -> Result<Vec<Regions>, SliceError> {
-        let levels = self.by_level(cells, layers.len());
+        let levels = cells.levels(layers.len().div_ceil(self.cell_layers()));
         // For each level, both halves of the height, and both regions.
         let beams: Vec<[[MultiPolygon; 2]; 2]> = levels
             .par_iter()
             .map(|cells| {
+                // Beams of neighbouring cells are one.
                 [false, true].map(|upper| {
+                    let turned_cells = upper.then(|| cells.turned());
+                    let runs = turned_cells.as_ref().unwrap_or(cells).runs();
                     [0, 1].map(|side| {
-                        let beam = |cell: &&Cell| {
-                            let Rect { min, .. } = self.cell_square(**cell).bounds();
-                            let (long, start) = (self.cell_width(), side * self.beam_width);
-                            let (from, to) = ((start, 0), (start + self.beam_width, long));
-                            let at = |(x, y): (i32, i32)| {
-                                let (x, y) = if upper { (y, x) } else { (x, y) };
-                                Point::new(min.x + x, min.y + y)
-                            };
-                            Polygon::from(Rect::new(at(from), at(to)))
+                        let start = side * self.beam_width;
+                        let beam = |run: &Run| {
+                            let Rect { min, max } = self.beam(*run, start, start + self.beam_width);
+                            let turn = |p: Point| if upper { Point::new(p.y, p.x) } else { p };
+                            Polygon::from(Rect::new(turn(min), turn(max)))
                         };
-                        let beams: Vec<Polygon> = cells.iter().map(beam).collect();
+                        let beams: Vec<Polygon> = runs.iter().map(beam).collect();
                         turned(&beams.merged(), self.rotation.inverse())
                     })
                 })
@@ -297,10 +256,13 @@ impl Interlocking<'_> {
 /// Grows the parts of two areas that border on air, both at the same pace, until they meet or have gone `reach`.
 // Orca: InterlockingGenerator.cpp::InterlockingGenerator::growBorderAreasPerpendicular
 fn grow_from_air(areas: &[MultiPolygon; 2], line: f64, reach: f64) -> [MultiPolygon; 2] {
+    /// More steps are not worth the time. The settings that ask for them make beams of centimetres.
+    const MAX_STEPS: f64 = 64.0;
     let core = areas.offset(line).merged().offset(-2.0 * line);
     let mut borders = [0, 1].map(|i| areas[i].difference(&core));
-    for _ in 0..(reach / line) as usize + 2 {
-        let grown = [0, 1].map(|i| borders[i].offset(line));
+    let step = line.max(reach / MAX_STEPS);
+    for _ in 0..(reach / step) as usize + 2 {
+        let grown = [0, 1].map(|i| borders[i].offset(step));
         borders = [0, 1].map(|i| grown[i].difference(&grown[1 - i]));
     }
     borders
@@ -330,11 +292,12 @@ fn walk_line(line: Segment, width: i32, mut visit: impl FnMut(i32, i32)) {
     }
 }
 
-/// Visits the squares whose middle, moved by `shift`, lies in an area.
+/// The squares whose middle, moved by `shift`, lies in an area.
 // Orca: VoxelUtils.cpp::VoxelUtils::walkDilatedAreas, spreadDotsArea
-fn cells_within(area: &MultiPolygon, width: i32, shift: i32, mut visit: impl FnMut(i32, i32)) {
+fn runs_within(area: &MultiPolygon, width: i32, shift: i32) -> Vec<Run> {
+    let mut out = Vec::new();
     if area.is_empty() {
-        return;
+        return out;
     }
     let bounds = area.bounds();
     let mut crossings: Vec<f64> = Vec::new();
@@ -351,25 +314,18 @@ fn cells_within(area: &MultiPolygon, width: i32, shift: i32, mut visit: impl FnM
         crossings.sort_by(f64::total_cmp);
         for inside in crossings.as_chunks::<2>().0 {
             let row = |y: f64| (y + f64::from(shift - width / 2)) / f64::from(width);
-            for y in row(inside[0]).ceil() as i32..=row(inside[1]).floor() as i32 {
-                visit(column, y);
+            let (from, to) = (row(inside[0]).ceil() as i32, row(inside[1]).floor() as i32);
+            if from <= to {
+                out.push(Run { column, from, to });
             }
         }
     }
+    out
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn kernels_are_diamonds() {
-        assert_eq!(kernel(1), [[0, 0, 0]]);
-        // Three of four: the far corner is left out.
-        assert_eq!(kernel(2).len(), 3 * 2);
-        // Of 3 by 3, the corners are left out.
-        assert_eq!(kernel(3).len(), 5 * 3);
-    }
 
     #[test]
     fn lines_visit_all_squares_on_their_way() {
@@ -387,8 +343,7 @@ mod tests {
     #[test]
     fn areas_visit_squares_by_their_middle() {
         let area = Polygon::from(Rect::new((0, 0).into(), (24, 26).into())).merged();
-        let mut out = Vec::new();
-        cells_within(&area, 10, 0, |x, y| out.push((x, y)));
-        assert_eq!(out, [(0, 0), (0, 1), (0, 2), (1, 0), (1, 1), (1, 2)]);
+        let run = |column| Run { column, from: 0, to: 2 };
+        assert_eq!(runs_within(&area, 10, 0), [run(0), run(1)]);
     }
 }

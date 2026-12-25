@@ -14,7 +14,7 @@ const COUNT: f64 = 1_000.0;
 /// Percentages of a length or a speed.
 const PART: f64 = 1_000.0;
 
-/// Limits by key, separated by spaces. They go before those of the unit.
+/// Limits by key, separated by spaces. They go before those of the unit, and can be narrower than those of the definition.
 const BY_KEY: &[(&str, f64, f64)] = &[
     // Presets write "no limit" like this.
     ("bed_mesh_min bed_mesh_max", -100_000.0, 100_000.0),
@@ -37,6 +37,9 @@ const BY_KEY: &[(&str, f64, f64)] = &[
         100.0,
     ),
     ("resolution", 0.0, 10.0),
+    // Beams narrower than a line cannot be printed, but there would be any number of them.
+    ("interlocking_beam_width", 0.1, 50.0),
+    ("interlocking_depth interlocking_boundary_avoidance", 0.0, 100.0),
     ("flush_volumes_matrix flush_volumes_vector", 0.0, 100_000.0),
     ("flush_multiplier flush_multiplier_fast", 0.0, COUNT),
     ("nozzle_volume filament_multitool_ramming_volume", 0.0, 100_000.0),
@@ -81,8 +84,15 @@ pub(crate) fn limits(def: &OptionDef) -> (f64, f64) {
     let own = BY_KEY.iter().find(|(keys, ..)| keys.split_ascii_whitespace().any(|key| key == def.key));
     let is_place = matches!(def.kind, Kind::Point | Kind::Points);
     let usual = || if is_place { (-FAR, FAR) } else { of_unit(def.unit) };
-    let (low, high) = own.map_or_else(usual, |(_, low, high)| (*low, *high));
-    (def.min.unwrap_or(low), def.max.unwrap_or(high))
+    match own {
+        Some((_, low, high)) => {
+            (def.min.map_or(*low, |min| min.max(*low)), def.max.map_or(*high, |max| max.min(*high)))
+        }
+        None => {
+            let (low, high) = usual();
+            (def.min.unwrap_or(low), def.max.unwrap_or(high))
+        }
+    }
 }
 
 /// The limits of an option if a number of a value is outside of them and not known to be a misprint.
