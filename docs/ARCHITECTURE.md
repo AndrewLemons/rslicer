@@ -84,3 +84,18 @@ before; heap for the engine alone, with the mesh; and heap beyond the mesh for t
 
 About half of the footprint of the largest is freed memory that the allocator of macOS keeps for later;
 `malloc_zone_pressure_relief` does not return it.
+
+Rough models, with thousands of islands and holes on a layer, must not take longer than their size explains. Whoever asks for each
+island or hole what is near it uses `geometry::AreaIndex`, `SegmentTree` or `print::IslandFinder` instead of the whole layer.
+`crates/engine/tests/growth.rs` slices such shapes with a number of parts and with four times as many, and fails if more than
+4.7 times as many points go into arrangements and indices. A P1S with a 0.4 mm nozzle on 12 busy cores, wall time and peak memory:
+
+| Model | Triangles | rslicer | OrcaSlicer 2.5.4 |
+|---|---|---|---|
+| Peak or pit in every mm², 100 mm wide | 41 000 | 2.7 s, 0.19 GB | 5.7 s |
+| The same, 200 mm wide | 162 000 | 13 s, 0.50 GB | 40 s, 2.8 GB |
+| Peak or pit in every 0.25 mm², 150 mm wide | 362 000 | 9.2 s, 0.53 GB | 26 s, 1.9 GB |
+| Plate with 1600 holes | 168 000 | 4.9 s, 1.1 GB | 27 s, 3.1 GB |
+| 784 pins | 50 000 | 3.7 s, 0.32 GB | 7.8 s |
+| Lithophane, 200 mm wide | 1 340 000 | 2.6 s, 0.46 GB | 11 s |
+| 900 mushrooms on organic supports | 115 000 | 15 to 20 s, 0.6 GB | 37 s, 4.6 GB |

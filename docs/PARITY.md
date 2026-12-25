@@ -324,7 +324,8 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
 - **Order of islands** is improved by turning around parts of the tour until that stops helping, which also removes all crossings.
   With a prime tower a layer ends near it. The reference means to do so, too, but mixes up units and ends near the origin.
 - **Lines without a fixed order**, such as infill, are ordered all together, also across regions that print one after the other.
-- **Lines of varying width** get their flow and speed line by line, so the limit for volumetric speed holds everywhere.
+- **Lines of varying width** get their flow and speed line by line, so the limit for volumetric speed holds everywhere. Lines
+  in a row whose speeds would differ by no more than 1 mm/s share the lowest one.
 - **Custom G-code** that changes the height of the nozzle is followed, so the next travel starts from where the nozzle really is.
 - **Travels never sink on the way.** From any height above the target the nozzle crosses first and goes down there. The
   reference sinks along the way from above a finished object to the next one. If custom G-code leaves the nozzle lower
