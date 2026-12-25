@@ -15,6 +15,7 @@ mod drc;
 mod error;
 mod files;
 mod gltf;
+mod names;
 mod number;
 mod obj;
 mod open;

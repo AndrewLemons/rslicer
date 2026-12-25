@@ -3,12 +3,14 @@
 //! Packing takes most of the time of saving a project. A packed stream may consist of parts that were packed separately, so
 //! that even a single file can be packed in parallel.
 
+use std::collections::HashSet;
 use std::io::{Read, Seek, SeekFrom, Write};
 
 use flate2::{Compress, Compression, FlushCompress};
 use rayon::prelude::*;
 
-use crate::error::Result;
+use crate::error::{FormatError, Result};
+use crate::names::is_plain;
 
 const PIECE: usize = 1 << 20;
 const LARGE: u64 = u32::MAX as u64;
@@ -31,6 +33,8 @@ pub(crate) struct Packer<W> {
     out: W,
     at: u64,
     entries: Vec<Entry>,
+    /// Of the entries, in small letters.
+    names: HashSet<String>,
 }
 
 struct Piece {
@@ -61,11 +65,11 @@ fn pack(data: &[u8], is_last: bool) -> Piece {
 impl<W: Write + Seek> Packer<W> {
     pub fn new(mut out: W) -> Result<Self> {
         let at = out.stream_position()?;
-        Ok(Self { out, at, entries: Vec::new() })
+        Ok(Self { out, at, entries: Vec::new(), names: HashSet::new() })
     }
 
     pub fn contains(&self, name: &str) -> bool {
-        self.entries.iter().any(|entry| entry.name.eq_ignore_ascii_case(name))
+        self.names.contains(&name.to_lowercase())
     }
 
     fn put(&mut self, data: &[u8]) -> Result<()> {
@@ -112,6 +116,14 @@ impl<W: Write + Seek> Packer<W> {
     }
 
     fn add_batches(&mut self, name: &str, mut next: impl FnMut(usize) -> Result<Vec<Piece>>) -> Result<()> {
+        // Where names come from strangers, they are checked before. This is what holds if somebody forgets it: printers could take
+        // another file than the one that was meant.
+        if !is_plain(name) || !self.names.insert(name.to_lowercase()) {
+            return Err(FormatError::damaged(
+                name.escape_debug().to_string(),
+                "this name cannot be in the file",
+            ));
+        }
         let start = self.at;
         let mut header = Vec::with_capacity(64 + name.len());
         header.extend(b"PK\x03\x04");
@@ -263,6 +275,34 @@ mod tests {
         let mut text = Vec::new();
         other.by_name("long").unwrap().read_to_end(&mut text).unwrap();
         assert!(text == long);
+    }
+
+    #[test]
+    fn no_two_names_mean_the_same() {
+        let mut packer = Packer::new(Cursor::new(Vec::new())).unwrap();
+        packer.add("a/b.gcode", b"mine").unwrap();
+        for name in [
+            "a/b.gcode",
+            "A/B.gcode",
+            "/a/b.gcode",
+            "./a/b.gcode",
+            "a//b.gcode",
+            "a/./b.gcode",
+            "x/../a/b.gcode",
+            "a\\b.gcode",
+            "a/b.gcode ",
+            "a/b.gcode.",
+            "a/b.gcode/",
+            "a/b.gcode\0",
+            "a/b.gcode\0.txt",
+            "a/b\u{7f}.gcode",
+            "",
+        ] {
+            assert!(packer.add(name, b"theirs").is_err(), "{name:?}");
+        }
+        packer.add("a/c.gcode", b"").unwrap();
+        let archive = Archive::new(packer.finish().unwrap().into_inner()).unwrap();
+        assert_eq!(archive.names().collect::<Vec<_>>(), ["a/b.gcode", "a/c.gcode"]);
     }
 
     #[test]

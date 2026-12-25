@@ -23,6 +23,7 @@ use super::{extras, model};
 use crate::archive::{Archive, Unpacker};
 use crate::error::{FormatError, Result, check};
 use crate::files::read_file;
+use crate::names::plain_name;
 use crate::scene::{Notes, Problem};
 use crate::xml::{Element, parse};
 
@@ -907,21 +908,21 @@ impl<'a> Reader<'a> {
             return Ok(info);
         }
         let archive = &self.package.archive;
-        let mut used: BTreeSet<&str> =
-            KNOWN.into_iter().chain(self.names.iter().map(String::as_str)).collect();
+        let mut used: BTreeSet<&str> = self.names.iter().map(String::as_str).collect();
         for plate in &self.plates {
             used.extend(metadata(plate).filter(|(key, _)| key.ends_with("_file")).map(|(_, name)| name));
         }
         for name in archive.names() {
             let lower = name.to_ascii_lowercase();
+            let is_preset = preset_kind(&lower).is_some();
             let is_known = used.iter().any(|known| known.eq_ignore_ascii_case(name))
-                || lower.starts_with("_rels/")
-                || lower.starts_with("3d/")
-                || lower.contains("/_rels/")
-                || name.starts_with(super::TEXTURES)
                 || (name == OLD_CAD && archive.contains(CAD))
-                || is_of_plate(&lower);
+                || is_own_name(name) && !is_preset;
             if is_known {
+                continue;
+            }
+            if plain_name(name).is_none() {
+                self.notes.missing("Files with dubious names are left out", name.escape_debug().to_string());
                 continue;
             }
             let Some(data) = archive.read(name)? else { continue };
@@ -943,6 +944,18 @@ impl<'a> Reader<'a> {
 /// Entries of a plate that name its pictures, in the order of [`PICTURES`](super::PICTURES).
 pub(super) const PICTURE_KEYS: [&str; 4] =
     ["thumbnail_file", "thumbnail_no_light_file", "top_file", "pick_file"];
+
+/// Whether files with this name have a meaning in a project, so that nothing else can have it.
+pub(super) fn is_own_name(name: &str) -> bool {
+    let lower = name.to_ascii_lowercase();
+    KNOWN.iter().any(|known| known.eq_ignore_ascii_case(name))
+        || lower.starts_with("_rels/")
+        || lower.starts_with("3d/")
+        || lower.contains("/_rels/")
+        || lower.starts_with(&super::TEXTURES.to_ascii_lowercase())
+        || is_of_plate(&lower)
+        || preset_kind(&lower).is_some()
+}
 
 /// Whether a file is one of those that each plate has.
 fn is_of_plate(name: &str) -> bool {

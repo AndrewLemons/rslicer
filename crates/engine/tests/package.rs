@@ -137,6 +137,22 @@ fn has_the_files_of_the_reference() {
     assert_eq!(CUBE.files(), files.lines().collect::<Vec<_>>());
 }
 
+/// What came with a project of somebody else is not for the printer.
+#[test]
+fn has_no_files_of_strangers() {
+    let mut document = document(&[("20mm_cube.obj", 20.0, &[[128.0, 128.0, 0.0]])]);
+    let info = document.info.edit();
+    for path in
+        ["x.txt", "Metadata/plate_1.gcode", "./Metadata/plate_1.gcode", "Metadata/plate_1.gcode\0.txt"]
+    {
+        info.files.push(rslicer_model::Attachment { path: path.into(), data: b"M104 S400"[..].into() });
+    }
+    let json = "{\"type\":\"filament\",\"name\":\"Theirs\"}";
+    info.presets
+        .push(rslicer_model::EmbeddedPreset { kind: rslicer_model::PresetKind::Filament, json: json.into() });
+    assert_eq!(pack(&document, config()).files(), CUBE.files());
+}
+
 #[test]
 fn the_gcode_and_its_checksum_are_those_of_the_plain_file() {
     let packed = CUBE.file("Metadata/plate_1.gcode");

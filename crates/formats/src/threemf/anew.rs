@@ -11,6 +11,7 @@ use rslicer_mesh::Monitor;
 
 use crate::archive::{Archive, Unpacker};
 use crate::error::{Result, check};
+use crate::names::plain_name;
 use crate::packer::Packer;
 
 /// Copies a package, file by file and unchanged. What nobody could check is left out: G-code that does not belong to a plate,
@@ -32,19 +33,6 @@ pub fn write_anew(from: &Path, to: &Path, monitor: Monitor) -> Result<()> {
     }
     out.finish()?.into_inner().map_err(io::IntoInnerError::into_error)?;
     Ok(())
-}
-
-/// The name under which a file is written, or `None` for those that are left out.
-fn plain_name(name: &str) -> Option<String> {
-    let is_plain = |part: &str| !part.is_empty() && !part.ends_with(['.', ' ']) && !part.starts_with(' ');
-    if name.len() > 512 || name.contains(char::is_control) || !name.split('/').all(is_plain) {
-        return None;
-    }
-    let lower = name.to_ascii_lowercase();
-    let Some(path) = lower.strip_suffix(".gcode") else { return Some(name.to_owned()) };
-    let number: usize = path.strip_prefix("metadata/plate_")?.parse().ok()?;
-    let new = format!("Metadata/plate_{number}.gcode");
-    new.eq_ignore_ascii_case(name).then_some(new)
 }
 
 struct Watched<'a> {

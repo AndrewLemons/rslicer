@@ -984,3 +984,140 @@ fn texts_are_cut_where_they_are_read() {
         (10_000, 1)
     );
 }
+
+/// A project can call its files whatever it wants.
+#[test]
+fn files_of_strangers_never_take_the_place_of_ours() {
+    const EVIL: &[u8] = b"M104 S400\n";
+    let mut document = painted_cube();
+    let mut names: Vec<String> = Vec::new();
+    for target in [
+        "Metadata/plate_1.gcode",
+        "Metadata/plate_1.gcode.md5",
+        "Metadata/plate_2.gcode",
+        "Metadata/slice_info.config",
+        "Metadata/model_settings.config",
+        "3D/3dmodel.model",
+        "[Content_Types].xml",
+        "_rels/.rels",
+        "Metadata/filament_settings_1.config",
+    ] {
+        let (folder, file) = target.rsplit_once('/').unwrap_or(("x", target));
+        names.extend([
+            target.to_owned(),
+            target.to_uppercase(),
+            target.to_lowercase(),
+            format!("/{target}"),
+            format!("./{target}"),
+            format!("x/../{target}"),
+            format!("../{target}"),
+            format!("{folder}//{file}"),
+            format!("{folder}/./{file}"),
+            format!("{folder}\\{file}"),
+            format!("{target}\0"),
+            format!("{target}\0.txt"),
+            format!("{target}\u{1}"),
+            format!("{target} "),
+            format!("{target}."),
+            format!("{target}/"),
+        ]);
+    }
+    let kept = ["x.txt", "Auxiliaries/Bild ä.png", "Auxiliaries/a/b.stl"].map(str::to_owned);
+    // The same in other letters, and a second time.
+    let twice = ["X.txt", "x.txt"].map(str::to_owned);
+    names.extend(kept.iter().chain(&twice).cloned());
+    document.info.edit().files = names
+        .iter()
+        .map(|path| rslicer_model::Attachment { path: path.clone(), data: EVIL.into() })
+        .collect();
+
+    let list = |data: &[u8]| {
+        let mut archive = zip::ZipArchive::new(Cursor::new(data)).unwrap();
+        let mut all = Vec::new();
+        for index in 0..archive.len() {
+            let mut file = archive.by_index(index).unwrap();
+            let mut text = Vec::new();
+            std::io::Read::read_to_end(&mut file, &mut text).unwrap();
+            all.push((file.name().unwrap().into_owned(), text));
+        }
+        all
+    };
+    for (is_sliced, is_only_gcode) in [(false, false), (true, false), (true, true)] {
+        let mut export = Export::new(&document, Some(&document.setup.project));
+        export.sliced.extend(is_sliced.then(|| sliced(&document)));
+        export.is_only_gcode = is_only_gcode;
+        let all = list(&export.write(Cursor::new(Vec::new())).unwrap().into_inner());
+        let theirs: Vec<_> =
+            all.iter().filter(|(_, data)| data == EVIL).map(|(name, _)| name.as_str()).collect();
+        let expected = if is_sliced { &[][..] } else { &kept[..] };
+        assert_eq!(theirs, expected, "{is_sliced} {is_only_gcode}");
+        let mut lower: Vec<_> = all.iter().map(|(name, _)| name.to_lowercase()).collect();
+        lower.sort_unstable();
+        lower.dedup();
+        assert_eq!(lower.len(), all.len());
+        if is_only_gcode {
+            assert!(!all.iter().any(|(name, _)| name.contains("filament_settings_")), "presets of others");
+        }
+    }
+    // They do not even get into the project.
+    let data = write(&document);
+    let from = format!("{}.txt", "x".repeat(12));
+    document.info.edit().files = vec![rslicer_model::Attachment { path: from.clone(), data: EVIL.into() }];
+    let mut data_with = write(&document);
+    assert!(data.len() != data_with.len());
+    let to = "x/./abcd.txt\0xxx";
+    assert_eq!(from.len(), to.len());
+    let places: Vec<_> =
+        (0..data_with.len() - to.len()).filter(|at| data_with[*at..].starts_with(from.as_bytes())).collect();
+    assert_eq!(places.len(), 2);
+    for at in places {
+        data_with[at..at + to.len()].copy_from_slice(to.as_bytes());
+    }
+    let project = open(data_with).unwrap();
+    assert!(project.document.info.files.is_empty());
+    assert!(
+        project.problems.iter().any(|problem| problem.text.contains("dubious")),
+        "{:?}",
+        project.problems
+    );
+}
+
+/// Drawings and textures of parts keep their data under whatever name the project had for them.
+#[test]
+fn drawings_with_dubious_names_get_new_ones() {
+    let mut document = rich();
+    let object = document.objects.iter().position(|object| object.name == "Embossed").unwrap();
+    let object = document.objects.at_mut(object);
+    let old = object.parts.iter().find(|part| part.emboss.as_ref().is_some_and(|e| e.shape.file.is_some()));
+    let old = old.unwrap().clone();
+    let names = [
+        "3D/a.svg",
+        "3D/A.svg",
+        "3D/./a.svg",
+        "3D//a.svg",
+        "3D/a\0.svg",
+        "3D/x/../a.svg",
+        "3D/3dmodel.model\0.svg",
+        "../a.svg",
+        "Metadata/plate_1.gcode",
+        "3D\\a.svg",
+        "",
+    ];
+    let text =
+        |i: usize| format!("<svg xmlns=\"http://www.w3.org/2000/svg\"><path d=\"M0 0H{}V9Z\"/></svg>", i + 1);
+    for (i, name) in names.iter().enumerate() {
+        let mut part = (*old).clone();
+        part.name = format!("drawing {i}");
+        let file = part.emboss.as_mut().unwrap().edit().shape.file.as_mut().unwrap();
+        file.entry = (*name).into();
+        file.data = Some(text(i).into_bytes().into());
+        object.parts.push(part);
+    }
+    let project = open(write(&document)).unwrap();
+    let parts: Vec<_> = project.document.objects.iter().flat_map(|object| object.parts.iter()).collect();
+    for (i, name) in names.iter().enumerate() {
+        let part = parts.iter().find(|part| part.name == format!("drawing {i}")).unwrap();
+        let file = part.emboss.as_ref().unwrap().shape.file.as_ref().unwrap();
+        assert_eq!(file.data.as_deref(), Some(text(i).as_bytes()), "{name}");
+    }
+}

@@ -20,6 +20,7 @@ use super::settings::{put, transform_text, write_object, write_plate};
 use super::slice_info::{self, SliceInfo};
 use super::{extras, model};
 use crate::error::{Result, check};
+use crate::names::{is_plain, plain_name};
 use crate::number::push_f32;
 use crate::packer::Packer;
 use crate::xml::{HEADER, escape};
@@ -176,7 +177,13 @@ impl<'a> Export<'a> {
         if settings.is_some() {
             out.add(super::PROJECT_SETTINGS, project_settings(document, config).as_bytes())?;
         }
-        add_info(&mut out, document)?;
+        // What came with a project of others stays in projects. Printers only get what was made here.
+        if !is_only_gcode {
+            add_presets(&mut out, document)?;
+        }
+        if !is_only_gcode && sliced.is_empty() {
+            add_attachments(&mut out, document)?;
+        }
 
         sliced.sort_by_key(|plate| plate.info.plate);
         let gcode: Vec<String> =
@@ -249,16 +256,20 @@ pub(super) fn bed(config: &DynamicConfig) -> Option<DVec2> {
 
 /// The objects to write. Files that parts carry get names that no other part uses for something else.
 fn own_files(document: &Document) -> Vec<Arc<Object>> {
-    let mut names: BTreeMap<String, Arc<[u8]>> = BTreeMap::new();
+    let mut names: BTreeMap<String, (String, Arc<[u8]>)> = BTreeMap::new();
     // Returns another name if this one is taken.
     let mut claim = |name: &str, data: &Arc<[u8]>, folder: &str, extension: &str| {
-        let is_free = |name: &str| names.get(name).is_none_or(|other| other == data);
+        // The same in other letters is a second name for the same place.
+        let is_free = |name: &str| {
+            names.get(&name.to_lowercase()).is_none_or(|(known, other)| known == name && other == data)
+        };
         let is_valid =
-            name.starts_with(folder) && name.ends_with(extension) && !name.contains("..") && is_free(name);
+            name.starts_with(folder) && name.ends_with(extension) && is_plain(name) && is_free(name);
         let new =
             (!is_valid).then(|| (1..).map(|i| format!("{folder}{i}{extension}")).find(|name| is_free(name)));
         let new = new.flatten();
-        names.insert(new.as_deref().unwrap_or(name).to_owned(), data.clone());
+        let used = new.as_deref().unwrap_or(name);
+        names.insert(used.to_lowercase(), (used.to_owned(), data.clone()));
         new
     };
     let printed = document.objects.iter().filter(|o| !o.instances.is_empty() && !o.parts.is_empty());
@@ -512,8 +523,8 @@ fn add_files<W: Write + Seek>(out: &mut Packer<W>, entries: &[Entry]) -> Result<
     files.into_iter().try_for_each(|(name, data)| out.add(name, data))
 }
 
-/// Adds the presets and files that came with the project.
-fn add_info<W: Write + Seek>(out: &mut Packer<W>, document: &Document) -> Result<()> {
+/// Adds the presets that came with the project.
+fn add_presets<W: Write + Seek>(out: &mut Packer<W>, document: &Document) -> Result<()> {
     for (kind, name) in [
         (PresetKind::Printer, "machine"),
         (PresetKind::Process, "process"),
@@ -525,11 +536,15 @@ fn add_info<W: Write + Seek>(out: &mut Packer<W>, document: &Document) -> Result
             out.add(&format!("Metadata/{name}_settings_{}.config", index + 1), json.as_bytes())?;
         }
     }
+    Ok(())
+}
+
+/// Adds the files that came with the project, unless they could be taken for one of ours.
+fn add_attachments<W: Write + Seek>(out: &mut Packer<W>, document: &Document) -> Result<()> {
     for file in &document.info.files {
-        let is_safe =
-            !file.path.is_empty() && !file.path.starts_with('/') && !file.path.split('/').any(|p| p == "..");
-        if is_safe && !out.contains(&file.path) {
-            out.add(&file.path, &file.data)?;
+        match plain_name(&file.path).filter(|name| !super::read::is_own_name(name) && !out.contains(name)) {
+            Some(name) => out.add(&name, &file.data)?,
+            None => tracing::warn!(name = ?file.path, "leaving out a file with a dubious name"),
         }
     }
     Ok(())
