@@ -10,7 +10,7 @@ use unicode_bidi::BidiInfo;
 use unicode_script::{Script, UnicodeScript};
 
 use crate::outline::Outline;
-use crate::{Drawing, Font, Piece};
+use crate::{Drawing, EmbossError, Font, Piece};
 
 /// How to set a text. The defaults are those of a new text.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -103,16 +103,27 @@ struct Glyph {
     cluster: u32,
 }
 
+/// The longest text. It would cover the largest printer.
+pub(crate) const MAX_CHARS: usize = 10_000;
+
 /// Sets a text. The baseline of the first line and the start of each line are at the origin before alignment.
 ///
 /// `tolerance` is how far the outlines may be from the true curves, in mm. Divide [`TEXT_TOLERANCE`] by the scale if the
 /// placement enlarges the text much.
 // Orca: Emboss.cpp::text2vshapes, align_shape, get_align_y_offset
-pub fn lay_out(font: &Font, text: &str, style: &TextStyle, tolerance: f64) -> TextDrawing {
+pub fn lay_out(
+    font: &Font,
+    text: &str,
+    style: &TextStyle,
+    tolerance: f64,
+) -> Result<TextDrawing, EmbossError> {
+    if text.len() > MAX_CHARS && text.chars().count() > MAX_CHARS {
+        return Err(EmbossError::TextTooLong);
+    }
     let metrics = font.metrics();
     let scale = style.size / metrics.units_per_em;
     if !(scale.is_finite() && scale > 0.0) {
-        return TextDrawing::default();
+        return Ok(TextDrawing::default());
     }
     let line_height = metrics.ascent - metrics.descent + metrics.line_gap + f64::from(style.line_gap);
     let boldness = style.boldness / metrics.units_per_em * rslicer_geometry::UNITS_PER_MM;
@@ -155,7 +166,7 @@ pub fn lay_out(font: &Font, text: &str, style: &TextStyle, tolerance: f64) -> Te
     align(&mut pieces, style.horizontal, shift);
     // The middle of the small letters.
     let middle = |i: i32| style.size / 3.0 + shift - line_height * f64::from(i) * scale;
-    TextDrawing { drawing: Drawing { pieces, lines: (0..line_count).map(middle).collect() }, missing }
+    Ok(TextDrawing { drawing: Drawing { pieces, lines: (0..line_count).map(middle).collect() }, missing })
 }
 
 fn align(pieces: &mut [Piece], horizontal: Horizontal, up: f64) {

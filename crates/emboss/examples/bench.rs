@@ -44,7 +44,7 @@ fn main() {
     let label = "Rslicer 2026";
     let long = ["The quick brown fox jumps over the lazy dog."; 8].join("\n");
     let style = TextStyle { size: 8.0, ..TextStyle::default() };
-    let text = |text: &str| lay_out(&font, text, &style, TEXT_TOLERANCE).drawing;
+    let text = |text: &str| lay_out(&font, text, &style, TEXT_TOLERANCE).unwrap().drawing;
     time("lay out a label", 20, || text(label));
     time("lay out 8 lines", 20, || text(&long));
 

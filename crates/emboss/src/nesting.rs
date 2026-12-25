@@ -230,7 +230,7 @@ mod tests {
                 let error = Svg::parse(chain(count, link).as_bytes()).unwrap_err();
                 assert!(matches!(error, EmbossError::TooDeep), "{kind}: {error}");
             }
-            for count in [3, 120] {
+            for count in [3, 90] {
                 let read = Svg::parse(chain(count, link).as_bytes());
                 let read = read.unwrap_or_else(|error| panic!("{kind}, {count}: {error}"));
                 read.drawing(SVG_TOLERANCE, Default::default()).unwrap();

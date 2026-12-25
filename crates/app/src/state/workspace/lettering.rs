@@ -170,7 +170,7 @@ fn make(
     let (drawing, missing): (Drawing, Vec<char>) = match &recipe.motif {
         Motif::Text(source) => {
             let text =
-                lay_out(font.ok_or(EmbossError::BadFont)?, &source.text, &source.style, TEXT_TOLERANCE / x);
+                lay_out(font.ok_or(EmbossError::BadFont)?, &source.text, &source.style, TEXT_TOLERANCE / x)?;
             (text.drawing, text.missing)
         }
         Motif::Drawing(sketch) => (sketch.svg.drawing(SVG_TOLERANCE / x, monitor)?, Vec::new()),

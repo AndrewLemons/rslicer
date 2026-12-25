@@ -13,6 +13,8 @@ pub enum EmbossError {
     Svg(#[from] usvg::Error),
     #[error("there is no shape to emboss")]
     Empty,
+    #[error("the text has more than {} characters", crate::text::MAX_CHARS)]
+    TextTooLong,
     #[error("the drawing is far larger than any printer")]
     TooLarge,
     #[error("the parts of the drawing refer to each other in a circle or far too deep")]

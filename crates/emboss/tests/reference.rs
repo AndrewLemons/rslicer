@@ -64,7 +64,7 @@ fn sets_text_like_the_reference() {
         }
     }
     for style in styles {
-        let ours = lay_out(&font(), text, &style, 0.01).drawing.merged();
+        let ours = lay_out(&font(), text, &style, 0.01).unwrap().drawing.merged();
         let theirs = theirs(text, &style);
         // Curves may differ by the tolerances of both, and the rounding of theirs to whole font units.
         let tolerance = 0.012 + style.size / 1000.0;

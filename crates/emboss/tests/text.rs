@@ -15,7 +15,7 @@ fn style(shaping: Shaping) -> TextStyle {
 }
 
 fn bounds(text: &str, style: &TextStyle) -> Rect {
-    lay_out(&font(), text, style, TEXT_TOLERANCE).drawing.bounds()
+    lay_out(&font(), text, style, TEXT_TOLERANCE).unwrap().drawing.bounds()
 }
 
 fn width(text: &str, style: &TextStyle) -> f64 {
@@ -29,7 +29,7 @@ fn kerning_and_ligatures_are_choices() {
     assert!((width("AVAVA", &full(false, false)) - width("AVAVA", &style(PLAIN))).abs() < 1e-3);
     assert!(width("AVAVA", &full(true, false)) < width("AVAVA", &style(PLAIN)) - 0.5);
     // Letter by letter, spaces make no piece.
-    let drawing = lay_out(&font(), "a b\n c", &TextStyle::default(), TEXT_TOLERANCE).drawing;
+    let drawing = lay_out(&font(), "a b\n c", &TextStyle::default(), TEXT_TOLERANCE).unwrap().drawing;
     assert_eq!(drawing.pieces.iter().map(|p| p.line).collect::<Vec<_>>(), [0, 0, 1]);
     assert_eq!(drawing.lines.len(), 2);
 }
@@ -54,7 +54,7 @@ fn gaps_and_weight_change_the_size() {
 #[test]
 fn reports_what_the_font_lacks() {
     for shaping in [PLAIN, Shaping::default()] {
-        let text = lay_out(&font(), "a漢b漢\u{200b}\r\n字", &style(shaping), TEXT_TOLERANCE);
+        let text = lay_out(&font(), "a漢b漢\u{200b}\r\n字", &style(shaping), TEXT_TOLERANCE).unwrap();
         assert_eq!(text.missing, ['漢', '字']);
         assert_eq!(text.drawing.pieces.len(), 2);
     }
@@ -64,9 +64,9 @@ fn reports_what_the_font_lacks() {
 fn odd_input_does_no_harm() {
     for text in ["", "\n\n", "\t", "\u{0}\u{7f}", "🙂", "a\u{301}\u{301}", "\u{202e}abc", "ا\u{200d}ب"] {
         for shaping in [PLAIN, Shaping::default()] {
-            lay_out(&font(), text, &style(shaping), TEXT_TOLERANCE);
+            lay_out(&font(), text, &style(shaping), TEXT_TOLERANCE).unwrap();
             for size in [0.0, -1.0, f64::NAN, f64::INFINITY, 1e-3, 1e4] {
-                lay_out(&font(), text, &TextStyle { size, ..style(shaping) }, TEXT_TOLERANCE);
+                lay_out(&font(), text, &TextStyle { size, ..style(shaping) }, TEXT_TOLERANCE).unwrap();
             }
         }
     }
@@ -209,4 +209,13 @@ fn corrections_of_project_files_are_undone() {
     let shape = rslicer_model::EmbossShape { correction: Some(center), ..Default::default() };
     assert!((placement(&(part * center), &shape)).abs_diff_eq(part, 1e-12));
     assert_eq!(placement(&part, &Default::default()), part);
+}
+
+#[test]
+fn endless_texts_are_refused() {
+    let set = |text: &str| lay_out(&font(), text, &TextStyle::default(), TEXT_TOLERANCE);
+    assert!(set(&"漢 ".repeat(5000)).is_ok());
+    for text in ["A\n".repeat(1_000_000), "漢".repeat(10_001)] {
+        assert!(matches!(set(&text), Err(rslicer_emboss::EmbossError::TextTooLong)));
+    }
 }

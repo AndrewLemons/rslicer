@@ -22,7 +22,7 @@ fn assert_covers(mesh: &Mesh, area: f64, depth: f64) {
 
 #[test]
 fn flat_text_is_a_closed_prism() {
-    let text = lay_out(&font(), "Bagel &\n8%", &TextStyle::default(), 0.01).drawing;
+    let text = lay_out(&font(), "Bagel &\n8%", &TextStyle::default(), 0.01).unwrap().drawing;
     for relief in [Relief::Raised, Relief::Sunk] {
         let how = Emboss { depth: 2.0, relief, on_surface: false, ..RAISED };
         let mesh = emboss(&text, &how, None, Monitor::NONE).unwrap();
@@ -39,7 +39,8 @@ fn projects_onto_a_flat_top() {
     let block = surface(shapes::cuboid(40.0, 40.0, 10.0));
     let bounds = block.hit(DVec3::new(20.0, 20.0, 50.0), -DVec3::Z).unwrap();
     assert!((bounds.point.z - 10.0).abs() < 1e-9 && bounds.normal == DVec3::Z);
-    let text = lay_out(&font(), "Rslicer", &TextStyle { size: 8.0, ..TextStyle::default() }, 0.01).drawing;
+    let text =
+        lay_out(&font(), "Rslicer", &TextStyle { size: 8.0, ..TextStyle::default() }, 0.01).unwrap().drawing;
     let placement = DAffine3::from_translation(DVec3::new(20.0, 20.0, 9.0));
     let mesh = emboss(&text, &RAISED, Some((&block, &placement)), Monitor::NONE).unwrap();
     assert_covers(&mesh, mm2(&text.merged()), 1.0);
@@ -54,7 +55,8 @@ fn projects_onto_a_flat_top() {
 #[test]
 fn follows_curves_also_mirrored_and_scaled() {
     let ball = surface(shapes::sphere(20.0, 96));
-    let text = lay_out(&font(), "Größe", &TextStyle { size: 7.0, ..TextStyle::default() }, 0.01).drawing;
+    let text =
+        lay_out(&font(), "Größe", &TextStyle { size: 7.0, ..TextStyle::default() }, 0.01).unwrap().drawing;
     let area = mm2(&text.merged());
     let at = ball.hit(DVec3::new(50.0, 10.0, 8.0), DVec3::new(-5.0, -1.0, -0.6)).unwrap();
     let upright = place::on_surface(&at);
@@ -136,7 +138,8 @@ fn letters_walk_around_a_cylinder() {
         "Around the post\nand below",
         &TextStyle { size: 6.0, ..TextStyle::default() },
         0.01,
-    );
+    )
+    .unwrap();
     let front = post.hit(DVec3::new(0.0, -50.0, 20.0), DVec3::Y).unwrap();
     let placement = place::on_surface(&front);
     for on_surface in [false, true] {
@@ -162,7 +165,7 @@ fn letters_walk_around_a_cylinder() {
 #[test]
 fn letters_stay_flat_without_an_outline() {
     let post = surface(shapes::cylinder(5.0, 5.0, 32));
-    let text = lay_out(&font(), "abc", &TextStyle::default(), 0.01).drawing;
+    let text = lay_out(&font(), "abc", &TextStyle::default(), 0.01).unwrap().drawing;
     let far = DAffine3::from_translation(DVec3::new(0.0, 100.0, 0.0));
     let how = Emboss { per_glyph: true, on_surface: false, ..RAISED };
     let letters = emboss(&text, &how, Some((&post, &far)), Monitor::NONE).unwrap();
