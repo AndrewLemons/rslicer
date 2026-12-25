@@ -176,9 +176,12 @@ impl PathClipper {
         out: &mut Pieces,
     ) {
         out.clear();
+        let mut points = 0;
         for (i, line) in lines.into_iter().enumerate() {
+            points += line.len();
             self.clip(i as u32, line, false, keep, out);
         }
+        log_work(points);
     }
 
     /// Clips closed lines, given without repeating the first point, and replaces the contents of `out` with the pieces.
@@ -189,9 +192,12 @@ impl PathClipper {
         out: &mut Pieces,
     ) {
         out.clear();
+        let mut points = 0;
         for (i, line) in loops.into_iter().enumerate() {
+            points += line.len();
             self.clip(i as u32, line, true, keep, out);
         }
+        log_work(points);
     }
 
     fn clip(&mut self, path: u32, line: &[Point], closed: bool, keep: Keep, out: &mut Pieces) {

@@ -226,7 +226,8 @@ pub fn loops_outside_in(loops: &(impl Area + ?Sized)) -> Vec<Polygon> {
             Some(first)
         })
         .collect();
-    let bounds: Vec<_> = rings.iter().map(|r| r.bounds()).collect();
+    let boxes = crate::RectIndex::new(rings.iter().map(|r| r.bounds()).collect());
+    let bounds = boxes.boxes();
     let encloses = |hole: usize, inner: usize| {
         let on_boundary = |p: &&Point| rings[hole].locate(**p) == crate::Location::Boundary;
         bounds[hole].contains_rect(bounds[inner])
@@ -237,7 +238,9 @@ pub fn loops_outside_in(loops: &(impl Area + ?Sized)) -> Vec<Polygon> {
     let is_contour = |ring: usize| first_ring.binary_search(&ring).is_ok();
     for (area, &first) in merged.iter().zip(&first_ring) {
         parents[first + 1..first + area.ring_count()].fill(first);
-        let around = (0..rings.len()).filter(|&h| !is_contour(h) && encloses(h, first));
+        let corner = bounds[first].min;
+        let near = boxes.near(crate::Rect::new(corner, corner)).into_iter();
+        let around = near.filter(|&h| !is_contour(h) && encloses(h, first));
         let smallest = around.min_by_key(|&h| rings[h].twice_area().abs());
         parents[first] = smallest.unwrap_or(TOP);
     }

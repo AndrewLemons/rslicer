@@ -179,19 +179,30 @@ impl<T: Coordinate, const D: usize> ShrinkingKdTree<T, D> {
     }
 
     pub fn remove(&mut self, id: usize) {
-        if std::mem::replace(&mut self.removed[id], true) {
-            return;
+        if !std::mem::replace(&mut self.removed[id], true) {
+            self.count_way(id, |left| *left -= 1);
         }
+    }
+
+    /// Changes the count of every subtree that holds a point.
+    fn count_way(&mut self, id: usize, change: impl Fn(&mut u32)) {
         let slot = self.slots[id] as usize;
         let (mut lo, mut hi) = (0, self.tree.len());
         loop {
             let middle = lo + (hi - lo) / 2;
-            self.left[middle] -= 1;
+            change(&mut self.left[middle]);
             match slot.cmp(&middle) {
                 std::cmp::Ordering::Less => hi = middle,
                 std::cmp::Ordering::Greater => lo = middle + 1,
                 std::cmp::Ordering::Equal => return,
             }
+        }
+    }
+
+    /// Brings a removed point back.
+    fn restore(&mut self, id: usize) {
+        if std::mem::replace(&mut self.removed[id], false) {
+            self.count_way(id, |left| *left += 1);
         }
     }
 
@@ -218,6 +229,36 @@ impl<T: Coordinate, const D: usize> ShrinkingKdTree<T, D> {
     }
 }
 
+/// Known points that become available one after the other, for always taking the nearest.
+///
+/// Keeping them in a list and looking at all of it each time takes a time that grows with the square of their number.
+pub struct PointPool {
+    tree: ShrinkingKdTree<i32, 2>,
+}
+
+impl PointPool {
+    /// None of the points is available at first.
+    pub fn new(points: impl IntoIterator<Item = crate::Point>) -> Self {
+        let mut tree = ShrinkingKdTree::new(points);
+        tree.removed.fill(true);
+        tree.left.fill(0);
+        Self { tree }
+    }
+
+    pub fn insert(&mut self, point: usize) {
+        self.tree.restore(point);
+    }
+
+    pub fn remove(&mut self, point: usize) {
+        self.tree.remove(point);
+    }
+
+    /// The nearest available point. Ties go to the lowest index.
+    pub fn nearest(&self, p: crate::Point) -> Option<usize> {
+        self.tree.nearest_where(p, |_| true).map(|(i, _)| i)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use glam::Vec3;
@@ -227,6 +268,25 @@ mod tests {
 
     fn cloud(n: i32) -> Vec<Point> {
         (0..n).map(|i| Point::new(i.wrapping_mul(7919) % 1009, i.wrapping_mul(104_729) % 997)).collect()
+    }
+
+    #[test]
+    fn a_pool_knows_what_is_available() {
+        let points = cloud(300);
+        let mut pool = PointPool::new(points.iter().copied());
+        let mut available = vec![false; points.len()];
+        for (step, q) in cloud(900).into_iter().enumerate() {
+            let i = step * 101 % points.len();
+            available[i] = !available[i];
+            if available[i] {
+                pool.insert(i)
+            } else {
+                pool.remove(i)
+            }
+            let brute =
+                (0..points.len()).filter(|&i| available[i]).min_by_key(|&i| (points[i].distance_sq(q), i));
+            assert_eq!(pool.nearest(q), brute);
+        }
     }
 
     // Orca: test_kdtree.cpp

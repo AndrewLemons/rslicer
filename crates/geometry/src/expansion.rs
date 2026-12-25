@@ -1,6 +1,9 @@
 use rslicer_clipper::{BooleanOp, Cap, Join, Keep, Pieces, Rings};
 
-use crate::{AreaOps, MultiPolygon, Path, Polyline, Rect, mm_to_units_f64, region::Workspace};
+use crate::{
+    AreaIndex, AreaOps, MultiPolygon, Path, Point, Polyline, Rect, RectIndex, mm_to_units_f64,
+    region::Workspace,
+};
 
 /// How [`expand`] proceeds: a slight push across the border, then equal steps.
 ///
@@ -53,32 +56,35 @@ pub struct Expansion {
 // Orca: RegionExpansion.cpp::wave_seeds
 pub fn wave_seeds(sources: &MultiPolygon, boundaries: &MultiPolygon, push: f64) -> Vec<WaveSeed> {
     let mut workspace = Workspace::new();
-    let pushed: Vec<(Rings, Rect)> = sources
+    let pushed: Vec<Rings> = sources
         .iter()
         .map(|source| {
             let mut rings = Rings::default();
             workspace.offset_rings(&source, push, Join::Square, &mut rings);
-            let bounds = source.bounds().inflated(2.0 * push);
-            (rings, bounds)
+            rings
         })
         .collect();
+    let rings: Vec<(usize, &[Point])> = pushed
+        .iter()
+        .enumerate()
+        .flat_map(|(source, rings)| rings.iter().map(move |r| (source, r)))
+        .collect();
+    // A source with thousands of holes can meet as many small boundaries, each next to one of the holes.
+    let boxes = RectIndex::new(rings.iter().map(|(_, r)| Rect::from_points(r.iter().copied())).collect());
     let mut seeds = Vec::new();
     let mut pieces = Pieces::default();
     // One boundary at a time: areas that share an edge would merge into one otherwise.
     for (boundary, area) in boundaries.iter().enumerate() {
-        let bounds = area.bounds();
-        let mut near = pushed.iter().enumerate().filter(|(_, (_, b))| b.intersects(bounds)).peekable();
-        if near.peek().is_none() {
+        let near = boxes.near(area.bounds());
+        if near.is_empty() {
             continue;
         }
-        let mut clipper = area.path_clipper();
-        for (source, (rings, _)) in near {
-            clipper.clip_loops(rings.iter(), Keep::Inside, &mut pieces);
-            seeds.extend(pieces.iter().map(|(piece, points)| {
-                let closing = points.first().filter(|_| piece.closed);
-                WaveSeed { source, boundary, path: points.iter().chain(closing).copied().collect() }
-            }));
-        }
+        area.path_clipper().clip_loops(near.iter().map(|&i| rings[i].1), Keep::Inside, &mut pieces);
+        seeds.extend(pieces.iter().map(|(piece, points)| {
+            let closing = points.first().filter(|_| piece.closed);
+            let source = rings[near[piece.path as usize]].0;
+            WaveSeed { source, boundary, path: points.iter().chain(closing).copied().collect() }
+        }));
     }
     seeds
 }
@@ -94,8 +100,20 @@ pub fn propagate(seeds: &[WaveSeed], boundaries: &MultiPolygon, steps: Expansion
     let mut workspace = Workspace::new();
     let (mut open, mut closed, mut wave) = (MultiPolygon::new(), MultiPolygon::new(), MultiPolygon::new());
     let mut out = Vec::new();
+    let mut known: Option<(usize, AreaIndex)> = None;
     for group in seeds.chunk_by(|a, b| (a.boundary, a.source) == (b.boundary, b.source)) {
-        let boundary = boundaries.get(group[0].boundary).expect("a seed names an area of the boundaries");
+        let index = group[0].boundary;
+        // Thousands of small sources can lie in one boundary with as many holes, so each looks only at what is near.
+        let (_, boundary) = match known.take().filter(|(known, _)| *known == index) {
+            Some(same) => known.insert(same),
+            None => {
+                let area = boundaries.get(index).expect("a seed names an area of the boundaries");
+                known.insert((index, AreaIndex::new(std::iter::once(area).collect())))
+            }
+        };
+        let reach = steps.step * steps.count as f64 * 1.5;
+        let place = Rect::from_points(group.iter().flat_map(|s| s.path.iter().copied()));
+        let boundary = boundary.near(place, reach);
         let paths =
             |loops: bool| group.iter().map(|s| &*s.path).filter(move |p: &&Path| p.is_closed() == loops);
         workspace.stroke(paths(false), steps.step, join, Cap::Round { tolerance }, &mut open);
