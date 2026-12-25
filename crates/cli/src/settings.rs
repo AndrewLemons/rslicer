@@ -57,6 +57,21 @@ impl Args {
         self.set.iter().any(|(key, _)| OptionId::from_key(key) == Some(id))
     }
 
+    /// Whether the arguments name presets of a kind, which then count instead of those of a project.
+    pub fn replaces(&self, kind: Kind) -> bool {
+        match kind {
+            Kind::Printer => self.machine.is_some(),
+            Kind::Process => self.process.is_some(),
+            Kind::Filament => !self.filament.is_empty(),
+        }
+    }
+
+    #[cfg(test)]
+    pub fn with(set: &[(&str, &str)]) -> Self {
+        let set = set.iter().map(|(k, v)| key_value(&format!("{k}={v}")).unwrap()).collect();
+        Self { machine: None, process: None, filament: Vec::new(), set }
+    }
+
     fn resolve_with(&self, project: Option<&DynamicConfig>, run: DynamicConfig) -> Result<DynamicConfig> {
         let load = |kind, text: &Option<String>| text.as_deref().map(|t| load(kind, t)).transpose();
         let (printer, process) = (load(Kind::Printer, &self.machine)?, load(Kind::Process, &self.process)?);
@@ -77,12 +92,8 @@ impl Args {
             return Ok(Selection::for_run(printer, process, filaments, run).full_config());
         };
         check_counts(project)?;
-        let is_given = |kind: &Kind| match kind {
-            Kind::Printer => printer.is_some(),
-            Kind::Process => process.is_some(),
-            Kind::Filament => !filaments.is_empty(),
-        };
-        let missing: Vec<Kind> = missing_presets(project).into_iter().filter(|k| !is_given(k)).collect();
+        let missing: Vec<Kind> =
+            missing_presets(project).into_iter().filter(|k| !self.replaces(*k)).collect();
         if !missing.is_empty() {
             let options: Vec<String> = missing.iter().map(|kind| format!("--{kind}")).collect();
             let error = ProjectError::Incomplete { missing };
@@ -232,8 +243,7 @@ mod tests {
     use super::*;
 
     fn args(set: &[(&str, &str)]) -> Args {
-        let set = set.iter().map(|(k, v)| key_value(&format!("{k}={v}")).unwrap()).collect();
-        Args { machine: None, process: None, filament: Vec::new(), set }
+        Args::with(set)
     }
 
     #[test]

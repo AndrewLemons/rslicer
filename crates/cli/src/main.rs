@@ -2,6 +2,7 @@
 
 mod colors;
 mod export;
+mod foreign;
 mod gcode;
 mod info;
 mod models;

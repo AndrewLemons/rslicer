@@ -25,7 +25,7 @@ use crate::colors::{self, Filaments};
 use crate::models::{self, Model, Models, Reading};
 use crate::progress::{self, Bar};
 use crate::settings;
-use crate::{Hinted, hinted, place, print_json, styled, visible, warn};
+use crate::{Hinted, foreign, hinted, place, print_json, styled, visible, warn};
 
 /// Between the prime tower and objects, in mm: room for brims.
 const TOWER_GAP: f64 = 5.0;
@@ -328,6 +328,7 @@ pub fn load(args: &Input, room: f64) -> Result<Loaded> {
                 settings::warn_about(&project.report, &path.display().to_string());
                 models::tell(path, &project.problems);
                 let config = args.settings.resolve(Some(&project.document.setup.project))?;
+                foreign::warnings(&project.document, &args.settings)?.iter().for_each(|text| warn(text));
                 let colors = Vec::new();
                 return Ok(Loaded {
                     document: project.document,
