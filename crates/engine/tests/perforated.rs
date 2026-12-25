@@ -116,13 +116,13 @@ fn stops_at_its_budget_and_goes_on() {
     slice(&Session::new(Keep::Nothing), &small).unwrap();
     let session = Session::new(Keep::Latest).with_budget(Budget::new(used().unwrap() + ROOM));
     let before = LIVE.load(Relaxed);
-    let left = [(); 3].map(|()| {
+    let left = [(); 8].map(|()| {
         let Failure::Memory(reason) = slice(&session, &large).unwrap_err() else { panic!("another failure") };
         assert_eq!(reason.foreseen, None);
         LIVE.load(Relaxed).saturating_sub(before)
     });
-    // Threads keep some room to work in, but not more each time.
-    assert!(left[0] < 15_000_000 && left[2] < left[0] + 5_000_000, "{left:?} bytes are left over");
+    // Threads keep up to 7 MB of room to work in, now more and now less, but it does not add up.
+    assert!(left.iter().all(|&bytes| bytes < 15_000_000), "{left:?} bytes are left over");
     assert!(slice(&session, &small).unwrap().print.is_some());
 }
 
