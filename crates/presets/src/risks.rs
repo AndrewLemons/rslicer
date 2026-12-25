@@ -10,6 +10,7 @@ use rslicer_config::variants::is_filament_override;
 use rslicer_config::{DynamicConfig, Harm, Kind as Form, Lookup, OptionId, Value, keys, text};
 
 use crate::kind::Kind;
+use crate::names::bare_name;
 use crate::preset::{Origin, Preset};
 use crate::project::missing_presets;
 use crate::selection::{Choice, Selection, is_project_option};
@@ -52,12 +53,35 @@ pub struct Stranger {
     pub hottest: f64,
 }
 
+/// A printer whose preset comes from the file, and whose name does not say what it is built on. The name may promise the
+/// printer on the desk, while the limits and the G-code are those of a larger one.
+#[derive(Clone, PartialEq, Eq, Debug)]
+pub struct MisnamedPrinter {
+    pub name: Arc<str>,
+    /// The preset known here that it builds on.
+    pub base: Arc<str>,
+}
+
+impl MisnamedPrinter {
+    /// `None` if the name tells the base.
+    pub fn new(name: &Arc<str>, base: &Arc<str>) -> Option<Self> {
+        let words = |name: &str| {
+            let words = bare_name(name).split_whitespace().map(str::to_lowercase).collect::<Vec<_>>();
+            format!(" {} ", words.join(" "))
+        };
+        let is_told = words(name).contains(&words(base));
+        (!is_told).then(|| Self { name: name.clone(), base: base.clone() })
+    }
+}
+
 #[derive(Clone, Default, PartialEq, Debug)]
 pub struct Risks {
     /// The worst first.
     pub found: Vec<Risk>,
     /// The name of a printer that only the file knows. There is nothing to compare its settings with.
     pub unknown_printer: Option<Arc<str>>,
+    /// A printer of the file that builds on another one than its name says.
+    pub misnamed_printer: Option<MisnamedPrinter>,
     pub strangers: Vec<Stranger>,
 }
 
@@ -109,12 +133,13 @@ fn is_bed_heat(id: OptionId) -> bool {
     key.ends_with("_plate_temp") || key.ends_with("_plate_temp_initial_layer")
 }
 
-/// Whether an option adds to a temperature.
+/// Whether an option adds to a temperature, or takes from it.
 fn is_difference(id: OptionId) -> bool {
     [
         keys::STANDBY_TEMPERATURE_DELTA.id,
         keys::FILAMENT_PREHEAT_TEMPERATURE_DELTA.id,
         keys::FILAMENT_MAX_TEMPERATURE_DROP_WHEN_EC.id,
+        keys::FILAMENT_COOLING_BEFORE_TOWER.id,
     ]
     .contains(&id)
 }
@@ -173,6 +198,8 @@ fn room(id: OptionId, harm: Harm, low: f64, high: f64, base: &impl Lookup) -> (f
         Harm::Heat if is_bed_heat(id) => {
             up_to(highest(base, OptionId::all().filter(|id| is_bed_heat(*id))) + 20.0)
         }
+        // Less than nothing makes it hotter.
+        Harm::Heat if id == keys::FILAMENT_COOLING_BEFORE_TOWER.id => (low.min(0.0) - 10.0, ANY),
         Harm::Heat if is_difference(id) => up_to(high.max(0.0) + 10.0),
         Harm::Heat if key.contains("drying") => up_to(high.max(80.0) + 10.0),
         Harm::Heat if key.contains("chamber") => up_to(high.max(45.0) + 15.0),
@@ -297,7 +324,11 @@ pub fn risks(selection: &Selection) -> Risks {
     let found = &mut risks.found;
     let ids = |choice: &Choice| choice.preset.config.ids().collect::<Vec<_>>();
     let printer = trusted_config(&selection.printer);
-    if trusted(&selection.printer).is_some() {
+    if let Some(base) = trusted(&selection.printer) {
+        let own = &selection.printer.preset;
+        if is_foreign(own) {
+            risks.misnamed_printer = MisnamedPrinter::new(&own.name, &base.name);
+        }
         look(Owner::Printer, &selection.printer, &ids(&selection.printer), &*printer, found);
     } else {
         risks.unknown_printer = Some(selection.printer.preset.name.clone());
@@ -327,8 +358,34 @@ pub fn risks(selection: &Selection) -> Risks {
             });
         }
     }
+    low_start(selection, &printer, found);
     found.sort_by_key(|risk| risk.harm);
     risks
+}
+
+/// The nozzle is above the bed by the sum of two settings, each of which may look fine by itself.
+fn low_start(selection: &Selection, printer: &DynamicConfig, found: &mut Vec<Risk>) {
+    let process = trusted_config(&selection.process);
+    let height = keys::INITIAL_LAYER_PRINT_HEIGHT;
+    let offset = keys::Z_OFFSET;
+    let usual = process.get_or_default(height) + printer.get_or_default(offset);
+    let own = selection.process.get_or_default(height) + selection.printer.get_or_default(offset);
+    // Half of a usual first layer is thin, but people do print that.
+    if own >= 0.5 * usual - 1e-6 {
+        return;
+    }
+    let sides: [(Owner, &Choice, OptionId, &DynamicConfig); 2] = [
+        (Owner::Printer, &selection.printer, offset.id, printer),
+        (Owner::Process, &selection.process, height.id, &process),
+    ];
+    for (owner, choice, id, base) in sides {
+        let number = |value: &Value| numbers(&items(value)).and_then(|n| n.first().copied()).unwrap_or(0.0);
+        let usual = base.value(id).unwrap_or_else(|| id.default_value());
+        let Some(value) = choice.value(id).filter(|value| number(value) < number(usual)) else { continue };
+        if !found.iter().any(|risk| risk.id == id) {
+            found.push(Risk { owner, id, harm: Harm::Collision, value: value.clone(), usual: usual.clone() });
+        }
+    }
 }
 
 impl Choice {
@@ -344,12 +401,18 @@ impl Choice {
 /// Where the file does not declare a change, the preset here is what it means, but only where it matters for safety:
 /// harmless values stay as they are. `file` is the settings of the project that `selection` was made of.
 ///
+/// If the diameter of the nozzle follows, so do the widths and heights of lines, which were made for another one.
+///
 /// Returns what was replaced: `value` is what the file had, `usual` what the preset has.
 pub fn follow_undeclared(selection: &mut Selection, file: &DynamicConfig) -> Vec<Risk> {
     let declared = file.get_or_default(keys::DIFFERENT_SETTINGS_TO_SYSTEM);
     let missing = missing_presets(file);
     let printer = selection.filaments.len() + 1;
     let mut replaced = risks(selection).found;
+    let is_declared = |index: usize, id: OptionId| {
+        let names = declared.get(index);
+        names.is_some_and(|names| names.split(';').any(|name| name.trim() == id.key()))
+    };
     replaced.retain(|risk| {
         let (choice, index) = match risk.owner {
             Owner::Process => (&mut selection.process, 0),
@@ -357,29 +420,57 @@ pub fn follow_undeclared(selection: &mut Selection, file: &DynamicConfig) -> Vec
             Owner::Printer => (&mut selection.printer, printer),
             Owner::Project => return false,
         };
-        let is_declared = declared
-            .get(index)
-            .is_some_and(|names| names.split(';').any(|name| name.trim() == risk.id.key()));
         // Presets that the file says nothing about are the user's, and there is nothing to follow for those that only the
         // file knows.
-        if is_declared || missing.contains(&choice.preset.kind) || is_foreign(&choice.preset) {
+        if is_declared(index, risk.id) || missing.contains(&choice.preset.kind) || is_foreign(&choice.preset)
+        {
             return false;
         }
         choice.restore(risk.id, &risk.usual);
         true
     });
+    let process = &mut selection.process;
+    let has_other_nozzle = replaced.iter().any(|risk| risk.id == keys::NOZZLE_DIAMETER.id);
+    if has_other_nozzle && !missing.contains(&Kind::Process) && !is_foreign(&process.preset) {
+        let is_size = |id: &OptionId| {
+            let key = id.key();
+            key.ends_with("line_width")
+                || key.ends_with("layer_height")
+                || *id == keys::INITIAL_LAYER_PRINT_HEIGHT.id
+        };
+        for id in process.preset.config.ids().filter(is_size).collect::<Vec<_>>() {
+            let Some(usual) = trusted(process).and_then(|preset| preset.config.value(id)).cloned() else {
+                continue;
+            };
+            let Some(value) = process.value(id).filter(|value| **value != usual).cloned() else { continue };
+            if !is_declared(0, id) {
+                process.restore(id, &usual);
+                replaced.push(Risk { owner: Owner::Process, id, harm: Harm::Other, value, usual });
+            }
+        }
+    }
     replaced
 }
 
-/// What a preset has that goes too far, compared with what it builds on apart from the others that came with it.
-pub(crate) fn preset_risks(preset: &Arc<Preset>, with_it: &[Arc<Preset>]) -> Vec<Risk> {
+/// What a preset builds on apart from the others that came with it.
+fn known_base<'a>(preset: &'a Preset, with_it: &[Arc<Preset>]) -> Option<&'a Arc<Preset>> {
     let came = |preset: &Preset| with_it.iter().any(|p| p.kind == preset.kind && p.name == preset.name);
-    let choice = Choice::from(preset.clone());
     let mut base = preset.parent.as_ref();
     while let Some(parent) = base.filter(|parent| came(parent)) {
         base = parent.parent.as_ref();
     }
-    let base = base.map_or_else(|| Cow::Owned(stand_in(&choice)), |base| Cow::Borrowed(&base.config));
+    base
+}
+
+pub(crate) fn misnamed(printer: &Preset, with_it: &[Arc<Preset>]) -> Option<MisnamedPrinter> {
+    MisnamedPrinter::new(&printer.name, &known_base(printer, with_it)?.name)
+}
+
+/// What a preset has that goes too far, compared with what it builds on apart from the others that came with it.
+pub(crate) fn preset_risks(preset: &Arc<Preset>, with_it: &[Arc<Preset>]) -> Vec<Risk> {
+    let choice = Choice::from(preset.clone());
+    let base = known_base(preset, with_it)
+        .map_or_else(|| Cow::Owned(stand_in(&choice)), |base| Cow::Borrowed(&base.config));
     let owner = match preset.kind {
         Kind::Printer => Owner::Printer,
         Kind::Process => Owner::Process,

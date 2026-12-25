@@ -6,10 +6,10 @@ use std::path::Path;
 use std::sync::Arc;
 
 use rslicer_config::names::MAX_NAME;
-use rslicer_config::{ConfigFile, FloatOrPercent, List, Lookup, OptionId, Setting, keys};
+use rslicer_config::{ConfigFile, FloatOrPercent, Harm, List, Lookup, OptionId, Setting, keys};
 use rslicer_presets::{
     Catalog, Choice, Entry, Issue, Kind, Library, OrcaSettings, Origin, Preset, SaveAs, Selection, Slot,
-    StoreError, follow_undeclared, load_file,
+    StoreError, follow_undeclared, load_file, risks,
 };
 
 const X1C: &str = "Bambu Lab X1 Carbon 0.4 nozzle";
@@ -945,4 +945,90 @@ fn values_from_before_there_were_variants_hold_for_all_of_them() {
     let expected: List<i32> = [vec![225; each], vec![235; each]].concat().into_iter().collect();
     assert_eq!(opened.get(keys::NOZZLE_TEMPERATURE), Some(expected));
     assert_eq!(opened.get(keys::FILAMENT_EXTRUDER_VARIANT), now.get(keys::FILAMENT_EXTRUDER_VARIANT));
+}
+
+/// The name may promise the printer on the desk, while everything else is that of another.
+#[test]
+fn printers_that_build_on_another_one_than_they_say_are_named() {
+    const NAME: &str = "Bambu Lab P1S 0.4 nozzle home";
+    let bases = [
+        ("Elegoo OrangeStorm Giga 0.4 nozzle", NAME, true),
+        ("Bambu Lab A1 0.4 nozzle", NAME, true),
+        ("Bambu Lab P1S 0.4 nozzle", NAME, false),
+        ("Bambu Lab P1S 0.4 nozzle", "My bambu lab  P1S 0.4 Nozzle", false),
+        ("Bambu Lab P1S 0.4 nozzle", "Workshop", true),
+    ];
+    let folder = tempfile::tempdir().unwrap();
+    for (i, (base, name, is_told)) in bases.into_iter().enumerate() {
+        let path = folder.path().join("printer.json");
+        write(&path, &format!(r#"{{"type":"machine","name":"{name}","from":"User","inherits":"{base}"}}"#));
+        let mut catalog = open(&folder.path().join(i.to_string()));
+        let imported = catalog.import(&path, |_, _| false).unwrap();
+        assert_eq!(imported.presets.len(), 1, "{:?}", imported.warnings);
+        let found: Vec<_> = imported.misnamed_printers().into_iter().map(|p| (p.name, p.base)).collect();
+        let expected = is_told.then(|| (name.into(), base.into()));
+        assert_eq!(found, expected.clone().into_iter().collect::<Vec<_>>());
+
+        // The same within a project. What is here already is the user's own business.
+        let mine = choose(&catalog, Kind::Printer, name);
+        let mut selection = catalog.start(mine.clone()).unwrap();
+        assert_eq!(risks(&selection).misnamed_printer, None);
+        let foreign = Preset { origin: Origin::Project, ..(*mine.preset).clone() };
+        selection.printer = Arc::new(foreign).into();
+        assert_eq!(risks(&selection).misnamed_printer.map(|p| (p.name, p.base)), expected);
+    }
+}
+
+#[test]
+fn the_nozzle_starts_well_above_the_bed() {
+    let catalog = vendors();
+    let found = |height: f64, offset: f64| {
+        let mut selection = catalog.start(choose(&catalog, Kind::Printer, X1C)).unwrap();
+        selection.process.set(keys::INITIAL_LAYER_PRINT_HEIGHT.id, height.into()).unwrap();
+        selection.printer.set(keys::Z_OFFSET.id, offset.into()).unwrap();
+        let mut found: Vec<_> = risks(&selection).found.iter().map(|risk| risk.id.key()).collect();
+        found.sort_unstable();
+        found
+    };
+    assert_eq!(found(0.2, -0.05), [""; 0]);
+    assert_eq!(found(0.16, 0.0), [""; 0]);
+    // Each of them passes alone.
+    assert_eq!(found(0.16, -0.15), ["initial_layer_print_height", "z_offset"]);
+}
+
+#[test]
+fn less_than_no_cooling_is_heat() {
+    let catalog = vendors();
+    let found = |by: f64| {
+        let mut selection = catalog.start(choose(&catalog, Kind::Printer, X1C)).unwrap();
+        let count = selection.filaments[0].get(keys::FILAMENT_COOLING_BEFORE_TOWER).unwrap().len();
+        let values: List<f64> = vec![by; count].into();
+        selection.filaments[0].set(keys::FILAMENT_COOLING_BEFORE_TOWER.id, values.to_value()).unwrap();
+        let found = risks(&selection).found;
+        found.iter().map(|risk| (risk.id.key(), risk.harm)).collect::<Vec<_>>()
+    };
+    assert_eq!(found(20.0), []);
+    assert_eq!(found(-180.0), [("filament_cooling_before_tower", Harm::Heat)]);
+}
+
+/// Lines are made for a nozzle, so they follow the preset together with it.
+#[test]
+fn undeclared_nozzles_take_their_lines_with_them() {
+    let mut catalog = vendors();
+    let selection = catalog.start(choose(&catalog, Kind::Printer, X1C)).unwrap();
+    let mut file = selection.full_config();
+    let first = file.clone();
+    file.remove(keys::DIFFERENT_SETTINGS_TO_SYSTEM);
+    file.set(keys::NOZZLE_DIAMETER, vec![0.8].into());
+    file.set(keys::OUTER_WALL_LINE_WIDTH, FloatOrPercent::Value(0.9));
+    file.set(keys::LAYER_HEIGHT, 0.4);
+    file.set(keys::WALL_LOOPS, 5);
+    let mut opened = catalog.open_project(file.clone(), "old.3mf").unwrap();
+    let replaced = follow_undeclared(&mut opened, &file);
+    let config = opened.full_config();
+    for id in [keys::NOZZLE_DIAMETER.id, keys::OUTER_WALL_LINE_WIDTH.id, keys::LAYER_HEIGHT.id] {
+        assert_eq!(config.value(id), first.value(id), "{id}");
+        assert!(replaced.iter().any(|risk| risk.id == id), "{id}");
+    }
+    assert_eq!(config.get(keys::WALL_LOOPS), Some(5));
 }

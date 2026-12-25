@@ -62,8 +62,8 @@ pub use pack::{
 pub use preset::{Origin, Preset};
 pub use project::{ProjectError, check_counts, missing_presets};
 pub use risks::{
-    Owner, Risk, Risks, Stranger, follow_undeclared, is_beyond, loose_risks, risks, squeezed, trusted,
-    trusted_config,
+    MisnamedPrinter, Owner, Risk, Risks, Stranger, follow_undeclared, is_beyond, loose_risks, risks,
+    squeezed, trusted, trusted_config,
 };
 pub use selection::{
     Change, Choice, DEFAULT_COLOR, Layer, Overrides, Selection, Traced, apply_overrides, is_project_option,
