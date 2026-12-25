@@ -20,7 +20,9 @@ pub use ids::{FilamentId, IslandId, LayerId, ObjectId, RegionId, ToolId};
 pub use job::{
     CancelToken, Job, Listener, Painted, Severity, SliceError, SupportReason, Warning, ZoneTrouble,
 };
-pub use layers::{Hazards, IslandLayer, Layered, ObjectLayers, Output, SupportLayer, WallAreas};
+pub use layers::{
+    Hazards, IslandFinder, IslandLayer, Layered, ObjectLayers, Output, SupportLayer, WallAreas,
+};
 pub use role::{Role, Roles};
 pub use surface::{AreaSlice, RegionAreas, Surface, SurfaceKind, Surfaces};
 pub use toolpaths::{

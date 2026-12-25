@@ -1,8 +1,9 @@
-use std::ops::{Index, IndexMut};
+use std::cell::OnceCell;
+use std::ops::{ControlFlow, Index, IndexMut};
 use std::sync::Arc;
 
 use rslicer_config::{Step, Steps};
-use rslicer_geometry::{MultiPolygon, Point, Rect};
+use rslicer_geometry::{MultiPolygon, Point, Rect, SegmentTree};
 
 use crate::{IslandId, LayerId, LayerPlan, RegionAreas, Surfaces, Toolpaths};
 
@@ -70,6 +71,9 @@ impl<T> IndexMut<LayerId> for Layered<T> {
     }
 }
 
+/// Up to so many islands are looked at one by one.
+const FEW: usize = 3;
+
 /// The separate areas of a layer, all regions merged.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct IslandLayer {
@@ -97,6 +101,70 @@ impl IslandLayer {
     pub fn at(&self, p: Point) -> Option<IslandId> {
         let mut islands = self.areas.iter().zip(&self.bounds);
         islands.position(|(area, bounds)| bounds.contains(p) && area.contains(p)).map(IslandId::from_index)
+    }
+
+    /// For asking about many points.
+    pub fn finder(&self) -> IslandFinder<'_> {
+        IslandFinder { islands: self, outlines: OnceCell::new() }
+    }
+}
+
+/// Finds the island of a point without a look at all islands. The index is made when it is first needed.
+pub struct IslandFinder<'a> {
+    islands: &'a IslandLayer,
+    outlines: OnceCell<Outlines>,
+}
+
+struct Outlines {
+    tree: SegmentTree,
+    /// The island of each ring in the tree.
+    islands: Vec<u32>,
+}
+
+impl IslandFinder<'_> {
+    /// Same as [`IslandLayer::at`].
+    pub fn at(&self, p: Point) -> Option<IslandId> {
+        if self.islands.areas.len() <= FEW {
+            return self.islands.at(p);
+        }
+        let outlines = self.outlines();
+        // The outline nearest to a point in an island is one of that island.
+        let nearest = self.nearest_outline(outlines, p)?;
+        outlines.tree.contains(p).then_some(nearest)
+    }
+
+    /// The island that contains `p`, or else the nearest one.
+    pub fn nearest(&self, p: Point) -> Option<IslandId> {
+        if self.islands.areas.len() <= 1 {
+            return (!self.islands.areas.is_empty()).then_some(IslandId(0));
+        }
+        self.nearest_outline(self.outlines(), p)
+    }
+
+    fn outlines(&self) -> &Outlines {
+        self.outlines.get_or_init(|| {
+            let areas = self.islands.areas();
+            let islands = areas.iter().zip(0u32..).flat_map(|(area, i)| area.rings().map(move |_| i));
+            let rings = areas.iter().flat_map(|area| area.rings());
+            Outlines { tree: SegmentTree::from_rings(rings), islands: islands.collect() }
+        })
+    }
+
+    /// The island whose outline is nearest. Where islands touch, the first that contains the point.
+    fn nearest_outline(&self, outlines: &Outlines, p: Point) -> Option<IslandId> {
+        let reach = outlines.tree.nearest(p)?.distance + 1.0;
+        let mut found: Vec<u32> = Vec::new();
+        let _ = outlines.tree.visit_in_rect(Rect::new(p, p).inflated(reach), |segment, line| {
+            if line.distance_sq(p) <= reach * reach {
+                found.push(outlines.islands[outlines.tree.locate(segment).0]);
+            }
+            ControlFlow::Continue(())
+        });
+        found.sort_unstable();
+        found.dedup();
+        let contains = |&i: &u32| self.islands.areas.get(i as usize).is_some_and(|area| area.contains(p));
+        let first = if found.len() > 1 { found.iter().copied().find(contains) } else { None };
+        first.or(found.first().copied()).map(|i| IslandId::from_index(i as usize))
     }
 }
 
@@ -271,5 +339,39 @@ mod tests {
         let layers = Layered::from(vec!['a', 'b']);
         assert_eq!((layers.below(LayerId(0)), layers.above(LayerId(0))), (None, Some(&'b')));
         assert_eq!((layers.below(LayerId(1)), layers.above(LayerId(1))), (Some(&'a'), None));
+    }
+
+    #[test]
+    fn many_points_are_found_as_one_by_one() {
+        // Squares that touch at corners, small ones between them, and one with a hole that holds another.
+        let square = |x: i32, y: i32, size: i32| {
+            Polygon::new(
+                [(x, y), (x + size, y), (x + size, y + size), (x, y + size)].map(Point::from).to_vec(),
+            )
+        };
+        let mut areas: Vec<ExPolygon> = Vec::new();
+        for i in 0..36 {
+            let (x, y) = (i % 6 * 20, i / 6 * 20);
+            areas.push(ExPolygon::new(square(x, y, 10)));
+            areas.push(ExPolygon::new(square(x + 10, y + 10, 5 + i % 5)));
+        }
+        let mut hole = square(210, 10, 60);
+        hole.reverse();
+        areas.push(ExPolygon::from_rings([&*square(200, 0, 80), &*hole]));
+        areas.push(ExPolygon::new(square(230, 30, 10)));
+        let islands = IslandLayer::new(areas.iter().collect());
+        let finder = islands.finder();
+        for x in -5..300 {
+            for y in -5..130 {
+                let p = Point::new(x, y);
+                let at = islands.at(p);
+                assert_eq!(finder.at(p), at, "{p:?}");
+                if at.is_some() {
+                    assert_eq!(finder.nearest(p), at, "{p:?}");
+                }
+            }
+        }
+        assert_eq!(finder.nearest(Point::new(225, 35)), Some(IslandId(73)));
+        assert_eq!(finder.nearest(Point::new(500, 35)), Some(IslandId(72)));
     }
 }
