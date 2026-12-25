@@ -93,7 +93,7 @@ pub fn adhesion(job: &Job, plate: &Plate<'_>) -> Result<Adhesion, SliceError> {
     }
     let areas = brim::areas(job, plate)?;
     job.check()?;
-    let skirts = skirt::skirts(plate, &areas)?;
+    let skirts = skirt::skirts(job, plate, &areas)?;
     job.check()?;
     Ok(Adhesion { skirts, brims: brim::brims(plate, areas)? })
 }

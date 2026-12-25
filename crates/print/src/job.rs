@@ -46,6 +46,10 @@ pub enum Warning {
         name: Arc<str>,
         trouble: ZoneTrouble,
     },
+    /// The bed has no room for all loops of a skirt, or for any.
+    SkirtCut {
+        is_gone: bool,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -87,15 +91,17 @@ impl Warning {
             | Self::SupportRecommended { object, .. }
             | Self::CompensationIgnored { object, .. }
             | Self::SeamZone { object, .. } => Some(object),
+            Self::SkirtCut { .. } => None,
         }
     }
 
     pub fn severity(&self) -> Severity {
         match self {
             Self::EmptyLayers { .. } => Severity::Critical,
-            Self::SupportRecommended { .. } | Self::CompensationIgnored { .. } | Self::SeamZone { .. } => {
-                Severity::Notice
-            }
+            Self::SupportRecommended { .. }
+            | Self::CompensationIgnored { .. }
+            | Self::SeamZone { .. }
+            | Self::SkirtCut { .. } => Severity::Notice,
         }
     }
 }
@@ -123,6 +129,12 @@ impl fmt::Display for Warning {
                     Painted::FuzzySkin => "fuzzy skin",
                 };
                 write!(f, "XY size compensation is ignored because the object has painted {what}.")
+            }
+            Self::SkirtCut { is_gone: true } => {
+                f.write_str("There is no room for the skirt on the bed, so it is left out.")
+            }
+            Self::SkirtCut { is_gone: false } => {
+                f.write_str("There is no room for all loops of the skirt on the bed, so some are left out.")
             }
             Self::SeamZone { name, trouble, .. } => match trouble {
                 ZoneTrouble::Unreached => {

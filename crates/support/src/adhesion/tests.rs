@@ -1,7 +1,9 @@
 //! Orca: tests/fff_print/test_skirt_brim.cpp
 
+use std::sync::{Arc, Mutex};
+
 use rslicer_geometry::{AreaOps, MultiPolygon, Point, Ring, UNITS_PER_MM, Vector, glam::DVec2};
-use rslicer_print::{FilamentId, LayerId, Role, SupportLayer, Toolpaths};
+use rslicer_print::{CancelToken, FilamentId, LayerId, Listener, Role, SupportLayer, Toolpaths, Warning};
 
 use super::auto_width::bodies;
 use super::*;
@@ -84,6 +86,48 @@ fn skirts_are_as_long_as_priming_needs() {
     let skirt = &run(&[placed(&model, &[at(50.0)])]).unwrap().skirts[0];
     let filament = skirt.loops.volume() / (std::f64::consts::PI * 1.75 * 1.75 / 4.0);
     assert!((50.0..60.0).contains(&filament), "{filament}");
+}
+
+#[derive(Default)]
+struct Heard(Mutex<Vec<Warning>>);
+
+impl Listener for Heard {
+    fn warning(&self, warning: Warning) {
+        self.0.lock().unwrap().push(warning);
+    }
+}
+
+/// A bed of 200 mm, whose left edge is at 0.
+#[test]
+fn skirts_stay_on_the_bed() {
+    let bed = ("printable_area", "0x0,200x0,200x200,0x200");
+    let run_at = |x: f64, own: &[(&str, &str)]| {
+        let heard = Arc::new(Heard::default());
+        let job = Job::new(CancelToken::default(), heard.clone());
+        let model = model(cube(20.0), &[&SKIRT[..], &[bed]].concat(), own);
+        let (tower, copies) = (MultiPolygon::new(), [at(x)]);
+        let objects = [placed(&model, &copies)];
+        let print = &model.object.print;
+        let plate = Plate { print, objects: &objects, tower: &tower, filaments: &[FilamentId(0)] };
+        let skirts = adhesion(&job, &plate).unwrap().skirts;
+        let lines = skirts.iter().flat_map(|s| (0..s.loops.chain_count()).map(|i| s.loops.chain_at(i)));
+        let points = lines.flat_map(|chain| chain.points().to_vec()).collect::<Vec<_>>();
+        let on_bed =
+            |p: &Point| p.to_mm().cmpge(DVec2::ZERO).all() && p.to_mm().cmple(DVec2::splat(200.0)).all();
+        assert!(points.iter().all(on_bed), "{x} {own:?}");
+        (skirts.iter().map(|s| s.loops.chain_count()).sum::<usize>(), heard.0.lock().unwrap().clone())
+    };
+    let cut = |is_gone| vec![Warning::SkirtCut { is_gone }];
+    assert_eq!(run_at(50.0, &[]), (1, vec![]));
+    // There is room for it between the object and the edge, but not at the distance.
+    assert_eq!(run_at(2.0, &[]), (1, vec![]));
+    assert_eq!(run_at(50.0, &[("skirt_distance", "60")]), (1, vec![]));
+    assert_eq!(run_at(0.1, &[]), (0, cut(true)));
+    let (loops, warnings) = run_at(50.0, &[("skirt_loops", "400")]);
+    assert!((50..400).contains(&loops), "{loops}");
+    assert_eq!(warnings, cut(false));
+    let (loops, _) = run_at(50.0, &[("min_skirt_length", "50000")]);
+    assert!((50..400).contains(&loops), "{loops}");
 }
 
 #[test]
@@ -239,6 +283,17 @@ fn brims_keep_off_the_edge_of_the_bed_and_rafts() {
     assert!(bounds.min.x >= 0 && bounds.min.y >= 0, "{bounds:?}");
     let on_raft = model(cube(20.0), &BRIM, &[("raft_layers", "2")]);
     assert!(run(&[placed(&on_raft, &[at(50.0)])]).unwrap().brims.is_empty());
+}
+
+/// Wider than what there is around the bed.
+#[test]
+fn wide_brims_stay_on_the_bed() {
+    let bed = ("printable_area", "0x0,200x0,200x200,0x200");
+    let model = model(cube(20.0), &BRIM, &[bed, ("brim_width", "90")]);
+    let brims = run(&[placed(&model, &[at(10.0)])]).unwrap().brims;
+    let bounds = brims.iter().map(|b| b.loops.bounds()).reduce(|a, b| a.union(b)).unwrap();
+    assert!(bounds.min.to_mm().x > 0.0, "{:?}", bounds.min.to_mm());
+    assert!(bounds.max.to_mm().x > 100.0);
 }
 
 #[test]
