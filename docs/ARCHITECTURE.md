@@ -69,3 +69,18 @@ app ─┬─ ui (design system)        cli ── engine
 - No per-point allocation. Prefer flat buffers with ranges, `SmallVec`, `Box<[T]>`, scratch reuse, and `Arc` sharing between
   instances, undo snapshots, renderer and engine: one copy of each mesh.
 - Idle app: under 150 MB with an empty project. Window visible in under 300 ms. The UI thread never blocks.
+
+Large models, the best of a few runs on an M4 Pro that was busy with other work. The model is a rippled ball of 100 mm in a
+binary STL file, sliced with 0.2 mm layers. Memory is the peak: footprint of the whole app, 100 to 230 MB of which it has
+before; heap for the engine alone, with the mesh; and heap beyond the mesh for the outline that the arrangement uses.
+`crates/engine/examples/memory.rs` gives the last two.
+
+| Triangles | Open and show | Slice in the app | Graphics memory | Engine alone | Outline from above |
+|---|---|---|---|---|---|
+| 1 million | 0.2 s, 0.42 GB | 1.6 s, 0.62 GB | 31 MB | 1.9 s, 0.15 GB | 0.08 s, 24 MB |
+| 3 million | 0.5 s, 0.59 GB | 2.1 s, 0.82 GB | 67 MB | 2.5 s, 0.31 GB | 0.2 s, 26 MB |
+| 10 million | 1.4 s, 1.4 GB | 2.3 s, 1.5 GB | 192 MB | 3.0 s, 0.35 GB | 0.6 s, 56 MB |
+| 23 million | 3.1 s, 2.9 GB | 3.5 s, 3.1 GB | 427 MB | 3.9 s, 0.70 GB | 1.2 s, 93 MB |
+
+About half of the footprint of the largest is freed memory that the allocator of macOS keeps for later;
+`malloc_zone_pressure_relief` does not return it.
