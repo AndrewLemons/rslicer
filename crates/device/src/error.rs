@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use crate::status::Activity;
+use crate::status::{Activity, turns_text};
 use crate::tls::CertificateInfo;
 
 pub type Result<T, E = Error> = std::result::Result<T, E>;
@@ -121,8 +121,13 @@ fn describe(activity: Activity) -> &'static str {
 /// Shortens and cleans text received from a device before it reaches an error message or a log.
 pub(crate) fn excerpt(text: &str) -> String {
     const LIMIT: usize = 300;
-    let mut out: String =
-        text.trim().chars().map(|c| if c.is_control() { ' ' } else { c }).take(LIMIT).collect();
+    let mut out: String = text
+        .trim()
+        .chars()
+        .filter(|c| !turns_text(*c))
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .take(LIMIT)
+        .collect();
     if text.trim().chars().nth(LIMIT).is_some() {
         out.push('…');
     }

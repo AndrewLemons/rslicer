@@ -202,7 +202,7 @@ impl<S: Stream> Session<S> {
 
     /// Reads one report and returns whether it may have changed the status.
     fn receive(&mut self, message: &[u8]) -> bool {
-        let report: Value = match serde_json::from_slice(message) {
+        let report = match crate::http::read_json(message) {
             Ok(report) => report,
             Err(error) => {
                 // One broken message is no reason to give up; the next ones carry the same values.

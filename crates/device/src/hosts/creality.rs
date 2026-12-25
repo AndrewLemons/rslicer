@@ -125,7 +125,7 @@ impl Creality {
                 // K1 firmware drops clients that do not acknowledge.
                 socket.send("ok").await?;
             } else if message.contains(key) {
-                return serde_json::from_str(&message).map(Some).map_err(Error::malformed);
+                return crate::http::read_json(message.as_bytes()).map(Some).map_err(Error::malformed);
             } else {
                 other(&message, &mut deadline);
             }
@@ -141,8 +141,11 @@ impl Creality {
         let mut no_cfs = false;
         let reply = self
             .await_reply(&mut socket, sent + limits.slots, "boxsInfo", |message, deadline| {
-                let status =
-                    if message.contains("cfsConnect") { serde_json::from_str(message).ok() } else { None };
+                let status = if message.contains("cfsConnect") {
+                    crate::http::read_json(message.as_bytes()).ok()
+                } else {
+                    None
+                };
                 match status.as_ref().and_then(|status: &Value| status.get("cfsConnect")?.as_i64()) {
                     // Some printers report no CFS and still send the slots, but soon or not at all.
                     Some(0) if !no_cfs => {

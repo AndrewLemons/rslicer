@@ -358,7 +358,7 @@ enum Applied {
 
 /// Orca: MoonrakerPrinterAgent.cpp::handle_ws_message
 fn apply(klipper: &mut Klipper, text: &str) -> Applied {
-    let Ok(message) = serde_json::from_str::<Value>(text) else { return Applied::Nothing };
+    let Ok(message) = crate::http::read_json(text.as_bytes()) else { return Applied::Nothing };
     if let Some(status) = message.pointer("/result/status").and_then(Value::as_object) {
         klipper.apply(status);
         return Applied::Update;

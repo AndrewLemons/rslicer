@@ -110,7 +110,7 @@ impl UploadJob {
 
 /// Answers of the form `{"err": 0}`. Orca: PrintHost.cpp::get_err_code_from_body
 pub(crate) fn check_err(response: &Response) -> Result<()> {
-    let code = match serde_json::from_slice::<Value>(&response.body) {
+    let code = match crate::http::read_json(&response.body) {
         Err(_) => return Err(Error::Malformed(excerpt(&response.text()))),
         Ok(body) => match body.get("err") {
             None => 0,

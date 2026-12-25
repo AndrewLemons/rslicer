@@ -216,14 +216,24 @@ pub(crate) struct Response {
     pub body: Vec<u8>,
 }
 
+/// Reads JSON of a device. Each value takes up to hundreds of bytes in memory but two or three in the text, so their number
+/// is limited too. A list of thousands of files on a printer has fewer.
+pub(crate) fn read_json(text: &[u8]) -> serde_json::Result<Value> {
+    const MOST: usize = 300_000;
+    let values = text.iter().filter(|byte| matches!(byte, b',' | b'[' | b'{')).count();
+    if values > MOST {
+        return Err(serde::de::Error::custom("it holds too many values"));
+    }
+    serde_json::from_slice(text)
+}
+
 impl Response {
     pub fn text(&self) -> std::borrow::Cow<'_, str> {
         String::from_utf8_lossy(&self.body)
     }
 
     pub fn json(&self) -> Result<Value> {
-        serde_json::from_slice(&self.body)
-            .map_err(|error| Error::Malformed(format!("{error}: {}", excerpt(&self.text()))))
+        read_json(&self.body).map_err(|error| Error::Malformed(format!("{error}: {}", excerpt(&self.text()))))
     }
 
     /// 2xx and 304 count as success, as in the reference; everything else becomes an error carrying the reason
@@ -237,7 +247,7 @@ impl Response {
 }
 
 pub(crate) fn error_of(status: u16, body: &str) -> Error {
-    let json = serde_json::from_str::<Value>(body).ok();
+    let json = read_json(body.as_bytes()).ok();
     if let Some(message) = json.as_ref().and_then(moonraker_reason) {
         // Moonraker uses 403 for "that file is being printed", which has nothing to do with credentials.
         return if status == 401 { Error::Unauthorized(message) } else { Error::Http { status, message } };
@@ -682,6 +692,15 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn json_has_a_limited_number_of_values() {
+        let list = |count: usize| format!("[{}1]", "{\"a\":1},".repeat(count));
+        assert_eq!(read_json(list(100_000).as_bytes()).unwrap().as_array().unwrap().len(), 100_001);
+        assert!(read_json(list(900_000).as_bytes()).is_err());
+        let answer = Response { status: 200, body: list(900_000).into() };
+        assert!(matches!(answer.json(), Err(Error::Malformed(_))));
+    }
 
     fn envelope(code: u16, message: &str, traceback: &str) -> String {
         json!({"error": {"code": code, "message": message, "traceback": traceback}}).to_string()

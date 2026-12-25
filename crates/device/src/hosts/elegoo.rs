@@ -228,7 +228,7 @@ async fn read(socket: &mut Socket, deadline: Instant, limit: Duration) -> Result
     let text = timeout_at(deadline, socket.text()).await.map_err(|_| Error::Timeout(limit))??;
     let text = text.ok_or_else(|| Error::Disconnected("the control connection closed".into()))?;
     // Other traffic such as "pong" is skipped by the callers.
-    Ok(serde_json::from_str(&text).unwrap_or_default())
+    Ok(crate::http::read_json(text.as_bytes()).unwrap_or_default())
 }
 
 /// Orca: ElegooLink.cpp::parse_cc2_response

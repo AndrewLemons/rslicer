@@ -282,7 +282,12 @@ pub(crate) fn parse_color(text: &str) -> Option<[u8; 4]> {
 
 /// Text from a device, bounded so that a faulty one cannot grow the status.
 pub(crate) fn device_text(text: &str) -> String {
-    text.trim().chars().filter(|c| !c.is_control()).take(MAX_TEXT).collect()
+    text.trim().chars().filter(|c| !c.is_control() && !turns_text(*c)).take(MAX_TEXT).collect()
+}
+
+/// Whether a character makes what follows run the other way, so that a name reads as another one.
+pub(crate) fn turns_text(c: char) -> bool {
+    matches!(c, '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
 }
 
 pub(crate) fn number(value: f64) -> f32 {
@@ -348,6 +353,14 @@ impl StatusSink {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn names_of_devices_read_as_they_are() {
+        let name = "Voron\u{202e}gpj.\u{2066}exe\n";
+        assert_eq!(device_text(name), "Vorongpj.exe");
+        assert_eq!(crate::error::excerpt(name), "Vorongpj.exe");
+        assert_eq!(device_text("مدفع"), "مدفع");
+    }
 
     #[test]
     fn colours_are_read_in_every_spelling() {
