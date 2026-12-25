@@ -81,6 +81,26 @@ process = "FLSun/0.20mm Standard @FLSun V400"
 filament = "FLSun/Generic PLA @FLSun"
 set = { curr_bed_type = "High Temp Plate" }
 
+# The command line of the reference refuses the presets of the next three for the length that is pulled back before
+# filament is cut, unlike its window. Cases give a length that it takes.
+[printer.k2]
+machine = "Creality/Creality K2 0.4 nozzle"
+process = "Creality/0.20mm Standard @Creality K2 0.4 nozzle"
+filament = "Creality/Generic PLA @Creality K2-all"
+set = { curr_bed_type = "Textured PEI Plate", retraction_distances_when_cut = "18" }
+
+[printer.sparkx]
+machine = "Creality/Creality SPARKX i7 0.4 nozzle"
+process = "Creality/0.20mm Standard @Creality SPARKX i7 0.4 nozzle"
+filament = "Creality/Generic PLA @SPARKX i7-all"
+set = { curr_bed_type = "Textured PEI Plate", retraction_distances_when_cut = "18" }
+
+[printer.kobra3]
+machine = "Anycubic/Anycubic Kobra 3 V2 0.4 nozzle"
+process = "Anycubic/0.20mm Standard @Anycubic Kobra 3 V2 0.4 nozzle"
+filament = "Anycubic/Anycubic PLA @Anycubic Kobra 3 V2 0.4 nozzle"
+set = { curr_bed_type = "Textured PEI Plate", retraction_distances_when_cut = "10" }
+
 # --- 1. One outline per layer, nothing else ---
 
 [[case]]
@@ -423,6 +443,36 @@ filament_count = 2
 set = { sparse_infill_filament_id = "2", filament_colour = "#FF0000;#0000FF", enable_prime_tower = "1" }
 each = { key = "wipe_tower_wall_type", values = ["rectangle", "cone", "rib"] }
 tags = ["multi", "tower", "prusa"]
+
+[[case]]
+name = "cutter-k2"
+models = ["tests/data/20mm_cube.obj", "tests/data/pyramid.obj"]
+printer = "k2"
+filament_count = 2
+filament_ids = [1, 2]
+project = true
+set = { filament_colour = "#FF0000;#0000FF" }
+tags = ["multi", "tower", "cutter"]
+
+[[case]]
+name = "cutter-sparkx"
+models = ["tests/data/20mm_cube.obj", "tests/data/pyramid.obj"]
+printer = "sparkx"
+filament_count = 2
+filament_ids = [1, 2]
+project = true
+set = { filament_colour = "#FF0000;#0000FF" }
+tags = ["multi", "tower", "cutter"]
+
+[[case]]
+name = "cutter-kobra3"
+models = ["tests/data/20mm_cube.obj", "tests/data/pyramid.obj"]
+printer = "kobra3"
+filament_count = 2
+filament_ids = [1, 2]
+project = true
+set = { filament_colour = "#FF0000;#0000FF" }
+tags = ["multi", "tower", "cutter"]
 
 [[case]]
 name = "flush-into-infill"
