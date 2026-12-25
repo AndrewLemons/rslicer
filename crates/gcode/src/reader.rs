@@ -66,7 +66,7 @@ pub struct Probe {
 impl Probe {
     /// Looks at the start and the end of something that can only be read from the front. It is read to its end only if the
     /// settings are not at the start.
-    fn of_stream(mut source: impl Read) -> io::Result<Self> {
+    pub fn of_stream(mut source: impl Read) -> io::Result<Self> {
         let mut start = Vec::new();
         source.by_ref().take(SEARCHED).read_to_end(&mut start)?;
         let probe = Self::from_text(&start);

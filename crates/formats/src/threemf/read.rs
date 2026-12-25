@@ -1,6 +1,7 @@
 //! Putting a document together from the files of a package.
 
 use std::collections::BTreeSet;
+use std::fs::File;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -139,9 +140,21 @@ impl Package {
         Self::new(read_file(path, MAX_SIZE)?, name.strip_suffix(".gcode").unwrap_or(&name))
     }
 
+    /// As [`open`](Self::open), without keeping the file in memory. Nobody else may change it as long as this exists.
+    pub fn open_on_disk(path: &Path) -> Result<Self> {
+        let file = File::open(path)?;
+        if file.metadata()?.len() > MAX_SIZE {
+            return Err(FormatError::TooLarge(path.display().to_string()));
+        }
+        Self::of(Archive::on_disk(file)?, &path.file_stem().unwrap_or_default().to_string_lossy())
+    }
+
     /// Takes the contents of a file, and its name for objects without one.
     pub fn new(data: Vec<u8>, name: &str) -> Result<Self> {
-        let archive = Archive::new(data)?;
+        Self::of(Archive::new(data)?, name)
+    }
+
+    fn of(archive: Archive, name: &str) -> Result<Self> {
         let related = match archive.read_text("_rels/.rels")? {
             Some(data) => {
                 let root = parse(&data).map_err(|e| e.at("_rels/.rels"))?;
@@ -160,6 +173,11 @@ impl Package {
     /// The G-code of a plate, counted from one.
     pub fn gcode(&self, plate: usize) -> Option<Unpacker> {
         self.archive.stream(&format!("Metadata/plate_{plate}.gcode"))
+    }
+
+    /// Whether the archive has several files of the same name. Programs differ in which of them they see.
+    pub fn has_duplicates(&self) -> bool {
+        self.archive.has_duplicates()
     }
 
     /// The plates whose G-code is in the file.

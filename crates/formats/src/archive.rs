@@ -1,8 +1,9 @@
 //! ZIP archives, for formats that are packages of files.
 
-use std::io::{self, BufReader, Cursor, Read};
-use std::sync::Arc;
+use std::fs::File;
+use std::io::{self, BufReader, Cursor, Read, Seek, SeekFrom};
 use std::sync::atomic::{AtomicU64, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 
 use flate2::bufread::DeflateDecoder;
 use zip::{CompressionMethod, ZipArchive};
@@ -28,13 +29,21 @@ struct Entry {
     checksum: u32,
 }
 
-/// An archive in memory. Any number of threads can read from it at the same time.
+/// An open archive. Any number of threads can read from it at the same time.
 #[derive(Clone)]
 pub(crate) struct Archive(Arc<Contents>);
 
+enum Data {
+    Memory(Vec<u8>),
+    /// Threads take turns, because each has its own place in it.
+    File(Mutex<File>),
+}
+
 struct Contents {
-    data: Vec<u8>,
+    data: Data,
+    len: u64,
     entries: Vec<Entry>,
+    has_duplicates: bool,
     /// How much may still be unpacked.
     budget: Arc<AtomicU64>,
 }
@@ -44,13 +53,32 @@ struct Contents {
 #[error("the archive contains too much")]
 pub(crate) struct TooMuch;
 
-fn budget_of(data: &[u8]) -> u64 {
-    (data.len() as u64).saturating_mul(MAX_RATIO).max(SMALL)
+fn budget_of(len: u64) -> u64 {
+    len.saturating_mul(MAX_RATIO).max(SMALL)
 }
 
 impl Archive {
     pub fn new(data: Vec<u8>) -> Result<Self> {
-        let mut archive = ZipArchive::new(Cursor::new(&data))?;
+        let len = data.len() as u64;
+        let (entries, has_duplicates) = Self::list(Cursor::new(&data), len)?;
+        Ok(Self::with(Data::Memory(data), len, entries, has_duplicates))
+    }
+
+    /// Reads from the disk whenever something is needed. Only for files that nobody else changes meanwhile.
+    pub fn on_disk(file: File) -> Result<Self> {
+        let len = file.metadata()?.len();
+        let (entries, has_duplicates) = Self::list(BufReader::new(&file), len)?;
+        Ok(Self::with(Data::File(Mutex::new(file)), len, entries, has_duplicates))
+    }
+
+    fn with(data: Data, len: u64, entries: Vec<Entry>, has_duplicates: bool) -> Self {
+        let budget = Arc::new(AtomicU64::new(budget_of(len)));
+        Self(Arc::new(Contents { data, len, entries, has_duplicates, budget }))
+    }
+
+    /// What is in it, and whether several files have the same name.
+    fn list(source: impl Read + Seek, len: u64) -> Result<(Vec<Entry>, bool)> {
+        let mut archive = ZipArchive::new(source)?;
         let mut entries = Vec::with_capacity(archive.len());
         for index in 0..archive.len() {
             let file = archive.by_index_raw(index)?;
@@ -71,7 +99,7 @@ impl Archive {
             }
             let start = file.data_start().ok_or_else(|| FormatError::damaged(&name, "it has no data"))?;
             let (start, packed) = (start as usize, file.compressed_size() as usize);
-            if start.checked_add(packed).is_none_or(|end| end > data.len()) {
+            if start.checked_add(packed).is_none_or(|end| end as u64 > len) {
                 return Err(FormatError::damaged(name, "it is cut off"));
             }
             entries.push(Entry {
@@ -83,8 +111,10 @@ impl Archive {
                 checksum: file.crc32(),
             });
         }
-        let budget = Arc::new(AtomicU64::new(budget_of(&data)));
-        Ok(Self(Arc::new(Contents { data, entries, budget })))
+        let names: std::collections::HashSet<_> =
+            entries.iter().map(|e| e.name.to_ascii_lowercase()).collect();
+        let has_duplicates = archive.has_duplicate_names() || names.len() < entries.len();
+        Ok((entries, has_duplicates))
     }
 
     fn find(&self, name: &str) -> Option<usize> {
@@ -96,6 +126,11 @@ impl Archive {
 
     pub fn names(&self) -> impl Iterator<Item = &str> {
         self.0.entries.iter().map(|e| e.name.as_str())
+    }
+
+    /// Whether there are several files under one name, of which only one is found here.
+    pub fn has_duplicates(&self) -> bool {
+        self.0.has_duplicates
     }
 
     pub fn contains(&self, name: &str) -> bool {
@@ -133,14 +168,14 @@ impl Archive {
 
     /// As [`open`](Self::open), for files that are not kept in memory and may be read many times.
     pub fn stream(&self, name: &str) -> Option<Unpacker> {
-        let budget = Arc::new(AtomicU64::new(budget_of(&self.0.data)));
+        let budget = Arc::new(AtomicU64::new(budget_of(self.0.len)));
         self.open(name).map(|file| Unpacker { budget, ..file })
     }
 
     /// Unpacks a file with settings or the like.
     pub fn read_text(&self, name: &str) -> Result<Option<Vec<u8>>> {
         let Some(file) = self.open(name) else { return Ok(None) };
-        let limit = MAX_TEXT.max(self.0.data.len() as u64 / 4);
+        let limit = MAX_TEXT.max(self.0.len / 4);
         let mut data = Vec::new();
         file.take(limit + 1).read_to_end(&mut data).map_err(|error| FormatError::from(error).at(name))?;
         if data.len() as u64 > limit {
@@ -181,7 +216,15 @@ struct Slice {
 
 impl Read for Slice {
     fn read(&mut self, out: &mut [u8]) -> io::Result<usize> {
-        let count = (&self.archive.data[self.at..self.end]).read(out)?;
+        let count = match &self.archive.data {
+            Data::Memory(data) => (&data[self.at..self.end]).read(out)?,
+            Data::File(file) => {
+                let most = out.len().min(self.end - self.at);
+                let mut file = file.lock().unwrap_or_else(PoisonError::into_inner);
+                file.seek(SeekFrom::Start(self.at as u64))?;
+                file.read(&mut out[..most])?
+            }
+        };
         self.at += count;
         Ok(count)
     }

@@ -6,13 +6,14 @@
 
 use std::io::{self, BufRead};
 use std::ops::ControlFlow;
+use std::sync::Arc;
 
 use rslicer_config::{Harm as OptionHarm, Kind, Lookup, OptionId, PrintConfig, Settings, Value, keys};
 use rslicer_gcode::{Cmd, Deed, Dialect, Feature, Heater, MoveKind, What, scan};
 use rslicer_geometry::glam::DVec2;
 use rslicer_geometry::{Aabb, MM_PER_UNIT, Point};
 use rslicer_model::BuildVolume;
-use rslicer_presets::{Catalog, Choice, Entry, Kind as PresetKind, Origin, PackError, trusted_config};
+use rslicer_presets::{Catalog, Choice, Library, PackError, Preset, trusted_config};
 
 use crate::outside::{PRIMING, Space, beyond, points};
 
@@ -117,7 +118,7 @@ pub enum Harm {
 
 impl Harm {
     /// Each kind is told once, with its worst case.
-    fn kind(&self) -> usize {
+    pub fn kind(&self) -> usize {
         match self {
             Self::Below { .. } => 0,
             Self::Hot { heater, .. } => 1 + *heater as usize,
@@ -128,7 +129,8 @@ impl Harm {
         }
     }
 
-    fn degree(&self) -> f64 {
+    /// How bad it is among its kind.
+    pub fn degree(&self) -> f64 {
         match self {
             Self::Outside { beyond, .. } => *beyond,
             Self::Below { z } => -z,
@@ -162,17 +164,17 @@ pub enum InspectError {
 
 impl Machine {
     /// The printer of a preset. Nothing counts that came with a file. Which temperatures it stands is not written anywhere, so
-    /// it is what the filaments for it need.
-    pub fn of(catalog: &Catalog, printer: &Choice) -> Result<Self, PackError> {
-        let shipped = Catalog::new(catalog.library());
+    /// it is what the filaments for it need: those that are shipped, and the user's own.
+    pub fn of(
+        library: &'static Library,
+        printer: &Choice,
+        own_filaments: &[Arc<Preset>],
+    ) -> Result<Self, PackError> {
+        let shipped = Catalog::new(library);
         let known = shipped.fit(printer);
-        let own = catalog.own(PresetKind::Filament).filter(|stored| {
-            let is_foreign = matches!(stored.preset.origin, Origin::Project | Origin::File);
-            !is_foreign && known.accepts(Entry::Own(stored))
-        });
-        let own = own.map(Entry::Own);
         let mut hottest = Hottest { nozzle: 0.0, bed: 0.0, chamber: 0.0 };
-        for entry in known.filaments(None).into_iter().chain(own) {
+        own_filaments.iter().for_each(|own| hottest.include(&own.config));
+        for entry in known.filaments(None) {
             hottest.include(&entry.preset()?.config);
         }
         if hottest.nozzle == 0.0 {
@@ -397,14 +399,12 @@ fn plain(template: &str) -> String {
 mod tests {
     use std::fs::File;
     use std::io::BufReader;
-    use std::sync::Arc;
     use std::time::Instant;
 
     use rslicer_config::Step;
     use rslicer_gcode::Probe;
     use rslicer_geometry::glam::{DAffine3, DVec3};
     use rslicer_model::{Document, Instance, Object, Part};
-    use rslicer_presets::{Library, Preset};
 
     use super::*;
     use crate::testing::cuboid;
@@ -412,8 +412,8 @@ mod tests {
 
     fn machine(name: &str) -> Machine {
         let catalog = Catalog::new(Library::embedded());
-        let printer = catalog.find(PresetKind::Printer, name).unwrap().preset().unwrap();
-        Machine::of(&catalog, &printer.into()).unwrap()
+        let printer = catalog.find(rslicer_presets::Kind::Printer, name).unwrap().preset().unwrap();
+        Machine::of(Library::embedded(), &printer.into(), &[]).unwrap()
     }
 
     const P1S: &str = "Bambu Lab P1S 0.4 nozzle";
@@ -537,10 +537,10 @@ mod tests {
         let catalog = Catalog::new(Library::embedded());
         let session = Session::new(Keep::Nothing);
         let (mut count, mut bad) = (0, Vec::new());
-        for printer in Library::embedded().presets(PresetKind::Printer) {
+        for printer in Library::embedded().presets(rslicer_presets::Kind::Printer) {
             let printer = Preset::from_system(printer).unwrap();
             let Ok(mut selection) = catalog.start(printer) else { continue };
-            let machine = Machine::of(&catalog, &selection.printer).unwrap();
+            let machine = Machine::of(Library::embedded(), &selection.printer, &[]).unwrap();
             for colors in 1..=2 {
                 if colors == 2 {
                     let same = selection.filaments[0].clone();

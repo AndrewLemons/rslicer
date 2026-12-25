@@ -161,6 +161,19 @@ fn sliced_plates_survive() {
         package.gcode(1).unwrap().read_to_string(&mut gcode).unwrap();
         assert_eq!(gcode, "G1 X10 Y10 E1\n".repeat(200_000));
         assert!(package.gcode(2).is_none());
+        // Several readers of a file on the disk do not disturb each other.
+        let path = tempfile::tempdir().unwrap();
+        let path = path.path().join("lamp.gcode.3mf");
+        std::fs::write(&path, &data).unwrap();
+        let on_disk = Package::open_on_disk(&path).unwrap();
+        let mut readers = [on_disk.gcode(1).unwrap(), on_disk.gcode(1).unwrap()];
+        let mut texts = [Vec::new(), Vec::new()];
+        for _ in 0..=gcode.len() / 100_000 {
+            for (reader, text) in readers.iter_mut().zip(&mut texts) {
+                reader.take(100_000).read_to_end(text).unwrap();
+            }
+        }
+        assert!(texts.iter().all(|text| text == gcode.as_bytes()));
         let sum = entry(&data, "Metadata/plate_1.gcode.md5");
         assert!(sum.len() == 32 && sum.chars().all(|c| matches!(c, '0'..='9' | 'A'..='F')), "{sum}");
         if !is_only_gcode {
