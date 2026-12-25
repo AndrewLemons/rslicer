@@ -403,3 +403,129 @@ fn the_toolhead_needs_room_for_what_only_slicing_finds() {
     assert!((3.0..18.0).contains(&brim), "{brim}");
     assert_eq!(missing(BrimType::Auto, 21.0 + brim), 0.0);
 }
+
+fn on_bed(size: f64) -> Snapshot {
+    let mut snapshot = plate(vec![cube(50.0)]);
+    let config = Arc::make_mut(&mut snapshot.config);
+    let corners = [(0.0, 0.0), (size, 0.0), (size, size), (0.0, size)];
+    config.set(keys::PRINTABLE_AREA, corners.map(rslicer_geometry::glam::DVec2::from).to_vec().into());
+    config.set(keys::SKIRT_LOOPS, 0);
+    config.set(keys::BRIM_TYPE, rslicer_config::enums::BrimType::None);
+    snapshot
+}
+
+fn problem_of(sliced: Result<Slicing, Failure>) -> Option<Problem> {
+    match sliced {
+        Ok(_) => None,
+        Err(Failure::Problems(mut problems)) => {
+            assert!(problems[0].is_error());
+            Some(problems.swap_remove(0))
+        }
+        Err(other) => panic!("{other:?}"),
+    }
+}
+
+/// Many settings move what is printed. Whatever they do, a print that leaves the bed has no result.
+#[test]
+fn nothing_is_printed_beside_the_bed() {
+    let with = |key: &str, value: &str| {
+        let mut snapshot = on_bed(200.0);
+        // On a post, near the edge.
+        snapshot.objects[0].parts = [
+            Part::new(cuboid(DVec3::ZERO, DVec3::new(6.0, 6.0, 5.0))),
+            Part::new(cuboid(DVec3::new(0.0, 0.0, 4.0), DVec3::new(24.0, 24.0, 6.0))),
+        ]
+        .into();
+        snapshot.objects[0].instances = vec![DAffine3::from_translation(DVec3::new(170.0, 50.0, 0.0))];
+        let config = Arc::make_mut(&mut snapshot.config);
+        config.set(keys::ENABLE_SUPPORT, true);
+        config.set(keys::SUPPORT_TYPE, rslicer_config::enums::SupportType::NormalAuto);
+        config.set(keys::RAFT_FIRST_LAYER_EXPANSION, 0.0);
+        config.set(keys::RAFT_EXPANSION, 0.0);
+        config.set_text(rslicer_config::OptionId::from_key(key).unwrap(), value).unwrap();
+        problem_of(slice(&snapshot))
+    };
+    assert_eq!(with("support_expansion", "0"), None);
+    let problem = with("support_expansion", "12").unwrap();
+    let Reason::PathOutside { feature: Some(_), beyond, x, .. } = problem.reason else {
+        panic!("{problem:?}")
+    };
+    assert!(beyond > 5.0 && (x - 200.0 - beyond).abs() < 1.0, "{beyond} {x}");
+
+    // Too large to slice at all.
+    let grown = |key: &str, value: &str| {
+        let mut snapshot = on_bed(200.0);
+        let config = Arc::make_mut(&mut snapshot.config);
+        config.set(keys::RAFT_LAYERS, 2);
+        config.set_text(rslicer_config::OptionId::from_key(key).unwrap(), value).unwrap();
+        crate::check(&snapshot).unwrap().1.into_iter().find(|p| p.reason == Reason::GrownOffBed)
+    };
+    assert_eq!(grown("raft_first_layer_expansion", "5"), None);
+    for (key, value) in [("raft_first_layer_expansion", "900"), ("xy_contour_compensation", "200")] {
+        let problem = grown(key, value).unwrap();
+        assert!(problem.is_error() && problem.setting.is_some_and(|id| id.key() == key), "{problem:?}");
+    }
+}
+
+/// The same moves on printers that have less room.
+#[test]
+fn finished_moves_are_compared_with_all_of_the_printer() {
+    use rslicer_geometry::glam::DVec2;
+    let mut snapshot = on_bed(200.0);
+    // The vendors know what is beside their beds.
+    let config = Arc::make_mut(&mut snapshot.config);
+    config.set(keys::MACHINE_START_GCODE, "G28\nG1 X-30 Y265 Z5 F9000\nG1 X-3 E5\nG92 E0".into());
+    config.set(keys::MACHINE_END_GCODE, "G1 X-30 Y265 F9000".into());
+    let sliced = slice(&snapshot).unwrap();
+    let layers = &sliced.print.as_ref().unwrap().layers;
+    let found = |change: &dyn Fn(&mut DynamicConfig)| {
+        let mut plate = (*sliced.plate).clone();
+        change(Arc::make_mut(&mut plate.config));
+        crate::outside::find_outside(&plate, layers).map(|p| p.reason)
+    };
+    let area = |from: f64, to: f64| {
+        let corners = [(from, from), (to, from), (to, to), (from, to)];
+        corners.map(DVec2::from).to_vec()
+    };
+    assert_eq!(found(&|_| {}), None);
+    // The cube is from 50 to 54.
+    assert_eq!(found(&|c| c.set(keys::PRINTABLE_AREA, area(0.0, 54.0).into())), None);
+    let small = found(&|c| c.set(keys::PRINTABLE_AREA, area(0.0, 53.0).into()));
+    assert!(matches!(small, Some(Reason::PathOutside { .. })), "{small:?}");
+    let low = found(&|c| c.set(keys::PRINTABLE_HEIGHT, 3.0));
+    let Some(Reason::PathOutside { beyond, z, .. }) = low else { panic!("{low:?}") };
+    assert!((beyond - 1.0).abs() < 0.03 && (z - 4.0).abs() < 0.03, "{beyond} {z}");
+    assert_eq!(found(&|c| c.set(keys::BED_EXCLUDE_AREA, area(54.0, 60.0).into())), None);
+    let kept = found(&|c| c.set(keys::BED_EXCLUDE_AREA, area(53.0, 60.0).into()));
+    assert!(matches!(kept, Some(Reason::PathInExcludedArea { .. })), "{kept:?}");
+    // The outline of a small thing within an area that is much larger than it.
+    let within = found(&|c| c.set(keys::BED_EXCLUDE_AREA, area(30.0, 80.0).into()));
+    assert!(matches!(within, Some(Reason::PathInExcludedArea { .. })), "{within:?}");
+}
+
+/// The outlines that are printed count, not those of the models.
+#[test]
+fn compensation_needs_room_when_printed_one_by_one() {
+    use rslicer_config::enums::PrintSequence;
+    let missing = |gap: f64, growth: f64| {
+        let tall = [Part::new(cuboid(DVec3::ZERO, DVec3::new(20.0, 20.0, 60.0)))];
+        let object = |x: f64| Object { parts: tall.clone().into(), ..cube(x) };
+        let mut snapshot = on_bed(400.0);
+        snapshot.objects = vec![object(100.0), object(120.0 + gap)];
+        let config = Arc::make_mut(&mut snapshot.config);
+        config.set(keys::PRINT_SEQUENCE, PrintSequence::ByObject);
+        config.set(keys::EXTRUDER_CLEARANCE_RADIUS, 18.0);
+        config.set(keys::EXTRUDER_CLEARANCE_HEIGHT_TO_ROD, 200.0);
+        config.set(keys::EXTRUDER_CLEARANCE_HEIGHT_TO_LID, 200.0);
+        config.set(keys::XY_CONTOUR_COMPENSATION, growth);
+        let problems = crate::check(&snapshot).unwrap().1;
+        problems.iter().find_map(|p| match p.reason {
+            Reason::TooCloseInTurn { missing, .. } => Some(missing.round()),
+            _ => None,
+        })
+    };
+    assert_eq!(missing(20.0, 0.0), None);
+    let far = missing(20.0, 45.0).unwrap();
+    assert!((85.0..95.0).contains(&far), "{far}");
+    assert_eq!(missing(110.0, 45.0), None);
+}

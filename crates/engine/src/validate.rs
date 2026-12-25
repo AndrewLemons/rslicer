@@ -5,8 +5,8 @@
 // Orca: Print.cpp::Print::validate. There, checking stops at the first error.
 
 use rslicer_config::enums::{
-    BedType, GcodeFlavor, PrintSequence, SupportPattern, SupportStyle, SupportType, TimelapseMode,
-    WallSequence,
+    BedType, GcodeFlavor, PrimeVolumeMode, PrintSequence, SupportPattern, SupportStyle, SupportType,
+    TimelapseMode, WallSequence,
 };
 use rslicer_config::mixed::MixedFilaments;
 use rslicer_config::{
@@ -15,7 +15,7 @@ use rslicer_config::{
 };
 use rslicer_gcode::emit::reserved_tags;
 use rslicer_geometry::glam::DVec2;
-use rslicer_geometry::{AreaOps, EPSILON_MM, Point, PointsExt, Polygon};
+use rslicer_geometry::{AreaOps, EPSILON_MM, Point, PointsExt, Polygon, ROUND, UNITS_PER_MM};
 use rslicer_model::{BuildVolume, Clash, CopyOutline, Reach, SequentialClearance, clashes};
 use rslicer_print::{FilamentId, Flow, FlowRole, Severity, region_filaments};
 
@@ -157,6 +157,7 @@ impl Check<'_> {
         }
         self.heat(&used);
         self.pulls(&used);
+        self.flushes(&used);
         self.bed(&used);
         self.pressure_advance(&used);
     }
@@ -243,9 +244,12 @@ impl Check<'_> {
             // What is added to the temperature between two uses of a filament.
             let preheat = config.get_or_default(keys::FILAMENT_PREHEAT_TEMPERATURE_DELTA).at(f);
             let standby = config.get_or_default(keys::STANDBY_TEMPERATURE_DELTA);
+            // Below zero it heats.
+            let cooling = config.get_or_default(keys::FILAMENT_COOLING_BEFORE_TOWER).at(f);
             for (key, more, room) in [
                 (keys::FILAMENT_PREHEAT_TEMPERATURE_DELTA.id, preheat.ceil() as i32, PREHEAT_ROOM),
                 (keys::STANDBY_TEMPERATURE_DELTA.id, standby, 0),
+                (keys::FILAMENT_COOLING_BEFORE_TOWER.id, (-cooling).ceil() as i32, 0),
             ] {
                 let celsius = printed.saturating_add(more);
                 if more > 0 && celsius > HOTTEST_NOZZLE {
@@ -298,16 +302,44 @@ impl Check<'_> {
         }
     }
 
+    /// Whether changes of filament push out absurd amounts.
+    fn flushes(&mut self, used: &[usize]) {
+        /// mm³. From black to white, printers need some 800, and careful people double that.
+        const MUCH: f64 = 3000.0;
+        const MOST: f64 = 10_000.0;
+        let nozzles = self.plate.tools.nozzles().len().max(1);
+        let matrix = self.config.get_or_default(keys::FLUSH_VOLUMES_MATRIX);
+        let is_fast = self.config.get_or_default(keys::PRIME_VOLUME_MODE) == PrimeVolumeMode::Fast;
+        let key = if is_fast { keys::FLUSH_MULTIPLIER_FAST } else { keys::FLUSH_MULTIPLIER };
+        let factors = self.config.get_or_default(key);
+        let mut volume = 0.0f64;
+        for nozzle in 0..nozzles {
+            let volumes = queries::flush_volumes(&matrix, nozzle, nozzles);
+            let size = volumes.len().isqrt();
+            let pairs = used.iter().flat_map(|a| used.iter().map(move |b| (*a, *b)));
+            let pairs = pairs.filter(|(a, b)| a != b && *a < size && *b < size);
+            volume = pairs.fold(volume, |most, (a, b)| most.max(volumes[a * size + b] * factors.at(nozzle)));
+        }
+        if volume > MOST {
+            self.error(key, Reason::FlushedTooMuch { volume });
+        } else if volume > MUCH {
+            self.alarm(key, Reason::FlushedTooMuch { volume });
+        }
+    }
+
     /// Whether the first layer is below the bed, as far as the printer knows where that is.
     fn first_layer(&mut self) {
         /// mm. An endstop can be a little too high, for which the offset is meant.
         const MOST: f64 = 1.0;
+        /// Thinner layers scratch the bed, or let nothing out of the nozzle.
+        const LEAST: f64 = 0.05;
+        let height = self.config.get_or_default(keys::INITIAL_LAYER_PRINT_HEIGHT);
         let offset = self.config.get_or_default(keys::Z_OFFSET);
-        let z = self.config.get_or_default(keys::INITIAL_LAYER_PRINT_HEIGHT) + offset;
+        let z = height + offset;
         let reason = Reason::BelowBed { z, offset };
         if z < -MOST {
             self.error(keys::Z_OFFSET, reason);
-        } else if z <= 0.0 {
+        } else if z < LEAST || z < height / 4.0 {
             self.alarm(keys::Z_OFFSET, reason);
         }
     }
@@ -382,6 +414,24 @@ impl Check<'_> {
     /// Whether everything is on the bed and out of each other's way.
     // Orca: Print.cpp::Print::sequential_print_clearance_valid, layered_print_cleareance_valid
     fn placement(&mut self) {
+        /// Lines are printed within the outline, and most objects only touch the edge with their corners. The finished
+        /// moves are checked exactly.
+        const ROOM: f64 = 1.0;
+        /// How far an object is printed beyond its outline for certain, in mm. It takes much memory to slice something far
+        /// larger than any bed.
+        fn certain_growth(object: &PrintObject) -> Option<(OptionId, f64)> {
+            let slicing = &object.config.slicing;
+            let support = &object.config.support;
+            let walls = slicing.xy_contour_compensation.max(0.0);
+            let raft =
+                if support.raft_layers > 0 { support.raft_first_layer_expansion.max(0.0) } else { 0.0 };
+            let setting = if raft > walls {
+                keys::RAFT_FIRST_LAYER_EXPANSION.id
+            } else {
+                keys::XY_CONTOUR_COMPENSATION.id
+            };
+            (walls + raft > ROOM).then_some((setting, walls + raft))
+        }
         let volume = BuildVolume::of(self.config);
         let polygon = |points: &[DVec2]| -> Polygon { points.iter().map(|p| Point::from_mm(*p)).collect() };
         let bed = polygon(&volume.outline.points()).offset(10.0);
@@ -394,6 +444,9 @@ impl Check<'_> {
         let mut is_carriage_outside = false;
         for object in &self.plate.objects {
             let (hull, bounds) = object.hull_from_above();
+            let grown = certain_growth(object)
+                .map(|(setting, by)| (setting, hull.offset_with((by - ROOM) * UNITS_PER_MM, ROUND)));
+            let mut is_grown_outside = false;
             for copy in &object.copies {
                 let mut hull = hull.clone();
                 hull.translate(copy.to_vector());
@@ -405,6 +458,11 @@ impl Check<'_> {
                     hull.translate(Point::from_mm(-*offset).to_vector());
                     !hull.difference(&bed).is_empty()
                 });
+                is_grown_outside |= grown.as_ref().is_some_and(|(_, hull)| {
+                    let mut hull = hull.clone();
+                    hull.translate(copy.to_vector());
+                    !hull.difference(&bed).is_empty()
+                });
                 let is_blocked = |v: &rslicer_config::exclusions::ExcludedVolume| {
                     bounds.min.z < v.z_max && bounds.max.z > v.z_min && polygon(&v.outline).overlaps(&hull)
                 };
@@ -414,12 +472,16 @@ impl Check<'_> {
                 let reach = Reach::certain(&object.config.to_dynamic());
                 outlines.push(CopyOutline::new(object.source, hull, bounds.max.z, reach));
             }
+            if let Some((setting, _)) = grown.filter(|_| is_grown_outside) {
+                let problem = Problem::error(Reason::GrownOffBed).of_object(object.source);
+                self.problems.push(problem.with_setting(setting));
+            }
         }
         if is_carriage_outside {
             self.alarm(keys::EXTRUDER_OFFSET, Reason::CarriageOutsideBed);
         }
         if self.by_object() {
-            self.problems.extend(in_turn(outlines, self.config));
+            self.problems.extend(in_turn(outlines, self.config, queries::skirt_reach(self.config)));
         } else {
             for (i, b) in outlines.iter().enumerate() {
                 if outlines[..i]
@@ -435,6 +497,17 @@ impl Check<'_> {
     fn object(&mut self, object: &PrintObject) {
         let config = object.config.to_dynamic();
         let mut found: Vec<Problem> = Vec::new();
+        // Objects and their parts have settings of their own. Spirals are checked for the plate.
+        let regions = object.region_configs().iter().map(|region| region.to_dynamic());
+        for config in std::iter::once(config.clone()).chain(regions) {
+            for invalid in config::validate(&config, false) {
+                let problem = Problem::error(Reason::Setting(invalid.reason)).with_setting(invalid.id);
+                // What the plate has too is said already.
+                if !self.problems.contains(&problem) && !found.contains(&problem) {
+                    found.push(problem);
+                }
+            }
+        }
         let error = |key: OptionId, reason| Problem::error(reason).with_setting(key);
         let diameters: Vec<f64> =
             self.plate.filaments.iter().map(|f| self.plate.tools.nozzle(*f).diameter).collect();
@@ -746,10 +819,14 @@ impl Resets {
 
 /// What the toolhead would hit when objects are printed one after another.
 // Orca: Print.cpp::Print::sequential_print_clearance_valid
-pub(crate) fn in_turn(mut outlines: Vec<CopyOutline<usize>>, config: &DynamicConfig) -> Vec<Problem> {
+pub(crate) fn in_turn(
+    mut outlines: Vec<CopyOutline<usize>>,
+    config: &DynamicConfig,
+    skirt: f64,
+) -> Vec<Problem> {
     // The list of objects gives the order.
     outlines.sort_by_key(|o| o.id);
-    let clearance = SequentialClearance::of(config, queries::skirt_reach(config));
+    let clearance = SequentialClearance::of(config, skirt);
     let problem = |clash| {
         let (object, reason) = match clash {
             Clash::TooClose(earlier, object, missing) => {
@@ -898,13 +975,77 @@ mod tests {
     fn the_first_layer_is_above_the_bed() {
         let cube = snapshot(&[(DVec2::splat(50.0), DVec3::splat(20.0))]);
         let cube = with(&cube, keys::INITIAL_LAYER_PRINT_HEIGHT, 0.2);
-        let found = |offset: f64| {
+        let at = |height: f64, offset: f64| {
+            let cube = with(&cube, keys::INITIAL_LAYER_PRINT_HEIGHT, height);
             let problems = problems(&with(&cube, keys::Z_OFFSET, offset));
             problems.into_iter().find(|p| p.setting == Some(keys::Z_OFFSET.id)).map(|p| p.warning)
         };
+        let found = |offset: f64| at(0.2, offset);
+        // Each of the two looks fine.
+        assert_eq!(at(0.16, -0.15), Some(Some(Severity::Critical)));
+        assert_eq!(at(0.16, -0.05), None);
         assert_eq!([0.3, 0.0, -0.1].map(found), [None; 3]);
         assert_eq!(found(-0.3), Some(Some(Severity::Critical)));
         assert_eq!(found(-2.0), Some(None));
+    }
+
+    #[test]
+    fn cooling_can_heat() {
+        let cube = snapshot(&[(DVec2::splat(50.0), DVec3::splat(20.0))]);
+        let cube = with(&cube, keys::NOZZLE_TEMPERATURE, [220].into_iter().collect());
+        let cube = with(&cube, keys::NOZZLE_TEMPERATURE_RANGE_HIGH, [240].into_iter().collect());
+        let key = keys::FILAMENT_COOLING_BEFORE_TOWER;
+        let found = |by: f64| {
+            let problems = problems(&with(&cube, key, [by].into_iter().collect()));
+            problems.into_iter().find(|p| p.setting == Some(key.id)).map(|p| p.reason)
+        };
+        assert_eq!([0.0, 10.0, -10.0].map(found), [None, None, None]);
+        assert_eq!(
+            found(-180.0),
+            Some(Reason::HotterThanFilament { filament: 1, celsius: 400, highest: 240 })
+        );
+    }
+
+    #[test]
+    fn changes_do_not_flush_whole_spools() {
+        let mut pair =
+            snapshot(&[(DVec2::splat(50.0), DVec3::splat(9.0)), (DVec2::splat(80.0), DVec3::splat(9.0))]);
+        let mut second = DynamicConfig::default();
+        second.set(keys::EXTRUDER, 2);
+        pair.objects[1].config = second.into();
+        let pair = with(&pair, keys::FILAMENT_DIAMETER, vec![1.75; 2].into());
+        let pair = with(&pair, keys::FLUSH_VOLUMES_MATRIX, vec![0.0, 280.0, 140.0, 0.0].into());
+        let found = |factor: f64| {
+            let problems = problems(&with(&pair, keys::FLUSH_MULTIPLIER, [factor].into_iter().collect()));
+            let about = |p: &Problem| matches!(p.reason, Reason::FlushedTooMuch { .. });
+            problems.into_iter().find(about).map(|p| p.warning)
+        };
+        assert_eq!([0.3, 1.0, 3.0].map(found), [None; 3]);
+        assert_eq!(found(15.0), Some(Some(Severity::Critical)));
+        assert_eq!(found(1000.0), Some(None));
+    }
+
+    #[test]
+    fn settings_of_objects_have_limits_too() {
+        let mut cube = snapshot(&[(DVec2::splat(50.0), DVec3::splat(20.0))]);
+        let mut own = DynamicConfig::default();
+        own.set(keys::WALL_LOOPS, 3);
+        cube.objects[0].config = own.clone().into();
+        assert_eq!(reasons(&cube), []);
+        own.set(keys::WALL_LOOPS, 100_000);
+        for is_part in [false, true] {
+            let mut cube = cube.clone();
+            if is_part {
+                let mut parts = cube.objects[0].parts.to_vec();
+                parts[0].config = own.clone().into();
+                cube.objects[0].parts = parts.into();
+            } else {
+                cube.objects[0].config = own.clone().into();
+            }
+            let found = check(&cube).map_or_else(|problems| problems, |(_, problems)| problems);
+            let problem = found.iter().find(|p| p.is_error() && p.setting == Some(keys::WALL_LOOPS.id));
+            assert!(matches!(problem.map(|p| &p.reason), Some(Reason::Setting(_))), "{found:?}");
+        }
     }
 
     #[test]

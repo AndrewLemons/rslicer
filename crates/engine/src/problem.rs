@@ -1,6 +1,7 @@
 //! What keeps a plate from being sliced or printed well.
 
 use rslicer_config::OptionId;
+use rslicer_gcode::Feature;
 use rslicer_print::{HeightError, Severity};
 
 use crate::tower::Overlap;
@@ -39,6 +40,13 @@ impl Problem {
     }
 }
 
+fn what_moves(feature: &Option<Feature>) -> String {
+    match feature {
+        Some(feature) => format!("Lines of the kind “{}”", feature.name()),
+        None => "The nozzle".into(),
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, thiserror::Error)]
 #[non_exhaustive]
 pub enum Reason {
@@ -55,6 +63,27 @@ pub enum Reason {
     OutsideBed,
     #[error("The object is in an area that has to stay free.")]
     InExcludedArea,
+    /// What makes an object wider than it is.
+    #[error("With this setting, the print gets wider than the bed.")]
+    GrownOffBed,
+    #[error(
+        "{} would leave the space in which the printer can print by {beyond:.1} mm, at X {x:.1}, Y {y:.1}, Z {z:.2}.",
+        what_moves(.feature)
+    )]
+    PathOutside {
+        /// `None` for a move without a line.
+        feature: Option<Feature>,
+        /// In mm, like the place.
+        beyond: f64,
+        x: f64,
+        y: f64,
+        z: f64,
+    },
+    #[error(
+        "{} would go through an area that has to stay free, at X {x:.1}, Y {y:.1}, Z {z:.2}.",
+        what_moves(.feature)
+    )]
+    PathInExcludedArea { feature: Option<Feature>, x: f64, y: f64, z: f64 },
     #[error("The object is too close to another one, so they may collide.")]
     TooClose,
     #[error(
@@ -108,6 +137,8 @@ pub enum Reason {
         "Filament {filament} is moved by {length} mm at a time, which pulls it out of the extruder or grinds it."
     )]
     PulledTooFar { filament: usize, length: f64 },
+    #[error("A change of filament pushes out {volume:.0} mm³, which is far more than any needs.")]
+    FlushedTooMuch { volume: f64 },
     #[error("The offset of the nozzle moves the toolhead off the bed.")]
     CarriageOutsideBed,
     #[error("Filament {filament} is not meant for this type of bed.")]

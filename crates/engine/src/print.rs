@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use rayon::prelude::*;
 use rslicer_config::enums::{BedTemperatureFormula, ScarfSeam};
-use rslicer_config::{DynamicConfig, List, Lookup, PrintConfig, Step, TemplateCache, keys};
+use rslicer_config::{DynamicConfig, Key, List, Lookup, PrintConfig, Step, TemplateCache, keys};
 use rslicer_gcode::emit::{Document, Emitter, LineWidths};
 use rslicer_gcode::stages::{Pipeline, StageError};
 use rslicer_gcode::variables::{FileStatistics, PrintVariables, file_name};
@@ -213,7 +213,7 @@ pub(crate) fn sequence_input(
         loops: b.loops,
     };
     Ok(sequence::Input {
-        settings: plate.config.clone(),
+        settings: for_templates(&plate.config),
         config: plate.print.clone(),
         tools: plate.tools.clone(),
         plan: tools,
@@ -225,6 +225,31 @@ pub(crate) fn sequence_input(
         variables: variables(snapshot, plate),
         templates: TemplateCache::default(),
     })
+}
+
+/// The settings as templates see them. Many of them write accelerations of the process, which moves only get up to the limits
+/// of the printer.
+fn for_templates(settings: &Arc<DynamicConfig>) -> Arc<DynamicConfig> {
+    let most = |key: Key<List<f64>>| settings.get_or_default(key).at(0);
+    let printing = most(keys::MACHINE_MAX_ACCELERATION_EXTRUDING);
+    let travel = printing.max(most(keys::MACHINE_MAX_ACCELERATION_TRAVEL));
+    let mut capped = settings.clone();
+    for key in [
+        keys::DEFAULT_ACCELERATION,
+        keys::INITIAL_LAYER_ACCELERATION,
+        keys::OUTER_WALL_ACCELERATION,
+        keys::INNER_WALL_ACCELERATION,
+        keys::TOP_SURFACE_ACCELERATION,
+        keys::TRAVEL_ACCELERATION,
+    ] {
+        let own = settings.get_or_default(key);
+        let limit = if key.id.key().contains("travel") { travel } else { printing };
+        if limit > 0.0 && own.iter().any(|value| *value > limit) {
+            let own: List<f64> = own.iter().map(|value| value.min(limit)).collect();
+            Arc::make_mut(&mut capped).set(key, own);
+        }
+    }
+    capped
 }
 
 /// How the G-code calls each copy, by object.
@@ -525,6 +550,17 @@ fn first_layer_temperatures(plate: &Plate, tools: &ToolPlan, first: FilamentId) 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn templates_get_no_more_than_the_printer_allows() {
+        let mut settings = DynamicConfig::defaults();
+        settings.set(keys::MACHINE_MAX_ACCELERATION_EXTRUDING, vec![20_000.0].into());
+        settings.set(keys::DEFAULT_ACCELERATION, vec![100_000.0, 500.0].into());
+        settings.set(keys::OUTER_WALL_ACCELERATION, vec![5000.0].into());
+        let seen = for_templates(&settings.into());
+        assert_eq!(seen.get(keys::DEFAULT_ACCELERATION), Some(vec![20_000.0, 500.0].into()));
+        assert_eq!(seen.get(keys::OUTER_WALL_ACCELERATION), Some(vec![5000.0].into()));
+    }
 
     #[test]
     fn names_for_firmware() {

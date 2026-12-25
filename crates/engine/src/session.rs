@@ -21,6 +21,7 @@ use rslicer_print::{
 };
 use rslicer_support::SupportInput;
 
+use crate::outside::find_outside;
 use crate::plate::{Plate, PrintObject};
 use crate::print::{Finished, Print, make_adhesion, plan_tools, plan_tower, sequence_input};
 use crate::problem::{Problem, Reason};
@@ -421,7 +422,12 @@ impl Run {
                 std::mem::take(&mut finished),
                 adhesion.take().unwrap_or_default(),
             )?;
-            whole.print = Some(Arc::new(Print::new(job, snapshot, plate, input)?));
+            let print = Print::new(job, snapshot, plate, input)?;
+            // Without a result there is nothing that somebody could print by mistake.
+            if let Some(problem) = find_outside(plate, &print.layers) {
+                return Err(Failure::Problems(vec![problem]));
+            }
+            whole.print = Some(Arc::new(print));
             Ok(())
         })?;
         Ok(whole)
