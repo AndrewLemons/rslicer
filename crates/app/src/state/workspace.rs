@@ -243,7 +243,7 @@ enum Done {
     /// A copy for after a crash, of this state.
     Kept(u64, Result<(), EngineError>),
     /// With a copy of the file that was there, if one was needed.
-    Saved(PathBuf, Moment, Result<Option<PathBuf>, EngineError>),
+    Saved(PathBuf, Moment, Option<String>, Result<Option<PathBuf>, EngineError>),
     /// A plate as it was when the user asked for it.
     Exported(Finished, Result<PathBuf, EngineError>),
     Shaped(Shaped),
@@ -816,7 +816,8 @@ impl Workspace {
             Done::Lettered(lettered) => self.lettered(lettered),
             Done::Recolored(Ok(coloring)) => self.recolored(coloring),
             Done::Kept(state, result) => self.session.kept(state, result),
-            Done::Saved(path, moment, Ok(backup)) => {
+            Done::Saved(path, moment, digest, Ok(backup)) => {
+                digest.iter().for_each(|digest| self.prefs.add_known_file(digest));
                 // Otherwise the file belongs to a project that was closed in the meantime.
                 let is_open = self.is_open(moment);
                 if is_open {
@@ -895,7 +896,7 @@ impl Workspace {
             }
             Done::Packed(Ok(parcel)) => self.parcels.push(parcel),
             Done::Opened(_, _, Err(e))
-            | Done::Saved(_, _, Err(e))
+            | Done::Saved(_, _, _, Err(e))
             | Done::Exported(_, Err(e))
             | Done::Packed(Err(e))
             | Done::Sliced(_, _, Err(e))
@@ -1467,6 +1468,8 @@ fn reveal(path: &Path) {
     }
 }
 
+#[cfg(test)]
+mod hostile;
 #[cfg(test)]
 mod late;
 #[cfg(test)]

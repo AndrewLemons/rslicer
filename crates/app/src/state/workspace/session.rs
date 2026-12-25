@@ -42,6 +42,7 @@ pub struct Found {
     pub file: Option<PathBuf>,
     pub time: SystemTime,
     pub(super) partly_read: bool,
+    pub(super) is_settled: bool,
 }
 
 /// What there is to know about a copy besides the project itself.
@@ -52,6 +53,8 @@ struct About {
     name: String,
     file: Option<PathBuf>,
     partly_read: bool,
+    /// Coming back to it needs no question about what the user did or answered.
+    is_settled: bool,
 }
 
 #[derive(Default)]
@@ -150,9 +153,9 @@ impl Found {
             _ = file.and_then(|file| file.take(LONGEST_ABOUT).read_to_end(&mut about));
         }
         let about = String::from_utf8_lossy(&about);
-        let About { name, file, partly_read, .. } = salvage(&about).value;
+        let About { name, file, partly_read, is_settled, .. } = salvage(&about).value;
         let name = if name.is_empty() { "Untitled".into() } else { name };
-        Some(Self { slot, name, file, time, partly_read })
+        Some(Self { slot, name, file, time, partly_read, is_settled })
     }
 }
 
@@ -218,7 +221,7 @@ impl Workspace {
         if index < self.session.found.len() {
             let found = self.session.found.remove(index);
             let path = found.slot.project();
-            self.read(Origin { path, recovered: Some(found) }, None, false);
+            self.read(Origin { path, recovered: Some(found), digest: None }, None, false);
         }
         self.session.found.clear();
     }
@@ -269,8 +272,6 @@ impl Workspace {
 
     fn write_copy(&mut self, root: &Path) -> Option<()> {
         self.session.last = Some(Instant::now());
-        // Coming back to it needs no question about what the user did or answered.
-        self.know_risks();
         if self.session.slot.is_none() {
             match Slot::new(root) {
                 Ok(slot) => self.session.slot = Some(slot),
@@ -292,6 +293,7 @@ impl Workspace {
             },
             file: self.file.clone(),
             partly_read: self.partly_read.is_some(),
+            is_settled: self.is_settled(),
         };
         let (engine, mut project) = (self.engine.clone(), (**self.project()).clone());
         project.document.info.edit().presets = self.embedded_presets();

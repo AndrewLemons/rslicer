@@ -275,6 +275,7 @@ impl Workspace {
             });
         }
         self.set_presets("Change printer", presets);
+        self.prefer_printer();
         self.requests.push(Request::Frame(self.plate_bounds(self.plate)));
         let what: Vec<String> = replaced
             .iter()
@@ -393,19 +394,41 @@ impl Workspace {
         self.remember();
     }
 
+    /// The user has just chosen the printer in use, also if the project comes from a file.
+    fn prefer_printer(&mut self) {
+        if risks::is_foreign(&self.presets().printer.preset) {
+            return;
+        }
+        self.prefs.printer = self.presets().printer.preset.name.to_string();
+        self.remember();
+        if self.caution.is_on()
+            && let Ok(project) = self.without_foreign(fresh)
+        {
+            self.caution.mine = Some(project.presets);
+        }
+    }
+
     /// Keeps what is chosen as the start of the next project.
     pub(super) fn remember(&mut self) {
         let presets = self.presets();
-        if presets.printer.preset.origin == Origin::Default {
+        if presets.printer.preset.origin == Origin::Default
+            || risks::is_foreign(&presets.printer.preset)
+            // The printer of a file is not one that the user chose.
+            || self.caution.is_on() && *presets.printer.preset.name != *self.prefs.printer
+        {
             return;
         }
         let colors = presets.project.get_or_default(keys::FILAMENT_COLOUR);
+        // Another project does not have the presets of this one, or has others of the same name.
+        let known = |choice: &Choice| {
+            risks::trusted_parent(&choice.preset).map(|preset| preset.name.to_string()).unwrap_or_default()
+        };
         let filament = |(i, choice): (usize, &Choice)| {
-            (choice.preset.name.to_string(), colors.get(i).map(|c| c.to_string()).unwrap_or_default())
+            (known(choice), colors.get(i).map(|c| c.to_string()).unwrap_or_default())
         };
         let printer = presets.printer.preset.name.to_string();
         let used = LastUsed {
-            process: presets.process.preset.name.to_string(),
+            process: known(&presets.process),
             filaments: presets.filaments.iter().enumerate().map(filament).collect(),
             plate: Some(presets.project.get_or_default(keys::CURR_BED_TYPE))
                 .filter(|plate| Some(*plate) != usual_plate(presets))
@@ -834,8 +857,7 @@ impl Workspace {
         if !unusual.is_empty() {
             let text =
                 format!("Check {} from {from} before you print with it", counted(unusual.len(), "preset"));
-            let details =
-                Details { title: "Heat, limits and G-code that are not usual".into(), sections: unusual };
+            let details = Details { title: "What is not usual".into(), sections: unusual };
             self.note(NoteKind::Error, text, Some(NoteAction::Explain(details)));
         }
     }

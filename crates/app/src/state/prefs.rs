@@ -90,6 +90,8 @@ pub struct Prefs {
     pub send_to: String,
     /// The last print sent to each connection, by its id.
     pub sent: BTreeMap<String, Sent>,
+    /// The number in the name of the last print that was sent, see [`Prefs::next_print`].
+    pub prints: u32,
     /// By name of the printer preset.
     pub last_used: BTreeMap<String, LastUsed>,
     pub recent: Vec<PathBuf>,
@@ -98,8 +100,9 @@ pub struct Prefs {
     pub text_styles: Vec<rslicer_emboss::Preset>,
     /// Fingerprints of commands in settings that the user has allowed to run.
     pub approved_scripts: BTreeSet<String>,
-    /// Fingerprints of what projects do to the printer that the user has agreed to.
-    pub known_risks: BTreeSet<String>,
+    /// Stand for the content of project files that need no question about what they do to the printer, latest last: the user
+    /// agreed to it, or saved it.
+    pub known_files: Vec<String>,
     /// Command id to keys, where they differ from the defaults.
     pub shortcuts: BTreeMap<String, String>,
     /// Fields of other versions, which get them back.
@@ -243,12 +246,13 @@ impl Default for Prefs {
             connections: Vec::new(),
             send_to: String::new(),
             sent: BTreeMap::new(),
+            prints: 0,
             last_used: BTreeMap::new(),
             recent: Vec::new(),
             text: None,
             text_styles: Vec::new(),
             approved_scripts: BTreeSet::new(),
-            known_risks: BTreeSet::new(),
+            known_files: Vec::new(),
             shortcuts: BTreeMap::new(),
             others: BTreeMap::new(),
         }
@@ -257,6 +261,8 @@ impl Default for Prefs {
 
 pub const SCALES: std::ops::RangeInclusive<f32> = 0.8..=2.0;
 const RECENT: usize = 10;
+const KNOWN: usize = 1000;
+const MOST_PRINTS: u32 = 99;
 
 impl Prefs {
     /// Reads preferences. Nothing about the file can keep the app from starting: what cannot be read is as in the
@@ -343,6 +349,20 @@ impl Prefs {
         };
         self.printers = enabled.printers.iter().map(printer).collect();
         self.filaments = enabled.filaments.clone();
+    }
+
+    /// A number that tells a print from those before it. It starts over at some point, so that the files of one project do not
+    /// fill up the memory card.
+    pub fn next_print(&mut self) -> u32 {
+        self.prints = self.prints % MOST_PRINTS + 1;
+        self.prints
+    }
+
+    pub fn add_known_file(&mut self, digest: &str) {
+        self.known_files.retain(|known| known != digest);
+        self.known_files.push(digest.into());
+        let excess = self.known_files.len().saturating_sub(KNOWN);
+        self.known_files.drain(..excess);
     }
 
     pub fn add_recent(&mut self, path: &Path) {

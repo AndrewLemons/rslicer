@@ -3,6 +3,7 @@
 use rslicer_config::LoadReport;
 use rslicer_formats::{Problem as Flaw, ProblemKind as FlawKind};
 use rslicer_model::Unit;
+use sha2::{Digest, Sha256};
 
 use super::*;
 
@@ -15,11 +16,13 @@ pub(super) struct Origin {
     pub path: PathBuf,
     /// It is what is left of a session that ended unexpectedly.
     pub recovered: Option<session::Found>,
+    /// Stands for what is in the file, if it is a project.
+    pub digest: Option<String>,
 }
 
 impl Origin {
     pub(super) fn of(path: &Path) -> Self {
-        Self { path: path.into(), recovered: None }
+        Self { path: path.into(), recovered: None, digest: None }
     }
 
     pub fn name(&self) -> String {
@@ -42,6 +45,13 @@ impl Arrival {
             Opened::Gcode(_) => Size::default(),
         }
     }
+}
+
+/// Stands for the content of a file. `None` if it cannot be read any more.
+fn digest(path: &Path) -> Option<String> {
+    let mut hash = Sha256::new();
+    std::io::copy(&mut std::fs::File::open(path).ok()?, &mut hash).ok()?;
+    Some(hash.finalize().iter().map(|byte| format!("{byte:02x}")).collect())
 }
 
 /// How much there is to show and to slice.
@@ -164,7 +174,7 @@ impl Workspace {
         self.read(Origin::of(path), None, true);
     }
 
-    pub(super) fn read(&mut self, origin: Origin, at: Option<Vec2>, only_models: bool) {
+    pub(super) fn read(&mut self, mut origin: Origin, at: Option<Vec2>, only_models: bool) {
         let extension = origin.path.extension().unwrap_or_default().to_string_lossy().to_lowercase();
         if engine::open::DRAWINGS.contains(&&*extension) {
             return self.requests.push(Request::Draw(origin.path));
@@ -179,6 +189,9 @@ impl Workspace {
                 Ok(Opened::Project(project)) => project.document.objects.iter().map(|o| &**o).collect(),
                 _ => Vec::new(),
             };
+            if matches!(opened, Ok(Opened::Project(_))) {
+                origin.digest = digest(&path);
+            }
             // What the first frame and the first click need: hulls and picking trees.
             for part in objects.iter().flat_map(|o| &o.parts) {
                 ctx.progress(0.8, "Preparing");
@@ -345,7 +358,7 @@ impl Workspace {
     }
 
     pub fn save(&mut self, path: &Path) {
-        self.know_risks();
+        let is_settled = self.is_settled();
         let path = with_ending(path, engine::PROJECT);
         let (engine, mut project) = (self.engine.clone(), (**self.project()).clone());
         project.document.info.edit().presets = self.embedded_presets();
@@ -364,7 +377,8 @@ impl Workspace {
             let backup = must_keep.then(copy).transpose();
             let backup = backup.map_err(|e| EngineError::Other(format!("Could not keep a copy of {e}")));
             let result = backup.and_then(|backup| engine.save(&project, &path, ctx).map(|()| backup));
-            Done::Saved(path, moment, result)
+            let digest = (is_settled && result.is_ok()).then(|| digest(&path)).flatten();
+            Done::Saved(path, moment, digest, result)
         });
     }
 
@@ -421,9 +435,11 @@ impl Workspace {
 
     /// Replaces the open project with one from a file.
     pub(super) fn begin_file(&mut self, origin: Origin, file: threemf::Project) {
-        let Origin { path, recovered } = origin;
+        let Origin { path, recovered, digest } = origin;
         let threemf::Project { document, report, problems, .. } = file;
         let mut damaged = 0;
+        // Projects without all presets go on with those of the user.
+        let mine = self.presets_for_next();
         let embedded = document.info.presets.iter().filter_map(|preset| {
             let kind = match preset.kind {
                 PresetKind::Printer => Kind::Printer,
@@ -444,9 +460,6 @@ impl Workspace {
             tracing::warn!(issue = %warning.issue, "left out a preset of the project");
             damaged += 1;
         }
-        // Projects without all presets go on with those of the user.
-        self.know_risks();
-        let mine = self.presets_for_next();
         let settings = document.setup.project.clone();
         let mut replaced = Vec::new();
         let presets = if settings.is_empty() {
@@ -467,13 +480,13 @@ impl Workspace {
         let is_lossy = problems.iter().any(|problem| problem.kind == FlawKind::Missing);
         let is_partly_read = damaged > 0 || is_lossy || !report.is_clean();
         if let Some(found) = recovered {
-            let session::Found { slot, file, partly_read, .. } = found;
+            let session::Found { slot, file, partly_read, is_settled, .. } = found;
             self.begin(Project::with(document, presets), file.clone());
             // It is not in any file that the user knows of.
             self.history.mark_saved(u64::MAX);
             self.partly_read = file.filter(|_| partly_read);
             self.session.adopt(slot, self.history.state());
-            self.be_careful(mine);
+            self.be_careful(mine, digest, is_settled);
             return;
         }
         self.prefs.add_recent(&path);
@@ -491,7 +504,7 @@ impl Workspace {
             let details = Details { title, sections: vec![("What the file has".into(), replaced)] };
             self.note(NoteKind::Info, text, Some(NoteAction::Explain(details)));
         }
-        self.be_careful(mine);
+        self.be_careful(mine, digest, false);
     }
 
     /// Presets that exist only in this project, to be stored with it.
@@ -508,15 +521,19 @@ impl Workspace {
         .collect()
     }
 
-    /// The presets in use, unless they belong to the open project: those must not get into another one.
-    fn presets_for_next(&self) -> rslicer_presets::Selection {
-        let presets = self.presets();
-        let choices = presets.filaments.iter().chain([&presets.printer, &presets.process]);
-        let is_bound = choices.into_iter().any(|c| c.preset.origin == rslicer_presets::Origin::Project);
-        match presets::fresh(&self.catalog, &self.prefs) {
-            Ok(project) if is_bound => project.presets,
-            _ => presets.clone(),
+    /// The presets that the user would go on with, had there been no file. Nothing in a project from a file counts as their
+    /// choice, whatever became of the question about it.
+    fn presets_for_next(&mut self) -> rslicer_presets::Selection {
+        if let Some(mine) = &self.caution.mine {
+            return mine.clone();
         }
+        // Presets that the user keeps in their project must not get into another one.
+        if risks::has_foreign(self.presets())
+            && let Ok(project) = self.without_foreign(presets::fresh)
+        {
+            return project.presets;
+        }
+        self.presets().clone()
     }
 
     pub(super) fn start_new(&mut self) {

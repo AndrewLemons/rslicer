@@ -1,14 +1,17 @@
 //! Asks about what a project from a file does to the printer: heat, the height of the nozzle, limits, G-code and whatever else
-//! can do harm. The user hears of it once, when the project is opened, and not again for values that they agreed to or saved
+//! can do harm. The user hears of it once, when the project is opened, and not again for a file that they agreed to or saved
 //! themselves. What goes too far is decided in [`rslicer_presets::risks()`].
+//!
+//! The safe answer does not mend what was found, but takes everything that can do harm from presets that did not come with
+//! the file. So a gap in the search leaves no gap in the answer.
 
 use std::collections::BTreeMap;
 
 use rslicer_config::{CustomGcodeKind, Harm, Value, text};
 use rslicer_model::{Plate, Trial};
 use rslicer_presets::{
-    Origin, Owner, Preset, Risk as Finding, Risks, Selection, Stranger, follow_undeclared, is_beyond,
-    risks as risks_of, squeezed, trusted, trusted_config,
+    MisnamedPrinter, Origin, Owner, PackError, Preset, Risk as Finding, Risks, Selection, Stranger,
+    follow_undeclared, is_beyond, risks as risks_of, squeezed, trusted, trusted_config,
 };
 use sha2::{Digest, Sha256};
 
@@ -44,14 +47,12 @@ pub struct Risk {
 
 #[derive(Clone, PartialEq, Debug)]
 enum Fix {
-    /// Take this value.
-    Set(Vec<Owner>, OptionId, Value),
+    /// Take what can do harm from trusted presets.
+    Presets(Vec<Owner>),
     /// Use what the print has.
     Clear(BTreeSet<Place>, OptionId),
     /// Remove the G-code that was inserted at layers.
     Layers(PlateId),
-    /// Take another preset, because this one is only known from the file.
-    Swap(Vec<Owner>),
     /// Something else says how.
     None,
 }
@@ -71,7 +72,7 @@ enum Place {
 pub enum Safe {
     /// Everything as in the presets that the project builds on.
     Presets,
-    /// The printer is a stranger, so one of the user's takes its place.
+    /// The printer comes from the file, so that of the user or the one it builds on takes its place.
     Printer(String),
     /// There is no printer to go to.
     Close,
@@ -82,6 +83,8 @@ pub struct RiskQuestion {
     /// The worst first.
     pub risks: Vec<Risk>,
     pub safe: Safe,
+    /// It is about all of an opened file, not only about something that came later.
+    is_whole: bool,
     /// Tells it from the questions before it.
     pub number: u64,
     /// When it came on the screen.
@@ -93,8 +96,12 @@ pub struct RiskQuestion {
 /// What to remember while a project from a file is open.
 #[derive(Default)]
 pub(super) struct Caution {
-    /// What the user had before.
-    mine: Option<Selection>,
+    /// What the user had before any file, or chose since. Nothing in it comes from a file.
+    pub(super) mine: Option<Selection>,
+    /// Stands for the content of the file.
+    digest: Option<String>,
+    /// Fingerprints of what the user agreed to in this project.
+    agreed: BTreeSet<String>,
     /// Fingerprints of what the user did not want. Undo can bring it back.
     declined: BTreeSet<String>,
 }
@@ -233,9 +240,13 @@ fn origin(stranger: &Stranger) -> String {
     )
 }
 
+fn built_on(base: &str) -> String {
+    format!("It is built on “{}”, and has its size, its limits and its G-code.", short(base))
+}
+
 /// What goes too far in the presets.
 fn of_presets(presets: &Selection) -> Vec<Risk> {
-    let Risks { found, unknown_printer, strangers } = risks_of(presets);
+    let Risks { found, unknown_printer, misnamed_printer, strangers } = risks_of(presets);
     let mut risks = Vec::new();
     if let Some(name) = unknown_printer {
         let printer = &presets.printer;
@@ -249,15 +260,19 @@ fn of_presets(presets: &Selection) -> Vec<Risk> {
                 short(&name)
             ),
             lines: Vec::new(),
-            fix: Fix::Swap(vec![Owner::Printer]),
+            fix: Fix::Presets(vec![Owner::Printer]),
             fingerprint: fingerprint(&["printer", &name, &all.collect::<Vec<_>>().join("\n")]),
         });
     }
-    let is_new = |owner: Owner| match owner {
-        Owner::Process => trusted(&presets.process).is_none(),
-        Owner::Filament(slot) => presets.filaments.get(slot).is_some_and(|choice| trusted(choice).is_none()),
-        _ => false,
-    };
+    if let Some(MisnamedPrinter { name, base }) = misnamed_printer {
+        risks.push(Risk {
+            group: None,
+            text: format!("The printer “{}” comes from this file. {}", short(&name), built_on(&base)),
+            lines: Vec::new(),
+            fix: Fix::Presets(vec![Owner::Printer]),
+            fingerprint: fingerprint(&["printer", &name, &base]),
+        });
+    }
     for stranger in &strangers {
         let owner = Owner::Filament(stranger.slot);
         let is_hot = stranger.hottest > HOT;
@@ -268,7 +283,7 @@ fn of_presets(presets: &Selection) -> Vec<Risk> {
                 group: is_hot.then_some(Harm::Heat),
                 text: origin(stranger),
                 lines: Vec::new(),
-                fix: if is_hot || is_new(owner) { Fix::Swap(vec![owner]) } else { Fix::None },
+                fix: if is_hot { Fix::Presets(vec![owner]) } else { Fix::None },
                 fingerprint: fingerprint(&["filament", &stranger.name, base, &stranger.material, &hottest]),
             });
         }
@@ -301,11 +316,7 @@ fn of_presets(presets: &Selection) -> Vec<Risk> {
         } else {
             slots.into_iter().map(Owner::Filament).collect()
         };
-        let fix = if owners.iter().any(|owner| is_new(*owner)) {
-            Fix::Swap(owners)
-        } else {
-            Fix::Set(owners, found.id, found.usual.clone())
-        };
+        let fix = Fix::Presets(owners);
         risks.push(risk(found.harm, &whose, found.id, &found.value, &found.usual, fix));
     }
     risks
@@ -416,7 +427,7 @@ fn of_layers(plate: &Plate, document: &Document, presets: &Selection) -> Option<
 }
 
 /// Everything in a project that goes too far.
-fn risks(project: &Project) -> Vec<Risk> {
+pub(super) fn risks(project: &Project) -> Vec<Risk> {
     let mut risks = of_presets(&project.presets);
     risks.extend(of_document(&project.document, &project.presets));
     risks.sort_by_key(|risk| risk.group);
@@ -427,12 +438,7 @@ fn risks(project: &Project) -> Vec<Risk> {
 pub(super) fn follow_presets(presets: &mut Selection, file: &DynamicConfig) -> Vec<String> {
     let replaced = follow_undeclared(presets, file);
     let text = |Finding { owner, id, harm, value, usual }: &Finding| {
-        let choice = match owner {
-            Owner::Process => Some(&presets.process),
-            Owner::Filament(slot) => presets.filaments.get(*slot),
-            Owner::Printer => Some(&presets.printer),
-            Owner::Project => None,
-        };
+        let choice = choice_of(presets, *owner);
         let whose = choice.map(|c| format!(" of “{}”", short(&c.preset.name))).unwrap_or_default();
         risk(*harm, &whose, *id, value, usual, Fix::None).text
     };
@@ -442,15 +448,23 @@ pub(super) fn follow_presets(presets: &mut Selection, file: &DynamicConfig) -> V
 /// What imported presets do that others for the same purpose do not, by preset. From now on they count as the user's own, so
 /// nothing asks about them any more.
 pub(super) fn of_import(imported: &rslicer_presets::Imported) -> Vec<(String, Vec<String>)> {
-    let lines = |found: Vec<Finding>| {
+    let mut all: Vec<_> =
+        imported.misnamed_printers().into_iter().map(|p| (p.name, vec![built_on(&p.base)])).collect();
+    for (preset, found) in imported.risks() {
         let risks = found.iter().map(|f| risk(f.harm, "", f.id, &f.value, &f.usual, Fix::None));
-        risks.flat_map(|risk| std::iter::once(risk.text).chain(risk.lines)).collect()
-    };
-    let risks = imported.risks().into_iter().filter(|(_, found)| !found.is_empty());
-    risks.map(|(preset, found)| (short(&preset.name), lines(found))).collect()
+        let lines = risks.flat_map(|risk| std::iter::once(risk.text).chain(risk.lines));
+        match all.iter_mut().find(|(name, _)| preset.kind == Kind::Printer && *name == preset.name) {
+            Some((_, known)) => known.extend(lines),
+            None => all.push((preset.name.clone(), lines.collect())),
+        }
+    }
+    all.into_iter()
+        .map(|(name, lines)| (short(&name), lines))
+        .filter(|(_, lines)| !lines.is_empty())
+        .collect()
 }
 
-fn is_foreign(preset: &Preset) -> bool {
+pub(super) fn is_foreign(preset: &Preset) -> bool {
     matches!(preset.origin, Origin::Project | Origin::File)
 }
 
@@ -469,27 +483,138 @@ fn instead_of(old: &Selection, mut mine: Selection) -> Selection {
     mine
 }
 
-/// Puts trusted presets in the place of those that only the file knows.
-fn swap(presets: &mut Selection, owners: &[Owner], catalog: &Catalog) -> Result<(), EngineError> {
-    let failed = |error| EngineError::Other(format!("The preset library is damaged: {error}"));
-    let usual = catalog.start(presets.printer.preset.clone()).map_err(failed)?;
-    for owner in owners {
-        match owner {
-            Owner::Process => presets.process = usual.process.clone(),
-            Owner::Filament(slot) => {
-                let Some(choice) = presets.filaments.get_mut(*slot) else { continue };
-                let mut parent = Some(choice.preset.clone());
-                while let Some(preset) = parent.take_if(|preset| is_foreign(preset)) {
-                    parent = preset.parent.clone();
-                }
-                if let Some(other) = parent.map(Choice::from).or_else(|| usual.filaments.first().cloned()) {
-                    *choice = other;
-                }
+pub(super) fn has_foreign(presets: &Selection) -> bool {
+    presets.choices().any(|(_, choice)| is_foreign(&choice.preset))
+}
+
+fn is_same(choice: &Choice, other: &Choice) -> bool {
+    Arc::ptr_eq(&choice.preset, &other.preset) && choice.edits == other.edits
+}
+
+fn choice_of(presets: &Selection, owner: Owner) -> Option<&Choice> {
+    match owner {
+        Owner::Process => Some(&presets.process),
+        Owner::Filament(slot) => presets.filaments.get(slot),
+        Owner::Printer => Some(&presets.printer),
+        Owner::Project => None,
+    }
+}
+
+/// The printer to use instead of one from a file: that of the user, or else the one it builds on.
+fn printer_instead(presets: &Selection, mine: Option<&Selection>) -> Option<Arc<Preset>> {
+    let mine = mine.map(|mine| &mine.printer.preset).filter(|preset| preset.origin != Origin::Default);
+    mine.cloned().or_else(|| trusted_parent(&presets.printer.preset))
+}
+
+/// The nearest preset that does not come from a file: this one, or one that it builds on.
+pub(super) fn trusted_parent(preset: &Arc<Preset>) -> Option<Arc<Preset>> {
+    let mut parent = Some(preset.clone());
+    while let Some(preset) = parent.take_if(|preset| is_foreign(preset)) {
+        parent = preset.parent.clone();
+    }
+    parent
+}
+
+/// The same presets without anything from the file that can do harm. `owners` are those to look at. `None` if there is no
+/// printer to go to. `catalog` must not offer presets from files.
+fn made_safe(
+    presets: &Selection,
+    owners: impl Fn(Owner) -> bool,
+    mine: Option<&Selection>,
+    catalog: &Catalog,
+) -> Result<Option<Selection>, PackError> {
+    let mut safe = presets.clone();
+    if is_foreign(&presets.printer.preset) {
+        let Some(printer) = printer_instead(presets, mine) else { return Ok(None) };
+        if let Some(mine) = mine.filter(|mine| Arc::ptr_eq(&mine.printer.preset, &printer)) {
+            return Ok(Some(instead_of(presets, mine.clone())));
+        }
+        safe.set_printer(printer);
+    }
+    let usual = catalog.start(safe.printer.preset.clone())?;
+    let clean = |choice: &mut Choice, mine: Option<&Choice>, usual: Option<&Choice>| {
+        // The changes of the user are not the file's.
+        if mine.is_some_and(|mine| is_same(choice, mine)) {
+            return;
+        }
+        if is_foreign(&choice.preset) {
+            let known = trusted_parent(&choice.preset).map(Choice::from);
+            if let Some(known) = known.or_else(|| usual.cloned()) {
+                *choice = known;
             }
-            Owner::Printer | Owner::Project => {}
+        } else {
+            choice.edits.retain(|id, _| !is_risky(id));
+        }
+    };
+    if owners(Owner::Printer) {
+        clean(&mut safe.printer, mine.map(|mine| &mine.printer), None);
+    }
+    if owners(Owner::Process) {
+        clean(&mut safe.process, mine.map(|mine| &mine.process), Some(&usual.process));
+    }
+    for (slot, choice) in safe.filaments.iter_mut().enumerate() {
+        if owners(Owner::Filament(slot)) {
+            clean(choice, mine.and_then(|mine| mine.filaments.get(slot)), usual.filaments.first());
         }
     }
-    Ok(())
+    if has_foreign(presets) {
+        // What takes the place of others may be meant for another printer.
+        catalog.adapt(&mut safe)?;
+    }
+    Ok(Some(safe))
+}
+
+/// Removes everything from plates, objects, parts and height ranges that can do harm.
+fn strip(project: &mut Project) {
+    let document = &mut project.document;
+    let has_any = |settings: &DynamicConfig| settings.ids().any(is_risky);
+    let plates: Vec<_> = document.plates.iter().filter(|p| has_any(&p.settings)).map(|p| p.id).collect();
+    for plate in plates {
+        let Some(plate) = document.plates.get_mut(plate) else { continue };
+        let (trial, all) = (plate.trial.clone(), plate.settings.clone());
+        // A test print has settings of its own. Those that go too far are found below.
+        let is_step = |id| trial.as_ref().is_some_and(|trial| trial.allows(id, &all));
+        plate.settings.retain(|id, _| !is_risky(id) || is_step(id));
+    }
+    let objects: Vec<_> = document.objects.iter().map(|object| object.id).collect();
+    for id in objects {
+        let has_any = document.object(id).is_some_and(|object| {
+            let ranges = object.height_ranges.iter().map(|range| &range.settings);
+            let mut all =
+                object.parts.iter().map(|part| &part.settings).chain(ranges).chain([&object.settings]);
+            all.any(has_any)
+        });
+        if let Some(object) = document.object_mut(id).filter(|_| has_any) {
+            object.settings.retain(|id, _| !is_risky(id));
+            object.height_ranges.iter_mut().for_each(|range| range.settings.retain(|id, _| !is_risky(id)));
+            let parts: Vec<_> = object.parts.iter().map(|part| part.id).collect();
+            for part in parts {
+                if let Some(part) = document.part_mut(part) {
+                    part.settings.retain(|id, _| !is_risky(id));
+                }
+            }
+        }
+    }
+    for risk in of_document(&project.document, &project.presets) {
+        risk.fix.apply(&mut project.document);
+    }
+}
+
+impl Fix {
+    /// What there is to do outside of presets.
+    fn apply(&self, document: &mut Document) {
+        match self {
+            Self::Clear(places, id) => clear(document, places, *id),
+            Self::Layers(plate) => {
+                if let Some(plate) = document.plates.get_mut(*plate) {
+                    plate.custom_gcode.items.retain(|item| item.kind != CustomGcodeKind::Custom);
+                    // What is left cannot be read as a test.
+                    plate.trial = None;
+                }
+            }
+            Self::Presets(_) | Self::None => {}
+        }
+    }
 }
 
 impl Workspace {
@@ -501,15 +626,32 @@ impl Workspace {
         Some(format!("{} from this file, based on {base}", material.unwrap_or_default()).trim().into())
     }
 
-    /// Begins to watch over a project from a file. `mine` is what the user had before.
-    pub(super) fn be_careful(&mut self, mine: Selection) {
-        self.caution = Caution { mine: Some(mine), declined: BTreeSet::new() };
-        self.ask_about(risks(self.project()));
+    /// Begins to watch over a project from a file. `mine` is what the user had before, `digest` stands for the content of
+    /// the file. `is_known` says that the user has seen it already.
+    pub(super) fn be_careful(&mut self, mine: Selection, digest: Option<String>, is_known: bool) {
+        let is_known =
+            is_known || digest.as_ref().is_some_and(|digest| self.prefs.known_files.contains(digest));
+        let mut risks = risks(self.project());
+        let presets = self.presets();
+        risks.retain(|risk| {
+            let is_mine = |owner: &Owner| {
+                let both = choice_of(presets, *owner).zip(choice_of(&mine, *owner));
+                both.is_some_and(|(choice, mine)| is_same(choice, mine))
+            };
+            // A file without a printer, say, goes on with that of the user, who needs no question about it.
+            !matches!(&risk.fix, Fix::Presets(owners) if owners.iter().all(is_mine))
+        });
+        self.caution = Caution { mine: Some(mine), digest, ..Default::default() };
+        if is_known {
+            self.caution.agreed = risks.into_iter().map(|risk| risk.fingerprint).collect();
+        } else {
+            self.ask_about(risks, true);
+        }
     }
 
     /// Asks about those that the user has not agreed to, together with those that still wait for an answer.
-    fn ask_about(&mut self, mut risks: Vec<Risk>) {
-        risks.retain(|risk| !self.prefs.known_risks.contains(&risk.fingerprint));
+    fn ask_about(&mut self, mut risks: Vec<Risk>, mut is_whole: bool) {
+        risks.retain(|risk| !self.caution.agreed.contains(&risk.fingerprint));
         if let Some(waiting) = &self.risk_question {
             let old = waiting
                 .risks
@@ -519,6 +661,7 @@ impl Workspace {
             if old.len() == waiting.risks.len() && risks.is_empty() {
                 return;
             }
+            is_whole |= waiting.is_whole;
             risks.extend(old);
             risks.sort_by_key(|risk| risk.group);
         }
@@ -526,18 +669,16 @@ impl Workspace {
         if risks.iter().all(|risk| risk.fix == Fix::None) {
             return;
         }
-        let safe = if risks_of(self.presets()).unknown_printer.is_none() {
+        let presets = self.presets();
+        let safe = if !is_foreign(&presets.printer.preset) {
             Safe::Presets
         } else {
-            let mine = self.caution.mine.as_ref().map(|mine| &mine.printer.preset);
-            match mine.filter(|preset| preset.origin != Origin::Default && !is_foreign(preset)) {
-                Some(preset) => Safe::Printer(preset.name.to_string()),
-                None => Safe::Close,
-            }
+            let printer = printer_instead(presets, self.caution.mine.as_ref());
+            printer.map_or(Safe::Close, |printer| Safe::Printer(printer.name.to_string()))
         };
         self.questions += 1;
         let (number, open) = (self.questions, BTreeSet::new());
-        self.risk_question = Some(RiskQuestion { risks, safe, number, since: None, open });
+        self.risk_question = Some(RiskQuestion { risks, safe, is_whole, number, since: None, open });
     }
 
     /// Undo and redo can bring back what the user turned down.
@@ -545,7 +686,7 @@ impl Workspace {
         if !self.caution.declined.is_empty() {
             let mut risks = risks(self.project());
             risks.retain(|risk| self.caution.declined.contains(&risk.fingerprint));
-            self.ask_about(risks);
+            self.ask_about(risks, true);
         }
     }
 
@@ -565,7 +706,7 @@ impl Workspace {
             let before = of_presets(before);
             risks.retain(|risk| !before.iter().any(|old| old.fingerprint == risk.fingerprint));
             if !risks.is_empty() {
-                self.ask_about(risks);
+                self.ask_about(risks, false);
             }
         }
     }
@@ -575,7 +716,7 @@ impl Workspace {
         let mut risks = self.risks_of_objects();
         risks.retain(|risk| !before.iter().any(|old| old.fingerprint == risk.fingerprint));
         if !risks.is_empty() {
-            self.ask_about(risks);
+            self.ask_about(risks, false);
         }
     }
 
@@ -583,75 +724,66 @@ impl Workspace {
         of_document(self.document(), self.presets())
     }
 
-    /// What the user saves is what they want. So is what they are working on, unless they still have to answer.
-    pub(super) fn know_risks(&mut self) {
-        if self.risk_question.is_none() {
-            let known = risks(self.project()).into_iter().map(|risk| risk.fingerprint);
-            self.prefs.known_risks.extend(known);
-        }
+    /// Whether a file with the project as it is would raise a question that the user has answered already. What they save
+    /// is what they want.
+    pub(super) fn is_settled(&self) -> bool {
+        self.risk_question.is_none() && !risks(self.project()).is_empty()
+    }
+
+    /// Does something with a catalog that has nothing from the open project. What is picked from it can be trusted.
+    pub(super) fn without_foreign<R>(&mut self, pick: impl FnOnce(&Catalog, &Prefs) -> R) -> R {
+        let foreign = self.catalog.project_presets();
+        self.catalog.set_project_presets([]);
+        let picked = pick(&self.catalog, &self.prefs);
+        let foreign =
+            foreign.into_iter().map(|(kind, file)| (kind, file, rslicer_config::LoadReport::default()));
+        self.catalog.set_project_presets(foreign);
+        picked
     }
 
     /// Goes on with the project as it is, or in the safe way.
     pub fn answer_risks(&mut self, is_kept: bool) {
-        let Some(RiskQuestion { risks, safe, .. }) = self.risk_question.take() else { return };
+        let Some(RiskQuestion { risks, safe, is_whole, .. }) = self.risk_question.take() else { return };
         if is_kept {
             for risk in risks {
                 self.caution.declined.remove(&risk.fingerprint);
-                self.prefs.known_risks.insert(risk.fingerprint);
+                self.caution.agreed.insert(risk.fingerprint);
+            }
+            // Only for this file: the same value can be wrong in another one.
+            if let Some(digest) = self.caution.digest.as_deref().filter(|_| is_whole) {
+                self.prefs.add_known_file(digest);
             }
             return;
         }
-        if safe == Safe::Close {
-            // Recovered work is nowhere else, so it is offered again next time.
-            self.session.release();
-            return self.start_new();
-        }
+        let asked = |owner| {
+            is_whole
+                || risks.iter().any(|risk| matches!(&risk.fix, Fix::Presets(all) if all.contains(&owner)))
+        };
+        let (presets, mine) = (self.presets().clone(), self.caution.mine.clone());
+        let picked = self.without_foreign(|catalog, _| made_safe(&presets, asked, mine.as_ref(), catalog));
+        let presets = match picked {
+            Ok(Some(presets)) => presets,
+            Ok(None) => {
+                // Recovered work is nowhere else, so it is offered again next time.
+                self.session.release();
+                return self.start_new();
+            }
+            Err(error) => {
+                self.fail(format!("The preset library is damaged: {error}"));
+                self.session.release();
+                return self.start_new();
+            }
+        };
         self.caution.declined.extend(risks.iter().map(|risk| risk.fingerprint.clone()));
-        let mut presets = self.presets().clone();
-        let mine = self.caution.mine.clone().filter(|_| matches!(safe, Safe::Printer(_)));
-        if let Some(mine) = mine {
-            presets = instead_of(&presets, mine);
-        } else {
-            for risk in &risks {
-                if let Fix::Set(owners, id, value) = &risk.fix {
-                    for owner in owners {
-                        let choice = match owner {
-                            Owner::Printer => Some(&mut presets.printer),
-                            Owner::Process => Some(&mut presets.process),
-                            Owner::Filament(slot) => presets.filaments.get_mut(*slot),
-                            Owner::Project => None,
-                        };
-                        choice.into_iter().for_each(|choice| choice.restore(*id, value));
-                    }
-                }
-            }
-            for risk in &risks {
-                if let Fix::Swap(owners) = &risk.fix
-                    && let Err(error) = swap(&mut presets, owners, &self.catalog)
-                {
-                    self.fail(error.to_string());
-                    return self.start_new();
-                }
-            }
-        }
         let label = match &safe {
             Safe::Printer(name) => format!("Switch to {name}"),
             _ => "Use the values of the presets".into(),
         };
         self.edit_project(&label, None, |project| {
             project.presets = presets;
-            for risk in &risks {
-                match &risk.fix {
-                    Fix::Clear(places, id) => clear(&mut project.document, places, *id),
-                    Fix::Layers(plate) => {
-                        if let Some(plate) = project.document.plates.get_mut(*plate) {
-                            plate.custom_gcode.items.retain(|item| item.kind != CustomGcodeKind::Custom);
-                            // What is left cannot be read as a test.
-                            plate.trial = None;
-                        }
-                    }
-                    _ => {}
-                }
+            risks.iter().for_each(|risk| risk.fix.apply(&mut project.document));
+            if is_whole {
+                strip(project);
             }
             project.sync();
         });
@@ -851,7 +983,7 @@ mod tests {
         let mut prefs = None;
         for is_kept in [None, Some(false), Some(true)] {
             let mut w = workspace();
-            w.prefs.known_risks = prefs.take().unwrap_or_default();
+            w.prefs.known_files = prefs.take().unwrap_or_default();
             w.keep_copies(data.path());
             assert_eq!(w.session.found.len(), 1);
             w.recover(0);
@@ -859,11 +991,11 @@ mod tests {
             assert_eq!(asked(&w), ["Z offset: -2 mm instead of 0 mm"], "{is_kept:?}");
             if is_kept == Some(true) {
                 w.answer_risks(true);
-                prefs = Some(w.prefs.known_risks.clone());
+                prefs = Some(w.prefs.known_files.clone());
             }
         }
         let mut w = workspace();
-        w.prefs.known_risks = prefs.unwrap();
+        w.prefs.known_files = prefs.unwrap();
         w.keep_copies(data.path());
         w.recover(0);
         settle(&mut w);
@@ -954,6 +1086,29 @@ mod tests {
             assert_eq!(note.is_none(), is_usual, "{celsius}");
             let Some(Some(NoteAction::Explain(details))) = note.map(|note| &note.action) else { continue };
             assert!(details.sections[0].1[0].contains("350 °C instead of 220 °C"), "{details:?}");
+        }
+    }
+
+    #[test]
+    fn imported_printers_say_what_they_are_built_on() {
+        let folder = tempfile::tempdir().unwrap();
+        for (base, is_told) in [("Bambu Lab A1 0.4 nozzle", false), ("Bambu Lab P1S 0.4 nozzle", true)] {
+            let name = "Bambu Lab P1S 0.4 nozzle home";
+            let file = folder.path().join("home.json");
+            let json = serde_json::json!({
+                "type": "machine", "from": "User", "name": name, "inherits": base, "printer_settings_id": name,
+                "version": "2.0.0.0",
+            });
+            std::fs::write(&file, json.to_string()).unwrap();
+            let store = folder.path().join(base);
+            let prefs = Prefs { printer: PRINTER.into(), ..Prefs::default() };
+            let mut w = with_catalog(Catalog::open(Library::embedded(), store).0, prefs);
+            w.import_presets(&file);
+            assert!(w.has_own_preset(Scope::Printer, name), "{:?}", w.notes);
+            let note = w.notes.iter().find(|note| note.text.starts_with("Check 1 preset"));
+            assert_eq!(note.is_none(), is_told, "{base}");
+            let Some(Some(NoteAction::Explain(details))) = note.map(|note| &note.action) else { continue };
+            assert!(details.sections[0].1[0].contains(&format!("built on “{base}”")), "{details:?}");
         }
     }
 

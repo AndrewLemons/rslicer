@@ -224,7 +224,7 @@ const SCREENS: &[Screen] = &[
         settle_work(app);
         // Somebody else opens it.
         app.shell.workspace.proceed(&Pending::New);
-        app.shell.workspace.prefs.known_risks.clear();
+        app.shell.workspace.prefs.known_files.clear();
         app.shell.workspace.open(&path, None);
         settle_work(app);
         _ = std::fs::remove_file(path);

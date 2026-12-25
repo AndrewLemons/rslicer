@@ -130,6 +130,12 @@ is drawn in the colour of the grid. A person can see which plate the settings ar
   the plate the print is for, because the printer does not notice another one.
 - **Status is what the printer said.** Unknown values are left out, never shown as 0. The camera picture tells its age once it
   is older than five seconds.
+- **What the printer is not sure of is not shown as certain.** No slot is marked as in use while the filament is being changed.
+  Faults still reported after the print went on are shown calmly, not as new ones.
+- **Filament from the spool holder stops a print from the AMS.** The print sheet says so and offers to unload it, but does not
+  block: the user may know better.
+- Each print sent to a Bambu printer in the local network gets a number in its file name, because the printer tells prints
+  apart by nothing else.
 - **Orders that spoil a print are asked for first**: stopping, skipping objects. They name the print and are sent only while
   that print is still running. Objects to skip are chosen on a map of the plate, or in a list, for prints started from here.
 - A file that failed can be sent again only while the spools chosen for it are known to be in the printer still.
@@ -149,9 +155,14 @@ is drawn in the colour of the grid. A person can see which plate the settings ar
   can be done. Which options can do harm, and how far people usually go, is in the crates `config` and `presets`: everything
   that is not known to be harmless counts. G-code is never judged, any difference is shown: first the lines that do something,
   and templates in comments are no comments. Entries are grouped, and long lists say how much they leave out.
-- The button for the safe way has the focus: the values of the presets, one of the user's printers for one that only the file
-  knows, or closing the project. "Keep them" waits a second. What was kept or saved is not asked about again, and undo asks
-  again about what was turned down.
+- The button for the safe way has the focus: the values of the presets, or closing the project. It does not mend what was found,
+  but takes everything that can do harm from presets that did not come with the file, so a gap in the search leaves none in the
+  answer. A printer or filament of the file never stays: the user's own printer takes its place, or else the preset that it is
+  built on. A printer that is called one thing and built on another is always asked about.
+- What a file brings never counts as the user's choice: the presets to go back to are those from before any file, or those of a
+  printer that the user picked since.
+- "Keep them" waits a second, and holds for this file as it is: another one with the same values is asked about. What the user
+  saved is not asked about, and undo asks again about what was turned down.
 - A file chooses the names of its filaments, so what they are based on and their material stand below them, and those that go
   beyond 260 °C are always asked about.
 - Vendors change G-code and limits all the time. Where a file does not say that somebody changed a preset, the one here is used

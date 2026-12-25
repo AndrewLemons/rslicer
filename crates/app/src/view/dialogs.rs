@@ -316,10 +316,10 @@ impl Shell {
             ui.add_space(12.0);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let (name, about) = match &question.safe {
-                    Safe::Presets => ("Use the preset’s values".into(), "Everything else stays as it is in the project"),
+                    Safe::Presets => ("Use the preset’s values".into(), "Takes heat, limits, G-code and whatever else can do harm from the presets"),
                     Safe::Printer(name) => {
                         let name = rslicer_presets::alias(name);
-                        (format!("Switch to {}", short(name)), "Prints it with your printer and its presets")
+                        (format!("Switch to {}", short(name)), "Prints it with this printer and its presets")
                     }
                     Safe::Close => ("Close the project".into(), "Choose your printer first, then open it again"),
                 };
@@ -331,7 +331,7 @@ impl Shell {
                     answer = Some(false);
                 }
                 let keep = ui.add_enabled(is_ready, Button::new("Keep them"));
-                if keep.on_hover_text("Does not ask again for these values").clicked() {
+                if keep.on_hover_text("Does not ask again for this file").clicked() {
                     answer = Some(true);
                 }
             });

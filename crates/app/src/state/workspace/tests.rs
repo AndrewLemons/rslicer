@@ -1312,3 +1312,38 @@ fn a_project_has_no_more_filaments_than_can_be_opened_again() {
     }
     assert_eq!(w.presets().filaments.len(), rslicer_config::MAX_FILAMENTS);
 }
+
+#[test]
+fn nothing_gets_out_that_leaves_the_printable_space() {
+    let mut w = workspace();
+    w.run(Command::AddCube);
+    // Close enough to the edge that a wide raft does not fit.
+    w.edit("Move", None, |document| {
+        let copy = document.objects[0].instances[0].id;
+        document.instance_mut(copy).unwrap().transform =
+            DAffine3::from_translation(glam::dvec3(13.0, 128.0, 0.0));
+    });
+    w.run(Command::Slice);
+    settle(&mut w);
+    assert!(w.finished().is_some());
+    for (key, value) in [("raft_first_layer_expansion", "12"), ("xy_contour_compensation", "150")] {
+        w.set_setting(&Target::Print, "raft_layers", Some("2"), None);
+        w.set_setting(&Target::Print, key, Some(value), None);
+        w.notes.clear();
+        w.run(Command::Slice);
+        settle(&mut w);
+        assert!(!w.is_sliced(w.plate()) && w.finished().is_none(), "{key}");
+        let said = w.notes.iter().map(|n| &n.text).chain(w.problems(w.plate()).map(|p| &p.text));
+        let said: Vec<_> = said.cloned().collect();
+        assert!(
+            said.iter().any(|text| text.contains("leave the space") || text.contains("wider than the bed")),
+            "{said:?}"
+        );
+        // An export begins with `finished`, and what goes to a printer or its memory card with this.
+        let job = rslicer_device::UploadJob::default();
+        w.dispatch(Order { printer: "p1s".into(), is_bundle: true, job, spools: Vec::new() });
+        settle(&mut w);
+        assert!(w.parcels.is_empty(), "{key}");
+        w.revert_all(&Target::Print);
+    }
+}
