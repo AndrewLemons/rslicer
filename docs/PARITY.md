@@ -234,6 +234,22 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
   worse by its measure), and another of these that takes less than half. Identical filaments may use different nozzles, and
   the nozzle on the main extruder only swaps with another if that wastes hardly more.
 - **Purging into support** is decided for each copy and each part of the support.
+- **All shipped printers slice** with their own presets, for one filament and for two, except for the printers with a belt,
+  which are not supported. An ignored test of the command line checks each of them. The command line of the reference
+  refuses about 45 of them for values out of range, its window takes any value of a preset:
+  - Limits that presets break for a reason are wider here: `retraction_distances_when_cut` (and the one of filaments) goes
+    from 0, which never cuts, to 50 mm, and `extruder_printable_height` as high as `printable_height`.
+  - `bridge_line_width` in percent counts on the nozzle that prints the bridge, not on the largest one.
+  - Four plain mistakes in presets get their sane meaning, with a warning: a fan at 255% or 1000% is one at 100%, and a
+    filament that keeps 0.22% of its height keeps 99.78% (`validate::misprint`). The window of the reference writes `S650`
+    for the first, and makes the print 450 times as high for the last. Any other value out of range is still an error.
+  - Firmware retraction works with wiping: `G10` comes before the wipe, as the firmware pulls everything at once.
+  - Prime towers work with absolute extruder positions.
+  - Relative positions without `G92 E0` in the G-code for layers get one on Marlin, and `G92 E0` is fine with absolute ones.
+  - Ooze prevention is left out with a warning if a tower is printed and all filaments share a nozzle.
+  - Lines as wide as the layer is high are a warning. Narrower ones are an error.
+- **Before the first line** the nozzle goes up to the first layer if the start G-code leaves it below, and only then across the
+  bed, as in the reference.
 - **Prime towers** share one design for all printers (`cargo run -p rslicer-engine --example towers` compares them):
   - Those of the generic design end with the last change of filament, like the others, instead of a layer above it.
   - All lines of a wipe are whole and meander from side to side, and each layer starts in the next of four corners. The
@@ -355,7 +371,8 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
 
 ## Results
 
-The whole corpus on 24 December 2026: 131 cases, 63 pass, 10 warn, 58 fail. Safety finds nothing in any of ours. Geometric
+The whole corpus on 24 December 2026: 134 cases, 63 pass, 10 warn, 61 fail. Safety finds nothing in ours, except in
+`cutter-kobra3`: that printer heats with a command of its own (`G9111`), which the check does not know. Geometric
 means of rslicer / OrcaSlicer: wall time 0.18 (this run on a busy machine; the reference from the cache), peak memory 0.22, free
 span of bridges over infill 0.96. A case fails if a single row does, so most of these prints agree to more than 99.8% in coverage.
 
@@ -376,7 +393,7 @@ span of bridges over infill 0.96. A case fails if a single row does, so most of 
 | `support-organic` | Time (+2.4%) | 13% more plastic in supports: on layers 96 to 120 ours have four branches, the reference's two |
 | `p1s-tree-support` | Coverage, Start G-code | The bridge of layer 32 runs across the reference's, and corners below it are filled differently; the probed area follows the branches |
 | `bunny-organic` | Feature sets, Start G-code | Small interface areas on branches; the probed area |
-| `tower-type1-*` (2), `tower-type2-*` (3), `flush-into-infill`, `support-interface`, `toolchanger`, `dual-nozzle`, `p1s-ams-tower` | many | One design of prime tower for all printers. `dual-nozzle` also purges by the least volume of each nozzle |
+| `tower-type1-*` (2), `tower-type2-*` (3), `flush-into-infill`, `support-interface`, `toolchanger`, `dual-nozzle`, `p1s-ams-tower`, `cutter-*` (3) | many | One design of prime tower for all printers. `dual-nozzle` also purges by the least volume of each nozzle |
 
 Warnings: Travel distance in `infill-supportcubic`, `infill-double-honeycomb`, `thin-classic` and `plate-by-layer`; Seams in `spiral-vase`
 and `brim-*` (4); `fuzzy-classic`, where the reference does not repeat itself.

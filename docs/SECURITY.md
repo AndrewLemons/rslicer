@@ -111,6 +111,10 @@ An approved script can do everything that the user can. We approve commands, not
 - A change of filament that flushes more than 3000 mm³ gives a warning, more than 10,000 mm³ is an error.
 - A foreign printer whose name does not contain that of the known printer that it is built on is named by `misnamed_printer` for
   projects and by `misnamed_printers` for imports. Otherwise a "P1S" can have the limits and the G-code of a much larger printer.
+- The command line does not slice a project that lacks the size of the bed, the height, the nozzle or the G-code flavour of
+  its printer, unless `--machine` names one. Defaults would be those of no printer, and nothing could be checked.
+- Limits hold for presets of manufacturers too. Four of their mistakes are known by setting and exact value
+  (`rslicer_config::validate::misprint`) and replaced by what was meant, so they open no way around the limits.
 - These checks trust the range that the filament states, so a file that also changes the range is only held by the fixed
   limits, and by the question above. Custom G-code is not checked for heat.
 
