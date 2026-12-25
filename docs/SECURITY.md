@@ -55,7 +55,9 @@ An approved script can do everything that the user can. We approve commands, not
 - Every option with numbers has a lowest and a highest one (`OptionDef::limits`): its own, or one for its key or its unit from
   `config::limits`, far beyond what people use and manufacturers ship. `Plate::new` checks all settings of the plate, objects,
   parts and height ranges before it computes anything (`numbers_out_of_range`). Three ignored tests of the CLI
-  (`no_number_is_too_much`) slice with every option at its limits and at numbers beyond them, some 10,000 times.
+  (`no_number_is_too_much`) slice with every option at its limits and at numbers beyond them, some 10,000 times. Four more
+  (`no_pair_of_...`) set two at once: everything that makes lines or cells small together with everything that makes an area,
+  a depth or a count large.
 - An object has at most 100,000 layers and is at most 20 m tall (`HeightError`). `SlicingParams::new` checks it before any
   list of layers is made, so a model in the wrong unit can be opened and scaled down.
 - Releases check for overflow of whole numbers, so a gap in these rules ends a job instead of moving the nozzle to a wrong place.
@@ -81,6 +83,21 @@ An approved script can do everything that the user can. We approve commands, not
 - Outlines of beds and of areas to keep free have at most 1000 points each.
 - `is_shallow` refuses drawings whose groups, clip paths, masks, patterns, filters, markers and uses lead more than 500
   steps deep, or in circles, before `usvg` sees them: it follows them on the stack.
+- The paint of a project divides its triangles into at most a million pieces (`MAX_PIECES`), counted over all copies of parts
+  before any is made. Finer paint is made coarser, evenly and with a note, so its depth costs nothing. Slicing needs up to 1000
+  bytes for a piece. With a brush detail of 0.05 mm, that is enough for 13 m of painted borders.
+- Interlocking beams are at least 0.1 mm wide and at most 100 mm deep. Their cells are kept as runs, and growing them takes
+  time that depends on the outline instead of the volume.
+- Edges of a layer cross each other at most 262,144 times, within a part and between parts (`MAX_CROSSINGS`), and parts with
+  different settings overlap in at most 4 million pairs on a layer. An object has at most 4096 regions, a million parts and
+  modifiers in all of its height ranges together, and 4 million areas (layers by regions). Beyond that, slicing is refused.
+- Outlines whose corners are crowded are offset in two halves, simplifying long zigzags has a budget of looks
+  (`simplify.rs`), and a seam with more than 16 walls within reach on the next layer follows none
+  of them (`CROWD`).
+- What asks for neighbours goes through an index (`AreaIndex`, `RectIndex`, `SegmentTree`, `PointGrid`). Asking all islands or
+  parts about all others takes minutes for a small file.
+- Arranging takes a time that grows with the square of the number of different objects. It shows its progress and can be
+  cancelled.
 - Embossed text has at most 10,000 characters. Longer ones are cut where projects are read.
 - Replies of printers in JSON have at most 300,000 values. Over connections that stay open, printers can send 500 messages at
   once and then 50 per second (`Pace`); long messages count more.
