@@ -22,7 +22,8 @@ Custom G-code goes to the printer as it is. We do not judge whether it is safe f
   data. The command line shows and refuses all commands unless `--allow-scripts` is given, those from a file named with
   `--process` as well: people download presets. Only a command typed with `--set` needs no more consent.
 - `rslicer_config::names::visible` shows commands, and names in a terminal. It writes blanks beyond ASCII, control, format
-  and other characters that nobody sees as `\u{202e}`, and long runs of blanks as their number.
+  and other characters that nobody sees as `\u{202e}`, long runs of blanks as their number, and at most four marks on one
+  letter.
 - Scripts get the settings in their environment, without those about the connection to the printer.
 
 An approved script can do everything that the user can. We approve commands, not the contents of the programs they call.
@@ -67,11 +68,29 @@ An approved script can do everything that the user can. We approve commands, not
 - Names from files (presets, objects, parts, plates, filaments, materials) are cut to 256 characters and put on one line by
   `clean_name`, where they are read. So are unusable values and unknown keys that messages quote.
 - Regular expressions in templates are limited in number, size and backtracking.
+- A project has at most 64 filaments and 64 nozzles (`MAX_FILAMENTS`), 20,000 parts and 1000 height ranges per object.
+- Outlines of beds and of areas to keep free have at most 1000 points each.
+- `is_shallow` refuses drawings whose groups, clip paths, masks, patterns, filters, markers and uses lead more than 500
+  steps deep, or in circles, before `usvg` sees them: it follows them on the stack.
+- Embossed text has at most 10,000 characters.
+- Replies of printers in JSON have at most 300,000 values.
+
+## Heat and the first layer
+
+- A plate can bring settings of its own only for a calibration: with a valid note (`Trial::from_text`), and only those
+  options and values that this calibration writes (`Trial::allows`). The rest is reported and left out. A new calibration
+  must add its options there; a test in the app checks that all are allowed.
+- The engine warns if a nozzle gets hotter than the filament allows, whichever setting asks for it. More than 500 °C
+  for a nozzle and 200 °C for a bed are errors; a bed above 120 °C gives a warning.
+- A first layer at or below the bed gives a warning, one more than 1 mm below it is an error.
+- These checks trust the range that the filament states, so a file that also changes the range is only held by the fixed
+  limits. Custom G-code is not checked for heat.
 
 ## Printers and the network
 
 - If the user pinned certificates, only these are accepted, even if an authority signed another one.
 - Credentials follow a redirect only to the same host and port, or from HTTP to HTTPS on the usual ports.
+- Texts and names from printers lose the characters that turn the direction of writing (`device_text`).
 - Many printers speak only HTTP. `PrinterConfig::sends_credentials_in_clear` tells when a key or password could be read
   on the network, so that the user can be told. Flashforge's protocol has no encryption, so an `https` address with a
   check code is refused.
