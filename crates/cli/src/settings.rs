@@ -9,8 +9,7 @@ use rslicer_gcode::{Approval, Scripts};
 use rslicer_model::Color;
 use rslicer_presets::{
     Catalog, Kind, Library, Preset, ProjectError, Selection, check_counts, drop_bed_files, load_file,
-    missing_presets,
-    settle,
+    missing_presets, settle,
 };
 
 use crate::hinted;

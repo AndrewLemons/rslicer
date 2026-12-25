@@ -764,7 +764,10 @@ mod tests {
             for (celsius, warning) in [(140, Some(Severity::Critical)), (250, None)] {
                 let problems = problems(&with(&ranged, key, one(celsius)));
                 let problem = problems.iter().find(|p| p.setting == Some(key.id)).unwrap();
-                assert_eq!((problem.warning, &problem.reason), (warning, &Reason::BedTooHot { filament, celsius }));
+                assert_eq!(
+                    (problem.warning, &problem.reason),
+                    (warning, &Reason::BedTooHot { filament, celsius })
+                );
             }
         }
     }

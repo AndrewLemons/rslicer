@@ -8,7 +8,9 @@ use std::sync::Arc;
 
 use rslicer_config::names::{MAX_NAME, clean_name};
 use rslicer_config::variants::{Table, refresh_from_base, resize_mixed_filaments};
-use rslicer_config::{ConfigFile, DynamicConfig, List, LoadReport, Lookup, MAX_FILAMENTS, OptionId, Value, keys};
+use rslicer_config::{
+    ConfigFile, DynamicConfig, List, LoadReport, Lookup, MAX_FILAMENTS, OptionId, Value, keys,
+};
 
 use crate::bundle::drop_bed_files;
 use crate::catalog::{Catalog, Entry, Files, Pending, Warning};
