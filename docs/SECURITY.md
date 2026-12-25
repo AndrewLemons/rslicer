@@ -72,19 +72,31 @@ An approved script can do everything that the user can. We approve commands, not
 - Outlines of beds and of areas to keep free have at most 1000 points each.
 - `is_shallow` refuses drawings whose groups, clip paths, masks, patterns, filters, markers and uses lead more than 500
   steps deep, or in circles, before `usvg` sees them: it follows them on the stack.
-- Embossed text has at most 10,000 characters.
-- Replies of printers in JSON have at most 300,000 values.
+- Embossed text has at most 10,000 characters. Longer ones are cut where projects are read.
+- Replies of printers in JSON have at most 300,000 values. Over connections that stay open, printers can send 500 messages at
+  once and then 50 per second (`Pace`); long messages count more.
 
-## Heat and the first layer
+## Harm to the printer
 
+- `OptionId::harm` says of every option what a stranger's value can do. An option that is in none of its lists counts as
+  harmful, and a test fails until somebody puts it into one.
+- `rslicer_presets::risks` compares a project with presets that do not come from it, with some room for ordinary changes.
+  The app asks about what goes further, and the CLI names it in warnings. `Imported::risks` does the same for imported
+  presets, which count as the user's own afterwards.
+- Between layers only insertions of the kind `Custom` hold G-code, and nothing else that an insertion says is printed.
+  Texts in other kinds are dropped, apart from the message of a pause, and unknown kinds are reported.
 - A plate can bring settings of its own only for a calibration: with a valid note (`Trial::from_text`), and only those
   options and values that this calibration writes (`Trial::allows`). The rest is reported and left out. A new calibration
   must add its options there; a test in the app checks that all are allowed.
 - The engine warns if a nozzle gets hotter than the filament allows, whichever setting asks for it. More than 500 °C
   for a nozzle and 200 °C for a bed are errors; a bed above 120 °C gives a warning.
+- Temperatures for flushing, waiting and preheating have the same limits. A filament that may be flushed more than 110 °C
+  hotter than it is printed gives a warning.
+- Moving a filament by more than 100 mm at a time gives a warning, more than 500 mm is an error. An offset of a nozzle that
+  moves the toolhead off the bed gives a warning.
 - A first layer at or below the bed gives a warning, one more than 1 mm below it is an error.
 - These checks trust the range that the filament states, so a file that also changes the range is only held by the fixed
-  limits. Custom G-code is not checked for heat.
+  limits, and by the question above. Custom G-code is not checked for heat.
 
 ## Printers and the network
 
