@@ -5,7 +5,7 @@
 //!   print is refused; then the print is paused, resumed and watched to its end.
 //! - `stop`: stops the print during its first layers and waits until the heaters are off.
 //!
-//! Stops by itself on a temperature that PLA does not need, and on a serious fault unless the printer paused for it.
+//! Stops by itself on a temperature that PLA does not need. The printer pauses for faults by itself.
 //! Losing the connection does NOT stop the print. The slots are those for the filaments of the file in order, from 1 to 4.
 //!
 //! `BAMBU_HOST=… BAMBU_SERIAL=… BAMBU_CODE=… cargo run -p rslicer-device --example bambu-control -- pause file.gcode.3mf 10 2 3`
@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 
 use rslicer_device::{
     Activity, AfterUpload, Command, Credentials, Error, HostKind, PrintId, PrintOptions, Printer,
-    PrinterConfig, PrinterStatus, Severity, SlotId, SpoolChoice, StatusSink, Transfer, UploadJob, connect,
+    PrinterConfig, PrinterStatus, SlotId, SpoolChoice, StatusSink, Transfer, UploadJob, connect,
 };
 use tokio::sync::watch::Receiver;
 use tokio::time::{sleep, timeout};
@@ -49,12 +49,11 @@ impl<U> Watch<'_, U> {
             let bed = status.bed.unwrap_or_default();
             let is_hot = nozzle.current.max(nozzle.target) > HOTTEST_NOZZLE
                 || bed.current.max(bed.target) > HOTTEST_BED;
-            // A printer that paused by itself waits for its user, who can often save the print.
-            let is_faulty = status.activity != Activity::Paused
-                && status.faults.iter().any(|fault| fault.severity >= Severity::Serious);
-            if is_hot || is_faulty {
+            // Not on faults: the printer pauses for those by itself, someone is there to deal with them, and the report
+            // stays for a while after the print goes on.
+            if is_hot {
                 let stopped = timeout(PATIENCE, self.printer.command(Command::Stop)).await;
-                return Err(format!("a fault or a temperature; stopping: {stopped:?}").into());
+                return Err(format!("too hot; stopping: {stopped:?}").into());
             }
             if is_reached(&status) {
                 println!("{:>4} s: {what}", self.started.elapsed().as_secs());
@@ -145,6 +144,10 @@ async fn main() -> Outcome<()> {
         let status = sink.latest();
         if status.activity.is_busy() || status.activity == Activity::Unknown {
             return Err("the printer is not free".into());
+        }
+        // The printer would first try to pull this out, which failed with a broken piece inside.
+        if status.active_slot.is_some_and(SlotId::is_external) {
+            return Err("the printer still has filament in the extruder; unload it first".into());
         }
         let options = PrintOptions {
             level_bed: true,
