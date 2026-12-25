@@ -135,7 +135,10 @@ impl<'a> Collector<'a> {
         }
     }
 
-    pub fn finish(self) -> LayerCandidates {
+    pub fn finish(mut self) -> LayerCandidates {
+        // All layers are kept until their seams are aligned.
+        self.walls.shrink_to_fit();
+        self.candidates.shrink_to_fit();
         let tree = KdTree::new(self.candidates.iter().map(|c| c.at));
         LayerCandidates { walls: self.walls, candidates: self.candidates, tree, zones: self.zones }
     }

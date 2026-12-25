@@ -25,6 +25,9 @@ const SAME_DIRECTION: f64 = 0.5;
 /// Among more walls than this within reach, none is the clear continuation. Each of them would be compared with as many.
 const CROWD: usize = 16;
 
+/// Answers that are remembered. Neighbouring seams ask again soon or not at all.
+const MOST_KNOWN: usize = 1 << 17;
+
 /// Walls to look for seams on, or none if any will do.
 type Matches = Rc<[u32]>;
 
@@ -147,7 +150,11 @@ impl<'a> Contours<'a> {
             Some(Found::Walls(walls)) => walls.into(),
             _ => [].into(),
         };
-        self.known.borrow_mut().insert(key, matches.clone());
+        let mut all = self.known.borrow_mut();
+        if all.len() == MOST_KNOWN {
+            all.clear();
+        }
+        all.insert(key, matches.clone());
         matches
     }
 
