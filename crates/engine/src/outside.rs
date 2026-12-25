@@ -22,7 +22,7 @@ const TRAVEL_SLACK: f64 = 1.0;
 const LIFT: f64 = 5.0;
 /// How far before the front edge of the bed filaments are primed, if the printer wants that. In mm.
 // Orca: WipeTower2.cpp::WipeTower2::prime
-const PRIMING: f64 = 10.0;
+pub(crate) const PRIMING: f64 = 10.0;
 /// Between the points of an arc that are looked at, in mm.
 const STEP: f64 = 1.0;
 
@@ -44,21 +44,14 @@ struct Kept {
     heights: [f64; 2],
 }
 
-struct Space {
-    volume: BuildVolume,
+pub(crate) struct Space {
+    pub volume: BuildVolume,
     kept: Vec<Kept>,
 }
 
 /// What is wrong with the moves of a plate, if some lead out of the printable space.
 pub(crate) fn find_outside(plate: &Plate, layers: &[Layer]) -> Option<Problem> {
-    let volume = BuildVolume::of(&*plate.config);
-    let kept = volume.excluded.iter().map(|v| {
-        let outline: Polygon = v.outline.iter().map(|p| Point::from_mm(*p)).collect();
-        // Lines may run along the edge.
-        let area = outline.offset(-SLACK / MM_PER_UNIT);
-        Kept { area: SegmentTree::from_rings(area.rings()), heights: [v.z_min, v.z_max] }
-    });
-    let space = Space { kept: kept.collect(), volume };
+    let space = Space::new(BuildVolume::of(&*plate.config));
     let escapes: Vec<Escape> = layers.par_iter().filter_map(|layer| space.escape(plate, layer)).collect();
     // The first of the worst.
     let worst = escapes.into_iter().reduce(|a, b| if b.beyond > a.beyond { b } else { a })?;
@@ -87,7 +80,7 @@ fn setting_of(feature: Feature) -> Option<OptionId> {
 }
 
 /// How far a point is out of an outline, in mm.
-fn beyond(outline: &Outline, p: DVec2) -> f64 {
+pub(crate) fn beyond(outline: &Outline, p: DVec2) -> f64 {
     match outline {
         Outline::Rectangle(b) => (b.min - p).max(p - b.max).max(DVec2::ZERO).length(),
         Outline::Circle { center, radius } => (p.distance(*center) - radius).max(0.0),
@@ -105,6 +98,16 @@ fn beyond(outline: &Outline, p: DVec2) -> f64 {
 }
 
 impl Space {
+    pub fn new(volume: BuildVolume) -> Self {
+        let kept = volume.excluded.iter().map(|v| {
+            let outline: Polygon = v.outline.iter().map(|p| Point::from_mm(*p)).collect();
+            // Lines may run along the edge.
+            let area = outline.offset(-SLACK / MM_PER_UNIT);
+            Kept { area: SegmentTree::from_rings(area.rings()), heights: [v.z_min, v.z_max] }
+        });
+        Self { kept: kept.collect(), volume }
+    }
+
     fn escape(&self, plate: &Plate, layer: &Layer) -> Option<Escape> {
         let mut state = layer.start.clone();
         let mut worst: Option<Escape> = None;
@@ -145,7 +148,7 @@ impl Space {
     }
 
     /// Where a line is outside, how high that is and by how much.
-    fn printed(&self, span: &Span, from: f64, tool: impl Fn() -> usize) -> Option<(DVec2, f64, f64)> {
+    pub fn printed(&self, span: &Span, from: f64, tool: impl Fn() -> usize) -> Option<(DVec2, f64, f64)> {
         let top = from.max(from + f64::from(span.dz) * MM_PER_UNIT);
         let own = if self.volume.nozzles.is_empty() { None } else { self.volume.nozzles.get(tool()) };
         let of = |p: Point| {
@@ -190,7 +193,7 @@ impl Space {
 }
 
 /// The ends of a line, and points along an arc.
-fn points(span: &Span) -> impl Iterator<Item = Point> {
+pub(crate) fn points(span: &Span) -> impl Iterator<Item = Point> {
     let count = span.arc.map_or(1.0, |arc| (units_to_mm(arc.length()) / STEP).ceil().clamp(1.0, 1e5));
     let span = *span;
     (0..=count as u32).map(move |i| if i == 0 { span.from } else { span.at(f64::from(i) / count).0 })

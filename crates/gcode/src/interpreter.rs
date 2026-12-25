@@ -19,6 +19,8 @@ const BED_LEVELING_TIME: f32 = 260.0;
 const CHAMBER_HEATING_TIME: f32 = 720.0;
 const WARM_CHAMBER: f64 = 40.0;
 const MM_PER_INCH: f64 = 25.4;
+/// Heights that are told apart, up and down, in mm.
+const FARTHEST: f64 = 2600.0;
 
 /// Whether the ops that a command produced can stand for its text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -123,6 +125,8 @@ pub struct Interpreter {
     relative: bool,
     relative_e: bool,
     scale: f64,
+    /// Whether a move said how high the nozzle is since the last homing, which leaves it at a height of its own.
+    knows_height: bool,
     pub(crate) wiping: bool,
     leveled: bool,
     /// Inside a block that Bambu firmware runs if bed leveling was asked for.
@@ -147,6 +151,7 @@ impl Interpreter {
             relative: false,
             relative_e: false,
             scale: 1.0,
+            knows_height: false,
             wiping: false,
             leveled: false,
             leveling_block: false,
@@ -155,6 +160,20 @@ impl Interpreter {
             words: Words::default(),
             custom_size: 0,
         }
+    }
+
+    pub(crate) fn is_relative(&self) -> bool {
+        self.relative
+    }
+
+    /// Whether the extruder's coordinate is relative at the moment.
+    pub fn is_relative_e(&self) -> bool {
+        self.relative_e
+    }
+
+    /// Whether the nozzle was moved to a height, so that its height is not a guess after homing.
+    pub fn knows_height(&self) -> bool {
+        self.knows_height
     }
 
     pub fn state(&self) -> &State {
@@ -365,6 +384,7 @@ impl Interpreter {
         for (axis, letter) in (*b"XYZ").into_iter().enumerate() {
             if let Some(v) = words.get(letter) {
                 to[axis] = self.target(axis, v);
+                self.knows_height |= axis == 2 && !self.relative;
             }
         }
         self.feedrate(words, out);
@@ -397,7 +417,8 @@ impl Interpreter {
         self.position = to;
         let offset = self.dialect.offset(self.state.tool);
         let point = Point::from_mm(DVec2::new(to[0], to[1]) + offset);
-        let dz = mm_to_units(to[2]) - self.state.z;
+        // More does not fit into an op, and must not end up somewhere else.
+        let dz = mm_to_units(to[2].clamp(-FARTHEST, FARTHEST)) - self.state.z;
         let e = e as f32;
         let moves_xy = point != self.state.pos || arc.is_some();
         if moves_xy || dz != 0 {
@@ -425,6 +446,7 @@ impl Interpreter {
         for (axis, letter) in (*b"XYZ").into_iter().enumerate() {
             if let Some(v) = words.get(letter) {
                 to[axis] = self.target(axis, v);
+                self.knows_height |= axis == 2 && !self.relative;
             }
         }
         let end = DVec2::new(to[0], to[1]);
@@ -474,6 +496,7 @@ impl Interpreter {
         if homed == [false; 3] {
             homed = [true; 3];
         }
+        self.knows_height &= !homed[2];
         let mut to = self.position;
         for axis in 0..3 {
             if homed[axis] {

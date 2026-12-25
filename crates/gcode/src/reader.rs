@@ -10,6 +10,7 @@ use rslicer_geometry::{Arc, Point, units_to_mm};
 
 use crate::interpreter::{Interpreter, Meaning};
 use crate::objects::ObjectLabel;
+use crate::scan::read_line;
 use crate::{Cmd, Dialect, Feature, Layer, Line, MoveKind, Section};
 
 /// Line height assumed where a file says nothing, in mm.
@@ -185,6 +186,8 @@ impl GcodeFile {
 const MAX_LAYERS: u32 = 200_000;
 const MAX_OBJECTS: usize = 10_000;
 const MAX_NOTES: usize = 10_000;
+/// Bytes of a line that are kept.
+const LONGEST: usize = 1 << 20;
 
 /// Ops of a file. A short line makes one of 16 bytes, which grows to about 40 in a program that also shows it. Files of a
 /// gigabyte stay below this, and tiny archives cannot hold more by much.
@@ -677,10 +680,9 @@ impl<R: BufRead> Iterator for GcodeReader<R> {
         // One layer is held back: the one after needs its height.
         while self.done.len() < 2 && !self.finished {
             let mut buffer = std::mem::take(&mut self.buffer);
-            buffer.clear();
-            match self.source.read_until(b'\n', &mut buffer) {
-                Ok(0) => self.finish_file(),
-                Ok(_) => match std::str::from_utf8(&buffer) {
+            match read_line(&mut self.source, [b'\n'; 2], LONGEST, &mut buffer) {
+                Ok(None) => self.finish_file(),
+                Ok(Some(_)) => match std::str::from_utf8(&buffer) {
                     Ok(line) => self.process(line),
                     Err(_) => self.process(&String::from_utf8_lossy(&buffer)),
                 },
@@ -700,7 +702,7 @@ impl<R: BufRead> Iterator for GcodeReader<R> {
 }
 
 /// Removes the line number of `N12 G1 X1`.
-fn strip_number(line: &str) -> &str {
+pub(crate) fn strip_number(line: &str) -> &str {
     match line.strip_prefix(['N', 'n']) {
         Some(rest) if rest.starts_with(|c: char| c.is_ascii_digit()) => {
             rest.trim_start_matches(|c: char| c.is_ascii_digit()).trim_start()
