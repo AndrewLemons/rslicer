@@ -8,6 +8,7 @@
 //! | [`Facts`], [`Conditions`] | what is known about the printer in use, and what files ask for |
 //! | [`Chain`] | a preset with all it extends: its settings for a printer, and where each comes from |
 //! | [`sources`] | where libraries come from: adding, updating and publishing them |
+//! | [`Setup`], [`Composition`] | what is chosen for a print, and the configuration that follows for the slicer |
 //! | [`check`](mod@check) | what is wrong with a file or a library |
 //!
 //! ```no_run
@@ -28,19 +29,23 @@
 //! ```
 
 pub mod check;
+mod compose;
 mod edits;
 mod facts;
 mod file;
+mod flush;
 mod index;
 mod libraries;
 mod library;
 mod manifest;
 mod names;
+mod offers;
 mod options;
 mod own;
 pub mod pack;
 mod parse;
 mod preset;
+mod printers;
 mod resolve;
 mod rework;
 mod setup;
@@ -48,14 +53,20 @@ pub mod sources;
 mod storage;
 mod write;
 
+pub use compose::{ComposeError, Composition, DEFAULT_COLOR, Layer, Part, Place, Source, Trace};
 pub use edits::SaveError;
 pub use facts::{Conditions, Facts};
 pub use file::{EditError, FileError, PresetFile};
+pub use flush::flush_matrix;
 pub use index::{Entry, Shown, usual_path};
 pub use libraries::{ChainError, Found, Libraries, Summary};
 pub use library::{AssetError, FileProblem, Library, LibraryError, LoadError, path_in};
 pub use manifest::{Dependency, MANIFEST, Manifest, compare_versions};
 pub use names::{IdError, Kind, LibraryId, PresetId, PresetKey, Reference};
+pub use offers::{
+    Adapted, Brand, DroppedEdit, FilamentOffer, Likeness, Material, OfferError, Offers, ProcessOffer,
+    Replaced, Slot,
+};
 pub use own::{
     CopyAs, Dependent, Dependents, Export, ImportError, Incoming, Need, OwnError, OwnLibrary, Saved, export,
 };
@@ -64,6 +75,7 @@ pub use preset::{
     Bed, FilamentSection, Installed, Preset, PrinterSection, Problem, ProblemKind, Scope, Section, Selection,
     Stated, When,
 };
+pub use printers::{InstallError, MyPrinter, PrinterDetails, can_install};
 pub use resolve::{Chain, Origin, Traced};
 pub use setup::{Choice, PrinterInUse, Setup};
 pub use storage::{Change, StorageError};

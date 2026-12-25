@@ -17,6 +17,7 @@ use crate::manifest::{MANIFEST, Manifest};
 use crate::names::{Kind, LibraryId, PresetId, PresetKey, Reference, folder as kind_folder};
 use crate::parse::ParseError;
 use crate::preset::{Preset, ProblemKind, Section};
+use crate::printers::InstallError;
 use crate::rework::{Place, bring_to, change_references, merge, reference};
 use crate::storage::{self, Change, FileChange, FolderLock, StorageError};
 
@@ -37,6 +38,8 @@ pub enum OwnError {
     Chain(#[from] ChainError),
     #[error(transparent)]
     Load(#[from] Arc<LoadError>),
+    #[error(transparent)]
+    Install(#[from] InstallError),
     #[error("a preset needs a name")]
     EmptyName,
     #[error("you already have a {kind} named `{name}`")]
