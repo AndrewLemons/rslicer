@@ -35,7 +35,7 @@ fn key(text: &str) -> PresetKey {
 
 /// Two libraries, of which `b` extends `a`.
 fn two() -> (Libraries, [tempfile::TempDir; 2]) {
-    let base = "[printer]\nnozzles = [0.4, 0.6]\ndefault_nozzle = 0.6\ntags = [\"ams\"]\ncodes = { x = \"1\", y = \"2\" }\n";
+    let base = "[printer]\nmaker = \"Acme\"\nnozzles = [0.4, 0.6]\ndefault_nozzle = 0.6\ntags = [\"ams\"]\ncodes = { x = \"1\", y = \"2\" }\n";
     let pla = "abstract = true\n[settings.material]\ntype = \"PLA\"\nvendor = \"Acme\"\n[settings.flow]\nratio = 0.9\n";
     let a = library(
         "a",
@@ -103,6 +103,8 @@ fn lists_and_searches() {
     assert_eq!(ids(libraries.search(Kind::Filament, "pla BEE", None).collect()), ["b:silk"]);
     assert!(libraries.search(Kind::Filament, "petg", None).next().is_none());
     assert_eq!(libraries.search(Kind::Process, "", None).count(), 1);
+    // Printers are found by their maker, which they inherit.
+    assert_eq!(ids(libraries.search(Kind::Printer, "acme", None).collect()), ["a:one", "b:garage"]);
     let fine = libraries.find(Kind::Process, &key("fine")).unwrap();
     assert_eq!(fine.entry().shown.layer_height, Some(0.12));
 }

@@ -413,6 +413,8 @@ impl Reader {
         let texts = |item: &Item| one_or_more(item, string);
         self.fields("printer", table, |reader, name, line, item| {
             match name {
+                "maker" => section.maker = reader.read("printer.maker", line, item, TEXT, text),
+                "model" => section.model = reader.read("printer.model", line, item, TEXT, text),
                 "nozzles" => {
                     let read = |item: &Item| one_or_more(item, diameter);
                     section.nozzles =

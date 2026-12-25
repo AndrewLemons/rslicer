@@ -23,7 +23,7 @@ use serde::{Deserialize, Serialize};
 use crate::index::Entry;
 use crate::manifest::Manifest;
 
-const PRESETS: [u8; 8] = *b"RSLPRE\0\x03";
+const PRESETS: [u8; 8] = *b"RSLPRE\0\x04";
 const ASSETS: [u8; 8] = *b"RSLAST\0\x02";
 /// The most that is unpacked at once, so that a damaged file cannot fill the memory.
 const MAX_SIZE: u32 = 256 << 20;

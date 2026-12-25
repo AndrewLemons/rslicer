@@ -159,6 +159,18 @@ fn printers_are_named_with_what_they_build_on() {
         });
         assert_eq!(other, expected, "{name} on {base}");
     }
+    // What G-code is told counts like the name.
+    let text = "schema = 1\nkind = \"printer\"\nid = \"x\"\nname = \"Bambu Lab P1S home\"\nextends = \"known:bbl/p1s\"\n";
+    for (model, is_disguise) in [("Bambu Lab P1S", false), ("Bambu Lab A1", true)] {
+        for table in ["printer", "when.printer"] {
+            let head = if table == "printer" { "" } else { "[[when]]\nnozzle = 0.4\n" };
+            let text = format!("{text}{head}[{table}]\nmodel = \"{model}\"\n");
+            let incoming = Incoming::parse(&text, "x.toml", &home.libraries).unwrap();
+            let found = home.libraries.file_risks(&incoming).unwrap();
+            let is_found = found.iter().any(|risk| matches!(risk.danger, Danger::Disguised { .. }));
+            assert_eq!(is_found, is_disguise, "{model} in [{table}]");
+        }
+    }
 }
 
 #[test]

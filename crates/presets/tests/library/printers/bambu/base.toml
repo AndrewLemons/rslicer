@@ -6,6 +6,7 @@ name = "Bambu Lab CoreXY"
 abstract = true
 
 [printer]
+maker = "Bambu Lab"
 nozzles = [0.4, 0.2]
 default_nozzle = 0.4
 nozzle_flows = ["standard", "high"]

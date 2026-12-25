@@ -184,6 +184,8 @@ fn forget(section: &mut PrinterSection, stated: &PrinterSection) {
     }
     // All fields are named here, so that none is forgotten when there are more.
     let PrinterSection {
+        maker,
+        model: called,
         nozzles,
         default_nozzle,
         nozzle_flows,
@@ -198,6 +200,8 @@ fn forget(section: &mut PrinterSection, stated: &PrinterSection) {
         codes,
         installed: Installed { nozzle, nozzle_flow, nozzle_material },
     } = stated;
+    one(&mut section.maker, maker);
+    one(&mut section.model, called);
     list(&mut section.nozzles, nozzles);
     one(&mut section.default_nozzle, default_nozzle);
     list(&mut section.nozzle_flows, nozzle_flows);

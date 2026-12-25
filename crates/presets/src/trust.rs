@@ -499,6 +499,16 @@ fn shown(name: &str) -> String {
     }
 }
 
+/// What a preset calls the model of the printer in G-code, in the form of [`words`].
+fn models(preset: &Preset) -> Vec<String> {
+    let own = match &preset.section {
+        Section::Printer(section) => Some(section),
+        _ => None,
+    };
+    let sections = own.into_iter().chain(preset.when.iter().filter_map(|when| when.printer.as_ref()));
+    sections.filter_map(|section| section.model.as_deref().map(words)).collect()
+}
+
 /// The letters and digits of a name in words, with a space around each. Everything else only looks like something.
 fn words(name: &str) -> String {
     let words = name.split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty());
@@ -585,12 +595,9 @@ impl Judged {
             if let Some(danger) = runs_gcode_of(&self.key, &self.preset) {
                 look(0, None, danger);
             }
-            if let Some(disguise) = self
-                .base
-                .as_ref()
-                .filter(|_| !self.preset.is_abstract)
-                .and_then(|base| libraries.disguise(&self.preset.name, base, &self.key.library))
-            {
+            if let Some(disguise) = self.base.as_ref().filter(|_| !self.preset.is_abstract).and_then(|base| {
+                libraries.disguise(&self.preset.name, &models(&self.preset), base, &self.key.library)
+            }) {
                 look(0, None, disguise);
             }
         }
@@ -664,8 +671,14 @@ fn sort(found: &mut [Risk]) {
 
 impl Libraries {
     /// Whether the name of a printer promises another one than it is built on. The limits and the G-code are those of `base`,
-    /// so show that too, whatever the name says.
-    fn disguise(&self, name: &str, base: &(PresetKey, String), home: &LibraryId) -> Option<Danger> {
+    /// so show that too, whatever the name says. `called` is what the printer is to be called in G-code.
+    fn disguise(
+        &self,
+        name: &str,
+        called: &[String],
+        base: &(PresetKey, String),
+        home: &LibraryId,
+    ) -> Option<Danger> {
         let (name, own) = (words(name), words(&base.1));
         // What several models have in common has a name that nobody knows.
         let is_model = self.find(Kind::Printer, &base.0).is_none_or(|one| !one.entry().is_abstract);
@@ -679,7 +692,10 @@ impl Libraries {
             let short = full.rsplit(' ').find(|word| !word.is_empty()).unwrap_or_default();
             let is_telling = short.chars().any(char::is_alphabetic) && short.chars().any(char::is_numeric);
             let forms = [Some(full.clone()), is_telling.then(|| format!(" {short} "))];
-            forms.into_iter().flatten().any(|form| name.contains(&form) && !own.contains(&form))
+            forms.into_iter().flatten().any(|form| {
+                let is_told = name.contains(&form) || called.iter().any(|name| name.contains(&form));
+                is_told && !own.contains(&form)
+            })
         };
         let other = models.map(|one| one.entry().name.to_string()).find(|model| speaks_of(model));
         (is_model && !name.starts_with(&own) || other.is_some())
@@ -963,7 +979,11 @@ impl Libraries {
             Some(base) if base != key && strangers.contains(&key.library) => {
                 let name = |key| self.find(Kind::Printer, key).map(|one| one.entry().name.to_string());
                 let known = (base.clone(), name(base).unwrap_or_default());
-                printer_dangers.extend(self.disguise(&name(key).unwrap_or_default(), &known, &key.library));
+                let line = self.chain(Kind::Printer, key)?;
+                let theirs = line.presets().filter(|(key, _)| strangers.contains(&key.library));
+                let called: Vec<_> = theirs.flat_map(|(_, preset)| models(preset)).collect();
+                let name = name(key).unwrap_or_default();
+                printer_dangers.extend(self.disguise(&name, &called, &known, &key.library));
             }
             Some(_) => {}
         }

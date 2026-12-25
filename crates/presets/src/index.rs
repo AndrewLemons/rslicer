@@ -31,7 +31,7 @@ pub struct Entry {
 /// Settings that lists show.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Shown {
-    /// Of filaments.
+    /// The maker of a filament or a printer.
     pub brand: Option<Box<str>>,
     /// Of filaments: `PLA`, `PETG` and so on.
     pub material: Option<Box<str>>,
@@ -85,7 +85,12 @@ impl Shown {
             _ => None,
         };
         match preset.kind() {
-            Kind::Printer => Self::default(),
+            Kind::Printer => {
+                let Section::Printer(section) = &preset.section else {
+                    unreachable!("the kind is that of the section")
+                };
+                Self { brand: section.maker.as_deref().map(Into::into), ..Self::default() }
+            }
             Kind::Filament => Self {
                 brand: text(keys::FILAMENT_VENDOR.id),
                 material: text(keys::FILAMENT_TYPE.id),

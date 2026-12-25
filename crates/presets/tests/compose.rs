@@ -72,7 +72,7 @@ nozzle = 230
 /// Printers with two different tools, of which one can print any filament with any of them.
 fn two() -> (Libraries, Setup, tempfile::TempDir) {
     let folder = tempfile::tempdir().unwrap();
-    let any = TWO.replace("tools = 2", "tools = 2\ncodes = { bambu = \"O1D\" }");
+    let any = TWO.replace("tools = 2", "tools = 2\nmaker = \"Bambu Lab\"");
     let mut libraries = Libraries::new();
     let list =
         "[settings.speed]\nouter_wall = 60\n[[when]]\ntool = 2\n[when.settings.speed]\nouter_wall = 40\n";
@@ -251,14 +251,51 @@ fn configurations_are_complete() {
         "printer_extruder_variant",
         "extruder_variant_list",
         "filament_dev_value_count",
+        "printer_model",
     ];
     let bookkeeping = config.ids().filter(|id| id.def().role == Role::Bookkeeping);
     assert!(bookkeeping.into_iter().all(|id| names.contains(&id.key())));
 }
 
 #[test]
+fn g_code_knows_the_model_by_its_maker_and_name() {
+    let folder = tempfile::tempdir().unwrap();
+    let model = "extends = \"base\"\n[printer]\nmodel = \"Acme Mk3\"\n";
+    let mut libraries = Libraries::new();
+    libraries.insert(library(
+        &folder.path().join("a"),
+        "rslicer",
+        &[
+            (Kind::Printer, "base", "abstract = true\n[printer]\nmaker = \"Acme\"\n"),
+            (Kind::Printer, "one", "extends = \"base\"\n"),
+            (Kind::Printer, "three", model),
+            (Kind::Printer, "bare", ""),
+            (Kind::Filament, "pla", PLA),
+            (Kind::Process, "fine", ""),
+        ],
+    ));
+    // Users call theirs what they like, but it is still the same model.
+    let garage = (Kind::Printer, "garage", "extends = \"rslicer:one\"\n");
+    libraries.insert(library(&folder.path().join("b"), "my", &[garage, (Kind::Printer, "made", "")]));
+    for (printer, expected) in [
+        ("rslicer:one", "Acme one"),
+        ("rslicer:three", "Acme Mk3"),
+        ("rslicer:bare", "bare"),
+        ("my:garage", "Acme one"),
+        ("my:made", "made"),
+    ] {
+        let setup = Setup::new(key(printer), key("fine"), [key("pla")]);
+        let config = libraries.compose(&setup).unwrap().config;
+        assert_eq!(&*config.get_or_default(keys::PRINTER_MODEL), expected);
+    }
+}
+
+#[test]
 fn another_nozzle_brings_its_values() {
     let (libraries, mut setup) = p1s();
+    // The name has the maker in it already.
+    let model = libraries.compose(&setup).unwrap().config.get_or_default(keys::PRINTER_MODEL);
+    assert_eq!(&*model, "Bambu Lab P1S");
     let height = |setup: &Setup| {
         let config = libraries.compose(setup).unwrap().config;
         let speed = numbers(&config, "flow.max_volumetric_speed")[0];

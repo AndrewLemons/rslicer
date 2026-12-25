@@ -733,6 +733,7 @@ name = "One"
 replaces = "old"
 
 [printer]
+maker = "Acme"
 tools = 2
 runs_gcode_of = "zero"
 unsupported_plates = []
@@ -760,20 +761,22 @@ max_height = 0.14
     assert_eq!(
         problems,
         [
-            "line 17: `nozzle.diameter` comes from what is installed in the printer; what is written here is not used",
-            "line 25: this version does not know the field `printer.glow`",
+            "line 18: `nozzle.diameter` comes from what is installed in the printer; what is written here is not used",
+            "line 26: this version does not know the field `printer.glow`",
         ]
     );
     assert_eq!(preset.settings.len(), 1);
     let Section::Printer(section) = &preset.section else { panic!() };
+    assert_eq!(section.maker.as_deref(), Some("Acme"));
     assert_eq!((section.tools, section.installed.nozzle.as_slice()), (Some(2), &[0.4, 0.6][..]));
     assert_eq!(section.unsupported_plates.as_deref(), Some(&[][..]));
     let mut fields = *preset.when[0].printer.clone().unwrap();
     fields.default.process = Some("coarse".parse().unwrap());
     fields.tools = Some(1);
+    fields.model = Some("Acme One S".into());
     file.set_when_printer(0, Some(&fields)).unwrap();
-    assert_eq!(changes(text, file.text()).len(), 5, "{}", file.text());
-    assert!(file.text().contains("glow = 1\ntools = 1\n[when.settings.layer]"));
+    assert_eq!(changes(text, file.text()).len(), 6, "{}", file.text());
+    assert!(file.text().contains("glow = 1\nmodel = \"Acme One S\"\ntools = 1\n[when.settings.layer]"));
     file.set_when_printer(0, None).unwrap();
     assert!(file.preset().when[0].printer.is_none());
     file.set_when_printer(0, Some(&fields)).unwrap();

@@ -360,6 +360,10 @@ fn sections(kind: PresetKind) -> Vec<(&'static str, Json)> {
                 "texture": text("Path of a picture in the library."),
             });
             let printer = json!({
+                "maker": text("The maker's name as people write it, such as `Bambu Lab`."),
+                "model": text(
+                    "What G-code and templates call the model. Without it: the maker with the name of the preset.",
+                ),
                 "nozzles": one_or_more(diameter(), "Diameters of the nozzles that can be installed, in mm."),
                 "default_nozzle": described(diameter(), "The nozzle that the printer comes with, in mm."),
                 "nozzle_flows": one_or_more(

@@ -2575,6 +2575,14 @@
               "type": "object",
               "description": "What there is to know about the printer besides settings.",
               "properties": {
+                "maker": {
+                  "type": "string",
+                  "description": "The maker's name as people write it, such as `Bambu Lab`."
+                },
+                "model": {
+                  "type": "string",
+                  "description": "What G-code and templates call the model. Without it: the maker with the name of the preset."
+                },
                 "nozzles": {
                   "anyOf": [
                     {
@@ -3009,6 +3017,14 @@
           "type": "object",
           "description": "What there is to know about the printer besides settings.",
           "properties": {
+            "maker": {
+              "type": "string",
+              "description": "The maker's name as people write it, such as `Bambu Lab`."
+            },
+            "model": {
+              "type": "string",
+              "description": "What G-code and templates call the model. Without it: the maker with the name of the preset."
+            },
             "nozzles": {
               "anyOf": [
                 {

@@ -78,6 +78,10 @@ pub enum Section {
 /// `[printer]` and `[installed]`. Fields that are absent are those of the parent.
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct PrinterSection {
+    /// The maker's name as people write it, such as `Bambu Lab`.
+    pub maker: Option<String>,
+    /// What G-code and templates call the model, if that is not the maker with the name of the preset.
+    pub model: Option<String>,
     /// Diameters that can be installed, in mm.
     pub nozzles: Vec<f64>,
     pub default_nozzle: Option<f64>,
@@ -159,6 +163,8 @@ impl PrinterSection {
                 own.clone_from(parent);
             }
         }
+        one(&mut self.maker, &parent.maker);
+        one(&mut self.model, &parent.model);
         list(&mut self.nozzles, &parent.nozzles);
         one(&mut self.default_nozzle, &parent.default_nozzle);
         list(&mut self.nozzle_flows, &parent.nozzle_flows);

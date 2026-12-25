@@ -73,6 +73,8 @@ pub(crate) fn printer(printer: &PrinterSection) -> Fields {
     ]);
     let flows = &printer.nozzle_flows;
     vec![
+        ("maker", printer.maker.as_ref().map(text)),
+        ("model", printer.model.as_ref().map(text)),
         ("nozzles", (!printer.nozzles.is_empty()).then(|| list(&printer.nozzles, number))),
         ("default_nozzle", printer.default_nozzle.as_ref().map(number)),
         ("nozzle_flows", (!flows.is_empty()).then(|| list(flows, text))),

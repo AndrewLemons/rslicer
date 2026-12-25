@@ -22,9 +22,10 @@ use rslicer_config::{
 
 use crate::facts::Facts;
 use crate::flush::flush_matrix;
-use crate::libraries::{ChainError, Libraries, extruder_type};
+use crate::libraries::{ChainError, Found, Libraries, extruder_type};
 use crate::names::{Kind, PresetKey};
 use crate::options::DERIVED;
+use crate::own::OwnLibrary;
 use crate::preset::{Installed, PrinterSection, Section};
 use crate::resolve::{Chain, Origin};
 use crate::setup::Setup;
@@ -74,8 +75,8 @@ pub struct Part {
 /// A configuration, and what it was made from.
 #[derive(Clone, Debug)]
 pub struct Composition {
-    /// Every option that is a setting, and those that describe the slots of lists. Orca's names of presets and other
-    /// bookkeeping are not in it, nor is how to reach a printer.
+    /// Every option that is a setting, those that describe the slots of lists, and `printer_model`. Orca's names of presets
+    /// and other bookkeeping are not in it, nor is how to reach a printer.
     pub config: DynamicConfig,
     /// What the printer is, for the first tool.
     pub section: PrinterSection,
@@ -323,7 +324,8 @@ impl Libraries {
         let (printer, process) = (&setup.printer, &setup.process);
         let printer = Part::new(self, Kind::Printer, &printer.preset, &printer.edits, layout.clone())?;
         let process = Part::new(self, Kind::Process, &process.preset, &process.edits, layout)?;
-        let map = filament_map(&section, setup, tools.len());
+        let model = self.model_name(found, &section)?;
+        let map = filament_map(&model, setup, tools.len());
         let filaments = setup.filaments.iter().zip(&map).map(|(filament, tool)| {
             let layout = filament_layout(&tools, *tool as usize - 1);
             Part::new(self, Kind::Filament, &filament.preset, &filament.edits, layout)
@@ -344,7 +346,24 @@ impl Libraries {
             change(&mut config, changes.map(|(id, value)| (id, value.clone())), slots)?;
         }
         complete(&mut config, setup, &section, &tools, count);
+        config.set(keys::PRINTER_MODEL, model.as_str().into());
         Ok(Composition { config, section, printer, process, filaments, project: setup.project.clone() })
+    }
+
+    /// What G-code and templates call the model of a printer. Orca's convention is the maker with the name of the model, and
+    /// the slicer knows Bambu Lab's printers by that.
+    fn model_name(&self, found: Found, section: &PrinterSection) -> Result<String, ChainError> {
+        if let Some(model) = &section.model {
+            return Ok(model.clone());
+        }
+        let line = self.ancestry(found)?;
+        // Users name their printers as they like; the model is what those build on.
+        let is_model = |one: &&Found| *one.library.id() != OwnLibrary::id() && !one.entry().is_abstract;
+        let name = &line.iter().find(is_model).unwrap_or(&found).entry().name;
+        Ok(match &section.maker {
+            Some(maker) if !name.starts_with(&**maker) => format!("{maker} {name}"),
+            _ => name.to_string(),
+        })
     }
 
     /// The tools of the printer, with what is installed in them.
@@ -442,8 +461,8 @@ fn filament_layout(tools: &[Tool], own: usize) -> Layout {
 ///
 /// Only Bambu Lab's printers can print a filament with any tool. Elsewhere it is the tool of the same number, whatever a
 /// project says: the slicer does not ask it either.
-fn filament_map(section: &PrinterSection, setup: &Setup, tools: usize) -> Vec<i32> {
-    let is_mapped = section.codes.contains_key("bambu");
+fn filament_map(model: &str, setup: &Setup, tools: usize) -> Vec<i32> {
+    let is_mapped = model.starts_with("Bambu Lab");
     let stated = setup.project.get(keys::FILAMENT_MAP).unwrap_or_default();
     let tools = tools as i32;
     let tool = |filament: usize| {

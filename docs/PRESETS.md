@@ -143,6 +143,8 @@ What describes the thing but is not a setting lives in a table named after the k
 
 ```toml
 [printer]                           # in a printer model
+maker = "Bambu Lab"                 # as people write it; lists group printers by it
+model = "Bambu Lab P1S"             # what G-code calls it; only needed if it is not the maker with the preset's name
 nozzles = [0.2, 0.4, 0.6, 0.8]      # diameters that can be installed; the first listed after default is offered first
 default_nozzle = 0.4
 nozzle_flows = ["standard", "high"]
