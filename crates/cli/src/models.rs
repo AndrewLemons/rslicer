@@ -5,11 +5,10 @@ use std::path::Path;
 use anyhow::{Context, Result, anyhow};
 use rslicer_formats::threemf::{Package, Project};
 use rslicer_formats::{Contents, Format, FormatError, Options, Problem, ProblemKind, Scene, StepOptions};
-use rslicer_mesh::Monitor;
 use rslicer_model::{Color, edit};
 use serde_json::{Value, json};
 
-use crate::{hinted, warn};
+use crate::{guard, hinted, warn};
 
 /// How to read models.
 #[derive(clap::Args)]
@@ -68,7 +67,7 @@ pub fn read(path: &Path, reading: &Reading) -> Result<Model> {
         angle: reading.step_angle,
         split: reading.step_split,
     };
-    let options = Options { step, ..Options::default() };
+    let options = Options { step, monitor: guard::monitor(), ..Options::default() };
     let contents = match rslicer_formats::read(path, options) {
         Err(error @ FormatError::Unsupported(_)) if Format::of(path).is_none() => {
             let hint = if is_gcode(path) {
@@ -95,7 +94,7 @@ pub fn read(path: &Path, reading: &Reading) -> Result<Model> {
         Contents::Scene(mut scene) => {
             if reading.repair && scene.problems.iter().any(|p| p.kind == ProblemKind::Open) {
                 for object in &mut scene.objects {
-                    let repaired = edit::repair(object, Monitor::NONE);
+                    let repaired = edit::repair(object, guard::monitor());
                     if let Some((closed, _)) =
                         repaired.with_context(|| format!("cannot repair {}", object.name))?
                     {

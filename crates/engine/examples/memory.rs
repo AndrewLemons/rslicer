@@ -2,7 +2,7 @@
 //! and after everything is dropped:
 //! memory <settings.gcode> <repeat> <model file | blob:n>...
 //!
-//! The settings are those at the end of the G-code. `blob:n` is a rippled ball of `4 * n²` triangles. Start it through
+//! `BUDGET_GB` limits the memory. With `KEEP_NOTHING` set, results go as soon as no step needs them, as on the command line. The settings are those at the end of the G-code. `blob:n` is a rippled ball of `4 * n²` triangles. Start it through
 //! `tools/capped.py`.
 
 use std::alloc::{GlobalAlloc, Layout, System};
@@ -13,9 +13,11 @@ use std::sync::atomic::{AtomicUsize, Ordering::Relaxed};
 use std::time::Instant;
 
 use rslicer_config::{Step, files};
-use rslicer_engine::{Keep, Object, Part, Session, Snapshot};
+use rslicer_engine::memory::{Budget, used};
+use rslicer_engine::{Keep, Object, Observer, Part, Session, Snapshot};
 use rslicer_geometry::glam::{DAffine3, DVec3, Vec3};
 use rslicer_mesh::{Mesh, Monitor, project, shapes};
+use rslicer_print::{ObjectContext, ObjectLayers};
 
 /// Counts what is in use, which the system's numbers do not tell: freed memory may stay with the process.
 struct Counting;
@@ -61,6 +63,30 @@ fn read(name: &str) -> Mesh {
     Mesh::new(vertices, triangles).unwrap()
 }
 
+/// Says what is alive after each step.
+struct Steps(Instant);
+
+impl Observer for Steps {
+    fn output(&self, _: &ObjectContext, step: Step, _: &ObjectLayers) {
+        let time = self.0.elapsed().as_secs_f64();
+        println!(
+            "  {step:?}: {time:.2} s, {:.0} MB, peak {:.0} MB",
+            mb(LIVE.load(Relaxed)),
+            mb(PEAK.load(Relaxed))
+        );
+    }
+
+    fn progress(&self, step: Step, _: f32) {
+        if step > Step::Support {
+            println!(
+                "  {step:?} goes on: {:.0} MB, peak {:.0} MB",
+                mb(LIVE.load(Relaxed)),
+                mb(PEAK.load(Relaxed))
+            );
+        }
+    }
+}
+
 fn mb(bytes: usize) -> f64 {
     bytes as f64 / 1e6
 }
@@ -72,6 +98,9 @@ fn main() {
     };
     let (config, _) = files::from_gcode(BufReader::new(File::open(settings).unwrap())).unwrap();
     let config = Arc::new(config);
+    let keep = if std::env::var_os("KEEP_NOTHING").is_some() { Keep::Nothing } else { Keep::Latest };
+    let budget = std::env::var("BUDGET_GB")
+        .map_or(Budget::UNLIMITED, |gb| Budget::new((gb.parse::<f64>().unwrap() * 1e9) as u64));
     for name in models {
         let mesh = read(name);
         println!("{name}: {mesh:?}");
@@ -95,18 +124,22 @@ fn main() {
             let part = Part::new(mesh.clone());
             let object = Object { parts: vec![part].into(), instances: vec![place], ..Object::default() };
             let snapshot = Snapshot { objects: vec![object], config: config.clone(), ..Snapshot::default() };
-            let session = Session::new(Keep::Latest);
+            let session = Session::new(keep).with_budget(budget);
             PEAK.store(LIVE.load(Relaxed), Relaxed);
             let start = Instant::now();
-            let sliced = session.start(snapshot, Step::Gcode, Arc::new(())).wait().unwrap();
+            let sliced = session.start(snapshot, Step::Gcode, Arc::new(Steps(start))).wait();
+            if let Err(failure) = &sliced {
+                println!("  {failure}");
+            }
             let seconds = start.elapsed().as_secs_f64();
             let result = LIVE.load(Relaxed);
             drop((sliced, session));
             println!(
-                "{seconds:.3} s, at most {:.0} MB, {:.0} MB with the result, {:.1} MB left over",
+                "{seconds:.3} s, at most {:.0} MB, {:.0} MB with the result, {:.1} MB left over, footprint {:.0} MB",
                 mb(PEAK.load(Relaxed)),
                 mb(result),
-                mb(LIVE.load(Relaxed)) - mb(before)
+                mb(LIVE.load(Relaxed)) - mb(before),
+                mb(used().unwrap_or(0) as usize)
             );
         }
     }

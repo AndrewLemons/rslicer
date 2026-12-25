@@ -1,6 +1,7 @@
 //! Slices plates: works out what has to be computed, runs the steps, and keeps their results for the next time.
 
 pub mod inspect;
+pub mod memory;
 mod outside;
 pub mod package;
 mod pictures;

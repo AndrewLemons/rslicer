@@ -4252,6 +4252,7 @@ dependencies = [
  "rslicer-presets",
  "rslicer-print",
  "serde_json",
+ "tempfile",
  "tracing-subscriber",
  "zip",
 ]
@@ -4347,6 +4348,7 @@ name = "rslicer-engine"
 version = "0.1.0"
 dependencies = [
  "image",
+ "libc",
  "md-5 0.11.0",
  "rayon",
  "rslicer-config",
@@ -4366,6 +4368,7 @@ dependencies = [
  "tempfile",
  "thiserror 2.0.24",
  "tracing",
+ "windows-sys 0.61.2",
  "zip",
 ]
 

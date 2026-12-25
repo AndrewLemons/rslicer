@@ -8,7 +8,7 @@ use rslicer_geometry::{AreaOps, EPSILON, EPSILON_MM, MultiPolygon, RectIndex, me
 use rslicer_mesh::{MAX_CROSSINGS, SliceMode, SliceParams};
 use rslicer_print::{ObjectContext, SliceError};
 
-use super::{Phases, Regions, append, failed};
+use super::{Phases, Regions, append, failed, least_memory};
 use crate::plate::PrintObject;
 use crate::regions::{Member, RangeRegions};
 use rslicer_model::PartKind;
@@ -20,6 +20,11 @@ const RESOLUTION: f64 = 0.0025;
 /// Areas of an object, one for each layer and region. Empty ones need 50 bytes too, in every step that has them.
 const MAX_AREAS: usize = 1 << 22;
 
+/// Objects with fewer layers are cut at once, as they are soon done.
+const FEW_LAYERS: usize = 200;
+/// One of so many layers is cut before the others.
+const SAMPLE: usize = 16;
+
 /// Pairs of parts with different settings that overlap on one layer. Each has to be cut out of the other.
 const MAX_OVERLAPS: usize = 1 << 22;
 
@@ -29,6 +34,7 @@ pub fn slice_regions(
     phases: &Phases,
     context: &ObjectContext,
     object: &PrintObject,
+    foresee: &(dyn Fn(u64) + Sync),
 ) -> Result<Vec<Regions>, SliceError> {
     let plan = &object.regions;
     let layers = context.plan.layers();
@@ -55,6 +61,8 @@ pub fn slice_regions(
             }
         }
     }
+    // Otherwise much of a part may not be printed.
+    let is_simple = object.object.parts.iter().all(|part| part.kind != PartKind::Negative);
     for (step, (&part, ranges)) in ranges_of.iter().enumerate() {
         let wanted: Vec<usize> = ranges.iter().flat_map(|range| layers_of[*range].clone()).collect();
         let part_zs: Vec<f32> = wanted.iter().map(|layer| zs[*layer]).collect();
@@ -72,7 +80,27 @@ pub fn slice_regions(
         }
         let percent = 60 * step / ranges_of.len()..60 * (step + 1) / ranges_of.len();
         let mesh = &object.object.parts[part].mesh;
-        let slices = phases.mesh(percent, |monitor| rslicer_mesh::slice(mesh, &part_zs, &params, monitor))?;
+        let cut = |percent, zs: &[f32]| {
+            phases.mesh(percent, |monitor| rslicer_mesh::slice(mesh, zs, &params, monitor))
+        };
+        let slices = if part_zs.len() < FEW_LAYERS || params.first_layers.is_some() {
+            cut(percent, &part_zs)?
+        } else {
+            // Some layers tell early what all of them are going to need.
+            let is_sample = |i: usize| i % SAMPLE == SAMPLE / 2;
+            let of = |wanted: bool| {
+                let some = part_zs.iter().enumerate().filter(move |(i, _)| is_sample(*i) == wanted);
+                some.map(|(_, z)| *z).collect::<Vec<_>>()
+            };
+            let sample = cut(percent.start..percent.start, &of(true))?;
+            if is_simple && object.object.parts[part].kind == PartKind::Solid {
+                foresee(least_memory(sample.iter()) * SAMPLE as u64);
+                phases.job.check()?;
+            }
+            let (mut sample, mut rest) = (sample.into_iter(), cut(percent, &of(false))?.into_iter());
+            let next = |i| if is_sample(i) { sample.next() } else { rest.next() };
+            (0..part_zs.len()).map_while(next).collect()
+        };
         for (layer, slice) in wanted.into_iter().zip(slices).filter(|(_, slice)| !slice.is_empty()) {
             layer_parts[layer].insert(part, slice);
         }

@@ -40,9 +40,26 @@ fn failed(layer: Option<LayerId>, reason: impl ToString) -> SliceError {
     SliceError::Step { step: Step::Slice, layer, reason: reason.to_string() }
 }
 
-/// Slices an object.
+/// Bytes that a print needs at least for these areas: for what is kept of their walls, and for the search for seams, which
+/// looks at all layers at once. Nobody may be refused by mistake, so lines within the walls, support, memory that is only
+/// needed for a while and the finished G-code are left out. Usual prints take twice as much or more.
+fn least_memory<'a>(layers: impl Iterator<Item = &'a MultiPolygon>) -> u64 {
+    /// The point in the areas and in the wall, a candidate for the seam, and its place in the indices.
+    const CORNER: usize = 100;
+    /// The records of the wall, and its place in the indices.
+    const OUTLINE: usize = 200;
+    let rings = layers.flat_map(|areas| areas.iter()).flat_map(|area| area.rings());
+    rings.map(|ring| (OUTLINE + CORNER * ring.len()) as u64).sum()
+}
+
+/// Slices an object. `foresee` is told how many bytes it is going to need at least, as soon as that is known.
 // Orca: PrintObjectSlice.cpp::PrintObject::slice, slice_volumes
-pub fn slice(job: &Job, plate: &Plate, object: &PrintObject) -> Result<Sliced, SliceError> {
+pub fn slice(
+    job: &Job,
+    plate: &Plate,
+    object: &PrintObject,
+    foresee: &(dyn Fn(u64) + Sync),
+) -> Result<Sliced, SliceError> {
     let _span = tracing::debug_span!("slice", object = &*object.object.name).entered();
     let phases = Phases { job, done: AtomicUsize::new(0) };
     let mut context = ObjectContext {
@@ -56,7 +73,7 @@ pub fn slice(job: &Job, plate: &Plate, object: &PrintObject) -> Result<Sliced, S
         bounds: Rect::EMPTY,
     };
 
-    let mut layers = parts::slice_regions(&phases, &context, object)?;
+    let mut layers = parts::slice_regions(&phases, &context, object, foresee)?;
     while layers.last().is_some_and(|regions| regions.iter().all(MultiPolygon::is_empty)) {
         layers.pop();
     }
@@ -88,6 +105,7 @@ pub fn slice(job: &Job, plate: &Plate, object: &PrintObject) -> Result<Sliced, S
     let compensated = compensate::compensate(&phases, &context, layers, is_colored || is_fuzzy)?;
     let (islands, outlines) = polyholes::convert(&phases, &context, compensated)?;
 
+    foresee(least_memory(islands.iter()));
     context.bounds =
         islands.iter().flat_map(|layer| layer.iter()).map(|a| a.bounds()).fold(Rect::EMPTY, Rect::union);
     let islands = islands.into_par_iter().map(IslandLayer::new).collect::<Vec<_>>();

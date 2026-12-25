@@ -354,8 +354,9 @@ impl Print {
         plate: &Plate,
         input: sequence::Input,
     ) -> Result<Self, SliceError> {
-        /// Layers that go through the stages at once.
+        /// Layers that go through the stages at once, or fewer with so many commands together.
         const BATCH: usize = 64;
+        const MOST_OPS: usize = 1 << 21;
         let config = &*plate.print;
         let failed =
             |e: StageError| SliceError::Step { step: Step::Gcode, layer: None, reason: e.to_string() };
@@ -367,14 +368,20 @@ impl Print {
         let count = sequence.layer_count();
         let mut done = Vec::with_capacity(count + 2);
         loop {
-            let batch = sequence.by_ref().take(BATCH).collect::<Result<Vec<_>, _>>()?;
+            let mut batch = Vec::with_capacity(BATCH);
+            let mut ops = 0;
+            while batch.len() < BATCH && ops < MOST_OPS {
+                let Some(layer) = sequence.next().transpose()? else { break };
+                ops += layer.ops.len();
+                batch.push(layer);
+            }
             if batch.is_empty() {
                 break;
             }
-            done.extend(pipeline.push(batch));
+            done.extend(pipeline.push(batch).into_iter().map(compact));
             job.progress(Step::Gcode, done.len().min(count), count + count / 4);
         }
-        done.extend(pipeline.finish());
+        done.extend(pipeline.finish().into_iter().map(compact));
         drop(sequence);
         let file_start = sequence::file_start(&input, job)?;
         let labels = input.labels();
@@ -456,6 +463,13 @@ impl Print {
         let statistics = FileStatistics::new(&self.estimate, &self.statistics, &self.config);
         file_name(&format, &*self.settings, &self.variables, &statistics)
     }
+}
+
+/// Drops the room for growth. All layers of a print are alive at the end.
+fn compact(mut layer: Layer) -> Layer {
+    layer.ops.shrink_to_fit();
+    layer.text.shrink_to_fit();
+    layer
 }
 
 /// The settings with what was decided while slicing.

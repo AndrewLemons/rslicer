@@ -28,7 +28,7 @@ fn main() {
     let started = Instant::now();
     let (plate, problems) = rslicer_engine::check(&snapshot).unwrap_or_else(|p| panic!("{p:?}"));
     let checked = started.elapsed();
-    let sliced = slice::slice(&Job::default(), &plate, &plate.objects[0]).unwrap();
+    let sliced = slice::slice(&Job::default(), &plate, &plate.objects[0], &|_| ()).unwrap();
     let elapsed = started.elapsed();
     for p in &problems {
         let kind = if p.is_error() { "error" } else { "warning" };

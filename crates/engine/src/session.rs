@@ -5,6 +5,7 @@ mod progress;
 
 use std::any::Any;
 use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::mpsc::{Receiver, channel};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
@@ -22,6 +23,7 @@ use rslicer_print::{
 };
 use rslicer_support::SupportInput;
 
+use crate::memory::{Budget, OutOfMemory, Watch, release};
 use crate::outside::find_outside;
 use crate::plate::{Plate, PrintObject};
 use crate::print::{Finished, Print, make_adhesion, plan_tools, plan_tower, sequence_input};
@@ -66,6 +68,8 @@ pub enum Keep {
 #[derive(Debug)]
 pub struct Session {
     keep: Keep,
+    /// `None` to ask the system before each job.
+    budget: Option<Budget>,
     /// The results of the last job. A job holds the lock while it runs, so the next one waits for it to give up.
     made: Arc<Mutex<Vec<Made>>>,
     running: Mutex<CancelToken>,
@@ -125,6 +129,9 @@ pub enum Failure {
     /// A step for the whole plate.
     #[error("{0}")]
     Plate(SliceError),
+    /// The job was stopped, and what it had made is gone.
+    #[error("{0} Fewer copies, thicker layers or a simpler model need less.")]
+    Memory(OutOfMemory),
     /// A bug in the engine.
     #[error("the slicing engine crashed: {0}")]
     Crashed(String),
@@ -149,7 +156,12 @@ fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
 
 impl Session {
     pub fn new(keep: Keep) -> Self {
-        Self { keep, made: Arc::default(), running: Mutex::default() }
+        Self { keep, budget: None, made: Arc::default(), running: Mutex::default() }
+    }
+
+    /// Lets jobs use a certain amount of memory instead of a share of what the computer has.
+    pub fn with_budget(self, budget: Budget) -> Self {
+        Self { budget: Some(budget), ..self }
     }
 
     /// Slices a plate up to and including a step. Returns at once, and cancels the session's previous job.
@@ -158,15 +170,24 @@ impl Session {
         std::mem::replace(&mut *lock(&self.running), cancel.clone()).cancel();
         let (sender, outcome) = channel();
         let (made, keep, token) = (self.made.clone(), self.keep, cancel.clone());
+        let budget = self.budget;
         let run = move || {
             let mut made = lock(&made);
             let old = std::mem::take(&mut *made);
-            let run = Run { keep, until, cancel: token, observer };
+            let stop = token.clone();
+            let watch = Watch::new(budget.unwrap_or_else(Budget::of_machine), move || stop.cancel());
+            let run = Run { keep, until, cancel: token, observer, watch, needs: AtomicU64::new(0) };
             let result = catch_unwind(AssertUnwindSafe(|| run.plate(&snapshot, old, &mut made)));
-            let result = result.unwrap_or_else(|panic| {
+            let mut result = result.unwrap_or_else(|panic| {
                 made.clear();
                 Err(Failure::Crashed(panic_text(&*panic)))
             });
+            if let (Err(Failure::Cancelled), Some(reason)) = (&result, run.watch.exceeded()) {
+                // Kept results would leave less for the next job.
+                made.clear();
+                release();
+                result = Err(Failure::Memory(reason));
+            }
             drop(made);
             // Nobody may be waiting any more.
             let _ = sender.send(result);
@@ -240,6 +261,9 @@ struct Run {
     until: Step,
     cancel: CancelToken,
     observer: Arc<dyn Observer>,
+    watch: Watch,
+    /// Bytes that the objects cut so far are going to need.
+    needs: AtomicU64,
 }
 
 impl Run {
@@ -491,7 +515,19 @@ impl Run {
         object: &PrintObject,
     ) -> Result<(), SliceError> {
         if step == Step::Slice {
-            let Sliced { context, islands, outlines } = slice::slice(job, plate, object)?;
+            // Said twice, first as a guess from some of the layers.
+            let known = AtomicU64::new(0);
+            let foresee = |bytes: u64| {
+                tracing::debug!(bytes, "needed at least");
+                let more = bytes.saturating_sub(known.fetch_max(bytes, Ordering::Relaxed));
+                self.watch.foresee(self.needs.fetch_add(more, Ordering::Relaxed) + more);
+                if self.watch.exceeded().is_some() {
+                    self.cancel.cancel();
+                }
+            };
+            let whole = self.until == Step::Gcode;
+            let foresee: &(dyn Fn(u64) + Sync) = if whole { &foresee } else { &|_| () };
+            let Sliced { context, islands, outlines } = slice::slice(job, plate, object, foresee)?;
             made.layers.plan = Some(context.plan.clone());
             made.layers.islands = Some(Arc::new(islands));
             made.layers.outlines = Some(Arc::new(outlines));

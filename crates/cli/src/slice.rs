@@ -16,7 +16,6 @@ use rslicer_engine::{
 use rslicer_gcode::emit::duration;
 use rslicer_gcode::{Approval, Destination, Scripts, post_process};
 use rslicer_geometry::glam::DVec2;
-use rslicer_mesh::Monitor;
 use rslicer_model::{Color, Document, Object, PlateId};
 use rslicer_print::Warning;
 use serde_json::{Value, json};
@@ -25,7 +24,7 @@ use crate::colors::{self, Filaments};
 use crate::models::{self, Model, Models, Reading};
 use crate::progress::{self, Bar};
 use crate::settings;
-use crate::{Hinted, foreign, hinted, place, print_json, styled, visible, warn};
+use crate::{Hinted, foreign, guard, hinted, place, print_json, styled, visible, warn};
 
 /// Between the prime tower and objects, in mm: room for brims.
 const TOWER_GAP: f64 = 5.0;
@@ -152,7 +151,7 @@ fn slice(args: &Args, loaded: &Loaded, started: Instant, as_json: bool) -> Resul
     std::fs::create_dir_all(&args.output_dir)
         .with_context(|| format!("cannot create {}", args.output_dir.display()))?;
 
-    let session = Session::new(Keep::Nothing);
+    let session = Session::new(Keep::Nothing).with_budget(guard::allowed());
     let mut plates = Vec::new();
     for (number, plate) in wanted {
         let mut snapshot = Snapshot::of_plate(document, plate, config.clone());
@@ -184,6 +183,7 @@ fn slice(args: &Args, loaded: &Loaded, started: Instant, as_json: bool) -> Resul
                 }
                 return Err(error.context(text));
             }
+            Err(failure @ Failure::Memory(_)) => return Err(hinted(failure, guard::HINT)),
             Err(failure) => return Err(failure.into()),
         };
         slicing.problems.iter().for_each(|p| warn(&describe(p, &names)));
@@ -228,7 +228,7 @@ fn pack(document: &Document, plate: PlateId, print: &Print, gcode: &Path) -> Res
     let cannot = || format!("cannot write {}", path.display());
     let gcode = Box::new(File::open(gcode).with_context(cannot)?);
     let packed = PackedPlate { plate, print, gcode, pictures: None };
-    save_package(document, vec![packed], &path, Monitor::NONE).with_context(cannot)?;
+    save_package(document, vec![packed], &path, guard::monitor()).with_context(cannot)?;
     Ok(path)
 }
 

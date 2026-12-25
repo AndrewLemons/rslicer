@@ -4,6 +4,7 @@ mod colors;
 mod export;
 mod foreign;
 mod gcode;
+mod guard;
 mod info;
 mod models;
 mod place;
@@ -18,6 +19,8 @@ use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
 use rslicer_config::names::visible;
+use rslicer_engine::Failure;
+use rslicer_engine::memory::Budget;
 use serde_json::json;
 
 #[derive(Parser)]
@@ -26,6 +29,10 @@ struct Cli {
     /// Print results as JSON on standard output.
     #[arg(long, global = true)]
     json: bool,
+    /// How much memory the program may use, in GB, before it stops with an error. Without this, it is up to three fifths of
+    /// what the computer has.
+    #[arg(long, global = true, value_name = "GB", value_parser = guard::budget)]
+    max_memory: Option<Budget>,
     #[command(subcommand)]
     command: Command,
 }
@@ -94,6 +101,7 @@ fn main() -> ExitCode {
     let filter = tracing_subscriber::EnvFilter::from_env("RSLICER_LOG");
     tracing_subscriber::fmt().with_env_filter(filter).with_writer(std::io::stderr).init();
     let cli = Cli::parse();
+    guard::start(cli.max_memory, cli.json);
     let result = match cli.command {
         Command::Slice(args) => slice::run(args, cli.json),
         Command::Info { models, reading } => info::run(&models, &reading, cli.json),
@@ -107,11 +115,17 @@ fn main() -> ExitCode {
         // The reader, such as `head`, has seen enough.
         return ExitCode::SUCCESS;
     }
+    report(&guard::explained(error), cli.json)
+}
+
+/// Says why there is no result.
+fn report(error: &anyhow::Error, as_json: bool) -> ExitCode {
     let hint = error.downcast_ref::<Hinted>().map(|h| h.hint.as_str());
-    let is_unprintable = matches!(error.downcast_ref(), Some(rslicer_engine::Failure::Problems(problems)) if !problems.is_empty());
+    let is_unprintable =
+        matches!(error.downcast_ref(), Some(Failure::Problems(problems)) if !problems.is_empty());
     // The cause would say the same again, without names.
-    let text = if is_unprintable { error.to_string() } else { with_causes(&error) };
-    if cli.json {
+    let text = if is_unprintable { error.to_string() } else { with_causes(error) };
+    if as_json {
         let _ = print_json(&json!({ "error": text, "hint": hint }));
     }
     eprintln!("{} {}", styled("error:", "1;31"), visible_lines(&text));

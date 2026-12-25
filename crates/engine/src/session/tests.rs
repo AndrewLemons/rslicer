@@ -170,6 +170,25 @@ fn equal_objects_share_results() {
 }
 
 #[test]
+fn too_much_memory_is_a_reason_of_its_own() {
+    let mut session = Session::new(Keep::Latest);
+    let snapshot = plate(vec![cube(50.0)]);
+    let walls = |sliced: Slicing| sliced.objects[0].layers.walls.clone().unwrap();
+    let first = walls(session.start(snapshot.clone(), Step::Walls, Arc::new(())).wait().unwrap());
+    session.budget = Some(Budget::new(1));
+    let mut large = cube(50.0);
+    large.parts = [Part::new(cuboid(DVec3::ZERO, DVec3::splat(40.0)))].into();
+    let large = plate(vec![large]);
+    let failure = session.start(large, Step::Gcode, Arc::new(())).wait().unwrap_err();
+    assert_eq!(failure, Failure::Memory(OutOfMemory { budget: Budget::new(1), foreseen: None }));
+    assert!(failure.to_string().contains("simpler model"), "{failure}");
+    assert!(lock(&session.made).is_empty(), "what is kept would be in the way of the next job");
+    session.budget = None;
+    let again = walls(session.start(snapshot, Step::Walls, Arc::new(())).wait().unwrap());
+    assert_eq!(first, again);
+}
+
+#[test]
 fn a_new_job_cancels_the_last_one() {
     let session = Session::new(Keep::Latest);
     let snapshot = plate(vec![cube(50.0)]);

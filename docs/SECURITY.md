@@ -53,6 +53,15 @@ An approved script can do everything that the user can. We approve commands, not
 
 ## Limits
 
+- What a job may take is limited as a whole (`engine::memory`), as shapes, settings and layers together decide what it needs.
+  A thread looks at the memory of the process 50 times a second, compressed and swapped pages included, and beyond the budget
+  it cancels the job. What was made is freed, and the error says what helps. The budget is three fifths of the computer's
+  memory, or 90% of what is free or ours already if that is less, but at least 6 GB, or half of the memory if that is less. The
+  command line has `--max-memory`, and there it holds for everything; work that does not stop within three seconds ends the program.
+- What a print needs at least is estimated from the outlines of its layers (`least_memory`), first from every 16th layer.
+  Hopeless jobs end there. Real prints need 1.7 times the estimate or more.
+- A watch cannot stop a single huge allocation, and a refused one ends the program. So sizes that files state are compared with
+  the size of the file before anything is allocated for them. The other limits below keep steps short enough for the watch.
 - Every option with numbers has a lowest and a highest one (`OptionDef::limits`): its own, or one for its key or its unit from
   `config::limits`, far beyond what people use and manufacturers ship. `Plate::new` checks all settings of the plate, objects,
   parts and height ranges before it computes anything (`numbers_out_of_range`). Three ignored tests of the CLI

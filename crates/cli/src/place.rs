@@ -8,10 +8,10 @@ use rslicer_config::enums::{PrintSequence, PrinterStructure};
 use rslicer_config::{DynamicConfig, Layers, Lookup, keys, queries};
 use rslicer_geometry::glam::{DAffine3, DVec2, DVec3};
 use rslicer_geometry::{Aabb, AreaOps, Moments, MultiPolygon, Point, Polygon, convex_hull};
-use rslicer_mesh::{Monitor, project};
+use rslicer_mesh::project;
 use rslicer_model::{BuildVolume, Document, Instance, Object, Outline, PlateId, Reach, SequentialClearance};
 
-use crate::hinted;
+use crate::{guard, hinted};
 
 /// Room to the edge of the plate, in mm.
 const EDGE_MARGIN: f64 = 1.0;
@@ -56,7 +56,7 @@ pub fn place(
         .collect::<Result<Vec<_>>>()?;
     let plate = plate(&volume);
     let options = options(config);
-    let placed = arrange::arrange(&[], Some(&plate), items.len(), &items, &options, Monitor::NONE)?;
+    let placed = arrange::arrange(&[], Some(&plate), items.len(), &items, &options, guard::monitor())?;
     if let Some((index, reason)) = placed.left_over().next() {
         let reason = match reason {
             arrange::Reason::Empty => "has no volume",
@@ -166,7 +166,7 @@ fn add(document: &mut Document, objects: Vec<Object>, placements: Vec<(usize, Pl
 fn outline(object: &Object, by: &DAffine3) -> Result<MultiPolygon> {
     let mut outline = MultiPolygon::default();
     for part in object.solids() {
-        let [up, down] = project(part.mesh.mesh(), &(*by * part.transform), Monitor::NONE)?;
+        let [up, down] = project(part.mesh.mesh(), &(*by * part.transform), guard::monitor())?;
         outline = outline.union(&up).union(&down);
     }
     Ok(outline)

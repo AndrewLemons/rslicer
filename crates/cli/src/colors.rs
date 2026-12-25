@@ -5,9 +5,10 @@ use std::collections::BTreeSet;
 use anyhow::Result;
 use rslicer_config::color::Lab;
 use rslicer_formats::{Scene, change_filaments};
-use rslicer_mesh::{MAX_STATE, Monitor};
+use rslicer_mesh::MAX_STATE;
 use rslicer_model::{Color, Object};
 
+use crate::guard;
 use crate::models::Models;
 
 /// Patches of colour smaller than this, in mm, are not followed.
@@ -89,7 +90,7 @@ pub fn assign(files: Vec<Models>, filaments: Filaments) -> Result<Coloring> {
     let most = if matches!(filaments, Filaments::Any(_)) { count } else { MAX_STATE as usize };
     let palette = match all.surfaces.is_empty() {
         true => Default::default(),
-        false => all.palette(most, DETAIL, Monitor::NONE)?,
+        false => all.palette(most, DETAIL, guard::monitor())?,
     };
     let painted = colors.len();
     colors.extend(&palette.colors);
