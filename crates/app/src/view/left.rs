@@ -551,7 +551,7 @@ impl Shell {
                         if menu_row(
                             ui,
                             None,
-                            &format!("{}  {}", slot + 1, rslicer_presets::alias(&filament.preset.name)),
+                            &format!("{}  {}", slot + 1, rslicer_orca::alias(&filament.preset.name)),
                             "",
                             true,
                         ) {
@@ -705,7 +705,7 @@ impl Shell {
                     .presets()
                     .filaments
                     .get(used.slot)
-                    .map(|f| rslicer_presets::alias(&f.preset.name).to_owned());
+                    .map(|f| rslicer_orca::alias(&f.preset.name).to_owned());
                 ui.add_space(4.0);
                 label(ui, &name.unwrap_or_default(), Type::Body);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {

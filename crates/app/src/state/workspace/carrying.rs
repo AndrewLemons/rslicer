@@ -2,7 +2,7 @@
 
 use rslicer_config::variants::{Columns, Table};
 use rslicer_config::{Lookup, OptionId, Source, Value};
-use rslicer_presets::Choice;
+use rslicer_orca::Choice;
 
 /// Why a change, or a part of it, does not come along.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -96,7 +96,7 @@ fn translated(id: OptionId, value: &Value, old: &Choice, new: &Choice) -> Transl
 #[cfg(test)]
 mod tests {
     use rslicer_config::keys;
-    use rslicer_presets::{Kind, Preset};
+    use rslicer_orca::{Kind, Preset};
 
     use super::*;
 

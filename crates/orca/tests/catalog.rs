@@ -7,7 +7,7 @@ use std::sync::Arc;
 
 use rslicer_config::names::MAX_NAME;
 use rslicer_config::{ConfigFile, FloatOrPercent, Harm, List, Lookup, OptionId, Setting, keys};
-use rslicer_presets::{
+use rslicer_orca::{
     Catalog, Choice, Entry, ForeignPrinter, Issue, Kind, Library, OrcaSettings, Origin, Preset, SaveAs,
     Selection, Slot, StoreError, combined_risks, follow_undeclared, load_file, risks,
 };
@@ -752,7 +752,7 @@ fn projects_can_lack_presets() {
     let mut base = catalog.start(choose(&catalog, Kind::Printer, X1C)).unwrap();
     base.set_color(0, "#123456");
     let config = [(keys::WALL_LOOPS.id, 7.into())].into_iter().collect::<rslicer_config::DynamicConfig>();
-    assert_eq!(rslicer_presets::missing_presets(&config), Kind::ALL);
+    assert_eq!(rslicer_orca::missing_presets(&config), Kind::ALL);
     let opened = catalog.complete_project(config, "x", &base).unwrap();
     assert_eq!(opened.process.get(keys::WALL_LOOPS), Some(7));
     assert_eq!(opened.printer.preset.name, base.printer.preset.name);
@@ -1046,7 +1046,7 @@ fn the_offset_of_the_users_own_printer_is_right() {
     let mut catalog = open(&folder.path().join("own"));
     catalog.import(&path, |_, _| false).unwrap();
     let start = || catalog.start(choose(&catalog, Kind::Printer, mine)).unwrap();
-    let keys_of = |found: Vec<rslicer_presets::Risk>| found.iter().map(|r| r.id.key()).collect::<Vec<_>>();
+    let keys_of = |found: Vec<rslicer_orca::Risk>| found.iter().map(|r| r.id.key()).collect::<Vec<_>>();
     let plate = |height: f64| [(keys::INITIAL_LAYER_PRINT_HEIGHT.id, height.into())].into_iter().collect();
 
     let own = start();

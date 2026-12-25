@@ -1,0 +1,256 @@
+# Presets
+
+How rslicer stores, shares and resolves settings. This replaces the system inherited from OrcaSlicer, which had one
+preset per printer and nozzle (12,000 files for 1,049 filaments and 992 process qualities), names such as
+`0.20mm Standard @BBL X1C` that doubled as keys, untyped values and no schema version.
+
+## Words
+
+| Word | Meaning |
+| --- | --- |
+| **Setting** | One value the slicer reads, such as `retraction.length`. Defined once, in the option table of `rslicer-config`. |
+| **Preset** | A named set of settings of one **kind**, in one TOML file. |
+| **Kind** | `printer`, `filament` or `process`. The same three words in files, the command line and the interface. |
+| **Library** | A folder of presets with a manifest. What others call a repository: it can be built in, downloaded or your own. |
+| **My printers** | Printers you own. Each is a printer preset in your own library that extends a printer model. |
+| **Configuration** | The result of resolving one printer, its filaments, a process and the project's changes. This is what is sliced. |
+
+## Principles
+
+1. **One file per thing.** One printer model, one filament product, one process quality. What differs for a certain
+   printer or nozzle is a scoped override inside the file, not another preset.
+2. **Ids are keys, names are for people.** Presets refer to each other by id. A name can change at any time.
+3. **Files stand on their own.** Typed values, grouped settings, comments allowed, nothing positional. A file says what it
+   is (`kind`, `id`, `schema`), so it can be mailed, and a published schema lets editors check it.
+4. **The program edits files as carefully as a person.** Comments, order and settings it does not know survive.
+5. **Shallow inheritance.** One `extends` link, shared bases, and every value can be traced to the line it comes from.
+6. **Orca only at the border.** `rslicer-orca` imports Orca's and Bambu Studio's presets and keeps projects readable for
+   them. Nothing else knows their names or formats.
+
+## A preset file
+
+```toml
+schema = 1
+kind = "filament"
+id = "bambu/pla-basic"
+name = "PLA Basic"
+extends = "generic/pla"
+description = "Bambu Lab's standard PLA."
+
+[for]                               # which printers it is offered for; absent: all
+printer = ["bambu/p1s", "bambu/x1c", "bambu/a1", "bambu/a1-mini"]
+
+[settings.material]
+vendor = "Bambu Lab"
+density = 1.26
+
+[settings.temperature]
+nozzle = 220
+
+[settings.flow]
+max_volumetric_speed = 21
+
+[[when]]                            # only what differs
+printer = ["bambu/a1", "bambu/a1-mini"]
+nozzle = 0.2
+[when.settings.flow]
+max_volumetric_speed = 2
+```
+
+### Header
+
+| Field | Required | Meaning |
+| --- | --- | --- |
+| `schema` | yes | Schema version of this file, an integer. See [Versions](#versions). |
+| `kind` | yes | `printer`, `filament` or `process`. |
+| `id` | yes | Key within its library and kind. Segments of `a-z 0-9 . -` joined by `/`, by convention `brand/product`. |
+| `name` | yes | What people see. No printer or nozzle in it: the interface shows those from the data. |
+| `extends` | no | Id of the parent preset of the same kind. `library:id` names another library. |
+| `abstract` | no | `true` for a base that is never offered for printing. |
+| `description` | no | One or two sentences. |
+| `formerly` | no | Earlier ids of this preset, so that references to them still resolve. |
+
+A reference without a library prefix means the same library. The official library has the id `rslicer`, your own has
+`my`. Inside a library, a preset lives at `<kind>s/<id>.toml`; `rslicer library check` reports files where path and
+header disagree.
+
+### Facts and scopes
+
+A **fact** is something known about the printer being printed with. `[for]` and `[[when]]` test facts:
+
+| Fact | Value | Matches when |
+| --- | --- | --- |
+| `printer` | id or list of ids | the printer is that preset or extends it |
+| `nozzle` | diameter in mm, or list | the installed nozzle has one of these diameters |
+| `nozzle_flow` | `"standard"`, `"high"`, ... | the installed nozzle is of that flow type |
+| `extruder` | `"direct_drive"`, `"bowden"` | the extruder is of that type |
+| `tags` | list of words | the printer carries all of them (`[printer] tags`) |
+| `tool` | number from 1, or list | the value is for that tool of a printer with several |
+| `mode` | `"normal"`, `"quiet"` | the printer runs in that mode (printer presets only) |
+
+Facts in one table must all hold; a list means any of its values. `[for]` decides where a preset is offered.
+`[[when]]` tables apply in the order written, each on top of the last, so later ones win. There is no expression
+language: if a new distinction is needed, a fact is added to this table with a schema version.
+
+### Settings
+
+Settings are grouped by what they are about (`[settings.retraction]`, `length = 0.8`); the full name is
+`retraction.length`. `docs/SETTINGS.md` lists them all and is generated from the option table. Naming rules:
+
+- lower case, words joined by `_`, groups by `.`; full words; American spelling
+- no kind prefix (`filament_`, `machine_`); no unit in the name
+- one word per concept everywhere: `first_layer`, `prime_tower`, `wall`, `min`/`max` as prefix
+- a switch for a feature is `<feature>.enabled`; no negated names
+- enum values are lower case with `_`
+
+Values are typed:
+
+| Type | Written as |
+| --- | --- |
+| number, switch, text | `0.8`, `true`, `"text"` |
+| percentage | `"50%"`; where a length or a percentage is allowed, `0.42` or `"105%"` |
+| choice | `"gyroid"` |
+| point, outline | `[10, 20]`, `[[0, 0], [256, 0], [256, 256], [0, 256]]` |
+| one value per tool | a plain value for all tools, or a list |
+| G-code | a multi-line string: `'''` ... `'''` |
+
+A filament preset may set a printer setting that the option table marks as *adjustable per filament* (retraction, for
+one); it then replaces the printer's value for that filament. There is no second name for it.
+
+Inheritance: the parent chain is applied from the root down. For each preset, first `[settings]`, then every matching
+`[[when]]`. A setting that is not mentioned keeps what it had; a list value replaces the whole list.
+
+### Kind sections
+
+What describes the thing but is not a setting lives in a table named after the kind.
+
+```toml
+[printer]                           # in a printer model
+nozzles = [0.2, 0.4, 0.6, 0.8]      # diameters that can be installed; the first listed after default is offered first
+default_nozzle = 0.4
+nozzle_flows = ["standard", "high"]
+tags = ["enclosed", "ams"]
+image = "assets/bambu/p1s.png"
+bed = { model = "assets/bambu/p1s-bed.stl", texture = "assets/bambu/p1s-bed.svg" }
+default = { process = "bambu/standard-0.20", filaments = ["bambu/pla-basic"] }
+codes = { bambu = "C12" }           # what the printer calls itself on the network
+
+[installed]                         # in one of "my printers"
+nozzle = 0.4
+nozzle_flow = "standard"
+
+[filament]
+codes = { bambu = "GFA00" }         # what a spool's tag or an AMS reports
+```
+
+Connection details (address, access code, keys) are never part of a preset. The application keeps them apart and
+refers to the printer by id.
+
+## A library
+
+```
+library.toml
+printers/<brand>/<model>.toml
+filaments/<brand>/<product>.toml
+processes/<brand>/<quality>.toml
+assets/...                          pictures and bed models that presets name
+interop/orca.toml                   optional: names these presets have in OrcaSlicer, used only by the importer
+```
+
+```toml
+# library.toml
+schema = 1
+id = "rslicer"
+name = "rslicer presets"
+version = "2026.12.0"               # of the library's content; any ordering the author likes, compared as numbers
+description = "Printers, filaments and processes maintained with rslicer."
+license = "AGPL-3.0-only"
+authors = ["rslicer contributors"]
+homepage = "https://example.org"
+
+[dependencies]                      # libraries whose presets are extended or named here
+# other = { source = "https://example.org/other-presets" }
+```
+
+### Where libraries come from
+
+| Source | Example | Notes |
+| --- | --- | --- |
+| built in | the official library | a snapshot inside the program, so it works offline and the command line is reproducible |
+| update of the built-in | | a newer release of the official library replaces the snapshot until the program catches up |
+| address | `https://github.com/someone/presets` | fetched as an archive over HTTPS, pinned by hash; no git client |
+| folder | `~/presets-work` | read in place; changes show at once |
+| your own | `<data>/presets` | the library `my`, in the same format; share it by publishing the folder |
+
+A source may offer `index.toml`, which lists releases by schema, so that a program gets the newest release it can read:
+
+```toml
+[[release]]
+schema = 1
+version = "2026.12.3"
+url = "https://example.org/presets-2026.12.3.zip"
+sha256 = "..."
+```
+
+Without an index, the archive of the address is the release.
+
+`<data>/libraries.toml` records what was added: source, pinned hash, version, whether it updates by itself, and what
+the user agreed to. Downloads live in `<data>/libraries/<id>/` and are replaced as a whole.
+
+### Trust
+
+A library other than the built-in one is a stranger's file. When it is added, and again whenever an update changes
+them, the application shows what could do harm before any of it is used: G-code, scripts that run after slicing,
+temperatures and limits beyond the printer's own. See `docs/SECURITY.md`. Presets embedded in a project and single
+files opened from disk are treated the same way.
+
+## Versions
+
+Three numbers, each with one job:
+
+| Number | Changes when | Who reads it |
+| --- | --- | --- |
+| **Schema** (`schema = 1`) | a setting is renamed or removed, a value changes meaning, the file layout changes | the loader |
+| **Library version** | its content changes | the updater |
+| **Program version** | the program is released | people |
+
+- Adding a setting, a choice or an optional field does **not** change the schema. Older programs keep such values
+  untouched and say that they do not know them.
+- Every schema change comes with a migration in `crates/config/migrations/`, mostly declarative (renames, value maps).
+  The program reads every schema up to its own by running the migrations in memory.
+- A file is rewritten in the current schema only when it is saved, after a dated backup, or on request with
+  `rslicer preset upgrade`. Going back to an older program therefore keeps working until then.
+- A file with a newer schema than the program can be looked at and used, with a notice of what was not understood,
+  but not edited.
+- A library states one schema for all its files. The updater only takes releases the program can read.
+
+## From presets to a configuration
+
+A printer in use gives the facts: its model and what that extends, the installed nozzle, flow type, extruder type and
+tags. The process and each filament are resolved under these facts, then joined:
+
+```
+defaults  <  process  <  filaments  <  printer  <  changes of the project
+```
+
+`rslicer preset explain` and the interface show, for any setting, the file and scope each value came from.
+
+## Command line
+
+```
+rslicer library list | add <address or folder> | remove <id> | update [id] | new <folder> | check <folder>
+rslicer preset  list | show <id> | explain <id> [setting] | new | validate <file> | upgrade <file>
+rslicer preset  import <Orca file or folder>          # into your library
+rslicer slice --printer bambu/p1s --nozzle 0.4 --filament bambu/pla-basic --process bambu/standard-0.20 ...
+```
+
+## Crates
+
+| Crate | Owns |
+| --- | --- |
+| `rslicer-config` | settings, their names in this format and in Orca's, value types, the schema number, migrations |
+| `rslicer-presets` | preset files, libraries and their sources, facts and resolution, your library and printers, trust |
+| `rslicer-orca` | Orca's and Bambu Studio's presets, bundles and installations in; names that their projects expect out |
+
+The official library is `library/` in this repository and is packed into the program when it is built. It was
+converted once from OrcaSlicer 2.5.4's profiles and is maintained here from then on.

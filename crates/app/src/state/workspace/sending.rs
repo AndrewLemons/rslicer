@@ -2,7 +2,7 @@
 
 use rslicer_device::{PrinterConfig, SlotFilament, UploadJob, discovery::Found};
 use rslicer_formats::Format;
-use rslicer_presets::{Library, Model};
+use rslicer_orca::{Library, Model};
 use tempfile::TempDir;
 
 use super::*;
@@ -238,7 +238,7 @@ impl Workspace {
 
     /// The preset that fits what a printer says about a spool.
     pub fn filament_of(&self, offers: &[Offer], spool: &rslicer_device::FilamentSlot) -> Option<String> {
-        self.filament_like(offers, rslicer_presets::preset_filament_id(&spool.preset_id), &spool.material)
+        self.filament_like(offers, rslicer_orca::preset_filament_id(&spool.preset_id), &spool.material)
     }
 
     /// What to tell a printer of Bambu Lab about a spool with the filament of a preset.
@@ -246,11 +246,11 @@ impl Workspace {
     pub fn slot_filament(&self, name: &str, [r, g, b]: [u8; 3]) -> Result<SlotFilament, PresetError> {
         let entry =
             self.catalog.find(Kind::Filament, name).ok_or_else(|| PresetError::Unknown(name.into()))?;
-        let id = rslicer_presets::bambu_filament_id(entry.filament_id()).to_owned();
+        let id = rslicer_orca::bambu_filament_id(entry.filament_id()).to_owned();
         let setting_id = match &entry {
-            rslicer_presets::Entry::System(preset) => preset.setting_id().unwrap_or_default(),
+            rslicer_orca::Entry::System(preset) => preset.setting_id().unwrap_or_default(),
             // Only the cloud gives presets of users one, and the printer does without.
-            rslicer_presets::Entry::Own(_) => String::new(),
+            rslicer_orca::Entry::Own(_) => String::new(),
         };
         let material = entry.material().to_string();
         let filament = Choice::from(entry.preset()?);
@@ -300,7 +300,7 @@ impl Workspace {
         let mut chosen: Vec<(String, Option<[u8; 3]>)> = Vec::new();
         let mut unknown = Vec::new();
         for spool in &loaded {
-            let own = rslicer_presets::preset_filament_id(&spool.filament.preset_id);
+            let own = rslicer_orca::preset_filament_id(&spool.filament.preset_id);
             let color = spool.filament.colors.first().map(|[r, g, b, _]| [*r, *g, *b]);
             match self.filament_like(&offers, own, &spool.filament.material) {
                 Some(name) => chosen.push((name, color)),
@@ -326,10 +326,9 @@ impl Workspace {
     /// The preset with an id, else a generic one of the material.
     fn filament_like(&self, offers: &[Offer], id: &str, material: &str) -> Option<String> {
         let fitting = || offers.iter().filter_map(|o| self.catalog.get(Kind::Filament, &o.name));
-        let same = |entry: &rslicer_presets::Entry| !id.is_empty() && entry.filament_id() == id;
-        let of_material = |entry: &rslicer_presets::Entry| entry.material().eq_ignore_ascii_case(material);
-        let generic =
-            |entry: &rslicer_presets::Entry| of_material(entry) && entry.name().starts_with("Generic");
+        let same = |entry: &rslicer_orca::Entry| !id.is_empty() && entry.filament_id() == id;
+        let of_material = |entry: &rslicer_orca::Entry| entry.material().eq_ignore_ascii_case(material);
+        let generic = |entry: &rslicer_orca::Entry| of_material(entry) && entry.name().starts_with("Generic");
         let entry = fitting().find(same).or_else(|| fitting().find(generic));
         entry.or_else(|| fitting().find(of_material)).map(|entry| entry.name().to_owned())
     }

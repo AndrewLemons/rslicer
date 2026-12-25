@@ -300,7 +300,7 @@ impl Workspace {
         self.jobs.start(JobKey::Keep, "Keeping a copy", move |ctx| {
             let result = (|| {
                 let json = serde_json::to_vec_pretty(&about).unwrap_or_default();
-                rslicer_presets::write_atomically(&about_path, &json)
+                rslicer_orca::write_atomically(&about_path, &json)
                     .map_err(|error| EngineError::Other(error.to_string()))?;
                 engine.save(&project, &path, ctx)?;
                 own_only(&path);

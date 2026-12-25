@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use rslicer_config::{DynamicConfig, Lookup, OptionId, Value, keys};
 use rslicer_model::{ObjectId, PartId};
-use rslicer_presets::Choice;
+use rslicer_orca::Choice;
 use rslicer_ui::fuzzy;
 
 use super::catalogue::{self, Catalogue, Level, Scope, Setting, Variant};

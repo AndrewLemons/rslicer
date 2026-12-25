@@ -10,14 +10,14 @@
 //!
 //! ```
 //! use rslicer_config::keys;
-//! use rslicer_presets::{Catalog, Kind, Library};
+//! use rslicer_orca::{Catalog, Kind, Library};
 //!
 //! let catalog = Catalog::new(Library::embedded());
 //! let printer = catalog.find(Kind::Printer, "Voron 2.4 350 0.4 nozzle").unwrap();
 //! let mut selection = catalog.start(printer.preset()?)?;
 //! selection.process.set(keys::WALL_LOOPS.id, 4.into()).unwrap();
 //! let config = selection.full_config();
-//! # Ok::<(), rslicer_presets::PackError>(())
+//! # Ok::<(), rslicer_orca::PackError>(())
 //! ```
 
 mod assets;

@@ -5,7 +5,7 @@ use std::collections::BTreeSet;
 use rslicer_config::MAX_FILAMENTS;
 use rslicer_config::enums::BedType;
 use rslicer_config::{ConfigEnum, Lookup, OptionId, keys};
-use rslicer_presets::{
+use rslicer_orca::{
     BundleError, Enabled, Entry, Kind, Model, OrcaSettings, Origin, PackError, Preset, Replaced, SaveAs,
     Slot, StoreError, SystemPreset, Version,
 };
@@ -67,7 +67,7 @@ pub enum PresetError {
     Unknown(String),
 }
 
-fn usual_plate(presets: &rslicer_presets::Selection) -> Option<BedType> {
+fn usual_plate(presets: &rslicer_orca::Selection) -> Option<BedType> {
     let mut presets = presets.clone();
     presets.use_default_bed();
     presets.project.get(keys::CURR_BED_TYPE)
@@ -94,7 +94,7 @@ pub(super) fn fresh(catalog: &Catalog, prefs: &Prefs) -> Result<Project, EngineE
         project.sync();
         project
     };
-    let last = rslicer_presets::LastUsed {
+    let last = rslicer_orca::LastUsed {
         printer: prefs.printer.clone(),
         process: used.process,
         filaments: used.filaments.into_iter().map(|(name, _)| name).collect(),
@@ -116,7 +116,7 @@ pub(super) fn fresh(catalog: &Catalog, prefs: &Prefs) -> Result<Project, EngineE
 }
 
 impl Offers {
-    fn new(catalog: &Catalog, presets: &rslicer_presets::Selection) -> Self {
+    fn new(catalog: &Catalog, presets: &rslicer_orca::Selection) -> Self {
         let fit = catalog.fit(&presets.printer);
         let library = catalog.library();
         let vendor =
@@ -396,7 +396,7 @@ impl Workspace {
         }
     }
 
-    fn set_presets(&mut self, label: &str, presets: rslicer_presets::Selection) {
+    fn set_presets(&mut self, label: &str, presets: rslicer_orca::Selection) {
         self.edit_project(label, None, |project| {
             project.presets = presets;
             project.sync();
@@ -713,7 +713,7 @@ impl Workspace {
         }
     }
 
-    fn catalog_changed(&mut self, presets: &mut rslicer_presets::Selection) {
+    fn catalog_changed(&mut self, presets: &mut rslicer_orca::Selection) {
         self.catalog.refresh(presets);
         self.offers = Cached::default();
     }
@@ -792,7 +792,7 @@ impl Workspace {
     pub fn export_preset(&mut self, scope: Scope, slot: usize, path: &Path) {
         let Some(choice) = self.choice(scope, slot) else { return };
         let text = self.catalog.export(&choice.preset);
-        match rslicer_presets::write_atomically(path, text.as_bytes()) {
+        match rslicer_orca::write_atomically(path, text.as_bytes()) {
             Ok(()) => {
                 let text = format!("Exported {}", file_name(path));
                 self.note(NoteKind::Success, text, Some(NoteAction::Reveal(path.into())));
@@ -819,15 +819,14 @@ impl Workspace {
     }
 
     /// Tells the user which of their presets could not be read. The files stay as they are.
-    pub fn report_presets(&mut self, warnings: &[rslicer_presets::Warning]) {
+    pub fn report_presets(&mut self, warnings: &[rslicer_orca::Warning]) {
         for warning in warnings {
             tracing::warn!(file = %warning.file.display(), issue = %warning.issue, "a preset is damaged");
         }
-        let name = |w: &rslicer_presets::Warning| {
-            w.file.file_stem().unwrap_or_default().to_string_lossy().into_owned()
-        };
+        let name =
+            |w: &rslicer_orca::Warning| w.file.file_stem().unwrap_or_default().to_string_lossy().into_owned();
         let (partly, left_out): (Vec<_>, Vec<_>) =
-            warnings.iter().partition(|w| matches!(w.issue, rslicer_presets::Issue::Settings(_)));
+            warnings.iter().partition(|w| matches!(w.issue, rslicer_orca::Issue::Settings(_)));
         if let Some(first) = left_out.first() {
             let names = left_out.iter().map(|w| name(w)).collect::<Vec<_>>().join(", ");
             let text =
@@ -862,7 +861,7 @@ impl Workspace {
     }
 
     /// Files of others can bring presets that harm the printer. An installation is the user's own.
-    fn warn_of_imported(&mut self, imported: &rslicer_presets::Imported, from: &str) {
+    fn warn_of_imported(&mut self, imported: &rslicer_orca::Imported, from: &str) {
         let unusual = super::risks::of_import(imported);
         if !unusual.is_empty() {
             let text =
@@ -872,7 +871,7 @@ impl Workspace {
         }
     }
 
-    fn imported(&mut self, imported: &rslicer_presets::Imported, from: &str) {
+    fn imported(&mut self, imported: &rslicer_orca::Imported, from: &str) {
         for warning in &imported.warnings {
             tracing::warn!(file = %warning.file.display(), issue = %warning.issue, "importing presets");
         }

@@ -1,5 +1,5 @@
 [package]
-name = "rslicer-presets"
+name = "rslicer-orca"
 description = "Vendor profiles, preset inheritance, bundles and compatibility rules"
 version.workspace = true
 edition.workspace = true

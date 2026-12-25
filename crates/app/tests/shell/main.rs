@@ -16,7 +16,7 @@ use rslicer_app::state::command::Command;
 use rslicer_app::state::prefs::Prefs;
 use rslicer_app::state::workspace::{Sheet, Workspace};
 use rslicer_device::MemorySecretStore;
-use rslicer_presets::{Catalog, Library};
+use rslicer_orca::{Catalog, Library};
 
 fn window(width: f32, height: f32) -> Harness<'static, App> {
     let printer = "Bambu Lab X1 Carbon 0.4 nozzle".into();

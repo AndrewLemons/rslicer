@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 
 use rslicer_device::PrinterConfig;
 use rslicer_formats::StepOptions;
-use rslicer_presets::{Enabled, EnabledPrinter, Library, StoreError, back_up, write_atomically};
+use rslicer_orca::{Enabled, EnabledPrinter, Library, StoreError, back_up, write_atomically};
 use rslicer_render::{FeaturePalette, Navigation, Ramp};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -308,7 +308,7 @@ impl Prefs {
     pub fn complete(&mut self, library: &Library) {
         if self.printers.iter().any(|printer| printer.vendor.is_empty()) {
             let vendor = |model: &str| {
-                let has = |vendor: &rslicer_presets::Vendor| vendor.models().any(|m| m.name() == model);
+                let has = |vendor: &rslicer_orca::Vendor| vendor.models().any(|m| m.name() == model);
                 library.vendors().find(has).map(|vendor| vendor.id().to_owned())
             };
             let complete = |mut printer: MyPrinter| {

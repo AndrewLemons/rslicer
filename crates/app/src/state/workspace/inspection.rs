@@ -8,7 +8,7 @@ use rslicer_engine::inspect::{Found, Harm, InspectError, LONGEST, Machine};
 use rslicer_formats::threemf::{Package, write_anew};
 use rslicer_gcode::{Change, Effect, Heater, Probe};
 use rslicer_mesh::Monitor;
-use rslicer_presets::{Library, Origin, Preset, SystemPreset, trusted};
+use rslicer_orca::{Library, Origin, Preset, SystemPreset, trusted};
 use tempfile::TempDir;
 
 use super::sending::{find_model, usual_nozzle};
@@ -151,7 +151,7 @@ impl Workspace {
             return Vec::new();
         }
         let fit = self.catalog.fit(printer);
-        let own = own.filter(|stored| fit.accepts(rslicer_presets::Entry::Own(stored)));
+        let own = own.filter(|stored| fit.accepts(rslicer_orca::Entry::Own(stored)));
         own.map(|stored| stored.preset.clone()).collect()
     }
 

@@ -122,7 +122,7 @@ An approved script can do everything that the user can. We approve commands, not
 
 - `OptionId::harm` says of every option what a stranger's value can do. An option that is in none of its lists counts as
   harmful, and a test fails until somebody puts it into one.
-- `rslicer_presets::risks` compares a project with presets that do not come from it, with some room for ordinary changes.
+- `rslicer_orca::risks` compares a project with presets that do not come from it, with some room for ordinary changes.
   The app asks about what goes further, and the CLI names it in warnings. `Imported::risks` does the same for imported
   presets, which count as the user's own afterwards.
 - Values that go further and that the project does not declare as changes (`different_settings_to_system`) are taken for

@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::{env, fs};
 
 use anyhow::{Context, bail};
-use rslicer_presets::{Assets, Library};
+use rslicer_orca::{Assets, Library};
 
 mod bundle;
 mod licenses;
@@ -12,7 +12,7 @@ mod licenses;
 const USAGE: &str = "\
 usage: cargo xtask <command>
 
-  pack-profiles [<profiles>]   rebuild crates/presets/data from a tree of vendor profiles,
+  pack-profiles [<profiles>]   rebuild crates/orca/data from a tree of vendor profiles,
                                by default the one of the reference in .reference/
   unpack-profiles <directory>  write the vendor profiles as files, to edit them
   bundle [<folder>]            build rslicer.app for macOS, by default in target/bundle/
@@ -26,7 +26,7 @@ fn main() -> anyhow::Result<()> {
         ["pack-profiles"] => pack_profiles(&root().join(".reference/orca-v2.5.4/resources/profiles")),
         ["pack-profiles", profiles] => pack_profiles(Path::new(profiles)),
         ["unpack-profiles", directory] => {
-            Ok(rslicer_presets::unpack(Library::embedded(), Assets::embedded(), Path::new(directory))?)
+            Ok(rslicer_orca::unpack(Library::embedded(), Assets::embedded(), Path::new(directory))?)
         }
         ["bundle"] => bundle::bundle(&bundle::usual_folder()),
         ["bundle", folder] => bundle::bundle(Path::new(folder)),
@@ -41,14 +41,14 @@ fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-/// Turns vendor profiles, and the purge volumes beside them, into the files that `rslicer-presets` embeds. See docs/PROFILES.md.
+/// Turns vendor profiles, and the purge volumes beside them, into the files that `rslicer-orca` embeds. See docs/PROFILES.md.
 fn pack_profiles(profiles: &Path) -> anyhow::Result<()> {
     let packed =
-        rslicer_presets::pack(profiles).with_context(|| format!("cannot pack {}", profiles.display()))?;
+        rslicer_orca::pack(profiles).with_context(|| format!("cannot pack {}", profiles.display()))?;
     for warning in &packed.warnings {
         eprintln!("warning: {warning}");
     }
-    let data = root().join("crates/presets/data");
+    let data = root().join("crates/orca/data");
     fs::create_dir_all(&data)?;
     for (name, content) in [("profiles.pack", &packed.presets), ("assets.pack", &packed.assets)] {
         let path = data.join(name);
@@ -67,7 +67,7 @@ fn pack_profiles(profiles: &Path) -> anyhow::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use rslicer_presets::{Kind, pack, unpack};
+    use rslicer_orca::{Kind, pack, unpack};
 
     use super::*;
 

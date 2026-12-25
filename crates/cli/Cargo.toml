@@ -22,7 +22,7 @@ rslicer-gcode.workspace = true
 rslicer-geometry.workspace = true
 rslicer-mesh.workspace = true
 rslicer-model.workspace = true
-rslicer-presets.workspace = true
+rslicer-orca.workspace = true
 rslicer-print.workspace = true
 anyhow.workspace = true
 chrono = { version = "0.4", default-features = false, features = ["clock"] }

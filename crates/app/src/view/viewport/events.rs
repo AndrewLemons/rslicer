@@ -47,7 +47,7 @@ impl Shell {
         let layer = ui.data(|d| d.get_temp::<usize>(memory)).unwrap_or(0).min(tops.len() - 1);
         let presets = self.workspace.presets();
         let filaments: Vec<String> =
-            presets.filaments.iter().map(|f| rslicer_presets::alias(&f.preset.name).to_owned()).collect();
+            presets.filaments.iter().map(|f| rslicer_orca::alias(&f.preset.name).to_owned()).collect();
         let has_template = !presets.printer.get_or_default(keys::TEMPLATE_CUSTOM_GCODE).trim().is_empty();
         Popup::context_menu(&response.context).show(|ui| {
             ui.spacing_mut().item_spacing.y = 0.0;

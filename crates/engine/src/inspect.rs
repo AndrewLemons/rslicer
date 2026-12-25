@@ -13,7 +13,7 @@ use rslicer_gcode::{Change, Cmd, Deed, Dialect, Feature, Heater, MoveKind, What,
 use rslicer_geometry::glam::DVec2;
 use rslicer_geometry::{Aabb, MM_PER_UNIT, Point};
 use rslicer_model::BuildVolume;
-use rslicer_presets::{Catalog, Choice, Library, PackError, Preset, trusted_config};
+use rslicer_orca::{Catalog, Choice, Library, PackError, Preset, trusted_config};
 
 use crate::outside::{PRIMING, Space, beyond, points};
 
@@ -577,7 +577,7 @@ mod tests {
 
     pub(super) fn machine(name: &str) -> Machine {
         let catalog = Catalog::new(Library::embedded());
-        let printer = catalog.find(rslicer_presets::Kind::Printer, name).unwrap().preset().unwrap();
+        let printer = catalog.find(rslicer_orca::Kind::Printer, name).unwrap().preset().unwrap();
         Machine::of(Library::embedded(), &printer.into(), &[]).unwrap()
     }
 
@@ -943,7 +943,7 @@ mod tests {
 
         let mut config = trusted_config(&{
             let catalog = Catalog::new(Library::embedded());
-            catalog.find(rslicer_presets::Kind::Printer, P1S).unwrap().preset().unwrap().into()
+            catalog.find(rslicer_orca::Kind::Printer, P1S).unwrap().preset().unwrap().into()
         })
         .into_owned();
         config.set(keys::MACHINE_START_GCODE, "M206 X0 Y0 Z[z_offset] ; mine\nM500".into());
@@ -1073,7 +1073,7 @@ mod tests {
         let catalog = Catalog::new(Library::embedded());
         let session = Session::new(Keep::Nothing);
         let (mut count, mut bad) = (0, Vec::new());
-        for printer in Library::embedded().presets(rslicer_presets::Kind::Printer) {
+        for printer in Library::embedded().presets(rslicer_orca::Kind::Printer) {
             let printer = Preset::from_system(printer).unwrap();
             let Ok(mut selection) = catalog.start(printer) else { continue };
             let machine = Machine::of(Library::embedded(), &selection.printer, &[]).unwrap();

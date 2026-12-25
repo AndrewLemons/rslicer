@@ -4207,7 +4207,7 @@ dependencies = [
  "rslicer-geometry",
  "rslicer-mesh",
  "rslicer-model",
- "rslicer-presets",
+ "rslicer-orca",
  "rslicer-print",
  "rslicer-render",
  "rslicer-ui",
@@ -4249,7 +4249,7 @@ dependencies = [
  "rslicer-geometry",
  "rslicer-mesh",
  "rslicer-model",
- "rslicer-presets",
+ "rslicer-orca",
  "rslicer-print",
  "serde_json",
  "tempfile",
@@ -4358,8 +4358,8 @@ dependencies = [
  "rslicer-geometry",
  "rslicer-mesh",
  "rslicer-model",
+ "rslicer-orca",
  "rslicer-plan",
- "rslicer-presets",
  "rslicer-print",
  "rslicer-support",
  "rslicer-voronoi",
@@ -4468,6 +4468,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "rslicer-orca"
+version = "0.1.0"
+dependencies = [
+ "brotli",
+ "brotli-decompressor",
+ "chrono",
+ "color_quant",
+ "md-5 0.11.0",
+ "png",
+ "rslicer-compat",
+ "rslicer-config",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "thiserror 2.0.24",
+ "tracing",
+ "uuid",
+ "zip",
+]
+
+[[package]]
 name = "rslicer-parity"
 version = "0.1.0"
 dependencies = [
@@ -4495,27 +4516,6 @@ dependencies = [
  "serde_json",
  "thiserror 2.0.24",
  "tracing",
-]
-
-[[package]]
-name = "rslicer-presets"
-version = "0.1.0"
-dependencies = [
- "brotli",
- "brotli-decompressor",
- "chrono",
- "color_quant",
- "md-5 0.11.0",
- "png",
- "rslicer-compat",
- "rslicer-config",
- "serde",
- "serde_json",
- "tempfile",
- "thiserror 2.0.24",
- "tracing",
- "uuid",
- "zip",
 ]
 
 [[package]]
@@ -4624,7 +4624,7 @@ dependencies = [
  "resvg",
  "rslicer-config",
  "rslicer-formats",
- "rslicer-presets",
+ "rslicer-orca",
  "serde_json",
  "spdx",
  "tempfile",

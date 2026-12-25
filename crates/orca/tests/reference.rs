@@ -1,5 +1,5 @@
 //! Compares full configs with those the reference put into its G-code. Needs `.reference/`; run with
-//! `cargo nextest run -p rslicer-presets --run-ignored all reference`.
+//! `cargo nextest run -p rslicer-orca --run-ignored all reference`.
 
 use std::collections::BTreeMap;
 use std::fs::File;
@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 
 use rslicer_config::variants::{expand_to_extruders, select_filament_variants};
 use rslicer_config::{DynamicConfig, Loader, Lookup, OptionId, Value, files, keys, text};
-use rslicer_presets::{Library, Selection, load_file};
+use rslicer_orca::{Library, Selection, load_file};
 
 fn cases() -> Vec<PathBuf> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.reference/cases");

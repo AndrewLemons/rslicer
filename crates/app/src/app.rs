@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use egui::ViewportCommand;
 use rslicer_device::SecretStore;
-use rslicer_presets::Catalog;
+use rslicer_orca::Catalog;
 use rslicer_ui::theme;
 
 use crate::engine;

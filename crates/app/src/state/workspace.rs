@@ -37,7 +37,7 @@ use rslicer_model::{
     BuildVolume, Document, EmbeddedPreset, History, Instance, InstanceId, Object, ObjectId, PartId,
     PlateGrid, PlateId, PresetKind, Thumbnails, Unit, edit,
 };
-use rslicer_presets::{Catalog, Choice, Kind};
+use rslicer_orca::{Catalog, Choice, Kind};
 use rslicer_render::{Aabb, GizmoDrag, View};
 
 use super::catalogue::{self, Catalogue, Scope, Variant};
@@ -424,7 +424,7 @@ impl Workspace {
     }
 
     /// The presets in use, with their edits.
-    pub fn presets(&self) -> &rslicer_presets::Selection {
+    pub fn presets(&self) -> &rslicer_orca::Selection {
         &self.history.present().presets
     }
 

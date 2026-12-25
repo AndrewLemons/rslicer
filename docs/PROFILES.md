@@ -1,7 +1,7 @@
 # Vendor profiles
 
 rslicer uses the printer, filament and process presets that OrcaSlicer collects from vendors: 72 vendors, 12,000 presets,
-450 printer models. In Orca they are 15,000 JSON files. Here they are three things in `crates/presets/data`, compiled into
+450 printer models. In Orca they are 15,000 JSON files. Here they are three things in `crates/orca/data`, compiled into
 the program:
 
 | File | Size | Contents |
@@ -38,7 +38,7 @@ restores it completely, without the settings that no version of the slicer knows
   settings are stored once per vendor: a preset is a list of numbers.
 - **Resolved presets are not cached.** Merging a preset with its parents takes 0.03 ms on average.
 
-The format is described in `crates/presets/src/pack/mod.rs`. It is private: no compatibility between versions is needed,
+The format is described in `crates/orca/src/pack/mod.rs`. It is private: no compatibility between versions is needed,
 since the reader and the file are always built together.
 
 ## User presets
@@ -62,4 +62,4 @@ Where we differ from Orca on purpose:
 
 `Catalog::import_installation` copies presets and bundles from the data folder of OrcaSlicer or Bambu Studio, and
 `OrcaSettings` reads which printers, filaments and colours were in use. Both only read. To try them:
-`cargo run -p rslicer-presets --example import -- <data folder>`.
+`cargo run -p rslicer-orca --example import -- <data folder>`.

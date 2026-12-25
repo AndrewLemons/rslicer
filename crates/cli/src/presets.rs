@@ -3,7 +3,7 @@
 use anyhow::{Result, anyhow};
 use clap::ValueEnum;
 use rslicer_config::text;
-use rslicer_presets::{Catalog, Choice, Entry, Fit, Kind, Library, Preset};
+use rslicer_orca::{Catalog, Choice, Entry, Fit, Kind, Library, Preset};
 use serde_json::{Value, json};
 use std::io::Write;
 

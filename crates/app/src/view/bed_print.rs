@@ -6,7 +6,7 @@ use glam::{UVec2, Vec2};
 use resvg::{tiny_skia, usvg};
 use rslicer_config::enums::BedType;
 use rslicer_config::{Lookup, keys};
-use rslicer_presets::{AssetId, Assets, Format};
+use rslicer_orca::{AssetId, Assets, Format};
 use rslicer_render::BedPrint;
 
 use super::gpu::Slot;

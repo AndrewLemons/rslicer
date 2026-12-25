@@ -1,9 +1,9 @@
 //! Tries an import of an installed OrcaSlicer or Bambu Studio, into a folder that is thrown away:
-//! `cargo run -p rslicer-presets --example import -- ~/Library/Application\ Support/OrcaSlicer`
+//! `cargo run -p rslicer-orca --example import -- ~/Library/Application\ Support/OrcaSlicer`
 
 use std::path::PathBuf;
 
-use rslicer_presets::{Catalog, Kind, Library, OrcaSettings};
+use rslicer_orca::{Catalog, Kind, Library, OrcaSettings};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let source: PathBuf = std::env::args_os().nth(1).ok_or("which data folder?")?.into();

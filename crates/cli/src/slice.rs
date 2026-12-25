@@ -460,7 +460,7 @@ mod tests {
     use rslicer_geometry::glam::{DAffine3, DVec3};
     use rslicer_mesh::shapes;
     use rslicer_model::{Instance, Part};
-    use rslicer_presets::{Catalog, Library, Preset};
+    use rslicer_orca::{Catalog, Library, Preset};
 
     use super::*;
 
@@ -535,7 +535,7 @@ mod tests {
     #[test]
     #[ignore = "slices for every printer, which takes a minute"]
     fn shipped_printers_can_print() {
-        use rslicer_presets::{Catalog, Kind, Library, Preset};
+        use rslicer_orca::{Catalog, Kind, Library, Preset};
         let catalog = Catalog::new(Library::embedded());
         let session = Session::new(Keep::Nothing);
         let (mut count, mut belts) = (0, 0);
@@ -597,7 +597,7 @@ mod tests {
 
         fn new(extra: &[(&str, &str)]) -> Self {
             let catalog = Catalog::new(Library::embedded());
-            let printer = Library::embedded().get(rslicer_presets::Kind::Printer, PRESETS[1]).unwrap();
+            let printer = Library::embedded().get(rslicer_orca::Kind::Printer, PRESETS[1]).unwrap();
             let mut selection = catalog.start(Preset::from_system(printer).unwrap()).unwrap();
             let same = selection.filaments[0].clone();
             selection.add_filament(same);

@@ -384,7 +384,7 @@ impl Workspace {
             if let Some(photographer) = photographer {
                 portray(&mut project, &*photographer);
             }
-            let copy = || rslicer_presets::back_up(&path, engine::PROJECT);
+            let copy = || rslicer_orca::back_up(&path, engine::PROJECT);
             let backup = must_keep.then(copy).transpose();
             let backup = backup.map_err(|e| EngineError::Other(format!("Could not keep a copy of {e}")));
             let result = backup.and_then(|backup| engine.save(&project, &path, ctx).map(|()| backup));
@@ -535,7 +535,7 @@ impl Workspace {
 
     /// The presets that the user would go on with, had there been no file. Nothing in a project from a file counts as their
     /// choice, whatever became of the question about it.
-    fn presets_for_next(&mut self) -> rslicer_presets::Selection {
+    fn presets_for_next(&mut self) -> rslicer_orca::Selection {
         if let Some(mine) = &self.caution.mine {
             return mine.clone();
         }

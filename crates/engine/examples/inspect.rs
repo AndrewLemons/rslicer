@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use rslicer_engine::inspect::{LONGEST, Machine};
 use rslicer_formats::threemf::{Package, write_anew};
-use rslicer_presets::{Catalog, Kind, Library};
+use rslicer_orca::{Catalog, Kind, Library};
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<String> = std::env::args().skip(1).collect();

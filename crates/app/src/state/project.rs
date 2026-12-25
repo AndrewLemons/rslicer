@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use rslicer_config::{DynamicConfig, Lookup, color::parse_color, keys};
 use rslicer_model::{Color, Document, Profile, Setup, Shared, Snapshot};
-use rslicer_presets::{Choice, Preset, Selection};
+use rslicer_orca::{Choice, Preset, Selection};
 
 /// Colours for new filament slots, apart in hue and lightness.
 pub const FILAMENT_COLORS: [[u8; 3]; 8] = [
@@ -136,7 +136,7 @@ pub fn hex([r, g, b]: [u8; 3]) -> String {
 pub(crate) mod tests {
     use glam::{DAffine3, DVec3};
     use rslicer_model::{Instance, Object, Part};
-    use rslicer_presets::{Catalog, Kind, Library};
+    use rslicer_orca::{Catalog, Kind, Library};
 
     use super::*;
 

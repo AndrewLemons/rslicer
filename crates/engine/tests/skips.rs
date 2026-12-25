@@ -10,7 +10,7 @@ use rslicer_config::{DynamicConfig, OptionId, Step};
 use rslicer_engine::{Keep, Object, Part, Print, Session, Snapshot};
 use rslicer_geometry::glam::{DAffine3, DVec3, Vec3};
 use rslicer_mesh::Mesh;
-use rslicer_presets::{Catalog, Choice, Kind, Library};
+use rslicer_orca::{Catalog, Choice, Kind, Library};
 
 type Setting = (&'static str, &'static str);
 

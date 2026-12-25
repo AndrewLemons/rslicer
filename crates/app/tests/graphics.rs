@@ -14,7 +14,7 @@ use rslicer_app::state::prefs::Prefs;
 use rslicer_app::state::workspace::{Medium, NoteKind, Tip};
 use rslicer_device::MemorySecretStore;
 use rslicer_model::SharedMesh;
-use rslicer_presets::{Catalog, Library};
+use rslicer_orca::{Catalog, Library};
 
 /// As if the graphics card took no buffer over 1 MiB.
 fn small_card() -> WgpuSetup {

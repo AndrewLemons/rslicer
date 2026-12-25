@@ -285,7 +285,7 @@ fn presets_of_a_project_leave_with_it() {
     let mut w = workspace();
     w.run(Command::AddCube);
     w.set_setting(&Target::Print, "wall_loops", Some("7"), None);
-    let save = rslicer_presets::SaveAs { name: "Theirs", in_project: true, detach: false, replace: false };
+    let save = rslicer_orca::SaveAs { name: "Theirs", in_project: true, detach: false, replace: false };
     let choice = w.presets().process.clone();
     let saved = w.catalog.save_as(&choice, save).unwrap();
     w.edit_project("Use it", None, |project| project.presets.process = saved);
@@ -304,7 +304,7 @@ fn presets_of_a_project_leave_with_it() {
 #[test]
 fn undo_brings_presets_back_and_redo_takes_them_away() {
     let folder = tempfile::tempdir().unwrap();
-    let library = rslicer_presets::Library::embedded();
+    let library = rslicer_orca::Library::embedded();
     let prefs = Prefs { printer: crate::state::project::tests::PRINTER.into(), ..Prefs::default() };
     let mut w = super::tests::with_catalog(Catalog::open(library, folder.path()).0, prefs);
     let file = |name: &str| folder.path().join(format!("process/{name}.json"));

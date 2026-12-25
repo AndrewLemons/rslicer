@@ -1,6 +1,6 @@
 //! Asks about what a project from a file does to the printer: heat, the height of the nozzle, limits, G-code and whatever else
 //! can do harm. The user hears of it once, when the project is opened, and not again for a file that they agreed to or saved
-//! themselves. What goes too far is decided in [`rslicer_presets::risks()`].
+//! themselves. What goes too far is decided in [`rslicer_orca::risks()`].
 //!
 //! The safe answer does not mend what was found, but takes everything that can do harm from presets that did not come with
 //! the file. So a gap in the search leaves no gap in the answer.
@@ -9,7 +9,7 @@ use std::collections::BTreeMap;
 
 use rslicer_config::{CustomGcodeKind, Harm, Value, text};
 use rslicer_model::{Plate, Trial};
-use rslicer_presets::{
+use rslicer_orca::{
     ForeignPrinter, Origin, Owner, PackError, Preset, Risk as Finding, Risks, Selection, Stranger,
     combined_risks, follow_undeclared, is_beyond, risks as risks_of, squeezed, trusted, trusted_config,
 };
@@ -500,7 +500,7 @@ pub(super) fn follow_presets(presets: &mut Selection, file: &DynamicConfig) -> V
 
 /// What imported presets do that others for the same purpose do not, by preset. From now on they count as the user's own, so
 /// nothing asks about them any more.
-pub(super) fn of_import(imported: &rslicer_presets::Imported) -> Vec<(String, Vec<String>)> {
+pub(super) fn of_import(imported: &rslicer_orca::Imported) -> Vec<(String, Vec<String>)> {
     let mut all: Vec<_> = imported
         .printers()
         .into_iter()
@@ -907,7 +907,7 @@ fn clear(document: &mut Document, places: &BTreeSet<Place>, id: OptionId) {
 
 #[cfg(test)]
 mod tests {
-    use rslicer_presets::Library;
+    use rslicer_orca::Library;
     use tempfile::TempDir;
 
     use super::*;
@@ -937,7 +937,7 @@ mod tests {
     /// Makes a preset of the first filament that is stored in the project.
     fn keep_in_project(w: &mut Workspace, name: &str) {
         let choice = w.presets().filaments[0].clone();
-        let how = rslicer_presets::SaveAs { name, in_project: true, detach: false, replace: false };
+        let how = rslicer_orca::SaveAs { name, in_project: true, detach: false, replace: false };
         let saved = w.catalog.save_as(&choice, how).unwrap();
         w.edit_project("Save", None, |project| {
             project.presets.filaments[0] = saved;

@@ -14,7 +14,7 @@ use rslicer_app::state::prefs::Prefs;
 use rslicer_app::state::settings_list::Target;
 use rslicer_app::state::workspace::Sheet;
 use rslicer_device::MemorySecretStore;
-use rslicer_presets::{Catalog, Library};
+use rslicer_orca::{Catalog, Library};
 
 fn settle(harness: &mut Harness<'static, App>) {
     for _ in 0..2000 {

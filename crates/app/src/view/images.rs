@@ -3,7 +3,7 @@
 use std::collections::HashMap;
 
 use egui::{ColorImage, Context, TextureHandle, TextureOptions};
-use rslicer_presets::{AssetId, Assets, Format};
+use rslicer_orca::{AssetId, Assets, Format};
 
 /// Pictures are shrunk to at most this many pixels on a side, which is sharp at the size they are shown.
 const SIDE: u32 = 256;

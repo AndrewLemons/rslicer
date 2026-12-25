@@ -14,7 +14,7 @@ anyhow.workspace = true
 resvg.workspace = true
 serde_json.workspace = true
 spdx = { version = "0.13", features = ["text"] }
-rslicer-presets = { workspace = true, features = ["pack"] }
+rslicer-orca = { workspace = true, features = ["pack"] }
 
 [dev-dependencies]
 rslicer-config.workspace = true

@@ -22,7 +22,7 @@ use rslicer_app::state::workspace::{
 };
 use rslicer_device::{MemorySecretStore, PrinterConfig};
 use rslicer_model::PartKind;
-use rslicer_presets::{Catalog, Library};
+use rslicer_orca::{Catalog, Library};
 use rslicer_render::{ColorMode, Kind, Ray};
 
 type Screen = (&'static str, [f32; 2], bool, fn(&mut App));

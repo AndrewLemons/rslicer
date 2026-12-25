@@ -12,7 +12,7 @@ use rslicer_engine::memory::{Budget, used};
 use rslicer_engine::{Failure, Keep, Object, Part, Session, Slicing, Snapshot};
 use rslicer_geometry::glam::{DAffine3, DVec3, Vec3};
 use rslicer_mesh::{Mesh, shapes};
-use rslicer_presets::{Catalog, Choice, Kind, Library};
+use rslicer_orca::{Catalog, Choice, Kind, Library};
 
 /// Holes along each side.
 const SIDE: u16 = 60;

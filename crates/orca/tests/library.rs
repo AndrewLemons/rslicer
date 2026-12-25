@@ -4,7 +4,7 @@ use std::collections::BTreeSet;
 
 use rslicer_config::validate::numbers_out_of_range;
 use rslicer_config::{Lookup, OptionId, keys};
-use rslicer_presets::{Assets, Format, Kind, Library, SystemPreset};
+use rslicer_orca::{Assets, Format, Kind, Library, SystemPreset};
 
 fn get(kind: Kind, name: &str) -> SystemPreset<'static> {
     Library::embedded().get(kind, name).unwrap_or_else(|| panic!("no preset {name}"))

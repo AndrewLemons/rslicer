@@ -10,7 +10,7 @@ use rslicer_app::printers::Lan;
 use rslicer_app::state::datadir;
 use rslicer_app::state::prefs::{Loaded, Prefs};
 use rslicer_device::SystemSecretStore;
-use rslicer_presets::{Catalog, Library};
+use rslicer_orca::{Catalog, Library};
 use tracing_subscriber::EnvFilter;
 
 mod measure;

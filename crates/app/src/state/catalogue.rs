@@ -21,11 +21,11 @@ pub enum Scope {
 impl Scope {
     pub const ALL: [Scope; 3] = [Self::Print, Self::Filament, Self::Printer];
 
-    pub fn kind(self) -> rslicer_presets::Kind {
+    pub fn kind(self) -> rslicer_orca::Kind {
         match self {
-            Self::Print => rslicer_presets::Kind::Process,
-            Self::Filament => rslicer_presets::Kind::Filament,
-            Self::Printer => rslicer_presets::Kind::Printer,
+            Self::Print => rslicer_orca::Kind::Process,
+            Self::Filament => rslicer_orca::Kind::Filament,
+            Self::Printer => rslicer_orca::Kind::Printer,
         }
     }
 }

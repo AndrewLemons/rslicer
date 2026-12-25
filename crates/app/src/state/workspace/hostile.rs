@@ -5,7 +5,7 @@ use rslicer_config::Kind as Form;
 use rslicer_config::custom_gcode::CustomGcodeItem;
 use rslicer_formats::threemf;
 use rslicer_model::HeightRange;
-use rslicer_presets::Library;
+use rslicer_orca::Library;
 
 use super::risks::{Safe, has_foreign, is_risky, risks};
 use super::tests::{settle, with_catalog};
@@ -136,7 +136,7 @@ fn embed(file: &mut File, kind: Kind, name: &str, parent: &str, own: &[(&str, &s
 }
 
 /// Everything that can do harm is as in presets that did not come with the file, or as the user had it.
-fn assert_harmless(w: &Workspace, mine: &rslicer_presets::Selection, about: &str) {
+fn assert_harmless(w: &Workspace, mine: &rslicer_orca::Selection, about: &str) {
     assert!(w.risk_question.is_none(), "{about}");
     let presets = w.presets();
     assert!(!has_foreign(presets), "{about}");
@@ -366,7 +366,7 @@ fn a_printer_chosen_in_a_project_of_others_is_the_users() {
 fn presets_kept_in_a_project_do_not_get_into_the_next_one() {
     let mut w = user(P1S);
     let choice = w.presets().printer.clone();
-    let save = rslicer_presets::SaveAs { name: "Tuned", in_project: true, detach: false, replace: false };
+    let save = rslicer_orca::SaveAs { name: "Tuned", in_project: true, detach: false, replace: false };
     let kept = w.catalog.save_as(&choice, save).unwrap();
     w.edit_project("Use it", None, |project| project.presets.printer = kept);
     assert!(has_foreign(w.presets()));

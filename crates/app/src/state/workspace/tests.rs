@@ -8,7 +8,7 @@ pub(crate) fn workspace() -> Workspace {
 }
 
 fn with_prefs(prefs: Prefs) -> Workspace {
-    with_catalog(Catalog::new(rslicer_presets::Library::embedded()), prefs)
+    with_catalog(Catalog::new(rslicer_orca::Library::embedded()), prefs)
 }
 
 pub(crate) fn with_catalog(catalog: Catalog, prefs: Prefs) -> Workspace {
@@ -140,7 +140,7 @@ fn merging_and_splitting_leave_everything_in_place() {
 #[test]
 fn switching_presets_keeps_changes_and_offers_to_drop_them() {
     let folder = tempfile::tempdir().unwrap();
-    let library = rslicer_presets::Library::embedded();
+    let library = rslicer_orca::Library::embedded();
     let prefs = Prefs { printer: PRINTER.into(), ..Prefs::default() };
     let mut w = with_catalog(Catalog::open(library, folder.path()).0, prefs);
     w.set_setting(&Target::Print, "wall_loops", Some("7"), None);
@@ -237,7 +237,7 @@ fn another_printer_brings_presets_that_suit_it() {
     let mut w = workspace();
     w.run(Command::AddCube);
     w.set_setting(&Target::Print, "wall_loops", Some("7"), None);
-    let model = rslicer_presets::Library::embedded().find_vendor("Prusa").unwrap().models().next().unwrap();
+    let model = rslicer_orca::Library::embedded().find_vendor("Prusa").unwrap().models().next().unwrap();
     w.add_printer(model, model.variants().next().unwrap());
     assert_eq!(w.printer_model(), model.name());
     assert_eq!(w.number(Scope::Print, 0, "wall_loops"), 7.0);
@@ -253,8 +253,8 @@ fn another_printer_brings_presets_that_suit_it() {
 fn the_first_printer_is_asked_for_and_remembered() {
     let mut w = with_prefs(Prefs::default());
     assert!(w.needs_printer());
-    let library = rslicer_presets::Library::embedded();
-    let model = library.find(rslicer_presets::Kind::Printer, PRINTER).unwrap().model().unwrap();
+    let library = rslicer_orca::Library::embedded();
+    let model = library.find(rslicer_orca::Kind::Printer, PRINTER).unwrap().model().unwrap();
     w.add_printer(model, "0.4");
     assert!(!w.needs_printer());
     w.set_color(0, [1, 2, 3], None);
@@ -1133,7 +1133,7 @@ fn a_plate_fills_up_around_what_is_there() {
 #[test]
 fn a_new_p1s_starts_with_its_usual_filaments() {
     let mut w = with_prefs(Prefs::default());
-    let mut models = rslicer_presets::Library::embedded().find_vendor("BBL").unwrap().models();
+    let mut models = rslicer_orca::Library::embedded().find_vendor("BBL").unwrap().models();
     let model = models.find(|model| model.name() == "Bambu Lab P1S").unwrap();
     w.add_printer(model, "0.4");
     assert_eq!(w.preset_name(Scope::Filament, 0), "Bambu PLA Basic @BBL P1S 0.4 nozzle");
