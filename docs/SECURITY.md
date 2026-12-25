@@ -168,6 +168,23 @@ An approved script can do everything that the user can. We approve commands, not
 - These checks trust the range that the filament states, so a file that also changes the range is only held by the fixed
   limits, and by the question above. Custom G-code is not checked for heat.
 
+## Libraries of presets
+
+`rslicer_presets::sources` gets libraries from the web. `archive.rs` and `review.rs` have the limits.
+
+- Nothing of a library is used before the user agrees to exactly that content (`ContentHash`), and an update waits in a folder of its own.
+  `Sources::risks` tells what is new in it. Whatever goes wrong before leaves what is installed as it is.
+- Only HTTPS, for redirects too, of which there are at most five. Addresses with a password or something like a key are refused
+  before they are stored.
+- An archive has at most 64 MB and 50,000 entries, and unpacks to at most 256 MB: 32 MB of presets with 256 kB each, and assets
+  with 32 MB each. A packed tar may grow to 1 GB with everything that is skipped.
+- Only files that libraries consist of are written (`content::role`), under names of plain ASCII that every system reads the same. An
+  archive with a name that leads elsewhere, or with a link or two equal names among its presets, is refused as a whole.
+- Before anything is compared, `review` refuses what would take hours or gigabytes: presets that extend each other more than 16 deep,
+  more than 100,000 `[[when]]` tables, 20,000 unknown settings, or conditions and names of printers whose product is too large. The
+  worst that we know takes 2 s and 1.4 GB. A new check that compares presets with each other needs a limit there.
+- The ids `rslicer` and `my`, and those of libraries that are here, cannot be taken by another one.
+
 ## Files for printers
 
 - Names in archives that we write have one reading: no empty parts, dots, blanks at the ends, control characters or backslashes, and
