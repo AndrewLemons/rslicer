@@ -6,8 +6,8 @@ use rslicer_config::names::clean_name;
 use rslicer_config::{CustomGcodeKind, DynamicConfig, Harm, Lookup, OptionId, Value, keys, text};
 use rslicer_model::Document;
 use rslicer_presets::{
-    Catalog, Kind, Library, Owner, Preset, ProjectError, Selection, is_beyond, loose_risks, risks,
-    trusted_config,
+    Catalog, Kind, Library, Owner, Preset, ProjectError, Risk, Selection, follow_undeclared, is_beyond,
+    loose_risks, risks, trusted_config,
 };
 
 use crate::settings::Args;
@@ -15,16 +15,41 @@ use crate::settings::Args;
 /// Filaments that only a project knows may get this hot without a word, in °C.
 const HOT: f64 = 260.0;
 
-/// Sentences about what a project brings, apart from what the arguments replace.
-pub fn warnings(document: &Document, args: &Args) -> Result<Vec<String>, ProjectError> {
-    let project = &document.setup.project;
+/// The presets of a project, with its values except where it may only be older than the presets. Also says which values that
+/// are.
+fn open(project: &DynamicConfig) -> Result<(Selection, Vec<Risk>), ProjectError> {
     let mut config = project.clone();
-    // Values that the project does not admit to have changed would be updated to those of the presets, but they count
-    // here as they are.
+    // With it, all values that the project does not declare would be updated to those of the presets.
     config.remove(keys::DIFFERENT_SETTINGS_TO_SYSTEM);
     let plain = |kind| Preset::default(kind);
     let base = Selection::new(plain(Kind::Printer), plain(Kind::Process), [plain(Kind::Filament)]);
-    let selection = Catalog::new(Library::embedded()).complete_project(config, "project", &base)?;
+    let mut selection = Catalog::new(Library::embedded()).complete_project(config, "project", &base)?;
+    let followed = follow_undeclared(&mut selection, project);
+    Ok((selection, followed))
+}
+
+/// The settings of a project as they were saved, except where [`follow_undeclared`] has the presets decide.
+pub fn settings(project: &DynamicConfig) -> Result<DynamicConfig, ProjectError> {
+    let mut config = project.clone();
+    let (selection, followed) = open(project)?;
+    if followed.is_empty() {
+        return Ok(config);
+    }
+    let presets = selection.full_config();
+    let length = |config: &DynamicConfig, id| config.value(id).and_then(Value::list_len);
+    if followed.iter().all(|risk| length(&config, risk.id) == length(&presets, risk.id)) {
+        config.apply_only(&presets, followed.iter().map(|risk| risk.id));
+    } else {
+        // The preset has values for other variants of nozzles by now, so the lists that tell them apart have to change too.
+        config.apply(&presets);
+    }
+    Ok(config)
+}
+
+/// Sentences about what a project brings, apart from what the arguments replace.
+pub fn warnings(document: &Document, args: &Args) -> Result<Vec<String>, ProjectError> {
+    let project = &document.setup.project;
+    let (selection, followed) = open(project)?;
     let risks = risks(&selection);
 
     let is_replaced = |owner: Owner| match owner {
@@ -64,6 +89,21 @@ pub fn warnings(document: &Document, args: &Args) -> Result<Vec<String>, Project
     commands.dedup();
 
     let mut texts = Vec::new();
+    let mut old = BTreeMap::new();
+    for risk in followed.iter().filter(|risk| !is_replaced(risk.owner) && !args.sets(risk.id)) {
+        old.entry(risk.id.key()).or_insert_with(|| {
+            let (value, usual) = (short(&risk.value), short(&risk.usual));
+            // Of G-code the beginning is mostly the same.
+            let is_told = risk.harm != Harm::Gcode && value != usual;
+            if is_told { format!("{} ({usual} instead of {value})", risk.id) } else { risk.id.to_string() }
+        });
+    }
+    if !old.is_empty() {
+        let old = old.into_values().collect::<Vec<_>>().join(", ");
+        texts.push(format!(
+            "the project was made with another version of its presets. These settings follow the ones here: {old}"
+        ));
+    }
     if let Some(printer) = risks.unknown_printer.filter(|_| !args.replaces(Kind::Printer)) {
         texts.push(format!(
             "only the project knows the printer “{printer}”, so its limits and its G-code are those of the project"
@@ -164,18 +204,59 @@ mod tests {
             ("z_offset", "-0.9"),
         ] {
             let mut document = project(&[(key, value)]);
-            // It does not matter what the file says about its changes.
-            let text = told(&document, &[]);
-            assert!(text.contains(key) && text.lines().count() == 1, "{key}: {text}");
-            document
-                .setup
-                .edit()
-                .project
-                .set_text(keys::DIFFERENT_SETTINGS_TO_SYSTEM.id, "wall_loops;;")
-                .unwrap();
-            assert!(told(&document, &[]).contains(key), "{key}");
-            // Typed by the user.
-            assert_eq!(told(&document, &[(key, value)]), "", "{key}");
+            let id = OptionId::from_key(key).unwrap();
+            let own = document.setup.project.text(id);
+            let known = project(&[]).setup.project.text(id);
+            for (declared, is_own) in
+                [(Some([key; 3]), true), (Some(["wall_loops", "", "wall_loops"]), false), (None, false)]
+            {
+                let config = &mut document.setup.edit().project;
+                config.remove(keys::DIFFERENT_SETTINGS_TO_SYSTEM);
+                if let Some(names) = declared {
+                    config.set(
+                        keys::DIFFERENT_SETTINGS_TO_SYSTEM,
+                        names.map(std::sync::Arc::from).into_iter().collect(),
+                    );
+                }
+                // No preset has this one.
+                let is_own = is_own || key == "start_end_points";
+                let text = told(&document, &[]);
+                assert!(text.contains(key) && text.lines().count() == 1, "{key}: {text}");
+                assert_eq!(text.contains("another version"), !is_own, "{key}: {text}");
+                let sliced = Args::with(&[]).resolve(Some(&document.setup.project)).unwrap();
+                assert_eq!(sliced.text(id), if is_own { own.clone() } else { known.clone() }, "{key}");
+                // Typed by the user.
+                assert_eq!(told(&document, &[(key, value)]), "", "{key}");
+                let typed = Args::with(&[(key, value)]).resolve(Some(&document.setup.project)).unwrap();
+                assert_eq!(typed.text(id), own, "{key}");
+            }
+        }
+    }
+
+    #[test]
+    fn old_projects_follow_the_presets_whatever_else_is_given() {
+        let project_of = |changes: &[(&str, &str)]| {
+            let mut config = project(changes).setup.project.clone();
+            config.remove(keys::DIFFERENT_SETTINGS_TO_SYSTEM);
+            config
+        };
+        let known = project_of(&[]);
+        let mut old =
+            project_of(&[("machine_start_gcode", "M104 S400"), ("nozzle_temperature_range_high", "480")]);
+        old.set_text(keys::NOZZLE_TEMPERATURE.id, "220").unwrap();
+        old.remove(keys::FILAMENT_EXTRUDER_VARIANT);
+        old.remove(keys::FILAMENT_SELF_INDEX);
+        let mut process = Args::with(&[]);
+        process.process = Some("0.16mm Optimal @BBL X1C".into());
+        for args in [Args::with(&[]), process] {
+            let config = args.resolve(Some(&old)).unwrap();
+            assert_eq!(config.get(keys::MACHINE_START_GCODE), known.get(keys::MACHINE_START_GCODE));
+            // The file is from before there were several variants of nozzles, so it has one value for a filament.
+            let heat = config.get_or_default(keys::NOZZLE_TEMPERATURE_RANGE_HIGH);
+            assert_eq!(heat, known.get_or_default(keys::NOZZLE_TEMPERATURE_RANGE_HIGH));
+            for id in [keys::NOZZLE_TEMPERATURE.id, keys::FILAMENT_EXTRUDER_VARIANT.id] {
+                assert_eq!(config.value(id).and_then(Value::list_len), Some(heat.len()), "{id}");
+            }
         }
     }
 

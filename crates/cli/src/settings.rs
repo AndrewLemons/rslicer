@@ -8,12 +8,12 @@ use rslicer_formats::Format;
 use rslicer_gcode::{Approval, Scripts};
 use rslicer_model::Color;
 use rslicer_presets::{
-    Catalog, Kind, Library, Preset, ProjectError, Selection, check_counts, drop_bed_files, load_file,
-    missing_presets, settle,
+    Catalog, Kind, Library, Preset, ProjectError, Selection, check_counts, drop_bed_files, follow_undeclared,
+    load_file, missing_presets, settle,
 };
 
-use crate::hinted;
 use crate::models::is_gcode;
+use crate::{foreign, hinted};
 
 // Groups are named after the type, and the one of `slice` has the same name.
 #[derive(clap::Args)]
@@ -24,7 +24,7 @@ pub struct Args {
     machine: Option<String>,
     /// Process preset.
     #[arg(long, value_name = "PRESET")]
-    process: Option<String>,
+    pub process: Option<String>,
     /// Filament preset. Repeat for each filament, in order.
     #[arg(long, value_name = "PRESET")]
     filament: Vec<String>,
@@ -100,8 +100,8 @@ impl Args {
             return Err(hinted(error, format!("add {}", options.join(", "))));
         }
         if printer.is_none() && process.is_none() && filaments.is_empty() {
-            // As it was saved, which `Selection` may update to newer versions of the presets.
-            let mut config = project.clone();
+            // Mostly as it was saved, while `Selection` may update all of it to newer versions of the presets.
+            let mut config = foreign::settings(project)?;
             drop_bed_files(&mut config);
             config.apply(&run);
             settle(&mut config);
@@ -114,6 +114,7 @@ impl Args {
         };
         let mut catalog = Catalog::new(Library::embedded());
         let mut selection = catalog.complete_project(project.clone(), "project", &base)?;
+        follow_undeclared(&mut selection, project);
         if let Some(printer) = printer {
             selection.set_printer(printer);
         }
