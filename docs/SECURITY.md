@@ -83,6 +83,9 @@ An approved script can do everything that the user can. We approve commands, not
 - `rslicer_presets::risks` compares a project with presets that do not come from it, with some room for ordinary changes.
   The app asks about what goes further, and the CLI names it in warnings. `Imported::risks` does the same for imported
   presets, which count as the user's own afterwards.
+- Values that go further and that the project does not declare as changes (`different_settings_to_system`) are taken for
+  those of an older version of the preset. The preset on this computer decides then (`follow_undeclared`), and a message
+  says what the file had. App and CLI share this rule. Arguments of the CLI win.
 - Between layers only insertions of the kind `Custom` hold G-code, and nothing else that an insertion says is printed.
   Texts in other kinds are dropped, apart from the message of a pause, and unknown kinds are reported.
 - A plate can bring settings of its own only for a calibration: with a valid note (`Trial::from_text`), and only those
