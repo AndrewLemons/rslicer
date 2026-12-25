@@ -97,6 +97,8 @@ fn lowest(kind: Kind, acts: &[Act], top: f64, mut choose: impl FnMut(usize) -> u
     let mut open: Vec<(bool, usize)> = Vec::new();
     const ALL: usize = usize::MAX;
     let is_only_moves = kind == Kind::Marlin || choose(2) == 0;
+    // Whether a mark within one of the same kind adds to that, or ends it.
+    let is_nesting = kind == Kind::Bambu && choose(2) == 0;
     for act in acts {
         let is_left_out = |is_object| open.contains(&(is_object, 0));
         let is_move = matches!(act, Act::Z(_));
@@ -108,12 +110,12 @@ fn lowest(kind: Kind, acts: &[Act], top: f64, mut choose: impl FnMut(usize) -> u
         }
         let is_ending = |is_object| open.last().is_some_and(|last| last.0 == is_object);
         match act {
-            Act::Begin => open.push((false, [0, ALL][choose(2)])),
-            Act::BeginObject => {
-                if kind == Kind::Marlin {
-                    open.clear();
+            Act::Begin | Act::BeginObject => {
+                let is_object = matches!(act, Act::BeginObject);
+                if !is_nesting && is_ending(is_object) {
+                    open.pop();
                 }
-                open.push((true, [0, ALL, if is_only_moves { choose(5) } else { 0 }][choose(3)]));
+                open.push((is_object, [0, ALL, if is_object { choose(5) } else { 0 }][choose(3)]));
             }
             Act::End if is_ending(false) => _ = open.pop(),
             Act::EndObject if is_ending(true) => _ = open.pop(),

@@ -402,7 +402,7 @@ impl Machine {
                     && (kind == MoveKind::Extrude && z <= reach.squeezed
                         || to != state.pos && z < reach.over - SCRATCH)
                     && !self.own.has_whole(deed.code);
-                if z < lowest - BELOW && (dz < 0 || deed.shift < 0.0) || is_squeezed {
+                if z < lowest - BELOW && (dz < 0 || deed.shift < 0.0 || deed.may_sink) || is_squeezed {
                     tell(Harm::Below { z }, end, z);
                 }
                 let is_told = !matches!(deed.feature, Feature::Custom | Feature::Unknown);
@@ -702,6 +702,7 @@ mod tests {
             "HIGHM622 J1\nG1 X20\nM623\nG91\nG1 X100",
             "HIGHSET_GCODE_OFFSET Z=-5\nG1 Z5\nSET_GCODE_OFFSET Z=0\nG91\nG1 Z-4",
             "HIGHG1 Z3\nG29.1 Z-4\nG1 Z3",
+            "G28\nG92 Z5\nSET_GCODE_OFFSET Z=-4\nSET_GCODE_OFFSET Z=0\nSAVE_GCODE_STATE NAME=x\nG1 X100 Y100 Z3",
             "HIGHM486 S",
             "HIGHM486 Sx",
             "HIGHM486 S1.5",
@@ -716,6 +717,15 @@ mod tests {
             "HIGHG91\nM624 AQAAAAAAAAA=\nG1 Z60\nM624 AgAAAAAAAAA=\nM625\nG1 Z-50",
             "HIGHG91\nM622 J1\nG1 Z60\nM622 J0\nG1 Z-50\nM623\nM623",
             "HIGHG29.1 Z-9\nM622 J1\nG29.1 Z0\nM623\nG1 Z0.2",
+            // Objects can be cancelled halfway, before a line that undoes what others did.
+            "HIGHG91\nM624 AQAAAAAAAAA=\nG90\nG1 X120 E1\nG91\nM625\nG1 Z-3",
+            "HIGHG91\nM486 S0\nG90\nG91\nM486 S-1\nG1 Z-3",
+            "HIGHSET_GCODE_OFFSET Z=4\nRESTORE_GCODE_STATE NAME=x\nSET_GCODE_OFFSET Z_ADJUST=4\nG92 Z0.2\nSET_GCODE_OFFSET Z=0\nG1 Z1",
+            "HIGHM82\nM624 AQAAAAAAAAA=\nM83\nG1 X120 E1\nM82\nM625\nG1 X100 E100\nG1 X120 E100.1",
+            "HIGHM624 AQAAAAAAAAA=\nG20\nG21\nM625\nG1 X5",
+            "HIGHM624 AQAAAAAAAAA=\nG92 Z100\nG92 Z5\nM625\nG1 Z0.2",
+            "HIGHM624 AQAAAAAAAAA=\nG29.1 Z-9\nG29.1 Z0\nM625\nG1 Z0.2",
+            "HIGHM624 AQAAAAAAAAA=\nG1 X250\nG1 X100\nM625\nG91\nG1 X100",
             // Not every printer knows small letters.
             "HIGHg1 z200\nG91\nG1 Z-150",
             "HIGHG91\ng90\nG1 Z-9\nG90",
@@ -742,6 +752,7 @@ mod tests {
             "HIGHG91\nG1 Z-4.8\nG1 X50 E5\nG90",
             "HIGHM486 S0\nM486 Acube_id_0_copy_0\nM486 S-1\nG1 Z0.2\nM486 S0\nG1 X90 E2\nM486 S-1",
             "HIGHG92 Z6\nG1 Z1.2\nG1 X50 E5",
+            "HIGHM624 AQAAAAAAAAA=\nG91\nG1 Z0.4\nG90\nM625\nG1 X50 Z0.2 E5",
             "HIGHM622 J1\nG1 Z20\nM623\nG1 Z0.2\nG1 X50 E5",
         ] {
             assert_eq!(harms(&p1s, &text.replace("HIGH", HIGH)), [], "{text}");

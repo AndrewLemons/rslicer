@@ -146,7 +146,24 @@ pub(crate) struct Spot {
     origin: [f64; 3],
     scale: f64,
     pub relative: bool,
+    pub relative_e: bool,
     z: i32,
+}
+
+impl Spot {
+    /// Whether numbers mean the same in both, apart from heights and from being distances or not.
+    pub(crate) fn is_like(&self, other: &Self) -> bool {
+        self.scale == other.scale && self.origin[..2] == other.origin[..2]
+    }
+
+    pub(crate) fn is_at(&self, other: &Self) -> bool {
+        self.position[..2] == other.position[..2]
+    }
+
+    /// Takes over what numbers for heights mean if they mean less in the other.
+    pub(crate) fn lower_origin(&mut self, other: &Self) {
+        self.origin[2] = self.origin[2].min(other.origin[2]);
+    }
 }
 
 impl Interpreter {
@@ -178,8 +195,8 @@ impl Interpreter {
     }
 
     pub(crate) fn spot(&self) -> Spot {
-        let Self { position, origin, scale, relative, .. } = *self;
-        Spot { position, origin, scale, relative, z: self.state.z }
+        let Self { position, origin, scale, relative, relative_e, .. } = *self;
+        Spot { position, origin, scale, relative, relative_e, z: self.state.z }
     }
 
     /// Goes back to the height that it had.
@@ -194,15 +211,11 @@ impl Interpreter {
         self.state.z -= by;
     }
 
-    /// Goes on as if either could have happened: with the lower of both heights. Returns whether numbers mean the same in
-    /// both, apart from being distances or not, and whether the place is the same.
-    pub(crate) fn lowest(&mut self, other: &Spot) -> (bool, bool) {
-        let is_same = self.scale == other.scale && self.origin[..2] == other.origin[..2];
-        let is_there = self.position[..2] == other.position[..2];
+    /// Goes on as if either could have happened: with the lower of both heights.
+    pub(crate) fn lowest(&mut self, other: &Spot) {
         self.position[2] = self.position[2].min(other.position[2]);
         self.origin[2] = self.origin[2].min(other.origin[2]);
         self.state.z = self.state.z.min(other.z);
-        (is_same, is_there)
     }
 
     pub(crate) fn is_relative(&self) -> bool {

@@ -75,6 +75,8 @@ pub struct Deed<'a> {
     pub is_relative: bool,
     /// Only distances were given since the axes went home, whose heights differ.
     pub is_from_home: bool,
+    /// The nozzle may be higher than `state`, so that a way up can be one down.
+    pub may_sink: bool,
     /// It is known where over the bed this is. It may not be after commands that the printer can skip.
     pub is_there: bool,
     /// Some printers know commands in small letters, others pass over them. A file that has any is read both ways at the same time,
@@ -182,7 +184,27 @@ struct Skipped {
     low: i32,
     offsets: [f64; 2],
     is_from_home: bool,
-    is_unsure: bool,
+    is_unsure: [bool; 2],
+    /// Numbers were something else than before, distances or not, for places and for filament.
+    is_other: [bool; 2],
+    /// Numbers mean the same at each end, and the place is the same.
+    is_same: bool,
+    is_there: bool,
+}
+
+impl Skipped {
+    /// It may have ended here. Lines after this do not count, so it does not help if they undo what others did.
+    fn end(&mut self, scan: &Scan) {
+        let spot = scan.interpreter.spot();
+        self.is_other[0] |= spot.relative != self.spot.relative;
+        self.is_other[1] |= spot.relative_e != self.spot.relative_e;
+        self.is_same &= spot.is_like(&self.spot);
+        self.is_there &= spot.is_at(&self.spot);
+        self.is_from_home &= scan.is_from_home;
+        self.spot.lower_origin(&spot);
+        self.offsets = [0, 1].map(|i| self.offsets[i].min(scan.offsets[i]));
+        self.low = self.low.min(scan.state.z - scan.hidden);
+    }
 }
 
 #[derive(Clone)]
@@ -207,14 +229,17 @@ struct Scan {
     /// [`settle`](Self::settle) first. Without that, such as for lines at the same height, it does not matter: lower places
     /// were looked at when the nozzle went there.
     hidden: i32,
-    /// Nobody knows whether numbers are distances now.
-    is_unsure: bool,
+    /// See [`Deed::may_sink`].
+    is_settled: bool,
+    /// Nobody knows whether numbers are distances now, for places and for filament.
+    is_unsure: [bool; 2],
     /// What two kinds of printers were told about heights. Each ignores the other.
     offsets: [f64; 2],
     /// The lowest of the first that was saved.
     saved_offset: f64,
-    /// The most that both together ever were, in mm.
-    raised: f64,
+    /// The most that the first can be now, and that each ever was.
+    highest_offset: f64,
+    highest: [f64; 2],
     shift: f64,
     ops: Vec<Op>,
 }
@@ -233,10 +258,12 @@ impl Scan {
             skipped: Vec::new(),
             top: None,
             hidden: 0,
-            is_unsure: false,
+            is_settled: false,
+            is_unsure: [false; 2],
             offsets: [0.0; 2],
             saved_offset: 0.0,
-            raised: 0.0,
+            highest_offset: 0.0,
+            highest: [0.0; 2],
             shift: 0.0,
             ops: Vec::new(),
         }
@@ -324,6 +351,9 @@ impl Scan {
             offsets: self.offsets,
             is_from_home: self.is_from_home,
             is_unsure: self.is_unsure,
+            is_other: [false; 2],
+            is_same: true,
+            is_there: true,
         });
         true
     }
@@ -346,24 +376,30 @@ impl Scan {
         if self.skipped.last().is_none_or(|skipped| skipped.by != by) {
             return self.skipped.is_empty() || by == Block::Marlin && !self.is_in(by);
         }
-        let Some(skipped) = self.skipped.pop() else { return true };
-        self.is_unsure |= skipped.is_unsure || self.interpreter.is_relative() != skipped.spot.relative;
+        let Some(mut skipped) = self.skipped.pop() else { return true };
+        skipped.end(self);
+        // Printers of Bambu Lab lift the nozzle by a distance within objects, and nobody says so when it is over. That is fine:
+        // heights taken for distances only lead up. The other way round, and for filament, it is not.
+        let (before, now) = (&skipped.spot, self.interpreter.spot());
+        let is_risky = [before.relative || now.relative, !before.relative_e || !now.relative_e];
+        self.is_unsure =
+            [0, 1].map(|i| self.is_unsure[i] | skipped.is_unsure[i] | (skipped.is_other[i] && is_risky[i]));
         let (z, spot) = (self.state.z, self.interpreter.spot());
-        let low = (z - self.hidden).min(skipped.low);
-        let (is_same, is_there) = self.interpreter.lowest(&skipped.spot);
-        if !is_there {
+        self.interpreter.lowest(&skipped.spot);
+        if !skipped.is_there {
             self.is_there = [false; 2];
         }
         self.state.z = z.min(skipped.z);
+        self.is_settled |= z != skipped.z;
         if by == Block::Marlin {
             // Slicers go on after an object as if it was printed, at the height that only it had.
             self.interpreter.rise_to(&spot);
             self.state.z = z;
         }
-        self.hidden = self.state.z - low;
-        self.is_from_home &= skipped.is_from_home;
-        self.offsets = [0, 1].map(|i| self.offsets[i].min(skipped.offsets[i]));
-        is_same
+        self.hidden = self.state.z - skipped.low;
+        self.is_from_home = skipped.is_from_home;
+        self.offsets = skipped.offsets;
+        skipped.is_same
     }
 
     /// Goes on from the lowest place where the nozzle can be. For moves that is where the ones before them went.
@@ -371,6 +407,7 @@ impl Scan {
         let hidden = std::mem::take(&mut self.hidden);
         if hidden > 0 {
             self.interpreter.sink(hidden);
+            self.is_settled = true;
             self.state.z -= hidden;
         }
     }
@@ -447,8 +484,9 @@ impl Scan {
         if is_move && !self.interpreter.is_relative() && code.contains(['Z', 'z']) {
             self.is_from_home = false;
         }
-        if is_move && self.is_unsure && code.contains(['X', 'x', 'Y', 'y', 'Z', 'z']) {
-            self.is_unsure = false;
+        let is_goal = self.is_unsure[0] && code.contains(['X', 'x', 'Y', 'y', 'Z', 'z']);
+        if is_move && (is_goal || self.is_unsure[1] && code.contains(['E', 'e'])) {
+            self.is_unsure = [false; 2];
             // Not the line itself is to blame, which any printer may have.
             self.tell(line, "", What::Unclear, see)?;
         }
@@ -476,15 +514,17 @@ impl Scan {
                     let words = Words::parse(args);
                     let is_height = words.has(b'Z') || !words.has_any(b"XYE");
                     // An offset at that time is part of what the number means from now on.
-                    self.interpreter.lower_origin(if is_height { self.raised } else { 0.0 });
+                    self.interpreter.lower_origin(if is_height { self.highest.iter().sum() } else { 0.0 });
                 }
                 "SAVE_GCODE_STATE" => self.saved_offset = self.saved_offset.min(self.offsets[0]),
                 "RESTORE_GCODE_STATE" => {
                     self.interpreter.lower_origin(0.0);
                     // Brings back the offset of that time. Which one that was does not matter.
                     self.offsets[0] = self.offsets[0].min(self.saved_offset);
+                    self.highest_offset = self.highest[0];
                 }
-                "G90" | "G91" => self.is_unsure = false,
+                "G90" | "G91" => self.is_unsure[0] = false,
+                "M82" | "M83" => self.is_unsure[1] = false,
                 "M622" | "M623" | "M624" | "M625" | "M486" => {
                     let is_clear = match &*name {
                         "M622" => self.open_within(Block::Condition),
@@ -512,7 +552,8 @@ impl Scan {
                 self.other(&name, args, &mut ops);
             }
             self.shift = self.offsets[0].min(0.0) + self.offsets[1].min(0.0);
-            self.raised = self.raised.max(self.offsets[0].max(0.0) + self.offsets[1].max(0.0));
+            let most = [self.highest_offset, self.offsets[1]];
+            self.highest = [0, 1].map(|i| self.highest[i].max(most[i]));
             // Numbers mean more again, but the nozzle stays where it is.
             self.hidden += mm_to_units((self.shift - shift).max(0.0));
             if self.shift < shift {
@@ -529,13 +570,14 @@ impl Scan {
             self.tell(line, code, What::Cmd(op.cmd()), see)?;
             self.state.apply(*op);
         }
+        self.is_settled &= !is_move || self.interpreter.is_relative() || !code.contains(['Z', 'z']);
         if let Some(top) = self.top.filter(|_| is_move) {
             self.hidden = self.hidden.max(self.state.z - top);
         }
-        let low = self.state.z - self.hidden;
-        for skipped in self.skipped.iter_mut().filter(|skipped| skipped.by.is_object()) {
-            skipped.low = skipped.low.min(low);
-        }
+        // Taken out, as they look at the rest.
+        let mut skipped = std::mem::take(&mut self.skipped);
+        skipped.iter_mut().filter(|skipped| skipped.by.is_object()).for_each(|skipped| skipped.end(self));
+        self.skipped = skipped;
         self.ops = ops;
         ControlFlow::Continue(())
     }
@@ -556,6 +598,7 @@ impl Scan {
             is_layer: self.is_layer,
             is_relative: self.interpreter.is_relative(),
             is_from_home: self.is_from_home,
+            may_sink: self.is_settled && !self.interpreter.is_relative(),
             is_there: self.is_there == [true; 2],
             reading: usize::from(self.is_strict),
             shift: self.shift,
@@ -593,7 +636,9 @@ impl Scan {
             }
             "M104.1" => heat(Heater::Nozzle, words().get(b'S')),
             "SET_GCODE_OFFSET" => {
-                self.offsets[0] = number("Z").unwrap_or(self.offsets[0]) + number("Z_ADJUST").unwrap_or(0.0);
+                let (z, by) = (number("Z"), number("Z_ADJUST").unwrap_or(0.0));
+                self.offsets[0] = z.unwrap_or(self.offsets[0]) + by;
+                self.highest_offset = z.unwrap_or(self.highest_offset) + by;
             }
             // Bambu Lab's.
             "G29.1" => self.offsets[1] = words().get(b'Z').unwrap_or(self.offsets[1]),
