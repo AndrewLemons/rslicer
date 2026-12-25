@@ -250,6 +250,11 @@ impl Reader {
         let formerly = formerly.iter().map(|id| id.parse::<PresetId>());
         let formerly = self.id("formerly", formerly.collect::<Result<_, _>>())?;
 
+        let replaces = match self.text(root, "replaces")? {
+            Some(other) => Some(self.id("replaces", other.parse::<Reference>())?),
+            None => None,
+        };
+
         let mut preset = Preset {
             schema,
             id,
@@ -258,17 +263,24 @@ impl Reader {
             is_abstract: is_abstract.unwrap_or(false),
             description,
             formerly,
+            replaces,
             ..Preset::new(kind, PresetId::new("x").expect("a letter is an id"), "")
         };
         for (name, item) in root.iter() {
             let line = self.line(root.key(name), item);
             match name {
-                "schema" | "kind" | "id" | "name" | "extends" | "abstract" | "description" | "formerly" => {}
+                "schema" | "kind" | "id" | "name" | "extends" | "abstract" | "description" | "formerly"
+                | "replaces" => {}
                 "for" => {
-                    if let Some(table) = self.table(line, "for", item) {
-                        self.marks.push(("for", line));
-                        preset.offered_for = Some(self.conditions(table, false));
-                    }
+                    self.marks.push(("for", line));
+                    let all = tables(item).or_else(|| Some(vec![self.table(line, "for", item)?]));
+                    preset.offered_for = Some(match all {
+                        Some(all) => all.into_iter().map(|table| self.conditions(table, None).0).collect(),
+                        // What cannot be read must not offer the preset everywhere.
+                        None => {
+                            vec![Conditions { not_understood: vec!["for".into()], ..Conditions::default() }]
+                        }
+                    });
                 }
                 "settings" => {
                     if let Some(table) = self.table(line, "settings", item) {
@@ -419,6 +431,25 @@ impl Reader {
                     section.tags = Some(Vec::new());
                 }
                 "tags" => section.tags = reader.read("printer.tags", line, item, TEXTS, texts),
+                "tools" => {
+                    const TOOLS: &str = "a whole number from 1";
+                    let read = |item: &Item| u32::try_from(item.as_integer()?).ok().filter(|v| *v > 0);
+                    section.tools = reader.read("printer.tools", line, item, TOOLS, read);
+                }
+                "starter_filaments" => {
+                    section.starter_filaments =
+                        Some(reader.references("printer.starter_filaments", line, item));
+                }
+                "runs_gcode_of" => {
+                    section.runs_gcode_of = Some(reader.references("printer.runs_gcode_of", line, item));
+                }
+                "unsupported_plates" if item.as_array().is_some_and(|list| list.is_empty()) => {
+                    section.unsupported_plates = Some(Vec::new());
+                }
+                "unsupported_plates" => {
+                    section.unsupported_plates =
+                        reader.read("printer.unsupported_plates", line, item, TEXTS, texts);
+                }
                 "image" => section.image = reader.read("printer.image", line, item, TEXT, text),
                 "codes" => section.codes = reader.codes("printer.codes", line, item),
                 "bed" => {
@@ -447,7 +478,7 @@ impl Reader {
                             }
                             "filaments" => {
                                 default.filaments =
-                                    reader.references("printer.default.filaments", line, item);
+                                    Some(reader.references("printer.default.filaments", line, item));
                             }
                             _ => return false,
                         }
@@ -475,6 +506,11 @@ impl Reader {
                     installed.nozzle_flow =
                         reader.read("installed.nozzle_flow", line, item, TEXTS, read).unwrap_or_default();
                 }
+                "nozzle_material" => {
+                    let read = |item: &Item| one_or_more(item, string);
+                    installed.nozzle_material =
+                        reader.read("installed.nozzle_material", line, item, TEXTS, read).unwrap_or_default();
+                }
                 _ => return false,
             }
             true
@@ -486,7 +522,8 @@ impl Reader {
         // The position of a table's header is not available for tables that others are nested in.
         let first = table.iter().filter_map(|(name, _)| table.key(name)?.span()).map(|span| span.start).min();
         let line = first.map_or(start, |position| self.lines.at(position));
-        let mut when = When { conditions: self.conditions(table, true), settings: Vec::new(), line };
+        let (conditions, printer) = self.conditions(table, Some(kind));
+        let mut when = When { conditions, printer, settings: Vec::new(), line };
         if let Some(item) = table.get("settings")
             && let Some(table) = self.table(line, "when.settings", item)
         {
@@ -495,13 +532,29 @@ impl Reader {
         when
     }
 
-    fn conditions(&mut self, table: &dyn TableLike, has_settings: bool) -> Conditions {
+    /// Reads the facts of `[for]`, or of a `[[when]]` in a preset of the kind `when`, which can have more in it.
+    fn conditions(
+        &mut self,
+        table: &dyn TableLike,
+        when: Option<Kind>,
+    ) -> (Conditions, Option<Box<PrinterSection>>) {
         let mut conditions = Conditions::default();
+        let mut section = None;
         for (name, item) in table.iter() {
             let line = self.line(table.key(name), item);
             let texts = |item: &Item| one_or_more(item, string);
             match name {
-                "settings" if has_settings => {}
+                "settings" if when.is_some() => {}
+                "printer" if when == Some(Kind::Printer) && item.is_table_like() => {
+                    let mut fields = PrinterSection::default();
+                    // Marks are for the fields that hold always.
+                    let marks = self.marks.len();
+                    if let Some(table) = item.as_table_like() {
+                        self.printer(table, &mut fields);
+                    }
+                    self.marks.truncate(marks);
+                    section = Some(Box::new(fields));
+                }
                 "printer" => {
                     let read = |item: &Item| one_or_more(item, |value| value.as_str()?.parse().ok());
                     if let Some(list) = self.fact("printer", IDS, line, item, &mut conditions, read) {
@@ -518,6 +571,15 @@ impl Reader {
                     if let Some(list) = self.fact("nozzle_flow", TEXTS, line, item, &mut conditions, texts) {
                         conditions.nozzle_flow = list;
                     }
+                }
+                "nozzle_material" => {
+                    let list = self.fact("nozzle_material", TEXTS, line, item, &mut conditions, texts);
+                    conditions.nozzle_material = list.unwrap_or_default();
+                }
+                "process" => {
+                    let read = |item: &Item| one_or_more(item, |value| value.as_str()?.parse().ok());
+                    let list = self.fact("process", IDS, line, item, &mut conditions, read);
+                    conditions.process = list.unwrap_or_default();
                 }
                 "extruder" => {
                     if let Some(list) = self.fact("extruder", TEXTS, line, item, &mut conditions, texts) {
@@ -549,7 +611,7 @@ impl Reader {
                 }
             }
         }
-        conditions
+        (conditions, section)
     }
 
     fn fact<T>(
@@ -584,6 +646,7 @@ impl Reader {
                     group.push('.');
                     self.settings(table, group, kind, stated);
                 }
+                (Found::Derived, _) => self.problem(line, ProblemKind::Derived(group.clone())),
                 (Found::Elsewhere(belongs), _) => {
                     self.problem(line, ProblemKind::WrongKind { name: group.clone(), kind, belongs });
                 }

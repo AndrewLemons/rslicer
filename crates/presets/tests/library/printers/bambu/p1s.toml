@@ -1,0 +1,23 @@
+schema = 1
+kind = "printer"
+id = "bambu/p1s"
+name = "Bambu Lab P1S"
+extends = "bambu/base"
+description = "Enclosed CoreXY printer with an auxiliary fan and an air filter."
+
+[printer]
+tags = ["enclosed", "ams"]
+default = { process = "bambu/standard-0.20", filaments = ["bambu/pla-basic"] }
+codes = { bambu = "C12" }
+
+[settings.bed]
+# The purge wiper sits in this corner.
+excluded_area = [[0, 0], [18, 0], [18, 28], [0, 28]]
+
+[settings.capabilities]
+air_filtration = true
+
+[[when]]
+nozzle = 0.2
+[when.printer]
+default = { process = "bambu/standard-0.10" }

@@ -16,3 +16,8 @@ excluded_area = [[0, 0], [18, 0], [18, 28], [0, 28]]
 
 [settings.capabilities]
 air_filtration = true
+
+[[when]]
+nozzle = 0.2
+[when.printer]
+default = { process = "bambu/standard-0.10" }

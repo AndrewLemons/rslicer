@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::facts::Conditions;
 use crate::names::{Kind, PresetId, Reference, folder};
-use crate::preset::{Preset, Section};
+use crate::preset::{Preset, PrinterSection, Section};
 
 /// A preset in the index of a library.
 ///
@@ -17,9 +17,12 @@ pub struct Entry {
     pub extends: Option<Reference>,
     pub is_abstract: bool,
     pub formerly: Box<[PresetId]>,
-    /// `[for]`
-    pub offered_for: Option<Box<Conditions>>,
+    /// `[for]`; `None` if it is offered where the parent is.
+    pub offered_for: Option<Box<[Conditions]>>,
+    pub replaces: Option<Reference>,
     pub section: Section,
+    /// Each `[when.printer]`, with what it asks for.
+    pub when: Box<[(Conditions, PrinterSection)]>,
     pub shown: Shown,
     /// Where the file is in the library, if that does not follow from the id.
     pub(crate) path: Option<Box<str>>,
@@ -45,8 +48,14 @@ impl Entry {
             extends: preset.extends.clone(),
             is_abstract: preset.is_abstract,
             formerly: preset.formerly.as_slice().into(),
-            offered_for: preset.offered_for.clone().map(Box::new),
+            offered_for: preset.offered_for.clone().map(Into::into),
+            replaces: preset.replaces.clone(),
             section: preset.section.clone(),
+            when: (preset.when.iter())
+                .filter_map(|when| {
+                    Some((when.conditions.clone(), PrinterSection::clone(when.printer.as_ref()?)))
+                })
+                .collect(),
             shown: Shown::new(preset),
             path: (path != usual_path(preset.kind(), &preset.id)).then(|| path.into()),
         }

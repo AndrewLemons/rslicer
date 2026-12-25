@@ -1,0 +1,30 @@
+schema = 1
+kind = "process"
+id = "bambu/standard-0.20"
+name = "Standard 0.20 mm"
+extends = "bambu/base"
+description = "The usual balance of speed and quality."
+
+[for]
+printer = "bambu/base"
+nozzle = 0.4
+
+[settings.layer]
+first_layer_height = 0.2
+height = 0.2
+
+[settings.speed]
+first_layer = 50
+inner_wall = 300
+outer_wall = 200
+sparse_infill = 270
+
+[settings.top_shell]
+layers = 5
+
+[[when]]
+nozzle_flow = "high"
+[when.settings.speed]
+inner_wall = 400
+outer_wall = 350
+sparse_infill = 370

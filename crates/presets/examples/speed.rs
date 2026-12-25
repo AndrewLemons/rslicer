@@ -91,7 +91,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "list what fits a printer: {:.2?}",
         best(50, || libraries.offered(Kind::Filament, &facts).count()).0
     );
-    println!("search: {:.2?}", best(50, || libraries.search(Kind::Filament, "brand-3 petg").count()).0);
+    println!(
+        "search: {:.2?}",
+        best(50, || libraries.search(Kind::Filament, "brand-3 petg", Some(&facts)).count()).0
+    );
     Ok(())
 }
 

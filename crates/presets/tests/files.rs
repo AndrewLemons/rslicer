@@ -241,7 +241,7 @@ fn tables_are_changed_added_and_removed() {
     assert_eq!(
         edited(|file| {
             let mut offered = file.preset().offered_for.clone().unwrap();
-            offered.nozzle = nozzle.nozzle.clone();
+            offered[0].nozzle = nozzle.nozzle.clone();
             file.set_offered_for(Some(&offered)).unwrap();
         }),
         ["+nozzle = [0.4, 0.6]"]
@@ -419,7 +419,7 @@ x = 1
     let file = PresetFile::parse(text, "a.toml").unwrap();
     let preset = file.preset();
     assert_eq!(preset.settings.len(), 1);
-    assert_eq!(preset.offered_for.as_ref().unwrap().not_understood, ["nozzle"]);
+    assert_eq!(preset.offered_for.as_ref().unwrap()[0].not_understood, ["nozzle"]);
     assert_eq!(preset.when[0].conditions.not_understood, ["tool"]);
     let lines: Vec<_> = preset.problems.iter().map(ToString::to_string).collect();
     let expected = [
@@ -459,6 +459,7 @@ fn new_files_have_one_layout() {
     ];
     preset.when = vec![When {
         conditions: Conditions { nozzle: vec![0.6], ..Conditions::default() },
+        printer: Some(Box::new(PrinterSection { tools: Some(2), ..PrinterSection::default() })),
         settings: vec![stated(keys::RETRACTION_SPEED.id, Value::Floats([Some(35.0)].into()))],
         line: 0,
     }];
@@ -488,6 +489,8 @@ length = 1
 
 [[when]]
 nozzle = 0.6
+[when.printer]
+tools = 2
 [when.settings.retraction]
 speed = 35
 "#;
@@ -501,7 +504,9 @@ speed = 35
 fn every_setting_survives_writing_and_reading() {
     for kind in Kind::ALL {
         let mut preset = Preset::new(kind, "a".parse().unwrap(), "A");
-        for id in kind.settings() {
+        for id in
+            kind.settings().filter(|id| !id.name().starts_with("nozzle.") || id.name() == "nozzle.volume")
+        {
             let value = id.default_value().clone();
             if encode(id, &value).is_ok() {
                 preset.settings.push(rslicer_presets::Stated { id, value, line: 0 });
@@ -664,4 +669,116 @@ fn upgrading_a_current_file_changes_nothing() {
     let mut file = file();
     assert_eq!(file.upgrade().unwrap(), []);
     assert_eq!(file.text(), FILE);
+}
+
+#[test]
+fn offers_can_be_several_tables() {
+    let of = |nozzle: f64| Conditions { nozzle: vec![nozzle], ..Conditions::default() };
+    assert_eq!(
+        edited(|file| {
+            let mut offers = file.preset().offered_for.clone().unwrap();
+            offers.push(of(0.4));
+            file.set_offered_for(Some(&offers)).unwrap();
+        }),
+        [
+            "-[for]",
+            "-printer = \"acme/one\"",
+            "+[[for]]",
+            "+printer = \"acme/one\"",
+            "+",
+            "+[[for]]",
+            "+nozzle = 0.4",
+        ]
+    );
+    let mut file = file();
+    file.set_offered_for(Some(&[of(0.4), of(0.6), of(0.8)])).unwrap();
+    assert_eq!(file.preset().offered_for.as_ref().unwrap().len(), 3);
+    file.set_offered_for(Some(&[of(0.4), of(0.25)])).unwrap();
+    assert_eq!(file.preset().offered_for.as_deref(), Some(&[of(0.4), of(0.25)][..]));
+    assert_eq!(file.text().matches("[[for]]").count(), 2);
+    // Everywhere is not the same as where the parent is.
+    file.set_offered_for(Some(&[])).unwrap();
+    assert_eq!(file.preset().offered_for.as_deref(), Some(&[Conditions::default()][..]));
+    file.set_offered_for(None).unwrap();
+    assert_eq!(file.preset().offered_for, None);
+
+    let inline =
+        "schema = 1\nkind = \"filament\"\nid = \"a\"\nname = \"A\"\nfor = { nozzle = 0.4, x = 1 } # why\n";
+    let mut file = PresetFile::parse(inline, "a.toml").unwrap();
+    let mut first = file.preset().offered_for.clone().unwrap().remove(0);
+    first.nozzle = vec![0.6];
+    file.set_offered_for(Some(&[first.clone()])).unwrap();
+    assert_eq!(file.text(), inline.replace("0.4", "0.6"));
+    file.set_offered_for(Some(&[first, of(1.0)])).unwrap();
+    assert!(file.text().contains("# why") && file.text().contains("x = 1"), "{}", file.text());
+    assert_eq!(file.preset().offered_for.as_ref().unwrap().len(), 2);
+}
+
+#[test]
+fn what_cannot_be_read_offers_nothing() {
+    for bad in ["for = 1", "for = [1]"] {
+        let text = format!("schema = 1\nkind = \"filament\"\nid = \"a\"\nname = \"A\"\n{bad}\n");
+        let file = PresetFile::parse(text, "a.toml").unwrap();
+        assert_eq!(file.preset().problems.len(), 1);
+        assert_eq!(file.preset().offered_for.as_ref().unwrap()[0].not_understood, ["for"]);
+    }
+}
+
+#[test]
+fn printers_differ_by_nozzle() {
+    let text = r#"schema = 1
+kind = "printer"
+id = "one"
+name = "One"
+replaces = "old"
+
+[printer]
+tools = 2
+runs_gcode_of = "zero"
+unsupported_plates = []
+
+[installed]
+nozzle = [0.4, 0.6]
+nozzle_material = "brass"
+
+[settings.nozzle]
+diameter = 0.4
+volume = 107
+
+[[when]]
+nozzle = 0.2
+nozzle_material = ["brass", "hardened_steel"]
+[when.printer]
+default = { process = "fine" }
+glow = 1
+[when.settings.layer]
+max_height = 0.14
+"#;
+    let mut file = PresetFile::parse(text, "a.toml").unwrap();
+    let preset = file.preset();
+    let problems: Vec<_> = preset.problems.iter().map(ToString::to_string).collect();
+    assert_eq!(
+        problems,
+        [
+            "line 17: `nozzle.diameter` comes from what is installed in the printer; what is written here is not used",
+            "line 25: this version does not know the field `printer.glow`",
+        ]
+    );
+    assert_eq!(preset.settings.len(), 1);
+    let Section::Printer(section) = &preset.section else { panic!() };
+    assert_eq!((section.tools, section.installed.nozzle.as_slice()), (Some(2), &[0.4, 0.6][..]));
+    assert_eq!(section.unsupported_plates.as_deref(), Some(&[][..]));
+    let mut fields = *preset.when[0].printer.clone().unwrap();
+    fields.default.process = Some("coarse".parse().unwrap());
+    fields.tools = Some(1);
+    file.set_when_printer(0, Some(&fields)).unwrap();
+    assert_eq!(changes(text, file.text()).len(), 5, "{}", file.text());
+    assert!(file.text().contains("glow = 1\ntools = 1\n[when.settings.layer]"));
+    file.set_when_printer(0, None).unwrap();
+    assert!(file.preset().when[0].printer.is_none());
+    file.set_when_printer(0, Some(&fields)).unwrap();
+    assert!(file.text().contains("\n[when.printer]\n"));
+    assert_eq!(*file.preset().when[0].printer.as_deref().unwrap(), fields);
+    file.set_replaces(None).unwrap();
+    assert!(!file.text().contains("replaces"));
 }

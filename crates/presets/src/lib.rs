@@ -39,6 +39,7 @@ pub mod pack;
 mod parse;
 mod preset;
 mod resolve;
+mod setup;
 mod write;
 
 pub use facts::{Conditions, Facts};
@@ -54,3 +55,4 @@ pub use preset::{
     Stated, When,
 };
 pub use resolve::{Chain, Origin, Traced};
+pub use setup::{Choice, PrinterInUse, Setup};

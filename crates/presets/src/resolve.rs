@@ -1,12 +1,14 @@
 //! From presets that extend each other to one value for each setting.
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
-use rslicer_config::{DynamicConfig, OptionId, Value};
+use rslicer_config::enums::{NozzleType, NozzleVolumeType};
+use rslicer_config::{ConfigEnum, DynamicConfig, EnumValue, OptionId, Value};
 
 use crate::facts::Facts;
 use crate::libraries::{ChainError, Found};
-use crate::names::PresetKey;
+use crate::names::{Kind, PresetKey};
 use crate::preset::{Preset, Problem, Scope, Stated};
 
 /// A preset and all it extends, loaded.
@@ -31,9 +33,10 @@ struct Link {
 pub struct Origin<'a> {
     pub preset: &'a PresetKey,
     pub file: &'a str,
-    pub scope: Scope,
+    /// `None` if it is filled in from what is installed in the printer; then there is no line either.
+    pub scope: Option<Scope>,
     pub line: u32,
-    pub value: &'a Value,
+    pub value: Cow<'a, Value>,
 }
 
 /// How a setting got its value.
@@ -98,30 +101,46 @@ impl Chain {
         })
     }
 
-    fn values(&self, matches: &[bool]) -> DynamicConfig {
+    /// Settings of a printer that say what is installed. Files do not state them.
+    fn installed(&self, facts: &Facts) -> Vec<(OptionId, Value)> {
+        fn word<E: ConfigEnum>(id: OptionId, word: &Option<String>) -> Option<(OptionId, Value)> {
+            let value = EnumValue::from_canonical(E::INFO, word.as_deref()?)?;
+            Some((id, Value::Enums([Some(value)].into())))
+        }
+        if self.links.last().is_none_or(|link| link.preset.kind() != Kind::Printer) {
+            return Vec::new();
+        }
+        let [diameter, flow, material] = crate::options::DERIVED;
+        let nozzle = facts.nozzle.map(|nozzle| (diameter, Value::Floats([Some(nozzle)].into())));
+        let flow = word::<NozzleVolumeType>(flow, &facts.nozzle_flow);
+        nozzle.into_iter().chain(flow).chain(word::<NozzleType>(material, &facts.nozzle_material)).collect()
+    }
+
+    fn values(&self, matches: &[bool], installed: &[(OptionId, Value)]) -> DynamicConfig {
         let mut stated: Vec<_> = self.applied(matches).map(|(.., stated)| stated).collect();
         // The sort keeps the order of statements of the same setting.
         stated.sort_by_key(|stated| stated.id);
         let last = stated.chunk_by(|a, b| a.id == b.id).filter_map(|same| same.last());
-        last.map(|stated| (stated.id, stated.value.clone())).collect()
+        last.map(|stated| (stated.id, stated.value.clone())).chain(installed.iter().cloned()).collect()
     }
 
-    /// The settings that the presets state for a printer. What none of them states is not in it.
+    /// The settings that the presets state for a printer, and for a printer itself also what its nozzle is. What none of
+    /// them states is not in it.
     pub fn resolve(&self, facts: &Facts) -> DynamicConfig {
-        self.values(&self.matches(facts))
+        self.values(&self.matches(facts), &self.installed(facts))
     }
 
     /// Resolves for several sets of facts, such as the nozzles or tools of a printer. Those that make no difference
     /// share their result.
     pub fn resolve_each<'f>(&self, facts: impl IntoIterator<Item = &'f Facts>) -> Vec<Arc<DynamicConfig>> {
-        let mut known: Vec<(Vec<bool>, Arc<DynamicConfig>)> = Vec::new();
+        let mut known: Vec<((Vec<bool>, Vec<(OptionId, Value)>), Arc<DynamicConfig>)> = Vec::new();
         let resolve = |facts| {
-            let matches = self.matches(facts);
-            if let Some((_, values)) = known.iter().find(|(other, _)| *other == matches) {
+            let key = (self.matches(facts), self.installed(facts));
+            if let Some((_, values)) = known.iter().find(|(other, _)| *other == key) {
                 return values.clone();
             }
-            let values = Arc::new(self.values(&matches));
-            known.push((matches, values.clone()));
+            let values = Arc::new(self.values(&key.0, &key.1));
+            known.push((key, values.clone()));
             values
         };
         facts.into_iter().map(resolve).collect()
@@ -132,7 +151,7 @@ impl Chain {
         let matches = self.matches(facts);
         let mut applied: Vec<_> = self.applied(&matches).collect();
         applied.sort_by_key(|(.., stated)| stated.id);
-        applied
+        let mut traced: Vec<_> = applied
             .chunk_by(|(.., a), (.., b)| a.id == b.id)
             .map(|same| Traced {
                 id: same[0].2.id,
@@ -141,12 +160,27 @@ impl Chain {
                     .map(|&(link, scope, stated)| Origin {
                         preset: &link.key,
                         file: &link.file,
-                        scope,
+                        scope: Some(scope),
                         line: stated.line,
-                        value: &stated.value,
+                        value: Cow::Borrowed(&stated.value),
                     })
                     .collect(),
             })
-            .collect()
+            .collect();
+        for (id, value) in self.installed(facts) {
+            let Some(link) = self.links.last() else { break };
+            let origin = Origin {
+                preset: &link.key,
+                file: &link.file,
+                scope: None,
+                line: 0,
+                value: Cow::Owned(value),
+            };
+            match traced.binary_search_by_key(&id, |one| one.id) {
+                Ok(index) => traced[index].origins.push(origin),
+                Err(index) => traced.insert(index, Traced { id, origins: vec![origin] }),
+            }
+        }
+        traced
     }
 }

@@ -1,7 +1,7 @@
 //! What this crate asks the option table.
 
-use rslicer_config::enums::{ExtruderType, NozzleVolumeType};
-use rslicer_config::{ConfigEnum, EnumValue, OptionId};
+use rslicer_config::enums::{BedType, ExtruderType, NozzleType, NozzleVolumeType};
+use rslicer_config::{ConfigEnum, EnumValue, OptionId, keys};
 
 use crate::names::Kind;
 
@@ -9,15 +9,27 @@ use crate::names::Kind;
 pub(crate) const EXTRUDERS: &[&str] = ExtruderType::INFO.canonical;
 pub(crate) const NOZZLE_FLOWS: &[&str] = NozzleVolumeType::INFO.canonical;
 
+pub(crate) const NOZZLE_MATERIALS: &[&str] = NozzleType::INFO.canonical;
+pub(crate) const PLATES: &[&str] = BedType::INFO.canonical;
+
+/// Settings of a printer that say what is installed.
+pub(crate) const DERIVED: [OptionId; 3] =
+    [keys::NOZZLE_DIAMETER.id, keys::NOZZLE_VOLUME_TYPE.id, keys::NOZZLE_TYPE.id];
+
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) enum Found {
     Option(OptionId),
+    /// It is filled in from what is installed in the printer.
+    Derived,
     /// Presets of other kinds have it, or none.
     Elsewhere(Vec<Kind>),
     Nothing,
 }
 
 pub(crate) fn find(kind: Kind, name: &str) -> Found {
+    if kind == Kind::Printer && OptionId::from_name(name).is_some_and(|id| DERIVED.contains(&id)) {
+        return Found::Derived;
+    }
     if let Some(id) = OptionId::from_name_in(kind, name) {
         return Found::Option(id);
     }

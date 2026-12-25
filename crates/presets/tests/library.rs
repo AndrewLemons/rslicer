@@ -83,7 +83,7 @@ fn libraries_extend_each_other() {
     let silk = libraries.find(Kind::Filament, &key("b:silk")).unwrap();
     let shown = libraries.summary(silk).unwrap().shown;
     assert_eq!((shown.brand.as_deref(), shown.material.as_deref()), (Some("Bee"), Some("PLA")));
-    assert!(silk.is_offered(&first));
+    assert!(libraries.is_offered(silk, &first));
     let ratio = |facts| {
         let chain = libraries.chain(Kind::Filament, &key("b:silk")).unwrap();
         chain.resolve(facts).text(keys::FILAMENT_FLOW_RATIO).unwrap()
@@ -100,9 +100,9 @@ fn lists_and_searches() {
     };
     assert_eq!(ids(libraries.all(Kind::Filament).collect()), ["a:pla", "b:silk"]);
     // Bases are not for people, but what they say is found.
-    assert_eq!(ids(libraries.search(Kind::Filament, "pla BEE").collect()), ["b:silk"]);
-    assert!(libraries.search(Kind::Filament, "petg").next().is_none());
-    assert_eq!(libraries.search(Kind::Process, "").count(), 1);
+    assert_eq!(ids(libraries.search(Kind::Filament, "pla BEE", None).collect()), ["b:silk"]);
+    assert!(libraries.search(Kind::Filament, "petg", None).next().is_none());
+    assert_eq!(libraries.search(Kind::Process, "", None).count(), 1);
     let fine = libraries.find(Kind::Process, &key("fine")).unwrap();
     assert_eq!(fine.entry().shown.layer_height, Some(0.12));
 }
@@ -181,7 +181,7 @@ fn a_file_that_became_another_is_noticed() {
 }
 
 fn official() -> &'static Path {
-    Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/../../library"))
+    Path::new(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/library"))
 }
 
 #[test]
@@ -252,4 +252,73 @@ fn damaged_packs_are_refused() {
             }
         }
     }
+}
+
+#[test]
+fn offers_are_inherited_and_have_stand_ins() {
+    let folder = library(
+        "a",
+        &[
+            ("printers/one.toml", &preset("printer", "one", "")),
+            ("printers/two.toml", &preset("printer", "two", "")),
+            ("processes/fine.toml", &preset("process", "fine", "formerly = \"thin\"\n")),
+            ("filaments/all.toml", &preset("filament", "all", "")),
+            (
+                "filaments/base.toml",
+                &preset("filament", "base", "abstract = true\n[for]\nprinter = \"one\"\n"),
+            ),
+            (
+                "filaments/child.toml",
+                &preset("filament", "child", "extends = \"base\"\nreplaces = \"all\"\n"),
+            ),
+            ("filaments/free.toml", &preset("filament", "free", "extends = \"base\"\n[for]\n")),
+            (
+                "filaments/several.toml",
+                &preset(
+                    "filament",
+                    "several",
+                    "[[for]]\nprinter = \"two\"\n[[for]]\nprinter = \"one\"\nprocess = \"thin\"\n",
+                ),
+            ),
+        ],
+    );
+    let mut libraries = Libraries::new();
+    libraries.insert(open(&folder));
+    let ids = |found: Vec<rslicer_presets::Found>| -> Vec<String> {
+        found.iter().map(|found| found.entry().id.to_string()).collect()
+    };
+    let one = libraries.facts(&key("one"), None).unwrap();
+    let two = libraries.facts(&key("two"), None).unwrap();
+    assert_eq!(ids(libraries.offered(Kind::Filament, &one).collect()), ["child", "free"]);
+    assert_eq!(ids(libraries.offered(Kind::Filament, &two).collect()), ["all", "free", "several"]);
+    let thin = libraries.with_process(one.clone(), &key("fine")).unwrap();
+    assert_eq!(ids(libraries.offered(Kind::Filament, &thin).collect()), ["child", "free", "several"]);
+    assert_eq!(ids(libraries.search(Kind::Filament, "all", Some(&two)).collect()), ["all"]);
+    assert!(libraries.search(Kind::Filament, "all", Some(&one)).next().is_none());
+    // It can still be chosen by who asks for it.
+    let all = libraries.find(Kind::Filament, &key("all")).unwrap();
+    assert!(libraries.is_offered(all, &one));
+    let child = libraries.find(Kind::Filament, &key("child")).unwrap();
+    assert_eq!(libraries.summary(child).unwrap().replaces, Some(key("all")));
+}
+
+#[test]
+fn defaults_from_another_library_keep_their_meaning() {
+    let a = library(
+        "a",
+        &[(
+            "printers/one.toml",
+            &preset("printer", "one", "[printer]\ndefault = { process = \"fine\", filaments = [\"pla\"] }\n"),
+        )],
+    );
+    let own = "extends = \"a:one\"\n[printer]\nstarter_filaments = [\"silk\"]\n";
+    let b = library("b", &[("printers/mine.toml", &preset("printer", "mine", own))]);
+    let mut libraries = Libraries::new();
+    libraries.insert(open(&a));
+    libraries.insert(open(&b));
+    let mine = libraries.find(Kind::Printer, &key("b:mine")).unwrap();
+    let section = libraries.printer(mine, &libraries.facts(&key("b:mine"), None).unwrap()).unwrap();
+    assert_eq!(section.default.process.unwrap().to_string(), "a:fine");
+    assert_eq!(section.default.filaments.unwrap()[0].to_string(), "a:pla");
+    assert_eq!(section.starter_filaments.unwrap()[0].to_string(), "b:silk");
 }

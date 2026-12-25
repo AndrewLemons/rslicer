@@ -7,7 +7,7 @@ use std::path::Path;
 use rayon::prelude::*;
 use rslicer_config::{OptionId, Value};
 
-use crate::facts::{Conditions, contains_diameter};
+use crate::facts::{Conditions, Facts, contains_diameter, is_named};
 use crate::file::PresetFile;
 use crate::index::usual_path;
 use crate::libraries::{ChainError, Found, Libraries};
@@ -15,7 +15,7 @@ use crate::library::{FileProblem, Library, LibraryError, files_below, is_asset_p
 use crate::manifest::MANIFEST;
 use crate::names::{Kind, LibraryId, PresetId, PresetKey, Reference, folder as kind_folder};
 use crate::options;
-use crate::preset::{ProblemKind, Section, Stated};
+use crate::preset::{PrinterSection, ProblemKind, Section, Stated};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Severity {
@@ -102,12 +102,16 @@ pub enum FindingKind {
     UnknownWord { fact: &'static str, word: String, known: Vec<&'static str> },
     #[error("only printer presets can ask for a `mode`")]
     ModeOutsidePrinter,
+    #[error("only the [for] of a filament can ask for a `process`")]
+    ProcessElsewhere,
     #[error("[for] says for which printers a preset is; it means nothing in the preset of a printer")]
     ForInPrinter,
     #[error("the default nozzle of {0} mm is not among `nozzles`")]
     DefaultNozzle(f64),
-    #[error("`{field}`: `{to}` is not offered for this printer with its default nozzle")]
-    DefaultNotOffered { field: &'static str, to: PresetKey },
+    #[error("`{field}`: `{to}` is not offered for this printer with a nozzle of {} mm", .nozzles.iter().map(ToString::to_string).collect::<Vec<_>>().join(", "))]
+    DefaultNotOffered { field: &'static str, to: PresetKey, nozzles: Vec<f64> },
+    #[error("a preset cannot replace itself, not even by way of others")]
+    ReplacesItself,
     #[error("`{field}`: `{path}` must be a path below `assets/`")]
     BadAssetPath { field: &'static str, path: String },
     #[error("`{field}`: the library has no file `{path}`")]
@@ -118,6 +122,7 @@ impl FindingKind {
     pub fn severity(&self) -> Severity {
         match self {
             Self::Problem(problem) if problem.is_unknown() => Severity::Warning,
+            Self::Problem(ProblemKind::Derived(_)) => Severity::Hint,
             Self::Unreadable(_)
             | Self::Problem(_)
             | Self::DuplicateId { .. }
@@ -129,6 +134,7 @@ impl FindingKind {
             | Self::WrongKind { .. }
             | Self::Undeclared { .. }
             | Self::Cycle(_)
+            | Self::ReplacesItself
             | Self::BadAssetPath { .. }
             | Self::MissingAsset { .. } => Severity::Error,
             Self::NewerSchema { .. }
@@ -137,6 +143,7 @@ impl FindingKind {
             | Self::NoPrinter
             | Self::UnknownWord { .. }
             | Self::ModeOutsidePrinter
+            | Self::ProcessElsewhere
             | Self::ForInPrinter
             | Self::DefaultNozzle(_)
             | Self::DefaultNotOffered { .. } => Severity::Warning,
@@ -302,23 +309,18 @@ impl Printers {
     }
 
     /// Whether a printer fulfils all of these.
-    fn have(&self, conditions: &[&Conditions], home: &LibraryId) -> bool {
+    fn have(&self, conditions: &[(&Conditions, &LibraryId)]) -> bool {
         self.0.iter().any(|printer| {
-            let is_named = |c: &&Conditions| {
-                c.printer.is_empty()
-                    || c.printer.iter().any(|one| printer.names.iter().any(|key| one.means(home, key)))
-            };
-            let takes_nozzle = |nozzle: &f64| {
-                conditions.iter().all(|c| c.nozzle.is_empty() || contains_diameter(&c.nozzle, *nozzle))
-            };
-            let takes_flow = |flow: &String| {
-                conditions.iter().all(|c| c.nozzle_flow.is_empty() || c.nozzle_flow.contains(flow))
-            };
+            let all = || conditions.iter().map(|(conditions, _)| *conditions);
+            let takes_nozzle =
+                |nozzle: &f64| all().all(|c| c.nozzle.is_empty() || contains_diameter(&c.nozzle, *nozzle));
+            let takes_flow =
+                |flow: &String| all().all(|c| c.nozzle_flow.is_empty() || c.nozzle_flow.contains(flow));
             // Printers that do not say what fits them may take anything.
-            conditions.iter().all(is_named)
+            conditions.iter().all(|(c, home)| is_named(&c.printer, &printer.names, home))
                 && (printer.nozzles.is_empty() || printer.nozzles.iter().any(takes_nozzle))
                 && (printer.flows.is_empty() || printer.flows.iter().any(takes_flow))
-                && conditions.iter().all(|c| c.tags.iter().all(|tag| printer.tags.contains(tag)))
+                && all().all(|c| c.tags.iter().all(|tag| printer.tags.contains(tag)))
         })
     }
 }
@@ -334,6 +336,7 @@ fn contradiction(a: &Conditions, b: &Conditions) -> Option<&'static str> {
     [
         ("nozzle", nozzles),
         ("nozzle_flow", differ(&a.nozzle_flow, &b.nozzle_flow)),
+        ("nozzle_material", differ(&a.nozzle_material, &b.nozzle_material)),
         ("extruder", differ(&a.extruder, &b.extruder)),
         ("tool", differ(&a.tool, &b.tool)),
         ("mode", differ(&a.mode, &b.mode)),
@@ -377,9 +380,29 @@ impl Check<'_> {
             self.at("name", FindingKind::EmptyName);
         }
         self.parent();
+        self.stand_in();
         self.conditions();
         if let Section::Printer(_) = &preset.section {
             self.printer();
+        }
+    }
+
+    fn stand_in(&mut self) {
+        let preset = self.file.preset();
+        let Some(replaces) = &preset.replaces else { return };
+        let kind = preset.kind();
+        self.reference("replaces", mark(self.file, "replaces"), kind, replaces);
+        let own = PresetKey { library: self.home.clone(), id: preset.id.clone() };
+        let mut next = Some(replaces.within(self.home));
+        // One that is in a circle without this preset is reported for those in it.
+        for _ in 0..self.libraries.all(kind).count() + 1 {
+            let Some(key) = next else { return };
+            let found = self.libraries.find(kind, &key);
+            if found.map_or(key, Found::key) == own {
+                self.at("replaces", FindingKind::ReplacesItself);
+                return;
+            }
+            next = found.and_then(|found| Some(found.entry().replaces.as_ref()?.within(found.library.id())));
         }
     }
 
@@ -459,37 +482,60 @@ impl Check<'_> {
         let preset = self.file.preset();
         let is_printer = preset.kind() == Kind::Printer;
         let line = mark(self.file, "for");
-        let anything = Conditions::default();
-        let offered_for = match &preset.offered_for {
-            Some(_) if is_printer => {
+        let mut offers = Vec::new();
+        if let Some(own) = &preset.offered_for {
+            if is_printer {
                 self.add(line, FindingKind::ForInPrinter);
-                &anything
-            }
-            Some(conditions) => {
-                if self.facts("for.printer", line, conditions)
-                    && !self.printers.have(&[conditions], self.home)
-                {
-                    self.add(line, FindingKind::NoPrinter);
+            } else {
+                for conditions in own {
+                    if self.facts("for.printer", line, conditions)
+                        && !self.printers.have(&[(conditions, self.home)])
+                    {
+                        self.add(line, FindingKind::NoPrinter);
+                    }
+                    if !conditions.process.is_empty() && preset.kind() != Kind::Filament {
+                        self.add(line, FindingKind::ProcessElsewhere);
+                    }
+                    for process in &conditions.process {
+                        self.reference("for.process", line, Kind::Process, process);
+                    }
+                    offers.push((conditions, self.home));
                 }
-                conditions
             }
-            None => &anything,
-        };
+        } else if let Some(parent) = &preset.extends
+            && !is_printer
+            && let Some(parent) = self.libraries.find(preset.kind(), &parent.within(self.home))
+            && let Ok((inherited, home)) = self.libraries.offers(parent)
+        {
+            offers.extend(inherited.iter().map(|conditions| (conditions, home)));
+        }
+        let anywhere = Conditions::default();
+        if offers.is_empty() {
+            offers.push((&anywhere, self.home));
+        }
         // The tables of a printer are for itself and what extends it.
         let own = Conditions { printer: vec![preset.id.clone().into()], ..Conditions::default() };
-        let own = if is_printer { &own } else { &anything };
+        let own = if is_printer { &own } else { &anywhere };
         let own_key = own.printer.first().map(|own| own.within(self.home));
         let is_listed = own_key.is_none_or(|key| self.libraries.find(Kind::Printer, &key).is_some());
         for when in &preset.when {
-            if when.settings.is_empty() {
+            if when.settings.is_empty() && when.printer.is_none() {
                 self.add(when.line, FindingKind::EmptyWhen);
             }
             let can_tell = self.facts("when.printer", when.line, &when.conditions);
-            if let Some(fact) = contradiction(offered_for, &when.conditions) {
+            if !when.conditions.process.is_empty() {
+                self.add(when.line, FindingKind::ProcessElsewhere);
+            }
+            // One place where the preset is offered is enough for the table to be of use.
+            let against: Vec<_> =
+                offers.iter().map(|(offer, _)| contradiction(offer, &when.conditions)).collect();
+            if let Some(Some(fact)) = against.first().filter(|_| against.iter().all(Option::is_some)) {
                 self.add(when.line, FindingKind::Contradiction { fact });
             } else if can_tell
                 && is_listed
-                && !self.printers.have(&[offered_for, own, &when.conditions], self.home)
+                && !offers.iter().any(|offer| {
+                    self.printers.have(&[*offer, (own, self.home), (&when.conditions, self.home)])
+                })
             {
                 self.add(when.line, FindingKind::NoPrinter);
             }
@@ -504,6 +550,7 @@ impl Check<'_> {
         }
         let words = [
             ("nozzle_flow", &conditions.nozzle_flow, options::NOZZLE_FLOWS),
+            ("nozzle_material", &conditions.nozzle_material, options::NOZZLE_MATERIALS),
             ("extruder", &conditions.extruder, options::EXTRUDERS),
             ("mode", &conditions.mode, &["normal", "quiet"]),
         ];
@@ -521,6 +568,63 @@ impl Check<'_> {
     fn printer(&mut self) {
         let preset = self.file.preset();
         let Section::Printer(section) = &preset.section else { return };
+        let own = PresetKey { library: self.home.clone(), id: preset.id.clone() };
+        let listed = self.libraries.find(Kind::Printer, &own);
+        let all = listed.and_then(|own| self.libraries.printer(own, &Facts::default()).ok());
+        let nozzles = all.map_or_else(|| section.nozzles.clone(), |all| all.nozzles);
+        if let Some(nozzle) = section.default_nozzle
+            && !nozzles.is_empty()
+            && !contains_diameter(&nozzles, nozzle)
+        {
+            self.at("printer.default_nozzle", FindingKind::DefaultNozzle(nozzle));
+        }
+
+        let mut defaults = self.section(section, None);
+        for when in &preset.when {
+            if let Some(section) = &when.printer {
+                defaults.extend(self.section(section, Some(when.line)));
+            }
+        }
+        // Whoever extends a base says what it is offered with.
+        let facts = self.libraries.facts(&own, None).ok().filter(|_| !preset.is_abstract);
+        let (Some(facts), Some(listed)) = (facts, listed) else { return };
+        let nozzles = if nozzles.is_empty() { facts.nozzle.into_iter().collect() } else { nozzles };
+        let mut not_offered: BTreeMap<(u32, &'static str, PresetKey), Vec<f64>> = BTreeMap::new();
+        for nozzle in nozzles {
+            let mut facts = facts.clone().with_nozzle(nozzle);
+            let Ok(section) = self.libraries.printer(listed, &facts) else { return };
+            let of_nozzle = |field: &str, reference: &PresetKey| {
+                let is_here = |one: &&Named| one.field == field && one.to == *reference;
+                defaults.iter().find(is_here).map(|one| (one.field, one.line))
+            };
+            let process = section.default.process.map(|one| one.within(self.home));
+            if let Some(process) = &process
+                && let Ok(more) = self.libraries.with_process(facts.clone(), process)
+            {
+                facts = more;
+            }
+            let process = process.iter().map(|one| ("printer.default.process", Kind::Process, one));
+            let filaments = section.default.filaments.into_iter().flatten().map(|one| one.within(self.home));
+            let filaments: Vec<_> = filaments.collect();
+            let filaments = filaments.iter().map(|one| ("printer.default.filaments", Kind::Filament, one));
+            for (field, kind, reference) in process.chain(filaments) {
+                // Those that are inherited are checked where they are.
+                let Some((field, line)) = of_nozzle(field, reference) else { continue };
+                let Some(found) = self.libraries.find(kind, reference) else { continue };
+                if !self.libraries.is_offered(found, &facts) {
+                    not_offered.entry((line, field, found.key())).or_default().push(nozzle);
+                }
+            }
+        }
+        for ((line, field, to), nozzles) in not_offered {
+            self.add(line, FindingKind::DefaultNotOffered { field, to, nozzles });
+        }
+    }
+
+    /// Checks the fields of `[printer]`, or of a `[when.printer]` in the table at `line`, and returns what it begins with.
+    fn section(&mut self, section: &PrinterSection, line: Option<u32>) -> Vec<Named> {
+        let file = self.file;
+        let line_of = |field: &str| line.unwrap_or_else(|| mark(file, field));
         let assets = [
             ("printer.image", &section.image),
             ("printer.bed.model", &section.bed.model),
@@ -530,40 +634,53 @@ impl Check<'_> {
             let Some(path) = path else { continue };
             let folder = self.libraries.get(self.home).and_then(|library| library.folder());
             if !is_asset_path(path) {
-                self.at(field, FindingKind::BadAssetPath { field, path: path.clone() });
+                self.add(line_of(field), FindingKind::BadAssetPath { field, path: path.clone() });
             } else if folder.is_some_and(|folder| !folder.join(path).is_file()) {
-                self.at(field, FindingKind::MissingAsset { field, path: path.clone() });
+                self.add(line_of(field), FindingKind::MissingAsset { field, path: path.clone() });
             }
         }
-
-        let own = PresetKey { library: self.home.clone(), id: preset.id.clone() };
-        let inherited =
-            self.libraries.find(Kind::Printer, &own).and_then(|own| self.libraries.summary(own).ok());
-        let nozzles = match &inherited {
-            Some(crate::Summary { section: Section::Printer(all), .. }) => &all.nozzles,
-            _ => &section.nozzles,
-        };
-        if let Some(nozzle) = section.default_nozzle
-            && !nozzles.is_empty()
-            && !contains_diameter(nozzles, nozzle)
-        {
-            self.at("printer.default_nozzle", FindingKind::DefaultNozzle(nozzle));
+        let words = [
+            ("printer.nozzle_flows", section.nozzle_flows.as_slice(), options::NOZZLE_FLOWS),
+            (
+                "printer.unsupported_plates",
+                section.unsupported_plates.as_deref().unwrap_or(&[]),
+                options::PLATES,
+            ),
+            ("installed.nozzle_flow", &section.installed.nozzle_flow, options::NOZZLE_FLOWS),
+            ("installed.nozzle_material", &section.installed.nozzle_material, options::NOZZLE_MATERIALS),
+        ];
+        for (fact, stated, known) in words {
+            for word in stated.iter().filter(|word| !known.contains(&word.as_str())) {
+                let kind = FindingKind::UnknownWord { fact, word: word.clone(), known: known.to_vec() };
+                self.add(line_of(fact), kind);
+            }
         }
-
-        let facts = self.libraries.facts(&own, None).ok();
         let process =
             section.default.process.iter().map(|one| ("printer.default.process", Kind::Process, one));
-        let filaments = section.default.filaments.iter();
-        let filaments = filaments.map(|one| ("printer.default.filaments", Kind::Filament, one));
-        for (field, kind, reference) in process.chain(filaments) {
-            let line = mark(self.file, field);
-            let Some(found) = self.reference(field, line, kind, reference) else { continue };
-            if facts.as_ref().is_some_and(|facts| !found.is_offered(facts)) {
-                let to = found.key();
-                self.add(line, FindingKind::DefaultNotOffered { field, to });
+        let filaments = [
+            ("printer.default.filaments", Kind::Filament, &section.default.filaments),
+            ("printer.starter_filaments", Kind::Filament, &section.starter_filaments),
+            ("printer.runs_gcode_of", Kind::Printer, &section.runs_gcode_of),
+        ];
+        let lists = filaments
+            .into_iter()
+            .flat_map(|(field, kind, list)| list.iter().flatten().map(move |one| (field, kind, one)));
+        let mut defaults = Vec::new();
+        for (field, kind, reference) in process.chain(lists) {
+            let line = line_of(field);
+            if self.reference(field, line, kind, reference).is_some() {
+                defaults.push(Named { field, line, to: reference.within(self.home) });
             }
         }
+        defaults
     }
+}
+
+/// A preset that a printer names, and where.
+struct Named {
+    field: &'static str,
+    line: u32,
+    to: PresetKey,
 }
 
 /// The values that settings have before a statement, as far as they do not depend on the printer.

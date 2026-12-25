@@ -1,0 +1,40 @@
+schema = 1
+kind = "filament"
+id = "bambu/pla-basic"
+name = "PLA Basic"
+extends = "generic/pla"
+description = "Bambu Lab's standard PLA."
+
+[filament]
+codes = { bambu = "GFA00" }
+
+[for]
+printer = "bambu/base"
+
+[settings.flow]
+max_volumetric_speed = 21
+
+[settings.material]
+density = 1.26
+price = 15.99
+vendor = "Bambu Lab"
+
+[settings.temperature.bed]
+high_temperature = 65
+textured_pei = 65
+
+# The melt zone of a high-flow nozzle is longer, so it needs less retraction and keeps up with more flow.
+[[when]]
+nozzle_flow = "high"
+[when.settings.flow]
+max_volumetric_speed = 29
+[when.settings.retraction]
+length = 0.4
+[when.settings.z_hop]
+height = 0.6
+
+# Written after the table above, so it also holds for high-flow nozzles.
+[[when]]
+nozzle = 0.2
+[when.settings.flow]
+max_volumetric_speed = 2

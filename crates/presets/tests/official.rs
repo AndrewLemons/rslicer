@@ -1,4 +1,4 @@
-//! The library that comes with the program: it must be without fault, and it shows how presets are written.
+//! A small library in the usual layout, and the one that comes with the program.
 
 use std::path::{Path, PathBuf};
 
@@ -8,7 +8,7 @@ use rslicer_presets::{
 };
 
 fn folder() -> PathBuf {
-    Path::new(env!("CARGO_MANIFEST_DIR")).join("../../library")
+    Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/library")
 }
 
 fn libraries() -> Libraries {
@@ -26,6 +26,15 @@ fn nothing_is_wrong_with_it() {
     let findings = check::check_library(&folder(), &Libraries::new()).unwrap();
     let text: Vec<_> = findings.iter().map(ToString::to_string).collect();
     assert!(findings.is_empty(), "{}", text.join("\n"));
+}
+
+#[test]
+fn the_official_library_can_be_used() {
+    let official = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../library");
+    let mut findings = check::check_library(&official, &Libraries::new()).unwrap();
+    findings.retain(|finding| finding.severity() == check::Severity::Error);
+    let text: Vec<_> = findings.iter().take(20).map(ToString::to_string).collect();
+    assert!(findings.is_empty(), "{} errors\n{}", findings.len(), text.join("\n"));
 }
 
 #[test]
@@ -57,13 +66,33 @@ fn a_filament_depends_on_the_nozzle() {
 }
 
 #[test]
+fn a_printer_has_the_settings_of_its_nozzle() {
+    let libraries = libraries();
+    let facts = libraries.facts(&key("bambu/p1s"), None).unwrap().with_nozzle(0.2);
+    let facts = facts.with_nozzle_flow("high").with_nozzle_material("brass");
+    let chain = libraries.chain(Kind::Printer, &key("bambu/p1s")).unwrap();
+    let settings = chain.resolve(&facts);
+    assert_eq!(settings.text(keys::NOZZLE_DIAMETER).as_deref(), Some("0.2"));
+    assert_eq!(settings.text(keys::NOZZLE_VOLUME_TYPE).as_deref(), Some("High Flow"));
+    assert_eq!(settings.text(keys::NOZZLE_TYPE).as_deref(), Some("brass"));
+    let trace = chain.trace(&facts);
+    assert!(trace.is_sorted_by_key(|one| one.id) && trace.len() == settings.len());
+    let nozzle = trace.iter().find(|one| one.id == keys::NOZZLE_DIAMETER.id).unwrap();
+    assert_eq!((nozzle.origin().scope, nozzle.origin().line), (None, 0));
+    // One that differs in nothing else is another result.
+    let each = chain.resolve_each(&[facts.clone(), facts.with_nozzle_material("hardened_steel")]);
+    assert_ne!(each[0], each[1]);
+}
+
+#[test]
 fn a_trace_names_the_file_and_line() {
     let libraries = libraries();
     let facts = libraries.facts(&key("bambu/p1s"), None).unwrap().with_nozzle(0.2).with_nozzle_flow("high");
     let chain = libraries.chain(Kind::Filament, &key("bambu/pla-basic")).unwrap();
     let trace = chain.trace(&facts);
     let flow = trace.iter().find(|one| one.id == keys::FILAMENT_MAX_VOLUMETRIC_SPEED.id).unwrap();
-    let steps: Vec<_> = flow.origins.iter().map(|o| (o.preset.to_string(), o.scope, o.line)).collect();
+    let steps: Vec<_> =
+        flow.origins.iter().map(|o| (o.preset.to_string(), o.scope.unwrap(), o.line)).collect();
     let pla = "rslicer:bambu/pla-basic".to_owned();
     assert_eq!(
         steps,
@@ -90,8 +119,14 @@ fn presets_are_offered_where_they_fit() {
     assert_eq!(offered(&facts, Kind::Process), ["bambu/standard-0.20"]);
     assert_eq!(offered(&facts, Kind::Filament), ["bambu/pla-basic", "generic/pla"]);
     assert_eq!(offered(&facts, Kind::Printer), ["bambu/p1s"]);
-    let small = facts.with_nozzle(0.2);
-    assert!(offered(&small, Kind::Process).is_empty());
+    let small = facts.clone().with_nozzle(0.2);
+    assert_eq!(offered(&small, Kind::Process), ["bambu/standard-0.10"]);
+    // What to begin with depends on the nozzle too.
+    let printer = libraries.find(Kind::Printer, &key("bambu/p1s")).unwrap();
+    let begin = |facts| libraries.printer(printer, facts).unwrap().default;
+    assert_eq!(begin(&facts).process.unwrap().to_string(), "rslicer:bambu/standard-0.20");
+    assert_eq!(begin(&small).process.unwrap().to_string(), "rslicer:bambu/standard-0.10");
+    assert_eq!(begin(&small).filaments, begin(&facts).filaments);
     let other = Facts::default().with_nozzle(0.4);
     assert_eq!(offered(&other, Kind::Filament), ["generic/pla"]);
 }
@@ -114,7 +149,7 @@ fn new_files_have_the_layout_of_these() {
             checked += 1;
         }
     }
-    assert_eq!(checked, 6);
+    assert_eq!(checked, 7);
 }
 
 fn without_lines(preset: &Preset) -> Preset {

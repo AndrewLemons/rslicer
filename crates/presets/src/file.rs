@@ -13,7 +13,7 @@ use crate::facts::Conditions;
 use crate::names::{Kind, PresetId, Reference};
 use crate::options::{self, Found};
 use crate::parse::{self, Marks, ParseError};
-use crate::preset::{Preset, Scope, Section};
+use crate::preset::{Preset, PrinterSection, Scope, Section};
 use crate::write::{self, Fields};
 
 /// No preset comes near this. It keeps a wrong file from filling the memory.
@@ -272,25 +272,103 @@ impl PresetFile {
         self.edit(|document, preset| {
             let old = write::sections(&preset.section);
             for ((name, old), (_, new)) in old.into_iter().zip(write::sections(section)) {
-                set_table(document, name, Some((old, new)));
+                set_table(document, name, old, new);
             }
             Ok(())
         })
     }
 
-    /// Changes `[for]`; `None` offers the preset for all printers.
-    pub fn set_offered_for(&mut self, conditions: Option<&Conditions>) -> Result<(), EditError> {
+    /// Changes `[for]`: any of the tables is enough, and none at all offers the preset everywhere. `None` offers it where
+    /// its parent is.
+    pub fn set_offered_for(&mut self, offers: Option<&[Conditions]>) -> Result<(), EditError> {
         self.edit(|document, preset| {
-            let old = preset.offered_for.as_ref().map(write::facts).unwrap_or_default();
-            set_table(document, "for", conditions.map(|new| (old, write::facts(new))));
+            let Some(offers) = offers else {
+                document.remove("for");
+                return Ok(());
+            };
+            let everywhere = [Conditions::default()];
+            let offers = if offers.is_empty() { &everywhere } else { offers };
+            let old = preset.offered_for.as_deref().unwrap_or_default();
+            let old = |index: usize| old.get(index).map(write::facts).unwrap_or_default();
+            let item = document.get("for");
+            if let ([one], None | Some(Item::Table(_) | Item::Value(toml_edit::Value::InlineTable(_)))) =
+                (offers, item)
+            {
+                set_table(document, "for", old(0), write::facts(one));
+                return Ok(());
+            }
+            set_table(document, "for", Vec::new(), Vec::new());
+            unfold(document, "for");
+            spread(document.as_table_mut());
+            let Some(item) = document.get_mut("for") else { return Ok(()) };
+            if let Item::Table(table) = item {
+                let mut tables = ArrayOfTables::new();
+                tables.push(std::mem::take(table));
+                *item = Item::ArrayOfTables(tables);
+            }
+            let Some(tables) = item.as_array_of_tables_mut() else { return Ok(()) };
+            while tables.len() > offers.len() {
+                tables.remove(tables.len() - 1);
+            }
+            for (index, offer) in offers.iter().enumerate() {
+                if tables.get(index).is_none() {
+                    let mut table = Table::new();
+                    // `spread` leaves room for the first ones; those with the same place are written in their order.
+                    let last = tables.iter().map(last_position).max().unwrap_or(0);
+                    table.set_position(Some(last));
+                    tables.push(table);
+                }
+                if let Some(table) = tables.get_mut(index) {
+                    apply(table, old(index), write::facts(offer));
+                }
+            }
             Ok(())
         })
+    }
+
+    /// Changes the fields of the printer that differ where a `[[when]]` table matches; `None` removes them.
+    pub fn set_when_printer(
+        &mut self,
+        index: usize,
+        section: Option<&PrinterSection>,
+    ) -> Result<(), EditError> {
+        let kind = self.preset.kind();
+        if kind != Kind::Printer {
+            return Err(EditError::OtherKind(kind, Kind::Printer));
+        }
+        self.edit(|document, preset| {
+            container(document, Scope::When(index))?;
+            spread(document.as_table_mut());
+            let when = container(document, Scope::When(index))?;
+            let Some(section) = section else {
+                if when.get("printer").is_some_and(Item::is_table_like) {
+                    when.remove("printer");
+                }
+                return Ok(());
+            };
+            if !when.get("printer").is_some_and(Item::is_table_like) {
+                let mut table = Table::new();
+                table.set_position(when.position().map(|position| position + 1));
+                table.decor_mut().set_prefix("");
+                when.insert("printer", Item::Table(table));
+            }
+            let old = preset.when.get(index).and_then(|when| when.printer.as_deref());
+            if let Some(table) = when.get_mut("printer").and_then(Item::as_table_like_mut) {
+                apply(table, old.map(write::printer).unwrap_or_default(), write::printer(section));
+            }
+            Ok(())
+        })
+    }
+
+    /// Changes which preset this one stands in for.
+    pub fn set_replaces(&mut self, other: Option<Reference>) -> Result<(), EditError> {
+        self.set_header(|preset| preset.replaces = other)
     }
 
     /// Adds a `[[when]]` table at the end, where it goes before all others, and returns its index.
     pub fn add_when(&mut self, conditions: &Conditions) -> Result<usize, EditError> {
         self.edit(|document, _| {
-            unfold(document);
+            unfold(document, "when");
             let position = last_position(document.as_table()) + 1;
             let mut table = Table::new();
             table.set_position(Some(position));
@@ -345,32 +423,41 @@ fn container(document: &mut DocumentMut, scope: Scope) -> Result<&mut Table, Edi
         Scope::Always => Ok(document.as_table_mut()),
         Scope::When(index) => {
             let missing = || EditError::NoSuchWhen(index);
-            unfold(document);
+            unfold(document, "when");
             let tables = document.get_mut("when").and_then(Item::as_array_of_tables_mut);
             tables.and_then(|tables| tables.get_mut(index)).ok_or_else(missing)
         }
     }
 }
 
-/// Turns `when = [{ ... }]` into `[[when]]`, which is easier to add to. Comments go above the table they were next to.
-fn unfold(document: &mut DocumentMut) {
+/// Turns `when = [{ ... }]` into `[[when]]`, and `for = { ... }` into `[[for]]`, which is easier to add to. Comments go above the table they were next to.
+fn unfold(document: &mut DocumentMut, name: &str) {
     let comments = |raw: Option<&toml_edit::RawString>| -> String {
         let lines = raw.and_then(|raw| raw.as_str()).unwrap_or_default().lines();
         lines.map(str::trim).filter(|line| line.starts_with('#')).flat_map(|line| [line, "\n"]).collect()
     };
     let root = document.as_table_mut();
-    let Some(Item::Value(toml_edit::Value::Array(array))) = root.get("when") else { return };
+    if let Some(Item::Value(one)) = root.get_mut(name)
+        && one.is_inline_table()
+    {
+        let decor = std::mem::take(one.decor_mut());
+        let mut list = toml_edit::Array::new();
+        list.push_formatted(one.clone());
+        *list.decor_mut() = decor;
+        *one = list.into();
+    }
+    let Some(Item::Value(toml_edit::Value::Array(array))) = root.get(name) else { return };
     let around = |decor: &toml_edit::Decor| comments(decor.prefix()) + &comments(decor.suffix());
     let mut above: Vec<String> = array.iter().map(|value| around(value.decor())).collect();
     let mut rest = comments(Some(array.trailing())) + &around(array.decor());
-    if let Some(key) = root.key("when") {
+    if let Some(key) = root.key(name) {
         rest = around(key.leaf_decor()) + &rest;
     }
     match above.first_mut() {
         Some(first) => first.insert_str(0, &rest),
         None => above.push(rest),
     }
-    let Some(when) = root.remove("when") else { return };
+    let Some(when) = root.remove(name) else { return };
     let item = match when.into_array_of_tables() {
         Ok(mut tables) => {
             for (table, comments) in tables.iter_mut().zip(above) {
@@ -381,7 +468,7 @@ fn unfold(document: &mut DocumentMut) {
         Err(other) => other,
     };
     // Inserting it again gives the key the usual space around it.
-    root.insert("when", item);
+    root.insert(name, item);
 }
 
 /// Replaces a value and keeps the space and the comment around it.
@@ -438,13 +525,9 @@ fn apply(table: &mut dyn TableLike, old: Fields, new: Fields) {
     }
 }
 
-/// Changes a table at the top of the document, adds it in its usual place, or removes it.
-fn set_table(document: &mut DocumentMut, name: &str, change: Option<(Fields, Fields)>) {
+/// Changes a table at the top of the document, or adds it in its usual place.
+fn set_table(document: &mut DocumentMut, name: &str, old: Fields, new: Fields) {
     const ORDER: [&str; 5] = ["printer", "installed", "filament", "process", "for"];
-    let Some((old, new)) = change else {
-        document.remove(name);
-        return;
-    };
     let root = document.as_table_mut();
     if !root.contains_key(name) {
         if name != "for" && new.iter().all(|(_, value)| value.is_none()) {

@@ -213,12 +213,12 @@ fn printers() {
             "printers/a.toml:7: warning: the default nozzle of 0.6 mm is not among `nozzles`",
             "printers/a.toml:8: error: `printer.image`: the library has no file `assets/no.png`",
             "printers/a.toml:9: error: `printer.bed.model`: `../x.stl` must be a path below `assets/`",
-            "printers/a.toml:10: warning: `printer.default.process`: `lib:fine` is not offered for this printer with \
-             its default nozzle",
-            "printers/a.toml:10: warning: `printer.default.filaments`: `lib:base` is not offered for this printer with \
-             its default nozzle",
             "printers/a.toml:10: error: `printer.default.filaments`: there is no filament `lib:none`",
             "printers/a.toml:10: error: `printer.default.filaments`: `lib:b` is a printer, not a filament",
+            "printers/a.toml:10: warning: `printer.default.filaments`: `lib:base` is not offered for this printer with a \
+             nozzle of 0.4 mm",
+            "printers/a.toml:10: warning: `printer.default.process`: `lib:fine` is not offered for this printer with a \
+             nozzle of 0.4 mm",
         ]
     );
 }
@@ -262,5 +262,52 @@ fn a_file_alone() {
     assert_eq!(kinds, [(8, Severity::Hint), (8, Severity::Warning)], "{findings:?}");
     assert!(
         matches!(&findings[1].kind, FindingKind::LibraryAbsent { library, .. } if library.as_str() == "my")
+    );
+}
+
+#[test]
+fn stand_ins_offers_and_nozzles() {
+    let findings = check(&[
+        ("filament", "a", "replaces = \"b\"\n"),
+        ("filament", "b", "replaces = \"a\"\n"),
+        (
+            "filament",
+            "c",
+            "replaces = \"fine\"\n[[for]]\nprocess = \"coarse\"\n[[for]]\nnozzle_material = \"wood\"\n",
+        ),
+        ("filament", "d", "[for]\nnozzle = 0.4\n"),
+        (
+            "filament",
+            "e",
+            "extends = \"d\"\n[[when]]\nnozzle = 0.2\nprocess = \"fine\"\nsettings.flow.ratio = 1.1\n",
+        ),
+        ("process", "fine", "[for]\nprocess = \"fine\"\n"),
+        (
+            "printer",
+            "p",
+            "[printer]\nnozzles = [0.2, 0.4, 0.6]\ndefault = { filaments = [\"d\"] }\nunsupported_plates = \"wood\"\n\
+             [settings]\nnozzle.flow = \"high\"\n[[when]]\nnozzle = 0.2\n[when.printer]\nruns_gcode_of = \"q\"\n",
+        ),
+    ]);
+    assert_eq!(
+        findings,
+        [
+            "filaments/a.toml:5: error: a preset cannot replace itself, not even by way of others",
+            "filaments/b.toml:5: error: a preset cannot replace itself, not even by way of others",
+            "filaments/c.toml:5: error: `replaces`: `lib:fine` is a process, not a filament",
+            "filaments/c.toml:6: error: `for.process`: there is no process `lib:coarse`",
+            "filaments/c.toml:6: warning: `nozzle_material`: this version does not know `wood`; known are undefined, \
+             hardened_steel, stainless_steel, tungsten_carbide, brass",
+            "filaments/e.toml:7: warning: only the [for] of a filament can ask for a `process`",
+            "filaments/e.toml:7: warning: this table never matches: its `nozzle` contradicts that of [for]",
+            "printers/p.toml:7: warning: `printer.default.filaments`: `lib:d` is not offered for this printer with a \
+             nozzle of 0.2, 0.6 mm",
+            "printers/p.toml:8: warning: `printer.unsupported_plates`: this version does not know `wood`; known are \
+             default, cool, engineering, high_temperature, textured_pei, textured_cool, supertack",
+            "printers/p.toml:10: hint: `nozzle.flow` comes from what is installed in the printer; what is written here \
+             is not used",
+            "printers/p.toml:12: error: `printer.runs_gcode_of`: there is no printer `lib:q`",
+            "processes/fine.toml:5: warning: only the [for] of a filament can ask for a `process`",
+        ]
     );
 }

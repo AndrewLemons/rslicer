@@ -4,11 +4,11 @@ use std::sync::Arc;
 
 use rslicer_config::{EnumValue, Value, keys};
 
-use crate::facts::Facts;
+use crate::facts::{Conditions, Facts};
 use crate::index::{Entry, Shown};
 use crate::library::{Library, LoadError};
 use crate::names::{Kind, LibraryId, PresetKey};
-use crate::preset::{Preset, Section, inherit_codes};
+use crate::preset::{Preset, PrinterSection, Section, inherit_codes};
 use crate::resolve::Chain;
 
 /// The libraries that presets can come from.
@@ -24,11 +24,13 @@ pub struct Found<'a> {
     index: usize,
 }
 
-/// What lists show of a preset, with what it inherits.
+/// What lists show of a preset, with what it inherits. All references in it name their library.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Summary {
     pub section: Section,
     pub shown: Shown,
+    /// The preset this one stands in for.
+    pub replaces: Option<PresetKey>,
 }
 
 /// A preset cannot be used because of what it extends.
@@ -51,6 +53,11 @@ fn named(by: &Option<PresetKey>) -> String {
 }
 
 impl<'a> Found<'a> {
+    /// Whether both are the same preset.
+    pub fn is(self, other: Found) -> bool {
+        std::ptr::eq(self.library, other.library) && self.index == other.index
+    }
+
     pub fn entry(self) -> &'a Entry {
         &self.library.entries[self.index]
     }
@@ -109,19 +116,54 @@ impl Libraries {
         })
     }
 
-    /// The presets to offer for a printer.
-    pub fn offered<'a>(&'a self, kind: Kind, facts: &'a Facts) -> impl Iterator<Item = Found<'a>> {
-        self.all(kind).filter(|found| found.is_offered(facts))
+    /// The presets to offer for a printer, without those that others of them stand in for.
+    pub fn offered(&self, kind: Kind, facts: &Facts) -> impl Iterator<Item = Found<'_>> {
+        let mut found: Vec<_> = self.all(kind).filter(|found| self.is_offered(*found, facts)).collect();
+        let replaced: Vec<_> = found.iter().filter_map(|found| self.replaced_by(*found)).collect();
+        found.retain(|one| !replaced.iter().any(|other| other.is(*one)));
+        found.into_iter()
     }
 
-    /// The presets that contain all words of a text in their name, id, brand or material, in any case.
-    pub fn search<'a>(&'a self, kind: Kind, text: &str) -> impl Iterator<Item = Found<'a>> {
+    /// Whether a preset may be chosen for a printer: where its nearest `[for]` says so.
+    ///
+    /// This is also true for presets that [`offered`](Self::offered) leaves out because another stands in for them.
+    pub fn is_offered(&self, found: Found, facts: &Facts) -> bool {
+        !found.entry().is_abstract
+            && self.offers(found).is_ok_and(|(offers, home)| {
+                offers.is_empty() || offers.iter().any(|conditions| conditions.hold(facts, home))
+            })
+    }
+
+    /// The nearest `[for]` of a preset and those it extends, with the library that its ids mean.
+    pub(crate) fn offers<'a>(
+        &'a self,
+        found: Found<'a>,
+    ) -> Result<(&'a [Conditions], &'a LibraryId), ChainError> {
+        if let Some(offers) = &found.entry().offered_for {
+            return Ok((offers, found.library.id()));
+        }
+        let line = self.ancestry(found)?;
+        let stated =
+            line.iter().find_map(|one| Some((&**one.entry().offered_for.as_ref()?, one.library.id())));
+        Ok(stated.unwrap_or((&[], found.library.id())))
+    }
+
+    /// The preset that this one stands in for.
+    fn replaced_by(&self, found: Found) -> Option<Found<'_>> {
+        let other = found.entry().replaces.as_ref()?.within(found.library.id());
+        self.find(found.entry().kind(), &other).filter(|other| !other.is(found))
+    }
+
+    /// The presets that contain all words of a text in their name, id, brand or material, in any case. With `facts`, only
+    /// those [`offered`](Self::offered) for a printer.
+    pub fn search(&self, kind: Kind, text: &str, facts: Option<&Facts>) -> impl Iterator<Item = Found<'_>> {
         let words: Vec<String> = text.split_whitespace().map(str::to_lowercase).collect();
-        self.all(kind).filter(move |found| {
+        let all: Vec<_> = match facts {
+            Some(facts) => self.offered(kind, facts).collect(),
+            None => self.all(kind).filter(|found| !found.entry().is_abstract).collect(),
+        };
+        all.into_iter().filter(move |found| {
             let entry = found.entry();
-            if entry.is_abstract {
-                return false;
-            }
             let shown = self.summary(*found).map(|summary| summary.shown).unwrap_or_default();
             let parts = [&*entry.name, entry.id.as_str()].into_iter();
             let parts = parts.chain(shown.brand.as_deref()).chain(shown.material.as_deref());
@@ -134,12 +176,21 @@ impl Libraries {
     pub fn summary(&self, found: Found) -> Result<Summary, ChainError> {
         let line = self.ancestry(found)?;
         let entry = found.entry();
-        let mut summary = Summary { section: entry.section.clone(), shown: entry.shown.clone() };
+        let mut summary = Summary {
+            section: entry.section.clone(),
+            shown: entry.shown.clone(),
+            replaces: entry.replaces.as_ref().map(|other| other.within(found.library.id())),
+        };
+        if let Section::Printer(own) = &mut summary.section {
+            **own = own.qualified(found.library.id());
+        }
         for parent in &line[1..] {
-            let parent = parent.entry();
-            summary.shown.inherit(&parent.shown);
-            match (&mut summary.section, &parent.section) {
-                (Section::Printer(own), Section::Printer(parent)) => own.inherit(parent),
+            let entry = parent.entry();
+            summary.shown.inherit(&entry.shown);
+            match (&mut summary.section, &entry.section) {
+                (Section::Printer(own), Section::Printer(section)) => {
+                    own.inherit(&section.qualified(parent.library.id()));
+                }
                 (Section::Filament(own), Section::Filament(parent)) => {
                     inherit_codes(&mut own.codes, &parent.codes);
                 }
@@ -156,8 +207,7 @@ impl Libraries {
         let mut last = found;
         while let Some(parent) = &last.entry().extends {
             let next = self.expect(kind, &parent.within(last.library.id()), Some(last))?;
-            let is_same = |one: &&Found| std::ptr::eq(one.library, next.library) && one.index == next.index;
-            let is_circle = line.iter().any(|one| is_same(&one));
+            let is_circle = line.iter().any(|one| one.is(next));
             line.push(next);
             if is_circle {
                 return Err(ChainError::Cycle(line.into_iter().map(Found::key).collect()));
@@ -191,19 +241,41 @@ impl Libraries {
         Chain::load(&line)
     }
 
-    /// Everything that conditions can call a printer: its preset and all that it extends, with their former ids.
+    /// Everything that conditions can call a printer or a process: its preset and all that it extends, with their former ids.
     pub(crate) fn names(&self, found: Found) -> Result<Vec<PresetKey>, ChainError> {
         let mut names = Vec::new();
         for found in self.ancestry(found)? {
             names.push(found.key());
             // Conditions may still use a former id, unless it is that of another preset by now.
             let former = found.entry().formerly.iter().filter(|id| {
-                let current = found.library.find(Kind::Printer, id);
+                let current = found.library.find(found.entry().kind(), id);
                 current.is_some_and(|current| current.id == found.entry().id)
             });
             names.extend(former.map(|id| PresetKey { library: found.library.id().clone(), id: id.clone() }));
         }
         Ok(names)
+    }
+
+    /// `[printer]` and `[installed]` with what they inherit, and with each `[when.printer]` that matches. All references in it
+    /// name their library.
+    pub fn printer(&self, found: Found, facts: &Facts) -> Result<PrinterSection, ChainError> {
+        let mut section = PrinterSection::default();
+        for one in self.ancestry(found)?.into_iter().rev() {
+            if let Section::Printer(own) = &one.entry().section {
+                section.apply(own.qualified(one.library.id()));
+            }
+            for (conditions, own) in &one.entry().when {
+                if conditions.hold(facts, one.library.id()) {
+                    section.apply(own.qualified(one.library.id()));
+                }
+            }
+        }
+        Ok(section)
+    }
+
+    /// Adds the chosen process to the facts, on which some filaments depend.
+    pub fn with_process(&self, facts: Facts, process: &PresetKey) -> Result<Facts, ChainError> {
+        Ok(Facts { process: self.names(self.expect(Kind::Process, process, None)?)?, ..facts })
     }
 
     /// What is known about a printer: its preset with all it extends, what is installed, and the type of its extruder.
@@ -221,11 +293,12 @@ impl Libraries {
             facts.nozzle = at(&printer.installed.nozzle, index)
                 .or(printer.default_nozzle)
                 .or(printer.nozzles.first().copied());
+            facts.nozzle_material = at(&printer.installed.nozzle_material, index);
             facts.nozzle_flow = at(&printer.installed.nozzle_flow, index)
                 .or(printer.nozzle_flows.first().cloned())
                 .or(Some("standard".into()));
-            facts.tags = printer.tags.unwrap_or_default();
         }
+        facts.tags = self.printer(found, &facts)?.tags.unwrap_or_default();
         let settings = self.chain(Kind::Printer, &found.key())?.resolve(&facts);
         facts.extruder =
             extruder_type(rslicer_config::Lookup::value(&settings, keys::EXTRUDER_TYPE.id), index);
@@ -237,13 +310,4 @@ fn extruder_type(value: Option<&Value>, index: usize) -> Option<String> {
     let Value::Enums(list) = value.unwrap_or(keys::EXTRUDER_TYPE.id.default_value()) else { return None };
     let value: EnumValue = list.get(index).or(list.first()).copied().flatten()?;
     Some(crate::options::word(value).into())
-}
-
-impl Found<'_> {
-    /// Whether to offer the preset for a printer.
-    pub fn is_offered(self, facts: &Facts) -> bool {
-        let entry = self.entry();
-        !entry.is_abstract
-            && entry.offered_for.as_ref().is_none_or(|conditions| conditions.hold(facts, self.library.id()))
-    }
 }

@@ -8,7 +8,7 @@ use rslicer_config::{OptionId, Value};
 use serde::{Deserialize, Serialize};
 
 use crate::facts::Conditions;
-use crate::names::{IdError, Kind, PresetId, Reference};
+use crate::names::{IdError, Kind, LibraryId, PresetId, Reference};
 
 /// Everything a preset file says.
 ///
@@ -24,8 +24,11 @@ pub struct Preset {
     pub description: String,
     /// Earlier ids of this preset.
     pub formerly: Vec<PresetId>,
-    /// `[for]`: the printers this is offered for; `None` for all.
-    pub offered_for: Option<Conditions>,
+    /// The preset this one stands in for wherever both are offered.
+    pub replaces: Option<Reference>,
+    /// `[for]` or `[[for]]`: where this is offered. One of the tables is enough, and none at all is
+    /// everywhere. `None` if it is offered where the parent is.
+    pub offered_for: Option<Vec<Conditions>>,
     /// The table named after the kind.
     pub section: Section,
     /// `[settings]`: what holds everywhere, in the order of the file.
@@ -49,6 +52,8 @@ pub struct Stated {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct When {
     pub conditions: Conditions,
+    /// `[when.printer]`: fields of a printer that differ.
+    pub printer: Option<Box<PrinterSection>>,
     pub settings: Vec<Stated>,
     pub line: u32,
 }
@@ -77,11 +82,18 @@ pub struct PrinterSection {
     pub nozzles: Vec<f64>,
     pub default_nozzle: Option<f64>,
     pub nozzle_flows: Vec<String>,
+    /// How many tools it has; one if nothing says otherwise.
+    pub tools: Option<u32>,
     pub tags: Option<Vec<String>>,
     /// Path of a picture in the library.
     pub image: Option<String>,
     pub bed: Bed,
     pub default: Selection,
+    /// Filaments to offer when the printer is added.
+    pub starter_filaments: Option<Vec<Reference>>,
+    /// Printers whose G-code this one can also print.
+    pub runs_gcode_of: Option<Vec<Reference>>,
+    pub unsupported_plates: Option<Vec<String>>,
     /// What the printer calls itself on the network, by maker or protocol.
     pub codes: BTreeMap<String, String>,
     pub installed: Installed,
@@ -98,7 +110,7 @@ pub struct Bed {
 #[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
 pub struct Selection {
     pub process: Option<Reference>,
-    pub filaments: Vec<Reference>,
+    pub filaments: Option<Vec<Reference>>,
 }
 
 /// `[installed]`: what one of the user's printers is fitted with. Printers with several tools list one for each.
@@ -106,6 +118,7 @@ pub struct Selection {
 pub struct Installed {
     pub nozzle: Vec<f64>,
     pub nozzle_flow: Vec<String>,
+    pub nozzle_material: Vec<String>,
 }
 
 /// `[filament]`
@@ -154,10 +167,33 @@ impl PrinterSection {
         one(&mut self.bed.model, &parent.bed.model);
         one(&mut self.bed.texture, &parent.bed.texture);
         one(&mut self.default.process, &parent.default.process);
-        list(&mut self.default.filaments, &parent.default.filaments);
+        one(&mut self.default.filaments, &parent.default.filaments);
+        one(&mut self.tools, &parent.tools);
+        one(&mut self.starter_filaments, &parent.starter_filaments);
+        one(&mut self.runs_gcode_of, &parent.runs_gcode_of);
+        one(&mut self.unsupported_plates, &parent.unsupported_plates);
         inherit_codes(&mut self.codes, &parent.codes);
         list(&mut self.installed.nozzle, &parent.installed.nozzle);
         list(&mut self.installed.nozzle_flow, &parent.installed.nozzle_flow);
+        list(&mut self.installed.nozzle_material, &parent.installed.nozzle_material);
+    }
+
+    /// The same with references that name their library, so that they mean the same elsewhere.
+    pub(crate) fn qualified(&self, home: &LibraryId) -> Self {
+        let mut section = self.clone();
+        let lists =
+            [&mut section.default.filaments, &mut section.starter_filaments, &mut section.runs_gcode_of];
+        let lists = lists.into_iter().flatten().flatten();
+        for reference in lists.chain(&mut section.default.process) {
+            reference.library.get_or_insert_with(|| home.clone());
+        }
+        section
+    }
+
+    /// Replaces what `other` states.
+    pub(crate) fn apply(&mut self, other: Self) {
+        let parent = std::mem::replace(self, other);
+        self.inherit(&parent);
     }
 }
 
@@ -178,6 +214,7 @@ impl Preset {
             is_abstract: false,
             description: String::new(),
             formerly: Vec::new(),
+            replaces: None,
             offered_for: None,
             section: Section::empty(kind),
             settings: Vec::new(),
@@ -224,6 +261,8 @@ pub enum ProblemKind {
     WrongKind { name: String, kind: Kind, belongs: Vec<Kind> },
     #[error(transparent)]
     BadValue(#[from] ValueError),
+    #[error("`{0}` comes from what is installed in the printer; what is written here is not used")]
+    Derived(String),
     #[error("`{0}` tells how to reach a printer, which presets must not contain")]
     Connection(String),
 }

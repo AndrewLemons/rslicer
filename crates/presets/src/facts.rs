@@ -16,12 +16,16 @@ pub struct Facts {
     pub printer: Vec<PresetKey>,
     pub nozzle: Option<f64>,
     pub nozzle_flow: Option<String>,
+    pub nozzle_material: Option<String>,
     pub extruder: Option<String>,
     pub tags: Vec<String>,
     /// The tool that values are for, counted from 1; `None` for printers with one.
     pub tool: Option<u32>,
     /// `normal` or `quiet`; `None` reads as `normal`.
     pub mode: Option<String>,
+    /// The chosen process and everything it extends, with their former ids. See
+    /// [`Libraries::with_process`](crate::Libraries::with_process).
+    pub process: Vec<PresetKey>,
 }
 
 impl Facts {
@@ -32,6 +36,11 @@ impl Facts {
 
     pub fn with_nozzle_flow(mut self, flow: &str) -> Self {
         self.nozzle_flow = Some(flow.into());
+        self
+    }
+
+    pub fn with_nozzle_material(mut self, material: &str) -> Self {
+        self.nozzle_material = Some(material.into());
         self
     }
 
@@ -62,11 +71,14 @@ pub struct Conditions {
     pub printer: Vec<Reference>,
     pub nozzle: Vec<f64>,
     pub nozzle_flow: Vec<String>,
+    pub nozzle_material: Vec<String>,
     pub extruder: Vec<String>,
     /// The printer must carry all of them.
     pub tags: Vec<String>,
     pub tool: Vec<u32>,
     pub mode: Vec<String>,
+    /// Only in `[for]` of filaments.
+    pub process: Vec<Reference>,
     /// Facts that this version does not know or could not read. With any of them, the table never matches.
     pub not_understood: Vec<String>,
 }
@@ -75,16 +87,22 @@ impl Conditions {
     /// Whether all conditions hold. `home` is the library of the file.
     pub fn hold(&self, facts: &Facts, home: &LibraryId) -> bool {
         self.not_understood.is_empty()
-            && (self.printer.is_empty()
-                || self.printer.iter().any(|one| facts.printer.iter().any(|key| one.means(home, key))))
+            && is_named(&self.printer, &facts.printer, home)
+            && is_named(&self.process, &facts.process, home)
             && (self.nozzle.is_empty()
                 || facts.nozzle.is_some_and(|nozzle| contains_diameter(&self.nozzle, nozzle)))
             && any(&self.nozzle_flow, facts.nozzle_flow.as_deref())
+            && any(&self.nozzle_material, facts.nozzle_material.as_deref())
             && any(&self.extruder, facts.extruder.as_deref())
             && self.tags.iter().all(|tag| facts.tags.contains(tag))
             && (self.tool.is_empty() || facts.tool.is_some_and(|tool| self.tool.contains(&tool)))
             && any(&self.mode, Some(facts.mode.as_deref().unwrap_or(NORMAL)))
     }
+}
+
+/// Whether a list is empty or has one of the names.
+pub(crate) fn is_named(list: &[Reference], names: &[PresetKey], home: &LibraryId) -> bool {
+    list.is_empty() || list.iter().any(|one| names.iter().any(|key| one.means(home, key)))
 }
 
 pub(crate) fn contains_diameter(list: &[f64], diameter: f64) -> bool {
@@ -116,6 +134,8 @@ mod tests {
             tags: vec!["enclosed".into(), "ams".into()],
             tool: Some(2),
             mode: None,
+            process: vec![key("fine")],
+            nozzle_material: Some("brass".into()),
         }
     }
 
@@ -150,6 +170,10 @@ mod tests {
     fn a_list_means_any_but_for_tags_all() {
         assert!(hold(|c| c.nozzle_flow = words(&["standard", "high"])));
         assert!(!hold(|c| c.nozzle_flow = words(&["standard"])));
+        assert!(hold(|c| c.nozzle_material = words(&["brass"])));
+        assert!(!hold(|c| c.nozzle_material = words(&["hardened_steel"])));
+        assert!(hold(|c| c.process = vec!["x".parse().unwrap(), "fine".parse().unwrap()]));
+        assert!(!hold(|c| c.process = vec!["x".parse().unwrap()]));
         assert!(hold(|c| c.extruder = words(&["direct_drive"])));
         assert!(!hold(|c| c.extruder = words(&["bowden"])));
         assert!(hold(|c| c.tags = words(&["ams", "enclosed"])));
