@@ -5,7 +5,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use rslicer_config::names::clean_name;
-use rslicer_config::{DynamicConfig, Kind, LoadReport, Loader, OptionId, Problem, keys};
+use rslicer_config::{DynamicConfig, LoadReport, Loader, OptionId, Problem, keys};
 use rslicer_geometry::glam::{DAffine3, DVec3};
 use rslicer_model::{
     Emboss, EmbossShape, Object, Origin, Part, PartKind, Plate, SeamModifier, Shared, SvgFile, TextStyle,
@@ -211,17 +211,10 @@ const PLATE_SETTINGS: [(&str, OptionId); 12] = [
 ];
 
 /// Of our own, for a plate for calibration: how to read it, and settings that only we allow on a plate. Without these the
-/// print would not match what it says about itself. The reference ignores them.
+/// print would not match what it says about itself. The reference ignores them. Nothing shows them, so only those are read
+/// that the test needs.
 const TRIAL: &str = "rslicer:calibration";
 const OWN_SETTING: &str = "rslicer:setting:";
-
-/// Texts can be G-code and commands, which nobody would look for on a plate.
-fn is_own_setting(id: OptionId) -> bool {
-    !matches!(id.def().kind, Kind::String)
-        && !id.is_secret()
-        && !id.is_connection()
-        && !PLATE_SETTINGS.iter().any(|(_, known)| *known == id)
-}
 
 /// The mode of printers with several heads in which only one prints. It is not written.
 const SINGLE_HEAD: &str = "primary";
@@ -229,22 +222,21 @@ const SINGLE_HEAD: &str = "primary";
 /// Takes over the name, lock and settings of a plate.
 // Orca: bbs_3mf.cpp::_handle_start_config_metadata
 pub(super) fn read_plate(element: &Element, plate: &mut Plate, report: &mut LoadReport) {
+    let note = metadata(element).find(|(key, _)| *key == TRIAL).map(|(_, text)| text);
+    plate.trial = note.and_then(Trial::from_text);
+    if note.is_some() && plate.trial.is_none() {
+        refuse(report, TRIAL);
+    }
     for (key, value) in metadata(element) {
         // A slip in the names of the first versions with several heads.
         let key = if key == "ixex_parallel_mode" { "imex_parallel_mode" } else { key };
         match key {
             "plater_name" => plate.name = clean_name(value),
             "locked" => plate.locked = matches!(value, "true" | "1"),
-            TRIAL => plate.trial = Trial::from_text(value),
             _ => {}
         }
         if let Some(name) = key.strip_prefix(OWN_SETTING) {
-            let id = OptionId::from_key(name).filter(|id| is_own_setting(*id));
-            if let Some(id) = id
-                && plate.settings.set_text(id, value).is_err()
-            {
-                report.invalid.push(Problem { id, text: clean_name(value) });
-            }
+            read_own(name, value, plate, report);
             continue;
         }
         let Some((_, id)) = PLATE_SETTINGS.iter().find(|(name, _)| *name == key) else { continue };
@@ -264,6 +256,28 @@ pub(super) fn read_plate(element: &Element, plate: &mut Plate, report: &mut Load
         if plate.settings.set_text(*id, &value).is_err() {
             report.invalid.push(Problem { id: *id, text: clean_name(&value) });
         }
+    }
+}
+
+/// Takes over a setting that a test print has on its plate.
+fn read_own(name: &str, value: &str, plate: &mut Plate, report: &mut LoadReport) {
+    let Some(id) = OptionId::from_key(name) else { return refuse(report, name) };
+    let mut read = DynamicConfig::new();
+    let is_fine =
+        read.set_text(id, value).is_ok() && plate.trial.as_ref().is_some_and(|trial| trial.allows(id, &read));
+    if is_fine {
+        plate.settings.apply(&read);
+    } else if !report.invalid.iter().any(|known| known.id == id) {
+        report.invalid.push(Problem { id, text: clean_name(value) });
+    }
+}
+
+/// Notes something that is left out and is no setting.
+fn refuse(report: &mut LoadReport, name: &str) {
+    const MOST: usize = 100;
+    let name = clean_name(name);
+    if report.unknown.len() < MOST && !report.unknown.contains(&name) {
+        report.unknown.push(name);
     }
 }
 
@@ -431,10 +445,13 @@ pub(super) fn write_plate(out: &mut String, plate: &Plate, number: usize) {
             put(out, 4, key, &text);
         }
     }
-    if let Some(trial) = &plate.trial {
-        put(out, 4, TRIAL, &trial.to_text());
-    }
-    for id in plate.settings.ids().filter(|id| is_own_setting(*id)) {
+    let Some(trial) = &plate.trial else { return };
+    put(out, 4, TRIAL, &trial.to_text());
+    for id in plate.settings.ids().filter(|id| trial.allows(*id, &plate.settings)) {
+        // These have names of their own.
+        if PLATE_SETTINGS.iter().any(|(_, known)| *known == id) {
+            continue;
+        }
         if let Some(text) = plate.settings.text(id) {
             put(out, 4, &format!("{OWN_SETTING}{}", id.key()), &text);
         }

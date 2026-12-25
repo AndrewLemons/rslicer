@@ -435,11 +435,11 @@ fn plates_keep_how_a_calibration_is_read() {
     let mut document = painted_cube();
     let plate = document.plates.at_mut(0);
     plate.trial = Some(rslicer_model::Trial {
-        kind: rslicer_model::Calibration::FlowRate,
+        kind: rslicer_model::Calibration::Temperature,
         filament: 1,
         material: "PLA <\"1\"> & more".into(),
         step: 0.0,
-        values: vec![0.95, 1.0, 1.05],
+        values: vec![230.0, 225.0],
     });
     plate.settings.set(keys::SPIRAL_MODE, true);
     plate.settings.set(keys::LAYER_HEIGHT, 0.32);
@@ -451,12 +451,30 @@ fn plates_keep_how_a_calibration_is_read() {
     assert_eq!(read.plates[0].trial, document.plates[0].trial);
     assert_eq!(read.plates[0].settings, document.plates[0].settings);
 
-    // Nobody looks for G-code there.
-    let data = edit(&data, "Metadata/model_settings.config", |text| {
-        text.replace("rslicer:setting:layer_height", "rslicer:setting:machine_start_gcode")
-    });
-    let read = open(data).unwrap().document;
-    assert!(read.plates[0].settings.text(keys::MACHINE_START_GCODE.id).is_none());
+    // Nobody sees these, so there is nothing but what the test needs.
+    let change = |from: &str, to: &str| {
+        let data = edit(&data, "Metadata/model_settings.config", |text| {
+            assert!(text.contains(from), "{from}");
+            text.replace(from, to)
+        });
+        open(data).unwrap()
+    };
+    for (key, value) in [("z_offset", "-2"), ("hot_plate_temp", "120"), ("machine_start_gcode", "G28")] {
+        let layer = r#"rslicer:setting:layer_height" value="0.32""#;
+        let read = change(layer, &format!(r#"rslicer:setting:{key}" value="{value}""#));
+        let id = rslicer_config::OptionId::from_key(key).unwrap();
+        assert!(read.document.plates[0].settings.text(id).is_none(), "{key}");
+        assert_eq!(read.report.invalid.iter().map(|p| p.id).collect::<Vec<_>>(), [id]);
+    }
+    let read = change("value=\"230,230\"", "value=\"300,300\"");
+    assert!(read.document.plates[0].settings.text(keys::NOZZLE_TEMPERATURE.id).is_none());
+    for (from, to) in [("temperature 2 0 230", "temperature 2 0 9999"), ("rslicer:calibration", "other")] {
+        let read = change(from, to);
+        let plate = &read.document.plates[0];
+        assert!(plate.trial.is_none());
+        assert!(plate.settings.text(keys::LAYER_HEIGHT.id).is_none(), "settings need a note");
+        assert!(!read.report.is_clean());
+    }
 }
 
 // test_3mf.cpp: Mixed-color filament setup and painting round-trip through a .3mf

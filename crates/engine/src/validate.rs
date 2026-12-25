@@ -17,7 +17,7 @@ use rslicer_gcode::emit::reserved_tags;
 use rslicer_geometry::glam::DVec2;
 use rslicer_geometry::{AreaOps, EPSILON_MM, Point, PointsExt, Polygon};
 use rslicer_model::{BuildVolume, Clash, CopyOutline, Reach, SequentialClearance, clashes};
-use rslicer_print::{FilamentId, Flow, FlowRole, region_filaments};
+use rslicer_print::{FilamentId, Flow, FlowRole, Severity, region_filaments};
 
 use crate::plate::{Plate, PrintObject, has_brim, has_support};
 use crate::problem::{Problem, Reason};
@@ -67,6 +67,12 @@ impl Check<'_> {
 
     fn warn(&mut self, setting: impl Into<OptionId>, reason: Reason) {
         self.problems.push(Problem::warning(reason).with_setting(setting));
+    }
+
+    /// A warning about what can break something.
+    fn alarm(&mut self, setting: impl Into<OptionId>, reason: Reason) {
+        let problem = Problem { warning: Some(Severity::Critical), ..Problem::error(reason) };
+        self.problems.push(problem.with_setting(setting));
     }
 
     fn is(&self, key: Key<bool>) -> bool {
@@ -149,6 +155,7 @@ impl Check<'_> {
         if self.plate.tools.nozzles().len() < 2 && used.len() > 1 {
             self.temperatures(&used);
         }
+        self.heat(&used);
         self.bed(&used);
         self.pressure_advance(&used);
     }
@@ -184,6 +191,71 @@ impl Check<'_> {
         }
     }
 
+    /// Files of strangers and slips of the finger can ask for anything, and firmwares do not always stop it.
+    // Orca: ConfigManipulation.cpp::check_nozzle_temperature_range. That only looks while a setting is edited, and nothing
+    // there looks at beds.
+    fn heat(&mut self, used: &[usize]) {
+        /// °C. The hottest nozzles on the market reach this.
+        const HOTTEST_NOZZLE: i32 = 500;
+        /// What desktop printers reach, and what no plastic for printing needs.
+        const HOT_BED: i32 = 120;
+        const HOTTEST_BED: i32 = 200;
+        let config = self.config;
+        let at = |key: Key<List<i32>>, filament| config.get_or_default(key).at(filament);
+        let printing = [keys::NOZZLE_TEMPERATURE_INITIAL_LAYER, keys::NOZZLE_TEMPERATURE];
+        let others = [
+            keys::FILAMENT_FLUSH_TEMP,
+            keys::FILAMENT_TOWER_INTERFACE_PRINT_TEMP,
+            keys::IDLE_TEMPERATURE,
+            // For flushing, unless there is a temperature for it.
+            keys::NOZZLE_TEMPERATURE_RANGE_HIGH,
+        ];
+        let beds = bed_temperatures(config.get_or_default(keys::CURR_BED_TYPE));
+        let (first, usual) = beds.unwrap_or((keys::HOT_PLATE_TEMP_INITIAL_LAYER, keys::HOT_PLATE_TEMP));
+        for &f in used {
+            let filament = f + 1;
+            for key in printing.into_iter().chain(others) {
+                let celsius = at(key, f);
+                if celsius > HOTTEST_NOZZLE {
+                    self.error(key, Reason::NozzleTooHot { filament, celsius });
+                }
+            }
+            let (lowest, highest) =
+                (at(keys::NOZZLE_TEMPERATURE_RANGE_LOW, f), at(keys::NOZZLE_TEMPERATURE_RANGE_HIGH, f));
+            for key in printing {
+                let celsius = at(key, f);
+                if highest > 0 && (highest + 1..=HOTTEST_NOZZLE).contains(&celsius) {
+                    self.alarm(key, Reason::HotterThanFilament { filament, celsius, highest });
+                } else if (1..lowest).contains(&celsius) {
+                    self.warn(key, Reason::ColderThanFilament { filament, celsius, lowest });
+                }
+            }
+            for key in [first, usual] {
+                let celsius = at(key, f);
+                let reason = Reason::BedTooHot { filament, celsius };
+                if celsius > HOTTEST_BED {
+                    self.error(key, reason);
+                } else if celsius > HOT_BED {
+                    self.alarm(key, reason);
+                }
+            }
+        }
+    }
+
+    /// Whether the first layer is below the bed, as far as the printer knows where that is.
+    fn first_layer(&mut self) {
+        /// mm. An endstop can be a little too high, for which the offset is meant.
+        const MOST: f64 = 1.0;
+        let offset = self.config.get_or_default(keys::Z_OFFSET);
+        let z = self.config.get_or_default(keys::INITIAL_LAYER_PRINT_HEIGHT) + offset;
+        let reason = Reason::BelowBed { z, offset };
+        if z < -MOST {
+            self.error(keys::Z_OFFSET, reason);
+        } else if z <= 0.0 {
+            self.alarm(keys::Z_OFFSET, reason);
+        }
+    }
+
     fn bed(&mut self, used: &[usize]) {
         let is_bambu = self.plate.is_bambu;
         if !is_bambu && !self.is(keys::SUPPORT_MULTI_BED_TYPES) {
@@ -212,6 +284,7 @@ impl Check<'_> {
 
     /// Kinds of printers that rslicer cannot drive.
     fn printer(&mut self) {
+        self.first_layer();
         if self.is(keys::BELT_PRINTER) {
             self.error(keys::BELT_PRINTER, Reason::BeltPrinter);
         }
@@ -662,6 +735,51 @@ mod tests {
         assert_eq!(find("G92E0"), (true, true));
         assert_eq!(find("g92 e0"), (true, false));
         assert_eq!(find("G92 E1\nG92 X0\nG92 E0 X0\n;G92 E0"), (false, false));
+    }
+
+    #[test]
+    fn nothing_gets_too_hot() {
+        let cube = snapshot(&[(DVec2::splat(50.0), DVec3::splat(20.0))]);
+        let one = |v: i32| -> List<i32> { [v].into_iter().collect() };
+        let ranged = with(&cube, keys::NOZZLE_TEMPERATURE_RANGE_LOW, one(190));
+        let ranged = with(&ranged, keys::NOZZLE_TEMPERATURE_RANGE_HIGH, one(240));
+        let found = |key: Key<List<i32>>, value: i32| -> Vec<_> {
+            let about = |p: &Problem| p.setting == Some(key.id);
+            let found = problems(&with(&ranged, key, one(value))).into_iter().filter(about);
+            found.map(|p| (p.warning, p.reason)).collect()
+        };
+        let filament = 1;
+        for key in [keys::NOZZLE_TEMPERATURE, keys::NOZZLE_TEMPERATURE_INITIAL_LAYER] {
+            assert_eq!(found(key, 240), []);
+            let hot = Reason::HotterThanFilament { filament, celsius: 300, highest: 240 };
+            assert_eq!(found(key, 300), [(Some(Severity::Critical), hot)]);
+            let cold = Reason::ColderThanFilament { filament, celsius: 150, lowest: 190 };
+            assert_eq!(found(key, 150), [(Some(Severity::Notice), cold)]);
+            assert_eq!(found(key, 900), [(None, Reason::NozzleTooHot { filament, celsius: 900 })]);
+        }
+        let flush = keys::FILAMENT_FLUSH_TEMP;
+        assert_eq!(found(flush, 900), [(None, Reason::NozzleTooHot { filament, celsius: 900 })]);
+        for key in [keys::HOT_PLATE_TEMP, keys::HOT_PLATE_TEMP_INITIAL_LAYER] {
+            let ranged = with(&ranged, keys::CURR_BED_TYPE, BedType::HighTemp);
+            for (celsius, warning) in [(140, Some(Severity::Critical)), (250, None)] {
+                let problems = problems(&with(&ranged, key, one(celsius)));
+                let problem = problems.iter().find(|p| p.setting == Some(key.id)).unwrap();
+                assert_eq!((problem.warning, &problem.reason), (warning, &Reason::BedTooHot { filament, celsius }));
+            }
+        }
+    }
+
+    #[test]
+    fn the_first_layer_is_above_the_bed() {
+        let cube = snapshot(&[(DVec2::splat(50.0), DVec3::splat(20.0))]);
+        let cube = with(&cube, keys::INITIAL_LAYER_PRINT_HEIGHT, 0.2);
+        let found = |offset: f64| {
+            let problems = problems(&with(&cube, keys::Z_OFFSET, offset));
+            problems.into_iter().find(|p| p.setting == Some(keys::Z_OFFSET.id)).map(|p| p.warning)
+        };
+        assert_eq!([0.3, 0.0, -0.1].map(found), [None; 3]);
+        assert_eq!(found(-0.3), Some(Some(Severity::Critical)));
+        assert_eq!(found(-2.0), Some(None));
     }
 
     #[test]

@@ -82,6 +82,19 @@ pub enum Reason {
     TemperatureRange,
     #[error("The filaments need nozzle temperatures that are too far apart for a single nozzle.")]
     TemperaturesApart,
+    #[error("Filament {filament} is printed at {celsius} °C, but it is only meant for up to {highest} °C.")]
+    HotterThanFilament { filament: usize, celsius: i32, highest: i32 },
+    #[error("Filament {filament} is printed at {celsius} °C, but it needs at least {lowest} °C to flow well.")]
+    ColderThanFilament { filament: usize, celsius: i32, lowest: i32 },
+    #[error("Filament {filament} asks for a nozzle at {celsius} °C, which no printer withstands.")]
+    NozzleTooHot { filament: usize, celsius: i32 },
+    #[error("Filament {filament} asks for a bed at {celsius} °C, which is more than most printers withstand.")]
+    BedTooHot { filament: usize, celsius: i32 },
+    #[error(
+        "The first layer is printed at Z {z:.2} mm, so the nozzle may scratch the bed. The Z offset of the printer is \
+         {offset} mm."
+    )]
+    BelowBed { z: f64, offset: f64 },
     #[error("Filament {filament} is not meant for this type of bed.")]
     BedType { filament: usize },
     #[error("Adaptive pressure advance is on, but there are no measurements for it.")]
