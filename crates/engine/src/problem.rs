@@ -4,6 +4,7 @@ use rslicer_config::OptionId;
 use rslicer_gcode::Feature;
 use rslicer_print::{HeightError, Severity};
 
+use crate::regions::TooManyRegions;
 use crate::tower::Overlap;
 
 /// Something for the user to look at before slicing.
@@ -56,6 +57,8 @@ pub enum Reason {
     NothingToPrint,
     #[error("The layer heights cannot be used: {0}.")]
     Heights(HeightError),
+    #[error("The object cannot be divided by its settings: {0}.")]
+    Regions(TooManyRegions),
     #[error("The setting cannot be used: {0}.")]
     Setting(rslicer_config::validate::Reason),
     #[error("The preset has {written}, which must be a mistake of its author. {meant} is used instead.")]

@@ -1,5 +1,6 @@
 //! Divides an object into regions, each with one set of settings: by parts, modifiers, height ranges and painting.
 
+use std::collections::BTreeSet;
 use std::sync::Arc;
 
 use rslicer_config::enums::FuzzySkin;
@@ -30,6 +31,16 @@ pub(crate) struct RegionPlan {
     /// The region that takes over where another one is painted with fuzzy skin.
     fuzzy: Vec<(RegionId, RegionId)>,
 }
+
+/// Modifiers can modify what others modified, so each can double the number of members and of regions.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
+#[error("too many modifiers or height ranges overlap")]
+pub struct TooManyRegions;
+
+/// For a height range. More than a project may have parts.
+const MAX_MEMBERS: usize = 1 << 15;
+const MAX_ALL_MEMBERS: usize = 1 << 20;
+const MAX_REGIONS: usize = 4096;
 
 /// What an object consists of between two heights.
 #[derive(Clone, Debug, PartialEq)]
@@ -213,7 +224,7 @@ impl Regions {
 
 impl RegionPlan {
     // Orca: PrintApply.cpp::generate_print_object_regions
-    pub fn new(input: &RegionInput) -> Self {
+    pub fn new(input: &RegionInput) -> Result<Self, TooManyRegions> {
         let parts = &input.object.parts;
         let overrides = &input.overrides;
         let spans = spans(&input.object.ranges, input.z_scale);
@@ -230,6 +241,7 @@ impl RegionPlan {
         let mut ranges: Vec<_> =
             spans.iter().map(|&(from, to, _)| RangeRegions { from, to, members: Vec::new() }).collect();
         let mut boxes: Vec<Vec<Aabb<DVec3>>> = vec![Vec::new(); spans.len()];
+        let mut all_members = 0;
         // Regions print in the order in which they are found: that of the parts, and for each that of the heights.
         for (i, part) in parts.iter().enumerate() {
             if matches!(part.kind, PartKind::SupportEnforcer | PartKind::SupportBlocker | PartKind::Seam(_)) {
@@ -244,6 +256,7 @@ impl RegionPlan {
                 }
                 let grown = DVec3::new(growth, growth, 0.0);
                 let bounds = Aabb { min: bounds.min - grown, max: bounds.max + grown };
+                let before = members.len();
                 let mut add = |parent, region| {
                     members.push(Member { part: i, kind: part.kind, parent, region });
                     boxes.push(bounds);
@@ -267,17 +280,28 @@ impl RegionPlan {
                         }
                     }
                 }
+                all_members += members.len() - before;
+                if members.len() > MAX_MEMBERS
+                    || all_members > MAX_ALL_MEMBERS
+                    || regions.configs.len() > MAX_REGIONS
+                {
+                    return Err(TooManyRegions);
+                }
             }
         }
 
         let mut painted: Vec<(RegionId, u8, RegionId)> = Vec::new();
+        let mut seen = BTreeSet::new();
         for range in &ranges {
+            let of_members = range.members.iter().filter_map(|m| m.region);
+            let new: Vec<RegionId> = of_members.filter(|region| seen.insert(*region)).collect();
             for &color in &colors {
-                for region in range.members.iter().filter_map(|m| m.region) {
-                    if !painted.iter().any(|(r, c, _)| (*r, *c) == (region, color)) {
-                        let mut config = RegionConfig::clone(&regions.configs[region.index()]);
-                        feature_filaments(&mut config).into_iter().for_each(|f| *f = color.into());
-                        painted.push((region, color, regions.find_or_add(config, None)));
+                for &region in &new {
+                    let mut config = RegionConfig::clone(&regions.configs[region.index()]);
+                    feature_filaments(&mut config).into_iter().for_each(|f| *f = color.into());
+                    painted.push((region, color, regions.find_or_add(config, None)));
+                    if regions.configs.len() > MAX_REGIONS {
+                        return Err(TooManyRegions);
                     }
                 }
             }
@@ -293,7 +317,7 @@ impl RegionPlan {
                 fuzzy.push((RegionId::from_index(i), regions.find_or_add(config, None)));
             }
         }
-        Self { regions: regions.configs, ranges, painted, fuzzy }
+        Ok(Self { regions: regions.configs, ranges, painted, fuzzy })
     }
 }
 

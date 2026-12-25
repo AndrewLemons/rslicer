@@ -304,6 +304,13 @@ impl Plate {
                         growth: config.slicing.xy_contour_compensation,
                         gradient_per_part: &gradient_per_part,
                     });
+                    let regions = match regions {
+                        Ok(regions) => regions,
+                        Err(error) => {
+                            problems.push(Problem::error(Reason::Regions(error)).of_object(source));
+                            break;
+                        }
+                    };
                     let config = config.clone();
                     let height = bounds.max.z;
                     drafts.push(Draft { source, copies, config, regions, transform, center, height });
