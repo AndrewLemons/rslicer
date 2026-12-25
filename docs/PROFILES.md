@@ -41,6 +41,12 @@ restores it completely, without the settings that no version of the slicer knows
 The format is described in `crates/orca/src/pack/mod.rs`. It is private: no compatibility between versions is needed,
 since the reader and the file are always built together.
 
+## Conversion to the new library
+
+`rslicer_orca::convert` (feature `convert`) turns all of this into the presets of [PRESETS.md](PRESETS.md), as data. A
+test compares every setting of every preset on every printer that it is offered for, and counts what differs on purpose.
+`cargo run --profile fast -p rslicer-orca --features convert --example convert` prints the numbers.
+
 ## User presets
 
 `Catalog::open` takes a folder with the layout of Orca's `user/default`, and writes files that Orca reads:

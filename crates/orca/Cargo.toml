@@ -12,6 +12,8 @@ workspace = true
 [features]
 # Writing the preset library from vendor profiles; only `cargo xtask` needs it.
 pack = ["dep:brotli", "dep:color_quant", "dep:png"]
+# The conversion of the vendor profiles into the new preset library.
+convert = []
 
 [dependencies]
 rslicer-compat.workspace = true
@@ -31,3 +33,7 @@ uuid = { version = "1", features = ["v5"] }
 
 [dev-dependencies]
 tempfile = "3"
+
+[[example]]
+name = "convert"
+required-features = ["convert"]

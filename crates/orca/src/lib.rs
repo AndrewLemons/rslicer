@@ -24,6 +24,8 @@ mod assets;
 mod bundle;
 mod catalog;
 mod compose;
+#[cfg(any(test, feature = "convert"))]
+pub mod convert;
 mod filament_ids;
 mod fit;
 mod flush;

@@ -1,0 +1,322 @@
+//! Orca's presets as the slicer sees them: the value of each setting for one tool, nozzle and mode of a printer.
+//!
+//! Orca's files hold lists by position, whose meaning is in other lists of the same preset or of the printer. All of
+//! that is settled here, once, for the conversion and for the proof that it is right.
+
+use std::collections::BTreeMap;
+
+use rslicer_config::enums::{ExtruderType, NozzleVolumeType};
+use rslicer_config::variants::{Columns, Table, nozzle_type_of, variant_name};
+use rslicer_config::{DynamicConfig, List, Lookup, OptionId, Per, Value, keys};
+
+use super::model::{Extruder, Flow, Mode};
+use super::values::{ValueId, Values};
+use crate::catalog::{Catalog, Entry};
+use crate::kind::Kind;
+use crate::library::{Library, SystemPreset};
+use crate::pack::PackError;
+use crate::preset::Preset;
+use crate::selection::Choice;
+
+/// One nozzle in one tool of a printer, in one mode: all that a value can depend on, besides the preset it is from.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Spot {
+    /// Counted from zero.
+    pub tool: u8,
+    pub extruder: Extruder,
+    /// As Orca's lists name it.
+    pub variant: Flow,
+    pub mode: Mode,
+}
+
+/// A printer preset of Orca, which stands for one size of nozzle.
+pub struct Machine {
+    pub preset: SystemPreset<'static>,
+    /// The diameter in each tool, in micrometres.
+    pub nozzles: Vec<u32>,
+    /// The nozzles that can be mounted in each tool, the one it comes with first.
+    pub flows: Vec<Vec<Flow>>,
+    extruders: Vec<ExtruderType>,
+    columns: Columns,
+    /// Whether the slicer picks list elements at all: printers without a choice always read the first one.
+    has_choice: bool,
+    /// The filaments and processes that Orca offers, as positions in [`Corpus::rows`].
+    pub filaments: Vec<usize>,
+    pub processes: Vec<usize>,
+}
+
+/// A preset that users can choose, with all its settings.
+pub struct Row {
+    pub preset: SystemPreset<'static>,
+    /// For each of [`Corpus::options`], the elements of the list, or the single value.
+    cells: Vec<Box<[ValueId]>>,
+    columns: Columns,
+}
+
+pub struct Corpus {
+    pub values: Values,
+    pub machines: Vec<Machine>,
+    /// Filaments and processes by their kind, printers in the order of `machines`.
+    pub rows: [Vec<Row>; 3],
+    /// The settings that new presets hold.
+    pub options: [Vec<OptionId>; 3],
+    /// What the program uses if no preset says anything.
+    pub defaults: [Vec<ValueId>; 3],
+}
+
+/// What presets of Orca say about themselves or about other presets. The new ones say it in their header, their
+/// section or not at all.
+pub fn is_bookkeeping(kind: Kind, id: OptionId) -> bool {
+    let shared = [
+        keys::INHERITS.id,
+        keys::PRINT_SETTINGS_ID.id,
+        keys::FILAMENT_SETTINGS_ID.id,
+        keys::PRINTER_SETTINGS_ID.id,
+        keys::COMPATIBLE_PRINTERS.id,
+        keys::COMPATIBLE_PRINTERS_CONDITION.id,
+        keys::COMPATIBLE_PRINTS.id,
+        keys::COMPATIBLE_PRINTS_CONDITION.id,
+        keys::PRINT_EXTRUDER_ID.id,
+        keys::PRINT_EXTRUDER_VARIANT.id,
+        keys::FILAMENT_EXTRUDER_VARIANT.id,
+        keys::FILAMENT_SELF_INDEX.id,
+    ];
+    let printer = [
+        keys::NOZZLE_DIAMETER.id,
+        keys::PRINTER_EXTRUDER_ID.id,
+        keys::PRINTER_EXTRUDER_VARIANT.id,
+        keys::EXTRUDER_VARIANT_LIST.id,
+        keys::PRINTER_VARIANT.id,
+        keys::PRINTER_MODEL.id,
+        keys::DEFAULT_NOZZLE_VOLUME_TYPE.id,
+        keys::DEFAULT_PRINT_PROFILE.id,
+        keys::DEFAULT_FILAMENT_PROFILE.id,
+        keys::UPWARD_COMPATIBLE_MACHINE.id,
+    ];
+    shared.contains(&id) || kind == Kind::Printer && (printer.contains(&id) || id.is_connection())
+}
+
+pub fn micrometres(diameter: f64) -> u32 {
+    (diameter * 1000.0).round() as u32
+}
+
+fn flow_of(nozzle: NozzleVolumeType) -> Flow {
+    match nozzle {
+        NozzleVolumeType::Standard | NozzleVolumeType::Hybrid => Flow::Standard,
+        NozzleVolumeType::HighFlow => Flow::High,
+        NozzleVolumeType::E3dHighFlow => Flow::E3dHigh,
+        NozzleVolumeType::TpuHighFlow => Flow::TpuHigh,
+        NozzleVolumeType::ExtraHighFlow => Flow::ExtraHigh,
+    }
+}
+
+fn nozzle_of(flow: Flow) -> NozzleVolumeType {
+    match flow {
+        Flow::Standard => NozzleVolumeType::Standard,
+        Flow::High => NozzleVolumeType::HighFlow,
+        Flow::E3dHigh => NozzleVolumeType::E3dHighFlow,
+        Flow::TpuHigh => NozzleVolumeType::TpuHighFlow,
+        Flow::ExtraHigh => NozzleVolumeType::ExtraHighFlow,
+    }
+}
+
+impl Machine {
+    fn new(preset: SystemPreset<'static>, config: &DynamicConfig) -> Self {
+        let diameters = config.get_or_default(keys::NOZZLE_DIAMETER);
+        let count = diameters.len().max(1);
+        let types = config.get_or_default(keys::EXTRUDER_TYPE);
+        let first = config.get_or_default(keys::DEFAULT_NOZZLE_VOLUME_TYPE);
+        let lists = config.get_or_default(keys::EXTRUDER_VARIANT_LIST);
+        let flows: Vec<_> = (0..count)
+            .map(|tool| {
+                let list = lists.at(tool);
+                let named = list.split(',').filter_map(nozzle_type_of).map(flow_of);
+                let mut flows: Vec<_> = named.collect();
+                let first = flow_of(first.at(tool));
+                flows.sort_by_key(|flow| (*flow != first, *flow));
+                flows.dedup();
+                if flows.is_empty() { vec![first] } else { flows }
+            })
+            .collect();
+        Self {
+            preset,
+            nozzles: (0..count).map(|tool| micrometres(diameters.at(tool))).collect(),
+            extruders: (0..count).map(|tool| types.at(tool)).collect(),
+            columns: Columns::of(config, Table::Printer),
+            has_choice: count > 1 || flows.iter().any(|flows| flows.len() > 1),
+            flows,
+            filaments: Vec::new(),
+            processes: Vec::new(),
+        }
+    }
+
+    /// Everything a value can depend on. Only printer presets know modes.
+    pub fn spots(&self, kind: Kind) -> Vec<Spot> {
+        let modes: &[Mode] =
+            if kind == Kind::Printer { &[Mode::Normal, Mode::Quiet] } else { &[Mode::Normal] };
+        let mut spots = Vec::new();
+        for (tool, flows) in self.flows.iter().enumerate() {
+            let extruder = match self.extruders[tool] {
+                ExtruderType::DirectDrive => Extruder::DirectDrive,
+                ExtruderType::Bowden => Extruder::Bowden,
+            };
+            for variant in flows {
+                let spot = |mode: &Mode| Spot { tool: tool as u8, extruder, variant: *variant, mode: *mode };
+                spots.extend(modes.iter().map(spot));
+            }
+        }
+        spots
+    }
+}
+
+fn variant(spot: Spot) -> String {
+    let extruder = match spot.extruder {
+        Extruder::DirectDrive => ExtruderType::DirectDrive,
+        Extruder::Bowden => ExtruderType::Bowden,
+    };
+    variant_name(extruder, nozzle_of(spot.variant)).expect("only mixed nozzles have no name")
+}
+
+impl Row {
+    fn new(
+        preset: SystemPreset<'static>,
+        config: &DynamicConfig,
+        options: &[OptionId],
+        values: &mut Values,
+    ) -> Self {
+        let cells = options.iter().map(|id| {
+            let value = config.value(*id).unwrap_or_else(|| id.default_value());
+            cells(*id, value, values)
+        });
+        let columns = Columns::of(config, preset.kind().table());
+        Self { preset, cells: cells.collect(), columns }
+    }
+
+    /// The slot of this preset's lists that a nozzle reads.
+    ///
+    /// Orca: DynamicPrintConfig::update_values_to_printer_extruders,
+    /// DynamicPrintConfig::update_values_to_printer_extruders_for_multiple_filaments
+    pub fn slot(&self, machine: &Machine, spot: Spot) -> usize {
+        let name = variant(spot);
+        let tool = Some(i32::from(spot.tool) + 1);
+        match self.preset.kind() {
+            // Filaments need not know a nozzle; then the first slot applies.
+            Kind::Filament => self.columns.find(None, &name).unwrap_or(0),
+            _ if !machine.has_choice => 0,
+            Kind::Printer => self.columns.exact(tool, &name).unwrap_or(0),
+            // Presets that do not list every tool are read by the position in the printer's own table.
+            Kind::Process => {
+                let own = &self.columns;
+                if own.names.len() > 1 && own.ids.len() >= own.names.len() {
+                    return own.exact(tool, &name).unwrap_or(0);
+                }
+                let supported = &machine.columns;
+                match own.names.len() {
+                    0 | 1 => 0,
+                    n => (0..n)
+                        .find(|i| *own.names[*i] == *name && supported.ids.get(*i).copied() == tool)
+                        .unwrap_or(0),
+                }
+            }
+        }
+    }
+
+    /// How many kinds of nozzles its lists tell apart.
+    pub fn slot_count(&self) -> usize {
+        self.columns.len()
+    }
+
+    /// The value of an option, given by its position in [`Corpus::options`].
+    pub fn value(&self, option: usize, id: OptionId, slot: usize, spot: Spot) -> ValueId {
+        let cells = &self.cells[option];
+        let index = match id.def().per {
+            None | Some(Per::Filament) => 0,
+            Some(Per::Extruder) => spot.tool as usize,
+            Some(Per::MachineMode) => slot * 2 + usize::from(spot.mode == Mode::Quiet),
+            Some(_) => slot,
+        };
+        cells.get(index).copied().unwrap_or(cells[0])
+    }
+}
+
+/// Splits a value into those for single slots.
+fn cells(id: OptionId, value: &Value, values: &mut Values) -> Box<[ValueId]> {
+    let len = value.list_len().unwrap_or(0);
+    let is_per_slot = id.def().is_list && id.def().per.is_some() && !holds_whole_lists(id);
+    if !is_per_slot || len == 0 {
+        return [values.intern(value.clone())].into();
+    }
+    // `nil` in one slot of a list that is not optional reads as the default.
+    let is_optional = rslicer_config::variants::is_filament_override(id);
+    let value = if is_optional { value.clone() } else { value.or_from(id.default_value()) };
+    let first = values.intern(value.select([0]));
+    if (1..len).all(|i| value.select([i]) == value.select([0])) {
+        return [first].into();
+    }
+    (0..len).map(|i| values.intern(value.select([i]))).collect()
+}
+
+/// Drying takes any number of values for one filament, so these lists stay whole.
+pub fn holds_whole_lists(id: OptionId) -> bool {
+    id.key().starts_with("filament_dev_")
+}
+
+impl Corpus {
+    pub fn read(library: &'static Library) -> Result<Self, PackError> {
+        let mut values = Values::default();
+        let options = Kind::ALL.map(|kind| {
+            OptionId::all().filter(|id| kind.has(*id) && !is_bookkeeping(kind, *id)).collect::<Vec<_>>()
+        });
+        let defaults = Kind::ALL.map(|kind| {
+            let defaults = kind.defaults();
+            let ids = options[kind as usize].iter();
+            ids.map(|id| cells(*id, defaults.value(*id).unwrap_or(id.default_value()), &mut values)[0])
+                .collect::<Vec<_>>()
+        });
+        let mut machines = Vec::new();
+        let mut rows = [Vec::new(), Vec::new(), Vec::new()];
+        for kind in Kind::ALL {
+            for preset in library.presets(kind) {
+                let config = preset.resolve()?;
+                if kind == Kind::Printer {
+                    machines.push(Machine::new(preset, &config));
+                }
+                rows[kind as usize].push(Row::new(preset, &config, &options[kind as usize], &mut values));
+            }
+        }
+
+        let positions = |kind: Kind| -> BTreeMap<&str, usize> {
+            rows[kind as usize].iter().enumerate().map(|(i, row)| (row.preset.name(), i)).collect()
+        };
+        let (filaments, processes) = (positions(Kind::Filament), positions(Kind::Process));
+        let catalog = Catalog::new(library);
+        for machine in &mut machines {
+            let choice = Choice::from(Preset::from_system(machine.preset)?);
+            let fit = catalog.fit(&choice);
+            let places = |entries: Vec<Entry>, known: &BTreeMap<&str, usize>| {
+                entries.iter().map(|entry| known[entry.name()]).collect::<Vec<_>>()
+            };
+            machine.filaments = places(fit.filaments(None), &filaments);
+            machine.processes = places(fit.processes(), &processes);
+        }
+        Ok(Self { values, machines, rows, options, defaults })
+    }
+
+    pub fn rows(&self, kind: Kind) -> &[Row] {
+        &self.rows[kind as usize]
+    }
+
+    /// What Orca offers for a machine.
+    pub fn offered<'a>(&self, machine: &'a Machine, kind: Kind) -> &'a [usize] {
+        match kind {
+            Kind::Printer => &[],
+            Kind::Filament => &machine.filaments,
+            Kind::Process => &machine.processes,
+        }
+    }
+}
+
+/// The names in a list of a printer preset.
+pub fn names_in(config: &DynamicConfig, key: rslicer_config::Key<List<std::sync::Arc<str>>>) -> Vec<String> {
+    config.get(key).unwrap_or_default().iter().map(|name| name.to_string()).collect()
+}
