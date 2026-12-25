@@ -25,6 +25,7 @@ rslicer-mesh = { path = "crates/mesh" }
 rslicer-model = { path = "crates/model" }
 rslicer-plan = { path = "crates/plan" }
 rslicer-orca = { path = "crates/orca" }
+rslicer-presets = { path = "crates/presets" }
 rslicer-primitives = { path = "crates/primitives" }
 rslicer-print = { path = "crates/print" }
 rslicer-render = { path = "crates/render" }

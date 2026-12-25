@@ -1,0 +1,30 @@
+[package]
+name = "rslicer-presets"
+description = "Presets of printers, filaments and processes: files, libraries, resolution and checks"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Packing a folder of presets into the file that is embedded in programs; only build steps need it.
+pack = ["dep:brotli"]
+
+[dependencies]
+rslicer-config.workspace = true
+brotli = { version = "9", default-features = false, features = ["std"], optional = true }
+brotli-decompressor = { version = "6.2", default-features = false, features = ["std"] }
+postcard = { version = "1", default-features = false, features = ["use-std"] }
+rayon.workspace = true
+serde = { workspace = true, features = ["rc"] }
+strsim = "0.11"
+thiserror.workspace = true
+toml_edit = "0.25"
+tracing.workspace = true
+
+[dev-dependencies]
+rslicer-presets = { path = ".", features = ["pack"] }
+tempfile = "3"

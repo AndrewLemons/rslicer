@@ -1,0 +1,56 @@
+//! Presets of printers, filaments and processes. `docs/PRESETS.md` describes files, libraries and rules.
+//!
+//! | | |
+//! |-|-|
+//! | [`Preset`], [`PresetFile`] | what one file says, and changing it without harm to the rest of the file |
+//! | [`Library`] | a folder of presets, or the packed one that a program carries |
+//! | [`Libraries`] | all libraries together: finding, listing and searching presets |
+//! | [`Facts`], [`Conditions`] | what is known about the printer in use, and what files ask for |
+//! | [`Chain`] | a preset with all it extends: its settings for a printer, and where each comes from |
+//! | [`check`](mod@check) | what is wrong with a file or a library |
+//!
+//! ```no_run
+//! use rslicer_presets::{Kind, Libraries, Library};
+//!
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! let mut libraries = Libraries::new();
+//! libraries.insert(Library::open_folder("library".as_ref())?);
+//! let official = libraries.iter().next().expect("it was just added").id().clone();
+//! let printer = "bambu/p1s".parse::<rslicer_presets::Reference>()?.within(&official);
+//! let facts = libraries.facts(&printer, None)?.with_nozzle(0.2);
+//! for filament in libraries.offered(Kind::Filament, &facts) {
+//!     let settings = libraries.chain(Kind::Filament, &filament.key())?.resolve(&facts);
+//!     println!("{}: {} settings", filament.entry().name, settings.len());
+//! }
+//! # Ok(())
+//! # }
+//! ```
+
+pub mod check;
+mod facts;
+mod file;
+mod index;
+mod libraries;
+mod library;
+mod manifest;
+mod names;
+mod options;
+pub mod pack;
+mod parse;
+mod preset;
+mod resolve;
+mod write;
+
+pub use facts::{Conditions, Facts};
+pub use file::{EditError, FileError, PresetFile};
+pub use index::{Entry, Shown, usual_path};
+pub use libraries::{ChainError, Found, Libraries, Summary};
+pub use library::{AssetError, FileProblem, Library, LibraryError, LoadError, path_in};
+pub use manifest::{Dependency, MANIFEST, Manifest, compare_versions};
+pub use names::{IdError, Kind, LibraryId, PresetId, PresetKey, Reference};
+pub use parse::{ParseError, ParseReason};
+pub use preset::{
+    Bed, FilamentSection, Installed, Preset, PrinterSection, Problem, ProblemKind, Scope, Section, Selection,
+    Stated, When,
+};
+pub use resolve::{Chain, Origin, Traced};

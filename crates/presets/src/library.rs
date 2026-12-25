@@ -1,0 +1,331 @@
+//! One library, from a folder or packed into one file.
+
+use std::borrow::Cow;
+use std::path::{Path, PathBuf};
+use std::sync::{Arc, OnceLock};
+
+use rayon::prelude::*;
+
+use crate::file::{FileError, PresetFile, read_text};
+use crate::index::{Entry, usual_path};
+use crate::manifest::{MANIFEST, Manifest};
+use crate::names::{Kind, LibraryId, PresetId, PresetKey, folder as kind_folder};
+use crate::pack::{self, Assets, PackError, Texts};
+use crate::parse::{self, ParseError};
+use crate::preset::{Preset, Problem};
+
+/// A library and an index of its presets. Settings are read when they are asked for.
+#[derive(Debug)]
+pub struct Library {
+    pub(crate) manifest: Manifest,
+    manifest_problems: Vec<Problem>,
+    /// Sorted by kind and id.
+    pub(crate) entries: Vec<Entry>,
+    /// Former ids, sorted, with the index of what has them.
+    former: Vec<(Kind, PresetId, u32)>,
+    loaded: Box<[OnceLock<Result<Arc<Preset>, Arc<LoadError>>>]>,
+    source: Source,
+    pub(crate) problems: Vec<FileProblem>,
+}
+
+#[derive(Debug)]
+enum Source {
+    Folder(PathBuf),
+    Pack { pack: Cow<'static, [u8]>, texts: Texts, assets: Option<Assets> },
+}
+
+/// A file of a library that is left out.
+#[derive(Debug, thiserror::Error)]
+pub enum FileProblem {
+    #[error(transparent)]
+    Unreadable(#[from] FileError),
+    #[error("{file}: `{id}` is already the id of another {kind}, in {other}")]
+    Duplicate { file: String, other: String, kind: Kind, id: PresetId },
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum LibraryError {
+    #[error("{} cannot be read: {error}", .path.display())]
+    Folder { path: PathBuf, error: std::io::Error },
+    #[error(transparent)]
+    Manifest(#[from] FileError),
+    #[error(transparent)]
+    Pack(#[from] PackError),
+    #[error("{} files cannot be used; the first problem: {}", .0.len(), .0[0])]
+    Files(Vec<FileProblem>),
+    #[error(transparent)]
+    Load(#[from] LoadError),
+}
+
+/// A preset that the index lists cannot be read.
+#[derive(Debug, thiserror::Error)]
+pub enum LoadError {
+    #[error(transparent)]
+    File(#[from] FileError),
+    #[error(transparent)]
+    Pack(#[from] PackError),
+    #[error("{file} describes another preset now; the library must be opened again")]
+    Changed { file: String },
+}
+
+impl From<ParseError> for LoadError {
+    fn from(error: ParseError) -> Self {
+        Self::File(error.into())
+    }
+}
+
+/// A picture or a model of a library.
+#[derive(Debug, thiserror::Error)]
+pub enum AssetError {
+    #[error("the library has no file `{0}`")]
+    Missing(String),
+    #[error("`{0}` is not a path in the `assets` folder of a library")]
+    BadPath(String),
+    #[error("`{path}` cannot be read: {error}")]
+    Read { path: String, error: std::io::Error },
+    #[error(transparent)]
+    Pack(#[from] PackError),
+}
+
+impl Library {
+    /// Reads the index of a folder. Files that cannot be read are left out and listed in [`problems`](Self::problems).
+    pub fn open_folder(folder: &Path) -> Result<Self, LibraryError> {
+        let path = folder.join(MANIFEST);
+        let (manifest, manifest_problems) = match read_text(&path) {
+            Ok(text) => Manifest::parse(&text, &path.to_string_lossy()).map_err(FileError::from)?,
+            Err(FileError::Read { error, .. }) if error.kind() == std::io::ErrorKind::NotFound => {
+                return Err(FileError::from(Manifest::missing(&path.to_string_lossy())).into());
+            }
+            Err(error) => return Err(error.into()),
+        };
+        let mut files = Vec::new();
+        for kind in Kind::ALL {
+            files.extend(files_below(folder, kind_folder(kind))?);
+        }
+        files.retain(|(name, _)| name.ends_with(".toml"));
+        let read: Vec<_> = files
+            .into_par_iter()
+            .map(|(name, path)| PresetFile::read(&path).map(|file| Entry::new(file.preset(), &name)))
+            .collect();
+        let mut problems = Vec::new();
+        let mut entries: Vec<Entry> = Vec::with_capacity(read.len());
+        for result in read {
+            match result {
+                Ok(entry) => entries.push(entry),
+                Err(error) => problems.push(error.into()),
+            }
+        }
+        // Of several files with one id, the one in the right place counts.
+        entries.sort_by(|a, b| {
+            (a.kind(), &a.id, a.path.is_some(), &a.path).cmp(&(b.kind(), &b.id, b.path.is_some(), &b.path))
+        });
+        entries.dedup_by(|later, kept| {
+            let is_same = later.kind() == kept.kind() && later.id == kept.id;
+            if is_same {
+                let file = |entry: &Entry| folder.join(entry.path()).to_string_lossy().into_owned();
+                let (kind, id) = (kept.kind(), kept.id.clone());
+                problems.push(FileProblem::Duplicate { file: file(later), other: file(kept), kind, id });
+            }
+            is_same
+        });
+        for problem in &problems {
+            tracing::warn!("{problem}");
+        }
+        let mut library = Self::new(manifest, entries, Source::Folder(folder.to_owned()));
+        library.manifest_problems = manifest_problems;
+        library.problems = problems;
+        Ok(library)
+    }
+
+    /// Opens a library that [`pack`](crate::pack::pack) wrote, such as one that is embedded in the program.
+    pub fn from_pack(pack: impl Into<Cow<'static, [u8]>>) -> Result<Self, PackError> {
+        let pack = pack.into();
+        let (manifest, entries, texts) = pack::open(&pack)?;
+        Ok(Self::new(manifest, entries, Source::Pack { pack, texts, assets: None }))
+    }
+
+    /// Adds the pictures and models of a packed library.
+    pub fn with_assets(mut self, pack: impl Into<Cow<'static, [u8]>>) -> Result<Self, PackError> {
+        if let Source::Pack { assets, .. } = &mut self.source {
+            *assets = Some(Assets::open(pack.into())?);
+        }
+        Ok(self)
+    }
+
+    fn new(manifest: Manifest, entries: Vec<Entry>, source: Source) -> Self {
+        let mut former: Vec<_> = entries
+            .iter()
+            .zip(0..)
+            .flat_map(|(entry, index)| entry.formerly.iter().map(move |id| (entry.kind(), id.clone(), index)))
+            .collect();
+        former.sort_unstable();
+        let loaded = entries.iter().map(|_| OnceLock::new()).collect();
+        Self {
+            manifest,
+            manifest_problems: Vec::new(),
+            entries,
+            former,
+            loaded,
+            source,
+            problems: Vec::new(),
+        }
+    }
+
+    pub fn id(&self) -> &LibraryId {
+        &self.manifest.id
+    }
+
+    pub fn manifest(&self) -> &Manifest {
+        &self.manifest
+    }
+
+    /// What of the manifest could not be used.
+    pub fn manifest_problems(&self) -> &[Problem] {
+        &self.manifest_problems
+    }
+
+    /// The files that were left out.
+    pub fn problems(&self) -> &[FileProblem] {
+        &self.problems
+    }
+
+    /// The folder this was read from.
+    pub fn folder(&self) -> Option<&Path> {
+        match &self.source {
+            Source::Folder(folder) => Some(folder),
+            Source::Pack { .. } => None,
+        }
+    }
+
+    pub fn entries(&self) -> &[Entry] {
+        &self.entries
+    }
+
+    /// The presets of one kind, bases included, sorted by id.
+    pub fn of_kind(&self, kind: Kind) -> &[Entry] {
+        let start = self.entries.partition_point(|entry| entry.kind() < kind);
+        let end = self.entries.partition_point(|entry| entry.kind() <= kind);
+        &self.entries[start..end]
+    }
+
+    /// Finds a preset by its id, or by one that it had before.
+    pub fn find(&self, kind: Kind, id: &PresetId) -> Option<&Entry> {
+        self.position(kind, id).map(|index| &self.entries[index])
+    }
+
+    pub(crate) fn position(&self, kind: Kind, id: &PresetId) -> Option<usize> {
+        let current = self.entries.binary_search_by(|entry| (entry.kind(), &entry.id).cmp(&(kind, id)));
+        current.ok().or_else(|| {
+            let first = self.former.partition_point(|(k, former, _)| (*k, former) < (kind, id));
+            let (k, former, index) = self.former.get(first)?;
+            (*k == kind && former == id).then_some(*index as usize)
+        })
+    }
+
+    pub fn key(&self, entry: &Entry) -> PresetKey {
+        PresetKey { library: self.id().clone(), id: entry.id.clone() }
+    }
+
+    /// The name of a preset's file for people.
+    pub fn file_name(&self, entry: &Entry) -> String {
+        match &self.source {
+            Source::Folder(folder) => folder.join(entry.path()).to_string_lossy().into_owned(),
+            Source::Pack { .. } => format!("{}:{}", self.id(), entry.path()),
+        }
+    }
+
+    /// Everything a preset says. It is read once and kept.
+    pub fn load(&self, kind: Kind, id: &PresetId) -> Option<Result<Arc<Preset>, Arc<LoadError>>> {
+        self.position(kind, id).map(|index| self.load_at(index))
+    }
+
+    pub(crate) fn load_at(&self, index: usize) -> Result<Arc<Preset>, Arc<LoadError>> {
+        let read = || {
+            let entry = &self.entries[index];
+            let file: Arc<str> = self.file_name(entry).into();
+            let (preset, _) = parse::preset(&self.text_at(index)?, &file)?;
+            // The folder may have changed since it was indexed.
+            if preset.kind() != entry.kind() || preset.id != entry.id {
+                return Err(LoadError::Changed { file: file.to_string() });
+            }
+            Ok(Arc::new(preset))
+        };
+        self.loaded[index].get_or_init(|| read().map_err(Arc::new)).clone()
+    }
+
+    /// The file of a preset as it is, comments included: to show it, or to copy it into another library.
+    pub fn text(&self, kind: Kind, id: &PresetId) -> Option<Result<Cow<'_, str>, LoadError>> {
+        self.position(kind, id).map(|index| self.text_at(index))
+    }
+
+    pub(crate) fn text_at(&self, index: usize) -> Result<Cow<'_, str>, LoadError> {
+        Ok(match &self.source {
+            Source::Folder(folder) => read_text(&folder.join(self.entries[index].path()))?.into(),
+            Source::Pack { pack, texts, .. } => texts.get(pack, index)?.into(),
+        })
+    }
+
+    /// A file that a preset names, such as `assets/bambu/p1s.png`.
+    pub fn asset(&self, path: &str) -> Result<Cow<'_, [u8]>, AssetError> {
+        if !is_asset_path(path) {
+            return Err(AssetError::BadPath(path.into()));
+        }
+        let missing = || AssetError::Missing(path.into());
+        match &self.source {
+            Source::Folder(folder) => match std::fs::read(folder.join(path)) {
+                Ok(content) => Ok(content.into()),
+                Err(error) if error.kind() == std::io::ErrorKind::NotFound => Err(missing()),
+                Err(error) => Err(AssetError::Read { path: path.into(), error }),
+            },
+            Source::Pack { assets, .. } => {
+                Ok(assets.as_ref().and_then(|assets| assets.get(path)).ok_or_else(missing)??)
+            }
+        }
+    }
+}
+
+/// Whether a path leads into the `assets` folder of a library and not out of it.
+pub(crate) fn is_asset_path(path: &str) -> bool {
+    path.strip_prefix("assets/").is_some_and(|rest| {
+        !rest.contains(['\\', ':', '\0'])
+            && rest.split('/').all(|part| !part.is_empty() && part != "." && part != "..")
+    })
+}
+
+/// All files below a folder of a library, with their paths from its top, sorted. Links are not followed: they could lead
+/// anywhere.
+pub(crate) fn files_below(library: &Path, folder: &str) -> Result<Vec<(String, PathBuf)>, LibraryError> {
+    let mut files = Vec::new();
+    let mut folders = vec![(folder.to_owned(), library.join(folder))];
+    while let Some((name, path)) = folders.pop() {
+        let failed = |error| LibraryError::Folder { path: path.clone(), error };
+        let entries = match std::fs::read_dir(&path) {
+            Ok(entries) => entries,
+            // Libraries need not have presets of every kind.
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(error) => return Err(failed(error)),
+        };
+        for entry in entries {
+            let entry = entry.map_err(failed)?;
+            let file_name = entry.file_name();
+            let file_name = file_name.to_string_lossy();
+            if file_name.starts_with('.') {
+                continue;
+            }
+            let name = format!("{name}/{file_name}");
+            let kind = entry.file_type().map_err(failed)?;
+            if kind.is_dir() {
+                folders.push((name, entry.path()));
+            } else if kind.is_file() {
+                files.push((name, entry.path()));
+            }
+        }
+    }
+    files.sort_unstable();
+    Ok(files)
+}
+
+/// Where a preset is saved in a library folder.
+pub fn path_in(folder: &Path, preset: &Preset) -> PathBuf {
+    folder.join(usual_path(preset.kind(), &preset.id))
+}
