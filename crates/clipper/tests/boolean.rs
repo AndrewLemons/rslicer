@@ -2,7 +2,7 @@ mod common;
 
 use common::{Rng, area, assert_valid, distance, edges, filled, slices, winding};
 use rslicer_clipper::{BooleanOp, Clipper, FillRule, Regions, Rings};
-use rslicer_primitives::{MAX_COORD, Point};
+use rslicer_primitives::{MAX_COORD, Point, Rect};
 
 const OPS: [BooleanOp; 4] =
     [BooleanOp::Union, BooleanOp::Intersection, BooleanOp::Difference, BooleanOp::Xor];
@@ -92,6 +92,32 @@ fn nests_islands_as_regions() {
     let mut holes: Vec<_> = out.iter().map(|r| r.holes().len()).collect();
     holes.sort();
     assert_eq!(holes, [0, 1, 1]);
+}
+
+#[test]
+fn holes_are_matched_among_many_rings() {
+    // Rings with an island, inside of a frame.
+    let mut rings = vec![square(-100, -100, 40_200), {
+        let mut hole = square(-50, -50, 40_100);
+        hole.reverse();
+        hole
+    }];
+    for (x, y) in (0..200).flat_map(|x| (0..200).map(move |y| (x * 200, y * 200))) {
+        let mut hole = square(x + 10, y + 10, 80);
+        hole.reverse();
+        rings.extend([square(x, y, 100), hole, square(x + 20, y + 20, 60)]);
+    }
+    let start = std::time::Instant::now();
+    let mut out = Regions::default();
+    Clipper::new().offset(slices(&rings), 2.0, rslicer_clipper::Join::Miter { limit: 3.0 }, &mut out);
+    assert!(start.elapsed().as_secs() < 10);
+    assert_eq!(out.len(), 1 + 2 * 40_000);
+    assert_eq!(out.iter().filter(|r| r.holes().len() == 1).count(), 1 + 40_000);
+    let fits = |r: rslicer_clipper::Region| {
+        let around = Rect::from_points(r.outer().iter().copied());
+        r.holes().all(|h| h.iter().all(|p| around.contains(*p)))
+    };
+    assert!(out.iter().all(fits));
 }
 
 #[test]

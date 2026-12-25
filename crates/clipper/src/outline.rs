@@ -109,6 +109,36 @@ impl OutlineUnion {
         Some(&self.result)
     }
 
+    /// How many edges of `raw` cross others, without keeping what is found. Stops soon after `most`. Edges that only touch
+    /// do not count, and long ones that cross at a small angle count more than once.
+    pub fn count_crossings(&mut self, most: usize) -> usize {
+        /// Copies of the same body cross nowhere, however many pairs of edges there are. A lattice has few pairs that do not.
+        const MOST_PAIRS: usize = 1 << 26;
+        self.index(false);
+        let sides = |a: Point, b: Point, p: Point, q: Point| {
+            let (p, q) = (cross3(a, b, p), cross3(a, b, q));
+            (p > 0 && q < 0) || (p < 0 && q > 0)
+        };
+        let (mut count, mut pairs) = (0, 0);
+        for cell in 0..self.grid.cell_count() {
+            let items = self.grid.cell(cell);
+            for (k, &i) in items.iter().enumerate() {
+                let (e, bounds) = (self.grid.edges[i as usize], self.boxes[i as usize]);
+                for &j in &items[k + 1..] {
+                    if bounds.intersects(self.boxes[j as usize]) {
+                        let f = self.grid.edges[j as usize];
+                        count += usize::from(sides(e.a, e.b, f.a, f.b) && sides(f.a, f.b, e.a, e.b));
+                    }
+                }
+                pairs += items.len() - k;
+                if count > most || pairs > MOST_PAIRS {
+                    return count;
+                }
+            }
+        }
+        count
+    }
+
     fn index(&mut self, result: bool) {
         let rings = if result { &self.result } else { &self.raw };
         let edges = &mut self.grid.edges;
@@ -315,6 +345,49 @@ fn contains(ring: &[Point], p: Point) -> bool {
     inside
 }
 
+/// Which rings can be around a place, so that holes need not be compared with all of them. Both lists ascend.
+struct Places {
+    bounds: Rect,
+    /// Number of squares on each side.
+    side: usize,
+    /// Rings that reach into few squares, for each of these.
+    small: Vec<Vec<u32>>,
+    large: Vec<u32>,
+}
+
+impl Places {
+    fn new(rings: &[(usize, Rect)]) -> Self {
+        let bounds = rings.iter().fold(Rect::EMPTY, |all, ring| all.union(ring.1));
+        let side = (rings.len() as f64).sqrt().ceil().min(1024.0) as usize;
+        let mut this = Self { bounds, side, small: vec![Vec::new(); side * side], large: Vec::new() };
+        for (k, (_, ring)) in rings.iter().enumerate() {
+            let ([x0, y0], [x1, y1]) = (this.square(ring.min), this.square(ring.max));
+            if (x1 - x0 + 1) * (y1 - y0 + 1) > 16 {
+                this.large.push(k as u32);
+                continue;
+            }
+            for y in y0..=y1 {
+                (x0..=x1).for_each(|x| this.small[y * side + x].push(k as u32));
+            }
+        }
+        this
+    }
+
+    fn square(&self, p: Point) -> [usize; 2] {
+        let size = self.bounds.size();
+        let index = |at: i64, size: i64| {
+            ((at as f64 / (size as f64 + 1.0) * self.side as f64).max(0.0) as usize).min(self.side - 1)
+        };
+        let Point { x, y } = self.bounds.min;
+        [index(i64::from(p.x) - i64::from(x), size.x), index(i64::from(p.y) - i64::from(y), size.y)]
+    }
+
+    fn small_at(&self, p: Point) -> &[u32] {
+        let [x, y] = self.square(p);
+        &self.small[y * self.side + x]
+    }
+}
+
 /// Matches holes to outer rings. The rings must not touch. Returns false if a hole is not inside any ring.
 pub(crate) fn nest(rings: &Rings, out: &mut Regions) -> bool {
     out.clear();
@@ -340,12 +413,18 @@ pub(crate) fn nest(rings: &Rings, out: &mut Regions) -> bool {
         .collect();
     // The smallest ring around a hole is its outer ring.
     outers.sort_by(|x, y| areas[x.0].total_cmp(&areas[y.0]));
+    let places = Places::new(&outers);
     let mut owned: Vec<(usize, usize)> = Vec::with_capacity(holes);
     for hole in (0..rings.len()).filter(|&i| areas[i] < 0.0) {
         let p = rings.ring(hole)[0];
-        let around = |&&(i, bounds): &&(usize, Rect)| bounds.contains(p) && contains(rings.ring(i), p);
-        let Some(&(outer, _)) = outers.iter().find(around) else { return false };
-        owned.push((outer, hole));
+        let around = |&k: &u32| {
+            let (i, bounds) = outers[k as usize];
+            bounds.contains(p) && contains(rings.ring(i), p)
+        };
+        let small = places.small_at(p).iter().copied().find(around);
+        let large = places.large.iter().copied().take_while(|k| small.is_none_or(|s| *k < s)).find(around);
+        let Some(outer) = large.or(small) else { return false };
+        owned.push((outers[outer as usize].0, hole));
     }
     owned.sort_unstable();
     let mut owned = owned.into_iter().peekable();

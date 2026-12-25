@@ -7,7 +7,7 @@ use i_overlay::i_shape::flat::buffer::FlatContoursBuffer;
 use rslicer_primitives::{MAX_COORD, Point, Rect};
 
 use crate::offset::Scratch;
-use crate::outline::{OutlineUnion, nest};
+use crate::outline::{OutlineUnion, nest, push_tidy};
 use crate::rings::{Regions, Rings};
 
 /// Which winding numbers count as inside. Winding is positive inside counter-clockwise rings.
@@ -128,6 +128,32 @@ impl Clipper {
             BooleanOp::Xor => OverlayRule::Xor,
         };
         self.finish(rule, fill, out);
+    }
+
+    /// Whether edges of these rings cross each other more than `most` times. Resolving that takes some 1000 bytes for each
+    /// crossing, and a few edges can have any number of them.
+    pub fn crosses_more_than<'s>(
+        &mut self,
+        most: usize,
+        rings: impl IntoIterator<Item = &'s [Point], IntoIter: Clone>,
+    ) -> bool {
+        let rings = rings.into_iter();
+        let edges: usize = rings.clone().map(<[Point]>::len).sum();
+        // Every edge can cross every other one.
+        if edges < 2 || edges / 2 * edges.div_ceil(2) <= most {
+            return false;
+        }
+        for ring in rings {
+            self.scratch.ring.clear();
+            self.scratch.ring.extend_from_slice(ring);
+            push_tidy(&mut self.scratch.ring, &mut self.outlines.raw);
+        }
+        let count = self.outlines.count_crossings(most);
+        self.outlines.raw.clear();
+        if self.outlines.memory() > KEEP_BYTES {
+            self.outlines = OutlineUnion::default();
+        }
+        count > most
     }
 
     /// Resolves overlaps and self-intersections within one set of rings.

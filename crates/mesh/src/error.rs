@@ -7,6 +7,8 @@ pub enum MeshError {
     NotFinite { vertex: usize },
     #[error("the mesh has too many vertices or triangles")]
     TooLarge,
+    #[error("bodies of the mesh cross each other in too many places. Merge them where the model was made")]
+    TooManyCrossings,
     #[error("the mesh does not enclose any volume")]
     NoVolume,
     #[error("the {operand} mesh of the boolean is not closed")]

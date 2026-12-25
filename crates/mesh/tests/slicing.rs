@@ -339,3 +339,23 @@ fn slab_outlines_keep_corners_next_to_tiny_edges() {
     let slabs = slice_slabs(&mesh, &zs, &DAffine3::IDENTITY, Monitor::NONE).unwrap();
     assert_near(area(&slabs.bottom[2]), 7.3568, 1e-3);
 }
+
+#[test]
+fn a_lattice_of_countless_crossing_bars_is_refused() {
+    let lattice = |count: usize| {
+        let bar = |i: usize| {
+            let at = i as f32 * 0.2;
+            let length = count as f32 * 0.2;
+            [[at, 0.0, 0.1, length], [0.0, at, length, 0.1]].map(|[x, y, width, depth]| {
+                let mesh = shapes::cuboid(f64::from(width), f64::from(depth), 1.0);
+                let by = Vec3::new(x, y, 0.0) - mesh.bounds().min.with_z(0.0);
+                mesh.transformed(&DAffine3::from_translation(by.as_dvec3())).unwrap()
+            })
+        };
+        let bars: Vec<Mesh> = (0..count).flat_map(bar).collect();
+        merge(&bars.iter().collect::<Vec<_>>())
+    };
+    let cut = |count| slice(&lattice(count), &[0.5], &SliceParams::default(), Monitor::NONE);
+    assert_eq!(cut(50).unwrap()[0].iter().map(|a| a.holes().count()).sum::<usize>(), 49 * 49);
+    assert_eq!(cut(400), Err(MeshError::TooManyCrossings));
+}

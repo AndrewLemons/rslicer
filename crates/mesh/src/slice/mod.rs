@@ -83,6 +83,10 @@ pub struct SliceSegment {
     pub triangle: u32,
 }
 
+/// Edges of a layer that may cross each other, at some 1000 bytes each. A lattice of 250 by 250 bars that were not merged
+/// has as many; a body on its own has none.
+const MAX_CROSSINGS: usize = 1 << 18;
+
 /// Slices a mesh at each of the ascending heights `zs`, giving the solid area of each layer.
 // Orca: TriangleMeshSlicer.cpp::slice_mesh_ex
 pub fn slice(
@@ -97,8 +101,13 @@ pub fn slice(
             _ => params.mode,
         };
         scratch.chainer.run(segments, &mut scratch.loops);
-        make_area(scratch, mode, params)
-    })
+        if scratch.clipper.crosses_more_than(MAX_CROSSINGS, scratch.loops.iter()) {
+            return Err(MeshError::TooManyCrossings);
+        }
+        Ok(make_area(scratch, mode, params))
+    })?
+    .into_iter()
+    .collect()
 }
 
 /// The closed loops on each layer, before any interpretation. Loops around solid run counter-clockwise.
