@@ -175,9 +175,14 @@ is drawn in the colour of the grid. A person can see which plate the settings ar
 - Ready-made G-code that somebody opens is looked through for the printer it is about to go to: places out of its reach,
   heights below the bed, temperatures that no filament for it needs, and another model or nozzle size. One calm line always
   says that the file was not made here and cannot be checked completely. Harm is listed and needs a deliberate yes for exactly
-  that list. So do commands that change offsets, limits, units or sensors of the printer itself, unless its own G-code has them;
-  other settings of the printer are only named. What was checked is a private copy, and that copy is what is sent. Macros and
-  unknown commands are not judged. What was sliced here shows none of this.
+  that list. So do commands that change offsets, limits, units or sensors of the printer itself, unless its own G-code has them,
+  and those that write, delete or run files on it; other settings of the printer are only named. Macros and unknown commands are
+  not judged. What was sliced here shows none of this.
+- Firmwares read odd spellings differently, and none is imitated. Only the plainest one counts: a letter directly followed by a
+  plain number, each letter once, or `NAME KEY=VALUE`. Any other line cannot be read reliably, and that needs a yes too, unless
+  the same line is in the printer's own G-code. Where a printer may skip commands, the lower place is assumed.
+- What was checked is a private copy, and that copy is what is sent. A package is written again from the files that were read in
+  it, so that the printer cannot find another one in it.
 - Presets of an existing OrcaSlicer are imported only when asked, and its files are not changed.
 - Development builds refuse the user's own data folder. Start them with `--datadir DIR`. An option that is not known is an
   error, never a file: the app does not start.

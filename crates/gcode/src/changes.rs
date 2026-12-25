@@ -28,14 +28,27 @@ pub enum Effect {
     Motors,
     /// Settings are stored for later prints, or loaded.
     Stored,
+    /// How it is reached.
+    Network,
     /// Another firmware.
     Firmware,
+    /// Writes, deletes or runs files that are on the printer.
+    Files,
 }
 
 impl Effect {
     /// The printer can run into something or overheat afterwards.
     pub const fn is_dangerous(self) -> bool {
-        matches!(self, Self::Offset | Self::Axes | Self::Limits | Self::Units | Self::Sensors)
+        matches!(
+            self,
+            Self::Offset
+                | Self::Axes
+                | Self::Limits
+                | Self::Units
+                | Self::Sensors
+                | Self::Firmware
+                | Self::Files
+        )
     }
 }
 
@@ -142,6 +155,28 @@ pub(crate) fn change(name: &str, args: &str, flavor: GcodeFlavor) -> Option<Chan
         "M501" => ("M501", Stored, true),
         "SAVE_CONFIG" => ("SAVE_CONFIG", Stored, true),
         "M997" => ("M997", Firmware, true),
+        "M23" => ("M23", Files, true),
+        "M28" => ("M28", Files, true),
+        "M30" => ("M30", Files, true),
+        "M32" => ("M32", Files, true),
+        "M98" => ("M98", Files, true),
+        "M470" => ("M470", Files, is_reprap),
+        "M471" => ("M471", Files, is_reprap),
+        "M472" => ("M472", Files, is_reprap),
+        "M505" => ("M505", Files, is_reprap),
+        "M559" => ("M559", Files, true),
+        "M560" => ("M560", Files, true),
+        "M928" => ("M928", Files, true),
+        "M929" => ("M929", Files, true),
+        "SDCARD_PRINT_FILE" => ("SDCARD_PRINT_FILE", Files, true),
+        "RUN_SHELL_COMMAND" => ("RUN_SHELL_COMMAND", Files, true),
+        "M550" => ("M550", Network, is_reprap && has_args),
+        "M551" => ("M551", Network, is_reprap && has_args),
+        "M552" => ("M552", Network, has_args),
+        "M586" => ("M586", Network, has_args),
+        "M587" => ("M587", Network, has_args),
+        "M588" => ("M588", Network, has_args),
+        "M589" => ("M589", Network, has_args),
         _ => return None,
     };
     is_there.then_some(Change { code, effect })

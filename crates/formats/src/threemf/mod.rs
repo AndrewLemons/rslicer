@@ -16,6 +16,7 @@
 //! The settings of a project are stored as one config. Taking it apart into presets needs a library of presets, so that is
 //! up to the caller: [`Project::document`] has all values in `setup.project`, and the profiles have only their names.
 
+mod anew;
 mod extras;
 mod model;
 mod read;
@@ -27,6 +28,7 @@ use std::borrow::Cow;
 
 use rslicer_config::OptionId;
 
+pub use anew::write_anew;
 pub use read::{Options, Package, Program, Project};
 pub use slice_info::{
     LayerFilaments, MixedFilament, Sequence, SliceInfo, SlicedObject, UsedFilament, UsedNozzle, Warning,

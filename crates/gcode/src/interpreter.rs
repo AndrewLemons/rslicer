@@ -162,6 +162,23 @@ impl Interpreter {
         }
     }
 
+    /// Counts no shift that lifts the nozzle: not every printer takes it for one.
+    pub(crate) fn lower_origin(&mut self) {
+        let raised = self.origin[2].max(0.0);
+        self.origin[2] -= raised;
+    }
+
+    /// Goes on as if either could have happened: with the lower of both heights. Returns whether numbers mean the same in
+    /// both, apart from being distances or not, and whether the place is the same.
+    pub(crate) fn lowest(&mut self, other: &Self) -> (bool, bool) {
+        let is_same = self.scale == other.scale && self.origin[..2] == other.origin[..2];
+        let is_there = self.position[..2] == other.position[..2];
+        self.position[2] = self.position[2].min(other.position[2]);
+        self.origin[2] = self.origin[2].min(other.origin[2]);
+        self.state.z = self.state.z.min(other.state.z);
+        (is_same, is_there)
+    }
+
     pub(crate) fn is_relative(&self) -> bool {
         self.relative
     }
@@ -587,7 +604,7 @@ impl Interpreter {
             140 | 190 | 141 | 191 => {
                 let wait = number >= 190;
                 let heater = if number.is_multiple_of(10) { Heater::Bed } else { Heater::Chamber };
-                if let Some(s) = words.get(b'S') {
+                if let Some(s) = words.get(b'S').or(words.get(b'R')) {
                     self.push(
                         Cmd::Temperature { heater, tool: Cmd::CURRENT_TOOL, celsius: s as f32, wait },
                         out,

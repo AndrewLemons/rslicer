@@ -11,13 +11,16 @@ use rslicer_config::enums::GcodeFlavor;
 
 use crate::changes::{Change, change, split};
 use crate::interpreter::Interpreter;
+use crate::plain::{has_control, is_plain, without_number};
 use crate::words::{Words, klipper_param};
 use crate::{Cmd, Dialect, Feature, Heater, Op, State};
 
 /// What is kept of a line, in bytes. Firmware reads far less.
-const LONGEST: usize = 4 << 10;
+const LONGEST: usize = 16 << 10;
 /// What is read at once without an end, in bytes.
 const PIECE: u64 = 64 << 20;
+/// Blocks within blocks that may be skipped. Nobody writes more.
+const DEEPEST: usize = 8;
 /// How often a scan can be stopped, in lines.
 const TURN: u64 = 1 << 14;
 
@@ -69,15 +72,21 @@ pub struct Deed<'a> {
     pub is_layer: bool,
     /// The file gives distances, not places.
     pub is_relative: bool,
-    /// By how much heights are shifted, in mm.
+    /// Only distances were given since the axes went home, whose heights differ.
+    pub is_from_home: bool,
+    /// It is known where over the bed this is. It may not be after commands that the printer can skip.
+    pub is_there: bool,
+    /// By how much heights are shifted downwards at most, in mm. Never up, as not every printer does that.
     pub shift: f64,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum What {
     Cmd(Cmd),
-    /// The same letter has two values. Printers differ in which of them they take.
-    Twice(char),
+    /// Printers may read this differently, or it goes where nobody can follow. The code is all of the line.
+    Unclear,
+    /// All heights are lower from here on.
+    Lowered,
     /// Something that the printer keeps for itself.
     Changes(Change),
 }
@@ -98,6 +107,12 @@ pub fn scan(
         turn += 1;
         bytes += read;
         if (turn.is_multiple_of(TURN) || read > PIECE) && !is_wanted(bytes) {
+            return Ok(());
+        }
+        // What is behind the end of a comment stays a comment.
+        let is_cut =
+            read > LONGEST as u64 && line.len() == LONGEST && !line.trim_ascii_start().starts_with(b";");
+        if (is_cut || has_control(&line)) && scan.tell(number, "", What::Unclear, &mut see).is_break() {
             return Ok(());
         }
         let line = match std::str::from_utf8(&line) {
@@ -123,7 +138,17 @@ pub fn height_shift(text: &str, flavor: GcodeFlavor) -> f64 {
         // Sees everything, and never asks to stop.
         _ = scan.line(number, line, &mut |_| ControlFlow::Continue(()));
     }
-    scan.shift
+    scan.offsets.iter().sum()
+}
+
+/// How things were before a block.
+struct Skipped {
+    /// The command that begins it.
+    by: &'static str,
+    interpreter: Interpreter,
+    z: i32,
+    is_from_home: bool,
+    is_unsure: bool,
 }
 
 struct Scan {
@@ -133,6 +158,16 @@ struct Scan {
     state: State,
     feature: Feature,
     is_layer: bool,
+    /// See [`Deed::is_there`], for both axes.
+    is_there: [bool; 2],
+    /// See [`Deed::is_from_home`].
+    is_from_home: bool,
+    /// As it was before blocks that may be skipped.
+    skipped: Vec<Skipped>,
+    /// Nobody knows whether numbers are distances now.
+    is_unsure: bool,
+    /// What two kinds of printers were told about heights. Each ignores the other.
+    offsets: [f64; 2],
     shift: f64,
     ops: Vec<Op>,
 }
@@ -145,6 +180,11 @@ impl Scan {
             state: State::default(),
             feature: Feature::Unknown,
             is_layer: false,
+            is_there: [true; 2],
+            is_from_home: true,
+            skipped: Vec::new(),
+            is_unsure: false,
+            offsets: [0.0; 2],
             shift: 0.0,
             ops: Vec::new(),
         }
@@ -156,16 +196,25 @@ impl Scan {
         line: &str,
         see: &mut impl FnMut(Deed) -> ControlFlow<()>,
     ) -> ControlFlow<()> {
-        let line = crate::reader::strip_number(line.trim());
+        let line = line.trim();
         if let Some(comment) = line.strip_prefix(';') {
             self.comment(comment);
             return ControlFlow::Continue(());
         }
         let code = line.split_once(';').map_or(line, |(code, _)| code).trim();
+        let (code, is_numbered) = without_number(code);
+        if code.is_empty() {
+            return ControlFlow::Continue(());
+        }
         if self.flavor != GcodeFlavor::RepRapFirmware {
+            if !is_numbered || !is_plain(code, self.flavor) {
+                self.tell(number, code, What::Unclear, see)?;
+            }
             return self.command(number, code, see);
         }
         // This firmware takes several commands from a line, and comments in parentheses.
+        let whole = code;
+        let mut is_clear = is_numbered && !code.contains('(');
         let code = without_parentheses(code);
         let mut rest = code.trim();
         let is_text = |code: &str| {
@@ -179,10 +228,14 @@ impl Scan {
                     && bytes[i + 1].is_ascii_digit()
             });
             let (first, others) = rest.split_at(next.filter(|_| !is_text(rest)).unwrap_or(rest.len()));
+            is_clear &= is_plain(first.trim(), self.flavor);
             self.command(number, first.trim(), see)?;
             rest = others;
         }
-        ControlFlow::Continue(())
+        match is_clear {
+            true => ControlFlow::Continue(()),
+            false => self.tell(number, whole, What::Unclear, see),
+        }
     }
 
     fn comment(&mut self, comment: &str) {
@@ -203,9 +256,6 @@ impl Scan {
             return ControlFlow::Continue(());
         }
         let is_move = is_move(code);
-        if is_move && let Some(letter) = twice(code) {
-            self.tell(line, code, What::Twice(letter), see)?;
-        }
         let mut ops = std::mem::take(&mut self.ops);
         ops.clear();
         if let Some(args) = is_curve(code) {
@@ -214,13 +264,72 @@ impl Scan {
         } else {
             self.interpreter.command(code, &mut ops);
         }
+        if is_move && !self.interpreter.is_relative() && code.contains(['Z', 'z']) {
+            self.is_from_home = false;
+        }
+        if is_move && self.is_unsure && code.contains(['X', 'x', 'Y', 'y', 'Z', 'z']) {
+            self.is_unsure = false;
+            // Not the line itself is to blame, which any printer may have.
+            self.tell(line, "", What::Unclear, see)?;
+        }
+        if is_move && !self.is_there.iter().all(|is| *is) {
+            // Once it is told where to go, it is known again.
+            let is_absolute = !self.interpreter.is_relative();
+            self.is_there[0] |= is_absolute && code.contains(['X', 'x']);
+            self.is_there[1] |= is_absolute && code.contains(['Y', 'y']);
+        }
         if !is_move {
             let (name, args) = split(code);
+            let shift = self.shift;
+            match &*name {
+                "G28" => {
+                    self.is_from_home |= args.contains(['Z', 'z']) || !args.contains(['X', 'x', 'Y', 'y']);
+                    // Printers of Bambu Lab heat the nozzle to clean it with that.
+                    let celsius = Words::parse(args).get(b'T').filter(|t| *t > 0.0);
+                    ops.extend(celsius.map(nozzle));
+                }
+                "G92" | "RESTORE_GCODE_STATE" => self.interpreter.lower_origin(),
+                "G90" | "G91" => self.is_unsure = false,
+                // Blocks that printers of Bambu Lab run on a condition, and objects that they can leave out.
+                "M622" | "M624" if self.skipped.len() < DEEPEST => self.skipped.push(Skipped {
+                    by: if name == "M622" { "M622" } else { "M624" },
+                    interpreter: self.interpreter.clone(),
+                    z: self.state.z,
+                    is_from_home: self.is_from_home,
+                    is_unsure: self.is_unsure,
+                }),
+                "M622" | "M624" => self.tell(line, "", What::Unclear, see)?,
+                "M623" | "M625" => {
+                    let by = if name == "M623" { "M622" } else { "M624" };
+                    match self.skipped.pop() {
+                        Some(skipped) if skipped.by == by => {
+                            self.is_unsure |= skipped.is_unsure
+                                || self.interpreter.is_relative() != skipped.interpreter.is_relative();
+                            let (is_same, is_there) = self.interpreter.lowest(&skipped.interpreter);
+                            if !is_same {
+                                self.tell(line, "", What::Unclear, see)?;
+                            }
+                            if !is_there {
+                                self.is_there = [false; 2];
+                            }
+                            self.state.z = self.state.z.min(skipped.z);
+                            self.is_from_home &= skipped.is_from_home;
+                        }
+                        // The end of another block.
+                        Some(_) => self.tell(line, "", What::Unclear, see)?,
+                        None => {}
+                    }
+                }
+                _ => {}
+            }
             if let Some(change) = change(&name, args, self.flavor) {
                 self.tell(line, code, What::Changes(change), see)?;
             }
             if ops.is_empty() {
                 self.other(&name, args, &mut ops);
+            }
+            if self.shift < shift {
+                self.tell(line, code, What::Lowered, see)?;
             }
         }
         for op in &ops {
@@ -246,6 +355,8 @@ impl Scan {
             feature: self.feature,
             is_layer: self.is_layer,
             is_relative: self.interpreter.is_relative(),
+            is_from_home: self.is_from_home,
+            is_there: self.is_there == [true; 2],
             shift: self.shift,
         })
     }
@@ -274,11 +385,17 @@ impl Scan {
                 let name = klipper_param(args, "HEATER").unwrap_or("").to_ascii_lowercase();
                 heat(if name.contains("bed") { Heater::Bed } else { Heater::Nozzle }, number("TARGET"));
             }
+            // Anycubic's.
+            "G9111" => {
+                heat(Heater::Nozzle, number("extruderTemp"));
+                heat(Heater::Bed, number("bedTemp"));
+            }
+            "M104.1" => heat(Heater::Nozzle, words().get(b'S')),
             "SET_GCODE_OFFSET" => {
-                self.shift = number("Z").unwrap_or(self.shift) + number("Z_ADJUST").unwrap_or(0.0);
+                self.offsets[0] = number("Z").unwrap_or(self.offsets[0]) + number("Z_ADJUST").unwrap_or(0.0);
             }
             // Bambu Lab's.
-            "G29.1" => self.shift = words().get(b'Z').unwrap_or(self.shift),
+            "G29.1" => self.offsets[1] = words().get(b'Z').unwrap_or(self.offsets[1]),
             // Measures how a heater behaves, which heats it.
             "M303" => {
                 let words = words();
@@ -291,10 +408,23 @@ impl Scan {
                 heat(Heater::Nozzle, words.get(b'R'));
             }
             // How hot the firmware makes the nozzle to flush.
-            "M620.1" => heat(Heater::Nozzle, words().get(b'T').filter(|t| *t > 0.0)),
+            "M620.1" | "M620.10" => heat(Heater::Nozzle, words().get(b'T').filter(|t| *t > 0.0)),
+            // What a material is said to need, to be used by its number later.
+            "M145" => {
+                let words = words();
+                heat(Heater::Nozzle, words.get(b'H'));
+                heat(Heater::Bed, words.get(b'B'));
+                heat(Heater::Chamber, words.get(b'C'));
+            }
             _ => {}
         }
+        self.shift = self.offsets[0].min(0.0) + self.offsets[1].min(0.0);
     }
+}
+
+fn nozzle(celsius: f64) -> Op {
+    let tool = Cmd::CURRENT_TOOL;
+    Cmd::Temperature { heater: Heater::Nozzle, tool, celsius: celsius as f32, wait: false }.into()
 }
 
 /// `G0` to `G3`, however they are written.
@@ -309,22 +439,6 @@ fn is_move(code: &str) -> bool {
 fn is_curve(code: &str) -> Option<&str> {
     let args = code.strip_prefix(['G', 'g'])?.trim_start_matches('0').strip_prefix('5')?;
     (!args.starts_with(|c: char| c.is_ascii_digit() || c == '.')).then_some(args)
-}
-
-/// The first letter that says where to go and is there twice.
-fn twice(code: &str) -> Option<char> {
-    let mut seen = 0_u32;
-    code.bytes().skip(1).find_map(|b| {
-        let bit = match b.to_ascii_uppercase() {
-            b'X' => 1,
-            b'Y' => 2,
-            b'Z' => 4,
-            _ => return None,
-        };
-        let is_known = seen & bit != 0;
-        seen |= bit;
-        is_known.then(|| b.to_ascii_uppercase().into())
-    })
 }
 
 fn without_parentheses(code: &str) -> std::borrow::Cow<'_, str> {
@@ -405,8 +519,7 @@ mod tests {
             all.iter().any(|(line, what, shift)| *line == 3 && is_there(what) && *shift == -4.0),
             "{all:?}"
         );
-        assert!(all.iter().any(|(line, what, _)| *line == 4 && *what == What::Twice('Z')), "{all:?}");
-        assert_eq!(twice("G1 X1 Y2 Z3 E4 F5"), None);
+        assert!(all.iter().any(|(line, what, _)| *line == 4 && *what == What::Unclear), "{all:?}");
     }
 
     #[test]

@@ -175,11 +175,6 @@ impl Package {
         self.archive.stream(&format!("Metadata/plate_{plate}.gcode"))
     }
 
-    /// Whether the archive has several files of the same name. Programs differ in which of them they see.
-    pub fn has_duplicates(&self) -> bool {
-        self.archive.has_duplicates()
-    }
-
     /// The plates whose G-code is in the file.
     pub fn gcode_plates(&self) -> Vec<usize> {
         let number = |name: &str| {

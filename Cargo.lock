@@ -4363,6 +4363,7 @@ dependencies = [
  "rslicer-voronoi",
  "rslicer-walls",
  "serde_json",
+ "tempfile",
  "thiserror 2.0.24",
  "tracing",
  "zip",

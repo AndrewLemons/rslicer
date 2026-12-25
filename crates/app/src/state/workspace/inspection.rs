@@ -4,9 +4,10 @@ use std::fs::File;
 use std::io::BufReader;
 
 use rslicer_device::PrinterConfig;
-use rslicer_engine::inspect::{Found, Harm, InspectError, Machine};
-use rslicer_formats::threemf::Package;
+use rslicer_engine::inspect::{Found, Harm, InspectError, LONGEST, Machine};
+use rslicer_formats::threemf::{Package, write_anew};
 use rslicer_gcode::{Change, Effect, Heater, Probe};
+use rslicer_mesh::Monitor;
 use rslicer_presets::{Library, Origin, Preset, SystemPreset, trusted};
 use tempfile::TempDir;
 
@@ -22,7 +23,8 @@ pub struct Inspected {
     pub note: Option<String>,
     /// It is known what printer it is. Otherwise only what holds for all could be checked.
     pub is_known: bool,
-    /// The file as it was then. This is what is sent, so nobody can put another one in its place.
+    /// The file as it was then. This is what is sent, so nobody can put another one in its place. A package is written anew
+    /// from what was checked, so that the printer cannot find something else in it.
     pub(super) file: PathBuf,
     pub(super) folder: Arc<TempDir>,
 }
@@ -169,7 +171,18 @@ impl Judge {
         let name = path.file_name().unwrap_or_default().to_string_lossy().to_lowercase();
         let is_package = name.ends_with(".3mf");
         let file = folder.path().join(if is_package { "plate.gcode.3mf" } else { "plate.gcode" });
-        std::fs::copy(path, &file).map_err(read)?;
+        let unreadable = |error| crate::engine::open::failed(path, error, false);
+        if is_package {
+            // Nothing else may see it before it is written again.
+            let raw = folder.path().join("raw");
+            std::fs::copy(path, &raw).map_err(read)?;
+            let cancelled = || ctx.check().is_err();
+            write_anew(&raw, &file, Monitor { cancelled: Some(&cancelled), ..Monitor::default() })
+                .map_err(unreadable)?;
+            std::fs::remove_file(raw).map_err(read)?;
+        } else {
+            std::fs::copy(path, &file).map_err(read)?;
+        }
         ctx.check()?;
         let machine = match &self.printer {
             Some(printer) => Machine::of(Library::embedded(), printer, &self.own_filaments)
@@ -179,6 +192,7 @@ impl Judge {
         let mut found = Vec::new();
         let mut models = Vec::new();
         let mut harms = Vec::new();
+        let mut left = LONGEST;
         let unread = |error: InspectError| match error {
             InspectError::Cancelled => EngineError::Cancelled(crate::jobs::Cancelled),
             error => EngineError::Other(format!("The file cannot be checked: {error}")),
@@ -187,21 +201,14 @@ impl Judge {
         let model_of =
             |probe: Probe| probe.config.map(|config| config.get_or_default(keys::PRINTER_MODEL).to_string());
         if is_package {
-            let package = Package::open_on_disk(&file)
-                .map_err(|error| crate::engine::open::failed(path, error, false))?;
-            if package.has_duplicates() {
-                harms.push(
-                    "It has files with the same name. The printer may take the other one than was checked."
-                        .into(),
-                );
-            }
+            let package = Package::open_on_disk(&file).map_err(unreadable)?;
             // The printer has all of them, and offers each.
             for plate in package.gcode_plates() {
                 let missing = || EngineError::Other(format!("The G-code for plate {plate} cannot be read."));
                 let source = || package.gcode(plate).ok_or_else(missing);
                 models.extend(model_of(Probe::of_stream(source()?).map_err(read)?));
                 let source = BufReader::with_capacity(1 << 18, source()?);
-                let of_plate = machine.inspect(source, is_wanted).map_err(unread)?;
+                let of_plate = machine.inspect(source, &mut left, is_wanted).map_err(unread)?;
                 found.extend(of_plate.into_iter().map(|found| (Some(plate), found)));
             }
             // Printers of Bambu Lab go by this.
@@ -214,7 +221,7 @@ impl Judge {
             models.extend(model_of(Probe::new(&mut source).map_err(read)?));
             std::io::Seek::rewind(&mut source).map_err(read)?;
             let source = BufReader::with_capacity(1 << 18, source);
-            let found_here = machine.inspect(source, is_wanted).map_err(unread)?;
+            let found_here = machine.inspect(source, &mut left, is_wanted).map_err(unread)?;
             found.extend(found_here.into_iter().map(|found| (None, found)));
         }
         let mut others: Vec<String> =
@@ -234,7 +241,7 @@ impl Judge {
         found.dedup_by_key(|(_, found)| found.harm.kind());
         harms.extend(found.iter().map(|(plate, found)| in_words(*plate, found)));
         harms.extend(changes_in_words(&dangers).map(|changes| {
-            format!("It changes settings of the printer itself, so that it can crash or overheat, also later: {changes}.")
+            format!("It changes the printer itself, so that it can crash or overheat, also later: {changes}.")
         }));
         let note = changes_in_words(&notes)
             .map(|changes| format!("It changes settings of the printer itself: {changes}."));
@@ -265,6 +272,8 @@ fn changes_in_words(found: &[(Option<usize>, Found)]) -> Option<String> {
             Effect::Motors => "the current of its motors",
             Effect::Stored => "what it has stored",
             Effect::Firmware => "its firmware",
+            Effect::Files => "files that are stored on it",
+            Effect::Network => "how it is reached",
         };
         all.push(format!("{what} ({}, {})", change.code, place(*plate, found.line)));
     }
@@ -278,7 +287,10 @@ fn place(plate: Option<usize>, line: u64) -> String {
 
 fn in_words(plate: Option<usize>, Found { harm, line, z, .. }: &Found) -> String {
     let text = match harm {
-        Harm::Below { .. } => format!("It drives the nozzle {:.1} mm below the surface of the bed", -z),
+        Harm::Below { .. } => match -z {
+            depth if depth < 0.05 => "It prints without any distance to the bed".into(),
+            depth => format!("It drives the nozzle {depth:.1} mm below the surface of the bed"),
+        },
         Harm::Hot { heater, celsius, most } => {
             let what = match heater {
                 Heater::Nozzle => "the nozzle",
@@ -296,8 +308,9 @@ fn in_words(plate: Option<usize>, Found { harm, line, z, .. }: &Found) -> String
             format!("It moves the nozzle {beyond:.0} mm further than this printer usually goes")
         }
         Harm::Excluded { .. } => "It prints where the printer needs the space for something else".into(),
-        Harm::Twice(letter) => {
-            format!("It has a command with two values for {letter}, which printers read differently")
+        Harm::Unclear => {
+            "It has commands that cannot be read reliably, so the printer may do something else than was checked"
+                .into()
         }
         Harm::Changes(change) => format!("It changes the printer with {}", change.code),
     };
@@ -357,7 +370,11 @@ mod tests {
             ("M191 S150", "the chamber to 150 °C"),
             (";LAYER_CHANGE\n;TYPE:Outer wall\nG1 X300 E2", "out of the printable space"),
             ("G1 X500", "further than this printer"),
-            ("G1 Z5 Z1", "two values for Z"),
+            ("G1 Z5 Z1", "cannot be read reliably"),
+            ("G1 X50 Z -9", "cannot be read reliably"),
+            ("M98 P1", "files that are stored on it (M98, line 4)"),
+            ("M997", "its firmware (M997, line 4)"),
+            ("G1 Z-0.2\nG1 X130 E1", "0.2 mm below"),
             ("M851 Z-3\nM500\nM211 S0", "its offsets (M851, line 4), the limits of its axes (M211, line 6)."),
             ("M149 K", "the unit of temperatures (M149, line 4)"),
             (
@@ -458,7 +475,7 @@ mod tests {
         let harms = self::harms(&mut viewing(&path));
         assert!(harms[0].contains("made for the Bambu Lab A1 mini"), "{harms:?}");
         assert!(harms[1].contains("400 °C") && harms[1].contains("plate 2, line 4"), "{harms:?}");
-        // Two files under one name: the printer may see the one that is hidden here.
+        // Two files under one name: the printer only gets the one that was checked.
         let mut data = std::fs::read(&path).unwrap();
         for at in 0..data.len() - 13 {
             if &data[at..at + 13] == b"plate_2.gcode" {
@@ -466,7 +483,14 @@ mod tests {
             }
         }
         std::fs::write(&path, data).unwrap();
-        let harms = self::harms(&mut viewing(&path));
-        assert!(harms[0].contains("files with the same name"), "{harms:?}");
+        let mut w = viewing(&path);
+        let harms = self::harms(&mut w);
+        assert!(harms.len() == 2 && harms[1].contains("400 °C"), "{harms:?}");
+        let parcel = send(&mut w, harms).unwrap();
+        let sent = std::fs::read(&parcel.job.file).unwrap();
+        let count = |name: &[u8]| sent.windows(name.len()).filter(|part| *part == name).count();
+        // Before its contents, in the list, and with its checksum. The settings of the plates name it too, but packed.
+        assert_eq!((count(b"plate_1.gcode"), count(b"plate_2.gcode")), (4, 0));
+        assert_eq!(std::fs::read_dir(parcel.job.file.parent().unwrap()).unwrap().count(), 1);
     }
 }

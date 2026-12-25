@@ -43,7 +43,6 @@ struct Contents {
     data: Data,
     len: u64,
     entries: Vec<Entry>,
-    has_duplicates: bool,
     /// How much may still be unpacked.
     budget: Arc<AtomicU64>,
 }
@@ -60,24 +59,24 @@ fn budget_of(len: u64) -> u64 {
 impl Archive {
     pub fn new(data: Vec<u8>) -> Result<Self> {
         let len = data.len() as u64;
-        let (entries, has_duplicates) = Self::list(Cursor::new(&data), len)?;
-        Ok(Self::with(Data::Memory(data), len, entries, has_duplicates))
+        let entries = Self::list(Cursor::new(&data), len)?;
+        Ok(Self::with(Data::Memory(data), len, entries))
     }
 
     /// Reads from the disk whenever something is needed. Only for files that nobody else changes meanwhile.
     pub fn on_disk(file: File) -> Result<Self> {
         let len = file.metadata()?.len();
-        let (entries, has_duplicates) = Self::list(BufReader::new(&file), len)?;
-        Ok(Self::with(Data::File(Mutex::new(file)), len, entries, has_duplicates))
+        let entries = Self::list(BufReader::new(&file), len)?;
+        Ok(Self::with(Data::File(Mutex::new(file)), len, entries))
     }
 
-    fn with(data: Data, len: u64, entries: Vec<Entry>, has_duplicates: bool) -> Self {
+    fn with(data: Data, len: u64, entries: Vec<Entry>) -> Self {
         let budget = Arc::new(AtomicU64::new(budget_of(len)));
-        Self(Arc::new(Contents { data, len, entries, has_duplicates, budget }))
+        Self(Arc::new(Contents { data, len, entries, budget }))
     }
 
-    /// What is in it, and whether several files have the same name.
-    fn list(source: impl Read + Seek, len: u64) -> Result<(Vec<Entry>, bool)> {
+    /// What is in it.
+    fn list(source: impl Read + Seek, len: u64) -> Result<Vec<Entry>> {
         let mut archive = ZipArchive::new(source)?;
         let mut entries = Vec::with_capacity(archive.len());
         for index in 0..archive.len() {
@@ -111,10 +110,7 @@ impl Archive {
                 checksum: file.crc32(),
             });
         }
-        let names: std::collections::HashSet<_> =
-            entries.iter().map(|e| e.name.to_ascii_lowercase()).collect();
-        let has_duplicates = archive.has_duplicate_names() || names.len() < entries.len();
-        Ok((entries, has_duplicates))
+        Ok(entries)
     }
 
     fn find(&self, name: &str) -> Option<usize> {
@@ -126,11 +122,6 @@ impl Archive {
 
     pub fn names(&self) -> impl Iterator<Item = &str> {
         self.0.entries.iter().map(|e| e.name.as_str())
-    }
-
-    /// Whether there are several files under one name, of which only one is found here.
-    pub fn has_duplicates(&self) -> bool {
-        self.0.has_duplicates
     }
 
     pub fn contains(&self, name: &str) -> bool {
