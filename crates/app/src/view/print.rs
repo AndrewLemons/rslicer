@@ -19,7 +19,10 @@ use crate::printers::spools::{
     Fit, Need, Spool, assign, choice as spool_choice, fit, is_blocked_by_holder, is_other_color, spools,
 };
 use crate::state::command::Command;
-use crate::state::workspace::{Order, Request, Sheet, find_model, model_name, plate_label};
+use crate::state::workspace::{Look, Order, Request, Sheet, find_model, model_name, plate_label};
+
+/// Why a harmful file cannot be sent yet.
+const NOT_ACCEPTED: &str = "This file can harm the printer. Say above that you want to send it anyway.";
 
 pub struct PrintSheet {
     /// The spool for each filament, as far as the user chose one. For this printer and these filaments only.
@@ -29,13 +32,22 @@ pub struct PrintSheet {
     name: Option<String>,
     storage: String,
     options: PrintOptions,
+    /// The harm that the user accepts, of the printer with this id.
+    accepted: (String, Vec<String>),
 }
 
 impl Default for PrintSheet {
     fn default() -> Self {
         let options = PrintOptions { level_bed: true, ..PrintOptions::default() };
         let chosen_for = (String::new(), Vec::new());
-        Self { chosen: Vec::new(), chosen_for, name: None, storage: String::new(), options }
+        Self {
+            chosen: Vec::new(),
+            chosen_for,
+            name: None,
+            storage: String::new(),
+            options,
+            accepted: Default::default(),
+        }
     }
 }
 
@@ -243,7 +255,13 @@ impl Shell {
             notice(ui, Icon::Info, c.ink_2, c.sunken, text, |_| {});
         }
         let nozzles = target.status.as_ref().map_or(&[][..], |status| &status.nozzle_info);
-        let other_nozzle = other_nozzle(&self.workspace.nozzles_needed(), nozzles);
+        let is_told = nozzles.iter().any(|nozzle| nozzle.diameter.is_some());
+        let mut other_nozzle = other_nozzle(&self.workspace.nozzles_needed(), nozzles);
+        let checked = is_viewing.then(|| {
+            let sizes = if is_told { Vec::new() } else { self.workspace.usual_nozzles(&target.config) };
+            let other = other_nozzle.take().or_else(|| other_size(&self.workspace.nozzles_needed(), &sizes));
+            self.look(ui, &target.config, other)
+        });
         if let Some((needed, there)) = other_nozzle {
             let text = format!(
                 "This was sliced for a {needed} mm nozzle, but there is a {there} mm nozzle in the printer. Slice it for \
@@ -252,23 +270,31 @@ impl Shell {
             notice(ui, Icon::TriangleAlert, c.danger, c.danger_soft, &text, |_| {});
         }
         let can_print = target.able.print_after_upload || target.able.start_stored;
+        let (accepted, unchecked) = match checked {
+            Some(Ok(accepted)) => (accepted, None),
+            Some(Err(why)) => (Vec::new(), Some(why)),
+            None => (Vec::new(), None),
+        };
+        let is_harmful = !accepted.is_empty() || unchecked == Some(NOT_ACCEPTED);
         let mut after = None;
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 8.0;
             if can_print {
-                let ready = obstacle.is_none() && is_complete;
-                let button = match other_nozzle {
-                    None => Button::primary("Start print"),
-                    Some(_) => Button::new("Print anyway").kind(ButtonKind::Danger),
+                let ready = obstacle.is_none() && is_complete && unchecked.is_none();
+                let button = match other_nozzle.is_some() || is_harmful {
+                    false => Button::primary("Start print"),
+                    true => Button::new("Print anyway").kind(ButtonKind::Danger),
                 };
                 let button = ui.add_enabled(ready, button.icon(Icon::Play).height(34.0));
-                let why = obstacle.unwrap_or("Choose a spool for every filament first.");
+                let why = obstacle.or(unchecked).unwrap_or("Choose a spool for every filament first.");
                 if button.on_disabled_hover_text(why).clicked() {
                     after = Some(AfterUpload::Print);
                 }
             }
-            let send = ui.add_enabled(target.is_online(), Button::new("Only send the file").height(34.0));
-            if send.on_disabled_hover_text("There is no connection to the printer.").clicked() {
+            let ready = target.is_online() && unchecked.is_none();
+            let send = ui.add_enabled(ready, Button::new("Only send the file").height(34.0));
+            let why = unchecked.unwrap_or("There is no connection to the printer.");
+            if send.on_disabled_hover_text(why).clicked() {
                 after = Some(AfterUpload::Nothing);
             }
         });
@@ -299,10 +325,60 @@ impl Shell {
             if is_numbered { remote_name } else { numbered(&remote_name, self.workspace.prefs.next_print()) };
         let storage = self.sheets.print.storage.clone();
         let job = UploadJob { remote_name, after, storage, options, ..UploadJob::default() };
-        self.workspace.dispatch(Order { printer: id.clone(), is_bundle, job, spools: chosen_spools });
+        self.workspace.dispatch(Order {
+            printer: id.clone(),
+            is_bundle,
+            job,
+            spools: chosen_spools,
+            accepted,
+        });
         self.sheets.print.close();
         self.sheets.printers.show(&id);
         self.sheet = Some(Sheet::Printers);
+    }
+
+    /// Says what is known about a file that was not made here. Returns the harm that the user accepts, or why it cannot be sent.
+    fn look(
+        &mut self,
+        ui: &mut Ui,
+        printer: &PrinterConfig,
+        other_nozzle: Option<(f64, f64)>,
+    ) -> Result<Vec<String>, &'static str> {
+        let c = colors(ui);
+        let look = self.workspace.inspect(printer);
+        let mut text = "This file was not sliced here, so it cannot be checked completely.".to_owned();
+        match &look {
+            Look::Running => text += " Looking through it…",
+            Look::Done(inspected) if !inspected.is_known => {
+                text += " It is not known what printer this is, so only temperatures were checked.";
+            }
+            _ => {}
+        }
+        notice(ui, Icon::Info, c.ink_2, c.sunken, &text, |_| {});
+        let inspected = match look {
+            Look::Running => return Err("The file is still being checked."),
+            Look::Failed(error) => {
+                notice(ui, Icon::TriangleAlert, c.danger, c.danger_soft, &error, |_| {});
+                return Err("The file could not be checked.");
+            }
+            Look::Done(inspected) => inspected,
+        };
+        let mut harms = inspected.harms.clone();
+        harms.extend(other_nozzle.map(|(needed, there)| {
+            format!("It was made for a {needed} mm nozzle, but there is a {there} mm nozzle in the printer.")
+        }));
+        if harms.is_empty() {
+            return Ok(harms);
+        }
+        let text = format!("This file can harm the printer:\n{}", harms.join("\n"));
+        notice(ui, Icon::TriangleAlert, c.danger, c.danger_soft, &text, |_| {});
+        // An answer counts for exactly this.
+        let of = (printer.id.clone(), harms);
+        let accepted = &mut self.sheets.print.accepted;
+        let mut is_on = *accepted == of;
+        toggle_line(ui, &mut is_on, "Send it anyway", "Only if you know what the file does, and why");
+        *accepted = if is_on { of.clone() } else { Default::default() };
+        if is_on { Ok(of.1) } else { Err(NOT_ACCEPTED) }
     }
 
     /// The list of printers, and what is known about the chosen one.
@@ -358,7 +434,8 @@ impl Shell {
             }
         }
         let (config, status, is_other, _) = offers.into_iter().find(|(config, ..)| config.id == *chosen)?;
-        if is_other {
+        // Files on show are looked through, which finds this too.
+        if is_other && !self.workspace.is_viewing() {
             let text = format!(
                 "This was sliced for the {model}. On the {}, it may fail or cause damage.",
                 config.name
@@ -488,6 +565,14 @@ fn other_nozzle(needed: &[(usize, f64)], installed: &[Nozzle]) -> Option<(f64, f
     needed.iter().find_map(|(extruder, size)| {
         let there = f64::from(installed.get(*extruder)?.diameter?);
         ((there - size).abs() > 0.02).then_some((*size, (there * 100.0).round() / 100.0))
+    })
+}
+
+/// The same for a printer that does not tell, but whose preset does.
+fn other_size(needed: &[(usize, f64)], usual: &[f64]) -> Option<(f64, f64)> {
+    needed.iter().find_map(|(extruder, size)| {
+        let there = *usual.get(*extruder)?;
+        ((there - size).abs() > 0.02).then_some((*size, there))
     })
 }
 

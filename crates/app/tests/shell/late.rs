@@ -14,7 +14,7 @@ use super::*;
 const P1S: &str = "Bambu Lab P1S 0.4 nozzle";
 
 /// With a printer that is on show.
-fn with_printer(id: &str) -> Harness<'static, App> {
+pub fn with_printer(id: &str) -> Harness<'static, App> {
     let connections = vec![pretend::config(id, "Workshop")];
     let prefs = Prefs { printer: P1S.into(), connections, ..Prefs::default() };
     let mut harness = window_with(1400.0, 1000.0, prefs);
@@ -22,8 +22,9 @@ fn with_printer(id: &str) -> Harness<'static, App> {
     harness
 }
 
-fn until(harness: &mut Harness<'static, App>, what: &str, is_so: impl Fn(&mut App) -> bool) {
-    for _ in 0..800 {
+pub fn until(harness: &mut Harness<'static, App>, what: &str, is_so: impl Fn(&mut App) -> bool) {
+    // The pretended printers take their time, and other tests run beside this one.
+    for _ in 0..3000 {
         harness.step();
         if is_so(harness.state_mut()) {
             harness.run_steps(3);
@@ -38,7 +39,7 @@ fn status(app: &App, id: &str) -> Option<Arc<PrinterStatus>> {
     app.shell.printers.status(id)
 }
 
-fn is_online(app: &App, id: &str) -> bool {
+pub fn is_online(app: &App, id: &str) -> bool {
     status(app, id).is_some_and(|status| status.link == rslicer_device::Link::Online)
 }
 

@@ -78,7 +78,7 @@ pub enum Event {
 
 /// What belongs to a file on its way.
 struct Load {
-    _folder: Option<TempDir>,
+    _folder: Option<Arc<TempDir>>,
     sent: Option<Sent>,
     spools: Vec<spools::Spool>,
 }

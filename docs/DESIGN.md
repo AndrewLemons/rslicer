@@ -168,6 +168,11 @@ is drawn in the colour of the grid. A person can see which plate the settings ar
 - Vendors change G-code and limits all the time. Where a file does not say that somebody changed a preset, the one here is used
   for everything that matters for safety, with a message that lists what the file had. So ordinary projects stay quiet.
 - Steps of our own calibrations are recognised and need no question.
+- Ready-made G-code that somebody opens is looked through for the printer it is about to go to: places out of its reach,
+  heights below the bed, temperatures that no filament for it needs, and another model or nozzle size. One calm line always
+  says that the file was not made here and cannot be checked completely. Harm is listed and needs a deliberate yes for exactly
+  that list. What was checked is a private copy, and that copy is what is sent. Firmware settings, macros and unknown commands
+  are not judged. What was sliced here shows none of this.
 - Presets of an existing OrcaSlicer are imported only when asked, and its files are not changed.
 - Development builds refuse the user's own data folder. Start them with `--datadir DIR`. An option that is not known is an
   error, never a file: the app does not start.

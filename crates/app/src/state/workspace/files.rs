@@ -265,6 +265,7 @@ impl Workspace {
             }
             Opened::Gcode(view) => {
                 self.prefs.add_recent(&origin.path);
+                self.forget_inspection();
                 self.view(origin.path, *view);
                 self.requests.push(Request::Frame(self.plate_bounds(self.plate)));
             }
@@ -548,6 +549,7 @@ impl Workspace {
     /// Replaces the open project.
     fn begin(&mut self, project: Project, file: Option<PathBuf>) {
         self.viewing = None;
+        self.forget_inspection();
         self.matching = None;
         self.end();
         // Whatever is still going on was meant for the project that goes. Files on their way in and out are not.

@@ -36,6 +36,8 @@ pub struct Order {
     pub job: UploadJob,
     /// Those that the user chose, as they were then.
     pub spools: Vec<Spool>,
+    /// The harm that the user knows of and accepts, for files that were not made here. See [`Workspace::inspect`].
+    pub accepted: Vec<String>,
 }
 
 /// A file that is ready to be sent.
@@ -43,7 +45,7 @@ pub struct Parcel {
     pub printer: String,
     pub job: UploadJob,
     /// Holds the file if it was made for this.
-    pub folder: Option<TempDir>,
+    pub folder: Option<Arc<TempDir>>,
     /// What can be skipped later.
     pub sent: Option<Sent>,
     pub spools: Vec<Spool>,
@@ -182,20 +184,33 @@ impl Workspace {
     /// Prepares a file for a printer. It arrives in [`Workspace::parcels`].
     pub fn dispatch(&mut self, order: Order) {
         if let Some(viewing) = &self.viewing {
-            let Order { printer, mut job, spools, .. } = order;
-            job.file.clone_from(&viewing.path);
+            let Order { printer, mut job, spools, accepted, .. } = order;
+            // Every way to a printer leads through here.
+            let Some(Look::Done(inspected)) = self.look_for(&printer) else {
+                return self.fail("The file was not sent, because it was not checked for this printer.");
+            };
+            if inspected.harms.iter().any(|harm| !accepted.contains(harm)) {
+                return self.fail("The file was not sent, because it can harm the printer.");
+            }
+            job.file.clone_from(&inspected.file);
             job.plate = viewing.package.as_ref().map(|package| package.plate as u32 - 1);
-            self.parcels.push(Parcel { printer, job, folder: None, sent: None, spools });
+            self.parcels.push(Parcel {
+                printer,
+                job,
+                folder: Some(inspected.folder.clone()),
+                sent: None,
+                spools,
+            });
             return;
         }
         match self.finished() {
-            Some(finished) => self.check_scripts(finished, scripts::Held::Send(order)),
+            Some(finished) => self.check_scripts(finished, scripts::Held::Send(order.into())),
             None => self.fail("The plate was not sent, because it has to be sliced again first."),
         }
     }
 
     pub(super) fn pack_order(&mut self, finished: Finished, order: Order, scripting: engine::Scripting) {
-        let Order { printer, is_bundle, mut job, spools } = order;
+        let Order { printer, is_bundle, mut job, spools, .. } = order;
         let photographer = self.photographer.clone();
         self.jobs.start(JobKey::Write, "Preparing the file", move |ctx| {
             let thumbnails = photographer.and_then(|photographer| finished.thumbnails(&*photographer));
@@ -207,7 +222,7 @@ impl Workspace {
             Done::Packed(packed.map(|parcel| {
                 job.file = parcel.file;
                 let sent = sent_objects(&sliced, &job.remote_name, &request.volume);
-                Parcel { printer, job, folder: Some(parcel.folder), sent, spools }
+                Parcel { printer, job, folder: Some(Arc::new(parcel.folder)), sent, spools }
             }))
         });
     }

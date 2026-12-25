@@ -6,6 +6,7 @@ mod carrying;
 mod ears;
 mod files;
 mod heights;
+mod inspection;
 mod knife;
 mod lettering;
 mod matching;
@@ -56,6 +57,7 @@ pub use super::prefs::{Sent, SentObject};
 pub use ears::EarWork;
 pub use files::{Details, Size};
 pub use heights::{Ladder, Pull};
+pub use inspection::{Inspected, Look};
 pub use knife::{Joint, Keep, Knife};
 pub use lettering::{Lettering, Motif, Recipe, Sketch};
 pub use matching::{MOST_COLORS, Matching};
@@ -239,6 +241,8 @@ enum Done {
     Opened(Origin, Option<(PlateId, DVec2)>, Result<Opened, EngineError>),
     /// Another plate of this G-code file.
     Viewed(PathBuf, Result<engine::View, EngineError>),
+    /// For this printer.
+    Inspected([String; 3], Result<Inspected, EngineError>),
     Recolored(Result<engine::Coloring, EngineError>),
     /// A copy for after a crash, of this state.
     Kept(u64, Result<(), EngineError>),
@@ -311,6 +315,8 @@ pub struct Workspace {
     clipboard: Vec<(Arc<Object>, Vec<DAffine3>)>,
     pasted: u32,
     viewing: Option<Viewing>,
+    /// What the file on show would do to the printer that it may be sent to.
+    inspection: Option<inspection::Inspection>,
     /// What was read and is not taken in yet, one after the other.
     arrivals: VecDeque<Arrival>,
     /// The one that the user is being asked about.
@@ -385,6 +391,7 @@ impl Workspace {
             clipboard: Vec::new(),
             pasted: 0,
             viewing: None,
+            inspection: None,
             arrivals: VecDeque::new(),
             waiting: None,
             matching: None,
@@ -471,6 +478,7 @@ impl Workspace {
     /// Returns from a G-code file to the project.
     pub fn close_view(&mut self) {
         if self.viewing.take().is_some() {
+            self.forget_inspection();
             self.show_toolpaths = false;
             self.requests.push(Request::Frame(self.filled_bounds(self.plate)));
         }
@@ -894,6 +902,7 @@ impl Workspace {
                     }
                 });
             }
+            Done::Inspected(of, result) => self.inspected(of, result),
             Done::Packed(Ok(parcel)) => self.parcels.push(parcel),
             Done::Opened(_, _, Err(e))
             | Done::Saved(_, _, _, Err(e))

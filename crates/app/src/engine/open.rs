@@ -332,7 +332,7 @@ pub(super) fn save(project: &Project, path: &Path, ctx: &JobCtx) -> Result<(), E
     export.save(path).map_err(|e| failed(path, e, true))
 }
 
-pub(super) fn failed(path: &Path, error: FormatError, writing: bool) -> EngineError {
+pub(crate) fn failed(path: &Path, error: FormatError, writing: bool) -> EngineError {
     let path = path.to_owned();
     match error {
         FormatError::Cancelled => super::Cancelled.into(),

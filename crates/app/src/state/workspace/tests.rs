@@ -1326,7 +1326,7 @@ fn nothing_gets_out_that_leaves_the_printable_space() {
     w.run(Command::Slice);
     settle(&mut w);
     assert!(w.finished().is_some());
-    for (key, value) in [("raft_first_layer_expansion", "12"), ("xy_contour_compensation", "150")] {
+    for (key, value) in [("raft_first_layer_expansion", "12"), ("xy_contour_compensation", "50")] {
         w.set_setting(&Target::Print, "raft_layers", Some("2"), None);
         w.set_setting(&Target::Print, key, Some(value), None);
         w.notes.clear();
@@ -1341,7 +1341,13 @@ fn nothing_gets_out_that_leaves_the_printable_space() {
         );
         // An export begins with `finished`, and what goes to a printer or its memory card with this.
         let job = rslicer_device::UploadJob::default();
-        w.dispatch(Order { printer: "p1s".into(), is_bundle: true, job, spools: Vec::new() });
+        w.dispatch(Order {
+            printer: "p1s".into(),
+            is_bundle: true,
+            job,
+            spools: Vec::new(),
+            accepted: Vec::new(),
+        });
         settle(&mut w);
         assert!(w.parcels.is_empty(), "{key}");
         w.revert_all(&Target::Print);

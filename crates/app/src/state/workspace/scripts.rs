@@ -11,7 +11,7 @@ use crate::engine::Scripting;
 /// What waits for the answer.
 pub(super) enum Held {
     Export(PathBuf),
-    Send(Order),
+    Send(Box<Order>),
 }
 
 pub struct ScriptQuestion {
@@ -49,7 +49,7 @@ impl Workspace {
     fn go_on(&mut self, finished: Finished, held: Held, scripting: Scripting) {
         match held {
             Held::Export(path) => self.write_gcode(finished, path, scripting),
-            Held::Send(order) => self.pack_order(finished, order, scripting),
+            Held::Send(order) => self.pack_order(finished, *order, scripting),
         }
     }
 

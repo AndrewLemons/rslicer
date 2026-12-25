@@ -72,6 +72,8 @@ pub enum JobKey {
     Orient,
     /// Shapes the text or drawing being changed.
     Letter,
+    /// Looks through a file that is to be sent.
+    Inspect,
     /// Changes meshes.
     Shape,
     Slice(u32),

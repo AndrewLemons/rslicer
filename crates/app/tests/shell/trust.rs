@@ -6,7 +6,7 @@ use rslicer_app::state::catalogue::Scope;
 use rslicer_app::state::settings_list::Target;
 use rslicer_config::{Lookup, keys};
 
-use super::late::{click, has, says};
+use super::late::{click, has, is_online, says, until, with_printer};
 use super::*;
 
 const RUN: &str = "Run and remember";
@@ -364,4 +364,73 @@ fn a_double_click_deletes_only_one_copy() {
     }
     harness.run_steps(4);
     assert_eq!(workspace(&mut harness).session.found.len(), 2);
+}
+
+/// Opens a file for printers with these commands, with the print sheet beside it.
+fn ready_made(commands: &str, folder: &Path) -> Harness<'static, App> {
+    use rslicer_formats::threemf::{Export, SliceInfo, SlicedPlate};
+    let path = folder.join("lamp.gcode.3mf");
+    let document = rslicer_model::Document::default();
+    let mut export = Export::new(&document, None);
+    let text = format!("G28\nG1 X100 Y100 Z0.2\nM83\nG1 X120 E1\n{commands}\n");
+    export.sliced.push(SlicedPlate {
+        info: SliceInfo { plate: 1, ..SliceInfo::default() },
+        gcode: Box::new(std::io::Cursor::new(text.into_bytes())),
+        layout: None,
+    });
+    export.is_only_gcode = true;
+    export.save(&path).unwrap();
+    let mut harness = with_printer("p1s");
+    until(&mut harness, "a connection", |app| is_online(app, "p1s"));
+    workspace(&mut harness).open(&path, None);
+    settle(&mut harness);
+    harness.state_mut().shell.open_sheet(Some(Sheet::Print));
+    wait_for(&mut harness, "Only send the file");
+    settle(&mut harness);
+    harness.run_steps(4);
+    harness
+}
+
+#[test]
+fn a_file_from_elsewhere_is_looked_through_before_it_is_sent() {
+    let folder = tempfile::tempdir().unwrap();
+    let is_off = |harness: &Harness<'static, App>, label: &str| {
+        harness.get_by_label(label).accesskit_node().is_disabled()
+    };
+    let not_here = "This file was not sliced here, so it cannot be checked completely.";
+    let mut harness = ready_made("; nothing else", folder.path());
+    assert!(says(&harness, not_here) && !says(&harness, "can harm the printer"));
+    assert!(!is_off(&harness, "Only send the file") && !has(&harness, "Print anyway"));
+
+    let mut harness_bad = ready_made("M104 S400\nG1 X240\nG1 Z-9", folder.path());
+    assert!(says(&harness_bad, not_here) && says(&harness_bad, "can harm the printer"));
+    assert!(says(&harness_bad, "400 °C") && says(&harness_bad, "9.0 mm below"));
+    let jobs = |harness: &Harness<'static, App>| harness.state().shell.printers.jobs().len();
+    for label in ["Print anyway", "Only send the file"] {
+        assert!(is_off(&harness_bad, label), "{label}");
+        harness_bad.get_by_label(label).click();
+        harness_bad.run_steps(4);
+        assert_eq!(jobs(&harness_bad), 0);
+    }
+    harness_bad.get_by_role_and_label(Role::Switch, "Send it anyway").click();
+    harness_bad.run_steps(4);
+    assert!(!is_off(&harness_bad, "Only send the file"));
+    // For a smaller printer there is more to say yes to.
+    workspace(&mut harness_bad).prefs.connections[0].model = "N1".into();
+    harness_bad.run_steps(2);
+    settle(&mut harness_bad);
+    harness_bad.run_steps(4);
+    assert!(is_off(&harness_bad, "Only send the file"));
+    harness_bad.get_by_role_and_label(Role::Switch, "Send it anyway").click();
+    harness_bad.run_steps(4);
+    click(&mut harness_bad, "Only send the file");
+    assert_eq!(jobs(&harness_bad), 1);
+
+    // What is sliced here needs none of this.
+    workspace(&mut harness).close_view();
+    workspace(&mut harness).run(Command::AddCube);
+    workspace(&mut harness).run(Command::Slice);
+    settle(&mut harness);
+    harness.run_steps(4);
+    assert!(has(&harness, "Start print") && !says(&harness, "not sliced here"));
 }

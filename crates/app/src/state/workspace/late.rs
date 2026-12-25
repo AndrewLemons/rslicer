@@ -203,6 +203,7 @@ fn the_plate_is_the_one_that_was_asked_about() {
         is_bundle: false,
         job: UploadJob { remote_name: "cube.gcode".into(), after: AfterUpload::Print, ..Default::default() },
         spools: Vec::new(),
+        accepted: Vec::new(),
     };
     let names = |parcel: &Parcel| {
         let gcode = std::fs::read_to_string(&parcel.job.file).unwrap();
