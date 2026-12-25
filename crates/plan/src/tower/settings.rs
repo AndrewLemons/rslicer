@@ -19,6 +19,8 @@ const ROUND_SIDES: f64 = 1.0 - PI / 4.0;
 const SAVING_PRIME_VOLUME: f64 = 15.0;
 /// Seconds between the speeds in `filament_ramming_parameters`.
 const RAMMING_STEP: f64 = 0.25;
+/// Width and depth of a tower in mm: more than any bed has.
+pub(super) const MOST_SIZE: f64 = 1000.0;
 
 /// Cross-section of a line in mm².
 // Orca: Flow::mm3_per_mm

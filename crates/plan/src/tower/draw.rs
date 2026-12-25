@@ -211,7 +211,8 @@ impl<'a> Painter<'a> {
         if self.settings.irons {
             // A square spiral without filament.
             let step = self.settings.line;
-            let turns = (filament.ironing_area.sqrt() / step / 2.0).ceil() as usize;
+            let turns =
+                (filament.ironing_area.sqrt().min(self.layout.body.width) / step / 2.0).ceil() as usize;
             for i in 1..=turns {
                 let (r, inner) = (i as f64 * step, (i - 1) as f64 * step);
                 for corner in [[r, -inner], [r, r], [-r, r], [-r, -r], [r, -r]] {
@@ -286,11 +287,13 @@ impl<'a> Painter<'a> {
     /// mm between the loops of the brim, and how many there are.
     // Orca: WipeTower.cpp::WipeTower::finish_layer_new
     pub fn brim(&self) -> (f64, usize) {
+        /// Wider than any bed. The place of the tower is checked with it, which then is an error.
+        const MOST: usize = 3000;
         let height = self.layout.rows.first().map_or(MIN_BRIDGE_HEIGHT, |r| r.height);
         let spacing = section(self.settings.line, height) / height;
         let brim = self.settings.brim;
         let brim = if brim < 0.0 { wall::auto_brim(self.layout.body.height) } else { brim };
-        (spacing, ((brim + spacing / 2.0) / spacing) as usize)
+        (spacing, (((brim + spacing / 2.0) / spacing) as usize).min(MOST))
     }
 
     /// The outline of a row in tower coordinates.

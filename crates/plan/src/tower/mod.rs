@@ -43,7 +43,7 @@ use crate::tools::{Request, ToolPlan, Visit};
 use draw::{After, Painter};
 use layout::{Layout, Need, Row, Slot, Wanted, kind};
 use pen::Placement;
-use settings::Settings;
+use settings::{MOST_SIZE, Settings};
 
 /// mm³ to wipe after each filament that is primed before the print.
 // Orca: WipeTower2.cpp::WipeTower2::prime
@@ -158,6 +158,10 @@ pub struct Tower {
 pub enum TowerError {
     #[error("a prime tower {width:.1} mm wide is too narrow: it needs at least {min:.1} mm")]
     TooNarrow { width: f64, min: f64 },
+    #[error("a layer of it would be {height:.2} mm high, which lines {line:.2} mm wide cannot fill")]
+    LayerTooHigh { height: f64, line: f64 },
+    #[error("it would be larger than any bed, or has far too much filament to push out")]
+    TooLarge,
 }
 
 /// The visits that share a layer of the tower.
@@ -347,7 +351,7 @@ impl Tower {
             }
         }
         if settings.primes_first {
-            tower.priming = prime(settings, plan, &bed, &mut tower.used);
+            tower.priming = prime(settings, plan, &bed, &mut tower.used)?;
         }
         tower.unload = painter.last_unload(plan, &mut tower.used);
         Ok(Some(tower))
@@ -378,14 +382,17 @@ fn arrange(settings: &Settings, needs: &[Need], height: f64) -> Result<Layout, T
     if !settings.width.is_finite() || settings.width < min {
         return Err(TowerError::TooNarrow { width: settings.width, min });
     }
-    Ok(Layout::new(settings, needs, height, |layout, row| {
+    if settings.width > MOST_SIZE {
+        return Err(TowerError::TooLarge);
+    }
+    Layout::new(settings, needs, height, |layout, row| {
         let painter = Painter { settings, layout, placement: placement(settings, layout) };
         let index = layout.rows.partition_point(|r| r.need < row.need);
         let after = row.walls_after.map_or(After::Start, After::Change);
         let mut pen = painter.pen(row, row.filament_after(row.walls_after));
         painter.finish(&mut pen, index, row, after);
         pen.volume
-    }))
+    })
 }
 
 /// The box of the tower starts at its position. If ribs stick out, their corner does.
@@ -552,13 +559,18 @@ impl Painter<'_> {
 
 /// Loads and wipes every filament once at the front of the bed, so that the first layer starts with a clean hotend.
 // Orca: WipeTower2.cpp::WipeTower2::prime
-fn prime(settings: &Settings, plan: &ToolPlan, bed: &Polygon, used: &mut [f64]) -> Vec<(FilamentId, Stop)> {
+fn prime(
+    settings: &Settings,
+    plan: &ToolPlan,
+    bed: &Polygon,
+    used: &mut [f64],
+) -> Result<Vec<(FilamentId, Stop)>, TowerError> {
     // The first one of the print goes last.
     let mut order = plan.filaments.clone();
     order.sort_by_key(|f| Some(*f) == plan.first_filament());
     let bounds = bed.bounds();
     if !bounds.has_area() || order.is_empty() {
-        return vec![];
+        return Ok(vec![]);
     }
     let size = bounds.size().to_mm();
     let is_round = bed.area() < 0.9 * bounds.size().as_f64().element_product();
@@ -586,7 +598,7 @@ fn prime(settings: &Settings, plan: &ToolPlan, bed: &Polygon, used: &mut [f64]) 
         };
         let changes = vec![wanted];
         let need = Need { z: height, height, filament, tool: wanted.tools[0], changes };
-        let layout = Layout::new(&settings, &[need], height, |_, _| 0.0);
+        let layout = Layout::new(&settings, &[need], height, |_, _| 0.0)?;
         let position = start + DVec2::X * (i as f64 * width);
         let placement = Placement { rotation: Rotation::IDENTITY, position, offset: DVec2::ZERO };
         let painter = Painter { settings: &settings, layout: &layout, placement };
@@ -602,5 +614,5 @@ fn prime(settings: &Settings, plan: &ToolPlan, bed: &Polygon, used: &mut [f64]) 
         used[filament.index()] += pen.volume;
         out.push((filament, Stop { swaps: true, after: pen.finish(), ..Stop::default() }));
     }
-    out
+    Ok(out)
 }

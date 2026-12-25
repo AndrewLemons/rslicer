@@ -368,6 +368,39 @@ fn depths_are_those_of_the_reference() {
     assert!((depth(&config) - 11.0).abs() < 1e-6, "{}", depth(&config));
 }
 
+/// Drawing it would take all memory, so this only looks at the layout: it must not have lines without end.
+#[test]
+fn nothing_makes_a_tower_without_end() {
+    let mut config = config();
+    config.tower.wipe_tower_wall_type = WipeTowerWallType::Rectangle;
+    let custom = CustomGcode::default();
+    let result = |height: f64, volume: f32, bambu: bool| {
+        let mut plan = plan_of(&[&[0, 1]], [0; COUNT]);
+        let layer = &mut plan.passes[0].layers[0];
+        (layer.z, layer.height) = (height, height);
+        layer.tower = Some(TowerSpan { z: height, height, is_end: true });
+        for change in layer.visits.iter_mut().filter_map(|v| v.change.as_mut()) {
+            (change.volume, change.rest) = (volume, volume);
+        }
+        let request = Request { maps_filaments: bambu, ..Request::new(&config, &[], &custom) };
+        let settings = settings_for(&request, &plan);
+        let (needs, _) = needs(&settings, &plan);
+        let layout = layout::Layout::new(&settings, &needs, height, |_, _| 0.0)?;
+        Ok(layout.rows.iter().flat_map(|r| &r.changes).map(|c| c.wipe.rows).max().unwrap_or(0))
+    };
+    for bambu in [false, true] {
+        assert!(matches!(result(0.2, 60.0, bambu), Ok(1..100)), "{:?}", result(0.2, 60.0, bambu));
+        // Nothing else is printed low down, so one layer goes all the way up.
+        for height in [1.5, 10.0] {
+            let found = result(height, 60.0, bambu);
+            assert!(matches!(found, Err(TowerError::LayerTooHigh { .. })), "{found:?}");
+        }
+    }
+    for volume in [1e7, f32::INFINITY] {
+        assert_eq!(result(0.2, volume, false), Err(TowerError::TooLarge));
+    }
+}
+
 #[test]
 fn a_tower_that_is_too_narrow_is_an_error() {
     let mut config = config();

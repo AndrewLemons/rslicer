@@ -9,7 +9,8 @@ use rslicer_config::enums::WipeTowerWallType;
 use rslicer_geometry::EPSILON_MM;
 use rslicer_print::{FilamentId, ToolId};
 
-use super::settings::{Settings, section};
+use super::TowerError;
+use super::settings::{MOST_SIZE, Settings, section};
 use super::wall::{Body, min_depth, rib_length};
 
 /// Rounds of deducting what the walls take from the purges, as less purging also makes smaller walls.
@@ -390,6 +391,31 @@ pub(super) fn kind(change: &Wanted) -> usize {
     usize::from(change.leaves_nozzle && change.tools[0] == change.tools[1])
 }
 
+/// Every line of a tower is drawn later, so what settings ask for has to be bounded here: the lines of a slot are as many as
+/// its volume divided by the cross-section of a line, which is nothing if the layer is higher than the line can be.
+fn check(settings: &Settings, rows: &[Row]) -> Result<(), TowerError> {
+    /// Share of a line that its round sides may take.
+    const ROUND: f64 = 0.5;
+    /// Lines of one change on one layer.
+    const MOST_LINES: usize = 10_000;
+    for row in rows {
+        let ramming =
+            |c: &Change| settings.filaments[c.wanted.from.index()].ramming.as_ref().map(|r| r.width);
+        let lines = row.changes.iter().filter(|c| c.ram.is_some()).filter_map(ramming);
+        let line = lines.fold(settings.line, f64::min);
+        let is_fine = section(line, row.height) >= ROUND * line * row.height;
+        if !is_fine {
+            return Err(TowerError::LayerTooHigh { height: row.height, line });
+        }
+        let slots = row.changes.iter().flat_map(|c| c.ram.iter().chain([&c.wipe]));
+        let depth: f64 = row.depths.iter().sum();
+        if depth.is_nan() || depth > MOST_SIZE || slots.into_iter().any(|slot| slot.rows > MOST_LINES) {
+            return Err(TowerError::TooLarge);
+        }
+    }
+    Ok(())
+}
+
 impl Layout {
     /// Fits the changes into a tower `height` mm high. `finish_volume` is what walls and loose fill of a row take in mm³.
     // Orca: WipeTower.cpp::WipeTower::plan_tower_new, WipeTower2.cpp::WipeTower2::generate, save_on_last_wipe
@@ -398,7 +424,7 @@ impl Layout {
         needs: &[Need],
         height: f64,
         finish_volume: impl Fn(&Self, &Row) -> f64 + Sync,
-    ) -> Self {
+    ) -> Result<Self, TowerError> {
         let mut planner = Planner { settings, needs, categories: vec![], pitches: vec![], spread: 1.0 };
         for need in needs {
             let filaments = need.changes.iter().flat_map(|c| [c.from, c.to]);
@@ -422,18 +448,19 @@ impl Layout {
             let fit = |planner: &Planner, width: f64| {
                 let mut rows = planner.rows(&volumes, width);
                 planner.support(&mut rows, 0.0);
-                rows
+                check(settings, &rows)?;
+                Ok(rows)
             };
             let mut width = settings.width;
-            let mut rows = fit(&planner, width);
+            let mut rows = fit(&planner, width)?;
             let is_idle = depth(&rows) < EPSILON_MM;
             if is_rib && !is_idle {
                 // A square of the same size, or a smaller one if fewer rows are filled better.
                 let min = 5.0 * settings.wipe_line().max(settings.parting_line());
                 width = lines(((depth(&rows) + settings.line) * width).sqrt()).max(min);
-                rows = fit(&planner, width);
+                rows = fit(&planner, width)?;
                 while width - settings.line >= min {
-                    let smaller = fit(&planner, width - settings.line);
+                    let smaller = fit(&planner, width - settings.line)?;
                     if depth(&smaller) + settings.line > width - settings.line {
                         break;
                     }
@@ -445,7 +472,7 @@ impl Layout {
                 planner.support(&mut rows, min);
             } else if settings.primes_only && !is_rib && depth(&rows) + EPSILON_MM < min {
                 planner.spread = min / depth(&rows);
-                rows = fit(&planner, width);
+                rows = fit(&planner, width)?;
                 planner.spread = 1.0;
             }
             planner.assign(&mut rows);
@@ -466,7 +493,7 @@ impl Layout {
             };
             round += 1;
             if round >= rounds {
-                return layout;
+                return Ok(layout);
             }
             let saved = layout.rows.par_iter().filter_map(|row| {
                 let i = row.walls_after?;
@@ -481,7 +508,7 @@ impl Layout {
                 is_settled &= (old - volume).abs() < SETTLED * volume;
             }
             if is_settled {
-                return layout;
+                return Ok(layout);
             }
         }
     }
