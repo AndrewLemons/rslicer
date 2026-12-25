@@ -1,13 +1,15 @@
 //! Where the centers of branches cannot be, for every radius and level.
 
+use std::borrow::Cow;
 use std::ops::Range;
 use std::sync::OnceLock;
 
 use rayon::prelude::*;
-use rslicer_geometry::{AreaOps, Join, MultiPolygon, mm_to_units_f64};
+use rslicer_geometry::{AreaIndex, AreaOps, Join, MultiPolygon, Rect, mm_to_units_f64};
 use rslicer_print::SliceError;
 
 use super::{FINE, Organic, RESOLUTION};
+use crate::util::clipped;
 
 /// Up to this radius in mm there is a step for about every other one. Above, steps grow by this factor.
 const COARSE: f64 = 1.5;
@@ -16,7 +18,8 @@ const FACTOR: f64 = 1.5;
 pub const BLOCK: usize = 24;
 /// Coarse, as it is only used for shifts of much less than a mm.
 const ARC: Join = Join::Round { tolerance: 2000.0 };
-const CUT: Join = Join::Miter { limit: 2.0 };
+const CUT: Join = Join::Miter { limit: CUT_LIMIT };
+const CUT_LIMIT: f64 = 2.0;
 
 /// Which ways a branch has to be able to go.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -33,14 +36,15 @@ const PACES: [Pace; 3] = [Pace::Slow, Pace::Safe, Pace::Fast];
 
 /// By pace, areas that a branch has to stay out of to get to the bed, or to a place on the object where it can stand.
 type Ways = [MultiPolygon; 3];
+/// The same, ready to be asked about places.
+type Indexed = [AreaIndex; 3];
 
 /// For one radius at one level.
-#[derive(Clone, Debug, Default)]
 struct Fields {
     /// Too close to the object.
-    collision: MultiPolygon,
-    to_bed: Ways,
-    to_object: Ways,
+    collision: AreaIndex,
+    to_bed: Indexed,
+    to_object: Indexed,
 }
 
 /// All levels of one radius, worked out from the bottom up.
@@ -68,11 +72,26 @@ impl Organic<'_> {
     /// plan with, and much faster.
     // Orca: TreeModelVolumes.cpp::TreeModelVolumes::calculateCollision
     pub fn collision(&self, radius: f64, level: usize, exact: bool) -> MultiPolygon {
+        self.collision_in(radius, level, exact, None)
+    }
+
+    /// Only right in a place, for which there is no need to look at the whole object.
+    pub fn collision_near(&self, radius: f64, level: usize, exact: bool, place: Rect) -> MultiPolygon {
+        self.collision_in(radius, level, exact, Some(place))
+    }
+
+    fn collision_in(&self, radius: f64, level: usize, exact: bool, place: Option<Rect>) -> MultiPolygon {
         let gap = self.narrow_gap;
-        let at = |level: usize| self.outline(level, exact).filter(|o| !o.is_empty());
-        let beside: Vec<&MultiPolygon> =
+        // Corners of what is cut reach out twice as far.
+        let margin = mm_to_units_f64(CUT_LIMIT * (radius + gap));
+        let place = place.map(|place| (place, margin));
+        let at = |level: usize| self.outline(level, exact, place).filter(|o| !o.is_empty());
+        let beside: Vec<Cow<'_, MultiPolygon>> =
             (level.saturating_sub(self.levels_below)..=level).filter_map(at).collect();
-        let grown = |areas: &[&MultiPolygon], by: f64| areas.offset_with(mm_to_units_f64(by), CUT);
+        let grown = |areas: &[Cow<'_, MultiPolygon>], by: f64| {
+            let areas: Vec<&MultiPolygon> = areas.iter().map(|a| &**a).collect();
+            areas.offset_with(mm_to_units_f64(by), CUT)
+        };
         let mut parts = Vec::new();
         if !beside.is_empty() {
             parts.push(grown(&beside, radius + gap));
@@ -85,20 +104,37 @@ impl Organic<'_> {
             }
         }
         let blocker = level.checked_sub(self.raft).and_then(|l| self.input.blocker(l));
-        parts.extend(blocker.map(|b| b.offset_with(mm_to_units_f64(radius), CUT)));
+        parts.extend(blocker.map(|b| match place {
+            Some((place, margin)) => {
+                clipped(b, place.inflated(margin)).offset_with(mm_to_units_f64(radius), CUT)
+            }
+            None => b.offset_with(mm_to_units_f64(radius), CUT),
+        }));
         parts.simplify(mm_to_units_f64(if exact { FINE } else { RESOLUTION }))
     }
 
     /// Where a branch of this radius can stand on the object.
     // Orca: TreeModelVolumes.cpp::TreeModelVolumes::calculatePlaceables
     pub fn standing(&self, radius: f64, level: usize) -> MultiPolygon {
+        self.standing_in(radius, level, None)
+    }
+
+    /// Only right in a place, for which there is no need to look at the whole object.
+    pub fn standing_near(&self, radius: f64, level: usize, place: Rect) -> MultiPolygon {
+        self.standing_in(radius, level, Some(place))
+    }
+
+    fn standing_in(&self, radius: f64, level: usize, place: Option<Rect>) -> MultiPolygon {
         let exact = radius == 0.0;
-        let below = level.checked_sub(self.levels_below + 1).and_then(|l| self.outline(l, exact));
+        let shrink = if exact { 0.0 } else { radius + self.narrow_gap };
+        let place = place.map(|place| place.inflated(mm_to_units_f64(CUT_LIMIT * shrink)));
+        let around = place.map(|place| (place, mm_to_units_f64(CUT_LIMIT * self.narrow_gap)));
+        let below = level.checked_sub(self.levels_below + 1).and_then(|l| self.outline(l, exact, around));
         let Some(below) = below.filter(|b| !b.is_empty()) else { return MultiPolygon::new() };
         // Wider than the object, so that branches also stand on slopes.
-        let flat =
-            below.offset(mm_to_units_f64(self.narrow_gap)).difference(&self.collision(0.0, level, exact));
-        if radius == 0.0 { flat } else { flat.offset_with(-mm_to_units_f64(radius + self.narrow_gap), CUT) }
+        let wide = below.offset(mm_to_units_f64(self.narrow_gap));
+        let flat = wide.difference(&self.collision_in(0.0, level, exact, place));
+        if exact { flat } else { flat.offset_with(-mm_to_units_f64(shrink), CUT) }
     }
 }
 
@@ -132,7 +168,9 @@ impl<'a> Obstacles<'a> {
                     let levels = obstacles.lowest(block - 1)..obstacles.lowest(block);
                     let below = &marks[block - 1];
                     let next = match obstacles.climb(step, levels, below).pop() {
-                        Some(last) => [last.to_bed, last.to_object],
+                        Some(last) => {
+                            [last.to_bed, last.to_object].map(|ways| ways.map(AreaIndex::into_area))
+                        }
                         None => below.clone(),
                     };
                     marks.push(next);
@@ -196,12 +234,12 @@ impl<'a> Obstacles<'a> {
         &window[(level - self.lowest(self.block)).min(window.len() - 1)]
     }
 
-    pub fn collision(&self, radius: f64, level: usize, narrow: bool) -> &MultiPolygon {
+    pub fn collision(&self, radius: f64, level: usize, narrow: bool) -> &AreaIndex {
         &self.fields(self.step_with_gap(radius, narrow), level).collision
     }
 
     /// What to stay out of to get to the bed, or else to a place on the object.
-    pub fn avoid(&self, radius: f64, level: usize, pace: Pace, to_bed: bool, narrow: bool) -> &MultiPolygon {
+    pub fn avoid(&self, radius: f64, level: usize, pace: Pace, to_bed: bool, narrow: bool) -> &AreaIndex {
         let step = self.step_with_gap(radius, narrow);
         let fields = self.fields(step, level);
         // Wider branches do not fit through any hole that counts as one.
@@ -287,9 +325,9 @@ impl<'a> Obstacles<'a> {
             .into_iter()
             .zip(to_bed.zip(to_object))
             .map(|(solid, (((a, b), c), ((d, e), f)))| Fields {
-                collision: solid.collision,
-                to_bed: [a, b, c],
-                to_object: [d, e, f],
+                collision: AreaIndex::new(solid.collision),
+                to_bed: [a, b, c].map(AreaIndex::new),
+                to_object: [d, e, f].map(AreaIndex::new),
             })
             .collect()
     }

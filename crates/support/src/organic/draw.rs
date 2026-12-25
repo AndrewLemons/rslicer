@@ -217,7 +217,8 @@ impl Organic<'_> {
             let Some(shape) = self.section(branches, level, element) else {
                 return Ok(Foot { level, contact: MultiPolygon::new(), more: Vec::new() });
             };
-            let mut area = cut_locally(&shape.merged(), &self.collision(0.0, level, true));
+            let place = shape.bounds();
+            let mut area = cut_locally(&shape.merged(), &self.collision_near(0.0, level, true, place));
             let mut more = Vec::new();
             let mut lowest = level;
             if !element.state.to_ledge {
@@ -228,7 +229,7 @@ impl Organic<'_> {
                 let count = (LONGEST_REACH * radius / self.object.slicing.layer_height) as usize;
                 let mut rest = area.clone();
                 for below in (level.saturating_sub(count)..level).rev() {
-                    rest = cut_locally(&rest, &self.collision(0.0, below, true));
+                    rest = cut_locally(&rest, &self.collision_near(0.0, below, true, place));
                     if rest.area() < least {
                         break;
                     }
@@ -241,7 +242,11 @@ impl Organic<'_> {
                 }
             }
             let contact = if interface && lowest > 0 {
-                if self.levels_below > 0 { area } else { area.intersection(&self.standing(0.0, level)) }
+                if self.levels_below > 0 {
+                    area
+                } else {
+                    area.intersection(&self.standing_near(0.0, level, place))
+                }
             } else {
                 MultiPolygon::new()
             };

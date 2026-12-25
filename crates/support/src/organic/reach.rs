@@ -7,7 +7,7 @@ use rslicer_print::SliceError;
 use super::obstacles::{BLOCK, Obstacles, Pace};
 use super::tips::{Roofs, Route, Tip, circle};
 use super::{Organic, RESOLUTION, TINY};
-use crate::util::{cut_locally, into_area};
+use crate::util::{cut_near, into_area};
 
 /// Areas have to overlap by twice this, in mm, to be worth merging.
 const LEAST_OVERLAP: f64 = 0.025;
@@ -306,7 +306,8 @@ impl Organic<'_> {
             out = out.into_iter().flat_map(|a| [a, Attempt { narrow: true, ..a }]).collect();
         }
         // On the object it is normal that there is no way on at some point.
-        let stands = || self.standing(self.free_radius(state), level).overlaps(&here.area);
+        let stands =
+            || self.standing_near(self.free_radius(state), level, here.area.bounds()).overlaps(&here.area);
         if state.to_bed || state.to_ledge && !stands() {
             out.push(Attempt { widen: false, forced: true, narrow: state.narrow, ..Attempt::FAST });
         }
@@ -376,7 +377,7 @@ impl Organic<'_> {
         };
         let mut area = step(&here.area);
         for _ in 1..steps as usize {
-            area = step(&cut_locally(&area, obstacles.collision(radius, level, here.state.narrow)));
+            area = step(&cut_near(&area, obstacles.collision(radius, level, here.state.narrow)));
         }
         area
     }
@@ -394,9 +395,9 @@ impl Organic<'_> {
         let Attempt { pace, narrow, .. } = attempt;
         let mut state = *from;
         state.widened += usize::from(attempt.widen);
-        let to_bed = |radius| cut_locally(area, obstacles.avoid(radius, level, pace, true, narrow));
-        let to_ledge = |radius| cut_locally(area, obstacles.avoid(radius, level, pace, false, narrow));
-        let anywhere = |radius| cut_locally(area, obstacles.collision(radius, level, narrow));
+        let to_bed = |radius| cut_near(area, obstacles.avoid(radius, level, pace, true, narrow));
+        let to_ledge = |radius| cut_near(area, obstacles.avoid(radius, level, pace, false, narrow));
+        let anywhere = |radius| cut_near(area, obstacles.collision(radius, level, narrow));
         let exists = |area: &MultiPolygon| area.area() > TINY;
 
         let mut radius = self.free_radius(&state);
@@ -481,7 +482,7 @@ impl Organic<'_> {
         }
         // A branch that has to get away from the object first should not merge.
         let bypass = !attempt.moves || narrow && state.depth < self.tip_levels;
-        let area = cut_locally(area, obstacles.collision(radius, level, state.narrow));
+        let area = cut_near(area, obstacles.collision(radius, level, state.narrow));
         if bypass || !merging {
             (bed, object) = (MultiPolygon::new(), MultiPolygon::new());
         }
@@ -601,9 +602,9 @@ impl Organic<'_> {
             }
             let collision = obstacles.collision(radius, level, a.state.narrow);
             let steps = (delta / (2.0 * (self.gap + radius))).ceil().max(1.0);
-            let mut area = cut_locally(&small.offset_with(mm_to_units_f64(delta / steps), ARC), collision);
+            let mut area = cut_near(&small.offset_with(mm_to_units_f64(delta / steps), ARC), collision);
             for _ in 1..steps as usize {
-                area = cut_locally(&area.offset_with(mm_to_units_f64(delta / steps), ARC), collision);
+                area = cut_near(&area.offset_with(mm_to_units_f64(delta / steps), ARC), collision);
             }
             area.intersection(big)
         };

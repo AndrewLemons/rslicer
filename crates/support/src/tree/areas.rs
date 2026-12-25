@@ -18,6 +18,8 @@ use crate::raft;
 use crate::stack::{Kind, Slab, Stack};
 use crate::util::{add, cut};
 
+/// Details of branches smaller than this, in mm, do not matter.
+const FINE: f64 = 0.004;
 /// Limits for the radius of the foot of a branch, in mm.
 const MIN_FOOT: f64 = 2.0;
 const MAX_FOOT: f64 = 12.0;
@@ -277,9 +279,9 @@ impl Tree<'_> {
         others.extend([&interface, &base_interface, &deck]);
         let mut base = if base.is_empty() { MultiPolygon::new() } else { refs(&base).difference(&others) };
         self.keep_on_bed(&mut base);
-        if matches!(shape, Shape::Square(_)) {
-            base = base.simplify(mm_to_units_f64(self.params.line_width) / 2.0);
-        }
+        // Many circles on top of each other have edges far shorter than the nozzle can follow, which take long to offset.
+        let detail = if matches!(shape, Shape::Square(_)) { self.params.line_width / 2.0 } else { FINE };
+        base = base.simplify(mm_to_units_f64(detail));
         LayerAreas {
             base,
             interface,

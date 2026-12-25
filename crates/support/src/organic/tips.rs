@@ -2,7 +2,8 @@ use std::collections::{HashMap, HashSet};
 
 use rayon::prelude::*;
 use rslicer_geometry::{
-    AreaOps, Join, Keep, MultiPolygon, Point, Polygon, Polyline, glam::DVec2, mm_to_units_f64, units_to_mm,
+    AreaOps, Join, Keep, MultiPolygon, Point, Polygon, Polyline, Rect, glam::DVec2, mm_to_units_f64,
+    units_to_mm,
 };
 use rslicer_print::SliceError;
 
@@ -169,12 +170,12 @@ impl Organic<'_> {
     fn under(&self, overhang: &MultiPolygon, level: usize, obstacles: &Obstacles) -> Found {
         let line = self.params.line_width;
         let mut found = Found::default();
-        let forbidden = self.forbidden(obstacles, level);
+        // What is too close to the object for a tip is held by the edge of one next to it.
+        let reach = (self.tip_radius - line / 2.0).max(0.0) + line / 2.0;
+        let forbidden = self.forbidden(obstacles, level, overhang.bounds().inflated(mm_to_units_f64(reach)));
         let mut regular = overhang.difference(&forbidden);
         let mut rest =
             overhang.difference(&regular.offset(mm_to_units_f64(line / 2.0))).intersection(&forbidden);
-        // What is too close to the object for a tip is held by the edge of one next to it.
-        let reach = (self.tip_radius - line / 2.0).max(0.0) + line / 2.0;
         let steps = (reach / (line / 4.0)).ceil().max(1.0);
         for i in 1..=steps as usize {
             if rest.is_empty() {
@@ -198,14 +199,14 @@ impl Organic<'_> {
         found
     }
 
-    /// Where tips cannot be.
-    fn forbidden(&self, obstacles: &Obstacles, level: usize) -> MultiPolygon {
+    /// Where tips cannot be. Only right in one place.
+    fn forbidden(&self, obstacles: &Obstacles, level: usize, place: Rect) -> MultiPolygon {
         let area = if self.on_bed_only {
             obstacles.avoid(self.tip_radius, level, Pace::Fast, true, true)
         } else {
             obstacles.collision(self.tip_radius, level, true)
         };
-        area.offset_with(mm_to_units_f64(SLACK), CUT)
+        area.near(place, mm_to_units_f64(2.0 * SLACK)).offset_with(mm_to_units_f64(SLACK), CUT)
     }
 
     // Orca: TreeSupport3D.cpp::sample_overhang_area
@@ -215,7 +216,7 @@ impl Organic<'_> {
         let mut area = area;
         let mut depth = 0;
         while roofed && depth < layers && top > depth {
-            let next = area.difference(&self.forbidden(obstacles, top - depth - 1));
+            let next = area.difference(&self.forbidden(obstacles, top - depth - 1, area.bounds()));
             if next.area() < LEAST_ROOF {
                 break;
             }

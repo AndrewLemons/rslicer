@@ -1,4 +1,4 @@
-use rslicer_geometry::{AreaOps, Join, MultiPolygon, Point, Polygon, Rect, fill_narrow_corners};
+use rslicer_geometry::{AreaIndex, AreaOps, Join, MultiPolygon, Point, Polygon, Rect, fill_narrow_corners};
 use rslicer_print::LayerPlan;
 
 /// Corners of support areas are cut, not mitered: they face the object, where a long spike would touch it.
@@ -76,9 +76,14 @@ pub fn cut_locally(area: &MultiPolygon, obstacle: &MultiPolygon) -> MultiPolygon
     if near.is_empty() { area.clone() } else { area.difference(&near) }
 }
 
+/// The same for obstacles from which many areas are cut.
+pub fn cut_near(area: &MultiPolygon, obstacle: &AreaIndex) -> MultiPolygon {
+    cut_locally(area, &obstacle.within(area.bounds().inflated(100.0)))
+}
+
 /// The outlines inside a rectangle, closed along its sides.
 // Orca: ClipperUtils.cpp::clip_clipper_polygons_with_subject_bbox
-fn clipped(area: &MultiPolygon, rect: Rect) -> Vec<Polygon> {
+pub fn clipped(area: &MultiPolygon, rect: Rect) -> Vec<Polygon> {
     let sides: [(bool, i32, bool); 4] = [
         (true, rect.min.x, false),
         (true, rect.max.x, true),

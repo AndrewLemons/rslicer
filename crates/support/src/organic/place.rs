@@ -86,7 +86,7 @@ impl Organic<'_> {
         let mut best = None;
         loop {
             let element = &branches[l][i];
-            let standing = self.standing(self.free_radius(&element.state), l);
+            let standing = self.standing_near(self.free_radius(&element.state), l, element.area.bounds());
             let place = element.area.intersection(&standing);
             if !place.is_empty() {
                 best = Some((l, i, into_area(&place, element.state.aim())));

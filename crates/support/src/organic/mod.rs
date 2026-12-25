@@ -16,7 +16,10 @@ mod place;
 mod reach;
 mod tips;
 
-use rslicer_geometry::{AreaOps, EPSILON_MM, MultiPolygon, mm_to_units_f64};
+use std::borrow::Cow;
+use std::sync::OnceLock;
+
+use rslicer_geometry::{AreaIndex, AreaOps, EPSILON_MM, MultiPolygon, Rect, mm_to_units_f64};
 use rslicer_print::{Job, ObjectContext, SliceError};
 
 use crate::params::Params;
@@ -60,8 +63,9 @@ struct Organic<'a> {
     levels: Vec<Level>,
     /// How many levels are below the object.
     raft: usize,
-    /// Outlines of the object without small details.
-    outlines: Vec<MultiPolygon>,
+    /// Outlines of the object, and what they are without small details.
+    exact: Vec<Outline<'a>>,
+    simple: Vec<Outline<'a>>,
     /// Radius of a tip and of the branch below it.
     tip_radius: f64,
     branch_radius: f64,
@@ -82,6 +86,22 @@ struct Organic<'a> {
     on_bed_only: bool,
 }
 
+struct Outline<'a> {
+    area: &'a MultiPolygon,
+    /// Made when someone asks for a place in it.
+    index: OnceLock<AreaIndex<&'a MultiPolygon>>,
+}
+
+impl<'a> Outline<'a> {
+    fn new(area: &'a MultiPolygon) -> Self {
+        Self { area, index: OnceLock::new() }
+    }
+
+    fn near(&self, place: Rect, margin: f64) -> MultiPolygon {
+        self.index.get_or_init(|| AreaIndex::new(self.area)).near(place, margin)
+    }
+}
+
 impl<'a> Organic<'a> {
     // Orca: TreeSupportCommon.hpp::TreeSupportSettings
     fn new(
@@ -89,6 +109,7 @@ impl<'a> Organic<'a> {
         object: &'a ObjectContext,
         input: &'a SupportInput<'a>,
         params: &'a Params,
+        simple: &'a [MultiPolygon],
     ) -> Result<Self, SliceError> {
         let support = &object.config.support;
         let slicing = &object.slicing;
@@ -116,10 +137,8 @@ impl<'a> Organic<'a> {
         Ok(Self {
             raft: levels.len() - object.plan.len(),
             levels,
-            outlines: {
-                let resolution = mm_to_units_f64(RESOLUTION);
-                input.islands.iter().map(|(_, i)| i.areas().simplify(resolution)).collect()
-            },
+            exact: input.islands.iter().map(|(_, i)| Outline::new(i.areas())).collect(),
+            simple: simple.iter().map(Outline::new).collect(),
             tip_radius,
             branch_radius,
             // Lines on each other should overlap even if layers are high.
@@ -141,14 +160,20 @@ impl<'a> Organic<'a> {
         })
     }
 
-    /// The object at a level, without small details unless they are asked for.
-    fn outline(&self, level: usize, exact: bool) -> Option<&MultiPolygon> {
-        let layer = level.checked_sub(self.raft)?;
-        if exact && layer < self.outlines.len() {
-            Some(self.input.island(layer))
-        } else {
-            self.outlines.get(layer)
-        }
+    /// The object at a level, without small details unless they are asked for. If only a place matters, with a margin
+    /// around it, not much more than that is there.
+    fn outline(
+        &self,
+        level: usize,
+        exact: bool,
+        place: Option<(Rect, f64)>,
+    ) -> Option<Cow<'_, MultiPolygon>> {
+        let outlines = if exact { &self.exact } else { &self.simple };
+        let outline = outlines.get(level.checked_sub(self.raft)?)?;
+        Some(match place {
+            Some((place, margin)) => Cow::Owned(outline.near(place, margin)),
+            None => Cow::Borrowed(outline.area),
+        })
     }
 
     /// Radius of a branch that has widened over this many levels, and `foot` more at the faster rate of a foot.
@@ -225,7 +250,10 @@ pub fn generate(
     input: &SupportInput,
     params: &Params,
 ) -> Result<Stack, SliceError> {
-    let organic = Organic::new(job, object, input, params)?;
+    let resolution = mm_to_units_f64(RESOLUTION);
+    let simple: Vec<MultiPolygon> =
+        input.islands.iter().map(|(_, i)| i.areas().simplify(resolution)).collect();
+    let organic = Organic::new(job, object, input, params, &simple)?;
     let overhangs = organic.overhangs(overhang::detect(job, object, input, &[])?);
     let mut roofs = tips::Roofs::new(organic.levels.len());
     organic.add_raft_contact(&mut roofs);
