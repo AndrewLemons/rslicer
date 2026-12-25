@@ -116,7 +116,7 @@ fn list() -> String {
     );
     text.push_str(&keys(OptionId::all().filter(|id| id.def().role == Role::Bookkeeping)));
     text.push_str(".\n\nHow to reach a printer is no part of a preset: ");
-    text.push_str(&keys(OptionId::all().filter(|id| id.is_connection())));
+    text.push_str(&keys(OptionId::all().filter(|id| id.def().role == Role::Connection)));
     text.push_str(".\n");
     text
 }
