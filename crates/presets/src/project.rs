@@ -223,6 +223,9 @@ impl Catalog {
                 edits.remove(keys::THUMBNAILS);
             }
             edits.retain(|id, _| own.contains(id) && !is_identity(id) && !is_group(id));
+            if kind == Kind::Filament && !own.contains(keys::FILAMENT_EXTRUDER_VARIANT) {
+                repeat_for_variants(&mut edits, &choice.preset.config);
+            }
             if edits.iter().any(|(id, v)| !is_label(id) && choice.preset.config.value(id) != Some(v)) {
                 for (id, value) in edits.iter() {
                     choice.set(id, value.clone()).expect("the options of a kind are the same everywhere");
@@ -251,6 +254,19 @@ impl Catalog {
         let name = unique.into();
         let preset = Preset { kind, name, origin: Origin::Project, parent: None, filament_id, config };
         Ok(self.insert(Stored::new(Arc::new(preset))).into())
+    }
+}
+
+/// Files from before there were variants of nozzles have one value where the preset has one for each by now. It holds for all
+/// of them.
+fn repeat_for_variants(filament: &mut DynamicConfig, preset: &DynamicConfig) {
+    let count = preset.get_or_default(keys::FILAMENT_EXTRUDER_VARIANT).len();
+    for id in filament.ids().collect::<Vec<_>>() {
+        let Some((Table::Filament, stride)) = Table::of(id) else { continue };
+        if let Some(value) = filament.value(id).filter(|value| value.list_len() == Some(stride)) {
+            let repeated = value.select((0..count * stride).map(|i| i % stride));
+            filament.set_value(id, repeated).expect("the type stays the same");
+        }
     }
 }
 

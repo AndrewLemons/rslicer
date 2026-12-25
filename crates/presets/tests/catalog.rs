@@ -9,7 +9,7 @@ use rslicer_config::names::MAX_NAME;
 use rslicer_config::{ConfigFile, FloatOrPercent, List, Lookup, OptionId, Setting, keys};
 use rslicer_presets::{
     Catalog, Choice, Entry, Issue, Kind, Library, OrcaSettings, Origin, Preset, SaveAs, Selection, Slot,
-    StoreError, load_file,
+    StoreError, follow_undeclared, load_file,
 };
 
 const X1C: &str = "Bambu Lab X1 Carbon 0.4 nozzle";
@@ -885,4 +885,64 @@ fn imports_say_what_brings_its_own_gcode() {
     assert_eq!(import("Own", r#","filament_start_gcode":["M104 S400"]"#), ["filament_start_gcode"]);
     // On top of what came earlier only what is new counts.
     assert_eq!(import("Hot", r#","nozzle_temperature":["400"]"#), ["nozzle_temperature"]);
+}
+
+/// Files of others name presets as they were at some time.
+#[test]
+fn old_values_that_can_do_harm_follow_the_preset() {
+    let mut catalog = vendors();
+    let mut selection = catalog.start(choose(&catalog, Kind::Printer, X1C)).unwrap();
+    selection.add_filament(choose(&catalog, Kind::Filament, "Generic PETG"));
+    let first = selection.full_config();
+    let start = first.get(keys::MACHINE_START_GCODE);
+    let heat = keys::NOZZLE_TEMPERATURE_RANGE_HIGH;
+
+    let mut old = first.clone();
+    old.set(keys::MACHINE_START_GCODE, "G28 ; an older one".into());
+    let hot: List<i32> = old.get(heat).unwrap().iter().map(|_| 480).collect();
+    old.set(heat, hot);
+    old.set(keys::WALL_LOOPS, 5);
+    let mut open = |declared: Option<[&str; 4]>| {
+        let mut file = old.clone();
+        file.remove(keys::DIFFERENT_SETTINGS_TO_SYSTEM);
+        if let Some(names) = declared {
+            file.set(keys::DIFFERENT_SETTINGS_TO_SYSTEM, names.map(Arc::from).into_iter().collect());
+        }
+        let mut opened = catalog.open_project(file.clone(), "old.3mf").unwrap();
+        let mut found: Vec<_> =
+            follow_undeclared(&mut opened, &file).iter().map(|risk| risk.id.key()).collect();
+        found.sort_unstable();
+        (found, opened.full_config())
+    };
+    for declared in [None, Some(["wall_loops", "", "", ""])] {
+        let (found, config) = open(declared);
+        assert_eq!(found, ["machine_start_gcode", heat.id.key(), heat.id.key()]);
+        assert_eq!(config.get(keys::MACHINE_START_GCODE), start);
+        assert_eq!(config.get(heat), first.get(heat));
+        assert_eq!(config.get(keys::WALL_LOOPS), Some(5));
+    }
+    let (found, config) = open(Some(["wall_loops", "", heat.id.key(), "machine_start_gcode"]));
+    assert_eq!(found, [heat.id.key()]);
+    assert_ne!(config.get(keys::MACHINE_START_GCODE), start);
+    assert_eq!(config.get(heat).unwrap().last(), Some(&480));
+}
+
+#[test]
+fn values_from_before_there_were_variants_hold_for_all_of_them() {
+    let mut catalog = vendors();
+    let mut selection = catalog.start(choose(&catalog, Kind::Printer, X1C)).unwrap();
+    selection.add_filament(selection.filaments[0].clone());
+    let now = selection.full_config();
+    let variants = now.get(keys::FILAMENT_EXTRUDER_VARIANT).unwrap().len();
+    assert!(variants > 2);
+    let mut old = now.clone();
+    for key in [keys::FILAMENT_EXTRUDER_VARIANT.id, keys::FILAMENT_SELF_INDEX.id] {
+        old.remove(key);
+    }
+    old.set(keys::NOZZLE_TEMPERATURE, [225, 235].into_iter().collect());
+    let opened = catalog.open_project(old, "old.3mf").unwrap().full_config();
+    let each = variants / 2;
+    let expected: List<i32> = [vec![225; each], vec![235; each]].concat().into_iter().collect();
+    assert_eq!(opened.get(keys::NOZZLE_TEMPERATURE), Some(expected));
+    assert_eq!(opened.get(keys::FILAMENT_EXTRUDER_VARIANT), now.get(keys::FILAMENT_EXTRUDER_VARIANT));
 }

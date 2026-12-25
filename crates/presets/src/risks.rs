@@ -11,6 +11,7 @@ use rslicer_config::{DynamicConfig, Harm, Kind as Form, Lookup, OptionId, Value,
 
 use crate::kind::Kind;
 use crate::preset::{Origin, Preset};
+use crate::project::missing_presets;
 use crate::selection::{Choice, Selection, is_project_option};
 
 /// What no nozzle needs for a material that only the file knows, in °C.
@@ -328,6 +329,46 @@ pub fn risks(selection: &Selection) -> Risks {
     }
     found.sort_by_key(|risk| risk.harm);
     risks
+}
+
+impl Choice {
+    /// Goes back to what the trusted preset has, or to `usual` if that says nothing.
+    pub fn restore(&mut self, id: OptionId, usual: &Value) {
+        let value = trusted(self).and_then(|preset| preset.config.value(id)).unwrap_or(usual).clone();
+        // Fails only for options that the preset does not have.
+        _ = self.set(id, value);
+    }
+}
+
+/// Vendors change their G-code and limits all the time, so most projects of others differ from the presets that they name.
+/// Where the file does not declare a change, the preset here is what it means, but only where it matters for safety:
+/// harmless values stay as they are. `file` is the settings of the project that `selection` was made of.
+///
+/// Returns what was replaced: `value` is what the file had, `usual` what the preset has.
+pub fn follow_undeclared(selection: &mut Selection, file: &DynamicConfig) -> Vec<Risk> {
+    let declared = file.get_or_default(keys::DIFFERENT_SETTINGS_TO_SYSTEM);
+    let missing = missing_presets(file);
+    let printer = selection.filaments.len() + 1;
+    let mut replaced = risks(selection).found;
+    replaced.retain(|risk| {
+        let (choice, index) = match risk.owner {
+            Owner::Process => (&mut selection.process, 0),
+            Owner::Filament(slot) => (&mut selection.filaments[slot], slot + 1),
+            Owner::Printer => (&mut selection.printer, printer),
+            Owner::Project => return false,
+        };
+        let is_declared = declared
+            .get(index)
+            .is_some_and(|names| names.split(';').any(|name| name.trim() == risk.id.key()));
+        // Presets that the file says nothing about are the user's, and there is nothing to follow for those that only the
+        // file knows.
+        if is_declared || missing.contains(&choice.preset.kind) || is_foreign(&choice.preset) {
+            return false;
+        }
+        choice.restore(risk.id, &risk.usual);
+        true
+    });
+    replaced
 }
 
 /// What a preset has that goes too far, compared with what it builds on apart from the others that came with it.
