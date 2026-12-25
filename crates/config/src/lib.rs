@@ -61,6 +61,14 @@
 //! 4. [`Settings::from_lookup`] makes the typed configs, and [`Settings::steps_to_run`] compares them with the last ones.
 //! 5. [`template`] fills in custom G-code, file names and conditions.
 //!
+//! # Our own files
+//!
+//! Presets are TOML files with typed values under our names, see `docs/PRESETS.md`. `rslicer-presets` reads them with
+//!
+//! * [`OptionId::from_name_in`], the option that a kind of preset stores under a name, and [`PresetKind::settings`], all of them;
+//! * [`file_value`], which turns TOML into [`Value`]s and back, and [`OptionDef::holds`], which tells one value from lists;
+//! * [`schema`], the version of the format, and the migrations of older files.
+//!
 //! [`queries`], [`exclusions`] and [`mixed`] answer questions that involve several options.
 
 /// The most filaments, and the most nozzles, of a printer or a project.
@@ -84,6 +92,7 @@ pub mod names;
 pub mod normalize;
 mod option;
 pub mod queries;
+pub mod schema;
 mod settings;
 mod steps;
 pub mod template;
@@ -103,6 +112,7 @@ pub use load::{LoadReport, Loader, Problem};
 pub use option::{
     Choice, Editor, Form, Key, Kind, Mode, OptionDef, OptionId, Per, PresetKind, Presets, Role, Scope,
 };
+pub use schema::SCHEMA;
 pub use settings::{Derived, Field, Group, Groups, Settings};
 pub use steps::{Step, Steps};
 pub use template::{Condition, Env, Session, Template, TemplateCache, TemplateError, Variables, Vars};

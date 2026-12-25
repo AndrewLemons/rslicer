@@ -1,0 +1,12 @@
+summary = "More of them."
+
+[[rename]]
+from = "speed.rim"
+to = "speed.outer_wall"
+
+[[rename]]
+from = "seam.wipe"
+to = "wipe.inward.distance"
+
+[[hook]]
+name = "double_line_width"

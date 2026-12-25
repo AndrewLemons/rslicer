@@ -190,3 +190,46 @@ fn all_profile_templates_render() {
         assert!(unknown.iter().any(|name| failure.contains(name)), "{failure}");
     }
 }
+
+/// Every value of the profiles can be written to a file of our own and read back.
+#[test]
+#[ignore = "needs the reference sources"]
+fn all_values_round_trip_through_our_files() {
+    use rslicer_config::file_value::{Holds, decode_value, encode};
+    use rslicer_config::{Form, text};
+
+    let mut seen = BTreeSet::new();
+    let mut texts = BTreeMap::<String, usize>::new();
+    let mut failures = BTreeMap::<String, usize>::new();
+    for (path, file, _) in load_all() {
+        for (id, value) in file.config.iter().filter(|(id, _)| id.is_setting()) {
+            let slots = value.list_len().filter(|_| id.def().holds() == Holds::One);
+            let values =
+                slots.map_or_else(|| vec![value.clone()], |n| (0..n).map(|i| value.select([i])).collect());
+            for value in values.into_iter().filter(|value| !value.has_nil()) {
+                if !seen.insert((id, text::format_value(&value))) {
+                    continue;
+                }
+                let toml = encode(id, &value).unwrap_or_else(|e| panic!("{}: {e}", path.display()));
+                if id.def().form != Form::Plain && toml.is_str() {
+                    *texts.entry(format!("{id} = {toml}")).or_default() += 1;
+                }
+                let toml = toml.to_string().parse().unwrap();
+                match decode_value(id, &toml) {
+                    Ok(back) if id.def().form != Form::Plain => {
+                        assert_eq!(encode(id, &back).unwrap().to_string(), toml.to_string().trim());
+                    }
+                    Ok(back) if text::format_value(&back) == text::format_value(&value) => {}
+                    Ok(back) => *failures.entry(format!("{id}: {value:?} became {back:?}")).or_default() += 1,
+                    Err(e) => *failures.entry(e.to_string()).or_default() += 1,
+                }
+            }
+        }
+    }
+    println!("{} different values", seen.len());
+    println!("kept as text: {texts:#?}");
+    println!("failures: {failures:#?}");
+    // Misprints that validation corrects in Orca's profiles: three fans beyond 100 %, and a shrinkage to 0.22 %.
+    assert_eq!(failures.len(), 4);
+    assert!(failures.keys().all(|failure| failure.contains("must be from")));
+}

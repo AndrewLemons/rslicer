@@ -45,6 +45,13 @@ impl OptionId {
         self.is_setting() && self.def().presets.contains(kind.presets())
     }
 
+    /// Whether some settings have names that begin with this and a dot.
+    pub fn is_group(name: &str) -> bool {
+        let inside = |other: &str| other.strip_prefix(name).is_some_and(|rest| rest.starts_with('.'));
+        let first = NAMES.partition_point(|(other, _)| *other < name);
+        NAMES[first..].iter().take_while(|(other, _)| other.starts_with(name)).any(|(other, _)| inside(other))
+    }
+
     pub fn is_setting(self) -> bool {
         self.def().role == Role::Setting
     }

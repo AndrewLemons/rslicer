@@ -15,7 +15,7 @@ glam.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
-toml_edit = { version = "0.25", default-features = false, features = ["parse", "display"] }
+toml_edit = { version = "0.25", default-features = false, features = ["parse", "display", "serde"] }
 tracing.workspace = true
 unicode-general-category = "1"
 fancy-regex = { version = "0.22", default-features = false, features = ["std", "unicode"] }

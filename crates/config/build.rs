@@ -90,6 +90,7 @@ const SCOPES: [(&str, &str); 4] =
 
 fn main() {
     println!("cargo::rerun-if-changed=options");
+    println!("cargo::rerun-if-changed=migrations");
     println!("cargo::rerun-if-changed=build.rs");
 
     let mut entries = Vec::new();
@@ -131,10 +132,30 @@ fn main() {
     fs::write(Path::new(&out).join("options.rs"), table_code(&entries, &order)).unwrap();
     fs::write(Path::new(&out).join("keys.rs"), keys_code(&entries, &order)).unwrap();
     fs::write(Path::new(&out).join("configs.rs"), configs_code(&entries, &groups)).unwrap();
+    fs::write(Path::new(&out).join("migrations.rs"), migrations_code()).unwrap();
     let cli = fs::read_to_string("options/cli.toml").unwrap();
     fs::write(Path::new(&out).join("cli.rs"), cli_code(&cli)).unwrap();
     let placeholders = fs::read_to_string("options/placeholders.toml").unwrap();
     fs::write(Path::new(&out).join("placeholders.rs"), placeholders_code(&placeholders)).unwrap();
+}
+
+/// The files `2.toml`, `3.toml` and so on, without a gap.
+fn migrations_code() -> String {
+    let count = fs::read_dir("migrations").unwrap().filter(|f| {
+        let path = f.as_ref().unwrap().path();
+        path.extension().is_some_and(|e| e == "toml")
+    });
+    let mut out = String::from("const MIGRATIONS: &[&str] = &[\n");
+    for schema in 2..2 + count.count() {
+        let path = Path::new("migrations").join(format!("{schema}.toml"));
+        writeln!(
+            out,
+            "{:?},",
+            fs::read_to_string(&path).unwrap_or_else(|e| panic!("{}: {e}", path.display()))
+        )
+        .unwrap();
+    }
+    out + "];\n"
 }
 
 /// The parts of a type such as `[enum:NozzleType?]`.

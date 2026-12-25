@@ -1,0 +1,22 @@
+summary = "Names that never were."
+
+[[rename]]
+from = "walls.count"
+to = "wall.loops"
+
+[[rename]]
+from = "speed.edge"
+to = "speed.rim"
+kinds = ["process"]
+
+[[values]]
+setting = "wall.order"
+map = { inside_out = "inner_outer" }
+
+[[values]]
+setting = "support.type"
+map = { true = "tree_auto", false = "normal_auto" }
+
+[[remove]]
+setting = "wall.magic"
+reason = "it did nothing"
