@@ -12,7 +12,8 @@ crates; a change that breaks one needs a better reason than parity.
 | ask for a font by name | name a font file that the user did not install or add |
 | contain errors | crash the program, or use memory and time without limit |
 
-Custom G-code goes to the printer as it is. We do not judge whether it is safe for the machine.
+Custom G-code goes to the printer as it is. We do not judge whether it is safe for the machine. Finished G-code of others is
+looked through, see [below](#files-for-printers).
 
 ## Programs
 
@@ -151,6 +152,27 @@ An approved script can do everything that the user can. We approve commands, not
   (`rslicer_config::validate::misprint`) and replaced by what was meant, so they open no way around the limits.
 - These checks trust the range that the filament states, so a file that also changes the range is only held by the fixed
   limits, and by the question above. Custom G-code is not checked for heat.
+
+## Files for printers
+
+- Names in archives that we write have one reading: no empty parts, dots, blanks at the ends, control characters or backslashes, and
+  no two that differ only in capitals (`names::is_plain`). The writer refuses all others (`Packer`), whoever asks.
+- A package for a printer has nothing that came with the project of somebody else: no attached files and no presets. Projects keep
+  attached files unless `plain_name` refuses the name or it means something in a project (`is_own_name`).
+- A package that somebody else made is written anew from what was read in it (`write_anew`), and that is checked and sent.
+- G-code of others is looked through before it is sent (`engine::inspect`). Harm needs a yes for exactly what was found. Where a
+  printer may leave out commands (conditions, objects, small letters), both ways are considered.
+- What cannot be read plainly (`gcode::plain`) counts as harm, unless the same line is in the printer's own G-code.
+
+This is not judged, so a harmless result is no promise:
+
+- what macros, stored files and commands do that we do not know, such as those only for one maker, and what a printer has stored,
+- pins, relays, servos and fans (`M42`, `M280`, `M106`), filament sensors turned off (`M412`), and motors turned off (`M18`, `M84`),
+- acceleration, jerk and speed (`M201` to `M205`, `F`), which firmware limits itself, and drivers of motors apart from their current,
+- temperatures that the printer stands but the filament does not, and heat that stays on after the end,
+- collisions with what is already printed, with clips, or with other nozzles after a change of tool,
+- whether the first layer sticks, and how good the print is. More than 200 mm of filament beyond what lines take is told over the
+  bed, and 4000 mm beside it, where printers flush the nozzle.
 
 ## Printers and the network
 

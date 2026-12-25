@@ -10,8 +10,8 @@ use std::ops::ControlFlow;
 use rslicer_config::enums::GcodeFlavor;
 
 use crate::changes::{Change, change, split};
-use crate::interpreter::Interpreter;
-use crate::plain::{has_control, is_plain, without_number};
+use crate::interpreter::{Interpreter, Spot};
+use crate::plain::{Letters, has_control, is_plain, letters, without_number};
 use crate::words::{Words, klipper_param};
 use crate::{Cmd, Dialect, Feature, Heater, Op, State};
 
@@ -76,6 +76,9 @@ pub struct Deed<'a> {
     pub is_from_home: bool,
     /// It is known where over the bed this is. It may not be after commands that the printer can skip.
     pub is_there: bool,
+    /// Some printers know commands in small letters, others pass over them. A file that has any is read both ways at the same time,
+    /// and this tells which one it is, 0 or 1.
+    pub reading: usize,
     /// By how much heights are shifted downwards at most, in mm. Never up, as not every printer does that.
     pub shift: f64,
 }
@@ -103,6 +106,8 @@ pub fn scan(
     let (mut line, mut number, mut bytes) = (Vec::new(), 1, 0);
     let mut turn = 0_u64;
     let mut text = String::new();
+    // For printers that do not know small letters.
+    let mut strict: Option<Scan> = None;
     while let Some((end, read)) = read_line(&mut source, *b"\n\r", LONGEST, &mut line)? {
         turn += 1;
         bytes += read;
@@ -123,7 +128,12 @@ pub fn scan(
                 &text
             }
         };
-        if scan.line(number, line, &mut see).is_break() {
+        if strict.is_none() && !scan.is_caseless() && scan.has_small_letters(line) {
+            strict = Some(Scan { is_strict: true, ..scan.clone() });
+        }
+        if scan.line(number, line, &mut see).is_break()
+            || strict.as_mut().is_some_and(|strict| strict.line(number, line, &mut see).is_break())
+        {
             return Ok(());
         }
         number += u64::from(end == b'\n');
@@ -141,17 +151,33 @@ pub fn height_shift(text: &str, flavor: GcodeFlavor) -> f64 {
     scan.offsets.iter().sum()
 }
 
+/// Commands that a printer can leave out, by what begins and ends them.
+#[derive(Clone, Copy, PartialEq)]
+enum Block {
+    /// `M622` to `M623` of Bambu Lab, on a condition.
+    Condition,
+    /// `M624` to `M625` of Bambu Lab, for objects.
+    Label,
+    /// Between two of `M486 S`. Klipper has something like it (`EXCLUDE_OBJECT_START`), but follows all moves of objects that it
+    /// leaves out, so nothing is hidden there.
+    Marlin,
+}
+
 /// How things were before a block.
+#[derive(Clone)]
 struct Skipped {
-    /// The command that begins it.
-    by: &'static str,
-    interpreter: Interpreter,
+    by: Block,
+    spot: Spot,
     z: i32,
+    offsets: [f64; 2],
     is_from_home: bool,
     is_unsure: bool,
 }
 
+#[derive(Clone)]
 struct Scan {
+    /// Passes over small letters.
+    is_strict: bool,
     flavor: GcodeFlavor,
     interpreter: Interpreter,
     /// That of the interpreter, one op at a time.
@@ -164,6 +190,9 @@ struct Scan {
     is_from_home: bool,
     /// As it was before blocks that may be skipped.
     skipped: Vec<Skipped>,
+    /// How much lower than `state` it may be after objects of Marlin that were left out, in units. That matters for distances:
+    /// the height before was looked at when it went there.
+    hidden: i32,
     /// Nobody knows whether numbers are distances now.
     is_unsure: bool,
     /// What two kinds of printers were told about heights. Each ignores the other.
@@ -175,6 +204,7 @@ struct Scan {
 impl Scan {
     fn new(dialect: Dialect) -> Self {
         Self {
+            is_strict: false,
             flavor: dialect.flavor,
             interpreter: Interpreter::new(dialect),
             state: State::default(),
@@ -183,6 +213,7 @@ impl Scan {
             is_there: [true; 2],
             is_from_home: true,
             skipped: Vec::new(),
+            hidden: 0,
             is_unsure: false,
             offsets: [0.0; 2],
             shift: 0.0,
@@ -207,6 +238,17 @@ impl Scan {
             return ControlFlow::Continue(());
         }
         if self.flavor != GcodeFlavor::RepRapFirmware {
+            if self.is_strict {
+                match letters(code) {
+                    Letters::SmallName => return ControlFlow::Continue(()),
+                    Letters::SmallArgs => {
+                        let is_known = |word: &&str| !word.starts_with(|c: char| c.is_ascii_lowercase());
+                        let known: Vec<_> = code.split(' ').filter(is_known).collect();
+                        return self.command(number, &known.join(" "), see);
+                    }
+                    Letters::Usual => {}
+                }
+            }
             if !is_numbered || !is_plain(code, self.flavor) {
                 self.tell(number, code, What::Unclear, see)?;
             }
@@ -238,6 +280,60 @@ impl Scan {
         }
     }
 
+    /// Whether everybody who speaks this dialect takes small letters for capitals.
+    fn is_caseless(&self) -> bool {
+        matches!(self.flavor, GcodeFlavor::Klipper | GcodeFlavor::RepRapFirmware)
+    }
+
+    fn has_small_letters(&self, line: &str) -> bool {
+        let code = line.split_once(';').map_or(line, |(code, _)| code).trim();
+        letters(without_number(code).0) != Letters::Usual
+    }
+
+    /// Something begins that may be skipped.
+    fn open(&mut self, by: Block) -> bool {
+        if self.skipped.len() == DEEPEST {
+            return false;
+        }
+        self.skipped.push(Skipped {
+            by,
+            spot: self.interpreter.spot(),
+            z: self.state.z,
+            offsets: self.offsets,
+            is_from_home: self.is_from_home,
+            is_unsure: self.is_unsure,
+        });
+        true
+    }
+
+    /// It ends. Goes on with the lower of both heights. Returns whether it is known what numbers mean.
+    fn close(&mut self, by: Block) -> bool {
+        // An end without a beginning means nothing, but not one of something else.
+        if self.skipped.last().is_none_or(|skipped| skipped.by != by) {
+            return self.skipped.is_empty() || by == Block::Marlin && !self.is_in(by);
+        }
+        let Some(skipped) = self.skipped.pop() else { return true };
+        self.is_unsure |= skipped.is_unsure || self.interpreter.is_relative() != skipped.spot.relative;
+        let (z, spot) = (self.state.z, self.interpreter.spot());
+        let (is_same, is_there) = self.interpreter.lowest(&skipped.spot);
+        if !is_there {
+            self.is_there = [false; 2];
+        }
+        if by == Block::Marlin {
+            self.interpreter.rise_to(&spot);
+            self.hidden = self.hidden.max(z.saturating_sub(skipped.z));
+        } else {
+            self.state.z = z.min(skipped.z);
+        }
+        self.is_from_home &= skipped.is_from_home;
+        self.offsets = [0, 1].map(|i| self.offsets[i].min(skipped.offsets[i]));
+        is_same
+    }
+
+    fn is_in(&self, by: Block) -> bool {
+        self.skipped.iter().any(|skipped| skipped.by == by)
+    }
+
     fn comment(&mut self, comment: &str) {
         if let Some(name) = comment.strip_prefix("TYPE:").or_else(|| comment.strip_prefix(" FEATURE: ")) {
             self.feature = Feature::from_name(name.trim()).unwrap_or_default();
@@ -256,6 +352,13 @@ impl Scan {
             return ControlFlow::Continue(());
         }
         let is_move = is_move(code);
+        if is_move && self.hidden > 0 && code.contains(['Z', 'z']) {
+            let hidden = std::mem::take(&mut self.hidden);
+            if self.interpreter.is_relative() {
+                self.interpreter.sink(hidden);
+                self.state.z -= hidden;
+            }
+        }
         let mut ops = std::mem::take(&mut self.ops);
         ops.clear();
         if let Some(args) = is_curve(code) {
@@ -290,34 +393,22 @@ impl Scan {
                 }
                 "G92" | "RESTORE_GCODE_STATE" => self.interpreter.lower_origin(),
                 "G90" | "G91" => self.is_unsure = false,
-                // Blocks that printers of Bambu Lab run on a condition, and objects that they can leave out.
-                "M622" | "M624" if self.skipped.len() < DEEPEST => self.skipped.push(Skipped {
-                    by: if name == "M622" { "M622" } else { "M624" },
-                    interpreter: self.interpreter.clone(),
-                    z: self.state.z,
-                    is_from_home: self.is_from_home,
-                    is_unsure: self.is_unsure,
-                }),
-                "M622" | "M624" => self.tell(line, "", What::Unclear, see)?,
-                "M623" | "M625" => {
-                    let by = if name == "M623" { "M622" } else { "M624" };
-                    match self.skipped.pop() {
-                        Some(skipped) if skipped.by == by => {
-                            self.is_unsure |= skipped.is_unsure
-                                || self.interpreter.is_relative() != skipped.interpreter.is_relative();
-                            let (is_same, is_there) = self.interpreter.lowest(&skipped.interpreter);
-                            if !is_same {
-                                self.tell(line, "", What::Unclear, see)?;
+                "M622" | "M623" | "M624" | "M625" | "M486" => {
+                    let is_clear = match &*name {
+                        "M622" => self.open(Block::Condition),
+                        "M623" => self.close(Block::Condition),
+                        "M624" => self.open(Block::Label),
+                        "M625" => self.close(Block::Label),
+                        // The next one ends the one before.
+                        _ => match Words::parse(args).get(b'S') {
+                            Some(object) => {
+                                self.close(Block::Marlin) && (object < 0.0 || self.open(Block::Marlin))
                             }
-                            if !is_there {
-                                self.is_there = [false; 2];
-                            }
-                            self.state.z = self.state.z.min(skipped.z);
-                            self.is_from_home &= skipped.is_from_home;
-                        }
-                        // The end of another block.
-                        Some(_) => self.tell(line, "", What::Unclear, see)?,
-                        None => {}
+                            None => true,
+                        },
+                    };
+                    if !is_clear {
+                        self.tell(line, "", What::Unclear, see)?;
                     }
                 }
                 _ => {}
@@ -357,6 +448,7 @@ impl Scan {
             is_relative: self.interpreter.is_relative(),
             is_from_home: self.is_from_home,
             is_there: self.is_there == [true; 2],
+            reading: usize::from(self.is_strict),
             shift: self.shift,
         })
     }

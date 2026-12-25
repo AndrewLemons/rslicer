@@ -269,6 +269,8 @@ fn changes_in_words(found: &[(Option<usize>, Found)]) -> Option<String> {
             Effect::Heaters => "how it controls its heaters",
             Effect::Cold => "extrusion with a cold nozzle",
             Effect::Flow => "how much it extrudes",
+            Effect::Flood => "how much it extrudes, to more than twice of it",
+            Effect::Speed => "how fast it prints",
             Effect::Motors => "the current of its motors",
             Effect::Stored => "what it has stored",
             Effect::Firmware => "its firmware",
@@ -308,6 +310,9 @@ fn in_words(plate: Option<usize>, Found { harm, line, z, .. }: &Found) -> String
             format!("It moves the nozzle {beyond:.0} mm further than this printer usually goes")
         }
         Harm::Excluded { .. } => "It prints where the printer needs the space for something else".into(),
+        Harm::Heap { filament } => {
+            format!("It pushes {filament:.0} mm of filament out in one place, which can bury the nozzle")
+        }
         Harm::Unclear => {
             "It has commands that cannot be read reliably, so the printer may do something else than was checked"
                 .into()

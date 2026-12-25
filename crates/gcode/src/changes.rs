@@ -24,6 +24,10 @@ pub enum Effect {
     Cold,
     /// How much is extruded for a length of filament.
     Flow,
+    /// Far more than the file says itself.
+    Flood,
+    /// How fast it prints.
+    Speed,
     /// The current of motors.
     Motors,
     /// Settings are stored for later prints, or loaded.
@@ -46,6 +50,7 @@ impl Effect {
                 | Self::Limits
                 | Self::Units
                 | Self::Sensors
+                | Self::Flood
                 | Self::Firmware
                 | Self::Files
         )
@@ -147,6 +152,10 @@ pub(crate) fn change(name: &str, args: &str, flavor: GcodeFlavor) -> Option<Chan
         "M302" => ("M302", Cold, words.has(b'S') || is_set(b"P")),
         "M200" => ("M200", Flow, is_set(b"D") || is_set(b"S")),
         "SET_EXTRUDER_ROTATION_DISTANCE" => ("SET_EXTRUDER_ROTATION_DISTANCE", Flow, true),
+        // Some raise it by a few percent.
+        "M221" if words.get(b'S').is_some_and(|s| s > 200.0) => ("M221", Flood, true),
+        "M221" => ("M221", Flow, words.get(b'S').is_some_and(|s| s > 125.0)),
+        "M220" => ("M220", Speed, words.get(b'S').is_some_and(|s| s > 200.0)),
         "M906" => ("M906", Motors, has_args),
         "M913" => ("M913", Motors, has_args),
         "M914" => ("M914", Motors, has_args),

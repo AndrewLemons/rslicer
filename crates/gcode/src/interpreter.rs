@@ -139,6 +139,16 @@ pub struct Interpreter {
     custom_size: usize,
 }
 
+/// Where an interpreter is, and what numbers mean to it.
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct Spot {
+    position: [f64; 3],
+    origin: [f64; 3],
+    scale: f64,
+    pub relative: bool,
+    z: i32,
+}
+
 impl Interpreter {
     pub fn new(dialect: Dialect) -> Self {
         Self {
@@ -168,14 +178,31 @@ impl Interpreter {
         self.origin[2] -= raised;
     }
 
+    pub(crate) fn spot(&self) -> Spot {
+        let Self { position, origin, scale, relative, .. } = *self;
+        Spot { position, origin, scale, relative, z: self.state.z }
+    }
+
+    /// Goes back to the height that it had.
+    pub(crate) fn rise_to(&mut self, spot: &Spot) {
+        self.position[2] = spot.position[2];
+        self.state.z = spot.z;
+    }
+
+    /// Goes on from a lower place, in units.
+    pub(crate) fn sink(&mut self, by: i32) {
+        self.position[2] -= f64::from(by) * MM_PER_UNIT;
+        self.state.z -= by;
+    }
+
     /// Goes on as if either could have happened: with the lower of both heights. Returns whether numbers mean the same in
     /// both, apart from being distances or not, and whether the place is the same.
-    pub(crate) fn lowest(&mut self, other: &Self) -> (bool, bool) {
+    pub(crate) fn lowest(&mut self, other: &Spot) -> (bool, bool) {
         let is_same = self.scale == other.scale && self.origin[..2] == other.origin[..2];
         let is_there = self.position[..2] == other.position[..2];
         self.position[2] = self.position[2].min(other.position[2]);
         self.origin[2] = self.origin[2].min(other.origin[2]);
-        self.state.z = self.state.z.min(other.state.z);
+        self.state.z = self.state.z.min(other.z);
         (is_same, is_there)
     }
 

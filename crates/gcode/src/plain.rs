@@ -56,8 +56,40 @@ pub(crate) fn without_number(code: &str) -> (&str, bool) {
     }
 }
 
-/// Whether a single command, without comment and line number, is plain.
+/// Where a command has small letters. Not all firmwares take them for capitals.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub(crate) enum Letters {
+    Usual,
+    SmallName,
+    SmallArgs,
+}
+
+/// Commands with names of their own and texts have small letters like everything that is written.
+pub(crate) fn letters(code: &str) -> Letters {
+    let bytes = code.as_bytes();
+    if !bytes.get(1).is_some_and(u8::is_ascii_digit) || !matches!(bytes[0] | 0x20, b'g' | b'm' | b't') {
+        return Letters::Usual;
+    }
+    if bytes[0].is_ascii_lowercase() {
+        return Letters::SmallName;
+    }
+    let digits = 1 + bytes[1..].iter().take_while(|b| b.is_ascii_digit()).count();
+    let has_text = bytes[0] == b'M' && code[1..digits].parse().is_ok_and(|number| TEXTS.contains(&number));
+    match !has_text && bytes[digits..].iter().any(u8::is_ascii_lowercase) {
+        true => Letters::SmallArgs,
+        false => Letters::Usual,
+    }
+}
+
+/// Whether a single command, without comment and line number, is plain. Small letters are taken for capitals.
 pub(crate) fn is_plain(code: &str, flavor: GcodeFlavor) -> bool {
+    match letters(code) {
+        Letters::Usual => is_plain_in_capitals(code, flavor),
+        _ => is_plain_in_capitals(&code.to_ascii_uppercase(), flavor),
+    }
+}
+
+fn is_plain_in_capitals(code: &str, flavor: GcodeFlavor) -> bool {
     let (name, args) = code.split_once(' ').unwrap_or((code, ""));
     let mut letters = name.chars();
     let first = letters.next().unwrap_or(' ');
@@ -81,7 +113,7 @@ pub(crate) fn is_plain(code: &str, flavor: GcodeFlavor) -> bool {
     }
     let number: u32 = number.parse().unwrap_or(u32::MAX);
     if first == 'M' && TEXTS.contains(&number) {
-        return is_text(args, flavor);
+        return is_text(args, flavor) && !hides_command(code);
     }
     if code.len() > MOST_BYTES && flavor != GcodeFlavor::Klipper {
         return false;
@@ -101,6 +133,20 @@ pub(crate) fn is_plain(code: &str, flavor: GcodeFlavor) -> bool {
             matches!((number, part), (_, None) | (104, Some("1")))
                 && words(b"SRTPHN", true)
                 && !(args.contains('S') && args.contains('R'))
+        }
+        // Pressure advance and sounds of Bambu Lab have an M that is not a command. It has two digits, as no command with
+        // moves or heat has.
+        ('M', 900 | 1006, None) => {
+            let is_short = |word: &str| !word.starts_with('M') || word.len() <= 3;
+            is_words(args, b"ABCDEFHIJKLMNOPQRSTUVW", false) && args.split(' ').all(is_short)
+        }
+        // The name of an input shaper, which RepRapFirmware wants in quotes.
+        ('M', 593, None) if args.starts_with("P\"") => {
+            let name = args[2..].split_once('"');
+            name.is_some_and(|(name, rest)| {
+                let is_name = name.bytes().all(|b| b.is_ascii_alphanumeric());
+                is_name && (rest.is_empty() || rest.starts_with(' ')) && is_words(rest, b"FSXYDC", true)
+            })
         }
         // Which objects follow, as bits.
         ('M', 624 | 625, None) => is_base64(args),
@@ -137,6 +183,17 @@ fn is_text(args: &str, flavor: GcodeFlavor) -> bool {
     }
     let text = args.trim();
     text.matches('"').count() == 2 && text.ends_with('"')
+}
+
+/// Whether some printers find a command in a text: in the part behind a colon or a hash, or in what is too long for them.
+fn hides_command(code: &str) -> bool {
+    let Some(start) = code.find([':', '#']).or((code.len() > MOST_BYTES).then_some(0)) else { return false };
+    let bytes = code.as_bytes();
+    (start + 1..bytes.len()).any(|i| {
+        let is_start = !bytes[i - 1].is_ascii_alphanumeric() || code.len() > MOST_BYTES;
+        let digits = bytes[i + 1..].iter().find(|b| **b != b' ');
+        is_start && matches!(bytes[i] | 0x20, b'g' | b'm' | b't') && digits.is_some_and(u8::is_ascii_digit)
+    })
 }
 
 /// `NAME KEY=VALUE`.
@@ -202,7 +259,15 @@ mod tests {
             "T1000",
             "M106 P1 S255",
             "M73 P0 R5",
-            "M117 hi: M104 S400 {x}",
+            "M117 hi M104 S400 {x}",
+            "M117 Layer: 5 of 10",
+            "M1002 gcode_claim_action : 14",
+            "M486 Acube_id_1_copy_0",
+            "g1 z-9",
+            "M104 s400",
+            "M593 P\"ZV\" S0.100",
+            "M900 K0.02 L1000 M10",
+            "M1006 A0 B10 L100 C37 D10 M60 E37 F10 N60",
             "G2 Z0.6 I1.2 J0 P1 F60000",
         ] {
             assert!(is_plain(code, Marlin2), "{code}");
@@ -219,7 +284,13 @@ mod tests {
             "M104 S4e2",
             "M104 S0x190",
             "G28 #M104 S400",
-            "g1 z-9",
+            "M117 hi: M104 S400",
+            "M117 #G1 Z-9",
+            "M118 a:g92 Z50",
+            "M900 K0 M104 S400",
+            "M1006 M104",
+            "M593 P\"ZV\"M104 S400",
+            "M593 P\"M104 S400",
             "G01 Z5",
             "G1.0 Z5",
             "G92.1",

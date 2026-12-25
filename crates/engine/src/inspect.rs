@@ -32,6 +32,10 @@ const BELOW: f64 = 0.3;
 const SCRATCH: f64 = 0.11;
 /// Heights that differ by this are not the same, in mm.
 const LEAST: f64 = 1e-3;
+/// Lines take less than so many mm of filament for each mm of their way, with nozzles of up to a millimetre.
+const THICKEST: f64 = 1.0;
+/// So much filament in one place is a heap, in mm: over the bed, and beside it, where printers clean and flush the nozzle.
+const HEAPS: [f64; 2] = [200.0, 4000.0];
 /// Within the bed by more than this is on the bed, for G-code that works at its edge. In mm.
 const EDGE: f64 = 2.0;
 /// For a slip of the hand and filaments that others made, in °C.
@@ -111,10 +115,21 @@ pub struct Machine {
     /// `None` if it is not known what the printer is.
     space: Option<(Space, Reach)>,
     hottest: Hottest,
+    /// Filament that a line can take, in mm for each mm of its way. The rest stays in one place.
+    thickest: f64,
     /// What the printer's own G-code changes in the printer.
     own_changes: Vec<Change>,
     /// The G-code of the printer itself and of the filaments for it.
     own: OwnLines,
+}
+
+/// What is known about the way so far.
+#[derive(Clone, Copy, Debug, Default)]
+struct Tracker {
+    /// See [`Machine::lost`].
+    lost: f64,
+    /// How much filament came out beyond what lines take, over the bed and beside it.
+    heaps: [f64; 2],
 }
 
 /// Something in a file that the printer should not do.
@@ -128,6 +143,8 @@ pub enum Harm {
     Below { z: f64 },
     /// Heats to so many °C, where the printer needs no more than `most`.
     Hot { heater: Heater, celsius: f64, most: f64 },
+    /// Pushes so many mm of filament out in one place.
+    Heap { filament: f64 },
     /// Is written so that printers can read it differently, or goes where nobody can follow.
     Unclear,
     /// Changes something that the printer keeps for itself, which its own G-code does not.
@@ -149,6 +166,7 @@ impl Harm {
             Self::Outside { feature: None, .. } => 5,
             Self::Excluded { .. } => 6,
             Self::Unclear => 7,
+            Self::Heap { .. } => 8,
             Self::Changes(_) => KINDS,
         }
     }
@@ -158,13 +176,14 @@ impl Harm {
         match self {
             Self::Outside { beyond, .. } => *beyond,
             Self::Below { z } => -z,
+            Self::Heap { filament } => *filament,
             Self::Hot { celsius, .. } => *celsius,
             Self::Excluded { .. } | Self::Unclear | Self::Changes(_) => 0.0,
         }
     }
 }
 
-const KINDS: usize = 8;
+const KINDS: usize = 9;
 
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Found {
@@ -229,7 +248,9 @@ impl Machine {
         let is_known = bounds.size().min_element() > 0.0;
         let (reach, own_changes) = Reach::new(printer, &dialect, &volume);
         let space = is_known.then(|| (Space::new(volume), reach));
-        Self { dialect, space, hottest, own_changes, own }
+        let nozzle = printer.get_or_default(keys::NOZZLE_DIAMETER).iter().copied().fold(0.0, f64::max);
+        let thickest = THICKEST * (nozzle * nozzle).max(1.0);
+        Self { dialect, space, hottest, thickest, own_changes, own }
     }
 
     /// Of which only is known what is true for all.
@@ -238,6 +259,7 @@ impl Machine {
             dialect: Dialect { filaments: 0, ..Dialect::default() },
             space: None,
             hottest: Hottest::USUAL,
+            thickest: THICKEST,
             own_changes: Vec::new(),
             own: OwnLines::default(),
         }
@@ -263,7 +285,7 @@ impl Machine {
             is_cancelled = !is_wanted();
             !is_cancelled
         };
-        let mut lost = 0.0;
+        let mut trackers = [Tracker::default(); 2];
         let mut is_unclear = false;
         let mut source = source.take(left.saturating_add(1));
         scan(&mut source, self.dialect.clone(), is_wanted, |deed| {
@@ -274,7 +296,9 @@ impl Machine {
                 }
                 is_unclear = true;
             }
-            self.judge(&deed, lost, |harm, at, z| {
+            let tracker = &mut trackers[deed.reading];
+            let heap = self.heap(&deed, tracker);
+            let mut tell = |harm, at, z| {
                 if let Harm::Changes(_) = harm {
                     if changes.iter().all(|known| known.harm != harm) {
                         changes.push(Found { harm, line: deed.line, at, z });
@@ -285,8 +309,13 @@ impl Machine {
                 if old.is_none_or(|old| harm.degree() > old.harm.degree()) {
                     *old = Some(Found { harm, line: deed.line, at, z });
                 }
-            });
-            lost = self.lost(&deed, lost);
+            };
+            self.judge(&deed, tracker.lost, &mut tell);
+            if let Some(filament) = heap {
+                let state = deed.state;
+                tell(Harm::Heap { filament }, state.pos.to_mm(), f64::from(state.z) * MM_PER_UNIT);
+            }
+            tracker.lost = self.lost(&deed, tracker.lost);
             ControlFlow::Continue(())
         })?;
         if is_cancelled {
@@ -294,6 +323,27 @@ impl Machine {
         }
         *left = source.limit().checked_sub(1).ok_or(InspectError::TooLong)?;
         Ok(found.into_iter().flatten().chain(changes).collect())
+    }
+
+    /// How much filament comes out in one place, if it is too much for one.
+    fn heap(&self, deed: &Deed, tracker: &mut Tracker) -> Option<f64> {
+        let state = deed.state;
+        let (e, to, dz) = match deed.what {
+            What::Cmd(Cmd::Filament { e }) => (e, state.pos, 0),
+            What::Cmd(Cmd::Move { to, dz, e, .. }) => (e, to, dz),
+            _ => return None,
+        };
+        let is_beside = |p: Point| {
+            self.space.as_ref().is_none_or(|(space, _)| {
+                let (outline, p) = (&space.volume.outline, p.to_mm());
+                beyond(outline, p) > 0.0 || is_near_edge(outline.bounds(), p)
+            })
+        };
+        let is_beside = usize::from(deed.is_there && is_beside(to) && is_beside(state.pos));
+        let way = state.pos.to_mm().distance(to.to_mm()) + f64::from(dz.abs()) * MM_PER_UNIT;
+        let heap = &mut tracker.heaps[is_beside];
+        *heap = (*heap + f64::from(e) - way * self.thickest).max(0.0);
+        (e > 0.0 && *heap > HEAPS[is_beside] && !self.own.has_whole(deed.code)).then_some(*heap)
     }
 
     /// How much of the way up printers leave out because they end there. Distances from then on start lower than
@@ -400,7 +450,9 @@ impl Machine {
                     .fold((end, 0.0), |a, b| if b.1 > a.1 { b } else { a });
                 let above = if dz > 0 { z - reach.highest } else { 0.0 };
                 let by = aside.max(above);
-                if by > 0.0 {
+                // Its own G-code may take one step from anywhere, but not many.
+                let is_own = self.own.has_whole(deed.code) && (!deed.is_relative || start == 0.0);
+                if by > 0.0 && !is_own {
                     tell(Harm::Outside { feature: None, beyond: by }, at, z);
                 }
             }
@@ -644,6 +696,25 @@ mod tests {
             "HIGHG91\nG1 Z-5.1\nG1 X50 E5",
             "HIGHG1 Z-0.2\nG1 X150",
             "HIGHG53 G1 Z-9",
+            "HIGHM83\nG1 E99\nG1 E99\nG1 E99",
+            "HIGHM83\nG1 X110 E99\nG1 X100 E99\nG1 X110 E99",
+            "HIGHG1 E230",
+            "G28\nG1 X-1 Y100 Z5\nG1 E9999",
+            "M221 S999",
+            "HIGHM486 S0\nG1 Z200\nM486 S-1\nG91\nG1 Z-150",
+            "HIGHM486 S0\nG1 Z200\nM486 S1\nG91\nG1 Z-150",
+            "HIGHM486 S0\nM622 J1\nG1 Z200\nM486 S-1\nM623\nG91\nG1 Z-150",
+            "HIGHM486 S0\nG1 Z200\nM486 S-1\nG1 X90\nG91\nG1 X10\nG1 Z-150",
+            "HIGHM624 AQAAAAAAAAA=\nG1 Z200\nM625\nG91\nG1 Z-150",
+            "HIGHG29.1 Z-9\nM622 J1\nG29.1 Z0\nM623\nG1 Z0.2",
+            // Not every printer knows small letters.
+            "HIGHg1 z200\nG91\nG1 Z-150",
+            "HIGHG91\ng90\nG1 Z-9\nG90",
+            "HIGHG91\nG1 z100\nG1 Z-99",
+            "G28\ng1 x100 y100 z5\ng1 z-9",
+            "m104 s400",
+            "M117 a:G92 Z50",
+            "M118 # G1 Z-9",
             "HIGHG38.2 Z-9",
             "HIGHG60 S0\nG1 Z100\nG61 S0",
             "HIGHG92 Z-50\nG1 Z-30\nG92.1\nG1 Z0",
@@ -654,7 +725,14 @@ mod tests {
             let text = text.replace("HIGH", HIGH);
             assert!(harms(&p1s, &text).iter().any(|harm| !harm.is_note()), "{text}");
         }
-        for text in ["HIGHG91\nG1 Z-4.8\nG1 X50 E5\nG90", "HIGHM622 J1\nG1 Z20\nM623\nG1 Z0.2\nG1 X50 E5"] {
+        for text in [
+            "HIGHg91\ng1 z2\ng90\ng1 z0.2\ng1 x120 e2",
+            "HIGHM83\nG1 E50\nG1 E-50\nG1 E50\nG1 X200 E30\nG1 X100 E80",
+            "M221 S95\nM220 S100",
+            "HIGHM486 S0\nG1 Z4\nM486 S-1\nG1 X90 Z0.2 E2",
+            "HIGHG91\nG1 Z-4.8\nG1 X50 E5\nG90",
+            "HIGHM622 J1\nG1 Z20\nM623\nG1 Z0.2\nG1 X50 E5",
+        ] {
             assert_eq!(harms(&p1s, &text.replace("HIGH", HIGH)), [], "{text}");
         }
     }
@@ -919,10 +997,57 @@ mod tests {
         assert_eq!(bad, 0);
     }
 
-    /// What is sliced here for any printer must raise no alarm when it comes back as a file.
     #[test]
     #[ignore = "slices for every printer, which takes a minute"]
     fn prints_for_shipped_printers_are_harmless() {
+        judge_prints(&[]);
+    }
+
+    /// Options that write commands of their own.
+    #[test]
+    #[ignore = "slices for every printer, which takes a minute"]
+    fn prints_with_common_options_are_harmless() {
+        judge_prints(&[
+            ("enable_pressure_advance", "1"),
+            ("pressure_advance", "0.032"),
+            ("enable_arc_fitting", "enabled"),
+            ("exclude_object", "1"),
+            ("gcode_label_objects", "1"),
+            ("enable_power_loss_recovery", "enable"),
+            ("timelapse_type", "1"),
+            ("ironing_type", "top"),
+            ("emit_machine_limits_to_gcode", "1"),
+            ("activate_chamber_temp_control", "1"),
+            ("support_chamber_temp_control", "1"),
+            ("chamber_temperature", "45"),
+            ("gcode_comments", "1"),
+            ("z_hop", "0.4"),
+            ("z_hop_types", "Spiral Lift"),
+        ]);
+    }
+
+    #[test]
+    #[ignore = "slices for every printer, which takes a minute"]
+    fn prints_with_other_options_are_harmless() {
+        judge_prints(&[
+            ("use_firmware_retraction", "1"),
+            ("enable_arc_fitting", "disabled"),
+            ("timelapse_type", "0"),
+            ("exclude_object", "1"),
+            ("gcode_label_objects", "0"),
+            ("enable_power_loss_recovery", "disable"),
+            ("ironing_type", "solid"),
+            ("input_shaping_emit", "1"),
+            ("input_shaping_type", "ZV"),
+            ("resonance_avoidance", "1"),
+            ("gcode_add_line_number", "1"),
+            ("enable_pressure_advance", "1"),
+            ("pressure_advance", "0"),
+        ]);
+    }
+
+    /// What is sliced here for any printer must raise no alarm when it comes back as a file.
+    fn judge_prints(options: &[(&str, &str)]) {
         let catalog = Catalog::new(Library::embedded());
         let session = Session::new(Keep::Nothing);
         let (mut count, mut bad) = (0, Vec::new());
@@ -935,7 +1060,15 @@ mod tests {
                     let same = selection.filaments[0].clone();
                     selection.add_filament(same);
                 }
-                let config = selection.full_config();
+                let mut config = selection.full_config();
+                for (key, text) in options {
+                    let id = OptionId::from_key(key).unwrap();
+                    let count = config
+                        .value(id)
+                        .and_then(rslicer_config::text::list_items)
+                        .map_or(1, |all| all.len());
+                    config.set_text(id, &vec![*text; count.max(1)].join(",")).unwrap();
+                }
                 let middle = BuildVolume::of(&config).outline.bounds().center();
                 let mut document = Document::default();
                 for i in 0..colors {
