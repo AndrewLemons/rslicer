@@ -1,8 +1,10 @@
 //! How wide a brim has to be: the taller and slimmer something is, and the more its material shrinks, the wider.
 
+use std::collections::BTreeMap;
+
 use rslicer_config::PrintConfig;
-use rslicer_geometry::{AreaOps, MM_PER_UNIT, Moments, Rect};
-use rslicer_print::{FlowRole, IslandLayer, LayerId, ObjectContext};
+use rslicer_geometry::{AreaOps, MM_PER_UNIT, Moments, Rect, RectIndex};
+use rslicer_print::{FlowRole, IslandId, IslandLayer, LayerId, ObjectContext};
 
 use super::PlacedObject;
 
@@ -31,8 +33,10 @@ pub fn bodies(object: &PlacedObject<'_>) -> Vec<Body> {
         let ids: Vec<usize> = layer.areas().iter().map(|_| sets.add()).collect();
         tops.resize(sets.len(), top_of(id));
         if let Some(under) = islands.below(id) {
+            let boxes = RectIndex::new(under.areas().iter().map(|a| a.bounds()).collect());
             for (i, &own) in ids.iter().enumerate() {
-                for (j, &other) in below.iter().enumerate() {
+                for j in boxes.near(layer.bounds(IslandId::from_index(i))) {
+                    let other = below[j];
                     if sets.find(own) != sets.find(other) && touch(layer, i, under, j) {
                         sets.join(other, own);
                     }
@@ -41,27 +45,22 @@ pub fn bodies(object: &PlacedObject<'_>) -> Vec<Body> {
         }
         below = ids;
     }
-    let mut out: Vec<(usize, Body)> = Vec::new();
+    // Sets go by their first member, so those that stand on the bed come first, in order.
+    let mut out: BTreeMap<usize, Body> = BTreeMap::new();
     for island in 0..first {
-        let set = sets.find(island);
-        match out.iter_mut().find(|(s, _)| *s == set) {
-            Some((_, body)) => body.islands.push(island),
-            None => {
-                let members = (0..sets.len()).filter(|&i| sets.find(i) == set);
-                let height = members.map(|i| tops[i]).fold(0.0, f64::max);
-                out.push((set, Body { islands: vec![island], height }));
-            }
+        let body = out.entry(sets.find(island)).or_insert(Body { islands: Vec::new(), height: 0.0 });
+        body.islands.push(island);
+    }
+    for (member, &top) in tops.iter().enumerate() {
+        if let Some(body) = out.get_mut(&sets.find(member)) {
+            body.height = body.height.max(top);
         }
     }
-    out.into_iter().map(|(_, body)| body).collect()
+    out.into_values().collect()
 }
 
 fn touch(a: &IslandLayer, i: usize, b: &IslandLayer, j: usize) -> bool {
-    let bounds = |l: &IslandLayer, i: usize| l.bounds(rslicer_print::IslandId::from_index(i));
     let (Some(x), Some(y)) = (a.areas().get(i), b.areas().get(j)) else { return false };
-    if !bounds(a, i).intersects(bounds(b, j)) {
-        return false;
-    }
     // Mostly one stands right on the other, which is quick to see.
     let inside = |p: Option<&rslicer_geometry::Point>, area: rslicer_geometry::ExPolygonRef<'_>| {
         p.is_some_and(|&p| area.contains(p))

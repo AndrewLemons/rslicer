@@ -4,8 +4,8 @@ use rayon::prelude::*;
 use rslicer_config::enums::{BrimType, PrintSequence};
 use rslicer_config::exclusions::{Exclusion, Exclusions};
 use rslicer_geometry::{
-    AreaOps, EPSILON, ExPolygonRef, MultiPolygon, Point, Polygon, ROUND, Rect, UNITS_PER_MM, Vector,
-    loops_outside_in, mm_to_units_f64,
+    AreaIndex, AreaOps, EPSILON, ExPolygonRef, MultiPolygon, Point, Polygon, ROUND, Rect, RectIndex,
+    UNITS_PER_MM, Vector, loops_outside_in, mm_to_units_f64,
 };
 use rslicer_print::{
     ChainInfo, FilamentId, FlowRole, GroupInfo, Job, LayerId, ObjectContext, Order, RegionId, Role,
@@ -70,12 +70,20 @@ pub fn areas(job: &Job, plate: &Plate<'_>) -> Result<Vec<Area>, SliceError> {
         .collect();
     let forbidden: Vec<MultiPolygon> =
         plate.objects.par_iter().map(|o| off_limits(plate, o.context, &line)).collect();
+    // Finds the copies of which some part reaches into a place.
+    let index = |of: fn(&Base) -> &MultiPolygon| {
+        let bounds: Vec<Rect> = bases.iter().map(|b| of(b).bounds()).collect();
+        RectIndex::new(copies.iter().map(|(object, _, shift)| bounds[*object].translated(*shift)).collect())
+    };
+    let taken_index = index(|b| &b.taken);
     let mut areas: Vec<Area> = copies
         .par_iter()
         .filter(|(o, ..)| !bases[*o].brim.is_empty())
         .map(|&(object, copy, shift)| {
             let area = translated(&bases[object].brim, shift);
-            let mut taken: Vec<MultiPolygon> = near(&bases, &copies, area.bounds(), |b| &b.taken);
+            let near = taken_index.near(area.bounds()).into_iter().map(|copy| copies[copy]);
+            let mut taken: Vec<MultiPolygon> =
+                near.map(|(object, _, shift)| translated(&bases[object].taken, shift)).collect();
             if plate.tower.bounds().intersects(area.bounds()) {
                 taken.push(plate.tower.clone());
             }
@@ -86,26 +94,29 @@ pub fn areas(job: &Job, plate: &Plate<'_>) -> Result<Vec<Area>, SliceError> {
     job.check()?;
 
     // Without anything to hold on to, a piece of brim is of no use.
-    let useful: Vec<MultiPolygon> = areas
-        .par_iter()
-        .map(|own| {
-            let mut out = MultiPolygon::new();
-            for (i, piece) in own.area.iter().enumerate() {
-                let reach = piece.offset_with(2.0 * spacing, ROUND);
-                let bounds = reach.bounds();
-                let is_near = |p: ExPolygonRef<'_>| bounds.intersects(p.bounds()) && reach.overlaps(&p);
-                let holds = near(&bases, &copies, bounds, |b| &b.islands).iter().any(|a| reach.overlaps(a))
-                    || own.area.iter().enumerate().any(|(j, p)| i != j && is_near(p))
-                    || areas.iter().any(|a| {
-                        !std::ptr::eq(a, own) && a.bounds.intersects(bounds) && a.area.iter().any(is_near)
-                    });
-                if holds {
-                    out.push(piece);
-                }
-            }
-            out
+    let islands: Vec<AreaIndex<&MultiPolygon>> = bases.iter().map(|b| AreaIndex::new(&b.islands)).collect();
+    let copy_index = index(|b| &b.islands);
+    let pieces: Vec<ExPolygonRef<'_>> = areas.iter().flat_map(|a| a.area.iter()).collect();
+    let piece_index = RectIndex::new(pieces.iter().map(|p| p.bounds()).collect());
+    let holds: Vec<bool> = (0..pieces.len())
+        .into_par_iter()
+        .map(|i| {
+            let reach = pieces[i].offset_with(2.0 * spacing, ROUND);
+            let bounds = reach.bounds();
+            let holds_copy = |copy: usize| {
+                let (object, _, shift) = copies[copy];
+                let near = islands[object].within(bounds.translated(-shift));
+                !near.is_empty() && reach.overlaps(&translated(&near, shift))
+            };
+            copy_index.near(bounds).into_iter().any(holds_copy)
+                || piece_index.near(bounds).into_iter().any(|j| i != j && reach.overlaps(&pieces[j]))
         })
         .collect();
+    let mut holds = holds.into_iter();
+    let mut useful = Vec::with_capacity(areas.len());
+    for area in &areas {
+        useful.push(area.area.iter().filter(|_| holds.next() == Some(true)).collect::<MultiPolygon>());
+    }
     for (area, useful) in areas.iter_mut().zip(useful) {
         *area = Area::new(area.object, area.copy, useful);
     }
@@ -134,18 +145,6 @@ fn translated(area: &MultiPolygon, by: Vector) -> MultiPolygon {
     let mut area = area.clone();
     area.translate(by);
     area
-}
-
-/// Areas of all copies that reach into `bounds`.
-fn near(
-    bases: &[Base],
-    copies: &[(usize, usize, Vector)],
-    bounds: Rect,
-    of: impl Fn(&Base) -> &MultiPolygon,
-) -> Vec<MultiPolygon> {
-    let all = copies.iter().map(|&(object, _, shift)| (of(&bases[object]), shift));
-    let near = all.filter(|(area, shift)| area.bounds().translated(*shift).intersects(bounds));
-    near.map(|(area, shift)| translated(area, shift)).collect()
 }
 
 /// Where the nozzle that prints the brim cannot go, on the plate.

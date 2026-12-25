@@ -58,6 +58,7 @@ pub use rest::{
 };
 pub use simplify::{Simplify, SurfaceSamples, coarsened, collapse_short_edges, sample_surface, simplify};
 pub use slice::{
-    Slabs, SliceMode, SliceParams, SliceSegment, project, slice, slice_loops, slice_segments, slice_slabs,
+    MAX_CROSSINGS, Slabs, SliceMode, SliceParams, SliceSegment, project, slice, slice_loops, slice_segments,
+    slice_slabs,
 };
 pub use topology::{NONE, Topology};

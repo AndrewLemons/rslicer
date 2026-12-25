@@ -85,7 +85,7 @@ pub struct SliceSegment {
 
 /// Edges of a layer that may cross each other, at some 1000 bytes each. A lattice of 250 by 250 bars that were not merged
 /// has as many; a body on its own has none.
-const MAX_CROSSINGS: usize = 1 << 18;
+pub const MAX_CROSSINGS: usize = 1 << 18;
 
 /// Slices a mesh at each of the ascending heights `zs`, giving the solid area of each layer.
 // Orca: TriangleMeshSlicer.cpp::slice_mesh_ex

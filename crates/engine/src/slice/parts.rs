@@ -1,11 +1,11 @@
 //! Slices the parts of an object and divides the slices among its regions.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::ops::Range;
 
 use rslicer_config::enums::SlicingMode;
-use rslicer_geometry::{AreaOps, EPSILON, EPSILON_MM, MultiPolygon, Rect};
-use rslicer_mesh::{SliceMode, SliceParams};
+use rslicer_geometry::{AreaOps, EPSILON, EPSILON_MM, MultiPolygon, RectIndex, merge_all};
+use rslicer_mesh::{MAX_CROSSINGS, SliceMode, SliceParams};
 use rslicer_print::{ObjectContext, SliceError};
 
 use super::{Phases, Regions, append, failed};
@@ -19,6 +19,9 @@ const RESOLUTION: f64 = 0.0025;
 
 /// Areas of an object, one for each layer and region. Empty ones need 50 bytes too, in every step that has them.
 const MAX_AREAS: usize = 1 << 22;
+
+/// Pairs of parts with different settings that overlap on one layer. Each has to be cut out of the other.
+const MAX_OVERLAPS: usize = 1 << 22;
 
 /// The areas of each region on each layer.
 // Orca: PrintObjectSlice.cpp::slice_volumes_inner, slices_to_regions
@@ -77,7 +80,7 @@ pub fn slice_regions(
 
     phases.layers(60..70, layer_parts, |layer, parts| {
         let range = plan.range_at(context.plan[layer].slice_z);
-        Ok(divide(range, parts, context.regions.len()))
+        divide(range, parts, context.regions.len())
     })
 }
 
@@ -96,7 +99,11 @@ fn slice_params(context: &ObjectContext) -> SliceParams {
 }
 
 /// Divides the slices of the parts, by index, among the regions.
-fn divide(range: &RangeRegions, mut parts: BTreeMap<usize, MultiPolygon>, region_count: usize) -> Regions {
+fn divide(
+    range: &RangeRegions,
+    mut parts: BTreeMap<usize, MultiPolygon>,
+    region_count: usize,
+) -> Result<Regions, SliceError> {
     let mut regions = vec![MultiPolygon::new(); region_count];
     // Those that are not on this layer do nothing, nor do modifiers of them.
     let mut place: Vec<Option<usize>> = Vec::with_capacity(range.members.len());
@@ -109,40 +116,70 @@ fn divide(range: &RangeRegions, mut parts: BTreeMap<usize, MultiPolygon>, region
             members.push(Member { parent: parent.flatten(), ..member.clone() });
         }
     }
-    let bounds: Vec<Rect> = members.iter().map(|m| parts[&m.part].bounds()).collect();
-    let meets = |i: usize, j: usize| bounds[i].intersects(bounds[j]);
-    let overlaps = (1..members.len()).any(|j| (0..j).any(|i| members[i].region.is_some() && meets(i, j)));
-    if !overlaps {
+    let boxes = RectIndex::new(members.iter().map(|m| parts[&m.part].bounds()).collect());
+    let earlier = |i: usize| {
+        let near = boxes.near(boxes.boxes()[i]).into_iter();
+        near.take_while(move |j| *j < i).filter(|j| members[*j].region.is_some())
+    };
+    if !(1..members.len()).any(|i| earlier(i).next().is_some()) {
         for Member { part, kind, region, .. } in &members {
             if let (PartKind::Solid, Some(region), Some(area)) = (kind, region, parts.remove(part)) {
                 append(&mut regions[region.index()], area);
             }
         }
-        return regions;
+        return Ok(regions);
     }
 
-    let mut areas: Vec<MultiPolygon> = Vec::with_capacity(members.len());
-    for (i, member) in members.iter().enumerate() {
+    // What has to be taken out of each area is collected and taken out at once.
+    let mut areas: Vec<MultiPolygon> = members.iter().map(|_| MultiPolygon::new()).collect();
+    let mut cuts: Vec<Vec<&MultiPolygon>> = vec![Vec::new(); members.len()];
+    let mut overlaps = 0;
+    let is_modified: BTreeSet<usize> = members.iter().filter_map(|m| m.parent).collect();
+    let mut pieces = vec![0; region_count];
+    let mut i = 0;
+    while i < members.len() {
+        let member = &members[i];
         let source = &parts[&member.part];
         if let Some(parent) = member.parent {
-            if areas[parent].is_empty() {
-                areas.push(MultiPolygon::new());
-                continue;
-            }
-            areas.push(areas[parent].intersection(source));
-            areas[parent] = areas[parent].difference(source);
-        } else {
-            for j in (0..i).filter(|j| members[*j].region.is_some() && meets(*j, i)) {
-                if !areas[j].is_empty() {
-                    areas[j] = areas[j].difference(source);
-                }
-            }
-            areas.push(source.clone());
+            areas[i] = settled(&mut areas[parent], &mut cuts[parent])?.intersection(source);
+            cuts[parent].push(source);
+            i += 1;
+            continue;
         }
+        // Parts that follow each other and are printed alike count as one. Many models consist of nothing else.
+        let is_alike = |j: usize| {
+            let other = &members[j];
+            other.parent.is_none() && other.region == member.region && !is_modified.contains(&j)
+        };
+        let mut end = i + 1;
+        if member.region.is_some() && is_alike(i) {
+            end += (end..members.len()).take_while(|j| is_alike(*j)).count();
+        }
+        for k in (i..end).filter(|_| i > 0) {
+            for j in earlier(k).take_while(|j| *j < i) {
+                overlaps += 1;
+                cuts[j].push(&parts[&members[k].part]);
+            }
+        }
+        if overlaps > MAX_OVERLAPS {
+            return Err(failed(None, "too many of its parts overlap each other"));
+        }
+        areas[i] = if end - i > 1 {
+            let run: Vec<&MultiPolygon> = members[i..end].iter().map(|m| &parts[&m.part]).collect();
+            if let Some(region) = member.region {
+                // Counts as several, which closes the gaps between them.
+                pieces[region.index()] += 1;
+            }
+            merged(&run)?
+        } else {
+            source.clone()
+        };
+        i = end;
     }
-    let mut pieces = vec![0; region_count];
-    for (member, area) in members.iter().zip(areas) {
-        if let Some(region) = member.region.filter(|_| !area.is_empty()) {
+    for ((member, mut area), mut cuts) in members.iter().zip(areas).zip(cuts) {
+        let Some(region) = member.region else { continue };
+        settled(&mut area, &mut cuts)?;
+        if !area.is_empty() {
             pieces[region.index()] += 1;
             append(&mut regions[region.index()], area);
         }
@@ -150,7 +187,27 @@ fn divide(range: &RangeRegions, mut parts: BTreeMap<usize, MultiPolygon>, region
     for (region, _) in regions.iter_mut().zip(pieces).filter(|(_, pieces)| *pieces > 1) {
         *region = region.closed(EPSILON.into());
     }
-    regions
+    Ok(regions)
+}
+
+/// Takes what is left to cut out of an area.
+fn settled<'a>(
+    area: &'a mut MultiPolygon,
+    cuts: &mut Vec<&MultiPolygon>,
+) -> Result<&'a MultiPolygon, SliceError> {
+    if !area.is_empty() && !cuts.is_empty() {
+        *area = match cuts[..] {
+            [cut] => area.difference(cut),
+            _ => area.difference(&merged(cuts)?),
+        };
+    }
+    cuts.clear();
+    Ok(area)
+}
+
+fn merged(areas: &[&MultiPolygon]) -> Result<MultiPolygon, SliceError> {
+    merge_all(areas, MAX_CROSSINGS)
+        .ok_or_else(|| failed(None, "the outlines of its parts cross each other too often"))
 }
 
 #[cfg(test)]
@@ -174,7 +231,11 @@ mod tests {
         let range = RangeRegions { from: 0.0, to: 1.0, members };
         let mm2 = UNITS_PER_MM * UNITS_PER_MM;
         let parts = parts.into_iter().enumerate().collect();
-        divide(&range, parts, regions).iter().map(|r| (r.area() / mm2 * 1000.0).round() / 1000.0).collect()
+        divide(&range, parts, regions)
+            .unwrap()
+            .iter()
+            .map(|r| (r.area() / mm2 * 1000.0).round() / 1000.0)
+            .collect()
     }
 
     #[test]

@@ -7,8 +7,8 @@ use rayon::prelude::*;
 use rslicer_config::Step;
 use rslicer_config::enums::SupportType;
 use rslicer_geometry::{
-    Area, AreaIndex, AreaOps, ExPolygon, ExPolygonRef, MultiPolygon, Point, Rect, SegmentTree, UNITS_PER_MM,
-    Vector, mm_to_units_f64, units_to_mm,
+    Area, AreaIndex, AreaOps, ExPolygon, ExPolygonRef, MultiPolygon, Point, Rect, RectIndex, SegmentTree,
+    UNITS_PER_MM, Vector, mm_to_units_f64, units_to_mm,
 };
 use rslicer_print::{FlowRole, Job, LayerId, ObjectContext, RegionId, SliceError};
 
@@ -403,8 +403,8 @@ fn extend_tips<'a>(
         if below.is_empty() {
             continue;
         }
-        let bounds: Vec<Rect> = below.iter().map(|t| t.area.bounds()).collect();
-        let tips_bounds = bounds.iter().fold(Rect::EMPTY, |all, b| all.union(*b));
+        let boxes = RectIndex::new(below.iter().map(|t| t.area.bounds()).collect());
+        let tips_bounds = boxes.boxes().iter().fold(Rect::EMPTY, |all, b| all.union(*b));
         let tips = AreaIndex::new(below.iter().map(|t| t.area.as_ref()).collect::<MultiPolygon>());
         let mut added = MultiPolygon::new();
         let height = object.plan.layers()[layer].height;
@@ -424,8 +424,8 @@ fn extend_tips<'a>(
             if size.x > stable && size.y > stable {
                 continue;
             }
-            let close = below.iter().zip(&bounds).filter(|(_, b)| b.intersects(island.bounds()));
-            let under = close.map(|(t, _)| t).find(|t| t.area.overlaps(&island));
+            let mut close = boxes.near(island.bounds()).into_iter().map(|i| &below[i]);
+            let under = close.find(|t| t.area.overlaps(&island));
             let height = height + under.map_or(0.0, |t| t.height);
             let new = island.difference(&tips);
             let (new_size, old_size) = (new.bounds().size().as_f64(), tips_bounds.size().as_f64());

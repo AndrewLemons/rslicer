@@ -398,6 +398,32 @@ thread_local! {
     static WORKSPACE: Cell<Option<Box<Workspace>>> = const { Cell::new(None) };
 }
 
+/// The union of clean areas that may overlap each other many times over, or `None` if outlines cross more than `most`
+/// times at any step.
+///
+/// Halves are merged first. What lies deep inside of others is gone early then, whereas all outlines at once cross each
+/// other as often as there are pairs of areas.
+pub fn merge_all(areas: &[&MultiPolygon], most: usize) -> Option<MultiPolygon> {
+    fn merge(workspace: &mut Workspace, areas: &[&MultiPolygon], most: usize) -> Option<MultiPolygon> {
+        match areas {
+            [] => Some(MultiPolygon::new()),
+            [area] => Some((*area).clone()),
+            _ => {
+                let (left, right) = areas.split_at(areas.len() / 2);
+                let halves = [merge(workspace, left, most)?, merge(workspace, right, most)?];
+                let mut out = MultiPolygon::new();
+                let rings = halves.outlines().map(points);
+                if workspace.clipper.crosses_more_than(most, rings) {
+                    return None;
+                }
+                workspace.merge(&halves, FillRule::NonZero, &mut out);
+                Some(out)
+            }
+        }
+    }
+    merge(&mut Workspace::new(), areas, most)
+}
+
 /// Runs an operation in the workspace of this thread.
 ///
 /// The workspace is taken out for the duration, so an [`Area`] that itself computes something while being read is fine.
@@ -417,6 +443,24 @@ mod tests {
     use crate::{Rect, units_to_mm};
 
     const MM: i32 = 100_000;
+
+    #[test]
+    fn many_overlapping_areas_are_merged_or_refused() {
+        let squares: Vec<MultiPolygon> = (0..50).map(|i| square(i, i, 10).merged()).collect();
+        let all: Vec<&MultiPolygon> = squares.iter().collect();
+        assert_eq!(merge_all(&all, 1000).map(|a| a.area()), Some(squares.merged().area()));
+        // A lattice, whose outline has a piece for each pair of bars.
+        let bar = |i: i32, turned: bool| {
+            let (min, size) = (Point::new(0, i * MM), Point::new(100 * MM, MM / 2));
+            let [min, size] = [min, size].map(|p| if turned { Point::new(p.y, p.x) } else { p });
+            Polygon::from(Rect::new(min, min + (size - Point::new(0, 0)))).merged()
+        };
+        let bars: Vec<MultiPolygon> =
+            [false, true].iter().flat_map(|t| (0..100).map(|i| bar(i, *t))).collect();
+        let all: Vec<&MultiPolygon> = bars.iter().collect();
+        assert!(merge_all(&all, 1000).is_none());
+        assert_eq!(merge_all(&all, 100_000).map(|a| a.len()), Some(1));
+    }
 
     fn square(x: i32, y: i32, size: i32) -> Polygon {
         Rect::new(Point::new(x * MM, y * MM), Point::new((x + size) * MM, (y + size) * MM)).into()
