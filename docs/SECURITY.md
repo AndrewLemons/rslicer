@@ -68,6 +68,8 @@ An approved script can do everything that the user can. We approve commands, not
 - Names from files (presets, objects, parts, plates, filaments, materials) are cut to 256 characters and put on one line by
   `clean_name`, where they are read. So are unusable values and unknown keys that messages quote.
 - Regular expressions in templates are limited in number, size and backtracking.
+- Towers have at most 1000 mm on each side and 10,000 lines for one change, and no layers that are too high for their lines. The
+  layout is checked before anything is drawn (`tower::layout::check`).
 - A project has at most 64 filaments and 64 nozzles (`MAX_FILAMENTS`), 20,000 parts and 1000 height ranges per object.
 - Outlines of beds and of areas to keep free have at most 1000 points each.
 - `is_shallow` refuses drawings whose groups, clip paths, masks, patterns, filters, markers and uses lead more than 500
@@ -90,14 +92,25 @@ An approved script can do everything that the user can. We approve commands, not
   Texts in other kinds are dropped, apart from the message of a pause, and unknown kinds are reported.
 - A plate can bring settings of its own only for a calibration: with a valid note (`Trial::from_text`), and only those
   options and values that this calibration writes (`Trial::allows`). The rest is reported and left out. A new calibration
-  must add its options there; a test in the app checks that all are allowed.
+  must add its options there; a test in the app checks that all are allowed. Layers are at most as high as the nozzle is wide.
 - The engine warns if a nozzle gets hotter than the filament allows, whichever setting asks for it. More than 500 °C
   for a nozzle and 200 °C for a bed are errors; a bed above 120 °C gives a warning.
 - Temperatures for flushing, waiting and preheating have the same limits. A filament that may be flushed more than 110 °C
   hotter than it is printed gives a warning.
 - Moving a filament by more than 100 mm at a time gives a warning, more than 500 mm is an error. An offset of a nozzle that
   moves the toolhead off the bed gives a warning.
-- A first layer at or below the bed gives a warning, one more than 1 mm below it is an error.
+- Many harmless settings make a print wider: skirts, brims, rafts, support, compensation. So nobody judges them one by one:
+  `engine::outside` looks at every finished move of our own, printing or not. If one leaves the space in which the printer can
+  print, or enters an area that has to stay free, slicing ends with an error and there is no G-code. Travels may go 1 mm
+  beyond the area, and priming at the start up to 10 mm. Custom G-code may go where it wants, as the vendors' own does.
+- What is certain to be wider than the bed is an error before slicing (`GrownOffBed`), as it would take much memory.
+- Objects printed one after another need room for the outlines that are printed, with compensation, brim, skirt, raft and support.
+- `z_offset` and the height of the first layer count as one value. Below 0.05 mm, or a quarter of the height, there is a warning,
+  and more than 1 mm below the bed there is an error. `risks` reports both if together they are below half of the usual.
+- Settings of objects and parts have the same limits as those of presets.
+- A change of filament that flushes more than 3000 mm³ gives a warning, more than 10,000 mm³ is an error.
+- A foreign printer whose name does not contain that of the known printer that it is built on is named by `misnamed_printer` for
+  projects and by `misnamed_printers` for imports. Otherwise a "P1S" can have the limits and the G-code of a much larger printer.
 - These checks trust the range that the filament states, so a file that also changes the range is only held by the fixed
   limits, and by the question above. Custom G-code is not checked for heat.
 

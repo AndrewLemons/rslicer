@@ -212,6 +212,8 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
 - **Skirts of height 0 loops.** `first_layer_print_min` and `first_layer_print_size` in the start G-code of printers that probe
   only below the print come from the first layer. Without any skirt loops the reference still uses the outline that a skirt
   would have, which includes the layers above it up to `skirt_height`, so its area is up to 0.3 mm larger (`idler-mk4s`).
+- **Skirts** stay on the bed: loops are cut at its edge, or left out with a message if there is no room. The reference prints
+  them beside the bed. Any other move out of the printable space is an error, and there is no G-code.
 - **Preheating** starts with the first layer if a tool change follows sooner than the preheat time.
 - **Cooling idle nozzles** of Bambu printers with two nozzles (`enable_pre_heating`): the command to heat up, which stops the
   print for a moment, goes between two lines if there is a chance within 5 s, not into one. A nozzle that has no time to cool
