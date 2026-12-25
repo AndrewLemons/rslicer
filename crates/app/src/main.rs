@@ -1,6 +1,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 use std::ffi::OsString;
+use std::io::Write;
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -20,7 +21,18 @@ fn main() -> eframe::Result {
         .with_env_filter(EnvFilter::try_from_env("RSLICER_LOG").unwrap_or_else(|_| "warn".into()))
         .with_writer(std::io::stderr)
         .init();
-    let Arguments { files, measuring, folder, user_data } = arguments(std::env::args_os().skip(1));
+    let Arguments { files, measuring, folder, user_data } = match arguments(std::env::args_os().skip(1)) {
+        Ok(Asked::Start(arguments)) => arguments,
+        Ok(Asked::Print(text)) => {
+            // Whoever asked may have closed the pipe already.
+            let _ = writeln!(std::io::stdout(), "{text}");
+            return Ok(());
+        }
+        Err(error) => {
+            eprintln!("rslicer-app: {error}\nTry rslicer-app --help.");
+            std::process::exit(2);
+        }
+    };
     // Measuring must neither depend on nor touch the user's preferences.
     let folder = if measuring && folder.is_none() {
         None
@@ -72,7 +84,26 @@ fn main() -> eframe::Result {
     )
 }
 
-#[derive(Default)]
+const HELP: &str = "\
+Usage: rslicer-app [options] [--] [files]
+
+Opens projects and models.
+
+  --datadir DIR   Keep preferences and presets in this folder
+  --user-data     Let a development build use your own preferences and presets
+  --measure       Print launch time, memory and frame times, then quit
+  -h, --help      Print this
+  -V, --version   Print the version
+  --              What follows are files, also if it starts with \"-\"";
+
+const VERSION: &str = concat!("rslicer ", env!("CARGO_PKG_VERSION"));
+
+enum Asked {
+    Start(Arguments),
+    Print(&'static str),
+}
+
+#[derive(Debug, Default, PartialEq)]
 struct Arguments {
     files: Vec<PathBuf>,
     /// `--measure`; see [`measure`].
@@ -83,19 +114,83 @@ struct Arguments {
     user_data: bool,
 }
 
-fn arguments(mut given: impl Iterator<Item = OsString>) -> Arguments {
+/// What the command line asks for, or what is wrong with it. An option that is not understood must not start the app: that
+/// would be on the user's own data.
+fn arguments(mut given: impl Iterator<Item = OsString>) -> Result<Asked, String> {
     let mut arguments = Arguments::default();
     while let Some(argument) = given.next() {
-        match argument.to_str() {
-            Some("--measure") => arguments.measuring = true,
-            Some("--user-data") => arguments.user_data = true,
-            // Without a folder after it this is a mistake, which must not lead to the user's own data.
-            Some("--datadir") => arguments.folder = Some(given.next().unwrap_or_default().into()),
-            Some(text) if text.starts_with("--datadir=") => {
-                arguments.folder = Some(text["--datadir=".len()..].into());
+        if !argument.as_encoded_bytes().starts_with(b"-") {
+            arguments.files.push(argument.into());
+            continue;
+        }
+        match &*argument.to_string_lossy() {
+            "--" => arguments.files.extend(given.by_ref().map(PathBuf::from)),
+            "-h" | "--help" => return Ok(Asked::Print(HELP)),
+            "-V" | "--version" => return Ok(Asked::Print(VERSION)),
+            "--measure" => arguments.measuring = true,
+            "--user-data" => arguments.user_data = true,
+            // Without a folder after it this is a mistake, which `datadir::find` refuses.
+            "--datadir" => arguments.folder = Some(given.next().unwrap_or_default().into()),
+            text if text.starts_with("--datadir=") => {
+                // Not from `text`, which may have lost bytes that are no UTF-8.
+                let folder = argument.to_str().ok_or("--datadir=DIR: write this folder as --datadir DIR")?;
+                arguments.folder = Some(folder["--datadir=".len()..].into());
             }
-            _ => arguments.files.push(argument.into()),
+            // The Finder of older systems passes a "process serial number".
+            text if text.starts_with("-psn_") => {}
+            text => return Err(format!("unknown option {text:?}")),
         }
     }
-    arguments
+    Ok(Asked::Start(arguments))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn start(given: &[&str]) -> Option<Arguments> {
+        match arguments(given.iter().map(OsString::from)) {
+            Ok(Asked::Start(arguments)) => Some(arguments),
+            _ => None,
+        }
+    }
+
+    #[test]
+    fn options_and_files_are_told_apart() {
+        let all = start(&["a.stl", "--datadir", "-d", "--measure", "-psn_0_12345", "--user-data", "b.3mf"]);
+        let files = vec!["a.stl".into(), "b.3mf".into()];
+        assert_eq!(
+            all,
+            Some(Arguments { files, measuring: true, folder: Some("-d".into()), user_data: true })
+        );
+        assert_eq!(start(&["--datadir=x y"]).unwrap().folder, Some("x y".into()));
+        assert_eq!(start(&["--datadir"]).unwrap().folder, Some("".into()), "refused by `datadir::find`");
+        let files = vec!["--help".into(), "-psn_1".into(), "--".into()];
+        assert_eq!(start(&["--", "--help", "-psn_1", "--"]), Some(Arguments { files, ..Default::default() }));
+    }
+
+    #[test]
+    fn unknown_options_are_no_files() {
+        for wrong in
+            ["--hepl", "-x", "-", "-psn", "--datadirs=x", "--measure=1", "-NSDocumentRevisionsDebugMode"]
+        {
+            let error = arguments([OsString::from("a.stl"), wrong.into()].into_iter()).err();
+            assert!(error.is_some_and(|error| error.contains(wrong)), "{wrong}");
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::ffi::OsStringExt;
+            assert!(arguments([OsString::from_vec(b"-\xFF".to_vec())].into_iter()).is_err());
+            let file = OsString::from_vec(b"\xFF.stl".to_vec());
+            assert!(matches!(arguments([file].into_iter()), Ok(Asked::Start(a)) if a.files.len() == 1));
+        }
+    }
+
+    #[test]
+    fn help_and_version_win_over_files() {
+        for (given, text) in [("--help", HELP), ("-h", HELP), ("--version", VERSION), ("-V", VERSION)] {
+            let asked = arguments(["a.stl", given, "--nonsense"].into_iter().map(OsString::from));
+            assert!(matches!(asked, Ok(Asked::Print(printed)) if printed == text), "{given}");
+        }
+    }
 }

@@ -4,31 +4,53 @@ use rslicer_config::variants::{Columns, Table};
 use rslicer_config::{Lookup, OptionId, Source, Value};
 use rslicer_presets::Choice;
 
-/// Carries changes over to another preset. Returns the options of which something had to stay behind, because it was meant
-/// for a nozzle that the other preset has no values for.
+/// Why a change, or a part of it, does not come along.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum Left {
+    /// It was for a nozzle that the other preset has no values for.
+    NoNozzle,
+    /// The other preset has the same value for some of the nozzles. In a list nothing tells that value from the preset's
+    /// own, so the preset after that will not get it.
+    AlreadySo,
+}
+
+/// Carries changes over to another preset. Returns the options of which something is left behind.
 #[must_use]
-pub(super) fn carry_over(old: &Choice, new: &mut Choice) -> Vec<OptionId> {
-    let mut lost = Vec::new();
+pub(super) fn carry_over(old: &Choice, new: &mut Choice) -> Vec<(OptionId, Left)> {
+    let mut left = Vec::new();
     for (id, value) in old.edits.iter() {
-        let (value, is_complete) = translated(id, value, old, new);
+        let Translated { value, is_complete, is_told_apart } = translated(id, value, old, new);
         let is_taken = value.is_none_or(|value| {
             let is_taken = new.set(id, value.clone()).is_ok();
             // The other preset may happen to have the same. It is still what the user wants, also in the preset after that.
-            is_taken && (new.edits.contains(id) || new.edits.set_value(id, value).is_ok())
+            is_taken && (new.edits.contains(id) || !is_told_apart || new.edits.set_value(id, value).is_ok())
         });
         if !is_complete || !is_taken {
-            lost.push(id);
+            left.push((id, Left::NoNozzle));
+        }
+        if !is_told_apart {
+            left.push((id, Left::AlreadySo));
         }
     }
-    lost
+    left
 }
 
-/// A changed value as the other preset would store it, and whether that is all of the change.
-fn translated(id: OptionId, value: &Value, old: &Choice, new: &Choice) -> (Option<Value>, bool) {
+/// A changed value as another preset would store it.
+struct Translated {
+    value: Option<Value>,
+    /// Whether that is all of the change.
+    is_complete: bool,
+    /// Whether [`carry_over`] can still see in it what the user changed. See [`Left::AlreadySo`].
+    is_told_apart: bool,
+}
+
+fn translated(id: OptionId, value: &Value, old: &Choice, new: &Choice) -> Translated {
+    let whole =
+        |value: Option<Value>| Translated { is_complete: value.is_some(), value, is_told_apart: true };
     let saved = [old, new].map(|choice| choice.preset.config.value(id));
-    let [Some(before), Some(theirs)] = saved else { return (None, false) };
+    let [Some(before), Some(theirs)] = saved else { return whole(None) };
     let (Some(len), Some(their_len), Some(_)) = (value.list_len(), theirs.list_len(), id.def().per) else {
-        return (Some(value.clone()), true);
+        return whole(Some(value.clone()));
     };
     let table = Table::of(id).map(|(table, _)| table);
     let [from, to] = [old, new].map(|choice| table.map(|t| Columns::of(choice, t)).unwrap_or_default());
@@ -39,7 +61,9 @@ fn translated(id: OptionId, value: &Value, old: &Choice, new: &Choice) -> (Optio
     let changed: Vec<usize> = (0..len).filter(|i| is_same || at(value, *i) != at(before, *i)).collect();
     if changed.len() == len && (1..len).all(|i| at(value, i) == at(value, 0)) {
         // One value for all nozzles.
-        return (Some(value.select(0..their_len.max(1))), true);
+        let all = value.select(0..their_len.max(1));
+        let same = (0..their_len).filter(|i| at(&all, *i) == at(theirs, *i)).count();
+        return Translated { is_told_apart: same == 0 || same == their_len, ..whole(Some(all)) };
     }
     // Otherwise each value goes to the same nozzle. The rest of the list came from the old preset, not from the user.
     let their_len = their_len.max(to.len());
@@ -52,15 +76,21 @@ fn translated(id: OptionId, value: &Value, old: &Choice, new: &Choice) -> (Optio
         _ => None,
     };
     let mut slots: Vec<Source> = (0..their_len).map(Source::Other).collect();
-    let mut found = 0;
+    let (mut found, mut same) = (0, 0);
     for i in &changed {
-        if let Some(slot) = place(*i).and_then(|to| slots.get_mut(to)) {
-            *slot = Source::This(*i);
+        if let Some(to) = place(*i).filter(|to| *to < their_len) {
+            slots[to] = Source::This(*i);
             found += 1;
+            same += usize::from(at(value, *i) == at(theirs, to));
         }
     }
     let merged = (found > 0).then(|| value.assemble(theirs, slots)).flatten();
-    (merged, found == changed.len())
+    Translated {
+        value: merged,
+        is_complete: found == changed.len(),
+        // If all of the list is the user's and as in the preset, `is_same` finds it again.
+        is_told_apart: same == 0 || (same == found && found == their_len),
+    }
 }
 
 #[cfg(test)]
@@ -89,11 +119,12 @@ mod tests {
         preset.into()
     }
 
-    /// What becomes of a change, and whether something is lost.
+    /// What becomes of a change, and whether something has no place.
     fn after(id: OptionId, change: &str, mut old: Choice, mut new: Choice) -> (String, bool) {
         old.edits.set_text(id, change).unwrap();
-        let lost = carry_over(&old, &mut new);
-        (rslicer_config::text::format_value(new.value(id).unwrap()), !lost.is_empty())
+        let left = carry_over(&old, &mut new);
+        let is_lost = left.contains(&(id, Left::NoNozzle));
+        (rslicer_config::text::format_value(new.value(id).unwrap()), is_lost)
     }
 
     const ONE: &str = "Direct Drive Standard";
@@ -119,6 +150,29 @@ mod tests {
             at = next;
         }
         assert_eq!(rslicer_config::text::format_value(at.value(FLOW).unwrap()), "0.91");
+    }
+
+    #[test]
+    fn a_nozzle_that_cannot_be_told_from_the_preset_is_reported() {
+        let left = |change: &str, theirs: &str| {
+            let mut old = preset(FLOW, "0.95,0.96", TWO, None);
+            old.edits.set_text(FLOW, change).unwrap();
+            let mut new = preset(FLOW, theirs, TWO, None);
+            let left = carry_over(&old, &mut new);
+            (rslicer_config::text::format_value(new.value(FLOW).unwrap()), new.is_modified(), left)
+        };
+        let told = vec![(FLOW, Left::AlreadySo)];
+        assert_eq!(left("0.92,0.91", "0.98,0.91"), ("0.92,0.91".into(), true, told.clone()));
+        assert_eq!(left("0.91,0.91", "0.98,0.91"), ("0.91,0.91".into(), true, told.clone()));
+        // The other value is the preset's, and must not become one of the user's.
+        assert_eq!(left("0.95,0.91", "0.98,0.91"), ("0.98,0.91".into(), false, told));
+        assert_eq!(left("0.92,0.91", "0.92,0.91"), ("0.92,0.91".into(), true, vec![]));
+        // Both reasons at once.
+        let mut old = preset(SPEED, "10,20,30,40", &format!("{TWO};{TWO}"), Some("1,1,2,2"));
+        old.edits.set_text(SPEED, "10,50,30,60").unwrap();
+        let both = carry_over(&old, &mut preset(SPEED, "200,50", TWO, Some("1,1")));
+        assert_eq!(both, [(SPEED, Left::NoNozzle), (SPEED, Left::AlreadySo)]);
+        assert_eq!(left("0.92,0.91", "0.97,0.98"), ("0.92,0.91".into(), true, vec![]));
     }
 
     #[test]

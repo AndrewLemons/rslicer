@@ -74,7 +74,8 @@ Everything on that path is always on screen. Everything else is one search away.
 - **Messages about errors stay** until they are dismissed. At most three are shown, with a count of the rest and
   *Dismiss all*, so a run of notices cannot push an error out.
 - **Changes come along to another preset**: one value for all nozzles stays that, others go to the same nozzle. A change also
-  survives a preset that happens to have the same value. What has no place there is named, with *Undo*.
+  survives a preset that happens to have the same value; if that is so for some of the nozzles only, a message says so,
+  because a list does not tell the user's values from the preset's. What has no place there is named, with *Undo*.
 - **Objects with many rows start closed** in the list, so that a calibration tower does not hide the rest.
 - **Questions wait their turn.** One is shown at a time, and each belongs to what it was asked about: a plate, a print, a
   project. When that is gone, so is the question.
@@ -157,7 +158,8 @@ is drawn in the colour of the grid. A person can see which plate the settings ar
   for everything that matters for safety, with a message that lists what the file had. So ordinary projects stay quiet.
 - Steps of our own calibrations are recognised and need no question.
 - Presets of an existing OrcaSlicer are imported only when asked, and its files are not changed.
-- Development builds refuse the user's own data folder. Start them with `--datadir DIR`.
+- Development builds refuse the user's own data folder. Start them with `--datadir DIR`. An option that is not known is an
+  error, never a file: the app does not start.
 
 ## Not there yet
 
