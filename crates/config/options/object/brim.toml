@@ -4,6 +4,7 @@
 preset = "process"
 
 [brim_width]
+name = "brim.width"
 type = "float"
 default = 0
 min = 0
@@ -15,6 +16,7 @@ steps = ["support"]
 tooltip = "This is the distance from the model to the outermost brim line."
 
 [leading_brim_length]
+name = "brim.leading_length"
 type = "float"
 default = 0
 min = 0
@@ -39,6 +41,7 @@ flow rather than by layer height. Use Brim flow ratio to tune it.
 Set to 0 to disable."""
 
 [extra_brim_width]
+name = "brim.extra_width"
 type = "float"
 default = 0
 min = 0
@@ -59,6 +62,7 @@ length.
 Set to 0 to disable."""
 
 [brim_type]
+name = "brim.type"
 type = "enum:BrimType"
 default = "auto_brim"
 label = "Brim type"
@@ -79,6 +83,7 @@ This controls the generation of the brim at outer and/or inner side of models. A
 analyzed and calculated automatically."""
 
 [brim_object_gap]
+name = "brim.gap"
 type = "float"
 default = 0
 min = 0
@@ -92,6 +97,7 @@ tooltip = """
 This creates a gap between the innermost brim line and the object and can make the brim easier to remove."""
 
 [brim_flow_ratio]
+name = "flow_ratio.brim"
 type = "float"
 default = 1
 min = 0
@@ -109,6 +115,7 @@ object's flow ratio.
 Note: The resulting value will not be affected by the first-layer flow ratio."""
 
 [brim_use_efc_outline]
+name = "brim.follow_compensated_outline"
 type = "bool"
 default = false
 label = "Brim follows compensated outline"
@@ -125,6 +132,7 @@ If your current setup already works well, enabling it may be unnecessary and can
 upper layers."""
 
 [brim_ears_max_angle]
+name = "brim.ears.max_angle"
 type = "float"
 default = 125
 min = 0
@@ -140,6 +148,7 @@ If set to 0, no brim will be created.
 If set to ~180, brim will be created on everything but straight sections."""
 
 [brim_ears_detection_length]
+name = "brim.ears.detection_radius"
 type = "float"
 default = 1
 min = 0
@@ -154,6 +163,7 @@ deviation for the decimation.
 0 to deactivate."""
 
 [brim_ears_outer_only]
+name = "brim.ears.outer_only"
 type = "bool"
 default = false
 label = "Brim ears outer only"

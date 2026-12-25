@@ -4,6 +4,7 @@
 preset = "project"
 
 [printer_technology]
+role = "bookkeeping"
 type = "enum:PrinterTechnology"
 default = "FFF"
 label = "Printer technology"
@@ -11,6 +12,7 @@ presets = ["printer"]
 choices = ["FFF", "SLA"]
 
 [preset_names]
+role = "bookkeeping"
 type = "[string]"
 default = []
 label = "Printer preset names"
@@ -18,10 +20,13 @@ mode = "advanced"
 tooltip = "Names of presets related to the physical printer."
 
 [preset_name]
+role = "bookkeeping"
 type = "string"
 default = ""
 
 [default_bed_type]
+name = "bed.default_type"
+form = "bed_type"
 type = "string"
 default = ""
 label = "Default bed type"
@@ -30,6 +35,7 @@ presets = ["printer"]
 tooltip = "Default bed type for the printer (supports both numeric and string format)."
 
 [first_layer_sequence_choice]
+name = "project.first_layer_filament_order_mode"
 type = "enum:SequenceChoice"
 default = "Auto"
 label = "First layer filament sequence"
@@ -37,6 +43,7 @@ category = "Quality"
 choices = ["Auto", "Customize"]
 
 [other_layers_sequence_choice]
+name = "project.other_layers_filament_order_mode"
 type = "enum:SequenceChoice"
 default = "Auto"
 label = "Other layers filament sequence"
@@ -44,6 +51,7 @@ category = "Quality"
 choices = ["Auto", "Customize"]
 
 [brim_ears]
+role = "bookkeeping"
 type = "bool"
 default = false
 label = "Brim ears"
@@ -52,6 +60,7 @@ mode = "advanced"
 tooltip = "Only draw brim over the sharp edges of the model."
 
 [compatible_printers]
+role = "bookkeeping"
 type = "[string]"
 default = []
 label = "Select printers"
@@ -60,6 +69,7 @@ presets = ["process", "filament"]
 cli = false
 
 [upward_compatible_machine]
+role = "bookkeeping"
 type = "[string]"
 default = []
 label = "upward compatible machine"
@@ -68,6 +78,7 @@ presets = ["printer"]
 cli = false
 
 [compatible_printers_condition]
+role = "bookkeeping"
 type = "string"
 default = ""
 label = "Condition"
@@ -79,6 +90,7 @@ A Boolean expression using the configuration values of an active printer profile
 to true, this profile is considered compatible with the active printer profile."""
 
 [compatible_prints]
+role = "bookkeeping"
 type = "[string]"
 default = []
 label = "Select profiles"
@@ -87,6 +99,7 @@ presets = ["filament"]
 cli = false
 
 [compatible_prints_condition]
+role = "bookkeeping"
 type = "string"
 default = ""
 label = "Condition"
@@ -98,26 +111,31 @@ A Boolean expression using the configuration values of an active print profile. 
 true, this profile is considered compatible with the active print profile."""
 
 [compatible_machine_expression_group]
+role = "bookkeeping"
 type = "[string]"
 default = []
 cli = false
 
 [compatible_process_expression_group]
+role = "bookkeeping"
 type = "[string]"
 default = []
 cli = false
 
 [different_settings_to_system]
+role = "bookkeeping"
 type = "[string]"
 default = []
 cli = false
 
 [print_compatible_printers]
+role = "bookkeeping"
 type = "[string]"
 default = []
 cli = false
 
 [default_filament_profile]
+role = "bookkeeping"
 type = "[string]"
 default = []
 label = "Default filament profile"
@@ -127,6 +145,7 @@ cli = false
 tooltip = "Default filament profile when switching to this machine profile."
 
 [default_print_profile]
+role = "bookkeeping"
 type = "string"
 default = ""
 label = "Default process profile"
@@ -135,6 +154,7 @@ cli = false
 tooltip = "Default process profile when switching to this machine profile."
 
 [extruder]
+name = "filament_for.object"
 type = "int"
 default = 0
 min = 0
@@ -144,16 +164,19 @@ mode = "advanced"
 editor = "int_or_choice"
 
 [filament_multi_colour]
+name = "project.filament_multi_colors"
 type = "[string]"
 default = [""]
 per = "filament"
 
 [filament_colour_type]
+name = "project.filament_color_types"
 type = "[string]"
 default = ["1"]
 per = "filament"
 
 [pellet_flow_coefficient]
+name = "flow.pellet_coefficient"
 type = "[float]"
 default = [0.4157]
 min = 0
@@ -168,11 +191,13 @@ Internally it is converted to filament_diameter. All other volume calculations r
 filament_diameter = sqrt( (4 * pellet_flow_coefficient) / PI )"""
 
 [filament_settings_id]
+role = "bookkeeping"
 type = "[string]"
 default = [""]
 per = "filament"
 
 [filament_dev_value_count]
+role = "bookkeeping"
 type = "[string]"
 default = []
 label = "Filament device value count"
@@ -180,6 +205,7 @@ cli = false
 tooltip = "Filament device value count"
 
 [pellet_modded_printer]
+name = "capabilities.pellet_extruder"
 type = "bool"
 default = false
 label = "Pellet Modded Printer"
@@ -187,6 +213,7 @@ presets = ["printer"]
 tooltip = "Enable this option if your printer uses pellets instead of filaments."
 
 [inherits]
+role = "bookkeeping"
 type = "string"
 default = ""
 label = "Inherits profile"
@@ -197,11 +224,13 @@ cli = false
 tooltip = "Name of parent profile."
 
 [inherits_group]
+role = "bookkeeping"
 type = "[string]"
 default = []
 cli = false
 
 [ironing_expansion]
+name = "ironing.expansion"
 type = "float"
 default = 0
 min = -100
@@ -214,6 +243,7 @@ presets = ["process"]
 tooltip = "Expand or contract the ironing area."
 
 [printer_variant]
+role = "bookkeeping"
 type = "string"
 default = ""
 label = "Printer variant"
@@ -221,14 +251,17 @@ presets = ["printer"]
 cli = false
 
 [print_settings_id]
+role = "bookkeeping"
 type = "string"
 default = ""
 
 [printer_settings_id]
+role = "bookkeeping"
 type = "string"
 default = ""
 
 [default_nozzle_volume_type]
+role = "bookkeeping"
 type = "[enum:NozzleVolumeType]"
 default = ["Standard"]
 label = "Default Nozzle Volume Type."
@@ -239,6 +272,7 @@ choices = ["Standard", "High Flow", "Hybrid", "TPU High Flow", "E3D High Flow", 
 tooltip = "Default Nozzle volume type for extruders in this printer."
 
 [extruder_variant_list]
+role = "bookkeeping"
 type = "[string]"
 default = ["Direct Drive Standard"]
 label = "Extruder variant list"
@@ -248,6 +282,7 @@ cli = false
 tooltip = "Extruder variant list."
 
 [extruder_nozzle_count]
+name = "project.nozzle_count"
 type = "[int]"
 default = [1]
 label = "extruder nozzle count"
@@ -256,6 +291,7 @@ per = "extruder"
 tooltip = "extruder nozzle count"
 
 [extruder_nozzle_volume_type]
+name = "project.nozzle_flows"
 type = "[enum:NozzleVolumeType]"
 default = ["Standard"]
 label = "Extruder nozzle volume type"
@@ -265,6 +301,7 @@ choices = ["Standard", "High Flow", "TPU High Flow", "E3D High Flow", "Extra Hig
 tooltip = "Nozzle volume type per physical nozzle of an extruder."
 
 [enable_filament_dynamic_map]
+name = "project.dynamic_filament_assignment"
 type = "bool"
 default = false
 label = "Enable filament dynamic map"
@@ -272,6 +309,7 @@ mode = "develop"
 tooltip = "Enable dynamic filament mapping during print."
 
 [has_filament_switcher]
+name = "project.has_filament_switcher"
 type = "bool"
 default = false
 label = "Has filament switcher"
@@ -279,6 +317,7 @@ mode = "develop"
 tooltip = "Printer has a filament switcher hardware (e.g., AMS)."
 
 [deretract_speed_extruder_change]
+name = "retraction.extruder_change.deretraction_speed"
 type = "[float?]"
 default = [0]
 label = "Deretraction speed (extruder change)"
@@ -288,6 +327,7 @@ presets = ["printer"]
 tooltip = "Speed for reloading filament into the nozzle when switching extruder."
 
 [tree_support_with_infill]
+role = "bookkeeping"
 type = "bool"
 default = false
 label = "Tree support with infill"
@@ -296,6 +336,7 @@ mode = "advanced"
 tooltip = "This setting specifies whether to add infill inside large hollows of tree support."
 
 [thumbnails_format]
+name = "output.thumbnail_format"
 type = "enum:ThumbnailFormat"
 default = "PNG"
 label = "Format of G-code thumbnails"
@@ -312,17 +353,20 @@ tooltip = """
 Format of G-code thumbnails: PNG for best quality, JPG for smallest size, QOI for low memory firmware."""
 
 [group_algo_with_time]
+name = "sequence.assign_filaments_by_time"
 type = "bool"
 default = false
 mode = "develop"
 presets = ["printer"]
 
 [handle_hotend_as_extruder]
+name = "project.hotend_as_extruder"
 type = "bool"
 default = false
 mode = "develop"
 
 [filament_max_temperature_drop_when_ec]
+name = "project.max_temperature_drop_on_extruder_change"
 type = "[float]"
 default = [0]
 mode = "develop"

@@ -219,6 +219,11 @@ struct Machine<'a> {
     left: usize,
 }
 
+/// Whether an option is the width of an extruded line, of which zero is the default and percentages are of the nozzle.
+fn is_line_width(id: OptionId) -> bool {
+    id == keys::LINE_WIDTH.id || id.def().zero_is == Some(keys::LINE_WIDTH.id)
+}
+
 /// Whether two lists or two scalars are of one kind.
 fn same_kind(a: &Value, b: &Value) -> bool {
     std::mem::discriminant(a) == std::mem::discriminant(b)
@@ -348,9 +353,8 @@ impl<'a> Machine<'a> {
     /// others one for each extruder.
     fn default_index(&self, name: &Name) -> usize {
         let filament = self.env.filament;
-        let overridden = OptionId::from_key(&format!("filament_{}", name.text))
-            .is_some_and(|id| id.def().group == "filament_overrides");
-        if overridden {
+        // Ironing belongs to the process, which has no lists for it.
+        if name.id.is_some_and(|id| id.def().overridden_by.is_some()) {
             return filament;
         }
         match self.option(keys::FILAMENT_MAP.id) {
@@ -396,8 +400,8 @@ impl<'a> Machine<'a> {
     /// The absolute value of a number that can be a percentage of another option, whose element `index` applies.
     fn amount(&self, name: &Name, mut value: FloatOrPercent, index: usize) -> Run<f64> {
         let fault = |message: String| Fault::new(name.span.start, message);
-        if name.text.ends_with("line_width") {
-            return self.line_width(&name.text, value).map_err(fault);
+        if let Some(id) = name.id.filter(|id| is_line_width(*id)) {
+            return self.line_width(id, value).map_err(fault);
         }
         let mut id = name.id;
         let mut factor = 1.0;
@@ -412,15 +416,16 @@ impl<'a> Machine<'a> {
                 let message = "FloatOrPercent variable failed to resolve the \"ratio_over\" dependencies";
                 return Err(fault(message.into()));
             };
-            if over.key().ends_with("line_width") {
-                return self.line_width(over.key(), base).map(|v| v * factor).map_err(fault);
+            if is_line_width(over) {
+                return self.line_width(over, base).map(|v| v * factor).map_err(fault);
             }
             (value, id) = (base, Some(over));
         }
     }
 
     /// Orca: Flow.cpp::Flow::extrusion_width
-    fn line_width(&self, key: &str, value: FloatOrPercent) -> Result<f64, String> {
+    fn line_width(&self, id: OptionId, value: FloatOrPercent) -> Result<f64, String> {
+        let key = id;
         let get = |id: OptionId| {
             let value = self.option(id).and_then(|v| amount_at(v, self.env.filament));
             value.ok_or_else(|| {
@@ -429,12 +434,12 @@ impl<'a> Machine<'a> {
         };
         let nozzle = get(keys::NOZZLE_DIAMETER.id)?.number();
         let (mut key, mut value) = (key, value);
-        if key == keys::BRIDGE_LINE_WIDTH.id.key() {
+        if key == keys::BRIDGE_LINE_WIDTH.id {
             if value.number() > 0.0 {
                 return Ok(value.over(nozzle));
             }
             let solid = keys::INTERNAL_SOLID_INFILL_LINE_WIDTH.id;
-            (key, value) = (solid.key(), get(solid)?);
+            (key, value) = (solid, get(solid)?);
         }
         if value.number() == 0.0 {
             value = get(keys::LINE_WIDTH.id)?;
@@ -442,7 +447,7 @@ impl<'a> Machine<'a> {
         if value.is_percent() || value.number() != 0.0 {
             return Ok(value.over(nozzle));
         }
-        let narrow = ["top_surface_line_width", "support_line_width"].contains(&key);
+        let narrow = [keys::TOP_SURFACE_LINE_WIDTH.id, keys::SUPPORT_LINE_WIDTH.id].contains(&key);
         Ok(if narrow { nozzle } else { 1.125 * nozzle })
     }
 

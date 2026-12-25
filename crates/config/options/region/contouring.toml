@@ -4,6 +4,7 @@
 preset = "process"
 
 [zaa_enabled]
+name = "z_contouring.enabled"
 type = "bool"
 default = false
 label = "Z contouring enabled"
@@ -13,6 +14,7 @@ steps = ["slice"]
 tooltip = "Enable Z-layer contouring (aka Z-layer anti-aliasing)."
 
 [zaa_minimize_perimeter_height]
+name = "z_contouring.wall_height_angle"
 type = "float"
 default = 35
 min = 0
@@ -28,6 +30,7 @@ Affects perimeters with a slope greater than this angle (degrees).
 A reasonable value is 35. Set to 0 to disable."""
 
 [zaa_dont_alternate_fill_direction]
+name = "z_contouring.constant_fill_direction"
 type = "bool"
 default = false
 label = "Don't alternate fill direction"
@@ -37,6 +40,7 @@ steps = ["slice"]
 tooltip = "Disable alternating fill direction when using Z contouring."
 
 [zaa_min_z]
+name = "z_contouring.min_height"
 type = "float"
 default = 0.05
 min = 0

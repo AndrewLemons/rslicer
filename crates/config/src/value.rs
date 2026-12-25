@@ -138,13 +138,20 @@ impl<T: fmt::Debug> fmt::Debug for List<T> {
 #[derive(Debug)]
 pub struct EnumInfo {
     pub type_name: &'static str,
-    /// Spellings in files, by variant index.
+    /// Spellings in Orca's files, by variant index.
     pub names: &'static [&'static str],
+    /// Spellings in our own files, the interface and the command line, by variant index: lower case with `_`.
+    pub canonical: &'static [&'static str],
 }
 
 impl EnumInfo {
     pub fn index_of(&self, name: &str) -> Option<u8> {
         self.names.iter().position(|n| *n == name).map(|i| i as u8)
+    }
+
+    /// As [`index_of`](Self::index_of) for our own spelling.
+    pub fn index_of_canonical(&self, name: &str) -> Option<u8> {
+        self.canonical.iter().position(|n| *n == name).map(|i| i as u8)
     }
 }
 
@@ -155,13 +162,22 @@ pub trait ConfigEnum: Copy + PartialEq + fmt::Debug + Send + Sync + 'static {
     fn index(self) -> u8;
     fn from_index(index: u8) -> Option<Self>;
 
-    /// The spelling used in files.
+    /// The spelling in Orca's files.
     fn name(self) -> &'static str {
         Self::INFO.names[self.index() as usize]
     }
 
     fn from_name(name: &str) -> Option<Self> {
         Self::from_index(Self::INFO.index_of(name)?)
+    }
+
+    /// The spelling in our own files.
+    fn canonical(self) -> &'static str {
+        Self::INFO.canonical[self.index() as usize]
+    }
+
+    fn from_canonical(name: &str) -> Option<Self> {
+        Self::from_index(Self::INFO.index_of_canonical(name)?)
     }
 }
 
@@ -181,6 +197,10 @@ impl EnumValue {
         info.index_of(name).map(|index| Self { info, index })
     }
 
+    pub fn from_canonical(info: &'static EnumInfo, name: &str) -> Option<Self> {
+        info.index_of_canonical(name).map(|index| Self { info, index })
+    }
+
     pub fn info(self) -> &'static EnumInfo {
         self.info
     }
@@ -189,8 +209,14 @@ impl EnumValue {
         self.index
     }
 
+    /// The spelling in Orca's files.
     pub fn name(self) -> &'static str {
         self.info.names[self.index as usize]
+    }
+
+    /// The spelling in our own files.
+    pub fn canonical(self) -> &'static str {
+        self.info.canonical[self.index as usize]
     }
 
     pub fn get<E: ConfigEnum>(self) -> Option<E> {
@@ -360,6 +386,17 @@ impl Value {
     /// The elements at `indices`, with out-of-range indices reading the first element. Scalars are returned as is.
     pub fn select(&self, indices: impl IntoIterator<Item = usize>) -> Value {
         self.assemble(self, indices.into_iter().map(Source::This)).unwrap_or_else(|| self.clone())
+    }
+
+    /// One list with the slots of all `parts`. `None` unless they are lists of one type.
+    pub fn concat<'a>(parts: impl IntoIterator<Item = &'a Value>) -> Option<Value> {
+        let slots = |v: &Value| v.list_len().map(|len| 0..len);
+        let mut parts = parts.into_iter();
+        let first = parts.next()?;
+        slots(first)?;
+        parts.try_fold(first.clone(), |all, part| {
+            all.assemble(part, slots(&all)?.map(Source::This).chain(slots(part)?.map(Source::Other)))
+        })
     }
 
     /// Truncates the list or repeats its first element (the first of `default` when empty) up to `len` elements.

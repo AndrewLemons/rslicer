@@ -4,6 +4,7 @@
 preset = "process"
 
 [flush_into_infill]
+name = "flush.into_infill"
 type = "bool"
 default = false
 label = "Flush into objects' infill"
@@ -15,6 +16,7 @@ decrease the print time. If the walls are printed with transparent filament, the
 visible. It will not take effect unless the prime tower is enabled."""
 
 [flush_into_support]
+name = "flush.into_support"
 type = "bool"
 default = true
 label = "Flush into objects' support"
@@ -25,6 +27,7 @@ Purging after filament change will be done inside objects' support. This may low
 decrease the print time. It will not take effect unless a prime tower is enabled."""
 
 [flush_into_objects]
+name = "flush.into_object"
 type = "bool"
 default = false
 label = "Flush into this object"
@@ -36,6 +39,7 @@ time. Colors of the objects will be mixed as a result. It will not take effect u
 enabled."""
 
 [belt_purge_tower_object]
+name = "belt.purge_tower.is_object"
 type = "bool"
 default = false
 label = "Belt purge tower object"

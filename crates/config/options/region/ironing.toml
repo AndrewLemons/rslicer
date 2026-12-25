@@ -4,6 +4,7 @@
 preset = "process"
 
 [filament_ironing_flow]
+overrides = "ironing_flow"
 type = "[percent?]"
 default = ["nil"]
 min = 0
@@ -20,6 +21,7 @@ Filament-specific override for ironing flow. This allows you to customize the ir
 type. Too high value results in overextrusion on the surface."""
 
 [filament_ironing_spacing]
+overrides = "ironing_spacing"
 type = "[float?]"
 default = ["nil"]
 min = 0
@@ -36,6 +38,7 @@ Filament-specific override for ironing line spacing. This allows you to customiz
 lines for each filament type."""
 
 [filament_ironing_inset]
+overrides = "ironing_inset"
 type = "[float?]"
 default = ["nil"]
 min = 0
@@ -52,6 +55,7 @@ Filament-specific override for ironing inset. This allows you to customize the d
 when ironing for each filament type."""
 
 [filament_ironing_speed]
+overrides = "ironing_speed"
 type = "[float?]"
 default = ["nil"]
 min = 1
@@ -67,6 +71,7 @@ Filament-specific override for ironing speed. This allows you to customize the p
 each filament type."""
 
 [ironing_type]
+name = "ironing.type"
 type = "enum:IroningType"
 default = "no ironing"
 label = "Ironing type"
@@ -84,6 +89,7 @@ Ironing uses a small flow to print at the same height of a surface to make flat 
 controls which layers are being ironed."""
 
 [ironing_pattern]
+name = "ironing.pattern"
 type = "enum:InfillPattern"
 default = "rectilinear"
 label = "Ironing Pattern"
@@ -97,6 +103,7 @@ choices = [
 tooltip = "The pattern that will be used when ironing."
 
 [ironing_flow]
+name = "ironing.flow"
 type = "percent"
 default = "10%"
 min = 0
@@ -112,6 +119,7 @@ This is the amount of material to be extruded during ironing. It is relative to 
 Too high a value will result in overextrusion on the surface."""
 
 [ironing_spacing]
+name = "ironing.line_spacing"
 type = "float"
 default = 0.1
 min = 0
@@ -124,6 +132,7 @@ steps = ["infill"]
 tooltip = "This is the distance between the lines used for ironing."
 
 [ironing_inset]
+name = "ironing.inset"
 type = "float"
 default = 0
 min = 0
@@ -136,6 +145,7 @@ steps = ["infill"]
 tooltip = "The distance to keep from the edges. A value of 0 sets this to half of the nozzle diameter."
 
 [ironing_speed]
+name = "ironing.speed"
 type = "float"
 default = 20
 min = 1
@@ -147,6 +157,7 @@ steps = ["infill"]
 tooltip = "This is the print speed for ironing lines."
 
 [ironing_angle]
+name = "ironing.direction"
 type = "float"
 default = 0
 min = 0
@@ -159,6 +170,7 @@ steps = ["infill"]
 tooltip = "The angle of ironing lines offset from the top surface."
 
 [ironing_angle_fixed]
+name = "ironing.fixed_direction"
 type = "bool"
 default = false
 label = "Fixed ironing angle"

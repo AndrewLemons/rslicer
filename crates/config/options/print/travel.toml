@@ -4,6 +4,7 @@
 preset = "process"
 
 [reduce_crossing_wall]
+name = "travel.avoid_crossing_walls"
 type = "bool"
 default = false
 label = "Avoid crossing walls"
@@ -13,6 +14,7 @@ steps = ["gcode"]
 tooltip = "This detours to avoid traveling across walls, which may cause blobs on the surface."
 
 [max_travel_detour_distance]
+name = "travel.max_detour"
 type = "float_or_percent"
 default = "0"
 min = 0
@@ -28,6 +30,7 @@ than this value. Detour length could be specified either as an absolute value or
 of a direct travel path. A value of 0 will disable this."""
 
 [accel_to_decel_enable]
+name = "acceleration.to_deceleration.enabled"
 type = "bool"
 default = true
 label = "Enable accel_to_decel"
@@ -37,6 +40,7 @@ steps = ["gcode"]
 tooltip = "Klipper's max_accel_to_decel will be adjusted automatically."
 
 [accel_to_decel_factor]
+name = "acceleration.to_deceleration.factor"
 type = "percent"
 default = "50%"
 min = 1
@@ -49,6 +53,7 @@ steps = ["gcode"]
 tooltip = "Klipper's max_accel_to_decel will be adjusted to this % of acceleration."
 
 [max_volumetric_extrusion_rate_slope]
+name = "extrusion_rate_smoothing.max_slope"
 type = "float"
 default = 0
 min = 0
@@ -80,6 +85,7 @@ This feature is known as Pressure Equalizer in Prusa slicer.
 Note: this parameter disables arc fitting."""
 
 [max_volumetric_extrusion_rate_slope_segment_length]
+name = "extrusion_rate_smoothing.segment_length"
 type = "float"
 default = 3
 min = 0.5
@@ -98,6 +104,7 @@ number of adjustments made.
 Allowed values: 0.5-5"""
 
 [extrusion_rate_smoothing_external_perimeter_only]
+name = "extrusion_rate_smoothing.outer_only"
 type = "bool"
 default = false
 label = "Apply only on external features"
@@ -109,6 +116,7 @@ to sharp speed transitions on externally visible overhangs without impacting the
 will not be visible to the user."""
 
 [travel_speed]
+name = "speed.travel"
 type = "[float?]"
 default = [120]
 min = 1
@@ -120,6 +128,7 @@ steps = ["tools"]
 tooltip = "This is the speed at which traveling is done."
 
 [travel_speed_z]
+name = "speed.travel_z"
 type = "[float?]"
 default = [0]
 min = 0

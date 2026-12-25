@@ -9,6 +9,23 @@
 //! * [`keys`], constants that pair an option with the Rust type of its value;
 //! * [`RegionConfig`], [`ObjectConfig`] and [`PrintConfig`], plain structs for the slicing engine.
 //!
+//! Options have two names. `retraction.length`, the [name](OptionDef::name), is ours: files, the interface, the command line
+//! and templates use it. `retraction_length`, the [key](OptionDef::key), is Orca's: it stays valid in templates and is what
+//! code that reads or writes Orca's files uses. The constants in [`keys`] and the fields of the typed configs still follow
+//! the key. Choices also have two spellings, see [`EnumInfo`].
+//!
+//! ```
+//! use rslicer_config::{OptionId, PresetKind, keys};
+//!
+//! // Filaments can override the retraction of the printer. There are two options, but one name.
+//! assert_eq!(OptionId::from_name("retraction.length"), Some(keys::RETRACTION_LENGTH.id));
+//! let for_filament = OptionId::from_name_in(PresetKind::Filament, "retraction.length").unwrap();
+//! assert_eq!(for_filament.key(), "filament_retraction_length");
+//! assert_eq!(for_filament.def().overrides, Some(keys::RETRACTION_LENGTH.id));
+//! // Other presets have no place for it.
+//! assert_eq!(OptionId::from_name_in(PresetKind::Process, "retraction.length"), None);
+//! ```
+//!
 //! Data files keep the definitions readable and editable without Rust, and generated code compiles faster than a macro
 //! over 800 options would.
 //!
@@ -56,6 +73,7 @@ pub mod custom_gcode;
 mod dynamic;
 pub mod enums;
 pub mod exclusions;
+pub mod file_value;
 pub mod files;
 mod harm;
 pub mod legacy;
@@ -82,7 +100,9 @@ pub use dynamic::{Defaults, DynamicConfig, Layers, Lookup, SetError};
 pub use files::{ConfigFile, FileError, Metadata};
 pub use harm::Harm;
 pub use load::{LoadReport, Loader, Problem};
-pub use option::{Choice, Editor, Key, Kind, Mode, OptionDef, OptionId, Per, Presets, Scope};
+pub use option::{
+    Choice, Editor, Form, Key, Kind, Mode, OptionDef, OptionId, Per, PresetKind, Presets, Role, Scope,
+};
 pub use settings::{Derived, Field, Group, Groups, Settings};
 pub use steps::{Step, Steps};
 pub use template::{Condition, Env, Session, Template, TemplateCache, TemplateError, Variables, Vars};

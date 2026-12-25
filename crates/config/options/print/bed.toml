@@ -4,6 +4,7 @@
 preset = "printer"
 
 [printable_area]
+name = "bed.printable_area"
 type = "[point]"
 default = ["0x0", "200x0", "200x200", "0x200"]
 label = "Printable area"
@@ -11,6 +12,7 @@ mode = "advanced"
 steps = ["gcode"]
 
 [extruder_printable_area]
+name = "extruder.printable_area"
 type = "[points]"
 default = []
 label = "Extruder printable area"
@@ -20,6 +22,7 @@ steps = ["slice"]
 editor = "single_line"
 
 [support_parallel_printheads]
+name = "capabilities.parallel_printheads"
 type = "bool"
 default = false
 label = "Support parallel printheads"
@@ -28,6 +31,7 @@ steps = ["slice"]
 tooltip = "Enable printer settings for machines that can use multiple printheads in parallel."
 
 [parallel_printheads_count]
+name = "parallel_printheads.count"
 type = "int"
 default = 1
 min = 1
@@ -38,6 +42,8 @@ steps = ["slice"]
 tooltip = "Set the number of parallel printheads for machines like OrangeStorm Giga printer."
 
 [parallel_printheads_bed_exclude_areas]
+name = "parallel_printheads.excluded_areas"
+form = "outline"
 type = "[string]"
 default = []
 label = "Parallel printheads bed exclude areas"
@@ -48,6 +54,7 @@ Ordered list of bed exclude areas by parallel printhead count. Item 1 applies to
 printheads, and so on. Leave an item empty for no excluded area."""
 
 [bed_exclude_area]
+name = "bed.excluded_area"
 type = "[point]"
 default = ["0x0"]
 label = "Excluded bed area"
@@ -61,6 +68,8 @@ model placement, but allows machine travel. Configure toolhead collision volumes
 and travel avoidance."""
 
 [bed_exclude_volumes]
+name = "bed.excluded_volumes"
+form = "volumes"
 type = "string"
 default = ""
 label = "Toolhead collision volumes"
@@ -74,6 +83,7 @@ multiple volumes with "|". These volumes are additional to the excluded bed area
 conservatively uses the bounding box of a non-convex volume."""
 
 [bed_exclude_volume_mode]
+name = "bed.excluded_volume_mode"
 type = "enum:BedExcludeVolumeMode"
 default = "shared"
 label = "Collision volume behavior"
@@ -90,6 +100,8 @@ XY offset, or configure independent volumes for every extruder. In individual mo
 Extruder page to configure its volumes."""
 
 [extruder_bed_exclude_volumes]
+name = "extruder.excluded_volumes"
+form = "volumes"
 type = "[string]"
 default = [""]
 label = "Extruder collision volumes"
@@ -103,6 +115,7 @@ format as the shared collision volumes. Leave empty for no collision volumes on 
 arrangement conservatively uses the bounding box of a non-convex volume."""
 
 [bed_custom_texture]
+role = "bookkeeping"
 type = "string"
 default = ""
 label = "Bed custom texture"
@@ -111,6 +124,7 @@ steps = []
 editor = "single_line"
 
 [bed_custom_model]
+role = "bookkeeping"
 type = "string"
 default = ""
 label = "Bed custom model"
@@ -119,6 +133,7 @@ steps = []
 editor = "single_line"
 
 [printable_height]
+name = "bed.printable_height"
 type = "float"
 default = 100
 min = 0
@@ -129,6 +144,7 @@ steps = ["gcode"]
 tooltip = "This is the maximum printable height which is limited by the height of the build area."
 
 [extruder_printable_height]
+name = "extruder.printable_height"
 type = "[float]"
 default = [0]
 min = 0
@@ -142,6 +158,7 @@ steps = ["slice"]
 tooltip = "Maximum printable height of this extruder which is limited by mechanism of printer."
 
 [preferred_orientation]
+name = "bed.preferred_orientation"
 type = "float"
 default = 0
 min = -360
@@ -153,6 +170,7 @@ steps = []
 tooltip = "Automatically orient STL files on the Z axis upon initial import."
 
 [curr_bed_type]
+name = "bed.type"
 type = "enum:BedType"
 default = "Cool Plate"
 label = "Bed type"
@@ -169,6 +187,7 @@ choices = [
 tooltip = "Plate types supported by the printer"
 
 [extruder_clearance_dist_to_rod]
+name = "clearance.distance_to_rod"
 type = "float"
 default = 40
 min = 0
@@ -181,6 +200,7 @@ Horizontal distance of the nozzle tip to the rod's farther edge. Used for collis
 printing."""
 
 [extruder_clearance_height_to_rod]
+name = "clearance.height_to_rod"
 type = "float"
 default = 40
 min = 0
@@ -191,6 +211,7 @@ steps = ["gcode"]
 tooltip = "Distance from the nozzle tip to the lower rod. Used for collision avoidance in by-object printing."
 
 [extruder_clearance_height_to_lid]
+name = "clearance.height_to_lid"
 type = "float"
 default = 120
 min = 0
@@ -201,6 +222,7 @@ steps = ["gcode"]
 tooltip = "Distance from the nozzle tip to the lid. Used for collision avoidance in by-object printing."
 
 [extruder_clearance_radius]
+name = "clearance.radius"
 type = "float"
 default = 40
 min = 0
@@ -211,6 +233,7 @@ steps = ["gcode"]
 tooltip = "Clearance radius around extruder: used for collision avoidance in by-object printing."
 
 [nozzle_height]
+name = "nozzle.height"
 type = "float"
 default = 2.5
 min = 0
@@ -221,6 +244,7 @@ steps = ["gcode"]
 tooltip = "The height of nozzle tip."
 
 [bed_mesh_min]
+name = "bed_mesh.min"
 type = "point"
 default = "-99999,-99999"
 label = "Bed mesh min"
@@ -238,6 +262,7 @@ The default setting is (-99999, -99999), which means there are no limits, thus a
 entire bed."""
 
 [bed_mesh_max]
+name = "bed_mesh.max"
 type = "point"
 default = "99999,99999"
 label = "Bed mesh max"
@@ -255,6 +280,7 @@ The default setting is (99999, 99999), which means there are no limits, thus all
 bed."""
 
 [bed_mesh_probe_distance]
+name = "bed_mesh.probe_distance"
 type = "point"
 default = "50,50"
 min = 0
@@ -267,6 +293,7 @@ This option sets the preferred distance between probe points (grid size) for the
 default being 50mm for both X and Y."""
 
 [adaptive_bed_mesh_margin]
+name = "bed_mesh.adaptive_margin"
 type = "float"
 default = 0
 label = "Mesh margin"
@@ -278,6 +305,7 @@ This option determines the additional distance by which the adaptive bed mesh ar
 directions."""
 
 [extruder_offset]
+name = "extruder.offset"
 type = "[point]"
 default = ["0x0"]
 label = "Extruder offset"
@@ -287,6 +315,7 @@ per = "extruder"
 steps = ["support"]
 
 [best_object_pos]
+name = "bed.best_object_position"
 type = "point"
 default = "0.5,0.5"
 label = "Best object position"
@@ -295,6 +324,7 @@ steps = []
 tooltip = "Best auto arranging position in range [0,1] w.r.t. bed shape."
 
 [support_multi_bed_types]
+name = "capabilities.multiple_bed_types"
 type = "bool"
 default = false
 label = "Support multi bed types"
@@ -302,6 +332,7 @@ steps = ["tools"]
 tooltip = "Enable this option if you want to use multiple bed types."
 
 [enable_wrapping_detection]
+name = "clumping_detection.enabled"
 type = "bool"
 default = false
 label = "Enable clumping detection"
@@ -311,6 +342,7 @@ steps = ["support", "tools"]
 tooltip = "Enable clumping detection"
 
 [wrapping_detection_layers]
+name = "clumping_detection.layers"
 type = "int"
 default = 20
 min = 0
@@ -320,6 +352,7 @@ steps = ["tools"]
 tooltip = "Clumping detection layers."
 
 [wrapping_exclude_area]
+name = "clumping_detection.excluded_area"
 type = "[point]"
 default = []
 label = "Probing exclude area of clumping"
@@ -329,6 +362,7 @@ editor = "single_line"
 tooltip = "Probing exclude area of clumping."
 
 [start_end_points]
+name = "project.cutter_path"
 type = "[point]"
 default = ["30x-3", "54x245"]
 label = "Start end points"
@@ -339,6 +373,7 @@ readonly = true
 tooltip = "The start and end points which are from the cutter area to the excess chute."
 
 [head_wrap_detect_zone]
+name = "clumping_detection.head_zone"
 type = "[point]"
 default = []
 label = "Head wrap detect zone"

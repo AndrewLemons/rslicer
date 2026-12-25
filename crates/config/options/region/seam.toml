@@ -4,6 +4,7 @@
 preset = "process"
 
 [seam_gap]
+name = "seam.gap"
 type = "float_or_percent"
 default = "10%"
 min = 0
@@ -19,6 +20,7 @@ This amount can be specified in millimeters or as a percentage of the nozzle dia
 this parameter is 10%."""
 
 [seam_slope_type]
+name = "seam.scarf.walls"
 type = "enum:ScarfSeam"
 default = "none"
 label = "Scarf joint seam (beta)"
@@ -33,6 +35,7 @@ choices = [
 tooltip = "Use scarf joint to minimize seam visibility and increase seam strength."
 
 [seam_slope_conditional]
+name = "seam.scarf.conditional"
 type = "bool"
 default = false
 label = "Conditional scarf joint"
@@ -44,6 +47,7 @@ Apply scarf joints only to smooth perimeters where traditional seams do not conc
 effectively."""
 
 [scarf_angle_threshold]
+name = "seam.scarf.angle_threshold"
 type = "int"
 default = 155
 min = 0
@@ -59,6 +63,7 @@ If the maximum angle within the perimeter loop exceeds this value (indicating th
 scarf joint seam will be used. The default value is 155°."""
 
 [scarf_overhang_threshold]
+name = "seam.scarf.overhang_threshold"
 type = "percent"
 default = "40%"
 min = 0
@@ -74,6 +79,7 @@ is set at 40% of the external wall's width. Due to performance considerations, t
 estimated."""
 
 [scarf_joint_speed]
+name = "seam.scarf.speed"
 type = "float_or_percent"
 default = "100%"
 min = 1
@@ -92,6 +98,7 @@ the slower of the two speeds. When specified as a percentage (e.g., 80%), the sp
 respective outer or inner wall speed. The default value is set to 100%."""
 
 [scarf_joint_flow_ratio]
+name = "seam.scarf.flow_ratio"
 type = "float"
 default = 1
 min = 0
@@ -103,6 +110,7 @@ steps = ["gcode"]
 tooltip = "This factor affects the amount of material for scarf joints."
 
 [seam_slope_start_height]
+name = "seam.scarf.start_height"
 type = "float_or_percent"
 default = "0"
 min = 0
@@ -118,6 +126,7 @@ This amount can be specified in millimeters or as a percentage of the current la
 for this parameter is 0."""
 
 [seam_slope_entire_loop]
+name = "seam.scarf.entire_loop"
 type = "bool"
 default = false
 label = "Scarf around entire wall"
@@ -127,6 +136,7 @@ steps = ["gcode"]
 tooltip = "The scarf extends to the entire length of the wall."
 
 [seam_slope_min_length]
+name = "seam.scarf.min_length"
 type = "float"
 default = 20
 min = 0
@@ -138,6 +148,7 @@ steps = ["gcode"]
 tooltip = "Length of the scarf. Setting this parameter to zero effectively disables the scarf."
 
 [seam_slope_steps]
+name = "seam.scarf.steps"
 type = "int"
 default = 10
 min = 1
@@ -148,6 +159,7 @@ steps = ["gcode"]
 tooltip = "Minimum number of segments of each scarf."
 
 [seam_slope_inner_walls]
+name = "seam.scarf.inner_walls"
 type = "bool"
 default = false
 label = "Scarf joint for inner walls"
@@ -157,6 +169,7 @@ steps = ["gcode"]
 tooltip = "Use scarf joint for inner walls as well."
 
 [role_based_wipe_speed]
+name = "wipe.role_based_speed"
 type = "bool"
 default = true
 label = "Role based wipe speed"
@@ -169,6 +182,7 @@ immediately following an outer wall extrusion, the speed of the outer wall extru
 wipe action."""
 
 [wipe_on_loops]
+name = "wipe.on_loops"
 type = "bool"
 default = false
 label = "Wipe on loops"
@@ -180,6 +194,7 @@ To minimize the visibility of the seam in a closed loop extrusion, a small inwar
 the extruder leaves the loop."""
 
 [wipe_inward]
+name = "wipe.inward.enabled"
 type = "bool"
 default = false
 label = "Wipe inward"
@@ -196,6 +211,7 @@ Uses the regular wipe where the outer wall has no adjacent inner wall, such as i
 supported inward path can be found, for example at tight corners or seam gaps."""
 
 [wipe_inward_distance]
+name = "wipe.inward.distance"
 type = "float_or_percent"
 default = "50%"
 min = 0
@@ -220,6 +236,7 @@ because the adjacent inner wall is printed after the outer wall. This also appli
 specified in millimeters."""
 
 [wipe_before_external_loop]
+name = "wipe.before_outer_wall"
 type = "bool"
 default = false
 label = "Wipe before external loop"
@@ -235,6 +252,7 @@ This is useful when printing with Outer/Inner or Inner/Outer/Inner wall print or
 likely an external perimeter is printed immediately after a de-retraction move."""
 
 [wipe_speed]
+name = "wipe.speed"
 type = "float_or_percent"
 default = "80%"
 min = 0

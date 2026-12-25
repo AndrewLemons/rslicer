@@ -4,6 +4,7 @@
 preset = "filament"
 
 [filament_flow_ratio]
+name = "flow.ratio"
 type = "[float?]"
 default = [1]
 min = 0
@@ -19,6 +20,7 @@ changes all extrusion flow of this filament in G-code proportionally. The recomm
 underflow."""
 
 [enable_pressure_advance]
+name = "pressure_advance.enabled"
 type = "[bool]"
 default = [false]
 label = "Enable pressure advance"
@@ -27,6 +29,7 @@ steps = ["gcode"]
 tooltip = "Enable pressure advance, auto calibration result will be overwritten once enabled."
 
 [pressure_advance]
+name = "pressure_advance.value"
 type = "[float]"
 default = [0.02]
 max = 2
@@ -37,6 +40,7 @@ steps = ["gcode"]
 tooltip = "Pressure advance (Klipper) AKA Linear advance factor (Marlin)."
 
 [adaptive_pressure_advance]
+name = "pressure_advance.adaptive.enabled"
 type = "[bool]"
 default = [false]
 label = "Enable adaptive pressure advance (beta)"
@@ -61,6 +65,8 @@ strongly recommended to act as a fallback and for when tool changing.
 """
 
 [adaptive_pressure_advance_model]
+name = "pressure_advance.adaptive.model"
+form = "triples"
 type = "[string]"
 default = ["0,0,0\n0,0,0"]
 label = "Adaptive pressure advance measurements (beta)"
@@ -93,6 +99,7 @@ use the PA value from the faster test
 3. Enter the triplets of PA values, Flow and Accelerations in the text box here and save your filament profile."""
 
 [adaptive_pressure_advance_overhangs]
+name = "pressure_advance.adaptive.within_features"
 type = "[bool]"
 default = [false]
 label = "Enable adaptive pressure advance within features (beta)"
@@ -108,6 +115,7 @@ Not compatible with Prusa printers as they pause to process PA changes, which ca
 This is an experimental option, as if the PA profile is not set accurately, it will cause uniformity issues."""
 
 [adaptive_pressure_advance_bridges]
+name = "pressure_advance.adaptive.bridge_value"
 type = "[float]"
 default = [0]
 max = 2
@@ -124,6 +132,7 @@ bridges. This is caused by the pressure drop in the nozzle when printing in the 
 counteract this."""
 
 [default_filament_colour]
+name = "material.color"
 type = "[string]"
 default = [""]
 label = "Default color"
@@ -136,6 +145,7 @@ Default filament color.
 Right click to reset value to system default."""
 
 [filament_colour]
+name = "project.filament_colors"
 type = "[string]"
 default = ["#F2754E"]
 label = "Color"
@@ -146,6 +156,7 @@ editor = "color"
 tooltip = "Only used as a visual help on UI."
 
 [filament_notes]
+name = "notes.filament"
 type = "[string]"
 default = [""]
 label = "Filament notes"
@@ -158,6 +169,7 @@ height = 13
 tooltip = "You can put your notes regarding the filament here."
 
 [required_nozzle_HRC]
+name = "material.min_nozzle_hardness"
 type = "[int]"
 default = [0]
 min = 0
@@ -170,6 +182,7 @@ tooltip = """
 Minimum HRC of nozzle required to print the filament. A value of 0 means no checking of the nozzle's HRC."""
 
 [filament_max_volumetric_speed]
+name = "flow.max_volumetric_speed"
 type = "[float]"
 default = [2]
 min = 0
@@ -183,6 +196,7 @@ This setting is the volume of filament that can be melted and extruded per secon
 max volumetric speed, in case of too high and unreasonable speed setting. This value cannot be zero."""
 
 [filament_diameter]
+name = "material.diameter"
 type = "[float]"
 default = [1.75]
 min = 0
@@ -195,6 +209,7 @@ Filament diameter is used to calculate extrusion variables in G-code, so it is i
 and precise."""
 
 [filament_adaptive_volumetric_speed]
+name = "flow.adaptive_volumetric_speed"
 type = "[bool?]"
 default = [false]
 label = "Adaptive volumetric speed"
@@ -209,6 +224,8 @@ Note: Experimental and incomplete feature imported from BBS. Functional for some
 variable saved."""
 
 [volumetric_speed_coefficients]
+name = "flow.volumetric_speed_coefficients"
+form = "numbers"
 type = "[string]"
 default = [""]
 label = "Max volumetric speed multinomial coefficients"
@@ -216,6 +233,7 @@ per = "filament_variant"
 steps = ["gcode"]
 
 [filament_shrink]
+name = "material.shrinkage_xy"
 type = "[percent]"
 default = ["100%"]
 min = 50
@@ -232,6 +250,7 @@ matches across all used filaments.
 Be sure to allow enough space between objects, as this compensation is done after the checks."""
 
 [filament_shrinkage_compensation_z]
+name = "material.shrinkage_z"
 type = "[percent]"
 default = ["100%"]
 min = 50
@@ -246,6 +265,7 @@ Enter the shrinkage percentage that the filament will get after cooling (94% if 
 100mm). The part will be scaled in Z to compensate."""
 
 [filament_adhesiveness_category]
+name = "material.adhesiveness"
 type = "[int]"
 default = [0]
 min = 0
@@ -256,6 +276,7 @@ steps = ["tools"]
 tooltip = "Filament category."
 
 [filament_density]
+name = "material.density"
 type = "[float]"
 default = [0]
 min = 0
@@ -267,6 +288,7 @@ steps = ["gcode"]
 tooltip = "Filament density, for statistical purposes only."
 
 [filament_type]
+name = "material.type"
 type = "[string]"
 default = ["PLA"]
 label = "Type"
@@ -285,6 +307,7 @@ editor = "number_or_choice"
 tooltip = "Filament material type"
 
 [filament_soluble]
+name = "material.soluble"
 type = "[bool]"
 default = [false]
 label = "Soluble material"
@@ -294,6 +317,7 @@ steps = ["support"]
 tooltip = "Soluble material is commonly used to print supports and support interfaces."
 
 [filament_is_support]
+name = "material.for_support"
 type = "[bool]"
 default = [false]
 label = "Support material"
@@ -303,6 +327,7 @@ steps = ["support"]
 tooltip = "Support material is commonly used to print supports and support interfaces."
 
 [filament_cost]
+name = "material.price"
 type = "[float]"
 default = [0]
 min = 0
@@ -314,6 +339,7 @@ steps = ["gcode"]
 tooltip = "Filament price, for statistical purposes only."
 
 [filament_ids]
+role = "bookkeeping"
 type = "[string]"
 default = []
 presets = ["project"]
@@ -322,6 +348,7 @@ steps = ["gcode"]
 cli = false
 
 [filament_vendor]
+name = "material.vendor"
 type = "[string]"
 default = ["(Undefined)"]
 label = "Vendor"
@@ -332,37 +359,49 @@ cli = false
 tooltip = "Vendor of filament. For show only."
 
 [filament_dev_ams_drying_ams_limitations]
+name = "drying.ams.limitations"
 type = "[string]"
 default = [""]
 per = "filament"
+whole_list = true
 steps = []
 
 [filament_dev_ams_drying_temperature]
+name = "drying.ams.temperature"
 type = "[float]"
 default = [0]
 per = "filament"
+whole_list = true
 steps = []
 
 [filament_dev_ams_drying_time]
+name = "drying.ams.time"
 type = "[float]"
 default = [0]
 per = "filament"
+whole_list = true
 steps = []
 
 [filament_dev_ams_drying_heat_distortion_temperature]
+name = "drying.ams.heat_distortion_temperature"
 type = "[float]"
 default = [0]
 per = "filament"
+whole_list = true
 steps = []
 
 [filament_dev_drying_softening_temperature]
+name = "drying.softening_temperature"
 type = "[float]"
 default = [0]
 per = "filament"
+whole_list = true
 steps = []
 
 [filament_dev_drying_cooling_temperature]
+name = "drying.cooling_temperature"
 type = "[float]"
 default = [0]
 per = "filament"
+whole_list = true
 steps = []

@@ -4,6 +4,7 @@
 preset = "printer"
 
 [emit_machine_limits_to_gcode]
+name = "limits.write_to_gcode"
 type = "bool"
 default = true
 label = "Emit limits to G-code"
@@ -15,6 +16,7 @@ If enabled, the machine limits will be emitted to G-code file.
 This option will be ignored if the G-code flavor is set to Klipper."""
 
 [machine_max_speed_x]
+name = "limits.max_speed.x"
 type = "[float]"
 default = [500, 200]
 min = 0
@@ -26,6 +28,7 @@ steps = ["gcode"]
 tooltip = "Maximum speed of the X axis"
 
 [machine_max_acceleration_x]
+name = "limits.max_acceleration.x"
 type = "[float]"
 default = [1000, 1000]
 min = 0
@@ -37,6 +40,7 @@ steps = ["gcode"]
 tooltip = "Maximum acceleration of the X axis"
 
 [machine_max_jerk_x]
+name = "limits.max_jerk.x"
 type = "[float]"
 default = [10, 10]
 min = 0
@@ -48,6 +52,7 @@ steps = ["gcode"]
 tooltip = "Maximum jerk of the X axis"
 
 [machine_max_speed_y]
+name = "limits.max_speed.y"
 type = "[float]"
 default = [500, 200]
 min = 0
@@ -59,6 +64,7 @@ steps = ["gcode"]
 tooltip = "Maximum speed of the Y axis"
 
 [machine_max_acceleration_y]
+name = "limits.max_acceleration.y"
 type = "[float]"
 default = [1000, 1000]
 min = 0
@@ -70,6 +76,7 @@ steps = ["gcode"]
 tooltip = "Maximum acceleration of the Y axis"
 
 [machine_max_jerk_y]
+name = "limits.max_jerk.y"
 type = "[float]"
 default = [10, 10]
 min = 0
@@ -81,6 +88,7 @@ steps = ["gcode"]
 tooltip = "Maximum jerk of the Y axis"
 
 [machine_max_speed_z]
+name = "limits.max_speed.z"
 type = "[float]"
 default = [12, 12]
 min = 0
@@ -92,6 +100,7 @@ steps = ["gcode"]
 tooltip = "Maximum speed of the Z axis"
 
 [machine_max_acceleration_z]
+name = "limits.max_acceleration.z"
 type = "[float]"
 default = [500, 200]
 min = 0
@@ -103,6 +112,7 @@ steps = ["gcode"]
 tooltip = "Maximum acceleration of the Z axis"
 
 [machine_max_jerk_z]
+name = "limits.max_jerk.z"
 type = "[float]"
 default = [0.2, 0.4]
 min = 0
@@ -114,6 +124,7 @@ steps = ["gcode"]
 tooltip = "Maximum jerk of the Z axis"
 
 [machine_max_speed_e]
+name = "limits.max_speed.e"
 type = "[float]"
 default = [120, 120]
 min = 0
@@ -125,6 +136,7 @@ steps = ["gcode"]
 tooltip = "Maximum speed of the E axis"
 
 [machine_max_acceleration_e]
+name = "limits.max_acceleration.e"
 type = "[float]"
 default = [5000, 5000]
 min = 0
@@ -136,6 +148,7 @@ steps = ["gcode"]
 tooltip = "Maximum acceleration of the E axis"
 
 [machine_max_jerk_e]
+name = "limits.max_jerk.e"
 type = "[float]"
 default = [2.5, 2.5]
 min = 0
@@ -147,6 +160,7 @@ steps = ["gcode"]
 tooltip = "Maximum jerk of the E axis"
 
 [machine_max_junction_deviation]
+name = "limits.max_junction_deviation"
 type = "[float]"
 default = [0.01]
 min = 0
@@ -162,6 +176,7 @@ Maximum junction deviation (M205 J, only apply if JD > 0 for Marlin Firmware
 If your Marlin 2 printer uses Classic Jerk set this value to 0.)"""
 
 [machine_min_extruding_rate]
+name = "limits.min_extruding_speed"
 type = "[float]"
 default = [0, 0]
 min = 0
@@ -173,6 +188,7 @@ steps = ["gcode"]
 tooltip = "Minimum speed for extruding (M205 S)"
 
 [machine_min_travel_rate]
+name = "limits.min_travel_speed"
 type = "[float]"
 default = [0, 0]
 min = 0
@@ -184,6 +200,7 @@ steps = ["gcode"]
 tooltip = "Minimum travel speed (M205 T)"
 
 [machine_max_force_Y]
+name = "limits.max_force_y"
 type = "float"
 default = 0
 min = 0
@@ -195,6 +212,7 @@ steps = ["gcode"]
 tooltip = "The allowed maximum output force of Y axis"
 
 [machine_bed_mass_Y]
+name = "limits.bed_mass_y"
 type = "float"
 default = 0
 min = 0
@@ -206,6 +224,7 @@ steps = ["gcode"]
 tooltip = "The machine bed mass load of Y axis"
 
 [machine_max_printed_mass]
+name = "limits.max_printed_mass"
 type = "float"
 default = 0
 min = 0
@@ -217,6 +236,7 @@ steps = ["gcode"]
 tooltip = "The allowed max printed mass on a plate"
 
 [machine_max_acceleration_extruding]
+name = "limits.max_acceleration.extruding"
 type = "[float]"
 default = [1500, 1250]
 min = 0
@@ -228,6 +248,7 @@ steps = ["gcode"]
 tooltip = "Maximum acceleration for extruding (M204 P)"
 
 [machine_max_acceleration_retracting]
+name = "limits.max_acceleration.retracting"
 type = "[float]"
 default = [1500, 1250]
 min = 0
@@ -239,6 +260,7 @@ steps = ["gcode"]
 tooltip = "Maximum acceleration for retracting (M204 R)"
 
 [machine_max_acceleration_travel]
+name = "limits.max_acceleration.travel"
 type = "[float]"
 default = [0, 0]
 min = 0
@@ -251,6 +273,7 @@ steps = ["gcode"]
 tooltip = "Maximum acceleration for travel (M204 T), it only applies to Marlin 2."
 
 [resonance_avoidance]
+name = "resonance_avoidance.enabled"
 type = "bool"
 default = false
 label = "Resonance avoidance"
@@ -262,6 +285,7 @@ the model are avoided.
 Please turn this option off when testing ringing."""
 
 [min_resonance_avoidance_speed]
+name = "resonance_avoidance.min_speed"
 type = "float"
 default = 70
 min = 0
@@ -272,6 +296,7 @@ steps = ["gcode"]
 tooltip = "Minimum speed of resonance avoidance."
 
 [max_resonance_avoidance_speed]
+name = "resonance_avoidance.max_speed"
 type = "float"
 default = 120
 min = 0
@@ -282,6 +307,7 @@ steps = ["gcode"]
 tooltip = "Maximum speed of resonance avoidance."
 
 [input_shaping_emit]
+name = "input_shaping.write_to_gcode"
 type = "bool"
 default = false
 label = "Emit input shaping"
@@ -292,6 +318,7 @@ Override firmware input shaping settings.
 If disabled, firmware settings are used."""
 
 [input_shaping_type]
+name = "input_shaping.type"
 type = "enum:InputShaper"
 default = "Default"
 label = "Input shaper type"
@@ -307,6 +334,7 @@ Default uses the firmware default settings.
 Disable turns off input shaping in the firmware."""
 
 [input_shaping_freq_x]
+name = "input_shaping.frequency_x"
 type = "float"
 default = 0
 min = 0
@@ -322,6 +350,7 @@ To disable input shaping, use the Disable type.
 RRF: X and Y values are equal."""
 
 [input_shaping_freq_y]
+name = "input_shaping.frequency_y"
 type = "float"
 default = 0
 min = 0
@@ -336,6 +365,7 @@ Zero will use the firmware frequency.
 To disable input shaping, use the Disable type."""
 
 [input_shaping_damp_x]
+name = "input_shaping.damping_x"
 type = "float"
 default = 0.1
 min = 0
@@ -350,6 +380,7 @@ To disable input shaping, use the Disable type.
 RRF: X and Y values are equal."""
 
 [input_shaping_damp_y]
+name = "input_shaping.damping_y"
 type = "float"
 default = 0.1
 min = 0

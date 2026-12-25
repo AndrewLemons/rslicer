@@ -4,6 +4,7 @@
 preset = "process"
 
 [default_acceleration]
+name = "acceleration.default"
 type = "[float?]"
 default = [500]
 min = 0
@@ -16,6 +17,7 @@ steps = ["gcode"]
 tooltip = "This is the default acceleration for both normal printing and travel after the first layer."
 
 [travel_acceleration]
+name = "acceleration.travel"
 type = "[float?]"
 default = [10000]
 min = 0
@@ -28,6 +30,7 @@ steps = ["gcode"]
 tooltip = "Acceleration of travel moves."
 
 [bridge_acceleration]
+name = "acceleration.bridge"
 type = "[float_or_percent?]"
 default = ["50%"]
 min = 0
@@ -43,6 +46,7 @@ Acceleration of bridges. If the value is expressed as a percentage (e.g. 50%), i
 the outer wall acceleration."""
 
 [top_surface_acceleration]
+name = "acceleration.top_surface"
 type = "[float?]"
 default = [500]
 min = 0
@@ -56,6 +60,7 @@ tooltip = """
 This is the acceleration of top surface infill. Using a lower value may improve top surface quality."""
 
 [outer_wall_acceleration]
+name = "acceleration.outer_wall"
 type = "[float?]"
 default = [500]
 min = 0
@@ -68,6 +73,7 @@ steps = ["gcode"]
 tooltip = "Acceleration of outer wall: using a lower value can improve quality."
 
 [inner_wall_acceleration]
+name = "acceleration.inner_wall"
 type = "[float?]"
 default = [10000]
 min = 0
@@ -80,6 +86,7 @@ steps = ["gcode"]
 tooltip = "Acceleration of inner walls."
 
 [sparse_infill_acceleration]
+name = "acceleration.sparse_infill"
 type = "[float_or_percent?]"
 default = ["100%"]
 min = 0
@@ -95,6 +102,7 @@ Acceleration of sparse infill. If the value is expressed as a percentage (e.g. 1
 based on the default acceleration."""
 
 [internal_solid_infill_acceleration]
+name = "acceleration.internal_solid_infill"
 type = "[float_or_percent?]"
 default = ["100%"]
 min = 0
@@ -110,6 +118,7 @@ Acceleration of internal solid infill. If the value is expressed as a percentage
 calculated based on the default acceleration."""
 
 [initial_layer_acceleration]
+name = "acceleration.first_layer"
 type = "[float?]"
 default = [300]
 min = 0
@@ -124,6 +133,7 @@ This is the printing acceleration for the first layer. Using limited acceleratio
 adhesion."""
 
 [default_jerk]
+name = "jerk.default"
 type = "[float?]"
 default = [0]
 min = 0
@@ -136,6 +146,7 @@ steps = ["gcode"]
 tooltip = "Default jerk."
 
 [default_junction_deviation]
+name = "jerk.junction_deviation"
 type = "[float?]"
 default = [0]
 min = 0
@@ -149,6 +160,7 @@ steps = ["gcode"]
 tooltip = "Marlin Firmware Junction Deviation (replaces the traditional XY Jerk setting)."
 
 [outer_wall_jerk]
+name = "jerk.outer_wall"
 type = "[float?]"
 default = [9]
 min = 0
@@ -161,6 +173,7 @@ steps = ["gcode"]
 tooltip = "Jerk of outer walls."
 
 [inner_wall_jerk]
+name = "jerk.inner_wall"
 type = "[float?]"
 default = [9]
 min = 0
@@ -173,6 +186,7 @@ steps = ["gcode"]
 tooltip = "Jerk of inner walls."
 
 [top_surface_jerk]
+name = "jerk.top_surface"
 type = "[float?]"
 default = [9]
 min = 0
@@ -185,6 +199,7 @@ steps = ["gcode"]
 tooltip = "Jerk for top surface."
 
 [infill_jerk]
+name = "jerk.infill"
 type = "[float?]"
 default = [9]
 min = 0
@@ -197,6 +212,7 @@ steps = ["gcode"]
 tooltip = "Jerk for infill."
 
 [initial_layer_jerk]
+name = "jerk.first_layer"
 type = "[float?]"
 default = [9]
 min = 0
@@ -209,6 +225,7 @@ steps = ["gcode"]
 tooltip = "Jerk for the first layer."
 
 [travel_jerk]
+name = "jerk.travel"
 type = "[float?]"
 default = [12]
 min = 0

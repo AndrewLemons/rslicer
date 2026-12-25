@@ -294,9 +294,7 @@ mod tests {
         assert_eq!(crate::keys::PRINTHOST_PASSWORD.id.harm(), Some(Harm::Other));
         assert_eq!(crate::keys::NOZZLE_TEMPERATURE_RANGE_HIGH.id.harm(), Some(Harm::Heat));
         assert_eq!(crate::keys::FILAMENT_COLOUR.id.harm(), None);
-        let is_text_of_commands =
-            |id: &OptionId| id.key().ends_with("_gcode") && matches!(id.def().kind, crate::Kind::String);
-        assert!(OptionId::all().filter(is_text_of_commands).all(|id| id.harm() == Some(Harm::Gcode)));
+        assert!(OptionId::all().filter(|id| id.def().is_gcode).all(|id| id.harm() == Some(Harm::Gcode)));
         let is_heat =
             |id: &OptionId| id.key().contains("plate_temp") || id.key().contains("nozzle_temperature");
         assert!(OptionId::all().filter(is_heat).all(|id| id.harm() == Some(Harm::Heat)));

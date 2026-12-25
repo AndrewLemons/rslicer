@@ -4,6 +4,7 @@
 preset = "filament"
 
 [supertack_plate_temp]
+name = "temperature.bed.supertack"
 type = "[int]"
 default = [35]
 min = 0
@@ -18,6 +19,7 @@ This is the bed temperature for layers except for the first one. A value of 0 me
 support printing on the Cool Plate SuperTack."""
 
 [cool_plate_temp]
+name = "temperature.bed.cool"
 type = "[int]"
 default = [35]
 min = 0
@@ -32,6 +34,7 @@ This is the bed temperature for layers except for the first one. A value of 0 me
 support printing on the Cool Plate."""
 
 [textured_cool_plate_temp]
+name = "temperature.bed.textured_cool"
 type = "[int]"
 default = [40]
 min = 0
@@ -46,6 +49,7 @@ This is the bed temperature for layers except for the first one. A value of 0 me
 support printing on the Textured Cool Plate."""
 
 [eng_plate_temp]
+name = "temperature.bed.engineering"
 type = "[int]"
 default = [45]
 min = 0
@@ -60,6 +64,7 @@ This is the bed temperature for layers except for the first one. A value of 0 me
 support printing on the Engineering Plate."""
 
 [hot_plate_temp]
+name = "temperature.bed.high_temperature"
 type = "[int]"
 default = [45]
 min = 0
@@ -74,6 +79,7 @@ This is the bed temperature for layers except for the first one. A value of 0 me
 support printing on the High Temp Plate."""
 
 [textured_plate_temp]
+name = "temperature.bed.textured_pei"
 type = "[int]"
 default = [45]
 min = 0
@@ -88,6 +94,7 @@ This is the bed temperature for layers except for the first one. A value of 0 me
 support printing on the Textured PEI Plate."""
 
 [supertack_plate_temp_initial_layer]
+name = "temperature.first_layer_bed.supertack"
 type = "[int]"
 default = [35]
 min = 0
@@ -102,6 +109,7 @@ This is the bed temperature of the first layer. A value of 0 means the filament 
 Cool Plate SuperTack."""
 
 [cool_plate_temp_initial_layer]
+name = "temperature.first_layer_bed.cool"
 type = "[int]"
 default = [35]
 min = 0
@@ -116,6 +124,7 @@ This is the bed temperature of the first layer. A value of 0 means the filament 
 Cool Plate."""
 
 [textured_cool_plate_temp_initial_layer]
+name = "temperature.first_layer_bed.textured_cool"
 type = "[int]"
 default = [40]
 min = 0
@@ -130,6 +139,7 @@ This is the bed temperature of the first layer. A value of 0 means the filament 
 Textured Cool Plate."""
 
 [eng_plate_temp_initial_layer]
+name = "temperature.first_layer_bed.engineering"
 type = "[int]"
 default = [45]
 min = 0
@@ -144,6 +154,7 @@ This is the bed temperature of the first layer. A value of 0 means the filament 
 Engineering Plate."""
 
 [hot_plate_temp_initial_layer]
+name = "temperature.first_layer_bed.high_temperature"
 type = "[int]"
 default = [45]
 max = 300
@@ -157,6 +168,7 @@ This is the bed temperature of the first layer. A value of 0 means the filament 
 High Temp Plate."""
 
 [textured_plate_temp_initial_layer]
+name = "temperature.first_layer_bed.textured_pei"
 type = "[int]"
 default = [45]
 min = 0
@@ -171,6 +183,7 @@ This is the bed temperature of the first layer. A value of 0 means the filament 
 Textured PEI Plate."""
 
 [bed_temperature_formula]
+name = "temperature.bed_choice"
 type = "enum:BedTemperatureFormula"
 default = "by_highest_temp"
 label = "Bed temperature type"
@@ -186,6 +199,7 @@ This option determines how the bed temperature is set during slicing: based on t
 filament or the highest temperature of the printed filaments."""
 
 [temperature_vitrification]
+name = "temperature.softening"
 type = "[int]"
 default = [100]
 label = "Softening temperature"
@@ -197,6 +211,7 @@ The material softens at this temperature, so when the bed temperature is equal t
 highly recommended to open the front door and/or remove the upper glass to avoid clogs."""
 
 [nozzle_temperature_initial_layer]
+name = "temperature.first_layer_nozzle"
 type = "[int]"
 default = [200]
 min = 0
@@ -209,6 +224,7 @@ steps = ["tools"]
 tooltip = "Nozzle temperature for printing the first layer with this filament"
 
 [support_chamber_temp_control]
+name = "capabilities.chamber_temperature_control"
 type = "bool"
 default = true
 label = "Support controlling chamber temperature"
@@ -220,6 +236,7 @@ This option is enabled if the machine supports controlling the chamber temperatu
 G-code command: M141 S(0-255)"""
 
 [ooze_prevention]
+name = "ooze_prevention.enabled"
 type = "bool"
 default = false
 label = "Enable"
@@ -229,6 +246,7 @@ steps = ["tools"]
 tooltip = "This option will drop the temperature of the inactive extruders to prevent oozing."
 
 [standby_temperature_delta]
+name = "ooze_prevention.temperature_change"
 type = "int"
 default = -5
 min = -1500
@@ -243,6 +261,7 @@ Temperature difference to be applied when an extruder is not active. The value i
 'idle_temperature' in filament settings is set to non-zero value."""
 
 [preheat_time]
+name = "ooze_prevention.preheat_time"
 type = "float"
 default = 30
 min = 0
@@ -258,6 +277,7 @@ use. This setting specifies the time in seconds to preheat the next tool. Orca w
 preheat the tool in advance."""
 
 [preheat_steps]
+name = "ooze_prevention.preheat_steps"
 type = "int"
 default = 1
 min = 1
@@ -271,6 +291,7 @@ Insert multiple preheat commands (e.g. M104.1). Only useful for Prusa XL. For ot
 1."""
 
 [activate_chamber_temp_control]
+name = "temperature.control_chamber"
 type = "[bool]"
 default = [false]
 label = "Activate temperature control"
@@ -285,6 +306,7 @@ This option relies on the firmware supporting the M191 and M141 commands either 
 usually used when an active chamber heater is installed."""
 
 [chamber_temperature]
+name = "temperature.chamber"
 type = "[int]"
 default = [0]
 min = 0
@@ -309,6 +331,7 @@ This may be useful if your printer does not support M141/M191 commands, or if yo
 in the print start macro if no active chamber heater is installed."""
 
 [chamber_minimal_temperature]
+name = "temperature.min_chamber"
 type = "[int]"
 default = [0]
 min = 0
@@ -331,6 +354,7 @@ Unlike the "Target" chamber temperature, this option does not emit any M141/M191
 value to your custom G-code. It should not exceed the "Target" chamber temperature."""
 
 [nozzle_temperature]
+name = "temperature.nozzle"
 type = "[int]"
 default = [200]
 min = 0
@@ -343,6 +367,7 @@ steps = ["tools"]
 tooltip = "Nozzle temperature after the first layer"
 
 [nozzle_temperature_range_low]
+name = "temperature.min_nozzle"
 type = "[int]"
 default = [190]
 min = 0
@@ -353,6 +378,7 @@ per = "filament_variant"
 steps = ["gcode"]
 
 [nozzle_temperature_range_high]
+name = "temperature.max_nozzle"
 type = "[int]"
 default = [240]
 min = 0
@@ -363,6 +389,7 @@ per = "filament_variant"
 steps = ["gcode"]
 
 [idle_temperature]
+name = "temperature.idle_nozzle"
 type = "[int]"
 default = [0]
 min = 0
@@ -376,24 +403,30 @@ Nozzle temperature when the tool is currently not used in multi-tool setups. Thi
 prevention' is active in Print Settings. Set to 0 to disable."""
 
 [filament_dev_chamber_drying_bed_temperature]
+name = "drying.chamber.bed_temperature"
 type = "[float]"
 default = [0]
 per = "filament"
+whole_list = true
 steps = []
 
 [filament_dev_chamber_drying_time]
+name = "drying.chamber.time"
 type = "[float]"
 default = [0]
 per = "filament"
+whole_list = true
 steps = []
 
 [enable_pre_heating]
+name = "nozzle.preheating"
 type = "bool"
 default = false
 presets = ["printer"]
 steps = ["gcode"]
 
 [hotend_cooling_rate]
+name = "nozzle.cooling_rate"
 type = "[float?]"
 default = [2]
 presets = ["printer"]
@@ -401,6 +434,7 @@ per = "extruder_variant"
 steps = ["tools"]
 
 [hotend_heating_rate]
+name = "nozzle.heating_rate"
 type = "[float?]"
 default = [2]
 presets = ["printer"]
@@ -408,6 +442,7 @@ per = "extruder_variant"
 steps = ["tools"]
 
 [filament_preheat_temperature_delta]
+name = "temperature.preheat_change"
 type = "[float?]"
 default = [0]
 label = "Preheat temperature delta"

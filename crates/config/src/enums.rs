@@ -1,12 +1,22 @@
 //! Every enumeration used by an option.
 //!
-//! The strings are the spellings in Orca's files. Variants keep Orca's order, because some files and firmware hooks
+//! The strings are the spellings in Orca's files, followed by those of our own where they differ: see
+//! [`EnumInfo`](crate::EnumInfo). Variants keep Orca's order, because some files and firmware hooks
 //! store the position instead of the name.
 
 use crate::value::{ConfigEnum, EnumInfo};
 
+macro_rules! canonical {
+    ($orca:literal) => {
+        $orca
+    };
+    ($orca:literal $new:literal) => {
+        $new
+    };
+}
+
 macro_rules! config_enums {
-    ($($(#[$doc:meta])* $name:ident { $($variant:ident = $text:literal,)+ })+) => {$(
+    ($($(#[$doc:meta])* $name:ident { $($variant:ident = $text:literal $(=> $new:literal)?,)+ })+) => {$(
         $(#[$doc])*
         #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
         #[repr(u8)]
@@ -18,7 +28,11 @@ macro_rules! config_enums {
 
         impl ConfigEnum for $name {
             const INFO: &'static EnumInfo =
-                &EnumInfo { type_name: stringify!($name), names: &[$($text,)+] };
+                &EnumInfo {
+                    type_name: stringify!($name),
+                    names: &[$($text,)+],
+                    canonical: &[$(canonical!($text $($new)?),)+],
+                };
 
             fn index(self) -> u8 {
                 self as u8
@@ -73,19 +87,19 @@ config_enums! {
 
     /// Which filament decides the bed temperature.
     BedTemperatureFormula {
-        FirstFilament = "by_first_filament",
-        HighestTemperature = "by_highest_temp",
+        FirstFilament = "by_first_filament" => "first_filament",
+        HighestTemperature = "by_highest_temp" => "highest",
     }
 
     /// Build plate on the bed.
     BedType {
-        Default = "Default Plate",
-        Cool = "Cool Plate",
-        Engineering = "Engineering Plate",
-        HighTemp = "High Temp Plate",
-        TexturedPei = "Textured PEI Plate",
-        TexturedCool = "Textured Cool Plate",
-        Supertack = "Supertack Plate",
+        Default = "Default Plate" => "default",
+        Cool = "Cool Plate" => "cool",
+        Engineering = "Engineering Plate" => "engineering",
+        HighTemp = "High Temp Plate" => "high_temperature",
+        TexturedPei = "Textured PEI Plate" => "textured_pei",
+        TexturedCool = "Textured Cool Plate" => "textured_cool",
+        Supertack = "Supertack Plate" => "supertack",
     }
 
     /// Axis a belt printer slices around.
@@ -98,21 +112,21 @@ config_enums! {
 
     /// Where to add a brim.
     BrimType {
-        Auto = "auto_brim",
-        Ears = "brim_ears",
+        Auto = "auto_brim" => "auto",
+        Ears = "brim_ears" => "ears",
         Painted = "painted",
-        Outer = "outer_only",
-        Inner = "inner_only",
+        Outer = "outer_only" => "outer",
+        Inner = "inner_only" => "inner",
         OuterAndInner = "outer_and_inner",
-        None = "no_brim",
-        LeadingEdge = "leading_edge_only",
+        None = "no_brim" => "none",
+        LeadingEdge = "leading_edge_only" => "leading_edge",
     }
 
     /// How to bridge counterbore holes.
     CounterboreBridging {
         None = "none",
-        Partial = "partiallybridge",
-        SacrificialLayer = "sacrificiallayer",
+        Partial = "partiallybridge" => "partial",
+        SacrificialLayer = "sacrificiallayer" => "sacrificial_layer",
     }
 
     /// Whether the skirt is as tall as the object.
@@ -124,20 +138,20 @@ config_enums! {
     /// Which bridges get a second layer.
     ExtraBridgeLayer {
         Disabled = "disabled",
-        External = "external_bridge_only",
-        Internal = "internal_bridge_only",
-        All = "apply_to_all",
+        External = "external_bridge_only" => "external",
+        Internal = "internal_bridge_only" => "internal",
+        All = "apply_to_all" => "all",
     }
 
     /// Where the extruder motor sits.
     ExtruderType {
-        DirectDrive = "Direct Drive",
-        Bowden = "Bowden",
+        DirectDrive = "Direct Drive" => "direct_drive",
+        Bowden = "Bowden" => "bowden",
     }
 
     /// Side of the auxiliary fan.
     FanDirection {
-        Undefined = "undefine",
+        Undefined = "undefine" => "undefined",
         Left = "left",
         Right = "right",
         Both = "both",
@@ -145,10 +159,10 @@ config_enums! {
 
     /// How filaments are assigned to extruders.
     FilamentMapMode {
-        AutoForFlush = "Auto For Flush",
-        AutoForMatch = "Auto For Match",
-        Manual = "Manual",
-        NozzleManual = "Nozzle Manual",
+        AutoForFlush = "Auto For Flush" => "auto_for_flush",
+        AutoForMatch = "Auto For Match" => "auto_for_match",
+        Manual = "Manual" => "manual",
+        NozzleManual = "Nozzle Manual" => "nozzle_manual",
     }
 
     /// Noise driving fuzzy skin.
@@ -156,19 +170,19 @@ config_enums! {
         Classic = "classic",
         Perlin = "perlin",
         Billow = "billow",
-        RidgedMulti = "ridgedmulti",
+        RidgedMulti = "ridgedmulti" => "ridged_multi",
         Voronoi = "voronoi",
         Ripple = "ripple",
     }
 
     /// Which walls get fuzzy skin.
     FuzzySkin {
-        PaintedOnly = "none",
-        External = "external",
+        PaintedOnly = "none" => "painted_only",
+        External = "external" => "contour",
         Hole = "hole",
-        All = "all",
-        AllWalls = "allwalls",
-        Disabled = "disabled_fuzzy",
+        All = "all" => "contour_and_hole",
+        AllWalls = "allwalls" => "all_walls",
+        Disabled = "disabled_fuzzy" => "disabled",
     }
 
     /// What fuzzy skin varies.
@@ -181,25 +195,25 @@ config_enums! {
     /// Which solid surfaces get gap fill.
     GapFillTarget {
         Everywhere = "everywhere",
-        TopBottom = "topbottom",
+        TopBottom = "topbottom" => "top_and_bottom",
         Nowhere = "nowhere",
     }
 
     /// Firmware dialect.
     GcodeFlavor {
-        MarlinLegacy = "marlin",
+        MarlinLegacy = "marlin" => "marlin_legacy",
         Klipper = "klipper",
-        RepRapFirmware = "reprapfirmware",
+        RepRapFirmware = "reprapfirmware" => "reprap_firmware",
         Repetier = "repetier",
-        Marlin2 = "marlin2",
-        RepRapSprinter = "reprap",
+        Marlin2 = "marlin2" => "marlin_2",
+        RepRapSprinter = "reprap" => "reprap_sprinter",
         Teacup = "teacup",
         MakerWare = "makerware",
         Sailfish = "sailfish",
         Mach3 = "mach3",
         Machinekit = "machinekit",
         Smoothie = "smoothie",
-        NoExtrusion = "no-extrusion",
+        NoExtrusion = "no-extrusion" => "no_extrusion",
     }
 
     /// Print host software.
@@ -233,72 +247,72 @@ config_enums! {
 
     /// Where the first tool sits on an IMEX machine.
     ImexToolLayout {
-        FrontLeft = "front-left",
-        FrontRight = "front-right",
-        RearLeft = "rear-left",
-        RearRight = "rear-right",
+        FrontLeft = "front-left" => "front_left",
+        FrontRight = "front-right" => "front_right",
+        RearLeft = "rear-left" => "rear_left",
+        RearRight = "rear-right" => "rear_right",
     }
 
     /// Infill pattern.
     InfillPattern {
         Monotonic = "monotonic",
-        MonotonicLine = "monotonicline",
+        MonotonicLine = "monotonicline" => "monotonic_line",
         Rectilinear = "rectilinear",
-        AlignedRectilinear = "alignedrectilinear",
-        ZigZag = "zigzag",
-        CrossZag = "crosszag",
-        LockedZag = "lockedzag",
+        AlignedRectilinear = "alignedrectilinear" => "aligned_rectilinear",
+        ZigZag = "zigzag" => "zig_zag",
+        CrossZag = "crosszag" => "cross_zag",
+        LockedZag = "lockedzag" => "locked_zag",
         Line = "line",
         Grid = "grid",
         Triangles = "triangles",
-        TriHexagon = "tri-hexagon",
+        TriHexagon = "tri-hexagon" => "tri_hexagon",
         Cubic = "cubic",
-        AdaptiveCubic = "adaptivecubic",
-        QuarterCubic = "quartercubic",
-        SupportCubic = "supportcubic",
+        AdaptiveCubic = "adaptivecubic" => "adaptive_cubic",
+        QuarterCubic = "quartercubic" => "quarter_cubic",
+        SupportCubic = "supportcubic" => "support_cubic",
         Lightning = "lightning",
         Honeycomb = "honeycomb",
-        Honeycomb3d = "3dhoneycomb",
-        LateralHoneycomb = "lateral-honeycomb",
-        LateralLattice = "lateral-lattice",
-        CrossHatch = "crosshatch",
-        TpmsD = "tpmsd",
-        TpmsFk = "tpmsfk",
+        Honeycomb3d = "3dhoneycomb" => "honeycomb_3d",
+        LateralHoneycomb = "lateral-honeycomb" => "lateral_honeycomb",
+        LateralLattice = "lateral-lattice" => "lateral_lattice",
+        CrossHatch = "crosshatch" => "cross_hatch",
+        TpmsD = "tpmsd" => "tpms_d",
+        TpmsFk = "tpmsfk" => "tpms_fk",
         Gyroid = "gyroid",
         Concentric = "concentric",
-        SpiralInset = "spiralinset",
-        HilbertCurve = "hilbertcurve",
-        ArchimedeanChords = "archimedeanchords",
-        OctagramSpiral = "octagramspiral",
+        SpiralInset = "spiralinset" => "spiral_inset",
+        HilbertCurve = "hilbertcurve" => "hilbert_curve",
+        ArchimedeanChords = "archimedeanchords" => "archimedean_chords",
+        OctagramSpiral = "octagramspiral" => "octagram_spiral",
     }
 
     /// Input shaping algorithm.
     InputShaper {
-        Default = "Default",
-        Mzv = "MZV",
-        Zv = "ZV",
-        Zvd = "ZVD",
-        Zvdd = "ZVDD",
-        Zvddd = "ZVDDD",
-        Ei = "EI",
-        Ei2 = "EI2",
-        TwoHumpEi = "2HUMP_EI",
-        Ei3 = "EI3",
-        ThreeHumpEi = "3HUMP_EI",
-        Daa = "DAA",
-        Disable = "Disable",
+        Default = "Default" => "default",
+        Mzv = "MZV" => "mzv",
+        Zv = "ZV" => "zv",
+        Zvd = "ZVD" => "zvd",
+        Zvdd = "ZVDD" => "zvdd",
+        Zvddd = "ZVDDD" => "zvddd",
+        Ei = "EI" => "ei",
+        Ei2 = "EI2" => "ei2",
+        TwoHumpEi = "2HUMP_EI" => "two_hump_ei",
+        Ei3 = "EI3" => "ei3",
+        ThreeHumpEi = "3HUMP_EI" => "three_hump_ei",
+        Daa = "DAA" => "daa",
+        Disable = "Disable" => "disabled",
     }
 
     /// Whether small internal bridges are dropped.
     InternalBridgeFilter {
-        Disabled = "disabled",
+        Disabled = "disabled" => "full",
         Limited = "limited",
-        NoFilter = "nofilter",
+        NoFilter = "nofilter" => "none",
     }
 
     /// Which surfaces to iron.
     IroningType {
-        None = "no ironing",
+        None = "no ironing" => "none",
         AllTop = "top",
         Topmost = "topmost",
         AllSolid = "solid",
@@ -306,23 +320,23 @@ config_enums! {
 
     /// Where Z hops are allowed.
     LiftSurfaces {
-        All = "All Surfaces",
-        TopOnly = "Top Only",
-        BottomOnly = "Bottom Only",
-        TopAndBottom = "Top and Bottom",
+        All = "All Surfaces" => "all",
+        TopOnly = "Top Only" => "top",
+        BottomOnly = "Bottom Only" => "bottom",
+        TopAndBottom = "Top and Bottom" => "top_and_bottom",
     }
 
     /// Shape of a Z hop.
     LiftType {
-        Auto = "Auto Lift",
-        Normal = "Normal Lift",
-        Slope = "Slope Lift",
-        Spiral = "Spiral Lift",
+        Auto = "Auto Lift" => "auto",
+        Normal = "Normal Lift" => "normal",
+        Slope = "Slope Lift" => "slope",
+        Spiral = "Spiral Lift" => "spiral",
     }
 
     /// Nozzle material.
     NozzleType {
-        Undefined = "undefine",
+        Undefined = "undefine" => "undefined",
         HardenedSteel = "hardened_steel",
         StainlessSteel = "stainless_steel",
         TungstenCarbide = "tungsten_carbide",
@@ -331,12 +345,12 @@ config_enums! {
 
     /// Melt zone of a nozzle. `Hybrid` means an extruder holds nozzles of several types.
     NozzleVolumeType {
-        Standard = "Standard",
-        HighFlow = "High Flow",
-        Hybrid = "Hybrid",
-        TpuHighFlow = "TPU High Flow",
-        E3dHighFlow = "E3D High Flow",
-        ExtraHighFlow = "Extra High Flow",
+        Standard = "Standard" => "standard",
+        HighFlow = "High Flow" => "high",
+        Hybrid = "Hybrid" => "hybrid",
+        TpuHighFlow = "TPU High Flow" => "tpu_high",
+        E3dHighFlow = "E3D High Flow" => "e3d_high",
+        ExtraHighFlow = "Extra High Flow" => "extra_high",
     }
 
     /// Overhang from which the overhang fan speed applies.
@@ -352,64 +366,64 @@ config_enums! {
     /// Whether to touch power-loss recovery.
     PowerLossRecovery {
         PrinterConfiguration = "printer_configuration",
-        Enable = "enable",
-        Disable = "disable",
+        Enable = "enable" => "enabled",
+        Disable = "disable" => "disabled",
     }
 
     /// How much to prime.
     PrimeVolumeMode {
-        Default = "Default",
-        Saving = "Saving",
-        Fast = "Fast",
+        Default = "Default" => "default",
+        Saving = "Saving" => "saving",
+        Fast = "Fast" => "fast",
     }
 
     /// Order of objects within a layer.
     PrintOrder {
         Default = "default",
-        ObjectList = "as_obj_list",
+        ObjectList = "as_obj_list" => "object_list",
         BestOf = "best_of",
         Snake = "snake",
     }
 
     /// Whether to finish one object before the next.
     PrintSequence {
-        ByLayer = "by layer",
-        ByObject = "by object",
+        ByLayer = "by layer" => "by_layer",
+        ByObject = "by object" => "by_object",
     }
 
     /// Kinematics.
     PrinterStructure {
-        Undefined = "undefine",
-        CoreXy = "corexy",
+        Undefined = "undefine" => "undefined",
+        CoreXy = "corexy" => "core_xy",
         I3 = "i3",
-        HBot = "hbot",
+        HBot = "hbot" => "h_bot",
         Delta = "delta",
     }
 
     /// Printing process.
     PrinterTechnology {
-        Fff = "FFF",
-        Sla = "SLA",
+        Fff = "FFF" => "fff",
+        Sla = "SLA" => "sla",
     }
 
     /// Axis (and direction) to write in place of another.
     RemapAxis {
-        PosX = "pos_x",
-        PosY = "pos_y",
-        PosZ = "pos_z",
-        NegX = "neg_x",
-        NegY = "neg_y",
-        NegZ = "neg_z",
-        RevX = "rev_x",
-        RevY = "rev_y",
-        RevZ = "rev_z",
+        PosX = "pos_x" => "positive_x",
+        PosY = "pos_y" => "positive_y",
+        PosZ = "pos_z" => "positive_z",
+        NegX = "neg_x" => "negative_x",
+        NegY = "neg_y" => "negative_y",
+        NegZ = "neg_z" => "negative_z",
+        RevX = "rev_x" => "reversed_x",
+        RevY = "rev_y" => "reversed_y",
+        RevZ = "rev_z" => "reversed_z",
     }
 
     /// Which contours get scarf seams.
     ScarfSeam {
         None = "none",
-        External = "external",
-        All = "all",
+        External = "external" => "contour",
+        All = "all" => "contour_and_hole",
     }
 
     /// Where layers start their walls.
@@ -423,14 +437,14 @@ config_enums! {
 
     /// Whether a tool order was customised.
     SequenceChoice {
-        Auto = "Auto",
-        Customize = "Customize",
+        Auto = "Auto" => "auto",
+        Customize = "Customize" => "custom",
     }
 
     /// One skirt or one per object.
     SkirtType {
         Combined = "combined",
-        PerObject = "perobject",
+        PerObject = "perobject" => "per_object",
     }
 
     /// How to treat overlapping contours.
@@ -445,7 +459,7 @@ config_enums! {
         Auto = "auto",
         Rectilinear = "rectilinear",
         Concentric = "concentric",
-        SpiralInset = "spiralinset",
+        SpiralInset = "spiralinset" => "spiral_inset",
         RectilinearInterlaced = "rectilinear_interlaced",
         Grid = "grid",
     }
@@ -454,7 +468,7 @@ config_enums! {
     SupportPattern {
         Default = "default",
         Rectilinear = "rectilinear",
-        RectilinearGrid = "rectilinear-grid",
+        RectilinearGrid = "rectilinear-grid" => "rectilinear_grid",
         Honeycomb = "honeycomb",
         Lightning = "lightning",
         Hollow = "hollow",
@@ -473,10 +487,10 @@ config_enums! {
 
     /// Kind of supports, and whether overhangs get them automatically.
     SupportType {
-        NormalAuto = "normal(auto)",
-        TreeAuto = "tree(auto)",
-        NormalManual = "normal(manual)",
-        TreeManual = "tree(manual)",
+        NormalAuto = "normal(auto)" => "normal_auto",
+        TreeAuto = "tree(auto)" => "tree_auto",
+        NormalManual = "normal(manual)" => "normal_manual",
+        TreeManual = "tree(manual)" => "tree_manual",
     }
 
     /// What centred surface patterns are centred on.
@@ -495,17 +509,17 @@ config_enums! {
 
     /// Encoding of embedded thumbnails.
     ThumbnailFormat {
-        Png = "PNG",
-        Jpg = "JPG",
-        Qoi = "QOI",
-        BttTft = "BTT_TFT",
-        ColPic = "COLPIC",
+        Png = "PNG" => "png",
+        Jpg = "JPG" => "jpg",
+        Qoi = "QOI" => "qoi",
+        BttTft = "BTT_TFT" => "btt_tft",
+        ColPic = "COLPIC" => "colpic",
     }
 
     /// How the head parks for timelapse photos.
     TimelapseMode {
-        Traditional = "0",
-        Smooth = "1",
+        Traditional = "0" => "traditional",
+        Smooth = "1" => "smooth",
     }
 
     /// Order of tools within a layer.
@@ -524,15 +538,15 @@ config_enums! {
     /// Where to add solid infill behind sloping walls.
     VerticalShells {
         None = "none",
-        CriticalOnly = "ensure_critical_only",
-        Moderate = "ensure_moderate",
-        All = "ensure_all",
+        CriticalOnly = "ensure_critical_only" => "critical_only",
+        Moderate = "ensure_moderate" => "moderate",
+        All = "ensure_all" => "all",
     }
 
     /// Printing direction of walls.
     WallDirection {
-        CounterClockwise = "ccw",
-        Clockwise = "cw",
+        CounterClockwise = "ccw" => "counterclockwise",
+        Clockwise = "cw" => "clockwise",
     }
 
     /// Algorithm that lays out walls.
@@ -543,9 +557,9 @@ config_enums! {
 
     /// Order of walls.
     WallSequence {
-        InnerOuter = "inner wall/outer wall",
-        OuterInner = "outer wall/inner wall",
-        InnerOuterInner = "inner-outer-inner wall",
+        InnerOuter = "inner wall/outer wall" => "inner_outer",
+        OuterInner = "outer wall/inner wall" => "outer_inner",
+        InnerOuterInner = "inner-outer-inner wall" => "inner_outer_inner",
     }
 
     /// Prime tower implementation.

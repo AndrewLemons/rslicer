@@ -4,6 +4,7 @@
 preset = "process"
 
 [spiral_mode]
+name = "spiral_vase.enabled"
 type = "bool"
 default = false
 label = "Spiral vase"
@@ -13,6 +14,7 @@ This enables spiraling, which smooths out the Z moves of the outer contour and t
 walled print with solid bottom layers. The final generated model has no seam."""
 
 [spiral_mode_smooth]
+name = "spiral_vase.smooth"
 type = "bool"
 default = false
 label = "Smooth Spiral"
@@ -22,6 +24,7 @@ Smooth Spiral smooths out X and Y moves as well, resulting in no visible seam at
 on walls that are not vertical."""
 
 [spiral_mode_max_xy_smoothing]
+name = "spiral_vase.max_xy_smoothing"
 type = "float_or_percent"
 default = "200%"
 min = 0
@@ -37,6 +40,7 @@ Maximum distance to move points in XY to try to achieve a smooth spiral. If expr
 computed over nozzle diameter."""
 
 [spiral_starting_flow_ratio]
+name = "spiral_vase.starting_flow_ratio"
 type = "float"
 default = 0
 min = 0
@@ -50,6 +54,7 @@ transition scales the flow ratio from 0% to 100% during the first loop which can
 extrusion at the start of the spiral."""
 
 [spiral_finishing_flow_ratio]
+name = "spiral_vase.finishing_flow_ratio"
 type = "float"
 default = 0
 min = 0

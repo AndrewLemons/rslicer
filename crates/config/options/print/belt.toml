@@ -4,6 +4,7 @@
 preset = "printer"
 
 [build_plate_tilt_x]
+name = "belt.build_plate_tilt_x"
 type = "float"
 default = 0
 min = -89
@@ -19,6 +20,7 @@ shifting gravity toward -X and increasing overhangs on the +X side. A negative v
 Set to 0 for no X-axis tilt. In belt printer mode, this is automatically synced to the belt angle."""
 
 [build_plate_tilt_y]
+name = "belt.build_plate_tilt_y"
 type = "float"
 default = 0
 min = -89
@@ -34,6 +36,7 @@ shifting gravity toward -Y and increasing overhangs on the +Y side. A negative v
 Set to 0 for no Y-axis tilt."""
 
 [belt_printer]
+name = "belt.enabled"
 type = "bool"
 default = false
 label = "Enable belt printing"
@@ -46,6 +49,7 @@ Enable belt printer mode. Belt printers use a conveyor belt as the build surface
 surface."""
 
 [belt_printer_infinite_y]
+name = "belt.infinite_y"
 type = "bool"
 default = true
 label = "Infinite Y axis"
@@ -57,6 +61,7 @@ Enable infinite Y axis for belt printers. When enabled, the Y axis build volume 
 allowing objects of any length to be printed along the belt direction."""
 
 [belt_slice_rotation]
+name = "belt.tilt_axis"
 type = "enum:BeltRotationAxis"
 default = "x"
 label = "Belt tilt axis"
@@ -75,6 +80,7 @@ rotation that also drives bed rendering and support gravity tilt, and that the G
 before the machine-frame shear/scale and remap. X is the typical gantry tilt (belt travels along Y)."""
 
 [belt_slice_rotation_angle]
+name = "belt.tilt_angle"
 type = "float"
 default = 45
 min = -180
@@ -90,6 +96,7 @@ looking down the positive tilt axis; the magnitude is also the physical belt til
 support gravity."""
 
 [belt_frame_tilt_decouple]
+name = "belt.decouple_frame_tilt"
 type = "bool"
 default = false
 label = "Decouple machine-frame tilt"
@@ -103,6 +110,7 @@ both stages. Enable only to compensate for a machine whose physical gantry tilt 
 rotation."""
 
 [belt_frame_tilt_angle]
+name = "belt.frame_tilt_angle"
 type = "float"
 default = 45
 min = -89.9
@@ -117,6 +125,7 @@ Tilt angle (degrees) used to derive the machine-frame shear (cot) and scale (1/|
 used when 'Decouple machine-frame tilt' is enabled; otherwise the belt tilt angle is used."""
 
 [gcode_remap_x]
+name = "belt.remap_x"
 type = "enum:RemapAxis"
 default = "pos_x"
 label = "G-code remap X"
@@ -138,6 +147,7 @@ tooltip = """
 Which slicing axis maps to machine X in G-code output. Applied AFTER slicing, during G-code generation."""
 
 [gcode_remap_y]
+name = "belt.remap_y"
 type = "enum:RemapAxis"
 default = "pos_y"
 label = "G-code remap Y"
@@ -159,6 +169,7 @@ tooltip = """
 Which slicing axis maps to machine Y in G-code output. Applied AFTER slicing, during G-code generation."""
 
 [gcode_remap_z]
+name = "belt.remap_z"
 type = "enum:RemapAxis"
 default = "pos_z"
 label = "G-code remap Z"
@@ -180,6 +191,7 @@ tooltip = """
 Which slicing axis maps to machine Z in G-code output. Applied AFTER slicing, during G-code generation."""
 
 [belt_support_floor_offset]
+name = "belt.support_floor_offset"
 type = "float"
 default = 0
 min = -500

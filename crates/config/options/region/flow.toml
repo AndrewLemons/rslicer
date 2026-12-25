@@ -4,6 +4,7 @@
 preset = "process"
 
 [top_solid_infill_flow_ratio]
+name = "flow_ratio.top_surface"
 type = "[float?]"
 default = [1]
 min = 0
@@ -21,6 +22,7 @@ The actual top surface flow used is calculated by multiplying this value with th
 set, the object's flow ratio."""
 
 [bottom_solid_infill_flow_ratio]
+name = "flow_ratio.bottom_surface"
 type = "float"
 default = 1
 min = 0
@@ -36,6 +38,7 @@ The actual bottom solid infill flow used is calculated by multiplying this value
 and if set, the object's flow ratio."""
 
 [first_layer_flow_ratio]
+name = "flow_ratio.first_layer"
 type = "float"
 default = 1
 min = 0
@@ -52,6 +55,7 @@ For the first layer, the actual flow ratio for each path role (does not affect b
 multiplied by this value."""
 
 [outer_wall_flow_ratio]
+name = "flow_ratio.outer_wall"
 type = "float"
 default = 1
 min = 0
@@ -67,6 +71,7 @@ The actual outer wall flow used is calculated by multiplying this value by the f
 the object's flow ratio."""
 
 [inner_wall_flow_ratio]
+name = "flow_ratio.inner_wall"
 type = "float"
 default = 1
 min = 0
@@ -82,6 +87,7 @@ The actual inner wall flow used is calculated by multiplying this value by the f
 the object's flow ratio."""
 
 [overhang_flow_ratio]
+name = "flow_ratio.overhang"
 type = "float"
 default = 1
 min = 0
@@ -97,6 +103,7 @@ The actual overhang flow used is calculated by multiplying this value by the fil
 the object's flow ratio."""
 
 [sparse_infill_flow_ratio]
+name = "flow_ratio.sparse_infill"
 type = "float"
 default = 1
 min = 0
@@ -112,6 +119,7 @@ The actual sparse infill flow used is calculated by multiplying this value by th
 set, the object's flow ratio."""
 
 [internal_solid_infill_flow_ratio]
+name = "flow_ratio.internal_solid_infill"
 type = "float"
 default = 1
 min = 0
@@ -127,6 +135,7 @@ The actual internal solid infill flow used is calculated by multiplying this val
 and if set, the object's flow ratio."""
 
 [gap_fill_flow_ratio]
+name = "flow_ratio.gap_fill"
 type = "float"
 default = 1
 min = 0
@@ -142,6 +151,7 @@ The actual gap filling flow used is calculated by multiplying this value by the 
 the object's flow ratio."""
 
 [print_flow_ratio]
+name = "flow_ratio.overall"
 type = "float"
 default = 1
 min = 0.01
@@ -159,6 +169,7 @@ underflow.
 The final object flow ratio is this value multiplied by the filament flow ratio."""
 
 [small_area_infill_flow_compensation]
+name = "small_area_flow.enabled"
 type = "bool"
 default = false
 label = "Small area flow compensation (beta)"

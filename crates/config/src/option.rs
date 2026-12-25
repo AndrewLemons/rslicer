@@ -23,6 +23,37 @@ impl OptionId {
         OPTIONS.binary_search_by(|def| def.key.cmp(key)).ok().map(|i| Self(i as u16))
     }
 
+    /// The setting with a name such as `retraction.length`. If filaments can override it, this is the option of the
+    /// printer or process; see [`from_name_in`](Self::from_name_in). Options that are not [settings](Role::Setting) have
+    /// no name to be found by.
+    pub fn from_name(name: &str) -> Option<Self> {
+        NAMES.binary_search_by(|(other, _)| (*other).cmp(name)).ok().map(|i| NAMES[i].1)
+    }
+
+    /// The option that a preset of this kind stores under a name.
+    ///
+    /// A filament that sets `retraction.length` replaces the printer's value, for which there is an option of its own.
+    /// `None` if presets of this kind do not store the setting; [`from_name`](Self::from_name) tells whether there is one.
+    pub fn from_name_in(kind: PresetKind, name: &str) -> Option<Self> {
+        let id = Self::from_name(name)?;
+        let own = id.def().overridden_by.filter(|_| kind == PresetKind::Filament).unwrap_or(id);
+        own.is_in(kind).then_some(own)
+    }
+
+    /// Whether presets of this kind store the option, as a setting with a name.
+    pub fn is_in(self, kind: PresetKind) -> bool {
+        self.is_setting() && self.def().presets.contains(kind.presets())
+    }
+
+    pub fn is_setting(self) -> bool {
+        self.def().role == Role::Setting
+    }
+
+    /// The name in our own files, the interface and G-code templates.
+    pub fn name(self) -> &'static str {
+        self.def().name
+    }
+
     pub(crate) fn index(self) -> usize {
         self.0.into()
     }
@@ -175,6 +206,84 @@ impl Presets {
     }
 }
 
+/// What a preset describes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub enum PresetKind {
+    Printer,
+    Filament,
+    Process,
+}
+
+impl PresetKind {
+    pub const ALL: [Self; 3] = [Self::Printer, Self::Filament, Self::Process];
+
+    /// The word in files, on the command line and in the interface.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Printer => "printer",
+            Self::Filament => "filament",
+            Self::Process => "process",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|kind| kind.name() == name)
+    }
+
+    pub const fn presets(self) -> Presets {
+        match self {
+            Self::Printer => Presets::PRINTER,
+            Self::Filament => Presets::FILAMENT,
+            Self::Process => Presets::PROCESS,
+        }
+    }
+
+    /// The settings that presets of this kind store, ordered by name.
+    pub fn settings(self) -> impl Iterator<Item = OptionId> {
+        NAMES.iter().filter_map(move |(name, _)| OptionId::from_name_in(self, name))
+    }
+}
+
+impl fmt::Display for PresetKind {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.name())
+    }
+}
+
+/// What an option is for our own files.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Role {
+    /// A setting with a [name](OptionDef::name).
+    Setting,
+    /// Only for Orca's way to keep presets, or said elsewhere in ours: in the header, in `[for]`, in the section of the kind,
+    /// or by how lists are put together.
+    Bookkeeping,
+    /// How to reach a printer, which is no part of a preset.
+    Connection,
+}
+
+/// What a text really holds, for options that Orca packs into strings. See [`file_value`](crate::file_value).
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Form {
+    /// Whatever the type of the option says.
+    Plain,
+    /// A [`BedType`](crate::enums::BedType), or nothing.
+    BedType,
+    /// Any number of numbers.
+    Numbers,
+    /// An element of a table: two numbers.
+    Pair,
+    /// Lines with three numbers each.
+    Triples,
+    Outline,
+    /// Outlines from one height to another, see [`exclusions`](crate::exclusions).
+    Volumes,
+    /// See [`Thumbnail`](crate::Thumbnail).
+    Thumbnails,
+    /// Factors for the lines, the flow in each step of a quarter of a second, and the curve that the steps are from.
+    Ramming,
+}
+
 impl fmt::Debug for Presets {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let names = [(1, "process"), (2, "filament"), (4, "printer"), (8, "project")];
@@ -222,7 +331,24 @@ pub struct Choice {
 /// Everything known about an option. Texts are English and serve as translation keys.
 #[derive(Debug)]
 pub struct OptionDef {
+    /// Orca's name, which its files use, and G-code templates can.
     pub key: &'static str,
+    /// The name in our own files, in the interface and in templates: `group.name`. An option that
+    /// [overrides](Self::overrides) another has the same name as that one; otherwise names are unique. Options that are
+    /// not settings have none, and Orca's stands here instead.
+    pub name: &'static str,
+    pub role: Role,
+    /// The option of the printer or the process that this one replaces for a filament.
+    pub overrides: Option<OptionId>,
+    /// The reverse of `overrides`.
+    pub overridden_by: Option<OptionId>,
+    /// The option whose value a zero stands for: that of most line widths is the default line width.
+    pub zero_is: Option<OptionId>,
+    pub form: Form,
+    /// Whether the text is a G-code template.
+    pub is_gcode: bool,
+    /// See [`Holds::List`](crate::file_value::Holds::List).
+    pub(crate) is_whole_list: bool,
     pub kind: Kind,
     pub is_list: bool,
     /// Whether slots of the list can be `nil`.

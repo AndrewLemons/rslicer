@@ -4,6 +4,7 @@
 preset = "process"
 
 [precise_outer_wall]
+name = "wall.precise_outer"
 type = "bool"
 default = true
 label = "Precise wall"
@@ -15,6 +16,7 @@ Improve shell precision by adjusting outer wall spacing. This also improves laye
 Note: This option will be ignored for outer-inner or inner-outer-inner wall sequences."""
 
 [only_one_wall_top]
+name = "wall.single_on_top"
 type = "bool"
 default = false
 label = "Only one wall on top surfaces"
@@ -23,6 +25,7 @@ steps = ["walls"]
 tooltip = "Use only one wall on flat top surfaces, to give more space to the top infill pattern."
 
 [min_width_top_surface]
+name = "wall.single_on_top_threshold"
 type = "float_or_percent"
 default = "300%"
 min = 0
@@ -43,6 +46,7 @@ Warning: If enabled, artifacts can be created if you have some thin features on 
 Set this setting to 0 to remove these artifacts."""
 
 [only_one_wall_first_layer]
+name = "wall.single_on_first_layer"
 type = "bool"
 default = false
 label = "Only one wall on first layer"
@@ -51,6 +55,7 @@ steps = ["walls"]
 tooltip = "Use only one wall on first layer, to give more space to the bottom infill pattern."
 
 [extra_perimeters_on_overhangs]
+name = "overhang.extra_walls"
 type = "bool"
 default = false
 label = "Extra perimeters on overhangs"
@@ -60,6 +65,7 @@ steps = ["walls"]
 tooltip = "Create additional perimeter paths over steep overhangs and areas where bridges cannot be anchored."
 
 [overhang_reverse]
+name = "overhang.reversal.enabled"
 type = "bool"
 default = false
 label = "Reverse on even"
@@ -74,6 +80,7 @@ pattern can drastically improve steep overhangs.
 This setting can also help reduce part warping due to the reduction of stresses in the part walls."""
 
 [overhang_reverse_internal_only]
+name = "overhang.reversal.inner_walls_only"
 type = "bool"
 default = false
 label = "Reverse only internal perimeters"
@@ -93,6 +100,7 @@ For this setting to be the most effective, it is recommended to set the Reverse 
 internal walls print in alternating directions on even layers irrespective of their overhang degree."""
 
 [counterbore_hole_bridging]
+name = "bridge.counterbore_holes"
 type = "enum:CounterboreBridging"
 default = "none"
 label = "Bridge counterbore holes"
@@ -112,6 +120,7 @@ include:
 3. Sacrificial Layer: A full sacrificial bridge layer is created"""
 
 [overhang_reverse_threshold]
+name = "overhang.reversal.threshold"
 type = "float_or_percent"
 default = "50%"
 min = 0
@@ -131,6 +140,8 @@ When Detect overhang wall is not enabled, this option is ignored and reversal ha
 regardless."""
 
 [outer_wall_line_width]
+name = "line_width.outer_wall"
+zero_is = "line_width"
 type = "float_or_percent"
 default = "0"
 min = 0
@@ -145,6 +156,7 @@ steps = ["walls", "support"]
 tooltip = "Line width of outer wall. If expressed as a %, it will be computed over the nozzle diameter."
 
 [wall_sequence]
+name = "wall.order"
 type = "enum:WallSequence"
 default = "inner wall/outer wall"
 label = "Walls printing order"
@@ -174,6 +186,7 @@ option. However, the Z seams will appear less consistent as the first extrusion 
 visible surface."""
 
 [wall_direction]
+name = "wall.direction"
 type = "enum:WallDirection"
 default = "ccw"
 label = "Wall loop direction"
@@ -192,6 +205,7 @@ polygons are incomplete and change direction, also partially forming the contour
 This option will be disabled if spiral vase mode is enabled."""
 
 [filter_out_gap_fill]
+name = "gap_fill.min_length"
 type = "float"
 default = 0
 label = "Filter out tiny gaps"
@@ -204,6 +218,7 @@ Don't print gap fill with a length is smaller than the threshold specified (in m
 bottom and solid infill and, if using the classic perimeter generator, to wall gap fill."""
 
 [make_overhang_printable]
+name = "overhang.make_printable.enabled"
 type = "bool"
 default = false
 label = "Make overhangs printable"
@@ -213,6 +228,7 @@ steps = ["slice"]
 tooltip = "Modify the geometry to print overhangs without support material."
 
 [detect_overhang_wall]
+name = "wall.detect_overhang"
 type = "bool"
 default = true
 label = "Detect overhang walls"
@@ -224,6 +240,7 @@ This detects the overhang percentage relative to line width and uses a different
 overhang, bridging speed is used."""
 
 [unsupported_wall_last]
+name = "wall.unsupported_last"
 type = "bool"
 default = false
 label = "Print unsupported walls last"
@@ -237,6 +254,7 @@ A loop that only the bridges of this layer can anchor waits until those bridges 
 running alongside a supported wall keeps its place before the infill, which needs it as an anchor."""
 
 [outer_wall_filament_id]
+name = "filament_for.outer_wall"
 type = "int"
 default = 0
 min = 0
@@ -250,6 +268,7 @@ Filament to print outer walls.
 "Default" uses the active object/part filament."""
 
 [inner_wall_filament_id]
+name = "filament_for.inner_wall"
 type = "int"
 default = 0
 min = 0
@@ -263,6 +282,8 @@ Filament to print inner walls.
 "Default" uses the active object/part filament."""
 
 [inner_wall_line_width]
+name = "line_width.inner_wall"
+zero_is = "line_width"
 type = "float_or_percent"
 default = "0"
 min = 0
@@ -277,6 +298,7 @@ steps = ["walls", "support"]
 tooltip = "Line width of inner wall. If expressed as a %, it will be computed over the nozzle diameter."
 
 [wall_loops]
+name = "wall.loops"
 type = "int"
 default = 2
 min = 0
@@ -287,6 +309,7 @@ steps = ["walls", "support"]
 tooltip = "This is the number of walls per layer."
 
 [alternate_extra_wall]
+name = "wall.alternate_extra"
 type = "bool"
 default = false
 label = "Alternate extra wall"
@@ -303,6 +326,7 @@ Using lightning infill together with this option is not recommended as there is 
 extra perimeters to."""
 
 [detect_thin_wall]
+name = "wall.detect_thin"
 type = "bool"
 default = false
 label = "Detect thin walls"
@@ -314,6 +338,7 @@ This detects thin walls which can’t contain two lines and uses a single line t
 because it’s not a closed loop."""
 
 [hole_to_polyhole]
+name = "polyhole.enabled"
 type = "bool"
 default = false
 label = "Convert holes to polyholes"
@@ -326,6 +351,7 @@ nozzle size and the (biggest) diameter to compute the polyhole.
 See http://hydraraptor.blogspot.com/2011/02/polyholes.html"""
 
 [hole_to_polyhole_threshold]
+name = "polyhole.threshold"
 type = "float_or_percent"
 default = "0.01"
 percent_above = 10
@@ -341,6 +367,7 @@ This setting allows you some leeway to broaden the detection.
 In mm or in % of the radius."""
 
 [hole_to_polyhole_twisted]
+name = "polyhole.twisted"
 type = "bool"
 default = true
 label = "Polyhole twist"
@@ -350,6 +377,7 @@ steps = ["slice"]
 tooltip = "Rotate the polyhole every layer."
 
 [hole_to_polyhole_max_edges]
+name = "polyhole.max_edges"
 type = "int"
 default = 50
 min = 3

@@ -15,11 +15,31 @@ use toml::Value;
 #[serde(deny_unknown_fields)]
 struct Group {
     preset: String,
+    #[serde(default = "setting")]
+    role: String,
+}
+
+fn setting() -> String {
+    "setting".into()
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct Def {
+    /// `group.name` in our own files. Overrides take that of the option they override.
+    name: Option<String>,
+    role: Option<String>,
+    /// The option that this one replaces for a filament.
+    overrides: Option<String>,
+    /// The option whose value a zero stands for.
+    zero_is: Option<String>,
+    /// How our own files write a text that is really something else.
+    form: Option<String>,
+    #[serde(default)]
+    gcode: bool,
+    /// All slots of the list belong to one preset, although they are for a filament.
+    #[serde(default)]
+    whole_list: bool,
     #[serde(rename = "type")]
     ty: String,
     default: Option<Value>,
@@ -61,6 +81,7 @@ struct Entry {
     scope: &'static str,
     group: String,
     preset: String,
+    role: String,
     def: Def,
 }
 
@@ -91,7 +112,14 @@ fn main() {
             groups.entry(scope).or_default().push((group.clone(), doc.to_owned()));
             for (key, value) in table {
                 let def = value.try_into().unwrap_or_else(|e| panic!("{}: {key}: {e}", file.display()));
-                entries.push(Entry { key, scope, group: group.clone(), preset: header.preset.clone(), def });
+                entries.push(Entry {
+                    key,
+                    scope,
+                    group: group.clone(),
+                    preset: header.preset.clone(),
+                    role: header.role.clone(),
+                    def,
+                });
             }
         }
     }
@@ -201,7 +229,62 @@ fn choices_code(choices: &[Value]) -> String {
     out + "]"
 }
 
-fn def_code(e: &Entry) -> String {
+/// Where options are in the sorted table, by key.
+struct Ranks<'a> {
+    entries: &'a [Entry],
+    order: &'a [usize],
+}
+
+impl Ranks<'_> {
+    fn find(&self, key: &str, user: &str) -> usize {
+        let found = self.order.binary_search_by(|i| self.entries[*i].key.as_str().cmp(key));
+        found.unwrap_or_else(|_| panic!("{user}: there is no option {key}"))
+    }
+
+    fn id_code(&self, key: Option<&str>, user: &str) -> String {
+        key.map_or("None".into(), |key| format!("Some(OptionId::new({}))", self.find(key, user)))
+    }
+
+    fn overridden_by(&self, key: &str) -> Option<&str> {
+        let mut by = self.entries.iter().filter(|e| e.def.overrides.as_deref() == Some(key));
+        let first = by.next().map(|e| e.key.as_str());
+        assert!(by.next().is_none(), "{key}: overridden twice");
+        first
+    }
+
+    /// The name of an option, which is its key as long as it has none.
+    fn name<'a>(&'a self, e: &'a Entry) -> &'a str {
+        match (&e.def.overrides, &e.def.name) {
+            (Some(_), Some(_)) => panic!("{}: overrides have the name of what they override", e.key),
+            (Some(base), None) => self.name(&self.entries[self.order[self.find(base, &e.key)]]),
+            (None, name) => name.as_deref().unwrap_or(&e.key),
+        }
+    }
+}
+
+fn role(e: &Entry) -> &str {
+    e.def.role.as_deref().unwrap_or(&e.role)
+}
+
+/// The names of all settings with their places in the table, sorted. Overrides are found through what they override.
+fn names_code(ranks: &Ranks) -> String {
+    let mut names: Vec<_> = (ranks.order.iter().enumerate())
+        .map(|(rank, i)| (&ranks.entries[*i], rank))
+        .filter(|(e, _)| role(e) == "setting" && e.def.overrides.is_none())
+        .map(|(e, rank)| (ranks.name(e), rank))
+        .collect();
+    names.sort_unstable();
+    for pair in names.windows(2) {
+        assert_ne!(pair[0].0, pair[1].0, "two settings have this name");
+    }
+    let mut out = format!("static NAMES: [(&str, OptionId); {}] = [\n", names.len());
+    for (name, rank) in names {
+        writeln!(out, "({name:?}, OptionId::new({rank})),").unwrap();
+    }
+    out + "];\n"
+}
+
+fn def_code(e: &Entry, ranks: &Ranks) -> String {
     let d = &e.def;
     let ty = parse_type(&d.ty);
     let one_preset = [e.preset.clone()];
@@ -220,12 +303,21 @@ fn def_code(e: &Entry) -> String {
     );
     let steps: Vec<_> = d.steps.iter().flatten().map(|s| format!("crate::Step::{}", pascal(s))).collect();
     format!(
-        "OptionDef {{ key: {:?}, kind: {}, is_list: {}, nullable: {}, default: &{:?}, min: {}, max: {}, \
+        "OptionDef {{ key: {:?}, name: {:?}, role: Role::{}, overrides: {}, overridden_by: {}, zero_is: {}, form: Form::{}, \
+         is_gcode: {}, is_whole_list: {}, kind: {}, is_list: {}, nullable: {}, default: &{:?}, min: {}, max: {}, \
          percent_above: {:?}, ratio_over: {}, label: {:?}, full_label: {:?}, category: {:?}, tooltip: {:?}, \
          unit: {:?}, mode: Mode::{}, choices: {}, editor: Editor::{}, multiline: {}, full_width: {}, readonly: {}, \
          height: {}, presets: Presets({}), scope: Scope::{}, group: {:?}, per: {}, steps: Steps::of(&[{}]), cli: {}, \
          aliases: &{:?} }},\n",
         e.key,
+        ranks.name(e),
+        pascal(role(e)),
+        ranks.id_code(d.overrides.as_deref(), &e.key),
+        ranks.id_code(ranks.overridden_by(&e.key), &e.key),
+        ranks.id_code(d.zero_is.as_deref(), &e.key),
+        pascal(d.form.as_deref().unwrap_or("plain")),
+        d.gcode,
+        d.whole_list,
         kind_code(ty.base),
         ty.list,
         ty.nullable,
@@ -257,11 +349,12 @@ fn def_code(e: &Entry) -> String {
 }
 
 fn table_code(entries: &[Entry], order: &[usize]) -> String {
+    let ranks = Ranks { entries, order };
     let mut out = format!("static OPTIONS: [OptionDef; {}] = [\n", entries.len());
     for i in order {
-        out += &def_code(&entries[*i]);
+        out += &def_code(&entries[*i], &ranks);
     }
-    out + "];\n"
+    out + "];\n" + &names_code(&ranks)
 }
 
 fn doc_code(d: &Def) -> String {

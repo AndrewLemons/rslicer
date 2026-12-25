@@ -1,6 +1,7 @@
 # Connection to the printer.
 
 [group]
+role = "connection"
 preset = "printer"
 
 [bbl_use_printhost]

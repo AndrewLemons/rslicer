@@ -4,6 +4,8 @@
 preset = "printer"
 
 [before_layer_change_gcode]
+name = "gcode.before_layer_change"
+gcode = true
 type = "string"
 default = ""
 label = "Before layer change G-code"
@@ -15,6 +17,8 @@ height = 5
 tooltip = "This G-code is inserted at every layer change before the Z lift."
 
 [machine_end_gcode]
+name = "gcode.end"
+gcode = true
 type = "string"
 default = """
 M104 S0 ; turn off temperature
@@ -30,6 +34,8 @@ height = 12
 tooltip = "Add end G-code when finishing the entire print."
 
 [printing_by_object_gcode]
+name = "gcode.between_objects"
+gcode = true
 type = "string"
 default = ""
 label = "Between Object G-code"
@@ -43,6 +49,8 @@ Insert G-code between objects. This parameter will only come into effect when yo
 object."""
 
 [filament_end_gcode]
+name = "gcode.filament_end"
+gcode = true
 type = "[string]"
 default = [" "]
 label = "End G-code"
@@ -56,6 +64,8 @@ height = 120
 tooltip = "Add end G-code when finishing the printing of this filament."
 
 [layer_change_gcode]
+name = "gcode.layer_change"
+gcode = true
 type = "string"
 default = ""
 label = "Layer change G-code"
@@ -67,6 +77,8 @@ height = 5
 tooltip = "This G-code is inserted at every layer change after the Z lift."
 
 [time_lapse_gcode]
+name = "gcode.timelapse"
+gcode = true
 type = "string"
 default = ""
 label = "Timelapse G-code"
@@ -77,6 +89,8 @@ full_width = true
 height = 5
 
 [wrapping_detection_gcode]
+name = "gcode.clumping_detection"
+gcode = true
 type = "string"
 default = ""
 label = "Clumping detection G-code"
@@ -87,6 +101,8 @@ full_width = true
 height = 5
 
 [machine_pause_gcode]
+name = "gcode.pause"
+gcode = true
 type = "string"
 default = ""
 label = "Pause G-code"
@@ -99,6 +115,8 @@ tooltip = """
 This G-code will be used as a code for the pause print. Users can insert pause G-code in the G-code viewer."""
 
 [template_custom_gcode]
+name = "gcode.custom"
+gcode = true
 type = "string"
 default = ""
 label = "Custom G-code"
@@ -110,6 +128,7 @@ height = 12
 tooltip = "This G-code will be used as a custom code."
 
 [filename_format]
+name = "output.filename_format"
 type = "string"
 default = "{input_filename_base}_{filament_type[initial_tool]}_{print_time}.gcode"
 label = "Filename format"
@@ -120,6 +139,7 @@ full_width = true
 tooltip = "Users can decide project file names when exporting."
 
 [post_process]
+name = "output.post_processing_scripts"
 type = "[string]"
 default = []
 label = "Post-processing Scripts"
@@ -135,6 +155,8 @@ multiple scripts with a semicolon. Scripts will be passed the absolute path to t
 argument, and they can access the Orca Slicer config settings by reading environment variables."""
 
 [process_change_extrusion_role_gcode]
+name = "gcode.process_role_change"
+gcode = true
 type = "string"
 default = ""
 label = "Change extrusion role G-code (process)"
@@ -149,6 +171,8 @@ This G-code is inserted when the extrusion role is changed. It runs after the ma
 role G-code."""
 
 [file_start_gcode]
+name = "gcode.file_header"
+gcode = true
 type = "string"
 default = ""
 label = "File header G-code"
@@ -164,6 +188,8 @@ placeholders like {print_time_total_sec}, {print_time_day}, {print_time_hour}, {
 {print_time_sec} and {used_filament_length}."""
 
 [machine_start_gcode]
+name = "gcode.start"
+gcode = true
 type = "string"
 default = """
 G28 ; home all axes
@@ -178,6 +204,8 @@ height = 12
 tooltip = "G-code added when starting a print."
 
 [filament_start_gcode]
+name = "gcode.filament_start"
+gcode = true
 type = "[string]"
 default = [" "]
 label = "Start G-code"
@@ -191,6 +219,8 @@ height = 12
 tooltip = "G-code added when the printer starts using this filament"
 
 [change_filament_gcode]
+name = "gcode.filament_change"
+gcode = true
 type = "string"
 default = ""
 label = "Change filament G-code"
@@ -202,6 +232,8 @@ height = 5
 tooltip = "This G-code is inserted when filament is changed, including T commands to trigger tool change."
 
 [change_extrusion_role_gcode]
+name = "gcode.role_change"
+gcode = true
 type = "string"
 default = ""
 label = "Change extrusion role G-code"
@@ -213,6 +245,8 @@ height = 5
 tooltip = "This G-code is inserted when the extrusion role is changed."
 
 [filament_change_extrusion_role_gcode]
+name = "gcode.filament_role_change"
+gcode = true
 type = "[string]"
 default = [""]
 label = "Change extrusion role G-code (filament)"

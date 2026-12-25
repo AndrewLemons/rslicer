@@ -4,6 +4,7 @@
 preset = "project"
 
 [first_layer_print_sequence]
+name = "project.first_layer_filament_order"
 type = "[int]"
 default = [0]
 min = 0
@@ -12,6 +13,7 @@ label = "First layer print sequence"
 steps = ["tools"]
 
 [other_layers_print_sequence]
+name = "project.other_layers_filament_order"
 type = "[int]"
 default = [0]
 min = 0
@@ -20,12 +22,14 @@ label = "Other layers print sequence"
 steps = ["tools"]
 
 [other_layers_print_sequence_nums]
+name = "project.other_layers_filament_order_count"
 type = "int"
 default = 0
 label = "The number of other layers print sequence"
 steps = ["tools"]
 
 [print_sequence]
+name = "sequence.mode"
 type = "enum:PrintSequence"
 default = "by layer"
 label = "Print sequence"
@@ -38,6 +42,7 @@ choices = [
 tooltip = "This determines the print sequence, allowing you to print layer-by-layer or object-by-object."
 
 [print_order]
+name = "sequence.object_order"
 type = "enum:PrintOrder"
 default = "default"
 label = "Intra-layer order"
@@ -67,6 +72,7 @@ by filament first and this setting only orders the instances within each filamen
 may not look like the shortest path across the plate."""
 
 [filament_map]
+name = "project.filament_to_extruder"
 type = "[int]"
 default = [1]
 label = "Filament map to extruder"
@@ -76,6 +82,7 @@ steps = ["tools"]
 tooltip = "Filament map to extruder."
 
 [filament_map_2]
+name = "project.filament_to_extruder_2"
 type = "[int]"
 default = [1]
 label = "Filament map plus for multi nozzle"
@@ -85,6 +92,7 @@ steps = ["slice"]
 tooltip = "Filament map to the index identified by extruder and nozzle_volume_type"
 
 [filament_volume_map]
+name = "project.filament_to_nozzle_flow"
 type = "[int]"
 default = [0]
 mode = "develop"
@@ -92,6 +100,7 @@ per = "filament"
 steps = ["tools"]
 
 [filament_map_mode]
+name = "project.filament_assignment"
 type = "enum:FilamentMapMode"
 default = "Auto For Flush"
 label = "filament mapping mode"
@@ -101,6 +110,7 @@ choices = ["Auto For Flush", "Auto For Match", "Manual", "Nozzle Manual"]
 tooltip = "Filament mapping mode used as plate param."
 
 [filament_nozzle_map]
+name = "project.filament_to_nozzle"
 type = "[int]"
 default = [1]
 mode = "develop"
@@ -108,6 +118,7 @@ per = "filament"
 steps = ["tools"]
 
 [filament_printable]
+name = "material.printable_extruders"
 type = "[int]"
 default = [3]
 label = "Filament printable"
@@ -118,6 +129,7 @@ steps = ["support"]
 tooltip = "The filament is printable in extruder."
 
 [filament_extruder_compatibility]
+name = "material.extruder_compatibility"
 type = "[int]"
 default = [0]
 label = "Filament-extruder compatibility"
@@ -131,6 +143,7 @@ represent one extruder (bits [3*i, 3*i+2] for extruder i). 0: printable, 1: erro
 warning, 4-7: reserved."""
 
 [printer_extruder_id]
+role = "bookkeeping"
 type = "[int]"
 default = [1]
 label = "Printer extruder id"
@@ -141,6 +154,7 @@ cli = false
 tooltip = "Printer extruder id."
 
 [printer_extruder_variant]
+role = "bookkeeping"
 type = "[string]"
 default = ["Direct Drive Standard"]
 label = "Printer's extruder variant"
@@ -151,6 +165,7 @@ cli = false
 tooltip = "Printer's extruder variant."
 
 [print_extruder_id]
+role = "bookkeeping"
 type = "[int]"
 default = [1]
 label = "Print extruder id"
@@ -161,6 +176,7 @@ cli = false
 tooltip = "Print extruder id."
 
 [print_extruder_variant]
+role = "bookkeeping"
 type = "[string]"
 default = ["Direct Drive Standard"]
 label = "Print's extruder variant"
@@ -171,6 +187,7 @@ cli = false
 tooltip = "Print's extruder variant."
 
 [filament_extruder_variant]
+role = "bookkeeping"
 type = "[string]"
 default = ["Direct Drive Standard"]
 label = "Filament's extruder variant"
@@ -181,6 +198,7 @@ cli = false
 tooltip = "Filament's extruder variant."
 
 [filament_self_index]
+role = "bookkeeping"
 type = "[int]"
 default = [1]
 label = "Filament self index"
@@ -190,6 +208,7 @@ cli = false
 tooltip = "Filament self index."
 
 [toolchange_ordering]
+name = "sequence.tool_order"
 type = "enum:ToolChangeOrder"
 default = "default"
 label = "Toolchange ordering"
@@ -208,6 +227,7 @@ Determines the order of tool changes on each layer.
 toolchanges allow layers more time to cool."""
 
 [toolchange_cyclic_order]
+name = "sequence.cyclic_tool_order"
 type = "string"
 default = ""
 label = "Cyclic order"
@@ -223,6 +243,7 @@ order.
 Leave empty to cycle through the filaments in ascending order."""
 
 [toolchange_cyclic_first_layer]
+name = "sequence.cyclic_first_layer"
 type = "bool"
 default = false
 label = "Apply cyclic order to first layer"

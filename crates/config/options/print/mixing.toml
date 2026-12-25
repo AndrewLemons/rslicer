@@ -4,6 +4,7 @@
 preset = "project"
 
 [filament_is_mixed]
+name = "mixed_filament.enabled"
 type = "[bool]"
 default = [false]
 label = "Is mixed filament"
@@ -13,6 +14,7 @@ steps = ["slice"]
 tooltip = "Whether this filament slot is a mixed filament composed of multiple physical filaments"
 
 [filament_mixed_components]
+name = "mixed_filament.components"
 type = "[string]"
 default = [""]
 label = "Mixed filament components"
@@ -22,6 +24,7 @@ steps = ["slice"]
 tooltip = "Comma-separated 1-based indices of component filaments, e.g. \"1,3\""
 
 [filament_mixed_sublayer_ratios]
+name = "mixed_filament.sublayer_ratios"
 type = "[string]"
 default = [""]
 label = "Mixed filament sublayer ratios"
@@ -31,6 +34,7 @@ steps = ["slice"]
 tooltip = "Comma-separated ratio values summing to 1.0, e.g. \"0.7,0.3\""
 
 [filament_mixed_gradient]
+name = "mixed_filament.gradient.enabled"
 type = "[bool]"
 default = [false]
 label = "Mixed filament gradient"
@@ -42,6 +46,7 @@ Enable Z-direction gradient mode for mixed filament sub-layers. When enabled, th
 across layers."""
 
 [filament_mixed_gradient_range]
+name = "mixed_filament.gradient.range"
 type = "[string]"
 default = [""]
 label = "Mixed filament gradient range"
@@ -53,6 +58,7 @@ Start and end ratios for the first component in gradient mode. Comma-separated p
 to 90%."""
 
 [filament_mixed_gradient_curve]
+name = "mixed_filament.gradient.curve"
 type = "[string]"
 default = [""]
 label = "Mixed filament gradient curve"
@@ -66,6 +72,7 @@ control points, either "x,y" (legacy) or "x,y,m_in,m_out" when a tangent overrid
 "0,0.15|0.5,0.50|1,0.85". When empty, the linear gradient_range is used instead."""
 
 [filament_mixed_gradient_per_part]
+name = "mixed_filament.gradient.per_part"
 type = "[bool]"
 default = [false]
 label = "Mixed filament per-part gradient"
@@ -77,6 +84,7 @@ When gradient mode is enabled, apply the gradient to each part of an assembly in
 the whole assembly as one Z range."""
 
 [enable_mixed_color_sublayer]
+name = "layer.mixed_color_sublayers"
 type = "bool"
 default = false
 label = "Mixed color sublayer"

@@ -39,9 +39,8 @@ pub trait Lookup {
     fn abs_value(&self, id: OptionId, index: usize) -> Option<f64> {
         let def = id.def();
         let amount = amount_at(self.value(id)?, index)?;
-        if def.key.ends_with("_line_width") && amount.number() == 0.0 {
-            // Zero widths stand for the default line width.
-            return self.abs_value(crate::keys::LINE_WIDTH.id, 0);
+        if let Some(other) = def.zero_is.filter(|_| amount.number() == 0.0) {
+            return self.abs_value(other, 0);
         }
         match (amount, def.ratio_over) {
             (FloatOrPercent::Value(v), _) => Some(v),

@@ -4,6 +4,7 @@
 preset = "project"
 
 [filament_flush_temp]
+name = "flush.temperature"
 type = "[int?]"
 default = [0]
 min = 0
@@ -18,6 +19,7 @@ tooltip = """
 Temperature when flushing filament. 0 indicates the upper bound of the recommended nozzle temperature range."""
 
 [filament_flush_temp_fast]
+name = "flush.fast_temperature"
 type = "[int?]"
 default = [0]
 min = 0
@@ -31,6 +33,7 @@ steps = ["tools"]
 tooltip = "Flush temperature used in fast purge mode."
 
 [filament_flush_volumetric_speed]
+name = "flush.volumetric_speed"
 type = "[float?]"
 default = [0]
 min = 0
@@ -44,12 +47,14 @@ steps = ["tools"]
 tooltip = "Volumetric speed when flushing filament. 0 indicates the max volumetric speed."
 
 [support_object_skip_flush]
+name = "capabilities.object_skips_flush"
 type = "bool"
 default = false
 presets = ["printer"]
 steps = ["tools"]
 
 [nozzle_flush_dataset]
+name = "flush.nozzle_dataset"
 type = "[int?]"
 default = [0]
 presets = ["printer"]
@@ -57,18 +62,21 @@ per = "extruder_variant"
 steps = ["tools"]
 
 [flush_volumes_vector]
+name = "project.flush_load_unload_volumes"
 type = "[float]"
 default = [140, 140, 140, 140, 140, 140, 140, 140]
 label = "Purging volumes - load/unload volumes"
 steps = ["tools"]
 
 [flush_volumes_matrix]
+name = "project.flush_volumes"
 type = "[float]"
 default = [0, 280, 280, 280, 280, 0, 280, 280, 280, 280, 0, 280, 280, 280, 280, 0]
 label = "Purging volumes"
 steps = ["tools"]
 
 [flush_multiplier]
+name = "project.flush_multiplier"
 type = "[float]"
 default = [0.3]
 label = "Flush multiplier"
@@ -79,6 +87,7 @@ The actual flushing volumes is equal to the flush multiplier value multiplied by
 table."""
 
 [flush_multiplier_fast]
+name = "project.flush_fast_multiplier"
 type = "[float]"
 default = [1.2]
 label = "Flush multiplier (Fast mode)"
@@ -87,6 +96,7 @@ steps = ["tools"]
 tooltip = "The flush multiplier used in fast purge mode."
 
 [support_fast_purge_mode]
+name = "capabilities.fast_purge_mode"
 type = "bool"
 default = false
 label = "Support fast purge mode"

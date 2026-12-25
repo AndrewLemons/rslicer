@@ -4,6 +4,7 @@
 preset = "process"
 
 [bottom_shell_layers]
+name = "bottom_shell.layers"
 type = "int"
 default = 3
 min = 0
@@ -17,6 +18,7 @@ This is the number of solid layers of bottom shell, including the bottom surface
 calculated by this value is thinner than bottom shell thickness, the bottom shell layers will be increased."""
 
 [bottom_shell_thickness]
+name = "bottom_shell.thickness"
 type = "float"
 default = 0
 min = 0
@@ -32,6 +34,7 @@ setting is disabled and the thickness of the bottom shell is determined simply b
 layers."""
 
 [bottom_color_penetration_layers]
+name = "bottom_shell.paint_penetration_layers"
 type = "int"
 default = 0
 min = 0
@@ -46,6 +49,7 @@ to 0 to use the bottom shell layers. A value larger than the bottom shell also c
 the painted area."""
 
 [bridge_angle]
+name = "bridge.direction"
 type = "float"
 default = 0
 min = 0
@@ -66,6 +70,7 @@ Otherwise the provided angle will be used according to:
 Use 180° for zero absolute angle."""
 
 [internal_bridge_angle]
+name = "internal_bridge.direction"
 type = "float"
 default = 0
 min = 0
@@ -86,6 +91,7 @@ Otherwise the provided angle will be used according to:
 Use 180° for zero absolute angle."""
 
 [relative_bridge_angle]
+name = "bridge.relative_direction"
 type = "bool"
 default = false
 label = "Relative bridge angle"
@@ -97,6 +103,7 @@ When enabled, the bridge angle values are added to the automatically calculated 
 overriding it."""
 
 [bridge_density]
+name = "bridge.density"
 type = "percent"
 default = "100%"
 min = 10
@@ -122,6 +129,7 @@ air to circulate around the extruded bridge.
   - Cons: May lead to sagging and poorer surface finish."""
 
 [bridge_flow]
+name = "flow_ratio.bridge"
 type = "float"
 default = 1
 min = 0
@@ -141,6 +149,8 @@ The actual bridge flow used is calculated by multiplying this value with the fil
 the object's flow ratio."""
 
 [bridge_line_width]
+name = "line_width.bridge"
+zero_is = "line_width"
 type = "float_or_percent"
 default = "100%"
 min = 0
@@ -161,6 +171,7 @@ If set to 0, the line width will match the Internal solid infill width, or the n
 bridges."""
 
 [internal_bridge_flow]
+name = "flow_ratio.internal_bridge"
 type = "float"
 default = 1
 min = 0
@@ -181,6 +192,7 @@ The actual bridge flow used is calculated by multiplying this value with the fil
 the object's flow ratio."""
 
 [ensure_vertical_shell_thickness]
+name = "shell.vertical_thickness"
 type = "enum:VerticalShells"
 default = "ensure_all"
 label = "Ensure vertical shell thickness"
@@ -203,6 +215,7 @@ All: Add solid infill for all suitable sloping surfaces
 Default value is All."""
 
 [top_surface_pattern]
+name = "top_surface.pattern"
 type = "enum:InfillPattern"
 default = "monotonicline"
 label = "Top surface pattern"
@@ -222,6 +235,7 @@ choices = [
 tooltip = "This is the line pattern for top surface infill."
 
 [top_surface_density]
+name = "top_surface.density"
 type = "percent"
 default = "100%"
 min = 0
@@ -237,6 +251,7 @@ only the walls on the top layer being created. Intended for aesthetic or functio
 such as over-extrusion."""
 
 [top_surface_expansion]
+name = "top_surface.expansion"
 type = "float"
 default = 0
 min = 0
@@ -253,6 +268,7 @@ top. The expansion is applied to the original top surface, before any other proc
 overhang detection."""
 
 [top_surface_expansion_margin]
+name = "top_surface.expansion_margin"
 type = "float"
 default = 0
 min = 0
@@ -270,6 +286,7 @@ By adding a small margin, this contraction will not occur directly on the walls,
 mark."""
 
 [top_surface_expansion_direction]
+name = "top_surface.expansion_direction"
 type = "enum:TopSurfaceExpansionDirection"
 default = "inward_and_outward"
 label = "Top expansion direction"
@@ -289,6 +306,7 @@ surface, such as a lattice pattern.
  - Inward and Outward does both."""
 
 [bottom_surface_pattern]
+name = "bottom_surface.pattern"
 type = "enum:InfillPattern"
 default = "monotonic"
 label = "Bottom surface pattern"
@@ -308,6 +326,7 @@ choices = [
 tooltip = "This is the line pattern of bottom surface infill, not including bridge infill."
 
 [bottom_surface_density]
+name = "bottom_surface.density"
 type = "percent"
 default = "100%"
 min = 10
@@ -322,6 +341,7 @@ over-extrusion.
 WARNING: Lowering this value may negatively affect bed adhesion."""
 
 [top_surface_fill_order]
+name = "top_surface.fill_order"
 type = "enum:SurfaceFillOrder"
 default = "default"
 label = "Top surface fill order"
@@ -341,6 +361,7 @@ visible. Inward starts at the edge and ends with the tight curves at the center.
 Default uses shortest-path ordering, which may run in either direction."""
 
 [bottom_surface_fill_order]
+name = "bottom_surface.fill_order"
 type = "enum:SurfaceFillOrder"
 default = "default"
 label = "Bottom surface fill order"
@@ -361,6 +382,7 @@ towards the edge.
 Default uses shortest-path ordering, which may run in either direction."""
 
 [internal_solid_infill_pattern]
+name = "solid_infill.pattern"
 type = "enum:InfillPattern"
 default = "monotonic"
 label = "Internal solid infill pattern"
@@ -382,6 +404,7 @@ Line pattern of internal solid infill. if the detect narrow internal solid infil
 pattern will be used for the small area."""
 
 [solid_infill_direction]
+name = "solid_infill.direction"
 type = "float"
 default = 45
 min = 0
@@ -394,6 +417,7 @@ steps = ["shells"]
 tooltip = "Angle for solid infill pattern, which controls the start or main direction of line."
 
 [top_layer_direction]
+name = "top_surface.direction"
 type = "float"
 default = -1
 min = -1
@@ -407,6 +431,7 @@ Fixed angle for the top solid infill and ironing lines.
 Set to -1 to follow the default solid infill direction."""
 
 [bottom_layer_direction]
+name = "bottom_surface.direction"
 type = "float"
 default = -1
 min = -1
@@ -420,6 +445,7 @@ Fixed angle for the bottom solid infill lines.
 Set to -1 to follow the default solid infill direction."""
 
 [extra_solid_infills]
+name = "solid_infill.extra_layers"
 type = "string"
 default = ""
 label = "Insert solid layers"
@@ -432,6 +458,7 @@ layers every N layers (K is optional, e.g. '5#' equals '5#1'), or a comma-separa
 at explicit layers. Layers are 1-based."""
 
 [solid_infill_rotate_template]
+name = "solid_infill.rotation_template"
 type = "string"
 default = ""
 label = "Solid infill rotation template"
@@ -448,6 +475,7 @@ repeated.
 Note that not all solid infill patterns support rotation."""
 
 [top_bottom_infill_wall_overlap]
+name = "solid_infill.wall_overlap"
 type = "percent"
 default = "25%"
 ratio_over = "inner_wall_line_width"
@@ -462,6 +490,7 @@ appearance of pinholes where the top infill meets the walls. A value of 25-30% i
 minimizing the appearance of pinholes. The percentage value is relative to the inner wall line width."""
 
 [minimum_sparse_infill_area]
+name = "sparse_infill.min_area"
 type = "float"
 default = 15
 min = 0
@@ -474,6 +503,7 @@ tooltip = """
 Sparse infill areas which are smaller than this threshold value are replaced by internal solid infill."""
 
 [internal_solid_filament_id]
+name = "filament_for.internal_solid_infill"
 type = "int"
 default = 0
 min = 0
@@ -487,6 +517,7 @@ Filament to print internal solid infill.
 "Default" uses the active object/part filament."""
 
 [top_surface_filament_id]
+name = "filament_for.top_surface"
 type = "int"
 default = 0
 min = 0
@@ -500,6 +531,7 @@ Filament to print top surface.
 "Default" uses the active object/part filament."""
 
 [bottom_surface_filament_id]
+name = "filament_for.bottom_surface"
 type = "int"
 default = 0
 min = 0
@@ -513,6 +545,8 @@ Filament to print bottom surface.
 "Default" uses the active object/part filament."""
 
 [internal_solid_infill_line_width]
+name = "line_width.internal_solid_infill"
+zero_is = "line_width"
 type = "float_or_percent"
 default = "0"
 min = 0
@@ -528,6 +562,8 @@ tooltip = """
 Line width of internal solid infill. If expressed as a %, it will be computed over the nozzle diameter."""
 
 [top_surface_line_width]
+name = "line_width.top_surface"
+zero_is = "line_width"
 type = "float_or_percent"
 default = "0"
 min = 0
@@ -542,6 +578,7 @@ steps = ["infill"]
 tooltip = "Line width for top surfaces. If expressed as a %, it will be computed over the nozzle diameter."
 
 [top_shell_layers]
+name = "top_shell.layers"
 type = "int"
 default = 4
 min = 0
@@ -555,6 +592,7 @@ This is the number of solid layers of top shell, including the top surface layer
 by this value is thinner than the top shell thickness, the top shell layers will be increased"""
 
 [top_shell_thickness]
+name = "top_shell.thickness"
 type = "float"
 default = 0.6
 min = 0
@@ -569,6 +607,7 @@ thinner than this value. This can avoid having too thin a shell when layer heigh
 setting is disabled and thickness of top shell is determined simply by the number of top shell layers."""
 
 [top_color_penetration_layers]
+name = "top_shell.paint_penetration_layers"
 type = "int"
 default = 0
 min = 0
@@ -583,6 +622,7 @@ use the top shell layers. A value larger than the top shell also colors the spar
 area."""
 
 [separated_infills]
+name = "solid_infill.center_per_part"
 type = "bool"
 default = false
 label = "Separated infills"
@@ -598,6 +638,7 @@ Adaptive Cubic and Support Cubic always center each part on itself, and Lightnin
 whole object and is unaffected."""
 
 [center_of_surface_pattern]
+name = "solid_infill.pattern_center"
 type = "enum:SurfaceCenter"
 default = "each_surface"
 label = "Center surface pattern on"

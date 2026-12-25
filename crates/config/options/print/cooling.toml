@@ -4,6 +4,7 @@
 preset = "filament"
 
 [enable_overhang_bridge_fan]
+name = "fan.overhang.enabled"
 type = "[bool]"
 default = [true]
 label = "Force cooling for overhangs and bridges"
@@ -15,6 +16,7 @@ and external bridges. Setting the fan speed specifically for these features can 
 and reduce warping."""
 
 [overhang_fan_speed]
+name = "fan.overhang.speed"
 type = "[int]"
 default = [100]
 min = 0
@@ -33,6 +35,7 @@ Please note, this fan speed is clamped on the lower end by the minimum fan speed
 adjusted upwards up to the maximum fan speed threshold when the minimum layer time threshold is not met."""
 
 [overhang_fan_threshold]
+name = "fan.overhang.threshold"
 type = "[enum:OverhangThreshold]"
 default = ["95%"]
 label = "Overhang cooling activation threshold"
@@ -47,6 +50,7 @@ unsupported by the layer beneath it. Setting this value to 0% forces the cooling
 regardless of the overhang degree."""
 
 [slow_down_for_layer_cooling]
+name = "cooling.slow_down"
 type = "[bool]"
 default = [true]
 label = "Slow printing down for better layer cooling"
@@ -58,6 +62,7 @@ time threshold in "Max fan speed threshold", so that the layer can be cooled for
 improve the quality for small details."""
 
 [activate_air_filtration]
+name = "exhaust_fan.enabled"
 type = "[bool]"
 default = [false]
 label = "Activate air filtration"
@@ -68,6 +73,7 @@ Activate for better air filtration.
 G-code command: M106 P3 S(0-255)"""
 
 [activate_air_filtration_during_print]
+name = "exhaust_fan.during_print"
 type = "[bool]"
 default = [true]
 full_label = "During print"
@@ -76,6 +82,7 @@ steps = ["gcode"]
 tooltip = "Enable this to override the fan speed set in custom G-code during print."
 
 [activate_air_filtration_on_completion]
+name = "exhaust_fan.on_completion"
 type = "[bool]"
 default = [true]
 full_label = "On completion"
@@ -84,6 +91,7 @@ steps = ["gcode"]
 tooltip = "Enable this to override the fan speed set in custom G-code after print completion."
 
 [during_print_exhaust_fan_speed]
+name = "exhaust_fan.during_print_speed"
 type = "[int]"
 default = [60]
 min = 0
@@ -95,6 +103,7 @@ steps = ["gcode"]
 tooltip = "Speed of exhaust fan during printing. This speed will override the speed in filament custom G-code."
 
 [complete_print_exhaust_fan_speed]
+name = "exhaust_fan.on_completion_speed"
 type = "[int]"
 default = [80]
 min = 0
@@ -106,6 +115,7 @@ steps = ["gcode"]
 tooltip = "Speed of exhaust fan after printing completes."
 
 [close_fan_the_first_x_layers]
+name = "fan.off_first_layers"
 type = "[int]"
 default = [1]
 min = 0
@@ -118,6 +128,7 @@ tooltip = """
 Turn off all cooling fans for the first few layers. This can be used to improve build plate adhesion."""
 
 [reduce_fan_stop_start_freq]
+name = "fan.always_on"
 type = "[bool]"
 default = [false]
 label = "Keep fan always on"
@@ -128,6 +139,7 @@ Enabling this setting means that part cooling fan will never stop entirely and w
 minimum speed to reduce the frequency of starting and stopping."""
 
 [dont_slow_down_outer_wall]
+name = "cooling.keep_outer_wall_speed"
 type = "[bool]"
 default = [false]
 label = "Don't slow down outer walls"
@@ -141,6 +153,7 @@ This is particularly helpful in the below scenarios:
 3. To avoid printing at speeds which cause VFAs (fine artifacts) on the external walls"""
 
 [fan_cooling_layer_time]
+name = "fan.max_layer_time"
 type = "[float]"
 default = [60]
 min = 0
@@ -154,6 +167,7 @@ The part cooling fan will be enabled for layers where the estimated time is shor
 is interpolated between the minimum and maximum fan speeds according to layer printing time."""
 
 [full_fan_speed_layer]
+name = "fan.full_speed_layer"
 type = "[int]"
 default = [0]
 min = 0
@@ -169,6 +183,7 @@ Fan speed will be ramped up linearly from zero at layer "close_fan_the_first_x_l
 which case the fan will be running at maximum allowed speed at layer "close_fan_the_first_x_layers" + 1."""
 
 [initial_layer_fan_speed]
+name = "fan.first_layer_speed"
 type = "[int]"
 default = [-1]
 min = -1
@@ -189,6 +204,7 @@ Only available when "No cooling for the first" is 0.
 Set to -1 to disable it."""
 
 [support_material_interface_fan_speed]
+name = "fan.support_interface_speed"
 type = "[int]"
 default = [-1]
 min = -1
@@ -206,6 +222,7 @@ Set to -1 to disable it.
 This setting is overridden by disable_fan_first_layers."""
 
 [internal_bridge_fan_speed]
+name = "fan.internal_bridge_speed"
 type = "[int]"
 default = [-1]
 min = -1
@@ -223,6 +240,7 @@ Reducing the internal bridges fan speed, compared to your regular fan speed, can
 excessive cooling applied over a large surface for a prolonged period of time."""
 
 [ironing_fan_speed]
+name = "fan.ironing_speed"
 type = "[int]"
 default = [-1]
 min = -1
@@ -238,6 +256,7 @@ reduces possible nozzle clogging due to the low volumetric flow rate, making the
 Set to -1 to disable it."""
 
 [auxiliary_fan]
+name = "capabilities.auxiliary_fan"
 type = "bool"
 default = false
 label = "Auxiliary part cooling fan"
@@ -249,6 +268,7 @@ Enable this option if machine has auxiliary part cooling fan.
 G-code command: M106 P2 S(0-255)."""
 
 [fan_direction]
+name = "auxiliary_fan.side"
 type = "enum:FanDirection"
 default = "undefine"
 label = "Fan direction"
@@ -264,6 +284,7 @@ choices = [
 tooltip = "Cooling fan direction of the printer"
 
 [fan_speedup_time]
+name = "fan.speed_up_time"
 type = "float"
 default = 0
 unit = "s"
@@ -279,6 +300,7 @@ It won't move fan commands into the start G-code if the 'only custom start G-cod
 Use 0 to deactivate."""
 
 [fan_speedup_overhangs]
+name = "fan.speed_up_overhangs_only"
 type = "bool"
 default = true
 label = "Only overhangs"
@@ -288,6 +310,7 @@ steps = ["gcode"]
 tooltip = "Will only take into account the delay for the cooling of overhangs."
 
 [fan_kickstart]
+name = "fan.kick_start_time"
 type = "float"
 default = 0
 min = 0
@@ -304,6 +327,7 @@ or to get the fan up to speed faster.
 Set to 0 to deactivate."""
 
 [part_cooling_fan_min_pwm]
+name = "fan.min_power"
 type = "int"
 default = 0
 min = 0
@@ -327,6 +351,7 @@ below the one you know it can actually spool at.
 Set to 0 to deactivate."""
 
 [support_air_filtration]
+name = "capabilities.air_filtration"
 type = "bool"
 default = true
 label = "Support air filtration"
@@ -338,6 +363,7 @@ Enable this if the printer supports air filtration
 G-code command: M106 P3 S(0-255)"""
 
 [support_cooling_filter]
+name = "capabilities.cooling_filter"
 type = "bool"
 default = false
 mode = "advanced"
@@ -345,6 +371,7 @@ presets = ["printer"]
 steps = ["gcode"]
 
 [cooling_filter_enabled]
+name = "cooling_filter.enabled"
 type = "bool"
 default = false
 label = "Use cooling filter"
@@ -354,6 +381,7 @@ steps = ["gcode"]
 tooltip = "Enable this if the printer supports a cooling filter"
 
 [fan_max_speed]
+name = "fan.max_speed"
 type = "[float]"
 default = [100]
 min = 0
@@ -367,6 +395,7 @@ The part cooling fan speed may be increased when auto cooling is enabled. This i
 cooling fan."""
 
 [fan_min_speed]
+name = "fan.min_speed"
 type = "[float]"
 default = [20]
 min = 0
@@ -378,6 +407,7 @@ steps = ["gcode"]
 tooltip = "Minimum speed for part cooling fan."
 
 [additional_cooling_fan_speed]
+name = "auxiliary_fan.speed"
 type = "[int]"
 default = [0]
 min = 0
@@ -393,6 +423,7 @@ Please enable auxiliary_fan in printer settings to use this feature.
 G-code command: M106 P2 S(0-255)"""
 
 [close_additional_fan_first_x_layers]
+name = "auxiliary_fan.off_first_layers"
 type = "[int]"
 default = [1]
 min = 0
@@ -404,6 +435,7 @@ steps = ["gcode"]
 tooltip = "Set special auxiliary cooling fan for the first certain layers."
 
 [additional_fan_full_speed_layer]
+name = "auxiliary_fan.full_speed_layer"
 type = "[int]"
 default = [0]
 min = 0
@@ -418,6 +450,7 @@ layer".
 maximum allowed speed at layer "For the first" + 1."""
 
 [first_x_layer_fan_speed]
+name = "auxiliary_fan.first_layers_speed"
 type = "[float]"
 default = [0]
 min = 0
@@ -429,6 +462,7 @@ steps = ["gcode"]
 tooltip = "Special auxiliary cooling fan speed, effective only for the first x layers."
 
 [slow_down_min_speed]
+name = "cooling.min_speed"
 type = "[float]"
 default = [10]
 min = 0
@@ -442,6 +476,7 @@ The minimum print speed to which the printer slows down to maintain the minimum 
 the slowdown for better layer cooling is enabled."""
 
 [slow_down_layer_time]
+name = "cooling.min_layer_time"
 type = "[float]"
 default = [5]
 min = 0

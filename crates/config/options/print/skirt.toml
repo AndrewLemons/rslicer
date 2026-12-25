@@ -4,6 +4,7 @@
 preset = "process"
 
 [combine_brims]
+name = "brim.combine"
 type = "bool"
 default = false
 label = "Combine brims"
@@ -13,6 +14,7 @@ steps = ["skirt_brim"]
 tooltip = "Combine multiple brims into one when they are close to each other. This can improve brim adhesion."
 
 [skirt_distance]
+name = "skirt.distance"
 type = "float"
 default = 2
 min = 0
@@ -24,6 +26,7 @@ steps = ["tools"]
 tooltip = "This is the distance from the skirt to the brim or the object."
 
 [skirt_start_angle]
+name = "skirt.start_angle"
 type = "float"
 default = -135
 min = -180
@@ -38,6 +41,7 @@ Angle from the object center to skirt start point. Zero is the most right positi
 positive angle."""
 
 [skirt_height]
+name = "skirt.layers"
 type = "int"
 default = 1
 max = 10000
@@ -47,6 +51,7 @@ steps = ["tools"]
 tooltip = "Number of skirt layers: usually only one"
 
 [single_loop_draft_shield]
+name = "skirt.single_loop_after_first_layer"
 type = "bool"
 default = false
 label = "Single loop after first layer"
@@ -57,6 +62,7 @@ Limits the skirt/draft shield loops to one wall after the first layer. This is u
 filament but may cause the draft shield/skirt to warp / crack."""
 
 [draft_shield]
+name = "skirt.draft_shield"
 type = "enum:DraftShield"
 default = "disabled"
 label = "Draft shield"
@@ -73,6 +79,7 @@ draft. It is usually needed only with open frame printers, i.e. without an enclo
 Enabled = skirt is as tall as the highest printed object. Otherwise 'Skirt height' is used."""
 
 [skirt_type]
+name = "skirt.type"
 type = "enum:SkirtType"
 default = "combined"
 label = "Skirt type"
@@ -86,6 +93,7 @@ choices = [
 tooltip = "Combined - single skirt for all objects, Per object - individual object skirt."
 
 [skirt_loops]
+name = "skirt.loops"
 type = "int"
 default = 1
 min = 0
@@ -96,6 +104,7 @@ steps = ["tools"]
 tooltip = "This is the number of loops for the skirt. 0 means the skirt is disabled."
 
 [skirt_speed]
+name = "speed.skirt"
 type = "float"
 default = 50
 min = 0
@@ -107,6 +116,7 @@ steps = ["tools"]
 tooltip = "Speed of skirt, in mm/s. Zero means use default layer extrusion speed."
 
 [min_skirt_length]
+name = "skirt.min_length"
 type = "float"
 default = 0
 min = 0

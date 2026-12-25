@@ -529,9 +529,10 @@ pub fn resolve_filament_overrides(config: &DynamicConfig, printer_slots: &[usize
     const FILAMENT_DECIDES: i32 = 2;
     let cut_retraction = config.get_or_default(keys::ENABLE_LONG_RETRACTION_WHEN_CUT) == FILAMENT_DECIDES;
     let mut resolved = DynamicConfig::new();
-    for (id, filament) in config.iter().filter(|(id, _)| id.def().group == "filament_overrides") {
-        let extruder_id = id.key().strip_prefix("filament_").and_then(OptionId::from_key);
-        let Some((id, extruder)) = extruder_id.and_then(|id| Some((id, config.value(id)?))) else { continue };
+    for (id, filament) in config.iter() {
+        // Whoever irons reads the overrides of a process itself, as they go with the filament and not with the extruder.
+        let of_printer = id.def().overrides.filter(|id| id.def().presets.contains(Presets::PRINTER));
+        let Some((id, extruder)) = of_printer.and_then(|id| Some((id, config.value(id)?))) else { continue };
         let ignored = !cut_retraction
             && (id == keys::LONG_RETRACTIONS_WHEN_CUT.id || id == keys::RETRACTION_DISTANCES_WHEN_CUT.id);
         let value = override_extruder(extruder, filament, printer_slots, ignored);
@@ -630,14 +631,8 @@ pub fn set_extruder_count(printer: &mut DynamicConfig, count: usize) {
 ///
 /// Orca: PrintConfig.cpp::is_filament_extruder_override_key
 pub fn is_filament_override(id: OptionId) -> bool {
-    const ON_THEIR_OWN: [OptionId; 5] = [
-        keys::FILAMENT_RETRACT_LENGTH_NC.id,
-        keys::FILAMENT_IRONING_FLOW.id,
-        keys::FILAMENT_IRONING_SPACING.id,
-        keys::FILAMENT_IRONING_INSET.id,
-        keys::FILAMENT_IRONING_SPEED.id,
-    ];
-    id.def().group == "filament_overrides" || ON_THEIR_OWN.contains(&id)
+    // A length of its own, but one that filaments need not have.
+    id.def().overrides.is_some() || id == keys::FILAMENT_RETRACT_LENGTH_NC.id
 }
 
 /// Gives every list as many elements as its table has slots, repeating the first. Lists that are entirely unset take
@@ -844,10 +839,7 @@ pub fn collect_drying_options(
     keep: impl Fn(OptionId) -> bool,
 ) {
     let mut counts = config.get(keys::FILAMENT_DEV_VALUE_COUNT).unwrap_or_default().to_vec();
-    let drying = |id: &OptionId| {
-        id.def().is_list && id.key().starts_with("filament_dev_") && *id != keys::FILAMENT_DEV_VALUE_COUNT.id
-    };
-    for id in OptionId::all().filter(drying).filter(|id| !keep(*id)) {
+    for id in OptionId::all().filter(|id| id.def().is_whole_list).filter(|id| !keep(*id)) {
         if !filaments.iter().any(|f| f.contains(id)) {
             continue;
         }

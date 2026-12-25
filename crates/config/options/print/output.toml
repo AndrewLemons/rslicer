@@ -4,6 +4,7 @@
 preset = "printer"
 
 [use_3mf]
+name = "output.as_3mf"
 type = "bool"
 default = false
 label = "Use 3MF instead of G-code"
@@ -15,6 +16,7 @@ Enable this if the printer accepts a 3MF file as the print job. When enabled, Or
 as a .gcode.3mf, instead of a plain .gcode file."""
 
 [enable_arc_fitting]
+name = "output.arc_fitting"
 type = "enum:ArcFitting"
 default = "disabled"
 label = "Arc fitting"
@@ -38,6 +40,7 @@ Note: For Klipper machines, Disabled is recommended. Klipper splits arcs back in
 the surface quality and can increase the print time."""
 
 [gcode_add_line_number]
+name = "output.line_numbers"
 type = "bool"
 default = false
 label = "Add line number"
@@ -47,6 +50,7 @@ steps = ["gcode"]
 tooltip = "Enable this to add line number(Nx) at the beginning of each G-code line."
 
 [scan_first_layer]
+name = "output.scan_first_layer"
 type = "bool"
 default = false
 label = "Scan first layer"
@@ -55,6 +59,7 @@ steps = ["gcode"]
 tooltip = "Enable this to allow the camera on the printer to check the quality of the first layer."
 
 [enable_power_loss_recovery]
+name = "output.power_loss_recovery"
 type = "enum:PowerLossRecovery"
 default = "printer_configuration"
 label = "Power Loss Recovery"
@@ -71,6 +76,7 @@ loss recovery G-code and will leave the printer's configuration unchanged. Appli
 firmware based printers."""
 
 [printer_structure]
+name = "motion.kinematics"
 type = "enum:PrinterStructure"
 default = "undefine"
 label = "Printer structure"
@@ -86,6 +92,7 @@ choices = [
 tooltip = "The physical arrangement and components of a printing device."
 
 [time_cost]
+name = "time_estimate.hourly_cost"
 type = "float"
 default = 0
 min = 0
@@ -96,6 +103,7 @@ steps = ["gcode"]
 tooltip = "The printer cost per hour."
 
 [gcode_flavor]
+name = "gcode.flavor"
 type = "enum:GcodeFlavor"
 default = "marlin"
 label = "G-code flavor"
@@ -111,6 +119,7 @@ choices = [
 tooltip = "What kind of G-code the printer is compatible with."
 
 [gcode_skip_config_block]
+name = "output.omit_settings"
 type = "bool"
 default = false
 label = "Skip G-code config block"
@@ -124,6 +133,7 @@ Note: the G-code file will no longer contain slicer settings, so importing it ba
 restore the configuration."""
 
 [gcode_label_objects]
+name = "output.label_objects"
 type = "bool"
 default = true
 label = "Label objects"
@@ -138,6 +148,7 @@ This setting is NOT compatible with Single Extruder Multi Material setup and Wip
 Infill."""
 
 [exclude_object]
+name = "output.exclude_object.enabled"
 type = "bool"
 default = false
 label = "Exclude objects"
@@ -147,6 +158,7 @@ steps = ["gcode"]
 tooltip = "Enable this option to add EXCLUDE OBJECT command in G-code."
 
 [exclude_object_tolerance]
+name = "output.exclude_object.tolerance"
 type = "float"
 default = 0.1
 min = 0
@@ -162,6 +174,7 @@ values give fewer points, which helps firmware that stalls while parsing G-code 
 point."""
 
 [gcode_comments]
+name = "output.comments"
 type = "bool"
 default = false
 label = "Verbose G-code"
@@ -174,6 +187,7 @@ Enable this to get a commented G-code file, with each line explained by a descri
 If you print from SD card, the additional weight of the file could make your firmware slow down."""
 
 [high_precision_gcode]
+name = "output.high_precision"
 type = "bool"
 default = false
 label = "High precision G-code (experimental)"
@@ -191,6 +205,8 @@ and may be hard to notice unless the print profile is well calibrated.
 The G-code file becomes about 10 percent larger, which may slow down printers that parse G-code slowly."""
 
 [small_area_infill_flow_compensation_model]
+name = "small_area_flow.model"
+form = "pair"
 type = "[string]"
 default = ["0,0", "\n0.2,0.4444", "\n0.4,0.6145", "\n0.6,0.7059", "\n0.8,0.7619", "\n1.5,0.8571", "\n2,0.8889", "\n3,0.9231", "\n5,0.9520", "\n10,1"]
 label = "Flow Compensation Model"
@@ -206,6 +222,7 @@ separated pair of values for extrusion length and flow correction factor. Each p
 followed by a semicolon, in the following format: "1.234, 5.678;\""""
 
 [has_scarf_joint_seam]
+name = "project.has_scarf_seam"
 type = "bool"
 default = false
 mode = "advanced"
@@ -213,6 +230,7 @@ presets = ["project"]
 steps = ["gcode"]
 
 [notes]
+name = "notes.process"
 type = "string"
 default = ""
 label = "Configuration notes"
@@ -225,6 +243,7 @@ height = 13
 tooltip = "You can put here your personal notes. This text will be added to the G-code header comments."
 
 [printer_model]
+role = "bookkeeping"
 type = "string"
 default = ""
 label = "Printer type"
@@ -233,6 +252,7 @@ cli = false
 tooltip = "Type of the printer."
 
 [printer_notes]
+name = "notes.printer"
 type = "string"
 default = ""
 label = "Printer notes"
@@ -244,6 +264,7 @@ height = 13
 tooltip = "You can put your notes regarding the printer here."
 
 [resolution]
+name = "slicing.resolution"
 type = "float"
 default = 0.01
 min = 0
@@ -257,6 +278,7 @@ The G-code path is generated after simplifying the contour of models to avoid to
 Smaller values mean higher resolution and more time required to slice."""
 
 [bbl_calib_mark_logo]
+name = "project.calibration_marks"
 type = "bool"
 default = true
 label = "Show auto-calibration marks"
@@ -265,6 +287,7 @@ presets = ["project"]
 steps = ["gcode"]
 
 [disable_m73]
+name = "output.omit_remaining_time"
 type = "bool"
 default = false
 label = "Disable set remaining print time"
@@ -273,6 +296,7 @@ steps = ["gcode"]
 tooltip = "Disable generating of the M73: Set remaining print time in the final G-code."
 
 [timelapse_type]
+name = "timelapse.type"
 type = "enum:TimelapseMode"
 default = "0"
 label = "Timelapse"
@@ -292,6 +316,7 @@ a snapshot. Since the melt filament may leak from the nozzle during the process 
 tower is required for smooth mode to wipe the nozzle."""
 
 [farthest_point_timelapse]
+name = "timelapse.at_farthest_point"
 type = "bool"
 default = false
 label = "Farthest point timelapse"
@@ -301,6 +326,8 @@ When enabled, the timelapse snapshot is taken at the farthest point from camera 
 tower or excess chute. Only effective in traditional timelapse mode on non-I3 printers."""
 
 [thumbnails]
+name = "output.thumbnails"
+form = "thumbnails"
 type = "string"
 default = "48x48/PNG,300x300/PNG"
 label = "G-code thumbnails"
@@ -311,6 +338,7 @@ tooltip = """
 Picture sizes to be stored into a .gcode and .sl1 / .sl1s files, in the following format: "XxY, XxY, ...\""""
 
 [use_relative_e_distances]
+name = "output.relative_extrusion"
 type = "bool"
 default = true
 label = "Use relative E distances"

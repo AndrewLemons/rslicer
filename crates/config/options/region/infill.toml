@@ -4,6 +4,7 @@
 preset = "process"
 
 [is_infill_first]
+name = "wall.infill_first"
 type = "bool"
 default = false
 label = "Print infill first"
@@ -18,6 +19,7 @@ However, the infill will slightly push out the printed walls where it is attache
 external surface finish. It can also cause the infill to shine through the external surfaces of the part."""
 
 [infill_direction]
+name = "sparse_infill.direction"
 type = "float"
 default = 45
 min = 0
@@ -30,6 +32,7 @@ steps = ["shells"]
 tooltip = "This is the angle for sparse infill pattern, which controls the start or main direction of lines."
 
 [sparse_infill_density]
+name = "sparse_infill.density"
 type = "percent"
 default = "20%"
 min = 0
@@ -43,6 +46,7 @@ Density of internal sparse infill, 100% turns all sparse infill into solid infil
 pattern will be used."""
 
 [align_infill_direction_to_model]
+name = "sparse_infill.align_to_model"
 type = "bool"
 default = false
 label = "Align directions to model"
@@ -57,6 +61,7 @@ orientation relative to the part, preserving optimal strength and surface charac
 model is placed."""
 
 [fill_multiline]
+name = "sparse_infill.line_count"
 type = "int"
 default = 1
 min = 1
@@ -67,6 +72,7 @@ steps = ["shells"]
 tooltip = "Using multiple lines for the infill pattern, if supported by infill pattern."
 
 [adaptive_infill_mode]
+name = "sparse_infill.adaptive.mode"
 type = "enum:AdaptiveInfillMode"
 default = "disabled"
 label = "Adaptive density (experimental)"
@@ -100,6 +106,7 @@ rest by a narrower neck, is graded towards its own center.
 along it."""
 
 [adaptive_infill_interior_density]
+name = "sparse_infill.adaptive.interior_density"
 type = "percent"
 default = "5%"
 min = 1
@@ -112,6 +119,7 @@ steps = ["shells"]
 tooltip = "Density of the adaptive infill at the center of the object."
 
 [adaptive_infill_gradient]
+name = "sparse_infill.adaptive.gradient"
 type = "enum:AdaptiveInfillGradient"
 default = "linear"
 label = "Adaptive gradient"
@@ -131,6 +139,7 @@ center.
 Exponential: the density changes quickly just below the surface and levels off towards the center."""
 
 [gyroid_optimized]
+name = "sparse_infill.optimize_gyroid"
 type = "bool"
 default = false
 label = "Z-buckling bias optimization (experimental)"
@@ -142,6 +151,7 @@ column length and improve Z-axis compression buckling resistance. Filament use i
 sparse infill density and above. Only applies when Sparse infill pattern is set to Gyroid."""
 
 [sparse_infill_pattern]
+name = "sparse_infill.pattern"
 type = "enum:InfillPattern"
 default = "crosshatch"
 label = "Sparse infill pattern"
@@ -178,6 +188,7 @@ choices = [
 tooltip = "This is the line pattern for internal sparse infill."
 
 [sparse_infill_smooth_factor]
+name = "sparse_infill.smoothing"
 type = "percent"
 default = "0%"
 min = 0
@@ -192,6 +203,7 @@ Controls how strongly sparse infill corners are rounded. 0% keeps the original s
 the largest possible curves between adjacent infill lines."""
 
 [infill_combination]
+name = "sparse_infill.combination.enabled"
 type = "bool"
 default = false
 label = "Infill combination"
@@ -203,6 +215,7 @@ Automatically combine sparse infill of several layers to print together in order
 printed with original layer height."""
 
 [infill_shift_step]
+name = "sparse_infill.shift_step"
 type = "float"
 default = 0.4
 min = 0
@@ -215,6 +228,7 @@ steps = ["shells"]
 tooltip = "This parameter adds a slight displacement to each layer of infill to create a cross texture."
 
 [sparse_infill_rotate_template]
+name = "sparse_infill.rotation_template"
 type = "string"
 default = ""
 label = "Sparse infill rotation template"
@@ -234,6 +248,7 @@ When a template is set, the standard infill direction setting is ignored.
 Note: some infill patterns (e.g., Gyroid) control rotation themselves; use with care."""
 
 [skeleton_infill_density]
+name = "sparse_infill.skeleton.density"
 type = "percent"
 default = "25%"
 min = 0
@@ -250,6 +265,7 @@ settings but different skeleton densities, their skeleton areas will develop ove
 same as infill density."""
 
 [skin_infill_density]
+name = "sparse_infill.skin.density"
 type = "percent"
 default = "25%"
 min = 0
@@ -265,6 +281,7 @@ to adjust the density of this section. When two regions have the same sparse inf
 densities, this area will not be split into two separate regions. Default is as same as infill density."""
 
 [skin_infill_depth]
+name = "sparse_infill.skin.depth"
 type = "float"
 default = 2
 min = 0
@@ -277,6 +294,7 @@ steps = ["shells"]
 tooltip = "The parameter sets the depth of skin."
 
 [infill_lock_depth]
+name = "sparse_infill.skin.lock_depth"
 type = "float"
 default = 1
 min = 0
@@ -289,6 +307,8 @@ steps = ["shells"]
 tooltip = "The parameter sets the overlapping depth between the interior and skin."
 
 [skin_infill_line_width]
+name = "sparse_infill.skin.line_width"
+zero_is = "line_width"
 type = "float_or_percent"
 default = "100%"
 min = 0
@@ -301,6 +321,8 @@ steps = ["shells"]
 tooltip = "Adjust the line width of the selected skin paths."
 
 [skeleton_infill_line_width]
+name = "sparse_infill.skeleton.line_width"
+zero_is = "line_width"
 type = "float_or_percent"
 default = "100%"
 min = 0
@@ -313,6 +335,7 @@ steps = ["shells"]
 tooltip = "Adjust the line width of the selected skeleton paths."
 
 [symmetric_infill_y_axis]
+name = "sparse_infill.symmetric_y"
 type = "bool"
 default = false
 label = "Symmetric infill Y axis"
@@ -324,6 +347,7 @@ If the model has two parts that are symmetric about the Y axis, and you want the
 textures, please click this option on one of the parts."""
 
 [infill_complete_top]
+name = "sparse_infill.complete_tops"
 type = "bool"
 default = false
 label = "Fill pattern tops"
@@ -333,6 +357,7 @@ steps = ["shells"]
 tooltip = "Choose this option if you want to completely fill in the tops of the infill pattern"
 
 [infill_combination_max_layer_height]
+name = "sparse_infill.combination.max_layer_height"
 type = "float_or_percent"
 default = "100%"
 min = 0
@@ -354,6 +379,7 @@ Use either absolute mm values (eg. 0.32mm for a 0.4mm nozzle) or % values (eg 80
 larger than the nozzle diameter."""
 
 [lateral_lattice_angle_1]
+name = "sparse_infill.lateral_lattice.angle_1"
 type = "float"
 default = -45
 min = -75
@@ -366,6 +392,7 @@ steps = ["infill"]
 tooltip = "The angle of the first set of Lateral lattice elements in the Z direction. Zero is vertical."
 
 [lateral_lattice_angle_2]
+name = "sparse_infill.lateral_lattice.angle_2"
 type = "float"
 default = 45
 min = -75
@@ -378,6 +405,7 @@ steps = ["infill"]
 tooltip = "The angle of the second set of Lateral lattice elements in the Z direction. Zero is vertical."
 
 [infill_overhang_angle]
+name = "sparse_infill.overhang_angle"
 type = "float"
 default = 60
 min = 15
@@ -390,6 +418,7 @@ steps = ["infill"]
 tooltip = "The angle of the infill angled lines. 60° will result in a pure honeycomb."
 
 [lightning_overhang_angle]
+name = "sparse_infill.lightning.overhang_angle"
 type = "float"
 default = 45
 min = 5
@@ -402,6 +431,7 @@ steps = ["shells"]
 tooltip = "Maximum overhang angle for Lightning infill support propagation."
 
 [lightning_prune_angle]
+name = "sparse_infill.lightning.prune_angle"
 type = "float"
 default = 45
 min = 5
@@ -416,6 +446,7 @@ Controls how aggressively short or unsupported Lightning branches are pruned.
 This angle is converted internally to a per-layer distance."""
 
 [lightning_straightening_angle]
+name = "sparse_infill.lightning.straightening_angle"
 type = "float"
 default = 45
 min = 5
@@ -428,6 +459,7 @@ steps = ["shells"]
 tooltip = "Maximum straightening angle used to simplify Lightning branches."
 
 [infill_anchor]
+name = "sparse_infill.anchor_length"
 type = "float_or_percent"
 default = "400%"
 percent_above = 1000
@@ -455,6 +487,7 @@ taken is limited to this parameter, but no longer than anchor_length_max.
 Set this parameter to zero to disable anchoring perimeters connected to a single infill line."""
 
 [infill_anchor_max]
+name = "sparse_infill.max_anchor_length"
 type = "float_or_percent"
 default = "20"
 percent_above = 1000
@@ -483,6 +516,7 @@ If set to 0, the old algorithm for infill connection will be used, it should cre
 & 0."""
 
 [sparse_infill_filament_id]
+name = "filament_for.sparse_infill"
 type = "int"
 default = 0
 min = 0
@@ -496,6 +530,8 @@ Filament to print internal sparse infill.
 "Default" uses the active object/part filament."""
 
 [sparse_infill_line_width]
+name = "line_width.sparse_infill"
+zero_is = "line_width"
 type = "float_or_percent"
 default = "0"
 min = 0
@@ -511,6 +547,7 @@ tooltip = """
 Line width of internal sparse infill. If expressed as a %, it will be computed over the nozzle diameter."""
 
 [infill_wall_overlap]
+name = "sparse_infill.wall_overlap"
 type = "percent"
 default = "15%"
 ratio_over = "inner_wall_line_width"

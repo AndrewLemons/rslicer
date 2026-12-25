@@ -4,6 +4,7 @@
 preset = "process"
 
 [fuzzy_skin]
+name = "fuzzy_skin.walls"
 type = "enum:FuzzySkin"
 default = "disabled_fuzzy"
 label = "Fuzzy skin"
@@ -22,6 +23,7 @@ This setting makes the toolhead randomly jitter while printing walls so that the
 look. This setting controls the fuzzy position."""
 
 [fuzzy_skin_thickness]
+name = "fuzzy_skin.thickness"
 type = "float"
 default = 0.2
 min = 0
@@ -33,6 +35,7 @@ steps = ["walls"]
 tooltip = "The width of jittering: it’s recommended to keep this lower than the outer wall line width."
 
 [fuzzy_skin_point_distance]
+name = "fuzzy_skin.point_distance"
 type = "float"
 default = 0.3
 min = 0.01
@@ -44,6 +47,7 @@ steps = ["walls"]
 tooltip = "The average distance between the random points introduced on each line segment."
 
 [fuzzy_skin_first_layer]
+name = "fuzzy_skin.on_first_layer"
 type = "bool"
 default = false
 label = "Apply fuzzy skin to first layer"
@@ -52,6 +56,7 @@ steps = ["walls"]
 tooltip = "Whether to apply fuzzy skin on the first layer."
 
 [fuzzy_skin_mode]
+name = "fuzzy_skin.mode"
 type = "enum:FuzzySkinMode"
 default = "displacement"
 label = "Fuzzy skin generator mode"
@@ -79,6 +84,7 @@ enter a higher parameter than this, the error Flow::spacing() will displayed, an
 You can choose this number until this error is repeated."""
 
 [fuzzy_skin_noise_type]
+name = "fuzzy_skin.noise"
 type = "enum:FuzzyNoise"
 default = "classic"
 label = "Fuzzy skin noise type"
@@ -104,6 +110,7 @@ Ripple: Uniform ripple pattern that ripples left and right of the original path.
 appearance."""
 
 [fuzzy_skin_scale]
+name = "fuzzy_skin.feature_size"
 type = "float"
 default = 1
 min = 0.1
@@ -116,6 +123,7 @@ steps = ["walls"]
 tooltip = "The base size of the coherent noise features, in mm. Higher values will result in larger features."
 
 [fuzzy_skin_octaves]
+name = "fuzzy_skin.octaves"
 type = "int"
 default = 4
 min = 1
@@ -129,6 +137,7 @@ The number of octaves of coherent noise to use. Higher values increase the detai
 increase computation time."""
 
 [fuzzy_skin_persistence]
+name = "fuzzy_skin.persistence"
 type = "float"
 default = 0.5
 min = 0.01
@@ -141,6 +150,7 @@ tooltip = """
 The decay rate for higher octaves of the coherent noise. Lower values will result in smoother noise."""
 
 [fuzzy_skin_ripples_per_layer]
+name = "fuzzy_skin.ripples_per_layer"
 type = "int"
 default = 15
 min = 1
@@ -151,6 +161,7 @@ steps = ["walls"]
 tooltip = "Controls how many full cycles of ripples will be added per layer."
 
 [fuzzy_skin_ripple_offset]
+name = "fuzzy_skin.ripple_offset"
 type = "percent"
 default = "50%"
 min = 0
@@ -171,6 +182,7 @@ The shift is applied once every number of layers set by Layers between ripple of
 group are printed identically."""
 
 [fuzzy_skin_layers_between_ripple_offset]
+name = "fuzzy_skin.layers_between_ripple_offsets"
 type = "int"
 default = 1
 min = 1

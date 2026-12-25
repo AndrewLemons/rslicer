@@ -4,6 +4,7 @@
 preset = "process"
 
 [elefant_foot_compensation]
+name = "elephant_foot.compensation"
 type = "float"
 default = 0
 min = 0
@@ -15,6 +16,7 @@ steps = ["slice"]
 tooltip = "This shrinks the first layer on the build plate to compensate for elephant foot effect."
 
 [elefant_foot_compensation_layers]
+name = "elephant_foot.layers"
 type = "int"
 default = 1
 min = 1
@@ -29,6 +31,7 @@ the elephant foot compensation value, then the next layers will be linearly shru
 indicated by this value."""
 
 [elefant_foot_layers_density]
+name = "elephant_foot.density"
 type = "percent"
 default = "100%"
 min = 50
@@ -44,6 +47,7 @@ The initial value for the second layer is set.
 Subsequent layers become linearly denser by the height specified in elefant_foot_compensation_layers."""
 
 [layer_height]
+name = "layer.height"
 type = "float"
 default = 0.2
 min = 0
@@ -55,6 +59,7 @@ tooltip = """
 This is the height for each layer. Smaller layer heights give greater accuracy but longer printing time."""
 
 [line_width]
+name = "line_width.default"
 type = "float_or_percent"
 default = "0"
 min = 0
@@ -71,6 +76,7 @@ Default line width if other line widths are set to 0. If expressed as a %, it wi
 diameter."""
 
 [precise_z_height]
+name = "layer.precise_z"
 type = "bool"
 default = false
 label = "Precise Z height"
@@ -82,6 +88,7 @@ Enable this to get precise Z height of object after slicing. It will get the pre
 fine-tuning the layer heights of the last few layers. Note that this is an experimental parameter."""
 
 [interface_shells]
+name = "shell.interface"
 type = "bool"
 default = false
 label = "Interface shells"
@@ -93,6 +100,7 @@ Force the generation of solid shells between adjacent materials/volumes. Useful 
 translucent materials or manual soluble support material."""
 
 [mmu_segmented_region_max_width]
+name = "multi_material.max_region_width"
 type = "float"
 default = 0
 min = 0
@@ -104,6 +112,7 @@ steps = ["slice"]
 tooltip = "Maximum width of a segmented region. A value of 0 disables this feature."
 
 [mmu_segmented_region_interlocking_depth]
+name = "multi_material.region_interlocking_depth"
 type = "float"
 default = 0
 min = 0
@@ -117,6 +126,7 @@ Interlocking depth of a segmented region. On every other layer, the segmented re
 It will be ignored if "interlocking_beam" is enabled. Zero disables this feature."""
 
 [interlocking_beam]
+name = "interlocking.enabled"
 type = "bool"
 default = false
 label = "Use beam interlocking"
@@ -128,6 +138,7 @@ Generate interlocking beam structure at the locations where different filaments 
 adhesion between filaments, especially models printed in different materials."""
 
 [interlocking_beam_width]
+name = "interlocking.beam_width"
 type = "float"
 default = 0.8
 min = 0.01
@@ -139,6 +150,7 @@ steps = ["slice"]
 tooltip = "The width of the interlocking structure beams."
 
 [interlocking_orientation]
+name = "interlocking.direction"
 type = "float"
 default = 22.5
 min = 0
@@ -151,6 +163,7 @@ steps = ["slice"]
 tooltip = "Orientation of interlock beams."
 
 [interlocking_beam_layer_count]
+name = "interlocking.beam_layers"
 type = "int"
 default = 2
 min = 1
@@ -163,6 +176,7 @@ The height of the beams of the interlocking structure, measured in number of lay
 but more prone to defects."""
 
 [interlocking_depth]
+name = "interlocking.depth"
 type = "int"
 default = 2
 min = 1
@@ -175,6 +189,7 @@ The distance from the boundary between filaments to generate interlocking struct
 cells will result in poor adhesion."""
 
 [interlocking_boundary_avoidance]
+name = "interlocking.boundary_avoidance"
 type = "int"
 default = 2
 min = 0
@@ -186,6 +201,7 @@ tooltip = """
 The distance from the outside of a model where interlocking structures will not be generated, measured in cells."""
 
 [make_overhang_printable_angle]
+name = "overhang.make_printable.max_angle"
 type = "float"
 default = 55
 min = 0
@@ -200,6 +216,7 @@ Maximum angle of overhangs to allow after making more steep overhangs printable.
 all and allow any overhang, while 0 will replace all overhangs with conical material."""
 
 [make_overhang_printable_hole_size]
+name = "overhang.make_printable.max_hole_area"
 type = "float"
 default = 0
 min = 0
@@ -213,6 +230,7 @@ Maximum area of a hole in the base of the model before it's filled by conical ma
 all the holes in the model base."""
 
 [slice_closing_radius]
+name = "slicing.gap_closing_radius"
 type = "float"
 default = 0.049
 min = 0
@@ -226,6 +244,7 @@ Cracks smaller than 2x gap closing radius are being filled during the triangle m
 operation may reduce the final print resolution, therefore it is advisable to keep the value reasonably low."""
 
 [slicing_mode]
+name = "slicing.mode"
 type = "enum:SlicingMode"
 default = "regular"
 label = "Slicing Mode"
@@ -240,6 +259,7 @@ choices = [
 tooltip = "Use \"Even-odd\" for 3DLabPrint airplane models. Use \"Close holes\" to close all holes in the model."
 
 [xy_hole_compensation]
+name = "xy_compensation.hole"
 type = "float"
 default = 0
 label = "X-Y hole compensation"
@@ -253,6 +273,7 @@ negative values make holes smaller. This function is used to adjust sizes slight
 issues."""
 
 [xy_contour_compensation]
+name = "xy_compensation.contour"
 type = "float"
 default = 0
 label = "X-Y contour compensation"
