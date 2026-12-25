@@ -3,7 +3,8 @@
 use std::path::Path;
 
 use anyhow::{Result, anyhow, bail};
-use rslicer_config::{DynamicConfig, LoadReport, Loader, OptionId, keys};
+use rslicer_config::names::clean_name;
+use rslicer_config::{DynamicConfig, LoadReport, Loader, Lookup, OptionId, keys};
 use rslicer_formats::Format;
 use rslicer_gcode::{Approval, Scripts};
 use rslicer_model::Color;
@@ -99,6 +100,9 @@ impl Args {
             let error = ProjectError::Incomplete { missing };
             return Err(hinted(error, format!("add {}", options.join(", "))));
         }
+        if printer.is_none() {
+            knows_printer(project)?;
+        }
         if printer.is_none() && process.is_none() && filaments.is_empty() {
             // Mostly as it was saved, while `Selection` may update all of it to newer versions of the presets.
             let mut config = foreign::settings(project)?;
@@ -138,6 +142,29 @@ impl Args {
     pub fn approval(&self) -> Result<Approval> {
         Ok(Scripts::of(&overrides(&self.set)?).approve())
     }
+}
+
+/// Fails if a project does not say on what it is printed. The defaults of the settings are those of no printer at all.
+fn knows_printer(project: &DynamicConfig) -> Result<()> {
+    let needed = [
+        (keys::PRINTABLE_AREA.id, "the size of the bed"),
+        (keys::PRINTABLE_HEIGHT.id, "the height of the printer"),
+        (keys::NOZZLE_DIAMETER.id, "the diameter of the nozzle"),
+        (keys::GCODE_FLAVOR.id, "the kind of G-code"),
+    ];
+    let missing: Vec<&str> =
+        needed.iter().filter(|(id, _)| !project.contains(*id)).map(|(_, what)| *what).collect();
+    if missing.is_empty() {
+        return Ok(());
+    }
+    let name = clean_name(&project.get_or_default(keys::PRINTER_SETTINGS_ID));
+    let name = name.trim();
+    let of = if name.is_empty() { String::new() } else { format!(" of its printer “{name}”") };
+    let error = anyhow!("the project does not have all settings{of}. Missing: {}", missing.join(", "));
+    Err(hinted(
+        error,
+        "add --machine with the printer that you have. `rslicer presets list machine` shows them",
+    ))
 }
 
 fn overrides(set: &[(String, String)]) -> Result<DynamicConfig> {
@@ -302,6 +329,35 @@ mod tests {
             let config = args.resolve(Some(&project)).unwrap();
             assert_eq!(&*config.get_or_default(keys::BED_CUSTOM_TEXTURE), "");
             assert_eq!(&*config.get_or_default(keys::BED_CUSTOM_MODEL), "");
+        }
+    }
+
+    /// The defaults of the settings belong to no printer.
+    #[test]
+    fn projects_have_to_know_their_printer() {
+        let keys = [
+            keys::PRINTABLE_AREA.id,
+            keys::PRINTABLE_HEIGHT.id,
+            keys::NOZZLE_DIAMETER.id,
+            keys::GCODE_FLAVOR.id,
+        ];
+        for key in keys {
+            let mut project = DynamicConfig::defaults();
+            project.set(keys::PRINTER_SETTINGS_ID, "Toaster\n".into());
+            project.remove(key);
+            let process = Args { process: Some("0.20mm Standard @BBL X1C".into()), ..args(&[]) };
+            for args in [args(&[]), process] {
+                let error = args.resolve(Some(&project)).unwrap_err();
+                let text = error.to_string();
+                assert!(
+                    text.starts_with("the project does not have all settings of its printer “Toaster”"),
+                    "{text}"
+                );
+                assert!(error.downcast_ref::<crate::Hinted>().unwrap().hint.contains("--machine"), "{text}");
+            }
+            let machine = Args { machine: Some("Bambu Lab X1 Carbon 0.4 nozzle".into()), ..args(&[]) };
+            let config = machine.resolve(Some(&project)).unwrap();
+            assert_eq!(config.get_or_default(keys::PRINTABLE_HEIGHT), 250.0);
         }
     }
 

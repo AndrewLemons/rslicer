@@ -526,23 +526,25 @@ mod tests {
         assert_eq!(&*loaded.config.get_or_default(keys::PRINTER_MODEL), "Bambu Lab P1S");
     }
 
-    /// Moves that leave the printable space are an error, which must never happen to a small model in the middle of the bed.
+    /// Every printer that we ship prints a small model in the middle of its bed, with one filament and with two. Belt printers
+    /// are not supported, and have to say so.
     #[test]
     #[ignore = "slices for every printer, which takes a minute"]
-    fn shipped_printers_stay_in_their_space() {
+    fn shipped_printers_can_print() {
         use rslicer_presets::{Catalog, Kind, Library, Preset};
         let catalog = Catalog::new(Library::embedded());
         let session = Session::new(Keep::Nothing);
-        let (mut count, mut others) = (0, std::collections::BTreeMap::<String, Vec<String>>::new());
-        let mut outside = Vec::new();
+        let (mut count, mut belts) = (0, 0);
+        let mut failed = std::collections::BTreeMap::<String, Vec<String>>::new();
         for printer in Library::embedded().presets(Kind::Printer) {
-            let Ok(mut selection) = catalog.start(Preset::from_system(printer).unwrap()) else { continue };
+            let mut selection = catalog.start(Preset::from_system(printer).unwrap()).unwrap();
             for colors in 1..=2 {
                 if colors == 2 {
                     let same = selection.filaments[0].clone();
                     selection.add_filament(same);
                 }
                 let config = selection.full_config();
+                let is_belt = config.get_or_default(keys::BELT_PRINTER);
                 let middle = rslicer_model::BuildVolume::of(&config).outline.bounds().center();
                 let mut document = Document::default();
                 for i in 0..colors {
@@ -557,26 +559,19 @@ mod tests {
                 let mut snapshot = Snapshot::of_plate(&document, document.plates[0].id, config);
                 rslicer_engine::make_room_for_tower(&mut snapshot, TOWER_GAP);
                 count += 1;
-                let Err(failure) = session.start(snapshot, Step::Gcode, Arc::new(())).wait() else {
-                    continue;
-                };
-                let is_outside = |p: &Problem| {
-                    use Reason::{GrownOffBed, PathInExcludedArea, PathOutside};
-                    matches!(p.reason, PathOutside { .. } | PathInExcludedArea { .. } | GrownOffBed)
-                };
-                let name = format!("{} ({colors})", printer.name());
-                match failure {
-                    Failure::Problems(found) if found.iter().any(is_outside) => {
-                        outside.push(format!("{name}: {}", Failure::Problems(found)));
+                match session.start(snapshot, Step::Gcode, Arc::new(())).wait() {
+                    Err(Failure::Problems(found)) if is_belt && found[0].reason == Reason::BeltPrinter => {
+                        belts += 1;
                     }
-                    failure => others.entry(failure.to_string()).or_default().push(name),
+                    Ok(_) if !is_belt => {}
+                    result => {
+                        let failure = result.err().map_or("is a belt printer".into(), |f| f.to_string());
+                        failed.entry(failure).or_default().push(format!("{} ({colors})", printer.name()));
+                    }
                 }
             }
         }
-        for (failure, names) in &others {
-            println!("{failure}: {} times, such as {}", names.len(), names[0]);
-        }
-        println!("{count} prints, {} outside", outside.len());
-        assert!(count > 1000 && outside.is_empty(), "{outside:#?}");
+        println!("{count} prints, {belts} for belt printers");
+        assert!(count > 1000 && failed.is_empty(), "{failed:#?}");
     }
 }
