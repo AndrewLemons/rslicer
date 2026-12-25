@@ -100,7 +100,8 @@ pub enum Reason {
     )]
     BelowBed { z: f64, offset: f64 },
     #[error(
-        "Filament {filament} may be flushed at {celsius} °C, although it is printed at {usual} °C. The temperatures that it          withstands say so."
+        "Filament {filament} may be flushed at {celsius} °C, because the highest temperature that is given for it says so. It \
+         is printed at {usual} °C."
     )]
     FlushedTooHot { filament: usize, celsius: i32, usual: i32 },
     #[error(
