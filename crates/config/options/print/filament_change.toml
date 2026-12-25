@@ -439,6 +439,7 @@ default = 260
 mode = "develop"
 presets = ["printer"]
 steps = ["tools"]
+tooltip = "Time that the printer needs before the first layer, in seconds. Has no effect yet."
 
 [filament_change_length_nc]
 name = "ramming.hotend_change.length"

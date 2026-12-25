@@ -207,6 +207,7 @@ default = [15]
 mode = "develop"
 presets = ["project"]
 steps = ["tools"]
+tooltip = "Left edge of the prime tower on each plate."
 
 [wipe_tower_y]
 name = "project.prime_tower_y"
@@ -215,6 +216,7 @@ default = [220]
 mode = "develop"
 presets = ["project"]
 steps = ["tools"]
+tooltip = "Front edge of the prime tower on each plate."
 
 [prime_tower_width]
 name = "prime_tower.width"
@@ -381,6 +383,7 @@ type = "bool"
 default = false
 mode = "advanced"
 steps = ["tools"]
+tooltip = "Iron a patch of the prime tower where a new filament begins, so that the nozzle comes out of it clean."
 
 [enable_tower_interface_features]
 name = "prime_tower.interface.enabled"

@@ -168,12 +168,14 @@ name = "project.filament_multi_colors"
 type = "[string]"
 default = [""]
 per = "filament"
+tooltip = "All colors of each filament, separated by spaces."
 
 [filament_colour_type]
 name = "project.filament_color_types"
 type = "[string]"
 default = ["1"]
 per = "filament"
+tooltip = "How the colors of each filament with several of them go together, in the numbers that Bambu Lab uses."
 
 [pellet_flow_coefficient]
 name = "flow.pellet_coefficient"
@@ -358,12 +360,14 @@ type = "bool"
 default = false
 mode = "develop"
 presets = ["printer"]
+tooltip = "Consider the print time as well as the purged filament when filaments are assigned to extruders."
 
 [handle_hotend_as_extruder]
 name = "project.hotend_as_extruder"
 type = "bool"
 default = false
 mode = "develop"
+tooltip = "Whether preheating treats each hotend as an extruder of its own."
 
 [filament_max_temperature_drop_when_ec]
 name = "project.max_temperature_drop_on_extruder_change"
@@ -371,3 +375,4 @@ type = "[float]"
 default = [0]
 mode = "develop"
 per = "filament"
+tooltip = "How far each filament can cool down while another extruder prints. Has no effect yet."

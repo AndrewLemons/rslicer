@@ -165,3 +165,4 @@ default = [1]
 mode = "develop"
 per = "extruder"
 steps = ["slice"]
+tooltip = "How many nozzles the extruder can choose from."

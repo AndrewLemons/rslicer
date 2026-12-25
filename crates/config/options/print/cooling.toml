@@ -369,6 +369,7 @@ default = false
 mode = "advanced"
 presets = ["printer"]
 steps = ["gcode"]
+tooltip = "Whether the printer can filter the air while it cools the chamber."
 
 [cooling_filter_enabled]
 name = "cooling_filter.enabled"

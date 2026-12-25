@@ -409,6 +409,7 @@ default = [0]
 per = "filament"
 whole_list = true
 steps = []
+tooltip = "Bed temperature for drying the filament in the chamber of the printer."
 
 [filament_dev_chamber_drying_time]
 name = "drying.chamber.time"
@@ -417,6 +418,7 @@ default = [0]
 per = "filament"
 whole_list = true
 steps = []
+tooltip = "Time for drying the filament in the chamber of the printer, in hours."
 
 [enable_pre_heating]
 name = "nozzle.preheating"
@@ -424,6 +426,7 @@ type = "bool"
 default = false
 presets = ["printer"]
 steps = ["gcode"]
+tooltip = "Whether a nozzle is heated before its next use, so that the print does not have to wait for it."
 
 [hotend_cooling_rate]
 name = "nozzle.cooling_rate"
@@ -432,6 +435,7 @@ default = [2]
 presets = ["printer"]
 per = "extruder_variant"
 steps = ["tools"]
+tooltip = "How fast the nozzle cools down, in °C per second."
 
 [hotend_heating_rate]
 name = "nozzle.heating_rate"
@@ -440,6 +444,7 @@ default = [2]
 presets = ["printer"]
 per = "extruder_variant"
 steps = ["tools"]
+tooltip = "How fast the nozzle heats up, in °C per second."
 
 [filament_preheat_temperature_delta]
 name = "temperature.preheat_change"

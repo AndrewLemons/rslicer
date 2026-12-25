@@ -176,6 +176,7 @@ type = "bool"
 default = false
 mode = "develop"
 steps = ["infill"]
+tooltip = "Print the top surface in the order that flow calibration needs."
 
 [detect_narrow_internal_solid_infill]
 name = "solid_infill.detect_narrow"

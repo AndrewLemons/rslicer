@@ -52,6 +52,7 @@ type = "bool"
 default = false
 presets = ["printer"]
 steps = ["tools"]
+tooltip = "Whether purging stays correct if the printer skips an object during the print."
 
 [nozzle_flush_dataset]
 name = "flush.nozzle_dataset"
@@ -60,6 +61,7 @@ default = [0]
 presets = ["printer"]
 per = "extruder_variant"
 steps = ["tools"]
+tooltip = "Number of the table of measured purge volumes that suits the nozzle."
 
 [flush_volumes_vector]
 name = "project.flush_load_unload_volumes"

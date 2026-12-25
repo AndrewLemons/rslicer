@@ -98,6 +98,7 @@ default = [0]
 mode = "develop"
 per = "filament"
 steps = ["tools"]
+tooltip = "The flow type of the nozzle that prints each filament."
 
 [filament_map_mode]
 name = "project.filament_assignment"
@@ -116,6 +117,7 @@ default = [1]
 mode = "develop"
 per = "filament"
 steps = ["tools"]
+tooltip = "The nozzle that prints each filament."
 
 [filament_printable]
 name = "material.printable_extruders"

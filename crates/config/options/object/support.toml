@@ -256,6 +256,7 @@ category = "Support"
 unit = "layers"
 mode = "develop"
 steps = ["support"]
+tooltip = "The number of layers from the bed that get support wherever there is an overhang, whatever its angle."
 
 [support_filament]
 name = "filament_for.support"

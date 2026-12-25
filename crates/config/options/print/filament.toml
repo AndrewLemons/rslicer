@@ -359,12 +359,13 @@ cli = false
 tooltip = "Vendor of filament. For show only."
 
 [filament_dev_ams_drying_ams_limitations]
-name = "drying.ams.limitations"
+name = "drying.ams.suitable_models"
 type = "[string]"
 default = [""]
 per = "filament"
 whole_list = true
 steps = []
+tooltip = "The AMS models that dry this filament completely: \"0\" for the AMS 2 Pro, \"1\" for the AMS HT. For others, there is a warning."
 
 [filament_dev_ams_drying_temperature]
 name = "drying.ams.temperature"
@@ -373,6 +374,7 @@ default = [0]
 per = "filament"
 whole_list = true
 steps = []
+tooltip = "Drying temperatures in an AMS 2 Pro and an AMS HT: two for an idle printer, then two for during a print."
 
 [filament_dev_ams_drying_time]
 name = "drying.ams.time"
@@ -381,6 +383,7 @@ default = [0]
 per = "filament"
 whole_list = true
 steps = []
+tooltip = "Drying times in an AMS 2 Pro and an AMS HT, in hours: two for an idle printer, then two for during a print."
 
 [filament_dev_ams_drying_heat_distortion_temperature]
 name = "drying.ams.heat_distortion_temperature"
@@ -389,6 +392,7 @@ default = [0]
 per = "filament"
 whole_list = true
 steps = []
+tooltip = "The temperature at which an object of this filament deforms, a limit for drying in an AMS during a print."
 
 [filament_dev_drying_softening_temperature]
 name = "drying.softening_temperature"
@@ -397,6 +401,7 @@ default = [0]
 per = "filament"
 whole_list = true
 steps = []
+tooltip = "The temperature at which the filament gets soft while drying."
 
 [filament_dev_drying_cooling_temperature]
 name = "drying.cooling_temperature"
@@ -405,3 +410,4 @@ default = [0]
 per = "filament"
 whole_list = true
 steps = []
+tooltip = "The temperature that the filament has to cool down to after drying."

@@ -136,3 +136,4 @@ unit = "mm/s"
 mode = "develop"
 per = "process_variant"
 steps = ["tools"]
+tooltip = "Speed of travel moves along the Z axis. 0 stands for the travel speed."

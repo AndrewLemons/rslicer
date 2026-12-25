@@ -228,6 +228,7 @@ default = false
 mode = "advanced"
 presets = ["project"]
 steps = ["gcode"]
+tooltip = "Whether any object of the project has scarf seams."
 
 [notes]
 name = "notes.process"

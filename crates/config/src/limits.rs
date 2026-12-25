@@ -84,7 +84,7 @@ pub(crate) fn limits(def: &OptionDef) -> (f64, f64) {
     let own = BY_KEY.iter().find(|(keys, ..)| keys.split_ascii_whitespace().any(|key| key == def.key));
     let is_place = matches!(def.kind, Kind::Point | Kind::Points);
     let usual = || if is_place { (-FAR, FAR) } else { of_unit(def.unit) };
-    match own {
+    let (low, high) = match own {
         Some((_, low, high)) => {
             (def.min.map_or(*low, |min| min.max(*low)), def.max.map_or(*high, |max| max.min(*high)))
         }
@@ -92,7 +92,10 @@ pub(crate) fn limits(def: &OptionDef) -> (f64, f64) {
             let (low, high) = usual();
             (def.min.unwrap_or(low), def.max.unwrap_or(high))
         }
-    }
+    };
+    // Lists of this kind have a lower limit for speeds, but use zero for `automatic`.
+    let has_automatic = matches!((def.kind, def.is_list), (Kind::FloatOrPercent, true));
+    (if has_automatic { low.min(0.0) } else { low }, high)
 }
 
 /// The limits of an option if a number of a value is outside of them and not known to be a misprint.
@@ -102,9 +105,6 @@ pub(crate) fn senseless(
     is_misprint: impl Fn(f64) -> bool,
 ) -> Option<(f64, f64)> {
     let (low, high) = limits(def);
-    // Lists of this kind have a lower limit for speeds, but use zero for `automatic`.
-    let has_automatic = matches!((def.kind, def.is_list), (Kind::FloatOrPercent, true));
-    let low = if has_automatic { low.min(0.0) } else { low };
     // Rounding must not make a limit itself wrong.
     let noise = |limit: f64| if limit == 0.0 { 0.0 } else { 1e-4 };
     let fits = |v: f64| v >= low - noise(low) && v <= high + noise(high);

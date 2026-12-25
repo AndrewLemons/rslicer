@@ -82,6 +82,7 @@ type = "int"
 default = 0
 mode = "develop"
 steps = ["gcode"]
+tooltip = "Whether filament can be retracted further before it is cut: 0 for no, 1 if the printer decides how far, 2 if the filament can as well."
 
 [long_retractions_when_cut]
 name = "retraction.cut.enabled"
