@@ -1,22 +1,28 @@
 #!/usr/bin/env python3
 """Runs a command and kills it when it uses too much memory or time.
 
-    tools/capped.py [--gb 4] [--seconds 120] command [argument...]
+    tools/capped.py [--gb 4] [--seconds 120] [--tests-only] command [argument...]
 
 macOS has no working memory limit per process (`ulimit -v` is ignored), and one runaway program can take the whole
 machine down with it. Memory is that of the command and all processes in its group, compressed pages included.
 Exit codes: the command's own, 137 over the memory limit, 124 out of time.
+
+`.cargo/config.toml` starts everything through this with `--tests-only`, so that no test runs without a limit. Other
+programs, such as `cargo xtask`, which builds, are then started as they are.
 """
 
 import argparse
 import ctypes
 import os
+import re
 import signal
 import subprocess
 import sys
 import time
 
 INTERVAL = 0.05
+# Cargo adds a hash to the names of tests, but not to those of programs and examples.
+TEST = re.compile(r"-[0-9a-f]{16}$")
 PROC_PGRP_ONLY = 2
 RUSAGE_INFO_V0 = 0
 
@@ -44,15 +50,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--gb", type=float, default=4)
     parser.add_argument("--seconds", type=float, default=120)
+    parser.add_argument("--tests-only", action="store_true")
     parser.add_argument("command", nargs=argparse.REMAINDER)
     options = parser.parse_args()
     if not options.command:
         parser.error("no command given")
+    if options.tests_only and not TEST.search(options.command[0]):
+        os.execvp(options.command[0], options.command)
     if sys.platform != "darwin":
         sys.exit("capped.py: only works on macOS; use `systemd-run -p MemoryMax=` on Linux")
 
     libc = ctypes.CDLL("/usr/lib/libSystem.dylib")
-    limit, started, peak = options.gb * 1e9, time.monotonic(), 0
+    limit, started, peak, pause = options.gb * 1e9, time.monotonic(), 0, 0.002
     child = subprocess.Popen(options.command, start_new_session=True)
 
     def kill():
@@ -76,7 +85,9 @@ def main():
             if time.monotonic() - started > options.seconds:
                 print(f"capped.py: killed after {options.seconds:g} s", file=sys.stderr)
                 return 124
-            time.sleep(INTERVAL)
+            time.sleep(pause)
+            # Most tests take milliseconds.
+            pause = min(2 * pause, INTERVAL)
         code = child.returncode
         return code if code >= 0 else 128 - code
     finally:

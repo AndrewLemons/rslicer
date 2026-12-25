@@ -40,6 +40,7 @@ G-code, not identical digits. Architecture, UI, speed and memory use should all 
   whose memory use is not known through `tools/capped.py --gb 4 --seconds 120 <command>`: third-party programs and crates
   under evaluation, fuzzers, parsers fed with new files, large models, new algorithms. Run at most two of them at once,
   4 GB together. A program that hits the cap is a finding: do not raise the cap, find out why.
+  Cargo runs every test through it by itself (`.cargo/config.toml`); never start test binaries around it.
 
 ## Commits
 
