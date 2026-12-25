@@ -156,6 +156,7 @@ impl Check<'_> {
             self.temperatures(&used);
         }
         self.heat(&used);
+        self.pulls(&used);
         self.bed(&used);
         self.pressure_advance(&used);
     }
@@ -200,13 +201,20 @@ impl Check<'_> {
         /// What desktop printers reach, and what no plastic for printing needs.
         const HOT_BED: i32 = 120;
         const HOTTEST_BED: i32 = 200;
+        /// How much hotter than for printing filaments may be flushed. Vendors go up to 100 °C.
+        const FLUSH_ROOM: i32 = 110;
+        /// How much hotter a nozzle may be when a filament comes back. Vendors use 20 °C.
+        const PREHEAT_ROOM: i32 = 20;
         let config = self.config;
         let at = |key: Key<List<i32>>, filament| config.get_or_default(key).at(filament);
         let printing = [keys::NOZZLE_TEMPERATURE_INITIAL_LAYER, keys::NOZZLE_TEMPERATURE];
         let others = [
             keys::FILAMENT_FLUSH_TEMP,
+            keys::FILAMENT_FLUSH_TEMP_FAST,
             keys::FILAMENT_TOWER_INTERFACE_PRINT_TEMP,
             keys::IDLE_TEMPERATURE,
+            keys::FILAMENT_PRE_COOLING_TEMPERATURE,
+            keys::FILAMENT_PRE_COOLING_TEMPERATURE_NC,
             // For flushing, unless there is a temperature for it.
             keys::NOZZLE_TEMPERATURE_RANGE_HIGH,
         ];
@@ -222,9 +230,33 @@ impl Check<'_> {
             }
             let (lowest, highest) =
                 (at(keys::NOZZLE_TEMPERATURE_RANGE_LOW, f), at(keys::NOZZLE_TEMPERATURE_RANGE_HIGH, f));
+            let is_too_hot = |celsius| highest > 0 && (highest + 1..=HOTTEST_NOZZLE).contains(&celsius);
+            for key in others.into_iter().filter(|key| is_too_hot(at(*key, f))) {
+                let celsius = at(key, f);
+                self.alarm(key, Reason::HotterThanFilament { filament, celsius, highest });
+            }
+            let printed = at(keys::NOZZLE_TEMPERATURE, f).max(at(keys::NOZZLE_TEMPERATURE_INITIAL_LAYER, f));
+            if printed > 0 && highest <= HOTTEST_NOZZLE && highest > printed + FLUSH_ROOM {
+                let reason = Reason::FlushedTooHot { filament, celsius: highest, usual: printed };
+                self.alarm(keys::NOZZLE_TEMPERATURE_RANGE_HIGH, reason);
+            }
+            // What is added to the temperature between two uses of a filament.
+            let preheat = config.get_or_default(keys::FILAMENT_PREHEAT_TEMPERATURE_DELTA).at(f);
+            let standby = config.get_or_default(keys::STANDBY_TEMPERATURE_DELTA);
+            for (key, more, room) in [
+                (keys::FILAMENT_PREHEAT_TEMPERATURE_DELTA.id, preheat.ceil() as i32, PREHEAT_ROOM),
+                (keys::STANDBY_TEMPERATURE_DELTA.id, standby, 0),
+            ] {
+                let celsius = printed.saturating_add(more);
+                if more > 0 && celsius > HOTTEST_NOZZLE {
+                    self.error(key, Reason::NozzleTooHot { filament, celsius });
+                } else if more > 0 && is_too_hot(celsius.saturating_sub(room)) {
+                    self.alarm(key, Reason::HotterThanFilament { filament, celsius, highest });
+                }
+            }
             for key in printing {
                 let celsius = at(key, f);
-                if highest > 0 && (highest + 1..=HOTTEST_NOZZLE).contains(&celsius) {
+                if is_too_hot(celsius) {
                     self.alarm(key, Reason::HotterThanFilament { filament, celsius, highest });
                 } else if (1..lowest).contains(&celsius) {
                     self.warn(key, Reason::ColderThanFilament { filament, celsius, lowest });
@@ -238,6 +270,30 @@ impl Check<'_> {
                 } else if celsius > HOT_BED {
                     self.alarm(key, reason);
                 }
+            }
+        }
+    }
+
+    /// Whether filaments are pulled back so far that they leave the extruder, which then only grinds them.
+    fn pulls(&mut self, used: &[usize]) {
+        /// mm. Vendors go up to 70, for printers that change filaments through a tube.
+        const LONG: f64 = 100.0;
+        const LONGEST: f64 = 500.0;
+        for key in [
+            keys::RETRACTION_LENGTH,
+            keys::RETRACT_LENGTH_TOOLCHANGE,
+            keys::RETRACT_RESTART_EXTRA,
+            keys::RETRACT_RESTART_EXTRA_TOOLCHANGE,
+        ] {
+            let lengths = self.config.get_or_default(key);
+            let longest =
+                used.iter().map(|f| (lengths.at(*f), f + 1)).max_by(|a, b| a.0.abs().total_cmp(&b.0.abs()));
+            let Some((length, filament)) = longest else { continue };
+            let reason = Reason::PulledTooFar { filament, length };
+            if length.abs() > LONGEST {
+                self.error(key, reason);
+            } else if length.abs() > LONG {
+                self.alarm(key, reason);
             }
         }
     }
@@ -330,6 +386,12 @@ impl Check<'_> {
         let polygon = |points: &[DVec2]| -> Polygon { points.iter().map(|p| Point::from_mm(*p)).collect() };
         let bed = polygon(&volume.outline.points()).offset(10.0);
         let mut outlines: Vec<CopyOutline<usize>> = Vec::new();
+        // The carriage goes to the other side of where a nozzle prints.
+        let nozzles = self.config.get_or_default(keys::EXTRUDER_OFFSET);
+        let nozzles = self.plate.filaments.iter().map(|f| nozzles.at(self.plate.tools.tool(*f).0.into()));
+        let mut offsets: Vec<DVec2> = nozzles.filter(|offset| *offset != DVec2::ZERO).collect();
+        offsets.dedup();
+        let mut is_carriage_outside = false;
         for object in &self.plate.objects {
             let (hull, bounds) = object.hull_from_above();
             for copy in &object.copies {
@@ -338,6 +400,11 @@ impl Check<'_> {
                 if !hull.difference(&bed).is_empty() {
                     self.problems.push(Problem::error(Reason::OutsideBed).of_object(object.source));
                 }
+                is_carriage_outside |= offsets.iter().any(|offset| {
+                    let mut hull = hull.clone();
+                    hull.translate(Point::from_mm(-*offset).to_vector());
+                    !hull.difference(&bed).is_empty()
+                });
                 let is_blocked = |v: &rslicer_config::exclusions::ExcludedVolume| {
                     bounds.min.z < v.z_max && bounds.max.z > v.z_min && polygon(&v.outline).overlaps(&hull)
                 };
@@ -347,6 +414,9 @@ impl Check<'_> {
                 let reach = Reach::certain(&object.config.to_dynamic());
                 outlines.push(CopyOutline::new(object.source, hull, bounds.max.z, reach));
             }
+        }
+        if is_carriage_outside {
+            self.alarm(keys::EXTRUDER_OFFSET, Reason::CarriageOutsideBed);
         }
         if self.by_object() {
             self.problems.extend(in_turn(outlines, self.config));
@@ -770,6 +840,58 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn flushing_and_waiting_are_not_too_hot_either() {
+        let cube = snapshot(&[(DVec2::splat(50.0), DVec3::splat(20.0))]);
+        let one = |v: i32| -> List<i32> { [v].into_iter().collect() };
+        let cube = with(&cube, keys::NOZZLE_TEMPERATURE, one(220));
+        let cube = with(&cube, keys::NOZZLE_TEMPERATURE_INITIAL_LAYER, one(220));
+        let cube = with(&cube, keys::NOZZLE_TEMPERATURE_RANGE_HIGH, one(240));
+        let of = |snapshot: &Snapshot, id: OptionId| {
+            problems(snapshot).into_iter().find(|p| p.setting == Some(id)).map(|p| (p.warning, p.reason))
+        };
+        let (filament, highest, critical) = (1, 240, Some(Severity::Critical));
+        let hot = |celsius| Some((critical, Reason::HotterThanFilament { filament, celsius, highest }));
+        let far = |celsius| Some((None, Reason::NozzleTooHot { filament, celsius }));
+
+        let range = keys::NOZZLE_TEMPERATURE_RANGE_HIGH;
+        assert_eq!(of(&with(&cube, range, one(320)), range.id), None);
+        let reason = Reason::FlushedTooHot { filament, celsius: 480, usual: 220 };
+        assert_eq!(of(&with(&cube, range, one(480)), range.id), Some((critical, reason)));
+        for key in [keys::FILAMENT_FLUSH_TEMP, keys::FILAMENT_FLUSH_TEMP_FAST, keys::IDLE_TEMPERATURE] {
+            assert_eq!(of(&with(&cube, key, one(240)), key.id), None);
+            assert_eq!(of(&with(&cube, key, one(300)), key.id), hot(300));
+        }
+        let standby = keys::STANDBY_TEMPERATURE_DELTA;
+        assert_eq!([-50, 20].map(|v| of(&with(&cube, standby, v), standby.id)), [None, None]);
+        assert_eq!(of(&with(&cube, standby, 250), standby.id), hot(470));
+        assert_eq!(of(&with(&cube, standby, 1400), standby.id), far(1620));
+        let preheat = keys::FILAMENT_PREHEAT_TEMPERATURE_DELTA;
+        let preheated = |v: f64| of(&with(&cube, preheat, [v].into_iter().collect()), preheat.id);
+        assert_eq!([preheated(40.0), preheated(60.0), preheated(300.0)], [None, hot(280), far(520)]);
+    }
+
+    #[test]
+    fn filament_and_carriage_stay_where_they_belong() {
+        let cube = snapshot(&[(DVec2::splat(50.0), DVec3::splat(20.0))]);
+        for key in [keys::RETRACTION_LENGTH, keys::RETRACT_LENGTH_TOOLCHANGE, keys::RETRACT_RESTART_EXTRA] {
+            let found = |length: f64| {
+                let problems = problems(&with(&cube, key, [length].into_iter().collect()));
+                problems.into_iter().find(|p| p.setting == Some(key.id)).map(|p| (p.warning, p.reason))
+            };
+            let reason = |length| Reason::PulledTooFar { filament: 1, length };
+            assert_eq!([0.8, 70.0].map(found), [None, None]);
+            assert_eq!(found(200.0), Some((Some(Severity::Critical), reason(200.0))));
+            assert_eq!([900.0, -900.0].map(found), [900.0, -900.0].map(|v| Some((None, reason(v)))));
+        }
+        let outside = |x: f64| {
+            let offsets: List<DVec2> = [DVec2::new(x, 0.0)].into_iter().collect();
+            let problems = problems(&with(&cube, keys::EXTRUDER_OFFSET, offsets));
+            problems.iter().any(|p| p.reason == Reason::CarriageOutsideBed)
+        };
+        assert_eq!([0.0, 22.0, -22.0, 140.0, -140.0].map(outside), [false, false, false, true, true]);
     }
 
     #[test]

@@ -99,6 +99,16 @@ pub enum Reason {
          {offset} mm."
     )]
     BelowBed { z: f64, offset: f64 },
+    #[error(
+        "Filament {filament} may be flushed at {celsius} °C, although it is printed at {usual} °C. The temperatures that it          withstands say so."
+    )]
+    FlushedTooHot { filament: usize, celsius: i32, usual: i32 },
+    #[error(
+        "Filament {filament} is moved by {length} mm at a time, which pulls it out of the extruder or grinds it."
+    )]
+    PulledTooFar { filament: usize, length: f64 },
+    #[error("The offset of the nozzle moves the toolhead off the bed.")]
+    CarriageOutsideBed,
     #[error("Filament {filament} is not meant for this type of bed.")]
     BedType { filament: usize },
     #[error("Adaptive pressure advance is on, but there are no measurements for it.")]
