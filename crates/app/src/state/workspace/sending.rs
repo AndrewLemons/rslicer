@@ -216,14 +216,16 @@ impl Workspace {
 
     pub(super) fn pack_order(&mut self, finished: Finished, order: Order, scripting: engine::Scripting) {
         let Order { printer, is_bundle, mut job, spools, .. } = order;
-        let photographer = self.photographer.clone();
+        let (engine, photographer) = (self.engine.clone(), self.photographer.clone());
         self.jobs.start(JobKey::Write, "Preparing the file", move |ctx| {
             let thumbnails = photographer.and_then(|photographer| finished.thumbnails(&*photographer));
             let Finished { sliced, request, .. } = finished;
             job.plate = is_bundle
                 .then(|| request.project.document.plates.index_of(request.plate).unwrap_or(0) as u32);
-            let packed =
-                parcel::pack(&request, &sliced, &thumbnails.unwrap_or_default(), is_bundle, &scripting, ctx);
+            let thumbnails = thumbnails.unwrap_or_default();
+            let packed = engine.guarded_writing(ctx, |ctx| {
+                parcel::pack(&request, &sliced, &thumbnails, is_bundle, &scripting, ctx)
+            });
             Done::Packed(packed.map(|parcel| {
                 job.file = parcel.file;
                 let sent = sent_objects(&sliced, &job.remote_name, &request.volume);

@@ -1428,4 +1428,21 @@ fn too_little_memory_is_told_and_everything_goes_on() {
     w.open(&model, None);
     settle(&mut w);
     assert_eq!(w.document().objects.len(), 2, "{:?}", w.notes);
+
+    // The same for what changes models, but not for keeping them.
+    w.engine = Arc::new(Engine::with_budget(Budget::new(1)));
+    let project = w.project().clone();
+    for command in [Command::Arrange, Command::FillPlate, Command::Orient, Command::Repair] {
+        w.notes.clear();
+        w.run(command);
+        settle(&mut w);
+        let [note] = &w.notes[..] else { panic!("{command:?}: {:?}", w.notes) };
+        assert!(note.text.contains("GB of memory"), "{command:?}: {}", note.text);
+        assert!(Arc::ptr_eq(w.project(), &project), "{command:?}");
+    }
+    let saved = folder.path().join("saved.3mf");
+    w.notes.clear();
+    w.save(&saved);
+    settle(&mut w);
+    assert!(saved.exists() && w.notes.iter().all(|note| note.kind != NoteKind::Error), "{:?}", w.notes);
 }

@@ -23,6 +23,7 @@ pub fn arrange(job: &SliceRequest, ctx: &JobCtx) -> Result<Vec<(InstanceId, DAff
     let options = options(job);
     let result = with_monitor(ctx, |monitor| arrange::arrange(&[plate], None, 1, &items, &options, monitor));
     let result = result.map_err(|_| Cancelled)?;
+    ctx.check()?;
     let places = copies.iter().zip(&result.placements).filter_map(|((_, copy), place)| {
         let pose = place.as_ref().ok()?.pose;
         Some((copy.id, placed(&pose, &copy.transform)))
@@ -55,6 +56,8 @@ pub fn fill(
     let poses =
         with_monitor(ctx, |monitor| arrange::fill_plate(&plate, &items[index], &options, most, monitor));
     let poses = poses.map_err(|_| Cancelled)?;
+    // It may end with what it has.
+    ctx.check()?;
     Ok(poses.iter().map(|pose| placed(pose, &like)).collect())
 }
 

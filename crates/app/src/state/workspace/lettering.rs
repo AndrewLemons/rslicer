@@ -420,14 +420,14 @@ impl Workspace {
         }
         let (recipe, wanted) = (lettering.recipe.clone(), lettering.wanted);
         let (font, surface) = (lettering.font.clone(), lettering.surface.clone());
+        let engine = self.engine.clone();
         self.jobs.start(JobKey::Letter, "Making the shape", move |ctx| {
-            let shape = with_monitor(ctx, |m| make(&recipe, font.as_ref(), surface.as_deref(), m));
-            let shape = shape.map_err(|e| {
-                if e.is_cancelled() {
-                    crate::jobs::Cancelled.into()
-                } else {
-                    EngineError::Other(sentence(e.to_string()))
-                }
+            let shape = engine.guarded(ctx, |ctx| {
+                let shape = with_monitor(ctx, |m| make(&recipe, font.as_ref(), surface.as_deref(), m));
+                shape.map_err(|e| match e.is_cancelled() {
+                    true => crate::jobs::Cancelled.into(),
+                    false => EngineError::Other(sentence(e.to_string())),
+                })
             });
             Done::Lettered(Lettered::Made { wanted, shape })
         });

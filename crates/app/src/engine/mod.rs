@@ -19,7 +19,7 @@ use std::sync::{Arc, Mutex};
 
 use rslicer_config::enums::PrintSequence;
 use rslicer_config::{DynamicConfig, Layers, Lookup, OptionId, keys};
-use rslicer_engine::memory::{Budget, OutOfMemory, Watch};
+use rslicer_engine::memory::{self, Budget, OutOfMemory, Watch};
 use rslicer_engine::{Keep, Session};
 use rslicer_formats::StepOptions;
 use rslicer_mesh::{Mesh, Monitor, shapes};
@@ -55,6 +55,9 @@ fn name(path: &Path) -> String {
     path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned()
 }
 
+/// Bytes that writing a file may take. Files are written piece by piece.
+const FOR_WRITING: u64 = 2_000_000_000;
+
 /// Extension of project files, without the dot.
 pub const PROJECT: &str = "3mf";
 
@@ -86,8 +89,32 @@ impl Engine {
         ctx: &JobCtx,
         work: impl FnOnce(&JobCtx) -> Result<R, EngineError>,
     ) -> Result<R, EngineError> {
+        self.within(self.budget(), ctx, work)
+    }
+
+    /// The same for writing what the user has. What is there already, or grows beside it, is no reason to refuse that: it only
+    /// has to stop if it takes much itself.
+    pub fn guarded_writing<R>(
+        &self,
+        ctx: &JobCtx,
+        work: impl FnOnce(&JobCtx) -> Result<R, EngineError>,
+    ) -> Result<R, EngineError> {
+        let there = self.budget().bytes().max(memory::used().unwrap_or(0));
+        self.within(Budget::new(there.saturating_add(FOR_WRITING)), ctx, work)
+    }
+
+    fn budget(&self) -> Budget {
+        self.budget.unwrap_or_else(Budget::of_machine)
+    }
+
+    fn within<R>(
+        &self,
+        budget: Budget,
+        ctx: &JobCtx,
+        work: impl FnOnce(&JobCtx) -> Result<R, EngineError>,
+    ) -> Result<R, EngineError> {
         let (part, stop) = ctx.stoppable();
-        let watch = Watch::new(self.budget.unwrap_or_else(Budget::of_machine), stop);
+        let watch = Watch::new(budget, stop);
         work(&part).map_err(|error| match watch.exceeded() {
             Some(reason) if ctx.check().is_ok() => EngineError::Memory(reason),
             _ => error,
@@ -106,7 +133,7 @@ impl Engine {
     }
 
     pub fn save(&self, project: &Project, path: &Path, ctx: &JobCtx) -> Result<(), EngineError> {
-        open::save(project, path, ctx)
+        self.guarded_writing(ctx, |ctx| open::save(project, path, ctx))
     }
 
     /// What stands in the way of a good print. Takes milliseconds, so that it can follow every change.

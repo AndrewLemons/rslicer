@@ -58,7 +58,9 @@ An approved script can do everything that the user can. We approve commands, not
   it cancels the job. What was made is freed, and the error says what helps. The budget is three fifths of the computer's
   memory, or 90% of what is free or ours already if that is less, but at least 6 GB, or half of the memory if that is less. The
   command line has `--max-memory`, and there it holds for everything; work that does not stop within three seconds ends the program.
-- In the app, work that reads files or builds a preview goes through `Engine::guarded`, which watches the memory in the same way.
+- In the app, work that reads files, changes or places models, or builds a preview goes through `Engine::guarded`, which watches the
+  memory in the same way. Saving has a budget on top of what is in use already (`guarded_writing`), so that a large project can
+  always be saved.
 - What a print needs at least is estimated from the outlines of its layers (`least_memory`), first from every 16th layer.
   Hopeless jobs end there. Real prints need 1.7 times the estimate or more.
 - A watch cannot stop a single huge allocation, and a refused one ends the program. So sizes that files state are compared with
@@ -178,6 +180,8 @@ An approved script can do everything that the user can. We approve commands, not
   printer may leave out commands (conditions, objects, small letters), both ways are considered.
   `gcode::scan` follows the lowest height that the nozzle may have. A new command that sets or uses the height belongs into it and
   into its generated test (`inspect/heights.rs`), which compares it with simple printers that leave out what they may.
+  An object may be cancelled before any of its lines, so what one line does counts even if a later one undoes it. One case is let
+  through, as honest files have it: `G91` and then `G90` within an object of a file that is absolute otherwise.
 - What cannot be read plainly (`gcode::plain`) counts as harm, unless the same line is in the printer's own G-code.
 
 This is not judged, so a harmless result is no promise:

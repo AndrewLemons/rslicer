@@ -399,10 +399,11 @@ impl Workspace {
     }
 
     pub(super) fn write_gcode(&mut self, finished: Finished, path: PathBuf, scripting: engine::Scripting) {
-        let photographer = self.photographer.clone();
+        let (engine, photographer) = (self.engine.clone(), self.photographer.clone());
         self.jobs.start(JobKey::Write, format!("Exporting {}", file_name(&path)), move |ctx| {
             let pictures = photographer.and_then(|p| finished.thumbnails(&*p)).unwrap_or_default();
-            let result = finished.sliced.gcode.save(&pictures, &path, &scripting, ctx);
+            let gcode = &finished.sliced.gcode;
+            let result = engine.guarded_writing(ctx, |ctx| gcode.save(&pictures, &path, &scripting, ctx));
             Done::Exported(finished, result)
         });
     }

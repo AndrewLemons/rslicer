@@ -1043,9 +1043,9 @@ impl Workspace {
         if self.document().plate(plate).is_some_and(|p| p.locked) {
             return self.fail("This plate is locked.");
         }
-        let job = self.job(plate);
+        let (engine, job) = (self.engine.clone(), self.job(plate));
         self.jobs.start(JobKey::Arrange, "Arranging", move |ctx| {
-            let places = engine::place::arrange(&job, ctx);
+            let places = engine.guarded(ctx, |ctx| engine::place::arrange(&job, ctx));
             Done::Arranged(job, places)
         });
     }
@@ -1056,9 +1056,9 @@ impl Workspace {
         if self.document().plate(plate).is_some_and(|p| p.locked) {
             return self.fail("This plate is locked.");
         }
-        let job = self.job(plate);
+        let (engine, job) = (self.engine.clone(), self.job(plate));
         self.jobs.start(JobKey::Arrange, "Filling the plate", move |ctx| {
-            let places = engine::place::fill(&job, like, files::MANY_COPIES, ctx);
+            let places = engine.guarded(ctx, |ctx| engine::place::fill(&job, like, files::MANY_COPIES, ctx));
             Done::Filled(job, like, places)
         });
     }
@@ -1082,15 +1082,17 @@ impl Workspace {
         if ids.is_empty() {
             ids = self.document().on_plate(self.plate).map(|(_, copy)| copy.id).collect();
         }
-        let job = self.job(self.plate);
+        let (engine, job) = (self.engine.clone(), self.job(self.plate));
         self.jobs.start(JobKey::Orient, "Orienting", move |ctx| {
             let copies = ids.iter().filter_map(|id| job.project.document.instance(*id));
             let cooling = engine::place::cooling(&job.config);
-            let turn = |(object, copy): (&Arc<Object>, &Arc<Instance>)| {
-                let angle = job.number(Some(object), "support_threshold_angle");
-                Ok((copy.id, engine::place::orient(object, copy, angle, cooling, ctx)?))
-            };
-            let turns = copies.map(turn).collect();
+            let turns = engine.guarded(ctx, |ctx| {
+                let turn = |(object, copy): (&Arc<Object>, &Arc<Instance>)| {
+                    let angle = job.number(Some(object), "support_threshold_angle");
+                    Ok((copy.id, engine::place::orient(object, copy, angle, cooling, ctx)?))
+                };
+                copies.map(turn).collect()
+            });
             Done::Oriented(job, turns)
         });
     }

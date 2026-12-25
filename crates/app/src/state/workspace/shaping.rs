@@ -85,12 +85,17 @@ impl Workspace {
         if from.is_empty() {
             return;
         }
+        let engine = self.engine.clone();
         self.jobs.start(JobKey::Shape, doing, move |ctx| {
-            let made = with_monitor(ctx, |monitor| work(&from, monitor)).map_err(EngineError::from);
-            for part in made.iter().flat_map(|m| m.objects.iter().flatten()).flat_map(|o| &o.parts) {
-                part.mesh.hull();
-                crate::state::picking::warm(&part.mesh);
-            }
+            let made = engine.guarded(ctx, |ctx| {
+                let made = with_monitor(ctx, |monitor| work(&from, monitor))?;
+                for part in made.objects.iter().flatten().flat_map(|o| &o.parts) {
+                    ctx.check()?;
+                    part.mesh.hull();
+                    crate::state::picking::warm(&part.mesh);
+                }
+                Ok(made)
+            });
             Done::Shaped(Shaped { label, tag, from, made })
         });
     }
