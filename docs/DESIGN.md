@@ -138,8 +138,13 @@ is drawn in the colour of the grid. A person can see which plate the settings ar
 - Access codes, keys and passwords live in the system's keychain, never in preferences, projects or logs. Logins typed into an
   address are moved there. A stored secret is not sent to a new address: it is asked for again, unless the printer proves with
   its known certificate that it is the same one. Where a protocol sends them unencrypted, the form says so.
-- Projects and presets can carry commands to run on finished G-code. Each is shown in full, has to be seen to its end,
-  and runs only after a yes for exactly that text in that project.
+- Projects and presets can carry commands to run on finished G-code. They run only after a yes for exactly that text,
+  and only if all of it fits on the screen at once: with a list to scroll there is always something that nobody looked at.
+  "Run" waits for a second without clicks, never has the focus, and nothing else ever takes its place.
+- What a plate, object, part or height range has for itself is listed above the settings and before sending. Values that can
+  damage a printer come first.
+- A project from a file that goes far beyond its presets where that can damage a printer (heat, Z offset, limits, bed shape,
+  G-code) says so once, before anything else can be done. Usual changes do not count, nor does what the user kept or saved.
 - Presets of an existing OrcaSlicer are imported only when asked, and its files are not changed.
 - Development builds refuse the user's own data folder. Start them with `--datadir DIR`.
 

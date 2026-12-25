@@ -10,8 +10,10 @@ mod knife;
 mod lettering;
 mod matching;
 mod objects;
+mod own_settings;
 mod painting;
 mod presets;
+mod risks;
 mod scripts;
 mod sending;
 mod session;
@@ -58,8 +60,10 @@ pub use knife::{Joint, Keep, Knife};
 pub use lettering::{Lettering, Motif, Recipe, Sketch};
 pub use matching::{MOST_COLORS, Matching};
 pub use objects::{Grab, HELPERS, angles, kind_label};
+pub use own_settings::{OwnSetting, OwnSettings, Owner, short};
 pub use painting::{Area, Brush, Easel, Medium, Sight, Tip, Touch, brush_band};
 pub use presets::{Offer, Offers, PresetError, plate_label};
+pub use risks::{RiskQuestion, is_risky};
 pub use scripts::{ScriptAnswer, ScriptQuestion};
 pub use sending::{Finished, Order, Parcel, find_model, is_known, model_name, usual_nozzle};
 pub use session::Found;
@@ -328,6 +332,12 @@ pub struct Workspace {
     pub parcels: Vec<Parcel>,
     /// Commands that wait for the user's approval.
     pub script_question: Option<ScriptQuestion>,
+    /// How many there were.
+    questions: u64,
+    /// What the project that was just opened does to the printer.
+    pub risk_question: Option<RiskQuestion>,
+    /// What plates and objects have set for themselves, of a state of the project.
+    own_settings: Option<((u64, u64, PlateId), Arc<OwnSettings>)>,
 }
 
 impl Workspace {
@@ -386,6 +396,9 @@ impl Workspace {
             draft: None,
             parcels: Vec::new(),
             script_question: None,
+            questions: 0,
+            risk_question: None,
+            own_settings: None,
         };
         workspace.refresh();
         Ok(workspace)

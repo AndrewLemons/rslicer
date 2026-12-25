@@ -19,7 +19,7 @@ use crate::printers::spools::{
     Fit, Need, Spool, assign, choice as spool_choice, fit, is_other_color, spools,
 };
 use crate::state::command::Command;
-use crate::state::workspace::{Order, Sheet, find_model, model_name, plate_label};
+use crate::state::workspace::{Order, Request, Sheet, find_model, model_name, plate_label};
 
 pub struct PrintSheet {
     /// The spool for each filament, as far as the user chose one. For this printer and these filaments only.
@@ -105,6 +105,9 @@ impl Shell {
             // The printer does not notice when another one is on it.
             label_color(ui, &format!("On the {}", plate_label(plate)), Type::Body, c.ink_2);
         }
+        if !is_viewing {
+            self.exceptions(ui);
+        }
         ui.add_space(8.0);
         if self.workspace.prefs.connections.is_empty() {
             label(ui, "Send to a printer", Type::Strong);
@@ -127,6 +130,33 @@ impl Shell {
                 self.workspace.run(Command::ExportGcode);
             }
         }
+    }
+
+    /// What is printed otherwise than the settings of the print say: the last chance to see it.
+    fn exceptions(&mut self, ui: &mut Ui) {
+        const FEW: usize = 5;
+        const MOST: usize = 12;
+        let own = self.workspace.own_settings();
+        let mut lines = own.lines();
+        if lines.is_empty() {
+            return;
+        }
+        let c = colors(ui);
+        let risky = own.risky();
+        let shown = lines.len().min(risky.clamp(FEW, MOST));
+        let rest = lines.len() - shown;
+        lines.truncate(shown);
+        let text = format!("Not as in the settings of the print:\n{}", lines.join("\n"));
+        let (icon, ink, fill) = match risky {
+            0 => (Icon::Info, c.ink_2, c.sunken),
+            _ => (Icon::TriangleAlert, c.changed, c.changed_soft),
+        };
+        ui.add_space(4.0);
+        notice(ui, icon, ink, fill, &text, |ui| {
+            if rest > 0 && ui.add(Button::new(&format!("Show {rest} more")).compact()).clicked() {
+                self.workspace.requests.push(Request::Explain(own.details()));
+            }
+        });
     }
 
     fn send(&mut self, ui: &mut Ui, is_viewing: bool) {

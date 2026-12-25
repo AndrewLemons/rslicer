@@ -56,15 +56,15 @@ fn sent(name: &str) -> Sent {
     Sent { name: name.into(), objects: vec![object(1, "Cube"), object(2, "Ball")], ..Sent::default() }
 }
 
-fn has(harness: &Harness<'static, App>, label: &str) -> bool {
+pub fn has(harness: &Harness<'static, App>, label: &str) -> bool {
     harness.query_all_by_label(label).next().is_some()
 }
 
-fn says(harness: &Harness<'static, App>, text: &str) -> bool {
+pub fn says(harness: &Harness<'static, App>, text: &str) -> bool {
     harness.query_all_by(|node| node.value().is_some_and(|value| value.contains(text))).next().is_some()
 }
 
-fn click(harness: &mut Harness<'static, App>, label: &str) {
+pub fn click(harness: &mut Harness<'static, App>, label: &str) {
     harness.get_by_role_and_label(Role::Button, label).click();
     harness.run_steps(4);
 }
@@ -199,42 +199,6 @@ fn questions_wait_for_each_other_and_hold_back_the_menu() {
 }
 
 /// Sixteen commands, one of which starts with something harmless and goes on far to the right.
-#[test]
-fn commands_run_only_after_all_of_them_were_on_the_screen() {
-    let folder = tempfile::tempdir().unwrap();
-    let path = folder.path().join("out.gcode");
-    let mut harness = window(1200.0, 780.0);
-    workspace(&mut harness).run(Command::AddCube);
-    let mut commands: Vec<String> = (1..16).map(|n| format!("/usr/bin/true {n}")).collect();
-    commands[0] = format!("/usr/bin/true{} the-end-of-the-line", " and-on".repeat(60));
-    commands.push("/usr/bin/true last".into());
-    let value = commands.join(";");
-    let w = workspace(&mut harness);
-    w.set_setting(&Target::Print, "post_process", Some(&value), None);
-    w.run(Command::Slice);
-    settle(&mut harness);
-    let w = workspace(&mut harness);
-    let finished = w.finished().unwrap();
-    w.export_gcode(finished, &path);
-    harness.run_steps(8);
-    assert!(has(&harness, "Don’t run"));
-    assert!(!has(&harness, "Run and remember"), "most of it was not on the screen yet");
-    let right = harness.get_by_label("Don’t run").rect().right();
-    let long = harness.get_by(|node| node.value().is_some_and(|text| text.contains("the-end-of-the-line")));
-    assert!(long.rect().right() <= right + 1.0 && long.rect().height() > 40.0, "lines are wrapped");
-    let mut pages = 0;
-    while has(&harness, "Show the rest") {
-        click(&mut harness, "Show the rest");
-        pages += 1;
-        assert!(pages < 20);
-    }
-    assert!(pages > 1, "{pages}");
-    assert!(!path.exists());
-    click(&mut harness, "Run and remember");
-    settle(&mut harness);
-    assert!(path.exists());
-}
-
 // ---- Leaving ----
 
 #[test]

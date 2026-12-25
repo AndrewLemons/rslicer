@@ -103,7 +103,7 @@ fn marks(w: &Workspace) -> Vec<Mark> {
         let whole = |id| vec![(Drawing::Asset(id), [0.0, 0.0, size.x, size.y])];
         return model.bed_texture().map(whole).unwrap_or_default();
     }
-    let plate = w.presets().project.get_or_default(keys::CURR_BED_TYPE);
+    let plate = w.build_plate();
     let nozzles = printer.get_or_default(keys::NOZZLE_DIAMETER).len();
     bambu_marks(plate, size, nozzles > 1, |key| model.field(key))
 }

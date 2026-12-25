@@ -25,6 +25,7 @@ rslicer-print.workspace = true
 rslicer-emboss.workspace = true
 rslicer-render.workspace = true
 rslicer-ui.workspace = true
+sha2 = "0.10"
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
 directories.workspace = true
 eframe.workspace = true

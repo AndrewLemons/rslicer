@@ -98,6 +98,8 @@ pub struct Prefs {
     pub text_styles: Vec<rslicer_emboss::Preset>,
     /// Fingerprints of commands in settings that the user has allowed to run.
     pub approved_scripts: BTreeSet<String>,
+    /// Fingerprints of what projects do to the printer that the user has agreed to.
+    pub known_risks: BTreeSet<String>,
     /// Command id to keys, where they differ from the defaults.
     pub shortcuts: BTreeMap<String, String>,
     /// Fields of other versions, which get them back.
@@ -246,6 +248,7 @@ impl Default for Prefs {
             text: None,
             text_styles: Vec::new(),
             approved_scripts: BTreeSet::new(),
+            known_risks: BTreeSet::new(),
             shortcuts: BTreeMap::new(),
             others: BTreeMap::new(),
         }

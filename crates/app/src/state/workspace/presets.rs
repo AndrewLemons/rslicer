@@ -2,6 +2,7 @@
 
 use std::collections::BTreeSet;
 
+use rslicer_config::MAX_FILAMENTS;
 use rslicer_config::enums::BedType;
 use rslicer_config::{ConfigEnum, Lookup, OptionId, keys};
 use rslicer_presets::{
@@ -294,7 +295,7 @@ impl Workspace {
     // Orca: Plater.cpp::Sidebar::reset_bed_type_combox_choices
     pub fn build_plates(&self) -> (Vec<BedType>, BedType) {
         let printer = &self.presets().printer;
-        let current = self.presets().project.get_or_default(keys::CURR_BED_TYPE);
+        let current = self.build_plate();
         let library = self.catalog.library();
         let system = printer.preset.system(library);
         let is_bambu = printer.get_or_default(keys::PRINTER_MODEL).starts_with("Bambu Lab");
@@ -309,10 +310,29 @@ impl Workspace {
         ((0..).map_while(BedType::from_index).filter(fits).collect(), current)
     }
 
-    pub fn choose_build_plate(&mut self, plate: BedType) {
-        let mut presets = self.presets().clone();
-        presets.project.set(keys::CURR_BED_TYPE, plate);
-        self.set_presets("Change build plate", presets);
+    /// The build plate that the open plate is printed on: its own, or that of the project.
+    pub fn build_plate(&self) -> BedType {
+        let own = self.document().plate(self.plate).and_then(|plate| plate.settings.get(keys::CURR_BED_TYPE));
+        let own = own.filter(|bed| *bed != BedType::Default);
+        own.unwrap_or_else(|| self.presets().project.get_or_default(keys::CURR_BED_TYPE))
+    }
+
+    pub fn choose_build_plate(&mut self, bed: BedType) {
+        let plate = self.plate;
+        self.edit_project("Change build plate", None, |project| {
+            project.presets.project.set(keys::CURR_BED_TYPE, bed);
+            if project
+                .document
+                .plate(plate)
+                .is_some_and(|plate| plate.settings.contains(keys::CURR_BED_TYPE.id))
+                && let Some(plate) = project.document.plates.get_mut(plate)
+            {
+                // Or it would win.
+                plate.settings.remove(keys::CURR_BED_TYPE);
+            }
+            project.sync();
+        });
+        self.remember();
     }
 
     pub fn choose_quality(&mut self, name: &str) {
@@ -488,6 +508,9 @@ impl Workspace {
 
     pub fn add_filament(&mut self) {
         let Some(last) = self.presets().filaments.last().map(|f| f.preset.clone()) else { return };
+        if self.presets().filaments.len() >= MAX_FILAMENTS {
+            return self.fail(format!("A project can have up to {MAX_FILAMENTS} filaments."));
+        }
         self.edit_project("Add filament", None, |project| project.add_filament(last.into()));
         self.remember();
     }
@@ -503,6 +526,7 @@ impl Workspace {
 
     /// Uses these filaments instead of the ones in the project: names of presets, and colours.
     pub(super) fn set_filaments(&mut self, filaments: &[(String, Option<[u8; 3]>)]) {
+        let filaments = &filaments[..filaments.len().min(MAX_FILAMENTS)];
         let mut presets = Vec::with_capacity(filaments.len());
         for (name, _) in filaments {
             match self.load_preset(Kind::Filament, name) {

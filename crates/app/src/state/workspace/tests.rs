@@ -1195,3 +1195,96 @@ fn the_badge_of_the_reference_opens_arranged_and_can_be_sliced() {
         w.notes
     );
 }
+
+/// Whatever lies in the folder for unsaved work: starting must neither wait nor change anything elsewhere.
+#[test]
+#[cfg(unix)]
+fn strange_things_among_unsaved_work_do_no_harm() {
+    use std::os::unix::fs::{PermissionsExt, symlink};
+
+    let data = tempfile::tempdir().unwrap();
+    let root = data.path().join("unsaved");
+    let folder = |name: &str| {
+        let folder = root.join(name);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("project.3mf"), "x").unwrap();
+        folder
+    };
+    for i in 0..60 {
+        folder(&format!("old {i}"));
+    }
+    let other = data.path().join("other");
+    std::fs::write(&other, "mine").unwrap();
+    std::fs::set_permissions(&other, PermissionsExt::from_mode(0o644)).unwrap();
+    symlink(&other, folder("link").join("lock")).unwrap();
+    for name in ["about.json", "lock"] {
+        let made = std::process::Command::new("mkfifo").arg(folder(name).join(name)).status().unwrap();
+        assert!(made.success());
+    }
+    let (sender, done) = std::sync::mpsc::channel();
+    let path = data.path().to_owned();
+    std::thread::spawn(move || {
+        let mut w = workspace();
+        w.keep_copies(&path);
+        _ = sender.send(w.session.found.len());
+    });
+    let found = done.recv_timeout(Duration::from_secs(20)).expect("it does not hang");
+    assert_eq!(found, 20, "each keeps a file open");
+    assert_eq!(other.metadata().unwrap().permissions().mode() & 0o777, 0o644);
+}
+
+#[test]
+fn a_plate_can_have_a_build_plate_of_its_own() {
+    use rslicer_config::enums::BedType;
+
+    let mut w = workspace();
+    let plate = w.plate();
+    w.edit("Change", None, |d| {
+        d.plates.get_mut(plate).unwrap().settings.set(keys::CURR_BED_TYPE, BedType::Engineering);
+    });
+    assert_eq!(w.build_plate(), BedType::Engineering);
+    w.choose_build_plate(BedType::HighTemp);
+    assert_eq!(w.build_plate(), BedType::HighTemp, "what is chosen counts");
+    let used = w.document().with_settings(w.document().plate(plate).map(|plate| &**plate), None, None, |s| {
+        s.get(keys::CURR_BED_TYPE)
+    });
+    assert_eq!(used, Some(BedType::HighTemp));
+}
+
+/// Prints what is asked about each project in the folder `RSLICER_PROJECTS`, or in the cases for comparing with the
+/// reference. Those are ordinary, so nothing should be.
+#[test]
+#[ignore = "needs .reference"]
+fn ordinary_projects_raise_no_questions() {
+    let own = std::env::var("RSLICER_PROJECTS").ok();
+    let cases = concat!(env!("CARGO_MANIFEST_DIR"), "/../../.reference/cases");
+    let folder = own.clone().unwrap_or_else(|| cases.into());
+    let mut asked = 0;
+    let mut files: Vec<_> = std::fs::read_dir(folder).unwrap().map(|entry| entry.unwrap().path()).collect();
+    files.sort();
+    for mut path in files {
+        if path.is_dir() {
+            path.push("project.3mf");
+        }
+        if !path.extension().is_some_and(|ending| ending == "3mf") || !path.is_file() {
+            continue;
+        }
+        let mut w = workspace();
+        w.open(&path, None);
+        settle(&mut w);
+        let Some(question) = &w.risk_question else { continue };
+        asked += 1;
+        println!("{}", path.display());
+        question.risks.iter().take(8).for_each(|risk| println!("    {}", risk.text));
+    }
+    assert!(own.is_some() || asked == 0, "{asked} projects");
+}
+
+#[test]
+fn a_project_has_no_more_filaments_than_can_be_opened_again() {
+    let mut w = workspace();
+    for _ in 0..70 {
+        w.add_filament();
+    }
+    assert_eq!(w.presets().filaments.len(), rslicer_config::MAX_FILAMENTS);
+}

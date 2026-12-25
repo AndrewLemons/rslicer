@@ -212,6 +212,7 @@ impl Shell {
             || self.explaining.is_some()
             || self.viewport.asking.is_some()
             || self.workspace.script_question.is_some()
+            || self.workspace.risk_question.is_some()
             || !self.workspace.session.found.is_empty()
     }
 

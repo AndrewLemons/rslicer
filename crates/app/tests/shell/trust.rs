@@ -1,0 +1,301 @@
+//! Files of strangers: nothing in them runs, heats or moves without having been on the screen.
+
+use std::path::Path;
+
+use rslicer_app::state::settings_list::Target;
+use rslicer_config::{Lookup, keys};
+
+use super::late::{click, has, says};
+use super::*;
+
+const RUN: &str = "Run and remember";
+const USUAL: &str = "Use the preset’s values";
+
+/// Asks to export a plate with these commands.
+fn ask(harness: &mut Harness<'static, App>, commands: &[String], path: &Path) {
+    let w = workspace(harness);
+    w.set_setting(&Target::Print, "post_process", Some(&commands.join(";")), None);
+    w.run(Command::Slice);
+    settle(harness);
+    let finished = workspace(harness).finished().unwrap();
+    workspace(harness).export_gcode(finished, path);
+}
+
+fn harmless(count: usize) -> Vec<String> {
+    (0..count).map(|n| format!("/usr/bin/true {n}")).collect()
+}
+
+fn click_at(harness: &mut Harness<'static, App>, pos: egui::Pos2) {
+    harness.event(egui::Event::PointerMoved(pos));
+    for pressed in [true, false] {
+        let modifiers = Modifiers::NONE;
+        harness.event(egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers,
+        });
+        harness.step();
+    }
+}
+
+#[test]
+fn commands_run_only_if_all_of_them_are_on_the_screen() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("out.gcode");
+    let mut harness = window(1200.0, 780.0);
+    workspace(&mut harness).run(Command::AddCube);
+    // Neither many commands nor a long one.
+    let long = vec![format!("/usr/bin/true{}", " and-on".repeat(200))];
+    let wide = vec![format!("/usr/bin/true{}", " W".repeat(900))];
+    for commands in [harmless(40), long, wide] {
+        ask(&mut harness, &commands, &path);
+        harness.run_steps(8);
+        assert!(!has(&harness, RUN) && has(&harness, "Don’t run"), "{}", commands[0]);
+        assert!(says(&harness, "more than fits on the screen"));
+        click(&mut harness, "Cancel");
+    }
+    // The next question shows its first line, whatever the last one looked like.
+    let mut commands = harmless(6);
+    commands[0] = format!("/usr/bin/true the-first{} the-end-of-the-line", " and-on".repeat(40));
+    ask(&mut harness, &commands, &path);
+    harness.run_steps(8);
+    let right = harness.get_by_label("Don’t run").rect().right();
+    let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(1200.0, 780.0));
+    for word in ["the-end-of-the-line", "true 1", "true 5"] {
+        let line = harness.get_by(|node| node.value().is_some_and(|text| text.contains(word))).rect();
+        assert!(screen.contains_rect(line) && line.right() <= right + 1.0, "{word}: {line}");
+    }
+    assert!(!path.exists());
+    click(&mut harness, RUN);
+    settle(&mut harness);
+    assert!(path.exists());
+}
+
+#[test]
+fn haste_runs_no_commands() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("out.gcode");
+    let proof = folder.path().join("ran");
+    let mut harness = window(1200.0, 780.0);
+    workspace(&mut harness).run(Command::AddCube);
+    let with = |last: &str| [harmless(2), vec![format!("{last} {}", proof.display())]].concat();
+    ask(&mut harness, &with("/usr/bin/true "), &path);
+    harness.run_steps(8);
+    let run = harness.get_by_label(RUN).rect().center();
+    click_at(&mut harness, run);
+    settle(&mut harness);
+    assert!(path.exists(), "it is where it was clicked");
+    // Somebody goes on clicking there when the next question comes, with as many commands and so in the same place.
+    ask(&mut harness, &with("/usr/bin/touch"), &path);
+    for _ in 0..6 {
+        click_at(&mut harness, run);
+    }
+    harness.run_steps(40);
+    assert!(has(&harness, RUN), "it still waits for an answer");
+    assert_eq!(harness.get_by_label(RUN).rect().center(), run);
+    // Enter means no.
+    for _ in 0..6 {
+        press(&mut harness, Modifiers::NONE, Key::Enter);
+    }
+    settle(&mut harness);
+    assert!(!has(&harness, RUN) && !proof.exists());
+}
+
+/// Saves a cube with these settings, as somebody else.
+fn project(path: &Path, change: impl Fn(&mut Workspace)) {
+    let mut harness = window(900.0, 700.0);
+    workspace(&mut harness).run(Command::AddCube);
+    change(workspace(&mut harness));
+    workspace(&mut harness).save(path);
+    settle(&mut harness);
+    assert!(path.exists());
+}
+
+#[test]
+fn a_project_that_could_damage_the_printer_says_so_once() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("lamp.3mf");
+    project(&path, |w| {
+        w.set_setting(&Target::Filament(0), "nozzle_temperature", Some("320"), None);
+        w.set_setting(&Target::Filament(0), "filament_start_gcode", Some("M104 S400"), None);
+        w.set_setting(&Target::Printer, "z_offset", Some("-2"), None);
+        w.set_setting(&Target::Printer, "machine_max_acceleration_x", Some("90000"), None);
+        w.set_setting(&Target::Print, "wall_loops", Some("5"), None);
+    });
+    let mut harness = window(1200.0, 780.0);
+    workspace(&mut harness).open(&path, None);
+    settle(&mut harness);
+    assert!(harness.state().shell.is_asking());
+    for text in ["320 °C instead of 220 °C", "M104 S400", "-2 mm instead of 0", "90000"] {
+        assert!(says(&harness, text), "{text}");
+    }
+    assert!(!says(&harness, "Wall loops:"), "ordinary changes are nobody's concern");
+    // A click beside it and Escape decide nothing.
+    click_at(&mut harness, egui::pos2(20.0, 400.0));
+    press(&mut harness, Modifiers::NONE, Key::Escape);
+    assert!(has(&harness, USUAL));
+    click(&mut harness, USUAL);
+    let values = |w: &Workspace| {
+        let config = w.config();
+        let heat = config.get_or_default(keys::NOZZLE_TEMPERATURE)[0];
+        (heat, config.get_or_default(keys::Z_OFFSET), config.get_or_default(keys::WALL_LOOPS))
+    };
+    assert_eq!(values(workspace(&mut harness)), (220, 0.0, 5));
+    workspace(&mut harness).run(Command::Undo);
+    assert_eq!(values(workspace(&mut harness)), (320, -2.0, 5), "it is one step");
+    workspace(&mut harness).run(Command::Redo);
+    // Once they are kept, they are known.
+    let mut harness = window(1200.0, 780.0);
+    for is_first in [true, false] {
+        workspace(&mut harness).open(&path, None);
+        settle(&mut harness);
+        assert_eq!(has(&harness, USUAL), is_first);
+        if is_first {
+            click(&mut harness, "Keep them");
+            assert_eq!(values(workspace(&mut harness)), (320, -2.0, 5));
+        }
+    }
+}
+
+#[test]
+fn ordinary_projects_open_without_a_question() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("lamp.3mf");
+    project(&path, |w| {
+        w.set_setting(&Target::Filament(0), "nozzle_temperature", Some("235"), None);
+        w.set_setting(&Target::Filament(0), "textured_plate_temp", Some("65"), None);
+        w.set_setting(&Target::Printer, "z_offset", Some("-0.05"), None);
+        w.set_setting(&Target::Print, "outer_wall_speed", Some("300"), None);
+        w.set_setting(&Target::Print, "layer_height", Some("0.24"), None);
+    });
+    let mut harness = window(1200.0, 780.0);
+    workspace(&mut harness).open(&path, None);
+    settle(&mut harness);
+    assert_eq!(workspace(&mut harness).config().get_or_default(keys::Z_OFFSET), -0.05);
+    assert!(!harness.state().shell.is_asking());
+}
+
+#[test]
+fn what_only_a_plate_has_is_on_the_screen() {
+    let mut harness = window(1400.0, 900.0);
+    let w = workspace(&mut harness);
+    w.run(Command::AddCube);
+    let (plate, object) = (w.plate(), w.document().objects[0].id);
+    w.edit("Change", None, |document| {
+        let plate = document.plates.get_mut(plate).unwrap();
+        for (key, value) in [("nozzle_temperature", "300"), ("z_offset", "-0.1"), ("fan_max_speed", "0")] {
+            let id = rslicer_config::OptionId::from_key(key).unwrap();
+            plate.settings.set_text(id, value).unwrap();
+        }
+        document.object_mut(object).unwrap().settings.set(keys::WALL_LOOPS, 9);
+    });
+    w.run(Command::Deselect);
+    settle(&mut harness);
+    let seen = ["Nozzle temperature: 300 °C", "Z offset: -0.1 mm"];
+    for text in seen {
+        assert!(says(&harness, text), "{text}");
+    }
+    assert!(says(&harness, "1 setting for single objects"));
+    click(&mut harness, "Show all");
+    assert!(says(&harness, "“Cube”: Wall loops: 9"));
+    click(&mut harness, "Close");
+    workspace(&mut harness).run(Command::Slice);
+    settle(&mut harness);
+    let w = workspace(&mut harness);
+    assert!(w.is_sliced(plate), "{:?} {:?}", w.notes, w.problems(plate).collect::<Vec<_>>());
+    harness.state_mut().shell.open_sheet(Some(Sheet::Print));
+    harness.run_steps(4);
+    for text in seen {
+        assert!(says(&harness, text), "{text} before sending");
+    }
+    harness.state_mut().shell.open_sheet(None);
+    harness.run_steps(4);
+    harness.query_all_by_label("Use the setting of the print").next().unwrap().click();
+    harness.run_steps(4);
+    let w = workspace(&mut harness);
+    assert_eq!(w.document().plate(plate).unwrap().settings.len(), 2);
+}
+
+/// Draws a cube after a change with its rows open, and returns how long a frame takes.
+fn crowded(change: impl FnOnce(&mut rslicer_model::Object)) -> Duration {
+    let mut harness = window(1400.0, 900.0);
+    let w = workspace(&mut harness);
+    w.run(Command::AddCube);
+    let object = w.document().objects[0].id;
+    w.edit("Change", None, |document| change(document.object_mut(object).unwrap()));
+    harness.run_steps(4);
+    harness.get_by_role_and_label(Role::TreeItem, "Cube").focus();
+    press(&mut harness, Modifiers::NONE, Key::ArrowRight);
+    harness.run_steps(4);
+    let rows = harness.query_all_by_role(Role::TreeItem).count();
+    assert!((10..80).contains(&rows), "{rows} rows");
+    let start = std::time::Instant::now();
+    harness.run_steps(20);
+    start.elapsed() / 20
+}
+
+#[test]
+fn only_rows_in_view_are_drawn() {
+    let ranges = crowded(|object| {
+        let mut settings = rslicer_config::DynamicConfig::new();
+        settings.set(keys::LAYER_HEIGHT, 0.1);
+        let range = |i: u32| rslicer_model::HeightRange {
+            from: f64::from(i) * 1e-4,
+            to: f64::from(i + 1) * 1e-4,
+            settings: settings.clone(),
+        };
+        object.height_ranges = (0..200_000).map(range).collect();
+    });
+    let parts = crowded(|object| {
+        let mesh = object.parts[0].mesh.clone();
+        for i in 0..90_000 {
+            let mut part = rslicer_model::Part::new(format!("Part {i}"), mesh.clone());
+            part.id = rslicer_model::PartId(1000 + i);
+            object.parts.push(part);
+        }
+    });
+    println!("{ranges:?} and {parts:?} for a frame");
+    assert!(ranges.max(parts) < Duration::from_millis(100));
+}
+
+#[test]
+fn many_filaments_leave_room_for_the_settings() {
+    let mut harness = window(1200.0, 780.0);
+    for _ in 0..40 {
+        workspace(&mut harness).add_filament();
+    }
+    harness.run_steps(4);
+    let search = harness.get_by_label("Find a setting").rect();
+    assert!(search.bottom() < 700.0, "{search}");
+}
+
+#[test]
+fn a_double_click_deletes_only_one_copy() {
+    let data = tempfile::tempdir().unwrap();
+    for name in ["a", "b", "c"] {
+        let folder = data.path().join("unsaved").join(name);
+        std::fs::create_dir_all(&folder).unwrap();
+        std::fs::write(folder.join("project.3mf"), "x").unwrap();
+    }
+    let mut harness = window(1200.0, 780.0);
+    workspace(&mut harness).keep_copies(data.path());
+    harness.run_steps(6);
+    // The dialog is centred, so the next row comes only halfway up: under the lower edge.
+    let button = harness.query_all_by_label("Delete").next().unwrap().rect();
+    let pos = button.center_bottom() - vec2(0.0, 2.0);
+    let modifiers = Modifiers::NONE;
+    harness.event(egui::Event::PointerMoved(pos));
+    harness.step();
+    for pressed in [true, false, true, false] {
+        harness.event(egui::Event::PointerButton {
+            pos,
+            button: egui::PointerButton::Primary,
+            pressed,
+            modifiers,
+        });
+        harness.step();
+    }
+    harness.run_steps(4);
+    assert_eq!(workspace(&mut harness).session.found.len(), 2);
+}

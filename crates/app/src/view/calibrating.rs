@@ -7,6 +7,7 @@ use rslicer_ui::{Button, Icon, NumberField, Select, SelectItem, hairline, label,
 
 use super::Shell;
 use crate::engine::{Calibration, about, value_text};
+use crate::state::workspace::short;
 
 /// What was chosen and typed so far.
 #[derive(Default)]
@@ -109,8 +110,12 @@ impl Shell {
             label_color(ui, &about(&trial), Type::Small, c.ink_2);
             let now = self.workspace.tested(&trial).unwrap_or_default().to_owned();
             if now != trial.material {
-                let text =
-                    format!("Made for {}. Filament {} is now {now}.", trial.material, trial.filament + 1);
+                let text = format!(
+                    "Made for {}. Filament {} is now {}.",
+                    short(&trial.material),
+                    trial.filament + 1,
+                    short(&now)
+                );
                 label_color(ui, &text, Type::Small, c.changed);
             }
             if trial.kind != Calibration::Tolerance {
@@ -157,7 +162,7 @@ impl Shell {
             let Some(value) = best.and_then(|best| trial.values.get(best)).copied() else { return };
             let text = format!("Use {}", value_text(trial.kind, value));
             let button = ui.add(Button::primary(&text).compact());
-            if button.on_hover_text(format!("Writes it into {filament}")).clicked() {
+            if button.on_hover_text(format!("Writes it into {}", short(filament))).clicked() {
                 self.workspace.use_result(trial, value);
             }
         });

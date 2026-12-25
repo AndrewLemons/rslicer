@@ -4,7 +4,7 @@
 //! that nobody holds the lock of is left over from a crash. Work the user saved or gave up leaves nothing behind.
 
 use std::fs::File;
-use std::io;
+use std::io::{self, Read as _};
 use std::time::SystemTime;
 
 use serde::{Deserialize, Serialize};
@@ -19,6 +19,10 @@ const INTERVAL: Duration = Duration::from_secs(30);
 const SHARE: u32 = 20;
 /// The system does not wait much longer for an application that it ends.
 const LAST: Duration = Duration::from_secs(4);
+/// More copies than this are not offered at once, because each keeps a file open. The others wait for another start.
+const MOST: usize = 20;
+/// A name and a path are shorter.
+const LONGEST_ABOUT: u64 = 64 * 1024;
 /// Empty folders this old belong to nobody.
 const OLD: Duration = Duration::from_secs(24 * 60 * 60);
 
@@ -87,9 +91,14 @@ impl Slot {
     /// Fails if somebody else holds it.
     fn hold(folder: PathBuf) -> io::Result<Self> {
         let path = folder.join("lock");
+        // Opening a pipe would wait forever, and a link leads to something that is not ours.
+        if path.symlink_metadata().is_ok_and(|there| !there.is_file()) {
+            return Err(io::Error::other("the lock is not a file"));
+        }
         let lock = File::options().create(true).truncate(false).write(true).open(&path)?;
         lock.try_lock()?;
-        own_only(&path);
+        #[cfg(unix)]
+        lock.set_permissions(std::os::unix::fs::PermissionsExt::from_mode(0o600))?;
         Ok(Self { folder, _lock: lock })
     }
 
@@ -118,22 +127,38 @@ impl Slot {
 }
 
 impl Found {
-    fn in_folder(folder: PathBuf) -> Option<Self> {
-        let project = folder.join("project.3mf");
-        let Ok(time) = project.metadata().and_then(|m| m.modified()) else {
+    /// When the copy in a folder was made. Removes folders that nobody has put one into.
+    fn time(folder: &Path) -> Option<SystemTime> {
+        let project = folder.join("project.3mf").symlink_metadata().ok();
+        let Some(time) = project.map(|there| there.is_file().then(|| there.modified().ok())) else {
             let age = folder.metadata().and_then(|m| m.modified()).ok()?.elapsed().ok()?;
             if age > OLD
-                && let Ok(slot) = Slot::hold(folder)
+                && let Ok(slot) = Slot::hold(folder.into())
             {
                 slot.remove();
             }
             return None;
         };
+        time.flatten()
+    }
+
+    fn in_folder(folder: PathBuf, time: SystemTime) -> Option<Self> {
         let slot = Slot::hold(folder).ok()?;
-        let about = std::fs::read_to_string(slot.about()).unwrap_or_default();
+        let mut about = Vec::new();
+        if slot.about().symlink_metadata().is_ok_and(|there| there.is_file()) {
+            let file = File::open(slot.about());
+            _ = file.and_then(|file| file.take(LONGEST_ABOUT).read_to_end(&mut about));
+        }
+        let about = String::from_utf8_lossy(&about);
         let About { name, file, partly_read, .. } = salvage(&about).value;
         let name = if name.is_empty() { "Untitled".into() } else { name };
         Some(Self { slot, name, file, time, partly_read })
+    }
+}
+
+impl Found {
+    pub fn folder(&self) -> &Path {
+        &self.slot.folder
     }
 }
 
@@ -173,11 +198,13 @@ impl Workspace {
     /// Keeps copies of unsaved work below the data directory from now on, and finds those that crashes left there.
     pub fn keep_copies(&mut self, data: &Path) {
         let root = data.join("unsaved");
-        let folders =
-            std::fs::read_dir(&root).into_iter().flatten().filter_map(|entry| Some(entry.ok()?.path()));
-        let mut found: Vec<_> = folders.filter(|f| f.is_dir()).filter_map(Found::in_folder).collect();
-        found.sort_by_key(|f| std::cmp::Reverse(f.time));
-        self.session.found = found;
+        let entries = std::fs::read_dir(&root).into_iter().flatten().flatten();
+        let folders = entries.filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()));
+        let timed = folders.filter_map(|entry| Some((Found::time(&entry.path())?, entry.path())));
+        let mut timed: Vec<_> = timed.collect();
+        timed.sort_by_key(|(time, _)| std::cmp::Reverse(*time));
+        let found = timed.into_iter().filter_map(|(time, folder)| Found::in_folder(folder, time));
+        self.session.found = found.take(MOST).collect();
         self.session.root = Some(root);
     }
 

@@ -18,8 +18,10 @@ pub struct ScriptQuestion {
     pub scripts: Scripts,
     /// Where they come from, in words.
     pub source: String,
-    /// Whether all of the commands were on the screen, down to the last line. They cannot run before that.
-    pub is_seen: bool,
+    /// Tells it from the questions before it.
+    pub number: u64,
+    /// When it came on the screen.
+    pub since: Option<f64>,
     finished: Finished,
     held: Held,
 }
@@ -39,7 +41,9 @@ impl Workspace {
             return self.go_on(finished, held, Scripting::Run(scripts.approve()));
         }
         let source = self.source_of_scripts(&finished);
-        self.script_question = Some(ScriptQuestion { scripts, source, is_seen: false, finished, held });
+        self.questions += 1;
+        let number = self.questions;
+        self.script_question = Some(ScriptQuestion { scripts, source, number, since: None, finished, held });
     }
 
     fn go_on(&mut self, finished: Finished, held: Held, scripting: Scripting) {

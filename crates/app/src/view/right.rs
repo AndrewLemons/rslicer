@@ -13,7 +13,7 @@ use crate::state::catalogue::{Level, Scope, catalogue};
 use crate::state::command::Command;
 use crate::state::project::FILAMENT_COLORS;
 use crate::state::settings_list::{Filter, Line, Target};
-use crate::state::workspace::{Offer, Request, Sheet, Workspace, plate_label};
+use crate::state::workspace::{Offer, Request, Sheet, Workspace, counted, is_risky, plate_label};
 
 pub struct SettingsPanel {
     scope: Scope,
@@ -103,7 +103,61 @@ impl Shell {
         frame.show(ui, |ui| self.setup(ui));
         hairline(ui);
         self.calibration_card(ui);
+        self.plate_settings(ui);
         self.settings_panel(ui);
+    }
+
+    /// What only this plate or something on it has. The list below shows it only for what is selected.
+    fn plate_settings(&mut self, ui: &mut Ui) {
+        const FEW: usize = 4;
+        let own = self.workspace.own_settings();
+        if own.is_empty() {
+            return;
+        }
+        let of_plate = own.of_plate();
+        let frame = egui::Frame::new().inner_margin(egui::Margin { left: 12, right: 12, top: 8, bottom: 8 });
+        frame.show(ui, |ui| {
+            let c = colors(ui);
+            let others: usize =
+                own.owners.iter().filter(|o| o.name.is_some()).map(|o| o.settings.len()).sum();
+            if !of_plate.is_empty() {
+                label(ui, "Only on this plate", Type::Strong);
+                ui.add_space(2.0);
+            }
+            let shown = if of_plate.len() > FEW + 1 { FEW } else { of_plate.len() };
+            for setting in &of_plate[..shown] {
+                ui.horizontal(|ui| {
+                    ui.set_min_height(24.0);
+                    let ink = if is_risky(setting.id) { c.changed } else { c.ink_2 };
+                    let back = egui::Layout::right_to_left(egui::Align::Center);
+                    ui.with_layout(back, |ui| {
+                        let name = "Use the setting of the print";
+                        if icon_button(ui, Icon::RotateCcw, name).clicked() {
+                            self.workspace.drop_plate_setting(setting.id);
+                        }
+                        ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                            rslicer_ui::truncated(ui, &setting.text, Type::Body, ink);
+                        });
+                    });
+                });
+            }
+            let rest = of_plate.len() - shown;
+            if rest + others + own.left_out == 0 {
+                return;
+            }
+            ui.horizontal(|ui| {
+                let text = match (rest, others + own.left_out) {
+                    (0, n) => format!("{} for single objects", counted(n, "setting")),
+                    (n, 0) => format!("And {n} more"),
+                    (n, m) => format!("And {n} more, {m} for single objects"),
+                };
+                label_color(ui, &text, Type::Small, c.ink_2);
+                if ui.add(Button::quiet("Show all").compact()).clicked() {
+                    self.workspace.requests.push(Request::Explain(own.details()));
+                }
+            });
+        });
+        hairline(ui);
     }
 
     fn setup(&mut self, ui: &mut Ui) {
@@ -148,32 +202,36 @@ impl Shell {
         }
 
         let filaments = choices(&offers.filaments);
-        for (slot, filament) in presets.filaments.iter().enumerate() {
-            ui.horizontal(|ui| {
-                named(ui, if slot == 0 { "Filament" } else { "" });
-                ui.spacing_mut().item_spacing.x = 6.0;
-                let color = rgb(project.color(slot));
-                let name = format!("Colour of filament {}", slot + 1);
-                let picker = swatch(ui, color, &(slot + 1).to_string(), &name, 28.0);
-                self.color_menu(&picker, slot);
-                let name = &filament.preset.name;
-                let current = offers.filaments.iter().position(|p| *p.name == **name);
-                let select = Select::new("Filament", Id::unique(("filament", slot)))
-                    .width(width - 70.0 - 28.0 - 6.0 - 30.0)
-                    .list_width(LONG_LIST);
-                if let (_, Some(i)) = select.placeholder(name).show(ui, &filaments, current) {
-                    self.workspace.choose_filament(slot, &offers.filaments[i].name);
-                }
-                ui.spacing_mut().item_spacing.x = 2.0;
-                if slot == 0 {
-                    if icon_button(ui, Icon::Plus, "Add another filament").clicked() {
-                        self.workspace.add_filament();
+        // Many of them must not push the settings out of the window.
+        let list = ScrollArea::vertical().id_salt("filaments").max_height(8.5 * 34.0);
+        list.show(ui, |ui| {
+            for (slot, filament) in presets.filaments.iter().enumerate() {
+                ui.horizontal(|ui| {
+                    named(ui, if slot == 0 { "Filament" } else { "" });
+                    ui.spacing_mut().item_spacing.x = 6.0;
+                    let color = rgb(project.color(slot));
+                    let name = format!("Colour of filament {}", slot + 1);
+                    let picker = swatch(ui, color, &(slot + 1).to_string(), &name, 28.0);
+                    self.color_menu(&picker, slot);
+                    let name = &filament.preset.name;
+                    let current = offers.filaments.iter().position(|p| *p.name == **name);
+                    let select = Select::new("Filament", Id::unique(("filament", slot)))
+                        .width(width - 70.0 - 28.0 - 6.0 - 30.0)
+                        .list_width(LONG_LIST);
+                    if let (_, Some(i)) = select.placeholder(name).show(ui, &filaments, current) {
+                        self.workspace.choose_filament(slot, &offers.filaments[i].name);
                     }
-                } else if icon_button(ui, Icon::X, "Remove this filament").clicked() {
-                    self.workspace.remove_filament(slot);
-                }
-            });
-        }
+                    ui.spacing_mut().item_spacing.x = 2.0;
+                    if slot == 0 {
+                        if icon_button(ui, Icon::Plus, "Add another filament").clicked() {
+                            self.workspace.add_filament();
+                        }
+                    } else if icon_button(ui, Icon::X, "Remove this filament").clicked() {
+                        self.workspace.remove_filament(slot);
+                    }
+                });
+            }
+        });
 
         ui.horizontal(|ui| {
             named(ui, "Quality");

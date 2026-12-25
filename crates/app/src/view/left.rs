@@ -1,9 +1,9 @@
 //! What is being printed: plates, objects and, once sliced, the toolpath legend.
 
 use egui::{Id, Popup, Rect, ScrollArea, Sense, Stroke, StrokeKind, Ui, WidgetInfo, pos2, vec2};
-use rslicer_model::{Object, ObjectId, PartId, PartKind, PlateId};
+use rslicer_model::{Instance, Object, ObjectId, PartId, PartKind, PlateId};
 use rslicer_render::{ColorMode, Feature, Kind};
-use rslicer_ui::theme::{RADIUS, colors, focus_ring, readable_on};
+use rslicer_ui::theme::{CONTROL_HEIGHT, RADIUS, colors, focus_ring, readable_on};
 use rslicer_ui::{
     Button, Icon, Select, SelectItem, TreeRow, Type, hairline, icon_button, label, label_color, text_field,
 };
@@ -50,6 +50,25 @@ fn rows_below(object: &Object, plate: Option<PlateId>) -> usize {
     let several = |count: usize| if count > 1 { count } else { 0 };
     let copies = object.instances.iter().filter(|copy| copy.plate == plate).count();
     several(object.parts.len()) + several(copies) + object.height_ranges.len()
+}
+
+/// Draws only the rows of a list that can be seen, and leaves room for the others: files can bring hundreds of thousands.
+fn in_view(ui: &mut Ui, count: usize, mut row: impl FnMut(&mut Ui, usize)) {
+    // Some more, so that the keyboard finds the next one.
+    const MORE: f32 = 4.0;
+    let (top, seen) = (ui.cursor().top(), ui.clip_rect());
+    let first = (((seen.top() - top) / CONTROL_HEIGHT - MORE).max(0.0) as usize).min(count);
+    let end = (((seen.bottom() - top) / CONTROL_HEIGHT + MORE).max(0.0) as usize).clamp(first, count);
+    let skip = |ui: &mut Ui, rows: usize| {
+        if rows > 0 {
+            ui.allocate_space(vec2(ui.available_width(), rows as f32 * CONTROL_HEIGHT));
+        }
+    };
+    skip(ui, first);
+    for index in first..end {
+        row(ui, index);
+    }
+    skip(ui, count - end);
 }
 
 pub fn region_id() -> Id {
@@ -335,7 +354,6 @@ impl Shell {
     ) {
         let c = colors(ui);
         let here: Vec<_> = object.instances.iter().filter(|x| x.plate == plate).collect();
-        let selected = here.iter().any(|x| self.workspace.selection.copies.contains(&x.id));
         let nested = rows_below(object, plate) > 0;
         let open = nested && self.left.open.get(&object.id).is_none_or(|open| *open);
         if let Some((id, name, focus)) = &mut self.left.renaming
@@ -355,6 +373,93 @@ impl Shell {
             }
             return;
         }
+        let extend = ui.input(|i| i.modifiers.command || i.modifiers.shift);
+        in_view(ui, 1, |ui, _| self.object_row(ui, object, &here, plate, nested.then_some(open), asked));
+        if !open {
+            return;
+        }
+        if object.parts.len() > 1 {
+            in_view(ui, object.parts.len(), |ui, index| {
+                let part = &object.parts[index];
+                let (icon, ink) = match part.kind {
+                    PartKind::Solid => (Icon::Shapes, c.ink_3),
+                    PartKind::Negative => (Icon::SquareDashed, c.ink_3),
+                    PartKind::Modifier => (Icon::SlidersHorizontal, c.accent),
+                    PartKind::SupportBlocker => (Icon::Minus, c.danger),
+                    PartKind::SupportEnforcer => (Icon::Supports, c.success),
+                    PartKind::Seam(_) => (Icon::Droplet, c.ink_3),
+                };
+                let role = if part.is_solid() { "" } else { kind_label(part.kind) };
+                let row = TreeRow::new(Id::unique(("part", part.id)), &part.name)
+                    .depth(1)
+                    .selected(self.workspace.selection.part == Some(part.id))
+                    .icon(icon, ink)
+                    .detail(if part.name.starts_with(role) { "" } else { role })
+                    .show(ui);
+                if row.row.clicked() || row.row.secondary_clicked() {
+                    self.workspace.select_part(part.id);
+                }
+                Popup::context_menu(&row.row).show(|ui| {
+                    if part.emboss.is_some()
+                        && menu_row(ui, Some(Icon::Type), "Change text or drawing", "", true)
+                    {
+                        asked.push(Ask::Letter(part.id));
+                    }
+                    if menu_row(ui, Some(Icon::Trash2), "Delete part", "", true) {
+                        asked.push(Ask::Command(Command::Delete));
+                    }
+                });
+            });
+        }
+        in_view(ui, object.height_ranges.len(), |ui, index| {
+            let range = &object.height_ranges[index];
+            let name = format!("{:.1} to {:.1} mm", range.from, range.to);
+            let row = TreeRow::new(Id::unique(("height range", object.id, index)), &name)
+                .depth(1)
+                .selected(self.workspace.selected_range() == Some((object.id, index)))
+                .icon(Icon::Layers2, c.accent)
+                .detail("Height range")
+                .show(ui);
+            if row.row.clicked() || row.row.secondary_clicked() {
+                self.workspace.select_range(object.id, index);
+            }
+            Popup::context_menu(&row.row).show(|ui| {
+                if menu_row(ui, Some(Icon::Trash2), "Remove height range", "", true) {
+                    self.workspace.remove_range(object.id, index);
+                }
+            });
+        });
+        if here.len() > 1 {
+            in_view(ui, here.len(), |ui, i| {
+                let copy = here[i];
+                let chosen = self.workspace.selection.copies.contains(&copy.id);
+                let row = TreeRow::new(Id::unique(("copy", copy.id)), &format!("Copy {}", i + 1))
+                    .depth(1)
+                    .selected(chosen && self.workspace.selection.part.is_none())
+                    .detail(if copy.printable { "" } else { "Skipped" })
+                    .muted(!copy.printable)
+                    .show(ui);
+                if row.row.clicked() || row.row.secondary_clicked() && !chosen {
+                    self.workspace.select([copy.id], extend);
+                }
+                self.object_menu(ui, &row.row, object, asked);
+            });
+        }
+    }
+
+    /// The row of an object itself.
+    fn object_row(
+        &mut self,
+        ui: &mut Ui,
+        object: &std::sync::Arc<Object>,
+        here: &[&std::sync::Arc<Instance>],
+        plate: Option<PlateId>,
+        expanded: Option<bool>,
+        asked: &mut Vec<Ask>,
+    ) {
+        let c = colors(ui);
+        let selected = here.iter().any(|x| self.workspace.selection.copies.contains(&x.id));
+        let open = expanded == Some(true);
         let printable = here.iter().any(|x| x.printable);
         let count = if here.len() > 1 { format!("{} copies", here.len()) } else { String::new() };
         let detail = if printable { count } else { "Skipped".into() };
@@ -363,7 +468,7 @@ impl Shell {
             has_settings(&object.settings) || object.parts.iter().any(|p| has_settings(&p.settings));
         let icon_ink = if overridden { c.accent } else { c.ink_2 };
         let row = TreeRow::new(Id::unique(("object", object.id, plate)), &object.name)
-            .expanded(nested.then_some(open))
+            .expanded(expanded)
             .selected(
                 // While its rows are hidden, the object stands for them.
                 selected
@@ -399,73 +504,6 @@ impl Shell {
             asked.push(Ask::Rename(object.id, object.name.clone()));
         }
         self.object_menu(ui, &row.row, object, asked);
-        if !open {
-            return;
-        }
-        if object.parts.len() > 1 {
-            for part in &object.parts {
-                let (icon, ink) = match part.kind {
-                    PartKind::Solid => (Icon::Shapes, c.ink_3),
-                    PartKind::Negative => (Icon::SquareDashed, c.ink_3),
-                    PartKind::Modifier => (Icon::SlidersHorizontal, c.accent),
-                    PartKind::SupportBlocker => (Icon::Minus, c.danger),
-                    PartKind::SupportEnforcer => (Icon::Supports, c.success),
-                    PartKind::Seam(_) => (Icon::Droplet, c.ink_3),
-                };
-                let role = if part.is_solid() { "" } else { kind_label(part.kind) };
-                let row = TreeRow::new(Id::unique(("part", part.id)), &part.name)
-                    .depth(1)
-                    .selected(self.workspace.selection.part == Some(part.id))
-                    .icon(icon, ink)
-                    .detail(if part.name.starts_with(role) { "" } else { role })
-                    .show(ui);
-                if row.row.clicked() || row.row.secondary_clicked() {
-                    self.workspace.select_part(part.id);
-                }
-                Popup::context_menu(&row.row).show(|ui| {
-                    if part.emboss.is_some()
-                        && menu_row(ui, Some(Icon::Type), "Change text or drawing", "", true)
-                    {
-                        asked.push(Ask::Letter(part.id));
-                    }
-                    if menu_row(ui, Some(Icon::Trash2), "Delete part", "", true) {
-                        asked.push(Ask::Command(Command::Delete));
-                    }
-                });
-            }
-        }
-        for (index, range) in object.height_ranges.iter().enumerate() {
-            let name = format!("{:.1} to {:.1} mm", range.from, range.to);
-            let row = TreeRow::new(Id::unique(("height range", object.id, index)), &name)
-                .depth(1)
-                .selected(self.workspace.selected_range() == Some((object.id, index)))
-                .icon(Icon::Layers2, c.accent)
-                .detail("Height range")
-                .show(ui);
-            if row.row.clicked() || row.row.secondary_clicked() {
-                self.workspace.select_range(object.id, index);
-            }
-            Popup::context_menu(&row.row).show(|ui| {
-                if menu_row(ui, Some(Icon::Trash2), "Remove height range", "", true) {
-                    self.workspace.remove_range(object.id, index);
-                }
-            });
-        }
-        if here.len() > 1 {
-            for (i, copy) in here.iter().enumerate() {
-                let chosen = self.workspace.selection.copies.contains(&copy.id);
-                let row = TreeRow::new(Id::unique(("copy", copy.id)), &format!("Copy {}", i + 1))
-                    .depth(1)
-                    .selected(chosen && self.workspace.selection.part.is_none())
-                    .detail(if copy.printable { "" } else { "Skipped" })
-                    .muted(!copy.printable)
-                    .show(ui);
-                if row.row.clicked() || row.row.secondary_clicked() && !chosen {
-                    self.workspace.select([copy.id], extend);
-                }
-                self.object_menu(ui, &row.row, object, asked);
-            }
-        }
     }
 
     fn object_menu(&mut self, _ui: &Ui, response: &egui::Response, object: &Object, asked: &mut Vec<Ask>) {

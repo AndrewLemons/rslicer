@@ -434,7 +434,8 @@ fn files_keep_every_setting() {
                     let wish = Wish { is_bowden, is_fine, ..wish(&project, 0) };
                     let made = plate(kind, wish, &job(project.clone()));
                     assert_eq!(Trial::from_text(&made.trial.to_text()).as_ref(), Some(&made.trial));
-                    for id in made.settings.ids().filter(|id| !made.trial.allows(*id, &made.settings)) {
+                    let mut ids = made.settings.ids();
+                    if let Some(id) = ids.find(|id| !made.trial.allows(*id, &made.settings)) {
                         panic!("{printer}, {kind:?}: {} = {:?}", id.key(), made.settings.text(id));
                     }
                 }

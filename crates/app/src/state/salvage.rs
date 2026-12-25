@@ -1,8 +1,14 @@
 //! Reads as much of a damaged or differently shaped JSON file as possible.
 
+use std::collections::VecDeque;
+
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
+
+/// As deep as the parser goes.
+const MOST_LEVELS: usize = 127;
+const MOST_ENDS: usize = 64;
 
 #[derive(Debug)]
 pub struct Salvaged<T> {
@@ -25,13 +31,19 @@ pub fn salvage<T: Serialize + DeserializeOwned + Default>(text: &str) -> Salvage
     if let Ok(value) = T::deserialize(&found) {
         return Salvaged { value, lost };
     }
-    let mut whole = serde_json::to_value(T::default()).unwrap_or_default();
+    let usual = serde_json::to_value(T::default()).unwrap_or_default();
+    let mut whole = usual.clone();
     let Value::Object(fields) = found else {
         return Salvaged { value: T::default(), lost: vec!["everything".into()] };
     };
     for (field, value) in fields {
-        if !put::<T>(&mut whole, &mut vec![Step::Field(field.clone())], value) {
+        // Each is tried without the others, or the time would grow with the square of what there is.
+        let mut alone = usual.clone();
+        if !put::<T>(&mut alone, &mut vec![Step::Field(field.clone())], value) {
             lost.push(field.replace('_', " "));
+        }
+        if let (Some(value), Some(whole)) = (alone.get_mut(&field), fields_of(&mut whole)) {
+            whole.insert(field, value.take());
         }
     }
     Salvaged { value: T::deserialize(&whole).unwrap_or_default(), lost }
@@ -48,7 +60,7 @@ fn list(whole: &mut Value) -> Option<&mut Vec<Value>> {
     whole.as_array_mut()
 }
 
-fn fields(whole: &mut Value) -> Option<&mut Map<String, Value>> {
+fn fields_of(whole: &mut Value) -> Option<&mut Map<String, Value>> {
     whole.as_object_mut()
 }
 
@@ -71,7 +83,7 @@ fn put<T: DeserializeOwned>(whole: &mut Value, path: &mut Vec<Step>, value: Valu
     let mut before = None;
     match (&step, at(whole, &parent)) {
         (Step::Field(name), Some(parent)) => {
-            before = fields(parent).and_then(|fields| fields.insert(name.clone(), value.clone()));
+            before = fields_of(parent).and_then(|fields| fields.insert(name.clone(), value.clone()));
         }
         (Step::Next, Some(parent)) => list(parent).into_iter().for_each(|list| list.push(value.clone())),
         (_, None) => return false,
@@ -97,10 +109,22 @@ fn put<T: DeserializeOwned>(whole: &mut Value, path: &mut Vec<Step>, value: Valu
                 }
                 _ => Vec::new(),
             };
+            let (mut kept, mut kept_fields) = (Vec::new(), Map::new());
             for (step, entry) in entries {
                 path.push(step);
                 put::<T>(whole, path, entry);
                 path.pop();
+                // The next one is tried in an empty place again.
+                match at(whole, path) {
+                    Some(Value::Array(list)) => kept.append(list),
+                    Some(Value::Object(fields)) => kept_fields.append(fields),
+                    _ => {}
+                }
+            }
+            match at(whole, path) {
+                Some(Value::Array(list)) => *list = kept,
+                Some(Value::Object(fields)) => *fields = kept_fields,
+                _ => {}
             }
             return false;
         }
@@ -108,7 +132,7 @@ fn put<T: DeserializeOwned>(whole: &mut Value, path: &mut Vec<Step>, value: Valu
     // Nothing of it can be used.
     match (step, at(whole, &parent)) {
         (Step::Field(name), Some(parent)) => {
-            fields(parent).into_iter().for_each(|fields| match before.take() {
+            fields_of(parent).into_iter().for_each(|fields| match before.take() {
                 Some(before) => _ = fields.insert(name.clone(), before),
                 None => _ = fields.remove(&name),
             });
@@ -124,28 +148,35 @@ fn readable_part(text: &str, error: &serde_json::Error) -> Option<Value> {
     let line = text.split_inclusive('\n').take(error.line().saturating_sub(1)).map(str::len).sum::<usize>();
     let end = (line + error.column()).min(text.len());
     let (mut open, mut in_text, mut is_escaped) = (Vec::new(), false, false);
-    // Where the file could end, and what would have to follow.
-    let mut ends: Vec<(usize, Vec<u8>)> = Vec::new();
+    // Where the file could end, and what would have to follow. Only the last ones: what is broken long before the error is
+    // not worth trying a large file again and again.
+    let mut ends: VecDeque<(usize, Vec<u8>)> = VecDeque::new();
     for (i, byte) in text.bytes().enumerate().take(end) {
+        if open.len() > MOST_LEVELS {
+            break;
+        }
+        if ends.len() > MOST_ENDS {
+            ends.pop_front();
+        }
         match byte {
             _ if is_escaped => is_escaped = false,
             b'\\' if in_text => is_escaped = true,
             b'"' => {
                 in_text = !in_text;
                 if !in_text {
-                    ends.push((i + 1, open.clone()));
+                    ends.push_back((i + 1, open.clone()));
                 }
             }
             _ if in_text => {}
             b'{' | b'[' => {
                 open.push(if byte == b'{' { b'}' } else { b']' });
-                ends.push((i + 1, open.clone()));
+                ends.push_back((i + 1, open.clone()));
             }
             b'}' | b']' => {
                 open.pop();
-                ends.push((i + 1, open.clone()));
+                ends.push_back((i + 1, open.clone()));
             }
-            b',' => ends.push((i, open.clone())),
+            b',' => ends.push_back((i, open.clone())),
             _ => {}
         }
     }
@@ -202,6 +233,20 @@ mod tests {
         assert_eq!(read.keys, BTreeMap::from([("a".into(), "1".into())]));
         assert_eq!(read.window, Some(place(4.0, "")));
         assert_eq!(lost, ["scale", "places", "keys", "window"]);
+    }
+
+    #[test]
+    fn takes_no_longer_than_it_has_to() {
+        let start = std::time::Instant::now();
+        let entries: Vec<_> = (0..20_000).map(|i| format!(r#"{{"x": {i}}}, 7"#)).collect();
+        let (many, _) = read(&format!(r#"{{"places": [{}]}}"#, entries.join(",")));
+        assert_eq!((many.places.len(), many.places[19_999].x), (20_000, 19_999.0));
+        let entries: Vec<_> = (0..20_000).map(|i| format!(r#""{i}": "a", "b{i}": 1"#)).collect();
+        let (many, _) = read(&format!(r#"{{"keys": {{{}}}}}"#, entries.join(",")));
+        assert_eq!(many.keys.len(), 20_000);
+        read(&"[".repeat(200_000));
+        read(&format!(r#"{{"places": [{}x"#, "nul, \"\",".repeat(50_000)));
+        assert!(start.elapsed() < std::time::Duration::from_secs(3), "{:?}", start.elapsed());
     }
 
     #[test]

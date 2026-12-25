@@ -189,19 +189,43 @@ const SCREENS: &[Screen] = &[
         std::fs::write(&path, svg).unwrap();
         app.shell.draw(&path);
     }),
-    ("scripts", NORMAL, false, |app| {
+    ("scripts-dark", NORMAL, true, |app| {
         model(app);
         let commands = "python3 ~/scripts/arcs.py --radius 2;/usr/local/bin/upload --quiet";
         app.shell.workspace.set_setting(&Target::Print, "post_process", Some(commands), None);
         app.shell.workspace.run(Command::Slice);
     }),
-    ("scripts-long-dark", NORMAL, true, |app| {
+    ("scripts-long", NORMAL, false, |app| {
         model(app);
         let words: Vec<String> =
             (1..=70).map(|i| format!("--part-{i} /Volumes/Shared/jobs/{i:03}")).collect();
         let commands = format!("/usr/bin/python3 -c 'import sys';/opt/tools/collect {}", words.join(" "));
         app.shell.workspace.set_setting(&Target::Print, "post_process", Some(&commands), None);
         app.shell.workspace.run(Command::Slice);
+    }),
+    ("risks", NORMAL, false, |app| {
+        model(app);
+        let w = &mut app.shell.workspace;
+        w.set_setting(&Target::Filament(0), "nozzle_temperature", Some("320"), None);
+        w.set_setting(&Target::Filament(1), "filament_start_gcode", Some("M104 S400"), None);
+        w.set_setting(&Target::Printer, "z_offset", Some("-2"), None);
+        w.set_setting(&Target::Printer, "machine_max_acceleration_x", Some("90000"), None);
+        let path = std::env::temp_dir().join(format!("rslicer-shot-{}.3mf", std::process::id()));
+        w.save(&path);
+        settle_work(app);
+        app.shell.workspace.prefs.known_risks.clear();
+        app.shell.workspace.open(&path, None);
+        settle_work(app);
+        _ = std::fs::remove_file(path);
+    }),
+    ("own-settings-dark", NORMAL, true, |app| {
+        own_settings(app);
+    }),
+    ("own-settings-print", NORMAL, false, |app| {
+        own_settings(app);
+        app.shell.workspace.run(Command::Slice);
+        settle_result(app);
+        app.shell.open_sheet(Some(Sheet::Print));
     }),
     ("messages", NORMAL, false, |app| {
         model(app);
@@ -398,6 +422,29 @@ const SCREENS: &[Screen] = &[
 ];
 
 /// Two objects in two colours, a modifier, some copies, and a second plate.
+/// A plate and an object with settings that the rest of the print does not have.
+fn own_settings(app: &mut App) {
+    model(app);
+    let w = &mut app.shell.workspace;
+    let (plate, object) = (w.plate(), w.document().objects[0].id);
+    w.edit("Change", None, |document| {
+        let values = [
+            ("nozzle_temperature", "240"),
+            ("fan_max_speed", "0"),
+            ("spiral_mode", "0"),
+            ("skirt_loops", "2"),
+        ];
+        for (key, value) in values {
+            let id = rslicer_config::OptionId::from_key(key).expect("a setting");
+            let plate = document.plates.get_mut(plate).expect("a plate");
+            plate.settings.set_text(id, value).expect("a value");
+        }
+        let object = document.object_mut(object).expect("an object");
+        object.settings.set(rslicer_config::keys::WALL_LOOPS, 6);
+    });
+    w.run(Command::Deselect);
+}
+
 fn model(app: &mut App) {
     let w: &mut Workspace = &mut app.shell.workspace;
     w.add_filament();
@@ -543,6 +590,13 @@ fn seams(app: &mut App, distance: f32) {
     let at = path.position(seam).expect("in the path") + w.plate_origin(w.plate());
     let camera = app.shell.viewport().camera();
     (camera.target, camera.distance, camera.yaw, camera.pitch) = (at, distance, 1.0, 0.5);
+}
+
+fn settle_work(app: &mut App) {
+    while !app.shell.workspace.is_idle() {
+        app.shell.workspace.tick();
+        std::thread::sleep(Duration::from_millis(5));
+    }
 }
 
 fn settle_result(app: &mut App) {

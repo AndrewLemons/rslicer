@@ -335,6 +335,7 @@ impl Workspace {
     }
 
     pub fn save(&mut self, path: &Path) {
+        self.know_risks();
         let path = with_ending(path, engine::PROJECT);
         let (engine, mut project) = (self.engine.clone(), (**self.project()).clone());
         project.document.info.edit().presets = self.embedded_presets();
@@ -467,6 +468,7 @@ impl Workspace {
         if let Some((text, details)) = in_plain_words(&report) {
             self.note(NoteKind::Info, text, Some(NoteAction::Explain(details)));
         }
+        self.look_for_risks();
     }
 
     /// Presets that exist only in this project, to be stored with it.
@@ -511,7 +513,7 @@ impl Workspace {
         // Whatever is still going on was meant for the project that goes. Files on their way in and out are not.
         self.jobs.stop(|job| !matches!(job.key, JobKey::Independent | JobKey::Write));
         self.number += 1;
-        self.script_question = None;
+        (self.script_question, self.risk_question) = (None, None);
         self.tool = Tool::default();
         (self.ladder, self.ears, self.lettering, self.knife, self.draft) = (None, None, None, None, None);
         self.auto_sliced = None;
