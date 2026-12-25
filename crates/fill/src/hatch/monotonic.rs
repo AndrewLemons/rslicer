@@ -3,6 +3,8 @@
 //! Neighbouring lines form [`Block`]s that can be printed in one zigzag. A block has to wait for all blocks to its left. An
 //! ant colony looks for the order and the starting corners with the least travel.
 
+use std::collections::HashMap;
+
 use rslicer_geometry::{Point, Vector};
 
 use super::{HIGH, Hatch, LOW, NONE, Outlines, Side, end_hatch_line};
@@ -292,24 +294,47 @@ fn break_circles(blocks: &mut [Block]) {
     }
 }
 
-#[derive(Clone, Copy)]
-struct Link {
-    /// In mm. Negative until needed.
-    length: f32,
+/// Where a block begins and ends if it is started at the bottom or at the top.
+struct Ends {
+    start: Point,
+    end: Point,
+    /// The visit that the outline leads to from the end, and how far that is in mm.
+    beside: Option<(Visit, f32)>,
+}
+
+/// A link that was part of the best way so far.
+struct Trail {
+    to: Visit,
     pheromone: f32,
+    /// The next trail from the same visit, or [`NONE`].
+    next: u32,
 }
 
 /// Ant colony optimisation: many random walks, where links of short walks become more likely.
+///
+/// A plate with thousands of holes has as many blocks, and a table of all links between them would take gigabytes. But
+/// lengths are quick to compute, and pheromone only builds up on the few links that were part of a best way.
 // Orca: FillRectilinear.cpp::chain_monotonic_regions
 struct Colony<'a> {
-    hatch: &'a Hatch,
-    runs: &'a [Run],
     blocks: &'a [Block],
-    /// From the end of each block, started at the bottom or the top, to the start of every other.
-    links: Vec<Link>,
+    /// By block, two for each.
+    ends: Vec<Ends>,
+    trails: Vec<Trail>,
+    /// The first trail from each visit, or [`NONE`].
+    first_trail: Vec<u32>,
+    /// What every other link has.
+    pheromone: f32,
+    /// Blocks that wait for no other, from left to right.
+    starts: Vec<u32>,
     waiting: Vec<u32>,
     ready: Vec<u32>,
     choices: Vec<(Visit, f32)>,
+    /// Links weighed so far.
+    looks: usize,
+}
+
+fn slot((block, high): Visit) -> usize {
+    2 * block as usize + usize::from(high)
 }
 
 impl<'a> Colony<'a> {
@@ -319,38 +344,73 @@ impl<'a> Colony<'a> {
     const EVAPORATION: f32 = 0.1;
     const DIVERSIFICATION: f32 = 0.1;
     const TAKE_BEST: f32 = 0.9;
+    /// No more ants after so many links were weighed. That is enough for all of them up to about 1000 blocks. With more they
+    /// find little that the first walk does not have.
+    const LOOKS: usize = 1 << 21;
+    /// Blocks that wait for nothing are considered from left to right, so many at a time.
+    const MOST_READY: usize = 1024;
 
-    fn new(hatch: &'a Hatch, runs: &'a [Run], blocks: &'a [Block]) -> Self {
-        let links = vec![
-            Link { length: -1.0, pheromone: 0.5 };
-            if blocks.len() > 1 { 4 * blocks.len() * blocks.len() } else { 0 }
-        ];
-        Self { hatch, runs, blocks, links, waiting: Vec::new(), ready: Vec::new(), choices: Vec::new() }
-    }
-
-    fn index(&self, from: Visit, to: Visit) -> usize {
-        let at = |(block, high): Visit| 2 * block as usize + usize::from(high);
-        at(from) * 2 * self.blocks.len() + at(to)
-    }
-
-    fn length(&mut self, from: Visit, to: Visit) -> f32 {
-        let index = self.index(from, to);
-        if self.links[index].length < 0.0 {
-            let hatch = self.hatch;
-            let end = hatch.corner(self.runs, &self.blocks[from.0 as usize], from.1, Side::Right);
-            let start = hatch.corner(self.runs, &self.blocks[to.0 as usize], to.1, Side::Left);
-            let crossing = |(stroke, end): (u32, usize)| hatch.strokes[stroke as usize].inner[end];
-            let length = if hatch.beside(end.0, end.1, Side::Right) == Some(start) {
-                hatch.length_to(crossing(end), Side::Right)
-            } else {
-                hatch.inner_point(crossing(end)).distance(hatch.inner_point(crossing(start)))
-            };
-            self.links[index].length = (length / rslicer_geometry::UNITS_PER_MM) as f32;
+    fn new(hatch: &Hatch, runs: &[Run], blocks: &'a [Block]) -> Self {
+        let visits = || (0..blocks.len() as u32).flat_map(|block| [(block, false), (block, true)]);
+        let corner = |(block, high): Visit, side| hatch.corner(runs, &blocks[block as usize], high, side);
+        let crossing = |(stroke, end): (u32, usize)| hatch.strokes[stroke as usize].inner[end];
+        // The stroke and end where each visit starts.
+        let start_of: HashMap<(u32, usize), Visit> = visits().map(|v| (corner(v, Side::Left), v)).collect();
+        let ends = visits().map(|visit| {
+            let (start, end) = (corner(visit, Side::Left), corner(visit, Side::Right));
+            let beside = hatch.beside(end.0, end.1, Side::Right).and_then(|next| {
+                let length = hatch.length_to(crossing(end), Side::Right);
+                Some((*start_of.get(&next)?, (length / rslicer_geometry::UNITS_PER_MM) as f32))
+            });
+            Ends { start: hatch.inner_point(crossing(start)), end: hatch.inner_point(crossing(end)), beside }
+        });
+        Self {
+            blocks,
+            ends: ends.collect(),
+            trails: Vec::new(),
+            first_trail: vec![NONE; 2 * blocks.len()],
+            pheromone: 0.5,
+            starts: (0..blocks.len() as u32).filter(|&b| blocks[b as usize].waits_for.is_empty()).collect(),
+            waiting: Vec::new(),
+            ready: Vec::new(),
+            choices: Vec::new(),
+            looks: 0,
         }
-        self.links[index].length
     }
 
-    fn total(&mut self, path: &[Visit]) -> f32 {
+    /// Length of a link in mm.
+    fn length(&self, from: Visit, to: Visit) -> f32 {
+        let from = &self.ends[slot(from)];
+        match from.beside {
+            Some((next, length)) if next == to => length,
+            _ => (from.end.distance(self.ends[slot(to)].start) / rslicer_geometry::UNITS_PER_MM) as f32,
+        }
+    }
+
+    fn trail(&self, from: Visit, to: Visit) -> Option<usize> {
+        let mut at = self.first_trail[slot(from)];
+        while let Some(trail) = self.trails.get(at as usize) {
+            if trail.to == to {
+                return Some(at as usize);
+            }
+            at = trail.next;
+        }
+        None
+    }
+
+    /// Moves the pheromone of a link towards `goal`.
+    fn mark(&mut self, from: Visit, to: Visit, goal: f32, by: f32) {
+        let at = self.trail(from, to).unwrap_or_else(|| {
+            let first = &mut self.first_trail[slot(from)];
+            self.trails.push(Trail { to, pheromone: self.pheromone, next: *first });
+            *first = self.trails.len() as u32 - 1;
+            self.trails.len() - 1
+        });
+        let pheromone = &mut self.trails[at].pheromone;
+        *pheromone += by * (goal - *pheromone);
+    }
+
+    fn total(&self, path: &[Visit]) -> f32 {
         let own: f32 =
             path.iter().map(|&(block, high)| self.blocks[block as usize].lengths[usize::from(high)]).sum();
         own + path.windows(2).map(|pair| self.length(pair[0], pair[1])).sum::<f32>()
@@ -368,7 +428,8 @@ impl<'a> Colony<'a> {
         self.waiting.clear();
         self.waiting.extend(self.blocks.iter().map(|b| b.waits_for.len() as u32));
         self.ready.clear();
-        self.ready.extend((0..self.blocks.len() as u32).filter(|&b| self.waiting[b as usize] == 0));
+        let mut offered = self.starts.len().min(Self::MOST_READY);
+        self.ready.extend(&self.starts[..offered]);
         let mut at = (self.ready.swap_remove(first), high);
         path.push(at);
         while path.len() < self.blocks.len() {
@@ -383,12 +444,18 @@ impl<'a> Colony<'a> {
             }
             let direct = choices.len();
             if direct == 0 {
+                while offered < self.starts.len() && self.ready.len() < Self::MOST_READY {
+                    self.ready.push(self.starts[offered]);
+                    offered += 1;
+                }
                 choices.extend(self.ready.iter().flat_map(|&b| [((b, false), 0.0), ((b, true), 0.0)]));
             }
             for (to, weight) in &mut choices {
                 let visibility = 1.0 / (self.length(at, *to) + 1e-4);
-                *weight = self.links[self.index(at, *to)].pheromone * visibility * visibility;
+                let pheromone = self.trail(at, *to).map_or(self.pheromone, |t| self.trails[t].pheromone);
+                *weight = pheromone * visibility * visibility;
             }
+            self.looks += choices.len();
             let taken = choices[choose(&choices)].0;
             if direct == 0 {
                 let slot = self.ready.iter().position(|&b| b == taken.0).expect("it was chosen from these");
@@ -407,7 +474,7 @@ impl<'a> Colony<'a> {
         if let [only] = blocks {
             return vec![(0, only.lengths[1] < only.lengths[0])];
         }
-        let starts = blocks.iter().filter(|b| b.waits_for.is_empty()).count();
+        let starts = self.starts.len().min(Self::MOST_READY);
         let nearest = |choices: &[(Visit, f32)]| {
             let mut best = 0;
             for i in 1..choices.len() {
@@ -422,13 +489,16 @@ impl<'a> Colony<'a> {
         let mut best_length = self.total(&path);
         let mut best = path.clone();
         let deposit = 0.1 / best_length.max(1e-4);
-        self.links.iter_mut().for_each(|link| link.pheromone = deposit);
+        self.pheromone = deposit;
 
         let mut random = Random::new(blocks.len() as u64);
         let mut unchanged = 0;
-        for _ in 0..Self::ROUNDS {
+        'rounds: for _ in 0..Self::ROUNDS {
             let mut improved = false;
             for _ in 0..Self::ANTS.min(blocks.len()) {
+                if self.looks > Self::LOOKS {
+                    break 'rounds;
+                }
                 let (first, high) = (random.below(starts), random.unit() < 0.5);
                 let choose = |choices: &[(Visit, f32)]| {
                     if random.unit() < Self::TAKE_BEST {
@@ -443,9 +513,10 @@ impl<'a> Colony<'a> {
                 };
                 self.walk(first, high, choose, &mut path);
                 for pair in path.windows(2) {
-                    let index = self.index(pair[0], pair[1]);
-                    let link = &mut self.links[index];
-                    link.pheromone += Self::DIVERSIFICATION * (deposit - link.pheromone);
+                    // All other links have just this much.
+                    if self.trail(pair[0], pair[1]).is_some() {
+                        self.mark(pair[0], pair[1], deposit, Self::DIVERSIFICATION);
+                    }
                 }
                 let length = self.total(&path);
                 if length < best_length {
@@ -458,9 +529,7 @@ impl<'a> Colony<'a> {
                 }
             }
             for pair in best.windows(2) {
-                let index = self.index(pair[0], pair[1]);
-                let link = &mut self.links[index];
-                link.pheromone += Self::EVAPORATION * (1.0 / (best_length + 1e-4) - link.pheromone);
+                self.mark(pair[0], pair[1], 1.0 / (best_length + 1e-4), Self::EVAPORATION);
             }
             unchanged = if improved { 0 } else { unchanged + 1 };
             if unchanged >= Self::ROUNDS_WITHOUT_CHANGE {

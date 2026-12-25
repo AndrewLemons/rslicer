@@ -4,7 +4,7 @@ use rslicer_config::Step;
 use rslicer_config::enums::{
     CounterboreBridging, ExtraBridgeLayer, SupportType, TopSurfaceExpansionDirection,
 };
-use rslicer_geometry::{AreaOps, EPSILON, Join, MultiPolygon, mm_to_units_f64};
+use rslicer_geometry::{AreaOps, EPSILON, Join, MultiPolygon, RectIndex, mm_to_units_f64};
 use rslicer_print::{
     IslandLayer, Job, LayerId, Layered, ObjectContext, RegionAreas, RegionId, SliceError, SurfaceKind,
     WallAreas,
@@ -140,20 +140,30 @@ impl View<'_> {
         }
         let narrow = 1.5 * mm_to_units_f64(self.lines.outer.width());
         let slack = f64::from(EPSILON);
+        let boxes =
+            |areas: &MultiPolygon| RectIndex::new(areas.iter().map(|a| a.bounds().inflated(slack)).collect());
+        let (bottom_boxes, bridge_boxes) = (boxes(bottom), boxes(bridge));
+        let mut cracks = MultiPolygon::new();
         for crack in top.intersection(&(&*bottom, &*bridge)).iter() {
             if !crack.offset(-narrow).is_empty() {
                 continue;
             }
             let is_edge_of = |area: rslicer_geometry::ExPolygonRef<'_>| {
-                area.bounds().inflated(slack).contains_rect(crack.bounds())
-                    && area.area() > 2.0 * crack.area()
+                area.area() > 2.0 * crack.area()
                     && crack.difference(&area.snug()).is_empty()
                     && !area.difference(&crack).offset(-narrow).is_empty()
             };
-            if bottom.iter().chain(bridge.iter()).any(is_edge_of) {
-                continue;
+            let around = |areas: &MultiPolygon, boxes: &RectIndex| {
+                let is_around = |&i: &usize| boxes.boxes()[i].contains_rect(crack.bounds());
+                let near = boxes.near(crack.bounds()).into_iter().filter(is_around);
+                near.filter_map(|i| areas.get(i)).any(is_edge_of)
+            };
+            if !around(bottom, &bottom_boxes) && !around(bridge, &bridge_boxes) {
+                cracks.push(crack);
             }
-            let grown = crack.offset(narrow);
+        }
+        if !cracks.is_empty() {
+            let grown = cracks.offset(narrow);
             *bottom = bottom.difference(&grown);
             *bridge = bridge.difference(&grown);
         }

@@ -1,9 +1,12 @@
 //! Expands tops, bottoms and bridges into the infill around them, where they find support, and turns bridges the right way.
 
+use std::collections::BTreeMap;
+
 use rslicer_config::Step;
 use rslicer_geometry::{
-    AreaOps, EPSILON, Expansion, ExpansionSteps, Keep, MultiPolygon, Polyline, UNITS_PER_MM, WaveSeed,
-    bridging_direction_over, merge_expansions, mm_to_units_f64, propagate, wave_seeds,
+    AreaIndex, AreaOps, EPSILON, Expansion, ExpansionSteps, Keep, MultiPolygon, Polyline, RectIndex,
+    UNITS_PER_MM, WaveSeed, bridging_direction_over, merge_expansions, mm_to_units_f64, propagate,
+    wave_seeds,
 };
 use rslicer_print::{Job, ObjectContext, RegionId, SliceError, Surface, SurfaceKind};
 
@@ -135,14 +138,13 @@ fn expand_bridges(bridges: &MultiPolygon, zones: &mut [Zone], closing: f64) -> V
     }
 
     let mut groups = Groups::new(bridges.len());
-    let bounds: Vec<_> = expansions.iter().map(|(_, e)| e.area.bounds()).collect();
+    let boxes = RectIndex::new(expansions.iter().map(|(_, e)| e.area.bounds()).collect());
     for (a, (zone, first)) in expansions.iter().enumerate() {
-        for (b, (other_zone, second)) in expansions.iter().enumerate().skip(a + 1) {
-            if (zone, first.boundary) != (other_zone, second.boundary) {
-                break;
-            }
-            if first.source != second.source
-                && bounds[a].intersects(bounds[b])
+        for (other_zone, second) in
+            boxes.near(boxes.boxes()[a]).into_iter().filter(|&b| b > a).map(|b| &expansions[b])
+        {
+            if (zone, first.boundary) == (other_zone, second.boundary)
+                && first.source != second.source
                 && first.area.overlaps(&second.area)
             {
                 groups.join(first.source, second.source);
@@ -150,14 +152,28 @@ fn expand_bridges(bridges: &MultiPolygon, zones: &mut [Zone], closing: f64) -> V
         }
     }
 
+    let mut members: Vec<Vec<usize>> = vec![Vec::new(); bridges.len()];
+    (0..bridges.len()).for_each(|i| members[groups.find(i)].push(i));
+    let mut grown: Vec<Vec<&MultiPolygon>> = vec![Vec::new(); bridges.len()];
+    expansions.iter().for_each(|(_, e)| grown[e.source].push(&e.area));
+    // The areas in each zone that the outline of each bridge touches.
+    let mut touched: Vec<Vec<(usize, usize)>> = vec![Vec::new(); bridges.len()];
+    for (zone, seeds) in &seeds {
+        for seed in seeds {
+            let place = (*zone, seed.boundary);
+            if touched[seed.source].last() != Some(&place) {
+                touched[seed.source].push(place);
+            }
+        }
+    }
+
+    let mut indexes: BTreeMap<(usize, usize), AreaIndex> = BTreeMap::new();
     let mut out = Vec::new();
     for (first, bridge) in bridges.iter().enumerate().filter(|&(i, _)| groups.find(i) == i) {
         let mut anchors = MultiPolygon::new();
-        for (zone, seeds) in &seeds {
-            let mut touched: Vec<usize> =
-                seeds.iter().filter(|s| s.source == first).map(|s| s.boundary).collect();
-            touched.dedup();
-            anchors.extend(touched.into_iter().filter_map(|i| zones[*zone].area.get(i)));
+        for &(zone, i) in &touched[first] {
+            let area = || AreaIndex::new(zones[zone].area.get(i).into_iter().collect());
+            anchors.extend(indexes.entry((zone, i)).or_insert_with(area).near(bridge.bounds(), 0.0).iter());
         }
         // The outline that rests on nothing gives the direction.
         let slack = anchors.offset(f64::from(EPSILON));
@@ -167,14 +183,9 @@ fn expand_bridges(bridges: &MultiPolygon, zones: &mut [Zone], closing: f64) -> V
         let angle = bridging_direction_over(&floating, &whole).angle;
 
         let mut area = MultiPolygon::new();
-        for (i, bridge) in bridges.iter().enumerate() {
-            if groups.find(i) == first {
-                area.push(bridge);
-                expansions
-                    .iter()
-                    .filter(|(_, e)| e.source == i)
-                    .for_each(|(_, e)| append(&mut area, &e.area));
-            }
+        for &i in &members[first] {
+            area.extend(bridges.get(i));
+            grown[i].iter().for_each(|e| append(&mut area, e));
         }
         out.push((angle, area.closed(closing)));
     }

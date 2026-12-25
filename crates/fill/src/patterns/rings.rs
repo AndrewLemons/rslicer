@@ -3,8 +3,8 @@
 
 use rslicer_config::enums::SurfaceFillOrder;
 use rslicer_geometry::{
-    AreaOps, ExPolygonRef, MITER, MultiPolygon, Path, Point, Polygon, Rect, Ring, ThickPolyline, glam::DVec2,
-    loops_outside_in, mm_to_units_f64, order_points,
+    AreaOps, ExPolygonRef, KdTree, MITER, MultiPolygon, Path, PathEnds, Point, Polygon, Rect, Ring,
+    RingIndex, ThickPolyline, glam::DVec2, loops_outside_in, mm_to_units_f64, order_paths, order_points,
 };
 use rslicer_walls::arachne::{Bead, Params};
 
@@ -198,12 +198,8 @@ pub(super) fn spiral(request: &Request<'_>, scratch: &mut Scratch, out: &mut Vec
 
 /// Orders rings so that each comes before those inside it, and each of these before the next one beside it.
 fn nested(rings: &[&Polygon]) -> Vec<usize> {
-    let bounds: Vec<Rect> = rings.iter().map(|r| r.bounds()).collect();
-    let bounds = &bounds;
-    let within = &|i: usize| {
-        let first = rings[i][0];
-        (0..rings.len()).filter(move |&j| i != j && bounds[j].contains(first) && rings[j].contains(first))
-    };
+    let index = RingIndex::new(rings.iter().map(|r| &***r));
+    let within = |i: usize| index.around(rings[i][0]).filter(move |&j| i != j);
     let depth: Vec<usize> = (0..rings.len()).map(|i| within(i).count()).collect();
     let mut children = vec![Vec::new(); rings.len()];
     let mut stack = Vec::new();
@@ -322,29 +318,25 @@ fn with_open_lines(
     }
     let ends = |line: &ThickPolyline| [line.points[0], line.points[line.points.len() - 1]];
     let middle = |spiral: &ThickPolyline| ends(spiral)[usize::from(!outward)];
+    let middles = KdTree::<i32, 2>::new(spirals.iter().map(middle));
     let mut beside: Vec<Vec<ThickPolyline>> = vec![Vec::new(); spirals.len()];
     for line in open {
-        let distance = |i: usize| {
-            let [a, b] = ends(&line).map(|p| p.distance(middle(&spirals[i])));
-            a.min(b)
-        };
-        let nearest = (0..spirals.len()).min_by(|&a, &b| distance(a).total_cmp(&distance(b))).unwrap_or(0);
+        let near = ends(&line).into_iter().filter_map(|p| middles.nearest(p));
+        let nearest = near.min_by(|a, b| a.1.total_cmp(&b.1).then(a.0.cmp(&b.0))).map_or(0, |(i, _)| i);
         beside[nearest].push(line);
     }
-    for (spiral, mut lines) in spirals.into_iter().zip(beside) {
-        let mut at = middle(&spiral);
+    for (spiral, lines) in spirals.into_iter().zip(beside) {
+        let ways: Vec<PathEnds> = lines
+            .iter()
+            .map(|line| PathEnds { first: ends(line)[0], last: ends(line)[1], reversible: true })
+            .collect();
+        let mut lines: Vec<Option<ThickPolyline>> = lines.into_iter().map(Some).collect();
         let mut chain = Vec::with_capacity(lines.len());
-        while let Some((_, i, turned)) = (0..lines.len())
-            .flat_map(|i| {
-                [false, true].map(|turned| (ends(&lines[i])[usize::from(turned)].distance(at), i, turned))
-            })
-            .min_by(|a, b| a.0.total_cmp(&b.0))
-        {
-            let mut line = lines.remove(i);
-            if turned {
+        for step in order_paths(&ways, Some(middle(&spiral))) {
+            let Some(mut line) = lines[step.index].take() else { continue };
+            if step.reversed {
                 line.reverse();
             }
-            at = ends(&line)[1];
             chain.push(line);
         }
         if outward {
