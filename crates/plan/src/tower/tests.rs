@@ -45,7 +45,13 @@ fn plan_of(layers: &[&[u16]], nozzle_of: [u8; COUNT]) -> ToolPlan {
             .iter()
             .map(|&f| {
                 let from = last.replace(f).filter(|l| *l != f).map(FilamentId);
-                let change = from.map(|from| Change { from, flushes: Some(from), volume: 60.0, rest: 60.0 });
+                let change = from.map(|from| Change {
+                    from,
+                    flushes: Some(from),
+                    volume: 60.0,
+                    needed: 60.0,
+                    rest: 60.0,
+                });
                 Visit { filament: FilamentId(f), nozzle: nozzle_of[usize::from(f)], change }
             })
             .collect();

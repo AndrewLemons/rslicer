@@ -717,10 +717,12 @@ impl Machine {
             let nozzle = map[usize::from(f)];
             let held = state.nozzles[usize::from(nozzle)].replace(f);
             let change = state.last.filter(|last| *last != (f, nozzle)).map(|(from, _)| {
-                let old = held.filter(|old| flushes && *old != f);
+                let old = held.filter(|old| *old != f);
                 let tool = self.nozzles[usize::from(nozzle)].tool.index();
-                let volume = old.map_or(0.0, |old| self.volumes[tool].volume(old, f)) as f32;
-                Change { from: FilamentId(from), flushes: old.map(FilamentId), volume, rest: volume }
+                let needed = old.map_or(0.0, |old| self.volumes[tool].volume(old, f)) as f32;
+                let old = old.filter(|_| flushes).map(FilamentId);
+                let volume = if old.is_some() { needed } else { 0.0 };
+                Change { from: FilamentId(from), flushes: old, volume, needed, rest: volume }
             });
             state.last = Some((f, nozzle));
             Visit { filament: FilamentId(f), nozzle, change }

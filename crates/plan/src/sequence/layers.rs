@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use rslicer_config::enums::{DraftShield, GcodeFlavor, LiftType, PowerLossRecovery, PrinterStructure};
 use rslicer_gcode::variables::{BeforeLayerChange, LayerChange, WrappingDetection};
-use rslicer_gcode::{Cmd, Limit};
+use rslicer_gcode::{Cmd, Limit, Mark};
 use rslicer_geometry::glam::DVec2;
 use rslicer_geometry::{Point, Polygon, UNITS_PER_MM, Vector, mm_to_units, order_points};
 use rslicer_print::{ChainBuf, ChainRef, FilamentId, Flow, RegionId, SliceError, Toolpaths};
@@ -331,6 +331,7 @@ impl<'a> Printer<'a> {
                 (z, height as f32, layer.below, layer.joins_next);
         }
 
+        let start = self.writer.nozzle.layer_mut().ops.len();
         let event = BeforeLayerChange { layer_num: index, layer_z: z, max_layer_z };
         self.writer.custom("before_layer_change_gcode", &templates.before_layer_change_gcode, &event)?;
 
@@ -355,6 +356,18 @@ impl<'a> Printer<'a> {
         }
         let event = self.layer_change_event(z);
         self.writer.custom("layer_change_gcode", &templates.layer_change_gcode, &event)?;
+        // Marlin adds up relative positions too, and gets less precise the longer it does. Most templates start over by
+        // themselves. The reference refuses to slice with those that do not.
+        // Orca: Print.cpp::Print::validate
+        if print.output.use_relative_e_distances
+            && matches!(print.output.gcode_flavor, GcodeFlavor::MarlinLegacy | GcodeFlavor::Marlin2)
+            && !self.bambu
+        {
+            let ops = &self.writer.nozzle.layer_mut().ops[start..];
+            if !ops.iter().any(|op| op.cmd() == Cmd::Mark(Mark::ResetE)) {
+                self.writer.nozzle.push(Cmd::Mark(Mark::ResetE));
+            }
+        }
 
         let motion = &settings.object.motion;
         let n = settings.tool;

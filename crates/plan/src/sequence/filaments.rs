@@ -368,7 +368,7 @@ impl Printer<'_> {
                 let volume = f64::from(change.rest) - grabbed;
                 if volume < EPSILON_MM { 0.0 } else { volume.max(MIN_FLUSH) }
             }
-            Some(change) => (f64::from(change.volume) - grabbed).max(0.0),
+            Some(change) => (f64::from(change.needed) - grabbed).max(0.0),
             None => 0.0,
         };
         let length = volume / area;

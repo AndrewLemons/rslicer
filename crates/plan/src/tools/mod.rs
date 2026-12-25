@@ -168,6 +168,8 @@ pub struct Change {
     pub flushes: Option<FilamentId>,
     /// mm³ to flush in all.
     pub volume: f32,
+    /// mm³ that it takes to clean the nozzle. Custom G-code may flush that itself, also if we do not.
+    pub needed: f32,
     /// What is left of that after the lines that take up some of it.
     pub rest: f32,
 }

@@ -461,7 +461,7 @@ impl Layout {
                 rows = fit(&planner, width)?;
                 while width - settings.line >= min {
                     let smaller = fit(&planner, width - settings.line)?;
-                    if depth(&smaller) + settings.line > width - settings.line {
+                    if depth(&smaller) + settings.line > width - settings.line + EPSILON_MM {
                         break;
                     }
                     (width, rows) = (width - settings.line, smaller);

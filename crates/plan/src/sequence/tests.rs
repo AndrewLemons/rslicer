@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use rslicer_config::enums::{LiftSurfaces, LiftType, PrintSequence};
+use rslicer_config::enums::{GcodeFlavor, LiftSurfaces, LiftType, PrintSequence};
 use rslicer_config::{
     CustomGcode, CustomGcodeItem, CustomGcodeKind, DynamicConfig, List, ObjectConfig, PrintConfig,
     RegionConfig, TemplateCache,
@@ -466,6 +466,69 @@ fn swaps_do_not_retract() {
         .sum();
     // Out of the hotend, and not pulled back once more.
     assert!(end < -20.0, "{end}");
+}
+
+/// Changers that purge by themselves are told how much, although the tower only primes the nozzle.
+#[test]
+fn templates_know_what_to_flush() {
+    for on_tower in [false, true] {
+        let mut settings = settings();
+        settings.print.tower.purge_in_prime_tower = on_tower;
+        let mut input = with_tower(&mut settings, &[0, 1, 2, 3, 4]);
+        let mut config = (*input.config).clone();
+        config.templates.change_filament_gcode = "CHANGE {flush_length}".into();
+        input.config = Arc::new(config);
+        let layers = stream(&input);
+        let text = layers[2].text.split("CHANGE ").nth(1).unwrap();
+        let length: f64 = text.split_whitespace().next().unwrap().parse().unwrap();
+        let area = std::f64::consts::PI * 1.75 * 1.75 / 4.0;
+        assert!((length * area - 70.0 * settings.print.flush.flush_multiplier.at(0)).abs() < 0.1, "{length}");
+    }
+}
+
+/// Marlin adds up relative positions too.
+#[test]
+fn the_extruder_starts_over_on_each_layer() {
+    let resets = |before: &str, flavor: GcodeFlavor, relative: bool| {
+        let mut settings = settings();
+        settings.print.templates.before_layer_change_gcode = before.into();
+        settings.print.output.gcode_flavor = flavor;
+        settings.print.output.use_relative_e_distances = relative;
+        let layers = stream(&cubes(&settings, 1));
+        let count = |layer: &Layer| layer.ops.iter().filter(|op| op.cmd() == Cmd::Mark(Mark::ResetE)).count();
+        layers[1..=LAYERS].iter().map(count).collect::<Vec<_>>()
+    };
+    for flavor in [GcodeFlavor::MarlinLegacy, GcodeFlavor::Marlin2] {
+        assert_eq!(resets("", flavor, true), [1; LAYERS]);
+        assert_eq!(resets("G92 E0", flavor, true), [1; LAYERS]);
+    }
+    assert_eq!(resets("", GcodeFlavor::Klipper, true), [0; LAYERS]);
+}
+
+/// Some start G-code wipes the nozzle on the bed. After homing nobody knows how high it is.
+#[test]
+fn the_nozzle_does_not_scratch_the_bed() {
+    let way = |start: &str| {
+        let mut settings = settings();
+        settings.print.templates.machine_start_gcode = start.into();
+        let layers = stream(&cubes(&settings, 1));
+        let mut z = layers[1].start.z;
+        // The first way across, and how high the nozzle is then.
+        let across = layers[1].ops.iter().find_map(|op| match op.cmd() {
+            Cmd::Move { to, dz, .. } => {
+                z += dz;
+                (to != layers[1].start.pos).then_some(z)
+            }
+            _ => None,
+        });
+        across.unwrap()
+    };
+    let first = mm_to_units(0.2);
+    assert_eq!(way("G28\nG1 Z0.2\nG91\nG1 X-1 Z-0.3\nG90"), first);
+    assert_eq!(way("G28\nG1 Z0"), first);
+    assert_eq!(way("G28\nG1 Z5"), mm_to_units(5.0));
+    assert_eq!(way("G28"), 0);
+    assert_eq!(way("G1 Z0.1\nG28"), 0);
 }
 
 /// Printed boxes as (cube, height), and the ways of the nozzle over them that are too low, with the layer.

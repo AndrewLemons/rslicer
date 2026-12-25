@@ -300,6 +300,10 @@ impl Nozzle {
         let before = (self.state.pos, self.state.z);
         self.interpreter.sync(&self.state);
         self.interpreter.custom(&mut self.layer, text);
+        if self.absolute_e && self.interpreter.is_relative_e() && self.layer.section == Section::Layer {
+            // What follows counts on absolute positions, whatever the template needed.
+            self.interpreter.custom(&mut self.layer, "M82\nG92 E0");
+        }
         self.state.clone_from(self.interpreter.state());
         if before != (self.state.pos, self.state.z) {
             self.lose_position();
@@ -444,8 +448,15 @@ impl Nozzle {
 
     /// Rises in place above all that is printed. Custom G-code can leave the nozzle low behind a finished object.
     fn rise_from_anywhere(&mut self, end: i32) {
-        // Before the first line there is nothing to run into, and homing may have left the nozzle higher than we know.
-        let Some(printed) = self.printed_top else { return };
+        let Some(printed) = self.printed_top else {
+            // Some start G-code ends on the bed or even below it. Otherwise there is nothing to run into yet, and homing
+            // may have left the nozzle higher than we know.
+            // Orca: GCode.cpp::GCode::process_layer, "Move to the first layer height"
+            if self.interpreter.knows_height() && self.state.z < end {
+                self.go_vertically(end);
+            }
+            return;
+        };
         let is_among_taller = printed > end + EPS;
         let safe = if is_among_taller { self.safe_z() } else { end.max(printed) };
         if self.state.z < safe {
@@ -644,6 +655,9 @@ impl Nozzle {
         let distance = path.length();
         let before = length * motion.before_wipe;
         let rest = length - before - length * motion.after_wipe;
+        // The firmware pulls all of it at once. That goes first, so that nothing oozes while wiping.
+        // Orca: Tab.cpp, which only allows firmware retraction with all of it before the wipe
+        let (before, rest) = if self.firmware_retraction { (length.max(1.0), 0.0) } else { (before, rest) };
         let time = units_to_mm(distance) / speed;
         // Pull while wiping as much as there is time for, and the rest of it before.
         let during = rest.min(motion.retract_speed * time).max(0.0);
@@ -659,7 +673,7 @@ impl Nozzle {
             self.go_vertically(self.wipe_top);
         }
         self.feedrate(60.0 * speed);
-        let share = if self.firmware_retraction { 0.0 } else { during / distance };
+        let share = during / distance;
         for s in path.segments() {
             let e = share * s.length();
             self.push(Cmd::Move { kind: MoveKind::Wipe, to: s.b, dz: 0, e: -e as f32 });
@@ -698,6 +712,52 @@ mod tests {
     use rslicer_print::{FilamentId, Tools};
 
     use super::*;
+
+    /// The firmware pulls at once, so it has to do so before the wipe.
+    #[test]
+    fn firmware_retracts_before_wiping() {
+        let mut config = PrintConfig::default();
+        config.retraction.wipe = List::from(vec![true]);
+        config.retraction.wipe_distance = List::from(vec![2.0]);
+        config.retraction.retract_before_wipe = List::from(vec![rslicer_config::Percent(80.0)]);
+        config.retraction.use_firmware_retraction = true;
+        let motion = FilamentMotion::new(&config, &Tools::new(&config, false), FilamentId(0));
+        let mut nozzle = Nozzle::new(&config, vec![motion]);
+        nozzle.set_filament(0);
+        let at = |x: f64| Point::from_mm(DVec2::new(x, 0.0));
+        nozzle.enter_layer(mm_to_units(0.2), false);
+        nozzle.travel(&[at(0.0)], None);
+        nozzle.extrude(at(5.0), mm_to_units(0.2), 0.1);
+        nozzle.set_wipe([at(5.0), at(0.0)]);
+        let purpose = Purpose::Travel;
+        nozzle.retract(Retraction { purpose, lift: None, lift_now: false, wipe_speed: 50.0, rest: true });
+        let ops = nozzle.into_layer().ops;
+        let wipes: Vec<usize> = (0..ops.len())
+            .filter(|&i| matches!(ops[i].cmd(), Cmd::Move { kind: MoveKind::Wipe, .. }))
+            .collect();
+        let pulls: Vec<usize> =
+            (0..ops.len()).filter(|&i| ops[i].cmd() == Cmd::FirmwareRetract(true)).collect();
+        assert_eq!(pulls.len(), 1, "{ops:?}");
+        assert!(!wipes.is_empty() && pulls[0] < wipes[0]);
+        assert!(wipes.iter().all(|&i| matches!(ops[i].cmd(), Cmd::Move { e, .. } if e == 0.0)));
+    }
+
+    /// What follows a template counts on the mode of the extruder.
+    #[test]
+    fn templates_do_not_change_the_mode_of_the_extruder() {
+        for relative in [false, true] {
+            let mut config = PrintConfig::default();
+            config.output.use_relative_e_distances = relative;
+            let motion = FilamentMotion::new(&config, &Tools::new(&config, false), FilamentId(0));
+            let mut nozzle = Nozzle::new(&config, vec![motion]);
+            nozzle.set_filament(0);
+            nozzle.layer_mut().section = Section::Layer;
+            nozzle.custom("M83\nG1 E3");
+            nozzle.custom("G1 E5");
+            let text = nozzle.into_layer().text;
+            assert_eq!(text.matches("M82\nG92 E0").count(), usize::from(!relative), "{text}");
+        }
+    }
 
     /// A line that follows a falling surface must not be wiped at the height of its end.
     #[test]
