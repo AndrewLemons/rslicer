@@ -90,12 +90,8 @@ impl Archive {
             if file.is_dir() || file.encrypted() {
                 continue;
             }
+            // Names are only looked up, and never used as paths. The writer refuses those with `..`.
             let name = file.name()?.replace('\\', "/");
-            // Names are only looked up, and never used as paths. Still, what looks like an attack is not passed on.
-            if name.split('/').any(|part| part == "..") {
-                tracing::warn!(name, "leaving out a file that points out of its archive");
-                continue;
-            }
             let start = file.data_start().ok_or_else(|| FormatError::damaged(&name, "it has no data"))?;
             let (start, packed) = (start as usize, file.compressed_size() as usize);
             if start.checked_add(packed).is_none_or(|end| end as u64 > len) {
@@ -114,6 +110,7 @@ impl Archive {
     }
 
     fn find(&self, name: &str) -> Option<usize> {
+        let name = name.replace('\\', "/");
         let name = name.trim_start_matches('/');
         let entries = &self.0.entries;
         let exact = entries.iter().position(|e| e.name == name);

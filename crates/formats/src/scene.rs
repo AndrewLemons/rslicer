@@ -44,6 +44,8 @@ pub struct Problem {
 pub enum ProblemKind {
     /// Something in the file is missing from the scene.
     Missing,
+    /// A file that came along, which a saved project will not have.
+    NotKept,
     /// The shape can be wrong.
     Doubtful,
     /// The mesh has gaps. [`rslicer_model::edit::repair`] can close them.
@@ -65,13 +67,12 @@ pub(crate) struct Notes(pub Vec<Problem>);
 impl Notes {
     /// `text` is a sentence for everyone, `detail` says what exactly it is about.
     pub fn missing(&mut self, text: &str, detail: impl Into<String>) {
+        self.add(ProblemKind::Missing, text, detail);
+    }
+
+    pub fn add(&mut self, kind: ProblemKind, text: &str, detail: impl Into<String>) {
         let index = self.0.iter().position(|problem| problem.text == text).unwrap_or_else(|| {
-            self.0.push(Problem {
-                kind: ProblemKind::Missing,
-                part: String::new(),
-                text: text.to_owned(),
-                details: Vec::new(),
-            });
+            self.0.push(Problem { kind, part: String::new(), text: text.to_owned(), details: Vec::new() });
             self.0.len() - 1
         });
         let (details, detail) = (&mut self.0[index].details, clean_name(&detail.into()));

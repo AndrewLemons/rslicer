@@ -24,7 +24,7 @@ use crate::archive::{Archive, Unpacker};
 use crate::error::{FormatError, Result, check};
 use crate::files::read_file;
 use crate::names::plain_name;
-use crate::scene::{Notes, Problem};
+use crate::scene::{Notes, Problem, ProblemKind};
 use crate::xml::{Element, parse};
 
 /// References to follow for one object. A small file can refer to itself a billion times over.
@@ -226,6 +226,8 @@ struct Reader<'a> {
     /// The main model comes first.
     files: Vec<ModelFile>,
     names: Vec<String>,
+    /// Drawings and images that parts have now.
+    of_parts: Vec<String>,
     geometry: FxHashMap<Key, Geometry>,
     program: Program,
     /// `model_settings.config` by the number of the object.
@@ -249,6 +251,7 @@ impl<'a> Reader<'a> {
             options,
             files: Vec::new(),
             names: Vec::new(),
+            of_parts: Vec::new(),
             geometry: FxHashMap::default(),
             program: Program::Other,
             objects: FxHashMap::default(),
@@ -610,6 +613,7 @@ impl<'a> Reader<'a> {
             && let Some(file) = &mut emboss.edit().shape.file
         {
             file.data = Some(data.into());
+            self.of_parts.extend(archive.name_of(&entry).map(str::to_owned));
         }
         let mut texture = TextureDisplacement { masks: masks.to_vec(), ..TextureDisplacement::default() };
         let name = metadata(info).find(|(key, _)| *key == TEXTURE).map(|(_, name)| name);
@@ -638,7 +642,10 @@ impl<'a> Reader<'a> {
                 continue;
             }
             match archive.read(entry)? {
-                Some(data) => images.push((entry.to_owned(), data.into())),
+                Some(data) => {
+                    images.push((entry.to_owned(), data.into()));
+                    self.of_parts.extend(archive.name_of(entry).map(str::to_owned));
+                }
                 None => self.notes.missing("Images of textures are missing", entry),
             }
         }
@@ -908,7 +915,8 @@ impl<'a> Reader<'a> {
             return Ok(info);
         }
         let archive = &self.package.archive;
-        let mut used: BTreeSet<&str> = self.names.iter().map(String::as_str).collect();
+        let mut used: BTreeSet<&str> = self.names.iter().chain(&self.of_parts).map(String::as_str).collect();
+        let mut taken = BTreeSet::new();
         for plate in &self.plates {
             used.extend(metadata(plate).filter(|(key, _)| key.ends_with("_file")).map(|(_, name)| name));
         }
@@ -921,8 +929,11 @@ impl<'a> Reader<'a> {
             if is_known {
                 continue;
             }
-            if plain_name(name).is_none() {
-                self.notes.missing("Files with dubious names are left out", name.escape_debug().to_string());
+            // The writer has the same rules. Names that differ only in capitals are one name on many computers.
+            if plain_name(name).is_none() || !taken.insert(lower.clone()) {
+                let text =
+                    "Attached G-code and files with unusual names are not kept when you save the project";
+                self.notes.add(ProblemKind::NotKept, text, name.escape_debug().to_string());
                 continue;
             }
             let Some(data) = archive.read(name)? else { continue };

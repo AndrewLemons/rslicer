@@ -837,15 +837,19 @@ fn what_a_file_lost_is_told() {
         text: text.into(),
         details: vec!["#12".into()],
     };
-    use rslicer_formats::ProblemKind::{Coarse, Missing, Open};
+    use rslicer_formats::ProblemKind::{Coarse, Missing, NotKept, Open};
     let all = [flaw(Coarse, "is coarse"), flaw(Open, "has gaps"), flaw(Missing, "a face is lost")];
-    let (text, details) = files::flaws("lid.step", &all).expect("something to tell");
+    let (kind, text, details) = files::flaws("lid.step", &all).expect("something to tell");
     assert!(text.contains("could not be read"), "the worst comes first: {text}");
+    assert_eq!(kind, NoteKind::Error);
     let titles: Vec<_> = details.sections.iter().map(|(title, _)| title.as_str()).collect();
     assert_eq!(titles, ["Missing", "Coarser than usual"]);
     assert_eq!(details.sections[0].1, ["Lid: a face is lost", "    #12"]);
     // Gaps are a problem of the plate, with a way to close them.
     assert!(files::flaws("lid.stl", &all[1..2]).is_none());
+    let attached = [flaw(NotKept, "are not kept")];
+    let (kind, text, _) = files::flaws("lid.3mf", &attached).unwrap();
+    assert_eq!((kind, text.contains("when you save")), (NoteKind::Info, true));
 }
 
 #[test]

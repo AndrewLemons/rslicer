@@ -7,8 +7,8 @@ use std::io::Cursor;
 use common::*;
 use rslicer_config::names::MAX_NAME;
 use rslicer_config::{Lookup, OptionId, keys};
-use rslicer_formats::FormatError;
-use rslicer_formats::threemf::{Export, Options, Package, Program, SliceInfo, SlicedPlate};
+use rslicer_formats::threemf::{Export, Options, Package, Program, Project, SliceInfo, SlicedPlate};
+use rslicer_formats::{FormatError, ProblemKind};
 use rslicer_geometry::Aabb;
 use rslicer_geometry::glam::{DAffine3, DMat3, DVec3};
 use rslicer_mesh::shapes;
@@ -207,7 +207,7 @@ fn plates_without_a_valid_number_are_an_error() {
     }
 }
 
-fn open(data: Vec<u8>) -> Result<rslicer_formats::threemf::Project, FormatError> {
+fn open(data: Vec<u8>) -> Result<Project, FormatError> {
     Package::new(data, "Test")?.project(Options::default())
 }
 
@@ -343,7 +343,7 @@ fn paint_of_endless_detail_is_made_coarser() {
         });
         read(project)
     };
-    let pieces = |project: &rslicer_formats::threemf::Project| -> usize {
+    let pieces = |project: &Project| -> usize {
         project.document.objects[0].parts.iter().map(|part| part.paint.color.pieces()).sum()
     };
     let honest = add(2);
@@ -1076,7 +1076,7 @@ fn files_of_strangers_never_take_the_place_of_ours() {
     let project = open(data_with).unwrap();
     assert!(project.document.info.files.is_empty());
     assert!(
-        project.problems.iter().any(|problem| problem.text.contains("dubious")),
+        project.problems.iter().any(|problem| problem.kind == ProblemKind::NotKept),
         "{:?}",
         project.problems
     );
@@ -1119,5 +1119,61 @@ fn drawings_with_dubious_names_get_new_ones() {
         let part = parts.iter().find(|part| part.name == format!("drawing {i}")).unwrap();
         let file = part.emboss.as_ref().unwrap().shape.file.as_ref().unwrap();
         assert_eq!(file.data.as_deref(), Some(text(i).as_bytes()), "{name}");
+    }
+}
+
+/// Other programs may write names that ours never would.
+#[test]
+fn drawings_of_others_keep_their_data_and_attached_gcode_is_told() {
+    let raw = |data: &[u8]| {
+        let mut archive = zip::ZipArchive::new(Cursor::new(data)).unwrap();
+        let mut all = Vec::new();
+        for index in 0..archive.len() {
+            let mut file = archive.by_index(index).unwrap();
+            let mut text = Vec::new();
+            std::io::Read::read_to_end(&mut file, &mut text).unwrap();
+            all.push((file.name().unwrap().into_owned(), text));
+        }
+        all
+    };
+    let drawing = |project: &Project| {
+        let parts = project.document.objects.iter().flat_map(|object| object.parts.iter());
+        let file = parts.filter_map(|part| part.emboss.as_ref()?.shape.file.clone()).next().unwrap();
+        (file.entry.clone(), file.data.clone())
+    };
+    let mut document = rich();
+    document.info.edit().files.clear();
+    let files = raw(&write(&document));
+    let (old, data) = drawing(&open(write(&document)).unwrap());
+    assert!(data.is_some());
+    for new in ["3D/../lid.svg", "3D\\lid.svg", "../../lid.svg", "drawings\\my lid.svg", "drawings/lid.svg"] {
+        let mut out = zip::ZipWriter::new(Cursor::new(Vec::new()));
+        let mut add = |name: &str, data: &[u8]| {
+            out.start_file(name, zip::write::SimpleFileOptions::default()).unwrap();
+            std::io::Write::write_all(&mut out, data).unwrap();
+        };
+        for (name, data) in &files {
+            match std::str::from_utf8(data) {
+                _ if *name == old => add(new, data),
+                Ok(text) => add(name, text.replace(&old, new).as_bytes()),
+                Err(_) => add(name, data),
+            }
+        }
+        add("Auxiliaries/calibration.gcode", b"G28\n");
+        add("Auxiliaries/../notes.txt", b"notes");
+        add("Auxiliaries/readme.txt", b"read me");
+        let project = open(out.finish().unwrap().into_inner()).unwrap();
+        assert_eq!(drawing(&project).1, data, "{new}");
+        let told: Vec<_> = project.problems.iter().filter(|p| p.kind == ProblemKind::NotKept).collect();
+        assert_eq!(told.len(), 1, "one message: {told:?}");
+        assert_eq!(told[0].details, ["Auxiliaries/calibration.gcode", "Auxiliaries/../notes.txt"], "{new}");
+        let kept: Vec<_> = project.document.info.files.iter().map(|file| file.path.as_str()).collect();
+        assert_eq!(kept, ["Auxiliaries/readme.txt"], "{new}");
+        // Saved, it has a plain name, and nothing is left to tell.
+        let again = open(write(&project.document)).unwrap();
+        let (name, same) = drawing(&again);
+        assert_eq!(same, data, "{new}");
+        assert!(name.starts_with("3D/") && !name.contains("..") && !name.contains('\\'), "{name}");
+        assert!(again.problems.iter().all(|problem| problem.kind != ProblemKind::NotKept));
     }
 }

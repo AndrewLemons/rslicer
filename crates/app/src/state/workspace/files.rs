@@ -121,27 +121,33 @@ fn in_plain_words(report: &LoadReport) -> Option<(String, Details)> {
 
 /// What became of the shapes in a file that are not as they were. Gaps are not mentioned here: they are among the problems
 /// of the plate for as long as they are there.
-pub(super) fn flaws(name: &str, flaws: &[Flaw]) -> Option<(String, Details)> {
+pub(super) fn flaws(name: &str, flaws: &[Flaw]) -> Option<(NoteKind, String, Details)> {
     let told = [
         (FlawKind::Missing, "Missing", "Something in this file could not be read"),
         (FlawKind::Doubtful, "May be wrong", "Some shapes in this file may be wrong"),
         (FlawKind::Coarse, "Coarser than usual", "Some shapes are coarser than usual"),
+        (FlawKind::NotKept, "Not kept", "Some files in this project are not kept when you save it"),
     ];
-    let mut text = None;
+    let mut first = None;
     let mut sections = Vec::new();
     for (kind, title, summary) in told {
         let of_kind: Vec<_> = flaws.iter().filter(|flaw| flaw.kind == kind).collect();
         if of_kind.is_empty() {
             continue;
         }
-        text = text.or(Some(summary));
+        first = first.or(Some((kind, summary)));
         let lines = of_kind.iter().flat_map(|flaw| {
             let details = flaw.details.iter().map(|detail| format!("    {detail}"));
             std::iter::once(sentence(flaw.to_string())).chain(details)
         });
         sections.push((title.to_owned(), lines.collect()));
     }
-    Some((text?.into(), Details { title: format!("Shapes in {name}"), sections }))
+    // Files that nobody misses in the print are no reason to worry.
+    let (kind, title) = match first? {
+        (FlawKind::NotKept, _) => (NoteKind::Info, format!("Files in {name}")),
+        _ => (NoteKind::Error, format!("Shapes in {name}")),
+    };
+    Some((kind, first?.1.into(), Details { title, sections }))
 }
 
 /// Objects as they arrive, turned the way the printer prefers.
@@ -242,8 +248,8 @@ impl Workspace {
                 if self.matching.is_some() {
                     self.requests.push(Request::Frame(self.selection_bounds()));
                 }
-                if let Some((text, details)) = flaws(&origin.name(), &problems) {
-                    self.note(NoteKind::Error, text, Some(NoteAction::Explain(details)));
+                if let Some((kind, text, details)) = flaws(&origin.name(), &problems) {
+                    self.note(kind, text, Some(NoteAction::Explain(details)));
                 }
                 self.ask_for_unit(&ids, &units);
                 if count > objects::EASY_TO_PLACE {
@@ -478,7 +484,7 @@ impl Workspace {
                 }
             }
         };
-        let is_lossy = problems.iter().any(|problem| problem.kind == FlawKind::Missing);
+        let is_lossy = problems.iter().any(|p| matches!(p.kind, FlawKind::Missing | FlawKind::NotKept));
         let is_partly_read = damaged > 0 || is_lossy || !report.is_clean();
         if let Some(found) = recovered {
             let session::Found { slot, file, partly_read, is_settled, .. } = found;
@@ -492,8 +498,8 @@ impl Workspace {
         }
         self.prefs.add_recent(&path);
         self.begin(Project::with(document, presets), Some(path.clone()));
-        if let Some((text, details)) = flaws(&file_name(&path), &problems) {
-            self.note(NoteKind::Error, text, Some(NoteAction::Explain(details)));
+        if let Some((kind, text, details)) = flaws(&file_name(&path), &problems) {
+            self.note(kind, text, Some(NoteAction::Explain(details)));
         }
         self.partly_read = is_partly_read.then_some(path);
         if let Some((text, details)) = in_plain_words(&report) {

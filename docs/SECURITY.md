@@ -162,9 +162,12 @@ An approved script can do everything that the user can. We approve commands, not
   no two that differ only in capitals (`names::is_plain`). The writer refuses all others (`Packer`), whoever asks.
 - A package for a printer has nothing that came with the project of somebody else: no attached files and no presets. Projects keep
   attached files unless `plain_name` refuses the name or it means something in a project (`is_own_name`).
+  What is refused is told when the project is opened (`ProblemKind::NotKept`). Drawings and textures of parts get plain names instead.
 - A package that somebody else made is written anew from what was read in it (`write_anew`), and that is checked and sent.
 - G-code of others is looked through before it is sent (`engine::inspect`). Harm needs a yes for exactly what was found. Where a
   printer may leave out commands (conditions, objects, small letters), both ways are considered.
+  `gcode::scan` follows the lowest height that the nozzle may have. A new command that sets or uses the height belongs into it and
+  into its generated test (`inspect/heights.rs`), which compares it with simple printers that leave out what they may.
 - What cannot be read plainly (`gcode::plain`) counts as harm, unless the same line is in the printer's own G-code.
 
 This is not judged, so a harmless result is no promise:
