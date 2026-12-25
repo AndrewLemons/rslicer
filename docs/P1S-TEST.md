@@ -80,13 +80,17 @@ target/release/rslicer slice part.stl --package --output-dir out \
      off at the end. Until the job begins, percent and layers are still those of the previous one.
 10. **Busy.** While it prints, send another job with print start: it is refused before the upload. Then send a file
     without print start: it arrives and the print goes on.
-    - Result:
+    - Result: pass (`examples/bambu-control.rs`). "the printer is busy: it is already printing"; the file alone arrives.
 11. **Control.** Pause, resume, then stop. Proves job control and that the status follows.
-    - Result:
+    - Result: pause and resume pass. Paused within 5 s, when the printer lets the nozzle cool to 90 °C; printing again
+      without a fault. A stop from the paused state is accepted and the heaters go off. Stopping while it prints is open.
     - During the pause, homing and moving an axis are refused, and unloading filament works.
-    - Result:
+    - Result: homing is refused by our table; not sent. Unloading not tried.
     - Does the status give the print a number of its own (`is_unique`), or only its name? A stop that expects another
       print is refused.
-    - Result:
+    - Result: only the name, so two prints of one file name cannot be told apart. A command for another print is refused.
 12. **Several spools** (optional). Print a small part in two colours. Proves the mapping of more than one spool.
-    - Result:
+    - Result: partly. Slots 2 and 3 were chosen correctly, and the first change worked. At the change back the printer
+      paused with 0700-8003 and 0700-2200-0002-0004, as spools too large for the AMS had jammed. The commands of the
+      change are those of Orca. While it struggled, `tray_now` named slot 1 and then the external spool, neither of
+      which was in use. A full print with changes in both directions is open.
