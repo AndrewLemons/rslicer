@@ -110,15 +110,17 @@ impl<T: Coordinate, const D: usize> KdTree<T, D> {
         limit: f64,
         occupied: &impl Fn(usize) -> bool,
     ) {
-        self.search_range(p, 0, self.points.len(), 0, visit, limit, occupied);
+        self.search_range(p, 0, self.points.len(), 0, [0.0; D], visit, limit, occupied);
     }
 
+    /// `gap` is how far away the part of space with these points is along each axis.
     fn search_range(
         &self,
         p: &[T; D],
         lo: usize,
         hi: usize,
         axis: usize,
+        mut gap: [f64; D],
         visit: &mut impl FnMut(u32, f64) -> f64,
         mut limit: f64,
         occupied: &impl Fn(usize) -> bool,
@@ -134,9 +136,10 @@ impl<T: Coordinate, const D: usize> KdTree<T, D> {
         let next = (axis + 1) % D;
         let (near, far) =
             if offset < 0.0 { ((lo, middle), (middle + 1, hi)) } else { ((middle + 1, hi), (lo, middle)) };
-        limit = self.search_range(p, near.0, near.1, next, visit, limit, occupied);
-        if offset * offset <= limit {
-            limit = self.search_range(p, far.0, far.1, next, visit, limit, occupied);
+        limit = self.search_range(p, near.0, near.1, next, gap, visit, limit, occupied);
+        gap[axis] = offset;
+        if gap.iter().map(|d| d * d).sum::<f64>() <= limit {
+            limit = self.search_range(p, far.0, far.1, next, gap, visit, limit, occupied);
         }
         limit
     }

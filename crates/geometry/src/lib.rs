@@ -21,6 +21,7 @@
 
 mod aabb;
 mod arc;
+mod area_index;
 mod bridge;
 mod bvh;
 mod elephant_foot;
@@ -53,6 +54,7 @@ mod variable_offset;
 
 pub use aabb::Aabb;
 pub use arc::{Arc, ArcFit, FittedRun, fit_arcs};
+pub use area_index::AreaIndex;
 pub use bridge::{BridgeDetector, BridgeDirection, bridging_direction, bridging_direction_over};
 pub use elephant_foot::compensate_elephant_foot;
 pub use expansion::{
