@@ -1353,3 +1353,38 @@ fn nothing_gets_out_that_leaves_the_printable_space() {
         w.revert_all(&Target::Print);
     }
 }
+
+/// Such as 10 mm in nanometres.
+#[test]
+fn a_model_in_a_far_too_small_unit_opens_calmly_and_can_be_scaled_down() {
+    let folder = tempfile::tempdir().unwrap();
+    for height in [1e5, 1e7, 1e30] {
+        let path = folder.path().join("rod.stl");
+        let mesh = rslicer_mesh::shapes::cuboid(10.0, 10.0, height);
+        rslicer_formats::write_stl(&mesh, std::fs::File::create(&path).unwrap()).unwrap();
+        let mut w = workspace();
+        w.open(&path, None);
+        settle(&mut w);
+        assert!(w.document().objects.len() == 1 && w.notes.is_empty(), "{:?}", w.notes);
+        w.run(Command::Slice);
+        settle(&mut w);
+        let said: Vec<_> = w.problems(w.plate()).map(|problem| problem.text.clone()).collect();
+        assert!(!w.is_sliced(w.plate()) && w.notes.is_empty(), "{:?}", w.notes);
+        assert!(said.len() == 1 && said[0].contains("may be in the wrong unit"), "{said:?}");
+
+        w.run(Command::SelectAll);
+        let factor = Vec3::new(1.0, 1.0, (20.0 / height) as f32);
+        w.drag(&w.grab(), w.selection_bounds().center(), GizmoDrag::Scale(factor), 1);
+        w.seal();
+        let bounds = w.selection_bounds();
+        assert!((bounds.max.z - 20.0).abs() < 0.01 && bounds.min.z.abs() < 0.01, "{height:e}: {bounds:?}");
+        settle(&mut w);
+        w.run(Command::Slice);
+        settle(&mut w);
+        let said: Vec<_> = w.problems(w.plate()).map(|problem| &problem.text).collect();
+        assert!(w.is_sliced(w.plate()), "{height:e}: {:?} {said:?} {bounds:?}", w.notes);
+        w.run(Command::Undo);
+        w.tick();
+        assert!(w.selection_bounds().max.z as f64 > height * 0.99);
+    }
+}

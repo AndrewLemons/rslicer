@@ -398,8 +398,9 @@ fn a_file_from_elsewhere_is_looked_through_before_it_is_sent() {
         harness.get_by_label(label).accesskit_node().is_disabled()
     };
     let not_here = "This file was not sliced here, so it cannot be checked completely.";
-    let mut harness = ready_made("; nothing else", folder.path());
+    let mut harness = ready_made("M302 P1", folder.path());
     assert!(says(&harness, not_here) && !says(&harness, "can harm the printer"));
+    assert!(says(&harness, "extrusion with a cold nozzle (M302, line 5)"));
     assert!(!is_off(&harness, "Only send the file") && !has(&harness, "Print anyway"));
 
     let mut harness_bad = ready_made("M104 S400\nG1 X240\nG1 Z-9", folder.path());

@@ -117,6 +117,10 @@ impl Shell {
             // The printer does not notice when another one is on it.
             label_color(ui, &format!("On the {}", plate_label(plate)), Type::Body, c.ink_2);
         }
+        if let Some(origin) = self.workspace.printer_origin().filter(|_| !is_viewing) {
+            let name = self.workspace.printer_name();
+            label_color(ui, &format!("For “{name}”. {origin}"), Type::Body, c.ink_2);
+        }
         if !is_viewing {
             self.exceptions(ui);
         }
@@ -353,6 +357,12 @@ impl Shell {
                 text += " It is not known what printer this is, so only temperatures were checked.";
             }
             _ => {}
+        }
+        if let Look::Done(inspected) = &look
+            && let Some(note) = &inspected.note
+        {
+            text += "\n";
+            text += note;
         }
         notice(ui, Icon::Info, c.ink_2, c.sunken, &text, |_| {});
         let inspected = match look {

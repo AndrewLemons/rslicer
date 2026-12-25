@@ -9,6 +9,7 @@ use std::ops::ControlFlow;
 
 use rslicer_config::enums::GcodeFlavor;
 
+use crate::changes::{Change, change, split};
 use crate::interpreter::Interpreter;
 use crate::words::{Words, klipper_param};
 use crate::{Cmd, Dialect, Feature, Heater, Op, State};
@@ -57,6 +58,8 @@ pub(crate) fn read_line(
 pub struct Deed<'a> {
     /// Counted from one, as editors do.
     pub line: u64,
+    /// The whole command, without a comment.
+    pub code: &'a str,
     /// Before it happens.
     pub state: &'a State,
     pub what: What,
@@ -75,6 +78,8 @@ pub enum What {
     Cmd(Cmd),
     /// The same letter has two values. Printers differ in which of them they take.
     Twice(char),
+    /// Something that the printer keeps for itself.
+    Changes(Change),
 }
 
 /// Reads a file to its end, or until one of the functions says that it is enough. `is_wanted` hears every now and then how
@@ -197,10 +202,9 @@ impl Scan {
         if code.is_empty() {
             return ControlFlow::Continue(());
         }
-        let name = code.split(|c: char| c.is_ascii_whitespace()).next().unwrap_or(code);
         let is_move = is_move(code);
         if is_move && let Some(letter) = twice(code) {
-            self.tell(line, What::Twice(letter), see)?;
+            self.tell(line, code, What::Twice(letter), see)?;
         }
         let mut ops = std::mem::take(&mut self.ops);
         ops.clear();
@@ -210,20 +214,33 @@ impl Scan {
         } else {
             self.interpreter.command(code, &mut ops);
         }
-        if !is_move && ops.is_empty() {
-            self.other(name, &code[name.len()..], &mut ops);
+        if !is_move {
+            let (name, args) = split(code);
+            if let Some(change) = change(&name, args, self.flavor) {
+                self.tell(line, code, What::Changes(change), see)?;
+            }
+            if ops.is_empty() {
+                self.other(&name, args, &mut ops);
+            }
         }
         for op in &ops {
-            self.tell(line, What::Cmd(op.cmd()), see)?;
+            self.tell(line, code, What::Cmd(op.cmd()), see)?;
             self.state.apply(*op);
         }
         self.ops = ops;
         ControlFlow::Continue(())
     }
 
-    fn tell(&self, line: u64, what: What, see: &mut impl FnMut(Deed) -> ControlFlow<()>) -> ControlFlow<()> {
+    fn tell(
+        &self,
+        line: u64,
+        code: &str,
+        what: What,
+        see: &mut impl FnMut(Deed) -> ControlFlow<()>,
+    ) -> ControlFlow<()> {
         see(Deed {
             line,
+            code,
             state: &self.state,
             what,
             feature: self.feature,
@@ -243,7 +260,7 @@ impl Scan {
         };
         let number = |key| klipper_param(args, key).and_then(rslicer_compat::parse_f64);
         let words = || Words::parse(args);
-        match &*name.to_ascii_uppercase() {
+        match name {
             "SET_HEATER_TEMPERATURE" => {
                 let name = klipper_param(args, "HEATER").unwrap_or("").to_ascii_lowercase();
                 let heater = match () {
@@ -252,6 +269,10 @@ impl Scan {
                     () => Heater::Nozzle,
                 };
                 heat(heater, number("TARGET"));
+            }
+            "PID_CALIBRATE" => {
+                let name = klipper_param(args, "HEATER").unwrap_or("").to_ascii_lowercase();
+                heat(if name.contains("bed") { Heater::Bed } else { Heater::Nozzle }, number("TARGET"));
             }
             "SET_GCODE_OFFSET" => {
                 self.shift = number("Z").unwrap_or(self.shift) + number("Z_ADJUST").unwrap_or(0.0);
@@ -357,6 +378,7 @@ mod tests {
             "M104S400",
             "M0104 S400 ; S200",
             "M303 E0 S400",
+            "m0303S400",
             "M620.1 E F500 T400",
         ] {
             assert_eq!(heat(MarlinLegacy, text), hot, "{text:?}");

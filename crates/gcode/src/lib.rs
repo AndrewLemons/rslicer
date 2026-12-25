@@ -95,6 +95,7 @@
 //! # }
 //! ```
 
+mod changes;
 mod collision;
 mod conflict;
 mod elegoo;
@@ -117,6 +118,7 @@ mod thumbnails;
 pub mod variables;
 mod words;
 
+pub use changes::{Change, Effect};
 pub use conflict::{Conflict, Owner, find_conflict};
 pub use estimate::{Changes, Estimate, EstimateConfig, Estimator, LayerTimes, Mode, Totals};
 pub use feature::Feature;

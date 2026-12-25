@@ -144,7 +144,8 @@ fn assert_harmless(w: &Workspace, mine: &rslicer_presets::Selection, about: &str
         && presets.process.edits == mine.process.edits
         && presets.filaments[0].edits == mine.filaments[0].edits;
     if !is_mine {
-        let left: Vec<_> = risks(w.project()).into_iter().map(|risk| risk.text).collect();
+        let left: Vec<_> =
+            risks(w.project(), &Default::default()).into_iter().map(|risk| risk.text).collect();
         assert_eq!(left, Vec::<String>::new(), "{about}");
         for (kind, choice) in presets.choices() {
             let left: Vec<_> = choice.edits.ids().filter(|id| is_risky(*id)).map(|id| id.key()).collect();
@@ -435,8 +436,12 @@ fn hostile_files_are_harmless_after_the_safe_answer() {
         for path in files {
             let mut w = user(P1S);
             let mine = w.presets().clone();
+            let started = std::time::Instant::now();
             w.open(&path, None);
             settle(&mut w);
+            if started.elapsed().as_secs() > 0 {
+                println!("{:?} for {}", started.elapsed(), path.display());
+            }
             counts[0] += 1;
             if w.risk_question.is_none() {
                 println!("quiet {} {:?}", path.display(), w.presets().printer.preset.name);
@@ -448,4 +453,90 @@ fn hostile_files_are_harmless_after_the_safe_answer() {
         }
     }
     println!("{} files, {} asked", counts[0], counts[1]);
+}
+
+/// Friends name the same printer as they like, which is no reason to ask. Another one behind the name is.
+#[test]
+fn a_printer_of_a_friend_is_named_and_only_disguised_ones_are_asked_about() {
+    let long = format!("{P1S} {}A1", " ".repeat(100));
+    let mine = format!("{P1S} mine");
+    for (own, name, base, is_asked) in [
+        (P1S, "Bobs P1S", P1S, false),
+        (P1S, "Anything", P1S, false),
+        (P1S, &*mine, P1S, false),
+        (P1S, "Bobs A1", P1S, true),
+        (P1S, "Bobs P1S", A1, true),
+        (P1S, &*long, A1, true),
+        (P1S, "Bambu Lab A1 0.4 nozzle of Bob", A1, false),
+        (A1, "Bobs P1S", P1S, true),
+    ] {
+        let mut file = harmless();
+        // What the file says about the model counts for nothing, and is a reason to ask.
+        let model: &[_] = if is_asked { &[("printer_model", "Bambu Lab P1S")] } else { &[] };
+        embed(&mut file, Kind::Printer, name, base, model);
+        let mut w = user(own);
+        begin(&mut w, &file);
+        let model = base.trim_end_matches(" 0.4 nozzle");
+        assert_eq!(w.printer_model(), model, "{name:?}");
+        let about = format!("{name:?} on {base}");
+        let base = short(base);
+        let asked = w.risk_question.as_ref().map(|question| &question.risks);
+        assert_eq!(asked.is_some(), is_asked, "{about}: {asked:?} {:?}", w.notes);
+        assert_eq!(w.printer_origin().unwrap(), format!("From this file, built on {base}"), "{about}");
+        assert!(w.printer_name().chars().count() <= 81, "{about}");
+        let offers = w.offers();
+        let offer = offers.printers.iter().find(|offer| *offer.name == *name && !offer.detail.is_empty());
+        assert_eq!(offer.expect(&about).detail, format!("built on {base}"), "{about}");
+        let said = w.notes.iter().find(|note| note.text.contains("is built on"));
+        assert_eq!(said.is_some(), !is_asked, "{about}");
+        if let Some(note) = said {
+            assert!(note.kind == NoteKind::Info && note.text.contains(&base), "{note:?}");
+            assert_eq!(note.text.ends_with("none of your printers"), !own.starts_with(model), "{note:?}");
+        }
+    }
+    // Who has both printers knows what an A1 is, but not that this is one.
+    let mut file = harmless();
+    embed(&mut file, Kind::Printer, "Bobs printer", A1, &[]);
+    let mut w = user(P1S);
+    w.prefs.connections = vec![crate::printers::pretend::config("a1", "Workshop")];
+    w.prefs.connections[0].model = "Bambu Lab A1".into();
+    begin(&mut w, &file);
+    assert!(w.risk_question.is_none());
+    // Harm is asked about whoever has the printer.
+    let mut file = harmless();
+    embed(&mut file, Kind::Printer, "Bobs P1S", P1S, &[("machine_start_gcode", EVIL)]);
+    let mut w = user(P1S);
+    begin(&mut w, &file);
+    let question = w.risk_question.as_ref().unwrap();
+    assert!(question.risks.iter().any(|risk| risk.text.contains("built on")), "{:?}", question.risks);
+}
+
+/// Each value alone is one that people use.
+#[test]
+fn settings_that_add_up_are_asked_about() {
+    let flow = [("set_other_flow_ratios", "1"), ("print_flow_ratio", "1.2")];
+    let wall = ("inner_wall_flow_ratio", "1.2");
+    for (of_object, of_part, is_asked) in
+        [(&flow[..], &[][..], false), (&[flow[0], wall], &[], false), (&flow, &[wall], true)]
+    {
+        let mut file = harmless();
+        let object = file.document.objects[0].id;
+        let part = file.document.objects[0].parts[0].id;
+        for (key, value) in of_object {
+            let settings = &mut file.document.object_mut(object).unwrap().settings;
+            settings.set_text(OptionId::from_key(key).unwrap(), value).unwrap();
+        }
+        for (key, value) in of_part {
+            let settings = &mut file.document.part_mut(part).unwrap().settings;
+            settings.set_text(OptionId::from_key(key).unwrap(), value).unwrap();
+        }
+        let mut w = user(P1S);
+        begin(&mut w, &file);
+        let asked = w.risk_question.as_ref().map(|question| &question.risks);
+        assert_eq!(asked.is_some(), is_asked, "{of_part:?}: {asked:?}");
+        if is_asked {
+            w.answer_risks(false);
+            assert!(risks(w.project(), &Default::default()).is_empty());
+        }
+    }
 }

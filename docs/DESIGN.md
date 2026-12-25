@@ -163,6 +163,10 @@ is drawn in the colour of the grid. A person can see which plate the settings ar
   printer that the user picked since.
 - "Keep them" waits a second, and holds for this file as it is: another one with the same values is asked about. What the user
   saved is not asked about, and undo asks again about what was turned down.
+- The same goes for its printer: what it is built on stands beside the name in the list, in the panel and before sending, and the
+  model of that base is the one that counts everywhere. Friends call the same printer something else, so there is only a
+  message if the base is a printer that the user has. A question follows if the name speaks of another printer.
+- Settings of an object that go too far only together with those around it are asked about like single ones.
 - A file chooses the names of its filaments, so what they are based on and their material stand below them, and those that go
   beyond 260 °C are always asked about.
 - Vendors change G-code and limits all the time. Where a file does not say that somebody changed a preset, the one here is used
@@ -171,8 +175,9 @@ is drawn in the colour of the grid. A person can see which plate the settings ar
 - Ready-made G-code that somebody opens is looked through for the printer it is about to go to: places out of its reach,
   heights below the bed, temperatures that no filament for it needs, and another model or nozzle size. One calm line always
   says that the file was not made here and cannot be checked completely. Harm is listed and needs a deliberate yes for exactly
-  that list. What was checked is a private copy, and that copy is what is sent. Firmware settings, macros and unknown commands
-  are not judged. What was sliced here shows none of this.
+  that list. So do commands that change offsets, limits, units or sensors of the printer itself, unless its own G-code has them;
+  other settings of the printer are only named. What was checked is a private copy, and that copy is what is sent. Macros and
+  unknown commands are not judged. What was sliced here shows none of this.
 - Presets of an existing OrcaSlicer are imported only when asked, and its files are not changed.
 - Development builds refuse the user's own data folder. Start them with `--datadir DIR`. An option that is not known is an
   error, never a file: the app does not start.

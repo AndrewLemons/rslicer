@@ -9,7 +9,7 @@ use std::ops::ControlFlow;
 use std::sync::Arc;
 
 use rslicer_config::{Harm as OptionHarm, Kind, Lookup, OptionId, PrintConfig, Settings, Value, keys};
-use rslicer_gcode::{Cmd, Deed, Dialect, Feature, Heater, MoveKind, What, scan};
+use rslicer_gcode::{Change, Cmd, Deed, Dialect, Feature, Heater, MoveKind, What, scan};
 use rslicer_geometry::glam::DVec2;
 use rslicer_geometry::{Aabb, MM_PER_UNIT, Point};
 use rslicer_model::BuildVolume;
@@ -99,6 +99,8 @@ pub struct Machine {
     /// `None` if it is not known what the printer is.
     space: Option<(Space, Reach)>,
     hottest: Hottest,
+    /// What the printer's own G-code changes in the printer, each with the whole command.
+    own_changes: Vec<(Change, String)>,
 }
 
 /// Something in a file that the printer should not do.
@@ -114,10 +116,17 @@ pub enum Harm {
     Hot { heater: Heater, celsius: f64, most: f64 },
     /// Says two things at once.
     Twice(char),
+    /// Changes something that the printer keeps for itself, which its own G-code does not.
+    Changes(Change),
 }
 
 impl Harm {
-    /// Each kind is told once, with its worst case.
+    /// Whether this is only worth knowing, and no reason to stop.
+    pub fn is_note(&self) -> bool {
+        matches!(self, Self::Changes(change) if !change.effect.is_dangerous())
+    }
+
+    /// Each kind is told once, with its worst case, but every change.
     pub fn kind(&self) -> usize {
         match self {
             Self::Below { .. } => 0,
@@ -126,6 +135,7 @@ impl Harm {
             Self::Outside { feature: None, .. } => 5,
             Self::Excluded { .. } => 6,
             Self::Twice(_) => 7,
+            Self::Changes(_) => KINDS,
         }
     }
 
@@ -135,7 +145,7 @@ impl Harm {
             Self::Outside { beyond, .. } => *beyond,
             Self::Below { z } => -z,
             Self::Hot { celsius, .. } => *celsius,
-            Self::Excluded { .. } | Self::Twice(_) => 0.0,
+            Self::Excluded { .. } | Self::Twice(_) | Self::Changes(_) => 0.0,
         }
     }
 }
@@ -193,23 +203,26 @@ impl Machine {
         let volume = BuildVolume::of(printer);
         let bounds = volume.outline.bounds();
         let is_known = bounds.size().min_element() > 0.0;
-        let space = is_known.then(|| {
-            let reach = Reach::new(printer, &dialect, &volume);
-            (Space::new(volume), reach)
-        });
-        Self { dialect, space, hottest }
+        let (reach, own_changes) = Reach::new(printer, &dialect, &volume);
+        let space = is_known.then(|| (Space::new(volume), reach));
+        Self { dialect, space, hottest, own_changes }
     }
 
     /// Of which only is known what is true for all.
     pub fn unknown() -> Self {
-        Self { dialect: Dialect { filaments: 0, ..Dialect::default() }, space: None, hottest: Hottest::USUAL }
+        Self {
+            dialect: Dialect { filaments: 0, ..Dialect::default() },
+            space: None,
+            hottest: Hottest::USUAL,
+            own_changes: Vec::new(),
+        }
     }
 
     pub fn is_known(&self) -> bool {
         self.space.is_some()
     }
 
-    /// Reads a whole file, of which next to nothing is kept. The worst comes first. `is_wanted` is asked every now and then
+    /// Reads a whole file, of which next to nothing is kept. The worst comes first, changes of the printer last. `is_wanted` is asked every now and then
     /// whether to go on.
     pub fn inspect(
         &self,
@@ -217,6 +230,8 @@ impl Machine {
         is_wanted: impl Fn() -> bool,
     ) -> Result<Vec<Found>, InspectError> {
         let mut found = [None::<Found>; KINDS];
+        // The first of each. There are only so many commands.
+        let mut changes: Vec<Found> = Vec::new();
         let mut end = None;
         let is_wanted = |bytes: u64| {
             if bytes > LONGEST {
@@ -228,6 +243,12 @@ impl Machine {
         };
         scan(source, self.dialect.clone(), is_wanted, |deed| {
             self.judge(&deed, |harm, at, z| {
+                if let Harm::Changes(_) = harm {
+                    if changes.iter().all(|known| known.harm != harm) {
+                        changes.push(Found { harm, line: deed.line, at, z });
+                    }
+                    return;
+                }
                 let old = &mut found[harm.kind()];
                 if old.is_none_or(|old| harm.degree() > old.harm.degree()) {
                     *old = Some(Found { harm, line: deed.line, at, z });
@@ -237,8 +258,20 @@ impl Machine {
         })?;
         match end {
             Some(error) => Err(error),
-            None => Ok(found.into_iter().flatten().collect()),
+            None => Ok(found.into_iter().flatten().chain(changes).collect()),
         }
+    }
+
+    /// Whether the printer's own G-code does this too. Without limits or not makes no difference where it stands, but for
+    /// what is dangerous the numbers have to be the same.
+    fn is_usual(&self, change: Change, code: &str) -> bool {
+        // On printers of Bambu Lab this is always there.
+        if change.code == "M211" && self.space.is_none() {
+            return true;
+        }
+        self.own_changes.iter().any(|(own, text)| {
+            *own == change && (!change.effect.is_dangerous() || change.code == "M211" || is_like(text, code))
+        })
     }
 
     fn judge(&self, deed: &Deed, mut tell: impl FnMut(Harm, DVec2, f64)) {
@@ -247,6 +280,12 @@ impl Machine {
         let cmd = match deed.what {
             What::Cmd(cmd) => cmd,
             What::Twice(letter) => return tell(Harm::Twice(letter), state.pos.to_mm(), from),
+            What::Changes(change) => {
+                if !self.is_usual(change, deed.code) {
+                    tell(Harm::Changes(change), state.pos.to_mm(), from);
+                }
+                return;
+            }
         };
         match cmd {
             Cmd::Temperature { heater, celsius, .. } => {
@@ -307,17 +346,38 @@ impl Machine {
     }
 }
 
+/// Whether a command is one of a template. Where that works out a value, any will do.
+fn is_like(template: &str, code: &str) -> bool {
+    let (mut wanted, mut words) = (template.split_ascii_whitespace(), code.split_ascii_whitespace());
+    loop {
+        match (wanted.next(), words.next()) {
+            (None, None) => return true,
+            (Some(wanted), Some(word)) => {
+                let is_open = wanted.ends_with(|c: char| c == '=' || c.is_ascii_alphabetic());
+                let start = word.get(..wanted.len());
+                let is_same = start.is_some_and(|start| start.eq_ignore_ascii_case(wanted));
+                if !is_same || (word.len() > wanted.len() && !is_open) {
+                    return false;
+                }
+            }
+            _ => return false,
+        }
+    }
+}
+
 fn is_near_edge(bounds: Aabb<DVec2>, p: DVec2) -> bool {
     (p - bounds.min).min(bounds.max - p).min_element() < EDGE
 }
 
 impl Reach {
-    fn new(printer: &impl Lookup, dialect: &Dialect, volume: &BuildVolume) -> Self {
+    /// Also tells what the G-code changes in the printer.
+    fn new(printer: &impl Lookup, dialect: &Dialect, volume: &BuildVolume) -> (Self, Vec<(Change, String)>) {
         let bounds = volume.outline.bounds();
         // At home, each nozzle is as far from the corner as from the first one.
         let homes = dialect.offsets.iter().fold(bounds, |all, offset| all.including(*offset));
         let mut reach = Self { around: homes, over: 0.0, beside: 0.0, sunk: 0.0, highest: volume.height };
         let mut beside = 0.0_f64;
+        let mut changes = Vec::new();
         let texts = OptionId::all().filter(|id| {
             id.harm() == Some(OptionHarm::Gcode)
                 && matches!(id.def().kind, Kind::String)
@@ -329,6 +389,9 @@ impl Reach {
             let text = plain(text);
             // What is adjusted there is part of the G-code to come.
             let see = |deed: Deed| {
+                if let What::Changes(change) = deed.what {
+                    changes.push((change, deed.code.to_owned()));
+                }
                 let What::Cmd(Cmd::Move { to, dz, .. }) = deed.what else { return ControlFlow::Continue(()) };
                 let z = f64::from(deed.state.z + dz) * MM_PER_UNIT;
                 if deed.is_relative {
@@ -357,7 +420,7 @@ impl Reach {
         reach.beside += offset;
         reach.sunk += offset;
         reach.highest += ABOVE;
-        reach
+        (reach, changes)
     }
 }
 
@@ -465,6 +528,43 @@ mod tests {
         assert_eq!(harms(&p1s, &format!("{line}X250 E1\nM104 S250")), []);
         // Of an unknown printer only this can be said.
         assert_eq!(harms(&Machine::unknown(), "G1 X9999\nM104 S400").len(), 1);
+    }
+
+    #[test]
+    fn changes_of_the_printer_are_told_unless_its_own_gcode_makes_them() {
+        let codes = |machine: &Machine, text: &str| {
+            let found = machine.inspect(text.as_bytes(), || true).unwrap();
+            let code = |found: &Found| match found.harm {
+                Harm::Changes(change) => (change.code, found.line, !found.harm.is_note()),
+                harm => panic!("{harm:?}"),
+            };
+            found.iter().map(code).collect::<Vec<_>>()
+        };
+        let text = "M211 X0 Y0 Z0\nM206 Z-3\nM501\nM206 Z-4\nM149 K\nM301 P9\nM302 P1\nM5001";
+        let all = [
+            ("M206", 2, true),
+            ("M501", 3, false),
+            ("M149", 5, true),
+            ("M301", 6, false),
+            ("M302", 7, false),
+        ];
+        // The A1 does without limits in its own G-code. Of an unknown printer nobody knows.
+        assert_eq!(codes(&machine("Bambu Lab A1 0.4 nozzle"), text), all);
+        assert_eq!(codes(&Machine::unknown(), text), all);
+        let found = codes(&machine(P1S), text);
+        assert!(found[0] == ("M211", 1, true) && found[1..] == all, "{found:?}");
+
+        let mut config = trusted_config(&{
+            let catalog = Catalog::new(Library::embedded());
+            catalog.find(rslicer_presets::Kind::Printer, P1S).unwrap().preset().unwrap().into()
+        })
+        .into_owned();
+        config.set(keys::MACHINE_START_GCODE, "M206 X0 Y0 Z[z_offset] ; mine\nM500".into());
+        let mine = Machine::new(&config, Hottest::USUAL);
+        assert_eq!(codes(&mine, "M206 X0 Y0 Z-0.02\nM500 R"), []);
+        assert_eq!(codes(&mine, "M206 X9 Y0 Z0"), [("M206", 1, true)]);
+        assert!(is_like("SET_KINEMATIC_POSITION Z=0", "set_kinematic_position z=0"));
+        assert!(!is_like("SET_KINEMATIC_POSITION Z=0", "SET_KINEMATIC_POSITION Z=09"));
     }
 
     #[test]

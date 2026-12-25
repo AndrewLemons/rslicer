@@ -100,7 +100,12 @@ impl Workspace {
 
     /// The printer that the G-code on show is for, if it says so.
     pub fn sliced_for(&self) -> String {
-        self.sliced_with().map(|s| s.get_or_default(keys::PRINTER_MODEL).to_string()).unwrap_or_default()
+        let settings = self.sliced_with().map(|s| s.get_or_default(keys::PRINTER_MODEL).to_string());
+        match settings {
+            // The printer of a project can call itself anything.
+            Some(_) if !self.is_viewing() => self.printer_model(),
+            settings => settings.unwrap_or_default(),
+        }
     }
 
     /// The filaments that the G-code on show needs.

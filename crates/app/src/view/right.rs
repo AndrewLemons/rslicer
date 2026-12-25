@@ -187,6 +187,12 @@ impl Shell {
                 }
             }
         });
+        if let Some(origin) = self.workspace.printer_origin() {
+            ui.horizontal(|ui| {
+                ui.add_space(70.0);
+                truncated(ui, &origin, Type::Small, colors(ui).ink_3).on_hover_text(&origin);
+            });
+        }
 
         let (plates, plate) = self.workspace.build_plates();
         if !plates.is_empty() {

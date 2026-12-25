@@ -655,3 +655,40 @@ fn a_question_outlives_a_save_that_failed() {
     click(&mut harness, "Cancel");
     assert!(says(&harness, "folder.3mf") && !harness.state().shell.is_asking());
 }
+
+// ---- Models in the wrong unit ----
+
+#[test]
+fn a_model_far_too_tall_is_shown_and_takes_a_size() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("rod.stl");
+    let mesh = rslicer_mesh::shapes::cuboid(10.0, 10.0, 1e7);
+    rslicer_formats::write_stl(&mesh, std::fs::File::create(&path).unwrap()).unwrap();
+    let mut harness = window(1400.0, 900.0);
+    workspace(&mut harness).open(&path, None);
+    settle(&mut harness);
+    let is_too_tall = |harness: &mut Harness<'static, App>| {
+        let w = workspace(harness);
+        w.problems(w.plate()).any(|problem| problem.text.contains("far taller than this printer"))
+    };
+    assert!(is_too_tall(&mut harness));
+    workspace(&mut harness).run(Command::SelectAll);
+    workspace(&mut harness).run(Command::Scale);
+    harness.run_steps(4);
+    harness.get_by_role_and_label(Role::Switch, "Keep proportions").click();
+    harness.run_steps(4);
+    harness.get_by_role_and_label(Role::SpinButton, "Z").focus();
+    harness.run_steps(3);
+    press(&mut harness, Modifiers::COMMAND, Key::A);
+    harness.event(egui::Event::Text("20".into()));
+    press(&mut harness, Modifiers::NONE, Key::Enter);
+    harness.run_steps(8);
+    settle(&mut harness);
+    // Other fields for the same thing, such as the percentage, must not take it back.
+    let bounds = workspace(&mut harness).selection_bounds();
+    assert!(
+        (bounds.max.z - 20.0).abs() < 0.01 && (bounds.max.x - bounds.min.x - 10.0).abs() < 0.01,
+        "{bounds:?}"
+    );
+    assert!(!is_too_tall(&mut harness));
+}

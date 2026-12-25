@@ -54,6 +54,7 @@ pub fn check(job: &SliceRequest) -> Vec<Problem> {
                 | Reason::TooCloseInTurn { .. }
                 | Reason::TooTall { .. }
                 | Reason::TooHigh
+                | Reason::Heights(rslicer_print::HeightError::TooTall(_))
         )
     };
     // The engine stops at the first thing that makes no sense; the user wants to see all of it.
@@ -95,10 +96,17 @@ pub fn check(job: &SliceRequest) -> Vec<Problem> {
         }
         let limit = job.volume.height;
         if limit > 0.0 && bounds.max.z > limit + 1e-3 {
-            let text = format!(
-                "“{}” is {:.0} mm tall. This printer reaches {limit:.0} mm.",
-                object.name, bounds.max.z
-            );
+            // Nobody can read a number with thirty digits.
+            let text = match bounds.max.z > limit * 20.0 {
+                true => format!(
+                    "“{}” is far taller than this printer, which reaches {limit:.0} mm. It may be in the wrong unit.",
+                    object.name
+                ),
+                false => format!(
+                    "“{}” is {:.0} mm tall. This printer reaches {limit:.0} mm.",
+                    object.name, bounds.max.z
+                ),
+            };
             problems.push(about(Severity::Error, text, None));
         }
         let (size, bed) = (bounds.size(), job.volume.size());

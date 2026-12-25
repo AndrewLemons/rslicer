@@ -11,7 +11,7 @@ use rslicer_config::{CustomGcodeKind, Harm, Value, text};
 use rslicer_model::{Plate, Trial};
 use rslicer_presets::{
     ForeignPrinter, Origin, Owner, PackError, Preset, Risk as Finding, Risks, Selection, Stranger,
-    follow_undeclared, is_beyond, risks as risks_of, squeezed, trusted, trusted_config,
+    combined_risks, follow_undeclared, is_beyond, risks as risks_of, squeezed, trusted, trusted_config,
 };
 use sha2::{Digest, Sha256};
 
@@ -244,8 +244,32 @@ fn built_on(base: &str) -> String {
     format!("It is built on “{}”, and has its size, its limits and its G-code.", short(base))
 }
 
-/// What goes too far in the presets.
-fn of_presets(presets: &Selection) -> Vec<Risk> {
+/// The printer of a file, with what it is built on.
+fn foreign_printer(preset: &Arc<Preset>) -> Option<ForeignPrinter> {
+    let base = trusted_parent(preset).filter(|_| is_foreign(preset))?;
+    ForeignPrinter::new(&preset.name, &base.name)
+}
+
+/// The names of a printer to show in lists: its own, and what it is built on if it comes from a file.
+pub(super) fn names_of_printer(preset: &Arc<Preset>) -> (String, Option<String>) {
+    match foreign_printer(preset) {
+        Some(printer) => (printer.shown_name(), Some(format!("built on {}", short(&printer.base)))),
+        None if is_foreign(preset) && trusted_parent(preset).is_none() => {
+            (short(&preset.name), Some("built on no known printer".into()))
+        }
+        None => (preset.name.to_string(), None),
+    }
+}
+
+/// The model that a printer really is. A file can write any other into its preset.
+pub(super) fn model_of(printer: &Choice) -> String {
+    let own = || printer.get(keys::PRINTER_MODEL);
+    let model = trusted(printer).map_or_else(own, |base| base.config.get(keys::PRINTER_MODEL));
+    model.map(|model| model.to_string()).unwrap_or_default()
+}
+
+/// What goes too far in the presets. `own_models` are those of the printers that the user has.
+fn of_presets(presets: &Selection, own_models: &BTreeSet<String>) -> Vec<Risk> {
     let Risks { found, unknown_printer, foreign_printer, strangers } = risks_of(presets);
     let mut risks = Vec::new();
     if let Some(name) = unknown_printer {
@@ -264,13 +288,16 @@ fn of_presets(presets: &Selection) -> Vec<Risk> {
             fingerprint: fingerprint(&["printer", &name, &all.collect::<Vec<_>>().join("\n")]),
         });
     }
-    if let Some(printer) = foreign_printer.filter(|printer| printer.is_disguised()) {
+    if let Some(printer) = foreign_printer {
+        // Friends give the same printer another name.
+        let is_own = own_models.contains(&model_of(&presets.printer)) && printer.other_model().is_none();
+        let is_harmless = is_own || !printer.is_disguised();
         let ForeignPrinter { name, base } = &printer;
         risks.push(Risk {
             group: None,
             text: format!("The printer “{}” comes from this file. {}", printer.shown_name(), built_on(base)),
             lines: Vec::new(),
-            fix: Fix::Presets(vec![Owner::Printer]),
+            fix: if is_harmless { Fix::None } else { Fix::Presets(vec![Owner::Printer]) },
             fingerprint: fingerprint(&["printer", name, base]),
         });
     }
@@ -349,7 +376,12 @@ fn of_document(document: &Document, presets: &Selection) -> Vec<Risk> {
     }
     let mut found: BTreeMap<(OptionId, String), Same> = BTreeMap::new();
     let mut common = None;
-    let mut look = |place: Place, name: &str, settings: &DynamicConfig, trial: Option<&Trial>| {
+    // `all` is what the place has for itself, and then what it belongs to has.
+    let mut look = |place: Place, name: &str, all: &[&DynamicConfig], trial: Option<&Trial>| {
+        let settings = all[0];
+        if settings.is_empty() {
+            return;
+        }
         let mut own = None;
         for (id, value) in settings.iter().filter(|(id, _)| is_risky(*id)) {
             // A test print has settings of its own. How hot it may get depends on the filament that it is for.
@@ -369,17 +401,39 @@ fn of_document(document: &Document, presets: &Selection) -> Vec<Risk> {
                 same.places.insert(place);
             }
         }
+        // Each for itself may be fine.
+        for Finding { id, harm, value, usual, .. } in combined_risks(all, presets) {
+            if trial.is_none_or(|trial| !trial.allows(id, settings)) {
+                let same = found.entry((id, text::format_value(&value))).or_insert_with(|| Same {
+                    harm,
+                    value,
+                    usual,
+                    places: BTreeSet::new(),
+                    name: short(name),
+                });
+                same.places.insert(place);
+            }
+        }
     };
     for plate in &document.plates {
-        look(Place::Plate(plate.id), &document.plate_name(plate.id), &plate.settings, plate.trial.as_ref());
+        look(
+            Place::Plate(plate.id),
+            &document.plate_name(plate.id),
+            &[&plate.settings],
+            plate.trial.as_ref(),
+        );
     }
     for object in &document.objects {
-        look(Place::Object(object.id), &object.name, &object.settings, None);
+        let plates = document.plates.iter();
+        let plates = plates.filter(|plate| object.instances.iter().any(|copy| copy.plate == Some(plate.id)));
+        let around: Vec<_> =
+            [&object.settings].into_iter().chain(plates.map(|plate| &plate.settings)).collect();
+        look(Place::Object(object.id), &object.name, &around, None);
         for part in &object.parts {
-            look(Place::Part(part.id), &part.name, &part.settings, None);
+            look(Place::Part(part.id), &part.name, &[&[&part.settings], &*around].concat(), None);
         }
         for range in &object.height_ranges {
-            look(Place::Ranges(object.id), &object.name, &range.settings, None);
+            look(Place::Ranges(object.id), &object.name, &[&[&range.settings], &*around].concat(), None);
         }
     }
     let mut risks: Vec<_> = found
@@ -428,8 +482,8 @@ fn of_layers(plate: &Plate, document: &Document, presets: &Selection) -> Option<
 }
 
 /// Everything in a project that goes too far.
-pub(super) fn risks(project: &Project) -> Vec<Risk> {
-    let mut risks = of_presets(&project.presets);
+pub(super) fn risks(project: &Project, own_models: &BTreeSet<String>) -> Vec<Risk> {
+    let mut risks = of_presets(&project.presets, own_models);
     risks.extend(of_document(&project.document, &project.presets));
     risks.sort_by_key(|risk| risk.group);
     risks
@@ -631,12 +685,32 @@ impl Workspace {
         Some(format!("{} from this file, based on {base}", material.unwrap_or_default()).trim().into())
     }
 
+    /// What the printer in use is, if it comes from the open file.
+    pub fn printer_origin(&self) -> Option<String> {
+        let (_, base) = names_of_printer(&self.presets().printer.preset);
+        Some(format!("From this file, {}", base?))
+    }
+
+    /// The name of the printer in use, in one line.
+    pub fn printer_name(&self) -> String {
+        names_of_printer(&self.presets().printer.preset).0
+    }
+
+    /// The models of the printers that the user has: added, connected, or chosen.
+    fn own_models(&self) -> BTreeSet<String> {
+        let added = self.prefs.printers.iter().map(|printer| printer.model.clone());
+        let connected = self.prefs.connections.iter().filter_map(|c| super::sending::find_model(&c.model));
+        let chosen = self.caution.mine.as_ref().map(|mine| model_of(&mine.printer));
+        added.chain(connected.map(|model| model.name().to_owned())).chain(chosen).collect()
+    }
+
     /// Begins to watch over a project from a file. `mine` is what the user had before, `digest` stands for the content of
     /// the file. `is_known` says that the user has seen it already.
     pub(super) fn be_careful(&mut self, mine: Selection, digest: Option<String>, is_known: bool) {
         let is_known =
             is_known || digest.as_ref().is_some_and(|digest| self.prefs.known_files.contains(digest));
-        let mut risks = risks(self.project());
+        self.caution = Caution { mine: Some(mine.clone()), digest, ..Default::default() };
+        let mut risks = risks(self.project(), &self.own_models());
         let presets = self.presets();
         risks.retain(|risk| {
             let is_mine = |owner: &Owner| {
@@ -646,12 +720,27 @@ impl Workspace {
             // A file without a printer, say, goes on with that of the user, who needs no question about it.
             !matches!(&risk.fix, Fix::Presets(owners) if owners.iter().all(is_mine))
         });
-        self.caution = Caution { mine: Some(mine), digest, ..Default::default() };
         if is_known {
             self.caution.agreed = risks.into_iter().map(|risk| risk.fingerprint).collect();
         } else {
             self.ask_about(risks, true);
+            self.name_foreign_printer();
         }
+    }
+
+    /// Says what the printer of a file is, unless that is asked about.
+    fn name_foreign_printer(&mut self) {
+        let presets = self.presets();
+        let Some(printer) = foreign_printer(&presets.printer.preset) else { return };
+        if self.risk_question.is_some() {
+            return;
+        }
+        let other = match self.own_models().contains(&model_of(&presets.printer)) {
+            true => "",
+            false => ", which is none of your printers",
+        };
+        let text = format!("“{}” is built on “{}”{other}", printer.shown_name(), short(&printer.base));
+        self.note(NoteKind::Info, text, None);
     }
 
     /// Asks about those that the user has not agreed to, together with those that still wait for an answer.
@@ -689,7 +778,7 @@ impl Workspace {
     /// Undo and redo can bring back what the user turned down.
     pub(super) fn look_again(&mut self) {
         if !self.caution.declined.is_empty() {
-            let mut risks = risks(self.project());
+            let mut risks = risks(self.project(), &self.own_models());
             risks.retain(|risk| self.caution.declined.contains(&risk.fingerprint));
             self.ask_about(risks, true);
         }
@@ -707,8 +796,9 @@ impl Workspace {
         }
         let known = foreign(before);
         if new.iter().any(|preset| !known.iter().any(|known| Arc::ptr_eq(known, preset))) {
-            let mut risks = of_presets(self.presets());
-            let before = of_presets(before);
+            let own = self.own_models();
+            let mut risks = of_presets(self.presets(), &own);
+            let before = of_presets(before, &own);
             risks.retain(|risk| !before.iter().any(|old| old.fingerprint == risk.fingerprint));
             if !risks.is_empty() {
                 self.ask_about(risks, false);
@@ -732,7 +822,7 @@ impl Workspace {
     /// Whether a file with the project as it is would raise a question that the user has answered already. What they save
     /// is what they want.
     pub(super) fn is_settled(&self) -> bool {
-        self.risk_question.is_none() && !risks(self.project()).is_empty()
+        self.risk_question.is_none() && !risks(self.project(), &self.own_models()).is_empty()
     }
 
     /// Does something with a catalog that has nothing from the open project. What is picked from it can be trusted.

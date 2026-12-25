@@ -137,14 +137,24 @@ impl Offers {
         let mut printers: Vec<_> = catalog
             .presets(Kind::Printer)
             .into_iter()
-            .map(|entry| offer(entry, entry.name().trim_end_matches(" nozzle"), String::new(), ""))
+            .map(|entry| {
+                // What a file calls its printer says little.
+                let foreign = matches!(entry.origin(), Origin::Project | Origin::File);
+                let names = foreign.then(|| entry.preset().ok()).flatten();
+                let (name, base) = match names {
+                    Some(preset) => risks::names_of_printer(&preset),
+                    None => (entry.name().to_owned(), None),
+                };
+                offer(entry, name.trim_end_matches(" nozzle"), base.unwrap_or_default(), "")
+            })
             .collect();
         // The one in use is on the list even if the user took it off or it came with a project.
         let current = &presets.printer.preset;
         if current.origin != Origin::Default && !printers.iter().any(|p| *p.name == *current.name) {
-            let label = current.name.trim_end_matches(" nozzle").to_owned();
+            let (label, base) = risks::names_of_printer(current);
+            let label = label.trim_end_matches(" nozzle").to_owned();
             let (name, group) = (current.name.to_string(), String::new());
-            printers.push(Offer { name, label, detail: String::new(), group, own: false });
+            printers.push(Offer { name, label, detail: base.unwrap_or_default(), group, own: false });
         }
         let mut processes: Vec<_> = fit
             .processes()
@@ -226,7 +236,7 @@ impl Workspace {
 
     /// The model name of the printer in use.
     pub fn printer_model(&self) -> String {
-        self.presets().printer.get(keys::PRINTER_MODEL).map(|m| m.to_string()).unwrap_or_default()
+        risks::model_of(&self.presets().printer)
     }
 
     fn load_preset(&self, kind: Kind, name: &str) -> Result<Arc<Preset>, PresetError> {
