@@ -6,8 +6,8 @@ use rslicer_config::names::clean_name;
 use rslicer_config::{CustomGcodeKind, DynamicConfig, Harm, Lookup, OptionId, Value, keys, text};
 use rslicer_model::Document;
 use rslicer_presets::{
-    Catalog, Kind, Library, Owner, Preset, ProjectError, Risk, Selection, follow_undeclared, is_beyond,
-    loose_risks, risks, trusted_config,
+    Catalog, Kind, Library, MisnamedPrinter, Owner, Preset, ProjectError, Risk, Selection, follow_undeclared,
+    is_beyond, loose_risks, risks, trusted, trusted_config,
 };
 
 use crate::settings::Args;
@@ -108,6 +108,15 @@ pub fn warnings(document: &Document, args: &Args) -> Result<Vec<String>, Project
         texts.push(format!(
             "only the project knows the printer “{printer}”, so its limits and its G-code are those of the project"
         ));
+    }
+    // Of a printer that only the file has, the selection has the base under its own name.
+    let name = project.get_or_default(keys::PRINTER_SETTINGS_ID);
+    let misnamed = trusted(&selection.printer)
+        .filter(|_| !name.is_empty())
+        .and_then(|base| MisnamedPrinter::new(&name, &base.name));
+    if let Some(printer) = misnamed.filter(|_| !args.replaces(Kind::Printer)) {
+        let MisnamedPrinter { name, base } = printer;
+        texts.push(format!("the printer “{name}” comes from the project and is built on “{base}”"));
     }
     for filament in risks.strangers.iter().filter(|_| !args.replaces(Kind::Filament)) {
         if filament.hottest > HOT {
@@ -264,6 +273,14 @@ mod tests {
     fn unknown_printers_and_insertions_are_named() {
         let document = project(&[("printer_settings_id", "Mine"), ("machine_max_speed_z", "9999")]);
         assert!(told(&document, &[]).contains("the printer “Mine"));
+        let giga = ("inherits_group", ";;Elegoo OrangeStorm Giga 0.4 nozzle");
+        let disguised = project(&[("printer_settings_id", "Bambu Lab P1S 0.4 nozzle home"), giga]);
+        let text = "the printer “Bambu Lab P1S 0.4 nozzle home” comes from the project and is built on “Elegoo OrangeStorm \
+                    Giga 0.4 nozzle”";
+        assert!(told(&disguised, &[]).contains(text));
+        let p1s = ("inherits_group", ";;Bambu Lab P1S 0.4 nozzle");
+        let honest = project(&[("printer_settings_id", "Bambu Lab P1S 0.4 nozzle home"), p1s]);
+        assert_eq!(told(&honest, &[]), "");
         let hot = project(&[("filament_settings_id", "Hot"), ("nozzle_temperature_range_high", "480")]);
         assert!(told(&hot, &[]).contains("up to 480 °C"));
 

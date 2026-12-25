@@ -525,4 +525,58 @@ mod tests {
         assert_eq!(loaded.config.get_or_default(keys::LAYER_HEIGHT), 0.1);
         assert_eq!(&*loaded.config.get_or_default(keys::PRINTER_MODEL), "Bambu Lab P1S");
     }
+
+    /// Moves that leave the printable space are an error, which must never happen to a small model in the middle of the bed.
+    #[test]
+    #[ignore = "slices for every printer, which takes a minute"]
+    fn shipped_printers_stay_in_their_space() {
+        use rslicer_presets::{Catalog, Kind, Library, Preset};
+        let catalog = Catalog::new(Library::embedded());
+        let session = Session::new(Keep::Nothing);
+        let (mut count, mut others) = (0, std::collections::BTreeMap::<String, Vec<String>>::new());
+        let mut outside = Vec::new();
+        for printer in Library::embedded().presets(Kind::Printer) {
+            let Ok(mut selection) = catalog.start(Preset::from_system(printer).unwrap()) else { continue };
+            for colors in 1..=2 {
+                if colors == 2 {
+                    let same = selection.filaments[0].clone();
+                    selection.add_filament(same);
+                }
+                let config = selection.full_config();
+                let middle = rslicer_model::BuildVolume::of(&config).outline.bounds().center();
+                let mut document = Document::default();
+                for i in 0..colors {
+                    let mut object =
+                        Object::new("Cube", [Part::new("Cube", shapes::cuboid(20.0, 20.0, 2.0))]);
+                    object.set_filament(i);
+                    let at = middle.extend(0.0) + DVec3::new(30.0 * i as f64, 0.0, 0.0);
+                    let at = Instance::new(document.plates[0].id, DAffine3::from_translation(at));
+                    object.instances.push(at);
+                    document.append(object);
+                }
+                let mut snapshot = Snapshot::of_plate(&document, document.plates[0].id, config);
+                rslicer_engine::make_room_for_tower(&mut snapshot, TOWER_GAP);
+                count += 1;
+                let Err(failure) = session.start(snapshot, Step::Gcode, Arc::new(())).wait() else {
+                    continue;
+                };
+                let is_outside = |p: &Problem| {
+                    use Reason::{GrownOffBed, PathInExcludedArea, PathOutside};
+                    matches!(p.reason, PathOutside { .. } | PathInExcludedArea { .. } | GrownOffBed)
+                };
+                let name = format!("{} ({colors})", printer.name());
+                match failure {
+                    Failure::Problems(found) if found.iter().any(is_outside) => {
+                        outside.push(format!("{name}: {}", Failure::Problems(found)));
+                    }
+                    failure => others.entry(failure.to_string()).or_default().push(name),
+                }
+            }
+        }
+        for (failure, names) in &others {
+            println!("{failure}: {} times, such as {}", names.len(), names[0]);
+        }
+        println!("{count} prints, {} outside", outside.len());
+        assert!(count > 1000 && outside.is_empty(), "{outside:#?}");
+    }
 }
