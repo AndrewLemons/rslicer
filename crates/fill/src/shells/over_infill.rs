@@ -1,23 +1,29 @@
 //! Bridges over sparse infill: finds solid areas with little below them, and stretches them to the lines that can hold them.
 
-use rslicer_config::Step;
 use rslicer_config::enums::{ExtraBridgeLayer, InfillPattern, InternalBridgeFilter};
+use rslicer_config::{RegionConfig, Step};
 use rslicer_geometry::{
-    AreaOps, EPSILON, EPSILON_MM, ExPolygonRef, Keep, MultiPolygon, Polygon, Polyline, UNITS_PER_MM,
-    mm_to_units_f64,
+    AreaIndex, AreaOps, EPSILON, EPSILON_MM, ExPolygonRef, Keep, MultiPolygon, Path, Point, Polygon,
+    Polyline, Rect, Segment, UNITS_PER_MM, mm_to_units_f64,
 };
 use rslicer_print::{
     Flow, FlowRole, Job, LayerId, Layered, ObjectContext, RegionId, SliceError, Surface, SurfaceKind,
     WallAreas,
 };
 
-use super::anchoring::{bridging_angle, stretch_to_anchors};
+use super::anchoring::{Supports, Voters, bridging_angle, stretch_to_anchors};
 use super::areas::{LineTable, State, append};
 use SurfaceKind::{Internal, InternalBridge, InternalSolid, Top, Void};
 
 const SLACK: f64 = EPSILON as f64;
 /// Bridges sag into the infill below, so it has to be hollow almost as deep as a thread is thick.
 const DEPTH: f64 = 0.9;
+
+/// How far in mm from a bridge its supports are looked for, one after the other until enough are found. The last is farther than
+/// any printer is wide.
+const REACHES: [f64; 3] = [10.0, 40.0, 2000.0];
+/// Lines of lightning infill farther from a bridge than this do not hold it.
+const LIGHTNING_REACH: f64 = 10.0;
 
 /// A solid area that wants to be a bridge.
 #[derive(Clone, Debug)]
@@ -64,9 +70,10 @@ pub(super) fn find_candidates(
         if hollow.is_empty() && filter != InternalBridgeFilter::NoFilter {
             return Ok(out);
         }
+        let hollow = AreaIndex::new(&hollow);
         for (region, areas) in object.region_ids().zip(&fill[layer]) {
             for solid in areas.of(InternalSolid).iter() {
-                let unsupported = solid.intersection(&hollow);
+                let unsupported = solid.intersection(&hollow.near(solid.bounds(), 0.0));
                 let area = if filter == InternalBridgeFilter::NoFilter {
                     unsupported.offset(4.0 * spacing)
                 } else {
@@ -229,7 +236,7 @@ impl Stretch<'_> {
             out
         };
         let top = collect(&[Top]);
-        let mut free = collect(&[Internal, InternalSolid]).closed(SLACK).intersection(&deep);
+        let free = collect(&[Internal, InternalSolid]).closed(SLACK).intersection(&deep);
         let mut lightning = MultiPolygon::new();
         for (region, areas) in self.object.region_ids().zip(regions) {
             if self.object.region(region).infill.sparse_infill_pattern == InfillPattern::Lightning {
@@ -242,66 +249,51 @@ impl Stretch<'_> {
             let lines = sparse_lines(layer_below)?;
             free.offset(-spacing).clip_paths(lines.iter().map(|l| &**l), Keep::Inside)
         };
+        let anchors = Voters::new(anchors.iter().flat_map(|l| l.segments()), f64::INFINITY);
 
+        let [deep, core, top, free, lightning, whole] =
+            [&deep, &core, &top, &free, &lightning, &whole].map(AreaIndex::new);
+        let around = Around { top, free, whole, anchors };
         let mut out: Vec<Candidate> = Vec::new();
+        let mut bounds: Vec<Rect> = Vec::new();
         for candidate in candidates {
             let flow = bridge_flow(self.object, self.layer, candidate.region)?;
             let spacing = mm_to_units_f64(flow.spacing());
             let infill = &self.object.region(candidate.region).infill;
-            let bridged = candidate.area.offset(spacing).intersection(&deep);
-            let bridged: MultiPolygon = bridged.iter().filter(|area| area.overlaps(&core)).collect();
-            if bridged.is_empty() {
-                continue;
-            }
-            let limits = bridged.union(&free);
             // Lines that change direction all the time hold a bridge anywhere, but need a closer look.
             let turning = matches!(
                 infill.sparse_infill_pattern,
                 InfillPattern::HilbertCurve | InfillPattern::OctagramSpiral
             );
-
-            let mut supports: Vec<Polyline> = Vec::new();
-            for area in [whole.offset(1.3 * spacing), limits.offset(0.3 * spacing)] {
-                supports.extend(area.rings().map(|r| r.open_at(0)));
+            let grown = candidate.area.offset(spacing);
+            let bridged = grown.intersection(&deep.near(grown.bounds(), 0.0));
+            let core = core.near(bridged.bounds(), 0.0);
+            let bridged: MultiPolygon = bridged.iter().filter(|area| area.overlaps(&core)).collect();
+            if bridged.is_empty() {
+                continue;
             }
-            supports.extend(anchors.iter().cloned());
-            let mut angle = self
-                .angle_across_curve(candidate, &bridged, turning && !anchors.is_empty(), layer_below)
-                .unwrap_or_else(|| {
-                    let voters = if anchors.is_empty() { &supports } else { &anchors };
-                    bridging_angle(&bridged, voters, &supports, spacing)
-                });
-            let shells = &self.object.region(candidate.region).shells;
-            if shells.internal_bridge_angle > 0.0 {
-                let own = shells.internal_bridge_angle.to_radians();
-                angle = if shells.relative_bridge_angle {
-                    angle + own
-                } else {
-                    own + if infill.align_infill_direction_to_model { self.rotation } else { 0.0 }
-                };
-            }
-            if !lightning.is_empty() && bridged.overlaps(&lightning) {
-                let near = bridged.offset(mm_to_units_f64(10.0));
-                supports = near.clip_paths(supports.iter().map(|l| &**l), Keep::Inside);
-            }
-
-            let step = if turning { spacing / 4.0 } else { spacing }.max(1.0);
-            let mut area = stretch_to_anchors(&bridged, &supports, &flow, angle, step, false);
-            // Bridges that meet run the same way.
-            let near = area.offset(3.0 * spacing);
-            let meets = |other: &&Candidate| {
-                other.area.bounds().intersects(near.bounds()) && other.area.overlaps(&near)
+            let over_lightning = bridged.overlaps(&lightning.near(bridged.bounds(), 0.0));
+            let known = self.angle_across_curve(
+                candidate,
+                &bridged,
+                turning && !around.anchors.is_empty(),
+                layer_below,
+            );
+            let bridge = Bridge {
+                area: &bridged,
+                flow: &flow,
+                spacing,
+                turning,
+                over_lightning,
+                known,
+                config: self.object.region(candidate.region),
+                rotation: if infill.align_infill_direction_to_model { self.rotation } else { 0.0 },
             };
-            if let Some(other) = out.iter().find(meets) {
-                angle = other.angle;
-                area = stretch_to_anchors(&bridged, &supports, &flow, angle, step, false);
-            }
-            area = area.opened(0.75 * spacing).closed(spacing);
-            if turning && !area.is_empty() {
-                area = area.union(&stretch_to_anchors(&area, &supports, &flow, angle, step, true));
-            }
-            area = area.intersection(&limits).intersection(&whole).difference(&top);
-            free = free.difference(&area);
+            let found = REACHES.iter().find_map(|&reach| {
+                bridge.lay(&around, mm_to_units_f64(reach), reach == REACHES[2], &out, &bounds)
+            });
+            let (area, angle) = found.expect("nothing is out of the last reach");
+            bounds.push(area.bounds());
             out.push(Candidate { area, angle, ..candidate.clone() });
         }
         Ok(out)
@@ -339,6 +331,114 @@ impl Stretch<'_> {
             let angle = (self.direction)(candidate.region, below);
             (angle + std::f64::consts::FRAC_PI_2).rem_euclid(std::f64::consts::PI)
         })
+    }
+}
+
+/// What there is on a layer besides the bridges.
+struct Around<'a> {
+    top: AreaIndex<&'a MultiPolygon>,
+    /// What bridges may cover, not counting other bridges.
+    free: AreaIndex<&'a MultiPolygon>,
+    /// Everything within the walls.
+    whole: AreaIndex<&'a MultiPolygon>,
+    /// Lines of the infill below.
+    anchors: Voters,
+}
+
+/// A bridge to be stretched.
+struct Bridge<'a> {
+    area: &'a MultiPolygon,
+    flow: &'a Flow,
+    spacing: f64,
+    turning: bool,
+    over_lightning: bool,
+    /// The angle, where the infill below decides on it.
+    known: Option<f64>,
+    config: &'a RegionConfig,
+    /// By which fixed angles turn.
+    rotation: f64,
+}
+
+impl Bridge<'_> {
+    /// Finds an angle and stretches the bridge until it rests on something. `others` are the bridges before it with their
+    /// `bounds`.
+    ///
+    /// Looks only at what lies within `reach`. Returns `None` if something farther away could matter, unless this is the
+    /// `last` try.
+    fn lay(
+        &self,
+        around: &Around,
+        reach: f64,
+        last: bool,
+        others: &[Candidate],
+        bounds: &[Rect],
+    ) -> Option<(MultiPolygon, f64)> {
+        let &Self { area: bridged, flow, spacing, turning, .. } = self;
+        let place = bridged.bounds().inflated(reach);
+        // Bridges end a line's width behind what holds them.
+        let margin = 4.0 * spacing;
+        let nearby = place.inflated(margin);
+        let mut free = around.free.near(place, margin);
+        let covered: Vec<&MultiPolygon> =
+            others.iter().zip(bounds).filter(|(_, b)| b.intersects(nearby)).map(|(o, _)| &o.area).collect();
+        if !covered.is_empty() {
+            free = free.difference(&covered);
+        }
+        let limits = bridged.union(&free);
+        let whole = around.whole.near(place, margin);
+
+        let mut segments: Vec<Segment> = Vec::new();
+        for area in [whole.offset(1.3 * spacing), limits.offset(0.3 * spacing)] {
+            segments.extend(area.rings().flat_map(|r| r.segments()));
+        }
+        segments.extend(around.anchors.near(place));
+        let mut supports = Supports { segments: &segments, reach, all: last };
+        let angle = match self.known {
+            Some(angle) => Some(angle),
+            None if around.anchors.is_empty() => {
+                let reach = if last { f64::INFINITY } else { reach };
+                bridging_angle(bridged, &Voters::new(segments.iter().copied(), reach), supports, spacing)
+            }
+            None => bridging_angle(bridged, &around.anchors, supports, spacing),
+        };
+        let mut angle = angle?;
+        if self.config.shells.internal_bridge_angle > 0.0 {
+            let own = self.config.shells.internal_bridge_angle.to_radians();
+            angle = own + if self.config.shells.relative_bridge_angle { angle } else { self.rotation };
+        }
+        let held;
+        if self.over_lightning {
+            let near = bridged.offset(mm_to_units_f64(LIGHTNING_REACH));
+            supports.all |= place.contains_rect(near.bounds());
+            let lines: Vec<[Point; 2]> = segments.iter().map(|s| [s.a, s.b]).collect();
+            let lines = near.clip_paths(lines.iter().map(|l| Path::new(l)), Keep::Inside);
+            held = lines.iter().flat_map(|l| l.segments()).collect::<Vec<_>>();
+            supports.segments = &held;
+        }
+
+        let step = if turning { spacing / 4.0 } else { spacing }.max(1.0);
+        let mut area = stretch_to_anchors(bridged, supports, flow, angle, step, false)?;
+        // Bridges that meet run the same way.
+        let near = area.offset(3.0 * spacing);
+        let mut others = others.iter().zip(bounds);
+        let meets = |&(other, bounds): &(&Candidate, &Rect)| {
+            bounds.intersects(near.bounds()) && other.area.overlaps(&near)
+        };
+        if let Some((other, _)) = others.find(meets) {
+            angle = other.angle;
+            area = stretch_to_anchors(bridged, supports, flow, angle, step, false)?;
+        }
+        area = area.opened(0.75 * spacing).closed(spacing);
+        if turning && !area.is_empty() {
+            // From here on less is left of the reach.
+            let (from, to) = (bridged.bounds(), area.bounds());
+            let grown = [from.min - to.min, to.max - from.max].map(|d| d.x.max(d.y)).into_iter().max();
+            supports.reach -= grown.unwrap_or(0) as f64;
+            area = area.union(&stretch_to_anchors(&area, supports, flow, angle, step, true)?);
+        }
+        let area = area.intersection(&limits).intersection(&whole);
+        let area = area.difference(&around.top.near(area.bounds(), 0.0));
+        Some((area, angle))
     }
 }
 

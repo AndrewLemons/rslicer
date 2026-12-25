@@ -3,11 +3,11 @@
 use rslicer_config::enums::{InfillPattern, IroningType, SurfaceCenter, SurfaceFillOrder};
 use rslicer_geometry::{AreaOps, ExPolygonRef, MultiPolygon, UNITS_PER_MM, mm_to_units_f64};
 use rslicer_print::{
-    ChainInfo, FilamentId, Flow, GroupInfo, IslandId, LayerId, Order, PathStyle, RegionId, Role, SurfaceKind,
-    Surfaces, Toolpaths,
+    ChainInfo, FilamentId, Flow, GroupInfo, IslandFinder, IslandId, LayerId, Order, PathStyle, RegionId,
+    Role, SurfaceKind, Surfaces, Toolpaths,
 };
 
-use crate::infill::{Filler, nearest_island};
+use crate::infill::Filler;
 use crate::patterns::{self, Filled, Request, Scratch};
 use crate::smooth::Smoothing;
 
@@ -53,13 +53,14 @@ impl Filler<'_> {
                 None => jobs.push((recipe, region, area)),
             }
         }
+        let islands = self.islands[layer].finder();
         for (recipe, region, area) in jobs {
             if area.is_empty() {
                 continue;
             }
             let room = self.islands[layer].areas().offset(-mm_to_units_f64(recipe.inset));
             for piece in area.snug().intersection(&room).iter() {
-                self.iron_piece(layer, region, &recipe, piece, scratch, out);
+                self.iron_piece(layer, &islands, region, &recipe, piece, scratch, out);
             }
         }
     }
@@ -135,6 +136,7 @@ impl Filler<'_> {
     fn iron_piece(
         &self,
         layer: LayerId,
+        islands: &IslandFinder<'_>,
         region: RegionId,
         recipe: &Recipe,
         area: ExPolygonRef<'_>,
@@ -194,7 +196,7 @@ impl Filler<'_> {
         let mut filled = Filled::default();
         patterns::fill(&request, scratch, &mut filled);
         let Some(first) = filled.lines.iter().next().map(|l| l[0]) else { return };
-        let island = nearest_island(&self.islands[layer], first).unwrap_or(IslandId(0));
+        let island = islands.nearest(first).unwrap_or(IslandId(0));
         let mut writer = out.group(GroupInfo::new(region, island, Order::Fixed));
         for line in filled.lines.iter() {
             writer.chain(ChainInfo::default()).path(&style, line);

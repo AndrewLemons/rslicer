@@ -3,13 +3,12 @@
 use rslicer_config::FloatOrPercent;
 use rslicer_config::enums::{GapFillTarget, InfillPattern, SurfaceCenter, SurfaceFillOrder};
 use rslicer_geometry::{
-    AreaOps, Cap, ExPolygonRef, MultiPolygon, Path, Point, Polyline, ThickPolyline, UNITS_PER_MM,
-    mm_to_units_f64,
+    AreaOps, Cap, ExPolygonRef, MultiPolygon, Path, Polyline, ThickPolyline, UNITS_PER_MM, mm_to_units_f64,
 };
 use rslicer_print::{
-    ChainInfo, Flow, FlowError, FlowRole, GroupInfo, GroupWriter, IslandId, IslandLayer, LayerId, Layered,
-    ObjectContext, Order, PathStyle, RegionId, Role, SliceError, Stroke, Surfaces, Toolpaths, WallAreas,
-    coverage,
+    ChainInfo, Flow, FlowError, FlowRole, GroupInfo, GroupWriter, IslandFinder, IslandId, IslandLayer,
+    LayerId, Layered, ObjectContext, Order, PathStyle, RegionId, Role, SliceError, Stroke, Surfaces,
+    Toolpaths, WallAreas, coverage,
 };
 
 use crate::gaps::{self, Item};
@@ -179,7 +178,7 @@ impl<'a> Filler<'a> {
         out: &mut Toolpaths,
     ) -> Result<(), SliceError> {
         let mut filled = Filled::default();
-        let islands = &self.islands[layer];
+        let islands = &self.islands[layer].finder();
         for group in &self.groups(layer, surfaces, areas)? {
             let recipe = &group.recipe;
             for area in group.area.iter() {
@@ -214,7 +213,7 @@ impl<'a> Filler<'a> {
     fn locked_zag(
         &self,
         layer: LayerId,
-        islands: &IslandLayer,
+        islands: &IslandFinder<'_>,
         group: &Group<'a>,
         area: ExPolygonRef<'_>,
         scratch: &mut Scratch,
@@ -253,7 +252,7 @@ impl<'a> Filler<'a> {
     // Orca: FillBase.cpp::Fill::fill_surface_extrusion
     fn write(
         &self,
-        islands: &IslandLayer,
+        islands: &IslandFinder<'_>,
         group: &Group<'a>,
         flow: &Flow,
         area: ExPolygonRef<'_>,
@@ -287,7 +286,8 @@ impl<'a> Filler<'a> {
         let gap_style = PathStyle::new(Role::GapFill, &recipe.flow);
 
         let first = lines.iter().next().map(|l| l[l.len() / 2]).or(filled.thick.first().map(|l| l.points[0]));
-        let island = first.and_then(|p| nearest_island(islands, p)).unwrap_or(IslandId(0));
+        // Lines can stick out a bit.
+        let island = first.and_then(|p| islands.nearest(p)).unwrap_or(IslandId(0));
         let order = if fixed { Order::Fixed } else { Order::Any };
         let mut writer = out.group(GroupInfo::new(region, island, order));
         let info = ChainInfo { one_way: recipe.pattern == InfillPattern::Grid, ..ChainInfo::default() };
@@ -373,16 +373,4 @@ pub(crate) fn write_thick(
     }
     let widths: Vec<f32> = line.widths.iter().map(|&w| width(w)).collect();
     writer.chain(info).variable(style, &line.points, &widths);
-}
-
-/// The island that a line belongs to. Lines can stick out a bit.
-pub(crate) fn nearest_island(islands: &IslandLayer, p: Point) -> Option<IslandId> {
-    islands.at(p).or_else(|| {
-        let distance = |i: &usize| {
-            let area = islands.areas().get(*i).and_then(|a| a.closest_point(p));
-            area.map_or(f64::INFINITY, |q| q.distance(p))
-        };
-        let nearest = (0..islands.areas().len()).min_by(|a, b| distance(a).total_cmp(&distance(b)));
-        nearest.map(IslandId::from_index)
-    })
 }
