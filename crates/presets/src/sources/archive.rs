@@ -13,10 +13,13 @@ use super::content;
 pub const MAX_ARCHIVE: u64 = 64 << 20;
 /// All that is unpacked to disk.
 pub const MAX_UNPACKED: u64 = 256 << 20;
-/// All presets together.
-pub const MAX_TEXT: u64 = 64 << 20;
-/// One preset, or another text.
-pub const MAX_TEXT_FILE: u64 = 1 << 20;
+/// All presets together. In memory, a preset takes up to some hundred times the size of its file while it is read, and
+/// ten times later.
+pub const MAX_TEXT: u64 = 32 << 20;
+/// One preset. Those of manufacturers with the longest G-code have a tenth.
+pub const MAX_PRESET: u64 = 256 << 10;
+/// One of the other texts.
+const MAX_OTHER: u64 = 4 << 20;
 /// One picture or model.
 pub const MAX_ASSET: u64 = 32 << 20;
 /// Files and folders, those that are not needed included.
@@ -41,7 +44,7 @@ pub enum ArchiveError {
     Several(Vec<String>),
     #[error("the archive has more than {MAX_ENTRIES} files")]
     TooMany,
-    #[error("`{name}` is larger than the {} MB that are allowed", limit >> 20)]
+    #[error("`{name}` is larger than the {} kB that are allowed", limit >> 10)]
     FileTooLarge { name: String, limit: u64 },
     #[error("unpacked, the {what} of the archive take more than the {} MB that are allowed", limit >> 20)]
     TooLarge { what: &'static str, limit: u64 },
@@ -95,7 +98,11 @@ pub(crate) fn unpack(archive: &[u8], folder: &Path) -> Result<usize, ArchiveErro
         if !names.insert(name.to_ascii_lowercase()) {
             return Err(ArchiveError::Twice(name));
         }
-        let limit = if role == content::Role::Asset { MAX_ASSET } else { MAX_TEXT_FILE };
+        let limit = match role {
+            content::Role::Preset => MAX_PRESET,
+            content::Role::Asset => MAX_ASSET,
+            content::Role::Other => MAX_OTHER,
+        };
         let mut raw = Vec::new();
         data.take(limit + 1).read_to_end(&mut raw).map_err(damaged)?;
         let size = raw.len() as u64;
@@ -455,11 +462,11 @@ mod tests {
 
     #[test]
     fn small_archives_cannot_become_large() {
-        let big = vec![b' '; MAX_TEXT_FILE as usize + 1];
+        let big = vec![b' '; MAX_PRESET as usize + 1];
         for result in both(&[MANIFEST, ("filaments/a.toml", &big)]) {
             assert!(matches!(result, Err(ArchiveError::FileTooLarge { .. })), "{result:?}");
         }
-        let names: Vec<_> = (0..65).map(|n| format!("filaments/{n}.toml")).collect();
+        let names: Vec<_> = (0..129).map(|n| format!("filaments/{n}.toml")).collect();
         let mut files = vec![MANIFEST];
         files.extend(names.iter().map(|name| (name.as_str(), &big[1..])));
         for result in both(&files) {

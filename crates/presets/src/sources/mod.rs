@@ -14,6 +14,9 @@
 //! [`Sources::update`] fetch, unpack within limits, check, and leave the result for [`Sources::agree`] or
 //! [`Sources::refuse`]. Only an agreement changes what is in use, and then the library is replaced as a whole.
 //!
+//! Before that, [`Sources::risks`] says what of it could do harm. No library is exempt, also not updates of the official
+//! one.
+//!
 //! Folders are read in place. The user agrees to them once; after that, changes in them show at once.
 //!
 //! [`Sources::libraries`] opens everything in this order: the built-in library or a newer release of it, then what was added in
@@ -41,7 +44,7 @@ use tempfile::TempDir;
 use url::Url;
 
 pub use address::{AddressError, Source};
-pub use archive::{ArchiveError, MAX_ARCHIVE, MAX_ASSET, MAX_ENTRIES, MAX_TEXT, MAX_TEXT_FILE, MAX_UNPACKED};
+pub use archive::{ArchiveError, MAX_ARCHIVE, MAX_ASSET, MAX_ENTRIES, MAX_PRESET, MAX_TEXT, MAX_UNPACKED};
 pub use author::{AuthorError, NewLibrary, Published, create, publish};
 pub use content::{ContentHash, HashError};
 pub use fetch::{Fetch, FetchError, Offline};
@@ -49,13 +52,15 @@ pub use fetch::{Fetch, FetchError, Offline};
 pub use https::Https;
 pub use list::{Added, Content};
 pub use releases::{IndexError, Release};
-pub use review::{MAX_DEPTH, MAX_PROBLEMS, ReviewError};
+pub use review::{MAX_DEPTH, MAX_PROBLEMS, MAX_TABLES, ReviewError};
 
 use crate::Libraries;
 use crate::check::Finding;
+use crate::libraries::ChainError;
 use crate::library::{Library, LibraryError};
 use crate::manifest::{MANIFEST, Manifest, compare_versions};
 use crate::names::LibraryId;
+use crate::trust::Risk;
 use releases::Index;
 
 /// Where newer releases of the official library are. Empty as long as there is no such place; a `source` under
@@ -86,6 +91,8 @@ pub enum SourceError {
     WrongHash(Url),
     #[error(transparent)]
     Review(#[from] ReviewError),
+    #[error(transparent)]
+    Chain(#[from] ChainError),
     #[error("there is no library at {0}")]
     Nothing(Source),
     #[error(
@@ -353,6 +360,15 @@ impl Sources {
             _ => return Ok(None),
         };
         Ok(Some(Pending { id: one.id.clone(), source: one.source.clone(), content, folder, current }))
+    }
+
+    /// What of a pending library could do harm, compared with what the user has agreed to before.
+    pub fn risks(&self, pending: &Pending) -> Result<Vec<Risk>, SourceError> {
+        let library = Library::open_folder(&pending.folder)?;
+        let current = pending.current.as_ref().map(|folder| Library::open_folder(folder)).transpose()?;
+        // A newer official library is an update of the one in the program.
+        let built_in = self.built_in.as_deref().filter(|library| *library.id() == pending.id);
+        Ok(self.without(&pending.id).library_risks(&library, current.as_ref().or(built_in))?)
     }
 
     /// Adds a library, which is used once the user agrees. Asking again for one that was not agreed to fetches it anew.

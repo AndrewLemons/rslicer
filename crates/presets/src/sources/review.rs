@@ -1,21 +1,23 @@
 //! Whether a library from elsewhere can be used at all, before anybody is asked about it.
 
 use std::collections::HashMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use rayon::prelude::*;
 
-use super::archive::MAX_TEXT_FILE;
+use super::archive::MAX_PRESET;
 use super::content;
 use crate::check::{Finding, FindingKind, Severity, check_library};
 use crate::libraries::Libraries;
 use crate::library::{Library, LibraryError};
 use crate::names::{Kind, LibraryId, PresetId};
-use crate::{MANIFEST, Manifest};
+use crate::{MANIFEST, Manifest, ProblemKind};
 
 /// Presets that extend each other in one line. Three or four are usual.
 pub const MAX_DEPTH: usize = 16;
-/// Settings and fields that this version does not know, in all presets.
+/// `[[when]]` and `[[for]]` tables in all presets. Even an empty one takes some hundred bytes of memory.
+pub const MAX_TABLES: usize = 100_000;
+/// Settings and fields that this version does not know, in all presets. Long names count more.
 pub const MAX_PROBLEMS: usize = 20_000;
 /// How many of the texts are read for all presets together, with those of what they extend.
 const MAX_INHERITED: u64 = 2 << 30;
@@ -60,11 +62,13 @@ pub(crate) fn manifest(folder: &Path) -> Result<Manifest, ReviewError> {
 ///
 /// `others` are the libraries that it may name.
 pub(crate) fn review(folder: &Path, others: &Libraries) -> Result<Vec<Finding>, ReviewError> {
+    let files = content::files(folder)?;
+    are_reasonable(&files)?;
     let library = Library::open_folder(folder)?;
     if library.entries().is_empty() && library.problems().is_empty() {
         return Err(ReviewError::Empty);
     }
-    is_reasonable(folder, &library)?;
+    is_reasonable(&files, &library)?;
     let home = library.id().clone();
     drop(library);
     let mut findings = check_library(folder, others)?;
@@ -95,24 +99,42 @@ pub(crate) fn has_errors(findings: &[Finding]) -> bool {
     findings.iter().any(|finding| finding.severity() == Severity::Error)
 }
 
+/// Refuses files that take much more memory than their size, before all of them are in memory.
+fn are_reasonable(files: &[(String, PathBuf)]) -> Result<(), ReviewError> {
+    let presets = files.par_iter().filter(|(name, _)| content::role(name) == Some(content::Role::Preset));
+    let weigh = |(_, path): &(String, PathBuf)| {
+        if size(path) > MAX_PRESET {
+            return Err(ReviewError::Excessive("a preset has more than 256 kB"));
+        }
+        // Those that cannot be read are reported later.
+        let Ok(file) = crate::PresetFile::read(path) else { return Ok((0, 0)) };
+        let preset = file.preset();
+        let tables = preset.when.len() + preset.offered_for.as_ref().map_or(0, Vec::len);
+        Ok((tables, preset.problems.iter().map(|problem| effort(&problem.kind)).sum()))
+    };
+    let (tables, problems) = presets.map(weigh).try_reduce(|| (0, 0), |a, b| Ok((a.0 + b.0, a.1 + b.1)))?;
+    if tables > MAX_TABLES {
+        return Err(ReviewError::Excessive("it has too many [[when]] tables"));
+    }
+    if problems > MAX_PROBLEMS {
+        return Err(ReviewError::Excessive("it has too many settings that this version does not know"));
+    }
+    Ok(())
+}
+
+fn size(path: &Path) -> u64 {
+    path.metadata().map_or(0, |data| data.len())
+}
+
 /// Refuses libraries that are made to keep the checks, or lists of presets, busy for hours. All of this takes a time that
 /// only grows with the size of the library.
-fn is_reasonable(folder: &Path, library: &Library) -> Result<(), ReviewError> {
-    let sizes: HashMap<String, u64> = content::files(folder)?
-        .into_iter()
-        .map(|(name, path)| (name, path.metadata().map_or(0, |data| data.len())))
-        .collect();
-    if sizes
-        .iter()
-        .any(|(name, size)| content::role(name) == Some(content::Role::Preset) && *size > MAX_TEXT_FILE)
-    {
-        return Err(ReviewError::Excessive("a preset has more than 1 MB"));
-    }
+fn is_reasonable(files: &[(String, PathBuf)], library: &Library) -> Result<(), ReviewError> {
+    let sizes: HashMap<&str, u64> = files.iter().map(|(name, path)| (&**name, size(path))).collect();
     let entries: HashMap<(Kind, &PresetId), &crate::Entry> =
         library.entries().iter().map(|entry| ((entry.kind(), &entry.id), entry)).collect();
     let (mut text, mut inherited, mut names) = (0, 0u64, 0u64);
     for entry in library.entries() {
-        text += sizes.get(&entry.path()).copied().unwrap_or(0);
+        text += sizes.get(&*entry.path()).copied().unwrap_or(0);
         let mut next = Some(entry);
         let mut depth = 0;
         while let Some(one) = next {
@@ -121,7 +143,7 @@ fn is_reasonable(folder: &Path, library: &Library) -> Result<(), ReviewError> {
                 // Also what goes in circles.
                 return Err(ReviewError::Excessive("its presets extend each other in too long a line"));
             }
-            inherited += sizes.get(&one.path()).copied().unwrap_or(0);
+            inherited += sizes.get(&*one.path()).copied().unwrap_or(0);
             if entry.kind() == Kind::Printer {
                 names += 1 + one.formerly.len() as u64;
             }
@@ -133,15 +155,15 @@ fn is_reasonable(folder: &Path, library: &Library) -> Result<(), ReviewError> {
     if inherited > MAX_INHERITED || text.saturating_mul(names) > MAX_COMPARED {
         return Err(ReviewError::Excessive("its presets take too long to check"));
     }
-    let problems = library.entries().par_iter().map(|entry| {
-        // Read again, so that not all of them stay in memory.
-        let preset = crate::PresetFile::read(&folder.join(entry.path()));
-        preset.map_or(0, |file| file.preset().problems.len())
-    });
-    if problems.sum::<usize>() > MAX_PROBLEMS {
-        return Err(ReviewError::Excessive("it has too many settings that this version does not know"));
-    }
     Ok(())
+}
+
+/// Unknown names are compared with all that are known, letter by letter.
+fn effort(problem: &ProblemKind) -> usize {
+    match problem {
+        ProblemKind::UnknownSetting { name, .. } => 1 + name.len() / 32,
+        _ => 1,
+    }
 }
 
 #[cfg(test)]
@@ -206,9 +228,19 @@ mod tests {
         let unknown: String = (0..=MAX_PROBLEMS).map(|n| format!("x{n} = 1\n")).collect();
         let folder = Folder::new().filament("a", &format!("[settings.new]\n{unknown}"));
         assert!(matches!(folder.review(), Err(ReviewError::Excessive(_))));
+        let long: String = (0..200).map(|n| format!("{}{n} = 1\n", "x".repeat(1000))).collect();
+        let mut folder = Folder::new();
+        for n in 0..20 {
+            folder = folder.filament(&format!("f{n}"), &format!("[settings.new]\n{long}"));
+        }
+        assert!(matches!(folder.review(), Err(ReviewError::Excessive(_))));
+
+        let empty = format!("when = [{}]\n", "{},".repeat(MAX_TABLES / 2 + 1));
+        let folder = Folder::new().filament("a", &empty).filament("b", &empty);
+        assert!(matches!(folder.review(), Err(ReviewError::Excessive(_))));
 
         // Many conditions, for a printer with many names.
-        let names: Vec<String> = (0..60_000).map(|n| format!("\"n{n}\"")).collect();
+        let names: Vec<String> = (0..20_000).map(|n| format!("\"n{n}\"")).collect();
         let printer = |id: &str, more: &str| {
             format!("schema = 1\nkind = \"printer\"\nid = \"{id}\"\nname = \"x\"\n{more}")
         };
@@ -218,7 +250,7 @@ mod tests {
             folder = folder
                 .write(&format!("printers/p{n}.toml"), &printer(&format!("p{n}"), "extends = \"base\"\n"));
         }
-        for n in 0..12 {
+        for n in 0..60 {
             let list = format!("[for]\nprinter = [{}]\n", names.join(","));
             folder = folder.filament(&format!("f{n}"), &list);
         }

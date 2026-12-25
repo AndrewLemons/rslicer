@@ -244,6 +244,21 @@ fn updates_wait_for_an_agreement_and_can_be_taken_back() {
 }
 
 #[test]
+fn only_new_risks_of_an_update_are_told() {
+    let mut place = Place::new();
+    place.web.push("presets", &library("acme", "1").filament("hot", 400));
+    let staged = place.add(&repository("presets")).unwrap();
+    assert_eq!(place.open().risks(&staged.pending).unwrap().len(), 1);
+    place.open().agree(&id("acme"), staged.pending.content.hash).unwrap();
+    for (more, count) in [("cool", 0), ("burning", 1)] {
+        let temperature = if count == 0 { 205 } else { 450 };
+        place.web.push("presets", &library("acme", "2").filament("hot", 400).filament(more, temperature));
+        let Update::Staged(staged) = place.update("acme").unwrap() else { panic!() };
+        assert_eq!(place.open().risks(&staged.pending).unwrap().len(), count, "{more}");
+    }
+}
+
+#[test]
 fn a_repository_may_change_without_a_new_version_but_not_go_back() {
     let mut place = Place::new();
     place.web.push("presets", &library("acme", "2"));
