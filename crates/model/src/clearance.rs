@@ -56,7 +56,7 @@ pub struct SequentialClearance {
     pub nozzle: f64,
     /// How far skirts around each object reach.
     pub skirt: f64,
-    /// The skirt is as high as the object.
+    /// The skirt gets higher than the nozzle, like a draft shield, so the toolhead can hit it.
     pub shield: bool,
 }
 
@@ -68,14 +68,16 @@ const TOLERANCE: f64 = 0.2;
 
 impl SequentialClearance {
     pub fn of(printer: &impl Lookup, skirt: f64) -> Self {
-        let shield = printer.get(keys::DRAFT_SHIELD).is_some_and(|s| s != DraftShield::Disabled);
+        let is_shield = printer.get(keys::DRAFT_SHIELD).is_some_and(|s| s != DraftShield::Disabled);
+        let nozzle = printer.get_or_default(keys::NOZZLE_HEIGHT);
+        let shield = is_shield || highest(printer, printer.get_or_default(keys::SKIRT_HEIGHT)) > nozzle;
         Self {
             // Orca names the diameter a radius.
             radius: 0.5 * printer.get_or_default(keys::EXTRUDER_CLEARANCE_RADIUS),
             rod: printer.get_or_default(keys::EXTRUDER_CLEARANCE_HEIGHT_TO_ROD),
             lid: printer.get_or_default(keys::EXTRUDER_CLEARANCE_HEIGHT_TO_LID),
             printable_height: printer.get_or_default(keys::PRINTABLE_HEIGHT),
-            nozzle: printer.get_or_default(keys::NOZZLE_HEIGHT),
+            nozzle,
             skirt,
             shield: shield && skirt > 0.0,
         }
@@ -86,6 +88,12 @@ impl SequentialClearance {
     pub fn distance(&self, low: bool) -> f64 {
         if low { NOZZLE_DIAMETER.max(2.0 * self.skirt) } else { 2.0 * (self.radius + self.skirt) }
     }
+}
+
+/// The most that a number of layers can be high in mm: each is thinner than the nozzle is wide.
+fn highest(printer: &impl Lookup, layers: i32) -> f64 {
+    let nozzles = printer.get_or_default(keys::NOZZLE_DIAMETER);
+    f64::from(layers) * nozzles.iter().copied().fold(0.0, f64::max)
 }
 
 /// How far an object is printed beyond its own outline, in mm.
@@ -108,7 +116,10 @@ impl Reach {
                 _ => 0.0,
             }
         };
-        Self { base, tall: 0.0 }.grown(object)
+        // Many layers of a raft are as much in the way as the object.
+        let is_high = highest(object, object.get_or_default(keys::RAFT_LAYERS))
+            > object.get_or_default(keys::NOZZLE_HEIGHT);
+        Self { base, tall: if is_high { base } else { 0.0 } }.grown(object)
     }
 
     /// Compensation moves the walls, and everything around them.
@@ -408,6 +419,21 @@ mod tests {
     }
 
     #[test]
+    fn high_skirts_are_in_the_way() {
+        let has_shield = |pairs: &[(&str, &str)]| {
+            let mut config = DynamicConfig::new();
+            for (key, value) in [("nozzle_height", "4"), ("nozzle_diameter", "0.4")].iter().chain(pairs) {
+                config.set_text(OptionId::from_key(key).unwrap(), value).unwrap();
+            }
+            SequentialClearance::of(&config, 3.0).shield
+        };
+        assert!(!has_shield(&[]));
+        assert!(!has_shield(&[("skirt_height", "3")]));
+        assert!(has_shield(&[("skirt_height", "50")]));
+        assert!(has_shield(&[("draft_shield", "enabled")]));
+    }
+
+    #[test]
     fn distances_between_outlines() {
         let hull = |x: f64, y: f64| copy(0, x, y, 1.0).hull;
         let check = |x, y, expected: f64| {
@@ -435,6 +461,8 @@ mod tests {
         let raft =
             settings(&[("raft_layers", "2"), ("raft_first_layer_expansion", "3"), ("brim_width", "9")]);
         assert_eq!(Reach::certain(&raft), Reach { base: 3.0, tall: 0.0 });
+        let high = settings(&[("raft_layers", "20"), ("raft_first_layer_expansion", "3")]);
+        assert_eq!(Reach::certain(&high), Reach { base: 3.0, tall: 3.0 });
         let auto = settings(&[("brim_type", "auto_brim"), ("brim_width", "5")]);
         let wide = settings(&[
             ("raft_layers", "2"),

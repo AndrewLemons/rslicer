@@ -467,6 +467,29 @@ fn nothing_is_printed_beside_the_bed() {
     }
 }
 
+/// What the G-code at the start takes off the height for a kind of plate counts too.
+#[test]
+fn the_first_layer_is_above_a_textured_plate() {
+    let with = |height: f64, model: &str| {
+        let mut snapshot = on_bed(200.0);
+        let config = Arc::make_mut(&mut snapshot.config);
+        config.set(keys::PRINTER_MODEL, model.into());
+        config.set(keys::INITIAL_LAYER_PRINT_HEIGHT, height);
+        config.set(keys::MACHINE_START_GCODE, "G28\nG29.1 Z{-0.04} ; textured\nG92 E0".into());
+        let problem = match slice(&snapshot) {
+            Ok(sliced) => sliced.problems.into_iter().find(|p| matches!(p.reason, Reason::BelowBed { .. })),
+            Err(Failure::Problems(found)) => found.into_iter().find(|p| p.is_error()),
+            Err(failure) => panic!("{failure}"),
+        };
+        problem.map(|p| (p.is_error(), p.reason))
+    };
+    let below = |z, is_error| Some((is_error, Reason::BelowBed { z, offset: -0.04 }));
+    assert_eq!(with(0.2, "Bambu Lab P1S"), None);
+    assert_eq!(with(0.08, "Bambu Lab P1S"), below(0.04, false));
+    assert_eq!(with(0.04, "Bambu Lab P1S"), below(0.0, true));
+    assert_eq!(with(0.08, "Voron"), None);
+}
+
 /// The same moves on printers that have less room.
 #[test]
 fn finished_moves_are_compared_with_all_of_the_printer() {

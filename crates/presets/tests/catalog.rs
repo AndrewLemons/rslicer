@@ -8,8 +8,8 @@ use std::sync::Arc;
 use rslicer_config::names::MAX_NAME;
 use rslicer_config::{ConfigFile, FloatOrPercent, Harm, List, Lookup, OptionId, Setting, keys};
 use rslicer_presets::{
-    Catalog, Choice, Entry, Issue, Kind, Library, OrcaSettings, Origin, Preset, SaveAs, Selection, Slot,
-    StoreError, follow_undeclared, load_file, risks,
+    Catalog, Choice, Entry, ForeignPrinter, Issue, Kind, Library, OrcaSettings, Origin, Preset, SaveAs,
+    Selection, Slot, StoreError, combined_risks, follow_undeclared, load_file, risks,
 };
 
 const X1C: &str = "Bambu Lab X1 Carbon 0.4 nozzle";
@@ -949,33 +949,57 @@ fn values_from_before_there_were_variants_hold_for_all_of_them() {
 
 /// The name may promise the printer on the desk, while everything else is that of another.
 #[test]
-fn printers_that_build_on_another_one_than_they_say_are_named() {
-    const NAME: &str = "Bambu Lab P1S 0.4 nozzle home";
-    let bases = [
-        ("Elegoo OrangeStorm Giga 0.4 nozzle", NAME, true),
-        ("Bambu Lab A1 0.4 nozzle", NAME, true),
-        ("Bambu Lab P1S 0.4 nozzle", NAME, false),
-        ("Bambu Lab P1S 0.4 nozzle", "My bambu lab  P1S 0.4 Nozzle", false),
-        ("Bambu Lab P1S 0.4 nozzle", "Workshop", true),
+fn printers_of_files_are_named_with_what_they_build_on() {
+    const P1S: &str = "Bambu Lab P1S 0.4 nozzle";
+    const A1: &str = "Bambu Lab A1 0.4 nozzle";
+    let far = format!("{P1S}{}{A1}", " ".repeat(60));
+    let cases = [
+        ("Elegoo OrangeStorm Giga 0.4 nozzle", "Bambu Lab P1S 0.4 nozzle home", true, Some("Bambu Lab P1S")),
+        (A1, "Bambu Lab P1S 0.4 nozzle home", true, Some("Bambu Lab P1S")),
+        (A1, &far, true, Some("Bambu Lab P1S")),
+        (A1, "Bambu Lab P1S 0.4 nozzle\u{2028}Bambu Lab A1 0.4 nozzle", true, Some("Bambu Lab P1S")),
+        (A1, "P1S, better than Bambu Lab A1 0.4 nozzle", true, Some("Bambu Lab P1S")),
+        (A1, "Bambu Lab A1 0.4 nozzle for P1S", true, Some("Bambu Lab P1S")),
+        (P1S, "Bambu Lab P1S 0.4 nozzle home", false, None),
+        (P1S, "bambu lab  P1S 0.4 Nozzle - Copy", false, None),
+        (P1S, "Bobs P1S", true, None),
+        (P1S, "Workshop", true, None),
+        ("Bambu Lab A1 mini 0.4 nozzle", "Bambu Lab A1 mini 0.4 nozzle silent", false, None),
+        (A1, "Bambu Lab A1 mini 0.4 nozzle", true, Some("Bambu Lab A1 mini")),
     ];
+    for (base, name, is_disguised, other) in cases {
+        let printer = ForeignPrinter::new(&name.into(), &base.into()).unwrap();
+        assert_eq!(
+            (printer.is_disguised(), printer.other_model()),
+            (is_disguised, other),
+            "{name} on {base}"
+        );
+        assert!(!printer.shown_name().contains("  ") && printer.shown_name().chars().count() <= 81);
+    }
+
     let folder = tempfile::tempdir().unwrap();
-    for (i, (base, name, is_told)) in bases.into_iter().enumerate() {
+    for (i, (base, name, ..)) in
+        cases.into_iter().filter(|(_, name, ..)| !name.contains('\u{2028}')).enumerate()
+    {
         let path = folder.path().join("printer.json");
         write(&path, &format!(r#"{{"type":"machine","name":"{name}","from":"User","inherits":"{base}"}}"#));
         let mut catalog = open(&folder.path().join(i.to_string()));
         let imported = catalog.import(&path, |_, _| false).unwrap();
-        assert_eq!(imported.presets.len(), 1, "{:?}", imported.warnings);
-        let found: Vec<_> = imported.misnamed_printers().into_iter().map(|p| (p.name, p.base)).collect();
-        let expected = is_told.then(|| (name.into(), base.into()));
-        assert_eq!(found, expected.clone().into_iter().collect::<Vec<_>>());
+        if imported.presets.is_empty() {
+            // There is a preset with that name.
+            continue;
+        }
+        let name = &imported.presets[0].name;
+        let expected = ForeignPrinter::new(name, &base.into());
+        assert_eq!(imported.printers(), expected.clone().into_iter().collect::<Vec<_>>());
 
         // The same within a project. What is here already is the user's own business.
         let mine = choose(&catalog, Kind::Printer, name);
         let mut selection = catalog.start(mine.clone()).unwrap();
-        assert_eq!(risks(&selection).misnamed_printer, None);
+        assert_eq!(risks(&selection).foreign_printer, None);
         let foreign = Preset { origin: Origin::Project, ..(*mine.preset).clone() };
         selection.printer = Arc::new(foreign).into();
-        assert_eq!(risks(&selection).misnamed_printer.map(|p| (p.name, p.base)), expected);
+        assert_eq!(risks(&selection).foreign_printer, expected);
     }
 }
 
@@ -994,6 +1018,39 @@ fn the_nozzle_starts_well_above_the_bed() {
     assert_eq!(found(0.16, 0.0), [""; 0]);
     // Each of them passes alone.
     assert_eq!(found(0.16, -0.15), ["initial_layer_print_height", "z_offset"]);
+
+    // A plate has a first layer of its own, but the offset of the printer.
+    let on_plate = |height: f64, offset: f64| {
+        let mut selection = catalog.start(choose(&catalog, Kind::Printer, X1C)).unwrap();
+        selection.printer.set(keys::Z_OFFSET.id, offset.into()).unwrap();
+        let plate = [(keys::INITIAL_LAYER_PRINT_HEIGHT.id, height.into())].into_iter().collect();
+        combined_risks(&[&plate], &selection).first().map(|risk| risk.id.key())
+    };
+    assert_eq!(on_plate(0.1, 0.0), None);
+    assert_eq!(on_plate(0.1, -0.1), Some("initial_layer_print_height"));
+}
+
+/// Every one of these is within a quarter of what is usual.
+#[test]
+fn flow_is_the_product_of_many_settings() {
+    let catalog = vendors();
+    let with = |pairs: &[(&str, f64)], own: &[(&str, f64)]| {
+        let mut selection = catalog.start(choose(&catalog, Kind::Printer, X1C)).unwrap();
+        selection.process.set(keys::SET_OTHER_FLOW_RATIOS.id, true.into()).unwrap();
+        for (key, value) in pairs {
+            selection.process.set(OptionId::from_key(key).unwrap(), (*value).into()).unwrap();
+        }
+        let own =
+            own.iter().map(|(key, value)| (OptionId::from_key(key).unwrap(), (*value).into())).collect();
+        let all: Vec<_> = risks(&selection).found.iter().map(|risk| risk.id.key()).collect();
+        let own: Vec<_> = combined_risks(&[&own], &selection).iter().map(|risk| risk.id.key()).collect();
+        (all, own)
+    };
+    let (print, wall) = (("print_flow_ratio", 1.2), ("inner_wall_flow_ratio", 1.2));
+    assert_eq!(with(&[print], &[]), (vec![], vec![]));
+    assert_eq!(with(&[print, wall], &[]).0, ["print_flow_ratio", "inner_wall_flow_ratio"]);
+    assert_eq!(with(&[print], &[wall]), (vec![], vec!["inner_wall_flow_ratio"]));
+    assert_eq!(with(&[], &[wall]), (vec![], vec![]));
 }
 
 #[test]

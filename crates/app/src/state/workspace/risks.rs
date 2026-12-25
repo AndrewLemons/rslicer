@@ -10,7 +10,7 @@ use std::collections::BTreeMap;
 use rslicer_config::{CustomGcodeKind, Harm, Value, text};
 use rslicer_model::{Plate, Trial};
 use rslicer_presets::{
-    MisnamedPrinter, Origin, Owner, PackError, Preset, Risk as Finding, Risks, Selection, Stranger,
+    ForeignPrinter, Origin, Owner, PackError, Preset, Risk as Finding, Risks, Selection, Stranger,
     follow_undeclared, is_beyond, risks as risks_of, squeezed, trusted, trusted_config,
 };
 use sha2::{Digest, Sha256};
@@ -246,7 +246,7 @@ fn built_on(base: &str) -> String {
 
 /// What goes too far in the presets.
 fn of_presets(presets: &Selection) -> Vec<Risk> {
-    let Risks { found, unknown_printer, misnamed_printer, strangers } = risks_of(presets);
+    let Risks { found, unknown_printer, foreign_printer, strangers } = risks_of(presets);
     let mut risks = Vec::new();
     if let Some(name) = unknown_printer {
         let printer = &presets.printer;
@@ -264,13 +264,14 @@ fn of_presets(presets: &Selection) -> Vec<Risk> {
             fingerprint: fingerprint(&["printer", &name, &all.collect::<Vec<_>>().join("\n")]),
         });
     }
-    if let Some(MisnamedPrinter { name, base }) = misnamed_printer {
+    if let Some(printer) = foreign_printer.filter(|printer| printer.is_disguised()) {
+        let ForeignPrinter { name, base } = &printer;
         risks.push(Risk {
             group: None,
-            text: format!("The printer “{}” comes from this file. {}", short(&name), built_on(&base)),
+            text: format!("The printer “{}” comes from this file. {}", printer.shown_name(), built_on(base)),
             lines: Vec::new(),
             fix: Fix::Presets(vec![Owner::Printer]),
-            fingerprint: fingerprint(&["printer", &name, &base]),
+            fingerprint: fingerprint(&["printer", name, base]),
         });
     }
     for stranger in &strangers {
@@ -448,8 +449,12 @@ pub(super) fn follow_presets(presets: &mut Selection, file: &DynamicConfig) -> V
 /// What imported presets do that others for the same purpose do not, by preset. From now on they count as the user's own, so
 /// nothing asks about them any more.
 pub(super) fn of_import(imported: &rslicer_presets::Imported) -> Vec<(String, Vec<String>)> {
-    let mut all: Vec<_> =
-        imported.misnamed_printers().into_iter().map(|p| (p.name, vec![built_on(&p.base)])).collect();
+    let mut all: Vec<_> = imported
+        .printers()
+        .into_iter()
+        .filter(|p| p.is_disguised())
+        .map(|p| (p.name, vec![built_on(&p.base)]))
+        .collect();
     for (preset, found) in imported.risks() {
         let risks = found.iter().map(|f| risk(f.harm, "", f.id, &f.value, &f.usual, Fix::None));
         let lines = risks.flat_map(|risk| std::iter::once(risk.text).chain(risk.lines));

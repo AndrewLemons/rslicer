@@ -52,6 +52,13 @@ An approved script can do everything that the user can. We approve commands, not
 
 ## Limits
 
+- Every option with numbers has a lowest and a highest one (`OptionDef::limits`): its own, or one for its key or its unit from
+  `config::limits`, far beyond what people use and manufacturers ship. `Plate::new` checks all settings of the plate, objects,
+  parts and height ranges before it computes anything (`numbers_out_of_range`). Three ignored tests of the CLI
+  (`no_number_is_too_much`) slice with every option at its limits and at numbers beyond them, some 10,000 times.
+- An object has at most 100,000 layers and is at most 20 m tall (`HeightError`). `SlicingParams::new` checks it before any
+  list of layers is made, so a model in the wrong unit can be opened and scaled down.
+- Releases check for overflow of whole numbers, so a gap in these rules ends a job instead of moving the nozzle to a wrong place.
 - Archives, packed drawings and packed G-code may unpack to a size that depends on their packed size. Beyond it, they
   are an error; nothing is cut silently. The sizes that they state are not trusted.
 - Templates share a budget for all text that they make, for each template and for the whole print. The language has no
@@ -105,12 +112,20 @@ An approved script can do everything that the user can. We approve commands, not
   beyond the area, and priming at the start up to 10 mm. Custom G-code may go where it wants, as the vendors' own does.
 - What is certain to be wider than the bed is an error before slicing (`GrownOffBed`), as it would take much memory.
 - Objects printed one after another need room for the outlines that are printed, with compensation, brim, skirt, raft and support.
-- `z_offset` and the height of the first layer count as one value. Below 0.05 mm, or a quarter of the height, there is a warning,
-  and more than 1 mm below the bed there is an error. `risks` reports both if together they are below half of the usual.
+- Not only objects are in the way of the next one: a raft or skirt that gets higher than the nozzle counts like the object,
+  and a draft shield or high skirt around all objects is an error if they are printed one after another. There is no prime
+  tower then.
+- `z_offset` and the height of the first layer count as one value. Below 0.05 mm, or a quarter of the height, there is a warning.
+  At the bed or below it there is an error. For printers of Bambu Lab, what the G-code at the start takes off for the kind
+  of plate (`G29.1`) counts too, which is known after slicing. `risks` reports both if together they are below half of
+  the usual.
+- Settings that multiply or add up are judged together: the first layer, and the ratios of flow. `combined_risks` does so for the
+  settings of plates, objects and parts. A new pair of such settings belongs there.
 - Settings of objects and parts have the same limits as those of presets.
 - A change of filament that flushes more than 3000 mm³ gives a warning, more than 10,000 mm³ is an error.
-- A foreign printer whose name does not contain that of the known printer that it is built on is named by `misnamed_printer` for
-  projects and by `misnamed_printers` for imports. Otherwise a "P1S" can have the limits and the G-code of a much larger printer.
+- What a printer of a file is called says nothing about it. It is always shown with the known printer that it is built on
+  (`ForeignPrinter`, from `risks` for projects and `Imported::printers` for imports). It counts as disguised if its name does not
+  begin like that of its base, or speaks of another known model as well.
 - The command line does not slice a project that lacks the size of the bed, the height, the nozzle or the G-code flavour of
   its printer, unless `--machine` names one. Defaults would be those of no printer, and nothing could be checked.
 - Limits hold for presets of manufacturers too. Four of their mistakes are known by setting and exact value

@@ -85,15 +85,7 @@ pub fn scan(
     mut is_wanted: impl FnMut(u64) -> bool,
     mut see: impl FnMut(Deed) -> ControlFlow<()>,
 ) -> io::Result<()> {
-    let mut scan = Scan {
-        flavor: dialect.flavor,
-        interpreter: Interpreter::new(dialect),
-        state: State::default(),
-        feature: Feature::Unknown,
-        is_layer: false,
-        shift: 0.0,
-        ops: Vec::new(),
-    };
+    let mut scan = Scan::new(dialect);
     let (mut line, mut number, mut bytes) = (Vec::new(), 1, 0);
     let mut turn = 0_u64;
     let mut text = String::new();
@@ -119,6 +111,16 @@ pub fn scan(
     Ok(())
 }
 
+/// By how much all heights are shifted after a text, in mm.
+pub fn height_shift(text: &str, flavor: GcodeFlavor) -> f64 {
+    let mut scan = Scan::new(Dialect { flavor, ..Dialect::default() });
+    for (line, number) in text.lines().zip(1..) {
+        // Sees everything, and never asks to stop.
+        _ = scan.line(number, line, &mut |_| ControlFlow::Continue(()));
+    }
+    scan.shift
+}
+
 struct Scan {
     flavor: GcodeFlavor,
     interpreter: Interpreter,
@@ -131,6 +133,18 @@ struct Scan {
 }
 
 impl Scan {
+    fn new(dialect: Dialect) -> Self {
+        Self {
+            flavor: dialect.flavor,
+            interpreter: Interpreter::new(dialect),
+            state: State::default(),
+            feature: Feature::Unknown,
+            is_layer: false,
+            shift: 0.0,
+            ops: Vec::new(),
+        }
+    }
+
     fn line(
         &mut self,
         number: u64,

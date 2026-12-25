@@ -126,8 +126,8 @@ pub enum Reason {
     )]
     BedTooHot { filament: usize, celsius: i32 },
     #[error(
-        "The first layer is printed at Z {z:.2} mm, so the nozzle may scratch the bed. The Z offset of the printer is \
-         {offset} mm."
+        "The first layer is printed at Z {z:.2} mm, so the nozzle may scratch the bed. The Z offset of the printer \
+         and its plate is {offset:.2} mm."
     )]
     BelowBed { z: f64, offset: f64 },
     #[error(

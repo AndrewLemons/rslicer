@@ -5,8 +5,8 @@
 // Orca: Print.cpp::Print::validate. There, checking stops at the first error.
 
 use rslicer_config::enums::{
-    BedType, GcodeFlavor, PrimeVolumeMode, PrintSequence, SupportPattern, SupportStyle, SupportType,
-    TimelapseMode, WallSequence,
+    BedType, GcodeFlavor, PrimeVolumeMode, PrintSequence, SkirtType, SupportPattern, SupportStyle,
+    SupportType, TimelapseMode, WallSequence,
 };
 use rslicer_config::mixed::MixedFilaments;
 use rslicer_config::{
@@ -317,21 +317,8 @@ impl Check<'_> {
         }
     }
 
-    /// Whether the first layer is below the bed, as far as the printer knows where that is.
     fn first_layer(&mut self) {
-        /// mm. An endstop can be a little too high, for which the offset is meant.
-        const MOST: f64 = 1.0;
-        /// Thinner layers scratch the bed, or let nothing out of the nozzle.
-        const LEAST: f64 = 0.05;
-        let height = self.config.get_or_default(keys::INITIAL_LAYER_PRINT_HEIGHT);
-        let offset = self.config.get_or_default(keys::Z_OFFSET);
-        let z = height + offset;
-        let reason = Reason::BelowBed { z, offset };
-        if z < -MOST {
-            self.error(keys::Z_OFFSET, reason);
-        } else if z < LEAST || z < height / 4.0 {
-            self.alarm(keys::Z_OFFSET, reason);
-        }
+        self.problems.extend(low_first_layer(self.config, 0.0));
     }
 
     fn bed(&mut self, used: &[usize]) {
@@ -802,6 +789,26 @@ impl Resets {
     }
 }
 
+/// Whether the first layer is below the bed, as far as the printer knows where that is. `shift` is what the G-code before it
+/// adds to all heights, in mm.
+pub(crate) fn low_first_layer(config: &DynamicConfig, shift: f64) -> Option<Problem> {
+    /// mm. Thinner layers scratch the bed, or let nothing out of the nozzle.
+    const LEAST: f64 = 0.05;
+    let height = config.get_or_default(keys::INITIAL_LAYER_PRINT_HEIGHT);
+    let offset = config.get_or_default(keys::Z_OFFSET) + shift;
+    // Sums of decimal numbers are not exact.
+    let z = ((height + offset) * 1e6).round() / 1e6;
+    let problem = Problem::error(Reason::BelowBed { z, offset });
+    let warning = if z <= 0.0 {
+        None
+    } else if z < LEAST || z < height / 4.0 {
+        Some(Severity::Critical)
+    } else {
+        return None;
+    };
+    Some(Problem { warning, ..problem.with_setting(keys::Z_OFFSET) })
+}
+
 /// What the toolhead would hit when objects are printed one after another.
 // Orca: Print.cpp::Print::sequential_print_clearance_valid
 pub(crate) fn in_turn(
@@ -821,7 +828,13 @@ pub(crate) fn in_turn(
         };
         Problem::error(reason).of_object(object)
     };
-    clashes(&outlines, &clearance).into_iter().map(problem).collect()
+    let mut problems: Vec<_> = clashes(&outlines, &clearance).into_iter().map(problem).collect();
+    // It is finished with the first object, and stands around all others.
+    if clearance.shield && config.get_or_default(keys::SKIRT_TYPE) == SkirtType::Combined {
+        let reason = Reason::NotByObject("A draft shield or high skirt around all objects");
+        problems.push(Problem::error(reason).with_setting(keys::SKIRT_TYPE));
+    }
+    problems
 }
 
 #[cfg(test)]
@@ -970,8 +983,8 @@ mod tests {
         assert_eq!(at(0.16, -0.15), Some(Some(Severity::Critical)));
         assert_eq!(at(0.16, -0.05), None);
         assert_eq!([0.3, 0.0, -0.1].map(found), [None; 3]);
-        assert_eq!(found(-0.3), Some(Some(Severity::Critical)));
-        assert_eq!(found(-2.0), Some(None));
+        // At the bed or below it.
+        assert_eq!([-0.2, -0.3, -2.0].map(found), [Some(None); 3]);
     }
 
     #[test]
@@ -1063,6 +1076,26 @@ mod tests {
         assert_eq!(missing(&with(&brim, keys::BRIM_WIDTH, 4.0)), Some(3.0));
         let raft = with(&far, keys::RAFT_LAYERS, 2);
         assert_eq!(missing(&with(&raft, keys::RAFT_FIRST_LAYER_EXPANSION, 6.0)), Some(5.0));
+    }
+
+    #[test]
+    fn high_skirts_around_all_are_in_the_way_when_printed_one_by_one() {
+        let cube = DVec3::splat(20.0);
+        let far = snapshot(&[(DVec2::new(20.0, 50.0), cube), (DVec2::new(160.0, 50.0), cube)]);
+        let far = with(&far, keys::PRINT_SEQUENCE, PrintSequence::ByObject);
+        let far = with(&far, keys::SKIRT_LOOPS, 1);
+        let is_refused = |snapshot: &Snapshot| {
+            let is_skirt = |p: &Problem| p.setting == Some(keys::SKIRT_TYPE.id) && p.is_error();
+            problems(snapshot).iter().any(is_skirt)
+        };
+        assert!(!is_refused(&far));
+        let high = with(&far, keys::SKIRT_HEIGHT, 80);
+        let shield = with(&far, keys::DRAFT_SHIELD, rslicer_config::enums::DraftShield::Enabled);
+        for snapshot in [high, shield] {
+            assert!(is_refused(&snapshot));
+            assert!(!is_refused(&with(&snapshot, keys::SKIRT_TYPE, SkirtType::PerObject)));
+            assert!(!is_refused(&with(&snapshot, keys::PRINT_SEQUENCE, PrintSequence::ByLayer)));
+        }
     }
 
     #[test]

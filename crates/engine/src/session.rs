@@ -13,6 +13,7 @@ use rayon::prelude::*;
 use rslicer_config::enums::InfillPattern;
 use rslicer_config::{RegionConfig, Step, Steps};
 use rslicer_fill::Model;
+use rslicer_gcode::{Section, height_shift};
 use rslicer_mesh::Mesh;
 use rslicer_plan::tools::ToolPlan;
 use rslicer_plan::tower::Tower;
@@ -28,7 +29,7 @@ use crate::problem::{Problem, Reason};
 use crate::room::check_room;
 use crate::slice::{self, Sliced};
 use crate::snapshot::Snapshot;
-use crate::validate::check;
+use crate::validate::{check, low_first_layer};
 use cache::{Made, steps_to_run};
 use progress::Tracker;
 
@@ -210,6 +211,17 @@ impl Drop for Handle {
     fn drop(&mut self) {
         self.cancel.cancel();
     }
+}
+
+/// Whether the first layer is too low on the kind of plate that is used. Bambu Lab's printers know where the bed is, and
+/// their G-code lowers all heights a little for textured plates. With the offsets of others, people correct where their
+/// printers believe the bed to be.
+fn low_on_plate(plate: &Plate, print: &Print) -> Option<Problem> {
+    let start = print.layers.iter().filter(|layer| layer.section == Section::Start);
+    let start: String = start.map(|layer| &*layer.text).collect();
+    let shift = height_shift(&start, print.config.output.gcode_flavor);
+    // Without it, the check before slicing has seen everything.
+    low_first_layer(&plate.config, shift).filter(|_| plate.is_bambu && shift != 0.0)
 }
 
 /// Steps that are done for each object by itself.
@@ -427,6 +439,11 @@ impl Run {
             if let Some(problem) = find_outside(plate, &print.layers) {
                 return Err(Failure::Problems(vec![problem]));
             }
+            let low = low_on_plate(plate, &print);
+            if low.as_ref().is_some_and(Problem::is_error) {
+                return Err(Failure::Problems(low.into_iter().collect()));
+            }
+            whole.notes.extend(low);
             whole.print = Some(Arc::new(print));
             Ok(())
         })?;

@@ -6,10 +6,12 @@
 use std::borrow::Cow;
 use std::sync::Arc;
 
+use rslicer_config::names::clean_name;
 use rslicer_config::variants::is_filament_override;
-use rslicer_config::{DynamicConfig, Harm, Kind as Form, Lookup, OptionId, Value, keys, text};
+use rslicer_config::{DynamicConfig, Harm, Kind as Form, Layers, Lookup, OptionId, Value, keys, text};
 
 use crate::kind::Kind;
+use crate::library::Library;
 use crate::names::bare_name;
 use crate::preset::{Origin, Preset};
 use crate::project::missing_presets;
@@ -53,25 +55,62 @@ pub struct Stranger {
     pub hottest: f64,
 }
 
-/// A printer whose preset comes from the file, and whose name does not say what it is built on. The name may promise the
-/// printer on the desk, while the limits and the G-code are those of a larger one.
+/// A printer whose preset comes from the file, and what it is built on. The name may promise the printer on the desk, while
+/// the limits and the G-code are those of a larger one. So never show the name without the base, which the file cannot
+/// choose freely.
 #[derive(Clone, PartialEq, Eq, Debug)]
-pub struct MisnamedPrinter {
+pub struct ForeignPrinter {
+    /// As the file has it. Use [`Self::shown_name`] to show it.
     pub name: Arc<str>,
     /// The preset known here that it builds on.
     pub base: Arc<str>,
 }
 
-impl MisnamedPrinter {
-    /// `None` if the name tells the base.
+impl ForeignPrinter {
+    /// `None` if it is the preset known here itself.
     pub fn new(name: &Arc<str>, base: &Arc<str>) -> Option<Self> {
-        let words = |name: &str| {
-            let words = bare_name(name).split_whitespace().map(str::to_lowercase).collect::<Vec<_>>();
-            format!(" {} ", words.join(" "))
-        };
-        let is_told = words(name).contains(&words(base));
-        (!is_told).then(|| Self { name: name.clone(), base: base.clone() })
+        (name != base).then(|| Self { name: name.clone(), base: base.clone() })
     }
+
+    /// The name in one line, without what can hide a part of it.
+    pub fn shown_name(&self) -> String {
+        const LONGEST: usize = 80;
+        // Characters without a width, some of which turn the direction of writing around.
+        let is_invisible = |c| matches!(c, '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{206F}' | '\u{FEFF}');
+        let name = clean_name(&self.name).replace(is_invisible, " ");
+        let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
+        match name.char_indices().nth(LONGEST) {
+            Some((end, _)) => format!("{}…", &name[..end]),
+            None => name,
+        }
+    }
+
+    /// The model of another printer that the name speaks of.
+    pub fn other_model(&self) -> Option<&'static str> {
+        let (name, base) = (words(&self.name), words(&self.base));
+        let vendors = Library::embedded().vendors();
+        let named = |model: &'static str| {
+            let full = words(model);
+            // People leave out who made it: `P1S`. A plain word or a number can mean anything.
+            let short = full.rsplit(' ').find(|word| !word.is_empty()).unwrap_or_default();
+            let is_telling = short.chars().any(char::is_alphabetic) && short.chars().any(char::is_numeric);
+            let forms = [Some(full.clone()), is_telling.then(|| format!(" {short} "))];
+            forms.into_iter().flatten().any(|form| name.contains(&form) && !base.contains(&form))
+        };
+        vendors.flat_map(|vendor| vendor.models()).map(|model| model.name()).find(|model| named(model))
+    }
+
+    /// The name does not begin like that of the base, or speaks of another printer too.
+    pub fn is_disguised(&self) -> bool {
+        !words(&self.name).starts_with(&words(&self.base)) || self.other_model().is_some()
+    }
+}
+
+/// The letters and digits of a name in words, with a space around each. Everything else only looks like something.
+fn words(name: &str) -> String {
+    let words = bare_name(name).split(|c: char| !c.is_alphanumeric()).filter(|word| !word.is_empty());
+    let words: Vec<_> = words.map(str::to_lowercase).collect();
+    format!(" {} ", words.join(" "))
 }
 
 #[derive(Clone, Default, PartialEq, Debug)]
@@ -80,8 +119,8 @@ pub struct Risks {
     pub found: Vec<Risk>,
     /// The name of a printer that only the file knows. There is nothing to compare its settings with.
     pub unknown_printer: Option<Arc<str>>,
-    /// A printer of the file that builds on another one than its name says.
-    pub misnamed_printer: Option<MisnamedPrinter>,
+    /// A printer of the file that builds on one known here.
+    pub foreign_printer: Option<ForeignPrinter>,
     pub strangers: Vec<Stranger>,
 }
 
@@ -327,7 +366,7 @@ pub fn risks(selection: &Selection) -> Risks {
     if let Some(base) = trusted(&selection.printer) {
         let own = &selection.printer.preset;
         if is_foreign(own) {
-            risks.misnamed_printer = MisnamedPrinter::new(&own.name, &base.name);
+            risks.foreign_printer = ForeignPrinter::new(&own.name, &base.name);
         }
         look(Owner::Printer, &selection.printer, &ids(&selection.printer), &*printer, found);
     } else {
@@ -358,34 +397,113 @@ pub fn risks(selection: &Selection) -> Risks {
             });
         }
     }
-    low_start(selection, &printer, found);
+    for risk in low_start(&selection.process, &selection.printer, selection).into_iter().flatten() {
+        let number = |value: &Value| numbers(&items(value)).and_then(|n| n.first().copied()).unwrap_or(0.0);
+        if number(&risk.value) < number(&risk.usual) && !found.iter().any(|known| known.id == risk.id) {
+            found.push(risk);
+        }
+    }
+    for (slot, choice) in selection.filaments.iter().enumerate() {
+        for risk in high_flow(&selection.process, slot, choice, selection).into_iter().flatten() {
+            if !found.iter().any(|known| (known.owner, known.id) == (risk.owner, risk.id)) {
+                found.push(risk);
+            }
+        }
+    }
     found.sort_by_key(|risk| risk.harm);
     risks
 }
 
-/// The nozzle is above the bed by the sum of two settings, each of which may look fine by itself.
-fn low_start(selection: &Selection, printer: &DynamicConfig, found: &mut Vec<Risk>) {
-    let process = trusted_config(&selection.process);
+/// How far the nozzle is above the bed in the first layer by the sum of two settings, each of which may look fine by itself.
+/// `None` if that is no less than people usually print.
+fn low_start(process: &impl Lookup, printer: &impl Lookup, selection: &Selection) -> Option<[Risk; 2]> {
+    let bases = [trusted_config(&selection.process), trusted_config(&selection.printer)];
     let height = keys::INITIAL_LAYER_PRINT_HEIGHT;
     let offset = keys::Z_OFFSET;
-    let usual = process.get_or_default(height) + printer.get_or_default(offset);
-    let own = selection.process.get_or_default(height) + selection.printer.get_or_default(offset);
+    let usual = bases[0].get_or_default(height) + bases[1].get_or_default(offset);
+    let own = process.get_or_default(height) + printer.get_or_default(offset);
     // Half of a usual first layer is thin, but people do print that.
     if own >= 0.5 * usual - 1e-6 {
-        return;
+        return None;
     }
-    let sides: [(Owner, &Choice, OptionId, &DynamicConfig); 2] = [
-        (Owner::Printer, &selection.printer, offset.id, printer),
-        (Owner::Process, &selection.process, height.id, &process),
-    ];
-    for (owner, choice, id, base) in sides {
-        let number = |value: &Value| numbers(&items(value)).and_then(|n| n.first().copied()).unwrap_or(0.0);
+    let risk = |owner, id: OptionId, value: f64, base: &DynamicConfig| {
+        let usual = base.value(id).unwrap_or_else(|| id.default_value()).clone();
+        Risk { owner, id, harm: Harm::Collision, value: Value::Float(value), usual }
+    };
+    Some([
+        risk(Owner::Process, height.id, process.get_or_default(height), &bases[0]),
+        risk(Owner::Printer, offset.id, printer.get_or_default(offset), &bases[1]),
+    ])
+}
+
+/// How much comes out of the nozzle is the product of settings, each of which may look fine by itself. The first list has those
+/// that count for everything, the second one those of single features.
+const FLOW: [&[OptionId]; 2] = [
+    &[keys::FILAMENT_FLOW_RATIO.id, keys::PRINT_FLOW_RATIO.id],
+    &[
+        keys::FIRST_LAYER_FLOW_RATIO.id,
+        keys::TOP_SOLID_INFILL_FLOW_RATIO.id,
+        keys::BOTTOM_SOLID_INFILL_FLOW_RATIO.id,
+        keys::OUTER_WALL_FLOW_RATIO.id,
+        keys::INNER_WALL_FLOW_RATIO.id,
+        keys::OVERHANG_FLOW_RATIO.id,
+        keys::SPARSE_INFILL_FLOW_RATIO.id,
+        keys::INTERNAL_SOLID_INFILL_FLOW_RATIO.id,
+        keys::GAP_FILL_FLOW_RATIO.id,
+        keys::SUPPORT_FLOW_RATIO.id,
+        keys::SUPPORT_INTERFACE_FLOW_RATIO.id,
+        keys::BRIM_FLOW_RATIO.id,
+    ],
+];
+
+/// The settings that together let much more out of the nozzle than is usual for a filament. `None` if it is not that much.
+fn high_flow(
+    process: &impl Lookup,
+    slot: usize,
+    choice: &Choice,
+    selection: &Selection,
+) -> Option<Vec<Risk>> {
+    let bases = [trusted_config(choice), trusted_config(&selection.process)];
+    let compare = |id: OptionId| {
+        let (own, base) = if Kind::Filament.has(id) {
+            (process.value(id).or_else(|| choice.value(id)), &bases[0])
+        } else {
+            (process.value(id), &bases[1])
+        };
         let usual = base.value(id).unwrap_or_else(|| id.default_value());
-        let Some(value) = choice.value(id).filter(|value| number(value) < number(usual)) else { continue };
-        if !found.iter().any(|risk| risk.id == id) {
-            found.push(Risk { owner, id, harm: Harm::Collision, value: value.clone(), usual: usual.clone() });
-        }
+        let most = |value: &Value| numbers(&items(value)).unwrap_or_default().into_iter().fold(0.0, f64::max);
+        let own = own.unwrap_or(usual);
+        let factor = most(own) / most(usual).max(0.01);
+        let owner = if Kind::Filament.has(id) { Owner::Filament(slot) } else { Owner::Process };
+        (factor, Risk { owner, id, harm: Harm::Other, value: own.clone(), usual: usual.clone() })
+    };
+    let mut parts: Vec<_> = FLOW[0].iter().map(|id| compare(*id)).collect();
+    if process.get_or_default(keys::SET_OTHER_FLOW_RATIOS) {
+        parts.extend(FLOW[1].iter().map(|id| compare(*id)).max_by(|a, b| a.0.total_cmp(&b.0)));
     }
+    // As much as for each of them.
+    let is_much = parts.iter().map(|(factor, _)| factor).product::<f64>() > 1.25 + 1e-6;
+    is_much.then(|| parts.into_iter().filter(|(factor, _)| *factor > 1.0).map(|(_, risk)| risk).collect())
+}
+
+/// Settings of a plate, object or part that go too far together with each other and with those of the project.
+/// [`is_beyond`] sees only one setting at a time. `settings` are its own ones, followed by those of what it belongs to.
+pub fn combined_risks(settings: &[&DynamicConfig], selection: &Selection) -> Vec<Risk> {
+    let around = |choice| {
+        let own = settings.iter().map(|config| *config as &dyn Lookup);
+        own.chain([choice as &dyn Lookup]).collect::<Vec<_>>()
+    };
+    let (process, printer) = (around(&selection.process), around(&selection.printer));
+    let (process, printer) = (Layers(&process), Layers(&printer));
+    let mut found: Vec<Risk> = low_start(&process, &printer, selection).into_iter().flatten().collect();
+    for (slot, choice) in selection.filaments.iter().enumerate() {
+        found.extend(high_flow(&process, slot, choice, selection).into_iter().flatten());
+    }
+    // The others are the business of what it belongs to.
+    found.retain(|risk| settings.first().is_some_and(|own| own.value(risk.id).is_some()));
+    found.sort_by_key(|risk| risk.id);
+    found.dedup_by_key(|risk| risk.id);
+    found
 }
 
 impl Choice {
@@ -462,8 +580,8 @@ fn known_base<'a>(preset: &'a Preset, with_it: &[Arc<Preset>]) -> Option<&'a Arc
     base
 }
 
-pub(crate) fn misnamed(printer: &Preset, with_it: &[Arc<Preset>]) -> Option<MisnamedPrinter> {
-    MisnamedPrinter::new(&printer.name, &known_base(printer, with_it)?.name)
+pub(crate) fn foreign_printer(printer: &Preset, with_it: &[Arc<Preset>]) -> Option<ForeignPrinter> {
+    ForeignPrinter::new(&printer.name, &known_base(printer, with_it)?.name)
 }
 
 /// What a preset has that goes too far, compared with what it builds on apart from the others that came with it.

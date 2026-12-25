@@ -6,8 +6,8 @@ use rslicer_config::names::clean_name;
 use rslicer_config::{CustomGcodeKind, DynamicConfig, Harm, Lookup, OptionId, Value, keys, text};
 use rslicer_model::Document;
 use rslicer_presets::{
-    Catalog, Kind, Library, MisnamedPrinter, Owner, Preset, ProjectError, Risk, Selection, follow_undeclared,
-    is_beyond, loose_risks, risks, trusted, trusted_config,
+    Catalog, ForeignPrinter, Kind, Library, Owner, Preset, ProjectError, Risk, Selection, combined_risks,
+    follow_undeclared, is_beyond, loose_risks, risks, trusted, trusted_config,
 };
 
 use crate::settings::Args;
@@ -77,12 +77,36 @@ pub fn warnings(document: &Document, args: &Args) -> Result<Vec<String>, Project
     }
     if !args.replaces(Kind::Process) {
         let base = trusted_config(&selection.process);
-        for config in own_settings(document) {
-            for (id, value) in config.iter() {
+        for settings in own_settings(document) {
+            for (id, value) in settings.iter().take(1).flat_map(|own| own.iter()) {
                 if let Some(harm) = is_beyond(id, value, &*base) {
                     add(id, harm, value, base.value(id).unwrap_or_else(|| id.default_value()));
                 }
             }
+            for risk in combined_risks(&settings, &selection) {
+                add(risk.id, risk.harm, &risk.value, &risk.usual);
+            }
+        }
+    }
+    // Plates can change settings of all presets.
+    let mut usual = trusted_config(&selection.printer).into_owned();
+    usual.apply(&trusted_config(&selection.process));
+    for filament in &selection.filaments {
+        usual.apply(&trusted_config(filament));
+    }
+    for plate in &document.plates {
+        // What a test print needs does no harm, apart from heat.
+        let is_test = |id: OptionId| {
+            let trial = plate.trial.as_ref().filter(|_| id.harm() != Some(Harm::Heat));
+            trial.is_some_and(|trial| trial.allows(id, &plate.settings))
+        };
+        for (id, value) in plate.settings.iter().filter(|(id, _)| !is_test(*id)) {
+            if let Some(harm) = is_beyond(id, value, &usual) {
+                add(id, harm, value, usual.value(id).unwrap_or_else(|| id.default_value()));
+            }
+        }
+        for risk in combined_risks(&[&plate.settings], &selection) {
+            add(risk.id, risk.harm, &risk.value, &risk.usual);
         }
     }
     commands.sort_unstable();
@@ -111,12 +135,13 @@ pub fn warnings(document: &Document, args: &Args) -> Result<Vec<String>, Project
     }
     // Of a printer that only the file has, the selection has the base under its own name.
     let name = project.get_or_default(keys::PRINTER_SETTINGS_ID);
-    let misnamed = trusted(&selection.printer)
+    let foreign = trusted(&selection.printer)
         .filter(|_| !name.is_empty())
-        .and_then(|base| MisnamedPrinter::new(&name, &base.name));
-    if let Some(printer) = misnamed.filter(|_| !args.replaces(Kind::Printer)) {
-        let MisnamedPrinter { name, base } = printer;
-        texts.push(format!("the printer “{name}” comes from the project and is built on “{base}”"));
+        .and_then(|base| ForeignPrinter::new(&name, &base.name));
+    if let Some(printer) = foreign.filter(|_| !args.replaces(Kind::Printer)) {
+        let (name, base) = (printer.shown_name(), &printer.base);
+        let other = printer.other_model().map(|model| format!(", not for “{model}”")).unwrap_or_default();
+        texts.push(format!("the project is for a “{base}”{other}: the printer “{name}” is built on that"));
     }
     for filament in risks.strangers.iter().filter(|_| !args.replaces(Kind::Filament)) {
         if filament.hottest > HOT {
@@ -140,13 +165,20 @@ pub fn warnings(document: &Document, args: &Args) -> Result<Vec<String>, Project
     Ok(texts)
 }
 
-/// The settings of objects, parts and height ranges.
-fn own_settings(document: &Document) -> impl Iterator<Item = &DynamicConfig> {
-    document.objects.iter().flat_map(|object| {
+/// The settings of objects, parts and height ranges, each followed by those of what it belongs to.
+fn own_settings(document: &Document) -> Vec<Vec<&DynamicConfig>> {
+    let mut all = Vec::new();
+    for object in &document.objects {
+        let plates = document.plates.iter();
+        let plates = plates.filter(|p| object.instances.iter().any(|copy| copy.plate == Some(p.id)));
+        let mut around = vec![&object.settings];
+        around.extend(plates.map(|plate| &plate.settings));
         let parts = object.parts.iter().map(|part| &part.settings);
         let ranges = object.height_ranges.iter().map(|range| &range.settings);
-        [&object.settings].into_iter().chain(parts).chain(ranges)
-    })
+        all.extend(parts.chain(ranges).map(|own| [&[own], &*around].concat()));
+        all.push(around);
+    }
+    all
 }
 
 fn short(value: &Value) -> String {
@@ -275,12 +307,25 @@ mod tests {
         assert!(told(&document, &[]).contains("the printer “Mine"));
         let giga = ("inherits_group", ";;Elegoo OrangeStorm Giga 0.4 nozzle");
         let disguised = project(&[("printer_settings_id", "Bambu Lab P1S 0.4 nozzle home"), giga]);
-        let text = "the printer “Bambu Lab P1S 0.4 nozzle home” comes from the project and is built on “Elegoo OrangeStorm \
-                    Giga 0.4 nozzle”";
+        let text = "the project is for a “Elegoo OrangeStorm Giga 0.4 nozzle”, not for “Bambu Lab P1S”: the printer \
+                    “Bambu Lab P1S 0.4 nozzle home” is built on that";
         assert!(told(&disguised, &[]).contains(text));
         let p1s = ("inherits_group", ";;Bambu Lab P1S 0.4 nozzle");
-        let honest = project(&[("printer_settings_id", "Bambu Lab P1S 0.4 nozzle home"), p1s]);
-        assert_eq!(told(&honest, &[]), "");
+        let honest = project(&[("printer_settings_id", "Bobs P1S"), p1s]);
+        let text = "the project is for a “Bambu Lab P1S 0.4 nozzle”: the printer “Bobs P1S” is built on that";
+        assert_eq!(told(&honest, &[]), text);
+        assert_eq!(told(&project(&[]), &[]), "");
+        // Plates have settings too, which count together with those of the project.
+        let on_plate = |id: OptionId, value: Value| {
+            let mut document = project(&[("z_offset", "-0.05")]);
+            document.plates.at_mut(0).settings.set_value(id, value).unwrap();
+            told(&document, &[])
+        };
+        assert_eq!(on_plate(keys::INITIAL_LAYER_PRINT_HEIGHT.id, 0.2.into()), "");
+        let low = on_plate(keys::INITIAL_LAYER_PRINT_HEIGHT.id, 0.1.into());
+        assert!(low.contains("initial_layer_print_height (0.1, usually 0.2)"), "{low}");
+        let hot = on_plate(keys::NOZZLE_TEMPERATURE.id, Value::Ints([Some(400)].into_iter().collect()));
+        assert!(hot.contains("nozzle_temperature"), "{hot}");
         let hot = project(&[("filament_settings_id", "Hot"), ("nozzle_temperature_range_high", "480")]);
         assert!(told(&hot, &[]).contains("up to 480 °C"));
 

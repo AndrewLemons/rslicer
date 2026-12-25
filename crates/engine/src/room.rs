@@ -19,6 +19,7 @@ pub(crate) fn check_room(plate: &Plate, finished: &[Finished], adhesion: &Adhesi
     if copies < 2 || plate.config.get_or_default(keys::PRINT_SEQUENCE) != PrintSequence::ByObject {
         return Vec::new();
     }
+    let nozzle = plate.config.get_or_default(keys::NOZZLE_HEIGHT);
     let outlines = plate.objects.par_iter().zip(finished).enumerate().map(|(index, (object, finished))| {
         let (own, bounds) = object.hull_from_above();
         let (mut rises, mut lies) = (own.points, Vec::new());
@@ -27,7 +28,8 @@ pub(crate) fn check_room(plate: &Plate, finished: &[Finished], adhesion: &Adhesi
         rises.extend(islands.flat_map(|(_, layer)| corners(layer.areas()).points));
         for (i, layer) in finished.layers.support.iter().flat_map(|l| l.iter()).enumerate() {
             let points = corners(&layer.islands).points;
-            if layer.raft || i == 0 { lies.extend(points) } else { rises.extend(points) }
+            let is_low = (layer.raft || i == 0) && layer.print_z <= nozzle;
+            if is_low { lies.extend(points) } else { rises.extend(points) }
         }
         let rises = convex_hull(rises);
         lies.extend(&rises.points);

@@ -127,7 +127,7 @@ pub use post_process::{Approval, Destination, PostProcessError, Scripts, post_pr
 pub use preheat::preheat;
 pub use preview::{Detail, PreviewKind, PreviewMove, preview};
 pub use reader::{GcodeFile, GcodeReader, Probe, Producer, TooLong};
-pub use scan::{Deed, What, scan};
+pub use scan::{Deed, What, height_shift, scan};
 pub use statistics::{Counter, FilamentUse, LayerUse, Statistics, Usage, Warning};
 pub use stream::{
     Cmd, Fan, Heater, Layer, Limit, Line, LineFlags, Mark, MoveKind, Op, Section, Span, State, Step,

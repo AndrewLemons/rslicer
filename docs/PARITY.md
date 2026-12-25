@@ -234,6 +234,8 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
   worse by its measure), and another of these that takes less than half. Identical filaments may use different nozzles, and
   the nozzle on the main extruder only swaps with another if that wastes hardly more.
 - **Purging into support** is decided for each copy and each part of the support.
+- **A first layer at or below Z 0** (height plus `z_offset`) is an error, and so is a draft shield or high skirt around all objects
+  that are printed one after another. The reference slices both.
 - **All shipped printers slice** with their own presets, for one filament and for two, except for the printers with a belt,
   which are not supported. An ignored test of the command line checks each of them. The command line of the reference
   refuses about 45 of them for values out of range, its window takes any value of a preset:
@@ -243,6 +245,8 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
   - Four plain mistakes in presets get their sane meaning, with a warning: a fan at 255% or 1000% is one at 100%, and a
     filament that keeps 0.22% of its height keeps 99.78% (`validate::misprint`). The window of the reference writes `S650`
     for the first, and makes the print 450 times as high for the last. Any other value out of range is still an error.
+  - The reference has no limits for 278 of the 470 options with numbers. Ours are far beyond any shipped preset; a test
+    compares them with all of these.
   - Firmware retraction works with wiping: `G10` comes before the wipe, as the firmware pulls everything at once.
   - Prime towers work with absolute extruder positions.
   - Relative positions without `G92 E0` in the G-code for layers get one on Marlin, and `G92 E0` is fine with absolute ones.
