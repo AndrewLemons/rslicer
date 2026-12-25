@@ -2,14 +2,14 @@
 
 use std::sync::Arc;
 
-use crate::dynamic::Lookup;
+use crate::dynamic::{DynamicConfig, Lookup};
 use crate::enums::{BedExcludeVolumeMode, GcodeFlavor};
 use crate::exclusions::{Exclusions, are_valid_volumes};
 use crate::keys;
 use crate::mixed::{MixProblem, MixedFilaments};
 use crate::option::{Kind, OptionId, Scope};
 use crate::text;
-use crate::value::Value;
+use crate::value::{Percent, Value};
 
 /// A setting that needs to be changed.
 #[derive(Clone, Debug, PartialEq)]
@@ -39,8 +39,6 @@ pub enum Reason {
     NotWithSpiral(String),
     #[error("Firmware retraction is not supported by this G-code flavor")]
     FlavorWithoutRetraction,
-    #[error("Firmware retraction is not compatible with wiping")]
-    RetractionWithWipe,
     #[error("Invalid collision volume definition.")]
     ExcludedVolumes,
     #[error(
@@ -121,9 +119,6 @@ pub fn validate(config: &impl Lookup, check_spiral: bool) -> Vec<Invalid> {
         if config.get(keys::GCODE_FLAVOR).is_some_and(|f| !known.contains(&f)) {
             fail(keys::USE_FIRMWARE_RETRACTION.id, Reason::FlavorWithoutRetraction);
         }
-        if config.get(keys::WIPE).is_some_and(|w| w.contains(&true)) {
-            fail(keys::USE_FIRMWARE_RETRACTION.id, Reason::RetractionWithWipe);
-        }
     }
 
     if check_spiral && config.get(keys::SPIRAL_MODE) == Some(true) {
@@ -151,7 +146,7 @@ pub fn validate(config: &impl Lookup, check_spiral: bool) -> Vec<Invalid> {
             continue;
         }
         if (def.min.is_some() || def.max.is_some())
-            && numbers(config.value(id)).iter().any(|v| !def.accepts(*v))
+            && numbers(config.value(id)).iter().any(|v| !def.accepts(*v) && misprint(id, *v).is_none())
         {
             let value = config.value(id).map(text::format_value).unwrap_or_default();
             fail(id, Reason::OutOfRange { value, min: def.min, max: def.max });
@@ -160,6 +155,46 @@ pub fn validate(config: &impl Lookup, check_spiral: bool) -> Vec<Invalid> {
 
     errors.extend(MixedFilaments::of(config).validate());
     errors
+}
+
+/// What is meant by a number that a preset of a manufacturer has by mistake. Projects made with these presets have it too.
+/// Only exactly these numbers are known, so that nothing else gets past the limits.
+pub fn misprint(id: OptionId, number: f64) -> Option<f64> {
+    let known = [
+        // Cubicon: as if the most were 255, like in `M106`.
+        (keys::DURING_PRINT_EXHAUST_FAN_SPEED.id, 255.0, 100.0),
+        (keys::COMPLETE_PRINT_EXHAUST_FAN_SPEED.id, 255.0, 100.0),
+        // Generic TPU for E3NG and VIRTU.
+        (keys::FAN_MAX_SPEED.id, 1000.0, 100.0),
+        // Generic ABS for the Prusa CORE One INDX: how much it shrinks instead of what is left, as `filament_shrink` has it.
+        (keys::FILAMENT_SHRINKAGE_COMPENSATION_Z.id, 0.22, 99.78),
+    ];
+    known.iter().find(|(known, wrong, _)| *known == id && *wrong == number).map(|(.., right)| *right)
+}
+
+/// Replaces [misprints](misprint). Returns the settings that had some, with what they were and what they are now.
+pub fn correct_misprints(config: &mut DynamicConfig) -> Vec<(OptionId, String, String)> {
+    let mut corrected = Vec::new();
+    for id in config.ids().collect::<Vec<_>>() {
+        let Some(value) = config.value(id) else { continue };
+        if !numbers(Some(value)).iter().any(|v| misprint(id, *v).is_some()) {
+            continue;
+        }
+        let right = |v: f64| misprint(id, v).unwrap_or(v);
+        let new = match value {
+            Value::Ints(list) => {
+                Value::Ints(list.iter().map(|v| v.map(|v| right(v.into()) as i32)).collect())
+            }
+            Value::Floats(list) => Value::Floats(list.iter().map(|v| v.map(right)).collect()),
+            Value::Percents(list) => {
+                Value::Percents(list.iter().map(|v| v.map(|v| Percent(right(v.0)))).collect())
+            }
+            _ => continue,
+        };
+        corrected.push((id, text::format_value(value), text::format_value(&new)));
+        config.set_value(id, new).expect("the type stays the same");
+    }
+    corrected
 }
 
 fn check_exclusions(config: &impl Lookup, fail: &mut impl FnMut(OptionId, Reason)) {
@@ -212,9 +247,13 @@ fn check_line_widths(config: &impl Lookup, fail: &mut impl FnMut(OptionId, Reaso
             fail(id, Reason::LineTooWide(width(id)));
         }
     }
-    let bridge = keys::BRIDGE_LINE_WIDTH.id;
-    if width(bridge) > smallest {
-        fail(bridge, Reason::BridgeWiderThanNozzle(width(bridge)));
+    // Percentages are of the nozzle that prints the bridge.
+    let bridge = match config.value(keys::BRIDGE_LINE_WIDTH.id) {
+        Some(Value::FloatOrPercent(v)) => v.over(smallest),
+        _ => 0.0,
+    };
+    if bridge > smallest {
+        fail(keys::BRIDGE_LINE_WIDTH.id, Reason::BridgeWiderThanNozzle(bridge));
     }
 }
 

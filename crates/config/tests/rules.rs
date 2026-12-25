@@ -8,7 +8,7 @@ use rslicer_config::exclusions::{self, ExcludedVolume, Exclusion, Exclusions};
 use rslicer_config::mixed::{self, Gradient, GradientCurve, MixProblem, MixedFilaments};
 use rslicer_config::normalize::{normalize, settle_prime_tower};
 use rslicer_config::queries::{self, LayerSequence};
-use rslicer_config::validate::{Reason, validate};
+use rslicer_config::validate::{Reason, correct_misprints, validate};
 use rslicer_config::{DynamicConfig, Lookup, OptionId, PrintConfig, Settings, keys};
 
 fn set(config: &mut DynamicConfig, entries: &[(&str, &str)]) {
@@ -66,6 +66,47 @@ mod validation {
     }
 
     #[test]
+    fn percentages_of_bridges_are_of_their_nozzle() {
+        let wide = |width: &str| {
+            let found = errors(&[("nozzle_diameter", "0.4,0.6"), ("bridge_line_width", width)]);
+            found.iter().map(|e| e.0).collect::<Vec<_>>()
+        };
+        assert_eq!(wide("100%"), [""; 0]);
+        assert_eq!(wide("0.4"), [""; 0]);
+        assert_eq!(wide("101%"), ["bridge_line_width"]);
+        assert_eq!(wide("0.5"), ["bridge_line_width"]);
+    }
+
+    /// Only the very numbers that presets of manufacturers have by mistake get another meaning.
+    #[test]
+    fn known_misprints_are_corrected() {
+        for (key, written, meant) in [
+            ("complete_print_exhaust_fan_speed", "255,80", "100,80"),
+            ("during_print_exhaust_fan_speed", "255", "100"),
+            ("fan_max_speed", "90,1000", "90,100"),
+            ("filament_shrinkage_compensation_z", "0.22%", "99.78%"),
+        ] {
+            assert_eq!(errors(&[(key, written)]), [], "{key}");
+            let mut settings = config(&[(key, written), ("wall_loops", "3")]);
+            let id = OptionId::from_key(key).unwrap();
+            assert_eq!(correct_misprints(&mut settings), [(id, written.to_owned(), meant.to_owned())]);
+            assert_eq!(settings.text(id).as_deref(), Some(meant));
+            assert_eq!(correct_misprints(&mut settings), []);
+        }
+        for (key, value) in [
+            ("complete_print_exhaust_fan_speed", "254"),
+            ("fan_max_speed", "255"),
+            ("fan_max_speed", "1001"),
+            ("fan_min_speed", "1000"),
+            ("filament_shrinkage_compensation_z", "0.21%"),
+            ("filament_shrink", "0.22%"),
+        ] {
+            assert_eq!(errors(&[(key, value)]).iter().map(|e| e.0).collect::<Vec<_>>(), [key], "{value}");
+            assert_eq!(correct_misprints(&mut config(&[(key, value)])), []);
+        }
+    }
+
+    #[test]
     fn combinations() {
         let key = |entries: &[_]| errors(entries).iter().map(|e| e.0).collect::<Vec<_>>();
         assert_eq!(
@@ -79,7 +120,7 @@ mod validation {
         );
         let firmware = ("use_firmware_retraction", "1");
         assert_eq!(key(&[firmware, ("gcode_flavor", "klipper"), ("wipe", "0")]), [""; 0]);
-        assert_eq!(key(&[firmware, ("gcode_flavor", "klipper"), ("wipe", "0,1")]), [firmware.0]);
+        assert_eq!(key(&[firmware, ("gcode_flavor", "klipper"), ("wipe", "0,1")]), [""; 0]);
         assert_eq!(key(&[firmware, ("gcode_flavor", "mach3"), ("wipe", "0")]), ["gcode_flavor", firmware.0]);
 
         assert_eq!(key(&[("bed_exclude_volumes", "not a polygon")]), ["bed_exclude_volumes"]);

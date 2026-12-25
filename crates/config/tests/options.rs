@@ -46,6 +46,12 @@ fn table_matches_reference() {
             Value::Str(s) => assert_eq!(&**s, expected, "{key}"),
             v => assert_eq!(text::format_value(v), expected, "{key}"),
         }
+        // Limits that presets of printers break, and that only the command line of the reference checks.
+        let (min, max) = match key {
+            "retraction_distances_when_cut" | "filament_retraction_distances_when_cut" => ("0", "50"),
+            "extruder_printable_height" => (min, "214700"),
+            _ => (min, max),
+        };
         assert_eq!(def.min, min.parse().ok(), "{key}");
         assert_eq!(def.max, max.parse().ok(), "{key}");
     }

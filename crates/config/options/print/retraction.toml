@@ -91,8 +91,9 @@ problems."""
 [retraction_distances_when_cut]
 type = "[float]"
 default = [18]
-min = 10
-max = 18
+# Orca: 10 to 18, which its interface does not check. Presets have 0 where nothing is cut, and 30 for the Creality K2.
+min = 0
+max = 50
 label = "Retraction distance when cut"
 mode = "develop"
 per = "extruder_variant"

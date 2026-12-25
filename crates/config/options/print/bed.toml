@@ -132,7 +132,8 @@ tooltip = "This is the maximum printable height which is limited by the height o
 type = "[float]"
 default = [0]
 min = 0
-max = 1000
+# Like `printable_height`. Orca has 1000, which its interface does not check, but the SeeMeCNC BOSSdelta has 2100.
+max = 214700
 label = "Extruder printable height"
 unit = "mm"
 mode = "advanced"

@@ -200,8 +200,9 @@ problems."""
 [filament_retraction_distances_when_cut]
 type = "[float?]"
 default = [18]
-min = 10
-max = 18
+# Like that of the printer.
+min = 0
+max = 50
 label = "Retraction distance when cut"
 per = "filament_variant"
 tooltip = "Experimental feature: Retraction length before cutting off during filament change."
