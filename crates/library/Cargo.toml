@@ -1,0 +1,19 @@
+[package]
+name = "rslicer-library"
+description = "The official library of presets, packed into programs"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+rslicer-presets.workspace = true
+
+[build-dependencies]
+rslicer-presets = { workspace = true, features = ["pack"] }
+
+[dev-dependencies]
+rslicer-presets.workspace = true

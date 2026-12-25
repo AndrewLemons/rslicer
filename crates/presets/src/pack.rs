@@ -170,7 +170,9 @@ impl Assets {
 
 #[cfg(feature = "pack")]
 mod write {
-    use std::path::Path;
+    use std::path::{Path, PathBuf};
+
+    use rayon::prelude::*;
 
     use super::{ASSETS, AssetRecord, Index, PRESETS};
     use crate::library::{Library, LibraryError, files_below};
@@ -196,45 +198,38 @@ mod write {
             return Err(LibraryError::Files(std::mem::take(&mut library.problems)));
         }
         let mut places = Vec::new();
-        let mut blocks = Vec::new();
-        let mut packed_blocks = Vec::new();
-        let mut block = String::new();
-        let mut finish = |block: &mut String| {
-            if !block.is_empty() {
-                let packed = compress(block.as_bytes());
-                blocks.push((packed.len() as u32, block.len() as u32));
-                packed_blocks.extend(packed);
-                block.clear();
-            }
-            blocks.len() as u32
-        };
-        let mut number = 0;
+        let mut texts: Vec<String> = Vec::new();
         for index in 0..library.entries.len() {
             let text = library.text_at(index)?;
-            if !block.is_empty() && block.len() + text.len() > BLOCK_SIZE {
-                number = finish(&mut block);
+            match texts.last_mut() {
+                Some(block) if block.len() + text.len() <= BLOCK_SIZE => block.push_str(&text),
+                _ => texts.push(text.clone().into_owned()),
             }
-            places.push((number, text.len() as u32));
-            block.push_str(&text);
+            places.push((texts.len() as u32 - 1, text.len() as u32));
         }
-        finish(&mut block);
+        let packed: Vec<_> = texts.par_iter().map(|text| compress(text.as_bytes())).collect();
+        let sizes = packed.iter().zip(&texts).map(|(packed, text)| (packed.len() as u32, text.len() as u32));
+        let blocks = sizes.collect();
         let (manifest, entries) = (library.manifest, library.entries);
         let mut presets = head(PRESETS, &Index { manifest, entries, places, blocks });
-        presets.extend(packed_blocks);
+        presets.extend(packed.into_iter().flatten());
 
-        let mut records = Vec::new();
-        let mut content = Vec::new();
-        for (name, path) in files_below(folder, "assets")? {
+        let store = |(name, path): (String, PathBuf)| {
             let raw = std::fs::read(&path).map_err(|error| LibraryError::Folder { path, error })?;
-            let packed = compress(&raw);
-            let is_smaller = packed.len() < raw.len() / 10 * 9;
-            let size = is_smaller.then_some(raw.len() as u32);
-            let stored = if is_smaller { packed } else { raw };
-            records.push(AssetRecord { path: name.into(), packed: stored.len() as u32, size });
-            content.extend(stored);
-        }
+            let size = raw.len() as u32;
+            // Pictures are compressed already, and trying takes most of the time.
+            let packed = (!name.ends_with(".png")).then(|| compress(&raw));
+            let (stored, size) = match packed.filter(|packed| packed.len() < raw.len() / 10 * 9) {
+                Some(packed) => (packed, Some(size)),
+                None => (raw, None),
+            };
+            Ok((AssetRecord { path: name.into(), packed: stored.len() as u32, size }, stored))
+        };
+        let files = files_below(folder, "assets")?.into_par_iter().map(store);
+        let (records, content): (Vec<_>, Vec<_>) =
+            files.collect::<Result<Vec<_>, LibraryError>>()?.into_iter().unzip();
         let mut assets = head(ASSETS, &records);
-        assets.extend(content);
+        assets.extend(content.into_iter().flatten());
         Ok(Packed { presets, assets })
     }
 
