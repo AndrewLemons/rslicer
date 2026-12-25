@@ -48,7 +48,10 @@ pub use error::{MeshError, Monitor, Operand};
 pub use hull::convex_hull;
 pub use measure::{Angle, Feature, Features, Mating, Measurement, Span, mate, measure};
 pub use mesh::{MassProperties, Mesh, Stats};
-pub use paint::{BadPaint, Brush, Facets, Fill, MAX_STATE, Paint, Painter, Patch, Selection, State, Stroke};
+pub use paint::{
+    BadPaint, Brush, Facets, Fill, MAX_PIECES, MAX_STATE, Paint, Painted, Painter, Patch, Selection, State,
+    Stroke, limit_pieces,
+};
 pub use repair::{RepairReport, Repaired, repair};
 pub use rest::{
     RestingFace, largest_resting_face, lay_flat, resting_face_at, resting_face_towards, resting_faces,

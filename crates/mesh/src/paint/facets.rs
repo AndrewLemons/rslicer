@@ -79,34 +79,43 @@ impl Paint {
     /// [`Facets::joined_patch`].
     // Orca: TriangleSelector.cpp::get_facets
     pub fn patches(&self, mesh: &Mesh) -> Vec<Patch> {
-        let mut parts: Vec<Vec<([Vec3; 3], u32)>> = Vec::new();
+        /// Corners are the same if all their bits are.
+        #[derive(Default)]
+        struct Part {
+            ids: FxHashMap<[u32; 3], u32>,
+            vertices: Vec<Vec3>,
+            triangles: Vec<[u32; 3]>,
+            sources: Vec<u32>,
+        }
+        let mut parts: Vec<Part> = Vec::new();
         for &(t, start) in self.triangles.iter().filter(|t| (t.0 as usize) < mesh.triangles().len()) {
             pieces(
                 &mut Reader { paint: self, at: start },
                 mesh.corners(t as usize),
                 &mut midpoint,
-                &mut |c, state| {
-                    if state > 0 {
-                        parts.resize_with(parts.len().max(state as usize), Vec::new);
-                        parts[state as usize - 1].push((c, t));
+                &mut |corners, state| {
+                    if state == 0 {
+                        return;
                     }
+                    parts.resize_with(parts.len().max(state as usize), Part::default);
+                    let Part { ids, vertices, triangles, sources } = &mut parts[state as usize - 1];
+                    triangles.push(corners.map(|p| {
+                        *ids.entry(p.to_array().map(|c| (c + 0.0).to_bits())).or_insert_with(|| {
+                            vertices.push(p);
+                            vertices.len() as u32 - 1
+                        })
+                    }));
+                    sources.push(t);
                 },
             );
         }
-        let build = |(i, part): (usize, Vec<([Vec3; 3], u32)>)| {
-            let mut ids: FxHashMap<[u32; 3], u32> = FxHashMap::default();
-            let mut vertices = Vec::new();
-            let mut id = |p: Vec3| {
-                *ids.entry(p.to_array().map(|c| (c + 0.0).to_bits())).or_insert_with(|| {
-                    vertices.push(p);
-                    vertices.len() as u32 - 1
-                })
-            };
-            let triangles = part.iter().map(|p| p.0.map(&mut id)).collect();
-            let sources = part.iter().map(|p| p.1).collect();
-            Patch { state: i as State + 1, mesh: Mesh::from_valid(vertices, triangles), sources }
-        };
-        parts.into_iter().enumerate().filter(|p| !p.1.is_empty()).map(build).collect()
+        let used = parts.into_iter().enumerate().filter(|(_, part)| !part.triangles.is_empty());
+        used.map(|(i, Part { vertices, triangles, sources, .. })| Patch {
+            state: i as State + 1,
+            mesh: Mesh::from_valid(vertices, triangles),
+            sources,
+        })
+        .collect()
     }
 }
 

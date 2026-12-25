@@ -326,6 +326,34 @@ fn damaged_paint_of_a_triangle_is_left_out() {
     assert_eq!(*project.document.objects[0].parts[0].paint.color, paint(&[(5, 3)]));
 }
 
+/// Few digits stand for many pieces, and the parts of an object can have them in common.
+#[test]
+fn paint_of_endless_detail_is_made_coarser() {
+    // 4 to the power of 6 pieces that all differ from those next to them.
+    let tree = (0..5).fold("48843".to_owned(), |tree, _| tree.repeat(4) + "3");
+    let add = |copies: usize| {
+        let data = write(&painted_cube());
+        let name = "3D/Objects/object_1.model";
+        let data =
+            edit(&data, name, |text| text.replace("paint_color=\"8\"", &format!("paint_color=\"{tree}\"")));
+        let project = edit(&data, MODEL, |text| {
+            let start = text.find("<component ").unwrap();
+            let end = start + text[start..].find("/>").unwrap() + 2;
+            text.replace(&text[start..end], &text[start..end].repeat(copies))
+        });
+        read(project)
+    };
+    let pieces = |project: &rslicer_formats::threemf::Project| -> usize {
+        project.document.objects[0].parts.iter().map(|part| part.paint.color.pieces()).sum()
+    };
+    let honest = add(2);
+    assert_eq!((pieces(&honest), honest.problems.len()), (2 * 4096, 0));
+    let hostile = add(5000);
+    assert_eq!(hostile.document.objects[0].parts.len(), 5000);
+    assert!((1 << 20..=rslicer_mesh::MAX_PIECES).contains(&pieces(&hostile)), "{}", pieces(&hostile));
+    assert_eq!(hostile.problems.len(), 1);
+}
+
 // test_3mf.cpp: Volumes sharing a mesh keep their own texture displacement paint
 #[test]
 fn parts_with_a_common_mesh_keep_their_own_paint() {

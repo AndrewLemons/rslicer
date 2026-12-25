@@ -1,5 +1,5 @@
 use std::hash::{Hash, Hasher};
-use std::ops::ControlFlow;
+use std::ops::{ControlFlow, RangeInclusive};
 use std::sync::Arc;
 
 use rslicer_geometry::TriangleTree;
@@ -19,6 +19,17 @@ impl Paint {
         }
         // What was copied is as sound as the original.
         let _ = self.enter(triangle, begin);
+    }
+
+    /// The paint of a row of triangles, counted from the first of them.
+    pub fn piece(&self, triangles: RangeInclusive<u32>) -> Paint {
+        let first = *triangles.start();
+        let start = self.triangles.partition_point(|t| t.0 < first);
+        let mut piece = Paint::default();
+        for &(triangle, _) in self.triangles[start..].iter().take_while(|t| t.0 <= *triangles.end()) {
+            piece.copy(triangle - first, self, triangle);
+        }
+        piece
     }
 
     /// Goes through the tree of the painted triangle at a place in the list.
@@ -109,5 +120,8 @@ mod tests {
         copy.copy(4, &paint, 3);
         assert_ne!(hash(&copy), hash(&paint));
         assert_eq!(copy.hex(4).as_deref(), Some("84443"));
+        let piece = copy.piece(4..=7);
+        assert_eq!(piece.triangles().collect::<Vec<_>>(), [0, 3]);
+        assert_eq!(piece.hex(0).as_deref(), Some("84443"));
     }
 }

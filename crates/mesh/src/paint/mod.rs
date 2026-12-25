@@ -4,6 +4,7 @@
 //! that compactly, [`Painter`] changes it, and [`Facets`] lists the resulting pieces.
 
 mod brush;
+mod coarsen;
 mod facets;
 mod painter;
 mod transfer;
@@ -12,6 +13,7 @@ use rslicer_geometry::glam::Vec3;
 
 pub use brush::{Brush, Stroke};
 pub(crate) use brush::{closest_between_segments, closest_on_segment, normal_matrix};
+pub use coarsen::{MAX_PIECES, Painted, limit_pieces};
 pub use facets::{Facets, Fill, Patch, Selection};
 pub use painter::Painter;
 

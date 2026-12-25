@@ -14,8 +14,8 @@ use crate::scene::{Looks, Scene};
 const BITS: u32 = 6;
 /// Places to look at in order to choose the colours.
 const SAMPLES: f64 = 1e6;
-/// Leaves of all divided triangles together, before the detail is reduced.
-const MAX_LEAVES: u64 = 1 << 26;
+/// Leaves of all divided triangles together, before the detail is reduced: what a saved project is read with again.
+const MAX_LEAVES: u64 = rslicer_mesh::MAX_PIECES as u64;
 /// Triangles of all parts together. Parts that share a mesh are painted one by one.
 const MAX_TRIANGLES: usize = 1 << 25;
 /// Triangles are never divided more often than this.

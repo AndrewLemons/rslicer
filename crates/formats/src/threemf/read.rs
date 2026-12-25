@@ -8,7 +8,7 @@ use std::sync::Arc;
 use rayon::prelude::*;
 use rslicer_config::{ConfigFile, DynamicConfig, LoadReport, Lookup, MAX_FILAMENTS, OptionId, keys};
 use rslicer_geometry::glam::{DAffine3, DVec2};
-use rslicer_mesh::{MAX_STATE, Monitor, Paint, State};
+use rslicer_mesh::{MAX_PIECES, MAX_STATE, Monitor, Paint, Painted, State, limit_pieces};
 use rslicer_model::{
     Attachment, Color, Document, EmbeddedPreset, Info, Instance, InstanceId, Object, Origin, Painting, Part,
     Plate, PlateGrid, PlateId, PresetKind, Profile, Setup, Shared, SharedMesh, TextureDisplacement,
@@ -424,6 +424,7 @@ impl<'a> Reader<'a> {
             }
         }
 
+        self.limit_paint(&mut objects);
         self.read_plates(&mut document)?;
         let numbers = self.place(&mut document, objects, &index_of);
         document.info = self.info()?.into();
@@ -468,6 +469,56 @@ impl<'a> Reader<'a> {
             filaments,
             project: settings,
         })
+    }
+
+    /// Keeps paint from taking more memory than there is: a few digits in a file can divide triangles into any number of
+    /// pieces, and many parts can have them in common.
+    fn limit_paint(&mut self, objects: &mut [Object]) {
+        // Each paint once, with the largest scale of the parts that have it.
+        let mut found: FxHashMap<(u64, u64), (SharedMesh, Shared<Paint>, f64, usize)> = FxHashMap::default();
+        for part in objects.iter().flat_map(|object| &object.parts) {
+            let scale = part.transform.matrix3.determinant().abs().cbrt();
+            for paint in part.paint.all().into_iter().filter(|paint| !paint.is_empty()) {
+                let known = found
+                    .entry((part.mesh.version(), paint.version()))
+                    .or_insert_with(|| (part.mesh.clone(), paint.clone(), scale, 0));
+                (known.2, known.3) = (known.2.max(scale), known.3 + 1);
+            }
+        }
+        let counts = found.values().map(|(_, paint, _, copies)| paint.pieces().saturating_mul(*copies));
+        if counts.fold(0usize, usize::saturating_add) <= MAX_PIECES {
+            return;
+        }
+        let mut keys = Vec::with_capacity(found.len());
+        let mut all = Vec::with_capacity(found.len());
+        for (key, (mesh, paint, scale, copies)) in &found {
+            keys.push(*key);
+            all.push(Painted {
+                mesh: mesh.mesh(),
+                paint: Paint::clone(paint),
+                scale: *scale,
+                copies: *copies,
+            });
+        }
+        let Some(detail) = limit_pieces(&mut all, MAX_PIECES) else { return };
+        self.notes.missing(
+            "The painting is finer than fits into memory and was made coarser",
+            format!("details up to {detail:.2} mm are left out"),
+        );
+        let coarse: FxHashMap<(u64, u64), Shared<Paint>> =
+            keys.into_iter().zip(all.into_iter().map(|painted| painted.paint.into())).collect();
+        let find =
+            |part: &Part, paint: &Shared<Paint>| coarse.get(&(part.mesh.version(), paint.version())).cloned();
+        for object in objects {
+            object.parts.edit_where(
+                |part| part.paint.all().into_iter().any(|paint| find(part, paint).is_some()),
+                |part| {
+                    let [supports, seam, color, fuzzy] =
+                        part.paint.all().map(|paint| find(part, paint).unwrap_or_else(|| paint.clone()));
+                    part.paint = Painting { supports, seam, color, fuzzy };
+                },
+            );
+        }
     }
 
     /// Makes an object with its parts.
@@ -967,12 +1018,7 @@ impl Geometry {
     fn piece(&self, first: u32, last: u32) -> Self {
         let mesh = self.mesh.subset(first..=last);
         let mesh = if mesh.volume() < 0.0 { mesh.flipped() } else { mesh };
-        let paint = self.paint.map(|paint| {
-            let mut piece = Paint::default();
-            let triangles = paint.triangles().filter(|t| (first..=last).contains(t));
-            triangles.for_each(|triangle| piece.copy(triangle - first, paint, triangle));
-            piece
-        });
+        let paint = self.paint.map(|paint| paint.piece(first..=last));
         Self { mesh: mesh.into(), paint, masks: Vec::new(), colors: Vec::new() }
     }
 
