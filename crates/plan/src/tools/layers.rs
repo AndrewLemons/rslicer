@@ -501,7 +501,9 @@ impl Machine {
 
         let ams = parse_ams_count(&settings.extruder_ams_count);
         let extruders = (0..tools).map(|tool| {
-            let slots: i32 = ams.get(tool).into_iter().flatten().map(|(slots, n)| slots * n).sum();
+            // The text is from the file, and can have any number.
+            let slots = ams.get(tool).into_iter().flatten().map(|(slots, n)| slots.saturating_mul(*n));
+            let slots = slots.fold(0, i32::saturating_add);
             Extruder {
                 costs: costs[tool].clone(),
                 capacity: if request.has_filament_switcher { count } else { slots.max(1) as usize },

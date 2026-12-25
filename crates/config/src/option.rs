@@ -279,6 +279,12 @@ impl OptionDef {
         if self.full_label.is_empty() { self.label } else { self.full_label }
     }
 
+    /// The lowest and the highest number that the option takes. Without a limit in its definition, it is one that no one
+    /// needs to go beyond.
+    pub fn limits(&self) -> (f64, f64) {
+        crate::limits::limits(self)
+    }
+
     /// Whether a number is within the option's limits, give or take rounding.
     ///
     /// Orca: Config.cpp::ConfigOptionDef::is_value_valid

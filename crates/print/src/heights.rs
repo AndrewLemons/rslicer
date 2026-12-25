@@ -9,8 +9,19 @@ mod profile;
 pub use plan::{LayerPlan, LayerSpan, PlanOptions};
 pub use profile::{FacetSlopes, HeightEdit, HeightProfile, HeightRange, Knot, Smoothing};
 
+/// The most layers of an object, raft included. The tallest printers have half of that with thin layers. Without an end, a
+/// model in the wrong unit or a typo takes all memory.
+pub const MAX_LAYERS: u32 = 100_000;
+
+/// The tallest object in mm. Coordinates end soon after.
+const MAX_HEIGHT: f64 = 20_000.0;
+
 #[derive(Clone, Copy, Debug, PartialEq, thiserror::Error)]
 pub enum HeightError {
+    #[error("the object is more than {MAX_HEIGHT} mm tall, and may be in the wrong unit")]
+    TooTall(f64),
+    #[error("the object would have more than {MAX_LAYERS} layers")]
+    TooManyLayers,
     #[error("a layer height of {0} mm is not possible")]
     LayerHeight(f64),
     #[error("the object has no height ({0} mm)")]
@@ -97,12 +108,19 @@ impl SlicingParams {
         if !(object_height > 0.0 && (object_height * z_scale).is_finite() && z_scale > 0.0) {
             return Err(HeightError::ObjectHeight(object_height * z_scale));
         }
+        let printed_height = object_height * z_scale;
+        if object_height.max(printed_height) > MAX_HEIGHT {
+            return Err(HeightError::TooTall(object_height.max(printed_height)));
+        }
+        let raft_layers = u32::try_from(object.support.raft_layers).unwrap_or(0);
+        if printed_height / layer_height + f64::from(raft_layers) > f64::from(MAX_LAYERS) {
+            return Err(HeightError::TooManyLayers);
+        }
         let first_layer_height = match print.first_layer.initial_layer_print_height {
             height if height > 0.0 => height,
             _ => layer_height,
         };
         let support = &object.support;
-        let raft_layers = u32::try_from(support.raft_layers).unwrap_or(0);
         let support_nozzle = tools.nozzle(tools.filament(support.support_filament));
         let interface_nozzle = tools.nozzle(tools.filament(support.support_interface_filament));
 

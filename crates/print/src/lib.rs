@@ -14,7 +14,7 @@ pub use context::{Nozzle, ObjectContext, RegionContext, Tools, region_filaments}
 pub use flow::{Flow, FlowError, FlowRole};
 pub use heights::{
     Contact, FacetSlopes, HeightEdit, HeightError, HeightProfile, HeightRange, Knot, LayerPlan, LayerSpan,
-    PlanOptions, Raft, SlicingParams, Smoothing,
+    MAX_LAYERS, PlanOptions, Raft, SlicingParams, Smoothing,
 };
 pub use ids::{FilamentId, IslandId, LayerId, ObjectId, RegionId, ToolId};
 pub use job::{

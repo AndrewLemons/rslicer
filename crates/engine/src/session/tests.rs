@@ -461,7 +461,7 @@ fn nothing_is_printed_beside_the_bed() {
         crate::check(&snapshot).unwrap().1.into_iter().find(|p| p.reason == Reason::GrownOffBed)
     };
     assert_eq!(grown("raft_first_layer_expansion", "5"), None);
-    for (key, value) in [("raft_first_layer_expansion", "900"), ("xy_contour_compensation", "200")] {
+    for (key, value) in [("raft_first_layer_expansion", "95"), ("xy_contour_compensation", "95")] {
         let problem = grown(key, value).unwrap();
         assert!(problem.is_error() && problem.setting.is_some_and(|id| id.key() == key), "{problem:?}");
     }

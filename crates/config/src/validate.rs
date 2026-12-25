@@ -6,8 +6,9 @@ use crate::dynamic::{DynamicConfig, Lookup};
 use crate::enums::{BedExcludeVolumeMode, GcodeFlavor};
 use crate::exclusions::{Exclusions, are_valid_volumes};
 use crate::keys;
+use crate::limits;
 use crate::mixed::{MixProblem, MixedFilaments};
-use crate::option::{Kind, OptionId, Scope};
+use crate::option::{OptionId, Scope};
 use crate::text;
 use crate::value::{Percent, Value};
 
@@ -140,21 +141,29 @@ pub fn validate(config: &impl Lookup, check_spiral: bool) -> Vec<Invalid> {
     check_line_widths(config, &mut fail);
 
     for id in OptionId::all().filter(|id| id.def().scope != Scope::None) {
-        let def = id.def();
-        // Lists of this kind have a lower limit for speeds, but use zero for `automatic`.
-        if matches!((def.kind, def.is_list), (Kind::FloatOrPercent, true)) {
-            continue;
-        }
-        if (def.min.is_some() || def.max.is_some())
-            && numbers(config.value(id)).iter().any(|v| !def.accepts(*v) && misprint(id, *v).is_none())
-        {
-            let value = config.value(id).map(text::format_value).unwrap_or_default();
-            fail(id, Reason::OutOfRange { value, min: def.min, max: def.max });
+        if let Some(reason) = config.value(id).and_then(|value| out_of_range(id, value)) {
+            fail(id, reason);
         }
     }
 
     errors.extend(MixedFilaments::of(config).validate());
     errors
+}
+
+/// The numbers of a config that are outside of what their options take. Every option with numbers has limits, so that
+/// whatever computes with a config that passes ends in finite time and memory: check this first.
+pub fn numbers_out_of_range(config: &DynamicConfig) -> Vec<Invalid> {
+    let reason = |id: OptionId| out_of_range(id, config.value(id)?);
+    config.ids().filter_map(|id| Some(Invalid::new(id, reason(id)?))).collect()
+}
+
+fn out_of_range(id: OptionId, value: &Value) -> Option<Reason> {
+    let def = id.def();
+    limits::senseless(def, value, |number| misprint(id, number).is_some()).map(|limit| Reason::OutOfRange {
+        value: text::format_value(value),
+        min: Some(limit.0),
+        max: Some(limit.1),
+    })
 }
 
 /// What is meant by a number that a preset of a manufacturer has by mistake. Projects made with these presets have it too.

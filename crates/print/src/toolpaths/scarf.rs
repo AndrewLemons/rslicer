@@ -42,7 +42,8 @@ impl ChainBuf {
     // Orca: ExtrusionEntity.cpp::ExtrusionLoopSloped. There the ramp is a list of paths with a slope each; here it is
     // one ramp over its whole length, expressed with lifts.
     pub fn scarf(&mut self, params: &ScarfParams) -> Option<Scarf> {
-        if !self.chain().is_closed() || params.length <= 0.0 {
+        // Shorter than a unit is without length too.
+        if !self.chain().is_closed() || params.length < 1.0 {
             return None;
         }
         self.trim_ends();

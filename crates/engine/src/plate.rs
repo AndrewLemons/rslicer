@@ -6,7 +6,7 @@ use std::sync::Arc;
 use rslicer_config::enums::{BrimType, SupportType};
 use rslicer_config::exclusions::Exclusions;
 use rslicer_config::mixed::MixedFilaments;
-use rslicer_config::validate::correct_misprints;
+use rslicer_config::validate::{correct_misprints, numbers_out_of_range};
 use rslicer_config::{
     Defaults, DynamicConfig, Layers, Lookup, ObjectConfig, PrintConfig, RegionConfig, Settings, keys,
     normalize, variants,
@@ -192,6 +192,22 @@ pub(crate) fn solid_bounds(object: &Object, transform: &DAffine3) -> Aabb<DVec3>
     solid.map(|p| p.mesh.bounds_transformed(&(*transform * p.transform))).fold(Aabb::EMPTY, Aabb::union)
 }
 
+/// Settings of the plate, its objects, their parts and ranges that are outside of what the options take.
+fn senseless_numbers(snapshot: &Snapshot) -> Vec<Problem> {
+    let check = |config: &DynamicConfig| {
+        let invalid = numbers_out_of_range(config).into_iter();
+        invalid.map(|i| Problem::error(Reason::Setting(i.reason)).with_setting(i.id))
+    };
+    let mut problems: Vec<Problem> = check(&snapshot.config).collect();
+    for (i, object) in snapshot.objects.iter().enumerate() {
+        let parts = object.parts.iter().map(|part| &part.config);
+        let ranges = object.ranges.iter().map(|range| &range.config);
+        let configs = std::iter::once(&object.config).chain(parts).chain(ranges);
+        problems.extend(configs.flat_map(|config| check(config)).map(|problem| problem.of_object(i)));
+    }
+    problems
+}
+
 /// An object on its way to a [`PrintObject`].
 struct Draft {
     source: usize,
@@ -221,6 +237,11 @@ impl Plate {
     /// Settles everything that is known before slicing. Fails with the problems that leave nothing to slice.
     // Orca: PrintApply.cpp::Print::apply
     pub fn new(snapshot: &Snapshot) -> Result<Self, Vec<Problem>> {
+        // Before anything is computed with them.
+        let senseless = senseless_numbers(snapshot);
+        if !senseless.is_empty() {
+            return Err(senseless);
+        }
         let mut full = DynamicConfig::defaults();
         full.apply(&snapshot.config);
         normalize::normalize(&mut full);

@@ -417,7 +417,9 @@ pub fn select_filament_variants(config: &mut DynamicConfig, uses: &FilamentUses)
     let machine = Machine::new(config);
     let columns = Columns::of(config, Table::Filament);
     let map = config.get_or_default(keys::FILAMENT_MAP);
-    let count = map.len().max(columns.ids.iter().copied().max().unwrap_or(0).max(0) as usize);
+    // A file can have any number here.
+    let last = columns.ids.iter().copied().max().unwrap_or(0).clamp(0, crate::MAX_FILAMENTS as i32);
+    let count = map.len().max(last as usize);
     // Maps of another length are left over from other filaments.
     let nozzles = config.get(keys::FILAMENT_VOLUME_MAP).filter(|m| m.len() == count);
 

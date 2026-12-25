@@ -2,7 +2,7 @@ use std::ops::Index;
 
 use rslicer_geometry::EPSILON_MM;
 
-use super::{HeightError, HeightProfile, SlicingParams};
+use super::{HeightError, HeightProfile, MAX_LAYERS, SlicingParams};
 use crate::LayerId;
 use crate::context::MIN_LAYER_HEIGHT;
 
@@ -45,7 +45,7 @@ impl LayerPlan {
         profile: &HeightProfile,
         options: PlanOptions,
     ) -> Result<Self, HeightError> {
-        let mut tops = layer_tops(params, profile);
+        let mut tops = layer_tops(params, profile)?;
         if options.precise_height {
             fit_height(params, &mut tops);
         }
@@ -111,7 +111,7 @@ impl Index<LayerId> for LayerPlan {
 
 /// The tops of the object's layers above its bottom.
 // Orca: Slicing.cpp::generate_object_layers
-fn layer_tops(params: &SlicingParams, profile: &HeightProfile) -> Vec<f64> {
+fn layer_tops(params: &SlicingParams, profile: &HeightProfile) -> Result<Vec<f64>, HeightError> {
     let top = params.printed_height();
     let mut tops = Vec::new();
     let mut z = 0.0;
@@ -132,10 +132,14 @@ fn layer_tops(params: &SlicingParams, profile: &HeightProfile) -> Vec<f64> {
         if z + 0.5 * height >= top {
             break;
         }
+        // Ranges and edits can be far thinner than the normal layers.
+        if tops.len() >= MAX_LAYERS as usize {
+            return Err(HeightError::TooManyLayers);
+        }
         z += height;
         tops.push(z);
     }
-    tops
+    Ok(tops)
 }
 
 /// Makes the last layers higher or thinner, so that the topmost one ends at the top of the object. Leaves them alone if

@@ -86,6 +86,8 @@ lto = "thin"
 codegen-units = 1
 panic = "unwind"
 strip = "symbols"
+# A number that got too large stops the job instead of moving the nozzle to a wrong place. Takes 3 % of the time.
+overflow-checks = true
 
 # Fast-to-build optimised profile for parity runs and day-to-day work.
 [profile.fast]

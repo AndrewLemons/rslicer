@@ -574,4 +574,145 @@ mod tests {
         println!("{count} prints, {belts} for belt printers");
         assert!(count > 1000 && failed.is_empty(), "{failed:#?}");
     }
+
+    /// Sets every numeric option in turn to numbers that make no sense and to its own limits, and slices something small
+    /// with it. That may fail with a reason, but must neither crash nor take long, whatever a file says.
+    fn try_numbers(extra: &[(&str, &str)]) {
+        use std::time::Duration;
+
+        use rslicer_config::{Kind, OptionId, Scope};
+        use rslicer_presets::{Catalog, Library, Preset};
+
+        const ENOUGH: Duration = Duration::from_secs(5);
+        /// Commands. The model has some thousands.
+        const BIG: usize = 1_000_000;
+
+        let catalog = Catalog::new(Library::embedded());
+        let printer = Library::embedded().get(rslicer_presets::Kind::Printer, PRESETS[1]).unwrap();
+        let mut selection = catalog.start(Preset::from_system(printer).unwrap()).unwrap();
+        let same = selection.filaments[0].clone();
+        selection.add_filament(same);
+        let mut config = selection.full_config();
+        for (key, value) in extra {
+            config.set_text(OptionId::from_key(key).unwrap(), value).unwrap();
+        }
+        let mut document = Document::default();
+        for i in 0..2 {
+            let mut top = Part::new("Top", shapes::cuboid(12.0, 12.0, 1.0));
+            top.transform = DAffine3::from_translation(DVec3::new(0.0, 0.0, 2.0));
+            let mut object = Object::new("Table", [Part::new("Leg", shapes::cuboid(4.0, 4.0, 2.0)), top]);
+            object.set_filament(i);
+            let at = DAffine3::from_translation(DVec3::new(100.0 + 40.0 * i as f64, 100.0, 0.0));
+            object.instances.push(Instance::new(document.plates[0].id, at));
+            document.append(object);
+        }
+        let mut plain = Snapshot::of_plate(&document, document.plates[0].id, config);
+        rslicer_engine::make_room_for_tower(&mut plain, TOWER_GAP);
+        let session = Session::new(Keep::Nothing);
+        let run = |snapshot: Snapshot| {
+            let start = Instant::now();
+            let job = session.start(snapshot, Step::Gcode, Arc::new(()));
+            let mut is_late = false;
+            loop {
+                if let Some(result) = job.poll() {
+                    return (result, start.elapsed());
+                }
+                if start.elapsed() > ENOUGH && !std::mem::replace(&mut is_late, true) {
+                    job.cancel();
+                }
+                assert!(start.elapsed() < 4 * ENOUGH, "cannot be cancelled");
+                std::thread::sleep(Duration::from_millis(1));
+            }
+        };
+        run(plain.clone()).0.unwrap();
+
+        let (mut count, mut refused, mut found) = (0, 0, Vec::new());
+        for id in OptionId::all().filter(|id| id.def().scope != Scope::None) {
+            let def = id.def();
+            let is_whole = matches!(def.kind, Kind::Int);
+            let texts = |number: f64| match def.kind {
+                Kind::Int => vec![format!("{number:.0}")],
+                Kind::Float => vec![number.to_string()],
+                Kind::Percent => vec![format!("{number}%")],
+                Kind::FloatOrPercent => vec![number.to_string(), format!("{number}%")],
+                _ => Vec::new(),
+            };
+            let (low, high) = def.limits();
+            let numbers = [low, high, 0.0, 1e-6, 0.01, 37.0, 1e9, -1e6];
+            let numbers = numbers.into_iter().filter(|n| !is_whole || n.fract() == 0.0);
+            let texts: std::collections::BTreeSet<String> = numbers.flat_map(texts).collect();
+            for text in texts {
+                let mut snapshot = plain.clone();
+                let config = Arc::make_mut(&mut snapshot.config);
+                let length = config.value(id).and_then(|value| value.list_len()).unwrap_or(1).max(1);
+                config.set_text(id, &vec![text.as_str(); length].join(",")).unwrap();
+                // Says what it was if this process is killed.
+                eprintln!("{id} = {text}");
+                count += 1;
+                let (result, time) = run(snapshot);
+                let size =
+                    |s: &Slicing| s.print.as_ref().map_or(0, |p| p.layers.iter().map(|l| l.ops.len()).sum());
+                let trouble = match &result {
+                    Err(failure @ (Failure::Crashed(_) | Failure::Cancelled)) => Some(failure.to_string()),
+                    Err(_) => {
+                        refused += 1;
+                        None
+                    }
+                    Ok(slicing) if size(slicing) > BIG => Some(format!("{} commands", size(slicing))),
+                    Ok(_) => None,
+                };
+                let slow = (time > ENOUGH / 2).then(|| format!("{time:.1?}"));
+                found.extend(trouble.into_iter().chain(slow).map(|what| format!("{id} = {text}: {what}")));
+            }
+        }
+        println!("{count} runs, {refused} refused");
+        assert!(count > 1000 && found.is_empty(), "{found:#?}");
+    }
+
+    #[test]
+    #[ignore = "slices some thousand times, which takes minutes"]
+    fn no_number_is_too_much() {
+        try_numbers(&[("enable_support", "1"), ("enable_prime_tower", "1")]);
+    }
+
+    #[test]
+    #[ignore = "slices some thousand times, which takes minutes"]
+    fn no_number_is_too_much_for_rare_features() {
+        try_numbers(&[
+            ("enable_support", "1"),
+            ("support_type", "tree(auto)"),
+            ("support_style", "organic"),
+            ("wall_generator", "arachne"),
+            ("wipe_tower_wall_type", "cone"),
+            ("wipe_tower_type", "type2"),
+            ("sparse_infill_pattern", "gyroid"),
+            ("make_overhang_printable", "1"),
+            ("raft_layers", "2"),
+            ("ironing_type", "top"),
+            ("fuzzy_skin", "external"),
+            ("seam_slope_type", "all"),
+            ("interlocking_beam", "1"),
+            ("zaa_enabled", "1"),
+            ("enable_arc_fitting", "enabled"),
+            ("set_other_flow_ratios", "1"),
+            ("small_perimeter_threshold", "5"),
+        ]);
+    }
+
+    #[test]
+    #[ignore = "slices some thousand times, which takes minutes"]
+    fn no_number_is_too_much_for_skirts_and_patterns() {
+        try_numbers(&[
+            ("sparse_infill_pattern", "lightning"),
+            ("draft_shield", "enabled"),
+            ("skirt_type", "perobject"),
+            ("skirt_loops", "2"),
+            ("fuzzy_skin", "allwalls"),
+            ("ironing_type", "solid"),
+            ("seam_slope_type", "external"),
+            ("brim_type", "outer_only"),
+            ("enable_overhang_speed", "1"),
+            ("detect_thin_wall", "1"),
+        ]);
+    }
 }

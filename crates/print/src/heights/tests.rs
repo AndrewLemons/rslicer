@@ -129,6 +129,27 @@ fn refuses_impossible_heights() {
 }
 
 #[test]
+fn refuses_endless_layers_before_it_makes_them() {
+    let tools = Tools::new(&PrintConfig::default(), false);
+    let params = |layer_height: f64, raft_layers: i32, object_height: f64, z_scale: f64| {
+        let mut object = ObjectConfig::default();
+        object.slicing.layer_height = layer_height;
+        object.support.raft_layers = raft_layers;
+        SlicingParams::new(&PrintConfig::default(), &object, &tools, &[], object_height, z_scale)
+    };
+    assert_eq!(params(0.2, 0, 1e7, 1.0), Err(HeightError::TooTall(1e7)));
+    assert_eq!(params(0.2, 0, 10.0, 1e8), Err(HeightError::TooTall(1e9)));
+    assert_eq!(params(1e-3, 0, 200.0, 1.0), Err(HeightError::TooManyLayers));
+    assert_eq!(params(0.2, i32::MAX, 10.0, 1.0), Err(HeightError::TooManyLayers));
+    // A curve can ask for more than the normal layers.
+    let params = params(0.2, 0, 5000.0, 1.0).unwrap();
+    let thin = HeightProfile::from_ranges(&params, &[HeightRange { from: 1.0, to: 5000.0, height: 1e-9 }]);
+    assert_eq!(LayerPlan::new(&params, &thin, PlanOptions::default()), Err(HeightError::TooManyLayers));
+    let usual = HeightProfile::from_ranges(&params, &[]);
+    assert_eq!(LayerPlan::new(&params, &usual, PlanOptions::default()).unwrap().len(), 25_000);
+}
+
+#[test]
 fn uniform_layers() {
     let params = PLAIN.params();
     let profile = HeightProfile::from_ranges(&params, &[]);

@@ -1,5 +1,8 @@
 //! The library that comes with the program.
 
+use std::collections::BTreeSet;
+
+use rslicer_config::validate::numbers_out_of_range;
 use rslicer_config::{Lookup, OptionId, keys};
 use rslicer_presets::{Assets, Format, Kind, Library, SystemPreset};
 
@@ -30,9 +33,11 @@ fn knows_vendors_models_and_presets() {
 #[test]
 fn every_preset_resolves() {
     let library = Library::embedded();
+    let mut senseless = BTreeSet::new();
     for kind in Kind::ALL {
         for preset in library.presets(kind) {
             let config = preset.resolve().unwrap();
+            senseless.extend(numbers_out_of_range(&config).into_iter().map(|i| format!("{i:?}")));
             assert_eq!(config.len(), kind.defaults().len(), "{}", preset.name());
             assert_eq!(library.get(kind, preset.name()).unwrap().id, preset.id);
             if kind == Kind::Printer {
@@ -44,6 +49,7 @@ fn every_preset_resolves() {
             }
         }
     }
+    assert!(senseless.is_empty(), "{senseless:#?}");
 }
 
 #[test]
