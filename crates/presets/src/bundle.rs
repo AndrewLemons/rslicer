@@ -22,6 +22,7 @@ use crate::kind::Kind;
 use crate::load::{LoadError, kind_of};
 use crate::names::{alias, bare_name};
 use crate::preset::{Origin, Preset};
+use crate::risks::{Risk, preset_risks};
 use crate::store::{FolderLock, Info, StoreError, is_valid_name, write_atomically};
 
 const STRUCTURE: &str = "bundle_structure.json";
@@ -107,6 +108,15 @@ pub struct Imported {
     /// The id of the bundle, if it was one.
     pub bundle: Option<Arc<str>>,
     pub warnings: Vec<Warning>,
+}
+
+impl Imported {
+    /// The presets with settings that go further than what they build on, such as G-code of their own. From now on the user
+    /// is taken to know them.
+    pub fn risks(&self) -> Vec<(&Preset, Vec<Risk>)> {
+        let risks = self.presets.iter().map(|preset| (&**preset, preset_risks(preset, &self.presets)));
+        risks.filter(|(_, risks)| !risks.is_empty()).collect()
+    }
 }
 
 /// The bundles in a folder of user presets.

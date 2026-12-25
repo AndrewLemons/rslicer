@@ -864,3 +864,25 @@ fn units_are_changes() {
     choice.revert(keys::SMALL_PERIMETER_SPEED.id);
     assert!(!choice.is_modified());
 }
+
+/// What was imported counts as the user's own from then on.
+#[test]
+fn imports_say_what_brings_its_own_gcode() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut catalog = open(&folder.path().join("user"));
+    let mut import = |name: &str, extra: &str| {
+        let path = folder.path().join(format!("{name}.json"));
+        let text = format!(
+            r#"{{"type":"filament","name":"{name}","from":"User","inherits":"Bambu PLA Basic @BBL X1C"{extra}}}"#
+        );
+        write(&path, &text);
+        let imported = catalog.import(&path, |_, _| false).unwrap();
+        assert_eq!(imported.presets.len(), 1, "{:?}", imported.warnings);
+        let risks = imported.risks().into_iter().flat_map(|(_, risks)| risks).map(|risk| risk.id.key());
+        risks.collect::<Vec<_>>()
+    };
+    assert_eq!(import("Mild", r#","filament_cost":["12"],"nozzle_temperature":["225"]"#), [""; 0]);
+    assert_eq!(import("Own", r#","filament_start_gcode":["M104 S400"]"#), ["filament_start_gcode"]);
+    // On top of what came earlier only what is new counts.
+    assert_eq!(import("Hot", r#","nozzle_temperature":["400"]"#), ["nozzle_temperature"]);
+}

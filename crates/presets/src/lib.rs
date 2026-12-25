@@ -36,6 +36,7 @@ mod orca;
 mod pack;
 mod preset;
 mod project;
+mod risks;
 mod selection;
 mod store;
 mod version;
@@ -60,6 +61,9 @@ pub use pack::{
 };
 pub use preset::{Origin, Preset};
 pub use project::{ProjectError, check_counts, missing_presets};
+pub use risks::{
+    Owner, Risk, Risks, Stranger, is_beyond, loose_risks, risks, squeezed, trusted, trusted_config,
+};
 pub use selection::{
     Change, Choice, DEFAULT_COLOR, Layer, Overrides, Selection, Traced, apply_overrides, is_project_option,
     settle,

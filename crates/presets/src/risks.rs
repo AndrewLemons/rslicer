@@ -1,0 +1,360 @@
+//! What a project from a file changes that can harm a printer, compared with presets that do not come from the file.
+//!
+//! People change many of these settings by a little, which is no reason to ask or to warn. So there is some room around
+//! the usual value, on the side where it does no harm often without end.
+
+use std::borrow::Cow;
+use std::sync::Arc;
+
+use rslicer_config::variants::is_filament_override;
+use rslicer_config::{DynamicConfig, Harm, Kind as Form, Lookup, OptionId, Value, keys, text};
+
+use crate::kind::Kind;
+use crate::preset::{Origin, Preset};
+use crate::selection::{Choice, Selection, is_project_option};
+
+/// What no nozzle needs for a material that only the file knows, in °C.
+const USUAL_NOZZLE: i32 = 230;
+const USUAL_BED: i32 = 100;
+
+/// Whose setting it is.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Owner {
+    Printer,
+    Process,
+    Filament(usize),
+    /// Stored in the project and in no preset.
+    Project,
+}
+
+/// A setting that goes further than people usually go.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Risk {
+    pub owner: Owner,
+    pub id: OptionId,
+    pub harm: Harm,
+    pub value: Value,
+    /// What the preset has.
+    pub usual: Value,
+}
+
+/// A filament whose preset comes from the file.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Stranger {
+    pub slot: usize,
+    pub name: Arc<str>,
+    /// The preset it builds on, if that is known here.
+    pub base: Option<Arc<str>>,
+    /// As the file says.
+    pub material: Arc<str>,
+    /// The highest temperature that the nozzle may get for any reason, in °C.
+    pub hottest: f64,
+}
+
+#[derive(Clone, Default, PartialEq, Debug)]
+pub struct Risks {
+    /// The worst first.
+    pub found: Vec<Risk>,
+    /// The name of a printer that only the file knows. There is nothing to compare its settings with.
+    pub unknown_printer: Option<Arc<str>>,
+    pub strangers: Vec<Stranger>,
+}
+
+/// The preset that a choice builds on, if it does not come from the file itself. The user's own are as good as those of
+/// vendors.
+pub fn trusted(choice: &Choice) -> Option<&Preset> {
+    let mut preset = &choice.preset;
+    while is_foreign(preset) {
+        preset = preset.parent.as_ref()?;
+    }
+    Some(preset)
+}
+
+fn is_foreign(preset: &Preset) -> bool {
+    matches!(preset.origin, Origin::Project | Origin::File)
+}
+
+/// What is usual for a choice: the settings of its trusted preset, or modest ones without it.
+pub fn trusted_config(choice: &Choice) -> Cow<'_, DynamicConfig> {
+    match trusted(choice) {
+        Some(preset) => Cow::Borrowed(&preset.config),
+        None => Cow::Owned(stand_in(choice)),
+    }
+}
+
+fn stand_in(choice: &Choice) -> DynamicConfig {
+    let mut base = choice.preset.kind.defaults().clone();
+    if choice.preset.kind == Kind::Filament {
+        // The file says so itself, so it must not lead to much heat.
+        let material = material(choice).to_uppercase();
+        let is_soft = ["PLA", "PVA", "BVOH", "TPU", "HIPS"].iter().any(|name| material.starts_with(name));
+        let (nozzle, bed) = if is_soft { (220, 65) } else { (USUAL_NOZZLE, USUAL_BED) };
+        base.set(keys::NOZZLE_TEMPERATURE, [nozzle].into());
+        base.set(keys::NOZZLE_TEMPERATURE_INITIAL_LAYER, [nozzle].into());
+        base.set(keys::NOZZLE_TEMPERATURE_RANGE_HIGH, [nozzle].into());
+        for id in base.ids().filter(|id| is_bed_heat(*id)).collect::<Vec<_>>() {
+            base.set_text(id, &bed.to_string()).expect("a number for a temperature");
+        }
+    }
+    base
+}
+
+fn material(choice: &Choice) -> Arc<str> {
+    choice.get_or_default(keys::FILAMENT_TYPE).first().cloned().unwrap_or_default()
+}
+
+fn is_bed_heat(id: OptionId) -> bool {
+    let key = id.key();
+    key.ends_with("_plate_temp") || key.ends_with("_plate_temp_initial_layer")
+}
+
+/// Whether an option adds to a temperature.
+fn is_difference(id: OptionId) -> bool {
+    [
+        keys::STANDBY_TEMPERATURE_DELTA.id,
+        keys::FILAMENT_PREHEAT_TEMPERATURE_DELTA.id,
+        keys::FILAMENT_MAX_TEMPERATURE_DROP_WHEN_EC.id,
+    ]
+    .contains(&id)
+}
+
+fn is_nozzle_heat(id: OptionId) -> bool {
+    let is_elsewhere = is_bed_heat(id) || id.key().contains("chamber") || id.key().contains("_drying_");
+    id.harm() == Some(Harm::Heat) && !is_elsewhere && !is_difference(id)
+}
+
+/// The elements of a value as texts, without those that are not set.
+fn items(value: &Value) -> Vec<String> {
+    let items = match value {
+        Value::Str(text) => vec![text.to_string()],
+        _ => text::list_items(value).unwrap_or_else(|| vec![text::format_value(value)]),
+    };
+    items.into_iter().filter(|item| item != "nil").collect()
+}
+
+/// `None` if one of the elements is no number.
+fn numbers(items: &[String]) -> Option<Vec<f64>> {
+    items.iter().map(|item| item.trim_end_matches('%').trim().parse().ok()).collect()
+}
+
+fn highest(base: &impl Lookup, ids: impl IntoIterator<Item = OptionId>) -> f64 {
+    let values = ids.into_iter().filter_map(|id| numbers(&items(base.value(id)?)));
+    values.flatten().fold(0.0, f64::max)
+}
+
+/// G-code without blank lines and indentation. Comments stay, because templates can print from there.
+pub fn squeezed(text: &str) -> String {
+    let lines = text.lines().map(str::trim).filter(|line| !line.is_empty());
+    lines.collect::<Vec<_>>().join("\n")
+}
+
+/// The corners of the smallest box around areas such as `0x0,256x0`.
+fn extent(items: &[String]) -> Option<[f64; 4]> {
+    let mut extent = [f64::INFINITY, f64::INFINITY, f64::NEG_INFINITY, f64::NEG_INFINITY];
+    for point in items.iter().flat_map(|item| item.split([',', '#', ';'])) {
+        let (x, y) = point.trim().trim_matches('"').split_once('x')?;
+        let (x, y) = (x.parse::<f64>().ok()?, y.parse::<f64>().ok()?);
+        extent = [extent[0].min(x), extent[1].min(y), extent[2].max(x), extent[3].max(y)];
+    }
+    extent[0].is_finite().then_some(extent)
+}
+
+/// Between which values nobody needs to be asked, if `low` to `high` is usual.
+fn room(id: OptionId, harm: Harm, low: f64, high: f64, base: &impl Lookup) -> (f64, f64) {
+    const NONE: f64 = f64::NEG_INFINITY;
+    const ANY: f64 = f64::INFINITY;
+    let key = id.key();
+    let up_to = |most: f64| (NONE, most);
+    // A quarter, and something for what is usually switched off.
+    let part = |value: f64| if value == 0.0 { 1.0 } else { 0.25 * value.abs() };
+    let nearly = (low - part(low), high + part(high));
+    match harm {
+        Harm::Heat if is_bed_heat(id) => {
+            up_to(highest(base, OptionId::all().filter(|id| is_bed_heat(*id))) + 20.0)
+        }
+        Harm::Heat if is_difference(id) => up_to(high.max(0.0) + 10.0),
+        Harm::Heat if key.contains("drying") => up_to(high.max(55.0) + 10.0),
+        Harm::Heat if key.contains("chamber") => up_to(high.max(45.0) + 15.0),
+        Harm::Heat => {
+            let usual =
+                highest(base, [keys::NOZZLE_TEMPERATURE.id, keys::NOZZLE_TEMPERATURE_INITIAL_LAYER.id]);
+            up_to((usual + 30.0).max(highest(base, [keys::NOZZLE_TEMPERATURE_RANGE_HIGH.id]) + 10.0))
+        }
+        Harm::Collision => match key {
+            "z_offset" => (low - 0.15, high + 0.5),
+            "initial_layer_print_height" => (low.min(0.1), high + 0.3),
+            "z_hop" | "filament_z_hop" => (0.0, (high * 1.5).max(2.0)),
+            "printable_height" | "extruder_printable_height" => up_to(high + 1.0),
+            // How far away the rod and what is around the nozzle are, and how much fits under them.
+            "extruder_clearance_radius" | "extruder_clearance_dist_to_rod" => (low * 0.95, ANY),
+            "extruder_clearance_height_to_rod" | "extruder_clearance_height_to_lid" | "nozzle_height" => {
+                up_to(high * 1.05)
+            }
+            _ => (low, high),
+        },
+        Harm::Limit => match key {
+            // Zero is no limit.
+            _ if key.starts_with("machine_max_") => {
+                (if low > 0.0 { f64::MIN_POSITIVE } else { NONE }, high * 1.1)
+            }
+            "retraction_length" | "filament_retraction_length" => (low.min(0.0), (high * 1.5).max(2.0)),
+            "retraction_speed"
+            | "deretraction_speed"
+            | "filament_retraction_speed"
+            | "filament_deretraction_speed" => up_to((high * 1.5).max(60.0)),
+            _ if key.contains("restart_extra") => (low - 0.5, high + 0.5),
+            _ => nearly,
+        },
+        Harm::Cooling => match key {
+            "close_fan_the_first_x_layers" => up_to(high + 5.0),
+            "full_fan_speed_layer" => up_to(high + 10.0),
+            _ => (low - 40.0, ANY),
+        },
+        Harm::Other => match key {
+            "nozzle_diameter" => (low, high),
+            "filament_diameter" => (low - 0.1, high + 0.1),
+            _ if key.ends_with("ironing_flow") => up_to((high * 1.25).max(50.0)),
+            "pressure_advance" => up_to(high + 0.1),
+            "filament_max_volumetric_speed" => (if low > 0.0 { f64::MIN_POSITIVE } else { NONE }, high * 1.5),
+            "filament_flush_volumetric_speed" => {
+                up_to(high.max(highest(base, [keys::FILAMENT_MAX_VOLUMETRIC_SPEED.id])) * 1.5)
+            }
+            _ => nearly,
+        },
+        Harm::Gcode => (low, high),
+    }
+}
+
+/// What a value can do that goes further than people usually go from what `base` has. Texts, switches and shapes have to be
+/// the same, apart from beds that are smaller.
+pub fn is_beyond(id: OptionId, value: &Value, base: &impl Lookup) -> Option<Harm> {
+    let harm = id.harm()?;
+    let usual = base.value(id).unwrap_or_else(|| id.default_value());
+    if value == usual {
+        return None;
+    }
+    let (there, known) = (items(value), items(usual));
+    let known = if known.is_empty() { items(id.default_value()) } else { known };
+    let is_same = || {
+        let is_known = |item: &String| known.iter().any(|known| squeezed(known) == squeezed(item));
+        there.iter().all(is_known) && there.is_empty() == known.is_empty()
+    };
+    let is_fine = match id.def().kind {
+        // Nothing of its own.
+        _ if there.is_empty() && value.has_nil() => true,
+        _ if id == keys::PRINTABLE_AREA.id || id == keys::EXTRUDER_PRINTABLE_AREA.id => {
+            match (extent(&there), extent(&known)) {
+                (Some(new), Some(old)) => {
+                    let is_low = new[0] >= old[0] - 1.0 && new[1] >= old[1] - 1.0;
+                    is_low && new[2] <= old[2] + 1.0 && new[3] <= old[3] + 1.0
+                }
+                // Each nozzle reaches everything unless there is an area for it.
+                (None, None) => true,
+                (new, _) => id == keys::EXTRUDER_PRINTABLE_AREA.id && new.is_some(),
+            }
+        }
+        // More of them are only a nuisance.
+        _ if id.key().contains("bed_exclude_") && id != keys::BED_EXCLUDE_VOLUME_MODE.id => {
+            known.iter().all(|item| item.trim().is_empty()) || is_same()
+        }
+        Form::Int | Form::Float | Form::Percent | Form::FloatOrPercent => {
+            let is_part = |items: &[String]| items.iter().any(|item| item.ends_with('%'));
+            match (numbers(&there), numbers(&known)) {
+                (Some(new), Some(old)) if !old.is_empty() && is_part(&there) == is_part(&known) => {
+                    let low = old.iter().copied().fold(f64::INFINITY, f64::min);
+                    let high = old.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+                    let (least, most) = room(id, harm, low, high, base);
+                    // -1 lets another setting decide.
+                    let is_left = |n: f64| harm == Harm::Cooling && n == -1.0;
+                    new.iter().all(|n| (least - 1e-6..=most + 1e-6).contains(n) || is_left(*n))
+                }
+                _ => is_same(),
+            }
+        }
+        _ => is_same(),
+    };
+    (!is_fine).then_some(harm)
+}
+
+fn look(owner: Owner, config: &impl Lookup, ids: &[OptionId], base: &impl Lookup, found: &mut Vec<Risk>) {
+    for &id in ids {
+        let Some(value) = config.value(id) else { continue };
+        if let Some(harm) = is_beyond(id, value, base) {
+            let usual = base.value(id).unwrap_or_else(|| id.default_value()).clone();
+            found.push(Risk { owner, id, harm, value: value.clone(), usual });
+        }
+    }
+}
+
+/// Everything in the presets of a project that goes too far.
+pub fn risks(selection: &Selection) -> Risks {
+    let mut risks = Risks::default();
+    let found = &mut risks.found;
+    let ids = |choice: &Choice| choice.preset.config.ids().collect::<Vec<_>>();
+    let printer = trusted_config(&selection.printer);
+    if trusted(&selection.printer).is_some() {
+        look(Owner::Printer, &selection.printer, &ids(&selection.printer), &*printer, found);
+    } else {
+        risks.unknown_printer = Some(selection.printer.preset.name.clone());
+    }
+    let process = &selection.process;
+    look(Owner::Process, process, &ids(process), &*trusted_config(process), found);
+    for (slot, choice) in selection.filaments.iter().enumerate() {
+        let mut base = trusted_config(choice).into_owned();
+        // Without a value of its own a filament has that of the printer.
+        for id in base.ids().filter(|id| is_filament_override(*id)).collect::<Vec<_>>() {
+            let own = id.key().strip_prefix("filament_").and_then(OptionId::from_key);
+            if let Some(value) = own.and_then(|own| printer.value(own))
+                && base.value(id).is_none_or(|value| items(value).is_empty())
+            {
+                // Both are of the same type, apart from values that are not set.
+                _ = base.set_text(id, &text::format_value(value));
+            }
+        }
+        look(Owner::Filament(slot), choice, &ids(choice), &base, found);
+        if is_foreign(&choice.preset) {
+            risks.strangers.push(Stranger {
+                slot,
+                name: choice.preset.name.clone(),
+                base: trusted(choice).map(|preset| preset.name.clone()),
+                material: material(choice),
+                hottest: highest(choice, OptionId::all().filter(|id| is_nozzle_heat(*id))),
+            });
+        }
+    }
+    found.sort_by_key(|risk| risk.harm);
+    risks
+}
+
+/// What a preset has that goes too far, compared with what it builds on apart from the others that came with it.
+pub(crate) fn preset_risks(preset: &Arc<Preset>, with_it: &[Arc<Preset>]) -> Vec<Risk> {
+    let came = |preset: &Preset| with_it.iter().any(|p| p.kind == preset.kind && p.name == preset.name);
+    let choice = Choice::from(preset.clone());
+    let mut base = preset.parent.as_ref();
+    while let Some(parent) = base.filter(|parent| came(parent)) {
+        base = parent.parent.as_ref();
+    }
+    let base = base.map_or_else(|| Cow::Owned(stand_in(&choice)), |base| Cow::Borrowed(&base.config));
+    let owner = match preset.kind {
+        Kind::Printer => Owner::Printer,
+        Kind::Process => Owner::Process,
+        Kind::Filament => Owner::Filament(0),
+    };
+    let mut found = Vec::new();
+    look(owner, &choice, &preset.config.ids().collect::<Vec<_>>(), &*base, &mut found);
+    found.sort_by_key(|risk| risk.harm);
+    found
+}
+
+/// The same for the settings of a project that belong to no preset. [`Selection`] leaves them out, but they count for who
+/// slices with the settings of the file as they are.
+pub fn loose_risks(config: &DynamicConfig) -> Vec<Risk> {
+    let is_loose = |id: &OptionId| !is_project_option(*id) && !Kind::ALL.iter().any(|kind| kind.has(*id));
+    let ids: Vec<_> = config.ids().filter(is_loose).collect();
+    let mut found = Vec::new();
+    // What is usual for the filaments cannot be more than what they have themselves, which is looked at with them.
+    let mut base = DynamicConfig::new();
+    base.apply_only(config, [keys::NOZZLE_TEMPERATURE.id, keys::NOZZLE_TEMPERATURE_RANGE_HIGH.id]);
+    look(Owner::Project, config, &ids, &base, &mut found);
+    found
+}
