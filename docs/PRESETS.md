@@ -95,7 +95,9 @@ language: if a new distinction is needed, a fact is added to this table with a s
 ### Settings
 
 Settings are grouped by what they are about (`[settings.retraction]`, `length = 0.8`); the full name is
-`retraction.length`. `docs/SETTINGS.md` lists them all and is generated from the option table. Naming rules:
+`retraction.length`. `docs/SETTINGS.md` lists them all. `library/schema/preset.schema.json` describes preset files for
+editors: with Taplo or Even Better TOML, a first line such as `#:schema ../../schema/preset.schema.json` gives completion
+and checks. `cargo xtask settings` writes both from the option table. Naming rules:
 
 - lower case, words joined by `_`, groups by `.`; full words; American spelling
 - no kind prefix (`filament_`, `machine_`); no unit in the name

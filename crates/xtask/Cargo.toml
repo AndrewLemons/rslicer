@@ -13,10 +13,12 @@ workspace = true
 anyhow.workspace = true
 resvg.workspace = true
 serde_json.workspace = true
+toml_edit = { version = "0.25", default-features = false, features = ["parse", "display"] }
 spdx = { version = "0.13", features = ["text"] }
+rslicer-config.workspace = true
 rslicer-orca = { workspace = true, features = ["pack"] }
 
 [dev-dependencies]
-rslicer-config.workspace = true
+jsonschema = { version = "0.67", default-features = false }
 rslicer-formats.workspace = true
 tempfile = "3"

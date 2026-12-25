@@ -8,6 +8,7 @@ use rslicer_orca::{Assets, Library};
 
 mod bundle;
 mod licenses;
+mod settings;
 
 const USAGE: &str = "\
 usage: cargo xtask <command>
@@ -15,6 +16,7 @@ usage: cargo xtask <command>
   pack-profiles [<profiles>]   rebuild crates/orca/data from a tree of vendor profiles,
                                by default the one of the reference in .reference/
   unpack-profiles <directory>  write the vendor profiles as files, to edit them
+  settings                     write docs/SETTINGS.md and library/schema/preset.schema.json from the option table
   bundle [<folder>]            build rslicer.app for macOS, by default in target/bundle/
   icons                        draw assets/icon.png and assets/icon.ico from assets/icon.svg
   licenses                     check that all dependencies go with our license and contain no C or C++
@@ -28,6 +30,7 @@ fn main() -> anyhow::Result<()> {
         ["unpack-profiles", directory] => {
             Ok(rslicer_orca::unpack(Library::embedded(), Assets::embedded(), Path::new(directory))?)
         }
+        ["settings"] => settings::write(),
         ["bundle"] => bundle::bundle(&bundle::usual_folder()),
         ["bundle", folder] => bundle::bundle(Path::new(folder)),
         ["icons"] => bundle::icons(),
