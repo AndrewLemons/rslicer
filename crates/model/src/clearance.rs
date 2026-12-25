@@ -91,9 +91,9 @@ impl SequentialClearance {
 /// How far an object is printed beyond its own outline, in mm.
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Reach {
-    /// On the bed: brim, raft or support.
+    /// On the bed: compensation, brim, raft or support.
     pub base: f64,
-    /// Higher up, where the toolhead can hit it: support.
+    /// Higher up, where the toolhead can hit it: compensation and support.
     pub tall: f64,
 }
 
@@ -108,7 +108,13 @@ impl Reach {
                 _ => 0.0,
             }
         };
-        Self { base, tall: 0.0 }
+        Self { base, tall: 0.0 }.grown(object)
+    }
+
+    /// Compensation moves the walls, and everything around them.
+    fn grown(self, object: &impl Lookup) -> Self {
+        let by = object.get_or_default(keys::XY_CONTOUR_COMPENSATION).max(0.0);
+        Self { base: self.base + by, tall: self.tall + by }
     }
 
     /// What to leave room for before anything is sliced. `size` is that of the object.
@@ -133,7 +139,7 @@ impl Reach {
                 _ => brim(object),
             }
         };
-        Self { base: around.max(support).max(1.0), tall: support }
+        Self { base: around.max(support).max(1.0), tall: support }.grown(object)
     }
 }
 
@@ -430,6 +436,12 @@ mod tests {
             settings(&[("raft_layers", "2"), ("raft_first_layer_expansion", "3"), ("brim_width", "9")]);
         assert_eq!(Reach::certain(&raft), Reach { base: 3.0, tall: 0.0 });
         let auto = settings(&[("brim_type", "auto_brim"), ("brim_width", "5")]);
+        let wide = settings(&[
+            ("raft_layers", "2"),
+            ("raft_first_layer_expansion", "3"),
+            ("xy_contour_compensation", "45"),
+        ]);
+        assert_eq!(Reach::certain(&wide), Reach { base: 48.0, tall: 45.0 });
         assert_eq!(Reach::certain(&auto), Reach::default(), "it may turn out not to need one");
         assert_eq!(Reach::expected(&auto, DVec3::splat(20.0)), Reach { base: 1.0, tall: 0.0 });
         assert!(Reach::expected(&auto, DVec3::new(10.0, 10.0, 80.0)).base > 10.0);

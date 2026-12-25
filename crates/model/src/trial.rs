@@ -98,8 +98,8 @@ const SETTINGS: [(OptionId, Allowed); 82] = [
     (keys::OTHER_LAYERS_PRINT_SEQUENCE_NUMS.id, Only(&["0"])),
     (keys::CALIB_FLOWRATE_TOPINFILL_SPECIAL_ORDER.id, Only(&["0", "1"])),
     // What the tests need.
-    (keys::LAYER_HEIGHT.id, Between(0.01, 2.0)),
-    (keys::INITIAL_LAYER_PRINT_HEIGHT.id, Between(0.01, 2.0)),
+    (keys::LAYER_HEIGHT.id, Between(0.05, 2.0)),
+    (keys::INITIAL_LAYER_PRINT_HEIGHT.id, Between(0.05, 2.0)),
     (keys::SPARSE_INFILL_DENSITY.id, Only(&["0%", "35%"])),
     (keys::TOP_SHELL_LAYERS.id, Only(&["0", "5"])),
     (keys::BOTTOM_SHELL_LAYERS.id, Only(&["0", "2"])),
@@ -288,6 +288,8 @@ mod tests {
             (keys::HOT_PLATE_TEMP.id, "120"),
             (keys::FAN_MAX_SPEED.id, "0"),
             (keys::LAYER_HEIGHT.id, "20"),
+            (keys::LAYER_HEIGHT.id, "0.01"),
+            (keys::INITIAL_LAYER_PRINT_HEIGHT.id, "0.01"),
             (keys::MACHINE_START_GCODE.id, "M104 S999"),
         ] {
             assert!(!allows(&temperature, id, text), "{}", id.key());
