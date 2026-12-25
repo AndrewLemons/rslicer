@@ -12,7 +12,7 @@ use rslicer_mesh::ConnectorKind;
 use rslicer_model::{BrimEar, CutGroup, CutRole, HeightRange, Knot, Object, PartConnector, Plate};
 
 use super::settings::merge;
-use crate::error::Result;
+use crate::error::{FormatError, Result};
 use crate::number;
 use crate::scene::Notes;
 use crate::xml::{Element, HEADER, escape, parse};
@@ -112,6 +112,9 @@ fn objects_in(root: &Element) -> impl Iterator<Item = (usize, &Element)> {
     objects.filter_map(|object| Some((object.number::<usize>("id")?.checked_sub(1)?, object)))
 }
 
+/// Height ranges of an object, each of which is sliced with settings of its own.
+const MAX_RANGES: usize = 1000;
+
 pub(super) fn read_ranges(data: &[u8], objects: &mut [Object], report: &mut LoadReport) -> Result<()> {
     let root = parse(data)?;
     for (index, element) in objects_in(&root) {
@@ -130,6 +133,9 @@ pub(super) fn read_ranges(data: &[u8], objects: &mut [Object], report: &mut Load
             if from < to {
                 object.height_ranges.push(HeightRange { from, to, settings });
             }
+        }
+        if object.height_ranges.len() > MAX_RANGES {
+            return Err(FormatError::TooLarge("the number of height ranges".into()));
         }
         object.height_ranges.sort_by(|a, b| a.from.total_cmp(&b.from));
     }

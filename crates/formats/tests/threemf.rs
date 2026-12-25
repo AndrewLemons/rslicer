@@ -844,3 +844,29 @@ fn says_what_is_left_out() {
     assert_eq!(problems.len(), 2, "{problems:?}");
     assert_eq!(problems[0].details, ["object 1"]);
 }
+
+#[test]
+fn ranges_and_parts_have_a_limit() {
+    let with_ranges = |count: usize| {
+        let mut document = painted_cube();
+        let range = |i: usize| rslicer_model::HeightRange {
+            from: i as f64 * 0.01,
+            to: (i + 1) as f64 * 0.01,
+            settings: rslicer_config::DynamicConfig::new(),
+        };
+        document.objects.at_mut(0).height_ranges = (0..count).map(range).collect();
+        open(write(&document))
+    };
+    assert_eq!(with_ranges(1000).unwrap().document.objects[0].height_ranges.len(), 1000);
+    assert!(matches!(with_ranges(1001), Err(FormatError::TooLarge(_))));
+
+    let with_parts = |count: usize| {
+        let mut document = painted_cube();
+        let object = document.objects.at_mut(0);
+        let part = object.parts[0].clone();
+        object.parts = (0..count).map(|_| part.clone()).collect();
+        open(write(&document))
+    };
+    assert_eq!(with_parts(50).unwrap().document.objects[0].parts.len(), 50);
+    assert!(matches!(with_parts(20_001), Err(FormatError::TooLarge(_))));
+}

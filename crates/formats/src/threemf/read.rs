@@ -28,7 +28,9 @@ use crate::xml::{Element, parse};
 /// References to follow for one object. A small file can refer to itself a billion times over.
 const MAX_COMPONENTS: usize = 100_000;
 /// Parts of a whole project.
-const MAX_PARTS: usize = 200_000;
+const MAX_PARTS: usize = 20_000;
+/// References that lead to them, or nowhere.
+const MAX_REFERENCES: usize = 200_000;
 /// No package is larger.
 const MAX_SIZE: u64 = 16 << 30;
 /// Memory for paint that many parts have in common, but each on its own.
@@ -220,6 +222,7 @@ struct Reader<'a> {
     notes: Notes,
     colors: Vec<Color>,
     parts: usize,
+    references: usize,
     copied: usize,
     /// Where each of `colors` is.
     color_slots: FxHashMap<[u8; 4], usize>,
@@ -241,6 +244,7 @@ impl<'a> Reader<'a> {
             notes: Notes::default(),
             colors: Vec::new(),
             parts: 0,
+            references: 0,
             copied: 0,
             color_slots: FxHashMap::default(),
         };
@@ -451,8 +455,9 @@ impl<'a> Reader<'a> {
     /// Makes an object with its parts.
     fn object(&mut self, key: Key, index: usize) -> Result<Object> {
         let (leaves, count) = self.leaves(key)?;
-        self.parts += leaves.len() + count;
-        if self.parts > MAX_PARTS {
+        self.parts += leaves.len();
+        self.references += leaves.len() + count;
+        if self.parts > MAX_PARTS || self.references > MAX_REFERENCES {
             return Err(FormatError::TooLarge("the number of parts".into()));
         }
         let raw = self.files[key.0].objects.get(&key.1);
