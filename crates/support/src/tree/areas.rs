@@ -1,10 +1,11 @@
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use rslicer_config::Step;
 use rslicer_config::enums::SupportPattern;
 use rslicer_geometry::{
-    AreaOps, EPSILON_MM, ExPolygon, ExPolygonRef, MultiPolygon, Point, Polygon, ROUND, glam::DVec2,
-    mm_to_units_f64,
+    AreaIndex, AreaOps, EPSILON_MM, ExPolygon, ExPolygonRef, MultiPolygon, Point, Polygon, ROUND,
+    glam::DVec2, mm_to_units_f64,
 };
 use rslicer_print::SliceError;
 
@@ -71,8 +72,9 @@ impl Tree<'_> {
                 }
                 if i == 0 && self.hybrid && self.object.slicing.raft.is_none() {
                     let expansion = mm_to_units_f64(self.object.config.support.raft_first_layer_expansion);
+                    let index = AreaIndex::new(&areas.columns);
                     let (columns, rest): (Vec<ExPolygonRef>, Vec<ExPolygonRef>) =
-                        areas.base.iter().partition(|a| a.overlaps(&areas.columns));
+                        areas.base.iter().partition(|a| meets(a, &index));
                     let mut columns = columns.merged();
                     raft::widen(&mut columns, expansion, self.input.island(0), self.params);
                     areas.base = columns.union(&rest);
@@ -106,15 +108,16 @@ impl Tree<'_> {
         let base_deck = self.params.top.below_contact().0 > self.params.top.below_contact().1;
         let base_floor = |i: usize| self.is_base_floor(layers, i, tops.as_slice(), &drawn[i].floor);
         for (i, areas) in drawn.iter().enumerate() {
+            let (columns, leaning) = (AreaIndex::new(&areas.columns), AreaIndex::new(&areas.leaning));
             let push = |list: &mut Vec<Slab>, kind: Kind, area: &MultiPolygon| {
                 if !area.is_empty() {
                     list.push(Slab { area: area.clone(), ..layers[i].slab(kind) });
                 }
             };
             let kind_of = |area: &ExPolygonRef| {
-                if fill_all || fill_columns && area.overlaps(&areas.columns) {
+                if fill_all || fill_columns && meets(area, &columns) {
                     Kind::Base
-                } else if area.overlaps(&areas.leaning) {
+                } else if meets(area, &leaning) {
                     Kind::LeaningBranch
                 } else {
                     Kind::Branch
@@ -178,7 +181,7 @@ impl Tree<'_> {
         corners: &[DVec2],
         shape: Shape,
     ) -> LayerAreas {
-        let obstacle = &self.obstacle(layer.object, false);
+        let obstacle = AreaIndex::new(self.obstacle(layer.object, false));
         let near_obstacle = std::cell::OnceCell::new();
         let top_layers = self.params.top.layers;
         let base_layers = self.params.top.base_layers.min(top_layers.saturating_sub(1)) as i32;
@@ -194,10 +197,10 @@ impl Tree<'_> {
         let mut columns = Vec::new();
         let mut leaning = Vec::new();
         // Tips under the same overhang share it, so its area has to be made only once for each use.
-        let mut grown: Vec<(*const MultiPolygon, Arc<MultiPolygon>)> = Vec::new();
+        let mut grown: HashMap<*const MultiPolygon, Arc<MultiPolygon>> = HashMap::new();
         let mut grown_overhang = |overhang: &Arc<MultiPolygon>| {
             let key = Arc::as_ptr(overhang);
-            if let Some((_, area)) = grown.iter().find(|g| g.0 == key) {
+            if let Some(area) = grown.get(&key) {
                 return area.clone();
             }
             let is_complex =
@@ -207,10 +210,10 @@ impl Tree<'_> {
             } else {
                 Arc::new(overhang.offset(mm_to_units_f64(self.params.gap_xy)))
             };
-            grown.push((key, area.clone()));
+            grown.insert(key, area.clone());
             area
         };
-        let mut joined: Vec<(*const MultiPolygon, u8)> = Vec::new();
+        let mut joined: HashSet<(*const MultiPolygon, u8)> = HashSet::new();
         for &id in nodes {
             let node = &forest[id];
             let list: u8 = match node.interface {
@@ -223,18 +226,17 @@ impl Tree<'_> {
             let is_column = node.kind == NodeKind::Column;
             if is_column || node.level < 0 && !node.under_tip {
                 let key = (Arc::as_ptr(&node.overhang), list);
-                if !joined.contains(&key) {
-                    joined.push(key);
-                    areas.push(grown_overhang(&node.overhang).difference(obstacle).into());
+                if joined.insert(key) {
+                    areas.push(grown_overhang(&node.overhang).difference(obstacle.area()).into());
                 }
                 if is_column {
                     columns.extend(areas.iter().cloned());
                 }
             } else {
                 let obstacle = if node.under_tip && node.level <= 0 {
-                    near_obstacle.get_or_init(|| self.obstacle(layer.object, true))
+                    near_obstacle.get_or_init(|| AreaIndex::new(self.obstacle(layer.object, true)))
                 } else {
-                    obstacle
+                    &obstacle
                 };
                 let circle = self.circle(node, corners, shape, on_bed);
                 areas.extend(largest_outside(circle, obstacle).map(Arc::new));
@@ -242,8 +244,7 @@ impl Tree<'_> {
                 // the bed only may lack the branches below.
                 if top_layers > 0 && node.interface > 0 && !self.on_bed_only && !node.under_tip {
                     let key = (Arc::as_ptr(&node.overhang), list);
-                    if !joined.contains(&key) {
-                        joined.push(key);
+                    if joined.insert(key) {
                         areas.push(grown_overhang(&node.overhang));
                     }
                 }
@@ -264,7 +265,8 @@ impl Tree<'_> {
             if list.is_empty() {
                 return MultiPolygon::new();
             }
-            let mut joined = refs(list).closed(mm_to_units_f64(self.params.line_width)).difference(obstacle);
+            let mut joined =
+                refs(list).closed(mm_to_units_f64(self.params.line_width)).difference(obstacle.area());
             self.keep_on_bed(&mut joined);
             joined
         };
@@ -393,14 +395,13 @@ impl Tree<'_> {
         for i in (1..layers.len()).rev() {
             let (below, here) = layers.split_at_mut(i);
             let Some(below) = below.iter_mut().rev().find(|l| !l.base.is_empty()) else { continue };
+            let ground = AreaIndex::new(&below.base);
             let mut holes: Vec<MultiPolygon> = Vec::new();
             for hole in here[0].base.iter().flat_map(|a| a.holes()) {
                 let mut filled = hole.to_polygon();
                 filled.reverse();
                 let filled = filled.merged();
-                let is_inside =
-                    |a: ExPolygonRef| a.bounds().contains(hole[0]) && filled.difference(&a).is_empty();
-                if below.base.iter().any(is_inside) {
+                if filled.difference(&ground.within(filled.bounds())).is_empty() {
                     holes.push(filled.offset(widen));
                 }
             }
@@ -417,15 +418,18 @@ impl TreeLayer {
     }
 }
 
+fn meets(area: &ExPolygonRef, others: &AreaIndex<&MultiPolygon>) -> bool {
+    area.overlaps(&others.within(area.bounds()))
+}
+
 fn refs(list: &[Arc<MultiPolygon>]) -> Vec<&MultiPolygon> {
     list.iter().map(|a| &**a).collect()
 }
 
 /// What the object leaves of a branch: only the largest part, the others have nothing to stand on.
 // Orca: TreeSupport.cpp::avoid_object_remove_extra_small_parts
-fn largest_outside(circle: MultiPolygon, obstacle: &MultiPolygon) -> Option<MultiPolygon> {
-    let bounds = circle.bounds();
-    let near: Vec<ExPolygonRef> = obstacle.iter().filter(|o| o.bounds().intersects(bounds)).collect();
+fn largest_outside(circle: MultiPolygon, obstacle: &AreaIndex) -> Option<MultiPolygon> {
+    let near = obstacle.within(circle.bounds());
     if near.is_empty() {
         return Some(circle);
     }

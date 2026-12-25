@@ -3,7 +3,7 @@
 use rslicer_fill::{Hatcher, Hatching};
 use rslicer_geometry::{
     AreaOps, Cap, EPSILON, ExPolygon, ExPolygonRef, Keep, MITER, MultiPolygon, Path, PathClipper, Pieces,
-    Point, PointsExt, Polygon, Polyline, Ring, Rotation, Segment, mm_to_units_f64, stroke,
+    Point, PointsExt, Polygon, Polyline, Ring, Rotation, Segment, SegmentTree, mm_to_units_f64, stroke,
 };
 use rslicer_print::{ChainInfo, FlowError, GroupInfo, GroupWriter, Order, PathStyle, RegionId, Toolpaths};
 
@@ -170,7 +170,10 @@ impl Pen<'_> {
                 }
             }
             let mut group = self.out.group(group(order));
+            // Linked branches can have as many holes as there are branches.
             let anchors = inner.offset(-width);
+            let anchors: Vec<&Ring> = anchors.rings().collect();
+            let anchors = (SegmentTree::from_rings(anchors.iter().copied()), anchors);
             for ring in inner.rings() {
                 let line = anchored_loop(ring, &anchors, width, spacing);
                 self.covers.line(&mut group, style, &line, true);
@@ -303,15 +306,19 @@ fn open_loop(ring: &Ring, gap: f64) -> Vec<Point> {
 }
 
 /// A loop with a line that leads to it, along the nearest of `anchors`.
-fn anchored_loop(ring: &Ring, anchors: &MultiPolygon, width: f64, spacing: f64) -> Vec<Point> {
+fn anchored_loop(
+    ring: &Ring,
+    (tree, anchors): &(SegmentTree, Vec<&Ring>),
+    width: f64,
+    spacing: f64,
+) -> Vec<Point> {
     // Backwards: the loop starts where the anchor ends.
     let mut line = open_loop(ring, LOOP_GAP * spacing);
     line.reverse();
     let Some(&start) = line.last() else { return line };
-    let feet = anchors.rings().filter_map(|r| r.closest_point(start).map(|(i, p)| (r, i, p)));
-    if let Some((anchor, edge, foot)) = feet.min_by_key(|f| f.2.distance_sq(start))
-        && foot.distance(start) < 3.0 * width
-    {
+    if let Some(near) = tree.nearest_within(start, 3.0 * width) {
+        let ((anchor, edge), foot) = (tree.locate(near.segment), near.point);
+        let anchor = anchors[anchor];
         line.push(foot);
         let mut left = ANCHOR * spacing - foot.distance(start);
         let count = anchor.len();

@@ -286,16 +286,20 @@ fn links(areas: &MultiPolygon, longest: f64) -> Vec<[Point; 2]> {
         }
     }
     found.sort_by(|a, b| a.0.total_cmp(&b.0).then((a.1, a.2).cmp(&(b.1, b.2))));
+    // Each part names another of its group, or itself.
     let mut group: Vec<usize> = (0..parts.len()).collect();
-    let mut out = Vec::new();
-    for (_, i, j, way) in found {
-        let (a, b) = (group[i], group[j]);
-        if a != b {
-            group.iter_mut().filter(|g| **g == b).for_each(|g| *g = a);
-            out.push(way);
+    let head = |group: &mut Vec<usize>, mut part: usize| {
+        while group[part] != part {
+            group[part] = group[group[part]];
+            part = group[part];
         }
-    }
-    out
+        part
+    };
+    let mut joined = |i: usize, j: usize| {
+        let (a, b) = (head(&mut group, i), head(&mut group, j));
+        std::mem::replace(&mut group[b], a) != a
+    };
+    found.into_iter().filter(|&(_, i, j, _)| joined(i, j)).map(|(.., way)| way).collect()
 }
 
 fn middle(level: Level) -> f64 {
