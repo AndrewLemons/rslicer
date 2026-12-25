@@ -23,6 +23,10 @@ impl OptionId {
         OPTIONS.binary_search_by(|def| def.key.cmp(key)).ok().map(|i| Self(i as u16))
     }
 
+    pub(crate) fn index(self) -> usize {
+        self.0.into()
+    }
+
     pub fn def(self) -> &'static OptionDef {
         &OPTIONS[self.0 as usize]
     }
