@@ -1,6 +1,7 @@
 use i_overlay::core::fill_rule::FillRule as OverlayFill;
 use i_overlay::core::overlay::{Overlay, ShapeType};
 use i_overlay::core::overlay_rule::OverlayRule;
+use i_overlay::core::solver::Strategy;
 use i_overlay::i_float::int::point::IntPoint;
 use i_overlay::i_shape::flat::buffer::FlatContoursBuffer;
 use rslicer_primitives::{MAX_COORD, Point, Rect};
@@ -51,6 +52,11 @@ pub const KEEP_POINTS: usize = 1 << 13;
 
 /// The same for the memory of [`OutlineUnion`]. An outline that is grown a lot has far more crossings than points.
 const KEEP_BYTES: usize = 1 << 21;
+
+/// Input size from which crossings are looked for on a grid that is as fine as the edges are many.
+///
+/// `i_overlay` itself waits until 32 000 edges and uses a tree with 32 leaves until then, however many edges share one of them.
+const GRID_POINTS: usize = 2000;
 
 impl Default for Clipper {
     fn default() -> Self {
@@ -159,6 +165,7 @@ impl Clipper {
 
     /// Unites the outlines in `outlines.raw` under the positive fill rule.
     pub(crate) fn finish_outlines<O: Output>(&mut self, out: &mut O) {
+        log_work(self.outlines.raw.points().len());
         let done = self.outlines.positive().is_some_and(|rings| out.assign(rings));
         if !done {
             for ring in self.outlines.raw.iter() {
@@ -174,6 +181,8 @@ impl Clipper {
 
     /// Evaluates the rings added so far and resets for the next operation.
     pub(crate) fn finish<O: Output>(&mut self, rule: OverlayRule, fill: FillRule, out: &mut O) {
+        log_work(self.added);
+        self.overlay.solver.strategy = if self.added > GRID_POINTS { Strategy::Frag } else { Strategy::Auto };
         out.extract(&mut self.overlay, &mut self.flat, rule, fill);
         self.overlay.clear();
         if std::mem::take(&mut self.added) > KEEP_POINTS {
@@ -182,6 +191,12 @@ impl Clipper {
             self.scratch = Scratch::default();
         }
     }
+}
+
+/// Most of the time for a print goes into arrangements and indices of outlines. Whoever adds up their sizes sees how work
+/// grows with a model, without a clock.
+pub(crate) fn log_work(points: usize) {
+    tracing::trace!(target: "rslicer_clipper::work", points);
 }
 
 fn arrangement() -> Overlay<i32> {

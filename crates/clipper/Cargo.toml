@@ -12,3 +12,4 @@ workspace = true
 [dependencies]
 i_overlay = { version = "9.4", default-features = false }
 rslicer-primitives.workspace = true
+tracing.workspace = true

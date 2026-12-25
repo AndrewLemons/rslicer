@@ -1,6 +1,6 @@
 use rslicer_primitives::{Point, Rect};
 
-use crate::boolean::{FillRule, clamped};
+use crate::boolean::{FillRule, clamped, log_work};
 use crate::grid::{Edge, Grid, Seen};
 
 /// Cuts lines by a region.
@@ -163,6 +163,7 @@ impl PathClipper {
                 a = b;
             }
         }
+        log_work(grid.edges.len());
         grid.build();
         Self { fill, grid, scratch: Scratch::default() }
     }
