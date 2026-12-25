@@ -794,12 +794,15 @@ impl Resets {
 pub(crate) fn low_first_layer(config: &DynamicConfig, shift: f64) -> Option<Problem> {
     /// mm. Thinner layers scratch the bed, or let nothing out of the nozzle.
     const LEAST: f64 = 0.05;
+    /// mm. Some endstops are above the bed, for which the offset is meant. None is that far off.
+    const MOST: f64 = 1.0;
     let height = config.get_or_default(keys::INITIAL_LAYER_PRINT_HEIGHT);
     let offset = config.get_or_default(keys::Z_OFFSET) + shift;
     // Sums of decimal numbers are not exact.
-    let z = ((height + offset) * 1e6).round() / 1e6;
+    let sum = |a: f64, b: f64| ((a + b) * 1e6).round() / 1e6;
+    let z = sum(height, offset);
     let problem = Problem::error(Reason::BelowBed { z, offset });
-    let warning = if z <= 0.0 {
+    let warning = if sum(height, shift) <= 0.0 || z < -MOST {
         None
     } else if z < LEAST || z < height / 4.0 {
         Some(Severity::Critical)
@@ -983,8 +986,16 @@ mod tests {
         assert_eq!(at(0.16, -0.15), Some(Some(Severity::Critical)));
         assert_eq!(at(0.16, -0.05), None);
         assert_eq!([0.3, 0.0, -0.1].map(found), [None; 3]);
-        // At the bed or below it.
-        assert_eq!([-0.2, -0.3, -2.0].map(found), [Some(None); 3]);
+        // Owners correct wrong endstops like this.
+        assert_eq!([-0.2, -0.3, -1.2].map(found), [Some(Some(Severity::Critical)); 3]);
+        assert_eq!([-1.21, -2.0].map(found), [Some(None); 2]);
+        // No offset makes up for a layer without a height.
+        for (height, offset) in [(0.0, 0.0), (-0.1, 0.0), (-0.1, 0.3)] {
+            let cube = with(&cube, keys::INITIAL_LAYER_PRINT_HEIGHT, height);
+            let found =
+                check(&with(&cube, keys::Z_OFFSET, offset)).map_or_else(|found| found, |(_, found)| found);
+            assert!(found.iter().any(Problem::is_error), "{height} {offset}");
+        }
     }
 
     #[test]

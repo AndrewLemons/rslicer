@@ -1030,6 +1030,41 @@ fn the_nozzle_starts_well_above_the_bed() {
     assert_eq!(on_plate(0.1, -0.1), Some("initial_layer_print_height"));
 }
 
+/// The user's own correction of an endstop is no risk, but what a file makes of it is.
+#[test]
+fn the_offset_of_the_users_own_printer_is_right() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("printer.json");
+    let base = X1C;
+    let mine = "My printer";
+    write(
+        &path,
+        &format!(
+            r#"{{"type":"machine","name":"{mine}","from":"User","inherits":"{base}","z_offset":"-0.4"}}"#
+        ),
+    );
+    let mut catalog = open(&folder.path().join("own"));
+    catalog.import(&path, |_, _| false).unwrap();
+    let start = || catalog.start(choose(&catalog, Kind::Printer, mine)).unwrap();
+    let keys_of = |found: Vec<rslicer_presets::Risk>| found.iter().map(|r| r.id.key()).collect::<Vec<_>>();
+    let plate = |height: f64| [(keys::INITIAL_LAYER_PRINT_HEIGHT.id, height.into())].into_iter().collect();
+
+    let own = start();
+    assert_eq!(own.printer.get(keys::Z_OFFSET), Some(-0.4));
+    assert_eq!(keys_of(risks(&own).found), [""; 0]);
+    assert_eq!(keys_of(combined_risks(&[&plate(0.2)], &own)), [""; 0]);
+    // A plate of a file is judged from there.
+    assert_eq!(keys_of(combined_risks(&[&plate(0.05)], &own)), ["initial_layer_print_height"]);
+
+    // The offset of a file asks, and gives way to the user's.
+    let mut other = start();
+    other.printer.set(keys::Z_OFFSET.id, (-0.6).into()).unwrap();
+    let found = risks(&other).found;
+    assert_eq!(found.iter().map(|risk| risk.id.key()).collect::<Vec<_>>(), ["z_offset"]);
+    other.printer.restore(found[0].id, &found[0].usual);
+    assert_eq!(other.printer.get(keys::Z_OFFSET), Some(-0.4));
+}
+
 /// Every one of these is within a quarter of what is usual.
 #[test]
 fn flow_is_the_product_of_many_settings() {

@@ -234,7 +234,7 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
   worse by its measure), and another of these that takes less than half. Identical filaments may use different nozzles, and
   the nozzle on the main extruder only swaps with another if that wastes hardly more.
 - **Purging into support** is decided for each copy and each part of the support.
-- **A first layer at or below Z 0** (height plus `z_offset`) is an error, and so is a draft shield or high skirt around all objects
+- **A first layer more than 1 mm below Z 0** (height plus `z_offset`) is an error, and so is a draft shield or high skirt around all objects
   that are printed one after another. The reference slices both.
 - **All shipped printers slice** with their own presets, for one filament and for two, except for the printers with a belt,
   which are not supported. An ignored test of the command line checks each of them. The command line of the reference

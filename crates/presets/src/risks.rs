@@ -415,13 +415,15 @@ pub fn risks(selection: &Selection) -> Risks {
 }
 
 /// How far the nozzle is above the bed in the first layer by the sum of two settings, each of which may look fine by itself.
-/// `None` if that is no less than people usually print.
+/// `None` if that is no less than people usually print. The offset of the trusted preset counts as right, however large it is:
+/// it says where the bed of that printer is.
 fn low_start(process: &impl Lookup, printer: &impl Lookup, selection: &Selection) -> Option<[Risk; 2]> {
     let bases = [trusted_config(&selection.process), trusted_config(&selection.printer)];
     let height = keys::INITIAL_LAYER_PRINT_HEIGHT;
     let offset = keys::Z_OFFSET;
-    let usual = bases[0].get_or_default(height) + bases[1].get_or_default(offset);
-    let own = process.get_or_default(height) + printer.get_or_default(offset);
+    let usual = bases[0].get_or_default(height);
+    let own =
+        process.get_or_default(height) + printer.get_or_default(offset) - bases[1].get_or_default(offset);
     // Half of a usual first layer is thin, but people do print that.
     if own >= 0.5 * usual - 1e-6 {
         return None;

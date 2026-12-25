@@ -115,10 +115,12 @@ An approved script can do everything that the user can. We approve commands, not
 - Not only objects are in the way of the next one: a raft or skirt that gets higher than the nozzle counts like the object,
   and a draft shield or high skirt around all objects is an error if they are printed one after another. There is no prime
   tower then.
-- `z_offset` and the height of the first layer count as one value. Below 0.05 mm, or a quarter of the height, there is a warning.
-  At the bed or below it there is an error. For printers of Bambu Lab, what the G-code at the start takes off for the kind
-  of plate (`G29.1`) counts too, which is known after slicing. `risks` reports both if together they are below half of
-  the usual.
+- `z_offset` and the height of the first layer count as one value. Below 0.05 mm, or a quarter of the height, there is a warning,
+  also below the bed: owners correct wrong endstops with the offset. More than 1 mm below the bed is an error, and so is a first
+  layer that is not above it without the offset. For printers of Bambu Lab, what the G-code at the start takes off for the
+  kind of plate (`G29.1`) counts too, which is known after slicing.
+- `risks` reports a first layer below half of the usual, by the height, the offset or both. The offset of the trusted preset, which
+  can be the user's own, counts as right, and is what the file's gives way to.
 - Settings that multiply or add up are judged together: the first layer, and the ratios of flow. `combined_risks` does so for the
   settings of plates, objects and parts. A new pair of such settings belongs there.
 - Settings of objects and parts have the same limits as those of presets.
