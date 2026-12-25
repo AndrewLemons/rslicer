@@ -63,12 +63,16 @@ max_volumetric_speed = 2
 | --- | --- | --- |
 | `schema` | yes | Schema version of this file, an integer. See [Versions](#versions). |
 | `kind` | yes | `printer`, `filament` or `process`. |
-| `id` | yes | Key within its library and kind. Segments of `a-z 0-9 . -` joined by `/`, by convention `brand/product`. |
+| `id` | yes | Key within its library and kind. Segments of `a-z 0-9 . -` joined by `/`, by convention `maker/product`, the maker being who maintains the file. |
 | `name` | yes | What people see. No printer or nozzle in it: the interface shows those from the data. |
 | `extends` | no | Id of the parent preset of the same kind. `library:id` names another library. |
 | `abstract` | no | `true` for a base that is never offered for printing. |
 | `description` | no | One or two sentences. |
 | `formerly` | no | Earlier ids of this preset, so that references to them still resolve. |
+| `replaces` | no | Id of a preset this one stands in for: where both are offered, only this one is shown. |
+
+`replaces` is how a printer maker's tuning of a general filament is told apart from it: `creality/generic-petg` replaces
+`generic/petg` on Creality's printers, and everyone else still gets the general one.
 
 A reference without a library prefix means the same library. The official library has the id `rslicer`, your own has
 `my`. Inside a library, a preset lives at `<kind>s/<id>.toml`; `rslicer library check` reports files where path and
@@ -84,13 +88,25 @@ A **fact** is something known about the printer being printed with. `[for]` and 
 | `nozzle` | diameter in mm, or list | the installed nozzle has one of these diameters |
 | `nozzle_flow` | `"standard"`, `"high"`, ... | the installed nozzle is of that flow type |
 | `extruder` | `"direct_drive"`, `"bowden"` | the extruder is of that type |
-| `tags` | list of words | the printer carries all of them (`[printer] tags`) |
+| `nozzle_material` | `"brass"`, `"hardened_steel"`, ... | the installed nozzle is made of that |
+| `extruder` | `"direct_drive"`, `"bowden"` | the extruder is of that type |
+| `tags` | list of words | the printer carries **all** of them (`[printer] tags`) |
 | `tool` | number from 1, or list | the value is for that tool of a printer with several |
-| `mode` | `"normal"`, `"quiet"` | the printer runs in that mode (printer presets only) |
+| `mode` | `"normal"`, `"quiet"` | the printer runs in that mode (printer presets only; without a mode, `normal`) |
+| `process` | id or list of ids | that process is chosen (only in the `[for]` of a filament) |
 
-Facts in one table must all hold; a list means any of its values. `[for]` decides where a preset is offered.
-`[[when]]` tables apply in the order written, each on top of the last, so later ones win. There is no expression
-language: if a new distinction is needed, a fact is added to this table with a schema version.
+Facts in one table must all hold. A list means any of its values, except for `tags`. A table with a fact this program
+does not know never matches, and the program says so.
+
+`[for]` decides where a preset is offered. Written as `[[for]]` several times, any one table is enough. A preset
+without `[for]` is offered where its parent is; a preset with no parent, or with an empty `[for]`, is offered
+everywhere. A printer preset has no `[for]`.
+
+`[[when]]` tables apply in the order written, each on top of the last, so later ones win. Besides `settings`, a
+`[[when]]` in a printer may hold `printer` fields that differ (`[when.printer]`), such as the default process for a
+nozzle.
+
+There is no expression language: if a new distinction is needed, a fact is added to this table with a schema version.
 
 ### Settings
 
@@ -131,19 +147,28 @@ What describes the thing but is not a setting lives in a table named after the k
 nozzles = [0.2, 0.4, 0.6, 0.8]      # diameters that can be installed; the first listed after default is offered first
 default_nozzle = 0.4
 nozzle_flows = ["standard", "high"]
+tools = 1                           # how many tools (extruders) it has
 tags = ["enclosed", "ams"]
 image = "assets/bambu/p1s.png"
 bed = { model = "assets/bambu/p1s-bed.stl", texture = "assets/bambu/p1s-bed.svg" }
-default = { process = "bambu/standard-0.20", filaments = ["bambu/pla-basic"] }
+default = { process = "bambu/standard-0.20", filaments = ["bambu/pla-basic"] }   # what a new project starts with
+starter_filaments = ["bambu/pla-basic", "bambu/petg-hf"]   # offered when the printer is added
+runs_gcode_of = ["bambu/p1p"]       # printers whose G-code this one can also print
+unsupported_plates = ["textured_pei"]
 codes = { bambu = "C12" }           # what the printer calls itself on the network
 
 [installed]                         # in one of "my printers"
-nozzle = 0.4
+nozzle = 0.4                        # one value, or one per tool: [0.4, 0.6]
 nozzle_flow = "standard"
+nozzle_material = "hardened_steel"
 
 [filament]
 codes = { bambu = "GFA00" }         # what a spool's tag or an AMS reports
 ```
+
+Fields of a kind section are inherited one by one. What is installed is the source of the nozzle's diameter, flow type
+and material: the settings of the same meaning (`nozzle.diameter`, `nozzle.flow`, `nozzle.material`) are filled in from
+it and are not written in files.
 
 Connection details (address, access code, keys) are never part of a preset. The application keeps them apart and
 refers to the printer by id.
