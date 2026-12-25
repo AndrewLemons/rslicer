@@ -150,6 +150,7 @@ mod tests {
             ("standby_temperature_delta", "250"),
             ("filament_flush_temp", "480"),
             ("extruder_offset", "-140x-140"),
+            ("start_end_points", "900x900"),
             ("nozzle_height", "1000"),
             ("extruder_clearance_radius", "1"),
             ("retraction_length", "900"),
