@@ -17,6 +17,7 @@ pack = ["dep:brotli"]
 rslicer-config.workspace = true
 brotli = { version = "9", default-features = false, features = ["std"], optional = true }
 brotli-decompressor = { version = "6.2", default-features = false, features = ["std"] }
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 postcard = { version = "1", default-features = false, features = ["use-std"] }
 rayon.workspace = true
 serde = { workspace = true, features = ["rc"] }

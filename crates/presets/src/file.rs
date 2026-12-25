@@ -237,7 +237,7 @@ impl PresetFile {
         })
     }
 
-    fn set_header(&mut self, change: impl FnOnce(&mut Preset)) -> Result<(), EditError> {
+    pub(crate) fn set_header(&mut self, change: impl FnOnce(&mut Preset)) -> Result<(), EditError> {
         self.edit(|document, preset| {
             let mut new = preset.clone();
             change(&mut new);

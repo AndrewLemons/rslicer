@@ -27,6 +27,7 @@
 //! ```
 
 pub mod check;
+mod edits;
 mod facts;
 mod file;
 mod index;
@@ -35,13 +36,17 @@ mod library;
 mod manifest;
 mod names;
 mod options;
+mod own;
 pub mod pack;
 mod parse;
 mod preset;
 mod resolve;
+mod rework;
 mod setup;
+mod storage;
 mod write;
 
+pub use edits::SaveError;
 pub use facts::{Conditions, Facts};
 pub use file::{EditError, FileError, PresetFile};
 pub use index::{Entry, Shown, usual_path};
@@ -49,6 +54,9 @@ pub use libraries::{ChainError, Found, Libraries, Summary};
 pub use library::{AssetError, FileProblem, Library, LibraryError, LoadError, path_in};
 pub use manifest::{Dependency, MANIFEST, Manifest, compare_versions};
 pub use names::{IdError, Kind, LibraryId, PresetId, PresetKey, Reference};
+pub use own::{
+    CopyAs, Dependent, Dependents, Export, ImportError, Incoming, Need, OwnError, OwnLibrary, Saved, export,
+};
 pub use parse::{ParseError, ParseReason};
 pub use preset::{
     Bed, FilamentSection, Installed, Preset, PrinterSection, Problem, ProblemKind, Scope, Section, Selection,
@@ -56,3 +64,4 @@ pub use preset::{
 };
 pub use resolve::{Chain, Origin, Traced};
 pub use setup::{Choice, PrinterInUse, Setup};
+pub use storage::{Change, StorageError};
