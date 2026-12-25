@@ -12,21 +12,36 @@ workspace = true
 [features]
 # Packing a folder of presets into the file that is embedded in programs; only build steps need it.
 pack = ["dep:brotli"]
+# Fetching libraries from the web.
+https = ["dep:reqwest", "dep:rustls", "dep:rustls-graviola", "dep:rustls-native-certs"]
 
 [dependencies]
 rslicer-config.workspace = true
 brotli = { version = "9", default-features = false, features = ["std"], optional = true }
 brotli-decompressor = { version = "6.2", default-features = false, features = ["std"] }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
+flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
+memchr = "2"
 postcard = { version = "1", default-features = false, features = ["use-std"] }
 rayon.workspace = true
 serde = { workspace = true, features = ["rc"] }
+sha2 = "0.10"
 strsim = "0.11"
+tar = { version = "0.4", default-features = false }
+tempfile = "3"
 thiserror.workspace = true
 toml_edit = "0.25"
 tracing.workspace = true
+url = "2"
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
+
+# With the same TLS as `rslicer-device`: Graviola, because ring and aws-lc compile C.
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "rustls-no-provider"], optional = true }
+rustls = { version = "0.23", default-features = false, features = ["std", "tls12", "logging"], optional = true }
+rustls-graviola = { version = "0.4", optional = true }
+rustls-native-certs = { version = "0.8", optional = true }
 
 [dev-dependencies]
-rslicer-presets = { path = ".", features = ["pack"] }
+rslicer-presets = { path = ".", features = ["https", "pack"] }
 rslicer-config.workspace = true
 tempfile = "3"

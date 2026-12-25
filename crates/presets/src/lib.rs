@@ -7,6 +7,7 @@
 //! | [`Libraries`] | all libraries together: finding, listing and searching presets |
 //! | [`Facts`], [`Conditions`] | what is known about the printer in use, and what files ask for |
 //! | [`Chain`] | a preset with all it extends: its settings for a printer, and where each comes from |
+//! | [`sources`] | where libraries come from: adding, updating and publishing them |
 //! | [`check`](mod@check) | what is wrong with a file or a library |
 //!
 //! ```no_run
@@ -43,6 +44,7 @@ mod preset;
 mod resolve;
 mod rework;
 mod setup;
+pub mod sources;
 mod storage;
 mod write;
 
