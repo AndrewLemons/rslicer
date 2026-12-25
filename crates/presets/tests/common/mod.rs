@@ -64,7 +64,7 @@ type = "PLA"
 vendor = "Generic"
 [settings.temperature]
 nozzle = 210
-nozzle_range_high = 230
+max_nozzle = 230
 [[when]]
 nozzle = 0.2
 [when.settings.flow]
@@ -73,7 +73,7 @@ max_volumetric_speed = 2
     ),
     (
         "generic/petg",
-        "[settings.material]\ntype = \"PETG\"\nvendor = \"Generic\"\n[settings.temperature]\nnozzle = 240\nnozzle_range_high = 260\n",
+        "[settings.material]\ntype = \"PETG\"\nvendor = \"Generic\"\n[settings.temperature]\nnozzle = 240\nmax_nozzle = 260\n",
     ),
     (
         "acme/pla",

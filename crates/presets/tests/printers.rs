@@ -62,7 +62,7 @@ fn several_printers_of_a_model_can_be_added() {
     assert_eq!(garage.model, Some((model.clone(), "acme one".into())));
     assert_eq!(garage.image, Some(("rslicer".parse().unwrap(), "assets/one.png".into())));
     let facts = &garage.facts[0];
-    assert_eq!((facts.nozzle, facts.nozzle_flow.as_deref(), facts.tool), (Some(0.2), Some("high"), None));
+    assert_eq!((facts.nozzle, facts.nozzle_flow.as_deref(), facts.tool), (Some(0.2), Some("high"), Some(1)));
     assert!(facts.printer.contains(&key("acme/base")));
 }
 

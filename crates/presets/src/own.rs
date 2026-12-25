@@ -512,7 +512,7 @@ impl OwnLibrary {
     /// Adds a preset that came as a file. It gets another id or name if there is one with the same; if it is the same preset
     /// altogether, nothing changes.
     ///
-    /// Show what [`trust::file_risks`](crate::trust::file_risks) finds first.
+    /// Show what [`Libraries::file_risks`] finds first.
     pub fn import(&self, libraries: &mut Libraries, incoming: &Incoming) -> Result<Saved, OwnError> {
         self.change(libraries, |draft| {
             let mut file = incoming.file.clone();
@@ -839,7 +839,7 @@ fn id_from(name: &str) -> Option<String> {
 #[derive(Clone, Debug)]
 pub struct Incoming {
     /// With references that name their libraries, and without what only its author's computer has.
-    file: PresetFile,
+    pub(crate) file: PresetFile,
     dropped: Vec<String>,
 }
 

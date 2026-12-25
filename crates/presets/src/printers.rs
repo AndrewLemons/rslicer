@@ -93,21 +93,9 @@ impl Libraries {
         let first = self.facts(&printer.preset, None)?;
         let Some(found) = self.find(Kind::Printer, &printer.preset) else { return Ok(vec![first]) };
         let section = self.printer(found, &first)?;
-        let installed = &printer.installed;
         let tools = section.tools.unwrap_or(1).clamp(1, MAX_FILAMENTS as u32);
-        let each = (1..=tools).map(|tool| {
-            fn at<T: Clone>(list: &[T], index: usize) -> Option<T> {
-                list.get(index).or(list.first()).cloned()
-            }
-            let index = tool as usize - 1;
-            let mut facts = self.facts(&printer.preset, (tools > 1).then_some(tool))?;
-            facts.nozzle = at(&installed.nozzle, index).or(facts.nozzle);
-            facts.nozzle_flow = at(&installed.nozzle_flow, index).or(facts.nozzle_flow);
-            facts.nozzle_material = at(&installed.nozzle_material, index).or(facts.nozzle_material);
-            // The tags may depend on them.
-            facts.tags = self.printer(found, &facts)?.tags.unwrap_or_default();
-            Ok(facts)
-        });
+        // As for the configuration: a printer with one tool is asked for its first.
+        let each = (1..=tools).map(|tool| self.facts_with(&printer.preset, &printer.installed, Some(tool)));
         each.collect()
     }
 

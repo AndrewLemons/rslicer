@@ -9,6 +9,9 @@
 //! | [`Chain`] | a preset with all it extends: its settings for a printer, and where each comes from |
 //! | [`sources`] | where libraries come from: adding, updating and publishing them |
 //! | [`Setup`], [`Composition`] | what is chosen for a print, and the configuration that follows for the slicer |
+//! | [`OwnLibrary`], [`MyPrinter`] | the user's own presets and printers: saving, undo, import and export |
+//! | [`Offers`] | what goes with a printer, and what is closest on another one |
+//! | [`trust`] | what presets of strangers could do to a printer |
 //! | [`check`](mod@check) | what is wrong with a file or a library |
 //!
 //! ```no_run
@@ -51,6 +54,7 @@ mod rework;
 mod setup;
 pub mod sources;
 mod storage;
+pub mod trust;
 mod write;
 
 pub use compose::{ComposeError, Composition, DEFAULT_COLOR, Layer, Part, Place, Source, Trace};
