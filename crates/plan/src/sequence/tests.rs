@@ -682,3 +682,29 @@ fn custom_gcode_is_limited() {
     let error = layers.collect::<Result<Vec<_>, _>>().map(|_| ()).unwrap_err().to_string();
     assert!(error.contains("too long for a print"), "{error}");
 }
+
+/// Only the user's own G-code is G-code; a message or whatever else a file says about other insertions is not.
+#[test]
+fn only_custom_gcode_is_written() {
+    use CustomGcodeKind::{ColorChange, Custom, Pause, Template, ToolChange, Unknown};
+    for kind in [ColorChange, Pause, ToolChange, Template, Unknown, Custom] {
+        let settings = settings();
+        let mut input = cubes(&settings, 1);
+        let item = CustomGcodeItem {
+            print_z: 0.4,
+            kind,
+            extruder: 1,
+            extra: "M104 S401".into(),
+            ..CustomGcodeItem::default()
+        };
+        input.custom_gcode = Arc::new(CustomGcode { items: vec![item], ..CustomGcode::default() });
+        let object = &input.objects[0];
+        let objects = [tools::Object { context: &object.context, layers: &object.layers, copies: 1 }];
+        let plan = tools::plan(&Request::new(&input.config, &objects, &input.custom_gcode)).unwrap();
+        input.plan = Arc::new(plan);
+        let layers: Vec<Layer> =
+            sequence(&Job::default(), &input).unwrap().collect::<Result<_, _>>().unwrap();
+        let text = format!("{layers:?}");
+        assert_eq!(text.contains("M104 S401"), kind == Custom, "{kind:?}");
+    }
+}

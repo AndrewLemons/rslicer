@@ -180,20 +180,23 @@ impl<'a> Writer<'a> {
         let input = self.input;
         let item = &input.custom_gcode.items[index];
         let templates = &input.config.templates;
-        self.nozzle.push(Cmd::Mark(match item.kind {
-            CustomGcodeKind::Pause => Mark::Pause,
-            _ => Mark::CustomGcode,
-        }));
+        match item.kind {
+            CustomGcodeKind::Unknown => return Ok(()),
+            CustomGcodeKind::Pause => self.nozzle.push(Cmd::Mark(Mark::Pause)),
+            _ => self.nozzle.push(Cmd::Mark(Mark::CustomGcode)),
+        }
         match item.kind {
             CustomGcodeKind::Pause => self.custom("machine_pause_gcode", &templates.machine_pause_gcode, &()),
             CustomGcodeKind::Template => {
                 self.custom("template_custom_gcode", &templates.template_custom_gcode, &())
             }
-            _ => {
+            CustomGcodeKind::Custom => {
                 self.check_custom()?;
                 self.nozzle.custom(&item.extra);
                 Ok(())
             }
+            // What else an item says is not for the printer.
+            CustomGcodeKind::ColorChange | CustomGcodeKind::ToolChange | CustomGcodeKind::Unknown => Ok(()),
         }
     }
 
