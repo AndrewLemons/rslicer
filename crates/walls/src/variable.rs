@@ -2,13 +2,13 @@
 
 use rslicer_config::enums::{WallDirection, WallSequence};
 use rslicer_geometry::{
-    AreaOps, Cap, ExPolygonRef, Keep, MITER, MultiPolygon, Path, PathClipper, UNITS_PER_MM, carry,
+    AreaIndex, AreaOps, Cap, ExPolygonRef, Keep, MITER, MultiPolygon, Path, PathClipper, UNITS_PER_MM, carry,
     split_line, stroke,
 };
 use rslicer_print::LayerId;
 
 use crate::arachne::{Arachne, Bead, Params};
-use crate::context::{Context, OVERLAP_TOLERANCE, ROUNDING, Wall, Walls, near};
+use crate::context::{Context, OVERLAP_TOLERANCE, ROUNDING, Wall, Walls};
 use crate::one_wall::length_in;
 use crate::order;
 
@@ -127,13 +127,13 @@ fn one_wall(
     area: &MultiPolygon,
     count: u32,
     params: &Params,
-    above: &MultiPolygon,
+    above: &AreaIndex<&MultiPolygon>,
     top: &mut MultiPolygon,
     generate: &mut impl FnMut(&MultiPolygon, u32, &Params) -> Generated,
 ) -> Generated {
     let (mut outer, mut rest) = generate(area, 1, params);
-    let above = near(above, area.bounds(), 0.0);
-    let below = cx.below.map(|below| near(below, area.bounds(), 0.0));
+    let above = above.near(area.bounds(), 0.0);
+    let below = cx.below.map(|below| below.near(area.bounds(), 0.0));
     let find_top = |inside: &MultiPolygon| {
         let open = inside.difference(&above);
         if open.is_empty() {

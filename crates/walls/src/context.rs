@@ -2,7 +2,7 @@
 
 use rslicer_config::enums::{ArcFitting, BrimType, WallGenerator, WallSequence};
 use rslicer_config::{ObjectConfig, RegionConfig};
-use rslicer_geometry::{AreaOps, MultiPolygon, Point, Rect, ThickPolyline, UNITS_PER_MM};
+use rslicer_geometry::{AreaIndex, AreaOps, MultiPolygon, Point, ThickPolyline, UNITS_PER_MM};
 use rslicer_print::{Flow, FlowRole, LayerId, ObjectContext, RegionId, SliceError};
 
 /// Walls may come this much closer than their spacing before one is left out.
@@ -35,9 +35,9 @@ pub struct Context<'a> {
     /// How much detail outlines keep.
     pub resolution: f64,
     /// What was printed below. `None` for the lowest layer.
-    pub below: Option<&'a MultiPolygon>,
+    pub below: Option<&'a AreaIndex<&'a MultiPolygon>>,
     /// What will cover this layer. `None` for the topmost.
-    pub above: Option<&'a MultiPolygon>,
+    pub above: Option<&'a AreaIndex<&'a MultiPolygon>>,
 }
 
 /// The walls of an island in printing order, and what they leave.
@@ -71,8 +71,8 @@ impl<'a> Context<'a> {
         object: &'a ObjectContext,
         region: RegionId,
         layer: LayerId,
-        below: Option<&'a MultiPolygon>,
-        above: Option<&'a MultiPolygon>,
+        below: Option<&'a AreaIndex<&'a MultiPolygon>>,
+        above: Option<&'a AreaIndex<&'a MultiPolygon>>,
         fuzzy: bool,
     ) -> Result<Self, SliceError> {
         let config = object.region(region);
@@ -172,12 +172,6 @@ pub fn is_spiral(object: &ObjectContext, config: &RegionConfig, layer: LayerId) 
 /// The variable-width generator is chosen and usable.
 pub fn is_variable(config: &ObjectConfig, spiral: bool) -> bool {
     config.beads.wall_generator == WallGenerator::Arachne && !spiral
-}
-
-/// The parts of an area near a place.
-pub fn near(area: &MultiPolygon, place: Rect, margin: f64) -> MultiPolygon {
-    let place = place.inflated(margin);
-    area.iter().filter(|part| part.bounds().intersects(place)).collect()
 }
 
 /// What of a layer is wide enough to be printed.

@@ -196,7 +196,7 @@ impl<'a> Tracer<'a> {
                     threshold < 1e-4 || (overhangs && reach <= cx.nozzle / 2.0) || {
                         let bounds = wall.parts.iter().map(|part| Path::new(&part.points).bounds());
                         let bounds = bounds.reduce(|a, b| a.union(b)).unwrap_or_default();
-                        let below = crate::context::near(below, bounds, reach.max(0.0)).offset(reach);
+                        let below = below.near(bounds, reach.max(0.0)).offset(reach);
                         let paths = wall.parts.iter().map(|part| Path::new(&part.points));
                         !below.clip_paths(paths, rslicer_geometry::Keep::Outside).is_empty()
                     }

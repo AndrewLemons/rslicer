@@ -1,11 +1,11 @@
 //! Extra lines that carry infill across overhangs, each held by the one before.
 
 use rslicer_geometry::{
-    AreaOps, Join, Keep, MultiPolygon, Path, Point, Polyline, Ring, SegmentTree, UNITS_PER_MM,
+    AreaIndex, AreaOps, Join, Keep, MultiPolygon, Path, Point, Polyline, Ring, SegmentTree, UNITS_PER_MM,
     bridging_direction, convex_hull, medial_axis,
 };
 
-use crate::context::{Context, near};
+use crate::context::Context;
 
 /// How far the lines reach into what is supported, in mm.
 const MARGIN: f64 = 3.0;
@@ -15,11 +15,11 @@ const MARGIN: f64 = 3.0;
 pub fn over_overhangs(
     cx: &Context<'_>,
     area: &MultiPolygon,
-    supported: &MultiPolygon,
+    supported: &AreaIndex<&MultiPolygon>,
 ) -> (Vec<Polyline>, MultiPolygon) {
     let spacing = cx.overhang.spacing() * UNITS_PER_MM;
     let width = cx.overhang.width() * UNITS_PER_MM;
-    let below = near(supported, area.bounds(), 0.0);
+    let below = supported.near(area.bounds(), 0.0);
     let overhangs = area.difference(&below);
     if overhangs.is_empty() {
         return Default::default();

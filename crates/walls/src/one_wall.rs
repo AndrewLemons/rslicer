@@ -1,10 +1,10 @@
 //! Where top surfaces take the place of inner walls.
 
 use rslicer_config::FloatOrPercent;
-use rslicer_geometry::{Area, AreaOps, Keep, MultiPolygon, Path, Ring, UNITS_PER_MM};
+use rslicer_geometry::{Area, AreaIndex, AreaOps, Keep, MultiPolygon, Path, Ring, UNITS_PER_MM};
 use rslicer_print::FlowRole;
 
-use crate::context::{Context, near};
+use crate::context::Context;
 
 /// The parts of an island that nothing covers.
 pub struct Top {
@@ -16,19 +16,19 @@ pub struct Top {
 
 /// `inside` is the center line of the outer wall.
 // Orca: PerimeterGenerator.cpp::PerimeterGenerator::split_top_surfaces and top_fill_area
-pub fn split_top(cx: &Context<'_>, inside: &MultiPolygon, above: &MultiPolygon) -> Top {
+pub fn split_top(cx: &Context<'_>, inside: &MultiPolygon, above: &AreaIndex<&MultiPolygon>) -> Top {
     let walls = &cx.config.walls;
     let half = cx.outer_spacing / 2.0;
     let min_width = (half + crate::context::ROUNDING)
         .max(walls.min_width_top_surface.over(cx.inner_width / UNITS_PER_MM) * UNITS_PER_MM);
-    let above = near(above, inside.bounds(), min_width).offset(min_width);
+    let above = above.near(inside.bounds(), min_width).offset(min_width);
     let bounds = inside.offset(-cx.outer_spacing);
     let mut top = inside.clone();
     if let Some(below) = cx.below {
         // Bridges are left to the walls.
         let margin = UNITS_PER_MM.min(cx.nozzle / 0.4);
         let reach = 1.5 * cx.outer_spacing.max(cx.inner_width) + margin + cx.inner_spacing / 2.0;
-        let bridges = inside.difference(&near(below, inside.bounds(), 0.0).snug());
+        let bridges = inside.difference(&below.near(inside.bounds(), 0.0).snug());
         top = top.difference(&bridges.offset(reach));
     }
     let top = top.difference(&above.snug());

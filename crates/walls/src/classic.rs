@@ -2,7 +2,7 @@
 
 use rslicer_config::enums::{WallDirection, WallSequence};
 use rslicer_geometry::{
-    AreaOps, ExPolygonRef, Keep, MITER, MultiPolygon, PathEnds, Point, Polygon, Rect, SegmentTree,
+    AreaOps, ExPolygonRef, Keep, MITER, MultiPolygon, PathEnds, Pieces, Point, Polygon, Rect, SegmentTree,
     ThickPolyline, UNITS_PER_MM, medial_axis, order_paths,
 };
 use rslicer_print::{Flow, Stroke};
@@ -226,10 +226,12 @@ impl Nest {
         }
         let mut mark = |width: f64, set: fn(&mut Loop)| {
             let slack = f64::from(rslicer_geometry::EPSILON);
-            let reach = outer.offset_twice(-width / 2.0, width / 2.0 + slack, MITER);
+            let mut reach = outer.offset_twice(-width / 2.0, width / 2.0 + slack, MITER).path_clipper();
+            let mut inside = Pieces::default();
             for &hole in &self.holes[0] {
                 let hole = &mut self.loops[hole];
-                if reach.clip_rings([&*hole.ring], Keep::Inside).is_empty() {
+                reach.clip_loops([&hole.ring[..]], Keep::Inside, &mut inside);
+                if inside.is_empty() {
                     set(hole);
                 }
             }

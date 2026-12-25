@@ -2,7 +2,7 @@
 
 use rslicer_config::enums::CounterboreBridging;
 use rslicer_geometry::{
-    AreaOps, BridgeDetector, ExPolygon, ExPolygonRef, MITER, MultiPolygon, Ring, UNITS_PER_MM,
+    AreaIndex, AreaOps, BridgeDetector, ExPolygon, ExPolygonRef, MITER, MultiPolygon, Ring, UNITS_PER_MM,
 };
 
 use crate::context::Context;
@@ -15,7 +15,8 @@ const MARGIN: f64 = 1.0;
 // Orca: PerimeterGenerator.cpp::PerimeterGenerator::process_no_bridge
 pub fn split(cx: &Context<'_>, areas: MultiPolygon, rotation: f64) -> (MultiPolygon, MultiPolygon) {
     let mode = cx.config.walls.counterbore_hole_bridging;
-    let Some(below) = cx.below.filter(|below| mode != CounterboreBridging::None && !below.is_empty()) else {
+    let below = cx.below.map(AreaIndex::area);
+    let Some(below) = below.filter(|below| mode != CounterboreBridging::None && !below.is_empty()) else {
         return (areas, MultiPolygon::new());
     };
     let margin = MARGIN * UNITS_PER_MM;

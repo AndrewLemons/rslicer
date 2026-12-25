@@ -2,10 +2,10 @@
 
 use rslicer_config::RegionConfig;
 use rslicer_config::enums::CounterboreBridging;
-use rslicer_geometry::{AreaOps, ExPolygonRef, MultiPolygon, UNITS_PER_MM};
+use rslicer_geometry::{AreaIndex, AreaOps, ExPolygonRef, MultiPolygon, UNITS_PER_MM};
 use rslicer_print::{
-    FlowRole, IslandId, IslandLayer, LayerId, Layered, ObjectContext, RegionAreas, RegionId, SliceError,
-    Toolpaths, WallAreas,
+    FlowRole, IslandFinder, IslandId, IslandLayer, LayerId, Layered, ObjectContext, RegionAreas, RegionId,
+    SliceError, Toolpaths, WallAreas,
 };
 
 use crate::arachne::Arachne;
@@ -28,6 +28,7 @@ pub fn layer(
     let mut fill = vec![MultiPolygon::new(); regions.region_count()];
     let mut without_overlap = fill.clone();
 
+    let own_islands = islands[layer].finder();
     for group in compatible(object, regions) {
         let region = main_region(object, &group);
         let config = object.region(region);
@@ -56,11 +57,14 @@ pub fn layer(
         let parts = group.iter().map(|&id| (object.region(id), regions.region(id).to_multi_polygon()));
         let fuzzy = Fuzzy::new(parts, &place);
         let is_fuzzy = fuzzy.affects(false) || fuzzy.affects(true);
-        let cx = Context::new(object, region, layer, below.as_ref(), above, is_fuzzy)?;
+        let (above, below) = (above.map(AreaIndex::new), below.as_ref().map(AreaIndex::new));
+        let cx = Context::new(object, region, layer, below.as_ref(), above.as_ref(), is_fuzzy)?;
         let supported = below.as_ref().filter(|_| config.walls.detect_overhang_wall);
-        let supported = supported.map(|below| below.offset(cx.nozzle / 2.0));
+        let supported = supported.map(|below| below.area().offset(cx.nozzle / 2.0));
         let mut tracer = Tracer::new(&cx, fuzzy, supported.as_ref())?;
 
+        let extra = config.walls.extra_perimeters_on_overhangs && !cx.spiral && config.walls.wall_loops > 0;
+        let supported = supported.as_ref().filter(|_| extra).map(AreaIndex::new);
         let (areas, bridged) = counterbore::split(&cx, whole, rotation);
         let (mut group_fill, mut group_clean) = (bridged.clone(), bridged);
         for area in areas.iter() {
@@ -69,18 +73,15 @@ pub fn layer(
             } else {
                 classic::walls(&cx, area)
             };
-            let supported = supported.as_ref().filter(|_| {
-                config.walls.extra_perimeters_on_overhangs && !cx.spiral && config.walls.wall_loops > 0
-            });
             let mut lines = Vec::new();
-            if let Some(supported) = supported {
+            if let Some(supported) = &supported {
                 let filled;
                 (lines, filled) = extra::over_overhangs(&cx, &walls.fill, supported);
                 if !lines.is_empty() {
                     walls.fill = walls.fill.difference(&filled);
                 }
             }
-            tracer.write(walls.walls, &lines, &walls.gaps, island_of(&islands[layer], area), &mut toolpaths);
+            tracer.write(walls.walls, &lines, &walls.gaps, island_of(&own_islands, area), &mut toolpaths);
             group_fill.extend(walls.fill.iter());
             group_clean.extend(walls.without_overlap.iter());
         }
@@ -170,7 +171,7 @@ fn main_region(object: &ObjectContext, group: &[RegionId]) -> RegionId {
     group.iter().copied().reduce(denser).unwrap_or(group[0])
 }
 
-fn island_of(islands: &IslandLayer, area: ExPolygonRef<'_>) -> IslandId {
+fn island_of(islands: &IslandFinder<'_>, area: ExPolygonRef<'_>) -> IslandId {
     let find = |area: ExPolygonRef<'_>| area.points().iter().find_map(|&p| islands.at(p));
     // Merged areas are slightly larger than their island.
     find(area).or_else(|| area.offset(-10.0).iter().find_map(find)).unwrap_or(IslandId(0))
