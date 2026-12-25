@@ -1,12 +1,9 @@
 //! From text to syntax tree.
 
-use std::sync::Arc;
-
 use super::{
     Assigned, Binary, Expr, ExprKind, Fault, Name, Node, OneOf, Pattern, Reference, Rounding, SharedFault,
     Span,
 };
-use crate::option::OptionId;
 
 type Parsed<T> = Result<T, Fault>;
 
@@ -76,6 +73,25 @@ struct Parser<'a> {
     patterns: usize,
 }
 
+/// The word that a text begins with; empty if it begins with something else. Dots between words belong to it, since the names of
+/// settings have them: `filament_change.manual` does not begin with the function `filament_change`.
+fn word_at(text: &str) -> &str {
+    let mut end = 0;
+    loop {
+        let rest = &text[end..];
+        let word = rest.find(|c: char| !(c.is_ascii_alphanumeric() || c == '_')).unwrap_or(rest.len());
+        if word == 0 || rest.starts_with(|c: char| c.is_ascii_digit()) {
+            // Neither blanks nor `.5` go on with a name.
+            return &text[..end.saturating_sub(1)];
+        }
+        end += word;
+        if !text[end..].starts_with('.') {
+            return &text[..end];
+        }
+        end += 1;
+    }
+}
+
 impl Parser<'_> {
     fn fail<T>(&self, message: &'static str) -> Parsed<T> {
         Err(Fault::new(self.pos, message))
@@ -116,10 +132,7 @@ impl Parser<'_> {
     /// The word at the current position, without consuming it.
     fn word(&mut self) -> Parsed<&str> {
         self.space()?;
-        let rest = &self.source[self.pos..];
-        let is_word = |c: char| c.is_ascii_alphanumeric() || c == '_';
-        let end = rest.find(|c| !is_word(c)).unwrap_or(rest.len());
-        Ok(if rest.starts_with(|c: char| c.is_ascii_digit()) { "" } else { &rest[..end] })
+        Ok(word_at(&self.source[self.pos..]))
     }
 
     fn eat_word(&mut self, word: &str) -> Parsed<bool> {
@@ -269,6 +282,9 @@ impl Parser<'_> {
         for (word, global) in [("local", false), ("global", true)] {
             if self.eat_word(word)? {
                 let name = self.identifier()?;
+                if name.is_ours || name.text.contains('.') {
+                    return Err(Fault::new(name.span.start, "The names of variables have no dots."));
+                }
                 self.expect("=")?;
                 return Ok(Node::Declare { global, name, value: self.assigned()? });
             }
@@ -324,13 +340,14 @@ impl Parser<'_> {
     }
 
     fn identifier(&mut self) -> Parsed<Name> {
-        let word: Arc<str> = self.word()?.into();
-        if word.is_empty() || KEYWORDS.contains(&&*word) {
+        let word = self.word()?;
+        if word.is_empty() || KEYWORDS.contains(&word) {
             return self.fail("Expecting an identifier.");
         }
+        let len = word.len();
         let start = self.pos;
-        self.pos += word.len();
-        Ok(Name { id: OptionId::from_key(&word), text: word, span: self.span_from(start) })
+        self.pos += len;
+        Ok(Name::new(&self.source[start..self.pos], self.span_from(start)))
     }
 
     fn reference(&mut self) -> Parsed<Reference> {

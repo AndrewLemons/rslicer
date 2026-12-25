@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use crate::dynamic::{DynamicConfig, Lookup};
 use crate::option::{Choice, Kind, OptionId};
 use crate::text;
-use crate::value::{List, Source, Value};
+use crate::value::{EnumValue, List, Source, Value};
 
 /// What a command-line option is for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -83,7 +83,8 @@ pub enum CliError {
 impl CommandLine {
     /// Reads the arguments that follow the program's name.
     ///
-    /// Options are `--name value` or `--name=value`, with one dash or two. Flags are on without a value and never take
+    /// Settings go by our name, as in `--layer.height 0.2`, or by Orca's, as in `--layer-height 0.2`. With our name, choices
+    /// have our spelling. Options are `--name value` or `--name=value`, with one dash or two. Flags are on without a value and never take
     /// the next argument. Repeating an option for a list appends to it. After `--` everything is a file.
     ///
     /// Orca: Config.cpp::DynamicConfig::read_cli
@@ -161,6 +162,8 @@ struct Target {
     kind: Kind,
     is_list: bool,
     nullable: bool,
+    /// Whether this is our name for a setting.
+    is_ours: bool,
 }
 
 impl Target {
@@ -172,12 +175,14 @@ impl Target {
                 kind: o.kind,
                 is_list: o.is_list,
                 nullable: false,
+                is_ours: false,
             });
         }
+        let ours = OptionId::from_name(name).filter(|id| id.def().cli);
         // Underscores never occur in names on the command line, so that each option has one spelling.
         let by_key = OptionId::from_key(&name.replace('-', "_")).filter(|_| !name.contains('_'));
-        let id = by_key
-            .filter(|id| id.def().cli)
+        let id = ours
+            .or_else(|| by_key.filter(|id| id.def().cli))
             .or_else(|| OptionId::all().find(|id| id.def().cli_names().any(|n| n == name)))?;
         let def = id.def();
         Some(Self {
@@ -186,6 +191,7 @@ impl Target {
             kind: def.kind,
             is_list: def.is_list,
             nullable: def.nullable,
+            is_ours: ours.is_some(),
         })
     }
 
@@ -200,6 +206,16 @@ impl Target {
             Kind::Bool => {
                 let items: Vec<_> = text.split(',').map(|t| flag_digit(t.trim())).collect();
                 return text::parse_typed(self.kind, self.is_list, self.nullable, &items.join(","));
+            }
+            Kind::Enum(info) if self.is_ours => {
+                let choice = |text: &str| EnumValue::from_canonical(info, text.trim());
+                return if self.is_list {
+                    let choices =
+                        text.split(',').map(|text| choice(text).map(Some)).collect::<Option<Vec<_>>>()?;
+                    Some(Value::Enums(choices.into()))
+                } else {
+                    choice(text).map(Value::Enum)
+                };
             }
             _ => {}
         }

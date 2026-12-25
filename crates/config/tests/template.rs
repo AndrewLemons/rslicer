@@ -521,3 +521,57 @@ fn ordinary_replacements_fit_the_limit() {
     let text = setup.render("{regex_replace(gcode, /E/, \"F\")}").unwrap();
     assert_eq!(text.matches('F').count(), 5_000);
 }
+
+#[test]
+fn settings_have_our_name_and_that_of_orca() {
+    let mut setup = Setup::new(&[
+        ("retraction_length", "0.8,1.2"),
+        ("nozzle_temperature", "210,220"),
+        ("layer_height", "0.25"),
+        ("curr_bed_type", "Textured PEI Plate"),
+        ("nozzle_type", "hardened_steel,brass"),
+        ("z_hop_types", "Auto Lift,Spiral Lift"),
+        ("inner_wall_line_width", "150%"),
+        ("nozzle_diameter", "0.4,0.4"),
+    ]);
+    setup.vars.set("tool", 1);
+    for (template, expected) in [
+        ("{retraction.length[1]} {retraction_length[1]}", "1.2 1.2"),
+        ("{retraction.length[tool] * 2}", "2.4"),
+        ("{ retraction.length [ 0 ] }", "0.8"),
+        ("[layer.height] [layer_height] {layer.height}", "0.25 0.25 0.25"),
+        ("[temperature.nozzle_1] [temperature.nozzle[tool]] [nozzle_temperature_1]", "220 220 220"),
+        ("{line_width.inner_wall}", "0.6"),
+        ("{if layer.height>.2}a{elsif layer.height<.1}b{endif}", "a"),
+        ("{size(retraction.length)} {is_nil(retraction.length[0])}", "2 false"),
+        ("{filament_change.manual} {filament_change(0)}{if true and.5 < 1}!{endif}", "false !"),
+        // A choice is spelled like the setting.
+        ("{bed.type} {curr_bed_type} [bed.type]", "textured_pei Textured PEI Plate textured_pei"),
+        ("{if bed.type == \"textured_pei\" and curr_bed_type == \"Textured PEI Plate\"}yes{endif}", "yes"),
+        ("{nozzle.material[1]} [nozzle.material_0]", "brass hardened_steel"),
+        ("{z_hop_types[1]} [z_hop_types_1]", "3 Spiral Lift"),
+    ] {
+        setup.check(template, expected);
+    }
+    // The slicer sets variables in place of some options, under the names it always used.
+    setup.vars.set("layer_height", 0.1);
+    setup.check("{layer.height}", "0.1");
+
+    assert!(Condition::parse("nozzle.diameter[0]==0.4").unwrap().evaluate(&[&setup.config]).unwrap());
+    setup.fails("{retraction.lenght[0]}", "Not a variable name");
+    setup.fails("{retraction .length[0]}", "Expecting `;` or `}`");
+    setup.fails("{local a.b = 1}", "have no dots");
+    setup.fails("{layer.height = 1}", "Cannot modify a read-only variable");
+}
+
+#[test]
+fn every_setting_can_be_named_in_a_template() {
+    let config = DynamicConfig::defaults();
+    for id in OptionId::all().filter(|id| id.is_setting() && id.def().overrides.is_none()) {
+        let template = Template::parse(&format!("{{size({}) == size({})}}", id.name(), id.key())).unwrap();
+        let env = Env { vars: &[&config], ..Env::default() };
+        let is_list = id.def().is_list;
+        assert_eq!(template.render(env).is_ok(), is_list, "{id}: {}", id.name());
+        assert!(Condition::parse(id.name()).is_ok(), "{}", id.name());
+    }
+}

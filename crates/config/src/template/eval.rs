@@ -374,7 +374,8 @@ impl<'a> Machine<'a> {
             Value::Percent(v) => Scalar::Float(v.0),
             Value::FloatOrPercent(v) => Scalar::Float(self.amount(name, *v, self.env.filament)?),
             Value::Str(v) => Scalar::str(v.clone()),
-            Value::Enum(_) | Value::Point(_) => Scalar::str(text::format_value(value)),
+            Value::Enum(v) => Scalar::str(if name.is_ours { v.canonical() } else { v.name() }),
+            Value::Point(_) => Scalar::str(text::format_value(value)),
             _ => return Err(Fault::new(name.span.start, "Unsupported scalar variable type")),
         })
     }
@@ -392,7 +393,10 @@ impl<'a> Machine<'a> {
             Value::Points(v) => {
                 Scalar::str(format!("[{}, {}]", format_number(v[i].x), format_number(v[i].y)))
             }
-            Value::Enums(v) => Scalar::Int(enum_number(v[i].ok_or_else(unset)?)),
+            Value::Enums(v) => {
+                let choice = v[i].ok_or_else(unset)?;
+                if name.is_ours { Scalar::str(choice.canonical()) } else { Scalar::Int(enum_number(choice)) }
+            }
             _ => return Err(fault("Unsupported vector variable type")),
         })
     }
@@ -461,6 +465,7 @@ impl<'a> Machine<'a> {
         match value.list_len() {
             None => out.push_str(&match value {
                 Value::Float(v) => format_number(*v),
+                Value::Enum(v) if name.is_ours => v.canonical().into(),
                 value => text::format_value(value),
             }),
             Some(0) => return Err(fault(EMPTY_LIST)),
@@ -471,6 +476,9 @@ impl<'a> Machine<'a> {
                         out.push_str(&format_number(v[i].ok_or_else(|| fault(UNSET_ELEMENT))?))
                     }
                     value if value.is_nil_at(i) => return Err(fault(UNSET_ELEMENT)),
+                    Value::Enums(v) if name.is_ours => {
+                        out.push_str(v[i].ok_or_else(|| fault(UNSET_ELEMENT))?.canonical());
+                    }
                     value => out.push_str(&text::list_items(&value.select([i])).unwrap_or_default().concat()),
                 }
             }
@@ -481,10 +489,7 @@ impl<'a> Machine<'a> {
     fn legacy_target(&self, name: &Name, index: Option<&Name>) -> Run<(&'a Value, usize)> {
         let start = name.span.start;
         let missing = || Fault::new(start, NO_LEGACY_VARIABLE);
-        let prefix = |text: &str| {
-            let id = OptionId::from_key(text);
-            self.read_only(&Name { text: text.into(), id, span: name.span })
-        };
+        let prefix = |text: &str| self.read_only(&Name::new(text, name.span));
         let Some(index) = index else {
             if let Some(value) = self.read_only(name) {
                 return Ok((value, self.env.filament));

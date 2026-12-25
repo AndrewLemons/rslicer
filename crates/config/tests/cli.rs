@@ -113,3 +113,22 @@ fn mistakes() {
     }
     assert_eq!(CommandLine::parse(["--layer-height"]), Err(CliError::MissingValue("layer-height".into())));
 }
+
+#[test]
+fn settings_go_by_our_names_too() {
+    let args = [
+        "--layer.height",
+        "0.3",
+        "--support.type=tree_auto",
+        "--z_hop.type",
+        "auto,spiral",
+        "--support.enabled",
+    ];
+    let line = CommandLine::parse(args).unwrap();
+    let orca =
+        ["--layer-height", "0.3", "--support-type=tree(auto)", "--z-hop-types", "Auto Lift,Spiral Lift"];
+    let orca = CommandLine::parse(orca.into_iter().chain(["--enable-support"])).unwrap();
+    assert_eq!(line, orca);
+    assert!(CommandLine::parse(["--support.type=tree(auto)"]).is_err());
+    assert!(CommandLine::parse(["--support.typo=tree_auto"]).is_err());
+}
