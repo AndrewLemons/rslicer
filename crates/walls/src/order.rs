@@ -1,6 +1,6 @@
 //! The order in which the walls of an island are printed.
 
-use rslicer_geometry::{Path, Point, PointGrid, Rect, SegmentTree, UNITS_PER_MM};
+use rslicer_geometry::{Path, Point, PointGrid, PointPool, Rect, RectIndex, SegmentTree, UNITS_PER_MM};
 
 use crate::context::Wall;
 
@@ -15,17 +15,21 @@ pub fn by_neighbours(mut walls: Vec<Wall>, outer_first: bool) -> Vec<Wall> {
     // Open lines win ties, so they come first.
     let Some(mut at) = walls.first().map(|wall| wall.points[0]) else { return walls };
     let (mut waiting_for, followers) = constraints(&walls, outer_first);
-    let mut open: Vec<usize> = (0..walls.len()).filter(|&i| waiting_for[i] == 0).collect();
+    let mut ranked: Vec<usize> = (0..walls.len()).collect();
+    ranked.sort_by_key(|&i| walls[i].closed);
+    let mut rank = vec![0; walls.len()];
+    ranked.iter().enumerate().for_each(|(slot, &i)| rank[i] = slot);
+    let mut open = PointPool::new(ranked.iter().map(|&i| walls[i].points[0]));
+    (0..walls.len()).filter(|&i| waiting_for[i] == 0).for_each(|i| open.insert(rank[i]));
     let mut order = Vec::with_capacity(walls.len());
-    while !open.is_empty() {
-        let key = |i: usize| (at.distance_sq(walls[i].points[0]), walls[i].closed, i);
-        let nearest = (0..open.len()).min_by_key(|&slot| key(open[slot])).unwrap_or(0);
-        let next = open.swap_remove(nearest);
+    while let Some(nearest) = open.nearest(at) {
+        open.remove(nearest);
+        let next = ranked[nearest];
         order.push(next);
         for &follower in &followers[next] {
             waiting_for[follower] -= 1;
             if waiting_for[follower] == 0 {
-                open.push(follower);
+                open.insert(rank[follower]);
             }
         }
         at = walls[next].points[walls[next].points.len() - 1];
@@ -36,7 +40,7 @@ pub fn by_neighbours(mut walls: Vec<Wall>, outer_first: bool) -> Vec<Wall> {
 /// For each wall, how many have to come before it, and which have to come after.
 fn constraints(walls: &[Wall], outer_first: bool) -> (Vec<usize>, Vec<Vec<usize>>) {
     let mut before = vec![0; walls.len()];
-    let mut after = vec![Vec::new(); walls.len()];
+    let mut after: Vec<Vec<usize>> = vec![Vec::new(); walls.len()];
     let widest = walls.iter().flat_map(|w| w.widths.iter().flatten()).copied().fold(0.0, f32::max);
     if widest <= 0.0 || walls.iter().all(|wall| wall.inset == walls[0].inset) {
         return (before, after);
@@ -60,12 +64,14 @@ fn constraints(walls: &[Wall], outer_first: bool) -> (Vec<usize>, Vec<Vec<usize>
                     walls[other].inset + 1 == walls[i].inset
                 };
                 let reach = f64::from(width + other_width) / 2.0 * DIAGONAL;
-                if follows && p.distance(q) < reach && !after[i].contains(&other) {
+                if follows && after[i].last() != Some(&other) && p.distance(q) < reach {
                     after[i].push(other);
-                    before[other] += 1;
                 }
             }
         }
+        after[i].sort_unstable();
+        after[i].dedup();
+        after[i].iter().for_each(|&other| before[other] += 1);
     }
     (before, after)
 }
@@ -102,14 +108,19 @@ pub fn by_proximity(mut walls: Vec<Wall>, reach: [f64; 2]) -> Vec<Wall> {
     let is_outer_contour = |wall: &Wall| wall.closed && !wall.hole && wall.inset == 0;
     walls.sort_by_key(|wall| !is_outer_contour(wall));
     let shapes: Vec<Shape<'_>> = walls.iter().map(Shape::new).collect();
+    let boxes = RectIndex::new(shapes.iter().map(|s| s.bounds).collect());
+    // Walls that touch themselves do not count, and those in `from` have another inset.
     let touching = |from: &[usize], inset: u32| -> Vec<usize> {
-        let near = |i: usize| {
-            from.iter().any(|&f| {
-                let outer = shapes[f].wall.inset == 0 || shapes[i].wall.inset == 0;
-                shapes[f].touches(&shapes[i], reach[usize::from(!outer)])
-            })
-        };
-        (0..walls.len()).filter(|&i| walls[i].inset == inset && !from.contains(&i) && near(i)).collect()
+        let mut found: Vec<usize> = Vec::new();
+        for &f in from {
+            let outer = inset == 0 || walls[f].inset == 0;
+            let reach = reach[usize::from(!outer)];
+            let near = boxes.near(shapes[f].bounds.inflated(reach)).into_iter();
+            found.extend(near.filter(|&i| walls[i].inset == inset && shapes[f].touches(&shapes[i], reach)));
+        }
+        found.sort_unstable();
+        found.dedup();
+        found
     };
     let longest = |list: &[usize]| {
         (0..list.len())
@@ -117,7 +128,8 @@ pub fn by_proximity(mut walls: Vec<Wall>, reach: [f64; 2]) -> Vec<Wall> {
     };
     let mut done = vec![false; walls.len()];
     let mut order = Vec::with_capacity(walls.len());
-    let mut add = |order: &mut Vec<usize>, list: &[usize]| {
+    let mut in_group = vec![false; walls.len()];
+    let add = |done: &mut [bool], order: &mut Vec<usize>, list: &[usize]| {
         for &i in list {
             if !std::mem::replace(&mut done[i], true) {
                 order.push(i);
@@ -125,18 +137,19 @@ pub fn by_proximity(mut walls: Vec<Wall>, reach: [f64; 2]) -> Vec<Wall> {
         }
     };
     for first in 0..walls.len() {
-        if walls[first].inset != 0 || order.contains(&first) {
+        if walls[first].inset != 0 || done[first] {
             continue;
         }
         // Outer walls that share a neighbour belong together.
         let (mut outer, mut level) = (vec![first], Vec::new());
+        in_group[first] = true;
         let mut next = 0;
         while next < outer.len() {
             for inner in touching(&outer[next..=next], 1) {
-                if !level.contains(&inner) {
+                if !std::mem::replace(&mut in_group[inner], true) {
                     level.push(inner);
                     for other in touching(&[inner], 0) {
-                        if !outer.contains(&other) && !order.contains(&other) {
+                        if !done[other] && !std::mem::replace(&mut in_group[other], true) {
                             outer.push(other);
                         }
                     }
@@ -144,26 +157,27 @@ pub fn by_proximity(mut walls: Vec<Wall>, reach: [f64; 2]) -> Vec<Wall> {
             }
             next += 1;
         }
+        outer.iter().chain(&level).for_each(|&i| in_group[i] = false);
         outer.sort_by_key(|&i| !walls[i].hole);
         if let Some(longest) = longest(&level) {
             let end = level.len() - 1;
             level.swap(longest, end);
         }
-        add(&mut order, &outer);
-        add(&mut order, &level);
+        add(&mut done, &mut order, &outer);
+        add(&mut done, &mut order, &level);
         for inset in 2.. {
             level = touching(&level, inset);
             if level.is_empty() {
                 break;
             }
-            level.retain(|i| !order.contains(i));
+            level.retain(|&i| !done[i]);
             if let Some(longest) = longest(&level) {
                 level.swap(longest, 0);
             }
-            add(&mut order, &level);
+            add(&mut done, &mut order, &level);
         }
     }
-    add(&mut order, &(0..walls.len()).collect::<Vec<_>>());
+    add(&mut done, &mut order, &(0..walls.len()).collect::<Vec<_>>());
     drop(shapes);
     pick(walls, &order)
 }
@@ -181,12 +195,24 @@ pub fn number_by_depth(walls: &mut [Wall], reach: [f64; 2]) {
         let outer = walls[a].inset == 0 || walls[b].inset == 0;
         shapes[a].touches(&shapes[b], reach[usize::from(!outer)] + SLACK)
     };
+    let boxes = RectIndex::new(shapes.iter().map(|s| s.bounds).collect());
+    let farthest = reach[0].max(reach[1]) + SLACK;
+    // Walls without a number that may touch some of these, in ascending order.
+    let around = |level: &[usize], depths: &[Option<u32>]| {
+        let near = |&f: &usize| boxes.near(shapes[f].bounds.inflated(farthest));
+        let mut found: Vec<(usize, usize)> =
+            level.iter().flat_map(|f| near(f).into_iter().map(|i| (i, *f))).collect();
+        found.retain(|&(i, _)| depths[i].is_none());
+        found.sort_unstable();
+        found
+    };
     let mut level: Vec<usize> = (0..walls.len()).filter(|&i| walls[i].inset == 0).collect();
     let mut numbered = Vec::new();
     for depth in 1.. {
-        level = (0..walls.len())
-            .filter(|&i| depths[i].is_none() && walls[i].inset == depth && level.iter().any(|&f| touch(f, i)))
-            .collect();
+        let mut near = around(&level, &depths);
+        near.retain(|&(i, f)| walls[i].inset == depth && touch(f, i));
+        near.dedup_by_key(|(i, _)| *i);
+        level = near.into_iter().map(|(i, _)| i).collect();
         if level.is_empty() {
             break;
         }
@@ -194,11 +220,12 @@ pub fn number_by_depth(walls: &mut [Wall], reach: [f64; 2]) {
         numbered.extend_from_slice(&level);
     }
     while !numbered.is_empty() {
-        let next: Vec<(usize, u32)> = (0..walls.len())
-            .filter(|&i| depths[i].is_none())
-            .filter_map(|i| {
-                let neighbours = numbered.iter().filter(|&&f| touch(f, i));
-                Some((i, neighbours.filter_map(|&f| depths[f]).max()? + 1))
+        let near = around(&numbered, &depths);
+        let next: Vec<(usize, u32)> = near
+            .chunk_by(|a, b| a.0 == b.0)
+            .filter_map(|same| {
+                let neighbours = same.iter().filter(|&&(i, f)| touch(f, i));
+                Some((same[0].0, neighbours.filter_map(|&(_, f)| depths[f]).max()? + 1))
             })
             .collect();
         next.iter().for_each(|&(i, depth)| depths[i] = Some(depth));
@@ -258,14 +285,20 @@ fn distance(a: Point, b: Point) -> f64 {
 /// a contour and its holes stay together.
 // Orca: PerimeterGenerator.cpp::process_classic and process_arachne, WallSequence::InnerOuterInner
 pub fn sandwich(walls: &mut [Wall], whole: bool) {
+    // Where the next wall with each of these insets is. Only groups that are done change.
+    let mut nexts = [0, 1, 2].map(|_| vec![None; walls.len() + 1]);
+    for (inset, next) in (0..).zip(&mut nexts) {
+        for i in (0..walls.len()).rev() {
+            next[i] = if walls[i].inset == inset { Some(i) } else { next[i + 1] };
+        }
+    }
     let mut start = 0;
     while start < walls.len() {
-        let group = &walls[start..];
-        let find = |from: usize, inset: u32| (from..group.len()).find(|&i| group[i].inset == inset);
+        let find = |from: usize, inset: usize| nexts[inset][start + from].map(|i: usize| i - start);
         let Some(outer) = find(0, 0) else { break };
         let Some(first) = find(outer + 1, 1) else { break };
         let second = find(first + 1, 2);
-        let end = find(second.filter(|_| whole).unwrap_or(first) + 1, 0).unwrap_or(group.len());
+        let end = find(second.filter(|_| whole).unwrap_or(first) + 1, 0).unwrap_or(walls.len() - start);
         if let Some(second) = second.filter(|&second| second < end) {
             // The others are ordered from the outside in.
             let group = &mut walls[start..start + end];

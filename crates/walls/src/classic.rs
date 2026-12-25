@@ -2,8 +2,8 @@
 
 use rslicer_config::enums::{WallDirection, WallSequence};
 use rslicer_geometry::{
-    AreaOps, ExPolygonRef, Keep, MITER, MultiPolygon, PathEnds, Pieces, Point, Polygon, Rect, SegmentTree,
-    ThickPolyline, UNITS_PER_MM, medial_axis, order_paths,
+    AreaOps, ExPolygonRef, Keep, MITER, MultiPolygon, PathEnds, Pieces, Point, Polygon, Rect, RingIndex,
+    SegmentTree, ThickPolyline, UNITS_PER_MM, medial_axis, order_paths,
 };
 use rslicer_print::{Flow, Stroke};
 
@@ -270,29 +270,38 @@ impl Nest {
     /// Makes trees of the loops: each goes under the one that it has to be printed next to.
     fn connect(&mut self) {
         let levels = self.contours.len();
-        let find = |loops: &[Loop], level: &[usize], child: usize| {
-            let p = loops[child].ring[0];
-            level.iter().copied().find(|&i| loops[i].bounds.contains(p) && loops[i].ring.contains(p))
+        // The loops of a level are taken away when it is their turn, and never asked for after that.
+        let loops = &self.loops;
+        let index =
+            |level: &Vec<usize>| (level.clone(), RingIndex::new(level.iter().map(|&i| &*loops[i].ring)));
+        let (holes, contours): (Vec<_>, Vec<_>) =
+            (self.holes.iter().map(index).collect(), self.contours.iter().map(index).collect());
+        let find = |(level, rings): &(Vec<usize>, RingIndex<'_>), child: usize| {
+            Some(level[rings.around(loops[child].ring[0]).next()?])
         };
-        for depth in 0..levels {
-            for child in std::mem::take(&mut self.holes[depth]) {
+        let mut children: Vec<(usize, usize)> = Vec::new();
+        for (depth, level) in self.holes.iter_mut().enumerate() {
+            for child in std::mem::take(level) {
                 // Holes lie around smaller ones further out, or else in a contour.
                 let parent = (depth + 1..levels)
-                    .find_map(|t| find(&self.loops, &self.holes[t], child))
-                    .or_else(|| (0..levels).rev().find_map(|t| find(&self.loops, &self.contours[t], child)));
+                    .find_map(|t| find(&holes[t], child))
+                    .or_else(|| (0..levels).rev().find_map(|t| find(&contours[t], child)));
                 match parent {
-                    Some(parent) => self.loops[parent].children.push(child),
-                    None => self.holes[depth].push(child),
+                    Some(parent) => children.push((parent, child)),
+                    None => level.push(child),
                 }
             }
         }
         for depth in (1..levels).rev() {
             for child in std::mem::take(&mut self.contours[depth]) {
-                match (0..depth).rev().find_map(|t| find(&self.loops, &self.contours[t], child)) {
-                    Some(parent) => self.loops[parent].children.push(child),
+                match (0..depth).rev().find_map(|t| find(&contours[t], child)) {
+                    Some(parent) => children.push((parent, child)),
                     None => self.contours[depth].push(child),
                 }
             }
+        }
+        for (parent, child) in children {
+            self.loops[parent].children.push(child);
         }
     }
 

@@ -1,10 +1,13 @@
 //! Prints groups of lines: finds a short way through them, and starts and ends loops at their seams.
 
+use std::cell::OnceCell;
 use std::f64::consts::{PI, TAU};
 use std::ops::Range;
 
 use rslicer_config::enums::{ScarfSeam, SupportType, WallDirection, WallSequence};
-use rslicer_geometry::{AreaOps, Path, PathEnds, Point, Ring, Rotation, UNITS_PER_MM, order_paths};
+use rslicer_geometry::{
+    AreaOps, Path, PathEnds, Point, Ring, Rotation, SegmentTree, UNITS_PER_MM, order_paths,
+};
 use rslicer_print::{ChainBuf, ChainRef, Order, Role, ScarfParams, SliceError, Toolpaths};
 
 use super::schedule::Unit;
@@ -54,9 +57,34 @@ fn inside_seam(buf: &ChainBuf, nozzle: f64, hole: bool, ccw: bool) -> Option<Poi
     Some(along(buf, reach.min(0.2 * nozzle), false).rotated_around(Rotation::new(angle), start))
 }
 
+/// The walls of the same region and island.
+pub struct Neighbours<'a> {
+    walls: Vec<ChainRef<'a>>,
+    /// Their lines, made when first needed. An island can have a wall around each of thousands of holes.
+    lines: OnceCell<SegmentTree>,
+}
+
+impl<'a> Neighbours<'a> {
+    pub fn new(walls: Vec<ChainRef<'a>>) -> Self {
+        Self { walls, lines: OnceCell::new() }
+    }
+
+    fn lines(&self) -> &SegmentTree {
+        self.lines.get_or_init(|| SegmentTree::from_paths(self.walls.iter().map(|w| Path::new(w.points()))))
+    }
+
+    /// The nearest wall that `accept` allows and how far it is, if that is no more than `reach`.
+    fn nearest(&self, p: Point, reach: f64, accept: impl Fn(usize) -> bool) -> Option<(usize, f64)> {
+        let lines = self.lines();
+        let near = lines.nearest_where(p, reach + 1.0, |segment| accept(lines.locate(segment).0))?;
+        let distance = near.point.distance(p);
+        (distance <= reach).then(|| (lines.locate(near.segment).0, distance))
+    }
+}
+
 /// A place next to the start of an outer wall, over the wall inside of it, where a blob does not show.
 // Orca: GCode.cpp::GCode::extrude_loop
-fn beside_start(buf: &ChainBuf, nozzle: f64, walls: &[ChainRef<'_>], hole: bool, ccw: bool) -> Option<Point> {
+fn beside_start(buf: &ChainBuf, nozzle: f64, walls: &Neighbours<'_>, hole: bool, ccw: bool) -> Option<Point> {
     let chain = buf.chain();
     let points = chain.points();
     let width = f64::from(chain.path_at(0).style().width) * UNITS_PER_MM;
@@ -74,11 +102,8 @@ fn beside_start(buf: &ChainBuf, nozzle: f64, walls: &[ChainRef<'_>], hole: bool,
     let to = start + way.with_length(nozzle.min(width));
     let to = to.rotated_around(Rotation::new(angle), start);
     // The wall itself, and at least one more.
-    let is_near = |wall: &&ChainRef<'_>| {
-        let nearest = Path::new(wall.points()).closest_point(to);
-        nearest.is_some_and(|(_, p)| p.distance(to) <= nozzle)
-    };
-    (walls.iter().filter(is_near).take(2).count() == 2).then_some(to)
+    let (first, _) = walls.nearest(to, nozzle, |_| true)?;
+    walls.nearest(to, nozzle, |wall| wall != first).map(|_| to)
 }
 
 /// A way for wiping that follows an outer wall `offset` units inside of it, in the direction of the loop. `None` where no
@@ -86,7 +111,7 @@ fn beside_start(buf: &ChainBuf, nozzle: f64, walls: &[ChainRef<'_>], hole: bool,
 // Orca: WipePathHelpers.cpp::offset_wipe_path_toward_support
 fn inward_wipe(
     buf: &ChainBuf,
-    walls: &[ChainRef<'_>],
+    walls: &Neighbours<'_>,
     offset: f64,
     reach: f64,
     hole: bool,
@@ -98,13 +123,10 @@ fn inward_wipe(
     if !ccw {
         ring.reverse();
     }
-    let inner = || walls.iter().filter(|w| w.path_at(0).role() == Role::InnerWall);
-    let nearest = |p: Point| {
-        let distances =
-            inner().filter_map(|w| Path::new(w.points()).closest_point(p)).map(|(_, q)| q.distance(p));
-        distances.min_by(f64::total_cmp)
-    };
-    let offset = offset.min(nearest(end)?);
+    let is_inner = |wall: usize| walls.walls[wall].path_at(0).role() == Role::InnerWall;
+    let nearest = |p: Point, reach: f64| walls.nearest(p, reach, is_inner).map(|(_, distance)| distance);
+    // A wall farther away than all this would not be next to the start of the way either.
+    let offset = offset.min(nearest(end, reach + 4.0 * offset)?);
     if offset <= rslicer_geometry::EPSILON as f64 {
         return None;
     }
@@ -120,7 +142,7 @@ fn inward_wipe(
     let (ring, i, start) =
         closest.min_by(|(_, _, a), (_, _, b)| a.distance(end).total_cmp(&b.distance(end)))?;
     // At sharp corners the way inside is longer, but not by much, and it leads towards the inner wall.
-    if start.distance(end) > 3.0 * offset || nearest(start)? > reach {
+    if start.distance(end) > 3.0 * offset || nearest(start, reach).is_none() {
         return None;
     }
     let count = ring.len();
@@ -141,7 +163,7 @@ pub(super) struct RingPlan<'a> {
     /// Lies fully on the layer below.
     pub supported: bool,
     /// All walls of the region and island.
-    pub walls: &'a [ChainRef<'a>],
+    pub walls: Option<&'a Neighbours<'a>>,
     /// mm/s, instead of that of the settings.
     pub speed: Option<f64>,
     /// Near which it starts, if that is not up to the nozzle or a seam.
@@ -193,7 +215,7 @@ impl Writer<'_> {
             let unit = units[*unit];
             let (toolpaths, site) = (toolpaths(unit.source), site(unit));
             match item {
-                Item::Chain(c) => self.chain(toolpaths, *c, step.reversed, unit.source, &[], &site)?,
+                Item::Chain(c) => self.chain(toolpaths, *c, step.reversed, unit.source, None, &site)?,
                 Item::Groups(groups) => {
                     for group in groups.clone() {
                         self.group(toolpaths, group, unit.source, &site)?;
@@ -221,13 +243,13 @@ impl Writer<'_> {
         let chains = group.chain_range();
         if group.info().order == Order::Fixed {
             for chain in chains {
-                self.chain(toolpaths, chain, false, source, &[], site)?;
+                self.chain(toolpaths, chain, false, source, None, site)?;
             }
             return Ok(());
         }
         let ends: Vec<_> = group.chains().map(ChainRef::ends).collect();
         for step in order_paths(&ends, Some(self.position_in(site))) {
-            self.chain(toolpaths, chains.start + step.index, step.reversed, source, &[], site)?;
+            self.chain(toolpaths, chains.start + step.index, step.reversed, source, None, site)?;
         }
         Ok(())
     }
@@ -239,7 +261,7 @@ impl Writer<'_> {
         index: usize,
         reversed: bool,
         source: Source,
-        walls: &[ChainRef<'_>],
+        walls: Option<&Neighbours<'_>>,
         site: &Site<'_>,
     ) -> Result<(), SliceError> {
         let chain = toolpaths.chain_at(index);
@@ -405,9 +427,11 @@ impl Writer<'_> {
             wall_speed = (own > 0.0).then_some(own);
         }
 
-        let has_neighbors = role == Role::OuterWall && walls.len() > 1 && buf.chain().points().len() > 2;
+        let beside = walls.filter(|walls| {
+            role == Role::OuterWall && walls.walls.len() > 1 && buf.chain().points().len() > 2
+        });
         if seam.wipe_before_external_loop
-            && has_neighbors
+            && let Some(walls) = beside
             && let Some(beside) = beside_start(buf, nozzle, walls, hole, ccw)
         {
             self.enter_beside(beside, buf, site)?;
@@ -446,7 +470,7 @@ impl Writer<'_> {
             let sequence = region.walls.wall_sequence;
             let most = if sequence == WallSequence::InnerOuter { width } else { 0.5 * width };
             let offset = seam.wipe_inward_distance.over(width).min(most) * UNITS_PER_MM;
-            inward_wipe(buf, walls, offset, nozzle.max(width * UNITS_PER_MM), hole, ccw)
+            inward_wipe(buf, walls?, offset, nozzle.max(width * UNITS_PER_MM), hole, ccw)
         });
         match inward {
             Some(way) => self.wipe_over(way.into_iter(), site),
@@ -506,7 +530,7 @@ mod tests {
         }
         buf.start_at(buf.nearest(Point::from_mm((0.0, -10.0).into()), true).unwrap(), 10.0);
         buf.clip_end(0.05 * UNITS_PER_MM);
-        inward_wipe(&buf, &chains, 0.2 * UNITS_PER_MM, 0.45 * UNITS_PER_MM, hole, !reversed)
+        inward_wipe(&buf, &Neighbours::new(chains), 0.2 * UNITS_PER_MM, 0.45 * UNITS_PER_MM, hole, !reversed)
     }
 
     #[test]

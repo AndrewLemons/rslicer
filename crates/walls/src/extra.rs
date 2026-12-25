@@ -1,8 +1,8 @@
 //! Extra lines that carry infill across overhangs, each held by the one before.
 
 use rslicer_geometry::{
-    AreaIndex, AreaOps, Join, Keep, MultiPolygon, Path, Point, Polyline, Ring, SegmentTree, UNITS_PER_MM,
-    bridging_direction, convex_hull, medial_axis,
+    AreaIndex, AreaOps, Join, Keep, MultiPolygon, Path, Point, PointGrid, PointPool, Polyline, RectIndex,
+    Ring, SegmentTree, UNITS_PER_MM, bridging_direction, convex_hull, medial_axis,
 };
 
 use crate::context::Context;
@@ -90,27 +90,37 @@ fn joined(lines: Vec<Polyline>, reach: f64) -> Vec<Polyline> {
     let ends = |line: &Polyline| (line[0], line[line.len() - 1]);
     let mut lines: Vec<Option<Polyline>> =
         lines.into_iter().filter(|line| line.len() > 1).map(Some).collect();
+    let mut grid = PointGrid::new((reach.ceil() as i32).max(1));
+    for (i, line) in lines.iter().enumerate() {
+        for p in line.iter().flat_map(|line| [line[0], line[line.len() - 1]]) {
+            grid.insert(p, i);
+        }
+    }
     for i in 0..lines.len() {
         let Some(mut line) = lines[i].take() else { continue };
-        for other in &mut lines[i + 1..] {
-            let Some(next) = other else { continue };
-            let ((first, last), (from, to)) = (ends(&line), ends(next));
+        // The lines come in the order in which they were cut, so the first that fits usually goes on where this one ends.
+        let mut after = i;
+        loop {
+            let (first, last) = ends(&line);
+            let near =
+                [first, last].into_iter().flat_map(|p| grid.within(p).map(move |(q, &j)| (p.distance(q), j)));
+            let fits = near.filter(|&(distance, j)| distance < reach && j > after && lines[j].is_some());
+            let Some(j) = fits.map(|(_, j)| j).min() else { break };
+            after = j;
+            let Some(mut next) = lines[j].take() else { break };
+            let (from, to) = ends(&next);
             if last.distance(from) < reach {
-                line.append(next);
+                line.append(&next);
             } else if last.distance(to) < reach {
                 next.reverse();
-                line.append(next);
-            } else if first.distance(to) < reach {
-                next.append(&line);
-                line = std::mem::take(next);
-            } else if first.distance(from) < reach {
-                next.reverse();
-                next.append(&line);
-                line = std::mem::take(next);
+                line.append(&next);
             } else {
-                continue;
+                if first.distance(to) >= reach {
+                    next.reverse();
+                }
+                next.append(&line);
+                line = next;
             }
-            *other = None;
         }
         out.push(line);
     }
@@ -134,45 +144,58 @@ fn in_order(mut lines: Vec<Polyline>, below: &SegmentTree, spacing: f64) -> Vec<
     lines.sort_by_key(|line| !rests(line));
     let anchored = lines.partition_point(rests);
 
+    let bounds = RectIndex::new(lines.iter().map(|line| line.bounds().inflated(1.5 * spacing)).collect());
     let trees: Vec<SegmentTree> = lines.iter().map(|line| SegmentTree::from_paths([&**line])).collect();
     let reaches =
         |a: usize, b: usize| lines[a].iter().any(|&p| trees[b].nearest_within(p, 1.5 * spacing).is_some());
     let touches: Vec<Vec<usize>> = (0..lines.len())
-        .map(|a| (0..lines.len()).filter(|&b| a != b && (reaches(a, b) || reaches(b, a))).collect())
+        .map(|a| {
+            let near = bounds.near(bounds.boxes()[a]).into_iter();
+            near.filter(|&b| a != b && (reaches(a, b) || reaches(b, a))).collect()
+        })
         .collect();
     // Outwards from the anchored lines.
     let mut reached: Vec<usize> = (0..anchored).collect();
+    let mut is_reached: Vec<bool> = (0..lines.len()).map(|line| line < anchored).collect();
     let mut next = 0;
     while next < reached.len() {
         for &other in &touches[reached[next]] {
-            if !reached.contains(&other) {
+            if !std::mem::replace(&mut is_reached[other], true) {
                 reached.push(other);
             }
         }
         next += 1;
     }
-    for line in 0..lines.len() {
-        if !reached.contains(&line) {
-            reached.push(line);
-        }
-    }
+    reached.extend((0..lines.len()).filter(|&line| !is_reached[line]));
     let mut rank = vec![0; lines.len()];
     for (i, &line) in reached.iter().enumerate() {
         rank[line] = i;
     }
 
-    let mut done = vec![false; lines.len()];
+    // How many of those it touches have to come first.
+    let mut waiting_for: Vec<usize> =
+        (0..lines.len()).map(|i| touches[i].iter().filter(|&&other| rank[other] < rank[i]).count()).collect();
+    // Two ends for each line.
+    let mut open = PointPool::new(lines.iter().flat_map(|line| [line[0], line[line.len() - 1]]));
+    let make_ready = |open: &mut PointPool, line: usize| {
+        open.insert(2 * line);
+        open.insert(2 * line + 1);
+    };
+    for line in (0..lines.len()).filter(|&line| waiting_for[line] == 0) {
+        make_ready(&mut open, line);
+    }
     let mut at = lines[0][0];
     let mut out: Vec<Polyline> = Vec::with_capacity(lines.len());
-    for _ in 0..lines.len() {
-        let ready = (0..lines.len())
-            .filter(|&i| !done[i] && touches[i].iter().all(|&other| done[other] || rank[other] > rank[i]));
-        let ends = ready.flat_map(|i| {
-            let line = &lines[i];
-            [(at.distance_sq(line[0]), i, false), (at.distance_sq(line[line.len() - 1]), i, true)]
-        });
-        let Some((_, i, reversed)) = ends.min() else { break };
-        done[i] = true;
+    while let Some(end) = open.nearest(at) {
+        let (i, reversed) = (end / 2, end % 2 == 1);
+        open.remove(2 * i);
+        open.remove(2 * i + 1);
+        for &other in touches[i].iter().filter(|&&other| rank[other] > rank[i]) {
+            waiting_for[other] -= 1;
+            if waiting_for[other] == 0 {
+                make_ready(&mut open, other);
+            }
+        }
         let mut line = lines[i].clone();
         if reversed {
             line.reverse();

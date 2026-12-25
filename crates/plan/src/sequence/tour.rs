@@ -6,6 +6,9 @@ use rslicer_geometry::{Point, order_points};
 /// Up to this many points the shortest tour is found.
 const EXACT: usize = 10;
 const MAX_PASSES: usize = 1000;
+/// Pairs of steps to compare at most, so that a layer with thousands of islands takes no longer than this allows. The tour is
+/// a good one before that.
+const MAX_PAIRS: usize = 1 << 25;
 /// Rows closer than this are one, in units.
 const MIN_ROW: f64 = 10_000.0;
 
@@ -119,9 +122,14 @@ fn two_opt(tour: &mut [usize], points: &[Point]) {
     if count < 4 {
         return;
     }
+    let mut pairs = 0;
     for _ in 0..MAX_PASSES {
         let mut improved = false;
         for i in 0..count - 2 {
+            pairs += count - i;
+            if pairs > MAX_PAIRS {
+                return;
+            }
             for j in i + 2..count {
                 let after = (j + 1) % count;
                 if after == i {

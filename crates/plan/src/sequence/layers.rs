@@ -8,9 +8,9 @@ use rslicer_gcode::variables::{BeforeLayerChange, LayerChange, WrappingDetection
 use rslicer_gcode::{Cmd, Limit, Mark};
 use rslicer_geometry::glam::DVec2;
 use rslicer_geometry::{Point, Polygon, UNITS_PER_MM, Vector, mm_to_units, order_points};
-use rslicer_print::{ChainBuf, ChainRef, FilamentId, Flow, RegionId, SliceError, Toolpaths};
+use rslicer_print::{ChainBuf, FilamentId, Flow, RegionId, SliceError, Toolpaths};
 
-use super::lines::RingPlan;
+use super::lines::{Neighbours, RingPlan};
 use super::picture::Moment;
 use super::schedule::{IslandLoad, Load, PrintLayer, Unit, failed, goes_by_list, is_ironing, toolpaths};
 use super::speeds::Settings;
@@ -645,22 +645,23 @@ impl<'a> Printer<'a> {
             })
             .collect();
         self.at_heights(scene, &units, |printer, units| {
-            let mut walls: (Option<RegionId>, Vec<ChainRef<'_>>) = (None, vec![]);
+            let mut walls: Option<(RegionId, Neighbours<'_>)> = None;
             for unit in units {
                 let region = region_of(unit);
-                if walls.0 != Some(region) {
+                if walls.as_ref().is_none_or(|(of, _)| *of != region) {
                     let same = units.iter().filter(|u| region_of(u) == region);
                     let chains =
                         same.flat_map(|u| u.groups.clone()).flat_map(|g| toolpaths.group_at(g).chains());
-                    walls = (Some(region), chains.collect());
+                    walls = Some((region, Neighbours::new(chains.collect())));
                 }
+                let walls = walls.as_ref().map(|(_, walls)| walls);
                 let site = scene.site(Source::Walls, region, unit.share);
                 for chain in unit.groups.clone().flat_map(|g| toolpaths.group_at(g).chain_range()) {
                     let waits = toolpaths.chain_at(chain).info().after_infill;
                     if pass != WallPass::AfterInfill && waits != (pass == WallPass::Hanging) {
                         continue;
                     }
-                    printer.writer.chain(toolpaths, chain, false, Source::Walls, &walls.1, &site)?;
+                    printer.writer.chain(toolpaths, chain, false, Source::Walls, walls, &site)?;
                 }
             }
             Ok(())
