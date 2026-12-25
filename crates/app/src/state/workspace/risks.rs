@@ -401,18 +401,16 @@ fn of_document(document: &Document, presets: &Selection) -> Vec<Risk> {
                 same.places.insert(place);
             }
         }
-        // Each for itself may be fine.
+        // Each for itself may be fine, also for a test print.
         for Finding { id, harm, value, usual, .. } in combined_risks(all, presets) {
-            if trial.is_none_or(|trial| !trial.allows(id, settings)) {
-                let same = found.entry((id, text::format_value(&value))).or_insert_with(|| Same {
-                    harm,
-                    value,
-                    usual,
-                    places: BTreeSet::new(),
-                    name: short(name),
-                });
-                same.places.insert(place);
-            }
+            let same = found.entry((id, text::format_value(&value))).or_insert_with(|| Same {
+                harm,
+                value,
+                usual,
+                places: BTreeSet::new(),
+                name: short(name),
+            });
+            same.places.insert(place);
         }
     };
     for plate in &document.plates {
@@ -1228,6 +1226,27 @@ mod tests {
             });
         });
         assert!(changed.contains("M104 S400") && changed.contains("no calibration any more"), "{changed}");
+    }
+
+    #[test]
+    fn tests_do_not_hide_what_goes_too_far_together() {
+        for (offset, height) in [("-0.1", 0.1), ("-0.05", 0.1), ("-0.15", 0.2)] {
+            for kind in Calibration::ALL {
+                let asked = asked_about(|w| {
+                    set(w, Target::Printer, "z_offset", offset);
+                    w.calibrate(kind, w.wish(0));
+                    let plate = w.plate();
+                    w.edit("Change", None, |document| {
+                        let settings = &mut document.plates.get_mut(plate).unwrap().settings;
+                        settings.set(keys::INITIAL_LAYER_PRINT_HEIGHT, height);
+                    });
+                });
+                assert!(
+                    asked.contains("first layer") || asked.contains("First layer"),
+                    "{offset} {kind:?}: {asked}"
+                );
+            }
+        }
     }
 
     #[test]
