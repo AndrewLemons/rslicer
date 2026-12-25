@@ -7,8 +7,8 @@ use rayon::prelude::*;
 use rslicer_config::Step;
 use rslicer_config::enums::SupportType;
 use rslicer_geometry::{
-    Area, AreaOps, ExPolygon, ExPolygonRef, MultiPolygon, Point, Rect, SegmentTree, UNITS_PER_MM, Vector,
-    mm_to_units_f64, units_to_mm,
+    Area, AreaIndex, AreaOps, ExPolygon, ExPolygonRef, MultiPolygon, Point, Rect, SegmentTree, UNITS_PER_MM,
+    Vector, mm_to_units_f64, units_to_mm,
 };
 use rslicer_print::{FlowRole, Job, LayerId, ObjectContext, RegionId, SliceError};
 
@@ -225,8 +225,9 @@ fn tree_overhangs(
     let areas = islands.difference(&held);
     let mut found = Overhangs::default();
     if measure.auto {
+        let lower = AreaIndex::new(lower);
         for island in islands.iter() {
-            if !near(island, lower, 0.1 * width) && !island.offset(-0.1 * width).is_empty() {
+            if !near(island, &lower, 0.1 * width) && !island.offset(-0.1 * width).is_empty() {
                 found.tips.push(Tip { area: island.to_owned(), height: 0.0 });
             }
         }
@@ -340,22 +341,27 @@ fn floating_tips(
     overhangs: &mut MultiPolygon,
 ) {
     let area = area.merged();
+    let lower = AreaIndex::new(lower);
+    let mut floating = MultiPolygon::new();
     for island in area.iter() {
-        if near(island, lower, 0.5 * width)
+        if near(island, &lower, 0.5 * width)
             || island.area() >= mm_to_units_f64(STABLE_SIZE).powi(2)
             || island.offset(-0.5 * width).is_empty()
         {
             continue;
         }
         tips.push(Tip { area: island.to_owned(), height });
-        add(overhangs, island.offset(0.05 * width));
+        floating.extend(island.offset(0.05 * width).iter());
+    }
+    // All at once: a layer can have thousands of them.
+    if !floating.is_empty() {
+        add(overhangs, floating.merged());
     }
 }
 
 /// Whether `area` grown by `distance` meets `other`.
-fn near(area: ExPolygonRef, other: &MultiPolygon, distance: f64) -> bool {
-    let bounds = area.bounds().inflated(distance + 1.0);
-    let nearby: MultiPolygon = other.iter().filter(|o| o.bounds().intersects(bounds)).collect();
+fn near(area: ExPolygonRef, other: &AreaIndex<&MultiPolygon>, distance: f64) -> bool {
+    let nearby = other.near(area.bounds(), distance + 1.0);
     if nearby.is_empty() {
         return false;
     }
@@ -397,11 +403,17 @@ fn extend_tips<'a>(
         if below.is_empty() {
             continue;
         }
-        let tips: Vec<ExPolygonRef> = below.iter().map(|t| t.area.as_ref()).collect();
-        let tips_bounds = tips.iter().fold(Rect::EMPTY, |b, t| b.union(t.bounds()));
+        let bounds: Vec<Rect> = below.iter().map(|t| t.area.bounds()).collect();
+        let tips_bounds = bounds.iter().fold(Rect::EMPTY, |all, b| all.union(*b));
+        let tips = AreaIndex::new(below.iter().map(|t| t.area.as_ref()).collect::<MultiPolygon>());
+        let mut added = MultiPolygon::new();
         let height = object.plan.layers()[layer].height;
         for island in solid(layer).iter() {
             if !island.bounds().intersects(tips_bounds) {
+                continue;
+            }
+            let tips = tips.within(island.bounds());
+            if tips.is_empty() {
                 continue;
             }
             let held = island.intersection(&tips);
@@ -412,7 +424,8 @@ fn extend_tips<'a>(
             if size.x > stable && size.y > stable {
                 continue;
             }
-            let under = below.iter().find(|t| t.area.overlaps(&island));
+            let close = below.iter().zip(&bounds).filter(|(_, b)| b.intersects(island.bounds()));
+            let under = close.map(|(t, _)| t).find(|t| t.area.overlaps(&island));
             let height = height + under.map_or(0.0, |t| t.height);
             let new = island.difference(&tips);
             let (new_size, old_size) = (new.bounds().size().as_f64(), tips_bounds.size().as_f64());
@@ -426,8 +439,11 @@ fn extend_tips<'a>(
                 if let Some(blocker) = input.blocker(layer) {
                     cut(&mut over, &grown_blocker(blocker));
                 }
-                add(&mut found.areas, over);
+                added.extend(over.iter());
             }
+        }
+        if !added.is_empty() {
+            add(&mut found.areas, added.merged());
         }
     }
 }
@@ -524,10 +540,11 @@ fn drop_small(measure: &Measure, layers: &mut [Overhangs]) {
     for i in small {
         dropped[all[i].layer].push(all[i].index);
     }
-    for (found, dropped) in layers.iter_mut().zip(dropped).filter(|(_, d)| !d.is_empty()) {
+    for (found, mut dropped) in layers.iter_mut().zip(dropped).filter(|(_, d)| !d.is_empty()) {
+        dropped.sort_unstable();
         found.dropped = true;
-        found.areas =
-            found.areas.iter().enumerate().filter(|(i, _)| !dropped.contains(i)).map(|(_, a)| a).collect();
+        let kept = found.areas.iter().enumerate().filter(|(i, _)| dropped.binary_search(i).is_err());
+        found.areas = kept.map(|(_, a)| a).collect();
     }
 }
 
@@ -545,9 +562,9 @@ fn finish_tree(
         None => found.under_tips = found.tips.iter().map(|t| t.area.as_ref()).collect(),
         Some(lower) if !found.tips.is_empty() => {
             let lower = lower.offset(mm_to_units_f64(0.0125));
-            for tip in found.tips.iter().filter(|t| (t.height * 10.0) as i32 % 5 == 0) {
-                add(&mut found.under_tips, tip.area.difference(&lower));
-            }
+            let branching = found.tips.iter().filter(|t| (t.height * 10.0) as i32 % 5 == 0);
+            let tips: MultiPolygon = branching.map(|t| t.area.as_ref()).collect();
+            found.under_tips = tips.difference(&lower);
         }
         Some(_) => {}
     }
