@@ -28,7 +28,7 @@ use crate::options::DERIVED;
 use crate::own::OwnLibrary;
 use crate::preset::{Installed, PrinterSection, Section};
 use crate::resolve::{Chain, Origin};
-use crate::setup::Setup;
+use crate::setup::{PrinterInUse, Setup};
 
 /// The color of filaments that nobody chose one for.
 pub const DEFAULT_COLOR: &str = "#26A69A";
@@ -140,22 +140,28 @@ fn texts<T: AsRef<str>>(list: impl IntoIterator<Item = T>) -> List<Arc<str>> {
 }
 
 /// Whether an option has one element for each of something in a preset, instead of being a value or a list as a whole.
-fn is_by_slot(id: OptionId) -> bool {
+pub(crate) fn is_by_slot(id: OptionId) -> bool {
     id.def().is_list && id.def().holds() != Holds::List
 }
 
 /// The element of a change that is for element `index` of a setting with `count` of them: changes have one for all, one
 /// for each group, one for each slot, or one for each element. Groups are tools or filaments, by slot.
-fn element_for(len: usize, index: usize, count: usize, groups: &[usize]) -> Option<usize> {
+pub(crate) fn element_for(len: usize, index: usize, count: usize, groups: &[usize]) -> Option<usize> {
     let slots = groups.len();
     let slot = index * slots / count.max(1);
     match len {
         1 => Some(0),
         _ if len == count => Some(index),
         _ if len == slots => Some(slot),
-        _ if Some(len - 1) == groups.iter().copied().max() => groups.get(slot).copied(),
+        _ if len > 0 && Some(len - 1) == groups.iter().copied().max() => groups.get(slot).copied(),
         _ => None,
     }
+}
+
+/// Whether an element of a change says nothing, so that what was there stays. In what a filament replaces, `nil` says
+/// something: that it does not.
+pub(crate) fn is_left_out(id: OptionId, change: &Value, element: usize) -> bool {
+    change.is_nil_at(element) && !is_filament_override(id)
 }
 
 /// Puts changes on top of settings. Slots that a change leaves out stay.
@@ -178,7 +184,11 @@ fn change(
             for index in 0..count {
                 let element = (found > 0).then(|| element_for(found, index, count, &groups)).flatten();
                 let element = element.ok_or(ComposeError::Slots { id, found, known })?;
-                picks.push(if new.is_nil_at(element) { Slot::This(index) } else { Slot::Other(element) });
+                picks.push(if is_left_out(id, &new, element) {
+                    Slot::This(index)
+                } else {
+                    Slot::Other(element)
+                });
             }
             old.assemble(&new, picks).unwrap_or(new)
         } else if new.has_nil() {
@@ -193,7 +203,7 @@ fn change(
 
 /// What a setting is if no preset says anything, with one element if it has one for each of something. Filaments replace
 /// no setting of the printer by themselves.
-fn default_value(kind: Kind, id: OptionId) -> Value {
+pub(crate) fn default_value(kind: Kind, id: OptionId) -> Value {
     let default = id.default_value();
     if id == keys::FILAMENT_COLOUR.id {
         Value::Strs(texts([DEFAULT_COLOR]))
@@ -271,6 +281,11 @@ impl Part {
         Some(assemble(&chain, self.kind(), &layout))
     }
 
+    /// The facts for each slot, for saving the edits with [`OwnLibrary::save`](crate::OwnLibrary::save).
+    pub fn facts(&self) -> Vec<Facts> {
+        self.places.iter().map(|place| place.facts.clone()).collect()
+    }
+
     pub fn kind(&self) -> Kind {
         self.chain.presets().next_back().map_or(Kind::Printer, |(_, preset)| preset.kind())
     }
@@ -284,14 +299,14 @@ fn tools_of(places: &[Place]) -> Vec<usize> {
 }
 
 /// What is installed, where a change of the nozzle counts as another one: presets then have to go with that.
-fn installed(setup: &Setup) -> Installed {
+pub(crate) fn installed(printer: &PrinterInUse, project: &DynamicConfig) -> Installed {
     fn words(value: Option<&Value>) -> Option<Vec<String>> {
         let Value::Enums(list) = value? else { return None };
         list.iter().map(|value| Some(value.as_ref()?.canonical().to_owned())).collect()
     }
-    let mut installed = setup.printer.installed.clone();
+    let mut installed = printer.installed.clone();
     let [diameter, flow, material] = DERIVED;
-    for changes in [&setup.printer.edits, &setup.project] {
+    for changes in [&printer.edits, project] {
         if let Some(Value::Floats(list)) = changes.value(diameter)
             && let Some(list) = list.iter().copied().collect()
         {
@@ -366,11 +381,21 @@ impl Libraries {
         })
     }
 
+    /// What the slots of the printer and the process are for, and those of each filament.
+    pub(crate) fn places(&self, setup: &Setup) -> Result<(Vec<Place>, Vec<Vec<Place>>), ComposeError> {
+        let found = self.expect(Kind::Printer, &setup.printer.preset, None)?;
+        let tools = self.tools(setup)?;
+        let model = self.model_name(found, &self.printer(found, &tools[0].facts)?)?;
+        let map = filament_map(&model, setup, tools.len());
+        let filaments = map.iter().map(|tool| filament_layout(&tools, *tool as usize - 1).places);
+        Ok((printer_layout(&tools).places, filaments.collect()))
+    }
+
     /// The tools of the printer, with what is installed in them.
     fn tools(&self, setup: &Setup) -> Result<Vec<Tool>, ComposeError> {
         let key = &setup.printer.preset;
         let found = self.expect(Kind::Printer, key, None)?;
-        let installed = installed(setup);
+        let installed = installed(&setup.printer, &setup.project);
         let Section::Printer(section) = self.summary(found)?.section else {
             unreachable!("only printers were looked for")
         };
@@ -684,7 +709,7 @@ impl Composition {
                 return Some(change.clone());
             }
             let at = element_for(change.list_len()?, index, count, groups)?;
-            (!change.is_nil_at(at)).then(|| change.select([at]))
+            (!is_left_out(id, change, at)).then(|| change.select([at]))
         };
         let located = kind.and_then(|kind| self.locate(kind, id, index));
         if kind.is_some() && located.is_none() {

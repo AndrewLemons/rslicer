@@ -119,10 +119,10 @@ fn printers_have_limits_for_two_modes() {
     let mut home = Home::new();
     let garage = home.own.duplicate(&mut home.libraries, PRINTER, &key("acme/one"), "Garage").unwrap().key;
     let facts = home.facts("my:garage");
-    let change = edits(&[("limits.max_speed.x", vec![500.0, 200.0].into())]);
+    let change = edits(&[("limits.max_speed.x", vec![600.0, 200.0].into())]);
     home.own.save(&mut home.libraries, PRINTER, &garage, &change, std::slice::from_ref(&facts)).unwrap();
     let text = home.text("printers/garage.toml");
-    let when = "[settings.limits.max_speed]\nx = 500\n\n[[when]]\nmode = \"quiet\"\n[when.settings.limits.max_speed]\nx = 200\n";
+    let when = "[settings.limits.max_speed]\nx = 600\n\n[[when]]\nmode = \"quiet\"\n[when.settings.limits.max_speed]\nx = 200\n";
     assert!(text.ends_with(when), "{text}");
 }
 

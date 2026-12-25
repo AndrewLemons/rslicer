@@ -73,7 +73,8 @@ pub enum Danger {
         /// Whether it only does harm together with others that are listed too.
         is_combined: bool,
     },
-    /// Programs that run on this computer after slicing. They need another consent before they run.
+    /// Programs that run on this computer after slicing. They need another consent before they run:
+    /// see [`Approvals`](crate::Approvals).
     Scripts { commands: Vec<String> },
     /// A setting that this version does not know, but a later one may.
     Unknown { name: String },
@@ -490,7 +491,7 @@ fn extreme(values: &Values, id: OptionId, is_up: bool) -> Value {
 }
 
 /// A name in which nothing is hidden, and which does not push away what stands next to it.
-fn shown(name: &str) -> String {
+pub(crate) fn shown(name: &str) -> String {
     const LONGEST: usize = 80;
     let name = visible(name);
     match name.char_indices().nth(LONGEST) {

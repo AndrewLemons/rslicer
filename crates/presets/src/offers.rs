@@ -2,9 +2,13 @@
 
 use rslicer_config::{DynamicConfig, Lookup, OptionId, Value, keys};
 
+use crate::compose::{ComposeError, Place};
+use crate::edits::Slots;
 use crate::facts::{Facts, contains_diameter};
+use crate::favorites::Favorites;
 use crate::libraries::{ChainError, Found, Libraries};
 use crate::names::{Kind, PresetKey, Reference};
+use crate::options::DERIVED;
 use crate::own::OwnLibrary;
 use crate::preset::PrinterSection;
 use crate::setup::{Choice, PrinterInUse, Setup};
@@ -19,6 +23,10 @@ pub struct Offers {
     pub brands: Vec<Brand>,
     /// The thinnest layers first.
     pub processes: Vec<ProcessOffer>,
+    /// The filaments to show first: favorites, and then those used last. They are in [`brands`](Self::brands) too.
+    pub first_filaments: Vec<PresetKey>,
+    /// The same for processes.
+    pub first_processes: Vec<PresetKey>,
 }
 
 /// The filaments of a maker.
@@ -53,6 +61,9 @@ pub struct FilamentOffer {
     pub is_starter: bool,
     /// One of the user's own.
     pub is_own: bool,
+    pub is_favorite: bool,
+    /// Its place among those used last; 0 is the latest.
+    pub recent: Option<usize>,
     /// The tools it can be printed with, counted from 1.
     pub tools: Vec<u32>,
 }
@@ -69,6 +80,9 @@ pub struct ProcessOffer {
     pub is_default: bool,
     /// One of the user's own.
     pub is_own: bool,
+    pub is_favorite: bool,
+    /// Its place among those used last; 0 is the latest.
+    pub recent: Option<usize>,
 }
 
 /// One of the choices of a [`Setup`].
@@ -77,6 +91,8 @@ pub enum Slot {
     Process,
     /// Counted from 0.
     Filament(usize),
+    /// What the project sets for itself, which is no preset.
+    Project,
 }
 
 /// What became of a setup on another printer.
@@ -121,6 +137,8 @@ pub struct DroppedEdit {
 pub enum OfferError {
     #[error(transparent)]
     Chain(#[from] ChainError),
+    #[error(transparent)]
+    Compose(#[from] ComposeError),
     #[error("no {kind} is offered for `{printer}` with what is installed")]
     Nothing { kind: Kind, printer: PresetKey },
 }
@@ -142,15 +160,31 @@ impl Libraries {
         Ok(Printer { libraries: self, key: found.key(), facts, section })
     }
 
-    /// What to offer for a printer. Some filaments are only offered with certain processes.
+    /// What to offer for a printer. Some filaments are only offered with certain processes. With `favorites`, the offers have
+    /// the user's marks.
     pub fn offers_for(
         &self,
         printer: &PrinterInUse,
         process: Option<&PresetKey>,
+        favorites: Option<&Favorites>,
     ) -> Result<Offers, ChainError> {
         let printer = self.in_use(printer)?;
-        let mut offers = Offers { brands: Vec::new(), processes: printer.processes() };
+        let mut offers = Offers { processes: printer.processes(), ..Offers::default() };
         let mut filaments = printer.filaments(process);
+        if let Some(favorites) = favorites {
+            let marks = Marks::new(self, favorites, Kind::Process);
+            for one in &mut offers.processes {
+                (one.is_favorite, one.recent) = marks.of(&one.key);
+            }
+            let all = offers.processes.iter().map(|one| (&one.key, &*one.name, one.is_favorite, one.recent));
+            offers.first_processes = first(all);
+            let marks = Marks::new(self, favorites, Kind::Filament);
+            for one in &mut filaments {
+                (one.is_favorite, one.recent) = marks.of(&one.key);
+            }
+            let all = filaments.iter().map(|one| (&one.key, &*one.name, one.is_favorite, one.recent));
+            offers.first_filaments = first(all);
+        }
         let order =
             |one: &FilamentOffer| [&one.brand, &one.material, &one.name].map(|text| text.to_lowercase());
         filaments.sort_by_cached_key(order);
@@ -230,29 +264,85 @@ impl Libraries {
         let nozzles = |facts: &[Facts]| facts.iter().filter_map(|facts| facts.nozzle).collect::<Vec<_>>();
         let (old_nozzles, new_nozzles) = (nozzles(&before), nozzles(&in_use.facts));
         let has_other_nozzle = !new_nozzles.iter().all(|one| contains_diameter(&old_nozzles, *one));
-        let tools = in_use.facts.len();
-        let filaments = new.filaments.iter_mut().enumerate().map(|(i, one)| (Slot::Filament(i), one));
-        for (slot, choice) in std::iter::once((Slot::Process, &mut new.process)).chain(filaments) {
-            if before.len() != tools {
-                choice.edits = with_slots(&choice.edits, tools);
-            }
-            if slot == Slot::Process && has_other_nozzle {
-                // Lines and layers are made for a nozzle.
-                choice.edits.retain(|id, value| {
-                    let is_kept = !is_size(id);
-                    if !is_kept {
-                        adapted.dropped.push(DroppedEdit { slot, id, value: value.clone() });
-                    }
-                    is_kept
-                });
-            }
+        if has_other_nozzle {
+            // Lines and layers are made for a nozzle.
+            new.process.edits.retain(|id, value| {
+                let is_kept = !is_size(id);
+                if !is_kept {
+                    adapted.dropped.push(DroppedEdit { slot: Slot::Process, id, value: value.clone() });
+                }
+                is_kept
+            });
         }
+        // What the project says is installed was in the old printer.
+        new.project.retain(|id, value| {
+            let is_kept = !DERIVED.contains(&id);
+            if !is_kept {
+                adapted.dropped.push(DroppedEdit { slot: Slot::Project, id, value: value.clone() });
+            }
+            is_kept
+        });
+        self.carry_edits(setup, &mut new, &mut adapted)?;
         *setup = new;
         Ok(adapted)
     }
 
+    /// Gives lists in changes the elements that the tools and nozzles of the new printer need.
+    fn carry_edits(&self, old: &Setup, new: &mut Setup, adapted: &mut Adapted) -> Result<(), OfferError> {
+        let facts = |places: Vec<Place>| places.into_iter().map(|place| place.facts).collect::<Vec<_>>();
+        let slots = |setup: &Setup| {
+            let (printer, filaments) = self.places(setup)?;
+            Ok::<_, ComposeError>((facts(printer), filaments.into_iter().map(facts).collect::<Vec<_>>()))
+        };
+        let after = slots(new)?;
+        let before = match slots(old) {
+            Ok(before) if before == after => return Ok(()),
+            Ok(before) => before,
+            Err(error) => {
+                tracing::warn!("what lists were for is not known any more: {error}");
+                Default::default()
+            }
+        };
+        // New filaments are copies of the last one.
+        let last = before.1.len().saturating_sub(1);
+        let sources: Vec<_> = (0..after.1.len()).map(|index| index.min(last)).collect();
+        let mut carry = |edits: &mut DynamicConfig, slot: Slot, of: &dyn Fn(OptionId) -> (Slots, Slots)| {
+            for (id, value) in std::mem::take(edits).iter() {
+                let (before, after) = of(id);
+                let sources = if id.is_in(Kind::Filament) && slot == Slot::Project { &*sources } else { &[] };
+                let carried = before.carry(id, value, &after, sources);
+                match carried.map(|value| edits.set_value(id, value)) {
+                    Some(Ok(())) => {}
+                    _ => adapted.dropped.push(DroppedEdit { slot, id, value: value.clone() }),
+                }
+            }
+        };
+        let of_tools =
+            |_| (Slots::new(Kind::Process, before.0.clone()), Slots::new(Kind::Process, after.0.clone()));
+        carry(&mut new.process.edits, Slot::Process, &of_tools);
+        for (index, choice) in new.filaments.iter_mut().enumerate() {
+            let old = before.1.get(sources[index]).cloned().unwrap_or_default();
+            let of = |_| {
+                (Slots::new(Kind::Filament, old.clone()), Slots::new(Kind::Filament, after.1[index].clone()))
+            };
+            carry(&mut choice.edits, Slot::Filament(index), &of);
+        }
+        let of = |id: OptionId| match id.is_in(Kind::Filament) {
+            true => (Slots::of_filaments(&before.1), Slots::of_filaments(&after.1)),
+            false => of_tools(id),
+        };
+        // Settings that only projects have are filled in when the project is composed.
+        let is_of_preset = |id: OptionId| Kind::ALL.iter().any(|kind| id.is_in(*kind));
+        let mut rest = new.project.clone();
+        rest.retain(|id, _| !is_of_preset(id));
+        new.project.retain(|id, _| is_of_preset(id));
+        carry(&mut new.project, Slot::Project, &of);
+        new.project.apply(&rest);
+        Ok(())
+    }
+
     /// Whether two keys mean the same preset, which can have had another id.
-    fn is_same(&self, kind: Kind, a: &PresetKey, b: &PresetKey) -> bool {
+    pub(crate) fn is_same(&self, kind: Kind, a: &PresetKey, b: &PresetKey) -> bool {
         a == b || matches!((self.find(kind, a), self.find(kind, b)), (Some(a), Some(b)) if a.is(b))
     }
 
@@ -272,20 +362,40 @@ impl Libraries {
     }
 }
 
+/// The user's favorites and latest presets of a kind, by the ids they have now.
+struct Marks {
+    favorites: Vec<PresetKey>,
+    recent: Vec<PresetKey>,
+}
+
+impl Marks {
+    fn new(libraries: &Libraries, favorites: &Favorites, kind: Kind) -> Self {
+        let now = |key: PresetKey| libraries.find(kind, &key).map_or(key, |found| found.key());
+        Self {
+            favorites: favorites.marked(kind).map(now).collect(),
+            recent: favorites.recent(kind).map(now).collect(),
+        }
+    }
+
+    fn of(&self, key: &PresetKey) -> (bool, Option<usize>) {
+        (self.favorites.contains(key), self.recent.iter().position(|one| one == key))
+    }
+}
+
+/// Favorites by name, and then what was used last.
+fn first<'a>(offers: impl Iterator<Item = (&'a PresetKey, &'a str, bool, Option<usize>)>) -> Vec<PresetKey> {
+    let mut marked: Vec<_> =
+        offers.filter(|(.., is_favorite, recent)| *is_favorite || recent.is_some()).collect();
+    marked.sort_by_cached_key(|(_, name, is_favorite, recent)| {
+        if *is_favorite { (0, 0, name.to_lowercase()) } else { (1, recent.unwrap_or(0), String::new()) }
+    });
+    marked.into_iter().map(|(key, ..)| key.clone()).collect()
+}
+
 /// Settings that are chosen for the size of the nozzle.
 fn is_size(id: OptionId) -> bool {
     let key = id.key();
     key.ends_with("line_width") || key.ends_with("layer_height") || id == keys::INITIAL_LAYER_PRINT_HEIGHT.id
-}
-
-/// The changes for a printer with another number of tools: new ones get what the first has.
-fn with_slots(edits: &DynamicConfig, tools: usize) -> DynamicConfig {
-    use rslicer_config::file_value::Holds;
-    let fit = |id: OptionId, value: &Value| {
-        let is_per_tool = id.def().holds() != Holds::List && value.list_len().is_some_and(|len| len > 1);
-        if is_per_tool { value.resized(tools, id.default_value()) } else { value.clone() }
-    };
-    edits.iter().map(|(id, value)| (id, fit(id, value))).collect()
 }
 
 impl Printer<'_> {
@@ -325,6 +435,8 @@ impl Printer<'_> {
                     is_makers: maker == Some(&key.library) && self.is_tuned(found, facts),
                     is_default: default.is_some_and(|one| self.is_named(Kind::Process, one, &key)),
                     is_own: is_own(&key.library),
+                    is_favorite: false,
+                    recent: None,
                     key,
                 });
             }
@@ -365,6 +477,8 @@ impl Printer<'_> {
                     is_default: is_in(&self.section.default.filaments),
                     is_starter: is_in(&self.section.starter_filaments),
                     is_own: key.library == OwnLibrary::id(),
+                    is_favorite: false,
+                    recent: None,
                     tools: vec![tool],
                     key,
                 });

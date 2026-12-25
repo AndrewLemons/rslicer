@@ -11,6 +11,7 @@
 //! | [`Setup`], [`Composition`] | what is chosen for a print, and the configuration that follows for the slicer |
 //! | [`OwnLibrary`], [`MyPrinter`] | the user's own presets and printers: saving, undo, import and export |
 //! | [`Offers`] | what goes with a printer, and what is closest on another one |
+//! | [`Favorites`], [`Approvals`] | presets the user marked or used last, and commands that may run |
 //! | [`trust`] | what presets of strangers could do to a printer |
 //! | [`check`](mod@check) | what is wrong with a file or a library |
 //!
@@ -31,15 +32,18 @@
 //! # }
 //! ```
 
+mod approvals;
 pub mod check;
 mod compose;
 mod edits;
 mod facts;
+mod favorites;
 mod file;
 mod flush;
 mod index;
 mod libraries;
 mod library;
+mod lists;
 mod manifest;
 mod names;
 mod offers;
@@ -57,14 +61,17 @@ mod storage;
 pub mod trust;
 mod write;
 
+pub use approvals::{Approvals, ScriptSource};
 pub use compose::{ComposeError, Composition, DEFAULT_COLOR, Layer, Part, Place, Source, Trace};
 pub use edits::SaveError;
 pub use facts::{Conditions, Facts};
+pub use favorites::Favorites;
 pub use file::{EditError, FileError, PresetFile};
 pub use flush::flush_matrix;
 pub use index::{Entry, Shown, usual_path};
 pub use libraries::{ChainError, Found, Libraries, Summary};
 pub use library::{AssetError, FileProblem, Library, LibraryError, LoadError, path_in};
+pub use lists::ListError;
 pub use manifest::{Dependency, MANIFEST, Manifest, compare_versions};
 pub use names::{IdError, Kind, LibraryId, PresetId, PresetKey, Reference};
 pub use offers::{

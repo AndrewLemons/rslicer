@@ -115,7 +115,7 @@ fn tools_have_facts_of_their_own() {
 #[test]
 fn offers_are_grouped() {
     let home = Home::new();
-    let offers = home.libraries.offers_for(&key("acme/one").into(), None).unwrap();
+    let offers = home.libraries.offers_for(&key("acme/one").into(), None, None).unwrap();
     let text =
         |list: &[(&str, bool)]| list.iter().map(|(id, tuned)| ((*id).to_owned(), *tuned)).collect::<Vec<_>>();
     assert_eq!(
@@ -142,7 +142,7 @@ fn offers_are_grouped() {
             ("acme/draft", Some(0.28), true, false)
         ]
     );
-    let small = home.libraries.offers_for(&in_use("acme/one", 0.2), None).unwrap();
+    let small = home.libraries.offers_for(&in_use("acme/one", 0.2), None, None).unwrap();
     assert_eq!(small.processes[0].key.id.as_str(), "acme/small");
     assert!(filaments(&small).iter().all(|(_, _, list)| list.iter().all(|(id, _)| id != "acme/petg-hf")));
 }
@@ -151,7 +151,7 @@ fn offers_are_grouped() {
 fn own_printers_take_what_their_model_takes() {
     let mut home = Home::new();
     let mine = home.own.add_printer(&mut home.libraries, &key("acme/one"), None, &nozzle(0.4)).unwrap().key;
-    let offers = |printer: PresetKey| home.libraries.offers_for(&printer.into(), None).unwrap();
+    let offers = |printer: PresetKey| home.libraries.offers_for(&printer.into(), None, None).unwrap();
     assert_eq!(offers(mine), offers(key("acme/one")));
 }
 

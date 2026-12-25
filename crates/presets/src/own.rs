@@ -303,10 +303,11 @@ impl OwnLibrary {
     }
 
     /// Saves changes to one of the user's presets. `facts` are those of the printer that they were made for, one for each slot
-    /// of a list in `edits`: for each tool or nozzle variant in use.
+    /// of a list in `edits`: [`Part::facts`](crate::Part::facts) of the composition. Without any, the changes hold everywhere.
     ///
     /// A setting that the preset states in a `[[when]]` table for that printer is changed there, others hold everywhere. One
     /// that gets the value of the parent is not stated any more. Where the slots differ, the preset gets tables for them.
+    /// Changes of the nozzle of a printer go to what is `[installed]`.
     pub fn save(
         &self,
         libraries: &mut Libraries,
@@ -683,6 +684,28 @@ impl Draft<'_> {
         let parent = file.preset().extends.as_ref().map(|parent| parent.within(&home));
         let kind = file.preset().kind();
         let parent = parent.map(|parent| self.libraries.chain(kind, &parent)).transpose()?;
+        if let Section::Printer(section) = &file.preset().section
+            && let Some(installed) = edits::installed(&section.installed, edits, facts)?
+        {
+            let mut section = section.clone();
+            section.installed = installed;
+            // The model says what can be installed.
+            let mut whole = (*section).clone();
+            if let Some(parent) = file.preset().extends.as_ref().map(|parent| parent.within(&home))
+                && let Some(found) = self.libraries.find(kind, &parent)
+            {
+                let model = self.libraries.printer(found, facts.first().unwrap_or(&Facts::default()))?;
+                whole.tools = whole.tools.or(model.tools);
+                if whole.nozzles.is_empty() {
+                    whole.nozzles = model.nozzles;
+                }
+                if whole.nozzle_flows.is_empty() {
+                    whole.nozzle_flows = model.nozzle_flows;
+                }
+            }
+            crate::printers::can_install(&whole, &section.installed)?;
+            file.set_section(&Section::Printer(section))?;
+        }
         Ok(edits::put(file, &home, parent.as_ref(), edits, facts)?)
     }
 

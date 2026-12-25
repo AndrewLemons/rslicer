@@ -1,6 +1,6 @@
 //! The printers that the user owns: presets of the user's library that say what is installed.
 
-use rslicer_config::{Lookup, MAX_FILAMENTS, keys};
+use rslicer_config::{DynamicConfig, Lookup, MAX_FILAMENTS, keys};
 
 use crate::PresetFile;
 use crate::facts::{Facts, contains_diameter};
@@ -93,9 +93,11 @@ impl Libraries {
         let first = self.facts(&printer.preset, None)?;
         let Some(found) = self.find(Kind::Printer, &printer.preset) else { return Ok(vec![first]) };
         let section = self.printer(found, &first)?;
+        // Another nozzle may be chosen without being saved.
+        let installed = crate::compose::installed(printer, &DynamicConfig::new());
         let tools = section.tools.unwrap_or(1).clamp(1, MAX_FILAMENTS as u32);
         // As for the configuration: a printer with one tool is asked for its first.
-        let each = (1..=tools).map(|tool| self.facts_with(&printer.preset, &printer.installed, Some(tool)));
+        let each = (1..=tools).map(|tool| self.facts_with(&printer.preset, &installed, Some(tool)));
         each.collect()
     }
 
