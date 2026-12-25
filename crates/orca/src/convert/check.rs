@@ -227,6 +227,10 @@ impl<'a> Checker<'a> {
                 printer: family.clone(),
                 nozzle: section.tool_nozzles.get(usize::from(tool) - 1).copied().unwrap_or(nozzle),
                 nozzle_flow: facts.nozzle_flow.first().copied().unwrap_or(section.nozzle_flows[0]),
+                nozzle_material: (facts.nozzle_material.first())
+                    .or(section.nozzle_materials.get(usize::from(tool) - 1))
+                    .or(section.nozzle_materials.first())
+                    .copied(),
                 extruder: Extruder::DirectDrive,
                 tool,
                 mode: Mode::Normal,
@@ -314,8 +318,10 @@ impl<'a> Checker<'a> {
         let name = machine.preset.name();
         let library = self.library;
         let presets = library.presets.iter().filter(|preset| preset.kind == kind && !preset.is_abstract);
-        let new = presets.filter(|preset| is_offered(preset, &contexts[0].1));
-        let new: BTreeSet<&Id> = new.map(|preset| &preset.id).collect();
+        let new: Vec<_> = presets.filter(|preset| is_offered(preset, &contexts[0].1)).collect();
+        let replaced: BTreeSet<&Id> = new.iter().filter_map(|preset| preset.replaces.as_ref()).collect();
+        let new = new.iter().map(|preset| &preset.id).filter(|id| !replaced.contains(id));
+        let new: BTreeSet<&Id> = new.collect();
         let mut old: Vec<(usize, &Id)> = Vec::new();
         for row in self.corpus.offered(machine, kind) {
             let own = self.corpus.rows(kind)[*row].preset.name();
@@ -324,6 +330,7 @@ impl<'a> Checker<'a> {
                 entry.facts.is_empty() || entry.facts.iter().any(|facts| holds(facts, &contexts[0].1))
             };
             match entry.filter(applies) {
+                Some(entry) if replaced.contains(&entry.id) && self.given_up.contains(own) => {}
                 Some(entry) => {
                     let names = |row: usize| self.corpus.rows(kind)[row].preset.name();
                     let other = old.iter().find(|(_, id)| *id == &entry.id).map(|(row, _)| names(*row));

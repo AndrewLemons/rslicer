@@ -13,13 +13,17 @@ use super::values::ValueId;
 /// The facts of one place, by [`Dim`]. Each is a number whose meaning is known to the caller.
 pub type Place = [u16; DIMS];
 
-pub const DIMS: usize = 6;
+pub const DIMS: usize = 7;
 pub const MODE: usize = 0;
 pub const TOOL: usize = 1;
 pub const EXTRUDER: usize = 2;
-pub const FLOW: usize = 3;
-pub const NOZZLE: usize = 4;
-pub const PRINTER: usize = 5;
+pub const MATERIAL: usize = 3;
+pub const FLOW: usize = 4;
+pub const NOZZLE: usize = 5;
+pub const PRINTER: usize = 6;
+
+/// More than any other solution costs.
+const IMPOSSIBLE: f32 = 1e6;
 
 /// A set of facts, as bits.
 pub type Class = u8;
@@ -35,9 +39,37 @@ pub fn matches(scope: &Scope, place: &Place) -> bool {
     scope.iter().zip(place).all(|(list, value)| list.is_empty() || list.contains(value))
 }
 
-/// Where a condition on these facts stands among others: general ones first, then what is closer to the hardware.
-pub fn rank(class: Class) -> (u32, Class) {
-    (class.count_ones(), class)
+/// Whether a file can have the condition. Most nozzles are of no stated material, number 0, for which there is no word:
+/// a condition that includes them must be the same as not asking.
+pub fn is_sayable(scope: &Scope, places: &[Place]) -> bool {
+    if !scope[MATERIAL].contains(&0) {
+        return true;
+    }
+    let wider = said(scope);
+    places.iter().all(|place| matches(scope, place) || !matches(&wider, place))
+}
+
+/// The condition as a file has it.
+pub fn said(scope: &Scope) -> Scope {
+    let mut scope = scope.clone();
+    if scope[MATERIAL].contains(&0) {
+        scope[MATERIAL].clear();
+    }
+    scope
+}
+
+/// Whether no place can match both conditions.
+pub fn are_apart(a: &Scope, b: &Scope) -> bool {
+    let is_apart = |(a, b): (&Vec<u16>, &Vec<u16>)| {
+        !a.is_empty() && !b.is_empty() && !a.iter().any(|value| b.contains(value))
+    };
+    a.iter().zip(b).any(is_apart)
+}
+
+/// Where a condition on these facts stands among others: what holds for all printers first, then general conditions before
+/// special ones, then what is closer to the hardware.
+pub fn rank(class: Class) -> (bool, u32, Class) {
+    (class & 1 << PRINTER != 0, class.count_ones(), class)
 }
 
 /// The value of one setting in all places of a preset.
@@ -104,7 +136,7 @@ pub struct Places {
     /// How many places each of them stands for.
     weights: Vec<u32>,
     /// The places of each printer, in the order of their other facts.
-    by_printer: BTreeMap<u16, Vec<u32>>,
+    pub by_printer: BTreeMap<u16, Vec<u32>>,
     /// Facts that are not the same everywhere.
     varying: Class,
     /// For sets of facts, the cell that each place is in: places in a cell agree on these facts.
@@ -431,6 +463,9 @@ impl Places {
                 .map(|(cell, _)| project(&self.places[cells.sample[cell] as usize], class))
                 .collect();
             for scope in cover(&needed, &forbidden, class) {
+                if !is_sayable(&scope, &self.places) {
+                    solution.cost += IMPOSSIBLE;
+                }
                 solution.cost += prices.value(value) + prices.scope(&scope);
                 solution.rules.push((scope, value));
             }

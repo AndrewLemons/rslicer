@@ -14,7 +14,9 @@ pub struct Context {
     pub printer: Vec<Id>,
     pub nozzle: u32,
     pub nozzle_flow: Flow,
+    pub nozzle_material: Option<&'static str>,
     pub extruder: Extruder,
+    /// Counted from one.
     pub tool: u8,
     pub mode: Mode,
 }
@@ -27,6 +29,8 @@ pub fn holds(facts: &Facts, context: &Context) -> bool {
     (facts.printer.is_empty() || facts.printer.iter().any(|id| context.printer.contains(id)))
         && any(&facts.nozzle, &context.nozzle)
         && any(&facts.nozzle_flow, &context.nozzle_flow)
+        && (facts.nozzle_material.is_empty()
+            || context.nozzle_material.is_some_and(|material| facts.nozzle_material.contains(&material)))
         && any(&facts.extruder, &context.extruder)
         && any(&facts.tool, &context.tool)
         && any(&facts.mode, &context.mode)

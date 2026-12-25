@@ -48,66 +48,46 @@ fn strip_word<'a>(text: &'a str, word: &str) -> Option<&'a str> {
         .then(|| rest[1..].trim_start())
 }
 
-/// Brands whose name differs from that of Orca's vendor folder or `filament_vendor`: there, id, display names to drop
-/// from the front of presets.
-const BRANDS: &[(&str, &str, &[&str])] = &[
-    ("BBL", "bambu", &["Bambu Lab", "Bambu"]),
-    ("Bambu Lab", "bambu", &["Bambu Lab", "Bambu"]),
-    ("Custom", "generic", &["Generic"]),
-    ("OrcaArena", "orca-arena", &["Orca Arena", "Arena"]),
-    ("Orca Arena", "orca-arena", &["Orca Arena", "Arena"]),
-    ("FELIX Printers", "felix", &["FELIX"]),
-    ("Ratrig", "ratrig", &["RatRig"]),
-    ("iQ", "innovatiq", &["iQ"]),
-    ("Positron3D", "positron3d", &["The"]),
-    ("MagicMaker", "magicmaker", &["MM"]),
-    ("AnkerMake", "anker", &["AnkerMake"]),
-    ("Prusa Polymers", "prusa", &["Prusa"]),
-    ("Prusa", "prusa", &["Prusa"]),
-    ("COEX 3D", "coex", &["COEX"]),
-    ("LH Stinger", "lh", &["LHS"]),
-    ("LH", "lh", &["LH"]),
-    ("Eolas Prints", "eolas-prints", &["Eolas Prints"]),
-    ("Afinia", "afinia", &["Afinia"]),
-    ("SecKit", "seckit", &["SecKit"]),
-    ("Pragostroj", "pragostroj", &["Pragostroj"]),
+/// Brands that Orca's vendor folders or `filament_vendor` write differently: there, id, name for people, and what to
+/// drop from the front of the names of their presets.
+const BRANDS: &[(&str, &str, &str, &[&str])] = &[
+    ("BBL", "bambu", "Bambu Lab", &["Bambu Lab", "Bambu"]),
+    ("Bambu Lab", "bambu", "Bambu Lab", &["Bambu Lab", "Bambu"]),
+    ("Custom", "generic", "Generic", &["Generic"]),
+    ("OrcaArena", "orca-arena", "Orca Arena", &["Orca Arena", "Arena"]),
+    ("Orca Arena", "orca-arena", "Orca Arena", &["Orca Arena", "Arena"]),
+    ("FELIX Printers", "felix", "FELIX", &["FELIX"]),
+    ("Ratrig", "ratrig", "RatRig", &["RatRig"]),
+    ("iQ", "innovatiq", "innovatiQ", &["iQ"]),
+    ("Positron3D", "positron3d", "Positron 3D", &["The"]),
+    ("MagicMaker", "magicmaker", "MagicMaker", &["MM"]),
+    ("Anker", "anker", "AnkerMake", &["AnkerMake", "Anker"]),
+    ("AnkerMake", "anker", "AnkerMake", &["AnkerMake", "Anker"]),
+    ("Prusa Polymers", "prusa", "Prusa", &["Prusa"]),
+    ("COEX 3D", "coex", "COEX", &["COEX"]),
+    ("LH Stinger", "lh", "LH Stinger", &["LHS"]),
+    ("LH", "lh", "LH Stinger", &["LH", "LHS"]),
 ];
 
-/// Filaments that a printer maker lists under its own name.
-const MAKERS: &[(&str, &str)] = &[
-    ("Fiberthree", "fiberthree"),
-    ("Grauts", "grauts"),
-    ("Material4Print", "material4print"),
-    ("Polymaker PETG Polymax", "polymaker"),
-    ("VXL90", "xioneer"),
-];
-
-/// Who makes a thing: the first segment of its id, and how the brand is written in front of names.
+/// Who maintains a preset: the first segment of its id, and how the brand is written.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Brand {
     pub slug: String,
+    /// For people.
+    pub name: String,
     prefixes: Vec<String>,
 }
 
 impl Brand {
     /// The brand for a vendor folder of Orca, or for what a filament states as its vendor.
     pub fn of(vendor: &str) -> Self {
-        let known = BRANDS.iter().find(|(name, ..)| *name == vendor);
-        match known {
-            Some((_, slug, prefixes)) => {
-                Self { slug: (*slug).into(), prefixes: prefixes.iter().map(|p| (*p).into()).collect() }
-            }
-            None => Self { slug: slug(vendor), prefixes: vec![vendor.into()] },
-        }
-    }
-
-    pub fn of_filament(vendor: &str, alias: &str) -> Self {
-        match MAKERS.iter().find(|(prefix, _)| alias.starts_with(prefix)) {
-            Some((prefix, slug)) => {
-                let first = prefix.split(' ').next().unwrap_or(prefix);
-                Self { slug: (*slug).into(), prefixes: vec![first.into()] }
-            }
-            None => Self::of(vendor),
+        match BRANDS.iter().find(|(name, ..)| *name == vendor) {
+            Some((_, slug, name, prefixes)) => Self {
+                slug: (*slug).into(),
+                name: (*name).into(),
+                prefixes: prefixes.iter().map(|p| (*p).into()).collect(),
+            },
+            None => Self { slug: slug(vendor), name: tidy(vendor), prefixes: vec![vendor.into()] },
         }
     }
 
@@ -241,7 +221,6 @@ mod tests {
         assert_eq!(Brand::of("BBL").strip("Bambu Lab P1S"), "P1S");
         assert_eq!(Brand::of("Creality").strip("CR-PLA"), "CR-PLA");
         assert_eq!(Brand::of("Generic").strip("Generic PLA"), "PLA");
-        assert_eq!(Brand::of_filament("iQ Materials", "Fiberthree PACF Pro P1").slug, "fiberthree");
         assert_eq!(without_nozzle("QIDI ABS Rapido 0.8 nozzle"), "QIDI ABS Rapido");
         assert_eq!(without_nozzle("0.56mm Optimal 1.2 nozzle"), "0.56mm Optimal");
         assert_eq!(without_nozzle("Zero 0.4 Hardened Steel nozzle"), "Zero");

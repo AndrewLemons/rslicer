@@ -2,12 +2,15 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use rslicer_config::enums::NozzleType;
+
 use super::corpus::{Corpus, Machine, Row, names_in};
 use super::model::Flow;
 use super::names::{Brand, Quality, slug, tidy, without_nozzle};
 use super::report::{Deviation, Report};
 use crate::kind::Kind;
 use crate::library::Model;
+use crate::load::FILAMENT_LIBRARY;
 use crate::pack::PackError;
 
 /// A printer model of the new library.
@@ -28,6 +31,8 @@ pub struct Member {
     pub machine: usize,
     /// For presets that stand for a type of nozzle, while Orca's lists do not tell it apart from others.
     pub flow: Option<Flow>,
+    /// For presets that share printer, size and type of the nozzle with another one, but not what it is made of.
+    pub material: Option<NozzleType>,
 }
 
 /// A filament or process of the new library.
@@ -35,6 +40,8 @@ pub struct Family {
     pub brand: Brand,
     pub slug: String,
     pub name: String,
+    /// The family that this one stands in for on its printers.
+    pub replaces: Option<String>,
     /// The presets of Orca, as positions in [`Corpus::rows`], with the machines on which each is offered.
     pub members: Vec<(usize, Vec<usize>)>,
     /// More presets of Orca that say the same as the members that are offered for the same machines.
@@ -95,7 +102,7 @@ pub fn printers(corpus: &Corpus, report: &mut Report) -> Vec<Printer> {
             report.note(Deviation::FlowOfModel, machine.preset.name());
         }
         let group = groups.entry((vendor.id().to_owned(), name.to_owned())).or_default();
-        group.0.push(Member { machine: index, flow: named_flow(machine) });
+        group.0.push(Member { machine: index, flow: named_flow(machine), material: None });
         if !group.1.iter().any(|m| m.name() == model.name()) {
             group.1.push(model);
         }
@@ -105,7 +112,7 @@ pub fn printers(corpus: &Corpus, report: &mut Report) -> Vec<Printer> {
     for ((vendor, name), (members, mut models)) in groups {
         models.sort_by_key(|model| (model.name() != name, model.name()));
         let brand = Brand::of(&vendor);
-        // Hardened nozzles and nozzles of mixed sizes are no facts, and neither are the ways to use two print heads.
+        // Nozzles of mixed sizes are no fact, and neither are the ways to use two print heads.
         let mut variants: BTreeMap<String, Vec<Member>> = BTreeMap::new();
         let mut taken: BTreeSet<(u32, Option<Flow>)> = BTreeSet::new();
         let mut members = members;
@@ -113,11 +120,12 @@ pub fn printers(corpus: &Corpus, report: &mut Report) -> Vec<Printer> {
             let name = machines[member.machine].preset.name();
             (name.len(), name)
         });
-        for member in members {
+        for mut member in members {
             let machine = &machines[member.machine];
             let mixed = machine.nozzles.iter().any(|nozzle| *nozzle != machine.nozzles[0]);
             let distinction = if machine.preset.name().contains("Hardened Steel nozzle") {
-                "Hardened Steel".to_owned()
+                member.material = Some(machine.materials[0]);
+                String::new()
             } else if mixed {
                 let sizes: BTreeSet<_> = machine.nozzles.iter().collect();
                 let sizes: Vec<_> =
@@ -132,7 +140,7 @@ pub fn printers(corpus: &Corpus, report: &mut Report) -> Vec<Printer> {
         }
         let shared = (variants.len() > 1).then(|| {
             let bare = tidy(brand.strip(&name));
-            (format!("{}-common", slug(&bare)), bare)
+            (format!("{}-base", slug(&bare)), bare)
         });
         for (distinction, members) in variants {
             let bare = tidy(brand.strip(&name));
@@ -173,7 +181,8 @@ fn unique(ids: &mut BTreeSet<String>, brand: &Brand, slug: &str, report: &mut Re
     candidate
 }
 
-/// The name of a product or quality in Orca, up to the `@`, and who makes it.
+/// The name of a product or quality in Orca, up to the `@`, and who maintains it: the vendor whose folder it is in, or
+/// for the library that all vendors share, the brand of the filament.
 fn title(row: &Row) -> (Brand, String, String) {
     let preset = row.preset;
     let alias = tidy(preset.alias());
@@ -182,15 +191,25 @@ fn title(row: &Row) -> (Brand, String, String) {
         let quality = Quality::parse(brand.strip(&alias));
         return (brand, quality.slug(), quality.name);
     }
-    let brand = Brand::of_filament(preset.brand(), &alias);
+    let vendor = preset.vendor().id();
+    let brand = Brand::of(if vendor == FILAMENT_LIBRARY { preset.brand() } else { vendor });
     let alias = without_nozzle(&alias);
     let mut words: Vec<_> = brand.strip(&alias).split(' ').collect();
-    if preset.vendor().id() == "Snapmaker" && words.len() > 1 {
+    if vendor == "Snapmaker" && words.len() > 1 {
         // Here the printer comes before the `@`, and sometimes in place of it. Polymaker's "Dual" are colours.
-        words.retain(|word| *word != "J1" && (*word != "Dual" || brand.slug != "snapmaker"));
+        let is_own = preset.brand() == vendor;
+        words.retain(|word| *word != "J1" && (*word != "Dual" || !is_own));
     }
     let name = words.join(" ");
     (brand, slug(&name), name)
+}
+
+/// Whether Orca offers a filament for all printers but those that have their own one of the same name.
+fn is_universal(row: &Row) -> bool {
+    let preset = row.preset;
+    preset.vendor().id() == FILAMENT_LIBRARY
+        && preset.printers().is_none()
+        && preset.printers_condition().is_empty()
 }
 
 /// The part of a preset's name behind the `@`, as words.
@@ -207,6 +226,12 @@ pub fn families(corpus: &Corpus, kind: Kind, report: &mut Report) -> Result<Vec<
     for (index, machine) in corpus.machines.iter().enumerate() {
         corpus.offered(machine, kind).iter().for_each(|row| offered[*row].push(index));
     }
+    // The new library hides what is replaced only after it was offered.
+    let shown = offered.clone();
+    for (row, machines) in rows.iter().zip(&mut offered).filter(|(row, _)| is_universal(row)) {
+        debug_assert!(row.preset.printers().is_none());
+        *machines = (0..corpus.machines.len()).collect();
+    }
     let defaults: BTreeSet<String> = {
         let mut names = BTreeSet::new();
         for machine in corpus.machines.iter().filter(|_| kind == Kind::Process) {
@@ -215,7 +240,7 @@ pub fn families(corpus: &Corpus, kind: Kind, report: &mut Report) -> Result<Vec<
         names
     };
 
-    let mut groups: BTreeMap<(String, String), (Brand, String, Vec<usize>)> = BTreeMap::new();
+    let mut groups: BTreeMap<(String, String, bool), (Brand, String, Vec<usize>)> = BTreeMap::new();
     let mut titles = Vec::new();
     for (index, row) in rows.iter().enumerate() {
         if kind == Kind::Process
@@ -235,25 +260,33 @@ pub fn families(corpus: &Corpus, kind: Kind, report: &mut Report) -> Result<Vec<
             report.note(Deviation::NeverOffered, row.preset.name());
         }
         let (brand, slug, name) = title(row);
-        let group = groups.entry((brand.slug.clone(), slug)).or_insert((brand, name.clone(), Vec::new()));
+        // What a maker says about its filaments on its own printers is little like what others say about them.
+        let is_general = row.preset.vendor().id() == FILAMENT_LIBRARY && brand.slug != "generic";
+        let key = (brand.slug.clone(), slug, is_general);
+        let group = groups.entry(key).or_insert((brand, name.clone(), Vec::new()));
         group.2.push(index);
         titles.push(name);
     }
 
     let mut families = Vec::new();
-    for ((_, slug), (brand, name, members)) in groups {
+    let own: BTreeSet<_> = groups.keys().filter(|(.., is_general)| !is_general).cloned().collect();
+    for ((maker, mut slug, is_general), (brand, name, members)) in groups {
+        if is_general && own.contains(&(maker, slug.clone(), false)) {
+            slug.push_str("-general");
+        }
         if members.iter().any(|index| titles[*index] != name) {
             report.note(Deviation::Spelling, format!("{}/{slug}", brand.slug));
         }
         let mut duplicates = Vec::new();
         for (distinction, members) in
-            settle(corpus, kind, members, &mut offered, &defaults, &mut duplicates, report)
+            settle(corpus, kind, members, &mut offered, &shown, &defaults, &mut duplicates, report)
         {
             let suffix = super::names::slug(&distinction);
             families.push(Family {
                 brand: brand.clone(),
                 slug: if suffix.is_empty() { slug.clone() } else { format!("{slug}-{suffix}") },
                 name: if distinction.is_empty() { name.clone() } else { format!("{name} ({distinction})") },
+                replaces: None,
                 members: members.into_iter().map(|row| (row, offered[row].clone())).collect(),
                 duplicates: std::mem::take(&mut duplicates),
             });
@@ -264,7 +297,39 @@ pub fn families(corpus: &Corpus, kind: Kind, report: &mut Report) -> Result<Vec<
     for family in &mut families {
         family.slug = unique(&mut ids, &family.brand, &family.slug, report);
     }
+    if kind == Kind::Filament {
+        find_replaced(corpus, &mut families, &shown, report);
+    }
     Ok(families)
+}
+
+/// Finds the filaments for all printers that those of a printer maker stand in for.
+///
+/// Orca hides the former on printers for which there is another one of the same name, as `Fit::accepts` does.
+fn find_replaced(corpus: &Corpus, families: &mut [Family], shown: &[Vec<usize>], report: &mut Report) {
+    let rows = corpus.rows(Kind::Filament);
+    let mut universal: BTreeMap<&str, (usize, usize)> = BTreeMap::new();
+    for (index, family) in families.iter().enumerate() {
+        for (row, _) in family.members.iter().filter(|(row, _)| is_universal(&rows[*row])) {
+            universal.insert(rows[*row].preset.alias(), (index, *row));
+        }
+    }
+    let mut found = Vec::new();
+    for (index, family) in families.iter().enumerate() {
+        let members = family.members.iter().filter(|(row, _)| !is_universal(&rows[*row]));
+        let same = members.clone().filter_map(|(row, _)| universal.get(rows[*row].preset.alias()));
+        let mut counts: BTreeMap<(usize, usize), usize> = BTreeMap::new();
+        same.filter(|(other, _)| *other != index).for_each(|other| *counts.entry(*other).or_default() += 1);
+        let Some(((other, row), _)) = counts.into_iter().max_by_key(|(_, count)| *count) else { continue };
+        // Some of its presets have a name that differs a little, so that Orca shows both.
+        let both = members.flat_map(|(_, machines)| machines).any(|machine| shown[row].contains(machine));
+        if both {
+            let (old, new) = (rows[row].preset.name(), family.id());
+            report.note(Deviation::HiddenByNarrower, format!("{old} by {new}"));
+        }
+        found.push((index, families[other].id()));
+    }
+    found.into_iter().for_each(|(index, other)| families[index].replaces = Some(other));
 }
 
 /// Splits a family until no machine has two presets of it. Returns what sets each part apart; the first has nothing.
@@ -273,6 +338,7 @@ fn settle(
     kind: Kind,
     mut members: Vec<usize>,
     offered: &mut [Vec<usize>],
+    shown: &[Vec<usize>],
     defaults: &BTreeSet<String>,
     duplicates: &mut Vec<(usize, Vec<usize>)>,
     report: &mut Report,
@@ -296,7 +362,9 @@ fn settle(
         let rivals: Vec<_> =
             kept.iter().copied().filter(|other| offered[*other].iter().any(|m| hidden.contains(m))).collect();
         if !left.is_empty() && rivals.iter().all(|other| offered[*other].len() < offered[row].len()) {
-            report.note(Deviation::HiddenByNarrower, format!("{} by {}", name(row), name(rivals[0])));
+            if hidden.iter().any(|machine| shown[row].contains(machine)) {
+                report.note(Deviation::HiddenByNarrower, format!("{} by {}", name(row), name(rivals[0])));
+            }
             offered[row] = left;
             kept.push(row);
             continue;

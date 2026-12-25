@@ -5,11 +5,14 @@
 
 use std::collections::BTreeMap;
 
-use rslicer_config::enums::{ExtruderType, NozzleVolumeType};
+use rslicer_config::enums::{ExtruderType, NozzleType, NozzleVolumeType};
+use rslicer_config::file_value::{Holds, decode_value, encode};
+use rslicer_config::validate::correct_misprints;
 use rslicer_config::variants::{Columns, Table, nozzle_type_of, variant_name};
-use rslicer_config::{DynamicConfig, List, Lookup, OptionId, Per, Value, keys};
+use rslicer_config::{DynamicConfig, List, Lookup, OptionId, Per, PresetKind, Value, keys};
 
 use super::model::{Extruder, Flow, Mode};
+use super::report::{Deviation, Report};
 use super::values::{ValueId, Values};
 use crate::catalog::{Catalog, Entry};
 use crate::kind::Kind;
@@ -36,6 +39,8 @@ pub struct Machine {
     pub nozzles: Vec<u32>,
     /// The nozzles that can be mounted in each tool, the one it comes with first.
     pub flows: Vec<Vec<Flow>>,
+    /// What the nozzle in each tool is made of.
+    pub materials: Vec<NozzleType>,
     extruders: Vec<ExtruderType>,
     columns: Columns,
     /// Whether the slicer picks list elements at all: printers without a choice always read the first one.
@@ -64,36 +69,13 @@ pub struct Corpus {
     pub defaults: [Vec<ValueId>; 3],
 }
 
-/// What presets of Orca say about themselves or about other presets. The new ones say it in their header, their
-/// section or not at all.
-pub fn is_bookkeeping(kind: Kind, id: OptionId) -> bool {
-    let shared = [
-        keys::INHERITS.id,
-        keys::PRINT_SETTINGS_ID.id,
-        keys::FILAMENT_SETTINGS_ID.id,
-        keys::PRINTER_SETTINGS_ID.id,
-        keys::COMPATIBLE_PRINTERS.id,
-        keys::COMPATIBLE_PRINTERS_CONDITION.id,
-        keys::COMPATIBLE_PRINTS.id,
-        keys::COMPATIBLE_PRINTS_CONDITION.id,
-        keys::PRINT_EXTRUDER_ID.id,
-        keys::PRINT_EXTRUDER_VARIANT.id,
-        keys::FILAMENT_EXTRUDER_VARIANT.id,
-        keys::FILAMENT_SELF_INDEX.id,
-    ];
-    let printer = [
-        keys::NOZZLE_DIAMETER.id,
-        keys::PRINTER_EXTRUDER_ID.id,
-        keys::PRINTER_EXTRUDER_VARIANT.id,
-        keys::EXTRUDER_VARIANT_LIST.id,
-        keys::PRINTER_VARIANT.id,
-        keys::PRINTER_MODEL.id,
-        keys::DEFAULT_NOZZLE_VOLUME_TYPE.id,
-        keys::DEFAULT_PRINT_PROFILE.id,
-        keys::DEFAULT_FILAMENT_PROFILE.id,
-        keys::UPWARD_COMPATIBLE_MACHINE.id,
-    ];
-    shared.contains(&id) || kind == Kind::Printer && (printer.contains(&id) || id.is_connection())
+/// Whether new presets hold a setting. What presets of Orca say about themselves or about other presets, the new ones say
+/// in their header, their section or not at all. What nozzle is installed is no setting either.
+fn is_kept(kind: Kind, id: OptionId) -> bool {
+    let nozzle = [keys::NOZZLE_DIAMETER.id, keys::NOZZLE_VOLUME_TYPE.id, keys::NOZZLE_TYPE.id];
+    kind.has(id)
+        && id.is_in(PresetKind::ALL[kind as usize])
+        && !(kind == Kind::Printer && nozzle.contains(&id))
 }
 
 pub fn micrometres(diameter: f64) -> u32 {
@@ -125,6 +107,7 @@ impl Machine {
         let diameters = config.get_or_default(keys::NOZZLE_DIAMETER);
         let count = diameters.len().max(1);
         let types = config.get_or_default(keys::EXTRUDER_TYPE);
+        let materials = config.get_or_default(keys::NOZZLE_TYPE);
         let first = config.get_or_default(keys::DEFAULT_NOZZLE_VOLUME_TYPE);
         let lists = config.get_or_default(keys::EXTRUDER_VARIANT_LIST);
         let flows: Vec<_> = (0..count)
@@ -141,6 +124,7 @@ impl Machine {
         Self {
             preset,
             nozzles: (0..count).map(|tool| micrometres(diameters.at(tool))).collect(),
+            materials: (0..count).map(|tool| materials.at(tool)).collect(),
             extruders: (0..count).map(|tool| types.at(tool)).collect(),
             columns: Columns::of(config, Table::Printer),
             has_choice: count > 1 || flows.iter().any(|flows| flows.len() > 1),
@@ -242,31 +226,34 @@ impl Row {
 /// Splits a value into those for single slots.
 fn cells(id: OptionId, value: &Value, values: &mut Values) -> Box<[ValueId]> {
     let len = value.list_len().unwrap_or(0);
-    let is_per_slot = id.def().is_list && id.def().per.is_some() && !holds_whole_lists(id);
+    let is_per_slot = id.def().is_list && id.def().per.is_some() && id.def().holds() != Holds::List;
     if !is_per_slot || len == 0 {
-        return [values.intern(value.clone())].into();
+        return [values.intern(tidied(id, value.clone()))].into();
     }
     // `nil` in one slot of a list that is not optional reads as the default.
     let is_optional = rslicer_config::variants::is_filament_override(id);
     let value = if is_optional { value.clone() } else { value.or_from(id.default_value()) };
-    let first = values.intern(value.select([0]));
-    if (1..len).all(|i| value.select([i]) == value.select([0])) {
-        return [first].into();
+    let first = value.select([0]);
+    if (1..len).all(|i| value.select([i]) == first) {
+        return [values.intern(tidied(id, first))].into();
     }
-    (0..len).map(|i| values.intern(value.select([i]))).collect()
+    (0..len).map(|i| values.intern(tidied(id, value.select([i])))).collect()
 }
 
-/// Drying takes any number of values for one filament, so these lists stay whole.
-pub fn holds_whole_lists(id: OptionId) -> bool {
-    id.key().starts_with("filament_dev_")
+/// The value as a file of the new library gives it back: some texts hold numbers, which have several spellings.
+pub fn tidied(id: OptionId, value: Value) -> Value {
+    let Ok(written) = encode(id, &value) else { return value };
+    decode_value(id, &written).unwrap_or_else(|error| {
+        tracing::error!(%error, "a value cannot be written to files");
+        value
+    })
 }
 
 impl Corpus {
-    pub fn read(library: &'static Library) -> Result<Self, PackError> {
+    pub fn read(library: &'static Library, report: &mut Report) -> Result<Self, PackError> {
         let mut values = Values::default();
-        let options = Kind::ALL.map(|kind| {
-            OptionId::all().filter(|id| kind.has(*id) && !is_bookkeeping(kind, *id)).collect::<Vec<_>>()
-        });
+        let options =
+            Kind::ALL.map(|kind| OptionId::all().filter(|id| is_kept(kind, *id)).collect::<Vec<_>>());
         let defaults = Kind::ALL.map(|kind| {
             let defaults = kind.defaults();
             let ids = options[kind as usize].iter();
@@ -277,7 +264,10 @@ impl Corpus {
         let mut rows = [Vec::new(), Vec::new(), Vec::new()];
         for kind in Kind::ALL {
             for preset in library.presets(kind) {
-                let config = preset.resolve()?;
+                let mut config = preset.resolve()?;
+                for (id, was, _) in correct_misprints(&mut config) {
+                    report.note(Deviation::Misprint, format!("{}: {id} = {was}", preset.name()));
+                }
                 if kind == Kind::Printer {
                     machines.push(Machine::new(preset, &config));
                 }

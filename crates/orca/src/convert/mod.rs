@@ -10,8 +10,10 @@
 //! 2. `group`: which presets are the same model, product or quality;
 //! 3. `bases`: what presets have in common, as parents for them;
 //! 4. `factor`: few conditions for how one setting differs between printers and nozzles;
-//! 5. `tables`: few tables for all settings of a preset together.
+//! 5. `tables`: few tables for all settings of a preset together;
+//! 6. `arrange`: the same, but printer by printer, where that is easier to follow.
 
+mod arrange;
 mod bases;
 mod build;
 mod check;
@@ -60,13 +62,13 @@ mod tests {
         let expected = [
             (Deviation::WrongModel, 1),
             (Deviation::FlowOfModel, 14),
-            (Deviation::SplitPrinter, 16),
+            (Deviation::SplitPrinter, 15),
             (Deviation::MissingTool, 2),
             (Deviation::IdCollision, 0),
             (Deviation::ProcessForAll, 2),
             (Deviation::NeverOffered, 11),
-            (Deviation::Spelling, 5),
-            (Deviation::HiddenByNarrower, 9),
+            (Deviation::Spelling, 4),
+            (Deviation::HiddenByNarrower, 10),
             (Deviation::SplitFamily, 15),
             (Deviation::Duplicate, 19),
             (Deviation::DanglingDefault, 78),
@@ -75,6 +77,8 @@ mod tests {
             (Deviation::NoDefault, 0),
             (Deviation::PlateOfModel, 53),
             (Deviation::UnreachableSlot, 2),
+            (Deviation::Misprint, 36),
+            (Deviation::NozzleMaterial, 22),
             (Deviation::Ambiguous, 0),
             (Deviation::Unset, 0),
         ];

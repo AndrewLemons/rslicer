@@ -1,9 +1,9 @@
 //! The result of the conversion: what the files of the new library will say.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
-use rslicer_config::{OptionId, Value};
+use rslicer_config::{ConfigEnum, OptionId, Value};
 
 use crate::assets::AssetId;
 use crate::kind::Kind;
@@ -37,6 +37,8 @@ pub struct Facts {
     /// Counted from one.
     pub tool: Vec<u8>,
     pub mode: Vec<Mode>,
+    /// What the nozzle is made of, in the words of files.
+    pub nozzle_material: Vec<&'static str>,
     /// Only for filaments, and only for where they are offered: the processes they are made for.
     pub process: Vec<Id>,
 }
@@ -56,6 +58,7 @@ impl Facts {
             !self.tool.is_empty(),
             !self.mode.is_empty(),
             !self.process.is_empty(),
+            !self.nozzle_material.is_empty(),
         ];
         used.into_iter().filter(|used| *used).count()
     }
@@ -140,6 +143,8 @@ pub struct NewPreset {
     pub is_abstract: bool,
     pub description: String,
     pub formerly: Vec<Id>,
+    /// The preset that this one stands in for where both are offered.
+    pub replaces: Option<Id>,
     /// Where the preset is offered: any of these. Empty for everywhere.
     pub offered: Vec<Facts>,
     pub settings: Settings,
@@ -170,7 +175,8 @@ pub struct PrinterSection {
     pub tags: Vec<String>,
     pub image: Option<AssetId>,
     pub bed: Bed,
-    pub hotend: Option<AssetId>,
+    /// What the nozzle that it comes with is made of: one for all tools, or one for each. Empty if Orca does not say.
+    pub nozzle_materials: Vec<&'static str>,
     pub default: DefaultPresets,
     /// Filaments to put on the list of a new printer.
     pub starter_filaments: Vec<Id>,
@@ -184,7 +190,7 @@ pub struct PrinterSection {
 pub struct Bed {
     pub model: Option<AssetId>,
     pub texture: Option<AssetId>,
-    /// Build plates that do not go with the printer, as named in `curr_bed_type`.
+    /// Build plates that do not go with the printer.
     pub unsupported_plates: Vec<String>,
 }
 
@@ -222,6 +228,11 @@ pub struct NewLibrary {
     pub interop: Vec<Interop>,
     /// Orca's printer models, for `printer_model` in projects.
     pub models: BTreeMap<String, Id>,
-    /// Orca's filament ids, for `filament_ids` in projects.
-    pub filament_ids: BTreeMap<String, Id>,
+    /// Orca's filament ids, for `filament_ids` in projects. Makers tune filaments of others under the same id.
+    pub filament_ids: BTreeMap<String, BTreeSet<Id>>,
+}
+
+/// How files write a choice.
+pub fn word<E: ConfigEnum>(value: E) -> &'static str {
+    value.canonical()
 }

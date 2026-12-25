@@ -40,6 +40,11 @@ pub enum Deviation {
     PlateOfModel,
     /// Values of slots for nozzles that no printer has where the preset is offered.
     UnreachableSlot,
+    /// A number that no printer can use, in place of the one that was meant.
+    Misprint,
+    /// Nozzles of some sizes are made of something else than the one that the printer comes with. `[installed]` has no
+    /// word for that.
+    NozzleMaterial,
     /// Facts cannot tell two presets apart.
     Ambiguous,
     /// A child takes back a value that its parent sets.
@@ -47,7 +52,7 @@ pub enum Deviation {
 }
 
 impl Deviation {
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 21] = [
         Self::WrongModel,
         Self::FlowOfModel,
         Self::SplitPrinter,
@@ -65,6 +70,8 @@ impl Deviation {
         Self::NoDefault,
         Self::PlateOfModel,
         Self::UnreachableSlot,
+        Self::Misprint,
+        Self::NozzleMaterial,
         Self::Ambiguous,
         Self::Unset,
     ];
