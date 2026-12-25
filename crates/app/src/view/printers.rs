@@ -473,16 +473,7 @@ impl Shell {
         if status.commands_locked {
             locked(ui);
         }
-        for fault in status.faults.iter().filter(|fault| fault.severity != Severity::Info) {
-            let (icon, ink, fill) = match fault.severity {
-                Severity::Info | Severity::Warning => (Icon::TriangleAlert, c.changed, c.changed_soft),
-                Severity::Serious | Severity::Fatal => (Icon::OctagonX, c.danger, c.danger_soft),
-            };
-            let text = fault.message.as_deref().unwrap_or("The printer reports a problem.");
-            notice(ui, icon, ink, fill, text, |ui| {
-                label_color(ui, &format!("Code {}", fault.code), Type::Small, c.ink_2);
-            });
-        }
+        faults(ui, &status);
         if able.camera && is_online {
             self.camera(ui, id);
         }
@@ -1498,6 +1489,21 @@ fn choose_device(ui: &mut Ui, devices: &[Device], config: &mut PrinterConfig) ->
 
 pub(super) fn error_text(error: &Arc<Error>) -> String {
     full_stop(&sentence(error.to_string()))
+}
+
+/// What the printer complains about.
+pub(super) fn faults(ui: &mut Ui, status: &PrinterStatus) {
+    let c = colors(ui);
+    for fault in status.faults.iter().filter(|fault| fault.severity != Severity::Info) {
+        let (icon, ink, fill) = match fault.severity {
+            Severity::Info | Severity::Warning => (Icon::TriangleAlert, c.changed, c.changed_soft),
+            Severity::Serious | Severity::Fatal => (Icon::OctagonX, c.danger, c.danger_soft),
+        };
+        let text = fault.message.as_deref().unwrap_or("The printer reports a problem.");
+        notice(ui, icon, ink, fill, text, |ui| {
+            label_color(ui, &format!("Code {}", fault.code), Type::Small, c.ink_2);
+        });
+    }
 }
 
 #[cfg(test)]

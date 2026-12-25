@@ -171,6 +171,11 @@ impl Session {
         }
     }
 
+    /// Leaves the copy where it is, for another time.
+    pub(super) fn release(&mut self) {
+        (self.slot, self.state) = (None, None);
+    }
+
     /// Goes on with the copy that the open project comes from.
     pub(super) fn adopt(&mut self, slot: Slot, state: u64) {
         self.slot = Some(slot);
@@ -264,6 +269,8 @@ impl Workspace {
 
     fn write_copy(&mut self, root: &Path) -> Option<()> {
         self.session.last = Some(Instant::now());
+        // Coming back to it needs no question about what the user did or answered.
+        self.know_risks();
         if self.session.slot.is_none() {
             match Slot::new(root) {
                 Ok(slot) => self.session.slot = Some(slot),

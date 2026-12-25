@@ -185,7 +185,7 @@ impl Shell {
         if let Some(status) = target.status.as_ref().filter(|_| has_spools) {
             ui.add_space(8.0);
             label(ui, "Filaments", Type::Strong);
-            is_complete = self.sheets.print.map(ui, &id, &needs, &spools(status), status.nozzles.len());
+            is_complete = self.sheets.print.map(ui, &id, &needs, spools(status), status.nozzles.len());
         }
 
         let storages = self.printers.storages(&id);
@@ -220,6 +220,9 @@ impl Shell {
         }
 
         ui.add_space(4.0);
+        if let Some(status) = target.status.as_ref().filter(|_| target.is_online()) {
+            super::printers::faults(ui, status);
+        }
         let obstacle = target.obstacle();
         if let Some(text) = obstacle.filter(|_| target.is_online()) {
             notice(ui, Icon::Info, c.ink_2, c.sunken, text, |_| {});
@@ -361,10 +364,13 @@ impl PrintSheet {
         ui: &mut Ui,
         printer: &str,
         needs: &[Need],
-        spools: &[Spool],
+        mut spools: Vec<Spool>,
         extruders: usize,
     ) -> bool {
         let c = colors(ui);
+        // Nothing can be printed from an empty slot.
+        spools.retain(usable);
+        let spools = &spools[..];
         if self.chosen_for.0 != printer || self.chosen_for.1 != needs {
             self.chosen_for = (printer.into(), needs.into());
             self.chosen = Vec::new();
@@ -372,7 +378,7 @@ impl PrintSheet {
         // Spools come and go while this is open.
         self.chosen.resize(needs.len(), None);
         for (chosen, suggested) in self.chosen.iter_mut().zip(assign(needs, spools, extruders)) {
-            let is_there = spools.iter().any(|spool| Some(spool.id) == *chosen && usable(spool));
+            let is_there = spools.iter().any(|spool| Some(spool.id) == *chosen);
             if !is_there {
                 *chosen = suggested;
             }
@@ -383,10 +389,8 @@ impl PrintSheet {
                 let filament = &spool.filament;
                 let material = if !filament.material.is_empty() {
                     filament.material.clone()
-                } else if usable(spool) {
-                    "Unknown filament".into()
                 } else {
-                    "Empty".into()
+                    "Unknown filament".into()
                 };
                 (format!("{}  {material}", spool.name), filament.brand.clone())
             })
@@ -440,7 +444,7 @@ impl PrintSheet {
                 });
             }
             // Often meant: the colour in the project is only a choice for the screen.
-            if chosen.is_some_and(|spool| usable(spool) && is_other_color(need, spool)) {
+            if chosen.is_some_and(|spool| is_other_color(need, spool)) {
                 ui.horizontal(|ui| {
                     small_icon(ui, Icon::Info, c.ink_2);
                     label_color(

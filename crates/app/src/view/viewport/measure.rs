@@ -325,6 +325,10 @@ impl Shell {
             // A little smaller, so that neighbours can be told apart.
             let shrunk = |p: &DVec3| place.transform_point3(p.lerp(face.centre, 0.06).as_vec3());
             let outline: Vec<Pos2> = face.outline.iter().filter_map(|p| self.project(shrunk(p))).collect();
+            let outline = blunt(&outline);
+            if outline.len() < 3 {
+                continue;
+            }
             let is_on = hovered == Some(face.normal);
             let ink = if is_on { c.accent } else { c.ink_2 };
             let fill = ink.gamma_multiply(if is_on { 0.55 } else { 0.16 });
@@ -370,6 +374,38 @@ impl Shell {
         self.workspace.place_on_face(copy, normal);
         true
     }
+}
+
+/// An outline without corners that are too sharp to draw: at the tip of a sliver the painter goes on along the edges for as
+/// long as they are close to each other, which can be right across the window.
+fn blunt(outline: &[Pos2]) -> Vec<Pos2> {
+    /// Points that are closer together, in points of the screen, do not say which way the line goes.
+    const CLOSE: f32 = 2.5;
+    let mut points: Vec<Pos2> = Vec::with_capacity(outline.len());
+    for &point in outline {
+        if points.last().is_none_or(|last| last.distance(point) >= CLOSE) {
+            points.push(point);
+        }
+    }
+    while points.len() > 1 && points[0].distance(points[points.len() - 1]) < CLOSE {
+        points.pop();
+    }
+    let count = points.len();
+    if count < 3 {
+        return points;
+    }
+    let mut blunt = Vec::with_capacity(count + 2);
+    for (i, &point) in points.iter().enumerate() {
+        let back = (points[(i + count - 1) % count] - point).normalized();
+        let on = (points[(i + 1) % count] - point).normalized();
+        // Less than 60 degrees between the edges.
+        if back.dot(on) > 0.5 {
+            blunt.extend([point + back, point + on]);
+        } else {
+            blunt.push(point);
+        }
+    }
+    blunt
 }
 
 /// The line that shows a feature. Nothing for faces and points.
@@ -420,4 +456,42 @@ fn fact(ui: &mut Ui, name: &str, value: &str) {
             label(ui, value, Type::Value);
         });
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use egui::pos2;
+
+    use super::*;
+
+    #[test]
+    fn slivers_stay_where_they_are() {
+        let slivers = [
+            vec![pos2(100.0, 100.0), pos2(140.0, 100.1), pos2(100.0, 100.2)],
+            vec![
+                pos2(100.0, 100.0),
+                pos2(100.01, 100.0),
+                pos2(130.0, 101.0),
+                pos2(130.0, 101.02),
+                pos2(110.0, 100.4),
+            ],
+            vec![pos2(100.0, 100.0), pos2(400.0, 101.5), pos2(100.0, 103.0)],
+            vec![pos2(100.0, 100.0), pos2(120.0, 100.0), pos2(120.0, 120.0), pos2(100.0, 120.0)],
+        ];
+        for outline in slivers {
+            let points = blunt(&outline);
+            if points.len() < 3 {
+                continue;
+            }
+            let seen = egui::Rect::from_points(&outline).expand(4.0);
+            let shape =
+                Shape::convex_polygon(points, egui::Color32::RED, Stroke::new(1.5, egui::Color32::RED));
+            let mut tessellator = egui::epaint::Tessellator::new(1.0, Default::default(), [1, 1], Vec::new());
+            let mut mesh = egui::Mesh::default();
+            tessellator.tessellate_shape(shape, &mut mesh);
+            for vertex in mesh.vertices {
+                assert!(seen.contains(vertex.pos), "{:?} of {outline:?}", vertex.pos);
+            }
+        }
+    }
 }

@@ -11,7 +11,11 @@ pub(super) fn carry_over(old: &Choice, new: &mut Choice) -> Vec<OptionId> {
     let mut lost = Vec::new();
     for (id, value) in old.edits.iter() {
         let (value, is_complete) = translated(id, value, old, new);
-        let is_taken = value.is_none_or(|value| new.set(id, value).is_ok());
+        let is_taken = value.is_none_or(|value| {
+            let is_taken = new.set(id, value.clone()).is_ok();
+            // The other preset may happen to have the same. It is still what the user wants, also in the preset after that.
+            is_taken && (new.edits.contains(id) || new.edits.set_value(id, value).is_ok())
+        });
         if !is_complete || !is_taken {
             lost.push(id);
         }
@@ -30,7 +34,9 @@ fn translated(id: OptionId, value: &Value, old: &Choice, new: &Choice) -> (Optio
     let [from, to] = [old, new].map(|choice| table.map(|t| Columns::of(choice, t)).unwrap_or_default());
     let len = len.max(from.len());
     let at = |list: &Value, i: usize| list.select([i]);
-    let changed: Vec<usize> = (0..len).filter(|i| at(value, *i) != at(before, *i)).collect();
+    // A change that says the same as the preset is there because the user wanted it in one before.
+    let is_same = value == before;
+    let changed: Vec<usize> = (0..len).filter(|i| is_same || at(value, *i) != at(before, *i)).collect();
     if changed.len() == len && (1..len).all(|i| at(value, i) == at(value, 0)) {
         // One value for all nozzles.
         return (Some(value.select(0..their_len.max(1))), true);
@@ -99,6 +105,20 @@ mod tests {
         let (one, two) = (preset(FLOW, "0.95", ONE, None), preset(FLOW, "0.97,0.98", TWO, None));
         assert_eq!(after(FLOW, "0.91", one.clone(), two.clone()), ("0.91,0.91".into(), false));
         assert_eq!(after(FLOW, "0.91,0.91", two, one), ("0.91".into(), false));
+    }
+
+    #[test]
+    fn a_change_survives_a_preset_that_has_the_same_value() {
+        let presets = [("0.98", ONE), ("0.91,0.91", TWO), ("0.95", ONE)];
+        let mut at = preset(FLOW, "0.97", ONE, None);
+        at.edits.set_text(FLOW, "0.91").unwrap();
+        for (values, variants) in presets {
+            let mut next = preset(FLOW, values, variants, None);
+            assert_eq!(carry_over(&at, &mut next), []);
+            assert!(next.edits.contains(FLOW), "{values}");
+            at = next;
+        }
+        assert_eq!(rslicer_config::text::format_value(at.value(FLOW).unwrap()), "0.91");
     }
 
     #[test]

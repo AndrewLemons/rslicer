@@ -53,11 +53,14 @@ impl MenuBar {
         MenuEvent::set_event_handler(Some(Arc::new(move |event: MenuEvent| {
             if let Some(command) = Command::from_id(event.id().as_ref()) {
                 _ = sender.send(command);
-                ctx.request_repaint();
             } else if event.id() == QUIT {
                 _ = quit.send(());
-                ctx.request_repaint();
+            } else {
+                return;
             }
+            // The menu is there without the window.
+            delegate::show_window();
+            ctx.request_repaint();
         })));
         let item = |command: Command| {
             MenuItem::with_id(command.id(), command.title(), true, accelerator(shortcuts, command))

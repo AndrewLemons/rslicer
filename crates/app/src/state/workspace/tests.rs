@@ -165,6 +165,18 @@ fn switching_presets_keeps_changes_and_offers_to_drop_them() {
 }
 
 #[test]
+fn a_change_survives_the_way_to_another_nozzle_and_back() {
+    let mut w = with_prefs(Prefs { printer: "Bambu Lab P1S 0.4 nozzle".into(), ..Prefs::default() });
+    w.run(Command::AddCube);
+    w.set_setting(&Target::Print, "wall_loops", Some("4"), None);
+    w.choose_printer("Bambu Lab P1S 0.2 nozzle");
+    assert_eq!(w.presets().process.preset.config.get_or_default(keys::WALL_LOOPS), 4, "as this one has it");
+    w.choose_printer("Bambu Lab P1S 0.4 nozzle");
+    assert_eq!(w.presets().process.preset.config.get_or_default(keys::WALL_LOOPS), 2);
+    assert_eq!(w.number(Scope::Print, 0, "wall_loops"), 4.0);
+}
+
+#[test]
 fn a_quality_that_needs_another_filament_says_so() {
     let mut w = with_prefs(Prefs { printer: "Snapmaker U1 (0.4 nozzle)".into(), ..Prefs::default() });
     w.choose_quality("0.25 Benchy @Snapmaker U1 (0.4 nozzle)");
@@ -1272,10 +1284,17 @@ fn ordinary_projects_raise_no_questions() {
         let mut w = workspace();
         w.open(&path, None);
         settle(&mut w);
-        let Some(question) = &w.risk_question else { continue };
+        let Some(question) = &w.risk_question else {
+            println!("quiet {}", path.display());
+            continue;
+        };
         asked += 1;
         println!("{}", path.display());
-        question.risks.iter().take(8).for_each(|risk| println!("    {}", risk.text));
+        for risk in question.risks.iter().take(12) {
+            println!("    {:?} {}", risk.group, risk.text);
+            risk.lines.iter().take(3).for_each(|line| println!("        {line}"));
+        }
+        println!("    {} in all, then {:?}", question.risks.len(), question.safe);
     }
     assert!(own.is_some() || asked == 0, "{asked} projects");
 }

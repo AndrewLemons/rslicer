@@ -235,6 +235,11 @@ impl App {
         }
     }
 
+    /// Whether the window is about to close for good.
+    pub fn is_quitting(&self) -> bool {
+        self.quitting
+    }
+
     fn save_prefs(&mut self) {
         self.unsaved_since = None;
         if self.shell.workspace.prefs == self.saved_prefs {

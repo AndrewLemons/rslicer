@@ -1,12 +1,15 @@
 //! Questions that need an answer first, and lists behind messages.
 
 use egui::{Align, Id, Layout, Rect, ScrollArea, Ui, vec2};
+use rslicer_config::Harm;
 use rslicer_device::{Command as Order, Link};
 use rslicer_ui::theme::{RADIUS, Type, colors};
-use rslicer_ui::{Button, confirm, dialog, hairline, label, label_color, truncated};
+use rslicer_ui::{Button, ButtonKind, confirm, dialog, hairline, label, label_color, truncated};
 
 use super::{Shell, SystemRequest};
-use crate::state::workspace::{Details, Found, NoteKind, Pending, ScriptAnswer, counted};
+use crate::state::workspace::{
+    Details, Found, NoteKind, Pending, RiskQuestion, Safe, ScriptAnswer, counted, short,
+};
 
 const WIDTH: f32 = 440.0;
 /// Height of the longest list of commands that can run.
@@ -15,7 +18,62 @@ const LIST: f32 = 300.0;
 const READABLE: usize = 2_000;
 /// It takes so many seconds without a click before commands can run, so that a click meant for something else never does it.
 const PAUSE: f64 = 1.0;
-const MOST_RISKS: usize = 100;
+/// So many entries of a group and lines of G-code are shown before the user asks for all.
+const FEW_RISKS: usize = 4;
+const FEW_LINES: usize = 6;
+
+/// How far the first question is.
+#[derive(Clone, Copy, PartialEq, Eq, Default, Debug)]
+pub(super) enum Answering {
+    /// Not on the screen yet.
+    #[default]
+    New,
+    Asked,
+    Saving,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Unsaved {
+    Save,
+    GiveUp,
+    Cancel,
+}
+
+/// Asks before unsaved work is lost.
+fn save_first(
+    ctx: &egui::Context,
+    title: &str,
+    body: &str,
+    action: &str,
+    is_writing: bool,
+) -> Option<Unsaved> {
+    let mut answer = None;
+    let modal = dialog(ctx, Id::unique(("unsaved", title))).show(ctx, |ui| {
+        ui.set_width(380.0);
+        label(ui, title, Type::Heading);
+        ui.add_space(2.0);
+        label_color(ui, body, Type::Body, colors(ui).ink_2);
+        ui.add_space(12.0);
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            let save = ui.add_enabled(!is_writing, Button::primary("Save"));
+            if ui.memory(|m| m.focused().is_none()) {
+                save.request_focus();
+            }
+            if save.clicked() {
+                answer = Some(Unsaved::Save);
+            }
+            if ui.add(Button::new("Cancel")).clicked() {
+                answer = Some(Unsaved::Cancel);
+            }
+            ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
+                if ui.add(Button::new(action).kind(ButtonKind::Danger)).clicked() {
+                    answer = Some(Unsaved::GiveUp);
+                }
+            });
+        });
+    });
+    if modal.should_close() { answer.or(Some(Unsaved::Cancel)) } else { answer }
+}
 
 impl Shell {
     pub(super) fn dialogs(&mut self, ui: &Ui) {
@@ -25,17 +83,40 @@ impl Shell {
         {
             self.workspace.note(NoteKind::Info, format!("“{job}” is not being printed any more"), None);
         }
-        while self.confirming.front().is_some_and(|pending| self.is_moot(pending)) {
-            if let Some(pending) = self.confirming.pop_front() {
+        while let Some(pending) = self.confirming.front().filter(|pending| self.is_moot(pending)).cloned() {
+            let answering = std::mem::take(&mut self.answering);
+            self.confirming.pop_front();
+            // Whoever was asked about a file on its way wants to know what became of it: nothing may have been printed.
+            if pending == Pending::Quit && answering == Answering::Asked {
+                let text = "rslicer stays open, so that you can see how that ended.";
+                self.workspace.note(NoteKind::Info, text, None);
+            } else {
                 self.confirmed(&pending);
             }
         }
         if let Some(pending) = self.confirming.front().cloned() {
+            let is_unsaved = self.is_about_unsaved(&pending);
+            // Saving was the answer to another question.
+            if self.answering != Answering::Saving || !is_unsaved {
+                self.answering = Answering::Asked;
+            }
             let (title, body, action) = self.question(&pending);
             let is_loss = !matches!(pending, Pending::Large { .. });
-            if let Some(yes) = confirm(&ctx, &title, &body, action, is_loss) {
+            let answer = if is_unsaved {
+                save_first(&ctx, &title, &body, action, self.workspace.is_writing())
+            } else {
+                confirm(&ctx, &title, &body, action, is_loss)
+                    .map(|yes| if yes { Unsaved::GiveUp } else { Unsaved::Cancel })
+            };
+            if answer == Some(Unsaved::Save) {
+                // It goes on once the work is saved. If that fails, the question is still there.
+                self.answering = Answering::Saving;
+                self.workspace.save_project();
+                self.drain();
+            } else if let Some(answer) = answer {
                 self.confirming.pop_front();
-                if yes {
+                self.answering = Answering::default();
+                if answer == Unsaved::GiveUp {
                     self.confirmed(&pending);
                 } else {
                     self.workspace.turn_away(&pending);
@@ -85,6 +166,10 @@ impl Shell {
             }
             _ => false,
         }
+    }
+
+    fn is_about_unsaved(&self, pending: &Pending) -> bool {
+        matches!(pending, Pending::New | Pending::Open | Pending::Quit) && self.workspace.has_unsaved_work()
     }
 
     /// Whether a question about a printer came too late.
@@ -174,17 +259,7 @@ impl Shell {
                             are in the settings of the process, under “Post-processing scripts”.";
                 label_color(ui, text, Type::Body, c.danger);
             }
-            let now = ctx.input(|i| i.time);
-            let since = question.since.get_or_insert(now);
-            // Who goes on clicking has not read it.
-            if now - *since < PAUSE && ctx.input(|i| i.pointer.any_down()) {
-                *since = now;
-            }
-            let age = now - *since;
-            let is_ready = age >= PAUSE;
-            if !is_ready {
-                ctx.request_repaint_after_secs((PAUSE - age) as f32);
-            }
+            let is_ready = is_calm(ctx, &mut question.since);
             ui.add_space(12.0);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 let skip = ui.add(Button::primary("Don’t run"));
@@ -217,41 +292,46 @@ impl Shell {
 
     /// Before anything is sliced with settings of a stranger that can damage the printer.
     fn warn_of_risks(&mut self, ctx: &egui::Context) {
-        let Some(question) = &self.workspace.risk_question else { return };
+        let Some(question) = &mut self.workspace.risk_question else { return };
         let mut answer = None;
-        let moment = self.workspace.moment();
         // Nothing but a button answers it: a click beside it is no decision.
-        dialog(ctx, Id::unique(("risks", format!("{moment:?}")))).show(ctx, |ui| {
+        dialog(ctx, Id::unique(("risks", question.number))).show(ctx, |ui| {
             let c = colors(ui);
             ui.set_width(WIDTH);
             label(ui, "This project could damage your printer", Type::Heading);
             ui.add_space(2.0);
-            let text = "It changes settings far from what your presets have. Keep them only if you know why they are there.";
+            let text = "It has settings that your presets do not have. That can be right, such as for another nozzle or with \
+                        presets of an older version. Keep them only if you know why they are there, or trust whoever made it.";
             label_color(ui, text, Type::Body, c.ink_2);
             ui.add_space(8.0);
+            let height = (ctx.content_rect().height() - 300.0).clamp(160.0, 420.0);
             let frame = egui::Frame::new().fill(c.sunken).corner_radius(RADIUS).inner_margin(8);
             frame.show(ui, |ui| {
-                ScrollArea::vertical().max_height(240.0).show(ui, |ui| {
-                    ui.set_width(ui.available_width());
-                    ui.spacing_mut().item_spacing.y = 4.0;
-                    for risk in question.risks.iter().take(MOST_RISKS) {
-                        label(ui, &risk.text, Type::Body);
-                    }
-                    if question.risks.len() > MOST_RISKS {
-                        label(ui, &format!("And {} more", question.risks.len() - MOST_RISKS), Type::Body);
-                    }
+                ScrollArea::vertical().max_height(height).show(ui, |ui| {
+                    ui.set_width(ui.available_width() - 8.0);
+                    risk_list(ui, question);
                 });
             });
+            let is_ready = is_calm(ctx, &mut question.since);
             ui.add_space(12.0);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let usual = ui.add(Button::primary("Use the preset’s values"));
+                let (name, about) = match &question.safe {
+                    Safe::Presets => ("Use the preset’s values".into(), "Everything else stays as it is in the project"),
+                    Safe::Printer(name) => {
+                        let name = rslicer_presets::alias(name);
+                        (format!("Switch to {}", short(name)), "Prints it with your printer and its presets")
+                    }
+                    Safe::Close => ("Close the project".into(), "Choose your printer first, then open it again"),
+                };
+                let safe = ui.add(Button::primary(&name));
                 if ui.memory(|m| m.focused().is_none()) {
-                    usual.request_focus();
+                    safe.request_focus();
                 }
-                if usual.on_hover_text("Everything else stays as it is in the project").clicked() {
+                if safe.on_hover_text(about).clicked() {
                     answer = Some(false);
                 }
-                if ui.add(Button::new("Keep them")).on_hover_text("Does not ask again for these values").clicked() {
+                let keep = ui.add_enabled(is_ready, Button::new("Keep them"));
+                if keep.on_hover_text("Does not ask again for these values").clicked() {
                     answer = Some(true);
                 }
             });
@@ -320,6 +400,65 @@ impl Shell {
             Some(Answer::Later) => self.workspace.session.found.clear(),
             None if modal.should_close() => self.workspace.session.found.clear(),
             None => {}
+        }
+    }
+}
+
+/// Whether a question has been on the screen for long enough without a click.
+fn is_calm(ctx: &egui::Context, since: &mut Option<f64>) -> bool {
+    let now = ctx.input(|i| i.time);
+    let since = since.get_or_insert(now);
+    // Who goes on clicking has not read it.
+    if now - *since < PAUSE && ctx.input(|i| i.pointer.any_down()) {
+        *since = now;
+    }
+    let age = now - *since;
+    if age < PAUSE {
+        ctx.request_repaint_after_secs((PAUSE - age) as f32);
+    }
+    age >= PAUSE
+}
+
+/// What a project does to the printer, by what can come of it. Long lists are cut, but say how much there is.
+fn risk_list(ui: &mut Ui, question: &mut RiskQuestion) {
+    let c = colors(ui);
+    ui.spacing_mut().item_spacing.y = 4.0;
+    for (index, risks) in question.risks.chunk_by(|a, b| a.group == b.group).enumerate() {
+        if index > 0 {
+            ui.add_space(6.0);
+        }
+        let title = match risks[0].group {
+            None => "Where it comes from",
+            Some(Harm::Heat) => "Heat",
+            Some(Harm::Collision) => "Nozzle, bed and size",
+            Some(Harm::Gcode) => "G-code",
+            Some(Harm::Limit) => "Speeds and limits",
+            Some(Harm::Cooling) => "Cooling",
+            Some(Harm::Other) => "Other",
+        };
+        let is_cut = risks.len() > FEW_RISKS + 1 && !question.open.contains(title);
+        let count = if is_cut { format!("{title}: {}", counted(risks.len(), "value")) } else { title.into() };
+        label_color(ui, &count, Type::Strong, c.ink_2);
+        for risk in &risks[..if is_cut { FEW_RISKS } else { risks.len() }] {
+            // As it is, not cut like other labels.
+            let text = egui::RichText::new(&risk.text).font(Type::Body.font()).color(c.ink);
+            ui.add(egui::Label::new(text).wrap());
+            let is_cut = risk.lines.len() > FEW_LINES + 1 && !question.open.contains(&risk.text);
+            for line in &risk.lines[..if is_cut { FEW_LINES } else { risk.lines.len() }] {
+                let text = egui::RichText::new(line).font(Type::Value.font()).color(c.ink);
+                ui.add(egui::Label::new(text).wrap());
+            }
+            if is_cut {
+                let more = format!("Show all {} lines", risk.lines.len());
+                if ui.push_id(&risk.text, |ui| ui.add(Button::new(&more).compact())).inner.clicked() {
+                    question.open.insert(risk.text.clone());
+                }
+            }
+        }
+        if is_cut
+            && ui.add(Button::new(&format!("Show {} more", risks.len() - FEW_RISKS)).compact()).clicked()
+        {
+            question.open.insert(title.into());
         }
     }
 }

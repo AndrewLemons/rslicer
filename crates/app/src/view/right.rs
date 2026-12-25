@@ -4,7 +4,7 @@ use egui::{Id, Popup, Rect, ScrollArea, Ui, pos2, vec2};
 use rslicer_ui::theme::{Type, colors, reduced_motion};
 use rslicer_ui::{
     Button, Icon, Select, SelectItem, chip, empty_state, hairline, icon_button, label, label_color, notice,
-    search_field, swatch, tabs, text_field,
+    search_field, swatch, tabs, text_field, truncated,
 };
 
 use super::setting_row::{ROW, RowAction, SettingRow, TALL_ROW, is_typed_in as types_in};
@@ -230,6 +230,13 @@ impl Shell {
                         self.workspace.remove_filament(slot);
                     }
                 });
+                if let Some(origin) = self.workspace.filament_origin(slot) {
+                    ui.horizontal(|ui| {
+                        ui.add_space(70.0 + 28.0 + 6.0);
+                        let color = colors(ui).ink_3;
+                        truncated(ui, &origin, Type::Small, color).on_hover_text(&origin);
+                    });
+                }
             }
         });
 

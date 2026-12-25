@@ -328,19 +328,37 @@ fn undo_brings_presets_back_and_redo_takes_them_away() {
     assert!(!w.offers().processes.iter().any(|offer| offer.name == "Ours"));
     w.run(Command::Undo);
     assert!(file("Ours").exists());
-    // Back over the choice of another one and the new name, to the first version.
+    // Back over the choice of another one and the new name.
     w.run(Command::Undo);
     w.run(Command::Undo);
     assert!(!file("Ours").exists() && w.preset_name(Scope::Print, 0) == "Mine");
+    // Saving is not rolled back, because other projects use the preset too. This one is as it was.
+    let state = |w: &Workspace| {
+        (
+            w.preset_name(Scope::Print, 0),
+            w.number(Scope::Print, 0, "wall_loops"),
+            w.presets().process.is_modified(),
+        )
+    };
     w.run(Command::Undo);
-    assert_ne!(std::fs::read(file("Mine")).unwrap(), eight);
+    assert_eq!(state(&w), ("Mine".into(), 8.0, false), "that is what the preset has now");
     w.run(Command::Undo);
+    assert_eq!(state(&w), ("Mine".into(), 7.0, true));
     w.run(Command::Undo);
-    assert!(!file("Mine").exists(), "it was not there at first");
+    assert_eq!(state(&w), (quality.clone(), 7.0, true));
+    assert!(w.notes.last().unwrap().text.contains("stays saved"));
+    assert_eq!(std::fs::read(file("Mine")).unwrap(), eight);
     for _ in 0..5 {
         w.run(Command::Redo);
     }
     assert!(file("Ours").exists() && !file("Mine").exists());
+    // A change after undoing ends the way forward, but takes nothing from the user.
+    for _ in 0..6 {
+        w.run(Command::Undo);
+    }
+    w.set_setting(&Target::Print, "wall_loops", Some("3"), None);
+    assert!(!w.can(Command::Redo));
+    assert!(file("Mine").exists() && w.offers().processes.iter().any(|offer| offer.name == "Mine"));
 }
 
 #[test]

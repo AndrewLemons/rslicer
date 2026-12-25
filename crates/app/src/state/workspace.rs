@@ -63,7 +63,7 @@ pub use objects::{Grab, HELPERS, angles, kind_label};
 pub use own_settings::{OwnSetting, OwnSettings, Owner, short};
 pub use painting::{Area, Brush, Easel, Medium, Sight, Tip, Touch, brush_band};
 pub use presets::{Offer, Offers, PresetError, plate_label};
-pub use risks::{RiskQuestion, is_risky};
+pub use risks::{Risk, RiskQuestion, Safe, is_risky};
 pub use scripts::{ScriptAnswer, ScriptQuestion};
 pub use sending::{Finished, Order, Parcel, find_model, is_known, model_name, usual_nozzle};
 pub use session::Found;
@@ -336,6 +336,7 @@ pub struct Workspace {
     questions: u64,
     /// What the project that was just opened does to the printer.
     pub risk_question: Option<RiskQuestion>,
+    caution: risks::Caution,
     /// What plates and objects have set for themselves, of a state of the project.
     own_settings: Option<((u64, u64, PlateId), Arc<OwnSettings>)>,
 }
@@ -398,6 +399,7 @@ impl Workspace {
             script_question: None,
             questions: 0,
             risk_question: None,
+            caution: Default::default(),
             own_settings: None,
         };
         workspace.refresh();
@@ -930,8 +932,13 @@ impl Workspace {
         tag: Option<u64>,
         change: impl FnOnce(&mut Project) -> R,
     ) -> R {
+        // Only files bring presets that nobody here knows.
+        let before = self.caution.is_on().then(|| self.project().clone());
         let result = self.history.edit(label, tag, change);
         self.refresh();
+        if let Some(before) = before {
+            self.look_at_new_presets(&before.presets);
+        }
         result
     }
 
@@ -943,7 +950,8 @@ impl Workspace {
     pub fn undo(&mut self) {
         if let Some(label) = self.undo_label().map(str::to_owned) {
             self.step_back();
-            self.note(NoteKind::Info, format!("Undid “{label}”"), None);
+            let what_stays = if label == presets::SAVE { ". The preset itself stays saved" } else { "" };
+            self.note(NoteKind::Info, format!("Undid “{label}”{what_stays}"), None);
         }
     }
 
@@ -951,7 +959,9 @@ impl Workspace {
         let state = self.history.state();
         if self.history.undo() {
             self.follow_step(state, true);
+            self.meet_presets();
             self.refresh();
+            self.look_again();
         }
     }
 
@@ -959,7 +969,9 @@ impl Workspace {
         if let Some(label) = self.redo_label().map(str::to_owned) {
             self.history.redo();
             self.follow_step(self.history.state(), false);
+            self.meet_presets();
             self.refresh();
+            self.look_again();
             self.note(NoteKind::Info, format!("Redid “{label}”"), None);
         }
     }
@@ -1197,10 +1209,7 @@ impl Workspace {
             C::New => self.start_new(),
             C::Open => self.requests.push(Request::PickOpen),
             C::Import => self.requests.push(Request::PickImport),
-            C::Save => match self.file.clone() {
-                Some(path) => self.save(&path),
-                None => self.requests.push(Request::PickProject),
-            },
+            C::Save => self.save_project(),
             C::SaveAs => self.requests.push(Request::PickProject),
             C::Preferences => self.requests.push(Request::Sheet(Sheet::Preferences)),
             C::Undo => self.undo(),

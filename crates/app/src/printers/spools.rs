@@ -67,14 +67,28 @@ pub fn spool_name(unit: &FilamentUnit, slot: &FilamentSlot) -> String {
     }
 }
 
-/// Every spool of a printer, those of changers first.
+/// The slot that a message of a Bambu Lab printer calls empty or run out: "0700-2100-0002-0001" is about the second one of
+/// the first AMS.
+fn run_out(code: &str) -> Option<SlotId> {
+    let unit = code.strip_prefix("07")?;
+    let (unit, rest) = (unit.get(..2)?, unit.get(2..)?);
+    let slot = rest.strip_prefix("-2")?;
+    let (slot, rest) = (slot.get(..1)?, slot.get(1..)?);
+    let is_empty = ["00-0002-0001", "00-0002-0002"].contains(&rest);
+    let id = SlotId { unit: u8::from_str_radix(unit, 16).ok()?, slot: slot.parse().ok()? };
+    (is_empty && id.slot < 4).then_some(id)
+}
+
+/// Every spool of a printer, those of changers first. A slot whose filament has run out counts as empty, although the
+/// changer still says what was in it.
 pub fn spools(status: &PrinterStatus) -> Vec<Spool> {
+    let empty: Vec<SlotId> = status.faults.iter().filter_map(|fault| run_out(&fault.code)).collect();
     let of = |unit: &FilamentUnit| {
-        let spool = |slot: &FilamentSlot| Spool {
-            id: SlotId { unit: unit.id, slot: slot.index },
-            name: spool_name(unit, slot),
-            extruder: unit.extruder,
-            filament: slot.clone(),
+        let spool = |slot: &FilamentSlot| {
+            let id = SlotId { unit: unit.id, slot: slot.index };
+            let mut filament = slot.clone();
+            filament.loaded &= !empty.contains(&id);
+            Spool { id, name: spool_name(unit, slot), extruder: unit.extruder, filament }
         };
         unit.slots.iter().map(spool).collect::<Vec<_>>()
     };
@@ -172,6 +186,17 @@ mod tests {
 
     fn need(slot: usize, material: &str, color: [u8; 3]) -> Need {
         Need { slot, material: material.into(), color, ..Need::default() }
+    }
+
+    #[test]
+    fn messages_say_which_slot_is_empty() {
+        let id = |unit, slot| Some(SlotId { unit, slot });
+        assert_eq!(run_out("0700-2000-0002-0001"), id(0, 0));
+        assert_eq!(run_out("0702-2300-0002-0002"), id(2, 3));
+        for other in ["0700-2000-0002-0003", "0700-2900-0002-0001", "0300-0100-0001-0007", "07", "07é0-2", ""]
+        {
+            assert_eq!(run_out(other), None, "{other}");
+        }
     }
 
     #[test]

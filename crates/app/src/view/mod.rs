@@ -77,6 +77,8 @@ pub struct Shell {
     sheet: Option<Sheet>,
     /// Questions, the first of which is on show.
     confirming: VecDeque<Pending>,
+    /// What the user has said about the first question, which stays until it is done.
+    answering: dialogs::Answering,
     /// When the panels were last made for another project.
     project: Moment,
     explaining: Option<Details>,
@@ -108,6 +110,7 @@ impl Shell {
             commands: Vec::new(),
             sheet: None,
             confirming: VecDeque::new(),
+            answering: Default::default(),
             project: Moment::default(),
             explaining: None,
             toasts: Toasts::default(),

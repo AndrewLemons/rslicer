@@ -207,12 +207,23 @@ const SCREENS: &[Screen] = &[
         model(app);
         let w = &mut app.shell.workspace;
         w.set_setting(&Target::Filament(0), "nozzle_temperature", Some("320"), None);
-        w.set_setting(&Target::Filament(1), "filament_start_gcode", Some("M104 S400"), None);
+        w.set_setting(
+            &Target::Filament(1),
+            "filament_start_gcode",
+            Some("M117 Thank you\nM104 S400\nG1 Z-5"),
+            None,
+        );
         w.set_setting(&Target::Printer, "z_offset", Some("-2"), None);
         w.set_setting(&Target::Printer, "machine_max_acceleration_x", Some("90000"), None);
+        for axis in ["y", "z", "e"] {
+            w.set_setting(&Target::Printer, &format!("machine_max_acceleration_{axis}"), Some("90000"), None);
+            w.set_setting(&Target::Printer, &format!("machine_max_speed_{axis}"), Some("9000"), None);
+        }
         let path = std::env::temp_dir().join(format!("rslicer-shot-{}.3mf", std::process::id()));
         w.save(&path);
         settle_work(app);
+        // Somebody else opens it.
+        app.shell.workspace.proceed(&Pending::New);
         app.shell.workspace.prefs.known_risks.clear();
         app.shell.workspace.open(&path, None);
         settle_work(app);
@@ -283,6 +294,10 @@ const SCREENS: &[Screen] = &[
     ("large", NORMAL, false, |app| {
         let size = Size { copies: 4200, triangles: 118_000_000 };
         app.shell.workspace.requests.push(Request::Ask(Pending::Large { name: "City.3mf".into(), size }));
+    }),
+    ("unsaved-dark", NORMAL, true, |app| {
+        model(app);
+        app.shell.wants_quit = true;
     }),
     ("stale", NORMAL, false, |app| {
         toolpaths(app);

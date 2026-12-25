@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use rslicer_app::state::catalogue::Scope;
 use rslicer_app::state::settings_list::Target;
 use rslicer_config::{Lookup, keys};
 
@@ -102,13 +103,19 @@ fn haste_runs_no_commands() {
     assert!(!has(&harness, RUN) && !proof.exists());
 }
 
-/// Saves a cube with these settings, as somebody else.
+/// Saves a cube with these settings, as somebody else with presets of their own.
 fn project(path: &Path, change: impl Fn(&mut Workspace)) {
-    let mut harness = window(900.0, 700.0);
-    workspace(&mut harness).run(Command::AddCube);
-    change(workspace(&mut harness));
-    workspace(&mut harness).save(path);
-    settle(&mut harness);
+    let presets = tempfile::tempdir().unwrap();
+    let prefs = Prefs { printer: "Bambu Lab X1 Carbon 0.4 nozzle".into(), ..Prefs::default() };
+    let catalog = Catalog::open(Library::embedded(), presets.path()).0;
+    let mut w = Workspace::new(catalog, prefs, || {}).unwrap();
+    w.run(Command::AddCube);
+    change(&mut w);
+    w.save(path);
+    while !w.is_idle() {
+        w.tick();
+        std::thread::sleep(Duration::from_millis(2));
+    }
     assert!(path.exists());
 }
 
@@ -156,6 +163,65 @@ fn a_project_that_could_damage_the_printer_says_so_once() {
             assert_eq!(values(workspace(&mut harness)), (320, -2.0, 5));
         }
     }
+}
+
+#[test]
+fn long_lists_say_what_they_leave_out() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("lamp.3mf");
+    project(&path, |w| {
+        let gcode: String = (0..12).map(|i| format!("G1 X{i}\n")).collect();
+        w.set_setting(
+            &Target::Filament(0),
+            "filament_end_gcode",
+            Some(&format!("M117 Thank you\n{gcode}")),
+            None,
+        );
+        for axis in ["x", "y", "z", "e"] {
+            w.set_setting(&Target::Printer, &format!("machine_max_acceleration_{axis}"), Some("90000"), None);
+            w.set_setting(&Target::Printer, &format!("machine_max_speed_{axis}"), Some("9000"), None);
+        }
+    });
+    let mut harness = window(1200.0, 1100.0);
+    workspace(&mut harness).open(&path, None);
+    settle(&mut harness);
+    assert!(says(&harness, "+ G1 X0") && !says(&harness, "+ M117 Thank you"), "what moves comes first");
+    assert!(says(&harness, "Speeds and limits: 8 values"));
+    let more = harness.query_all_by(|node| node.label().is_some_and(|label| label.starts_with("Show all ")));
+    let label = more.last().unwrap().accesskit_node().label().unwrap();
+    click(&mut harness, &label);
+    harness.run_steps(4);
+    assert!(says(&harness, "+ M117 Thank you") && says(&harness, "+ G1 X11"));
+    // It scrolls there, as the user would.
+    harness.get_by_label("Show 4 more").scroll_to_me();
+    harness.run_steps(4);
+    click(&mut harness, "Show 4 more");
+    harness.run_steps(4);
+    let speeds = harness.query_all_by(|node| node.value().is_some_and(|text| text.contains(": 9000 mm/s")));
+    assert_eq!(speeds.count(), 4);
+}
+
+#[test]
+fn a_strange_printer_is_swapped_for_that_of_the_user() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("lamp.3mf");
+    project(&path, |w| {
+        w.set_setting(&Target::Printer, "z_offset", Some("-2"), None);
+        w.save_preset(Scope::Printer, 0, Some("Mine"));
+        w.detach_preset(Scope::Printer, "Mine");
+        assert_eq!(&*w.presets().printer.preset.name, "Mine");
+    });
+    let mut harness = window(1200.0, 780.0);
+    workspace(&mut harness).open(&path, None);
+    settle(&mut harness);
+    assert!(says(&harness, "is not known here") && !has(&harness, USUAL));
+    // Enter is safe.
+    press(&mut harness, Modifiers::NONE, Key::Enter);
+    settle(&mut harness);
+    let w = workspace(&mut harness);
+    assert_eq!(&*w.presets().printer.preset.name, "Bambu Lab X1 Carbon 0.4 nozzle");
+    assert_eq!(w.config().get_or_default(keys::Z_OFFSET), 0.0);
+    assert!(!harness.state().shell.is_asking());
 }
 
 #[test]

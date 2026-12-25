@@ -14,7 +14,11 @@ use super::carrying::carry_over;
 use super::*;
 use crate::state::prefs::{Damage, LastUsed};
 
-/// What a step of the project's history did to the user's presets, which are not part of the project.
+/// The name of that step.
+pub(super) const SAVE: &str = "Save preset";
+
+/// What a step of the project's history did to the user's presets, which are not part of the project. Saving one is not
+/// among them: other projects use it too, so undoing that only takes this project off it.
 pub(super) enum LibraryStep {
     Changed { before: Version, after: Version },
     Renamed { kind: Kind, old: String, new: String },
@@ -588,11 +592,6 @@ impl Workspace {
     /// Stores the changes in the preset, or with a name in a new one.
     pub fn save_preset(&mut self, scope: Scope, slot: usize, name: Option<&str>) {
         let Some(choice) = self.choice(scope, slot).cloned() else { return };
-        let stored_as = name.map_or(&*choice.preset.name, str::trim).to_owned();
-        let before = match self.catalog.version(scope.kind(), &stored_as) {
-            Ok(before) => before,
-            Err(error) => return self.fail(error.to_string()),
-        };
         let result = match name.map(str::trim) {
             Some(name) => {
                 let replace = self.has_own_preset(scope, name);
@@ -612,8 +611,7 @@ impl Workspace {
             Scope::Filament => presets.filaments[slot] = saved,
         }
         self.catalog_changed(&mut presets);
-        self.set_presets("Save preset", presets);
-        self.note_versions(scope.kind(), &name, before);
+        self.set_presets(SAVE, presets);
         self.note(NoteKind::Success, format!("Saved preset “{name}”"), None);
     }
 
@@ -639,6 +637,34 @@ impl Workspace {
         self.report_backups();
         if let Err(error) = result {
             self.fail(format!("The stored preset stays as it is: {error}"));
+        }
+    }
+
+    /// Presets can have been saved since the project was as it is now after a step back or forth. All settings stay as they
+    /// were at that time, as changes to the presets of today.
+    pub(super) fn meet_presets(&mut self) {
+        let mut presets = self.presets().clone();
+        let mut is_outdated = false;
+        let choices = [&mut presets.printer, &mut presets.process].into_iter().chain(&mut presets.filaments);
+        for choice in choices.filter(|choice| choice.preset.origin == Origin::User) {
+            let own = self.catalog.own(choice.preset.kind).find(|own| own.preset.name == choice.preset.name);
+            let Some(now) = own.map(|own| &own.preset).filter(|now| !Arc::ptr_eq(now, &choice.preset)) else {
+                continue;
+            };
+            is_outdated = true;
+            let then = std::mem::replace(choice, Choice::from(now.clone()));
+            let all = Choice { edits: then.config(), ..Choice::from(now.clone()) };
+            for change in all.unsaved_changes() {
+                // Both are versions of the same preset, so they have the same options.
+                _ = choice.set(change.id, change.value);
+            }
+        }
+        if is_outdated {
+            self.history.amend(|project| {
+                project.presets = presets;
+                project.sync();
+            });
+            self.offers = Cached::default();
         }
     }
 
@@ -781,8 +807,24 @@ impl Workspace {
     /// Reads a preset file or a bundle. Presets the user has under the same name stay.
     pub fn import_presets(&mut self, path: &Path) {
         match self.catalog.import(path, |_, _| false) {
-            Ok(imported) => self.imported(&imported, &file_name(path)),
+            Ok(imported) => {
+                let from = file_name(path);
+                self.imported(&imported, &from);
+                self.warn_of_imported(&imported, &from);
+            }
             Err(error) => self.fail(error.to_string()),
+        }
+    }
+
+    /// Files of others can bring presets that harm the printer. An installation is the user's own.
+    fn warn_of_imported(&mut self, imported: &rslicer_presets::Imported, from: &str) {
+        let unusual = super::risks::of_import(imported);
+        if !unusual.is_empty() {
+            let text =
+                format!("Check {} from {from} before you print with it", counted(unusual.len(), "preset"));
+            let details =
+                Details { title: "Heat, limits and G-code that are not usual".into(), sections: unusual };
+            self.note(NoteKind::Error, text, Some(NoteAction::Explain(details)));
         }
     }
 

@@ -26,7 +26,7 @@ use rslicer_model::{BuildVolume, Object, ObjectId, PlateId};
 pub use rslicer_model::{Calibration, Trial};
 use rslicer_render::{Feature, Kind, Toolpath};
 
-pub use self::calibration::{Calibrated, Wish, about, is_bowden, value_text};
+pub use self::calibration::{Calibrated, Wish, about, is_bowden, step_of, value_text};
 pub use self::gcode::{Gcode, LayerText, Scripting};
 pub use self::layering::layering;
 pub use self::open::{Coloring, Models, Opened, Tint, View};

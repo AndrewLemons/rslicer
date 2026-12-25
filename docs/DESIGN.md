@@ -69,12 +69,12 @@ Everything on that path is always on screen. Everything else is one search away.
 ## Interaction model
 
 - **Undo covers everything** in the project: transforms, settings, presets, plates, names. A drag is one step. Toasts for
-  destructive actions carry *Undo*. Saving, renaming and deleting the user's own presets are steps too, and undo restores
-  their files, unless something else changed them since.
+  destructive actions carry *Undo*. Undo also brings back a preset that was deleted or renamed. A saved preset belongs to all
+  projects, so undo only takes this project off it: the file stays, and the project keeps its values of that time.
 - **Messages about errors stay** until they are dismissed. At most three are shown, with a count of the rest and
   *Dismiss all*, so a run of notices cannot push an error out.
-- **Changes come along to another preset**: one value for all nozzles stays that, others go to the same nozzle. What has no
-  place there is named, with *Undo*.
+- **Changes come along to another preset**: one value for all nozzles stays that, others go to the same nozzle. A change also
+  survives a preset that happens to have the same value. What has no place there is named, with *Undo*.
 - **Objects with many rows start closed** in the list, so that a calibration tower does not hide the rest.
 - **Questions wait their turn.** One is shown at a time, and each belongs to what it was asked about: a plate, a print, a
   project. When that is gone, so is the question.
@@ -114,7 +114,8 @@ is drawn in the colour of the grid. A person can see which plate the settings ar
 - 3MF files without settings count as models: they are printed with the printer and filaments in use.
 - What a file lost, or what was replaced, is said once with the list behind *Details*. The first save over a file that was read
   only in part keeps a copy of it.
-- Quitting asks when work would be lost, whichever way it comes: the menu, the window, the Dock or logging out. A result that
+- Quitting asks when work would be lost, whichever way it comes: the menu, the window, the Dock or logging out. *Save* is one of
+  the answers. The question never answers itself: when a file on its way arrives or fails, the window stays to say so. A result that
   arrives late (a save, an arrangement, sliced G-code) is applied only to the project and state it was made from.
 - Unsaved work is copied to the data folder five seconds after the last change, at most every thirty, and offered again after a
   crash. The copy is removed only when the work was saved or the user chose to lose it. Those copies are readable only by their owner.
@@ -143,8 +144,18 @@ is drawn in the colour of the grid. A person can see which plate the settings ar
   "Run" waits for a second without clicks, never has the focus, and nothing else ever takes its place.
 - What a plate, object, part or height range has for itself is listed above the settings and before sending. Values that can
   damage a printer come first.
-- A project from a file that goes far beyond its presets where that can damage a printer (heat, Z offset, limits, bed shape,
-  G-code) says so once, before anything else can be done. Usual changes do not count, nor does what the user kept or saved.
+- A project from a file or a crash that goes far beyond its presets where that can damage a printer says so, before anything else
+  can be done. Which options can do harm, and how far people usually go, is in the crates `config` and `presets`: everything
+  that is not known to be harmless counts. G-code is never judged, any difference is shown: first the lines that do something,
+  and templates in comments are no comments. Entries are grouped, and long lists say how much they leave out.
+- The button for the safe way has the focus: the values of the presets, one of the user's printers for one that only the file
+  knows, or closing the project. "Keep them" waits a second. What was kept or saved is not asked about again, and undo asks
+  again about what was turned down.
+- A file chooses the names of its filaments, so what they are based on and their material stand below them, and those that go
+  beyond 260 °C are always asked about.
+- Vendors change G-code and limits all the time. Where a file does not say that somebody changed a preset, the one here is used
+  for everything that matters for safety, with a message that lists what the file had. So ordinary projects stay quiet.
+- Steps of our own calibrations are recognised and need no question.
 - Presets of an existing OrcaSlicer are imported only when asked, and its files are not changed.
 - Development builds refuse the user's own data folder. Start them with `--datadir DIR`.
 

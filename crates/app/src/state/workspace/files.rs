@@ -18,7 +18,7 @@ pub(super) struct Origin {
 }
 
 impl Origin {
-    fn of(path: &Path) -> Self {
+    pub(super) fn of(path: &Path) -> Self {
         Self { path: path.into(), recovered: None }
     }
 
@@ -222,7 +222,9 @@ impl Workspace {
                 let objects = matching.as_ref().map_or(objects, Matching::objects);
                 let units: Vec<_> = objects.iter().map(edit::guess_unit).collect();
                 let turn = self.config().get_or_default(keys::PREFERRED_ORIENTATION).to_radians();
+                let known = self.risks_of_objects();
                 let ids = self.place(turned(objects, turn), at);
+                self.look_at_models(&known);
                 self.matching = matching.map(|matching| matching.of(ids.clone()));
                 if self.matching.is_some() {
                     self.requests.push(Request::Frame(self.selection_bounds()));
@@ -321,6 +323,14 @@ impl Workspace {
         self.requests.push(Request::Frame(self.filled_bounds(self.plate)));
     }
 
+    /// Saves the project, also while G-code is on show.
+    pub fn save_project(&mut self) {
+        match self.file.clone() {
+            Some(path) => self.save(&path),
+            None => self.requests.push(Request::PickProject),
+        }
+    }
+
     /// Saves under a name that the user typed. `moment` is when they were asked for it.
     pub fn save_as(&mut self, path: &Path, moment: Moment) {
         let full = with_ending(path, engine::PROJECT);
@@ -410,7 +420,7 @@ impl Workspace {
     }
 
     /// Replaces the open project with one from a file.
-    fn begin_file(&mut self, origin: Origin, file: threemf::Project) {
+    pub(super) fn begin_file(&mut self, origin: Origin, file: threemf::Project) {
         let Origin { path, recovered } = origin;
         let threemf::Project { document, report, problems, .. } = file;
         let mut damaged = 0;
@@ -434,17 +444,23 @@ impl Workspace {
             tracing::warn!(issue = %warning.issue, "left out a preset of the project");
             damaged += 1;
         }
+        // Projects without all presets go on with those of the user.
+        self.know_risks();
         let mine = self.presets_for_next();
         let settings = document.setup.project.clone();
+        let mut replaced = Vec::new();
         let presets = if settings.is_empty() {
-            mine
+            mine.clone()
         } else {
-            match self.catalog.complete_project(settings, &file_name(&path), &mine) {
-                Ok(presets) => presets,
+            match self.catalog.complete_project(settings.clone(), &file_name(&path), &mine) {
+                Ok(mut presets) => {
+                    replaced = risks::follow_presets(&mut presets, &settings);
+                    presets
+                }
                 Err(error) => {
                     damaged += 1;
                     self.fail(format!("The settings of this project cannot be used, so yours stay: {error}"));
-                    mine
+                    mine.clone()
                 }
             }
         };
@@ -457,6 +473,7 @@ impl Workspace {
             self.history.mark_saved(u64::MAX);
             self.partly_read = file.filter(|_| partly_read);
             self.session.adopt(slot, self.history.state());
+            self.be_careful(mine);
             return;
         }
         self.prefs.add_recent(&path);
@@ -468,7 +485,13 @@ impl Workspace {
         if let Some((text, details)) = in_plain_words(&report) {
             self.note(NoteKind::Info, text, Some(NoteAction::Explain(details)));
         }
-        self.look_for_risks();
+        if !replaced.is_empty() {
+            let text = "This project was made with another version of its presets. G-code and limits follow the ones here.";
+            let title = "Follows the presets on this computer".into();
+            let details = Details { title, sections: vec![("What the file has".into(), replaced)] };
+            self.note(NoteKind::Info, text, Some(NoteAction::Explain(details)));
+        }
+        self.be_careful(mine);
     }
 
     /// Presets that exist only in this project, to be stored with it.
@@ -514,6 +537,7 @@ impl Workspace {
         self.jobs.stop(|job| !matches!(job.key, JobKey::Independent | JobKey::Write));
         self.number += 1;
         (self.script_question, self.risk_question) = (None, None);
+        self.caution = Default::default();
         self.tool = Tool::default();
         (self.ladder, self.ears, self.lettering, self.knife, self.draft) = (None, None, None, None, None);
         self.auto_sliced = None;

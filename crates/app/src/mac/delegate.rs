@@ -95,15 +95,19 @@ unsafe extern "C-unwind" fn should_terminate(_: &AnyObject, _: Sel, _app: &AnyOb
         ctx.request_repaint();
     }
     drop(asked);
-    // The question must be seen, and nothing is drawn in a window in the Dock.
-    if let Some(main) = MainThreadMarker::new() {
-        let app = NSApplication::sharedApplication(main);
-        for window in app.windows().iter().filter(|window| window.isMiniaturized()) {
-            window.deminiaturize(None);
-        }
-        app.activate();
-    }
+    // The question must be seen.
+    show_window();
     NSApplicationTerminateReply::TerminateCancel.0
+}
+
+/// Brings the window back from the Dock, where nothing is drawn and so nothing would happen.
+pub fn show_window() {
+    let Some(main) = MainThreadMarker::new() else { return };
+    let app = NSApplication::sharedApplication(main);
+    for window in app.windows().iter().filter(|window| window.isMiniaturized()) {
+        window.deminiaturize(None);
+    }
+    app.activate();
 }
 
 /// Whether the system wants the application to quit, since the last call. `must_ask` says whether anything would be lost.

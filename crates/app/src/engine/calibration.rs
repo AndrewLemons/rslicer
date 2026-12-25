@@ -598,6 +598,16 @@ impl Draft<'_> {
     }
 }
 
+/// The value that a command between the layers of a test sets, if it is one of ours. Files can bring others.
+pub fn step_of(trial: &Trial, config: &DynamicConfig, command: &str) -> Option<f64> {
+    let slot = trial.filament;
+    trial.values.iter().copied().find(|&value| match trial.kind {
+        Calibration::Temperature => temperature(config, value as i32) == command,
+        Calibration::PressureAdvance => pressure_advance(config, extruder(config, slot), value) == command,
+        _ => false,
+    })
+}
+
 /// To the four digits that files keep.
 fn rounded(value: f64) -> f64 {
     (value * 1e4).round() / 1e4

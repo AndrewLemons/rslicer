@@ -6,7 +6,6 @@ use rslicer_app::printers::Chosen;
 use rslicer_app::printers::spools::spools;
 use rslicer_app::state::settings_list::Target;
 use rslicer_app::state::workspace::{Parcel, Pending, Sent, SentObject};
-use rslicer_app::view::SystemRequest;
 use rslicer_config::{Lookup, keys};
 use rslicer_device::{Activity, AfterUpload, Command as Order, JobState, PrinterStatus, UploadJob};
 
@@ -189,7 +188,7 @@ fn questions_wait_for_each_other_and_hold_back_the_menu() {
     click(&mut harness, "Cancel");
     harness.run_steps(4);
     assert!(has(&harness, "Quit"), "the second question was not lost");
-    assert_eq!(harness.state_mut().shell.system, Vec::new());
+    assert!(!harness.state().is_quitting());
     click(&mut harness, "Cancel");
     harness.run_steps(6);
     assert!(!harness.state_mut().shell.is_asking());
@@ -236,10 +235,27 @@ fn quitting_while_a_file_is_on_its_way_asks_first() {
     harness.state_mut().shell.wants_quit = true;
     harness.run_steps(4);
     assert!(says(&harness, "A file is on its way to a printer."));
-    assert!(!harness.state().shell.system.contains(&SystemRequest::Quit));
+    assert!(!harness.state().is_quitting());
 }
 
 // ---- Printers ----
+
+#[test]
+fn a_print_is_not_sent_to_a_slot_that_ran_out() {
+    let mut harness = with_printer("fault");
+    until(&mut harness, "a connection", |app| is_online(app, "fault"));
+    workspace(&mut harness).run(Command::AddCube);
+    workspace(&mut harness).run(Command::Slice);
+    settle(&mut harness);
+    harness.state_mut().shell.open_sheet(Some(Sheet::Print));
+    harness.run_steps(6);
+    assert!(says(&harness, "The filament in slot 1 has run out."));
+    let offered = |harness: &Harness<'static, App>, name: &str| {
+        let has = |text: Option<String>| text.is_some_and(|text| text.contains(name));
+        harness.query_all_by(|node| has(node.value()) || has(node.label())).next().is_some()
+    };
+    assert!(offered(&harness, "A2  PLA") && !offered(&harness, "A1  PLA"), "the other PLA takes its place");
+}
 
 #[test]
 fn only_what_is_being_printed_can_be_skipped() {
@@ -544,4 +560,77 @@ fn layers_of_objects_printed_in_turn_can_all_be_reached() {
     }
     assert!(reached[0] + 5 < second && reached[1] > second + 5, "{reached:?} of {}, {second}", tops.len());
     assert!(!has(&harness, "Pause"), "there is no mark where nothing happens");
+}
+
+#[test]
+fn quitting_waits_for_the_user_even_if_the_file_never_arrived() {
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("part.gcode.3mf");
+    std::fs::write(&file, vec![b'x'; 4000]).unwrap();
+    // It is printing already, so it refuses.
+    let mut harness = with_printer("busy");
+    until(&mut harness, "a connection", |app| is_online(app, "busy"));
+    assert!(harness.state_mut().shell.printers.send(parcel("busy", &file, None)));
+    harness.state_mut().shell.wants_quit = true;
+    until(&mut harness, "the end of the job", |app| app.shell.is_safe_to_quit());
+    harness.run_steps(6);
+    assert!(!harness.state().is_quitting(), "nobody said yes");
+    assert!(!harness.state().shell.is_asking());
+    let notes: Vec<_> = harness.state().shell.workspace.notes.iter().map(|note| note.text.clone()).collect();
+    println!("{notes:?}");
+    assert!(says(&harness, "part.gcode.3mf") && says(&harness, "stays open"));
+    // Now there is nothing to lose, so it goes.
+    harness.state_mut().shell.wants_quit = true;
+    harness.run_steps(3);
+    assert!(harness.state().is_quitting());
+}
+
+#[test]
+fn work_can_be_saved_when_leaving() {
+    let folder = tempfile::tempdir().unwrap();
+    let path = folder.path().join("lamp.3mf");
+    let mut harness = window(1200.0, 780.0);
+    workspace(&mut harness).run(Command::AddCube);
+    workspace(&mut harness).save(&path);
+    settle(&mut harness);
+    let written = || std::fs::metadata(&path).unwrap().modified().unwrap();
+    // Into the file that it is from.
+    for question in ["Start a new project?", "Quit without saving?"] {
+        let before = written();
+        workspace(&mut harness).run(Command::AddCube);
+        std::thread::sleep(Duration::from_millis(20));
+        if question.starts_with("Start") {
+            workspace(&mut harness).run(Command::New);
+        } else {
+            harness.state_mut().shell.wants_quit = true;
+        }
+        harness.run_steps(4);
+        assert!(says(&harness, question));
+        click(&mut harness, "Save");
+        settle(&mut harness);
+        assert!(written() > before && !harness.state().shell.is_asking(), "{question}");
+        if question.starts_with("Start") {
+            assert!(workspace(&mut harness).document().objects.is_empty());
+            workspace(&mut harness).open(&path, None);
+            settle(&mut harness);
+            assert_eq!(workspace(&mut harness).document().objects.len(), 2);
+        }
+    }
+    assert!(harness.state().is_quitting());
+}
+
+#[test]
+fn a_question_outlives_a_save_that_failed() {
+    let folder = tempfile::tempdir().unwrap();
+    let mut harness = window(1200.0, 780.0);
+    let w = workspace(&mut harness);
+    w.run(Command::AddCube);
+    w.file = Some(folder.path().join("no/such/folder.3mf"));
+    harness.state_mut().shell.wants_quit = true;
+    harness.run_steps(4);
+    click(&mut harness, "Save");
+    settle(&mut harness);
+    assert!(says(&harness, "Quit without saving?") && !harness.state().is_quitting());
+    click(&mut harness, "Cancel");
+    assert!(says(&harness, "folder.3mf") && !harness.state().shell.is_asking());
 }
