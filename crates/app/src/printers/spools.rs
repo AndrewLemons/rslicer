@@ -1,7 +1,7 @@
 //! Which spool of a printer prints which filament of a plate.
 
 use rslicer_config::color::Lab;
-use rslicer_device::{FilamentSlot, FilamentUnit, PrinterStatus, SlotId, SpoolChoice, UnitKind};
+use rslicer_device::{Activity, FilamentSlot, FilamentUnit, PrinterStatus, SlotId, SpoolChoice, UnitKind};
 
 /// A filament that a print needs.
 #[derive(Clone, PartialEq, Debug, Default)]
@@ -82,7 +82,9 @@ fn run_out(code: &str) -> Option<SlotId> {
 /// Every spool of a printer, those of changers first. A slot whose filament has run out counts as empty, although the
 /// changer still says what was in it.
 pub fn spools(status: &PrinterStatus) -> Vec<Spool> {
-    let empty: Vec<SlotId> = status.faults.iter().filter_map(|fault| run_out(&fault.code)).collect();
+    // Printers go on reporting a fault for a while after it was dealt with.
+    let faults = status.faults.iter().filter(|_| status.activity != Activity::Printing);
+    let empty: Vec<SlotId> = faults.filter_map(|fault| run_out(&fault.code)).collect();
     let of = |unit: &FilamentUnit| {
         let spool = |slot: &FilamentSlot| {
             let id = SlotId { unit: unit.id, slot: slot.index };
@@ -95,6 +97,17 @@ pub fn spools(status: &PrinterStatus) -> Vec<Spool> {
     let mut spools: Vec<Spool> = status.filaments.iter().flat_map(of).collect();
     spools.sort_by_key(|spool| spool.id.is_external());
     spools
+}
+
+/// The slot whose filament is in the extruder, unless the printer is just changing it: then it can name any other one.
+pub fn slot_in_use(status: &PrinterStatus) -> Option<SlotId> {
+    let is_stuck = status.activity == Activity::Paused && !status.faults.is_empty();
+    status.active_slot.filter(|_| !status.is_changing_filament && !is_stuck)
+}
+
+/// Whether filament from the spool holder is still in the extruder, which a print with these spools cannot begin with.
+pub fn is_blocked_by_holder(status: &PrinterStatus, chosen: impl IntoIterator<Item = SlotId>) -> bool {
+    slot_in_use(status).is_some_and(SlotId::is_external) && chosen.into_iter().any(|slot| !slot.is_external())
 }
 
 pub fn fit(need: &Need, spool: &Spool, extruders: usize) -> Fit {
@@ -197,6 +210,46 @@ mod tests {
         {
             assert_eq!(run_out(other), None, "{other}");
         }
+    }
+
+    #[test]
+    fn what_is_left_of_a_solved_fault_changes_nothing() {
+        let fault = rslicer_device::Fault {
+            code: "0700-2000-0002-0001".into(),
+            message: None,
+            severity: rslicer_device::Severity::Serious,
+        };
+        let slot = FilamentSlot { loaded: true, ..FilamentSlot::default() };
+        let unit = FilamentUnit {
+            id: 0,
+            kind: UnitKind::Ams,
+            extruder: None,
+            humidity_percent: None,
+            celsius: None,
+            drying_left: None,
+            slots: vec![slot],
+        };
+        let mut status = PrinterStatus {
+            faults: vec![fault],
+            filaments: vec![unit],
+            active_slot: Some(SlotId::EXTERNAL),
+            ..PrinterStatus::default()
+        };
+        let ams = SlotId { unit: 0, slot: 0 };
+        for (activity, is_loaded, is_certain) in [
+            (Activity::Idle, false, true),
+            (Activity::Paused, false, false),
+            (Activity::Printing, true, true),
+        ] {
+            status.activity = activity;
+            assert_eq!(spools(&status)[0].filament.loaded, is_loaded, "{activity:?}");
+            assert_eq!(slot_in_use(&status).is_some(), is_certain, "{activity:?}");
+            assert_eq!(is_blocked_by_holder(&status, [ams]), is_certain, "{activity:?}");
+        }
+        assert!(!is_blocked_by_holder(&status, [SlotId::EXTERNAL]));
+        status.is_changing_filament = true;
+        assert_eq!(slot_in_use(&status), None);
+        assert!(!is_blocked_by_holder(&status, [ams]));
     }
 
     #[test]

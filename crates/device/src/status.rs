@@ -29,6 +29,8 @@ pub struct PrinterStatus {
     pub position: Option<[f32; 3]>,
     pub filaments: Vec<FilamentUnit>,
     pub active_slot: Option<SlotId>,
+    /// Filament is on its way in or out. Until that is over, [`Self::active_slot`] can name any slot.
+    pub is_changing_filament: bool,
     pub faults: Vec<Fault>,
     /// Whether there is room to receive a print. `None` when unknown.
     pub storage_ready: Option<bool>,

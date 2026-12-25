@@ -868,6 +868,9 @@ impl Shell {
                 }
             });
         });
+        if status.is_changing_filament {
+            label_color(ui, "The printer is changing the filament.", Type::Small, c.ink_2);
+        }
         for unit in units {
             let mut facts = vec![spools::unit_name(unit)];
             // Printers that do not measure it say nothing, which is not the same as 0%.
@@ -882,7 +885,7 @@ impl Shell {
                 ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
                 for slot in &unit.slots {
                     let at = SlotId { unit: unit.id, slot: slot.index };
-                    let is_active = status.active_slot == Some(at);
+                    let is_active = spools::slot_in_use(status) == Some(at);
                     let name = spools::spool_name(unit, slot);
                     let response = spool(ui, slot, &name, is_active, at.is_external(), unit.slots.len());
                     Popup::menu(&response).show(|ui| {
@@ -894,10 +897,12 @@ impl Shell {
                         let is_loaded = slot.loaded || at.is_external();
                         let celsius = slot.nozzle_range.map_or(220, |(low, high)| (low + high) / 2);
                         let load = can && is_loaded && !is_active;
+                        // After a failed change nobody knows for sure what has to come out.
+                        let may_be_in = is_active || status.active_slot == Some(at);
                         if menu_row(ui, Some(Icon::ArrowDownToLine), "Load into the nozzle", "", load) {
                             self.printers.command(id, Order::LoadFilament { slot: at, celsius });
                         }
-                        if menu_row(ui, Some(Icon::ArrowUp), "Unload", "", can && is_active) {
+                        if menu_row(ui, Some(Icon::ArrowUp), "Unload", "", can && may_be_in) {
                             self.printers.command(id, Order::UnloadFilament);
                         }
                         if controls.edit_slots {
@@ -1494,13 +1499,19 @@ pub(super) fn error_text(error: &Arc<Error>) -> String {
 /// What the printer complains about.
 pub(super) fn faults(ui: &mut Ui, status: &PrinterStatus) {
     let c = colors(ui);
+    // Whatever stops a print pauses it. After "Retry" at the printer the old report stays for a while.
+    let goes_on = status.activity == Activity::Printing;
     for fault in status.faults.iter().filter(|fault| fault.severity != Severity::Info) {
         let (icon, ink, fill) = match fault.severity {
+            _ if goes_on => (Icon::Info, c.ink_2, c.sunken),
             Severity::Info | Severity::Warning => (Icon::TriangleAlert, c.changed, c.changed_soft),
             Severity::Serious | Severity::Fatal => (Icon::OctagonX, c.danger, c.danger_soft),
         };
         let text = fault.message.as_deref().unwrap_or("The printer reports a problem.");
         notice(ui, icon, ink, fill, text, |ui| {
+            if goes_on {
+                label_color(ui, "The print goes on, so this may be settled already.", Type::Small, c.ink_2);
+            }
             label_color(ui, &format!("Code {}", fault.code), Type::Small, c.ink_2);
         });
     }

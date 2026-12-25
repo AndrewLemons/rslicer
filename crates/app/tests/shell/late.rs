@@ -258,6 +258,26 @@ fn a_print_is_not_sent_to_a_slot_that_ran_out() {
 }
 
 #[test]
+fn filament_from_the_holder_has_to_come_out_first() {
+    let mut harness = with_printer("holder");
+    until(&mut harness, "a connection", |app| is_online(app, "holder"));
+    workspace(&mut harness).run(Command::AddCube);
+    workspace(&mut harness).run(Command::Slice);
+    settle(&mut harness);
+    harness.state_mut().shell.open_sheet(Some(Sheet::Print));
+    harness.run_steps(6);
+    let text = "The printer says that filament from the spool holder is still in the extruder.";
+    assert!(says(&harness, text));
+    assert!(!harness.get_by_label("Start print").accesskit_node().is_disabled(), "the user may know better");
+    harness.get_by_label("Unload").click();
+    until(&mut harness, "an empty extruder", |app| {
+        app.shell.printers.status("holder").is_some_and(|status| status.active_slot.is_none())
+    });
+    harness.run_steps(6);
+    assert!(!says(&harness, text));
+}
+
+#[test]
 fn only_what_is_being_printed_can_be_skipped() {
     let folder = tempfile::tempdir().unwrap();
     let file = |name: &str| {

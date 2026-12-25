@@ -683,7 +683,7 @@ fn the_first_print_of_a_new_user() {
     picture(&mut harness, "started");
     let id = workspace(&mut harness).prefs.connections[0].id.clone();
     let job = harness.state().shell.printers.status(&id).unwrap().job.clone();
-    assert_eq!(job.unwrap().name, "Wall hook.gcode.3mf");
+    assert_eq!(job.unwrap().name, "Wall hook (1).gcode.3mf", "told apart from the next print of it");
 }
 
 /// A list whose scroll bar comes and goes would keep the processor busy for as long as the window is open.

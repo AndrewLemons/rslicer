@@ -16,7 +16,7 @@ use rslicer_ui::{
 use super::sheets::{choice, toggle_line};
 use super::{Shell, duration, printers, rgb};
 use crate::printers::spools::{
-    Fit, Need, Spool, assign, choice as spool_choice, fit, is_other_color, spools,
+    Fit, Need, Spool, assign, choice as spool_choice, fit, is_blocked_by_holder, is_other_color, spools,
 };
 use crate::state::command::Command;
 use crate::state::workspace::{Order, Request, Sheet, find_model, model_name, plate_label};
@@ -223,6 +223,21 @@ impl Shell {
         if let Some(status) = target.status.as_ref().filter(|_| target.is_online()) {
             super::printers::faults(ui, status);
         }
+        if let Some(status) = target.status.as_ref().filter(|_| target.is_online() && has_spools)
+            && is_blocked_by_holder(status, self.sheets.print.chosen.iter().flatten().copied())
+        {
+            let unload = rslicer_device::Command::UnloadFilament;
+            let can = target.able.controls.change_filament && unload.check(status.activity).is_ok();
+            let waits = self.printers.wished(&id, |wish| (*wish == unload).then_some(())).is_some();
+            let text = "The printer says that filament from the spool holder is still in the extruder. It has to come out \
+                        before the printer can load one of these spools.";
+            notice(ui, Icon::TriangleAlert, c.changed, c.changed_soft, text, |ui| {
+                let button = Button::new(if waits { "Unloading" } else { "Unload" }).compact();
+                if can && ui.add_enabled(!waits, button).clicked() {
+                    self.printers.command(&id, unload.clone());
+                }
+            });
+        }
         let obstacle = target.obstacle();
         if let Some(text) = obstacle.filter(|_| target.is_online()) {
             notice(ui, Icon::Info, c.ink_2, c.sunken, text, |_| {});
@@ -278,6 +293,10 @@ impl Shell {
         } else {
             format!("{}{ending}", name.trim_end_matches(".3mf").trim_end_matches(".gcode"))
         };
+        // Those that do not number their prints tell them apart by name only, and "Stop" must not mean the next one.
+        let is_numbered = target.config.kind != HostKind::BambuLan || after != AfterUpload::Print;
+        let remote_name =
+            if is_numbered { remote_name } else { numbered(&remote_name, self.workspace.prefs.next_print()) };
         let storage = self.sheets.print.storage.clone();
         let job = UploadJob { remote_name, after, storage, options, ..UploadJob::default() };
         self.workspace.dispatch(Order { printer: id.clone(), is_bundle, job, spools: chosen_spools });
@@ -472,6 +491,14 @@ fn other_nozzle(needed: &[(usize, f64)], installed: &[Nozzle]) -> Option<(f64, f
     })
 }
 
+/// "Lamp.gcode.3mf" as "Lamp (7).gcode.3mf".
+fn numbered(name: &str, number: u32) -> String {
+    let lower = name.to_ascii_lowercase();
+    let ending = [".gcode.3mf", ".gcode", ".3mf"].into_iter().find(|ending| lower.ends_with(ending));
+    let (stem, ending) = name.split_at(name.len() - ending.map_or(0, str::len));
+    format!("{stem} ({number}){ending}")
+}
+
 fn usable(spool: &Spool) -> bool {
     spool.filament.loaded || spool.id.is_external()
 }
@@ -523,5 +550,20 @@ fn switches(ui: &mut Ui, on: &mut PrintOptions, able: PrintSwitches) {
         if is_able {
             toggle_line(ui, on, name, about);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn prints_of_the_same_project_have_names_of_their_own() {
+        assert_eq!(numbered("Lamp.gcode.3mf", 7), "Lamp (7).gcode.3mf");
+        assert_eq!(numbered("Lamp 2.GCODE", 8), "Lamp 2 (8).GCODE");
+        assert_eq!(numbered("Lamp", 9), "Lamp (9)");
+        let mut prefs = crate::state::prefs::Prefs::default();
+        let numbers: Vec<u32> = (0..100).map(|_| prefs.next_print()).collect();
+        assert_eq!((numbers[0], numbers[98], numbers[99]), (1, 99, 1));
     }
 }

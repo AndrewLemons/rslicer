@@ -466,6 +466,10 @@ impl State {
     }
 
     fn apply_active(&mut self, report: &Value) {
+        // Orca: DeviceManager.cpp::MachineObject::_parse_ams_status
+        if let Some(status) = report.get("ams_status").and_then(integer) {
+            self.status.is_changing_filament = bits(status, 8, 8) == 1;
+        }
         let extruder = &report["device"]["extruder"];
         if let Some(state) = extruder["state"].as_u64() {
             let current = bits(state, 4, 4);
@@ -600,6 +604,16 @@ mod tests {
 
     fn p1s() -> State {
         State::new(Model::new("C12"))
+    }
+
+    #[test]
+    fn tells_when_filament_is_changed() {
+        let mut state = State::new(Model::new("C12"));
+        let changes = [(json!({"ams_status": 0x0104}), true), (json!({"mc_percent": 3}), true)];
+        for (report, is_changing) in changes.into_iter().chain([(json!({"ams_status": 0x0300}), false)]) {
+            state.apply(&report);
+            assert_eq!(state.status.is_changing_filament, is_changing, "{report}");
+        }
     }
 
     #[test]

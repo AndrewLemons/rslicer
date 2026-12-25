@@ -2,6 +2,7 @@
 //! interface can tell: an unknown certificate, an access code, no humidity, orders that take a moment.
 
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -17,6 +18,8 @@ use super::Network;
 
 pub const ACCESS_CODE: &str = "12345678";
 pub const SERIAL: &str = "01P00A000000000";
+/// How often what the simulated printer does not know itself can change.
+const REPORT: Duration = Duration::from_millis(250);
 const FINGERPRINT: &str =
     "5F:1C:0B:77:3E:A2:90:4D:18:C6:2B:FE:61:09:D3:8A:44:97:BC:05:EE:31:7A:C0:52:86:DD:1B:9E:F4:28:63";
 
@@ -45,7 +48,7 @@ impl Network for Pretend {
         if config.address.contains("nozzle") {
             inner = inner.with_nozzle(Some(0.6));
         }
-        Ok(Arc::new(Pretended { inner, config: config.clone(), credentials }))
+        Ok(Arc::new(Pretended { inner, config: config.clone(), credentials, is_empty: false.into() }))
     }
 
     async fn search(&self, report: &(dyn Fn(Found) + Send + Sync)) {
@@ -72,6 +75,8 @@ struct Pretended {
     inner: Simulated,
     config: PrinterConfig,
     credentials: Credentials,
+    /// What was in the extruder at the start was taken out.
+    is_empty: AtomicBool,
 }
 
 impl Pretended {
@@ -111,6 +116,9 @@ impl Pretended {
             return Err(Error::SignedCommandsRequired);
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
+        if command == Command::UnloadFilament {
+            self.is_empty.store(true, Ordering::Relaxed);
+        }
         Ok(match command {
             Command::SpeedLevel(level) => Command::SpeedPercent(match level {
                 SpeedLevel::Silent => 50,
@@ -176,6 +184,9 @@ impl Pretended {
             status.nozzles = vec![Heater { current: 219.6, target: 220.0 }];
             status.bed = Some(Heater { current: 60.0, target: 60.0 });
             status.active_slot = Some(SlotId { unit: 0, slot: 1 });
+        }
+        if self.config.address.contains("holder") && !self.is_empty.load(Ordering::Relaxed) {
+            status.active_slot = Some(SlotId::EXTERNAL);
         }
         if self.config.address.contains("fault") {
             status.faults.push(Fault {
@@ -245,9 +256,13 @@ impl Printer for Pretended {
         let own = StatusSink::default();
         let mut updates = own.subscribe();
         let forward = async {
-            while updates.changed().await.is_ok() {
+            let mut change = updates.changed().await.map_err(|_| Error::Cancelled);
+            while change.is_ok() {
                 let status = PrinterStatus::clone(&updates.borrow_and_update());
                 sink.publish(self.disguise(status));
+                // Also without a change of the simulated printer, for what is only pretended.
+                let next = tokio::time::timeout(REPORT, updates.changed()).await;
+                change = next.unwrap_or(Ok(())).map_err(|_| Error::Cancelled);
             }
             Err(Error::Cancelled)
         };
