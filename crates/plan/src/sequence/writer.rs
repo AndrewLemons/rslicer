@@ -15,6 +15,8 @@ use crate::travel::{Nozzle, Obstacles, Purpose, Retraction};
 
 /// Changes of speed up to this many mm/s are not worth a command.
 const SAME_SPEED: f64 = 1.0;
+/// Speeds are written as numbers that differ by up to so many mm/s from what they should be.
+const ROUNDING: f64 = 1e-3;
 /// Line widths that differ less than this many mm are not announced.
 const SAME_WIDTH: f32 = 0.005;
 
@@ -450,13 +452,18 @@ impl<'a> Writer<'a> {
         let mut speed = pace.speed;
         let mut cooled = false;
         let mut started = false;
-        for l in path.lines() {
+        // The speed at which the filament still melts in time, for each line if their widths differ.
+        let limit = |flow: f64| if flow > 0.0 { max_flow / flow } else { f64::INFINITY };
+        let limits: Vec<f64> = match varies && max_flow > 0.0 {
+            true => path.lines().map(|l| limit(l.flow * pace.flow_ratio)).collect(),
+            false => Vec::new(),
+        };
+        for (i, l) in path.lines().enumerate() {
             // Lines without length are left out of `lines`.
             while points[index] == points[index + 1] {
                 index += 1;
             }
             let flow = l.flow * pace.flow_ratio;
-            let limit = if varies && max_flow > 0.0 && flow > 0.0 { max_flow / flow } else { f64::INFINITY };
             let mut line = line;
             if varies && (l.width - self.nozzle.state().line.width).abs() > SAME_WIDTH {
                 line.width = l.width;
@@ -483,10 +490,11 @@ impl<'a> Writer<'a> {
                     line.flags = line.flags.with(LineFlags::OVERHANG_FAN);
                 }
                 self.nozzle.line(line);
-                let wanted = 60.0 * speed.min(limit);
-                let now = f64::from(self.nozzle.state().feedrate);
-                if !started || (wanted - now).abs() > 60.0 * SAME_SPEED || !varies {
-                    self.nozzle.feedrate(wanted);
+                let now = f64::from(self.nozzle.state().feedrate) / 60.0;
+                let wanted = limits.get(i).map_or(speed, |limit| speed.min(*limit));
+                if !started || !varies || !(-ROUNDING..=SAME_SPEED).contains(&(wanted - now)) {
+                    let next = limits.get(i + 1..).unwrap_or_default().iter().map(|limit| speed.min(*limit));
+                    self.nozzle.feedrate(60.0 * common_speed(wanted, next));
                     started = true;
                 }
                 let z = f64::from(l.z[0]) + f64::from(l.z[1] - l.z[0]) * to;
@@ -512,5 +520,31 @@ impl<'a> Writer<'a> {
     pub fn forget_role(&mut self) {
         self.last_role = None;
         self.last_place = None;
+    }
+}
+
+/// The lowest speed of a line and those after it, up to the first that needs a speed of its own.
+fn common_speed(first: f64, next: impl Iterator<Item = f64>) -> f64 {
+    let (mut lowest, mut highest) = (first, first);
+    for speed in next {
+        let (low, high) = (lowest.min(speed), highest.max(speed));
+        if high - low > SAME_SPEED {
+            break;
+        }
+        (lowest, highest) = (low, high);
+    }
+    lowest
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lines_share_the_speed_of_the_slowest() {
+        assert_eq!(common_speed(50.0, [50.4, 49.6, 49.9, 48.0].into_iter()), 49.6);
+        assert_eq!(common_speed(50.0, [48.9].into_iter()), 50.0, "it gets its own");
+        assert_eq!(common_speed(50.0, [51.5, 49.5].into_iter()), 50.0);
+        assert_eq!(common_speed(50.0, std::iter::empty()), 50.0);
     }
 }
