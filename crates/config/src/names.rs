@@ -3,6 +3,8 @@
 use std::fmt::Write as _;
 use std::sync::Arc;
 
+use unicode_general_category::get_general_category;
+
 use crate::keys;
 use crate::option::OptionId;
 use crate::value::Value;
@@ -89,13 +91,23 @@ fn is_hidden(c: char) -> bool {
             | '\u{f0000}'..='\u{10ffff}')
 }
 
+/// Marks on one letter. No writing needs more; piled up they cover the lines above and below.
+const MAX_MARKS: usize = 4;
+
+fn is_mark(c: char) -> bool {
+    use unicode_general_category::GeneralCategory::{EnclosingMark, NonspacingMark};
+    !c.is_ascii() && matches!(get_general_category(c), EnclosingMark | NonspacingMark)
+}
+
 /// Text on one line in which nothing is hidden, for commands and for names in a terminal. Characters that cannot be seen or
 /// that change others are written as `\u{202e}`, and long runs of blanks as their number.
 pub fn visible(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     let mut rest = text.chars().peekable();
+    let mut marks = 0;
     while let Some(c) = rest.next() {
-        let hidden = is_hidden(c);
+        marks = if is_mark(c) { marks + 1 } else { 0 };
+        let hidden = is_hidden(c) || marks > MAX_MARKS;
         if c != ' ' && !hidden {
             out.push(c);
             continue;
@@ -137,6 +149,14 @@ mod tests {
         assert_eq!((&*filaments[0], filaments[1].len()), ("PLA", MAX_NAME));
         assert_eq!((report.invalid[0].text.len(), report.unknown[0].len()), (MAX_NAME, MAX_NAME));
         assert_eq!(file.config.get(keys::MACHINE_START_GCODE).unwrap().len(), 5000);
+    }
+
+    #[test]
+    fn marks_do_not_pile_up() {
+        assert_eq!(visible("e\u{301}\u{323}t"), "e\u{301}\u{323}t");
+        let pile = visible(&format!("a{}b", "\u{301}\u{302}".repeat(100)));
+        assert_eq!(pile.chars().filter(|c| is_mark(*c)).count(), MAX_MARKS);
+        assert!(pile.contains("\\u{301}") && pile.ends_with('b'));
     }
 
     #[test]

@@ -315,7 +315,8 @@ mod tests {
 
     #[test]
     fn outlines_have_a_limited_number_of_points() {
-        let points = |count: usize| (0..count).map(|i| format!("{i}x{}", i % 7)).collect::<Vec<_>>().join(",");
+        let points =
+            |count: usize| (0..count).map(|i| format!("{i}x{}", i % 7)).collect::<Vec<_>>().join(",");
         for id in [crate::keys::PRINTABLE_AREA.id, crate::keys::BED_EXCLUDE_AREA.id] {
             assert!(parse_value(id.def(), &points(1000)).is_some());
             assert!(parse_value(id.def(), &points(1001)).is_none());
