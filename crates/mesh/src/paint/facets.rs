@@ -1,4 +1,5 @@
 use std::ops::Range;
+use std::sync::OnceLock;
 
 use rslicer_geometry::glam::{DVec3, Vec3};
 use rustc_hash::FxHashMap;
@@ -21,7 +22,8 @@ pub struct Facets {
     /// Across the sides of the triangles of the mesh.
     neighbors: Vec<[u32; 3]>,
     /// Pairs of facets that touch along `edge` where triangles are divided, sorted by the first.
-    contacts: Vec<Contact>,
+    /// They need more memory than all else, and only choosing facets needs them.
+    contacts: OnceLock<Vec<Contact>>,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -151,7 +153,7 @@ impl Facets {
             normals: mesh.normals(),
             neighbors: topology
                 .map_or_else(|| Topology::new(mesh).neighbors().to_vec(), |t| t.neighbors().to_vec()),
-            contacts: Vec::new(),
+            contacts: OnceLock::new(),
         };
         let mut painted = paint.triangles.iter().peekable();
         for (t, &corners) in mesh.triangles().iter().enumerate() {
@@ -178,7 +180,6 @@ impl Facets {
             facets.states[first..].reverse();
         }
         facets.starts.push(facets.corners.len() as u32);
-        facets.find_contacts();
         facets
     }
 
@@ -221,7 +222,7 @@ impl Facets {
         self.middles.get(&[a.min(b), a.max(b)]).copied()
     }
 
-    fn find_contacts(&mut self) {
+    fn find_contacts(&self) -> Vec<Contact> {
         // The sides of the parts of divided triangles.
         let mut sides: FxHashMap<[u32; 2], u32> = FxHashMap::default();
         let divided = |t: u32| self.of_triangle(t).len() > 1;
@@ -235,7 +236,7 @@ impl Facets {
             }
         }
         if sides.is_empty() {
-            return;
+            return Vec::new();
         }
         // Each contact is found from the facet with the longer side there.
         let mut contacts = Vec::new();
@@ -260,13 +261,14 @@ impl Facets {
         }
         contacts.sort_unstable();
         contacts.dedup();
-        self.contacts = contacts;
+        contacts
     }
 
     /// Calls `visit` with each facet that touches this one along a side, and that side.
     fn visit_touching(&self, facet: u32, mut visit: impl FnMut(u32, [u32; 2])) {
-        let first = self.contacts.partition_point(|c| c.from < facet);
-        self.contacts[first..].iter().take_while(|c| c.from == facet).for_each(|c| visit(c.to, c.edge));
+        let contacts = self.contacts.get_or_init(|| self.find_contacts());
+        let first = contacts.partition_point(|c| c.from < facet);
+        contacts[first..].iter().take_while(|c| c.from == facet).for_each(|c| visit(c.to, c.edge));
         let t = self.source(facet);
         if self.of_triangle(t).len() == 1 {
             for (e, n) in self.neighbors[t as usize].into_iter().enumerate() {

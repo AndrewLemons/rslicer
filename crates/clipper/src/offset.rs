@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::f64::consts::PI;
 
 use rslicer_primitives::glam::DVec2;
@@ -5,6 +6,7 @@ use rslicer_primitives::{MAX_COORD, Point, Rect};
 
 use crate::boolean::{Clipper, FillRule, Output, clamped};
 use crate::outline::push_tidy;
+use crate::rings::Regions;
 
 /// How offset edges are joined around a convex corner. Lengths are in units.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -212,6 +214,12 @@ impl Clipper {
         }
         if distance.is_finite() {
             let distance = distance.clamp(-MAX_DISTANCE, MAX_DISTANCE);
+            let rings: Vec<&[Point]> = rings.into_iter().collect();
+            if is_crowded(&rings, distance) {
+                let mut nearly = Regions::default();
+                self.offset(rings, distance / 2.0, join, &mut nearly);
+                return self.offset(nearly.rings().iter(), distance / 2.0, join, out);
+            }
             let Scratch { ring, source, normals } = &mut self.scratch;
             let mut outline = Outline::new(distance, join, ring);
             for ring in rings {
@@ -261,14 +269,41 @@ impl Clipper {
     }
 }
 
+/// Whether outlines have so much detail within the distance that the crossings of the offset ones would fill the memory:
+/// their number grows with the square of the distance. In two steps the detail has merged before most of that happens.
+/// Corners can come out a little different then, which is why other outlines are done at once.
+fn is_crowded(rings: &[&[Point]], distance: f64) -> bool {
+    /// Pairs of corners close to each other. About as many edges cross.
+    const MAX_PAIRS: u64 = 1 << 23;
+    /// With up to this many corners per place, the work grows with their number alone.
+    const DEEP: u64 = 8;
+    let corners = rings.iter().map(|ring| ring.len() as u64).sum::<u64>();
+    if corners.pow(2) <= MAX_PAIRS || distance.abs() < 4.0 * MIN_DISTANCE {
+        return false;
+    }
+    // Those in the same square of this size are sure to meet.
+    let cell = 2.0 * distance.abs();
+    let mut counts: HashMap<(i64, i64), u64> = HashMap::new();
+    for point in rings.iter().filter(|ring| !vanishes(ring, distance)).copied().flatten() {
+        let place = (point.as_f64() / cell).floor();
+        *counts.entry((place.x as i64, place.y as i64)).or_default() += 1;
+    }
+    let pairs: u64 = counts.values().map(|count| count * count).sum();
+    pairs > MAX_PAIRS.max(DEEP * corners)
+}
+
+/// Twice the area, positive if the ring is counter-clockwise.
+fn signed_area(ring: &[Point]) -> f64 {
+    ring.windows(2).map(|w| (w[0] - ring[0]).cross(w[1] - ring[0]) as f64).sum()
+}
+
 /// Whether a ring is so narrow that its offset leaves nothing. Its outline would only fold over itself.
 fn vanishes(ring: &[Point], distance: f64) -> bool {
     let size = Rect::from_points(ring.iter().copied()).size();
     if size.x.min(size.y) as f64 >= 2.0 * distance.abs() - 2.0 {
         return false;
     }
-    let area: f64 = ring.windows(2).map(|w| (w[0] - ring[0]).cross(w[1] - ring[0]) as f64).sum();
-    area * distance < 0.0
+    signed_area(ring) * distance < 0.0
 }
 
 fn normal(a: Point, b: Point) -> DVec2 {
@@ -322,6 +357,41 @@ fn dot(outline: &mut Outline, p: Point, cap: Cap) {
     } else {
         for corner in [DVec2::new(-r, -r), DVec2::new(r, -r), DVec2::new(r, r), DVec2::new(-r, r)] {
             outline.push(center + corner);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn dots(count: i32, pitch: i32) -> Vec<Vec<Point>> {
+        let dot = |i: i32| {
+            let (x, y) = (i % count * pitch, i / count * pitch);
+            [(0, 0), (6, 0), (6, 6), (0, 6)].map(|(a, b)| Point::new(x + a, y + b)).to_vec()
+        };
+        (0..count * count).map(dot).collect()
+    }
+
+    #[test]
+    fn dots_that_all_grow_into_each_other_are_merged_on_the_way() {
+        let (count, pitch, distance) = (40, 20, 5000.0);
+        let dots = dots(count, pitch);
+        let rings: Vec<&[Point]> = dots.iter().map(Vec::as_slice).collect();
+        assert!(is_crowded(&rings, distance));
+        // Not when they are far apart, nor when they shrink.
+        assert!(!is_crowded(&rings, 5.0) && !is_crowded(&rings, -distance));
+
+        let mut out = Regions::default();
+        Clipper::new().offset(rings, distance, Join::Miter { limit: 3.0 }, &mut out);
+        assert_eq!(out.rings().len(), 1);
+        let bounds = Rect::from_points(out.rings().points().iter().copied());
+        let end = (count - 1) * pitch + 6 + 5000;
+        // Both steps round.
+        for (is, wanted) in
+            [(bounds.min.x, -5000), (bounds.min.y, -5000), (bounds.max.x, end), (bounds.max.y, end)]
+        {
+            assert!((is - wanted).abs() <= 2, "{bounds:?}");
         }
     }
 }

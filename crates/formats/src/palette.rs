@@ -4,7 +4,7 @@ use rayon::prelude::*;
 use rslicer_config::color::Lab;
 use rslicer_config::{Lookup, keys};
 use rslicer_geometry::glam::{DAffine3, Vec3};
-use rslicer_mesh::{MAX_STATE, Mesh, Monitor, Paint, State};
+use rslicer_mesh::{MAX_PIECES, MAX_STATE, Mesh, Monitor, Paint, Painted, State, limit_pieces};
 use rslicer_model::{Color, Object, Shared};
 
 use crate::error::{FormatError, Result, check};
@@ -14,8 +14,9 @@ use crate::scene::{Looks, Scene};
 const BITS: u32 = 6;
 /// Places to look at in order to choose the colours.
 const SAMPLES: f64 = 1e6;
-/// Leaves of all divided triangles together, before the detail is reduced: what a saved project is read with again.
-const MAX_LEAVES: u64 = rslicer_mesh::MAX_PIECES as u64;
+/// Leaves of all divided triangles together, before the detail is reduced. Most join others of the same colour, so there can
+/// be more than a project may have in the end.
+const MAX_LEAVES: u64 = 8 * MAX_PIECES as u64;
 /// Triangles of all parts together. Parts that share a mesh are painted one by one.
 const MAX_TRIANGLES: usize = 1 << 25;
 /// Triangles are never divided more often than this.
@@ -330,6 +331,14 @@ impl Scene {
             let only = is_only.then(|| first as usize - 1);
             paints.push(PaintedPart { object: surface.object, part: surface.part, paint, only });
         }
+        let mut limited = Vec::with_capacity(paints.len());
+        for (painted, (_, Source { mesh, transform, .. })) in paints.iter_mut().zip(&sources) {
+            let scale = transform.matrix3.determinant().abs().cbrt();
+            limited.push(Painted { mesh, paint: std::mem::take(&mut painted.paint), scale, copies: 1 });
+        }
+        limit_pieces(&mut limited, MAX_PIECES);
+        let limited: Vec<Paint> = limited.into_iter().map(|painted| painted.paint).collect();
+        paints.iter_mut().zip(limited).for_each(|(painted, paint)| painted.paint = paint);
         Ok(Palette { colors, paints })
     }
 }

@@ -5,10 +5,10 @@ use rslicer_geometry::glam::Vec3;
 use super::{Division, MAX_STATE, Paint, Reader, State, Step, midpoint};
 use crate::Mesh;
 
-/// Pieces of divided triangles that all paint of a project may have. Each takes some 50 bytes when it is shown and more when
-/// it is sliced, but less than a byte in a file. At the finest detail of the brushes, 0.05 mm, a brush would have to follow
-/// some 100 m of borders to need as many.
-pub const MAX_PIECES: usize = 1 << 23;
+/// Pieces of divided triangles that all paint of a project may have. While slicing, each can need as much memory as a small
+/// island of the model, some 1000 bytes, but it takes less than one in a file. Following a border at the finest detail of the
+/// brushes, 0.05 mm, takes about four pieces, so this is enough for 13 m of borders before anything gets coarser.
+pub const MAX_PIECES: usize = 1 << 20;
 
 /// Detail to start with if there are too many pieces, in mm. Nothing finer can be printed.
 const FINEST: f64 = 0.01;

@@ -350,7 +350,7 @@ fn paint_of_endless_detail_is_made_coarser() {
     assert_eq!((pieces(&honest), honest.problems.len()), (2 * 4096, 0));
     let hostile = add(5000);
     assert_eq!(hostile.document.objects[0].parts.len(), 5000);
-    assert!((1 << 20..=rslicer_mesh::MAX_PIECES).contains(&pieces(&hostile)), "{}", pieces(&hostile));
+    assert!((1 << 18..=rslicer_mesh::MAX_PIECES).contains(&pieces(&hostile)), "{}", pieces(&hostile));
     assert_eq!(hostile.problems.len(), 1);
 }
 
