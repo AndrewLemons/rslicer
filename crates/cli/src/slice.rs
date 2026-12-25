@@ -451,12 +451,16 @@ fn report(
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+    use std::time::Duration;
+
     use clap::Parser;
-    use rslicer_config::DynamicConfig;
+    use rslicer_config::{DynamicConfig, OptionId};
     use rslicer_formats::threemf::Export;
     use rslicer_geometry::glam::{DAffine3, DVec3};
     use rslicer_mesh::shapes;
     use rslicer_model::{Instance, Part};
+    use rslicer_presets::{Catalog, Library, Preset};
 
     use super::*;
 
@@ -575,98 +579,191 @@ mod tests {
         assert!(count > 1000 && failed.is_empty(), "{failed:#?}");
     }
 
-    /// Sets every numeric option in turn to numbers that make no sense and to its own limits, and slices something small
-    /// with it. That may fail with a reason, but must neither crash nor take long, whatever a file says.
-    fn try_numbers(extra: &[(&str, &str)]) {
-        use std::time::Duration;
+    /// Slices something small again and again with other settings. That may fail with a reason, but must neither crash nor
+    /// take long, whatever a file says.
+    struct Trials {
+        plain: Snapshot,
+        session: Session,
+        count: usize,
+        refused: usize,
+        found: Vec<String>,
+        times: Vec<(Duration, String)>,
+    }
 
-        use rslicer_config::{Kind, OptionId, Scope};
-        use rslicer_presets::{Catalog, Library, Preset};
-
+    impl Trials {
         const ENOUGH: Duration = Duration::from_secs(5);
         /// Commands. The model has some thousands.
         const BIG: usize = 1_000_000;
 
-        let catalog = Catalog::new(Library::embedded());
-        let printer = Library::embedded().get(rslicer_presets::Kind::Printer, PRESETS[1]).unwrap();
-        let mut selection = catalog.start(Preset::from_system(printer).unwrap()).unwrap();
-        let same = selection.filaments[0].clone();
-        selection.add_filament(same);
-        let mut config = selection.full_config();
-        for (key, value) in extra {
-            config.set_text(OptionId::from_key(key).unwrap(), value).unwrap();
+        fn new(extra: &[(&str, &str)]) -> Self {
+            let catalog = Catalog::new(Library::embedded());
+            let printer = Library::embedded().get(rslicer_presets::Kind::Printer, PRESETS[1]).unwrap();
+            let mut selection = catalog.start(Preset::from_system(printer).unwrap()).unwrap();
+            let same = selection.filaments[0].clone();
+            selection.add_filament(same);
+            let mut config = selection.full_config();
+            for (key, value) in extra {
+                config.set_text(OptionId::from_key(key).unwrap(), value).unwrap();
+            }
+            let mut document = Document::default();
+            for i in 0..2 {
+                let mut top = Part::new("Top", shapes::cuboid(12.0, 12.0, 1.0));
+                top.transform = DAffine3::from_translation(DVec3::new(0.0, 0.0, 2.0));
+                let mut object = Object::new("Table", [Part::new("Leg", shapes::cuboid(4.0, 4.0, 2.0)), top]);
+                object.set_filament(i);
+                let at = DAffine3::from_translation(DVec3::new(100.0 + 40.0 * i as f64, 100.0, 0.0));
+                object.instances.push(Instance::new(document.plates[0].id, at));
+                document.append(object);
+            }
+            let mut plain = Snapshot::of_plate(&document, document.plates[0].id, config);
+            rslicer_engine::make_room_for_tower(&mut plain, TOWER_GAP);
+            let this = Self {
+                plain,
+                session: Session::new(Keep::Nothing),
+                count: 0,
+                refused: 0,
+                found: Vec::new(),
+                times: Vec::new(),
+            };
+            this.slice(this.plain.clone()).0.unwrap();
+            this
         }
-        let mut document = Document::default();
-        for i in 0..2 {
-            let mut top = Part::new("Top", shapes::cuboid(12.0, 12.0, 1.0));
-            top.transform = DAffine3::from_translation(DVec3::new(0.0, 0.0, 2.0));
-            let mut object = Object::new("Table", [Part::new("Leg", shapes::cuboid(4.0, 4.0, 2.0)), top]);
-            object.set_filament(i);
-            let at = DAffine3::from_translation(DVec3::new(100.0 + 40.0 * i as f64, 100.0, 0.0));
-            object.instances.push(Instance::new(document.plates[0].id, at));
-            document.append(object);
-        }
-        let mut plain = Snapshot::of_plate(&document, document.plates[0].id, config);
-        rslicer_engine::make_room_for_tower(&mut plain, TOWER_GAP);
-        let session = Session::new(Keep::Nothing);
-        let run = |snapshot: Snapshot| {
+
+        fn slice(&self, snapshot: Snapshot) -> (Result<Slicing, Failure>, Duration) {
             let start = Instant::now();
-            let job = session.start(snapshot, Step::Gcode, Arc::new(()));
+            let job = self.session.start(snapshot, Step::Gcode, Arc::new(()));
             let mut is_late = false;
             loop {
                 if let Some(result) = job.poll() {
                     return (result, start.elapsed());
                 }
-                if start.elapsed() > ENOUGH && !std::mem::replace(&mut is_late, true) {
+                if start.elapsed() > Self::ENOUGH && !std::mem::replace(&mut is_late, true) {
                     job.cancel();
                 }
-                assert!(start.elapsed() < 4 * ENOUGH, "cannot be cancelled");
+                assert!(start.elapsed() < 4 * Self::ENOUGH, "cannot be cancelled");
                 std::thread::sleep(Duration::from_millis(1));
             }
-        };
-        run(plain.clone()).0.unwrap();
+        }
 
-        let (mut count, mut refused, mut found) = (0, 0, Vec::new());
-        for id in OptionId::all().filter(|id| id.def().scope != Scope::None) {
-            let def = id.def();
-            let is_whole = matches!(def.kind, Kind::Int);
-            let texts = |number: f64| match def.kind {
-                Kind::Int => vec![format!("{number:.0}")],
-                Kind::Float => vec![number.to_string()],
-                Kind::Percent => vec![format!("{number}%")],
-                Kind::FloatOrPercent => vec![number.to_string(), format!("{number}%")],
-                _ => Vec::new(),
+        fn run(&mut self, settings: &[(OptionId, &str)]) {
+            let mut snapshot = self.plain.clone();
+            let config = Arc::make_mut(&mut snapshot.config);
+            for (id, text) in settings {
+                let length = config.value(*id).and_then(|value| value.list_len()).unwrap_or(1).max(1);
+                config.set_text(*id, &vec![*text; length].join(",")).unwrap();
+            }
+            let name = settings.iter().map(|(id, text)| format!("{id} = {text}")).collect::<Vec<_>>();
+            let name = name.join(", ");
+            // Says what it was if this process is killed.
+            eprintln!("{name}");
+            self.count += 1;
+            let (result, time) = self.slice(snapshot);
+            let size =
+                |s: &Slicing| s.print.as_ref().map_or(0, |p| p.layers.iter().map(|l| l.ops.len()).sum());
+            let trouble = match &result {
+                Err(failure @ (Failure::Crashed(_) | Failure::Cancelled)) => Some(failure.to_string()),
+                Err(_) => {
+                    self.refused += 1;
+                    None
+                }
+                Ok(slicing) if size(slicing) > Self::BIG => Some(format!("{} commands", size(slicing))),
+                Ok(_) => None,
             };
+            let slow = (time > Self::ENOUGH / 2).then(|| format!("{time:.1?}"));
+            self.found.extend(trouble.into_iter().chain(slow).map(|what| format!("{name}: {what}")));
+            self.times.push((time, name));
+        }
+
+        fn finish(mut self) {
+            self.times.sort_unstable_by(|a, b| b.cmp(a));
+            self.times.truncate(10);
+            println!("the slowest: {:#?}", self.times);
+            println!("{} runs, {} refused", self.count, self.refused);
+            assert!(self.count > 1000 && self.found.is_empty(), "{:#?}", self.found);
+        }
+    }
+
+    /// Numbers as texts that an option of a kind can have.
+    fn texts(kind: rslicer_config::Kind, number: f64) -> Vec<String> {
+        use rslicer_config::Kind;
+        match kind {
+            Kind::Int if number.fract() == 0.0 => vec![format!("{number:.0}")],
+            Kind::Float => vec![number.to_string()],
+            Kind::Percent => vec![format!("{number}%")],
+            Kind::FloatOrPercent => vec![number.to_string(), format!("{number}%")],
+            _ => Vec::new(),
+        }
+    }
+
+    /// Sets every numeric option in turn to numbers that make no sense and to its own limits.
+    fn try_numbers(extra: &[(&str, &str)]) {
+        let mut trials = Trials::new(extra);
+        for id in OptionId::all().filter(|id| id.def().scope != rslicer_config::Scope::None) {
+            let def = id.def();
             let (low, high) = def.limits();
             let numbers = [low, high, 0.0, 1e-6, 0.01, 37.0, 1e9, -1e6];
-            let numbers = numbers.into_iter().filter(|n| !is_whole || n.fract() == 0.0);
-            let texts: std::collections::BTreeSet<String> = numbers.flat_map(texts).collect();
+            let texts: BTreeSet<String> = numbers.into_iter().flat_map(|n| texts(def.kind, n)).collect();
             for text in texts {
-                let mut snapshot = plain.clone();
-                let config = Arc::make_mut(&mut snapshot.config);
-                let length = config.value(id).and_then(|value| value.list_len()).unwrap_or(1).max(1);
-                config.set_text(id, &vec![text.as_str(); length].join(",")).unwrap();
-                // Says what it was if this process is killed.
-                eprintln!("{id} = {text}");
-                count += 1;
-                let (result, time) = run(snapshot);
-                let size =
-                    |s: &Slicing| s.print.as_ref().map_or(0, |p| p.layers.iter().map(|l| l.ops.len()).sum());
-                let trouble = match &result {
-                    Err(failure @ (Failure::Crashed(_) | Failure::Cancelled)) => Some(failure.to_string()),
-                    Err(_) => {
-                        refused += 1;
-                        None
-                    }
-                    Ok(slicing) if size(slicing) > BIG => Some(format!("{} commands", size(slicing))),
-                    Ok(_) => None,
-                };
-                let slow = (time > ENOUGH / 2).then(|| format!("{time:.1?}"));
-                found.extend(trouble.into_iter().chain(slow).map(|what| format!("{id} = {text}: {what}")));
+                trials.run(&[(id, &text)]);
             }
         }
-        println!("{count} runs, {refused} refused");
-        assert!(count > 1000 && found.is_empty(), "{found:#?}");
+        trials.finish();
+    }
+
+    /// Sizes that say how fine something is, and those that say how much of it there is. Work grows with their product.
+    /// There are so many pairs that half of them fill a test.
+    fn try_pairs(extra: &[(&str, &str)], is_second_half: bool) {
+        const FINE: &str = "layer_height initial_layer_print_height line_width outer_wall_line_width inner_wall_line_width
+            sparse_infill_line_width top_surface_line_width internal_solid_infill_line_width support_line_width
+            initial_layer_line_width skin_infill_line_width skeleton_infill_line_width resolution
+            fuzzy_skin_point_distance fuzzy_skin_scale ironing_spacing support_ironing_spacing
+            support_base_pattern_spacing support_interface_spacing support_bottom_interface_spacing
+            tree_support_branch_distance tree_support_branch_distance_organic tree_support_branch_diameter
+            tree_support_branch_diameter_organic tree_support_tip_diameter interlocking_beam_width
+            interlocking_beam_layer_count min_bead_width min_feature_size wall_transition_length prime_tower_width
+            sparse_infill_density nozzle_diameter infill_combination_max_layer_height
+            max_volumetric_extrusion_rate_slope_segment_length seam_slope_min_length wipe_tower_extra_spacing";
+        const MUCH: &str = "wall_loops top_shell_layers top_shell_thickness bottom_shell_layers skirt_loops skirt_height
+            skirt_distance min_skirt_length brim_width raft_layers raft_expansion raft_first_layer_expansion
+            tree_support_brim_width support_expansion support_object_xy_distance prime_volume prime_tower_brim_width
+            filament_prime_volume filament_minimal_purge_on_wipe_tower wipe_tower_rib_width
+            wipe_tower_extra_rib_length wipe_tower_cone_angle elefant_foot_compensation
+            elefant_foot_compensation_layers xy_contour_compensation xy_hole_compensation slice_closing_radius
+            fuzzy_skin_thickness fuzzy_skin_ripples_per_layer fuzzy_skin_octaves interlocking_depth
+            interlocking_boundary_avoidance fill_multiline sparse_infill_density tree_support_wall_count
+            tree_support_branch_angle tree_support_branch_angle_organic tree_support_branch_diameter_angle
+            support_interface_top_layers support_interface_bottom_layers wall_distribution_count infill_wall_overlap
+            infill_lock_depth skin_infill_depth seam_slope_steps top_surface_expansion max_bridge_length
+            mmu_segmented_region_max_width mmu_segmented_region_interlocking_depth flush_multiplier
+            bridge_density top_surface_density nozzle_diameter layer_height";
+        let ids = |keys: &str| -> Vec<OptionId> {
+            let id = |key| OptionId::from_key(key).unwrap_or_else(|| panic!("no option {key}"));
+            keys.split_ascii_whitespace().map(id).collect()
+        };
+        let small = |id: OptionId| -> BTreeSet<String> {
+            let low = id.def().limits().0;
+            let numbers = [0.01, 0.05, 0.1, 1.0].into_iter().filter(|n| *n >= low);
+            numbers.filter_map(|n| texts(id.def().kind, n).into_iter().next()).take(2).collect()
+        };
+        let large = |id: OptionId| -> BTreeSet<String> {
+            let high = id.def().limits().1;
+            let numbers = [high, (high / 10.0).ceil()].into_iter();
+            numbers.filter_map(|n| texts(id.def().kind, n).into_iter().next()).collect()
+        };
+        let mut trials = Trials::new(extra);
+        let (fine, much) = (ids(FINE), ids(MUCH));
+        for (i, &much_id) in much.iter().enumerate().skip(is_second_half as usize).step_by(2) {
+            let others = fine.iter().filter(|id| **id != much_id).map(|id| (*id, small(*id)));
+            let others = others.chain(much[..i].iter().map(|id| (*id, large(*id))));
+            for (id, texts) in others {
+                for other in &texts {
+                    for text in &large(much_id) {
+                        trials.run(&[(much_id, text), (id, other)]);
+                    }
+                }
+            }
+        }
+        trials.finish();
     }
 
     #[test]
@@ -714,5 +811,54 @@ mod tests {
             ("enable_overhang_speed", "1"),
             ("detect_thin_wall", "1"),
         ]);
+    }
+
+    const COMMON: &[(&str, &str)] = &[
+        ("enable_support", "1"),
+        ("enable_prime_tower", "1"),
+        ("interlocking_beam", "1"),
+        ("fuzzy_skin", "external"),
+        ("ironing_type", "top"),
+        ("brim_type", "outer_only"),
+        ("skirt_loops", "1"),
+    ];
+    const RARE: &[(&str, &str)] = &[
+        ("enable_support", "1"),
+        ("support_type", "tree(auto)"),
+        ("support_style", "organic"),
+        ("wall_generator", "arachne"),
+        ("wipe_tower_wall_type", "rib"),
+        ("sparse_infill_pattern", "lockedzag"),
+        ("raft_layers", "2"),
+        ("ironing_type", "solid"),
+        ("fuzzy_skin", "allwalls"),
+        ("seam_slope_type", "all"),
+        ("interlocking_beam", "1"),
+        ("enable_prime_tower", "1"),
+        ("draft_shield", "enabled"),
+    ];
+
+    #[test]
+    #[ignore = "slices some thousand times, which takes minutes"]
+    fn no_pair_of_numbers_is_too_much() {
+        try_pairs(COMMON, false);
+    }
+
+    #[test]
+    #[ignore = "slices some thousand times, which takes minutes"]
+    fn no_pair_of_the_other_numbers_is_too_much() {
+        try_pairs(COMMON, true);
+    }
+
+    #[test]
+    #[ignore = "slices some thousand times, which takes minutes"]
+    fn no_pair_of_numbers_is_too_much_for_rare_features() {
+        try_pairs(RARE, false);
+    }
+
+    #[test]
+    #[ignore = "slices some thousand times, which takes minutes"]
+    fn no_pair_of_the_other_numbers_is_too_much_for_rare_features() {
+        try_pairs(RARE, true);
     }
 }
