@@ -422,3 +422,23 @@ fn everything_is_told() {
         }
     }
 }
+
+/// Files can only bring such settings of a plate that the list in the model allows.
+#[test]
+fn files_keep_every_setting() {
+    for printer in PRINTERS {
+        for is_hostile in [false, true] {
+            let project = project_with(printer, is_hostile);
+            for kind in Calibration::ALL {
+                for (is_bowden, is_fine) in [(false, false), (true, true)] {
+                    let wish = Wish { is_bowden, is_fine, ..wish(&project, 0) };
+                    let made = plate(kind, wish, &job(project.clone()));
+                    assert_eq!(Trial::from_text(&made.trial.to_text()).as_ref(), Some(&made.trial));
+                    for id in made.settings.ids().filter(|id| !made.trial.allows(*id, &made.settings)) {
+                        panic!("{printer}, {kind:?}: {} = {:?}", id.key(), made.settings.text(id));
+                    }
+                }
+            }
+        }
+    }
+}
