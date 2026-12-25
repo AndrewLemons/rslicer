@@ -1286,6 +1286,11 @@ fn ordinary_projects_raise_no_questions() {
         settle(&mut w);
         let Some(question) = &w.risk_question else {
             println!("quiet {}", path.display());
+            // Not because it did not open.
+            let is_waiting = w.waiting.is_some();
+            let notes = w.notes.iter().map(|note| &note.text);
+            println!("    {} objects, waiting: {is_waiting}", w.document().objects.len());
+            notes.take(4).for_each(|text| println!("    {text}"));
             continue;
         };
         asked += 1;
