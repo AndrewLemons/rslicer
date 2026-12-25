@@ -4,6 +4,7 @@ use std::time::Duration;
 
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio::net::TcpStream;
+use tokio::time::Instant;
 use url::{Host, Url};
 
 use crate::error::{Error, Result};
@@ -11,6 +12,41 @@ use crate::secret::Secret;
 
 /// Orca: Http.cpp::DEFAULT_TIMEOUT_CONNECT
 pub(crate) const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Holds back a peer that sends far more than there is to say, because reading it all keeps a core busy. The connection then
+/// fills up, and the peer has to wait.
+pub(crate) struct Pace {
+    /// How many messages may still be read at once.
+    left: f64,
+    since: Instant,
+}
+
+impl Pace {
+    /// Lists of files and the first complete status come in bursts.
+    const BURST: f64 = 500.0;
+    /// Per second. Printers send up to about ten.
+    const RATE: f64 = 50.0;
+    /// Long messages count more.
+    const PER_BYTE: f64 = 1.0 / (32 << 10) as f64;
+
+    pub fn new() -> Self {
+        Self { left: Self::BURST, since: Instant::now() }
+    }
+
+    /// Waits until another message may be read. Nothing is lost if this is cancelled.
+    pub async fn wait(&self) {
+        if self.left < 0.0 {
+            tokio::time::sleep_until(self.since + Duration::from_secs_f64(-self.left / Self::RATE)).await;
+        }
+    }
+
+    pub fn count(&mut self, bytes: usize) {
+        let now = Instant::now();
+        let earned = now.duration_since(self.since).as_secs_f64() * Self::RATE;
+        self.left = (self.left + earned).min(Self::BURST) - 1.0 - bytes as f64 * Self::PER_BYTE;
+        self.since = now;
+    }
+}
 
 pub(crate) trait Stream: AsyncRead + AsyncWrite + Unpin + Send {}
 impl<T: AsyncRead + AsyncWrite + Unpin + Send> Stream for T {}

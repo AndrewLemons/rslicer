@@ -12,7 +12,7 @@ use tokio_tungstenite::tungstenite::{Error as WsError, Message};
 use url::Url;
 
 use crate::error::{Error, Result};
-use crate::net::Stream;
+use crate::net::{Pace, Stream};
 use crate::secret::Secret;
 use crate::tls::Tls;
 
@@ -21,6 +21,7 @@ const CLOSE_TIMEOUT: Duration = Duration::from_secs(1);
 
 pub(crate) struct Socket {
     inner: WebSocketStream<Box<dyn Stream>>,
+    pace: Pace,
     host: String,
 }
 
@@ -77,7 +78,7 @@ impl Socket {
                 .max_frame_size(Some(MAX_MESSAGE));
             let opened = tokio_tungstenite::client_async_with_config(request, stream, Some(config)).await;
             let (inner, _) = opened.map_err(|error| classify(&host, error))?;
-            Ok(Self { inner, host: host.clone() })
+            Ok(Self { inner, pace: Pace::new(), host: host.clone() })
         };
         timeout(limit, opening).await.map_err(|_| Error::Timeout(limit))?
     }
@@ -98,7 +99,12 @@ impl Socket {
     }
 
     pub async fn next(&mut self) -> Result<Incoming> {
-        match self.inner.next().await {
+        self.pace.wait().await;
+        let next = self.inner.next().await;
+        if let Some(Ok(message)) = &next {
+            self.pace.count(message.len());
+        }
+        match next {
             None | Some(Ok(Message::Close(_))) => Ok(Incoming::Closed),
             Some(Ok(Message::Text(text))) => Ok(Incoming::Text(text.as_str().to_owned())),
             Some(Ok(_)) => Ok(Incoming::Other),
@@ -142,6 +148,24 @@ fn classify(host: &str, error: WsError) -> Error {
 mod tests {
     use super::*;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    #[tokio::test(start_paused = true)]
+    async fn floods_of_messages_have_to_wait() {
+        use tokio_tungstenite::tungstenite::protocol::Role;
+        let (ours, theirs) = tokio::io::duplex(1 << 20);
+        let mut printer = WebSocketStream::from_raw_socket(theirs, Role::Server, None).await;
+        for _ in 0..2000 {
+            printer.send(Message::text("{}")).await.unwrap();
+        }
+        let stream: Box<dyn Stream> = Box::new(ours);
+        let inner = WebSocketStream::from_raw_socket(stream, Role::Client, None).await;
+        let mut socket = Socket { inner, pace: Pace::new(), host: String::new() };
+        let started = tokio::time::Instant::now();
+        for _ in 0..2000 {
+            assert!(matches!(socket.next().await, Ok(Incoming::Text(_))));
+        }
+        assert!((25..40).contains(&started.elapsed().as_secs()), "{:?}", started.elapsed());
+    }
 
     #[tokio::test]
     async fn a_login_in_the_address_is_sent_as_a_header_only() {

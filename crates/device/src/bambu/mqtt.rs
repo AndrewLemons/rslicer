@@ -8,7 +8,7 @@ use tokio::io::{AsyncReadExt, AsyncWriteExt};
 use tokio::time::timeout;
 
 use crate::error::{Error, Result};
-use crate::net::{CONNECT_TIMEOUT, Stream};
+use crate::net::{CONNECT_TIMEOUT, Pace, Stream};
 use crate::secret::Secret;
 
 /// A full status of the largest printers has about 60 KB.
@@ -29,6 +29,7 @@ pub enum Packet {
 pub struct Mqtt<S> {
     stream: S,
     input: BytesMut,
+    pace: Pace,
     host: String,
     last_id: u16,
 }
@@ -102,7 +103,8 @@ impl<S: Stream> Mqtt<S> {
         password: &Secret,
         keep_alive: u16,
     ) -> Result<Self> {
-        let mut mqtt = Self { stream, input: BytesMut::new(), host: host.to_owned(), last_id: 0 };
+        let mut mqtt =
+            Self { stream, input: BytesMut::new(), pace: Pace::new(), host: host.to_owned(), last_id: 0 };
         let mut body = BytesMut::new();
         put_text(&mut body, b"MQTT");
         // Version 3.1.1; user name, password and a clean session.
@@ -168,8 +170,10 @@ impl<S: Stream> Mqtt<S> {
 
     /// The next packet. Can be cancelled without losing data.
     pub async fn next(&mut self) -> Result<Packet> {
+        self.pace.wait().await;
         loop {
             if let Some((kind, body)) = split(&mut self.input)? {
+                self.pace.count(body.len());
                 return read(kind, body);
             }
             self.fill().await?;
@@ -216,6 +220,25 @@ mod tests {
             let mut partial = BytesMut::from(&whole[..whole.len() - 1]);
             assert!(split(&mut partial).unwrap().is_none());
         }
+    }
+
+    #[tokio::test(start_paused = true)]
+    async fn floods_of_messages_have_to_wait() {
+        let (stream, mut printer) = tokio::io::duplex(1 << 20);
+        for _ in 0..2000 {
+            printer.write_all(&packet(0x30, &[0, 0, b'{', b'}'])).await.unwrap();
+        }
+        let input = BytesMut::new();
+        let mut mqtt = Mqtt { stream, input, pace: Pace::new(), host: String::new(), last_id: 0 };
+        let started = tokio::time::Instant::now();
+        for _ in 0..400 {
+            mqtt.next().await.unwrap();
+        }
+        assert!(started.elapsed().as_secs() < 1);
+        for _ in 400..2000 {
+            mqtt.next().await.unwrap();
+        }
+        assert!((25..40).contains(&started.elapsed().as_secs()), "{:?}", started.elapsed());
     }
 
     #[test]
