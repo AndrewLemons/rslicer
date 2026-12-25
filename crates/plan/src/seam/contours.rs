@@ -22,6 +22,9 @@ const CLEARLY_STRAIGHTER: f64 = 5.0;
 /// Cosine of the angle by which a wall may turn from one layer to the next.
 const SAME_DIRECTION: f64 = 0.5;
 
+/// Among more walls than this within reach, none is the clear continuation. Each of them would be compared with as many.
+const CROWD: usize = 16;
+
 /// Walls to look for seams on, or none if any will do.
 type Matches = Rc<[u32]>;
 
@@ -58,7 +61,7 @@ struct Foot {
 /// What came out of a search.
 enum Found {
     Walls(Vec<u32>),
-    /// There are lines nearby that do not go around anything, so nothing is known.
+    /// There are lines nearby that do not go around anything, or too many walls, so nothing is known.
     Unclear,
 }
 
@@ -256,6 +259,9 @@ impl<'a> Contours<'a> {
         }
         let loops = || candidates.iter().copied().filter(|&w| next[w].len() >= 3);
         let nearby: Vec<usize> = loops().filter(|&w| gap(bounds_of[w], p) <= radius).collect();
+        if nearby.len() > CROWD {
+            return Found::Unclear;
+        }
         let [min, max] = self.index(layer).bounds[wall];
         let is_same = |w: &usize| {
             let [a, b] = bounds_of[*w];
