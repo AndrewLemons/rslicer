@@ -25,6 +25,7 @@ const HEAT: &str = "
     idle_temperature filament_flush_temp filament_flush_temp_fast filament_tower_interface_print_temp
     standby_temperature_delta filament_preheat_temperature_delta filament_pre_cooling_temperature
     filament_pre_cooling_temperature_nc filament_max_temperature_drop_when_ec
+    filament_cooling_before_tower
     supertack_plate_temp cool_plate_temp textured_cool_plate_temp eng_plate_temp hot_plate_temp textured_plate_temp
     supertack_plate_temp_initial_layer cool_plate_temp_initial_layer textured_cool_plate_temp_initial_layer
     eng_plate_temp_initial_layer hot_plate_temp_initial_layer textured_plate_temp_initial_layer
@@ -122,7 +123,7 @@ const HARMLESS: &str = "
     filament_adhesiveness_category filament_density filament_soluble filament_is_support filament_cost filament_ids
     filament_vendor filament_dev_ams_drying_ams_limitations filament_dev_ams_drying_time
     filament_dev_chamber_drying_time machine_load_filament_time machine_unload_filament_time machine_tool_change_time
-    filament_toolchange_delay filament_minimal_purge_on_wipe_tower filament_cooling_before_tower
+    filament_toolchange_delay filament_minimal_purge_on_wipe_tower
     filament_tower_ironing_area filament_tower_interface_purge_volume machine_hotend_change_time
     machine_prepare_compensation_time filament_ramming_travel_time filament_ramming_travel_time_nc
     filament_prime_volume filament_prime_volume_nc bed_temperature_formula support_chamber_temp_control
