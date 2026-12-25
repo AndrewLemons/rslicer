@@ -8,12 +8,13 @@ use std::io::{self, BufRead};
 use std::ops::ControlFlow;
 
 use rslicer_config::enums::GcodeFlavor;
+use rslicer_geometry::mm_to_units;
 
 use crate::changes::{Change, change, split};
 use crate::interpreter::{Interpreter, Spot};
 use crate::plain::{Letters, has_control, is_plain, letters, without_number};
 use crate::words::{Words, klipper_param};
-use crate::{Cmd, Dialect, Feature, Heater, Op, State};
+use crate::{Cmd, Dialect, Feature, Heater, MoveKind, Op, State};
 
 /// What is kept of a line, in bytes. Firmware reads far less.
 const LONGEST: usize = 16 << 10;
@@ -94,15 +95,16 @@ pub enum What {
     Changes(Change),
 }
 
-/// Reads a file to its end, or until one of the functions says that it is enough. `is_wanted` hears every now and then how
-/// many bytes were read.
+/// Reads a file to its end, or until one of the functions says that it is enough. The printer ends at the height `top`, in mm,
+/// if that is known. `is_wanted` hears every now and then how many bytes were read.
 pub fn scan(
     mut source: impl BufRead,
     dialect: Dialect,
+    top: Option<f64>,
     mut is_wanted: impl FnMut(u64) -> bool,
     mut see: impl FnMut(Deed) -> ControlFlow<()>,
 ) -> io::Result<()> {
-    let mut scan = Scan::new(dialect);
+    let mut scan = Scan { top: top.map(mm_to_units), ..Scan::new(dialect) };
     let (mut line, mut number, mut bytes) = (Vec::new(), 1, 0);
     let mut turn = 0_u64;
     let mut text = String::new();
@@ -163,12 +165,21 @@ enum Block {
     Marlin,
 }
 
+impl Block {
+    /// Objects can be left out from any line on, and maybe only their moves.
+    fn is_object(self) -> bool {
+        self != Self::Condition
+    }
+}
+
 /// How things were before a block.
 #[derive(Clone)]
 struct Skipped {
     by: Block,
     spot: Spot,
     z: i32,
+    /// The lowest height since then at which the nozzle may have stayed, in units.
+    low: i32,
     offsets: [f64; 2],
     is_from_home: bool,
     is_unsure: bool,
@@ -190,13 +201,20 @@ struct Scan {
     is_from_home: bool,
     /// As it was before blocks that may be skipped.
     skipped: Vec<Skipped>,
-    /// How much lower than `state` it may be after objects of Marlin that were left out, in units. That matters for distances:
-    /// the height before was looked at when it went there.
+    top: Option<i32>,
+    /// How much lower than `state` the nozzle may be, in units: after blocks that were left out, and where the printer ended
+    /// before the way up did. A move to a height makes good for it. Everything that starts from the height at hand has to
+    /// [`settle`](Self::settle) first. Without that, such as for lines at the same height, it does not matter: lower places
+    /// were looked at when the nozzle went there.
     hidden: i32,
     /// Nobody knows whether numbers are distances now.
     is_unsure: bool,
     /// What two kinds of printers were told about heights. Each ignores the other.
     offsets: [f64; 2],
+    /// The lowest of the first that was saved.
+    saved_offset: f64,
+    /// The most that both together ever were, in mm.
+    raised: f64,
     shift: f64,
     ops: Vec<Op>,
 }
@@ -213,9 +231,12 @@ impl Scan {
             is_there: [true; 2],
             is_from_home: true,
             skipped: Vec::new(),
+            top: None,
             hidden: 0,
             is_unsure: false,
             offsets: [0.0; 2],
+            saved_offset: 0.0,
+            raised: 0.0,
             shift: 0.0,
             ops: Vec::new(),
         }
@@ -299,6 +320,7 @@ impl Scan {
             by,
             spot: self.interpreter.spot(),
             z: self.state.z,
+            low: self.state.z - self.hidden,
             offsets: self.offsets,
             is_from_home: self.is_from_home,
             is_unsure: self.is_unsure,
@@ -315,19 +337,38 @@ impl Scan {
         let Some(skipped) = self.skipped.pop() else { return true };
         self.is_unsure |= skipped.is_unsure || self.interpreter.is_relative() != skipped.spot.relative;
         let (z, spot) = (self.state.z, self.interpreter.spot());
+        let low = (z - self.hidden).min(skipped.low);
         let (is_same, is_there) = self.interpreter.lowest(&skipped.spot);
         if !is_there {
             self.is_there = [false; 2];
         }
+        self.state.z = z.min(skipped.z);
         if by == Block::Marlin {
+            // Slicers go on after an object as if it was printed, at the height that only it had.
             self.interpreter.rise_to(&spot);
-            self.hidden = self.hidden.max(z.saturating_sub(skipped.z));
-        } else {
-            self.state.z = z.min(skipped.z);
+            self.state.z = z;
         }
+        self.hidden = self.state.z - low;
         self.is_from_home &= skipped.is_from_home;
         self.offsets = [0, 1].map(|i| self.offsets[i].min(skipped.offsets[i]));
         is_same
+    }
+
+    /// Goes on from the lowest place where the nozzle can be. For moves that is where the ones before them went.
+    fn settle(&mut self) {
+        let hidden = std::mem::take(&mut self.hidden);
+        if hidden > 0 {
+            self.interpreter.sink(hidden);
+            self.state.z -= hidden;
+        }
+    }
+
+    /// The same for everything else, which printers also do in objects of which they leave out the moves.
+    fn settle_all(&mut self) {
+        let objects = self.skipped.iter().filter(|skipped| skipped.by.is_object());
+        let low = objects.map(|skipped| skipped.low).min().unwrap_or(i32::MAX);
+        self.hidden = self.hidden.max(self.state.z.saturating_sub(low));
+        self.settle();
     }
 
     fn is_in(&self, by: Block) -> bool {
@@ -352,11 +393,35 @@ impl Scan {
             return ControlFlow::Continue(());
         }
         let is_move = is_move(code);
-        if is_move && self.hidden > 0 && code.contains(['Z', 'z']) {
-            let hidden = std::mem::take(&mut self.hidden);
-            if self.interpreter.is_relative() {
-                self.interpreter.sink(hidden);
-                self.state.z -= hidden;
+        let is_there = self.is_there;
+        if is_move {
+            if code.contains(['Z', 'z']) {
+                match self.interpreter.is_relative() {
+                    true => self.settle(),
+                    false => self.hidden = 0,
+                }
+            }
+        } else {
+            let (name, args) = split(code);
+            match &*name {
+                "G28" if is_home_of_z(args) => self.hidden = 0,
+                "G92" => {
+                    let words = Words::parse(args);
+                    let is_all = !words.has_any(b"XYZE");
+                    if is_all || words.has(b'Z') {
+                        self.settle_all();
+                    }
+                    let is_in_object = self.skipped.iter().any(|skipped| skipped.by.is_object());
+                    let is_unknown = |i: usize| is_in_object || !is_there[i];
+                    if (is_all || words.has(b'X')) && is_unknown(0)
+                        || (is_all || words.has(b'Y')) && is_unknown(1)
+                    {
+                        // Nobody knows what place gets this number.
+                        self.tell(line, "", What::Unclear, see)?;
+                    }
+                }
+                "SAVE_GCODE_STATE" | "RESTORE_GCODE_STATE" | "M401" | "M402" => self.settle_all(),
+                _ => {}
             }
         }
         let mut ops = std::mem::take(&mut self.ops);
@@ -376,22 +441,37 @@ impl Scan {
             self.tell(line, "", What::Unclear, see)?;
         }
         if is_move && !self.is_there.iter().all(|is| *is) {
-            // Once it is told where to go, it is known again.
-            let is_absolute = !self.interpreter.is_relative();
-            self.is_there[0] |= is_absolute && code.contains(['X', 'x']);
-            self.is_there[1] |= is_absolute && code.contains(['Y', 'y']);
+            let goes = [code.contains(['X', 'x']), code.contains(['Y', 'y'])];
+            if !self.interpreter.is_relative() {
+                // Once it is told where to go, it is known again.
+                self.is_there = [0, 1].map(|i| is_there[i] | goes[i]);
+            } else if (0..2).any(|i| goes[i] && !is_there[i]) {
+                // The printer's own G-code may do that, at the end of a print.
+                self.tell(line, code, What::Unclear, see)?;
+            }
         }
         if !is_move {
             let (name, args) = split(code);
             let shift = self.shift;
             match &*name {
                 "G28" => {
-                    self.is_from_home |= args.contains(['Z', 'z']) || !args.contains(['X', 'x', 'Y', 'y']);
+                    self.is_from_home |= is_home_of_z(args);
                     // Printers of Bambu Lab heat the nozzle to clean it with that.
                     let celsius = Words::parse(args).get(b'T').filter(|t| *t > 0.0);
                     ops.extend(celsius.map(nozzle));
                 }
-                "G92" | "RESTORE_GCODE_STATE" => self.interpreter.lower_origin(),
+                "G92" => {
+                    let words = Words::parse(args);
+                    let is_height = words.has(b'Z') || !words.has_any(b"XYE");
+                    // An offset at that time is part of what the number means from now on.
+                    self.interpreter.lower_origin(if is_height { self.raised } else { 0.0 });
+                }
+                "SAVE_GCODE_STATE" => self.saved_offset = self.saved_offset.min(self.offsets[0]),
+                "RESTORE_GCODE_STATE" => {
+                    self.interpreter.lower_origin(0.0);
+                    // Brings back the offset of that time. Which one that was does not matter.
+                    self.offsets[0] = self.offsets[0].min(self.saved_offset);
+                }
                 "G90" | "G91" => self.is_unsure = false,
                 "M622" | "M623" | "M624" | "M625" | "M486" => {
                     let is_clear = match &*name {
@@ -400,11 +480,11 @@ impl Scan {
                         "M624" => self.open(Block::Label),
                         "M625" => self.close(Block::Label),
                         // The next one ends the one before.
-                        _ => match Words::parse(args).get(b'S') {
-                            Some(object) => {
-                                self.close(Block::Marlin) && (object < 0.0 || self.open(Block::Marlin))
-                            }
-                            None => true,
+                        _ => match object(args) {
+                            Object::Next => self.close(Block::Marlin) && self.open(Block::Marlin),
+                            Object::None => self.close(Block::Marlin),
+                            Object::Same => true,
+                            Object::Unclear => false,
                         },
                     };
                     if !is_clear {
@@ -419,13 +499,30 @@ impl Scan {
             if ops.is_empty() {
                 self.other(&name, args, &mut ops);
             }
+            self.shift = self.offsets[0].min(0.0) + self.offsets[1].min(0.0);
+            self.raised = self.raised.max(self.offsets[0].max(0.0) + self.offsets[1].max(0.0));
+            // Numbers mean more again, but the nozzle stays where it is.
+            self.hidden += mm_to_units((self.shift - shift).max(0.0));
             if self.shift < shift {
                 self.tell(line, code, What::Lowered, see)?;
             }
         }
+        let goes = |op: &Op| matches!(op.cmd(), Cmd::Move { .. });
+        if is_move && self.shift < 0.0 && code.contains(['Z', 'z']) && !ops.iter().any(goes) {
+            // To the same number, but that may mean a lower place than it did.
+            let still = Cmd::Move { kind: MoveKind::Travel, to: self.state.pos, dz: 0, e: 0.0 };
+            self.tell(line, code, What::Cmd(still), see)?;
+        }
         for op in &ops {
             self.tell(line, code, What::Cmd(op.cmd()), see)?;
             self.state.apply(*op);
+        }
+        if let Some(top) = self.top.filter(|_| is_move) {
+            self.hidden = self.hidden.max(self.state.z - top);
+        }
+        let low = self.state.z - self.hidden;
+        for skipped in self.skipped.iter_mut().filter(|skipped| skipped.by.is_object()) {
+            skipped.low = skipped.low.min(low);
         }
         self.ops = ops;
         ControlFlow::Continue(())
@@ -510,7 +607,47 @@ impl Scan {
             }
             _ => {}
         }
-        self.shift = self.offsets[0].min(0.0) + self.offsets[1].min(0.0);
+    }
+}
+
+fn is_home_of_z(args: &str) -> bool {
+    args.contains(['Z', 'z']) || !args.contains(['X', 'x', 'Y', 'y'])
+}
+
+/// What `M486` says about the lines to come.
+#[derive(Debug, PartialEq)]
+enum Object {
+    /// They may be left out, or not, whatever happened to those before.
+    Next,
+    /// They belong to no object.
+    None,
+    Same,
+    Unclear,
+}
+
+fn object(args: &str) -> Object {
+    // Names can be in quotes, with anything in them.
+    let args = match args.split_once('"') {
+        Some((before, name)) if name.ends_with('"') => before,
+        _ => args,
+    };
+    let is_whole = |number: &str| {
+        let digits = number.strip_prefix('-').unwrap_or(number);
+        !digits.is_empty() && digits.bytes().all(|b| b.is_ascii_digit())
+    };
+    let mut words = args.split_ascii_whitespace();
+    let first = words.next().unwrap_or("");
+    let is_said = |word: &str| word.strip_prefix(['S', 's']).is_some_and(|n| n.is_empty() || is_whole(n));
+    if words.any(is_said) {
+        return Object::Unclear;
+    }
+    match first.strip_prefix(['S', 's']) {
+        Some(number) if !is_whole(number) => Object::Unclear,
+        Some(number) if number.starts_with('-') => Object::None,
+        Some(_) => Object::Next,
+        // Some printers find an `S` in names, others leave out the current one from here on, or no longer.
+        None if args.contains(['S', 's', 'P', 'p', 'C', 'c', 'U', 'u']) => Object::Next,
+        None => Object::Same,
     }
 }
 
@@ -558,7 +695,7 @@ mod tests {
             all.push((deed.line, deed.what, deed.shift));
             ControlFlow::Continue(())
         };
-        scan(text.as_bytes(), dialect, |_| true, see).unwrap();
+        scan(text.as_bytes(), dialect, None, |_| true, see).unwrap();
         all
     }
 
@@ -627,7 +764,7 @@ mod tests {
             bytes < 50 << 20
         };
         let source = io::BufReader::new(io::repeat(b'\n'));
-        scan(source, Dialect::default(), is_wanted, |_| ControlFlow::Continue(())).unwrap();
+        scan(source, Dialect::default(), None, is_wanted, |_| ControlFlow::Continue(())).unwrap();
         assert!(read >= 50 << 20);
     }
 

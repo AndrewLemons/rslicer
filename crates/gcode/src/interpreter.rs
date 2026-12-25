@@ -173,9 +173,8 @@ impl Interpreter {
     }
 
     /// Counts no shift that lifts the nozzle: not every printer takes it for one.
-    pub(crate) fn lower_origin(&mut self) {
-        let raised = self.origin[2].max(0.0);
-        self.origin[2] -= raised;
+    pub(crate) fn lower_origin(&mut self, by: f64) {
+        self.origin[2] = (self.origin[2] - by).min(0.0);
     }
 
     pub(crate) fn spot(&self) -> Spot {

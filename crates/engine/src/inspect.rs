@@ -126,8 +126,6 @@ pub struct Machine {
 /// What is known about the way so far.
 #[derive(Clone, Copy, Debug, Default)]
 struct Tracker {
-    /// See [`Machine::lost`].
-    lost: f64,
     /// How much filament came out beyond what lines take, over the bed and beside it.
     heaps: [f64; 2],
 }
@@ -288,7 +286,8 @@ impl Machine {
         let mut trackers = [Tracker::default(); 2];
         let mut is_unclear = false;
         let mut source = source.take(left.saturating_add(1));
-        scan(&mut source, self.dialect.clone(), is_wanted, |deed| {
+        let top = self.space.as_ref().map(|(space, _)| space.volume.height);
+        scan(&mut source, self.dialect.clone(), top, is_wanted, |deed| {
             if deed.what == What::Unclear {
                 // One is enough, and to compare takes time.
                 if is_unclear || self.own.has(deed.code) {
@@ -310,12 +309,11 @@ impl Machine {
                     *old = Some(Found { harm, line: deed.line, at, z });
                 }
             };
-            self.judge(&deed, tracker.lost, &mut tell);
+            self.judge(&deed, &mut tell);
             if let Some(filament) = heap {
                 let state = deed.state;
                 tell(Harm::Heap { filament }, state.pos.to_mm(), f64::from(state.z) * MM_PER_UNIT);
             }
-            tracker.lost = self.lost(&deed, tracker.lost);
             ControlFlow::Continue(())
         })?;
         if is_cancelled {
@@ -346,20 +344,6 @@ impl Machine {
         (e > 0.0 && *heap > HEAPS[is_beside] && !self.own.has_whole(deed.code)).then_some(*heap)
     }
 
-    /// How much of the way up printers leave out because they end there. Distances from then on start lower than
-    /// the file makes believe.
-    fn lost(&self, deed: &Deed, lost: f64) -> f64 {
-        let (What::Cmd(Cmd::Move { dz, .. }), Some((space, _))) = (deed.what, &self.space) else {
-            return lost;
-        };
-        if dz == 0 {
-            return lost;
-        }
-        let lost = if deed.is_relative { lost } else { 0.0 };
-        let z = f64::from(deed.state.z + dz) * MM_PER_UNIT - lost;
-        lost + (z - space.volume.height).max(0.0)
-    }
-
     /// Whether the printer's own G-code does this too. Without limits or not makes no difference where it stands, but for
     /// what is dangerous the numbers have to be the same.
     fn is_usual(&self, change: Change, code: &str) -> bool {
@@ -371,9 +355,9 @@ impl Machine {
             && (!change.effect.is_dangerous() || change.code == "M211" || self.own.has(code))
     }
 
-    fn judge(&self, deed: &Deed, lost: f64, mut tell: impl FnMut(Harm, DVec2, f64)) {
+    fn judge(&self, deed: &Deed, mut tell: impl FnMut(Harm, DVec2, f64)) {
         let state = deed.state;
-        let from = f64::from(state.z) * MM_PER_UNIT + deed.shift - lost;
+        let from = f64::from(state.z) * MM_PER_UNIT + deed.shift;
         let cmd = match deed.what {
             What::Cmd(cmd) => cmd,
             What::Unclear => return tell(Harm::Unclear, state.pos.to_mm(), from),
@@ -512,7 +496,7 @@ impl Reach {
                 ControlFlow::Continue(())
             };
             // Reading from memory cannot fail.
-            _ = scan(text.as_bytes(), dialect.clone(), |_| true, see);
+            _ = scan(text.as_bytes(), dialect.clone(), None, |_| true, see);
         }
         let offset = printer.get_or_default(keys::Z_OFFSET).min(0.0);
         reach.around =
@@ -574,6 +558,9 @@ fn plain(template: &str) -> String {
 }
 
 #[cfg(test)]
+mod heights;
+
+#[cfg(test)]
 mod tests {
     use std::fs::File;
     use std::io::BufReader;
@@ -588,19 +575,19 @@ mod tests {
     use crate::testing::cuboid;
     use crate::{Keep, Session, Snapshot, make_room_for_tower};
 
-    fn machine(name: &str) -> Machine {
+    pub(super) fn machine(name: &str) -> Machine {
         let catalog = Catalog::new(Library::embedded());
         let printer = catalog.find(rslicer_presets::Kind::Printer, name).unwrap().preset().unwrap();
         Machine::of(Library::embedded(), &printer.into(), &[]).unwrap()
     }
 
-    const P1S: &str = "Bambu Lab P1S 0.4 nozzle";
+    pub(super) const P1S: &str = "Bambu Lab P1S 0.4 nozzle";
 
     fn all(machine: &Machine, source: impl BufRead) -> Vec<Found> {
         machine.inspect(source, &mut { LONGEST }, || true).unwrap()
     }
 
-    fn harms(machine: &Machine, text: &str) -> Vec<Harm> {
+    pub(super) fn harms(machine: &Machine, text: &str) -> Vec<Harm> {
         let mut found = all(machine, text.as_bytes());
         found.sort_by_key(|found| found.harm.kind());
         let round = |x: f64| (x * 100.0).round() / 100.0;
@@ -703,6 +690,24 @@ mod tests {
             "M221 S999",
             "HIGHM486 S0\nG1 Z200\nM486 S-1\nG91\nG1 Z-150",
             "HIGHM486 S0\nG1 Z200\nM486 S1\nG91\nG1 Z-150",
+            "HIGHM486 S0\nG1 Z60\nM486 S-1\nG92 Z60\nG1 Z0.2",
+            "HIGHM486 S0\nG1 Z60\nG92 Z60\nM486 S-1\nG1 Z0.2",
+            "HIGHM486 S0\nG1 Z60\nM486 AXS-1\nG91\nG1 Z-58",
+            "HIGHM486 S0\nG1 Z60\nM486 P0\nG92 Z60\nM486 S-1\nG1 Z0.2",
+            "HIGHM624 AQAAAAAAAAA=\nG1 Z200\nM625\nG92 Z200\nG1 Z0.2",
+            "HIGHM622 J1\nG1 Z200\nM623\nG92 Z200\nG1 Z0.2",
+            "HIGHG1 Z500\nG92 Z500\nG1 Z100",
+            "HIGHM486 S0\nG1 X200\nM486 S-1\nG92 X200\nG1 X0",
+            "HIGHM486 S0\nG1 X200\nG92 X200\nM486 S-1\nG1 X0",
+            "HIGHM622 J1\nG1 X20\nM623\nG91\nG1 X100",
+            "HIGHSET_GCODE_OFFSET Z=-5\nG1 Z5\nSET_GCODE_OFFSET Z=0\nG91\nG1 Z-4",
+            "HIGHG1 Z3\nG29.1 Z-4\nG1 Z3",
+            "HIGHM486 S",
+            "HIGHM486 Sx",
+            "HIGHM486 S1.5",
+            "HIGHM486 S -1",
+            "HIGHM486 Acube S-1",
+            "HIGHM486 S0 S-1",
             "HIGHM486 S0\nM622 J1\nG1 Z200\nM486 S-1\nM623\nG91\nG1 Z-150",
             "HIGHM486 S0\nG1 Z200\nM486 S-1\nG1 X90\nG91\nG1 X10\nG1 Z-150",
             "HIGHM624 AQAAAAAAAAA=\nG1 Z200\nM625\nG91\nG1 Z-150",
@@ -731,6 +736,8 @@ mod tests {
             "M221 S95\nM220 S100",
             "HIGHM486 S0\nG1 Z4\nM486 S-1\nG1 X90 Z0.2 E2",
             "HIGHG91\nG1 Z-4.8\nG1 X50 E5\nG90",
+            "HIGHM486 S0\nM486 Acube_id_0_copy_0\nM486 S-1\nG1 Z0.2\nM486 S0\nG1 X90 E2\nM486 S-1",
+            "HIGHG92 Z6\nG1 Z1.2\nG1 X50 E5",
             "HIGHM622 J1\nG1 Z20\nM623\nG1 Z0.2\nG1 X50 E5",
         ] {
             assert_eq!(harms(&p1s, &text.replace("HIGH", HIGH)), [], "{text}");
