@@ -55,6 +55,8 @@ pub fn bundle(folder: &Path) -> anyhow::Result<()> {
     let cargo = env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let mut build = Command::new(cargo);
     build.args(["build", "--release", "--locked", "-p", "rslicer-app", "-p", "rslicer-cli"]);
+    // The tool of Rust's toolchain that drops symbols does not work everywhere, so that of the system does it below.
+    build.args(["--config", "profile.release.strip=\"none\""]);
     // Messages about panics name source files. The name of who builds is none of their readers' business.
     let sources = env::var_os("CARGO_HOME").map(PathBuf::from);
     let sources =
@@ -78,7 +80,10 @@ pub fn bundle(folder: &Path) -> anyhow::Result<()> {
     fs::create_dir_all(&resources)?;
     for name in ["rslicer-app", "rslicer"] {
         let from = built.join(name);
-        fs::copy(&from, programs.join(name)).with_context(|| format!("cannot copy {}", from.display()))?;
+        let to = programs.join(name);
+        fs::copy(&from, &to).with_context(|| format!("cannot copy {}", from.display()))?;
+        // Makes the signature of the linker invalid, so this comes before signing.
+        run(Command::new("/usr/bin/strip").arg(&to))?;
     }
     fs::write(contents.join("Info.plist"), info())?;
     fs::write(resources.join("rslicer.icns"), icon(&fs::read_to_string(root.join("assets/icon.svg"))?)?)?;
