@@ -29,7 +29,7 @@ app ─┬─ ui (design system)        cli ── engine
 | `emboss` | text and SVG as solids, flat or following a surface; fonts; how they stay editable |
 | `step` | STEP files: parser, CAD geometry, closed meshes to a chosen deflection, assemblies, what was lost |
 | `config` | declarative option table, typed configs, (de)serialization, migrations, G-code template language |
-| `presets` | preset files, libraries of them, facts about the printer, resolution with its trace, checks; see `PRESETS.md` |
+| `presets` | preset files, libraries of them, facts about the printer, resolution with its trace, checks, and the configuration that follows from chosen presets; see `PRESETS.md` |
 | `library` | the official presets in `library/`, packed into the program by its build script |
 | `orca` | the only crate that knows the presets of Orca and Bambu Studio |
 | `model` | the project document: objects, parts, instances, painting, plates |

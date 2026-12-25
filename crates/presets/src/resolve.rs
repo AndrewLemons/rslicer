@@ -73,6 +73,12 @@ impl Chain {
         self.links.iter().map(|link| (&link.key, &*link.preset))
     }
 
+    /// The part of the chain that ends with a preset: what others of it build on.
+    pub fn up_to(&self, preset: &PresetKey) -> Option<Self> {
+        let index = self.links.iter().position(|link| link.key == *preset)?;
+        Some(Self { links: self.links[..=index].to_vec() })
+    }
+
     /// What of the files could not be used.
     pub fn problems(&self) -> impl Iterator<Item = (&str, &Problem)> {
         self.links.iter().flat_map(|link| link.preset.problems.iter().map(|problem| (&*link.file, problem)))

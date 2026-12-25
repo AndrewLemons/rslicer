@@ -13,6 +13,9 @@ pub struct Setup {
     /// By slot: the first is filament 1 of the project.
     pub filaments: Vec<Choice>,
     /// What the project sets for itself. It goes before all presets and their edits.
+    ///
+    /// Settings of presets are changed as in [`Choice::edits`], where those of filaments can also have one element for each
+    /// filament. Settings that only projects have are filled in where they are missing.
     pub project: DynamicConfig,
 }
 
@@ -22,8 +25,10 @@ pub struct Choice {
     pub preset: PresetKey,
     /// Changes that are not saved in the preset; they replace what the preset resolves to.
     ///
-    /// Most settings are lists with a slot for each tool or nozzle variant. A change with one slot is for all of them. One
-    /// with more is slot by slot, and leaves out with `nil` what it does not change.
+    /// Most settings are lists with a slot for each tool or nozzle variant. A change with one element is for all of them.
+    /// Others have one for each tool or one for each slot, and for the limits of a printer perhaps one for each mode of
+    /// each slot; they leave out with `nil` what they do not change. [`Part::places`](crate::Part::places) tells what the
+    /// slots are. A change of what is installed, such as the diameter of the nozzle, has presets resolved for that.
     pub edits: DynamicConfig,
 }
 

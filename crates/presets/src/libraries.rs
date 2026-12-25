@@ -8,7 +8,7 @@ use crate::facts::{Conditions, Facts};
 use crate::index::{Entry, Shown};
 use crate::library::{Library, LoadError};
 use crate::names::{Kind, LibraryId, PresetKey};
-use crate::preset::{Preset, PrinterSection, Section, inherit_codes};
+use crate::preset::{Installed, Preset, PrinterSection, Section, inherit_codes};
 use crate::resolve::Chain;
 
 /// The libraries that presets can come from.
@@ -217,7 +217,12 @@ impl Libraries {
         Ok(line)
     }
 
-    fn expect(&self, kind: Kind, key: &PresetKey, by: Option<Found>) -> Result<Found<'_>, ChainError> {
+    pub(crate) fn expect(
+        &self,
+        kind: Kind,
+        key: &PresetKey,
+        by: Option<Found>,
+    ) -> Result<Found<'_>, ChainError> {
         if let Some(found) = self.find(kind, key) {
             return Ok(found);
         }
@@ -283,22 +288,37 @@ impl Libraries {
     /// `tool` counts from 1 and is for printers with several. Change the nozzle with [`Facts::with_nozzle`] to ask for
     /// another than the installed one.
     pub fn facts(&self, printer: &PresetKey, tool: Option<u32>) -> Result<Facts, ChainError> {
+        self.facts_with(printer, &Installed::default(), tool)
+    }
+
+    /// As [`facts`](Self::facts), with other parts than the preset says. Fields that are empty are those of the preset.
+    pub fn facts_with(
+        &self,
+        printer: &PresetKey,
+        installed: &Installed,
+        tool: Option<u32>,
+    ) -> Result<Facts, ChainError> {
+        fn at<T: Clone>(own: &[T], preset: &[T], index: usize) -> Option<T> {
+            let list = if own.is_empty() { preset } else { own };
+            list.get(index).or(list.first()).cloned()
+        }
         let found = self.expect(Kind::Printer, printer, None)?;
         let mut facts = Facts { printer: self.names(found)?, tool, ..Facts::default() };
         let index = tool.map_or(0, |tool| tool.saturating_sub(1) as usize);
-        if let Section::Printer(printer) = self.summary(found)?.section {
-            fn at<T: Clone>(list: &[T], index: usize) -> Option<T> {
-                list.get(index).or(list.first()).cloned()
-            }
-            facts.nozzle = at(&printer.installed.nozzle, index)
-                .or(printer.default_nozzle)
-                .or(printer.nozzles.first().copied());
-            facts.nozzle_material = at(&printer.installed.nozzle_material, index);
-            facts.nozzle_flow = at(&printer.installed.nozzle_flow, index)
-                .or(printer.nozzle_flows.first().cloned())
-                .or(Some("standard".into()));
-        }
-        facts.tags = self.printer(found, &facts)?.tags.unwrap_or_default();
+        let Section::Printer(printer) = self.summary(found)?.section else { return Ok(facts) };
+        let preset = &printer.installed;
+        facts.nozzle = at(&installed.nozzle, &preset.nozzle, index)
+            .or(printer.default_nozzle)
+            .or(printer.nozzles.first().copied());
+        facts.nozzle_material = at(&installed.nozzle_material, &preset.nozzle_material, index);
+        let flow = at(&installed.nozzle_flow, &preset.nozzle_flow, index);
+        let usual = |printer: &PrinterSection| Some(printer.nozzle_flows.first()?.clone());
+        let standard = || Some("standard".to_owned());
+        facts.nozzle_flow = flow.clone().or_else(|| usual(&printer)).or_else(standard);
+        let printer = self.printer(found, &facts)?;
+        // Some diameters only come with another flow than the others.
+        facts.nozzle_flow = flow.or_else(|| usual(&printer)).or_else(standard);
+        facts.tags = printer.tags.unwrap_or_default();
         let settings = self.chain(Kind::Printer, &found.key())?.resolve(&facts);
         facts.extruder =
             extruder_type(rslicer_config::Lookup::value(&settings, keys::EXTRUDER_TYPE.id), index);
@@ -306,7 +326,7 @@ impl Libraries {
     }
 }
 
-fn extruder_type(value: Option<&Value>, index: usize) -> Option<String> {
+pub(crate) fn extruder_type(value: Option<&Value>, index: usize) -> Option<String> {
     let Value::Enums(list) = value.unwrap_or(keys::EXTRUDER_TYPE.id.default_value()) else { return None };
     let value: EnumValue = list.get(index).or(list.first()).copied().flatten()?;
     Some(crate::options::word(value).into())

@@ -8,8 +8,9 @@ use std::path::Path;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
+use rslicer_config::{Lookup, keys};
 use rslicer_presets::check::check_library;
-use rslicer_presets::{Kind, Libraries, Library, pack::pack};
+use rslicer_presets::{Kind, Libraries, Library, Setup, pack::pack};
 
 /// Counts the bytes in use.
 struct Counting;
@@ -95,6 +96,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         "search: {:.2?}",
         best(50, || libraries.search(Kind::Filament, "brand-3 petg", Some(&facts)).count()).0
     );
+    let process = libraries.all(Kind::Process).nth(1).expect("there are 500").key();
+    for count in [1, 4, 16] {
+        let mut setup =
+            Setup::new(printers[7].clone(), process.clone(), filaments[1..=count].iter().cloned());
+        let (first, composition) = best(20, || libraries.compose(&setup));
+        setup
+            .project
+            .set(keys::FLUSH_VOLUMES_MATRIX, composition?.config.get_or_default(keys::FLUSH_VOLUMES_MATRIX));
+        let again = best(20, || libraries.compose(&setup)).0;
+        println!("compose with {count} filaments: {first:.2?}, {again:.2?} with known flush volumes");
+    }
     Ok(())
 }
 
