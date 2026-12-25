@@ -32,7 +32,7 @@ pub fn check(snapshot: &Snapshot) -> Result<(Plate, Vec<Problem>), Vec<Problem>>
 }
 
 fn validate(plate: &Plate) -> Vec<Problem> {
-    let mut check = Check { plate, config: &plate.config, problems: Vec::new() };
+    let mut check = Check { plate, config: &plate.config, problems: plate.notes.clone() };
     check.settings();
     check.filaments();
     check.printer();
@@ -122,25 +122,15 @@ impl Check<'_> {
         }
     }
 
-    /// Rounding of long absolute positions is avoided by going back to zero on each layer.
+    /// Firmware may not know commands in lowercase, while the slicer counts from zero after them.
     fn extruder_reset(&mut self) {
         let before = Resets::find(&self.config.get_or_default(keys::BEFORE_LAYER_CHANGE_GCODE));
         let layer = Resets::find(&self.config.get_or_default(keys::LAYER_CHANGE_GCODE));
-        let is_relative = self.is(keys::USE_RELATIVE_E_DISTANCES);
         for (key, resets) in [(keys::BEFORE_LAYER_CHANGE_GCODE, &before), (keys::LAYER_CHANGE_GCODE, &layer)]
         {
-            if !is_relative && resets.any {
-                self.error(key, Reason::ResetNeedsRelative);
-            } else if resets.any && !resets.exact {
+            if resets.any && !resets.exact {
                 self.error(key, Reason::ResetInLowercase);
             }
-        }
-        let flavor = self.config.get_or_default(keys::GCODE_FLAVOR);
-        let needs_reset = is_relative
-            && matches!(flavor, GcodeFlavor::MarlinLegacy | GcodeFlavor::Marlin2)
-            && !self.plate.is_bambu;
-        if needs_reset && !before.any && !layer.any {
-            self.error(keys::BEFORE_LAYER_CHANGE_GCODE, Reason::NoReset);
         }
     }
 
@@ -552,14 +542,17 @@ impl Check<'_> {
         }
 
         // Line widths.
-        let is_thin = |width: Option<FloatOrPercent>, nozzle: f64| {
-            let width = width.map_or(0.0, |w| w.over(nozzle));
-            width != 0.0 && width <= height
+        // Round lines, as wide as they are high, stick badly but can be printed.
+        let thin = |key: OptionId, width: Option<FloatOrPercent>| -> Option<Problem> {
+            let width = width.map_or(0.0, |w| w.over(smallest));
+            match width {
+                w if w == 0.0 || w > height + EPSILON_MM => None,
+                w if w < height - EPSILON_MM => Some(error(key, Reason::ThinLines)),
+                _ => Some(Problem::warning(Reason::RoundLines).with_setting(key)),
+            }
         };
         let widths = [keys::LINE_WIDTH].into_iter().chain(supported.then_some(keys::SUPPORT_LINE_WIDTH));
-        for key in widths.filter(|key| is_thin(config.get(*key), smallest)) {
-            found.push(error(key.into(), Reason::ThinLines));
-        }
+        found.extend(widths.filter_map(|key| thin(key.into(), config.get(key))));
         let thin_bridges =
             config.get_or_default(keys::THICK_BRIDGES) && config.get_or_default(keys::THICK_INTERNAL_BRIDGES);
         for region in object.region_configs() {
@@ -571,9 +564,7 @@ impl Check<'_> {
                 keys::INTERNAL_SOLID_INFILL_LINE_WIDTH,
                 keys::TOP_SURFACE_LINE_WIDTH,
             ];
-            for key in walls.into_iter().filter(|key| is_thin(region_config.get(*key), smallest)) {
-                found.push(error(key.into(), Reason::ThinLines));
-            }
+            found.extend(walls.into_iter().filter_map(|key| thin(key.into(), region_config.get(key))));
             let width = region_config.get_or_default(keys::BRIDGE_LINE_WIDTH);
             let mut filaments = Vec::new();
             region_filaments(region, &self.plate.tools, has_brim(&object.config), &mut filaments);
@@ -663,12 +654,6 @@ impl Check<'_> {
         let filament = self.config.get_or_default(keys::WIPE_TOWER_FILAMENT);
         if filament > 0 && MixedFilaments::of(self.config).is_mixed(filament as usize - 1) {
             self.error(keys::WIPE_TOWER_FILAMENT, Reason::MixedTowerFilament);
-        }
-        if !self.is(keys::USE_RELATIVE_E_DISTANCES) {
-            self.error(keys::USE_RELATIVE_E_DISTANCES, Reason::TowerNeedsRelative);
-        }
-        if self.is(keys::OOZE_PREVENTION) && self.is(keys::SINGLE_EXTRUDER_MULTI_MATERIAL) {
-            self.error(keys::OOZE_PREVENTION, Reason::OozePreventionWithTower);
         }
         let diameters = self.config.get_or_default(keys::FILAMENT_DIAMETER);
         let size = |f: &FilamentId| (self.plate.tools.nozzle(*f).diameter, diameters.at(f.index()));
@@ -1101,6 +1086,51 @@ mod tests {
         let found = problems(&thin);
         let problem = found.iter().find(|p| p.reason == Reason::ThinLines).unwrap();
         assert_eq!((problem.object, problem.setting), (Some(0), Some(keys::OUTER_WALL_LINE_WIDTH.id)));
+    }
+
+    /// Some presets make lines as wide as the layers are high.
+    #[test]
+    fn round_lines_are_only_a_warning() {
+        let one = snapshot(&[(DVec2::splat(50.0), DVec3::splat(20.0))]);
+        let one = with(&one, keys::LAYER_HEIGHT, 0.2);
+        let found = |width: f64| {
+            let found = problems(&with(&one, keys::OUTER_WALL_LINE_WIDTH, FloatOrPercent::Value(width)));
+            let is_about = |p: &Problem| p.setting == Some(keys::OUTER_WALL_LINE_WIDTH.id);
+            found.into_iter().find(is_about).map(|p| (p.is_error(), p.reason))
+        };
+        assert_eq!(found(0.19), Some((true, Reason::ThinLines)));
+        assert_eq!(found(0.2), Some((false, Reason::RoundLines)));
+        assert_eq!(found(0.21), None);
+    }
+
+    #[test]
+    fn misprints_of_presets_are_corrected_with_a_note() {
+        let one = snapshot(&[(DVec2::splat(50.0), DVec3::splat(20.0))]);
+        let key = keys::FILAMENT_SHRINKAGE_COMPENSATION_Z;
+        let one = with(&one, key, [rslicer_config::Percent(0.22)].into_iter().collect());
+        let (plate, found) = check(&one).unwrap();
+        assert_eq!(plate.config.get_or_default(key).at(0).0, 99.78);
+        let reason = Reason::Misprint { written: "0.22%".into(), meant: "99.78%".into() };
+        let note = found.iter().find(|p| p.reason == reason).unwrap();
+        assert_eq!((note.is_error(), note.setting), (false, Some(key.id)));
+    }
+
+    /// Changes between filaments of one nozzle leave it no time to ooze.
+    #[test]
+    fn ooze_prevention_gives_way_to_a_tower() {
+        let mut pair =
+            snapshot(&[(DVec2::splat(50.0), DVec3::splat(9.0)), (DVec2::splat(80.0), DVec3::splat(9.0))]);
+        let mut second = DynamicConfig::default();
+        second.set(keys::EXTRUDER, 2);
+        pair.objects[1].config = second.into();
+        let pair = with(&pair, keys::FILAMENT_DIAMETER, vec![1.75; 2].into());
+        let pair = with(&pair, keys::OOZE_PREVENTION, true);
+        let pair = with(&pair, keys::ENABLE_PRIME_TOWER, true);
+        for shared in [true, false] {
+            let (plate, found) = check(&with(&pair, keys::SINGLE_EXTRUDER_MULTI_MATERIAL, shared)).unwrap();
+            assert_eq!(plate.print.temperature.ooze_prevention, !shared);
+            assert_eq!(found.iter().any(|p| p.reason == Reason::OozePreventionWithTower), shared);
+        }
     }
 
     #[test]

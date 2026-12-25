@@ -6,6 +6,7 @@ use std::sync::Arc;
 use rslicer_config::enums::{BrimType, SupportType};
 use rslicer_config::exclusions::Exclusions;
 use rslicer_config::mixed::MixedFilaments;
+use rslicer_config::validate::correct_misprints;
 use rslicer_config::{
     Defaults, DynamicConfig, Layers, Lookup, ObjectConfig, PrintConfig, RegionConfig, Settings, keys,
     normalize, variants,
@@ -38,6 +39,8 @@ pub struct Plate {
     pub is_bambu: bool,
     /// The filaments that the plate uses, mixed ones included, in ascending order.
     pub filaments: Vec<FilamentId>,
+    /// What the user should know about how the settings were settled.
+    pub(crate) notes: Vec<Problem>,
 }
 
 /// An object that is sliced once. Copies turned or scaled differently are objects of their own.
@@ -221,6 +224,12 @@ impl Plate {
         let mut full = DynamicConfig::defaults();
         full.apply(&snapshot.config);
         normalize::normalize(&mut full);
+        let mut notes: Vec<Problem> = correct_misprints(&mut full)
+            .into_iter()
+            .map(|(id, written, meant)| {
+                Problem::warning(Reason::Misprint { written, meant }).with_setting(id)
+            })
+            .collect();
         // Projects have an entry for each plate.
         for key in [keys::WIPE_TOWER_X, keys::WIPE_TOWER_Y] {
             let position =
@@ -293,7 +302,19 @@ impl Plate {
         let real = mixed.expand(filaments.iter().map(|f| f.index()));
         let used = filaments.iter().map(|f| f.index()).chain(real).collect::<BTreeSet<_>>().len();
         let copies = drafts.iter().map(|d| d.copies.offsets.len()).sum();
-        let print = if normalize::settle_prime_tower(&mut full, copies, used).is_empty() {
+        let mut is_settled = normalize::settle_prime_tower(&mut full, copies, used).is_empty();
+        // A nozzle that all filaments share never waits. The reference refuses to slice.
+        let is_on = |key| full.get_or_default(key);
+        if is_on(keys::ENABLE_PRIME_TOWER)
+            && is_on(keys::OOZE_PREVENTION)
+            && is_on(keys::SINGLE_EXTRUDER_MULTI_MATERIAL)
+        {
+            full.set(keys::OOZE_PREVENTION, false);
+            is_settled = false;
+            let note = Problem::warning(Reason::OozePreventionWithTower);
+            notes.push(note.with_setting(keys::OOZE_PREVENTION));
+        }
+        let print = if is_settled {
             print
         } else {
             let plate_object = ObjectConfig::from_lookup(&full);
@@ -317,7 +338,15 @@ impl Plate {
             problems.push(Problem::error(Reason::EmptyPlate));
         }
         if problems.is_empty() {
-            Ok(Self { config: Arc::new(full), print: Arc::new(print), tools, objects, is_bambu, filaments })
+            Ok(Self {
+                config: Arc::new(full),
+                print: Arc::new(print),
+                tools,
+                objects,
+                is_bambu,
+                filaments,
+                notes,
+            })
         } else {
             Err(problems)
         }

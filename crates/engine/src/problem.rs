@@ -58,6 +58,8 @@ pub enum Reason {
     Heights(HeightError),
     #[error("The setting cannot be used: {0}.")]
     Setting(rslicer_config::validate::Reason),
+    #[error("The preset has {written}, which must be a mistake of its author. {meant} is used instead.")]
+    Misprint { written: String, meant: String },
 
     #[error("The object is not entirely on the bed.")]
     OutsideBed,
@@ -166,12 +168,8 @@ pub enum Reason {
     #[error("Precise walls need inner walls to be printed first.")]
     PreciseWallNeedsInnerFirst,
 
-    #[error("\"G92 E0\" does not work with absolute extruder positions.")]
-    ResetNeedsRelative,
     #[error("\"G92 E0\" has to be written in capitals.")]
     ResetInLowercase,
-    #[error("Relative extruder positions need \"G92 E0\" on each layer, or they get less precise.")]
-    NoReset,
     #[error(
         "The G-code has the comment \";{0}\", which the slicer uses itself. Previews and printers may take it for \
          something else."
@@ -180,8 +178,10 @@ pub enum Reason {
 
     #[error("The layer is higher than the nozzle is wide.")]
     LayerOverNozzle,
-    #[error("The lines are not wider than the layer is high.")]
+    #[error("The lines are narrower than the layer is high.")]
     ThinLines,
+    #[error("The lines are only as wide as the layer is high, so they may not stick well to each other.")]
+    RoundLines,
     #[error("Bridge lines cannot be wider than the nozzle.")]
     WideBridges,
 
@@ -202,9 +202,7 @@ pub enum Reason {
     PreciseHeightWithTower,
     #[error("The filament of the prime tower cannot be a mixed one.")]
     MixedTowerFilament,
-    #[error("A prime tower needs relative extruder positions.")]
-    TowerNeedsRelative,
-    #[error("Ooze prevention does not work with a prime tower if all filaments share a nozzle.")]
+    #[error("Ooze prevention is left out, as all filaments share a nozzle.")]
     OozePreventionWithTower,
     #[error("Prime towers may not work well with nozzles or filaments of different diameters.")]
     TowerWithSizes,

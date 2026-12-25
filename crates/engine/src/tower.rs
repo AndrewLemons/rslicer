@@ -19,8 +19,10 @@ use crate::snapshot::Snapshot;
 /// More than half the width of any line on the tower, in mm: outlines are in the middle of lines.
 const HALF_LINE: f64 = 0.5;
 const MARGIN: f64 = 2.0;
-/// mm
+/// Settings are written with three decimals in mm, which must not put the tower over the edge of the bed.
 const ROUNDING: f64 = 1e-3;
+/// What the tower that is printed may reach beyond the expected one, in mm: layers of another height take other widths.
+const SPARE: f64 = 1.0;
 
 impl Plate {
     /// The room that the prime tower takes at most, to show it before slicing and to keep objects away from it.
@@ -107,10 +109,13 @@ pub fn make_room_for_tower(snapshot: &mut Snapshot, gap: f64) -> Option<DVec2> {
             hull
         }));
     }
-    // Settings are written with three decimals, which must not put it over the edge again.
-    let bed = shared_area(&plate.print).offset(-ROUNDING * UNITS_PER_MM);
-    let bed: Polygon = bed.points().iter().copied().collect();
-    let shift = shape.shift_to_clear(&bed, &taken, gap)?;
+    let area = shared_area(&plate.print);
+    let find = |margin: f64| {
+        let bed = area.offset(-margin * UNITS_PER_MM);
+        let bed: Polygon = bed.points().iter().copied().collect();
+        shape.shift_to_clear(&bed, &taken, gap)
+    };
+    let shift = find(SPARE).or_else(|| find(ROUNDING))?;
     let tower = &plate.print.tower;
     let to = DVec2::new(tower.wipe_tower_x.at(0), tower.wipe_tower_y.at(0)) + shift.to_mm();
     let to = (to * 1e3).round() / 1e3;
