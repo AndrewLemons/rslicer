@@ -494,7 +494,7 @@ impl<'a> Reader<'a> {
                     .checked_sub(count)
                     .ok_or_else(|| FormatError::damaged(&self.names[0], "parts have triangles in common"))?;
                 let mut part = geometry.piece(first, last).part(*transform);
-                read_part(info, &mut part, &mut self.report);
+                read_part(info, &mut part, &mut self.report, &mut self.notes);
                 self.read_files(info, &mut part, &[])?;
                 object.parts.push(part);
             }
@@ -511,7 +511,7 @@ impl<'a> Reader<'a> {
                 let mut part = geometry.part(*transform);
                 part.name = self.files[leaf.0].objects[&leaf.1].name.clone();
                 if let Some(info) = info {
-                    read_part(info, &mut part, &mut self.report);
+                    read_part(info, &mut part, &mut self.report, &mut self.notes);
                     let masks = geometry.masks.clone();
                     self.copied += masks.iter().map(Paint::memory).sum::<usize>();
                     if self.copied > MAX_COPIED {
@@ -708,7 +708,7 @@ impl<'a> Reader<'a> {
         let mut custom = None;
         for name in [super::CUSTOM_GCODE, PRUSA_CUSTOM_GCODE] {
             if let Some(data) = archive.read_text(name)? {
-                custom = Some(extras::read_custom_gcode(&data).map_err(|e| e.at(name))?);
+                custom = Some(extras::read_custom_gcode(&data, &mut self.notes).map_err(|e| e.at(name))?);
             }
         }
         let mut custom = custom.unwrap_or_default();

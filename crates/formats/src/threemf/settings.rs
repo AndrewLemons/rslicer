@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use rslicer_config::names::clean_name;
 use rslicer_config::{DynamicConfig, LoadReport, Loader, OptionId, Problem, keys};
+use rslicer_emboss::MAX_CHARS;
 use rslicer_geometry::glam::{DAffine3, DVec3};
 use rslicer_model::{
     Emboss, EmbossShape, Object, Origin, Part, PartKind, Plate, SeamModifier, Shared, SvgFile, TextStyle,
@@ -14,6 +15,7 @@ use rslicer_model::{
 
 use super::model::transform;
 use crate::number;
+use crate::scene::Notes;
 use crate::xml::{Element, escape};
 
 /// Unknown options that are listed.
@@ -89,7 +91,7 @@ pub(super) fn read_object(element: &Element, object: &mut Object, report: &mut L
 
 /// Takes over what is said about a part. Its geometry stays as it is.
 // Orca: bbs_3mf.cpp::_generate_volumes_new
-pub(super) fn read_part(element: &Element, part: &mut Part, report: &mut LoadReport) {
+pub(super) fn read_part(element: &Element, part: &mut Part, report: &mut LoadReport, notes: &mut Notes) {
     part.kind = element.attribute("subtype").map_or(PartKind::Solid, kind_from);
     let mut loader = Loader::new();
     let mut dormant = Vec::new();
@@ -129,7 +131,7 @@ pub(super) fn read_part(element: &Element, part: &mut Part, report: &mut LoadRep
     let (settings, problems) = loader.finish();
     part.settings = settings;
     merge(report, problems);
-    part.emboss = read_emboss(element).map(|mut emboss| {
+    part.emboss = read_emboss(element, notes).map(|mut emboss| {
         // The reference moves meshes to their centre as it reads them, and expects this in the correction.
         let to_center = DAffine3::from_translation(-part.mesh.bounds().center().as_dvec3());
         let correction = emboss.shape.correction.map(|c| c * to_center);
@@ -138,7 +140,7 @@ pub(super) fn read_part(element: &Element, part: &mut Part, report: &mut LoadRep
     });
 }
 
-fn read_emboss(part: &Element) -> Option<Emboss> {
+fn read_emboss(part: &Element, notes: &mut Notes) -> Option<Emboss> {
     let shape = part.child("slic3rpe:shape");
     let text = part.child("slic3rpe:text");
     // Older versions had both in one element.
@@ -155,12 +157,19 @@ fn read_emboss(part: &Element) -> Option<Emboss> {
         file: (!entry.is_empty() || !path.is_empty()).then_some(SvgFile { path, entry, data: None }),
         correction: source.attribute("transform").and_then(|t| transform(t, 1.0)),
     };
-    Some(Emboss { shape, text: text.map(read_text) })
+    Some(Emboss { shape, text: text.map(|text| read_text(text, notes)) })
 }
 
 // Orca: bbs_3mf.cpp::TextConfigurationSerialization::read
-fn read_text(element: &Element) -> TextStyle {
-    let text = |name: &str| element.attribute(name).unwrap_or_default().to_owned();
+fn read_text(element: &Element, notes: &mut Notes) -> TextStyle {
+    // An editor shows it before anything measures how large it gets.
+    let text = |name: &str| {
+        let whole = element.attribute(name).unwrap_or_default();
+        whole.char_indices().nth(MAX_CHARS).map_or(whole, |(end, _)| &whole[..end]).to_owned()
+    };
+    if element.attribute("text").is_some_and(|whole| whole.len() > text("text").len()) {
+        notes.missing("A text is too long, and its end is left out", text("text"));
+    }
     let some_text = |name: &str| Some(clean_name(&text(name))).filter(|t| !t.is_empty());
     let some = |name: &str| element.number::<i32>(name).filter(|n| *n != 0);
     let number = |name: &str| element.number::<f64>(name).filter(|n| n.is_finite());

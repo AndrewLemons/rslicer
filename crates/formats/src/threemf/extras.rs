@@ -4,6 +4,7 @@
 use std::collections::BTreeMap;
 use std::fmt::Write;
 
+use rslicer_config::names::clean_name;
 use rslicer_config::{
     CustomGcode, CustomGcodeItem, CustomGcodeKind, LoadReport, Loader, Lookup, ToolMode, keys, text,
 };
@@ -225,9 +226,9 @@ pub(super) fn write_cuts(objects: &[&Object]) -> String {
 
 /// Reads the insertions of the plates, by their number counted from one.
 // Orca: bbs_3mf.cpp::_extract_custom_gcode_per_print_z_from_archive
-pub(super) fn read_custom_gcode(data: &[u8]) -> Result<BTreeMap<usize, CustomGcode>> {
+pub(super) fn read_custom_gcode(data: &[u8], notes: &mut Notes) -> Result<BTreeMap<usize, CustomGcode>> {
     let root = parse(data)?;
-    let read = |element: &Element| {
+    let mut read = |element: &Element| {
         let mode = element.child("mode").and_then(|mode| mode.attribute("value"));
         let mode = mode
             .map(|name| MODES.iter().find(|(n, _)| *n == name).map_or(ToolMode::MultiExtruder, |(_, m)| *m));
@@ -237,7 +238,12 @@ pub(super) fn read_custom_gcode(data: &[u8]) -> Result<BTreeMap<usize, CustomGco
             let (kind, extra) = match layer.attribute("type") {
                 Some(kind) => {
                     let kind = kind.trim().parse::<usize>().ok().and_then(|kind| KINDS.get(kind));
-                    (kind.copied().unwrap_or_default(), text("extra"))
+                    let Some(kind) = kind else {
+                        let detail = format!("at {} mm", text("top_z"));
+                        notes.missing("Something of an unknown kind between the layers is left out", detail);
+                        return None;
+                    };
+                    (*kind, text("extra"))
                 }
                 // Before the kinds had names, the G-code told what it is.
                 None => match text("gcode") {
@@ -247,6 +253,12 @@ pub(super) fn read_custom_gcode(data: &[u8]) -> Result<BTreeMap<usize, CustomGco
                     gcode => (CustomGcodeKind::Custom, gcode),
                 },
             };
+            // Nobody sees what others have there.
+            let extra = match kind {
+                CustomGcodeKind::Custom => extra.to_owned(),
+                CustomGcodeKind::Pause => clean_name(extra),
+                _ => String::new(),
+            };
             Some(CustomGcodeItem {
                 print_z: layer
                     .number::<f64>("top_z")
@@ -254,8 +266,8 @@ pub(super) fn read_custom_gcode(data: &[u8]) -> Result<BTreeMap<usize, CustomGco
                     .filter(|z| z.is_finite())?,
                 kind,
                 extruder: layer.number("extruder").unwrap_or(1),
-                color: color.to_owned(),
-                extra: extra.to_owned(),
+                color: clean_name(color),
+                extra,
             })
         });
         let mut items: Vec<_> = items.collect();

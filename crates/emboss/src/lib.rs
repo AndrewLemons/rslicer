@@ -41,4 +41,4 @@ pub use solid::{Emboss, Relief, SURFACE_OVERLAP, emboss};
 pub use source::{Preset, TextSource, placement};
 pub use surface::{Surface, SurfacePoint};
 pub use svg::{Ignored, SVG_TOLERANCE, Svg};
-pub use text::{Horizontal, Shaping, TEXT_TOLERANCE, TextDrawing, TextStyle, Vertical, lay_out};
+pub use text::{Horizontal, MAX_CHARS, Shaping, TEXT_TOLERANCE, TextDrawing, TextStyle, Vertical, lay_out};

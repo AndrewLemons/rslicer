@@ -104,7 +104,7 @@ struct Glyph {
 }
 
 /// The longest text. It would cover the largest printer.
-pub(crate) const MAX_CHARS: usize = 10_000;
+pub const MAX_CHARS: usize = 10_000;
 
 /// Sets a text. The baseline of the first line and the start of each line are at the origin before alignment.
 ///

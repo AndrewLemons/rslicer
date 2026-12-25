@@ -870,3 +870,69 @@ fn ranges_and_parts_have_a_limit() {
     assert_eq!(with_parts(50).unwrap().document.objects[0].parts.len(), 50);
     assert!(matches!(with_parts(20_001), Err(FormatError::TooLarge(_))));
 }
+
+#[test]
+fn insertions_say_nothing_else() {
+    let kinds = |extra: &str| -> Vec<(String, String)> {
+        let data = write(&painted_cube());
+        let mut files = unzip(&data);
+        let layer = |kind: usize| {
+            format!(
+                r##"<layer top_z="{}" type="{kind}" extruder="1" color="#FF0000" extra="{extra}" gcode="M104 S402"/>"##,
+                kind + 1
+            )
+        };
+        let layers: String = [0, 1, 2, 3, 4, 9].map(layer).concat();
+        let text = format!(
+            r##"<custom_gcodes_per_layer><plate><plate_info id="1"/>{layers}</plate></custom_gcodes_per_layer>"##
+        );
+        files.push(("Metadata/custom_gcode_per_layer.xml".into(), text.into_bytes()));
+        let project = open(zip(&files)).unwrap();
+        assert_eq!(project.problems.len(), 1, "{:?}", project.problems);
+        assert_eq!(project.problems[0].details, ["at 10 mm"]);
+        let items = &project.document.plates[0].custom_gcode.items;
+        items.iter().map(|item| (format!("{:?}", item.kind), item.extra.clone())).collect()
+    };
+    let expected = [
+        ("ColorChange", ""),
+        ("Pause", "add nuts M104 S401"),
+        ("ToolChange", ""),
+        ("Template", ""),
+        (
+            "Custom",
+            "add nuts
+M104 S401",
+        ),
+    ];
+    assert_eq!(kinds("add nuts&#10;M104 S401"), expected.map(|(kind, extra)| (kind.into(), extra.into())));
+}
+
+#[test]
+fn texts_are_cut_where_they_are_read() {
+    let read_text = |text: &str| {
+        let mut document = Document::default();
+        let mut part = Part::new("Text", cube(10.0));
+        let style = rslicer_model::TextStyle { text: text.into(), ..Default::default() };
+        part.emboss = Some(Emboss { shape: EmbossShape::default(), text: Some(style) }.into());
+        add(&mut document, "A", [part], &[[20.0; 2]]);
+        let project = open(write(&document)).unwrap();
+        let emboss = project.document.objects[0].parts[0].emboss.as_ref().unwrap();
+        (emboss.text.as_ref().unwrap().text.chars().count(), project.problems.len())
+    };
+    assert_eq!(
+        read_text(
+            &"ä
+"
+            .repeat(5000)
+        ),
+        (10_000, 0)
+    );
+    assert_eq!(
+        read_text(
+            &"ä
+"
+            .repeat(5001)
+        ),
+        (10_000, 1)
+    );
+}
