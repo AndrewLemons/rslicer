@@ -95,8 +95,11 @@ An approved script can do everything that the user can. We approve commands, not
 - Outlines whose corners are crowded are offset in two halves, simplifying long zigzags has a budget of looks
   (`simplify.rs`), and a seam with more than 16 walls within reach on the next layer follows none
   of them (`CROWD`).
-- What asks for neighbours goes through an index (`AreaIndex`, `RectIndex`, `SegmentTree`, `PointGrid`). Asking all islands or
-  parts about all others takes minutes for a small file.
+- What asks for neighbours goes through an index (`AreaIndex`, `RectIndex`, `RingIndex`, `SegmentTree`, `PointGrid`), and what
+  takes the nearest of what is left through `PointPool`. Asking all islands, parts or holes about all others takes minutes
+  for a small file, and a table of all pairs takes gigabytes. `perforated.rs` and `growth.rs` in the engine's tests notice both.
+- The search for a short way through the lines of a solid surface compares at most two million ways (`LOOKS`), and that for
+  short travel at most 33 million pairs (`MAX_PAIRS`). Then the best way so far is taken.
 - Arranging takes a time that grows with the square of the number of different objects. It shows its progress and can be
   cancelled.
 - Embossed text has at most 10,000 characters. Longer ones are cut where projects are read.

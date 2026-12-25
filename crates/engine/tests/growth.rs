@@ -152,6 +152,14 @@ fn tables(side: u16) -> Vec<[Vec3; 3]> {
     }))
 }
 
+/// A plate that stands on `side * side` feet and has as many bumps.
+fn relief(side: u16) -> Vec<[Vec3; 3]> {
+    let length = f32::from(side) * 2.2;
+    let plate = [Vec3::new(0.0, 0.0, 1.0), Vec3::new(length, length, 2.0)];
+    let places = (0..side).flat_map(|x| (0..side).map(move |y| [x, y].map(|i| f32::from(i) * 2.2 + 0.5)));
+    boxes(places.map(|[x, y]| [Vec3::new(x, y, 0.0), Vec3::new(x + 1.2, y + 1.2, 3.0)]).chain([plate]))
+}
+
 #[test]
 fn work_on_rough_surfaces_grows_with_their_size() {
     let growth = growth(rough, 12, config());
@@ -161,6 +169,12 @@ fn work_on_rough_surfaces_grows_with_their_size() {
 #[test]
 fn work_on_plates_grows_with_their_holes() {
     let growth = growth(holes, 8, config());
+    assert!(growth < LIMIT, "{growth}");
+}
+
+#[test]
+fn work_on_solid_surfaces_grows_with_their_details() {
+    let growth = growth(relief, 12, config());
     assert!(growth < LIMIT, "{growth}");
 }
 
