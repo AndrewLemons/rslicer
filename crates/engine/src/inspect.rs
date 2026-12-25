@@ -711,6 +711,10 @@ mod tests {
             "HIGHM486 S0\nM622 J1\nG1 Z200\nM486 S-1\nM623\nG91\nG1 Z-150",
             "HIGHM486 S0\nG1 Z200\nM486 S-1\nG1 X90\nG91\nG1 X10\nG1 Z-150",
             "HIGHM624 AQAAAAAAAAA=\nG1 Z200\nM625\nG91\nG1 Z-150",
+            // Nobody says whether the second mark ends the first.
+            "HIGHG91\nM624 AQAAAAAAAAA=\nG1 Z60\nM624 AgAAAAAAAAA=\nG1 Z-50\nM625",
+            "HIGHG91\nM624 AQAAAAAAAAA=\nG1 Z60\nM624 AgAAAAAAAAA=\nM625\nG1 Z-50",
+            "HIGHG91\nM622 J1\nG1 Z60\nM622 J0\nG1 Z-50\nM623\nM623",
             "HIGHG29.1 Z-9\nM622 J1\nG29.1 Z0\nM623\nG1 Z0.2",
             // Not every printer knows small letters.
             "HIGHg1 z200\nG91\nG1 Z-150",

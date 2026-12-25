@@ -328,6 +328,18 @@ impl Scan {
         true
     }
 
+    /// The same where nobody says whether a second one within the first ends that or adds to it. What was before may have
+    /// been skipped either way, and the first may still be open.
+    fn open_within(&mut self, by: Block) -> bool {
+        let Some(outer) = self.skipped.last().filter(|outer| outer.by == by).cloned() else {
+            let is_clear = !self.is_in(by);
+            return self.open(by) && is_clear;
+        };
+        let is_clear = self.close(by);
+        self.skipped.push(outer);
+        self.open(by) && is_clear
+    }
+
     /// It ends. Goes on with the lower of both heights. Returns whether it is known what numbers mean.
     fn close(&mut self, by: Block) -> bool {
         // An end without a beginning means nothing, but not one of something else.
@@ -475,9 +487,9 @@ impl Scan {
                 "G90" | "G91" => self.is_unsure = false,
                 "M622" | "M623" | "M624" | "M625" | "M486" => {
                     let is_clear = match &*name {
-                        "M622" => self.open(Block::Condition),
+                        "M622" => self.open_within(Block::Condition),
                         "M623" => self.close(Block::Condition),
-                        "M624" => self.open(Block::Label),
+                        "M624" => self.open_within(Block::Label),
                         "M625" => self.close(Block::Label),
                         // The next one ends the one before.
                         _ => match object(args) {
