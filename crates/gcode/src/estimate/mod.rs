@@ -126,7 +126,17 @@ pub struct Estimator {
     preparing: bool,
     moved: bool,
     motions: Vec<Motion>,
+    /// Of all arcs so far.
+    chords: u64,
 }
+
+/// Chords of one arc at most, which is enough for a circle as wide as the largest printers.
+const ARC_CHORDS: u32 = 4000;
+
+/// Chords of all arcs together before each is cut into a few. That is more than large real files have, but short
+/// lines in a file must not take minutes.
+const FILE_CHORDS: u64 = 50_000_000;
+const COARSE_CHORDS: u32 = 4;
 
 impl Estimator {
     pub fn new(config: EstimateConfig) -> Self {
@@ -151,6 +161,7 @@ impl Estimator {
             preparing: false,
             moved: false,
             motions: Vec::new(),
+            chords: 0,
             config,
         }
     }
@@ -319,6 +330,8 @@ impl Estimator {
             if cos > 0.0 { (sweep.abs() / (2.0 * cos.acos())).ceil() } else { 1.0 }
         }
         .max(1.0) as u32;
+        let segments = segments.min(if self.chords < FILE_CHORDS { ARC_CHORDS } else { COARSE_CHORDS });
+        self.chords += u64::from(segments);
         // Bambu's firmware does not slow down between the chords.
         let smooth = self.config.dialect.bambu && self.config.dialect.flavor != GcodeFlavor::Klipper;
         let tangent = |spoke: DVec2| (spoke.perp() * sweep.signum()).normalize_or_zero().to_array();
@@ -449,4 +462,33 @@ pub struct Estimate {
     pub normal: Totals,
     pub silent: Option<Totals>,
     pub changes: Changes,
+}
+
+#[cfg(test)]
+mod tests {
+    use rslicer_config::{DynamicConfig, PrintConfig, Settings};
+
+    use super::*;
+
+    #[test]
+    fn arcs_have_a_limited_number_of_chords() {
+        let config = PrintConfig::from_lookup(&DynamicConfig::defaults());
+        let mut estimator = Estimator::new(EstimateConfig::new(&config, false));
+        let mut chords = |radius: f64, feedrate: f64| {
+            let circle = Motion {
+                delta: [0.0, 0.0, 0.0, 1.0],
+                feedrate,
+                purpose: Purpose::Print,
+                arc: None,
+                origin: Origin::default(),
+            };
+            let sweep = std::f64::consts::TAU;
+            estimator.split_arc(&circle, sweep, (DVec2::ZERO, DVec2::ZERO), DVec2::new(radius, 0.0));
+            estimator.motions.len()
+        };
+        assert!((40..400).contains(&chords(10.0, 50.0)));
+        assert_eq!(chords(1e7, 1.0), ARC_CHORDS as usize);
+        while chords(1e7, 1.0) > COARSE_CHORDS as usize {}
+        assert_eq!(chords(10.0, 50.0), COARSE_CHORDS as usize);
+    }
 }

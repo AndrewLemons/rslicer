@@ -232,6 +232,33 @@ fn arrow_steps(ui: &Ui, more: Key, less: Key) -> isize {
     })
 }
 
+/// The distance of the graduations in mm, and where they are: the start of a scale and their number on it. There are never
+/// more than fit, whatever the file says about its layers.
+fn ticks(starts: &[f32], total: f32, per_mm: f32) -> (f32, Vec<(f32, usize)>) {
+    /// Points between two graduations.
+    const APART: f32 = 5.0;
+    let steps = [0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0];
+    let step = steps.into_iter().find(|s| s * per_mm >= APART).unwrap_or_else(|| (APART / per_mm).max(200.0));
+    if starts.len() as f32 * APART > total * per_mm {
+        // So many objects that only some of the lines between them have room.
+        let mut last = f32::NEG_INFINITY;
+        let apart = starts.iter().filter(|start| {
+            let is_free = (**start - last) * per_mm >= APART;
+            if is_free {
+                last = **start;
+            }
+            is_free
+        });
+        return (step, apart.map(|start| (*start, 0)).collect());
+    }
+    let ends = starts.iter().skip(1).copied().chain([total]);
+    let on_each = starts
+        .iter()
+        .zip(ends)
+        .flat_map(|(&start, end)| (0..=((end - start) / step + 0.001) as usize).map(move |i| (start, i)));
+    (step, on_each.collect())
+}
+
 /// Engraves mm graduations along the right edge, choosing a step that keeps ticks at least 5 pt apart. Numbers make way for
 /// marks at the heights `taken`; what lies outside the two `ends` of the range is paler.
 fn graduations(
@@ -245,17 +272,9 @@ fn graduations(
 ) {
     let c = colors(ui);
     let per_mm = scale.height() / total;
-    let step = [0.1, 0.2, 0.5, 1.0, 2.0, 5.0, 10.0, 20.0, 50.0, 100.0]
-        .into_iter()
-        .find(|s| s * per_mm >= 5.0)
-        .unwrap_or(200.0);
+    let (step, ticks) = ticks(starts, total, per_mm);
     let painter = ui.painter();
     let mut last_label = f32::INFINITY;
-    let ends_of = starts.iter().skip(1).copied().chain([total]);
-    let ticks = starts
-        .iter()
-        .zip(ends_of)
-        .flat_map(|(&start, end)| (0..=((end - start) / step + 0.001) as usize).map(move |i| (start, i)));
     for (start, i) in ticks {
         let y = y_of(start + i as f32 * step);
         if i == 0 && start > 0.0 {
@@ -357,6 +376,18 @@ pub fn move_scrubber(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn graduations_have_room() {
+        let height = 500.0;
+        let count = |starts: &[f32], total: f32| ticks(starts, total, height / total).1.len();
+        assert_eq!(count(&[0.0], 100.0), 101);
+        assert_eq!(count(&[0.0, 50.0], 100.0), 102);
+        // A file with 100,000 layers at random heights.
+        let starts: Vec<f32> = (0..50_000).map(|i| i as f32 * 100.0).collect();
+        assert!(count(&starts, 5e6) <= 101);
+        assert!(count(&[0.0], 1e7) <= 101);
+    }
 
     #[test]
     fn heights_that_start_over_are_stacked() {

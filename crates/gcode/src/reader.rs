@@ -188,7 +188,7 @@ const MAX_NOTES: usize = 10_000;
 
 /// Ops of a file. A short line makes one of 16 bytes, which grows to about 40 in a program that also shows it. Files of a
 /// gigabyte stay below this, and tiny archives cannot hold more by much.
-const MAX_OPS: usize = 50_000_000;
+const MAX_OPS: usize = 25_000_000;
 
 /// The error of a file with too many commands to hold in memory.
 #[derive(Debug, thiserror::Error)]

@@ -4540,6 +4540,7 @@ dependencies = [
  "image",
  "pollster",
  "rayon",
+ "rustc-hash 2.1.5",
  "thiserror 2.0.24",
  "tracing",
  "wgpu",

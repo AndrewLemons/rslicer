@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use glam::Vec3;
 use rayon::prelude::*;
+use rustc_hash::FxHashMap;
 
 use crate::Aabb;
 use crate::upload::{UploadError, filled};
@@ -160,6 +161,14 @@ pub struct ToolState {
     pub pressure_advance: f32,
 }
 
+impl ToolState {
+    fn bits(&self) -> [u32; 6] {
+        let Self { tool, temperature, fan, acceleration, jerk, pressure_advance } = *self;
+        let [a, b, c, d, e] = [temperature, fan, acceleration, jerk, pressure_advance].map(f32::to_bits);
+        [tool.into(), a, b, c, d, e]
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Layer {
     /// Index of the first move.
@@ -305,6 +314,8 @@ struct Size {
 }
 
 const CHUNK: usize = 1 << 18;
+/// States that are looked for among the known ones.
+const MOST_PLACES: usize = 1 << 16;
 const POSITION_STEP: f32 = 0.01;
 const SIZE_STEP: f32 = 0.01;
 const SPEED_STEP: f32 = 0.1;
@@ -323,8 +334,12 @@ struct Chunk {
 pub struct Toolpath {
     chunks: Vec<Chunk>,
     layers: Vec<Layer>,
-    /// State changes with the first move they apply to.
-    states: Vec<(u32, ToolState)>,
+    /// Changes of state: the first move they apply to, and which of `known` comes then.
+    states: Vec<(u32, u32)>,
+    /// Prints go back and forth between few states.
+    known: Vec<ToolState>,
+    /// A bit for each [`Kind`] that there is.
+    kinds: u16,
     count: usize,
     bounds: Aabb,
     usage: [Usage; Feature::ALL.len()],
@@ -340,6 +355,8 @@ pub struct ToolpathBuilder {
     sizes: Vec<Size>,
     speeds: Vec<u16>,
     state: ToolState,
+    /// Where states are in `known`.
+    places: FxHashMap<[u32; 6], u32>,
     /// Size of the last line.
     line: Size,
 }
@@ -355,7 +372,9 @@ impl ToolpathBuilder {
         let done = Toolpath {
             chunks: Vec::new(),
             layers: Vec::new(),
-            states: vec![(0, ToolState::default())],
+            states: vec![(0, 0)],
+            known: vec![ToolState::default()],
+            kinds: 0,
             count: 0,
             bounds: Aabb::EMPTY,
             usage: Default::default(),
@@ -370,6 +389,7 @@ impl ToolpathBuilder {
             sizes: Vec::new(),
             speeds: Vec::new(),
             state: ToolState::default(),
+            places: FxHashMap::from_iter([(ToolState::default().bits(), 0)]),
             line: Size { width: 40, height: 20 },
         }
     }
@@ -382,9 +402,18 @@ impl ToolpathBuilder {
         if state != self.state {
             self.state = state;
             let at = self.done.count as u32;
+            let known = &mut self.done.known;
+            // Where all states differ, looking for equal ones only costs memory.
+            if self.places.len() >= MOST_PLACES {
+                self.places = FxHashMap::default();
+            }
+            let place = *self.places.entry(state.bits()).or_insert_with(|| {
+                known.push(state);
+                known.len() as u32 - 1
+            });
             match self.done.states.last_mut() {
-                Some(last) if last.0 == at => last.1 = state,
-                _ => self.done.states.push((at, state)),
+                Some(last) if last.0 == at => last.1 = place,
+                _ => self.done.states.push((at, place)),
             }
         }
     }
@@ -422,6 +451,7 @@ impl ToolpathBuilder {
         } else {
             self.done.kind_seconds[m.kind as usize] += seconds;
         }
+        self.done.kinds |= 1 << m.kind as u16;
         self.pending.push(m.to);
         self.flags.push(m.feature as u16 | (m.kind as u16) << 5 | (self.state.tool as u16 & 63) << 9);
         let byte = |mm: f32| (mm / SIZE_STEP).round().clamp(0.0, 255.0) as u8;
@@ -467,6 +497,8 @@ impl ToolpathBuilder {
 
     pub fn finish(mut self) -> Toolpath {
         self.seal();
+        self.done.states.shrink_to_fit();
+        self.done.known.shrink_to_fit();
         self.done
     }
 }
@@ -504,7 +536,7 @@ impl Toolpath {
     }
 
     pub fn has_kind(&self, kind: Kind) -> bool {
-        self.chunks.par_iter().any(|c| c.points[1..].iter().any(|p| p.flags >> 5 & 15 == kind as u16))
+        self.kinds >> kind as u16 & 1 == 1
     }
 
     /// Replaces the estimated layer times with the engine's.
@@ -539,15 +571,21 @@ impl Toolpath {
             feature: Feature::ALL[(flags & 31) as usize],
             kind: Kind::ALL[(flags >> 5 & 15) as usize],
         };
-        let state = self.states[self.states.partition_point(|s| s.0 as usize <= index) - 1].1;
-        Some((m, state))
+        let change = self.states.partition_point(|s| s.0 as usize <= index) - 1;
+        Some((m, self.state(change)))
+    }
+
+    /// The state from a change on.
+    fn state(&self, change: usize) -> ToolState {
+        self.known[self.states[change].1 as usize]
     }
 
     /// Bytes held in memory.
     pub fn memory(&self) -> usize {
         self.chunks.iter().map(|c| c.points.len() * 8 + c.sizes.len() * 2 + c.speeds.len() * 2).sum::<usize>()
             + self.layers.capacity() * size_of::<Layer>()
-            + self.states.capacity() * size_of::<(u32, ToolState)>()
+            + self.states.capacity() * size_of::<(u32, u32)>()
+            + self.known.capacity() * size_of::<ToolState>()
     }
 
     /// Calls `each(index in chunk, value)` for every move of a chunk.
@@ -574,7 +612,7 @@ impl Toolpath {
             &dyn Fn(usize) -> f32,
         )| {
             let first = self.states.partition_point(|s| s.0 as usize <= base) - 1;
-            runs(&|i| self.states.get(i).map(|s| s.0 as usize), first, &|i| f(&self.states[i].1));
+            runs(&|i| self.states.get(i).map(|s| s.0 as usize), first, &|i| f(&self.state(i)));
         };
         let layer = |i: usize| self.layers.get(i).map(|l| l.first as usize);
         let first_layer = self.layers.partition_point(|l| l.first as usize <= base) - 1;
@@ -804,6 +842,28 @@ mod tests {
     fn stays_compact() {
         let path = sample(CHUNK * 4);
         assert!(path.memory() as f32 / (path.len() as f32) < 12.1);
+    }
+
+    #[test]
+    fn states_are_shared() {
+        let path = |state: &dyn Fn(usize) -> f32| {
+            let mut builder = ToolpathBuilder::default();
+            for i in 0..300_000 {
+                builder.set_state(ToolState { fan: state(i), ..ToolState::default() });
+                let to = Vec3::X * (i % 200) as f32;
+                let kind = if i == 7 { Kind::Wipe } else { Kind::Extrude };
+                builder.push(Move { to, width: 0.4, height: 0.2, speed: 50.0, feature: Feature::Brim, kind });
+            }
+            builder.finish()
+        };
+        let back_and_forth = |i: usize| (i % 3) as f32 * 30.0;
+        let few = path(&back_and_forth);
+        // 12 bytes for the move and 8 for the change.
+        assert!(few.memory() < 21 * few.len(), "{}", few.memory());
+        assert!([3, 1000, 299_999].iter().all(|i| few.get(*i).unwrap().1.fan == back_and_forth(*i)));
+        let many = path(&|i| i as f32);
+        assert!([3, 70_000, 299_999].iter().all(|i| many.get(*i).unwrap().1.fan == *i as f32));
+        assert!(few.has_kind(Kind::Wipe) && few.has_kind(Kind::Extrude) && !few.has_kind(Kind::Travel));
     }
 
     #[test]
