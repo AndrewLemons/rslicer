@@ -1,17 +1,18 @@
 //! From a plate to its toolpaths, with the engine's session.
 
-use std::sync::{Arc, Mutex, TryLockError};
+use std::sync::{Arc, TryLockError};
 use std::time::Duration;
 
 use chrono::{Datelike, Timelike};
 use rslicer_config::Step;
-use rslicer_engine::{Failure, Moment, Observer, Session, Slicing, Snapshot};
+use rslicer_engine::{Failure, Moment, Observer, Slicing, Snapshot};
 use rslicer_gcode::Owner;
 use rslicer_model::ObjectId;
 
 use super::gcode::{Gcode, Source, Viewed};
 use super::{
-    Cancelled, EngineError, FilamentUse, JobCtx, Problem, Severity, SliceRequest, Sliced, check, toolpath,
+    Cancelled, Engine, EngineError, FilamentUse, JobCtx, Problem, Severity, SliceRequest, Sliced, check,
+    toolpath,
 };
 
 /// How often a waiting job looks whether it was cancelled.
@@ -39,15 +40,11 @@ fn title(step: Step) -> &'static str {
     }
 }
 
-pub(super) fn slice(
-    session: &Mutex<Session>,
-    job: &SliceRequest,
-    ctx: &JobCtx,
-) -> Result<Sliced, EngineError> {
+pub(super) fn slice(engine: &Engine, job: &SliceRequest, ctx: &JobCtx) -> Result<Sliced, EngineError> {
     // Plates take turns: each uses all cores by itself.
     let session = loop {
         ctx.check()?;
-        match session.try_lock() {
+        match engine.session.try_lock() {
             Ok(session) => break session,
             Err(TryLockError::Poisoned(poisoned)) => break poisoned.into_inner(),
             Err(TryLockError::WouldBlock) => std::thread::sleep(PATIENCE),
@@ -78,7 +75,12 @@ pub(super) fn slice(
     };
     ctx.progress(0.95, "Preview");
     let problems = problems(job, &slicing, &objects);
-    let (toolpath, parts) = toolpath::build(&print.layers, &print.times, ctx)?;
+    let shown = engine.guarded(ctx, |ctx| Ok(toolpath::build(&print.layers, &print.times, ctx)?));
+    if matches!(shown, Err(EngineError::Memory(_))) {
+        // What is kept would leave less for the next time.
+        session.clear();
+    }
+    let (toolpath, parts) = shown?;
     Ok(Sliced {
         toolpath: Arc::new(toolpath),
         seconds: print.estimate.normal.time as f32,

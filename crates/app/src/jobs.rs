@@ -27,6 +27,8 @@ pub struct Progress {
 #[derive(Clone)]
 pub struct JobCtx {
     cancelled: Arc<AtomicBool>,
+    /// The same for a part of the job. See [`stoppable`](Self::stoppable).
+    stopped: Option<Arc<AtomicBool>>,
     progress: Arc<Mutex<Progress>>,
     wake: Arc<dyn Fn() + Send + Sync>,
 }
@@ -34,12 +36,28 @@ pub struct JobCtx {
 impl JobCtx {
     /// A context nobody watches, for tests and calls that are quick enough to wait for.
     pub fn detached() -> Self {
-        Self { cancelled: Default::default(), progress: Default::default(), wake: Arc::new(|| {}) }
+        Self::new(Arc::new(|| {}))
+    }
+
+    fn new(wake: Arc<dyn Fn() + Send + Sync>) -> Self {
+        Self { cancelled: Default::default(), stopped: None, progress: Default::default(), wake }
+    }
+
+    /// A context for a part of the job, and what stops only that part.
+    pub fn stoppable(&self) -> (Self, impl FnOnce() + Send + 'static) {
+        let flag = Arc::new(AtomicBool::new(false));
+        let part = Self { stopped: Some(flag.clone()), ..self.clone() };
+        (part, move || flag.store(true, Ordering::Relaxed))
     }
 
     /// Call this often. Returns an error to pass on once the user has cancelled.
     pub fn check(&self) -> Result<(), Cancelled> {
-        if self.cancelled.load(Ordering::Relaxed) { Err(Cancelled) } else { Ok(()) }
+        let is_set = |flag: &Arc<AtomicBool>| flag.load(Ordering::Relaxed);
+        if is_set(&self.cancelled) || self.stopped.as_ref().is_some_and(is_set) {
+            Err(Cancelled)
+        } else {
+            Ok(())
+        }
     }
 
     /// Reports how far the job is, 0 to 1.
@@ -129,8 +147,7 @@ impl<T: Send + 'static> Jobs<T> {
         }
         let id = self.next;
         self.next += 1;
-        let ctx =
-            JobCtx { cancelled: Default::default(), progress: Default::default(), wake: self.wake.clone() };
+        let ctx = JobCtx::new(self.wake.clone());
         self.running.push(Job { id, key, label: label.into(), ctx: ctx.clone() });
         let sender = self.sender.clone();
         std::thread::spawn(move || {

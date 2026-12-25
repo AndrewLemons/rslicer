@@ -150,10 +150,15 @@ pub struct GcodeFile {
 
 impl GcodeFile {
     pub fn open(path: &Path) -> io::Result<Self> {
+        Self::open_through(path, |file| file)
+    }
+
+    /// Reads the file through something else, such as a reader that can be stopped.
+    pub fn open_through<R: Read>(path: &Path, through: impl FnOnce(File) -> R) -> io::Result<Self> {
         let mut file = File::open(path)?;
         let probe = Probe::new(&mut file)?;
         file.seek(SeekFrom::Start(0))?;
-        Self::read(BufReader::with_capacity(1 << 18, file), probe)
+        Self::read(BufReader::with_capacity(1 << 18, through(file)), probe)
     }
 
     pub fn from_text(text: &str) -> io::Result<Self> {

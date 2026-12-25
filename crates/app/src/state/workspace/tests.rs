@@ -1392,3 +1392,40 @@ fn a_model_in_a_far_too_small_unit_opens_calmly_and_can_be_scaled_down() {
         assert!(w.selection_bounds().max.z as f64 > height * 0.99);
     }
 }
+
+#[test]
+fn too_little_memory_is_told_and_everything_goes_on() {
+    use rslicer_engine::memory::Budget;
+    let folder = tempfile::tempdir().unwrap();
+    let mut w = workspace();
+    w.run(Command::AddCube);
+    settle(&mut w);
+    let model = folder.path().join("ball.stl");
+    let ball = rslicer_mesh::shapes::sphere(20.0, 600);
+    rslicer_formats::write_stl(&ball, &mut std::fs::File::create(&model).unwrap()).unwrap();
+    let gcode = folder.path().join("long.gcode");
+    let lines = (0..300_000).map(|i| format!("G1 X{} Y{} Z0.2 E.1\n", i % 200, i % 170));
+    std::fs::write(&gcode, lines.collect::<String>()).unwrap();
+
+    let usual = std::mem::replace(&mut w.engine, Arc::new(Engine::with_budget(Budget::new(1))));
+    let project = w.project().clone();
+    let attempts: [&dyn Fn(&mut Workspace); 3] =
+        [&|w| w.run(Command::Slice), &|w| w.open(&model, None), &|w| w.open(&gcode, None)];
+    for (i, attempt) in attempts.iter().enumerate() {
+        w.notes.clear();
+        attempt(&mut w);
+        settle(&mut w);
+        let [note] = &w.notes[..] else { panic!("{i}: {:?}", w.notes) };
+        assert_eq!(note.kind, NoteKind::Error);
+        assert!(note.text.contains("GB of memory"), "{i}: {}", note.text);
+        assert!(Arc::ptr_eq(w.project(), &project) && w.viewing.is_none(), "{i}: the project is as it was");
+    }
+    w.engine = usual;
+    w.notes.clear();
+    w.run(Command::Slice);
+    settle(&mut w);
+    assert!(w.is_sliced(w.plate()), "{:?}", w.notes);
+    w.open(&model, None);
+    settle(&mut w);
+    assert_eq!(w.document().objects.len(), 2, "{:?}", w.notes);
+}

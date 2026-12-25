@@ -19,6 +19,7 @@ use std::sync::{Arc, Mutex};
 
 use rslicer_config::enums::PrintSequence;
 use rslicer_config::{DynamicConfig, Layers, Lookup, OptionId, keys};
+use rslicer_engine::memory::{Budget, OutOfMemory, Watch};
 use rslicer_engine::{Keep, Session};
 use rslicer_formats::StepOptions;
 use rslicer_mesh::{Mesh, Monitor, shapes};
@@ -44,6 +45,8 @@ pub enum EngineError {
     Write { path: PathBuf, source: std::io::Error },
     #[error("{} is not a file rslicer can open: {reason}", name(path))]
     Format { path: PathBuf, reason: String },
+    #[error("{0} A simpler model or a smaller file needs less.")]
+    Memory(OutOfMemory),
     #[error("{0}")]
     Other(String),
 }
@@ -59,16 +62,39 @@ pub const PROJECT: &str = "3mf";
 /// the change affects.
 pub struct Engine {
     session: Mutex<Session>,
+    /// `None` to ask the system before each job.
+    budget: Option<Budget>,
 }
 
 impl Default for Engine {
     fn default() -> Self {
-        Self { session: Mutex::new(Session::new(Keep::Latest)) }
+        Self { session: Mutex::new(Session::new(Keep::Latest)), budget: None }
     }
 }
 
 impl Engine {
-    /// Reads a file. `only_models` leaves out plates and settings of projects.
+    /// Lets jobs use a certain amount of memory instead of a share of what the computer has.
+    #[cfg(test)]
+    pub(crate) fn with_budget(budget: Budget) -> Self {
+        let session = Session::new(Keep::Latest).with_budget(budget);
+        Self { session: Mutex::new(session), budget: Some(budget) }
+    }
+
+    /// Stops work that needs more memory than the computer can spare. Not for [`slice`](Self::slice), which sees to it.
+    pub fn guarded<R>(
+        &self,
+        ctx: &JobCtx,
+        work: impl FnOnce(&JobCtx) -> Result<R, EngineError>,
+    ) -> Result<R, EngineError> {
+        let (part, stop) = ctx.stoppable();
+        let watch = Watch::new(self.budget.unwrap_or_else(Budget::of_machine), stop);
+        work(&part).map_err(|error| match watch.exceeded() {
+            Some(reason) if ctx.check().is_ok() => EngineError::Memory(reason),
+            _ => error,
+        })
+    }
+
+    /// Reads a file, best within [`guarded`](Self::guarded). `only_models` leaves out plates and settings of projects.
     pub fn open(
         &self,
         path: &Path,
@@ -89,7 +115,7 @@ impl Engine {
     }
 
     pub fn slice(&self, job: &SliceRequest, ctx: &JobCtx) -> Result<Sliced, EngineError> {
-        slice::slice(&self.session, job, ctx)
+        slice::slice(self, job, ctx)
     }
 
     pub fn calibration(&self, kind: Calibration, wish: Wish, job: &SliceRequest) -> Calibrated {
@@ -344,6 +370,36 @@ pub(crate) mod tests {
             }
         }
         assert!(extrusions > 20);
+    }
+
+    /// Slicing has enough here, only the preview does not.
+    #[test]
+    fn a_preview_without_memory_leaves_nothing_behind() {
+        let mut p = project();
+        for i in 0..4 {
+            add_cube(&mut p.document, "More", glam::DVec3::new(50.0 + 40.0 * f64::from(i), 60.0, 0.0));
+        }
+        let engine = Engine { budget: Some(Budget::new(1)), ..Engine::default() };
+        let job = job(p);
+        let result = engine.slice(&job, &JobCtx::detached());
+        assert!(matches!(result, Err(EngineError::Memory(_))), "{:?}", result.err());
+        let engine = Engine { budget: None, ..engine };
+        assert!(engine.slice(&job, &JobCtx::detached()).is_ok());
+    }
+
+    #[test]
+    fn cancelling_is_not_taken_for_a_lack_of_memory() {
+        let engine = Engine::with_budget(Budget::new(1));
+        let wait = |ctx: &JobCtx| -> Result<(), EngineError> {
+            loop {
+                ctx.check()?;
+                std::thread::yield_now();
+            }
+        };
+        assert!(matches!(engine.guarded(&JobCtx::detached(), wait), Err(EngineError::Memory(_))));
+        let (cancelled, cancel) = JobCtx::detached().stoppable();
+        cancel();
+        assert!(matches!(engine.guarded(&cancelled, wait), Err(EngineError::Cancelled(_))));
     }
 
     #[test]

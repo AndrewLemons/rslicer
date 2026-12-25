@@ -106,6 +106,19 @@ pub fn extensions() -> Vec<&'static str> {
     Format::EXTENSIONS.iter().map(|(extension, _)| *extension).collect()
 }
 
+/// Fails once the job was cancelled.
+struct Stoppable<'a, R> {
+    source: R,
+    ctx: &'a JobCtx,
+}
+
+impl<R: io::Read> io::Read for Stoppable<'_, R> {
+    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
+        self.ctx.check().map_err(io::Error::other)?;
+        self.source.read(buffer)
+    }
+}
+
 /// Projects of other programs, which have no plates, are taken as models. With `only_models` all are.
 pub(super) fn open(
     path: &Path,
@@ -115,7 +128,9 @@ pub(super) fn open(
 ) -> Result<Opened, EngineError> {
     if is_gcode(path) {
         ctx.progress(0.1, "Reading");
-        let file = GcodeFile::open(path).map_err(|source| EngineError::Read { path: path.into(), source })?;
+        let file = GcodeFile::open_through(path, |file| Stoppable { source: file, ctx });
+        ctx.check()?;
+        let file = file.map_err(|source| EngineError::Read { path: path.into(), source })?;
         return view(file, None, ctx).map(|v| Opened::Gcode(Box::new(v)));
     }
     let cancelled = || ctx.check().is_err();
@@ -294,7 +309,9 @@ impl Sheaf {
             return Err(EngineError::Other(format!("There is no G-code for plate {}", self.plate)));
         }
         let missing = || io::Error::from(io::ErrorKind::NotFound);
-        let file = GcodeFile::from_stream(|| self.package.gcode(self.plate).ok_or_else(missing));
+        let open = || self.package.gcode(self.plate).ok_or_else(missing);
+        let file = GcodeFile::from_stream(|| Ok(Stoppable { source: open()?, ctx }));
+        ctx.check()?;
         let file =
             file.map_err(|e| EngineError::Other(format!("The G-code in this file cannot be shown: {e}")))?;
         view(file, Some(self), ctx)

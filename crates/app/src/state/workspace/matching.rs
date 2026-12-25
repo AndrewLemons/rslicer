@@ -92,8 +92,9 @@ impl Workspace {
         }
         matching.most = most;
         let coloring = matching.coloring.clone();
+        let engine = self.engine.clone();
         self.jobs.start(JobKey::Load, "Finding colours", move |ctx| {
-            Done::Recolored(coloring.with_colors(most, ctx))
+            Done::Recolored(engine.guarded(ctx, |ctx| coloring.with_colors(most, ctx)))
         });
     }
 

@@ -189,20 +189,24 @@ impl Workspace {
         let (engine, path) = (self.engine.clone(), origin.path.clone());
         let step = self.prefs.step.options();
         self.jobs.start(JobKey::Independent, format!("Opening {}", origin.name()), move |ctx| {
-            let opened = engine.open(&path, only_models, step, ctx);
-            let objects: Vec<&Object> = match &opened {
-                Ok(Opened::Models(models)) => models.objects.iter().collect(),
-                Ok(Opened::Project(project)) => project.document.objects.iter().map(|o| &**o).collect(),
-                _ => Vec::new(),
-            };
+            let opened = engine.guarded(ctx, |ctx| {
+                let opened = engine.open(&path, only_models, step, ctx)?;
+                let objects: Vec<&Object> = match &opened {
+                    Opened::Models(models) => models.objects.iter().collect(),
+                    Opened::Project(project) => project.document.objects.iter().map(|o| &**o).collect(),
+                    Opened::Gcode(_) => Vec::new(),
+                };
+                // What the first frame and the first click need: hulls and picking trees.
+                for part in objects.iter().flat_map(|o| &o.parts) {
+                    ctx.check()?;
+                    ctx.progress(0.8, "Preparing");
+                    part.mesh.hull();
+                    crate::state::picking::warm(&part.mesh);
+                }
+                Ok(opened)
+            });
             if matches!(opened, Ok(Opened::Project(_))) {
                 origin.digest = digest(&path);
-            }
-            // What the first frame and the first click need: hulls and picking trees.
-            for part in objects.iter().flat_map(|o| &o.parts) {
-                ctx.progress(0.8, "Preparing");
-                part.mesh.hull();
-                crate::state::picking::warm(&part.mesh);
             }
             Done::Opened(origin, at, opened)
         });
@@ -302,9 +306,9 @@ impl Workspace {
     pub fn view_plate(&mut self, plate: usize) {
         let Some(viewing) = &self.viewing else { return };
         let Some(package) = viewing.package.clone().filter(|p| p.plates.contains(&plate)) else { return };
-        let path = viewing.path.clone();
+        let (engine, path) = (self.engine.clone(), viewing.path.clone());
         self.jobs.start(JobKey::Load, format!("Opening plate {plate}"), move |ctx| {
-            Done::Viewed(path, package.with_plate(plate).view(ctx))
+            Done::Viewed(path, engine.guarded(ctx, |ctx| package.with_plate(plate).view(ctx)))
         });
     }
 
