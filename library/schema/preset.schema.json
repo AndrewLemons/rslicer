@@ -14,9 +14,9 @@
     }
   ],
   "definitions": {
-    "for": {
+    "filament_for": {
       "type": "object",
-      "description": "Which printers the preset is offered for. Without it: all.",
+      "description": "Where the preset is offered. Without it: where its parent is. Without anything in it: everywhere.",
       "properties": {
         "printer": {
           "anyOf": [
@@ -82,6 +82,231 @@
             }
           ],
           "description": "The installed nozzle is of one of these flow types."
+        },
+        "nozzle_material": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "undefined",
+                "hardened_steel",
+                "stainless_steel",
+                "tungsten_carbide",
+                "brass"
+              ]
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "undefined",
+                  "hardened_steel",
+                  "stainless_steel",
+                  "tungsten_carbide",
+                  "brass"
+                ]
+              },
+              "minItems": 1
+            }
+          ],
+          "description": "The installed nozzle is made of one of these materials."
+        },
+        "extruder": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "direct_drive",
+                "bowden"
+              ]
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "direct_drive",
+                  "bowden"
+                ]
+              },
+              "minItems": 1
+            }
+          ],
+          "description": "The extruder is of one of these types."
+        },
+        "tags": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1
+            }
+          ],
+          "description": "The printer has all of these tags."
+        },
+        "tool": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "minItems": 1
+            }
+          ],
+          "description": "The value is for one of these tools of a printer with several, counted from 1."
+        },
+        "mode": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "normal",
+                "quiet"
+              ]
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "normal",
+                  "quiet"
+                ]
+              },
+              "minItems": 1
+            }
+          ],
+          "description": "The printer runs in one of these modes. For settings of printers."
+        },
+        "process": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^([a-z0-9]([a-z0-9.-]*[a-z0-9])?:)?[a-z0-9]([a-z0-9.-]*[a-z0-9])?(/[a-z0-9]([a-z0-9.-]*[a-z0-9])?)*$"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^([a-z0-9]([a-z0-9.-]*[a-z0-9])?:)?[a-z0-9]([a-z0-9.-]*[a-z0-9])?(/[a-z0-9]([a-z0-9.-]*[a-z0-9])?)*$"
+              },
+              "minItems": 1
+            }
+          ],
+          "description": "The chosen process is one of these presets or extends it."
+        }
+      },
+      "additionalProperties": false
+    },
+    "process_for": {
+      "type": "object",
+      "description": "Where the preset is offered. Without it: where its parent is. Without anything in it: everywhere.",
+      "properties": {
+        "printer": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^([a-z0-9]([a-z0-9.-]*[a-z0-9])?:)?[a-z0-9]([a-z0-9.-]*[a-z0-9])?(/[a-z0-9]([a-z0-9.-]*[a-z0-9])?)*$"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "pattern": "^([a-z0-9]([a-z0-9.-]*[a-z0-9])?:)?[a-z0-9]([a-z0-9.-]*[a-z0-9])?(/[a-z0-9]([a-z0-9.-]*[a-z0-9])?)*$"
+              },
+              "minItems": 1
+            }
+          ],
+          "description": "The printer is one of these presets or extends it."
+        },
+        "nozzle": {
+          "anyOf": [
+            {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "minItems": 1
+            }
+          ],
+          "description": "The installed nozzle has one of these diameters in mm."
+        },
+        "nozzle_flow": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "standard",
+                "high",
+                "hybrid",
+                "tpu_high",
+                "e3d_high",
+                "extra_high"
+              ]
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "standard",
+                  "high",
+                  "hybrid",
+                  "tpu_high",
+                  "e3d_high",
+                  "extra_high"
+                ]
+              },
+              "minItems": 1
+            }
+          ],
+          "description": "The installed nozzle is of one of these flow types."
+        },
+        "nozzle_material": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "undefined",
+                "hardened_steel",
+                "stainless_steel",
+                "tungsten_carbide",
+                "brass"
+              ]
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "undefined",
+                  "hardened_steel",
+                  "stainless_steel",
+                  "tungsten_carbide",
+                  "brass"
+                ]
+              },
+              "minItems": 1
+            }
+          ],
+          "description": "The installed nozzle is made of one of these materials."
         },
         "extruder": {
           "anyOf": [
@@ -1731,27 +1956,6 @@
               "description": "How fast the nozzle cools down, in °C per second.\n\nFrom -1000 to 1000.",
               "default": 2
             },
-            "diameter": {
-              "anyOf": [
-                {
-                  "type": "number",
-                  "minimum": 0,
-                  "maximum": 100
-                },
-                {
-                  "type": "array",
-                  "items": {
-                    "type": "number",
-                    "minimum": 0,
-                    "maximum": 100
-                  },
-                  "maxItems": 64
-                }
-              ],
-              "title": "Nozzle diameter",
-              "description": "The diameter of nozzle.\n\nFrom 0 to 100 mm.",
-              "default": 0.4
-            },
             "hardness": {
               "type": "integer",
               "minimum": 0,
@@ -1774,19 +1978,6 @@
               "title": "Nozzle height",
               "description": "The height of nozzle tip.\n\nFrom 0 to 1000 mm.",
               "default": 2.5
-            },
-            "material": {
-              "type": "string",
-              "enum": [
-                "undefined",
-                "hardened_steel",
-                "stainless_steel",
-                "tungsten_carbide",
-                "brass"
-              ],
-              "title": "Nozzle type",
-              "description": "The metallic material of the nozzle: This determines the abrasive resistance of the nozzle and what kind of filament can be printed.",
-              "default": "undefined"
             },
             "preheating": {
               "type": "boolean",
@@ -2364,19 +2555,221 @@
         "printer": {
           "anyOf": [
             {
-              "type": "string",
-              "pattern": "^([a-z0-9]([a-z0-9.-]*[a-z0-9])?:)?[a-z0-9]([a-z0-9.-]*[a-z0-9])?(/[a-z0-9]([a-z0-9.-]*[a-z0-9])?)*$"
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^([a-z0-9]([a-z0-9.-]*[a-z0-9])?:)?[a-z0-9]([a-z0-9.-]*[a-z0-9])?(/[a-z0-9]([a-z0-9.-]*[a-z0-9])?)*$"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^([a-z0-9]([a-z0-9.-]*[a-z0-9])?:)?[a-z0-9]([a-z0-9.-]*[a-z0-9])?(/[a-z0-9]([a-z0-9.-]*[a-z0-9])?)*$"
+                  },
+                  "minItems": 1
+                }
+              ],
+              "description": "The printer is one of these presets or extends it."
             },
             {
-              "type": "array",
-              "items": {
-                "type": "string",
-                "pattern": "^([a-z0-9]([a-z0-9.-]*[a-z0-9])?:)?[a-z0-9]([a-z0-9.-]*[a-z0-9])?(/[a-z0-9]([a-z0-9.-]*[a-z0-9])?)*$"
+              "type": "object",
+              "description": "What there is to know about the printer besides settings.",
+              "properties": {
+                "nozzles": {
+                  "anyOf": [
+                    {
+                      "type": "number",
+                      "exclusiveMinimum": 0
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "number",
+                        "exclusiveMinimum": 0
+                      },
+                      "minItems": 1
+                    }
+                  ],
+                  "description": "Diameters of the nozzles that can be installed, in mm."
+                },
+                "default_nozzle": {
+                  "type": "number",
+                  "exclusiveMinimum": 0,
+                  "description": "The nozzle that the printer comes with, in mm."
+                },
+                "nozzle_flows": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "standard",
+                        "high",
+                        "hybrid",
+                        "tpu_high",
+                        "e3d_high",
+                        "extra_high"
+                      ]
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "standard",
+                          "high",
+                          "hybrid",
+                          "tpu_high",
+                          "e3d_high",
+                          "extra_high"
+                        ]
+                      },
+                      "minItems": 1
+                    }
+                  ],
+                  "description": "Flow types of the nozzles that can be installed."
+                },
+                "tools": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "default": 1,
+                  "description": "How many tools (extruders) the printer has."
+                },
+                "tags": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  ],
+                  "description": "Words that conditions can ask for, such as `enclosed`."
+                },
+                "image": {
+                  "type": "string",
+                  "description": "Path of a picture in the library."
+                },
+                "bed": {
+                  "type": "object",
+                  "description": "How the bed looks.",
+                  "properties": {
+                    "model": {
+                      "type": "string",
+                      "description": "Path of an STL file in the library."
+                    },
+                    "texture": {
+                      "type": "string",
+                      "description": "Path of a picture in the library."
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "default": {
+                  "type": "object",
+                  "description": "What is selected with a new printer.",
+                  "properties": {
+                    "process": {
+                      "type": "string",
+                      "pattern": "^([a-z0-9]([a-z0-9.-]*[a-z0-9])?:)?[a-z0-9]([a-z0-9.-]*[a-z0-9])?(/[a-z0-9]([a-z0-9.-]*[a-z0-9])?)*$",
+                      "description": "A process preset."
+                    },
+                    "filaments": {
+                      "anyOf": [
+                        {
+                          "type": "string",
+                          "pattern": "^([a-z0-9]([a-z0-9.-]*[a-z0-9])?:)?[a-z0-9]([a-z0-9.-]*[a-z0-9])?(/[a-z0-9]([a-z0-9.-]*[a-z0-9])?)*$"
+                        },
+                        {
+                          "type": "array",
+                          "items": {
+                            "type": "string",
+                            "pattern": "^([a-z0-9]([a-z0-9.-]*[a-z0-9])?:)?[a-z0-9]([a-z0-9.-]*[a-z0-9])?(/[a-z0-9]([a-z0-9.-]*[a-z0-9])?)*$"
+                          }
+                        }
+                      ],
+                      "description": "Filament presets."
+                    }
+                  },
+                  "additionalProperties": false
+                },
+                "starter_filaments": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^([a-z0-9]([a-z0-9.-]*[a-z0-9])?:)?[a-z0-9]([a-z0-9.-]*[a-z0-9])?(/[a-z0-9]([a-z0-9.-]*[a-z0-9])?)*$"
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^([a-z0-9]([a-z0-9.-]*[a-z0-9])?:)?[a-z0-9]([a-z0-9.-]*[a-z0-9])?(/[a-z0-9]([a-z0-9.-]*[a-z0-9])?)*$"
+                      }
+                    }
+                  ],
+                  "description": "Filaments to offer when the printer is added."
+                },
+                "runs_gcode_of": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "pattern": "^([a-z0-9]([a-z0-9.-]*[a-z0-9])?:)?[a-z0-9]([a-z0-9.-]*[a-z0-9])?(/[a-z0-9]([a-z0-9.-]*[a-z0-9])?)*$"
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "pattern": "^([a-z0-9]([a-z0-9.-]*[a-z0-9])?:)?[a-z0-9]([a-z0-9.-]*[a-z0-9])?(/[a-z0-9]([a-z0-9.-]*[a-z0-9])?)*$"
+                      }
+                    }
+                  ],
+                  "description": "Printers whose G-code this one can also print."
+                },
+                "unsupported_plates": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "default",
+                        "cool",
+                        "engineering",
+                        "high_temperature",
+                        "textured_pei",
+                        "textured_cool",
+                        "supertack"
+                      ]
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "default",
+                          "cool",
+                          "engineering",
+                          "high_temperature",
+                          "textured_pei",
+                          "textured_cool",
+                          "supertack"
+                        ]
+                      }
+                    }
+                  ],
+                  "description": "Build plates that do not fit the printer."
+                },
+                "codes": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "string"
+                  },
+                  "description": "What makers call the printer on the network, by maker."
+                }
               },
-              "minItems": 1
+              "additionalProperties": false
             }
-          ],
-          "description": "The printer is one of these presets or extends it."
+          ]
         },
         "nozzle": {
           "anyOf": [
@@ -2425,6 +2818,35 @@
             }
           ],
           "description": "The installed nozzle is of one of these flow types."
+        },
+        "nozzle_material": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "undefined",
+                "hardened_steel",
+                "stainless_steel",
+                "tungsten_carbide",
+                "brass"
+              ]
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "undefined",
+                  "hardened_steel",
+                  "stainless_steel",
+                  "tungsten_carbide",
+                  "brass"
+                ]
+              },
+              "minItems": 1
+            }
+          ],
+          "description": "The installed nozzle is made of one of these materials."
         },
         "extruder": {
           "anyOf": [
@@ -2569,8 +2991,10 @@
           ],
           "description": "Earlier ids of this preset, so that references to them still work."
         },
-        "for": {
-          "$ref": "#/definitions/for"
+        "replaces": {
+          "type": "string",
+          "pattern": "^([a-z0-9]([a-z0-9.-]*[a-z0-9])?:)?[a-z0-9]([a-z0-9.-]*[a-z0-9])?(/[a-z0-9]([a-z0-9.-]*[a-z0-9])?)*$",
+          "description": "The preset that this one stands in for: where both are offered, only this one is shown."
         },
         "settings": {
           "$ref": "#/definitions/printer_settings"
@@ -2638,6 +3062,12 @@
               ],
               "description": "Flow types of the nozzles that can be installed."
             },
+            "tools": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1,
+              "description": "How many tools (extruders) the printer has."
+            },
             "tags": {
               "anyOf": [
                 {
@@ -2698,6 +3128,70 @@
                 }
               },
               "additionalProperties": false
+            },
+            "starter_filaments": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^([a-z0-9]([a-z0-9.-]*[a-z0-9])?:)?[a-z0-9]([a-z0-9.-]*[a-z0-9])?(/[a-z0-9]([a-z0-9.-]*[a-z0-9])?)*$"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^([a-z0-9]([a-z0-9.-]*[a-z0-9])?:)?[a-z0-9]([a-z0-9.-]*[a-z0-9])?(/[a-z0-9]([a-z0-9.-]*[a-z0-9])?)*$"
+                  }
+                }
+              ],
+              "description": "Filaments to offer when the printer is added."
+            },
+            "runs_gcode_of": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "pattern": "^([a-z0-9]([a-z0-9.-]*[a-z0-9])?:)?[a-z0-9]([a-z0-9.-]*[a-z0-9])?(/[a-z0-9]([a-z0-9.-]*[a-z0-9])?)*$"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "pattern": "^([a-z0-9]([a-z0-9.-]*[a-z0-9])?:)?[a-z0-9]([a-z0-9.-]*[a-z0-9])?(/[a-z0-9]([a-z0-9.-]*[a-z0-9])?)*$"
+                  }
+                }
+              ],
+              "description": "Printers whose G-code this one can also print."
+            },
+            "unsupported_plates": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "default",
+                    "cool",
+                    "engineering",
+                    "high_temperature",
+                    "textured_pei",
+                    "textured_cool",
+                    "supertack"
+                  ]
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "default",
+                      "cool",
+                      "engineering",
+                      "high_temperature",
+                      "textured_pei",
+                      "textured_cool",
+                      "supertack"
+                    ]
+                  }
+                }
+              ],
+              "description": "Build plates that do not fit the printer."
             },
             "codes": {
               "type": "object",
@@ -2760,6 +3254,35 @@
                 }
               ],
               "description": "Flow type, or a list with one for each tool."
+            },
+            "nozzle_material": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "undefined",
+                    "hardened_steel",
+                    "stainless_steel",
+                    "tungsten_carbide",
+                    "brass"
+                  ]
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "undefined",
+                      "hardened_steel",
+                      "stainless_steel",
+                      "tungsten_carbide",
+                      "brass"
+                    ]
+                  },
+                  "minItems": 1
+                }
+              ],
+              "description": "Material, or a list with one for each tool."
             }
           },
           "additionalProperties": false
@@ -4465,6 +4988,35 @@
           ],
           "description": "The installed nozzle is of one of these flow types."
         },
+        "nozzle_material": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "undefined",
+                "hardened_steel",
+                "stainless_steel",
+                "tungsten_carbide",
+                "brass"
+              ]
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "undefined",
+                  "hardened_steel",
+                  "stainless_steel",
+                  "tungsten_carbide",
+                  "brass"
+                ]
+              },
+              "minItems": 1
+            }
+          ],
+          "description": "The installed nozzle is made of one of these materials."
+        },
         "extruder": {
           "anyOf": [
             {
@@ -4608,8 +5160,10 @@
           ],
           "description": "Earlier ids of this preset, so that references to them still work."
         },
-        "for": {
-          "$ref": "#/definitions/for"
+        "replaces": {
+          "type": "string",
+          "pattern": "^([a-z0-9]([a-z0-9.-]*[a-z0-9])?:)?[a-z0-9]([a-z0-9.-]*[a-z0-9])?(/[a-z0-9]([a-z0-9.-]*[a-z0-9])?)*$",
+          "description": "The preset that this one stands in for: where both are offered, only this one is shown."
         },
         "settings": {
           "$ref": "#/definitions/filament_settings"
@@ -4619,6 +5173,19 @@
           "items": {
             "$ref": "#/definitions/filament_when"
           }
+        },
+        "for": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/filament_for"
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/filament_for"
+              }
+            }
+          ]
         },
         "filament": {
           "type": "object",
@@ -8756,6 +9323,35 @@
           ],
           "description": "The installed nozzle is of one of these flow types."
         },
+        "nozzle_material": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "undefined",
+                "hardened_steel",
+                "stainless_steel",
+                "tungsten_carbide",
+                "brass"
+              ]
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "undefined",
+                  "hardened_steel",
+                  "stainless_steel",
+                  "tungsten_carbide",
+                  "brass"
+                ]
+              },
+              "minItems": 1
+            }
+          ],
+          "description": "The installed nozzle is made of one of these materials."
+        },
         "extruder": {
           "anyOf": [
             {
@@ -8899,8 +9495,10 @@
           ],
           "description": "Earlier ids of this preset, so that references to them still work."
         },
-        "for": {
-          "$ref": "#/definitions/for"
+        "replaces": {
+          "type": "string",
+          "pattern": "^([a-z0-9]([a-z0-9.-]*[a-z0-9])?:)?[a-z0-9]([a-z0-9.-]*[a-z0-9])?(/[a-z0-9]([a-z0-9.-]*[a-z0-9])?)*$",
+          "description": "The preset that this one stands in for: where both are offered, only this one is shown."
         },
         "settings": {
           "$ref": "#/definitions/process_settings"
@@ -8910,6 +9508,19 @@
           "items": {
             "$ref": "#/definitions/process_when"
           }
+        },
+        "for": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/process_for"
+            },
+            {
+              "type": "array",
+              "items": {
+                "$ref": "#/definitions/process_for"
+              }
+            }
+          ]
         },
         "process": {
           "type": "object",

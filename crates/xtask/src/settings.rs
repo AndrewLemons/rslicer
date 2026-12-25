@@ -6,8 +6,9 @@ use std::fmt::Write as _;
 use std::fs;
 
 use anyhow::Context;
-use rslicer_config::enums::{BedType, ExtruderType, NozzleVolumeType, ThumbnailFormat};
+use rslicer_config::enums::{BedType, ExtruderType, NozzleType, NozzleVolumeType, ThumbnailFormat};
 use rslicer_config::file_value::{EncodeError, Holds, encode};
+use rslicer_config::keys as config_keys;
 use rslicer_config::{
     ConfigEnum, Form, Kind, MAX_FILAMENTS, OptionDef, OptionId, PresetKind, Presets, Role, SCHEMA,
 };
@@ -237,14 +238,29 @@ fn json_schema_text() -> String {
 
 fn json_schema() -> Json {
     let mut definitions = Map::new();
-    definitions
-        .insert("for".into(), facts("Which printers the preset is offered for. Without it: all.", None));
+    let offered =
+        "Where the preset is offered. Without it: where its parent is. Without anything in it: everywhere.";
+    for kind in [PresetKind::Filament, PresetKind::Process] {
+        let mut table = facts(offered, None);
+        if kind == PresetKind::Filament {
+            table["properties"]["process"] = one_or_more(
+                json!({ "type": "string", "pattern": REFERENCE }),
+                "The chosen process is one of these presets or extends it.",
+            );
+        }
+        definitions.insert(format!("{kind}_for"), table);
+    }
     for kind in PresetKind::ALL {
         let settings = format!("{kind}_settings");
-        let when = facts(
+        let mut when = facts(
             "Settings that only hold under conditions. Tables apply in the order written, later ones on top.",
             Some(json!({ "$ref": format!("#/definitions/{settings}") })),
         );
+        if kind == PresetKind::Printer {
+            // Either the fact or the fields that differ.
+            let fields = sections(kind).swap_remove(0).1;
+            when["properties"]["printer"] = json!({ "anyOf": [when["properties"]["printer"], fields] });
+        }
         definitions.insert(settings, settings_of(kind));
         definitions.insert(format!("{kind}_when"), when);
         definitions.insert(kind.name().into(), preset(kind));
@@ -299,12 +315,19 @@ fn preset(kind: PresetKind) -> Json {
                 json!({ "type": "string", "pattern": ID }),
                 "Earlier ids of this preset, so that references to them still work.",
             ),
-            "for": { "$ref": "#/definitions/for" },
+            "replaces": {
+                "type": "string", "pattern": REFERENCE,
+                "description": "The preset that this one stands in for: where both are offered, only this one is shown.",
+            },
             "settings": { "$ref": format!("#/definitions/{kind}_settings") },
             "when": { "type": "array", "items": { "$ref": format!("#/definitions/{kind}_when") } },
         }),
     );
     table["required"] = json!(["schema", "kind", "id", "name"]);
+    if kind != PresetKind::Printer {
+        let one = json!({ "$ref": format!("#/definitions/{kind}_for") });
+        table["properties"]["for"] = json!({ "anyOf": [one, { "type": "array", "items": one }] });
+    }
     for (name, section) in sections(kind) {
         table["properties"][name] = section;
     }
@@ -330,7 +353,7 @@ fn sections(kind: PresetKind) -> Vec<(&'static str, Json)> {
                 "process": {
                     "type": "string", "pattern": REFERENCE, "description": "A process preset.",
                 },
-                "filaments": filaments,
+                "filaments": filaments.clone(),
             });
             let bed = json!({
                 "model": text("Path of an STL file in the library."),
@@ -342,6 +365,10 @@ fn sections(kind: PresetKind) -> Vec<(&'static str, Json)> {
                 "nozzle_flows": one_or_more(
                     words(NozzleVolumeType::INFO.canonical), "Flow types of the nozzles that can be installed.",
                 ),
+                "tools": {
+                    "type": "integer", "minimum": 1, "default": 1,
+                    "description": "How many tools (extruders) the printer has.",
+                },
                 "tags": {
                     "anyOf": [{ "type": "string" }, { "type": "array", "items": { "type": "string" } }],
                     "description": "Words that conditions can ask for, such as `enclosed`.",
@@ -349,12 +376,23 @@ fn sections(kind: PresetKind) -> Vec<(&'static str, Json)> {
                 "image": text("Path of a picture in the library."),
                 "bed": object("How the bed looks.", bed),
                 "default": object("What is selected with a new printer.", default),
+                "starter_filaments": described(filaments.clone(), "Filaments to offer when the printer is added."),
+                "runs_gcode_of": described(filaments, "Printers whose G-code this one can also print."),
+                "unsupported_plates": described(
+                    json!({ "anyOf": [
+                        words(BedType::INFO.canonical), { "type": "array", "items": words(BedType::INFO.canonical) },
+                    ] }),
+                    "Build plates that do not fit the printer.",
+                ),
                 "codes": codes("What makers call the printer on the network, by maker."),
             });
             let installed = json!({
                 "nozzle": one_or_more(diameter(), "Diameter in mm, or a list with one for each tool."),
                 "nozzle_flow": one_or_more(
                     words(NozzleVolumeType::INFO.canonical), "Flow type, or a list with one for each tool.",
+                ),
+                "nozzle_material": one_or_more(
+                    words(NozzleType::INFO.canonical), "Material, or a list with one for each tool.",
                 ),
             });
             vec![
@@ -389,6 +427,9 @@ fn facts(description: &str, settings: Option<Json>) -> Json {
             "nozzle": one_or_more(diameter(), "The installed nozzle has one of these diameters in mm."),
             "nozzle_flow": one_or_more(
                 words(NozzleVolumeType::INFO.canonical), "The installed nozzle is of one of these flow types.",
+            ),
+            "nozzle_material": one_or_more(
+                words(NozzleType::INFO.canonical), "The installed nozzle is made of one of these materials.",
             ),
             "extruder": one_or_more(
                 words(ExtruderType::INFO.canonical), "The extruder is of one of these types.",
@@ -428,7 +469,10 @@ fn one_or_more(one: Json, description: &str) -> Json {
 
 fn settings_of(kind: PresetKind) -> Json {
     let mut settings = object("Settings by group.", json!({}));
-    for id in kind.settings() {
+    // These are said under [installed].
+    let is_installed =
+        |id: &OptionId| [config_keys::NOZZLE_DIAMETER.id, config_keys::NOZZLE_TYPE.id].contains(id);
+    for id in kind.settings().filter(|id| !is_installed(id)) {
         let mut parts: Vec<_> = id.name().split('.').collect();
         let last = parts.pop().expect("splitting gives at least one part");
         let mut table = &mut settings;
@@ -714,7 +758,18 @@ mod tests {
         assert!(is_fine(
             "[settings.retraction]\nlength = 0.8\n[[when]]\nnozzle = 0.2\nsettings.flow.ratio = 0.9"
         ));
+        assert!(is_fine(
+            "replaces = 'x:a/c'\n[[for]]\nprinter = 'a'\n[[for]]\nprocess = ['b']\nnozzle_material = 'brass'"
+        ));
+        assert!(is_fine("[for]"));
+        let printer = "schema = 1\nkind = 'printer'\nid = 'a'\nname = 'A'\n[printer]\ntools = 2\nruns_gcode_of = ['b']\n\
+                       unsupported_plates = []\n[installed]\nnozzle = [0.4, 0.6]\nnozzle_material = 'brass'\n\
+                       [[when]]\nnozzle = 0.2\n[when.printer]\ndefault = { process = 'fine' }\n\
+                       [[when]]\nprinter = 'b'\n";
+        assert_eq!(complaints(&validator, &document(printer)), [""; 0]);
         for wrong in [
+            "[[when]]\nprocess = 'a'",
+            "[[when]]\n[when.printer]\ntools = 1",
             "[settings.retraction]\nlenght = 0.8",
             "[settings.retraction]\nlength = '0.8'",
             // Of a process.

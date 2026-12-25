@@ -87,7 +87,6 @@ A **fact** is something known about the printer being printed with. `[for]` and 
 | `printer` | id or list of ids | the printer is that preset or extends it |
 | `nozzle` | diameter in mm, or list | the installed nozzle has one of these diameters |
 | `nozzle_flow` | `"standard"`, `"high"`, ... | the installed nozzle is of that flow type |
-| `extruder` | `"direct_drive"`, `"bowden"` | the extruder is of that type |
 | `nozzle_material` | `"brass"`, `"hardened_steel"`, ... | the installed nozzle is made of that |
 | `extruder` | `"direct_drive"`, `"bowden"` | the extruder is of that type |
 | `tags` | list of words | the printer carries **all** of them (`[printer] tags`) |
