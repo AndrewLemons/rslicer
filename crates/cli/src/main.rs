@@ -1,13 +1,16 @@
 //! `rslicer`: slices models and looks into models, presets and G-code from the command line.
 
 mod colors;
+mod data;
 mod export;
 mod foreign;
 mod gcode;
 mod guard;
 mod info;
+mod library;
 mod models;
 mod place;
+mod preset;
 mod presets;
 mod progress;
 mod settings;
@@ -56,6 +59,10 @@ enum Command {
     /// Look up the presets that come with rslicer.
     #[command(subcommand)]
     Presets(presets::Command),
+    /// Look up, explain, check and make presets.
+    Preset(preset::Args),
+    /// Add, update and publish libraries of presets.
+    Library(library::Args),
     /// Look into G-code files.
     #[command(subcommand)]
     Gcode(gcode::Command),
@@ -75,6 +82,21 @@ impl std::fmt::Display for Hinted {
 }
 
 impl std::error::Error for Hinted {}
+
+/// A failure whose results are printed already.
+#[derive(Debug)]
+struct Told {
+    text: String,
+    code: u8,
+}
+
+impl std::fmt::Display for Told {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(&self.text)
+    }
+}
+
+impl std::error::Error for Told {}
 
 fn hinted(error: impl Into<anyhow::Error>, hint: impl Into<String>) -> anyhow::Error {
     Hinted { error: error.into(), hint: hint.into() }.into()
@@ -96,6 +118,8 @@ fn with_causes(error: &anyhow::Error) -> String {
 /// Exit codes: 0 for success, 1 for files that cannot be read or written, 2 for wrong arguments (as clap has it), and
 /// this for a plate that cannot be printed as it is.
 const NOT_PRINTABLE: u8 = 3;
+/// Something was fetched that the user has to agree to first.
+const NOT_AGREED: u8 = 4;
 
 fn main() -> ExitCode {
     let filter = tracing_subscriber::EnvFilter::from_env("RSLICER_LOG");
@@ -108,6 +132,8 @@ fn main() -> ExitCode {
         Command::ExportProject(args) => export::project(&args, cli.json),
         Command::ExportStl(args) => export::stl(&args, cli.json),
         Command::Presets(command) => presets::run(command, cli.json),
+        Command::Preset(args) => preset::run(args, cli.json),
+        Command::Library(args) => library::run(args, cli.json),
         Command::Gcode(command) => gcode::run(command, cli.json),
     };
     let Err(error) = result else { return ExitCode::SUCCESS };
@@ -125,14 +151,19 @@ fn report(error: &anyhow::Error, as_json: bool) -> ExitCode {
         matches!(error.downcast_ref(), Some(Failure::Problems(problems)) if !problems.is_empty());
     // The cause would say the same again, without names.
     let text = if is_unprintable { error.to_string() } else { with_causes(error) };
-    if as_json {
+    let told = error.downcast_ref::<Told>();
+    if as_json && told.is_none() {
         let _ = print_json(&json!({ "error": text, "hint": hint }));
     }
     eprintln!("{} {}", styled("error:", "1;31"), visible_lines(&text));
     if let Some(hint) = hint {
         eprintln!("{} {}", styled("hint:", "1;36"), visible(hint));
     }
-    if is_unprintable { ExitCode::from(NOT_PRINTABLE) } else { ExitCode::FAILURE }
+    match told {
+        Some(told) => ExitCode::from(told.code),
+        None if is_unprintable => ExitCode::from(NOT_PRINTABLE),
+        None => ExitCode::FAILURE,
+    }
 }
 
 /// Text for standard error, in colour if it is a terminal.
