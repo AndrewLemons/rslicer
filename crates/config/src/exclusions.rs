@@ -246,7 +246,10 @@ fn parse_volume(text: &str, height: f64) -> Option<ExcludedVolume> {
     Some(ExcludedVolume { outline, z_min, z_max, kind: Exclusion::Collision, has_z_range })
 }
 
+/// None if the text is longer than any printer needs, as each volume is compared with everything on the plate.
 fn volume_texts(text: &str) -> impl Iterator<Item = &str> {
+    const LONGEST: usize = 16 << 10;
+    let text = if text.len() > LONGEST { "" } else { text };
     text.split(['|', '\n']).map(str::trim).filter(|t| !t.is_empty())
 }
 

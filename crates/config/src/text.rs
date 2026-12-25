@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use rslicer_compat::parse_f64_prefix;
 
+use crate::MAX_FILAMENTS;
 use crate::option::{Kind, OptionDef};
 use crate::value::{DVec2, EnumValue, FloatOrPercent, List, Percent, Value};
 
@@ -64,7 +65,10 @@ fn parse_points(text: &str) -> Option<Vec<DVec2>> {
     if text.trim().is_empty() {
         return Some(Vec::new());
     }
-    text.split(',').map(|p| parse_point(p, &['x'])).collect()
+    // Outlines are compared with everything on the plate. That of a round bed has up to 240 points.
+    const MOST: usize = 1000;
+    let is_short = text.bytes().filter(|b| *b == b',').count() < MOST;
+    is_short.then(|| text.split(',').map(|p| parse_point(p, &['x'])).collect())?
 }
 
 /// Escapes line breaks, quotes and backslashes the way C does.
@@ -205,6 +209,9 @@ pub(crate) fn parse_typed(kind: Kind, is_list: bool, nullable: bool, text: &str)
             if text.is_empty() {
                 return Some(Value::PointGroups(List::Empty));
             }
+            if text.split('#').count() > MAX_FILAMENTS {
+                return None;
+            }
             let groups =
                 text.split('#').map(|g| parse_points(g).map(Arc::from)).collect::<Option<Vec<_>>>()?;
             return Some(Value::PointGroups(groups.into()));
@@ -305,6 +312,19 @@ pub fn format_value(value: &Value) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn outlines_have_a_limited_number_of_points() {
+        let points = |count: usize| (0..count).map(|i| format!("{i}x{}", i % 7)).collect::<Vec<_>>().join(",");
+        for id in [crate::keys::PRINTABLE_AREA.id, crate::keys::BED_EXCLUDE_AREA.id] {
+            assert!(parse_value(id.def(), &points(1000)).is_some());
+            assert!(parse_value(id.def(), &points(1001)).is_none());
+        }
+        let own = crate::keys::EXTRUDER_PRINTABLE_AREA.id;
+        assert!(parse_value(own.def(), &[points(1000), points(4)].join("#")).is_some());
+        assert!(parse_value(own.def(), &[points(1001), points(4)].join("#")).is_none());
+        assert!(parse_value(own.def(), &vec!["0x0,1x1,1x0"; 65].join("#")).is_none());
+    }
 
     #[test]
     fn numbers_are_short_and_never_exponential() {

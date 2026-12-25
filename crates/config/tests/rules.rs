@@ -296,6 +296,9 @@ mod exclusion {
         ] {
             assert_eq!(exclusions::are_valid_volumes(text, 200.0), valid, "{text}");
         }
+        let long = "0,0;1,0;1,1|".repeat(5000);
+        assert!(!exclusions::are_valid_volumes(&long, 200.0));
+        assert_eq!(exclusions::parse_volumes(&long, 200.0).count(), 0);
         assert!(exclusions::is_volume_syntax("0..10;0x0,10x0,10x10"));
         assert!(!exclusions::is_volume_syntax("0x0,10x0,10x10,0x10"));
 
