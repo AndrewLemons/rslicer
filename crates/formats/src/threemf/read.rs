@@ -715,12 +715,24 @@ impl<'a> Reader<'a> {
         let settings = document.setup.project.clone();
         let towers = settings.get(keys::WIPE_TOWER_X).zip(settings.get(keys::WIPE_TOWER_Y));
 
+        let nozzles = settings.get_or_default(keys::NOZZLE_DIAMETER);
+        let nozzle = nozzles.iter().copied().fold(f64::INFINITY, f64::min);
+
         document.plates = (0..plates.len().max(1)).map(|_| Plate::default()).collect();
         for index in 0..document.plates.len() {
             let number = plates.get(index).map_or(index + 1, |(number, _)| *number);
             let plate = document.plates.at_mut(index);
             if let Some((_, element)) = plates.get(index) {
                 read_plate(element, plate, &mut self.report);
+                // Tests bring heights of their own, for the nozzle of the project.
+                for key in [keys::LAYER_HEIGHT, keys::INITIAL_LAYER_PRINT_HEIGHT] {
+                    if let Some(height) = plate.settings.get(key).filter(|height| *height > nozzle) {
+                        plate.settings.remove(key);
+                        self.report
+                            .invalid
+                            .push(rslicer_config::Problem { id: key.id, text: height.to_string() });
+                    }
+                }
             }
             plate.custom_gcode = custom.remove(&number).unwrap_or_default();
             plate.tower =

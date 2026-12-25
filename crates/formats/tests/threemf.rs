@@ -466,6 +466,13 @@ fn plates_keep_how_a_calibration_is_read() {
         assert!(read.document.plates[0].settings.text(id).is_none(), "{key}");
         assert_eq!(read.report.invalid.iter().map(|p| p.id).collect::<Vec<_>>(), [id]);
     }
+    // The nozzle is 0.4 mm wide.
+    for (height, is_fine) in [("0.36", true), ("1.5", false), ("0.01", false)] {
+        let read = change("value=\"0.32\"", &format!("value=\"{height}\""));
+        let own = read.document.plates[0].settings.text(keys::LAYER_HEIGHT.id);
+        assert_eq!(own.as_deref(), is_fine.then_some(height));
+        assert_eq!(read.report.is_clean(), is_fine);
+    }
     let read = change("value=\"230,230\"", "value=\"300,300\"");
     assert!(read.document.plates[0].settings.text(keys::NOZZLE_TEMPERATURE.id).is_none());
     for (from, to) in [("temperature 2 0 230", "temperature 2 0 9999"), ("rslicer:calibration", "other")] {
