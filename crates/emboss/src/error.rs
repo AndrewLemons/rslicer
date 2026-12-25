@@ -15,6 +15,8 @@ pub enum EmbossError {
     Empty,
     #[error("the drawing is far larger than any printer")]
     TooLarge,
+    #[error("the parts of the drawing refer to each other in a circle or far too deep")]
+    TooDeep,
     #[error("the shape does not lie over the surface")]
     BesideSurface,
     #[error("the depth must be positive")]

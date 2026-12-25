@@ -22,6 +22,7 @@ mod font;
 mod font_ref;
 mod fonts;
 mod line;
+mod nesting;
 mod outline;
 pub mod place;
 mod project;

@@ -11,6 +11,7 @@ use usvg::tiny_skia_path::{Path, PathSegment, Transform};
 use usvg::{Group, ImageHrefResolver, Node, Options, Paint, Resolvers, Tree};
 
 use crate::effort::{Effort, MAX_POINTS};
+use crate::nesting::is_shallow;
 use crate::outline::{Outline, merge, point};
 use crate::{Drawing, EmbossError, Piece};
 
@@ -65,6 +66,9 @@ impl Svg {
         let found = inspect(text);
         if found.has_huge_numbers {
             return Err(EmbossError::TooLarge);
+        }
+        if found.is_too_deep {
+            return Err(EmbossError::TooDeep);
         }
         let options = Options { dpi: 96.0, ..Options::default() };
         let tree = Tree::from_str(text, &options, &no_images())?;
@@ -317,10 +321,11 @@ struct Found {
     has_text: bool,
     has_images: bool,
     has_huge_numbers: bool,
+    is_too_deep: bool,
 }
 
 /// Looks for text and images, which the parser drops without a trace as it has neither fonts nor files, and for coordinates
-/// so large that it would make millions of pieces of a single arc.
+/// so large that it would make millions of pieces of a single arc, and measures how deep it leads.
 fn inspect(text: &str) -> Found {
     let options = usvg::roxmltree::ParsingOptions { allow_dtd: true, ..Default::default() };
     let Ok(document) = usvg::roxmltree::Document::parse_with_options(text, options) else {
@@ -340,6 +345,7 @@ fn inspect(text: &str) -> Found {
             .filter(is("text"))
             .any(|n| n.descendants().any(|t| t.text().is_some_and(|t| !t.trim().is_empty()))),
         has_images: document.descendants().any(|n| is("image")(&n)),
+        is_too_deep: !is_shallow(&document),
         has_huge_numbers: attributes.any(|a| has_huge_number(a.value())),
     }
 }
