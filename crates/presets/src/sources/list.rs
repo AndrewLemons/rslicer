@@ -13,6 +13,7 @@ use crate::names::LibraryId;
 const HEAD: &str = "\
 # Libraries of presets that were added to rslicer. You may edit this file; comments stay.
 # `enabled` uses the presets, `updates` looks for new versions without being asked, `pin` stays at one version.
+
 ";
 
 /// One state of a library.
@@ -78,6 +79,8 @@ impl Added {
 pub(crate) struct List {
     path: PathBuf,
     document: DocumentMut,
+    /// The file is empty or does not exist, and will explain itself.
+    is_new: bool,
 }
 
 impl List {
@@ -85,7 +88,7 @@ impl List {
         let text = match crate::file::read_text(&path) {
             Ok(text) => text,
             Err(crate::FileError::Read { error, .. }) if error.kind() == std::io::ErrorKind::NotFound => {
-                HEAD.into()
+                String::new()
             }
             Err(error) => return Err(SourceError::List(error.to_string())),
         };
@@ -93,11 +96,12 @@ impl List {
             let line = error.span().map_or(1, |span| 1 + text[..span.start].matches('\n').count());
             SourceError::List(format!("{}:{line}: {}", path.display(), error.message()))
         })?;
-        Ok(Self { path, document })
+        Ok(Self { is_new: text.trim().is_empty(), path, document })
     }
 
     pub fn save(&self) -> Result<(), SourceError> {
-        write_file(&self.path, self.document.to_string().as_bytes())
+        let head = if self.is_new { HEAD } else { "" };
+        write_file(&self.path, format!("{head}{}", self.document).as_bytes())
     }
 
     /// All libraries in the order of the file, and what is wrong with the others.
@@ -268,6 +272,7 @@ mod tests {
         list.put(&acme).unwrap();
         list.put(&work).unwrap();
         list.save().unwrap();
+        assert!(std::fs::read_to_string(&path).unwrap().starts_with(HEAD));
         let read = List::read(path.clone()).unwrap();
         assert_eq!(read.entries(), (vec![acme.clone(), work.clone()], vec![]));
         assert!(acme.is_agreed() && !work.is_agreed());

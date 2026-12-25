@@ -166,6 +166,8 @@ To publish releases instead of the latest state, run `rslicer library pack .` an
 it writes on a web server, both in the same folder.
 ";
 
+const INDEX_HEAD: &str = "# Releases of this library. Programs take the newest one that they can read.\n\n";
+
 /// Packs a library into an archive in the folder `out`, and lists it in `index.toml` there.
 ///
 /// `base` is the address of the folder that the archive will be in; without it, that is where the index is. `id` renames the
@@ -213,13 +215,11 @@ pub fn publish(
     let sha256 = content::hex(&Sha256::digest(&data));
     let release = Release { schema: manifest.schema, version: version.clone(), url, sha256 };
     let (archive, index) = (out.join(name), out.join(super::address::INDEX));
-    let listed = match std::fs::read_to_string(&index) {
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-            "# Releases of this library. Programs take the newest one that they can read.\n".into()
-        }
-        other => other.map_err(|error| SourceError::file(&index, error))?,
+    let (head, listed) = match std::fs::read_to_string(&index) {
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => (INDEX_HEAD, String::new()),
+        other => ("", other.map_err(|error| SourceError::file(&index, error))?),
     };
-    let listed = releases::add(&listed, &release).map_err(SourceError::from)?;
+    let listed = head.to_owned() + &releases::add(&listed, &release).map_err(SourceError::from)?;
     list::write_file(&archive, &data)?;
     list::write_file(&index, listed.as_bytes())?;
     Ok(Published { archive, index, release, files: files.len(), findings })

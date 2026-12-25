@@ -30,6 +30,7 @@ mod list;
 mod releases;
 mod review;
 
+use std::collections::BTreeMap;
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -264,6 +265,12 @@ impl Sources {
         &self.problems
     }
 
+    /// Where each library comes from, for the manifest of a library that needs them. Folders mean nothing to others.
+    pub fn addresses(&self) -> BTreeMap<LibraryId, String> {
+        let addresses = self.added.iter().filter(|one| one.folder().is_none());
+        addresses.filter_map(|one| Some((one.id.clone(), one.source.as_ref()?.to_string()))).collect()
+    }
+
     /// Where your own library is, or will be.
     pub fn own_folder(&self) -> PathBuf {
         self.data.join(OWN_FOLDER)
@@ -466,22 +473,25 @@ impl Sources {
         only_automatic: bool,
         fetch: &dyn Fetch,
     ) -> Vec<(LibraryId, Result<Update, SourceError>)> {
-        let mut ids = Vec::new();
-        let official = LibraryId::new(LibraryId::OFFICIAL).expect("the id is valid");
-        if self.get(&official).is_none() && !OFFICIAL_ADDRESS.is_empty() {
-            ids.push(official);
-        }
-        let has_address =
-            |one: &&Added| one.folder().is_none() && (one.source.is_some() || !OFFICIAL_ADDRESS.is_empty());
-        let due = self.added.iter().filter(has_address);
-        let due = due.filter(|one| one.enabled && (one.updates || !only_automatic));
-        ids.extend(due.map(|one| one.id.clone()));
+        let is_due = |id: &&LibraryId| self.get(id).is_none_or(|one| one.updates || !only_automatic);
+        let ids: Vec<_> = self.with_address().filter(is_due).cloned().collect();
         ids.into_iter()
             .map(|id| {
                 let result = self.update(&id, fetch);
                 (id, result)
             })
             .collect()
+    }
+
+    /// The libraries that can have updates: those that are enabled and have an address.
+    pub fn with_address(&self) -> impl Iterator<Item = &LibraryId> {
+        let official = LibraryId::OFFICIAL;
+        let is_known = !OFFICIAL_ADDRESS.is_empty();
+        let built_in = self.built_in.as_ref().map(|library| library.id());
+        let built_in = built_in.filter(|id| is_known && id.as_str() == official && self.get(id).is_none());
+        let has_address =
+            move |one: &&Added| one.enabled && one.folder().is_none() && (one.source.is_some() || is_known);
+        built_in.into_iter().chain(self.added.iter().filter(has_address).map(|one| &one.id))
     }
 
     /// Whether a version should take the place of what is in use.
