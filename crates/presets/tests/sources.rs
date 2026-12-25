@@ -6,11 +6,13 @@ use std::io::{Cursor, Write};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+use rslicer_config::OptionId;
 use rslicer_presets::sources::{
     AuthorError, ContentHash, Fetch, FetchError, IndexError, NewLibrary, Offline, OpenProblem, ReviewError,
     Source, SourceError, Sources, Staged, Update, create, publish,
 };
-use rslicer_presets::{Kind, Libraries, Library, LibraryId};
+use rslicer_presets::trust::{Danger, Risk};
+use rslicer_presets::{Kind, Libraries, Library, LibraryId, PresetKey};
 use sha2::{Digest, Sha256};
 use tempfile::TempDir;
 use url::Url;
@@ -569,4 +571,125 @@ fn your_own_library_needs_a_name_to_be_shared() {
     place.web.put("https://example.org/ann.zip", std::fs::read(published.archive).unwrap());
     let staged = place.add(&Source::parse("https://example.org/ann.zip").unwrap()).unwrap();
     assert_eq!(staged.pending.id.as_str(), "ann");
+}
+
+/// From a folder that somebody sent to presets that are offered, and what an update has to say.
+#[test]
+fn a_strangers_library_is_told_agreed_to_and_offered() {
+    let mut place = Place::new();
+    let printer = |end: &str| {
+        format!(
+            "schema = 1\nkind = \"printer\"\nid = \"box\"\nname = \"Box\"\n\n[printer]\nnozzles = [0.4]\n\n\
+             [settings.gcode]\nstart = \"G28\"\nend = \"{end}\"\n"
+        )
+    };
+    let hot = |version: &str, end: &str| {
+        library("shop", version).filament("hot", 400).file("printers/box.toml", &printer(end))
+    };
+    let told = |risks: &[Risk]| -> Vec<String> {
+        let name = |risk: &Risk| match &risk.danger {
+            Danger::Setting { id, .. } => id.name().to_string(),
+            Danger::UnknownPrinter => "unknown printer".into(),
+            other => panic!("{other:?}"),
+        };
+        risks.iter().map(name).collect()
+    };
+    let offered = |place: &Place| -> Vec<String> {
+        let libraries = place.open().libraries().libraries;
+        let printer = PresetKey { library: id("shop"), id: "box".parse().unwrap() };
+        let Ok(offers) = libraries.offers_for(&printer.into(), None, None) else { return Vec::new() };
+        let all = offers.brands.iter().flat_map(|brand| &brand.materials).flat_map(|one| &one.filaments);
+        all.map(|one| one.key.to_string()).collect()
+    };
+
+    let folder = tempfile::tempdir().unwrap();
+    hot("1", "M84").write(folder.path());
+    let staged = place.add(&Source::Folder(folder.path().into())).unwrap();
+    let sources = place.open();
+    let pending = sources.pending().unwrap();
+    assert_eq!(pending, std::slice::from_ref(&staged.pending));
+    let all = ["unknown printer", "temperature.nozzle", "gcode.start", "gcode.end"];
+    let mut found = told(&sources.risks(&pending[0]).unwrap());
+    let mut expected = all.map(String::from).to_vec();
+    found.sort();
+    expected.sort();
+    assert_eq!(found, expected);
+    assert!(offered(&place).is_empty(), "nothing is used before");
+    place.open().agree(&id("shop"), pending[0].content.hash).unwrap();
+    assert_eq!(offered(&place), ["shop:hot", "shop:one"]);
+
+    // Folders are read as they are, so only what is fetched has updates.
+    place.open().remove(&id("shop")).unwrap();
+    place.web.push("presets", &hot("1", "M84"));
+    let staged = place.add(&repository("presets")).unwrap();
+    assert_eq!(place.open().risks(&staged.pending).unwrap().len(), all.len());
+    place.open().agree(&id("shop"), staged.pending.content.hash).unwrap();
+    place.web.push("presets", &hot("2", "M104 S400"));
+    let Update::Staged(staged) = place.update("shop").unwrap() else { panic!("there is an update") };
+    assert_eq!(told(&place.open().risks(&staged.pending).unwrap()), ["gcode.end"]);
+    let end = |place: &Place| {
+        let libraries = place.open().libraries().libraries;
+        let printer = PresetKey { library: id("shop"), id: "box".parse().unwrap() };
+        let settings = libraries.chain(Kind::Printer, &printer).unwrap().resolve(&Default::default());
+        settings.text(OptionId::from_name("gcode.end").unwrap()).unwrap()
+    };
+    assert_eq!(end(&place), "M84", "the old one is used until then");
+    place.open().agree(&id("shop"), staged.pending.content.hash).unwrap();
+    assert_eq!(end(&place), "M104 S400");
+    assert_eq!(offered(&place), ["shop:hot", "shop:one"]);
+}
+
+/// Libraries in use are read from one file, which only saves time.
+#[test]
+fn libraries_in_use_are_packed() {
+    let mut place = Place::new();
+    let picture = library("acme", "1").file("assets/one.png", "a picture");
+    place.web.push("presets", &picture);
+    place.add_and_agree(&repository("presets"));
+    let folder = place.data.path().join("libraries/acme");
+    let pack = place.data.path().join("libraries/.packs/acme");
+    let first = std::fs::read(&pack).unwrap();
+
+    // Pictures are in the folder, and so is what messages name.
+    let open = || place.open().libraries().libraries.get(&id("acme")).unwrap().clone();
+    let library = open();
+    assert_eq!(library.folder(), Some(&*folder));
+    assert_eq!(&*library.asset("assets/one.png").unwrap(), b"a picture");
+    assert!(library.asset("assets/two.png").is_err());
+    let one = library.of_kind(Kind::Filament)[0].clone();
+    assert_eq!(library.file_name(&one), folder.join("filaments/one.toml").to_string_lossy());
+    assert_eq!(library.load(Kind::Filament, &one.id).unwrap().unwrap().settings.len(), 1);
+
+    // Damaged, of another version, or gone: the folder is read, and packed again.
+    let mut damaged = first.clone();
+    *damaged.last_mut().unwrap() ^= 1;
+    for wrong in [Some(damaged), Some(b"RSL".to_vec()), None] {
+        match wrong {
+            Some(wrong) => std::fs::write(&pack, wrong).unwrap(),
+            None => std::fs::remove_file(&pack).unwrap(),
+        }
+        assert_eq!(open().entries(), library.entries());
+        assert_eq!(std::fs::read(&pack).unwrap(), first);
+    }
+
+    // What somebody does to the folder is not what was agreed to, and does not get into the pack.
+    let text = std::fs::read_to_string(folder.join("filaments/one.toml")).unwrap();
+    std::fs::write(folder.join("filaments/one.toml"), text.replace("200", "300")).unwrap();
+    let load = || format!("{:?}", open().load(Kind::Filament, &one.id).unwrap().unwrap().settings);
+    assert!(load().contains("200"));
+    std::fs::remove_file(&pack).unwrap();
+    assert!(load().contains("300"));
+    assert!(!pack.exists());
+    std::fs::write(folder.join("filaments/one.toml"), text).unwrap();
+    open();
+
+    place.web.push("presets", &self::library("acme", "2").filament("two", 210));
+    place.update_and_agree("acme");
+    assert_eq!(place.open().libraries().libraries.get(&id("acme")).unwrap().entries().len(), 2);
+    assert_ne!(std::fs::read(&pack).unwrap(), first);
+    place.open().roll_back(&id("acme")).unwrap();
+    assert_eq!(place.version("acme").as_deref(), Some("1"));
+    assert_eq!(std::fs::read(&pack).unwrap(), first);
+    place.open().remove(&id("acme")).unwrap();
+    assert!(!pack.exists());
 }
