@@ -102,7 +102,7 @@ const OTHER: &str = "
     hotend_cooling_rate hotend_heating_rate
     nozzle_diameter nozzle_volume extruder_type master_extruder_id physical_extruder_map extruder_max_nozzle_count
     single_extruder_multi_material manual_filament_change printer_model printer_structure bbl_use_printhost
-    filename_format bed_custom_texture bed_custom_model nozzle_flush_dataset has_filament_switcher
+    bed_custom_texture bed_custom_model nozzle_flush_dataset has_filament_switcher
     host_type printhost_authorization_type printhost_ssl_ignore_revoke
 ";
 
@@ -138,7 +138,7 @@ const HARMLESS: &str = "
     bbl_calib_mark_logo disable_m73 timelapse_type farthest_point_timelapse thumbnails thumbnails_format
     reduce_infill_retraction retraction_minimum_travel retract_before_wipe retract_after_wipe
     retract_when_changing_layer z_hop_types travel_slope retract_lift_above retract_lift_below retract_lift_enforce
-    wipe wipe_distance
+    wipe wipe_distance filename_format
 
     seam_position staggered_inner_seams wall_generator wall_transition_length wall_transition_filter_deviation
     wall_transition_angle wall_distribution_count min_feature_size min_length_factor wall_maximum_resolution

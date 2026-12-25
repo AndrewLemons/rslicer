@@ -173,7 +173,7 @@ fn room(id: OptionId, harm: Harm, low: f64, high: f64, base: &impl Lookup) -> (f
             up_to(highest(base, OptionId::all().filter(|id| is_bed_heat(*id))) + 20.0)
         }
         Harm::Heat if is_difference(id) => up_to(high.max(0.0) + 10.0),
-        Harm::Heat if key.contains("drying") => up_to(high.max(55.0) + 10.0),
+        Harm::Heat if key.contains("drying") => up_to(high.max(80.0) + 10.0),
         Harm::Heat if key.contains("chamber") => up_to(high.max(45.0) + 15.0),
         Harm::Heat => {
             let usual =
@@ -201,9 +201,13 @@ fn room(id: OptionId, harm: Harm, low: f64, high: f64, base: &impl Lookup) -> (f
             "retraction_speed"
             | "deretraction_speed"
             | "filament_retraction_speed"
-            | "filament_deretraction_speed" => up_to((high * 1.5).max(60.0)),
+            | "filament_deretraction_speed"
+            | "deretract_speed_extruder_change" => up_to((high * 1.5).max(60.0)),
             _ if key.contains("restart_extra") => (low - 0.5, high + 0.5),
-            _ => nearly,
+            "filament_retract_length_nc" => (low.min(0.0), (high * 1.25).max(20.0)),
+            _ if key.contains("retraction_distances") => (low.min(0.0), (high * 1.25).max(30.0)),
+            // Less does no harm.
+            _ => (low.min(0.0) - part(low), high + part(high)),
         },
         Harm::Cooling => match key {
             "close_fan_the_first_x_layers" => up_to(high + 5.0),
@@ -241,7 +245,7 @@ pub fn is_beyond(id: OptionId, value: &Value, base: &impl Lookup) -> Option<Harm
     };
     let is_fine = match id.def().kind {
         // Nothing of its own.
-        _ if there.is_empty() && value.has_nil() => true,
+        _ if there.is_empty() && !matches!(value, Value::Strs(_)) => true,
         _ if id == keys::PRINTABLE_AREA.id || id == keys::EXTRUDER_PRINTABLE_AREA.id => {
             match (extent(&there), extent(&known)) {
                 (Some(new), Some(old)) => {
