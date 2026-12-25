@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use rslicer_config::file_value::{self, EncodeError, ValueError};
+use rslicer_config::schema::{self, Change};
 use rslicer_config::{OptionId, Value};
 use toml_edit::{ArrayOfTables, DocumentMut, Item, Table, TableLike};
 
@@ -122,7 +123,7 @@ impl PresetFile {
         &mut self,
         change: impl FnOnce(&mut DocumentMut, &Preset) -> Result<(), EditError>,
     ) -> Result<(), EditError> {
-        let (found, known) = (self.preset.schema, options::SCHEMA);
+        let (found, known) = (self.preset.schema, rslicer_config::SCHEMA);
         if found > known {
             return Err(EditError::Newer { found, known });
         }
@@ -133,6 +134,10 @@ impl PresetFile {
                 reason: parse::ParseReason::Toml(error.message().into()),
             })
         })?;
+        if found < known {
+            // Whoever saves a file has it in the form of today; until then it stays as it was.
+            self.bring_up_to_date(&mut document);
+        }
         change(&mut document, &self.preset)?;
         let mut text = document.to_string();
         if self.text.contains("\r\n") && !text.contains("\r\n") {
@@ -141,6 +146,29 @@ impl PresetFile {
         let (preset, marks) = parse::preset(&text, &self.file)?;
         (self.text, self.preset, self.marks) = (text, preset, marks);
         Ok(())
+    }
+
+    fn bring_up_to_date(&self, document: &mut DocumentMut) -> Vec<Change> {
+        let mut changes = Vec::new();
+        parse::each_settings(document.as_table_mut(), &mut |settings| {
+            changes.extend(schema::upgrade(self.preset.kind(), self.preset.schema, settings).changes);
+        });
+        if let Some(schema) = document.get_mut("schema") {
+            replace_item(schema, i64::from(rslicer_config::SCHEMA).into());
+        }
+        changes
+    }
+
+    /// Rewrites a file of an older schema in the current one, and returns what became of its settings.
+    ///
+    /// All other edits do this too. Keep a copy of the file before saving it.
+    pub fn upgrade(&mut self) -> Result<Vec<Change>, EditError> {
+        let mut changes = Vec::new();
+        if self.preset.schema < rslicer_config::SCHEMA {
+            changes = self.bring_up_to_date(&mut self.text.parse().unwrap_or_default());
+        }
+        self.edit(|_, _| Ok(()))?;
+        Ok(changes)
     }
 
     /// Sets a setting in one scope.
@@ -262,12 +290,12 @@ impl PresetFile {
     /// Adds a `[[when]]` table at the end, where it goes before all others, and returns its index.
     pub fn add_when(&mut self, conditions: &Conditions) -> Result<usize, EditError> {
         self.edit(|document, _| {
+            unfold(document);
             let position = last_position(document.as_table()) + 1;
             let mut table = Table::new();
             table.set_position(Some(position));
             apply(&mut table, Vec::new(), write::facts(conditions));
             let when = document.entry("when").or_insert(Item::ArrayOfTables(ArrayOfTables::new()));
-            unfold(when);
             if let Some(tables) = when.as_array_of_tables_mut() {
                 tables.push(table);
             }
@@ -317,21 +345,43 @@ fn container(document: &mut DocumentMut, scope: Scope) -> Result<&mut Table, Edi
         Scope::Always => Ok(document.as_table_mut()),
         Scope::When(index) => {
             let missing = || EditError::NoSuchWhen(index);
-            let when = document.get_mut("when").ok_or_else(missing)?;
-            unfold(when);
-            when.as_array_of_tables_mut().and_then(|tables| tables.get_mut(index)).ok_or_else(missing)
+            unfold(document);
+            let tables = document.get_mut("when").and_then(Item::as_array_of_tables_mut);
+            tables.and_then(|tables| tables.get_mut(index)).ok_or_else(missing)
         }
     }
 }
 
-/// Turns `when = [{ ... }]` into `[[when]]`, which is easier to add to.
-fn unfold(item: &mut Item) {
-    if item.is_array() {
-        *item = match std::mem::take(item).into_array_of_tables() {
-            Ok(tables) => Item::ArrayOfTables(tables),
-            Err(other) => other,
-        };
+/// Turns `when = [{ ... }]` into `[[when]]`, which is easier to add to. Comments go above the table they were next to.
+fn unfold(document: &mut DocumentMut) {
+    let comments = |raw: Option<&toml_edit::RawString>| -> String {
+        let lines = raw.and_then(|raw| raw.as_str()).unwrap_or_default().lines();
+        lines.map(str::trim).filter(|line| line.starts_with('#')).flat_map(|line| [line, "\n"]).collect()
+    };
+    let root = document.as_table_mut();
+    let Some(Item::Value(toml_edit::Value::Array(array))) = root.get("when") else { return };
+    let around = |decor: &toml_edit::Decor| comments(decor.prefix()) + &comments(decor.suffix());
+    let mut above: Vec<String> = array.iter().map(|value| around(value.decor())).collect();
+    let mut rest = comments(Some(array.trailing())) + &around(array.decor());
+    if let Some(key) = root.key("when") {
+        rest = around(key.leaf_decor()) + &rest;
     }
+    match above.first_mut() {
+        Some(first) => first.insert_str(0, &rest),
+        None => above.push(rest),
+    }
+    let Some(when) = root.remove("when") else { return };
+    let item = match when.into_array_of_tables() {
+        Ok(mut tables) => {
+            for (table, comments) in tables.iter_mut().zip(above) {
+                table.decor_mut().set_prefix(format!("\n{comments}"));
+            }
+            Item::ArrayOfTables(tables)
+        }
+        Err(other) => other,
+    };
+    // Inserting it again gives the key the usual space around it.
+    root.insert("when", item);
 }
 
 /// Replaces a value and keeps the space and the comment around it.

@@ -27,4 +27,5 @@ tracing.workspace = true
 
 [dev-dependencies]
 rslicer-presets = { path = ".", features = ["pack"] }
+rslicer-config.workspace = true
 tempfile = "3"

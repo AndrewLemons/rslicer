@@ -241,7 +241,7 @@ fn sorted(mut findings: Vec<Finding>) -> Vec<Finding> {
 }
 
 fn schema_finding(found: u32) -> Option<FindingKind> {
-    let known = options::SCHEMA;
+    let known = rslicer_config::SCHEMA;
     match found.cmp(&known) {
         std::cmp::Ordering::Less => Some(FindingKind::OlderSchema { found, known }),
         std::cmp::Ordering::Equal => None,

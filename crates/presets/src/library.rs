@@ -137,7 +137,7 @@ impl Library {
         Ok(library)
     }
 
-    /// Opens a library that [`pack`](crate::pack::pack) wrote, such as one that is embedded in the program.
+    /// Opens a library that `pack::pack` wrote, such as one that is embedded in the program.
     pub fn from_pack(pack: impl Into<Cow<'static, [u8]>>) -> Result<Self, PackError> {
         let pack = pack.into();
         let (manifest, entries, texts) = pack::open(&pack)?;

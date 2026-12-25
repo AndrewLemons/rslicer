@@ -171,7 +171,7 @@ impl Preset {
     /// A preset that says nothing yet.
     pub fn new(kind: Kind, id: PresetId, name: impl Into<String>) -> Self {
         Self {
-            schema: crate::options::SCHEMA,
+            schema: rslicer_config::SCHEMA,
             id,
             name: name.into(),
             extends: None,

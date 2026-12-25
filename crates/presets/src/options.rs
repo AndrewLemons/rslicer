@@ -1,12 +1,9 @@
-//! The settings that presets can have, as this crate needs them from the option table.
+//! What this crate asks the option table.
 
 use rslicer_config::enums::{ExtruderType, NozzleVolumeType};
 use rslicer_config::{ConfigEnum, EnumValue, OptionId};
 
 use crate::names::Kind;
-
-/// The version of the file format that this program writes.
-pub(crate) const SCHEMA: u32 = 1;
 
 /// The words that conditions can use.
 pub(crate) const EXTRUDERS: &[&str] = ExtruderType::INFO.canonical;

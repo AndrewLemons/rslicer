@@ -70,9 +70,7 @@ fn places_and_ids() {
         [
             "filaments/g.toml:3: error: this file belongs at `printers/g.toml`",
             "printers/a.toml:3: error: this file belongs at `printers/b.toml`",
-            &format!(
-                "printers/b/c.toml:1: error: `b` is also the id of printers/a.toml, which is used instead"
-            ),
+            "printers/b/c.toml:1: error: `b` is also the id of printers/a.toml, which is used instead",
             "printers/b/c.toml:3: error: this file belongs at `printers/b.toml`",
             "printers/d.toml:5: error: `b` cannot be a former id: it is that of printers/a.toml",
             "printers/e.toml:6: error: `old` cannot be a former id: it is that of printers/d.toml",

@@ -6,7 +6,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use rslicer_config::file_value;
+use rslicer_config::{file_value, schema};
 use toml_edit::{Document, Item, Key, TableLike, Value};
 
 use crate::facts::Conditions;
@@ -75,8 +75,34 @@ const CODES: &str = "a table of texts such as { bambu = \"GFA00\" }";
 
 pub(crate) fn preset(text: &str, file: &Arc<str>) -> Result<(Preset, Marks), ParseError> {
     let (mut reader, document) = Reader::open(text, file)?;
-    let preset = reader.preset(document.as_table())?;
+    let schema = document.get("schema").and_then(Item::as_integer);
+    let kind = document.get("kind").and_then(Item::as_str).and_then(Kind::from_name);
+    let mut root = document.into_table();
+    if let (Some(schema @ 1..), Some(kind)) = (schema.and_then(|v| u32::try_from(v).ok()), kind)
+        && schema < rslicer_config::SCHEMA
+    {
+        // What moves keeps its position in the text, so that messages name the lines of the file.
+        each_settings(&mut root, &mut |settings| _ = schema::upgrade(kind, schema, settings));
+    }
+    let preset = reader.preset(&root)?;
     Ok((preset, reader.marks))
+}
+
+/// Calls `each` with the settings of every scope.
+pub(crate) fn each_settings(root: &mut dyn TableLike, each: &mut dyn FnMut(&mut dyn TableLike)) {
+    let mut visit = |scope: &mut dyn TableLike| {
+        if let Some(settings) = scope.get_mut("settings").and_then(Item::as_table_like_mut) {
+            each(settings);
+        }
+    };
+    visit(root);
+    match root.get_mut("when") {
+        Some(Item::ArrayOfTables(tables)) => tables.iter_mut().for_each(|table| visit(table)),
+        Some(Item::Value(Value::Array(list))) => {
+            list.iter_mut().filter_map(Value::as_inline_table_mut).for_each(|table| visit(table));
+        }
+        _ => {}
+    }
 }
 
 /// What was found instead of what was expected, in plain words.
@@ -265,6 +291,10 @@ impl Reader {
             }
         }
         preset.problems = std::mem::take(&mut self.problems);
+        // Thousands of presets are kept in memory.
+        preset.settings.shrink_to_fit();
+        preset.when.shrink_to_fit();
+        preset.when.iter_mut().for_each(|when| when.settings.shrink_to_fit());
         preset.problems.sort_by_key(|problem| problem.line);
         Ok(preset)
     }
@@ -571,4 +601,30 @@ impl Reader {
 
 fn diameter(value: &Value) -> Option<f64> {
     number(value).filter(|v| *v > 0.0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// There is no older schema yet, so this moves a setting the way a migration would.
+    #[test]
+    fn migrated_settings_keep_their_lines() {
+        let text = "schema = 1\nkind = \"process\"\nid = \"a\"\nname = \"A\"\n\n[settings.walls]\ncount = 4\n\
+                    [[when]]\nnozzle = 0.4\nsettings.walls.count = 5\n";
+        let (mut reader, document) = Reader::open(text, &"a.toml".into()).unwrap();
+        let mut root = document.into_table();
+        each_settings(&mut root, &mut |settings| {
+            let walls = settings.get_mut("walls").and_then(Item::as_table_like_mut).unwrap();
+            let count = walls.remove("count").unwrap();
+            let mut group = toml_edit::Table::new();
+            group.insert("loops", count);
+            settings.insert("wall", Item::Table(group));
+        });
+        let preset = reader.preset(&root).unwrap();
+        assert_eq!(preset.problems, []);
+        let line = |stated: &[Stated]| (stated[0].value.clone(), stated[0].line);
+        assert_eq!(line(&preset.settings), (rslicer_config::Value::Int(4), 7));
+        assert_eq!(line(&preset.when[0].settings), (rslicer_config::Value::Int(5), 10));
+    }
 }

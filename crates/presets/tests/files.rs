@@ -555,3 +555,113 @@ fn values_beyond_the_limits_are_not_used() {
     let error = file.set(Scope::Always, id("temperature.nozzle"), &whole(1_000_000)).unwrap_err();
     assert!(matches!(error, EditError::BadValue(_)), "{error}");
 }
+
+/// Files that say the same in different ways must all take any series of edits.
+#[test]
+fn any_series_of_edits_does_what_it_should() {
+    const SHAPES: [&str; 7] = [
+        "",
+        "settings.flow.ratio = 1 # c0\nsettings.temperature.nozzle = 200 # c1\n[[when]]\nnozzle = 0.4 # c2\n",
+        "settings = { flow = { ratio = 1 } } # c0\nwhen = [{ nozzle = 0.4 }] # c1\n",
+        "# c0\n[[when]] # c1\nnozzle = 0.4\n# c2\n[when.settings]\nflow.ratio = 1 # c3\n# c4\n[settings]\nfan.min_speed = 3 # c5\n",
+        "[settings.temperature.bed] # c0\ntextured_pei = 50 # c1\n[settings.temperature]\nnozzle = 1 # c2\n# c3\n[for]\nnozzle = 1\n\
+         [settings.flow] # c4\n# c5\nratio = 1\n[[when]]\nnozzle = 0.4\n[[when]]\nnozzle = 0.6\n[when.settings.fan] # c6\nmin_speed = 2 # c7\n",
+        "[settings.\"temperature\"]\n\"bed\" . textured_pei = 50 # c0\n[settings.\"fan.overhang\"] # c1\nenabled = true # c2\n",
+        "[when_] # c0\n[settings.z] # c1\nx.y = 1 # c2\n[settings.material]\ntype = \"PLA\"\n",
+    ];
+    // The same numbers each time.
+    let mut state = 1u32;
+    let mut random = |limit: usize| {
+        state = state.wrapping_mul(1_103_515_245).wrapping_add(12345);
+        (state >> 16) as usize % limit
+    };
+    let names = [
+        "temperature.nozzle",
+        "temperature.first_layer_nozzle",
+        "temperature.bed.textured_pei",
+        "temperature.bed.high_temperature",
+        "flow.ratio",
+        "flow.max_volumetric_speed",
+        "fan.min_speed",
+        "fan.max_speed",
+        "fan.overhang.enabled",
+        "retraction.length",
+        "material.density",
+    ];
+    for (number, shape) in SHAPES.iter().cycle().take(70).enumerate() {
+        let text =
+            format!("# top\nschema = 1\nkind = \"filament\" # k\nid = \"a\"\nname = \"A\"\n{shape}# end\n");
+        let mut file = PresetFile::parse(text, "a.toml").unwrap();
+        for step in 0..30 {
+            if random(12) == 0 {
+                file.add_when(&Conditions { tool: vec![1 + random(4) as u32], ..Conditions::default() })
+                    .unwrap();
+            }
+            let scope = match random(2) {
+                1 if !file.preset().when.is_empty() => Scope::When(random(file.preset().when.len())),
+                _ => Scope::Always,
+            };
+            let id = id(names[random(names.len())]);
+            let is_set = random(3) > 0;
+            let before = values(&file);
+            let old_text = file.text().to_owned();
+            let mut expected = before.clone();
+            if is_set {
+                let value = match id.default_value() {
+                    Value::Bools(_) => Value::Bools([Some(random(2) == 0)].into()),
+                    Value::Ints(_) => whole(random(90) as i32),
+                    _ => number_of(random(90)),
+                };
+                file.set(scope, id, &value)
+                    .unwrap_or_else(|e| panic!("{number}.{step} {id}: {e}\n{old_text}"));
+                expected.insert((index(scope), id), value);
+            } else {
+                file.unset(scope, id).unwrap_or_else(|e| panic!("{number}.{step} {id}: {e}\n{old_text}"));
+                expected.remove(&(index(scope), id));
+            }
+            let context =
+                format!("{number}.{step}: {id} {scope:?} {is_set}\n{old_text}\n---\n{}", file.text());
+            assert_eq!(values(&file), expected, "{context}");
+            // Only a line that goes takes its comment along.
+            let comments = |text: &str| text.matches('#').count();
+            let lost = comments(&old_text) - comments(file.text()).min(comments(&old_text));
+            assert!(lost <= if is_set { 0 } else { 2 }, "{context}");
+            assert!(file.text().contains("# top") && file.text().contains("# end"), "{context}");
+        }
+    }
+}
+
+fn number_of(v: usize) -> Value {
+    number(v as f64 / 50.0)
+}
+
+fn index(scope: Scope) -> usize {
+    match scope {
+        Scope::Always => 0,
+        Scope::When(index) => index + 1,
+    }
+}
+
+fn values(file: &PresetFile) -> std::collections::BTreeMap<(usize, OptionId), Value> {
+    let preset = file.preset();
+    let scopes = std::iter::once(&preset.settings).chain(preset.when.iter().map(|when| &when.settings));
+    let all = scopes
+        .enumerate()
+        .flat_map(|(scope, all)| all.iter().map(move |one| ((scope, one.id), one.value.clone())));
+    all.collect()
+}
+
+#[test]
+fn a_byte_order_mark_does_no_harm() {
+    let mut file = PresetFile::parse(format!("\u{feff}{FILE}"), "a.toml").unwrap();
+    assert_eq!(file.preset().problems[0].line, 6);
+    file.set_name("B").unwrap();
+    assert_eq!(file.preset().name, "B");
+}
+
+#[test]
+fn upgrading_a_current_file_changes_nothing() {
+    let mut file = file();
+    assert_eq!(file.upgrade().unwrap(), []);
+    assert_eq!(file.text(), FILE);
+}
