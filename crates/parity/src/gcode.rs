@@ -122,6 +122,8 @@ struct Parser {
     /// All filaments go through the same nozzle.
     one_nozzle: bool,
     temps: BTreeMap<usize, f64>,
+    /// Those besides the part fan.
+    fans: BTreeMap<usize, f64>,
     state: State,
     travel_accel: f64,
     feature: u16,
@@ -155,6 +157,7 @@ impl Parser {
             relative_e: false,
             tool: 0,
             temps: BTreeMap::new(),
+            fans: BTreeMap::new(),
             state: State::default(),
             travel_accel: 0.0,
             feature: 0,
@@ -194,7 +197,8 @@ impl Parser {
             self.command(code);
             if self.extrusion_count() != before {
                 tail.clear();
-            } else if !code.starts_with("M73") {
+            } else if !["M73", "M204", "SET_VELOCITY_LIMIT"].iter().any(|name| code.starts_with(name)) {
+                // Ours states the acceleration again after an object that may be left out.
                 tail.push(code.to_owned());
             }
         }
@@ -282,8 +286,12 @@ impl Parser {
                 }
             }
             "M106" | "M107" => {
-                if arg('P').is_none_or(|p| p < 2.0) {
-                    self.state.fan = if name == "M107" { 0.0 } else { arg('S').unwrap_or(255.0) };
+                let speed = if name == "M107" { 0.0 } else { arg('S').unwrap_or(255.0) };
+                if let Some(fan) = arg('P').filter(|&p| p >= 2.0) {
+                    // Saying it again changes nothing.
+                    record = self.fans.insert(fan as usize, speed) != Some(speed);
+                } else {
+                    self.state.fan = speed;
                     record = false;
                 }
             }
@@ -317,6 +325,8 @@ impl Parser {
                 record = false;
             }
             "M73" => return,
+            // Marks around what belongs to certain objects.
+            "M624" | "M625" => record = false,
             // Arc plane selection, written with the first arc of a layer.
             "G17" => record = false,
             _ => {

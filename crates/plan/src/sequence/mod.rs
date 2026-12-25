@@ -111,6 +111,7 @@ impl Sequence<'_> {
         }
         let Some(prepared) = self.prepared.pop_front() else { return Ok(None) };
         let (index, z) = (self.next as u32, layer.tools.z);
+        printer.ahead = printer.numbers_ahead(layer, &self.layers[self.next + 1..], &self.prepared);
         let before = self.next.checked_sub(1).map(|i| self.layers[i].only);
         if let Some(before) = before
             && before != layer.only

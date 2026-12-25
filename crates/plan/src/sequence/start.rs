@@ -493,8 +493,11 @@ impl Printer<'_> {
         } else {
             self.writer.write_labels();
             if let Some((object, copy)) = first_layer.only.filter(|_| self.names_flushes()) {
-                self.writer.flushed_for =
-                    Some(self.set_of(&[input.objects[object].copies[copy].label.number]));
+                let mut here = vec![input.objects[object].copies[copy].label.number];
+                if first_layer.tools.visits.len() == 1 {
+                    here.extend(&self.ahead);
+                }
+                self.writer.flushed_for = Some(self.set_of(&here));
             }
             let z = print.first_layer.initial_layer_print_height;
             self.change_filament(filament, visit.change.as_ref(), z, None, None)?;

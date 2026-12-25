@@ -54,6 +54,8 @@ pub(super) struct Printer<'a> {
     pub shared_area: Polygon,
     /// The filament that the start G-code loaded.
     pub loaded: Option<FilamentId>,
+    /// See [`Self::numbers_ahead`].
+    pub ahead: Vec<u32>,
 }
 
 /// An island, or a whole copy.
@@ -210,6 +212,7 @@ impl<'a> Printer<'a> {
             last_use,
             shared_area: crate::tower::shared_area(&input.config),
             loaded: None,
+            ahead: vec![],
             input,
             writer,
         }
@@ -332,6 +335,12 @@ impl<'a> Printer<'a> {
         }
 
         let start = self.writer.nozzle.layer_mut().ops.len();
+        let rise = |kind| if kind == LiftType::Auto { LiftType::Spiral } else { kind };
+        if self.writer.is_in_object() && !templates.before_layer_change_gcode.is_empty() {
+            let kind = rise(self.writer.nozzle.motion().lift_kind);
+            self.writer.retract(&self.settings_of(Some(layer)), Purpose::Travel, kind, false, None);
+            self.writer.write_labels();
+        }
         let event = BeforeLayerChange { layer_num: index, layer_z: z, max_layer_z };
         self.writer.custom("before_layer_change_gcode", &templates.before_layer_change_gcode, &event)?;
 
@@ -340,7 +349,7 @@ impl<'a> Printer<'a> {
         let motion = self.writer.nozzle.motion();
         let to = mm_to_units(z + print.first_layer.z_offset);
         if motion.retract_at_layer_change && self.writer.nozzle.would_move_to(to) {
-            let kind = if motion.lift_kind == LiftType::Auto { LiftType::Spiral } else { motion.lift_kind };
+            let kind = rise(motion.lift_kind);
             self.writer.retract(&settings, Purpose::Travel, kind, false, None);
         }
         self.writer.write_labels();

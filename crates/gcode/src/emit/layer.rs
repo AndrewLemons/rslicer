@@ -36,6 +36,12 @@ enum Style {
     Bambu,
 }
 
+/// Whether the printer can leave out single objects of `count`, so that nothing may depend on what is said between their
+/// marks. With a single one, nothing else follows.
+pub fn can_skip_objects(config: &PrintConfig, count: usize) -> bool {
+    count > 1 && Labels::new(config, &[]).style.is_some()
+}
+
 impl Labels {
     pub fn new(config: &PrintConfig, objects: &[ObjectLabel]) -> Self {
         let style = if is_bambu(config) {
@@ -110,6 +116,8 @@ struct Writer<'a> {
     e_error: f64,
     /// Speed that the printer knows of.
     speed: f32,
+    /// Whether it may be at another height.
+    forgot_height: bool,
     tags: Tags,
     wiping: bool,
     /// Klipper sets acceleration and jerk with one command.
@@ -133,6 +141,7 @@ pub(super) fn write(
         e: before.e,
         e_error: 0.0,
         speed: f32::NAN,
+        forgot_height: false,
         tags: Tags::default(),
         wiping: false,
         acceleration: None,
@@ -287,7 +296,25 @@ impl Writer<'_> {
         }
     }
 
+    /// Goes to where the nozzle should be already.
+    fn restate(&mut self, place: bool) {
+        self.out.push_str("G1");
+        if place {
+            let at = self.state.pos.to_mm() - self.offset;
+            self.number('X', at.x, self.emitter.decimals);
+            self.number('Y', at.y, self.emitter.decimals);
+        }
+        if std::mem::take(&mut self.forgot_height) {
+            self.number('Z', f64::from(self.state.z) * MM_PER_UNIT, self.emitter.decimals);
+        }
+        self.speed_word();
+        self.out.push('\n');
+    }
+
     fn raw(&mut self, text: &str) {
+        if self.forgot_height {
+            self.restate(false);
+        }
         if text.contains('@') {
             let mut text = text.to_owned();
             for (tag, value) in &self.emitter.deferred {
@@ -305,6 +332,12 @@ impl Writer<'_> {
 
     fn mark(&mut self, mark: Mark) {
         let bambu = self.emitter.commands.bambu;
+        match mark {
+            Mark::RestateSpeed => self.speed = f32::NAN,
+            Mark::RestateHeight => self.forgot_height = true,
+            Mark::RestatePlace => self.restate(true),
+            _ => {}
+        }
         if mark == Mark::ColorChange {
             let _ = writeln!(self.out, ";{}COLOR_CHANGE,T{}", if bambu { " " } else { "" }, self.state.tool);
             return;
@@ -320,7 +353,7 @@ impl Writer<'_> {
             (Mark::TowerEnd, _) => "; WIPE_TOWER_END\n",
             (Mark::Unload, _) => "M702 C\n",
             (Mark::ResetE, _) => "G92 E0\n",
-            (Mark::ResumeFan | Mark::ColorChange, _) => "",
+            _ => "",
         });
     }
 
@@ -413,6 +446,11 @@ impl Writer<'_> {
                 self.out.push('\n');
             }
         }
+        let is_travel = kind == MoveKind::Travel && arc.is_none() && is_flat;
+        if self.forgot_height && !is_travel && dz == 0 {
+            self.restate(false);
+        }
+        let names_height = std::mem::take(&mut self.forgot_height) || dz != 0;
         let decimals = self.emitter.decimals;
         let mut is_circle = false;
         match &arc {
@@ -430,7 +468,7 @@ impl Writer<'_> {
             self.number('X', at.x, decimals);
             self.number('Y', at.y, decimals);
         }
-        if dz != 0 {
+        if names_height {
             self.number('Z', f64::from(self.state.z + dz) * MM_PER_UNIT, decimals);
         }
         if let Some(arc) = &arc {

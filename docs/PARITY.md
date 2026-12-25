@@ -194,6 +194,15 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
   the rest (automatic brims, support) is checked again once they are known. The error names both objects and the
   missing distance. Arranging leaves this room, and the command line arranges again with more of it if slicing finds
   that it was not enough. Positions that are given are never changed.
+- **Objects left out during the print.** On a printer that can skip objects (`M624`, `M486`, `EXCLUDE_OBJECT`), nothing that
+  follows an object relies on what was only said between its marks (`crates/gcode/src/stages/skips.rs`). Height, speed,
+  accelerations, jerk, pressure advance, fans, temperatures, limits and flow are stated again before they are needed, unless they
+  are certain either way or the same object goes on. Filament is pulled back equally far on both sides of each mark. Changes of
+  filament and the G-code before a layer come after the end of the object before them, and the set of objects that a change
+  is for includes those of later layers. Pictures in the middle of a line get no marks of their own, which would end
+  those of the object. The reference restates the height at the start of a layer and an absolute E, no more: other objects
+  may print with the settings, the retraction or even the filament of the one before. The comparison of commands therefore
+  ignores `M624`, `M625`, fan speeds that are said again, and accelerations in the end G-code. `crates/engine/tests/skips.rs` leaves out each object in turn.
 - **Travels over finished objects** stay at least 0.4 mm above them, also with lifts off. The reference slides over
   them at exactly their height.
 - **Cooling** slows layers to the time they really need. The reference takes the last E value for a length on lines that set a

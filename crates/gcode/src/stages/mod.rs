@@ -8,6 +8,7 @@ mod cooling;
 mod fan;
 mod paths;
 mod pressure;
+mod skips;
 mod spiral;
 
 use rslicer_config::PrintConfig;
@@ -17,6 +18,7 @@ pub use cooling::Cooling;
 pub use fan::FanLead;
 pub use paths::{FlowModel, FlowModelError, Paths};
 pub use pressure::PressureEqualizer;
+pub use skips::Skips;
 pub use spiral::SpiralVase;
 
 use crate::{Cmd, Layer, Op, State};
@@ -69,6 +71,12 @@ impl Pipeline {
 
     pub fn with_stages(stages: Vec<Box<dyn Stage>>) -> Self {
         Self { stages: stages.into_iter().map(|s| (s, State::default())).collect() }
+    }
+
+    /// Adds what printers need that can leave out any of several objects.
+    pub fn with_skips(mut self) -> Self {
+        self.stages.push((Box::<Skips>::default(), State::default()));
+        self
     }
 
     /// Adds layers in order, some dozens at a time for parallelism. Returns layers that are done.

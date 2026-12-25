@@ -69,6 +69,12 @@ pub struct Brim {
 }
 
 impl Input {
+    /// Whether the printer can leave out some of the objects.
+    pub fn can_skip_objects(&self) -> bool {
+        let count = self.objects.iter().map(|o| o.copies.len()).sum();
+        rslicer_gcode::emit::can_skip_objects(&self.config, count)
+    }
+
     /// The labels that [`Cmd::Object`](rslicer_gcode::Cmd::Object) refers to: those of all copies, object by object.
     pub fn labels(&self) -> Vec<ObjectLabel> {
         self.objects.iter().flat_map(|o| &o.copies).map(|c| c.label.clone()).collect()

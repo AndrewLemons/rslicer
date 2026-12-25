@@ -61,6 +61,8 @@ pub(super) struct Writer<'a> {
     /// Labels that the next travel writes: of the object that is done, and of the next one.
     done: Option<u32>,
     next: Option<u32>,
+    /// The printer can leave out objects.
+    can_skip: bool,
     /// To be taken once the nozzle gets to a certain point.
     pub picture: Option<Picture>,
     /// What the next change of filament is for, see [`Printer::objects_to_flush_for`](super::layers::Printer).
@@ -112,6 +114,7 @@ impl<'a> Writer<'a> {
             last_main_role: None,
             done: None,
             next: None,
+            can_skip: input.can_skip_objects(),
             picture: None,
             flushed_for: None,
             buf: ChainBuf::default(),
@@ -212,8 +215,17 @@ impl<'a> Writer<'a> {
         }
     }
 
+    /// Whether the printer still counts what comes as part of an object that is done, and could leave it out.
+    pub fn is_in_object(&self) -> bool {
+        self.can_skip && self.done.is_some()
+    }
+
     // Orca: GCodeWriter.cpp::GCodeWriter::add_object_change_labels
     pub fn write_labels(&mut self) {
+        if self.can_skip && (self.done.is_some() || self.next.is_some()) {
+            // The same on both sides of an object, or too much or too little would come out after one that is left out.
+            self.nozzle.level_filament();
+        }
         if let Some(id) = self.done.take() {
             self.nozzle.push(Cmd::Object { id, start: false });
         }

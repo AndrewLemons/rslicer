@@ -239,6 +239,10 @@ impl Printer<'_> {
                 if is_out {
                     self.writer.lift(kind);
                 } else {
+                    if self.writer.is_in_object() {
+                        self.writer.retract(&settings, Purpose::Travel, kind, false, None);
+                        self.writer.write_labels();
+                    }
                     self.writer.retract(&settings, Purpose::FilamentChange, kind, false, None);
                 }
                 self.writer.nozzle.set_wipe([]);

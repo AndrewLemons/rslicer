@@ -360,6 +360,9 @@ impl Print {
         let failed =
             |e: StageError| SliceError::Step { step: Step::Gcode, layer: None, reason: e.to_string() };
         let mut pipeline = Pipeline::new(config).map_err(failed)?;
+        if input.can_skip_objects() {
+            pipeline = pipeline.with_skips();
+        }
         let mut sequence = sequence::sequence(job, &input)?;
         let count = sequence.layer_count();
         let mut done = Vec::with_capacity(count + 2);

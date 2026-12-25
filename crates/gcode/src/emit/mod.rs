@@ -22,7 +22,7 @@ use rslicer_compat::{fixed, general};
 use rslicer_config::{DynamicConfig, PrintConfig};
 
 pub use commands::{machine_limits, object_definitions, postamble, preamble};
-pub use layer::object_set;
+pub use layer::{can_skip_objects, object_set};
 
 use crate::variables::FileStatistics;
 use crate::{Cmd, Dialect, Estimate, Layer, LayerTimes, Mark, ObjectLabel, Section, Statistics};

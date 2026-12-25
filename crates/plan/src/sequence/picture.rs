@@ -4,6 +4,7 @@
 //! nozzle can wipe afterwards. Other printers take it before the first line. And some that look down on the bed do it
 //! in the middle of a line, while the nozzle is as far from the camera as it gets.
 
+use std::collections::VecDeque;
 use std::fmt::Write;
 use std::ops::Range;
 
@@ -31,8 +32,6 @@ pub(super) struct Picture {
     /// The nozzle that the camera follows.
     tool: usize,
     event: TimeLapse,
-    /// The numbers of the objects on the layer, see [`Printer::wrap_picture`].
-    around: Option<(String, String)>,
 }
 
 /// When the picture is taken.
@@ -72,8 +71,7 @@ impl Printer<'_> {
         {
             let mut event = self.picture_event(layer.tools.z);
             event.timelapse_inline_photo = true;
-            let around = self.objects_of(layer, prepared);
-            self.writer.picture = Some(Picture { at, tool: self.most_used_tool, event, around });
+            self.writer.picture = Some(Picture { at, tool: self.most_used_tool, event });
             return Moment::InLine;
         }
         match (self.takes_picture_between_lines(), self.bambu) {
@@ -193,8 +191,41 @@ impl Printer<'_> {
         if !self.names_flushes() {
             return None;
         }
-        let here = self.numbers_of(layer, prepared, visit..visit + 1);
+        let mut here = self.numbers_of(layer, prepared, visit..visit + 1);
+        if visit + 1 == layer.tools.visits.len() {
+            here.extend(&self.ahead);
+        }
         (!here.is_empty()).then(|| self.set_of(&here))
+    }
+
+    /// The objects that the last filament of a layer goes on to print on those after it, until the next change. Without
+    /// the change they would get the wrong filament. The reference leaves them out.
+    pub(super) fn numbers_ahead(
+        &self,
+        layer: &PrintLayer<'_>,
+        after: &[PrintLayer<'_>],
+        prepared: &VecDeque<Prepared>,
+    ) -> Vec<u32> {
+        let (true, Some(last)) = (self.names_flushes(), layer.tools.visits.last()) else { return vec![] };
+        let all: usize = self.input.objects.iter().map(|o| o.copies.len()).sum();
+        let mut out = vec![];
+        for (i, next) in after.iter().enumerate() {
+            let visits = &next.tools.visits;
+            if visits.first().is_some_and(|v| v.filament != last.filament) || out.len() == all {
+                break;
+            }
+            // Further on, it is enough to know what could be there.
+            out.extend(match prepared.get(i) {
+                Some(prepared) => self.numbers_of(next, prepared, 0..1),
+                None => self.numbers_where(next, |_, _| true),
+            });
+            out.sort_unstable();
+            out.dedup();
+            if visits.len() > 1 {
+                break;
+            }
+        }
+        out
     }
 
     /// Whether the printer can leave out changes of filament for objects that are skipped.
@@ -205,12 +236,17 @@ impl Printer<'_> {
 
     /// The numbers of the copies that some visits print, in order.
     fn numbers_of(&self, layer: &PrintLayer<'_>, prepared: &Prepared, visits: Range<usize>) -> Vec<u32> {
+        self.numbers_where(layer, |i, copy| visits.clone().any(|v| !prepared.load(v, i, copy).is_empty()))
+    }
+
+    /// The numbers of the copies on a layer that `is_wanted`, given the index of the part and the copy.
+    fn numbers_where(&self, layer: &PrintLayer<'_>, is_wanted: impl Fn(usize, usize) -> bool) -> Vec<u32> {
         let mut here = vec![];
         for (i, part) in layer.tools.parts.iter().enumerate() {
             let object = part.object as usize;
             for (copy, at) in self.input.objects[object].copies.iter().enumerate() {
                 let is_here = layer.only.is_none_or(|only| only == (object, copy));
-                if is_here && visits.clone().any(|v| !prepared.load(v, i, copy).is_empty()) {
+                if is_here && is_wanted(i, copy) {
                     here.push(at.label.number);
                 }
             }
@@ -254,7 +290,8 @@ impl Writer<'_> {
             p.at.distance(at) < NEAR * UNITS_PER_MM && p.tool == self.input.tools.tool(filament).index()
         };
         match self.picture.take_if(|p| is_here(p)) {
-            Some(Picture { event, around, .. }) => self.picture_gcode(&event, around.as_ref()),
+            // It goes with the object that is being printed. Marks of its own would end that for the printer.
+            Some(Picture { event, .. }) => self.picture_gcode(&event, None),
             None => Ok(()),
         }
     }

@@ -591,6 +591,31 @@ impl Nozzle {
         }
     }
 
+    /// Pulls the filament back as far as for a travel, or pushes it forward to there.
+    pub fn level_filament(&mut self) {
+        let Some(filament) = self.filament else { return };
+        let motion = &self.filaments[filament];
+        let travel = Purpose::Travel as usize;
+        let (length, extra) = (motion.retraction[travel], motion.restart_extra[travel]);
+        // Firmware knows only one length.
+        let length = if self.firmware_retraction { 1.0 } else { length };
+        let (feed, speed) = (motion.feed, motion.unretract_speed);
+        let pulled = self.pulled[feed];
+        let surplus = pulled.length - length;
+        if surplus.abs() <= rslicer_geometry::EPSILON_MM || self.firmware_retraction && surplus > 0.0 {
+            return;
+        }
+        if surplus < 0.0 {
+            self.pull(length, extra);
+            // The nozzle does not wipe with what is left of it.
+            self.wipe.clear();
+            return;
+        }
+        self.pulled[feed] = Pulled { length, extra };
+        self.feedrate(60.0 * speed);
+        self.push(Cmd::Filament { e: (surplus + pulled.extra - extra) as f32 });
+    }
+
     /// Undoes retraction and lift.
     // Orca: GCodeWriter.cpp::GCodeWriter::unretract
     pub fn unretract(&mut self) {

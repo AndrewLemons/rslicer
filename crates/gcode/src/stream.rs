@@ -135,9 +135,15 @@ pub enum Mark {
     ResetE,
     /// Custom G-code may have changed the speed of the part cooling fan. Cooling sets it again.
     ResumeFan,
+    /// The printer may not know the speed, as it may have left out an object. The next move names it.
+    RestateSpeed,
+    /// The same for the height.
+    RestateHeight,
+    /// The same for X and Y. The nozzle goes where it should be already.
+    RestatePlace,
 }
 
-const MARKS: [Mark; 10] = [
+const MARKS: [Mark; 13] = [
     Mark::ColorChange,
     Mark::Pause,
     Mark::CustomGcode,
@@ -148,6 +154,9 @@ const MARKS: [Mark; 10] = [
     Mark::Unload,
     Mark::ResetE,
     Mark::ResumeFan,
+    Mark::RestateSpeed,
+    Mark::RestateHeight,
+    Mark::RestatePlace,
 ];
 
 /// One step of the stream.
