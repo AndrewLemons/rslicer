@@ -7,8 +7,8 @@ use std::collections::BTreeMap;
 use rslicer_config::{CustomGcodeKind, Harm, Value, text};
 use rslicer_model::{Plate, Trial};
 use rslicer_presets::{
-    Origin, Owner, Preset, Risk as Finding, Risks, Selection, Stranger, is_beyond, risks as risks_of,
-    squeezed, trusted, trusted_config,
+    Origin, Owner, Preset, Risk as Finding, Risks, Selection, Stranger, follow_undeclared, is_beyond,
+    risks as risks_of, squeezed, trusted, trusted_config,
 };
 use sha2::{Digest, Sha256};
 
@@ -423,38 +423,20 @@ fn risks(project: &Project) -> Vec<Risk> {
     risks
 }
 
-/// Takes the value of the trusted preset. `usual` is what applies if that says nothing.
-fn restore(choice: &mut Choice, id: OptionId, usual: &Value) {
-    let value = trusted(choice).and_then(|preset| preset.config.value(id)).unwrap_or(usual).clone();
-    // Fails only for options that the preset does not have.
-    _ = choice.set(id, value);
-}
-
-/// Vendors change their G-code and limits all the time, so most projects of others differ from the presets that they name.
-/// If the file does not say that somebody changed a preset, the one here is what it means wherever it matters for safety.
-/// Returns what was different.
+/// Lets harmful values that the file does not declare follow the presets here, and says which.
 pub(super) fn follow_presets(presets: &mut Selection, file: &DynamicConfig) -> Vec<String> {
-    let declared = file.get_or_default(keys::DIFFERENT_SETTINGS_TO_SYSTEM);
-    let missing = rslicer_presets::missing_presets(file);
-    let last = presets.filaments.len() + 1;
-    let mut replaced = Vec::new();
-    for Finding { owner, id, harm, value, usual } in risks_of(presets).found {
-        let (choice, index) = match owner {
-            Owner::Process => (&mut presets.process, 0),
-            Owner::Filament(slot) => (&mut presets.filaments[slot], slot + 1),
-            Owner::Printer => (&mut presets.printer, last),
-            Owner::Project => continue,
+    let replaced = follow_undeclared(presets, file);
+    let text = |Finding { owner, id, harm, value, usual }: &Finding| {
+        let choice = match owner {
+            Owner::Process => Some(&presets.process),
+            Owner::Filament(slot) => presets.filaments.get(*slot),
+            Owner::Printer => Some(&presets.printer),
+            Owner::Project => None,
         };
-        let is_declared = declared.get(index).is_some_and(|names| !names.trim().is_empty());
-        // Presets that the file says nothing about are the user's.
-        let is_from_file = !missing.contains(&choice.preset.kind);
-        if !is_declared && is_from_file && !is_foreign(&choice.preset) {
-            let whose = format!(" of “{}”", short(&choice.preset.name));
-            restore(choice, id, &usual);
-            replaced.push(risk(harm, &whose, id, &value, &usual, Fix::None).text);
-        }
-    }
-    replaced
+        let whose = choice.map(|c| format!(" of “{}”", short(&c.preset.name))).unwrap_or_default();
+        risk(*harm, &whose, *id, value, usual, Fix::None).text
+    };
+    replaced.iter().map(text).collect()
 }
 
 /// What imported presets do that others for the same purpose do not, by preset. From now on they count as the user's own, so
@@ -639,7 +621,7 @@ impl Workspace {
                             Owner::Filament(slot) => presets.filaments.get_mut(*slot),
                             Owner::Project => None,
                         };
-                        choice.into_iter().for_each(|choice| restore(choice, *id, value));
+                        choice.into_iter().for_each(|choice| choice.restore(*id, value));
                     }
                 }
             }
