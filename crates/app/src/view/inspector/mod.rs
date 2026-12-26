@@ -14,7 +14,7 @@ mod setup;
 
 use egui::{Id, Margin, ScrollArea, Ui};
 use rslicer_config::OptionId;
-use rslicer_ui::theme::space;
+use rslicer_ui::theme::{colors, size, space};
 use rslicer_ui::{hairline, page_header};
 
 pub(super) use self::printer_picker::nozzle_choice;
@@ -70,7 +70,16 @@ impl Shell {
             return self.settings_page(ui);
         }
         let focused = ui.memory(|m| m.focused());
-        let back = page_header(ui, page.title(), |_| {});
+        let send;
+        let title = match &page {
+            InspectorPage::Tool => self.workspace.hint().map_or(page.title(), |hint| hint.title),
+            InspectorPage::Send => {
+                send = self.workspace.send_title();
+                &send
+            }
+            page => page.title(),
+        };
+        let back = page_header(ui, title, |_| {});
         self.begins(Region::Inspector, back.id);
         if back.clicked() {
             self.workspace.back();
@@ -79,6 +88,7 @@ impl Shell {
             InspectorPage::Problems => scrolled(ui, page.title(), |ui| self.problems(ui)),
             InspectorPage::Provenance(target, id) => {
                 scrolled(ui, page.title(), |ui| self.provenance(ui, target, *id));
+            InspectorPage::Tool => scrolled(ui, title, |ui| self.tool_page(ui)),
             }
             InspectorPage::SavePreset(scope, slot) => {
                 scrolled(ui, page.title(), |ui| self.name_preset(ui, *scope, *slot));
@@ -98,6 +108,7 @@ impl Shell {
             scroll.show(ui, |ui| {
                 self.above_settings(ui, is_result);
                 if !self.workspace.is_viewing() {
+                    self.quiet_while_empty(ui);
                     padded(ui, |ui| self.settings_head(ui));
                     listed(ui, |ui| self.setting_list(ui));
                 }
@@ -105,10 +116,18 @@ impl Shell {
             return;
         }
         self.above_settings(ui, false);
+        self.quiet_while_empty(ui);
         padded(ui, |ui| self.settings_head(ui));
         let about = (self.workspace.settings_target(), self.workspace.prefs.tier);
         let scroll = ScrollArea::vertical().id_salt(("settings", about)).auto_shrink([false, false]);
         scroll.show(ui, |ui| listed(ui, |ui| self.setting_list(ui)));
+    }
+
+    /// Settings are pale until there is something that they are for.
+    fn quiet_while_empty(&self, ui: &mut Ui) {
+        if self.workspace.document().objects.is_empty() {
+            ui.multiply_opacity(0.6);
+        }
     }
 
     /// What to print with and what is wrong with it, or what came of it.
