@@ -133,7 +133,7 @@ fn a_project_that_could_damage_the_printer_says_so_once() {
     workspace(&mut harness).open(&path, None);
     settle(&mut harness);
     assert!(harness.state().shell.workspace.is_asking());
-    for text in ["320 °C instead of 220 °C", "M104 S400", "-2 mm instead of 0", "90000"] {
+    for text in ["320 °C instead of 220 °C", "M104 S400", "−2 mm instead of 0", "90000"] {
         assert!(says(&harness, text), "{text}");
     }
     assert!(!says(&harness, "Wall loops:"), "ordinary changes are nobody's concern");
@@ -259,12 +259,12 @@ fn what_only_a_plate_has_is_on_the_screen() {
     });
     w.run(Command::Deselect);
     settle(&mut harness);
-    let seen = ["Nozzle temperature: 300 °C", "Z offset: -0.1 mm"];
+    let seen = ["Nozzle temperature: 300 °C", "Z offset: −0.10 mm"];
     for text in seen {
         assert!(says(&harness, text), "{text}");
     }
-    assert!(says(&harness, "1 setting for single objects"));
-    harness.get_by_label("Show all").click();
+    assert!(says(&harness, "has 1 setting of its own"));
+    harness.get_by_label("Show").click();
     harness.run_steps(4);
     assert!(says(&harness, "“Cube”: Wall loops: 9"));
     click(&mut harness, "Close");

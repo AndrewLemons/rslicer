@@ -560,7 +560,7 @@ impl Workspace {
             }
             _ => scope.label().to_owned(),
         };
-        format!("{what} · {}", self.named(scope, slot).text())
+        format!("{what} · {}", self.named(scope, slot).name)
     }
 
     /// An object has only settings that it can differ in.

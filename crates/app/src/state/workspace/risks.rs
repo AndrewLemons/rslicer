@@ -1194,7 +1194,7 @@ mod tests {
         assert_eq!(w.config().get_or_default(keys::BED_Z_OFFSET), 0.0);
         w.run(Command::Undo);
         assert_eq!(w.config().get_or_default(keys::BED_Z_OFFSET), -2.0);
-        assert_eq!(asked(&w), ["Z offset: -2 mm instead of 0 mm"]);
+        assert_eq!(asked(&w), ["Z offset: −2 mm instead of 0 mm"]);
         w.answer_risks(true);
         w.run(Command::Redo);
         w.run(Command::Undo);
@@ -1221,7 +1221,7 @@ mod tests {
             assert_eq!(w.session.found.len(), 1);
             w.recover(0);
             settle(&mut w);
-            assert_eq!(asked(&w), ["Z offset: -2 mm instead of 0 mm"], "{is_kept:?}");
+            assert_eq!(asked(&w), ["Z offset: −2 mm instead of 0 mm"], "{is_kept:?}");
             if is_kept == Some(true) {
                 w.answer_risks(true);
                 prefs = Some(w.prefs.known_files.clone());

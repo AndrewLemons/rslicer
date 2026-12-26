@@ -145,13 +145,15 @@ Reference size 1440 × 900 pt. All numbers are points at 100% scale.
 - **Problems are marked where they are**: a warning mark on the object in the tree and in the scene, where it stands on
   the object's highest point. Objects in the wrong place get an outline in the color of danger, and hatching only where
   they overlap or leave the plate. Their own color stays: it is that of the filament. The explanation
-  and the fix are in the inspector's *Problems* row, which appears above the settings only while there are any.
+  and the fix are in the inspector's *Problems* row, which appears above the settings only while there are any. Problems of one
+  kind are one problem (*3 objects need supports*) with one button that repairs all of them; the worst comes first.
 
 ### Preview
 
 - Same scene and camera; the models are replaced by toolpaths. Not sliced yet: Preview slices. Out of date: the old
   toolpaths stay, dimmed and labeled *out of date*, until the new ones arrive.
-- **Inspector** starts with the **result**: time, filament, cost; what takes most of the time in one sentence;
+- **Inspector** starts with the **result**: in a quiet line what it was made with, which leads back to Prepare
+  (*P1S · filaments · Standard · 0.20 mm*); time, filament, cost; what takes most of the time in one sentence;
   at most two suggestions with a button (*Printing one object at a time saves about 58 min · Apply*); problems with
   their fixes; which spool each filament will come from when a printer is connected. Then *Changed* settings with
   *Reset all* and *Save as preset…*, then the ordinary settings, so that tweak → slice → look is one place.
@@ -211,11 +213,13 @@ its way the chip shows how far it is; one toast then says what became of it, wit
 
 The top of the inspector, always visible in Prepare, three lines:
 
-1. **Printer**: name · nozzle · build surface. A click opens a popover with the user's printers, the nozzle and the
+1. **Printer**: name · nozzle · build surface, on two lines when one is too short. A click opens a popover with the user's printers, the nozzle and the
    build surface. One printer is one row; another nozzle is not another printer.
 2. **Filaments**: numbered swatches with names; a check mark and the slot when that spool is loaded in the connected
    printer; `+` adds one. More than four wrap to swatches only, with the name on hover and in the popover. A click
-   opens the filament picker (favorites and last used first, only what fits the printer, the maker as heading).
+   opens the filament picker: a row of materials to narrow it (*PLA, PETG, TPU, ABS/ASA, Other*), then favorites and last
+   used, the filaments of the printer's maker, and the others by maker. Only what fits the printer is there. A search
+   without a match offers to make a filament of that name. Connected, a filament that is not there says *not loaded*.
 3. **Quality**: the three presets nearest to the one in use as tiles with name and layer height (*Fine 0.12 ·
    Standard 0.20 · Draft 0.28*) and *More* for the full list. A dot on a tile says that the project changes it.
 
@@ -245,13 +249,17 @@ The inspector below the setup card.
 
    A dial is a row: disclosure arrow, name, a three-way segmented control. *Normal*, *Auto* and *Plain* are the preset's
    own values. Choosing another writes a small, fixed recipe of real settings in one undo step. The dial shows the
-   choice whose recipe matches the values now, or *Custom* when none does: it never claims something that is not so.
+   choice whose recipe matches the values now. When none does, no segment is raised, and *Custom* stands beside the name with
+   an arrow that takes it back: Custom is a state, not a fourth choice. The segments of all dials share one set of equal
+   tracks. Resting on a segment tells the numbers that it would set.
    Open, it lists its four to six real settings as ordinary rows, and a link *All 14 strength settings* that shows the
    group in *All*. Recipes live in `state/guide.rs`, are relative to the preset where that is right (a *Fast* that is a
    factor, a *Strong* that adds), respect the printer's limits, and are tested. Layer height is not a dial: it is the
    Quality tiles.
 5. **All** shows `Process │ Filament │ Printer`, each a list of sections that fold. Sections remember being folded.
-   Each section's header carries the count of changed settings in it. A star on a hovered row pins it.
+   Each section's header carries the count of changed settings in it, which is also the button that takes them back (one
+   undo step). A pin on a hovered row pins it. Settings for hardware that the printer does not have fold into one line at the
+   end of their page, *12 settings for other hardware*; the search still finds them and says so.
 6. **Rows** are 28 pt: label left, value right-aligned with its unit. No outline at rest; the outline appears on hover
    and the accent ring on focus. A changed row has an accent dot before the label, `was 15%` in small secondary ink
    after it, and a revert arrow on hover. Choices with a picture show the picture: infill patterns, seam positions,
@@ -262,7 +270,8 @@ The inspector below the setup card.
 8. Number fields take expressions (`0.4*1.1`), units and percentages, arrow keys (Shift ×10, Alt ×0.1), and drag.
 9. A setting that does nothing right now (supports are off) stays in its place, dimmed, and says why on hover. Nothing
    moves because something else changed.
-10. **Changed** lists what differs from the presets, by scope, and ends with *Reset all* and *Save as preset…*. Saving
+10. **Changed** lists what differs from the presets, by scope, or from another quality or object with *Compared with*:
+    the rows then say `there: 15%`, and the arrow takes that value over. It ends with *Reset all* and *Save as preset…*. Saving
     asks for a name and nothing else that can be derived. Switching a preset never asks: changes come along, and a
     toast names what had no place in the new preset, with *Undo*.
 

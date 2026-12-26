@@ -41,8 +41,9 @@ pub const SCREENS: &[Screen] = &[
         app.shell.workspace.show_scope(Scope::Filament, 3);
     }),
     ("in-loaded", NORMAL, false, |app| {
-        model(app);
+        filaments(app, 3);
         spools(app);
+        app.shell.workspace.set_color(2, [0x8a, 0x3f, 0xb8], None);
     }),
     ("in-names", NORMAL, false, |app| {
         set_up(app);
@@ -110,6 +111,11 @@ pub const SCREENS: &[Screen] = &[
     ("in-explain", NORMAL, false, dials),
     ("in-explain-dark", NORMAL, true, dials),
     ("in-code", NORMAL, false, |app| {
+        set_up(app);
+        let id = rslicer_config::OptionId::from_name("gcode.start").expect("a setting");
+        app.shell.workspace.show(Surface::Page(InspectorPage::Text(Target::Printer, id)));
+    }),
+    ("in-code-large", NORMAL, false, |app| {
         set_up(app);
         let id = rslicer_config::OptionId::from_name("gcode.start").expect("a setting");
         app.shell.workspace.show(Surface::Page(InspectorPage::Text(Target::Printer, id)));
@@ -307,6 +313,7 @@ pub fn act(name: &str, harness: &mut Harness<'_, App>) {
         "in-quality" => "More: Quality",
         "in-object-menu" => "More about settings",
         "in-changed-menu" => "Save",
+        "in-code-large" => "Open larger",
         _ => "",
     };
     if !opens.is_empty() {

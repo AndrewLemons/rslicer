@@ -88,6 +88,7 @@ impl Shell {
             Sheet::Library(tab) => self.library_sheet(ui, tab),
             Sheet::Preferences => self.preferences_sheet(ui),
             Sheet::Calibrate => self.calibration_sheet(ui),
+            Sheet::Code => self.code_sheet(ui),
         });
         self.sheet_visit.enter(ui, id.with(sheet.title()), focused, &shown.close);
         let has_changed = self.workspace.stage().sheet() != Some(sheet);

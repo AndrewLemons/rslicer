@@ -2,12 +2,18 @@
 //!
 //! Everything about a setting comes from `rslicer-config`; the order of the panel is in `assets/settings-layout.txt`.
 
-use std::collections::HashMap;
+use std::borrow::Cow;
+use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 
 use rslicer_config::{Choice, Editor, Kind, Mode, OptionDef, OptionId, Per, PresetKind, Value, text};
 
+use rslicer_ui::expr;
+
 use super::guide;
+
+/// How the unit of a price begins, in the definitions of the settings.
+const MONEY: &str = "money/";
 
 /// Which preset a setting belongs to.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, PartialOrd, Ord)]
@@ -134,6 +140,38 @@ impl Setting {
         }
     }
 
+    /// The unit of so many of them. What an amount of money is per stands alone: "kg".
+    fn unit_of(&self, value: f64) -> &'static str {
+        let unit = self.unit.split(" or").next().unwrap_or_default();
+        match unit.strip_prefix(MONEY) {
+            Some(per) => per,
+            None if unit == "layers" && value == 1.0 => "layer",
+            None if self.kind == ValueKind::Percent => "%",
+            None => unit,
+        }
+    }
+
+    /// The unit beside a field with this value, with the user's currency in it: "$/kg".
+    pub fn field_unit(&self, value: f64, currency: &str) -> Cow<'static, str> {
+        let unit = self.unit_of(value);
+        if self.unit.starts_with(MONEY) { format!("{}/{unit}", currency.trim()).into() } else { unit.into() }
+    }
+
+    pub fn is_length(&self) -> bool {
+        self.unit_of(0.0) == "mm"
+    }
+
+    /// A number with its unit: "0.20 mm", "15%", "1 layer", "25 per kg".
+    pub fn amount(&self, value: f64) -> String {
+        let number = if self.is_length() { expr::shown_length } else { expr::shown }(value, 3);
+        match self.unit_of(value) {
+            "" => number,
+            unit if self.unit.starts_with(MONEY) => format!("{number} per {unit}"),
+            unit @ ("%" | "°") => format!("{number}{unit}"),
+            unit => format!("{number} {unit}"),
+        }
+    }
+
     /// The value as a person reads it: with its unit, or the choice's label.
     pub fn display(&self, value: &str) -> String {
         match self.kind {
@@ -155,14 +193,8 @@ impl Setting {
             ValueKind::Text => value.to_owned(),
             _ if let Some(meaning) = self.meaning(value) => meaning.to_owned(),
             _ => match number(value) {
-                Some(v) if value.trim().ends_with('%') => format!("{}%", rslicer_ui::expr::format(v, 3)),
-                Some(v) if self.unit == "%" || self.unit == "°" => {
-                    format!("{}{}", rslicer_ui::expr::format(v, 3), self.unit)
-                }
-                Some(v) if !self.unit.is_empty() => {
-                    format!("{} {}", rslicer_ui::expr::format(v, 3), self.unit)
-                }
-                Some(v) => rslicer_ui::expr::format(v, 3),
+                Some(v) if value.trim().ends_with('%') => format!("{}%", expr::shown(v, 3)),
+                Some(v) => self.amount(v),
                 None => value.to_owned(),
             },
         }
@@ -200,9 +232,10 @@ pub fn catalogue() -> &'static Catalogue {
 
 impl Catalogue {
     fn new(layout: &'static str) -> Self {
-        let mut uses: HashMap<&str, usize> = HashMap::new();
+        // A filament has the same names for what it replaces of the printer.
+        let mut uses: HashMap<&str, HashSet<&str>> = HashMap::new();
         for id in OptionId::all() {
-            *uses.entry(id.def().label).or_default() += 1;
+            uses.entry(id.def().label).or_default().insert(id.name());
         }
         let mut result = Self { settings: Vec::new(), pages: Vec::new(), by_id: HashMap::new() };
         let mut scope = Scope::Print;
@@ -230,7 +263,7 @@ impl Catalogue {
         result
     }
 
-    fn add(&mut self, id: OptionId, scope: Scope, uses: &HashMap<&str, usize>) {
+    fn add(&mut self, id: OptionId, scope: Scope, uses: &HashMap<&str, HashSet<&str>>) {
         let def = id.def();
         let page = self.pages.len().wrapping_sub(1);
         let Some(group) = self.pages.last_mut().and_then(|p| p.groups.last_mut()) else { return };
@@ -240,7 +273,9 @@ impl Catalogue {
             Some(title) => title.to_owned(),
             None if !def.full_label.is_empty() => def.full_label.to_owned(),
             None if group.title.to_lowercase().ends_with(&label.to_lowercase()) => group.title.to_owned(),
-            None if uses.get(label).is_some_and(|n| *n > 1) => format!("{}: {label}", group.title),
+            None if uses.get(label).is_some_and(|names| names.len() > 1) => {
+                format!("{}: {label}", group.title)
+            }
             None => label.to_owned(),
         };
         group.settings.push(self.settings.len());
@@ -377,7 +412,6 @@ pub fn varies(def: &OptionDef, value: &Value) -> bool {
         && text::list_items(value).is_some_and(|i| i.iter().step_by(step).any(|x| *x != i[0]))
 }
 
-/// Reads "0.2", "15%" or "215,220" (the first of a list).
 /// "Extra Fine" as "Extra fine". Names and abbreviations keep their capitals, and so does what stands in parentheses.
 pub fn sentence_case(text: &str) -> String {
     let mut is_inside = false;
@@ -391,6 +425,7 @@ pub fn sentence_case(text: &str) -> String {
     words.collect::<Vec<_>>().join(" ")
 }
 
+/// Reads "0.2", "15%" or "215,220" (the first of a list).
 pub fn number(value: &str) -> Option<f64> {
     value.split(',').next()?.trim().trim_end_matches('%').parse().ok()
 }
@@ -481,6 +516,30 @@ mod tests {
         assert_eq!(write(def, &different, second, "300"), text::parse_value(def, "200,300"));
         assert_eq!(write(def, &different, second, "fast"), None);
     }
+
+    #[test]
+    fn values_read_like_words() {
+        let shown = |name: &str, value: &str| catalogue().get(name).unwrap().display(value);
+        assert_eq!(shown("layer.height", "0.2"), "0.20 mm");
+        assert_eq!(shown("top_shell.layers", "1"), "1 layer");
+        assert_eq!(shown("top_shell.layers", "5"), "5 layers");
+        assert_eq!(shown("top_surface.direction", "-1"), "Automatic");
+        assert_eq!(shown("skirt.start_angle", "-135"), "−135°");
+        assert_eq!(shown("sparse_infill.density", "15%"), "15%");
+        assert_eq!(shown("line_width.outer_wall", "0.4"), "0.40 mm");
+        assert_eq!(shown("line_width.outer_wall", "105%"), "105%");
+    }
+
+    #[test]
+    fn prices_are_in_the_currency_of_the_user() {
+        let price = catalogue().settings.iter().find(|setting| setting.unit == "money/kg").unwrap();
+        assert_eq!(price.display("25"), "25 per kg");
+        assert_eq!(price.field_unit(25.0, "$"), "$/kg");
+        assert_eq!(price.field_unit(25.0, " kr"), "kr/kg");
+        let shown = catalogue().settings.iter().map(|setting| setting.display("1"));
+        assert_eq!(shown.filter(|text| text.contains("money")).count(), 0);
+    }
+
     #[test]
     fn places_and_outlines_are_told_in_words() {
         let point = catalogue().get("extruder.offset").unwrap();

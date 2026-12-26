@@ -138,7 +138,7 @@ fn changes_become_a_preset_of_ones_own() {
     workspace(&mut harness).run(Command::Undo);
     workspace(&mut harness).set_setting(&Target::Print, "wall.loops", Some("5"), None);
     harness.run_steps(3);
-    click(&mut harness, "Save");
+    click(&mut harness, "Save as preset…");
     open_like(&mut harness, "Save to “Sturdy");
     let w = workspace(&mut harness);
     assert_eq!((w.change_count(Scope::Print, 0), w.number(Scope::Print, 0, keys::WALL_LOOPS)), (0, 5.0));
@@ -195,4 +195,41 @@ fn a_library_is_looked_through_before_it_is_used() {
     settle(&mut harness);
     assert!(!is_there(&mut harness));
     assert!(folder.path().join("library.toml").is_file(), "the folder is the user's");
+}
+
+/// The G-code of a printer in the large editor, with a placeholder that is put in by a click.
+#[test]
+fn gcode_is_edited_with_its_placeholders_at_hand() {
+    let mut harness = workshop();
+    let id = rslicer_config::OptionId::from_name("gcode.end").unwrap();
+    let page = InspectorPage::Text(Target::Printer, id);
+    workspace(&mut harness).show(Surface::Page(page));
+    harness.run_steps(4);
+    choose(&mut harness, Role::Button, "Open larger");
+    harness.get_by_role_and_label(Role::Dialog, "Edit G-code");
+    harness.get_by_label("Find a placeholder").focus();
+    harness.run_steps(2);
+    harness.event(egui::Event::Text("max_layer_z".into()));
+    harness.run_steps(3);
+    choose(&mut harness, Role::Button, "Insert max_layer_z");
+    // The page below has one too.
+    let all: Vec<_> = harness.query_all_by_role_and_label(Role::Button, "Apply").collect();
+    all.last().unwrap().click();
+    harness.run_steps(4);
+    let w = workspace(&mut harness);
+    assert!(w.setting_text(&Target::Printer, id).contains("{max_layer_z}"));
+    assert_eq!((w.stage().sheet(), w.stage().page()), (None, &InspectorPage::Settings));
+}
+
+/// A filament that nobody has listed is one click away from what is most like it.
+#[test]
+fn a_filament_that_is_not_there_can_be_made() {
+    let mut harness = workshop();
+    open_like(&mut harness, "Filament 1: ");
+    harness.event(egui::Event::Text("Attic spool".into()));
+    harness.run_steps(3);
+    assert!(has(&harness, "No filament called “Attic spool”"));
+    open_like(&mut harness, "Make one from ");
+    settle(&mut harness);
+    assert_eq!(workspace(&mut harness).named(Scope::Filament, 0).name, "Attic spool");
 }

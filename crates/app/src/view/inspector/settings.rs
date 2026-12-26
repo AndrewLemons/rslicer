@@ -14,11 +14,9 @@ use crate::state::project::color;
 use crate::state::settings_list::Target;
 use crate::state::settings_view::Tier;
 use crate::state::stage::{InspectorPage, Surface};
-use crate::state::workspace::{counted, is_risky};
+use crate::state::workspace::is_risky;
 use crate::view::{Shell, menu_item, rgb};
 
-/// More filaments than this are chosen from a list instead of by their colors.
-const SWATCHES: usize = 8;
 /// More objects than this are not named one by one.
 const RECEIVERS: usize = 8;
 const SAVE: &str = "Save as preset…";
@@ -55,7 +53,10 @@ impl Shell {
                             self.workspace.drop_plate_setting(setting.id);
                         }
                         ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                            truncated(ui, &setting.text, Type::Body, ink);
+                            let line = truncated(ui, &setting.text, Type::Body, ink);
+                            if ink == c.warning {
+                                line.on_hover_text("Check this one: a wrong value can harm the printer.");
+                            }
                         });
                     });
                 });
@@ -65,15 +66,23 @@ impl Shell {
                 return;
             }
             ui.horizontal(|ui| {
-                let text = match (rest, others + own.left_out) {
-                    (0, n) => format!("{} for single objects", counted(n, "setting")),
-                    (n, 0) => format!("And {n} more"),
-                    (n, m) => format!("And {n} more, {m} for single objects"),
-                };
-                label_color(ui, &text, Type::Small, c.ink_2);
-                if ui.add(Button::link("Show all").compact()).clicked() {
-                    self.workspace.explain(own.details());
-                }
+                let show = Button::link("Show").compact();
+                let layout = egui::Layout::right_to_left(egui::Align::Center);
+                ui.with_layout(layout, |ui| {
+                    if ui.add(show).clicked() {
+                        self.workspace.explain(own.details());
+                    }
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        let of_objects =
+                            if others + own.left_out > 0 { own.of_objects() } else { String::new() };
+                        let text = match (rest, of_objects) {
+                            (0, text) => text,
+                            (n, text) if text.is_empty() => format!("And {n} more"),
+                            (n, text) => format!("And {n} more. {text}"),
+                        };
+                        truncated(ui, &text, Type::Small, c.ink_2);
+                    });
+                });
             });
         });
         hairline(ui);
@@ -177,34 +186,28 @@ impl Shell {
         {
             let names: Vec<String> =
                 (0..count).map(|i| self.workspace.named(Scope::Filament, i).name).collect();
-            let picked = if count > SWATCHES {
-                let names: Vec<String> =
-                    names.iter().enumerate().map(|(i, name)| format!("{} {name}", i + 1)).collect();
-                let items: Vec<_> = names.iter().map(|name| SelectItem::new(name)).collect();
-                let select = Select::new("Settings of filament", Id::unique("filament-shown")).width(width);
-                select.show(ui, &items, Some(slot)).1
-            } else {
-                let mut picked = None;
-                ui.horizontal(|ui| {
-                    ui.spacing_mut().item_spacing.x = space::XS;
-                    for (i, name) in names.iter().enumerate() {
-                        let id = Id::unique(("filament-shown", i));
-                        let shown = rgb(color(self.workspace.document(), i));
-                        let chip =
-                            FilamentChip::new(id, shown, i + 1, name).swatch_only(true).chosen(i == slot);
-                        let response = chip.show(ui);
-                        let spoken = format!("Settings of filament {}", i + 1);
-                        response.widget_info(|| {
-                            egui::WidgetInfo::selected(egui::Role::RadioButton, true, i == slot, &spoken)
-                        });
-                        if response.clicked() {
-                            picked = Some(i);
-                        }
+            let mut picked = None;
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = vec2(space::XS, space::XS);
+                for (i, name) in names.iter().enumerate() {
+                    let id = Id::unique(("filament-shown", i));
+                    let shown = rgb(color(self.workspace.document(), i));
+                    // The one in question with its name, the others by their colors.
+                    let chip = FilamentChip::new(id, shown, i + 1, name).swatch_only(i != slot);
+                    let chip = chip.chosen(i == slot);
+                    if i == slot && chip.width(ui) > ui.available_size_before_wrap().x {
+                        ui.end_row();
                     }
-                    truncated(ui, &names[slot], Type::Small, colors(ui).ink_2);
-                });
-                picked
-            };
+                    let response = chip.show(ui);
+                    let spoken = format!("Settings of filament {}", i + 1);
+                    response.widget_info(|| {
+                        egui::WidgetInfo::selected(egui::Role::RadioButton, true, i == slot, &spoken)
+                    });
+                    if response.clicked() {
+                        picked = Some(i);
+                    }
+                }
+            });
             if let Some(picked) = picked {
                 self.workspace.show_scope(Scope::Filament, picked);
             }

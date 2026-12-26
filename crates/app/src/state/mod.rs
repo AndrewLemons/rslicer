@@ -25,6 +25,7 @@ pub mod nozzles;
 pub mod origins;
 pub mod palette;
 pub mod picking;
+pub mod placeholders;
 pub mod placing;
 pub mod pointing;
 pub mod points;

@@ -13,7 +13,7 @@ const FIRST: &[(&str, &[&str])] = &[
     ("solid_infill.pattern", &["monotonic", "rectilinear", "concentric"]),
     ("top_surface.pattern", &["monotonic_line", "monotonic", "concentric"]),
     ("bottom_surface.pattern", &["monotonic", "monotonic_line", "concentric"]),
-    ("seam.position", &["aligned", "nearest", "back", "random"]),
+    ("seam.position", &["aligned", "nearest", "random", "back", "aligned_back"]),
     ("wall.order", &[]),
     ("brim.type", &["auto", "none", "outer", "ears"]),
     ("support.type", &["tree_auto", "normal_auto", "tree_manual", "normal_manual"]),
@@ -399,14 +399,14 @@ impl Pen<'_> {
                 let places = [0.7, 0.2, 0.52, 0.88, 0.12, 0.62];
                 heights.zip(places).for_each(|(h, at)| self.dot(front(at, h), radius));
             }
-            // Seen through the front: anywhere at the back, or one above the other.
+            // Seen through the front: wherever each layer reaches farthest back, or one above the other.
             "back" | "aligned_back" => {
                 let is_aligned = value == "aligned_back";
                 let back = |x: f32, h: f32| self.at(x, top - 0.24 + (bottom - top) * h);
                 if is_aligned {
                     self.line(vec![back(0.0, 0.0), back(0.0, 1.0)], self.stroke(1.0));
                 }
-                let places = [-0.12, 0.22, -0.34, 0.08, -0.2, 0.3];
+                let places = [-0.1, 0.12, -0.02, 0.16, -0.14, 0.06];
                 heights.zip(places).for_each(|(h, x)| {
                     let at = back(if is_aligned { 0.0 } else { x }, h + 0.06);
                     if is_aligned {

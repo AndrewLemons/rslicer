@@ -198,7 +198,10 @@ impl Workspace {
             .map(|setting| lower_first(&setting.title))
             .collect();
         if first.kind == ProblemKind::ThickLayers && !titles.is_empty() {
-            said.push(format!("Too narrow for them: {}.", listed(&titles)));
+            said.push(match titles.len() {
+                1 | 2 => format!("Too narrow for them: {}.", listed(&titles)),
+                _ => "The line widths are too narrow for them.".to_owned(),
+            });
         }
         group.detail = said.join(" ");
         group.fix = first.fix.or_else(|| {

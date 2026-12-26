@@ -260,12 +260,17 @@ impl Workspace {
 
     /// What people call the model of the printer in use, without its maker: `P1S`.
     pub fn model_label(&self) -> String {
+        self.maker_and_model().1
+    }
+
+    /// `Bambu Lab` and `P1S`. Empty if nothing is known about it.
+    pub fn maker_and_model(&self) -> (String, String) {
         let libraries = &self.resolved.libraries;
         let found = self.key(Scope::Printer, 0).and_then(|key| libraries.find(Kind::Printer, key));
         let line = found.and_then(|found| libraries.ancestry(found).ok()).unwrap_or_default();
         let models = self.shelf.models();
         let model = line.iter().find_map(|one| models.get(&one.key()));
-        model.map(|model| model.name.clone()).unwrap_or_default()
+        model.map(|model| (model.maker.clone(), model.name.clone())).unwrap_or_default()
     }
 
     /// Everything that says what a setting is, what counts first.

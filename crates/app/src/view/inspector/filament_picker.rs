@@ -1,14 +1,14 @@
 //! The popover behind a filament: which one, in which color.
 
-use egui::{Id, Rangef, Rect, Response, Ui, vec2};
+use egui::{Id, Rangef, Rect, Response, Stroke, StrokeKind, Ui, vec2};
 use rslicer_presets::Kind;
-use rslicer_ui::theme::{Type, colors, space};
-use rslicer_ui::{Icon, MenuItem, Pick, PickList, label, label_color, menu_divider, swatch, truncated};
+use rslicer_ui::theme::{Type, colors, radius, size, space};
+use rslicer_ui::{Icon, MenuItem, Pick, PickList, chip, label, label_color, menu_divider, swatch, truncated};
 
 use super::setup::PICKER;
 use crate::state::catalogue::Scope;
 use crate::state::project::{FILAMENT_COLORS, color};
-use crate::view::pickers::position;
+use crate::view::pickers::{Family, position};
 use crate::view::{Shell, bytes, rgb};
 
 /// Marks one drag through the colors as one change, with the number of the filament added.
@@ -30,14 +30,31 @@ impl Shell {
             ui.spacing_mut().item_spacing.y = space::S;
             self.filament_colors(ui, slot);
             let rows = self.rows();
+            let family = families(ui, id.with("family"), &rows.families(), chip.clicked());
             let current = position(&rows.filaments, self.workspace.key(Scope::Filament, slot));
-            let list = PickList::new(id.with("list"), "Find a filament").height(280.0);
-            match list.show(ui, &rows.filament_items(), current) {
+            let (places, items) = rows.filaments_of(family);
+            let current = places.iter().position(|at| Some(*at) == current);
+            let plainest = rows.plainest(&self.workspace.named(Scope::Filament, slot).material);
+            let make = plainest.map(|row| format!("Make one from {}", row.name)).unwrap_or_default();
+            // Another list starts from its top.
+            let list_id = id.with(("list", family.map(Family::label)));
+            let list = PickList::new(list_id, "Find a filament").height(280.0).none("filament", &make);
+            match list.show(ui, &items, current) {
                 Some(Pick::Item(i)) => {
-                    self.workspace.choose_filament(slot, &rows.filaments[i].key);
+                    self.workspace.choose_filament(slot, &rows.filaments[places[i]].key);
                     ui.close();
                 }
-                Some(Pick::Star(i)) => self.star(Kind::Filament, &rows.filaments[i]),
+                Some(Pick::Star(i)) => self.star(Kind::Filament, &rows.filaments[places[i]]),
+                Some(Pick::Make) => {
+                    let name = PickList::query(ui, list_id);
+                    let made = plainest.and_then(|row| {
+                        self.workspace.duplicate_preset(Kind::Filament, &row.key, name.trim())
+                    });
+                    if let Some(key) = made {
+                        self.workspace.choose_filament(slot, &key);
+                        ui.close();
+                    }
+                }
                 None => {}
             }
             ui.spacing_mut().item_spacing.y = 0.0;
@@ -78,7 +95,12 @@ impl Shell {
                 ui.horizontal(|ui| {
                     ui.spacing_mut().item_spacing = vec2(space::S, 0.0);
                     for (i, color) in FILAMENT_COLORS.into_iter().enumerate() {
-                        if swatch(ui, rgb(color), "", &format!("Color {}", i + 1), SWATCH).clicked() {
+                        let one = swatch(ui, rgb(color), "", &format!("Color {}", i + 1), SWATCH);
+                        if color == now {
+                            let line = Stroke::new(1.5, c.accent);
+                            ui.painter().rect_stroke(one.rect, radius::CONTROL, line, StrokeKind::Outside);
+                        }
+                        if one.clicked() {
                             chosen = Some((color, None));
                         }
                     }
@@ -89,7 +111,12 @@ impl Shell {
                     if any.changed() {
                         chosen = Some((bytes(shown), Some(COLOR + slot as u64)));
                     }
-                    label(ui, "Any", Type::Small);
+                    // The color in use is marked among the others already.
+                    if FILAMENT_COLORS.contains(&now) {
+                        ui.painter().rect_filled(any.rect.expand(1.0), radius::CONTROL, c.sunken);
+                        Icon::Palette.paint(ui.painter(), any.rect.center(), size::ICON_SMALL, c.ink_2);
+                    }
+                    label(ui, "Any color", Type::Small);
                 });
             },
         );
@@ -97,4 +124,25 @@ impl Shell {
             self.workspace.set_color(slot, color, tag);
         }
     }
+}
+
+/// Asks for one kind of material. Forgets the last answer when the popover opens anew.
+fn families(ui: &mut Ui, id: Id, families: &[Family], is_new: bool) -> Option<Family> {
+    let mut chosen = ui.data(|d| d.get_temp::<Option<Family>>(id)).flatten().filter(|_| !is_new);
+    if !families.is_empty() {
+        let margin = egui::Margin::symmetric(space::M as i8, 0);
+        egui::Frame::new().inner_margin(margin).show(ui, |ui| {
+            ui.horizontal(|ui| {
+                ui.spacing_mut().item_spacing.x = space::S;
+                for family in families {
+                    let mut is_on = chosen == Some(*family);
+                    if chip(ui, &mut is_on, family.label(), None).changed() {
+                        chosen = is_on.then_some(*family);
+                    }
+                }
+            });
+        });
+    }
+    ui.data_mut(|d| d.insert_temp(id, chosen));
+    chosen
 }

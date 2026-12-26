@@ -81,6 +81,8 @@ pub enum Sheet {
     Library(LibraryTab),
     Preferences,
     Calibrate,
+    /// The G-code of the page of the inspector, with more room.
+    Code,
     /// Nothing works before there is a printer.
     FirstRun,
     /// The same for one more printer.
@@ -93,6 +95,7 @@ impl Sheet {
             Self::Library(_) => "Library",
             Self::Preferences => "Preferences",
             Self::Calibrate => "Calibrate",
+            Self::Code => "Edit G-code",
             Self::FirstRun => "Choose your printer",
             Self::AddPrinter => "Add a printer",
         }

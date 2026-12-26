@@ -11,7 +11,7 @@ use rslicer_ui::{
 };
 
 use super::setting_row::{self, RowAction, ShownSetting, Whence, is_typed_in};
-use crate::state::catalogue::catalogue;
+use crate::state::catalogue::{Scope, catalogue};
 use crate::state::guide::dials::Dial;
 use crate::state::guide::topics::Remedy;
 use crate::state::settings_list::{Row, Target};
@@ -346,6 +346,7 @@ impl Shown<'_> {
             target,
             whence,
             is_alone,
+            is_compared: setting.scope == Scope::Print && w.rival_name().is_some(),
             note: &w.difference(target, setting, row),
             place: &place,
             invalid: w.invalid(setting.id),
@@ -353,6 +354,7 @@ impl Shown<'_> {
             is_pinned,
             moves: if is_pinned { w.pin_moves(setting) } else { [false; 2] },
             named: named.as_deref(),
+            currency: &w.prefs.currency,
             glow,
         };
         if let Some(action) = shown.show(ui) {
@@ -571,7 +573,8 @@ fn heading(
             let at = pos2(rect.left() + space::XS + size::ICON_SMALL / 2.0, y);
             Icon::Undo2.paint(painter, at, size::ICON_SMALL, ink);
         }
-        let end = pos2(rect.right() - space::XS, y);
+        // It ends where values do; what the pointer is on may reach out farther.
+        let end = pos2(rect.right() - if is_folded.is_some() { space::XS } else { 0.0 }, y);
         painter.text(end, egui::Align2::RIGHT_CENTER, text, Type::Caption.font(), ink);
         focus_ring(&child, &reset, rect);
         is_reset = reset.on_hover_text(name).clicked();

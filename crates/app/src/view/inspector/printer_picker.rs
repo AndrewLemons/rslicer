@@ -4,15 +4,17 @@ use egui::accesskit::Role;
 use egui::{Id, Popup, Rect, Response, ScrollArea, Sense, StrokeKind, Ui, WidgetInfo, vec2};
 use rslicer_ui::theme::{Type, colors, focus_ring, radius, row_height, size, space};
 use rslicer_ui::{
-    Icon, MenuItem, Segment, Segments, Select, SelectItem, label, label_color, menu_divider, section_header,
-    truncated,
+    Button, Icon, MenuItem, Segment, Segments, Select, SelectItem, label, label_color, menu_divider,
+    paint_status, section_header, truncated,
 };
 
 use super::setup::{PICKER, popover};
 use crate::state::catalogue::Scope;
 use crate::state::nozzles::NozzleCard;
 use crate::state::workspace::{NozzleChange, PrinterEntry, plate_label};
-use crate::view::{Shell, tone_look};
+use crate::view::Shell;
+use crate::view::images::fit;
+use crate::view::top::status_of;
 
 const ROW: f32 = size::TALL_ROW;
 /// More of them scroll.
@@ -73,10 +75,7 @@ impl Shell {
         let (_, rect) = ui.allocate_space(vec2(ui.available_width(), ROW));
         let response = ui.interact(rect, Id::unique(("choose-printer", &entry.id)), Sense::click());
         response.widget_info(|| WidgetInfo::selected(Role::RadioButton, true, entry.is_in_use, &entry.name));
-        let has_state = entry.connection.is_some();
-        if has_state {
-            ui.ctx().accesskit_node_builder(response.id, |node| node.set_description(&*entry.text));
-        }
+        ui.ctx().accesskit_node_builder(response.id, |node| node.set_description(&*entry.text));
         if response.hovered() {
             ui.painter().rect_filled(rect, radius::CONTROL, c.hover);
         }
@@ -86,9 +85,13 @@ impl Shell {
         let shelf = &self.workspace.shelf;
         let model = entry.picture.as_ref().and_then(|key| shelf.models().get(key));
         let texture = model.and_then(|model| self.settings.images.of(ui.ctx(), &shelf.libraries, model));
+        if ui.visuals().dark_mode {
+            // Most printers are black.
+            ui.painter().rect_filled(picture, radius::CONTROL, c.ink_2);
+        }
         match texture {
             Some(texture) => {
-                egui::Image::new(texture).fit_to_exact_size(picture.size()).paint_at(ui, picture)
+                fit(ui, texture, picture.shrink(if ui.visuals().dark_mode { space::XS } else { 0.0 }))
             }
             None => Icon::Printer.paint(ui.painter(), picture.center(), size::TARGET, c.ink_3),
         }
@@ -111,14 +114,9 @@ impl Shell {
         truncated(&mut child, &entry.name, Type::Strong, c.ink);
         child.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = space::S;
-            if has_state {
-                let ink = tone_look(c, entry.mood.tone()).1;
-                let (dot, _) = ui.allocate_exact_size(vec2(size::DOT, size::ICON), Sense::hover());
-                ui.painter().circle_filled(dot.center(), size::DOT / 2.0, ink);
-                truncated(ui, &entry.text, Type::Small, c.ink_2);
-            } else {
-                truncated(ui, &entry.model, Type::Small, c.ink_2);
-            }
+            let (sign, _) = ui.allocate_exact_size(vec2(size::ICON_SMALL, size::ICON), Sense::hover());
+            paint_status(ui, sign.center(), status_of(entry));
+            truncated(ui, &entry.text, Type::Small, c.ink_2);
         });
         focus_ring(ui, &response, rect);
         response
@@ -199,12 +197,25 @@ fn nozzle_kind(ui: &mut Ui, card: &NozzleCard) -> Option<(usize, NozzleChange)> 
         });
         ui.add_space(space::S);
     }
-    let items: Vec<_> = card.materials.iter().map(|material| SelectItem::new(&material.label)).collect();
     let current = card.materials.iter().position(|material| material.is_on);
+    // What nobody has said is a question, not a value.
+    let asked = Id::unique(("nozzle-material-asked", card.tool));
+    if current.is_none() && !ui.data(|d| d.get_temp(asked)).unwrap_or(false) {
+        // Its text begins where the other texts do.
+        let (_, line) = ui.allocate_space(vec2(ui.available_width(), size::TARGET));
+        let row = egui::Layout::left_to_right(egui::Align::Center);
+        let place = line.with_min_x(line.left() - space::M);
+        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(place).layout(row));
+        if child.add(Button::link("Say what the nozzle is made of").compact()).clicked() {
+            ui.data_mut(|d| d.insert_temp(asked, true));
+        }
+        return change;
+    }
+    let items: Vec<_> = card.materials.iter().map(|material| SelectItem::new(&material.label)).collect();
     labeled(ui, "Made of", |ui, width| {
         let id = Id::unique(("nozzle-material", card.tool));
         let select = Select::new("What the nozzle is made of", id).width(width);
-        if let (_, Some(i)) = select.placeholder("Not known").show(ui, &items, current) {
+        if let (_, Some(i)) = select.placeholder("Choose…").show(ui, &items, current) {
             change = Some((card.tool, NozzleChange::Material(card.materials[i].value.clone())));
         }
     });
@@ -214,7 +225,8 @@ fn nozzle_kind(ui: &mut Ui, card: &NozzleCard) -> Option<(usize, NozzleChange)> 
 /// A size to choose. The dots have the proportions of the openings.
 pub(in crate::view) fn nozzle_choice(ui: &mut Ui, nozzle: f64, is_on: bool) -> Response {
     let c = colors(ui);
-    let (rect, response) = ui.allocate_exact_size(vec2(size::CAPSULE, size::CAPSULE), Sense::click());
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(size::CAPSULE + space::M, size::CAPSULE), Sense::click());
     let name = format!("{nozzle} mm");
     response.widget_info(|| WidgetInfo::selected(Role::RadioButton, true, is_on, &name));
     let fill = match (is_on, response.hovered()) {
@@ -229,7 +241,7 @@ pub(in crate::view) fn nozzle_choice(ui: &mut Ui, nozzle: f64, is_on: bool) -> R
     ui.painter().circle_filled(rect.center() - vec2(0.0, space::M), dot, ink);
     let style = if is_on { Type::Heading } else { Type::Small };
     let at = rect.center_bottom() - vec2(0.0, 10.0);
-    ui.painter().text(at, egui::Align2::CENTER_CENTER, nozzle.to_string(), style.font(), c.ink);
+    ui.painter().text(at, egui::Align2::CENTER_CENTER, &name, style.font(), c.ink);
     focus_ring(ui, &response, rect);
     response
 }

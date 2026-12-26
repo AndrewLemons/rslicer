@@ -20,6 +20,9 @@ use crate::view::bytes;
 
 /// Longer texts get the large editor, in bytes: more does not fit into a row.
 const LONGEST_LINE: usize = 80;
+/// A text longer than this may be cut in its row, and is told in full with the explanation, up to so many letters.
+const SHORT: usize = 16;
+const LONGEST_TOLD: usize = 300;
 /// How much of a row its value may take, so that the name stays readable.
 const VALUE: f32 = 0.5;
 /// Up to so many choices are all shown as pictures, if two rows hold them. Of more, only the first row is.
@@ -85,6 +88,8 @@ pub struct ShownSetting<'a> {
     pub whence: Whence,
     /// Use the name that stands on its own.
     pub is_alone: bool,
+    /// The value is measured against that of another preset or object.
+    pub is_compared: bool,
     /// Beside a changed name: "was 15%".
     pub note: &'a str,
     /// A line below, such as where a search result lives.
@@ -98,6 +103,8 @@ pub struct ShownSetting<'a> {
     pub moves: [bool; 2],
     /// Values to choose from by name although the setting is a number, such as filaments.
     pub named: Option<&'a [(String, String)]>,
+    /// That of the user, for prices.
+    pub currency: &'a str,
     /// 0 to 1, fading: the row was just looked for.
     pub glow: f32,
 }
@@ -144,7 +151,10 @@ fn plan(ui: &Ui, setting: &Setting, value: &str, is_alone: bool, width: f32) -> 
         let choices = setting.choices();
         let labels = || choices.iter().map(|choice| choice.label);
         let inside = width - 2.0 * space::M;
-        let columns = thumbnail_columns(ui, labels(), inside).min(choices.len());
+        let fitting = thumbnail_columns(ui, labels(), inside).min(choices.len());
+        // Rather 3 and 2 than 4 and 1.
+        let is_lonely = choices.len() <= FEW && fitting > 2 && choices.len() % fitting == 1;
+        let columns = if is_lonely { fitting - 1 } else { fitting };
         let is_all = ui.data(|d| d.get_temp(all_pictures(setting))).unwrap_or(false);
         let has_more = choices.len() > FEW.min(2 * columns);
         let chosen = choices.iter().position(|choice| choice.value == value);
@@ -198,7 +208,23 @@ fn has_pictures(setting: &Setting, value: &str) -> bool {
     setting.kind == ValueKind::Choice && value != text::NIL && pictures::first(setting.name).is_some()
 }
 
+/// What a value differs from.
+enum Base {
+    Preset,
+    Print,
+    /// Another preset or object that it is compared with.
+    There,
+}
+
 impl ShownSetting<'_> {
+    fn base(&self) -> Base {
+        match self.target.is_override() {
+            _ if self.is_compared => Base::There,
+            true => Base::Print,
+            false => Base::Preset,
+        }
+    }
+
     fn id(&self) -> Id {
         row_id(self.setting.name, self.target, self.whence)
     }
@@ -220,10 +246,11 @@ impl ShownSetting<'_> {
             .stacked(plan.is_stacked)
             .changed(self.row.changed)
             .inherited(is_override && !self.row.changed)
-            .note(if self.note.is_empty() {
-                self.setting.meaning(&self.row.value).unwrap_or("")
-            } else {
-                self.note
+            .note(self.note)
+            .back(match self.base() {
+                Base::There => "Take the value from there",
+                Base::Print => "Back to the print's value",
+                Base::Preset => "Back to the preset's value",
             })
             .pinned(self.is_pinned)
             .idle(self.idle)
@@ -306,8 +333,11 @@ impl ShownSetting<'_> {
                 item(ui, Icon::ArrowDown, "Move down", self.moves[1], RowAction::Nudge(false));
             }
             menu_divider(ui);
-            let back =
-                if self.target.is_override() { "Use the print's value" } else { "Reset to the preset" };
+            let back = match self.base() {
+                Base::There => "Take the value from there",
+                Base::Print => "Use the print's value",
+                Base::Preset => "Reset to the preset",
+            };
             item(ui, Icon::Undo2, back, self.row.changed, RowAction::Revert);
             item(ui, Icon::History, "Where this value is from", true, RowAction::From);
             action
@@ -325,21 +355,30 @@ impl ShownSetting<'_> {
         if let Some(why) = self.idle {
             facts.push(("Now", why.to_owned()));
         }
+        if s.kind == ValueKind::Text && !s.is_outline() && self.row.value.len() > SHORT {
+            let text = self.row.value.chars().take(LONGEST_TOLD).collect::<String>();
+            facts.push(("Value", rslicer_ui::line(&text).into_owned()));
+        }
         if let Some((up, down)) = effects(s.name) {
             facts.push(("Higher", up.to_owned()));
             facts.push(("Lower", down.to_owned()));
         }
-        let unit = if s.unit.contains('%') { "" } else { s.unit };
-        match (s.def().min, s.def().max) {
+        // A number that only stands for a word is not one to go by.
+        let least = s.def().min.filter(|min| s.meaning(&min.to_string()).is_none());
+        match (least, s.def().max) {
             (Some(min), Some(max)) if max < 1e5 => {
-                facts.push(("Range", format!("{min} to {max} {unit}").trim_end().to_owned()));
+                facts.push(("Range", format!("{} to {}", expr::shown(min, 3), s.amount(max))));
             }
-            (Some(min), _) => facts.push(("At least", format!("{min} {unit}").trim_end().to_owned())),
+            (Some(min), _) => facts.push(("At least", s.amount(min))),
             _ => {}
         }
         if s.kind != ValueKind::Block {
             facts.push((
-                if self.target.is_override() { "Print" } else { "Preset" },
+                match self.base() {
+                    Base::There => "There",
+                    Base::Print => "Print",
+                    Base::Preset => "Preset",
+                },
                 s.display(&self.row.base),
             ));
         }
@@ -391,7 +430,7 @@ impl ShownSetting<'_> {
             }
             _ if s.is_color() => self.color(ui, value),
             _ if s.is_point() => self.point(ui, id, value, ink),
-            ValueKind::Text if value.len() <= LONGEST_LINE && !s.def().multiline && !s.is_outline() => {
+            ValueKind::Text if !s.def().multiline && !s.is_outline() && self.fits(ui, id, most) => {
                 self.text(ui, id, most, value)
             }
             ValueKind::Text | ValueKind::Block => {
@@ -406,6 +445,14 @@ impl ShownSetting<'_> {
             }
             _ => self.number(ui, id, most, ink),
         }
+    }
+
+    /// Whether a text can be typed in its row. While somebody does, it stays there.
+    fn fits(&self, ui: &Ui, id: Id, most: f32) -> bool {
+        let value = &self.row.value;
+        let is_typed_in = ui.memory(|m| m.has_focus(id.with("text")));
+        let wide = || text_width(ui, value, Type::Strong) + 2.0 * space::M + space::S;
+        is_typed_in || value.len() <= LONGEST_LINE && wide() <= most
     }
 
     /// Which of the choices it is. `None` if the selected objects disagree.
@@ -505,23 +552,25 @@ impl ShownSetting<'_> {
                 }
             });
         }
+        if !suggestions.is_empty() {
+            // As close as the arrow of a list is to its text.
+            ui.add_space(-space::S);
+        }
         let mut number = catalogue::number(&self.row.value).unwrap_or(0.0);
         let mut percent = self.row.value.contains('%');
         let decimals = if s.kind == ValueKind::Integer { 0 } else { 3 };
-        let unit = match s.kind {
-            ValueKind::Percent => "%",
-            ValueKind::NumberOrPercent => s.unit.split(" or").next().unwrap_or(""),
-            _ => s.unit,
-        };
+        let unit = s.field_unit(number, self.currency);
         let step = match s.kind {
             ValueKind::Integer | ValueKind::Percent => 1.0,
-            _ if unit == "mm" || unit.is_empty() => 0.01,
+            _ if s.is_length() || unit.is_empty() => 0.01,
             _ => 1.0,
         };
         let mut field = NumberField::new(&s.title, &mut number)
             .quiet()
             .ink(ink)
-            .unit(unit)
+            .unit(&unit)
+            .word(s.meaning(&self.row.value).unwrap_or_default())
+            .length(s.is_length())
             .step(step)
             .decimals(decimals)
             .range(s.def().min.unwrap_or(f64::NEG_INFINITY), s.def().max.unwrap_or(f64::INFINITY))
@@ -681,6 +730,7 @@ mod tests {
                         target: &target,
                         whence: Whence::List,
                         is_alone: true,
+                        is_compared: false,
                         note: if is_changed { "was something longer" } else { "" },
                         place: "",
                         invalid: None,
@@ -688,6 +738,7 @@ mod tests {
                         is_pinned: false,
                         moves: [false; 2],
                         named: None,
+                        currency: "$",
                         glow: 0.0,
                     };
                     let top = ui.cursor().top();

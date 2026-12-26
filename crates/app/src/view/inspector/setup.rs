@@ -9,7 +9,8 @@ use egui::{
 use rslicer_presets::Kind;
 use rslicer_ui::theme::{Type, colors, focus_ring, radius, row_height, size, space};
 use rslicer_ui::{
-    Choice, FilamentChip, Icon, MenuItem, Pick, PickList, Tile, add_button, menu_divider, tiles, truncated,
+    Choice, FilamentChip, Icon, MenuItem, Pick, PickList, Tile, add_button, label_color, menu_divider, tiles,
+    truncated,
 };
 
 use crate::state::catalogue::Scope;
@@ -31,8 +32,8 @@ impl Shell {
             filaments.filter_map(|slot| self.workspace.key(Scope::Filament, slot).cloned()).collect();
         let is_same = |(old, was): &(_, Vec<_>)| Arc::ptr_eq(old, &offers) && *was == in_use;
         if !self.rows.0.as_ref().is_some_and(is_same) {
-            let model = self.workspace.model_label();
-            let rows = Rows::of(&offers, &self.workspace.presets().libraries, &model, &in_use);
+            let (maker, model) = self.workspace.maker_and_model();
+            let rows = Rows::of(&offers, &self.workspace.presets().libraries, (&maker, &model), &in_use);
             self.rows = (Some((offers, in_use)), rows.into());
         }
         self.rows.1.clone()
@@ -58,7 +59,15 @@ impl Shell {
         let name = w.name_of_printer().unwrap_or_else(|| "Choose your printer".into());
         let facts = w.printer_facts();
         let origin = w.printer_origin();
-        let (_, rect) = ui.allocate_space(vec2(ui.available_width(), row_height(ui)));
+        let measure = |text: &str, style: Type| {
+            ui.painter().layout_no_wrap(rslicer_ui::line(text).into(), style.font(), c.ink).size().x
+        };
+        // Both are always there, one below the other if the line is too short for them.
+        let room = ui.available_width() - size::ICON - space::M - size::ICON_SMALL / 2.0 - space::L;
+        let is_tall = !facts.is_empty()
+            && measure(&name, Type::Strong) + space::M + measure(&facts, Type::Small) > room;
+        let height = row_height(ui) + if is_tall { Type::Small.line_height() } else { 0.0 };
+        let (_, rect) = ui.allocate_space(vec2(ui.available_width(), height));
         let rect = rect.expand2(vec2(space::S, 0.0));
         let response = ui.interact(rect, Id::unique("printer"), Sense::click());
         let spoken =
@@ -76,21 +85,21 @@ impl Shell {
         let end = inside.right_center() - vec2(size::ICON_SMALL / 2.0, 0.0);
         Icon::ChevronDown.paint(ui.painter(), end, size::ICON_SMALL, c.ink_2);
         let text = inside.with_min_x(inside.left() + size::ICON + space::M).with_max_x(end.x - space::L);
-        let row = egui::Layout::right_to_left(egui::Align::Center);
-        let mut child = ui.new_child(egui::UiBuilder::new().max_rect(text).layout(row));
-        child.spacing_mut().item_spacing.x = space::M;
-        // The name goes first where there is not enough room for both.
-        let style = Type::Strong.font();
-        let wide = child.painter().layout_no_wrap(rslicer_ui::line(&name).into(), style, c.ink).size().x;
-        let left = text.width() - wide - space::M;
-        if left > 40.0 {
-            child.scope(|ui| {
-                ui.set_max_width(left);
-                truncated(ui, &facts, Type::Small, c.ink_2);
-            });
+        if is_tall {
+            let both = Type::Strong.line_height() + Type::Small.line_height();
+            let text = text.shrink2(vec2(0.0, (text.height() - both) / 2.0));
+            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(text));
+            child.spacing_mut().item_spacing.y = 0.0;
+            truncated(&mut child, &name, Type::Strong, c.ink);
+            truncated(&mut child, &facts, Type::Small, c.ink_2);
+        } else {
+            let row = egui::Layout::right_to_left(egui::Align::Center);
+            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(text).layout(row));
+            child.spacing_mut().item_spacing.x = space::M;
+            label_color(&mut child, &facts, Type::Small, c.ink_2);
+            let row = egui::Layout::left_to_right(egui::Align::Center);
+            child.with_layout(row, |ui| truncated(ui, &name, Type::Strong, c.ink));
         }
-        let row = egui::Layout::left_to_right(egui::Align::Center);
-        child.with_layout(row, |ui| truncated(ui, &name, Type::Strong, c.ink));
         focus_ring(ui, &response, rect);
         give_back(ui, response.id, Popup::default_response_id(&response));
         self.printer_picker(&response);
@@ -107,6 +116,7 @@ impl Shell {
         let places: Vec<Option<&str>> = (0..count)
             .map(|slot| supplies.get(slot).filter(|supply| supply.is_ready())?.place.as_deref())
             .collect();
+        let is_connected = !supplies.is_empty();
         let is_short = count > NAMED;
         let line = row_height(ui) + space::S;
         let gap = if is_short { space::HAIR } else { space::S };
@@ -123,10 +133,12 @@ impl Shell {
                 let width = if slot == count || is_short {
                     size::TARGET + space::XS
                 } else {
-                    let place = places[slot].map_or(0.0, |place| match is_brief {
-                        true => 16.0,
-                        false => measure(place, Type::Caption) + 20.0,
-                    });
+                    let place = match (places[slot], is_brief) {
+                        (Some(_), true) => 16.0,
+                        (Some(place), false) => measure(place, Type::Caption) + 20.0,
+                        (None, false) if is_connected => measure("not loaded", Type::Caption) + space::S,
+                        (None, _) => 0.0,
+                    };
                     (measure(&names[slot], Type::Body) + place + 40.0).min(room)
                 };
                 if x > 0.0 && x + width > room {
@@ -160,6 +172,7 @@ impl Shell {
                 let popup = id.with("popup");
                 let chip = FilamentChip::new(id, shown, slot + 1, &names[slot])
                     .loaded(places[slot])
+                    .missing(is_connected && places[slot].is_none())
                     .brief(is_brief)
                     .chosen(Popup::is_id_open(ui.ctx(), popup))
                     .swatch_only(is_short)
@@ -223,14 +236,14 @@ impl Shell {
             ui.set_width(place.width().max(PICKER) - space::M);
             let rows = self.rows();
             let current = position(&rows.processes, self.workspace.key(Scope::Print, 0));
-            let list = PickList::new(Id::unique("quality-search"), "Find a quality");
+            let list = PickList::new(Id::unique("quality-search"), "Find a quality").none("quality", "");
             match list.show(ui, &rows.process_items(), current) {
                 Some(Pick::Item(i)) => {
                     self.workspace.choose_quality(&rows.processes[i].key);
                     ui.close();
                 }
                 Some(Pick::Star(i)) => self.star(Kind::Process, &rows.processes[i]),
-                None => {}
+                Some(Pick::Make) | None => {}
             }
             menu_divider(ui);
             if MenuItem::new("Process settings").icon(Icon::SlidersHorizontal).show(ui).clicked() {
