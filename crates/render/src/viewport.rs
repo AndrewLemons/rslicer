@@ -173,6 +173,15 @@ impl Viewport {
         Pose { camera: self.motion.goal(&self.camera), framed: self.framed }
     }
 
+    /// The same on the way there, while the same thing stays on show.
+    pub fn go_back(&mut self, pose: Pose, animate: bool) {
+        self.framed = pose.framed;
+        match self.framed {
+            Some(_) => self.aim(pose.camera, animate),
+            None => self.motion.fly(&mut self.camera, pose.camera, animate),
+        }
+    }
+
     pub fn resume(&mut self, pose: Pose) {
         self.motion.cancel();
         let free = self.motion.destination(&self.camera);

@@ -119,7 +119,7 @@ fn grid(p: vec2f, step: f32, width: f32) -> f32 {
     color *= (1.0 - g.shadow * shadow.g) * (1.0 - 0.75 * g.shadow * shadow.r);
 
     let below = g.eye.w < 0.5 && g.eye.z < 0.0 || g.back.z < 0.0;
-    return vec4f(color, coverage * select(1.0, 0.35, below) * mix(1.0, DIMMED, in.flags.y));
+    return vec4f(color, coverage * select(1.0, 0.2, below) * mix(1.0, DIMMED, in.flags.y));
 }
 
 fn is_dark_plate() -> bool {
