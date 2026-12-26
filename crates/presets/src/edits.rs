@@ -86,9 +86,14 @@ impl Slots {
             let likeness = |old: &usize| {
                 let has_group = self.groups[*old] == group;
                 let other = &self.facts[*old];
-                let is_alike = other.nozzle_flow == facts.nozzle_flow && other.extruder == facts.extruder;
+                let has_flow = other.nozzle_flow == facts.nozzle_flow;
+                let is_alike = has_flow && other.extruder == facts.extruder;
                 // A filament can go to any tool, but tools stay what they are.
-                let order = if self.is_filament { [is_alike, has_group] } else { [has_group, is_alike] };
+                let order = if self.is_filament {
+                    [is_alike, has_group, has_flow]
+                } else {
+                    [has_group, has_flow, is_alike]
+                };
                 (order, std::cmp::Reverse(*old))
             };
             (0..self.facts.len()).max_by_key(likeness)

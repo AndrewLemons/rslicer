@@ -312,6 +312,63 @@ fn changes_follow_to_other_tools() {
     home.libraries.compose(&setup).unwrap();
 }
 
+/// What a change means does not depend on what the next presets say, or on the order of their tools.
+#[test]
+fn changes_mean_the_same_on_the_next_printer() {
+    let mut home = home();
+    let swapped = TWO.replace(r#"["direct_drive", "bowden"]"#, r#"["bowden", "direct_drive"]"#);
+    let slower = "[settings.speed]\nouter_wall = 75\n";
+    let more = [
+        (Kind::Printer, "swapped", &*swapped),
+        (Kind::Printer, "other", "[printer]\nnozzles = [0.4]\nmaker = \"Other\"\n"),
+        (Kind::Process, "slower", slower),
+    ];
+    home.libraries.insert(library(&home.folder.path().join("more"), "more", &more));
+    let two = home.setup.printer.clone();
+    let to = |setup: &mut Setup, printer: &str| {
+        let printer = if printer == "two" { two.clone() } else { key(printer).into() };
+        let adapted = home.libraries.adapt(setup, printer).unwrap();
+        assert_eq!(adapted.dropped, [], "{setup:?}");
+    };
+    let speed = |setup: &Setup| {
+        let composed = home.libraries.compose(setup).unwrap();
+        composed.process.settings.text(id("speed.outer_wall")).unwrap()
+    };
+
+    // One value for all nozzles stays one, whichever tools come and go.
+    let mut setup = home.setup.clone();
+    setup.process.edits = edits(&[("speed.outer_wall", vec![75.0].into())]);
+    for (printer, meant) in [("one", "75"), ("two", "75,75,75,75"), ("one", "75")] {
+        to(&mut setup, printer);
+        assert_eq!(setup.process.edits, edits(&[("speed.outer_wall", vec![75.0].into())]));
+        assert_eq!(speed(&setup), meant);
+    }
+    // It also stays a change while the preset says the same, so that it is there again afterwards.
+    let before = std::mem::replace(&mut setup.process.preset, key("more:slower"));
+    assert_eq!(speed(&setup), "75");
+    to(&mut setup, "more:other");
+    setup.process.preset = before;
+    assert_eq!(speed(&setup), "75");
+
+    // What nobody changed for a nozzle is that of the preset, not of the printer before.
+    let mut setup = home.setup.clone();
+    let partly = Value::Floats([None, None, Some(51.0), Some(51.0)].into());
+    setup.process.edits = edits(&[("speed.outer_wall", partly)]);
+    assert_eq!(speed(&setup), "60,60,51,51");
+    to(&mut setup, "one");
+    assert_eq!(speed(&setup), "60", "the second tool is gone, and its value with it");
+
+    // Tools stay what they are, and what a filament needs goes to the nozzle of the same kind.
+    let mut setup = home.setup.clone();
+    setup.process.edits = edits(&[("speed.outer_wall", vec![70.0, 71.0, 50.0, 51.0].into())]);
+    setup.filaments[0].edits = edits(&[("temperature.nozzle", vec![211, 231, 212, 232].into())]);
+    to(&mut setup, "more:swapped");
+    assert_eq!(speed(&setup), "70,71,50,51");
+    let composed = home.libraries.compose(&setup).unwrap();
+    let temperatures = composed.filaments[0].settings.text(id("temperature.nozzle")).unwrap();
+    assert_eq!(temperatures, "212,232,211,231");
+}
+
 #[test]
 fn a_copy_takes_the_changes_along() {
     let mut home = home();
