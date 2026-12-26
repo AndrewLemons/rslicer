@@ -175,7 +175,8 @@ impl<'a> StatusChip<'a> {
         Self { id, name, state, brief: &[], status }
     }
 
-    /// Shorter words for the state, the shortest last. Where even that does not fit, the name gives way to it.
+    /// Shorter words for the state, the shortest last. Where even that does not fit, the name gives way to it, and the
+    /// words themselves only where there is no room for them alone.
     pub fn brief(mut self, brief: &'a [String]) -> Self {
         self.brief = brief;
         self
@@ -188,7 +189,9 @@ impl<'a> StatusChip<'a> {
         let c = colors(ui);
         let arrow = if menu.is_some() { size::TARGET } else { 0.0 };
         let room = ui.available_width() - SIGN - arrow - 16.0;
-        let mut name = elided(ui, self.name, Type::Strong, c.ink, room);
+        // One letter and dots say less than nothing.
+        let fitting = |left: f32| if left < size::TARGET { "" } else { self.name };
+        let mut name = elided(ui, fitting(room), Type::Strong, c.ink, room);
         let left = room - name.size().x - space::S;
         // Part of a state says nothing, so it is shown as a whole or in other words.
         let words = std::iter::once(self.state).chain(self.brief.iter().map(String::as_str));
@@ -198,17 +201,14 @@ impl<'a> StatusChip<'a> {
         if state.is_none()
             && !self.brief.is_empty()
             && let Some(least) = words.last()
+            && least.size().x <= room
         {
-            name = elided(
-                ui,
-                self.name,
-                Type::Strong,
-                c.ink,
-                (room - least.size().x - space::S).max(size::TARGET),
-            );
+            let left = room - least.size().x - space::S;
+            name = elided(ui, fitting(left), Type::Strong, c.ink, left.max(0.0));
             state = Some(least.clone());
         }
-        let text = name.size().x + state.as_ref().map_or(0.0, |state| state.size().x + space::S);
+        let gap = if name.size().x > 0.0 { space::S } else { 0.0 };
+        let text = name.size().x + state.as_ref().map_or(0.0, |state| state.size().x + gap);
         let (_, rect) = ui.allocate_space(vec2(SIGN + text + arrow + 14.0, size::PRIMARY));
         let main = rect.with_max_x(rect.right() - arrow);
         let response = ui.interact(main, self.id, Sense::click());
@@ -229,7 +229,7 @@ impl<'a> StatusChip<'a> {
         let at = pos2(rect.left() + SIGN + 4.0, rect.center().y);
         let end = paint::put(painter, name, at, c.ink);
         if let Some(state) = state {
-            _ = paint::put(painter, state, pos2(end + space::S, rect.center().y), c.ink_2);
+            _ = paint::put(painter, state, pos2(end + gap, rect.center().y), c.ink_2);
         }
         focus_ring(ui, &response, main);
         if let Some(menu) = menu {

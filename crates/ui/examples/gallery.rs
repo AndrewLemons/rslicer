@@ -721,6 +721,7 @@ impl Gallery {
             let danger = Card::new(Tone::Danger, "Part of “Bracket” is outside the plate");
             danger.detail("It cannot be printed there.").actions(&["Show me", "Arrange"]).show(ui);
             Card::new(Tone::Success, "Everything fits").show(ui);
+            Card::new(Tone::Suggestion, "Not connected to the printer").icon(Icon::WifiOff).show(ui);
             let ui = &mut columns[1];
             ui.set_max_width(260.0);
             self.legend(ui);

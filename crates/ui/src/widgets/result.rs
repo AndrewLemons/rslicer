@@ -178,6 +178,7 @@ pub enum Tone {
 #[must_use]
 pub struct Card<'a> {
     tone: Tone,
+    icon: Option<Icon>,
     title: &'a str,
     detail: &'a str,
     actions: &'a [&'a str],
@@ -185,7 +186,13 @@ pub struct Card<'a> {
 
 impl<'a> Card<'a> {
     pub fn new(tone: Tone, title: &'a str) -> Self {
-        Self { tone, title, detail: "", actions: &[] }
+        Self { tone, icon: None, title, detail: "", actions: &[] }
+    }
+
+    /// Instead of the sign of the tone, for what is neither an idea nor a problem.
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.icon = Some(icon);
+        self
     }
 
     pub fn detail(mut self, detail: &'a str) -> Self {
@@ -209,6 +216,7 @@ impl<'a> Card<'a> {
             Tone::Danger => (c.danger_soft, Icon::OctagonX, c.danger),
             Tone::Success => (c.success_soft, Icon::CircleCheck, c.success),
         };
+        let icon = self.icon.unwrap_or(icon);
         let width = ui.available_width();
         let button = |text: &str| paint::text(ui, text, Type::Body).size().x + 20.0;
         let beside = match self.actions {
