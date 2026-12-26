@@ -75,8 +75,9 @@ max_volumetric_speed = 2
 `generic/petg` on Creality's printers, and everyone else still gets the general one.
 
 A reference without a library prefix means the same library. The official library has the id `rslicer`, your own has
-`my`. Inside a library, a preset lives at `<kind>s/<id>.toml`; `rslicer library check` reports files where path and
-header disagree.
+`my`. No other library can have these ids, or one that begins with `project-`: that is what the presets are in that a
+project brought along. Inside a library, a preset lives at `<kind>s/<id>.toml`; `rslicer library check` reports files
+where path and header disagree.
 
 ### Facts and scopes
 
@@ -149,16 +150,24 @@ maker = "Bambu Lab"                 # as people write it; lists group printers b
 model = "Bambu Lab P1S"             # what G-code calls it; only needed if it is not the maker with the preset's name
 nozzles = [0.2, 0.4, 0.6, 0.8]      # diameters that can be installed; the first listed after default is offered first
 default_nozzle = 0.4
+default_nozzle_material = "stainless_steel"   # what these nozzles are made of; one, or one per tool
 nozzle_flows = ["standard", "high"]
 tools = 1                           # how many tools (extruders) it has
 tags = ["enclosed", "ams"]
 image = "assets/bambu/p1s.png"
 bed = { model = "assets/bambu/p1s-bed.stl", texture = "assets/bambu/p1s-bed.svg" }
+hotend_model = "assets/bambu/p1s-hotend.stl"
 default = { process = "bambu/standard-0.20", filaments = ["bambu/pla-basic"] }   # what a new project starts with
 starter_filaments = ["bambu/pla-basic", "bambu/petg-hf"]   # offered when the printer is added
 runs_gcode_of = ["bambu/p1p"]       # printers whose G-code this one can also print
 unsupported_plates = ["textured_pei"]
 codes = { bambu = "C12" }           # what the printer calls itself on the network
+host_type = "bambu"                 # how it is usually reached; a suggestion when one is added
+
+[[when]]                            # nozzles of some sizes can be made of something else
+nozzle = [0.6, 0.8]
+[when.printer]
+default_nozzle_material = "hardened_steel"
 
 [installed]                         # in one of "my printers"
 nozzle = 0.4                        # one value, or one per tool: [0.4, 0.6]
@@ -171,10 +180,11 @@ codes = { bambu = "GFA00" }         # what a spool's tag or an AMS reports
 
 Fields of a kind section are inherited one by one. What is installed is the source of the nozzle's diameter, flow type
 and material: the settings of the same meaning (`nozzle.diameter`, `nozzle.flow`, `nozzle.material`) are filled in from
-it and are not written in files.
+it and are not written in files. Where `[installed]` is silent, a printer has what its model comes with: `default_nozzle`,
+the first of `nozzle_flows` and `default_nozzle_material`, the last two for the diameter that is installed.
 
 Connection details (address, access code, keys) are never part of a preset. The application keeps them apart and
-refers to the printer by id.
+refers to the printer by id. `host_type` only says which kind of connection to begin with.
 
 ## A library
 

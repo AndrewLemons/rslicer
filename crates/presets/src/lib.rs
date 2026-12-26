@@ -78,6 +78,7 @@ pub use offers::{
     Adapted, Brand, DroppedEdit, FilamentOffer, Likeness, Material, OfferError, Offers, ProcessOffer,
     Replaced, Slot,
 };
+pub use options::HOST_TYPES;
 pub use own::{
     CopyAs, Dependent, Dependents, Export, ImportError, Incoming, Need, OwnError, OwnLibrary, Saved, export,
 };

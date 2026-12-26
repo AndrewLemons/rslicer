@@ -485,10 +485,11 @@ fn imported_presets_name_no_files_and_no_connections() {
         PRINTER,
         "x",
         "extends = \"rslicer:acme/one\"\n[printer]\nimage = \"assets/x.png\"\nbed = { model = \"assets/x.stl\" }\n\
+         hotend_model = \"assets/h.stl\"\n\
          [settings]\nprinthost_apikey = \"secret\"\n",
     );
     let incoming = Incoming::parse(&text, "x.toml", &home.libraries).unwrap();
-    assert_eq!(incoming.dropped(), ["assets/x.png", "assets/x.stl"]);
+    assert_eq!(incoming.dropped(), ["assets/x.png", "assets/x.stl", "assets/h.stl"]);
     let mut home = home;
     home.own.import(&mut home.libraries, &incoming).unwrap();
     let text = home.text("printers/x.toml");

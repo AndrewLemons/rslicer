@@ -322,3 +322,40 @@ fn stand_ins_offers_and_nozzles() {
         ]
     );
 }
+
+#[test]
+fn what_fits_a_printer_can_depend_on_the_nozzle() {
+    let printer = "[printer]\nnozzles = [0.4, 0.6]\nnozzle_flows = \"standard\"\n[[when]]\nnozzle = 0.6\n\
+                   [when.printer]\nnozzle_flows = [\"standard\", \"high\"]\ntags = \"big\"\n";
+    let of = |rest| check(&[("printer", "one", printer), ("filament", "x", rest)]);
+    for fits in [
+        "[for]\nprinter = \"one\"\nnozzle_flow = \"high\"\n",
+        "[for]\nprinter = \"one\"\nnozzle = 0.6\nnozzle_flow = \"high\"\ntags = \"big\"\n",
+        "[for]\nprinter = \"one\"\nnozzle = 0.4\n",
+    ] {
+        assert_eq!(of(fits), [""; 0]);
+    }
+    for never in [
+        "[for]\nprinter = \"one\"\nnozzle = 0.4\nnozzle_flow = \"high\"\n",
+        "[for]\nprinter = \"one\"\nnozzle = 0.4\ntags = \"big\"\n",
+    ] {
+        assert_eq!(of(never).len(), 1, "{never}");
+    }
+}
+
+#[test]
+fn words_and_files_of_a_printer() {
+    let printer = "[printer]\ndefault_nozzle_material = \"wood\"\nhost_type = \"pigeon\"\n\
+                   hotend_model = \"assets/no.stl\"\n";
+    let found = check(&[("printer", "one", printer)]);
+    assert_eq!(found.len(), 3, "{found:#?}");
+    for (line, field) in ["default_nozzle_material", "host_type", "hotend_model"].iter().enumerate() {
+        assert!(
+            found[line].contains(&format!("toml:{}:", line + 6)) && found[line].contains(field),
+            "{found:#?}"
+        );
+    }
+    let good =
+        "[printer]\ndefault_nozzle_material = [\"brass\", \"hardened_steel\"]\nhost_type = \"moonraker\"\n";
+    assert_eq!(check(&[("printer", "one", good)]), [""; 0]);
+}

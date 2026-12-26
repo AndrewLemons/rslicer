@@ -2605,6 +2605,35 @@
                   "exclusiveMinimum": 0,
                   "description": "The nozzle that the printer comes with, in mm."
                 },
+                "default_nozzle_material": {
+                  "anyOf": [
+                    {
+                      "type": "string",
+                      "enum": [
+                        "undefined",
+                        "hardened_steel",
+                        "stainless_steel",
+                        "tungsten_carbide",
+                        "brass"
+                      ]
+                    },
+                    {
+                      "type": "array",
+                      "items": {
+                        "type": "string",
+                        "enum": [
+                          "undefined",
+                          "hardened_steel",
+                          "stainless_steel",
+                          "tungsten_carbide",
+                          "brass"
+                        ]
+                      },
+                      "minItems": 1
+                    }
+                  ],
+                  "description": "What the nozzles are made of that the printer comes with, or a list with one for each tool. A `[when.printer]` says where it depends on the diameter."
+                },
                 "nozzle_flows": {
                   "anyOf": [
                     {
@@ -2674,6 +2703,10 @@
                     }
                   },
                   "additionalProperties": false
+                },
+                "hotend_model": {
+                  "type": "string",
+                  "description": "Path of an STL file in the library: the print head, to show its size."
                 },
                 "default": {
                   "type": "object",
@@ -2766,6 +2799,31 @@
                     }
                   ],
                   "description": "Build plates that do not fit the printer."
+                },
+                "host_type": {
+                  "type": "string",
+                  "enum": [
+                    "prusalink",
+                    "prusaconnect",
+                    "octoprint",
+                    "moonraker",
+                    "duet",
+                    "flashair",
+                    "astrobox",
+                    "repetier",
+                    "mks",
+                    "esp3d",
+                    "crealityprint",
+                    "obico",
+                    "flashforge",
+                    "elegoolink",
+                    "3dprinteros",
+                    "ultimaker",
+                    "qidi",
+                    "snapmaker",
+                    "bambu"
+                  ],
+                  "description": "How such a printer is usually reached: what to begin with when one is added."
                 },
                 "codes": {
                   "type": "object",
@@ -3047,6 +3105,35 @@
               "exclusiveMinimum": 0,
               "description": "The nozzle that the printer comes with, in mm."
             },
+            "default_nozzle_material": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "enum": [
+                    "undefined",
+                    "hardened_steel",
+                    "stainless_steel",
+                    "tungsten_carbide",
+                    "brass"
+                  ]
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "undefined",
+                      "hardened_steel",
+                      "stainless_steel",
+                      "tungsten_carbide",
+                      "brass"
+                    ]
+                  },
+                  "minItems": 1
+                }
+              ],
+              "description": "What the nozzles are made of that the printer comes with, or a list with one for each tool. A `[when.printer]` says where it depends on the diameter."
+            },
             "nozzle_flows": {
               "anyOf": [
                 {
@@ -3116,6 +3203,10 @@
                 }
               },
               "additionalProperties": false
+            },
+            "hotend_model": {
+              "type": "string",
+              "description": "Path of an STL file in the library: the print head, to show its size."
             },
             "default": {
               "type": "object",
@@ -3208,6 +3299,31 @@
                 }
               ],
               "description": "Build plates that do not fit the printer."
+            },
+            "host_type": {
+              "type": "string",
+              "enum": [
+                "prusalink",
+                "prusaconnect",
+                "octoprint",
+                "moonraker",
+                "duet",
+                "flashair",
+                "astrobox",
+                "repetier",
+                "mks",
+                "esp3d",
+                "crealityprint",
+                "obico",
+                "flashforge",
+                "elegoolink",
+                "3dprinteros",
+                "ultimaker",
+                "qidi",
+                "snapmaker",
+                "bambu"
+              ],
+              "description": "How such a printer is usually reached: what to begin with when one is added."
             },
             "codes": {
               "type": "object",

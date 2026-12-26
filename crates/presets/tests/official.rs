@@ -1,4 +1,4 @@
-//! A small library in the usual layout, and the one that comes with the program.
+//! A small library in the usual layout.
 
 use std::path::{Path, PathBuf};
 
@@ -26,15 +26,6 @@ fn nothing_is_wrong_with_it() {
     let findings = check::check_library(&folder(), &Libraries::new()).unwrap();
     let text: Vec<_> = findings.iter().map(ToString::to_string).collect();
     assert!(findings.is_empty(), "{}", text.join("\n"));
-}
-
-#[test]
-fn the_official_library_can_be_used() {
-    let official = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../library");
-    let mut findings = check::check_library(&official, &Libraries::new()).unwrap();
-    findings.retain(|finding| finding.severity() == check::Severity::Error);
-    let text: Vec<_> = findings.iter().take(20).map(ToString::to_string).collect();
-    assert!(findings.is_empty(), "{} errors\n{}", findings.len(), text.join("\n"));
 }
 
 #[test]

@@ -8,7 +8,7 @@ use common::{Home, edits, id, key};
 use rslicer_config::{DynamicConfig, Lookup, keys};
 use rslicer_presets::{
     Choice, Dependents, Facts, InstallError, Installed, Kind, Libraries, Library, Likeness, OfferError,
-    Offers, OwnError, PresetKey, PrinterInUse, Setup, Slot,
+    Offers, OwnError, OwnLibrary, PresetKey, PrinterInUse, Setup, Slot,
 };
 
 fn nozzle(diameter: f64) -> Installed {
@@ -252,4 +252,37 @@ fn what_cannot_be_adapted_stays() {
     assert_eq!(choices(&setup), ("acme/standard".into(), vec!["acme/pla".into()]));
     assert!(adapted.replaced.iter().all(|one| one.likeness == Likeness::Different));
     assert_eq!(setup.project, DynamicConfig::new());
+}
+
+/// A model that comes with brass, but with steel in one size.
+#[test]
+fn what_a_model_comes_with_depends_on_the_diameter() {
+    let folder = tempfile::tempdir().unwrap();
+    let base = "abstract = true\n[printer]\nnozzles = [0.4, 0.6]\ndefault_nozzle_material = \"brass\"\n\
+                host_type = \"moonraker\"\nhotend_model = \"assets/hotend.stl\"\n";
+    let model = "extends = \"base\"\n[printer]\ntools = 2\n[[when]]\nnozzle = 0.6\n\
+                 [when.printer]\ndefault_nozzle_material = [\"brass\", \"hardened_steel\"]\n";
+    let mut libraries = Libraries::new();
+    let presets = [(Kind::Printer, "base", base), (Kind::Printer, "one", model)];
+    libraries.insert(common::library(&folder.path().join("a"), "rslicer", &presets));
+    let own = OwnLibrary::open(folder.path().join("presets"), &mut libraries).unwrap();
+
+    let materials = |libraries: &Libraries, printer: &str, installed: Installed| -> Vec<_> {
+        let facts = libraries.facts_in_use(&PrinterInUse { installed, ..key(printer).into() }).unwrap();
+        facts.into_iter().map(|one| one.nozzle_material.unwrap()).collect()
+    };
+    assert_eq!(materials(&libraries, "one", Installed::default()), ["brass", "brass"]);
+    assert_eq!(materials(&libraries, "one", nozzle(0.6)), ["brass", "hardened_steel"]);
+    let chosen = Installed { nozzle_material: vec!["tungsten_carbide".into()], ..nozzle(0.6) };
+    assert_eq!(materials(&libraries, "one", chosen), ["tungsten_carbide"; 2]);
+
+    let garage = own.add_printer(&mut libraries, &key("one"), Some("Garage"), &nozzle(0.6)).unwrap().key;
+    assert_eq!(materials(&libraries, "my:garage", Installed::default()), ["brass", "hardened_steel"]);
+    own.install(&mut libraries, &garage, &nozzle(0.4)).unwrap();
+    assert_eq!(materials(&libraries, "my:garage", Installed::default()), ["brass", "brass"]);
+
+    let printers = libraries.my_printers();
+    let section = &printers[0].details.as_ref().unwrap().section;
+    assert_eq!(section.host_type.as_deref(), Some("moonraker"));
+    assert_eq!(section.hotend_model.as_deref(), Some("assets/hotend.stl"));
 }

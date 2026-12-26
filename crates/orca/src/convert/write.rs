@@ -272,5 +272,6 @@ fn printer(
             nozzle_flow: Vec::new(),
             nozzle_material: texts(&old.nozzle_materials, |material| material),
         },
+        ..presets::PrinterSection::default()
     })
 }

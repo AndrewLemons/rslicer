@@ -188,28 +188,34 @@ fn forget(section: &mut PrinterSection, stated: &PrinterSection) {
         model: called,
         nozzles,
         default_nozzle,
+        default_nozzle_material,
         nozzle_flows,
         tools,
         tags,
         image,
         bed: Bed { model, texture },
+        hotend_model,
         default: Selection { process, filaments },
         starter_filaments,
         runs_gcode_of,
         unsupported_plates,
         codes,
+        host_type,
         installed: Installed { nozzle, nozzle_flow, nozzle_material },
     } = stated;
     one(&mut section.maker, maker);
     one(&mut section.model, called);
     list(&mut section.nozzles, nozzles);
     one(&mut section.default_nozzle, default_nozzle);
+    list(&mut section.default_nozzle_material, default_nozzle_material);
     list(&mut section.nozzle_flows, nozzle_flows);
     one(&mut section.tools, tools);
     one(&mut section.tags, tags);
     one(&mut section.image, image);
     one(&mut section.bed.model, model);
     one(&mut section.bed.texture, texture);
+    one(&mut section.hotend_model, hotend_model);
+    one(&mut section.host_type, host_type);
     one(&mut section.default.process, process);
     one(&mut section.default.filaments, filaments);
     one(&mut section.starter_filaments, starter_filaments);

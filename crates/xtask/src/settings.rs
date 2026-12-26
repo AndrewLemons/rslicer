@@ -367,6 +367,11 @@ fn sections(kind: PresetKind) -> Vec<(&'static str, Json)> {
                 ),
                 "nozzles": one_or_more(diameter(), "Diameters of the nozzles that can be installed, in mm."),
                 "default_nozzle": described(diameter(), "The nozzle that the printer comes with, in mm."),
+                "default_nozzle_material": one_or_more(
+                    words(NozzleType::INFO.canonical),
+                    "What the nozzles are made of that the printer comes with, or a list with one for each tool. A \
+                     `[when.printer]` says where it depends on the diameter.",
+                ),
                 "nozzle_flows": one_or_more(
                     words(NozzleVolumeType::INFO.canonical), "Flow types of the nozzles that can be installed.",
                 ),
@@ -380,6 +385,7 @@ fn sections(kind: PresetKind) -> Vec<(&'static str, Json)> {
                 },
                 "image": text("Path of a picture in the library."),
                 "bed": object("How the bed looks.", bed),
+                "hotend_model": text("Path of an STL file in the library: the print head, to show its size."),
                 "default": object("What is selected with a new printer.", default),
                 "starter_filaments": described(filaments.clone(), "Filaments to offer when the printer is added."),
                 "runs_gcode_of": described(filaments, "Printers whose G-code this one can also print."),
@@ -388,6 +394,10 @@ fn sections(kind: PresetKind) -> Vec<(&'static str, Json)> {
                         words(BedType::INFO.canonical), { "type": "array", "items": words(BedType::INFO.canonical) },
                     ] }),
                     "Build plates that do not fit the printer.",
+                ),
+                "host_type": described(
+                    words(rslicer_presets::HOST_TYPES),
+                    "How such a printer is usually reached: what to begin with when one is added.",
                 ),
                 "codes": codes("What makers call the printer on the network, by maker."),
             });

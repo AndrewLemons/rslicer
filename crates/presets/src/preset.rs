@@ -85,6 +85,9 @@ pub struct PrinterSection {
     /// Diameters that can be installed, in mm.
     pub nozzles: Vec<f64>,
     pub default_nozzle: Option<f64>,
+    /// What the nozzles are made of that it comes with: one for all tools, or one for each. `[when.printer]` says where it
+    /// depends on the diameter.
+    pub default_nozzle_material: Vec<String>,
     pub nozzle_flows: Vec<String>,
     /// How many tools it has; one if nothing says otherwise.
     pub tools: Option<u32>,
@@ -92,6 +95,8 @@ pub struct PrinterSection {
     /// Path of a picture in the library.
     pub image: Option<String>,
     pub bed: Bed,
+    /// Path of a model in the library, to show how much room the print head takes.
+    pub hotend_model: Option<String>,
     pub default: Selection,
     /// Filaments to offer when the printer is added.
     pub starter_filaments: Option<Vec<Reference>>,
@@ -100,6 +105,9 @@ pub struct PrinterSection {
     pub unsupported_plates: Option<Vec<String>>,
     /// What the printer calls itself on the network, by maker or protocol.
     pub codes: BTreeMap<String, String>,
+    /// How such a printer is usually reached, to begin with when one is added: one of [`HOST_TYPES`](crate::HOST_TYPES).
+    /// Its address is no part of a preset.
+    pub host_type: Option<String>,
     pub installed: Installed,
 }
 
@@ -167,11 +175,14 @@ impl PrinterSection {
         one(&mut self.model, &parent.model);
         list(&mut self.nozzles, &parent.nozzles);
         one(&mut self.default_nozzle, &parent.default_nozzle);
+        list(&mut self.default_nozzle_material, &parent.default_nozzle_material);
         list(&mut self.nozzle_flows, &parent.nozzle_flows);
         one(&mut self.tags, &parent.tags);
         one(&mut self.image, &parent.image);
         one(&mut self.bed.model, &parent.bed.model);
         one(&mut self.bed.texture, &parent.bed.texture);
+        one(&mut self.hotend_model, &parent.hotend_model);
+        one(&mut self.host_type, &parent.host_type);
         one(&mut self.default.process, &parent.default.process);
         one(&mut self.default.filaments, &parent.default.filaments);
         one(&mut self.tools, &parent.tools);

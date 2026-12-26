@@ -5,7 +5,7 @@ use std::fmt;
 use std::path::Path;
 
 use rayon::prelude::*;
-use rslicer_config::{OptionId, Value};
+use rslicer_config::{MAX_FILAMENTS, OptionId, Value};
 
 use crate::facts::{Conditions, Facts, contains_diameter, is_named};
 use crate::file::PresetFile;
@@ -15,7 +15,7 @@ use crate::library::{FileProblem, Library, LibraryError, files_below, is_asset_p
 use crate::manifest::MANIFEST;
 use crate::names::{Kind, LibraryId, PresetId, PresetKey, Reference, folder as kind_folder};
 use crate::options;
-use crate::preset::{PrinterSection, ProblemKind, Section, Stated};
+use crate::preset::{Installed, PrinterSection, ProblemKind, Section, Stated};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Severity {
@@ -289,38 +289,63 @@ struct Printers(Vec<Candidate>);
 
 struct Candidate {
     names: Vec<PresetKey>,
-    nozzles: Vec<f64>,
-    flows: Vec<String>,
+    /// What can be installed at the same time, as `[when.printer]` may have it depend on each other.
+    ways: Vec<Way>,
+}
+
+struct Way {
+    /// `None` if the printer does not say what fits it: then it may take anything.
+    nozzle: Option<f64>,
+    flow: Option<String>,
     tags: Vec<String>,
 }
 
 impl Printers {
     fn new(libraries: &Libraries) -> Self {
-        let candidate = |found: Found| {
-            let Section::Printer(section) = libraries.summary(found).ok()?.section else { return None };
-            Some(Candidate {
-                names: libraries.names(found).ok()?,
-                nozzles: section.nozzles,
-                flows: section.nozzle_flows,
-                tags: section.tags.unwrap_or_default(),
-            })
+        fn each<T: Clone>(list: &[T]) -> Vec<Option<T>> {
+            if list.is_empty() { vec![None] } else { list.iter().cloned().map(Some).collect() }
+        }
+        let candidate = |found: Found| -> Result<Candidate, ChainError> {
+            let names = libraries.names(found)?;
+            let depends = libraries.ancestry(found)?.iter().any(|one| !one.entry().when.is_empty());
+            let facts = Facts { printer: names.clone(), ..Facts::default() };
+            let whole = libraries.printer(found, &facts)?;
+            let section = |facts: &Facts| {
+                if depends { libraries.printer(found, facts) } else { Ok(whole.clone()) }
+            };
+            let tools = if depends { whole.tools.unwrap_or(1).clamp(1, MAX_FILAMENTS as u32) } else { 1 };
+            let mut ways = Vec::new();
+            for tool in 1..=tools {
+                let of_tool = facts.clone().with_tool(tool);
+                for nozzle in each(&section(&of_tool)?.nozzles) {
+                    let of_nozzle = Facts { nozzle, ..of_tool.clone() };
+                    for flow in each(&section(&of_nozzle)?.nozzle_flows) {
+                        let nozzle_flow = flow.clone();
+                        let tags = section(&Facts { nozzle_flow, ..of_nozzle.clone() })?.tags;
+                        ways.push(Way { nozzle, flow, tags: tags.unwrap_or_default() });
+                    }
+                }
+            }
+            Ok(Candidate { names, ways })
         };
-        Self(libraries.all(Kind::Printer).filter_map(candidate).collect())
+        Self(libraries.all(Kind::Printer).filter_map(|found| candidate(found).ok()).collect())
     }
 
     /// Whether a printer fulfils all of these.
     fn have(&self, conditions: &[(&Conditions, &LibraryId)]) -> bool {
+        let all = || conditions.iter().map(|(conditions, _)| *conditions);
+        let is_possible = |way: &Way| {
+            all().all(|one| {
+                let has_nozzle = |nozzle| contains_diameter(&one.nozzle, nozzle);
+                (one.nozzle.is_empty() || way.nozzle.is_none_or(has_nozzle))
+                    && (one.nozzle_flow.is_empty()
+                        || way.flow.as_ref().is_none_or(|flow| one.nozzle_flow.contains(flow)))
+                    && one.tags.iter().all(|tag| way.tags.contains(tag))
+            })
+        };
         self.0.iter().any(|printer| {
-            let all = || conditions.iter().map(|(conditions, _)| *conditions);
-            let takes_nozzle =
-                |nozzle: &f64| all().all(|c| c.nozzle.is_empty() || contains_diameter(&c.nozzle, *nozzle));
-            let takes_flow =
-                |flow: &String| all().all(|c| c.nozzle_flow.is_empty() || c.nozzle_flow.contains(flow));
-            // Printers that do not say what fits them may take anything.
-            conditions.iter().all(|(c, home)| is_named(&c.printer, &printer.names, home))
-                && (printer.nozzles.is_empty() || printer.nozzles.iter().any(takes_nozzle))
-                && (printer.flows.is_empty() || printer.flows.iter().any(takes_flow))
-                && all().all(|c| c.tags.iter().all(|tag| printer.tags.contains(tag)))
+            conditions.iter().all(|(one, home)| is_named(&one.printer, &printer.names, home))
+                && printer.ways.iter().any(is_possible)
         })
     }
 }
@@ -587,11 +612,13 @@ impl Check<'_> {
         }
         // Whoever extends a base says what it is offered with.
         let facts = self.libraries.facts(&own, None).ok().filter(|_| !preset.is_abstract);
-        let (Some(facts), Some(listed)) = (facts, listed) else { return };
-        let nozzles = if nozzles.is_empty() { facts.nozzle.into_iter().collect() } else { nozzles };
+        let (Some(usual), Some(listed)) = (facts, listed) else { return };
+        let nozzles = if nozzles.is_empty() { usual.nozzle.into_iter().collect() } else { nozzles };
         let mut not_offered: BTreeMap<(u32, &'static str, PresetKey), Vec<f64>> = BTreeMap::new();
         for nozzle in nozzles {
-            let mut facts = facts.clone().with_nozzle(nozzle);
+            // What else is installed can depend on it.
+            let installed = Installed { nozzle: vec![nozzle], ..Installed::default() };
+            let Ok(mut facts) = self.libraries.facts_with(&own, &installed, None) else { return };
             let Ok(section) = self.libraries.printer(listed, &facts) else { return };
             let of_nozzle = |field: &str, reference: &PresetKey| {
                 let is_here = |one: &&Named| one.field == field && one.to == *reference;
@@ -629,6 +656,7 @@ impl Check<'_> {
             ("printer.image", &section.image),
             ("printer.bed.model", &section.bed.model),
             ("printer.bed.texture", &section.bed.texture),
+            ("printer.hotend_model", &section.hotend_model),
         ];
         for (field, path) in assets {
             let Some(path) = path else { continue };
@@ -641,6 +669,8 @@ impl Check<'_> {
         }
         let words = [
             ("printer.nozzle_flows", section.nozzle_flows.as_slice(), options::NOZZLE_FLOWS),
+            ("printer.default_nozzle_material", &section.default_nozzle_material, options::NOZZLE_MATERIALS),
+            ("printer.host_type", section.host_type.as_slice(), options::HOST_TYPES),
             (
                 "printer.unsupported_plates",
                 section.unsupported_plates.as_deref().unwrap_or(&[]),

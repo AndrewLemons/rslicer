@@ -291,7 +291,8 @@ impl Libraries {
         self.facts_with(printer, &Installed::default(), tool)
     }
 
-    /// As [`facts`](Self::facts), with other parts than the preset says. Fields that are empty are those of the preset.
+    /// As [`facts`](Self::facts), with other parts than the preset says. Fields that are empty are those of the preset: its
+    /// `[installed]`, or what the model comes with, which can depend on the diameter.
     pub fn facts_with(
         &self,
         printer: &PresetKey,
@@ -310,7 +311,6 @@ impl Libraries {
         facts.nozzle = at(&installed.nozzle, &preset.nozzle, index)
             .or(printer.default_nozzle)
             .or(printer.nozzles.first().copied());
-        facts.nozzle_material = at(&installed.nozzle_material, &preset.nozzle_material, index);
         let flow = at(&installed.nozzle_flow, &preset.nozzle_flow, index);
         let usual = |printer: &PrinterSection| Some(printer.nozzle_flows.first()?.clone());
         let standard = || Some("standard".to_owned());
@@ -318,6 +318,15 @@ impl Libraries {
         let printer = self.printer(found, &facts)?;
         // Some diameters only come with another flow than the others.
         facts.nozzle_flow = flow.or_else(|| usual(&printer)).or_else(standard);
+        // As does what a nozzle is made of.
+        facts.nozzle_material = at(&installed.nozzle_material, &preset.nozzle_material, index);
+        let printer = if facts.nozzle_material.is_none() {
+            let printer = self.printer(found, &facts)?;
+            facts.nozzle_material = at(&[], &printer.default_nozzle_material, index);
+            printer
+        } else {
+            self.printer(found, &facts)?
+        };
         facts.tags = printer.tags.unwrap_or_default();
         let settings = self.chain(Kind::Printer, &found.key())?.resolve(&facts);
         facts.extruder =

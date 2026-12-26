@@ -77,16 +77,19 @@ pub(crate) fn printer(printer: &PrinterSection) -> Fields {
         ("model", printer.model.as_ref().map(text)),
         ("nozzles", (!printer.nozzles.is_empty()).then(|| list(&printer.nozzles, number))),
         ("default_nozzle", printer.default_nozzle.as_ref().map(number)),
+        ("default_nozzle_material", one_or_list(&printer.default_nozzle_material, text)),
         ("nozzle_flows", (!flows.is_empty()).then(|| list(flows, text))),
         ("tools", printer.tools.map(|tools| i64::from(tools).into())),
         ("tags", some(&printer.tags)),
         ("image", printer.image.as_ref().map(text)),
         ("bed", bed),
+        ("hotend_model", printer.hotend_model.as_ref().map(text)),
         ("default", default),
         ("starter_filaments", some(&printer.starter_filaments)),
         ("runs_gcode_of", some(&printer.runs_gcode_of)),
         ("unsupported_plates", some(&printer.unsupported_plates)),
         ("codes", codes(&printer.codes)),
+        ("host_type", printer.host_type.as_ref().map(text)),
     ]
 }
 

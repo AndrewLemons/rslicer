@@ -425,6 +425,15 @@ impl Reader {
                     section.default_nozzle =
                         reader.read("printer.default_nozzle", line, item, DIAMETER, read);
                 }
+                "default_nozzle_material" => {
+                    section.default_nozzle_material = reader
+                        .read("printer.default_nozzle_material", line, item, TEXTS, texts)
+                        .unwrap_or_default();
+                }
+                "hotend_model" => {
+                    section.hotend_model = reader.read("printer.hotend_model", line, item, TEXT, text);
+                }
+                "host_type" => section.host_type = reader.read("printer.host_type", line, item, TEXT, text),
                 "nozzle_flows" => {
                     section.nozzle_flows =
                         reader.read("printer.nozzle_flows", line, item, TEXTS, texts).unwrap_or_default();

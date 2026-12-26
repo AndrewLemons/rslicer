@@ -812,6 +812,7 @@ fn forget_assets(preset: &mut Preset) {
     for section in sections.chain(own) {
         section.image = None;
         section.bed = Default::default();
+        section.hotend_model = None;
     }
 }
 
@@ -940,7 +941,7 @@ impl Incoming {
         });
         let mut dropped = Vec::new();
         if let Section::Printer(section) = &preset.section {
-            let paths = [&section.image, &section.bed.model, &section.bed.texture];
+            let paths = [&section.image, &section.bed.model, &section.bed.texture, &section.hotend_model];
             dropped.extend(paths.into_iter().flatten().cloned());
         }
         forget_assets(&mut preset);

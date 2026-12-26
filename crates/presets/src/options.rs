@@ -12,6 +12,32 @@ pub(crate) const NOZZLE_FLOWS: &[&str] = NozzleVolumeType::INFO.canonical;
 pub(crate) const NOZZLE_MATERIALS: &[&str] = NozzleType::INFO.canonical;
 pub(crate) const PLATES: &[&str] = BedType::INFO.canonical;
 
+/// How printers can be reached, as `host_type` in `[printer]` names it. Others can be added; programs that do not know one
+/// let the user choose.
+///
+/// The names of Orca's `host_type`, and of what it calls the agent of a printer where that tells more.
+pub const HOST_TYPES: &[&str] = &[
+    "prusalink",
+    "prusaconnect",
+    "octoprint",
+    "moonraker",
+    "duet",
+    "flashair",
+    "astrobox",
+    "repetier",
+    "mks",
+    "esp3d",
+    "crealityprint",
+    "obico",
+    "flashforge",
+    "elegoolink",
+    "3dprinteros",
+    "ultimaker",
+    "qidi",
+    "snapmaker",
+    "bambu",
+];
+
 /// Settings of a printer that say what is installed.
 pub(crate) const DERIVED: [OptionId; 3] =
     [keys::NOZZLE_DIAMETER.id, keys::NOZZLE_VOLUME_TYPE.id, keys::NOZZLE_TYPE.id];
