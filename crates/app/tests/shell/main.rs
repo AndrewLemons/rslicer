@@ -107,7 +107,14 @@ fn every_control_has_a_name() {
     workspace(&mut harness).run(Command::Move);
     settle(&mut harness);
     assert_eq!(unnamed(&harness), Vec::<String>::new(), "model");
-    for sheet in [Sheet::Printers, Sheet::Calibration, Sheet::Presets, Sheet::Preferences, Sheet::Shortcuts] {
+    for sheet in [
+        Sheet::Printers,
+        Sheet::Calibration,
+        Sheet::Presets,
+        Sheet::Libraries,
+        Sheet::Preferences,
+        Sheet::Shortcuts,
+    ] {
         harness.state_mut().shell.open_sheet(Some(sheet));
         harness.run_steps(3);
         assert_eq!(unnamed(&harness), Vec::<String>::new(), "{sheet:?}");

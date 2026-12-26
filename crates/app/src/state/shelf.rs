@@ -13,12 +13,14 @@ use rslicer_presets::sources::{
 };
 use rslicer_presets::trust::Risk;
 use rslicer_presets::{
-    Approvals, Favorites, Kind, Libraries, Library, LibraryId, Manifest, OwnError, OwnLibrary,
+    Approvals, Favorites, Kind, Libraries, Library, LibraryId, Manifest, OwnError, OwnLibrary, PresetKey,
     compare_versions,
 };
 use tempfile::TempDir;
 
 use super::models::Models;
+use super::workspace::risks::of_file;
+use super::workspace::{file_name, sentence};
 
 /// The network, which is only prepared when something is fetched.
 pub struct Web;
@@ -95,6 +97,11 @@ pub enum Task {
     RollBack(LibraryId),
     /// Makes a folder for a library to share, and adds it.
     Create(PathBuf, NewLibrary),
+    /// Takes over presets of OrcaSlicer or Bambu Studio: a file, or all that is in their data folder.
+    Import {
+        path: PathBuf,
+        is_installation: bool,
+    },
     /// Packs a library into a folder for others. The id is what it is called there.
     Publish {
         folder: PathBuf,
@@ -111,6 +118,21 @@ pub struct Told {
     pub reveal: Option<PathBuf>,
     /// What did not work out, without being a reason to stop.
     pub failures: Vec<String>,
+    pub imported: Option<Imported>,
+}
+
+/// What was taken over from another program.
+#[derive(Debug, Default)]
+pub struct Imported {
+    pub from: String,
+    pub count: usize,
+    /// What could not be taken over, and why.
+    pub left_out: Vec<String>,
+    /// By name of the preset: what is not as it was.
+    pub notes: Vec<(String, Vec<String>)>,
+    /// By name of the preset: what could do harm. An installation is the user's own.
+    pub unusual: Vec<(String, Vec<String>)>,
+    pub favorites: Vec<(Kind, PresetKey)>,
 }
 
 #[derive(Debug, thiserror::Error)]
@@ -121,6 +143,10 @@ pub enum TaskError {
     Address(#[from] rslicer_presets::sources::AddressError),
     #[error(transparent)]
     Author(#[from] rslicer_presets::sources::AuthorError),
+    #[error(transparent)]
+    Import(#[from] rslicer_orca::import::ReadError),
+    #[error("your own presets cannot be used: {0}")]
+    Own(String),
 }
 
 /// Where the presets are, for workers.
@@ -422,6 +448,42 @@ fn review(sources: &Sources, pending: &Pending, built_in: &Arc<Library>) -> Resu
     })
 }
 
+impl Reading {
+    /// Passwords of printers are not read.
+    fn import(&mut self, path: &Path, is_installation: bool) -> Result<Imported, TaskError> {
+        use rslicer_orca::import;
+        let own = self.own.as_mut().map_err(|error| TaskError::Own(error.to_string()))?;
+        own.sources.clone_from(&self.addresses);
+        let read = if is_installation { import::read_installation } else { import::read };
+        let found = read(path, &self.libraries)?;
+        let mut unusual = Vec::new();
+        if !is_installation {
+            unusual = found.presets.iter().flat_map(|one| of_file(&self.libraries, &one.incoming)).collect();
+        }
+        let results = found.save(own, &mut self.libraries);
+        for (model, installed) in &found.printers {
+            if let Err(error) = own.add_printer(&mut self.libraries, model, None, installed) {
+                tracing::warn!(%error, %model, "a printer of the installation is left out");
+            }
+        }
+        let count = results.iter().filter(|result| result.is_ok()).count();
+        let failed = results.into_iter().filter_map(Result::err).map(|error| sentence(error.to_string()));
+        let left_out = found.left_out.iter().map(|one| format!("{}: {}", file_name(&one.file), one.why));
+        let told = found.presets.iter().filter(|one| !one.notes.is_empty());
+        let notes = told.map(|one| {
+            (one.name.clone(), one.notes.iter().map(|note| sentence(note.to_string())).collect::<Vec<_>>())
+        });
+        Ok(Imported {
+            from: file_name(path),
+            count,
+            left_out: left_out.chain(failed).collect(),
+            notes: notes.collect(),
+            unusual,
+            favorites: found.favorites,
+        })
+    }
+}
+
 impl Review {
     /// Whether it is an older version, such as one that the user wants to stay at.
     pub fn is_older(&self) -> bool {
@@ -438,6 +500,7 @@ impl Task {
             Self::Update(_) | Self::UpdateAll(_) | Self::Pin(..) => "Looking for updates",
             Self::Create(..) => "Making a library",
             Self::Publish { .. } => "Packing the library",
+            Self::Import { .. } => "Taking over presets",
             _ => "Changing libraries",
         }
     }
@@ -448,6 +511,12 @@ impl Task {
             Ok(sources) => sources,
             Err(error) => return (Err(error.into()), place.read()),
         };
+        if let Self::Import { path, is_installation } = self {
+            let mut reading = place.read_from(&sources);
+            let result = reading.import(path, *is_installation);
+            let told = result.map(|imported| Told { imported: Some(imported), ..Told::default() });
+            return (told, reading);
+        }
         let result = self.change(&mut sources, &*place.fetch);
         (result, place.read_from(&sources))
     }
@@ -455,7 +524,7 @@ impl Task {
     fn change(&self, sources: &mut Sources, fetch: &dyn Fetch) -> Result<Told, TaskError> {
         let said = |text: String| Ok(Told { text: Some(text), ..Told::default() });
         match self {
-            Self::Look => {}
+            Self::Look | Self::Import { .. } => {}
             Self::Add(text) => {
                 let staged = sources.add(&Source::parse(text)?, fetch)?;
                 return Ok(of_staged(&staged));

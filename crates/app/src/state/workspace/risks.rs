@@ -299,7 +299,7 @@ pub fn in_words(libraries: &Libraries, risk: &trust::Risk) -> (String, Vec<Strin
 
 /// What an imported preset does that others for the same purpose do not. From now on it counts as the user's own, so nothing
 /// asks about it any more.
-pub(super) fn of_file(libraries: &Libraries, incoming: &Incoming) -> Vec<(String, Vec<String>)> {
+pub(crate) fn of_file(libraries: &Libraries, incoming: &Incoming) -> Vec<(String, Vec<String>)> {
     let found = libraries.file_risks(incoming).unwrap_or_else(|error| {
         tracing::warn!(%error, "an imported preset cannot be judged");
         Vec::new()

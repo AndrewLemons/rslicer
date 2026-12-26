@@ -15,6 +15,9 @@ use crate::state::prefs::{Damage, LastUsed, parse_key};
 use crate::state::project::{first_color, gather_changes};
 use crate::state::resolved::is_foreign;
 
+/// Where versions before the libraries kept presets, in files of OrcaSlicer.
+const OLD_PRESETS: &str = "presets";
+
 #[derive(Default)]
 pub(super) struct Cached {
     /// What the offers are for: printer and quality, the version of the libraries, and what came with the project.
@@ -1075,7 +1078,7 @@ impl Workspace {
         if path.extension().is_some_and(|ending| ending.eq_ignore_ascii_case("toml")) {
             return self.import_preset(path);
         }
-        self.import_from(path, false);
+        self.arrange_libraries(Task::Import { path: path.to_owned(), is_installation: false });
     }
 
     fn import_preset(&mut self, path: &Path) {
@@ -1105,67 +1108,27 @@ impl Workspace {
     /// Takes over the printers and presets of an Orca or Bambu Studio installation. Only on the user's request: the folder
     /// is theirs. Passwords of printers are not read.
     pub fn import_installation(&mut self, folder: &Path) {
-        self.import_from(folder, true);
+        self.arrange_libraries(Task::Import { path: folder.to_owned(), is_installation: true });
     }
 
-    fn import_from(&mut self, path: &Path, is_installation: bool) {
-        use rslicer_orca::import;
-        let read = if is_installation { import::read_installation } else { import::read };
-        let found = match read(path, &self.shelf.libraries) {
-            Ok(found) => found,
-            Err(error) => return self.fail(error.to_string()),
-        };
-        let from = file_name(path);
-        let unusual: Vec<_> = match is_installation {
-            true => Vec::new(),
-            false => {
-                let presets = found.presets.iter();
-                presets.flat_map(|one| super::risks::of_file(&self.shelf.libraries, &one.incoming)).collect()
-            }
-        };
-        let results = match self.shelf.change(|own, libraries| Ok(found.save(own, libraries))) {
-            Ok(results) => results,
-            Err(error) => return self.fail(error),
-        };
-        for (model, installed) in &found.printers {
-            let added =
-                self.shelf.change(|own, libraries| own.add_printer(libraries, model, None, installed));
-            if let Err(error) = added {
-                tracing::warn!(%error, %model, "a printer of the installation is left out");
-            }
-        }
-        for (kind, key) in &found.favorites {
-            if let Some(favorites) = &mut self.shelf.favorites
-                && let Err(error) = favorites.mark(&self.shelf.libraries, *kind, key, true)
+    fn tell_imported(&mut self, imported: Imported) {
+        let Imported { from, count, left_out, notes, unusual, favorites } = imported;
+        for (kind, key) in &favorites {
+            if let Some(known) = &mut self.shelf.favorites
+                && let Err(error) = known.mark(&self.shelf.libraries, *kind, key, true)
             {
                 tracing::warn!(%error, "a favourite is left out");
             }
         }
-        self.own_changes += 1;
-        self.offers = Cached::default();
-        self.refresh();
-        let count = results.iter().filter(|result| result.is_ok()).count();
-        let mut left: Vec<String> =
-            found.left_out.iter().map(|one| format!("{}: {}", file_name(&one.file), one.why)).collect();
-        left.extend(
-            results
-                .iter()
-                .filter_map(|result| result.as_ref().err())
-                .map(|error| sentence(error.to_string())),
-        );
-        let notes = found.presets.iter().filter(|one| !one.notes.is_empty());
-        let notes: Vec<(String, Vec<String>)> = notes
-            .map(|one| (one.name.clone(), one.notes.iter().map(|note| sentence(note.to_string())).collect()))
-            .collect();
         let text = format!("Imported {} from {from}", counted(count, "preset"));
-        match (left.len(), notes.is_empty()) {
+        match (left_out.len(), notes.is_empty()) {
             (0, true) => self.note(NoteKind::Success, text, None),
             (0, false) => {
                 let details = Details { title: "What is not as it was".into(), sections: notes };
                 self.note(NoteKind::Success, text, Some(NoteAction::Explain(details)));
             }
             (n, _) => {
-                let mut sections = vec![("Left out".to_owned(), left)];
+                let mut sections = vec![("Left out".to_owned(), left_out)];
                 sections.extend(notes);
                 let details = Details { title: format!("Import from {from}"), sections };
                 self.note(
@@ -1180,6 +1143,23 @@ impl Workspace {
             && let Some(printer) = self.my_printers().first()
         {
             self.choose_printer(&printer.key);
+            self.requests.push(Request::CloseSheet);
+        }
+    }
+
+    /// Presets that a version before the libraries kept in the data folder are offered once.
+    pub fn offer_old_presets(&mut self) {
+        let folder = self.shelf.data().join(OLD_PRESETS);
+        if std::mem::replace(&mut self.prefs.asked_about_old_presets, true) || !folder.is_dir() {
+            return;
+        }
+        let has_any = ["machine", "process", "filament"].iter().any(|kind| {
+            let files = std::fs::read_dir(folder.join(kind)).into_iter().flatten().flatten();
+            files.map(|file| file.path()).any(|file| file.extension().is_some_and(|ending| ending == "json"))
+        });
+        if has_any {
+            let text = "Presets that you made with an earlier version can be taken over";
+            self.note(NoteKind::Info, text, Some(NoteAction::TakeOver(folder)));
         }
     }
 
@@ -1279,6 +1259,13 @@ impl Workspace {
         self.next_task();
     }
 
+    /// Looks for new versions of the libraries that may be updated without asking. Without a network nothing happens.
+    pub fn look_for_updates(&mut self) {
+        if self.shelf.list.iter().any(|one| one.is_enabled && one.is_automatic && one.source.is_some()) {
+            self.arrange_libraries(Task::UpdateAll(true));
+        }
+    }
+
     /// What goes on about libraries, or will.
     pub fn library_task(&self) -> Option<&Task> {
         self.task.as_ref().or(self.tasks.front())
@@ -1316,12 +1303,15 @@ impl Workspace {
             self.refresh();
         }
         match result {
-            Ok(Told { text, reveal, failures }) => {
+            Ok(Told { text, reveal, failures, imported }) => {
                 for failure in failures {
                     self.fail(failure);
                 }
                 if let Some(text) = text {
                     self.note(NoteKind::Success, text, reveal.map(NoteAction::Reveal));
+                }
+                if let Some(imported) = imported {
+                    self.tell_imported(imported);
                 }
             }
             Err(error) => self.fail(error),

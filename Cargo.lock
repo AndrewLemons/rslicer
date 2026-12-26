@@ -4437,6 +4437,7 @@ dependencies = [
  "url",
  "wgpu",
  "winresource",
+ "zip",
 ]
 
 [[package]]
@@ -4710,12 +4711,9 @@ version = "0.1.0"
 dependencies = [
  "brotli",
  "brotli-decompressor",
- "chrono",
  "color_quant",
- "md-5 0.11.0",
  "png",
  "rayon",
- "rslicer-compat",
  "rslicer-config",
  "rslicer-library",
  "rslicer-presets",

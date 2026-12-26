@@ -359,6 +359,7 @@ impl Shell {
                     NoteAction::Explain(_) => "Show which",
                     NoteAction::UsePrinter(_) => "Use its presets",
                     NoteAction::Printers => "Show the printer",
+                    NoteAction::TakeOver(_) => "Take them over",
                 };
                 (text.to_owned(), (moment, action))
             });
@@ -476,6 +477,7 @@ impl Shell {
                     let sheet = Some(sheet).filter(|s| self.sheet != Some(*s));
                     self.open_sheet(sheet);
                 }
+                Request::CloseSheet => self.open_sheet(None),
                 Request::Frame(bounds) => self.viewport.frame(&bounds),
                 Request::View(view) => self.viewport.look(view),
                 Request::ToggleOrthographic => {

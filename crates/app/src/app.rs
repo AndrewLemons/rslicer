@@ -40,6 +40,7 @@ pub struct App {
     shown_since: Option<Instant>,
     picked: (Sender<Picked>, Receiver<Picked>),
     quitting: bool,
+    was_focused: bool,
     title: String,
     /// The scale of the interface that the smallest size of the window was set for.
     smallest_for: f32,
@@ -131,6 +132,7 @@ impl App {
             shown_since: None,
             picked: channel(),
             quitting: false,
+            was_focused: true,
             title: String::new(),
             smallest_for: 1.0,
             #[cfg(target_os = "macos")]
@@ -287,6 +289,15 @@ impl App {
         }
     }
 
+    /// Presets may have been edited while another program was in front.
+    fn watch_focus(&mut self, ctx: &egui::Context) {
+        let is_focused = ctx.input(|i| i.focused);
+        if is_focused && !std::mem::replace(&mut self.was_focused, is_focused) {
+            self.shell.workspace.look_at_disk();
+        }
+        self.was_focused = is_focused;
+    }
+
     /// Notes changed preferences and writes them once they have been stable for a moment.
     fn watch_prefs(&mut self, ctx: &egui::Context) {
         ctx.input(|i| {
@@ -394,12 +405,7 @@ impl eframe::App for App {
                     files.iter().for_each(|path| self.shell.workspace.import_presets(path));
                 }
                 Picked::Libraries(task) => self.shell.workspace.arrange_libraries(task),
-                Picked::Installation(folder) => {
-                    self.shell.workspace.import_installation(&folder);
-                    if !self.shell.workspace.needs_printer() {
-                        self.shell.open_sheet(None);
-                    }
-                }
+                Picked::Installation(folder) => self.shell.workspace.import_installation(&folder),
             }
         }
         if ctx.input(|i| i.viewport().close_requested()) && !self.quitting {
@@ -430,6 +436,7 @@ impl eframe::App for App {
             ctx.send_viewport_cmd(ViewportCommand::MinInnerSize(smallest(screen)));
         }
         self.watch_prefs(&ctx);
+        self.watch_focus(&ctx);
     }
 
     fn on_exit(&mut self) {

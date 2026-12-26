@@ -13,7 +13,7 @@ mod objects;
 mod own_settings;
 mod painting;
 mod presets;
-mod risks;
+pub(crate) mod risks;
 mod scripts;
 mod sending;
 mod session;
@@ -45,7 +45,7 @@ use super::prefs::Prefs;
 use super::project;
 use super::resolved::Resolved;
 use super::settings_list::{self, Editor, Target};
-use super::shelf::{Reading, Shelf, Task, Told};
+use super::shelf::{Imported, Reading, Shelf, Task, Told};
 use crate::engine::{
     self, Calibration, Engine, EngineError, Fix, Opened, Problem, Severity, Shape, SliceRequest, Sliced,
 };
@@ -150,6 +150,8 @@ pub enum NoteAction {
     UsePrinter(PresetKey),
     /// Look at the printers.
     Printers,
+    /// Import what is in this folder.
+    TakeOver(PathBuf),
 }
 
 /// Something only the shell can do.
@@ -178,6 +180,7 @@ pub enum Request {
     ToggleGcode,
     ToggleLeftPanel,
     Sheet(Sheet),
+    CloseSheet,
 }
 
 /// What waits for an answer of the user, usually because of unsaved changes.
@@ -1101,7 +1104,10 @@ impl Workspace {
     /// Whether the action of a message still means what it says there.
     pub fn applies(&self, moment: Moment, action: &NoteAction) -> bool {
         match action {
-            NoteAction::Reveal(_) | NoteAction::Explain(_) | NoteAction::Printers => true,
+            NoteAction::Reveal(_)
+            | NoteAction::Explain(_)
+            | NoteAction::Printers
+            | NoteAction::TakeOver(_) => true,
             NoteAction::Undo => moment == self.moment(),
             NoteAction::Rescale(..) | NoteAction::UsePrinter(_) => self.is_open(moment),
             NoteAction::DiscardChanges(scope, slot, preset) => {
@@ -1132,6 +1138,7 @@ impl Workspace {
                 }
             }
             NoteAction::Printers => self.requests.push(Request::Sheet(Sheet::Printers)),
+            NoteAction::TakeOver(folder) => self.import_installation(&folder),
             NoteAction::Explain(details) => self.requests.push(Request::Explain(details)),
         }
     }
@@ -1456,11 +1463,10 @@ pub fn counted(count: usize, noun: &str) -> String {
     if count == 1 { format!("1 {noun}") } else { format!("{count} {noun}s") }
 }
 
-fn file_name(path: &Path) -> String {
+pub(crate) fn file_name(path: &Path) -> String {
     path.file_name().unwrap_or(path.as_os_str()).to_string_lossy().into_owned()
 }
 
-/// Shows a file in the system's file manager.
 /// Shows a file or folder in the file manager.
 pub fn reveal(path: &Path) {
     #[cfg(target_os = "macos")]
@@ -1474,6 +1480,8 @@ pub fn reveal(path: &Path) {
     }
 }
 
+#[cfg(test)]
+mod arranging;
 #[cfg(test)]
 mod hostile;
 #[cfg(test)]

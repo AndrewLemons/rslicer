@@ -61,3 +61,4 @@ winresource = "0.1"
 
 [dev-dependencies]
 egui_kittest.workspace = true
+zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
