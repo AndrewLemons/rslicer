@@ -49,7 +49,7 @@ impl LibraryTab {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Printers => "Printers",
+            Self::Printers => "My printers",
             Self::Filaments => "Filaments",
             Self::Quality => "Quality",
             Self::Libraries => "Libraries",
@@ -84,6 +84,8 @@ pub enum Sheet {
     Calibrate,
     /// Nothing works before there is a printer.
     FirstRun,
+    /// The same for one more printer.
+    AddPrinter,
 }
 
 impl Sheet {
@@ -94,6 +96,7 @@ impl Sheet {
             Self::Shortcuts => "Keyboard shortcuts",
             Self::Calibrate => "Calibrate",
             Self::FirstRun => "Choose your printer",
+            Self::AddPrinter => "Add a printer",
         }
     }
 }
@@ -280,6 +283,8 @@ pub struct Stage {
     before_adding: PrinterPage,
     /// Printers was opened in order to send this print.
     is_for_print: bool,
+    /// The first run went to look for the printer on the network.
+    pub(super) is_first_run: bool,
     is_focused: bool,
     is_narrow: bool,
     is_tight: bool,
@@ -327,6 +332,7 @@ impl Stage {
         if place.is_of_project() {
             self.view = place;
             self.is_for_print = false;
+            self.is_first_run = false;
         }
     }
 
@@ -443,6 +449,9 @@ impl Workspace {
     /// Gives up adding a printer or changing its connection, and goes back to where that began.
     pub fn leave_adding(&mut self) {
         self.stage.printer = std::mem::take(&mut self.stage.before_adding);
+        if self.stage.is_first_run {
+            return self.leave_first_run();
+        }
         if std::mem::take(&mut self.stage.is_for_print) {
             self.show(Surface::Page(InspectorPage::Send));
         }
@@ -451,8 +460,19 @@ impl Workspace {
     /// The connection that was being set up works. If that was in order to print, the way leads back there.
     pub fn show_connected(&mut self, id: &str) {
         self.stage.printer = PrinterPage::One(id.into());
+        if self.stage.is_first_run {
+            return self.leave_first_run();
+        }
         if std::mem::take(&mut self.stage.is_for_print) {
             self.show(Surface::Page(InspectorPage::Send));
+        }
+    }
+
+    /// The first run ends with an empty plate, or with the question which printer it is if the printer did not say.
+    fn leave_first_run(&mut self) {
+        self.show(Surface::Place(Place::Prepare));
+        if self.needs_printer() {
+            self.show(Surface::Sheet(Sheet::FirstRun));
         }
     }
 

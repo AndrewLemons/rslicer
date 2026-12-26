@@ -71,7 +71,7 @@ impl Shell {
         let place = layout.sheet(room(sheet));
         let shown = rslicer_ui::sheet(&ctx, id, sheet.title(), place, |ui| match sheet {
             // These bring their own scrolling list.
-            Sheet::FirstRun => self.presets_sheet(ui),
+            Sheet::FirstRun | Sheet::AddPrinter => self.presets_sheet(ui),
             Sheet::Library(tab) if tab.scope().is_some() => self.presets_sheet(ui),
             Sheet::Shortcuts => self.shortcuts_sheet(ui),
             Sheet::Preferences => self.preferences_sheet(ui),
@@ -100,7 +100,7 @@ impl Shell {
 /// How large a sheet is at most.
 fn room(sheet: Sheet) -> Vec2 {
     match sheet {
-        Sheet::Library(_) | Sheet::FirstRun | Sheet::Preferences => vec2(880.0, 640.0),
+        Sheet::Library(_) | Sheet::FirstRun | Sheet::AddPrinter | Sheet::Preferences => vec2(880.0, 640.0),
         Sheet::Shortcuts => vec2(720.0, 640.0),
         Sheet::Calibrate => vec2(600.0, 640.0),
     }

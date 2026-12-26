@@ -1,6 +1,8 @@
 //! What the application knows, independent of how it is shown.
 
+pub mod adding;
 pub mod at_hand;
+pub mod calibrating;
 pub mod catalogue;
 pub mod command;
 pub mod connecting;
@@ -12,6 +14,7 @@ pub mod guide;
 pub mod hints;
 pub mod layers;
 pub mod legend;
+pub mod library;
 pub mod loaded;
 pub mod measuring;
 pub mod menus;

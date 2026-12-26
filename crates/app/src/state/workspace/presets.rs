@@ -1162,18 +1162,24 @@ impl Workspace {
     }
 
     fn tell_imported(&mut self, imported: Imported) {
+        let is_shown = self.show_report(&imported);
         let Imported { from, single, count, left_out, notes, unusual, favorites } = imported;
         if let Some((kind, saved)) = single {
             let name = self.resolved.name_of(kind, &saved.key);
             self.edit("Import preset", None, |_| {});
             self.library_steps.insert(self.history.state(), vec![saved.change]);
             self.note(NoteKind::Success, format!("Imported “{name}”"), Some(NoteAction::Undo));
-            return self.warn_of_imported(unusual, 1, &from);
+            if !is_shown {
+                self.warn_of_imported(unusual, 1, &from);
+            }
+            return;
         }
         self.marks.extend(favorites.into_iter().map(|(kind, key)| (kind, key, Some(true))));
         self.write_marks();
         let text = format!("Imported {} from {from}", counted(count, "preset"));
         match (left_out.len(), notes.is_empty()) {
+            // All of it is on show already.
+            _ if is_shown => {}
             (0, true) => self.note(NoteKind::Success, text, None),
             (0, false) => {
                 let details = Details { title: "What is not as it was".into(), sections: notes };
@@ -1190,7 +1196,9 @@ impl Workspace {
                 );
             }
         }
-        self.warn_of_imported(unusual, count, &from);
+        if !is_shown {
+            self.warn_of_imported(unusual, count, &from);
+        }
         if self.needs_printer()
             && let Some(printer) = self.my_printers().first()
         {
@@ -1346,6 +1354,7 @@ impl Workspace {
         reading: Option<Reading>,
     ) {
         self.task = None;
+        let before: Vec<_> = self.shelf.reviews.iter().map(|review| review.pending.id.clone()).collect();
         if let Some(reading) = reading {
             self.shelf.take(reading);
             if changes != self.own_changes {
@@ -1353,9 +1362,11 @@ impl Workspace {
             }
             self.offers = Cached::default();
             self.refresh();
+            self.show_new_review(&before);
         }
         match result {
-            Ok(Told { text, reveal, failures, imported }) => {
+            Ok(Told { text, reveal, failures, offline, imported }) => {
+                self.say_offline(&offline);
                 for failure in failures {
                     self.fail(failure);
                 }
@@ -1369,6 +1380,20 @@ impl Workspace {
             Err(error) => self.fail(error),
         }
         self.next_task();
+    }
+
+    /// Has a worker look for mistakes in the user's files.
+    pub(in crate::state) fn look_for_mistakes(
+        &mut self,
+        version: u64,
+        look: fn(&Path, &Libraries) -> Vec<Mistake>,
+    ) {
+        if self.jobs.get(JobKey::Mistakes).is_none() {
+            let (folder, libraries) = (self.shelf.own_folder(), self.shelf.libraries.clone());
+            let label = "Looking through your presets";
+            self.jobs
+                .start(JobKey::Mistakes, label, move |_| Done::Mistakes(version, look(&folder, &libraries)));
+        }
     }
 
     /// Something else may have changed the presets on disk while another program was in front.

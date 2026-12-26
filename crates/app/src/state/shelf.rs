@@ -170,6 +170,8 @@ pub struct Told {
     pub reveal: Option<PathBuf>,
     /// What did not work out, without being a reason to stop.
     pub failures: Vec<String>,
+    /// Servers that could not be reached, which is no fault of the libraries here.
+    pub offline: Vec<String>,
     pub imported: Option<Imported>,
 }
 
@@ -608,10 +610,15 @@ impl Task {
                         Err(error) if *only_automatic => {
                             tracing::info!(%id, %error, "could not look for an update");
                         }
+                        Err(SourceError::Fetch(
+                            FetchError::Failed { host, .. } | FetchError::Timeout(host),
+                        )) => {
+                            told.offline.push(host);
+                        }
                         Err(error) => told.failures.push(format!("{id}: {error}")),
                     }
                 }
-                if !only_automatic && !is_new && told.failures.is_empty() {
+                if !only_automatic && !is_new && told.failures.is_empty() && told.offline.is_empty() {
                     told.text = Some("All libraries are up to date".into());
                 }
                 return Ok(told);

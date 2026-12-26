@@ -41,10 +41,13 @@ use rslicer_model::{
 use rslicer_presets::{Favorites, Kind, Library, LibraryId, PresetKey};
 use rslicer_render::{Aabb, GizmoDrag, View};
 
+use super::adding::Adding;
+use super::calibrating::CalibrationView;
 use super::catalogue::{self, Catalogue, Scope};
 use super::command::{Command, Group, Shortcuts};
 use super::connecting::ConnectionForm;
 use super::layers::Layers;
+use super::library::{LibraryView, Mistake};
 use super::measuring::Ruler;
 use super::placing::Typing;
 use super::preferences::{PreferencesPage, PreferencesView};
@@ -300,6 +303,8 @@ enum Done {
     Packed(Result<Parcel, EngineError>),
     /// With how many changes of the user's own presets there had been at the start.
     Libraries(u64, Result<Told, String>, Option<Box<Reading>>),
+    /// In this version of the presets.
+    Mistakes(u64, Vec<Mistake>),
     /// With what went wrong for the user.
     Marked(Box<Favorites>, Vec<String>),
 }
@@ -333,6 +338,12 @@ pub struct Workspace {
     pub settings: SettingsView,
     pub tree: Tree,
     pub preferences: PreferencesView,
+    /// The printer that is being added.
+    pub adding: Adding,
+    /// What is on show in the library.
+    pub library: LibraryView,
+    /// What was chosen about test prints.
+    pub calibrating: CalibrationView,
     /// The command that is getting new keys.
     pub(super) recording: Option<Recording>,
     /// What was last run from the palette, the latest first.
@@ -447,6 +458,9 @@ impl Workspace {
             settings: SettingsView::default(),
             tree: Tree::default(),
             preferences: PreferencesView::default(),
+            adding: Adding::default(),
+            library: LibraryView::default(),
+            calibrating: CalibrationView::default(),
             recording: None,
             last_run: Vec::new(),
             resolved: Arc::new(Resolved::new(&Document::default(), &Default::default())),
@@ -789,7 +803,7 @@ impl Workspace {
     pub fn activity(&self) -> impl Iterator<Item = &crate::jobs::Job> {
         let is_look = matches!(self.task, Some(Task::Look));
         self.jobs.running().iter().filter(move |job| match job.key {
-            JobKey::Check | JobKey::Keep | JobKey::Letter | JobKey::Favorites => false,
+            JobKey::Check | JobKey::Keep | JobKey::Letter | JobKey::Favorites | JobKey::Mistakes => false,
             JobKey::Libraries => !is_look,
             _ => true,
         })
@@ -1005,6 +1019,7 @@ impl Workspace {
             Done::Libraries(changes, result, reading) => {
                 self.libraries_done(changes, result, reading.map(|reading| *reading));
             }
+            Done::Mistakes(version, found) => self.library.mistakes = Some((version, found.into())),
             Done::Marked(favorites, failures) => self.marked(*favorites, failures),
             Done::Opened(_, _, Err(e))
             | Done::Saved(_, _, _, Err(e))
