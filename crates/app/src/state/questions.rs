@@ -367,7 +367,9 @@ impl ScriptQuestion {
     /// Nobody reads more than this, in bytes.
     const READABLE: usize = 2_000;
     pub const TOO_LONG: &str = "This is more than fits on the screen, so nobody could check it, and it cannot run. The \
-        commands are in the process settings, under “Post-processing scripts”.";
+        commands are in the quality settings, under “Post-processing scripts”.";
+
+    pub const ALWAYS: &str = "Always run exactly these commands";
 
     pub fn title(&self) -> String {
         format!("Run {} on this computer?", counted(self.scripts.commands().len(), "command"))

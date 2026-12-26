@@ -22,15 +22,28 @@ pub struct ScriptQuestion {
     pub number: u64,
     /// When it came on the screen.
     pub since: Option<f64>,
+    /// Exactly these commands are to run without a question from now on.
+    pub is_trusted: bool,
     finished: Finished,
     held: Held,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ScriptAnswer {
-    Run,
+    /// Runs them, and does not ask again for exactly these if the user wants that.
+    Run { always: bool },
     Skip,
     Cancel,
+}
+
+impl ScriptQuestion {
+    /// What goes on without them.
+    pub fn without(&self) -> &'static str {
+        match self.held {
+            Held::Export(_) => "Export without running",
+            Held::Send(_) => "Send without running",
+        }
+    }
 }
 
 impl Workspace {
@@ -43,7 +56,9 @@ impl Workspace {
         let source = self.source_of_scripts(&finished);
         self.asked += 1;
         let number = self.asked;
-        self.script_question = Some(ScriptQuestion { scripts, source, number, since: None, finished, held });
+        let (since, is_trusted) = (None, false);
+        self.script_question =
+            Some(ScriptQuestion { scripts, source, number, since, is_trusted, finished, held });
     }
 
     fn is_approved(&self, scripts: &Scripts) -> bool {
@@ -84,9 +99,10 @@ impl Workspace {
         let scripting = match answer {
             ScriptAnswer::Cancel => return,
             ScriptAnswer::Skip => Scripting::Skip,
-            ScriptAnswer::Run => {
+            ScriptAnswer::Run { always } => {
                 // By what they are, not by where they come from: a file must not be able to say that it is trusted.
-                if let Some(approvals) = &mut self.shelf.approvals
+                if always
+                    && let Some(approvals) = &mut self.shelf.approvals
                     && let Err(error) = approvals.add(&scripts.fingerprint())
                 {
                     tracing::warn!(%error, "the user will be asked about the commands again");

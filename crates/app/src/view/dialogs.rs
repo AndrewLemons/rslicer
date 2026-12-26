@@ -3,7 +3,7 @@
 use egui::{Align, Frame, Id, Layout, Margin, ModalResponse, Rect, Response, Ui, vec2};
 use rslicer_ui::theme::{Type, colors, radius, size, space};
 use rslicer_ui::{
-    Button, ButtonKind, ScrollArea, dialog, hairline, label, label_color, section_header, truncated,
+    Button, ButtonKind, ScrollArea, dialog, hairline, label, label_color, section_header, switch, truncated,
 };
 
 use super::Shell;
@@ -139,23 +139,29 @@ impl Shell {
                 label_color(ui, ScriptQuestion::TOO_LONG, Type::Body, c.danger);
             }
             let is_ready = is_calm(ctx, &mut asked.since);
+            if is_shown {
+                ui.add_space(space::XS);
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().item_spacing.x = space::M;
+                    switch(ui, &mut asked.is_trusted, ScriptQuestion::ALWAYS);
+                    label(ui, ScriptQuestion::ALWAYS, Type::Body);
+                });
+            }
             answers(ui, |ui| {
-                let skip = ui.add(answer("Don’t run", ButtonKind::Primary));
+                let skip = ui.add(answer(asked.without(), ButtonKind::Primary));
                 focused_first(ui, &skip);
                 if skip.on_hover_text("Goes on with the G-code as it was sliced").clicked() {
                     reply = Some(ScriptAnswer::Skip);
                 }
+                if is_shown {
+                    let run = if asked.is_trusted { "Run" } else { "Run once" };
+                    if ui.add_enabled(is_ready, answer(run, ButtonKind::Secondary)).clicked() {
+                        reply = Some(ScriptAnswer::Run { always: asked.is_trusted });
+                    }
+                }
                 if ui.add(answer("Cancel", ButtonKind::Secondary)).clicked() {
                     reply = Some(ScriptAnswer::Cancel);
                 }
-                ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
-                    if is_shown {
-                        let run = ui.add_enabled(is_ready, answer("Run and remember", ButtonKind::Quiet));
-                        if run.on_hover_text("Does not ask again for exactly these commands").clicked() {
-                            reply = Some(ScriptAnswer::Run);
-                        }
-                    }
-                });
             });
         });
         if modal.should_close() {

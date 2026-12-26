@@ -1076,9 +1076,15 @@ fn commands_of_files_run_only_after_a_yes() {
 
     w.export_gcode(w.finished().unwrap(), &path);
     assert!(is_asked(&w).is_some(), "to skip them is no yes");
-    w.answer_scripts(ScriptAnswer::Run);
+    w.answer_scripts(ScriptAnswer::Run { always: false });
     settle(&mut w);
     assert!(proof.exists(), "{:?}", w.notes);
+    std::fs::remove_file(&proof).unwrap();
+    w.export_gcode(w.finished().unwrap(), &path);
+    assert!(is_asked(&w).is_some() && !proof.exists(), "once is once");
+    w.answer_scripts(ScriptAnswer::Run { always: true });
+    settle(&mut w);
+    assert!(proof.exists());
     std::fs::remove_file(&proof).unwrap();
     w.export_gcode(w.finished().unwrap(), &path);
     assert_eq!(is_asked(&w), None, "the same commands are known now");
@@ -1298,12 +1304,6 @@ fn a_plate_fills_up_around_what_is_there() {
 }
 
 #[test]
-fn a_new_p1s_starts_with_its_usual_filaments() {
-    let mut w = with_prefs(Prefs::default());
-    w.add_printer(&key(P1S), None, &Installed::default());
-    assert_eq!(w.preset_name(Scope::Printer, 0), "P1S");
-    let named = w.named(Scope::Filament, 0);
-#[test]
 fn a_message_about_a_file_begins_with_what_happened() {
     let mut w = workspace();
     let long = Path::new("/somewhere/Bracket for the shelf in the kitchen, version 12 (final).step");
@@ -1315,6 +1315,12 @@ fn a_message_about_a_file_begins_with_what_happened() {
     assert_eq!(lines, ["The file ends too early", &long.display().to_string()]);
 }
 
+#[test]
+fn a_new_p1s_starts_with_its_usual_filaments() {
+    let mut w = with_prefs(Prefs::default());
+    w.add_printer(&key(P1S), None, &Installed::default());
+    assert_eq!(w.preset_name(Scope::Printer, 0), "P1S");
+    let named = w.named(Scope::Filament, 0);
     assert_eq!(
         (named.name.as_str(), named.brand.as_str(), named.material.as_str()),
         ("PLA Basic", "Bambu Lab", "PLA")

@@ -10,7 +10,7 @@ use rslicer_config::{Lookup, keys};
 use super::late::{click, has, is_online, says, until, with_printer};
 use super::*;
 
-const RUN: &str = "Run and remember";
+const RUN: &str = "Run once";
 const USUAL: &str = "Use the preset’s values";
 
 /// Asks to export a plate with these commands.
@@ -53,7 +53,7 @@ fn commands_run_only_if_all_of_them_are_on_the_screen() {
     for commands in [harmless(40), long, wide] {
         ask(&mut harness, &commands, &path);
         harness.run_steps(8);
-        assert!(!has(&harness, RUN) && has(&harness, "Don’t run"), "{}", commands[0]);
+        assert!(!has(&harness, RUN) && has(&harness, "Export without running"), "{}", commands[0]);
         assert!(says(&harness, "more than fits on the screen"));
         click(&mut harness, "Cancel");
     }
@@ -62,7 +62,7 @@ fn commands_run_only_if_all_of_them_are_on_the_screen() {
     commands[0] = format!("/usr/bin/true the-first{} the-end-of-the-line", " and-on".repeat(40));
     ask(&mut harness, &commands, &path);
     harness.run_steps(8);
-    let right = harness.get_by_label("Don’t run").rect().right();
+    let right = harness.get_by_label("Export without running").rect().right();
     let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, vec2(1200.0, 780.0));
     for word in ["the-end-of-the-line", "true 1", "true 5"] {
         let line = harness.get_by(|node| node.value().is_some_and(|text| text.contains(word))).rect();
