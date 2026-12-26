@@ -82,9 +82,13 @@ pub fn keys(ui: &mut Ui, shortcut: &str) {
     const CAP: f32 = 18.0;
     let c = colors(ui);
     let mac = ui.ctx().os() == egui::os::OperatingSystem::Mac;
+    let parts: Vec<&str> = key_parts(shortcut).collect();
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = space::HAIR;
-        for part in key_parts(shortcut) {
+        // At the right end of a row the caps are laid out from the last one back, but still read forward.
+        let is_backward = ui.layout().prefer_right_to_left();
+        for index in 0..parts.len() {
+            let part = parts[if is_backward { parts.len() - 1 - index } else { index }];
             let icon = match part.to_ascii_lowercase().as_str() {
                 "cmd" if mac => Some(Icon::Command),
                 "alt" if mac => Some(Icon::Option),
@@ -146,13 +150,38 @@ pub fn text_area(
     width: f32,
     rows: usize,
 ) -> Response {
+    lines(ui, id, name, text, hint, width, rows, Type::Body)
+}
+
+/// The same for G-code, in the mono face.
+pub fn code_area(
+    ui: &mut Ui,
+    id: egui::Id,
+    name: &str,
+    text: &mut String,
+    width: f32,
+    rows: usize,
+) -> Response {
+    lines(ui, id, name, text, "", width, rows, Type::Code)
+}
+
+fn lines(
+    ui: &mut Ui,
+    id: egui::Id,
+    name: &str,
+    text: &mut String,
+    hint: &str,
+    width: f32,
+    rows: usize,
+    style: Type,
+) -> Response {
     let c = colors(ui);
     let background = ui.painter().add(egui::Shape::Noop);
     let response = ui.add(
         TextEdit::multiline(text)
             .id(id)
             .hint_text(RichText::new(hint).color(c.ink_3))
-            .font(FontSelection::from(Type::Body.font()))
+            .font(FontSelection::from(style.font()))
             .frame(egui::Frame::new().inner_margin(Margin::symmetric(8, 6)))
             .desired_width(width)
             .desired_rows(rows),
@@ -251,6 +280,24 @@ pub fn search_field(
         }
     }
     ui.ctx().accesskit_node_builder(id, |node| node.set_role(Role::SearchInput));
+    response
+}
+
+/// Looks like a search field and opens the search that `shortcut` opens too, which has the real one.
+pub fn search_button(ui: &mut Ui, id: egui::Id, text: &str, shortcut: &str, width: f32) -> Response {
+    let c = colors(ui);
+    let (_, rect) = ui.allocate_space(vec2(width, row_height(ui)));
+    let response = ui.interact(rect, id, Sense::click());
+    let enabled = ui.is_enabled();
+    response.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, text));
+    let fill = paint::fill(ui, &response, c.sunken, c.press, c.press);
+    ui.painter().rect(rect, radius::CONTROL, fill, egui::Stroke::new(1.0, c.edge), egui::StrokeKind::Inside);
+    Icon::Search.paint(ui.painter(), rect.left_center() + vec2(16.0, 0.0), size::ICON_SMALL, c.ink_2);
+    let keys = paint::text(ui, &shortcut_text(ui.ctx(), shortcut), Type::Small);
+    let end = paint::put_right(ui.painter(), keys, rect.right_center() - vec2(10.0, 0.0), c.ink_3);
+    let text = paint::elided(ui, text, Type::Body, c.ink_2, end - rect.left() - 38.0);
+    paint::put(ui.painter(), text, rect.left_center() + vec2(30.0, 0.0), c.ink_2);
+    crate::theme::focus_ring(ui, &response, rect);
     response
 }
 

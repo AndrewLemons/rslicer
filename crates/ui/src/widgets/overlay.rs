@@ -68,6 +68,8 @@ const MOST: usize = 20;
 
 struct Shown<A> {
     toast: Toast<A>,
+    /// As drawn last, to center it above narrower and wider ones.
+    width: f32,
     id: u64,
     remaining: f32,
 }
@@ -88,7 +90,7 @@ impl<A: Clone> Toasts<A> {
         // Long enough to read and reach the button; hovering pauses the clock.
         let remaining = if toast.kind == ToastKind::Error { f32::INFINITY } else { 7.0 };
         self.shown.retain(|s| s.toast.text != toast.text);
-        self.shown.push(Shown { toast, id: self.next, remaining });
+        self.shown.push(Shown { toast, width: 0.0, id: self.next, remaining });
         self.next += 1;
         if self.shown.len() > ROOM {
             // Errors stay. Those that have no room come back when others are dismissed.
@@ -139,8 +141,20 @@ impl<A: Clone> Toasts<A> {
                         hovered |= inner.response.contains_pointer();
                         is_cleared = inner.inner;
                     }
-                    for shown in &self.shown[hidden..] {
-                        let inner = toast_ui(ui, shown);
+                    let widest = self.shown[hidden..].iter().map(|s| s.width).fold(0.0, f32::max);
+                    for shown in &mut self.shown[hidden..] {
+                        let inner = ui
+                            .horizontal(|ui| {
+                                ui.spacing_mut().item_spacing.x = 0.0;
+                                ui.add_space(((widest - shown.width) / 2.0).max(0.0));
+                                toast_ui(ui, shown)
+                            })
+                            .inner;
+                        let width = inner.response.rect.width();
+                        if (width - shown.width).abs() > 0.5 {
+                            shown.width = width;
+                            ui.ctx().request_discard("toast width");
+                        }
                         hovered |= inner.response.contains_pointer();
                         match inner.inner {
                             Some(Pressed::Action) => chosen = Some(shown.id),
@@ -188,6 +202,7 @@ enum Pressed {
 fn toast_ui<A>(ui: &mut Ui, shown: &Shown<A>) -> egui::InnerResponse<Option<Pressed>> {
     let c = colors(ui);
     ui.push_id(shown.id, |ui| {
+        ui.spacing_mut().item_spacing.x = space::S;
         let frame = Surface::popover().margin(Margin { left: 12, right: 8, top: 8, bottom: 8 });
         frame
             .show(ui, |ui| {

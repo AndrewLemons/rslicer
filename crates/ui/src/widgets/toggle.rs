@@ -88,9 +88,10 @@ impl<'a> Segments<'a> {
         self
     }
 
-    /// Closer together, for three choices within a row.
-    pub fn tight(mut self) -> Self {
-        self.padding = 8.0;
+    /// Smaller, with at least `padding` beside each text, for choices within a row.
+    pub(super) fn small(mut self, padding: f32) -> Self {
+        self.padding = padding;
+        self.style = [Type::Small, Type::Heading];
         self
     }
 

@@ -135,7 +135,7 @@ pub fn layer_rule(
     groove(ends[0], ends[1], c.solid);
     for mark in marks {
         let y = y_of(places.get(mark.layer).copied().unwrap_or(0.0));
-        let at = pos2(rect.left() + 33.0, y);
+        let at = pos2(rect.left() + 30.0, y);
         mark.icon.paint(ui.painter(), at, 14.0, c.accent);
         let hit = Rect::from_center_size(at, vec2(16.0, 16.0));
         ui.interact(hit, id.with(("mark", mark.layer)), Sense::hover()).on_hover_text(mark.name);

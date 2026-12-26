@@ -1,0 +1,423 @@
+//! What starts something: the primary button, the chip of the printer, the dock, bars and menus.
+
+use egui::{
+    Color32, CornerRadius, Id, InnerResponse, Popup, Rect, RectAlign, Response, Role, Sense, Stroke, Ui,
+    WidgetInfo, pos2, vec2,
+};
+
+use super::paint::{self, elided};
+use super::status::paint_ring;
+use super::text::{shortcut_text, truncated};
+use super::{Surface, icon_button};
+use crate::Icon;
+use crate::theme::{Type, colors, focus_ring, radius, row_height, size, space};
+
+/// What the primary button is about to do.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum PrimaryState<'a> {
+    Ready,
+    /// Nothing to do, and why.
+    Unavailable(&'a str),
+    /// At work, from 0 to 1 if that is known. The menu gives way to *Cancel*.
+    Busy(Option<f32>),
+    /// Something is in the way. The label says what.
+    Problem,
+}
+
+/// The one next step, with its other forms behind the arrow.
+#[must_use]
+pub struct PrimaryButton<'a> {
+    id: Id,
+    text: &'a str,
+    icon: Option<Icon>,
+    state: PrimaryState<'a>,
+    width: Option<f32>,
+}
+
+pub struct PrimaryResponse {
+    pub button: Response,
+    pub is_clicked: bool,
+    pub is_cancelled: bool,
+}
+
+impl<'a> PrimaryButton<'a> {
+    pub fn new(id: Id, text: &'a str) -> Self {
+        Self { id, text, icon: None, state: PrimaryState::Ready, width: None }
+    }
+
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    pub fn state(mut self, state: PrimaryState<'a>) -> Self {
+        self.state = state;
+        self
+    }
+
+    /// With the arrow. Without this it is as wide as its text needs, but no less than 148.
+    pub fn width(mut self, width: f32) -> Self {
+        self.width = Some(width);
+        self
+    }
+
+    /// `menu` adds [`MenuItem`]s. Without one, there is no arrow.
+    pub fn show<R>(self, ui: &mut Ui, menu: Option<impl FnOnce(&mut Ui) -> R>) -> PrimaryResponse {
+        const ARROW: f32 = 28.0;
+        let c = colors(ui);
+        let is_busy = matches!(self.state, PrimaryState::Busy(_));
+        let is_problem = self.state == PrimaryState::Problem;
+        let icon = if is_problem { Some(Icon::TriangleAlert) } else { self.icon };
+        let end = if is_busy || menu.is_some() { ARROW + 1.0 } else { 0.0 };
+        let lead = if icon.is_some() { size::ICON + space::M } else { 0.0 };
+        let natural = paint::text(ui, self.text, Type::Strong).size().x + lead + 28.0 + end;
+        let width = self.width.unwrap_or(natural.max(148.0));
+        let (_, rect) = ui.allocate_space(vec2(width, size::PRIMARY));
+        let main = rect.with_max_x(rect.right() - end);
+        let arrow = rect.with_min_x(rect.right() - end + 1.0);
+
+        let mut button = ui.interact(main, self.id, Sense::click());
+        let is_able = ui.is_enabled() && matches!(self.state, PrimaryState::Ready | PrimaryState::Problem);
+        button.widget_info(|| WidgetInfo::labeled(Role::Button, is_able, self.text));
+        if let PrimaryState::Busy(Some(fraction)) = self.state {
+            ui.ctx().accesskit_node_builder(self.id, |node| {
+                node.set_role(Role::ProgressIndicator);
+                node.set_numeric_value(f64::from(fraction * 100.0));
+            });
+        }
+        let r = radius::CONTROL + 2;
+        let whole = CornerRadius::same(r);
+        let left = CornerRadius { nw: r, sw: r, ne: 0, se: 0 };
+        let right = CornerRadius { nw: 0, sw: 0, ne: r, se: r };
+        let main_corner = if end > 0.0 { left } else { whole };
+        let (rest, hover, press, ink) = match self.state {
+            PrimaryState::Problem => {
+                let deeper = crate::theme::mix(c.warning, c.ink, 0.15);
+                (c.warning, deeper, deeper, c.on_warning)
+            }
+            PrimaryState::Unavailable(_) => (c.button, c.button, c.button, c.ink_3),
+            PrimaryState::Busy(_) => (c.solid_rest, c.solid_rest, c.solid_rest, c.on_solid),
+            PrimaryState::Ready => (c.solid, c.solid_hover, c.solid_rest, c.on_solid),
+        };
+        let painter = ui.painter();
+        painter.rect_filled(main, main_corner, paint::fill(ui, &button, rest, hover, press));
+        if let PrimaryState::Busy(fraction) = self.state {
+            let reached = match fraction {
+                Some(fraction) => main.with_max_x(main.left() + main.width() * fraction.clamp(0.0, 1.0)),
+                None if crate::theme::reduced_motion(ui.ctx()) => main.with_max_x(main.center().x),
+                None => {
+                    ui.ctx().request_repaint();
+                    let t = (ui.input(|i| i.time) * 0.7).fract() as f32;
+                    let length = main.width() * 0.35;
+                    let start = main.left() - length + t * (main.width() + length);
+                    Rect::from_x_y_ranges(start..=start + length, main.y_range()).intersect(main)
+                }
+            };
+            painter.with_clip_rect(ui.clip_rect().intersect(reached)).rect_filled(main, main_corner, c.solid);
+        }
+        let galley = elided(ui, self.text, Type::Strong, Color32::PLACEHOLDER, main.width() - lead - 16.0);
+        let mut at = pos2(main.center().x - (galley.size().x + lead) / 2.0, main.center().y);
+        if let Some(icon) = icon {
+            icon.paint(painter, at + vec2(size::ICON / 2.0, 0.0), size::ICON, ink);
+            at.x += lead;
+        }
+        paint::put(painter, galley, at, ink);
+
+        let mut is_cancelled = false;
+        if end > 0.0 {
+            let (icon, name) =
+                if is_busy { (Icon::X, "Cancel") } else { (Icon::ChevronDown, "More ways to go on") };
+            let more = ui.interact(arrow, self.id.with(name), Sense::click());
+            more.widget_info(|| WidgetInfo::labeled(Role::Button, true, name));
+            ui.painter().rect_filled(arrow, right, paint::fill(ui, &more, rest, hover, press));
+            icon.paint(ui.painter(), arrow.center() - vec2(1.0, 0.0), size::ICON, ink);
+            focus_ring(ui, &more, arrow);
+            if is_busy {
+                is_cancelled = more.clicked();
+                more.on_hover_text(name);
+            } else if let Some(menu) = menu {
+                Popup::menu(&more).align(RectAlign::BOTTOM_END).gap(6.0).show(menu);
+            }
+        }
+        focus_ring(ui, &button, main);
+        if let PrimaryState::Unavailable(reason) = self.state {
+            ui.ctx().accesskit_node_builder(self.id, |node| node.set_description(reason));
+            button = button.on_hover_text(reason);
+        }
+        PrimaryResponse { is_clicked: is_able && button.clicked(), button, is_cancelled }
+    }
+}
+
+/// The sign before the name on a [`StatusChip`].
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Status {
+    Good,
+    /// At work, from 0 to 1.
+    Busy(f32),
+    Attention,
+    Failed,
+    /// Not connected, or nothing is known.
+    Unknown,
+}
+
+/// Something with a name and a state, such as the printer in use.
+#[must_use]
+pub struct StatusChip<'a> {
+    id: Id,
+    name: &'a str,
+    state: &'a str,
+    status: Status,
+    has_menu: bool,
+}
+
+impl<'a> StatusChip<'a> {
+    pub fn new(id: Id, name: &'a str, state: &'a str, status: Status) -> Self {
+        Self { id, name, state, status, has_menu: true }
+    }
+
+    pub fn menu(mut self, has_menu: bool) -> Self {
+        self.has_menu = has_menu;
+        self
+    }
+
+    /// Takes the room there is, at most; the state gives way first.
+    pub fn show(self, ui: &mut Ui) -> Response {
+        const SIGN: f32 = 22.0;
+        let c = colors(ui);
+        let arrow = if self.has_menu { 20.0 } else { 0.0 };
+        let room = ui.available_width() - SIGN - arrow - 16.0;
+        let name = elided(ui, self.name, Type::Strong, c.ink, room);
+        let left = room - name.size().x - space::S;
+        let state = (!self.state.is_empty() && left > 24.0)
+            .then(|| elided(ui, self.state, Type::Value, c.ink_2, left));
+        let text = name.size().x + state.as_ref().map_or(0.0, |state| state.size().x + space::S);
+        let (_, rect) = ui.allocate_space(vec2(SIGN + text + arrow + 14.0, size::PRIMARY));
+        let response = ui.interact(rect, self.id, Sense::click());
+        let enabled = ui.is_enabled();
+        let spoken = format!("{} {}", self.name, self.state);
+        response.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, spoken.trim()));
+        let fill = paint::fill(ui, &response, Color32::TRANSPARENT, c.hover, c.press);
+        ui.painter().rect_filled(rect, radius::CARD, fill);
+        let sign = pos2(rect.left() + 14.0, rect.center().y);
+        let painter = ui.painter();
+        match self.status {
+            Status::Good => _ = painter.circle_filled(sign, 4.0, c.success),
+            Status::Unknown => _ = painter.circle_stroke(sign, 3.5, Stroke::new(1.5, c.outline)),
+            Status::Attention => Icon::TriangleAlert.paint(painter, sign, size::ICON_SMALL, c.warning),
+            Status::Failed => Icon::OctagonX.paint(painter, sign, size::ICON_SMALL, c.danger),
+            Status::Busy(fraction) => paint_ring(ui, sign, 5.5, fraction, c.ink),
+        }
+        let at = pos2(rect.left() + SIGN + 4.0, rect.center().y);
+        let mut end = paint::put(painter, name, at, c.ink);
+        if let Some(state) = state {
+            end = paint::put(painter, state, pos2(end + space::S, rect.center().y), c.ink_2);
+        }
+        if self.has_menu {
+            let at = pos2(end + 12.0, rect.center().y);
+            Icon::ChevronDown.paint(painter, at, size::ICON_SMALL, c.ink_2);
+        }
+        focus_ring(ui, &response, rect);
+        response
+    }
+}
+
+/// A tool in the dock: an icon over its name.
+#[must_use]
+pub struct DockButton<'a> {
+    icon: Icon,
+    name: &'a str,
+    is_chosen: bool,
+    has_menu: bool,
+    is_compact: bool,
+    shortcut: &'a str,
+}
+
+impl<'a> DockButton<'a> {
+    pub fn new(icon: Icon, name: &'a str) -> Self {
+        Self { icon, name, is_chosen: false, has_menu: false, is_compact: false, shortcut: "" }
+    }
+
+    pub fn chosen(mut self, chosen: bool) -> Self {
+        self.is_chosen = chosen;
+        self
+    }
+
+    /// Opens a list of tools: attach it with `Popup::menu(&response)`.
+    pub fn menu(mut self, has_menu: bool) -> Self {
+        self.has_menu = has_menu;
+        self
+    }
+
+    /// Only the icon, for narrow windows. The name is told on hover.
+    pub fn compact(mut self, compact: bool) -> Self {
+        self.is_compact = compact;
+        self
+    }
+
+    /// In `cmd+shift+S` notation, for the tooltip.
+    pub fn shortcut(mut self, shortcut: &'a str) -> Self {
+        self.shortcut = shortcut;
+        self
+    }
+
+    pub fn show(self, ui: &mut Ui) -> Response {
+        const ARROW: f32 = 10.0;
+        let c = colors(ui);
+        let label = paint::text(ui, self.name, Type::Small);
+        let arrow = if self.has_menu { ARROW } else { 0.0 };
+        let wanted = if self.is_compact {
+            vec2(36.0 + arrow, 36.0)
+        } else {
+            vec2((label.size().x + arrow + 10.0).max(size::DOCK_TOOL.x), size::DOCK_TOOL.y)
+        };
+        let (rect, response) = ui.allocate_exact_size(wanted, Sense::click());
+        let enabled = ui.is_enabled();
+        response.widget_info(|| WidgetInfo::selected(Role::Button, enabled, self.is_chosen, self.name));
+        let hover = paint::fill(ui, &response, Color32::TRANSPARENT, c.hover, c.press);
+        let fill = if self.is_chosen { c.accent_soft } else { hover };
+        let ink = if self.is_chosen { c.accent } else { c.ink };
+        let painter = ui.painter();
+        painter.rect_filled(rect, radius::CARD, fill);
+        if self.is_compact {
+            let center = rect.center() - vec2(arrow / 2.0, 0.0);
+            self.icon.paint(painter, center, size::ICON_DOCK, ink);
+            if self.has_menu {
+                Icon::ChevronDown.paint(painter, center + vec2(16.0, 0.0), 10.0, ink);
+            }
+        } else {
+            self.icon.paint(painter, pos2(rect.center().x, rect.top() + 16.0), size::ICON_DOCK, ink);
+            let start = rect.center().x - (label.size().x + arrow) / 2.0;
+            let y = rect.bottom() - 13.0;
+            let end = paint::put(painter, label, pos2(start, y), if self.is_chosen { ink } else { c.ink_2 });
+            if self.has_menu {
+                Icon::ChevronDown.paint(painter, pos2(end + 7.0, y + 0.5), 11.0, ink);
+            }
+        }
+        focus_ring(ui, &response, rect);
+        if self.is_compact || !self.shortcut.is_empty() {
+            let shortcut = shortcut_text(ui.ctx(), self.shortcut);
+            return response.on_hover_text(format!("{}  {shortcut}", self.name).trim_end());
+        }
+        response
+    }
+}
+
+/// The hairline between groups in a dock, a bar or a capsule.
+pub fn divider(ui: &mut Ui, height: f32) {
+    let (rect, _) = ui.allocate_exact_size(vec2(9.0, height), Sense::hover());
+    ui.painter().vline(rect.center().x, rect.y_range(), Stroke::new(1.0, colors(ui).line));
+}
+
+/// A small bar with what is most likely next. Fill it with quiet buttons, [`divider`]s and icon buttons.
+pub fn context_bar<R>(ui: &mut Ui, content: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
+    Surface::bar().show(ui, |ui| {
+        ui.spacing_mut().item_spacing.x = space::HAIR;
+        content(ui)
+    })
+}
+
+/// A job at work: what it does, how far it is, and *Cancel*. Returns whether that was clicked.
+pub fn job_pill(ui: &mut Ui, text: &str, fraction: Option<f32>) -> bool {
+    let margin = egui::Margin { left: 12, right: 6, top: 2, bottom: 2 };
+    let shown = Surface::bar().margin(margin).show(ui, |ui| {
+        ui.spacing_mut().item_spacing.x = space::M;
+        ui.scope(|ui| {
+            ui.set_max_width(260.0);
+            truncated(ui, text, Type::Small, colors(ui).ink);
+        });
+        super::progress_bar(ui, fraction, 72.0, text);
+        icon_button(ui, Icon::X, "Cancel").clicked()
+    });
+    shown.inner
+}
+
+/// A row in a menu.
+#[must_use]
+pub struct MenuItem<'a> {
+    text: &'a str,
+    icon: Option<Icon>,
+    checked: Option<bool>,
+    shortcut: &'a str,
+    detail: &'a str,
+    is_danger: bool,
+}
+
+impl<'a> MenuItem<'a> {
+    pub fn new(text: &'a str) -> Self {
+        Self { text, icon: None, checked: None, shortcut: "", detail: "", is_danger: false }
+    }
+
+    pub fn icon(mut self, icon: Icon) -> Self {
+        self.icon = Some(icon);
+        self
+    }
+
+    /// For what is on or off, or one of several.
+    pub fn checked(mut self, checked: bool) -> Self {
+        self.checked = Some(checked);
+        self
+    }
+
+    /// In `cmd+shift+S` notation.
+    pub fn shortcut(mut self, shortcut: &'a str) -> Self {
+        self.shortcut = shortcut;
+        self
+    }
+
+    pub fn detail(mut self, detail: &'a str) -> Self {
+        self.detail = detail;
+        self
+    }
+
+    pub fn danger(mut self) -> Self {
+        self.is_danger = true;
+        self
+    }
+
+    pub fn show(self, ui: &mut Ui) -> Response {
+        let c = colors(ui);
+        let keys = shortcut_text(ui.ctx(), self.shortcut);
+        let end = if self.detail.is_empty() { &keys } else { self.detail };
+        let end = paint::text(ui, end, Type::Small);
+        let text = paint::text(ui, self.text, Type::Body);
+        let lead = if self.icon.is_some() || self.checked.is_some() { 30.0 } else { 10.0 };
+        let gap = if end.size().x > 0.0 { space::XXL } else { 0.0 };
+        let natural = (lead + text.size().x + gap + end.size().x + 12.0).max(160.0);
+        let width = if ui.is_sizing_pass() { natural } else { ui.available_width().max(natural) };
+        let (rect, response) = ui.allocate_exact_size(vec2(width, row_height(ui)), Sense::click());
+        let enabled = ui.is_enabled();
+        response.widget_info(|| match self.checked {
+            Some(on) => WidgetInfo::selected(Role::MenuItemCheckBox, enabled, on, self.text),
+            None => WidgetInfo::labeled(Role::MenuItem, enabled, self.text),
+        });
+        // At once and without a ring, as menus do: the row under the pointer or the focus is the one that Enter takes.
+        if response.hovered() || response.has_focus() {
+            ui.painter().rect_filled(
+                rect,
+                radius::CONTROL,
+                if self.is_danger { c.danger_soft } else { c.hover },
+            );
+        }
+        let ink = if self.is_danger { c.danger } else { c.ink };
+        let sign = if self.checked == Some(true) { Some(Icon::Check) } else { self.icon };
+        if let Some(icon) = sign {
+            let faded = match (self.is_danger, self.checked) {
+                (true, _) => c.danger,
+                (_, Some(true)) => c.accent,
+                _ => c.ink_2,
+            };
+            icon.paint(ui.painter(), rect.left_center() + vec2(16.0, 0.0), size::ICON, faded);
+        }
+        paint::put(ui.painter(), text, rect.left_center() + vec2(lead, 0.0), ink);
+        paint::put_right(ui.painter(), end, rect.right_center() - vec2(10.0, 0.0), c.ink_3);
+        response
+    }
+}
+
+/// The hairline between groups in a menu.
+pub fn menu_divider(ui: &mut Ui) {
+    let width = if ui.is_sizing_pass() { 0.0 } else { ui.available_width() };
+    let (rect, _) = ui.allocate_exact_size(vec2(width, 9.0), Sense::hover());
+    let line = rect.x_range().shrink(space::S);
+    ui.painter().hline(line, rect.center().y, Stroke::new(1.0, colors(ui).line));
+}

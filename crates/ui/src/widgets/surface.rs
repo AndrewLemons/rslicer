@@ -162,7 +162,7 @@ impl Surface {
                 })
                 .inner
             }
-            _ => content(ui),
+            _ => ui.vertical(content).inner,
         });
         ui.painter().set(place, self.shape(colors(ui), snapped(ui.ctx(), shown.response.rect)));
         shown

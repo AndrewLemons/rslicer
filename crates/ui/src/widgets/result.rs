@@ -1,0 +1,278 @@
+//! What came out: figures, shares, and what would make it better.
+
+use egui::text::LayoutJob;
+use egui::{Color32, Id, Rect, Response, Role, Sense, Stroke, StrokeKind, Ui, WidgetInfo, pos2, vec2};
+
+use super::paint::{self, elided};
+use super::structure::right_strip;
+use super::{Button, ButtonKind};
+use crate::Icon;
+use crate::theme::{COMPACT_HEIGHT, Type, colors, focus_ring, radius, row_height, size, space};
+
+/// Numbers with their units, as one text: `[("2", "h"), ("14", "min")]`. Results use [`Type::Display`].
+pub fn figures(ui: &mut Ui, parts: &[(&str, &str)], style: Type) -> Response {
+    let c = colors(ui);
+    let small = if style == Type::Display { Type::Body } else { Type::Caption };
+    let line = |text: &str, style| (paint::text(ui, text, style), style);
+    let runs: Vec<_> =
+        parts.iter().flat_map(|(number, name)| [line(number, style), line(name, small)]).collect();
+    // Units stand close to their number, and numbers apart from what comes before.
+    let gap = |index: usize| if index % 2 == 1 { 3.0 } else { space::S };
+    let width: f32 =
+        runs.iter().enumerate().map(|(i, (run, _))| run.size().x + if i == 0 { 0.0 } else { gap(i) }).sum();
+    let (rect, response) = ui.allocate_exact_size(vec2(width, style.line_height()), Sense::hover());
+    let spoken: Vec<String> = parts.iter().map(|(number, name)| format!("{number} {name}")).collect();
+    response.widget_info(|| WidgetInfo::labeled(Role::Label, true, spoken.join(" ").trim()));
+    let mut x = rect.left();
+    for (index, (run, own)) in runs.into_iter().enumerate() {
+        let at = pos2(x + if index == 0 { 0.0 } else { gap(index) }, rect.center().y);
+        let ink = if index % 2 == 0 { c.ink } else { c.ink_2 };
+        x = paint::put(ui.painter(), run, at + vec2(0.0, paint::base_shift(style, own)), ink);
+    }
+    response
+}
+
+/// A result of second rank: a value over a line that explains it, right-aligned.
+pub fn stat(ui: &mut Ui, value: &str, caption: &str) -> Response {
+    let c = colors(ui);
+    let value_line = paint::text(ui, value, Type::ValueStrong);
+    let caption_line = paint::text(ui, caption, Type::Caption);
+    let width = value_line.size().x.max(caption_line.size().x);
+    let (rect, response) = ui.allocate_exact_size(vec2(width, 32.0), Sense::hover());
+    response.widget_info(|| WidgetInfo::labeled(Role::Label, true, format!("{value} {caption}")));
+    paint::put_right(ui.painter(), value_line, pos2(rect.right(), rect.top() + 9.0), c.ink);
+    paint::put_right(ui.painter(), caption_line, pos2(rect.right(), rect.bottom() - 7.0), c.ink_2);
+    response
+}
+
+/// A part of a [`stacked_bar`].
+#[derive(Clone, Copy)]
+pub struct Share<'a> {
+    pub color: Color32,
+    pub amount: f32,
+    pub name: &'a str,
+}
+
+/// One bar that shows how a whole is divided. What each part is, is said on hover and by the rows below.
+pub fn stacked_bar(ui: &mut Ui, id: Id, name: &str, shares: &[Share]) {
+    const HEIGHT: f32 = 10.0;
+    const GAP: f32 = 2.0;
+    let c = colors(ui);
+    let (_, rect) = ui.allocate_space(vec2(ui.available_width(), HEIGHT));
+    let response = ui.interact(rect, id, Sense::hover());
+    let total: f32 = shares.iter().map(|share| share.amount.max(0.0)).sum();
+    if total <= 0.0 {
+        ui.painter().rect_filled(rect, radius::MARK, c.press);
+        return;
+    }
+    let percent = |amount: f32| format!("{:.0}%", amount / total * 100.0);
+    response.widget_info(|| {
+        let parts: Vec<_> = shares.iter().map(|s| format!("{} {}", s.name, percent(s.amount))).collect();
+        WidgetInfo::labeled(Role::Image, true, format!("{name}: {}", parts.join(", ")))
+    });
+    let mut left = rect.left();
+    let last = shares.iter().rposition(|share| share.amount > 0.0);
+    for (index, share) in shares.iter().enumerate().filter(|(_, share)| share.amount > 0.0) {
+        let right = left + rect.width() * share.amount / total;
+        let gap = if Some(index) == last { 0.0 } else { GAP };
+        // Parts too small to see still leave a trace.
+        let part = Rect::from_x_y_ranges(left..=(right - gap).max(left + 1.0), rect.y_range());
+        let (first, last) = (left == rect.left(), Some(index) == last);
+        let corner = egui::CornerRadius {
+            nw: if first { 3 } else { 1 },
+            sw: if first { 3 } else { 1 },
+            ne: if last { 3 } else { 1 },
+            se: if last { 3 } else { 1 },
+        };
+        ui.painter().rect_filled(part, corner, share.color);
+        let part = ui.interact(part.expand2(vec2(0.0, 4.0)), id.with(index), Sense::hover());
+        part.on_hover_text(format!("{} · {}", share.name, percent(share.amount)));
+        left = right;
+    }
+}
+
+/// A row of a legend: color, name, time and share. A click hides or shows what it stands for.
+#[must_use]
+pub struct LegendRow<'a> {
+    id: Id,
+    color: Color32,
+    name: &'a str,
+    time: &'a str,
+    share: &'a str,
+    is_hidden: bool,
+}
+
+impl<'a> LegendRow<'a> {
+    pub fn new(id: Id, color: Color32, name: &'a str) -> Self {
+        Self { id, color, name, time: "", share: "", is_hidden: false }
+    }
+
+    pub fn time(mut self, time: &'a str) -> Self {
+        self.time = time;
+        self
+    }
+
+    /// As text, such as "14%".
+    pub fn share(mut self, share: &'a str) -> Self {
+        self.share = share;
+        self
+    }
+
+    pub fn hidden(mut self, hidden: bool) -> Self {
+        self.is_hidden = hidden;
+        self
+    }
+
+    pub fn show(self, ui: &mut Ui) -> Response {
+        const SHARE: f32 = 40.0;
+        let c = colors(ui);
+        let (_, rect) = ui.allocate_space(vec2(ui.available_width(), row_height(ui) - 4.0));
+        let response = ui.interact(rect, self.id, Sense::click());
+        let enabled = ui.is_enabled();
+        response.widget_info(|| WidgetInfo::selected(Role::CheckBox, enabled, !self.is_hidden, self.name));
+        let told = [self.time, self.share].join(" ");
+        ui.ctx().accesskit_node_builder(self.id, |node| node.set_description(told.trim()));
+        let fill = paint::fill(ui, &response, Color32::TRANSPARENT, c.hover, c.press);
+        let painter = ui.painter();
+        painter.rect_filled(rect, radius::CONTROL, fill);
+        let y = rect.center().y;
+        let mark = Rect::from_center_size(pos2(rect.left() + 11.0, y), vec2(10.0, 10.0));
+        if self.is_hidden {
+            painter.rect_stroke(mark, 3, Stroke::new(1.5, self.color), StrokeKind::Inside);
+        } else {
+            painter.rect(mark, 3, self.color, Stroke::new(1.0, c.edge), StrokeKind::Inside);
+        }
+        let ink = if self.is_hidden { c.ink_3 } else { c.ink };
+        let right = rect.right() - space::M;
+        let share = paint::text(ui, self.share, Type::ValueStrong);
+        let column = if self.share.is_empty() { 0.0 } else { SHARE.max(share.size().x + 10.0) };
+        paint::put_right(painter, share, pos2(right, y), ink);
+        let time = paint::text(ui, self.time, Type::Value);
+        let faded = if self.is_hidden { c.ink_3 } else { c.ink_2 };
+        let end = paint::put_right(painter, time, pos2(right - column, y), faded) - space::M;
+        let left = mark.right() + space::M;
+        let has_eye = self.is_hidden || response.hovered();
+        let eye = if has_eye { size::ICON + space::S } else { 0.0 };
+        let name = elided(ui, self.name, Type::Body, ink, end - left - eye);
+        let after = paint::put(painter, name, pos2(left, y), ink);
+        if has_eye {
+            let icon = if self.is_hidden { Icon::EyeOff } else { Icon::Eye };
+            icon.paint(painter, pos2(after + space::S + 7.0, y), size::ICON_SMALL, c.ink_3);
+        }
+        focus_ring(ui, &response, rect.shrink(1.0));
+        response
+    }
+}
+
+/// How serious a [`Card`] is.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Tone {
+    /// An idea, not a problem.
+    Suggestion,
+    Warning,
+    Danger,
+    Success,
+}
+
+/// One thing to know, in two lines, with what can be done about it.
+#[must_use]
+pub struct Card<'a> {
+    tone: Tone,
+    title: &'a str,
+    detail: &'a str,
+    actions: &'a [&'a str],
+}
+
+impl<'a> Card<'a> {
+    pub fn new(tone: Tone, title: &'a str) -> Self {
+        Self { tone, title, detail: "", actions: &[] }
+    }
+
+    pub fn detail(mut self, detail: &'a str) -> Self {
+        self.detail = detail;
+        self
+    }
+
+    /// One stands beside the text, two or more below it.
+    pub fn actions(mut self, actions: &'a [&'a str]) -> Self {
+        self.actions = actions;
+        self
+    }
+
+    /// Returns the action that was chosen.
+    pub fn show(self, ui: &mut Ui) -> Option<usize> {
+        const LEAD: f32 = 34.0;
+        let c = colors(ui);
+        let (fill, icon, ink) = match self.tone {
+            Tone::Suggestion => (c.sunken, Icon::Lightbulb, c.ink_2),
+            Tone::Warning => (c.warning_soft, Icon::TriangleAlert, c.warning),
+            Tone::Danger => (c.danger_soft, Icon::OctagonX, c.danger),
+            Tone::Success => (c.success_soft, Icon::CircleCheck, c.success),
+        };
+        let width = ui.available_width();
+        let button = |text: &str| paint::text(ui, text, Type::Body).size().x + 20.0;
+        let beside = match self.actions {
+            [action] => button(action) + space::M,
+            _ => 0.0,
+        };
+        let room = width - LEAD - beside - 10.0;
+        let title_style = if self.tone == Tone::Suggestion { Type::Body } else { Type::Strong };
+        let wrapped = |text: &str, style: Type, ink| {
+            let mut job = LayoutJob::simple(text.into(), style.font(), ink, room);
+            job.sections.iter_mut().for_each(|part| part.format.line_height = Some(style.line_height()));
+            ui.painter().layout_job(job)
+        };
+        let title = wrapped(self.title, title_style, c.ink);
+        let detail = (!self.detail.is_empty()).then(|| wrapped(self.detail, Type::Small, c.ink_2));
+        let text = title.size().y + detail.as_ref().map_or(0.0, |detail| detail.size().y + 1.0);
+        let below = if self.actions.len() > 1 { COMPACT_HEIGHT + space::M } else { 0.0 };
+        let height = (text + below + 18.0).max(44.0);
+        let (rect, group) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
+        let spoken = format!("{} {}", self.title, self.detail);
+        ui.ctx().accesskit_node_builder(group.id, |node| {
+            node.set_role(Role::Group);
+            node.set_label(spoken.trim());
+        });
+        ui.painter().rect_filled(rect, radius::CARD, fill);
+        let text_top = rect.top() + (height - text - below) / 2.0;
+        icon.paint(ui.painter(), pos2(rect.left() + 18.0, text_top + 9.0), size::ICON, ink);
+        let at = pos2(rect.left() + LEAD, text_top);
+        let next = at + vec2(0.0, title.size().y + 1.0);
+        ui.painter().galley(at, title, c.ink);
+        if let Some(detail) = detail {
+            ui.painter().galley(next, detail, c.ink_2);
+        }
+        let kind = ButtonKind::Secondary;
+        let mut chosen = None;
+        if let [action] = self.actions {
+            let place = rect.with_max_x(rect.right() - 10.0).with_min_x(rect.right() - beside - 10.0);
+            let clicked = right_strip(ui, place, |ui| ui.add(Button::new(action).kind(kind)).clicked());
+            chosen = clicked.then_some(0);
+        } else if below > 0.0 {
+            let place = Rect::from_min_size(
+                pos2(at.x, text_top + text + space::M),
+                vec2(rect.right() - 10.0 - at.x, COMPACT_HEIGHT),
+            );
+            let row = egui::Layout::left_to_right(egui::Align::Center);
+            let mut child = ui.new_child(egui::UiBuilder::new().max_rect(place).layout(row));
+            for (index, action) in self.actions.iter().enumerate() {
+                if child.add(Button::new(action).kind(kind).compact()).clicked() {
+                    chosen = Some(index);
+                }
+            }
+        }
+        chosen
+    }
+}
+
+/// A sign and a word about the state of things, such as a check mark and "Up to date".
+pub fn state_line(ui: &mut Ui, icon: Icon, ink: Color32, text: &str) -> Response {
+    const LEAD: f32 = size::ICON_SMALL + 5.0;
+    let galley = paint::text(ui, text, Type::Small);
+    let wanted = vec2(LEAD + galley.size().x, 16.0);
+    let (rect, response) = ui.allocate_exact_size(wanted, Sense::hover());
+    response.widget_info(|| WidgetInfo::labeled(Role::Label, true, text));
+    icon.paint(ui.painter(), rect.left_center() + vec2(7.0, 0.0), size::ICON_SMALL, ink);
+    paint::put(ui.painter(), galley, rect.left_center() + vec2(LEAD, 0.0), colors(ui).ink_2);
+    response
+}

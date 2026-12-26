@@ -218,7 +218,10 @@ impl<'a> TreeRow<'a> {
                 node.set_expanded(expanded);
             }
         });
-        let trailing = Rect::from_min_max(pos2(rect.right() - self.trailing - 2.0, rect.top()), rect.max);
+        let trailing = Rect::from_min_max(
+            pos2(rect.right() - self.trailing - space::S, rect.top()),
+            rect.max - vec2(space::S, 0.0),
+        );
         let mut toggled = false;
         let fill = match (self.selected, row.hovered()) {
             (true, _) => c.accent_soft,
