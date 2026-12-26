@@ -69,6 +69,26 @@ One word for one thing, everywhere: menus, buttons, messages, docs.
 | **Changed** | differs from the preset in use | "modified", "dirty" |
 | **Pinned** | a setting that the user keeps in view | "favorite" for settings |
 
+## Say it once
+
+Every fact has one owner in each place. Everything else about it may dim or carry a mark without words, but never a second
+text, number, bar or button. Whoever adds a sign looks here first.
+
+| Fact | Owner | Others may |
+| --- | --- | --- |
+| How far slicing is | the primary button: bar, percentage, *Cancel* | dim the last result and the old toolpaths; ring on the thumbnail of a plate that is *not* on show |
+| The result is out of date | the primary button: *Slice again* | dim the toolpaths, with one small label *Out of date*; no check mark on the thumbnail |
+| How many problems | `state/problems.rs`, one function. *Problem* is only what blocks: *Fix 2 problems*. The rest are warnings: *and 1 warning* | |
+| What a problem is, and its remedy | the *Problems* row and page of the inspector; while it is open, the first remedy is also the primary button | a mark on the object, its row, the thumbnail; the result does not repeat it |
+| What a printer is doing | Prepare, Preview: the chip. Printers: the list; with *All printers*, its card or row | the header of the inspector has the name and what to do, not the state |
+| How a print goes: layer, time left | Printers: beside the picture of the print. Prepare, Preview: the chip, short | the layer rule fills |
+| What a printer needs from a person | Printers: the strip at its print, with the remedy | the sign in the list and in the chip |
+| *Pause*, *Resume*, *Print* | the primary button | *Stop* and *Skip objects* stand at the print; on *All printers*, each card or row has its own |
+| How far an upload is | the chip; on *Send*, the primary button | |
+| Changed settings | the dot at the row, and *Changed n* | a dot on what holds the row while it is closed |
+| Which filament is where | the filament's own chip or row: ✓ and the slot | |
+| The name of the plate on show | its thumbnail | *Send* names it once, because the printer notices no other |
+
 ## Structure
 
 Reference size 1440 × 900 pt. All numbers are points at 100% scale.
