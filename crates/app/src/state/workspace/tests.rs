@@ -350,11 +350,14 @@ fn favourites_and_what_was_used_come_first() {
     let offers = w.offers();
     let last = offers.brands.last().unwrap().materials.last().unwrap().filaments.last().unwrap();
     w.mark_favorite(Kind::Filament, &last.key, true);
+    settle(&mut w);
     assert_eq!(w.offers().first_filaments, std::slice::from_ref(&last.key));
     let other = offers.brands[0].materials[0].filaments[0].key.clone();
     w.choose_filament(0, &other);
+    settle(&mut w);
     assert_eq!(w.offers().first_filaments, [last.key.clone(), other.clone()]);
     w.mark_favorite(Kind::Filament, &last.key, false);
+    settle(&mut w);
     assert_eq!(w.offers().first_filaments, [other]);
 }
 
@@ -428,6 +431,7 @@ fn one_preset_goes_to_somebody_else() {
         w.export_preset(Kind::Filament, &mine, how, &path);
         let mut other = workspace();
         other.import_presets(&path);
+        settle(&mut other);
         assert!(other.has_own_preset(Kind::Filament, "Dried"), "{:?}", other.notes);
         other.choose_filament(0, &mine);
         assert_eq!(other.number(Scope::Filament, 0, keys::FILAMENT_FLOW_RATIO), 0.91, "{name}");

@@ -1314,6 +1314,7 @@ mod tests {
             w.export_preset(Kind::Filament, &sun, rslicer_presets::Export::Linked, &file);
             let mut w = workspace();
             w.import_presets(&file);
+            settle(&mut w);
             assert!(w.has_own_preset(Kind::Filament, "Sun"), "{:?}", w.notes);
             let note = w.notes.iter().find(|note| note.text.starts_with("Check it"));
             assert_eq!(note.is_none(), is_usual, "{celsius}");
@@ -1332,6 +1333,7 @@ mod tests {
             w.export_preset(Kind::Printer, &bobs, rslicer_presets::Export::Linked, &file);
             let mut w = workspace();
             w.import_presets(&file);
+            settle(&mut w);
             assert!(w.has_own_preset(Kind::Printer, name), "{:?}", w.notes);
             let note = w.notes.iter().find(|note| note.text.starts_with("Check it"));
             assert_eq!(note.is_none(), is_told, "{base}");

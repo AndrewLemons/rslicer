@@ -101,6 +101,8 @@ pub enum JobKey {
     Write,
     /// Changes or fetches libraries of presets. One comes after the other.
     Libraries,
+    /// Writes down what was marked or used. One comes after the other.
+    Favorites,
     /// Never replaced.
     Independent,
 }

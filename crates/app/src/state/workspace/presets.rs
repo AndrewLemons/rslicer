@@ -4,9 +4,8 @@ use rslicer_config::enums::{BedType, GcodeFlavor};
 use rslicer_config::{ConfigEnum, EnumValue, Lookup, MAX_FILAMENTS, OptionId, color, keys};
 use rslicer_device::HostKind;
 use rslicer_presets::{
-    Adapted, Choice, Conditions, CopyAs, Dependents, Export, Facts, Incoming, Installed, Libraries,
-    MyPrinter, Offers, OwnError, OwnLibrary, PresetKey, PrinterInUse, PrinterSection, Reference, Saved,
-    Setup, Slot,
+    Adapted, Choice, Conditions, CopyAs, Dependents, Export, Facts, Installed, Libraries, MyPrinter, Offers,
+    OwnError, OwnLibrary, PresetKey, PrinterInUse, PrinterSection, Reference, Saved, Setup, Slot,
 };
 
 use super::*;
@@ -389,23 +388,49 @@ impl Workspace {
         if is_foreign(key) {
             return;
         }
-        if let Some(favorites) = &mut self.shelf.favorites
-            && let Err(error) = favorites.used(&self.shelf.libraries, kind, key)
-        {
-            tracing::warn!(%error, "could not note what was used last");
-        }
-        self.offers = Cached::default();
+        self.marks.push((kind, key.clone(), None));
+        self.write_marks();
     }
 
     /// Shows a preset among the first, or not any more.
     pub fn mark_favorite(&mut self, kind: Kind, key: &PresetKey, is_marked: bool) {
-        let Some(favorites) = &mut self.shelf.favorites else {
+        if self.shelf.favorites.is_none() {
             return self.fail("The list of favorites cannot be read, so it is left as it is.");
-        };
-        if let Err(error) = favorites.mark(&self.shelf.libraries, kind, key, is_marked) {
-            self.fail(error.to_string());
         }
+        self.marks.push((kind, key.clone(), Some(is_marked)));
+        self.write_marks();
+    }
+
+    /// Notes on a worker what was marked and used, because disks take milliseconds to keep it.
+    fn write_marks(&mut self) {
+        if self.marks.is_empty() || self.jobs.get(JobKey::Favorites).is_some() {
+            return;
+        }
+        let marks = std::mem::take(&mut self.marks);
+        let Some(mut favorites) = self.shelf.favorites.clone() else { return };
+        let libraries = self.shelf.libraries.clone();
+        self.jobs.start(JobKey::Favorites, "Noting favorites", move |_| {
+            let mut failures = Vec::new();
+            for (kind, key, is_marked) in marks {
+                let result = match is_marked {
+                    Some(is_marked) => favorites.mark(&libraries, kind, &key, is_marked),
+                    None => favorites.used(&libraries, kind, &key),
+                };
+                match result {
+                    Err(error) if is_marked.is_some() => failures.push(error.to_string()),
+                    Err(error) => tracing::warn!(%error, "could not note what was used last"),
+                    Ok(()) => {}
+                }
+            }
+            Done::Marked(Box::new(favorites), failures)
+        });
+    }
+
+    pub(super) fn marked(&mut self, favorites: Favorites, failures: Vec<String>) {
+        self.shelf.favorites = Some(favorites);
         self.offers = Cached::default();
+        failures.into_iter().for_each(|failure| self.fail(failure));
+        self.write_marks();
     }
 
     pub fn choose_printer(&mut self, printer: &PresetKey) {
@@ -844,22 +869,17 @@ impl Workspace {
         // The preset may be one that only the project has.
         let copy = if is_foreign(&key) { CopyAs::Standalone } else { CopyAs::Linked };
         let guest = self.document().library.clone().filter(|_| is_foreign(&key));
-        let mut steps = Vec::new();
         let result = self.shelf.change(|own, libraries| match new {
             Some((name, _)) => {
                 guest.iter().for_each(|guest| _ = libraries.insert(guest.clone()));
-                let saved = own.save_as(libraries, kind, &key, name, copy, &edits, &facts);
-                guest.iter().for_each(|guest| _ = libraries.remove(guest.id()));
-                let saved = saved?;
-                let Some(offered) = &offered else { return Ok(saved) };
-                match own.offer_for(libraries, kind, &saved.key, Some(offered)) {
-                    Ok(offer) => {
-                        steps.push(saved.change);
-                        Ok(offer)
+                let saved = match &offered {
+                    Some(offered) => {
+                        own.save_as_for(libraries, kind, &key, name, copy, &edits, &facts, Some(offered))
                     }
-                    // All or nothing.
-                    Err(error) => own.undo(libraries, &saved.change).and(Err(error)),
-                }
+                    None => own.save_as(libraries, kind, &key, name, copy, &edits, &facts),
+                };
+                guest.iter().for_each(|guest| _ = libraries.remove(guest.id()));
+                saved
             }
             None => own.save(libraries, kind, &key, &edits, &facts),
         });
@@ -875,8 +895,7 @@ impl Workspace {
             }
         }
         self.set_setup("Save preset", setup);
-        steps.push(saved.change);
-        self.library_steps.insert(self.history.state(), steps);
+        self.library_steps.insert(self.history.state(), vec![saved.change]);
         let name = self.resolved.name_of(kind, &saved.key);
         self.used(kind, &saved.key);
         self.note(NoteKind::Success, format!("Saved preset “{name}”"), Some(NoteAction::Undo));
@@ -1091,24 +1110,7 @@ impl Workspace {
 
     /// Reads preset files that somebody sent: ours, or those of OrcaSlicer and Bambu Studio.
     pub fn import_presets(&mut self, path: &Path) {
-        if path.extension().is_some_and(|ending| ending.eq_ignore_ascii_case("toml")) {
-            return self.import_preset(path);
-        }
         self.arrange_libraries(Task::Import { path: path.to_owned(), is_installation: false });
-    }
-
-    fn import_preset(&mut self, path: &Path) {
-        let incoming = match Incoming::read(path, &self.shelf.libraries) {
-            Ok(incoming) => incoming,
-            Err(error) => return self.fail(error.to_string()),
-        };
-        let unusual = super::risks::of_file(&self.shelf.libraries, &incoming);
-        let kind = incoming.preset().kind();
-        let change = |own: &OwnLibrary, all: &mut Libraries| own.import(all, &incoming);
-        let Some(saved) = self.change_own("Import preset", change, |_, _, _| {}) else { return };
-        let name = self.resolved.name_of(kind, &saved.key);
-        self.note(NoteKind::Success, format!("Imported “{name}”"), Some(NoteAction::Undo));
-        self.warn_of_imported(unusual, 1, &file_name(path));
     }
 
     /// Files of others can bring presets that harm the printer. An installation is the user's own.
@@ -1128,14 +1130,16 @@ impl Workspace {
     }
 
     fn tell_imported(&mut self, imported: Imported) {
-        let Imported { from, count, left_out, notes, unusual, favorites } = imported;
-        for (kind, key) in &favorites {
-            if let Some(known) = &mut self.shelf.favorites
-                && let Err(error) = known.mark(&self.shelf.libraries, *kind, key, true)
-            {
-                tracing::warn!(%error, "a favorite is left out");
-            }
+        let Imported { from, single, count, left_out, notes, unusual, favorites } = imported;
+        if let Some((kind, saved)) = single {
+            let name = self.resolved.name_of(kind, &saved.key);
+            self.edit("Import preset", None, |_| {});
+            self.library_steps.insert(self.history.state(), vec![saved.change]);
+            self.note(NoteKind::Success, format!("Imported “{name}”"), Some(NoteAction::Undo));
+            return self.warn_of_imported(unusual, 1, &from);
         }
+        self.marks.extend(favorites.into_iter().map(|(kind, key)| (kind, key, Some(true))));
+        self.write_marks();
         let text = format!("Imported {} from {from}", counted(count, "preset"));
         match (left_out.len(), notes.is_empty()) {
             (0, true) => self.note(NoteKind::Success, text, None),

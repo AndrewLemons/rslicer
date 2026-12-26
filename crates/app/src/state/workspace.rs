@@ -36,7 +36,7 @@ use rslicer_model::{
     BuildVolume, Document, History, Instance, InstanceId, Object, ObjectId, PartId, PlateGrid, PlateId,
     Shared, Thumbnails, Unit, edit,
 };
-use rslicer_presets::{Kind, Library, LibraryId, PresetKey};
+use rslicer_presets::{Favorites, Kind, Library, LibraryId, PresetKey};
 use rslicer_render::{Aabb, GizmoDrag, View};
 
 use super::catalogue::{self, Catalogue, Scope};
@@ -267,6 +267,8 @@ enum Done {
     Packed(Result<Parcel, EngineError>),
     /// With how many changes of the user's own presets there had been at the start.
     Libraries(u64, Result<Told, String>, Option<Box<Reading>>),
+    /// With what went wrong for the user.
+    Marked(Box<Favorites>, Vec<String>),
 }
 
 /// What the presets of a project depend on: the version of the setup, the library that came with it, and those here.
@@ -297,6 +299,8 @@ pub struct Workspace {
     library_steps: HashMap<u64, Vec<rslicer_presets::Change>>,
     /// How many there were.
     own_changes: u64,
+    /// Presets that were used, or marked as favorites or not, which has yet to be written down.
+    marks: Vec<(Kind, PresetKey, Option<bool>)>,
     /// What is being done about libraries, and what comes after it.
     task: Option<Task>,
     tasks: VecDeque<Task>,
@@ -383,6 +387,7 @@ impl Workspace {
             history: History::new(document),
             library_steps: HashMap::new(),
             own_changes: 0,
+            marks: Vec::new(),
             task: None,
             tasks: VecDeque::new(),
             filaments_before: 0,
@@ -691,7 +696,7 @@ impl Workspace {
     pub fn activity(&self) -> impl Iterator<Item = &crate::jobs::Job> {
         let is_look = matches!(self.task, Some(Task::Look));
         self.jobs.running().iter().filter(move |job| match job.key {
-            JobKey::Check | JobKey::Keep | JobKey::Letter => false,
+            JobKey::Check | JobKey::Keep | JobKey::Letter | JobKey::Favorites => false,
             JobKey::Libraries => !is_look,
             _ => true,
         })
@@ -920,6 +925,7 @@ impl Workspace {
             Done::Libraries(changes, result, reading) => {
                 self.libraries_done(changes, result, reading.map(|reading| *reading));
             }
+            Done::Marked(favorites, failures) => self.marked(*favorites, failures),
             Done::Opened(_, _, Err(e))
             | Done::Saved(_, _, _, Err(e))
             | Done::Exported(_, Err(e))

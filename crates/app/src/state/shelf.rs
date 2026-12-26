@@ -13,8 +13,8 @@ use rslicer_presets::sources::{
 };
 use rslicer_presets::trust::Risk;
 use rslicer_presets::{
-    Approvals, Favorites, Kind, Libraries, Library, LibraryId, Manifest, OwnError, OwnLibrary, PresetKey,
-    compare_versions,
+    Approvals, Favorites, ImportError, Incoming, Kind, Libraries, Library, LibraryId, Manifest, OwnError,
+    OwnLibrary, PresetKey, Saved, compare_versions,
 };
 use tempfile::TempDir;
 
@@ -97,7 +97,7 @@ pub enum Task {
     RollBack(LibraryId),
     /// Makes a folder for a library to share, and adds it.
     Create(PathBuf, NewLibrary),
-    /// Takes over presets of OrcaSlicer or Bambu Studio: a file, or all that is in their data folder.
+    /// Takes over a preset of ours, or those of OrcaSlicer or Bambu Studio: a file, or all that is in their data folder.
     Import {
         path: PathBuf,
         is_installation: bool,
@@ -121,10 +121,12 @@ pub struct Told {
     pub imported: Option<Imported>,
 }
 
-/// What was taken over from another program.
+/// What was taken over from a file or another program.
 #[derive(Debug, Default)]
 pub struct Imported {
     pub from: String,
+    /// The one of ours, which can be taken back.
+    pub single: Option<(Kind, Saved)>,
     pub count: usize,
     /// What could not be taken over, and why.
     pub left_out: Vec<String>,
@@ -145,6 +147,10 @@ pub enum TaskError {
     Author(#[from] rslicer_presets::sources::AuthorError),
     #[error(transparent)]
     Import(#[from] rslicer_orca::import::ReadError),
+    #[error(transparent)]
+    File(#[from] ImportError),
+    #[error(transparent)]
+    Save(#[from] OwnError),
     #[error("your own presets cannot be used: {0}")]
     Own(String),
 }
@@ -454,6 +460,13 @@ impl Reading {
         use rslicer_orca::import;
         let own = self.own.as_mut().map_err(|error| TaskError::Own(error.to_string()))?;
         own.sources.clone_from(&self.addresses);
+        if path.extension().is_some_and(|ending| ending.eq_ignore_ascii_case("toml")) {
+            let incoming = Incoming::read(path, &self.libraries)?;
+            let unusual = of_file(&self.libraries, &incoming);
+            let saved = own.import(&mut self.libraries, &incoming)?;
+            let single = Some((incoming.preset().kind(), saved));
+            return Ok(Imported { from: file_name(path), count: 1, single, unusual, ..Imported::default() });
+        }
         let read = if is_installation { import::read_installation } else { import::read };
         let found = read(path, &self.libraries)?;
         let mut unusual = Vec::new();
@@ -475,6 +488,7 @@ impl Reading {
         });
         Ok(Imported {
             from: file_name(path),
+            single: None,
             count,
             left_out: left_out.chain(failed).collect(),
             notes: notes.collect(),
