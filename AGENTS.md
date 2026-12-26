@@ -12,7 +12,7 @@ G-code, not identical digits. Architecture, UI, speed and memory use should all 
 
 - Own only the crates named in your task. Need a change elsewhere? Small additive changes are fine; tell the
   coordinator in your report. Never rewrite another crate's API.
-- Port behaviour, not structure. Understand what the reference achieves, then write the design you would choose from
+- Port behavior, not structure. Understand what the reference achieves, then write the design you would choose from
   scratch: simpler, faster, smaller. Question inherited complexity, dead options and workarounds; keep hard-won
   edge-case handling. When a well-maintained crate does the job, use it.
 - Never trade code quality for matching rounding. See `docs/PARITY.md` for what must match.

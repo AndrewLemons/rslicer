@@ -6,7 +6,7 @@ loopback were used. Work from top to bottom: the steps go from reading to printi
 Do not write addresses, serial numbers, access codes, certificate fingerprints or camera pictures into this file.
 Record `pass`, `fail` or `skipped`, and the wording of any error.
 
-**[C]** marks behaviour that rests on community documentation only, not on Bambu Lab's or on Orca's source. If such a
+**[C]** marks behavior that rests on community documentation only, not on Bambu Lab's or on Orca's source. If such a
 step fails, suspect our assumption first:
 
 | Assumption | Used in steps |
@@ -71,7 +71,7 @@ target/release/rslicer slice part.stl --package --output-dir out \
 
 ## Printing, with someone at the printer
 
-9. **Print [C: file path, start confirmation].** Print a small part in one colour from an AMS slot other than the
+9. **Print [C: file path, start confirmation].** Print a small part in one color from an AMS slot other than the
    first. Proves the print command, the file path, the slot mapping and the start confirmation. If the job is accepted
    but nothing starts, note the message on the screen and how long it took.
    - Result: pass (`examples/bambu-print.rs`). PLA from the second AMS slot, 20 layers. Busy 4.1 s after the
@@ -89,7 +89,7 @@ target/release/rslicer slice part.stl --package --output-dir out \
     - Does the status give the print a number of its own (`is_unique`), or only its name? A stop that expects another
       print is refused.
     - Result: only the name, so two prints of one file name cannot be told apart. A command for another print is refused.
-12. **Several spools** (optional). Print a small part in two colours. Proves the mapping of more than one spool.
+12. **Several spools** (optional). Print a small part in two colors. Proves the mapping of more than one spool.
     - Result: partly. Slots 2 and 3 were chosen correctly, and the first change worked. At the change back the printer
       paused with 0700-8003 and 0700-2200-0002-0004, as spools too large for the AMS had jammed. The commands of the
       change are those of Orca. While it struggled, `tray_now` named slot 1 and then the external spool, neither of

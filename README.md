@@ -7,6 +7,19 @@ A slicer for 3D printers: it turns models into G-code. rslicer is a rewrite in R
 print, from a program that is faster, needs less memory and is easier to use. It comes with OrcaSlicer's profiles of
 printers and filaments and contains no C or C++.
 
+![A plate with some objects, the printer, filaments and five dials for the settings](docs/screenshots/model.png)
+
+The plate fills the window, and everything else rests on it: plates and objects at the left, what to print with at the right,
+tools at the bottom, and one button at the top that is always the next step. Five dials (*Strength*, *Supports*, *Surface*,
+*Speed*, *Adhesion*) set the real settings behind them; all 661 of those are one click or one search away.
+
+| | |
+| --- | --- |
+| ![Toolpaths with where the time goes, warnings and the layer rule, in the dark theme](docs/screenshots/toolpaths-dark.png) | ![Painting supports onto a sphere](docs/screenshots/stage-tool-supports.png) |
+| **Preview**: time, cost, where the time goes, and what would make the print better | **Tools** work on the plate, with their options in a strip above the dock |
+| ![Three printers with their state, progress and spools](docs/screenshots/printers-three.png) | ![Strength opened into its settings, two of them changed](docs/screenshots/in-dials.png) |
+| **Printers** on the network: watch, load and look after them | **Settings**: a dial opens into its rows, and what was changed is marked |
+
 ## Status
 
 Early development. **Do not leave a printer alone with its G-code yet.**
@@ -34,7 +47,7 @@ cargo build --release -p rslicer-cli     # target/release/rslicer
 
 ## Use
 
-**App.** Start `rslicer.app`, add models, choose the printer, filament and process, then slice. It keeps its data in a folder
+**App.** Start `rslicer.app`, add models, choose the printer, filament and quality, then slice. It keeps its data in a folder
 of its own and does not touch OrcaSlicer's; `--datadir <folder>` chooses another one. It opens 3MF, STL, OBJ, AMF, PLY,
 glTF, Draco, SVG and STEP.
 

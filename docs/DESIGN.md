@@ -78,7 +78,7 @@ Reference size 1440 × 900 pt. All numbers are points at 100% scale.
  │ ╭ ● ● ●  ▯ Bracket set  ↶ ↷ ╮      ╭ Prepare · Preview · Printers │ ⌕ Search anything ⌘K ╮   ╭ ● P1S Ready ▾  [ Slice plate │▾] ╮ │
  │ ╭ Plates ─────────────────╮                                                         ╭ P1S · 0.4 mm · Textured PEI ▾ ╮ │
  │ │ ▣ ▣ +                   │               ╭ Lay flat · Duplicate · ② ▾ · ⋯ ╮        │ ① PLA Basic  ② PLA Matte  +   │ │
- │ ├ Objects ────────────────┤                        (at the selection)               │ Fine · Standard · Draft · More │ │
+ │ ├ Objects ────────────────┤                        (at the selection)               │ Optimal · Standard · Draft · More │ │
  │ │ tree                    │                                                         ├ Whole print │ Bracket ────────┤ │
  │ │                         │                      the plate, centered                │ ⌕ Find a setting              │ │
  │ │ (Preview: Toolpaths     │                      in the free space                  │ Essentials │ All    Changed 3 │ │
@@ -112,10 +112,11 @@ Reference size 1440 × 900 pt. All numbers are points at 100% scale.
   (Preview). In Preview the layer rule stands at the right edge of the free space, with the G-code beside it on request.
   Plate, tool options, dock and scrubber share one middle, and everything in the bottom row is 44 pt high. In narrow
   windows they share what is right of the cluster.
-- **Focus** (⌘.) hides every panel except the primary button and brings them back with the same key or Esc. A small
+- **Focus** (⌘.) hides every panel except *Next*, the printer and the primary button, and brings them back with the same key or Esc. A small
   pill says how to get back for the first few times.
-- **Narrow windows**: below 1180 pt the left panel folds by itself; below 980 pt the tool dock shows icons without
-  labels. Minimum 900 × 600.
+- **Narrow windows**: below 1180 pt the left panel folds by itself; below 780 pt, which only a large scale of the interface
+  gets to, there is room for one panel at a time. The tool dock shows icons without names wherever the names do not fit
+  between the view controls and the inspector. Minimum 900 × 600.
 - **Who gives way in the top row**: the primary button never does. *Next* and *Project* are as wide as the panel below
   them, or wider where the names in them need it. *Places* gives up the search field for an icon,
   then its words; on very small screens at a large scale undo and redo stay in the menus. The printer's state gets shorter,
@@ -192,13 +193,13 @@ A place of its own, usable with an empty project: watching a print, loading fila
 | --- | --- | --- |
 | Nothing on the plate | *Slice plate* (disabled, says why on hover) | |
 | A problem that prevents slicing | *Fix 1 problem* (opens the problem) | Slice anyway, where that is safe (overlapping objects) |
-| Not sliced, or out of date | *Slice plate* | Slice all plates · Slice automatically ✓ |
+| Not sliced, or out of date | *Slice plate* | Slice all plates, if there are several · Slice automatically ✓ |
 | Slicing | progress inside the button, with *Cancel* | |
 | Sliced, a printer is connected | *Print* (opens *Send* in the inspector) | Export G-code… · Send without printing |
 | Sliced, no printer | *Export G-code…* | Add a printer… |
 | *Problems* is open | the first remedy: *Arrange* | Slice anyway, where that is safe |
 | *Send* is open | *Start print*, or what is missing: *Choose a spool*, *Unload and print* | |
-| In Printers | the next step of the printer on show: *Connect*, *Print a file…*, *Pause*, *Resume*; nothing that spoils a print | |
+| In Printers | the next step of the printer on show: *Connect*, *Print a file…*, *Pause*, *Resume*; nothing that spoils a print | Print the last file again, when the printer is free |
 | In Printers, without a printer | *Add a printer* | |
 
 When it turns into another button, it ignores clicks for 0.4 s: they were meant for what it was before.
@@ -217,12 +218,13 @@ The top of the inspector, always visible in Prepare, three lines:
 1. **Printer**: name · nozzle · build surface, on two lines when one is too short. A click opens a popover with the user's printers, the nozzle and the
    build surface. One printer is one row; another nozzle is not another printer.
 2. **Filaments**: numbered swatches with names; a check mark and the slot when that spool is loaded in the connected
-   printer; `+` adds one. More than four wrap to swatches only, with the name on hover and in the popover. A click
+   printer; `+` adds one. Where the names would need more lines than swatches alone, only the swatches are there, with the name on
+   hover and in the popover. A click
    opens the filament picker: a row of materials to narrow it (*PLA, PETG, TPU, ABS/ASA, Other*), then favorites and last
    used, the filaments of the printer's maker, and the others by maker. Only what fits the printer is there. A search
    without a match offers to make a filament of that name. Connected, a filament that is not there says *not loaded*.
-3. **Quality**: the three presets nearest to the one in use as tiles with name and layer height (*Fine 0.12 ·
-   Standard 0.20 · Draft 0.28*) and *More* for the full list. A dot on a tile says that the project changes it.
+3. **Quality**: the three presets nearest to the one in use as tiles with name and layer height (*Optimal 0.16 ·
+   Standard 0.20 · Draft 0.24*) and *More* for the full list. A dot on a tile says that the project changes it.
 
 Clicking the printer's or a filament's *settings* in its popover shows that scope in *All*.
 
@@ -234,7 +236,7 @@ The inspector below the setup card.
    click on an object, never a new or imported one. In an object's scope, values that are inherited are drawn in the
    secondary ink; own values are drawn in full ink with the accent dot and `print: 2` beside them, and a revert arrow.
    A count on the segment says how many overrides the object has. Overrides can be copied to other objects from `⋯`.
-2. **Search**: *Find a setting, or describe a problem*. Looks through all 620 settings in all three scopes, by label,
+2. **Search**: *Find a setting, or describe a problem*. Looks through all 661 settings in all three scopes, by label,
    key, explanation, everyday words ("stringing" finds retraction) and the names that other slicers use. Results are
    ranked across scopes and say their scope. For a symptom, the first result is a short diagnosis card.
 3. **Two tiers only**: `Essentials │ All`, and a chip *Changed n* that filters both.
@@ -243,18 +245,18 @@ The inspector below the setup card.
    | Dial | Choices | Opens into |
    | --- | --- | --- |
    | Strength | Light · Normal · Strong | wall loops, infill density, infill pattern, top and bottom layers |
-   | Supports | Off · Auto · Painted | support type and style, threshold angle, on plate only, interface |
+   | Supports | Off · Auto · Painted | support type and style, threshold angle, on plate only, interface layers |
    | Surface | Plain · Hide seam · Ironed | seam position, scarf seam, ironing, wall order, fuzzy skin |
-   | Speed | Quiet · Normal · Fast | outer and inner wall, infill, travel speeds, acceleration |
-   | Adhesion | None · Auto · Brim | brim type and width, skirt, raft, first layer |
+   | Speed | Quiet · Normal · Fast | speeds of outer wall, inner wall, infill and travel, acceleration |
+   | Adhesion | Off · Auto · Brim | brim type and width, skirt, raft, speed and height of the first layer |
 
-   A dial is a row: disclosure arrow, name, a three-way segmented control. *Normal*, *Auto* and *Plain* are the preset's
-   own values. Choosing another writes a small, fixed recipe of real settings in one undo step. The dial shows the
+   A dial is a row: disclosure arrow, name, a three-way segmented control. *Normal* and *Plain* are the preset's
+   own values; the choices of *Supports* and *Adhesion* say what is printed, whichever of them the preset has. Choosing another writes a small, fixed recipe of real settings in one undo step. The dial shows the
    choice whose recipe matches the values now. When none does, no segment is raised, and *Custom* stands beside the name with
    an arrow that takes it back: Custom is a state, not a fourth choice. The segments of all dials share one set of equal
    tracks. Resting on a segment tells the numbers that it would set.
-   Open, it lists its four to six real settings as ordinary rows, and a link *All 14 strength settings* that shows the
-   group in *All*. Recipes live in `state/guide.rs`, are relative to the preset where that is right (a *Fast* that is a
+   Open, it lists its five or six real settings as ordinary rows, and a link *All 66 strength settings* that shows the
+   group in *All*. Recipes live in `state/guide/dials.rs`, are relative to the preset where that is right (a *Fast* that is a
    factor, a *Strong* that adds), respect the printer's limits, and are tested. Layer height is not a dial: it is the
    Quality tiles.
 5. **All** shows `Process │ Filament │ Printer`, each a list of sections that fold. Sections remember being folded.
@@ -264,7 +266,7 @@ The inspector below the setup card.
 6. **Rows** are 28 pt: label left, value right-aligned with its unit. No outline at rest; the outline appears on hover
    and the accent ring on focus. A changed row has an accent dot before the label, `was 15%` in small secondary ink
    after it, and a revert arrow on hover. Choices with a picture show the picture: infill patterns, seam positions,
-   support styles, brim types are thumbnails, three or four in view and *n more*.
+   support styles, brim types are thumbnails, the most common ones in view and the rest behind *All 26*.
 7. **Explained**: the focused or hovered row can show, on F1 or after a pause, what the setting does, what happens
    when it goes up or down, its range, the preset's value and its key in files. **Where a value is from** is a click on
    the label: the preset that says it, what that replaced, down to the built-in value.
@@ -290,8 +292,8 @@ Kept small on purpose: the things people ask for, not a layout engine.
   Tinkercad; zoom direction; zoom to pointer.
 - **Shortcuts**: every command can be rebound, on their page of the preferences or from the command palette.
 - **Preferences** have a search field above their pages, which shows the preference that was found in its place.
-- **Toolpath colors**: color-blind-safe (default) or Orca's classic; viridis or cividis for scales.
-- **Slice automatically**, motion, scroll behavior, projection, units of cost.
+- **Toolpath colors**: color-blind-safe (default) or Orca's classic; viridis (default), cividis or the classic ramp for scales.
+- **Slice automatically**, animation, direction of the wheel, projection, the currency.
 
 ## Printers, filaments and quality
 
@@ -477,13 +479,17 @@ long lists get headings instead of a word that every row repeats. Deleting is no
 
 - Text contrast ≥ 4.5:1, control outlines and marks ≥ 3:1, in both themes and for every accent. `ui::theme` tests
   enforce it for every token pair. *Increased contrast* raises lines and secondary ink and makes panels fully opaque.
-- Everything works by keyboard, in reading order. A page or sheet takes the focus when it opens and gives it back when
+- Everything works by keyboard, in reading order: the plate, the top row, the left panel, what floats over the plate, the
+  inspector; in each of them from the top, and rows from the left, also where they are laid out from the right
+  (`ui::tabbing`). A page or sheet takes the focus when it opens and gives it back when
   it closes. Focus shows a 2 pt accent ring, drawn only for keyboard focus.
-- Every control has an AccessKit role, name and value. Icon-only buttons take a mandatory label, which is also the
+- Every control has an AccessKit role, name and value. Panels, capsules and strips are regions with a name, and the choices of
+  one setting are a group with its name, so that each *Normal* says of what. `tests/shell/audit.rs` goes through every
+  place, tool, page and sheet for all of this, and presses Tab all the way round. Icon-only buttons take a mandatory label, which is also the
   tooltip. Labels are stable: tests find controls by them.
 - Everything that can be dragged can also be typed or stepped: gizmos, the rule, the scrubber, panel widths.
 - Color never stands alone: marks pair with text or shape; the legend names every color.
-- Targets are at least 24 pt. Scale 80–200%. Reduced motion (system or preference) removes camera flights and
+- Targets are at least 24 pt; the handles of the layer rule are smaller, but are taken hold of anywhere on the rule. Scale 80–200%. Reduced motion (system or preference) removes camera flights and
   transitions. Reduced transparency (system or preference) makes panels opaque.
 
 ## Visual identity
@@ -495,7 +501,7 @@ boxes and rules; a hairline only where two things would otherwise run together.
 ### Color
 
 Neutrals are cool grays with a trace of blue, defined in OKLCH and stored as sRGB. Exact values live in
-`crates/ui/src/theme.rs`; the starting points:
+`crates/ui/src/theme/colors.rs`; the starting points:
 
 | Token | Light | Dark | Use |
 | --- | --- | --- | --- |
@@ -582,7 +588,7 @@ secondary ink.
 
 ## Code
 
-- `crates/ui`: tokens (`theme.rs`: `Theme` is runtime data: mode, accent, contrast, density), type, icons, motion
+- `crates/ui`: tokens (`theme/`: `Theme` is runtime data: mode, accent, contrast, density), type, icons, motion
   helpers, and widgets with no knowledge of slicing. Every widget has a gallery entry, and a page there says what each icon that could be
   taken for another means and where it stands.
 - `crates/app/src/state`: everything that can be decided without drawing: the document, commands, the place in use
@@ -604,7 +610,7 @@ secondary ink.
 
 ## Performance and memory
 
-- Window up first; settings catalogue, presets and thumbnails load on workers. Icons rasterize on first use.
+- Window up first; settings catalog, presets and thumbnails load on workers. Icons rasterize on first use.
 - The scene renders to its own texture, and only when camera, scene or size change. Hovering a button never redraws
   the scene. The scene's size is the window's: folding panels changes the camera, not the texture.
 - Meshes exist once: `Arc` shared by document, undo history and engine. Undo stores the document tree, not geometry.
@@ -614,7 +620,22 @@ secondary ink.
 - The preview consumes the engine's typed move stream. It never parses G-code.
 - Beds, prints on them, meshes, paint and toolpaths are uploaded by workers.
 
-Budgets, measured with `rslicer-app --measure [model.stl]` and written here after each larger change: first frame
-≤ 200 ms after `main`, ≤ 160 MB resident when idle, no frames at rest, ≤ 8 ms per frame for 590,000 moves.
-Last measured on an M-series Mac with a development build and the screen locked: first frame after 142 to 208 ms, 133 MB
-idle, one frame and no scene redraw in 3 s at rest, 2.7 ms per frame (99th percentile 4.6) while orbiting 337,000 moves.
+- Nothing is drawn at rest. A window that is minimized or covered draws nothing at all: playing stops, camera pictures are
+  not fetched, and only the state of prints is followed. `tests/shell/rest.rs` holds every place to this.
+
+Budgets, measured with `rslicer-app --measure [model.stl] --datadir <new folder>` and written here after each larger change:
+
+| | Budget | Development build | Optimized build |
+| --- | --- | --- | --- |
+| First frame after `main`, warm | 200 ms | 121–132 ms | 116–128 ms |
+| The same, first start after a build | 200 ms | 160 ms | 145 ms |
+| Resident at rest, empty project | 160 MB | 134–137 MB | 130–133 MB |
+| Resident at rest, model of 53,000 triangles | 160 MB | 151–153 MB | 145–146 MB |
+| Resident at rest, model of 79,000 triangles | 160 MB | 156–159 MB | 151–156 MB |
+| Redraws of the scene in 3 s at rest | 0 | 0 | 0 |
+| Orbiting 589,623 moves, from frame to frame: median, 99th percentile | 8 ms | 2.9, 4.4 ms | 2.9, 4.4 ms |
+| Resident after slicing that model, and after orbiting | | 268, 274 MB | 270, 278 MB |
+| After 1 and after 6 rounds through everything | levels off | 282, 283 MB | 285, 287 MB |
+
+Measured on 2026-12-26 on an Apple M4 Pro with the screen locked; *optimized* is the profile `fast`. A round goes ten times
+through the three places, opens every sheet, duplicates the model, slices it, undoes that and slices again.

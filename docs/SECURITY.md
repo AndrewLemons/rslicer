@@ -108,13 +108,13 @@ An approved script can do everything that the user can. We approve commands, not
 - Outlines whose corners are crowded are offset in two halves, simplifying long zigzags has a budget of looks
   (`simplify.rs`), and a seam with more than 16 walls within reach on the next layer follows none
   of them (`CROWD`).
-- What asks for neighbours goes through an index (`AreaIndex`, `RectIndex`, `RingIndex`, `SegmentTree`, `PointGrid`), and what
+- What asks for neighbors goes through an index (`AreaIndex`, `RectIndex`, `RingIndex`, `SegmentTree`, `PointGrid`), and what
   takes the nearest of what is left through `PointPool`. Asking all islands, parts or holes about all others takes minutes
   for a small file, and a table of all pairs takes gigabytes. `perforated.rs` and `growth.rs` in the engine's tests notice both.
 - The search for a short way through the lines of a solid surface compares at most two million ways (`LOOKS`), and that for
   short travel at most 33 million pairs (`MAX_PAIRS`). Then the best way so far is taken.
 - Arranging takes a time that grows with the square of the number of different objects. It shows its progress and can be
-  cancelled.
+  canceled.
 - Embossed text has at most 10,000 characters. Longer ones are cut where projects are read.
 - Replies of printers in JSON have at most 300,000 values. Over connections that stay open, printers can send 500 messages at
   once and then 50 per second (`Pace`); long messages count more.
@@ -214,7 +214,7 @@ An approved script can do everything that the user can. We approve commands, not
   printer may leave out commands (conditions, objects, small letters), both ways are considered.
   `gcode::scan` follows the lowest height that the nozzle may have. A new command that sets or uses the height belongs into it and
   into its generated test (`inspect/heights.rs`), which compares it with simple printers that leave out what they may.
-  An object may be cancelled before any of its lines, so what one line does counts even if a later one undoes it. One case is let
+  An object may be canceled before any of its lines, so what one line does counts even if a later one undoes it. One case is let
   through, as honest files have it: `G91` and then `G90` within an object of a file that is absolute otherwise.
 - What cannot be read plainly (`gcode::plain`) counts as harm, unless the same line is in the printer's own G-code.
 

@@ -10,7 +10,7 @@ same things in the same places at the same speeds; the digits, vertex order and 
 | Layers | same count and heights |
 | Features per layer (walls, infill kinds, support, skirt, ...) | same set |
 | Extruded volume per layer and feature | within 1% (tiny features: within one line width of path) |
-| Coverage: rasterised extrusion per layer | ≥ 99% overlap at 0.05 mm |
+| Coverage: rasterized extrusion per layer | ≥ 99% overlap at 0.05 mm |
 | Speeds, accelerations, temperatures, fan, retraction, flow | same rules applied, same values to printed precision |
 | Total filament / estimated time | within 0.5% / within 2% |
 | Start/end/tool-change G-code and config block | same commands and values |
@@ -46,7 +46,7 @@ cargo parity project tower-type1-rib       # the arranged plate as 3MF, to open 
 ```
 
 A filter is a comma-separated list of tags and name fragments. Cases live in `crates/parity/cases.toml`, easiest first,
-with Orca's names of settings, since they drive Orca too; results in `.reference/cases/<case>/{reference,rslicer}/`. Overlays are PNG and SVG: grey where both extrude, red where
+with Orca's names of settings, since they drive Orca too; results in `.reference/cases/<case>/{reference,rslicer}/`. Overlays are PNG and SVG: gray where both extrude, red where
 only the reference does, blue where only rslicer does. Without `--layer` you get the worst layer.
 
 `run` exits non-zero when a case fails. The time and memory columns are rslicer / OrcaSlicer, so below 1 is better.
@@ -56,7 +56,7 @@ How it scores:
 
 - Coverage forgives one pixel (0.05 mm) along edges. It is scored for all features together and for each feature alone;
   the latter needs 97%, because the border between two features may move without changing the print.
-- **Joins of sparse infill.** Along the walls, it is often a tie which neighbouring lines get joined, and the reference's own
+- **Joins of sparse infill.** Along the walls, it is often a tie which neighboring lines get joined, and the reference's own
   function decides otherwise when its lines come in another order. So on a layer whose coverage is off, sparse infill within
   0.6 mm of whatever else the reference prints there is left out of both coverage rows, but only if the sparse volume agrees
   within 4% and we have no more separate sparse paths than the reference. On such layers 4% is also the limit of the "Volume"
@@ -244,7 +244,7 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
   ahead and gives up on the optimum above eight. A custom order for a layer is kept exactly, also across nozzles.
 - **Filaments for nozzles** are chosen by a search with a fixed number of steps, so the result is always the same. The
   reference searches until a time limit. On its golden cases ours scores from 1.2% worse to 5% better, except
-  for three: a tiny one (6 s instead of 4 s), one that matches loaded colours, where we tell finer differences apart (19%
+  for three: a tiny one (6 s instead of 4 s), one that matches loaded colors, where we tell finer differences apart (19%
   worse by its measure), and another of these that takes less than half. Identical filaments may use different nozzles, and
   the nozzle on the main extruder only swaps with another if that wastes hardly more.
 - **Purging into support** is decided for each copy and each part of the support.
@@ -336,7 +336,7 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
   small overhangs when that takes long.
 - **Organic support** has branches in other places, so it is scored by what it holds (see above;
   `cargo run --profile fast -p rslicer-support --example support-parity quality` measures the same before there are lines):
-  - Tips below interface are as far apart as they are wide. Branches merge in a fixed order, neighbours first, so the
+  - Tips below interface are as far apart as they are wide. Branches merge in a fixed order, neighbors first, so the
     result is always the same.
   - Branches at most 1 mm apart are linked by a line there and one back, never in a circle, so that the outline of all still
     runs around each one. The nozzle therefore retracts less: 923 instead of 1107 times in `p1s-tree-support`, 4177 instead
@@ -379,7 +379,7 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
 - **Packages for printers** (`.gcode.3mf`) have the model of the printer and the ids of filaments, translated to those of Bambu
   Lab. The reference does this in its window, but its command line leaves them empty. The other differences are deliberate:
   layers that print nothing are not listed, `filament_maps` has an entry for each filament, the layout has the numbers by which
-  the G-code knows the objects and the size of the prime tower, `pick_1.png` has exactly these numbers as colours, and the
+  the G-code knows the objects and the size of the prime tower, `pick_1.png` has exactly these numbers as colors, and the
   settings do not say how to reach a printer. `crates/engine/tests/package.rs` compares the rest.
 - **Limits.** Paint finer than a million pieces is made coarser, outlines with crowded corners are offset in two steps, and layers
   whose edges cross each other more than 262,144 times are refused (`docs/SECURITY.md`). The reference takes any time and memory.
