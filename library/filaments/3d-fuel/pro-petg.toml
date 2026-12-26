@@ -1,0 +1,8 @@
+schema = 1
+kind = "filament"
+id = "3d-fuel/pro-petg"
+name = "Pro PETG"
+extends = "3d-fuel/petg-base"
+
+[settings.material]
+vendor = "3D-Fuel"

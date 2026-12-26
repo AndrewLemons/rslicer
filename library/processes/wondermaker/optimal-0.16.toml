@@ -1,0 +1,41 @@
+schema = 1
+kind = "process"
+id = "wondermaker/optimal-0.16"
+name = "Optimal"
+extends = "wondermaker/base"
+description = "Compared with the default profile of a 0.4 mm nozzle, it has a smaller layer height, and results in less apparent layer lines and higher printing quality, but longer printing time."
+
+[for]
+printer = "wondermaker/base"
+nozzle = 0.4
+
+[settings.bottom_shell]
+layers = 4
+
+[settings.layer]
+height = 0.16
+
+[settings.speed]
+bridge = 25
+gap_fill = 300
+inner_wall = 300
+internal_solid_infill = 300
+sparse_infill = 330
+top_surface = 200
+
+[settings.speed.overhang]
+from_10_percent = 60
+from_25_percent = 30
+from_50_percent = 10
+
+[settings.support]
+bottom_z_distance = 0.16
+threshold_angle = 25
+top_z_distance = 0.16
+
+[settings.top_shell]
+layers = 6
+thickness = 1
+
+[settings.wall]
+loops = 2

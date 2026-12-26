@@ -1,0 +1,41 @@
+schema = 1
+kind = "process"
+id = "blocks/fine-0.12"
+name = "Fine"
+extends = "blocks/base"
+
+[for]
+printer = ["blocks/rd50-v2", "blocks/rf50"]
+nozzle = 0.4
+
+[settings.bottom_shell]
+layers = 6
+
+[settings.layer]
+height = 0.12
+
+[settings.line_width]
+sparse_infill = 0.42
+
+[settings.retraction]
+reduce_in_infill = true
+
+[settings.skirt]
+layers = 1
+
+[settings.sparse_infill]
+min_area = 15
+
+[settings.support]
+pattern_spacing = 2.5
+top_z_distance = 0.2
+xy_distance = 0.35
+
+[settings.support.interface]
+top_spacing = 0.5
+
+[settings.top_shell]
+layers = 6
+
+[settings.xy_compensation]
+hole = 0.075

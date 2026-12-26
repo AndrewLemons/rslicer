@@ -1,0 +1,63 @@
+schema = 1
+kind = "printer"
+id = "kingroon/klp1"
+name = "KLP1"
+extends = "kingroon/klipper-base"
+
+[printer]
+maker = "Kingroon"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/kingroon/klp1.png"
+bed = { model = "assets/kingroon/klp1-bed.stl", texture = "assets/kingroon/klp1-bed.svg" }
+default = { process = "kingroon/standard-0.20", filaments = ["generic/pla"] }
+starter_filaments = ["generic/abs", "generic/asa", "generic/pa", "generic/pa-cf", "generic/pc", "generic/petg", "generic/pla", "generic/pla-cf", "generic/pva", "generic/tpu"]
+
+[settings.bed]
+printable_area = [[0, 0], [230, 0], [230, 230], [0, 230]]
+printable_height = 210
+
+[settings.gcode]
+end = '''
+G91; relative positioning
+ G1 Z1.0 F3000 ; move z up little to prevent scratching of print
+ G90; absolute positioning
+ G1 X0 Y200 F1000 ; prepare for part removal
+ M104 S0; turn off extruder
+ M140 S0 ; turn off bed
+ G1 X0 Y200 F1000 ; prepare for part removal
+ M84 ; disable motors
+ M106 S0 ; turn off fan'''
+start = '''
+M190 S[bed_temperature_initial_layer_single]
+M109 S[nozzle_temperature_initial_layer]
+G28 ; h1ome all axes
+ M117 ;Purge extruder
+ G92 E0 ; reset extruder
+ G1 Z1.0 F3000 ; move z up little to prevent scratching of surface
+ G1 X2 Y20 Z0.3 F5000.0 ; move to start-line position
+ G1 X2 Y175.0 Z0.3 F1500.0 E15 ; draw 1st line
+ G1 X2 Y175.0 Z0.4 F5000.0 ; move to side a little
+ G1 X2 Y20 Z0.4 F1500.0 E30 ; draw 2nd line
+ G92 E0 ; reset extruder
+ G1 Z1.0 F3000 ; move z up little to prevent scratching of surface'''
+
+[settings.limits.max_acceleration]
+travel = 9000
+
+[settings.retraction]
+deretraction_speed = 90
+length = 1
+speed = 90
+
+[[when]]
+mode = "normal"
+[when.settings.limits.max_acceleration]
+extruding = 5000
+[when.settings.limits.max_jerk]
+x = 20
+y = 20
+z = 0.2
+[when.settings.limits.max_speed]
+z = 50

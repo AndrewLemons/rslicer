@@ -1,0 +1,60 @@
+schema = 1
+kind = "filament"
+id = "bambu/fiberon-petg-rcf"
+name = "Fiberon PETG-rCF"
+extends = "bambu/petg-cf-base"
+replaces = "polymaker/fiberon-petg-rcf"
+
+[filament]
+codes = { bambu = "GFL55" }
+
+[for]
+printer = ["bambu/h2d", "bambu/p1s", "bambu/x1-carbon"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.cooling]
+min_layer_time = 2
+min_speed = 20
+
+[settings.fan]
+max_layer_time = 12
+max_speed = 100
+min_speed = 0
+
+[settings.fan.overhang]
+threshold = "95%"
+
+[settings.flow]
+max_volumetric_speed = 12
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+
+'''
+
+[settings.material]
+density = 1.3
+price = 39.99
+vendor = "Polymaker"
+
+[settings.retraction.extruder_change]
+length = 0
+
+[settings.retraction.hotend_change]
+length = 14
+
+[settings.temperature]
+first_layer_nozzle = 270
+nozzle = 270
+preheat_change = 10
+
+[[when]]
+printer = "bambu/h2d"
+[when.settings.fan]
+max_layer_time = 15
+[when.settings.material]
+density = 1.24
+price = 29.99
+[when.settings.retraction.cut]
+enabled = true

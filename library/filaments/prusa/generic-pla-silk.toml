@@ -1,0 +1,126 @@
+schema = 1
+kind = "filament"
+id = "prusa/generic-pla-silk"
+name = "Generic PLA Silk"
+extends = "prusa/pla-base"
+replaces = "generic/pla-silk"
+
+[filament]
+codes = { bambu = "GFL96" }
+
+[for]
+printer = ["prusa/core-one", "prusa/core-one-mmu3", "prusa/coreone-indx-base", "prusa/mk4s", "prusa/mk4s-mmu3"]
+
+[settings.fan]
+full_speed_layer = 3
+max_layer_time = 17
+
+[settings.filament_change]
+cooling_moves = 2
+cooling_start_speed = 10
+loading_speed = 10
+loading_start_speed = 50
+stamping_distance = 45
+stamping_speed = 29
+unloading_speed = 40
+unloading_start_speed = 30
+
+[settings.flow]
+max_volumetric_speed = 7
+
+[settings.gcode]
+filament_start = '''
+M900 K{if nozzle_diameter[0]==0.4}0.05{elsif nozzle_diameter[0]==0.25}0.14{elsif nozzle_diameter[0]==0.3}0.07{elsif nozzle_diameter[0]==0.35}0.06{elsif nozzle_diameter[0]==0.6}0.03{elsif nozzle_diameter[0]==0.5}0.035{elsif nozzle_diameter[0]==0.8}0.015{else}0{endif} ; Filament gcode
+
+{if printer_notes=~/.*(MK4IS|XLIS|MK4S|MK3.9S|COREONE).*/}
+M572 S{if nozzle_diameter[0]==0.4}0.03{elsif nozzle_diameter[0]==0.5}0.022{elsif nozzle_diameter[0]==0.6}0.018{elsif nozzle_diameter[0]==0.8}0.012{elsif nozzle_diameter[0]==0.25}0.12{elsif nozzle_diameter[0]==0.3}0.075{else}0{endif} ; Filament gcode
+{endif}
+
+M142 S36 ; set heatbreak target temp'''
+
+[settings.material]
+price = 25.4
+vendor = "Generic"
+
+[settings.temperature]
+first_layer_nozzle = 230
+nozzle = 225
+
+[[when]]
+nozzle = 0.6
+[when.settings.fan]
+max_layer_time = 22
+[when.settings.flow]
+max_volumetric_speed = 9
+[when.settings.temperature]
+nozzle = 215
+
+[[when]]
+nozzle = 0.8
+[when.settings.fan]
+max_layer_time = 25
+[when.settings.flow]
+max_volumetric_speed = 12
+
+[[when]]
+printer = ["prusa/core-one", "prusa/core-one-mmu3", "prusa/coreone-indx-base"]
+[when.settings.fan]
+max_layer_time = 40
+[when.settings.retraction.cut]
+enabled = false
+length = 18
+
+[[when]]
+printer = "prusa/coreone-indx-base"
+[when.settings.cooling]
+min_layer_time = 12
+[when.settings.filament_change]
+cooling_moves = 4
+cooling_start_speed = 2.2
+loading_speed = 28
+loading_start_speed = 3
+stamping_distance = 0
+stamping_speed = 0
+unloading_speed = 90
+unloading_start_speed = 100
+[when.settings.flow]
+max_volumetric_speed = 12.5
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+filament_start = '''
+M572 S{pressure_advance[filament_extruder_id]} ; Pressure advance
+M573 R'''
+[when.settings.pressure_advance]
+value = 0.025
+[when.settings.retraction]
+length = 0.8
+[when.settings.temperature]
+first_layer_nozzle = 220
+nozzle = 215
+
+[[when]]
+printer = "prusa/core-one-mmu3"
+[when.settings.cooling]
+min_layer_time = 8
+[when.settings.filament_change]
+cooling_end_speed = 3.5
+[when.settings.flow]
+max_volumetric_speed = 7
+[when.settings.temperature]
+nozzle = 225
+
+[[when]]
+printer = ["prusa/mk4s", "prusa/mk4s-mmu3"]
+[when.settings.filament_change]
+cooling_end_speed = 3.5
+[when.settings.gcode]
+filament_start = '''
+{if printer_notes!~/.*(MK4IS|XLIS|MK4S|MK3.9S|COREONE).*/}
+M900 K{if nozzle_diameter[0]==0.4}0.05{elsif nozzle_diameter[0]==0.25}0.14{elsif nozzle_diameter[0]==0.3}0.07{elsif nozzle_diameter[0]==0.35}0.06{elsif nozzle_diameter[0]==0.6}0.03{elsif nozzle_diameter[0]==0.5}0.035{elsif nozzle_diameter[0]==0.8}0.015{else}0{endif} ; Legacy LA
+{else}
+M572 S{if nozzle_diameter[0]==0.4}0.03{elsif nozzle_diameter[0]==0.5}0.022{elsif nozzle_diameter[0]==0.6}0.018{elsif nozzle_diameter[0]==0.8}0.012{elsif nozzle_diameter[0]==0.25}0.12{elsif nozzle_diameter[0]==0.3}0.075{else}0{endif} ; Pressure advance
+{endif}
+
+M142 S36 ; set heatbreak target temp'''

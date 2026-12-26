@@ -1,0 +1,66 @@
+schema = 1
+kind = "process"
+id = "dremel/standard-0.20"
+name = "Standard"
+extends = "dremel/base"
+
+[for]
+printer = "dremel/base"
+
+[settings.bottom_shell]
+layers = 4
+
+[settings.layer]
+first_layer_height = 0.1
+height = 0.2
+
+[settings.top_shell]
+layers = 4
+
+[[when]]
+printer = "dremel/3d20"
+[when.settings.bottom_shell]
+thickness = 0
+[when.settings.flow_ratio]
+bridge = 0.95
+[when.settings.ironing]
+flow = "15%"
+line_spacing = 0.1
+speed = 15
+type = "none"
+[when.settings.layer]
+first_layer_height = 0.2
+[when.settings.line_width]
+default = 0.45
+first_layer = 0.42
+inner_wall = 0.45
+outer_wall = 0.45
+sparse_infill = 0.45
+support = 0.38
+[when.settings.sparse_infill]
+min_area = 10
+wall_overlap = "25%"
+[when.settings.speed]
+bridge = 25
+first_layer = 50
+first_layer_infill = 35
+outer_wall = 60
+sparse_infill = 60
+support_interface = 80
+[when.settings.speed.overhang]
+from_25_percent = 20
+from_50_percent = 15
+[when.settings.support]
+top_z_distance = 0.3
+xy_distance = 0.35
+[when.settings.support.interface]
+bottom_layers = 1
+top_layers = 3
+top_spacing = 0.2
+[when.settings.top_shell]
+thickness = 0.8
+
+[[when]]
+printer = "dremel/3d45"
+[when.settings.speed]
+support = 55

@@ -1,0 +1,13 @@
+schema = 1
+kind = "process"
+id = "comgrow/draft-0.24"
+name = "Draft"
+extends = "comgrow/base"
+
+[for]
+printer = "comgrow/t500"
+nozzle = [0.4, 0.6]
+
+[settings.layer]
+first_layer_height = 0.28
+height = 0.24

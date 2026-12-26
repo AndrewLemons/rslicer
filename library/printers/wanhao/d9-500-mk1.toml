@@ -1,0 +1,17 @@
+schema = 1
+kind = "printer"
+id = "wanhao/d9-500-mk1"
+name = "D9-500 MK1"
+extends = "wanhao/d9-mk1-base"
+
+[printer]
+maker = "Wanhao"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+default = { process = "wanhao/standard-0.20", filaments = ["generic/pla"] }
+starter_filaments = ["generic/abs", "generic/petg", "generic/pla"]
+
+[settings.bed]
+printable_area = [[0, 0], [500, 0], [500, 500], [0, 500]]
+printable_height = 500

@@ -1,0 +1,18 @@
+schema = 1
+kind = "filament"
+id = "volumic/universal-ultra"
+name = "UNIVERSAL Ultra"
+extends = "base/univ"
+
+[for]
+printer = ["volumic/exo42-stage-2", "volumic/exo65-stage-2", "volumic/marlin-base", "volumic/sh65-stage-2", "volumic/vs30mk3-stage-2", "volumic/vs30sc2-stage-2"]
+
+[settings.flow]
+max_volumetric_speed = 22
+
+[settings.material]
+vendor = "Volumic"
+
+[settings.temperature]
+first_layer_nozzle = 210
+nozzle = 225

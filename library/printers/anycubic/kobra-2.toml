@@ -1,0 +1,85 @@
+schema = 1
+kind = "printer"
+id = "anycubic/kobra-2"
+name = "Kobra 2"
+extends = "anycubic/marlin-base"
+
+[printer]
+maker = "Anycubic"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/anycubic/kobra-2.png"
+bed = { model = "assets/anycubic/kobra-bed.stl", texture = "assets/anycubic/kobra-bed.svg" }
+default = { process = "anycubic/standard-0.20", filaments = ["anycubic/generic-pla"] }
+starter_filaments = ["anycubic/generic-abs", "anycubic/generic-asa", "anycubic/generic-pa", "anycubic/generic-pa-cf", "anycubic/generic-pc", "anycubic/generic-petg", "anycubic/generic-pla", "anycubic/generic-pla-cf", "anycubic/generic-pva", "anycubic/generic-tpu"]
+
+[settings.gcode]
+before_layer_change = '''
+;BEFORE_LAYER_CHANGE
+;[layer_num] @ [layer_z]mm
+G92 E0'''
+end = '''
+M104 S0 ;Extruder off
+M140 S0 ;Heatbed off
+M107 ;Fan off
+G91 ;Relative positioning
+G1 E-5 F3000 ;Retract filament
+G1 Z+0.3 F3000 ;Lift print head
+G28 X0 F3000 ;Home X axis
+M84 ;Disable stepper motors'''
+layer_change = '''
+;AFTER_LAYER_CHANGE
+;[layer_num] @ [layer_z]mm'''
+start = '''
+G90 ;Use absolute coordinates
+M83 ;Extruder relative mode
+M104 S[first_layer_temperature] ;Set extruder temp
+M140 S[first_layer_bed_temperature] ;Set bed temp
+M190 S[first_layer_bed_temperature] ;Wait for bed temp
+M109 S[first_layer_temperature] ;Wait for extruder temp
+G28 ;Move X/Y/Z to min endstops
+G1 Z0.28 ;Lift nozzle a bit
+G92 E0 ;Specify current extruder position as zero
+G1 Y3 F1800 ;Move Y to purge point
+G1 X60 E25 F500 ;Extrude 25mm of filament in a 5cm line
+G92 E0 ;Zero the extruded length again
+G1 E-2 F500 ;Retract a little
+G1 X70 F4000 ;Quickly wipe away from the filament line
+M117'''
+
+[settings.layer]
+max_height = 0.32
+min_height = 0.04
+
+[settings.limits.max_acceleration]
+extruding = 2500
+retracting = 2500
+x = 2500
+y = 2500
+z = 800
+
+[settings.limits.max_jerk]
+e = 10
+x = 15
+y = 10
+z = 2
+
+[settings.limits.max_speed]
+e = 80
+x = 300
+y = 250
+z = 8
+
+[settings.retraction]
+deretraction_speed = 80
+length = 2
+speed = 80
+
+[settings.retraction.tool_change]
+length = 1
+
+[[when]]
+mode = "normal"
+[when.settings.limits.max_acceleration]
+travel = 3000

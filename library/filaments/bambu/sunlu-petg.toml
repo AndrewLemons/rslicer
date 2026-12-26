@@ -1,0 +1,77 @@
+schema = 1
+kind = "filament"
+id = "bambu/sunlu-petg"
+name = "SUNLU PETG"
+extends = "bambu/petg-base"
+replaces = "sunlu/petg"
+
+[filament]
+codes = { bambu = "GFSNL08" }
+
+[for]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/p1p", "bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+
+[settings.fan]
+max_speed = 60
+
+[settings.flow]
+ratio = 0.94
+
+[settings.material]
+density = 1.27
+price = 22.99
+vendor = "SUNLU"
+
+[settings.retraction.hotend_change]
+length = 14
+
+[settings.temperature]
+first_layer_nozzle = 250
+max_nozzle = 280
+softening = 68
+
+[settings.temperature.bed]
+engineering = 60
+high_temperature = 60
+textured_pei = 60
+
+[settings.temperature.first_layer_bed]
+engineering = 60
+high_temperature = 60
+textured_pei = 60
+
+[[when]]
+printer = ["bambu/p1p", "bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+[when.settings.flow]
+max_volumetric_speed = 16
+ratio = 0.95
+[when.settings.retraction.cut]
+enabled = true
+length = 18
+
+[[when]]
+printer = "bambu/base"
+nozzle = 0.2
+[when.settings.fan]
+max_speed = 30
+min_speed = 10
+[when.settings.flow]
+max_volumetric_speed = 1
+
+[[when]]
+printer = ["bambu/a1", "bambu/a1-mini"]
+nozzle = 0.4
+[when.settings.fan]
+max_speed = 30
+min_speed = 10
+[when.settings.flow]
+max_volumetric_speed = 9
+
+[[when]]
+printer = ["bambu/p1p", "bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = 0.4
+[when.settings.fan]
+max_speed = 30
+min_speed = 10
+[when.settings.flow]
+max_volumetric_speed = 14

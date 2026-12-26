@@ -1,0 +1,17 @@
+schema = 1
+kind = "process"
+id = "tronxy/optimal-0.15"
+name = "Optimal"
+extends = "tronxy/base"
+
+[for]
+printer = "tronxy/x5sa-400-marlin-firmware"
+
+[settings.bottom_shell]
+layers = 4
+
+[settings.layer]
+height = 0.15
+
+[settings.top_shell]
+layers = 5

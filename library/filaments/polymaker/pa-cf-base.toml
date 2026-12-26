@@ -1,0 +1,42 @@
+schema = 1
+kind = "filament"
+id = "polymaker/pa-cf-base"
+name = "Polymaker PA-CF base"
+extends = "base/pa-cf"
+abstract = true
+
+[settings.exhaust_fan]
+during_print_speed = 70
+on_completion_speed = 70
+
+[settings.fan]
+full_speed_layer = 2
+
+[settings.flow]
+ratio = 0.95
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+
+'''
+filament_start = '''
+; Filament gcode
+{if activate_air_filtration[current_extruder] && support_air_filtration}
+M106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} 
+{endif}'''
+
+[settings.material]
+density = 1.06
+price = 99.99
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 12
+volume = 5
+
+[settings.temperature.bed]
+supertack = 0
+
+[settings.temperature.first_layer_bed]
+supertack = 0

@@ -1,0 +1,56 @@
+schema = 1
+kind = "printer"
+id = "ratrig/v-core-4-idex-400"
+name = "V-Core 4 IDEX 400"
+extends = "ratrig/base"
+
+[printer]
+maker = "RatRig"
+nozzles = [0.4, 0.5, 0.6, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+tools = 2
+image = "assets/ratrig/v-core-4-idex-300.png"
+bed = { model = "assets/ratrig/v-core-3-400-bed.stl", texture = "assets/ratrig/v-cast-bed.svg" }
+default = { process = "ratrig/quality-0.20", filaments = ["ratrig/generic-abs"] }
+starter_filaments = ["ratrig/generic-abs", "ratrig/generic-asa", "ratrig/generic-pa", "ratrig/generic-pa-cf", "ratrig/generic-pc", "ratrig/generic-pctg", "ratrig/generic-petg", "ratrig/generic-pla", "ratrig/generic-pla-cf", "ratrig/generic-pva", "ratrig/generic-tpu"]
+codes = { ratrig = "V-Core_4_IDEX_400" }
+
+[settings.bed]
+printable_area = [[0, 0], [400, 0], [400, 400], [0, 400]]
+printable_height = 400
+
+[settings.filament_change]
+manual = false
+
+[settings.gcode]
+filament_change = ""
+start = '''
+START_PRINT EXTRUDER_TEMP={first_layer_temperature[0]},{first_layer_temperature[1]} EXTRUDER_OTHER_LAYER_TEMP={temperature[0]},{temperature[1]} BED_TEMP=[first_layer_bed_temperature] INITIAL_TOOL={initial_tool} TOTAL_LAYER_COUNT={total_layer_count} X0={first_layer_print_min[0]} Y0={first_layer_print_min[1]} X1={first_layer_print_max[0]} Y1={first_layer_print_max[1]}'''
+
+[settings.multi_material]
+single_extruder = false
+
+[[when]]
+nozzle = 0.5
+[when.settings.layer]
+max_height = 0.32
+min_height = 0.07
+[when.settings.z_hop]
+below = 0.25
+
+[[when]]
+nozzle = [0.6, 0.8]
+[when.settings.layer]
+max_height = 0.4
+min_height = 0.1
+[when.settings.z_hop]
+below = 0.3
+
+[[when]]
+nozzle = 0.8
+[when.printer]
+default = { process = "ratrig/extra-big-0.35", filaments = ["generic/abs"] }
+[when.settings.layer]
+max_height = 0.5
+min_height = 0.12

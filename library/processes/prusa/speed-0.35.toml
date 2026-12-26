@@ -1,0 +1,44 @@
+schema = 1
+kind = "process"
+id = "prusa/speed-0.35"
+name = "Speed"
+extends = "prusa/base"
+
+[for]
+printer = "prusa/mk3s"
+nozzle = 0.6
+
+[settings.bottom_shell]
+thickness = 0.5
+
+[settings.elephant_foot]
+compensation = 0
+
+[settings.flow_ratio]
+bridge = 0.95
+
+[settings.layer]
+height = 0.3
+
+[settings.line_width]
+default = 0.5
+first_layer = 0.42
+inner_wall = 0.5
+internal_solid_infill = 0.5
+outer_wall = 0.6
+sparse_infill = 0.5
+support = 0.38
+top_surface = 0.45
+
+[settings.sparse_infill]
+wall_overlap = "10%"
+
+[settings.speed]
+inner_wall = 50
+internal_solid_infill = 80
+sparse_infill = 85
+support = 45
+top_surface = 40
+
+[settings.top_shell]
+thickness = 0.7

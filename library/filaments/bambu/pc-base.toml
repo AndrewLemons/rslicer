@@ -1,0 +1,25 @@
+schema = 1
+kind = "filament"
+id = "bambu/pc-base"
+name = "Bambu Lab PC base"
+extends = "base/pc"
+abstract = true
+
+[settings.cooling]
+min_layer_time = 12
+
+[settings.exhaust_fan]
+during_print_speed = 70
+on_completion_speed = 70
+
+[settings.fan]
+max_speed = 40
+
+[settings.material]
+min_nozzle_hardness = 3
+
+[settings.temperature.bed]
+supertack = 0
+
+[settings.temperature.first_layer_bed]
+supertack = 0

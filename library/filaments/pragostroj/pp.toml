@@ -1,0 +1,57 @@
+schema = 1
+kind = "filament"
+id = "pragostroj/pp"
+name = "PP"
+extends = "base/pp"
+
+[for]
+printer = "pragostroj/base"
+nozzle = [0.5, 0.8]
+
+[settings.cooling]
+min_layer_time = 5
+min_speed = 5
+
+[settings.fan]
+max_layer_time = 20
+
+[settings.flow]
+max_volumetric_speed = 8
+ratio = 1.1
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+'''
+
+[settings.material]
+density = 0.9
+price = 20
+shrinkage_xy = "101%"
+vendor = "Pragostroj"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.05
+
+[settings.temperature]
+first_layer_nozzle = 240
+max_nozzle = 240
+min_nozzle = 200
+nozzle = 240
+softening = 100
+
+[settings.temperature.bed]
+cool = 60
+engineering = 60
+high_temperature = 40
+textured_pei = 45
+
+[settings.temperature.first_layer_bed]
+cool = 60
+engineering = 60
+high_temperature = 40
+textured_pei = 45

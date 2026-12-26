@@ -1,0 +1,95 @@
+schema = 1
+kind = "filament"
+id = "creality/generic-asa-cf"
+name = "Generic ASA-CF"
+extends = "base/asa-cf"
+
+[[for]]
+printer = "creality/hi"
+nozzle = [0.4, 0.6]
+
+[[for]]
+printer = "creality/k2-plus"
+nozzle = 0.4
+
+[settings.cooling]
+min_layer_time = 5
+
+[settings.fan]
+max_speed = 80
+
+[settings.flow]
+max_volumetric_speed = 9
+ratio = 0.926
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode
+{if (position[2] > first_layer_height) }
+M104 S[nozzle_temperature]
+{else}
+M104 S[first_layer_temperature]
+{endif}
+'''
+
+[settings.material]
+vendor = "Generic"
+
+[settings.temperature]
+first_layer_nozzle = 260
+max_nozzle = 270
+softening = 110
+
+[settings.temperature.bed]
+cool = 105
+engineering = 105
+high_temperature = 105
+
+[settings.temperature.first_layer_bed]
+cool = 105
+engineering = 105
+high_temperature = 105
+textured_pei = 100
+
+[[when]]
+printer = "creality/k2-plus"
+[when.settings.cooling]
+min_layer_time = 12
+min_speed = 20
+[when.settings.fan]
+max_layer_time = 40
+max_speed = 30
+[when.settings.flow]
+max_volumetric_speed = 16
+ratio = 0.92
+[when.settings.gcode]
+filament_end = '''
+;filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+{if (layer_z > first_layer_height) }
+M104 S[nozzle_temperature]
+{else} 
+M104 S[first_layer_temperature]
+{endif}'''
+[when.settings.material]
+density = 1.2
+price = 30
+[when.settings.pressure_advance]
+value = 0.036
+[when.settings.temperature]
+chamber = 35
+control_chamber = true
+first_layer_nozzle = 270
+max_nozzle = 280
+min_nozzle = 250
+nozzle = 270
+[when.settings.temperature.bed]
+cool = 90
+high_temperature = 90
+textured_pei = 90
+[when.settings.temperature.first_layer_bed]
+cool = 90
+high_temperature = 90
+textured_pei = 90

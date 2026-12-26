@@ -1,0 +1,30 @@
+schema = 1
+kind = "filament"
+id = "volumic/pp-ultra-performance"
+name = "PP Ultra (Performance)"
+extends = "volumic/pp-base"
+
+[for]
+printer = ["volumic/exo42-idre", "volumic/exo42-idre-copy-mode", "volumic/exo42-idre-mirror-mode", "volumic/exo42-performance", "volumic/exo65-idre", "volumic/exo65-idre-copy-mode", "volumic/exo65-idre-mirror-mode", "volumic/exo65-performance", "volumic/sh65-idre", "volumic/sh65-idre-copy-mode", "volumic/sh65-idre-mirror-mode", "volumic/sh65-performance", "volumic/vs30sc2-performance"]
+
+[settings.fan]
+internal_bridge_speed = 100
+support_interface_speed = 100
+
+[settings.material]
+vendor = "Volumic"
+
+[settings.retraction]
+length = 3
+
+[settings.temperature]
+first_layer_nozzle = 205
+max_nozzle = 225
+min_nozzle = 200
+nozzle = 205
+
+[settings.temperature.bed]
+high_temperature = 70
+
+[settings.z_hop]
+height = 0.4

@@ -1,0 +1,25 @@
+schema = 1
+kind = "process"
+id = "qidi/high-quality-0.20"
+name = "High Quality"
+extends = "qidi/base"
+
+[for]
+printer = ["qidi/x-plus-5", "qidi/x-smart-5"]
+nozzle = 0.4
+
+[settings.layer]
+height = 0.2
+
+[settings.speed]
+inner_wall = 150
+internal_solid_infill = 200
+sparse_infill = 200
+travel = 350
+
+[[when]]
+printer = "qidi/x-smart-5"
+[when.settings.sparse_infill]
+density = "25%"
+[when.settings.wall]
+loops = 6

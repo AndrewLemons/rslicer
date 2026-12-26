@@ -1,0 +1,15 @@
+schema = 1
+kind = "filament"
+id = "afinia/value-abs"
+name = "Value ABS"
+extends = "afinia/abs-base"
+
+[for]
+printer = "afinia/h-1-hs"
+
+[settings.material]
+vendor = "Afinia"
+
+[settings.temperature]
+first_layer_nozzle = 245
+nozzle = 245

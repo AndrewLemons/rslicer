@@ -1,0 +1,31 @@
+schema = 1
+kind = "filament"
+id = "sovol/sunlu-petg"
+name = "SUNLU PETG"
+extends = "sovol/petg-base"
+replaces = "sunlu/petg"
+
+[filament]
+codes = { bambu = "GFSNL08" }
+
+[for]
+printer = "sovol/sv08-max"
+
+[settings.cooling]
+keep_outer_wall_speed = true
+min_layer_time = 12
+
+[settings.flow]
+max_volumetric_speed = 13
+
+[settings.material]
+vendor = "SUNLU"
+
+[settings.pressure_advance]
+value = 0.052
+
+[settings.retraction]
+length = 0.5
+
+[settings.z_hop]
+height = 0.4

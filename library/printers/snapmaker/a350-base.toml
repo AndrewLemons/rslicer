@@ -1,0 +1,114 @@
+schema = 1
+kind = "printer"
+id = "snapmaker/a350-base"
+name = "A350 base"
+extends = "snapmaker/marlin2-base"
+abstract = true
+
+[settings.bed]
+printable_area = [[0, 0], [320, 0], [320, 350], [0, 350]]
+
+[settings.gcode]
+end = '''
+G92 E0
+
+G0 Z{max_layer_z + 2.0} F600
+; retract the filament to make it easier to replace
+G0 E-5 F200
+G28
+
+  M104 S0
+M140 S0
+M107
+M220 S100
+M84
+
+;
+; DON'T REMOVE these lines if you're using the smfix (https://github.com/macdylan/SMFix)
+; min_x = [first_layer_print_min_0]
+; min_y = [first_layer_print_min_1]
+; max_x = [first_layer_print_max_0]
+; max_y = [first_layer_print_max_1]
+; max_z = [max_layer_z]
+; total_layer_number = [layer_num]
+;'''
+filament_change = ""
+start = '''
+; Model: Snapmaker A350
+; Update: 20240922
+; Maintained by https://github.com/macdylan/3dp-configs
+; Printer : [printer_preset]
+; Profile : [print_preset]
+; Plate   : [plate_name]
+
+T[initial_extruder]
+
+M140 S{first_layer_bed_temperature[initial_extruder]}
+
+; you can clean the nozzle
+M104 S165
+M204 S100
+G28
+G0 Z216 F960.0
+G0 Y175.0 F3420.0
+G0 X160.0
+
+M190 R{first_layer_bed_temperature[initial_extruder]}
+
+G28
+{if 0==1} ; boundary check(for dual/quick swap kit), not recommanded if there are any clamps 
+  G0 X0
+  G0 Z0.2 F960.0
+  G0 Y0 F3420.0
+  G0 X320
+  G0 Y350
+  G0 X0
+  G0 Y0
+{endif}
+
+M83
+{if 1==1 && max(hot_plate_temp_initial_layer[initial_extruder], hot_plate_temp[initial_extruder]) >= 90}
+G0 Z0.06
+G92 Z0 ;reset z
+{endif}
+
+; flush initial nozzle
+T[initial_extruder]
+M104 S{max(250, min(290, nozzle_temperature_initial_layer[(initial_extruder % 2 == 0 ? min(initial_extruder + initial_extruder, 63) : max(initial_extruder - (1-initial_extruder), 0))] + 15))}; common flush temp
+G0 Z1.6 F960.0
+G0 X{( initial_extruder % 2 == 0 ? 145.0 : 175.0 )} F3420.0
+G0 Y0 F3420.0
+
+M109 S{max(250, min(290, nozzle_temperature_initial_layer[(initial_extruder % 2 == 0 ? min(initial_extruder + initial_extruder, 63) : max(initial_extruder - (1-initial_extruder), 0))] + 15))} C2 W1
+G1 E15 F80.0
+G92 E0
+
+M106 S{min(255, (fan_max_speed[(initial_extruder % 2 == 0 ? min(initial_extruder + initial_extruder, 63) : max(initial_extruder - (1-initial_extruder), 0))] + 10) * 2.55)}
+
+M104 S{nozzle_temperature_initial_layer[(initial_extruder % 2 == 0 ? min(initial_extruder + initial_extruder, 63) : max(initial_extruder - (1-initial_extruder), 0))] + 5}
+
+G1 E9.0 F200
+G92 E0
+G1 E6.0 Z4.6 F200
+G92 E0
+
+G0 Z5.6 F200
+M107
+
+G0 X{( initial_extruder % 2 == 0 ? 100.0 : 220.0 )} F3420.0
+G0 Z0.3 F960.0
+M109 S{nozzle_temperature_initial_layer[(initial_extruder % 2 == 0 ? min(initial_extruder + initial_extruder, 63) : max(initial_extruder - (1-initial_extruder), 0))]} C3 W1
+G1 E3 F200
+G92 E0
+G1 X{( initial_extruder % 2 == 0 ? 0 : 320 )} E6.23628 F3420.0
+G92 E0
+
+G1 E-{retraction_length[initial_extruder]} F200
+G92 E0
+G0 Y20 F3420.0
+
+; ready [plate_name]'''
+
+[settings.retraction]
+deretraction_speed = 45
+speed = 45

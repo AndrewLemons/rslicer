@@ -1,0 +1,25 @@
+schema = 1
+kind = "process"
+id = "peopoly/draft-0.24"
+name = "Draft"
+extends = "peopoly/base"
+
+[for]
+printer = "peopoly/magneto-x"
+nozzle = 0.4
+
+[settings.layer]
+height = 0.24
+
+[settings.line_width]
+top_surface = 0.45
+
+[settings.speed]
+first_layer = 50
+gap_fill = 230
+internal_solid_infill = 230
+outer_wall = 180
+sparse_infill = 230
+
+[settings.support]
+threshold_angle = 35

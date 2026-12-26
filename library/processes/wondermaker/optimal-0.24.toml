@@ -1,0 +1,16 @@
+schema = 1
+kind = "process"
+id = "wondermaker/optimal-0.24"
+name = "Optimal"
+extends = "wondermaker/base"
+description = "Compared with the default profile of a 0.6 mm nozzle, it has a smaller layer height, and results in less apparent layer lines and slight higher printing quality, but longer printing time."
+
+[for]
+printer = "wondermaker/base"
+nozzle = 0.6
+
+[settings.ironing]
+inset = 0.31
+
+[settings.layer]
+height = 0.24

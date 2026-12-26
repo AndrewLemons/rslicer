@@ -1,0 +1,29 @@
+schema = 1
+kind = "printer"
+id = "tiertime/up600-hs"
+name = "UP600 HS"
+extends = "tiertime/base"
+
+[printer]
+maker = "Tiertime"
+nozzles = [0.4, 0.6, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/tiertime/up600-hs.png"
+default = { process = "tiertime/standard-0.20", filaments = ["generic/pla-matte"] }
+starter_filaments = ["tiertime/abs", "tiertime/pla"]
+codes = { tiertime = "my_tiertime_up600_01" }
+
+[settings.bed]
+printable_area = [[0, 0], [500, 0], [500, 400], [0, 400]]
+printable_height = 600
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "tiertime/fine-0.18" }
+
+[[when]]
+nozzle = 0.8
+[when.printer]
+default = { process = "tiertime/standard-0.40" }

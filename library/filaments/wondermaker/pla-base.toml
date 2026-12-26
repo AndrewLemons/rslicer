@@ -1,0 +1,24 @@
+schema = 1
+kind = "filament"
+id = "wondermaker/pla-base"
+name = "WonderMaker PLA base"
+extends = "base/pla"
+abstract = true
+
+[settings.gcode]
+filament_end = " "
+filament_start = " "
+
+[settings.material]
+density = 1.32
+price = 24.99
+
+[settings.ramming.multi_tool]
+enabled = true
+volume = 10
+
+[settings.temperature.bed]
+high_temperature = 55
+
+[settings.temperature.first_layer_bed]
+high_temperature = 55

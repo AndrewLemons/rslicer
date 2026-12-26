@@ -1,0 +1,31 @@
+schema = 1
+kind = "process"
+id = "prusa/draft-0.25"
+name = "Draft"
+extends = "prusa/base"
+
+[for]
+printer = "prusa/coreone-indx-base"
+
+[settings.acceleration]
+inner_wall = 7000
+
+[settings.layer]
+height = 0.25
+
+[settings.line_width]
+inner_wall = 0.5
+internal_solid_infill = 0.5
+outer_wall = 0.5
+sparse_infill = 0.5
+
+[settings.speed]
+inner_wall = 250
+internal_solid_infill = 250
+sparse_infill = 300
+
+[settings.support]
+top_z_distance = 0.25
+
+[settings.wall]
+min_width = "90%"

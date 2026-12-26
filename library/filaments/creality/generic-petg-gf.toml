@@ -1,0 +1,85 @@
+schema = 1
+kind = "filament"
+id = "creality/generic-petg-gf"
+name = "Generic PETG-GF"
+extends = "base/petg-gf"
+
+[for]
+printer = ["creality/k2", "creality/k2-plus", "creality/k2-pro"]
+nozzle = 0.4
+
+[settings.fan]
+min_speed = 40
+
+[settings.fan.overhang]
+speed = 90
+
+[settings.flow]
+max_volumetric_speed = 10
+ratio = 0.93
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+
+[settings.material]
+density = 1.28
+price = 17
+vendor = "Generic"
+
+[settings.retraction]
+before_wipe = "100%"
+
+[settings.temperature]
+chamber = 50
+control_chamber = true
+max_nozzle = 270
+
+[settings.temperature.bed]
+engineering = 50
+
+[settings.temperature.first_layer_bed]
+cool = 70
+engineering = 55
+
+[[when]]
+printer = "creality/k2-plus"
+[when.settings.cooling]
+min_layer_time = 12
+[when.settings.fan]
+max_speed = 90
+min_speed = 60
+[when.settings.fan.overhang]
+speed = 100
+threshold = "10%"
+[when.settings.flow]
+max_volumetric_speed = 8
+ratio = 1
+[when.settings.gcode]
+filament_end = '''
+;filament end gcode 
+'''
+[when.settings.pressure_advance]
+value = 0.08
+[when.settings.retraction]
+deretraction_speed = 0
+length = 0.5
+speed = 30
+[when.settings.temperature]
+chamber = 35
+first_layer_nozzle = 270
+nozzle = 270
+[when.settings.temperature.bed]
+engineering = 0
+[when.settings.temperature.first_layer_bed]
+engineering = 0
+
+[[when]]
+printer = "creality/k2-pro"
+[when.settings.temperature.bed]
+cool = 100
+engineering = 105
+[when.settings.temperature.first_layer_bed]
+cool = 100
+engineering = 105

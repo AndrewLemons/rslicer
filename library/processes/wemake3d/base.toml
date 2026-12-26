@@ -1,0 +1,111 @@
+schema = 1
+kind = "process"
+id = "wemake3d/base"
+name = "WEMAKE3D base"
+extends = "base/common"
+abstract = true
+
+[settings.acceleration]
+default = 3000
+inner_wall = 3500
+outer_wall = 3000
+top_surface = 3500
+travel = 5000
+
+[settings.bottom_shell]
+layers = 5
+
+[settings.bridge]
+counterbore_holes = "partial"
+
+[settings.brim]
+width = 8
+
+[settings.elephant_foot]
+compensation = 1
+
+[settings.line_width]
+inner_wall = "110%"
+internal_solid_infill = 0.4
+sparse_infill = "110%"
+support = 0.4
+
+[settings.output]
+arc_fitting = "enabled"
+
+[settings.output.exclude_object]
+enabled = false
+
+[settings.seam]
+position = "aligned_back"
+
+[settings.skirt]
+loops = 1
+min_length = 4
+
+[settings.solid_infill]
+wall_overlap = "35%"
+
+[settings.sparse_infill]
+pattern = "rectilinear"
+wall_overlap = "25%"
+
+[settings.speed]
+bridge = 50
+first_layer = 40
+first_layer_infill = 45
+gap_fill = 150
+inner_wall = 150
+internal_solid_infill = 250
+outer_wall = 200
+slow_layers = 2
+sparse_infill = 250
+top_surface = 200
+travel = 250
+
+[settings.speed.overhang]
+from_50_percent = 30
+slow_curled_walls = true
+
+[settings.support]
+bottom_z_distance = 0.275
+pattern = "honeycomb"
+pattern_spacing = 5
+style = "snug"
+top_z_distance = 0.275
+xy_distance = 0.8
+
+[settings.support.interface]
+pattern = "rectilinear"
+
+[settings.support.tree]
+branch_angle = 30
+
+[settings.top_shell]
+layers = 7
+
+[settings.wall]
+generator = "classic"
+loops = 3
+order = "inner_outer_inner"
+
+[[when]]
+nozzle = [0.2, 0.3, 0.4]
+[when.settings.bridge]
+thick = true
+
+[[when]]
+nozzle = 0.3
+[when.settings.line_width]
+default = 0.32
+outer_wall = 0.32
+top_surface = 0.32
+
+[[when]]
+printer = "wemake3d/phoenixprov1"
+[when.settings.acceleration]
+default = 2000
+inner_wall = 2500
+outer_wall = 2500
+top_surface = 1500
+travel = 3000

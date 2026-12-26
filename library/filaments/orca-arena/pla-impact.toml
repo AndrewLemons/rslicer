@@ -1,0 +1,17 @@
+schema = 1
+kind = "filament"
+id = "orca-arena/pla-impact"
+name = "PLA Impact"
+extends = "orca-arena/pla-base"
+
+[for]
+printer = "orca-arena/x1-carbon"
+nozzle = 0.4
+
+[settings.flow]
+max_volumetric_speed = 23.2
+ratio = 0.95
+
+[settings.material]
+price = 25.4
+vendor = "Orca Arena"

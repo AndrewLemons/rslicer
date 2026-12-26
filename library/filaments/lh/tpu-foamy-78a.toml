@@ -1,0 +1,57 @@
+schema = 1
+kind = "filament"
+id = "lh/tpu-foamy-78a"
+name = "TPU Foamy 78A"
+extends = "lh/tpu-base"
+
+[for]
+printer = "lh/base"
+
+[settings.cooling]
+min_layer_time = 5
+min_speed = 20
+
+[settings.fan]
+max_layer_time = 30
+max_speed = 60
+
+[settings.fan.overhang]
+speed = 70
+
+[settings.flow]
+max_volumetric_speed = 4
+ratio = 0.85
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode
+; MPC_SET HEATER=extruder FILAMENT_DENSITY=1.02 FILAMENT_HEAT_CAPACITY=2
+; MAX_FAN LINK_AUX=0 
+SET_PRESSURE_ADVANCE EXTRUDER=extruder SMOOTH_TIME=0.04'''
+
+[settings.material]
+density = 1.02
+vendor = "LH Stinger"
+
+[settings.pressure_advance]
+value = 0.06
+
+[settings.retraction]
+length = 1.2
+min_travel = 1
+speed = 30
+
+[settings.temperature]
+first_layer_nozzle = 260
+max_nozzle = 280
+min_nozzle = 240
+nozzle = 265
+
+[settings.temperature.bed]
+high_temperature = 25
+
+[settings.temperature.first_layer_bed]
+high_temperature = 25
+
+[settings.z_hop]
+height = 0

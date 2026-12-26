@@ -1,0 +1,69 @@
+schema = 1
+kind = "filament"
+id = "anycubic/polymaker-pla-pro-metallic"
+name = "Polymaker PLA Pro Metallic"
+extends = "anycubic/pla-base"
+
+[for]
+printer = "anycubic/kobra-s1"
+
+[settings.auxiliary_fan]
+speed = 0
+
+[settings.cooling]
+min_layer_time = 10
+min_speed = 5
+
+[settings.exhaust_fan]
+enabled = false
+
+[settings.filament_change]
+cooling_end_speed = 3.4
+cooling_moves = 4
+cooling_start_speed = 2.2
+loading_speed = 28
+loading_start_speed = 3
+unloading_speed = 90
+unloading_start_speed = 100
+
+[settings.flow]
+max_volumetric_speed = 16
+ratio = 0.85
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+'''
+
+[settings.material]
+density = 1.23
+min_nozzle_hardness = 0
+price = 0
+vendor = "Polymaker"
+
+[settings.pressure_advance]
+enabled = false
+value = 0.02
+
+[settings.ramming.multi_tool]
+flow = 10
+volume = 10
+
+[settings.temperature]
+max_nozzle = 230
+softening = 55
+
+[settings.temperature.bed]
+cool = 50
+engineering = 50
+high_temperature = 50
+textured_pei = 50
+
+[settings.temperature.first_layer_bed]
+cool = 50
+engineering = 50
+high_temperature = 50
+textured_pei = 50

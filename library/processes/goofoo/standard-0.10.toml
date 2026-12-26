@@ -1,0 +1,64 @@
+schema = 1
+kind = "process"
+id = "goofoo/standard-0.10"
+name = "Standard"
+extends = "goofoo/base"
+
+[for]
+printer = "goofoo/velo-plus"
+nozzle = 0.2
+
+[settings.acceleration]
+first_layer = 1000
+internal_solid_infill = 3000
+outer_wall = 2500
+sparse_infill = 3000
+
+[settings.bottom_shell]
+layers = 6
+
+[settings.bridge]
+thick = true
+
+[settings.brim]
+type = "none"
+
+[settings.layer]
+height = 0.1
+
+[settings.output.exclude_object]
+enabled = false
+
+[settings.sparse_infill]
+anchor_length = "600%"
+min_area = 70
+pattern = "grid"
+
+[settings.sparse_infill.combination]
+enabled = true
+
+[settings.speed]
+gap_fill = 200
+outer_wall = 100
+small_wall = 200
+support_interface = 100
+
+[settings.support]
+bottom_z_distance = 0.1
+enabled = true
+pattern = "rectilinear"
+top_z_distance = 0.1
+
+[settings.support.interface]
+bottom_layers = -1
+pattern = "rectilinear"
+top_layers = 3
+top_spacing = 0
+
+[settings.top_shell]
+layers = 12
+
+[settings.wall]
+generator = "classic"
+order = "outer_inner"
+single_on_top = true

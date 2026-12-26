@@ -1,0 +1,36 @@
+schema = 1
+kind = "filament"
+id = "dremc/pa6-cf"
+name = "PA6-CF"
+extends = "base/pa6-cf"
+
+[settings.fan]
+max_speed = 60
+
+[settings.flow]
+max_volumetric_speed = 12
+ratio = 0.95
+
+[settings.material]
+density = 1.25
+price = 68
+vendor = "DREMC"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 12
+volume = 5
+
+[settings.temperature]
+first_layer_nozzle = 270
+min_nozzle = 260
+nozzle = 270
+softening = 215
+
+[settings.temperature.bed]
+supertack = 0
+textured_pei = 90
+
+[settings.temperature.first_layer_bed]
+supertack = 0
+textured_pei = 90

@@ -1,0 +1,55 @@
+schema = 1
+kind = "filament"
+id = "creality/pa-base"
+name = "Creality PA base"
+extends = "base/pa"
+abstract = true
+
+[settings.exhaust_fan]
+on_completion_speed = 80
+
+[settings.fan]
+min_speed = 30
+
+[settings.fan.overhang]
+threshold = "0%"
+
+[settings.gcode]
+filament_end = '''
+;filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+{if (layer_z > first_layer_height) }
+M104 S[nozzle_temperature]
+{else} 
+M104 S[first_layer_temperature]
+{endif}'''
+
+[settings.material]
+density = 1.12
+
+[settings.temperature]
+chamber = 35
+first_layer_nozzle = 260
+nozzle = 260
+
+[settings.temperature.bed]
+cool = 50
+high_temperature = 50
+textured_pei = 50
+
+[settings.temperature.first_layer_bed]
+high_temperature = 50
+textured_pei = 50
+
+[[when]]
+printer = ["creality/ender-3-v3-plus", "creality/ender-5-max", "creality/k1-cfs-c", "creality/k1-max-cfs-c", "creality/k1c", "creality/k1c-cfs-c"]
+[when.settings.z_hop]
+surfaces = "all"
+
+[[when]]
+printer = ["creality/ender-3-v3-plus", "creality/ender-5-max", "creality/k1-cfs-c", "creality/k1-max-cfs-c", "creality/k1c-cfs-c"]
+[when.settings.z_hop]
+above = 0
+below = 0

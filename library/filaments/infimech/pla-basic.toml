@@ -1,0 +1,18 @@
+schema = 1
+kind = "filament"
+id = "infimech/pla-basic"
+name = "PLA Basic"
+extends = "infimech/pla-base"
+
+[for]
+printer = ["infimech/ex", "infimech/ex-aps"]
+
+[settings.flow]
+ratio = 0.98
+
+[settings.material]
+vendor = "InfiMech"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.034

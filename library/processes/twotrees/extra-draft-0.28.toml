@@ -1,0 +1,19 @@
+schema = 1
+kind = "process"
+id = "twotrees/extra-draft-0.28"
+name = "Extra Draft"
+extends = "twotrees/base"
+
+[for]
+printer = ["twotrees/sk1", "twotrees/sp-5-klipper"]
+
+[settings.layer]
+height = 0.28
+
+[settings.speed]
+inner_wall = 200
+
+[[when]]
+printer = "twotrees/sp-5-klipper"
+[when.settings.line_width]
+top_surface = 0.45

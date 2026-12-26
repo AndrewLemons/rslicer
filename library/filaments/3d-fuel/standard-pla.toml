@@ -1,0 +1,13 @@
+schema = 1
+kind = "filament"
+id = "3d-fuel/standard-pla"
+name = "Standard PLA"
+extends = "3d-fuel/pla-base"
+
+[settings.material]
+vendor = "3D-Fuel"
+
+[settings.temperature]
+first_layer_nozzle = 230
+min_nozzle = 230
+nozzle = 230

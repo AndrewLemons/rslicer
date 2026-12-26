@@ -1,0 +1,29 @@
+schema = 1
+kind = "printer"
+id = "lh/stinger"
+name = "Stinger"
+extends = "lh/base"
+
+[printer]
+maker = "LH"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/lh/stinger.png"
+bed = { model = "assets/lh/stinger-bed.stl", texture = "assets/lh/stinger-bed.svg" }
+default = { process = "lh/daily-0.20", filaments = ["lh/pla"] }
+starter_filaments = ["lh/abs", "lh/asa", "lh/pc-cf", "lh/pctg", "lh/petg", "lh/pla", "lh/tpu", "lh/tpu-foamy-78a"]
+codes = { lh = "LHS_M_base" }
+
+[installed]
+nozzle_material = "brass"
+
+[settings.filament_change]
+manual = true
+
+[settings.gcode]
+end = '''
+PRINT_END'''
+start = '''
+PRINT_START_LHS BED=[bed_temperature_initial_layer_single] HOTEND=[nozzle_temperature_initial_layer] AUTOMESH=1 AUTOPURGE=1 QUIETMODE={if print_preset =~ /.*Quiet.*/ }1{else}0{endif}
+'''

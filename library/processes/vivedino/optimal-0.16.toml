@@ -1,0 +1,21 @@
+schema = 1
+kind = "process"
+id = "vivedino/optimal-0.16"
+name = "Optimal"
+extends = "vivedino/base"
+
+[for]
+printer = ["vivedino/xplorer-dual-gantry", "vivedino/xplorer-idex", "vivedino/xplorer-iqex", "vivedino/xplorer-single"]
+nozzle = 0.4
+
+[settings.bottom_shell]
+layers = 4
+
+[settings.layer]
+height = 0.16
+
+[settings.skirt]
+distance = 3
+
+[settings.top_shell]
+layers = 5

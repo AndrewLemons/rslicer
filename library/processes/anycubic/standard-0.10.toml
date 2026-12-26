@@ -1,0 +1,103 @@
+schema = 1
+kind = "process"
+id = "anycubic/standard-0.10"
+name = "Standard"
+extends = "anycubic/base"
+
+[[for]]
+printer = "anycubic/kobra-3-v2"
+nozzle = 0.2
+
+[[for]]
+printer = ["anycubic/kobra-3-max-v2", "anycubic/kobra-s1-max"]
+nozzle = 0.25
+
+[settings.bottom_shell]
+layers = 5
+
+[settings.layer]
+first_layer_height = 0.15
+height = 0.1
+
+[settings.line_width]
+inner_wall = 0.3
+sparse_infill = 0.3
+support = 0.27
+
+[settings.ooze_prevention]
+temperature_change = 0
+
+[settings.speed.overhang]
+from_50_percent = 30
+
+[settings.wall]
+detect_thin = false
+loops = 4
+
+[[when]]
+nozzle = 0.2
+[when.settings.acceleration]
+default = 10000
+inner_wall = 6000
+travel = 15000
+[when.settings.brim]
+gap = 0.15
+type = "outer"
+[when.settings.elephant_foot]
+compensation = 0.075
+[when.settings.extrusion_rate_smoothing]
+segment_length = 5
+[when.settings.flow_ratio]
+bridge = 0.9
+top_surface = 0.97
+[when.settings.flush]
+into_support = false
+[when.settings.ironing]
+flow = "15%"
+line_spacing = 0.1
+[when.settings.jerk]
+default = 10
+inner_wall = 10
+outer_wall = 10
+travel = 12
+[when.settings.layer]
+first_layer_height = 0.1
+[when.settings.line_width]
+first_layer = 0.25
+inner_wall = 0.22
+sparse_infill = 0.22
+support = 0.22
+[when.settings.prime_tower]
+purge_line_spacing = "120%"
+width = 35
+[when.settings.prime_volume]
+default = 20
+[when.settings.raft]
+first_layer_expansion = 2
+[when.settings.sparse_infill]
+anchor_length = 400
+max_anchor_length = 10
+pattern = "honeycomb_3d"
+[when.settings.speed]
+first_layer = 30
+first_layer_infill = 30
+gap_fill = 100
+internal_solid_infill = 120
+outer_wall = 80
+sparse_infill = 150
+top_surface = 120
+travel = 350
+[when.settings.speed.overhang]
+from_10_percent = 60
+[when.settings.support]
+pattern_spacing = 0.2
+threshold_angle = 40
+[when.settings.support.interface]
+top_layers = 2
+top_spacing = 0.5
+
+[[when]]
+printer = ["anycubic/kobra-3-v2", "anycubic/kobra-s1-max"]
+[when.settings.support]
+bottom_z_distance = 0.1
+top_z_distance = 0.1

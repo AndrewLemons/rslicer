@@ -1,0 +1,48 @@
+schema = 1
+kind = "filament"
+id = "chuanying/generic-abs"
+name = "Generic ABS"
+extends = "generic/abs"
+replaces = "generic/abs"
+
+[for]
+printer = "chuanying/x1"
+
+[settings.cooling]
+min_layer_time = 8
+min_speed = 20
+
+[settings.fan]
+support_interface_speed = 80
+
+[settings.flow]
+max_volumetric_speed = 15
+ratio = 0.98
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode
+;right_extruder_material: ABS
+'''
+
+[settings.pressure_advance]
+enabled = true
+value = 0.04
+
+[settings.temperature]
+softening = 100
+
+[settings.temperature.bed]
+high_temperature = 105
+
+[[when]]
+nozzle = 0.25
+[when.settings.fan]
+max_speed = 50
+[when.settings.flow]
+max_volumetric_speed = 2
+ratio = 1
+[when.settings.material]
+price = 40
+[when.settings.pressure_advance]
+value = 0.1

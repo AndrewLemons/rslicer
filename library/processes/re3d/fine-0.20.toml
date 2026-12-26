@@ -1,0 +1,19 @@
+schema = 1
+kind = "process"
+id = "re3d/fine-0.20"
+name = "Fine"
+extends = "re3d/base"
+
+[for]
+printer = ["re3d/gigabot-4", "re3d/gigabot-4-xlt", "re3d/terabot-4"]
+nozzle = 0.4
+
+[settings.layer]
+height = 0.2
+
+[settings.line_width]
+default = 0.44
+first_layer = 0.6
+inner_wall = 0.44
+outer_wall = 0.44
+top_surface = 0.44

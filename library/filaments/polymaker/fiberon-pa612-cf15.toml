@@ -1,0 +1,44 @@
+schema = 1
+kind = "filament"
+id = "polymaker/fiberon-pa612-cf15"
+name = "Fiberon PA612-CF15"
+extends = "polymaker/pa-cf-base"
+
+[for]
+printer = ["bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = 0.4
+
+[settings.auxiliary_fan]
+off_first_layers = 3
+
+[settings.drying]
+cooling_temperature = [150]
+softening_temperature = [150]
+
+[settings.drying.ams]
+heat_distortion_temperature = [165]
+temperature = [65, 85, 65, 85]
+time = [12, 12, 12, 12]
+
+[settings.drying.chamber]
+time = [18]
+
+[settings.exhaust_fan]
+enabled = true
+
+[settings.flow]
+ratio = 0.96
+volumetric_speed_coefficients = [0, 0, 0, 0, 0, 0]
+
+[settings.material]
+adhesiveness = 400
+density = 1.03
+price = 94.99
+vendor = "Polymaker"
+
+[settings.retraction.extruder_change]
+length = 0
+
+[settings.temperature]
+min_nozzle = 250
+softening = 206

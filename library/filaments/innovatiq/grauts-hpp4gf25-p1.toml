@@ -1,0 +1,113 @@
+schema = 1
+kind = "filament"
+id = "innovatiq/grauts-hpp4gf25-p1"
+name = "Grauts HPP4GF25 P1"
+
+[for]
+printer = "innovatiq/tiq2"
+nozzle = 0.4
+process = "innovatiq/standard-0.20-hpp4gf25-grauts"
+
+[settings.cooling]
+min_layer_time = 3
+
+[settings.fan]
+always_on = true
+max_layer_time = 30
+max_speed = 80
+min_speed = 10
+off_first_layers = 3
+
+[settings.fan.overhang]
+speed = 80
+threshold = "25%"
+
+[settings.filament_change]
+cooling_end_speed = 3.5
+cooling_moves = 2
+cooling_start_speed = 10
+loading_speed = 10
+loading_start_speed = 50
+stamping_distance = 45
+stamping_speed = 29
+unloading_speed = 100
+
+[settings.flow]
+max_volumetric_speed = 12
+ratio = 0.926
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+{if current_extruder==0}
+G1 Z{layer_z+2} F900 ; safe distance for T0 while tool change
+G1 X-17 Y1 F9000
+G1 X-17 Y45 F9000
+G1 Y1 F9000
+G1 Y45 F9000
+{endif}
+
+{if current_extruder==1}
+{if current_extruder==0}T1{endif}
+G1 X-23 Y3 F9000
+G1 Y45 F9000
+G1 Y3 F9000
+G1 Y45 F9000
+{endif}
+'''
+filament_start = '''
+; Filament gcode
+{if current_extruder==0}
+G1 X-17 Y1 F9000
+G1 Y45 F9000
+G1 Y1 F9000
+G1 Y45 F9000
+{if layer_z==0}G1 Z{first_layer_height + 2.0}{endif}
+{if layer_z==0}G1 X[first_layer_print_min_0] Y[first_layer_print_min_1]{endif}
+{if layer_z==0}G1 Z{layer_z}{endif}
+{endif}
+
+{if current_extruder==1}
+G1 X-23 Y3 F9000
+G1 Y45 F9000
+G1 Y3 F9000
+G1 Y45 F9000
+{endif}
+'''
+
+[settings.material]
+color = "#000000"
+density = 1.09
+price = 70.58
+shrinkage_xy = "98.994%"
+shrinkage_z = "99%"
+type = "HPP4GF25"
+vendor = "iQ Materials"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 40
+
+[settings.retraction]
+length = 4
+speed = 40
+
+[settings.temperature]
+first_layer_nozzle = 220
+idle_nozzle = 180
+max_nozzle = 280
+min_nozzle = 220
+nozzle = 220
+softening = 127
+
+[settings.temperature.bed]
+cool = 105
+engineering = 105
+high_temperature = 110
+textured_pei = 105
+
+[settings.temperature.first_layer_bed]
+cool = 105
+engineering = 105
+high_temperature = 110
+textured_pei = 105

@@ -1,0 +1,49 @@
+schema = 1
+kind = "filament"
+id = "beta/pla-high-speed"
+name = "PLA High Speed"
+extends = "beta/pla-base"
+
+[for]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/h2d", "bambu/p1p", "bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.flow]
+max_volumetric_speed = 18
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode
+{if  (bed_temperature[current_extruder] >55)||(bed_temperature_initial_layer[current_extruder] >55)}M106 P3 S200
+{elsif(bed_temperature[current_extruder] >50)||(bed_temperature_initial_layer[current_extruder] >50)}M106 P3 S150
+{elsif(bed_temperature[current_extruder] >45)||(bed_temperature_initial_layer[current_extruder] >45)}M106 P3 S50
+{endif}
+
+{if activate_air_filtration[current_extruder] && support_air_filtration}
+M106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} 
+{endif}'''
+
+[settings.material]
+density = 1.24
+price = 20
+vendor = "BETA"
+
+[[when]]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/p1p"]
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+{if  (bed_temperature[current_extruder] >45)||(bed_temperature_initial_layer[current_extruder] >45)}M106 P3 S255
+{elsif(bed_temperature[current_extruder] >35)||(bed_temperature_initial_layer[current_extruder] >35)}M106 P3 S180
+{endif}
+
+{if activate_air_filtration[current_extruder] && support_air_filtration}
+M106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} 
+{endif}'''
+
+[[when]]
+printer = "bambu/h2d"
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+'''

@@ -1,0 +1,23 @@
+schema = 1
+kind = "printer"
+id = "volumic/vs30ultra"
+name = "VS30ULTRA"
+extends = "volumic/marlin-base"
+
+[printer]
+maker = "Volumic"
+model = "VS30ULTRA"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/volumic/vs30ultra.png"
+bed = { model = "assets/volumic/vs30mk3-bed.stl" }
+default = { process = "volumic/normal-speed-0.15", filaments = ["volumic/universal-ultra"] }
+starter_filaments = ["volumic/universal-ultra"]
+codes = { volumic = "V300B" }
+
+[settings.bed]
+printable_area = [[0, 0], [290, 0], [290, 200], [0, 200]]
+
+[settings.layer]
+min_height = 0.05

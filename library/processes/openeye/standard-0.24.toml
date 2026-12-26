@@ -1,0 +1,23 @@
+schema = 1
+kind = "process"
+id = "openeye/standard-0.24"
+name = "Standard"
+extends = "openeye/base"
+
+[for]
+printer = "openeye/peacock-v2"
+nozzle = 0.4
+
+[settings.layer]
+height = 0.24
+
+[settings.line_width]
+top_surface = 0.45
+
+[settings.support]
+threshold_angle = 35
+
+[settings.top_shell]
+layers = 4
+paint_penetration_layers = 4
+thickness = 1

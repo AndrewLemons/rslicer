@@ -1,0 +1,35 @@
+schema = 1
+kind = "process"
+id = "prusa/draft-0.30"
+name = "Draft"
+extends = "prusa/base"
+
+[for]
+printer = "prusa/mk3s"
+nozzle = 0.4
+
+[settings.flow_ratio]
+bridge = 0.95
+
+[settings.layer]
+height = 0.3
+
+[settings.line_width]
+default = 0.5
+inner_wall = 0.5
+internal_solid_infill = 0.5
+outer_wall = 0.6
+sparse_infill = 0.5
+support = 0.38
+top_surface = 0.45
+
+[settings.speed]
+inner_wall = 50
+internal_solid_infill = 80
+small_wall = 30
+sparse_infill = 85
+support = 45
+support_interface = 36
+
+[settings.support]
+xy_distance = 0.36

@@ -1,0 +1,26 @@
+schema = 1
+kind = "process"
+id = "creality/strength-0.20"
+name = "Strength"
+extends = "creality/base"
+
+[for]
+printer = "creality/k2-plus"
+nozzle = 0.4
+
+[settings.layer]
+height = 0.2
+
+[settings.line_width]
+support = 0.42
+
+[settings.sparse_infill]
+density = "30%"
+
+[settings.speed]
+inner_wall = 200
+outer_wall = 100
+sparse_infill = 250
+
+[settings.wall]
+loops = 6

@@ -1,0 +1,148 @@
+schema = 1
+kind = "filament"
+id = "qidi/asa-aero"
+name = "ASA-Aero"
+extends = "base/asa-aero"
+
+[for]
+printer = ["qidi/klipper-base", "qidi/marlin-base"]
+nozzle = 0.4
+
+[settings.cooling]
+min_layer_time = 4
+min_speed = 20
+
+[settings.exhaust_fan]
+during_print_speed = 0
+enabled = true
+on_completion_speed = 0
+
+[settings.fan]
+always_on = true
+max_layer_time = 40
+min_speed = 10
+
+[settings.fan.overhang]
+speed = 80
+
+[settings.flow]
+max_volumetric_speed = 16
+ratio = 0.7
+
+[settings.material]
+density = 1.03
+price = 20
+vendor = "QIDI"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.021
+
+[settings.retraction]
+length = 0.01
+
+[settings.temperature]
+chamber = 60
+first_layer_nozzle = 250
+nozzle = 260
+
+[settings.temperature.bed]
+cool = 80
+supertack = 80
+textured_cool = 80
+
+[settings.temperature.first_layer_bed]
+cool = 80
+supertack = 80
+textured_cool = 80
+
+[[when]]
+printer = ["qidi/q-base", "qidi/x-plus-5", "qidi/x-smart-5"]
+[when.settings.drying]
+cooling_temperature = [35]
+softening_temperature = [40]
+[when.settings.drying.ams]
+heat_distortion_temperature = [45]
+suitable_models = ["1"]
+temperature = [40, 40, 40, 40]
+time = [8, 8, 8, 8]
+[when.settings.drying.chamber]
+bed_temperature = [90]
+time = [12]
+[when.settings.flow]
+max_volumetric_speed = 12
+[when.settings.gcode]
+filament_end = '''
+; Filament-specific end gcode 
+;END gcode for filament'''
+filament_start = '''
+; Filament start gcode'''
+[when.settings.material]
+adhesiveness = 200
+price = 0
+[when.settings.retraction]
+min_travel = 0
+on_layer_change = false
+[when.settings.wipe]
+enabled = false
+[when.settings.z_hop]
+height = 0
+
+[[when]]
+printer = ["qidi/q2c", "qidi/x-smart-5"]
+[when.settings.temperature]
+chamber = 0
+
+[[when]]
+printer = ["qidi/marlin-base", "qidi/x-max-3", "qidi/x-plus-3", "qidi/x-smart-3", "qidi/x-smart-5"]
+[when.settings.exhaust_fan]
+during_print_speed = 40
+[when.settings.temperature]
+nozzle = 270
+
+[[when]]
+printer = "qidi/x-max-4"
+[when.settings.flow]
+max_volumetric_speed = 12
+[when.settings.gcode]
+filament_end = '''
+; Filament-specific end gcode 
+;END gcode for filament'''
+filament_start = '''
+; Filament start gcode'''
+[when.settings.material]
+adhesiveness = 200
+price = 0
+[when.settings.prime_volume]
+filament_change = 30
+[when.settings.retraction]
+min_travel = 0
+on_layer_change = false
+[when.settings.wipe]
+enabled = false
+[when.settings.z_hop]
+height = 0
+
+[[when]]
+printer = ["qidi/x-plus-5", "qidi/x-smart-5"]
+[when.settings.auxiliary_fan]
+off_first_layers = 3
+[when.settings.drying.ams]
+suitable_models = ["1"]
+[when.settings.exhaust_fan]
+during_print_speed = 0
+[when.settings.flow]
+max_volumetric_speed = 12
+[when.settings.gcode]
+filament_end = '''
+; Filament-specific end gcode 
+;END gcode for filament'''
+filament_start = '''
+; Filament start gcode'''
+[when.settings.material]
+adhesiveness = 200
+price = 0
+[when.settings.prime_tower]
+temperature_drop = 0
+[when.settings.prime_volume]
+filament_change = 30

@@ -1,0 +1,65 @@
+schema = 1
+kind = "printer"
+id = "colido/diy-4.0"
+name = "DIY 4.0"
+extends = "colido/klipper-base"
+
+[printer]
+maker = "CoLiDo"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/colido/diy-4.0.png"
+default = { process = "colido/standard-0.20", filaments = ["colido/generic-pla"] }
+starter_filaments = ["colido/generic-abs", "colido/generic-petg", "colido/generic-pla", "colido/generic-tpu"]
+codes = { colido = "CoLiDo_DIY_4_0" }
+
+[installed]
+nozzle_material = "brass"
+
+[settings.bed]
+printable_area = [[0, 0], [225, 0], [225, 220], [0, 220]]
+printable_height = 230
+
+[settings.bed_mesh]
+max = [235, 220]
+min = [46, 20]
+probe_distance = [37.8, 40]
+
+[settings.clearance]
+height_to_lid = 135
+height_to_rod = 35
+radius = 40
+
+[settings.extruder]
+offset = [-32, 0]
+
+[settings.gcode]
+end = '''
+PRINT_END
+'''
+layer_change = '''
+;AFTER_LAYER_CHANGE
+;[layer_z]
+'''
+start = '''
+PRINT_START EXTRUDER=[nozzle_temperature_initial_layer] BED=[bed_temperature_initial_layer_single] SPEED_WALL=[initial_layer_speed]
+; You can use following code instead if your PRINT_START macro support Chamber and print area bedmesh
+'''
+
+[settings.limits.max_jerk]
+x = 12
+y = 12
+
+[settings.nozzle]
+height = 4
+
+[settings.retraction]
+deretraction_speed = 20
+speed = 20
+
+[[when]]
+mode = "normal"
+[when.settings.limits.max_speed]
+x = 800
+y = 800

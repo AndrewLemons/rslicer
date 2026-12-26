@@ -1,0 +1,71 @@
+schema = 1
+kind = "filament"
+id = "ginger-additive/generic-petg"
+name = "Generic PETG"
+extends = "generic/petg"
+replaces = "generic/petg"
+
+[for]
+printer = "ginger-additive/ginger-g1"
+
+[settings.auxiliary_fan]
+speed = 70
+
+[settings.cooling]
+min_layer_time = 30
+min_speed = 1
+
+[settings.fan]
+always_on = false
+max_layer_time = 100
+max_speed = 0
+min_speed = 0
+off_first_layers = 4
+
+[settings.fan.overhang]
+enabled = false
+threshold = "50%"
+
+[settings.flow]
+max_volumetric_speed = 200
+pellet_coefficient = 1
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+M106 P3 S0
+'''
+filament_start = '''
+SET_PRESSURE_ADVANCE EXTRUDER=extruder SMOOTH_TIME=0.5'''
+
+[settings.material]
+density = 1.23
+diameter = 1.12838
+min_nozzle_hardness = 0
+price = 6
+
+[settings.pressure_advance]
+enabled = true
+value = 0.3
+
+[settings.ramming.multi_tool]
+enabled = false
+flow = 10
+volume = 10
+
+[settings.temperature]
+first_layer_nozzle = 220
+min_nozzle = 210
+nozzle = 220
+softening = 75
+
+[settings.temperature.bed]
+cool = 35
+supertack = 35
+textured_pei = 55
+
+[settings.temperature.first_layer_bed]
+cool = 35
+high_temperature = 75
+supertack = 35
+textured_pei = 55

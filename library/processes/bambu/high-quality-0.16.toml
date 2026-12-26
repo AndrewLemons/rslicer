@@ -1,0 +1,91 @@
+schema = 1
+kind = "process"
+id = "bambu/high-quality-0.16"
+name = "High Quality"
+extends = "bambu/base"
+description = "Compared with the default profile of a 0.4 mm nozzle, it has a smaller layer height, lower speeds and acceleration, and the sparse infill pattern is Gyroid. So, it results in less apparent layer lines and much higher printing quality, but much longer printing time."
+
+[for]
+printer = ["bambu/h2c", "bambu/single-nozzle-base", "bambu/x2d"]
+nozzle = 0.4
+
+[settings.acceleration]
+default = 3000
+outer_wall = 2000
+
+[settings.bottom_shell]
+layers = 4
+paint_penetration_layers = 4
+
+[settings.layer]
+height = 0.16
+
+[settings.sparse_infill]
+pattern = "gyroid"
+
+[settings.speed]
+internal_solid_infill = 200
+outer_wall = 60
+top_surface = 150
+
+[settings.support]
+bottom_z_distance = 0.16
+threshold_angle = 25
+top_z_distance = 0.16
+
+[settings.top_shell]
+layers = 6
+paint_penetration_layers = 6
+
+[[when]]
+printer = ["bambu/a1", "bambu/a2l", "bambu/p1p", "bambu/p1s", "bambu/p2s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+[when.settings.acceleration]
+default = 4000
+[when.settings.speed]
+sparse_infill = 200
+[when.settings.speed.overhang]
+from_10_percent = 60
+
+[[when]]
+printer = "bambu/h2c"
+[when.settings.acceleration]
+default = 4000
+[when.settings.ironing]
+flow = "25%"
+speed = 20
+[when.settings.speed]
+internal_solid_infill = 180
+sparse_infill = 180
+
+[[when]]
+printer = "bambu/h2s"
+[when.settings.acceleration]
+default = 4000
+[when.settings.ironing]
+flow = "25%"
+speed = 20
+[when.settings.speed]
+sparse_infill = 200
+
+[[when]]
+printer = "bambu/x2d"
+[when.settings.acceleration]
+default = 4000
+[when.settings.flow_ratio]
+bridge = 1.5
+[when.settings.speed]
+internal_solid_infill = 180
+sparse_infill = 180
+
+[[when]]
+printer = "bambu/x2d"
+tool = 2
+[when.settings.acceleration]
+default = 1000
+outer_wall = 1000
+[when.settings.speed]
+inner_wall = 100
+internal_solid_infill = 100
+outer_wall = 50
+sparse_infill = 100
+top_surface = 100

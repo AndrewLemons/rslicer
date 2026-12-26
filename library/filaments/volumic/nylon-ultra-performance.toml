@@ -1,0 +1,18 @@
+schema = 1
+kind = "filament"
+id = "volumic/nylon-ultra-performance"
+name = "NYLON Ultra (Performance)"
+extends = "volumic/pa-base"
+
+[for]
+printer = ["volumic/exo42-idre", "volumic/exo42-idre-copy-mode", "volumic/exo42-idre-mirror-mode", "volumic/exo42-performance", "volumic/exo65-idre", "volumic/exo65-idre-copy-mode", "volumic/exo65-idre-mirror-mode", "volumic/exo65-performance", "volumic/sh65-idre", "volumic/sh65-idre-copy-mode", "volumic/sh65-idre-mirror-mode", "volumic/sh65-performance", "volumic/vs30sc2-performance"]
+
+[settings.flow]
+max_volumetric_speed = 30
+
+[settings.material]
+vendor = "Volumic"
+
+[settings.temperature]
+first_layer_nozzle = 245
+nozzle = 245

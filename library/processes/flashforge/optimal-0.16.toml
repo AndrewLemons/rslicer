@@ -1,0 +1,47 @@
+schema = 1
+kind = "process"
+id = "flashforge/optimal-0.16"
+name = "Optimal"
+extends = "flashforge/base"
+
+[for]
+printer = "flashforge/guider-2s"
+
+[settings.acceleration.to_deceleration]
+enabled = true
+
+[settings.bottom_shell]
+thickness = 0.8
+
+[settings.ironing]
+flow = "10%"
+line_spacing = 0.15
+speed = 30
+
+[settings.layer]
+height = 0.16
+
+[settings.output]
+label_objects = true
+
+[settings.sparse_infill.combination]
+enabled = true
+
+[settings.speed]
+bridge = 25
+gap_fill = 30
+inner_wall = 60
+outer_wall = 25
+skirt = 10
+slow_layers = 0
+sparse_infill = 200
+support = 80
+
+[settings.support]
+pattern = "default"
+
+[settings.support.tree]
+branch_diameter = 2
+
+[settings.wall]
+generator = "arachne"

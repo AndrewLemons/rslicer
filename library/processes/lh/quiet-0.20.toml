@@ -1,0 +1,54 @@
+schema = 1
+kind = "process"
+id = "lh/quiet-0.20"
+name = "Quiet"
+extends = "lh/base"
+
+[for]
+printer = "lh/base"
+
+[settings.acceleration]
+default = 10000
+inner_wall = 10000
+internal_solid_infill = 10000
+outer_wall = 5000
+sparse_infill = 10000
+top_surface = 10000
+travel = 10000
+
+[settings.acceleration.to_deceleration]
+enabled = true
+factor = "75%"
+
+[settings.gap_fill]
+min_length = 10
+
+[settings.jerk]
+default = 5
+first_layer = 5
+infill = 5
+inner_wall = 5
+outer_wall = 5
+top_surface = 5
+travel = 5
+
+[settings.layer]
+height = 0.2
+
+[settings.raft]
+first_layer_density = "60%"
+
+[settings.sparse_infill]
+wall_overlap = "10%"
+
+[settings.speed]
+bridge = 40
+first_layer_infill = 100
+first_layer_travel = 180
+internal_bridge = 60
+support = 170
+support_interface = 170
+travel = 200
+
+[settings.wall]
+loops = 2

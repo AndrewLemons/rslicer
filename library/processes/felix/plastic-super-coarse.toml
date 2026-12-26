@@ -1,0 +1,27 @@
+schema = 1
+kind = "process"
+id = "felix/plastic-super-coarse"
+name = "Plastic Super Coarse"
+extends = "felix/base"
+
+[for]
+printer = ["felix/pro-3", "felix/pro-l-3.0", "felix/pro-xl-3.0", "felix/tec-4"]
+nozzle = 0.7
+
+[settings.layer]
+first_layer_height = 0.5
+height = 0.5
+
+[settings.speed]
+first_layer = 20
+first_layer_infill = 20
+inner_wall = 40
+internal_solid_infill = 20
+outer_wall = 20
+sparse_infill = 40
+support = 40
+top_surface = 20
+
+[settings.support]
+bottom_z_distance = 0.5
+top_z_distance = 0.5

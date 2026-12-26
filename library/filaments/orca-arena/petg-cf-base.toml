@@ -1,0 +1,42 @@
+schema = 1
+kind = "filament"
+id = "orca-arena/petg-cf-base"
+name = "Orca Arena PETG-CF base"
+extends = "base/petg-cf"
+abstract = true
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.fan]
+max_layer_time = 20
+max_speed = 30
+min_speed = 0
+
+[settings.fan.overhang]
+speed = 90
+threshold = "25%"
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+M106 P3 S0
+'''
+filament_start = '''
+; filament start gcode
+{if (bed_temperature[current_extruder] >45)||(bed_temperature_initial_layer[current_extruder] >45)}M106 P3 S180
+{elsif (bed_temperature[current_extruder] >50)||(bed_temperature_initial_layer[current_extruder] >50)}M106 P3 S255
+{endif};Prevent PLA from jamming'''
+
+[settings.material]
+price = 34.99
+
+[settings.temperature]
+softening = 75
+
+[settings.temperature.bed]
+supertack = 35
+
+[settings.temperature.first_layer_bed]
+supertack = 35

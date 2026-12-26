@@ -1,0 +1,67 @@
+schema = 1
+kind = "filament"
+id = "base/petg-cf"
+name = "PETG-CF base"
+abstract = true
+
+[settings.cooling]
+min_layer_time = 6
+
+[settings.exhaust_fan]
+during_print_speed = 70
+on_completion_speed = 70
+
+[settings.fan]
+always_on = true
+max_layer_time = 30
+max_speed = 40
+min_speed = 5
+off_first_layers = 3
+
+[settings.fan.overhang]
+threshold = "10%"
+
+[settings.flow]
+max_volumetric_speed = 12
+ratio = 0.95
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+{if (bed_temperature[current_extruder] >80)||(bed_temperature_initial_layer[current_extruder] >80)}M106 P3 S255
+{elsif (bed_temperature[current_extruder] >60)||(bed_temperature_initial_layer[current_extruder] >60)}M106 P3 S180
+{endif}
+
+{if activate_air_filtration[current_extruder] && support_air_filtration}
+M106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} 
+{endif}'''
+
+[settings.material]
+density = 1.25
+min_nozzle_hardness = 40
+price = 30
+type = "PETG-CF"
+
+[settings.temperature]
+first_layer_nozzle = 255
+max_nozzle = 270
+min_nozzle = 240
+nozzle = 255
+softening = 70
+
+[settings.temperature.bed]
+cool = 0
+engineering = 70
+high_temperature = 70
+supertack = 70
+textured_pei = 70
+
+[settings.temperature.first_layer_bed]
+cool = 0
+engineering = 70
+high_temperature = 70
+supertack = 70
+textured_pei = 70

@@ -1,0 +1,19 @@
+schema = 1
+kind = "process"
+id = "eryone/fine-0.18"
+name = "Fine"
+extends = "eryone/base"
+
+[for]
+printer = ["eryone/er20", "eryone/er20-klipper"]
+nozzle = 0.6
+
+[settings.ironing]
+inset = 0.31
+
+[settings.layer]
+height = 0.18
+
+[settings.support]
+bottom_z_distance = 0.18
+top_z_distance = 0.18

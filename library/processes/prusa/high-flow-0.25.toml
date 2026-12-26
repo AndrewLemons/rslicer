@@ -1,0 +1,29 @@
+schema = 1
+kind = "process"
+id = "prusa/high-flow-0.25"
+name = "High Flow"
+extends = "prusa/base"
+
+[for]
+printer = ["prusa/mini-is", "prusa/mk3.5"]
+nozzle = 0.6
+
+[settings.acceleration]
+default = 2500
+inner_wall = 4000
+outer_wall = 4000
+top_surface = 2000
+
+[settings.layer]
+height = 0.25
+
+[settings.speed]
+first_layer = 40
+first_layer_infill = 70
+gap_fill = 70
+inner_wall = 180
+internal_solid_infill = 190
+outer_wall = 180
+small_wall = 170
+sparse_infill = 190
+support = 110

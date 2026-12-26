@@ -1,0 +1,58 @@
+schema = 1
+kind = "filament"
+id = "goofoo/abs"
+name = "ABS"
+extends = "base/abs"
+
+[settings.exhaust_fan]
+on_completion_speed = 70
+
+[settings.fan]
+off_first_layers = 1
+
+[settings.flow]
+ratio = 0.926
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+
+[settings.material]
+min_nozzle_hardness = 3
+vendor = "Goofoo"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 15
+
+[settings.temperature.bed]
+high_temperature = 110
+supertack = 0
+
+[settings.temperature.first_layer_bed]
+high_temperature = 110
+supertack = 0
+
+[[when]]
+nozzle = [0.2, 0.4, 0.6, 0.8]
+nozzle_flow = "high"
+[when.settings.flow]
+max_volumetric_speed = 20
+
+[[when]]
+nozzle = [0.2, 0.4, 0.6, 0.8]
+nozzle_flow = "extra_high"
+[when.settings.flow]
+max_volumetric_speed = 25
+
+[[when]]
+nozzle_flow = "high"
+extruder = "bowden"
+[when.settings.flow]
+max_volumetric_speed = 18
+
+[[when]]
+printer = ["flashforge/adventurer-4-series", "flashforge/guider4", "flashforge/guider4-pro", "prusa/core-one", "prusa/core-one-l", "prusa/mk4-mmu3-base", "prusa/mk4s", "sovol/sv06"]
+[when.settings.flow]
+max_volumetric_speed = 12

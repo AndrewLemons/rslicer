@@ -1,0 +1,19 @@
+schema = 1
+kind = "filament"
+id = "school-house-spools/transparent-petg"
+name = "Transparent PETG"
+extends = "school-house-spools/petg-base"
+
+[settings.fan]
+max_speed = 30
+
+[settings.flow]
+max_volumetric_speed = 6
+
+[settings.material]
+price = 17
+vendor = "School House Spools"
+
+[settings.temperature]
+first_layer_nozzle = 250
+nozzle = 245

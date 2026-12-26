@@ -1,0 +1,128 @@
+schema = 1
+kind = "filament"
+id = "flashforge/pa"
+name = "PA"
+extends = "flashforge/pa-base"
+
+[[for]]
+printer = ["flashforge/guider4", "flashforge/guider4-pro"]
+nozzle = 0.4
+
+[[for]]
+printer = ["flashforge/guider4", "flashforge/guider4-pro"]
+nozzle = 0.6
+nozzle_flow = "high"
+
+[settings.exhaust_fan]
+during_print_speed = 40
+on_completion_speed = 50
+
+[settings.fan]
+min_speed = 30
+support_interface_speed = 100
+
+[settings.fan.overhang]
+speed = 100
+
+[settings.flow]
+max_volumetric_speed = 15
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode
+;right_extruder_material: PA
+'''
+
+[settings.material]
+density = 1.24
+vendor = "Flashforge"
+
+[settings.temperature]
+chamber = 60
+control_chamber = true
+softening = 110
+
+[settings.temperature.bed]
+textured_cool = 0
+
+[settings.temperature.first_layer_bed]
+textured_cool = 0
+
+[[when]]
+nozzle_flow = "standard"
+[when.settings.flow]
+max_volumetric_speed = 8
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+;right_extruder_material:PA
+'''
+[when.settings.retraction]
+length = 1.2
+[when.settings.temperature.bed]
+textured_cool = 40
+[when.settings.temperature.first_layer_bed]
+textured_cool = 40
+
+[[when]]
+nozzle = 0.6
+[when.settings.cooling]
+min_speed = 15
+[when.settings.exhaust_fan]
+on_completion_speed = 40
+[when.settings.fan]
+max_speed = 80
+min_speed = 50
+off_first_layers = 2
+support_interface_speed = 80
+[when.settings.fan.overhang]
+speed = 80
+threshold = "25%"
+[when.settings.filament_change]
+unloading_speed = 40
+unloading_start_speed = 40
+[when.settings.flow]
+ratio = 0.96
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+; right_extruder_material:PA
+
+
+'''
+[when.settings.material]
+density = 1.04
+[when.settings.pressure_advance]
+value = 0.023
+[when.settings.temperature]
+first_layer_nozzle = 290
+max_nozzle = 295
+min_nozzle = 240
+nozzle = 290
+softening = 108
+[when.settings.temperature.bed]
+engineering = 105
+high_temperature = 105
+textured_pei = 105
+[when.settings.temperature.first_layer_bed]
+engineering = 105
+high_temperature = 105
+textured_pei = 105
+
+[[when]]
+printer = "flashforge/guider4"
+nozzle = 0.4
+nozzle_flow = "high"
+[when.settings.temperature.bed]
+cool = 80
+engineering = 80
+textured_cool = 40
+textured_pei = 80
+[when.settings.temperature.first_layer_bed]
+cool = 80
+engineering = 80
+textured_cool = 40
+textured_pei = 80

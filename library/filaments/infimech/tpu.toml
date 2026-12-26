@@ -1,0 +1,11 @@
+schema = 1
+kind = "filament"
+id = "infimech/tpu"
+name = "TPU"
+extends = "infimech/tpu-base"
+
+[for]
+printer = "infimech/tx-hardened-steel-nozzle"
+
+[settings.material]
+vendor = "InfiMech"

@@ -1,0 +1,22 @@
+schema = 1
+kind = "process"
+id = "rolohaundesign/fine-0.12"
+name = "Fine"
+extends = "rolohaundesign/base"
+
+[for]
+printer = "rolohaundesign/rook-mk1-ldo"
+nozzle = [0.2, 0.4, 0.6]
+
+[settings.bottom_shell]
+layers = 5
+
+[settings.layer]
+height = 0.12
+
+[settings.support]
+bottom_z_distance = 0.08
+top_z_distance = 0.08
+
+[settings.top_shell]
+layers = 6

@@ -1,0 +1,184 @@
+schema = 1
+kind = "filament"
+id = "qidi/pet-cf"
+name = "PET-CF"
+extends = "base/pet-cf"
+
+[for]
+printer = ["qidi/klipper-base", "qidi/marlin-base"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.cooling]
+min_layer_time = 8
+min_speed = 20
+
+[settings.exhaust_fan]
+during_print_speed = 100
+enabled = true
+on_completion_speed = 0
+
+[settings.fan]
+max_layer_time = 10
+max_speed = 40
+min_speed = 20
+
+[settings.flow]
+max_volumetric_speed = 15
+
+[settings.gcode]
+filament_end = " "
+filament_start = " "
+
+[settings.material]
+density = 1.3
+price = 20
+vendor = "QIDI"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.025
+
+[settings.temperature]
+first_layer_nozzle = 280
+max_nozzle = 350
+nozzle = 280
+softening = 108
+
+[settings.temperature.bed]
+cool = 70
+engineering = 80
+supertack = 70
+textured_cool = 70
+textured_pei = 80
+
+[settings.temperature.first_layer_bed]
+cool = 70
+engineering = 80
+high_temperature = 80
+supertack = 70
+textured_cool = 70
+textured_pei = 80
+
+[[when]]
+nozzle = 0.4
+[when.settings.pressure_advance]
+value = 0.032
+
+[[when]]
+printer = ["qidi/q-base", "qidi/x-plus-5"]
+[when.settings.cooling]
+min_layer_time = 5
+[when.settings.drying]
+cooling_temperature = [35]
+softening_temperature = [40]
+[when.settings.drying.ams]
+heat_distortion_temperature = [45]
+suitable_models = ["1"]
+temperature = [40, 40, 40, 40]
+time = [8, 8, 8, 8]
+[when.settings.drying.chamber]
+bed_temperature = [90]
+time = [12]
+[when.settings.flow]
+max_volumetric_speed = 8
+[when.settings.gcode]
+filament_end = '''
+; Filament-specific end gcode 
+;END gcode for filament'''
+filament_start = '''
+; Filament start gcode'''
+[when.settings.material]
+adhesiveness = 800
+min_nozzle_hardness = 0
+price = 0
+[when.settings.temperature]
+max_nozzle = 320
+min_nozzle = 280
+softening = 185
+
+[[when]]
+printer = ["qidi/marlin-base", "qidi/x-max-3", "qidi/x-plus-3", "qidi/x-smart-3"]
+[when.settings.flow]
+max_volumetric_speed = 12
+[when.settings.pressure_advance]
+value = 0.01
+[when.settings.temperature]
+first_layer_nozzle = 320
+nozzle = 320
+
+[[when]]
+printer = "qidi/x-max-4"
+[when.settings.cooling]
+min_layer_time = 2
+[when.settings.fan]
+max_layer_time = 5
+max_speed = 30
+min_speed = 10
+[when.settings.flow]
+max_volumetric_speed = 8
+[when.settings.gcode]
+filament_end = '''
+; Filament-specific end gcode 
+;END gcode for filament'''
+filament_start = '''
+; Filament start gcode'''
+[when.settings.material]
+adhesiveness = 800
+min_nozzle_hardness = 0
+price = 0
+[when.settings.prime_volume]
+filament_change = 30
+[when.settings.temperature]
+max_nozzle = 320
+min_nozzle = 280
+softening = 185
+
+[[when]]
+printer = "qidi/x-plus-4"
+[when.settings.cooling]
+min_layer_time = 5
+
+[[when]]
+printer = ["qidi/x-plus-5", "qidi/x-smart-5"]
+[when.settings.auxiliary_fan]
+off_first_layers = 3
+[when.settings.flow]
+max_volumetric_speed = 8
+[when.settings.gcode]
+filament_end = '''
+; Filament-specific end gcode 
+;END gcode for filament'''
+filament_start = '''
+; Filament start gcode'''
+[when.settings.material]
+price = 0
+[when.settings.prime_tower]
+temperature_drop = 0
+[when.settings.prime_volume]
+filament_change = 30
+[when.settings.temperature]
+max_nozzle = 320
+softening = 185
+
+[[when]]
+printer = "qidi/x-smart-5"
+[when.settings.drying]
+cooling_temperature = [35]
+softening_temperature = [40]
+[when.settings.drying.ams]
+heat_distortion_temperature = [45]
+suitable_models = ["1"]
+temperature = [40, 40, 40, 40]
+time = [8, 8, 8, 8]
+[when.settings.drying.chamber]
+bed_temperature = [90]
+time = [12]
+[when.settings.material]
+adhesiveness = 800
+min_nozzle_hardness = 0
+[when.settings.pressure_advance]
+value = 0.01
+[when.settings.temperature]
+first_layer_nozzle = 320
+min_nozzle = 280
+nozzle = 320

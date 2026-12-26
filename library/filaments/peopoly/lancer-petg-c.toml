@@ -1,0 +1,26 @@
+schema = 1
+kind = "filament"
+id = "peopoly/lancer-petg-c"
+name = "Lancer PETG-C"
+extends = "peopoly/petg-base"
+
+[for]
+printer = "peopoly/magneto-x"
+
+[settings.fan]
+min_speed = 5
+
+[settings.flow]
+max_volumetric_speed = 32
+ratio = 0.9
+
+[settings.material]
+vendor = "Peopoly"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.04
+
+[settings.temperature]
+first_layer_nozzle = 235
+nozzle = 225

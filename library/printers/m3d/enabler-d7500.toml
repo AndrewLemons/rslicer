@@ -1,0 +1,53 @@
+schema = 1
+kind = "printer"
+id = "m3d/enabler-d7500"
+name = "Enabler D7500"
+extends = "m3d/base"
+
+[printer]
+maker = "M3D"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/m3d/enabler-d7500.png"
+bed = { texture = "assets/m3d/enabler-d7500-bed.svg" }
+default = { process = "m3d/standard-0.20", filaments = ["m3d/enabler-pla"] }
+starter_filaments = ["generic/pla"]
+codes = { m3d = "M3D_D7500" }
+
+[installed]
+nozzle_material = "brass"
+
+[settings.bed]
+printable_area = [[0, 0], [150, 0], [150, 150], [0, 150]]
+
+[settings.gcode]
+end = '''
+M104 S0
+;Retract the filament
+G92 E1
+G1 E-1 F300
+G1 X0 Y140
+G1 Y150 F4000
+M18 X Y E
+M18 S36000'''
+start = '''
+M104 S{first_layer_temperature[0]} ; Begin Heating
+
+G91 ; Relative coordinates
+G1 Z10 ; Lift the head abit
+G90 ; Back to absolute coordinates
+G28 ; Home All
+G1 Z10 F500 ; Dont want to burn the bed while heating
+M109 S{first_layer_temperature[0]} ; Wait for pre-heat
+; Prime the extruder
+G92 E0 ; Set Extruder position to be 0
+G1 E5 F100 ; Extrude a bit in the air
+G1 X0 Y5 Z0.1 F500 ; Touch Down
+G92 E0 ; Set Extruder position to be 0
+G1 X100 Z0.3 E10 F500 ; Nozzle wipe
+G92 E0 ; Set Extruder position to be 0'''
+
+[settings.limits.max_speed]
+x = 60
+y = 60

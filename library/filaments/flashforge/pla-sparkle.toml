@@ -1,0 +1,28 @@
+schema = 1
+kind = "filament"
+id = "flashforge/pla-sparkle"
+name = "PLA Sparkle"
+extends = "flashforge/pla-base"
+
+[[for]]
+printer = ["flashforge/ad5x", "flashforge/adventurer-5m", "flashforge/adventurer-5m-pro", "flashforge/adventurer-a5"]
+
+[[for]]
+printer = ["flashforge/guider4", "flashforge/guider4-pro"]
+nozzle = [0.25, 0.4, 0.6]
+
+[settings.material]
+vendor = "Flashforge"
+
+[[when]]
+printer = "flashforge/ad5x"
+[when.settings.temperature.bed]
+cool = 45
+
+[[when]]
+printer = ["flashforge/adventurer-5m", "flashforge/adventurer-5m-pro", "flashforge/adventurer-a5", "flashforge/guider4", "flashforge/guider4-pro"]
+nozzle = 0.6
+nozzle_flow = "standard"
+[when.settings.temperature]
+first_layer_nozzle = 220
+nozzle = 220

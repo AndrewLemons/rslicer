@@ -1,0 +1,89 @@
+schema = 1
+kind = "printer"
+id = "innovatiq/base"
+name = "innovatiQ base"
+extends = "base/marlin"
+abstract = true
+
+[settings.clearance]
+height_to_lid = 140
+height_to_rod = 36
+radius = 65
+
+[settings.gcode]
+layer_change = '''
+;AFTER_LAYER_CHANGE
+;[layer_z]'''
+pause = '''
+M10710 S0'''
+
+[settings.layer]
+min_height = 0.08
+
+[settings.limits]
+write_to_gcode = false
+
+[settings.limits.max_acceleration]
+extruding = 20000
+retracting = 5000
+travel = 20000
+
+[settings.limits.max_jerk]
+e = 2.5
+x = 9
+y = 9
+z = 0.2
+
+[settings.limits.max_speed]
+e = 25
+z = 15
+
+[settings.multi_material]
+single_extruder = false
+
+[settings.notes]
+printer = "Machine file version 1.0 20251106"
+
+[settings.output]
+omit_remaining_time = true
+thumbnails = []
+
+[settings.ramming]
+enabled = false
+
+[settings.retraction]
+deretraction_speed = 30
+length = 0.8
+min_travel = 1
+
+[settings.retraction.tool_change]
+extra_restart_length = -0.2
+
+[[when]]
+nozzle = [0.25, 0.8]
+[when.settings.layer]
+max_height = 0.8
+[when.settings.z_hop]
+height = 0.25
+
+[[when]]
+nozzle = 0.6
+[when.settings.layer]
+max_height = 0.6
+[when.settings.z_hop]
+height = 0.6
+
+[[when]]
+nozzle = 0.8
+[when.settings.z_hop]
+height = 0.8
+
+[[when]]
+tool = 1
+mode = "quiet"
+[when.settings.limits.max_acceleration]
+z = 200
+[when.settings.limits.max_jerk]
+z = 0.4
+[when.settings.limits.max_speed]
+z = 12

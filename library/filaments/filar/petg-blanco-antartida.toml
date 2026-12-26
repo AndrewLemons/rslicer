@@ -1,0 +1,9 @@
+schema = 1
+kind = "filament"
+id = "filar/petg-blanco-antartida"
+name = "PETG Blanco Antartida"
+extends = "filar/petg-base"
+
+[settings.material]
+color = "#F7FAFC"
+vendor = "FilAr"

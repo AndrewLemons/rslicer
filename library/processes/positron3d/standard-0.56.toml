@@ -1,0 +1,16 @@
+schema = 1
+kind = "process"
+id = "positron3d/standard-0.56"
+name = "Standard"
+extends = "positron3d/base"
+
+[for]
+printer = "positron3d/positron"
+nozzle = 0.8
+
+[settings.layer]
+height = 0.56
+
+[settings.support]
+bottom_z_distance = 0.24
+top_z_distance = 0.24

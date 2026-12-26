@@ -1,0 +1,8 @@
+schema = 1
+kind = "filament"
+id = "school-house-spools/matte-pla"
+name = "Matte PLA"
+extends = "school-house-spools/pla-base"
+
+[settings.material]
+vendor = "School House Spools"

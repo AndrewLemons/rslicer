@@ -1,0 +1,75 @@
+schema = 1
+kind = "process"
+id = "prusa/fast-detail-0.10"
+name = "Fast Detail"
+extends = "prusa/base"
+
+[for]
+printer = ["prusa/core-one", "prusa/core-one-l", "prusa/core-one-mmu3", "prusa/mk4s", "prusa/mk4s-mmu3", "prusa/xl-base"]
+nozzle = 0.4
+
+[settings.acceleration]
+inner_wall = 3000
+internal_solid_infill = 4000
+outer_wall = 2000
+top_surface = 1500
+
+[settings.bottom_shell]
+layers = 7
+
+[settings.layer]
+height = 0.1
+
+[settings.line_width]
+top_surface = 0.4
+
+[settings.speed]
+bridge = 40
+gap_fill = 120
+inner_wall = 140
+outer_wall = 140
+small_wall = 140
+sparse_infill = 140
+top_surface = 100
+
+[settings.speed.overhang]
+from_10_percent = "80%"
+from_25_percent = 30
+
+[settings.support]
+top_z_distance = 0.17
+
+[settings.top_shell]
+layers = 8
+
+[settings.wall]
+loops = 3
+
+[[when]]
+printer = ["prusa/core-one", "prusa/core-one-mmu3"]
+[when.settings.line_width]
+support = 0.36
+[when.settings.raft]
+first_layer_density = "80%"
+[when.settings.speed]
+inner_wall = 145
+outer_wall = 145
+small_wall = 145
+[when.settings.support]
+threshold_angle = 40
+xy_distance = 0.36
+
+[[when]]
+printer = ["prusa/mk4s", "prusa/mk4s-mmu3"]
+[when.settings.acceleration]
+default = 3000
+inner_wall = 2500
+internal_solid_infill = 3500
+
+[[when]]
+printer = "prusa/xl-base"
+[when.settings.acceleration]
+inner_wall = 2000
+internal_solid_infill = 2500
+[when.settings.support]
+bottom_z_distance = 0.17

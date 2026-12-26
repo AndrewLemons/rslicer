@@ -1,0 +1,72 @@
+schema = 1
+kind = "printer"
+id = "wondermaker/zr"
+name = "ZR"
+extends = "wondermaker/base"
+
+[printer]
+maker = "WonderMaker"
+nozzles = [0.2, 0.4, 0.6, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/wondermaker/zr.png"
+bed = { model = "assets/wondermaker/zr-bed.stl" }
+default = { process = "wondermaker/standard-0.20", filaments = ["wondermaker/pla-basic"] }
+starter_filaments = ["wondermaker/abs", "wondermaker/petg-basic", "wondermaker/pla-basic"]
+
+[installed]
+nozzle_material = "hardened_steel"
+
+[settings.bed]
+excluded_area = [[0, 0], [18, 0], [18, 28], [0, 28]]
+
+[settings.bed_mesh]
+adaptive_margin = 5
+max = [290, 290]
+probe_distance = [40, 40]
+
+[settings.capabilities]
+air_filtration = false
+chamber_temperature_control = false
+
+[settings.prime_tower]
+purge = false
+
+[settings.ramming]
+enabled = false
+
+[settings.retraction]
+before_wipe = "80%"
+extra_restart_length = 0.02
+
+[settings.time_estimate]
+filament_load = 80
+filament_unload = 40
+
+[settings.z_hop]
+below = 290
+
+[[when]]
+nozzle = [0.2, 0.4, 0.8]
+[when.settings.retraction]
+min_travel = 0.5
+
+[[when]]
+nozzle = 0.4
+[when.settings.retraction]
+length = 0.6
+
+[[when]]
+nozzle = 0.2
+[when.printer]
+default = { process = "wondermaker/standard-0.10" }
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "wondermaker/standard-0.30" }
+
+[[when]]
+nozzle = 0.8
+[when.printer]
+default = { process = "wondermaker/standard-0.40" }

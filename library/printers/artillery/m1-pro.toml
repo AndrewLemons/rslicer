@@ -1,0 +1,481 @@
+schema = 1
+kind = "printer"
+id = "artillery/m1-pro"
+name = "M1 Pro"
+extends = "artillery/klipper-base"
+
+[printer]
+maker = "Artillery"
+nozzles = [0.2, 0.4, 0.6, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/artillery/m1-pro.png"
+bed = { model = "assets/artillery/m1-pro-bed.stl", texture = "assets/artillery/m1-pro-bed.svg" }
+default = { process = "artillery/standard-0.20", filaments = ["artillery/pla-basic"] }
+starter_filaments = ["artillery/abs", "artillery/asa", "artillery/pa", "artillery/pa-cf", "artillery/pc", "artillery/pet", "artillery/petg-basic", "artillery/petg-cf", "artillery/pla-basic", "artillery/pla-matte", "artillery/pla-silk", "artillery/pla-cf", "artillery/pva", "artillery/tpu"]
+unsupported_plates = ["engineering", "textured_cool"]
+
+[installed]
+nozzle_material = "hardened_steel"
+
+[settings.bed]
+default_type = "textured_pei"
+printable_area = [[181.7, -9.99164], [182.065, -9.96658], [182.429, -9.92488], [182.79, -9.86661], [183.148, -9.7919], [183.502, -9.70091], [183.851, -9.59383], [184.196, -9.47087], [184.534, -9.33231], [184.866, -9.17842], [185.19, -9.00954], [185.507, -8.82599], [185.814, -8.62819], [186.113, -8.41653], [186.401, -8.19148], [186.679, -7.95348], [186.945, -7.70303], [187.2, -7.44069], [187.442, -7.16695], [187.672, -6.88243], [187.889, -6.58769], [188.635, -5.52152], [189.769, -3.90205], [190.709, -2.55922], [190.924, -2.27065], [191.156, -1.9955], [191.404, -1.73476], [191.667, -1.48938], [191.945, -1.26022], [192.236, -1.04814], [192.539, -0.853866], [192.853, -0.678131], [193.177, -0.521545], [193.51, -0.384674], [193.851, -0.26802], [194.198, -0.171997], [194.55, -0.096954], [194.906, -0.043151], [195.264, -0.010803], [195.624, 0], [261, 0], [261.369, 0.017059], [261.735, 0.068099], [262.095, 0.152694], [262.445, 0.270111], [262.783, 0.419342], [263.106, 0.599136], [263.411, 0.807937], [263.695, 1.04396], [263.956, 1.30522], [264.192, 1.58946], [264.401, 1.89427], [264.581, 2.21704], [264.73, 2.55504], [264.847, 2.90535], [264.932, 3.265], [264.983, 3.63092], [265, 4], [265, 261], [264.983, 261.369], [264.932, 261.735], [264.847, 262.095], [264.73, 262.445], [264.581, 262.783], [264.401, 263.106], [264.192, 263.411], [263.956, 263.695], [263.695, 263.956], [263.411, 264.192], [263.106, 264.401], [262.783, 264.581], [262.445, 264.73], [262.095, 264.847], [261.735, 264.932], [261.369, 264.983], [261, 265], [228, 265], [227.741, 265.034], [227.5, 265.134], [227.293, 265.293], [227.134, 265.5], [227.034, 265.741], [227, 266], [227, 270], [226.978, 270.362], [226.913, 270.718], [226.805, 271.064], [226.656, 271.394], [226.469, 271.704], [226.246, 271.989], [225.989, 272.246], [225.704, 272.469], [225.394, 272.656], [225.064, 272.805], [224.718, 272.913], [224.362, 272.978], [224, 273], [193, 273], [192.638, 272.978], [192.282, 272.913], [191.936, 272.805], [191.606, 272.656], [191.296, 272.469], [191.011, 272.246], [190.754, 271.989], [190.531, 271.704], [190.344, 271.394], [190.195, 271.064], [190.087, 270.718], [190.022, 270.362], [190, 270], [190, 266], [189.966, 265.741], [189.866, 265.5], [189.707, 265.293], [189.5, 265.134], [189.259, 265.034], [189, 265], [76, 265], [75.7412, 265.034], [75.5, 265.134], [75.2929, 265.293], [75.134, 265.5], [75.0341, 265.741], [75, 266], [75, 270], [74.9781, 270.362], [74.9128, 270.718], [74.805, 271.064], [74.6563, 271.394], [74.4689, 271.704], [74.2455, 271.989], [73.9894, 272.246], [73.7042, 272.469], [73.3942, 272.656], [73.0638, 272.805], [72.7179, 272.913], [72.3616, 272.978], [72, 273], [41, 273], [40.6384, 272.978], [40.282, 272.913], [39.9362, 272.805], [39.6058, 272.656], [39.2958, 272.469], [39.0106, 272.246], [38.7545, 271.989], [38.531, 271.704], [38.3436, 271.394], [38.1949, 271.064], [38.0872, 270.718], [38.0219, 270.362], [38, 270], [38, 266], [37.9659, 265.741], [37.866, 265.5], [37.7071, 265.293], [37.5, 265.134], [37.2588, 265.034], [37, 265], [4, 265], [3.63092, 264.983], [3.26498, 264.932], [2.90533, 264.847], [2.55502, 264.73], [2.21704, 264.581], [1.89426, 264.401], [1.58945, 264.192], [1.30521, 263.956], [1.04394, 263.695], [0.807922, 263.411], [0.599121, 263.106], [0.419342, 262.783], [0.270111, 262.445], [0.152679, 262.095], [0.068084, 261.735], [0.017059, 261.369], [0, 261], [0, 4], [0.017059, 3.63092], [0.068084, 3.265], [0.152679, 2.90535], [0.270111, 2.55504], [0.419342, 2.21704], [0.599121, 1.89427], [0.807922, 1.58946], [1.04394, 1.30522], [1.30521, 1.04396], [1.58945, 0.807937], [1.89426, 0.599136], [2.21704, 0.419342], [2.55502, 0.270111], [2.90533, 0.152694], [3.26498, 0.068099], [3.63092, 0.017059], [4, 0], [69.3761, 0], [69.7359, -0.010803], [70.0944, -0.043151], [70.4503, -0.096954], [70.8024, -0.171997], [71.1493, -0.26802], [71.4898, -0.384674], [71.8228, -0.521545], [72.1469, -0.678131], [72.4611, -0.853866], [72.7641, -1.04814], [73.055, -1.26022], [73.3326, -1.48938], [73.596, -1.73476], [73.8441, -1.9955], [74.0763, -2.27065], [74.2914, -2.55922], [75.2314, -3.90205], [76.1714, -5.24487], [76.7589, -6.08414], [77.1114, -6.58769], [77.3279, -6.88243], [77.5576, -7.16695], [77.8002, -7.44069], [78.0549, -7.70303], [78.3214, -7.95348], [78.5991, -8.19148], [78.8874, -8.41653], [79.1856, -8.62819], [79.4932, -8.82599], [79.8095, -9.00954], [80.1339, -9.17842], [80.4657, -9.33231], [80.8041, -9.47087], [81.1485, -9.59383], [81.4982, -9.70091], [81.8524, -9.7919], [82.2104, -9.86661], [82.5714, -9.92488], [82.9348, -9.96658], [83.2996, -9.99164], [83.6652, -10], [181.335, -10]]
+
+[settings.capabilities]
+auxiliary_fan = true
+
+[settings.gcode]
+end = '''
+;===== G-CODE START =====================
+;===== machine: M1 PRO =========================
+;===== date: 20250513 =====================
+
+;===== Raise Z-Axis =====================
+M400 ; wait for buffer to clear
+G90
+G92 E0 ; zero the extruder
+G1 E-0.8 F1800 ; retract
+
+{if max_layer_z < printable_height}G1 Z{z_offset+min(max_layer_z+2, printable_height)} F300 ; Move print head up{endif}
+G1 X260 Y250 F3600 ; move to safe pos 
+{if max_layer_z < 50}G1 Z50 F300 ; Move print head further up{endif}
+;===== Default Settings =====================
+M400
+M106 S0  ;turn off cool fan
+M141 S0  ;turn off PTC
+M106 P2 S0  ;turn off chamber fan
+M106 P1 S0  ;turn off PTC fan
+M106 P3 S0  ;turn off filter fan
+M220 S100 ;Reset Feedrate
+M221 S100 ;Reset Flowrate
+SET_VELOCITY_LIMIT VELOCITY=500;
+SET_VELOCITY_LIMIT ACCEL=6000;
+SET_VELOCITY_LIMIT MINIMUM_CRUISE_RATIO=0.2;
+SET_VELOCITY_LIMIT SQUARE_CORNER_VELOCITY=5;
+G21; set units to millimeters
+M104 S0
+M140 S0
+M400
+M84 X Y Z E ; disable motors
+M400
+;===== G-CODE END =====================
+'''
+layer_change = '''
+G92 E0
+{if layer_num==2}
+
+;filter_fan
+M106 P3 S{during_print_exhaust_fan_speed[0]*255/100.0};
+
+;auxiliary_fan
+M106 P2 S{additional_cooling_fan_speed[0]*255/100.0}
+
+{endif}
+
+
+'''
+start = '''
+;===== START G-CODE  =====================
+;===== machine: M1 PRO =========================
+;===== size: X260 Y260 Z260 =====================
+;===== date: 20250529 =====================
+
+;===== Default Settings =====================
+M106 S0  ;turn off cool fan
+M141 S0  ;turn off PTC
+M106 P2 S0  ;turn off chamber fan
+M106 P1 S0  ;turn off PTC fan
+M106 P3 S0  ;turn off filter fan
+M220 S100 ;Reset Feedrate
+M221 S100 ;Reset Flowrate
+SET_VELOCITY_LIMIT VELOCITY=500;
+SET_VELOCITY_LIMIT ACCEL=6000;
+SET_VELOCITY_LIMIT MINIMUM_CRUISE_RATIO=0.2;
+SET_VELOCITY_LIMIT SQUARE_CORNER_VELOCITY=5;
+G21; set units to millimeters
+G90
+
+;===== Preheat While Zeroing =====================
+M106 P1 S255
+
+M140 S[bed_temperature_initial_layer_single];
+
+{if filament_type[initial_no_support_extruder]=="ABS"}
+M106 P2 S60
+G4 P1000
+M191 S47;
+M141 S{chamber_temperature[0]};
+{endif}
+
+{if filament_type[initial_no_support_extruder]=="PC"}
+M106 P2 S60
+G4 P1000
+M191 S47;
+M141 S{chamber_temperature[0]};
+{endif}
+
+{if filament_type[initial_no_support_extruder]=="ASA"}
+M106 P2 S60
+G4 P1000
+M191 S47;
+M141 S{chamber_temperature[0]};
+{endif}
+
+{if filament_type[initial_no_support_extruder]=="PA"}
+M106 P2 S60
+G4 P1000
+M191 S47;
+M141 S{chamber_temperature[0]};
+{endif}
+
+M106 P2 S0
+M106 S0;
+G4 P500
+
+;===== Wait heating =====================
+G28
+G1 X20 Y5.8 Z0.2 F18000
+
+;===== Set Print Temperature =====================
+M106 S120;
+G4 P500
+M104 S[first_layer_temperature];
+
+{if (bed_temperature_initial_layer_single >0)}
+M190 S[bed_temperature_initial_layer_single];
+{else}
+M140 S[bed_temperature_initial_layer_single];
+{endif}
+
+M109 S[first_layer_temperature];
+M106 S0;
+G4 P500
+
+;===== Wipe Nozzle Extrude Line =====================
+G1 X5 Y-0.5 Z10 F18000
+M400
+G1 X5 Y-0.5 Z0.3 F600
+M400
+
+G92 E0
+G1 X180 Y-0.5 Z0.3 F1800.0 E18.0;draw line
+
+G92 E0
+G1 X180 Y1.5 Z0.3 F1800.0 E0.2;draw line
+
+G92 E0
+G1 X80 Y1.5 Z0.3 F1800.0 E10.0;draw line
+
+G92 E0
+G1 X80 Y-2 Z0.3 F1800.0 E0.4;draw line
+
+G92 E0
+G1 X160 Y-2 Z0.3 F1800.0 E8;draw line
+
+G92 E0
+G1 X160 Y0 Z0.3 F1800.0 E0.2;draw line
+
+G92 E0
+M400
+
+;===== END G-CODE  =====================
+
+
+
+
+'''
+
+[settings.limits.max_acceleration]
+z = 200
+
+[settings.limits.max_speed]
+x = 200
+y = 200
+
+[settings.retraction]
+length = 0.4
+min_travel = 1
+
+[settings.z_hop]
+type = "auto"
+
+[[when]]
+mode = "normal"
+[when.settings.limits.max_acceleration]
+extruding = 20000
+retracting = 5000
+travel = 1000
+x = 20000
+y = 20000
+z = 500
+[when.settings.limits.max_jerk]
+x = 9
+y = 9
+z = 3
+[when.settings.limits.max_speed]
+e = 30
+x = 500
+y = 500
+z = 20
+
+[[when]]
+nozzle = 0.4
+[when.settings.bed]
+printable_area = [[0, 0], [260, 0], [260, 260], [0, 260]]
+[when.settings.capabilities]
+multiple_bed_types = true
+[when.settings.filament_change]
+cooling_tube_length = 0
+cooling_tube_position = 0
+extra_loading_distance = 0
+parking_position = 0
+[when.settings.gcode]
+end = '''
+;===== G-CODE START =====================
+;===== machine: M1 PRO =========================
+;===== date: 20250729 =====================
+
+;===== Raise Z-Axis =====================
+M400 ; wait for buffer to clear
+G90
+G92 E0 ; zero the extruder
+G1 E-0.8 F1800 ; retract
+
+{if max_layer_z < printable_height}G1 Z{z_offset+min(max_layer_z+2, printable_height)} F300 ; Move print head up{endif} 
+G90
+G1 X200 Y260 F21000
+G1 X200 Y275 F6000
+G1 X160 Y275 F6000
+G1 X137 Y275 F3000
+M400
+TIMELAPSE_TAKE_FRAME
+{if max_layer_z < 50}G1 Z50 F300 ; Move print head further up{endif}
+;===== Default Settings =====================
+M400
+M106 S255
+M141 S0
+M106 P1 S255
+M104 S160
+G4 P10000
+M109 S160
+M106 S0  ;turn off cool fan
+M141 S0  ;turn off PTC
+M106 P2 S0  ;turn off chamber fan
+M106 P1 S0  ;turn off PTC fan
+M106 P3 S0  ;turn off filter fan
+M220 S100 ;Reset Feedrate
+M221 S100 ;Reset Flowrate
+SET_VELOCITY_LIMIT VELOCITY=500;
+SET_VELOCITY_LIMIT ACCEL=6000;
+SET_VELOCITY_LIMIT MINIMUM_CRUISE_RATIO=0.2;
+SET_VELOCITY_LIMIT SQUARE_CORNER_VELOCITY=5;
+G21; set units to millimeters
+M104 S0
+M140 S0
+M400
+M84 X Y Z E ; disable motors
+M400
+;===== G-CODE END ====================='''
+filament_change = '''
+G1 E-2 F2400
+G2 Z{z_after_toolchange + 0.4} I0.86 J0.86 P1 F10000
+T[next_extruder]'''
+layer_change = '''
+G92 E0
+{if layer_num==2}
+
+;filter_fan
+M106 P3 S{during_print_exhaust_fan_speed[0]*255/100.0};
+
+;auxiliary_fan
+M106 P2 S{additional_cooling_fan_speed[0]*255/100.0}
+
+{endif}
+
+'''
+start = '''
+;===== START G-CODE  =====================
+;===== machine: M1 PRO =========================
+;===== size: X260 Y260 Z260 =====================
+;===== date: 20250708 =====================
+;===== Filament Temperature Configuration =====================
+;Nozzle_Preheat_Temp:140
+;Bed_Preheat_Temp:[bed_temperature_initial_layer_single]
+{if (nozzle_temperature_initial_layer[0] >250)};Filament_Common_Extrusion_Temp:[nozzle_temperature_initial_layer]{else};Filament_Common_Extrusion_Temp:250{endif}
+;Nozzle_Init_Layer_Temp:[nozzle_temperature_initial_layer]
+;Filament_Softening_Temp:[nozzle_temperature_range_low]
+;Chamber_Temp:{chamber_temperature[0]}
+
+;===== Default Settings =====================
+M106 S0  ;turn off cool fan
+M141 S0  ;turn off PTC
+M106 P2 S0  ;turn off chamber fan
+M106 P1 S0  ;turn off PTC fan
+M106 P3 S0  ;turn off filter fan
+M220 S100 ;Reset Feedrate
+M221 S100 ;Reset Flowrate
+SET_VELOCITY_LIMIT VELOCITY=500;
+SET_VELOCITY_LIMIT ACCEL=6000;
+SET_VELOCITY_LIMIT MINIMUM_CRUISE_RATIO=0.2;
+SET_VELOCITY_LIMIT SQUARE_CORNER_VELOCITY=5;
+G21; set units to millimeters
+G90
+
+;===== Preheat While Zeroing =====================
+M106 P1 S153
+
+M140 S[bed_temperature_initial_layer_single];
+
+{if filament_type[initial_no_support_extruder]=="ABS"}
+M106 P1 S255
+M106 P2 S60
+G4 P5000
+M191 S47;
+M141 S{chamber_temperature[0]};
+{endif}
+
+{if filament_type[initial_no_support_extruder]=="PC"}
+M106 P1 S255
+M106 P2 S60
+G4 P5000
+M191 S47;
+M141 S{chamber_temperature[0]};
+{endif}
+
+{if filament_type[initial_no_support_extruder]=="ASA"}
+M106 P1 S255
+M106 P2 S60
+G4 P5000
+M191 S47;
+M141 S{chamber_temperature[0]};
+{endif}
+
+{if filament_type[initial_no_support_extruder]=="PA"}
+M106 P1 S255
+M106 P2 S60
+G4 P5000
+M191 S47;
+M141 S{chamber_temperature[0]};
+{endif}
+
+{if filament_type[initial_no_support_extruder]=="PA-CF"}
+M106 P1 S255
+M106 P2 S60
+G4 P5000
+M191 S47;
+M141 S{chamber_temperature[0]};
+{endif}
+
+M106 P2 S0
+M106 S0;
+G4 P500
+
+;===== Wait heating =====================
+G28
+G1 X20 Y2 Z0  F18000
+
+;===== Set Print Temperature =====================
+M106 S120;
+G4 P500
+M104 S[first_layer_temperature];
+
+{if (bed_temperature_initial_layer_single >0)}
+M190 S[bed_temperature_initial_layer_single];
+{else}
+M140 S[bed_temperature_initial_layer_single];
+{endif}
+
+M109 S[first_layer_temperature];
+M106 S0;
+G4 P500
+
+;===== Wipe Nozzle Extrude Line =====================
+G1 X20 Y2 Z0  F18000
+M400
+
+G92 E0
+G0  E4;
+M400
+
+G92 E0
+G1 X240 Y2 Z0.2 F1800.0 E11.0;
+
+G92 E0
+G1 X240 Y10 Z0.2 F1800.0 E1;
+
+G92 E0
+G1 X239.5
+G0 E0.2
+
+G92 E0
+G0 Y2.5 E0.125
+
+G92 E0
+G1 X20 F1800.0 E11;
+
+M400
+G92 E0
+G1 Z0.6 F600
+M400
+
+G1 X{first_layer_print_min[0]} Y{first_layer_print_min[1]} F9000
+M400
+
+;===== END G-CODE  =====================
+
+
+'''
+timelapse = '''
+TIMELAPSE_TAKE_FRAME'''
+[when.settings.limits]
+write_to_gcode = true
+[when.settings.prime_tower]
+purge = false
+[when.settings.ramming]
+enabled = false
+[when.settings.retraction]
+before_wipe = "70%"
+deretraction_speed = 40
+length = 0.8
+speed = 40
+[when.settings.retraction.tool_change]
+length = 0
+[when.settings.wipe]
+distance = 2
+enabled = true
+[when.settings.z_hop]
+height = 0.6
+type = "slope"
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "artillery/standard-0.18" }
+[when.settings.layer]
+min_height = 0.08
+[when.settings.retraction]
+length = 1.4
+min_travel = 2
+
+[[when]]
+nozzle = 0.8
+[when.printer]
+default = { process = "artillery/standard-0.40" }
+[when.settings.retraction]
+length = 3
+
+[[when]]
+nozzle = 0.2
+[when.printer]
+default = { process = "artillery/standard-0.10" }
+
+[[when]]
+nozzle = 0.4
+mode = "normal"
+[when.settings.limits.max_acceleration]
+z = 500
+[when.settings.limits.max_speed]
+e = 50
+x = 700
+y = 700

@@ -1,0 +1,31 @@
+schema = 1
+kind = "printer"
+id = "biqu/marlin-base"
+name = "BIQU Marlin base"
+extends = "base/marlin"
+abstract = true
+
+[settings.layer]
+min_height = 0.1
+
+[settings.limits]
+max_junction_deviation = 0
+
+[settings.limits.max_acceleration]
+e = 10000
+extruding = 1000
+x = 1000
+y = 1000
+z = 100
+
+[settings.limits.max_jerk]
+x = 10
+y = 10
+z = 0.3
+
+[settings.retraction]
+deretraction_speed = 70
+min_travel = 1.5
+
+[settings.z_hop]
+type = "slope"

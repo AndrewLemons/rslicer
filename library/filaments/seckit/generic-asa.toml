@@ -1,0 +1,54 @@
+schema = 1
+kind = "filament"
+id = "seckit/generic-asa"
+name = "Generic ASA"
+extends = "base/asa"
+replaces = "generic/asa"
+
+[filament]
+codes = { bambu = "GFB98" }
+
+[for]
+printer = "seckit/base"
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.fan]
+max_layer_time = 10
+max_speed = 30
+off_first_layers = 2
+
+[settings.fan.overhang]
+speed = 25
+
+[settings.flow]
+max_volumetric_speed = 19
+ratio = 0.93
+
+[settings.material]
+density = 1.1
+min_nozzle_hardness = 0
+vendor = "Generic"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.033
+
+[settings.temperature]
+max_nozzle = 270
+
+[settings.temperature.bed]
+cool = 105
+engineering = 105
+high_temperature = 105
+textured_pei = 105
+
+[settings.temperature.first_layer_bed]
+cool = 105
+high_temperature = 105
+textured_pei = 105
+
+[settings.z_hop]
+height = 0

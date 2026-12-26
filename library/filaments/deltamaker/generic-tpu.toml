@@ -1,0 +1,76 @@
+schema = 1
+kind = "filament"
+id = "deltamaker/generic-tpu"
+name = "Generic TPU"
+extends = "base/tpu"
+replaces = "generic/tpu"
+
+[filament]
+codes = { bambu = "GFU99" }
+
+[for]
+printer = "deltamaker/base"
+
+[settings.auxiliary_fan]
+speed = 0
+
+[settings.cooling]
+min_layer_time = 15
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.fan]
+max_layer_time = 30
+max_speed = 5
+min_speed = 5
+off_first_layers = 3
+
+[settings.fan.overhang]
+speed = 80
+threshold = "25%"
+
+[settings.flow]
+max_volumetric_speed = 4.5
+ratio = 0.94
+
+[settings.material]
+density = 1.1
+min_nozzle_hardness = 0
+vendor = "Generic"
+
+[settings.retraction]
+before_wipe = "1%"
+deretraction_speed = 150
+extra_restart_length = 0
+length = 8
+min_travel = 3
+on_layer_change = false
+speed = 150
+
+[settings.temperature]
+first_layer_nozzle = 240
+max_nozzle = 240
+min_nozzle = 235
+nozzle = 235
+softening = 110
+
+[settings.temperature.bed]
+cool = 0
+engineering = 0
+high_temperature = 0
+textured_pei = 0
+
+[settings.temperature.first_layer_bed]
+cool = 0
+engineering = 0
+high_temperature = 0
+textured_pei = 0
+
+[settings.wipe]
+distance = 8
+enabled = true
+
+[settings.z_hop]
+height = 0.8

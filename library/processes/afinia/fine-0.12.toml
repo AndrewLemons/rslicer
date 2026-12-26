@@ -1,0 +1,32 @@
+schema = 1
+kind = "process"
+id = "afinia/fine-0.12"
+name = "Fine"
+extends = "afinia/base"
+
+[for]
+printer = "afinia/h-1-hs"
+nozzle = 0.4
+
+[settings.bottom_shell]
+layers = 5
+
+[settings.layer]
+height = 0.12
+
+[settings.speed]
+gap_fill = 150
+outer_wall = 150
+
+[settings.speed.overhang]
+from_10_percent = 60
+from_25_percent = 30
+from_50_percent = 10
+
+[settings.support]
+bottom_z_distance = 0.12
+threshold_angle = 20
+top_z_distance = 0.12
+
+[settings.top_shell]
+thickness = 0.6

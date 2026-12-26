@@ -1,0 +1,114 @@
+schema = 1
+kind = "filament"
+id = "bambu/support-for-pa-pet"
+name = "Support For PA/PET"
+extends = "bambu/pa-base"
+replaces = "bambu/support-for-pa-pet-general"
+
+[filament]
+codes = { bambu = "GFS03" }
+
+[for]
+printer = ["bambu/a1", "bambu/dual-nozzle-base", "bambu/h2s", "bambu/p1p", "bambu/p1s", "bambu/p2s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.auxiliary_fan]
+off_first_layers = 3
+
+[settings.cooling]
+min_speed = 20
+
+[settings.drying]
+cooling_temperature = [75]
+softening_temperature = [85]
+
+[settings.drying.ams]
+heat_distortion_temperature = [90]
+suitable_models = ["1"]
+temperature = [65, 80, 65, 80]
+time = [12, 12, 12, 12]
+
+[settings.drying.chamber]
+bed_temperature = [90]
+time = [16]
+
+[settings.exhaust_fan]
+enabled = true
+
+[settings.flow]
+volumetric_speed_coefficients = [0, 0, 0, 0, 0, 0]
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+
+'''
+
+[settings.material]
+adhesiveness = 703
+vendor = "Bambu Lab"
+
+[settings.prime_tower]
+temperature_drop = 0
+
+[settings.retraction.hotend_change]
+length = 14
+
+[settings.temperature]
+chamber = 60
+preheat_change = 10
+
+[[when]]
+printer = "bambu/a1"
+[when.settings.temperature]
+preheat_change = 0
+
+[[when]]
+printer = ["bambu/a1", "bambu/p1p"]
+[when.settings.temperature]
+chamber = 0
+
+[[when]]
+printer = "bambu/h2c"
+[when.settings.prime_volume]
+filament_change = 30
+hotend_change = 30
+[when.settings.ramming.extruder_change]
+length = 4
+[when.settings.ramming.hotend_change]
+length = 4
+pre_cooling_temperature = 240
+travel_time = 1
+[when.settings.temperature]
+preheat_change = 20
+softening = 75
+
+[[when]]
+printer = ["bambu/h2c", "bambu/h2d", "bambu/h2d-pro", "bambu/h2s"]
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+[when.settings.prime_tower]
+temperature_drop = 10
+
+[[when]]
+printer = "bambu/dual-nozzle-base"
+[when.settings.prime_tower]
+temperature_drop = 10
+[when.settings.retraction.extruder_change]
+enabled = true
+
+[[when]]
+printer = "bambu/p2s"
+[when.settings.exhaust_fan]
+enabled = false
+[when.settings.prime_tower]
+temperature_drop = 10
+
+[[when]]
+printer = "bambu/x2d"
+[when.settings.material]
+extruder_compatibility = 16
+[when.settings.prime_tower.interface]
+temperature = 280

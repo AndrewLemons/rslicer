@@ -1,0 +1,9 @@
+schema = 1
+kind = "filament"
+id = "filar/petg-amarillo-radiante"
+name = "PETG Amarillo Radiante"
+extends = "filar/petg-base"
+
+[settings.material]
+color = "#FFD400"
+vendor = "FilAr"

@@ -1,0 +1,56 @@
+schema = 1
+kind = "filament"
+id = "blocks/tpu"
+name = "TPU"
+extends = "base/tpu"
+
+[for]
+printer = "blocks/base"
+
+[settings.auxiliary_fan]
+speed = 60
+
+[settings.cooling]
+min_layer_time = 5
+min_speed = 5
+
+[settings.exhaust_fan]
+during_print_speed = 80
+enabled = true
+on_completion_speed = 100
+
+[settings.fan]
+min_speed = 10
+
+[settings.fan.overhang]
+threshold = "50%"
+
+[settings.flow]
+max_volumetric_speed = 4
+ratio = 0.95
+
+[settings.material]
+density = 1.25
+min_nozzle_hardness = 0
+price = 35
+shrinkage_xy = "99.5%"
+vendor = "Blocks"
+
+[settings.temperature]
+first_layer_nozzle = 250
+max_nozzle = 280
+min_nozzle = 240
+nozzle = 250
+softening = 50
+
+[settings.temperature.bed]
+cool = 40
+engineering = 40
+high_temperature = 90
+textured_pei = 40
+
+[settings.temperature.first_layer_bed]
+cool = 40
+engineering = 40
+high_temperature = 90
+textured_pei = 50

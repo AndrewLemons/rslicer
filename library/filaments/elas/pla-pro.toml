@@ -1,0 +1,40 @@
+schema = 1
+kind = "filament"
+id = "elas/pla-pro"
+name = "PLA Pro"
+extends = "base/pla"
+
+[settings.cooling]
+min_speed = 10
+
+[settings.flow]
+max_volumetric_speed = 13
+ratio = 1.025
+
+[settings.material]
+price = 500
+vendor = "Elas"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.06
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 20
+
+[settings.retraction.cut]
+enabled = true
+length = 18
+
+[settings.temperature]
+first_layer_nozzle = 230
+nozzle = 230
+
+[settings.temperature.bed]
+engineering = 60
+textured_pei = 60
+
+[settings.temperature.first_layer_bed]
+engineering = 60
+textured_pei = 60

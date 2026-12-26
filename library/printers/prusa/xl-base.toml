@@ -1,0 +1,38 @@
+schema = 1
+kind = "printer"
+id = "prusa/xl-base"
+name = "Xl base"
+extends = "prusa/marlin2-base"
+abstract = true
+
+[settings.bed]
+printable_area = [[0, 0], [360, 0], [360, 360], [0, 360]]
+printable_height = 360
+
+[settings.clearance]
+height_to_lid = 21
+height_to_rod = 21
+radius = 67
+
+[settings.gcode]
+layer_change = '''
+;AFTER_LAYER_CHANGE
+;[layer_z]'''
+
+[settings.limits.max_acceleration]
+travel = 5000
+x = 7000
+y = 7000
+
+[settings.limits.max_speed]
+x = 400
+y = 400
+
+[settings.retraction.tool_change]
+length = 2
+
+[settings.z_hop]
+below = 1.5
+height = 0.4
+slope_angle = 3
+type = "auto"

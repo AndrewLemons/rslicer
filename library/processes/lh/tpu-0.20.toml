@@ -1,0 +1,108 @@
+schema = 1
+kind = "process"
+id = "lh/tpu-0.20"
+name = "TPU"
+extends = "lh/base"
+
+[for]
+printer = "lh/base"
+
+[settings.acceleration.to_deceleration]
+factor = "90%"
+
+[settings.bridge]
+density = "95%"
+
+[settings.brim]
+gap = 0.02
+
+[settings.brim.ears]
+max_angle = 180
+
+[settings.elephant_foot]
+compensation = 0.15
+
+[settings.flow_ratio]
+bridge = 1.4
+internal_bridge = 1.2
+
+[settings.gap_fill]
+min_length = 40
+
+[settings.jerk]
+default = 5
+first_layer = 5
+infill = 5
+inner_wall = 5
+outer_wall = 5
+top_surface = 5
+
+[settings.layer]
+first_layer_height = 0.25
+height = 0.2
+
+[settings.line_width]
+default = 0.46
+inner_wall = 0.46
+internal_solid_infill = 0.46
+outer_wall = 0.46
+sparse_infill = 0.46
+support = 0.42
+top_surface = 0.42
+
+[settings.prime_tower]
+max_speed = 80
+
+[settings.raft]
+first_layer_density = "80%"
+
+[settings.retraction]
+reduce_in_infill = true
+
+[settings.seam]
+staggered_inner = true
+
+[settings.shell]
+vertical_thickness = "moderate"
+
+[settings.skirt]
+loops = 2
+
+[settings.solid_infill]
+wall_overlap = "18%"
+
+[settings.sparse_infill]
+pattern = "honeycomb_3d"
+wall_overlap = "22%"
+
+[settings.speed]
+bridge = 40
+first_layer = 40
+first_layer_infill = 70
+first_layer_travel = 200
+internal_bridge = 50
+internal_solid_infill = 180
+outer_wall = 150
+slow_layers = 2
+small_wall = "60%"
+small_wall_threshold = 10
+sparse_infill = 150
+top_surface = 150
+
+[settings.speed.overhang]
+from_10_percent = "60%"
+from_25_percent = 40
+from_50_percent = 20
+
+[settings.support]
+expansion = 2
+
+[settings.travel]
+avoid_crossing_walls = true
+max_detour = 50
+
+[settings.wall]
+order = "inner_outer"
+
+[settings.wipe]
+speed = 80

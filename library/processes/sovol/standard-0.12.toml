@@ -1,0 +1,103 @@
+schema = 1
+kind = "process"
+id = "sovol/standard-0.12"
+name = "Standard"
+extends = "sovol/base"
+
+[for]
+printer = "sovol/sv06-ace"
+nozzle = 0.2
+
+[settings.acceleration]
+bridge = "100%"
+default = 10000
+inner_wall = 4000
+internal_solid_infill = "100%"
+outer_wall = 3000
+top_surface = 3000
+travel = 10000
+
+[settings.acceleration.to_deceleration]
+enabled = false
+factor = "50%"
+
+[settings.elephant_foot]
+compensation = 0.05
+
+[settings.flow_ratio]
+bridge = 1
+top_surface = 0.8
+
+[settings.ironing]
+speed = 10
+
+[settings.jerk]
+first_layer = 9
+infill = 9
+inner_wall = 9
+outer_wall = 9
+top_surface = 9
+
+[settings.layer]
+first_layer_height = 0.16
+height = 0.12
+
+[settings.line_width]
+default = 0.2
+internal_solid_infill = 0.2
+outer_wall = 0.2
+sparse_infill = 0.25
+top_surface = 0.2
+
+[settings.output]
+filename_format = "{printer_model}_{input_filename_base}_{filament_type[0]}_{layer_height}_{print_time}.gcode"
+
+[settings.prime_tower]
+enabled = true
+
+[settings.seam]
+gap = "5%"
+
+[settings.skirt]
+distance = 5
+layers = 1
+loops = 0
+
+[settings.sparse_infill]
+min_area = 10
+wall_overlap = "30%"
+
+[settings.speed]
+first_layer = 20
+first_layer_infill = 25
+inner_wall = 200
+internal_bridge = 50
+internal_solid_infill = 140
+outer_wall = 150
+skirt = 30
+sparse_infill = 250
+support = 80
+top_surface = 150
+travel = 600
+
+[settings.speed.overhang]
+from_50_percent = 30
+from_75_percent = 20
+
+[settings.support]
+pattern_spacing = 2.5
+style = "snug"
+threshold_angle = 20
+xy_distance = 0.35
+
+[settings.support.interface]
+top_spacing = 0.5
+
+[settings.top_shell]
+layers = 5
+
+[settings.top_surface]
+pattern = "monotonic_line"
+
+[settings.wall]
+detect_thin = false

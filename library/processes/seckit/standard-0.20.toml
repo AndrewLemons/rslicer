@@ -1,0 +1,11 @@
+schema = 1
+kind = "process"
+id = "seckit/standard-0.20"
+name = "Standard"
+extends = "seckit/base"
+
+[for]
+printer = "seckit/base"
+
+[settings.layer]
+height = 0.2

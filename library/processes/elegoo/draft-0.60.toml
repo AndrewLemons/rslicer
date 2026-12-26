@@ -1,0 +1,18 @@
+schema = 1
+kind = "process"
+id = "elegoo/draft-0.60"
+name = "Draft"
+extends = "elegoo/base"
+
+[for]
+printer = ["elegoo/neptune-3-max", "elegoo/neptune-3-plus", "elegoo/neptune-3-pro", "elegoo/neptune-4", "elegoo/neptune-4-max", "elegoo/neptune-4-plus", "elegoo/neptune-4-pro", "elegoo/orangestorm-giga"]
+nozzle = 1.0
+
+[settings.elephant_foot]
+compensation = 0.2
+
+[settings.layer]
+height = 0.6
+
+[settings.speed.overhang]
+from_75_percent = 8

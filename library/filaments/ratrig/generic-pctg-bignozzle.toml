@@ -1,0 +1,43 @@
+schema = 1
+kind = "filament"
+id = "ratrig/generic-pctg-bignozzle"
+name = "Generic PCTG BigNozzle"
+extends = "base/pctg"
+
+[for]
+printer = ["ratrig/v-cast", "ratrig/v-core-3-200", "ratrig/v-core-3-300", "ratrig/v-core-3-400", "ratrig/v-core-3-500", "ratrig/v-core-4-300", "ratrig/v-core-4-400", "ratrig/v-core-4-500", "ratrig/v-core-4-hybrid-300", "ratrig/v-core-4-hybrid-400", "ratrig/v-core-4-hybrid-500", "ratrig/v-core-4-idex-300", "ratrig/v-core-4-idex-400", "ratrig/v-core-4-idex-500", "ratrig/v-minion"]
+nozzle = [0.4, 0.5, 0.6]
+
+[settings.fan]
+max_layer_time = 30
+min_speed = 15
+
+[settings.fan.overhang]
+speed = 90
+threshold = "25%"
+
+[settings.flow]
+ratio = 0.92
+
+[settings.material]
+density = 1.29
+vendor = "Generic"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.045
+
+[settings.temperature]
+first_layer_nozzle = 280
+max_nozzle = 300
+nozzle = 275
+softening = 90
+
+[settings.temperature.bed]
+cool = 60
+
+[settings.temperature.first_layer_bed]
+cool = 60
+
+[settings.z_hop]
+height = 0

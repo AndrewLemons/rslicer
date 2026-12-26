@@ -1,0 +1,72 @@
+schema = 1
+kind = "filament"
+id = "flashforge/generic-hs-pla"
+name = "Generic HS PLA"
+extends = "flashforge/pla-base"
+
+[for]
+printer = ["flashforge/ad5x", "flashforge/adventurer-5m", "flashforge/adventurer-5m-pro"]
+
+[settings.cooling]
+min_layer_time = 6
+
+[settings.fan.overhang]
+threshold = "50%"
+
+[settings.flow]
+max_volumetric_speed = 25
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+;right_extruder_material:HS PLA
+'''
+
+[settings.material]
+vendor = "Generic"
+
+[settings.pressure_advance]
+value = 0.025
+
+[settings.temperature]
+first_layer_nozzle = 220
+nozzle = 220
+
+[settings.temperature.bed]
+cool = 60
+high_temperature = 50
+textured_cool = 40
+
+[settings.temperature.first_layer_bed]
+cool = 60
+engineering = 60
+high_temperature = 55
+textured_cool = 40
+textured_pei = 60
+
+[[when]]
+nozzle = 0.25
+[when.settings.cooling]
+min_speed = 15
+[when.settings.exhaust_fan]
+during_print_speed = 100
+on_completion_speed = 100
+[when.settings.flow]
+max_volumetric_speed = 2
+ratio = 1
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+;right_extruder_material: HS PLA
+'''
+[when.settings.pressure_advance]
+value = 0.1
+[when.settings.temperature]
+nozzle = 210
+[when.settings.temperature.bed]
+high_temperature = 45
+[when.settings.temperature.first_layer_bed]
+high_temperature = 50

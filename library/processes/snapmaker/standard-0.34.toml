@@ -1,0 +1,27 @@
+schema = 1
+kind = "process"
+id = "snapmaker/standard-0.34"
+name = "Standard"
+extends = "snapmaker/base"
+
+[for]
+printer = "snapmaker/marlin2-base"
+nozzle = 0.6
+
+[settings.layer]
+height = 0.34
+
+[settings.line_width]
+default = 0.82
+first_layer = 0.82
+inner_wall = 0.82
+internal_solid_infill = 0.82
+outer_wall = 0.82
+sparse_infill = 0.82
+support = 0.82
+top_surface = 0.82
+
+[[when]]
+printer = ["snapmaker/a250-base", "snapmaker/a250-dual", "snapmaker/a250-dual-bkit", "snapmaker/a250-dual-qs-b-kit", "snapmaker/a250-dual-qskit", "snapmaker/a350-base", "snapmaker/a350-dual", "snapmaker/a350-dual-bkit", "snapmaker/a350-dual-qs-b-kit", "snapmaker/a350-dual-qskit"]
+[when.settings.speed]
+travel = 110

@@ -1,0 +1,158 @@
+schema = 1
+kind = "process"
+id = "felix/base"
+name = "FELIX base"
+extends = "base/common"
+abstract = true
+
+[settings.acceleration]
+default = 0
+inner_wall = 1000
+outer_wall = 700
+top_surface = 1000
+travel = 1000
+
+[settings.bottom_shell]
+layers = 3
+
+[settings.layer]
+first_layer_height = 0.25
+
+[settings.ooze_prevention]
+enabled = true
+
+[settings.output]
+filename_format = "{input_filename_base}_{layer_height}mm_{filament_type[initial_tool]}_{printer_model}_{print_time}.gcode"
+
+[settings.output.exclude_object]
+enabled = false
+
+[settings.prime_tower]
+width = 30
+
+[settings.prime_volume]
+default = 10
+
+[settings.skirt]
+distance = 5
+loops = 1
+min_length = 4
+
+[settings.sparse_infill]
+density = "20%"
+pattern = "rectilinear"
+
+[settings.speed]
+bridge = 50
+first_layer = 30
+first_layer_infill = 30
+gap_fill = 30
+inner_wall = 60
+internal_solid_infill = 30
+outer_wall = 30
+sparse_infill = 60
+support = 60
+top_surface = 30
+travel = 140
+
+[settings.speed.overhang]
+slow_curled_walls = true
+
+[settings.support]
+bottom_z_distance = 0.3
+enabled = true
+top_z_distance = 0.3
+type = "tree_auto"
+
+[settings.support.tree]
+branch_angle = 30
+
+[settings.top_shell]
+layers = 3
+thickness = 0
+
+[[when]]
+nozzle = 0.25
+[when.settings.layer]
+first_layer_height = 0.2
+[when.settings.line_width]
+default = 0.28
+inner_wall = 0.28
+internal_solid_infill = 0.28
+outer_wall = 0.28
+sparse_infill = 0.28
+support = 0.28
+top_surface = 0.28
+
+[[when]]
+nozzle = 0.5
+[when.settings.line_width]
+default = 0.53
+first_layer = 0.53
+inner_wall = 0.53
+internal_solid_infill = 0.53
+outer_wall = 0.53
+sparse_infill = 0.53
+support = 0.53
+top_surface = 0.53
+
+[[when]]
+nozzle = 1.0
+[when.settings.line_width]
+default = 1.2
+first_layer = 1.2
+inner_wall = 1.2
+internal_solid_infill = 1.2
+outer_wall = 1.2
+sparse_infill = 1.2
+support = 1.2
+top_surface = 1.2
+
+[[when]]
+nozzle = 2.0
+[when.settings.line_width]
+default = 2.4
+first_layer = 2.4
+inner_wall = 2.4
+internal_solid_infill = 2.4
+outer_wall = 2.4
+sparse_infill = 2.4
+support = 2.4
+top_surface = 2.4
+
+[[when]]
+nozzle = 3.0
+[when.settings.line_width]
+default = 3.6
+first_layer = 3.6
+inner_wall = 3.6
+internal_solid_infill = 3.6
+outer_wall = 3.6
+sparse_infill = 3.6
+support = 3.6
+top_surface = 3.6
+
+[[when]]
+nozzle = 4.0
+[when.settings.line_width]
+default = 4.8
+first_layer = 4.8
+inner_wall = 4.8
+internal_solid_infill = 4.8
+outer_wall = 4.8
+sparse_infill = 4.8
+support = 4.8
+top_surface = 4.8
+
+[[when]]
+printer = ["felix/food-double", "felix/food-single", "felix/food-switch"]
+nozzle = 0.5
+[when.settings.line_width]
+default = 0.6
+first_layer = 0.6
+inner_wall = 0.6
+internal_solid_infill = 0.6
+outer_wall = 0.6
+sparse_infill = 0.6
+support = 0.6
+top_surface = 0.6

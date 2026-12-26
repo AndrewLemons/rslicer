@@ -1,0 +1,92 @@
+schema = 1
+kind = "process"
+id = "construct3d/base"
+name = "CONSTRUCT3D base"
+extends = "base/common"
+abstract = true
+
+[settings.acceleration]
+default = 4000
+first_layer = 2000
+inner_wall = 4000
+outer_wall = 4000
+travel = 6400
+
+[settings.bottom_shell]
+layers = 4
+
+[settings.ironing]
+line_spacing = 0.2
+speed = 40
+
+[settings.jerk]
+default = 12
+first_layer = 8
+infill = 12
+inner_wall = 10
+outer_wall = 8
+top_surface = 8
+
+[settings.layer]
+first_layer_height = 0.32
+
+[settings.line_width]
+first_layer = "120%"
+inner_wall = 0.44
+internal_solid_infill = 0.44
+sparse_infill = 0.4
+support = 0.6
+top_surface = 0.44
+
+[settings.ooze_prevention]
+temperature_change = -10
+
+[settings.output]
+arc_fitting = "enabled"
+
+[settings.output.exclude_object]
+enabled = false
+
+[settings.overhang]
+extra_walls = true
+
+[settings.skirt]
+loops = 1
+
+[settings.sparse_infill]
+density = "12%"
+wall_overlap = "10%"
+
+[settings.speed]
+bridge = 60
+first_layer = 50
+first_layer_infill = 100
+gap_fill = 125
+inner_wall = 300
+internal_solid_infill = 300
+outer_wall = 140
+slow_layers = 1
+sparse_infill = 300
+support = 300
+support_interface = 120
+travel = 320
+
+[settings.speed.overhang]
+from_25_percent = 60
+from_50_percent = 40
+from_75_percent = 15
+
+[settings.support]
+bottom_z_distance = 0.24
+on_build_plate_only = true
+pattern = "rectilinear"
+top_z_distance = 0.24
+type = "tree_auto"
+
+[settings.support.tree]
+branch_angle = 30
+
+[settings.wall]
+loops = 2
+order = "inner_outer_inner"
+single_on_top = true

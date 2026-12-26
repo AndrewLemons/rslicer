@@ -1,0 +1,25 @@
+schema = 1
+kind = "filament"
+id = "felix/ultrafuse-abs-fusion-plus-hardened-steel"
+name = "Ultrafuse ABS Fusion+ Hardened Steel"
+extends = "felix/abs-base"
+
+[for]
+printer = ["felix/pro-3", "felix/pro-l-3.0", "felix/pro-xl-3.0", "felix/tec-4"]
+
+[settings.material]
+density = 1.08
+vendor = "Ultrafuse"
+
+[settings.retraction]
+extra_restart_length = 0.05
+
+[settings.temperature]
+first_layer_nozzle = 275
+nozzle = 275
+
+[[when]]
+nozzle = 0.7
+[when.settings.temperature]
+first_layer_nozzle = 270
+nozzle = 270

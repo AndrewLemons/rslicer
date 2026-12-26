@@ -1,0 +1,14 @@
+schema = 1
+kind = "process"
+id = "vivedino/extra-draft-0.28"
+name = "Extra Draft"
+extends = "vivedino/base"
+
+[for]
+printer = ["vivedino/troodon-2.0-klipper", "vivedino/troodon-2.0-rrf"]
+
+[settings.layer]
+height = 0.28
+
+[settings.line_width]
+top_surface = 0.45

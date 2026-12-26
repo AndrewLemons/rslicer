@@ -1,0 +1,52 @@
+schema = 1
+kind = "filament"
+id = "snapmaker/polymaker-tough-pla-family"
+name = "Polymaker Tough PLA Family"
+extends = "snapmaker/pla-base"
+
+[for]
+printer = "snapmaker/u1"
+nozzle = 0.4
+
+[settings.cooling]
+min_layer_time = 6
+min_speed = 10
+
+[settings.exhaust_fan]
+during_print_speed = 70
+on_completion_speed = 70
+
+[settings.flow]
+max_volumetric_speed = 12
+ratio = 0.96
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+filament_start = '''
+; Filament gcode
+'''
+
+[settings.material]
+density = 1.23
+price = 20
+vendor = "Polymaker"
+
+[settings.temperature]
+max_nozzle = 240
+softening = 55
+
+[settings.temperature.bed]
+cool = 35
+engineering = 0
+high_temperature = 55
+supertack = 45
+textured_pei = 65
+
+[settings.temperature.first_layer_bed]
+cool = 35
+engineering = 0
+high_temperature = 55
+supertack = 45
+textured_pei = 65

@@ -1,0 +1,43 @@
+schema = 1
+kind = "printer"
+id = "felix/pro-xl-3.0"
+name = "Pro XL 3.0"
+extends = "felix/base"
+
+[printer]
+maker = "FELIX"
+nozzles = [0.25, 0.35, 0.5, 0.7]
+default_nozzle = 0.25
+nozzle_flows = ["standard"]
+tools = 2
+image = "assets/felix/pro-xl-3.0.png"
+bed = { model = "assets/felix/pro-xl-3.0-bed.stl", texture = "assets/felix/pro-xl-3.0-bed.svg" }
+default = { process = "felix/plastic-normal", filaments = ["felix/premium-pla-hardened-steel"] }
+starter_filaments = ["felix/premium-pla-hardened-steel"]
+codes = { felix = "felix_pro_series" }
+
+[settings.bed]
+printable_area = [[0, 0], [600, 0], [600, 400], [0, 400]]
+printable_height = 600
+
+[settings.gcode]
+end = '''
+; FELIX [printer_model] - OrcaSlicer End G-code - V1.00
+G92 E0
+G1 E-8 F{retraction_speed[0]*60}
+G92 E0
+G91
+G1 Z20 F{travel_speed*60}
+G90
+G1 X5 Y5 F6000
+M104 S0 T0
+M104 S0 T1
+M140 S0
+M107
+M84
+'''
+
+[settings.limits.max_speed]
+x = 800
+y = 800
+z = 50

@@ -1,0 +1,29 @@
+schema = 1
+kind = "process"
+id = "eryone/extra-draft-0.14"
+name = "Extra Draft"
+extends = "eryone/base"
+
+[for]
+printer = ["eryone/er20", "eryone/er20-klipper"]
+nozzle = 0.2
+
+[settings.bottom_shell]
+layers = 5
+
+[settings.ironing]
+inset = 0.11
+
+[settings.layer]
+first_layer_height = 0.2
+height = 0.14
+
+[settings.support]
+bottom_z_distance = 0.14
+top_z_distance = 0.14
+
+[settings.top_shell]
+layers = 7
+
+[settings.wall]
+loops = 4

@@ -1,0 +1,18 @@
+schema = 1
+kind = "filament"
+id = "felix/formfutura-epla-hardened-steel"
+name = "FORMFUTURA ePLA Hardened Steel"
+extends = "felix/pla-base"
+
+[for]
+printer = ["felix/pro-3", "felix/pro-l-3.0", "felix/pro-xl-3.0", "felix/tec-4"]
+
+[settings.material]
+vendor = "FORMFUTURA"
+
+[settings.retraction]
+speed = 40
+
+[settings.temperature]
+first_layer_nozzle = 215
+nozzle = 215

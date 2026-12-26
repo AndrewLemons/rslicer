@@ -1,0 +1,18 @@
+schema = 1
+kind = "filament"
+id = "elegoo/asa-cf"
+name = "ASA-CF"
+extends = "elegoo/asa-base"
+replaces = "elegoo/asa-cf-general"
+
+[for]
+printer = ["elegoo/centauri-2", "elegoo/centauri-carbon-2"]
+
+[settings.fan]
+max_speed = 30
+
+[settings.flow]
+max_volumetric_speed = 18
+
+[settings.material]
+vendor = "Elegoo"

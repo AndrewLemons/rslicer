@@ -1,0 +1,19 @@
+schema = 1
+kind = "process"
+id = "flashforge/standard-0.48"
+name = "Standard"
+extends = "flashforge/base"
+
+[for]
+printer = ["flashforge/creator-5", "flashforge/creator-5-pro", "flashforge/guider4", "flashforge/guider4-pro"]
+nozzle = 0.8
+
+[settings.layer]
+height = 0.48
+
+[[when]]
+nozzle_flow = "high"
+[when.settings.prime_volume]
+default = 90
+[when.settings.seam]
+gap = "8%"

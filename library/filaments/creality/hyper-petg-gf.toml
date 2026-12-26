@@ -1,0 +1,78 @@
+schema = 1
+kind = "filament"
+id = "creality/hyper-petg-gf"
+name = "Hyper PETG-GF"
+extends = "base/petg-gf"
+
+[for]
+printer = ["creality/k1c", "creality/k2", "creality/k2-plus", "creality/k2-pro"]
+nozzle = 0.4
+
+[settings.fan]
+min_speed = 40
+
+[settings.fan.overhang]
+speed = 90
+
+[settings.flow]
+max_volumetric_speed = 12
+ratio = 0.93
+
+[settings.gcode]
+filament_end = '''
+;filament end gcode 
+'''
+
+[settings.material]
+density = 1.32
+price = 29.9
+vendor = "Creality"
+
+[settings.retraction]
+before_wipe = "100%"
+
+[settings.temperature]
+chamber = 50
+control_chamber = true
+max_nozzle = 260
+
+[settings.temperature.bed]
+cool = 80
+
+[[when]]
+printer = "creality/k1c"
+[when.settings.cooling]
+min_layer_time = 12
+[when.settings.flow]
+max_volumetric_speed = 10
+[when.settings.gcode]
+filament_start = '''
+;filament start gcode
+{if (layer_z > first_layer_height) }
+M104 S[nozzle_temperature]
+{else} 
+M104 S[first_layer_temperature]
+{endif}'''
+[when.settings.temperature]
+control_chamber = false
+[when.settings.temperature.bed]
+cool = 70
+
+[[when]]
+printer = ["creality/k2", "creality/k2-pro"]
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+[when.settings.temperature.bed]
+cool = 70
+engineering = 50
+[when.settings.temperature.first_layer_bed]
+cool = 70
+engineering = 55
+
+[[when]]
+printer = "creality/k2-pro"
+[when.settings.exhaust_fan]
+during_print_speed = 0
+on_completion_speed = 0

@@ -1,0 +1,44 @@
+schema = 1
+kind = "filament"
+id = "snapmaker/fiberon-asa-cf08"
+name = "Fiberon ASA-CF08"
+extends = "snapmaker/asa-base"
+
+[for]
+printer = "snapmaker/u1"
+nozzle = 0.4
+
+[settings.cooling]
+min_layer_time = 8
+min_speed = 30
+
+[settings.fan]
+max_layer_time = 31
+max_speed = 30
+off_first_layers = 1
+
+[settings.flow]
+ratio = 0.88
+
+[settings.material]
+density = 1.09
+price = 30
+vendor = "Polymaker"
+
+[settings.pressure_advance]
+value = 0.05
+
+[settings.ramming.multi_tool]
+volume = 0
+
+[settings.temperature]
+min_nozzle = 260
+nozzle = 250
+
+[settings.temperature.bed]
+cool = 100
+
+[settings.temperature.first_layer_bed]
+cool = 100
+engineering = 100
+high_temperature = 100

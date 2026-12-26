@@ -1,0 +1,9 @@
+schema = 1
+kind = "filament"
+id = "filar/petg-cristal"
+name = "PETG Cristal"
+extends = "filar/petg-base"
+
+[settings.material]
+color = "#E8F0EC"
+vendor = "FilAr"

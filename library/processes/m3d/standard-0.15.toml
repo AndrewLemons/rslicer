@@ -1,0 +1,14 @@
+schema = 1
+kind = "process"
+id = "m3d/standard-0.15"
+name = "Standard"
+extends = "m3d/base"
+
+[for]
+printer = "m3d/base"
+
+[settings.layer]
+height = 0.15
+
+[settings.sparse_infill]
+density = "5%"

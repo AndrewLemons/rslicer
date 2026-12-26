@@ -1,0 +1,12 @@
+schema = 1
+kind = "process"
+id = "vzbot/extra-draft-0.28-0.6nozzle"
+name = "Extra Draft (0.6nozzle)"
+extends = "vzbot/base"
+
+[for]
+printer = "vzbot/base"
+nozzle = 0.4
+
+[settings.layer]
+height = 0.28

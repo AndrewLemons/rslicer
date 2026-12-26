@@ -1,0 +1,27 @@
+schema = 1
+kind = "process"
+id = "ginger-additive/standard-1.50"
+name = "Standard"
+extends = "ginger-additive/base"
+
+[for]
+printer = "ginger-additive/ginger-g1"
+nozzle = 3.0
+
+[settings.layer]
+height = 1.5
+
+[settings.line_width]
+default = 3.2
+first_layer = 3.2
+inner_wall = 3.2
+internal_solid_infill = 3.2
+outer_wall = 3.2
+sparse_infill = 3.2
+support = 3.2
+top_surface = 3.2
+
+[settings.speed.overhang]
+from_10_percent = 0
+from_25_percent = 40
+from_50_percent = 20

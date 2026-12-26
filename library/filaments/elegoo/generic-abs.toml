@@ -1,0 +1,50 @@
+schema = 1
+kind = "filament"
+id = "elegoo/generic-abs"
+name = "Generic ABS"
+extends = "elegoo/abs-base"
+replaces = "generic/abs"
+
+[filament]
+codes = { bambu = "GFB99" }
+
+[[for]]
+printer = ["elegoo/neptune-4", "elegoo/neptune-4-max", "elegoo/neptune-4-plus", "elegoo/neptune-4-pro"]
+
+[[for]]
+printer = ["elegoo/centauri", "elegoo/centauri-carbon", "elegoo/centauri-carbon-2", "elegoo/marlin-base"]
+nozzle = [0.4, 0.6, 0.8, 1.0]
+
+[settings.material]
+vendor = "Generic"
+
+[[when]]
+printer = ["elegoo/marlin-base", "elegoo/neptune-4", "elegoo/neptune-4-max", "elegoo/neptune-4-plus", "elegoo/neptune-4-pro"]
+[when.settings.cooling]
+min_speed = 10
+[when.settings.fan]
+max_speed = 0
+min_speed = 0
+[when.settings.fan.overhang]
+speed = 30
+[when.settings.flow]
+ratio = 0.926
+[when.settings.gcode]
+filament_start = '''
+; Filament gcode
+'''
+[when.settings.temperature]
+first_layer_nozzle = 245
+max_nozzle = 245
+nozzle = 245
+softening = 110
+[when.settings.temperature.bed]
+cool = 100
+engineering = 100
+high_temperature = 100
+textured_pei = 100
+[when.settings.temperature.first_layer_bed]
+cool = 100
+engineering = 100
+high_temperature = 100
+textured_pei = 100

@@ -1,0 +1,38 @@
+schema = 1
+kind = "filament"
+id = "fill3d/pla-turbo"
+name = "PLA Turbo"
+extends = "base/pla"
+
+[settings.cooling]
+min_speed = 10
+
+[settings.flow]
+max_volumetric_speed = 32
+
+[settings.material]
+density = 1.31
+price = 25.4
+vendor = "FILL3D"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.036
+
+[settings.pressure_advance.adaptive]
+enabled = true
+model = [[0.03, 23.43, 5000], [0.028, 25.31, 5000], [0.025, 28.12, 5000], [0.025, 23.43, 12000], [0.02, 25.31, 12000], [0.018, 28.12, 12000]]
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 20
+
+[settings.temperature]
+first_layer_nozzle = 230
+nozzle = 235
+
+[settings.temperature.bed]
+high_temperature = 55
+
+[settings.temperature.first_layer_bed]
+high_temperature = 55

@@ -1,0 +1,27 @@
+schema = 1
+kind = "process"
+id = "volumic/compatible-speed-0.30"
+name = "Compatible Speed"
+extends = "volumic/base"
+
+[for]
+printer = ["volumic/exo42-idre", "volumic/exo42-idre-copy-mode", "volumic/exo42-idre-mirror-mode", "volumic/exo42-performance", "volumic/exo42-stage-2", "volumic/exo65-idre", "volumic/exo65-idre-copy-mode", "volumic/exo65-idre-mirror-mode", "volumic/exo65-performance", "volumic/exo65-stage-2", "volumic/marlin-base", "volumic/sh65-idre", "volumic/sh65-idre-copy-mode", "volumic/sh65-idre-mirror-mode", "volumic/sh65-performance", "volumic/sh65-stage-2", "volumic/vs30mk3-stage-2", "volumic/vs30sc2-stage-2"]
+
+[settings.layer]
+first_layer_height = 0.3
+height = 0.3
+
+[settings.speed]
+first_layer = 50
+first_layer_infill = 50
+first_layer_travel = "100%"
+gap_fill = 60
+inner_wall = 60
+internal_solid_infill = 60
+outer_wall = 40
+skirt = 60
+sparse_infill = 60
+support = 60
+support_interface = 60
+top_surface = 60
+travel = 60

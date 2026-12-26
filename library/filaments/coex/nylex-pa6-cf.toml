@@ -1,0 +1,65 @@
+schema = 1
+kind = "filament"
+id = "coex/nylex-pa6-cf"
+name = "NYLEX PA6-CF"
+extends = "base/pa-cf"
+
+[settings.cooling]
+min_layer_time = 5
+
+[settings.exhaust_fan]
+during_print_speed = 70
+on_completion_speed = 70
+
+[settings.fan]
+max_layer_time = 4
+min_speed = 0
+
+[settings.fan.overhang]
+speed = 30
+threshold = "95%"
+
+[settings.flow]
+max_volumetric_speed = 11
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+
+[settings.material]
+density = 1.24
+price = 85
+vendor = "COEX 3D"
+
+[settings.pressure_advance]
+enabled = true
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 12
+volume = 5
+
+[settings.retraction]
+before_wipe = "70%"
+deretraction_speed = 40
+length = 2.5
+min_travel = 2
+on_layer_change = true
+speed = 40
+
+[settings.temperature]
+chamber = 60
+first_layer_nozzle = 285
+nozzle = 285
+softening = 170
+
+[settings.temperature.bed]
+supertack = 0
+
+[settings.temperature.first_layer_bed]
+supertack = 0
+
+[settings.wipe]
+distance = 2
+enabled = true

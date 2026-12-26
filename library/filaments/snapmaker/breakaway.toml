@@ -1,0 +1,85 @@
+schema = 1
+kind = "filament"
+id = "snapmaker/breakaway"
+name = "Breakaway"
+
+[for]
+printer = ["snapmaker/j1", "snapmaker/linear2-dual-base"]
+
+[settings.cooling]
+min_layer_time = 8
+
+[settings.fan]
+min_speed = 35
+off_first_layers = 2
+
+[settings.filament_change]
+cooling_end_speed = 60
+cooling_moves = 2
+cooling_start_speed = 35
+loading_speed = 35
+loading_start_speed = 35
+unloading_speed = 35
+unloading_start_speed = 35
+
+[settings.flow]
+max_volumetric_speed = 12
+ratio = 0.98
+
+[settings.gcode]
+filament_end = ""
+filament_start = ""
+
+[settings.material]
+density = 1.32
+for_support = true
+min_nozzle_hardness = 3
+price = 100
+type = "Breakaway Support"
+vendor = "Snapmaker"
+
+[settings.pressure_advance]
+value = 0.04
+
+[settings.prime_tower]
+min_purge = 0
+
+[settings.ramming.multi_tool]
+volume = 0
+
+[settings.retraction]
+length = 1.8
+
+[settings.temperature]
+first_layer_nozzle = 230
+min_nozzle = 200
+nozzle = 220
+softening = 154
+
+[settings.temperature.bed]
+cool = 0
+engineering = 0
+high_temperature = 65
+textured_pei = 0
+
+[settings.temperature.first_layer_bed]
+cool = 0
+engineering = 0
+high_temperature = 70
+textured_pei = 0
+
+[[when]]
+nozzle = 0.2
+[when.settings.flow]
+max_volumetric_speed = 1.4
+
+[[when]]
+printer = "snapmaker/j1"
+[when.settings.filament_change]
+cooling_end_speed = 3.4
+cooling_moves = 0
+cooling_start_speed = 2.2
+loading_speed = 25
+loading_start_speed = 3
+unloading_speed = 25
+unloading_start_speed = 3

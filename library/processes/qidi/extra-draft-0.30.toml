@@ -1,0 +1,49 @@
+schema = 1
+kind = "process"
+id = "qidi/extra-draft-0.30"
+name = "Extra Draft"
+extends = "qidi/base"
+
+[for]
+printer = ["qidi/marlin-base", "qidi/q-base", "qidi/x3-base"]
+nozzle = 0.4
+
+[settings.brim]
+gap = 0
+
+[settings.layer]
+first_layer_height = 0.3
+height = 0.3
+
+[settings.line_width]
+internal_solid_infill = 0
+outer_wall = 0.4
+top_surface = 0.4
+
+[settings.sparse_infill]
+min_area = 10
+
+[settings.support]
+top_z_distance = 0.3
+
+[settings.top_shell]
+thickness = 0.8
+
+[[when]]
+printer = "qidi/klipper-base"
+[when.settings.elephant_foot]
+compensation = 0.1
+[when.settings.line_width]
+top_surface = 0.45
+[when.settings.speed]
+first_layer = 30
+first_layer_infill = 60
+inner_wall = 150
+outer_wall = 120
+
+[[when]]
+printer = ["qidi/q-base", "qidi/x-plus-4"]
+[when.settings.support]
+threshold_angle = 40
+[when.settings.top_surface]
+pattern = "monotonic"

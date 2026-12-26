@@ -1,0 +1,46 @@
+schema = 1
+kind = "filament"
+id = "orca-arena/pla-base"
+name = "Orca Arena PLA base"
+extends = "base/pla"
+abstract = true
+
+[settings.cooling]
+min_speed = 10
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+M106 P3 S0
+'''
+filament_start = '''
+; filament start gcode
+{if  (bed_temperature[current_extruder] >45)||(bed_temperature_initial_layer[current_extruder] >45)}M106 P3 S255
+{elsif(bed_temperature[current_extruder] >35)||(bed_temperature_initial_layer[current_extruder] >35)}M106 P3 S180
+{endif}'''
+
+[settings.material]
+price = 29.99
+
+[settings.ramming.multi_tool]
+volume = 10
+
+[settings.temperature]
+softening = 55
+
+[settings.temperature.bed]
+high_temperature = 55
+supertack = 35
+
+[settings.temperature.first_layer_bed]
+high_temperature = 55
+supertack = 35
+
+[[when]]
+nozzle = 0.2
+[when.settings.flow]
+max_volumetric_speed = 2

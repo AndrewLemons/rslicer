@@ -1,0 +1,25 @@
+schema = 1
+kind = "process"
+id = "afinia/extra-draft-0.28"
+name = "Extra Draft"
+extends = "afinia/base"
+
+[for]
+printer = "afinia/h-1-hs"
+nozzle = 0.4
+
+[settings.layer]
+height = 0.28
+
+[settings.line_width]
+top_surface = 0.45
+
+[settings.speed]
+gap_fill = 200
+
+[settings.support]
+threshold_angle = 40
+
+[settings.top_shell]
+layers = 4
+thickness = 1

@@ -1,0 +1,19 @@
+schema = 1
+kind = "filament"
+id = "flashforge/pla-lite"
+name = "PLA LITE"
+extends = "flashforge/pla-base"
+
+[for]
+printer = "flashforge/adventurer-a5"
+
+[settings.flow]
+ratio = 1.02
+
+[settings.material]
+vendor = "Flashforge"
+
+[[when]]
+nozzle = 0.25
+[when.settings.flow]
+ratio = 1.04

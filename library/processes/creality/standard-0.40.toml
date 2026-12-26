@@ -1,0 +1,432 @@
+schema = 1
+kind = "process"
+id = "creality/standard-0.40"
+name = "Standard"
+extends = "creality/base"
+
+[for]
+printer = ["creality/ender-3-v3", "creality/ender-3-v3-plus", "creality/ender-5-max", "creality/hi", "creality/k1", "creality/k1-max", "creality/k1-se", "creality/k1c", "creality/k2", "creality/k2-plus", "creality/k2-pro", "creality/sermoon-m300", "creality/sparkx-i7"]
+nozzle = 0.8
+
+[settings.acceleration]
+default = 8000
+inner_wall = 3000
+outer_wall = 3000
+top_surface = 2000
+travel = 12000
+
+[settings.acceleration.to_deceleration]
+factor = "100%"
+
+[settings.fuzzy_skin]
+point_distance = 0.8
+thickness = 0.3
+walls = "painted_only"
+
+[settings.gap_fill]
+surfaces = "everywhere"
+
+[settings.ironing]
+direction = 90
+flow = "10%"
+line_spacing = 0.15
+speed = 30
+
+[settings.jerk]
+default = 8
+first_layer = 6
+infill = 8
+inner_wall = 6
+outer_wall = 6
+top_surface = 6
+travel = 4
+
+[settings.layer]
+first_layer_height = 0.4
+height = 0.4
+
+[settings.line_width]
+default = 0.82
+first_layer = 0.82
+inner_wall = 0.82
+internal_solid_infill = 0.82
+outer_wall = 0.82
+sparse_infill = 0.82
+support = 0.82
+top_surface = 0.82
+
+[settings.output]
+arc_fitting = "enabled"
+
+[settings.output.exclude_object]
+enabled = true
+
+[settings.prime_tower]
+cone_angle = 0
+width = 40
+
+[settings.seam.scarf]
+conditional = false
+entire_loop = false
+inner_walls = false
+
+[settings.sparse_infill]
+pattern = "grid"
+wall_overlap = "30%"
+
+[settings.speed]
+bridge = 20
+first_layer = 40
+first_layer_infill = 60
+gap_fill = 50
+inner_wall = 150
+internal_bridge = 70
+internal_solid_infill = 150
+outer_wall = 100
+top_surface = 100
+travel = 500
+
+[settings.speed.overhang]
+from_10_percent = 50
+from_25_percent = 35
+from_50_percent = 25
+from_75_percent = 10
+
+[settings.support]
+pattern = "rectilinear"
+wall_count = 0
+
+[settings.support.tree]
+branch_diameter = 2
+
+[settings.top_shell]
+thickness = 0.8
+
+[settings.wall]
+generator = "classic"
+loops = 2
+precise_outer = false
+single_on_top = true
+
+[[when]]
+printer = "creality/ender-3-v3"
+[when.settings.acceleration]
+default = 12000
+inner_wall = 5000
+outer_wall = 5000
+[when.settings.acceleration.to_deceleration]
+factor = "80%"
+[when.settings.brim]
+type = "none"
+[when.settings.gap_fill]
+surfaces = "nowhere"
+[when.settings.ironing]
+direction = 0
+[when.settings.jerk]
+first_layer = 8
+infill = 12
+inner_wall = 8
+outer_wall = 8
+travel = 12
+[when.settings.prime_tower]
+width = 60
+[when.settings.speed]
+bridge = 25
+internal_bridge = 60
+[when.settings.speed.overhang]
+from_10_percent = 0
+from_25_percent = 30
+from_50_percent = 20
+[when.settings.top_shell]
+thickness = 1.2
+[when.settings.wall]
+precise_outer = true
+
+[[when]]
+printer = "creality/ender-3-v3-plus"
+[when.settings.acceleration]
+default = 12000
+inner_wall = 5000
+outer_wall = 5000
+[when.settings.acceleration.to_deceleration]
+factor = "25%"
+[when.settings.flow_ratio]
+bottom_surface = 0.9
+bridge = 1
+[when.settings.ironing]
+direction = 0
+[when.settings.jerk]
+first_layer = 8
+infill = 12
+inner_wall = 8
+outer_wall = 8
+travel = 12
+[when.settings.line_width]
+support = 0.7
+[when.settings.prime_tower]
+enabled = false
+width = 60
+[when.settings.seam]
+staggered_inner = true
+[when.settings.speed]
+bridge = 25
+internal_bridge = 60
+sparse_infill = 120
+[when.settings.speed.overhang]
+from_10_percent = 0
+from_25_percent = 30
+from_50_percent = 20
+[when.settings.top_shell]
+layers = 5
+thickness = 1.2
+[when.settings.wall]
+precise_outer = true
+single_on_first_layer = true
+
+[[when]]
+printer = "creality/ender-5-max"
+[when.settings.acceleration]
+default = 12000
+first_layer = 1000
+[when.settings.acceleration.to_deceleration]
+factor = "50%"
+[when.settings.bottom_shell]
+thickness = 0.6
+[when.settings.flow_ratio]
+bridge = 0.8
+[when.settings.ironing]
+direction = 0
+flow = "15%"
+line_spacing = 0.1
+speed = 44
+[when.settings.jerk]
+default = 6
+infill = 6
+travel = 6
+[when.settings.prime_tower]
+enabled = false
+width = 60
+[when.settings.seam]
+staggered_inner = true
+[when.settings.skirt]
+distance = 5
+[when.settings.sparse_infill]
+wall_overlap = "15%"
+[when.settings.speed]
+bridge = 10
+first_layer = 30
+first_layer_infill = 40
+gap_fill = 100
+internal_bridge = 100
+internal_solid_infill = 120
+outer_wall = 120
+sparse_infill = 100
+[when.settings.speed.overhang]
+from_10_percent = 35
+from_25_percent = 20
+from_50_percent = 10
+[when.settings.support.organic]
+branch_density = "20%"
+preferred_branch_angle = 30
+[when.settings.top_surface]
+pattern = "monotonic"
+[when.settings.wipe]
+speed = "100%"
+
+[[when]]
+printer = "creality/hi"
+[when.settings.acceleration]
+bridge = "25%"
+default = 12000
+first_layer = 2000
+inner_wall = 6000
+internal_solid_infill = "80%"
+outer_wall = 5000
+top_surface = 3000
+[when.settings.acceleration.to_deceleration]
+factor = "50%"
+[when.settings.flow_ratio]
+bridge = 0.8
+[when.settings.ironing]
+direction = 0
+[when.settings.jerk]
+first_layer = 8
+inner_wall = 8
+outer_wall = 8
+top_surface = 8
+travel = 8
+[when.settings.prime_tower]
+cone_angle = 10
+rotation_angle = 90
+width = 60
+[when.settings.seam]
+staggered_inner = true
+[when.settings.speed]
+bridge = 10
+internal_bridge = 20
+internal_solid_infill = 100
+sparse_infill = 120
+[when.settings.speed.overhang]
+from_10_percent = 0
+from_25_percent = 30
+from_50_percent = 20
+[when.settings.top_shell]
+thickness = 0.5
+[when.settings.wall]
+precise_outer = true
+single_on_first_layer = true
+
+[[when]]
+printer = ["creality/k1", "creality/k1-max", "creality/k1-se", "creality/k1c"]
+[when.settings.acceleration]
+default = 10000
+inner_wall = 2000
+outer_wall = 2000
+travel = 10000
+[when.settings.flow_ratio]
+bridge = 0.8
+[when.settings.internal_bridge]
+thick = false
+[when.settings.jerk]
+default = 6
+infill = 6
+travel = 6
+[when.settings.output]
+arc_fitting = "disabled"
+[when.settings.prime_tower]
+enabled = false
+width = 60
+[when.settings.seam]
+staggered_inner = true
+[when.settings.speed]
+bridge = 10
+small_wall = "30%"
+small_wall_threshold = 20
+[when.settings.speed.overhang]
+from_50_percent = 20
+
+[[when]]
+printer = "creality/k1-max"
+[when.settings.flow_ratio]
+internal_bridge = 0.8
+[when.settings.internal_bridge]
+thick = true
+[when.settings.line_width]
+support = 0.8
+
+[[when]]
+printer = "creality/k1-se"
+[when.settings.acceleration.to_deceleration]
+factor = "50%"
+[when.settings.output]
+arc_fitting = "enabled"
+label_objects = false
+[when.settings.solid_infill]
+pattern = "rectilinear"
+[when.settings.speed]
+sparse_infill = 150
+[when.settings.support.organic]
+tip_diameter = 0.82
+[when.settings.top_shell]
+layers = 3
+
+[[when]]
+printer = "creality/k1c"
+[when.settings.acceleration.to_deceleration]
+factor = "50%"
+[when.settings.solid_infill]
+pattern = "rectilinear"
+[when.settings.support.organic]
+tip_diameter = 0.82
+
+[[when]]
+printer = "creality/k2-plus"
+[when.settings.acceleration]
+default = 12000
+inner_wall = 5000
+outer_wall = 5000
+[when.settings.gap_fill]
+surfaces = "nowhere"
+[when.settings.jerk]
+default = 12
+first_layer = 8
+infill = 10
+inner_wall = 8
+outer_wall = 8
+top_surface = 10
+travel = 12
+[when.settings.line_width]
+support = 0.8
+[when.settings.prime_tower]
+width = 60
+[when.settings.speed]
+bridge = 25
+[when.settings.speed.overhang]
+from_10_percent = 0
+from_25_percent = 50
+from_50_percent = 20
+
+[[when]]
+printer = "creality/k2-pro"
+[when.settings.acceleration]
+travel = 8000
+[when.settings.flow_ratio]
+bridge = 0.9
+
+[[when]]
+printer = "creality/sermoon-m300"
+[when.settings.flow_ratio]
+bridge = 1
+[when.settings.line_width]
+support = 0.42
+[when.settings.output]
+label_objects = false
+[when.settings.speed]
+sparse_infill = 120
+[when.settings.top_shell]
+layers = 5
+
+[[when]]
+printer = "creality/sparkx-i7"
+[when.settings.acceleration]
+default = 6000
+first_layer = 4500
+inner_wall = 4000
+outer_wall = 4000
+travel = 8000
+[when.settings.acceleration.to_deceleration]
+factor = "50%"
+[when.settings.brim]
+width = 3
+[when.settings.flow_ratio]
+bottom_surface = 1.05
+bridge = 0.8
+[when.settings.ironing]
+direction = 0
+[when.settings.jerk]
+travel = 8
+[when.settings.output]
+arc_fitting = "disabled"
+[when.settings.prime_tower]
+cone_angle = 10
+[when.settings.seam]
+staggered_inner = true
+[when.settings.speed]
+first_layer = 60
+first_layer_infill = 95
+internal_bridge = "150%"
+internal_solid_infill = 130
+outer_wall = 130
+sparse_infill = 130
+top_surface = 130
+travel = 400
+[when.settings.speed.overhang]
+from_10_percent = 0
+from_25_percent = 30
+from_50_percent = 20
+[when.settings.top_shell]
+layers = 5
+thickness = 1
+[when.settings.wall]
+generator = "arachne"
+single_on_first_layer = true

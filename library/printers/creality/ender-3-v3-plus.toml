@@ -1,0 +1,132 @@
+schema = 1
+kind = "printer"
+id = "creality/ender-3-v3-plus"
+name = "Ender-3 V3 Plus"
+extends = "creality/klipper-base"
+
+[printer]
+maker = "Creality"
+nozzles = [0.4, 0.6, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/creality/ender-3-v3-plus.png"
+bed = { model = "assets/creality/ender-3-v3-plus-bed.stl", texture = "assets/creality/ender-3-v3-plus-bed.svg" }
+default = { process = "creality/standard-0.20", filaments = ["creality/generic-pla"] }
+starter_filaments = ["creality/generic-abs", "creality/generic-asa", "creality/generic-petg", "creality/generic-pla", "creality/generic-pla-high-speed", "creality/generic-pla-matte", "creality/generic-pla-silk", "creality/generic-tpu"]
+codes = { creality = "Creality-Ender3-V3-Plus" }
+
+[installed]
+nozzle_material = "hardened_steel"
+
+[settings.bed]
+printable_area = [[0, 0], [300, 0], [300, 300], [0, 300]]
+printable_height = 330
+
+[settings.capabilities]
+auxiliary_fan = true
+
+[settings.clearance]
+radius = 45
+
+[settings.filament_change]
+cooling_tube_length = 5
+cooling_tube_position = 91.5
+extra_loading_distance = -2
+manual = true
+parking_position = 92
+
+[settings.gcode]
+filament_change = '''
+PAUSE'''
+layer_change = ""
+start = '''
+M140 S0
+M104 S0
+START_PRINT EXTRUDER_TEMP=[nozzle_temperature_initial_layer] BED_TEMP=[bed_temperature_initial_layer_single]'''
+
+[settings.layer]
+max_height = 0.3
+min_height = 0.08
+
+[settings.limits.max_jerk]
+e = 2.5
+x = 12
+y = 12
+z = 2
+
+[settings.motion]
+kinematics = "i3"
+
+[settings.output]
+thumbnails = [{ size = [320, 320], format = "png" }]
+
+[settings.ramming]
+enabled = true
+
+[settings.retraction]
+before_wipe = "0%"
+deretraction_speed = 40
+length = 0.6
+min_travel = 2
+speed = 40
+
+[settings.retraction.tool_change]
+length = 1
+
+[settings.z_hop]
+height = 0.12
+type = "normal"
+
+[[when]]
+nozzle = 0.8
+[when.printer]
+default = { process = "creality/standard-0.40" }
+[when.settings.capabilities]
+chamber_temperature_control = true
+[when.settings.clearance]
+height_to_lid = 330
+height_to_rod = 60
+radius = 50
+[when.settings.extruder]
+color = "#018001"
+[when.settings.filament_change]
+manual = false
+[when.settings.gcode]
+layer_change = '''
+;AFTER_LAYER_CHANGE
+;[layer_z]'''
+pause = '''
+PAUSE
+'''
+start = '''
+M140 S0
+M104 S0
+START_PRINT EXTRUDER_TEMP=[nozzle_temperature_initial_layer] BED_TEMP=[bed_temperature_initial_layer]'''
+[when.settings.layer]
+max_height = 0.64
+min_height = 0.2
+[when.settings.limits.max_acceleration]
+e = 10000
+[when.settings.limits.max_jerk]
+x = 50
+y = 50
+[when.settings.limits.max_speed]
+x = 600
+y = 600
+z = 500
+[when.settings.output]
+thumbnails = [{ size = [96, 96], format = "png" }, { size = [300, 300], format = "png" }]
+[when.settings.retraction]
+before_wipe = "70%"
+deretraction_speed = 30
+length = 0.8
+min_travel = 1
+speed = 30
+[when.settings.z_hop]
+height = 0.4
+type = "auto"
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "creality/standard-0.30" }

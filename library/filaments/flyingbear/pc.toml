@@ -1,0 +1,36 @@
+schema = 1
+kind = "filament"
+id = "flyingbear/pc"
+name = "PC"
+extends = "flyingbear/pc-base"
+
+[for]
+printer = ["flyingbear/ghost7", "flyingbear/s1"]
+
+[settings.exhaust_fan]
+during_print_speed = 100
+
+[settings.material]
+vendor = "FlyingBear"
+
+[settings.temperature]
+first_layer_nozzle = 260
+
+[[when]]
+printer = "flyingbear/ghost7"
+[when.settings.cooling]
+min_layer_time = 5
+[when.settings.fan]
+max_speed = 30
+[when.settings.fan.overhang]
+speed = 100
+[when.settings.flow]
+ratio = 0.95
+[when.settings.pressure_advance]
+value = 0.034
+[when.settings.temperature]
+nozzle = 270
+[when.settings.temperature.bed]
+high_temperature = 100
+[when.settings.temperature.first_layer_bed]
+high_temperature = 100

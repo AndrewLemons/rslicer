@@ -1,0 +1,27 @@
+schema = 1
+kind = "process"
+id = "construct3d/quality-0.14"
+name = "Quality"
+extends = "construct3d/base"
+
+[for]
+printer = "construct3d/construct-1"
+
+[settings.acceleration]
+inner_wall = 3000
+outer_wall = 2200
+
+[settings.jerk]
+inner_wall = 8
+
+[settings.layer]
+height = 0.14
+
+[settings.line_width]
+default = "110%"
+outer_wall = "100%"
+support = "98%"
+
+[settings.speed]
+inner_wall = 220
+top_surface = 160

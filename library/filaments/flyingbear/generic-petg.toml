@@ -1,0 +1,18 @@
+schema = 1
+kind = "filament"
+id = "flyingbear/generic-petg"
+name = "Generic PETG"
+extends = "flyingbear/petg-base"
+replaces = "generic/petg"
+
+[filament]
+codes = { bambu = "GFG99" }
+
+[for]
+printer = ["flyingbear/ghost-6", "flyingbear/reborn3"]
+
+[settings.material]
+vendor = "Generic"
+
+[settings.temperature]
+nozzle = 245

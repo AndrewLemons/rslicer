@@ -1,0 +1,9 @@
+schema = 1
+kind = "filament"
+id = "filar/pla-rojo-de-carreras"
+name = "PLA Rojo de Carreras"
+extends = "filar/pla-base"
+
+[settings.material]
+color = "#FA0F0F"
+vendor = "FilAr"

@@ -1,0 +1,49 @@
+schema = 1
+kind = "filament"
+id = "snapmaker/fiberon-pps-gf20"
+name = "Fiberon PPS-GF20"
+extends = "snapmaker/abs-base"
+
+[for]
+printer = "snapmaker/u1"
+nozzle = 0.4
+
+[settings.cooling]
+min_layer_time = 10
+min_speed = 30
+
+[settings.fan]
+max_layer_time = 12
+max_speed = 10
+min_speed = 0
+off_first_layers = 1
+
+[settings.fan.overhang]
+speed = 40
+
+[settings.flow]
+max_volumetric_speed = 8
+ratio = 1.03
+
+[settings.material]
+density = 1.24
+price = 30
+vendor = "Polymaker"
+
+[settings.pressure_advance]
+value = 0.015
+
+[settings.temperature]
+first_layer_nozzle = 300
+max_nozzle = 330
+min_nozzle = 300
+nozzle = 300
+
+[settings.temperature.bed]
+cool = 100
+
+[settings.temperature.first_layer_bed]
+cool = 100
+engineering = 100
+high_temperature = 100
+textured_pei = 100

@@ -1,0 +1,62 @@
+schema = 1
+kind = "filament"
+id = "blocks/petg"
+name = "PETG"
+extends = "base/petg"
+
+[for]
+printer = "blocks/base"
+
+[settings.auxiliary_fan]
+speed = 40
+
+[settings.cooling]
+min_layer_time = 5
+min_speed = 30
+
+[settings.exhaust_fan]
+during_print_speed = 100
+enabled = true
+on_completion_speed = 80
+
+[settings.fan]
+max_speed = 80
+off_first_layers = 1
+
+[settings.fan.overhang]
+threshold = "25%"
+
+[settings.flow]
+ratio = 0.94
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode
+'''
+
+[settings.material]
+density = 1.24
+min_nozzle_hardness = 0
+shrinkage_xy = "99.9%"
+vendor = "Blocks"
+
+[settings.retraction]
+length = 1
+
+[settings.temperature]
+first_layer_nozzle = 250
+min_nozzle = 210
+nozzle = 245
+
+[settings.temperature.bed]
+cool = 70
+engineering = 70
+supertack = 35
+
+[settings.temperature.first_layer_bed]
+cool = 70
+engineering = 70
+supertack = 35
+
+[settings.z_hop]
+height = 0

@@ -1,0 +1,58 @@
+schema = 1
+kind = "printer"
+id = "felix/base"
+name = "FELIX base"
+extends = "base/repetier"
+abstract = true
+
+[settings.layer]
+max_height = 0.2
+
+[[when]]
+nozzle = 0.35
+[when.settings.layer]
+max_height = 0.3
+
+[[when]]
+nozzle = 0.5
+[when.settings.layer]
+max_height = 0.4
+min_height = 0.1
+
+[[when]]
+nozzle = 0.7
+[when.settings.layer]
+max_height = 0.5
+min_height = 0.15
+
+[[when]]
+nozzle = 1.0
+[when.settings.layer]
+max_height = 0.75
+min_height = 0.5
+
+[[when]]
+nozzle = 2.0
+[when.settings.layer]
+max_height = 1.5
+min_height = 1
+
+[[when]]
+nozzle = 3.0
+[when.settings.layer]
+max_height = 2
+min_height = 1.5
+
+[[when]]
+nozzle = 4.0
+[when.settings.layer]
+max_height = 3
+min_height = 2
+
+[[when]]
+tool = 1
+mode = "quiet"
+[when.settings.limits.max_acceleration]
+z = 200
+[when.settings.limits.max_jerk]
+z = 0.4

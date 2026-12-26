@@ -1,0 +1,21 @@
+schema = 1
+kind = "filament"
+id = "tiertime/pva"
+name = "PVA"
+extends = "tiertime/pva-base"
+
+[for]
+printer = "tiertime/base"
+
+[settings.flow]
+max_volumetric_speed = 6
+
+[settings.material]
+density = 1.27
+price = 79.98
+vendor = "Tiertime"
+
+[settings.temperature]
+first_layer_nozzle = 240
+min_nozzle = 210
+nozzle = 240

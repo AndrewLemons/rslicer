@@ -1,0 +1,16 @@
+schema = 1
+kind = "filament"
+id = "orca-arena/pla-silk"
+name = "PLA Silk"
+extends = "orca-arena/pla-base"
+
+[for]
+printer = "orca-arena/x1-carbon"
+
+[settings.material]
+density = 1.32
+vendor = "Orca Arena"
+
+[settings.temperature]
+first_layer_nozzle = 230
+nozzle = 230

@@ -1,0 +1,23 @@
+schema = 1
+kind = "filament"
+id = "wondermaker/pla-silk"
+name = "PLA Silk"
+extends = "wondermaker/pla-base"
+description = "To make the prints get higher gloss, please dry the filament before use, and set the outer wall speed to be 40 to 60 mm/s when slicing."
+
+[for]
+printer = "wondermaker/base"
+
+[settings.material]
+price = 29.99
+vendor = "WonderMaker"
+
+[settings.temperature]
+first_layer_nozzle = 230
+nozzle = 230
+
+[settings.temperature.bed]
+supertack = 0
+
+[settings.temperature.first_layer_bed]
+supertack = 0

@@ -1,0 +1,36 @@
+schema = 1
+kind = "filament"
+id = "addnorth/pla-x-pla"
+name = "PLA X-PLA"
+extends = "addnorth/pla-base"
+
+[[for]]
+printer = ["bambu/a2l", "bambu/h2c", "bambu/x2d"]
+
+[[for]]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/h2d", "bambu/h2d-pro", "bambu/h2s", "bambu/p1p", "bambu/p1s", "bambu/p2s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.fan.overhang]
+threshold = "25%"
+
+[settings.flow]
+max_volumetric_speed = 14
+
+[settings.material]
+density = 1.25
+price = 39
+vendor = "addnorth"
+
+[settings.retraction]
+length = 0.6
+
+[settings.temperature]
+first_layer_nozzle = 230
+nozzle = 235
+
+[settings.temperature.bed]
+high_temperature = 65
+
+[settings.temperature.first_layer_bed]
+high_temperature = 65

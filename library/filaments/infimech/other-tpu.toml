@@ -1,0 +1,15 @@
+schema = 1
+kind = "filament"
+id = "infimech/other-tpu"
+name = "Other TPU"
+extends = "infimech/tpu-base"
+
+[for]
+printer = ["infimech/tx", "infimech/tx-hardened-steel-nozzle"]
+
+[settings.material]
+vendor = "Other"
+
+[settings.temperature]
+first_layer_nozzle = 240
+nozzle = 240

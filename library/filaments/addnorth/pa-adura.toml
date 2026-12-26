@@ -1,0 +1,24 @@
+schema = 1
+kind = "filament"
+id = "addnorth/pa-adura"
+name = "PA Adura"
+extends = "addnorth/pa-base"
+
+[[for]]
+printer = ["bambu/a2l", "bambu/h2c", "bambu/x2d"]
+
+[[for]]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/h2d", "bambu/h2d-pro", "bambu/h2s", "bambu/p1p", "bambu/p1s", "bambu/p2s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.cooling]
+min_speed = 20
+
+[settings.fan]
+always_on = true
+
+[settings.flow]
+ratio = 0.99
+
+[settings.material]
+vendor = "addnorth"

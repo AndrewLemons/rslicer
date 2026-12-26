@@ -1,0 +1,16 @@
+schema = 1
+kind = "process"
+id = "colido/extra-draft-0.28"
+name = "Extra Draft"
+extends = "colido/base"
+
+[for]
+printer = ["colido/diy-4.0", "colido/marlin2-base", "colido/sr1"]
+
+[settings.layer]
+height = 0.28
+
+[[when]]
+printer = ["colido/diy-4.0", "colido/marlin2-base"]
+[when.settings.line_width]
+top_surface = 0.45

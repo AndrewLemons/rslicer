@@ -1,0 +1,9 @@
+schema = 1
+kind = "filament"
+id = "filar/pla-amarillo-lirio"
+name = "PLA Amarillo Lirio"
+extends = "filar/pla-base"
+
+[settings.material]
+color = "#FFD52B"
+vendor = "FilAr"

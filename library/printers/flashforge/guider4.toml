@@ -1,0 +1,184 @@
+schema = 1
+kind = "printer"
+id = "flashforge/guider4"
+name = "Guider4"
+extends = "flashforge/klipper-base"
+
+[printer]
+maker = "Flashforge"
+nozzles = [0.25, 0.4, 0.6, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["standard", "high"]
+image = "assets/flashforge/guider4.png"
+bed = { model = "assets/flashforge/guider4-bed.stl", texture = "assets/flashforge/guider4-bed.svg" }
+default = { process = "flashforge/standard-0.20", filaments = ["flashforge/pla-basic"] }
+starter_filaments = ["flashforge/pla-basic", "flashforge/fusrock-paht-cf", "flashforge/fusrock-pet-cf", "generic/abs", "generic/asa", "generic/hips", "generic/petg", "generic/petg-cf", "generic/pla", "generic/pla-cf", "generic/pva", "flashforge/polymaker-copa"]
+
+[installed]
+nozzle_material = "hardened_steel"
+
+[settings.bed]
+printable_height = 300
+
+[settings.clearance]
+height_to_lid = 165
+height_to_rod = 42
+radius = 75
+
+[settings.gcode]
+start = '''
+START_GCODE
+M190 S[bed_temperature_initial_layer_single]
+M109 S[nozzle_temperature_initial_layer]
+G90
+M83
+G1 Z2 F6000
+G1 X2 Y150 F1800
+G1 Z0.3 F6000
+G1 Y2 E30 F1800'''
+
+[settings.retraction.tool_change]
+length = 5
+
+[[when]]
+mode = "normal"
+[when.settings.limits.max_acceleration]
+extruding = 30000
+x = 30000
+y = 30000
+z = 50
+[when.settings.limits.max_speed]
+e = 35
+x = 700
+y = 700
+
+[[when]]
+nozzle = [0.25, 0.4]
+[when.settings.capabilities]
+multiple_bed_types = false
+[when.settings.limits.max_acceleration]
+z = 500
+[when.settings.limits.max_speed]
+e = 30
+[when.settings.retraction]
+deretraction_speed = 45
+length = 2.5
+speed = 45
+[when.settings.retraction.tool_change]
+extra_restart_length = -5
+
+[[when]]
+nozzle = [0.6, 0.8]
+[when.settings.bed]
+printable_height = 301
+[when.settings.gcode]
+end = '''
+M104 S0
+M140 S0
+G1 E-2 F3600
+G0 X50 Y50 F30000
+M106 P101 S0
+M106 S0'''
+file_header = ""
+start = '''
+START_GCODE
+M190 S[bed_temperature_initial_layer_single]
+M109 S[nozzle_temperature_initial_layer]
+G90
+M83
+G1 Z2 F6000
+G1 X2 Y150 F1800
+G1 Z0.3 F6000
+G1 Y2 E30 F1800
+T[initial_no_support_extruder]'''
+[when.settings.limits.max_speed]
+x = 600
+y = 600
+[when.settings.multi_material]
+single_extruder = true
+[when.settings.nozzle]
+height = 4
+[when.settings.retraction]
+min_travel = 3
+[when.settings.retraction.tool_change]
+length = 3
+[when.settings.time_estimate]
+filament_load = 50
+filament_unload = 50
+
+[[when]]
+nozzle = 0.25
+[when.printer]
+nozzle_flows = ["standard"]
+default = { process = "flashforge/standard-0.12" }
+
+[[when]]
+nozzle = 0.8
+[when.printer]
+nozzle_flows = ["high"]
+default = { process = "flashforge/standard-0.40" }
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "flashforge/standard-0.30" }
+
+[[when]]
+nozzle = 0.4
+nozzle_flow = "standard"
+[when.settings.capabilities]
+multiple_bed_types = true
+[when.settings.gcode]
+start = '''
+START_GCODE
+M190 S[bed_temperature_initial_layer_single]
+M109 S[nozzle_temperature_initial_layer]
+G90
+M83
+G1 Z2 F6000
+G1 X2 Y150 F1800
+G1 Z0.3 F6000
+G1 Y2 E30 F1800
+T[initial_no_support_extruder]'''
+[when.settings.multi_material]
+single_extruder = true
+[when.settings.nozzle]
+height = 4
+[when.settings.retraction.tool_change]
+extra_restart_length = 0
+length = 2.5
+[when.settings.time_estimate]
+filament_load = 50
+filament_unload = 50
+
+[[when]]
+nozzle = 0.6
+nozzle_flow = "standard"
+[when.settings.gcode]
+filament_change = '''
+; change filament start'''
+layer_change = ""
+[when.settings.retraction]
+before_wipe = "0%"
+length = 1.3
+
+[[when]]
+nozzle = 0.4
+nozzle_flow = "high"
+[when.settings.multi_material]
+single_extruder = true
+
+[[when]]
+nozzle = 0.6
+nozzle_flow = "high"
+[when.settings.retraction]
+min_travel = 2
+
+[[when]]
+nozzle = 0.6
+nozzle_flow = "high"
+mode = "normal"
+[when.settings.limits.max_acceleration]
+z = 50
+[when.settings.limits.max_speed]
+e = 40

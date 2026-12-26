@@ -1,0 +1,206 @@
+schema = 1
+kind = "filament"
+id = "snapmaker/petg-hf"
+name = "PETG HF"
+extends = "snapmaker/petg-base"
+
+[for]
+printer = "snapmaker/u1"
+
+[settings.cooling]
+min_layer_time = 10
+
+[settings.drying]
+cooling_temperature = [35]
+softening_temperature = [40]
+
+[settings.drying.ams]
+heat_distortion_temperature = [45]
+suitable_models = ["0"]
+temperature = [40]
+time = [8]
+
+[settings.drying.chamber]
+bed_temperature = [90]
+time = [12]
+
+[settings.exhaust_fan]
+during_print_speed = 70
+on_completion_speed = 70
+
+[settings.fan.overhang]
+threshold = "10%"
+
+[settings.flow]
+max_volumetric_speed = 1
+volumetric_speed_coefficients = [0, 0, 0, 0, 0, 0]
+
+[settings.material]
+adhesiveness = 300
+density = 1.28
+price = 24.99
+vendor = "Snapmaker"
+
+[settings.prime_tower]
+temperature_drop = 0
+
+[settings.retraction.extruder_change]
+length = 0
+
+[settings.retraction.hotend_change]
+length = 14
+
+[settings.temperature]
+first_layer_nozzle = 245
+
+[settings.temperature.bed]
+cool = 0
+engineering = 80
+
+[settings.temperature.first_layer_bed]
+cool = 0
+engineering = 80
+
+[[when]]
+nozzle_flow = "high"
+[when.settings.flow]
+max_volumetric_speed = 2
+ratio = 0.955
+[when.settings.pressure_advance]
+value = 0.0525
+[when.settings.ramming.multi_tool]
+volume = 8
+[when.settings.retraction.tool_change]
+length = 8
+[when.settings.temperature]
+first_layer_nozzle = 230
+[when.settings.z_hop]
+type = "slope"
+
+[[when]]
+nozzle = [0.2, 0.6, 0.8]
+[when.settings.auxiliary_fan]
+speed = 70
+[when.settings.cooling]
+min_speed = 20
+[when.settings.fan]
+max_layer_time = 20
+max_speed = 60
+min_speed = 30
+[when.settings.gcode]
+filament_end = '''
+
+
+'''
+[when.settings.ramming.multi_tool]
+enabled = true
+flow = 3
+volume = 5
+[when.settings.retraction]
+length = 1.5
+[when.settings.retraction.tool_change]
+length = 5
+[when.settings.temperature]
+nozzle = 245
+[when.settings.temperature.bed]
+supertack = 60
+[when.settings.temperature.first_layer_bed]
+supertack = 60
+[when.settings.z_hop]
+type = "slope"
+
+[[when]]
+nozzle = 0.4
+[when.settings.cooling]
+min_layer_time = 25
+[when.settings.fan]
+min_speed = 20
+[when.settings.fan.overhang]
+speed = 90
+[when.settings.flow]
+max_volumetric_speed = 16
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+
+'''
+filament_start = '''
+; filament start gcode
+{if (bed_temperature[current_extruder] >80)||(bed_temperature_initial_layer[current_extruder] >80)}M106 P3 S255
+{elsif (bed_temperature[current_extruder] >60)||(bed_temperature_initial_layer[current_extruder] >60)}M106 P3 S180
+{endif}
+
+{if activate_air_filtration[current_extruder] && support_air_filtration}
+M106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} 
+{endif}'''
+[when.settings.temperature]
+first_layer_nozzle = 220
+min_nozzle = 220
+nozzle = 220
+[when.settings.temperature.bed]
+engineering = 70
+high_temperature = 70
+textured_pei = 70
+[when.settings.temperature.first_layer_bed]
+engineering = 70
+high_temperature = 70
+textured_pei = 70
+
+[[when]]
+nozzle = 0.6
+[when.settings.flow]
+max_volumetric_speed = 20
+[when.settings.gcode]
+filament_end = '''
+
+'''
+[when.settings.ramming.multi_tool]
+flow = 20
+[when.settings.retraction]
+length = 2.5
+[when.settings.wipe]
+distance = 1
+enabled = true
+
+[[when]]
+nozzle = 0.8
+[when.settings.flow]
+max_volumetric_speed = 20
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+
+'''
+[when.settings.ramming.multi_tool]
+flow = 20
+[when.settings.retraction]
+length = 1
+[when.settings.wipe]
+distance = 2
+enabled = true
+
+[[when]]
+nozzle = 0.4
+nozzle_flow = "high"
+[when.settings.fan]
+max_speed = 60
+min_speed = 30
+[when.settings.flow]
+max_volumetric_speed = 30
+[when.settings.pressure_advance]
+value = 0.035
+[when.settings.prime_tower]
+min_purge = 50
+[when.settings.ramming.multi_tool]
+enabled = true
+flow = 30
+[when.settings.retraction]
+deretraction_speed = 40
+length = 0.8
+speed = 40
+[when.settings.temperature]
+first_layer_nozzle = 230
+min_nozzle = 230
+nozzle = 245
+[when.settings.wipe]
+distance = 1

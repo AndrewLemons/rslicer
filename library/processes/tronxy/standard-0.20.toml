@@ -1,0 +1,11 @@
+schema = 1
+kind = "process"
+id = "tronxy/standard-0.20"
+name = "Standard"
+extends = "tronxy/base"
+
+[for]
+printer = "tronxy/x5sa-400-marlin-firmware"
+
+[settings.layer]
+height = 0.2

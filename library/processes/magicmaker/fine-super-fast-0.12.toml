@@ -1,0 +1,30 @@
+schema = 1
+kind = "process"
+id = "magicmaker/fine-super-fast-0.12"
+name = "Fine Super Fast"
+extends = "magicmaker/base"
+
+[for]
+printer = "magicmaker/boneking"
+
+[settings.acceleration]
+bridge = 5000
+inner_wall = 10000
+
+[settings.layer]
+height = 0.12
+
+[settings.speed]
+gap_fill = 350
+inner_wall = 350
+internal_solid_infill = 350
+outer_wall = 200
+sparse_infill = 450
+top_surface = 200
+travel = 500
+
+[settings.speed.overhang]
+from_25_percent = 30
+
+[settings.support]
+top_z_distance = 0.1

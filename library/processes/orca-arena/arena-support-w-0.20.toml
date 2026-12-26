@@ -1,0 +1,33 @@
+schema = 1
+kind = "process"
+id = "orca-arena/arena-support-w-0.20"
+name = "Arena Support W"
+extends = "orca-arena/base"
+
+[for]
+printer = "orca-arena/x1-carbon"
+nozzle = 0.4
+
+[settings.elephant_foot]
+compensation = 0.15
+
+[settings.layer]
+height = 0.2
+
+[settings.speed]
+inner_wall = 300
+internal_solid_infill = 250
+sparse_infill = 270
+top_surface = 200
+
+[settings.support]
+enabled = true
+
+[settings.support.interface]
+loops = true
+top_layers = 3
+top_spacing = 0
+
+[settings.top_shell]
+layers = 3
+thickness = 0.6

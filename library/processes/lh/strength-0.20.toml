@@ -1,0 +1,61 @@
+schema = 1
+kind = "process"
+id = "lh/strength-0.20"
+name = "Strength"
+extends = "lh/base"
+
+[for]
+printer = "lh/base"
+
+[settings.acceleration.to_deceleration]
+factor = "90%"
+
+[settings.bottom_shell]
+layers = 5
+
+[settings.brim]
+gap = 0.04
+
+[settings.flow_ratio]
+bridge = 1.4
+
+[settings.gap_fill]
+surfaces = "everywhere"
+
+[settings.layer]
+height = 0.2
+
+[settings.line_width]
+default = 0.46
+inner_wall = 0.46
+internal_solid_infill = 0.46
+outer_wall = 0.46
+sparse_infill = 0.46
+support = 0.42
+
+[settings.sparse_infill]
+anchor_length = 1000
+density = "40%"
+max_anchor_length = 1000
+pattern = "gyroid"
+
+[settings.speed]
+first_layer = 90
+first_layer_infill = 120
+first_layer_travel = 250
+
+[settings.speed.overhang]
+from_10_percent = "60%"
+from_25_percent = 40
+from_50_percent = 20
+
+[settings.support]
+bottom_z_distance = 0.15
+
+[settings.top_shell]
+layers = 6
+thickness = 1
+
+[settings.wall]
+loops = 4
+order = "inner_outer"

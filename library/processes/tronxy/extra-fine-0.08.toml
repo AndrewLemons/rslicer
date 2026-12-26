@@ -1,0 +1,17 @@
+schema = 1
+kind = "process"
+id = "tronxy/extra-fine-0.08"
+name = "Extra Fine"
+extends = "tronxy/base"
+
+[for]
+printer = "tronxy/x5sa-400-marlin-firmware"
+
+[settings.bottom_shell]
+layers = 7
+
+[settings.layer]
+height = 0.08
+
+[settings.top_shell]
+layers = 9

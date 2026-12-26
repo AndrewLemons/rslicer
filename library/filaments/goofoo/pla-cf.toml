@@ -1,0 +1,57 @@
+schema = 1
+kind = "filament"
+id = "goofoo/pla-cf"
+name = "PLA-CF"
+extends = "base/pla-cf"
+
+[settings.auxiliary_fan]
+speed = 70
+
+[settings.cooling]
+min_layer_time = 4
+min_speed = 10
+
+[settings.exhaust_fan]
+during_print_speed = 70
+on_completion_speed = 70
+
+[settings.flow]
+ratio = 0.98
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+filament_start = '''
+; Filament gcode
+'''
+
+[settings.material]
+min_nozzle_hardness = 3
+vendor = "Goofoo"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 20
+volume = 5
+
+[settings.temperature]
+first_layer_nozzle = 240
+nozzle = 240
+softening = 45
+
+[settings.temperature.bed]
+cool = 35
+high_temperature = 40
+supertack = 45
+
+[settings.temperature.first_layer_bed]
+cool = 35
+high_temperature = 40
+supertack = 45
+
+[[when]]
+printer = ["bambu/base", "generic/belt-printer", "generic/klipper-printer", "generic/marlin-printer", "generic/repetier-printer", "generic/rrf-printer", "generic/toolchanger-printer", "prusa/coreone-indx-base", "snapmaker/klipper-base", "vivedino/klipper-base"]
+nozzle_flow = ["high", "extra_high"]
+[when.settings.flow]
+max_volumetric_speed = 18

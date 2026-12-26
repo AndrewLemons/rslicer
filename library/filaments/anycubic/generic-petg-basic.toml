@@ -1,0 +1,65 @@
+schema = 1
+kind = "filament"
+id = "anycubic/generic-petg-basic"
+name = "Generic PETG Basic"
+extends = "anycubic/petg-base"
+
+[for]
+printer = "anycubic/kobra-3-max"
+nozzle = 0.4
+
+[settings.fan]
+full_speed_layer = 6
+max_layer_time = 20
+min_speed = 50
+off_first_layers = 5
+
+[settings.fan.overhang]
+threshold = "50%"
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode'''
+
+[settings.material]
+density = 1.3
+min_nozzle_hardness = 0
+vendor = "Generic"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.04
+
+[settings.prime_tower]
+min_purge = 41
+
+[settings.retraction]
+before_wipe = "0%"
+deretraction_speed = 0
+extra_restart_length = 0
+length = 0.8
+min_travel = 1
+on_layer_change = true
+speed = 30
+
+[settings.temperature]
+first_layer_nozzle = 260
+nozzle = 250
+softening = 60
+
+[settings.temperature.bed]
+engineering = 45
+
+[settings.temperature.first_layer_bed]
+engineering = 45
+
+[settings.wipe]
+distance = 1
+enabled = true
+
+[settings.z_hop]
+above = 0.3
+below = 499
+height = 0.4
+surfaces = "all"
+type = "slope"

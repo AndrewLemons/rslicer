@@ -1,0 +1,43 @@
+schema = 1
+kind = "filament"
+id = "volumic/asa-base"
+name = "Volumic ASA base"
+extends = "base/asa"
+abstract = true
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.fan]
+max_speed = 30
+min_speed = 30
+
+[settings.fan.overhang]
+speed = 70
+threshold = "95%"
+
+[settings.flow]
+ratio = 0.96
+
+[settings.gcode]
+filament_end = " "
+filament_start = " "
+
+[settings.material]
+min_nozzle_hardness = 0
+price = 37.5
+
+[settings.temperature]
+max_nozzle = 240
+min_nozzle = 190
+softening = 100
+
+[settings.temperature.bed]
+engineering = 90
+high_temperature = 85
+textured_pei = 90
+
+[settings.temperature.first_layer_bed]
+engineering = 90
+textured_pei = 90

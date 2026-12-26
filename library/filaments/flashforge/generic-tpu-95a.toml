@@ -1,0 +1,89 @@
+schema = 1
+kind = "filament"
+id = "flashforge/generic-tpu-95a"
+name = "Generic TPU-95A"
+
+[for]
+printer = ["flashforge/creator-5", "flashforge/creator-5-pro"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.auxiliary_fan]
+speed = 40
+
+[settings.cooling]
+min_layer_time = 10
+min_speed = 20
+
+[settings.exhaust_fan]
+during_print_speed = 40
+on_completion_speed = 40
+
+[settings.fan]
+always_on = true
+max_layer_time = 100
+max_speed = 70
+min_speed = 70
+
+[settings.fan.overhang]
+threshold = "50%"
+
+[settings.flow]
+max_volumetric_speed = 3.2
+ratio = 1.02
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+filament_start = '''
+; filament start gcode'''
+
+[settings.material]
+density = 1.24
+min_nozzle_hardness = 3
+price = 20
+type = "TPU-95A"
+vendor = "Generic"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.0225
+
+[settings.ramming.multi_tool]
+flow = 3.2
+volume = 5
+
+[settings.retraction]
+length = 1.2
+
+[settings.temperature]
+first_layer_nozzle = 230
+max_nozzle = 250
+min_nozzle = 200
+nozzle = 230
+softening = 30
+
+[settings.temperature.bed]
+engineering = 40
+high_temperature = 40
+textured_cool = 35
+textured_pei = 40
+
+[settings.temperature.first_layer_bed]
+engineering = 40
+high_temperature = 40
+textured_cool = 35
+textured_pei = 40
+
+[[when]]
+printer = "flashforge/creator-5-pro"
+[when.settings.exhaust_fan]
+enabled = true
+[when.settings.temperature.bed]
+engineering = 35
+high_temperature = 35
+textured_pei = 35
+[when.settings.temperature.first_layer_bed]
+engineering = 35
+high_temperature = 35
+textured_pei = 35

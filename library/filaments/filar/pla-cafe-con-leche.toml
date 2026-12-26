@@ -1,0 +1,9 @@
+schema = 1
+kind = "filament"
+id = "filar/pla-cafe-con-leche"
+name = "PLA Cafe con Leche"
+extends = "filar/pla-base"
+
+[settings.material]
+color = "#E0B269"
+vendor = "FilAr"

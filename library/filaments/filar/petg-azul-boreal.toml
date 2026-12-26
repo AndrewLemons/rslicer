@@ -1,0 +1,9 @@
+schema = 1
+kind = "filament"
+id = "filar/petg-azul-boreal"
+name = "PETG Azul Boreal"
+extends = "filar/petg-base"
+
+[settings.material]
+color = "#1B4F9C"
+vendor = "FilAr"

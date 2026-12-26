@@ -1,0 +1,56 @@
+schema = 1
+kind = "process"
+id = "flashforge/draft-0.42"
+name = "Draft"
+extends = "flashforge/base"
+
+[for]
+printer = ["flashforge/ad5x", "flashforge/adventurer-5m", "flashforge/adventurer-5m-pro", "flashforge/adventurer-a5"]
+nozzle = 0.6
+
+[settings.layer]
+height = 0.42
+
+[settings.line_width]
+first_layer = 0.7
+outer_wall = 0.6
+support = 0.6
+top_surface = 0.6
+
+[settings.support]
+top_z_distance = 0.22
+
+[[when]]
+printer = "flashforge/ad5x"
+[when.settings.flow_ratio]
+bridge = 0.96
+[when.settings.layer]
+first_layer_height = 0.45
+[when.settings.support]
+top_z_distance = 0.3
+
+[[when]]
+printer = "flashforge/adventurer-5m"
+[when.settings.acceleration]
+outer_wall = 3000
+[when.settings.layer]
+first_layer_height = 0.45
+[when.settings.line_width]
+outer_wall = 0.62
+[when.settings.seam]
+gap = "6%"
+[when.settings.support]
+xy_distance = 0.4
+[when.settings.support.interface]
+bottom_layers = 0
+bottom_spacing = 0.4
+top_spacing = 0.4
+
+[[when]]
+printer = "flashforge/adventurer-5m-pro"
+[when.settings.flow_ratio]
+bridge = 0.96
+[when.settings.layer]
+first_layer_height = 0.45
+[when.settings.support]
+bottom_z_distance = 0.2

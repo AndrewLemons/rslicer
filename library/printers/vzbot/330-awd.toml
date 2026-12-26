@@ -1,0 +1,19 @@
+schema = 1
+kind = "printer"
+id = "vzbot/330-awd"
+name = "330 AWD"
+extends = "vzbot/base"
+
+[printer]
+maker = "Vzbot"
+nozzles = [0.4, 0.5, 0.6]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/vzbot/330-awd.png"
+bed = { model = "assets/vzbot/330-awd-bed.stl", texture = "assets/vzbot/330-awd-bed.svg" }
+default = { process = "vzbot/standard-0.20", filaments = ["vzbot/generic-abs"] }
+starter_filaments = ["vzbot/generic-abs", "vzbot/generic-asa", "vzbot/generic-pa", "vzbot/generic-pa-cf", "vzbot/generic-pc", "vzbot/generic-petg", "vzbot/generic-pla", "vzbot/generic-pla-cf", "vzbot/generic-pva", "vzbot/generic-tpu"]
+
+[settings.bed]
+printable_area = [[0, 0], [330, 0], [330, 330], [0, 330]]
+printable_height = 400

@@ -1,0 +1,35 @@
+schema = 1
+kind = "process"
+id = "magicmaker/fine-best-fast-0.12"
+name = "Fine Best Fast"
+extends = "magicmaker/base"
+
+[for]
+printer = "magicmaker/boneking"
+
+[settings.acceleration]
+bridge = 50000
+default = 100000
+inner_wall = 100000
+outer_wall = 50000
+travel = 100000
+
+[settings.layer]
+height = 0.12
+
+[settings.speed]
+gap_fill = 1000
+inner_wall = 800
+internal_solid_infill = 1000
+outer_wall = 500
+sparse_infill = 1000
+support = 350
+support_interface = 100
+top_surface = 800
+travel = 1500
+
+[settings.speed.overhang]
+from_25_percent = 30
+
+[settings.support]
+top_z_distance = 0.1

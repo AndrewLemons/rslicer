@@ -1,0 +1,35 @@
+schema = 1
+kind = "filament"
+id = "sovol/pla-base"
+name = "Sovol PLA base"
+extends = "base/pla"
+abstract = true
+
+[settings.cooling]
+min_layer_time = 5
+
+[settings.fan]
+full_speed_layer = 3
+max_layer_time = 80
+
+[settings.pressure_advance]
+enabled = true
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 20
+
+[settings.temperature]
+first_layer_nozzle = 245
+max_nozzle = 250
+
+[settings.temperature.bed]
+high_temperature = 65
+
+[settings.temperature.first_layer_bed]
+high_temperature = 65
+
+[[when]]
+printer = "sovol/sv08-max"
+[when.settings.temperature]
+first_layer_nozzle = 250

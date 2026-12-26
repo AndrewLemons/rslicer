@@ -1,0 +1,46 @@
+schema = 1
+kind = "filament"
+id = "anycubic/generic-pla-silk"
+name = "Generic PLA Silk"
+extends = "anycubic/pla-base"
+replaces = "generic/pla-silk"
+
+[filament]
+codes = { bambu = "GFL96" }
+
+[for]
+printer = "anycubic/kobra-3-max-v2"
+nozzle = 0.4
+
+[settings.cooling]
+min_layer_time = 12
+
+[settings.flow]
+max_volumetric_speed = 8
+ratio = 0.98
+
+[settings.material]
+vendor = "Generic"
+
+[settings.pressure_advance]
+value = 0.02
+
+[settings.retraction]
+before_wipe = "0%"
+deretraction_speed = 0
+extra_restart_length = 0
+length = 0.8
+min_travel = 1
+on_layer_change = true
+speed = 30
+
+[settings.wipe]
+distance = 1
+enabled = true
+
+[settings.z_hop]
+above = 0
+below = 499
+height = 0.4
+surfaces = "all"
+type = "slope"

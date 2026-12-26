@@ -1,0 +1,79 @@
+schema = 1
+kind = "filament"
+id = "flsun/generic-petg"
+name = "Generic PETG"
+extends = "base/petg"
+replaces = "generic/petg"
+
+[filament]
+codes = { bambu = "GFG99" }
+
+[for]
+printer = ["flsun/marlin-base", "flsun/s1", "flsun/t1", "flsun/v400"]
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.fan]
+max_speed = 90
+
+[settings.fan.overhang]
+speed = 90
+threshold = "25%"
+
+[settings.flow]
+max_volumetric_speed = 10
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode
+'''
+
+[settings.material]
+min_nozzle_hardness = 0
+vendor = "Generic"
+
+[settings.temperature]
+first_layer_nozzle = 255
+max_nozzle = 260
+min_nozzle = 220
+softening = 80
+
+[settings.temperature.bed]
+high_temperature = 80
+supertack = 35
+textured_pei = 45
+
+[settings.temperature.first_layer_bed]
+high_temperature = 80
+supertack = 35
+textured_pei = 45
+
+[[when]]
+printer = ["flsun/s1", "flsun/t1"]
+[when.settings.cooling]
+keep_outer_wall_speed = true
+min_layer_time = 2
+min_speed = 30
+[when.settings.exhaust_fan]
+during_print_speed = 100
+enabled = true
+on_completion_speed = 0
+[when.settings.fan]
+full_speed_layer = 2
+max_layer_time = 100
+max_speed = 60
+min_speed = 50
+[when.settings.fan.overhang]
+speed = 35
+[when.settings.flow]
+max_volumetric_speed = 15
+[when.settings.material]
+price = 0
+[when.settings.temperature]
+first_layer_nozzle = 260
+max_nozzle = 270
+min_nozzle = 230
+nozzle = 260
+softening = 70

@@ -1,0 +1,16 @@
+schema = 1
+kind = "filament"
+id = "snapmaker/generic-petg-cf"
+name = "Generic PETG-CF"
+extends = "generic/petg-cf"
+replaces = "generic/petg-cf"
+
+[for]
+printer = "snapmaker/u1"
+nozzle = [0.4, 0.6, 0.8]
+
+[[when]]
+nozzle = 0.4
+nozzle_flow = "high"
+[when.settings.flow]
+max_volumetric_speed = 11

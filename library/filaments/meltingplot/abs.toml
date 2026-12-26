@@ -1,0 +1,39 @@
+schema = 1
+kind = "filament"
+id = "meltingplot/abs"
+name = "ABS"
+extends = "meltingplot/abs-base"
+
+[for]
+printer = "meltingplot/base"
+
+[settings.cooling]
+min_layer_time = 44
+
+[settings.material]
+color = "#F8F8F8"
+density = 1.1
+price = 30
+shrinkage_xy = "99%"
+shrinkage_z = "99%"
+vendor = "Meltingplot"
+
+[[when]]
+nozzle = 0.4
+[when.settings.cooling]
+min_layer_time = 5
+
+[[when]]
+nozzle = 0.6
+[when.settings.cooling]
+min_layer_time = 11
+
+[[when]]
+nozzle = 0.8
+[when.settings.cooling]
+min_layer_time = 20
+
+[[when]]
+nozzle = 1.0
+[when.settings.cooling]
+min_layer_time = 30

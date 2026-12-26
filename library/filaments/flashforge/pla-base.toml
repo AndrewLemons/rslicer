@@ -1,0 +1,416 @@
+schema = 1
+kind = "filament"
+id = "flashforge/pla-base"
+name = "Flashforge PLA base"
+extends = "base/pla"
+abstract = true
+
+[settings.auxiliary_fan]
+speed = 100
+
+[settings.cooling]
+min_layer_time = 8
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.fan]
+support_interface_speed = 100
+
+[settings.flow]
+max_volumetric_speed = 25
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode
+;right_extruder_material: PLA
+'''
+
+[settings.material]
+min_nozzle_hardness = 0
+
+[settings.pressure_advance]
+enabled = true
+value = 0.025
+
+[settings.ramming.multi_tool]
+volume = 10
+
+[settings.temperature]
+max_nozzle = 230
+nozzle = 210
+softening = 60
+
+[settings.temperature.bed]
+cool = 60
+engineering = 60
+high_temperature = 55
+supertack = 35
+textured_pei = 60
+
+[settings.temperature.first_layer_bed]
+cool = 55
+engineering = 55
+high_temperature = 55
+supertack = 35
+
+[[when]]
+printer = "flashforge/ad5x"
+[when.settings.flow]
+max_volumetric_speed = 21
+[when.settings.pressure_advance]
+value = 0.0325
+[when.settings.temperature]
+first_layer_nozzle = 215
+[when.settings.temperature.bed]
+high_temperature = 60
+textured_cool = 45
+[when.settings.temperature.first_layer_bed]
+cool = 45
+engineering = 60
+high_temperature = 60
+textured_cool = 45
+textured_pei = 60
+
+[[when]]
+printer = "flashforge/adventurer-3-series"
+[when.settings.auxiliary_fan]
+speed = 0
+[when.settings.cooling]
+min_layer_time = 4
+min_speed = 10
+[when.settings.fan]
+support_interface_speed = -1
+[when.settings.flow]
+max_volumetric_speed = 12
+ratio = 1
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+;filament start gcode
+;right_extruder_material: PLA
+'''
+[when.settings.pressure_advance]
+enabled = false
+value = 0.03
+[when.settings.temperature]
+first_layer_nozzle = 215
+max_nozzle = 240
+softening = 54
+[when.settings.temperature.bed]
+high_temperature = 60
+
+[[when]]
+printer = ["flashforge/adventurer-5m", "flashforge/adventurer-5m-pro"]
+[when.settings.cooling]
+min_layer_time = 6
+[when.settings.temperature]
+nozzle = 220
+[when.settings.temperature.bed]
+high_temperature = 50
+
+[[when]]
+printer = "flashforge/adventurer-a5"
+[when.settings.cooling]
+min_layer_time = 6
+[when.settings.flow]
+max_volumetric_speed = 22
+[when.settings.pressure_advance]
+value = 0.0325
+[when.settings.temperature]
+nozzle = 220
+[when.settings.temperature.bed]
+cool = 45
+engineering = 55
+textured_cool = 45
+textured_pei = 55
+[when.settings.temperature.first_layer_bed]
+cool = 45
+textured_cool = 45
+
+[[when]]
+printer = ["flashforge/creator-5", "flashforge/creator-5-pro"]
+[when.settings.auxiliary_fan]
+speed = 40
+[when.settings.exhaust_fan]
+during_print_speed = 40
+on_completion_speed = 40
+[when.settings.fan]
+max_speed = 70
+min_speed = 70
+support_interface_speed = -1
+[when.settings.flow]
+max_volumetric_speed = 18
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode'''
+[when.settings.material]
+min_nozzle_hardness = 3
+[when.settings.ramming.multi_tool]
+enabled = true
+flow = 20
+volume = 5
+[when.settings.temperature]
+max_nozzle = 240
+softening = 45
+[when.settings.temperature.bed]
+cool = 40
+engineering = 65
+high_temperature = 65
+supertack = 40
+textured_pei = 65
+[when.settings.temperature.first_layer_bed]
+cool = 40
+engineering = 65
+high_temperature = 65
+supertack = 40
+textured_pei = 65
+
+[[when]]
+printer = ["flashforge/creator-5-pro", "flashforge/guider4-pro"]
+[when.settings.exhaust_fan]
+enabled = true
+[when.settings.temperature]
+max_nozzle = 240
+[when.settings.temperature.bed]
+cool = 40
+engineering = 55
+high_temperature = 55
+textured_pei = 55
+[when.settings.temperature.first_layer_bed]
+cool = 40
+engineering = 55
+high_temperature = 55
+textured_pei = 55
+
+[[when]]
+printer = "flashforge/guider4"
+[when.settings.auxiliary_fan]
+speed = 40
+[when.settings.exhaust_fan]
+during_print_speed = 40
+enabled = true
+on_completion_speed = 40
+[when.settings.flow]
+max_volumetric_speed = 12
+ratio = 0.97
+[when.settings.pressure_advance]
+value = 0.035
+[when.settings.temperature]
+first_layer_nozzle = 210
+max_nozzle = 240
+
+[[when]]
+printer = "flashforge/guider4-pro"
+[when.settings.auxiliary_fan]
+speed = 40
+[when.settings.exhaust_fan]
+during_print_speed = 40
+on_completion_speed = 40
+[when.settings.flow]
+max_volumetric_speed = 49
+ratio = 0.97
+[when.settings.pressure_advance]
+value = 0.032
+[when.settings.temperature]
+first_layer_nozzle = 210
+
+[[when]]
+printer = "flashforge/adventurer-4-series"
+nozzle_flow = "standard"
+[when.settings.flow]
+ratio = 1.07
+
+[[when]]
+printer = "flashforge/ad5x"
+nozzle = 0.25
+[when.settings.cooling]
+min_layer_time = 6
+[when.settings.exhaust_fan]
+enabled = true
+[when.settings.fan.overhang]
+threshold = "25%"
+[when.settings.flow]
+max_volumetric_speed = 8
+[when.settings.pressure_advance]
+value = 0.025
+[when.settings.temperature.bed]
+cool = 45
+
+[[when]]
+printer = ["flashforge/adventurer-5m", "flashforge/adventurer-5m-pro"]
+nozzle = 0.25
+[when.settings.cooling]
+min_layer_time = 8
+min_speed = 15
+[when.settings.exhaust_fan]
+during_print_speed = 100
+enabled = true
+on_completion_speed = 100
+[when.settings.fan.overhang]
+threshold = "25%"
+[when.settings.flow]
+max_volumetric_speed = 2.8
+ratio = 1
+[when.settings.pressure_advance]
+value = 0.1
+[when.settings.temperature.bed]
+high_temperature = 45
+[when.settings.temperature.first_layer_bed]
+high_temperature = 50
+
+[[when]]
+printer = "flashforge/adventurer-a5"
+nozzle = 0.25
+[when.settings.cooling]
+min_layer_time = 8
+min_speed = 15
+[when.settings.exhaust_fan]
+during_print_speed = 100
+enabled = true
+on_completion_speed = 100
+[when.settings.fan.overhang]
+threshold = "25%"
+[when.settings.flow]
+max_volumetric_speed = 2.8
+ratio = 1
+[when.settings.pressure_advance]
+value = 0.1
+[when.settings.temperature.bed]
+cool = 40
+engineering = 60
+high_temperature = 60
+textured_cool = 40
+textured_pei = 60
+[when.settings.temperature.first_layer_bed]
+cool = 40
+engineering = 60
+high_temperature = 60
+textured_cool = 40
+textured_pei = 60
+
+[[when]]
+printer = "flashforge/ad5x"
+nozzle = [0.6, 0.8]
+[when.settings.pressure_advance]
+value = 0.025
+[when.settings.temperature]
+first_layer_nozzle = 210
+[when.settings.temperature.bed]
+cool = 45
+
+[[when]]
+printer = ["flashforge/guider4", "flashforge/guider4-pro"]
+nozzle = [0.6, 0.8]
+[when.settings.cooling]
+min_layer_time = 9
+[when.settings.fan.overhang]
+threshold = "25%"
+[when.settings.filament_change]
+unloading_speed = 40
+unloading_start_speed = 40
+[when.settings.flow]
+max_volumetric_speed = 25
+ratio = 0.96
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+;right_extruder_material:PLA
+
+'''
+[when.settings.pressure_advance]
+value = 0.025
+[when.settings.temperature]
+first_layer_nozzle = 205
+nozzle = 205
+softening = 45
+[when.settings.temperature.bed]
+cool = 40
+engineering = 55
+textured_cool = 45
+textured_pei = 55
+[when.settings.temperature.first_layer_bed]
+cool = 40
+textured_cool = 45
+
+[[when]]
+printer = "flashforge/guider4-pro"
+nozzle = [0.25, 0.4]
+nozzle_flow = "standard"
+[when.settings.flow]
+max_volumetric_speed = 12
+[when.settings.pressure_advance]
+value = 0.035
+[when.settings.temperature.bed]
+cool = 55
+[when.settings.temperature.first_layer_bed]
+cool = 55
+
+[[when]]
+printer = ["flashforge/guider4", "flashforge/guider4-pro"]
+nozzle = 0.4
+nozzle_flow = "standard"
+[when.settings.flow]
+max_volumetric_speed = 25
+ratio = 0.98
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+;right_extruder_material:PLA
+'''
+[when.settings.temperature.bed]
+cool = 55
+engineering = 55
+textured_pei = 55
+
+[[when]]
+printer = ["flashforge/guider4", "flashforge/guider4-pro"]
+nozzle = 0.6
+nozzle_flow = "standard"
+[when.settings.temperature.bed]
+cool = 45
+[when.settings.temperature.first_layer_bed]
+cool = 45
+
+[[when]]
+printer = "flashforge/guider4"
+nozzle = 0.4
+nozzle_flow = "high"
+[when.settings.flow]
+max_volumetric_speed = 49
+[when.settings.pressure_advance]
+value = 0.032
+[when.settings.temperature.bed]
+cool = 80
+engineering = 80
+textured_pei = 80
+[when.settings.temperature.first_layer_bed]
+cool = 80
+engineering = 80
+textured_pei = 80
+
+[[when]]
+printer = ["flashforge/guider4", "flashforge/guider4-pro"]
+nozzle = 0.6
+nozzle_flow = "high"
+[when.settings.flow]
+max_volumetric_speed = 35
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+; right_extruder_material:PLA
+
+'''
+[when.settings.ramming]
+parameters = { line_width = "105%", line_spacing = "105%", flow = [11.2043, 11.2258, 11.0108, 11.5269, 14.129, 17.5699, 19.2903, 19.6129, 19.871, 18.9462, 13.3118, 4.66667, 0.322581, 0.215054, 0.494624, 0.494624], curve = [[0.05, 11.1591], [0.45, 11.2301], [0.95, 11.757], [1.45, 18.7946], [1.95, 19.5925], [2.45, 18.6882], [2.95, 1.27742], [3.45, 0.288172], [3.95, 0.417204], [4.45, 7.6], [4.95, 7.6]] }
+[when.settings.temperature]
+first_layer_nozzle = 215
+max_nozzle = 230
+min_nozzle = 200
+nozzle = 215

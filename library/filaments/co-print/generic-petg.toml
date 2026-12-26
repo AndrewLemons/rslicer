@@ -1,0 +1,73 @@
+schema = 1
+kind = "filament"
+id = "co-print/generic-petg"
+name = "Generic PETG"
+extends = "base/petg"
+replaces = "generic/petg"
+
+[filament]
+codes = { bambu = "GFG99" }
+
+[for]
+printer = "co-print/base"
+
+[settings.auxiliary_fan]
+speed = 70
+
+[settings.cooling]
+min_layer_time = 5
+
+[settings.exhaust_fan]
+during_print_speed = 100
+on_completion_speed = 100
+
+[settings.fan]
+full_speed_layer = 3
+max_layer_time = 50
+max_speed = 90
+min_speed = 60
+off_first_layers = 1
+
+[settings.fan.overhang]
+threshold = "50%"
+
+[settings.filament_change]
+cooling_moves = 0
+
+[settings.flow]
+max_volumetric_speed = 14
+
+[settings.gcode]
+filament_end = " "
+filament_start = " "
+
+[settings.material]
+density = 1.24
+price = 20
+vendor = "Generic"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.05
+
+[settings.retraction]
+deretraction_speed = 50
+length = 1.2
+speed = 50
+
+[settings.temperature]
+first_layer_nozzle = 240
+max_nozzle = 250
+min_nozzle = 190
+nozzle = 240
+softening = 45
+
+[settings.temperature.bed]
+cool = 35
+supertack = 35
+textured_pei = 55
+
+[settings.temperature.first_layer_bed]
+cool = 35
+supertack = 35
+textured_pei = 55

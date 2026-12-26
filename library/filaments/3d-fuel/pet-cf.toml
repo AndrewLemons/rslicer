@@ -1,0 +1,50 @@
+schema = 1
+kind = "filament"
+id = "3d-fuel/pet-cf"
+name = "PET CF"
+extends = "base/pet-cf"
+
+[settings.cooling]
+min_layer_time = 8
+
+[settings.fan]
+max_layer_time = 20
+max_speed = 100
+min_speed = 20
+
+[settings.fan.overhang]
+speed = 100
+threshold = "95%"
+
+[settings.flow]
+max_volumetric_speed = 10
+
+[settings.material]
+density = 1.27
+min_nozzle_hardness = 3
+vendor = "3D-Fuel"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 15
+volume = 5
+
+[settings.temperature]
+first_layer_nozzle = 255
+max_nozzle = 260
+min_nozzle = 220
+nozzle = 255
+softening = 70
+
+[settings.temperature.bed]
+cool = 60
+engineering = 0
+supertack = 70
+textured_pei = 80
+
+[settings.temperature.first_layer_bed]
+cool = 60
+engineering = 0
+high_temperature = 80
+supertack = 70
+textured_pei = 80

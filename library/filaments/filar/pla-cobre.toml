@@ -1,0 +1,9 @@
+schema = 1
+kind = "filament"
+id = "filar/pla-cobre"
+name = "PLA Cobre"
+extends = "filar/pla-base"
+
+[settings.material]
+color = "#87421E"
+vendor = "FilAr"

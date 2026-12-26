@@ -1,0 +1,24 @@
+schema = 1
+kind = "filament"
+id = "flashforge/abs"
+name = "ABS"
+extends = "flashforge/abs-base"
+
+[for]
+printer = "flashforge/adventurer-3-series"
+
+[settings.flow]
+ratio = 1.09
+
+[settings.material]
+vendor = "Flashforge"
+
+[settings.pressure_advance]
+value = 0
+
+[settings.temperature]
+first_layer_nozzle = 230
+nozzle = 230
+
+[settings.temperature.first_layer_bed]
+high_temperature = 100

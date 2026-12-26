@@ -1,0 +1,56 @@
+schema = 1
+kind = "filament"
+id = "base/pla-aero"
+name = "PLA-AERO base"
+abstract = true
+
+[settings.cooling]
+min_layer_time = 8
+
+[settings.exhaust_fan]
+during_print_speed = 70
+on_completion_speed = 70
+
+[settings.fan]
+always_on = true
+max_layer_time = 100
+min_speed = 30
+
+[settings.fan.overhang]
+threshold = "50%"
+
+[settings.flow]
+max_volumetric_speed = 6
+ratio = 0.6
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+filament_start = '''
+; Filament gcode
+'''
+
+[settings.material]
+density = 1.21
+min_nozzle_hardness = 3
+price = 41.99
+type = "PLA-AERO"
+
+[settings.temperature]
+first_layer_nozzle = 220
+max_nozzle = 260
+nozzle = 220
+softening = 45
+
+[settings.temperature.bed]
+engineering = 0
+high_temperature = 55
+supertack = 0
+textured_pei = 55
+
+[settings.temperature.first_layer_bed]
+engineering = 0
+high_temperature = 55
+supertack = 0
+textured_pei = 55

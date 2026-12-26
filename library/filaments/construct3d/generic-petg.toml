@@ -1,0 +1,25 @@
+schema = 1
+kind = "filament"
+id = "construct3d/generic-petg"
+name = "Generic PETG"
+extends = "construct3d/petg-base"
+replaces = "generic/petg"
+
+[filament]
+codes = { bambu = "GFG99" }
+
+[for]
+printer = "construct3d/base"
+
+[settings.fan.overhang]
+speed = 80
+
+[settings.flow]
+max_volumetric_speed = 35
+
+[settings.material]
+vendor = "Generic"
+
+[settings.temperature]
+first_layer_nozzle = 255
+max_nozzle = 260

@@ -1,0 +1,413 @@
+schema = 1
+kind = "process"
+id = "elegoo/base"
+name = "Elegoo base"
+extends = "base/common"
+abstract = true
+
+[settings.acceleration]
+travel = 0
+
+[settings.acceleration.to_deceleration]
+enabled = false
+
+[settings.bottom_shell]
+layers = 4
+thickness = 0.8
+
+[settings.elephant_foot]
+compensation = 0.15
+
+[settings.flow_ratio]
+internal_bridge = 0.95
+overall = 0.97
+
+[settings.gap_fill]
+min_length = 1
+surfaces = "everywhere"
+
+[settings.output]
+arc_fitting = "enabled"
+label_objects = false
+
+[settings.prime_tower]
+enabled = false
+width = 35
+
+[settings.seam.scarf]
+conditional = true
+inner_walls = true
+min_length = 0
+
+[settings.solid_infill]
+wall_overlap = "5%"
+
+[settings.sparse_infill]
+max_anchor_length = 40
+pattern = "cubic"
+
+[settings.speed]
+internal_solid_infill = 150
+top_surface = 150
+
+[settings.speed.overhang]
+from_25_percent = 40
+from_50_percent = 20
+
+[settings.support]
+pattern = "rectilinear"
+
+[settings.support.organic]
+branch_angle = 45
+branch_distance = 5
+preferred_branch_angle = 30
+tip_diameter = 2
+
+[settings.support.tree]
+branch_diameter = 2
+
+[settings.wall]
+generator = "classic"
+precise_outer = false
+single_on_top = true
+single_on_top_threshold = "50%"
+
+[settings.wipe]
+role_based_speed = false
+speed = "100%"
+
+[[when]]
+tool = 2
+[when.settings.speed]
+first_layer = 30
+first_layer_infill = 50
+inner_wall = 60
+internal_solid_infill = 60
+outer_wall = 30
+travel = 200
+
+[[when]]
+nozzle = 0.2
+[when.settings.bottom_shell]
+layers = 5
+[when.settings.layer]
+first_layer_height = 0.15
+[when.settings.speed]
+first_layer = 35
+first_layer_infill = 60
+inner_wall = 100
+internal_solid_infill = 100
+outer_wall = 60
+top_surface = 80
+travel = 200
+[when.settings.speed.overhang]
+from_25_percent = 50
+from_50_percent = 30
+[when.settings.support]
+pattern = "default"
+
+[[when]]
+nozzle = 1.0
+[when.settings.layer]
+first_layer_height = 0.4
+[when.settings.speed]
+first_layer_infill = 55
+gap_fill = 50
+inner_wall = 150
+sparse_infill = 100
+travel = 200
+[when.settings.speed.overhang]
+from_25_percent = 35
+from_50_percent = 15
+[when.settings.wall]
+loops = 2
+
+[[when]]
+nozzle = 0.4
+tool = 1
+[when.settings.speed]
+internal_solid_infill = 250
+outer_wall = 160
+top_surface = 200
+travel = 200
+[when.settings.speed.overhang]
+from_25_percent = 50
+from_50_percent = 30
+[when.settings.wall]
+loops = 2
+
+[[when]]
+nozzle = 0.6
+tool = 1
+[when.settings.speed]
+gap_fill = 80
+sparse_infill = 200
+travel = 200
+[when.settings.speed.overhang]
+from_25_percent = 50
+from_50_percent = 25
+
+[[when]]
+printer = "elegoo/centauri"
+[when.settings.output]
+filename_format = "EC_{nozzle_diameter[0]}_{input_filename_base}_{filament_name}_{layer_height}_{print_time}.gcode"
+[when.settings.prime_tower]
+enabled = true
+[when.settings.sparse_infill]
+pattern = "rectilinear"
+[when.settings.speed]
+travel = 500
+[when.settings.support]
+pattern = "default"
+
+[[when]]
+printer = ["elegoo/centauri", "elegoo/centauri-carbon"]
+nozzle = 0.4
+[when.settings.bottom_shell]
+layers = 3
+thickness = 0.6
+
+[[when]]
+printer = "elegoo/centauri-2"
+[when.settings.output]
+filename_format = "EC2_{nozzle_diameter[0]}_{input_filename_base}_{filament_name}_{layer_height}_{print_time}.gcode"
+[when.settings.prime_tower]
+enabled = true
+[when.settings.retraction]
+reduce_in_infill = false
+[when.settings.sparse_infill]
+pattern = "rectilinear"
+[when.settings.speed]
+outer_wall = 160
+travel = 500
+
+[[when]]
+printer = ["elegoo/centauri-2", "elegoo/centauri-carbon-2"]
+nozzle = 0.4
+[when.settings.bottom_shell]
+layers = 3
+thickness = 0.6
+[when.settings.flow_ratio]
+top_surface = 1.09
+[when.settings.output]
+arc_fitting = "disabled"
+[when.settings.output.exclude_object]
+enabled = false
+[when.settings.skirt]
+layers = 4
+[when.settings.support]
+independent_layer_height = false
+pattern_spacing = 1
+type = "tree_auto"
+[when.settings.support.organic]
+branch_distance = 2
+tip_diameter = 0.8
+
+[[when]]
+printer = "elegoo/centauri-carbon"
+[when.settings.output]
+filename_format = "ECC_{nozzle_diameter[0]}_{input_filename_base}_{filament_name}_{layer_height}_{print_time}.gcode"
+[when.settings.prime_tower]
+enabled = true
+[when.settings.sparse_infill]
+pattern = "rectilinear"
+[when.settings.speed]
+travel = 500
+[when.settings.support]
+pattern = "default"
+
+[[when]]
+printer = "elegoo/centauri-carbon-2"
+[when.settings.output]
+filename_format = "ECC2_{nozzle_diameter[0]}_{input_filename_base}_{filament_name}_{layer_height}_{print_time}.gcode"
+[when.settings.prime_tower]
+enabled = true
+[when.settings.retraction]
+reduce_in_infill = false
+[when.settings.sparse_infill]
+pattern = "rectilinear"
+[when.settings.speed]
+outer_wall = 160
+travel = 500
+
+[[when]]
+printer = "elegoo/marlin-base"
+[when.settings.acceleration]
+default = 1000
+outer_wall = 500
+top_surface = 1000
+[when.settings.output]
+filename_format = "EN3Plus_{nozzle_diameter[0]}_{input_filename_base}_{filament_name}_{layer_height}_{print_time}.gcode"
+[when.settings.speed]
+first_layer = 30
+first_layer_infill = 50
+gap_fill = 30
+inner_wall = 60
+internal_bridge = "100%"
+internal_solid_infill = 60
+outer_wall = 30
+skirt = 30
+sparse_infill = 60
+support = 60
+support_interface = 30
+top_surface = 30
+[when.settings.speed.overhang]
+from_25_percent = 30
+from_50_percent = 20
+[when.settings.support]
+pattern = "default"
+[when.settings.wall]
+single_on_top_threshold = "300%"
+
+[[when]]
+printer = ["elegoo/neptune", "elegoo/neptune-2", "elegoo/neptune-2d", "elegoo/neptune-2s", "elegoo/neptune-3", "elegoo/neptune-x"]
+[when.settings.output]
+arc_fitting = "disabled"
+filename_format = "{nozzle_diameter[0]}{input_filename_base}_{filament_name}_{layer_height}_{print_time}.gcode"
+[when.settings.wall]
+loops = 3
+single_on_top = false
+
+[[when]]
+printer = ["elegoo/neptune", "elegoo/neptune-2", "elegoo/neptune-2d", "elegoo/neptune-2s", "elegoo/neptune-3", "elegoo/neptune-x"]
+nozzle = [0.6, 0.8]
+[when.settings.speed.overhang]
+from_25_percent = 20
+from_50_percent = 10
+[when.settings.wall]
+loops = 2
+
+[[when]]
+printer = "elegoo/neptune-3-max"
+[when.settings.acceleration]
+default = 700
+top_surface = 700
+[when.settings.output]
+filename_format = "EN3Max_{nozzle_diameter[0]}_{input_filename_base}_{filament_name}_{layer_height}_{print_time}.gcode"
+[when.settings.speed]
+travel = 150
+
+[[when]]
+printer = "elegoo/neptune-3-pro"
+[when.settings.output]
+filename_format = "EN3Pro_{nozzle_diameter[0]}_{input_filename_base}_{filament_name}_{layer_height}_{print_time}.gcode"
+
+[[when]]
+printer = "elegoo/neptune-4"
+[when.settings.acceleration]
+default = 6000
+[when.settings.output]
+filename_format = "EN4_{nozzle_diameter[0]}_{input_filename_base}_{filament_name}_{layer_height}_{print_time}.gcode"
+[when.settings.speed]
+travel = 500
+[when.settings.support]
+pattern = "default"
+
+[[when]]
+printer = "elegoo/neptune-4-max"
+[when.settings.acceleration]
+default = 3000
+outer_wall = 1500
+[when.settings.output]
+filename_format = "EN4Max_{nozzle_diameter[0]}_{input_filename_base}_{filament_name}_{layer_height}_{print_time}.gcode"
+[when.settings.speed]
+travel = 500
+[when.settings.support]
+pattern = "default"
+
+[[when]]
+printer = "elegoo/neptune-4-plus"
+[when.settings.acceleration]
+default = 5000
+outer_wall = 2500
+[when.settings.output]
+filename_format = "EN4Plus_{nozzle_diameter[0]}_{input_filename_base}_{filament_name}_{layer_height}_{print_time}.gcode"
+[when.settings.speed]
+travel = 500
+[when.settings.support]
+pattern = "default"
+
+[[when]]
+printer = "elegoo/neptune-4-pro"
+[when.settings.acceleration]
+default = 6000
+[when.settings.output]
+filename_format = "EN4Pro_{nozzle_diameter[0]}_{input_filename_base}_{filament_name}_{layer_height}_{print_time}.gcode"
+[when.settings.speed]
+travel = 500
+[when.settings.support]
+pattern = "default"
+
+[[when]]
+printer = "elegoo/orangestorm-giga"
+[when.settings.acceleration]
+default = 3000
+[when.settings.flow_ratio]
+overall = 1
+[when.settings.layer]
+first_layer_height = 0.25
+[when.settings.output]
+filename_format = "EOGiga1_{nozzle_diameter[0]}_{input_filename_base}_{filament_name}_{layer_height}_{print_time}.gcode"
+[when.settings.speed]
+travel = 500
+[when.settings.support]
+pattern = "default"
+[when.settings.wall]
+single_on_top_threshold = "300%"
+
+[[when]]
+printer = "elegoo/orangestorm-giga"
+nozzle = 0.6
+[when.settings.acceleration]
+first_layer = 1000
+outer_wall = 2000
+[when.settings.internal_bridge]
+thick = false
+[when.settings.layer]
+first_layer_height = 0.3
+[when.settings.overhang.make_printable]
+max_angle = 90
+[when.settings.slicing]
+resolution = 0.05
+[when.settings.speed]
+bridge = 50
+first_layer = 55
+first_layer_infill = 80
+gap_fill = 80
+internal_solid_infill = 200
+sparse_infill = 250
+top_surface = 150
+travel = 300
+[when.settings.top_shell]
+layers = 4
+
+[[when]]
+printer = "elegoo/orangestorm-giga"
+nozzle = 0.8
+[when.settings.speed]
+bridge = 25
+first_layer = 45
+first_layer_infill = 60
+outer_wall = 100
+
+[[when]]
+printer = "elegoo/orangestorm-giga"
+nozzle = [0.8, 1.0]
+[when.settings.acceleration]
+first_layer = 1000
+outer_wall = 2000
+[when.settings.internal_bridge]
+thick = false
+[when.settings.layer]
+first_layer_height = 0.4
+[when.settings.overhang.make_printable]
+max_angle = 90
+[when.settings.slicing]
+resolution = 0.05
+[when.settings.speed]
+gap_fill = 50
+sparse_infill = 150
+top_surface = 150
+travel = 300
+[when.settings.top_shell]
+layers = 4

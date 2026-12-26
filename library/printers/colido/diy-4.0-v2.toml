@@ -1,0 +1,25 @@
+schema = 1
+kind = "printer"
+id = "colido/diy-4.0-v2"
+name = "DIY 4.0 V2"
+extends = "colido/klipper-base"
+
+[printer]
+maker = "CoLiDo"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/colido/diy-4.0-v2.png"
+default = { process = "colido/standard-0.20", filaments = ["colido/pla-plus"] }
+starter_filaments = ["colido/pla-plus"]
+codes = { colido = "CoLiDo_DIY_4_0_V2" }
+
+[settings.bed]
+printable_area = [[0, 0], [230, 0], [230, 230], [0, 230]]
+printable_height = 255
+
+[settings.capabilities]
+auxiliary_fan = true
+
+[settings.retraction]
+length = 0.4

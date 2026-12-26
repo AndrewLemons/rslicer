@@ -1,0 +1,31 @@
+schema = 1
+kind = "process"
+id = "prusa/detail-0.20"
+name = "Detail"
+extends = "prusa/base"
+
+[for]
+printer = "prusa/mk3s"
+nozzle = 0.6
+
+[settings.bottom_shell]
+layers = 4
+
+[settings.layer]
+height = 0.2
+
+[settings.speed]
+first_layer_infill = 40
+inner_wall = 60
+internal_solid_infill = 70
+outer_wall = 45
+small_wall = 35
+sparse_infill = 70
+support = 40
+support_interface = 40
+
+[settings.support]
+xy_distance = 0.27
+
+[settings.top_shell]
+layers = 5

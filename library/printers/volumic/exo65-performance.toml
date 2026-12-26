@@ -1,0 +1,40 @@
+schema = 1
+kind = "printer"
+id = "volumic/exo65-performance"
+name = "EXO65 Performance"
+extends = "volumic/klipper-base"
+
+[printer]
+maker = "Volumic"
+model = "EXO65 Performance"
+nozzles = [0.4, 0.6, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/volumic/exo65-performance.png"
+bed = { model = "assets/volumic/exo65-bed.stl" }
+default = { process = "volumic/compatible-speed-0.15", filaments = ["volumic/universal-ultra-performance"] }
+starter_filaments = ["volumic/pla-ultra-performance"]
+codes = { volumic = "V650K" }
+
+[settings.bed]
+printable_area = [[0, 0], [650, 0], [650, 650], [0, 650]]
+printable_height = 650
+
+[settings.layer]
+max_height = 0.35
+min_height = 0.05
+
+[[when]]
+nozzle = 0.6
+[when.settings.layer]
+max_height = 0.5
+
+[[when]]
+nozzle = 0.8
+[when.settings.layer]
+max_height = 0.7
+
+[[when]]
+nozzle = [0.6, 0.8]
+[when.printer]
+default = { process = "volumic/compatible-speed-0.30" }

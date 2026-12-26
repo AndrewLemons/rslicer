@@ -1,0 +1,83 @@
+schema = 1
+kind = "filament"
+id = "printalot/sensaflex"
+name = "Sensaflex"
+
+[for]
+printer = ["bambu/a1", "bambu/p1p", "bambu/p1s", "qidi/q2"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.cooling]
+min_layer_time = 15
+min_speed = 20
+
+[settings.exhaust_fan]
+during_print_speed = 70
+on_completion_speed = 70
+
+[settings.fan]
+max_layer_time = 100
+max_speed = 40
+off_first_layers = 2
+
+[settings.fan.overhang]
+speed = 70
+threshold = "75%"
+
+[settings.flow]
+max_volumetric_speed = 2.8
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+filament_start = '''
+; Filament gcode
+'''
+
+[settings.material]
+density = 0.9
+min_nozzle_hardness = 3
+price = 20
+type = "TPS"
+vendor = "PrintaLot"
+
+[settings.notes]
+filament = "PrintaLot Sensaflex, 1.75 mm TPS with a silicone-like touch, 91 Shore A. Needs a direct drive extruder and an all-metal hotend. Feed it from an external spool, not from an AMS or CFS."
+
+[settings.ramming.multi_tool]
+flow = 3.2
+volume = 0.1
+
+[settings.retraction]
+before_wipe = "100%"
+deretraction_speed = 40
+length = 0.4
+speed = 40
+
+[settings.temperature]
+first_layer_nozzle = 280
+max_nozzle = 290
+min_nozzle = 265
+nozzle = 285
+
+[settings.temperature.bed]
+cool = 0
+engineering = 95
+high_temperature = 85
+supertack = 0
+textured_pei = 95
+
+[settings.temperature.first_layer_bed]
+cool = 0
+engineering = 95
+high_temperature = 85
+supertack = 0
+textured_pei = 95
+
+[settings.wipe]
+distance = 3
+
+[settings.z_hop]
+height = 0.2
+type = "spiral"

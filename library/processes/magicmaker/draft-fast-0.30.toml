@@ -1,0 +1,36 @@
+schema = 1
+kind = "process"
+id = "magicmaker/draft-fast-0.30"
+name = "Draft Fast"
+extends = "magicmaker/base"
+
+[for]
+printer = ["magicmaker/hqs-sf", "magicmaker/klipper-base"]
+
+[settings.acceleration]
+bridge = 5000
+
+[settings.bottom_shell]
+layers = 3
+
+[settings.layer]
+first_layer_height = 0.3
+height = 0.3
+
+[settings.speed]
+first_layer = 30
+first_layer_infill = 50
+first_layer_travel = 150
+gap_fill = 200
+inner_wall = 150
+internal_solid_infill = 180
+outer_wall = 120
+sparse_infill = 200
+support = 130
+top_surface = 150
+
+[settings.support]
+bottom_z_distance = 0.2
+
+[settings.top_shell]
+layers = 4

@@ -1,0 +1,39 @@
+schema = 1
+kind = "filament"
+id = "flyingbear/tpu-base"
+name = "FlyingBear TPU base"
+extends = "base/tpu"
+abstract = true
+
+[settings.auxiliary_fan]
+speed = 100
+
+[settings.cooling]
+min_layer_time = 10
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.flow]
+max_volumetric_speed = 3
+ratio = 0.94
+
+[settings.material]
+min_nozzle_hardness = 0
+
+[settings.pressure_advance]
+enabled = true
+value = 0.13
+
+[settings.temperature]
+softening = 60
+
+[settings.temperature.bed]
+high_temperature = 40
+
+[settings.temperature.first_layer_bed]
+high_temperature = 40
+
+[settings.z_hop]
+height = 0

@@ -1,0 +1,53 @@
+schema = 1
+kind = "filament"
+id = "elegoo/generic-abs-cf"
+name = "Generic ABS-CF"
+extends = "base/abs-cf"
+
+[for]
+printer = ["elegoo/centauri", "elegoo/centauri-carbon", "elegoo/centauri-carbon-2"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.cooling]
+min_layer_time = 4
+min_speed = 20
+
+[settings.exhaust_fan]
+during_print_speed = 70
+on_completion_speed = 70
+
+[settings.fan]
+max_layer_time = 10
+
+[settings.fan.overhang]
+speed = 90
+threshold = "10%"
+
+[settings.flow]
+max_volumetric_speed = 12
+ratio = 0.98
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; Filament start gcode
+'''
+
+[settings.material]
+min_nozzle_hardness = 3
+vendor = "Generic"
+
+[settings.temperature]
+first_layer_nozzle = 250
+
+[settings.temperature.bed]
+engineering = 90
+high_temperature = 90
+textured_pei = 90
+
+[settings.temperature.first_layer_bed]
+engineering = 90
+high_temperature = 90
+textured_pei = 90

@@ -1,0 +1,19 @@
+schema = 1
+kind = "filament"
+id = "felix/wood-hardened-steel"
+name = "Wood Hardened Steel"
+extends = "felix/pla-base"
+
+[for]
+printer = ["felix/pro-3", "felix/pro-l-3.0", "felix/pro-xl-3.0", "felix/tec-4"]
+
+[settings.material]
+density = 1.24
+vendor = "FELIX Printers"
+
+[settings.retraction]
+extra_restart_length = 0.15
+
+[settings.temperature]
+first_layer_nozzle = 200
+nozzle = 200

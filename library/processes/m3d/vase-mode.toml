@@ -1,0 +1,35 @@
+schema = 1
+kind = "process"
+id = "m3d/vase-mode"
+name = "Vase Mode"
+extends = "m3d/base"
+
+[for]
+printer = "m3d/enabler-d8500"
+
+[settings.bottom_shell]
+layers = 4
+
+[settings.layer]
+height = 0.2
+
+[settings.output]
+filename_format = "{input_filename_base}_Vase_{print_time}.gcode"
+
+[settings.sparse_infill]
+density = "0%"
+
+[settings.speed]
+outer_wall = 40
+
+[settings.spiral_vase]
+enabled = true
+
+[settings.support]
+enabled = false
+
+[settings.top_shell]
+layers = 0
+
+[settings.wall]
+loops = 1

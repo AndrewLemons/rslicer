@@ -1,0 +1,82 @@
+schema = 1
+kind = "process"
+id = "ginger-additive/standard-0.60"
+name = "Standard"
+extends = "ginger-additive/base"
+
+[for]
+printer = "ginger-additive/ginger-g1"
+nozzle = 1.2
+
+[settings.acceleration]
+first_layer = 1000
+
+[settings.bottom_shell]
+layers = 0
+
+[settings.brim]
+gap = 0.05
+type = "none"
+width = 10
+
+[settings.extrusion_rate_smoothing]
+max_slope = 100
+
+[settings.flow_ratio]
+bridge = 0.95
+
+[settings.layer]
+first_layer_height = 0.6
+height = 0.6
+
+[settings.line_width]
+default = 1.26
+first_layer = 1.26
+inner_wall = 1.26
+internal_solid_infill = 1.26
+outer_wall = 1.26
+sparse_infill = 1.26
+support = 1.26
+top_surface = 1.26
+
+[settings.retraction]
+reduce_in_infill = true
+
+[settings.seam]
+position = "nearest"
+
+[settings.shell]
+vertical_thickness = "all"
+
+[settings.skirt]
+loops = 3
+
+[settings.sparse_infill]
+density = "0%"
+
+[settings.sparse_infill.skeleton]
+line_width = 1.2
+
+[settings.sparse_infill.skin]
+line_width = 1.2
+
+[settings.speed]
+gap_fill = 100
+inner_wall = 100
+internal_bridge = "70%"
+internal_solid_infill = 200
+outer_wall = 100
+sparse_infill = 200
+support = 100
+top_surface = 100
+
+[settings.speed.overhang]
+from_10_percent = "80%"
+from_25_percent = 50
+from_50_percent = 30
+
+[settings.wall]
+loops = 2
+
+[settings.wipe]
+speed = 30

@@ -1,0 +1,41 @@
+schema = 1
+kind = "filament"
+id = "jayo/pla-base"
+name = "JAYO PLA base"
+extends = "base/pla"
+abstract = true
+
+[settings.fan]
+min_speed = 60
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 20
+
+[settings.retraction]
+length = 1
+
+[settings.temperature.bed]
+engineering = 55
+high_temperature = 55
+
+[settings.temperature.first_layer_bed]
+engineering = 55
+high_temperature = 55
+
+[[when]]
+printer = "creality/k2-pro"
+nozzle = 0.4
+[when.settings.cooling]
+min_layer_time = 10
+[when.settings.pressure_advance]
+enabled = true
+value = 0.04
+[when.settings.retraction]
+before_wipe = "90%"
+[when.settings.temperature.bed]
+cool = 50
+[when.settings.temperature.first_layer_bed]
+cool = 50
+[when.settings.z_hop]
+type = "slope"

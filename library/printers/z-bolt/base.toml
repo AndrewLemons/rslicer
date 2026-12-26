@@ -1,0 +1,86 @@
+schema = 1
+kind = "printer"
+id = "z-bolt/base"
+name = "Z-Bolt base"
+extends = "base/klipper"
+abstract = true
+
+[settings.bed]
+printable_height = 350
+
+[settings.clearance]
+height_to_lid = 200
+height_to_rod = 70
+
+[settings.extruder]
+color = "#018001"
+
+[settings.gcode]
+before_layer_change = '''
+;BEFORE_LAYER_CHANGE
+;[layer_z]
+G92 E0
+_BEFORE_LAYER_CHANGE'''
+end = '''
+END_PRINT T_BED=[bed_temperature] T_CHAMBER=[chamber_temperature] COOLDOWN_TIME=120'''
+filament_change = '''
+G91
+G1 Z{z_hop[0]} F1000
+G90'''
+layer_change = '''
+_AFTER_LAYER_CHANGE Z={layer_z}'''
+start = '''
+START_PRINT TOOL_NR=[initial_tool] T_BED=[bed_temperature_initial_layer] T_EXTRUDER=[first_layer_temperature[initial_tool]] T_CHAMBER=[chamber_temperature] {if is_extruder_used[0]}T0_TEMP={first_layer_temperature[0]}{endif} {if is_extruder_used[1]}T1_TEMP={first_layer_temperature[1]}{endif}'''
+
+[settings.layer]
+max_height = 0.28
+
+[settings.limits.max_acceleration]
+travel = 9000
+z = 12
+
+[settings.limits.max_jerk]
+z = 3
+
+[settings.limits.max_speed]
+e = 30
+z = 20
+
+[settings.motion]
+kinematics = "core_xy"
+
+[settings.multi_material]
+single_extruder = false
+
+[settings.retraction]
+before_wipe = "0%"
+
+[[when]]
+tool = 1
+[when.settings.retraction]
+length = 0.6
+
+[[when]]
+nozzle = 0.6
+[when.settings.layer]
+max_height = 0.42
+[when.settings.retraction]
+length = 1.4
+min_travel = 2
+
+[[when]]
+nozzle = 0.8
+[when.settings.layer]
+max_height = 0.48
+[when.settings.retraction]
+length = 3
+min_travel = 3
+[when.settings.retraction.tool_change]
+length = 3
+
+[[when]]
+tool = 1
+mode = "quiet"
+[when.settings.limits.max_speed]
+x = 200
+y = 200

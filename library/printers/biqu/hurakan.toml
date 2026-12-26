@@ -1,0 +1,70 @@
+schema = 1
+kind = "printer"
+id = "biqu/hurakan"
+name = "Hurakan"
+extends = "base/klipper"
+
+[printer]
+maker = "BIQU"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/biqu/hurakan.png"
+bed = { model = "assets/biqu/hurakan-bed.stl", texture = "assets/biqu/hurakan-bed.svg" }
+default = { process = "biqu/standard-0.20", filaments = ["generic/pla"] }
+starter_filaments = ["generic/abs", "generic/petg", "generic/pla"]
+codes = { biqu = "Hurakan" }
+
+[settings.bed]
+printable_area = [[0, 0], [220, 0], [220, 220], [0, 220]]
+printable_height = 270
+
+[settings.clearance]
+height_to_lid = 350
+height_to_rod = 60
+radius = 50
+
+[settings.gcode]
+pause = '''
+PAUSE
+'''
+start = '''
+START_PRINT EXTRUDER_TEMP=[nozzle_temperature_initial_layer] BED_TEMP=[bed_temperature_initial_layer_single]
+'''
+
+[settings.limits]
+max_junction_deviation = 0.08
+
+[settings.limits.max_acceleration]
+e = 10000
+extruding = 3000
+travel = 3000
+x = 3000
+y = 3000
+
+[settings.limits.max_jerk]
+e = 5
+x = 8
+y = 8
+
+[settings.limits.max_speed]
+e = 60
+x = 180
+y = 180
+z = 15
+
+[settings.retraction]
+deretraction_speed = 40
+length = 4.5
+speed = 40
+
+[settings.retraction.tool_change]
+length = 1
+
+[settings.z_hop]
+height = 0
+
+[[when]]
+mode = "quiet"
+[when.settings.limits]
+max_junction_deviation = 0

@@ -1,0 +1,63 @@
+schema = 1
+kind = "process"
+id = "prusa/soluble-full-0.20"
+name = "Soluble Full"
+extends = "prusa/base"
+
+[[for]]
+printer = ["prusa/core-one", "prusa/core-one-l", "prusa/core-one-mmu3", "prusa/mk4s-mmu3"]
+nozzle = 0.4
+nozzle_flow = "standard"
+
+[[for]]
+printer = "prusa/mk4s-mmu3"
+nozzle = 0.4
+
+[settings.acceleration]
+internal_solid_infill = 3000
+sparse_infill = 4000
+top_surface = 1200
+
+[settings.bottom_shell]
+layers = 4
+
+[settings.filament_for]
+support = 5
+support_interface = 5
+
+[settings.layer]
+height = 0.2
+
+[settings.line_width]
+support = 0.4
+
+[settings.raft]
+first_layer_density = "90%"
+
+[settings.speed]
+gap_fill = 60
+internal_solid_infill = 140
+sparse_infill = 120
+support = 80
+support_interface = 40
+top_surface = 80
+
+[settings.support]
+enabled = true
+threshold_angle = 60
+top_z_distance = 0
+xy_distance = 0.4
+
+[settings.support.interface]
+bottom_layers = -1
+top_spacing = 0.1
+
+[settings.top_shell]
+layers = 5
+
+[[when]]
+printer = ["prusa/core-one", "prusa/core-one-mmu3"]
+[when.settings.speed]
+inner_wall = 70
+outer_wall = 50
+small_wall = 50

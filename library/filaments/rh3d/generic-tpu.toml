@@ -1,0 +1,69 @@
+schema = 1
+kind = "filament"
+id = "rh3d/generic-tpu"
+name = "Generic TPU"
+extends = "base/tpu"
+replaces = "generic/tpu"
+
+[filament]
+codes = { bambu = "GFU99" }
+
+[for]
+printer = "rh3d/base"
+nozzle = [0.4, 0.5, 0.6]
+
+[settings.auxiliary_fan]
+speed = 0
+
+[settings.cooling]
+min_layer_time = 5
+min_speed = 15
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.fan]
+full_speed_layer = 3
+max_layer_time = 50
+min_speed = 80
+
+[settings.fan.overhang]
+threshold = "25%"
+
+[settings.flow]
+max_volumetric_speed = 10
+ratio = 0.96
+
+[settings.gcode]
+filament_start = '''
+; Filament gcode
+'''
+
+[settings.material]
+min_nozzle_hardness = 0
+shrinkage_xy = "99.95%"
+vendor = "Generic"
+
+[settings.prime_tower]
+min_purge = 50
+
+[settings.ramming.extruder_change]
+length = 0
+
+[settings.temperature]
+first_layer_nozzle = 240
+idle_nozzle = 170
+min_nozzle = 230
+nozzle = 240
+softening = 60
+
+[settings.temperature.bed]
+engineering = 50
+high_temperature = 50
+textured_pei = 45
+
+[settings.temperature.first_layer_bed]
+engineering = 50
+high_temperature = 50
+textured_pei = 45

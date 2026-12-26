@@ -1,0 +1,68 @@
+schema = 1
+kind = "filament"
+id = "sovol/generic-pc"
+name = "Generic PC"
+extends = "generic/pc"
+replaces = "generic/pc"
+
+[for]
+printer = ["sovol/sv08-max", "sovol/zero"]
+
+[settings.cooling]
+min_layer_time = 5
+
+[settings.exhaust_fan]
+during_print_speed = 50
+enabled = true
+on_completion_speed = 50
+
+[settings.fan]
+full_speed_layer = 3
+max_layer_time = 40
+max_speed = 20
+
+[settings.fan.overhang]
+speed = 20
+threshold = "50%"
+
+[settings.flow]
+max_volumetric_speed = 21
+ratio = 0.98
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+
+[settings.temperature]
+first_layer_nozzle = 290
+max_nozzle = 350
+min_nozzle = 190
+nozzle = 270
+softening = 60
+
+[[when]]
+printer = "sovol/sv08-max"
+[when.settings.cooling]
+min_layer_time = 12
+[when.settings.exhaust_fan]
+enabled = false
+[when.settings.fan]
+max_layer_time = 30
+max_speed = 40
+[when.settings.fan.overhang]
+speed = 60
+threshold = "25%"
+[when.settings.flow]
+max_volumetric_speed = 18
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+[when.settings.temperature]
+first_layer_nozzle = 280
+nozzle = 260
+[when.settings.temperature.bed]
+high_temperature = 100
+[when.settings.temperature.first_layer_bed]
+high_temperature = 100

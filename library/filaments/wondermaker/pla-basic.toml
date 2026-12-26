@@ -1,0 +1,15 @@
+schema = 1
+kind = "filament"
+id = "wondermaker/pla-basic"
+name = "PLA Basic"
+extends = "wondermaker/pla-base"
+
+[for]
+printer = "wondermaker/base"
+
+[settings.flow]
+max_volumetric_speed = 21
+
+[settings.material]
+density = 1.26
+vendor = "WonderMaker"

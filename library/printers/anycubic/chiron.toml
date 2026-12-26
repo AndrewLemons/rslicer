@@ -1,0 +1,88 @@
+schema = 1
+kind = "printer"
+id = "anycubic/chiron"
+name = "Chiron"
+extends = "anycubic/marlin-base"
+
+[printer]
+maker = "Anycubic"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/anycubic/chiron.png"
+bed = { model = "assets/anycubic/chiron-bed.stl", texture = "assets/anycubic/chiron-bed.svg" }
+default = { process = "anycubic/standard-0.20", filaments = ["anycubic/generic-pla"] }
+starter_filaments = ["anycubic/generic-abs", "anycubic/generic-asa", "anycubic/generic-pa", "anycubic/generic-pa-cf", "anycubic/generic-pc", "anycubic/generic-petg", "anycubic/generic-pla", "anycubic/generic-pla-cf", "anycubic/generic-pva", "anycubic/generic-tpu"]
+
+[settings.bed]
+printable_area = [[0, 0], [400, 0], [400, 400], [0, 400]]
+printable_height = 450
+
+[settings.gcode]
+before_layer_change = '''
+;BEFORE_LAYER_CHANGE
+G92 E0.0
+;[layer_z]
+
+'''
+end = '''
+M104 S0;extruder heater off
+M140 S0  ;heated bed heater off (if you have it)
+G91;relative positioning
+G1 E-4 F300;retract the filament a bit before lifting the nozzle, to release some of the pressure
+G1 Z+10 F3600 ;move Z up a bit
+G90;absolute positioning
+G1 X-10 F3000; get the head off the bed
+G1 F3000 Y400;kick the bed out
+M84;steppers off'''
+start = '''
+M104 S140;start the nozzle preheat and don't wait
+G21;metric values
+G90;absolute positioning
+M82;set extruder to absolute mode
+M107       ;start with the fan off
+G28;home all
+M190 S[bed_temperature_initial_layer_single]; set wait for bed temp
+M109 S[nozzle_temperature_initial_layer] ; wait for extruder temp
+G1 Z15.0 F3600 ;move the platform down 15mm
+G92 E0;zero the extruded length
+G1 F200 E40;extrude 40mm of feed stock
+G92 E0;zero the extruded length again
+G1 F3600'''
+
+[settings.layer]
+min_height = 0.1
+
+[settings.limits]
+max_junction_deviation = 0.028
+
+[settings.limits.max_acceleration]
+travel = 1500
+x = 1000
+y = 1000
+
+[settings.limits.max_jerk]
+e = 4.5
+
+[settings.limits.max_speed]
+e = 120
+
+[settings.retraction]
+before_wipe = "0%"
+deretraction_speed = 0
+length = 2
+
+[settings.retraction.tool_change]
+length = 4
+
+[[when]]
+mode = "quiet"
+[when.settings.limits]
+max_junction_deviation = 0
+[when.settings.limits.max_acceleration]
+travel = 1250
+x = 960
+y = 960
+[when.settings.limits.max_speed]
+x = 100
+y = 100

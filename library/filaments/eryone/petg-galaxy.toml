@@ -1,0 +1,15 @@
+schema = 1
+kind = "filament"
+id = "eryone/petg-galaxy"
+name = "petg-Galaxy"
+extends = "eryone/petg-base"
+
+[for]
+printer = "eryone/thinker-x400"
+nozzle = 0.4
+
+[settings.flow]
+max_volumetric_speed = 21
+
+[settings.material]
+vendor = "Eryone"

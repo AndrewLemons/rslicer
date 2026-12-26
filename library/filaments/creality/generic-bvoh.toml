@@ -1,0 +1,295 @@
+schema = 1
+kind = "filament"
+id = "creality/generic-bvoh"
+name = "Generic BVOH"
+extends = "base/bvoh"
+replaces = "generic/bvoh"
+
+[filament]
+codes = { bambu = "GFS97" }
+
+[for]
+printer = ["creality/ender-3-v3-plus", "creality/hi", "creality/k1-cfs-c", "creality/k1-max-cfs-c", "creality/k1c", "creality/k1c-cfs-c", "creality/k2", "creality/k2-plus", "creality/k2-pro"]
+nozzle = 0.4
+
+[settings.auxiliary_fan]
+speed = 0
+
+[settings.cooling]
+min_speed = 10
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.fan]
+off_first_layers = 3
+
+[settings.flow]
+max_volumetric_speed = 7
+
+[settings.gcode]
+filament_end = '''
+;filament end gcode 
+'''
+filament_start = '''
+;filament start gcode
+{if (layer_z > first_layer_height) }
+M104 S[nozzle_temperature]
+{else} 
+M104 S[first_layer_temperature]
+{endif}
+'''
+
+[settings.material]
+adhesiveness = 797
+density = 1.138
+min_nozzle_hardness = 0
+price = 80
+soluble = true
+vendor = "Generic"
+
+[settings.retraction]
+before_wipe = "100%"
+
+[settings.temperature]
+chamber = 35
+max_nozzle = 220
+min_nozzle = 200
+softening = 110
+
+[settings.temperature.bed]
+cool = 60
+engineering = 105
+high_temperature = 60
+textured_pei = 60
+
+[settings.temperature.first_layer_bed]
+cool = 105
+engineering = 105
+high_temperature = 60
+textured_pei = 60
+
+[[when]]
+printer = "creality/ender-3-v3-plus"
+[when.settings.gcode]
+filament_start = '''
+;filament start gcode
+'''
+[when.settings.material]
+density = 1.24
+
+[[when]]
+printer = ["creality/ender-3-v3-plus", "creality/k1-cfs-c", "creality/k1-max-cfs-c", "creality/k1c", "creality/k1c-cfs-c"]
+[when.settings.cooling]
+min_layer_time = 3
+[when.settings.fan]
+max_layer_time = 30
+max_speed = 80
+[when.settings.fan.overhang]
+speed = 80
+threshold = "25%"
+[when.settings.flow]
+ratio = 0.926
+[when.settings.retraction]
+deretraction_speed = 0
+extra_restart_length = 0
+length = 0.8
+min_travel = 2
+on_layer_change = false
+speed = 30
+[when.settings.temperature]
+first_layer_nozzle = 210
+nozzle = 210
+[when.settings.wipe]
+distance = 1
+enabled = false
+[when.settings.z_hop]
+height = 0.4
+surfaces = "all"
+type = "normal"
+
+[[when]]
+printer = ["creality/ender-3-v3-plus", "creality/k1-cfs-c", "creality/k1-max-cfs-c", "creality/k1c-cfs-c"]
+[when.settings.z_hop]
+above = 0
+below = 0
+
+[[when]]
+printer = "creality/hi"
+[when.settings.auxiliary_fan]
+speed = 60
+[when.settings.flow]
+max_volumetric_speed = 6
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+{if (layer_z > first_layer_height) }
+M104 S[nozzle_temperature]
+{else} 
+M104 S[first_layer_temperature]
+{endif}
+
+{if(initial_extruder != current_extruder || layer_z > first_layer_height)}
+{if (layer_z +0.4  < printable_height) }
+G2 Z{layer_z  + 0.4} I0.86 J0.86 P1 F10000 ; spiral lift a little from second lift
+G1 X205 Y345 F20000
+G1 Z{layer_z } F1200
+{else}
+G1 X205 Y345 F20000
+{endif}
+{endif}'''
+[when.settings.material]
+price = 150
+[when.settings.pressure_advance]
+value = 0.04
+[when.settings.retraction]
+length = 0.6
+min_travel = 2
+[when.settings.temperature]
+chamber = 0
+[when.settings.temperature.bed]
+cool = 50
+[when.settings.temperature.first_layer_bed]
+cool = 50
+
+[[when]]
+printer = "creality/k1-max-cfs-c"
+[when.settings.gcode]
+filament_start = '''
+;filament start gcode
+{if (layer_z > initial_layer_print_height) }
+M104 S[nozzle_temperature]
+{else} 
+M104 S[first_layer_temperature]
+{endif}
+'''
+
+[[when]]
+printer = ["creality/k1c", "creality/k1c-cfs-c"]
+[when.settings.gcode]
+filament_start = '''
+;filament start gcode
+{if (layer_z > first_layer_height) }
+M104 S[nozzle_temperature]
+{else} 
+M104 S[first_layer_temperature]
+{endif}
+
+'''
+
+[[when]]
+printer = "creality/k2"
+[when.settings.auxiliary_fan]
+speed = 50
+[when.settings.cooling]
+min_speed = 20
+[when.settings.fan]
+off_first_layers = 1
+[when.settings.flow]
+max_volumetric_speed = 6
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+{if (layer_z > first_layer_height) }
+M104 S[nozzle_temperature]
+{else} 
+M104 S[first_layer_temperature]
+{endif}'''
+[when.settings.material]
+price = 150
+[when.settings.pressure_advance]
+value = 0.05
+[when.settings.temperature]
+control_chamber = true
+softening = 60
+[when.settings.temperature.bed]
+cool = 70
+engineering = 50
+high_temperature = 50
+textured_pei = 50
+[when.settings.temperature.first_layer_bed]
+cool = 70
+engineering = 55
+high_temperature = 50
+textured_pei = 50
+
+[[when]]
+printer = "creality/k2-plus"
+[when.settings.auxiliary_fan]
+speed = 60
+[when.settings.cooling]
+min_speed = 20
+[when.settings.flow]
+max_volumetric_speed = 6
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+{if (layer_z > first_layer_height) }
+M104 S[nozzle_temperature]
+{else} 
+M104 S[first_layer_temperature]
+{endif}'''
+[when.settings.pressure_advance]
+value = 0.04
+[when.settings.retraction]
+before_wipe = "80%"
+length = 1.2
+[when.settings.temperature]
+control_chamber = true
+[when.settings.temperature.bed]
+cool = 50
+high_temperature = 50
+textured_pei = 50
+[when.settings.temperature.first_layer_bed]
+cool = 50
+high_temperature = 50
+textured_pei = 50
+
+[[when]]
+printer = "creality/k2-pro"
+[when.settings.auxiliary_fan]
+speed = 50
+[when.settings.cooling]
+min_speed = 20
+[when.settings.exhaust_fan]
+during_print_speed = 0
+on_completion_speed = 0
+[when.settings.fan]
+off_first_layers = 1
+[when.settings.flow]
+max_volumetric_speed = 6
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+{if (layer_z > first_layer_height) }
+M104 S[nozzle_temperature]
+{else} 
+M104 S[first_layer_temperature]
+{endif}'''
+[when.settings.material]
+price = 150
+[when.settings.pressure_advance]
+value = 0.04
+[when.settings.temperature]
+control_chamber = true
+softening = 60
+[when.settings.temperature.bed]
+cool = 50
+engineering = 50
+high_temperature = 50
+textured_pei = 50
+[when.settings.temperature.first_layer_bed]
+cool = 50
+engineering = 55
+high_temperature = 50
+textured_pei = 50

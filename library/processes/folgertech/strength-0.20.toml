@@ -1,0 +1,42 @@
+schema = 1
+kind = "process"
+id = "folgertech/strength-0.20"
+name = "Strength"
+extends = "folgertech/base"
+
+[for]
+printer = "folgertech/base"
+nozzle = 0.4
+
+[settings.flow_ratio]
+bridge = 0.95
+
+[settings.layer]
+height = 0.2
+
+[settings.line_width]
+default = 0.4
+internal_solid_infill = 0.4
+outer_wall = 0.4
+support = 0.4
+top_surface = 0.4
+
+[settings.sparse_infill]
+density = "25%"
+
+[settings.speed]
+bridge = 25
+first_layer = 15
+first_layer_infill = 20
+gap_fill = 30
+inner_wall = 40
+internal_solid_infill = 40
+outer_wall = 30
+sparse_infill = 50
+top_surface = 30
+
+[settings.speed.overhang]
+from_25_percent = 20
+
+[settings.wall]
+loops = 6

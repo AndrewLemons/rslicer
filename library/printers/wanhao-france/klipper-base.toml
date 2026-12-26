@@ -1,0 +1,169 @@
+schema = 1
+kind = "printer"
+id = "wanhao-france/klipper-base"
+name = "Wanhao France Klipper base"
+extends = "base/klipper"
+abstract = true
+
+[settings.bed]
+printable_height = 500
+
+[settings.capabilities]
+air_filtration = false
+chamber_temperature_control = false
+multiple_bed_types = true
+
+[settings.gcode]
+before_layer_change = '''
+;BEFORE_LAYER_CHANGE
+;[layer_z]
+LOG_Z
+TIMELAPSE_TAKE_FRAME
+G92 E0'''
+custom = '''
+;;;;;;;;;;;;;;;;;;;;;;;;CUSTOM G-CODE;;;;;;;;;;;;;;;;;;;;;;;;
+{if curr_bed_type=="Textured PEI Plate"}
+ SET_GCODE_OFFSET Z=-0.00
+{else}
+SET_GCODE_OFFSET Z=0.0
+{endif}
+
+;available bed types are:
+;"Cool Plate"
+;"Engineering Plate"
+;"High Temp Plate"
+;"Textured PEI Plate"
+;;;;;;;;;;;;;;;;;;;;;;;;;CUSTOM G-CODE;;;;;;;;;;;;;;;;;;;;;;;;
+'''
+end = '''
+; Wanhao D12-230 Default End Gcode
+G91                     ; Mode déplacement relatif
+G1 E-2 F300             ; Retrait léger du filament pour éviter le suintement
+G1 Z10 F1200             ; Monte la tête de 10 mm
+G90                     ; Retour en position absolue
+G1 X0 Y200 F3000         ; Déplace la tête vers l'arrière pour dégager la pièce
+M104 S0                  ; Éteint la chauffe de la buse
+M140 S0                  ; Éteint la chauffe du plateau
+M107                     ; Arrête tous les ventilateurs
+M106 S0 P3               ; Arrête le ventilateur de la carte mère
+M106 S0 P2               ; Arrête le ventilateur auxiliaire
+M84 X Y E                ; Désactive les moteurs des axes X, Y et de l'extrudeur
+SET_VELOCITY_LIMIT ACCEL=2000 ACCEL_TO_DECEL=1000'''
+filament_change = '''
+;;;;;;;;;;;;;;;;;;;;;;;;;CHANGE FILAMENT G CODE;;;;;;;;;;;;;;;;;;;;;;;;
+SET_VELOCITY_LIMIT ACCEL=20000 ACCEL_TO_DECEL=6000
+G1 E-25 F2000                     ; Rétraction initiale normale
+M106 P1 S60                      ; Ventilateur auxiliaire activé
+
+{if toolchange_count > 0}
+G17
+G2 Z{max_layer_z + 0.4} I0.86 J0.86 P1 F6000 ; Spiral lift pour les changements après le premier
+{endif}
+
+G1 Z{max_layer_z + 3.0} F1200    ; Remontée
+G1 X{print_bed_max[0] + 25} F6000 ; Déplacement vers zone de purge
+G4 P3000                         ; Pause
+
+G1 E-60 F2000                    ; Deuxième rétraction p
+G92 E0                           ; Réinitialise la position extrudeur à 0
+G92 E0
+
+M106 S0                          ; Stop ventilateur
+T[next_extruder]                ; Changement d’outil 
+G1 E60 F2000 
+G1 E25 F600                      ; Réinsertion du filament (partiel, évite la surpression)
+G92 E0                           ; Réinitialise encore
+
+G1 E32 F300		; Pré-purge
+G92 E0
+
+; FLUSH_START
+;G4 P3000
+G1 E25 F300 ; Purge minimum
+;EXTRA_PURGE
+G1 E{flush_length / 1 } F300 ; Purge adaptative
+;G1 E[flush_length] F300 ; Purge adaptative
+; FLUSH_END
+
+G92 E0
+M106 S255                        ; Ventilateur à pleine vitesse
+G4 P5000                         ; Pause de sécurité
+
+;G90				; Positionnement absolu
+
+{if layer_z <= (initial_layer_print_height + 0.001)}
+;M201 X[default_acceleration] Y[default_acceleration] Z500
+{endif}
+
+G1 X{print_bed_max[0] + 15} F6000
+G1 X{print_bed_max[0] + 25} F6000
+G1 X{print_bed_max[0] + 15} F6000
+G1 X{print_bed_max[0] + 25} F6000
+G1 X{print_bed_max[0] + 15} F6000
+
+;{if layer_z <= (initial_layer_print_height + 0.001)}
+M201 X[initial_layer_acceleration] 
+;{else}
+M201 X[default_acceleration]
+;{endif}
+
+G1 E1.5 F3000
+G92 E0
+;;;;;;;;;;;;;;;;;;;;;;;;;CHANGE FILAMENT G CODE;;;;;;;;;;;;;;;;;;;;;;;;
+;M104 S[nozzle_temperature_range_high]
+;SET_TMC_CURRENT STEPPER=extruder[previous_extruder]  CURRENT=0.5 HOLDCURRENT=0.5
+;SET_TMC_CURRENT STEPPER=extruder[previous_extruder]  CURRENT=1.0 HOLDCURRENT=0.4
+;SET_TMC_CURRENT STEPPER=extruder[next_extruder]  CURRENT=1.0 HOLDCURRENT=0.4
+;SET_TMC_CURRENT STEPPER=extruder[next_extruder]  CURRENT=0.8 HOLDCURRENT=0.4
+;G1 X[x_after_toolchange] Y[y_after_toolchange] Z[z_after_toolchange] F12000'''
+layer_change = ""
+
+[settings.limits]
+min_extruding_speed = [0]
+min_travel_speed = [0]
+
+[settings.limits.max_acceleration]
+e = 6000
+extruding = 10000
+travel = 5000
+x = 1200
+y = 1000
+
+[settings.limits.max_jerk]
+x = 14
+y = 14
+z = 0.2
+
+[settings.limits.max_speed]
+e = 50
+x = 200
+y = 200
+z = 15
+
+[settings.nozzle]
+height = 4
+
+[settings.ramming]
+enabled = false
+
+[settings.retraction]
+before_wipe = "0%"
+deretraction_speed = 25
+length = 5
+min_travel = 2
+on_layer_change = false
+speed = 25
+
+[settings.retraction.tool_change]
+length = 70
+
+[settings.wipe]
+distance = 2
+
+[settings.z_hop]
+type = "auto"
+
+[[when]]
+mode = "quiet"
+[when.settings.limits.max_acceleration]
+travel = 500

@@ -1,0 +1,75 @@
+schema = 1
+kind = "filament"
+id = "qidi/ultrapa"
+name = "UltraPA"
+extends = "base/ultrapa"
+
+[for]
+printer = ["qidi/q-base", "qidi/x-base"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.drying]
+cooling_temperature = [35]
+softening_temperature = [40]
+
+[settings.drying.ams]
+heat_distortion_temperature = [45]
+suitable_models = ["1"]
+temperature = [40, 40, 40, 40]
+time = [8, 8, 8, 8]
+
+[settings.drying.chamber]
+bed_temperature = [90]
+time = [12]
+
+[settings.flow]
+max_volumetric_speed = 4
+
+[settings.gcode]
+filament_end = '''
+; Filament-specific end gcode 
+;END gcode for filament'''
+filament_start = '''
+; Filament start gcode'''
+
+[settings.material]
+adhesiveness = 400
+vendor = "QIDI"
+
+[settings.temperature]
+max_nozzle = 290
+min_nozzle = 250
+softening = 170
+
+[[when]]
+printer = "qidi/x-max-4"
+[when.settings.drying]
+cooling_temperature = [0]
+softening_temperature = [0]
+[when.settings.drying.ams]
+heat_distortion_temperature = [0]
+suitable_models = [""]
+temperature = [0]
+time = [0]
+[when.settings.drying.chamber]
+bed_temperature = [0]
+time = [0]
+[when.settings.fan]
+max_speed = 60
+min_speed = 40
+[when.settings.prime_volume]
+filament_change = 30
+
+[[when]]
+printer = ["qidi/x-plus-5", "qidi/x-smart-5"]
+[when.settings.auxiliary_fan]
+off_first_layers = 3
+[when.settings.prime_tower]
+temperature_drop = 0
+[when.settings.prime_volume]
+filament_change = 30
+
+[[when]]
+printer = "qidi/x-smart-5"
+[when.settings.flow]
+max_volumetric_speed = 3

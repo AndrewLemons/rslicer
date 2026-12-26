@@ -1,0 +1,53 @@
+schema = 1
+kind = "printer"
+id = "voxelab/aquila-x2"
+name = "Aquila X2"
+extends = "base/marlin"
+
+[printer]
+maker = "Voxelab"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/voxelab/aquila-x2.png"
+bed = { model = "assets/voxelab/aquila-x2-bed.stl", texture = "assets/voxelab/aquila-x2-bed.svg" }
+default = { process = "voxelab/standard-0.20", filaments = ["generic/pla"] }
+starter_filaments = ["generic/abs", "generic/petg", "generic/pla"]
+
+[settings.bed]
+printable_height = 250
+
+[settings.clearance]
+height_to_lid = 140
+height_to_rod = 36
+radius = 65
+
+[settings.gcode]
+filament_change = '''
+M600'''
+pause = '''
+M0'''
+
+[settings.limits]
+min_extruding_speed = [0]
+min_travel_speed = [0]
+
+[settings.limits.max_acceleration]
+travel = 1500
+z = 100
+
+[settings.retraction]
+length = 5
+speed = 60
+
+[settings.retraction.tool_change]
+length = 1
+
+[settings.z_hop]
+height = 0
+type = "slope"
+
+[[when]]
+mode = "quiet"
+[when.settings.limits.max_acceleration]
+travel = 1250

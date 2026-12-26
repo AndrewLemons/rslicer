@@ -1,0 +1,66 @@
+schema = 1
+kind = "process"
+id = "anycubic/high-quality-0.16"
+name = "High Quality"
+extends = "anycubic/base"
+
+[for]
+printer = ["anycubic/kobra-3-v2", "anycubic/kobra-s1-max", "anycubic/kobra-x"]
+nozzle = 0.4
+
+[settings.acceleration]
+default = 4000
+outer_wall = 2000
+
+[settings.bottom_shell]
+layers = 4
+
+[settings.layer]
+height = 0.16
+
+[settings.sparse_infill]
+pattern = "gyroid"
+
+[settings.speed]
+top_surface = 150
+
+[settings.speed.overhang]
+from_10_percent = 60
+
+[settings.support]
+bottom_z_distance = 0.16
+threshold_angle = 25
+top_z_distance = 0.16
+
+[settings.top_shell]
+layers = 6
+
+[[when]]
+printer = "anycubic/kobra-3-v2"
+[when.settings.acceleration]
+bridge = 2000
+inner_wall = 4000
+internal_solid_infill = 4000
+sparse_infill = 4000
+travel = 4000
+[when.settings.prime_tower]
+width = 30
+[when.settings.seam.scarf]
+conditional = true
+[when.settings.sparse_infill]
+pattern = "honeycomb_3d"
+[when.settings.speed]
+first_layer = 50
+first_layer_infill = 50
+outer_wall = 150
+small_wall = "50%"
+
+[[when]]
+printer = "anycubic/kobra-s1-max"
+[when.settings.acceleration]
+inner_wall = 0
+[when.settings.speed]
+internal_solid_infill = 200
+outer_wall = 60
+[when.settings.speed.overhang]
+from_25_percent = 30

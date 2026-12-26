@@ -1,0 +1,29 @@
+schema = 1
+kind = "process"
+id = "construct3d/standard-0.22"
+name = "Standard"
+extends = "construct3d/base"
+
+[for]
+printer = "construct3d/construct-1"
+
+[settings.acceleration]
+inner_wall = 3600
+outer_wall = 2800
+top_surface = 2400
+
+[settings.bottom_shell]
+layers = 3
+
+[settings.layer]
+height = 0.22
+
+[settings.line_width]
+default = "110%"
+support = "98%"
+
+[settings.speed]
+top_surface = 160
+
+[settings.top_shell]
+layers = 3

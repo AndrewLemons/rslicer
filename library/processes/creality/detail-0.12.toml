@@ -1,0 +1,51 @@
+schema = 1
+kind = "process"
+id = "creality/detail-0.12"
+name = "Detail"
+extends = "creality/base"
+
+[[for]]
+printer = ["creality/cr-6-max", "creality/cr-6-se", "creality/k2", "creality/k2-plus", "creality/k2-pro"]
+nozzle = [0.2, 0.4]
+
+[[for]]
+printer = "creality/ender-5-pro-2019"
+nozzle = [0.2, 0.25, 0.3, 0.5]
+
+[settings.layer]
+height = 0.12
+
+[[when]]
+printer = "creality/ender-5-pro-2019"
+[when.settings.bottom_shell]
+layers = 6
+[when.settings.flow_ratio]
+bridge = 0.7
+[when.settings.top_shell]
+layers = 7
+
+[[when]]
+printer = ["creality/k2", "creality/k2-pro"]
+nozzle = 0.4
+[when.settings.acceleration]
+inner_wall = 5000
+outer_wall = 5000
+[when.settings.bottom_shell]
+layers = 5
+[when.settings.jerk]
+inner_wall = 8
+outer_wall = 8
+[when.settings.speed]
+internal_bridge = "200%"
+[when.settings.top_shell]
+layers = 6
+
+[[when]]
+printer = "creality/k2-plus"
+nozzle = 0.4
+[when.settings.bottom_shell]
+layers = 5
+[when.settings.speed]
+sparse_infill = 300
+[when.settings.top_shell]
+layers = 6

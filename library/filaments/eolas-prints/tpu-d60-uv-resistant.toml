@@ -1,0 +1,22 @@
+schema = 1
+kind = "filament"
+id = "eolas-prints/tpu-d60-uv-resistant"
+name = "TPU D60 UV Resistant"
+extends = "eolas-prints/tpu-base"
+
+[settings.material]
+density = 1.16
+price = 37.9
+vendor = "Eolas Prints"
+
+[settings.temperature]
+first_layer_nozzle = 230
+max_nozzle = 245
+min_nozzle = 215
+nozzle = 225
+
+[settings.temperature.bed]
+high_temperature = 55
+
+[settings.temperature.first_layer_bed]
+high_temperature = 60

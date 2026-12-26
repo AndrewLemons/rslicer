@@ -1,0 +1,56 @@
+schema = 1
+kind = "filament"
+id = "beta/pla-silk"
+name = "PLA Silk"
+extends = "beta/pla-base"
+
+[for]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/h2d", "bambu/p1p", "bambu/p1s", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.fan]
+max_layer_time = 100
+min_speed = 100
+
+[settings.material]
+density = 1.32
+vendor = "BETA"
+
+[settings.temperature]
+first_layer_nozzle = 230
+nozzle = 230
+
+[settings.temperature.bed]
+supertack = 0
+
+[settings.temperature.first_layer_bed]
+supertack = 0
+
+[[when]]
+printer = ["bambu/a1", "bambu/a1-mini"]
+[when.settings.cooling]
+min_layer_time = 8
+[when.settings.fan]
+max_layer_time = 80
+min_speed = 60
+
+[[when]]
+printer = "bambu/a1-mini"
+[when.settings.temperature.bed]
+textured_pei = 60
+[when.settings.temperature.first_layer_bed]
+textured_pei = 60
+
+[[when]]
+printer = "bambu/h2d"
+[when.settings.auxiliary_fan]
+speed = 75
+[when.settings.cooling]
+min_layer_time = 6
+[when.settings.retraction]
+length = 0.4
+[when.settings.wipe]
+distance = 1
+enabled = true
+[when.settings.z_hop]
+type = "spiral"

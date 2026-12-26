@@ -1,0 +1,23 @@
+schema = 1
+kind = "filament"
+id = "deltamaker/generic-pla"
+name = "Generic PLA"
+extends = "deltamaker/pla-base"
+replaces = "generic/pla"
+
+[filament]
+codes = { bambu = "GFL99" }
+
+[for]
+printer = "deltamaker/base"
+
+[settings.flow]
+max_volumetric_speed = 10
+
+[settings.material]
+vendor = "Generic"
+
+[settings.temperature]
+first_layer_nozzle = 205
+max_nozzle = 210
+nozzle = 210

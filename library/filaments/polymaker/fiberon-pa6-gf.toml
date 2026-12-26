@@ -1,0 +1,38 @@
+schema = 1
+kind = "filament"
+id = "polymaker/fiberon-pa6-gf"
+name = "Fiberon PA6-GF"
+extends = "base/pa-gf"
+
+[filament]
+codes = { bambu = "GFL51" }
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+filament_start = '''
+; Filament gcode
+'''
+
+[settings.material]
+vendor = "Polymaker"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 12
+volume = 5
+
+[settings.temperature]
+min_nozzle = 280
+softening = 191
+
+[settings.temperature.bed]
+engineering = 40
+high_temperature = 40
+textured_pei = 40
+
+[settings.temperature.first_layer_bed]
+engineering = 40
+high_temperature = 40
+textured_pei = 40

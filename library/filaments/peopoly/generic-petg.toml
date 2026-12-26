@@ -1,0 +1,25 @@
+schema = 1
+kind = "filament"
+id = "peopoly/generic-petg"
+name = "Generic PETG"
+extends = "peopoly/petg-base"
+replaces = "generic/petg"
+
+[filament]
+codes = { bambu = "GFG99" }
+
+[for]
+printer = "peopoly/magneto-x"
+
+[settings.fan]
+min_speed = 20
+
+[settings.flow]
+max_volumetric_speed = 20
+ratio = 0.92
+
+[settings.material]
+vendor = "Generic"
+
+[settings.temperature]
+nozzle = 235

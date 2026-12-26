@@ -1,0 +1,58 @@
+schema = 1
+kind = "filament"
+id = "anycubic/polymaker-pla-pro"
+name = "Polymaker PLA Pro"
+extends = "polymaker/pla-pro"
+replaces = "polymaker/pla-pro"
+
+[for]
+printer = "anycubic/kobra-s1"
+
+[settings.auxiliary_fan]
+speed = 0
+
+[settings.cooling]
+min_layer_time = 10
+min_speed = 5
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.flow]
+max_volumetric_speed = 16
+ratio = 0.85
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+'''
+
+[settings.material]
+min_nozzle_hardness = 0
+price = 0
+
+[settings.ramming.multi_tool]
+enabled = false
+flow = 10
+volume = 10
+
+[settings.temperature]
+min_nozzle = 190
+
+[settings.temperature.bed]
+cool = 50
+engineering = 50
+high_temperature = 50
+supertack = 35
+textured_pei = 50
+
+[settings.temperature.first_layer_bed]
+cool = 50
+engineering = 50
+high_temperature = 50
+supertack = 35
+textured_pei = 50

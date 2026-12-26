@@ -1,0 +1,21 @@
+schema = 1
+kind = "filament"
+id = "qidi/abs-gf25"
+name = "ABS-GF25"
+extends = "qidi/abs-gf-base"
+
+[for]
+printer = ["qidi/marlin-base", "qidi/x3-base"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.exhaust_fan]
+enabled = true
+
+[settings.material]
+vendor = "QIDI"
+
+[[when]]
+printer = "qidi/q1-pro"
+nozzle = 0.6
+[when.settings.fan.overhang]
+speed = 80

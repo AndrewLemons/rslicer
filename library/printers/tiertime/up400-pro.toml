@@ -1,0 +1,29 @@
+schema = 1
+kind = "printer"
+id = "tiertime/up400-pro"
+name = "UP400 Pro"
+extends = "tiertime/base"
+
+[printer]
+maker = "Tiertime"
+nozzles = [0.4, 0.6, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/tiertime/up400-pro.png"
+default = { process = "tiertime/standard-0.20", filaments = ["generic/pla-matte"] }
+starter_filaments = ["tiertime/abs", "tiertime/pla"]
+codes = { tiertime = "my_tiertime_up400_01" }
+
+[settings.bed]
+printable_area = [[0, 0], [400, 0], [400, 350], [0, 350]]
+printable_height = 380
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "tiertime/fine-0.18" }
+
+[[when]]
+nozzle = 0.8
+[when.printer]
+default = { process = "tiertime/standard-0.40" }

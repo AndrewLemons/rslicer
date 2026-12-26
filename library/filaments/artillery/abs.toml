@@ -1,0 +1,92 @@
+schema = 1
+kind = "filament"
+id = "artillery/abs"
+name = "ABS"
+extends = "base/abs"
+
+[for]
+printer = ["artillery/klipper-base", "artillery/sidewinder-x3-plus", "artillery/sidewinder-x3-pro"]
+
+[settings.auxiliary_fan]
+speed = 70
+
+[settings.exhaust_fan]
+during_print_speed = 60
+
+[settings.fan]
+max_speed = 20
+
+[settings.flow]
+max_volumetric_speed = 16
+ratio = 0.98
+
+[settings.gcode]
+filament_start = ""
+
+[settings.material]
+density = 1.24
+vendor = "Artillery"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.05
+
+[settings.retraction]
+length = 1.3
+speed = 40
+
+[settings.temperature]
+max_nozzle = 270
+softening = 220
+
+[settings.temperature.bed]
+cool = 35
+engineering = 0
+textured_pei = 45
+
+[settings.temperature.first_layer_bed]
+cool = 35
+engineering = 0
+high_temperature = 100
+textured_pei = 45
+
+[settings.z_hop]
+height = 0.4
+
+[[when]]
+printer = "artillery/m1-pro"
+[when.settings.auxiliary_fan]
+speed = 0
+[when.settings.cooling]
+min_layer_time = 12
+[when.settings.exhaust_fan]
+during_print_speed = 0
+on_completion_speed = 0
+[when.settings.fan]
+max_speed = 60
+[when.settings.temperature]
+chamber = 50
+[when.settings.temperature.bed]
+cool = 100
+textured_pei = 100
+[when.settings.temperature.first_layer_bed]
+cool = 100
+textured_pei = 100
+
+[[when]]
+printer = "artillery/m1-pro"
+nozzle = 0.2
+[when.settings.flow]
+max_volumetric_speed = 2
+
+[[when]]
+printer = "artillery/m1-pro"
+nozzle = 0.4
+[when.settings.retraction]
+length = 0.8
+
+[[when]]
+printer = "artillery/m1-pro"
+nozzle = 0.8
+[when.settings.flow]
+max_volumetric_speed = 18

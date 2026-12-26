@@ -1,0 +1,43 @@
+schema = 1
+kind = "filament"
+id = "dremc/petg"
+name = "PETG"
+extends = "base/petg"
+
+[settings.cooling]
+min_layer_time = 12
+
+[settings.fan]
+max_speed = 90
+min_speed = 20
+
+[settings.fan.overhang]
+speed = 50
+
+[settings.flow]
+max_volumetric_speed = 20
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+
+[settings.material]
+vendor = "DREMC"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 15
+volume = 5
+
+[settings.temperature]
+first_layer_nozzle = 255
+min_nozzle = 220
+
+[settings.temperature.bed]
+cool = 0
+engineering = 70
+
+[settings.temperature.first_layer_bed]
+cool = 0
+engineering = 70

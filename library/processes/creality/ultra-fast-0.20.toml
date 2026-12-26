@@ -1,0 +1,40 @@
+schema = 1
+kind = "process"
+id = "creality/ultra-fast-0.20"
+name = "Ultra Fast"
+extends = "creality/base"
+
+[for]
+printer = ["creality/cr-m4-se", "creality/ender-5-max"]
+nozzle = 0.4
+
+[settings.acceleration]
+bridge = 2000
+
+[settings.layer]
+height = 0.2
+
+[settings.speed]
+first_layer = 100
+slow_layers = 5
+support = 150
+
+[settings.support]
+pattern = "rectilinear"
+
+[settings.support.tree]
+branch_diameter = 2
+
+[[when]]
+printer = "creality/cr-m4-se"
+[when.settings.acceleration]
+bridge = "50%"
+inner_wall = 6000
+top_surface = 4000
+[when.settings.bottom_shell]
+layers = 4
+[when.settings.line_width]
+sparse_infill = 0.53
+[when.settings.speed]
+first_layer = 60
+slow_layers = 3

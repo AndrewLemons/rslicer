@@ -1,0 +1,33 @@
+schema = 1
+kind = "filament"
+id = "colido/pla-base"
+name = "CoLiDo PLA base"
+extends = "base/pla"
+abstract = true
+
+[settings.auxiliary_fan]
+speed = 100
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+'''
+
+[settings.ramming.multi_tool]
+volume = 10
+
+[settings.temperature]
+first_layer_nozzle = 200
+max_nozzle = 250
+min_nozzle = 160
+nozzle = 200
+softening = 55
+
+[settings.temperature.bed]
+supertack = 35
+
+[settings.temperature.first_layer_bed]
+supertack = 35

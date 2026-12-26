@@ -1,0 +1,30 @@
+schema = 1
+kind = "printer"
+id = "volumic/vs20mk2"
+name = "VS20MK2"
+extends = "volumic/marlin-base"
+
+[printer]
+maker = "Volumic"
+model = "VS20MK2"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/volumic/vs20mk2.png"
+bed = { model = "assets/volumic/vs20mk2-bed.stl" }
+default = { process = "volumic/compatible-speed-0.15", filaments = ["volumic/universal-ultra"] }
+starter_filaments = ["volumic/universal-ultra"]
+codes = { volumic = "V20" }
+
+[settings.bed]
+printable_area = [[0, 0], [200, 0], [200, 200], [0, 200]]
+printable_height = 220
+
+[settings.layer]
+max_height = 0.275
+min_height = 0.05
+
+[settings.retraction]
+deretraction_speed = 25
+length = 2
+speed = 25

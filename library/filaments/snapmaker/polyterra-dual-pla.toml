@@ -1,0 +1,13 @@
+schema = 1
+kind = "filament"
+id = "snapmaker/polyterra-dual-pla"
+name = "PolyTerra Dual PLA"
+extends = "polymaker/polyterra-dual-pla"
+replaces = "polymaker/polyterra-dual-pla"
+
+[for]
+printer = "snapmaker/linear2-dual-base"
+nozzle = 0.2
+
+[settings.flow]
+max_volumetric_speed = 1.4

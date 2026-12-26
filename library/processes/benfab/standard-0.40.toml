@@ -1,0 +1,16 @@
+schema = 1
+kind = "process"
+id = "benfab/standard-0.40"
+name = "Standard"
+extends = "benfab/base"
+
+[for]
+printer = "benfab/450"
+nozzle = 0.8
+
+[settings.layer]
+height = 0.4
+
+[settings.speed.overhang]
+from_25_percent = 40
+from_50_percent = 20

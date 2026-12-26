@@ -1,0 +1,26 @@
+schema = 1
+kind = "filament"
+id = "eryone/petg-matte"
+name = "PETG-Matte"
+extends = "eryone/petg-base"
+
+[for]
+printer = "eryone/thinker-x400"
+nozzle = 0.4
+
+[settings.flow]
+max_volumetric_speed = 22
+ratio = 1
+
+[settings.material]
+vendor = "Eryone"
+
+[settings.temperature]
+first_layer_nozzle = 250
+nozzle = 250
+
+[settings.temperature.bed]
+high_temperature = 80
+
+[settings.temperature.first_layer_bed]
+high_temperature = 80

@@ -1,0 +1,124 @@
+schema = 1
+kind = "process"
+id = "wanhao-france/base"
+name = "Wanhao France base"
+extends = "base/common"
+abstract = true
+
+[settings.acceleration]
+default = 1500
+first_layer = 300
+inner_wall = 1000
+outer_wall = 1000
+top_surface = 1000
+travel = 500
+
+[settings.bottom_shell]
+layers = 4
+
+[settings.brim]
+gap = 0
+
+[settings.elephant_foot]
+compensation = 0.1
+
+[settings.flow_ratio]
+bridge = 0.95
+
+[settings.flush]
+into_support = false
+
+[settings.ironing]
+line_spacing = 0.1
+speed = 20
+
+[settings.jerk]
+default = 3
+first_layer = 3
+infill = 3
+inner_wall = 3
+outer_wall = 3
+top_surface = 3
+travel = 8
+
+[settings.output]
+filename_format = "{input_filename_base}.gcode"
+
+[settings.overhang]
+extra_walls = true
+
+[settings.retraction]
+reduce_in_infill = false
+
+[settings.seam]
+position = "nearest"
+staggered_inner = true
+
+[settings.skirt]
+layers = 2
+
+[settings.slicing]
+resolution = 0.01
+
+[settings.sparse_infill]
+density = "10%"
+min_area = 0
+pattern = "grid"
+wall_overlap = "20%"
+
+[settings.speed]
+bridge = 25
+first_layer = 35
+first_layer_infill = 45
+first_layer_travel = 100
+gap_fill = 30
+inner_wall = 60
+internal_bridge = 100
+internal_solid_infill = 90
+outer_wall = 30
+skirt = 0
+slow_layers = 1
+sparse_infill = 120
+support = 40
+top_surface = 40
+travel = 400
+
+[settings.speed.overhang]
+from_75_percent = 20
+
+[settings.support]
+pattern = "rectilinear"
+pattern_spacing = 2
+top_z_distance = 0.15
+xy_distance = 0.5
+
+[settings.support.interface]
+bottom_layers = 0
+top_spacing = 0
+
+[settings.support.tree]
+branch_angle = 40
+
+[settings.top_shell]
+thickness = 1
+
+[settings.wall]
+generator = "classic"
+loops = 2
+
+[settings.wipe]
+before_outer_wall = true
+on_loops = true
+
+[[when]]
+printer = ["wanhao-france/d12-230-pro-m2-direct", "wanhao-france/d12-230-pro-m2-mono-dual", "wanhao-france/d12-230-pro-smartpad-direct", "wanhao-france/d12-230-pro-smartpad-mono-dual"]
+[when.settings.acceleration]
+inner_wall = 1500
+
+[[when]]
+printer = ["wanhao-france/d12-500-pro-m2-direct", "wanhao-france/d12-500-pro-m2-mono-dual", "wanhao-france/d12-500-pro-smartpad-direct", "wanhao-france/d12-500-pro-smartpad-mono-dual"]
+[when.settings.acceleration]
+default = 1000
+outer_wall = 700
+[when.settings.speed]
+travel = 200

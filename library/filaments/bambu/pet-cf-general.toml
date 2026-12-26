@@ -1,0 +1,30 @@
+schema = 1
+kind = "filament"
+id = "bambu/pet-cf-general"
+name = "PET-CF"
+extends = "base/pet-cf"
+
+[filament]
+codes = { bambu = "GFT01" }
+
+[settings.fan]
+always_on = false
+
+[settings.material]
+price = 81.99
+vendor = "Bambu Lab"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 8
+volume = 5
+
+[settings.temperature.bed]
+engineering = 80
+high_temperature = 100
+supertack = 80
+
+[settings.temperature.first_layer_bed]
+engineering = 80
+high_temperature = 100
+supertack = 80

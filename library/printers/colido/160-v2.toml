@@ -1,0 +1,17 @@
+schema = 1
+kind = "printer"
+id = "colido/160-v2"
+name = "160 V2"
+extends = "colido/marlin2-base"
+
+[printer]
+maker = "CoLiDo"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/colido/160-v2.png"
+default = { process = "colido/standard-0.20", filaments = ["colido/generic-pla"] }
+starter_filaments = ["colido/generic-abs", "colido/generic-petg", "colido/generic-pla", "colido/generic-tpu"]
+
+[installed]
+nozzle_material = "brass"

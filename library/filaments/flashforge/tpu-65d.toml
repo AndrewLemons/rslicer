@@ -1,0 +1,51 @@
+schema = 1
+kind = "filament"
+id = "flashforge/tpu-65d"
+name = "TPU 65D"
+extends = "flashforge/tpu-base"
+
+[for]
+printer = ["flashforge/guider4", "flashforge/guider4-pro"]
+nozzle = [0.6, 0.8]
+
+[settings.auxiliary_fan]
+speed = 40
+
+[settings.exhaust_fan]
+during_print_speed = 40
+on_completion_speed = 40
+
+[settings.fan]
+off_first_layers = 3
+
+[settings.fan.overhang]
+threshold = "25%"
+
+[settings.filament_change]
+unloading_start_speed = 40
+
+[settings.flow]
+max_volumetric_speed = 8
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+
+[settings.material]
+density = 1.22
+vendor = "Flashforge"
+
+[settings.temperature]
+first_layer_nozzle = 230
+nozzle = 230
+
+[settings.temperature.bed]
+engineering = 50
+high_temperature = 50
+textured_pei = 50
+
+[settings.temperature.first_layer_bed]
+engineering = 50
+high_temperature = 50
+textured_pei = 50

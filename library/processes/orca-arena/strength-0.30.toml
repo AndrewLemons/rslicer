@@ -1,0 +1,18 @@
+schema = 1
+kind = "process"
+id = "orca-arena/strength-0.30"
+name = "Strength"
+extends = "orca-arena/base"
+
+[for]
+printer = "orca-arena/x1-carbon"
+nozzle = 0.6
+
+[settings.layer]
+height = 0.3
+
+[settings.sparse_infill]
+density = "25%"
+
+[settings.wall]
+loops = 4

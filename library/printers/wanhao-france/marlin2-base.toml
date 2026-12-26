@@ -1,0 +1,93 @@
+schema = 1
+kind = "printer"
+id = "wanhao-france/marlin2-base"
+name = "Wanhao France Marlin 2 base"
+extends = "base/marlin2"
+abstract = true
+
+[settings.capabilities]
+air_filtration = false
+chamber_temperature_control = false
+multiple_bed_types = true
+
+[settings.gcode]
+before_layer_change = '''
+;BEFORE_LAYER_CHANGE
+;[layer_z]
+G92 E0'''
+custom = '''
+;;;;;;;;;;;;;;;;;;;;;;;;CUSTOM G-CODE;;;;;;;;;;;;;;;;;;;;;;;;
+{if curr_bed_type=="Textured PEI Plate"}
+ SET_GCODE_OFFSET Z=-0.00
+{else}
+SET_GCODE_OFFSET Z=0.0
+{endif}
+
+;available bed types are:
+;"Cool Plate"
+;"Engineering Plate"
+;"High Temp Plate"
+;"Textured PEI Plate"
+;;;;;;;;;;;;;;;;;;;;;;;;;CUSTOM G-CODE;;;;;;;;;;;;;;;;;;;;;;;;
+'''
+end = '''
+; Wanhao D12-230 Default End Gcode
+G91                     ; Mode déplacement relatif
+G1 E-2 F300             ; Retrait léger du filament pour éviter le suintement
+G1 Z10 F1200             ; Monte la tête de 10 mm
+G90                     ; Retour en position absolue
+G1 X0 Y200 F3000         ; Déplace la tête vers l'arrière pour dégager la pièce
+M104 S0                  ; Éteint la chauffe de la buse
+M140 S0                  ; Éteint la chauffe du plateau
+M107                     ; Arrête tous les ventilateurs
+M106 S0 P3               ; Arrête le ventilateur de la carte mère
+M106 S0 P2               ; Arrête le ventilateur auxiliaire
+M84 X Y E                ; Désactive les moteurs des axes X, Y et de l'extrudeur
+SET_VELOCITY_LIMIT ACCEL=2000 ACCEL_TO_DECEL=1000'''
+
+[settings.limits]
+min_extruding_speed = [0]
+min_travel_speed = [0]
+
+[settings.limits.max_acceleration]
+e = 6000
+extruding = 10000
+retracting = 5000
+x = 1200
+
+[settings.limits.max_jerk]
+e = 2.5
+x = 14
+y = 14
+z = 0.2
+
+[settings.limits.max_speed]
+e = 50
+x = 200
+y = 200
+z = 15
+
+[settings.nozzle]
+height = 4
+
+[settings.ramming]
+enabled = false
+
+[settings.retraction]
+length = 5
+min_travel = 2
+on_layer_change = false
+
+[settings.retraction.tool_change]
+length = 70
+
+[settings.wipe]
+distance = 2
+
+[settings.z_hop]
+type = "auto"
+
+[[when]]
+mode = "quiet"
+[when.settings.limits.max_acceleration]
+travel = 500

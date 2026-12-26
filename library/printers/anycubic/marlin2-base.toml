@@ -1,0 +1,92 @@
+schema = 1
+kind = "printer"
+id = "anycubic/marlin2-base"
+name = "Anycubic Marlin 2 base"
+extends = "base/marlin2"
+abstract = true
+
+[settings.bed]
+printable_area = [[0, 0], [220, 0], [220, 220], [0, 220]]
+printable_height = 250
+
+[settings.bed_mesh]
+max = [0, 0]
+min = [0, 0]
+probe_distance = [0, 0]
+
+[settings.clearance]
+height_to_lid = 20
+height_to_rod = 20
+radius = 20
+
+[settings.extruder]
+color = "#FF4D4F"
+
+[settings.filament_change]
+cooling_tube_length = 0
+cooling_tube_position = 0
+extra_loading_distance = 0
+parking_position = 0
+
+[settings.gcode]
+before_layer_change = '''
+G92 E0 ; zero the extruded length again
+; BEFORE_LAYER_CHANGE [layer_num] @ [layer_z]mm'''
+layer_change = '''
+; AFTER_LAYER_CHANGE [layer_num] @ [layer_z]mm'''
+pause = '''
+M601'''
+
+[settings.layer]
+max_height = 0.28
+
+[settings.limits.max_acceleration]
+e = 2000
+extruding = 2000
+retracting = 2000
+travel = 20000
+x = 2000
+y = 2000
+z = 800
+
+[settings.limits.max_jerk]
+e = 5
+z = 2
+
+[settings.limits.max_speed]
+e = 100
+z = 8
+
+[settings.motion]
+kinematics = "i3"
+
+[settings.nozzle]
+height = 4
+
+[settings.output]
+omit_remaining_time = true
+thumbnails = [{ size = [230, 110], format = "png" }]
+
+[settings.prime_tower]
+purge = false
+
+[settings.ramming]
+enabled = false
+
+[settings.retraction]
+before_wipe = "70%"
+deretraction_speed = 0
+length = 2.5
+speed = 100
+
+[settings.retraction.tool_change]
+length = 0
+
+[settings.time_estimate]
+filament_load = 42
+
+[settings.z_hop]
+above = 0.3
+below = 258
+height = 0
+type = "auto"

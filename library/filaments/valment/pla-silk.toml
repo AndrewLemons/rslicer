@@ -1,0 +1,18 @@
+schema = 1
+kind = "filament"
+id = "valment/pla-silk"
+name = "PLA Silk"
+extends = "valment/pla-base"
+
+[settings.flow]
+max_volumetric_speed = 7.5
+
+[settings.material]
+price = 710
+vendor = "Valment"
+
+[settings.ramming.multi_tool]
+flow = 7.5
+
+[settings.temperature]
+nozzle = 240

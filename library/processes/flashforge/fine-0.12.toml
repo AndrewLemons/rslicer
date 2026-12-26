@@ -1,0 +1,54 @@
+schema = 1
+kind = "process"
+id = "flashforge/fine-0.12"
+name = "Fine"
+extends = "flashforge/base"
+
+[for]
+printer = ["flashforge/adventurer-5m", "flashforge/adventurer-5m-pro", "flashforge/adventurer-a5", "flashforge/guider-3-ultra"]
+nozzle = 0.4
+
+[settings.layer]
+height = 0.12
+
+[settings.support]
+bottom_z_distance = 0.15
+
+[settings.support.interface]
+top_layers = 3
+
+[[when]]
+printer = "flashforge/adventurer-5m-pro"
+[when.settings.flow_ratio]
+bridge = 0.95
+[when.settings.line_width]
+support = 0.4
+[when.settings.support]
+pattern_spacing = 2
+top_z_distance = 0.15
+[when.settings.support.interface]
+top_layers = 2
+
+[[when]]
+printer = "flashforge/adventurer-a5"
+[when.settings.sparse_infill]
+pattern = "grid"
+[when.settings.support]
+pattern_spacing = 2
+top_z_distance = 0.15
+[when.settings.support.interface]
+top_layers = 2
+
+[[when]]
+printer = "flashforge/guider-3-ultra"
+[when.settings.line_width]
+support = 0.4
+[when.settings.speed]
+bridge = 20
+internal_bridge = 40
+[when.settings.support]
+pattern_spacing = 2
+[when.settings.support.interface]
+bottom_spacing = 0.18
+top_layers = 4
+top_spacing = 0.18

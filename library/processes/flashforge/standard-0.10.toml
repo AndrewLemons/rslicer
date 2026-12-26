@@ -1,0 +1,24 @@
+schema = 1
+kind = "process"
+id = "flashforge/standard-0.10"
+name = "Standard"
+extends = "flashforge/base"
+
+[for]
+printer = ["flashforge/ad5x", "flashforge/adventurer-5m", "flashforge/adventurer-5m-pro", "flashforge/adventurer-a5", "flashforge/creator-5", "flashforge/creator-5-pro", "flashforge/guider4", "flashforge/guider4-pro"]
+nozzle = 0.25
+
+[settings.brim]
+width = 3
+
+[settings.layer]
+height = 0.1
+
+[settings.line_width]
+default = 0.25
+first_layer = 0.3
+inner_wall = 0.3
+internal_solid_infill = 0.3
+outer_wall = 0.25
+sparse_infill = 0.3
+top_surface = 0.3

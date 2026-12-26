@@ -1,0 +1,8 @@
+schema = 1
+kind = "filament"
+id = "polymaker/panchroma-pla-starlight"
+name = "Panchroma PLA Starlight"
+extends = "polymaker/pla-base"
+
+[settings.material]
+vendor = "Polymaker"

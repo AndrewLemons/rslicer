@@ -1,0 +1,115 @@
+schema = 1
+kind = "filament"
+id = "bambu/esun-pla-plus"
+name = "eSUN PLA+"
+extends = "bambu/pla-base"
+replaces = "esun/pla-plus"
+
+[filament]
+codes = { bambu = "GFL03" }
+
+[for]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/h2d", "bambu/h2d-pro", "bambu/h2s", "bambu/p1p", "bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+
+[settings.cooling]
+min_layer_time = 6
+
+[settings.flow]
+max_volumetric_speed = 16
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode
+{if  (bed_temperature[current_extruder] >55)||(bed_temperature_initial_layer[current_extruder] >55)}M106 P3 S200
+{elsif(bed_temperature[current_extruder] >50)||(bed_temperature_initial_layer[current_extruder] >50)}M106 P3 S150
+{elsif(bed_temperature[current_extruder] >45)||(bed_temperature_initial_layer[current_extruder] >45)}M106 P3 S50
+{endif}
+
+{if activate_air_filtration[current_extruder] && support_air_filtration}
+M106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} 
+{endif}'''
+
+[settings.material]
+density = 1.25
+price = 22.99
+vendor = "eSUN"
+
+[settings.prime_tower]
+temperature_drop = 0
+
+[settings.retraction.extruder_change]
+length = 0
+
+[settings.retraction.hotend_change]
+length = 14
+
+[[when]]
+nozzle = 0.2
+[when.settings.flow]
+max_volumetric_speed = 1.8
+
+[[when]]
+printer = ["bambu/a1", "bambu/a1-mini"]
+[when.settings.cooling]
+min_layer_time = 8
+[when.settings.fan]
+max_layer_time = 80
+max_speed = 80
+min_speed = 60
+
+[[when]]
+printer = "bambu/dual-nozzle-base"
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+'''
+[when.settings.prime_tower]
+temperature_drop = 10
+[when.settings.retraction.extruder_change]
+enabled = true
+length = 10
+[when.settings.temperature.bed]
+engineering = 55
+[when.settings.temperature.first_layer_bed]
+engineering = 55
+
+[[when]]
+printer = "bambu/h2s"
+[when.settings.auxiliary_fan]
+speed = 75
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+'''
+[when.settings.prime_tower]
+temperature_drop = 10
+[when.settings.retraction.cut]
+enabled = false
+[when.settings.temperature.bed]
+engineering = 55
+[when.settings.temperature.first_layer_bed]
+engineering = 55
+
+[[when]]
+printer = "bambu/h2s"
+nozzle = 0.2
+[when.settings.flush]
+volumetric_speed = 3
+
+[[when]]
+printer = "bambu/p1p"
+[when.settings.fan]
+max_layer_time = 80
+min_speed = 50
+
+[[when]]
+printer = ["bambu/p1p", "bambu/x1"]
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.cooling]
+min_layer_time = 10

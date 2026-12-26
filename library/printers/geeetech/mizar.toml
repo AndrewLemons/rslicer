@@ -1,0 +1,56 @@
+schema = 1
+kind = "printer"
+id = "geeetech/mizar"
+name = "Mizar"
+extends = "geeetech/base"
+
+[printer]
+maker = "Geeetech"
+nozzles = [0.2, 0.4, 0.6, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/geeetech/mizar.png"
+bed = { model = "assets/geeetech/a10-m-bed.stl", texture = "assets/geeetech/a10-m-bed.svg" }
+default = { process = "geeetech/standard-0.20", filaments = ["generic/pla"] }
+starter_filaments = ["generic/abs", "generic/petg", "generic/pla", "generic/tpu"]
+
+[installed]
+nozzle_material = "brass"
+
+[settings.gcode]
+start = '''
+;Geeetech Official open-source firmware for Mizar: https://github.com/Geeetech3D/Mizar 
+M104 S[first_layer_temperature] ; set extruder temp
+M140 S[first_layer_bed_temperature] ; set bed temp
+M190 S[first_layer_bed_temperature] ; wait for bed temp
+M109 S[first_layer_temperature] ; wait for extruder temp
+M220 S100 ;Reset Feedrate
+M221 S100 ;Reset Flowrate
+G92 E0 ; Reset Extruder
+G28 ; Home all axes
+M107 ;Off Fan
+G1 Z5.0 F3000 ;Move Z Axis up little to prevent scratching of Heat Bed
+G1 X0.1 Y20 Z1.4 F6000 ; Move to start position
+G1 X0.1 Y80.0 Z1.4 F1000 E25 ; Draw the first line
+G92 E0 ; Reset Extruder
+G1 X0.4 Y80.0 Z1.4 F6000 ; Move to side a little
+G1 X1.4 Y20 Z1.4 F1000 E20 ; Draw the second line
+G92 E0 ; Reset Extruder
+G1 Z2.0 F3000 ; Move Z Axis up little to prevent scratching of Heat Bed
+G1 X5 Y20 Z0.28 F3000.0 ; Move over to prevent blob squish
+G92 E0'''
+
+[[when]]
+nozzle = 0.2
+[when.printer]
+default = { process = "geeetech/standard-0.10" }
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "geeetech/standard-0.30" }
+
+[[when]]
+nozzle = 0.8
+[when.printer]
+default = { process = "geeetech/standard-0.40" }

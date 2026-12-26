@@ -1,0 +1,20 @@
+schema = 1
+kind = "filament"
+id = "eolas-prints/tpu-flex-d53"
+name = "TPU Flex D53"
+extends = "eolas-prints/tpu-base"
+
+[settings.material]
+density = 1.17
+price = 38.5
+vendor = "Eolas Prints"
+
+[settings.temperature]
+max_nozzle = 235
+min_nozzle = 205
+
+[settings.temperature.bed]
+high_temperature = 45
+
+[settings.temperature.first_layer_bed]
+high_temperature = 50

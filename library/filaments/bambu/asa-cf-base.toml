@@ -1,0 +1,31 @@
+schema = 1
+kind = "filament"
+id = "bambu/asa-cf-base"
+name = "Bambu Lab ASA-CF base"
+extends = "base/asa-cf"
+abstract = true
+
+[settings.exhaust_fan]
+during_print_speed = 70
+on_completion_speed = 70
+
+[settings.material]
+density = 1.02
+min_nozzle_hardness = 3
+price = 33.99
+
+[settings.temperature]
+min_nozzle = 250
+nozzle = 275
+softening = 108
+
+[settings.temperature.bed]
+engineering = 100
+high_temperature = 100
+supertack = 0
+
+[settings.temperature.first_layer_bed]
+engineering = 100
+high_temperature = 100
+supertack = 0
+textured_pei = 100

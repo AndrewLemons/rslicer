@@ -1,0 +1,18 @@
+schema = 1
+kind = "filament"
+id = "flyingbear/other-pa-cf"
+name = "Other PA-CF"
+extends = "flyingbear/pa-cf-base"
+
+[for]
+printer = "flyingbear/s1"
+
+[settings.exhaust_fan]
+during_print_speed = 100
+
+[settings.material]
+vendor = "Other"
+
+[settings.temperature]
+first_layer_nozzle = 270
+nozzle = 270

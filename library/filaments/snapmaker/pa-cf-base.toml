@@ -1,0 +1,41 @@
+schema = 1
+kind = "filament"
+id = "snapmaker/pa-cf-base"
+name = "Snapmaker PA-CF base"
+extends = "base/pa-cf"
+abstract = true
+
+[settings.fan]
+always_on = true
+max_speed = 50
+
+[settings.filament_change]
+cooling_moves = 0
+loading_speed = 25
+unloading_speed = 25
+unloading_start_speed = 3
+
+[settings.gcode]
+filament_end = ""
+filament_start = ""
+
+[settings.notes]
+filament = '''
+!! It needs to be dried before use.
+'''
+
+[settings.pressure_advance]
+value = 0.04
+
+[settings.ramming.multi_tool]
+volume = 0
+
+[settings.retraction]
+length = 1
+min_travel = 0
+speed = 36
+
+[settings.temperature]
+first_layer_nozzle = 270
+min_nozzle = 280
+nozzle = 270

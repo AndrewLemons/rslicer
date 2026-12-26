@@ -1,0 +1,60 @@
+schema = 1
+kind = "filament"
+id = "anker/generic-pva"
+name = "Generic PVA"
+extends = "base/pva"
+replaces = "generic/pva"
+
+[filament]
+codes = { bambu = "GFS99" }
+
+[for]
+printer = "anker/base"
+nozzle = [0.4, 0.6]
+
+[settings.auxiliary_fan]
+speed = 0
+
+[settings.cooling]
+min_speed = 20
+
+[settings.fan]
+full_speed_layer = 3
+max_speed = 80
+min_speed = 60
+
+[settings.filament_change]
+cooling_end_speed = 0
+cooling_moves = 0
+cooling_start_speed = 0
+
+[settings.flow]
+max_volumetric_speed = 16
+ratio = 0.95
+
+[settings.gcode]
+filament_start = '''
+; Filament gcode
+'''
+
+[settings.material]
+density = 1.25
+price = 60
+vendor = "Generic"
+
+[settings.prime_tower]
+min_purge = 10
+
+[settings.temperature]
+max_nozzle = 240
+softening = 85
+
+[settings.temperature.bed]
+engineering = 45
+high_temperature = 65
+textured_pei = 45
+
+[settings.temperature.first_layer_bed]
+engineering = 45
+high_temperature = 65
+textured_pei = 45

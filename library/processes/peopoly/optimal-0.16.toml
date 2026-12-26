@@ -1,0 +1,33 @@
+schema = 1
+kind = "process"
+id = "peopoly/optimal-0.16"
+name = "Optimal"
+extends = "peopoly/base"
+
+[for]
+printer = "peopoly/magneto-x"
+nozzle = 0.4
+
+[settings.bottom_shell]
+layers = 4
+
+[settings.layer]
+height = 0.16
+
+[settings.speed]
+first_layer = 50
+gap_fill = 320
+inner_wall = 300
+internal_solid_infill = 350
+sparse_infill = 330
+
+[settings.speed.overhang]
+from_10_percent = 60
+from_25_percent = 30
+from_50_percent = 10
+
+[settings.support]
+threshold_angle = 25
+
+[settings.top_shell]
+layers = 4

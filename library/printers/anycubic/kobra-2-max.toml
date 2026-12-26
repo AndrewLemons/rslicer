@@ -1,0 +1,107 @@
+schema = 1
+kind = "printer"
+id = "anycubic/kobra-2-max"
+name = "Kobra 2 Max"
+extends = "anycubic/klipper-base"
+
+[printer]
+maker = "Anycubic"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/anycubic/kobra-2-max.png"
+bed = { model = "assets/anycubic/kobra-2-max-bed.stl", texture = "assets/anycubic/kobra-2-max-bed.svg" }
+default = { process = "anycubic/standard-0.20", filaments = ["anycubic/pla"] }
+starter_filaments = ["anycubic/pla", "generic/abs", "generic/tpu"]
+
+[installed]
+nozzle_material = "brass"
+
+[settings.bed]
+printable_area = [[0, 0], [420, 0], [420, 420], [0, 420]]
+printable_height = 500
+
+[settings.bed_mesh]
+max = [99999, 99999]
+min = [-99999, -99999]
+probe_distance = [50, 50]
+
+[settings.clearance]
+height_to_rod = 25
+radius = 73
+
+[settings.clumping_detection]
+head_zone = [[226, 224], [256, 224], [256, 256], [226, 256]]
+
+[settings.extruder]
+color = "#018001"
+
+[settings.gcode]
+before_layer_change = ""
+end = '''
+{if max_layer_z < max_print_height}G1 Z{z_offset+min(max_layer_z+2, max_print_height)} F600 ; Move print head up{endif}
+G1 X5 Y{print_bed_max[1]*0.85} F{travel_speed*60} ; present print
+{if max_layer_z < max_print_height-10}G1 Z{z_offset+min(max_layer_z+70, max_print_height-10)} F600 ; Move print head further up{endif}
+{if max_layer_z < max_print_height*0.6}G1 Z{max_print_height*0.6} F600 ; Move print head further up{endif}
+M140 S0 ; turn off heatbed
+M104 S0 ; turn off temperature
+M107 ; turn off fan
+M84; disable motors                    ; disable stepper motors'''
+filament_change = ""
+layer_change = '''
+; layer num/total_layer_count: {layer_num+1}/[total_layer_count]
+; update layer progress
+M73 L{layer_num+1}
+M991 S0 P{layer_num} ;notify layer change'''
+start = '''
+G90 ; use absolute coordinates
+M83 ; extruder relative mode
+M140 S[first_layer_bed_temperature] ; set bed temp
+M190 S[first_layer_bed_temperature] ; wait for bed temp
+M104 S[first_layer_temperature] ; set extruder temp
+M109 S[first_layer_temperature] ; wait for extruder temp
+G28                                        ; move X/Y/Z to min endstops
+G1 Z0.28                                   ; lift nozzle a bit 
+G92 E0 
+G1 Y3 F2400                                    ; zero the extruded length 
+G1 X180  E40 F500                       ; Extrude 25mm of filament in a 5cm line. 
+G92 E0                                     ; zero the extruded length again 
+G1 E-2 F3000                                ; Retract a little 
+G1 X181 F4000                              ; Quickly wipe away from the filament line
+M117
+M900 K0.07'''
+
+[settings.limits.max_acceleration]
+e = 10000
+extruding = 10000
+retracting = 10000
+travel = 9000
+
+[settings.limits.max_jerk]
+z = 8
+
+[settings.limits.max_speed]
+x = 500
+y = 500
+z = 16
+
+[settings.nozzle]
+height = 2.5
+
+[settings.output]
+omit_remaining_time = true
+relative_extrusion = false
+
+[settings.retraction]
+length = 1.5
+
+[settings.retraction.tool_change]
+length = 2
+
+[settings.time_estimate]
+filament_load = 25
+filament_unload = 29
+
+[settings.z_hop]
+height = 0
+type = "auto"

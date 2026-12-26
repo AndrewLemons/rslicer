@@ -1,0 +1,52 @@
+schema = 1
+kind = "filament"
+id = "volumic/pla-base"
+name = "Volumic PLA base"
+extends = "base/pla"
+abstract = true
+
+[settings.auxiliary_fan]
+speed = 0
+
+[settings.cooling]
+min_speed = 10
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.fan.overhang]
+threshold = "95%"
+
+[settings.flow]
+ratio = 1
+
+[settings.gcode]
+filament_end = " "
+filament_start = " "
+
+[settings.material]
+min_nozzle_hardness = 0
+price = 37.5
+
+[settings.ramming.multi_tool]
+volume = 10
+
+[settings.temperature]
+first_layer_nozzle = 210
+nozzle = 210
+softening = 100
+
+[settings.temperature.bed]
+cool = 50
+engineering = 50
+high_temperature = 50
+supertack = 35
+textured_pei = 50
+
+[settings.temperature.first_layer_bed]
+cool = 50
+engineering = 50
+high_temperature = 50
+supertack = 35
+textured_pei = 50

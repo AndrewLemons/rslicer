@@ -1,0 +1,40 @@
+schema = 1
+kind = "process"
+id = "magicmaker/standard-fast-0.20"
+name = "Standard Fast"
+extends = "magicmaker/base"
+
+[for]
+printer = ["magicmaker/hqs-sf", "magicmaker/klipper-base"]
+
+[settings.acceleration]
+bridge = 5000
+
+[settings.bottom_shell]
+layers = 4
+thickness = 0.8
+
+[settings.layer]
+height = 0.2
+
+[settings.line_width]
+first_layer = 0.45
+internal_solid_infill = 0.45
+sparse_infill = 0.5
+support = 0.45
+
+[settings.sparse_infill]
+density = "20%"
+
+[settings.speed]
+first_layer = 30
+first_layer_infill = 50
+first_layer_travel = 150
+gap_fill = 200
+internal_solid_infill = 240
+outer_wall = 150
+sparse_infill = 250
+top_surface = 180
+
+[settings.top_shell]
+layers = 6

@@ -1,0 +1,35 @@
+schema = 1
+kind = "filament"
+id = "orca-arena/generic-pla"
+name = "Generic PLA"
+extends = "orca-arena/pla-base"
+replaces = "generic/pla"
+
+[filament]
+codes = { bambu = "GFL99" }
+
+[for]
+printer = "orca-arena/x1-carbon"
+
+[settings.cooling]
+min_layer_time = 8
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode
+{if  (bed_temperature[current_extruder] >45)||(bed_temperature_initial_layer[current_extruder] >45)}M106 P3 S255
+{elsif(bed_temperature[current_extruder] >35)||(bed_temperature_initial_layer[current_extruder] >35)}M106 P3 S180
+{endif};Prevent PLA from jamming'''
+
+[settings.material]
+price = 20
+vendor = "Generic"
+
+[[when]]
+nozzle = 0.2
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+{if  (bed_temperature[current_extruder] >35)||(bed_temperature_initial_layer[current_extruder] >35)}M106 P3 S255
+{elsif(bed_temperature[current_extruder] >30)||(bed_temperature_initial_layer[current_extruder] >30)}M106 P3 S180
+{endif}'''

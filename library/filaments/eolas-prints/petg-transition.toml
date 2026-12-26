@@ -1,0 +1,9 @@
+schema = 1
+kind = "filament"
+id = "eolas-prints/petg-transition"
+name = "PETG Transition"
+extends = "eolas-prints/petg-base"
+
+[settings.material]
+price = 17.4
+vendor = "Eolas Prints"

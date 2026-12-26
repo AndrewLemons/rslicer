@@ -1,0 +1,99 @@
+schema = 1
+kind = "process"
+id = "flyingbear/base"
+name = "FlyingBear base"
+extends = "base/common"
+abstract = true
+
+[settings.acceleration]
+inner_wall = 3000
+
+[settings.acceleration.to_deceleration]
+enabled = false
+
+[settings.elephant_foot]
+compensation = 0.15
+
+[settings.fuzzy_skin]
+point_distance = 0.8
+thickness = 0.3
+walls = "painted_only"
+
+[settings.output]
+label_objects = false
+
+[settings.prime_tower]
+cone_angle = 0
+width = 35
+
+[settings.speed]
+bridge = 25
+first_layer_infill = 50
+inner_wall = 80
+internal_bridge = 50
+internal_solid_infill = 80
+sparse_infill = 80
+
+[settings.speed.overhang]
+from_10_percent = 50
+
+[settings.support.tree]
+auto_brim = false
+branch_diameter = 2
+brim_width = 0
+
+[settings.top_shell]
+thickness = 1
+
+[settings.wall]
+detect_thin = true
+generator = "classic"
+loops = 2
+precise_outer = false
+single_on_top = true
+single_on_top_threshold = "100%"
+
+[[when]]
+printer = "flyingbear/ghost-6"
+[when.settings.acceleration]
+default = 1000
+inner_wall = 1000
+outer_wall = 1000
+top_surface = 1000
+travel = 1500
+[when.settings.flow_ratio]
+bridge = 0.95
+[when.settings.prime_tower]
+width = 60
+[when.settings.skirt]
+min_length = 4
+[when.settings.speed]
+bridge = 50
+first_layer = 45
+first_layer_infill = 60
+gap_fill = 80
+internal_bridge = "150%"
+outer_wall = 60
+support = 60
+support_interface = 40
+top_surface = 50
+travel = 150
+[when.settings.speed.overhang]
+from_10_percent = 0
+slow_curled_walls = true
+[when.settings.support]
+pattern = "rectilinear"
+[when.settings.top_shell]
+thickness = 0.6
+[when.settings.wall]
+detect_thin = false
+generator = "arachne"
+loops = 3
+
+[[when]]
+printer = "flyingbear/ghost7"
+[when.settings.sparse_infill]
+pattern = "grid"
+[when.settings.speed]
+first_layer_infill = 75
+outer_wall = 150

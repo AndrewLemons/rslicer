@@ -1,0 +1,183 @@
+schema = 1
+kind = "filament"
+id = "flashforge/pla-silk"
+name = "PLA Silk"
+extends = "flashforge/pla-base"
+
+[[for]]
+printer = ["flashforge/ad5x", "flashforge/adventurer-5m", "flashforge/adventurer-5m-pro", "flashforge/adventurer-a5", "flashforge/guider4", "flashforge/guider4-pro"]
+
+[[for]]
+printer = ["flashforge/creator-5", "flashforge/creator-5-pro"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.material]
+vendor = "Flashforge"
+
+[[when]]
+nozzle = 0.8
+nozzle_flow = "high"
+[when.settings.material]
+density = 1.32
+[when.settings.temperature]
+first_layer_nozzle = 225
+nozzle = 225
+
+[[when]]
+printer = "flashforge/ad5x"
+nozzle = 0.4
+[when.settings.flow]
+max_volumetric_speed = 12
+ratio = 0.96
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+;right_extruder_material: PLA Silk
+'''
+[when.settings.pressure_advance]
+value = 0.027
+[when.settings.temperature]
+first_layer_nozzle = 230
+nozzle = 230
+[when.settings.temperature.bed]
+cool = 50
+textured_cool = 50
+[when.settings.temperature.first_layer_bed]
+cool = 50
+textured_cool = 50
+
+[[when]]
+printer = "flashforge/ad5x"
+nozzle = [0.6, 0.8]
+[when.settings.flow]
+max_volumetric_speed = 12
+ratio = 0.96
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+;right_extruder_material: PLA Silk
+'''
+[when.settings.pressure_advance]
+value = 0.027
+[when.settings.temperature]
+first_layer_nozzle = 225
+nozzle = 225
+
+[[when]]
+printer = ["flashforge/adventurer-5m", "flashforge/adventurer-5m-pro"]
+[when.settings.cooling]
+min_layer_time = 8
+[when.settings.fan.overhang]
+threshold = "50%"
+[when.settings.flow]
+max_volumetric_speed = 12
+ratio = 1
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+;right_extruder_material: PLA Silk
+'''
+
+[[when]]
+printer = ["flashforge/adventurer-5m", "flashforge/adventurer-5m-pro"]
+nozzle = 0.25
+[when.settings.flow]
+max_volumetric_speed = 2.8
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+;right_extruder_material: PLA-Silk
+'''
+[when.settings.temperature]
+nozzle = 217
+
+[[when]]
+printer = "flashforge/adventurer-a5"
+[when.settings.cooling]
+min_layer_time = 8
+[when.settings.fan.overhang]
+threshold = "50%"
+[when.settings.flow]
+max_volumetric_speed = 12
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+;right_extruder_material: PLA Silk
+'''
+[when.settings.pressure_advance]
+value = 0.035
+
+[[when]]
+printer = "flashforge/adventurer-a5"
+nozzle = 0.25
+[when.settings.flow]
+max_volumetric_speed = 2.8
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+;right_extruder_material: PLA-Silk
+'''
+[when.settings.pressure_advance]
+value = 0.1
+
+[[when]]
+printer = ["flashforge/creator-5", "flashforge/creator-5-pro"]
+[when.settings.flow]
+max_volumetric_speed = 12
+[when.settings.pressure_advance]
+value = 0.02
+[when.settings.ramming.multi_tool]
+flow = 10
+[when.settings.temperature]
+first_layer_nozzle = 230
+nozzle = 230
+
+[[when]]
+printer = ["flashforge/guider4", "flashforge/guider4-pro"]
+nozzle = 0.4
+[when.settings.flow]
+max_volumetric_speed = 12
+ratio = 0.96
+[when.settings.pressure_advance]
+value = 0.04
+[when.settings.temperature]
+first_layer_nozzle = 230
+nozzle = 230
+
+[[when]]
+printer = ["flashforge/guider4", "flashforge/guider4-pro"]
+nozzle = 0.6
+nozzle_flow = "standard"
+[when.settings.flow]
+max_volumetric_speed = 20
+[when.settings.material]
+density = 1.32
+[when.settings.temperature]
+first_layer_nozzle = 225
+nozzle = 225
+
+[[when]]
+printer = ["flashforge/guider4", "flashforge/guider4-pro"]
+nozzle = 0.4
+nozzle_flow = "high"
+[when.settings.flow]
+max_volumetric_speed = 20
+[when.settings.pressure_advance]
+value = 0.026
+[when.settings.temperature]
+first_layer_nozzle = 220
+nozzle = 220
+
+[[when]]
+printer = ["flashforge/guider4", "flashforge/guider4-pro"]
+nozzle = 0.6
+nozzle_flow = "high"
+[when.settings.cooling]
+min_layer_time = 10
+[when.settings.flow]
+max_volumetric_speed = 25
+[when.settings.ramming]
+parameters = { line_width = "105%", line_spacing = "105%", flow = [9.95699, 10.0645, 9.54839, 9.80645, 13.1183, 17.7419, 19.828, 19.7204, 19.7849, 19.0538, 13.8065, 5.52688, 0.795699, 0.150538, 0.344086, 0.344086], curve = [[0.05, 9.82581], [0.45, 10.1548], [0.95, 9.95054], [1.45, 19.3968], [1.95, 19.4634], [2.45, 18.8172], [2.95, 2.22366], [3.45, 0.20215], [3.95, 0.288172], [4.45, 7.6], [4.95, 7.6]] }
+[when.settings.temperature]
+first_layer_nozzle = 225
+nozzle = 225

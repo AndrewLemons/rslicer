@@ -1,0 +1,49 @@
+schema = 1
+kind = "process"
+id = "artillery/high-quality-0.12"
+name = "High Quality"
+extends = "artillery/base"
+
+[for]
+printer = "artillery/klipper-base"
+nozzle = 0.4
+
+[settings.acceleration]
+default = 3000
+outer_wall = 2000
+
+[settings.layer]
+height = 0.12
+
+[settings.speed]
+inner_wall = 150
+internal_solid_infill = 180
+outer_wall = 60
+sparse_infill = 180
+
+[[when]]
+printer = "artillery/m1-pro"
+[when.settings.acceleration]
+default = 4000
+[when.settings.bottom_shell]
+layers = 5
+[when.settings.elephant_foot]
+compensation = 0
+[when.settings.sparse_infill]
+pattern = "gyroid"
+[when.settings.speed]
+first_layer_infill = 30
+gap_fill = 230
+top_surface = 150
+[when.settings.support]
+style = "grid"
+type = "normal_auto"
+[when.settings.top_shell]
+thickness = 0.6
+
+[[when]]
+printer = "artillery/sidewinder-x4-pro"
+[when.settings.speed]
+inner_wall = 120
+internal_solid_infill = 150
+sparse_infill = 150

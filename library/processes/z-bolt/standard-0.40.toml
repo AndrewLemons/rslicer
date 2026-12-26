@@ -1,0 +1,29 @@
+schema = 1
+kind = "process"
+id = "z-bolt/standard-0.40"
+name = "Standard"
+extends = "z-bolt/base"
+description = "It has a very big layer height, and results in very apparent layer lines, low printing quality and general printing time."
+
+[for]
+printer = "z-bolt/base"
+nozzle = 0.8
+
+[settings.layer]
+height = 0.4
+
+[settings.sparse_infill.skeleton]
+line_width = 0.82
+
+[settings.sparse_infill.skin]
+line_width = 0.82
+
+[settings.speed]
+first_layer = 30
+first_layer_infill = 50
+
+[settings.speed.overhang]
+from_75_percent = 5
+
+[settings.top_surface]
+pattern = "monotonic"

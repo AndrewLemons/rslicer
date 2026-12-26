@@ -1,0 +1,66 @@
+schema = 1
+kind = "process"
+id = "kingroon/base"
+name = "Kingroon base"
+extends = "base/common"
+abstract = true
+
+[settings.acceleration]
+default = 3000
+first_layer = 700
+inner_wall = 300
+outer_wall = 3000
+top_surface = 3000
+travel = 3000
+
+[settings.acceleration.to_deceleration]
+enabled = false
+
+[settings.flow_ratio]
+bridge = 0.9
+
+[settings.fuzzy_skin]
+point_distance = 0.8
+thickness = 0.3
+walls = "painted_only"
+
+[settings.seam]
+gap = "15%"
+
+[settings.skirt]
+loops = 2
+
+[settings.sparse_infill]
+wall_overlap = "25%"
+
+[settings.speed]
+gap_fill = 100
+inner_wall = 100
+internal_solid_infill = 100
+outer_wall = 80
+sparse_infill = 100
+top_surface = 60
+travel = 150
+
+[settings.speed.overhang]
+from_10_percent = 50
+from_25_percent = 40
+from_50_percent = 20
+
+[settings.support]
+enabled = true
+max_bridge_length = 30
+pattern = "rectilinear"
+type = "tree_auto"
+
+[settings.support.interface]
+pattern = "rectilinear"
+
+[settings.top_shell]
+layers = 4
+
+[settings.wall]
+precise_outer = false
+
+[settings.wipe]
+on_loops = true

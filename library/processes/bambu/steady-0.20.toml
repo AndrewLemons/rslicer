@@ -1,0 +1,32 @@
+schema = 1
+kind = "process"
+id = "bambu/steady-0.20"
+name = "Steady"
+extends = "bambu/base"
+description = "Lower-acceleration profile for the 0.4mm nozzle. Use it when the printer sits on a wobbly desk or shelf"
+
+[for]
+printer = "bambu/a2l"
+nozzle = 0.4
+
+[settings.acceleration]
+default = 3500
+first_layer_travel = 5000
+outer_wall = 3500
+travel = 4000
+
+[settings.layer]
+height = 0.2
+
+[settings.speed]
+gap_fill = 150
+internal_solid_infill = 150
+outer_wall = 150
+sparse_infill = 150
+top_surface = 150
+travel = 300
+
+[settings.speed.overhang]
+from_10_percent = 0
+from_25_percent = 50
+from_50_percent = 30

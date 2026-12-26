@@ -1,0 +1,46 @@
+schema = 1
+kind = "printer"
+id = "rh3d/e3ng-v1.2s"
+name = "E3NG v1.2S"
+extends = "rh3d/base"
+
+[printer]
+maker = "RH3D"
+model = "E3NG v1.2S"
+nozzles = [0.2, 0.3, 0.4, 0.5, 0.6]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/rh3d/e3ng-v1.2s.png"
+bed = { model = "assets/rh3d/e3ng-v1.2s-bed.stl", texture = "assets/rh3d/e3ng-v1.2s-bed.svg" }
+default = { process = "rh3d/standard-0.20", filaments = ["rh3d/generic-pla"] }
+starter_filaments = ["rh3d/generic-abs", "rh3d/generic-asa", "rh3d/generic-pccf", "rh3d/generic-petg", "rh3d/generic-pla", "rh3d/generic-tpu"]
+codes = { rh3d = "E3NGV12S" }
+
+[settings.bed]
+printable_area = [[0, 0], [232, 0], [232, 232], [0, 232]]
+printable_height = 245
+
+[settings.limits.max_acceleration]
+retracting = 20000
+
+[settings.limits.max_speed]
+x = 600
+y = 600
+
+[settings.z_hop]
+below = 240
+
+[[when]]
+nozzle = 0.2
+[when.printer]
+default = { process = "rh3d/standard-0.10" }
+
+[[when]]
+nozzle = 0.3
+[when.printer]
+default = { process = "rh3d/standard-0.15" }
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "rh3d/standard-0.25" }

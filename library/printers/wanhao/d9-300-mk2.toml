@@ -1,0 +1,13 @@
+schema = 1
+kind = "printer"
+id = "wanhao/d9-300-mk2"
+name = "D9-300 MK2"
+extends = "wanhao/marlin2-base"
+
+[printer]
+maker = "Wanhao"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+default = { process = "wanhao/standard-0.20", filaments = ["generic/pla"] }
+starter_filaments = ["generic/abs", "generic/petg", "generic/pla"]

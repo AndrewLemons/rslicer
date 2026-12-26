@@ -138,12 +138,16 @@ fn presets_are_found_shown_and_explained() {
     home.text(0, &["library", "add", &folder, "--yes"]);
     let list = home.json(0, &["preset", "list", "--kind", "filament", "--for", "bambu/p1s"]);
     let has = |id: &str| list.as_array().unwrap().iter().any(|one| one["id"] == id);
-    assert!(has("acme/pla") && has("generic/pla"));
+    assert!(
+        has("acme/pla") && has("bambu/generic-pla") && !has("generic/pla"),
+        "the maker has its own of the last"
+    );
     assert!(home.text(0, &["preset", "list", "--search", "acme pla"]).contains("acme:acme/pla  Acme PLA"));
 
     let shown = home.text(0, &["preset", "show", "acme/pla"]);
     assert!(
-        shown.contains("# acme:acme/pla extends rslicer:generic/pla\n") && shown.contains("nozzle = 215")
+        shown.contains("# acme:acme/pla extends rslicer:generic/pla extends rslicer:base/pla\n")
+            && shown.contains("nozzle = 215")
     );
     let explain = |more: &[&str]| {
         let args = [&["preset", "explain", "acme/pla", "temperature.nozzle", "--printer", "bambu/p1s"], more];
@@ -151,7 +155,7 @@ fn presets_are_found_shown_and_explained() {
     };
     let usual = explain(&[]);
     assert_eq!((usual["value"].as_f64(), usual["line"].as_u64()), (Some(215.0), Some(8)));
-    assert_eq!(usual["replaced"][0]["preset"], "rslicer:generic/pla");
+    assert_eq!(usual["replaced"][0]["preset"], "rslicer:base/pla");
     let small = explain(&["--nozzle", "0.2"]);
     assert_eq!((small["value"].as_f64(), small["when"].as_str()), (Some(205.0), Some("nozzle is 0.2")));
 

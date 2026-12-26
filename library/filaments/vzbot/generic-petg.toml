@@ -1,0 +1,55 @@
+schema = 1
+kind = "filament"
+id = "vzbot/generic-petg"
+name = "Generic PETG"
+extends = "base/petg"
+replaces = "generic/petg"
+
+[filament]
+codes = { bambu = "GFG99" }
+
+[for]
+printer = "vzbot/base"
+
+[settings.cooling]
+min_layer_time = 5
+min_speed = 30
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.fan]
+max_speed = 80
+min_speed = 20
+
+[settings.fan.overhang]
+speed = 70
+threshold = "25%"
+
+[settings.flow]
+max_volumetric_speed = 50
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode
+'''
+
+[settings.material]
+min_nozzle_hardness = 0
+vendor = "Generic"
+
+[settings.temperature]
+first_layer_nozzle = 255
+max_nozzle = 280
+min_nozzle = 220
+softening = 80
+
+[settings.temperature.bed]
+high_temperature = 80
+supertack = 35
+textured_pei = 80
+
+[settings.temperature.first_layer_bed]
+engineering = 70
+supertack = 35

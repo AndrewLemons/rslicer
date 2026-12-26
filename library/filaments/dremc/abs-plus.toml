@@ -1,0 +1,11 @@
+schema = 1
+kind = "filament"
+id = "dremc/abs-plus"
+name = "ABS+"
+extends = "dremc/abs-base"
+
+[settings.flow]
+ratio = 0.93
+
+[settings.material]
+vendor = "DREMC"

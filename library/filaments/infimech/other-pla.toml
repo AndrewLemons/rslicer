@@ -1,0 +1,19 @@
+schema = 1
+kind = "filament"
+id = "infimech/other-pla"
+name = "Other PLA"
+extends = "infimech/pla-base"
+
+[for]
+printer = ["infimech/tx", "infimech/tx-hardened-steel-nozzle"]
+
+[settings.material]
+vendor = "Other"
+
+[settings.pressure_advance]
+value = 0.032
+
+[[when]]
+printer = "infimech/tx-hardened-steel-nozzle"
+[when.settings.pressure_advance]
+value = 0.03

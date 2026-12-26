@@ -1,0 +1,19 @@
+schema = 1
+kind = "filament"
+id = "generic/ppa-cf"
+name = "PPA-CF"
+extends = "base/ppa-cf"
+
+[filament]
+codes = { bambu = "GFN97" }
+
+[settings.fan]
+max_speed = 35
+
+[settings.material]
+vendor = "Generic"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 8
+volume = 5

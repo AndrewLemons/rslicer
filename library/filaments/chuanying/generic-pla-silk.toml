@@ -1,0 +1,39 @@
+schema = 1
+kind = "filament"
+id = "chuanying/generic-pla-silk"
+name = "Generic PLA-Silk"
+extends = "chuanying/pla-base"
+
+[for]
+printer = "chuanying/x1"
+
+[settings.cooling]
+min_layer_time = 8
+
+[settings.flow]
+ratio = 1
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode
+;right_extruder_material: PLA Silk
+'''
+
+[settings.material]
+vendor = "Generic"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 20
+
+[[when]]
+nozzle = 0.25
+[when.settings.flow]
+max_volumetric_speed = 2.8
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+;right_extruder_material: PLA-Silk
+'''
+[when.settings.temperature]
+nozzle = 217

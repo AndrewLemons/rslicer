@@ -1,0 +1,36 @@
+schema = 1
+kind = "filament"
+id = "qidi/generic-pla-cf"
+name = "Generic PLA-CF"
+extends = "qidi/pla-cf-base"
+replaces = "generic/pla-cf"
+
+[filament]
+codes = { bambu = "GFL98" }
+
+[for]
+printer = ["qidi/marlin-base", "qidi/x3-base"]
+
+[settings.fan]
+full_speed_layer = 3
+max_layer_time = 60
+
+[settings.flow]
+max_volumetric_speed = 9
+ratio = 0.96
+
+[settings.material]
+min_nozzle_hardness = 40
+vendor = "Generic"
+
+[settings.temperature]
+first_layer_nozzle = 210
+softening = 55
+
+[settings.temperature.bed]
+high_temperature = 60
+textured_pei = 60
+
+[settings.temperature.first_layer_bed]
+high_temperature = 60
+textured_pei = 60

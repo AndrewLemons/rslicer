@@ -1,0 +1,26 @@
+schema = 1
+kind = "filament"
+id = "creality/polysonic-pla-pro"
+name = "PolySonic PLA Pro"
+extends = "creality/pla-base"
+
+[for]
+printer = "creality/k2-plus"
+nozzle = 0.4
+
+[settings.cooling]
+min_layer_time = 12
+
+[settings.fan]
+off_first_layers = 3
+
+[settings.material]
+density = 1.23
+price = 29.99
+vendor = "Polymaker"
+
+[settings.retraction]
+before_wipe = "100%"
+
+[settings.temperature]
+softening = 55

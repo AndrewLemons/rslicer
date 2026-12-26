@@ -1,0 +1,71 @@
+schema = 1
+kind = "process"
+id = "flashforge/standard-0.12"
+name = "Standard"
+extends = "flashforge/base"
+
+[[for]]
+printer = ["flashforge/ad5x", "flashforge/adventurer-5m", "flashforge/adventurer-5m-pro", "flashforge/adventurer-a5", "flashforge/creator-5", "flashforge/creator-5-pro", "flashforge/guider4", "flashforge/guider4-pro"]
+nozzle = 0.25
+
+[[for]]
+printer = ["flashforge/creator-5", "flashforge/creator-5-pro"]
+nozzle = 0.4
+
+[settings.brim]
+width = 3
+
+[settings.layer]
+height = 0.12
+
+[settings.line_width]
+default = 0.25
+first_layer = 0.3
+inner_wall = 0.3
+internal_solid_infill = 0.3
+outer_wall = 0.25
+sparse_infill = 0.3
+top_surface = 0.3
+
+[settings.support]
+bottom_z_distance = 0.12
+top_z_distance = 0.12
+
+[settings.wall]
+precise_outer = true
+
+[[when]]
+nozzle = 0.4
+[when.settings.brim]
+width = 5
+[when.settings.line_width]
+default = 0.42
+first_layer = 0.5
+inner_wall = 0.45
+internal_solid_infill = 0.42
+outer_wall = 0.42
+sparse_infill = 0.45
+top_surface = 0.42
+[when.settings.prime_tower]
+purge_flow = "105%"
+purge_line_spacing = "110%"
+width = 25
+[when.settings.prime_volume]
+default = 30
+[when.settings.speed]
+small_wall = 35
+[when.settings.support]
+bottom_z_distance = 0.2
+top_z_distance = 0.2
+
+[[when]]
+printer = "flashforge/adventurer-a5"
+[when.settings.elephant_foot]
+compensation = 0
+[when.settings.seam.scarf]
+conditional = false
+inner_walls = false
+[when.settings.speed]
+small_wall = "50%"
+[when.settings.wipe]
+speed = "80%"

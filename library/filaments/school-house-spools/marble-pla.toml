@@ -1,0 +1,9 @@
+schema = 1
+kind = "filament"
+id = "school-house-spools/marble-pla"
+name = "Marble PLA"
+extends = "school-house-spools/pla-base"
+
+[settings.material]
+density = 1.22
+vendor = "School House Spools"

@@ -1,0 +1,75 @@
+schema = 1
+kind = "filament"
+id = "bambu/support-for-pla-petg-general"
+name = "Support For PLA/PETG"
+extends = "bambu/pla-base"
+
+[filament]
+codes = { bambu = "GFS05" }
+
+[settings.cooling]
+min_layer_time = 8
+min_speed = 10
+
+[settings.drying]
+cooling_temperature = [0]
+softening_temperature = [0]
+
+[settings.drying.ams]
+heat_distortion_temperature = [0]
+suitable_models = [""]
+temperature = [0]
+time = [0]
+
+[settings.drying.chamber]
+bed_temperature = [0]
+time = [0]
+
+[settings.fan]
+max_layer_time = 80
+max_speed = 30
+min_speed = 20
+
+[settings.flow]
+max_volumetric_speed = 6
+volumetric_speed_coefficients = []
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+filament_start = '''
+; Filament gcode
+'''
+
+[settings.material]
+adhesiveness = 0
+density = 1.19
+for_support = true
+price = 69.98
+vendor = "Bambu Lab"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 6
+volume = 5
+
+[settings.retraction.cut]
+enabled = true
+length = 18
+
+[settings.temperature]
+first_layer_nozzle = 210
+nozzle = 210
+preheat_change = 0
+
+[settings.temperature.bed]
+engineering = 60
+high_temperature = 60
+textured_pei = 60
+
+[settings.temperature.first_layer_bed]
+engineering = 60
+high_temperature = 60
+supertack = 0
+textured_pei = 60

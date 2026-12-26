@@ -1,0 +1,36 @@
+schema = 1
+kind = "printer"
+id = "z-bolt/s300"
+name = "S300"
+extends = "z-bolt/base"
+
+[printer]
+maker = "Z-Bolt"
+nozzles = [0.4, 0.6, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/z-bolt/s300.png"
+bed = { model = "assets/z-bolt/s300-bed.stl", texture = "assets/z-bolt/s1000-bed.svg" }
+default = { process = "z-bolt/standard-0.20", filaments = ["z-bolt/generic-pla"] }
+starter_filaments = ["z-bolt/generic-abs", "z-bolt/generic-abs-ht", "z-bolt/generic-pa", "z-bolt/generic-petg", "z-bolt/generic-pla"]
+
+[installed]
+nozzle_material = "hardened_steel"
+
+[settings.gcode]
+filament_change = ""
+start = '''
+START_PRINT T_BED=[bed_temperature_initial_layer] T_EXTRUDER=[nozzle_temperature_initial_layer] T_CHAMBER=[chamber_temperature]'''
+
+[settings.limits.max_acceleration]
+z = 100
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "z-bolt/standard-0.30" }
+
+[[when]]
+nozzle = 0.8
+[when.printer]
+default = { process = "z-bolt/standard-0.40" }

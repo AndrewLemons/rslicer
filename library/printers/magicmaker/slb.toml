@@ -1,0 +1,86 @@
+schema = 1
+kind = "printer"
+id = "magicmaker/slb"
+name = "slb"
+extends = "magicmaker/marlin-base"
+
+[printer]
+maker = "MagicMaker"
+model = "MM slb"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/magicmaker/slb.png"
+bed = { model = "assets/magicmaker/slb-bed.stl", texture = "assets/magicmaker/boneking-bed.svg" }
+default = { process = "magicmaker/fine-0.10", filaments = ["generic/pla"] }
+starter_filaments = ["generic/abs", "generic/petg", "generic/pla", "generic/tpu"]
+
+[installed]
+nozzle_material = "brass"
+
+[settings.bed]
+printable_area = [[0, 0], [125, 0], [125, 125], [0, 125]]
+printable_height = 160
+
+[settings.gcode]
+end = '''
+M104 S0 ;extruder heater off
+M140 S0 ;heated bed heater off (if you have it)
+G91 
+M83
+G1 E-1 F600  ;retract the filament a bit before lifting the nozzle, to release some of the pressure
+G1 Z1 F600
+G90 ;absolute positioning
+G1 X0 Y120 F6000
+G1 E-4 F1200
+M107 ; turn off fan
+M84 ;steppers off
+PRINT_END'''
+start = '''
+G0 Z3 F300
+M190 S[bed_temperature_initial_layer_single]
+M109 S[nozzle_temperature_initial_layer]
+PRINT_START EXTRUDER=[nozzle_temperature_initial_layer] BED=[bed_temperature_initial_layer_single]
+G21 ;metric values
+G90 ;absolute positioning
+M82 ;set extruder to absolute mode
+M107 ;start with the fan off
+G28 ;Home
+;G29
+G0 Z5 F300
+G1 X0 Y50 F6000
+G92 E0
+G0 Z0.5 F300
+G1 F1000 Y0 E10
+G1 F1000 X50 E18
+G92 E0
+M117 Printing...'''
+
+[settings.layer]
+min_height = 0.1
+
+[settings.limits.max_acceleration]
+e = 4000
+x = 3000
+y = 3000
+z = 100
+
+[settings.limits.max_speed]
+z = 5
+
+[settings.output]
+thumbnails = [{ size = [125, 125], format = "png" }]
+
+[settings.retraction]
+length = 2
+
+[[when]]
+mode = "normal"
+[when.settings.limits.max_acceleration]
+x = 2000
+y = 2000
+[when.settings.limits.max_jerk]
+z = 2
+[when.settings.limits.max_speed]
+x = 200
+y = 200

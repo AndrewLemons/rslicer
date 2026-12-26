@@ -1,0 +1,78 @@
+schema = 1
+kind = "filament"
+id = "meltingplot/extrudr-pla-nx2-matt"
+name = "Extrudr PLA NX2 Matt"
+extends = "base/pla"
+
+[for]
+printer = "meltingplot/base"
+
+[settings.cooling]
+min_layer_time = 83
+min_speed = 10
+
+[settings.fan]
+full_speed_layer = 1
+
+[settings.fan.overhang]
+threshold = "25%"
+
+[settings.flow]
+adaptive_volumetric_speed = true
+max_volumetric_speed = 30
+
+[settings.material]
+density = 1.3
+diameter = 2.85
+price = 13
+vendor = "Extrudr"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 11
+
+[settings.retraction]
+length = 0.8
+
+[settings.temperature]
+max_nozzle = 230
+min_nozzle = 200
+softening = 50
+
+[settings.temperature.bed]
+cool = 60
+engineering = 60
+textured_pei = 60
+
+[settings.temperature.first_layer_bed]
+cool = 60
+engineering = 60
+textured_pei = 60
+
+[[when]]
+nozzle = 0.4
+[when.settings.cooling]
+min_layer_time = 9
+[when.settings.flow]
+max_volumetric_speed = 10
+
+[[when]]
+nozzle = 0.6
+[when.settings.cooling]
+min_layer_time = 20
+[when.settings.flow]
+max_volumetric_speed = 15
+
+[[when]]
+nozzle = 0.8
+[when.settings.cooling]
+min_layer_time = 38
+[when.settings.flow]
+max_volumetric_speed = 20
+
+[[when]]
+nozzle = 1.0
+[when.settings.cooling]
+min_layer_time = 56
+[when.settings.flow]
+max_volumetric_speed = 25

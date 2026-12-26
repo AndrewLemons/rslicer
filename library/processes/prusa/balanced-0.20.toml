@@ -1,0 +1,78 @@
+schema = 1
+kind = "process"
+id = "prusa/balanced-0.20"
+name = "Balanced"
+extends = "prusa/base"
+
+[for]
+printer = ["prusa/core-one-mmu3", "prusa/coreone-indx-base"]
+nozzle = 0.4
+
+[settings.acceleration]
+internal_solid_infill = 7000
+
+[settings.layer]
+height = 0.2
+
+[settings.raft]
+first_layer_expansion = 3
+
+[settings.sparse_infill]
+pattern = "grid"
+
+[settings.speed]
+inner_wall = 250
+internal_solid_infill = 250
+sparse_infill = 300
+support_interface = 60
+
+[settings.support]
+pattern = "default"
+top_z_distance = 0.2
+
+[settings.support.tree]
+branch_angle = 30
+branch_diameter = 5
+
+[settings.top_shell]
+layers = 5
+
+[[when]]
+nozzle_flow = "standard"
+[when.settings.acceleration]
+inner_wall = 3000
+internal_solid_infill = 6000
+outer_wall = 2500
+sparse_infill = 5000
+[when.settings.bottom_shell]
+thickness = 0
+[when.settings.brim]
+type = "none"
+[when.settings.jerk]
+default = 9
+inner_wall = 7
+outer_wall = 7
+travel = 9
+[when.settings.output]
+arc_fitting = "disabled"
+[when.settings.raft]
+contact_distance = 0.1
+[when.settings.retraction]
+reduce_in_infill = true
+[when.settings.seam]
+gap = "15%"
+[when.settings.sparse_infill]
+anchor_length = "400%"
+max_anchor_length = 20
+min_area = 15
+wall_overlap = "25%"
+[when.settings.speed]
+inner_wall = 150
+internal_bridge = 50
+internal_solid_infill = 150
+sparse_infill = 150
+travel_z = 0
+[when.settings.support.interface]
+bottom_spacing = 0.2
+[when.settings.top_shell]
+thickness = 0.8

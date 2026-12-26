@@ -1,0 +1,59 @@
+schema = 1
+kind = "filament"
+id = "artillery/petg-cf"
+name = "PETG-CF"
+extends = "base/petg-cf"
+
+[for]
+printer = "artillery/m1-pro"
+nozzle = 0.4
+
+[settings.cooling]
+min_layer_time = 12
+min_speed = 20
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 0
+
+[settings.fan]
+max_speed = 90
+min_speed = 40
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode '''
+
+[settings.material]
+density = 1.27
+min_nozzle_hardness = 0
+price = 20
+vendor = "Artillery"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.063
+
+[settings.retraction]
+before_wipe = "0%"
+deretraction_speed = 30
+length = 0.8
+speed = 30
+
+[settings.temperature]
+first_layer_nozzle = 250
+min_nozzle = 220
+nozzle = 250
+
+[settings.temperature.bed]
+cool = 70
+engineering = 0
+supertack = 35
+
+[settings.temperature.first_layer_bed]
+cool = 70
+engineering = 0
+supertack = 35
+
+[settings.z_hop]
+height = 0.4

@@ -1,0 +1,29 @@
+schema = 1
+kind = "printer"
+id = "sovol/sv05"
+name = "SV05"
+extends = "sovol/marlin-base"
+
+[printer]
+maker = "Sovol"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/sovol/sv05.png"
+bed = { model = "assets/sovol/sv05-bed.stl", texture = "assets/sovol/sv05-bed.svg" }
+default = { process = "sovol/standard-0.20", filaments = ["generic/pla"] }
+starter_filaments = ["generic/abs", "generic/petg", "generic/pla"]
+
+[settings.limits]
+max_junction_deviation = 0.013
+
+[settings.limits.max_speed]
+z = 5
+
+[settings.retraction]
+length = 2
+
+[[when]]
+mode = "quiet"
+[when.settings.limits]
+max_junction_deviation = 0

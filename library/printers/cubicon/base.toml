@@ -1,0 +1,74 @@
+schema = 1
+kind = "printer"
+id = "cubicon/base"
+name = "Cubicon base"
+extends = "base/klipper"
+abstract = true
+
+[settings.capabilities]
+air_filtration = false
+auxiliary_fan = true
+chamber_temperature_control = false
+
+[settings.filament_change]
+cooling_tube_length = 0
+cooling_tube_position = 0
+extra_loading_distance = 0
+parking_position = 0
+
+[settings.gcode]
+start = '''
+START_PRINT EXTRUDER_TEMP=[nozzle_temperature_initial_layer] BED_TEMP=[bed_temperature_initial_layer_single]'''
+
+[settings.layer]
+max_height = 0.3
+min_height = 0.1
+
+[settings.limits]
+max_junction_deviation = 0
+
+[settings.limits.max_acceleration]
+travel = 13000
+
+[settings.limits.max_jerk]
+e = 20
+x = 20
+y = 20
+z = 20
+
+[settings.limits.max_speed]
+e = 50
+
+[settings.nozzle]
+height = 4
+
+[settings.prime_tower]
+purge = false
+
+[settings.ramming]
+enabled = false
+
+[settings.retraction]
+before_wipe = "0%"
+on_layer_change = false
+
+[settings.retraction.tool_change]
+length = 1
+
+[settings.wipe]
+distance = 2
+enabled = false
+
+[settings.z_hop]
+height = 0.2
+
+[[when]]
+mode = "normal"
+[when.settings.limits.max_acceleration]
+e = 500
+extruding = 5000
+x = 13000
+y = 13000
+z = 250
+[when.settings.limits.max_speed]
+z = 25

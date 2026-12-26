@@ -1,0 +1,15 @@
+schema = 1
+kind = "process"
+id = "blocks/standard-0.38"
+name = "Standard"
+extends = "blocks/base"
+
+[for]
+printer = ["blocks/rd50-v2", "blocks/rf50"]
+nozzle = 0.8
+
+[settings.bottom_shell]
+layers = 4
+
+[settings.layer]
+height = 0.38

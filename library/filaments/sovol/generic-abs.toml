@@ -1,0 +1,110 @@
+schema = 1
+kind = "filament"
+id = "sovol/generic-abs"
+name = "Generic ABS"
+extends = "generic/abs"
+replaces = "generic/abs"
+
+[for]
+printer = ["sovol/sv06-ace", "sovol/sv06-plus-ace", "sovol/sv08", "sovol/sv08-max", "sovol/zero"]
+
+[settings.cooling]
+min_layer_time = 5
+
+[settings.fan]
+full_speed_layer = 3
+max_layer_time = 80
+max_speed = 30
+min_speed = 30
+
+[settings.flow]
+max_volumetric_speed = 15
+ratio = 0.98
+
+[settings.temperature]
+first_layer_nozzle = 280
+max_nozzle = 300
+min_nozzle = 190
+nozzle = 270
+
+[settings.temperature.bed]
+high_temperature = 95
+
+[settings.temperature.first_layer_bed]
+high_temperature = 95
+
+[[when]]
+printer = "sovol/sv08"
+[when.settings.cooling]
+min_layer_time = 4
+[when.settings.exhaust_fan]
+during_print_speed = 100
+enabled = true
+on_completion_speed = 60
+[when.settings.fan]
+full_speed_layer = 0
+max_layer_time = 30
+min_speed = 10
+[when.settings.fan.overhang]
+speed = 30
+[when.settings.flow]
+max_volumetric_speed = 21
+[when.settings.temperature]
+max_nozzle = 280
+min_nozzle = 230
+softening = 60
+
+[[when]]
+printer = "sovol/sv08-max"
+[when.settings.cooling]
+min_layer_time = 12
+[when.settings.exhaust_fan]
+during_print_speed = 50
+on_completion_speed = 50
+[when.settings.fan]
+max_layer_time = 30
+max_speed = 60
+min_speed = 10
+off_first_layers = 1
+[when.settings.fan.overhang]
+speed = 100
+[when.settings.flow]
+max_volumetric_speed = 20
+[when.settings.temperature]
+min_nozzle = 230
+softening = 60
+
+[[when]]
+printer = "sovol/zero"
+[when.settings.exhaust_fan]
+during_print_speed = 50
+enabled = true
+on_completion_speed = 50
+[when.settings.fan]
+max_layer_time = 30
+min_speed = 10
+off_first_layers = 1
+[when.settings.fan.overhang]
+speed = 30
+threshold = "50%"
+[when.settings.flow]
+max_volumetric_speed = 21
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+[when.settings.material]
+density = 1.1
+[when.settings.temperature]
+min_nozzle = 230
+softening = 60
+[when.settings.temperature.bed]
+cool = 80
+engineering = 80
+high_temperature = 100
+textured_pei = 80
+[when.settings.temperature.first_layer_bed]
+cool = 80
+engineering = 80
+high_temperature = 100
+textured_pei = 80

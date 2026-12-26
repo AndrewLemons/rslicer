@@ -1,0 +1,12 @@
+schema = 1
+kind = "filament"
+id = "eolas-prints/pla-transition"
+name = "PLA Transition"
+extends = "eolas-prints/pla-base"
+
+[settings.material]
+price = 13.9
+vendor = "Eolas Prints"
+
+[settings.temperature]
+first_layer_nozzle = 215

@@ -1,0 +1,12 @@
+schema = 1
+kind = "process"
+id = "elegoo/standard-0.40"
+name = "Standard"
+extends = "elegoo/base"
+
+[for]
+printer = ["elegoo/klipper-base", "elegoo/marlin-base"]
+nozzle = 0.8
+
+[settings.layer]
+height = 0.4

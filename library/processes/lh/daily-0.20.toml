@@ -1,0 +1,48 @@
+schema = 1
+kind = "process"
+id = "lh/daily-0.20"
+name = "Daily"
+extends = "lh/base"
+
+[for]
+printer = "lh/base"
+
+[settings.acceleration]
+bridge = 10000
+default = 20000
+inner_wall = 20000
+internal_solid_infill = 20000
+sparse_infill = 20000
+top_surface = 10000
+
+[settings.gap_fill]
+surfaces = "everywhere"
+
+[settings.jerk]
+default = 0
+first_layer = 15
+infill = 15
+inner_wall = 15
+outer_wall = 15
+top_surface = 15
+travel = 15
+
+[settings.layer]
+height = 0.2
+
+[settings.sparse_infill]
+density = "20%"
+pattern = "honeycomb_3d"
+
+[settings.speed]
+gap_fill = 400
+inner_wall = 400
+internal_solid_infill = 400
+outer_wall = 400
+sparse_infill = 400
+support = 400
+support_interface = 400
+top_surface = 250
+
+[settings.wall]
+loops = 2

@@ -1,0 +1,34 @@
+schema = 1
+kind = "filament"
+id = "elegoo/generic-petg-pro"
+name = "Generic PETG PRO"
+extends = "elegoo/petg-base"
+
+[[for]]
+printer = ["elegoo/neptune", "elegoo/neptune-2", "elegoo/neptune-2d", "elegoo/neptune-2s", "elegoo/neptune-3", "elegoo/neptune-4", "elegoo/neptune-4-max", "elegoo/neptune-4-plus", "elegoo/neptune-4-pro", "elegoo/neptune-x"]
+
+[[for]]
+printer = ["elegoo/neptune-3-max", "elegoo/neptune-3-plus", "elegoo/neptune-3-pro"]
+nozzle = [0.4, 0.6, 0.8, 1.0]
+
+[settings.flow]
+max_volumetric_speed = 8
+ratio = 1
+
+[settings.material]
+density = 1.25
+vendor = "Generic"
+
+[settings.pressure_advance]
+enabled = false
+value = 0.02
+
+[settings.temperature]
+first_layer_nozzle = 240
+nozzle = 240
+
+[settings.temperature.bed]
+supertack = 35
+
+[settings.temperature.first_layer_bed]
+supertack = 35

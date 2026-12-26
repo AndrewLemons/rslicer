@@ -1,0 +1,38 @@
+schema = 1
+kind = "printer"
+id = "folgertech/base"
+name = "Folgertech base"
+extends = "base/marlin"
+abstract = true
+
+[settings.bed]
+printable_height = 400
+
+[settings.gcode]
+end = '''
+M140 S0 ; turn off heatbed
+M104 S0 ; turn off temperature
+M107 ; turn off fan
+G28 X Y ; Home X and Y axis
+M84 X Y E ; disable motors'''
+start = '''
+G28 ; Home all axis
+G1 X0 Y5 Z0.2 F3000 ; Get ready to prime
+G92 E0 ; Reset extrusion distance
+G1 X250 E20 F600 ; Prime nozzle'''
+
+[settings.layer]
+max_height = 0.32
+min_height = 0.08
+
+[settings.limits.max_acceleration]
+x = 3000
+y = 3000
+z = 100
+
+[settings.retraction]
+length = 5
+speed = 60
+
+[settings.z_hop]
+type = "slope"

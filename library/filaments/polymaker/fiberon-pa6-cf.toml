@@ -1,0 +1,17 @@
+schema = 1
+kind = "filament"
+id = "polymaker/fiberon-pa6-cf"
+name = "Fiberon PA6-CF"
+extends = "polymaker/pa6-cf-base"
+
+[filament]
+codes = { bambu = "GFL50" }
+
+[settings.flow]
+max_volumetric_speed = 12
+
+[settings.material]
+vendor = "Polymaker"
+
+[settings.temperature]
+softening = 215

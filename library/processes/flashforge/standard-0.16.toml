@@ -1,0 +1,39 @@
+schema = 1
+kind = "process"
+id = "flashforge/standard-0.16"
+name = "Standard"
+extends = "flashforge/base"
+
+[for]
+printer = ["flashforge/ad5x", "flashforge/guider4", "flashforge/guider4-pro"]
+nozzle = 0.4
+
+[settings.layer]
+first_layer_height = 0.2
+height = 0.16
+
+[settings.speed]
+internal_solid_infill = 300
+sparse_infill = 330
+
+[settings.support]
+bottom_z_distance = 0.14
+top_z_distance = 0.14
+
+[[when]]
+printer = ["flashforge/guider4", "flashforge/guider4-pro"]
+nozzle_flow = "standard"
+[when.settings.prime_volume]
+default = 30
+[when.settings.support]
+bottom_z_distance = 0.16
+top_z_distance = 0.16
+[when.settings.top_shell]
+layers = 6
+
+[[when]]
+printer = "flashforge/guider4-pro"
+[when.settings.prime_volume]
+default = 30
+[when.settings.sparse_infill]
+wall_overlap = "15%"

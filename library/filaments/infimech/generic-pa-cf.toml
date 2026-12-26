@@ -1,0 +1,18 @@
+schema = 1
+kind = "filament"
+id = "infimech/generic-pa-cf"
+name = "Generic PA-CF"
+extends = "infimech/pa-cf-base"
+replaces = "generic/pa-cf"
+
+[filament]
+codes = { bambu = "GFN98" }
+
+[for]
+printer = "infimech/tx"
+
+[settings.material]
+vendor = "Generic"
+
+[settings.temperature]
+nozzle = 260

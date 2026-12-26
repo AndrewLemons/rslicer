@@ -1,0 +1,41 @@
+schema = 1
+kind = "filament"
+id = "bambu/polylite-asa"
+name = "PolyLite ASA"
+extends = "bambu/asa-base"
+replaces = "polymaker/polylite-asa"
+
+[filament]
+codes = { bambu = "GFB61" }
+
+[for]
+printer = ["bambu/a1", "bambu/h2d", "bambu/h2d-pro", "bambu/p1p", "bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+
+[settings.flow]
+max_volumetric_speed = 13
+
+[settings.material]
+density = 1.02
+price = 23.6
+vendor = "Polymaker"
+
+[settings.retraction.hotend_change]
+length = 14
+
+[settings.temperature]
+preheat_change = 10
+
+[[when]]
+nozzle = 0.2
+[when.settings.flow]
+max_volumetric_speed = 2
+
+[[when]]
+printer = "bambu/a1"
+[when.settings.temperature]
+preheat_change = 0
+
+[[when]]
+printer = "bambu/dual-nozzle-base"
+[when.settings.temperature]
+chamber = 60

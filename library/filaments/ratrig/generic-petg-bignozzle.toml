@@ -1,0 +1,25 @@
+schema = 1
+kind = "filament"
+id = "ratrig/generic-petg-bignozzle"
+name = "Generic PETG BigNozzle"
+extends = "ratrig/petg-base"
+
+[for]
+printer = ["ratrig/v-cast", "ratrig/v-core-3-200", "ratrig/v-core-3-300", "ratrig/v-core-3-400", "ratrig/v-core-3-500", "ratrig/v-core-4-300", "ratrig/v-core-4-400", "ratrig/v-core-4-500", "ratrig/v-core-4-hybrid-300", "ratrig/v-core-4-hybrid-400", "ratrig/v-core-4-hybrid-500", "ratrig/v-core-4-idex-300", "ratrig/v-core-4-idex-400", "ratrig/v-core-4-idex-500", "ratrig/v-minion"]
+nozzle = [0.4, 0.5, 0.6]
+
+[settings.fan]
+max_speed = 90
+
+[settings.flow]
+ratio = 0.92
+
+[settings.material]
+vendor = "Generic"
+
+[settings.temperature]
+first_layer_nozzle = 260
+max_nozzle = 280
+
+[settings.z_hop]
+height = 0

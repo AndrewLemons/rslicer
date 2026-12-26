@@ -1,0 +1,74 @@
+schema = 1
+kind = "filament"
+id = "bambu/abs-base"
+name = "Bambu Lab ABS base"
+extends = "base/abs"
+abstract = true
+
+[settings.auxiliary_fan]
+off_first_layers = 3
+
+[settings.cooling]
+min_layer_time = 12
+min_speed = 20
+
+[settings.drying]
+cooling_temperature = [75]
+softening_temperature = [80]
+
+[settings.drying.ams]
+heat_distortion_temperature = [90]
+suitable_models = ["1"]
+temperature = [65, 80, 65, 75]
+
+[settings.drying.chamber]
+bed_temperature = [90]
+time = [12]
+
+[settings.exhaust_fan]
+on_completion_speed = 70
+
+[settings.flow]
+volumetric_speed_coefficients = [0, 0, 0, 0, 0, 0]
+
+[settings.material]
+min_nozzle_hardness = 3
+
+[settings.temperature]
+nozzle = 270
+softening = 100
+
+[settings.temperature.bed]
+engineering = 90
+supertack = 0
+
+[settings.temperature.first_layer_bed]
+engineering = 90
+supertack = 0
+textured_pei = 90
+
+[[when]]
+printer = ["bambu/a1", "bambu/p1p", "bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+[when.settings.gcode]
+filament_start = '''
+; Filament gcode
+{if activate_air_filtration[current_extruder] && support_air_filtration}
+M106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} 
+{endif}'''
+[when.settings.prime_tower]
+temperature_drop = 0
+
+[[when]]
+printer = ["bambu/h2c", "bambu/h2s", "bambu/p2s", "bambu/x2d", "deltamaker/base", "felix/base", "ginger-additive/ginger-g1", "lulzbot/base"]
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+'''
+
+[[when]]
+printer = ["bambu/h2d", "bambu/h2d-pro"]
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+'''

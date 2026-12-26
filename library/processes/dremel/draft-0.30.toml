@@ -1,0 +1,40 @@
+schema = 1
+kind = "process"
+id = "dremel/draft-0.30"
+name = "Draft"
+extends = "dremel/base"
+
+[for]
+printer = "dremel/base"
+
+[settings.layer]
+first_layer_height = 0.3
+height = 0.3
+
+[settings.speed]
+first_layer_infill = 50
+outer_wall = 60
+sparse_infill = 60
+
+[settings.support]
+top_z_distance = 0.3
+
+[[when]]
+printer = "dremel/3d40"
+[when.settings.speed]
+first_layer_infill = 25
+sparse_infill = 55
+top_surface = 55
+[when.settings.support]
+bottom_z_distance = 0.3
+
+[[when]]
+printer = "dremel/3d45"
+[when.settings.speed]
+first_layer_infill = 25
+outer_wall = 30
+sparse_infill = 55
+support = 55
+[when.settings.support]
+bottom_z_distance = 0.6
+top_z_distance = 0.6

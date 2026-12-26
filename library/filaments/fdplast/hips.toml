@@ -1,0 +1,45 @@
+schema = 1
+kind = "filament"
+id = "fdplast/hips"
+name = "HIPS"
+extends = "base/hips"
+
+[settings.cooling]
+min_speed = 10
+
+[settings.exhaust_fan]
+during_print_speed = 70
+on_completion_speed = 70
+
+[settings.flow]
+ratio = 0.98
+
+[settings.gcode]
+filament_start = '''
+; Filament gcode
+'''
+
+[settings.material]
+density = 1.26
+price = 11
+vendor = "FDplast"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 8
+volume = 5
+
+[settings.temperature]
+first_layer_nozzle = 250
+min_nozzle = 250
+nozzle = 250
+
+[settings.temperature.bed]
+high_temperature = 110
+supertack = 0
+textured_pei = 110
+
+[settings.temperature.first_layer_bed]
+high_temperature = 110
+supertack = 0
+textured_pei = 110

@@ -1,0 +1,33 @@
+schema = 1
+kind = "process"
+id = "flyingbear/draft-0.24"
+name = "Draft"
+extends = "flyingbear/base"
+
+[for]
+printer = ["flyingbear/ghost-6", "flyingbear/klipper-base"]
+
+[settings.layer]
+first_layer_height = 0.24
+height = 0.24
+
+[settings.top_shell]
+layers = 3
+
+[[when]]
+printer = "flyingbear/klipper-base"
+[when.settings.acceleration]
+inner_wall = 5000
+[when.settings.brim]
+width = 3
+[when.settings.layer]
+first_layer_height = 0.2
+[when.settings.speed]
+gap_fill = 230
+inner_wall = 230
+internal_solid_infill = 230
+sparse_infill = 230
+[when.settings.support]
+wall_count = 1
+[when.settings.top_shell]
+layers = 4

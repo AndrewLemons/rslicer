@@ -1,0 +1,41 @@
+schema = 1
+kind = "filament"
+id = "wondermaker/pva"
+name = "PVA"
+extends = "base/pva"
+description = "This is a water-soluble support filament, and usually it is only for the support structure and not for the model body. Printing this filament is of many requirements, and to get better printing quality, please refer to this wiki: PVA Printing Guide."
+
+[for]
+printer = "wondermaker/base"
+
+[settings.cooling]
+min_speed = 20
+
+[settings.exhaust_fan]
+during_print_speed = 70
+on_completion_speed = 70
+
+[settings.flow]
+max_volumetric_speed = 6
+
+[settings.gcode]
+filament_end = " "
+filament_start = " "
+
+[settings.material]
+density = 1.27
+min_nozzle_hardness = 3
+price = 79.98
+vendor = "WonderMaker"
+
+[settings.ramming.multi_tool]
+enabled = true
+
+[settings.temperature]
+min_nozzle = 210
+
+[settings.temperature.bed]
+cool = 45
+
+[settings.temperature.first_layer_bed]
+cool = 45

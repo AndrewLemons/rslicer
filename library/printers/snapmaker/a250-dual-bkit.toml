@@ -1,0 +1,52 @@
+schema = 1
+kind = "printer"
+id = "snapmaker/a250-dual-bkit"
+name = "A250 Dual BKit"
+extends = "snapmaker/linear2-dual-base"
+
+[printer]
+maker = "Snapmaker"
+nozzles = [0.2, 0.4, 0.6, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+tools = 2
+image = "assets/snapmaker/a250-dual-bkit.png"
+bed = { model = "assets/snapmaker/a250-bed.stl", texture = "assets/snapmaker/a250-dual-bed.svg" }
+default = { process = "snapmaker/optimal-0.16", filaments = ["snapmaker/pla", "snapmaker/petg"] }
+starter_filaments = ["polymaker/polyterra-dual-pla", "snapmaker/pla"]
+codes = { snapmaker = "1463587605" }
+
+[installed]
+nozzle_material = "hardened_steel"
+
+[settings.bed]
+excluded_area = [[0, 228], [230, 228], [230, 250], [0, 250]]
+printable_height = 184
+
+[settings.limits.max_acceleration]
+y = 3500
+z = 3000
+
+[settings.limits.max_jerk]
+y = 5
+
+[settings.notes]
+printer = '''
+PRINTER_MODEL_SNAPMAKER_A250_DUAL
+PRINTER_MODEL_SNAPMAKER_A250_DUAL_BRACINGKIT
+'''
+
+[[when]]
+nozzle = 0.2
+[when.printer]
+default = { process = "snapmaker/standard-0.14" }
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "snapmaker/standard-0.18" }
+
+[[when]]
+nozzle = 0.8
+[when.printer]
+default = { process = "snapmaker/standard-0.24" }

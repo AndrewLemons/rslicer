@@ -1,0 +1,46 @@
+schema = 1
+kind = "process"
+id = "prusa/detail-0.15"
+name = "Detail"
+extends = "prusa/base"
+
+[[for]]
+printer = "prusa/coreone-indx-base"
+
+[[for]]
+printer = "prusa/mk3s"
+nozzle = 0.6
+
+[settings.bottom_shell]
+layers = 5
+
+[settings.layer]
+height = 0.15
+
+[settings.sequence]
+tool_order = "cyclic"
+
+[settings.speed]
+bridge = 45
+inner_wall = 250
+internal_solid_infill = 250
+sparse_infill = 300
+
+[settings.top_shell]
+layers = 6
+
+[[when]]
+nozzle_flow = "standard"
+[when.settings.sequence]
+tool_order = "default"
+[when.settings.speed]
+bridge = 25
+inner_wall = 40
+internal_solid_infill = 70
+outer_wall = 25
+small_wall = 25
+sparse_infill = 70
+support = 40
+support_interface = 40
+[when.settings.support]
+xy_distance = 0.27

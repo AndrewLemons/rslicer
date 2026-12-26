@@ -1,0 +1,58 @@
+schema = 1
+kind = "filament"
+id = "qidi/petg-rapido"
+name = "PETG Rapido"
+extends = "qidi/petg-base"
+
+[for]
+printer = ["qidi/klipper-base", "qidi/marlin-base"]
+
+[settings.fan]
+max_layer_time = 20
+min_speed = 20
+
+[settings.fan.overhang]
+speed = 100
+
+[settings.material]
+vendor = "QIDI"
+
+[[when]]
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.flow]
+max_volumetric_speed = 18
+
+[[when]]
+printer = ["qidi/q-base", "qidi/x-plus-4", "qidi/x-plus-5"]
+nozzle = [0.2, 0.4]
+[when.settings.pressure_advance]
+value = 0.054
+
+[[when]]
+printer = ["qidi/q-base", "qidi/x-plus-5", "qidi/x-smart-5"]
+[when.settings.temperature]
+first_layer_nozzle = 250
+max_nozzle = 275
+
+[[when]]
+printer = "qidi/x-max-4"
+[when.settings.flow]
+max_volumetric_speed = 20
+[when.settings.temperature]
+first_layer_nozzle = 245
+max_nozzle = 275
+nozzle = 245
+
+[[when]]
+printer = "qidi/x-max-4"
+nozzle = 0.2
+[when.settings.flow]
+max_volumetric_speed = 1
+[when.settings.pressure_advance]
+value = 0.054
+
+[[when]]
+printer = "qidi/x-max-4"
+nozzle = 0.4
+[when.settings.pressure_advance]
+value = 0.046

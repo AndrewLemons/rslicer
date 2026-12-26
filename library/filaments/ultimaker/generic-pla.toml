@@ -1,0 +1,25 @@
+schema = 1
+kind = "filament"
+id = "ultimaker/generic-pla"
+name = "Generic PLA"
+extends = "generic/pla"
+replaces = "generic/pla"
+
+[for]
+printer = ["ultimaker/2", "ultimaker/2-extended-plus", "ultimaker/2-plus"]
+
+[settings.flow]
+max_volumetric_speed = 8
+
+[settings.material]
+diameter = 2.85
+
+[settings.temperature]
+first_layer_nozzle = 200
+nozzle = 200
+
+[settings.temperature.bed]
+high_temperature = 60
+
+[settings.temperature.first_layer_bed]
+high_temperature = 60

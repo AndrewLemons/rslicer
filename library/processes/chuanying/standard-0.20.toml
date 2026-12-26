@@ -1,0 +1,31 @@
+schema = 1
+kind = "process"
+id = "chuanying/standard-0.20"
+name = "Standard"
+extends = "chuanying/base"
+
+[for]
+printer = "chuanying/x1"
+nozzle = 0.4
+
+[settings.elephant_foot]
+compensation = 0.15
+
+[settings.layer]
+height = 0.2
+
+[settings.skirt]
+loops = 2
+
+[settings.speed]
+first_layer_infill = 80
+gap_fill = 200
+inner_wall = 300
+internal_solid_infill = 250
+sparse_infill = 270
+
+[settings.top_shell]
+thickness = 1
+
+[settings.wipe]
+speed = 200

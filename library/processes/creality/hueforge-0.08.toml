@@ -1,0 +1,169 @@
+schema = 1
+kind = "process"
+id = "creality/hueforge-0.08"
+name = "HueForge"
+extends = "creality/base"
+
+[for]
+printer = ["creality/hi", "creality/k2", "creality/k2-plus", "creality/k2-pro", "creality/sparkx-i7"]
+nozzle = 0.4
+
+[settings.bottom_shell]
+layers = 30
+
+[settings.gap_fill]
+surfaces = "everywhere"
+
+[settings.ironing]
+flow = "30%"
+line_spacing = 0.2
+speed = 60
+
+[settings.layer]
+first_layer_height = 0.16
+height = 0.08
+
+[settings.line_width]
+support = 0.4
+top_surface = 0.35
+
+[settings.prime_tower]
+width = 30
+
+[settings.seam]
+gap = "15%"
+
+[settings.shell]
+vertical_thickness = "none"
+
+[settings.solid_infill]
+detect_narrow = false
+pattern = "rectilinear"
+
+[settings.sparse_infill]
+density = "100%"
+pattern = "rectilinear"
+
+[settings.speed]
+inner_wall = 350
+sparse_infill = 350
+
+[settings.top_shell]
+layers = 9
+
+[settings.wall]
+loops = 1
+
+[[when]]
+printer = "creality/hi"
+[when.settings.acceleration]
+default = 4000
+first_layer = 500
+inner_wall = 2000
+internal_solid_infill = "60%"
+outer_wall = 2000
+sparse_infill = "80%"
+top_surface = 1000
+[when.settings.flow_ratio]
+bottom_surface = 1.02
+bridge = 1.8
+top_surface = 1.02
+[when.settings.jerk]
+default = 4
+first_layer = 4
+infill = 4
+inner_wall = 4
+outer_wall = 4
+top_surface = 4
+travel = 4
+[when.settings.line_width]
+outer_wall = 0.52
+top_surface = 0.42
+[when.settings.prime_tower]
+width = 60
+[when.settings.seam]
+gap = "10%"
+staggered_inner = false
+[when.settings.speed]
+bridge = 15
+inner_wall = 250
+internal_bridge = "180%"
+internal_solid_infill = 200
+outer_wall = 230
+sparse_infill = 250
+top_surface = 180
+[when.settings.speed.overhang]
+from_10_percent = 230
+from_25_percent = 60
+from_50_percent = 40
+from_75_percent = 20
+[when.settings.support]
+bottom_z_distance = 0.08
+pattern = "default"
+top_z_distance = 0.08
+[when.settings.top_shell]
+layers = 10
+
+[[when]]
+printer = ["creality/k2", "creality/k2-pro"]
+[when.settings.acceleration]
+default = 6000
+first_layer = 1000
+inner_wall = 2000
+outer_wall = 2000
+top_surface = 2000
+travel = 10000
+[when.settings.brim]
+gap = 0.3
+[when.settings.ironing]
+speed = 30
+[when.settings.jerk]
+default = 8
+first_layer = 6
+infill = 6
+inner_wall = 6
+outer_wall = 6
+top_surface = 6
+[when.settings.speed]
+inner_wall = 300
+internal_bridge = "200%"
+sparse_infill = 300
+
+[[when]]
+printer = "creality/sparkx-i7"
+[when.settings.acceleration]
+default = 4000
+internal_solid_infill = "60%"
+sparse_infill = "80%"
+travel = 6000
+[when.settings.flow_ratio]
+top_surface = 1.2
+[when.settings.jerk]
+infill = 4
+top_surface = 4
+[when.settings.output]
+label_objects = false
+[when.settings.prime_tower]
+cone_angle = 0
+width = 40
+[when.settings.shell]
+vertical_thickness = "all"
+[when.settings.solid_infill]
+detect_narrow = true
+[when.settings.speed]
+bridge = 20
+gap_fill = 50
+inner_wall = 150
+internal_solid_infill = 130
+outer_wall = 130
+sparse_infill = 130
+top_surface = 130
+[when.settings.speed.overhang]
+from_10_percent = 60
+from_25_percent = 40
+from_50_percent = 20
+[when.settings.top_shell]
+layers = 10
+thickness = 0.8
+[when.settings.wall]
+loops = 2

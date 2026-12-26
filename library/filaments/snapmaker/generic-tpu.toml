@@ -1,0 +1,14 @@
+schema = 1
+kind = "filament"
+id = "snapmaker/generic-tpu"
+name = "Generic TPU"
+extends = "generic/tpu"
+replaces = "generic/tpu"
+
+[for]
+printer = "snapmaker/u1"
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.fan]
+max_speed = 70
+min_speed = 70

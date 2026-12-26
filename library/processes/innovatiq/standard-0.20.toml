@@ -1,0 +1,137 @@
+schema = 1
+kind = "process"
+id = "innovatiq/standard-0.20"
+name = "Standard"
+extends = "innovatiq/base"
+
+[for]
+printer = "innovatiq/base"
+nozzle = 0.4
+
+[settings.brim]
+type = "none"
+
+[settings.flow_ratio]
+bridge = 1.07
+top_surface = 0.98
+
+[settings.ironing]
+pattern = "concentric"
+
+[settings.layer]
+height = 0.2
+
+[settings.output]
+label_objects = false
+
+[settings.output.exclude_object]
+enabled = false
+
+[settings.prime_tower]
+width = 80
+
+[settings.skirt]
+layers = 1
+loops = 2
+
+[settings.sparse_infill]
+density = "30%"
+pattern = "triangles"
+
+[settings.speed]
+bridge = 25
+gap_fill = 100
+internal_bridge = "50%"
+internal_solid_infill = 60
+small_wall = "30%"
+small_wall_threshold = 5
+
+[settings.support]
+bottom_z_distance = 0.24
+direction = 45
+enabled = true
+expansion = 0.5
+on_build_plate_only = true
+pattern = "rectilinear_grid"
+pattern_spacing = 1
+top_z_distance = 0.26
+type = "tree_auto"
+xy_distance = 0.25
+
+[settings.support.interface]
+bottom_spacing = 0.3
+pattern = "rectilinear_interlaced"
+top_spacing = 0
+
+[settings.support.organic]
+branch_diameter = 3
+branch_diameter_angle = 10
+tip_diameter = 2
+
+[settings.top_shell]
+thickness = 0
+
+[settings.travel]
+avoid_crossing_walls = true
+
+[settings.wall]
+loops = 2
+
+[[when]]
+printer = "innovatiq/tiq8"
+[when.settings.acceleration]
+default = 600
+inner_wall = 600
+outer_wall = 600
+sparse_infill = 50
+top_surface = 600
+travel = 600
+[when.settings.bottom_shell]
+layers = 4
+[when.settings.brim]
+gap = 0.05
+type = "outer"
+[when.settings.filament_for]
+support = 1
+support_interface = 1
+[when.settings.flow_ratio]
+bridge = 1.4
+[when.settings.notes]
+process = "Process file version 1.0 20250620"
+[when.settings.raft]
+first_layer_expansion = 3
+[when.settings.skirt]
+layers = 3
+[when.settings.sparse_infill]
+density = "35%"
+[when.settings.speed]
+bridge = 100
+first_layer = 80
+first_layer_infill = 80
+inner_wall = 140
+internal_solid_infill = 50
+outer_wall = 90
+slow_layers = 1
+small_wall = "5%"
+small_wall_threshold = 0
+sparse_infill = 160
+support = 300
+support_interface = 100
+top_surface = 140
+travel = 300
+[when.settings.speed.overhang]
+enabled = false
+[when.settings.support]
+bottom_z_distance = 0.5
+expansion = 1
+on_build_plate_only = false
+pattern = "default"
+pattern_spacing = 3
+threshold_angle = 35
+top_z_distance = 0.2
+type = "normal_auto"
+xy_distance = 0.04
+[when.settings.support.interface]
+bottom_spacing = 0
+pattern = "auto"
+top_spacing = 0.2

@@ -1,0 +1,130 @@
+schema = 1
+kind = "process"
+id = "innovatiq/standard-0.20-hpp4gf25-grauts"
+name = "Standard (HPP4GF25 Grauts)"
+extends = "innovatiq/base"
+
+[for]
+printer = "innovatiq/tiq2"
+nozzle = 0.4
+
+[settings.acceleration]
+default = 1500
+inner_wall = 1500
+outer_wall = 1500
+top_surface = 1500
+travel = 1500
+
+[settings.bridge]
+extra_layer = "all"
+
+[settings.brim]
+type = "none"
+
+[settings.filament_for]
+support = 1
+support_interface = 1
+
+[settings.flow_ratio]
+bridge = 1.07
+top_surface = 0.98
+
+[settings.ironing]
+pattern = "concentric"
+
+[settings.layer]
+height = 0.2
+
+[settings.notes]
+process = '''
+Pre-Select:     FBA Time Delay: 0    EPC Factor: 0
+
+Deutsch P1 HPP4GF25
+
+1.   Überprüfen Sie, dass sich das Grauts HPP4GF25 im linken Extruder befindet. Halten Sie das Filament trocken! Detailierte Trocknungsanleitung, siehe unten.
+
+2.   Überprüfen Sie, dass sich eine 0,4 mm Wolfram-Kupfer Düse im linken Extruder befindet.
+
+3.   Verwenden Sie Magigoo Kleber für PPGF auf der PET-Folie, um eine bessere Haftung zu gewährleisten, im Singledruck in der Regel auf PET-Folie nicht erforderlich.
+
+4.   Reinigen Sie ggf. die Düse mit einer Messing-Drahtbürste.
+Nun sind sie bereit, um Ihren Druck zu starten.
+
+
+Tipp: Am besten lässt sich das Bauteil bei einer Druckplattentemperatur von 80°C entfernen, da dann der Kleber weich wird.
+
+
+English P1 HPP4GF25
+
+1.   Check Left extruder filament: Grauts HPP4GF25 - Keep the filament dry!! Detailed drying instruction below.
+
+2.   Check left extruder nozzle: 0.4mm Wolfram
+
+3.   Check bed: PET with Magigoo glue for PPGF
+
+4.   Check nozzle: Clean it with brush
+
+WELLDONE! YOU ARE READY NOW TO START YOUR PRINT JOB!
+
+
+Tip: The component is best removed at a printing plate temperature of 80°C, as this softens the adhesive.'''
+
+[settings.output]
+label_objects = false
+
+[settings.output.exclude_object]
+enabled = false
+
+[settings.prime_tower]
+width = 80
+
+[settings.skirt]
+layers = 1
+loops = 2
+
+[settings.sparse_infill]
+density = "30%"
+pattern = "triangles"
+
+[settings.speed]
+bridge = 25
+first_layer_infill = 100
+gap_fill = 100
+inner_wall = 100
+internal_bridge = "50%"
+internal_solid_infill = 60
+outer_wall = 80
+small_wall = "30%"
+small_wall_threshold = 5
+sparse_infill = 100
+support = 100
+top_surface = 80
+
+[settings.support]
+bottom_z_distance = 0.24
+enabled = true
+expansion = 0.5
+first_layer_gap = 0.3
+pattern_spacing = 1
+style = "snug"
+
+[settings.support.interface]
+bottom_layers = 0
+bottom_spacing = 0.3
+pattern = "rectilinear_interlaced"
+top_layers = 3
+top_spacing = 0
+
+[settings.support.organic]
+branch_diameter = 3
+branch_diameter_angle = 10
+tip_diameter = 2
+
+[settings.top_shell]
+thickness = 0
+
+[settings.travel]
+avoid_crossing_walls = true
+
+[settings.wall]
+loops = 2

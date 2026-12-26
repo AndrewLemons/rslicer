@@ -1,0 +1,40 @@
+schema = 1
+kind = "process"
+id = "twotrees/high-speed-0.24"
+name = "High Speed"
+extends = "twotrees/base"
+
+[for]
+printer = "twotrees/sk1"
+
+[settings.acceleration]
+bridge = 0
+first_layer = 2000
+inner_wall = 0
+internal_solid_infill = 0
+outer_wall = 0
+sparse_infill = 0
+top_surface = 0
+
+[settings.layer]
+height = 0.24
+
+[settings.seam]
+position = "nearest"
+
+[settings.solid_infill]
+pattern = "aligned_rectilinear"
+
+[settings.sparse_infill]
+density = "10%"
+max_anchor_length = 5
+
+[settings.speed]
+gap_fill = 320
+internal_solid_infill = 300
+outer_wall = 230
+sparse_infill = 400
+travel = 700
+
+[settings.travel]
+avoid_crossing_walls = false

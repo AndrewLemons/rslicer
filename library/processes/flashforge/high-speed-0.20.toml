@@ -1,0 +1,89 @@
+schema = 1
+kind = "process"
+id = "flashforge/high-speed-0.20"
+name = "High Speed"
+extends = "flashforge/base"
+
+[for]
+printer = "flashforge/adventurer-4-series"
+nozzle_flow = "high"
+
+[settings.acceleration]
+default = 7000
+first_layer = 100
+inner_wall = 1500
+internal_solid_infill = 1500
+outer_wall = 1500
+top_surface = 100
+travel = 7000
+
+[settings.gap_fill]
+min_length = 0.5
+surfaces = "nowhere"
+
+[settings.layer]
+height = 0.2
+
+[settings.line_width]
+default = 0.4
+first_layer = 0.4
+inner_wall = 0.4
+internal_solid_infill = 0.4
+outer_wall = 0.4
+sparse_infill = 0.4
+support = 0.4
+top_surface = 0.4
+
+[settings.output]
+arc_fitting = "disabled"
+filename_format = "{input_filename_base}.gcode"
+
+[settings.output.exclude_object]
+tolerance = 0.1
+
+[settings.prime_tower]
+brim_width = 3
+width = 60
+
+[settings.skirt]
+distance = 5
+loops = 2
+
+[settings.speed]
+first_layer = 50
+first_layer_infill = 60
+first_layer_travel = 200
+gap_fill = 80
+inner_wall = 120
+internal_bridge = 60
+internal_solid_infill = 80
+outer_wall = 80
+skirt = 40
+small_wall = "50%"
+support = 120
+top_surface = 60
+travel = 150
+
+[settings.speed.overhang]
+from_10_percent = 120
+from_25_percent = 100
+from_50_percent = 70
+from_75_percent = 50
+
+[settings.support]
+bottom_z_distance = 0.18
+top_z_distance = 0.18
+type = "normal_auto"
+
+[settings.support.interface]
+bottom_layers = 2
+top_spacing = 0.5
+
+[settings.travel]
+avoid_crossing_walls = true
+max_detour = 50
+
+[settings.wall]
+min_first_layer_width = "100%"
+min_width = "100%"
+order = "outer_inner"

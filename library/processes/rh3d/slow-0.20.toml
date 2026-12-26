@@ -1,0 +1,50 @@
+schema = 1
+kind = "process"
+id = "rh3d/slow-0.20"
+name = "Slow"
+extends = "rh3d/base"
+
+[for]
+printer = "rh3d/base"
+nozzle = [0.3, 0.4, 0.5, 0.6]
+
+[settings.acceleration]
+default = 3000
+first_layer = 3000
+inner_wall = 3000
+internal_solid_infill = 3000
+outer_wall = 3000
+sparse_infill = 4000
+travel = 3000
+
+[settings.ironing]
+speed = 80
+
+[settings.layer]
+height = 0.2
+
+[settings.speed]
+bridge = 40
+first_layer = 60
+first_layer_infill = 75
+small_wall = 120
+sparse_infill = 160
+support_interface = 60
+travel = 400
+
+[settings.speed.overhang]
+from_10_percent = 60
+from_25_percent = 35
+from_50_percent = 20
+from_75_percent = 8
+
+[[when]]
+printer = "rh3d/virtu-e3"
+[when.settings.speed]
+gap_fill = 140
+inner_wall = 140
+internal_solid_infill = 140
+outer_wall = 140
+small_wall = 140
+sparse_infill = 140
+top_surface = 140

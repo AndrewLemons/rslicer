@@ -1,0 +1,16 @@
+schema = 1
+kind = "process"
+id = "vivedino/draft-0.28"
+name = "Draft"
+extends = "vivedino/base"
+
+[for]
+printer = ["vivedino/xplorer-dual-gantry", "vivedino/xplorer-idex", "vivedino/xplorer-iqex", "vivedino/xplorer-single"]
+nozzle = 0.4
+
+[settings.layer]
+first_layer_height = 0.32
+height = 0.28
+
+[settings.speed.overhang]
+slow_curled_walls = false

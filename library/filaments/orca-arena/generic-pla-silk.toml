@@ -1,0 +1,33 @@
+schema = 1
+kind = "filament"
+id = "orca-arena/generic-pla-silk"
+name = "Generic PLA Silk"
+extends = "orca-arena/pla-base"
+replaces = "generic/pla-silk"
+
+[filament]
+codes = { bambu = "GFL96" }
+
+[for]
+printer = "orca-arena/x1-carbon"
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.cooling]
+min_layer_time = 8
+
+[settings.flow]
+max_volumetric_speed = 7.5
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode
+{if  (bed_temperature[current_extruder] >45)||(bed_temperature_initial_layer[current_extruder] >45)}M106 P3 S255
+{elsif(bed_temperature[current_extruder] >35)||(bed_temperature_initial_layer[current_extruder] >35)}M106 P3 S180
+{endif};Prevent PLA from jamming'''
+
+[settings.material]
+price = 20
+vendor = "Generic"
+
+[settings.retraction]
+length = 0.5

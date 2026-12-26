@@ -1,0 +1,95 @@
+schema = 1
+kind = "process"
+id = "m3d/base"
+name = "M3D base"
+extends = "base/common"
+abstract = true
+
+[settings.acceleration]
+default = 1000
+inner_wall = 1000
+outer_wall = 1000
+top_surface = 1000
+travel = 1000
+
+[settings.brim]
+gap = 0
+type = "none"
+width = 0
+
+[settings.filament_for]
+prime_tower = 2
+
+[settings.ironing]
+line_spacing = 0.1
+speed = 20
+
+[settings.line_width]
+default = 0
+first_layer = 0
+inner_wall = 0.4
+internal_solid_infill = 0
+outer_wall = 0
+sparse_infill = 0
+support = 0
+top_surface = 0
+
+[settings.output]
+filename_format = "{input_filename_base}_{print_time}.gcode"
+
+[settings.output.exclude_object]
+enabled = false
+
+[settings.prime_tower]
+brim_width = 1
+purge_line_spacing = "200%"
+width = 40
+
+[settings.prime_volume]
+default = 30
+
+[settings.retraction]
+reduce_in_infill = false
+
+[settings.slicing]
+resolution = 0.01
+
+[settings.speed]
+bridge = 25
+first_layer = 35
+first_layer_infill = 60
+gap_fill = 60
+inner_wall = 90
+internal_solid_infill = 60
+outer_wall = 45
+slow_layers = 1
+sparse_infill = 60
+support = 80
+support_interface = 30
+top_surface = 40
+travel = 100
+
+[settings.speed.overhang]
+from_25_percent = 0
+from_50_percent = 0
+from_75_percent = 0
+
+[settings.support]
+enabled = true
+first_layer_gap = 1
+type = "normal_manual"
+xy_distance = 0.5
+
+[settings.support.interface]
+bottom_layers = 0
+top_layers = 3
+
+[settings.support.tree]
+branch_angle = 40
+
+[settings.top_shell]
+layers = 4
+thickness = 0.6
+
+[settings.wall]
+loops = 2

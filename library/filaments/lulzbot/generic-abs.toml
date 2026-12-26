@@ -1,0 +1,40 @@
+schema = 1
+kind = "filament"
+id = "lulzbot/generic-abs"
+name = "Generic ABS"
+extends = "generic/abs"
+replaces = "generic/abs"
+
+[for]
+printer = ["lulzbot/mini-1", "lulzbot/taz-4-or-5", "lulzbot/taz-6", "lulzbot/taz-pro-dual"]
+
+[settings.flow]
+max_volumetric_speed = 6
+
+[settings.material]
+diameter = 2.85
+
+[[when]]
+printer = "lulzbot/mini-1"
+[when.settings.fan]
+max_speed = 60
+min_speed = 40
+[when.settings.material]
+density = 1.06
+[when.settings.temperature]
+first_layer_nozzle = 245
+nozzle = 240
+[when.settings.temperature.bed]
+cool = 110
+engineering = 110
+high_temperature = 110
+supertack = 110
+textured_cool = 110
+textured_pei = 110
+[when.settings.temperature.first_layer_bed]
+cool = 110
+engineering = 110
+high_temperature = 110
+supertack = 110
+textured_cool = 110
+textured_pei = 110

@@ -1,0 +1,103 @@
+schema = 1
+kind = "printer"
+id = "re3d/base"
+name = "re3D base"
+extends = "base/klipper"
+abstract = true
+
+[settings.bed]
+printable_height = 470
+
+[settings.clearance]
+height_to_lid = 120
+height_to_rod = 40
+radius = 40
+
+[settings.gcode]
+end = '''
+M104 S0 T0
+M104 S0 T1
+M104 S0 T2
+M140 S0
+
+G28 X Y
+M18
+M107
+'''
+start = '''
+M83  ; Use relative extrusion distances
+G28  ; Home all axes
+M140 S{first_layer_bed_temperature[initial_tool]}  ; Start heating bed
+M190 S{first_layer_bed_temperature[initial_tool]}  ; Wait for bed to reach temperature
+
+T{initial_tool}
+
+
+; ---------------------------
+; HEAT THE USED TOOL
+; ---------------------------
+{if is_extruder_used[initial_tool]}
+M104 T{initial_tool} S{first_layer_temperature[initial_tool]}  ; Preheat active extruder to first layer temperature
+M109 T{initial_tool} S{first_layer_temperature[initial_tool]}  ; Wait for active extruder to reach temperature
+{endif}
+
+G1 F18000
+G4 S0
+G92 E0'''
+
+[settings.layer]
+min_height = 0.2
+
+[settings.limits]
+write_to_gcode = false
+
+[settings.limits.max_acceleration]
+extruding = 1500
+retracting = 1500
+travel = 0
+x = 1000
+y = 1000
+
+[settings.limits.max_jerk]
+x = 10
+y = 10
+z = 0.2
+
+[settings.limits.max_speed]
+e = 120
+
+[settings.multi_material]
+single_extruder = false
+
+[settings.retraction]
+length = 0
+
+[settings.retraction.tool_change]
+length = 0
+
+[settings.z_hop]
+height = 0
+
+[[when]]
+nozzle = 0.8
+[when.settings.layer]
+max_height = 0.6
+
+[[when]]
+nozzle = 1.75
+[when.settings.layer]
+max_height = 1.3
+min_height = 0.6
+
+[[when]]
+tool = 1
+mode = "quiet"
+[when.settings.limits.max_acceleration]
+extruding = 1250
+retracting = 1250
+z = 200
+[when.settings.limits.max_jerk]
+z = 0.4
+[when.settings.limits.max_speed]
+x = 200
+y = 200

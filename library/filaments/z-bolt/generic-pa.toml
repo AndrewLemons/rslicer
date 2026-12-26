@@ -1,0 +1,43 @@
+schema = 1
+kind = "filament"
+id = "z-bolt/generic-pa"
+name = "Generic PA"
+extends = "generic/pa"
+replaces = "generic/pa"
+
+[for]
+printer = "z-bolt/base"
+
+[settings.fan]
+max_layer_time = 5
+max_speed = 30
+min_speed = 10
+
+[settings.fan.overhang]
+threshold = "0%"
+
+[settings.flow]
+ratio = 0.96
+
+[settings.temperature]
+chamber = 80
+first_layer_nozzle = 270
+nozzle = 270
+
+[settings.temperature.bed]
+high_temperature = 140
+textured_pei = 130
+
+[settings.temperature.first_layer_bed]
+high_temperature = 140
+textured_pei = 140
+
+[[when]]
+nozzle = 0.6
+[when.settings.flow]
+max_volumetric_speed = 10
+
+[[when]]
+nozzle = 0.8
+[when.settings.flow]
+max_volumetric_speed = 12

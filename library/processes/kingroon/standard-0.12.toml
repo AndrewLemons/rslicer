@@ -1,0 +1,14 @@
+schema = 1
+kind = "process"
+id = "kingroon/standard-0.12"
+name = "Standard"
+extends = "kingroon/base"
+
+[for]
+printer = ["kingroon/klp1", "kingroon/kp3s-pro-s1"]
+
+[settings.layer]
+height = 0.12
+
+[settings.line_width]
+default = 0.4

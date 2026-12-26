@@ -1,0 +1,30 @@
+schema = 1
+kind = "process"
+id = "anycubic/draft-0.24"
+name = "Draft"
+extends = "anycubic/base"
+
+[for]
+printer = "anycubic/kobra-3"
+nozzle = 0.4
+
+[settings.layer]
+height = 0.24
+
+[settings.line_width]
+internal_solid_infill = 0.45
+
+[settings.sparse_infill]
+max_anchor_length = 10
+
+[settings.speed]
+gap_fill = 200
+outer_wall = 120
+top_surface = 180
+
+[settings.speed.overhang]
+from_10_percent = 50
+from_75_percent = 20
+
+[settings.top_shell]
+layers = 4

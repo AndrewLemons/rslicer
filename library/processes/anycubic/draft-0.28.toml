@@ -1,0 +1,40 @@
+schema = 1
+kind = "process"
+id = "anycubic/draft-0.28"
+name = "Draft"
+extends = "anycubic/base"
+
+[for]
+printer = "anycubic/kobra-2-pro"
+
+[settings.elephant_foot]
+compensation = 0.015
+
+[settings.flow_ratio]
+bridge = 1
+
+[settings.layer]
+first_layer_height = 0.24
+height = 0.28
+
+[settings.line_width]
+support = 0.4
+
+[settings.output]
+arc_fitting = "disabled"
+
+[settings.seam]
+gap = "15%"
+
+[settings.speed]
+bridge = 30
+inner_wall = 120
+internal_solid_infill = 120
+sparse_infill = 120
+
+[settings.speed.overhang]
+from_10_percent = 60
+from_50_percent = 30
+
+[settings.wall]
+detect_thin = false

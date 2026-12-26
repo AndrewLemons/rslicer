@@ -1,0 +1,185 @@
+schema = 1
+kind = "filament"
+id = "creality/hyper-petg-cf"
+name = "Hyper PETG-CF"
+extends = "creality/petg-cf-base"
+
+[for]
+printer = ["creality/k1-cfs-c", "creality/k1-max-cfs-c", "creality/k1c", "creality/k1c-cfs-c", "creality/k2", "creality/k2-plus", "creality/k2-pro", "creality/sparkx-i7"]
+nozzle = 0.4
+
+[settings.fan]
+max_speed = 80
+min_speed = 40
+
+[settings.flow]
+max_volumetric_speed = 10
+
+[settings.gcode]
+filament_end = '''
+;filament end gcode 
+'''
+filament_start = '''
+;filament start gcode
+{if (layer_z > first_layer_height) }
+M104 S[nozzle_temperature]
+{else} 
+M104 S[first_layer_temperature]
+{endif}'''
+
+[settings.material]
+adhesiveness = 300
+price = 29.9
+vendor = "Creality"
+
+[settings.pressure_advance]
+value = 0.06
+
+[settings.temperature]
+max_nozzle = 260
+softening = 90
+
+[settings.temperature.bed]
+cool = 70
+high_temperature = 80
+textured_pei = 80
+
+[settings.temperature.first_layer_bed]
+cool = 60
+high_temperature = 80
+textured_pei = 80
+
+[[when]]
+printer = "creality/k1-max-cfs-c"
+[when.settings.gcode]
+filament_start = '''
+;filament start gcode
+{if (layer_z > initial_layer_print_height) }
+M104 S[nozzle_temperature]
+{else} 
+M104 S[first_layer_temperature]
+{endif}'''
+
+[[when]]
+printer = "creality/k2"
+[when.settings.flow]
+max_volumetric_speed = 12
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+{if (layer_z > first_layer_height) }
+M104 S[nozzle_temperature]
+{else} 
+M104 S[first_layer_temperature]
+{endif}'''
+[when.settings.temperature]
+chamber = 35
+control_chamber = true
+softening = 75
+[when.settings.temperature.bed]
+high_temperature = 70
+textured_pei = 70
+[when.settings.temperature.first_layer_bed]
+cool = 70
+high_temperature = 70
+textured_pei = 70
+[when.settings.z_hop]
+type = "slope"
+
+[[when]]
+printer = "creality/k2-plus"
+[when.settings.flow]
+max_volumetric_speed = 12
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+{if (layer_z > first_layer_height) }
+M104 S[nozzle_temperature]
+{else} 
+M104 S[first_layer_temperature]
+{endif}'''
+[when.settings.temperature]
+chamber = 35
+control_chamber = true
+softening = 80
+[when.settings.temperature.bed]
+cool = 80
+high_temperature = 70
+textured_pei = 70
+[when.settings.temperature.first_layer_bed]
+high_temperature = 70
+textured_pei = 70
+[when.settings.z_hop]
+type = "slope"
+
+[[when]]
+printer = "creality/k2-pro"
+[when.settings.flow]
+max_volumetric_speed = 12
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+{if (layer_z > first_layer_height) }
+M104 S[nozzle_temperature]
+{else} 
+M104 S[first_layer_temperature]
+{endif}'''
+[when.settings.retraction]
+before_wipe = "100%"
+[when.settings.temperature]
+chamber = 35
+control_chamber = true
+softening = 80
+[when.settings.temperature.bed]
+high_temperature = 70
+textured_pei = 70
+[when.settings.temperature.first_layer_bed]
+cool = 70
+high_temperature = 70
+textured_pei = 70
+
+[[when]]
+printer = "creality/sparkx-i7"
+[when.settings.fan.overhang]
+speed = 90
+threshold = "25%"
+[when.settings.flow]
+max_volumetric_speed = 16
+[when.settings.gcode]
+filament_start = '''
+;filament start gcode
+{if (layer_z > first_layer_height) }
+M104 S[nozzle_temperature]
+{else} 
+M104 S[first_layer_temperature]
+{endif}
+
+{if(initial_extruder != current_extruder || layer_z > first_layer_height)}
+{if (layer_z +0.4  < printable_height) }
+G2 Z{layer_z  + 0.4} I0.86 J0.86 P1 F10000 ; spiral lift a little from second lift
+G1 X205 Y345 F20000
+G1 Z{layer_z } F1200
+{else}
+G1 X205 Y345 F20000
+{endif}
+{endif}'''
+[when.settings.material]
+density = 1.24
+price = 70
+[when.settings.pressure_advance]
+value = 0.028
+[when.settings.retraction]
+before_wipe = "100%"
+min_travel = 2
+[when.settings.temperature]
+softening = 80
+[when.settings.temperature.bed]
+cool = 80
+[when.settings.wipe]
+enabled = true

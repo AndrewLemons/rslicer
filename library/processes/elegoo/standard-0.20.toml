@@ -1,0 +1,18 @@
+schema = 1
+kind = "process"
+id = "elegoo/standard-0.20"
+name = "Standard"
+extends = "elegoo/base"
+
+[for]
+printer = ["elegoo/klipper-base", "elegoo/marlin-base"]
+nozzle = 0.4
+
+[settings.elephant_foot]
+compensation = 0.1
+
+[settings.layer]
+height = 0.2
+
+[settings.top_shell]
+thickness = 1

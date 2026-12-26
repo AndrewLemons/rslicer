@@ -1,0 +1,55 @@
+schema = 1
+kind = "filament"
+id = "colido/petg"
+name = "PETG"
+extends = "base/petg"
+
+[for]
+printer = "colido/sr1"
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.fan]
+max_speed = 90
+
+[settings.fan.overhang]
+speed = 90
+threshold = "25%"
+
+[settings.flow]
+max_volumetric_speed = 10
+ratio = 0.9975
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode
+'''
+
+[settings.material]
+min_nozzle_hardness = 0
+vendor = "CoLiDo"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.028
+
+[settings.retraction]
+length = 0.5
+
+[settings.temperature]
+first_layer_nozzle = 210
+max_nozzle = 260
+min_nozzle = 200
+nozzle = 210
+
+[settings.temperature.bed]
+high_temperature = 80
+supertack = 35
+textured_pei = 80
+
+[settings.temperature.first_layer_bed]
+high_temperature = 80
+supertack = 35
+textured_pei = 80

@@ -1,0 +1,232 @@
+schema = 1
+kind = "process"
+id = "prusa/standard-0.20"
+name = "Standard"
+extends = "prusa/base"
+
+[[for]]
+printer = "prusa/mini"
+
+[[for]]
+printer = ["prusa/mini-is", "prusa/mk3.5", "prusa/mk4"]
+nozzle = [0.4, 0.6]
+
+[[for]]
+printer = "prusa/mk3s"
+nozzle = 0.4
+
+[[for]]
+printer = "prusa/mk4"
+nozzle = 0.8
+
+[settings.bottom_shell]
+thickness = 0
+
+[settings.brim]
+type = "auto"
+width = 5
+
+[settings.layer]
+height = 0.2
+
+[settings.output]
+filename_format = "{input_filename_base}_{layer_height}mm_{filament_type[initial_tool]}_{printer_model}_{print_time}.gcode"
+
+[settings.retraction]
+reduce_in_infill = true
+
+[settings.slicing]
+resolution = 0.012
+
+[settings.sparse_infill]
+min_area = 15
+
+[settings.speed]
+inner_wall = 170
+small_wall = "50%"
+sparse_infill = 200
+travel_z = 0
+
+[settings.top_shell]
+thickness = 0.8
+
+[[when]]
+printer = ["prusa/mini", "prusa/mk3s"]
+[when.settings.acceleration]
+bridge = "50%"
+default = 1000
+first_layer = 700
+inner_wall = 1000
+internal_solid_infill = "100%"
+outer_wall = 700
+sparse_infill = "100%"
+travel = 1000
+[when.settings.elephant_foot]
+compensation = 0
+[when.settings.jerk]
+default = 8
+[when.settings.line_width]
+default = "110%"
+first_layer = "120%"
+inner_wall = "110%"
+internal_solid_infill = "120%"
+outer_wall = "100%"
+sparse_infill = "110%"
+support = "96%"
+top_surface = "93.75%"
+[when.settings.output]
+arc_fitting = "disabled"
+[when.settings.output.exclude_object]
+enabled = false
+[when.settings.raft]
+contact_distance = 0.1
+first_layer_density = "90%"
+first_layer_expansion = 2
+[when.settings.sparse_infill]
+anchor_length = "400%"
+max_anchor_length = 20
+wall_overlap = "25%"
+[when.settings.speed]
+bridge = 25
+first_layer = 20
+gap_fill = 40
+inner_wall = 50
+internal_solid_infill = 140
+outer_wall = 40
+sparse_infill = 140
+support = 150
+top_surface = 40
+travel = 150
+[when.settings.speed.overhang]
+from_10_percent = 0
+from_50_percent = 30
+from_75_percent = 10
+[when.settings.support]
+pattern_spacing = 2.5
+style = "default"
+threshold_angle = 30
+[when.settings.support.interface]
+bottom_layers = 2
+top_layers = 2
+top_spacing = 0.5
+[when.settings.wall]
+loops = 3
+
+[[when]]
+printer = "prusa/mini-is"
+[when.settings.bottom_shell]
+layers = 4
+thickness = 0.5
+[when.settings.speed]
+gap_fill = 60
+inner_wall = 80
+internal_solid_infill = 140
+outer_wall = 45
+small_wall = 45
+sparse_infill = 115
+[when.settings.speed.overhang]
+from_10_percent = "80%"
+[when.settings.support]
+bottom_z_distance = 0.2
+top_z_distance = 0.2
+[when.settings.top_shell]
+layers = 5
+thickness = 0.7
+
+[[when]]
+printer = "prusa/mk3.5"
+[when.settings.acceleration]
+inner_wall = 2500
+[when.settings.bottom_shell]
+layers = 4
+thickness = 0.5
+[when.settings.speed]
+first_layer_infill = 80
+gap_fill = 60
+inner_wall = 80
+internal_solid_infill = 120
+outer_wall = 45
+small_wall = 45
+sparse_infill = 120
+top_surface = 80
+[when.settings.speed.overhang]
+from_10_percent = "80%"
+[when.settings.support]
+top_z_distance = 0.2
+[when.settings.top_shell]
+layers = 5
+thickness = 0.7
+
+[[when]]
+printer = "prusa/mk3s"
+[when.settings.acceleration]
+first_layer = 500
+top_surface = 1000
+[when.settings.fuzzy_skin]
+point_distance = 0.3
+thickness = 0.2
+walls = "disabled"
+[when.settings.ironing]
+flow = "10%"
+line_spacing = 0.15
+speed = 30
+[when.settings.jerk]
+default = 0
+[when.settings.output]
+post_processing_scripts = []
+[when.settings.prime_tower]
+brim_width = 3
+[when.settings.skirt]
+loops = 0
+min_length = 4
+[when.settings.sparse_infill.combination]
+enabled = false
+[when.settings.speed]
+bridge = 50
+first_layer_infill = 25
+inner_wall = 60
+internal_solid_infill = 200
+outer_wall = 35
+sparse_infill = 200
+support_interface = 80
+top_surface = 50
+travel = 180
+[when.settings.speed.overhang]
+from_25_percent = 50
+slow_curled_walls = true
+[when.settings.support]
+xy_distance = 0.35
+[when.settings.support.organic]
+branch_diameter_angle = 5
+preferred_branch_angle = 25
+tip_diameter = 0.8
+[when.settings.support.tree]
+branch_angle = 30
+branch_diameter = 5
+[when.settings.wall]
+infill_first = false
+order = "inner_outer"
+
+[[when]]
+printer = ["prusa/mini-is", "prusa/mk3.5"]
+nozzle = 0.6
+[when.settings.acceleration]
+outer_wall = 2000
+[when.settings.line_width]
+inner_wall = 0.62
+internal_solid_infill = 0.62
+outer_wall = 0.62
+sparse_infill = 0.62
+top_surface = 0.5
+[when.settings.speed]
+bridge = 40
+gap_fill = 80
+internal_solid_infill = 100
+sparse_infill = 120
+top_surface = 70
+travel = 300
+[when.settings.speed.overhang]
+from_10_percent = 45
+[when.settings.support]
+bottom_z_distance = 0.22
+top_z_distance = 0.22

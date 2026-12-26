@@ -1,0 +1,31 @@
+schema = 1
+kind = "filament"
+id = "bambu/pa-gf-base"
+name = "Bambu Lab PA-GF base"
+extends = "base/pa-gf"
+abstract = true
+
+[settings.auxiliary_fan]
+full_speed_layer = 2
+
+[settings.fan]
+always_on = false
+max_layer_time = 5
+max_speed = 30
+min_speed = 10
+
+[settings.fan.overhang]
+speed = 40
+threshold = "0%"
+
+[settings.flow]
+ratio = 0.96
+
+[settings.material]
+density = 1.14
+price = 56.99
+
+[settings.temperature]
+first_layer_nozzle = 265
+nozzle = 265
+softening = 180

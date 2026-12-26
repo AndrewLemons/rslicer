@@ -1,0 +1,9 @@
+schema = 1
+kind = "filament"
+id = "filar/pla-oro"
+name = "PLA Oro"
+extends = "filar/pla-base"
+
+[settings.material]
+color = "#FFD700"
+vendor = "FilAr"

@@ -1,0 +1,27 @@
+schema = 1
+kind = "process"
+id = "prusa/structural-0.55"
+name = "Structural"
+extends = "prusa/base"
+
+[for]
+printer = "prusa/mk4s"
+nozzle = 0.8
+nozzle_flow = "high"
+
+[settings.acceleration]
+top_surface = 1200
+
+[settings.layer]
+height = 0.55
+
+[settings.line_width]
+inner_wall = 1
+outer_wall = 1
+
+[settings.speed]
+inner_wall = 75
+internal_solid_infill = 65
+sparse_infill = 75
+support = 65
+top_surface = 45

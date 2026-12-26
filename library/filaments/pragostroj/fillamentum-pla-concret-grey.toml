@@ -1,0 +1,17 @@
+schema = 1
+kind = "filament"
+id = "pragostroj/fillamentum-pla-concret-grey"
+name = "Fillamentum PLA Concret Grey"
+extends = "pragostroj/pla-base"
+
+[for]
+printer = "pragostroj/base"
+
+[settings.cooling]
+min_layer_time = 5
+
+[settings.flow]
+max_volumetric_speed = 50
+
+[settings.material]
+vendor = "Fillamentum"

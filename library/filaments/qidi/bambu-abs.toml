@@ -1,0 +1,15 @@
+schema = 1
+kind = "filament"
+id = "qidi/bambu-abs"
+name = "Bambu ABS"
+extends = "qidi/abs-base"
+replaces = "bambu/abs-general"
+
+[filament]
+codes = { bambu = "GFB00" }
+
+[for]
+printer = ["qidi/klipper-base", "qidi/marlin-base"]
+
+[settings.material]
+vendor = "Bambu Lab"

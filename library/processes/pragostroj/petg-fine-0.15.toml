@@ -1,0 +1,95 @@
+schema = 1
+kind = "process"
+id = "pragostroj/petg-fine-0.15"
+name = "PETG Fine"
+extends = "pragostroj/base"
+
+[for]
+printer = "pragostroj/base"
+nozzle = 0.5
+
+[settings.acceleration]
+bridge = "50%"
+default = 2000
+inner_wall = 2000
+internal_solid_infill = "100%"
+top_surface = 1000
+
+[settings.bridge]
+thick = false
+
+[settings.brim]
+type = "outer"
+
+[settings.filament_for]
+support = 1
+support_interface = 1
+
+[settings.gap_fill]
+surfaces = "everywhere"
+
+[settings.jerk]
+default = 5
+first_layer = 5
+infill = 5
+inner_wall = 5
+outer_wall = 5
+top_surface = 5
+travel = 5
+
+[settings.layer]
+first_layer_height = 0.15
+height = 0.15
+
+[settings.line_width]
+inner_wall = 0.5
+sparse_infill = 0.55
+
+[settings.ooze_prevention]
+enabled = true
+
+[settings.output]
+arc_fitting = "enabled"
+
+[settings.raft]
+contact_distance = 0.15
+first_layer_density = "100%"
+layers = 4
+
+[settings.seam]
+position = "aligned"
+
+[settings.skirt]
+loops = 2
+
+[settings.sparse_infill]
+anchor_length = "400%"
+
+[settings.speed]
+bridge = 25
+first_layer_infill = 30
+gap_fill = 50
+inner_wall = 150
+internal_solid_infill = 120
+slow_layers = 3
+small_wall_threshold = 5
+sparse_infill = 150
+support = 120
+support_interface = 30
+travel = 300
+
+[settings.support]
+independent_layer_height = false
+on_build_plate_only = false
+style = "default"
+threshold_angle = 45
+wall_count = 0
+xy_distance = 0.6
+
+[settings.support.interface]
+bottom_spacing = 0
+pattern = "concentric"
+
+[settings.wall]
+loops = 4
+order = "outer_inner"

@@ -1,0 +1,132 @@
+schema = 1
+kind = "process"
+id = "kingroon/standard-0.30"
+name = "Standard"
+extends = "kingroon/base"
+
+[for]
+printer = "kingroon/kp3s-3.0"
+
+[settings.acceleration]
+bridge = 500
+default = 500
+first_layer = 500
+inner_wall = 700
+internal_solid_infill = 2000
+outer_wall = 500
+sparse_infill = 1500
+top_surface = 500
+travel = 4000
+
+[settings.bottom_surface]
+pattern = "monotonic_line"
+
+[settings.brim]
+type = "none"
+
+[settings.elephant_foot]
+compensation = 0.2
+
+[settings.extrusion_rate_smoothing]
+max_slope = 20
+
+[settings.flush]
+into_support = false
+
+[settings.gap_fill]
+min_length = 0.9
+surfaces = "top_and_bottom"
+
+[settings.internal_bridge]
+filter = "limited"
+
+[settings.layer]
+first_layer_height = 0.3
+height = 0.3
+
+[settings.line_width]
+default = 0.44
+inner_wall = 0.44
+internal_solid_infill = 0.5
+outer_wall = 0.44
+sparse_infill = 0.5
+support = 0.44
+top_surface = 0.44
+
+[settings.prime_tower]
+brim_width = 1
+max_bridge_length = 2
+width = 20
+
+[settings.prime_volume]
+default = 30
+
+[settings.raft]
+first_layer_density = "100%"
+
+[settings.retraction]
+reduce_in_infill = false
+
+[settings.seam]
+gap = 0
+
+[settings.seam.scarf]
+entire_loop = true
+speed = 70
+start_height = 0.1
+
+[settings.skirt]
+loops = 1
+
+[settings.solid_infill]
+detect_narrow = false
+pattern = "monotonic_line"
+
+[settings.sparse_infill.combination]
+enabled = true
+
+[settings.speed]
+bridge = 30
+first_layer = 20
+first_layer_infill = 50
+first_layer_travel = 250
+gap_fill = 40
+inner_wall = 70
+internal_bridge = 50
+internal_solid_infill = 70
+outer_wall = 50
+sparse_infill = 70
+support = 70
+support_interface = 40
+top_surface = 40
+travel = 250
+
+[settings.speed.overhang]
+from_10_percent = "70%"
+from_25_percent = "50%"
+from_50_percent = "30%"
+from_75_percent = "20%"
+
+[settings.support]
+enabled = false
+pattern = "default"
+type = "normal_auto"
+
+[settings.support.interface]
+pattern = "auto"
+
+[settings.support.organic]
+branch_angle = 45
+branch_density = "50%"
+preferred_branch_angle = 35
+tip_diameter = 1
+
+[settings.travel]
+avoid_crossing_walls = true
+max_detour = 70
+
+[settings.wall]
+transition_angle = 59
+
+[settings.wipe]
+before_outer_wall = true

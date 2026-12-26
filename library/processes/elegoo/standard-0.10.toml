@@ -1,0 +1,16 @@
+schema = 1
+kind = "process"
+id = "elegoo/standard-0.10"
+name = "Standard"
+extends = "elegoo/base"
+
+[for]
+printer = ["elegoo/centauri", "elegoo/centauri-2", "elegoo/centauri-carbon", "elegoo/centauri-carbon-2", "elegoo/neptune-3-max", "elegoo/neptune-3-plus", "elegoo/neptune-3-pro", "elegoo/neptune-4", "elegoo/neptune-4-max", "elegoo/neptune-4-plus", "elegoo/neptune-4-pro"]
+nozzle = 0.2
+
+[settings.layer]
+height = 0.1
+
+[settings.line_width]
+first_layer = 0.3
+sparse_infill = 0.25

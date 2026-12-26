@@ -1,0 +1,25 @@
+schema = 1
+kind = "process"
+id = "orca-arena/base"
+name = "Orca Arena base"
+extends = "base/common"
+abstract = true
+
+[settings.acceleration]
+inner_wall = 5000
+
+[settings.output]
+arc_fitting = "enabled"
+label_objects = false
+
+[settings.speed]
+top_surface = 150
+
+[settings.support]
+wall_count = 1
+
+[settings.support.tree]
+branch_diameter = 2
+
+[settings.wall]
+single_on_top = true

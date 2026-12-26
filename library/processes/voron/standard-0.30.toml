@@ -1,0 +1,15 @@
+schema = 1
+kind = "process"
+id = "voron/standard-0.30"
+name = "Standard"
+extends = "voron/base"
+
+[for]
+printer = "voron/base"
+nozzle = 0.6
+
+[settings.layer]
+height = 0.3
+
+[settings.top_shell]
+layers = 3

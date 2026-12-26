@@ -1,0 +1,157 @@
+schema = 1
+kind = "filament"
+id = "bambu/generic-ppa-cf"
+name = "Generic PPA-CF"
+extends = "base/ppa-cf"
+replaces = "generic/ppa-cf"
+
+[filament]
+codes = { bambu = "GFN97" }
+
+[for]
+printer = ["bambu/dual-nozzle-base", "bambu/h2s", "bambu/p1p", "bambu/p1s", "bambu/p2s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.auxiliary_fan]
+off_first_layers = 3
+
+[settings.cooling]
+min_speed = 20
+
+[settings.drying]
+cooling_temperature = [150]
+softening_temperature = [150]
+
+[settings.drying.ams]
+heat_distortion_temperature = [165]
+suitable_models = ["-1"]
+temperature = [65, 85, 65, 85]
+time = [12, 12, 12, 12]
+
+[settings.drying.chamber]
+bed_temperature = [100]
+time = [18]
+
+[settings.exhaust_fan]
+enabled = true
+
+[settings.fan]
+max_speed = 35
+
+[settings.flow]
+volumetric_speed_coefficients = [0, 0, 0, 0, 0, 0]
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+
+'''
+filament_start = '''
+; Filament gcode
+{if activate_air_filtration[current_extruder] && support_air_filtration}
+M106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} 
+{endif}'''
+
+[settings.material]
+vendor = "Generic"
+
+[settings.retraction.extruder_change]
+length = 0
+
+[settings.retraction.hotend_change]
+length = 14
+
+[settings.temperature]
+chamber = 60
+preheat_change = 10
+softening = 70
+
+[[when]]
+printer = "bambu/h2c"
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+'''
+[when.settings.prime_volume]
+filament_change = 30
+hotend_change = 30
+[when.settings.ramming.extruder_change]
+length = 4
+[when.settings.ramming.hotend_change]
+length = 4
+pre_cooling_temperature = 250
+travel_time = 1
+[when.settings.retraction.extruder_change]
+enabled = true
+length = 10
+[when.settings.temperature]
+preheat_change = 20
+
+[[when]]
+printer = "bambu/h2c"
+nozzle = [0.6, 0.8]
+[when.settings.material]
+printable_extruders = 1
+
+[[when]]
+printer = ["bambu/h2d", "bambu/h2d-pro"]
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+'''
+[when.settings.material]
+printable_extruders = 1
+[when.settings.retraction.extruder_change]
+enabled = true
+length = 10
+[when.settings.temperature]
+softening = 210
+
+[[when]]
+printer = ["bambu/p1p", "bambu/p1s", "bambu/x1", "bambu/x1-carbon"]
+[when.settings.temperature]
+chamber = 0
+
+[[when]]
+printer = ["bambu/p1p", "bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+[when.settings.prime_tower]
+temperature_drop = 0
+[when.settings.temperature]
+softening = 210
+
+[[when]]
+printer = "bambu/p2s"
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+'''
+[when.settings.temperature]
+softening = 210
+
+[[when]]
+printer = "bambu/x2d"
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+'''
+[when.settings.material]
+printable_extruders = 1
+[when.settings.prime_tower.interface]
+temperature = 290
+[when.settings.retraction.extruder_change]
+enabled = true
+length = 3
+[when.settings.temperature]
+softening = 210
+
+[[when]]
+printer = "bambu/x2d"
+extruder = "bowden"
+[when.settings.retraction.extruder_change]
+length = 4

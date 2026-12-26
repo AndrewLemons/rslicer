@@ -1,0 +1,151 @@
+schema = 1
+kind = "printer"
+id = "creality/sermoon-d3-pro"
+name = "Sermoon D3 Pro"
+extends = "creality/marlin-base"
+
+[printer]
+maker = "Creality"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+tools = 2
+image = "assets/creality/sermoon-d3-pro.png"
+bed = { model = "assets/creality/sermoon-d3-bed.stl", texture = "assets/creality/ender-2-pro-bed.svg" }
+default = { process = "creality/standard-0.20", filaments = ["generic/pla"] }
+starter_filaments = ["creality/cr-abs", "creality/cr-petg", "creality/hyper-pla", "creality/hyper-pla-cf"]
+
+[installed]
+nozzle_material = "brass"
+
+[settings.bed]
+default_type = "high_temperature"
+printable_area = [[0, 0], [290, 0], [290, 220], [0, 220]]
+printable_height = 300
+
+[settings.capabilities]
+air_filtration = true
+multiple_bed_types = true
+
+[settings.clearance]
+height_to_lid = 101
+height_to_rod = 45
+radius = 45
+
+[settings.extruder]
+color = "#FCE94F,#FCE94F"
+
+[settings.filament_change]
+cooling_tube_length = 0
+cooling_tube_position = 0
+extra_loading_distance = 0
+parking_position = 0
+
+[settings.gcode]
+end = '''
+G91 ;Relative positionning
+G1 E-2 F2700 ;Retract a bit
+G1 E-2 Z0.2 F2400 ;Retract and raise Z
+G1 X5 Y5 F3000 ;Wipe out
+;G1 Z10 ;Raise Z more
+G90 ;Absolute positionning
+
+G1 X0 Y0 ;Present print
+M106 S0 ;Turn-off fan
+M104 S0 ;Turn-off hotend
+M140 S0 ;Turn-off bed
+
+M84 X Y E ;Disable all steppers but Z'''
+filament_change = '''
+;switch//////////////////////////////////////////
+; Change Tool[previous_extruder] -> Tool[next_extruder] (layer [layer_num])
+G1 F800 E-[new_retract_length]
+G1 F21000
+;P0 S1 L2 D0
+T[next_extruder]
+M109 S[new_filament_temp]
+;T0 S1 L0 D0
+;switch//////////////////////////////////////////
+'''
+layer_change = '''
+;AFTER_LAYER_CHANGE
+;[layer_z]'''
+pause = '''
+M25'''
+start = '''
+M900 T0 K0.03
+M900 T1 K0.05
+M593 X F35
+M593 Y F37.5
+M205 B20000.00 S0.00 T0.00 J0.05
+G21
+G90
+M83
+M107
+M220 S100 ;Reset Feedrate
+M221 S100 ;Reset Flowrate
+T[initial_no_support_extruder]
+M109 S[nozzle_temperature_initial_layer] T[initial_no_support_extruder]
+G28 ;Home
+
+G92 E0 ;Reset Extruder
+G1 Z2.0 F3000 ;Move Z Axis up
+G1 X10.1 Y20 Z0.28 F5000.0 ;Move to start position
+G1 X10.1 Y145.0 Z0.28 F1500.0 E15 ;Draw the first line
+G1 X10.4 Y145.0 Z0.28 F5000.0 ;Move to side a little
+G1 X10.4 Y20 Z0.28 F1500.0 E30 ;Draw the second line
+G92 E0  ;Reset Extruder
+G1 E-1.0000 F1800 ;Retract a bit
+G1 Z2.0 F3000 ;Move Z Axis up
+G1 E0.0000 F1800'''
+
+[settings.layer]
+max_height = 0.3
+
+[settings.limits.max_acceleration]
+extruding = 5000
+retracting = 5000
+travel = 20000
+x = 3000
+y = 3000
+
+[settings.limits.max_jerk]
+x = 10
+y = 10
+
+[settings.limits.max_speed]
+e = 50
+
+[settings.motion]
+kinematics = "undefined"
+
+[settings.multi_material]
+single_extruder = false
+
+[settings.nozzle]
+height = 4
+
+[settings.output]
+omit_remaining_time = true
+thumbnails = [{ size = [96, 96], format = "png" }, { size = [300, 300], format = "png" }]
+
+[settings.prime_tower]
+purge = false
+
+[settings.ramming]
+enabled = false
+
+[settings.retraction]
+before_wipe = "90%"
+length = 0.8
+speed = 40
+
+[settings.retraction.tool_change]
+length = 10
+
+[settings.wipe]
+distance = 2
+
+[settings.z_hop]
+slope_angle = 1
+type = "slope"

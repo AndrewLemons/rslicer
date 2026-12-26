@@ -1,0 +1,20 @@
+schema = 1
+kind = "process"
+id = "snapmaker/quality-0.20"
+name = "Quality"
+extends = "snapmaker/base"
+description = "It has a general layer height, and results in general layer lines and printing quality. It is suitable for most general printing cases."
+
+[for]
+printer = "snapmaker/u1"
+nozzle = 0.4
+
+[settings.gap_fill]
+surfaces = "nowhere"
+
+[settings.layer]
+first_layer_height = 0.25
+height = 0.2
+
+[settings.prime_tower]
+purge_line_spacing = "100%"

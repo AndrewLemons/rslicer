@@ -1,0 +1,39 @@
+schema = 1
+kind = "filament"
+id = "elegoo/paht-cf-general"
+name = "PAHT-CF"
+extends = "elegoo/pa-base"
+
+[settings.exhaust_fan]
+enabled = true
+
+[settings.flow]
+max_volumetric_speed = 6
+
+[settings.material]
+density = 1.25
+vendor = "Elegoo"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.052
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 6
+volume = 5
+
+[settings.temperature]
+softening = 45
+
+[settings.temperature.bed]
+cool = 35
+engineering = 0
+high_temperature = 60
+supertack = 0
+
+[settings.temperature.first_layer_bed]
+cool = 35
+engineering = 0
+high_temperature = 60
+supertack = 0

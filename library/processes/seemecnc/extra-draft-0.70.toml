@@ -1,0 +1,64 @@
+schema = 1
+kind = "process"
+id = "seemecnc/extra-draft-0.70"
+name = "Extra Draft"
+extends = "seemecnc/base"
+
+[for]
+printer = "seemecnc/base"
+nozzle = 1.0
+
+[settings.acceleration]
+default = 600
+first_layer = 200
+inner_wall = 400
+outer_wall = 400
+top_surface = 300
+travel = 800
+
+[settings.jerk]
+default = 4
+first_layer = 3
+infill = 5
+inner_wall = 3
+outer_wall = 3
+top_surface = 3
+travel = 6
+
+[settings.layer]
+first_layer_height = 0.3
+height = 0.7
+
+[settings.slicing]
+gap_closing_radius = 0.1
+resolution = 0.03
+
+[settings.speed]
+first_layer = 10
+first_layer_infill = 20
+gap_fill = 20
+inner_wall = 20
+internal_solid_infill = 40
+outer_wall = 20
+sparse_infill = 40
+support = 40
+support_interface = 20
+top_surface = 20
+travel = 100
+
+[settings.support]
+bottom_z_distance = 0.5
+first_layer_gap = 0.4
+pattern_spacing = 6
+threshold_angle = 45
+top_z_distance = 0.5
+xy_distance = 0.95
+
+[settings.support.interface]
+bottom_spacing = 1.5
+top_layers = 3
+top_spacing = 1.5
+
+[settings.support.organic]
+branch_diameter = 3
+tip_diameter = 2

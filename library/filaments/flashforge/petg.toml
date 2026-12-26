@@ -1,0 +1,26 @@
+schema = 1
+kind = "filament"
+id = "flashforge/petg"
+name = "PETG"
+extends = "flashforge/petg-base"
+
+[for]
+printer = "flashforge/adventurer-3-series"
+
+[settings.fan]
+max_speed = 90
+
+[settings.material]
+vendor = "Flashforge"
+
+[settings.pressure_advance]
+value = 0
+
+[settings.temperature]
+nozzle = 245
+
+[settings.temperature.bed]
+cool = 85
+
+[settings.temperature.first_layer_bed]
+cool = 85

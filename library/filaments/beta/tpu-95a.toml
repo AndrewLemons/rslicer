@@ -1,0 +1,32 @@
+schema = 1
+kind = "filament"
+id = "beta/tpu-95a"
+name = "TPU 95A"
+extends = "beta/tpu-base"
+
+[for]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/h2d", "bambu/p1p", "bambu/p1s", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.flow]
+max_volumetric_speed = 3.6
+
+[settings.material]
+density = 1.22
+price = 41.99
+vendor = "BETA"
+
+[[when]]
+printer = ["bambu/a1", "bambu/p1p"]
+[when.settings.temperature.bed]
+high_temperature = 45
+textured_pei = 45
+[when.settings.temperature.first_layer_bed]
+high_temperature = 45
+textured_pei = 45
+
+[[when]]
+printer = "bambu/h2d"
+[when.settings.ramming.extruder_change]
+pre_cooling_temperature = 200
+volumetric_speed = 0.9

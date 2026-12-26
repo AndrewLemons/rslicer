@@ -1,0 +1,14 @@
+schema = 1
+kind = "filament"
+id = "goofoo/pe-cf"
+name = "PE-CF"
+extends = "base/pe-cf"
+
+[settings.material]
+density = 1.24
+vendor = "Goofoo"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 12
+volume = 5

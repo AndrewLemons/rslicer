@@ -1,0 +1,15 @@
+schema = 1
+kind = "filament"
+id = "polymaker/panchroma-pla-neon"
+name = "Panchroma PLA Neon"
+extends = "polymaker/pla-base"
+
+[settings.material]
+price = 24.99
+vendor = "Polymaker"
+
+[[when]]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/p1p", "bambu/x1"]
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.material]
+price = 29.99

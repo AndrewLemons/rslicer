@@ -1,0 +1,38 @@
+schema = 1
+kind = "filament"
+id = "generic/tpu"
+name = "TPU"
+extends = "base/tpu"
+
+[filament]
+codes = { bambu = "GFU99" }
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+filament_start = '''
+; Filament gcode
+'''
+
+[settings.material]
+vendor = "Generic"
+
+[settings.ramming.multi_tool]
+flow = 3.2
+volume = 0.1
+
+[settings.temperature]
+first_layer_nozzle = 240
+nozzle = 240
+
+[settings.temperature.bed]
+supertack = 0
+
+[settings.temperature.first_layer_bed]
+supertack = 0
+
+[[when]]
+printer = ["afinia/h-1-hs", "anycubic/klipper-base", "artillery/klipper-base", "base/marlin", "base/marlin2", "base/repetier", "base/reprapfirmware", "benfab/450", "biqu/hurakan", "blocks/base", "chuanying/x1", "co-print/base", "colido/klipper-base", "comgrow/t300", "comgrow/t500", "creality/klipper-base", "cubicon/base", "deltamaker/base", "elegoo/klipper-base", "eryone/er20-klipper", "eryone/thinker-x400", "flashforge/klipper-base", "flsun/s1", "flsun/t1", "flsun/v400", "flyingbear/klipper-base", "generic/belt-printer", "generic/klipper-printer", "ginger-additive/ginger-g1", "goofoo/base", "ideaformer/ir3-v2", "infimech/base", "kingroon/klipper-base", "lh/base", "longer/base", "magicmaker/klipper-base", "mellow/m1", "openeye/peacock-v2", "orca-arena/x1-carbon", "peopoly/magneto-x", "phrozen/arco", "positron3d/positron", "printcepts/babybelt-pro", "qidi/klipper-base", "ratrig/base", "re3d/base", "rh3d/base", "rolohaundesign/rolohaun-delta-flyer-refit", "rolohaundesign/rook-mk1-ldo", "seckit/base", "snapmaker/klipper-base", "sovol/klipper-base", "tiertime/base", "twotrees/sk1", "twotrees/sp-5-klipper", "vivedino/klipper-base", "volumic/klipper-base", "voron/base", "vzbot/base", "wanhao-france/klipper-base", "wondermaker/base", "z-bolt/base"]
+[when.settings.retraction]
+length = 0.4

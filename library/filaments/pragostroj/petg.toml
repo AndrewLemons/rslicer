@@ -1,0 +1,60 @@
+schema = 1
+kind = "filament"
+id = "pragostroj/petg"
+name = "PETG"
+extends = "base/petg"
+
+[for]
+printer = "pragostroj/base"
+nozzle = 0.5
+
+[settings.cooling]
+min_speed = 5
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.fan]
+max_layer_time = 20
+max_speed = 100
+min_speed = 30
+off_first_layers = 1
+
+[settings.fan.overhang]
+threshold = "50%"
+
+[settings.flow]
+max_volumetric_speed = 22
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode
+'''
+
+[settings.material]
+min_nozzle_hardness = 0
+price = 20
+vendor = "Pragostroj"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.12
+
+[settings.temperature]
+first_layer_nozzle = 240
+max_nozzle = 260
+min_nozzle = 220
+nozzle = 240
+
+[settings.temperature.bed]
+engineering = 60
+high_temperature = 80
+supertack = 35
+textured_pei = 45
+
+[settings.temperature.first_layer_bed]
+engineering = 60
+high_temperature = 80
+supertack = 35
+textured_pei = 45

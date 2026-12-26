@@ -1,0 +1,40 @@
+schema = 1
+kind = "filament"
+id = "valment/pla-base"
+name = "Valment PLA base"
+extends = "base/pla"
+abstract = true
+
+[settings.auxiliary_fan]
+speed = 100
+
+[settings.cooling]
+min_layer_time = 6
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.material]
+color = "#124943"
+
+[settings.notes]
+filament = '''
+Bu filament ayarları GlauTech tarafından oluşturulmuştur. Filamentin daha verimli çalışması için, slicerdaki kalibrasyon ayarlarının tek tek yapılması önemlidir. Kalibrasyon ayarları için, GlauTech youtube kanalından destek alabilirsiniz.
+
+Boş Makara Ağırlığı: 150gr'''
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 20
+
+[settings.temperature]
+first_layer_nozzle = 245
+max_nozzle = 250
+min_nozzle = 220
+
+[settings.temperature.bed]
+high_temperature = 55
+
+[settings.temperature.first_layer_bed]
+high_temperature = 55

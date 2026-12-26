@@ -1,0 +1,17 @@
+schema = 1
+kind = "filament"
+id = "esun/pla-marble"
+name = "PLA-Marble"
+extends = "esun/pla-base"
+
+[settings.flow]
+max_volumetric_speed = 8
+ratio = 0.99
+
+[settings.material]
+density = 1.27
+price = 28.99
+vendor = "eSUN"
+
+[settings.ramming.multi_tool]
+flow = 8

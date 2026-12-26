@@ -1,0 +1,107 @@
+schema = 1
+kind = "printer"
+id = "anker/base"
+name = "AnkerMake base"
+extends = "base/marlin2"
+abstract = true
+
+[settings.bed]
+excluded_area = []
+printable_area = [[0, 0], [235, 0], [235, 235], [0, 235]]
+printable_height = 250
+
+[settings.capabilities]
+air_filtration = false
+chamber_temperature_control = false
+
+[settings.clearance]
+height_to_lid = 250
+height_to_rod = 30
+radius = 45
+
+[settings.extruder]
+color = "#018001"
+
+[settings.filament_change]
+manual = true
+
+[settings.gcode]
+before_layer_change = '''
+;BEFORE_LAYER_CHANGE
+G92 E0.0
+;[layer_z]
+
+'''
+end = '''
+M104 S0
+M140 S0
+;Retract the filament
+G92 E1
+G1 E-1 F300
+G28 X0 Y0
+M18'''
+filament_change = '''
+M600'''
+file_header = '''
+;TIME:{print_time_total_sec}
+;Filament weight: {total_weight}g
+;Filament used: {used_filament}m
+;Layer height: {layer_height}
+;material_print_temperature_layer_0: {first_layer_temperature[0]}'''
+pause = '''
+M601'''
+start = '''
+M4899 T3 ; Enable v3 jerk and S-curve acceleration 
+M104 S150 ; Set hotend temp to 150 degrees to prevent ooze
+M190 S{first_layer_bed_temperature[0]} ; set and wait for bed temp to stabilize
+M109 S{first_layer_temperature[0]} ; set final nozzle temp to stabilize
+G28 ;Home
+;LAYER_COUNT:{total_layer_count}'''
+
+[settings.layer]
+min_height = 0.05
+
+[settings.limits]
+min_extruding_speed = [0]
+min_travel_speed = [0]
+
+[settings.limits.max_acceleration]
+e = 4000
+extruding = 6000
+retracting = 1000
+travel = 6000
+x = 6000
+y = 6000
+z = 300
+
+[settings.limits.max_jerk]
+x = 12
+y = 12
+z = 0.3
+
+[settings.limits.max_speed]
+e = 50
+x = 600
+y = 600
+z = 30
+
+[settings.motion]
+kinematics = "i3"
+
+[settings.retraction]
+deretraction_speed = 60
+speed = 60
+
+[settings.z_hop]
+height = 0
+
+[[when]]
+nozzle = [0.2, 0.25]
+[when.settings.layer]
+max_height = 0.16
+
+[[when]]
+nozzle = 0.6
+[when.settings.layer]
+max_height = 0.48
+min_height = 0.15

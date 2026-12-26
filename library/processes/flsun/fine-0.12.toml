@@ -1,0 +1,28 @@
+schema = 1
+kind = "process"
+id = "flsun/fine-0.12"
+name = "Fine"
+extends = "flsun/base"
+
+[for]
+printer = ["flsun/s1", "flsun/t1"]
+
+[settings.bottom_shell]
+layers = 7
+thickness = 0.84
+
+[settings.layer]
+height = 0.12
+
+[settings.speed]
+gap_fill = 450
+inner_wall = 550
+
+[settings.support]
+bottom_z_distance = 0.12
+threshold_angle = 20
+top_z_distance = 0.12
+
+[settings.top_shell]
+layers = 7
+thickness = 0.84

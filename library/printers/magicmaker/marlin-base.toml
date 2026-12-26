@@ -1,0 +1,59 @@
+schema = 1
+kind = "printer"
+id = "magicmaker/marlin-base"
+name = "MagicMaker Marlin base"
+extends = "base/marlin"
+abstract = true
+
+[settings.clearance]
+height_to_lid = 100
+height_to_rod = 32
+radius = 50
+
+[settings.filament_change]
+cooling_tube_length = 20
+cooling_tube_position = 60
+parking_position = 22
+
+[settings.gcode]
+pause = '''
+M601'''
+
+[settings.layer]
+max_height = 0.3
+
+[settings.limits]
+min_extruding_speed = [0]
+min_travel_speed = [0]
+
+[settings.limits.max_acceleration]
+extruding = 2000
+retracting = 2000
+travel = 3000
+
+[settings.limits.max_jerk]
+e = 2.5
+x = 9
+y = 9
+
+[settings.retraction]
+deretraction_speed = 25
+min_travel = 1
+speed = 25
+
+[settings.retraction.tool_change]
+length = 5
+
+[settings.z_hop]
+type = "slope"
+
+[[when]]
+mode = "quiet"
+[when.settings.limits.max_acceleration]
+extruding = 1500
+retracting = 1500
+[when.settings.limits.max_jerk]
+x = 20
+y = 20
+[when.settings.limits.max_speed]
+e = 120

@@ -1,0 +1,99 @@
+schema = 1
+kind = "process"
+id = "sovol/quality-0.12"
+name = "Quality"
+extends = "sovol/base"
+
+[for]
+printer = ["sovol/sv06-ace", "sovol/zero"]
+nozzle = 0.4
+
+[settings.bottom_shell]
+layers = 8
+thickness = 0.8
+
+[settings.layer]
+first_layer_height = 0.12
+height = 0.12
+
+[settings.line_width]
+first_layer = 0.6
+inner_wall = 0.44
+internal_solid_infill = 0.42
+sparse_infill = 0.42
+support = 0.42
+top_surface = 0.42
+
+[settings.sparse_infill]
+density = "15%"
+wall_overlap = "18%"
+
+[settings.speed]
+bridge = 30
+
+[settings.speed.overhang]
+from_25_percent = 0
+
+[settings.support]
+top_z_distance = 0.1
+
+[settings.support.organic]
+tip_diameter = 0.42
+
+[settings.top_shell]
+layers = 8
+
+[settings.wall]
+loops = 3
+
+[[when]]
+printer = "sovol/sv06-ace"
+[when.settings.acceleration]
+default = 10000
+first_layer = 2000
+inner_wall = 8000
+outer_wall = 6000
+top_surface = 6000
+travel = 10000
+[when.settings.bottom_shell]
+layers = 3
+thickness = 0
+[when.settings.flow_ratio]
+bridge = 1
+[when.settings.layer]
+first_layer_height = 0.16
+[when.settings.line_width]
+default = 0.4
+first_layer = 0.5
+inner_wall = 0.42
+internal_solid_infill = 0.4
+outer_wall = 0.4
+sparse_infill = 0.45
+support = 0.45
+top_surface = 0.38
+[when.settings.skirt]
+loops = 0
+[when.settings.sparse_infill]
+density = "10%"
+wall_overlap = "30%"
+[when.settings.speed]
+bridge = 50
+first_layer = 25
+first_layer_infill = 40
+inner_wall = 240
+internal_bridge = 50
+internal_solid_infill = 160
+outer_wall = 180
+sparse_infill = 280
+top_surface = 160
+[when.settings.speed.overhang]
+from_25_percent = 50
+[when.settings.support]
+style = "snug"
+top_z_distance = 0.2
+[when.settings.support.organic]
+tip_diameter = 0.8
+[when.settings.top_shell]
+layers = 3
+[when.settings.wall]
+loops = 2

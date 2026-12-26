@@ -1,0 +1,36 @@
+schema = 1
+kind = "process"
+id = "openeye/balanced-strength-0.20"
+name = "Balanced Strength"
+extends = "openeye/base"
+description = "High quality profile for 0.2mm layer height, prioritizing strength and print quality."
+
+[for]
+printer = "openeye/peacock-v2"
+nozzle = 0.4
+
+[settings.acceleration]
+default = 4000
+outer_wall = 2000
+
+[settings.bottom_shell]
+layers = 4
+
+[settings.layer]
+height = 0.2
+
+[settings.speed]
+inner_wall = 150
+internal_solid_infill = 200
+outer_wall = 60
+sparse_infill = 200
+top_surface = 150
+
+[settings.speed.overhang]
+from_25_percent = 30
+from_50_percent = 10
+
+[settings.top_shell]
+layers = 6
+paint_penetration_layers = 5
+thickness = 1

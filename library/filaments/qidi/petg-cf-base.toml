@@ -1,0 +1,28 @@
+schema = 1
+kind = "filament"
+id = "qidi/petg-cf-base"
+name = "Qidi PETG-CF base"
+extends = "base/petg-cf"
+abstract = true
+
+[settings.exhaust_fan]
+during_print_speed = 100
+enabled = true
+on_completion_speed = 0
+
+[settings.gcode]
+filament_end = " "
+filament_start = " "
+
+[settings.pressure_advance]
+enabled = true
+
+[settings.temperature.bed]
+cool = 60
+supertack = 60
+textured_cool = 60
+
+[settings.temperature.first_layer_bed]
+cool = 60
+supertack = 60
+textured_cool = 60

@@ -1,0 +1,18 @@
+schema = 1
+kind = "filament"
+id = "ideaformer/generic-pla"
+name = "Generic PLA"
+extends = "ideaformer/pla-base"
+replaces = "generic/pla"
+
+[filament]
+codes = { bambu = "GFL99" }
+
+[for]
+printer = "ideaformer/ir3-v2"
+
+[settings.material]
+vendor = "Generic"
+
+[settings.temperature]
+nozzle = 215

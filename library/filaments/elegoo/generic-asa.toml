@@ -1,0 +1,44 @@
+schema = 1
+kind = "filament"
+id = "elegoo/generic-asa"
+name = "Generic ASA"
+extends = "elegoo/asa-base"
+replaces = "generic/asa"
+
+[filament]
+codes = { bambu = "GFB98" }
+
+[[for]]
+printer = ["elegoo/neptune", "elegoo/neptune-2", "elegoo/neptune-2d", "elegoo/neptune-2s", "elegoo/neptune-3", "elegoo/neptune-4", "elegoo/neptune-4-max", "elegoo/neptune-4-plus", "elegoo/neptune-4-pro", "elegoo/neptune-x"]
+
+[[for]]
+printer = ["elegoo/neptune-3-max", "elegoo/neptune-3-plus", "elegoo/neptune-3-pro"]
+nozzle = [0.4, 0.6, 0.8, 1.0]
+
+[settings.exhaust_fan]
+enabled = true
+
+[settings.flow]
+ratio = 1
+
+[settings.gcode]
+filament_start = '''
+; Filament gcode
+'''
+
+[settings.material]
+vendor = "Generic"
+
+[settings.pressure_advance]
+enabled = false
+value = 0.02
+
+[settings.temperature]
+first_layer_nozzle = 260
+nozzle = 260
+
+[settings.temperature.bed]
+textured_pei = 90
+
+[settings.temperature.first_layer_bed]
+textured_pei = 90

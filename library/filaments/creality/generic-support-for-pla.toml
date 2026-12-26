@@ -1,0 +1,31 @@
+schema = 1
+kind = "filament"
+id = "creality/generic-support-for-pla"
+name = "Generic Support for PLA"
+extends = "creality/pla-base"
+
+[for]
+printer = "creality/k2-plus"
+nozzle = 0.4
+
+[settings.auxiliary_fan]
+speed = 60
+
+[settings.flow]
+max_volumetric_speed = 6
+ratio = 0.98
+
+[settings.material]
+density = 1.28
+for_support = true
+price = 36
+vendor = "Generic"
+
+[settings.retraction]
+length = 1.2
+
+[settings.temperature]
+max_nozzle = 240
+
+[settings.temperature.first_layer_bed]
+engineering = 55

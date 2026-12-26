@@ -1,0 +1,92 @@
+schema = 1
+kind = "filament"
+id = "re3d/pc"
+name = "PC"
+extends = "base/pc"
+
+[for]
+printer = ["re3d/gigabot-4", "re3d/gigabot-4-xlt", "re3d/terabot-4"]
+
+[settings.cooling]
+min_layer_time = 30
+min_speed = 30
+
+[settings.fan]
+always_on = false
+max_layer_time = 20
+max_speed = 80
+min_speed = 30
+off_first_layers = 2
+support_interface_speed = 100
+
+[settings.fan.overhang]
+speed = 40
+threshold = "50%"
+
+[settings.filament_change]
+cooling_end_speed = 0
+cooling_moves = 0
+cooling_start_speed = 0
+loading_speed = 0
+loading_start_speed = 0
+unloading_speed = 0
+unloading_start_speed = 0
+
+[settings.flow]
+max_volumetric_speed = 11.5
+ratio = 0.99
+
+[settings.gcode]
+filament_end = " "
+filament_start = " "
+
+[settings.material]
+density = 1.19
+diameter = 2.85
+price = 0
+vendor = "re3D"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.096
+
+[settings.prime_tower]
+ironing_area = 0
+
+[settings.prime_tower.interface]
+pre_extrusion_distance = 0
+purge_length = 0
+temperature = 0
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 10.5
+volume = 20
+
+[settings.retraction]
+length = 0.8
+
+[settings.temperature]
+first_layer_nozzle = 20
+max_nozzle = 270
+min_nozzle = 250
+nozzle = 260
+softening = 100
+
+[settings.temperature.bed]
+cool = 115
+engineering = 115
+high_temperature = 115
+textured_pei = 115
+
+[settings.temperature.first_layer_bed]
+cool = 113
+engineering = 113
+high_temperature = 113
+textured_pei = 113
+
+[[when]]
+nozzle = 0.8
+[when.settings.temperature]
+first_layer_nozzle = 265
+nozzle = 265

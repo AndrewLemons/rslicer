@@ -1,0 +1,21 @@
+schema = 1
+kind = "filament"
+id = "colido/pla"
+name = "PLA"
+extends = "colido/pla-base"
+
+[for]
+printer = "colido/sr1"
+
+[settings.cooling]
+min_layer_time = 8
+
+[settings.flow]
+max_volumetric_speed = 21
+ratio = 1.05
+
+[settings.material]
+vendor = "CoLiDo"
+
+[settings.retraction]
+deretraction_speed = 40

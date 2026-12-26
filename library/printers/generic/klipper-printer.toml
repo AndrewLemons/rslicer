@@ -1,0 +1,63 @@
+schema = 1
+kind = "printer"
+id = "generic/klipper-printer"
+name = "Klipper Printer"
+extends = "base/klipper"
+
+[printer]
+maker = "Generic"
+nozzles = [0.2, 0.4, 0.6, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["standard", "high", "extra_high"]
+image = "assets/generic/klipper-printer.png"
+bed = { texture = "assets/generic/belt-printer-bed.svg" }
+default = { process = "generic/standard-0.20", filaments = ["generic/pla"] }
+starter_filaments = ["generic/abs", "generic/asa", "generic/pa", "generic/pa-cf", "generic/pc", "generic/petg", "generic/pla", "generic/pla-cf", "generic/pva", "generic/tpu"]
+codes = { generic = "my_klipper_01" }
+
+[settings.bed]
+printable_area = [[0, 0], [250, 0], [250, 250], [0, 250]]
+printable_height = 250
+
+[settings.gcode]
+end = '''
+PRINT_END'''
+start = '''
+M190 S[bed_temperature_initial_layer_single]
+M109 S[nozzle_temperature_initial_layer]
+PRINT_START EXTRUDER=[nozzle_temperature_initial_layer] BED=[bed_temperature_initial_layer_single]
+'''
+
+[settings.limits.max_jerk]
+z = 0.2
+
+[settings.z_hop]
+type = "slope"
+
+[[when]]
+mode = "quiet"
+[when.settings.limits.max_acceleration]
+z = 200
+[when.settings.limits.max_jerk]
+z = 0.4
+[when.settings.limits.max_speed]
+x = 200
+y = 200
+
+[[when]]
+nozzle = 0.2
+[when.printer]
+default = { process = "generic/extra-fine-0.08" }
+[when.settings.layer]
+max_height = 0.16
+
+[[when]]
+nozzle = 0.6
+[when.settings.layer]
+max_height = 0.4
+
+[[when]]
+nozzle = 0.8
+[when.settings.layer]
+max_height = 0.6
+min_height = 0.2

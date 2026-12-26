@@ -1,0 +1,25 @@
+schema = 1
+kind = "process"
+id = "afinia/standard-0.24"
+name = "Standard"
+extends = "afinia/base"
+description = "It has a balanced layer height for good quality and reasonable printing time."
+
+[for]
+printer = "afinia/h-1-hs"
+nozzle = 0.6
+
+[settings.ironing]
+inset = 0.31
+
+[settings.layer]
+first_layer_height = 0.24
+height = 0.24
+
+[settings.speed]
+inner_wall = 160
+internal_solid_infill = 180
+top_surface = 130
+
+[settings.support.organic]
+tip_diameter = 1.2

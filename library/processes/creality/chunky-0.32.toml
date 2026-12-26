@@ -1,0 +1,13 @@
+schema = 1
+kind = "process"
+id = "creality/chunky-0.32"
+name = "Chunky"
+extends = "creality/base"
+
+[for]
+printer = ["creality/cr-6-max", "creality/cr-6-se"]
+nozzle = 0.6
+
+[settings.layer]
+first_layer_height = 0.32
+height = 0.32

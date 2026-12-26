@@ -1,0 +1,19 @@
+schema = 1
+kind = "filament"
+id = "wanhao-france/yumi-pla-bowden"
+name = "YUMI PLA Bowden"
+extends = "wanhao-france/pla-base"
+
+[for]
+printer = ["wanhao-france/d12-230-pro-m2-mono-dual", "wanhao-france/d12-230-pro-m2-mono-dual-pooptool", "wanhao-france/d12-230-pro-smartpad-mono-dual", "wanhao-france/d12-230-pro-smartpad-mono-dual-pooptool", "wanhao-france/d12-300-pro-m2-mono-dual", "wanhao-france/d12-300-pro-m2-mono-dual-pooptool", "wanhao-france/d12-300-pro-smartpad-mono-dual", "wanhao-france/d12-300-pro-smartpad-mono-dual-pooptool", "wanhao-france/d12-500-pro-m2-mono-dual", "wanhao-france/d12-500-pro-m2-mono-dual-pooptool", "wanhao-france/d12-500-pro-smartpad-mono-dual", "wanhao-france/d12-500-pro-smartpad-mono-dual-pooptool"]
+
+[settings.filament_change]
+loading_speed = 25
+loading_start_speed = 25
+unloading_speed = 25
+
+[settings.material]
+vendor = "Yumi"
+
+[settings.pressure_advance]
+value = 0.4

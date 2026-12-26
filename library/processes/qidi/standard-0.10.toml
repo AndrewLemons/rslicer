@@ -1,0 +1,42 @@
+schema = 1
+kind = "process"
+id = "qidi/standard-0.10"
+name = "Standard"
+extends = "qidi/base"
+
+[for]
+printer = "qidi/klipper-base"
+nozzle = 0.2
+
+[settings.layer]
+height = 0.1
+
+[settings.support]
+bottom_z_distance = 0.1
+top_z_distance = 0.1
+
+[[when]]
+printer = ["qidi/q-base", "qidi/x3-base"]
+[when.settings.support]
+bottom_z_distance = 0.2
+top_z_distance = 0.2
+
+[[when]]
+printer = "qidi/x-plus-5"
+[when.settings.ironing]
+flow = "20%"
+speed = 20
+[when.settings.prime_tower]
+brim_width = 3
+flat_ironing = false
+
+[[when]]
+printer = "qidi/x-smart-5"
+[when.settings.flow_ratio]
+bridge = 1.5
+[when.settings.line_width]
+support = 0.4
+[when.settings.speed.overhang]
+from_25_percent = 60
+from_50_percent = 60
+from_75_percent = 35

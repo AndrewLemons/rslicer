@@ -1,0 +1,79 @@
+schema = 1
+kind = "process"
+id = "qidi/standard-0.24"
+name = "Standard"
+extends = "qidi/base"
+
+[[for]]
+printer = "qidi/x-base"
+nozzle = 0.4
+
+[[for]]
+printer = ["qidi/q-base", "qidi/x3-base"]
+nozzle = [0.6, 0.8]
+
+[settings.layer]
+height = 0.24
+
+[settings.speed.overhang]
+from_10_percent = 0
+
+[[when]]
+printer = "qidi/x-max-4"
+[when.settings.line_width]
+top_surface = 0.45
+[when.settings.speed]
+gap_fill = 230
+inner_wall = 230
+internal_solid_infill = 230
+sparse_infill = 230
+[when.settings.speed.overhang]
+from_25_percent = 50
+from_50_percent = 25
+from_75_percent = 5
+[when.settings.support]
+threshold_angle = 35
+[when.settings.top_shell]
+layers = 4
+paint_penetration_layers = 4
+
+[[when]]
+printer = "qidi/x-plus-5"
+[when.settings.acceleration]
+default = 10000
+outer_wall = 5000
+[when.settings.line_width]
+top_surface = 0.45
+[when.settings.sparse_infill]
+pattern = "grid"
+[when.settings.speed]
+outer_wall = 200
+top_surface = 200
+travel = 500
+[when.settings.speed.overhang]
+from_25_percent = 50
+from_50_percent = 30
+[when.settings.support]
+threshold_angle = 35
+[when.settings.top_shell]
+layers = 4
+paint_penetration_layers = 4
+
+[[when]]
+printer = "qidi/x-smart-5"
+[when.settings.acceleration]
+default = 6000
+[when.settings.line_width]
+top_surface = 0.45
+[when.settings.speed]
+gap_fill = 230
+inner_wall = 230
+internal_solid_infill = 230
+outer_wall = 200
+sparse_infill = 230
+travel = 350
+[when.settings.support]
+threshold_angle = 35
+[when.settings.top_shell]
+layers = 4
+paint_penetration_layers = 4

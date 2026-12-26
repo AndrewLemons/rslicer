@@ -1,0 +1,38 @@
+schema = 1
+kind = "filament"
+id = "addnorth/pvdf-adamant-s1"
+name = "PVDF Adamant S1"
+extends = "addnorth/pa-base"
+
+[[for]]
+printer = ["bambu/a2l", "bambu/h2c", "bambu/x2d"]
+
+[[for]]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/h2d", "bambu/h2d-pro", "bambu/h2s", "bambu/p1p", "bambu/p1s", "bambu/p2s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.cooling]
+min_layer_time = 12
+
+[settings.fan]
+max_speed = 80
+min_speed = 25
+
+[settings.fan.overhang]
+speed = 80
+threshold = "50%"
+
+[settings.flow]
+max_volumetric_speed = 4
+
+[settings.material]
+adhesiveness = 400
+density = 1.8
+price = 146
+vendor = "addnorth"
+
+[settings.temperature]
+max_nozzle = 260
+min_nozzle = 240
+nozzle = 260
+softening = 135

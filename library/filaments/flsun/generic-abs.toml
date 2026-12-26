@@ -1,0 +1,66 @@
+schema = 1
+kind = "filament"
+id = "flsun/generic-abs"
+name = "Generic ABS"
+extends = "base/abs"
+replaces = "generic/abs"
+
+[filament]
+codes = { bambu = "GFB99" }
+
+[for]
+printer = ["flsun/marlin-base", "flsun/s1", "flsun/t1", "flsun/v400"]
+
+[settings.exhaust_fan]
+during_print_speed = 60
+
+[settings.flow]
+ratio = 0.926
+
+[settings.material]
+vendor = "Generic"
+
+[settings.temperature]
+max_nozzle = 270
+
+[settings.temperature.bed]
+cool = 105
+engineering = 105
+high_temperature = 105
+textured_pei = 45
+
+[settings.temperature.first_layer_bed]
+cool = 105
+high_temperature = 105
+textured_pei = 45
+
+[[when]]
+printer = ["flsun/s1", "flsun/t1"]
+[when.settings.cooling]
+keep_outer_wall_speed = true
+min_layer_time = 12
+min_speed = 30
+[when.settings.exhaust_fan]
+during_print_speed = 0
+enabled = true
+on_completion_speed = 0
+[when.settings.fan]
+full_speed_layer = 3
+max_speed = 50
+[when.settings.fan.overhang]
+speed = 50
+[when.settings.flow]
+max_volumetric_speed = 20
+ratio = 0.95
+[when.settings.material]
+density = 1.05
+price = 0
+[when.settings.temperature]
+first_layer_nozzle = 280
+max_nozzle = 300
+nozzle = 280
+softening = 100
+[when.settings.temperature.bed]
+high_temperature = 90
+[when.settings.temperature.first_layer_bed]
+high_temperature = 90

@@ -1,0 +1,9 @@
+schema = 1
+kind = "filament"
+id = "filar/pla-violeta-jacaranda"
+name = "PLA Violeta Jacaranda"
+extends = "filar/pla-base"
+
+[settings.material]
+color = "#9342C9"
+vendor = "FilAr"

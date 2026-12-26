@@ -1,0 +1,67 @@
+schema = 1
+kind = "filament"
+id = "creality/cr-pla-carbon"
+name = "CR-PLA Carbon"
+extends = "creality/pla-cf-base"
+
+[for]
+printer = ["creality/ender-3-v3", "creality/ender-3-v3-plus", "creality/k1-cfs-c", "creality/k1-max-cfs-c", "creality/k1c", "creality/k1c-cfs-c", "creality/k2-plus"]
+nozzle = 0.4
+
+[settings.cooling]
+min_layer_time = 8
+
+[settings.flow]
+max_volumetric_speed = 18
+
+[settings.gcode]
+filament_end = '''
+;filament end gcode 
+'''
+filament_start = '''
+;filament start gcode
+{if (layer_z > first_layer_height) }
+M104 S[nozzle_temperature]
+{else} 
+M104 S[first_layer_temperature]
+{endif}
+
+{if(initial_extruder != current_extruder || layer_z > first_layer_height)}
+{if (layer_z +0.4  < printable_height) }
+G2 Z{layer_z  + 0.4} I0.86 J0.86 P1 F10000 ; spiral lift a little from second lift
+G1 X205 Y345 F20000
+G1 Z{layer_z } F1200
+{else}
+G1 X205 Y345 F20000
+{endif}
+{endif}'''
+
+[settings.material]
+density = 1.25
+price = 25
+vendor = "Creality"
+
+[settings.pressure_advance]
+value = 0.04
+
+[settings.temperature]
+chamber = 35
+
+[settings.temperature.bed]
+engineering = 50
+
+[settings.temperature.first_layer_bed]
+engineering = 50
+
+[[when]]
+printer = "creality/k2-plus"
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+{if (layer_z > first_layer_height) }
+M104 S[nozzle_temperature]
+{else} 
+M104 S[first_layer_temperature]
+{endif}'''
+[when.settings.temperature]
+control_chamber = true

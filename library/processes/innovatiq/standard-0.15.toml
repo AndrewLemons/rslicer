@@ -1,0 +1,28 @@
+schema = 1
+kind = "process"
+id = "innovatiq/standard-0.15"
+name = "Standard"
+extends = "innovatiq/base"
+
+[for]
+printer = "innovatiq/base"
+nozzle = 0.25
+
+[settings.bottom_shell]
+layers = 3
+
+[settings.layer]
+height = 0.15
+
+[settings.line_width]
+default = 0.25
+inner_wall = 0.25
+internal_solid_infill = 0.25
+outer_wall = 0.25
+sparse_infill = 0.25
+top_surface = 0.25
+
+[settings.speed]
+bridge = 30
+first_layer = 35
+first_layer_infill = 55

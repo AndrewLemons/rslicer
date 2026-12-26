@@ -1,0 +1,51 @@
+schema = 1
+kind = "filament"
+id = "construct3d/petg-base"
+name = "CONSTRUCT3D PETG base"
+extends = "base/petg"
+abstract = true
+
+[settings.cooling]
+min_layer_time = 6
+min_speed = 15
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.fan]
+max_layer_time = 20
+max_speed = 100
+min_speed = 30
+
+[settings.fan.overhang]
+threshold = "95%"
+
+[settings.flow]
+ratio = 0.98
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode
+'''
+
+[settings.material]
+min_nozzle_hardness = 0
+price = 25
+
+[settings.temperature]
+softening = 75
+
+[settings.temperature.bed]
+cool = 62
+engineering = 75
+high_temperature = 80
+supertack = 35
+textured_pei = 62
+
+[settings.temperature.first_layer_bed]
+cool = 66
+engineering = 80
+high_temperature = 80
+supertack = 35
+textured_pei = 66

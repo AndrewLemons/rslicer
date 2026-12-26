@@ -1,0 +1,26 @@
+schema = 1
+kind = "process"
+id = "magicmaker/fine-fast-0.10"
+name = "Fine Fast"
+extends = "magicmaker/base"
+
+[for]
+printer = ["magicmaker/hqs-sf", "magicmaker/klipper-base"]
+
+[settings.acceleration]
+bridge = 3000
+
+[settings.layer]
+height = 0.1
+
+[settings.speed]
+first_layer = 30
+first_layer_infill = 50
+first_layer_travel = 150
+internal_solid_infill = 250
+outer_wall = 150
+sparse_infill = 250
+top_surface = 180
+
+[settings.support]
+top_z_distance = 0.1

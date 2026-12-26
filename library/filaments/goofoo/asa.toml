@@ -1,0 +1,39 @@
+schema = 1
+kind = "filament"
+id = "goofoo/asa"
+name = "ASA"
+extends = "base/asa"
+
+[settings.flow]
+ratio = 0.93
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+
+[settings.material]
+vendor = "Goofoo"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 12
+
+[settings.temperature.bed]
+supertack = 0
+
+[settings.temperature.first_layer_bed]
+high_temperature = 100
+supertack = 0
+textured_pei = 105
+
+[[when]]
+nozzle_flow = "extra_high"
+[when.settings.flow]
+max_volumetric_speed = 25
+
+[[when]]
+printer = ["bambu/base", "generic/belt-printer", "generic/klipper-printer", "generic/marlin-printer", "generic/repetier-printer", "generic/rrf-printer", "generic/toolchanger-printer", "prusa/coreone-indx-base", "snapmaker/klipper-base", "vivedino/klipper-base"]
+nozzle_flow = "high"
+[when.settings.flow]
+max_volumetric_speed = 20

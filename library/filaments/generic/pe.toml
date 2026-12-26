@@ -1,0 +1,18 @@
+schema = 1
+kind = "filament"
+id = "generic/pe"
+name = "PE"
+extends = "base/pe"
+description = "This is neither a commonly used filament, nor one of Bambu filaments, and it varies a lot from brand to brand. So, it's highly recommended to ask its vendor for suitable profile before printing and adjust some parameters according to its performances."
+
+[filament]
+codes = { bambu = "GFP99" }
+
+[settings.material]
+density = 1.24
+vendor = "Generic"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 12
+volume = 5

@@ -1,0 +1,37 @@
+schema = 1
+kind = "filament"
+id = "snapmaker/fiberon-petg-esd"
+name = "Fiberon PETG-ESD"
+extends = "snapmaker/petg-base"
+replaces = "polymaker/fiberon-petg-esd"
+
+[filament]
+codes = { bambu = "GFL06" }
+
+[for]
+printer = "snapmaker/u1"
+nozzle = 0.4
+
+[settings.fan]
+max_layer_time = 31
+max_speed = 20
+min_speed = 10
+
+[settings.material]
+density = 1.24
+price = 30
+vendor = "Polymaker"
+
+[settings.pressure_advance]
+value = 0.04
+
+[settings.retraction]
+length = 1.8
+min_travel = 0
+
+[settings.temperature]
+first_layer_nozzle = 280
+max_nozzle = 290
+min_nozzle = 250
+nozzle = 280
+softening = 77

@@ -1,0 +1,182 @@
+schema = 1
+kind = "process"
+id = "creality/draft-0.24"
+name = "Draft"
+extends = "creality/base"
+
+[[for]]
+printer = ["creality/cr-10-max", "creality/cr-10-se", "creality/ender-3", "creality/ender-3-pro", "creality/ender-3-s1-plus", "creality/ender-3-v2", "creality/ender-3-v2-neo", "creality/ender-3-v3-ke", "creality/ender-3-v3-se", "creality/ender-3-v4", "creality/k1-cfs-c", "creality/k1-max-cfs-c", "creality/k1-se-cfs-c", "creality/k1c-cfs-c"]
+
+[[for]]
+printer = "creality/ender-5-pro-2019"
+nozzle = [0.3, 0.4, 0.5, 0.6, 0.8]
+
+[[for]]
+printer = ["creality/cr-6-max", "creality/cr-6-se"]
+nozzle = [0.4, 0.6]
+
+[[for]]
+printer = ["creality/ender-3-v3", "creality/ender-3-v3-plus", "creality/hi", "creality/k1", "creality/k1-max", "creality/k1-se", "creality/k1c", "creality/k2", "creality/k2-plus", "creality/k2-pro", "creality/sparkx-i7"]
+nozzle = 0.4
+
+[settings.bottom_shell]
+layers = 3
+
+[settings.layer]
+height = 0.24
+
+[[when]]
+printer = ["creality/cr-10-max", "creality/ender-3-v2", "creality/ender-3-v2-neo", "creality/ender-5-pro-2019"]
+[when.settings.flow_ratio]
+bridge = 0.95
+[when.settings.top_shell]
+layers = 4
+
+[[when]]
+printer = ["creality/cr-10-max", "creality/ender-3-v2", "creality/ender-3-v2-neo", "creality/ender-5-pro-2019"]
+nozzle = 0.4
+[when.settings.line_width]
+top_surface = 0.45
+
+[[when]]
+printer = ["creality/cr-10-se", "creality/ender-3-v3-ke", "creality/ender-3-v3-se"]
+[when.settings.bottom_shell]
+layers = 4
+
+[[when]]
+printer = ["creality/cr-6-max", "creality/cr-6-se"]
+[when.settings.layer]
+height = 0.2
+[when.settings.top_shell]
+layers = 3
+
+[[when]]
+printer = ["creality/cr-6-max", "creality/cr-6-se"]
+nozzle = 0.4
+[when.settings.layer]
+height = 0.24
+[when.settings.line_width]
+default = 0.5
+internal_solid_infill = 0.5
+outer_wall = 0.5
+support = 0.5
+top_surface = 0.5
+[when.settings.top_shell]
+layers = 4
+
+[[when]]
+printer = ["creality/ender-3", "creality/ender-3-pro"]
+nozzle = [0.4, 0.8]
+[when.settings.bottom_shell]
+layers = 5
+[when.settings.line_width]
+top_surface = 0.6
+
+[[when]]
+printer = ["creality/ender-3", "creality/ender-3-pro"]
+nozzle = 0.6
+[when.settings.bottom_shell]
+layers = 4
+
+[[when]]
+printer = ["creality/ender-3", "creality/ender-3-pro"]
+nozzle = 0.8
+[when.settings.line_width]
+default = 0.45
+first_layer = 0.42
+inner_wall = 0.45
+internal_solid_infill = 0
+outer_wall = 0.45
+sparse_infill = 0.45
+support = 0.38
+top_surface = 0.4
+[when.settings.top_shell]
+layers = 7
+
+[[when]]
+printer = "creality/ender-3-s1-plus"
+[when.settings.skirt]
+loops = 1
+[when.settings.sparse_infill]
+density = "10%"
+[when.settings.speed]
+first_layer = 20
+first_layer_infill = 25
+[when.settings.top_shell]
+layers = 4
+
+[[when]]
+printer = "creality/ender-3-s1-plus"
+nozzle = 0.2
+[when.settings.line_width]
+internal_solid_infill = 0.2
+
+[[when]]
+printer = "creality/ender-3-v3-plus"
+[when.settings.speed]
+sparse_infill = 500
+
+[[when]]
+printer = "creality/ender-3-v3-se"
+[when.settings.speed]
+bridge = 100
+gap_fill = 50
+[when.settings.speed.overhang]
+from_25_percent = 20
+[when.settings.support]
+top_z_distance = 0.15
+
+[[when]]
+printer = ["creality/ender-3-v4", "creality/k2-pro"]
+[when.settings.speed]
+bridge = 25
+gap_fill = 200
+inner_wall = 230
+internal_solid_infill = 230
+sparse_infill = 230
+[when.settings.speed.overhang]
+from_25_percent = 30
+from_50_percent = 20
+
+[[when]]
+printer = "creality/hi"
+[when.settings.acceleration]
+first_layer = 3000
+inner_wall = 5000
+top_surface = 2000
+[when.settings.jerk]
+default = 10
+infill = 10
+travel = 10
+
+[[when]]
+printer = ["creality/k1", "creality/k1-cfs-c", "creality/k1-max", "creality/k1-max-cfs-c", "creality/k1-se", "creality/k1-se-cfs-c", "creality/k1c", "creality/k1c-cfs-c", "creality/k2-plus"]
+[when.settings.speed]
+sparse_infill = 250
+
+[[when]]
+printer = ["creality/k1-se", "creality/k1-se-cfs-c"]
+[when.settings.speed]
+slow_layers = 2
+top_surface = 150
+[when.settings.speed.overhang]
+from_50_percent = 25
+
+[[when]]
+printer = "creality/k2"
+[when.settings.speed]
+bridge = 25
+sparse_infill = 270
+
+[[when]]
+printer = "creality/sparkx-i7"
+[when.settings.acceleration]
+inner_wall = 4000
+outer_wall = 4000
+[when.settings.jerk]
+inner_wall = 6
+outer_wall = 6
+[when.settings.speed]
+top_surface = 180
+[when.settings.top_shell]
+thickness = 1.2

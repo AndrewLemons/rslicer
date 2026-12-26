@@ -1,0 +1,12 @@
+schema = 1
+kind = "filament"
+id = "eolas-prints/tpu-flex-93a"
+name = "TPU Flex 93A"
+extends = "eolas-prints/tpu-base"
+
+[settings.flow]
+max_volumetric_speed = 6
+
+[settings.material]
+price = 34.99
+vendor = "Eolas Prints"

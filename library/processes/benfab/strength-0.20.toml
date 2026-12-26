@@ -1,0 +1,30 @@
+schema = 1
+kind = "process"
+id = "benfab/strength-0.20"
+name = "Strength"
+extends = "benfab/base"
+
+[for]
+printer = "benfab/450"
+nozzle = 0.4
+
+[settings.elephant_foot]
+compensation = 0.1
+
+[settings.layer]
+height = 0.2
+
+[settings.speed]
+internal_solid_infill = 250
+outer_wall = 160
+top_surface = 200
+
+[settings.top_shell]
+thickness = 1
+
+[settings.travel]
+avoid_crossing_walls = true
+
+[settings.wall]
+loops = 6
+order = "inner_outer_inner"

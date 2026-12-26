@@ -1,0 +1,81 @@
+schema = 1
+kind = "printer"
+id = "printcepts/babybelt-pro"
+name = "BabyBelt Pro"
+extends = "base/klipper"
+
+[printer]
+maker = "Printcepts"
+model = "BabyBelt Pro"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/printcepts/babybelt-pro.png"
+bed = { texture = "assets/printcepts/babybelt-pro-bed.svg" }
+default = { process = "printcepts/standard-0.20", filaments = ["printcepts/generic-pla"] }
+starter_filaments = ["printcepts/generic-petg", "printcepts/generic-pla"]
+codes = { printcepts = "Printcepts_BabyBelt_Pro" }
+
+[installed]
+nozzle_material = "hardened_steel"
+
+[settings.bed]
+best_object_position = [0.5, 0.05]
+printable_area = [[0, 0], [95, 0], [95, 500], [0, 500]]
+printable_height = 100
+
+[settings.belt]
+build_plate_tilt_x = 45
+enabled = true
+remap_x = "reversed_x"
+remap_y = "positive_z"
+remap_z = "positive_y"
+
+[settings.capabilities]
+chamber_temperature_control = false
+
+[settings.gcode]
+end = '''
+PRINT_END'''
+start = '''
+;Start GCode
+PRINT_START ANGLE=[belt_slice_rotation_angle] EXTRUDER=[nozzle_temperature_initial_layer] BED=[hot_plate_temp_initial_layer] MATERIAL=[filament_type]
+'''
+
+[settings.limits.max_acceleration]
+z = 200
+
+[settings.limits.max_speed]
+x = 200
+y = 200
+
+[settings.multi_material]
+single_extruder = false
+
+[settings.prime_tower]
+purge = false
+
+[settings.retraction]
+deretraction_speed = 25
+length = 1.5
+speed = 20
+
+[settings.z_hop]
+height = 0
+surfaces = "top_and_bottom"
+
+[[when]]
+mode = "normal"
+[when.settings.limits.max_acceleration]
+e = 500
+extruding = 500
+retracting = 500
+x = 500
+y = 500
+z = 500
+[when.settings.limits.max_jerk]
+z = 0.2
+[when.settings.limits.max_speed]
+x = 50
+y = 50
+z = 5

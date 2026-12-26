@@ -1,0 +1,61 @@
+schema = 1
+kind = "filament"
+id = "bambu/pa-cf-base"
+name = "Bambu Lab PA-CF base"
+extends = "base/pa-cf"
+abstract = true
+
+[settings.auxiliary_fan]
+full_speed_layer = 2
+
+[settings.exhaust_fan]
+during_print_speed = 70
+on_completion_speed = 70
+
+[settings.fan]
+full_speed_layer = 2
+
+[settings.flow]
+ratio = 0.96
+
+[settings.temperature]
+softening = 170
+
+[settings.temperature.bed]
+supertack = 0
+
+[settings.temperature.first_layer_bed]
+supertack = 0
+
+[[when]]
+printer = ["bambu/a1", "bambu/h2s", "bambu/p1p", "bambu/p1s", "bambu/p2s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.gcode]
+filament_start = '''
+; Filament gcode
+{if activate_air_filtration[current_extruder] && support_air_filtration}
+M106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} 
+{endif}'''
+[when.settings.retraction.extruder_change]
+length = 0
+
+[[when]]
+printer = ["bambu/dual-nozzle-base", "bambu/h2s", "bambu/p2s", "deltamaker/base", "felix/base", "ginger-additive/ginger-g1", "lulzbot/base"]
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+'''
+
+[[when]]
+printer = ["bambu/x2d", "deltamaker/base", "felix/base", "ginger-additive/ginger-g1", "lulzbot/base"]
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.retraction.extruder_change]
+length = 3
+
+[[when]]
+printer = ["bambu/x2d", "deltamaker/base", "felix/base", "ginger-additive/ginger-g1", "lulzbot/base"]
+nozzle = [0.4, 0.6, 0.8]
+extruder = "bowden"
+[when.settings.retraction.extruder_change]
+length = 4

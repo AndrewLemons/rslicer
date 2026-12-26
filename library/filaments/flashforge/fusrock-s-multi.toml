@@ -1,0 +1,129 @@
+schema = 1
+kind = "filament"
+id = "flashforge/fusrock-s-multi"
+name = "FusRock S-Multi"
+extends = "flashforge/pa-base"
+
+[[for]]
+printer = ["flashforge/creator-5", "flashforge/creator-5-pro", "flashforge/guider-2s"]
+nozzle = [0.4, 0.6, 0.8]
+
+[[for]]
+printer = "flashforge/guider-3-ultra"
+nozzle = [0.4, 0.6]
+
+[settings.exhaust_fan]
+during_print_speed = 40
+
+[settings.fan]
+always_on = false
+max_speed = 50
+min_speed = 20
+off_first_layers = 3
+
+[settings.fan.overhang]
+threshold = "95%"
+
+[settings.flow]
+ratio = 0.96
+
+[settings.material]
+density = 1.29
+for_support = true
+min_nozzle_hardness = 3
+price = 30
+vendor = "FusRock"
+
+[settings.pressure_advance]
+value = 0.0325
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 13
+volume = 5
+
+[settings.temperature]
+max_nozzle = 280
+softening = 70
+
+[settings.temperature.bed]
+engineering = 80
+high_temperature = 80
+supertack = 0
+textured_cool = 0
+textured_pei = 80
+
+[settings.temperature.first_layer_bed]
+engineering = 80
+high_temperature = 80
+supertack = 0
+textured_cool = 0
+textured_pei = 80
+
+[[when]]
+printer = "flashforge/creator-5-pro"
+[when.settings.temperature]
+chamber = 60
+control_chamber = true
+
+[[when]]
+printer = ["flashforge/guider-2s", "flashforge/guider-3-ultra"]
+[when.settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+[when.settings.fan]
+always_on = true
+max_speed = 30
+min_speed = 10
+off_first_layers = 1
+support_interface_speed = 30
+[when.settings.fan.overhang]
+threshold = "25%"
+[when.settings.filament_change]
+unloading_speed = 35
+unloading_start_speed = 40
+[when.settings.flow]
+max_volumetric_speed = 12
+ratio = 0.97
+[when.settings.material]
+density = 1.21
+for_support = false
+min_nozzle_hardness = 0
+[when.settings.pressure_advance]
+value = 0.03
+[when.settings.prime_tower]
+min_purge = 5
+[when.settings.ramming.multi_tool]
+enabled = false
+flow = 10
+volume = 10
+[when.settings.temperature]
+first_layer_nozzle = 270
+min_nozzle = 265
+nozzle = 270
+softening = 90
+[when.settings.temperature.bed]
+cool = 85
+engineering = 85
+high_temperature = 75
+supertack = 60
+textured_cool = 40
+textured_pei = 85
+[when.settings.temperature.first_layer_bed]
+cool = 85
+engineering = 85
+high_temperature = 75
+supertack = 60
+textured_cool = 40
+textured_pei = 85
+
+[[when]]
+printer = ["flashforge/guider-2s", "flashforge/guider-3-ultra"]
+nozzle = 0.6
+[when.settings.cooling]
+min_speed = 12
+[when.settings.fan]
+max_layer_time = 15
+max_speed = 40
+[when.settings.material]
+density = 1.2

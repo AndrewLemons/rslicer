@@ -1,0 +1,87 @@
+schema = 1
+kind = "printer"
+id = "volumic/marlin-base"
+name = "Volumic Marlin base"
+extends = "base/marlin"
+abstract = true
+
+[settings.bed]
+printable_area = [[0, 0], [300, 0], [300, 200], [0, 200]]
+
+[settings.clearance]
+height_to_lid = 120
+height_to_rod = 40
+radius = 40
+
+[settings.extruder]
+color = ""
+
+[settings.gcode]
+before_layer_change = '''
+G92 E0'''
+end = '''
+M107
+M104 S0
+M140 S0
+G0 X1 Y199 F5000
+M84
+M300'''
+filament_change = '''
+M600'''
+pause = '''
+M601'''
+start = '''
+M117 Demarrage
+M106 S0
+M140 S[first_layer_bed_temperature]
+M104 T0 S[first_layer_temperature]
+G28
+G90
+M82
+G92 E0
+G1 Z5 F600
+G1 X1 Y199 F6000
+M109 T0 S[first_layer_temperature]
+M300 P350
+G92 E0
+M117 Impression'''
+
+[settings.layer]
+max_height = 0.3
+min_height = 0.025
+
+[settings.limits]
+write_to_gcode = false
+
+[settings.limits.max_acceleration]
+e = 0
+extruding = 0
+retracting = 0
+travel = 0
+x = 2000
+y = 2000
+z = 50
+
+[settings.limits.max_jerk]
+e = 0
+x = 0
+y = 0
+z = 0
+
+[settings.limits.max_speed]
+e = 0
+x = 0
+y = 0
+z = 0
+
+[settings.retraction]
+deretraction_speed = 30
+length = 2.4
+min_travel = 1
+
+[settings.retraction.tool_change]
+length = 6
+
+[settings.z_hop]
+height = 0
+type = "slope"

@@ -1,0 +1,25 @@
+schema = 1
+kind = "filament"
+id = "overture/air-pla"
+name = "Air PLA"
+extends = "overture/pla-base"
+
+[settings.flow]
+ratio = 0.95
+
+[settings.material]
+density = 0.82
+price = 27.99
+vendor = "Overture"
+
+[settings.ramming.multi_tool]
+flow = 8
+
+[settings.temperature]
+softening = 64
+
+[[when]]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/p1p", "bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.flow]
+max_volumetric_speed = 8

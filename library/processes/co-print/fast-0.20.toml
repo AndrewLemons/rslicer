@@ -1,0 +1,25 @@
+schema = 1
+kind = "process"
+id = "co-print/fast-0.20"
+name = "Fast"
+extends = "co-print/base"
+
+[for]
+printer = ["co-print/chromaset-ender-3-v3", "co-print/chromaset-ender-3-v3-plus", "co-print/chromaset-fast"]
+
+[settings.acceleration]
+inner_wall = 8000
+outer_wall = 3000
+
+[settings.layer]
+height = 0.2
+
+[settings.prime_tower]
+max_speed = 200
+
+[settings.speed]
+first_layer_infill = 100
+gap_fill = 300
+internal_solid_infill = 300
+outer_wall = 120
+top_surface = 150

@@ -1,0 +1,25 @@
+schema = 1
+kind = "filament"
+id = "vzbot/generic-pc"
+name = "Generic PC"
+extends = "base/pc"
+replaces = "generic/pc"
+
+[filament]
+codes = { bambu = "GFC99" }
+
+[for]
+printer = "vzbot/base"
+
+[settings.cooling]
+min_speed = 10
+
+[settings.flow]
+max_volumetric_speed = 50
+
+[settings.material]
+vendor = "Generic"
+
+[settings.temperature]
+max_nozzle = 280
+softening = 140

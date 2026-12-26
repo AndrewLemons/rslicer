@@ -1,0 +1,256 @@
+schema = 1
+kind = "filament"
+id = "printalot/pla"
+name = "PLA"
+extends = "base/pla"
+
+[for]
+printer = "bambu/base"
+
+[settings.cooling]
+min_layer_time = 8
+
+[settings.flow]
+max_volumetric_speed = 19
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+
+'''
+filament_start = '''
+; filament start gcode
+{if  (bed_temperature[current_extruder] >45)||(bed_temperature_initial_layer[current_extruder] >45)}M106 P3 S255
+{elsif(bed_temperature[current_extruder] >35)||(bed_temperature_initial_layer[current_extruder] >35)}M106 P3 S180
+{endif};Prevent PLA from jamming
+
+
+{if activate_air_filtration[current_extruder] && support_air_filtration}
+M106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} 
+{endif}'''
+
+[settings.material]
+adhesiveness = 100
+vendor = "PrintaLot"
+
+[settings.notes]
+filament = "PrintaLot PLA, 1.75 mm."
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 20
+
+[settings.temperature.bed]
+engineering = 55
+high_temperature = 55
+
+[settings.temperature.first_layer_bed]
+engineering = 55
+high_temperature = 55
+
+[[when]]
+nozzle = 0.2
+[when.settings.cooling]
+min_speed = 40
+[when.settings.flow]
+max_volumetric_speed = 1.6
+[when.settings.flush]
+volumetric_speed = 3
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+{if  (bed_temperature[current_extruder] >35)||(bed_temperature_initial_layer[current_extruder] >35)}M106 P3 S255
+{elsif(bed_temperature[current_extruder] >30)||(bed_temperature_initial_layer[current_extruder] >30)}M106 P3 S180
+{endif}
+
+{if activate_air_filtration[current_extruder] && support_air_filtration}
+M106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} 
+{endif}'''
+
+[[when]]
+printer = "bambu/a1"
+[when.settings.cooling]
+min_speed = 20
+[when.settings.fan]
+max_layer_time = 80
+max_speed = 80
+min_speed = 60
+[when.settings.flush]
+volumetric_speed = 0
+[when.settings.prime_tower]
+temperature_drop = 0
+[when.settings.temperature.bed]
+engineering = 0
+high_temperature = 65
+textured_pei = 65
+[when.settings.temperature.first_layer_bed]
+engineering = 0
+high_temperature = 65
+textured_pei = 65
+
+[[when]]
+printer = "bambu/a1-mini"
+[when.settings.cooling]
+min_speed = 20
+[when.settings.fan]
+max_layer_time = 80
+max_speed = 80
+min_speed = 60
+[when.settings.flush]
+volumetric_speed = 0
+[when.settings.prime_tower]
+temperature_drop = 0
+[when.settings.temperature.bed]
+engineering = 0
+high_temperature = 60
+textured_pei = 65
+[when.settings.temperature.first_layer_bed]
+engineering = 0
+high_temperature = 60
+textured_pei = 65
+
+[[when]]
+printer = "bambu/a2l"
+[when.settings.fan]
+max_layer_time = 80
+max_speed = 80
+min_speed = 60
+[when.settings.fan.overhang]
+threshold = "25%"
+[when.settings.flush]
+fast_temperature = 220
+volumetric_speed = 0
+[when.settings.gcode]
+filament_start = ""
+[when.settings.prime_tower]
+temperature_drop = 0
+
+[[when]]
+printer = "bambu/h2c"
+[when.settings.auxiliary_fan]
+speed = 75
+[when.settings.prime_volume]
+filament_change = 30
+hotend_change = 30
+[when.settings.ramming.extruder_change]
+length = 4
+[when.settings.ramming.hotend_change]
+length = 4
+pre_cooling_temperature = 180
+travel_time = 1
+[when.settings.retraction.hotend_change]
+length = 18
+[when.settings.temperature]
+preheat_change = 20
+
+[[when]]
+printer = ["bambu/h2c", "bambu/h2d", "bambu/h2d-pro"]
+[when.settings.cooling]
+min_speed = 20
+[when.settings.flush]
+volumetric_speed = 0
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+'''
+[when.settings.retraction.extruder_change]
+enabled = true
+
+[[when]]
+printer = ["bambu/h2c", "bambu/h2s"]
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.flush]
+volumetric_speed = 0
+[when.settings.retraction]
+length = 0.4
+[when.settings.wipe]
+distance = 1
+enabled = true
+[when.settings.z_hop]
+type = "spiral"
+
+[[when]]
+printer = "bambu/h2s"
+[when.settings.auxiliary_fan]
+speed = 75
+[when.settings.cooling]
+min_speed = 20
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+'''
+
+[[when]]
+printer = "bambu/p1p"
+[when.settings.cooling]
+min_speed = 20
+[when.settings.fan]
+max_layer_time = 80
+min_speed = 50
+[when.settings.flush]
+volumetric_speed = 0
+[when.settings.prime_tower]
+temperature_drop = 0
+[when.settings.temperature.bed]
+engineering = 0
+high_temperature = 65
+textured_pei = 65
+[when.settings.temperature.first_layer_bed]
+engineering = 0
+high_temperature = 65
+textured_pei = 65
+
+[[when]]
+printer = ["bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+[when.settings.cooling]
+min_speed = 20
+[when.settings.flush]
+volumetric_speed = 0
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+{if  (bed_temperature[current_extruder] >55)||(bed_temperature_initial_layer[current_extruder] >55)}M106 P3 S200
+{elsif(bed_temperature[current_extruder] >50)||(bed_temperature_initial_layer[current_extruder] >50)}M106 P3 S150
+{elsif(bed_temperature[current_extruder] >45)||(bed_temperature_initial_layer[current_extruder] >45)}M106 P3 S50
+{endif}
+
+{if activate_air_filtration[current_extruder] && support_air_filtration}
+M106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} 
+{endif}'''
+[when.settings.prime_tower]
+temperature_drop = 0
+[when.settings.temperature.bed]
+engineering = 0
+[when.settings.temperature.first_layer_bed]
+engineering = 0
+
+[[when]]
+printer = ["bambu/p2s", "bambu/x2d"]
+[when.settings.auxiliary_fan]
+first_layers_speed = 40
+[when.settings.cooling]
+min_speed = 20
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+'''
+
+[[when]]
+printer = "bambu/x2d"
+[when.settings.prime_tower.interface]
+temperature = 220
+[when.settings.retraction.extruder_change]
+enabled = true
+length = 3
+
+[[when]]
+printer = "bambu/x2d"
+extruder = "bowden"
+[when.settings.retraction.extruder_change]
+length = 4

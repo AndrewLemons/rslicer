@@ -1,0 +1,17 @@
+schema = 1
+kind = "process"
+id = "twotrees/optimal-0.15"
+name = "Optimal"
+extends = "twotrees/base"
+
+[for]
+printer = "twotrees/sp-5-klipper"
+
+[settings.bottom_shell]
+layers = 4
+
+[settings.layer]
+height = 0.15
+
+[settings.top_shell]
+layers = 5

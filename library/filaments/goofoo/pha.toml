@@ -1,0 +1,13 @@
+schema = 1
+kind = "filament"
+id = "goofoo/pha"
+name = "PHA"
+extends = "base/pha"
+
+[settings.material]
+vendor = "Goofoo"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 6
+volume = 5

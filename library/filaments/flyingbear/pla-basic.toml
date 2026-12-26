@@ -1,0 +1,22 @@
+schema = 1
+kind = "filament"
+id = "flyingbear/pla-basic"
+name = "PLA Basic"
+extends = "flyingbear/pla-base"
+
+[for]
+printer = "flyingbear/ghost7"
+
+[settings.flow]
+ratio = 0.98
+
+[settings.material]
+vendor = "FlyingBear"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.034
+
+[settings.temperature]
+first_layer_nozzle = 210
+nozzle = 210

@@ -1,0 +1,56 @@
+schema = 1
+kind = "filament"
+id = "co-print/generic-pla"
+name = "Generic PLA"
+extends = "base/pla"
+replaces = "generic/pla"
+
+[filament]
+codes = { bambu = "GFL99" }
+
+[for]
+printer = "co-print/base"
+
+[settings.cooling]
+min_layer_time = 5
+min_speed = 10
+
+[settings.exhaust_fan]
+during_print_speed = 100
+on_completion_speed = 100
+
+[settings.fan]
+full_speed_layer = 3
+max_layer_time = 50
+
+[settings.filament_change]
+cooling_moves = 0
+
+[settings.flow]
+max_volumetric_speed = 14
+ratio = 0.95
+
+[settings.gcode]
+filament_end = " "
+filament_start = " "
+
+[settings.material]
+vendor = "Generic"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.05
+
+[settings.ramming.multi_tool]
+volume = 10
+
+[settings.temperature]
+first_layer_nozzle = 210
+max_nozzle = 250
+nozzle = 210
+
+[settings.temperature.bed]
+supertack = 35
+
+[settings.temperature.first_layer_bed]
+supertack = 35

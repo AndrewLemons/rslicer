@@ -1,0 +1,163 @@
+schema = 1
+kind = "filament"
+id = "bambu/generic-pva"
+name = "Generic PVA"
+extends = "bambu/pva-base"
+replaces = "generic/pva"
+
+[filament]
+codes = { bambu = "GFS99" }
+
+[[for]]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/a2l", "bambu/h2c", "bambu/p1p", "bambu/p1s", "bambu/p2s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e", "bambu/x2d"]
+
+[[for]]
+printer = ["bambu/h2d", "bambu/h2d-pro", "bambu/h2s"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.auxiliary_fan]
+first_layers_speed = 40
+
+[settings.drying]
+cooling_temperature = [40]
+softening_temperature = [75]
+
+[settings.drying.ams]
+heat_distortion_temperature = [75]
+suitable_models = ["1"]
+temperature = [65, 85, 65, 70]
+time = [12, 18, 12, 18]
+
+[settings.drying.chamber]
+bed_temperature = [90]
+time = [12]
+
+[settings.flow]
+max_volumetric_speed = 16
+ratio = 0.95
+volumetric_speed_coefficients = [0, 0, 0, 0, 0, 0]
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+
+'''
+
+[settings.material]
+adhesiveness = 704
+vendor = "Generic"
+
+[settings.retraction.extruder_change]
+length = 0
+
+[settings.retraction.hotend_change]
+length = 14
+
+[settings.temperature]
+max_nozzle = 240
+preheat_change = 10
+
+[settings.temperature.bed]
+engineering = 55
+
+[settings.temperature.first_layer_bed]
+engineering = 55
+
+[[when]]
+nozzle = 0.2
+[when.settings.flow]
+max_volumetric_speed = 0.5
+[when.settings.flush]
+volumetric_speed = 3
+
+[[when]]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/a2l"]
+[when.settings.cooling]
+min_layer_time = 8
+[when.settings.fan]
+max_layer_time = 80
+max_speed = 80
+min_speed = 60
+[when.settings.temperature]
+preheat_change = 0
+
+[[when]]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/a2l", "bambu/p1p"]
+[when.settings.auxiliary_fan]
+first_layers_speed = 0
+[when.settings.flush]
+volumetric_speed = 0
+[when.settings.prime_tower]
+temperature_drop = 0
+[when.settings.temperature.bed]
+engineering = 0
+high_temperature = 65
+textured_pei = 65
+[when.settings.temperature.first_layer_bed]
+engineering = 0
+high_temperature = 65
+textured_pei = 65
+
+[[when]]
+printer = "bambu/a2l"
+nozzle = 0.2
+[when.settings.cooling]
+min_speed = 40
+[when.settings.gcode]
+filament_start = ""
+
+[[when]]
+printer = "bambu/h2c"
+[when.settings.prime_volume]
+filament_change = 30
+hotend_change = 30
+[when.settings.ramming.extruder_change]
+length = 4
+[when.settings.ramming.hotend_change]
+length = 4
+pre_cooling_temperature = 180
+travel_time = 1
+[when.settings.temperature]
+preheat_change = 20
+
+[[when]]
+printer = ["bambu/h2c", "bambu/h2d", "bambu/h2d-pro"]
+[when.settings.auxiliary_fan]
+first_layers_speed = 0
+[when.settings.flush]
+volumetric_speed = 0
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+[when.settings.retraction.extruder_change]
+enabled = true
+
+[[when]]
+printer = "bambu/p1p"
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.fan]
+max_layer_time = 80
+min_speed = 50
+
+[[when]]
+printer = ["bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+[when.settings.auxiliary_fan]
+first_layers_speed = 0
+[when.settings.flush]
+volumetric_speed = 0
+[when.settings.prime_tower]
+temperature_drop = 0
+[when.settings.temperature]
+preheat_change = 0
+[when.settings.temperature.bed]
+engineering = 0
+[when.settings.temperature.first_layer_bed]
+engineering = 0
+
+[[when]]
+printer = "bambu/x2d"
+[when.settings.prime_tower.interface]
+temperature = 220
+[when.settings.retraction.extruder_change]
+enabled = true

@@ -1,0 +1,53 @@
+schema = 1
+kind = "process"
+id = "snapmaker/standard-0.14"
+name = "Standard"
+extends = "snapmaker/base"
+description = "Compared with the default profile of a 0.2 mm nozzle, it has a bigger layer height, and results in slightly visible layer lines, but shorter printing time."
+
+[for]
+printer = ["snapmaker/marlin2-base", "snapmaker/u1"]
+nozzle = 0.2
+
+[settings.layer]
+first_layer_height = 0.2
+height = 0.14
+
+[settings.speed]
+travel = 120
+
+[[when]]
+printer = "snapmaker/artisan"
+[when.settings.bottom_shell]
+layers = 4
+[when.settings.speed]
+first_layer_infill = 80
+travel = 190
+[when.settings.top_shell]
+layers = 5
+
+[[when]]
+printer = "snapmaker/j1"
+[when.settings.bottom_shell]
+layers = 4
+[when.settings.speed]
+inner_wall = 250
+travel = 300
+[when.settings.top_shell]
+layers = 5
+
+[[when]]
+printer = "snapmaker/u1"
+[when.settings.bottom_shell]
+paint_penetration_layers = 4
+[when.settings.layer]
+first_layer_height = 0.1
+[when.settings.prime_volume]
+default = 32
+[when.settings.speed]
+travel = 500
+[when.settings.support]
+bottom_z_distance = 0.14
+top_z_distance = 0.14
+[when.settings.top_shell]
+paint_penetration_layers = 6

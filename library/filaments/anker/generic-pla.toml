@@ -1,0 +1,42 @@
+schema = 1
+kind = "filament"
+id = "anker/generic-pla"
+name = "Generic PLA"
+extends = "anker/pla-base"
+replaces = "generic/pla"
+
+[filament]
+codes = { bambu = "GFL99" }
+
+[for]
+printer = "anker/base"
+
+[settings.cooling]
+min_speed = 10
+
+[settings.fan]
+max_layer_time = 100
+off_first_layers = 1
+
+[settings.flow]
+ratio = 0.98
+
+[settings.material]
+price = 15
+vendor = "Generic"
+
+[settings.temperature]
+first_layer_nozzle = 215
+nozzle = 210
+softening = 60
+
+[settings.temperature.bed]
+textured_pei = 45
+
+[settings.temperature.first_layer_bed]
+textured_pei = 45
+
+[[when]]
+nozzle = [0.4, 0.6]
+[when.settings.flow]
+max_volumetric_speed = 12

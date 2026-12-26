@@ -1,0 +1,88 @@
+schema = 1
+kind = "process"
+id = "bambu/standard-0.24"
+name = "Standard"
+extends = "bambu/base"
+description = "Compared with the default profile of a 0.8 mm nozzle, it has a smaller layer height, and results in less but still apparent layer lines and slightly higher printing quality, but longer printing time in some printing cases."
+
+[[for]]
+printer = ["bambu/a2l", "bambu/dual-nozzle-base", "bambu/h2s", "bambu/p2s"]
+nozzle = 0.4
+
+[[for]]
+printer = ["bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = [0.6, 0.8]
+
+[settings.acceleration]
+default = 8000
+outer_wall = 5000
+
+[settings.layer]
+height = 0.24
+
+[settings.speed.overhang]
+from_10_percent = 0
+from_25_percent = 50
+
+[[when]]
+nozzle = 0.4
+[when.settings.line_width]
+top_surface = 0.45
+[when.settings.speed]
+bridge = 50
+inner_wall = 300
+outer_wall = 200
+top_surface = 200
+travel = 1000
+[when.settings.speed.overhang]
+from_50_percent = 30
+from_75_percent = 10
+[when.settings.support]
+threshold_angle = 35
+[when.settings.top_shell]
+layers = 4
+paint_penetration_layers = 4
+
+[[when]]
+printer = "bambu/a2l"
+[when.settings.acceleration]
+default = 6000
+[when.settings.speed]
+gap_fill = 230
+inner_wall = 230
+internal_solid_infill = 230
+sparse_infill = 230
+travel = 500
+
+[[when]]
+printer = "bambu/h2s"
+nozzle_flow = ["high", "e3d_high"]
+[when.settings.speed]
+internal_solid_infill = 300
+
+[[when]]
+printer = ["bambu/h2s", "bambu/p1s", "bambu/p2s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+[when.settings.acceleration]
+default = 10000
+
+[[when]]
+printer = "bambu/p2s"
+[when.settings.speed]
+inner_wall = 230
+internal_solid_infill = 250
+sparse_infill = 270
+
+[[when]]
+printer = "bambu/x2d"
+tool = 2
+[when.settings.acceleration]
+default = 1000
+[when.settings.speed]
+outer_wall = 50
+
+[[when]]
+printer = "bambu/x2d"
+nozzle_flow = "standard"
+tool = 1
+[when.settings.acceleration]
+default = 10000

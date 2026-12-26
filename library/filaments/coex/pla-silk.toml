@@ -1,0 +1,21 @@
+schema = 1
+kind = "filament"
+id = "coex/pla-silk"
+name = "PLA+Silk"
+extends = "coex/pla-base"
+
+[settings.material]
+price = 30
+vendor = "COEX 3D"
+
+[settings.notes]
+filament = "Silk finish for aesthetic prints - slightly higher temperature than regular PLA"
+
+[settings.temperature]
+first_layer_nozzle = 245
+nozzle = 240
+
+[[when]]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/p1p", "bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+[when.settings.flow]
+ratio = 0.95

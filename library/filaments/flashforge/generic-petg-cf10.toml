@@ -1,0 +1,55 @@
+schema = 1
+kind = "filament"
+id = "flashforge/generic-petg-cf10"
+name = "Generic PETG-CF10"
+extends = "flashforge/petg-cf-base"
+
+[[for]]
+printer = ["flashforge/adventurer-4-series", "flashforge/adventurer-5m", "flashforge/adventurer-5m-pro"]
+nozzle = [0.3, 0.4, 0.6]
+nozzle_flow = "standard"
+
+[[for]]
+printer = ["flashforge/adventurer-5m", "flashforge/adventurer-5m-pro"]
+nozzle = 0.8
+
+[settings.auxiliary_fan]
+speed = 100
+
+[settings.fan]
+support_interface_speed = 100
+
+[settings.fan.overhang]
+speed = 90
+
+[settings.flow]
+ratio = 1
+
+[settings.material]
+vendor = "Generic"
+
+[settings.temperature]
+first_layer_nozzle = 245
+nozzle = 245
+
+[settings.temperature.bed]
+cool = 60
+engineering = 60
+textured_pei = 60
+
+[settings.temperature.first_layer_bed]
+cool = 60
+engineering = 60
+textured_pei = 60
+
+[[when]]
+printer = "flashforge/adventurer-4-series"
+[when.settings.flow]
+ratio = 1.138
+[when.settings.temperature]
+first_layer_nozzle = 255
+nozzle = 255
+[when.settings.temperature.bed]
+high_temperature = 80
+[when.settings.temperature.first_layer_bed]
+high_temperature = 80

@@ -1,0 +1,155 @@
+schema = 1
+kind = "printer"
+id = "elegoo/centauri-2"
+name = "Centauri 2"
+extends = "elegoo/klipper-base"
+
+[printer]
+maker = "Elegoo"
+nozzles = [0.2, 0.4, 0.6, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/elegoo/centauri-2.png"
+bed = { model = "assets/elegoo/centauri-bed.stl", texture = "assets/elegoo/centauri-bed.svg" }
+default = { process = "elegoo/standard-0.20", filaments = ["elegoo/pla"] }
+starter_filaments = ["elegoo/abs", "elegoo/asa", "elegoo/asa-cf", "elegoo/paht-cf", "elegoo/pc", "elegoo/pc-fr", "elegoo/pet-cf", "elegoo/petg", "elegoo/petg-hf", "elegoo/petg-pro", "elegoo/petg-translucent", "elegoo/petg-cf", "elegoo/petg-gf", "elegoo/pla", "elegoo/pla-basic", "elegoo/pla-galaxy", "elegoo/pla-glow", "elegoo/pla-marble", "elegoo/pla-matte", "elegoo/pla-pro", "elegoo/pla-silk", "elegoo/pla-sparkle", "elegoo/pla-translucent2", "elegoo/pla-wood", "elegoo/pla-plus", "elegoo/pla-cf", "elegoo/rapid-petg", "elegoo/rapid-pla-plus", "elegoo/rapid-tpu-95a", "elegoo/tpu-95a"]
+codes = { elegoo = "Elegoo-C2" }
+
+[installed]
+nozzle_material = "hardened_steel"
+
+[settings.bed]
+excluded_area = [[246, 0], [256, 0], [256, 20], [246, 20]]
+
+[settings.bed_mesh]
+max = [243, 245]
+min = [10, 10]
+probe_distance = [22, 22]
+
+[settings.capabilities]
+auxiliary_fan = true
+
+[settings.clearance]
+radius = 68
+
+[settings.extruder]
+offset = [0, 1.5]
+
+[settings.fan]
+speed_up_time = 0.5
+
+[settings.gcode]
+end = '''
+;===== C2_END_GCODE ================
+;===== date: 2026-01-16-001 =====================
+
+
+M140 S0 ;Turn-off bed
+M83
+G92 E0 ; zero the extruder
+G1 E-1.5 F1800
+G2 I0 J1 Z{max_layer_z+0.5} F3000 ; lower z a little
+M106 S0
+M106 P2 S0
+G90
+{if max_layer_z > 75}G1 Z{min(max_layer_z+5, printable_height+0.5)} F20000{else}G1 Z80 F20000 {endif}; Move print head up 
+G180 S9
+M104 S0
+M84
+'''
+filament_change = '''
+
+;==========C2_CHANGE_FILAMENT_GCODE==========
+;===== date: 2026-01-16-001 =====================
+M106 S0
+M106 P2 S0
+G1 Z{min(max_layer_z+3, printable_height+0.5)} F1200
+M6211 T[next_extruder] L[flush_length] M{old_filament_e_feedrate} N{new_filament_e_feedrate} Q[old_filament_temp] R[nozzle_temperature_range_high] S[new_filament_temp]
+T[next_extruder]
+'''
+layer_change = '''
+M73 L{layer_num+1}
+;LAYER:{layer_num+1}
+SET_PRINT_STATS_INFO TOTAL_LAYER=[total_layer_count] CURRENT_LAYER={layer_num+1}'''
+start = '''
+;===== C2_START_GCODE ================
+;===== date: 2026-01-16-001 =====================
+
+G90
+M104 S140
+M140 S[bed_temperature_initial_layer_single]
+M190 S[bed_temperature_initial_layer_single] A
+M106 S0
+BED_MESH_CALIBRATE mesh_min={adaptive_bed_mesh_min[0]},{adaptive_bed_mesh_min[1]} mesh_max={adaptive_bed_mesh_max[0]},{adaptive_bed_mesh_max[1]} ALGORITHM=[bed_mesh_algo] PROBE_COUNT={bed_mesh_probe_count[0]},{bed_mesh_probe_count[1]} ADAPTIVE=0 ADAPTIVE_MARGIN=0 FROM_SLICER=1
+M204 S{min(20000,max(1000,outer_wall_acceleration))} ;Call exterior wall print acceleration
+G28
+M109 S[nozzle_temperature_initial_layer]
+M6211 A1 L200 T[initial_no_support_extruder] Q[nozzle_temperature_initial_layer] R[nozzle_temperature_initial_layer] S[nozzle_temperature_initial_layer]
+T[initial_no_support_extruder]
+
+{if first_layer_print_min[1] > 0.5}
+G180 S7
+G1 X{print_bed_max[0]*0.5-1} Y-1.2 F20000
+G1 Z0.5 F900
+M109 S[nozzle_temperature_initial_layer]
+M83
+G92 E0 ;Reset Extruder
+G1 E6 F{min(1200, max(120, filament_max_volumetric_speed[initial_no_support_extruder]*60/2/2.5043))} 
+M106 S200
+G1 X{print_bed_max[0]*0.5-41} E20 F{min(12000, max(1200, filament_max_volumetric_speed[initial_no_support_extruder]*60/2/2.5043))} 
+G1 F6000
+G1 X{print_bed_max[0]*0.5-46} E0.8
+{else}
+G1 E30 F{min(1200, max(120, filament_max_volumetric_speed[initial_no_support_extruder]*60/2/2.5043))}
+{endif}
+M106 S0
+G180 S8
+G1 F20000
+G92 E0 ;Reset Extruder
+SET_PRINT_STATS_INFO TOTAL_LAYER=[total_layer_count] CURRENT_LAYER=0
+;LAYER_COUNT:[total_layer_count]
+;LAYER:0'''
+
+[settings.limits.max_jerk]
+e = 1
+
+[settings.limits.max_speed]
+e = 30
+
+[settings.motion]
+kinematics = "core_xy"
+
+[settings.output]
+scan_first_layer = true
+thumbnails = [{ size = [144, 144], format = "png" }]
+
+[settings.ramming]
+enabled = false
+
+[settings.retraction.tool_change]
+extra_restart_length = 0.5
+
+[settings.time_estimate]
+filament_load = 29
+filament_unload = 28
+
+[[when]]
+mode = "quiet"
+[when.settings.limits.max_speed]
+x = 200
+y = 200
+
+[[when]]
+nozzle = 0.2
+[when.printer]
+default = { process = "elegoo/standard-0.10" }
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "elegoo/standard-0.30" }
+
+[[when]]
+nozzle = 0.8
+[when.printer]
+default = { process = "elegoo/standard-0.40" }

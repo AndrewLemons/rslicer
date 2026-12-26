@@ -1,0 +1,40 @@
+schema = 1
+kind = "filament"
+id = "tiertime/generic-pa-cf"
+name = "Generic PA-CF"
+extends = "base/pa-cf"
+replaces = "generic/pa-cf"
+
+[filament]
+codes = { bambu = "GFN98" }
+
+[for]
+printer = "tiertime/base"
+
+[settings.cooling]
+min_speed = 20
+
+[settings.exhaust_fan]
+during_print_speed = 70
+enabled = true
+on_completion_speed = 70
+
+[settings.fan]
+full_speed_layer = 2
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+;M106 P3 S0
+'''
+filament_start = '''
+; Filament gcode
+;{if activate_air_filtration[current_extruder] && support_air_filtration}
+;M106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} 
+;{endif}'''
+
+[settings.material]
+vendor = "Generic"
+
+[settings.temperature]
+softening = 170

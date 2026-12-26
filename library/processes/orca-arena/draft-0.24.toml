@@ -1,0 +1,29 @@
+schema = 1
+kind = "process"
+id = "orca-arena/draft-0.24"
+name = "Draft"
+extends = "orca-arena/base"
+
+[for]
+printer = "orca-arena/x1-carbon"
+nozzle = 0.4
+
+[settings.elephant_foot]
+compensation = 0.15
+
+[settings.layer]
+height = 0.24
+
+[settings.line_width]
+top_surface = 0.45
+
+[settings.speed]
+gap_fill = 230
+inner_wall = 230
+internal_solid_infill = 230
+sparse_infill = 230
+top_surface = 200
+
+[settings.top_shell]
+layers = 3
+thickness = 0.6

@@ -1,0 +1,25 @@
+schema = 1
+kind = "process"
+id = "openeye/standard-0.40"
+name = "Standard"
+extends = "openeye/base"
+description = "Standard profile for 0.8mm nozzle, prioritizing speed."
+
+[for]
+printer = "openeye/peacock-v2"
+nozzle = 0.8
+
+[settings.ironing]
+inset = 0.41
+
+[settings.layer]
+height = 0.4
+
+[settings.sparse_infill.skeleton]
+line_width = 0.82
+
+[settings.sparse_infill.skin]
+line_width = 0.82
+
+[settings.top_surface]
+pattern = "monotonic"

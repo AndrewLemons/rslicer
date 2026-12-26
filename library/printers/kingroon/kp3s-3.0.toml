@@ -1,0 +1,85 @@
+schema = 1
+kind = "printer"
+id = "kingroon/kp3s-3.0"
+name = "KP3S 3.0"
+extends = "kingroon/marlin-base"
+
+[printer]
+maker = "Kingroon"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/kingroon/kp3s-3.0.png"
+bed = { model = "assets/kingroon/kp3s-3.0-bed.stl", texture = "assets/kingroon/klp1-bed.svg" }
+default = { process = "kingroon/standard-0.30", filaments = ["generic/pla"] }
+starter_filaments = ["generic/abs", "generic/asa", "generic/pa", "generic/pa-cf", "generic/pc", "generic/petg", "generic/pla", "generic/pla-cf", "generic/pva", "generic/tpu"]
+
+[installed]
+nozzle_material = "brass"
+
+[settings.bed]
+printable_area = [[0, 0], [180, 0], [180, 180], [0, 180]]
+printable_height = 180
+
+[settings.capabilities]
+air_filtration = false
+chamber_temperature_control = false
+
+[settings.fan]
+speed_up_overhangs_only = false
+speed_up_time = 1
+
+[settings.filament_change]
+cooling_tube_length = 0
+cooling_tube_position = 0
+extra_loading_distance = 0
+manual = true
+parking_position = 0
+
+[settings.layer]
+min_height = 0.1
+
+[settings.limits.max_acceleration]
+e = 10000
+extruding = 10000
+retracting = 10000
+x = 4000
+y = 4000
+z = 1100
+
+[settings.limits.max_speed]
+e = 50
+x = 300
+y = 300
+z = 30
+
+[settings.prime_tower]
+purge = false
+
+[settings.ramming]
+enabled = false
+
+[settings.retraction]
+length = 0.3
+min_travel = 3
+
+[settings.retraction.tool_change]
+length = 0.5
+
+[settings.z_hop]
+height = 0.2
+
+[[when]]
+mode = "quiet"
+[when.settings.limits.max_acceleration]
+e = 5000
+extruding = 9000
+retracting = 9000
+x = 9000
+y = 9000
+z = 100
+[when.settings.limits.max_speed]
+e = 60
+x = 200
+y = 200
+z = 12

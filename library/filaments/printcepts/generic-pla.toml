@@ -1,0 +1,18 @@
+schema = 1
+kind = "filament"
+id = "printcepts/generic-pla"
+name = "Generic PLA"
+extends = "printcepts/pla-base"
+replaces = "generic/pla"
+
+[filament]
+codes = { bambu = "GFL99" }
+
+[for]
+printer = "printcepts/babybelt-pro"
+
+[settings.material]
+vendor = "Generic"
+
+[settings.temperature]
+nozzle = 215

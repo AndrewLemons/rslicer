@@ -1,0 +1,16 @@
+schema = 1
+kind = "process"
+id = "wanhao-france/standard-0.20"
+name = "Standard"
+extends = "wanhao-france/base"
+
+[for]
+printer = ["wanhao-france/klipper-base", "wanhao-france/marlin2-base"]
+
+[settings.layer]
+height = 0.2
+
+[[when]]
+printer = ["wanhao-france/d12-230-pro-m2-mono-dual-pooptool", "wanhao-france/d12-230-pro-smartpad-mono-dual-pooptool"]
+[when.settings.acceleration]
+inner_wall = 1500

@@ -1,0 +1,31 @@
+schema = 1
+kind = "process"
+id = "elegoo/strength-0.30"
+name = "Strength"
+extends = "elegoo/base"
+
+[for]
+printer = ["elegoo/centauri", "elegoo/centauri-2", "elegoo/centauri-carbon", "elegoo/centauri-carbon-2", "elegoo/orangestorm-giga"]
+nozzle = 0.6
+
+[settings.layer]
+height = 0.3
+
+[settings.line_width]
+first_layer = 0.8
+
+[settings.travel]
+avoid_crossing_walls = true
+
+[settings.wall]
+loops = 5
+order = "inner_outer_inner"
+
+[[when]]
+printer = ["elegoo/centauri", "elegoo/centauri-2", "elegoo/centauri-carbon", "elegoo/centauri-carbon-2"]
+[when.settings.speed]
+inner_wall = 120
+outer_wall = 80
+top_surface = 120
+[when.settings.wall]
+loops = 4

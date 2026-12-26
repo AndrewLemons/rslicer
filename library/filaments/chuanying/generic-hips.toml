@@ -1,0 +1,65 @@
+schema = 1
+kind = "filament"
+id = "chuanying/generic-hips"
+name = "Generic HIPS"
+extends = "base/hips"
+replaces = "generic/hips"
+
+[filament]
+codes = { bambu = "GFS98" }
+
+[for]
+printer = "chuanying/x1"
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.cooling]
+min_layer_time = 8
+
+[settings.fan]
+always_on = true
+max_layer_time = 30
+max_speed = 30
+min_speed = 10
+off_first_layers = 2
+support_interface_speed = 40
+
+[settings.fan.overhang]
+speed = 50
+
+[settings.filament_change]
+unloading_speed = 35
+unloading_start_speed = 40
+
+[settings.flow]
+max_volumetric_speed = 12
+ratio = 1.01
+
+[settings.material]
+density = 1.04
+min_nozzle_hardness = 0
+price = 20
+vendor = "Generic"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.036
+
+[settings.prime_tower]
+min_purge = 5
+
+[settings.temperature]
+max_nozzle = 250
+
+[settings.temperature.bed]
+cool = 80
+engineering = 80
+high_temperature = 105
+supertack = 0
+textured_pei = 80
+
+[settings.temperature.first_layer_bed]
+cool = 80
+engineering = 80
+high_temperature = 105
+supertack = 0
+textured_pei = 80

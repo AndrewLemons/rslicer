@@ -1,0 +1,52 @@
+schema = 1
+kind = "process"
+id = "dremel/detail-0.10"
+name = "Detail"
+extends = "dremel/base"
+
+[for]
+printer = "dremel/base"
+
+[settings.layer]
+first_layer_height = 0.1
+height = 0.1
+
+[settings.speed]
+outer_wall = 35
+
+[settings.support]
+bottom_z_distance = 0.1
+top_z_distance = 0.1
+
+[settings.top_shell]
+layers = 10
+
+[[when]]
+printer = "dremel/3d20"
+[when.settings.sparse_infill]
+density = "30%"
+[when.settings.speed]
+first_layer_infill = 20
+gap_fill = 45
+inner_wall = 50
+internal_solid_infill = 45
+outer_wall = 30
+sparse_infill = 45
+support = 45
+top_surface = 45
+travel = 90
+[when.settings.support]
+bottom_z_distance = 0.4
+top_z_distance = 0.4
+[when.settings.top_shell]
+layers = 6
+
+[[when]]
+printer = "dremel/3d45"
+[when.settings.speed]
+inner_wall = 50
+internal_solid_infill = 40
+sparse_infill = 50
+[when.settings.support]
+bottom_z_distance = 0.4
+top_z_distance = 0.4

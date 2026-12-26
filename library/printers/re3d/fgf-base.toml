@@ -1,0 +1,34 @@
+schema = 1
+kind = "printer"
+id = "re3d/fgf-base"
+name = "Fgf base"
+extends = "re3d/base"
+abstract = true
+
+[settings.extruder]
+color = ""
+
+[settings.gcode]
+filament_change = '''
+M600'''
+start = '''
+M220 S100
+M221 S100
+G28
+G92 E0
+G1 Z0.3 F200
+'''
+
+[settings.prime_tower]
+purge = false
+
+[settings.ramming]
+enabled = false
+
+[settings.retraction]
+speed = 40
+
+[[when]]
+nozzle = 0.8
+[when.settings.layer]
+min_height = 0.3

@@ -1,0 +1,39 @@
+schema = 1
+kind = "process"
+id = "artillery/extra-fine-0.08"
+name = "Extra Fine"
+extends = "artillery/base"
+
+[for]
+printer = "artillery/klipper-base"
+nozzle = 0.4
+
+[settings.bottom_shell]
+layers = 7
+
+[settings.layer]
+height = 0.08
+
+[settings.speed]
+outer_wall = 100
+
+[settings.top_shell]
+thickness = 0.8
+
+[[when]]
+printer = "artillery/m1-pro"
+[when.settings.acceleration]
+top_surface = 20000
+travel = 1000
+[when.settings.prime_tower]
+width = 25
+[when.settings.speed]
+gap_fill = 350
+inner_wall = 350
+internal_solid_infill = 350
+outer_wall = 200
+sparse_infill = 450
+[when.settings.top_shell]
+layers = 9
+[when.settings.wall]
+generator = "classic"

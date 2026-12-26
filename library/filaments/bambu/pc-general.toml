@@ -1,0 +1,31 @@
+schema = 1
+kind = "filament"
+id = "bambu/pc-general"
+name = "PC"
+extends = "bambu/pc-base"
+
+[filament]
+codes = { bambu = "GFC00" }
+
+[settings.cooling]
+min_speed = 10
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+
+[settings.material]
+density = 1.185
+price = 36.99
+vendor = "Bambu Lab"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 16
+volume = 5
+
+[[when]]
+nozzle_flow = "extra_high"
+[when.settings.flow]
+max_volumetric_speed = 30

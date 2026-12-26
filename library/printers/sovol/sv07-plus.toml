@@ -1,0 +1,106 @@
+schema = 1
+kind = "printer"
+id = "sovol/sv07-plus"
+name = "SV07 Plus"
+extends = "sovol/klipper-base"
+
+[printer]
+maker = "Sovol"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/sovol/sv07-plus.png"
+bed = { model = "assets/sovol/sv07-plus-bed.stl", texture = "assets/sovol/sv07-plus-bed.svg" }
+default = { process = "sovol/standard-0.20", filaments = ["generic/pla"] }
+starter_filaments = ["generic/abs", "generic/petg", "generic/pla"]
+codes = { sovol = "Sovol-SV07Plus" }
+
+[settings.fan]
+kick_start_time = 0.2
+speed_up_overhangs_only = false
+speed_up_time = 0.5
+
+[settings.gcode]
+before_layer_change = '''
+;BEFORE_LAYER_CHANGE
+;G92 E0.0
+;[layer_z]
+
+'''
+end = '''
+END_PRINT'''
+filament_change = '''
+M600
+G1 E0.4 F1500 ; prime after color change'''
+layer_change = '''
+;AFTER_LAYER_CHANGE
+;[layer_z]'''
+pause = '''
+M601'''
+start = '''
+M190 S[bed_temperature_initial_layer_single] ; Setting bed temprature
+M109 S[nozzle_temperature_initial_layer] ; Setting hot-end temprature
+START_PRINT ; Running macro from klipper
+'''
+
+[settings.layer]
+max_height = 0.25
+min_height = 0.07
+
+[settings.limits.max_acceleration]
+e = 20000
+extruding = 4000
+retracting = 4000
+travel = 1500
+x = 8000
+y = 8000
+z = 400
+
+[settings.limits.max_jerk]
+e = 15
+x = 27
+y = 27
+z = 3.6
+
+[settings.limits.max_speed]
+e = 500
+z = 500
+
+[settings.output]
+relative_extrusion = false
+
+[settings.retraction]
+deretraction_speed = 140
+length = 0.5
+min_travel = 0.5
+speed = 140
+
+[settings.retraction.tool_change]
+length = 1
+
+[settings.wipe]
+distance = 1
+
+[settings.z_hop]
+height = 0
+type = "normal"
+
+[[when]]
+mode = "quiet"
+[when.settings.limits.max_acceleration]
+extruding = 1250
+retracting = 1250
+travel = 1250
+x = 960
+y = 960
+z = 200
+[when.settings.limits.max_jerk]
+e = 4.5
+x = 8
+y = 8
+z = 0.4
+[when.settings.limits.max_speed]
+e = 120
+x = 100
+y = 100
+z = 12

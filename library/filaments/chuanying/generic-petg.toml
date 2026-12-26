@@ -1,0 +1,55 @@
+schema = 1
+kind = "filament"
+id = "chuanying/generic-petg"
+name = "Generic PETG"
+extends = "generic/petg"
+replaces = "generic/petg"
+
+[for]
+printer = "chuanying/x1"
+
+[settings.auxiliary_fan]
+speed = 50
+
+[settings.cooling]
+min_speed = 30
+
+[settings.fan]
+max_layer_time = 30
+max_speed = 90
+min_speed = 40
+off_first_layers = 1
+support_interface_speed = 90
+
+[settings.fan.overhang]
+speed = 80
+threshold = "25%"
+
+[settings.flow]
+max_volumetric_speed = 12
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode 
+;right_extruder_material:PETG'''
+
+[settings.pressure_advance]
+enabled = true
+value = 0.046
+
+[settings.temperature.bed]
+high_temperature = 70
+
+[settings.temperature.first_layer_bed]
+high_temperature = 70
+
+[[when]]
+nozzle = 0.25
+[when.settings.cooling]
+min_speed = 15
+[when.settings.fan]
+max_speed = 80
+[when.settings.flow]
+max_volumetric_speed = 1.5
+[when.settings.pressure_advance]
+value = 0.1

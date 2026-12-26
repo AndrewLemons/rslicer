@@ -1,0 +1,26 @@
+schema = 1
+kind = "process"
+id = "qidi/standard-0.30"
+name = "Standard"
+extends = "qidi/base"
+
+[for]
+printer = "qidi/klipper-base"
+nozzle = 0.6
+
+[settings.layer]
+height = 0.3
+
+[[when]]
+printer = "qidi/x-max-4"
+[when.settings.speed]
+travel = 1000
+
+[[when]]
+printer = "qidi/x-plus-5"
+[when.settings.prime_tower]
+brim_width = 3
+[when.settings.speed]
+outer_wall = 120
+[when.settings.top_shell]
+layers = 4

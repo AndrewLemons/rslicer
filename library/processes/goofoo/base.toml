@@ -1,0 +1,60 @@
+schema = 1
+kind = "process"
+id = "goofoo/base"
+name = "Goofoo base"
+extends = "base/common"
+abstract = true
+
+[settings.acceleration]
+bridge = 2000
+inner_wall = 3000
+top_surface = 2500
+
+[settings.bottom_shell]
+thickness = 0.5
+
+[settings.elephant_foot]
+compensation = 0.2
+
+[settings.jerk]
+default = 15
+first_layer = 12
+infill = 15
+inner_wall = 15
+outer_wall = 10
+top_surface = 12
+travel = 20
+
+[settings.output]
+filename_format = "{input_filename_base}_{layer_height}mm_{filament_type[0]}_{printer_model}.gcode"
+
+[settings.prime_tower]
+enabled = false
+
+[settings.skirt]
+distance = 6
+loops = 4
+
+[settings.speed]
+bridge = 60
+first_layer = 60
+first_layer_infill = 105
+sparse_infill = 150
+support = 100
+travel = 300
+
+[settings.speed.overhang]
+from_50_percent = 25
+from_75_percent = 15
+
+[settings.support]
+xy_distance = 0.21
+
+[settings.support.tree]
+branch_angle = 30
+
+[settings.top_shell]
+thickness = 0
+
+[settings.travel]
+avoid_crossing_walls = true

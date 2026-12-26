@@ -1,0 +1,48 @@
+schema = 1
+kind = "printer"
+id = "qidi/q-base"
+name = "Q base"
+extends = "qidi/klipper-base"
+abstract = true
+
+[settings.bed]
+excluded_area = [[0, 0], [11, 0], [11, 16], [0, 16]]
+printable_height = 256
+
+[settings.capabilities]
+long_retraction_when_cut = 2
+multiple_bed_types = true
+
+[settings.clearance]
+distance_to_rod = 47
+height_to_lid = 152
+height_to_rod = 47
+radius = 75
+
+[settings.filament_change]
+cooling_tube_length = 0
+cooling_tube_position = 0
+extra_loading_distance = 5
+parking_position = 0
+
+[settings.gcode]
+before_layer_change = ""
+
+[settings.limits.max_acceleration]
+travel = 9000
+
+[settings.motion]
+kinematics = "core_xy"
+
+[settings.nozzle]
+volume = 125
+
+[settings.output]
+as_3mf = true
+
+[settings.time_estimate]
+filament_load = 35
+filament_unload = 35
+
+[settings.z_hop]
+below = 259

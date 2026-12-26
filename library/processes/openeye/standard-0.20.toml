@@ -1,0 +1,17 @@
+schema = 1
+kind = "process"
+id = "openeye/standard-0.20"
+name = "Standard"
+extends = "openeye/base"
+description = "Standard profile for 0.4mm nozzle, prioritizing speed."
+
+[for]
+printer = "openeye/peacock-v2"
+nozzle = 0.4
+
+[settings.layer]
+height = 0.2
+
+[settings.top_shell]
+paint_penetration_layers = 5
+thickness = 1

@@ -1,0 +1,44 @@
+schema = 1
+kind = "filament"
+id = "fdplast/tpu"
+name = "TPU"
+extends = "base/tpu"
+
+[settings.flow]
+ratio = 0.98
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+filament_start = '''
+; Filament gcode
+'''
+
+[settings.material]
+density = 1.26
+price = 27
+vendor = "FDplast"
+
+[settings.ramming.multi_tool]
+flow = 3.2
+volume = 0.1
+
+[settings.retraction]
+length = 0.4
+
+[settings.temperature]
+first_layer_nozzle = 180
+max_nozzle = 190
+min_nozzle = 175
+nozzle = 180
+
+[settings.temperature.bed]
+high_temperature = 60
+supertack = 0
+textured_pei = 60
+
+[settings.temperature.first_layer_bed]
+high_temperature = 60
+supertack = 0
+textured_pei = 60

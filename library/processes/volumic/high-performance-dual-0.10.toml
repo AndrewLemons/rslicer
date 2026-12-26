@@ -1,0 +1,37 @@
+schema = 1
+kind = "process"
+id = "volumic/high-performance-dual-0.10"
+name = "High Performance DUAL"
+extends = "volumic/base"
+
+[for]
+printer = ["volumic/exo42-idre", "volumic/exo65-idre", "volumic/sh65-idre"]
+
+[settings.bottom_shell]
+layers = 10
+
+[settings.layer]
+height = 0.1
+
+[settings.prime_tower]
+brim_width = 4
+max_speed = 200
+width = 20
+
+[settings.prime_volume]
+default = 20
+
+[settings.speed]
+first_layer = 160
+first_layer_infill = 160
+gap_fill = 280
+inner_wall = 220
+internal_solid_infill = 280
+outer_wall = 160
+sparse_infill = 280
+support = 280
+support_interface = 280
+top_surface = 135
+
+[settings.top_shell]
+layers = 10

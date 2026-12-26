@@ -1,0 +1,11 @@
+schema = 1
+kind = "process"
+id = "wanhao-france/standard-0.24"
+name = "Standard"
+extends = "wanhao-france/base"
+
+[for]
+printer = ["wanhao-france/d12-230-pro-m2-direct", "wanhao-france/d12-230-pro-m2-mono-dual", "wanhao-france/d12-230-pro-smartpad-direct", "wanhao-france/d12-230-pro-smartpad-mono-dual", "wanhao-france/d12-300-pro-m2-direct", "wanhao-france/d12-300-pro-m2-mono-dual", "wanhao-france/d12-300-pro-smartpad-direct", "wanhao-france/d12-300-pro-smartpad-mono-dual", "wanhao-france/d12-500-pro-m2-direct", "wanhao-france/d12-500-pro-m2-mono-dual", "wanhao-france/d12-500-pro-smartpad-direct", "wanhao-france/d12-500-pro-smartpad-mono-dual"]
+
+[settings.layer]
+height = 0.24

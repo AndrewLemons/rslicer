@@ -1,0 +1,49 @@
+schema = 1
+kind = "filament"
+id = "goofoo/pla-silk"
+name = "PLA Silk"
+extends = "base/pla-silk"
+
+[settings.cooling]
+min_layer_time = 8
+
+[settings.exhaust_fan]
+during_print_speed = 70
+on_completion_speed = 70
+
+[settings.flow]
+max_volumetric_speed = 7.5
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+filament_start = '''
+; Filament gcode
+'''
+
+[settings.material]
+min_nozzle_hardness = 3
+vendor = "Goofoo"
+
+[settings.ramming.multi_tool]
+enabled = true
+volume = 5
+
+[settings.retraction]
+length = 0.5
+
+[settings.temperature]
+first_layer_nozzle = 220
+nozzle = 220
+softening = 45
+
+[settings.temperature.bed]
+high_temperature = 55
+supertack = 45
+textured_pei = 55
+
+[settings.temperature.first_layer_bed]
+high_temperature = 55
+supertack = 45
+textured_pei = 55

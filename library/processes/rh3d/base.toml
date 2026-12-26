@@ -1,0 +1,123 @@
+schema = 1
+kind = "process"
+id = "rh3d/base"
+name = "RH3D base"
+extends = "base/common"
+abstract = true
+
+[settings.acceleration]
+bridge = 2000
+default = 20000
+first_layer = 5000
+inner_wall = 10000
+internal_solid_infill = 10000
+outer_wall = 15000
+sparse_infill = 12500
+travel = 10000
+
+[settings.acceleration.to_deceleration]
+enabled = false
+factor = "100%"
+
+[settings.bottom_shell]
+layers = 4
+
+[settings.bottom_surface]
+pattern = "monotonic_line"
+
+[settings.brim]
+type = "none"
+width = 0
+
+[settings.elephant_foot]
+compensation = 0.1
+
+[settings.ironing]
+line_spacing = 0.25
+speed = 100
+
+[settings.layer]
+first_layer_height = 0.2
+
+[settings.line_width]
+default = "110%"
+first_layer = "110%"
+inner_wall = "110%"
+internal_solid_infill = "125%"
+outer_wall = "100%"
+sparse_infill = "125%"
+support = "100%"
+top_surface = "90%"
+
+[settings.notes]
+process = "quiet"
+
+[settings.output]
+filename_format = "{input_filename_base}_{filament_type[0]}_{print_time}_{printer_model}.gcode"
+
+[settings.skirt]
+loops = 5
+min_length = 30
+
+[settings.solid_infill]
+pattern = "monotonic_line"
+
+[settings.sparse_infill]
+density = "20%"
+pattern = "cubic"
+wall_overlap = "25%"
+
+[settings.speed]
+bridge = 50
+first_layer = 100
+first_layer_infill = 150
+gap_fill = 120
+inner_wall = 600
+internal_solid_infill = 500
+outer_wall = 120
+small_wall = 300
+sparse_infill = 600
+support = 180
+support_interface = 120
+top_surface = 120
+
+[settings.speed.overhang]
+from_10_percent = 100
+from_50_percent = 30
+
+[settings.support]
+pattern_spacing = 2
+threshold_angle = 40
+xy_distance = 0.4
+
+[settings.support.interface]
+bottom_layers = 0
+top_layers = 3
+top_spacing = 0.2
+
+[settings.support.tree]
+branch_angle = 30
+
+[settings.top_shell]
+layers = 4
+
+[settings.travel]
+avoid_crossing_walls = true
+
+[settings.wall]
+loops = 3
+single_on_first_layer = true
+single_on_top = true
+
+[settings.wipe]
+before_outer_wall = true
+
+[[when]]
+printer = "rh3d/e3ng-v1.2s"
+[when.settings.acceleration]
+default = 10000
+outer_wall = 10000
+[when.settings.speed]
+inner_wall = 120
+internal_solid_infill = 160
+sparse_infill = 400

@@ -1,0 +1,23 @@
+schema = 1
+kind = "process"
+id = "tiertime/extra-draft-0.42"
+name = "Extra Draft"
+extends = "tiertime/base"
+description = "It has the biggest layer height for fastest printing but with very visible layer lines."
+
+[for]
+printer = ["tiertime/up400-pro", "tiertime/up600-hs"]
+nozzle = 0.6
+
+[settings.ironing]
+inset = 0.31
+
+[settings.layer]
+first_layer_height = 0.42
+height = 0.42
+
+[settings.speed]
+top_surface = 130
+
+[settings.support.organic]
+tip_diameter = 1.2

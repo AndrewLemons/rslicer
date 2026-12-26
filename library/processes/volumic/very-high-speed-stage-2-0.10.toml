@@ -1,0 +1,26 @@
+schema = 1
+kind = "process"
+id = "volumic/very-high-speed-stage-2-0.10"
+name = "Very High Speed (Stage 2)"
+extends = "volumic/base"
+
+[for]
+printer = ["volumic/exo42-stage-2", "volumic/exo65-stage-2", "volumic/sh65-stage-2", "volumic/vs30mk3-stage-2", "volumic/vs30sc2-stage-2"]
+
+[settings.bottom_shell]
+layers = 10
+
+[settings.layer]
+height = 0.1
+
+[settings.speed]
+gap_fill = 200
+internal_solid_infill = 200
+outer_wall = 140
+sparse_infill = 200
+support = 200
+support_interface = 200
+top_surface = 140
+
+[settings.top_shell]
+layers = 10

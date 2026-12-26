@@ -1,0 +1,12 @@
+schema = 1
+kind = "process"
+id = "comgrow/standard-0.20-alternative"
+name = "Standard (Alternative)"
+extends = "comgrow/base"
+
+[for]
+printer = "comgrow/t500"
+nozzle = 0.4
+
+[settings.layer]
+height = 0.2

@@ -1,0 +1,125 @@
+schema = 1
+kind = "filament"
+id = "qidi/tpu-aero"
+name = "TPU-Aero"
+
+[for]
+printer = ["qidi/klipper-base", "qidi/marlin-base"]
+nozzle = [0.4, 0.6]
+
+[settings.cooling]
+min_layer_time = 14
+min_speed = 20
+
+[settings.exhaust_fan]
+during_print_speed = 100
+enabled = true
+on_completion_speed = 0
+
+[settings.fan]
+always_on = true
+max_layer_time = 100
+min_speed = 100
+
+[settings.flow]
+max_volumetric_speed = 6
+ratio = 0.5
+
+[settings.gcode]
+filament_end = '''
+; Filament-specific end gcode 
+;END gcode for filament'''
+filament_start = '''
+; Filament start gcode'''
+
+[settings.material]
+adhesiveness = 600
+density = 1.15
+type = "TPU-AERO"
+vendor = "QIDI"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.03
+
+[settings.prime_volume]
+filament_change = 30
+
+[settings.retraction]
+length = 0
+
+[settings.temperature]
+first_layer_nozzle = 250
+max_nozzle = 270
+min_nozzle = 230
+nozzle = 250
+softening = 30
+
+[settings.temperature.bed]
+cool = 30
+engineering = 35
+high_temperature = 35
+supertack = 30
+textured_cool = 30
+textured_pei = 35
+
+[settings.temperature.first_layer_bed]
+cool = 30
+engineering = 35
+high_temperature = 35
+supertack = 30
+textured_cool = 30
+textured_pei = 35
+
+[[when]]
+printer = ["qidi/marlin-base", "qidi/x3-base"]
+[when.settings.gcode]
+filament_end = " "
+filament_start = " "
+[when.settings.material]
+adhesiveness = 0
+price = 40
+[when.settings.prime_volume]
+filament_change = 45
+
+[[when]]
+printer = "qidi/q-base"
+[when.settings.drying]
+cooling_temperature = [35]
+softening_temperature = [40]
+[when.settings.drying.ams]
+heat_distortion_temperature = [45]
+suitable_models = ["1"]
+temperature = [40, 40, 40, 40]
+time = [8, 8, 8, 8]
+[when.settings.drying.chamber]
+bed_temperature = [90]
+time = [12]
+[when.settings.prime_volume]
+filament_change = 45
+
+[[when]]
+printer = ["qidi/x-plus-5", "qidi/x-smart-5"]
+[when.settings.auxiliary_fan]
+off_first_layers = 3
+[when.settings.drying]
+cooling_temperature = [35]
+softening_temperature = [40]
+[when.settings.drying.ams]
+heat_distortion_temperature = [45]
+suitable_models = ["1"]
+temperature = [40, 40, 40, 40]
+time = [8, 8, 8, 8]
+[when.settings.drying.chamber]
+bed_temperature = [90]
+time = [12]
+[when.settings.prime_tower]
+temperature_drop = 0
+
+[[when]]
+printer = "qidi/x-smart-5"
+nozzle = 0.6
+[when.settings.flow]
+ratio = 0.55
+[when.settings.pressure_advance]
+value = 0.033

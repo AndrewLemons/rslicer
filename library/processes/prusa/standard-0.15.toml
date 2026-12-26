@@ -1,0 +1,86 @@
+schema = 1
+kind = "process"
+id = "prusa/standard-0.15"
+name = "Standard"
+extends = "prusa/base"
+
+[for]
+printer = ["prusa/mini-is", "prusa/mk3.5"]
+nozzle = [0.25, 0.4, 0.6]
+
+[settings.acceleration]
+outer_wall = 1500
+
+[settings.bottom_shell]
+layers = 4
+thickness = 0.5
+
+[settings.layer]
+height = 0.15
+
+[settings.speed]
+inner_wall = 70
+internal_solid_infill = 140
+top_surface = 40
+
+[settings.speed.overhang]
+from_10_percent = "80%"
+
+[settings.top_shell]
+layers = 5
+thickness = 0.7
+
+[[when]]
+nozzle = 0.4
+[when.settings.speed]
+bridge = 25
+first_layer = 20
+gap_fill = 40
+inner_wall = 80
+internal_solid_infill = 100
+outer_wall = 45
+sparse_infill = 110
+support = 60
+top_surface = 45
+travel = 300
+
+[[when]]
+nozzle = 0.6
+[when.settings.acceleration]
+default = 2000
+internal_solid_infill = 2500
+[when.settings.line_width]
+inner_wall = 0.6
+internal_solid_infill = 0.6
+outer_wall = 0.6
+sparse_infill = 0.6
+top_surface = 0.5
+[when.settings.speed]
+sparse_infill = 140
+top_surface = 70
+
+[[when]]
+printer = "prusa/mini-is"
+nozzle = 0.6
+[when.settings.support]
+bottom_z_distance = 0.25
+top_z_distance = 0.25
+[when.settings.support.interface]
+bottom_spacing = 0.2
+
+[[when]]
+printer = "prusa/mk3.5"
+nozzle = 0.4
+[when.settings.acceleration]
+bridge = 1000
+default = 1500
+internal_solid_infill = 2500
+sparse_infill = 2500
+travel = 3000
+[when.settings.speed]
+first_layer_infill = 35
+inner_wall = 80
+internal_solid_infill = 120
+small_wall = 40
+[when.settings.support]
+bottom_z_distance = 0.17

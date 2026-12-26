@@ -1,0 +1,11 @@
+schema = 1
+kind = "filament"
+id = "goofoo/90a-tpu"
+name = "90A TPU"
+extends = "goofoo/tpu-base"
+
+[settings.flow]
+max_volumetric_speed = 2
+
+[settings.material]
+vendor = "Goofoo"

@@ -1,0 +1,49 @@
+schema = 1
+kind = "printer"
+id = "z-bolt/s1000"
+name = "S1000"
+extends = "z-bolt/base"
+
+[printer]
+maker = "Z-Bolt"
+nozzles = [0.4, 0.6, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/z-bolt/s1000.png"
+bed = { model = "assets/z-bolt/s1000-bed.stl", texture = "assets/z-bolt/s1000-bed.svg" }
+default = { process = "z-bolt/standard-0.20", filaments = ["z-bolt/generic-pla"] }
+starter_filaments = ["z-bolt/generic-abs", "z-bolt/generic-abs-ht", "z-bolt/generic-pa", "z-bolt/generic-petg", "z-bolt/generic-pla"]
+
+[installed]
+nozzle_material = "hardened_steel"
+
+[settings.bed]
+printable_area = [[0, 0], [1000, 0], [1000, 1000], [0, 1000]]
+printable_height = 1000
+
+[settings.gcode]
+filament_change = ""
+start = '''
+START_PRINT T_BED=[bed_temperature_initial_layer] T_EXTRUDER=[nozzle_temperature_initial_layer] T_CHAMBER=[chamber_temperature]'''
+
+[settings.limits.max_acceleration]
+e = 1500
+extruding = 2500
+retracting = 1500
+
+[settings.output]
+thumbnails = [{ size = [144, 144], format = "png" }, { size = [900, 900], format = "png" }]
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "z-bolt/standard-0.30" }
+[when.settings.retraction]
+length = 0.7
+
+[[when]]
+nozzle = 0.8
+[when.printer]
+default = { process = "z-bolt/standard-0.40" }
+[when.settings.retraction]
+length = 0.8

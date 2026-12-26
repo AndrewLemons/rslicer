@@ -1,0 +1,38 @@
+schema = 1
+kind = "filament"
+id = "generic/pla-high-speed"
+name = "PLA High Speed"
+extends = "base/pla"
+
+[filament]
+codes = { bambu = "GFL95" }
+
+[settings.cooling]
+min_speed = 10
+
+[settings.flow]
+max_volumetric_speed = 18
+
+[settings.material]
+vendor = "Generic"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 25
+
+[settings.temperature.bed]
+high_temperature = 55
+
+[settings.temperature.first_layer_bed]
+high_temperature = 55
+
+[[when]]
+nozzle_flow = "extra_high"
+[when.settings.flow]
+max_volumetric_speed = 40
+
+[[when]]
+printer = ["bambu/base", "generic/belt-printer", "generic/klipper-printer", "generic/marlin-printer", "generic/repetier-printer", "generic/rrf-printer", "generic/toolchanger-printer", "prusa/coreone-indx-base", "snapmaker/klipper-base", "vivedino/klipper-base"]
+nozzle_flow = "high"
+[when.settings.flow]
+max_volumetric_speed = 25

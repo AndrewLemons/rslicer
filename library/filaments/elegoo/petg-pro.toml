@@ -1,0 +1,80 @@
+schema = 1
+kind = "filament"
+id = "elegoo/petg-pro"
+name = "PETG PRO"
+extends = "elegoo/petg-base"
+replaces = "elegoo/petg-pro-general"
+
+[for]
+printer = ["elegoo/klipper-base", "elegoo/marlin-base"]
+
+[settings.flow]
+max_volumetric_speed = 8
+
+[settings.material]
+density = 1.25
+vendor = "Elegoo"
+
+[settings.pressure_advance]
+enabled = false
+value = 0.02
+
+[settings.temperature]
+first_layer_nozzle = 240
+nozzle = 240
+
+[settings.temperature.bed]
+supertack = 35
+
+[settings.temperature.first_layer_bed]
+supertack = 35
+
+[[when]]
+nozzle = 0.2
+[when.settings.flow]
+max_volumetric_speed = 1
+
+[[when]]
+printer = ["elegoo/centauri", "elegoo/centauri-carbon"]
+[when.settings.fan.overhang]
+threshold = "50%"
+[when.settings.flow]
+max_volumetric_speed = 8
+[when.settings.pressure_advance]
+value = 0.024
+
+[[when]]
+printer = ["elegoo/centauri-2", "elegoo/centauri-carbon-2"]
+[when.settings.fan.overhang]
+threshold = "50%"
+[when.settings.flow]
+max_volumetric_speed = 5
+[when.settings.pressure_advance]
+enabled = true
+value = 0.1
+
+[[when]]
+printer = ["elegoo/neptune", "elegoo/neptune-2", "elegoo/neptune-2d", "elegoo/neptune-2s", "elegoo/neptune-3", "elegoo/neptune-x"]
+[when.settings.fan]
+max_speed = 100
+min_speed = 50
+[when.settings.temperature]
+first_layer_nozzle = 230
+nozzle = 230
+
+[[when]]
+printer = ["elegoo/neptune-3-max", "elegoo/neptune-3-plus", "elegoo/neptune-3-pro"]
+nozzle = [0.4, 0.6, 0.8, 1.0]
+[when.settings.fan]
+max_speed = 100
+min_speed = 50
+[when.settings.fan.overhang]
+threshold = "50%"
+[when.settings.temperature]
+first_layer_nozzle = 230
+nozzle = 230
+
+[[when]]
+printer = "elegoo/orangestorm-giga"
+[when.settings.flow]
+max_volumetric_speed = 21

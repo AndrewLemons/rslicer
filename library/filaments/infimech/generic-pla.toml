@@ -1,0 +1,18 @@
+schema = 1
+kind = "filament"
+id = "infimech/generic-pla"
+name = "Generic PLA"
+extends = "infimech/pla-base"
+replaces = "generic/pla"
+
+[filament]
+codes = { bambu = "GFL99" }
+
+[for]
+printer = "infimech/tx"
+
+[settings.material]
+vendor = "Generic"
+
+[settings.pressure_advance]
+value = 0.032

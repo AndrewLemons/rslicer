@@ -1,0 +1,106 @@
+schema = 1
+kind = "filament"
+id = "innovatiq/material4print-abs-natur-p1"
+name = "Material4Print ABS Natur P1"
+
+[for]
+printer = "innovatiq/tiq8"
+nozzle = 0.4
+process = "innovatiq/standard-0.20"
+
+[settings.cooling]
+min_layer_time = 0
+slow_down = false
+
+[settings.exhaust_fan]
+on_completion_speed = 70
+
+[settings.fan]
+max_layer_time = 30
+max_speed = 0
+min_speed = 0
+off_first_layers = 1000
+
+[settings.fan.overhang]
+enabled = false
+speed = 80
+threshold = "25%"
+
+[settings.filament_change]
+cooling_end_speed = 3.5
+cooling_moves = 2
+cooling_start_speed = 10
+loading_speed = 10
+loading_start_speed = 50
+stamping_distance = 45
+stamping_speed = 29
+unloading_speed = 100
+
+[settings.flow]
+max_volumetric_speed = 14
+ratio = 0.926
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode'''
+filament_start = '''
+M109 S{nozzle_temperature_initial_layer[current_extruder]}
+G1 x-12 Y-13 Z44 F4000
+G4 P400
+G1 X-55
+G1 X-13 Y-4
+G1 X-51 Y-26
+G1 X-12 Y-13
+G1 X-55
+G1 X-13 Y-4
+G1 X-51 Y-26
+G1 X-12 Y-13
+G1 x-12 Y-13 F4000; Filament gcode
+{if layer_z==0}G1 Z{first_layer_height + 2.0}{endif}
+{if layer_z==0}G1 X[first_layer_print_min_0] Y[first_layer_print_min_1]{endif}
+{if layer_z==0}G1 Z{layer_z}{endif}
+'''
+
+[settings.material]
+color = "#FFFFFF"
+density = 1.04
+price = 20
+shrinkage_xy = "99.2%"
+shrinkage_z = "99.18%"
+type = "ABS Material4Print Natur"
+vendor = "iQ Materials"
+
+[settings.notes]
+filament = "Filament file version 1.0 20250620"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 40
+
+[settings.retraction]
+deretraction_speed = 30
+length = 0.4
+speed = 30
+
+[settings.temperature]
+chamber = 75
+control_chamber = true
+first_layer_nozzle = 240
+max_nozzle = 280
+min_nozzle = 240
+nozzle = 240
+softening = 110
+
+[settings.temperature.bed]
+cool = 105
+engineering = 105
+high_temperature = 105
+supertack = 0
+textured_pei = 105
+
+[settings.temperature.first_layer_bed]
+cool = 105
+engineering = 105
+high_temperature = 105
+supertack = 0
+textured_pei = 105

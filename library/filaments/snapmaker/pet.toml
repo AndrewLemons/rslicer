@@ -1,0 +1,96 @@
+schema = 1
+kind = "filament"
+id = "snapmaker/pet"
+name = "PET"
+extends = "base/pet"
+
+[[for]]
+printer = "snapmaker/marlin2-base"
+nozzle = [0.4, 0.6, 0.8]
+
+[[for]]
+printer = "snapmaker/u1"
+nozzle = 0.4
+
+[settings.cooling]
+min_layer_time = 2
+min_speed = 35
+
+[settings.fan]
+max_layer_time = 7
+max_speed = 50
+min_speed = 26
+off_first_layers = 2
+
+[settings.fan.overhang]
+speed = 40
+
+[settings.filament_change]
+cooling_moves = 0
+loading_speed = 25
+unloading_speed = 25
+unloading_start_speed = 3
+
+[settings.flow]
+max_volumetric_speed = 6.8
+ratio = 1
+
+[settings.gcode]
+filament_end = ""
+filament_start = ""
+
+[settings.material]
+density = 1.29
+min_nozzle_hardness = 3
+price = 8
+vendor = "Snapmaker"
+
+[settings.notes]
+filament = "JiaNong PET 1.63x1.75mm"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.022
+
+[settings.prime_tower]
+min_purge = 0
+
+[settings.ramming.multi_tool]
+volume = 0
+
+[settings.temperature]
+first_layer_nozzle = 275
+max_nozzle = 280
+nozzle = 278
+softening = 230
+
+[settings.temperature.bed]
+high_temperature = 65
+textured_pei = 0
+
+[settings.temperature.first_layer_bed]
+high_temperature = 60
+textured_pei = 0
+
+[[when]]
+printer = ["snapmaker/a250-base", "snapmaker/a350-base"]
+[when.settings.cooling]
+min_speed = 50
+[when.settings.fan]
+max_speed = 40
+min_speed = 0
+[when.settings.fan.overhang]
+speed = 60
+[when.settings.flow]
+max_volumetric_speed = 6
+
+[[when]]
+printer = ["snapmaker/linear2-dual-base", "snapmaker/u1"]
+[when.settings.filament_change]
+cooling_end_speed = 60
+cooling_moves = 2
+cooling_start_speed = 35
+loading_speed = 35
+loading_start_speed = 35
+unloading_speed = 35
+unloading_start_speed = 35

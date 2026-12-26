@@ -1,0 +1,10 @@
+schema = 1
+kind = "filament"
+id = "3d-fuel/tough-pro-refuel"
+name = "Tough Pro Refuel"
+extends = "3d-fuel/pla-base"
+
+[settings.material]
+density = 1.26
+price = 32.95
+vendor = "3D-Fuel"

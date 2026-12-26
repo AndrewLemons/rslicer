@@ -1,0 +1,77 @@
+schema = 1
+kind = "filament"
+id = "meltingplot/asa"
+name = "ASA"
+extends = "base/asa"
+
+[for]
+printer = "meltingplot/base"
+
+[settings.cooling]
+min_layer_time = 22
+min_speed = 15
+
+[settings.flow]
+max_volumetric_speed = 33
+ratio = 0.926
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+
+[settings.material]
+color = "#123123"
+density = 1.11
+diameter = 2.85
+price = 46.65
+vendor = "Meltingplot"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 12
+
+[settings.temperature]
+first_layer_nozzle = 255
+nozzle = 255
+
+[settings.temperature.bed]
+cool = 90
+engineering = 90
+high_temperature = 90
+supertack = 0
+textured_pei = 90
+
+[settings.temperature.first_layer_bed]
+cool = 90
+engineering = 90
+supertack = 0
+textured_pei = 90
+
+[[when]]
+nozzle = 0.4
+[when.settings.cooling]
+min_layer_time = 2
+[when.settings.flow]
+max_volumetric_speed = 11
+
+[[when]]
+nozzle = 0.6
+[when.settings.cooling]
+min_layer_time = 5
+[when.settings.flow]
+max_volumetric_speed = 16
+
+[[when]]
+nozzle = 0.8
+[when.settings.cooling]
+min_layer_time = 10
+[when.settings.flow]
+max_volumetric_speed = 22
+
+[[when]]
+nozzle = 1.0
+[when.settings.cooling]
+min_layer_time = 15
+[when.settings.flow]
+max_volumetric_speed = 27

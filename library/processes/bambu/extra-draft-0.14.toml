@@ -1,0 +1,17 @@
+schema = 1
+kind = "process"
+id = "bambu/extra-draft-0.14"
+name = "Extra Draft"
+extends = "bambu/base"
+description = "Compared with the default profile of a 0.2 mm nozzle, it has a bigger layer height, and results in slightly visible layer lines, but shorter printing time."
+
+[for]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/p1p"]
+nozzle = 0.2
+
+[settings.layer]
+height = 0.14
+
+[settings.support]
+bottom_z_distance = 0.14
+top_z_distance = 0.14

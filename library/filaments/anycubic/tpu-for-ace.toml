@@ -1,0 +1,127 @@
+schema = 1
+kind = "filament"
+id = "anycubic/tpu-for-ace"
+name = "TPU for ACE"
+extends = "anycubic/tpu-base"
+
+[for]
+printer = ["anycubic/kobra-s1-max", "anycubic/kobra-x"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.exhaust_fan]
+during_print_speed = 5
+on_completion_speed = 5
+
+[settings.flow]
+max_volumetric_speed = 10
+ratio = 0.98
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode '''
+
+[settings.material]
+adhesiveness = 600
+vendor = "Anycubic"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.05
+
+[settings.ramming.multi_tool]
+flow = 0
+volume = 0
+
+[settings.retraction]
+length = 0.6
+
+[settings.temperature]
+max_nozzle = 240
+
+[[when]]
+nozzle = 0.6
+[when.settings.exhaust_fan]
+during_print_speed = 100
+enabled = true
+on_completion_speed = 80
+[when.settings.fan]
+internal_bridge_speed = 100
+max_layer_time = 80
+[when.settings.fan.overhang]
+threshold = "50%"
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+[when.settings.material]
+adhesiveness = 0
+density = 1.06
+[when.settings.pressure_advance]
+enabled = false
+value = 0.03
+[when.settings.retraction]
+length = 0.4
+[when.settings.temperature]
+max_nozzle = 250
+[when.settings.temperature.bed]
+high_temperature = 40
+textured_pei = 40
+[when.settings.temperature.first_layer_bed]
+high_temperature = 40
+textured_pei = 40
+
+[[when]]
+nozzle = 0.8
+[when.settings.fan]
+internal_bridge_speed = 100
+[when.settings.fan.overhang]
+threshold = "50%"
+[when.settings.flow]
+ratio = 1
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+[when.settings.material]
+adhesiveness = 0
+[when.settings.pressure_advance]
+enabled = false
+value = 0.038
+[when.settings.temperature]
+softening = 55
+[when.settings.temperature.bed]
+high_temperature = 40
+textured_pei = 40
+[when.settings.temperature.first_layer_bed]
+high_temperature = 40
+textured_pei = 40
+
+[[when]]
+printer = "anycubic/kobra-x"
+[when.settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+[when.settings.fan.overhang]
+threshold = "50%"
+[when.settings.flow]
+max_volumetric_speed = 8
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+[when.settings.pressure_advance]
+value = 0.04
+[when.settings.retraction]
+before_wipe = "0%"
+length = 1.2
+[when.settings.temperature]
+max_nozzle = 230
+softening = 60
+[when.settings.temperature.bed]
+high_temperature = 60
+textured_pei = 60
+[when.settings.temperature.first_layer_bed]
+high_temperature = 60
+textured_pei = 60
+[when.settings.wipe]
+distance = 2

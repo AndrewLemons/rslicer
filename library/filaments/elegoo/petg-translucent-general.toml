@@ -1,0 +1,21 @@
+schema = 1
+kind = "filament"
+id = "elegoo/petg-translucent-general"
+name = "PETG Translucent"
+extends = "elegoo/petg-base"
+
+[settings.fan]
+max_speed = 35
+
+[settings.material]
+density = 1.25
+vendor = "Elegoo"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 8
+volume = 5
+
+[settings.temperature]
+first_layer_nozzle = 255
+nozzle = 255

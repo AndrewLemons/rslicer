@@ -1,0 +1,37 @@
+schema = 1
+kind = "filament"
+id = "bambu/pa6-cf-general"
+name = "PA6-CF"
+extends = "base/pa6-cf"
+
+[filament]
+codes = { bambu = "GFN05" }
+
+[settings.fan]
+always_on = false
+max_layer_time = 5
+min_speed = 10
+
+[settings.fan.overhang]
+speed = 40
+threshold = "0%"
+
+[settings.material]
+price = 76.99
+vendor = "Bambu Lab"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 12
+volume = 5
+
+[settings.temperature]
+first_layer_nozzle = 275
+min_nozzle = 260
+nozzle = 275
+
+[settings.temperature.bed]
+supertack = 0
+
+[settings.temperature.first_layer_bed]
+supertack = 0

@@ -1,0 +1,87 @@
+schema = 1
+kind = "printer"
+id = "kingroon/kp3s-pro-v2"
+name = "KP3S PRO V2"
+extends = "kingroon/klipper-base"
+
+[printer]
+maker = "Kingroon"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/kingroon/kp3s-pro-v2.png"
+bed = { model = "assets/kingroon/kp3s-pro-s1-bed.stl", texture = "assets/kingroon/klp1-bed.svg" }
+default = { process = "kingroon/standard-0.20", filaments = ["generic/pla"] }
+starter_filaments = ["generic/abs", "generic/asa", "generic/pa", "generic/pa-cf", "generic/pc", "generic/petg", "generic/pla", "generic/pla-cf", "generic/pva", "generic/tpu"]
+
+[settings.bed]
+printable_area = [[0, 0], [205, 0], [205, 205], [0, 205]]
+printable_height = 200
+
+[settings.clearance]
+height_to_rod = 25
+radius = 45
+
+[settings.gcode]
+end = '''
+{if max_layer_z < max_print_height}G1 Z{z_offset+min(max_layer_z+2, max_print_height)} F600 ; Move print head up{endif}
+G1 X5 Y200 F6000 ; present print
+{if max_layer_z < max_print_height-10}G1 Z{z_offset+min(max_layer_z+20, max_print_height-10)} F600 ; Move print head further up{endif}
+{if max_layer_z < max_print_height*0.6}G1 Z{max_print_height*0.6} F600 ; Move print head further up{endif}
+M140 S0 ; turn off heatbed
+M104 S0 ; turn off temperature
+M107 ; turn off fan
+M84 X Y E ; disable motors
+END_PRINT'''
+filament_change = '''
+M600'''
+pause = '''
+M601'''
+start = '''
+START_PRINT EXTRUDER_TEMP=[first_layer_temperature] BED_TEMP=[first_layer_bed_temperature]
+CANCEL_POWEROFF
+G90 ; use absolute coordinates
+M83 ; extruder relative mode
+G92 E0'''
+
+[settings.layer]
+min_height = 0.05
+
+[settings.limits.max_acceleration]
+e = 10000
+extruding = 10000
+retracting = 10000
+z = 10000
+
+[settings.limits.max_jerk]
+e = 20
+x = 20
+y = 20
+
+[settings.limits.max_speed]
+e = 60
+
+[settings.output]
+thumbnails = [{ size = [300, 300], format = "png" }]
+
+[settings.retraction]
+by_firmware = true
+deretraction_speed = 45
+speed = 45
+
+[settings.wipe]
+enabled = false
+
+[[when]]
+mode = "quiet"
+[when.settings.limits.max_acceleration]
+e = 5000
+extruding = 9000
+retracting = 9000
+x = 9000
+y = 9000
+z = 100
+[when.settings.limits.max_jerk]
+e = 5
+x = 7
+y = 7

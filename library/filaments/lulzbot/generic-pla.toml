@@ -1,0 +1,39 @@
+schema = 1
+kind = "filament"
+id = "lulzbot/generic-pla"
+name = "Generic PLA"
+extends = "generic/pla"
+replaces = "generic/pla"
+
+[for]
+printer = ["lulzbot/mini-1", "lulzbot/taz-4-or-5", "lulzbot/taz-6", "lulzbot/taz-pro-dual"]
+
+[settings.flow]
+max_volumetric_speed = 8
+
+[settings.material]
+diameter = 2.85
+
+[[when]]
+printer = "lulzbot/mini-1"
+[when.settings.fan]
+min_speed = 75
+[when.settings.material]
+density = 1.25
+[when.settings.temperature]
+first_layer_nozzle = 210
+nozzle = 205
+[when.settings.temperature.bed]
+cool = 60
+engineering = 60
+high_temperature = 60
+supertack = 60
+textured_cool = 60
+textured_pei = 60
+[when.settings.temperature.first_layer_bed]
+cool = 60
+engineering = 60
+high_temperature = 60
+supertack = 60
+textured_cool = 60
+textured_pei = 60

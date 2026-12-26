@@ -1,0 +1,73 @@
+schema = 1
+kind = "process"
+id = "lh/detail-0.14"
+name = "Detail"
+extends = "lh/base"
+
+[for]
+printer = "lh/base"
+
+[settings.acceleration]
+bridge = 10000
+default = 20000
+inner_wall = 20000
+internal_solid_infill = 20000
+sparse_infill = 20000
+top_surface = 10000
+
+[settings.bottom_shell]
+layers = 5
+
+[settings.flow_ratio]
+bridge = 1.2
+internal_bridge = 1.2
+
+[settings.gap_fill]
+min_length = 10
+
+[settings.layer]
+height = 0.14
+
+[settings.shell]
+vertical_thickness = "moderate"
+
+[settings.skirt]
+loops = 2
+
+[settings.sparse_infill]
+wall_overlap = "10%"
+
+[settings.speed]
+first_layer_infill = 90
+first_layer_travel = 250
+gap_fill = 400
+inner_wall = 400
+internal_solid_infill = 400
+outer_wall = 400
+slow_layers = 2
+small_wall = "75%"
+small_wall_threshold = 3
+sparse_infill = 400
+support = 400
+support_interface = 400
+top_surface = 250
+
+[settings.support]
+bottom_z_distance = 0.15
+direction = 45
+enabled = true
+pattern = "rectilinear"
+pattern_spacing = 1.5
+style = "organic"
+type = "tree_auto"
+
+[settings.top_shell]
+layers = 6
+
+[settings.travel]
+avoid_crossing_walls = true
+max_detour = 50
+
+[settings.wall]
+generator = "arachne"
+min_length = 0.5

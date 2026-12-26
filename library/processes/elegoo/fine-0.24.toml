@@ -1,0 +1,17 @@
+schema = 1
+kind = "process"
+id = "elegoo/fine-0.24"
+name = "Fine"
+extends = "elegoo/base"
+
+[for]
+printer = ["elegoo/klipper-base", "elegoo/marlin-base"]
+nozzle = 0.8
+
+[settings.layer]
+height = 0.24
+
+[[when]]
+printer = ["elegoo/centauri", "elegoo/centauri-2", "elegoo/centauri-carbon", "elegoo/centauri-carbon-2"]
+[when.settings.layer]
+first_layer_height = 0.3

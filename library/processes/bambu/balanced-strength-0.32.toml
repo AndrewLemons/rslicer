@@ -1,0 +1,23 @@
+schema = 1
+kind = "process"
+id = "bambu/balanced-strength-0.32"
+name = "Balanced Strength"
+extends = "bambu/base"
+description = "Strength profile for 0.8mm nozzle, prioritizing strength."
+
+[for]
+printer = ["bambu/h2c", "bambu/h2d", "bambu/h2d-pro"]
+nozzle = 0.8
+
+[settings.layer]
+height = 0.32
+
+[settings.speed]
+bridge = 50
+gap_fill = 250
+inner_wall = 300
+
+[[when]]
+nozzle_flow = "high"
+[when.settings.speed]
+internal_solid_infill = 300

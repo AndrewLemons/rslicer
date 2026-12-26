@@ -1,0 +1,31 @@
+schema = 1
+kind = "filament"
+id = "creality/polysonic-pla"
+name = "PolySonic PLA"
+extends = "creality/pla-base"
+
+[for]
+printer = "creality/k2-plus"
+nozzle = 0.4
+
+[settings.auxiliary_fan]
+speed = 100
+
+[settings.cooling]
+min_layer_time = 12
+
+[settings.fan]
+off_first_layers = 3
+
+[settings.material]
+density = 1.23
+price = 24.99
+vendor = "Polymaker"
+
+[settings.retraction]
+before_wipe = "100%"
+
+[settings.temperature]
+first_layer_nozzle = 230
+nozzle = 230
+softening = 55

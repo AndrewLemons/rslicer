@@ -1,0 +1,9 @@
+schema = 1
+kind = "filament"
+id = "filar/petg-magenta"
+name = "PETG Magenta"
+extends = "filar/petg-base"
+
+[settings.material]
+color = "#B5174B"
+vendor = "FilAr"

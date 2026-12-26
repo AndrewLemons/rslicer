@@ -1,0 +1,139 @@
+schema = 1
+kind = "printer"
+id = "prusa/mini"
+name = "MINI"
+extends = "prusa/marlin2-base"
+
+[printer]
+maker = "Prusa"
+nozzles = [0.25, 0.4, 0.6, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/prusa/mini.png"
+bed = { model = "assets/prusa/mini-bed.stl", texture = "assets/prusa/mini-bed.svg" }
+default = { process = "prusa/standard-0.20", filaments = ["prusa/generic-pla"] }
+starter_filaments = ["prusa/generic-abs", "prusa/generic-asa", "prusa/generic-pa", "prusa/generic-pa-cf", "prusa/generic-pc", "prusa/generic-petg", "prusa/generic-pla", "prusa/generic-pla-cf", "prusa/generic-pva", "prusa/generic-tpu"]
+codes = { prusa = "MINI" }
+
+[installed]
+nozzle_material = "hardened_steel"
+
+[settings.bed]
+printable_area = [[0, 0], [180, 0], [180, 180], [0, 180]]
+printable_height = 180
+
+[settings.gcode]
+before_layer_change = '''
+;BEFORE_LAYER_CHANGE
+;[layer_z]
+G92 E0
+'''
+end = '''
+G1 E-1 F2100 ; retract
+{if max_layer_z < max_print_height}G1 Z{z_offset+min(max_layer_z+2, max_print_height)} F720 ; Move print head up{endif}
+G1 X178 Y178 F4200 ; park print head
+{if max_layer_z < max_print_height}G1 Z{z_offset+min(max_layer_z+30, max_print_height)} F720 ; Move print head further up{endif}
+G4 ; wait
+M104 S0 ; turn off temperature
+M140 S0 ; turn off heatbed
+M107 ; turn off fan
+M221 S100 ; reset flow
+M900 K0 ; reset LA
+M84 ; disable motors
+; max_layer_z = [max_layer_z]'''
+layer_change = '''
+;AFTER_LAYER_CHANGE
+;[layer_z]'''
+start = '''
+M862.3 P "MINI" ; printer model check
+G90 ; use absolute coordinates
+M83 ; extruder relative mode
+M104 S170 ; set extruder temp for bed leveling
+M140 S[first_layer_bed_temperature] ; set bed temp
+M109 R170 ; wait for bed leveling temp
+M190 S[first_layer_bed_temperature] ; wait for bed temp
+M204 T1250 ; set travel acceleration
+G28 ; home all without mesh bed level
+G29 ; mesh bed leveling 
+M204 T[machine_max_acceleration_travel] ; restore travel acceleration
+M104 S[first_layer_temperature] ; set extruder temp
+G92 E0
+G1 Y-2 X179 F2400
+G1 Z3 F720
+M109 S[first_layer_temperature] ; wait for extruder temp
+
+; intro line
+G1 X170 F1000
+G1 Z0.2 F720
+G1 X110 E8 F900
+G1 X40 E10 F700
+G92 E0
+
+M221 S95 ; set flow'''
+
+[settings.limits.max_acceleration]
+e = 5000
+extruding = 1250
+retracting = 5000
+travel = 3000
+x = 2500
+y = 2500
+z = 400
+
+[settings.limits.max_jerk]
+z = 0.2
+
+[settings.limits.max_speed]
+e = 80
+x = 180
+y = 180
+
+[settings.notes]
+printer = '''
+Don't remove the following keywords! These keywords are used in the "compatible printer" condition of the print and filament profiles to link the particular print and filament profiles to this printer profile.
+PRINTER_VENDOR_PRUSA3D
+PRINTER_MODEL_MINI
+'''
+
+[settings.output]
+thumbnails = [{ size = [16, 16], format = "qoi" }, { size = [220, 124], format = "qoi" }, { size = [200, 240], format = "qoi" }, { size = [640, 480], format = "png" }]
+
+[settings.retraction]
+before_wipe = "70%"
+deretraction_speed = 30
+length = 3.2
+speed = 70
+
+[settings.retraction.tool_change]
+length = 2
+
+[settings.time_estimate]
+filament_load = 17
+filament_unload = 16
+
+[settings.z_hop]
+height = 0.4
+slope_angle = 3
+
+[[when]]
+mode = "quiet"
+[when.settings.limits.max_acceleration]
+extruding = 2000
+x = 2000
+y = 2000
+z = 200
+[when.settings.limits.max_jerk]
+e = 2.5
+x = 9
+y = 9
+z = 0.4
+[when.settings.limits.max_speed]
+e = 25
+x = 200
+y = 200
+
+[[when]]
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.layer]
+max_height = 0.3
+min_height = 0.08

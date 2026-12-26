@@ -1,0 +1,52 @@
+schema = 1
+kind = "filament"
+id = "colido/generic-abs"
+name = "Generic ABS"
+extends = "base/abs"
+replaces = "generic/abs"
+
+[filament]
+codes = { bambu = "GFB99" }
+
+[for]
+printer = ["colido/diy-4.0", "colido/marlin2-base"]
+
+[settings.cooling]
+min_layer_time = 12
+min_speed = 20
+
+[settings.exhaust_fan]
+during_print_speed = 60
+
+[settings.fan]
+always_on = false
+min_speed = 25
+
+[settings.flow]
+max_volumetric_speed = 16
+
+[settings.material]
+vendor = "Generic"
+
+[settings.temperature]
+first_layer_nozzle = 240
+min_nozzle = 230
+nozzle = 240
+softening = 100
+
+[settings.temperature.bed]
+engineering = 90
+
+[settings.temperature.first_layer_bed]
+engineering = 90
+high_temperature = 100
+textured_pei = 100
+
+[[when]]
+printer = "colido/marlin2-base"
+[when.settings.fan]
+max_speed = 20
+[when.settings.temperature.bed]
+high_temperature = 95
+[when.settings.temperature.first_layer_bed]
+high_temperature = 95

@@ -1,0 +1,17 @@
+schema = 1
+kind = "filament"
+id = "flyingbear/other-pla-hyper"
+name = "Other PLA Hyper"
+extends = "flyingbear/pla-base"
+
+[for]
+printer = "flyingbear/s1"
+
+[settings.flow]
+max_volumetric_speed = 25
+
+[settings.material]
+vendor = "Other"
+
+[settings.pressure_advance]
+enabled = true

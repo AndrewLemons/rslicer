@@ -1,0 +1,82 @@
+schema = 1
+kind = "process"
+id = "prusa/detail-0.05"
+name = "Detail"
+extends = "prusa/base"
+
+[for]
+printer = ["prusa/core-one", "prusa/core-one-mmu3", "prusa/mini-is", "prusa/mk3.5", "prusa/mk4s", "prusa/xl-base"]
+nozzle = 0.25
+
+[settings.acceleration]
+bridge = 1000
+default = 1500
+inner_wall = 1200
+internal_solid_infill = 2000
+outer_wall = 800
+
+[settings.bottom_shell]
+layers = 10
+
+[settings.layer]
+height = 0.05
+
+[settings.line_width]
+inner_wall = 0.25
+internal_solid_infill = 0.25
+outer_wall = 0.25
+sparse_infill = 0.25
+
+[settings.raft]
+contact_distance = 0.1
+
+[settings.speed]
+bridge = 25
+gap_fill = 40
+inner_wall = 60
+internal_solid_infill = 140
+support = 60
+
+[settings.support]
+top_z_distance = 0.1
+
+[settings.top_shell]
+layers = 13
+
+[[when]]
+printer = ["prusa/core-one", "prusa/core-one-mmu3"]
+[when.settings.acceleration]
+default = 3000
+[when.settings.speed]
+gap_fill = 45
+
+[[when]]
+printer = "prusa/mini-is"
+[when.settings.acceleration]
+outer_wall = 1000
+sparse_infill = 2000
+[when.settings.raft]
+contact_distance = 0.15
+[when.settings.speed]
+internal_solid_infill = 100
+[when.settings.support]
+top_z_distance = 0.09
+
+[[when]]
+printer = "prusa/mk3.5"
+[when.settings.raft]
+contact_distance = 0.15
+[when.settings.speed]
+bridge = 30
+internal_solid_infill = 120
+[when.settings.support]
+top_z_distance = 0.09
+
+[[when]]
+printer = "prusa/xl-base"
+[when.settings.speed]
+inner_wall = 65
+internal_solid_infill = 100
+support = 70
+[when.settings.support]
+bottom_z_distance = 0.1

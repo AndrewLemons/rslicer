@@ -1,0 +1,152 @@
+schema = 1
+kind = "process"
+id = "comgrow/base"
+name = "Comgrow base"
+extends = "base/common"
+abstract = true
+
+[settings.acceleration]
+default = 3000
+first_layer = 1000
+inner_wall = 3000
+outer_wall = 1000
+travel = 3000
+
+[settings.bottom_shell]
+layers = 2
+
+[settings.brim]
+gap = 0
+width = 0
+
+[settings.elephant_foot]
+compensation = 0.1
+
+[settings.flow_ratio]
+bridge = 0.85
+
+[settings.fuzzy_skin]
+point_distance = 0.8
+thickness = 0.3
+walls = "painted_only"
+
+[settings.ironing]
+flow = "15%"
+line_spacing = 0.25
+speed = 15
+
+[settings.layer]
+first_layer_height = 0.24
+
+[settings.line_width]
+default = 0.4
+first_layer = 0.4
+inner_wall = 0.4
+internal_solid_infill = 0
+outer_wall = 0.4
+sparse_infill = 0.4
+support = 0.4
+top_surface = 0.4
+
+[settings.output]
+filename_format = "{printer_model}_{input_filename_base}_{filament_type[0]}_{layer_height}_{print_time}.gcode"
+label_objects = false
+
+[settings.output.exclude_object]
+enabled = false
+
+[settings.prime_tower]
+cone_angle = 0
+
+[settings.seam]
+gap = "5%"
+
+[settings.skirt]
+distance = 3
+layers = 2
+loops = 2
+
+[settings.sparse_infill]
+min_area = 10
+wall_overlap = "23%"
+
+[settings.speed]
+bridge = 25
+first_layer = 40
+first_layer_infill = 60
+gap_fill = 60
+inner_wall = 90
+outer_wall = 120
+support = 120
+top_surface = 40
+travel = 200
+
+[settings.speed.overhang]
+from_25_percent = 20
+from_50_percent = 15
+
+[settings.support]
+pattern = "rectilinear"
+pattern_spacing = 0.2
+style = "grid"
+top_z_distance = 0.15
+
+[settings.support.interface]
+bottom_layers = -1
+pattern = "rectilinear"
+top_layers = 3
+top_spacing = 0.2
+
+[settings.support.tree]
+branch_angle = 40
+
+[settings.top_shell]
+layers = 2
+
+[settings.wall]
+detect_thin = true
+loops = 2
+precise_outer = false
+
+[[when]]
+nozzle = 0.6
+[when.settings.line_width]
+default = 0.6
+first_layer = 0.6
+inner_wall = 0.6
+outer_wall = 0.6
+sparse_infill = 0.6
+support = 0.6
+top_surface = 0.6
+[when.settings.speed]
+first_layer = 45
+inner_wall = 140
+internal_solid_infill = 120
+sparse_infill = 150
+top_surface = 30
+travel = 170
+
+[[when]]
+nozzle = 0.8
+[when.settings.line_width]
+default = 0.8
+first_layer = 0.8
+inner_wall = 0.8
+outer_wall = 0.8
+sparse_infill = 0.8
+support = 0.8
+top_surface = 0.8
+[when.settings.speed]
+internal_solid_infill = 80
+outer_wall = 70
+support = 70
+travel = 110
+
+[[when]]
+printer = "comgrow/t500"
+nozzle = 0.4
+[when.settings.speed]
+gap_fill = 70
+inner_wall = 160
+outer_wall = 140
+support = 140

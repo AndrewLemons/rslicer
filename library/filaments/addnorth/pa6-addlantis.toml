@@ -1,0 +1,120 @@
+schema = 1
+kind = "filament"
+id = "addnorth/pa6-addlantis"
+name = "PA6 Addlantis"
+
+[[for]]
+printer = ["bambu/a2l", "bambu/h2c", "bambu/x2d"]
+
+[[for]]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/h2d", "bambu/h2d-pro", "bambu/h2s", "bambu/p1p", "bambu/p1s", "bambu/p2s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.auxiliary_fan]
+off_first_layers = 3
+
+[settings.cooling]
+min_layer_time = 15
+min_speed = 20
+slow_down = false
+
+[settings.drying]
+cooling_temperature = [65]
+softening_temperature = [85]
+
+[settings.drying.ams]
+heat_distortion_temperature = [90]
+temperature = [65, 80, 65, 80]
+time = [12, 12, 12, 12]
+
+[settings.drying.chamber]
+time = [18]
+
+[settings.exhaust_fan]
+during_print_speed = 70
+enabled = true
+on_completion_speed = 70
+
+[settings.fan]
+always_on = true
+full_speed_layer = 2
+max_layer_time = 5
+max_speed = 30
+min_speed = 10
+off_first_layers = 3
+
+[settings.fan.overhang]
+speed = 40
+threshold = "0%"
+
+[settings.flow]
+max_volumetric_speed = 8
+ratio = 0.99
+volumetric_speed_coefficients = [0, 0, 0, 0, 0, 0]
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+{if (bed_temperature[current_extruder] >80)||(bed_temperature_initial_layer[current_extruder] >80)}M106 P3 S255
+{elsif (bed_temperature[current_extruder] >60)||(bed_temperature_initial_layer[current_extruder] >60)}M106 P3 S180
+{endif}
+
+{if activate_air_filtration[current_extruder] && support_air_filtration}
+M106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} 
+{endif}'''
+
+[settings.material]
+adhesiveness = 300
+density = 1.18
+min_nozzle_hardness = 40
+price = 82
+type = "PA6"
+vendor = "addnorth"
+
+[settings.notes]
+filament = "File Version:2.62 - V.Pack:18_05_2026"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 12
+volume = 5
+
+[settings.retraction]
+length = 0.6
+
+[settings.retraction.extruder_change]
+length = 0
+
+[settings.temperature]
+chamber = 60
+first_layer_nozzle = 275
+max_nozzle = 285
+min_nozzle = 265
+nozzle = 275
+softening = 110
+
+[settings.temperature.bed]
+cool = 0
+engineering = 100
+high_temperature = 100
+supertack = 0
+textured_pei = 100
+
+[settings.temperature.first_layer_bed]
+cool = 0
+engineering = 100
+high_temperature = 100
+supertack = 0
+textured_pei = 100
+
+[settings.z_hop]
+height = 0.4
+
+[[when]]
+nozzle_flow = "high"
+extruder = "direct_drive"
+[when.settings.flow]
+max_volumetric_speed = 11

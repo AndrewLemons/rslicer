@@ -1,0 +1,29 @@
+schema = 1
+kind = "filament"
+id = "elegoo/pla-general"
+name = "PLA"
+extends = "elegoo/pla-base"
+
+[settings.fan]
+min_speed = 50
+
+[settings.flow]
+max_volumetric_speed = 21
+
+[settings.material]
+vendor = "Elegoo"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 20
+volume = 5
+
+[settings.temperature]
+first_layer_nozzle = 210
+nozzle = 210
+
+[settings.temperature.bed]
+supertack = 45
+
+[settings.temperature.first_layer_bed]
+supertack = 45

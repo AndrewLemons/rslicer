@@ -1,0 +1,15 @@
+schema = 1
+kind = "filament"
+id = "flashforge/kexcelled-tpu-64d"
+name = "Kexcelled TPU 64D"
+extends = "flashforge/tpu-base"
+
+[for]
+printer = "flashforge/adventurer-a5"
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.flow]
+max_volumetric_speed = 3.5
+
+[settings.material]
+vendor = "Kexcelled"

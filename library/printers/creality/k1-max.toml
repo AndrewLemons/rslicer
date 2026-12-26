@@ -1,0 +1,74 @@
+schema = 1
+kind = "printer"
+id = "creality/k1-max"
+name = "K1 Max"
+extends = "creality/klipper-base"
+
+[printer]
+maker = "Creality"
+nozzles = [0.4, 0.6, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/creality/k1-max.png"
+bed = { model = "assets/creality/k1-max-bed.stl", texture = "assets/creality/k1-max-bed.svg" }
+default = { process = "creality/standard-0.20", filaments = ["creality/generic-pla-hf"] }
+starter_filaments = ["creality/generic-abs", "creality/generic-asa", "creality/generic-pa-cf", "creality/generic-pc", "creality/generic-petg", "creality/generic-pla", "creality/generic-pla-hf", "creality/generic-pla-high-speed", "creality/generic-pla-matte", "creality/generic-pla-silk", "creality/generic-pla-cf", "creality/generic-speed-pla", "creality/generic-tpu"]
+
+[installed]
+nozzle_material = "brass"
+
+[settings.bed]
+default_type = "textured_pei"
+printable_area = [[0, 0], [300, 0], [300, 300], [0, 300]]
+printable_height = 300
+
+[settings.capabilities]
+air_filtration = true
+auxiliary_fan = true
+
+[settings.gcode]
+filament_change = '''
+G2 Z{z_after_toolchange + 0.4} I0.86 J0.86 P1 F10000 ; spiral lift a little from second lift
+G1 X0 Y245 F30000
+G1 Z{z_after_toolchange} F600'''
+
+[settings.limits.max_acceleration]
+z = 300
+
+[settings.limits.max_speed]
+z = 20
+
+[settings.nozzle]
+height = 4
+volume = 200
+
+[settings.prime_tower]
+purge = false
+
+[settings.retraction.tool_change]
+length = 1
+
+[settings.time_estimate]
+filament_load = 119
+
+[settings.z_hop]
+below = 299
+
+[[when]]
+nozzle = 0.4
+[when.settings.layer]
+max_height = 0.3
+[when.settings.nozzle]
+height = 2.5
+[when.settings.retraction.tool_change]
+length = 0
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "creality/standard-0.30" }
+
+[[when]]
+nozzle = 0.8
+[when.printer]
+default = { process = "creality/standard-0.40" }

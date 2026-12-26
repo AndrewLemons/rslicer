@@ -1,0 +1,31 @@
+schema = 1
+kind = "process"
+id = "prusa/quality-0.40"
+name = "Quality"
+extends = "prusa/base"
+
+[for]
+printer = ["prusa/core-one", "prusa/core-one-l", "prusa/mk3s", "prusa/mk4s", "prusa/xl-base"]
+nozzle = 0.8
+nozzle_flow = "standard"
+
+[settings.layer]
+height = 0.4
+
+[settings.speed]
+gap_fill = 35
+inner_wall = 50
+internal_solid_infill = 45
+sparse_infill = 90
+support = 50
+
+[[when]]
+printer = "prusa/mk3s"
+[when.settings.line_width]
+outer_wall = 0.6
+[when.settings.speed]
+first_layer_infill = 35
+gap_fill = 30
+inner_wall = 35
+sparse_infill = 50
+support = 40

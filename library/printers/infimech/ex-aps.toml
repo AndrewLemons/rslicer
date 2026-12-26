@@ -1,0 +1,35 @@
+schema = 1
+kind = "printer"
+id = "infimech/ex-aps"
+name = "EX+APS"
+extends = "infimech/base"
+
+[printer]
+maker = "InfiMech"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/infimech/ex-aps.png"
+bed = { model = "assets/infimech/ex-bed.stl", texture = "assets/infimech/ex-bed.svg" }
+default = { process = "infimech/standard-0.20", filaments = ["infimech/pla-basic"] }
+starter_filaments = ["infimech/abs", "infimech/pa-cf", "infimech/pc", "infimech/petg", "infimech/pla-basic", "infimech/pla-hyper", "infimech/tpu-basic"]
+
+[installed]
+nozzle_material = "brass"
+
+[settings.bed]
+excluded_area = [[242, 0], [250, 0], [250, 30], [242, 30]]
+printable_area = [[0, 0], [250, 0], [250, 250], [0, 250]]
+printable_height = 167
+
+[settings.gcode]
+layer_change = '''
+;AFTER_LAYER_CHANGE
+;[layer_z]
+M117 Layer {layer_num+1}/[total_layer_count] : {filament_settings_id[0]}'''
+
+[settings.output]
+thumbnails = [{ size = [430, 344], format = "png" }]
+
+[settings.z_hop]
+type = "auto"

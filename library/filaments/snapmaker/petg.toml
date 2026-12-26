@@ -1,0 +1,122 @@
+schema = 1
+kind = "filament"
+id = "snapmaker/petg"
+name = "PETG"
+extends = "snapmaker/petg-base"
+
+[[for]]
+printer = "snapmaker/marlin2-base"
+
+[[for]]
+printer = "snapmaker/u1"
+nozzle = 0.4
+
+[settings.cooling]
+min_speed = 20
+
+[settings.fan]
+off_first_layers = 2
+
+[settings.fan.overhang]
+threshold = "25%"
+
+[settings.flow]
+max_volumetric_speed = 10
+
+[settings.material]
+price = 30
+vendor = "Snapmaker"
+
+[settings.prime_tower]
+min_purge = 0
+
+[settings.retraction]
+length = 1.8
+min_travel = 0
+
+[settings.temperature]
+first_layer_nozzle = 255
+min_nozzle = 240
+
+[settings.temperature.bed]
+cool = 0
+high_temperature = 70
+supertack = 35
+textured_pei = 0
+
+[settings.temperature.first_layer_bed]
+cool = 0
+high_temperature = 70
+supertack = 35
+textured_pei = 0
+
+[[when]]
+nozzle = 0.2
+[when.settings.flow]
+max_volumetric_speed = 1.6
+
+[[when]]
+printer = ["snapmaker/a250-base", "snapmaker/a350-base"]
+[when.settings.fan]
+max_speed = 90
+min_speed = 40
+[when.settings.fan.overhang]
+speed = 90
+[when.settings.material]
+density = 1.27
+[when.settings.temperature]
+min_nozzle = 220
+nozzle = 245
+softening = 160
+
+[[when]]
+printer = ["snapmaker/j1", "snapmaker/linear2-dual-base"]
+[when.settings.fan]
+max_speed = 30
+min_speed = 10
+[when.settings.fan.overhang]
+speed = 35
+[when.settings.retraction]
+speed = 35
+[when.settings.temperature]
+nozzle = 255
+softening = 178
+[when.settings.z_hop]
+type = "spiral"
+
+[[when]]
+printer = ["snapmaker/linear2-dual-base", "snapmaker/u1"]
+[when.settings.fan]
+max_speed = 20
+min_speed = 0
+[when.settings.fan.overhang]
+speed = 25
+[when.settings.filament_change]
+cooling_end_speed = 60
+cooling_moves = 2
+cooling_start_speed = 35
+loading_speed = 35
+loading_start_speed = 35
+unloading_speed = 35
+unloading_start_speed = 35
+[when.settings.retraction]
+speed = 35
+[when.settings.temperature]
+first_layer_nozzle = 250
+nozzle = 245
+[when.settings.z_hop]
+type = "spiral"
+
+[[when]]
+printer = "snapmaker/linear2-dual-base"
+nozzle = 0.8
+[when.settings.fan]
+max_speed = 25
+min_speed = 10
+
+[[when]]
+printer = "snapmaker/j1"
+nozzle = 0.8
+[when.settings.fan]
+max_speed = 60
+min_speed = 20

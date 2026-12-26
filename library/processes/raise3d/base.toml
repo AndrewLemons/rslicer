@@ -1,0 +1,88 @@
+schema = 1
+kind = "process"
+id = "raise3d/base"
+name = "Raise3D base"
+extends = "base/common"
+abstract = true
+
+[settings.acceleration]
+default = 0
+first_layer = 0
+outer_wall = 500
+top_surface = 0
+travel = 0
+
+[settings.brim]
+gap = 0
+
+[settings.elephant_foot]
+compensation = 0.1
+
+[settings.flow_ratio]
+bridge = 0.95
+
+[settings.ironing]
+flow = "5%"
+line_spacing = 0.1
+speed = 10
+
+[settings.layer]
+first_layer_height = 0.3
+
+[settings.line_width]
+default = 0.4
+first_layer = 0.4
+inner_wall = 0.4
+internal_solid_infill = 0.4
+outer_wall = 0.4
+sparse_infill = 0.4
+support = 0.38
+top_surface = 0.38
+
+[settings.ooze_prevention]
+temperature_change = -20
+
+[settings.output.exclude_object]
+enabled = false
+
+[settings.prime_tower]
+width = 40
+
+[settings.skirt]
+distance = 3
+loops = 2
+
+[settings.sparse_infill]
+min_area = 10
+wall_overlap = "25%"
+
+[settings.speed]
+bridge = 10
+first_layer = 15
+first_layer_infill = 35
+gap_fill = 25
+inner_wall = 30
+internal_solid_infill = 70
+sparse_infill = 60
+support = 60
+top_surface = 35
+travel = 150
+
+[settings.speed.overhang]
+from_25_percent = 20
+from_50_percent = 15
+
+[settings.support]
+pattern = "rectilinear"
+style = "grid"
+xy_distance = 0.5
+
+[settings.support.interface]
+bottom_layers = -1
+top_layers = 3
+
+[settings.support.tree]
+branch_angle = 40
+
+[settings.wall]
+detect_thin = true

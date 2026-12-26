@@ -1,0 +1,127 @@
+schema = 1
+kind = "process"
+id = "twotrees/base"
+name = "TwoTrees base"
+extends = "base/common"
+abstract = true
+
+[settings.acceleration]
+default = 7000
+inner_wall = 10000
+outer_wall = 500
+top_surface = 3000
+
+[settings.flow_ratio]
+bridge = 0.95
+
+[settings.line_width]
+default = 0.4
+internal_solid_infill = 0.4
+outer_wall = 0.4
+support = 0.4
+top_surface = 0.4
+
+[settings.output]
+filename_format = "{input_filename_base}_{filament_type[0]}.gcode"
+
+[settings.output.exclude_object]
+enabled = false
+
+[settings.sparse_infill]
+wall_overlap = "25%"
+
+[settings.speed]
+first_layer = 40
+first_layer_infill = 60
+gap_fill = 100
+outer_wall = 120
+top_surface = 100
+travel = 350
+
+[settings.support]
+pattern = "rectilinear"
+
+[settings.top_shell]
+layers = 4
+
+[settings.travel]
+avoid_crossing_walls = true
+
+[[when]]
+printer = "twotrees/sk1"
+[when.settings.acceleration]
+bridge = 4000
+default = 20000
+first_layer = 1000
+inner_wall = 6000
+internal_solid_infill = 6000
+outer_wall = 5000
+sparse_infill = 6000
+top_surface = 5000
+travel = 20000
+[when.settings.bridge]
+thick = true
+[when.settings.flow_ratio]
+bridge = 1
+[when.settings.ironing]
+flow = "15%"
+line_spacing = 0.1
+speed = 15
+[when.settings.line_width]
+default = 0.42
+first_layer = 0.45
+inner_wall = 0.42
+internal_solid_infill = 0.42
+outer_wall = 0.42
+sparse_infill = 0.42
+support = 0.35
+top_surface = 0.42
+[when.settings.output]
+filename_format = "{input_filename_base}_{filament_type[initial_tool]}_{print_time}.gcode"
+[when.settings.prime_tower]
+brim_width = 2
+[when.settings.raft]
+first_layer_expansion = 3
+[when.settings.skirt]
+distance = 6
+[when.settings.sparse_infill]
+anchor_length = "600%"
+max_anchor_length = 50
+min_area = 70
+wall_overlap = "15%"
+[when.settings.sparse_infill.combination]
+enabled = true
+[when.settings.speed]
+bridge = 60
+first_layer = 60
+first_layer_infill = 105
+gap_fill = 250
+inner_wall = 300
+outer_wall = 200
+small_wall = 200
+support = 100
+support_interface = 100
+top_surface = 200
+travel = 500
+travel_z = 15
+[when.settings.support]
+skip_bridges = true
+xy_distance = 0.21
+[when.settings.support.interface]
+bottom_layers = -1
+pattern = "rectilinear"
+top_layers = 3
+top_spacing = 0
+[when.settings.support.organic]
+branch_density = "15%"
+[when.settings.support.tree]
+branch_angle = 40
+branch_diameter = 2
+[when.settings.top_shell]
+layers = 3
+thickness = 0
+[when.settings.wall]
+detect_thin = true
+generator = "classic"
+loops = 2
+single_on_top = true

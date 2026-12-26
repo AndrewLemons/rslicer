@@ -1,0 +1,71 @@
+schema = 1
+kind = "filament"
+id = "anker/pla-base"
+name = "AnkerMake PLA base"
+extends = "base/pla"
+abstract = true
+
+[settings.auxiliary_fan]
+speed = 0
+
+[settings.cooling]
+min_speed = 30
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.fan]
+max_layer_time = 60
+off_first_layers = 3
+
+[settings.filament_change]
+cooling_end_speed = 0
+cooling_moves = 0
+cooling_start_speed = 0
+
+[settings.flow]
+max_volumetric_speed = 22
+ratio = 1
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+
+[settings.material]
+for_support = true
+min_nozzle_hardness = 0
+price = 25
+
+[settings.prime_tower]
+min_purge = 10
+
+[settings.ramming.multi_tool]
+volume = 10
+
+[settings.temperature]
+first_layer_nozzle = 230
+max_nozzle = 230
+nozzle = 200
+softening = 70
+
+[settings.temperature.bed]
+engineering = 45
+supertack = 35
+textured_pei = 65
+
+[settings.temperature.first_layer_bed]
+engineering = 45
+supertack = 35
+textured_pei = 65
+
+[[when]]
+nozzle = 0.2
+[when.settings.flow]
+max_volumetric_speed = 2
+
+[[when]]
+nozzle = 0.25
+[when.settings.flow]
+max_volumetric_speed = 3

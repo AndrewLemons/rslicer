@@ -1,0 +1,41 @@
+schema = 1
+kind = "filament"
+id = "seckit/generic-pa"
+name = "Generic PA"
+extends = "base/pa"
+replaces = "generic/pa"
+
+[filament]
+codes = { bambu = "GFN99" }
+
+[for]
+printer = "seckit/base"
+
+[settings.exhaust_fan]
+on_completion_speed = 80
+
+[settings.fan.overhang]
+speed = 50
+
+[settings.material]
+density = 1.24
+vendor = "Generic"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.045
+
+[settings.temperature]
+first_layer_nozzle = 270
+max_nozzle = 280
+min_nozzle = 270
+nozzle = 270
+
+[settings.temperature.bed]
+high_temperature = 80
+
+[settings.temperature.first_layer_bed]
+high_temperature = 80
+
+[settings.z_hop]
+height = 0

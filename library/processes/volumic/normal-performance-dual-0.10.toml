@@ -1,0 +1,30 @@
+schema = 1
+kind = "process"
+id = "volumic/normal-performance-dual-0.10"
+name = "Normal Performance DUAL"
+extends = "volumic/base"
+
+[for]
+printer = ["volumic/exo42-idre", "volumic/exo65-idre", "volumic/sh65-idre"]
+
+[settings.bottom_shell]
+layers = 10
+
+[settings.layer]
+height = 0.1
+
+[settings.prime_tower]
+brim_width = 4
+max_speed = 200
+width = 20
+
+[settings.prime_volume]
+default = 20
+
+[settings.speed]
+first_layer = 130
+first_layer_infill = 130
+skirt = 130
+
+[settings.top_shell]
+layers = 10

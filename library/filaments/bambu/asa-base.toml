@@ -1,0 +1,91 @@
+schema = 1
+kind = "filament"
+id = "bambu/asa-base"
+name = "Bambu Lab ASA base"
+extends = "base/asa"
+abstract = true
+
+[settings.auxiliary_fan]
+off_first_layers = 3
+
+[settings.cooling]
+min_speed = 20
+
+[settings.drying]
+cooling_temperature = [85]
+softening_temperature = [85]
+
+[settings.drying.ams]
+heat_distortion_temperature = [100]
+suitable_models = ["1"]
+temperature = [65, 80, 65, 80]
+time = [12, 8, 12, 8]
+
+[settings.drying.chamber]
+bed_temperature = [90]
+time = [12]
+
+[settings.exhaust_fan]
+enabled = true
+
+[settings.flow]
+volumetric_speed_coefficients = [0, 0, 0, 0, 0, 0]
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+
+'''
+filament_start = '''
+; filament start gcode
+'''
+
+[settings.material]
+adhesiveness = 200
+
+[settings.retraction.extruder_change]
+length = 0
+
+[settings.temperature]
+softening = 100
+
+[settings.temperature.bed]
+supertack = 0
+
+[settings.temperature.first_layer_bed]
+engineering = 100
+high_temperature = 100
+supertack = 0
+
+[[when]]
+printer = ["bambu/a1", "bambu/p1p", "bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+[when.settings.gcode]
+filament_start = '''
+; Filament gcode
+{if activate_air_filtration[current_extruder] && support_air_filtration}
+M106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} 
+{endif}'''
+[when.settings.prime_tower]
+temperature_drop = 0
+
+[[when]]
+printer = ["bambu/h2c", "bambu/h2d", "bambu/h2d-pro"]
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+[when.settings.retraction.extruder_change]
+enabled = true
+length = 10
+
+[[when]]
+printer = "bambu/x2d"
+[when.settings.retraction.extruder_change]
+enabled = true
+length = 3
+
+[[when]]
+printer = "bambu/x2d"
+extruder = "bowden"
+[when.settings.retraction.extruder_change]
+length = 4

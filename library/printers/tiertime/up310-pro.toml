@@ -1,0 +1,15 @@
+schema = 1
+kind = "printer"
+id = "tiertime/up310-pro"
+name = "UP310 Pro"
+extends = "tiertime/base"
+
+[printer]
+maker = "Tiertime"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/tiertime/up310-pro.png"
+default = { process = "tiertime/standard-0.20", filaments = ["generic/pla-matte"] }
+starter_filaments = ["tiertime/abs", "tiertime/pla"]
+codes = { tiertime = "my_tiertime310_01" }

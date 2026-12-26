@@ -1,0 +1,43 @@
+schema = 1
+kind = "process"
+id = "tiertime/extra-draft-0.28"
+name = "Extra Draft"
+extends = "tiertime/base"
+
+[for]
+printer = "tiertime/base"
+nozzle = 0.4
+
+[settings.layer]
+height = 0.28
+
+[settings.line_width]
+top_surface = 0.45
+
+[settings.speed]
+gap_fill = 200
+inner_wall = 200
+internal_solid_infill = 200
+sparse_infill = 200
+
+[settings.support]
+threshold_angle = 40
+
+[settings.top_shell]
+layers = 4
+
+[[when]]
+printer = "tiertime/up600-hs"
+[when.settings.line_width]
+top_surface = 0.42
+[when.settings.speed]
+gap_fill = 150
+outer_wall = 150
+[when.settings.speed.overhang]
+from_10_percent = 60
+from_25_percent = 30
+from_50_percent = 10
+[when.settings.support]
+bottom_z_distance = 0.28
+threshold_angle = 25
+top_z_distance = 0.28

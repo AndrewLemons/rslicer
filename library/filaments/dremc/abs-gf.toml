@@ -1,0 +1,51 @@
+schema = 1
+kind = "filament"
+id = "dremc/abs-gf"
+name = "ABS-GF"
+extends = "base/abs-gf"
+
+[settings.exhaust_fan]
+during_print_speed = 70
+on_completion_speed = 70
+
+[settings.fan.overhang]
+threshold = "10%"
+
+[settings.flow]
+max_volumetric_speed = 18
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+filament_start = '''
+; Filament gcode
+'''
+
+[settings.material]
+density = 1.12
+price = 40
+shrinkage_xy = "99.7%"
+vendor = "DREMC"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 15
+
+[settings.retraction.cut]
+enabled = true
+length = 18
+
+[settings.temperature]
+nozzle = 260
+softening = 110
+
+[settings.temperature.bed]
+engineering = 100
+high_temperature = 100
+textured_pei = 100
+
+[settings.temperature.first_layer_bed]
+engineering = 105
+high_temperature = 105
+textured_pei = 105

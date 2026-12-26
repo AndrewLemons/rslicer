@@ -1,0 +1,106 @@
+schema = 1
+kind = "filament"
+id = "creality/abs-base"
+name = "Creality ABS base"
+extends = "base/abs"
+abstract = true
+
+[settings.exhaust_fan]
+during_print_speed = 60
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode
+{if (layer_z > first_layer_height) }
+M104 S[nozzle_temperature]
+{else} 
+M104 S[first_layer_temperature]
+{endif}'''
+
+[settings.material]
+price = 15
+
+[settings.temperature.bed]
+cool = 100
+engineering = 105
+
+[settings.temperature.first_layer_bed]
+cool = 100
+
+[[when]]
+printer = ["creality/ender-3", "creality/ender-3-s1", "creality/ender-3-s1-plus", "creality/ender-3-s1-pro", "creality/ender-3-v3-ke"]
+nozzle = 0.4
+[when.settings.gcode]
+filament_start = '''
+; Filament gcode
+'''
+
+[[when]]
+printer = "creality/ender-3-v3-plus"
+[when.settings.flow]
+ratio = 0.926
+[when.settings.gcode]
+filament_start = '''
+;filament start gcode
+'''
+[when.settings.retraction]
+before_wipe = "100%"
+deretraction_speed = 0
+speed = 30
+
+[[when]]
+printer = "creality/ender-3-v4"
+[when.settings.fan.overhang]
+speed = 90
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+{if (layer_z > first_layer_height) }
+M104 S[nozzle_temperature]
+{else} 
+M104 S[first_layer_temperature]
+{endif}
+'''
+
+[[when]]
+printer = ["creality/ender-3-v4", "creality/k1-se", "creality/k1-se-cfs-c", "creality/k2-se"]
+[when.settings.temperature]
+softening = 80
+[when.settings.temperature.bed]
+engineering = 0
+[when.settings.temperature.first_layer_bed]
+engineering = 0
+
+[[when]]
+printer = "creality/ender-5-max"
+[when.settings.fan.overhang]
+speed = 20
+[when.settings.gcode]
+filament_start = '''
+; Filament gcode
+'''
+
+[[when]]
+printer = "creality/hi"
+nozzle = 0.4
+[when.settings.fan]
+always_on = false
+
+[[when]]
+printer = ["creality/k1-cfs-c", "creality/k1-max-cfs-c", "creality/k1c", "creality/k1c-cfs-c"]
+nozzle = 0.4
+[when.settings.gcode]
+filament_start = '''
+;filament start gcode
+{if (layer_z > first_layer_height) }
+M104 S[nozzle_temperature]
+{else} 
+M104 S[first_layer_temperature]
+{endif}'''
+
+[[when]]
+printer = "creality/k2-se"
+[when.settings.fan.overhang]
+speed = 90
+[when.settings.retraction]
+before_wipe = "80%"

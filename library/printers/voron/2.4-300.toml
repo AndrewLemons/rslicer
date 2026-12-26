@@ -1,0 +1,70 @@
+schema = 1
+kind = "printer"
+id = "voron/2.4-300"
+name = "2.4 300"
+extends = "voron/base"
+
+[printer]
+maker = "Voron"
+nozzles = [0.15, 0.2, 0.25, 0.4, 0.5, 0.6, 0.8, 1.0]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/voron/2.4-250.png"
+bed = { model = "assets/voron/2.4-300-bed.stl", texture = "assets/voron/0.1-bed.svg" }
+default = { process = "voron/standard-0.20", filaments = ["generic/pla"] }
+starter_filaments = ["generic/abs", "generic/asa", "generic/pa", "generic/pa-cf", "generic/pc", "generic/petg", "generic/pla", "generic/pla-cf", "generic/pva", "generic/tpu"]
+codes = { voron = "Voron2_300" }
+
+[settings.bed]
+printable_height = 275
+
+[[when]]
+nozzle = [0.15, 0.2]
+[when.settings.layer]
+max_height = 0.2
+
+[[when]]
+nozzle = 0.2
+[when.settings.layer]
+min_height = 0.06
+
+[[when]]
+nozzle = 0.25
+[when.settings.layer]
+max_height = 0.25
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "voron/standard-0.30" }
+[when.settings.layer]
+max_height = 0.45
+
+[[when]]
+nozzle = 0.8
+[when.printer]
+default = { process = "voron/standard-0.40" }
+[when.settings.layer]
+max_height = 0.6
+
+[[when]]
+nozzle = 1.0
+[when.printer]
+default = { process = "voron/standard-0.50" }
+[when.settings.layer]
+max_height = 0.9
+
+[[when]]
+nozzle = 0.15
+[when.printer]
+default = { process = "voron/standard-0.09" }
+
+[[when]]
+nozzle = [0.2, 0.25]
+[when.printer]
+default = { process = "voron/standard-0.10" }
+
+[[when]]
+nozzle = 0.5
+[when.printer]
+default = { process = "voron/standard-0.25" }

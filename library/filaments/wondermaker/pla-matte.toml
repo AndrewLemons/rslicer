@@ -1,0 +1,11 @@
+schema = 1
+kind = "filament"
+id = "wondermaker/pla-matte"
+name = "PLA Matte"
+extends = "wondermaker/pla-base"
+
+[for]
+printer = "wondermaker/base"
+
+[settings.material]
+vendor = "WonderMaker"

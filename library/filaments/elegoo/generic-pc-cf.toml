@@ -1,0 +1,50 @@
+schema = 1
+kind = "filament"
+id = "elegoo/generic-pc-cf"
+name = "Generic PC-CF"
+extends = "base/pc-cf"
+
+[[for]]
+printer = ["elegoo/centauri", "elegoo/centauri-carbon", "elegoo/centauri-carbon-2", "elegoo/neptune-3-max", "elegoo/neptune-3-plus", "elegoo/neptune-3-pro", "elegoo/neptune-4", "elegoo/neptune-4-max", "elegoo/neptune-4-plus", "elegoo/neptune-4-pro", "elegoo/orangestorm-giga"]
+nozzle = 0.4
+
+[[for]]
+printer = ["elegoo/centauri", "elegoo/centauri-carbon", "elegoo/centauri-carbon-2", "elegoo/neptune-4", "elegoo/neptune-4-max", "elegoo/neptune-4-plus", "elegoo/neptune-4-pro", "elegoo/orangestorm-giga"]
+nozzle = [0.6, 0.8, 1.0]
+
+[settings.cooling]
+min_layer_time = 6
+
+[settings.exhaust_fan]
+during_print_speed = 70
+on_completion_speed = 70
+
+[settings.fan]
+max_layer_time = 35
+max_speed = 60
+off_first_layers = 3
+
+[settings.flow]
+max_volumetric_speed = 16
+ratio = 0.98
+
+[settings.gcode]
+filament_start = '''
+; Filament start gcode
+'''
+
+[settings.material]
+min_nozzle_hardness = 3
+vendor = "Generic"
+
+[settings.temperature]
+first_layer_nozzle = 260
+max_nozzle = 290
+min_nozzle = 240
+nozzle = 260
+
+[settings.temperature.bed]
+textured_pei = 90
+
+[settings.temperature.first_layer_bed]
+textured_pei = 90

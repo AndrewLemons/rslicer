@@ -1,0 +1,9 @@
+schema = 1
+kind = "filament"
+id = "filar/petg-cian"
+name = "PETG Cian"
+extends = "filar/petg-base"
+
+[settings.material]
+color = "#00B7D4"
+vendor = "FilAr"

@@ -1,0 +1,19 @@
+schema = 1
+kind = "filament"
+id = "snapmaker/polylite-pla-luminous"
+name = "PolyLite PLA Luminous"
+extends = "snapmaker/pla-base"
+
+[for]
+printer = "snapmaker/u1"
+nozzle = 0.4
+
+[settings.fan.overhang]
+speed = 75
+
+[settings.material]
+vendor = "Polymaker"
+
+[settings.retraction]
+length = 1.2
+speed = 60

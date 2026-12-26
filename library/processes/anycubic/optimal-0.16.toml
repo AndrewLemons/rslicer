@@ -1,0 +1,60 @@
+schema = 1
+kind = "process"
+id = "anycubic/optimal-0.16"
+name = "Optimal"
+extends = "anycubic/base"
+
+[for]
+printer = ["anycubic/kobra-2-pro", "anycubic/kobra-3"]
+nozzle = 0.4
+
+[settings.bottom_shell]
+thickness = 0.6
+
+[settings.layer]
+first_layer_height = 0.24
+height = 0.16
+
+[settings.line_width]
+support = 0.4
+
+[settings.seam]
+gap = 0
+
+[settings.shell]
+vertical_thickness = "moderate"
+
+[settings.speed]
+inner_wall = 300
+internal_solid_infill = 240
+sparse_infill = 300
+
+[settings.speed.overhang]
+from_75_percent = 30
+
+[[when]]
+printer = "anycubic/kobra-3"
+[when.settings.bottom_shell]
+layers = 4
+[when.settings.layer]
+first_layer_height = 0.2
+[when.settings.seam]
+gap = "10%"
+[when.settings.shell]
+vertical_thickness = "all"
+[when.settings.sparse_infill]
+max_anchor_length = 10
+[when.settings.speed]
+inner_wall = 200
+internal_solid_infill = 150
+top_surface = 150
+[when.settings.speed.overhang]
+from_10_percent = 50
+from_25_percent = 30
+from_50_percent = 15
+from_75_percent = 10
+[when.settings.support]
+bottom_z_distance = 0.16
+top_z_distance = 0.16
+[when.settings.top_shell]
+layers = 6

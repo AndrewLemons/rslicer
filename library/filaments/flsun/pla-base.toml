@@ -1,0 +1,29 @@
+schema = 1
+kind = "filament"
+id = "flsun/pla-base"
+name = "FLSun PLA base"
+extends = "base/pla"
+abstract = true
+
+[settings.cooling]
+keep_outer_wall_speed = true
+min_layer_time = 1
+min_speed = 80
+
+[settings.exhaust_fan]
+during_print_speed = 100
+enabled = true
+on_completion_speed = 0
+
+[settings.fan]
+full_speed_layer = 3
+
+[settings.fan.overhang]
+speed = 35
+
+[settings.material]
+price = 0
+
+[settings.temperature]
+first_layer_nozzle = 230
+nozzle = 230

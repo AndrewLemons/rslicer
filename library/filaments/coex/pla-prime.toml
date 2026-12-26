@@ -1,0 +1,24 @@
+schema = 1
+kind = "filament"
+id = "coex/pla-prime"
+name = "PLA PRIME"
+extends = "coex/pla-base"
+
+[settings.material]
+price = 32
+vendor = "COEX 3D"
+
+[settings.notes]
+filament = "Made with NatureWorks Ingeo 3D850 - improved heat resistance and toughness"
+
+[settings.ramming.multi_tool]
+flow = 20
+
+[settings.retraction]
+length = 1.2
+speed = 50
+
+[settings.temperature]
+first_layer_nozzle = 240
+nozzle = 235
+softening = 60

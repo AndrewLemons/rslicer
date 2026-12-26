@@ -1,0 +1,23 @@
+schema = 1
+kind = "filament"
+id = "bambu/tpu-base"
+name = "Bambu Lab TPU base"
+extends = "base/tpu"
+abstract = true
+
+[settings.material]
+density = 1.22
+price = 41.99
+
+[settings.temperature.bed]
+supertack = 0
+
+[settings.temperature.first_layer_bed]
+supertack = 0
+
+[[when]]
+printer = "bambu/h2c"
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.prime_volume]
+filament_change = 30
+hotend_change = 30

@@ -1,0 +1,35 @@
+schema = 1
+kind = "process"
+id = "infimech/standard-0.20"
+name = "Standard"
+extends = "infimech/base"
+
+[for]
+printer = "infimech/base"
+
+[settings.acceleration]
+inner_wall = 5000
+
+[settings.flow_ratio]
+top_surface = 0.97
+
+[settings.layer]
+height = 0.2
+
+[settings.speed]
+inner_wall = 300
+internal_solid_infill = 250
+sparse_infill = 270
+
+[settings.support]
+wall_count = 1
+
+[[when]]
+printer = ["infimech/ex", "infimech/ex-aps"]
+[when.settings.flow_ratio]
+top_surface = 1
+[when.settings.output.exclude_object]
+enabled = false
+[when.settings.speed.overhang]
+from_10_percent = 0
+from_25_percent = 40

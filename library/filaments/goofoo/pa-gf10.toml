@@ -1,0 +1,40 @@
+schema = 1
+kind = "filament"
+id = "goofoo/pa-gf10"
+name = "PA-GF10"
+extends = "base/pa-gf"
+
+[settings.fan]
+full_speed_layer = 0
+max_layer_time = 4
+max_speed = 60
+
+[settings.fan.overhang]
+speed = 30
+
+[settings.flow]
+max_volumetric_speed = 8
+ratio = 1
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+filament_start = '''
+; Filament gcode
+'''
+
+[settings.material]
+density = 1.04
+price = 20
+vendor = "Goofoo"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 8
+volume = 5
+
+[settings.temperature]
+first_layer_nozzle = 230
+nozzle = 230
+softening = 108

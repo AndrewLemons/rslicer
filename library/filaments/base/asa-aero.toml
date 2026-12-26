@@ -1,0 +1,47 @@
+schema = 1
+kind = "filament"
+id = "base/asa-aero"
+name = "ASA-AERO base"
+abstract = true
+
+[settings.exhaust_fan]
+during_print_speed = 70
+on_completion_speed = 70
+
+[settings.fan]
+max_layer_time = 30
+max_speed = 50
+min_speed = 30
+off_first_layers = 3
+
+[settings.fan.overhang]
+speed = 50
+threshold = "25%"
+
+[settings.flow]
+max_volumetric_speed = 12
+ratio = 0.52
+
+[settings.material]
+density = 0.99
+type = "ASA-AERO"
+
+[settings.temperature]
+first_layer_nozzle = 270
+max_nozzle = 280
+min_nozzle = 240
+nozzle = 270
+
+[settings.temperature.bed]
+cool = 0
+engineering = 90
+high_temperature = 90
+supertack = 0
+textured_pei = 90
+
+[settings.temperature.first_layer_bed]
+cool = 0
+engineering = 90
+high_temperature = 90
+supertack = 0
+textured_pei = 90

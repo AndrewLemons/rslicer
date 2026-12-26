@@ -1,0 +1,21 @@
+schema = 1
+kind = "process"
+id = "generic/optimal-0.16"
+name = "Optimal"
+extends = "generic/base"
+
+[for]
+printer = ["generic/klipper-printer", "generic/toolchanger-printer"]
+
+[settings.bottom_shell]
+layers = 4
+
+[settings.layer]
+height = 0.16
+
+[settings.support]
+bottom_z_distance = 0.16
+top_z_distance = 0.16
+
+[settings.top_shell]
+layers = 5

@@ -1,0 +1,84 @@
+schema = 1
+kind = "filament"
+id = "wanhao-france/yumi-petg"
+name = "YUMI PETG"
+extends = "base/petg"
+
+[for]
+printer = ["wanhao-france/klipper-base", "wanhao-france/marlin2-base"]
+
+[settings.auxiliary_fan]
+speed = 70
+
+[settings.cooling]
+min_layer_time = 10
+min_speed = 25
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.fan]
+full_speed_layer = 6
+max_layer_time = 20
+max_speed = 80
+min_speed = 15
+off_first_layers = 5
+
+[settings.fan.overhang]
+speed = 90
+threshold = "50%"
+
+[settings.filament_change]
+cooling_end_speed = 0
+cooling_moves = 0
+cooling_start_speed = 0
+loading_speed = 0
+loading_start_speed = 0
+unloading_speed = 0
+unloading_start_speed = 0
+
+[settings.flow]
+max_volumetric_speed = 8
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode
+'''
+
+[settings.material]
+density = 0
+min_nozzle_hardness = 0
+price = 0
+vendor = "Yumi"
+
+[settings.pressure_advance]
+value = 0.05
+
+[settings.retraction]
+before_wipe = "80%"
+deretraction_speed = 80
+length = 2
+min_travel = 1
+on_layer_change = true
+speed = 80
+
+[settings.temperature]
+first_layer_nozzle = 230
+max_nozzle = 230
+min_nozzle = 190
+nozzle = 230
+softening = 60
+
+[settings.temperature.bed]
+cool = 35
+supertack = 35
+textured_pei = 45
+
+[settings.temperature.first_layer_bed]
+cool = 35
+supertack = 35
+textured_pei = 45
+
+[settings.wipe]
+enabled = true

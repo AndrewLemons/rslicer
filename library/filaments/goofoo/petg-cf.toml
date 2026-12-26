@@ -1,0 +1,49 @@
+schema = 1
+kind = "filament"
+id = "goofoo/petg-cf"
+name = "PETG-CF"
+extends = "base/petg-cf"
+
+[settings.cooling]
+min_layer_time = 8
+
+[settings.fan.overhang]
+threshold = "95%"
+
+[settings.flow]
+max_volumetric_speed = 11.5
+ratio = 1
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+filament_start = '''
+; Filament gcode
+'''
+
+[settings.material]
+density = 1.27
+min_nozzle_hardness = 3
+vendor = "Goofoo"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 13
+volume = 5
+
+[settings.temperature]
+max_nozzle = 260
+min_nozzle = 220
+
+[settings.temperature.bed]
+cool = 60
+engineering = 0
+high_temperature = 80
+textured_pei = 80
+
+[settings.temperature.first_layer_bed]
+cool = 60
+engineering = 0
+high_temperature = 80
+textured_pei = 80

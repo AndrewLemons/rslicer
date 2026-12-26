@@ -1,0 +1,52 @@
+schema = 1
+kind = "filament"
+id = "polymaker/fiberon-pa6-cf20"
+name = "Fiberon PA6-CF20"
+extends = "polymaker/pa6-cf-base"
+
+[for]
+printer = ["bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = 0.4
+
+[settings.auxiliary_fan]
+off_first_layers = 3
+
+[settings.drying]
+cooling_temperature = [150]
+softening_temperature = [150]
+
+[settings.drying.ams]
+heat_distortion_temperature = [165]
+temperature = [65, 85, 65, 85]
+time = [12, 12, 12, 12]
+
+[settings.drying.chamber]
+time = [18]
+
+[settings.exhaust_fan]
+enabled = true
+
+[settings.flow]
+max_volumetric_speed = 14
+volumetric_speed_coefficients = [0, 0, 0, 0, 0, 0]
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+
+'''
+filament_start = '''
+; Filament gcode
+{if activate_air_filtration[current_extruder] && support_air_filtration}
+M106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} 
+{endif}'''
+
+[settings.material]
+adhesiveness = 400
+vendor = "Polymaker"
+
+[settings.retraction.extruder_change]
+length = 0
+
+[settings.temperature]
+softening = 74

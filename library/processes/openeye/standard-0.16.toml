@@ -1,0 +1,30 @@
+schema = 1
+kind = "process"
+id = "openeye/standard-0.16"
+name = "Standard"
+extends = "openeye/base"
+description = "Standard profile for 0.16mm layer height, prioritizing speed."
+
+[for]
+printer = "openeye/peacock-v2"
+nozzle = 0.4
+
+[settings.bottom_shell]
+layers = 4
+paint_penetration_layers = 4
+
+[settings.layer]
+height = 0.16
+
+[settings.speed.overhang]
+from_10_percent = 60
+
+[settings.support]
+bottom_z_distance = 0.16
+threshold_angle = 25
+top_z_distance = 0.16
+
+[settings.top_shell]
+layers = 6
+paint_penetration_layers = 6
+thickness = 1

@@ -1,0 +1,45 @@
+schema = 1
+kind = "filament"
+id = "printalot/abs"
+name = "ABS"
+extends = "base/abs"
+
+[settings.exhaust_fan]
+on_completion_speed = 70
+
+[settings.flow]
+max_volumetric_speed = 18
+ratio = 0.94
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+
+[settings.material]
+density = 1.05
+min_nozzle_hardness = 3
+vendor = "PrintaLot"
+
+[settings.notes]
+filament = "PrintaLot ABS. Product page: https://printalot.com.ar/productos/filamentos/abs/abs-1-kg/"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 15
+
+[settings.retraction]
+length = 0.2
+
+[settings.temperature]
+first_layer_nozzle = 250
+max_nozzle = 270
+nozzle = 250
+
+[settings.temperature.bed]
+supertack = 0
+
+[settings.temperature.first_layer_bed]
+high_temperature = 100
+supertack = 0
+textured_pei = 100

@@ -1,0 +1,71 @@
+schema = 1
+kind = "printer"
+id = "longer/base"
+name = "LONGER base"
+extends = "base/klipper"
+abstract = true
+
+[settings.clearance]
+height_to_rod = 30
+radius = 50
+
+[settings.extruder]
+color = ""
+
+[settings.gcode]
+before_layer_change = '''
+;BEFORE_LAYER_CHANGE
+
+;[layer_z]
+
+TIMELAPSE_TAKE_FRAME
+
+G92 E0.0'''
+end = '''
+PRINT_END
+M84'''
+filament_change = '''
+M600'''
+start = '''
+START_PRINT_PREPARE BED_TEMP=[bed_temperature_initial_layer_single]
+START_PURGE_WIPE TRAVEL_SPEED=[travel_speed]
+START_PRINT_COOL_PURGE
+START_PRINT_FINAL_HEAT BED_TEMP=[bed_temperature_initial_layer_single] NOZZLE_TEMP=[nozzle_temperature_initial_layer] TRAVEL_SPEED=[travel_speed]
+START_PRIME_LINES TRAVEL_SPEED=[travel_speed]
+; filament start gcode'''
+
+[settings.layer]
+max_height = 0.32
+min_height = 0.08
+
+[settings.limits]
+min_extruding_speed = [0]
+min_travel_speed = [0]
+
+[settings.limits.max_jerk]
+x = 10
+y = 10
+
+[settings.limits.max_speed]
+e = 60
+
+[settings.output]
+thumbnails = [{ size = [300, 300], format = "png" }]
+
+[settings.retraction]
+deretraction_speed = 35
+length = 1
+min_travel = 2
+speed = 35
+
+[settings.retraction.tool_change]
+length = 1
+
+[settings.z_hop]
+height = 0
+type = "slope"
+
+[[when]]
+mode = "normal"
+[when.settings.limits.max_jerk]
+z = 0.2

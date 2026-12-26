@@ -1,0 +1,29 @@
+schema = 1
+kind = "filament"
+id = "blocks/pva"
+name = "PVA"
+extends = "base/pva"
+
+[for]
+printer = ["blocks/rd50-v2", "blocks/rf50"]
+
+[settings.cooling]
+min_layer_time = 4
+
+[settings.flow]
+max_volumetric_speed = 20
+ratio = 0.98
+
+[settings.material]
+vendor = "Blocks"
+
+[settings.temperature]
+softening = 50
+
+[settings.temperature.bed]
+high_temperature = 45
+textured_pei = 45
+
+[settings.temperature.first_layer_bed]
+high_temperature = 45
+textured_pei = 45

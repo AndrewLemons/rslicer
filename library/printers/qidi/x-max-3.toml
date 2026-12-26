@@ -1,0 +1,48 @@
+schema = 1
+kind = "printer"
+id = "qidi/x-max-3"
+name = "X-Max 3"
+extends = "qidi/x3-base"
+
+[printer]
+maker = "Qidi"
+nozzles = [0.2, 0.4, 0.6, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/qidi/x-max-3.png"
+bed = { model = "assets/qidi/x-max-3-bed.stl", texture = "assets/qidi/x-max-3-bed.svg" }
+default = { process = "qidi/standard-0.20", filaments = ["qidi/generic-pla"] }
+starter_filaments = ["qidi/generic-abs", "qidi/generic-asa", "qidi/generic-petg", "qidi/generic-pla", "qidi/generic-pla-silk", "qidi/abs-rapido", "qidi/asa", "qidi/petg-tough", "qidi/pla-rapido", "qidi/pla-rapido-matte"]
+codes = { qidi = "Qidi-XMax-3" }
+
+[installed]
+nozzle_material = "hardened_steel"
+
+[settings.bed]
+printable_area = [[0, 0], [325, 0], [325, 325], [0, 325]]
+printable_height = 315
+
+[settings.clearance]
+height_to_lid = 118
+height_to_rod = 30
+radius = 70
+
+[[when]]
+nozzle = 0.4
+[when.settings.retraction]
+length = 1
+
+[[when]]
+nozzle = 0.2
+[when.printer]
+default = { process = "qidi/standard-0.10" }
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "qidi/standard-0.30" }
+
+[[when]]
+nozzle = 0.8
+[when.printer]
+default = { process = "qidi/standard-0.40" }

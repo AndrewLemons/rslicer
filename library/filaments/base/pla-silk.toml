@@ -1,0 +1,31 @@
+schema = 1
+kind = "filament"
+id = "base/pla-silk"
+name = "PLA Silk base"
+abstract = true
+
+[settings.auxiliary_fan]
+speed = 70
+
+[settings.fan]
+always_on = true
+max_layer_time = 100
+min_speed = 100
+
+[settings.fan.overhang]
+threshold = "50%"
+
+[settings.flow]
+ratio = 0.98
+
+[settings.material]
+density = 1.24
+price = 20
+type = "PLA Silk"
+
+[settings.temperature.bed]
+engineering = 0
+high_temperature = 60
+
+[settings.temperature.first_layer_bed]
+engineering = 0

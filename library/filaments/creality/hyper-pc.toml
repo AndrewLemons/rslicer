@@ -1,0 +1,74 @@
+schema = 1
+kind = "filament"
+id = "creality/hyper-pc"
+name = "Hyper PC"
+extends = "base/pc"
+
+[[for]]
+printer = "creality/k2-plus"
+
+[[for]]
+printer = "creality/k2-pro"
+nozzle = 0.4
+
+[settings.cooling]
+min_layer_time = 12
+
+[settings.fan]
+max_speed = 40
+
+[settings.flow]
+max_volumetric_speed = 18
+ratio = 0.95
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode
+{if (layer_z > first_layer_height) }
+M104 S[nozzle_temperature]
+{else} 
+M104 S[first_layer_temperature]
+{endif}'''
+
+[settings.material]
+density = 1.19
+price = 100
+vendor = "Creality"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.03
+
+[settings.temperature]
+chamber = 50
+control_chamber = true
+first_layer_nozzle = 260
+max_nozzle = 270
+min_nozzle = 250
+nozzle = 260
+softening = 110
+
+[settings.temperature.bed]
+cool = 110
+engineering = 105
+
+[settings.temperature.first_layer_bed]
+cool = 110
+engineering = 105
+
+[[when]]
+printer = "creality/k2-pro"
+[when.settings.fan.overhang]
+speed = 80
+[when.settings.material]
+price = 37
+[when.settings.pressure_advance]
+enabled = false
+value = 0.05
+[when.settings.retraction]
+before_wipe = "70%"
+length = 0.6
+[when.settings.temperature.bed]
+cool = 100
+[when.settings.temperature.first_layer_bed]
+cool = 100

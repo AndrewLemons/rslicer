@@ -1,0 +1,44 @@
+schema = 1
+kind = "filament"
+id = "anker/generic-pla-silk"
+name = "Generic PLA Silk"
+extends = "anker/pla-base"
+replaces = "generic/pla-silk"
+
+[filament]
+codes = { bambu = "GFL96" }
+
+[for]
+printer = "anker/base"
+
+[settings.cooling]
+min_speed = 10
+
+[settings.fan]
+max_layer_time = 80
+max_speed = 80
+min_speed = 60
+off_first_layers = 1
+
+[settings.flow]
+ratio = 0.98
+
+[settings.material]
+price = 20
+vendor = "Generic"
+
+[settings.temperature]
+first_layer_nozzle = 225
+nozzle = 225
+softening = 60
+
+[settings.temperature.bed]
+textured_pei = 45
+
+[settings.temperature.first_layer_bed]
+textured_pei = 45
+
+[[when]]
+nozzle = [0.4, 0.6]
+[when.settings.flow]
+max_volumetric_speed = 6

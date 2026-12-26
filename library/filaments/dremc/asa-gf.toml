@@ -1,0 +1,13 @@
+schema = 1
+kind = "filament"
+id = "dremc/asa-gf"
+name = "ASA GF"
+extends = "dremc/asa-base"
+
+[settings.material]
+density = 1.12
+vendor = "DREMC"
+
+[settings.temperature]
+first_layer_nozzle = 270
+nozzle = 270

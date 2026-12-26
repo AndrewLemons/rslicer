@@ -1,0 +1,35 @@
+schema = 1
+kind = "filament"
+id = "creality/generic-pa612-cf"
+name = "Generic PA612-CF"
+extends = "creality/pa-cf-base"
+
+[for]
+printer = ["creality/k2-plus", "creality/k2-pro"]
+nozzle = 0.4
+
+[settings.material]
+density = 1.17
+price = 70
+vendor = "Generic"
+
+[settings.retraction]
+before_wipe = "80%"
+
+[settings.temperature]
+max_nozzle = 300
+
+[settings.temperature.bed]
+high_temperature = 60
+textured_pei = 60
+
+[settings.temperature.first_layer_bed]
+high_temperature = 60
+textured_pei = 60
+
+[[when]]
+printer = "creality/k2-pro"
+[when.settings.retraction]
+length = 1
+[when.settings.temperature]
+softening = 70

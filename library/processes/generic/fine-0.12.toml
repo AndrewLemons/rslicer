@@ -1,0 +1,46 @@
+schema = 1
+kind = "process"
+id = "generic/fine-0.12"
+name = "Fine"
+extends = "generic/base"
+
+[[for]]
+printer = ["generic/belt-printer", "generic/klipper-printer", "generic/marlin-printer", "generic/rrf-printer", "generic/toolchanger-printer"]
+nozzle = [0.2, 0.4]
+
+[[for]]
+printer = ["generic/klipper-printer", "generic/toolchanger-printer"]
+nozzle = 0.6
+
+[settings.bottom_shell]
+layers = 5
+
+[settings.layer]
+height = 0.12
+
+[settings.support]
+bottom_z_distance = 0.08
+top_z_distance = 0.08
+
+[settings.top_shell]
+layers = 6
+
+[[when]]
+printer = "generic/belt-printer"
+[when.settings.layer]
+first_layer_height = 0.12
+[when.settings.ooze_prevention]
+enabled = false
+temperature_change = -5
+[when.settings.prime_tower]
+cone_angle = 30
+purge_line_spacing = "100%"
+rotation_angle = 0
+[when.settings.skirt]
+distance = 0
+
+[[when]]
+printer = ["generic/marlin-printer", "generic/rrf-printer"]
+[when.settings.support]
+bottom_z_distance = 0.2
+top_z_distance = 0.2

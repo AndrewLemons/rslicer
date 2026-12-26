@@ -1,0 +1,38 @@
+schema = 1
+kind = "filament"
+id = "addnorth/pla-textura"
+name = "PLA Textura"
+extends = "addnorth/pla-base"
+
+[[for]]
+printer = ["bambu/a2l", "bambu/h2c", "bambu/x2d"]
+
+[[for]]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/h2d", "bambu/h2d-pro", "bambu/h2s", "bambu/p1p", "bambu/p1s", "bambu/p2s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.fan]
+max_layer_time = 80
+
+[settings.fan.overhang]
+threshold = "25%"
+
+[settings.flow]
+max_volumetric_speed = 10
+
+[settings.material]
+density = 1.27
+price = 55
+vendor = "addnorth"
+
+[settings.retraction]
+length = 0.6
+
+[settings.temperature]
+nozzle = 235
+
+[[when]]
+nozzle_flow = "high"
+extruder = "direct_drive"
+[when.settings.flow]
+max_volumetric_speed = 14

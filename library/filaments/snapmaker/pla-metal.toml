@@ -1,0 +1,67 @@
+schema = 1
+kind = "filament"
+id = "snapmaker/pla-metal"
+name = "PLA Metal"
+extends = "snapmaker/pla-base"
+
+[[for]]
+printer = ["snapmaker/j1", "snapmaker/linear2-dual-base"]
+
+[[for]]
+printer = "snapmaker/u1"
+nozzle = 0.4
+
+[settings.cooling]
+min_speed = 15
+
+[settings.material]
+density = 1.25
+price = 90
+vendor = "Snapmaker"
+
+[settings.retraction]
+length = 1.2
+
+[settings.temperature]
+max_nozzle = 240
+
+[settings.temperature.bed]
+textured_pei = 0
+
+[settings.temperature.first_layer_bed]
+textured_pei = 0
+
+[[when]]
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.flow]
+max_volumetric_speed = 16
+
+[[when]]
+printer = ["snapmaker/linear2-dual-base", "snapmaker/u1"]
+[when.settings.filament_change]
+cooling_end_speed = 60
+cooling_moves = 2
+cooling_start_speed = 35
+loading_speed = 35
+loading_start_speed = 35
+unloading_speed = 35
+unloading_start_speed = 35
+
+[[when]]
+printer = "snapmaker/u1"
+[when.settings.cooling]
+min_layer_time = 8
+[when.settings.fan.overhang]
+threshold = "0%"
+[when.settings.prime_tower]
+min_purge = 0
+[when.settings.retraction]
+speed = 60
+[when.settings.temperature]
+softening = 45
+[when.settings.temperature.bed]
+cool = 0
+engineering = 0
+[when.settings.temperature.first_layer_bed]
+cool = 0
+engineering = 0

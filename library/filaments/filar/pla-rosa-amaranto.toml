@@ -1,0 +1,9 @@
+schema = 1
+kind = "filament"
+id = "filar/pla-rosa-amaranto"
+name = "PLA Rosa Amaranto"
+extends = "filar/pla-base"
+
+[settings.material]
+color = "#FA4164"
+vendor = "FilAr"

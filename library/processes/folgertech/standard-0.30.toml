@@ -1,0 +1,15 @@
+schema = 1
+kind = "process"
+id = "folgertech/standard-0.30"
+name = "Standard"
+extends = "folgertech/base"
+
+[for]
+printer = "folgertech/base"
+nozzle = 0.6
+
+[settings.layer]
+height = 0.3
+
+[settings.wall]
+loops = 3

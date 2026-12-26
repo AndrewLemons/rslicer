@@ -1,0 +1,32 @@
+schema = 1
+kind = "process"
+id = "longer/draft-0.24"
+name = "Draft"
+extends = "longer/base"
+
+[for]
+printer = "longer/base"
+
+[settings.layer]
+height = 0.24
+
+[settings.line_width]
+top_surface = 0.25
+
+[settings.support]
+top_z_distance = 0.24
+
+[[when]]
+nozzle = 0.4
+[when.settings.line_width]
+top_surface = 0.45
+
+[[when]]
+nozzle = 0.6
+[when.settings.line_width]
+top_surface = 0.65
+
+[[when]]
+nozzle = 0.8
+[when.settings.line_width]
+top_surface = 0.85

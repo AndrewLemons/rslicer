@@ -1,0 +1,153 @@
+schema = 1
+kind = "filament"
+id = "anycubic/generic-abs"
+name = "Generic ABS"
+extends = "base/abs"
+replaces = "generic/abs"
+
+[filament]
+codes = { bambu = "GFB99" }
+
+[for]
+printer = ["anycubic/4max-pro", "anycubic/4max-pro-2", "anycubic/chiron", "anycubic/i3-mega-s", "anycubic/kobra", "anycubic/kobra-2", "anycubic/kobra-3", "anycubic/kobra-3-max", "anycubic/kobra-3-max-v2", "anycubic/kobra-max", "anycubic/kobra-plus", "anycubic/vyper"]
+nozzle = 0.4
+
+[settings.exhaust_fan]
+during_print_speed = 60
+
+[settings.flow]
+ratio = 0.926
+
+[settings.material]
+vendor = "Generic"
+
+[settings.temperature]
+max_nozzle = 270
+
+[settings.temperature.bed]
+cool = 105
+engineering = 105
+high_temperature = 105
+textured_pei = 45
+
+[settings.temperature.first_layer_bed]
+cool = 105
+high_temperature = 105
+textured_pei = 45
+
+[[when]]
+printer = "anycubic/kobra-3"
+[when.settings.auxiliary_fan]
+speed = 70
+[when.settings.cooling]
+min_layer_time = 16
+min_speed = 25
+[when.settings.fan]
+full_speed_layer = 100
+max_layer_time = 20
+max_speed = 15
+min_speed = 1
+off_first_layers = 5
+[when.settings.fan.overhang]
+speed = 15
+threshold = "50%"
+[when.settings.filament_change]
+cooling_end_speed = 0
+cooling_moves = 0
+cooling_start_speed = 0
+loading_speed = 0
+loading_start_speed = 0
+unloading_speed = 0
+unloading_start_speed = 0
+[when.settings.flow]
+max_volumetric_speed = 5
+ratio = 0.98
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+'''
+[when.settings.material]
+price = 0
+[when.settings.pressure_advance]
+value = 0.05
+[when.settings.retraction]
+before_wipe = "70%"
+deretraction_speed = 80
+length = 2
+min_travel = 1
+on_layer_change = true
+speed = 80
+[when.settings.temperature]
+first_layer_nozzle = 250
+max_nozzle = 230
+min_nozzle = 190
+nozzle = 250
+softening = 60
+[when.settings.temperature.bed]
+cool = 35
+engineering = 0
+high_temperature = 90
+[when.settings.temperature.first_layer_bed]
+cool = 35
+engineering = 0
+high_temperature = 90
+[when.settings.wipe]
+enabled = true
+
+[[when]]
+printer = "anycubic/kobra-3-max-v2"
+[when.settings.cooling]
+min_layer_time = 16
+min_speed = 20
+[when.settings.fan]
+full_speed_layer = 100
+max_layer_time = 20
+max_speed = 15
+min_speed = 1
+off_first_layers = 5
+[when.settings.flow]
+max_volumetric_speed = 5
+ratio = 1
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode'''
+filament_start = '''
+; filament start gcode'''
+[when.settings.material]
+density = 1.05
+[when.settings.pressure_advance]
+enabled = true
+value = 0.03
+[when.settings.prime_tower]
+min_purge = 41
+[when.settings.retraction]
+before_wipe = "0%"
+deretraction_speed = 0
+extra_restart_length = 0
+length = 0.8
+min_travel = 1
+on_layer_change = true
+speed = 30
+[when.settings.temperature]
+min_nozzle = 230
+nozzle = 250
+softening = 60
+[when.settings.temperature.bed]
+cool = 35
+engineering = 45
+high_temperature = 95
+textured_pei = 100
+[when.settings.temperature.first_layer_bed]
+cool = 35
+engineering = 45
+high_temperature = 95
+textured_pei = 100
+[when.settings.wipe]
+distance = 1
+enabled = true
+[when.settings.z_hop]
+above = 0.3
+below = 499
+height = 0.4
+surfaces = "all"
+type = "slope"

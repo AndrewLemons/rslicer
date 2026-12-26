@@ -1,0 +1,263 @@
+schema = 1
+kind = "process"
+id = "sovol/standard-0.30"
+name = "Standard"
+extends = "sovol/base"
+
+[for]
+printer = ["sovol/sv06-ace", "sovol/sv08", "sovol/sv08-max", "sovol/zero"]
+nozzle = 0.6
+
+[settings.acceleration.to_deceleration]
+factor = "50%"
+
+[settings.flow_ratio]
+bridge = 1
+
+[settings.layer]
+height = 0.3
+
+[settings.line_width]
+default = 0.6
+first_layer = 0.6
+internal_solid_infill = 0.6
+outer_wall = 0.6
+sparse_infill = 0.6
+top_surface = 0.6
+
+[settings.prime_tower]
+enabled = true
+
+[settings.seam]
+gap = "5%"
+
+[settings.skirt]
+layers = 1
+
+[settings.speed]
+bridge = 50
+internal_bridge = 50
+travel = 600
+
+[settings.support]
+xy_distance = 0.35
+
+[settings.support.interface]
+top_spacing = 0.5
+
+[settings.wall]
+loops = 2
+
+[[when]]
+printer = "sovol/sv06-ace"
+[when.settings.acceleration]
+bridge = "100%"
+default = 10000
+first_layer = 2500
+inner_wall = 9000
+internal_solid_infill = "100%"
+outer_wall = 7000
+top_surface = 7000
+travel = 10000
+[when.settings.acceleration.to_deceleration]
+enabled = false
+[when.settings.elephant_foot]
+compensation = 0.15
+[when.settings.flow_ratio]
+top_surface = 0.8
+[when.settings.ironing]
+speed = 20
+[when.settings.jerk]
+first_layer = 9
+infill = 9
+inner_wall = 9
+outer_wall = 9
+top_surface = 9
+[when.settings.layer]
+first_layer_height = 0.35
+[when.settings.line_width]
+first_layer = 0.65
+sparse_infill = 0.65
+top_surface = 0.58
+[when.settings.output]
+filename_format = "{printer_model}_{input_filename_base}_{filament_type[0]}_{layer_height}_{print_time}.gcode"
+[when.settings.skirt]
+distance = 5
+loops = 0
+[when.settings.sparse_infill]
+min_area = 10
+wall_overlap = "30%"
+[when.settings.speed]
+first_layer = 35
+first_layer_infill = 45
+inner_wall = 300
+internal_solid_infill = 240
+outer_wall = 220
+skirt = 30
+sparse_infill = 320
+support = 80
+top_surface = 220
+[when.settings.speed.overhang]
+from_50_percent = 30
+from_75_percent = 20
+[when.settings.support]
+pattern_spacing = 2.5
+style = "snug"
+threshold_angle = 20
+[when.settings.top_shell]
+layers = 3
+[when.settings.top_surface]
+pattern = "monotonic_line"
+[when.settings.wall]
+detect_thin = false
+
+[[when]]
+printer = "sovol/sv08"
+[when.settings.acceleration]
+bridge = "100%"
+default = 20000
+first_layer = 3000
+internal_solid_infill = "100%"
+outer_wall = 8000
+top_surface = 12000
+travel = 20000
+[when.settings.bridge]
+thick = false
+[when.settings.brim]
+type = "outer"
+[when.settings.flow_ratio]
+top_surface = 1
+[when.settings.jerk]
+first_layer = 9
+infill = 9
+inner_wall = 9
+outer_wall = 9
+top_surface = 9
+[when.settings.line_width]
+inner_wall = 0.6
+support = 0.6
+[when.settings.output]
+filename_format = "{input_filename_base}_{filament_type[0]}_{layer_height}_{print_time}.gcode"
+[when.settings.skirt]
+distance = 0
+[when.settings.speed]
+first_layer = 30
+first_layer_infill = 60
+first_layer_travel = "100%"
+gap_fill = 150
+inner_wall = 180
+internal_solid_infill = 180
+outer_wall = 150
+sparse_infill = 180
+support = 80
+top_surface = 150
+[when.settings.speed.overhang]
+from_50_percent = 30
+[when.settings.support]
+pattern_spacing = 2.5
+style = "snug"
+threshold_angle = 20
+[when.settings.top_shell]
+layers = 3
+[when.settings.top_surface]
+pattern = "monotonic_line"
+[when.settings.wall]
+single_on_top = false
+
+[[when]]
+printer = "sovol/sv08-max"
+[when.settings.acceleration]
+default = 20000
+inner_wall = 8000
+outer_wall = 6000
+travel = 20000
+[when.settings.bottom_surface]
+pattern = "rectilinear"
+[when.settings.bridge]
+thick = false
+[when.settings.elephant_foot]
+compensation = 0
+[when.settings.internal_bridge]
+thick = false
+[when.settings.jerk]
+travel = 5
+[when.settings.layer]
+precise_z = true
+[when.settings.line_width]
+inner_wall = 0.6
+support = 0.6
+[when.settings.output]
+filename_format = "{printer_model}_{input_filename_base}_{filament_type[0]}_{layer_height}_{print_time}.gcode"
+[when.settings.raft]
+first_layer_density = "100%"
+first_layer_expansion = 10
+[when.settings.skirt]
+distance = 0.8
+[when.settings.sparse_infill]
+min_area = 15
+pattern = "grid"
+[when.settings.speed]
+bridge = 30
+first_layer = 35
+first_layer_infill = 55
+gap_fill = 50
+inner_wall = 160
+internal_solid_infill = 160
+outer_wall = 140
+sparse_infill = 160
+support = 50
+top_surface = 150
+[when.settings.speed.overhang]
+from_25_percent = 30
+from_50_percent = 20
+[when.settings.support]
+bottom_z_distance = 0.235
+pattern_spacing = 3.5
+top_z_distance = 0.235
+[when.settings.top_shell]
+thickness = 1
+[when.settings.travel]
+max_detour = "100%"
+[when.settings.wall]
+detect_thin = false
+
+[[when]]
+printer = "sovol/zero"
+[when.settings.acceleration.to_deceleration]
+factor = "25%"
+[when.settings.bottom_shell]
+layers = 4
+[when.settings.flow_ratio]
+bridge = 1.2
+[when.settings.layer]
+first_layer_height = 0.36
+[when.settings.line_width]
+default = 0.66
+first_layer = 0.9
+inner_wall = 0.66
+internal_solid_infill = 0.66
+outer_wall = 0.66
+sparse_infill = 0.66
+support = 0.66
+top_surface = 0.66
+[when.settings.prime_tower]
+enabled = false
+[when.settings.seam]
+gap = "10%"
+[when.settings.skirt]
+layers = 2
+[when.settings.sparse_infill]
+density = "15%"
+wall_overlap = "20%"
+[when.settings.speed]
+internal_bridge = 150
+travel = 1000
+[when.settings.speed.overhang]
+from_25_percent = 0
+[when.settings.support]
+top_z_distance = 0.3
+xy_distance = 0.5
+[when.settings.support.interface]
+top_spacing = 0
+[when.settings.support.organic]
+tip_diameter = 0.66

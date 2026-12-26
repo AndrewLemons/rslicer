@@ -1,0 +1,49 @@
+schema = 1
+kind = "filament"
+id = "base/ultrapa"
+name = "UltraPA base"
+abstract = true
+
+[settings.cooling]
+min_layer_time = 15
+min_speed = 20
+
+[settings.exhaust_fan]
+during_print_speed = 100
+enabled = true
+on_completion_speed = 0
+
+[settings.fan]
+always_on = true
+max_speed = 40
+
+[settings.flow]
+ratio = 0.96
+
+[settings.material]
+density = 1.21
+type = "UltraPA"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.03
+
+[settings.temperature]
+first_layer_nozzle = 280
+nozzle = 280
+
+[settings.temperature.bed]
+cool = 60
+engineering = 80
+high_temperature = 80
+supertack = 60
+textured_cool = 60
+textured_pei = 80
+
+[settings.temperature.first_layer_bed]
+cool = 60
+engineering = 80
+high_temperature = 80
+supertack = 60
+textured_cool = 60
+textured_pei = 80

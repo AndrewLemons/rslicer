@@ -1,0 +1,21 @@
+schema = 1
+kind = "process"
+id = "qidi/balanced-quality-0.24"
+name = "Balanced Quality"
+extends = "qidi/base"
+
+[[for]]
+printer = "qidi/x-plus-5"
+nozzle = [0.6, 0.8]
+
+[[for]]
+printer = ["qidi/x-max-4", "qidi/x-smart-5"]
+nozzle = 0.8
+
+[settings.layer]
+height = 0.24
+
+[[when]]
+printer = "qidi/x-max-4"
+[when.settings.speed]
+travel = 1000

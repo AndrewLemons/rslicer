@@ -1,0 +1,28 @@
+schema = 1
+kind = "filament"
+id = "addnorth/petg-flame-v0"
+name = "PETG Flame v0"
+extends = "addnorth/petg-common"
+
+[[for]]
+printer = ["bambu/a2l", "bambu/h2c", "bambu/x2d"]
+
+[[for]]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/h2d", "bambu/h2d-pro", "bambu/h2s", "bambu/p1p", "bambu/p1s", "bambu/p2s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.flow]
+max_volumetric_speed = 20
+ratio = 0.97
+
+[settings.material]
+price = 71
+vendor = "addnorth"
+
+[settings.notes]
+filament = "File Version:2.4 high reliability - V.Pack:18_05_2026"
+
+[settings.temperature]
+first_layer_nozzle = 290
+min_nozzle = 255
+nozzle = 290

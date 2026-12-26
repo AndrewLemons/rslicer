@@ -1,0 +1,67 @@
+schema = 1
+kind = "filament"
+id = "chuanying/generic-pva"
+name = "Generic PVA"
+extends = "base/pva"
+replaces = "generic/pva"
+
+[filament]
+codes = { bambu = "GFS99" }
+
+[for]
+printer = "chuanying/x1"
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.auxiliary_fan]
+speed = 80
+
+[settings.cooling]
+min_layer_time = 6
+
+[settings.fan]
+min_speed = 50
+support_interface_speed = 80
+
+[settings.filament_change]
+unloading_speed = 35
+unloading_start_speed = 40
+
+[settings.flow]
+max_volumetric_speed = 5
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+filament_start = '''
+; filament start gcode
+;right_extruder_material: PVA'''
+
+[settings.material]
+density = 1.2
+soluble = false
+vendor = "Generic"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.025
+
+[settings.prime_tower]
+min_purge = 5
+
+[settings.temperature]
+max_nozzle = 230
+min_nozzle = 200
+softening = 60
+
+[settings.temperature.bed]
+cool = 60
+engineering = 60
+high_temperature = 50
+supertack = 45
+textured_pei = 60
+
+[settings.temperature.first_layer_bed]
+cool = 55
+engineering = 55
+supertack = 45

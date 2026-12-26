@@ -1,0 +1,26 @@
+schema = 1
+kind = "filament"
+id = "beta/pla-metallic"
+name = "PLA Metallic"
+extends = "beta/pla-base"
+
+[for]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/h2d", "bambu/p1p", "bambu/p1s", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.flow]
+max_volumetric_speed = 21
+
+[settings.material]
+density = 1.25
+vendor = "BETA"
+
+[[when]]
+printer = "bambu/h2d"
+[when.settings.retraction]
+length = 0.4
+[when.settings.wipe]
+distance = 1
+enabled = true
+[when.settings.z_hop]
+type = "spiral"

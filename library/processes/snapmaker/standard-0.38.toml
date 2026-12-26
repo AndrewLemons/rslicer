@@ -1,0 +1,22 @@
+schema = 1
+kind = "process"
+id = "snapmaker/standard-0.38"
+name = "Standard"
+extends = "snapmaker/base"
+
+[for]
+printer = "snapmaker/marlin2-base"
+nozzle = 0.6
+
+[settings.layer]
+height = 0.38
+
+[settings.line_width]
+default = 0.82
+first_layer = 0.82
+inner_wall = 0.82
+internal_solid_infill = 0.82
+outer_wall = 0.82
+sparse_infill = 0.82
+support = 0.82
+top_surface = 0.82

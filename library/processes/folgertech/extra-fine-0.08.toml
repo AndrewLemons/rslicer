@@ -1,0 +1,47 @@
+schema = 1
+kind = "process"
+id = "folgertech/extra-fine-0.08"
+name = "Extra Fine"
+extends = "folgertech/base"
+
+[for]
+printer = "folgertech/base"
+nozzle = 0.4
+
+[settings.bottom_shell]
+layers = 7
+
+[settings.elephant_foot]
+compensation = 0.15
+
+[settings.ironing]
+flow = "8%"
+
+[settings.layer]
+height = 0.08
+
+[settings.line_width]
+default = 0.4
+internal_solid_infill = 0.4
+outer_wall = 0.4
+support = 0.4
+top_surface = 0.4
+
+[settings.speed]
+bridge = 25
+first_layer = 30
+first_layer_infill = 60
+gap_fill = 150
+inner_wall = 100
+internal_solid_infill = 125
+outer_wall = 80
+sparse_infill = 125
+top_surface = 80
+
+[settings.speed.overhang]
+from_10_percent = 60
+from_25_percent = 30
+from_50_percent = 10
+
+[settings.top_shell]
+layers = 9

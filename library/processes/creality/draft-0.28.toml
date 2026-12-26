@@ -1,0 +1,24 @@
+schema = 1
+kind = "process"
+id = "creality/draft-0.28"
+name = "Draft"
+extends = "creality/base"
+
+[for]
+printer = ["creality/ender-3", "creality/ender-3-pro"]
+
+[settings.bottom_shell]
+layers = 3
+
+[settings.layer]
+height = 0.28
+
+[[when]]
+nozzle = 0.4
+[when.settings.bottom_shell]
+layers = 5
+
+[[when]]
+nozzle = 0.6
+[when.settings.bottom_shell]
+layers = 4

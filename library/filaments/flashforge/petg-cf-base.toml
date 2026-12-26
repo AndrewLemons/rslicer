@@ -1,0 +1,46 @@
+schema = 1
+kind = "filament"
+id = "flashforge/petg-cf-base"
+name = "Flashforge PETG-CF base"
+extends = "base/petg-cf"
+abstract = true
+
+[settings.cooling]
+min_layer_time = 8
+min_speed = 20
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.fan]
+max_speed = 100
+min_speed = 80
+off_first_layers = 1
+
+[settings.fan.overhang]
+threshold = "25%"
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode
+;right_extruder_material:PETG-CF10
+'''
+
+[settings.material]
+density = 1.27
+min_nozzle_hardness = 0
+
+[settings.pressure_advance]
+enabled = true
+value = 0.035
+
+[settings.temperature]
+max_nozzle = 260
+min_nozzle = 220
+
+[settings.temperature.bed]
+supertack = 60
+
+[settings.temperature.first_layer_bed]
+supertack = 60

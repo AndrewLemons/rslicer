@@ -1,0 +1,48 @@
+schema = 1
+kind = "filament"
+id = "z-bolt/generic-petg"
+name = "Generic PETG"
+extends = "generic/petg"
+replaces = "generic/petg"
+
+[for]
+printer = "z-bolt/base"
+
+[settings.cooling]
+min_layer_time = 12
+min_speed = 20
+
+[settings.fan]
+full_speed_layer = 3
+max_layer_time = 30
+max_speed = 90
+min_speed = 45
+
+[settings.fan.overhang]
+speed = 90
+threshold = "10%"
+
+[settings.flow]
+ratio = 0.95
+
+[settings.temperature]
+first_layer_nozzle = 250
+nozzle = 250
+
+[settings.temperature.bed]
+high_temperature = 75
+textured_pei = 75
+
+[settings.temperature.first_layer_bed]
+high_temperature = 75
+textured_pei = 75
+
+[[when]]
+nozzle = 0.4
+[when.settings.flow]
+max_volumetric_speed = 8
+
+[[when]]
+nozzle = 0.8
+[when.settings.flow]
+max_volumetric_speed = 12

@@ -1,0 +1,28 @@
+schema = 1
+kind = "filament"
+id = "flashforge/generic-tpu-85a"
+name = "Generic TPU 85A"
+extends = "flashforge/tpu-base"
+
+[for]
+printer = "flashforge/ad5x"
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.flow]
+max_volumetric_speed = 3.6
+
+[settings.material]
+vendor = "Generic"
+
+[[when]]
+nozzle = 0.4
+[when.settings.flow]
+max_volumetric_speed = 3.2
+[when.settings.pressure_advance]
+value = 0.04
+[when.settings.retraction]
+length = 1.5
+on_layer_change = false
+[when.settings.wipe]
+distance = 2.5
+enabled = false

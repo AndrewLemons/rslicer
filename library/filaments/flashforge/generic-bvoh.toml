@@ -1,0 +1,57 @@
+schema = 1
+kind = "filament"
+id = "flashforge/generic-bvoh"
+name = "Generic BVOH"
+extends = "generic/bvoh"
+replaces = "generic/bvoh"
+
+[for]
+printer = ["flashforge/creator-5", "flashforge/creator-5-pro"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.auxiliary_fan]
+speed = 40
+
+[settings.cooling]
+min_speed = 20
+
+[settings.exhaust_fan]
+during_print_speed = 40
+on_completion_speed = 40
+
+[settings.fan]
+max_speed = 70
+min_speed = 70
+
+[settings.flow]
+max_volumetric_speed = 3.5
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode'''
+
+[settings.material]
+soluble = true
+
+[settings.pressure_advance]
+enabled = true
+value = 0.0225
+
+[settings.temperature.bed]
+engineering = 60
+high_temperature = 60
+supertack = 40
+textured_pei = 60
+
+[settings.temperature.first_layer_bed]
+engineering = 60
+high_temperature = 60
+supertack = 40
+textured_pei = 60
+
+[[when]]
+printer = "flashforge/creator-5-pro"
+[when.settings.exhaust_fan]
+enabled = true
+[when.settings.temperature.first_layer_bed]
+textured_pei = 55

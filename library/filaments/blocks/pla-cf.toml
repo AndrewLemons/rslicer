@@ -1,0 +1,33 @@
+schema = 1
+kind = "filament"
+id = "blocks/pla-cf"
+name = "PLA-CF"
+extends = "base/pla-cf"
+
+[for]
+printer = ["blocks/rd50-v2", "blocks/rf50"]
+
+[settings.cooling]
+min_speed = 5
+
+[settings.flow]
+max_volumetric_speed = 20
+
+[settings.material]
+price = 30
+vendor = "Blocks"
+
+[settings.temperature]
+max_nozzle = 230
+
+[settings.temperature.bed]
+cool = 50
+engineering = 50
+high_temperature = 50
+textured_pei = 50
+
+[settings.temperature.first_layer_bed]
+cool = 50
+engineering = 50
+high_temperature = 50
+textured_pei = 50

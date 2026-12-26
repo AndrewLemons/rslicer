@@ -1,0 +1,62 @@
+schema = 1
+kind = "filament"
+id = "chuanying/generic-tpu"
+name = "Generic TPU"
+extends = "generic/tpu"
+replaces = "generic/tpu"
+
+[for]
+printer = "chuanying/x1"
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.auxiliary_fan]
+speed = 100
+
+[settings.cooling]
+min_speed = 20
+
+[settings.fan]
+support_interface_speed = 100
+
+[settings.fan.overhang]
+threshold = "50%"
+
+[settings.flow]
+max_volumetric_speed = 3.5
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+;right_extruder_material:TPU
+'''
+
+[settings.material]
+min_nozzle_hardness = 0
+
+[settings.pressure_advance]
+enabled = true
+value = 0.035
+
+[settings.retraction]
+length = 1.2
+
+[settings.temperature]
+first_layer_nozzle = 235
+min_nozzle = 190
+nozzle = 235
+softening = 60
+
+[settings.temperature.bed]
+cool = 60
+engineering = 60
+high_temperature = 45
+textured_pei = 60
+
+[settings.temperature.first_layer_bed]
+cool = 60
+engineering = 60
+high_temperature = 45
+textured_pei = 60

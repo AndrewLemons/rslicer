@@ -1,0 +1,43 @@
+schema = 1
+kind = "filament"
+id = "twotrees/generic-hs-pla"
+name = "Generic HS PLA"
+extends = "base/pla"
+
+[for]
+printer = "twotrees/sk1"
+
+[settings.cooling]
+min_layer_time = 5
+min_speed = 50
+
+[settings.fan]
+always_on = false
+min_speed = 35
+
+[settings.flow]
+max_volumetric_speed = 25
+
+[settings.material]
+vendor = "Generic"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.04
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 20
+
+[settings.temperature]
+min_nozzle = 210
+
+[settings.temperature.bed]
+cool = 60
+engineering = 60
+textured_pei = 60
+
+[settings.temperature.first_layer_bed]
+cool = 60
+engineering = 60
+textured_pei = 60

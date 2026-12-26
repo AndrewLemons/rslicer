@@ -1,0 +1,83 @@
+schema = 1
+kind = "printer"
+id = "vivedino/troodon-2.0-rrf"
+name = "Troodon 2.0 - RRF"
+extends = "base/reprapfirmware"
+
+[printer]
+maker = "Vivedino"
+model = "Troodon 2.0 - RRF"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/vivedino/troodon-2.0-rrf.png"
+bed = { texture = "assets/vivedino/troodon-2.0-klipper-bed.png" }
+default = { process = "vivedino/standard-0.20", filaments = ["generic/abs"] }
+starter_filaments = ["generic/abs", "generic/asa", "generic/pa", "generic/pa-cf", "generic/pc", "generic/petg", "generic/pla", "generic/pla-cf", "generic/pva", "generic/tpu"]
+codes = { vivedino = "Troodon2RRF" }
+
+[settings.bed]
+printable_area = [[0, 0], [350, 0], [350, 350], [0, 350]]
+printable_height = 330
+
+[settings.clearance]
+height_to_lid = 140
+height_to_rod = 36
+radius = 65
+
+[settings.gcode]
+before_layer_change = '''
+;BEFORE_LAYER_CHANGE
+;[layer_z]
+G92 E0
+'''
+end = '''
+M0'''
+filament_change = ""
+pause = '''
+PAUSE
+'''
+start = '''
+M104 S0
+M190 S0
+M98 P"start_print.g" A[first_layer_bed_temperature] B"[filament_type]" C[first_layer_temperature] D[nozzle_diameter] E{first_layer_print_min[0]} F{first_layer_print_max[0]} H{first_layer_print_min[1]} J{first_layer_print_max[1]}'''
+
+[settings.limits.max_acceleration]
+extruding = 20000
+travel = 20000
+x = 20000
+y = 20000
+z = 500
+
+[settings.limits.max_jerk]
+e = 2.5
+x = 9
+y = 9
+
+[settings.limits.max_speed]
+x = 500
+y = 500
+
+[settings.prime_tower]
+purge = true
+
+[settings.retraction]
+deretraction_speed = 30
+length = 0.8
+speed = 30
+
+[settings.retraction.tool_change]
+length = 2
+
+[settings.z_hop]
+type = "normal"
+
+[[when]]
+mode = "quiet"
+[when.settings.limits.max_acceleration]
+z = 200
+[when.settings.limits.max_jerk]
+z = 0.4
+[when.settings.limits.max_speed]
+x = 200
+y = 200

@@ -1,0 +1,31 @@
+schema = 1
+kind = "filament"
+id = "snapmaker/panchroma-cope"
+name = "Panchroma CoPE"
+extends = "snapmaker/pla-base"
+replaces = "polymaker/panchroma-cope"
+
+[for]
+printer = "snapmaker/u1"
+nozzle = 0.4
+
+[settings.fan.overhang]
+speed = 75
+
+[settings.flow]
+max_volumetric_speed = 20
+
+[settings.material]
+density = 1.29
+price = 19.99
+vendor = "Polymaker"
+
+[settings.retraction]
+length = 1.2
+speed = 60
+
+[settings.temperature]
+first_layer_nozzle = 230
+min_nozzle = 200
+nozzle = 230
+softening = 58

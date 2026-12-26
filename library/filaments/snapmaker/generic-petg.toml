@@ -1,0 +1,26 @@
+schema = 1
+kind = "filament"
+id = "snapmaker/generic-petg"
+name = "Generic PETG"
+extends = "generic/petg"
+replaces = "generic/petg"
+
+[for]
+printer = "snapmaker/u1"
+
+[settings.fan]
+max_speed = 40
+min_speed = 0
+
+[[when]]
+nozzle_flow = "high"
+[when.settings.flow]
+max_volumetric_speed = 12
+
+[[when]]
+nozzle = 0.2
+[when.settings.flow]
+max_volumetric_speed = 1
+[when.settings.ramming.multi_tool]
+flow = 2
+volume = 1

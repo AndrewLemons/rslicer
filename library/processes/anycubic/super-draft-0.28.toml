@@ -1,0 +1,35 @@
+schema = 1
+kind = "process"
+id = "anycubic/super-draft-0.28"
+name = "Super Draft"
+extends = "anycubic/base"
+
+[for]
+printer = "anycubic/kobra-3"
+nozzle = 0.4
+
+[settings.acceleration]
+bridge = 2000
+
+[settings.layer]
+height = 0.28
+
+[settings.overhang.reversal]
+threshold = "0%"
+
+[settings.speed]
+gap_fill = 200
+internal_solid_infill = 180
+outer_wall = 120
+top_surface = 180
+travel = 500
+
+[settings.speed.overhang]
+from_10_percent = 50
+from_75_percent = 20
+
+[settings.top_shell]
+layers = 4
+
+[settings.xy_compensation]
+hole = 0

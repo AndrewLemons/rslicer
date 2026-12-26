@@ -1,0 +1,17 @@
+schema = 1
+kind = "process"
+id = "wemake3d/extra-fine-0.06"
+name = "Extra Fine"
+extends = "wemake3d/base"
+
+[for]
+printer = "wemake3d/base"
+nozzle = 0.3
+
+[settings.layer]
+first_layer_height = 0.15
+height = 0.06
+
+[settings.line_width]
+inner_wall = 0.4
+sparse_infill = 0.4

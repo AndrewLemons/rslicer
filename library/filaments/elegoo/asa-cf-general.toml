@@ -1,0 +1,24 @@
+schema = 1
+kind = "filament"
+id = "elegoo/asa-cf-general"
+name = "ASA-CF"
+extends = "elegoo/asa-base"
+
+[settings.fan]
+max_speed = 30
+
+[settings.flow]
+max_volumetric_speed = 18
+
+[settings.material]
+vendor = "Elegoo"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 12
+
+[settings.temperature.bed]
+supertack = 0
+
+[settings.temperature.first_layer_bed]
+supertack = 0

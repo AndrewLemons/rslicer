@@ -1,0 +1,83 @@
+schema = 1
+kind = "filament"
+id = "dremel/generic-pla"
+name = "Generic PLA"
+extends = "base/pla"
+replaces = "generic/pla"
+
+[filament]
+codes = { bambu = "GFL99" }
+
+[for]
+printer = "dremel/base"
+
+[settings.cooling]
+min_layer_time = 10
+min_speed = 10
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.flow]
+max_volumetric_speed = 9
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+'''
+
+[settings.material]
+min_nozzle_hardness = 0
+vendor = "Generic"
+
+[settings.ramming.multi_tool]
+volume = 10
+
+[settings.retraction]
+length = 3
+speed = 60
+
+[settings.temperature]
+first_layer_nozzle = 225
+max_nozzle = 230
+nozzle = 225
+softening = 60
+
+[settings.temperature.bed]
+engineering = 45
+supertack = 35
+textured_pei = 45
+
+[settings.temperature.first_layer_bed]
+engineering = 45
+supertack = 35
+textured_pei = 45
+
+[[when]]
+printer = "dremel/3d20"
+[when.settings.temperature]
+first_layer_nozzle = 230
+[when.settings.temperature.bed]
+high_temperature = 45
+[when.settings.temperature.first_layer_bed]
+high_temperature = 45
+
+[[when]]
+printer = "dremel/3d45"
+[when.settings.cooling]
+min_layer_time = 8
+[when.settings.fan]
+off_first_layers = 3
+[when.settings.flow]
+max_volumetric_speed = 12
+[when.settings.temperature]
+first_layer_nozzle = 200
+nozzle = 200
+[when.settings.temperature.bed]
+high_temperature = 45
+[when.settings.temperature.first_layer_bed]
+high_temperature = 45

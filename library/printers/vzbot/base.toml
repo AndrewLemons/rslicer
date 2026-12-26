@@ -1,0 +1,92 @@
+schema = 1
+kind = "printer"
+id = "vzbot/base"
+name = "Vzbot base"
+extends = "base/klipper"
+abstract = true
+
+[settings.clearance]
+radius = 45
+
+[settings.gcode]
+end = '''
+G91; //rel pos
+G1 E-5 f2000
+G1 Z10 F600 ; lift nozzle 10mm/s
+G1 E-29 f600
+M104 S0
+M140 S0 ; turn off bed
+
+M107
+G90
+G0 X117 Y200  F6000; move to back
+M84     ; disable motors
+DSLR_SNAPSHOT
+RSCS_off
+
+exhaustfan_on
+TIMELAPSE_RENDER
+
+G4 P60000 ; //Dwell for 1min
+M107 
+exhaustfan_off
+
+G4 P120000
+
+power_off ; //this is with moonraker'''
+layer_change = '''
+;DSLR_SNAPSHOT
+TIMELAPSE_TAKE_FRAME'''
+pause = '''
+PAUSE
+'''
+start = '''
+BED_MESH_PROFILE LOAD=default 
+M190 S[bed_temperature_initial_layer_single] ;set bed temp 
+G28; 
+G1 X2 Y2 Z0 F9000  ; move to corner 
+M109 S[nozzle_temperature_initial_layer] ; set nozzle temp 
+G1 Z0.2 F300 ; raise nozzle to 0.2
+G92 E0.0 ; reset extruder distance position
+G1 X60.0 E9.0 F1000.0 ; intro line
+G1 X100.0 E21.5 F1000.0 ; intro line
+G0 Z2
+
+G92 E0.0 ; reset extruder distance position'''
+
+[settings.layer]
+max_height = 0.32
+min_height = 0.08
+
+[settings.limits.max_acceleration]
+e = 20000
+extruding = 50000
+retracting = 10000
+travel = 50000
+x = 50000
+y = 50000
+
+[settings.limits.max_jerk]
+e = 0
+x = 0
+y = 0
+z = 0
+
+[settings.limits.max_speed]
+e = 100
+x = 2000
+y = 2000
+z = 15
+
+[settings.retraction]
+deretraction_speed = 80
+length = 0.5
+
+[settings.z_hop]
+height = 0
+type = "slope"
+
+[[when]]
+mode = "normal"
+[when.settings.limits.max_acceleration]
+z = 1000

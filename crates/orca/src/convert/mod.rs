@@ -97,7 +97,7 @@ mod tests {
             (Deviation::NoDefault, 0),
             (Deviation::PlateOfModel, 53),
             (Deviation::UnreachableSlot, 2),
-            (Deviation::Misprint, 36),
+            (Deviation::Misprint, 39),
             (Deviation::NozzleMaterial, 22),
             (Deviation::Ambiguous, 0),
             (Deviation::Unset, 0),

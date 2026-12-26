@@ -1,0 +1,51 @@
+schema = 1
+kind = "filament"
+id = "prusa/generic-petg-hf"
+name = "Generic PETG HF"
+extends = "prusa/petg-base"
+replaces = "generic/petg-hf"
+
+[filament]
+codes = { bambu = "GFG96" }
+
+[for]
+printer = ["prusa/mini-is", "prusa/mk3.5"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.fan.overhang]
+threshold = "25%"
+
+[settings.flow]
+max_volumetric_speed = 24
+
+[settings.material]
+vendor = "Generic"
+
+[settings.pressure_advance]
+enabled = true
+
+[[when]]
+nozzle = 0.6
+[when.settings.flow]
+max_volumetric_speed = 30
+
+[[when]]
+nozzle = 0.8
+[when.settings.flow]
+max_volumetric_speed = 32
+
+[[when]]
+printer = "prusa/mini-is"
+[when.settings.retraction]
+deretraction_speed = 25
+min_travel = 1
+speed = 45
+[when.settings.temperature.bed]
+high_temperature = 85
+textured_pei = 85
+
+[[when]]
+printer = "prusa/mk3.5"
+nozzle = 0.8
+[when.settings.flow]
+max_volumetric_speed = 37

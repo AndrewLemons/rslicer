@@ -1,0 +1,22 @@
+schema = 1
+kind = "filament"
+id = "elegoo/tpu-base"
+name = "Elegoo TPU base"
+extends = "base/tpu"
+abstract = true
+
+[settings.auxiliary_fan]
+speed = 0
+
+[settings.flow]
+ratio = 0.96
+
+[settings.material]
+density = 1.21
+
+[settings.pressure_advance]
+enabled = true
+value = 0.1
+
+[settings.retraction]
+length = 0.4

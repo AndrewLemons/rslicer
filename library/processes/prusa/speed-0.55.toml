@@ -1,0 +1,28 @@
+schema = 1
+kind = "process"
+id = "prusa/speed-0.55"
+name = "Speed"
+extends = "prusa/base"
+
+[for]
+printer = ["prusa/core-one", "prusa/core-one-l", "prusa/mk4s"]
+nozzle = 0.8
+nozzle_flow = "high"
+
+[settings.acceleration]
+inner_wall = 3000
+outer_wall = 2500
+
+[settings.layer]
+height = 0.55
+
+[settings.line_width]
+inner_wall = 1
+outer_wall = 1
+
+[settings.speed]
+inner_wall = 75
+internal_solid_infill = 70
+outer_wall = 70
+small_wall = 70
+sparse_infill = 80

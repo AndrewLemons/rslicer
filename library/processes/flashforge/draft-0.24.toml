@@ -1,0 +1,60 @@
+schema = 1
+kind = "process"
+id = "flashforge/draft-0.24"
+name = "Draft"
+extends = "flashforge/base"
+
+[for]
+printer = ["flashforge/ad5x", "flashforge/adventurer-5m", "flashforge/adventurer-5m-pro", "flashforge/adventurer-a5", "flashforge/guider-3-ultra"]
+nozzle = 0.4
+
+[settings.layer]
+height = 0.24
+
+[settings.sparse_infill]
+wall_overlap = "25%"
+
+[[when]]
+printer = "flashforge/ad5x"
+[when.settings.sparse_infill]
+wall_overlap = "50%"
+[when.settings.speed]
+gap_fill = 180
+internal_solid_infill = 230
+sparse_infill = 230
+[when.settings.support]
+bottom_z_distance = 0.18
+top_z_distance = 0.18
+
+[[when]]
+printer = ["flashforge/adventurer-5m-pro", "flashforge/adventurer-a5"]
+[when.settings.acceleration]
+outer_wall = 3000
+[when.settings.line_width]
+inner_wall = 0.42
+outer_wall = 0.4
+sparse_infill = 0.42
+support = 0.4
+top_surface = 0.4
+[when.settings.sparse_infill]
+wall_overlap = "30%"
+
+[[when]]
+printer = "flashforge/adventurer-a5"
+[when.settings.layer]
+first_layer_height = 0.25
+[when.settings.sparse_infill]
+wall_overlap = "15%"
+
+[[when]]
+printer = "flashforge/guider-3-ultra"
+[when.settings.line_width]
+support = 0.4
+[when.settings.speed]
+bridge = 15
+internal_bridge = 30
+[when.settings.support]
+pattern_spacing = 2
+xy_distance = 0.4
+[when.settings.support.interface]
+bottom_spacing = 0.2

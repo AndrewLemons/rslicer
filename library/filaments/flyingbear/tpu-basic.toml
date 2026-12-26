@@ -1,0 +1,17 @@
+schema = 1
+kind = "filament"
+id = "flyingbear/tpu-basic"
+name = "TPU Basic"
+extends = "flyingbear/tpu-base"
+
+[for]
+printer = "flyingbear/ghost7"
+
+[settings.flow]
+ratio = 1
+
+[settings.material]
+vendor = "FlyingBear"
+
+[settings.pressure_advance]
+value = 0.034

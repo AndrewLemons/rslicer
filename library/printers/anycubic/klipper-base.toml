@@ -1,0 +1,192 @@
+schema = 1
+kind = "printer"
+id = "anycubic/klipper-base"
+name = "Anycubic Klipper base"
+extends = "base/klipper"
+abstract = true
+
+[settings.bed]
+excluded_area = []
+printable_area = [[0, 0], [255, 0], [255, 255], [0, 255]]
+printable_height = 260
+
+[settings.bed_mesh]
+max = [0, 0]
+min = [0, 0]
+probe_distance = [0, 0]
+
+[settings.capabilities]
+air_filtration = false
+chamber_temperature_control = false
+
+[settings.clearance]
+height_to_lid = 256
+height_to_rod = 20
+
+[settings.extruder]
+color = "#FF4D4F"
+
+[settings.filament_change]
+cooling_tube_length = 0
+cooling_tube_position = 0
+extra_loading_distance = 0
+parking_position = 0
+
+[settings.gcode]
+before_layer_change = '''
+; BEFORE_LAYER_CHANGE [layer_num] @ [layer_z]mm'''
+end = '''
+M400
+G92 E0 ; zero the extruder
+G1 E-2 F3600
+{if max_layer_z < max_print_height-1}G1 Z{max_layer_z+2} F900 ; Move print head further up{endif}
+G1 X420 Y420 F12000 ; present print
+M140 S0 ; turn off heatbed
+M104 S0 ; turn off temperature
+M107;turn off fan
+M84; disable motors
+; disable stepper motors'''
+filament_change = '''
+; FLUSH_START
+;;; M400 P0
+T[next_extruder] ; change extruder
+; 1
+;;; G1 E-2 F2400
+;;; G1 Z{max(toolchange_z+0.6, 5.0)} F600
+;;; G1 X445.0 F12000
+;;; G1 E-5 F600
+;;; G1 X472.7 F600
+;;; M400 P3530
+;;; G1 E-1 F600
+;;; G1 Z{max(toolchange_z+2.6, 7.0)}  F600
+;;; G1 X445 F18000
+;;; G1 X457 F1200
+;;; G1 X445 F1200
+;;; G1 E2 F300
+;;; M400 P31050
+;;; M400 P17510
+; 2
+;;; G1 X445 F18000
+;;; G1 X457 F1200
+;;; G1 X445 F1200
+;;; G1 E2 F300
+;;; M400 P0
+;;; G1 X420 F6000
+;;; M400 P0
+;;; G1 X445 F18000
+;;; G1 X457 F1200
+;;; G1 X445 F1200
+;;; G1 E2 F300
+;;; M400 P0
+; 3.1
+;;; M106 S255
+;;; G1 X42 Y430.5 Z-0.8 F9600
+;;; G1 X46 Y430.5 Z1 F9600
+;;; G1 X98 Y430.5 Z1 F9600
+;;; G1 X102 Y430.5 Z-0.8 F9600
+;;; G1 X102 Y428 Z-0.8 F9600
+;;; G1 X98 Y428 Z1 F9600
+;;; G1 X48 Y428 Z1 F9600
+;;; G1 X42 Y428 Z-0.8 F9600
+; 3.2
+;;; G1 X42 Y430.5 Z-0.8 F9600
+;;; G1 X46 Y430.5 Z1 F9600
+;;; G1 X98 Y430.5 Z1 F9600
+;;; G1 X102 Y430.5 Z-0.8 F9600
+;;; G1 X102 Y428 Z-0.8 F9600
+;;; G1 X98 Y428 Z1 F9600
+;;; G1 X48 Y428 Z1 F9600
+;;; G1 X42 Y428 Z-0.8 F9600
+; 3.3
+;;; G1 X42 Y430.5 Z-0.8 F9600
+;;; G1 X46 Y430.5 Z1 F9600
+;;; G1 X98 Y430.5 Z1 F9600
+;;; G1 X102 Y430.5 Z-0.8 F9600
+;;; G1 X102 Y428 Z-0.8 F9600
+;;; G1 X98 Y428 Z1 F9600
+;;; G1 X48 Y428 Z1 F9600
+;;; G1 X42 Y428 Z-0.8 F9600
+;;; G1 Z{toolchange_z}
+;;; M400 P0
+; FLUSH_END'''
+layer_change = '''
+; AFTER_LAYER_CHANGE [layer_num] @ [layer_z]mm'''
+pause = '''
+M601'''
+start = '''
+G9111 bedTemp=[first_layer_bed_temperature] extruderTemp=[first_layer_temperature[initial_tool]]
+M117
+; print_bed_min = {print_bed_min[0]},{print_bed_min[1]}
+; print_bed_max = {print_bed_max[0]},{print_bed_max[1]}
+; print_bed_size = {print_bed_size[0]},{print_bed_size[1]}
+; first_layer_print_min = {first_layer_print_min[0]},{first_layer_print_min[1]}
+; first_layer_print_max = {first_layer_print_max[0]},{first_layer_print_max[1]}
+; first_layer_print_size = {first_layer_print_size[0]},{first_layer_print_size[1]}'''
+
+[settings.limits.max_acceleration]
+x = 10000
+y = 10000
+z = 5000
+
+[settings.limits.max_jerk]
+e = 20
+x = 20
+y = 20
+z = 20
+
+[settings.limits.max_speed]
+e = 80
+x = 600
+y = 600
+z = 10
+
+[settings.motion]
+kinematics = "i3"
+
+[settings.nozzle]
+height = 4
+volume = 117
+
+[settings.output]
+thumbnails = [{ size = [230, 110], format = "png" }]
+
+[settings.prime_tower]
+purge = false
+
+[settings.ramming]
+enabled = false
+
+[settings.retraction]
+before_wipe = "0%"
+
+[settings.retraction.tool_change]
+length = 0
+
+[settings.z_hop]
+below = 255
+type = "slope"
+
+[[when]]
+nozzle = 0.2
+[when.settings.layer]
+min_height = 0.08
+[when.settings.retraction]
+min_travel = 0
+
+[[when]]
+nozzle = 0.25
+[when.settings.layer]
+max_height = 0.18
+min_height = 0.05
+
+[[when]]
+nozzle = 0.4
+[when.settings.layer]
+max_height = 0.28
+
+[[when]]
+nozzle = [0.25, 0.4, 0.6, 0.8]
+mode = "quiet"
+[when.settings.limits.max_speed]
+x = 300
+y = 300

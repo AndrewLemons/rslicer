@@ -1,0 +1,79 @@
+schema = 1
+kind = "process"
+id = "flsun/extra-draft-0.30"
+name = "Extra Draft"
+extends = "flsun/base"
+
+[for]
+printer = ["flsun/marlin-base", "flsun/s1", "flsun/t1"]
+
+[settings.bottom_shell]
+thickness = 0.6
+
+[settings.layer]
+height = 0.3
+
+[settings.line_width]
+default = 0.5
+first_layer = 0.5
+outer_wall = 0.5
+sparse_infill = 0.5
+top_surface = 0.45
+
+[settings.support]
+pattern_spacing = 0.22
+top_z_distance = 0.22
+
+[settings.top_shell]
+layers = 4
+
+[[when]]
+printer = "flsun/s1"
+[when.settings.bottom_shell]
+layers = 4
+thickness = 1.2
+[when.settings.line_width]
+default = 0.42
+outer_wall = 0.42
+sparse_infill = 0.45
+top_surface = 0.4
+[when.settings.speed]
+gap_fill = 300
+inner_wall = 450
+internal_solid_infill = 450
+sparse_infill = 650
+[when.settings.support]
+pattern_spacing = 2.5
+threshold_angle = 40
+top_z_distance = 0.2
+[when.settings.top_shell]
+thickness = 1.2
+
+[[when]]
+printer = "flsun/super-racer-sr"
+[when.settings.acceleration]
+default = 1500
+first_layer = 1000
+inner_wall = 800
+
+[[when]]
+printer = "flsun/t1"
+[when.settings.bottom_shell]
+layers = 4
+thickness = 1.2
+[when.settings.line_width]
+default = 0.42
+outer_wall = 0.42
+sparse_infill = 0.45
+top_surface = 0.4
+[when.settings.speed]
+gap_fill = 300
+inner_wall = 450
+internal_solid_infill = 450
+sparse_infill = 500
+[when.settings.support]
+pattern_spacing = 2.5
+threshold_angle = 40
+top_z_distance = 0.2
+[when.settings.top_shell]
+thickness = 1.2

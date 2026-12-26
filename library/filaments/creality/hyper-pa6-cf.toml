@@ -1,0 +1,40 @@
+schema = 1
+kind = "filament"
+id = "creality/hyper-pa6-cf"
+name = "Hyper PA6-CF"
+extends = "creality/pa-cf-base"
+
+[for]
+printer = ["creality/k2-plus", "creality/k2-pro"]
+nozzle = 0.4
+
+[settings.flow]
+max_volumetric_speed = 10
+
+[settings.material]
+density = 1.1
+price = 45.9
+vendor = "Creality"
+
+[settings.retraction]
+before_wipe = "80%"
+
+[settings.temperature]
+first_layer_nozzle = 300
+min_nozzle = 290
+nozzle = 300
+
+[settings.temperature.bed]
+high_temperature = 60
+textured_pei = 60
+
+[settings.temperature.first_layer_bed]
+high_temperature = 60
+textured_pei = 60
+
+[[when]]
+printer = "creality/k2-pro"
+[when.settings.retraction]
+length = 1
+[when.settings.temperature]
+softening = 70

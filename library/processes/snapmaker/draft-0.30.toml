@@ -1,0 +1,51 @@
+schema = 1
+kind = "process"
+id = "snapmaker/draft-0.30"
+name = "Draft"
+extends = "snapmaker/base"
+description = "Fast draft profile for the Snapmaker U1 with 0.6 mm nozzles. 0.3 mm layer height for quick prototypes and functional parts."
+
+[for]
+printer = "snapmaker/u1"
+nozzle = 0.6
+
+[settings.elephant_foot]
+compensation = 0
+
+[settings.flow_ratio]
+bridge = 0.95
+
+[settings.gap_fill]
+min_length = 0
+surfaces = "nowhere"
+
+[settings.layer]
+height = 0.3
+
+[settings.prime_tower]
+cone_angle = 15
+purge_line_spacing = "100%"
+
+[settings.seam]
+gap = "10%"
+
+[settings.speed]
+bridge = 50
+first_layer = 30
+first_layer_infill = 60
+internal_bridge = "150%"
+top_surface = 200
+
+[settings.speed.overhang]
+from_50_percent = 30
+
+[settings.top_shell]
+paint_penetration_layers = 3
+
+[[when]]
+nozzle_flow = "standard"
+[when.settings.speed]
+inner_wall = 330
+internal_solid_infill = 280
+outer_wall = 220
+sparse_infill = 300

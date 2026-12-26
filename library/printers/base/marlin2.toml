@@ -1,0 +1,141 @@
+schema = 1
+kind = "printer"
+id = "base/marlin2"
+name = "Marlin 2 base"
+abstract = true
+
+[settings.bed]
+printable_area = [[0, 0], [300, 0], [300, 300], [0, 300]]
+printable_height = 400
+
+[settings.clearance]
+height_to_lid = 140
+height_to_rod = 36
+radius = 65
+
+[settings.extruder]
+color = "#FCE94F"
+
+[settings.gcode]
+before_layer_change = '''
+; layer_num: [layer_num]
+G92 E0'''
+end = '''
+G92 E0
+
+G0 Z{max_layer_z + 2.0} F600
+; retract the filament to make it easier to replace
+G0 E-10 F200
+G28
+
+{if is_extruder_used[(initial_extruder % 2 == 0 ? min(initial_extruder + 0, 63) : max(initial_extruder - (1-0), 0))]}
+M104 T{(initial_extruder % 2 == 0 ? min(initial_extruder + 0, 63) : max(initial_extruder - (1-0), 0))} S0
+  {endif}
+{if is_extruder_used[(initial_extruder % 2 == 0 ? min(initial_extruder + 1, 63) : max(initial_extruder - (1-1), 0))]}
+M104 T{(initial_extruder % 2 == 0 ? min(initial_extruder + 1, 63) : max(initial_extruder - (1-1), 0))} S0
+  {endif}
+M140 S0
+M107
+M220 S100
+M84
+
+;
+; DON'T REMOVE these lines if you're using the smfix (https://github.com/macdylan/SMFix)
+; min_x = [first_layer_print_min_0]
+; min_y = [first_layer_print_min_1]
+; max_x = [first_layer_print_max_0]
+; max_y = [first_layer_print_max_1]
+; max_z = [max_layer_z]
+; total_layer_number = [layer_num]
+;'''
+flavor = "marlin_2"
+pause = '''
+M600'''
+start = '''
+G31
+save_last_file
+SAVE_VARIABLE VARIABLE=was_interrupted VALUE=True
+G21                                ; set metrics values
+M104 S[nozzle_temperature_initial_layer]               ; set extruder temperature
+M140 S[bed_temperature_initial_layer_single]           ; set bed temperature
+G91                                ; set relative positioning mode
+G28                                ; home
+G90                                ; set absolute positioning mode
+G1 X0 Y0 F3000                      ; park head
+M117                                ; Purge extrudeur
+G92 E0                             ; Reset extrudeur
+M109 S[nozzle_temperature_initial_layer]                         ; set and wait extruder temperature
+M190 S[bed_temperature_initial_layer_single]            ; set and wait bed temperature
+BED_MESH_CALIBRATE ADAPTIVE=1 ADAPTIVE_MARGIN=5 ; adaptive bed leveling
+
+G1 Z1.0 F3000                      ; Prépare la buse à une petite hauteur
+M83                                ; Positionnement relatif pour l'extrudeur
+
+; Purge longue à l'avant du plateau (Y=0), centrée
+G1 X{print_bed_max[0] / 2 - 20} Y0 Z0.3 F5000     ; Début ligne 1
+G1 X{print_bed_max[0] / 2 + 20} Y0 Z0.3 F750 E24  ; Ligne 1 (2x plus longue)
+G1 X{print_bed_max[0] / 2 - 20} Y1 Z0.3 F5000     ; Légère montée et retour
+G1 X{print_bed_max[0] / 2 + 20} Y1 Z0.3 F750 E24  ; Ligne 2
+
+G1 E-5 F1800                                     ; Rétraction
+M82                                              ; Positionnement absolu pour l'extrudeur
+G92 E0                                           ; Reset extrusion
+G1 Z1.0 F3000                                    ; Légère montée'''
+
+[settings.layer]
+max_height = 0.32
+min_height = 0.08
+
+[settings.limits.max_acceleration]
+e = 3000
+extruding = 1000
+retracting = 800
+travel = 5000
+x = 3000
+
+[settings.limits.max_jerk]
+e = 3
+z = 0.4
+
+[settings.limits.max_speed]
+e = 45
+x = 300
+y = 300
+z = 40
+
+[settings.retraction]
+before_wipe = "0%"
+deretraction_speed = 25
+min_travel = 1
+on_layer_change = true
+speed = 25
+
+[settings.retraction.tool_change]
+length = 2
+
+[settings.wipe]
+enabled = true
+
+[[when]]
+nozzle = 0.2
+[when.settings.layer]
+max_height = 0.14
+min_height = 0.06
+
+[[when]]
+nozzle = 0.25
+[when.settings.layer]
+max_height = 0.15
+min_height = 0.05
+
+[[when]]
+nozzle = 0.6
+[when.settings.layer]
+max_height = 0.42
+min_height = 0.18
+
+[[when]]
+nozzle = 0.8
+[when.settings.layer]
+max_height = 0.48
+min_height = 0.24

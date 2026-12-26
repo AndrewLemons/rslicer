@@ -1,0 +1,70 @@
+schema = 1
+kind = "filament"
+id = "creality/generic-tpu-64d"
+name = "Generic TPU 64D"
+extends = "creality/tpu-base"
+
+[for]
+printer = ["creality/k2-plus", "creality/sparkx-i7"]
+nozzle = 0.4
+
+[settings.gcode]
+filament_end = '''
+;filament end gcode 
+'''
+
+[settings.material]
+density = 1.15
+price = 0
+vendor = "Generic"
+
+[settings.temperature]
+first_layer_nozzle = 220
+max_nozzle = 240
+min_nozzle = 215
+softening = 70
+
+[settings.temperature.bed]
+high_temperature = 40
+textured_pei = 40
+
+[settings.temperature.first_layer_bed]
+high_temperature = 40
+textured_pei = 40
+
+[[when]]
+printer = "creality/k2-plus"
+[when.settings.flow]
+ratio = 0.98
+[when.settings.pressure_advance]
+value = 0.04
+[when.settings.retraction]
+length = 2
+[when.settings.temperature]
+chamber = 35
+
+[[when]]
+printer = "creality/sparkx-i7"
+[when.settings.auxiliary_fan]
+speed = 0
+[when.settings.cooling]
+min_layer_time = 12
+[when.settings.fan]
+min_speed = 80
+[when.settings.fan.overhang]
+threshold = "10%"
+[when.settings.flow]
+max_volumetric_speed = 3
+ratio = 1.1
+[when.settings.pressure_advance]
+enabled = true
+value = 0.28
+[when.settings.retraction]
+before_wipe = "100%"
+min_travel = 2
+[when.settings.temperature.bed]
+engineering = 40
+[when.settings.temperature.first_layer_bed]
+engineering = 40
+[when.settings.wipe]
+distance = 2

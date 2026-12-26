@@ -1,0 +1,123 @@
+schema = 1
+kind = "printer"
+id = "eryone/er20-klipper"
+name = "ER20 Klipper"
+extends = "base/klipper"
+
+[printer]
+maker = "Eryone"
+nozzles = [0.2, 0.4, 0.5, 0.6, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/eryone/er20-klipper.png"
+bed = { model = "assets/eryone/er20-bed.stl", texture = "assets/eryone/er20-bed.svg" }
+default = { process = "eryone/standard-0.20", filaments = ["generic/pla"] }
+starter_filaments = ["generic/pla"]
+
+[installed]
+nozzle_material = "stainless_steel"
+
+[settings.bed]
+default_type = "textured_pei"
+printable_area = [[0, 0], [243, 0], [243, 220], [0, 220]]
+printable_height = 190
+
+[settings.capabilities]
+air_filtration = false
+chamber_temperature_control = false
+multiple_bed_types = true
+
+[settings.clearance]
+distance_to_rod = 56.5
+height_to_lid = 200
+radius = 68
+
+[settings.filament_change]
+manual = true
+
+[settings.gcode]
+before_layer_change = '''
+;BEFORE_LAYER_CHANGE
+;[layer_z]
+'''
+filament_change = '''
+M600'''
+start = '''
+START_PRINT EXTRUDER_TEMP=[nozzle_temperature_initial_layer] BED_TEMP=[bed_temperature_initial_layer_single]
+'''
+
+[settings.limits]
+min_extruding_speed = [0]
+min_travel_speed = [0]
+
+[settings.limits.max_acceleration]
+e = 4000
+extruding = 4000
+travel = 3500
+x = 3500
+y = 3000
+z = 100
+
+[settings.limits.max_jerk]
+e = 3
+x = 15
+y = 15
+
+[settings.limits.max_speed]
+x = 250
+y = 250
+z = 10
+
+[settings.notes]
+printer = "optimized Eryone ER20 Klipper configuration with E3D Hotend, BMG directdrive, printable height limited to 190 because of the top of the directdrive and Z-Sync mod"
+
+[settings.nozzle]
+height = 4
+
+[settings.output]
+relative_extrusion = false
+
+[settings.ramming]
+enabled = false
+
+[settings.retraction]
+before_wipe = "0%"
+deretraction_speed = 25
+length = 0.82
+on_layer_change = false
+speed = 25
+
+[settings.retraction.tool_change]
+length = 5
+
+[settings.time_estimate]
+filament_load = 25
+
+[settings.wipe]
+distance = 0.3
+
+[settings.z_hop]
+below = 190
+type = "auto"
+
+[[when]]
+nozzle = 0.5
+[when.printer]
+default = { process = "eryone/standard-0.25" }
+[when.settings.layer]
+max_height = 0.38
+
+[[when]]
+nozzle = 0.2
+[when.printer]
+default = { process = "eryone/standard-0.10" }
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "eryone/standard-0.30" }
+
+[[when]]
+nozzle = 0.8
+[when.printer]
+default = { process = "eryone/standard-0.40" }

@@ -1,0 +1,45 @@
+schema = 1
+kind = "filament"
+id = "base/pps"
+name = "PPS base"
+abstract = true
+
+[settings.cooling]
+min_layer_time = 2
+
+[settings.fan]
+max_layer_time = 5
+max_speed = 50
+min_speed = 0
+off_first_layers = 3
+
+[settings.fan.overhang]
+speed = 30
+threshold = "0%"
+
+[settings.flow]
+ratio = 0.96
+
+[settings.material]
+density = 1.36
+type = "PPS"
+
+[settings.temperature]
+chamber = 60
+first_layer_nozzle = 320
+max_nozzle = 340
+min_nozzle = 300
+nozzle = 320
+softening = 125
+
+[settings.temperature.bed]
+cool = 0
+engineering = 110
+high_temperature = 110
+textured_pei = 110
+
+[settings.temperature.first_layer_bed]
+cool = 0
+engineering = 110
+high_temperature = 110
+textured_pei = 110

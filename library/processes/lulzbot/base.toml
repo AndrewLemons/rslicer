@@ -1,0 +1,145 @@
+schema = 1
+kind = "process"
+id = "lulzbot/base"
+name = "Lulzbot base"
+extends = "base/common"
+abstract = true
+
+[settings.acceleration]
+default = 0
+first_layer = 0
+outer_wall = 0
+top_surface = 0
+travel = 0
+
+[settings.bottom_shell]
+layers = 5
+
+[settings.brim]
+gap = 0
+width = 0
+
+[settings.elephant_foot]
+compensation = 0.1
+
+[settings.flow_ratio]
+bridge = 0.85
+
+[settings.ironing]
+flow = "15%"
+line_spacing = 0.1
+speed = 15
+
+[settings.layer]
+first_layer_height = 0.425
+
+[settings.line_width]
+default = 0.5
+first_layer = 0.5
+inner_wall = 0.5
+internal_solid_infill = 0
+outer_wall = 0.5
+sparse_infill = 0.5
+support = 0.5
+
+[settings.output.exclude_object]
+enabled = false
+
+[settings.prime_tower]
+width = 30
+
+[settings.skirt]
+distance = 3
+loops = 2
+
+[settings.sparse_infill]
+density = "20%"
+min_area = 10
+wall_overlap = "25%"
+
+[settings.speed]
+bridge = 25
+first_layer = 20
+first_layer_infill = 35
+inner_wall = 45
+internal_solid_infill = 40
+outer_wall = 40
+sparse_infill = 60
+support = 40
+top_surface = 30
+travel = 175
+
+[settings.speed.overhang]
+from_25_percent = 20
+from_50_percent = 15
+
+[settings.support]
+pattern = "rectilinear"
+pattern_spacing = 0.2
+style = "grid"
+top_z_distance = 0.19
+xy_distance = 0.5
+
+[settings.support.interface]
+bottom_layers = -1
+top_layers = 3
+top_spacing = 0.2
+
+[settings.support.tree]
+branch_angle = 40
+
+[settings.top_shell]
+layers = 5
+thickness = 1
+
+[settings.wall]
+detect_thin = true
+loops = 2
+
+[[when]]
+printer = ["lulzbot/taz-4-or-5", "lulzbot/taz-6"]
+[when.settings.prime_tower]
+width = 60
+[when.settings.speed]
+inner_wall = 40
+travel = 150
+
+[[when]]
+printer = "lulzbot/taz-pro-dual"
+[when.settings.interlocking]
+beam_width = 1
+enabled = true
+[when.settings.layer]
+first_layer_height = 0.35
+[when.settings.ooze_prevention]
+enabled = true
+preheat_time = 35
+temperature_change = -25
+[when.settings.speed]
+first_layer = 15
+first_layer_infill = 15
+inner_wall = 35
+internal_solid_infill = 45
+outer_wall = 35
+sparse_infill = 45
+top_surface = 35
+[when.settings.top_shell]
+thickness = 1.25
+
+[[when]]
+printer = "lulzbot/taz-pro-s"
+[when.settings.interlocking]
+beam_width = 1
+enabled = true
+[when.settings.ooze_prevention]
+enabled = true
+preheat_time = 35
+temperature_change = -25
+[when.settings.speed]
+first_layer = 15
+first_layer_infill = 15
+inner_wall = 30
+outer_wall = 30
+sparse_infill = 45
+[when.settings.top_shell]
+thickness = 1.25

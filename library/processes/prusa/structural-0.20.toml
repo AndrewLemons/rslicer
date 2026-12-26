@@ -1,0 +1,147 @@
+schema = 1
+kind = "process"
+id = "prusa/structural-0.20"
+name = "Structural"
+extends = "prusa/base"
+
+[[for]]
+printer = ["prusa/core-one", "prusa/core-one-l", "prusa/core-one-mmu3", "prusa/mk4s", "prusa/mk4s-mmu3"]
+nozzle = [0.3, 0.4, 0.5, 0.6]
+
+[[for]]
+printer = "prusa/xl-base"
+nozzle = [0.4, 0.5, 0.6]
+
+[settings.acceleration]
+outer_wall = 1500
+
+[settings.bottom_shell]
+layers = 4
+
+[settings.layer]
+height = 0.2
+
+[settings.speed]
+internal_solid_infill = 120
+
+[settings.support]
+top_z_distance = 0.2
+
+[settings.top_shell]
+layers = 5
+
+[[when]]
+nozzle = 0.3
+[when.settings.raft]
+contact_distance = 0.18
+[when.settings.speed]
+inner_wall = 70
+internal_solid_infill = 200
+sparse_infill = 120
+
+[[when]]
+nozzle = 0.4
+[when.settings.acceleration]
+inner_wall = 2500
+internal_solid_infill = 4000
+[when.settings.line_width]
+support = 0.36
+[when.settings.raft]
+first_layer_density = "80%"
+[when.settings.speed]
+bridge = 50
+gap_fill = 60
+internal_solid_infill = 140
+outer_wall = 45
+small_wall = 45
+sparse_infill = 120
+top_surface = 80
+[when.settings.speed.overhang]
+from_25_percent = 45
+[when.settings.support]
+threshold_angle = 40
+xy_distance = 0.36
+
+[[when]]
+nozzle = 0.6
+[when.settings.line_width]
+inner_wall = 0.62
+internal_solid_infill = 0.65
+outer_wall = 0.62
+sparse_infill = 0.65
+top_surface = 0.5
+[when.settings.speed]
+bridge = 30
+gap_fill = 80
+internal_solid_infill = 110
+support = 90
+support_interface = 67.5
+top_surface = 70
+[when.settings.speed.overhang]
+from_10_percent = "80%"
+[when.settings.support]
+top_z_distance = 0.22
+
+[[when]]
+printer = ["prusa/core-one", "prusa/core-one-l"]
+nozzle = 0.5
+[when.settings.speed]
+support = 80
+
+[[when]]
+printer = ["prusa/mk4s", "prusa/mk4s-mmu3"]
+[when.settings.acceleration]
+inner_wall = 2000
+internal_solid_infill = 2500
+[when.settings.speed]
+inner_wall = 80
+[when.settings.speed.overhang]
+from_25_percent = 30
+
+[[when]]
+printer = ["prusa/mk4s", "prusa/mk4s-mmu3"]
+nozzle = 0.4
+[when.settings.acceleration]
+default = 2500
+inner_wall = 2500
+internal_solid_infill = 3000
+top_surface = 1200
+
+[[when]]
+printer = "prusa/xl-base"
+nozzle = 0.4
+[when.settings.acceleration]
+internal_solid_infill = 3000
+top_surface = 1000
+[when.settings.speed]
+gap_fill = 65
+top_surface = 75
+[when.settings.speed.overhang]
+from_10_percent = "90%"
+from_25_percent = 30
+[when.settings.support]
+xy_distance = 0.35
+
+[[when]]
+printer = "prusa/xl-base"
+nozzle = 0.6
+[when.settings.acceleration]
+internal_solid_infill = 2500
+[when.settings.line_width]
+inner_wall = 0.6
+internal_solid_infill = 0.6
+outer_wall = 0.6
+sparse_infill = 0.6
+support = 0.55
+[when.settings.speed]
+bridge = 40
+gap_fill = 75
+sparse_infill = 120
+support = 110
+support_interface = 80
+[when.settings.speed.overhang]
+from_10_percent = "90%"
+from_25_percent = 25
+[when.settings.support]
+bottom_z_distance = 0.22
+xy_distance = 0.35

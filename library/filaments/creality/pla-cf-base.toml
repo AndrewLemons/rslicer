@@ -1,0 +1,77 @@
+schema = 1
+kind = "filament"
+id = "creality/pla-cf-base"
+name = "Creality PLA-CF base"
+extends = "base/pla-cf"
+abstract = true
+
+[settings.auxiliary_fan]
+speed = 80
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode
+{if (layer_z > first_layer_height) }
+M104 S[nozzle_temperature]
+{else} 
+M104 S[first_layer_temperature]
+{endif}'''
+
+[settings.temperature.bed]
+cool = 50
+engineering = 60
+high_temperature = 50
+textured_pei = 50
+
+[settings.temperature.first_layer_bed]
+cool = 50
+engineering = 60
+high_temperature = 50
+textured_pei = 50
+
+[[when]]
+printer = ["creality/ender-3-v3", "creality/ender-3-v3-plus"]
+nozzle = 0.4
+[when.settings.gcode]
+filament_start = '''
+;filament start gcode
+'''
+
+[[when]]
+printer = "creality/ender-3-v4"
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+{if (layer_z > first_layer_height) }
+M104 S[nozzle_temperature]
+{else} 
+M104 S[first_layer_temperature]
+{endif}
+'''
+[when.settings.retraction]
+min_travel = 1
+
+[[when]]
+printer = ["creality/k1-se", "creality/k1-se-cfs-c"]
+[when.settings.fan]
+max_layer_time = 60
+
+[[when]]
+printer = "creality/k2-se"
+[when.settings.retraction]
+deretraction_speed = 40
+speed = 40
+
+[[when]]
+printer = "creality/sparkx-i7"
+[when.settings.exhaust_fan]
+during_print_speed = 0
+on_completion_speed = 0
+[when.settings.fan]
+max_speed = 80
+min_speed = 40
+[when.settings.fan.overhang]
+speed = 90
+[when.settings.gcode]
+filament_start = '''
+;filament start gcode'''

@@ -1,0 +1,24 @@
+schema = 1
+kind = "printer"
+id = "felix/pro-3"
+name = "Pro 3"
+extends = "felix/base"
+
+[printer]
+maker = "FELIX"
+nozzles = [0.25, 0.35, 0.5, 0.7]
+default_nozzle = 0.25
+nozzle_flows = ["standard"]
+tools = 2
+image = "assets/felix/pro-3.png"
+bed = { model = "assets/felix/pro-3-bed.stl", texture = "assets/felix/pro-3-bed.svg" }
+default = { process = "felix/plastic-normal", filaments = ["felix/premium-pla-hardened-steel"] }
+starter_filaments = ["felix/premium-pla-hardened-steel"]
+codes = { felix = "felix_pro_series" }
+
+[settings.bed]
+printable_area = [[0, 0], [235, 0], [235, 244], [0, 244]]
+printable_height = 235
+
+[settings.limits.max_speed]
+z = 20

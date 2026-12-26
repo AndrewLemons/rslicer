@@ -1,0 +1,40 @@
+schema = 1
+kind = "process"
+id = "construct3d/standard-0.30"
+name = "Standard"
+extends = "construct3d/base"
+
+[for]
+printer = "construct3d/construct-1-xl"
+
+[settings.acceleration]
+first_layer = 1400
+inner_wall = 3600
+outer_wall = 2800
+top_surface = 2400
+
+[settings.bottom_shell]
+layers = 3
+
+[settings.jerk]
+default = 13
+
+[settings.layer]
+height = 0.3
+
+[settings.line_width]
+default = 0.64
+first_layer = 0.72
+inner_wall = 0.66
+internal_solid_infill = 0.62
+outer_wall = 0.64
+sparse_infill = 0.64
+top_surface = 0.66
+
+[settings.speed]
+first_layer = 80
+gap_fill = 140
+top_surface = 140
+
+[settings.top_shell]
+layers = 4

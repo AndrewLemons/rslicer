@@ -1,0 +1,69 @@
+schema = 1
+kind = "filament"
+id = "beta/petg-hf"
+name = "PETG HF"
+extends = "beta/petg-base"
+
+[for]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/h2d", "bambu/p1p", "bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = 0.4
+
+[settings.cooling]
+min_layer_time = 10
+min_speed = 20
+
+[settings.fan]
+max_layer_time = 20
+
+[settings.fan.overhang]
+speed = 100
+
+[settings.flow]
+max_volumetric_speed = 21
+
+[settings.material]
+density = 1.28
+vendor = "BETA"
+
+[settings.prime_volume]
+filament_change = 30
+
+[settings.ramming.extruder_change]
+length = 12
+
+[settings.temperature]
+first_layer_nozzle = 230
+nozzle = 245
+softening = 70
+
+[[when]]
+printer = ["bambu/a1", "bambu/a1-mini"]
+[when.settings.cooling]
+min_layer_time = 7
+min_speed = 10
+[when.settings.fan]
+max_layer_time = 15
+[when.settings.flow]
+max_volumetric_speed = 18
+[when.settings.temperature]
+nozzle = 240
+
+[[when]]
+printer = "bambu/h2d"
+[when.settings.flow]
+max_volumetric_speed = 25
+[when.settings.retraction]
+length = 0.4
+[when.settings.temperature]
+first_layer_nozzle = 245
+[when.settings.wipe]
+distance = 1
+enabled = true
+[when.settings.z_hop]
+type = "spiral"
+
+[[when]]
+printer = "bambu/h2d"
+nozzle_flow = "high"
+[when.settings.flow]
+max_volumetric_speed = 40

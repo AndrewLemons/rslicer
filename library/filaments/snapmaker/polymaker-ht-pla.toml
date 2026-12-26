@@ -1,0 +1,44 @@
+schema = 1
+kind = "filament"
+id = "snapmaker/polymaker-ht-pla"
+name = "Polymaker HT-PLA"
+extends = "snapmaker/pla-base"
+replaces = "polymaker/ht-pla"
+
+[for]
+printer = "snapmaker/u1"
+nozzle = 0.4
+
+[settings.auxiliary_fan]
+speed = 0
+
+[settings.cooling]
+min_layer_time = 6
+
+[settings.flow]
+ratio = 0.96
+
+[settings.material]
+density = 1.28
+price = 0
+vendor = "Polymaker"
+
+[settings.retraction]
+length = 1.2
+speed = 60
+
+[settings.temperature]
+min_nozzle = 210
+softening = 59
+
+[settings.temperature.bed]
+cool = 50
+engineering = 50
+high_temperature = 65
+textured_pei = 50
+
+[settings.temperature.first_layer_bed]
+cool = 50
+engineering = 50
+high_temperature = 65
+textured_pei = 50

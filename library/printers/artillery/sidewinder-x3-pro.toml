@@ -1,0 +1,113 @@
+schema = 1
+kind = "printer"
+id = "artillery/sidewinder-x3-pro"
+name = "Sidewinder X3 Pro"
+extends = "base/marlin2"
+
+[printer]
+maker = "Artillery"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/artillery/sidewinder-x3-pro.png"
+bed = { model = "assets/artillery/sidewinder-x3-pro-bed.stl" }
+default = { process = "artillery/standard-0.20", filaments = ["artillery/pla-basic"] }
+starter_filaments = ["artillery/abs", "artillery/petg", "artillery/pla-basic", "artillery/pla-matte", "artillery/pla-silk", "artillery/pla-tough", "artillery/tpu"]
+
+[installed]
+nozzle_material = "brass"
+
+[settings.bed]
+printable_area = [[0, 0], [240, 0], [240, 245], [0, 245]]
+printable_height = 260
+
+[settings.extruder]
+color = "#018001"
+
+[settings.gcode]
+before_layer_change = ""
+end = '''
+G91 ;Relative positioning
+G1 E-2 F2700 ;Retract a bit
+G1 E-2 Z0.2 F2400 ;Retract and raise Z
+G1 X5 Y5 F3000 ;Wipe out
+G1 Z10 ;Raise Z more
+G90 ;Absolute positionning
+M106 S0 ;Turn-off fan
+M104 S0 ;Turn-off hotend
+M140 S0 ;Turn-off bed
+M211 S1'''
+start = '''
+M140 S60
+M104 S140
+M190 S[first_layer_bed_temperature]
+M109 S{temperature_vitrification[0]}
+G28;
+NOZZLE_WIPE
+M140 S[first_layer_bed_temperature];
+M109 S[first_layer_temperature];
+DRAW_LINE_ONLY'''
+
+[settings.limits]
+write_to_gcode = false
+
+[settings.limits.max_acceleration]
+e = 5000
+extruding = 3000
+retracting = 3000
+travel = 3000
+y = 3000
+
+[settings.limits.max_jerk]
+x = 7
+y = 7
+z = 0.2
+
+[settings.limits.max_speed]
+e = 120
+x = 500
+y = 500
+z = 12
+
+[settings.output]
+relative_extrusion = false
+thumbnails = [{ size = [300, 300], format = "png" }]
+
+[settings.prime_tower]
+purge = false
+
+[settings.ramming]
+enabled = false
+
+[settings.retraction]
+deretraction_speed = 0
+length = 2.2
+min_travel = 2
+speed = 40
+
+[settings.retraction.tool_change]
+length = 10
+
+[settings.wipe]
+enabled = false
+
+[settings.z_hop]
+type = "normal"
+
+[[when]]
+mode = "quiet"
+[when.settings.limits.max_acceleration]
+extruding = 1250
+retracting = 1250
+travel = 1250
+x = 1000
+y = 1000
+z = 200
+[when.settings.limits.max_jerk]
+e = 2.5
+x = 10
+y = 10
+z = 0.4
+[when.settings.limits.max_speed]
+x = 200
+y = 200

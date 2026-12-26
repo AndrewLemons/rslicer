@@ -1,0 +1,42 @@
+schema = 1
+kind = "process"
+id = "sovol/quality-0.15"
+name = "Quality"
+extends = "sovol/base"
+
+[for]
+printer = "sovol/zero"
+nozzle = 0.6
+
+[settings.bottom_shell]
+layers = 5
+
+[settings.layer]
+first_layer_height = 0.2
+height = 0.15
+
+[settings.line_width]
+default = 0.63
+first_layer = 0.9
+inner_wall = 0.66
+internal_solid_infill = 0.63
+outer_wall = 0.63
+sparse_infill = 0.63
+support = 0.63
+top_surface = 0.63
+
+[settings.sparse_infill]
+density = "15%"
+wall_overlap = "18%"
+
+[settings.speed.overhang]
+from_25_percent = 0
+
+[settings.support]
+top_z_distance = 0.15
+
+[settings.support.organic]
+tip_diameter = 0.63
+
+[settings.top_shell]
+layers = 5

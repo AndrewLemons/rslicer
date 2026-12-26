@@ -1,0 +1,29 @@
+schema = 1
+kind = "process"
+id = "snapmaker/strength-0.30"
+name = "Strength"
+extends = "snapmaker/base"
+description = "Compared with the default profile of a 0.6 mm nozzle, it has more wall loops and a higher sparse infill density. So, it results in higher strength of the prints, but more filament consumption and longer printing time."
+
+[for]
+printer = ["snapmaker/marlin2-base", "snapmaker/u1"]
+nozzle = 0.6
+
+[settings.layer]
+height = 0.3
+
+[settings.sparse_infill]
+density = "25%"
+
+[settings.wall]
+loops = 6
+
+[[when]]
+printer = ["snapmaker/artisan", "snapmaker/j1"]
+[when.settings.wall]
+loops = 5
+
+[[when]]
+printer = "snapmaker/u1"
+[when.settings.wall]
+loops = 4

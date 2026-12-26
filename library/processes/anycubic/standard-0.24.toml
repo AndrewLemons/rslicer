@@ -1,0 +1,152 @@
+schema = 1
+kind = "process"
+id = "anycubic/standard-0.24"
+name = "Standard"
+extends = "anycubic/base"
+
+[[for]]
+printer = ["anycubic/kobra-3-max", "anycubic/kobra-3-max-v2", "anycubic/kobra-s1-max", "anycubic/kobra-x"]
+nozzle = [0.4, 0.6, 0.8]
+
+[[for]]
+printer = "anycubic/kobra-3-v2"
+nozzle = [0.4, 0.6]
+
+[settings.layer]
+height = 0.24
+
+[[when]]
+printer = "anycubic/kobra-3-max"
+[when.settings.layer]
+first_layer_height = 0.24
+
+[[when]]
+printer = "anycubic/kobra-3-max-v2"
+[when.settings.layer]
+first_layer_height = 0.24
+[when.settings.solid_infill]
+wall_overlap = "40%"
+[when.settings.speed]
+first_layer = 50
+[when.settings.top_shell]
+layers = 4
+
+[[when]]
+printer = "anycubic/kobra-x"
+[when.settings.speed]
+gap_fill = 230
+inner_wall = 230
+internal_solid_infill = 230
+outer_wall = 200
+sparse_infill = 230
+[when.settings.speed.overhang]
+from_25_percent = 50
+from_50_percent = 30
+[when.settings.support]
+threshold_angle = 35
+[when.settings.top_shell]
+layers = 4
+
+[[when]]
+printer = "anycubic/kobra-3-v2"
+nozzle = 0.4
+[when.settings.line_width]
+internal_solid_infill = 0.45
+[when.settings.seam.scarf]
+inner_walls = false
+[when.settings.sparse_infill]
+max_anchor_length = 10
+[when.settings.speed]
+first_layer = 45
+gap_fill = 200
+outer_wall = 120
+top_surface = 180
+[when.settings.speed.overhang]
+from_25_percent = 50
+from_50_percent = 30
+[when.settings.support]
+threshold_angle = 35
+[when.settings.top_shell]
+layers = 4
+
+[[when]]
+printer = "anycubic/kobra-s1-max"
+nozzle = 0.4
+[when.settings.speed]
+gap_fill = 230
+inner_wall = 230
+internal_solid_infill = 230
+sparse_infill = 230
+[when.settings.speed.overhang]
+from_50_percent = 35
+[when.settings.support]
+threshold_angle = 35
+[when.settings.top_shell]
+layers = 4
+
+[[when]]
+printer = ["anycubic/kobra-3-max", "anycubic/kobra-3-max-v2"]
+nozzle = 0.6
+[when.settings.layer]
+first_layer_height = 0.3
+[when.settings.solid_infill]
+wall_overlap = "15%"
+[when.settings.sparse_infill]
+max_anchor_length = 20
+[when.settings.speed]
+first_layer = 40
+outer_wall = 60
+[when.settings.speed.overhang]
+from_10_percent = 50
+from_25_percent = 15
+[when.settings.top_shell]
+layers = 5
+
+[[when]]
+printer = "anycubic/kobra-3-max"
+nozzle = 0.8
+[when.settings.layer]
+first_layer_height = 0.4
+[when.settings.line_width]
+outer_wall = 0.9
+[when.settings.seam.scarf]
+inner_walls = true
+[when.settings.solid_infill]
+wall_overlap = "15%"
+[when.settings.speed]
+first_layer = 40
+outer_wall = 60
+[when.settings.speed.overhang]
+from_25_percent = 20
+[when.settings.top_shell]
+layers = 3
+
+[[when]]
+printer = "anycubic/kobra-3-max-v2"
+nozzle = 0.8
+[when.settings.flow_ratio]
+top_surface = 1
+[when.settings.layer]
+first_layer_height = 0.4
+[when.settings.seam.scarf]
+inner_walls = true
+[when.settings.solid_infill]
+wall_overlap = "15%"
+[when.settings.sparse_infill]
+max_anchor_length = 20
+[when.settings.speed]
+first_layer = 40
+internal_solid_infill = 120
+outer_wall = 120
+sparse_infill = 120
+[when.settings.speed.overhang]
+from_25_percent = 40
+[when.settings.top_shell]
+layers = 3
+thickness = 1
+
+[[when]]
+printer = "anycubic/kobra-s1-max"
+nozzle = 0.8
+[when.settings.speed.overhang]
+from_75_percent = 5

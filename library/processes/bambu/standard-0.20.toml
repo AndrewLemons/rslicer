@@ -1,30 +1,164 @@
 schema = 1
 kind = "process"
 id = "bambu/standard-0.20"
-name = "Standard 0.20 mm"
+name = "Standard"
 extends = "bambu/base"
-description = "The usual balance of speed and quality."
+description = "It has a general layer height, and results in general layer lines and printing quality. It is suitable for most general printing cases."
 
 [for]
 printer = "bambu/base"
 nozzle = 0.4
 
 [settings.layer]
-first_layer_height = 0.2
 height = 0.2
 
 [settings.speed]
-first_layer = 50
 inner_wall = 300
 outer_wall = 200
-sparse_infill = 270
+top_surface = 200
 
-[settings.top_shell]
-layers = 5
+[settings.speed.overhang]
+from_10_percent = 0
+from_25_percent = 50
 
 [[when]]
+nozzle_flow = ["high", "e3d_high"]
+[when.settings.speed]
+inner_wall = 600
+internal_solid_infill = 600
+outer_wall = 500
+sparse_infill = 600
+[when.settings.speed.overhang]
+from_50_percent = 20
+
+[[when]]
+nozzle_flow = ["e3d_high", "tpu_high"]
+extruder = "direct_drive"
+tool = 2
+[when.settings.flow_ratio]
+top_surface = 1.09
+
+[[when]]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/a2l", "bambu/p1p", "bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+[when.settings.speed]
+internal_solid_infill = 250
+sparse_infill = 270
+[when.settings.speed.overhang]
+from_50_percent = 30
+
+[[when]]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/p1p", "bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
 nozzle_flow = "high"
 [when.settings.speed]
 inner_wall = 400
+internal_solid_infill = 350
 outer_wall = 350
 sparse_infill = 370
+top_surface = 300
+
+[[when]]
+printer = "bambu/a2l"
+[when.settings.acceleration]
+default = 6000
+
+[[when]]
+printer = ["bambu/h2c", "bambu/h2d", "bambu/h2d-pro"]
+[when.settings.acceleration]
+default = 8000
+outer_wall = 5000
+[when.settings.speed]
+travel = 1000
+[when.settings.speed.overhang]
+from_50_percent = 30
+
+[[when]]
+printer = ["bambu/h2c", "bambu/h2s"]
+[when.settings.acceleration]
+outer_wall = 5000
+[when.settings.ironing]
+flow = "15%"
+[when.settings.speed.overhang]
+from_50_percent = 30
+
+[[when]]
+printer = ["bambu/h2c", "bambu/h2s"]
+nozzle_flow = ["high", "e3d_high"]
+[when.settings.speed]
+gap_fill = 150
+inner_wall = 600
+internal_solid_infill = 600
+outer_wall = 500
+sparse_infill = 600
+
+[[when]]
+printer = "bambu/h2d"
+nozzle_flow = "tpu_high"
+[when.settings.speed]
+inner_wall = 600
+internal_solid_infill = 600
+outer_wall = 500
+
+[[when]]
+printer = "bambu/h2d-pro"
+nozzle_flow = "high"
+[when.settings.speed]
+inner_wall = 300
+internal_solid_infill = 300
+outer_wall = 200
+
+[[when]]
+printer = "bambu/h2s"
+[when.settings.acceleration]
+default = 10000
+[when.settings.prime_tower]
+brim_width = 3
+[when.settings.speed]
+travel = 1000
+
+[[when]]
+printer = "bambu/p2s"
+[when.settings.acceleration]
+default = 10000
+outer_wall = 6000
+[when.settings.prime_tower]
+brim_width = 3
+width = 35
+[when.settings.speed.overhang]
+from_50_percent = 30
+
+[[when]]
+printer = "bambu/x2d"
+[when.settings.acceleration]
+default = 10000
+outer_wall = 5000
+[when.settings.prime_tower]
+width = 35
+[when.settings.speed]
+bridge = 50
+[when.settings.speed.overhang]
+from_75_percent = 10
+
+[[when]]
+printer = "bambu/x2d"
+tool = 2
+[when.settings.acceleration]
+default = 1000
+outer_wall = 1000
+top_surface = 1000
+[when.settings.speed]
+inner_wall = 200
+internal_solid_infill = 200
+outer_wall = 50
+sparse_infill = 200
+
+[[when]]
+printer = "bambu/x2d"
+nozzle_flow = ["high", "e3d_high"]
+tool = 2
+[when.settings.acceleration]
+default = 1000
+[when.settings.speed]
+bridge = 200
+[when.settings.speed.overhang]
+enabled = false
+from_50_percent = 20

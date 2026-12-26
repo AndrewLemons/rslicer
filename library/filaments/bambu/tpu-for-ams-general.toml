@@ -1,0 +1,43 @@
+schema = 1
+kind = "filament"
+id = "bambu/tpu-for-ams-general"
+name = "TPU for AMS"
+extends = "base/tpu-ams"
+
+[filament]
+codes = { bambu = "GFU02" }
+
+[settings.flow]
+ratio = 0.97
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+filament_start = '''
+; Filament gcode
+'''
+
+[settings.material]
+vendor = "Bambu Lab"
+
+[settings.ramming.multi_tool]
+flow = 3.2
+volume = 0.1
+
+[settings.retraction]
+deretraction_speed = 10
+length = 2
+speed = 10
+
+[settings.temperature.bed]
+engineering = 30
+
+[settings.temperature.first_layer_bed]
+engineering = 30
+
+[[when]]
+printer = ["bambu/base", "generic/belt-printer", "generic/klipper-printer", "generic/marlin-printer", "generic/repetier-printer", "generic/rrf-printer", "generic/toolchanger-printer", "prusa/coreone-indx-base", "snapmaker/klipper-base", "vivedino/klipper-base"]
+nozzle_flow = ["high", "extra_high"]
+[when.settings.retraction]
+length = 0.4

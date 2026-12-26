@@ -1,0 +1,52 @@
+schema = 1
+kind = "filament"
+id = "chuanying/generic-hs-pla"
+name = "Generic HS PLA"
+extends = "chuanying/pla-base"
+
+[for]
+printer = "chuanying/x1"
+
+[settings.flow]
+max_volumetric_speed = 25
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+;right_extruder_material:HS PLA
+'''
+
+[settings.material]
+min_nozzle_hardness = 0
+vendor = "Generic"
+
+[settings.ramming.multi_tool]
+volume = 10
+
+[settings.temperature]
+softening = 60
+
+[settings.temperature.bed]
+cool = 60
+engineering = 60
+textured_pei = 60
+
+[settings.temperature.first_layer_bed]
+cool = 60
+engineering = 60
+textured_pei = 60
+
+[[when]]
+nozzle = 0.25
+[when.settings.flow]
+max_volumetric_speed = 2
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+;right_extruder_material: HS PLA
+'''
+[when.settings.temperature]
+nozzle = 210

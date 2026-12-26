@@ -1,0 +1,138 @@
+schema = 1
+kind = "filament"
+id = "sovol/generic-tpu"
+name = "Generic TPU"
+extends = "base/tpu"
+replaces = "generic/tpu"
+
+[filament]
+codes = { bambu = "GFU99" }
+
+[for]
+printer = ["sovol/sv06-ace", "sovol/sv06-plus-ace", "sovol/sv08", "sovol/sv08-max", "sovol/zero"]
+
+[settings.cooling]
+min_layer_time = 5
+
+[settings.fan]
+full_speed_layer = 3
+max_layer_time = 50
+
+[settings.flow]
+max_volumetric_speed = 3.6
+ratio = 0.98
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+filament_start = '''
+; Filament gcode
+'''
+
+[settings.material]
+vendor = "Generic"
+
+[settings.ramming.multi_tool]
+flow = 3.2
+volume = 0.1
+
+[settings.temperature]
+first_layer_nozzle = 250
+min_nozzle = 190
+nozzle = 235
+
+[settings.temperature.bed]
+high_temperature = 85
+supertack = 0
+
+[settings.temperature.first_layer_bed]
+high_temperature = 85
+supertack = 0
+
+[[when]]
+printer = ["sovol/sv06-ace", "sovol/sv06-plus-ace"]
+[when.settings.fan]
+max_layer_time = 80
+[when.settings.retraction]
+length = 0.4
+[when.settings.temperature]
+max_nozzle = 300
+nozzle = 245
+[when.settings.temperature.bed]
+high_temperature = 60
+[when.settings.temperature.first_layer_bed]
+high_temperature = 60
+
+[[when]]
+printer = "sovol/sv08"
+[when.settings.fan]
+min_speed = 80
+[when.settings.fan.overhang]
+threshold = "50%"
+[when.settings.retraction]
+length = 0.4
+[when.settings.temperature]
+first_layer_nozzle = 240
+softening = 60
+[when.settings.temperature.bed]
+high_temperature = 65
+[when.settings.temperature.first_layer_bed]
+high_temperature = 65
+[when.settings.z_hop]
+height = 0.4
+
+[[when]]
+printer = "sovol/sv08-max"
+[when.settings.auxiliary_fan]
+speed = 50
+[when.settings.cooling]
+min_layer_time = 8
+[when.settings.exhaust_fan]
+during_print_speed = 100
+on_completion_speed = 50
+[when.settings.fan.overhang]
+threshold = "25%"
+[when.settings.flow]
+max_volumetric_speed = 3
+[when.settings.retraction]
+length = 0.4
+[when.settings.temperature]
+nozzle = 240
+softening = 60
+[when.settings.z_hop]
+height = 0.4
+
+[[when]]
+printer = "sovol/zero"
+[when.settings.auxiliary_fan]
+speed = 50
+[when.settings.exhaust_fan]
+during_print_speed = 100
+enabled = true
+on_completion_speed = 50
+[when.settings.fan]
+min_speed = 80
+[when.settings.fan.overhang]
+threshold = "50%"
+[when.settings.flow]
+max_volumetric_speed = 3.2
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+'''
+[when.settings.temperature]
+softening = 60
+[when.settings.temperature.bed]
+cool = 60
+engineering = 60
+textured_pei = 60
+[when.settings.temperature.first_layer_bed]
+cool = 55
+engineering = 55
+textured_pei = 55
+[when.settings.z_hop]
+height = 0.4

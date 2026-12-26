@@ -1,0 +1,36 @@
+schema = 1
+kind = "process"
+id = "prusa/structural-0.30"
+name = "Structural"
+extends = "prusa/base"
+
+[for]
+printer = ["prusa/core-one", "prusa/core-one-l", "prusa/mk4s"]
+nozzle = 0.8
+nozzle_flow = "high"
+
+[settings.acceleration]
+outer_wall = 1500
+top_surface = 1200
+
+[settings.layer]
+height = 0.3
+
+[settings.line_width]
+top_surface = 0.7
+
+[settings.speed]
+internal_solid_infill = 120
+sparse_infill = 120
+
+[[when]]
+printer = ["prusa/core-one", "prusa/core-one-l"]
+[when.settings.acceleration]
+inner_wall = 2500
+internal_solid_infill = 4000
+sparse_infill = 6000
+top_surface = 2000
+[when.settings.speed]
+support = 100
+[when.settings.speed.overhang]
+from_25_percent = 40

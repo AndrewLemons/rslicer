@@ -1,0 +1,39 @@
+schema = 1
+kind = "filament"
+id = "felix/food-very-thick-stainless-steel-syringe"
+name = "Food Very Thick Stainless Steel Syringe"
+extends = "felix/pvb-base"
+
+[for]
+printer = ["felix/food-double", "felix/food-single", "felix/food-switch"]
+nozzle = [1.0, 2.0, 3.0, 4.0]
+
+[settings.flow]
+max_volumetric_speed = 13.5
+
+[settings.material]
+vendor = "FELIX Printers"
+
+[settings.wipe]
+distance = 0.75
+
+[[when]]
+nozzle = 2.0
+[when.settings.flow]
+max_volumetric_speed = 53
+[when.settings.wipe]
+distance = 1.5
+
+[[when]]
+nozzle = 3.0
+[when.settings.flow]
+max_volumetric_speed = 108
+[when.settings.wipe]
+distance = 3
+
+[[when]]
+nozzle = 4.0
+[when.settings.flow]
+max_volumetric_speed = 216
+[when.settings.wipe]
+distance = 4.5

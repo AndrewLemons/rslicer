@@ -1,0 +1,22 @@
+schema = 1
+kind = "process"
+id = "anycubic/standard-0.42"
+name = "Standard"
+extends = "anycubic/base"
+
+[for]
+printer = ["anycubic/kobra-3-max", "anycubic/kobra-3-max-v2", "anycubic/kobra-s1-max"]
+nozzle = 0.6
+
+[settings.brim]
+type = "auto"
+
+[settings.layer]
+height = 0.42
+
+[[when]]
+printer = ["anycubic/kobra-3-max", "anycubic/kobra-3-max-v2"]
+[when.settings.line_width]
+outer_wall = 0.7
+[when.settings.speed.overhang]
+from_50_percent = 20

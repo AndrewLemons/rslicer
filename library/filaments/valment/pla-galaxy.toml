@@ -1,0 +1,22 @@
+schema = 1
+kind = "filament"
+id = "valment/pla-galaxy"
+name = "PLA Galaxy"
+extends = "valment/pla-base"
+
+[settings.material]
+price = 850
+vendor = "Valment"
+
+[settings.notes]
+filament = '''
+Bu filament ayarları GlauTech tarafından oluşturulmuştur. Filamentin daha verimli çalışması için, slicerdaki kalibrasyon ayarlarının tek tek yapılması önemlidir. Kalibrasyon ayarları için, GlauTech youtube kanalından destek alabilirsiniz.
+
+Galaxy filamentlerimizde; 
+0.2mm nozul kullanılmaması,
+0.16mm katman yüksekliği altına inilmemesi önerilir.
+
+Boş Makara Ağırlığı: 150gr'''
+
+[settings.temperature]
+nozzle = 240

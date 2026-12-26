@@ -1,0 +1,131 @@
+schema = 1
+kind = "process"
+id = "anycubic/standard-0.08"
+name = "Standard"
+extends = "anycubic/base"
+
+[for]
+printer = ["anycubic/kobra-3-max", "anycubic/kobra-3-max-v2", "anycubic/kobra-3-v2", "anycubic/kobra-s1-max", "anycubic/kobra-x"]
+nozzle = [0.25, 0.4]
+
+[settings.layer]
+height = 0.08
+
+[settings.speed]
+inner_wall = 90
+outer_wall = 70
+
+[[when]]
+nozzle = 0.25
+[when.settings.layer]
+first_layer_height = 0.125
+[when.settings.line_width]
+inner_wall = 0.3
+sparse_infill = 0.3
+support = 0.27
+[when.settings.speed]
+inner_wall = 120
+outer_wall = 60
+
+[[when]]
+printer = "anycubic/kobra-3-max-v2"
+nozzle = 0.4
+[when.settings.speed]
+first_layer_infill = 45
+[when.settings.top_shell]
+layers = 4
+
+[[when]]
+printer = "anycubic/kobra-3-v2"
+[when.settings.acceleration]
+internal_solid_infill = 5000
+sparse_infill = 10000
+[when.settings.bottom_shell]
+layers = 7
+[when.settings.extrusion_rate_smoothing]
+segment_length = 3
+[when.settings.flow_ratio]
+bridge = 1
+[when.settings.ironing]
+flow = "8%"
+[when.settings.seam.scarf]
+conditional = true
+[when.settings.sparse_infill]
+pattern = "grid"
+[when.settings.speed]
+inner_wall = 350
+outer_wall = 200
+small_wall = "50%"
+sparse_infill = 450
+[when.settings.speed.overhang]
+from_10_percent = 60
+[when.settings.support]
+bottom_z_distance = 0.08
+threshold_angle = 15
+top_z_distance = 0.08
+[when.settings.top_shell]
+layers = 9
+thickness = 0.8
+
+[[when]]
+printer = "anycubic/kobra-s1-max"
+[when.settings.acceleration]
+default = 4000
+inner_wall = 0
+outer_wall = 2000
+[when.settings.layer]
+first_layer_height = 0.15
+[when.settings.speed]
+first_layer = 40
+first_layer_infill = 60
+inner_wall = 120
+outer_wall = 60
+sparse_infill = 100
+top_surface = 120
+[when.settings.support]
+bottom_z_distance = 0.08
+top_z_distance = 0.08
+
+[[when]]
+printer = "anycubic/kobra-s1-max"
+nozzle = 0.4
+[when.settings.bottom_shell]
+layers = 7
+[when.settings.ironing]
+flow = "8%"
+[when.settings.layer]
+first_layer_height = 0.2
+[when.settings.speed]
+gap_fill = 80
+internal_solid_infill = 120
+[when.settings.speed.overhang]
+from_10_percent = 60
+from_25_percent = 30
+[when.settings.support]
+threshold_angle = 15
+[when.settings.top_shell]
+layers = 9
+
+[[when]]
+printer = "anycubic/kobra-x"
+[when.settings.bottom_shell]
+layers = 7
+[when.settings.ironing]
+flow = "8%"
+[when.settings.speed]
+first_layer = 40
+first_layer_infill = 60
+gap_fill = 80
+inner_wall = 120
+internal_solid_infill = 120
+outer_wall = 60
+sparse_infill = 100
+top_surface = 120
+[when.settings.speed.overhang]
+from_10_percent = 60
+[when.settings.support]
+bottom_z_distance = 0.08
+threshold_angle = 15
+top_z_distance = 0.08
+[when.settings.top_shell]
+layers = 9

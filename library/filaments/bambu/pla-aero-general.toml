@@ -1,0 +1,19 @@
+schema = 1
+kind = "filament"
+id = "bambu/pla-aero-general"
+name = "PLA Aero"
+extends = "base/pla-aero"
+
+[filament]
+codes = { bambu = "GFA11" }
+
+[settings.material]
+vendor = "Bambu Lab"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 6
+volume = 5
+
+[settings.temperature]
+min_nozzle = 210

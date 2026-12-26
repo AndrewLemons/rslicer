@@ -1,0 +1,17 @@
+schema = 1
+kind = "filament"
+id = "deltamaker/brand-pla"
+name = "Brand PLA"
+extends = "deltamaker/pla-base"
+
+[for]
+printer = "deltamaker/base"
+
+[settings.material]
+vendor = "DeltaMaker"
+
+[settings.temperature]
+first_layer_nozzle = 235
+max_nozzle = 235
+min_nozzle = 210
+nozzle = 230

@@ -1,0 +1,49 @@
+schema = 1
+kind = "filament"
+id = "anycubic/petg-base"
+name = "Anycubic PETG base"
+extends = "base/petg"
+abstract = true
+
+[settings.cooling]
+min_layer_time = 10
+min_speed = 20
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.fan]
+max_speed = 80
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode'''
+
+[settings.material]
+price = 20
+
+[settings.temperature.bed]
+cool = 35
+high_temperature = 75
+supertack = 60
+textured_pei = 75
+
+[settings.temperature.first_layer_bed]
+cool = 35
+high_temperature = 75
+supertack = 60
+textured_pei = 75
+
+[[when]]
+printer = "anycubic/kobra-s1-max"
+nozzle = 0.4
+[when.settings.auxiliary_fan]
+speed = 50
+[when.settings.exhaust_fan]
+during_print_speed = 30
+enabled = true
+[when.settings.temperature.bed]
+high_temperature = 70
+[when.settings.temperature.first_layer_bed]
+high_temperature = 70

@@ -1,0 +1,53 @@
+schema = 1
+kind = "filament"
+id = "wondermaker/asa"
+name = "ASA"
+extends = "base/asa"
+description = "When printing this filament, there's a risk of warping and low layer adhesion strength. To get better results, please refer to this wiki: Printing Tips for High Temp / Engineering materials."
+
+[for]
+printer = "wondermaker/base"
+
+[settings.cooling]
+min_layer_time = 12
+min_speed = 20
+
+[settings.exhaust_fan]
+enabled = true
+
+[settings.fan]
+max_speed = 35
+
+[settings.flow]
+max_volumetric_speed = 18
+
+[settings.gcode]
+filament_end = " "
+filament_start = " "
+
+[settings.material]
+density = 1.05
+price = 31.99
+vendor = "WonderMaker"
+
+[settings.ramming.multi_tool]
+enabled = true
+
+[settings.temperature]
+first_layer_nozzle = 270
+nozzle = 270
+softening = 100
+
+[settings.temperature.bed]
+supertack = 0
+
+[settings.temperature.first_layer_bed]
+engineering = 100
+high_temperature = 100
+supertack = 0
+
+[[when]]
+printer = "wondermaker/zr-ultra-s"
+[when.settings.temperature]
+chamber = 60
+control_chamber = true

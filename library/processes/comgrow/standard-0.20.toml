@@ -1,0 +1,66 @@
+schema = 1
+kind = "process"
+id = "comgrow/standard-0.20"
+name = "Standard"
+extends = "comgrow/base"
+
+[for]
+printer = "comgrow/t500"
+nozzle = [0.4, 0.6]
+
+[settings.layer]
+height = 0.2
+
+[settings.speed]
+top_surface = 30
+
+[[when]]
+nozzle = 0.4
+[when.settings.acceleration]
+default = 10000
+first_layer = 300
+inner_wall = 10000
+outer_wall = 500
+top_surface = 500
+travel = 10000
+[when.settings.bottom_shell]
+layers = 5
+[when.settings.fuzzy_skin]
+point_distance = 0.3
+thickness = 0.2
+walls = "disabled"
+[when.settings.line_width]
+default = 0.44
+first_layer = 0.42
+inner_wall = 0.45
+outer_wall = 0.42
+sparse_infill = 0.44
+support = 0.38
+top_surface = 0.38
+[when.settings.output]
+filename_format = "{input_filename_base}.gcode"
+label_objects = true
+[when.settings.prime_tower]
+cone_angle = 30
+[when.settings.seam]
+gap = "10%"
+[when.settings.speed]
+first_layer = 20
+first_layer_infill = 35
+gap_fill = 30
+inner_wall = 40
+internal_solid_infill = 40
+outer_wall = 25
+sparse_infill = 60
+support = 40
+travel = 150
+[when.settings.support]
+top_z_distance = 0.18
+xy_distance = 0.5
+[when.settings.support.interface]
+pattern = "auto"
+[when.settings.top_shell]
+layers = 5
+[when.settings.wall]
+loops = 3
+precise_outer = true

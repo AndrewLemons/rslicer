@@ -1,0 +1,42 @@
+schema = 1
+kind = "filament"
+id = "re3d/rpetg"
+name = "rPETG"
+extends = "re3d/petg-base"
+
+[for]
+printer = "re3d/fgf-base"
+
+[settings.cooling]
+min_speed = 25
+
+[settings.fan]
+full_speed_layer = 2
+max_speed = 100
+min_speed = 30
+off_first_layers = 1
+
+[settings.fan.overhang]
+threshold = "95%"
+
+[settings.flow]
+max_volumetric_speed = 60
+ratio = 1
+
+[settings.gcode]
+filament_start = '''
+M190 S75
+M104 S220 T0
+M104 S210 T1
+M104 S200 T2
+M109 S220 T0
+M109 S210 T1
+M109 S200 T2'''
+
+[settings.material]
+vendor = "re3D"
+
+[settings.temperature]
+first_layer_nozzle = 0
+min_nozzle = 220
+nozzle = 0

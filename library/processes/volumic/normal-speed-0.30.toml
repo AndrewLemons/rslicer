@@ -1,0 +1,23 @@
+schema = 1
+kind = "process"
+id = "volumic/normal-speed-0.30"
+name = "Normal Speed"
+extends = "volumic/base"
+
+[for]
+printer = ["volumic/exo42", "volumic/exo65", "volumic/sh65", "volumic/vs30mk3", "volumic/vs30sc", "volumic/vs30sc2", "volumic/vs30ultra"]
+
+[settings.layer]
+first_layer_height = 0.3
+height = 0.3
+
+[settings.speed]
+gap_fill = 100
+inner_wall = 100
+internal_solid_infill = 100
+outer_wall = 70
+skirt = 100
+sparse_infill = 100
+support = 100
+support_interface = 100
+top_surface = 100

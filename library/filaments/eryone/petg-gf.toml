@@ -1,0 +1,16 @@
+schema = 1
+kind = "filament"
+id = "eryone/petg-gf"
+name = "PETG-GF"
+extends = "eryone/petg-base"
+
+[for]
+printer = "eryone/thinker-x400"
+nozzle = 0.4
+
+[settings.material]
+vendor = "Eryone"
+
+[settings.temperature]
+first_layer_nozzle = 250
+nozzle = 250

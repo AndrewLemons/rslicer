@@ -1,0 +1,23 @@
+schema = 1
+kind = "process"
+id = "benfab/draft-0.24"
+name = "Draft"
+extends = "benfab/base"
+
+[for]
+printer = "benfab/450"
+nozzle = 0.4
+
+[settings.elephant_foot]
+compensation = 0.1
+
+[settings.layer]
+height = 0.24
+
+[settings.speed]
+internal_solid_infill = 250
+outer_wall = 160
+top_surface = 200
+
+[settings.top_shell]
+thickness = 1

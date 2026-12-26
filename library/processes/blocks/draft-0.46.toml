@@ -1,0 +1,12 @@
+schema = 1
+kind = "process"
+id = "blocks/draft-0.46"
+name = "Draft"
+extends = "blocks/base"
+
+[for]
+printer = ["blocks/rd50-v2", "blocks/rf50"]
+nozzle = 0.8
+
+[settings.layer]
+height = 0.46

@@ -1,0 +1,53 @@
+schema = 1
+kind = "filament"
+id = "elas/petg-basic"
+name = "PETG Basic"
+extends = "base/petg"
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.fan]
+max_layer_time = 20
+max_speed = 100
+min_speed = 20
+
+[settings.flow]
+max_volumetric_speed = 13
+ratio = 1
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+
+[settings.material]
+price = 445
+shrinkage_xy = "99.7%"
+vendor = "Elas"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.035
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 15
+volume = 5
+
+[settings.retraction.cut]
+enabled = true
+length = 18
+
+[settings.temperature]
+nozzle = 250
+
+[settings.temperature.bed]
+engineering = 80
+high_temperature = 80
+
+[settings.temperature.first_layer_bed]
+engineering = 80
+high_temperature = 80
+textured_pei = 80

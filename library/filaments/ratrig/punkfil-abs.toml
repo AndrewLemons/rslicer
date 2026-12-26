@@ -1,0 +1,38 @@
+schema = 1
+kind = "filament"
+id = "ratrig/punkfil-abs"
+name = "PunkFil ABS"
+extends = "ratrig/abs-base"
+
+[for]
+printer = ["ratrig/v-cast", "ratrig/v-core-3-200", "ratrig/v-core-3-300", "ratrig/v-core-3-400", "ratrig/v-core-3-500", "ratrig/v-core-4-300", "ratrig/v-core-4-400", "ratrig/v-core-4-500", "ratrig/v-core-4-hybrid-300", "ratrig/v-core-4-hybrid-400", "ratrig/v-core-4-hybrid-500", "ratrig/v-core-4-idex-300", "ratrig/v-core-4-idex-400", "ratrig/v-core-4-idex-500", "ratrig/v-minion"]
+nozzle = [0.4, 0.5, 0.6]
+
+[settings.cooling]
+min_layer_time = 2
+min_speed = 50
+
+[settings.fan]
+max_layer_time = 7
+max_speed = 60
+min_speed = 30
+
+[settings.fan.overhang]
+speed = 60
+
+[settings.flow]
+max_volumetric_speed = 40
+ratio = 0.92
+
+[settings.material]
+price = 25.5
+vendor = "RatRig"
+
+[settings.pressure_advance]
+value = 0.022
+
+[settings.temperature.bed]
+high_temperature = 110
+
+[settings.temperature.first_layer_bed]
+high_temperature = 110

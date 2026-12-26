@@ -1,0 +1,29 @@
+schema = 1
+kind = "process"
+id = "infimech/draft-0.24"
+name = "Draft"
+extends = "infimech/base"
+
+[for]
+printer = "infimech/base"
+
+[settings.acceleration]
+inner_wall = 5000
+
+[settings.brim]
+width = 3
+
+[settings.layer]
+height = 0.24
+
+[settings.speed]
+gap_fill = 230
+inner_wall = 230
+internal_solid_infill = 230
+sparse_infill = 230
+
+[settings.support]
+wall_count = 1
+
+[settings.top_shell]
+layers = 4

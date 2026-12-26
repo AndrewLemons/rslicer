@@ -1,0 +1,15 @@
+schema = 1
+kind = "filament"
+id = "school-house-spools/matte-petg"
+name = "Matte PETG"
+extends = "school-house-spools/petg-base"
+
+[settings.flow]
+max_volumetric_speed = 8
+
+[settings.material]
+price = 15
+vendor = "School House Spools"
+
+[settings.temperature]
+first_layer_nozzle = 255

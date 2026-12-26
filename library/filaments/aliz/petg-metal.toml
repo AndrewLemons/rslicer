@@ -1,0 +1,15 @@
+schema = 1
+kind = "filament"
+id = "aliz/petg-metal"
+name = "PETG-Metal"
+extends = "aliz/petg-base"
+
+[settings.flow]
+max_volumetric_speed = 13
+
+[settings.material]
+vendor = "Aliz"
+
+[settings.temperature]
+first_layer_nozzle = 260
+nozzle = 260

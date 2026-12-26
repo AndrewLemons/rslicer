@@ -1,0 +1,58 @@
+schema = 1
+kind = "filament"
+id = "artillery/pa-cf"
+name = "PA-CF"
+extends = "base/pa-cf"
+
+[for]
+printer = "artillery/m1-pro"
+nozzle = 0.4
+
+[settings.exhaust_fan]
+during_print_speed = 0
+on_completion_speed = 0
+
+[settings.fan.overhang]
+speed = 80
+
+[settings.flow]
+max_volumetric_speed = 4
+ratio = 0.93
+
+[settings.gcode]
+filament_start = ""
+
+[settings.material]
+density = 1.24
+min_nozzle_hardness = 0
+vendor = "Artillery"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.092
+
+[settings.retraction]
+deretraction_speed = 30
+length = 0.8
+speed = 30
+
+[settings.temperature]
+chamber = 55
+first_layer_nozzle = 280
+max_nozzle = 280
+min_nozzle = 230
+nozzle = 280
+softening = 170
+
+[settings.temperature.bed]
+cool = 100
+engineering = 0
+
+[settings.temperature.first_layer_bed]
+cool = 100
+engineering = 0
+
+[settings.z_hop]
+below = 259
+height = 0.6
+type = "normal"

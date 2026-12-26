@@ -1,0 +1,20 @@
+schema = 1
+kind = "process"
+id = "longer/fine-0.12"
+name = "Fine"
+extends = "longer/base"
+
+[for]
+printer = "longer/base"
+
+[settings.bottom_shell]
+layers = 6
+
+[settings.layer]
+height = 0.12
+
+[settings.support]
+top_z_distance = 0.12
+
+[settings.top_shell]
+layers = 7

@@ -1,0 +1,38 @@
+schema = 1
+kind = "filament"
+id = "elegoo/pla-cf-general"
+name = "PLA-CF"
+extends = "elegoo/pla-base"
+
+[settings.cooling]
+min_layer_time = 6
+
+[settings.fan]
+max_speed = 80
+min_speed = 60
+
+[settings.flow]
+max_volumetric_speed = 16
+
+[settings.material]
+density = 1.21
+min_nozzle_hardness = 40
+vendor = "Elegoo"
+
+[settings.pressure_advance]
+value = 0.032
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 20
+volume = 5
+
+[settings.temperature.bed]
+cool = 45
+supertack = 45
+textured_pei = 65
+
+[settings.temperature.first_layer_bed]
+cool = 45
+supertack = 45
+textured_pei = 65

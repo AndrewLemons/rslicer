@@ -1,0 +1,19 @@
+schema = 1
+kind = "filament"
+id = "felix/flex-hardened-steel"
+name = "FLEX Hardened Steel"
+extends = "base/flex"
+
+[for]
+printer = ["felix/pro-3", "felix/pro-l-3.0", "felix/pro-xl-3.0", "felix/tec-4"]
+
+[settings.material]
+vendor = "FELIX Printers"
+
+[settings.retraction]
+extra_restart_length = 0.05
+
+[settings.temperature]
+chamber = 28
+first_layer_nozzle = 225
+nozzle = 225

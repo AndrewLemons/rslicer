@@ -1,0 +1,24 @@
+schema = 1
+kind = "process"
+id = "afinia/standard-0.30"
+name = "Standard"
+extends = "afinia/base"
+description = "It has a big layer height, and results in apparent layer lines and ordinary printing quality and printing time."
+
+[for]
+printer = "afinia/h-1-hs"
+nozzle = 0.6
+
+[settings.ironing]
+inset = 0.31
+
+[settings.layer]
+height = 0.3
+
+[settings.speed]
+inner_wall = 160
+internal_solid_infill = 180
+top_surface = 150
+
+[settings.support.organic]
+tip_diameter = 1.2

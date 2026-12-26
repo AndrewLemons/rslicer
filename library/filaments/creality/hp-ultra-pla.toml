@@ -1,0 +1,69 @@
+schema = 1
+kind = "filament"
+id = "creality/hp-ultra-pla"
+name = "HP Ultra PLA"
+extends = "creality/pla-base"
+
+[for]
+printer = ["creality/ender-3-v3", "creality/ender-3-v3-plus", "creality/k1-cfs-c", "creality/k1-max-cfs-c", "creality/k1c", "creality/k1c-cfs-c", "creality/k2-plus"]
+nozzle = 0.4
+
+[settings.cooling]
+min_layer_time = 4
+
+[settings.material]
+density = 1.23
+price = 19
+vendor = "Creality"
+
+[settings.temperature]
+max_nozzle = 240
+
+[[when]]
+printer = "creality/ender-3-v3"
+[when.settings.auxiliary_fan]
+speed = 0
+
+[[when]]
+printer = ["creality/ender-3-v3", "creality/ender-3-v3-plus", "creality/k1-cfs-c", "creality/k1-max-cfs-c", "creality/k1c-cfs-c"]
+[when.settings.cooling]
+min_speed = 10
+[when.settings.temperature]
+first_layer_nozzle = 230
+nozzle = 230
+[when.settings.z_hop]
+above = 0
+below = 0
+surfaces = "all"
+
+[[when]]
+printer = "creality/k1-max-cfs-c"
+[when.settings.gcode]
+filament_start = '''
+;filament start gcode
+{if (layer_z > initial_layer_print_height) }
+M104 S[nozzle_temperature]
+{else} 
+M104 S[first_layer_temperature]
+{endif}
+'''
+
+[[when]]
+printer = ["creality/k1c", "creality/k1c-cfs-c"]
+[when.settings.cooling]
+min_speed = 10
+[when.settings.gcode]
+filament_start = '''
+;filament start gcode
+{if (layer_z > first_layer_height) }
+M104 S[nozzle_temperature]
+{else} 
+M104 S[first_layer_temperature]
+{endif}
+
+'''
+[when.settings.temperature]
+first_layer_nozzle = 230
+nozzle = 230
+[when.settings.z_hop]
+surfaces = "all"

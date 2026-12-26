@@ -1,0 +1,16 @@
+schema = 1
+kind = "process"
+id = "qidi/balanced-strength-0.32"
+name = "Balanced Strength"
+extends = "qidi/base"
+
+[for]
+printer = "qidi/x-max-4"
+nozzle = 0.8
+
+[settings.layer]
+height = 0.32
+
+[settings.speed]
+bridge = 50
+top_surface = 200

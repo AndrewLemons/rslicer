@@ -1,0 +1,74 @@
+schema = 1
+kind = "filament"
+id = "base/pvb"
+name = "PVB base"
+abstract = true
+
+[settings.cooling]
+min_layer_time = 4
+slow_down = false
+
+[settings.fan]
+always_on = true
+max_layer_time = 100
+max_speed = 0
+min_speed = 0
+
+[settings.fan.overhang]
+speed = 0
+threshold = "50%"
+
+[settings.flow]
+max_volumetric_speed = 27
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+'''
+
+[settings.material]
+density = 1.24
+diameter = 25.4
+for_support = true
+soluble = true
+type = "PVB"
+
+[settings.temperature]
+first_layer_nozzle = 0
+max_nozzle = 0
+min_nozzle = 0
+nozzle = 0
+softening = 0
+
+[settings.temperature.bed]
+cool = 0
+engineering = 0
+high_temperature = 0
+
+[settings.temperature.first_layer_bed]
+cool = 0
+engineering = 0
+high_temperature = 0
+
+[[when]]
+nozzle = 1.0
+[when.settings.wipe]
+distance = 1.5
+
+[[when]]
+nozzle = 2.0
+[when.settings.wipe]
+distance = 3
+
+[[when]]
+nozzle = 3.0
+[when.settings.wipe]
+distance = 4.5
+
+[[when]]
+nozzle = 4.0
+[when.settings.wipe]
+distance = 6

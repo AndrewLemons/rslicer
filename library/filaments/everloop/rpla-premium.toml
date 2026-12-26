@@ -1,0 +1,29 @@
+schema = 1
+kind = "filament"
+id = "everloop/rpla-premium"
+name = "rPLA Premium"
+extends = "base/pla"
+
+[settings.cooling]
+min_speed = 10
+
+[settings.flow]
+max_volumetric_speed = 20
+
+[settings.material]
+price = 26
+vendor = "EverLoop"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 20
+
+[settings.temperature]
+max_nozzle = 245
+nozzle = 230
+
+[settings.temperature.bed]
+textured_pei = 60
+
+[settings.temperature.first_layer_bed]
+textured_pei = 60

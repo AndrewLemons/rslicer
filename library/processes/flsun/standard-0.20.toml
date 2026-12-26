@@ -1,0 +1,92 @@
+schema = 1
+kind = "process"
+id = "flsun/standard-0.20"
+name = "Standard"
+extends = "flsun/base"
+
+[for]
+printer = ["flsun/marlin-base", "flsun/s1", "flsun/t1", "flsun/v400"]
+
+[settings.bottom_shell]
+layers = 4
+
+[settings.layer]
+height = 0.2
+
+[settings.support]
+pattern_spacing = 0.2
+
+[[when]]
+printer = ["flsun/s1", "flsun/t1"]
+[when.settings.bottom_shell]
+layers = 5
+[when.settings.speed]
+gap_fill = 350
+[when.settings.support]
+pattern_spacing = 2.5
+
+[[when]]
+printer = "flsun/v400"
+[when.settings.acceleration]
+inner_wall = 5000
+outer_wall = 4000
+top_surface = 3000
+travel = 5000
+[when.settings.bottom_shell]
+layers = 3
+thickness = 0
+[when.settings.brim]
+gap = 0.1
+width = 5
+[when.settings.elephant_foot]
+compensation = 0
+[when.settings.flow_ratio]
+bridge = 1
+[when.settings.ironing]
+flow = "10%"
+line_spacing = 0.15
+speed = 30
+[when.settings.jerk]
+default = 9
+[when.settings.line_width]
+default = 0.4
+first_layer = 0.5
+internal_solid_infill = 0.4
+outer_wall = 0.4
+support = 0.4
+top_surface = 0.4
+[when.settings.output.exclude_object]
+enabled = true
+[when.settings.skirt]
+distance = 2
+loops = 0
+[when.settings.sparse_infill]
+min_area = 15
+[when.settings.speed]
+bridge = 50
+first_layer = 50
+first_layer_infill = 100
+gap_fill = 200
+inner_wall = 200
+internal_solid_infill = 200
+outer_wall = 120
+sparse_infill = 250
+support = 150
+top_surface = 200
+travel = 400
+[when.settings.speed.overhang]
+from_10_percent = 80
+from_25_percent = 50
+from_50_percent = 30
+[when.settings.support]
+pattern_spacing = 2.5
+style = "default"
+[when.settings.support.interface]
+bottom_layers = 2
+[when.settings.support.tree]
+branch_angle = 30
+[when.settings.top_shell]
+layers = 4
+[when.settings.wall]
+detect_thin = false
+single_on_top = false

@@ -1,0 +1,41 @@
+schema = 1
+kind = "filament"
+id = "base/paht-cf"
+name = "PAHT-CF base"
+abstract = true
+
+[settings.cooling]
+min_layer_time = 8
+min_speed = 20
+
+[settings.fan]
+max_speed = 40
+off_first_layers = 3
+
+[settings.fan.overhang]
+threshold = "0%"
+
+[settings.flow]
+ratio = 0.96
+
+[settings.material]
+price = 20
+type = "PAHT-CF"
+
+[settings.pressure_advance]
+enabled = true
+
+[settings.temperature]
+max_nozzle = 320
+min_nozzle = 260
+softening = 180
+
+[settings.temperature.bed]
+engineering = 80
+high_temperature = 80
+textured_pei = 80
+
+[settings.temperature.first_layer_bed]
+engineering = 80
+high_temperature = 80
+textured_pei = 80

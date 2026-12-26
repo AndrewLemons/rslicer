@@ -1,0 +1,74 @@
+schema = 1
+kind = "filament"
+id = "coex/abs-base"
+name = "COEX ABS base"
+extends = "base/abs"
+abstract = true
+
+[settings.cooling]
+min_layer_time = 5
+
+[settings.exhaust_fan]
+on_completion_speed = 70
+
+[settings.fan]
+max_speed = 30
+min_speed = 0
+
+[settings.flow]
+max_volumetric_speed = 16
+ratio = 0.926
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+
+[settings.material]
+min_nozzle_hardness = 3
+
+[settings.pressure_advance]
+enabled = true
+value = 0.04
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 15
+
+[settings.retraction]
+before_wipe = "70%"
+deretraction_speed = 40
+length = 2.5
+min_travel = 2
+on_layer_change = true
+speed = 40
+
+[settings.temperature]
+first_layer_nozzle = 255
+nozzle = 255
+softening = 100
+
+[settings.temperature.bed]
+supertack = 0
+
+[settings.temperature.first_layer_bed]
+high_temperature = 105
+supertack = 0
+
+[settings.wipe]
+distance = 2
+enabled = true
+
+[[when]]
+printer = ["bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+[when.settings.fan]
+max_speed = 100
+min_speed = 100
+[when.settings.flow]
+ratio = 0.98
+
+[[when]]
+printer = ["bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = 0.2
+[when.settings.flow]
+max_volumetric_speed = 1.6

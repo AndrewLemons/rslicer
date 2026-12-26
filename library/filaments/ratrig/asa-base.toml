@@ -1,0 +1,37 @@
+schema = 1
+kind = "filament"
+id = "ratrig/asa-base"
+name = "RatRig ASA base"
+extends = "base/asa"
+abstract = true
+
+[settings.fan]
+max_layer_time = 10
+max_speed = 30
+off_first_layers = 2
+
+[settings.flow]
+max_volumetric_speed = 19
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+
+[settings.pressure_advance]
+enabled = true
+value = 0.033
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 12
+
+[settings.temperature.bed]
+supertack = 0
+
+[settings.temperature.first_layer_bed]
+supertack = 0
+textured_pei = 105
+
+[settings.z_hop]
+height = 0

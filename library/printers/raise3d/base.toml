@@ -1,0 +1,118 @@
+schema = 1
+kind = "printer"
+id = "raise3d/base"
+name = "Raise3D base"
+extends = "base/marlin"
+abstract = true
+
+[settings.bed]
+printable_area = [[0, 0], [300, 0], [300, 300], [0, 300]]
+
+[settings.clearance]
+height_to_lid = 140
+height_to_rod = 36
+radius = 65
+
+[settings.gcode]
+end = '''
+M1002
+M221 T0 S100
+M104 S0
+M140 S0
+M107
+M106 P2 S0
+G91
+G1 E-1 F300
+G1 Z+0.5 E-5 X-20 Y-20 F9000.00
+G28 X0 Y0
+M84
+G90
+'''
+layer_change = '''
+;AFTER_LAYER_CHANGE
+;[layer_z]'''
+pause = '''
+; pause print
+M2000'''
+start = '''
+;Bounding Box: {digits(first_layer_print_min[0],0,2)} {if(first_layer_print_max[0]>300)}{300}{else}{digits(first_layer_print_max[0],0,2)}{endif} {digits(first_layer_print_min[1],0,2)} {if(first_layer_print_max[1]>300)}{300}{else}{digits(first_layer_print_max[1],0,2)}{endif}
+
+M104 T0 S{nozzle_temperature_initial_layer[0] - 30} ; raise extruder one temp
+M104 T1 S{nozzle_temperature_initial_layer[1] - 30} ; raise extruder two temp
+M190 S{max(bed_temperature_initial_layer_single, bed_temperature_initial_layer_single)} ; wait for bed temp
+M109 T1 S{nozzle_temperature_initial_layer[1]} ; wait for extruder two temp
+T1
+G21
+G90
+M82
+M107
+M106 P2 S0
+G1 Z0.3 F500
+G92 E0
+G1 Z0.3 F400
+G1 X60 Y{random(2,8)} F1000
+G1 X110 Y{random(2,8)} E30 F200
+G1 Z0.3 E15 F200
+G92 E0
+G1 Z10 F2000 ; move up from purge line
+G1 X170 F2000 ; move away from purge line
+M104 T1 S{nozzle_temperature_initial_layer[1] - 30} ; lower extruder two temp
+M109 T0 S{nozzle_temperature_initial_layer[0]} ; wait for extruder one temp
+T0
+G1 Z0.3 F400
+G1 X220 Y{random(2,8)} F1000
+G1 X270 Y{random(2,8)} E18 F200
+G1 Z5 E15 F200
+G92 E0
+G1 Z10 F2000 ; move up from purge line
+G1 Y30 F2000 ; move away from purge line
+M104 T0 S{nozzle_temperature_initial_layer[1] - 30} ; lower extruder one temp
+G92 E0
+G1 X{(first_layer_print_max[0] + first_layer_print_min[0])/2} Y{(first_layer_print_max[1] + first_layer_print_min[1])/2} Z{initial_layer_print_height} ; move to center of print
+M117 Printing...'''
+
+[settings.layer]
+max_height = 0.4
+min_height = 0.1
+
+[settings.limits]
+min_extruding_speed = [0]
+min_travel_speed = [0]
+
+[settings.limits.max_acceleration]
+e = 3000
+extruding = 1000
+retracting = 3000
+travel = 1500
+x = 1000
+y = 1000
+z = 100
+
+[settings.limits.max_jerk]
+x = 5
+y = 5
+
+[settings.limits.max_speed]
+e = 120
+z = 12
+
+[settings.retraction]
+before_wipe = "0%"
+deretraction_speed = 0
+length = 0.5
+min_travel = 0.6
+speed = 40
+
+[settings.z_hop]
+height = 0
+type = "slope"
+
+[[when]]
+mode = "quiet"
+[when.settings.limits.max_acceleration]
+extruding = 300
+retracting = 1500
+travel = 500
+[when.settings.limits.max_speed]
+x = 200
+y = 200

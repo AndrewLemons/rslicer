@@ -1,0 +1,55 @@
+schema = 1
+kind = "filament"
+id = "chuanying/generic-pla-cf10"
+name = "Generic PLA-CF10"
+extends = "base/pla-cf"
+
+[for]
+printer = "chuanying/x1"
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.auxiliary_fan]
+speed = 100
+
+[settings.cooling]
+min_layer_time = 8
+
+[settings.exhaust_fan]
+during_print_speed = 70
+on_completion_speed = 70
+
+[settings.fan]
+support_interface_speed = 100
+
+[settings.flow]
+max_volumetric_speed = 20
+ratio = 1
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode
+;right_extruder_material:PLA-CF10
+'''
+
+[settings.material]
+vendor = "Generic"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.025
+
+[settings.temperature]
+max_nozzle = 230
+
+[settings.temperature.bed]
+cool = 60
+engineering = 60
+high_temperature = 50
+supertack = 45
+textured_pei = 60
+
+[settings.temperature.first_layer_bed]
+cool = 60
+engineering = 60
+supertack = 45
+textured_pei = 60

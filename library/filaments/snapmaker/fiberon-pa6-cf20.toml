@@ -1,0 +1,71 @@
+schema = 1
+kind = "filament"
+id = "snapmaker/fiberon-pa6-cf20"
+name = "Fiberon PA6-CF20"
+extends = "base/pa6-cf"
+
+[for]
+printer = "snapmaker/u1"
+nozzle = 0.4
+
+[settings.cooling]
+min_layer_time = 8
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.fan]
+max_layer_time = 31
+max_speed = 10
+
+[settings.fan.overhang]
+speed = 60
+
+[settings.filament_change]
+cooling_moves = 0
+loading_speed = 25
+unloading_speed = 25
+unloading_start_speed = 3
+
+[settings.flow]
+ratio = 1
+
+[settings.gcode]
+filament_end = ""
+filament_start = ""
+
+[settings.material]
+density = 1.17
+vendor = "Polymaker"
+
+[settings.notes]
+filament = '''
+!! It needs to be dried before use.
+'''
+
+[settings.pressure_advance]
+enabled = true
+value = 0.08
+
+[settings.ramming.multi_tool]
+volume = 0
+
+[settings.retraction]
+length = 1
+min_travel = 0
+speed = 36
+
+[settings.temperature]
+first_layer_nozzle = 290
+nozzle = 290
+softening = 74
+
+[settings.temperature.bed]
+textured_pei = 90
+
+[settings.temperature.first_layer_bed]
+textured_pei = 90
+
+[settings.z_hop]
+height = 0

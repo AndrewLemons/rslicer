@@ -1,0 +1,86 @@
+schema = 1
+kind = "process"
+id = "prusa/structural-0.32"
+name = "Structural"
+extends = "prusa/base"
+
+[[for]]
+printer = ["prusa/core-one", "prusa/core-one-l", "prusa/core-one-mmu3", "prusa/mk4s", "prusa/mk4s-mmu3", "prusa/xl-base"]
+nozzle = 0.6
+
+[[for]]
+printer = ["prusa/core-one", "prusa/core-one-l", "prusa/mk4s"]
+nozzle = 0.5
+nozzle_flow = "high"
+
+[settings.layer]
+height = 0.32
+
+[settings.speed]
+internal_solid_infill = 120
+
+[settings.support]
+top_z_distance = 0.25
+
+[[when]]
+nozzle_flow = "standard"
+tool = 1
+[when.settings.bottom_shell]
+layers = 4
+[when.settings.speed]
+gap_fill = 60
+inner_wall = 70
+internal_solid_infill = 70
+sparse_infill = 70
+support = 70
+[when.settings.speed.overhang]
+from_10_percent = "80%"
+[when.settings.top_shell]
+layers = 5
+
+[[when]]
+nozzle = 0.6
+nozzle_flow = "high"
+[when.settings.bottom_shell]
+layers = 4
+[when.settings.speed]
+internal_solid_infill = 70
+sparse_infill = 120
+support_interface = 67.5
+[when.settings.speed.overhang]
+from_10_percent = "80%"
+from_25_percent = 35
+[when.settings.top_shell]
+layers = 5
+
+[[when]]
+printer = ["prusa/mk4s", "prusa/mk4s-mmu3"]
+[when.settings.acceleration]
+inner_wall = 2000
+[when.settings.speed.overhang]
+from_25_percent = 30
+
+[[when]]
+printer = ["prusa/mk4s", "prusa/mk4s-mmu3"]
+nozzle = 0.6
+nozzle_flow = "high"
+[when.settings.acceleration]
+inner_wall = 2500
+[when.settings.speed]
+support = 70
+
+[[when]]
+printer = "prusa/xl-base"
+[when.settings.bottom_shell]
+layers = 4
+[when.settings.speed]
+gap_fill = 70
+inner_wall = 70
+internal_solid_infill = 70
+sparse_infill = 70
+support = 80
+support_interface = 80
+[when.settings.speed.overhang]
+from_10_percent = "90%"
+[when.settings.top_shell]
+layers = 5

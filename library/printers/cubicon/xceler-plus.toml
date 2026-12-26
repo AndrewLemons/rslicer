@@ -1,0 +1,35 @@
+schema = 1
+kind = "printer"
+id = "cubicon/xceler-plus"
+name = "xCeler-Plus"
+extends = "cubicon/base"
+
+[printer]
+maker = "Cubicon"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/cubicon/xceler-plus.png"
+bed = { texture = "assets/cubicon/xceler-i-bed.svg" }
+default = { process = "cubicon/default", filaments = ["cubicon/pla"] }
+starter_filaments = ["cubicon/pla"]
+
+[installed]
+nozzle_material = "brass"
+
+[settings.bed]
+printable_area = [[0, 0], [310, 0], [310, 310], [0, 310]]
+printable_height = 310
+
+[settings.limits.max_acceleration]
+z = 50
+
+[settings.limits.max_speed]
+z = 5
+
+[[when]]
+mode = "quiet"
+[when.settings.limits.max_acceleration]
+z = 100
+[when.settings.limits.max_speed]
+z = 10

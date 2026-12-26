@@ -1,0 +1,71 @@
+schema = 1
+kind = "process"
+id = "lh/vase-mode-0.25"
+name = "Vase Mode"
+extends = "lh/base"
+
+[for]
+printer = "lh/base"
+
+[settings.acceleration.to_deceleration]
+factor = "90%"
+
+[settings.bottom_shell]
+layers = 5
+
+[settings.brim]
+gap = 0.04
+
+[settings.flow_ratio]
+bridge = 1.4
+
+[settings.gap_fill]
+surfaces = "everywhere"
+
+[settings.layer]
+first_layer_height = 0.25
+height = 0.25
+
+[settings.line_width]
+default = 0.46
+first_layer = 0.65
+inner_wall = 0.46
+internal_solid_infill = 0.46
+outer_wall = 0.65
+sparse_infill = 0.46
+support = 0.42
+
+[settings.notes]
+process = "Decrease your Filament - Minimum layer time to ~2 seconds and set your fan speeds to be constant"
+
+[settings.skirt]
+loops = 1
+
+[settings.solid_infill]
+wall_overlap = "10%"
+
+[settings.sparse_infill]
+density = "0%"
+pattern = "honeycomb_3d"
+wall_overlap = "10%"
+
+[settings.speed]
+first_layer = 80
+first_layer_travel = 250
+
+[settings.speed.overhang]
+from_10_percent = "60%"
+from_25_percent = 40
+from_50_percent = 20
+
+[settings.spiral_vase]
+enabled = true
+smooth = true
+
+[settings.top_shell]
+layers = 0
+thickness = 1
+
+[settings.wall]
+loops = 1
+order = "inner_outer"

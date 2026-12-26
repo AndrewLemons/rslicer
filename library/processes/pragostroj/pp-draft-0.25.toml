@@ -1,0 +1,95 @@
+schema = 1
+kind = "process"
+id = "pragostroj/pp-draft-0.25"
+name = "PP Draft"
+extends = "pragostroj/base"
+
+[for]
+printer = "pragostroj/base"
+nozzle = 0.5
+
+[settings.acceleration]
+bridge = "50%"
+internal_solid_infill = "100%"
+travel = 2000
+
+[settings.bridge]
+thick = false
+
+[settings.brim]
+type = "none"
+
+[settings.filament_for]
+support = 1
+support_interface = 1
+
+[settings.gap_fill]
+surfaces = "everywhere"
+
+[settings.jerk]
+default = 5
+first_layer = 5
+infill = 5
+inner_wall = 5
+outer_wall = 5
+top_surface = 5
+travel = 5
+
+[settings.layer]
+first_layer_height = 0.25
+height = 0.25
+
+[settings.line_width]
+first_layer = 0.65
+inner_wall = 0.5
+sparse_infill = 0.5
+
+[settings.ooze_prevention]
+enabled = true
+
+[settings.output]
+arc_fitting = "enabled"
+
+[settings.raft]
+contact_distance = 0.25
+layers = 4
+
+[settings.seam]
+position = "aligned"
+
+[settings.skirt]
+loops = 2
+
+[settings.sparse_infill]
+anchor_length = "400%"
+density = "5%"
+
+[settings.speed]
+bridge = 25
+first_layer_infill = 30
+gap_fill = 50
+inner_wall = 60
+internal_solid_infill = 50
+slow_layers = 3
+small_wall_threshold = 5
+sparse_infill = 60
+support = 50
+support_interface = 30
+top_surface = 50
+travel = 300
+
+[settings.support]
+independent_layer_height = false
+on_build_plate_only = false
+style = "default"
+threshold_angle = 45
+type = "normal_auto"
+wall_count = 0
+xy_distance = 0.6
+
+[settings.support.interface]
+bottom_spacing = 0
+pattern = "concentric"
+
+[settings.wall]
+order = "outer_inner"

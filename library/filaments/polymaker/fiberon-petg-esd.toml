@@ -1,0 +1,98 @@
+schema = 1
+kind = "filament"
+id = "polymaker/fiberon-petg-esd"
+name = "Fiberon PETG-ESD"
+extends = "base/petg"
+
+[filament]
+codes = { bambu = "GFL06" }
+
+[settings.cooling]
+min_layer_time = 2
+
+[settings.fan]
+max_layer_time = 15
+max_speed = 100
+min_speed = 0
+
+[settings.fan.overhang]
+threshold = "95%"
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+
+[settings.material]
+density = 1.24
+price = 29.99
+vendor = "Polymaker"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 15
+volume = 5
+
+[settings.temperature]
+first_layer_nozzle = 290
+max_nozzle = 290
+min_nozzle = 250
+nozzle = 290
+softening = 76
+
+[settings.temperature.bed]
+cool = 0
+engineering = 60
+high_temperature = 60
+textured_pei = 60
+
+[settings.temperature.first_layer_bed]
+cool = 0
+engineering = 60
+high_temperature = 60
+textured_pei = 60
+
+[[when]]
+printer = ["bambu/x1", "bambu/x1e"]
+nozzle = 0.4
+[when.settings.auxiliary_fan]
+off_first_layers = 3
+[when.settings.cooling]
+min_speed = 20
+[when.settings.drying]
+cooling_temperature = [55]
+softening_temperature = [60]
+[when.settings.drying.ams]
+heat_distortion_temperature = [75]
+suitable_models = ["1", "0"]
+temperature = [65, 65, 55, 55]
+time = [12, 12, 12, 12]
+[when.settings.drying.chamber]
+bed_temperature = [80]
+[when.settings.fan]
+max_speed = 80
+[when.settings.fan.overhang]
+speed = 70
+[when.settings.flow]
+max_volumetric_speed = 20
+volumetric_speed_coefficients = [0, 0, 0, 0, 0, 0]
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+
+'''
+filament_start = '''
+; filament start gcode
+{if (bed_temperature[current_extruder] >80)||(bed_temperature_initial_layer[current_extruder] >80)}M106 P3 S255
+{elsif (bed_temperature[current_extruder] >60)||(bed_temperature_initial_layer[current_extruder] >60)}M106 P3 S180
+{endif}
+
+{if activate_air_filtration[current_extruder] && support_air_filtration}
+M106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} 
+{endif}'''
+[when.settings.material]
+adhesiveness = 300
+[when.settings.retraction.extruder_change]
+length = 0
+[when.settings.temperature]
+softening = 77

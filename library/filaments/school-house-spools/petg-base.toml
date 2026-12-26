@@ -1,0 +1,36 @@
+schema = 1
+kind = "filament"
+id = "school-house-spools/petg-base"
+name = "School House Spools PETG base"
+extends = "base/petg"
+abstract = true
+
+[settings.cooling]
+min_layer_time = 12
+
+[settings.fan]
+min_speed = 10
+
+[settings.fan.overhang]
+speed = 90
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+
+[settings.material]
+density = 1.25
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 15
+volume = 5
+
+[settings.temperature.bed]
+cool = 0
+engineering = 70
+
+[settings.temperature.first_layer_bed]
+cool = 0
+engineering = 70

@@ -1,0 +1,37 @@
+schema = 1
+kind = "process"
+id = "qidi/optimal-0.16"
+name = "Optimal"
+extends = "qidi/base"
+
+[for]
+printer = ["qidi/marlin-base", "qidi/q-base", "qidi/x3-base"]
+nozzle = 0.4
+
+[settings.layer]
+first_layer_height = 0.16
+height = 0.16
+
+[settings.line_width]
+top_surface = 0.4
+
+[settings.support]
+top_z_distance = 0.16
+
+[[when]]
+printer = "qidi/klipper-base"
+[when.settings.bottom_shell]
+layers = 4
+[when.settings.layer]
+first_layer_height = 0.2
+[when.settings.line_width]
+top_surface = 0.42
+[when.settings.speed]
+internal_solid_infill = 300
+sparse_infill = 330
+[when.settings.speed.overhang]
+from_10_percent = 60
+from_25_percent = 30
+from_50_percent = 10
+[when.settings.top_shell]
+layers = 6

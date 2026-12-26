@@ -1,0 +1,40 @@
+schema = 1
+kind = "filament"
+id = "polymaker/panchroma-pla"
+name = "Panchroma PLA"
+extends = "polymaker/pla-base"
+
+[settings.flow]
+ratio = 0.95
+
+[settings.material]
+density = 1.32
+price = 19.99
+vendor = "Polymaker"
+
+[settings.temperature]
+softening = 58
+
+[[when]]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/p1p", "bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+[when.settings.wipe]
+enabled = false
+
+[[when]]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/p1p", "bambu/x1"]
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.flow]
+max_volumetric_speed = 16
+[when.settings.temperature]
+softening = 62
+
+[[when]]
+printer = ["bambu/p1p", "bambu/x1"]
+[when.settings.cooling]
+min_layer_time = 4
+
+[[when]]
+printer = ["bambu/p1s", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.flow]
+max_volumetric_speed = 16

@@ -1,0 +1,159 @@
+schema = 1
+kind = "printer"
+id = "prusa/mini-is"
+name = "MINI IS"
+extends = "prusa/marlin2-base"
+
+[printer]
+maker = "Prusa"
+nozzles = [0.25, 0.4, 0.6, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/prusa/mini-is.png"
+bed = { model = "assets/prusa/mini-bed.stl", texture = "assets/prusa/mini-bed.svg" }
+default = { process = "prusa/standard-0.20", filaments = ["prusa/generic-pla"] }
+starter_filaments = ["prusa/generic-abs", "prusa/generic-asa", "prusa/generic-pa", "prusa/generic-pa-cf", "prusa/generic-pc", "prusa/generic-petg", "prusa/generic-pla", "prusa/generic-pla-cf", "prusa/generic-pva", "prusa/generic-tpu"]
+codes = { prusa = "MINI" }
+
+[installed]
+nozzle_material = "brass"
+
+[settings.bed]
+printable_area = [[0, 0], [180, 0], [180, 180], [0, 180]]
+printable_height = 180
+
+[settings.fan]
+speed_up_time = 0.2
+
+[settings.gcode]
+before_layer_change = '''
+;BEFORE_LAYER_CHANGE
+G92 E0.0
+;[layer_z]
+M201 X{interpolate_table(extruded_weight_total, (0,4000), (1000,1700), (10000,1700))} Y{interpolate_table(extruded_weight_total, (0,4000), (1000,1700), (10000,1700))}'''
+end = '''
+{if max_layer_z < max_print_height}G1 Z{z_offset+min(max_layer_z+2, max_print_height)} F720 ; Move print head up{endif}
+G1 X170 Y170 F4200 ; park print head
+{if max_layer_z < max_print_height}G1 Z{z_offset+min(max_layer_z+50, max_print_height)} F720 ; Move print head further up{endif}
+G4 ; wait
+M104 S0 ; turn off temperature
+M140 S0 ; turn off heatbed
+M107 ; turn off fan
+M221 S100 ; reset flow
+M572 S0 ; reset PA
+M569 S1 X Y ; reset to stealthchop for X Y
+M84 ; disable motors
+; max_layer_z = [max_layer_z]'''
+filament_change = '''
+M600'''
+start = '''
+M862.3 P "MINI" ; printer model check
+M862.1 P[nozzle_diameter] ; nozzle diameter check
+M862.5 P2 ; g-code level check
+M862.6 P"Input shaper" ; FW feature check
+M115 U6.4.0+11974
+G90 ; use absolute coordinates
+M83 ; extruder relative mode
+G28 ; home all without mesh bed level
+M104 S170 ; set extruder temp for bed leveling
+M140 S[first_layer_bed_temperature] ; set bed temp
+M109 R170 ; wait for bed leveling temp
+M190 S[first_layer_bed_temperature] ; wait for bed temp
+M569 S1 X Y ; set stealthchop for X Y
+M204 T1250 ; set travel acceleration
+G29 ; mesh bed leveling 
+M104 S[first_layer_temperature] ; set extruder temp
+G92 E0
+
+G1 X0 Y-2 Z3 F2400
+
+M109 S[first_layer_temperature] ; wait for extruder temp
+
+; intro line
+G1 X10 Z0.2 F1000
+G1 X70 E8 F900
+G1 X140 E10 F700
+G92 E0
+
+M569 S0 X Y ; set spreadcycle for X Y
+M204 T[machine_max_acceleration_travel] ; restore travel acceleration
+M572 W0.06 ; set smooth time
+M221 S95 ; set flow'''
+
+[settings.limits.max_acceleration]
+e = 5000
+retracting = 1250
+travel = 4000
+z = 400
+
+[settings.limits.max_speed]
+e = 80
+x = 400
+y = 400
+
+[settings.notes]
+printer = '''
+Don't remove the following keywords! These keywords are used in the "compatible printer" condition of the print and filament profiles to link the particular print and filament profiles to this printer profile.
+PRINTER_VENDOR_PRUSA3D
+PRINTER_MODEL_MINIIS
+NO_TEMPLATES'''
+
+[settings.output]
+thumbnails = [{ size = [16, 16], format = "qoi" }, { size = [220, 124], format = "qoi" }, { size = [200, 240], format = "qoi" }, { size = [640, 480], format = "png" }]
+
+[settings.retraction]
+before_wipe = "70%"
+deretraction_speed = 40
+length = 2.5
+min_travel = 1
+speed = 70
+
+[settings.retraction.tool_change]
+length = 2
+
+[settings.time_estimate]
+filament_load = 17
+filament_unload = 16
+
+[settings.z_hop]
+slope_angle = 3
+
+[[when]]
+mode = "quiet"
+[when.settings.limits.max_jerk]
+e = 2.5
+[when.settings.limits.max_speed]
+e = 25
+
+[[when]]
+nozzle = 0.4
+[when.settings.layer]
+min_height = 0.08
+[when.settings.retraction]
+min_travel = 1.5
+
+[[when]]
+nozzle = [0.6, 0.8]
+[when.settings.retraction]
+length = 2.8
+min_travel = 1.5
+
+[[when]]
+nozzle = 0.8
+[when.printer]
+default = { process = "prusa/standard-0.40" }
+[when.settings.layer]
+max_height = 0.55
+[when.settings.retraction]
+deretraction_speed = 20
+speed = 45
+
+[[when]]
+nozzle = 0.25
+[when.printer]
+default = { process = "prusa/standard-0.12" }
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "prusa/standard-0.25" }

@@ -1,0 +1,101 @@
+schema = 1
+kind = "filament"
+id = "bambu/generic-petg"
+name = "Generic PETG"
+extends = "bambu/petg-base"
+replaces = "generic/petg"
+
+[filament]
+codes = { bambu = "GFG99" }
+
+[for]
+printer = "bambu/base"
+
+[settings.cooling]
+min_speed = 20
+
+[settings.fan]
+max_speed = 90
+min_speed = 40
+
+[settings.material]
+density = 1.27
+price = 30
+vendor = "Generic"
+
+[settings.retraction.hotend_change]
+length = 14
+
+[settings.temperature]
+first_layer_nozzle = 255
+min_nozzle = 220
+nozzle = 255
+
+[[when]]
+nozzle = 0.2
+[when.settings.flow]
+max_volumetric_speed = 1
+
+[[when]]
+printer = ["bambu/a1", "bambu/p1p"]
+[when.settings.temperature.bed]
+high_temperature = 80
+textured_pei = 80
+[when.settings.temperature.first_layer_bed]
+high_temperature = 80
+textured_pei = 80
+
+[[when]]
+printer = "bambu/a2l"
+[when.settings.cooling]
+min_speed = 40
+[when.settings.flush]
+fast_temperature = 255
+
+[[when]]
+printer = "bambu/h2c"
+[when.settings.prime_volume]
+filament_change = 30
+[when.settings.ramming.extruder_change]
+length = 4
+[when.settings.ramming.hotend_change]
+pre_cooling_temperature = 215
+travel_time = 1
+[when.settings.retraction.hotend_change]
+length = 18
+[when.settings.temperature]
+softening = 60
+
+[[when]]
+printer = "bambu/h2s"
+[when.settings.retraction.extruder_change]
+length = 0
+
+[[when]]
+printer = ["bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+[when.settings.temperature]
+preheat_change = 0
+
+[[when]]
+printer = "bambu/x2d"
+[when.settings.prime_tower.interface]
+temperature = 255
+
+[[when]]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/a2l"]
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.cooling]
+min_speed = 20
+[when.settings.flow]
+max_volumetric_speed = 8
+
+[[when]]
+printer = ["bambu/h2c", "bambu/h2s"]
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.retraction]
+length = 0.4
+[when.settings.wipe]
+distance = 1
+enabled = true
+[when.settings.z_hop]
+type = "spiral"

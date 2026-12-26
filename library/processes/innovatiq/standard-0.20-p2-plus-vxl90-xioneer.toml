@@ -1,0 +1,153 @@
+schema = 1
+kind = "process"
+id = "innovatiq/standard-0.20-p2-plus-vxl90-xioneer"
+name = "Standard (P2 + VXL90 Xioneer)"
+extends = "innovatiq/base"
+
+[for]
+printer = "innovatiq/tiq2"
+nozzle = 0.4
+
+[settings.brim]
+type = "none"
+
+[settings.filament_for]
+support = 2
+support_interface = 2
+
+[settings.flow_ratio]
+bridge = 1.07
+top_surface = 1.01
+
+[settings.ironing]
+pattern = "concentric"
+
+[settings.layer]
+height = 0.2
+
+[settings.line_width]
+support = "100%"
+
+[settings.notes]
+process = '''
+Deutsch P2 PACF
+
+1.	Ueberpruefen Sie, dass sich das Fiberthree PACF Pro (100625) im linken Extruder befindet. Halten Sie das Filament trocken! Detailierte Trocknungsanleitung, siehe unten.
+2.	ueberpruefen Sie, dass sich eine 0,4 mm Wolfram-Kupfer Duese im linken Extruder befindet fuer PACF.
+3.	ueberpruefen Sie, dass sich eine 0,4 mm Wolfram-Kupfer Duese im rechten Extruder befindet fuer Xioneer VXL90 filament
+4.	Verwenden Sie Magigoo PA Kleber auf der PET-Folie, um eine bessere Haftung zu gewaehrleisten.
+5.	Reinigen Sie ggf. die Duese mit einer Messing-Drahtbuerste.
+Nun sind sie bereit, um Ihren Druck zu starten.
+
+Tipp: Belassen Sie die Einstellung raft, damit sich das Bauteil einfach und ohne Beschaedigung der Folie vom Druckbett loesen laesst.
+
+
+Anleitung zum trocknen von PA-CF-Filament:
+Nylon ist sehr hydrophil. Wenn Sie stringing und oozing an Ihrem Bauteil beobachten, ist dies ein Indiz dafuer, dass das Filament zu feucht ist.
+Um das Filament zu trocknen, belassen Sie die Spule in einem industriellen Trockner bei 75°C fuer 2-4 Tage mit 30 % Frischluftzirkulation.
+
+///// STUETZMATERIAL AUFLOESENDES VORGEHENSWEISE ///////
+VERBRAUCHSSTOFFE FUER DAS AUFLOESEN VON STUETZMATERIAL KOENNEN BEI innovatiQ ERWORBEN WERDEN.
+1. Lesen Sie die Sicherheitshinweise zu Ihrer Entnahmestation fuer Industriestuetzen.
+2. Brechen Sie die "leicht zu entfernenden Stuetzen" vorsichtig so weit wie moeglich vom Teil ab. Das spart Zeit und Reinigungsmittel beim Loesen.
+3. Das Verhaeltnis von "Reinigungsmittel" zu "aufzuloesendem Traeger" ist 1:1. Wenn Sie z. B. 100 g Traeger auf Ihrem Teil haben, muessen Sie 100 g Reinigungsmittel mit Wasser hinzufuegen.
+4. Die Solltemperatur der Aufloesestation zum Aufloesen von Xioneer VXL90 zusammen mit PACF betraegt 60°C. Ein ueberschreiten dieser Temperatur fuehrt zu einer Verformung des Werkstuecks.
+5. Fuer PACF wird eine Aufloesungszeit von etwa 5 bis 6 Stunden empfohlen.
+6. Nach dem Aufloesen ist die geloeste Fluessigkeit als alkalischer Industrieabfall zu entsorgen.
+7. Ausfuehrliche Informationen entnehmen Sie bitte den technischen Datenblaettern, der Betriebsanleitung und den Sicherheitsdatenblaettern von Xioneer VXL90 und Xioneer VXL EX detergent.
+
+
+
+English P2 - PACF
+1.	Check Left extruder filament: innovatiQ PACF 100625 - Keep the filament dry!! Detailed drying instruction below.
+2.	Check left extruder nozzle: 0.4mm Wolfram for PACF
+3.	Check right extruder nozzle: 0.4mm Wolfram for Xioneer VXL90 filament
+4.	Check bed: PET with Magigoo PA glue
+5.	Check nozzle: Clean it with brush
+WELLDONE! YOU ARE READY NOW TO START YOUR PRINT JOB!
+
+Tip for EASY part removal from print bed: Leave the raft-setting, to remove the part from the bed without damaging the foil.
+
+
+FILAMENT DRYING INSTRUCTION
+Nylon material is highly hydroscopic. If you feel you have stringing and oozing in your printed part, the filament have moisture in it.
+To dry the filament, keep the spool in a industrial oven for 2-4 days at 75°C with 30% fresh air intake circulation.
+
+///// SUPPORT DISSOLVING PROCEDURE ///////
+CONSUMABLES FOR DISSOLVING SUPPORT CAN BE PURCHASED FROM innovatiQ.
+1. Read the safety instructions of your Industrial support removal station.
+2. Carefully break-off the 'easy to remove supports' as much as possible from the part. This will save time and detergent in the dissolving process.
+3. The ratio of the 'detergent' to 'support to dissolve' is 1:1. Eg. If you have 100g of support on your part, you have to add 100g of detergent with water.
+4. The Set temperature of the dissolving station to dissolve Xioneer VXL90 together with PACF is 60°C. Exceeding this temperature will deform your part.
+5. For PACF, around 5 to 6 hours of dissolving time is recommeneded.
+6. After the dissolving process, dispose the dissolved liquid as alkaline industrial waste.
+7. For detailed information, please read the technical data sheets, operating instruction and safety data sheets of Xioneer VXL90 and Xioneer VXL EX detergent.'''
+
+[settings.output]
+label_objects = false
+
+[settings.output.exclude_object]
+enabled = false
+
+[settings.prime_tower]
+max_speed = 50
+purge_line_spacing = "110%"
+width = 80
+
+[settings.prime_volume]
+default = 80
+
+[settings.skirt]
+layers = 1
+loops = 2
+
+[settings.sparse_infill]
+density = "50%"
+pattern = "triangles"
+
+[settings.speed]
+bridge = 25
+first_layer_infill = 75
+gap_fill = 70
+inner_wall = 90
+internal_bridge = "50%"
+internal_solid_infill = 60
+outer_wall = 70
+small_wall = "30%"
+small_wall_threshold = 5
+sparse_infill = 80
+support = 75
+support_interface = 50
+top_surface = 75
+
+[settings.support]
+bottom_z_distance = 0
+direction = 45
+enabled = true
+expansion = 1.7
+independent_layer_height = false
+pattern = "rectilinear"
+pattern_spacing = 1
+style = "snug"
+top_z_distance = 0.02
+xy_distance = 0.6
+
+[settings.support.interface]
+bottom_spacing = 0.3
+pattern = "rectilinear_interlaced"
+top_spacing = 0.1
+
+[settings.support.organic]
+branch_diameter = 3
+branch_diameter_angle = 10
+tip_diameter = 2
+
+[settings.top_shell]
+thickness = 0
+
+[settings.travel]
+avoid_crossing_walls = true
+
+[settings.wall]
+generator = "classic"
+loops = 2

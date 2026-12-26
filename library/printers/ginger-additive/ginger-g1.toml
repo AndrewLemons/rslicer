@@ -1,0 +1,103 @@
+schema = 1
+kind = "printer"
+id = "ginger-additive/ginger-g1"
+name = "Ginger G1"
+extends = "base/klipper"
+
+[printer]
+maker = "Ginger Additive"
+model = "Ginger G1"
+nozzles = [1.2, 3.0, 5.0, 8.0]
+default_nozzle = 1.2
+nozzle_flows = ["standard"]
+image = "assets/ginger-additive/ginger-g1.png"
+bed = { model = "assets/ginger-additive/ginger-g1-bed.stl", texture = "assets/ginger-additive/ginger-g1-bed.svg" }
+default = { process = "ginger-additive/standard-0.60", filaments = ["ginger-additive/generic-pla"] }
+starter_filaments = ["ginger-additive/generic-petg", "ginger-additive/generic-pla"]
+
+[settings.bed]
+printable_area = [[0, 0], [1000, 0], [1000, 1000], [0, 1000]]
+printable_height = 1000
+
+[settings.capabilities]
+air_filtration = false
+chamber_temperature_control = false
+pellet_extruder = true
+
+[settings.clearance]
+height_to_lid = 200
+height_to_rod = 100
+radius = 200
+
+[settings.gcode]
+start = '''
+START_PRINT BED_TEMPERATURE=[bed_temperature_initial_layer] KAMP_LEVELING=1 PURGE_LAYER_HEIGHT=2 PURGE_PARKING_SPEED=10000 PURGE_LENGHT=500 PURGE_SPEED=500 PURGE_MATERIAL_QUANTITY=10000 EXTRUDER_TEMPERATURE=[nozzle_temperature] EXTRUDER_TEMPERATURE_INITIAL_LAYER=[nozzle_temperature_initial_layer] PRESSURE_ADVANCE=0.2 PRESSURE_ADVANCE_SMOOTH_TIME=0.5'''
+
+[settings.layer]
+max_height = 1
+min_height = 0.1
+
+[settings.limits.max_acceleration]
+z = 200
+
+[settings.limits.max_speed]
+x = 200
+y = 200
+
+[settings.output]
+thumbnails = [{ size = [50, 50], format = "png" }]
+
+[settings.retraction]
+before_wipe = "0%"
+deretraction_speed = 200
+extra_restart_length = 35
+length = 20
+min_travel = 10
+on_layer_change = false
+speed = 200
+
+[settings.wipe]
+distance = 10
+
+[settings.z_hop]
+height = 1.5
+
+[[when]]
+mode = "normal"
+[when.settings.limits.max_acceleration]
+e = 1000
+extruding = 2500
+retracting = 2500
+x = 2500
+y = 2500
+z = 500
+[when.settings.limits.max_jerk]
+e = 30
+x = 7
+y = 7
+z = 7
+[when.settings.limits.max_speed]
+e = 500
+x = 300
+y = 300
+
+[[when]]
+nozzle = 3.0
+[when.printer]
+default = { process = "ginger-additive/standard-1.50" }
+[when.settings.layer]
+max_height = 2.5
+
+[[when]]
+nozzle = 5.0
+[when.printer]
+default = { process = "ginger-additive/standard-2.50" }
+[when.settings.layer]
+max_height = 3.5
+
+[[when]]
+nozzle = 8.0
+[when.printer]
+default = { process = "ginger-additive/standard-4.00" }
+[when.settings.layer]
+max_height = 5

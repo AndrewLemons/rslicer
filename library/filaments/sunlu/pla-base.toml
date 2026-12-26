@@ -1,0 +1,30 @@
+schema = 1
+kind = "filament"
+id = "sunlu/pla-base"
+name = "SUNLU PLA base"
+extends = "base/pla"
+abstract = true
+
+[settings.cooling]
+min_speed = 10
+
+[settings.material]
+density = 1.25
+price = 18.99
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 20
+
+[settings.retraction.cut]
+enabled = true
+length = 18
+
+[settings.temperature]
+softening = 54
+
+[settings.temperature.bed]
+high_temperature = 55
+
+[settings.temperature.first_layer_bed]
+high_temperature = 55

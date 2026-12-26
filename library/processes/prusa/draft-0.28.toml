@@ -1,0 +1,52 @@
+schema = 1
+kind = "process"
+id = "prusa/draft-0.28"
+name = "Draft"
+extends = "prusa/base"
+
+[for]
+printer = ["prusa/core-one", "prusa/core-one-l", "prusa/mk4s", "prusa/mk4s-mmu3"]
+nozzle = 0.4
+nozzle_flow = "high"
+
+[settings.acceleration]
+sparse_infill = 7000
+
+[settings.layer]
+height = 0.28
+
+[settings.line_width]
+first_layer = 0.55
+inner_wall = 0.55
+internal_solid_infill = 0.55
+outer_wall = 0.55
+sparse_infill = 0.55
+top_surface = 0.45
+
+[settings.speed]
+inner_wall = 200
+outer_wall = 180
+small_wall = 200
+sparse_infill = 300
+support_interface = 60
+
+[settings.support]
+pattern_spacing = 2.5
+threshold_angle = 35
+top_z_distance = 0.28
+
+[settings.support.interface]
+top_layers = 3
+
+[[when]]
+printer = ["prusa/mk4s", "prusa/mk4s-mmu3"]
+[when.settings.acceleration]
+default = 4000
+inner_wall = 4000
+internal_solid_infill = 4000
+outer_wall = 4000
+sparse_infill = 4000
+[when.settings.speed]
+sparse_infill = 200
+[when.settings.support]
+pattern_spacing = 2

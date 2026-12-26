@@ -1,0 +1,82 @@
+schema = 1
+kind = "process"
+id = "felix/food-coarse"
+name = "Food Coarse"
+extends = "felix/base"
+
+[for]
+printer = ["felix/food-double", "felix/food-single", "felix/food-switch"]
+
+[settings.bottom_shell]
+layers = 2
+
+[settings.layer]
+first_layer_height = 0.4
+height = 0.4
+
+[settings.ooze_prevention]
+enabled = false
+
+[settings.prime_tower]
+enabled = false
+
+[settings.skirt]
+distance = 2
+layers = 3
+loops = 0
+
+[settings.speed]
+first_layer = 60
+first_layer_infill = 60
+internal_solid_infill = 60
+outer_wall = 60
+top_surface = 60
+travel = 120
+
+[settings.support]
+bottom_z_distance = 0.4
+enabled = false
+top_z_distance = 0.4
+
+[settings.top_shell]
+layers = 2
+
+[settings.wall]
+infill_first = true
+loops = 2
+
+[[when]]
+nozzle = 1.0
+[when.settings.layer]
+first_layer_height = 0.75
+height = 0.75
+[when.settings.support]
+bottom_z_distance = 0.75
+top_z_distance = 0.75
+
+[[when]]
+nozzle = 2.0
+[when.settings.layer]
+first_layer_height = 1.5
+height = 1.5
+[when.settings.support]
+bottom_z_distance = 1.5
+top_z_distance = 1.5
+
+[[when]]
+nozzle = 3.0
+[when.settings.layer]
+first_layer_height = 2
+height = 2
+[when.settings.support]
+bottom_z_distance = 2
+top_z_distance = 2
+
+[[when]]
+nozzle = 4.0
+[when.settings.layer]
+first_layer_height = 3
+height = 3
+[when.settings.support]
+bottom_z_distance = 3
+top_z_distance = 3

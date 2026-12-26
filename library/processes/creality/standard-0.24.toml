@@ -1,0 +1,32 @@
+schema = 1
+kind = "process"
+id = "creality/standard-0.24"
+name = "Standard"
+extends = "creality/base"
+
+[[for]]
+printer = ["creality/k2-se", "creality/sermoon-m300"]
+nozzle = 0.4
+
+[[for]]
+printer = "creality/ender-3-v3"
+nozzle = 0.8
+
+[settings.layer]
+height = 0.24
+
+[[when]]
+printer = "creality/k2-se"
+[when.settings.speed]
+gap_fill = 200
+small_wall = "20%"
+small_wall_threshold = 20
+[when.settings.speed.overhang]
+from_10_percent = 40
+from_25_percent = 30
+from_50_percent = 30
+
+[[when]]
+printer = "creality/sermoon-m300"
+[when.settings.speed]
+bridge = 50

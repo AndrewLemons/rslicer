@@ -1,0 +1,53 @@
+schema = 1
+kind = "printer"
+id = "flashforge/adventurer-5m"
+name = "Adventurer 5M"
+extends = "flashforge/klipper-base"
+
+[printer]
+maker = "Flashforge"
+nozzles = [0.25, 0.4, 0.6, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/flashforge/adventurer-5m.png"
+bed = { model = "assets/flashforge/ad5x-bed.stl", texture = "assets/flashforge/adventurer-5m-bed.svg" }
+default = { process = "flashforge/standard-0.20", filaments = ["flashforge/generic-pla"] }
+starter_filaments = ["flashforge/generic-abs", "flashforge/generic-petg", "flashforge/generic-pla"]
+
+[installed]
+nozzle_material = "stainless_steel"
+
+[settings.bed]
+default_type = "textured_pei"
+printable_area = [[-110, -110], [110, -110], [110, 110], [-110, 110]]
+
+[settings.filament_change]
+cooling_tube_length = 5
+cooling_tube_position = 91.5
+extra_loading_distance = -2
+parking_position = 92
+
+[settings.prime_tower]
+purge = true
+
+[settings.ramming]
+enabled = true
+
+[settings.retraction]
+deretraction_speed = 35
+speed = 35
+
+[[when]]
+nozzle = 0.25
+[when.printer]
+default = { process = "flashforge/standard-0.12" }
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "flashforge/standard-0.30" }
+
+[[when]]
+nozzle = 0.8
+[when.printer]
+default = { process = "flashforge/standard-0.40" }

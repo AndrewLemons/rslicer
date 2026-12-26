@@ -1,0 +1,61 @@
+schema = 1
+kind = "process"
+id = "flashforge/fast-0.30"
+name = "Fast"
+extends = "flashforge/base"
+
+[for]
+printer = ["flashforge/adventurer-3-series", "flashforge/adventurer-4-series"]
+nozzle = 0.4
+nozzle_flow = "standard"
+
+[settings.acceleration]
+first_layer = 60
+
+[settings.layer]
+height = 0.3
+
+[settings.line_width]
+default = 0.4
+first_layer = 0.4
+inner_wall = 0.4
+internal_solid_infill = 0.4
+outer_wall = 0.4
+sparse_infill = 0.4
+support = 0.4
+top_surface = 0.4
+
+[settings.skirt]
+distance = 5
+
+[settings.speed]
+first_layer = 40
+first_layer_infill = 60
+outer_wall = 50
+skirt = 20
+
+[settings.travel]
+avoid_crossing_walls = true
+
+[settings.wall]
+min_first_layer_width = "100%"
+min_width = "100%"
+order = "outer_inner"
+
+[[when]]
+printer = "flashforge/adventurer-3-series"
+[when.settings.acceleration]
+first_layer = 50
+[when.settings.speed]
+first_layer = 10
+first_layer_infill = 10
+gap_fill = 40
+inner_wall = 56
+internal_bridge = 64
+internal_solid_infill = 40
+outer_wall = 40
+sparse_infill = 80
+top_surface = 40
+travel = 100
+[when.settings.wall]
+order = "inner_outer_inner"

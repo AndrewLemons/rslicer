@@ -1,0 +1,35 @@
+schema = 1
+kind = "filament"
+id = "orca-arena/pc"
+name = "PC"
+extends = "base/pc"
+
+[for]
+printer = "orca-arena/x1-carbon"
+
+[settings.cooling]
+min_speed = 10
+
+[settings.flow]
+max_volumetric_speed = 23.2
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+M106 P3 S0
+'''
+
+[settings.material]
+min_nozzle_hardness = 3
+price = 39.99
+vendor = "Orca Arena"
+
+[[when]]
+nozzle = 0.2
+[when.settings.flow]
+max_volumetric_speed = 1
+
+[[when]]
+nozzle = [0.2, 0.6, 0.8]
+[when.settings.temperature]
+nozzle = 260

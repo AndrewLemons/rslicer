@@ -1,0 +1,17 @@
+schema = 1
+kind = "process"
+id = "twotrees/standard-0.20"
+name = "Standard"
+extends = "twotrees/base"
+
+[for]
+printer = ["twotrees/sk1", "twotrees/sp-5-klipper"]
+
+[settings.layer]
+height = 0.2
+
+[[when]]
+printer = "twotrees/sk1"
+[when.settings.speed]
+internal_solid_infill = 250
+sparse_infill = 300

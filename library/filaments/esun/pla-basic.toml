@@ -1,0 +1,12 @@
+schema = 1
+kind = "filament"
+id = "esun/pla-basic"
+name = "PLA-Basic"
+extends = "esun/pla-base"
+
+[settings.flow]
+max_volumetric_speed = 16
+
+[settings.material]
+price = 11.99
+vendor = "eSUN"

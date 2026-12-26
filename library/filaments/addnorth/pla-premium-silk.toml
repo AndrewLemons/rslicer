@@ -1,0 +1,49 @@
+schema = 1
+kind = "filament"
+id = "addnorth/pla-premium-silk"
+name = "PLA Premium Silk"
+extends = "addnorth/pla-base"
+
+[[for]]
+printer = ["bambu/a2l", "bambu/h2c", "bambu/x2d"]
+
+[[for]]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/h2d", "bambu/h2d-pro", "bambu/h2s", "bambu/p1p", "bambu/p1s", "bambu/p2s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.auxiliary_fan]
+speed = 50
+
+[settings.fan]
+max_layer_time = 80
+max_speed = 90
+min_speed = 70
+off_first_layers = 2
+
+[settings.fan.overhang]
+speed = 80
+threshold = "25%"
+
+[settings.flow]
+max_volumetric_speed = 8
+ratio = 1
+
+[settings.material]
+density = 1.26
+price = 42.5
+vendor = "addnorth"
+
+[settings.retraction]
+length = 0.6
+
+[settings.temperature]
+first_layer_nozzle = 245
+max_nozzle = 255
+min_nozzle = 235
+nozzle = 250
+
+[[when]]
+nozzle_flow = "high"
+extruder = "direct_drive"
+[when.settings.flow]
+max_volumetric_speed = 10

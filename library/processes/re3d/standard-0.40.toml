@@ -1,0 +1,25 @@
+schema = 1
+kind = "process"
+id = "re3d/standard-0.40"
+name = "Standard"
+extends = "re3d/base"
+
+[for]
+printer = ["re3d/gigabot-4", "re3d/gigabot-4-xlt", "re3d/terabot-4"]
+nozzle = 0.8
+
+[settings.layer]
+first_layer_height = 0.6
+height = 0.4
+
+[settings.line_width]
+internal_solid_infill = 1
+sparse_infill = 1
+support = 1
+
+[settings.support]
+bottom_z_distance = 0.42
+top_z_distance = 0.42
+
+[settings.wall]
+loops = 3

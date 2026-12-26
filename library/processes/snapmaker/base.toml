@@ -1,0 +1,491 @@
+schema = 1
+kind = "process"
+id = "snapmaker/base"
+name = "Snapmaker base"
+extends = "base/common"
+abstract = true
+
+[settings.acceleration]
+bridge = 1000
+default = 1100
+inner_wall = 1100
+internal_solid_infill = 1100
+outer_wall = 1000
+sparse_infill = 1100
+top_surface = 1000
+travel = 1100
+
+[settings.bottom_shell]
+paint_penetration_layers = 3
+
+[settings.bridge]
+thick = true
+
+[settings.brim]
+gap = 0
+
+[settings.elephant_foot]
+compensation = 0.1
+
+[settings.flow_ratio]
+bottom_surface = 1.2
+bridge = 0.95
+
+[settings.fuzzy_skin]
+point_distance = 0.8
+thickness = 0.3
+walls = "painted_only"
+
+[settings.jerk]
+first_layer = 4
+infill = 4
+inner_wall = 4
+outer_wall = 2
+top_surface = 2
+travel = 4
+
+[settings.ooze_prevention]
+enabled = true
+preheat_time = 80
+temperature_change = -70
+
+[settings.output]
+filename_format = "{input_filename_base}_{layer_height}mm_{print_time}.gcode"
+
+[settings.output.exclude_object]
+enabled = false
+
+[settings.prime_tower]
+brim_width = 5
+cone_angle = 25
+max_speed = 55
+purge_line_spacing = "150%"
+rotation_angle = 90
+width = 25
+
+[settings.prime_volume]
+default = 55
+
+[settings.seam]
+gap = "15%"
+
+[settings.sparse_infill]
+pattern = "cubic"
+
+[settings.speed]
+first_layer_travel = "80%"
+inner_wall = 85
+internal_solid_infill = 85
+outer_wall = 75
+support = 100
+support_interface = 35
+top_surface = 100
+travel = 120
+
+[settings.support]
+bottom_z_distance = 0.12
+critical_regions_only = true
+expansion = 1
+on_build_plate_only = true
+pattern = "rectilinear"
+skip_bridges = true
+style = "snug"
+top_z_distance = 0.12
+type = "tree_auto"
+wall_count = 2
+xy_distance = 0.9
+
+[settings.support.interface]
+bottom_layers = 3
+bottom_spacing = 0.12
+top_spacing = 0.12
+
+[settings.support.tree]
+branch_angle = 15
+
+[settings.top_shell]
+paint_penetration_layers = 3
+
+[settings.top_surface]
+pattern = "monotonic"
+
+[settings.travel]
+avoid_crossing_walls = true
+
+[settings.wipe]
+on_loops = true
+
+[[when]]
+printer = ["snapmaker/a250-base", "snapmaker/a250-dual", "snapmaker/a250-dual-bkit", "snapmaker/a250-dual-qs-b-kit", "snapmaker/a250-dual-qskit", "snapmaker/a350-base", "snapmaker/a350-dual", "snapmaker/a350-dual-bkit", "snapmaker/a350-dual-qs-b-kit", "snapmaker/a350-dual-qskit"]
+nozzle = 0.2
+[when.settings.flow_ratio]
+bridge = 1
+[when.settings.speed]
+gap_fill = 85
+inner_wall = 120
+internal_solid_infill = 120
+outer_wall = 100
+support_interface = 40
+travel = 110
+[when.settings.speed.overhang]
+from_10_percent = 60
+from_25_percent = 30
+from_50_percent = 10
+[when.settings.top_shell]
+paint_penetration_layers = 5
+
+[[when]]
+printer = ["snapmaker/a250-base", "snapmaker/a250-dual", "snapmaker/a250-dual-bkit", "snapmaker/a250-dual-qs-b-kit", "snapmaker/a250-dual-qskit", "snapmaker/a350-base", "snapmaker/a350-dual", "snapmaker/a350-dual-bkit", "snapmaker/a350-dual-qs-b-kit", "snapmaker/a350-dual-qskit"]
+nozzle = 0.4
+[when.settings.elephant_foot]
+compensation = 0.15
+[when.settings.layer]
+first_layer_height = 0.3
+[when.settings.speed]
+first_layer_infill = 65
+gap_fill = 85
+inner_wall = 100
+internal_solid_infill = 100
+outer_wall = 90
+sparse_infill = 95
+support_interface = 50
+top_surface = 70
+[when.settings.speed.overhang]
+from_10_percent = 55
+from_25_percent = 30
+from_50_percent = 10
+[when.settings.top_shell]
+paint_penetration_layers = 4
+thickness = 0.6
+
+[[when]]
+printer = ["snapmaker/a250-base", "snapmaker/a250-dual", "snapmaker/a250-dual-bkit", "snapmaker/a250-dual-qs-b-kit", "snapmaker/a250-dual-qskit", "snapmaker/a350-base", "snapmaker/a350-dual", "snapmaker/a350-dual-bkit", "snapmaker/a350-dual-qs-b-kit", "snapmaker/a350-dual-qskit"]
+nozzle = 0.8
+[when.settings.layer]
+first_layer_height = 0.3
+[when.settings.speed.overhang]
+from_75_percent = 5
+
+[[when]]
+printer = "snapmaker/artisan"
+[when.settings.acceleration]
+default = 2000
+inner_wall = 2000
+internal_solid_infill = 2000
+sparse_infill = 2000
+travel = 3000
+[when.settings.filament_for]
+support = 1
+support_interface = 2
+[when.settings.flow_ratio]
+bridge = 1
+[when.settings.ironing]
+speed = 35
+[when.settings.jerk]
+first_layer = 8
+infill = 8
+outer_wall = 4
+top_surface = 4
+travel = 10
+[when.settings.speed]
+first_layer = 50
+first_layer_infill = 55
+gap_fill = 160
+inner_wall = 160
+internal_solid_infill = 160
+outer_wall = 100
+sparse_infill = 160
+support_interface = 50
+travel = 190
+[when.settings.speed.overhang]
+from_25_percent = 25
+from_50_percent = 15
+[when.settings.support]
+bottom_z_distance = 0
+top_z_distance = 0
+[when.settings.support.interface]
+pattern = "rectilinear"
+top_layers = 3
+[when.settings.top_shell]
+paint_penetration_layers = 5
+
+[[when]]
+printer = "snapmaker/artisan"
+nozzle = 0.4
+[when.settings.elephant_foot]
+compensation = 0.15
+[when.settings.flow_ratio]
+bridge = 0.95
+[when.settings.speed]
+first_layer_infill = 80
+[when.settings.top_shell]
+paint_penetration_layers = 3
+thickness = 0.6
+
+[[when]]
+printer = "snapmaker/artisan"
+nozzle = [0.6, 0.8]
+[when.settings.flow_ratio]
+bridge = 0.95
+[when.settings.layer]
+first_layer_height = 0.2
+[when.settings.speed]
+first_layer = 40
+[when.settings.top_shell]
+paint_penetration_layers = 3
+
+[[when]]
+printer = "snapmaker/j1"
+[when.settings.acceleration]
+bridge = 2000
+default = 10000
+inner_wall = 6000
+internal_solid_infill = 10000
+sparse_infill = 10000
+top_surface = 2000
+travel = 10000
+[when.settings.elephant_foot]
+compensation = 0.15
+[when.settings.filament_for]
+support = 1
+support_interface = 2
+[when.settings.ironing]
+speed = 35
+[when.settings.jerk]
+first_layer = 8
+infill = 8
+outer_wall = 4
+top_surface = 4
+travel = 10
+[when.settings.ooze_prevention]
+preheat_time = 90
+[when.settings.output]
+filename_format = "{input_filename_base}_{layer_height}mm_{print_time}_J1.gcode"
+[when.settings.speed]
+first_layer = 50
+first_layer_infill = 80
+gap_fill = 250
+inner_wall = 250
+internal_solid_infill = 250
+outer_wall = 120
+sparse_infill = 250
+support_interface = 50
+travel = 300
+[when.settings.speed.overhang]
+from_10_percent = 60
+from_25_percent = 30
+from_50_percent = 10
+[when.settings.support]
+bottom_z_distance = 0
+top_z_distance = 0
+[when.settings.support.interface]
+pattern = "rectilinear"
+top_layers = 3
+[when.settings.top_shell]
+thickness = 0.6
+
+[[when]]
+printer = "snapmaker/j1"
+nozzle = 0.2
+[when.settings.elephant_foot]
+compensation = 0.1
+[when.settings.flow_ratio]
+bridge = 1
+[when.settings.speed]
+inner_wall = 145
+[when.settings.top_shell]
+paint_penetration_layers = 5
+thickness = 0.8
+
+[[when]]
+printer = "snapmaker/j1"
+nozzle = [0.6, 0.8]
+[when.settings.elephant_foot]
+compensation = 0.1
+[when.settings.layer]
+first_layer_height = 0.2
+[when.settings.speed]
+first_layer = 40
+first_layer_infill = 55
+[when.settings.top_shell]
+thickness = 0.8
+
+[[when]]
+printer = "snapmaker/u1"
+[when.settings.acceleration]
+bridge = "50%"
+default = 10000
+inner_wall = 10000
+internal_solid_infill = "100%"
+outer_wall = 5000
+sparse_infill = "100%"
+top_surface = 2000
+travel = 10000
+[when.settings.bridge]
+thick = false
+[when.settings.brim]
+gap = 0.1
+[when.settings.elephant_foot]
+compensation = 0.15
+[when.settings.flow_ratio]
+bottom_surface = 1
+bridge = 1
+[when.settings.fuzzy_skin]
+point_distance = 0.3
+thickness = 0.2
+walls = "disabled"
+[when.settings.gap_fill]
+min_length = 1
+surfaces = "top_and_bottom"
+[when.settings.jerk]
+first_layer = 9
+infill = 9
+inner_wall = 9
+outer_wall = 9
+top_surface = 9
+travel = 12
+[when.settings.ooze_prevention]
+preheat_time = 30
+temperature_change = -150
+[when.settings.output]
+filename_format = "{input_filename_base}_{filament_type[initial_no_support_extruder]}_{int(total_weight*10) / 10.0}g_{print_time}.gcode"
+[when.settings.output.exclude_object]
+enabled = true
+[when.settings.prime_tower]
+cone_angle = 30
+extra_rib_length = 8
+max_speed = 90
+purge_line_spacing = "120%"
+rotation_angle = 0
+width = 30
+[when.settings.sparse_infill]
+pattern = "cross_hatch"
+[when.settings.speed]
+first_layer_travel = "100%"
+inner_wall = 150
+internal_bridge = "100%"
+internal_solid_infill = 150
+outer_wall = 120
+support = 150
+support_interface = 80
+top_surface = 150
+travel = 500
+[when.settings.speed.overhang]
+from_75_percent = 5
+[when.settings.support]
+bottom_z_distance = 0.2
+critical_regions_only = false
+expansion = 0
+on_build_plate_only = false
+pattern = "default"
+skip_bridges = false
+style = "default"
+top_z_distance = 0.2
+wall_count = 0
+xy_distance = 0.35
+[when.settings.support.interface]
+bottom_layers = 2
+bottom_spacing = 0.5
+top_spacing = 0.5
+[when.settings.support.tree]
+branch_angle = 45
+branch_diameter = 2
+[when.settings.travel]
+avoid_crossing_walls = false
+[when.settings.wall]
+single_on_top = true
+[when.settings.wipe]
+on_loops = false
+
+[[when]]
+printer = "snapmaker/u1"
+nozzle_flow = "high"
+[when.settings.speed]
+inner_wall = 600
+internal_solid_infill = 600
+outer_wall = 500
+sparse_infill = 600
+
+[[when]]
+printer = "snapmaker/u1"
+nozzle = 0.2
+[when.settings.bottom_shell]
+paint_penetration_layers = 5
+[when.settings.gap_fill]
+min_length = 0
+surfaces = "nowhere"
+[when.settings.prime_volume]
+default = 25
+[when.settings.seam]
+gap = "10%"
+[when.settings.speed]
+internal_bridge = "150%"
+[when.settings.speed.overhang]
+from_75_percent = 10
+[when.settings.support]
+bottom_z_distance = 0.1
+top_z_distance = 0.1
+[when.settings.top_shell]
+paint_penetration_layers = 7
+[when.settings.top_surface]
+pattern = "monotonic_line"
+
+[[when]]
+printer = "snapmaker/u1"
+nozzle = 0.4
+[when.settings.gap_fill]
+min_length = 0
+[when.settings.prime_tower]
+cone_angle = 15
+[when.settings.prime_volume]
+default = 45
+[when.settings.seam]
+gap = "10%"
+[when.settings.speed]
+internal_bridge = "150%"
+top_surface = 200
+[when.settings.speed.overhang]
+from_75_percent = 10
+[when.settings.top_shell]
+paint_penetration_layers = 5
+thickness = 1
+[when.settings.top_surface]
+pattern = "monotonic_line"
+[when.settings.wall]
+loops = 2
+
+[[when]]
+printer = "snapmaker/u1"
+nozzle = 0.6
+[when.settings.prime_volume]
+default = 68
+[when.settings.speed.overhang]
+from_75_percent = 10
+[when.settings.top_shell]
+paint_penetration_layers = 4
+[when.settings.top_surface]
+pattern = "monotonic_line"
+
+[[when]]
+printer = "snapmaker/u1"
+nozzle = 0.4
+nozzle_flow = "standard"
+[when.settings.speed]
+inner_wall = 300
+internal_solid_infill = 250
+outer_wall = 200
+sparse_infill = 270
+
+[[when]]
+printer = "snapmaker/u1-0.4-plus-0.6"
+[when.settings.layer]
+first_layer_height = 0.3
+[when.settings.speed]
+first_layer = 35
+first_layer_infill = 55
+gap_fill = 50
+sparse_infill = 100
+[when.settings.speed.overhang]
+from_50_percent = 10
+[when.settings.wall]
+loops = 2

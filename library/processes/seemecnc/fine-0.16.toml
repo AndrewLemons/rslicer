@@ -1,0 +1,22 @@
+schema = 1
+kind = "process"
+id = "seemecnc/fine-0.16"
+name = "Fine"
+extends = "seemecnc/base"
+
+[for]
+printer = "seemecnc/base"
+nozzle = 0.4
+
+[settings.layer]
+height = 0.16
+
+[settings.speed]
+first_layer = 30
+first_layer_infill = 40
+inner_wall = 60
+support_interface = 60
+top_surface = 50
+
+[settings.support]
+threshold_angle = 38

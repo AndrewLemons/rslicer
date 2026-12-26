@@ -1,0 +1,39 @@
+schema = 1
+kind = "filament"
+id = "orca-arena/pet-cf"
+name = "PET-CF"
+extends = "base/pet-cf"
+
+[for]
+printer = "orca-arena/x1-carbon"
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.fan]
+always_on = false
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+M106 P3 S0
+'''
+filament_start = '''
+; filament start gcode
+{if (bed_temperature[current_extruder] >45)||(bed_temperature_initial_layer[current_extruder] >45)}M106 P3 S180
+{elsif (bed_temperature[current_extruder] >50)||(bed_temperature_initial_layer[current_extruder] >50)}M106 P3 S255
+{endif};Prevent PLA from jamming'''
+
+[settings.material]
+price = 84.99
+vendor = "Orca Arena"
+
+[settings.temperature.bed]
+engineering = 80
+high_temperature = 100
+
+[settings.temperature.first_layer_bed]
+engineering = 80
+high_temperature = 100

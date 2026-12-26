@@ -1,0 +1,16 @@
+schema = 1
+kind = "process"
+id = "comgrow/super-chunky-0.56"
+name = "Super Chunky"
+extends = "comgrow/base"
+
+[for]
+printer = "comgrow/t500"
+nozzle = 0.8
+
+[settings.layer]
+first_layer_height = 0.6
+height = 0.56
+
+[settings.speed]
+first_layer_infill = 50

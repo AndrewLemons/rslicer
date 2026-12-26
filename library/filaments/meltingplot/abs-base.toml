@@ -1,0 +1,60 @@
+schema = 1
+kind = "filament"
+id = "meltingplot/abs-base"
+name = "Meltingplot ABS base"
+extends = "base/abs"
+abstract = true
+
+[settings.exhaust_fan]
+on_completion_speed = 70
+
+[settings.flow]
+max_volumetric_speed = 33
+ratio = 0.93
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+
+[settings.material]
+diameter = 2.85
+min_nozzle_hardness = 3
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 15
+
+[settings.temperature.bed]
+cool = 110
+engineering = 110
+high_temperature = 110
+supertack = 0
+textured_pei = 110
+
+[settings.temperature.first_layer_bed]
+cool = 110
+engineering = 110
+high_temperature = 110
+supertack = 0
+textured_pei = 110
+
+[[when]]
+nozzle = 0.4
+[when.settings.flow]
+max_volumetric_speed = 11
+
+[[when]]
+nozzle = 0.6
+[when.settings.flow]
+max_volumetric_speed = 16
+
+[[when]]
+nozzle = 0.8
+[when.settings.flow]
+max_volumetric_speed = 22
+
+[[when]]
+nozzle = 1.0
+[when.settings.flow]
+max_volumetric_speed = 27

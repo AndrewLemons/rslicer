@@ -1,0 +1,228 @@
+schema = 1
+kind = "filament"
+id = "prusa/generic-pla"
+name = "Generic PLA"
+extends = "prusa/pla-base"
+replaces = "generic/pla"
+
+[filament]
+codes = { bambu = "GFL99" }
+
+[[for]]
+printer = ["prusa/core-one", "prusa/core-one-mmu3", "prusa/coreone-indx-base", "prusa/mini", "prusa/mini-is", "prusa/mk3.5", "prusa/mk3s", "prusa/mk4", "prusa/mk4-mmu3-base", "prusa/mk4s", "prusa/xl-base"]
+
+[[for]]
+printer = "prusa/core-one-l"
+nozzle = 0.4
+
+[settings.material]
+vendor = "Generic"
+
+[[when]]
+printer = ["prusa/core-one", "prusa/core-one-l", "prusa/core-one-mmu3", "prusa/mk4s", "prusa/mk4s-mmu3"]
+[when.settings.fan]
+full_speed_layer = 3
+[when.settings.filament_change]
+cooling_moves = 2
+cooling_start_speed = 10
+loading_speed = 10
+loading_start_speed = 50
+stamping_distance = 45
+stamping_speed = 29
+unloading_speed = 40
+unloading_start_speed = 30
+[when.settings.material]
+price = 25.4
+[when.settings.temperature]
+first_layer_nozzle = 230
+
+[[when]]
+printer = "prusa/coreone-indx-base"
+[when.settings.fan]
+full_speed_layer = 3
+[when.settings.flow]
+max_volumetric_speed = 28
+[when.settings.material]
+price = 25.4
+[when.settings.pressure_advance]
+value = 0.027
+[when.settings.temperature]
+nozzle = 215
+
+[[when]]
+printer = ["prusa/mini", "prusa/mk3s"]
+[when.settings.cooling]
+min_speed = 10
+[when.settings.filament_change]
+cooling_end_speed = 3.4
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+M900 K{if printer_notes=~/.*PRINTER_MODEL_MINI.*/ and nozzle_diameter[0]==0.6}0.12{elsif printer_notes=~/.*PRINTER_MODEL_MINI.*/ and nozzle_diameter[0]==0.8}0.06{elsif printer_notes=~/.*PRINTER_MODEL_MINI.*/}0.2{elsif nozzle_diameter[0]==0.8}0.01{elsif nozzle_diameter[0]==0.6}0.04{else}0.05{endif} ; Filament gcode LA 1.5
+{if printer_notes=~/.*PRINTER_MODEL_MINI.*/};{elsif printer_notes=~/.*PRINTER_HAS_BOWDEN.*/}M900 K200{elsif nozzle_diameter[0]==0.6}M900 K18{elsif nozzle_diameter[0]==0.8};{else}M900 K30{endif} ; Filament gcode LA 1.0'''
+[when.settings.ramming]
+parameters = { line_width = "120%", line_spacing = "100%", flow = [6.6, 6.8, 7.2, 7.6, 7.9, 8.2, 8.7, 9.4, 9.9, 10], curve = [[0.05, 6.6], [0.45, 6.8], [0.95, 7.8], [1.45, 8.3], [1.95, 9.7], [2.45, 10], [2.95, 7.6], [3.45, 7.6], [3.95, 7.6], [4.45, 7.6], [4.95, 7.6]] }
+
+[[when]]
+printer = ["prusa/mini", "prusa/mk3s", "prusa/mk4", "prusa/mk4-mmu3"]
+[when.settings.flow]
+max_volumetric_speed = 12
+ratio = 0.98
+
+[[when]]
+printer = "prusa/mini-is"
+[when.settings.flow]
+max_volumetric_speed = 14
+
+[[when]]
+printer = ["prusa/mini-is", "prusa/mk3.5"]
+[when.settings.cooling]
+min_speed = 10
+[when.settings.filament_change]
+cooling_end_speed = 3.4
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+'''
+[when.settings.pressure_advance]
+enabled = true
+[when.settings.ramming]
+parameters = { line_width = "120%", line_spacing = "100%", flow = [6.6, 6.8, 7.2, 7.6, 7.9, 8.2, 8.7, 9.4, 9.9, 10], curve = [[0.05, 6.6], [0.45, 6.8], [0.95, 7.8], [1.45, 8.3], [1.95, 9.7], [2.45, 10], [2.95, 7.6], [3.45, 7.6], [3.95, 7.6], [4.45, 7.6], [4.95, 7.6]] }
+
+[[when]]
+printer = "prusa/mk4-mmu3"
+[when.settings.filament_change]
+cooling_moves = 2
+cooling_start_speed = 10
+loading_speed = 10
+loading_start_speed = 50
+stamping_distance = 45
+stamping_speed = 29
+unloading_speed = 40
+unloading_start_speed = 30
+
+[[when]]
+printer = ["prusa/mk4s", "prusa/mk4s-mmu3"]
+[when.settings.gcode]
+filament_start = '''
+M572 S{if nozzle_diameter[filament_extruder_id]==0.4}0.03{elsif nozzle_diameter[filament_extruder_id]==0.5}0.022{elsif nozzle_diameter[filament_extruder_id]==0.6}0.019{elsif nozzle_diameter[filament_extruder_id]==0.8}0.013{elsif nozzle_diameter[filament_extruder_id]==0.25}0.1{elsif nozzle_diameter[filament_extruder_id]==0.3}0.07{else}0{endif} ; Filament gcode
+
+M142 S36 ; set heatbreak target temp'''
+
+[[when]]
+printer = "prusa/xl-base"
+[when.settings.fan]
+full_speed_layer = 3
+[when.settings.filament_change]
+cooling_moves = 2
+cooling_start_speed = 10
+loading_speed = 10
+loading_start_speed = 50
+stamping_distance = 45
+stamping_speed = 29
+unloading_speed = 100
+[when.settings.temperature]
+first_layer_nozzle = 215
+nozzle = 210
+
+[[when]]
+printer = ["prusa/mk4s", "prusa/mk4s-mmu3"]
+nozzle_flow = "high"
+[when.settings.flow]
+max_volumetric_speed = 21
+[when.settings.ramming]
+parameters = { line_width = "250%", line_spacing = "100%", flow = [39.871, 39.871], curve = [[0.05, 39.9547], [0.45, 39.9547], [0.95, 39.9547], [1.45, 39.9547], [1.95, 39.9547], [2.45, 39.9547], [2.95, 39.9547], [3.45, 39.9547], [3.95, 39.9547], [4.45, 39.9547], [4.95, 39.9547]] }
+[when.settings.temperature]
+nozzle = 225
+
+[[when]]
+printer = "prusa/mini-is"
+nozzle = 0.25
+[when.settings.cooling]
+min_layer_time = 10
+[when.settings.pressure_advance]
+value = 0.85
+
+[[when]]
+printer = "prusa/mk3.5"
+nozzle = 0.25
+[when.settings.cooling]
+min_layer_time = 10
+[when.settings.pressure_advance]
+value = 0.12
+
+[[when]]
+printer = ["prusa/core-one", "prusa/core-one-l", "prusa/core-one-mmu3", "prusa/mk4s", "prusa/mk4s-mmu3"]
+nozzle = 0.8
+[when.settings.flow]
+max_volumetric_speed = 19
+[when.settings.temperature]
+nozzle = 225
+
+[[when]]
+printer = ["prusa/core-one", "prusa/core-one-l", "prusa/core-one-mmu3"]
+nozzle = 0.6
+nozzle_flow = "standard"
+[when.settings.temperature]
+nozzle = 210
+
+[[when]]
+printer = ["prusa/core-one", "prusa/core-one-l", "prusa/core-one-mmu3"]
+nozzle = [0.4, 0.5, 0.6]
+nozzle_flow = "high"
+[when.settings.flow]
+max_volumetric_speed = 22
+[when.settings.ramming]
+parameters = { line_width = "250%", line_spacing = "100%", flow = [39.871, 39.871], curve = [[0.05, 39.9547], [0.45, 39.9547], [0.95, 39.9547], [1.45, 39.9547], [1.95, 39.9547], [2.45, 39.9547], [2.95, 39.9547], [3.45, 39.9547], [3.95, 39.9547], [4.45, 39.9547], [4.95, 39.9547]] }
+[when.settings.temperature]
+nozzle = 225
+
+[[when]]
+printer = ["prusa/core-one", "prusa/core-one-l", "prusa/core-one-mmu3"]
+nozzle = 0.5
+nozzle_flow = "high"
+[when.settings.cooling]
+min_layer_time = 11
+[when.settings.flow]
+max_volumetric_speed = 25
+
+[[when]]
+printer = ["prusa/mk4s", "prusa/mk4s-mmu3"]
+nozzle = 0.5
+nozzle_flow = "high"
+[when.settings.cooling]
+min_layer_time = 8
+[when.settings.flow]
+max_volumetric_speed = 24
+
+[[when]]
+printer = ["prusa/core-one", "prusa/core-one-l", "prusa/core-one-mmu3"]
+nozzle = [0.6, 0.8]
+nozzle_flow = "high"
+[when.settings.cooling]
+min_speed = 15
+[when.settings.flow]
+max_volumetric_speed = 30
+
+[[when]]
+printer = ["prusa/mk4s", "prusa/mk4s-mmu3"]
+nozzle = [0.6, 0.8]
+nozzle_flow = "high"
+[when.settings.cooling]
+min_speed = 15
+[when.settings.flow]
+max_volumetric_speed = 28
+
+[[when]]
+printer = ["prusa/core-one", "prusa/core-one-l", "prusa/core-one-mmu3"]
+nozzle = 0.8
+nozzle_flow = "high"
+[when.settings.cooling]
+min_layer_time = 19
+
+[[when]]
+printer = ["prusa/core-one", "prusa/core-one-l", "prusa/core-one-mmu3", "prusa/mk4s", "prusa/mk4s-mmu3"]
+nozzle = 0.8
+nozzle_flow = "high"
+[when.settings.flow]
+max_volumetric_speed = 35

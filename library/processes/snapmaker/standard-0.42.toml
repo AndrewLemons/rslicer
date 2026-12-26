@@ -1,0 +1,19 @@
+schema = 1
+kind = "process"
+id = "snapmaker/standard-0.42"
+name = "Standard"
+extends = "snapmaker/base"
+description = "Compared with the default profile of a 0.6 mm nozzle, it has a bigger layer height, and results in much more apparent layer lines and much lower printing quality, but shorter printing time in some printing cases."
+
+[for]
+printer = "snapmaker/u1"
+nozzle = 0.6
+
+[settings.layer]
+height = 0.42
+
+[settings.prime_volume]
+default = 95
+
+[settings.support]
+threshold_angle = 35

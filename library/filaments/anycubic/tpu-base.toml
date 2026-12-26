@@ -1,0 +1,76 @@
+schema = 1
+kind = "filament"
+id = "anycubic/tpu-base"
+name = "Anycubic TPU base"
+extends = "base/tpu"
+abstract = true
+
+[settings.auxiliary_fan]
+speed = 0
+
+[settings.cooling]
+min_speed = 20
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.filament_change]
+cooling_end_speed = 0
+cooling_moves = 0
+cooling_start_speed = 0
+loading_speed = 0
+loading_start_speed = 0
+unloading_speed = 0
+unloading_start_speed = 0
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+filament_start = '''
+; filament start gcode'''
+
+[settings.temperature]
+first_layer_nozzle = 215
+min_nozzle = 190
+nozzle = 205
+
+[settings.temperature.bed]
+cool = 35
+engineering = 0
+
+[settings.temperature.first_layer_bed]
+cool = 35
+engineering = 0
+
+[[when]]
+printer = "anycubic/kobra-s1-max"
+[when.settings.auxiliary_fan]
+speed = 85
+[when.settings.cooling]
+min_speed = 10
+
+[[when]]
+printer = "anycubic/kobra-s1-max"
+nozzle = 0.6
+[when.settings.temperature]
+min_nozzle = 220
+
+[[when]]
+printer = "anycubic/kobra-s1-max"
+nozzle = [0.6, 0.8]
+[when.settings.auxiliary_fan]
+speed = 60
+[when.settings.cooling]
+min_speed = 20
+[when.settings.pressure_advance.adaptive]
+model = [[0.042, 0.72, 5000], [0.044, 1.44, 5000], [0.045, 2.16, 5000], [0.045, 2.88, 5000], [0.045, 3.58, 5000], [0.044, 4.3, 5000], [0.045, 5.02, 5000], [0.043, 5.73, 5000], [0.045, 6.45, 5000], [0.041, 7.17, 5000], [0.039, 7.89, 5000], [0.038, 8.61, 5000], [0.036, 9.33, 5000], [0.033, 10.05, 5000], [0.032, 10.77, 5000], [0.034, 11.49, 5000], [0.033, 12.21, 5000]]
+[when.settings.temperature]
+first_layer_nozzle = 220
+nozzle = 220
+
+[[when]]
+printer = "anycubic/kobra-x"
+[when.settings.fan]
+min_speed = 80

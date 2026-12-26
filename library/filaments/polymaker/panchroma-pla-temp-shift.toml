@@ -1,0 +1,31 @@
+schema = 1
+kind = "filament"
+id = "polymaker/panchroma-pla-temp-shift"
+name = "Panchroma PLA Temp Shift"
+extends = "polymaker/pla-base"
+
+[settings.fan.overhang]
+speed = 100
+
+[settings.material]
+vendor = "Polymaker"
+
+[settings.temperature]
+max_nozzle = 240
+
+[settings.temperature.bed]
+cool = 35
+engineering = 0
+high_temperature = 55
+textured_pei = 55
+
+[settings.temperature.first_layer_bed]
+cool = 35
+engineering = 0
+high_temperature = 55
+textured_pei = 55
+
+[[when]]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/p1p", "bambu/x1"]
+[when.settings.cooling]
+min_speed = 20

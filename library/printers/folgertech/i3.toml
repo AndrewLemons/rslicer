@@ -1,0 +1,33 @@
+schema = 1
+kind = "printer"
+id = "folgertech/i3"
+name = "i3"
+extends = "folgertech/base"
+
+[printer]
+maker = "Folgertech"
+nozzles = [0.4, 0.6]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/folgertech/i3.png"
+bed = { model = "assets/folgertech/i3-bed.stl", texture = "assets/folgertech/ft-5-bed.png" }
+default = { process = "folgertech/standard-0.20", filaments = ["generic/pla"] }
+starter_filaments = ["generic/abs", "generic/petg", "generic/pla"]
+codes = { folgertech = "i3" }
+
+[settings.bed]
+printable_area = [[0, 0], [200, 0], [200, 200], [0, 200]]
+printable_height = 175
+
+[settings.limits]
+max_junction_deviation = 0.058
+
+[[when]]
+mode = "quiet"
+[when.settings.limits]
+max_junction_deviation = 0
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "folgertech/standard-0.30" }

@@ -1,0 +1,72 @@
+schema = 1
+kind = "printer"
+id = "flsun/v400"
+name = "V400"
+extends = "base/klipper"
+
+[printer]
+maker = "FLSun"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/flsun/v400.png"
+bed = { model = "assets/flsun/v400-bed.stl", texture = "assets/flsun/v400-bed.svg" }
+default = { process = "flsun/standard-0.20", filaments = ["generic/pla-high-speed"] }
+starter_filaments = ["flsun/generic-abs", "flsun/generic-asa", "flsun/generic-pa", "flsun/generic-pa-cf", "flsun/generic-pc", "flsun/generic-petg", "flsun/generic-pla", "flsun/generic-pla-cf", "flsun/generic-pva", "flsun/generic-tpu"]
+
+[installed]
+nozzle_material = "hardened_steel"
+
+[settings.bed]
+printable_area = [[149.429, 13.0734], [147.721, 26.0472], [144.889, 38.8229], [140.954, 51.303], [135.946, 63.3927], [129.904, 75], [122.873, 86.0365], [114.907, 96.4181], [106.066, 106.066], [96.4181, 114.907], [86.0365, 122.873], [75, 129.904], [63.3927, 135.946], [51.303, 140.954], [38.8229, 144.889], [26.0472, 147.721], [13.0734, 149.429], [0.00000000000000918485, 150], [-13.0734, 149.429], [-26.0472, 147.721], [-38.8229, 144.889], [-51.303, 140.954], [-63.3927, 135.946], [-75, 129.904], [-86.0365, 122.873], [-96.4181, 114.907], [-106.066, 106.066], [-114.907, 96.4181], [-122.873, 86.0365], [-129.904, 75], [-135.946, 63.3927], [-140.954, 51.303], [-144.889, 38.8229], [-147.721, 26.0472], [-149.429, 13.0734], [-150, 0.0000000000000183697], [-149.429, -13.0734], [-147.721, -26.0472], [-144.889, -38.8229], [-140.954, -51.303], [-135.946, -63.3927], [-129.904, -75], [-122.873, -86.0365], [-114.907, -96.4181], [-106.066, -106.066], [-96.4181, -114.907], [-86.0365, -122.873], [-75, -129.904], [-63.3927, -135.946], [-51.303, -140.954], [-38.8229, -144.889], [-26.0472, -147.721], [-13.0734, -149.429], [-0.0000000000000275546, -150], [13.0734, -149.429], [26.0472, -147.721], [38.8229, -144.889], [51.303, -140.954], [63.3927, -135.946], [75, -129.904], [86.0365, -122.873], [96.4181, -114.907], [106.066, -106.066], [114.907, -96.4181], [122.873, -86.0365], [129.904, -75], [135.946, -63.3927], [140.954, -51.303], [144.889, -38.8229], [147.721, -26.0472], [149.429, -13.0734], [150, -0.0000000000000367394]]
+printable_height = 410
+
+[settings.extruder]
+color = "#018001"
+
+[settings.gcode]
+end = '''
+M107 T0
+M104 S0
+M104 S0 T1
+M140 S0
+G92 E0
+G91
+G1 E-1 F300
+G1 Z+0.5  F6000
+G28 
+G90 ;absolute positioning'''
+layer_change = ""
+start = '''
+G21
+G90
+M82
+M107 T0
+M140 S[bed_temperature_initial_layer_single]
+M104 S[nozzle_temperature_initial_layer] T0
+M190 S[bed_temperature_initial_layer_single]
+M109 S[nozzle_temperature_initial_layer] T0
+G28
+G1 F3000 Z1
+G1 X-150 Y0 Z0.4
+G92 E0
+G3 X0 Y-130 I150 Z0.3 E30 F2000
+G92 E0'''
+
+[settings.layer]
+max_height = 0.3
+
+[settings.limits.max_jerk]
+x = 12
+y = 12
+
+[settings.limits.max_speed]
+e = 30
+x = 1000
+y = 1000
+z = 20
+
+[[when]]
+mode = "normal"
+[when.settings.limits.max_jerk]
+z = 0.2

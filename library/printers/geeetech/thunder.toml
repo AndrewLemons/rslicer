@@ -1,0 +1,100 @@
+schema = 1
+kind = "printer"
+id = "geeetech/thunder"
+name = "Thunder"
+extends = "geeetech/base"
+
+[printer]
+maker = "Geeetech"
+nozzles = [0.2, 0.4, 0.6, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/geeetech/thunder.png"
+bed = { model = "assets/geeetech/a20-bed.stl", texture = "assets/geeetech/a10-m-bed.svg" }
+default = { process = "geeetech/standard-0.20", filaments = ["generic/pla"] }
+starter_filaments = ["generic/abs", "generic/petg", "generic/pla", "generic/pla-cf", "generic/tpu"]
+
+[installed]
+nozzle_material = "brass"
+
+[settings.bed]
+printable_area = [[0, 0], [250, 0], [250, 250], [0, 250]]
+
+[settings.capabilities]
+auxiliary_fan = true
+
+[settings.gcode]
+end = '''
+G91 ;Switch to relative positioning
+G1 E-2.5 F2700 ;Retract filament
+G1 E-1.5 Z0.2 F2400 ;Retract and raise Z
+G1 X5 Y5 F3000 ;Move away
+G1 Z10 ;lift print head
+G90 ;Switch to absolute positioning
+G28 X Y ;homing XY
+M106 S0 ;off Fan
+M104 S0 ;Cooldown hotend
+M140 S0 ;Cooldown bed
+M84 X Y E ;Disable steppers'''
+start = '''
+;Official viki homepage for Thunder:https://www.geeetech.com/wiki/index.php/Geeetech_Thunder_3D_printer
+
+M104 S[first_layer_temperature] ; Set Hotend Temp.
+M140 S[first_layer_bed_temperature] ; Set bed Temp.
+M190 S[first_layer_bed_temperature] ; Wait for Bed Temp.
+M109 S[first_layer_temperature] ; Wait for Hotend Temp.
+M220 S100 ;Reset Feedrate
+M221 S100 ;Reset Flowrate
+G92 E0 ; Reset Extruder
+G28 ; Home all axes
+M107 P0 ;Off Main Fan
+M107 P1 ;Off Aux Fan
+M2012 P8 S1 F100 ; ON Light
+G1 Z5.0 F3000 ;Move the Z-axis slightly up to prevent scratching the heatbed
+G1 X0.1 Y20 Z0.8 F5000 ; Move to start position
+G1 X0.1 Y200.0 Z1.2 F1500 E30 ; Draw the first line
+G92 E0 ; Reset Extruder
+G1 X0.4 Y200.0 Z1.2 F3000 ; Move to side a little
+G1 X0.4 Y20 Z1.2 F1500 E25 ; Draw the second line
+G92 E0 ; Reset Extruder
+G1 Z2.0 F3000 ; Move the Z-axis slightly up to prevent scratching the heatbed
+G1 X5 Y20 Z0.4 F3000.0 ; Scrape off nozzle residue
+G92 E0
+;---------------------------------------
+;M106 P0 S383 ; ON MainFan 150% if need
+;M106 P1 S255 ; ON Aux Fan 100% if need
+;---------------------------------------'''
+
+[settings.limits.max_acceleration]
+extruding = 3500
+retracting = 3500
+travel = 5000
+x = 5000
+y = 4000
+z = 50
+
+[settings.limits.max_jerk]
+e = 8
+x = 45
+y = 45
+z = 0.8
+
+[settings.limits.max_speed]
+e = 35
+x = 300
+y = 300
+
+[[when]]
+nozzle = 0.8
+[when.printer]
+default = { process = "geeetech/draft-0.44" }
+
+[[when]]
+nozzle = 0.2
+[when.printer]
+default = { process = "geeetech/standard-0.10" }
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "geeetech/standard-0.30" }

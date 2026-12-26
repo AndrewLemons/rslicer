@@ -1,0 +1,65 @@
+schema = 1
+kind = "printer"
+id = "wemake3d/base"
+name = "WEMAKE3D base"
+extends = "base/marlin2"
+abstract = true
+
+[settings.extruder]
+color = "#018001"
+
+[settings.gcode]
+before_layer_change = '''
+;BEFORE_LAYER_CHANGE
+;[layer_z]
+G92 E0
+'''
+pause = '''
+M600
+'''
+
+[settings.limits.max_acceleration]
+e = 8000
+extruding = 3000
+retracting = 8000
+travel = 3000
+y = 2000
+z = 250
+
+[settings.limits.max_jerk]
+e = 2.5
+x = 9
+y = 9
+z = 0.2
+
+[settings.limits.max_speed]
+e = 120
+
+[settings.retraction]
+before_wipe = "70%"
+
+[[when]]
+mode = "quiet"
+[when.settings.limits.max_jerk]
+z = 0.4
+[when.settings.limits.max_speed]
+x = 200
+y = 200
+
+[[when]]
+nozzle = 0.2
+[when.settings.layer]
+max_height = 0.16
+min_height = 0.04
+
+[[when]]
+nozzle = 0.3
+[when.settings.layer]
+max_height = 0.24
+min_height = 0.06
+
+[[when]]
+nozzle = 0.6
+[when.settings.layer]
+max_height = 0.48
+min_height = 0.12

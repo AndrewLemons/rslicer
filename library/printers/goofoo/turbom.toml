@@ -1,0 +1,104 @@
+schema = 1
+kind = "printer"
+id = "goofoo/turbom"
+name = "TurboM"
+extends = "goofoo/base"
+
+[printer]
+maker = "Goofoo"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/goofoo/turbom.png"
+bed = { model = "assets/goofoo/turbom-bed.stl", texture = "assets/goofoo/turbom-bed.svg" }
+default = { process = "goofoo/standard-0.20", filaments = ["goofoo/abs"] }
+starter_filaments = ["goofoo/abs"]
+codes = { goofoo = "V002" }
+
+[installed]
+nozzle_material = "brass"
+
+[settings.bed]
+printable_area = [[0, 0], [230, 0], [230, 200], [0, 200]]
+printable_height = 200
+
+[settings.gcode]
+before_layer_change = '''
+;BEFORE_LAYER_CHANGE
+G92 E0.0
+;[layer_z]
+
+'''
+end = '''
+M104 S0 ; turn off temperature
+M140 S0 ; turn off heatbed
+G92 E0.0 ; reset extruder distance position；
+G1 E-1 F2100 ; retract
+G28 X Y; home X Y axis
+;M84    ; disable motors
+M107 ; turn off fan
+;SET_VELOCITY_LIMIT ACCEL_TO_DECEL=4000'''
+start = '''
+M107 ; Turn off the fan
+G21  ; set units to millimeters
+G90  ; use absolute coordinates
+M83  ; use relative distances for extrusion
+
+
+M140 S[first_layer_bed_temperature]  ; set bed temp
+M190 S[first_layer_bed_temperature]  ; wait for bed temp
+
+G28   ;home
+
+G1 X2 Y10 F3000;
+
+M104 S[first_layer_temperature]      ; set extruder temp
+M140 S[first_layer_bed_temperature]  ; set bed temp
+M109 S[first_layer_temperature]      ; wait for extruder temp
+M190 S[first_layer_bed_temperature]  ; wait for bed temp
+
+G1 Z0.28 F240
+
+G92 E0
+
+G1 Y140 E10 F1500 ; prime the nozzle
+
+G1 X2.3 F5000
+G92 E0
+
+G1 Y10 E10 F1200 ; prime the nozzle
+;G0 Z2.0 F600;
+G92 E0.0 ; reset extruder distance position；
+M82
+;SET_PRESSURE_ADVANCE ADVANCE=0.05
+;SET_VELOCITY_LIMIT ACCEL_TO_DECEL=10000
+'''
+
+[settings.limits.max_acceleration]
+retracting = 1000
+
+[settings.limits.max_jerk]
+e = 5
+x = 8
+y = 8
+z = 3
+
+[settings.output]
+thumbnails = [{ size = [48, 48], format = "png" }, { size = [300, 300], format = "png" }]
+
+[settings.retraction]
+before_wipe = "70%"
+deretraction_speed = 40
+length = 1
+speed = 60
+
+[settings.retraction.tool_change]
+length = 1
+
+[[when]]
+mode = "quiet"
+[when.settings.limits.max_jerk]
+z = 0.4
+[when.settings.limits.max_speed]
+x = 200
+y = 200

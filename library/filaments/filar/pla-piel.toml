@@ -1,0 +1,9 @@
+schema = 1
+kind = "filament"
+id = "filar/pla-piel"
+name = "PLA Piel"
+extends = "filar/pla-base"
+
+[settings.material]
+color = "#FADDAC"
+vendor = "FilAr"

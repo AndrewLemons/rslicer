@@ -1,0 +1,30 @@
+schema = 1
+kind = "filament"
+id = "flsun/generic-pa"
+name = "Generic PA"
+extends = "base/pa"
+replaces = "generic/pa"
+
+[filament]
+codes = { bambu = "GFN99" }
+
+[for]
+printer = ["flsun/marlin-base", "flsun/v400"]
+
+[settings.exhaust_fan]
+on_completion_speed = 80
+
+[settings.flow]
+max_volumetric_speed = 12
+
+[settings.material]
+vendor = "Generic"
+
+[settings.temperature]
+min_nozzle = 270
+
+[settings.temperature.bed]
+textured_pei = 45
+
+[settings.temperature.first_layer_bed]
+textured_pei = 45

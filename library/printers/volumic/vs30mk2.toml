@@ -1,0 +1,50 @@
+schema = 1
+kind = "printer"
+id = "volumic/vs30mk2"
+name = "VS30MK2"
+extends = "volumic/marlin-base"
+
+[printer]
+maker = "Volumic"
+model = "VS30MK2"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/volumic/vs30mk2.png"
+bed = { model = "assets/volumic/vs30mk2-bed.stl" }
+default = { process = "volumic/compatible-speed-0.15", filaments = ["volumic/universal-ultra"] }
+starter_filaments = ["volumic/universal-ultra"]
+codes = { volumic = "V30" }
+
+[settings.gcode]
+end = '''
+M107
+M104 S0
+M140 S0
+G0 X1 Y299 F5000
+M84
+M300'''
+start = '''
+M117 Demarrage
+M106 S0
+M140 S[first_layer_bed_temperature]
+M104 T0 S[first_layer_temperature]
+G28
+G90
+M82
+G92 E0
+G1 Z5 F600
+G1 X1 Y299 F6000
+M109 T0 S[first_layer_temperature]
+M300 P350
+G92 E0
+M117 Impression'''
+
+[settings.layer]
+max_height = 0.275
+min_height = 0.05
+
+[settings.retraction]
+deretraction_speed = 25
+length = 2
+speed = 25

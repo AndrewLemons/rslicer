@@ -1,0 +1,65 @@
+schema = 1
+kind = "filament"
+id = "aliz/petg-cf"
+name = "PETG-CF"
+extends = "base/petg-cf"
+
+[settings.cooling]
+min_layer_time = 8
+
+[settings.fan]
+max_speed = 35
+min_speed = 10
+off_first_layers = 2
+
+[settings.fan.overhang]
+threshold = "25%"
+
+[settings.flow]
+max_volumetric_speed = 10
+ratio = 1
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+filament_start = '''
+; Filament gcode
+'''
+
+[settings.material]
+density = 1.27
+min_nozzle_hardness = 3
+price = 49.9
+vendor = "Aliz"
+
+[settings.pressure_advance]
+value = 0.033
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 15
+volume = 5
+
+[settings.temperature]
+first_layer_nozzle = 275
+max_nozzle = 290
+min_nozzle = 260
+nozzle = 275
+
+[settings.temperature.bed]
+cool = 60
+engineering = 0
+high_temperature = 79
+
+[settings.temperature.first_layer_bed]
+cool = 60
+engineering = 0
+high_temperature = 79
+
+[[when]]
+printer = ["bambu/p1p", "bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = 0.4
+[when.settings.pressure_advance]
+enabled = true
+value = 0.026

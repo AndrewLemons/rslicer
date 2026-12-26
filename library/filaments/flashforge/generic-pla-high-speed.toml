@@ -1,0 +1,43 @@
+schema = 1
+kind = "filament"
+id = "flashforge/generic-pla-high-speed"
+name = "Generic PLA High Speed"
+extends = "flashforge/pla-base"
+replaces = "generic/pla-high-speed"
+
+[filament]
+codes = { bambu = "GFL95" }
+
+[for]
+printer = "flashforge/adventurer-4-series"
+nozzle_flow = "high"
+
+[settings.cooling]
+min_layer_time = 6
+
+[settings.flow]
+ratio = 1.1
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+;right_extruder_material:HS PLA
+'''
+
+[settings.material]
+vendor = "Generic"
+
+[settings.pressure_advance]
+value = 0.048
+
+[settings.temperature]
+nozzle = 220
+
+[settings.temperature.first_layer_bed]
+cool = 60
+engineering = 60
+high_temperature = 60
+textured_pei = 60

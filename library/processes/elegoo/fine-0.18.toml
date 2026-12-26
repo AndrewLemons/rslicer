@@ -1,0 +1,15 @@
+schema = 1
+kind = "process"
+id = "elegoo/fine-0.18"
+name = "Fine"
+extends = "elegoo/base"
+
+[for]
+printer = ["elegoo/centauri", "elegoo/centauri-2", "elegoo/centauri-carbon", "elegoo/centauri-carbon-2", "elegoo/orangestorm-giga"]
+nozzle = 0.6
+
+[settings.layer]
+height = 0.18
+
+[settings.line_width]
+first_layer = 0.8

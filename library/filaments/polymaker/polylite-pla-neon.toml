@@ -1,0 +1,12 @@
+schema = 1
+kind = "filament"
+id = "polymaker/polylite-pla-neon"
+name = "PolyLite PLA Neon"
+extends = "polymaker/pla-base"
+
+[for]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/p1p", "bambu/x1"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.material]
+vendor = "Polymaker"

@@ -1,0 +1,115 @@
+schema = 1
+kind = "filament"
+id = "flashforge/polymaker-copa"
+name = "Polymaker CoPA"
+extends = "flashforge/pa-base"
+
+[[for]]
+printer = ["flashforge/guider-2s", "flashforge/guider-3-ultra"]
+nozzle = 0.4
+
+[[for]]
+printer = ["flashforge/guider4", "flashforge/guider4-pro"]
+nozzle = [0.6, 0.8]
+
+[settings.cooling]
+min_layer_time = 10
+
+[settings.exhaust_fan]
+during_print_speed = 40
+
+[settings.fan]
+max_layer_time = 50
+max_speed = 40
+off_first_layers = 2
+support_interface_speed = 50
+
+[settings.fan.overhang]
+speed = 50
+threshold = "25%"
+
+[settings.filament_change]
+unloading_speed = 35
+unloading_start_speed = 40
+
+[settings.flow]
+ratio = 0.96
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode
+;right_extruder_material:PA'''
+
+[settings.material]
+density = 1.15
+price = 30
+vendor = "Polymaker"
+
+[settings.pressure_advance]
+value = 0.03
+
+[settings.temperature]
+first_layer_nozzle = 260
+max_nozzle = 280
+min_nozzle = 250
+nozzle = 260
+softening = 90
+
+[settings.temperature.bed]
+cool = 45
+engineering = 55
+high_temperature = 55
+supertack = 60
+textured_cool = 45
+textured_pei = 55
+
+[settings.temperature.first_layer_bed]
+cool = 45
+engineering = 55
+high_temperature = 55
+supertack = 60
+textured_cool = 45
+textured_pei = 55
+
+[[when]]
+nozzle = 0.4
+[when.settings.cooling]
+min_speed = 10
+[when.settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+[when.settings.fan]
+max_speed = 30
+off_first_layers = 1
+support_interface_speed = 20
+[when.settings.fan.overhang]
+speed = 30
+threshold = "50%"
+[when.settings.filament_change]
+unloading_speed = 30
+unloading_start_speed = 35
+[when.settings.flow]
+ratio = 1.02
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+'''
+[when.settings.material]
+density = 1.16
+price = 20
+[when.settings.prime_tower]
+min_purge = 5
+[when.settings.temperature]
+max_nozzle = 270
+softening = 70
+[when.settings.temperature.bed]
+cool = 60
+engineering = 60
+high_temperature = 50
+supertack = 35
+textured_cool = 40
+textured_pei = 60
+[when.settings.temperature.first_layer_bed]
+cool = 55
+supertack = 35
+textured_cool = 40

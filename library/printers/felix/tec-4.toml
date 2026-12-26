@@ -1,0 +1,24 @@
+schema = 1
+kind = "printer"
+id = "felix/tec-4"
+name = "Tec 4"
+extends = "felix/base"
+
+[printer]
+maker = "FELIX"
+nozzles = [0.25, 0.35, 0.5, 0.7]
+default_nozzle = 0.25
+nozzle_flows = ["standard"]
+tools = 2
+image = "assets/felix/tec-4.png"
+bed = { model = "assets/felix/tec-4-bed.stl", texture = "assets/felix/tec-4-bed.svg" }
+default = { process = "felix/plastic-normal", filaments = ["felix/premium-pla-hardened-steel"] }
+starter_filaments = ["felix/premium-pla-hardened-steel"]
+codes = { felix = "felix_tec_series" }
+
+[settings.bed]
+printable_area = [[0, 0], [205, 0], [205, 255], [0, 255]]
+printable_height = 255
+
+[settings.limits.max_speed]
+z = 20

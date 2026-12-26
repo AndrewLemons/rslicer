@@ -1,0 +1,45 @@
+schema = 1
+kind = "process"
+id = "construct3d/industrial-0.30"
+name = "Industrial"
+extends = "construct3d/base"
+
+[for]
+printer = "construct3d/construct-1-xl"
+
+[settings.acceleration]
+first_layer = 1400
+inner_wall = 3200
+outer_wall = 2400
+travel = 6000
+
+[settings.jerk]
+inner_wall = 8
+
+[settings.layer]
+height = 0.3
+
+[settings.line_width]
+first_layer = 0.72
+inner_wall = 0.66
+internal_solid_infill = 0.62
+sparse_infill = 0.82
+top_surface = 0.66
+
+[settings.sparse_infill]
+density = "30%"
+
+[settings.speed]
+bridge = 40
+gap_fill = 140
+inner_wall = 240
+internal_solid_infill = 240
+sparse_infill = 240
+support = 250
+top_surface = 140
+
+[settings.top_shell]
+layers = 5
+
+[settings.wall]
+loops = 3

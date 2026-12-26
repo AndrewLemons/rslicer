@@ -1,0 +1,120 @@
+schema = 1
+kind = "filament"
+id = "bambu/generic-petg-cf"
+name = "Generic PETG-CF"
+extends = "bambu/petg-cf-base"
+replaces = "generic/petg-cf"
+
+[filament]
+codes = { bambu = "GFG98" }
+
+[for]
+printer = "bambu/base"
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+
+'''
+
+[settings.material]
+price = 34.99
+vendor = "Generic"
+
+[settings.retraction.extruder_change]
+length = 0
+
+[settings.retraction.hotend_change]
+length = 14
+
+[settings.temperature]
+preheat_change = 10
+
+[[when]]
+printer = "bambu/a1"
+[when.settings.flow]
+max_volumetric_speed = 8
+[when.settings.temperature]
+preheat_change = 0
+
+[[when]]
+printer = ["bambu/a1-mini", "bambu/a2l"]
+[when.settings.fan]
+max_layer_time = 20
+max_speed = 30
+min_speed = 0
+[when.settings.fan.overhang]
+speed = 90
+[when.settings.flow]
+max_volumetric_speed = 8
+[when.settings.temperature]
+preheat_change = 0
+
+[[when]]
+printer = "bambu/a2l"
+[when.settings.flush]
+fast_temperature = 255
+[when.settings.gcode]
+filament_start = ""
+
+[[when]]
+printer = "bambu/h2c"
+[when.settings.prime_volume]
+filament_change = 30
+hotend_change = 30
+[when.settings.ramming.extruder_change]
+length = 4
+[when.settings.ramming.hotend_change]
+length = 4
+pre_cooling_temperature = 215
+travel_time = 1
+[when.settings.temperature]
+preheat_change = 20
+softening = 60
+
+[[when]]
+printer = ["bambu/h2c", "bambu/h2d", "bambu/h2d-pro"]
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+[when.settings.retraction.extruder_change]
+enabled = true
+length = 10
+
+[[when]]
+printer = ["bambu/dual-nozzle-base", "bambu/h2s", "bambu/p2s"]
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+'''
+
+[[when]]
+printer = "bambu/h2s"
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+
+[[when]]
+printer = "bambu/h2s"
+nozzle_flow = "high"
+[when.settings.retraction.cut]
+enabled = false
+
+[[when]]
+printer = "bambu/x2d"
+[when.settings.auxiliary_fan]
+first_layers_speed = 40
+[when.settings.prime_tower.interface]
+temperature = 255
+[when.settings.retraction.extruder_change]
+enabled = true
+length = 3
+
+[[when]]
+printer = "bambu/x2d"
+extruder = "bowden"
+[when.settings.retraction.extruder_change]
+length = 4

@@ -1,0 +1,68 @@
+schema = 1
+kind = "printer"
+id = "rolohaundesign/rolohaun-delta-flyer-refit"
+name = "Rolohaun Delta Flyer Refit"
+extends = "base/klipper"
+
+[printer]
+maker = "RolohaunDesign"
+model = "Rolohaun Delta Flyer Refit"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/rolohaundesign/rolohaun-delta-flyer-refit.png"
+bed = { texture = "assets/rolohaundesign/rolohaun-delta-flyer-refit-bed.svg" }
+default = { process = "rolohaundesign/standard-0.20", filaments = ["generic/pla"] }
+starter_filaments = ["generic/petg", "generic/pla"]
+codes = { rolohaundesign = "RDFR1_1" }
+
+[installed]
+nozzle_material = "brass"
+
+[settings.bed]
+printable_area = [[54.7907, 4.79357], [54.1644, 9.55065], [53.1259, 14.235], [51.6831, 18.8111], [49.8469, 23.244], [47.6314, 27.5], [45.0534, 31.5467], [42.1324, 35.3533], [38.8909, 38.8909], [35.3533, 42.1324], [31.5467, 45.0534], [27.5, 47.6314], [23.244, 49.8469], [18.8111, 51.6831], [14.235, 53.1259], [9.55065, 54.1644], [4.79357, 54.7907], [0.00000000000000336778, 55], [-4.79357, 54.7907], [-9.55065, 54.1644], [-14.235, 53.1259], [-18.8111, 51.6831], [-23.244, 49.8469], [-27.5, 47.6314], [-31.5467, 45.0534], [-35.3533, 42.1324], [-38.8909, 38.8909], [-42.1324, 35.3533], [-45.0534, 31.5467], [-47.6314, 27.5], [-49.8469, 23.244], [-51.6831, 18.8111], [-53.1259, 14.235], [-54.1644, 9.55065], [-54.7907, 4.79357], [-55, 0.00000000000000673556], [-54.7907, -4.79357], [-54.1644, -9.55065], [-53.1259, -14.235], [-51.6831, -18.8111], [-49.8469, -23.244], [-47.6314, -27.5], [-45.0534, -31.5467], [-42.1324, -35.3533], [-38.8909, -38.8909], [-35.3533, -42.1324], [-31.5467, -45.0534], [-27.5, -47.6314], [-23.244, -49.8469], [-18.8111, -51.6831], [-14.235, -53.1259], [-9.55065, -54.1644], [-4.79357, -54.7907], [-0.0000000000000101033, -55], [4.79357, -54.7907], [9.55065, -54.1644], [14.235, -53.1259], [18.8111, -51.6831], [23.244, -49.8469], [27.5, -47.6314], [31.5467, -45.0534], [35.3533, -42.1324], [38.8909, -38.8909], [42.1324, -35.3533], [45.0534, -31.5467], [47.6314, -27.5], [49.8469, -23.244], [51.6831, -18.8111], [53.1259, -14.235], [54.1644, -9.55065], [54.7907, -4.79357], [55, -0.0000000000000134711]]
+printable_height = 115
+
+[settings.capabilities]
+multiple_bed_types = true
+
+[settings.gcode]
+end = '''
+PRINT_END'''
+start = '''
+PRINT_START EXTRUDER=[nozzle_temperature_initial_layer] BED=[bed_temperature_initial_layer_single]
+'''
+
+[settings.layer]
+min_height = 0.04
+
+[settings.limits.max_acceleration]
+travel = 8000
+
+[settings.limits.max_jerk]
+x = 12
+y = 12
+
+[settings.limits.max_speed]
+x = 420
+y = 420
+
+[settings.motion]
+kinematics = "delta"
+
+[settings.retraction]
+deretraction_speed = 60
+length = 1.8
+speed = 60
+
+[settings.z_hop]
+height = 0.8
+
+[[when]]
+mode = "normal"
+[when.settings.limits.max_acceleration]
+extruding = 10000
+x = 10000
+y = 10000
+[when.settings.limits.max_jerk]
+z = 0.2

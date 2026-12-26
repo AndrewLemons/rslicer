@@ -1,0 +1,83 @@
+schema = 1
+kind = "filament"
+id = "bambu/polylite-abs"
+name = "PolyLite ABS"
+extends = "bambu/abs-base"
+replaces = "polymaker/polylite-abs"
+
+[filament]
+codes = { bambu = "GFB60" }
+
+[for]
+printer = ["bambu/a1", "bambu/h2d", "bambu/h2d-pro", "bambu/p1p", "bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+
+[settings.cooling]
+min_layer_time = 3
+
+[settings.drying.ams]
+time = [12, 8, 12, 8]
+
+[settings.exhaust_fan]
+enabled = true
+
+[settings.flow]
+max_volumetric_speed = 15
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+
+'''
+
+[settings.material]
+adhesiveness = 200
+density = 1.03
+price = 26.9
+vendor = "Polymaker"
+
+[settings.retraction.extruder_change]
+length = 0
+
+[settings.retraction.hotend_change]
+length = 14
+
+[settings.temperature]
+preheat_change = 10
+
+[settings.temperature.bed]
+high_temperature = 90
+textured_pei = 90
+
+[[when]]
+nozzle = 0.2
+[when.settings.flow]
+max_volumetric_speed = 2
+
+[[when]]
+printer = "bambu/a1"
+[when.settings.temperature]
+preheat_change = 0
+
+[[when]]
+printer = ["bambu/a1", "bambu/p1p"]
+[when.settings.fan]
+always_on = false
+max_speed = 20
+[when.settings.temperature.bed]
+high_temperature = 100
+textured_pei = 100
+[when.settings.temperature.first_layer_bed]
+high_temperature = 100
+textured_pei = 100
+
+[[when]]
+printer = "bambu/dual-nozzle-base"
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+[when.settings.retraction.extruder_change]
+enabled = true
+length = 10
+[when.settings.temperature]
+chamber = 60

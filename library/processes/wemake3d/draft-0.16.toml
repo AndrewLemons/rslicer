@@ -1,0 +1,20 @@
+schema = 1
+kind = "process"
+id = "wemake3d/draft-0.16"
+name = "Draft"
+extends = "wemake3d/base"
+
+[for]
+printer = "wemake3d/base"
+nozzle = 0.2
+
+[settings.layer]
+first_layer_height = 0.16
+height = 0.16
+
+[settings.line_width]
+first_layer = 0.3
+inner_wall = 0.3
+internal_solid_infill = 0.3
+sparse_infill = 0.3
+support = 0.3

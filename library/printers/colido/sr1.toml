@@ -1,0 +1,24 @@
+schema = 1
+kind = "printer"
+id = "colido/sr1"
+name = "SR1"
+extends = "colido/klipper-base"
+
+[printer]
+maker = "CoLiDo"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/colido/sr1.png"
+default = { process = "colido/standard-0.20", filaments = ["colido/pla"] }
+starter_filaments = ["colido/abs", "colido/petg", "colido/pla", "colido/pla-silk"]
+
+[settings.bed]
+printable_area = [[0, 0], [220, 0], [220, 220], [0, 220]]
+printable_height = 251
+
+[settings.capabilities]
+auxiliary_fan = true
+
+[settings.retraction]
+length = 0.4

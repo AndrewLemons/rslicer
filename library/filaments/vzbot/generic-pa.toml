@@ -1,0 +1,24 @@
+schema = 1
+kind = "filament"
+id = "vzbot/generic-pa"
+name = "Generic PA"
+extends = "base/pa"
+replaces = "generic/pa"
+
+[filament]
+codes = { bambu = "GFN99" }
+
+[for]
+printer = "vzbot/base"
+
+[settings.exhaust_fan]
+on_completion_speed = 80
+
+[settings.flow]
+max_volumetric_speed = 50
+
+[settings.material]
+vendor = "Generic"
+
+[settings.temperature]
+min_nozzle = 270

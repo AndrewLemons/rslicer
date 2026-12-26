@@ -1,0 +1,42 @@
+schema = 1
+kind = "process"
+id = "chuanying/standard-0.40"
+name = "Standard"
+extends = "chuanying/base"
+
+[for]
+printer = "chuanying/x1"
+nozzle = 0.8
+
+[settings.acceleration]
+internal_solid_infill = 5000
+
+[settings.layer]
+first_layer_height = 0.3
+height = 0.4
+
+[settings.line_width]
+first_layer = 0.85
+inner_wall = 0.85
+sparse_infill = 0.85
+
+[settings.speed]
+top_surface = 120
+
+[settings.support]
+bottom_z_distance = 0.22
+top_z_distance = 0.22
+xy_distance = 0.4
+
+[settings.support.interface]
+bottom_spacing = 0.4
+top_spacing = 0.4
+
+[settings.support.organic]
+tip_diameter = 1.2
+
+[settings.top_shell]
+layers = 4
+
+[settings.wipe]
+speed = "60%"

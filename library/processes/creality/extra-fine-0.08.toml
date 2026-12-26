@@ -1,0 +1,159 @@
+schema = 1
+kind = "process"
+id = "creality/extra-fine-0.08"
+name = "Extra Fine"
+extends = "creality/base"
+
+[for]
+printer = ["creality/cr-10", "creality/cr-10-smart", "creality/cr-10-smart-pro", "creality/cr-10s-pro-v2", "creality/cr-20-pro", "creality/ender-2-pro", "creality/ender-3-max", "creality/ender-3-max-neo", "creality/ender-3-neo", "creality/sermoon-d3", "creality/sermoon-v1-pro"]
+
+[settings.bottom_shell]
+layers = 7
+
+[settings.ironing]
+flow = "8%"
+speed = 30
+
+[settings.layer]
+height = 0.08
+
+[settings.output]
+filename_format = "{input_filename_base}_{filament_type[0]}_{print_time}.gcode"
+
+[settings.prime_tower]
+width = 35
+
+[settings.speed]
+inner_wall = 70
+internal_solid_infill = 60
+outer_wall = 60
+slow_layers = 1
+sparse_infill = 60
+
+[settings.top_shell]
+layers = 9
+
+[settings.wall]
+detect_thin = false
+
+[[when]]
+printer = "creality/cr-10"
+[when.settings.speed]
+first_layer = 20
+first_layer_infill = 25
+gap_fill = 35
+inner_wall = 35
+outer_wall = 30
+support = 35
+support_interface = 35
+top_surface = 35
+
+[[when]]
+printer = ["creality/cr-10-smart", "creality/ender-3-neo"]
+[when.settings.speed]
+gap_fill = 40
+inner_wall = 40
+outer_wall = 30
+support = 40
+support_interface = 40
+top_surface = 40
+
+[[when]]
+printer = "creality/cr-10s-pro-v2"
+[when.settings.bottom_shell]
+layers = 8
+[when.settings.speed]
+gap_fill = 35
+inner_wall = 35
+outer_wall = 30
+support = 35
+support_interface = 35
+top_surface = 35
+
+[[when]]
+printer = "creality/cr-20-pro"
+[when.settings.ironing]
+line_spacing = 0.15
+[when.settings.line_width]
+default = 0.42
+[when.settings.skirt]
+layers = 1
+[when.settings.sparse_infill]
+min_area = 15
+[when.settings.speed]
+inner_wall = 35
+outer_wall = 30
+slow_layers = 0
+support = 35
+support_interface = 35
+[when.settings.top_surface]
+pattern = "monotonic_line"
+
+[[when]]
+printer = "creality/ender-2-pro"
+[when.settings.ironing]
+flow = "15%"
+speed = 20
+[when.settings.output]
+filename_format = "{input_filename_base}_{filament_type[initial_tool]}_{print_time}.gcode"
+[when.settings.prime_tower]
+width = 60
+[when.settings.speed]
+gap_fill = 50
+inner_wall = 60
+internal_solid_infill = 70
+outer_wall = 50
+slow_layers = 0
+sparse_infill = 70
+support = 60
+support_interface = 60
+top_surface = 50
+
+[[when]]
+printer = ["creality/ender-3-max", "creality/ender-3-max-neo"]
+[when.settings.ironing]
+line_spacing = 0.15
+[when.settings.line_width]
+default = 0.42
+[when.settings.skirt]
+layers = 1
+[when.settings.sparse_infill]
+min_area = 15
+[when.settings.speed]
+inner_wall = 50
+outer_wall = 50
+slow_layers = 0
+sparse_infill = 70
+[when.settings.top_surface]
+pattern = "monotonic_line"
+
+[[when]]
+printer = "creality/sermoon-d3"
+[when.settings.bottom_shell]
+layers = 8
+[when.settings.output]
+filename_format = "{input_filename_base}_{filament_type[initial_tool]}_{print_time}.gcode"
+[when.settings.speed]
+gap_fill = 50
+inner_wall = 50
+internal_solid_infill = 80
+outer_wall = 50
+slow_layers = 0
+sparse_infill = 80
+top_surface = 50
+[when.settings.top_shell]
+layers = 8
+
+[[when]]
+printer = "creality/sermoon-v1-pro"
+[when.settings.bottom_shell]
+layers = 8
+[when.settings.output]
+filename_format = "{input_filename_base}_{filament_type[initial_tool]}_{print_time}.gcode"
+[when.settings.speed]
+gap_fill = 70
+internal_solid_infill = 80
+outer_wall = 70
+slow_layers = 0
+sparse_infill = 80
+top_surface = 70

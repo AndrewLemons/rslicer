@@ -1,0 +1,180 @@
+schema = 1
+kind = "filament"
+id = "inslogic/pa6-66"
+name = "PA6-66"
+extends = "base/pa"
+
+[[for]]
+printer = ["bambu/p1s", "bambu/p2s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e", "prusa/core-one", "prusa/core-one-l"]
+nozzle = 0.4
+nozzle_flow = ["standard", "e3d_high"]
+
+[[for]]
+printer = ["bambu/p1s", "bambu/p2s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = 0.4
+
+[settings.exhaust_fan]
+during_print_speed = 70
+
+[settings.fan]
+max_speed = 100
+min_speed = 60
+
+[settings.fan.overhang]
+speed = 100
+
+[settings.flow]
+max_volumetric_speed = 12
+ratio = 0.98
+volumetric_speed_coefficients = [0, 0, 0, 0, 0, 0]
+
+[settings.material]
+min_nozzle_hardness = 40
+vendor = "INSLOGIC"
+
+[settings.notes]
+filament = "Inslogic Nylon PA6/66 TDS (20.01.2025). Nozzle sizes 0.2/0.4/0.6mm. Nozzle 250-280C. Bed 30-50C. Printing speed 50-150mm/s. Cooling fan 100%. Textured PEI Sheet. Drying 80C for 48h or 110C for 3h. TDS linear speed is not converted to filament_max_volumetric_speed."
+
+[settings.temperature]
+first_layer_nozzle = 255
+max_nozzle = 280
+min_nozzle = 250
+nozzle = 255
+
+[settings.temperature.bed]
+high_temperature = 50
+supertack = 0
+textured_pei = 50
+
+[settings.temperature.first_layer_bed]
+high_temperature = 50
+supertack = 0
+textured_pei = 50
+
+[[when]]
+printer = ["bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+[when.settings.auxiliary_fan]
+speed = 70
+[when.settings.fan]
+always_on = true
+full_speed_layer = 2
+max_layer_time = 15
+[when.settings.material]
+density = 1.2
+[when.settings.ramming.multi_tool]
+enabled = true
+flow = 12
+volume = 5
+[when.settings.retraction]
+length = 1
+[when.settings.retraction.cut]
+enabled = false
+[when.settings.retraction.extruder_change]
+length = 0
+[when.settings.temperature]
+softening = 70
+[when.settings.temperature.bed]
+engineering = 40
+[when.settings.temperature.first_layer_bed]
+engineering = 40
+
+[[when]]
+printer = "bambu/p2s"
+[when.settings.auxiliary_fan]
+off_first_layers = 3
+speed = 70
+[when.settings.cooling]
+min_layer_time = 6
+[when.settings.drying]
+cooling_temperature = [65]
+softening_temperature = [85]
+[when.settings.drying.ams]
+heat_distortion_temperature = [90]
+suitable_models = ["1"]
+temperature = [65, 80, 65, 80]
+time = [12, 12, 12, 12]
+[when.settings.drying.chamber]
+bed_temperature = [90]
+time = [18]
+[when.settings.exhaust_fan]
+enabled = true
+[when.settings.fan]
+max_layer_time = 20
+off_first_layers = 1
+[when.settings.fan.overhang]
+speed = 95
+threshold = "10%"
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+
+'''
+filament_start = '''
+; Filament gcode
+M145 P0 ; set airduct mode to cooling mode for cooling
+M106 P2 S255 ; turn on auxiliary fan for cooling
+M106 P3 S127 ; turn on chamber fan for cooling
+M1002 gcode_claim_action : 29
+M191 S0 ; wait for chamber temp
+M106 P2 S102 ; turn on chamber cooling fan
+M106 P10 S0 ; turn off left aux fan
+M142 P6 R30 S40 U0.3 V0.8 ; set PETG exhaust chamber autocooling
+'''
+[when.settings.material]
+adhesiveness = 400
+density = 1.1
+min_nozzle_hardness = 3
+[when.settings.ramming.multi_tool]
+enabled = true
+flow = 12
+volume = 5
+[when.settings.retraction.extruder_change]
+length = 0
+[when.settings.retraction.hotend_change]
+length = 14
+[when.settings.temperature]
+softening = 74
+[when.settings.temperature.bed]
+engineering = 50
+[when.settings.temperature.first_layer_bed]
+engineering = 50
+
+[[when]]
+printer = ["prusa/core-one", "prusa/core-one-l"]
+[when.settings.cooling]
+min_layer_time = 15
+min_speed = 20
+[when.settings.fan]
+max_layer_time = 100
+min_speed = 100
+off_first_layers = 0
+[when.settings.filament_change]
+cooling_end_speed = 3.5
+cooling_moves = 2
+cooling_start_speed = 10
+loading_speed = 10
+loading_start_speed = 50
+stamping_distance = 45
+stamping_speed = 29
+unloading_speed = 100
+[when.settings.flow]
+ratio = 0.99
+volumetric_speed_coefficients = []
+[when.settings.gcode]
+filament_end = '''
+; Filament-specific end gcode'''
+filament_start = ""
+[when.settings.material]
+density = 1.08
+[when.settings.ramming]
+parameters = { line_width = "250%", line_spacing = "100%", flow = [40.1613, 40.3548, 40.4516, 40.3548, 40.2581], curve = [[0.05, 40.1483], [0.45, 40.3419], [0.95, 40.3419], [1.45, 40.3419], [1.95, 40.3419], [2.45, 40.3419], [2.95, 40.3419], [3.45, 40.3419], [3.95, 40.3419], [4.45, 40.3419], [4.95, 40.3419]] }
+[when.settings.temperature]
+first_layer_nozzle = 265
+idle_nozzle = 170
+nozzle = 265
+[when.settings.temperature.bed]
+high_temperature = 40
+textured_pei = 40
+[when.settings.temperature.first_layer_bed]
+high_temperature = 40
+textured_pei = 40

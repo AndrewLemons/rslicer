@@ -1,0 +1,24 @@
+schema = 1
+kind = "filament"
+id = "elegoo/rapid-tpu-95a-general"
+name = "Rapid TPU 95A"
+extends = "elegoo/tpu-base"
+
+[settings.flow]
+max_volumetric_speed = 12
+
+[settings.material]
+vendor = "Elegoo"
+
+[settings.ramming.multi_tool]
+flow = 3.2
+volume = 0.1
+
+[settings.temperature]
+max_nozzle = 230
+
+[settings.temperature.bed]
+supertack = 0
+
+[settings.temperature.first_layer_bed]
+supertack = 0

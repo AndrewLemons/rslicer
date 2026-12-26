@@ -1,0 +1,40 @@
+schema = 1
+kind = "process"
+id = "volumic/full-performance-0.30"
+name = "Full Performance"
+extends = "volumic/base"
+
+[for]
+printer = ["volumic/exo42-idre-copy-mode", "volumic/exo42-idre-mirror-mode", "volumic/exo42-performance", "volumic/exo65-idre-copy-mode", "volumic/exo65-idre-mirror-mode", "volumic/exo65-performance", "volumic/sh65-idre-copy-mode", "volumic/sh65-idre-mirror-mode", "volumic/sh65-performance", "volumic/vs30sc2-performance"]
+
+[settings.layer]
+first_layer_height = 0.3
+height = 0.3
+
+[settings.speed]
+first_layer = 220
+first_layer_infill = 220
+gap_fill = 350
+inner_wall = 280
+internal_solid_infill = 350
+outer_wall = 220
+skirt = 220
+sparse_infill = 350
+support = 350
+support_interface = 350
+top_surface = 150
+
+[[when]]
+printer = "volumic/vs30sc2-performance"
+[when.settings.speed]
+first_layer = 180
+first_layer_infill = 180
+gap_fill = 280
+inner_wall = 250
+internal_solid_infill = 280
+outer_wall = 200
+skirt = 200
+sparse_infill = 280
+support = 280
+support_interface = 280
+top_surface = 160

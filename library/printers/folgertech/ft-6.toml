@@ -1,0 +1,24 @@
+schema = 1
+kind = "printer"
+id = "folgertech/ft-6"
+name = "FT-6"
+extends = "folgertech/base"
+
+[printer]
+maker = "Folgertech"
+nozzles = [0.4, 0.6]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/folgertech/ft-6.png"
+bed = { model = "assets/folgertech/ft-6-bed.stl", texture = "assets/folgertech/ft-6-bed.png" }
+default = { process = "folgertech/standard-0.20", filaments = ["generic/pla"] }
+starter_filaments = ["generic/abs", "generic/petg", "generic/pla", "generic/tpu"]
+codes = { folgertech = "FT-6" }
+
+[settings.bed]
+printable_area = [[0, 0], [700, 0], [700, 350], [0, 350]]
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "folgertech/standard-0.30" }

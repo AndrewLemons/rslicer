@@ -1,0 +1,49 @@
+schema = 1
+kind = "printer"
+id = "seemecnc/base"
+name = "SeeMeCNC base"
+extends = "base/reprapfirmware"
+abstract = true
+
+[settings.extruder]
+printable_height = 385
+type = "bowden"
+
+[settings.filament_change]
+cooling_tube_position = 160
+extra_loading_distance = 0
+parking_position = 160
+
+[settings.limits.max_jerk]
+z = 15
+
+[settings.limits.max_speed]
+z = 200
+
+[settings.motion]
+kinematics = "delta"
+
+[settings.nozzle]
+height = 3
+
+[settings.ramming]
+enabled = false
+
+[settings.resonance_avoidance]
+max_speed = 100
+min_speed = 50
+
+[settings.retraction.tool_change]
+extra_restart_length = 2
+
+[settings.temperature]
+bed_choice = "first_filament"
+
+[settings.time_estimate]
+filament_load = 4
+filament_unload = 4
+
+[[when]]
+mode = "normal"
+[when.settings.limits.max_speed]
+e = 150

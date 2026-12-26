@@ -1,0 +1,112 @@
+schema = 1
+kind = "printer"
+id = "elegoo/neptune-2d"
+name = "Neptune 2D"
+extends = "elegoo/marlin-base"
+
+[printer]
+maker = "Elegoo"
+nozzles = [0.4, 0.6, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+tools = 2
+image = "assets/elegoo/neptune-2d.png"
+bed = { model = "assets/elegoo/neptune-bed.stl", texture = "assets/elegoo/neptune-2-bed.svg" }
+default = { process = "elegoo/standard-0.20", filaments = ["elegoo/pla"] }
+starter_filaments = ["elegoo/asa", "elegoo/petg", "elegoo/petg-pro", "elegoo/petg-translucent", "elegoo/petg-cf", "elegoo/petg-gf", "elegoo/pla", "elegoo/pla-basic", "elegoo/pla-galaxy", "elegoo/pla-marble", "elegoo/pla-matte", "elegoo/pla-pro", "elegoo/pla-silk", "elegoo/pla-sparkle", "elegoo/pla-wood", "elegoo/pla-plus", "elegoo/pla-cf", "elegoo/rapid-petg", "elegoo/rapid-pla-plus", "elegoo/rapid-tpu-95a"]
+codes = { elegoo = "Elegoo-N2D" }
+
+[installed]
+nozzle_material = "brass"
+
+[settings.extruder]
+color = "#FCE94F"
+
+[settings.gcode]
+end = '''
+{if max_layer_z < printable_height}G1 Z{z_offset+min(max_layer_z+2, printable_height)} F600 ; Move print head up{endif}
+G1 X5 Y{print_bed_max[1]*0.8} F{travel_speed*60} ; present print
+;If prime tower is not enabled, perform the following refuelling G-Code.
+{if enable_prime_tower != true}G1 E-80 F2000 ; unload filament {endif}
+{if max_layer_z < printable_height-10}G1 Z{z_offset+min(max_layer_z+70, printable_height-10)} F600 ; Move print head further up{endif}
+{if max_layer_z < printable_height*0.6}G1 Z{printable_height*0.6} F600 ; Move print head further up{endif}
+M140 S0 ; turn off heatbed
+M104 S0 ; turn off temperature
+M107 ; turn off fan
+M84 X Y E ; disable motors'''
+filament_change = '''
+;If prime tower is not enabled, perform the following refuelling G-Code.
+{if enable_prime_tower != true} 
+M83
+G92 E0
+G1 E-5 Z{layer_z+0.4} F1200
+G1 E-85 F1200
+T[next_extruder]
+G93 E0
+G1 E90 F1200
+;
+{endif}'''
+pause = ""
+start = '''
+;;===== date: 20240520 =====================
+T[initial_tool] ; set active extruder
+;M413 S0 ; disable Power Loss Recovery
+;[printer_model]
+;initial_filament:{filament_type[initial_extruder]}
+;curr_bed_type={curr_bed_type}
+M220 S100 ;Set the feed speed to 100%
+M221 S100 ;Set the flow rate to 100%
+M104 S140 ; set temporary nozzle temp to prevent oozing during homing and auto bed leveling
+M190 S[bed_temperature_initial_layer_single] ; wait for bed temp to stabilize
+G90 
+M83 ; extruder relative mode
+G28 ; home all axis
+;G29 ; auto bed levelling - remove ; at beginning of line to enable
+M420 S1 ; enable mesh - remove ; at beginning of line to enable
+;
+G1 Z10 F300
+G1 X{print_bed_max[0]*0.5-50} Y0.5 F6000
+G1 Z0.4 F300
+;
+G92 E0 ; reset extruder
+G1 E90 F600 ; load filament
+M109 S[nozzle_temperature_initial_layer]
+G92 E0 ;Reset Extruder
+;
+G1 X{print_bed_max[0]*0.5+50} E30 F400 ;Draw the first line
+G1 Z0.6 F120.0 ;Move to side a little
+G1 X{print_bed_max[0]*0.5+47} F3000
+G92 E0 ;Reset Extruder
+;LAYER_COUNT:[total_layer_count]
+;LAYER:0
+;'''
+
+[settings.limits]
+max_junction_deviation = 0.04
+
+[[when]]
+mode = "quiet"
+[when.settings.limits]
+max_junction_deviation = 0
+
+[[when]]
+tool = 2
+[when.settings.layer]
+max_height = 0.28
+[when.settings.wipe]
+distance = 1.2
+
+[[when]]
+nozzle = [0.4, 0.6]
+[when.settings.retraction.tool_change]
+length = 1
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "elegoo/standard-0.30" }
+
+[[when]]
+nozzle = 0.8
+[when.printer]
+default = { process = "elegoo/standard-0.40" }

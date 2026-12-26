@@ -1,0 +1,99 @@
+schema = 1
+kind = "filament"
+id = "innovatiq/polymaker-petg-polymax-black-p1"
+name = "Polymaker PETG Polymax black P1"
+
+[for]
+printer = "innovatiq/tiq2"
+nozzle = 0.4
+process = "innovatiq/standard-0.20-petg-polymax-polymaker"
+
+[settings.cooling]
+min_layer_time = 8
+
+[settings.exhaust_fan]
+during_print_speed = 70
+on_completion_speed = 70
+
+[settings.fan]
+max_layer_time = 100
+min_speed = 100
+off_first_layers = 1000
+
+[settings.fan.overhang]
+enabled = false
+
+[settings.flow]
+max_volumetric_speed = 12
+ratio = 0.9405
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+{if current_extruder==0}
+G1 Z{layer_z+2} F900 ; safe distance for T0 while tool change
+G1 X-17 Y1 F9000
+G1 X-17 Y45 F9000
+G1 Y1 F9000
+G1 Y45 F9000
+{endif}
+
+{if current_extruder==1}
+{if current_extruder==0}T1{endif}
+G1 X-23 Y3 F9000
+G1 Y45 F9000
+G1 Y3 F9000
+G1 Y45 F9000
+{endif}
+'''
+filament_start = '''
+; Filament gcode
+{if current_extruder==0}
+G1 X-17 Y1 F9000
+G1 Y45 F9000
+G1 Y1 F9000
+G1 Y45 F9000
+{if layer_z==0}G1 Z{first_layer_height + 2.0}{endif}
+{if layer_z==0}G1 X[first_layer_print_min_0] Y[first_layer_print_min_1]{endif}
+{if layer_z==0}G1 Z{layer_z}{endif}
+{endif}
+
+{if current_extruder==1}
+G1 X-23 Y3 F9000
+G1 Y45 F9000
+G1 Y3 F9000
+G1 Y45 F9000
+{endif}
+'''
+
+[settings.material]
+color = "#000000"
+density = 1.25
+min_nozzle_hardness = 3
+price = 29.99
+type = "PETG Polymax"
+vendor = "iQ Materials"
+
+[settings.retraction]
+length = 0.4
+
+[settings.temperature]
+first_layer_nozzle = 250
+idle_nozzle = 210
+min_nozzle = 230
+nozzle = 240
+softening = 76
+
+[settings.temperature.bed]
+cool = 0
+engineering = 60
+high_temperature = 70
+supertack = 70
+textured_pei = 60
+
+[settings.temperature.first_layer_bed]
+cool = 0
+engineering = 60
+high_temperature = 80
+supertack = 70
+textured_pei = 60

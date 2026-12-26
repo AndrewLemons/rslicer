@@ -1,0 +1,215 @@
+schema = 1
+kind = "filament"
+id = "bambu/generic-tpu"
+name = "Generic TPU"
+extends = "bambu/tpu-base"
+replaces = "generic/tpu"
+
+[filament]
+codes = { bambu = "GFU99" }
+
+[for]
+printer = "bambu/base"
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.drying]
+cooling_temperature = [40]
+softening_temperature = [50]
+
+[settings.drying.ams]
+heat_distortion_temperature = [45]
+suitable_models = ["1"]
+temperature = [65, 75, 45, 45]
+time = [12, 18, 12, 18]
+
+[settings.drying.chamber]
+bed_temperature = [90]
+time = [16]
+
+[settings.flow]
+volumetric_speed_coefficients = [0, 0, 0, 0, 0, 0]
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+
+'''
+filament_start = '''
+; filament start gcode
+{if (bed_temperature[current_extruder] >35)||(bed_temperature_initial_layer[current_extruder] >35)}M106 P3 S255
+{elsif (bed_temperature[current_extruder] >30)||(bed_temperature_initial_layer[current_extruder] >30)}M106 P3 S180
+{endif} 
+
+{if activate_air_filtration[current_extruder] && support_air_filtration}
+M106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} 
+{endif}'''
+
+[settings.material]
+adhesiveness = 600
+density = 1.24
+price = 20
+vendor = "Generic"
+
+[settings.retraction.extruder_change]
+length = 0
+
+[settings.retraction.hotend_change]
+length = 14
+
+[settings.temperature]
+first_layer_nozzle = 240
+nozzle = 240
+preheat_change = 10
+
+[[when]]
+printer = ["bambu/a1", "bambu/p1p"]
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+{if (bed_temperature[current_extruder] >35)||(bed_temperature_initial_layer[current_extruder] >35)}M106 P3 S255
+{elsif (bed_temperature[current_extruder] >30)||(bed_temperature_initial_layer[current_extruder] >30)}M106 P3 S180
+{endif} 
+{if activate_air_filtration[current_extruder] && support_air_filtration}
+M106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} 
+{endif}'''
+[when.settings.prime_tower]
+temperature_drop = 0
+[when.settings.retraction]
+length = 0.4
+[when.settings.temperature.bed]
+high_temperature = 45
+textured_pei = 45
+[when.settings.temperature.first_layer_bed]
+high_temperature = 45
+textured_pei = 45
+
+[[when]]
+printer = ["bambu/a1", "bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+[when.settings.prime_tower]
+temperature_drop = 0
+[when.settings.retraction]
+length = 0.4
+[when.settings.temperature]
+preheat_change = 0
+
+[[when]]
+printer = ["bambu/a1-mini", "bambu/a2l"]
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+{if (bed_temperature[current_extruder] >35)||(bed_temperature_initial_layer[current_extruder] >35)}M106 P3 S255
+{elsif (bed_temperature[current_extruder] >30)||(bed_temperature_initial_layer[current_extruder] >30)}M106 P3 S180
+{endif} 
+{if activate_air_filtration[current_extruder] && support_air_filtration}
+M106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} 
+{endif}'''
+[when.settings.prime_tower]
+temperature_drop = 0
+[when.settings.retraction]
+length = 0.4
+[when.settings.temperature]
+preheat_change = 0
+[when.settings.temperature.bed]
+high_temperature = 30
+textured_pei = 30
+[when.settings.temperature.first_layer_bed]
+high_temperature = 30
+textured_pei = 30
+
+[[when]]
+printer = "bambu/a2l"
+[when.settings.gcode]
+filament_start = ""
+
+[[when]]
+printer = "bambu/h2c"
+[when.settings.cooling]
+min_speed = 20
+[when.settings.ramming.extruder_change]
+length = 4
+[when.settings.ramming.hotend_change]
+length = 4
+pre_cooling_temperature = 190
+travel_time = 20
+volumetric_speed = 0.8
+[when.settings.retraction.hotend_change]
+length = 10
+[when.settings.temperature]
+first_layer_nozzle = 230
+nozzle = 230
+preheat_change = 20
+
+[[when]]
+printer = ["bambu/h2c", "bambu/h2d", "bambu/h2d-pro"]
+[when.settings.auxiliary_fan]
+speed = 100
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+'''
+[when.settings.material]
+printable_extruders = 2
+[when.settings.ramming.extruder_change]
+pre_cooling_temperature = 210
+travel_time = 20
+volumetric_speed = 0.8
+[when.settings.retraction.extruder_change]
+enabled = true
+[when.settings.temperature.bed]
+engineering = 35
+[when.settings.temperature.first_layer_bed]
+engineering = 35
+
+[[when]]
+printer = "bambu/h2s"
+[when.settings.auxiliary_fan]
+speed = 100
+[when.settings.cooling]
+min_speed = 20
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+'''
+[when.settings.temperature]
+first_layer_nozzle = 230
+nozzle = 230
+[when.settings.temperature.bed]
+engineering = 35
+[when.settings.temperature.first_layer_bed]
+engineering = 35
+
+[[when]]
+printer = "bambu/h2s"
+nozzle_flow = "high"
+[when.settings.retraction]
+length = 0.4
+
+[[when]]
+printer = ["bambu/p2s", "bambu/x2d"]
+[when.settings.auxiliary_fan]
+first_layers_speed = 40
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+'''
+[when.settings.retraction]
+length = 0.4
+[when.settings.temperature.bed]
+engineering = 35
+[when.settings.temperature.first_layer_bed]
+engineering = 35
+
+[[when]]
+printer = "bambu/x2d"
+[when.settings.material]
+printable_extruders = 1
+[when.settings.prime_tower.interface]
+temperature = 240
+[when.settings.retraction.extruder_change]
+enabled = true

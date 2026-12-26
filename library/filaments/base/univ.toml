@@ -1,0 +1,30 @@
+schema = 1
+kind = "filament"
+id = "base/univ"
+name = "UNIV base"
+abstract = true
+
+[settings.cooling]
+min_layer_time = 4
+
+[settings.fan]
+always_on = true
+max_layer_time = 100
+min_speed = 100
+
+[settings.material]
+density = 1.24
+price = 37.5
+type = "UNIV"
+
+[settings.temperature.bed]
+cool = 50
+engineering = 50
+high_temperature = 50
+textured_pei = 50
+
+[settings.temperature.first_layer_bed]
+cool = 50
+engineering = 50
+high_temperature = 50
+textured_pei = 50

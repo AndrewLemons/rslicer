@@ -1,0 +1,48 @@
+schema = 1
+kind = "process"
+id = "folgertech/base"
+name = "Folgertech base"
+extends = "base/common"
+abstract = true
+
+[settings.acceleration]
+default = 500
+inner_wall = 500
+outer_wall = 500
+top_surface = 500
+travel = 700
+
+[settings.ironing]
+flow = "15%"
+line_spacing = 0.1
+speed = 15
+
+[settings.output.exclude_object]
+enabled = false
+
+[settings.skirt]
+loops = 1
+
+[settings.sparse_infill]
+wall_overlap = "23%"
+
+[settings.speed]
+gap_fill = 40
+inner_wall = 80
+internal_solid_infill = 80
+outer_wall = 60
+sparse_infill = 80
+top_surface = 60
+travel = 150
+
+[settings.speed.overhang]
+from_50_percent = 15
+
+[settings.support]
+pattern = "rectilinear"
+
+[settings.top_shell]
+layers = 3
+
+[settings.wall]
+loops = 2

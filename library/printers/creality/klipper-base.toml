@@ -1,0 +1,92 @@
+schema = 1
+kind = "printer"
+id = "creality/klipper-base"
+name = "Creality Klipper base"
+extends = "base/klipper"
+abstract = true
+
+[settings.bed]
+printable_area = [[0, 0], [220, 0], [220, 220], [0, 220]]
+printable_height = 250
+
+[settings.capabilities]
+air_filtration = false
+chamber_temperature_control = false
+multiple_bed_types = true
+
+[settings.clearance]
+height_to_lid = 101
+height_to_rod = 45
+
+[settings.filament_change]
+cooling_tube_length = 0
+cooling_tube_position = 0
+extra_loading_distance = 0
+parking_position = 0
+
+[settings.gcode]
+filament_change = '''
+G2 Z{z_after_toolchange + 0.4} I0.86 J0.86 P1 F10000 ; spiral lift a little from second lift
+G1 X42 Y180 F30000
+G1 Z{z_after_toolchange} F600'''
+start = '''
+START_PRINT EXTRUDER_TEMP=[nozzle_temperature_initial_layer] BED_TEMP=[bed_temperature_initial_layer_single]
+T[initial_no_support_extruder]
+M204 S2000
+M109 S[nozzle_temperature_initial_layer]
+G1 Z3 F600
+M83
+G92 E0
+G1 Z1 F600'''
+
+[settings.limits.max_jerk]
+e = 10
+x = 20
+y = 20
+z = 5
+
+[settings.limits.max_speed]
+e = 100
+x = 800
+y = 800
+z = 30
+
+[settings.output]
+thumbnails = [{ size = [96, 96], format = "png" }, { size = [300, 300], format = "png" }]
+
+[settings.ramming]
+enabled = false
+
+[settings.retraction]
+deretraction_speed = 40
+length = 0.5
+speed = 40
+
+[settings.retraction.tool_change]
+length = 0
+
+[settings.wipe]
+distance = 2
+
+[[when]]
+nozzle = 0.4
+[when.settings.retraction]
+length = 0.8
+[when.settings.z_hop]
+type = "auto"
+
+[[when]]
+nozzle = [0.6, 0.8]
+[when.settings.retraction]
+before_wipe = "90%"
+deretraction_speed = 30
+length = 1.5
+min_travel = 2
+speed = 30
+[when.settings.z_hop]
+type = "slope"
+
+[[when]]
+nozzle = 0.8
+[when.settings.retraction]
+length = 2

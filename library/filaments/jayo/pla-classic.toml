@@ -1,0 +1,23 @@
+schema = 1
+kind = "filament"
+id = "jayo/pla-classic"
+name = "PLA Classic"
+extends = "jayo/pla-base"
+
+[settings.material]
+density = 1.36
+vendor = "JAYO"
+
+[settings.temperature]
+first_layer_nozzle = 210
+max_nozzle = 260
+min_nozzle = 200
+nozzle = 210
+
+[[when]]
+printer = "creality/k2-pro"
+nozzle = 0.4
+[when.settings.temperature]
+first_layer_nozzle = 215
+min_nozzle = 210
+nozzle = 215

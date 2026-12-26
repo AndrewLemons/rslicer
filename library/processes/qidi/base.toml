@@ -1,0 +1,412 @@
+schema = 1
+kind = "process"
+id = "qidi/base"
+name = "Qidi base"
+extends = "base/common"
+abstract = true
+
+[settings.acceleration]
+first_layer_travel = 6000
+inner_wall = 5000
+outer_wall = 3000
+
+[settings.acceleration.to_deceleration]
+enabled = false
+
+[settings.bottom_shell]
+paint_penetration_layers = 3
+
+[settings.elephant_foot]
+compensation = 0.15
+
+[settings.output]
+filename_format = "{input_filename_base}.gcode"
+label_objects = false
+
+[settings.prime_tower]
+width = 35
+
+[settings.retraction]
+reduce_in_infill = false
+
+[settings.seam.scarf]
+min_length = 10
+start_height = "10%"
+
+[settings.sparse_infill]
+pattern = "grid"
+
+[settings.sparse_infill.skeleton]
+density = "15%"
+line_width = 0.62
+
+[settings.sparse_infill.skin]
+density = "15%"
+line_width = 0.62
+
+[settings.speed]
+small_wall_threshold = 4
+top_surface = 150
+
+[settings.support]
+type = "tree_auto"
+
+[settings.support.ironing]
+line_spacing = 0.15
+
+[settings.support.tree]
+branch_diameter = 2
+
+[settings.top_shell]
+paint_penetration_layers = 3
+
+[settings.wall]
+generator = "classic"
+precise_outer = false
+single_on_top = true
+
+[[when]]
+nozzle = 0.2
+[when.settings.bottom_shell]
+paint_penetration_layers = 5
+[when.settings.sparse_infill.skeleton]
+line_width = 0.22
+[when.settings.sparse_infill.skin]
+line_width = 0.22
+[when.settings.top_shell]
+paint_penetration_layers = 7
+
+[[when]]
+nozzle = 0.8
+[when.settings.sparse_infill.skeleton]
+line_width = 0.82
+[when.settings.sparse_infill.skin]
+line_width = 0.82
+[when.settings.speed.overhang]
+from_75_percent = 5
+[when.settings.top_surface]
+pattern = "monotonic"
+
+[[when]]
+printer = ["qidi/q-base", "qidi/x3-base"]
+[when.settings.acceleration]
+first_layer_travel = "100%"
+[when.settings.acceleration.to_deceleration]
+enabled = true
+[when.settings.bottom_shell]
+paint_penetration_layers = 0
+[when.settings.gap_fill]
+min_length = 2
+[when.settings.output]
+filename_format = "{input_filename_base}_{filament_type[initial_tool]}_{print_time}.gcode"
+[when.settings.seam]
+gap = "15%"
+[when.settings.seam.scarf]
+min_length = 20
+start_height = 0
+[when.settings.solid_infill]
+pattern = "rectilinear"
+[when.settings.sparse_infill.skeleton]
+density = "25%"
+line_width = "100%"
+[when.settings.sparse_infill.skin]
+density = "25%"
+line_width = "100%"
+[when.settings.speed]
+first_layer_travel = "50%"
+gap_fill = 50
+internal_bridge = 50
+internal_solid_infill = 150
+[when.settings.support]
+independent_layer_height = false
+[when.settings.top_shell]
+paint_penetration_layers = 0
+[when.settings.top_surface]
+pattern = "monotonic_line"
+
+[[when]]
+printer = ["qidi/q-base", "qidi/x3-base"]
+nozzle = 0.4
+[when.settings.brim]
+width = 0
+[when.settings.ironing]
+flow = "15%"
+line_spacing = 0.1
+[when.settings.prime_tower]
+width = 60
+[when.settings.skirt]
+loops = 2
+[when.settings.sparse_infill]
+pattern = "cross_hatch"
+[when.settings.speed]
+inner_wall = 300
+outer_wall = 200
+sparse_infill = 250
+top_surface = 200
+[when.settings.support]
+pattern = "rectilinear"
+style = "grid"
+type = "normal_auto"
+[when.settings.support.interface]
+bottom_layers = -1
+top_layers = 3
+[when.settings.support.tree]
+branch_angle = 40
+[when.settings.top_shell]
+layers = 4
+thickness = 1
+[when.settings.wall]
+detect_thin = true
+loops = 2
+
+[[when]]
+printer = "qidi/marlin-base"
+[when.settings.acceleration]
+default = 500
+first_layer_travel = "100%"
+inner_wall = 500
+outer_wall = 500
+top_surface = 0
+travel = 0
+[when.settings.acceleration.to_deceleration]
+enabled = true
+[when.settings.bottom_shell]
+paint_penetration_layers = 0
+[when.settings.brim]
+gap = 0
+width = 0
+[when.settings.elephant_foot]
+compensation = 0
+[when.settings.ironing]
+flow = "15%"
+line_spacing = 0.1
+speed = 15
+[when.settings.jerk]
+default = 8
+first_layer = 8
+infill = 8
+inner_wall = 8
+outer_wall = 8
+top_surface = 8
+travel = 8
+[when.settings.line_width]
+first_layer = 0.42
+internal_solid_infill = 0
+outer_wall = 0.4
+[when.settings.output]
+filename_format = "{input_filename_base}_{filament_type[initial_tool]}_{print_time}.gcode"
+label_objects = true
+[when.settings.output.exclude_object]
+enabled = false
+[when.settings.prime_tower]
+width = 60
+[when.settings.seam.scarf]
+min_length = 20
+start_height = 0
+[when.settings.skirt]
+loops = 2
+[when.settings.sparse_infill]
+min_area = 10
+pattern = "cross_hatch"
+[when.settings.sparse_infill.skeleton]
+density = "25%"
+line_width = "100%"
+[when.settings.sparse_infill.skin]
+density = "25%"
+line_width = "100%"
+[when.settings.speed]
+bridge = 25
+first_layer = 20
+first_layer_infill = 50
+gap_fill = 25
+inner_wall = 25
+internal_solid_infill = 50
+outer_wall = 25
+small_wall_threshold = 0
+sparse_infill = 50
+support = 25
+top_surface = 25
+[when.settings.speed.overhang]
+from_25_percent = 20
+from_50_percent = 15
+[when.settings.support]
+pattern = "rectilinear"
+style = "grid"
+type = "normal_auto"
+[when.settings.support.interface]
+bottom_layers = -1
+top_layers = 3
+[when.settings.support.tree]
+branch_angle = 40
+branch_diameter = 5
+[when.settings.top_shell]
+layers = 4
+paint_penetration_layers = 0
+[when.settings.wall]
+detect_thin = true
+generator = "arachne"
+loops = 2
+single_on_top = false
+
+[[when]]
+printer = ["qidi/x-max", "qidi/x-plus"]
+[when.settings.speed]
+first_layer_infill = 30
+gap_fill = 30
+inner_wall = 30
+internal_solid_infill = 60
+outer_wall = 30
+sparse_infill = 60
+support = 30
+top_surface = 30
+
+[[when]]
+printer = "qidi/x-max-4"
+nozzle = 0.4
+[when.settings.sparse_infill.skeleton]
+line_width = "100%"
+[when.settings.sparse_infill.skin]
+line_width = 0.45
+[when.settings.speed]
+gap_fill = 250
+inner_wall = 300
+internal_solid_infill = 250
+outer_wall = 200
+sparse_infill = 270
+top_surface = 200
+[when.settings.speed.overhang]
+from_10_percent = 60
+from_25_percent = 30
+from_50_percent = 10
+[when.settings.top_shell]
+layers = 6
+paint_penetration_layers = 5
+thickness = 1
+[when.settings.wall]
+loops = 2
+
+[[when]]
+printer = "qidi/x-plus-5"
+[when.settings.acceleration]
+inner_wall = 0
+outer_wall = 5000
+[when.settings.prime_tower]
+brim_width = -1
+flat_ironing = true
+width = 60
+[when.settings.speed]
+outer_wall = 100
+small_wall_threshold = 0
+[when.settings.speed.overhang]
+from_10_percent = 60
+from_50_percent = 30
+from_75_percent = 10
+
+[[when]]
+printer = "qidi/x-plus-5"
+nozzle = 0.4
+[when.settings.acceleration]
+default = 4000
+outer_wall = 2000
+[when.settings.bottom_shell]
+paint_penetration_layers = 3
+[when.settings.sparse_infill]
+pattern = "gyroid"
+[when.settings.sparse_infill.skeleton]
+line_width = "100%"
+[when.settings.sparse_infill.skin]
+line_width = 0.45
+[when.settings.speed]
+first_layer_infill = 105
+gap_fill = 250
+inner_wall = 300
+internal_solid_infill = 250
+outer_wall = 60
+sparse_infill = 350
+travel = 350
+[when.settings.speed.overhang]
+from_25_percent = 30
+from_50_percent = 10
+[when.settings.top_shell]
+paint_penetration_layers = 5
+thickness = 1
+[when.settings.wall]
+loops = 2
+
+[[when]]
+printer = "qidi/x-plus-5"
+nozzle = [0.6, 0.8]
+[when.settings.bottom_shell]
+paint_penetration_layers = 3
+[when.settings.speed]
+first_layer = 50
+first_layer_infill = 105
+inner_wall = 300
+internal_solid_infill = 250
+outer_wall = 200
+sparse_infill = 350
+top_surface = 200
+[when.settings.speed.overhang]
+from_10_percent = 0
+[when.settings.top_shell]
+paint_penetration_layers = 3
+[when.settings.wall]
+loops = 2
+
+[[when]]
+printer = "qidi/x-smart-5"
+[when.settings.acceleration]
+default = 6000
+inner_wall = 0
+outer_wall = 5000
+travel = 8000
+[when.settings.elephant_foot]
+compensation = 0.075
+[when.settings.output]
+arc_fitting = "enabled"
+[when.settings.prime_tower]
+brim_width = -1
+[when.settings.speed]
+inner_wall = 150
+small_wall_threshold = 0
+travel = 350
+[when.settings.wall]
+loops = 2
+
+[[when]]
+printer = "qidi/x-smart-5"
+nozzle = 0.2
+[when.settings.bottom_shell]
+paint_penetration_layers = 5
+[when.settings.speed]
+first_layer = 16
+first_layer_infill = 28
+[when.settings.top_shell]
+paint_penetration_layers = 7
+[when.settings.wall]
+loops = 4
+
+[[when]]
+printer = "qidi/x-smart-5"
+nozzle = 0.4
+[when.settings.acceleration]
+default = 4000
+[when.settings.sparse_infill.skeleton]
+line_width = "100%"
+[when.settings.sparse_infill.skin]
+line_width = 0.45
+[when.settings.speed]
+first_layer_infill = 105
+gap_fill = 250
+internal_solid_infill = 200
+outer_wall = 60
+sparse_infill = 200
+top_surface = 200
+travel = 500
+[when.settings.speed.overhang]
+from_10_percent = 60
+from_25_percent = 30
+from_50_percent = 10
+[when.settings.top_shell]
+paint_penetration_layers = 5
+thickness = 1

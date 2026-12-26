@@ -1,0 +1,26 @@
+schema = 1
+kind = "printer"
+id = "volumic/vs30sc2-performance"
+name = "VS30SC2 Performance"
+extends = "volumic/klipper-base"
+
+[printer]
+maker = "Volumic"
+model = "VS30SC2 Performance"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/volumic/vs30sc2-performance.png"
+bed = { model = "assets/volumic/vs30mk3-bed.stl" }
+default = { process = "volumic/normal-performance-0.20", filaments = ["volumic/universal-ultra-performance"] }
+starter_filaments = ["volumic/pla-ultra-performance"]
+codes = { volumic = "V300P" }
+
+[settings.bed]
+printable_height = 310
+
+[settings.gcode]
+layer_change = ""
+
+[settings.limits.max_acceleration]
+z = 150

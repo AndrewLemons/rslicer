@@ -1,0 +1,36 @@
+schema = 1
+kind = "filament"
+id = "flashforge/generic-pla-cf10"
+name = "Generic PLA-CF10"
+extends = "flashforge/pla-cf-base"
+
+[[for]]
+printer = ["flashforge/adventurer-4-series", "flashforge/adventurer-5m", "flashforge/adventurer-5m-pro"]
+nozzle = [0.3, 0.4, 0.6]
+nozzle_flow = "standard"
+
+[[for]]
+printer = ["flashforge/adventurer-5m", "flashforge/adventurer-5m-pro"]
+nozzle = 0.8
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode
+;right_extruder_material:PLA-CF10
+'''
+
+[settings.material]
+vendor = "Generic"
+
+[settings.temperature.bed]
+cool = 60
+
+[settings.temperature.first_layer_bed]
+cool = 60
+engineering = 60
+textured_pei = 60
+
+[[when]]
+printer = "flashforge/adventurer-4-series"
+[when.settings.flow]
+ratio = 1.093

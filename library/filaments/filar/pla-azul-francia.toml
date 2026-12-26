@@ -1,0 +1,9 @@
+schema = 1
+kind = "filament"
+id = "filar/pla-azul-francia"
+name = "PLA Azul Francia"
+extends = "filar/pla-base"
+
+[settings.material]
+color = "#0000FF"
+vendor = "FilAr"

@@ -1,0 +1,14 @@
+schema = 1
+kind = "process"
+id = "wanhao/draft-0.24"
+name = "Draft"
+extends = "wanhao/base"
+
+[for]
+printer = "wanhao/d12-300"
+
+[settings.layer]
+height = 0.24
+
+[settings.line_width]
+top_surface = 0.45

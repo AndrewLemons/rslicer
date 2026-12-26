@@ -1,0 +1,233 @@
+schema = 1
+kind = "process"
+id = "creality/fine-0.12"
+name = "Fine"
+extends = "creality/base"
+
+[[for]]
+printer = ["creality/cr-10-max", "creality/cr-10-se", "creality/ender-3", "creality/ender-3-pro", "creality/ender-3-v2", "creality/ender-3-v2-neo", "creality/ender-3-v3-se"]
+
+[[for]]
+printer = "creality/ender-3-v3-ke"
+nozzle = [0.2, 0.4, 0.6]
+
+[[for]]
+printer = ["creality/ender-3-v3", "creality/ender-3-v3-plus", "creality/ender-5-pro-2019", "creality/hi", "creality/k1", "creality/k1-max", "creality/k1-se", "creality/k1c", "creality/sparkx-i7"]
+nozzle = 0.4
+
+[settings.acceleration.to_deceleration]
+factor = "50%"
+
+[settings.bottom_shell]
+layers = 5
+
+[settings.fuzzy_skin]
+point_distance = 0.3
+thickness = 0.2
+walls = "disabled"
+
+[settings.gap_fill]
+surfaces = "nowhere"
+
+[settings.ironing]
+direction = 0
+
+[settings.layer]
+height = 0.12
+
+[settings.prime_tower]
+cone_angle = 30
+width = 60
+
+[settings.seam]
+staggered_inner = false
+
+[settings.sparse_infill]
+pattern = "cross_hatch"
+
+[settings.top_shell]
+layers = 6
+
+[settings.wall]
+generator = "arachne"
+precise_outer = true
+
+[[when]]
+printer = ["creality/cr-10-se", "creality/ender-3-v3-ke", "creality/ender-3-v3-se"]
+[when.settings.support.interface]
+top_layers = 4
+[when.settings.top_shell]
+layers = 5
+
+[[when]]
+printer = ["creality/ender-3", "creality/ender-3-pro"]
+[when.settings.top_shell]
+layers = 7
+
+[[when]]
+printer = ["creality/ender-3", "creality/ender-3-pro"]
+nozzle = 0.8
+[when.settings.bottom_shell]
+layers = 4
+[when.settings.top_shell]
+layers = 5
+
+[[when]]
+printer = ["creality/ender-3-v3", "creality/ender-3-v3-plus"]
+[when.settings.bottom_shell]
+layers = 3
+[when.settings.layer]
+first_layer_height = 0.12
+[when.settings.speed.overhang]
+from_10_percent = 60
+from_25_percent = 30
+from_50_percent = 10
+[when.settings.top_shell]
+layers = 5
+
+[[when]]
+printer = "creality/ender-3-v3-ke"
+[when.settings.sparse_infill.combination]
+enabled = true
+
+[[when]]
+printer = "creality/hi"
+[when.settings.fuzzy_skin]
+point_distance = 0.8
+thickness = 0.3
+walls = "painted_only"
+[when.settings.gap_fill]
+surfaces = "everywhere"
+[when.settings.ironing]
+direction = 90
+[when.settings.prime_tower]
+cone_angle = 10
+[when.settings.seam]
+staggered_inner = true
+[when.settings.sparse_infill]
+pattern = "grid"
+[when.settings.speed]
+bridge = 50
+gap_fill = 300
+inner_wall = 350
+internal_bridge = "150%"
+internal_solid_infill = 350
+sparse_infill = 400
+[when.settings.speed.overhang]
+from_10_percent = 100
+from_25_percent = 80
+from_50_percent = 60
+from_75_percent = 40
+[when.settings.top_shell]
+layers = 5
+thickness = 0.6
+[when.settings.wall]
+generator = "classic"
+
+[[when]]
+printer = ["creality/k1", "creality/k1-max", "creality/k1-se", "creality/k1c"]
+[when.settings.acceleration]
+default = 12000
+first_layer = 500
+inner_wall = 5000
+outer_wall = 5000
+top_surface = 5000
+travel = 12000
+[when.settings.jerk]
+default = 9
+first_layer = 9
+infill = 12
+inner_wall = 7
+outer_wall = 7
+top_surface = 7
+travel = 12
+[when.settings.layer]
+first_layer_height = 0.12
+[when.settings.line_width]
+support = 0.42
+[when.settings.output]
+label_objects = false
+[when.settings.seam.scarf]
+conditional = true
+entire_loop = true
+inner_walls = true
+[when.settings.sparse_infill]
+wall_overlap = "15%"
+[when.settings.speed]
+bridge = 50
+first_layer_infill = 105
+inner_wall = 300
+[when.settings.speed.overhang]
+from_10_percent = 60
+from_25_percent = 30
+from_50_percent = 10
+[when.settings.support]
+pattern = "default"
+wall_count = 1
+[when.settings.top_shell]
+layers = 5
+thickness = 0.6
+[when.settings.wall]
+loops = 3
+
+[[when]]
+printer = ["creality/k1", "creality/k1c"]
+[when.settings.bottom_shell]
+layers = 3
+[when.settings.ironing]
+speed = 100
+[when.settings.speed]
+gap_fill = 300
+internal_solid_infill = 300
+sparse_infill = 500
+
+[[when]]
+printer = "creality/k1-se"
+[when.settings.bottom_shell]
+layers = 3
+[when.settings.flow_ratio]
+bridge = 1
+[when.settings.ironing]
+speed = 100
+[when.settings.speed]
+gap_fill = 300
+internal_solid_infill = 300
+sparse_infill = 500
+
+[[when]]
+printer = "creality/sparkx-i7"
+[when.settings.acceleration]
+default = 4000
+internal_solid_infill = "60%"
+sparse_infill = "80%"
+travel = 6000
+[when.settings.fuzzy_skin]
+point_distance = 0.8
+thickness = 0.3
+walls = "painted_only"
+[when.settings.gap_fill]
+min_length = 2
+surfaces = "everywhere"
+[when.settings.ironing]
+direction = 90
+[when.settings.jerk]
+infill = 4
+top_surface = 4
+[when.settings.prime_tower]
+cone_angle = 10
+width = 40
+[when.settings.seam]
+staggered_inner = true
+[when.settings.sparse_infill]
+pattern = "grid"
+[when.settings.speed]
+bridge = 20
+[when.settings.speed.overhang]
+from_25_percent = 60
+from_50_percent = 40
+from_75_percent = 20
+[when.settings.top_shell]
+thickness = 0.8
+[when.settings.wall]
+generator = "classic"
+precise_outer = false

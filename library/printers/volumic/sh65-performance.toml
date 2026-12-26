@@ -1,0 +1,20 @@
+schema = 1
+kind = "printer"
+id = "volumic/sh65-performance"
+name = "SH65 Performance"
+extends = "volumic/klipper-base"
+
+[printer]
+maker = "Volumic"
+model = "SH65 Performance"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/volumic/sh65-performance.png"
+bed = { model = "assets/volumic/sh65-bed.stl" }
+default = { process = "volumic/compatible-speed-0.15", filaments = ["volumic/universal-ultra-performance"] }
+starter_filaments = ["volumic/pla-ultra-performance"]
+codes = { volumic = "V650300K" }
+
+[settings.bed]
+printable_area = [[0, 0], [650, 0], [650, 300], [0, 300]]

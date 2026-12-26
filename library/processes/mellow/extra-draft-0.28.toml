@@ -1,0 +1,12 @@
+schema = 1
+kind = "process"
+id = "mellow/extra-draft-0.28"
+name = "Extra Draft"
+extends = "mellow/base"
+
+[for]
+printer = "mellow/m1"
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.layer]
+height = 0.28

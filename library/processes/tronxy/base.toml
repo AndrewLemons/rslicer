@@ -1,0 +1,46 @@
+schema = 1
+kind = "process"
+id = "tronxy/base"
+name = "Tronxy base"
+extends = "base/common"
+abstract = true
+
+[settings.acceleration]
+default = 7000
+inner_wall = 10000
+outer_wall = 500
+top_surface = 3000
+
+[settings.flow_ratio]
+bridge = 0.95
+
+[settings.line_width]
+default = 0.4
+internal_solid_infill = 0.4
+outer_wall = 0.4
+support = 0.4
+top_surface = 0.4
+
+[settings.output]
+filename_format = "{input_filename_base}_{filament_type[0]}_{print_time}.gcode_[total_weight] g weight.gcode"
+
+[settings.output.exclude_object]
+enabled = false
+
+[settings.sparse_infill]
+wall_overlap = "25%"
+
+[settings.speed]
+gap_fill = 100
+outer_wall = 120
+top_surface = 100
+travel = 350
+
+[settings.support]
+pattern = "rectilinear"
+
+[settings.top_shell]
+layers = 4
+
+[settings.wall]
+loops = 2

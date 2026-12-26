@@ -1,0 +1,70 @@
+schema = 1
+kind = "filament"
+id = "coex/pla"
+name = "PLA"
+extends = "coex/pla-base"
+
+[settings.flow]
+max_volumetric_speed = 18
+
+[settings.material]
+price = 24
+vendor = "COEX 3D"
+
+[settings.ramming.multi_tool]
+flow = 20
+
+[settings.temperature]
+first_layer_nozzle = 235
+nozzle = 230
+
+[[when]]
+printer = ["bambu/a1", "bambu/a1-mini"]
+[when.settings.cooling]
+min_layer_time = 8
+[when.settings.fan]
+max_layer_time = 80
+max_speed = 80
+min_speed = 60
+
+[[when]]
+printer = ["bambu/a1", "bambu/p1s", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = 0.2
+[when.settings.flow]
+max_volumetric_speed = 1.6
+
+[[when]]
+printer = "bambu/a1-mini"
+[when.settings.temperature.bed]
+high_temperature = 60
+textured_pei = 65
+[when.settings.temperature.first_layer_bed]
+high_temperature = 60
+textured_pei = 65
+
+[[when]]
+printer = ["bambu/a1-mini", "bambu/p1p"]
+nozzle = 0.2
+[when.settings.flow]
+max_volumetric_speed = 6
+
+[[when]]
+printer = "bambu/p1p"
+[when.settings.cooling]
+min_layer_time = 10
+[when.settings.fan]
+max_layer_time = 80
+min_speed = 50
+
+[[when]]
+printer = "bambu/x1"
+[when.settings.flow]
+max_volumetric_speed = 1.6
+
+[[when]]
+printer = "bambu/x1"
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.cooling]
+min_layer_time = 10
+[when.settings.flow]
+max_volumetric_speed = 18

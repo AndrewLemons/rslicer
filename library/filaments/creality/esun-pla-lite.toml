@@ -1,0 +1,32 @@
+schema = 1
+kind = "filament"
+id = "creality/esun-pla-lite"
+name = "eSUN PLA-Lite"
+extends = "creality/pla-base"
+
+[for]
+printer = "creality/k2-plus"
+nozzle = 0.4
+
+[settings.auxiliary_fan]
+speed = 100
+
+[settings.fan]
+off_first_layers = 3
+
+[settings.flow]
+max_volumetric_speed = 13
+ratio = 1
+
+[settings.material]
+density = 1.23
+price = 19
+vendor = "eSUN"
+
+[settings.retraction]
+before_wipe = "100%"
+length = 1.2
+
+[settings.temperature]
+min_nozzle = 210
+softening = 53

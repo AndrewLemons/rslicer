@@ -1,0 +1,29 @@
+schema = 1
+kind = "printer"
+id = "wanhao-france/d12-500-pro-smartpad-mono-dual-pooptool"
+name = "D12 500 PRO SMARTPAD MONO DUAL PoopTool"
+extends = "wanhao-france/klipper-base"
+
+[printer]
+maker = "Wanhao France"
+model = "D12 500 PRO SMARTPAD MONO DUAL PoopTool"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/wanhao-france/d12-500-pro-smartpad-mono-dual-pooptool.png"
+bed = { model = "assets/wanhao-france/d12-500-pro-m2-direct-bed.stl", texture = "assets/wanhao-france/d12-230-pro-m2-direct-bed.png" }
+default = { process = "wanhao-france/standard-0.20", filaments = ["wanhao-france/yumi-pla-bowden"] }
+starter_filaments = ["wanhao-france/yumi-petg", "wanhao-france/yumi-pla-bowden"]
+
+[installed]
+nozzle_material = "brass"
+
+[settings.bed]
+printable_area = [[0, 0], [510, 0], [510, 510], [0, 510]]
+
+[settings.limits.max_acceleration]
+x = 1000
+y = 800
+
+[settings.retraction.tool_change]
+length = 0

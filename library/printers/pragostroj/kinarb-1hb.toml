@@ -1,0 +1,94 @@
+schema = 1
+kind = "printer"
+id = "pragostroj/kinarb-1hb"
+name = "KINARB 1HB"
+extends = "pragostroj/base"
+
+[printer]
+maker = "Pragostroj"
+model = "KINARB 1HB"
+nozzles = [0.4, 0.5, 0.6, 0.8, 1.0, 1.2, 1.6]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/pragostroj/kinarb-1hb.png"
+default = { process = "pragostroj/draft-0.20", filaments = ["pragostroj/fillamentum-pla-concret-grey"] }
+starter_filaments = ["pragostroj/petg", "pragostroj/plap", "pragostroj/hips"]
+codes = { pragostroj = "V1" }
+
+[settings.bed]
+printable_area = [[0, 0], [600, 0], [600, 460], [0, 460]]
+
+[settings.gcode]
+filament_change = ""
+start = '''
+M109 S[nozzle_temperature_initial_layer]
+G1 Z10 F6000 ;Move the platform down 10mm
+G1 X60 Y10 F10000
+G1 Z0.25 F6000 ;Move the platform down 0,25mm
+G92 E0
+G1 X200 E20 F1000
+G1 X450 E40 F1000
+G92 E0'''
+
+[settings.layer]
+max_height = 0.32
+
+[settings.limits.max_acceleration]
+travel = 2500
+x = 2000
+y = 2000
+
+[settings.prime_tower]
+purge = true
+
+[[when]]
+mode = "quiet"
+[when.settings.limits.max_acceleration]
+travel = 20000
+x = 20000
+y = 20000
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "pragostroj/draft-0.30" }
+[when.settings.layer]
+max_height = 0.48
+min_height = 0.15
+
+[[when]]
+nozzle = 0.8
+[when.printer]
+default = { process = "pragostroj/draft-0.40" }
+[when.settings.layer]
+max_height = 0.64
+min_height = 0.2
+
+[[when]]
+nozzle = 1.0
+[when.printer]
+default = { process = "pragostroj/draft-0.50" }
+[when.settings.layer]
+max_height = 0.8
+min_height = 0.25
+
+[[when]]
+nozzle = 1.2
+[when.printer]
+default = { process = "pragostroj/draft-0.60" }
+[when.settings.layer]
+max_height = 0.96
+min_height = 0.3
+
+[[when]]
+nozzle = 1.6
+[when.printer]
+default = { process = "pragostroj/draft-0.80" }
+[when.settings.layer]
+max_height = 1.28
+min_height = 0.4
+
+[[when]]
+nozzle = 0.5
+[when.printer]
+default = { process = "pragostroj/draft-0.25" }

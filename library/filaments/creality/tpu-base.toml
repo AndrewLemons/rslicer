@@ -1,0 +1,125 @@
+schema = 1
+kind = "filament"
+id = "creality/tpu-base"
+name = "Creality TPU base"
+extends = "base/tpu"
+abstract = true
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.flow]
+max_volumetric_speed = 2
+
+[settings.gcode]
+filament_start = '''
+;filament start gcode
+'''
+
+[settings.material]
+min_nozzle_hardness = 0
+
+[settings.temperature]
+nozzle = 220
+softening = 60
+
+[settings.temperature.bed]
+cool = 35
+engineering = 35
+
+[settings.temperature.first_layer_bed]
+cool = 35
+engineering = 35
+
+[[when]]
+printer = ["creality/ender-3-s1", "creality/ender-3-s1-pro"]
+[when.settings.temperature.bed]
+cool = 30
+[when.settings.temperature.first_layer_bed]
+cool = 30
+
+[[when]]
+printer = ["creality/ender-3-s1", "creality/ender-3-s1-pro", "creality/ender-3-v3-ke"]
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+'''
+
+[[when]]
+printer = "creality/ender-3-v4"
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+{if (layer_z > first_layer_height) }
+M104 S[nozzle_temperature]
+{else} 
+M104 S[first_layer_temperature]
+{endif}
+'''
+[when.settings.temperature.bed]
+cool = 55
+[when.settings.temperature.first_layer_bed]
+cool = 55
+
+[[when]]
+printer = ["creality/k1-cfs-c", "creality/k1-max-cfs-c", "creality/k1c", "creality/k1c-cfs-c"]
+nozzle = 0.4
+[when.settings.gcode]
+filament_start = '''
+;filament start gcode
+{if (layer_z > first_layer_height) }
+M104 S[nozzle_temperature]
+{else} 
+M104 S[first_layer_temperature]
+{endif}
+'''
+
+[[when]]
+printer = ["creality/k1-se", "creality/k1-se-cfs-c", "creality/k2-se"]
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+{if (layer_z > first_layer_height) }
+M104 S[nozzle_temperature]
+{else} 
+M104 S[first_layer_temperature]
+{endif}'''
+
+[[when]]
+printer = ["creality/k2", "creality/k2-plus", "creality/k2-pro"]
+nozzle = 0.4
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+{if (layer_z > first_layer_height) }
+M104 S[nozzle_temperature]
+{else} 
+M104 S[first_layer_temperature]
+{endif}'''
+[when.settings.temperature]
+control_chamber = true
+[when.settings.temperature.bed]
+cool = 40
+[when.settings.temperature.first_layer_bed]
+cool = 40
+
+[[when]]
+printer = ["creality/k2-pro", "creality/sparkx-i7"]
+nozzle = 0.4
+[when.settings.exhaust_fan]
+during_print_speed = 0
+on_completion_speed = 0
+
+[[when]]
+printer = "creality/sparkx-i7"
+nozzle = 0.4
+[when.settings.fan]
+max_speed = 80
+[when.settings.gcode]
+filament_start = '''
+;filament start gcode'''
+[when.settings.temperature.bed]
+cool = 40
+[when.settings.temperature.first_layer_bed]
+cool = 40

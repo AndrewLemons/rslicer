@@ -1,0 +1,25 @@
+schema = 1
+kind = "filament"
+id = "pragostroj/plap"
+name = "PLAP"
+extends = "pragostroj/pla-base"
+
+[for]
+printer = "pragostroj/base"
+
+[settings.cooling]
+min_layer_time = 0
+
+[settings.flow]
+max_volumetric_speed = 14
+ratio = 0.93
+
+[settings.material]
+vendor = "Pragostroj"
+
+[settings.pressure_advance]
+value = 0.17
+
+[settings.temperature]
+first_layer_nozzle = 215
+nozzle = 215

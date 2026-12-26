@@ -1,0 +1,36 @@
+schema = 1
+kind = "printer"
+id = "qidi/x-plus"
+name = "X-Plus"
+extends = "qidi/marlin-base"
+
+[printer]
+maker = "Qidi"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/qidi/x-plus.png"
+bed = { model = "assets/qidi/x-plus-bed.stl", texture = "assets/qidi/x-plus-bed.svg" }
+default = { process = "qidi/standard-0.20", filaments = ["qidi/generic-pla"] }
+starter_filaments = ["qidi/generic-abs", "qidi/generic-asa", "qidi/generic-pa", "qidi/generic-pa-cf", "qidi/generic-pc", "qidi/generic-petg", "qidi/generic-petg-cf", "qidi/generic-pla", "qidi/generic-pla-silk", "qidi/generic-pla-cf", "qidi/generic-pva", "qidi/generic-tpu"]
+codes = { qidi = "Qidi-XPlus" }
+
+[installed]
+nozzle_material = "hardened_steel"
+
+[settings.bed]
+printable_area = [[0, 0], [270, 0], [270, 200], [0, 200]]
+printable_height = 200
+
+[settings.gcode]
+start = '''
+G28
+G92 E0
+G0 X270 Y5 Z50 F3600
+M190 S[bed_temperature_initial_layer_single]
+M109 S[first_layer_temperature]
+G92 E-16
+'''
+
+[settings.multi_material]
+single_extruder = false

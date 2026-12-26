@@ -1,0 +1,32 @@
+schema = 1
+kind = "filament"
+id = "tiertime/generic-ppa-gf"
+name = "Generic PPA-GF"
+extends = "base/ppa-gf"
+replaces = "generic/ppa-gf"
+
+[filament]
+codes = { bambu = "GFN96" }
+
+[for]
+printer = "tiertime/base"
+
+[settings.cooling]
+min_speed = 20
+
+[settings.exhaust_fan]
+enabled = true
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+;M106 P3 S0
+'''
+filament_start = '''
+; Filament gcode
+;{if activate_air_filtration[current_extruder] && support_air_filtration}
+;M106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} 
+;{endif}'''
+
+[settings.material]
+vendor = "Generic"

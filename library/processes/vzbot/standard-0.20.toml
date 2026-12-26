@@ -1,0 +1,11 @@
+schema = 1
+kind = "process"
+id = "vzbot/standard-0.20"
+name = "Standard"
+extends = "vzbot/base"
+
+[for]
+printer = "vzbot/base"
+
+[settings.layer]
+height = 0.2

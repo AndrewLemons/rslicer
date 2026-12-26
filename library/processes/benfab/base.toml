@@ -1,0 +1,74 @@
+schema = 1
+kind = "process"
+id = "benfab/base"
+name = "BenFab base"
+extends = "base/common"
+abstract = true
+
+[settings.acceleration]
+default = 3000
+outer_wall = 1500
+travel = 0
+
+[settings.acceleration.to_deceleration]
+enabled = false
+
+[settings.bottom_shell]
+layers = 4
+thickness = 0.8
+
+[settings.elephant_foot]
+compensation = 0.15
+
+[settings.flow_ratio]
+internal_bridge = 0.95
+overall = 0.97
+
+[settings.gap_fill]
+min_length = 1
+surfaces = "everywhere"
+
+[settings.output]
+arc_fitting = "enabled"
+filename_format = "BenFab450_{nozzle_diameter[0]}_{input_filename_base}_{filament_name}_{layer_height}_{print_time}.gcode"
+label_objects = false
+
+[settings.prime_tower]
+enabled = false
+width = 35
+
+[settings.seam.scarf]
+conditional = true
+inner_walls = true
+min_length = 0
+
+[settings.solid_infill]
+wall_overlap = "5%"
+
+[settings.sparse_infill]
+max_anchor_length = 40
+pattern = "cubic"
+
+[settings.speed]
+internal_solid_infill = 150
+top_surface = 150
+
+[settings.support.organic]
+branch_angle = 45
+branch_distance = 5
+preferred_branch_angle = 30
+tip_diameter = 2
+
+[settings.support.tree]
+branch_diameter = 2
+
+[settings.wall]
+generator = "classic"
+loops = 2
+precise_outer = false
+single_on_top = true
+single_on_top_threshold = "50%"
+
+[settings.wipe]
+role_based_speed = false
+speed = "100%"

@@ -1,0 +1,56 @@
+schema = 1
+kind = "filament"
+id = "qidi/abs-gf-base"
+name = "Qidi ABS-GF base"
+extends = "base/abs-gf"
+abstract = true
+
+[settings.fan]
+max_layer_time = 30
+max_speed = 20
+min_speed = 20
+
+[settings.fan.overhang]
+speed = 100
+
+[settings.flow]
+max_volumetric_speed = 17
+
+[settings.material]
+density = 1.24
+min_nozzle_hardness = 0
+
+[settings.pressure_advance]
+enabled = true
+value = 0.01
+
+[settings.temperature]
+chamber = 55
+first_layer_nozzle = 270
+max_nozzle = 270
+
+[settings.temperature.bed]
+cool = 80
+supertack = 80
+textured_cool = 80
+
+[settings.temperature.first_layer_bed]
+cool = 80
+supertack = 80
+textured_cool = 80
+
+[[when]]
+printer = ["qidi/q1-pro", "qidi/x-plus-4"]
+[when.settings.cooling]
+min_speed = 20
+[when.settings.flow]
+max_volumetric_speed = 22
+[when.settings.temperature]
+first_layer_nozzle = 260
+nozzle = 260
+
+[[when]]
+printer = ["qidi/q1-pro", "qidi/x-plus-4"]
+nozzle = 0.4
+[when.settings.pressure_advance]
+value = 0.035

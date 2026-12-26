@@ -1,0 +1,106 @@
+schema = 1
+kind = "filament"
+id = "snapmaker/pla-wood"
+name = "PLA Wood"
+extends = "snapmaker/pla-base"
+
+[for]
+printer = "snapmaker/u1"
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.cooling]
+min_speed = 20
+
+[settings.exhaust_fan]
+during_print_speed = 70
+on_completion_speed = 70
+
+[settings.gcode]
+filament_end = '''
+
+'''
+
+[settings.material]
+density = 1.24
+price = 20
+vendor = "Snapmaker"
+
+[settings.pressure_advance]
+value = 0.014
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 40
+volume = 10
+
+[settings.retraction]
+length = 0.4
+
+[settings.retraction.tool_change]
+length = 5
+
+[settings.temperature]
+max_nozzle = 240
+softening = 45
+
+[settings.temperature.bed]
+cool = 35
+engineering = 0
+high_temperature = 65
+textured_pei = 65
+
+[settings.temperature.first_layer_bed]
+cool = 35
+engineering = 0
+high_temperature = 65
+textured_pei = 65
+
+[[when]]
+nozzle_flow = "high"
+[when.settings.pressure_advance]
+value = 0.0134
+[when.settings.z_hop]
+type = "auto"
+
+[[when]]
+nozzle = 0.4
+[when.settings.flow]
+max_volumetric_speed = 18
+ratio = 0.97
+[when.settings.pressure_advance]
+value = 0.025
+[when.settings.retraction]
+length = 0.6
+
+[[when]]
+nozzle = [0.6, 0.8]
+[when.settings.auxiliary_fan]
+speed = 100
+[when.settings.flow]
+max_volumetric_speed = 18
+[when.settings.z_hop]
+type = "slope"
+
+[[when]]
+nozzle = 0.8
+[when.settings.flow]
+max_volumetric_speed = 20
+ratio = 0.965
+[when.settings.pressure_advance]
+value = 0.007
+
+[[when]]
+nozzle = 0.4
+nozzle_flow = "high"
+[when.settings.flow]
+max_volumetric_speed = 20
+[when.settings.pressure_advance]
+value = 0.024
+[when.settings.retraction.tool_change]
+length = 6
+
+[[when]]
+nozzle = 0.8
+nozzle_flow = "high"
+[when.settings.pressure_advance]
+value = 0.0067

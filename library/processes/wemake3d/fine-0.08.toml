@@ -1,0 +1,35 @@
+schema = 1
+kind = "process"
+id = "wemake3d/fine-0.08"
+name = "Fine"
+extends = "wemake3d/base"
+
+[for]
+printer = "wemake3d/base"
+nozzle = 0.2
+
+[settings.layer]
+first_layer_height = 0.16
+height = 0.12
+
+[settings.line_width]
+default = 0.32
+first_layer = 0.4
+inner_wall = 0.4
+outer_wall = 0.32
+sparse_infill = 0.4
+top_surface = 0.32
+
+[[when]]
+printer = "wemake3d/phoenixprov1"
+[when.settings.layer]
+height = 0.08
+[when.settings.line_width]
+default = 0.22
+first_layer = 0.3
+inner_wall = 0.3
+internal_solid_infill = 0.3
+outer_wall = 0.22
+sparse_infill = 0.3
+support = 0.3
+top_surface = 0.22

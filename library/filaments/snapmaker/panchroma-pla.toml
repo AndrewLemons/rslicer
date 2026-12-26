@@ -1,0 +1,28 @@
+schema = 1
+kind = "filament"
+id = "snapmaker/panchroma-pla"
+name = "Panchroma PLA"
+extends = "snapmaker/pla-base"
+replaces = "polymaker/panchroma-pla"
+
+[for]
+printer = "snapmaker/u1"
+nozzle = 0.4
+
+[settings.fan.overhang]
+speed = 75
+
+[settings.material]
+density = 1.32
+price = 19.99
+vendor = "Polymaker"
+
+[settings.retraction]
+length = 1.2
+speed = 60
+
+[settings.temperature]
+softening = 62
+
+[settings.wipe]
+enabled = false

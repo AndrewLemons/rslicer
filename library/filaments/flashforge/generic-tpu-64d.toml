@@ -1,0 +1,28 @@
+schema = 1
+kind = "filament"
+id = "flashforge/generic-tpu-64d"
+name = "Generic TPU-64D"
+extends = "base/tpu-64d"
+
+[for]
+printer = ["flashforge/creator-5", "flashforge/creator-5-pro"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.exhaust_fan]
+enabled = true
+
+[settings.material]
+vendor = "Generic"
+
+[[when]]
+printer = "flashforge/creator-5"
+[when.settings.exhaust_fan]
+enabled = false
+[when.settings.temperature.bed]
+engineering = 40
+high_temperature = 40
+textured_pei = 40
+[when.settings.temperature.first_layer_bed]
+engineering = 40
+high_temperature = 40
+textured_pei = 40

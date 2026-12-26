@@ -1,0 +1,49 @@
+schema = 1
+kind = "process"
+id = "anycubic/high-detail-0.08"
+name = "High Detail"
+extends = "anycubic/base"
+
+[for]
+printer = "anycubic/kobra-3"
+nozzle = 0.4
+
+[settings.acceleration]
+bridge = 3000
+default = 6000
+internal_solid_infill = 5000
+sparse_infill = 10000
+
+[settings.bottom_shell]
+layers = 7
+
+[settings.brim]
+type = "outer"
+
+[settings.flow_ratio]
+bridge = 1
+
+[settings.layer]
+height = 0.08
+
+[settings.speed]
+inner_wall = 350
+outer_wall = 200
+small_wall = "50%"
+sparse_infill = 450
+travel = 500
+
+[settings.speed.overhang]
+from_50_percent = 50
+from_75_percent = 30
+
+[settings.support]
+bottom_z_distance = 0.08
+top_z_distance = 0.08
+
+[settings.top_shell]
+layers = 9
+thickness = 0.8
+
+[settings.xy_compensation]
+hole = 0

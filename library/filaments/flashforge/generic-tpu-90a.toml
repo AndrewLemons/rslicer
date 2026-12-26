@@ -1,0 +1,35 @@
+schema = 1
+kind = "filament"
+id = "flashforge/generic-tpu-90a"
+name = "Generic TPU-90A"
+extends = "base/tpu-90a"
+
+[for]
+printer = ["flashforge/creator-5", "flashforge/creator-5-pro"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.material]
+vendor = "Generic"
+
+[settings.temperature.bed]
+engineering = 40
+high_temperature = 40
+textured_pei = 40
+
+[settings.temperature.first_layer_bed]
+engineering = 40
+high_temperature = 40
+textured_pei = 40
+
+[[when]]
+printer = "flashforge/creator-5-pro"
+[when.settings.exhaust_fan]
+enabled = true
+[when.settings.temperature.bed]
+engineering = 35
+high_temperature = 35
+textured_pei = 35
+[when.settings.temperature.first_layer_bed]
+engineering = 35
+high_temperature = 35
+textured_pei = 35

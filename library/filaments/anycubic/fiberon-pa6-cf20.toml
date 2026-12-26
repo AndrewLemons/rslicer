@@ -1,0 +1,52 @@
+schema = 1
+kind = "filament"
+id = "anycubic/fiberon-pa6-cf20"
+name = "Fiberon PA6-CF20"
+extends = "base/pa6-cf"
+
+[for]
+printer = "anycubic/kobra-s1"
+
+[settings.cooling]
+min_layer_time = 6
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.fan]
+max_layer_time = 30
+
+[settings.flow]
+max_volumetric_speed = 7.5
+ratio = 1.03
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+
+[settings.material]
+density = 1.17
+min_nozzle_hardness = 0
+price = 79.98
+vendor = "Polymaker"
+
+[settings.retraction]
+length = 1
+
+[settings.temperature]
+softening = 74
+
+[settings.temperature.bed]
+engineering = 40
+high_temperature = 40
+textured_pei = 40
+
+[settings.temperature.first_layer_bed]
+engineering = 40
+high_temperature = 40
+textured_pei = 40
+
+[settings.z_hop]
+height = 0

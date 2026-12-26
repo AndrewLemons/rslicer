@@ -1,0 +1,19 @@
+schema = 1
+kind = "process"
+id = "geeetech/optimal-0.24"
+name = "Optimal"
+extends = "geeetech/base"
+
+[for]
+printer = ["geeetech/a10-pro", "geeetech/a20", "geeetech/a30-pro", "geeetech/m1", "geeetech/mizar", "geeetech/mizar-max", "geeetech/mizar-pro", "geeetech/mizar-s", "geeetech/thunder"]
+nozzle = 0.6
+
+[settings.layer]
+height = 0.24
+
+[[when]]
+extruder = "direct_drive"
+[when.settings.speed]
+inner_wall = 80
+outer_wall = 50
+sparse_infill = 100

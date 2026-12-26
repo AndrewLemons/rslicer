@@ -1,0 +1,17 @@
+schema = 1
+kind = "filament"
+id = "infimech/other-pla-hyper"
+name = "Other PLA Hyper"
+extends = "infimech/pla-base"
+
+[for]
+printer = ["infimech/tx", "infimech/tx-hardened-steel-nozzle"]
+
+[settings.flow]
+max_volumetric_speed = 25
+
+[settings.material]
+vendor = "Other"
+
+[settings.pressure_advance]
+enabled = true

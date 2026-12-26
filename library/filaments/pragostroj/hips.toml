@@ -1,0 +1,57 @@
+schema = 1
+kind = "filament"
+id = "pragostroj/hips"
+name = "hips"
+extends = "base/hips"
+
+[for]
+printer = "pragostroj/base"
+
+[settings.cooling]
+min_layer_time = 8
+min_speed = 10
+
+[settings.fan]
+always_on = true
+max_layer_time = 20
+max_speed = 100
+min_speed = 20
+
+[settings.fan.overhang]
+speed = 100
+threshold = "95%"
+
+[settings.flow]
+max_volumetric_speed = 12
+ratio = 0.92
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+
+[settings.material]
+density = 1.27
+for_support = true
+price = 1000
+vendor = "Pragostroj"
+
+[settings.pressure_advance]
+enabled = true
+
+[settings.temperature]
+chamber = 80
+first_layer_nozzle = 245
+max_nozzle = 260
+nozzle = 245
+softening = 70
+
+[settings.temperature.bed]
+cool = 60
+engineering = 0
+textured_pei = 45
+
+[settings.temperature.first_layer_bed]
+cool = 60
+engineering = 0
+textured_pei = 45

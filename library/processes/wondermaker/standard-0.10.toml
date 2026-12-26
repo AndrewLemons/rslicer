@@ -1,0 +1,26 @@
+schema = 1
+kind = "process"
+id = "wondermaker/standard-0.10"
+name = "Standard"
+extends = "wondermaker/base"
+description = "It has a small layer height, and results in almost negligible layer lines and high printing quality. It is suitable for most general printing cases."
+
+[for]
+printer = "wondermaker/base"
+nozzle = 0.2
+
+[settings.ironing]
+inset = 0.11
+
+[settings.layer]
+height = 0.1
+
+[settings.speed]
+bridge = 25
+
+[settings.speed.overhang]
+from_50_percent = 20
+
+[settings.support]
+bottom_z_distance = 0.1
+top_z_distance = 0.1

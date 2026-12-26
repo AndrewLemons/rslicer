@@ -1,0 +1,16 @@
+schema = 1
+kind = "process"
+id = "folgertech/fine-0.18"
+name = "Fine"
+extends = "folgertech/base"
+
+[for]
+printer = "folgertech/base"
+nozzle = 0.6
+
+[settings.layer]
+height = 0.18
+
+[settings.speed]
+inner_wall = 75
+top_surface = 50

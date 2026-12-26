@@ -1,0 +1,32 @@
+schema = 1
+kind = "filament"
+id = "creality/esun-pla-cf"
+name = "eSUN PLA-CF"
+extends = "creality/pla-cf-base"
+
+[for]
+printer = "creality/k2-plus"
+nozzle = 0.4
+
+[settings.cooling]
+min_layer_time = 6
+
+[settings.flow]
+max_volumetric_speed = 11
+
+[settings.material]
+density = 1.21
+price = 28
+vendor = "eSUN"
+
+[settings.pressure_advance]
+value = 0.04
+
+[settings.retraction]
+before_wipe = "100%"
+length = 1.2
+
+[settings.temperature]
+first_layer_nozzle = 230
+max_nozzle = 230
+nozzle = 230

@@ -1,0 +1,27 @@
+schema = 1
+kind = "filament"
+id = "plastar/pla"
+name = "PLA"
+extends = "base/pla"
+
+[settings.cooling]
+min_speed = 10
+
+[settings.material]
+vendor = "PlastAR"
+
+[settings.notes]
+filament = "PlastAR PLA (Printalot budget line). Product page: https://printalot.com.ar/productos/filamentos/pla/plast-ar-pla-1-kg/ Community-contributed profile"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 20
+
+[settings.temperature]
+max_nozzle = 230
+
+[settings.temperature.bed]
+textured_pei = 60
+
+[settings.temperature.first_layer_bed]
+textured_pei = 60

@@ -1,0 +1,100 @@
+schema = 1
+kind = "filament"
+id = "flashforge/ppa-cf"
+name = "PPA-CF"
+extends = "base/ppa-cf"
+
+[for]
+printer = ["flashforge/ad5x", "flashforge/adventurer-5m", "flashforge/adventurer-5m-pro", "flashforge/creator-5", "flashforge/creator-5-pro"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.exhaust_fan]
+during_print_speed = 40
+on_completion_speed = 40
+
+[settings.fan.overhang]
+threshold = "0%"
+
+[settings.flow]
+max_volumetric_speed = 6
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode'''
+
+[settings.material]
+vendor = "Flashforge"
+
+[settings.pressure_advance]
+enabled = true
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 8
+volume = 5
+
+[settings.temperature.bed]
+textured_cool = 0
+
+[settings.temperature.first_layer_bed]
+textured_cool = 0
+
+[[when]]
+printer = ["flashforge/ad5x", "flashforge/adventurer-5m", "flashforge/adventurer-5m-pro"]
+[when.settings.cooling]
+min_layer_time = 10
+[when.settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+[when.settings.fan]
+always_on = true
+max_layer_time = 30
+off_first_layers = 1
+support_interface_speed = 20
+[when.settings.fan.overhang]
+speed = 20
+threshold = "25%"
+[when.settings.filament_change]
+unloading_speed = 35
+unloading_start_speed = 40
+[when.settings.flow]
+max_volumetric_speed = 5
+ratio = 0.99
+[when.settings.material]
+density = 1.27
+min_nozzle_hardness = 0
+price = 300
+[when.settings.pressure_advance]
+value = 0.03
+[when.settings.prime_tower]
+min_purge = 5
+[when.settings.ramming.multi_tool]
+enabled = false
+flow = 10
+volume = 10
+[when.settings.temperature]
+first_layer_nozzle = 270
+max_nozzle = 290
+min_nozzle = 260
+nozzle = 270
+softening = 90
+[when.settings.temperature.bed]
+cool = 85
+engineering = 85
+high_temperature = 90
+supertack = 60
+textured_cool = 40
+textured_pei = 85
+[when.settings.temperature.first_layer_bed]
+cool = 85
+engineering = 85
+high_temperature = 90
+supertack = 60
+textured_cool = 40
+textured_pei = 85
+
+[[when]]
+printer = "flashforge/creator-5-pro"
+[when.settings.temperature]
+chamber = 60
+control_chamber = true

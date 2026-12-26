@@ -1,0 +1,30 @@
+schema = 1
+kind = "process"
+id = "deltamaker/standard-0.18"
+name = "Standard"
+extends = "deltamaker/base"
+
+[for]
+printer = "deltamaker/base"
+
+[settings.bottom_shell]
+layers = 4
+
+[settings.ironing]
+line_spacing = 0.1
+speed = 15
+
+[settings.layer]
+height = 0.18
+
+[settings.skirt]
+loops = 2
+
+[settings.speed]
+inner_wall = 40
+sparse_infill = 40
+top_surface = 15
+
+[settings.speed.overhang]
+from_25_percent = 20
+from_50_percent = 15

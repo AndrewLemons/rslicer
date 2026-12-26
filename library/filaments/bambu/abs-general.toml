@@ -1,0 +1,91 @@
+schema = 1
+kind = "filament"
+id = "bambu/abs-general"
+name = "ABS"
+extends = "bambu/abs-base"
+
+[filament]
+codes = { bambu = "GFB00" }
+
+[settings.auxiliary_fan]
+off_first_layers = 1
+
+[settings.cooling]
+min_speed = 10
+
+[settings.drying]
+cooling_temperature = [0]
+softening_temperature = [0]
+
+[settings.drying.ams]
+heat_distortion_temperature = [0]
+suitable_models = [""]
+temperature = [0]
+
+[settings.drying.chamber]
+bed_temperature = [0]
+time = [0]
+
+[settings.fan]
+max_speed = 60
+
+[settings.flow]
+volumetric_speed_coefficients = []
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+filament_start = '''
+; Filament gcode
+'''
+
+[settings.material]
+price = 15.99
+vendor = "Bambu Lab"
+
+[settings.prime_tower]
+temperature_drop = 10
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 15
+
+[settings.retraction.cut]
+enabled = true
+length = 18
+
+[settings.temperature]
+nozzle = 260
+softening = 110
+
+[settings.temperature.bed]
+engineering = 100
+
+[settings.temperature.first_layer_bed]
+engineering = 105
+high_temperature = 105
+textured_pei = 105
+
+[[when]]
+nozzle = [0.2, 0.4, 0.6, 0.8]
+nozzle_flow = "high"
+[when.settings.flow]
+max_volumetric_speed = 20
+
+[[when]]
+nozzle = [0.2, 0.4, 0.6, 0.8]
+nozzle_flow = "extra_high"
+[when.settings.flow]
+max_volumetric_speed = 25
+
+[[when]]
+nozzle_flow = "high"
+extruder = "bowden"
+[when.settings.flow]
+max_volumetric_speed = 18
+
+[[when]]
+printer = ["flashforge/adventurer-4-series", "flashforge/guider4", "flashforge/guider4-pro", "prusa/core-one", "prusa/core-one-l", "prusa/mk4-mmu3-base", "prusa/mk4s", "sovol/sv06"]
+[when.settings.flow]
+max_volumetric_speed = 12

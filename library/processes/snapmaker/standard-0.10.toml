@@ -1,0 +1,28 @@
+schema = 1
+kind = "process"
+id = "snapmaker/standard-0.10"
+name = "Standard"
+extends = "snapmaker/base"
+description = "It has a small layer height, and results in almost negligible layer lines and high printing quality. It is suitable for most general printing cases."
+
+[for]
+printer = ["snapmaker/marlin2-base", "snapmaker/u1"]
+nozzle = 0.2
+
+[settings.layer]
+height = 0.1
+
+[[when]]
+printer = "snapmaker/artisan"
+[when.settings.speed]
+first_layer_infill = 75
+
+[[when]]
+printer = "snapmaker/u1"
+[when.settings.ooze_prevention]
+preheat_time = 31
+[when.settings.prime_tower]
+brim_width = 6
+width = 28
+[when.settings.support]
+threshold_angle = 35

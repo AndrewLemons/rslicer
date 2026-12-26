@@ -1,0 +1,17 @@
+schema = 1
+kind = "process"
+id = "ratrig/fine-0.12"
+name = "Fine"
+extends = "ratrig/base"
+
+[for]
+printer = ["ratrig/v-cast", "ratrig/v-core-3-200", "ratrig/v-core-3-300", "ratrig/v-core-3-400", "ratrig/v-core-3-500", "ratrig/v-minion"]
+
+[settings.bottom_shell]
+layers = 5
+
+[settings.layer]
+height = 0.12
+
+[settings.top_shell]
+layers = 6

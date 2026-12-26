@@ -1,0 +1,135 @@
+schema = 1
+kind = "printer"
+id = "flyingbear/ghost-6"
+name = "Ghost 6"
+extends = "base/marlin2"
+
+[printer]
+maker = "FlyingBear"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/flyingbear/ghost-6.png"
+bed = { model = "assets/flyingbear/ghost-6-bed.stl", texture = "assets/flyingbear/ghost-6-bed.png" }
+default = { process = "flyingbear/standard-0.20", filaments = ["flyingbear/generic-pla"] }
+starter_filaments = ["flyingbear/generic-abs", "flyingbear/generic-pa-cf", "flyingbear/generic-pc", "flyingbear/generic-petg", "flyingbear/generic-pla", "flyingbear/generic-tpu"]
+
+[installed]
+nozzle_material = "brass"
+
+[settings.bed]
+printable_area = [[0, 0], [255, 0], [255, 210], [0, 210]]
+printable_height = 210
+
+[settings.capabilities]
+auxiliary_fan = true
+multiple_bed_types = true
+
+[settings.clearance]
+height_to_lid = 80
+height_to_rod = 64
+radius = 55
+
+[settings.filament_change]
+manual = true
+
+[settings.gcode]
+before_layer_change = '''
+;BEFORE_LAYER_CHANGE
+;[layer_z]
+G92 E0
+'''
+end = '''
+G91 ;use relative coordinates
+G1 E-4 F1500 ;retract the filament
+G1 X5 Y5 Z0.2 F5000 ;wipe
+G1 Z5 F1500 ;raise z
+G90 ;use absolute coordinates
+G1 X10 Y210 F5000 ;park print head
+
+M107 ;turn off fan
+M104 S0 ;turn off hotend
+M140 S0 ;turn off heatbed
+M84 ;disable motors'''
+filament_change = '''
+M600'''
+layer_change = '''
+;AFTER_LAYER_CHANGE
+;[layer_z]'''
+pause = '''
+M25'''
+start = '''
+M220 S100 ;reset feedrate
+M221 S100 ;reset flowrate
+G21 ;set units to millimeters
+G90 ;use absolute coordinates
+M82 ;absolute extrusion mode
+M107 ;turn off colling fan
+
+M140 S[bed_temperature_initial_layer] ;set bed temperature continue without waiting
+M104 S[nozzle_temperature_initial_layer] ;set hotend temperature continue without waiting
+
+G28 ;home
+G1 Z2 F1500 ;raise z
+G92 E0 ;reset extruder
+
+M190 S[bed_temperature_initial_layer] ;wait for bed temperature
+M109 S[nozzle_temperature_initial_layer] ;wait for hotend temperature
+
+G1 X20 Y20 F5000 ;start position 
+G1 Z0.28 F1500 ;lower z
+G1 E4 F500 ;prime the filament
+
+G1 X20 Y20.0 Z0.28 F3000.0  ;start position 
+G1 X20 Y170.0 Z0.28 F1500.0 E12 ;1st line
+G1 X20.3 F1500
+G1 X20.3 Y20.0 Z0.28 F1500.0 E18 ;2nd line
+
+G92 E0 ;reset extruder
+G1 Z2 F1500 ;raise z
+G92 E0 ;reset extruder
+'''
+
+[settings.layer]
+max_height = 0.3
+min_height = 0.05
+
+[settings.limits]
+min_extruding_speed = [0]
+min_travel_speed = [0]
+
+[settings.limits.max_acceleration]
+e = 2000
+extruding = 1500
+retracting = 3000
+travel = 2000
+x = 1500
+y = 1500
+z = 100
+
+[settings.limits.max_jerk]
+e = 2
+x = 15
+y = 15
+
+[settings.limits.max_speed]
+x = 200
+y = 200
+z = 4
+
+[settings.output]
+thumbnails = [{ size = [100, 100], format = "png" }, { size = [320, 320], format = "png" }]
+
+[settings.retraction]
+deretraction_speed = 35
+min_travel = 3
+speed = 35
+
+[settings.retraction.tool_change]
+length = 1
+
+[settings.wipe]
+distance = 2
+
+[settings.z_hop]
+height = 0.2

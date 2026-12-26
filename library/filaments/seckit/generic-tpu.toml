@@ -1,0 +1,38 @@
+schema = 1
+kind = "filament"
+id = "seckit/generic-tpu"
+name = "Generic TPU"
+extends = "base/tpu"
+replaces = "generic/tpu"
+
+[filament]
+codes = { bambu = "GFU99" }
+
+[for]
+printer = "seckit/base"
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.flow]
+max_volumetric_speed = 5
+
+[settings.material]
+min_nozzle_hardness = 0
+vendor = "Generic"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.1
+
+[settings.retraction]
+length = 0.4
+
+[settings.temperature]
+first_layer_nozzle = 220
+nozzle = 220
+softening = 60
+
+[settings.z_hop]
+height = 0

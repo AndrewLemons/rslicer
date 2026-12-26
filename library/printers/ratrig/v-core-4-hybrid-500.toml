@@ -1,0 +1,35 @@
+schema = 1
+kind = "printer"
+id = "ratrig/v-core-4-hybrid-500"
+name = "V-Core 4 HYBRID 500"
+extends = "ratrig/base"
+
+[printer]
+maker = "RatRig"
+nozzles = [0.4, 0.5, 0.6, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/ratrig/v-core-4-hybrid-300.png"
+bed = { model = "assets/ratrig/v-core-3-500-bed.stl", texture = "assets/ratrig/v-cast-bed.svg" }
+default = { process = "ratrig/quality-0.20", filaments = ["ratrig/generic-abs"] }
+starter_filaments = ["ratrig/generic-abs", "ratrig/generic-asa", "ratrig/generic-pa", "ratrig/generic-pa-cf", "ratrig/generic-pc", "ratrig/generic-petg", "ratrig/generic-pla", "ratrig/generic-pla-cf", "ratrig/generic-pva", "ratrig/generic-tpu"]
+codes = { ratrig = "V-Core_4_HYBRID_500" }
+
+[settings.bed]
+printable_area = [[0, 0], [500, 0], [500, 500], [0, 500]]
+printable_height = 500
+
+[[when]]
+nozzle = 0.5
+[when.settings.z_hop]
+below = 0.25
+
+[[when]]
+nozzle = [0.6, 0.8]
+[when.settings.z_hop]
+below = 0.3
+
+[[when]]
+nozzle = 0.8
+[when.printer]
+default = { process = "ratrig/extra-big-0.35", filaments = ["generic/abs"] }

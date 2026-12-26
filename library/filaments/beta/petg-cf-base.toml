@@ -1,0 +1,100 @@
+schema = 1
+kind = "filament"
+id = "beta/petg-cf-base"
+name = "BETA PETG-CF base"
+extends = "base/petg-cf"
+abstract = true
+
+[settings.auxiliary_fan]
+off_first_layers = 3
+
+[settings.drying]
+cooling_temperature = [55]
+softening_temperature = [60]
+
+[settings.drying.ams]
+heat_distortion_temperature = [75]
+suitable_models = ["1", "0"]
+temperature = [65, 65, 55, 55]
+time = [12, 12, 12, 12]
+
+[settings.drying.chamber]
+bed_temperature = [80]
+
+[settings.flow]
+max_volumetric_speed = 11.5
+volumetric_speed_coefficients = [0, 0, 0, 0, 0, 0]
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode
+'''
+
+[settings.material]
+adhesiveness = 300
+price = 34.99
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 15
+volume = 5
+
+[settings.retraction.extruder_change]
+enabled = true
+
+[[when]]
+printer = ["bambu/a1", "bambu/a1-mini"]
+[when.settings.fan]
+max_layer_time = 20
+max_speed = 30
+min_speed = 0
+[when.settings.fan.overhang]
+speed = 90
+[when.settings.flow]
+max_volumetric_speed = 9
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+
+'''
+filament_start = '''
+; filament start gcode
+{if (bed_temperature[current_extruder] >80)||(bed_temperature_initial_layer[current_extruder] >80)}M106 P3 S255
+{elsif (bed_temperature[current_extruder] >60)||(bed_temperature_initial_layer[current_extruder] >60)}M106 P3 S180
+{endif}
+
+{if activate_air_filtration[current_extruder] && support_air_filtration}
+M106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} 
+{endif}'''
+[when.settings.retraction.extruder_change]
+enabled = false
+length = 0
+
+[[when]]
+printer = ["bambu/a1", "bambu/p1p", "bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+[when.settings.fan]
+max_layer_time = 30
+max_speed = 40
+min_speed = 5
+[when.settings.fan.overhang]
+speed = 100
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+
+'''
+filament_start = '''
+; filament start gcode
+{if (bed_temperature[current_extruder] >80)||(bed_temperature_initial_layer[current_extruder] >80)}M106 P3 S255
+{elsif (bed_temperature[current_extruder] >60)||(bed_temperature_initial_layer[current_extruder] >60)}M106 P3 S180
+{endif}
+
+{if activate_air_filtration[current_extruder] && support_air_filtration}
+M106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} 
+{endif}'''
+[when.settings.retraction.cut]
+enabled = true
+length = 18
+[when.settings.retraction.extruder_change]
+enabled = false
+length = 0

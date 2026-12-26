@@ -1,0 +1,99 @@
+schema = 1
+kind = "printer"
+id = "meltingplot/chx-350"
+name = "CHX 350"
+extends = "meltingplot/base"
+
+[printer]
+maker = "Meltingplot"
+nozzles = [0.4, 0.6, 0.8, 1.0, 1.2]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/meltingplot/chx-350.png"
+bed = { model = "assets/meltingplot/chx-350-bed.stl", texture = "assets/meltingplot/chx-350-bed.svg" }
+default = { process = "meltingplot/fine-0.18", filaments = ["meltingplot/pla"] }
+starter_filaments = ["meltingplot/abs", "meltingplot/asa", "meltingplot/petg", "meltingplot/pla"]
+
+[installed]
+nozzle_material = "stainless_steel"
+
+[settings.bed]
+printable_area = [[0, 0], [880, 0], [880, 422], [0, 422]]
+printable_height = 943
+
+[settings.clearance]
+height_to_lid = 150
+height_to_rod = 20
+radius = 65
+
+[settings.fan]
+speed_up_time = 1
+
+[settings.gcode]
+start = '''
+M140 P0 S{first_layer_bed_temperature[0]} ; set bed temp
+G10 P0 S{first_layer_temperature[0]}
+M568 P0 R{first_layer_temperature[0] + standby_temperature_delta} S{first_layer_temperature[0]} A2
+
+M83 ; use relative distances for extrusion
+G90 ; use absolute coordinates
+
+M98 P"0:/sys/meltingplot/print_start"'''
+
+[settings.limits.max_acceleration]
+e = 3000
+extruding = 6000
+retracting = 3000
+travel = 6000
+x = 6000
+y = 6000
+z = 400
+
+[settings.limits.max_jerk]
+e = 33.33
+x = 12
+y = 12
+z = 1.2
+
+[settings.limits.max_speed]
+x = 833.33
+y = 1000
+z = 30
+
+[settings.output]
+thumbnails = [{ size = [48, 48], format = "png" }, { size = [300, 300], format = "png" }]
+
+[settings.resonance_avoidance]
+max_speed = 105
+min_speed = 40
+
+[settings.retraction]
+deretraction_speed = 40
+min_travel = 2
+speed = 60
+
+[settings.time_estimate]
+hourly_cost = 5
+
+[[when]]
+nozzle = 0.8
+[when.printer]
+default = { process = "meltingplot/standard-0.38" }
+[when.settings.resonance_avoidance]
+max_speed = 115
+min_speed = 55
+
+[[when]]
+nozzle = 1.0
+[when.printer]
+default = { process = "meltingplot/optimal-0.48" }
+
+[[when]]
+nozzle = 1.2
+[when.printer]
+default = { process = "meltingplot/optimal-0.56" }
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "meltingplot/standard-0.30" }

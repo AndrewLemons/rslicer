@@ -1,0 +1,56 @@
+schema = 1
+kind = "filament"
+id = "base/ppa-gf"
+name = "PPA-GF base"
+abstract = true
+
+[settings.cooling]
+min_layer_time = 2
+
+[settings.exhaust_fan]
+during_print_speed = 70
+on_completion_speed = 70
+
+[settings.fan]
+max_layer_time = 5
+max_speed = 30
+min_speed = 10
+off_first_layers = 3
+
+[settings.fan.overhang]
+speed = 40
+threshold = "0%"
+
+[settings.flow]
+max_volumetric_speed = 6
+ratio = 0.96
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+
+[settings.material]
+density = 1.17
+min_nozzle_hardness = 40
+price = 20
+type = "PPA-GF"
+
+[settings.temperature]
+first_layer_nozzle = 290
+max_nozzle = 320
+min_nozzle = 280
+nozzle = 290
+softening = 210
+
+[settings.temperature.bed]
+cool = 0
+engineering = 100
+high_temperature = 100
+textured_pei = 100
+
+[settings.temperature.first_layer_bed]
+cool = 0
+engineering = 100
+high_temperature = 100
+textured_pei = 100

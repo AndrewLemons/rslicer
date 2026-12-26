@@ -1,0 +1,77 @@
+schema = 1
+kind = "filament"
+id = "snapmaker/pla-glow"
+name = "PLA Glow"
+extends = "snapmaker/pla-base"
+
+[for]
+printer = "snapmaker/u1"
+nozzle = 0.4
+
+[settings.auxiliary_fan]
+speed = 80
+
+[settings.cooling]
+min_speed = 20
+
+[settings.exhaust_fan]
+during_print_speed = 70
+on_completion_speed = 70
+
+[settings.filament_change]
+cooling_moves = 4
+loading_speed = 28
+unloading_speed = 90
+unloading_start_speed = 100
+
+[settings.flow]
+max_volumetric_speed = 16
+ratio = 0.97
+
+[settings.material]
+density = 1.24
+price = 20
+vendor = "Snapmaker"
+
+[settings.prime_tower]
+min_purge = 30
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 20
+volume = 10
+
+[settings.retraction]
+length = 0.4
+
+[settings.retraction.tool_change]
+length = 5
+
+[settings.temperature]
+max_nozzle = 240
+softening = 45
+
+[settings.temperature.bed]
+cool = 0
+engineering = 0
+textured_pei = 65
+
+[settings.temperature.first_layer_bed]
+cool = 0
+engineering = 0
+high_temperature = 65
+textured_pei = 65
+
+[settings.z_hop]
+height = 0.2
+type = "slope"
+
+[[when]]
+nozzle_flow = "high"
+[when.settings.auxiliary_fan]
+speed = 100
+[when.settings.flow]
+max_volumetric_speed = 18
+ratio = 0.98
+[when.settings.pressure_advance]
+value = 0.023

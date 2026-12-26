@@ -1,0 +1,23 @@
+schema = 1
+kind = "filament"
+id = "school-house-spools/pla-base"
+name = "School House Spools PLA base"
+extends = "base/pla"
+abstract = true
+
+[settings.cooling]
+min_speed = 10
+
+[settings.material]
+density = 1.32
+price = 17
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 20
+
+[settings.temperature.bed]
+high_temperature = 55
+
+[settings.temperature.first_layer_bed]
+high_temperature = 55

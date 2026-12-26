@@ -1,0 +1,35 @@
+schema = 1
+kind = "process"
+id = "blocks/extra-draft-0.30"
+name = "Extra Draft"
+extends = "blocks/base"
+
+[for]
+printer = "blocks/pro-s100"
+nozzle = 0.4
+
+[settings.layer]
+height = 0.3
+
+[settings.line_width]
+sparse_infill = 0.42
+
+[settings.retraction]
+reduce_in_infill = true
+
+[settings.skirt]
+layers = 1
+
+[settings.sparse_infill]
+min_area = 15
+
+[settings.support]
+pattern_spacing = 2.5
+top_z_distance = 0.2
+xy_distance = 0.35
+
+[settings.support.interface]
+top_spacing = 0.5
+
+[settings.xy_compensation]
+hole = 0.075

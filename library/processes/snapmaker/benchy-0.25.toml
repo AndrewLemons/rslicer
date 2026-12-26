@@ -1,0 +1,168 @@
+schema = 1
+kind = "process"
+id = "snapmaker/benchy-0.25"
+name = "Benchy"
+extends = "snapmaker/base"
+
+[for]
+printer = ["snapmaker/artisan", "snapmaker/j1", "snapmaker/u1"]
+nozzle = 0.4
+
+[settings.acceleration]
+bridge = 3000
+default = 3000
+first_layer = 1600
+inner_wall = 3000
+internal_solid_infill = 3000
+outer_wall = 1600
+sparse_infill = 3000
+top_surface = 3000
+
+[settings.bottom_shell]
+layers = 2
+paint_penetration_layers = 2
+
+[settings.ironing]
+speed = 30
+
+[settings.layer]
+first_layer_height = 0.25
+height = 0.25
+
+[settings.line_width]
+default = 0.4
+inner_wall = 0.5
+internal_solid_infill = 0.5
+outer_wall = 0.5
+sparse_infill = 0.5
+top_surface = 0.5
+
+[settings.seam]
+position = "nearest"
+
+[settings.shell]
+vertical_thickness = "none"
+
+[settings.sparse_infill]
+density = "10%"
+direction = 90
+min_area = 0
+pattern = "aligned_rectilinear"
+
+[settings.sparse_infill.combination]
+enabled = true
+
+[settings.speed]
+bridge = 100
+first_layer = 100
+first_layer_infill = 180
+first_layer_travel = "100%"
+gap_fill = 200
+small_wall = 200
+top_surface = 180
+
+[settings.speed.overhang]
+enabled = false
+from_10_percent = 180
+from_25_percent = 20
+from_50_percent = 10
+
+[settings.top_shell]
+layers = 3
+thickness = 0.5
+
+[settings.travel]
+avoid_crossing_walls = false
+
+[settings.wall]
+detect_overhang = false
+generator = "classic"
+loops = 2
+
+[[when]]
+nozzle_flow = "standard"
+[when.settings.output]
+filename_format = "ArtisanBenchy_{print_time}.gcode"
+[when.settings.speed]
+inner_wall = 200
+internal_solid_infill = 200
+outer_wall = 180
+sparse_infill = 200
+
+[[when]]
+printer = "snapmaker/j1"
+[when.settings.acceleration]
+default = 15000
+first_layer = 5000
+inner_wall = 15000
+internal_solid_infill = 20000
+outer_wall = 5000
+sparse_infill = 15000
+top_surface = 8000
+travel = 28000
+[when.settings.output]
+filename_format = "J1Benchy_{print_time}.gcode"
+[when.settings.speed]
+bridge = 180
+first_layer = 120
+first_layer_infill = 200
+gap_fill = 280
+inner_wall = 280
+internal_solid_infill = 280
+top_surface = 200
+[when.settings.speed.overhang]
+from_10_percent = 150
+
+[[when]]
+printer = "snapmaker/u1"
+[when.settings.brim]
+gap = 0
+[when.settings.flow_ratio]
+bridge = 0.95
+[when.settings.gap_fill]
+surfaces = "nowhere"
+[when.settings.ironing]
+line_spacing = 0.1
+[when.settings.line_width]
+first_layer = 0.42
+[when.settings.ooze_prevention]
+enabled = false
+temperature_change = -5
+[when.settings.output]
+filename_format = "testBenchy_{print_time}.gcode"
+[when.settings.output.exclude_object]
+enabled = false
+[when.settings.prime_tower]
+brim_width = 3
+cone_angle = 30
+extra_rib_length = 0
+purge_line_spacing = "100%"
+width = 60
+[when.settings.retraction]
+reduce_in_infill = false
+[when.settings.skirt]
+layers = 2
+loops = 1
+[when.settings.slicing]
+resolution = 0.01
+[when.settings.speed]
+support = 40
+travel = 400
+[when.settings.speed.overhang]
+from_75_percent = 0
+[when.settings.support]
+pattern_spacing = 2
+threshold_angle = 40
+top_z_distance = 0.15
+type = "normal_auto"
+xy_distance = 0.5
+[when.settings.support.interface]
+bottom_layers = 0
+top_spacing = 0
+[when.settings.support.tree]
+branch_angle = 40
+branch_diameter = 5
+[when.settings.top_shell]
+paint_penetration_layers = 3
+[when.settings.wall]
+single_on_top = false

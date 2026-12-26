@@ -1,0 +1,24 @@
+schema = 1
+kind = "process"
+id = "raise3d/draft-0.25"
+name = "Draft"
+extends = "raise3d/base"
+
+[for]
+printer = "raise3d/base"
+
+[settings.layer]
+height = 0.25
+
+[settings.speed]
+outer_wall = 35
+
+[settings.support]
+pattern_spacing = 0.25
+top_z_distance = 0.24
+
+[settings.support.interface]
+top_spacing = 0.25
+
+[settings.top_shell]
+layers = 3

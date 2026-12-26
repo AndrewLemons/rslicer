@@ -1,0 +1,18 @@
+schema = 1
+kind = "process"
+id = "voron/fine-0.06"
+name = "Fine"
+extends = "voron/base"
+
+[for]
+printer = "voron/base"
+nozzle = [0.2, 0.25]
+
+[settings.bottom_shell]
+layers = 7
+
+[settings.layer]
+height = 0.06
+
+[settings.top_shell]
+layers = 9

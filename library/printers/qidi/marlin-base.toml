@@ -1,0 +1,77 @@
+schema = 1
+kind = "printer"
+id = "qidi/marlin-base"
+name = "Qidi Marlin base"
+extends = "base/marlin"
+abstract = true
+
+[settings.bed]
+printable_area = [[0, 0], [300, 0], [300, 250], [0, 250]]
+
+[settings.extruder]
+color = ""
+
+[settings.gcode]
+end = '''
+M104 S0
+M140 S0
+;Retract the filament
+G92 E0
+G1 E-3 F300
+G28
+M84
+'''
+pause = '''
+M0'''
+timelapse = '''
+;TIMELAPSE_TAKE_FRAME
+'''
+
+[settings.layer]
+min_height = 0.07
+
+[settings.limits.max_acceleration]
+extruding = 1500
+retracting = 1500
+travel = 1500
+x = 9000
+y = 9000
+
+[settings.limits.max_jerk]
+e = 2.5
+x = 10
+y = 10
+z = 0.2
+
+[settings.limits.max_speed]
+e = 120
+z = 12
+
+[settings.prime_tower]
+type = "type1"
+
+[settings.retraction]
+deretraction_speed = 0
+length = 2
+speed = 60
+
+[settings.wipe]
+distance = 2
+
+[settings.z_hop]
+type = "auto"
+
+[[when]]
+mode = "quiet"
+[when.settings.limits.max_acceleration]
+extruding = 1250
+retracting = 1250
+travel = 1250
+x = 1000
+y = 1000
+z = 200
+[when.settings.limits.max_jerk]
+z = 0.4
+[when.settings.limits.max_speed]
+x = 200
+y = 200

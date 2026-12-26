@@ -1,0 +1,12 @@
+schema = 1
+kind = "process"
+id = "meltingplot/fine-0.34"
+name = "Fine"
+extends = "meltingplot/base"
+
+[for]
+printer = ["meltingplot/mbl-133", "meltingplot/mbl-136", "meltingplot/mbl-308", "meltingplot/mbl-480"]
+nozzle = 0.8
+
+[settings.layer]
+height = 0.34

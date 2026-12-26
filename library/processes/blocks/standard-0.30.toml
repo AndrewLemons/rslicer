@@ -1,0 +1,15 @@
+schema = 1
+kind = "process"
+id = "blocks/standard-0.30"
+name = "Standard"
+extends = "blocks/base"
+
+[for]
+printer = "blocks/pro-s100"
+nozzle = 0.6
+
+[settings.layer]
+height = 0.3
+
+[settings.top_shell]
+layers = 3

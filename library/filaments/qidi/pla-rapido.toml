@@ -1,0 +1,30 @@
+schema = 1
+kind = "filament"
+id = "qidi/pla-rapido"
+name = "PLA Rapido"
+extends = "qidi/pla-base"
+
+[for]
+printer = ["qidi/klipper-base", "qidi/marlin-base"]
+
+[settings.material]
+density = 1.24
+vendor = "QIDI"
+
+[[when]]
+printer = "qidi/q2"
+[when.settings.auxiliary_fan]
+speed = 0
+
+[[when]]
+printer = "qidi/x-max-4"
+[when.settings.cooling]
+min_layer_time = 4
+[when.settings.fan]
+min_speed = 60
+
+[[when]]
+printer = ["qidi/x-max-4", "qidi/x-plus-5"]
+nozzle = 0.4
+[when.settings.pressure_advance]
+value = 0.038

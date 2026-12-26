@@ -1,0 +1,46 @@
+schema = 1
+kind = "process"
+id = "artillery/draft-0.24"
+name = "Draft"
+extends = "artillery/base"
+
+[for]
+printer = ["artillery/hornet", "artillery/klipper-base", "artillery/sidewinder-x1"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.layer]
+height = 0.24
+
+[[when]]
+printer = ["artillery/hornet", "artillery/sidewinder-x1"]
+[when.settings.support]
+top_z_distance = 0.24
+
+[[when]]
+printer = "artillery/m1-pro"
+nozzle = 0.4
+[when.settings.acceleration]
+first_layer = 0
+[when.settings.prime_tower]
+width = 16
+[when.settings.speed]
+first_layer_infill = 30
+internal_solid_infill = 230
+sparse_infill = 230
+[when.settings.speed.overhang]
+from_10_percent = 0
+from_25_percent = 50
+from_50_percent = 30
+[when.settings.support.organic]
+branch_diameter_angle = 15
+
+[[when]]
+printer = "artillery/m1-pro"
+nozzle = 0.8
+[when.settings.bottom_shell]
+layers = 7
+
+[[when]]
+printer = "artillery/sidewinder-x4-plus"
+[when.settings.speed]
+outer_wall = 120

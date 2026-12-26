@@ -1,0 +1,46 @@
+schema = 1
+kind = "filament"
+id = "qidi/pla-basic"
+name = "PLA Basic"
+extends = "qidi/pla-base"
+
+[for]
+printer = ["qidi/klipper-base", "qidi/marlin-base"]
+
+[settings.material]
+density = 1.24
+vendor = "QIDI"
+
+[[when]]
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.flow]
+max_volumetric_speed = 18
+
+[[when]]
+printer = ["qidi/q-base", "qidi/x-max-4", "qidi/x-plus-4", "qidi/x-plus-5"]
+nozzle = 0.4
+[when.settings.pressure_advance]
+value = 0.038
+
+[[when]]
+printer = ["qidi/x-max-3", "qidi/x-plus-3", "qidi/x-smart-3"]
+nozzle = [0.6, 0.8]
+[when.settings.flow]
+max_volumetric_speed = 20
+
+[[when]]
+printer = "qidi/x-max-4"
+[when.settings.fan]
+min_speed = 60
+
+[[when]]
+printer = "qidi/x-max-4"
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.flow]
+max_volumetric_speed = 20
+
+[[when]]
+printer = "qidi/x-smart-5"
+nozzle = 0.4
+[when.settings.flow]
+max_volumetric_speed = 19

@@ -1,0 +1,66 @@
+schema = 1
+kind = "process"
+id = "lh/solid-0.20"
+name = "Solid"
+extends = "lh/base"
+
+[for]
+printer = "lh/base"
+
+[settings.acceleration.to_deceleration]
+factor = "90%"
+
+[settings.bottom_shell]
+layers = 2
+
+[settings.bridge]
+density = "97%"
+
+[settings.brim]
+gap = 0.04
+
+[settings.flow_ratio]
+top_surface = 0.96
+
+[settings.gap_fill]
+min_length = 2
+
+[settings.internal_bridge]
+density = "95%"
+
+[settings.layer]
+first_layer_height = 0.25
+height = 0.2
+
+[settings.line_width]
+first_layer = 0.45
+
+[settings.raft]
+first_layer_density = "60%"
+
+[settings.shell]
+vertical_thickness = "none"
+
+[settings.solid_infill]
+detect_narrow = false
+
+[settings.sparse_infill]
+density = "98%"
+wall_overlap = "18%"
+
+[settings.speed]
+internal_bridge = 150
+small_wall_threshold = 7
+top_surface = 150
+
+[settings.speed.overhang]
+from_10_percent = "60%"
+from_25_percent = 40
+from_50_percent = 20
+
+[settings.support]
+enabled = true
+
+[settings.top_shell]
+layers = 2
+thickness = 0.6

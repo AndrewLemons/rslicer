@@ -1,0 +1,73 @@
+schema = 1
+kind = "printer"
+id = "construct3d/base"
+name = "CONSTRUCT3D base"
+extends = "base/reprapfirmware"
+abstract = true
+
+[settings.bed_mesh]
+min = [10, 20]
+
+[settings.clearance]
+height_to_lid = 140
+height_to_rod = 36
+radius = 65
+
+[settings.extruder]
+color = "#003f87"
+
+[settings.fan]
+kick_start_time = 0.5
+speed_up_time = 1
+
+[settings.gcode]
+before_layer_change = '''
+;BEFORE_LAYER_CHANGE
+;[layer_z]
+G92 E0
+'''
+filament_change = ""
+pause = ""
+
+[settings.limits]
+min_extruding_speed = [0]
+min_travel_speed = [0]
+
+[settings.limits.max_acceleration]
+e = 9000
+extruding = 9000
+retracting = 9000
+travel = 1250
+x = 18000
+y = 18000
+z = 400
+
+[settings.limits.max_jerk]
+e = 6
+x = 25
+y = 25
+
+[settings.limits.max_speed]
+e = 100
+x = 320
+y = 320
+z = 40
+
+[settings.output]
+thumbnail_format = "qoi"
+thumbnails = [{ size = [160, 160], format = "qoi" }]
+
+[settings.prime_tower]
+purge = true
+
+[settings.retraction]
+deretraction_speed = 50
+length = 0.7
+min_travel = 2.6
+speed = 50
+
+[settings.retraction.tool_change]
+length = 1
+
+[settings.z_hop]
+height = 0.2

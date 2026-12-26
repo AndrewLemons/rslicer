@@ -1,0 +1,15 @@
+schema = 1
+kind = "printer"
+id = "co-print/chromaset"
+name = "ChromaSet"
+extends = "co-print/base"
+
+[printer]
+maker = "Co Print"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/co-print/chromaset.png"
+bed = { texture = "assets/co-print/chromaset-bed.svg" }
+default = { process = "co-print/standard-0.20", filaments = ["co-print/generic-pla"] }
+starter_filaments = ["co-print/generic-pla"]

@@ -1,0 +1,33 @@
+schema = 1
+kind = "process"
+id = "construct3d/draft-0.30"
+name = "Draft"
+extends = "construct3d/base"
+
+[for]
+printer = "construct3d/construct-1"
+
+[settings.acceleration]
+top_surface = 3000
+
+[settings.bottom_shell]
+layers = 2
+
+[settings.jerk]
+default = 13
+top_surface = 12
+
+[settings.layer]
+height = 0.3
+
+[settings.line_width]
+default = 0.44
+outer_wall = 0.44
+support = "98%"
+
+[settings.speed]
+gap_fill = 200
+outer_wall = 200
+
+[settings.top_shell]
+layers = 2

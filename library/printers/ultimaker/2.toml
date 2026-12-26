@@ -1,0 +1,33 @@
+schema = 1
+kind = "printer"
+id = "ultimaker/2"
+name = "2"
+extends = "ultimaker/base"
+
+[printer]
+maker = "UltiMaker"
+nozzles = [0.4, 0.6, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/ultimaker/2.png"
+bed = { model = "assets/ultimaker/2-bed.stl", texture = "assets/ultimaker/2-bed.svg" }
+default = { process = "ultimaker/standard-0.15", filaments = ["ultimaker/generic-pla"] }
+starter_filaments = ["ultimaker/generic-abs", "ultimaker/generic-petg", "ultimaker/generic-pla"]
+
+[settings.bed]
+printable_height = 205
+
+[settings.limits.max_speed]
+x = 300
+y = 300
+
+[settings.retraction]
+before_wipe = "0%"
+
+[settings.z_hop]
+type = "slope"
+
+[[when]]
+nozzle = 0.8
+[when.printer]
+default = { process = "ultimaker/standard-0.20" }

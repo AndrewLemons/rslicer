@@ -1,0 +1,33 @@
+schema = 1
+kind = "filament"
+id = "polymaker/polyterra-pla-marble"
+name = "PolyTerra PLA Marble"
+extends = "polymaker/pla-base"
+
+[for]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/p1p", "bambu/x1"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.cooling]
+min_layer_time = 8
+
+[settings.flow]
+max_volumetric_speed = 22
+
+[settings.material]
+density = 1.37
+price = 21.99
+vendor = "Polymaker"
+
+[[when]]
+printer = ["bambu/a1", "bambu/a1-mini"]
+[when.settings.fan]
+max_layer_time = 80
+max_speed = 80
+min_speed = 60
+
+[[when]]
+printer = "bambu/p1p"
+[when.settings.fan]
+max_layer_time = 80
+min_speed = 50

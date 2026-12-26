@@ -1,0 +1,25 @@
+schema = 1
+kind = "filament"
+id = "flashforge/pla-metal"
+name = "PLA Metal"
+extends = "flashforge/pla-base"
+
+[[for]]
+printer = ["flashforge/ad5x", "flashforge/adventurer-5m", "flashforge/adventurer-5m-pro", "flashforge/adventurer-a5", "flashforge/guider4", "flashforge/guider4-pro"]
+
+[[for]]
+printer = ["flashforge/creator-5", "flashforge/creator-5-pro"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.material]
+vendor = "Flashforge"
+
+[[when]]
+printer = "flashforge/ad5x"
+[when.settings.temperature.bed]
+cool = 45
+
+[[when]]
+printer = ["flashforge/creator-5", "flashforge/creator-5-pro"]
+[when.settings.temperature]
+nozzle = 220

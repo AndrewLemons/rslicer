@@ -1,0 +1,96 @@
+schema = 1
+kind = "process"
+id = "colido/standard-0.20"
+name = "Standard"
+extends = "colido/base"
+
+[for]
+printer = ["colido/klipper-base", "colido/marlin2-base"]
+
+[settings.layer]
+height = 0.2
+
+[[when]]
+printer = "colido/diy-4.0-v2"
+[when.settings.acceleration]
+default = 10000
+inner_wall = 5000
+outer_wall = 3000
+top_surface = 3000
+travel = 7000
+[when.settings.brim]
+type = "none"
+[when.settings.elephant_foot]
+compensation = 0
+[when.settings.fuzzy_skin]
+point_distance = 0.3
+thickness = 0.2
+walls = "disabled"
+[when.settings.layer]
+first_layer_height = 0.25
+[when.settings.line_width]
+default = "110%"
+first_layer = "120%"
+inner_wall = "110%"
+internal_solid_infill = "120%"
+outer_wall = "100%"
+sparse_infill = "110%"
+support = "96%"
+top_surface = "93.75%"
+[when.settings.output]
+filename_format = "{input_filename_base}_{layer_height}mm_{filament_type[initial_tool]}_{printer_model}_{print_time}.gcode"
+[when.settings.output.exclude_object]
+enabled = true
+[when.settings.prime_tower]
+cone_angle = 30
+width = 60
+[when.settings.seam]
+gap = "2%"
+[when.settings.skirt]
+layers = 3
+min_length = 4
+[when.settings.solid_infill]
+pattern = "rectilinear"
+rotation_template = ""
+[when.settings.sparse_infill]
+wall_overlap = "25%"
+[when.settings.speed]
+first_layer = 50
+first_layer_infill = 105
+gap_fill = 100
+inner_wall = 200
+internal_solid_infill = 200
+outer_wall = 120
+sparse_infill = 200
+support = 150
+support_interface = 80
+top_surface = 100
+travel = 500
+[when.settings.speed.overhang]
+slow_curled_walls = true
+[when.settings.support]
+enabled = true
+max_bridge_length = 0
+on_build_plate_only = true
+threshold_angle = 30
+[when.settings.support.interface]
+bottom_layers = 4
+top_layers = 4
+[when.settings.support.tree]
+branch_angle = 30
+[when.settings.top_shell]
+layers = 3
+thickness = 0.8
+[when.settings.wall]
+loops = 3
+order = "outer_inner"
+precise_outer = true
+[when.settings.xy_compensation]
+hole = 0.2
+
+[[when]]
+printer = "colido/sr1"
+[when.settings.layer]
+first_layer_height = 0.25
+[when.settings.support]
+style = "default"

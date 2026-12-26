@@ -1,0 +1,65 @@
+schema = 1
+kind = "filament"
+id = "chuanying/generic-petg-cf10"
+name = "Generic PETG-CF10"
+extends = "base/petg-cf"
+
+[for]
+printer = "chuanying/x1"
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.auxiliary_fan]
+speed = 100
+
+[settings.cooling]
+min_layer_time = 8
+min_speed = 20
+
+[settings.fan]
+max_speed = 90
+min_speed = 40
+off_first_layers = 1
+support_interface_speed = 100
+
+[settings.fan.overhang]
+speed = 90
+threshold = "25%"
+
+[settings.flow]
+ratio = 1
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode
+;right_extruder_material:PETG-CF10
+'''
+
+[settings.material]
+density = 1.27
+min_nozzle_hardness = 0
+vendor = "Generic"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.035
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 15
+volume = 5
+
+[settings.temperature]
+first_layer_nozzle = 245
+max_nozzle = 260
+min_nozzle = 220
+nozzle = 245
+
+[settings.temperature.bed]
+cool = 60
+engineering = 60
+textured_pei = 60
+
+[settings.temperature.first_layer_bed]
+cool = 60
+engineering = 60
+textured_pei = 60

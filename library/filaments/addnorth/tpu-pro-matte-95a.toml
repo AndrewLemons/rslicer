@@ -1,0 +1,31 @@
+schema = 1
+kind = "filament"
+id = "addnorth/tpu-pro-matte-95a"
+name = "TPU Pro Matte 95A"
+extends = "addnorth/tpu-base"
+
+[[for]]
+printer = ["bambu/a2l", "bambu/h2c", "bambu/x2d"]
+
+[[for]]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/h2d", "bambu/h2d-pro", "bambu/h2s", "bambu/p1p", "bambu/p1s", "bambu/p2s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.cooling]
+min_layer_time = 10
+
+[settings.material]
+vendor = "addnorth"
+
+[settings.notes]
+filament = "File Version:2.3 - V.Pack:18_05_2026"
+
+[settings.retraction]
+deretraction_speed = 40
+speed = 40
+
+[settings.temperature.bed]
+cool = 0
+
+[settings.temperature.first_layer_bed]
+cool = 0

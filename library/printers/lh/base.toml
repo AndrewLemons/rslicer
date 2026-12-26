@@ -1,0 +1,62 @@
+schema = 1
+kind = "printer"
+id = "lh/base"
+name = "LH base"
+extends = "base/klipper"
+abstract = true
+
+[settings.bed]
+printable_area = [[18, 38], [218, 38], [218, 238], [18, 238]]
+printable_height = 180
+
+[settings.capabilities]
+auxiliary_fan = true
+
+[settings.gcode]
+layer_change = '''
+;AFTER_LAYER_CHANGES
+;[layer_z]'''
+
+[settings.limits.max_acceleration]
+z = 200
+
+[settings.limits.max_speed]
+x = 200
+y = 200
+
+[settings.ramming]
+enabled = false
+
+[settings.retraction]
+length = 0.3
+speed = 40
+
+[settings.retraction.tool_change]
+length = 0
+
+[settings.temperature]
+bed_choice = "first_filament"
+
+[settings.z_hop]
+height = 0.2
+surfaces = "top_and_bottom"
+type = "auto"
+
+[[when]]
+mode = "normal"
+[when.settings.limits.max_acceleration]
+extruding = 200000
+retracting = 200000
+x = 200000
+y = 200000
+z = 2000
+[when.settings.limits.max_jerk]
+e = 15
+x = 15
+y = 15
+z = 15
+[when.settings.limits.max_speed]
+e = 200
+x = 1000
+y = 1000
+z = 100

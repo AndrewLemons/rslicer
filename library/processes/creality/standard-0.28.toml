@@ -1,0 +1,19 @@
+schema = 1
+kind = "process"
+id = "creality/standard-0.28"
+name = "Standard"
+extends = "creality/base"
+
+[for]
+printer = ["creality/sermoon-m300", "creality/sermoon-v1"]
+nozzle = 0.4
+
+[settings.layer]
+height = 0.28
+
+[[when]]
+printer = "creality/sermoon-m300"
+[when.settings.speed]
+bridge = 50
+inner_wall = 200
+sparse_infill = 200

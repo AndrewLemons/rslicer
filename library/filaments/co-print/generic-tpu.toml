@@ -1,0 +1,68 @@
+schema = 1
+kind = "filament"
+id = "co-print/generic-tpu"
+name = "Generic TPU"
+extends = "base/tpu"
+replaces = "generic/tpu"
+
+[filament]
+codes = { bambu = "GFU99" }
+
+[for]
+printer = "co-print/base"
+
+[settings.cooling]
+min_layer_time = 5
+
+[settings.exhaust_fan]
+during_print_speed = 100
+on_completion_speed = 100
+
+[settings.fan]
+full_speed_layer = 3
+max_layer_time = 50
+max_speed = 80
+min_speed = 80
+
+[settings.fan.overhang]
+threshold = "50%"
+
+[settings.filament_change]
+cooling_moves = 0
+
+[settings.flow]
+max_volumetric_speed = 14
+ratio = 0.97
+
+[settings.gcode]
+filament_end = " "
+filament_start = " "
+
+[settings.material]
+vendor = "Generic"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.05
+
+[settings.retraction]
+deretraction_speed = 20
+length = 1.8
+on_layer_change = false
+speed = 20
+
+[settings.temperature]
+min_nozzle = 190
+softening = 45
+
+[settings.temperature.bed]
+cool = 35
+engineering = 0
+high_temperature = 50
+textured_pei = 55
+
+[settings.temperature.first_layer_bed]
+cool = 35
+engineering = 0
+high_temperature = 50
+textured_pei = 55

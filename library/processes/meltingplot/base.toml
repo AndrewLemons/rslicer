@@ -1,0 +1,275 @@
+schema = 1
+kind = "process"
+id = "meltingplot/base"
+name = "Meltingplot base"
+extends = "base/common"
+abstract = true
+
+[settings.acceleration]
+default = 0
+outer_wall = 2000
+travel = 0
+
+[settings.bottom_shell]
+layers = 4
+
+[settings.extrusion_rate_smoothing]
+max_slope = 300
+
+[settings.layer]
+first_layer_height = 0.5
+
+[settings.line_width]
+default = "120%"
+first_layer = "120%"
+inner_wall = "120%"
+internal_solid_infill = "120%"
+outer_wall = "110%"
+sparse_infill = "120%"
+support = "100%"
+top_surface = "110%"
+
+[settings.output]
+filename_format = "{input_filename_base}_L{layer_height}mm_N{nozzle_diameter[0]}_{filament_type[initial_tool]}_{printer_model}_{print_time}.gcode"
+
+[settings.output.exclude_object]
+enabled = false
+
+[settings.skirt]
+min_length = 4
+
+[settings.sparse_infill]
+pattern = "cubic"
+
+[settings.speed]
+bridge = 20
+first_layer = 20
+first_layer_infill = 30
+gap_fill = 42
+inner_wall = 45
+internal_solid_infill = 80
+outer_wall = 80
+sparse_infill = 300
+support = 200
+top_surface = 42
+travel = 350
+
+[settings.speed.overhang]
+from_50_percent = 30
+
+[settings.support]
+first_layer_gap = 0.5
+pattern_spacing = 7.5
+style = "tree_slim"
+threshold_angle = 22
+xy_distance = 0.45
+
+[settings.support.organic]
+tip_diameter = 1.2
+
+[settings.support.tree]
+branch_angle = 30
+
+[settings.top_shell]
+layers = 5
+thickness = 0.6
+
+[settings.wall]
+loops = 2
+precise_outer = false
+
+[[when]]
+printer = "meltingplot/chx-350"
+nozzle = 0.4
+[when.settings.acceleration]
+first_layer = 0
+outer_wall = 0
+top_surface = 0
+[when.settings.bottom_shell]
+thickness = 0.8
+[when.settings.elephant_foot]
+compensation = 0.1
+[when.settings.extrusion_rate_smoothing]
+max_slope = 0
+[when.settings.flow_ratio]
+bridge = 0.4
+[when.settings.ooze_prevention]
+temperature_change = -100
+[when.settings.prime_tower]
+enabled = false
+[when.settings.skirt]
+distance = 5
+loops = 3
+[when.settings.slicing]
+resolution = 0.01
+[when.settings.speed]
+outer_wall = 42
+small_wall = 42
+sparse_infill = 80
+support = 50
+support_interface = 40
+[when.settings.support]
+first_layer_gap = 0.2
+on_build_plate_only = true
+pattern = "rectilinear"
+pattern_spacing = 5
+style = "snug"
+threshold_angle = 55
+top_z_distance = 0.1
+xy_distance = 0.2
+[when.settings.support.interface]
+bottom_layers = 4
+top_layers = 4
+top_spacing = 0.2
+[when.settings.support.organic]
+tip_diameter = 0.8
+[when.settings.top_shell]
+thickness = 1
+[when.settings.wall]
+detect_thin = true
+
+[[when]]
+printer = "meltingplot/chx-350"
+nozzle = 0.6
+[when.settings.acceleration]
+outer_wall = 3000
+[when.settings.bottom_shell]
+layers = 3
+thickness = 2
+[when.settings.extrusion_rate_smoothing]
+max_slope = 0
+[when.settings.jerk]
+default = 12
+first_layer = 5
+infill = 12
+outer_wall = 6
+top_surface = 6
+[when.settings.line_width]
+outer_wall = "115%"
+[when.settings.sparse_infill]
+pattern = "cross_hatch"
+[when.settings.speed]
+outer_wall = 220
+sparse_infill = 270
+support = 150
+[when.settings.support]
+first_layer_gap = 0.2
+pattern_spacing = 2.5
+style = "default"
+threshold_angle = 30
+top_z_distance = 0.3
+xy_distance = 0.35
+[when.settings.support.organic]
+tip_diameter = 0.8
+[when.settings.top_shell]
+thickness = 2
+[when.settings.wall]
+order = "inner_outer_inner"
+[when.settings.wipe]
+before_outer_wall = true
+
+[[when]]
+printer = "meltingplot/chx-350"
+nozzle = [0.6, 0.8, 1.0, 1.2]
+[when.settings.acceleration]
+default = 6000
+inner_wall = 6000
+travel = 6000
+[when.settings.brim]
+gap = 0
+type = "outer"
+[when.settings.extrusion_rate_smoothing]
+outer_only = true
+[when.settings.line_width]
+inner_wall = "110%"
+internal_solid_infill = "115%"
+sparse_infill = "110%"
+support = "110%"
+[when.settings.retraction]
+reduce_in_infill = false
+[when.settings.seam]
+gap = 0
+[when.settings.skirt]
+layers = 3
+type = "per_object"
+[when.settings.speed]
+bridge = 50
+gap_fill = 250
+inner_wall = 300
+internal_solid_infill = 250
+skirt = 20
+slow_layers = 3
+top_surface = 200
+travel = 1000
+[when.settings.support]
+enabled = true
+type = "tree_auto"
+[when.settings.wall]
+generator = "classic"
+loops = 3
+
+[[when]]
+printer = ["meltingplot/mbl-133", "meltingplot/mbl-136", "meltingplot/mbl-308", "meltingplot/mbl-480"]
+[when.settings.acceleration]
+first_layer = 0
+outer_wall = 0
+top_surface = 0
+[when.settings.bottom_shell]
+thickness = 0.8
+[when.settings.elephant_foot]
+compensation = 0.1
+[when.settings.extrusion_rate_smoothing]
+max_slope = 0
+[when.settings.flow_ratio]
+bridge = 0.4
+[when.settings.ooze_prevention]
+temperature_change = -100
+[when.settings.prime_tower]
+enabled = false
+[when.settings.skirt]
+distance = 5
+loops = 3
+[when.settings.slicing]
+resolution = 0.01
+[when.settings.speed]
+outer_wall = 42
+small_wall = 42
+sparse_infill = 80
+support = 50
+support_interface = 40
+[when.settings.support]
+first_layer_gap = 0.2
+on_build_plate_only = true
+pattern = "rectilinear"
+pattern_spacing = 5
+style = "snug"
+threshold_angle = 55
+top_z_distance = 0.1
+xy_distance = 0.2
+[when.settings.support.interface]
+bottom_layers = 4
+top_layers = 4
+top_spacing = 0.2
+[when.settings.support.organic]
+tip_diameter = 0.8
+[when.settings.top_shell]
+thickness = 1
+[when.settings.wall]
+detect_thin = true
+
+[[when]]
+printer = ["meltingplot/mbl-133", "meltingplot/mbl-136", "meltingplot/mbl-308", "meltingplot/mbl-480"]
+nozzle = [0.6, 0.8]
+[when.settings.flow_ratio]
+bridge = 0.65
+[when.settings.sparse_infill]
+wall_overlap = "20%"
+
+[[when]]
+printer = ["meltingplot/mbl-133", "meltingplot/mbl-136", "meltingplot/mbl-308", "meltingplot/mbl-480"]
+nozzle = 0.8
+[when.settings.flow_ratio]
+bridge = 0.5
+[when.settings.line_width]
+outer_wall = "115%"
+sparse_infill = "115%"

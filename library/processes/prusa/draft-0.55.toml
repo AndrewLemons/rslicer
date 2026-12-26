@@ -1,0 +1,57 @@
+schema = 1
+kind = "process"
+id = "prusa/draft-0.55"
+name = "Draft"
+extends = "prusa/base"
+
+[for]
+printer = ["prusa/core-one", "prusa/core-one-l", "prusa/mk3s", "prusa/mk4s", "prusa/xl-base"]
+nozzle = 0.8
+nozzle_flow = "standard"
+
+[settings.layer]
+height = 0.55
+
+[settings.line_width]
+inner_wall = 1
+outer_wall = 1
+
+[settings.speed]
+gap_fill = 30
+inner_wall = 40
+internal_solid_infill = 35
+outer_wall = 35
+small_wall = 35
+sparse_infill = 60
+support = 35
+top_surface = 30
+
+[[when]]
+printer = "prusa/core-one"
+[when.settings.speed]
+inner_wall = 45
+[when.settings.speed.overhang]
+from_25_percent = 30
+
+[[when]]
+printer = "prusa/core-one-l"
+[when.settings.speed]
+top_surface = 2000
+[when.settings.speed.overhang]
+from_25_percent = 30
+
+[[when]]
+printer = "prusa/mk3s"
+[when.settings.sparse_infill]
+wall_overlap = "10%"
+[when.settings.speed]
+inner_wall = 30
+internal_solid_infill = 50
+outer_wall = 25
+small_wall = 25
+sparse_infill = 50
+
+[[when]]
+printer = "prusa/xl-base"
+[when.settings.speed]
+sparse_infill = 55

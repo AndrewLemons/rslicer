@@ -1,0 +1,15 @@
+schema = 1
+kind = "process"
+id = "eryone/standard-0.30"
+name = "Standard"
+extends = "eryone/base"
+
+[for]
+printer = ["eryone/er20", "eryone/er20-klipper"]
+nozzle = 0.6
+
+[settings.ironing]
+inset = 0.31
+
+[settings.layer]
+height = 0.3

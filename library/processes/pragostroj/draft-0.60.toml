@@ -1,0 +1,28 @@
+schema = 1
+kind = "process"
+id = "pragostroj/draft-0.60"
+name = "Draft"
+extends = "pragostroj/base"
+
+[for]
+printer = "pragostroj/base"
+nozzle = 1.2
+
+[settings.bottom_shell]
+thickness = 1.2
+
+[settings.layer]
+first_layer_height = 0.6
+height = 0.6
+
+[settings.line_width]
+default = 1.2
+inner_wall = 1.2
+internal_solid_infill = 1.2
+outer_wall = 1.2
+sparse_infill = 1.44
+support = 1.2
+top_surface = 1.2
+
+[settings.top_shell]
+thickness = 3.6

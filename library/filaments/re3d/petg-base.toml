@@ -1,0 +1,44 @@
+schema = 1
+kind = "filament"
+id = "re3d/petg-base"
+name = "re3D PETG base"
+extends = "base/petg"
+abstract = true
+
+[settings.cooling]
+min_layer_time = 20
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.fan]
+max_layer_time = 20
+support_interface_speed = 100
+
+[settings.fan.overhang]
+speed = 80
+
+[settings.gcode]
+filament_end = " "
+
+[settings.material]
+diameter = 2.85
+min_nozzle_hardness = 0
+price = 0
+
+[settings.pressure_advance]
+value = 0.205
+
+[settings.temperature]
+max_nozzle = 260
+
+[settings.temperature.bed]
+cool = 70
+engineering = 70
+supertack = 35
+
+[settings.temperature.first_layer_bed]
+cool = 70
+engineering = 70
+supertack = 35

@@ -1,0 +1,51 @@
+schema = 1
+kind = "printer"
+id = "kingroon/kp3s-pro-s1"
+name = "KP3S PRO S1"
+extends = "kingroon/marlin-base"
+
+[printer]
+maker = "Kingroon"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/kingroon/kp3s-pro-s1.png"
+bed = { model = "assets/kingroon/kp3s-pro-s1-bed.stl", texture = "assets/kingroon/klp1-bed.svg" }
+default = { process = "kingroon/standard-0.20", filaments = ["generic/pla"] }
+starter_filaments = ["generic/abs", "generic/asa", "generic/pa", "generic/pa-cf", "generic/pc", "generic/petg", "generic/pla", "generic/pla-cf", "generic/pva", "generic/tpu"]
+
+[settings.bed]
+printable_area = [[0, 0], [200, 0], [200, 200], [0, 200]]
+printable_height = 200
+
+[settings.limits.max_acceleration]
+extruding = 1250
+retracting = 1250
+x = 3000
+y = 3000
+z = 200
+
+[settings.limits.max_speed]
+e = 120
+
+[settings.retraction]
+length = 1.4
+min_travel = 1
+on_layer_change = false
+speed = 35
+
+[settings.wipe]
+enabled = false
+
+[settings.z_hop]
+height = 0.3
+
+[[when]]
+mode = "quiet"
+[when.settings.limits.max_acceleration]
+extruding = 20000
+retracting = 5000
+x = 20000
+y = 20000
+[when.settings.limits.max_speed]
+e = 25

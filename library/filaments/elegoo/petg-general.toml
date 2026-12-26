@@ -1,0 +1,23 @@
+schema = 1
+kind = "filament"
+id = "elegoo/petg-general"
+name = "PETG"
+extends = "elegoo/petg-base"
+
+[settings.fan.overhang]
+threshold = "50%"
+
+[settings.flow]
+max_volumetric_speed = 11
+
+[settings.material]
+density = 1.25
+vendor = "Elegoo"
+
+[settings.pressure_advance]
+value = 0.05
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 8
+volume = 5

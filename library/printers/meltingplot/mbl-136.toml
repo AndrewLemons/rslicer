@@ -1,0 +1,38 @@
+schema = 1
+kind = "printer"
+id = "meltingplot/mbl-136"
+name = "MBL 136"
+extends = "meltingplot/base"
+
+[printer]
+maker = "Meltingplot"
+nozzles = [0.4, 0.6, 0.8, 1.0, 1.2]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/meltingplot/mbl-133.png"
+bed = { model = "assets/meltingplot/mbl-136-bed.stl", texture = "assets/meltingplot/mbl-136-bed.svg" }
+default = { process = "meltingplot/fine-0.18", filaments = ["meltingplot/pla"] }
+starter_filaments = ["meltingplot/abs", "meltingplot/asa", "meltingplot/petg", "meltingplot/pla"]
+
+[settings.bed]
+printable_height = 396
+
+[[when]]
+nozzle = 1.0
+[when.printer]
+default = { process = "meltingplot/optimal-0.48" }
+
+[[when]]
+nozzle = 1.2
+[when.printer]
+default = { process = "meltingplot/optimal-0.56" }
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "meltingplot/standard-0.30" }
+
+[[when]]
+nozzle = 0.8
+[when.printer]
+default = { process = "meltingplot/standard-0.38" }

@@ -1,0 +1,45 @@
+schema = 1
+kind = "filament"
+id = "bambu/generic-pps-cf"
+name = "Generic PPS-CF"
+extends = "bambu/pps-cf-base"
+
+[filament]
+codes = { bambu = "GFT98" }
+
+[for]
+printer = ["bambu/h2c", "bambu/h2d", "bambu/h2d-pro", "bambu/h2s", "bambu/x1e"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.flow]
+max_volumetric_speed = 3
+
+[settings.material]
+price = 240
+vendor = "Generic"
+
+[[when]]
+printer = "bambu/h2c"
+[when.settings.prime_volume]
+filament_change = 30
+[when.settings.ramming.extruder_change]
+length = 4
+
+[[when]]
+printer = "bambu/h2c"
+nozzle = [0.6, 0.8]
+[when.settings.material]
+printable_extruders = 1
+
+[[when]]
+printer = ["bambu/h2s", "bambu/x1e"]
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+
+'''
+filament_start = '''
+; Filament gcode
+{if activate_air_filtration[current_extruder] && support_air_filtration}
+M106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} 
+{endif}'''

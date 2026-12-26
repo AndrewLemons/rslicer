@@ -1,0 +1,36 @@
+schema = 1
+kind = "filament"
+id = "lulzbot/generic-petg"
+name = "Generic PETG"
+extends = "generic/petg"
+replaces = "generic/petg"
+
+[for]
+printer = ["lulzbot/mini-1", "lulzbot/taz-4-or-5", "lulzbot/taz-6", "lulzbot/taz-pro-dual"]
+
+[settings.flow]
+max_volumetric_speed = 6
+
+[settings.material]
+diameter = 2.85
+
+[[when]]
+printer = "lulzbot/mini-1"
+[when.settings.fan]
+max_speed = 60
+min_speed = 40
+[when.settings.material]
+density = 1.24
+[when.settings.temperature]
+first_layer_nozzle = 235
+nozzle = 230
+[when.settings.temperature.bed]
+cool = 80
+engineering = 80
+supertack = 80
+textured_cool = 80
+[when.settings.temperature.first_layer_bed]
+cool = 80
+engineering = 80
+supertack = 80
+textured_cool = 80

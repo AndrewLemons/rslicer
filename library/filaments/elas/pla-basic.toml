@@ -1,0 +1,36 @@
+schema = 1
+kind = "filament"
+id = "elas/pla-basic"
+name = "PLA Basic"
+extends = "base/pla"
+
+[settings.fan]
+max_speed = 80
+min_speed = 60
+
+[settings.flow]
+max_volumetric_speed = 13
+
+[settings.material]
+price = 449.5
+vendor = "Elas"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.025
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 20
+
+[settings.retraction.cut]
+enabled = true
+length = 18
+
+[settings.temperature.bed]
+engineering = 55
+high_temperature = 55
+
+[settings.temperature.first_layer_bed]
+engineering = 55
+high_temperature = 55

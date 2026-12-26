@@ -1,0 +1,72 @@
+schema = 1
+kind = "printer"
+id = "mellow/m1"
+name = "M1"
+extends = "base/klipper"
+
+[printer]
+maker = "Mellow"
+model = "M1"
+nozzles = [0.2, 0.4, 0.6, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/mellow/m1.png"
+bed = { model = "assets/mellow/m1-bed.stl", texture = "assets/mellow/m1-bed.svg" }
+default = { process = "mellow/standard-0.20", filaments = ["generic/pla"] }
+starter_filaments = ["generic/abs", "generic/asa", "generic/pa", "generic/pa-cf", "generic/pc", "generic/petg", "generic/pla", "generic/pla-cf", "generic/pva", "generic/tpu"]
+codes = { mellow = "m1_1" }
+
+[settings.bed]
+printable_area = [[0, 0], [106, 0], [106, 106], [0, 106]]
+printable_height = 100
+
+[settings.gcode]
+end = '''
+PRINT_END'''
+start = '''
+M190 S[bed_temperature_initial_layer_single]
+M109 S[nozzle_temperature_initial_layer]
+PRINT_START EXTRUDER=[nozzle_temperature_initial_layer] BED=[bed_temperature_initial_layer_single]
+'''
+
+[settings.limits.max_acceleration]
+extruding = 8000
+travel = 8000
+x = 8000
+y = 8000
+
+[settings.limits.max_jerk]
+x = 12
+y = 12
+
+[settings.limits.max_speed]
+x = 420
+y = 420
+
+[settings.retraction]
+deretraction_speed = 40
+length = 0.6
+speed = 50
+
+[[when]]
+mode = "normal"
+[when.settings.limits.max_jerk]
+z = 0.2
+
+[[when]]
+nozzle = 0.2
+[when.printer]
+default = { process = "mellow/extra-fine-0.08" }
+[when.settings.layer]
+max_height = 0.16
+
+[[when]]
+nozzle = 0.6
+[when.settings.layer]
+max_height = 0.4
+
+[[when]]
+nozzle = 0.8
+[when.settings.layer]
+max_height = 0.6
+min_height = 0.2

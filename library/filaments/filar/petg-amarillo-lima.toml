@@ -1,0 +1,9 @@
+schema = 1
+kind = "filament"
+id = "filar/petg-amarillo-lima"
+name = "PETG Amarillo Lima"
+extends = "filar/petg-base"
+
+[settings.material]
+color = "#C7E03A"
+vendor = "FilAr"

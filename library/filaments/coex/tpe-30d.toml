@@ -1,0 +1,17 @@
+schema = 1
+kind = "filament"
+id = "coex/tpe-30d"
+name = "TPE 30D"
+extends = "coex/tpu-base"
+
+[settings.flow]
+max_volumetric_speed = 3.5
+
+[settings.material]
+density = 1.15
+vendor = "COEX 3D"
+
+[[when]]
+nozzle = 0.2
+[when.settings.fan]
+min_speed = 80

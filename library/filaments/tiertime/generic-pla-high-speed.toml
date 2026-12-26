@@ -1,0 +1,18 @@
+schema = 1
+kind = "filament"
+id = "tiertime/generic-pla-high-speed"
+name = "Generic PLA High Speed"
+extends = "tiertime/pla-base"
+replaces = "generic/pla-high-speed"
+
+[filament]
+codes = { bambu = "GFL95" }
+
+[for]
+printer = "tiertime/base"
+
+[settings.flow]
+max_volumetric_speed = 18
+
+[settings.material]
+vendor = "Generic"

@@ -1,0 +1,25 @@
+schema = 1
+kind = "filament"
+id = "filar/pla-base"
+name = "FilAr PLA base"
+extends = "base/pla"
+abstract = true
+
+[settings.cooling]
+min_speed = 10
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 20
+
+[settings.temperature]
+first_layer_nozzle = 215
+max_nozzle = 220
+min_nozzle = 200
+nozzle = 210
+
+[settings.temperature.bed]
+textured_pei = 60
+
+[settings.temperature.first_layer_bed]
+textured_pei = 60

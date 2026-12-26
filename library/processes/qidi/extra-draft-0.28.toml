@@ -1,0 +1,26 @@
+schema = 1
+kind = "process"
+id = "qidi/extra-draft-0.28"
+name = "Extra Draft"
+extends = "qidi/base"
+
+[for]
+printer = ["qidi/q-base", "qidi/x3-base"]
+nozzle = 0.4
+
+[settings.layer]
+height = 0.28
+
+[settings.line_width]
+top_surface = 0.45
+
+[settings.solid_infill]
+pattern = "monotonic"
+
+[settings.speed]
+inner_wall = 200
+internal_solid_infill = 200
+sparse_infill = 200
+
+[settings.support]
+top_z_distance = 0.3

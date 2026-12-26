@@ -1,0 +1,34 @@
+schema = 1
+kind = "filament"
+id = "infimech/pc"
+name = "PC"
+extends = "infimech/pc-base"
+
+[for]
+printer = ["infimech/ex", "infimech/ex-aps", "infimech/tx-hardened-steel-nozzle"]
+
+[settings.material]
+vendor = "InfiMech"
+
+[settings.temperature]
+first_layer_nozzle = 260
+nozzle = 260
+
+[[when]]
+printer = ["infimech/ex", "infimech/ex-aps"]
+[when.settings.cooling]
+min_layer_time = 5
+[when.settings.fan]
+max_speed = 30
+[when.settings.fan.overhang]
+speed = 100
+[when.settings.flow]
+ratio = 0.95
+[when.settings.pressure_advance]
+value = 0.034
+[when.settings.temperature]
+nozzle = 270
+[when.settings.temperature.bed]
+high_temperature = 100
+[when.settings.temperature.first_layer_bed]
+high_temperature = 100

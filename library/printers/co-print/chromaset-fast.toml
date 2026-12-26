@@ -1,0 +1,35 @@
+schema = 1
+kind = "printer"
+id = "co-print/chromaset-fast"
+name = "ChromaSet fast"
+extends = "co-print/base"
+
+[printer]
+maker = "Co Print"
+model = "Co Print ChromaSet"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/co-print/chromaset.png"
+bed = { texture = "assets/co-print/chromaset-bed.svg" }
+default = { process = "co-print/fast-0.20", filaments = ["co-print/generic-pla"] }
+starter_filaments = ["co-print/generic-pla"]
+
+[settings.limits.max_acceleration]
+e = 5000
+extruding = 20000
+retracting = 5000
+x = 20000
+y = 20000
+z = 500
+
+[settings.limits.max_jerk]
+e = 5
+x = 20
+y = 20
+z = 0.5
+
+[settings.limits.max_speed]
+x = 700
+y = 700
+z = 20

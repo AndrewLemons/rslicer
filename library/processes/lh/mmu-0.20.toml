@@ -1,0 +1,52 @@
+schema = 1
+kind = "process"
+id = "lh/mmu-0.20"
+name = "MMU"
+extends = "lh/base"
+
+[for]
+printer = "lh/stinger-mmu"
+
+[settings.acceleration]
+bridge = 7000
+default = 20000
+top_surface = 10000
+
+[settings.bottom_surface]
+pattern = "monotonic_line"
+
+[settings.gap_fill]
+surfaces = "everywhere"
+
+[settings.layer]
+height = 0.2
+
+[settings.line_width]
+first_layer = 0.4
+
+[settings.raft]
+first_layer_density = "50%"
+
+[settings.solid_infill]
+detect_narrow = false
+wall_overlap = "8%"
+
+[settings.sparse_infill]
+wall_overlap = "8%"
+
+[settings.speed]
+first_layer_infill = 120
+gap_fill = 220
+inner_wall = 220
+internal_solid_infill = 220
+outer_wall = 220
+small_wall_threshold = 2
+sparse_infill = 220
+support = 400
+support_interface = 400
+top_surface = 150
+
+[settings.wall]
+generator = "arachne"
+loops = 2
+single_on_first_layer = true

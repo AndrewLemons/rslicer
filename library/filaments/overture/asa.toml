@@ -1,0 +1,57 @@
+schema = 1
+kind = "filament"
+id = "overture/asa"
+name = "ASA"
+extends = "base/asa"
+
+[settings.cooling]
+min_layer_time = 2
+
+[settings.fan]
+max_layer_time = 45
+max_speed = 60
+
+[settings.flow]
+max_volumetric_speed = 8
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+
+[settings.material]
+density = 1.14
+price = 29.99
+vendor = "Overture"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 12
+
+[settings.temperature]
+first_layer_nozzle = 270
+max_nozzle = 270
+nozzle = 270
+softening = 106
+
+[settings.temperature.bed]
+supertack = 0
+
+[settings.temperature.first_layer_bed]
+high_temperature = 100
+supertack = 0
+
+[[when]]
+printer = ["bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+[when.settings.fan]
+max_speed = 100
+min_speed = 100
+[when.settings.flow]
+max_volumetric_speed = 10
+ratio = 0.98
+
+[[when]]
+printer = ["bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = 0.2
+[when.settings.flow]
+max_volumetric_speed = 1.6

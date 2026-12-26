@@ -1,0 +1,27 @@
+schema = 1
+kind = "process"
+id = "m3d/high-strength"
+name = "High Strength"
+extends = "m3d/base"
+
+[for]
+printer = "m3d/enabler-d8500"
+
+[settings.bottom_shell]
+layers = 4
+
+[settings.layer]
+height = 0.2
+
+[settings.output]
+filename_format = "{input_filename_base}_Strong_{print_time}.gcode"
+
+[settings.sparse_infill]
+pattern = "gyroid"
+
+[settings.speed]
+inner_wall = 80
+outer_wall = 40
+
+[settings.wall]
+loops = 4

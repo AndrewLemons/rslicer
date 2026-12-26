@@ -1,0 +1,19 @@
+schema = 1
+kind = "filament"
+id = "qidi/bambu-pla"
+name = "Bambu PLA"
+extends = "qidi/pla-base"
+
+[for]
+printer = ["qidi/klipper-base", "qidi/marlin-base"]
+
+[settings.material]
+density = 1.24
+vendor = "Bambu Lab"
+
+[[when]]
+printer = "qidi/x-max-4"
+[when.settings.cooling]
+min_layer_time = 4
+[when.settings.fan]
+min_speed = 60

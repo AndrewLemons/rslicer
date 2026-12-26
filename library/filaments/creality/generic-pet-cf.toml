@@ -1,0 +1,215 @@
+schema = 1
+kind = "filament"
+id = "creality/generic-pet-cf"
+name = "Generic PET-CF"
+extends = "base/pet-cf"
+
+[for]
+printer = ["creality/ender-3-v3-plus", "creality/k1-cfs-c", "creality/k1-max-cfs-c", "creality/k1c", "creality/k1c-cfs-c", "creality/k2-plus", "creality/k2-pro"]
+nozzle = 0.4
+
+[settings.cooling]
+min_layer_time = 3
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.fan]
+max_layer_time = 30
+max_speed = 80
+min_speed = 30
+
+[settings.fan.overhang]
+speed = 80
+threshold = "25%"
+
+[settings.flow]
+max_volumetric_speed = 10
+ratio = 0.926
+
+[settings.gcode]
+filament_end = '''
+;filament end gcode 
+'''
+filament_start = '''
+;filament start gcode
+{if (layer_z > first_layer_height) }
+M104 S[nozzle_temperature]
+{else} 
+M104 S[first_layer_temperature]
+{endif}'''
+
+[settings.material]
+density = 1.3
+min_nozzle_hardness = 0
+price = 90
+vendor = "Generic"
+
+[settings.retraction]
+before_wipe = "100%"
+length = 0.8
+
+[settings.temperature]
+chamber = 40
+first_layer_nozzle = 290
+max_nozzle = 320
+min_nozzle = 280
+nozzle = 290
+softening = 110
+
+[settings.temperature.bed]
+cool = 80
+engineering = 105
+textured_pei = 80
+
+[settings.temperature.first_layer_bed]
+cool = 105
+engineering = 105
+high_temperature = 80
+textured_pei = 80
+
+[[when]]
+printer = "creality/ender-3-v3-plus"
+[when.settings.gcode]
+filament_start = '''
+;filament start gcode
+'''
+[when.settings.material]
+density = 1.24
+
+[[when]]
+printer = ["creality/ender-3-v3-plus", "creality/k1-cfs-c", "creality/k1-max-cfs-c", "creality/k1c-cfs-c"]
+[when.settings.retraction]
+deretraction_speed = 0
+extra_restart_length = 0
+min_travel = 2
+on_layer_change = false
+speed = 30
+[when.settings.wipe]
+distance = 1
+enabled = false
+[when.settings.z_hop]
+above = 0
+below = 0
+height = 0.4
+surfaces = "all"
+type = "normal"
+
+[[when]]
+printer = "creality/k1-max-cfs-c"
+[when.settings.gcode]
+filament_start = '''
+;filament start gcode
+{if (layer_z > initial_layer_print_height) }
+M104 S[nozzle_temperature]
+{else} 
+M104 S[first_layer_temperature]
+{endif}
+'''
+
+[[when]]
+printer = ["creality/k1c", "creality/k1c-cfs-c"]
+[when.settings.gcode]
+filament_start = '''
+;filament start gcode
+{if (layer_z > first_layer_height) }
+M104 S[nozzle_temperature]
+{else} 
+M104 S[first_layer_temperature]
+{endif}
+'''
+[when.settings.retraction]
+deretraction_speed = 0
+extra_restart_length = 0
+min_travel = 2
+on_layer_change = false
+speed = 30
+[when.settings.wipe]
+distance = 1
+enabled = false
+[when.settings.z_hop]
+height = 0.4
+surfaces = "all"
+type = "normal"
+
+[[when]]
+printer = "creality/k2-plus"
+[when.settings.cooling]
+min_layer_time = 8
+min_speed = 20
+[when.settings.fan]
+always_on = false
+max_speed = 50
+min_speed = 10
+[when.settings.fan.overhang]
+speed = 70
+threshold = "10%"
+[when.settings.flow]
+max_volumetric_speed = 8
+ratio = 0.95
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+{if (layer_z > first_layer_height) }
+M104 S[nozzle_temperature]
+{else} 
+M104 S[first_layer_temperature]
+{endif}'''
+[when.settings.pressure_advance]
+value = 0.034
+[when.settings.retraction]
+before_wipe = "80%"
+length = 1.2
+[when.settings.temperature]
+control_chamber = true
+[when.settings.temperature.bed]
+cool = 90
+high_temperature = 90
+textured_pei = 90
+[when.settings.temperature.first_layer_bed]
+cool = 90
+high_temperature = 90
+textured_pei = 90
+
+[[when]]
+printer = "creality/k2-pro"
+[when.settings.cooling]
+min_layer_time = 8
+min_speed = 20
+[when.settings.fan]
+always_on = false
+max_speed = 60
+min_speed = 20
+[when.settings.fan.overhang]
+threshold = "10%"
+[when.settings.flow]
+max_volumetric_speed = 8
+ratio = 0.95
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+{if (layer_z > first_layer_height) }
+M104 S[nozzle_temperature]
+{else} 
+M104 S[first_layer_temperature]
+{endif}'''
+[when.settings.pressure_advance]
+value = 0.03
+[when.settings.retraction]
+before_wipe = "80%"
+length = 1.2
+[when.settings.temperature]
+control_chamber = true
+max_nozzle = 300
+[when.settings.temperature.bed]
+cool = 100
+high_temperature = 90
+textured_pei = 90
+[when.settings.temperature.first_layer_bed]
+cool = 100
+high_temperature = 90
+textured_pei = 90

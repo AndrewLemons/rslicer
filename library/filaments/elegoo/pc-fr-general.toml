@@ -1,0 +1,41 @@
+schema = 1
+kind = "filament"
+id = "elegoo/pc-fr-general"
+name = "PC-FR"
+extends = "elegoo/pc-base"
+
+[settings.cooling]
+min_layer_time = 10
+
+[settings.fan]
+max_speed = 40
+
+[settings.flow]
+max_volumetric_speed = 18
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode
+'''
+
+[settings.material]
+density = 1.1
+vendor = "Elegoo"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.05
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 16
+volume = 5
+
+[settings.temperature]
+first_layer_nozzle = 280
+
+[settings.temperature.bed]
+supertack = 0
+
+[settings.temperature.first_layer_bed]
+supertack = 0

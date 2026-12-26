@@ -1,0 +1,191 @@
+schema = 1
+kind = "process"
+id = "snapmaker/standard-0.20"
+name = "Standard"
+extends = "snapmaker/base"
+description = "Standard profile for the Snapmaker U1 mixed-nozzle configuration (T0/T1 = 0.4 mm, T2/T3 = 0.6 mm). Line widths are expressed as percentages of nozzle diameter so they scale correctly per tool. Use T0/T1 for detail work and outer walls; use T2/T3 for fast infill or large structural features."
+
+[[for]]
+printer = ["snapmaker/klipper-base", "snapmaker/marlin2-base"]
+nozzle = 0.4
+
+[[for]]
+printer = "snapmaker/u1"
+nozzle = 0.6
+
+[settings.layer]
+height = 0.2
+
+[settings.speed]
+bridge = 50
+first_layer_infill = 75
+
+[settings.top_shell]
+layers = 4
+paint_penetration_layers = 4
+thickness = 0.8
+
+[[when]]
+printer = ["snapmaker/a250-base", "snapmaker/a250-dual", "snapmaker/a250-dual-bkit", "snapmaker/a250-dual-qs-b-kit", "snapmaker/a250-dual-qskit", "snapmaker/a350-base", "snapmaker/a350-dual", "snapmaker/a350-dual-bkit", "snapmaker/a350-dual-qs-b-kit", "snapmaker/a350-dual-qskit"]
+[when.settings.speed]
+first_layer_infill = 60
+inner_wall = 90
+outer_wall = 70
+[when.settings.speed.overhang]
+from_10_percent = 40
+from_25_percent = 20
+
+[[when]]
+printer = "snapmaker/u1"
+[when.settings.gap_fill]
+min_length = 0
+surfaces = "nowhere"
+[when.settings.layer]
+first_layer_height = 0.25
+[when.settings.prime_tower]
+cone_angle = 15
+purge_line_spacing = "100%"
+[when.settings.prime_volume]
+default = 45
+[when.settings.seam]
+gap = "10%"
+[when.settings.speed]
+first_layer_infill = 105
+internal_bridge = "150%"
+top_surface = 200
+[when.settings.speed.overhang]
+from_50_percent = 30
+[when.settings.top_shell]
+layers = 5
+paint_penetration_layers = 5
+thickness = 1
+
+[[when]]
+printer = "snapmaker/u1"
+nozzle = 0.6
+[when.settings.elephant_foot]
+compensation = 0
+[when.settings.flow_ratio]
+bridge = 0.95
+[when.settings.speed]
+first_layer = 30
+first_layer_infill = 60
+[when.settings.top_shell]
+layers = 4
+paint_penetration_layers = 3
+thickness = 0.8
+
+[[when]]
+printer = "snapmaker/u1"
+nozzle = 0.6
+nozzle_flow = "standard"
+[when.settings.speed]
+sparse_infill = 250
+
+[[when]]
+printer = "snapmaker/u1-0.4-plus-0.6"
+[when.settings.acceleration]
+bridge = "50%"
+default = 10000
+inner_wall = 10000
+internal_solid_infill = "100%"
+outer_wall = 5000
+sparse_infill = "100%"
+top_surface = 2000
+travel = 10000
+[when.settings.bridge]
+thick = false
+[when.settings.brim]
+gap = 0.1
+[when.settings.elephant_foot]
+compensation = 0.15
+[when.settings.flow_ratio]
+bottom_surface = 1
+bridge = 1
+[when.settings.fuzzy_skin]
+point_distance = 0.3
+thickness = 0.2
+walls = "disabled"
+[when.settings.jerk]
+first_layer = 9
+infill = 9
+inner_wall = 9
+outer_wall = 9
+top_surface = 9
+travel = 12
+[when.settings.layer]
+first_layer_height = 0.25
+[when.settings.line_width]
+default = "105%"
+first_layer = "125%"
+inner_wall = "112%"
+internal_solid_infill = "105%"
+outer_wall = "105%"
+sparse_infill = "105%"
+support = "105%"
+top_surface = "105%"
+[when.settings.ooze_prevention]
+preheat_time = 30
+temperature_change = -150
+[when.settings.output]
+filename_format = "{input_filename_base}_{filament_type[initial_no_support_extruder]}_{int(total_weight*10) / 10.0}g_{print_time}.gcode"
+[when.settings.output.exclude_object]
+enabled = true
+[when.settings.prime_tower]
+cone_angle = 15
+extra_rib_length = 8
+max_speed = 90
+purge_line_spacing = "100%"
+rotation_angle = 0
+width = 30
+[when.settings.prime_volume]
+default = 45
+[when.settings.seam]
+gap = "10%"
+[when.settings.sparse_infill]
+pattern = "cross_hatch"
+[when.settings.speed]
+first_layer = 50
+first_layer_infill = 105
+first_layer_travel = "100%"
+gap_fill = 250
+inner_wall = 300
+internal_solid_infill = 250
+outer_wall = 200
+sparse_infill = 270
+support = 150
+support_interface = 80
+top_surface = 200
+travel = 500
+[when.settings.speed.overhang]
+from_50_percent = 30
+[when.settings.support]
+bottom_z_distance = 0.2
+critical_regions_only = false
+expansion = 0
+on_build_plate_only = false
+pattern = "default"
+skip_bridges = false
+style = "default"
+top_z_distance = 0.2
+wall_count = 0
+xy_distance = 0.35
+[when.settings.support.interface]
+bottom_layers = 2
+bottom_spacing = 0.5
+top_spacing = 0.5
+[when.settings.support.tree]
+branch_angle = 45
+branch_diameter = 2
+[when.settings.top_shell]
+layers = 5
+paint_penetration_layers = 5
+thickness = 1
+[when.settings.top_surface]
+pattern = "monotonic_line"
+[when.settings.travel]
+avoid_crossing_walls = false
+[when.settings.wall]
+single_on_top = true
+[when.settings.wipe]
+on_loops = false

@@ -1,0 +1,9 @@
+schema = 1
+kind = "filament"
+id = "filar/petg-azul-imperial"
+name = "PETG Azul Imperial"
+extends = "filar/petg-base"
+
+[settings.material]
+color = "#14306B"
+vendor = "FilAr"

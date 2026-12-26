@@ -1,0 +1,47 @@
+schema = 1
+kind = "filament"
+id = "elegoo/generic-petg"
+name = "Generic PETG"
+extends = "generic/petg"
+replaces = "generic/petg"
+
+[[for]]
+printer = ["elegoo/neptune", "elegoo/neptune-2", "elegoo/neptune-2d", "elegoo/neptune-2s", "elegoo/neptune-3", "elegoo/neptune-4", "elegoo/neptune-4-max", "elegoo/neptune-4-plus", "elegoo/neptune-4-pro", "elegoo/neptune-x"]
+
+[[for]]
+printer = ["elegoo/neptune-3-max", "elegoo/neptune-3-plus", "elegoo/neptune-3-pro"]
+nozzle = [0.4, 0.6, 0.8, 1.0]
+
+[settings.fan]
+max_layer_time = 30
+max_speed = 50
+
+[settings.fan.overhang]
+speed = 90
+threshold = "25%"
+
+[settings.flow]
+ratio = 0.95
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+'''
+
+[settings.ramming.multi_tool]
+enabled = false
+flow = 10
+volume = 10
+
+[settings.temperature]
+first_layer_nozzle = 240
+nozzle = 240
+
+[settings.temperature.bed]
+supertack = 35
+
+[settings.temperature.first_layer_bed]
+supertack = 35

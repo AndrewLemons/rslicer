@@ -1,0 +1,54 @@
+schema = 1
+kind = "filament"
+id = "base/hips"
+name = "HIPS base"
+abstract = true
+
+[settings.cooling]
+min_layer_time = 6
+min_speed = 20
+
+[settings.fan]
+max_layer_time = 10
+max_speed = 60
+min_speed = 0
+off_first_layers = 3
+
+[settings.fan.overhang]
+speed = 80
+threshold = "25%"
+
+[settings.flow]
+max_volumetric_speed = 8
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+filament_start = '''
+; filament start gcode
+'''
+
+[settings.material]
+density = 1.06
+min_nozzle_hardness = 3
+price = 22.99
+type = "HIPS"
+
+[settings.temperature]
+first_layer_nozzle = 240
+max_nozzle = 270
+min_nozzle = 220
+nozzle = 240
+
+[settings.temperature.bed]
+cool = 0
+engineering = 90
+high_temperature = 90
+textured_pei = 90
+
+[settings.temperature.first_layer_bed]
+cool = 0
+engineering = 90
+high_temperature = 90
+textured_pei = 90

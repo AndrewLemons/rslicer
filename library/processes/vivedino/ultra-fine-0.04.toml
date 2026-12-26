@@ -1,0 +1,24 @@
+schema = 1
+kind = "process"
+id = "vivedino/ultra-fine-0.04"
+name = "Ultra Fine"
+extends = "vivedino/base"
+
+[for]
+printer = ["vivedino/xplorer-dual-gantry", "vivedino/xplorer-idex", "vivedino/xplorer-iqex", "vivedino/xplorer-single"]
+nozzle = 0.4
+
+[settings.bottom_shell]
+layers = 7
+
+[settings.flow_ratio]
+top_surface = 1
+
+[settings.layer]
+height = 0.04
+
+[settings.skirt]
+distance = 3
+
+[settings.top_shell]
+layers = 9

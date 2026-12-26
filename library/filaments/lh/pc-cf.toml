@@ -1,0 +1,85 @@
+schema = 1
+kind = "filament"
+id = "lh/pc-cf"
+name = "PC CF"
+extends = "base/pc"
+
+[for]
+printer = "lh/base"
+
+[settings.cooling]
+min_layer_time = 7
+min_speed = 12
+
+[settings.fan]
+max_layer_time = 11
+max_speed = 5
+min_speed = 5
+off_first_layers = 4
+
+[settings.fan.overhang]
+speed = 35
+threshold = "50%"
+
+[settings.filament_change]
+cooling_end_speed = 0
+cooling_moves = 0
+cooling_start_speed = 0
+loading_speed = 0
+loading_start_speed = 0
+unloading_speed = 0
+unloading_start_speed = 0
+
+[settings.flow]
+max_volumetric_speed = 35
+ratio = 0.945
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode
+; MPC_SET HEATER=extruder FILAMENT_DENSITY=1.36 FILAMENT_HEAT_CAPACITY=2.6
+MAX_FAN LINK_AUX=0'''
+
+[settings.material]
+density = 1.18
+shrinkage_xy = "99.8%"
+vendor = "LH Stinger"
+
+[settings.notes]
+filament = '''
+Extrusion Override set to a higher value
+Aux disabled
+Z-Offset increased to 0.025 due to nozzle expansion at 300C'''
+
+[settings.pressure_advance]
+enabled = true
+value = 0.025
+
+[settings.prime_tower]
+min_purge = 0
+
+[settings.ramming.multi_tool]
+flow = 0
+volume = 0
+
+[settings.retraction]
+length = 0.4
+
+[settings.temperature]
+first_layer_nozzle = 300
+max_nozzle = 300
+min_nozzle = 270
+nozzle = 300
+softening = 140
+
+[settings.temperature.bed]
+cool = 60
+engineering = 60
+high_temperature = 105
+textured_pei = 60
+
+[settings.temperature.first_layer_bed]
+cool = 60
+engineering = 60
+high_temperature = 105
+textured_pei = 60

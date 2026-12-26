@@ -1,0 +1,140 @@
+schema = 1
+kind = "process"
+id = "sovol/standard-0.50"
+name = "Standard"
+extends = "sovol/base"
+
+[for]
+printer = ["sovol/sv08-max", "sovol/zero"]
+nozzle = 1.0
+
+[settings.acceleration]
+default = 22000
+inner_wall = 22000
+outer_wall = 16000
+top_surface = 16000
+travel = 38000
+
+[settings.jerk]
+travel = 5
+
+[settings.layer]
+first_layer_height = 0.6
+height = 0.5
+
+[settings.line_width]
+default = 1.1
+first_layer = 1.5
+inner_wall = 1.1
+internal_solid_infill = 1.1
+outer_wall = 1.1
+sparse_infill = 1.1
+support = 1.1
+top_surface = 1.1
+
+[settings.skirt]
+distance = 0.8
+layers = 1
+
+[settings.sparse_infill]
+density = "15%"
+min_area = 15
+pattern = "grid"
+wall_overlap = "20%"
+
+[settings.speed]
+bridge = 45
+gap_fill = 35
+inner_wall = 45
+internal_bridge = 200
+internal_solid_infill = 45
+outer_wall = 30
+small_wall = 45
+sparse_infill = 70
+support = 60
+top_surface = 35
+
+[settings.support]
+bottom_z_distance = 0.235
+pattern_spacing = 3.5
+style = "snug"
+top_z_distance = 0.5
+type = "tree_auto"
+xy_distance = 0.35
+
+[settings.support.interface]
+bottom_spacing = 0.2
+pattern = "grid"
+top_layers = 5
+
+[settings.support.organic]
+tip_diameter = 1.1
+
+[settings.top_shell]
+thickness = 1
+
+[settings.wall]
+loops = 2
+
+[[when]]
+printer = "sovol/sv08-max"
+[when.settings.acceleration]
+default = 20000
+inner_wall = 8000
+outer_wall = 6000
+top_surface = 5000
+travel = 20000
+[when.settings.acceleration.to_deceleration]
+factor = "50%"
+[when.settings.bottom_shell]
+layers = 3
+[when.settings.bottom_surface]
+pattern = "rectilinear"
+[when.settings.bridge]
+thick = false
+[when.settings.elephant_foot]
+compensation = 0
+[when.settings.flow_ratio]
+bridge = 1
+[when.settings.internal_bridge]
+thick = false
+[when.settings.layer]
+precise_z = true
+[when.settings.output]
+filename_format = "{printer_model}_{input_filename_base}_{filament_type[0]}_{layer_height}_{print_time}.gcode"
+[when.settings.prime_tower]
+enabled = true
+[when.settings.raft]
+first_layer_density = "100%"
+first_layer_expansion = 10
+[when.settings.seam]
+gap = "5%"
+[when.settings.sparse_infill]
+density = "10%"
+wall_overlap = "15%"
+[when.settings.speed]
+first_layer = 30
+first_layer_infill = 55
+internal_bridge = 50
+travel = 600
+[when.settings.speed.overhang]
+from_25_percent = 30
+from_50_percent = 10
+from_75_percent = 5
+[when.settings.support]
+style = "default"
+threshold_angle = 20
+type = "normal_auto"
+[when.settings.support.interface]
+bottom_spacing = 0.5
+pattern = "auto"
+top_layers = 2
+top_spacing = 0.5
+[when.settings.support.organic]
+tip_diameter = 0.8
+[when.settings.top_shell]
+layers = 3
+[when.settings.travel]
+max_detour = "100%"
+[when.settings.wall]
+detect_thin = false

@@ -1,0 +1,36 @@
+schema = 1
+kind = "filament"
+id = "elegoo/abs-base"
+name = "Elegoo ABS base"
+extends = "base/abs"
+abstract = true
+
+[settings.cooling]
+min_speed = 20
+
+[settings.exhaust_fan]
+on_completion_speed = 70
+
+[settings.flow]
+ratio = 0.98
+
+[settings.gcode]
+filament_start = '''
+; Filament start gcode
+'''
+
+[settings.material]
+min_nozzle_hardness = 3
+
+[settings.temperature]
+nozzle = 270
+softening = 100
+
+[settings.temperature.bed]
+engineering = 90
+high_temperature = 90
+textured_pei = 90
+
+[settings.temperature.first_layer_bed]
+engineering = 90
+textured_pei = 90

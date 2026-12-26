@@ -1,0 +1,9 @@
+schema = 1
+kind = "filament"
+id = "filar/pla-gris-plata"
+name = "PLA Gris Plata"
+extends = "filar/pla-base"
+
+[settings.material]
+color = "#8C8686"
+vendor = "FilAr"

@@ -1,0 +1,171 @@
+schema = 1
+kind = "filament"
+id = "flashforge/generic-petg"
+name = "Generic PETG"
+extends = "flashforge/petg-base"
+replaces = "generic/petg"
+
+[filament]
+codes = { bambu = "GFG99" }
+
+[[for]]
+printer = ["flashforge/ad5x", "flashforge/adventurer-4-series", "flashforge/adventurer-5m", "flashforge/adventurer-5m-pro", "flashforge/artemis", "flashforge/guider-2s", "flashforge/guider-3-ultra"]
+nozzle_flow = "standard"
+
+[[for]]
+printer = "flashforge/adventurer-a5"
+nozzle = 0.25
+
+[[for]]
+printer = "flashforge/adventurer-4-series"
+nozzle = 0.3
+
+[settings.auxiliary_fan]
+speed = 50
+
+[settings.fan]
+max_speed = 80
+min_speed = 80
+support_interface_speed = 90
+
+[settings.flow]
+max_volumetric_speed = 1.2
+
+[settings.material]
+vendor = "Generic"
+
+[settings.temperature]
+nozzle = 255
+
+[settings.temperature.bed]
+cool = 85
+engineering = 85
+supertack = 60
+textured_cool = 40
+textured_pei = 85
+
+[settings.temperature.first_layer_bed]
+cool = 85
+engineering = 85
+supertack = 60
+textured_cool = 40
+textured_pei = 85
+
+[[when]]
+printer = ["flashforge/ad5x", "flashforge/adventurer-5m", "flashforge/adventurer-5m-pro"]
+[when.settings.cooling]
+min_layer_time = 8
+min_speed = 30
+[when.settings.fan]
+max_speed = 100
+[when.settings.flow]
+max_volumetric_speed = 12
+ratio = 1
+[when.settings.pressure_advance]
+value = 0.046
+[when.settings.temperature]
+first_layer_nozzle = 255
+[when.settings.temperature.bed]
+high_temperature = 70
+[when.settings.temperature.first_layer_bed]
+high_temperature = 70
+
+[[when]]
+printer = ["flashforge/ad5x", "flashforge/adventurer-5m", "flashforge/adventurer-5m-pro"]
+nozzle = 0.25
+[when.settings.cooling]
+min_speed = 15
+[when.settings.fan]
+max_speed = 80
+[when.settings.flow]
+max_volumetric_speed = 1.5
+[when.settings.pressure_advance]
+value = 0.1
+
+[[when]]
+printer = "flashforge/adventurer-4-series"
+[when.settings.cooling]
+min_speed = 30
+[when.settings.fan]
+max_speed = 100
+[when.settings.flow]
+max_volumetric_speed = 20
+ratio = 1.09
+[when.settings.pressure_advance]
+enabled = false
+value = 0
+[when.settings.temperature]
+first_layer_nozzle = 235
+nozzle = 235
+[when.settings.temperature.bed]
+high_temperature = 65
+[when.settings.temperature.first_layer_bed]
+high_temperature = 70
+
+[[when]]
+printer = "flashforge/artemis"
+[when.settings.cooling]
+min_speed = 30
+[when.settings.fan]
+max_speed = 90
+min_speed = 40
+[when.settings.flow]
+max_volumetric_speed = 12
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode 
+; right_extruder_material:PETG'''
+[when.settings.pressure_advance]
+enabled = false
+value = 0
+[when.settings.temperature]
+first_layer_nozzle = 235
+max_nozzle = 250
+nozzle = 235
+
+[[when]]
+printer = ["flashforge/guider-2s", "flashforge/guider-3-ultra"]
+[when.settings.fan]
+max_speed = 100
+[when.settings.filament_change]
+unloading_speed = 35
+unloading_start_speed = 40
+[when.settings.flow]
+max_volumetric_speed = 12
+ratio = 0.97
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode'''
+[when.settings.pressure_advance]
+value = 0.036
+[when.settings.prime_tower]
+min_purge = 5
+[when.settings.temperature]
+first_layer_nozzle = 250
+min_nozzle = 230
+nozzle = 250
+[when.settings.temperature.bed]
+high_temperature = 75
+[when.settings.temperature.first_layer_bed]
+high_temperature = 75
+
+[[when]]
+printer = ["flashforge/guider-2s", "flashforge/guider-3-ultra"]
+nozzle = 0.6
+[when.settings.cooling]
+min_speed = 12
+[when.settings.flow]
+ratio = 1.01
+[when.settings.pressure_advance]
+value = 0.042
+
+[[when]]
+printer = ["flashforge/guider-2s", "flashforge/guider-3-ultra"]
+nozzle = 0.8
+[when.settings.cooling]
+min_speed = 12
+[when.settings.flow]
+max_volumetric_speed = 15
+ratio = 0.99
+[when.settings.pressure_advance]
+value = 0.046

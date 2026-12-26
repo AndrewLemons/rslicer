@@ -1,0 +1,64 @@
+schema = 1
+kind = "filament"
+id = "polymaker/fiberon-pa12-cf10"
+name = "Fiberon PA12-CF10"
+extends = "polymaker/pa-cf-base"
+
+[for]
+printer = ["bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = 0.4
+
+[settings.auxiliary_fan]
+off_first_layers = 3
+
+[settings.drying]
+cooling_temperature = [150]
+softening_temperature = [150]
+
+[settings.drying.ams]
+heat_distortion_temperature = [165]
+temperature = [65, 85, 65, 85]
+time = [12, 12, 12, 12]
+
+[settings.drying.chamber]
+time = [18]
+
+[settings.exhaust_fan]
+enabled = true
+
+[settings.fan]
+always_on = true
+max_layer_time = 15
+max_speed = 100
+min_speed = 0
+
+[settings.fan.overhang]
+speed = 100
+threshold = "95%"
+
+[settings.flow]
+max_volumetric_speed = 14
+volumetric_speed_coefficients = [0, 0, 0, 0, 0, 0]
+
+[settings.material]
+adhesiveness = 400
+vendor = "Polymaker"
+
+[settings.retraction.extruder_change]
+length = 0
+
+[settings.temperature]
+first_layer_nozzle = 300
+min_nozzle = 280
+nozzle = 300
+softening = 55
+
+[settings.temperature.bed]
+engineering = 40
+high_temperature = 40
+textured_pei = 40
+
+[settings.temperature.first_layer_bed]
+engineering = 40
+high_temperature = 40
+textured_pei = 40

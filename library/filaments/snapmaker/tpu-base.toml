@@ -1,0 +1,41 @@
+schema = 1
+kind = "filament"
+id = "snapmaker/tpu-base"
+name = "Snapmaker TPU base"
+extends = "base/tpu"
+abstract = true
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.filament_change]
+cooling_moves = 0
+loading_speed = 25
+unloading_speed = 25
+unloading_start_speed = 3
+
+[settings.gcode]
+filament_end = ""
+
+[settings.notes]
+filament = '''
+!! It needs to be dried before use.
+Sunlu TPU 95A
+'''
+
+[settings.ramming.multi_tool]
+volume = 0
+
+[settings.retraction]
+length = 0.5
+
+[settings.temperature]
+nozzle = 225
+
+[[when]]
+printer = "snapmaker/marlin2-base"
+[when.settings.temperature]
+first_layer_nozzle = 240
+nozzle = 240
+softening = 138

@@ -1,0 +1,21 @@
+schema = 1
+kind = "printer"
+id = "volumic/exo42-stage-2"
+name = "EXO42 Stage 2"
+extends = "volumic/klipper-base"
+
+[printer]
+maker = "Volumic"
+model = "EXO42 Stage 2"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/volumic/exo42-stage-2.png"
+bed = { model = "assets/volumic/exo42-bed.stl" }
+default = { process = "volumic/normal-speed-stage-2-0.20", filaments = ["volumic/universal-ultra"] }
+starter_filaments = ["volumic/universal-ultra"]
+codes = { volumic = "V420S2" }
+
+[settings.bed]
+printable_area = [[0, 0], [420, 0], [420, 420], [0, 420]]
+printable_height = 420

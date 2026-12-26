@@ -1,0 +1,131 @@
+schema = 1
+kind = "process"
+id = "dremel/base"
+name = "Dremel base"
+extends = "base/common"
+abstract = true
+
+[settings.acceleration]
+default = 2000
+first_layer = 2000
+inner_wall = 2000
+outer_wall = 2000
+travel = 2000
+
+[settings.bottom_shell]
+layers = 10
+thickness = 1
+
+[settings.ironing]
+type = "top"
+
+[settings.output]
+filename_format = "{input_filename_base}_{filament_type[0]}_{print_time}.gcode"
+
+[settings.output.exclude_object]
+enabled = false
+
+[settings.raft]
+first_layer_density = "100%"
+first_layer_expansion = 1.5
+
+[settings.skirt]
+loops = 5
+
+[settings.sparse_infill]
+density = "20%"
+wall_overlap = "12%"
+
+[settings.sparse_infill.combination]
+enabled = true
+
+[settings.speed]
+first_layer = 25
+first_layer_infill = 25
+gap_fill = 55
+inner_wall = 60
+internal_solid_infill = 60
+outer_wall = 30
+slow_layers = 2
+sparse_infill = 55
+support = 60
+support_interface = 55
+top_surface = 35
+travel = 120
+
+[settings.support]
+bottom_z_distance = 0.4
+enabled = true
+expansion = 1.5
+top_z_distance = 0.4
+xy_distance = 1
+
+[settings.support.interface]
+top_spacing = 0.68
+
+[settings.top_shell]
+layers = 3
+thickness = 1
+
+[settings.wall]
+single_on_top = true
+
+[[when]]
+printer = "dremel/3d20"
+[when.settings.acceleration]
+default = 5000
+inner_wall = 5000
+outer_wall = 2500
+top_surface = 1000
+travel = 5000
+[when.settings.bottom_shell]
+layers = 6
+[when.settings.line_width]
+default = 0.4
+first_layer = 0.4
+inner_wall = 0.4
+internal_solid_infill = 0.4
+outer_wall = 0.4
+sparse_infill = 0.4
+support = 0.4
+top_surface = 0.4
+[when.settings.raft]
+first_layer_density = "10%"
+[when.settings.skirt]
+loops = 3
+[when.settings.sparse_infill]
+density = "18%"
+wall_overlap = "18%"
+[when.settings.speed]
+first_layer = 20
+gap_fill = 50
+support = 50
+support_interface = 50
+top_surface = 50
+travel = 100
+[when.settings.support]
+pattern_spacing = 3.5
+[when.settings.support.interface]
+top_spacing = 0.5
+[when.settings.wall]
+distribution_count = 2
+
+[[when]]
+printer = "dremel/3d45"
+[when.settings.line_width]
+default = 0.4
+first_layer = 0.4
+inner_wall = 0.4
+internal_solid_infill = 0.4
+outer_wall = 0.4
+sparse_infill = 0.4
+support = 0.4
+top_surface = 0.4
+[when.settings.speed]
+gap_fill = 35
+internal_solid_infill = 50
+support = 50
+support_interface = 50
+travel = 100
+[when.settings.support.interface]
+top_spacing = 0.5

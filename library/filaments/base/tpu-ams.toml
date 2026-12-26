@@ -1,0 +1,61 @@
+schema = 1
+kind = "filament"
+id = "base/tpu-ams"
+name = "TPU-AMS base"
+abstract = true
+
+[settings.auxiliary_fan]
+speed = 70
+
+[settings.cooling]
+min_layer_time = 10
+
+[settings.exhaust_fan]
+during_print_speed = 70
+on_completion_speed = 70
+
+[settings.fan]
+always_on = true
+max_layer_time = 30
+max_speed = 50
+
+[settings.fan.overhang]
+threshold = "25%"
+
+[settings.flow]
+max_volumetric_speed = 18
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+
+'''
+filament_start = '''
+; filament start gcode
+'''
+
+[settings.material]
+density = 1.26
+min_nozzle_hardness = 3
+price = 34.99
+type = "TPU-AMS"
+
+[settings.temperature]
+first_layer_nozzle = 230
+min_nozzle = 220
+nozzle = 230
+softening = 30
+
+[settings.temperature.bed]
+cool = 30
+engineering = 35
+high_temperature = 35
+supertack = 0
+textured_pei = 35
+
+[settings.temperature.first_layer_bed]
+cool = 30
+engineering = 35
+high_temperature = 35
+supertack = 0
+textured_pei = 35

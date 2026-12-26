@@ -1,0 +1,158 @@
+schema = 1
+kind = "filament"
+id = "anycubic/generic-tpu"
+name = "Generic TPU"
+extends = "anycubic/tpu-base"
+replaces = "generic/tpu"
+
+[filament]
+codes = { bambu = "GFU99" }
+
+[for]
+printer = ["anycubic/4max-pro", "anycubic/4max-pro-2", "anycubic/chiron", "anycubic/i3-mega-s", "anycubic/kobra", "anycubic/kobra-2", "anycubic/kobra-3", "anycubic/kobra-3-max", "anycubic/kobra-3-max-v2", "anycubic/kobra-max", "anycubic/kobra-plus", "anycubic/vyper"]
+nozzle = 0.4
+
+[settings.auxiliary_fan]
+speed = 70
+
+[settings.cooling]
+min_speed = 10
+
+[settings.filament_change]
+cooling_end_speed = 3.4
+cooling_moves = 4
+cooling_start_speed = 2.2
+loading_speed = 28
+loading_start_speed = 3
+unloading_speed = 90
+unloading_start_speed = 100
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+'''
+
+[settings.material]
+min_nozzle_hardness = 0
+vendor = "Generic"
+
+[settings.retraction]
+length = 0.4
+
+[settings.temperature]
+first_layer_nozzle = 240
+min_nozzle = 200
+nozzle = 240
+softening = 60
+
+[settings.temperature.bed]
+cool = 30
+engineering = 30
+textured_pei = 45
+
+[settings.temperature.first_layer_bed]
+cool = 30
+engineering = 30
+textured_pei = 45
+
+[[when]]
+printer = "anycubic/kobra-3"
+[when.settings.cooling]
+min_speed = 20
+[when.settings.fan]
+full_speed_layer = 3
+min_speed = 80
+[when.settings.filament_change]
+cooling_end_speed = 0
+cooling_moves = 0
+cooling_start_speed = 0
+loading_speed = 0
+loading_start_speed = 0
+unloading_speed = 0
+unloading_start_speed = 0
+[when.settings.material]
+price = 0
+[when.settings.pressure_advance]
+value = 0.05
+[when.settings.retraction]
+before_wipe = "0%"
+deretraction_speed = 25
+length = 2
+min_travel = 1
+on_layer_change = true
+speed = 35
+[when.settings.temperature]
+first_layer_nozzle = 230
+max_nozzle = 230
+min_nozzle = 190
+nozzle = 210
+[when.settings.temperature.bed]
+cool = 35
+engineering = 0
+high_temperature = 60
+[when.settings.temperature.first_layer_bed]
+cool = 35
+engineering = 0
+high_temperature = 60
+[when.settings.wipe]
+enabled = true
+
+[[when]]
+printer = "anycubic/kobra-3-max-v2"
+[when.settings.auxiliary_fan]
+speed = 0
+[when.settings.cooling]
+min_speed = 20
+[when.settings.fan]
+full_speed_layer = 3
+[when.settings.fan.overhang]
+threshold = "50%"
+[when.settings.flow]
+max_volumetric_speed = 3
+ratio = 0.97
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode'''
+filament_start = '''
+; filament start gcode'''
+[when.settings.material]
+density = 1.08
+[when.settings.pressure_advance]
+enabled = true
+[when.settings.prime_tower]
+min_purge = 41
+[when.settings.retraction]
+before_wipe = "0%"
+deretraction_speed = 0
+extra_restart_length = 0
+length = 0.8
+min_travel = 1
+on_layer_change = true
+speed = 30
+[when.settings.temperature]
+first_layer_nozzle = 215
+max_nozzle = 230
+min_nozzle = 190
+nozzle = 205
+[when.settings.temperature.bed]
+cool = 35
+engineering = 45
+high_temperature = 65
+textured_pei = 65
+[when.settings.temperature.first_layer_bed]
+cool = 35
+engineering = 45
+high_temperature = 65
+textured_pei = 65
+[when.settings.wipe]
+distance = 1
+enabled = true
+[when.settings.z_hop]
+above = 0.3
+below = 499
+height = 0.4
+surfaces = "all"
+type = "slope"

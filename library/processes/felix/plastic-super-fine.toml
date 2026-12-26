@@ -1,0 +1,22 @@
+schema = 1
+kind = "process"
+id = "felix/plastic-super-fine"
+name = "Plastic Super Fine"
+extends = "felix/base"
+
+[for]
+printer = ["felix/pro-3", "felix/pro-l-3.0", "felix/pro-xl-3.0", "felix/tec-4"]
+nozzle = [0.25, 0.35]
+
+[settings.bottom_shell]
+layers = 9
+
+[settings.layer]
+height = 0.05
+
+[settings.support]
+bottom_z_distance = 0.25
+top_z_distance = 0.25
+
+[settings.top_shell]
+layers = 9

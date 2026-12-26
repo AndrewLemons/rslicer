@@ -1,0 +1,18 @@
+schema = 1
+kind = "process"
+id = "voron/optimal-0.07"
+name = "Optimal"
+extends = "voron/base"
+
+[for]
+printer = "voron/base"
+nozzle = 0.15
+
+[settings.bottom_shell]
+layers = 7
+
+[settings.layer]
+height = 0.07
+
+[settings.top_shell]
+layers = 9

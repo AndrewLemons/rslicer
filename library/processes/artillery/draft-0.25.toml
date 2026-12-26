@@ -1,0 +1,21 @@
+schema = 1
+kind = "process"
+id = "artillery/draft-0.25"
+name = "Draft"
+extends = "artillery/base"
+
+[for]
+printer = ["artillery/genius", "artillery/genius-pro"]
+
+[settings.layer]
+height = 0.25
+
+[settings.support]
+top_z_distance = 0.25
+
+[[when]]
+printer = "artillery/genius-pro"
+[when.settings.bottom_shell]
+layers = 2
+[when.settings.top_shell]
+layers = 2

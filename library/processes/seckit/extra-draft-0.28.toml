@@ -1,0 +1,14 @@
+schema = 1
+kind = "process"
+id = "seckit/extra-draft-0.28"
+name = "Extra Draft"
+extends = "seckit/base"
+
+[for]
+printer = "seckit/base"
+
+[settings.layer]
+height = 0.28
+
+[settings.line_width]
+top_surface = 0.45

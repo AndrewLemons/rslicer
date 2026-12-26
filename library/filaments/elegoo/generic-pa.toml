@@ -1,0 +1,44 @@
+schema = 1
+kind = "filament"
+id = "elegoo/generic-pa"
+name = "Generic PA"
+extends = "elegoo/pa-base"
+replaces = "generic/pa"
+
+[filament]
+codes = { bambu = "GFN99" }
+
+[for]
+printer = ["elegoo/centauri", "elegoo/centauri-carbon", "elegoo/centauri-carbon-2", "elegoo/neptune-4", "elegoo/neptune-4-max", "elegoo/neptune-4-plus", "elegoo/neptune-4-pro", "elegoo/orangestorm-giga"]
+nozzle = [0.4, 0.6, 0.8, 1.0]
+
+[settings.cooling]
+min_layer_time = 12
+
+[settings.fan]
+always_on = true
+max_layer_time = 60
+max_speed = 100
+min_speed = 80
+off_first_layers = 5
+
+[settings.fan.overhang]
+speed = 100
+
+[settings.flow]
+ratio = 0.98
+
+[settings.gcode]
+filament_start = '''
+; Filament start gcode
+'''
+
+[settings.material]
+min_nozzle_hardness = 3
+vendor = "Generic"
+
+[settings.temperature]
+chamber = 60
+first_layer_nozzle = 250
+min_nozzle = 240
+nozzle = 250

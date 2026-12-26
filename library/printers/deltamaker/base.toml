@@ -1,0 +1,61 @@
+schema = 1
+kind = "printer"
+id = "deltamaker/base"
+name = "DeltaMaker base"
+extends = "base/klipper"
+abstract = true
+
+[settings.bed]
+printable_area = [[-69, -120], [-138, 0], [-69, 120], [69, 120], [138, 0], [69, -120]]
+
+[settings.gcode]
+end = '''
+G28
+M104 S0
+M84 ; disable motors'''
+pause = ""
+start = '''
+M104 S[nozzle_temperature_initial_layer] ; set temp
+G28
+M109 S[nozzle_temperature_initial_layer] ; wait for temp
+G28
+G91 ; relative positioning
+G1 Z-40 F4000
+G90 ; absolute positioning
+'''
+
+[settings.limits]
+min_extruding_speed = [0]
+min_travel_speed = [0]
+
+[settings.limits.max_acceleration]
+extruding = 5000
+travel = 0
+x = 3500
+y = 3500
+
+[settings.limits.max_jerk]
+x = 10
+y = 10
+z = 2
+
+[settings.limits.max_speed]
+e = 120
+z = 150
+
+[settings.multi_material]
+single_extruder = false
+
+[settings.retraction]
+before_wipe = "0%"
+deretraction_speed = 40
+length = 7
+min_travel = 2
+speed = 80
+
+[settings.wipe]
+enabled = false
+
+[settings.z_hop]
+height = 0.8
+type = "slope"

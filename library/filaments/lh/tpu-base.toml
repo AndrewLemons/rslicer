@@ -1,0 +1,52 @@
+schema = 1
+kind = "filament"
+id = "lh/tpu-base"
+name = "LH TPU base"
+extends = "base/tpu"
+abstract = true
+
+[settings.auxiliary_fan]
+speed = 55
+
+[settings.fan]
+min_speed = 60
+support_interface_speed = 100
+
+[settings.fan.overhang]
+threshold = "25%"
+
+[settings.filament_change]
+cooling_end_speed = 0
+cooling_moves = 0
+cooling_start_speed = 0
+loading_speed = 0
+loading_start_speed = 0
+unloading_speed = 0
+unloading_start_speed = 0
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+
+[settings.pressure_advance]
+enabled = true
+
+[settings.prime_tower]
+min_purge = 0
+
+[settings.ramming.multi_tool]
+flow = 0
+volume = 0
+
+[settings.retraction]
+deretraction_speed = 20
+
+[settings.temperature.bed]
+supertack = 0
+
+[settings.temperature.first_layer_bed]
+supertack = 0
+
+[settings.wipe]
+enabled = false

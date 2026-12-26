@@ -1,0 +1,20 @@
+schema = 1
+kind = "filament"
+id = "snapmaker/panchroma-pla-luminous"
+name = "Panchroma PLA Luminous"
+extends = "snapmaker/pla-base"
+replaces = "polymaker/panchroma-pla-luminous"
+
+[for]
+printer = "snapmaker/u1"
+nozzle = 0.4
+
+[settings.fan.overhang]
+speed = 75
+
+[settings.material]
+vendor = "Polymaker"
+
+[settings.retraction]
+length = 1.2
+speed = 60

@@ -1,0 +1,76 @@
+schema = 1
+kind = "printer"
+id = "co-print/base"
+name = "Co Print base"
+extends = "base/klipper"
+abstract = true
+
+[settings.bed]
+printable_area = [[0, 0], [225, 0], [225, 225], [0, 225]]
+printable_height = 250
+
+[settings.filament_change]
+cooling_tube_length = 0
+cooling_tube_position = 0
+extra_loading_distance = 0
+parking_position = 0
+
+[settings.gcode]
+before_layer_change = ""
+end = '''
+end_print'''
+filament_change = '''
+FILAMENT_CHANGE LAYER_NUM=[layer_num] NEXT_EXTRUDER=[next_extruder]'''
+layer_change = ""
+pause = ""
+start = '''
+start_print  EXTRUDER=[initial_extruder] EXTRUDER_TEMP=[nozzle_temperature_initial_layer] BED_TEMP=[bed_temperature_initial_layer_single]'''
+
+[settings.limits]
+min_extruding_speed = [0]
+min_travel_speed = [0]
+
+[settings.limits.max_acceleration]
+e = 2500
+extruding = 5000
+retracting = 2500
+travel = 40000
+x = 5000
+y = 5000
+z = 100
+
+[settings.limits.max_jerk]
+x = 8
+y = 8
+z = 0.2
+
+[settings.limits.max_speed]
+e = 100
+z = 10
+
+[settings.nozzle]
+volume = 156
+
+[settings.output]
+thumbnails = [{ size = [300, 300], format = "png" }, { size = [400, 300], format = "png" }, { size = [96, 96], format = "png" }, { size = [32, 32], format = "png" }]
+
+[settings.ramming]
+enabled = false
+
+[settings.retraction]
+before_wipe = "0%"
+length = 0.5
+on_layer_change = false
+speed = 60
+
+[settings.time_estimate]
+filament_load = 9.75
+filament_unload = 9.75
+
+[settings.wipe]
+distance = 2
+
+[settings.z_hop]
+below = 343
+height = 0.2
+type = "spiral"

@@ -1,0 +1,11 @@
+schema = 1
+kind = "filament"
+id = "lh/abs"
+name = "ABS"
+extends = "lh/asa-base"
+
+[for]
+printer = "lh/base"
+
+[settings.material]
+vendor = "LH Stinger"

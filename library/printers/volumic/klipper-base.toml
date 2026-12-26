@@ -1,0 +1,67 @@
+schema = 1
+kind = "printer"
+id = "volumic/klipper-base"
+name = "Volumic Klipper base"
+extends = "base/klipper"
+abstract = true
+
+[settings.bed]
+printable_area = [[0, 0], [300, 0], [300, 200], [0, 200]]
+
+[settings.clearance]
+height_to_lid = 120
+height_to_rod = 40
+radius = 40
+
+[settings.extruder]
+color = ""
+
+[settings.gcode]
+before_layer_change = '''
+G92 E0'''
+filament_change = '''
+M600'''
+layer_change = '''
+TIMELAPSE_TAKE_FRAME'''
+pause = '''
+M601'''
+start = '''
+START_PRINT BED=[first_layer_bed_temperature] EXTRUDER=[first_layer_temperature]'''
+
+[settings.layer]
+max_height = 0.3
+min_height = 0.025
+
+[settings.limits]
+write_to_gcode = false
+
+[settings.limits.max_acceleration]
+e = 0
+extruding = 0
+retracting = 0
+travel = 0
+x = 4500
+y = 4500
+z = 50
+
+[settings.limits.max_jerk]
+e = 0
+x = 0
+y = 0
+z = 0
+
+[settings.limits.max_speed]
+e = 0
+x = 0
+y = 0
+z = 0
+
+[settings.retraction]
+length = 2.4
+
+[settings.retraction.tool_change]
+length = 6
+
+[settings.z_hop]
+height = 0
+type = "slope"

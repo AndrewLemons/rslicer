@@ -1,0 +1,21 @@
+schema = 1
+kind = "process"
+id = "flashforge/standard-0.36"
+name = "Standard"
+extends = "flashforge/base"
+
+[for]
+printer = ["flashforge/guider4", "flashforge/guider4-pro"]
+nozzle = 0.6
+
+[settings.layer]
+height = 0.36
+
+[settings.prime_volume]
+default = 70
+
+[[when]]
+printer = "flashforge/guider4-pro"
+nozzle_flow = "standard"
+[when.settings.prime_volume]
+default = 45

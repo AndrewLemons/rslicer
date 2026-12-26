@@ -1,0 +1,17 @@
+schema = 1
+kind = "filament"
+id = "dremc/abs"
+name = "ABS"
+extends = "dremc/abs-base"
+
+[settings.fan]
+max_speed = 20
+
+[settings.fan.overhang]
+speed = 50
+
+[settings.material]
+vendor = "DREMC"
+
+[settings.temperature]
+chamber = 60

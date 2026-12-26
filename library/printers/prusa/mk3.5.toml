@@ -1,0 +1,155 @@
+schema = 1
+kind = "printer"
+id = "prusa/mk3.5"
+name = "MK3.5"
+extends = "prusa/marlin2-base"
+
+[printer]
+maker = "Prusa"
+nozzles = [0.25, 0.4, 0.6, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/prusa/mk3.5.png"
+bed = { model = "assets/prusa/mk3.5-bed.stl", texture = "assets/prusa/mk3.5-bed.svg" }
+default = { process = "prusa/standard-0.20", filaments = ["prusa/generic-pla"] }
+starter_filaments = ["prusa/generic-abs", "prusa/generic-asa", "prusa/generic-pa", "prusa/generic-pa-cf", "prusa/generic-pc", "prusa/generic-petg", "prusa/generic-pla", "prusa/generic-pla-cf", "prusa/generic-pva", "prusa/generic-tpu"]
+codes = { prusa = "MK3.5" }
+
+[installed]
+nozzle_material = "brass"
+
+[settings.bed]
+printable_height = 210
+
+[settings.fan]
+speed_up_time = 0.2
+
+[settings.gcode]
+before_layer_change = '''
+;BEFORE_LAYER_CHANGE
+G92 E0.0
+;[layer_z]
+M201 X{interpolate_table(extruded_weight_total, (0,4000), (1400,2500), (10000,2500))} Y{interpolate_table(extruded_weight_total, (0,4000), (1400,2500), (10000,2500))}
+'''
+end = '''
+{if layer_z < max_print_height}G1 Z{z_offset+min(layer_z+1, max_print_height)} F720 ; Move print head up{endif}
+M104 S0 ; turn off temperature
+M140 S0 ; turn off heatbed
+M107 ; turn off fan
+G1 X241 Y201 F3600 ; park
+{if layer_z < max_print_height}G1 Z{z_offset+min(layer_z+23, max_print_height)} F300 ; Move print head up{endif}
+G4 ; wait
+M572 S0 ; reset PA
+M593 X T2 F0 ; disable IS
+M593 Y T2 F0 ; disable IS
+M84 X Y E ; disable motors
+; max_layer_z = [max_layer_z]'''
+filament_change = '''
+M600'''
+start = '''
+M17 ; enable steppers
+M862.1 P[nozzle_diameter] ; nozzle diameter check
+M862.3 P "MK3.5" ; printer model check
+M862.5 P2 ; g-code level check
+M862.6 P"Input shaper" ; FW feature check
+M115 U6.4.0+11974
+
+M555 X{(min(print_bed_max[0], first_layer_print_min[0] + 32) - 32)} Y{(max(0, first_layer_print_min[1]) - 4)} W{((min(print_bed_max[0], max(first_layer_print_min[0] + 32, first_layer_print_max[0])))) - ((min(print_bed_max[0], first_layer_print_min[0] + 32) - 32))} H{((first_layer_print_max[1])) - ((max(0, first_layer_print_min[1]) - 4))}
+
+G90 ; use absolute coordinates
+M83 ; extruder relative mode
+
+G28 ; home all
+
+M140 S[first_layer_bed_temperature] ; set bed temp
+M104 T0 S170 ; set extruder temp for bed leveling
+M109 T0 R170 ; wait for temp
+M190 S[first_layer_bed_temperature] ; wait for bed temp
+
+G29 P1 ; invalidate mbl & probe print area
+G29 P1 X23 Y5 W80 H20 C ; probe near purge place
+G29 P3.2 ; interpolate mbl probes
+G29 P3.13 ; extrapolate mbl outside probe area
+G29 A ; activate mbl
+
+; prepare for purge
+M104 S{first_layer_temperature[0]}
+G0 X0 Y-4 Z15 F4800 ; move away and ready for the purge
+M109 S{first_layer_temperature[0]}
+
+; Extrude purge line
+
+G92 E0 ; reset extruder position
+G0 E7 X15 Z0.2 F500 ; purge
+G0 X25 E4 F500 ; purge
+G0 X35 E4 F650 ; purge
+G0 X45 E4 F800 ; purge
+G0 X{45 + 3} Z0.05 F8000 ; wipe, move close to the bed
+G0 X{45 + 3 * 2} Z0.2 F8000 ; wipe, move quickly away from the bed
+
+G92 E0
+M221 S100 ; reset flow to 100%
+'''
+
+[settings.limits.max_acceleration]
+retracting = 1250
+travel = 4000
+
+[settings.limits.max_jerk]
+e = 5
+
+[settings.limits.max_speed]
+e = 80
+
+[settings.notes]
+printer = '''
+Don't remove the following keywords! These keywords are used in the "compatible printer" condition of the print and filament profiles to link the particular print and filament profiles to this printer profile.
+PRINTER_MODEL_MK3.5'''
+
+[settings.retraction]
+before_wipe = "70%"
+deretraction_speed = 0
+length = 0.8
+
+[settings.retraction.tool_change]
+length = 2
+
+[settings.time_estimate]
+filament_load = 17
+filament_unload = 16
+
+[settings.z_hop]
+slope_angle = 3
+
+[[when]]
+mode = "quiet"
+[when.settings.limits.max_speed]
+e = 25
+
+[[when]]
+nozzle = 0.4
+[when.settings.layer]
+min_height = 0.08
+
+[[when]]
+nozzle = [0.6, 0.8]
+[when.settings.retraction]
+deretraction_speed = 25
+length = 0.7
+
+[[when]]
+nozzle = 0.8
+[when.printer]
+default = { process = "prusa/standard-0.40" }
+[when.settings.layer]
+max_height = 0.55
+
+[[when]]
+nozzle = 0.25
+[when.printer]
+default = { process = "prusa/standard-0.12" }
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "prusa/standard-0.25" }

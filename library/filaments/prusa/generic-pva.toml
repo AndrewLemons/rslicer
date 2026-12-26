@@ -1,0 +1,78 @@
+schema = 1
+kind = "filament"
+id = "prusa/generic-pva"
+name = "Generic PVA"
+extends = "base/pva"
+replaces = "generic/pva"
+
+[filament]
+codes = { bambu = "GFS99" }
+
+[for]
+printer = ["prusa/mini", "prusa/mini-is", "prusa/mk3.5", "prusa/mk3s", "prusa/mk4"]
+
+[settings.flow]
+ratio = 0.95
+
+[settings.material]
+vendor = "Generic"
+
+[settings.temperature]
+softening = 50
+
+[settings.temperature.bed]
+high_temperature = 45
+textured_pei = 45
+
+[settings.temperature.first_layer_bed]
+high_temperature = 45
+textured_pei = 45
+
+[[when]]
+printer = "prusa/mini-is"
+[when.settings.pressure_advance]
+value = 0.55
+
+[[when]]
+printer = "prusa/mini-is"
+nozzle = 0.4
+[when.settings.pressure_advance]
+value = 0.19
+
+[[when]]
+printer = "prusa/mini-is"
+nozzle = 0.6
+[when.settings.pressure_advance]
+value = 0.1
+
+[[when]]
+printer = "prusa/mini-is"
+nozzle = 0.8
+[when.settings.pressure_advance]
+value = 0.07
+
+[[when]]
+printer = ["prusa/mini-is", "prusa/mk3.5"]
+[when.settings.flow]
+max_volumetric_speed = 4
+ratio = 1
+[when.settings.pressure_advance]
+enabled = true
+
+[[when]]
+printer = "prusa/mk3.5"
+nozzle = 0.25
+[when.settings.pressure_advance]
+value = 0.09
+
+[[when]]
+printer = "prusa/mk3.5"
+nozzle = 0.6
+[when.settings.pressure_advance]
+value = 0.012
+
+[[when]]
+printer = "prusa/mk3.5"
+nozzle = 0.8
+[when.settings.pressure_advance]
+value = 0.01

@@ -1,0 +1,55 @@
+schema = 1
+kind = "filament"
+id = "peopoly/lancer-abs-gf"
+name = "Lancer ABS-GF"
+extends = "base/abs"
+
+[for]
+printer = "peopoly/magneto-x"
+
+[settings.cooling]
+min_layer_time = 6
+min_speed = 20
+
+[settings.exhaust_fan]
+during_print_speed = 60
+enabled = true
+
+[settings.fan]
+always_on = false
+max_speed = 40
+
+[settings.fan.overhang]
+speed = 30
+
+[settings.flow]
+max_volumetric_speed = 35
+ratio = 0.91
+
+[settings.material]
+vendor = "Peopoly"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.016
+
+[settings.retraction]
+deretraction_speed = 60
+length = 0.8
+speed = 60
+
+[settings.temperature]
+nozzle = 270
+softening = 100
+
+[settings.temperature.bed]
+engineering = 90
+textured_pei = 90
+
+[settings.temperature.first_layer_bed]
+engineering = 90
+textured_pei = 90
+
+[settings.wipe]
+distance = 1
+enabled = true

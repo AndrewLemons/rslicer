@@ -1,0 +1,25 @@
+schema = 1
+kind = "filament"
+id = "elegoo/pla-glow-general"
+name = "PLA Glow"
+extends = "elegoo/pla-base"
+
+[settings.fan]
+min_speed = 100
+
+[settings.material]
+vendor = "Elegoo"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 20
+volume = 5
+
+[settings.temperature]
+max_nozzle = 230
+
+[settings.temperature.bed]
+supertack = 45
+
+[settings.temperature.first_layer_bed]
+supertack = 45

@@ -1,0 +1,151 @@
+schema = 1
+kind = "printer"
+id = "twotrees/sk1"
+name = "SK1"
+extends = "base/klipper"
+
+[printer]
+maker = "TwoTrees"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/twotrees/sk1.png"
+bed = { model = "assets/twotrees/sk1-bed.stl", texture = "assets/twotrees/sk1-bed.svg" }
+default = { process = "twotrees/standard-0.20", filaments = ["generic/pla"] }
+starter_filaments = ["twotrees/generic-hs-pla", "generic/petg", "generic/pla", "generic/pla-matte", "generic/pla-silk", "generic/pla-cf", "twotrees/generic-tpu-95a"]
+
+[installed]
+nozzle_material = "hardened_steel"
+
+[settings.bed]
+printable_area = [[0, 0], [256, 0], [256, 256], [0, 256]]
+printable_height = 256
+
+[settings.capabilities]
+multiple_bed_types = true
+
+[settings.clearance]
+height_to_lid = 350
+height_to_rod = 60
+radius = 50
+
+[settings.gcode]
+end = '''
+M104 S0 ; turn off temperature
+M140 S0 ; turn off heatbed
+
+G92 E0.0     ; reset extruder distance position
+G1 E-1 F2100 ; retract
+
+G0 X50 Y250 F12000;
+M84    ; disable motors
+
+M107   ; turn off fan
+
+SET_VELOCITY_LIMIT ACCEL_TO_DECEL=4000'''
+filament_change = '''
+PAUSE'''
+start = '''
+M107 ; Turn off the fan
+G21  ; set units to millimeters
+G90  ; use absolute coordinates
+M83  ; use relative distances for extrusion
+
+M104 S220     ; set extruder temp
+M140 S60  ; set bed temp
+M109 S220      ; wait for extruder temp
+M190 S60  ; wait for bed temp
+G1 E-1.5 F2100 ; retract
+
+;G32  ;Load bed mesh
+G28   ;home
+G29   ;bed leveling
+
+M104 S[first_layer_temperature]      ; set extruder temp
+M140 S[first_layer_bed_temperature]  ; set bed temp
+M109 S[first_layer_temperature]      ; wait for extruder temp
+M190 S[first_layer_bed_temperature]  ; wait for bed temp
+
+G0 Z2.0 F600;
+G0 X50 Y10 F12000;
+
+G92 E0.0 ; reset extruder distance position
+G0 Z0.4 F600;
+G1 X100.0 E10 F3000.0 ; intro line
+G92 E0.0 ; reset extruder distance position
+G1 X200.0 E15 F3000.0 ; intro line
+G92 E0.0 ; reset extruder distance position
+G0 Z0.8 F600;
+G1 X100.0 E15 F3000.0 ; intro line
+
+G1 Z0.4 F600     ;Wipe
+G0 Y12 F6000    ;Wipe
+G1 X100 F6000    ;Wipe
+G0 Y8 F12000   ;Wipe
+G1 X200 F6000    ;Wipe
+G1 X190 Y12 F6000 ;Wipe
+G1 X180 Y8 F6000 ;Wipe
+G1 X170 Y12 F6000 ;Wipe
+G1 X160 Y8 F6000 ;Wipe
+G1 X150 Y12 F6000 ;Wipe
+
+
+;G0 Z2.0 F600;
+G92 E0.0 ; reset extruder distance position
+
+SET_VELOCITY_LIMIT ACCEL_TO_DECEL=10000'''
+
+[settings.limits.max_acceleration]
+e = 20000
+retracting = 15000
+travel = 1500
+z = 100
+
+[settings.limits.max_jerk]
+e = 1
+x = 5
+y = 5
+z = 0.2
+
+[settings.limits.max_speed]
+e = 50
+x = 730
+y = 730
+z = 15
+
+[settings.output]
+thumbnails = [{ size = [300, 300], format = "png" }]
+
+[settings.retraction]
+before_wipe = "100%"
+deretraction_speed = 0
+length = 0.4
+min_travel = 2
+speed = 50
+
+[settings.retraction.tool_change]
+length = 10
+
+[settings.z_hop]
+height = 0
+
+[[when]]
+mode = "quiet"
+[when.settings.limits.max_acceleration]
+e = 5000
+extruding = 1250
+retracting = 1250
+travel = 1250
+x = 1000
+y = 1000
+z = 200
+[when.settings.limits.max_jerk]
+e = 2.5
+x = 10
+y = 10
+z = 0.4
+[when.settings.limits.max_speed]
+e = 120
+x = 200
+y = 200
+z = 12

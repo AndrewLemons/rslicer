@@ -1,0 +1,163 @@
+schema = 1
+kind = "printer"
+id = "creality/ender-5-max"
+name = "Ender-5 Max"
+extends = "creality/klipper-base"
+
+[printer]
+maker = "Creality"
+nozzles = [0.4, 0.6, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/creality/ender-5-max.png"
+bed = { model = "assets/creality/ender-5-max-bed.stl", texture = "assets/creality/ender-5-max-bed.svg" }
+default = { process = "creality/standard-0.20", filaments = ["creality/hyper-pla"] }
+starter_filaments = ["creality/hyper-abs", "creality/hyper-pla", "creality/hyper-pla-cf", "creality/silk-pla", "creality/generic-abs", "creality/generic-asa", "creality/generic-pa", "creality/generic-petg", "creality/generic-pla", "creality/generic-tpu"]
+codes = { creality = "Creality-Ender5-Max" }
+
+[installed]
+nozzle_material = "brass"
+
+[settings.bed]
+default_type = "textured_pei"
+printable_area = [[0, 0], [400, 0], [400, 400], [0, 400]]
+printable_height = 400
+
+[settings.clearance]
+height_to_lid = 120
+height_to_rod = 35
+radius = 85
+
+[settings.filament_change]
+manual = true
+
+[settings.gcode]
+end = '''
+G91 ;Relative positionning 
+G1 E-2 F2700 ;Retract a bit 
+G1 E-2 Z0.2 F2400 ;Retract and raise Z 
+ 
+G1 Z5 ;Raise Z more 
+G90 ;Absolute positionning 
+ 
+G1 X395 Y395 F6000 ;Present print 
+M106 S0 ;Turn-off fan 
+M104 S0 ;Turn-off hotend 
+M140 S0 ;Turn-off bed 
+ 
+M84 X Y E ;Disable all steppers but Z'''
+filament_change = '''
+PAUSE'''
+layer_change = ""
+start = '''
+M220 S100 ;Reset Feedrate 
+M221 S100 ;Reset Flowrate 
+ 
+M140 S[bed_temperature_initial_layer_single] ;Set final bed temp  
+G28 ;Home 
+ 
+G92 E0 ;Reset Extruder 
+G1 Z2.0 F3000 ;Move Z Axis up 
+M104 S[nozzle_temperature_initial_layer] ;Set final nozzle temp  
+G1 X-1.0 Y120 Z0.28 F5000.0 ;Move to start position 
+M190 S[bed_temperature_initial_layer_single] ;Wait for bed temp to stabilize  
+M109 S[nozzle_temperature_initial_layer] ;Wait for nozzle temp to stabilize  
+G1 X-1.0 Y245.0 Z0.28 F1500.0 E7 ;Draw the first line 
+G1 X-0.6 Y245.0 Z0.28 F5000.0 ;Move to side a little 
+G1 X-0.6 Y120 Z0.28 F1500.0 E15 ;Draw the second line 
+G92 E0 ;Reset Extruder 
+G1 E-1.0000 F1800 ;Retract a bit 
+G1 Z2.0 F3000 ;Move Z Axis up 
+G1 E0.0000 F1800'''
+
+[settings.layer]
+min_height = 0.24
+
+[settings.limits.max_acceleration]
+extruding = 12000
+travel = 50000
+x = 12000
+y = 12000
+z = 200
+
+[settings.limits.max_jerk]
+e = 3
+x = 10
+y = 10
+z = 3
+
+[settings.limits.max_speed]
+e = 30
+x = 1000
+y = 1000
+z = 20
+
+[settings.nozzle]
+height = 4
+
+[settings.ramming]
+enabled = true
+
+[settings.retraction]
+before_wipe = "100%"
+length = 1.2
+
+[settings.time_estimate]
+filament_load = 11
+
+[settings.z_hop]
+below = 399
+type = "slope"
+
+[[when]]
+nozzle = 0.4
+[when.settings.layer]
+max_height = 0.36
+min_height = 0.08
+[when.settings.limits.max_acceleration]
+e = 30000
+extruding = 50000
+retracting = 50000
+x = 50000
+y = 50000
+z = 1000
+[when.settings.limits.max_jerk]
+e = 100
+x = 100
+y = 100
+z = 0.4
+[when.settings.limits.max_speed]
+e = 1000
+z = 30
+[when.settings.motion]
+kinematics = "i3"
+[when.settings.nozzle]
+height = 2.5
+[when.settings.retraction]
+deretraction_speed = 50
+length = 0.8
+min_travel = 0.5
+speed = 50
+[when.settings.wipe]
+distance = 1
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "creality/standard-0.30", filaments = ["generic/pla"] }
+[when.settings.layer]
+min_height = 0.18
+[when.settings.limits.max_acceleration]
+e = 30000
+retracting = 12000
+z = 100
+[when.settings.limits.max_jerk]
+e = 6
+z = 4
+[when.settings.retraction]
+length = 1
+
+[[when]]
+nozzle = 0.8
+[when.printer]
+default = { process = "creality/standard-0.40", filaments = ["generic/pla"] }

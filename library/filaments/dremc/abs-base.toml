@@ -1,0 +1,34 @@
+schema = 1
+kind = "filament"
+id = "dremc/abs-base"
+name = "DREMC ABS base"
+extends = "base/abs"
+abstract = true
+
+[settings.exhaust_fan]
+on_completion_speed = 70
+
+[settings.flow]
+max_volumetric_speed = 20
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+
+[settings.material]
+density = 1.06
+min_nozzle_hardness = 3
+price = 24
+shrinkage_xy = "99.7%"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 15
+
+[settings.temperature.bed]
+supertack = 0
+
+[settings.temperature.first_layer_bed]
+high_temperature = 105
+supertack = 0

@@ -1,0 +1,14 @@
+schema = 1
+kind = "filament"
+id = "flyingbear/petg"
+name = "PETG"
+extends = "flyingbear/petg-base"
+
+[for]
+printer = "flyingbear/s1"
+
+[settings.material]
+vendor = "FlyingBear"
+
+[settings.temperature]
+nozzle = 245

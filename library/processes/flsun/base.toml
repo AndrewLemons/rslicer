@@ -1,0 +1,214 @@
+schema = 1
+kind = "process"
+id = "flsun/base"
+name = "FLSun base"
+extends = "base/common"
+abstract = true
+
+[settings.acceleration]
+default = 5000
+first_layer = 1000
+inner_wall = 800
+outer_wall = 700
+top_surface = 0
+travel = 0
+
+[settings.bottom_shell]
+thickness = 0.5
+
+[settings.brim]
+gap = 0
+width = 0
+
+[settings.elephant_foot]
+compensation = 0.2
+
+[settings.flow_ratio]
+bridge = 0.95
+
+[settings.ironing]
+flow = "15%"
+line_spacing = 0.1
+speed = 15
+
+[settings.line_width]
+default = 0.45
+first_layer = 0.45
+internal_solid_infill = 0
+outer_wall = 0.45
+support = 0.38
+top_surface = 0.38
+
+[settings.output.exclude_object]
+enabled = false
+
+[settings.skirt]
+distance = 5
+loops = 2
+
+[settings.sparse_infill]
+min_area = 10
+wall_overlap = "25%"
+
+[settings.speed]
+bridge = 30
+first_layer = 45
+first_layer_infill = 35
+gap_fill = 30
+inner_wall = 500
+internal_solid_infill = 500
+outer_wall = 40
+sparse_infill = 60
+support = 60
+top_surface = 30
+travel = 150
+
+[settings.speed.overhang]
+from_25_percent = 20
+from_50_percent = 15
+
+[settings.support]
+pattern = "rectilinear"
+style = "grid"
+
+[settings.support.interface]
+bottom_layers = -1
+
+[settings.wall]
+detect_thin = true
+single_on_top = true
+
+[[when]]
+printer = "flsun/q5"
+[when.settings.acceleration]
+default = 800
+first_layer = 800
+[when.settings.speed]
+inner_wall = 40
+internal_solid_infill = 40
+[when.settings.wall]
+single_on_top = false
+
+[[when]]
+printer = "flsun/qq-s-pro"
+[when.settings.acceleration]
+default = 1500
+[when.settings.speed]
+inner_wall = 40
+internal_solid_infill = 40
+[when.settings.wall]
+single_on_top = false
+
+[[when]]
+printer = ["flsun/s1", "flsun/t1"]
+[when.settings.acceleration]
+bridge = 5000
+default = 32000
+first_layer = 12000
+inner_wall = 22000
+internal_solid_infill = 20000
+outer_wall = 10000
+sparse_infill = 20000
+top_surface = 12000
+travel = 32000
+[when.settings.bottom_shell]
+thickness = 0.8
+[when.settings.bottom_surface]
+pattern = "monotonic_line"
+[when.settings.brim]
+gap = 0.1
+width = 5
+[when.settings.elephant_foot]
+compensation = 0.15
+[when.settings.flow_ratio]
+bridge = 1
+[when.settings.ironing]
+flow = "10%"
+line_spacing = 0.15
+speed = 30
+[when.settings.jerk]
+default = 200
+first_layer = 20
+infill = 600
+inner_wall = 150
+outer_wall = 20
+top_surface = 20
+travel = 600
+[when.settings.line_width]
+default = 0.42
+first_layer = 0.5
+internal_solid_infill = 0.42
+outer_wall = 0.42
+support = 0.42
+top_surface = 0.4
+[when.settings.output.exclude_object]
+enabled = true
+[when.settings.skirt]
+distance = 2
+loops = 0
+[when.settings.sparse_infill]
+density = "10%"
+min_area = 15
+pattern = "gyroid"
+wall_overlap = "15%"
+[when.settings.speed]
+bridge = 50
+first_layer = 80
+first_layer_infill = 105
+first_layer_travel = 400
+internal_bridge = 200
+outer_wall = 400
+skirt = 80
+sparse_infill = 800
+support = 350
+support_interface = 100
+top_surface = 250
+travel = 1200
+[when.settings.speed.overhang]
+from_10_percent = 200
+from_25_percent = 150
+from_50_percent = 100
+from_75_percent = 50
+[when.settings.support]
+style = "default"
+type = "tree_auto"
+[when.settings.support.interface]
+bottom_layers = 2
+[when.settings.support.tree]
+branch_angle = 30
+[when.settings.wall]
+detect_thin = false
+generator = "classic"
+loops = 2
+
+[[when]]
+printer = "flsun/super-racer-sr"
+[when.settings.acceleration]
+first_layer = 3000
+inner_wall = 3000
+[when.settings.speed]
+gap_fill = 75
+inner_wall = 150
+internal_solid_infill = 150
+outer_wall = 75
+sparse_infill = 150
+support = 80
+top_surface = 75
+travel = 180
+
+[[when]]
+printer = "flsun/t1"
+[when.settings.acceleration]
+default = 30000
+first_layer = 10000
+inner_wall = 15000
+internal_solid_infill = 15000
+sparse_infill = 15000
+top_surface = 10000
+travel = 20000
+[when.settings.jerk]
+infill = 500
+travel = 500
+[when.settings.speed]
+sparse_infill = 600
+travel = 1000

@@ -1,0 +1,47 @@
+schema = 1
+kind = "process"
+id = "tiertime/draft-0.24"
+name = "Draft"
+extends = "tiertime/base"
+
+[for]
+printer = "tiertime/base"
+nozzle = 0.4
+
+[settings.layer]
+height = 0.24
+
+[settings.line_width]
+top_surface = 0.45
+
+[settings.speed]
+inner_wall = 200
+outer_wall = 150
+
+[settings.support]
+threshold_angle = 35
+
+[settings.top_shell]
+layers = 4
+
+[[when]]
+printer = ["tiertime/up310-pro", "tiertime/up400-pro"]
+[when.settings.speed]
+gap_fill = 230
+inner_wall = 230
+internal_solid_infill = 230
+outer_wall = 200
+sparse_infill = 230
+
+[[when]]
+printer = "tiertime/up600-hs"
+[when.settings.line_width]
+top_surface = 0.42
+[when.settings.speed.overhang]
+from_10_percent = 60
+from_25_percent = 30
+from_50_percent = 10
+[when.settings.support]
+bottom_z_distance = 0.24
+threshold_angle = 25
+top_z_distance = 0.24

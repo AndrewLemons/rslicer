@@ -1,0 +1,24 @@
+schema = 1
+kind = "filament"
+id = "tiertime/generic-petg"
+name = "Generic PETG"
+extends = "tiertime/petg-base"
+replaces = "generic/petg"
+
+[filament]
+codes = { bambu = "GFG99" }
+
+[for]
+printer = "tiertime/base"
+
+[settings.cooling]
+min_speed = 20
+
+[settings.fan]
+max_speed = 90
+
+[settings.material]
+vendor = "Generic"
+
+[settings.temperature]
+min_nozzle = 220

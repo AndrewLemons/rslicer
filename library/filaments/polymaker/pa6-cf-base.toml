@@ -1,0 +1,33 @@
+schema = 1
+kind = "filament"
+id = "polymaker/pa6-cf-base"
+name = "Polymaker PA6-CF base"
+extends = "base/pa6-cf"
+abstract = true
+
+[settings.fan]
+max_speed = 100
+
+[settings.flow]
+ratio = 0.95
+
+[settings.material]
+density = 1.17
+price = 83.99
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 12
+volume = 5
+
+[settings.temperature.bed]
+engineering = 40
+high_temperature = 40
+supertack = 0
+textured_pei = 40
+
+[settings.temperature.first_layer_bed]
+engineering = 40
+high_temperature = 40
+supertack = 0
+textured_pei = 40

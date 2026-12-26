@@ -1,0 +1,89 @@
+schema = 1
+kind = "printer"
+id = "flsun/qq-s-pro"
+name = "QQ-S Pro"
+extends = "flsun/marlin-base"
+
+[printer]
+maker = "FLSun"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/flsun/qq-s-pro.png"
+bed = { model = "assets/flsun/qq-s-pro-bed.stl", texture = "assets/flsun/qq-s-pro-bed.svg" }
+default = { process = "flsun/standard-0.20", filaments = ["flsun/generic-pla"] }
+starter_filaments = ["flsun/generic-abs", "flsun/generic-asa", "flsun/generic-pa", "flsun/generic-pa-cf", "flsun/generic-pc", "flsun/generic-petg", "flsun/generic-pla", "flsun/generic-pla-cf", "flsun/generic-pva", "flsun/generic-tpu"]
+codes = { flsun = "FLSun-QQS-Pro" }
+
+[installed]
+nozzle_material = "hardened_steel"
+
+[settings.bed]
+printable_area = [[129.505, 11.3302], [128.025, 22.5743], [125.57, 33.6465], [122.16, 44.4626], [117.82, 54.9404], [112.583, 65], [106.49, 74.5649], [99.5858, 83.5624], [91.9239, 91.9239], [83.5624, 99.5858], [74.5649, 106.49], [65, 112.583], [54.9404, 117.82], [44.4626, 122.16], [33.6465, 125.57], [22.5743, 128.025], [11.3302, 129.505], [0.0000000000000079602, 130], [-11.3302, 129.505], [-22.5743, 128.025], [-33.6465, 125.57], [-44.4626, 122.16], [-54.9404, 117.82], [-65, 112.583], [-74.5649, 106.49], [-83.5624, 99.5858], [-91.9239, 91.9239], [-99.5858, 83.5624], [-106.49, 74.5649], [-112.583, 65], [-117.82, 54.9404], [-122.16, 44.4626], [-125.57, 33.6465], [-128.025, 22.5743], [-129.505, 11.3302], [-130, 0.0000000000000159204], [-129.505, -11.3302], [-128.025, -22.5743], [-125.57, -33.6465], [-122.16, -44.4626], [-117.82, -54.9404], [-112.583, -65], [-106.49, -74.5649], [-99.5858, -83.5624], [-91.9239, -91.9239], [-83.5624, -99.5858], [-74.5649, -106.49], [-65, -112.583], [-54.9404, -117.82], [-44.4626, -122.16], [-33.6465, -125.57], [-22.5743, -128.025], [-11.3302, -129.505], [-0.0000000000000238806, -130], [11.3302, -129.505], [22.5743, -128.025], [33.6465, -125.57], [44.4626, -122.16], [54.9404, -117.82], [65, -112.583], [74.5649, -106.49], [83.5624, -99.5858], [91.9239, -91.9239], [99.5858, -83.5624], [106.49, -74.5649], [112.583, -65], [117.82, -54.9404], [122.16, -44.4626], [125.57, -33.6465], [128.025, -22.5743], [129.505, -11.3302], [130, -0.0000000000000318408]]
+printable_height = 360
+
+[settings.gcode]
+start = '''
+;STARTGCODE
+M117 Initializing
+; Set coordinate modes
+G90 ; use absolute coordinates
+M83 ; extruder relative mode
+; Reset speed and extrusion rates
+M200 D0 ; disable volumetric E
+M220 S100 ; reset speed
+; Set initial warmup temps
+M117 Nozzle preheat
+M104 S100 ; preheat extruder to no ooze temp
+M140 S[bed_temperature_initial_layer_single] ; set bed temp
+M190 S[bed_temperature_initial_layer_single] ; wait for bed final temp
+M300 S40 P10 ; Bip
+; Home
+M117 Homing
+G28 ; home all with default mesh bed level
+; For ABL users put G29 for a leveling request
+; Final warmup routine
+M117 Final warmup
+M104 S[nozzle_temperature_initial_layer] ; set extruder final temp
+M109 S[nozzle_temperature_initial_layer] ; wait for extruder final temp
+M190 S[bed_temperature_initial_layer_single] ; wait for bed final temp
+M300 S440 P200; 1st beep for printer ready and allow some time to clean nozzle
+M300 S0 P250; wait between dual beep
+M300 S440 P200; 2nd beep for printer ready
+G4 S10; wait to clean the nozzle
+M300 S440 P200; 3rd beep for ready to start printing
+; Prime line routine
+M117 Printing prime line
+;M900 K0; Disable Linear Advance (Marlin) for prime line
+G92 E0.0; reset extrusion distance
+G1 X-54.672 Y-95.203 Z0.3 F4000; go outside print area
+G92 E0.0; reset extrusion distance
+G1 E2 F1000 ; de-retract and push ooze
+G3 X38.904 Y-102.668 I54.672 J95.105 E20.999
+G3 X54.671 Y-95.203 I-38.815 J102.373 E5.45800
+G92 E0.0
+G1 E-5 F3000 ; retract 5mm
+G1 X52.931 Y-96.185 F1000 ; wipe
+G1 X50.985 Y-97.231 F1000 ; wipe
+G1 X49.018 Y-98.238 F1000 ; wipe
+G1 X0 Y-109.798 F1000
+G1 E4.8 F1500; de-retract
+G92 E0.0 ; reset extrusion distance
+; Final print adjustments
+M117 Preparing to print
+;M82 ; extruder absolute mode
+M221 S{if layer_height<0.075}100{else}95{endif}
+M300 S40 P10 ; chirp
+M117 Print [input_filename_base]; Display: Printing started...'''
+
+[settings.retraction]
+length = 5
+
+[settings.retraction.tool_change]
+length = 1
+
+[[when]]
+mode = "quiet"
+[when.settings.limits.max_speed]
+x = 150
+y = 150

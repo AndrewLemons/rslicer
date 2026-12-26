@@ -1,0 +1,28 @@
+schema = 1
+kind = "process"
+id = "snapmaker/high-quality-0.10"
+name = "High Quality"
+extends = "snapmaker/base"
+description = "Compared with the default profile of a 0.2 mm nozzle, it has lower speeds and acceleration, and the sparse infill pattern is Gyroid. So, it results in much higher printing quality, but a much longer printing time."
+
+[for]
+printer = "snapmaker/u1"
+nozzle = 0.2
+
+[settings.acceleration]
+default = 4000
+outer_wall = 2000
+
+[settings.layer]
+height = 0.1
+
+[settings.prime_tower]
+width = 28
+
+[settings.sparse_infill]
+pattern = "gyroid"
+
+[[when]]
+nozzle_flow = "standard"
+[when.settings.speed]
+outer_wall = 60

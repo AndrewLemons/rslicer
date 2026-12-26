@@ -1,0 +1,63 @@
+schema = 1
+kind = "filament"
+id = "anycubic/peba-95a"
+name = "PEBA 95A"
+extends = "base/peba"
+
+[for]
+printer = ["anycubic/kobra-3-max", "anycubic/kobra-3-max-v2"]
+nozzle = 0.4
+
+[settings.fan.overhang]
+threshold = "50%"
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode'''
+filament_start = '''
+; filament start gcode'''
+
+[settings.material]
+density = 1.08
+price = 20
+vendor = "Anycubic"
+
+[settings.pressure_advance]
+value = 0
+
+[settings.prime_tower]
+min_purge = 41
+
+[settings.retraction]
+before_wipe = "100%"
+deretraction_speed = 8
+extra_restart_length = 0
+length = 1.6
+min_travel = 1
+on_layer_change = true
+speed = 30
+
+[settings.temperature]
+first_layer_nozzle = 230
+max_nozzle = 230
+nozzle = 230
+softening = 60
+
+[settings.temperature.bed]
+high_temperature = 60
+textured_pei = 65
+
+[settings.temperature.first_layer_bed]
+high_temperature = 60
+textured_pei = 65
+
+[settings.wipe]
+distance = 1
+enabled = true
+
+[settings.z_hop]
+above = 0
+below = 499
+height = 0.4
+surfaces = "all"
+type = "slope"

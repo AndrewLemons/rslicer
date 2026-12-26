@@ -1,0 +1,108 @@
+schema = 1
+kind = "filament"
+id = "creality/en-pla-plus"
+name = "EN-PLA+"
+extends = "creality/pla-base"
+
+[for]
+printer = ["creality/ender-3-v3", "creality/ender-3-v3-plus", "creality/k1-cfs-c", "creality/k1-max-cfs-c", "creality/k1c", "creality/k1c-cfs-c", "creality/k2", "creality/k2-plus", "creality/k2-pro", "creality/sparkx-i7"]
+nozzle = 0.4
+
+[settings.cooling]
+min_layer_time = 4
+
+[settings.flow]
+ratio = 0.98
+
+[settings.material]
+price = 23
+vendor = "Creality"
+
+[settings.temperature]
+max_nozzle = 240
+
+[[when]]
+printer = ["creality/ender-3-v3", "creality/ender-3-v3-plus"]
+[when.settings.cooling]
+min_speed = 10
+[when.settings.flow]
+ratio = 0.95
+[when.settings.temperature]
+first_layer_nozzle = 230
+nozzle = 230
+[when.settings.z_hop]
+above = 0
+below = 0
+surfaces = "all"
+
+[[when]]
+printer = ["creality/ender-3-v3", "creality/sparkx-i7"]
+[when.settings.auxiliary_fan]
+speed = 0
+[when.settings.flow]
+ratio = 0.95
+
+[[when]]
+printer = ["creality/k1-cfs-c", "creality/k1-max-cfs-c", "creality/k1c", "creality/k1c-cfs-c"]
+[when.settings.auxiliary_fan]
+speed = 90
+[when.settings.cooling]
+keep_outer_wall_speed = true
+min_layer_time = 12
+[when.settings.flow]
+ratio = 0.97
+[when.settings.gcode]
+filament_start = '''
+;filament start gcode
+{if (layer_z > first_layer_height) }
+M104 S[nozzle_temperature]
+{else} 
+M104 S[first_layer_temperature]
+{endif}
+
+'''
+[when.settings.pressure_advance]
+value = 0.036
+[when.settings.retraction]
+before_wipe = "90%"
+[when.settings.temperature.bed]
+high_temperature = 55
+textured_pei = 55
+[when.settings.temperature.first_layer_bed]
+high_temperature = 55
+textured_pei = 55
+[when.settings.wipe]
+distance = 2
+[when.settings.z_hop]
+surfaces = "all"
+type = "slope"
+
+[[when]]
+printer = ["creality/k2", "creality/k2-pro"]
+[when.settings.cooling]
+min_layer_time = 12
+[when.settings.exhaust_fan]
+during_print_speed = 0
+on_completion_speed = 0
+[when.settings.z_hop]
+type = "slope"
+
+[[when]]
+printer = "creality/sparkx-i7"
+[when.settings.cooling]
+min_layer_time = 12
+[when.settings.exhaust_fan]
+during_print_speed = 0
+on_completion_speed = 0
+[when.settings.fan]
+min_speed = 40
+[when.settings.fan.overhang]
+speed = 90
+[when.settings.flow]
+max_volumetric_speed = 14
+[when.settings.pressure_advance]
+enabled = true
+[when.settings.retraction]
+before_wipe = "100%"
+[when.settings.temperature]
+chamber = 0

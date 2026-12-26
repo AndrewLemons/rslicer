@@ -1,0 +1,79 @@
+schema = 1
+kind = "filament"
+id = "elegoo/pla-cf"
+name = "PLA-CF"
+extends = "elegoo/pla-base"
+replaces = "elegoo/pla-cf-general"
+
+[[for]]
+printer = ["elegoo/centauri-2", "elegoo/centauri-carbon", "elegoo/centauri-carbon-2", "elegoo/neptune", "elegoo/neptune-2", "elegoo/neptune-2d", "elegoo/neptune-2s", "elegoo/neptune-3", "elegoo/neptune-x"]
+
+[[for]]
+printer = ["elegoo/neptune-3-max", "elegoo/neptune-3-plus", "elegoo/neptune-3-pro", "elegoo/neptune-4", "elegoo/neptune-4-max", "elegoo/neptune-4-plus", "elegoo/neptune-4-pro"]
+nozzle = [0.4, 0.6, 0.8, 1.0]
+
+[settings.cooling]
+min_layer_time = 6
+
+[settings.fan]
+max_speed = 80
+min_speed = 60
+
+[settings.flow]
+max_volumetric_speed = 21
+
+[settings.material]
+density = 1.21
+min_nozzle_hardness = 40
+vendor = "Elegoo"
+
+[settings.pressure_advance]
+enabled = false
+value = 0.024
+
+[settings.temperature.bed]
+cool = 45
+textured_pei = 65
+
+[settings.temperature.first_layer_bed]
+cool = 45
+textured_pei = 65
+
+[[when]]
+printer = ["elegoo/centauri-2", "elegoo/centauri-carbon-2"]
+[when.settings.flow]
+max_volumetric_speed = 16
+[when.settings.pressure_advance]
+enabled = true
+value = 0.032
+
+[[when]]
+printer = "elegoo/marlin-base"
+[when.settings.cooling]
+min_speed = 10
+[when.settings.fan]
+max_speed = 100
+min_speed = 80
+[when.settings.fan.overhang]
+threshold = "75%"
+[when.settings.flow]
+max_volumetric_speed = 8
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+'''
+[when.settings.pressure_advance]
+value = 0.02
+[when.settings.temperature.bed]
+textured_pei = 60
+[when.settings.temperature.first_layer_bed]
+textured_pei = 60
+
+[[when]]
+printer = ["elegoo/neptune-4", "elegoo/neptune-4-max", "elegoo/neptune-4-plus", "elegoo/neptune-4-pro"]
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+'''
+[when.settings.pressure_advance]
+value = 0.02

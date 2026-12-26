@@ -1,0 +1,106 @@
+schema = 1
+kind = "filament"
+id = "elegoo/pla-silk"
+name = "PLA Silk"
+extends = "elegoo/pla-base"
+replaces = "elegoo/pla-silk-general"
+
+[for]
+printer = ["elegoo/centauri", "elegoo/centauri-2", "elegoo/centauri-carbon", "elegoo/centauri-carbon-2", "elegoo/marlin-base", "elegoo/neptune-4", "elegoo/neptune-4-max", "elegoo/neptune-4-plus", "elegoo/neptune-4-pro"]
+
+[settings.cooling]
+min_layer_time = 8
+
+[settings.fan]
+max_speed = 80
+min_speed = 60
+
+[settings.flow]
+max_volumetric_speed = 2
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode
+'''
+
+[settings.material]
+density = 1.32
+vendor = "Elegoo"
+
+[settings.pressure_advance]
+enabled = false
+value = 0.02
+
+[settings.temperature]
+first_layer_nozzle = 230
+nozzle = 230
+
+[[when]]
+nozzle = [0.4, 0.6, 0.8, 1.0]
+[when.settings.flow]
+max_volumetric_speed = 16
+[when.settings.temperature.bed]
+textured_pei = 65
+[when.settings.temperature.first_layer_bed]
+textured_pei = 65
+
+[[when]]
+printer = ["elegoo/centauri", "elegoo/centauri-carbon"]
+[when.settings.flow]
+max_volumetric_speed = 16
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+{if  (bed_temperature[current_extruder] >55)||(bed_temperature_initial_layer[current_extruder] >55)}M106 P3 S200
+{elsif(bed_temperature[current_extruder] >50)||(bed_temperature_initial_layer[current_extruder] >50)}M106 P3 S150
+{elsif(bed_temperature[current_extruder] >45)||(bed_temperature_initial_layer[current_extruder] >45)}M106 P3 S50
+{endif}
+
+{if activate_air_filtration[current_extruder] && support_air_filtration}
+M106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} 
+{endif}'''
+[when.settings.pressure_advance]
+value = 0.024
+[when.settings.temperature.bed]
+textured_pei = 65
+[when.settings.temperature.first_layer_bed]
+textured_pei = 65
+
+[[when]]
+printer = ["elegoo/centauri-2", "elegoo/centauri-carbon-2"]
+[when.settings.flow]
+max_volumetric_speed = 16
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+{if  (bed_temperature[current_extruder] >55)||(bed_temperature_initial_layer[current_extruder] >55)}M106 P3 S200
+{elsif(bed_temperature[current_extruder] >50)||(bed_temperature_initial_layer[current_extruder] >50)}M106 P3 S150
+{elsif(bed_temperature[current_extruder] >45)||(bed_temperature_initial_layer[current_extruder] >45)}M106 P3 S50
+{endif}
+
+{if activate_air_filtration[current_extruder] && support_air_filtration}
+M106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} 
+{endif}'''
+[when.settings.pressure_advance]
+enabled = true
+value = 0.04
+[when.settings.temperature.bed]
+textured_pei = 65
+[when.settings.temperature.first_layer_bed]
+textured_pei = 65
+
+[[when]]
+printer = "elegoo/marlin-base"
+nozzle = [0.4, 0.6, 0.8, 1.0]
+[when.settings.cooling]
+min_speed = 10
+[when.settings.fan]
+max_speed = 100
+min_speed = 80
+[when.settings.fan.overhang]
+threshold = "75%"
+[when.settings.flow]
+max_volumetric_speed = 9
+[when.settings.temperature]
+first_layer_nozzle = 210
+nozzle = 210

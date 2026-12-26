@@ -1,0 +1,29 @@
+schema = 1
+kind = "filament"
+id = "infimech/petg"
+name = "PETG"
+extends = "infimech/petg-base"
+
+[for]
+printer = ["infimech/ex", "infimech/ex-aps", "infimech/tx-hardened-steel-nozzle"]
+
+[settings.material]
+vendor = "InfiMech"
+
+[settings.temperature]
+first_layer_nozzle = 230
+nozzle = 230
+
+[[when]]
+printer = ["infimech/ex", "infimech/ex-aps"]
+[when.settings.flow]
+ratio = 0.95
+[when.settings.pressure_advance]
+value = 0.034
+[when.settings.temperature]
+first_layer_nozzle = 255
+nozzle = 255
+[when.settings.temperature.bed]
+high_temperature = 70
+[when.settings.temperature.first_layer_bed]
+high_temperature = 70

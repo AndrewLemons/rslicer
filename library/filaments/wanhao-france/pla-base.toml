@@ -1,0 +1,45 @@
+schema = 1
+kind = "filament"
+id = "wanhao-france/pla-base"
+name = "Wanhao France PLA base"
+extends = "base/pla"
+abstract = true
+
+[settings.cooling]
+min_layer_time = 8
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+'''
+
+[settings.material]
+min_nozzle_hardness = 0
+
+[settings.ramming.multi_tool]
+volume = 10
+
+[settings.temperature]
+first_layer_nozzle = 210
+max_nozzle = 230
+nozzle = 200
+softening = 60
+
+[settings.temperature.bed]
+cool = 60
+engineering = 60
+supertack = 35
+textured_pei = 60
+
+[settings.temperature.first_layer_bed]
+cool = 60
+engineering = 60
+supertack = 35
+textured_pei = 60

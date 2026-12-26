@@ -1,0 +1,37 @@
+schema = 1
+kind = "filament"
+id = "beta/pla-wood"
+name = "PLA Wood"
+extends = "beta/pla-base"
+
+[[for]]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/p1p"]
+nozzle = [0.4, 0.6, 0.8]
+
+[[for]]
+printer = ["bambu/h2d", "bambu/p1s", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = [0.4, 0.6]
+
+[settings.flow]
+max_volumetric_speed = 18
+
+[settings.material]
+density = 1.21
+price = 24.99
+vendor = "BETA"
+
+[[when]]
+printer = "bambu/single-nozzle-base"
+[when.settings.retraction.cut]
+enabled = true
+length = 18
+
+[[when]]
+printer = "bambu/h2d"
+[when.settings.retraction]
+length = 0.4
+[when.settings.wipe]
+distance = 1
+enabled = true
+[when.settings.z_hop]
+type = "spiral"

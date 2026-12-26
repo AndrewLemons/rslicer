@@ -1,0 +1,36 @@
+schema = 1
+kind = "process"
+id = "folgertech/draft-0.24"
+name = "Draft"
+extends = "folgertech/base"
+
+[for]
+printer = "folgertech/base"
+nozzle = 0.4
+
+[settings.elephant_foot]
+compensation = 0.15
+
+[settings.layer]
+height = 0.24
+
+[settings.line_width]
+default = 0.4
+internal_solid_infill = 0.4
+outer_wall = 0.4
+support = 0.4
+top_surface = 0.45
+
+[settings.speed]
+bridge = 25
+first_layer = 40
+first_layer_infill = 50
+gap_fill = 80
+outer_wall = 70
+top_surface = 70
+
+[settings.speed.overhang]
+from_25_percent = 20
+
+[settings.top_shell]
+thickness = 0.6

@@ -1,0 +1,117 @@
+schema = 1
+kind = "process"
+id = "eryone/standard-0.10"
+name = "Standard"
+extends = "eryone/base"
+
+[for]
+printer = ["eryone/er20", "eryone/er20-klipper", "eryone/thinker-x400"]
+nozzle = 0.2
+
+[settings.bottom_shell]
+layers = 5
+
+[settings.ironing]
+inset = 0.11
+
+[settings.layer]
+first_layer_height = 0.2
+height = 0.1
+
+[settings.support]
+bottom_z_distance = 0.1
+top_z_distance = 0.1
+
+[settings.top_shell]
+layers = 7
+
+[settings.wall]
+loops = 4
+
+[[when]]
+printer = "eryone/thinker-x400"
+[when.settings.acceleration]
+default = 10000
+inner_wall = 2000
+outer_wall = 2000
+top_surface = 2000
+travel = 10000
+[when.settings.bottom_surface]
+pattern = "monotonic"
+[when.settings.elephant_foot]
+compensation = 0.12
+[when.settings.flow_ratio]
+bridge = 0.95
+[when.settings.fuzzy_skin]
+point_distance = 0.8
+thickness = 0.3
+walls = "painted_only"
+[when.settings.ironing]
+inset = 0
+[when.settings.jerk]
+default = 0
+[when.settings.layer]
+first_layer_height = 0.1
+precise_z = false
+[when.settings.output]
+arc_fitting = "enabled"
+[when.settings.output.exclude_object]
+enabled = false
+[when.settings.prime_tower]
+cone_angle = 0
+width = 60
+[when.settings.raft]
+first_layer_density = "95%"
+first_layer_expansion = 10
+[when.settings.seam]
+gap = "10%"
+position = "aligned"
+[when.settings.solid_infill]
+detect_narrow = true
+pattern = "monotonic"
+[when.settings.sparse_infill]
+density = "15%"
+pattern = "cross_hatch"
+wall_overlap = "25%"
+[when.settings.speed]
+bridge = 45
+first_layer = 40
+first_layer_infill = 70
+gap_fill = 150
+inner_wall = 150
+internal_solid_infill = 150
+outer_wall = 60
+skirt = 0
+slow_layers = 0
+sparse_infill = 100
+support = 80
+support_interface = 60
+top_surface = 150
+travel = 400
+[when.settings.speed.overhang]
+from_25_percent = 45
+[when.settings.support]
+bottom_z_distance = 0.2
+max_bridge_length = 10
+pattern_spacing = 2.5
+threshold_angle = 30
+top_z_distance = 0.2
+type = "normal_auto"
+wall_count = 2
+[when.settings.support.interface]
+pattern = "rectilinear"
+[when.settings.support.organic]
+branch_distance = 1
+[when.settings.support.tree]
+branch_diameter = 5
+[when.settings.top_shell]
+thickness = 1
+[when.settings.top_surface]
+pattern = "monotonic"
+[when.settings.travel]
+avoid_crossing_walls = false
+[when.settings.wall]
+precise_outer = false
+[when.settings.wipe]
+on_loops = false
+role_based_speed = true

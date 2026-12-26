@@ -1,0 +1,27 @@
+schema = 1
+kind = "process"
+id = "bambu/balanced-strength-0.20"
+name = "Balanced Strength"
+extends = "bambu/base"
+description = "High quality profile for 0.2mm layer height, prioritizing strength and print quality."
+
+[for]
+printer = ["bambu/h2d", "bambu/h2d-pro"]
+nozzle = 0.4
+
+[settings.bottom_shell]
+layers = 4
+
+[settings.layer]
+height = 0.2
+
+[settings.speed]
+internal_solid_infill = 200
+sparse_infill = 200
+top_surface = 150
+
+[settings.speed.overhang]
+from_10_percent = 0
+
+[settings.top_shell]
+layers = 6

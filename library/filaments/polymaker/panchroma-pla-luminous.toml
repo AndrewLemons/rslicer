@@ -1,0 +1,8 @@
+schema = 1
+kind = "filament"
+id = "polymaker/panchroma-pla-luminous"
+name = "Panchroma PLA Luminous"
+extends = "polymaker/pla-base"
+
+[settings.material]
+vendor = "Polymaker"

@@ -1,0 +1,35 @@
+schema = 1
+kind = "filament"
+id = "snapmaker/polylite-dual-pla"
+name = "PolyLite Dual PLA"
+extends = "snapmaker/pla-base"
+replaces = "polymaker/polylite-dual-pla"
+
+[for]
+printer = "snapmaker/linear2-dual-base"
+nozzle = 0.2
+
+[settings.cooling]
+min_speed = 15
+
+[settings.flow]
+max_volumetric_speed = 1.6
+ratio = 0.95
+
+[settings.material]
+density = 1.24
+price = 90
+vendor = "Polymaker"
+
+[settings.retraction]
+length = 1.2
+
+[settings.temperature]
+max_nozzle = 240
+nozzle = 210
+
+[settings.temperature.bed]
+textured_pei = 0
+
+[settings.temperature.first_layer_bed]
+textured_pei = 0

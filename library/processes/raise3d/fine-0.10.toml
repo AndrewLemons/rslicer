@@ -1,0 +1,25 @@
+schema = 1
+kind = "process"
+id = "raise3d/fine-0.10"
+name = "Fine"
+extends = "raise3d/base"
+
+[for]
+printer = "raise3d/base"
+
+[settings.bottom_shell]
+layers = 6
+
+[settings.layer]
+height = 0.1
+
+[settings.speed]
+inner_wall = 20
+outer_wall = 15
+
+[settings.support]
+pattern_spacing = 0.1
+top_z_distance = 0.08
+
+[settings.support.interface]
+top_spacing = 0.1

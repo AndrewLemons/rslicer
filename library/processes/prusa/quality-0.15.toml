@@ -1,0 +1,48 @@
+schema = 1
+kind = "process"
+id = "prusa/quality-0.15"
+name = "Quality"
+extends = "prusa/base"
+
+[for]
+printer = "prusa/mk3s"
+nozzle = [0.25, 0.4]
+
+[settings.bottom_shell]
+layers = 5
+
+[settings.layer]
+height = 0.15
+
+[settings.raft]
+contact_distance = 0.2
+
+[settings.speed]
+inner_wall = 45
+internal_solid_infill = 80
+outer_wall = 25
+sparse_infill = 80
+
+[settings.support]
+bottom_z_distance = 0.2
+pattern_spacing = 2
+top_z_distance = 0.2
+
+[settings.top_shell]
+layers = 6
+
+[[when]]
+nozzle = 0.25
+[when.settings.acceleration]
+bridge = 500
+[when.settings.line_width]
+inner_wall = 0.27
+internal_solid_infill = 0.27
+outer_wall = 0.27
+sparse_infill = 0.27
+[when.settings.speed]
+inner_wall = 30
+internal_solid_infill = 45
+outer_wall = 20
+sparse_infill = 45
+support = 15

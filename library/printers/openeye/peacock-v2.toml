@@ -1,0 +1,128 @@
+schema = 1
+kind = "printer"
+id = "openeye/peacock-v2"
+name = "Peacock V2"
+extends = "base/klipper"
+
+[printer]
+maker = "OpenEYE"
+nozzles = [0.2, 0.4, 0.6, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/openeye/peacock-v2.png"
+bed = { model = "assets/openeye/peacock-v2-bed.stl" }
+default = { process = "openeye/standard-0.20", filaments = ["generic/pla"] }
+starter_filaments = ["generic/abs", "generic/asa", "generic/pa", "generic/pa-cf", "generic/pc", "generic/petg", "generic/pla", "generic/pla-cf", "generic/pva", "generic/tpu"]
+codes = { openeye = "openeye_01" }
+
+[installed]
+nozzle_material = "brass"
+
+[settings.bed]
+default_type = "textured_pei"
+printable_area = [[1.5, 7], [235, 7], [235, 235], [1.5, 235]]
+printable_height = 200
+
+[settings.bed_mesh]
+adaptive_margin = 10
+max = [211, 211]
+min = [1.5, 7]
+
+[settings.capabilities]
+air_filtration = false
+chamber_temperature_control = false
+multiple_bed_types = true
+
+[settings.clearance]
+height_to_lid = 34
+height_to_rod = 34
+radius = 47
+
+[settings.filament_change]
+cooling_tube_length = 0
+cooling_tube_position = 0
+extra_loading_distance = 0
+parking_position = 0
+
+[settings.gcode]
+before_layer_change = '''
+;BEFORE_LAYER_CHANGE
+;[layer_z]
+G92 E0
+TIMELAPSE_TAKE_FRAME'''
+end = '''
+MMU_END
+END_PRINT'''
+layer_change = '''
+SET_PRINT_STATS_INFO CURRENT_LAYER={layer_num + 1}
+_MMU_UPDATE_HEIGHT'''
+start = '''
+SET_PRINT_STATS_INFO TOTAL_LAYER=[total_layer_count]
+MMU_START_SETUP INITIAL_TOOL={initial_tool} TOTAL_TOOLCHANGES=!total_toolchanges! REFERENCED_TOOLS=!referenced_tools! TOOL_COLORS=!colors! TOOL_TEMPS=!temperatures! TOOL_MATERIALS=!materials! FILAMENT_NAMES=!filament_names! PURGE_VOLUMES=!purge_volumes!
+MMU_START_CHECK
+START_PRINT BED_TEMP=[bed_temperature_initial_layer] EXTRUDER_TEMP=[nozzle_temperature_initial_layer] BED_TYPE="{curr_bed_type}" MESH_MIN={adaptive_bed_mesh_min[0]},{adaptive_bed_mesh_min[1]} MESH_MAX={adaptive_bed_mesh_max[0]},{adaptive_bed_mesh_max[1]} ALGORITHM=[bed_mesh_algo] PROBE_COUNT={bed_mesh_probe_count[0]},{bed_mesh_probe_count[1]} ADAPTIVE_MARGIN={adaptive_bed_mesh_margin}
+; Enter YOUR exist start_print macro call here (minus purging logic because tool may not be loaded yet)
+MMU_START_LOAD_INITIAL_TOOL
+; Optionally add YOUR additional start logic (like purging) here to run just prior to start
+START_PRINT_SECONDARY
+SET_PRINT_STATS_INFO TOTAL_LAYER={total_layer_count} ; For pause at layer functionality and better print stats'''
+
+[settings.limits]
+max_junction_deviation = 0
+write_to_gcode = false
+
+[settings.limits.max_acceleration]
+travel = 9000
+
+[settings.limits.max_jerk]
+z = 3
+
+[settings.limits.max_speed]
+e = 60
+z = 30
+
+[settings.ramming]
+enabled = false
+
+[settings.retraction]
+before_wipe = "0%"
+deretraction_speed = 40
+length = 0.4
+speed = 40
+
+[settings.retraction.tool_change]
+length = 0
+
+[settings.time_estimate]
+filament_load = 30
+filament_unload = 30
+
+[settings.z_hop]
+below = 180
+type = "auto"
+
+[[when]]
+nozzle = 0.4
+[when.settings.layer]
+max_height = 0.28
+[when.settings.retraction]
+length = 1
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "openeye/standard-0.30" }
+[when.settings.retraction]
+length = 1.4
+
+[[when]]
+nozzle = 0.8
+[when.printer]
+default = { process = "openeye/standard-0.40" }
+[when.settings.retraction]
+length = 3
+
+[[when]]
+nozzle = 0.2
+[when.printer]
+default = { process = "openeye/standard-0.10" }

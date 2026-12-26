@@ -1,0 +1,178 @@
+schema = 1
+kind = "printer"
+id = "vivedino/xplorer-iqex"
+name = "Xplorer IQEX"
+extends = "vivedino/klipper-base"
+
+[printer]
+maker = "Vivedino"
+model = "Xplorer IQEX"
+nozzles = [0.4, 0.6, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["high"]
+tools = 4
+image = "assets/vivedino/xplorer-iqex.png"
+bed = { model = "assets/vivedino/xplorer-dual-gantry-bed.stl", texture = "assets/vivedino/xplorer-iqex-bed.svg" }
+default = { process = "vivedino/standard-0.40", filaments = ["generic/pla"] }
+starter_filaments = ["generic/abs", "generic/asa", "generic/pa", "generic/pa-cf", "generic/pc", "generic/petg", "generic/pla", "generic/pla-cf", "generic/pva", "generic/tpu"]
+codes = { vivedino = "XplorerIQEX" }
+
+[installed]
+nozzle_material = "hardened_steel"
+
+[settings.gcode]
+start = '''
+M104 S{first_layer_temperature[0]} T0
+M104 S{first_layer_temperature[1]} T1
+M104 S{first_layer_temperature[2]} T2
+M104 S{first_layer_temperature[3]} T3
+M140 S[first_layer_bed_temperature] ; set bed temp
+M190 S[first_layer_bed_temperature] ; wait for bed temp
+M109 S{first_layer_temperature[0]} T0
+M109 S{first_layer_temperature[1]} T1
+M109 S{first_layer_temperature[2]} T2
+M109 S{first_layer_temperature[3]} T3
+start_print
+G1 F5000
+{if first_layer_temperature[3] !=0 }
+Tool3
+brush_Tool3
+{endif}
+{if first_layer_temperature[2] !=0 }
+Tool2
+brush_Tool2
+{endif}
+{if first_layer_temperature[1] !=0 }
+Tool1
+brush_Tool1
+{endif}
+{if first_layer_temperature[0] !=0 }
+Tool0
+brush_Tool0
+{endif}
+{if first_layer_temperature[3] !=0 }
+Tool3
+G1 Y280 X407.0 Z0.38 F5000.0 
+G1 Y175 X407.0 Z0.38 F1500.0 E15 
+G1 Y175 X407.4 Z0.38 F5000.0 
+G1 Y280 X407.4 Z0.38 F1500.0 E30
+G92 E0
+G1 Z2 F2000
+{endif}
+{if first_layer_temperature[2] !=0 }
+Tool2
+G1 Y280 X12.0 Z0.38 F5000.0 
+G1 Y175 X12.0 Z0.38 F1500.0 E15 
+G1 Y175 X12.4 Z0.38 F5000.0 
+G1 Y280 X12.4 Z0.38 F1500.0 E30
+G92 E0
+G1 Z2 F2000
+{endif}
+{if first_layer_temperature[1] !=0 }
+Tool1
+G1 Y280 X408.0 Z0.38 F5000.0 
+G1 Y175 X408.0 Z0.38 F1500.0 E15 
+G1 Y175 X408.4 Z0.38 F5000.0 
+G1 Y280 X408.4 Z0.38 F1500.0 E30
+G92 E0
+G1 Z2 F2000
+{endif}
+G1 F5000
+{if first_layer_temperature[0] !=0 }
+Tool0
+G1 Y280 X11.0 Z0.38 F5000.0 
+G1 Y175 X11.0 Z0.38 F1500.0 E15 
+G1 Y175 X11.4 Z0.38 F5000.0 
+G1 Y280 X11.4 Z0.38 F1500.0 E30
+G92 E0
+G1 Z2 F2000
+{endif}
+G1 F5000
+M400
+SKEW_PROFILE LOAD=SKEW1
+G28 X
+G28 Y
+Tool{initial_extruder}
+START_PRINTING_MODE
+
+'''
+
+[settings.independent_extruders]
+enabled = true
+first_tool_position = "rear_left"
+gantry_count = 2
+mode_active_tools = ["0:P", "0:P,1:C", "0:P,1:M", "0:P,1:C,2:C,3:C", "0:P,1:C,2:M,3:M", "0:P,1:S,2:C,3:C", "0:P,1:S,2:M,3:M"]
+mode_gcode = ['''
+SET_PRINT_MODE MODE=PRIMARY''', '''
+SET_PRINT_MODE MODE=COPY01''', '''
+SET_PRINT_MODE MODE=MIRROR01''', '''
+SET_PRINT_MODE MODE=COPY0123''', '''
+SET_PRINT_MODE MODE=MIRROR0123''', '''
+SET_PRINT_MODE MODE=MULTICOLOR_COPY01''', '''
+SET_PRINT_MODE MODE=MULTICOLOR_MIRROR01''']
+mode_names = ["primary", "copy", "mirror", "iq-copy", "iq-mirror", "mc-copy", "mc-mirror"]
+nozzle_clearance_x = 40
+
+[settings.limits.max_acceleration]
+e = 6000
+
+[settings.limits.max_jerk]
+x = 5
+y = 5
+z = 0.4
+
+[settings.limits.max_speed]
+z = 40
+
+[[when]]
+mode = "quiet"
+[when.settings.limits.max_acceleration]
+e = 5000
+extruding = 2500
+travel = 2500
+x = 2500
+y = 2500
+z = 50
+[when.settings.limits.max_jerk]
+e = 1.25
+x = 2.5
+y = 2.5
+z = 0.2
+[when.settings.limits.max_speed]
+e = 60
+x = 150
+y = 150
+z = 20
+
+[[when]]
+tool = 3
+[when.settings.extruder]
+color = "#AD7FA8"
+[when.settings.layer]
+min_height = 0.04
+
+[[when]]
+tool = 4
+[when.settings.extruder]
+color = "#F57900"
+[when.settings.layer]
+min_height = 0.04
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "vivedino/standard-0.30" }
+[when.settings.layer]
+max_height = 0.45
+min_height = 0.12
+
+[[when]]
+nozzle = 0.8
+[when.settings.layer]
+max_height = 0.64
+min_height = 0.2
+
+[[when]]
+nozzle = 0.4
+[when.printer]
+default = { process = "vivedino/standard-0.20" }

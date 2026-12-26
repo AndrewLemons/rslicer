@@ -1,0 +1,13 @@
+schema = 1
+kind = "filament"
+id = "snapmaker/generic-pla-cf"
+name = "Generic PLA-CF"
+extends = "generic/pla-cf"
+replaces = "generic/pla-cf"
+
+[for]
+printer = "snapmaker/u1"
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.flow]
+max_volumetric_speed = 12

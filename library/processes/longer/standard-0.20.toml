@@ -1,0 +1,11 @@
+schema = 1
+kind = "process"
+id = "longer/standard-0.20"
+name = "Standard"
+extends = "longer/base"
+
+[for]
+printer = "longer/base"
+
+[settings.layer]
+height = 0.2

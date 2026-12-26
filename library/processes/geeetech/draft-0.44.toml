@@ -1,0 +1,22 @@
+schema = 1
+kind = "process"
+id = "geeetech/draft-0.44"
+name = "Draft"
+extends = "geeetech/base"
+
+[for]
+printer = ["geeetech/m1", "geeetech/thunder"]
+nozzle = 0.8
+
+[settings.layer]
+height = 0.44
+
+[settings.line_width]
+default = 0.62
+first_layer = 0.62
+inner_wall = 0.62
+internal_solid_infill = 0.62
+outer_wall = 0.62
+sparse_infill = 0.62
+support = 0.62
+top_surface = 0.62

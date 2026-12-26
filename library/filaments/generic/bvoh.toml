@@ -1,0 +1,29 @@
+schema = 1
+kind = "filament"
+id = "generic/bvoh"
+name = "BVOH"
+extends = "base/bvoh"
+
+[filament]
+codes = { bambu = "GFS97" }
+
+[settings.cooling]
+min_speed = 10
+
+[settings.gcode]
+filament_start = '''
+; Filament gcode
+'''
+
+[settings.material]
+vendor = "Generic"
+
+[settings.ramming.multi_tool]
+flow = 6
+volume = 0.1
+
+[settings.temperature.bed]
+supertack = 0
+
+[settings.temperature.first_layer_bed]
+supertack = 0

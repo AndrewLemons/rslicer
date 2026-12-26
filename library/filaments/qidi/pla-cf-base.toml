@@ -1,0 +1,31 @@
+schema = 1
+kind = "filament"
+id = "qidi/pla-cf-base"
+name = "Qidi PLA-CF base"
+extends = "base/pla-cf"
+abstract = true
+
+[settings.cooling]
+min_layer_time = 8
+
+[settings.exhaust_fan]
+during_print_speed = 100
+enabled = true
+on_completion_speed = 0
+
+[settings.gcode]
+filament_end = " "
+filament_start = " "
+
+[settings.pressure_advance]
+enabled = true
+
+[settings.temperature.bed]
+engineering = 60
+supertack = 45
+textured_cool = 45
+
+[settings.temperature.first_layer_bed]
+engineering = 60
+supertack = 45
+textured_cool = 45

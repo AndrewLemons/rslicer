@@ -1,0 +1,43 @@
+schema = 1
+kind = "process"
+id = "construct3d/quality-0.20"
+name = "Quality"
+extends = "construct3d/base"
+
+[for]
+printer = "construct3d/construct-1-xl"
+
+[settings.acceleration]
+first_layer = 1400
+inner_wall = 3000
+outer_wall = 2200
+travel = 6000
+
+[settings.jerk]
+inner_wall = 8
+
+[settings.layer]
+height = 0.2
+
+[settings.line_width]
+default = 0.6
+first_layer = 0.72
+inner_wall = 0.66
+internal_solid_infill = 0.6
+outer_wall = 0.6
+sparse_infill = 0.6
+top_surface = 0.66
+
+[settings.sparse_infill]
+density = "18%"
+
+[settings.speed]
+bridge = 40
+gap_fill = 100
+inner_wall = 220
+internal_solid_infill = 240
+sparse_infill = 240
+support = 250
+
+[settings.top_shell]
+layers = 5

@@ -1,0 +1,15 @@
+schema = 1
+kind = "process"
+id = "folgertech/optimal-0.24"
+name = "Optimal"
+extends = "folgertech/base"
+
+[for]
+printer = "folgertech/base"
+nozzle = 0.6
+
+[settings.layer]
+height = 0.24
+
+[settings.speed]
+sparse_infill = 60

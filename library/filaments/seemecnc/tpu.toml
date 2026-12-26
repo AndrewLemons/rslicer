@@ -1,0 +1,120 @@
+schema = 1
+kind = "filament"
+id = "seemecnc/tpu"
+name = "TPU"
+extends = "base/tpu"
+
+[for]
+printer = "seemecnc/base"
+nozzle = 0.7
+process = ["seemecnc/tpu-solid-0.30", "seemecnc/tpu-vase-0.35"]
+
+[settings.auxiliary_fan]
+speed = 0
+
+[settings.cooling]
+min_layer_time = 25
+min_speed = 20
+slow_down = false
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.fan]
+always_on = false
+full_speed_layer = 999
+max_layer_time = 35
+max_speed = 60
+min_speed = 35
+off_first_layers = 999
+
+[settings.fan.overhang]
+enabled = false
+speed = 30
+threshold = "50%"
+
+[settings.filament_change]
+cooling_end_speed = 0
+cooling_moves = 0
+cooling_start_speed = 0
+loading_speed = 20
+unloading_speed = 60
+unloading_start_speed = 80
+
+[settings.flow]
+max_volumetric_speed = 4
+
+[settings.gcode]
+filament_end = " "
+filament_start = " "
+
+[settings.material]
+density = 1.22
+min_nozzle_hardness = 0
+price = 35
+vendor = "SeeMeCNC"
+
+[settings.notes]
+filament = '''
+Pressure Advance starting values by machine and nozzle size:
+Artemis / BOSSdelta 300:
+  0.7mm nozzle: 0.4571
+
+RostockMAX v3.2 / v4:
+  0.7mm nozzle: 0.5473
+
+BOSSdelta 0505:
+  0.7mm nozzle: 0.6117
+  -  Expect significant tuning required
+
+BOSSdelta 0510:
+  Not recommended for TPU.
+
+BOSSdelta 0521:
+  Not recommended for TPU.
+
+Run OrcaSlicer PA calibration to fine-tune for your setup.
+
+Note: TPU profiles are designed for 0.7mm nozzles only.'''
+
+[settings.pressure_advance]
+enabled = true
+value = 0.8
+
+[settings.retraction]
+before_wipe = "0%"
+deretraction_speed = 25
+extra_restart_length = 0.5
+length = 6
+min_travel = 15
+on_layer_change = false
+speed = 30
+
+[settings.temperature]
+first_layer_nozzle = 200
+max_nozzle = 230
+min_nozzle = 190
+nozzle = 200
+softening = 60
+
+[settings.temperature.bed]
+cool = 60
+engineering = 60
+high_temperature = 60
+textured_cool = 60
+textured_pei = 60
+
+[settings.temperature.first_layer_bed]
+cool = 60
+engineering = 60
+high_temperature = 60
+textured_cool = 60
+textured_pei = 60
+
+[settings.z_hop]
+above = 0
+below = 0
+height = 0.3
+surfaces = "all"
+type = "normal"

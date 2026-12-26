@@ -1,0 +1,110 @@
+schema = 1
+kind = "filament"
+id = "polymaker/pla-base"
+name = "Polymaker PLA base"
+extends = "base/pla"
+abstract = true
+
+[settings.cooling]
+min_speed = 10
+
+[settings.flow]
+max_volumetric_speed = 16
+
+[settings.material]
+density = 1.17
+price = 29.99
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 20
+
+[settings.temperature]
+softening = 61
+
+[settings.temperature.bed]
+high_temperature = 55
+
+[settings.temperature.first_layer_bed]
+high_temperature = 55
+
+[[when]]
+printer = ["bambu/a1", "bambu/a1-mini"]
+[when.settings.cooling]
+min_layer_time = 2
+
+[[when]]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/p1p", "bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+[when.settings.auxiliary_fan]
+off_first_layers = 3
+[when.settings.cooling]
+min_speed = 20
+[when.settings.drying]
+cooling_temperature = [45]
+softening_temperature = [50]
+[when.settings.drying.ams]
+heat_distortion_temperature = [45]
+suitable_models = ["1", "0"]
+temperature = [45, 45, 45, 45]
+time = [12, 12, 12, 12]
+[when.settings.drying.chamber]
+bed_temperature = [70]
+[when.settings.flow]
+max_volumetric_speed = 1.6
+volumetric_speed_coefficients = [0, 0, 0, 0, 0, 0]
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+
+'''
+filament_start = '''
+; filament start gcode
+{if  (bed_temperature[current_extruder] >45)||(bed_temperature_initial_layer[current_extruder] >45)}M106 P3 S255
+{elsif(bed_temperature[current_extruder] >35)||(bed_temperature_initial_layer[current_extruder] >35)}M106 P3 S180
+{endif}
+
+{if activate_air_filtration[current_extruder] && support_air_filtration}
+M106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} 
+{endif}'''
+[when.settings.material]
+adhesiveness = 100
+[when.settings.retraction.extruder_change]
+length = 0
+
+[[when]]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/p1p", "bambu/x1"]
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.cooling]
+min_speed = 5
+[when.settings.fan.overhang]
+speed = 75
+[when.settings.flow]
+max_volumetric_speed = 20
+[when.settings.temperature]
+max_nozzle = 230
+[when.settings.temperature.bed]
+cool = 60
+engineering = 60
+high_temperature = 60
+textured_pei = 60
+[when.settings.temperature.first_layer_bed]
+cool = 60
+engineering = 60
+high_temperature = 60
+textured_pei = 60
+
+[[when]]
+printer = "bambu/p1p"
+[when.settings.cooling]
+min_layer_time = 10
+
+[[when]]
+printer = ["bambu/p1s", "bambu/x1-carbon", "bambu/x1e"]
+[when.settings.flow]
+max_volumetric_speed = 20
+
+[[when]]
+printer = ["bambu/p1s", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = 0.2
+[when.settings.flow]
+max_volumetric_speed = 1.6

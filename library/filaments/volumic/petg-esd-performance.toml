@@ -1,0 +1,43 @@
+schema = 1
+kind = "filament"
+id = "volumic/petg-esd-performance"
+name = "PETG ESD (Performance)"
+
+[for]
+printer = ["volumic/exo42-idre", "volumic/exo42-idre-copy-mode", "volumic/exo42-idre-mirror-mode", "volumic/exo42-performance", "volumic/exo65-idre", "volumic/exo65-idre-copy-mode", "volumic/exo65-idre-mirror-mode", "volumic/exo65-performance", "volumic/sh65-idre", "volumic/sh65-idre-copy-mode", "volumic/sh65-idre-mirror-mode", "volumic/sh65-performance", "volumic/vs30sc2-performance"]
+
+[settings.cooling]
+min_layer_time = 8
+
+[settings.fan]
+always_on = true
+max_layer_time = 20
+max_speed = 40
+min_speed = 0
+
+[settings.flow]
+max_volumetric_speed = 36
+
+[settings.material]
+density = 1.24
+price = 37.5
+type = "PETG-ESD"
+vendor = "Volumic"
+
+[settings.temperature]
+first_layer_nozzle = 270
+max_nozzle = 290
+min_nozzle = 250
+nozzle = 270
+
+[settings.temperature.bed]
+cool = 60
+engineering = 60
+high_temperature = 75
+textured_pei = 60
+
+[settings.temperature.first_layer_bed]
+cool = 60
+engineering = 60
+high_temperature = 75
+textured_pei = 60

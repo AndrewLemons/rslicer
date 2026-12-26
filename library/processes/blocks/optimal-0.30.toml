@@ -1,0 +1,36 @@
+schema = 1
+kind = "process"
+id = "blocks/optimal-0.30"
+name = "Optimal"
+extends = "blocks/base"
+
+[for]
+printer = "blocks/base"
+nozzle = [0.8, 1.0]
+
+[settings.layer]
+height = 0.3
+
+[settings.top_shell]
+layers = 3
+
+[[when]]
+nozzle = 1.0
+[when.settings.line_width]
+default = 1.02
+internal_solid_infill = 1.02
+outer_wall = 1.02
+sparse_infill = 1.02
+support = 1.02
+top_surface = 1.02
+[when.settings.top_shell]
+layers = 4
+
+[[when]]
+printer = ["blocks/rd50-v2", "blocks/rf50"]
+[when.settings.bottom_shell]
+layers = 4
+[when.settings.layer]
+first_layer_height = 0.3
+[when.settings.top_shell]
+layers = 4

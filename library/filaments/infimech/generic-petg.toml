@@ -1,0 +1,18 @@
+schema = 1
+kind = "filament"
+id = "infimech/generic-petg"
+name = "Generic PETG"
+extends = "infimech/petg-base"
+replaces = "generic/petg"
+
+[filament]
+codes = { bambu = "GFG99" }
+
+[for]
+printer = "infimech/tx"
+
+[settings.material]
+vendor = "Generic"
+
+[settings.temperature]
+nozzle = 245

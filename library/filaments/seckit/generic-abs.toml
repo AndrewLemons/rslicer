@@ -1,0 +1,52 @@
+schema = 1
+kind = "filament"
+id = "seckit/generic-abs"
+name = "Generic ABS"
+extends = "base/abs"
+replaces = "generic/abs"
+
+[filament]
+codes = { bambu = "GFB99" }
+
+[for]
+printer = "seckit/base"
+
+[settings.exhaust_fan]
+during_print_speed = 60
+
+[settings.fan]
+max_layer_time = 10
+max_speed = 30
+off_first_layers = 2
+
+[settings.fan.overhang]
+speed = 30
+
+[settings.flow]
+max_volumetric_speed = 18
+ratio = 0.98
+
+[settings.material]
+vendor = "Generic"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.03
+
+[settings.temperature]
+first_layer_nozzle = 248
+max_nozzle = 270
+nozzle = 243
+
+[settings.temperature.bed]
+cool = 105
+engineering = 105
+high_temperature = 105
+textured_pei = 105
+
+[settings.temperature.first_layer_bed]
+cool = 105
+high_temperature = 108
+
+[settings.z_hop]
+height = 0

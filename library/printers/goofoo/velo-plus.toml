@@ -1,0 +1,90 @@
+schema = 1
+kind = "printer"
+id = "goofoo/velo-plus"
+name = "Velo+"
+extends = "goofoo/base"
+
+[printer]
+maker = "Goofoo"
+nozzles = [0.2, 0.4, 0.6]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/goofoo/velo-plus.png"
+bed = { model = "assets/goofoo/velo-plus-bed.stl", texture = "assets/goofoo/velo-plus-bed.svg" }
+default = { process = "goofoo/standard-0.20", filaments = ["goofoo/abs"] }
+starter_filaments = ["goofoo/abs"]
+codes = { goofoo = "V001" }
+
+[installed]
+nozzle_material = "hardened_steel"
+
+[settings.bed]
+printable_area = [[0, 0], [600, 0], [600, 500], [0, 500]]
+
+[settings.gcode]
+end = '''
+{if max_layer_z < printable_height}G1 Z{z_offset+min(max_layer_z+2, printable_height)} F600 ; Move print head up{endif}
+G1 X5 Y{print_bed_max[1]*0.8} F{travel_speed*60} ; present print
+{if max_layer_z < printable_height-10}G1 Z{z_offset+min(max_layer_z+70, printable_height-10)} F600 ; Move print head further up{endif}
+{if max_layer_z < max_print_height*0.6}G1 Z{printable_height*0.6} F600 ; Move print head further up{endif}
+M140 S0 ; turn off heatbed
+M104 S0 ; turn off temperature
+M107 ; turn off fan
+M84 X Y E ; disable motors'''
+start = '''
+G90 ; 绝对坐标模式
+M83 ; 挤出机相对模式
+M140 S[first_layer_bed_temperature] ; 设置热床温度
+M104 S140 ; 临时喷嘴温度=切片首层设定（防止归零渗料）
+G4 S10 ; 预热等待10秒
+G28 ; 归零所有轴
+G1 Z50 F240 ; Z轴抬升
+G1 X2 Y10 F3000 ; 移动至起始位置
+M104 S[nozzle_temperature_initial_layer] ; 正式设置喷嘴温度（与切片设置一致）
+M190 S[bed_temperature_initial_layer_single] ; 等待热床温度稳定
+M109 S[nozzle_temperature_initial_layer] ; 等待喷嘴温度稳定
+G1 Z0.28 F240 ; 喷嘴下降至打印高度
+G92 E0 ; 挤出机归零
+G1 Y140 E10 F1500 ; 画第一条 priming 线
+G1 X2.3 F5000 ; X轴微调
+G92 E0 ; 挤出机归零
+G1 Y10 E10 F1200 ; 画第二条 priming 线
+G92 E0 ; 最终挤出机归零'''
+
+[settings.limits.max_acceleration]
+travel = 10000
+z = 200
+
+[settings.limits.max_speed]
+x = 200
+y = 200
+
+[[when]]
+mode = "normal"
+[when.settings.limits.max_acceleration]
+e = 20000
+retracting = 15000
+z = 100
+[when.settings.limits.max_jerk]
+e = 1
+x = 5
+y = 5
+[when.settings.limits.max_speed]
+e = 50
+x = 730
+y = 730
+z = 15
+
+[[when]]
+nozzle = 0.2
+[when.printer]
+default = { process = "goofoo/standard-0.10" }
+[when.settings.layer]
+max_height = 0.16
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "goofoo/standard-0.30" }
+[when.settings.layer]
+max_height = 0.4

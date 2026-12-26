@@ -1,0 +1,33 @@
+schema = 1
+kind = "filament"
+id = "vzbot/generic-pva"
+name = "Generic PVA"
+extends = "base/pva"
+replaces = "generic/pva"
+
+[filament]
+codes = { bambu = "GFS99" }
+
+[for]
+printer = "vzbot/base"
+
+[settings.cooling]
+min_speed = 30
+
+[settings.flow]
+max_volumetric_speed = 50
+ratio = 0.95
+
+[settings.material]
+vendor = "Generic"
+
+[settings.temperature]
+softening = 50
+
+[settings.temperature.bed]
+high_temperature = 45
+textured_pei = 45
+
+[settings.temperature.first_layer_bed]
+high_temperature = 45
+textured_pei = 45

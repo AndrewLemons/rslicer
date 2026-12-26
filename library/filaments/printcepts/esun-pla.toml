@@ -1,0 +1,22 @@
+schema = 1
+kind = "filament"
+id = "printcepts/esun-pla"
+name = "eSUN PLA"
+extends = "printcepts/pla-base"
+
+[for]
+printer = "printcepts/babybelt-pro"
+
+[settings.flow]
+max_volumetric_speed = 20
+
+[settings.material]
+vendor = "eSUN"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.12
+
+[settings.temperature]
+first_layer_nozzle = 200
+nozzle = 200

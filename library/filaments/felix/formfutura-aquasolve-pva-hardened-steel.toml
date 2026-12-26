@@ -1,0 +1,15 @@
+schema = 1
+kind = "filament"
+id = "felix/formfutura-aquasolve-pva-hardened-steel"
+name = "FORMFUTURA Aquasolve PVA Hardened Steel"
+extends = "felix/pva-base"
+
+[for]
+printer = ["felix/pro-3", "felix/pro-l-3.0", "felix/pro-xl-3.0", "felix/tec-4"]
+
+[settings.material]
+vendor = "FORMFUTURA"
+
+[settings.temperature]
+first_layer_nozzle = 205
+nozzle = 205

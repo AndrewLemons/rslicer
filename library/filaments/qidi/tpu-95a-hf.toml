@@ -1,0 +1,36 @@
+schema = 1
+kind = "filament"
+id = "qidi/tpu-95a-hf"
+name = "TPU 95A-HF"
+extends = "qidi/tpu-base"
+
+[for]
+printer = ["qidi/klipper-base", "qidi/marlin-base"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.material]
+density = 1.15
+vendor = "QIDI"
+
+[[when]]
+nozzle = 0.8
+[when.settings.temperature]
+nozzle = 220
+
+[[when]]
+printer = ["qidi/marlin-base", "qidi/x3-base"]
+[when.settings.material]
+density = 1.22
+[when.settings.temperature]
+nozzle = 230
+
+[[when]]
+printer = "qidi/x-max-4"
+[when.settings.fan]
+max_layer_time = 100
+[when.settings.flow]
+max_volumetric_speed = 8
+[when.settings.retraction]
+deretraction_speed = 10
+length = 2
+speed = 10

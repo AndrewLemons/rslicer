@@ -1,0 +1,23 @@
+schema = 1
+kind = "filament"
+id = "flyingbear/pc-base"
+name = "FlyingBear PC base"
+extends = "base/pc"
+abstract = true
+
+[settings.exhaust_fan]
+enabled = true
+
+[settings.fan]
+always_on = false
+max_speed = 20
+
+[settings.pressure_advance]
+enabled = true
+value = 0.058
+
+[settings.temperature]
+max_nozzle = 280
+min_nozzle = 240
+nozzle = 260
+softening = 140

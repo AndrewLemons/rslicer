@@ -1,0 +1,40 @@
+schema = 1
+kind = "filament"
+id = "generic/hips"
+name = "HIPS"
+extends = "base/hips"
+
+[filament]
+codes = { bambu = "GFS98" }
+
+[settings.cooling]
+min_speed = 10
+
+[settings.exhaust_fan]
+during_print_speed = 70
+on_completion_speed = 70
+
+[settings.gcode]
+filament_start = '''
+; Filament gcode
+'''
+
+[settings.material]
+vendor = "Generic"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 8
+volume = 5
+
+[settings.temperature.bed]
+supertack = 0
+
+[settings.temperature.first_layer_bed]
+supertack = 0
+
+[[when]]
+printer = ["bambu/base", "generic/belt-printer", "generic/klipper-printer", "generic/marlin-printer", "generic/repetier-printer", "generic/rrf-printer", "generic/toolchanger-printer", "prusa/coreone-indx-base", "snapmaker/klipper-base", "vivedino/klipper-base"]
+nozzle_flow = ["high", "extra_high"]
+[when.settings.flow]
+max_volumetric_speed = 13

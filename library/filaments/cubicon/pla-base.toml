@@ -1,0 +1,69 @@
+schema = 1
+kind = "filament"
+id = "cubicon/pla-base"
+name = "Cubicon PLA base"
+extends = "base/pla"
+abstract = true
+
+[settings.auxiliary_fan]
+speed = 80
+
+[settings.cooling]
+min_layer_time = 3
+min_speed = 50
+
+[settings.exhaust_fan]
+during_print_speed = 100
+enabled = true
+on_completion_speed = 100
+
+[settings.fan]
+max_speed = 80
+
+[settings.flow]
+max_volumetric_speed = 23
+ratio = 0.99
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+'''
+
+[settings.material]
+min_nozzle_hardness = 0
+
+[settings.ramming.multi_tool]
+volume = 10
+
+[settings.retraction]
+before_wipe = "70%"
+deretraction_speed = 25
+length = 2
+speed = 40
+
+[settings.temperature]
+first_layer_nozzle = 205
+max_nozzle = 230
+nozzle = 210
+
+[settings.temperature.bed]
+cool = 60
+engineering = 60
+supertack = 35
+textured_pei = 60
+
+[settings.temperature.first_layer_bed]
+cool = 60
+engineering = 60
+supertack = 35
+textured_pei = 60
+
+[settings.wipe]
+distance = 2
+enabled = true
+
+[settings.z_hop]
+height = 0

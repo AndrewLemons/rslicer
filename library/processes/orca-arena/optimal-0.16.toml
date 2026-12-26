@@ -1,0 +1,34 @@
+schema = 1
+kind = "process"
+id = "orca-arena/optimal-0.16"
+name = "Optimal"
+extends = "orca-arena/base"
+
+[for]
+printer = "orca-arena/x1-carbon"
+nozzle = 0.4
+
+[settings.bottom_shell]
+layers = 4
+
+[settings.elephant_foot]
+compensation = 0.15
+
+[settings.layer]
+height = 0.16
+
+[settings.speed]
+gap_fill = 300
+inner_wall = 300
+internal_solid_infill = 300
+sparse_infill = 330
+top_surface = 200
+
+[settings.speed.overhang]
+from_10_percent = 60
+from_25_percent = 30
+from_50_percent = 10
+
+[settings.top_shell]
+layers = 4
+thickness = 0.6

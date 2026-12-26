@@ -1,0 +1,20 @@
+schema = 1
+kind = "filament"
+id = "felix/flex-brass"
+name = "FLEX Brass"
+extends = "base/flex"
+
+[for]
+printer = ["felix/pro-3", "felix/pro-l-3.0", "felix/pro-xl-3.0", "felix/tec-4"]
+nozzle = [0.35, 0.5]
+
+[settings.material]
+vendor = "FELIX Printers"
+
+[settings.retraction]
+extra_restart_length = 0.05
+
+[settings.temperature]
+chamber = 28
+first_layer_nozzle = 215
+nozzle = 215

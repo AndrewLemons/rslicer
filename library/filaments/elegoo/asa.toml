@@ -1,0 +1,63 @@
+schema = 1
+kind = "filament"
+id = "elegoo/asa"
+name = "ASA"
+extends = "elegoo/asa-base"
+replaces = "elegoo/asa-general"
+
+[for]
+printer = ["elegoo/klipper-base", "elegoo/marlin-base"]
+
+[settings.material]
+vendor = "Elegoo"
+
+[settings.pressure_advance]
+enabled = false
+value = 0.02
+
+[settings.temperature.bed]
+textured_pei = 90
+
+[settings.temperature.first_layer_bed]
+textured_pei = 90
+
+[[when]]
+printer = ["elegoo/centauri", "elegoo/centauri-carbon"]
+[when.settings.pressure_advance]
+value = 0.024
+
+[[when]]
+printer = ["elegoo/centauri-2", "elegoo/centauri-carbon-2"]
+[when.settings.pressure_advance]
+enabled = true
+value = 0.04
+
+[[when]]
+printer = "elegoo/marlin-base"
+[when.settings.flow]
+max_volumetric_speed = 3.2
+[when.settings.temperature]
+first_layer_nozzle = 260
+nozzle = 260
+
+[[when]]
+printer = "elegoo/marlin-base"
+nozzle = [0.4, 0.6, 0.8, 1.0]
+[when.settings.fan]
+max_speed = 100
+[when.settings.flow]
+max_volumetric_speed = 8
+
+[[when]]
+printer = ["elegoo/neptune-4", "elegoo/neptune-4-max", "elegoo/neptune-4-plus", "elegoo/neptune-4-pro"]
+nozzle = 0.2
+[when.settings.flow]
+max_volumetric_speed = 3.2
+[when.settings.temperature]
+first_layer_nozzle = 260
+nozzle = 260
+
+[[when]]
+printer = "elegoo/orangestorm-giga"
+[when.settings.flow]
+max_volumetric_speed = 30

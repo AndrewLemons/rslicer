@@ -1,0 +1,62 @@
+schema = 1
+kind = "process"
+id = "kingroon/standard-0.20"
+name = "Standard"
+extends = "kingroon/base"
+
+[for]
+printer = ["kingroon/klipper-base", "kingroon/kp3s-pro-s1"]
+
+[settings.layer]
+height = 0.2
+
+[[when]]
+printer = "kingroon/kp3s-v1"
+[when.settings.acceleration]
+default = 10000
+internal_solid_infill = 6000
+outer_wall = 4000
+sparse_infill = 6000
+top_surface = 5000
+travel = 10000
+[when.settings.bottom_shell]
+layers = 2
+[when.settings.bridge]
+thick = true
+[when.settings.brim]
+type = "none"
+[when.settings.elephant_foot]
+compensation = 0.15
+[when.settings.layer]
+first_layer_height = 0.25
+[when.settings.line_width]
+default = 0
+[when.settings.overhang.reversal]
+enabled = true
+inner_walls_only = true
+threshold = "0%"
+[when.settings.seam]
+gap = 0.1
+position = "back"
+[when.settings.sparse_infill]
+wall_overlap = "8%"
+[when.settings.speed]
+bridge = 30
+first_layer_travel = 200
+gap_fill = 60
+internal_solid_infill = 160
+slow_layers = 2
+sparse_infill = 300
+top_surface = 180
+[when.settings.speed.overhang]
+from_25_percent = 30
+slow_curled_walls = true
+[when.settings.support]
+type = "normal_manual"
+[when.settings.wall]
+detect_thin = true
+generator = "classic"
+loops = 2
+transition_angle = 25
+[when.settings.xy_compensation]
+hole = 0.1

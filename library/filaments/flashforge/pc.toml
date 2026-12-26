@@ -1,0 +1,60 @@
+schema = 1
+kind = "filament"
+id = "flashforge/pc"
+name = "PC"
+extends = "base/pc"
+
+[for]
+printer = ["flashforge/guider4", "flashforge/guider4-pro"]
+nozzle = [0.6, 0.8]
+
+[settings.cooling]
+min_layer_time = 12
+
+[settings.exhaust_fan]
+during_print_speed = 40
+on_completion_speed = 40
+
+[settings.fan]
+max_speed = 40
+support_interface_speed = 50
+
+[settings.fan.overhang]
+speed = 50
+
+[settings.filament_change]
+unloading_speed = 35
+unloading_start_speed = 40
+
+[settings.flow]
+max_volumetric_speed = 18
+ratio = 0.96
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+filament_start = '''
+; filament start gcode
+;right_extruder_material:PC'''
+
+[settings.material]
+price = 30
+vendor = "Flashforge"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.03
+
+[settings.temperature]
+first_layer_nozzle = 265
+min_nozzle = 250
+nozzle = 275
+
+[settings.temperature.bed]
+supertack = 60
+textured_cool = 0
+
+[settings.temperature.first_layer_bed]
+supertack = 60
+textured_cool = 0

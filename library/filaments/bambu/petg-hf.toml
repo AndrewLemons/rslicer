@@ -1,0 +1,392 @@
+schema = 1
+kind = "filament"
+id = "bambu/petg-hf"
+name = "PETG HF"
+extends = "bambu/petg-base"
+replaces = "bambu/petg-hf-general"
+
+[filament]
+codes = { bambu = "GFG02" }
+
+[for]
+printer = "bambu/base"
+
+[settings.cooling]
+min_layer_time = 10
+min_speed = 20
+
+[settings.fan]
+max_layer_time = 20
+
+[settings.fan.overhang]
+speed = 100
+
+[settings.flow]
+max_volumetric_speed = 21
+
+[settings.material]
+density = 1.28
+vendor = "Bambu Lab"
+
+[settings.prime_tower]
+ironing_area = 8
+
+[settings.prime_volume]
+filament_change = 30
+
+[settings.ramming.extruder_change]
+length = 12
+
+[settings.retraction.hotend_change]
+length = 14
+
+[settings.temperature.bed]
+supertack = 60
+
+[settings.temperature.first_layer_bed]
+supertack = 60
+
+[[when]]
+extruder = "direct_drive"
+[when.settings.flow]
+max_volumetric_speed = 30
+
+[[when]]
+nozzle = 0.2
+[when.settings.flow]
+max_volumetric_speed = 1
+
+[[when]]
+nozzle = 0.4
+nozzle_flow = ["standard", "e3d_high", "tpu_high"]
+extruder = "direct_drive"
+[when.settings.flow]
+max_volumetric_speed = 25
+
+[[when]]
+nozzle = [0.6, 0.8]
+nozzle_flow = "high"
+extruder = "direct_drive"
+[when.settings.flow]
+max_volumetric_speed = 35
+
+[[when]]
+printer = ["bambu/a1", "bambu/a1-mini"]
+[when.settings.cooling]
+min_layer_time = 7
+min_speed = 10
+[when.settings.fan]
+max_layer_time = 15
+max_speed = 50
+min_speed = 30
+[when.settings.flow]
+ratio = 0.94
+[when.settings.temperature]
+nozzle = 240
+
+[[when]]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/p1p", "bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+[when.settings.prime_tower]
+ironing_area = 4
+[when.settings.retraction.cut]
+enabled = true
+length = 18
+[when.settings.temperature]
+first_layer_nozzle = 230
+[when.settings.temperature.bed]
+supertack = 70
+[when.settings.temperature.first_layer_bed]
+supertack = 70
+
+[[when]]
+printer = "bambu/a2l"
+[when.settings.cooling]
+min_layer_time = 25
+min_speed = 40
+[when.settings.fan]
+max_layer_time = 80
+max_speed = 60
+min_speed = 40
+[when.settings.flow]
+ratio = 0.94
+[when.settings.flush]
+fast_temperature = 240
+[when.settings.prime_tower]
+ironing_area = 4
+[when.settings.retraction.cut]
+enabled = true
+length = 18
+[when.settings.temperature]
+first_layer_nozzle = 230
+nozzle = 240
+[when.settings.temperature.bed]
+supertack = 65
+[when.settings.temperature.first_layer_bed]
+supertack = 65
+[when.settings.wipe]
+distance = 1
+enabled = true
+[when.settings.z_hop]
+type = "spiral"
+
+[[when]]
+printer = "bambu/h2c"
+[when.settings.ramming.hotend_change]
+pre_cooling_temperature = 205
+[when.settings.retraction.hotend_change]
+length = 18
+[when.settings.temperature]
+softening = 55
+
+[[when]]
+printer = ["bambu/h2c", "bambu/h2d", "bambu/h2s"]
+[when.settings.ramming.extruder_change]
+length = 4
+
+[[when]]
+printer = "bambu/h2s"
+[when.settings.fan]
+max_speed = 50
+[when.settings.retraction.extruder_change]
+length = 0
+
+[[when]]
+printer = "bambu/p2s"
+[when.settings.fan]
+max_speed = 60
+min_speed = 30
+[when.settings.retraction]
+length = 0.4
+[when.settings.retraction.cut]
+length = 10
+[when.settings.temperature]
+first_layer_nozzle = 230
+[when.settings.wipe]
+distance = 1
+enabled = true
+[when.settings.z_hop]
+type = "spiral"
+
+[[when]]
+printer = "bambu/x2d"
+[when.settings.fan]
+max_speed = 60
+min_speed = 30
+[when.settings.material]
+extruder_compatibility = 24
+[when.settings.prime_tower.interface]
+temperature = 245
+[when.settings.retraction.cut]
+length = 10
+[when.settings.temperature]
+first_layer_nozzle = 230
+
+[[when]]
+printer = "bambu/x2d"
+nozzle_flow = ["standard", "e3d_high"]
+[when.settings.flow]
+max_volumetric_speed = 21
+[when.settings.wipe]
+distance = 1
+enabled = true
+[when.settings.z_hop]
+type = "spiral"
+
+[[when]]
+printer = "bambu/p2s"
+nozzle = 0.2
+[when.settings.auxiliary_fan]
+speed = 40
+[when.settings.retraction]
+length = 0.8
+[when.settings.wipe]
+distance = 0
+
+[[when]]
+printer = "bambu/x2d"
+nozzle = 0.4
+[when.settings.fan.overhang]
+speed = 50
+[when.settings.wipe]
+distance = 1
+enabled = true
+[when.settings.z_hop]
+type = "spiral"
+
+[[when]]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/a2l"]
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.fan]
+max_speed = 50
+[when.settings.flow]
+max_volumetric_speed = 18
+
+[[when]]
+printer = "bambu/a2l"
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.cooling]
+min_layer_time = 7
+min_speed = 10
+[when.settings.fan]
+max_layer_time = 15
+min_speed = 30
+[when.settings.fan.overhang]
+speed = 50
+[when.settings.retraction]
+length = 0.4
+
+[[when]]
+printer = "bambu/h2c"
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.ramming.hotend_change]
+travel_time = 2
+
+[[when]]
+printer = ["bambu/h2c", "bambu/h2d", "bambu/h2d-pro", "bambu/h2s"]
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.retraction]
+length = 0.4
+[when.settings.wipe]
+distance = 1
+enabled = true
+[when.settings.z_hop]
+type = "spiral"
+
+[[when]]
+printer = "bambu/h2d"
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.fan]
+max_speed = 30
+
+[[when]]
+printer = ["bambu/p1p", "bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.flow]
+max_volumetric_speed = 21
+
+[[when]]
+printer = ["bambu/h2d", "bambu/h2d-pro"]
+nozzle = [0.6, 0.8]
+[when.settings.fan]
+max_speed = 40
+[when.settings.flow]
+max_volumetric_speed = 30
+[when.settings.z_hop]
+height = 0.2
+
+[[when]]
+printer = "bambu/x2d"
+nozzle = 0.2
+extruder = "direct_drive"
+[when.settings.flow]
+max_volumetric_speed = 2
+
+[[when]]
+printer = "bambu/x2d"
+nozzle = 0.4
+extruder = "direct_drive"
+[when.settings.retraction]
+length = 0.4
+
+[[when]]
+printer = "bambu/x2d"
+nozzle = 0.2
+extruder = "bowden"
+[when.settings.flow]
+max_volumetric_speed = 0.5
+[when.settings.retraction]
+deretraction_speed = 50
+length = 3
+speed = 50
+
+[[when]]
+printer = "bambu/p2s"
+nozzle = 0.4
+nozzle_flow = ["standard", "e3d_high"]
+[when.settings.flush]
+temperature = 240
+[when.settings.retraction.cut]
+length = 0
+
+[[when]]
+printer = "bambu/p2s"
+nozzle = [0.4, 0.6, 0.8]
+nozzle_flow = ["standard", "e3d_high"]
+[when.settings.flow]
+max_volumetric_speed = 21
+
+[[when]]
+printer = "bambu/h2c"
+nozzle = 0.4
+nozzle_flow = "high"
+[when.settings.retraction]
+length = 0.6
+
+[[when]]
+printer = ["bambu/h2c", "bambu/h2d-pro"]
+nozzle = 0.4
+nozzle_flow = "high"
+[when.settings.flow]
+max_volumetric_speed = 35
+
+[[when]]
+printer = ["bambu/h2d", "bambu/h2s"]
+nozzle = [0.4, 0.6, 0.8]
+nozzle_flow = "high"
+[when.settings.flow]
+max_volumetric_speed = 40
+
+[[when]]
+printer = ["bambu/p1p", "bambu/p1s", "bambu/x1", "bambu/x1e"]
+nozzle = [0.4, 0.6, 0.8]
+nozzle_flow = "high"
+[when.settings.flow]
+max_volumetric_speed = 29
+ratio = 0.952
+[when.settings.retraction]
+length = 0.4
+[when.settings.z_hop]
+height = 0.6
+
+[[when]]
+printer = "bambu/x1-carbon"
+nozzle = [0.4, 0.6, 0.8]
+nozzle_flow = "high"
+[when.settings.flow]
+max_volumetric_speed = 29
+ratio = 0.952
+[when.settings.retraction]
+length = 0.8
+[when.settings.z_hop]
+height = 0.4
+
+[[when]]
+printer = "bambu/x1-carbon"
+nozzle = [0.4, 0.8]
+nozzle_flow = "high"
+[when.settings.retraction]
+length = 0.4
+[when.settings.z_hop]
+height = 0.6
+
+[[when]]
+printer = "bambu/h2d-pro"
+nozzle = [0.6, 0.8]
+nozzle_flow = "high"
+[when.settings.flow]
+max_volumetric_speed = 40
+
+[[when]]
+printer = "bambu/h2d"
+nozzle = 0.4
+nozzle_flow = "e3d_high"
+[when.settings.retraction]
+length = 1
+
+[[when]]
+printer = "bambu/x2d"
+nozzle = [0.6, 0.8]
+nozzle_flow = ["standard", "e3d_high"]
+extruder = "direct_drive"
+[when.settings.retraction]
+length = 0.4

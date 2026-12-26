@@ -1,0 +1,102 @@
+schema = 1
+kind = "process"
+id = "prusa/speed-0.25-mk4-mmu3"
+name = "Speed (MK4 MMU3)"
+extends = "prusa/base"
+
+[for]
+printer = "prusa/mk4-mmu3-base"
+nozzle = 0.6
+
+[settings.acceleration]
+default = 2500
+inner_wall = 3000
+outer_wall = 2000
+top_surface = 1500
+travel = 4000
+
+[settings.bottom_shell]
+thickness = 0.6
+
+[settings.brim]
+type = "auto"
+width = 5
+
+[settings.layer]
+height = 0.25
+
+[settings.line_width]
+default = 0.68
+first_layer = 0.68
+inner_wall = 0.68
+internal_solid_infill = 0.68
+outer_wall = 0.68
+sparse_infill = 0.68
+support = 0.5
+top_surface = 0.55
+
+[settings.multi_material]
+max_region_width = 5
+
+[settings.output]
+filename_format = "{input_filename_base}_{layer_height}mm_{printer_model}_{print_time}.gcode"
+
+[settings.prime_tower]
+cone_angle = 25
+purge_flow = "200%"
+purge_line_spacing = "110%"
+
+[settings.raft]
+contact_distance = 0.25
+first_layer_density = "90%"
+first_layer_expansion = 3
+
+[settings.retraction]
+reduce_in_infill = true
+
+[settings.slicing]
+resolution = 0.0125
+
+[settings.sparse_infill]
+anchor_length = 2.5
+density = "20%"
+max_anchor_length = 20
+pattern = "grid"
+
+[settings.speed]
+bridge = 40
+first_layer = 40
+first_layer_infill = 70
+gap_fill = 70
+inner_wall = 90
+internal_solid_infill = 90
+outer_wall = 80
+small_wall = 80
+sparse_infill = 140
+support = 80
+support_interface = 80
+top_surface = 70
+travel = 300
+
+[settings.speed.overhang]
+from_10_percent = 50
+from_25_percent = 25
+from_50_percent = 20
+
+[settings.support]
+bottom_z_distance = 0
+pattern = "default"
+top_z_distance = 0.25
+type = "normal_manual"
+xy_distance = 0.35
+
+[settings.support.interface]
+top_layers = 3
+top_spacing = 0.25
+
+[settings.support.tree]
+branch_angle = 30
+branch_diameter = 5
+
+[settings.top_shell]
+thickness = 0.9

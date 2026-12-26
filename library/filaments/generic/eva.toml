@@ -1,0 +1,46 @@
+schema = 1
+kind = "filament"
+id = "generic/eva"
+name = "EVA"
+extends = "base/eva"
+description = "This is neither a commonly used filament, nor one of Bambu filaments, and it varies a lot from brand to brand. So, it's highly recommended to ask its vendor for suitable profile before printing and adjust some parameters according to its performances."
+
+[filament]
+codes = { bambu = "GFR99" }
+
+[settings.cooling]
+min_layer_time = 8
+
+[settings.fan]
+min_speed = 35
+off_first_layers = 3
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+filament_start = '''
+; Filament gcode
+'''
+
+[settings.material]
+vendor = "Generic"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 12
+volume = 5
+
+[settings.temperature.bed]
+cool = 60
+engineering = 60
+high_temperature = 60
+supertack = 0
+textured_pei = 60
+
+[settings.temperature.first_layer_bed]
+cool = 60
+engineering = 60
+high_temperature = 60
+supertack = 0
+textured_pei = 60

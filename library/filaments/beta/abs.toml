@@ -1,0 +1,141 @@
+schema = 1
+kind = "filament"
+id = "beta/abs"
+name = "ABS"
+extends = "base/abs"
+
+[[for]]
+printer = ["bambu/a1", "bambu/p1p"]
+nozzle = [0.4, 0.6, 0.8]
+
+[[for]]
+printer = ["bambu/h2d", "bambu/p1s", "bambu/x1", "bambu/x1-carbon"]
+nozzle = 0.4
+
+[[for]]
+printer = ["bambu/p1s", "bambu/x1", "bambu/x1-carbon"]
+nozzle = 0.6
+
+[settings.auxiliary_fan]
+off_first_layers = 3
+
+[settings.cooling]
+min_layer_time = 12
+min_speed = 20
+
+[settings.drying]
+cooling_temperature = [75]
+softening_temperature = [80]
+
+[settings.drying.ams]
+heat_distortion_temperature = [90]
+temperature = [65, 80, 65, 75]
+time = [12, 8, 12, 8]
+
+[settings.exhaust_fan]
+enabled = true
+on_completion_speed = 70
+
+[settings.fan]
+max_speed = 20
+
+[settings.flow]
+max_volumetric_speed = 16
+volumetric_speed_coefficients = [0, 0, 0, 0, 0, 0]
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+
+'''
+filament_start = '''
+; Filament gcode
+{if activate_air_filtration[current_extruder] && support_air_filtration}
+M106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} 
+{endif}'''
+
+[settings.material]
+adhesiveness = 200
+min_nozzle_hardness = 3
+price = 24.99
+vendor = "BETA"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 15
+
+[settings.retraction.extruder_change]
+length = 0
+
+[settings.temperature]
+nozzle = 270
+softening = 100
+
+[settings.temperature.bed]
+engineering = 90
+supertack = 0
+
+[settings.temperature.first_layer_bed]
+engineering = 90
+supertack = 0
+textured_pei = 100
+
+[[when]]
+printer = ["bambu/a1", "bambu/p1p"]
+[when.settings.fan]
+always_on = false
+[when.settings.retraction.cut]
+enabled = true
+length = 18
+[when.settings.temperature.first_layer_bed]
+high_temperature = 100
+
+[[when]]
+printer = "bambu/h2d"
+[when.settings.fan]
+max_speed = 60
+[when.settings.flow]
+max_volumetric_speed = 20
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+'''
+[when.settings.retraction]
+length = 0.4
+[when.settings.retraction.extruder_change]
+enabled = true
+length = 10
+[when.settings.temperature]
+chamber = 65
+[when.settings.temperature.bed]
+high_temperature = 90
+textured_pei = 90
+[when.settings.temperature.first_layer_bed]
+textured_pei = 90
+[when.settings.wipe]
+distance = 1
+enabled = true
+[when.settings.z_hop]
+type = "spiral"
+
+[[when]]
+printer = "bambu/h2d"
+nozzle_flow = "high"
+[when.settings.flow]
+max_volumetric_speed = 35
+
+[[when]]
+printer = ["bambu/p1s", "bambu/x1", "bambu/x1-carbon"]
+[when.settings.fan]
+max_speed = 60
+[when.settings.retraction.cut]
+enabled = true
+length = 18
+[when.settings.temperature.bed]
+high_temperature = 90
+textured_pei = 90
+[when.settings.temperature.first_layer_bed]
+textured_pei = 90

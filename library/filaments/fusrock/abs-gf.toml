@@ -1,0 +1,181 @@
+schema = 1
+kind = "filament"
+id = "fusrock/abs-gf"
+name = "ABS-GF"
+extends = "base/abs-gf"
+
+[settings.auxiliary_fan]
+off_first_layers = 3
+
+[settings.cooling]
+min_speed = 20
+
+[settings.exhaust_fan]
+during_print_speed = 30
+enabled = true
+on_completion_speed = 10
+
+[settings.fan]
+always_on = false
+
+[settings.fan.overhang]
+threshold = "10%"
+
+[settings.flow]
+max_volumetric_speed = 20
+ratio = 0.92
+volumetric_speed_coefficients = [0, 0, 0, 0, 0, 0]
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+M145 P1 ; set airduct mode to heating mode
+'''
+
+[settings.material]
+adhesiveness = 200
+price = 13
+vendor = "FusRock"
+
+[settings.notes]
+filament = '''
+//EN
+1.Be sure to read it carefully before using (https://wiki.fusrock.com).
+2.When printing this filament, there's a risk of nozzle clogging, oozing, warping and low layer adhesion strength. To get better results, please refer to this wiki: Printing Tips for High Temp / Engineering materials（https://wiki.fusrock.com）.\n3.Thank you for choosing us FusRock.
+*This setting may not be able to adapt to all models. In some cases, you need to modify and adjust the parameters by yourself to improve the printing effect.
+*FusRock 3D printing filaments are intended for general-purpose printing and have been tested under standard conditions. However, the performance and safety of printed objects are affected by multiple factors, including printing parameters, model design, usage environment, and the specific application.
+*By using FusRock materials, the user acknowledges and agrees to independently evaluate whether the printed parts are suitable for their intended use, and assumes all associated risks.
+*FusRock shall not be held liable for any damage, injury, or loss that may result from the use of printed products made with our materials, including but not limited to structural failure, functional defects, or safety hazards under actual usage conditions.Before applying printed parts in any critical, functional, or commercial context, thorough testing must be conducted. Except for the certifications explicitly stated for specific FusRock materials, our products are not certified for medical, aerospace, or life-support applications.
+//CN
+1.使用前请务必仔细阅读（https://wiki.fusrock.com）。
+2.打印该耗材时，可能会出现喷嘴堵塞、拉丝、翘边以及层间附着力不足等问题。为了获得更好的打印效果，请参考此维基页面：高温 / 工程材料打印技巧（https://wiki.fusrock.com）。
+3.感谢您选择FusRock。
+*此设置不一定能够适配所有模型，存在部分情况下需要您自行修改调整参数来提升打印效果。
+*FusRock 3D打印耗材适用于通用打印用途，已在标准条件下进行测试。然而，打印成品的性能与安全性受多种因素影响，包括打印参数、模型设计、使用环境及实际用途。
+*使用FusRock材料即表示用户已知悉并同意，自行评估打印件是否适用于其具体应用，并承担由此产生的全部风险。
+*FusRock对使用本公司耗材打印的产品在实际应用中可能导致的任何损害、伤害或损失不承担任何责任，包括但不限于结构失效、功能异常或使用环境中的安全隐患。在将打印件应用于关键、功能性或商业性场景前，请务必进行充分测试。除FusRock已标明材料所获得的各项认证资质外，FusRock产品未取得医疗、航天或生命支持系统认证资质。'''
+
+[settings.ramming.multi_tool]
+enabled = true
+volume = 5
+
+[settings.retraction.extruder_change]
+length = 0
+
+[settings.temperature]
+chamber = 60
+
+[settings.temperature.bed]
+engineering = 105
+high_temperature = 105
+textured_pei = 105
+
+[settings.temperature.first_layer_bed]
+engineering = 105
+high_temperature = 105
+textured_pei = 105
+
+[[when]]
+printer = ["anycubic/marlin-base", "artillery/marlin-base", "bambu/h2c", "bambu/h2d-pro", "bambu/single-nozzle-base", "bambu/x2d", "base/klipper", "base/marlin2", "base/repetier", "base/reprapfirmware", "biqu/marlin-base", "creality/marlin-base", "dremel/base", "elegoo/marlin-base", "flashforge/marlin-base", "flsun/marlin-base", "folgertech/base", "geeetech/base", "generic/marlin-printer", "innovatiq/base", "kingroon/marlin-base", "m3d/base", "magicmaker/marlin-base", "prusa/mk3s", "qidi/marlin-base", "raise3d/base", "sovol/marlin-base", "tronxy/x5sa-400-marlin-firmware", "ultimaker/base", "volumic/marlin-base", "voxelab/aquila-x2", "wanhao/d12-300"]
+[when.settings.auxiliary_fan]
+off_first_layers = 1
+[when.settings.flow]
+max_volumetric_speed = 18
+volumetric_speed_coefficients = []
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+
+'''
+filament_start = '''
+; Filament gcode
+'''
+[when.settings.retraction]
+before_wipe = "100%"
+deretraction_speed = 0
+length = 0.8
+min_travel = 2
+on_layer_change = false
+speed = 30
+[when.settings.retraction.cut]
+enabled = true
+length = 18
+[when.settings.retraction.extruder_change]
+length = 10
+[when.settings.temperature]
+chamber = 0
+[when.settings.wipe]
+distance = 2
+enabled = false
+[when.settings.z_hop]
+height = 0.4
+type = "spiral"
+
+[[when]]
+printer = "bambu/a1"
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.notes]
+filament = '''
+//EN
+1.Be sure to read it carefully before using (https://wiki.fusrock.com).
+2.When printing this filament, there's a risk of nozzle clogging, oozing, warping and low layer adhesion strength. To get better results, please refer to this wiki: Printing Tips for High Temp / Engineering materials（https://wiki.fusrock.com）.\n3.Thank you for choosing FusRock. 
+//CN
+1.使用前请务必仔细阅读（https://wiki.fusrock.com）。
+2.打印该耗材时，可能会出现喷嘴堵塞、拉丝、翘边以及层间附着力不足等问题。为了获得更好的打印效果，请参考此维基页面：高温 / 工程材料打印技巧（https://wiki.fusrock.com）。
+3.感谢您选择FusRock。'''
+
+[[when]]
+printer = ["bambu/a1", "bambu/p1p", "bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.auxiliary_fan]
+off_first_layers = 3
+[when.settings.flow]
+volumetric_speed_coefficients = [0, 0, 0, 0, 0, 0]
+[when.settings.gcode]
+filament_start = '''
+; Filament gcode
+{if activate_air_filtration[current_extruder] && support_air_filtration}
+M106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} 
+{endif}'''
+[when.settings.retraction.extruder_change]
+length = 0
+
+[[when]]
+printer = "bambu/h2d"
+nozzle = 0.2
+[when.settings.auxiliary_fan]
+off_first_layers = 1
+[when.settings.flow]
+max_volumetric_speed = 18
+volumetric_speed_coefficients = []
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+
+'''
+filament_start = '''
+; Filament gcode
+'''
+[when.settings.retraction]
+before_wipe = "100%"
+deretraction_speed = 0
+length = 0.8
+min_travel = 2
+on_layer_change = false
+speed = 30
+[when.settings.retraction.cut]
+enabled = true
+length = 18
+[when.settings.retraction.extruder_change]
+length = 10
+[when.settings.temperature]
+chamber = 0
+[when.settings.wipe]
+distance = 2
+enabled = false
+[when.settings.z_hop]
+height = 0.4
+type = "spiral"

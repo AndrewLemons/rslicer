@@ -1,0 +1,41 @@
+schema = 1
+kind = "printer"
+id = "tiertime/base"
+name = "Tiertime base"
+extends = "base/klipper"
+abstract = true
+
+[settings.gcode]
+end = '''
+PRINT_END'''
+start = '''
+;M190 S[bed_temperature_initial_layer_single]
+;M109 S[nozzle_temperature_initial_layer]
+PRINT_START EXTRUDER=[nozzle_temperature_initial_layer] BED=[bed_temperature_initial_layer_single]
+'''
+
+[settings.limits.max_jerk]
+z = 0.2
+
+[[when]]
+mode = "quiet"
+[when.settings.limits.max_acceleration]
+z = 200
+[when.settings.limits.max_jerk]
+z = 0.4
+[when.settings.limits.max_speed]
+x = 200
+y = 200
+
+[[when]]
+nozzle = 0.6
+[when.settings.retraction]
+length = 1.4
+min_travel = 3
+
+[[when]]
+nozzle = 0.8
+[when.settings.retraction]
+length = 3
+[when.settings.retraction.tool_change]
+length = 3

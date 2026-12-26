@@ -1,0 +1,60 @@
+schema = 1
+kind = "filament"
+id = "blocks/pla"
+name = "PLA"
+extends = "base/pla"
+
+[for]
+printer = "blocks/base"
+
+[settings.auxiliary_fan]
+speed = 100
+
+[settings.cooling]
+min_layer_time = 5
+min_speed = 30
+
+[settings.exhaust_fan]
+during_print_speed = 100
+enabled = true
+on_completion_speed = 80
+
+[settings.flow]
+max_volumetric_speed = 18
+ratio = 0.95
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+'''
+
+[settings.material]
+min_nozzle_hardness = 0
+price = 30
+vendor = "Blocks"
+
+[settings.ramming.multi_tool]
+volume = 10
+
+[settings.temperature]
+first_layer_nozzle = 210
+max_nozzle = 230
+nozzle = 210
+softening = 60
+
+[settings.temperature.bed]
+cool = 50
+engineering = 50
+high_temperature = 50
+supertack = 35
+textured_pei = 50
+
+[settings.temperature.first_layer_bed]
+cool = 50
+engineering = 50
+high_temperature = 50
+supertack = 35
+textured_pei = 50

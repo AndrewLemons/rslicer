@@ -1,0 +1,26 @@
+schema = 1
+kind = "process"
+id = "twotrees/optimal-0.16"
+name = "Optimal"
+extends = "twotrees/base"
+
+[for]
+printer = "twotrees/sk1"
+
+[settings.bottom_shell]
+layers = 4
+
+[settings.layer]
+height = 0.16
+
+[settings.speed]
+internal_solid_infill = 300
+sparse_infill = 320
+
+[settings.speed.overhang]
+from_10_percent = 60
+from_25_percent = 30
+from_50_percent = 10
+
+[settings.top_shell]
+layers = 4

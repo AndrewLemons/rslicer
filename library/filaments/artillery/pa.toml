@@ -1,0 +1,64 @@
+schema = 1
+kind = "filament"
+id = "artillery/pa"
+name = "PA"
+extends = "base/pa"
+
+[for]
+printer = "artillery/m1-pro"
+nozzle = 0.4
+
+[settings.cooling]
+min_layer_time = 6
+
+[settings.exhaust_fan]
+during_print_speed = 0
+on_completion_speed = 0
+
+[settings.fan]
+always_on = true
+max_layer_time = 100
+max_speed = 90
+min_speed = 60
+
+[settings.fan.overhang]
+speed = 100
+threshold = "0%"
+
+[settings.flow]
+ratio = 0.99
+
+[settings.gcode]
+filament_start = ""
+
+[settings.material]
+density = 1.24
+vendor = "Artillery"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.07
+
+[settings.retraction]
+deretraction_speed = 30
+length = 0.8
+speed = 30
+
+[settings.temperature]
+chamber = 50
+first_layer_nozzle = 240
+max_nozzle = 280
+min_nozzle = 240
+nozzle = 240
+
+[settings.temperature.bed]
+cool = 100
+engineering = 0
+
+[settings.temperature.first_layer_bed]
+cool = 100
+engineering = 0
+
+[settings.z_hop]
+below = 259
+height = 0.6

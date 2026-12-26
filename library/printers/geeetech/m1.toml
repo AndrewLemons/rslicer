@@ -1,0 +1,102 @@
+schema = 1
+kind = "printer"
+id = "geeetech/m1"
+name = "M1"
+extends = "geeetech/base"
+
+[printer]
+maker = "Geeetech"
+nozzles = [0.2, 0.4, 0.6, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/geeetech/m1.png"
+bed = { model = "assets/geeetech/m1-bed.stl", texture = "assets/geeetech/a10-m-bed.svg" }
+default = { process = "geeetech/standard-0.20", filaments = ["generic/pla"] }
+starter_filaments = ["generic/petg", "generic/pla", "generic/tpu"]
+
+[installed]
+nozzle_material = "brass"
+
+[settings.bed]
+printable_area = [[0, 0], [105, 0], [105, 105], [0, 105]]
+printable_height = 95
+
+[settings.extruder]
+type = "direct_drive"
+
+[settings.gcode]
+end = '''
+{if max_layer_z < printable_height}G1 Z{z_offset+min(max_layer_z+2, printable_height)} F600 ; Move print head up{endif}
+G1 X5 Y{print_bed_max[1]*0.8} F{travel_speed*60} ; present print
+{if max_layer_z < printable_height-10}G1 Z{z_offset+min(max_layer_z+70, printable_height-10)} F600 ; Move print head further up{endif}
+{if max_layer_z < max_print_height*0.6}G1 Z{printable_height*0.6} F600 ; Move print head further up{endif}
+M140 S0 ; turn off heatbed
+M104 S0 ; turn off temperature
+M107 ; turn off fan
+M84 X Y E ; disable motors
+M221 S100;Slicer Flow recovery 100%
+M220 S100 ;Set Feedrate recovery 100%
+M204 P3000.00 R3000.00 T3000.00'''
+start = '''
+;Geeetech M1 official wiki URL: https://www.geeetech.com/wiki/index.php/Geeetech_M1_3D_printer 
+M104 S[first_layer_temperature] ; Set Hotend Temperature
+M140 S[first_layer_bed_temperature] ; set Bed Temperature
+M190 S[first_layer_bed_temperature] ; Wait for Bed Temperature
+M109 S[first_layer_temperature] ; wait for Hotend Temperature
+M220 S100 ;Reset Feedrate
+M221 S100 ;Reset Flowrate
+G92 E0 ; Reset Extruder
+G28 ; Home all axes
+M107 ;Off Main Fan
+M300 S2500 P1000 ;Play a short tune
+G1 Z0.28 ;Move Z Axis up little to prevent scratching of Heat Bed
+G92 E0 ;Reset Extruder
+G1 Y3 F2400 ;Move to start position
+G1 X75 E40 F500 ;Draw a filament line
+G92 E0 ;Reset Extruder
+;G1 E-0.2 F3000 ;Retract a little
+G1 Z2.0 F3000 ;Move Z Axis up little to prevent scratching of Heat Bed
+G1 X70 Y3 Z0.27 F3000 ;Quickly wipe away from the filament line
+G92 E0 ;Reset Extruder'''
+
+[settings.limits.max_acceleration]
+e = 3000
+extruding = 3000
+retracting = 3000
+travel = 3000
+x = 3000
+y = 3000
+
+[settings.limits.max_jerk]
+e = 10
+x = 10
+y = 10
+z = 3
+
+[settings.limits.max_speed]
+x = 300
+y = 300
+z = 25
+
+[settings.retraction]
+deretraction_speed = 40
+length = 1
+speed = 40
+
+[settings.z_hop]
+below = 95
+
+[[when]]
+nozzle = 0.8
+[when.printer]
+default = { process = "geeetech/draft-0.44" }
+
+[[when]]
+nozzle = 0.2
+[when.printer]
+default = { process = "geeetech/standard-0.10" }
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "geeetech/standard-0.30" }

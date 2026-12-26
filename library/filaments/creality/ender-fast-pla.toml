@@ -1,0 +1,89 @@
+schema = 1
+kind = "filament"
+id = "creality/ender-fast-pla"
+name = "ENDER FAST PLA"
+extends = "creality/pla-base"
+
+[[for]]
+printer = "creality/k2-plus"
+
+[[for]]
+printer = ["creality/hi", "creality/k2", "creality/k2-pro", "creality/sparkx-i7"]
+nozzle = 0.4
+
+[settings.flow]
+max_volumetric_speed = 23
+
+[settings.material]
+density = 1.21
+price = 24
+vendor = "Creality"
+
+[settings.temperature]
+max_nozzle = 240
+
+[settings.temperature.first_layer_bed]
+engineering = 55
+
+[[when]]
+printer = "creality/hi"
+[when.settings.auxiliary_fan]
+speed = 0
+[when.settings.flow]
+ratio = 0.97
+[when.settings.pressure_advance]
+value = 0.048
+[when.settings.retraction]
+before_wipe = "100%"
+length = 0.3
+[when.settings.temperature]
+chamber = 0
+[when.settings.temperature.first_layer_bed]
+engineering = 45
+[when.settings.wipe]
+distance = 1
+
+[[when]]
+printer = "creality/k2-plus"
+[when.settings.cooling]
+min_layer_time = 6
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+[when.settings.material]
+price = 25
+[when.settings.pressure_advance]
+enabled = true
+value = 0.04
+[when.settings.temperature]
+softening = 53
+[when.settings.temperature.first_layer_bed]
+engineering = 50
+
+[[when]]
+printer = "creality/sparkx-i7"
+[when.settings.auxiliary_fan]
+speed = 0
+[when.settings.cooling]
+min_layer_time = 10
+[when.settings.exhaust_fan]
+during_print_speed = 0
+on_completion_speed = 0
+[when.settings.fan]
+min_speed = 40
+[when.settings.fan.overhang]
+speed = 90
+[when.settings.flow]
+max_volumetric_speed = 16
+[when.settings.material]
+price = 25
+[when.settings.pressure_advance]
+enabled = true
+[when.settings.retraction]
+before_wipe = "90%"
+[when.settings.temperature]
+chamber = 0
+softening = 53
+[when.settings.wipe]
+enabled = true

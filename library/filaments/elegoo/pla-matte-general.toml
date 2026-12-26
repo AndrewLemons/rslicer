@@ -1,0 +1,32 @@
+schema = 1
+kind = "filament"
+id = "elegoo/pla-matte-general"
+name = "PLA Matte"
+extends = "elegoo/pla-base"
+
+[settings.cooling]
+min_layer_time = 6
+
+[settings.fan]
+max_speed = 80
+min_speed = 60
+
+[settings.flow]
+max_volumetric_speed = 16
+
+[settings.material]
+price = 0
+vendor = "Elegoo"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 20
+volume = 5
+
+[settings.temperature.bed]
+supertack = 45
+textured_pei = 65
+
+[settings.temperature.first_layer_bed]
+supertack = 45
+textured_pei = 65

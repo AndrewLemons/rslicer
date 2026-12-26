@@ -1,0 +1,195 @@
+schema = 1
+kind = "filament"
+id = "numakers/pla-plus"
+name = "PLA+"
+extends = "base/pla"
+
+[settings.cooling]
+min_speed = 10
+
+[settings.flow]
+max_volumetric_speed = 18
+ratio = 0.99
+
+[settings.material]
+price = 20.99
+vendor = "Numakers"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 20
+
+[settings.retraction.cut]
+enabled = true
+length = 18
+
+[settings.temperature]
+first_layer_nozzle = 225
+max_nozzle = 255
+min_nozzle = 200
+nozzle = 225
+softening = 55
+
+[settings.temperature.bed]
+high_temperature = 55
+
+[settings.temperature.first_layer_bed]
+high_temperature = 55
+
+[[when]]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/p1p", "bambu/x1"]
+[when.settings.auxiliary_fan]
+off_first_layers = 3
+[when.settings.cooling]
+min_layer_time = 6
+min_speed = 20
+[when.settings.drying]
+cooling_temperature = [45]
+softening_temperature = [50]
+[when.settings.drying.ams]
+heat_distortion_temperature = [45]
+suitable_models = ["1", "0"]
+temperature = [45, 45, 45, 45]
+time = [12, 12, 12, 12]
+[when.settings.drying.chamber]
+bed_temperature = [70]
+[when.settings.fan]
+max_layer_time = 80
+max_speed = 80
+min_speed = 60
+[when.settings.flow]
+volumetric_speed_coefficients = [0, 0, 0, 0, 0, 0]
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+
+'''
+filament_start = '''
+; filament start gcode
+{if  (bed_temperature[current_extruder] >55)||(bed_temperature_initial_layer[current_extruder] >55)}M106 P3 S200
+{elsif(bed_temperature[current_extruder] >50)||(bed_temperature_initial_layer[current_extruder] >50)}M106 P3 S150
+{elsif(bed_temperature[current_extruder] >45)||(bed_temperature_initial_layer[current_extruder] >45)}M106 P3 S50
+{endif}
+
+{if activate_air_filtration[current_extruder] && support_air_filtration}
+M106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} 
+{endif}'''
+[when.settings.material]
+adhesiveness = 100
+[when.settings.prime_volume]
+filament_change = 30
+[when.settings.ramming.extruder_change]
+length = 5
+[when.settings.retraction.extruder_change]
+length = 0
+[when.settings.temperature.bed]
+high_temperature = 65
+textured_pei = 65
+[when.settings.temperature.first_layer_bed]
+high_temperature = 65
+textured_pei = 65
+
+[[when]]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = 0.2
+[when.settings.flow]
+max_volumetric_speed = 2
+
+[[when]]
+printer = "bambu/a1-mini"
+[when.settings.temperature.bed]
+high_temperature = 60
+[when.settings.temperature.first_layer_bed]
+high_temperature = 60
+
+[[when]]
+printer = "bambu/p1p"
+[when.settings.cooling]
+min_layer_time = 4
+[when.settings.fan]
+max_speed = 100
+min_speed = 50
+[when.settings.flow]
+max_volumetric_speed = 2
+
+[[when]]
+printer = "bambu/p1p"
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.cooling]
+min_layer_time = 8
+[when.settings.flow]
+max_volumetric_speed = 18
+
+[[when]]
+printer = ["bambu/p1s", "bambu/x1-carbon", "bambu/x1e"]
+[when.settings.auxiliary_fan]
+off_first_layers = 3
+[when.settings.cooling]
+min_speed = 20
+[when.settings.drying]
+cooling_temperature = [45]
+softening_temperature = [50]
+[when.settings.drying.ams]
+heat_distortion_temperature = [45]
+suitable_models = ["1", "0"]
+temperature = [45, 45, 45, 45]
+time = [12, 12, 12, 12]
+[when.settings.drying.chamber]
+bed_temperature = [70]
+[when.settings.flow]
+volumetric_speed_coefficients = [0, 0, 0, 0, 0, 0]
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+
+'''
+filament_start = '''
+; filament start gcode
+{if  (bed_temperature[current_extruder] >55)||(bed_temperature_initial_layer[current_extruder] >55)}M106 P3 S200
+{elsif(bed_temperature[current_extruder] >50)||(bed_temperature_initial_layer[current_extruder] >50)}M106 P3 S150
+{elsif(bed_temperature[current_extruder] >45)||(bed_temperature_initial_layer[current_extruder] >45)}M106 P3 S50
+{endif}
+M142 P1 R35 S40
+{if activate_air_filtration[current_extruder] && support_air_filtration}
+M106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} 
+{endif}'''
+[when.settings.material]
+adhesiveness = 100
+[when.settings.prime_volume]
+filament_change = 30
+[when.settings.ramming.extruder_change]
+length = 5
+[when.settings.retraction.extruder_change]
+length = 0
+
+[[when]]
+printer = "bambu/x1"
+[when.settings.cooling]
+min_layer_time = 8
+[when.settings.fan]
+max_layer_time = 100
+max_speed = 100
+min_speed = 100
+[when.settings.temperature.bed]
+high_temperature = 55
+textured_pei = 55
+[when.settings.temperature.first_layer_bed]
+high_temperature = 55
+textured_pei = 55
+
+[[when]]
+printer = "bambu/x1"
+nozzle = 0.2
+[when.settings.cooling]
+min_layer_time = 4
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+{if  (bed_temperature[current_extruder] >55)||(bed_temperature_initial_layer[current_extruder] >55)}M106 P3 S200
+{elsif(bed_temperature[current_extruder] >50)||(bed_temperature_initial_layer[current_extruder] >50)}M106 P3 S150
+{elsif(bed_temperature[current_extruder] >45)||(bed_temperature_initial_layer[current_extruder] >45)}M106 P3 S50
+{endif}
+M142 P1 R35 S40
+{if activate_air_filtration[current_extruder] && support_air_filtration}
+M106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} 
+{endif}'''

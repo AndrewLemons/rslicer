@@ -1,0 +1,18 @@
+schema = 1
+kind = "filament"
+id = "orca-arena/pla-matte"
+name = "PLA Matte"
+extends = "orca-arena/pla-base"
+
+[for]
+printer = "orca-arena/x1-carbon"
+
+[settings.material]
+density = 1.32
+price = 24.99
+vendor = "Orca Arena"
+
+[[when]]
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.flow]
+max_volumetric_speed = 22

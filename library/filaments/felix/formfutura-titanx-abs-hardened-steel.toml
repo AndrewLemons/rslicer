@@ -1,0 +1,30 @@
+schema = 1
+kind = "filament"
+id = "felix/formfutura-titanx-abs-hardened-steel"
+name = "FORMFUTURA TitanX ABS Hardened Steel"
+extends = "felix/abs-base"
+
+[for]
+printer = ["felix/pro-3", "felix/pro-l-3.0", "felix/pro-xl-3.0", "felix/tec-4"]
+
+[settings.flow]
+ratio = 0.97
+
+[settings.material]
+vendor = "FORMFUTURA"
+
+[settings.temperature]
+first_layer_nozzle = 250
+nozzle = 250
+
+[settings.temperature.bed]
+cool = 85
+engineering = 85
+high_temperature = 85
+textured_pei = 85
+
+[settings.temperature.first_layer_bed]
+cool = 85
+engineering = 85
+high_temperature = 85
+textured_pei = 85

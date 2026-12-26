@@ -1,0 +1,24 @@
+schema = 1
+kind = "printer"
+id = "bambu/single-nozzle-base"
+name = "Single nozzle base"
+extends = "bambu/base"
+abstract = true
+
+[settings.limits]
+min_extruding_speed = [0]
+min_travel_speed = [0]
+
+[settings.limits.max_speed]
+z = 20
+
+[[when]]
+nozzle = 0.8
+[when.settings.retraction.tool_change]
+length = 3
+
+[[when]]
+nozzle = 0.6
+nozzle_flow = ["standard", "high"]
+[when.settings.retraction]
+min_travel = 3

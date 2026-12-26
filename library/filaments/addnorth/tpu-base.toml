@@ -1,0 +1,66 @@
+schema = 1
+kind = "filament"
+id = "addnorth/tpu-base"
+name = "addnorth TPU base"
+extends = "base/tpu"
+abstract = true
+
+[settings.auxiliary_fan]
+off_first_layers = 3
+
+[settings.drying]
+cooling_temperature = [40]
+softening_temperature = [50]
+
+[settings.drying.ams]
+heat_distortion_temperature = [45]
+temperature = [65, 75, 45, 45]
+time = [12, 18, 12, 18]
+
+[settings.drying.chamber]
+time = [16]
+
+[settings.fan.overhang]
+threshold = "50%"
+
+[settings.flow]
+max_volumetric_speed = 3.9
+volumetric_speed_coefficients = [0, 0, 0, 0, 0, 0]
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode {if (bed_temperature[current_extruder] >55)||(bed_temperature_initial_layer[current_extruder] >55)}M106 P3 S200 {elsif(bed_temperature[current_extruder] >50)||(bed_temperature_initial_layer[current_extruder] >50)}M106 P3 S150 {elsif(bed_temperature[current_extruder] >45)||(bed_temperature_initial_layer[current_extruder] >45)}M106 P3 S50 {endif} {if activate_air_filtration[current_extruder] && support_air_filtration} M106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} {endif}'''
+
+[settings.material]
+adhesiveness = 600
+density = 1.1
+price = 82
+
+[settings.ramming.multi_tool]
+flow = 3.2
+volume = 0.1
+
+[settings.retraction]
+length = 1
+on_layer_change = false
+
+[settings.retraction.extruder_change]
+length = 0
+
+[settings.temperature]
+first_layer_nozzle = 235
+min_nozzle = 230
+nozzle = 240
+softening = 50
+
+[settings.temperature.bed]
+supertack = 0
+
+[settings.temperature.first_layer_bed]
+supertack = 0
+
+[[when]]
+nozzle_flow = "high"
+extruder = "direct_drive"
+[when.settings.flow]
+max_volumetric_speed = 5

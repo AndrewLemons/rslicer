@@ -1,0 +1,44 @@
+schema = 1
+kind = "filament"
+id = "qidi/pa-ultra"
+name = "PA-Ultra"
+extends = "base/ultrapa"
+
+[for]
+printer = ["qidi/marlin-base", "qidi/x3-base"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.fan.overhang]
+enabled = false
+
+[settings.flow]
+max_volumetric_speed = 4
+
+[settings.material]
+min_nozzle_hardness = 3
+price = 20
+vendor = "QIDI"
+
+[settings.temperature]
+max_nozzle = 350
+min_nozzle = 260
+softening = 108
+
+[[when]]
+printer = "qidi/q1-pro"
+nozzle = 0.6
+[when.settings.fan.overhang]
+speed = 95
+
+[[when]]
+printer = "qidi/q1-pro"
+nozzle = 0.8
+[when.settings.fan.overhang]
+speed = 50
+
+[[when]]
+printer = ["qidi/marlin-base", "qidi/x-max-3", "qidi/x-plus-3", "qidi/x-smart-3"]
+[when.settings.fan.overhang]
+speed = 50
+[when.settings.flow]
+max_volumetric_speed = 3

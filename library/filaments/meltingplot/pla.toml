@@ -1,0 +1,68 @@
+schema = 1
+kind = "filament"
+id = "meltingplot/pla"
+name = "PLA"
+extends = "base/pla"
+
+[for]
+printer = "meltingplot/base"
+
+[settings.cooling]
+min_layer_time = 66
+min_speed = 15
+
+[settings.flow]
+max_volumetric_speed = 33
+
+[settings.material]
+color = "#F8F8F8"
+diameter = 2.85
+price = 34.9
+vendor = "Meltingplot"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 20
+
+[settings.temperature]
+first_layer_nozzle = 215
+nozzle = 210
+
+[settings.temperature.bed]
+cool = 60
+engineering = 60
+textured_pei = 60
+
+[settings.temperature.first_layer_bed]
+cool = 65
+engineering = 65
+high_temperature = 65
+textured_pei = 65
+
+[[when]]
+nozzle = 0.4
+[when.settings.cooling]
+min_layer_time = 8
+[when.settings.flow]
+max_volumetric_speed = 11
+
+[[when]]
+nozzle = 0.6
+[when.settings.cooling]
+min_layer_time = 17
+[when.settings.flow]
+max_volumetric_speed = 16
+
+[[when]]
+nozzle = 0.8
+[when.settings.cooling]
+min_layer_time = 30
+[when.settings.flow]
+max_volumetric_speed = 22
+
+[[when]]
+nozzle = 1.0
+[when.settings.cooling]
+min_layer_time = 45
+[when.settings.flow]
+max_volumetric_speed = 27

@@ -1,0 +1,86 @@
+schema = 1
+kind = "process"
+id = "phrozen/standard-0.20"
+name = "Standard"
+extends = "base/common"
+
+[for]
+printer = "phrozen/arco"
+
+[settings.acceleration]
+inner_wall = 5000
+internal_solid_infill = 5000
+
+[settings.elephant_foot]
+compensation = 0.075
+
+[settings.flow_ratio]
+bridge = 0.9
+top_surface = 0.97
+
+[settings.fuzzy_skin]
+point_distance = 0.8
+thickness = 0.3
+walls = "painted_only"
+
+[settings.gap_fill]
+surfaces = "top_and_bottom"
+
+[settings.jerk]
+default = 9
+travel = 9
+
+[settings.layer]
+height = 0.2
+
+[settings.output]
+filename_format = "{input_filename_base}_{filament_type[0]}_{layer_height}_{print_time}.gcode"
+
+[settings.overhang]
+extra_walls = true
+
+[settings.prime_tower]
+brim_width = 5
+cone_angle = 15
+purge_line_spacing = "120%"
+width = 35
+
+[settings.prime_volume]
+default = 20
+
+[settings.raft]
+first_layer_expansion = 5
+
+[settings.seam.scarf]
+conditional = true
+min_length = 10
+speed = 35
+
+[settings.solid_infill]
+rotation_template = "0,90"
+
+[settings.speed]
+bridge = 30
+first_layer_infill = 80
+inner_wall = 300
+internal_solid_infill = 250
+sparse_infill = 270
+travel = 300
+
+[settings.support]
+on_build_plate_only = true
+top_z_distance = 0.18
+type = "tree_auto"
+
+[settings.support.tree]
+branch_diameter = 2
+
+[settings.top_shell]
+thickness = 1
+
+[settings.wall]
+detect_thin = true
+generator = "classic"
+loops = 2
+order = "outer_inner"
+single_on_top = true

@@ -1,0 +1,85 @@
+schema = 1
+kind = "filament"
+id = "meltingplot/pet-cf15"
+name = "PET-CF15"
+extends = "base/pet-cf"
+
+[for]
+printer = "meltingplot/base"
+
+[settings.cooling]
+min_layer_time = 11
+
+[settings.fan]
+max_layer_time = 30
+max_speed = 100
+min_speed = 100
+off_first_layers = 1
+
+[settings.fan.overhang]
+speed = 100
+threshold = "95%"
+
+[settings.flow]
+max_volumetric_speed = 31
+
+[settings.material]
+density = 1.4
+diameter = 2.85
+min_nozzle_hardness = 3
+price = 77.5
+shrinkage_xy = "99.9%"
+shrinkage_z = "99.9%"
+vendor = "Meltingplot"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 13
+volume = 5
+
+[settings.temperature]
+first_layer_nozzle = 280
+nozzle = 280
+softening = 125
+
+[settings.temperature.bed]
+cool = 90
+engineering = 90
+high_temperature = 90
+supertack = 70
+textured_pei = 90
+
+[settings.temperature.first_layer_bed]
+cool = 90
+engineering = 90
+high_temperature = 90
+supertack = 70
+textured_pei = 90
+
+[[when]]
+nozzle = 0.4
+[when.settings.cooling]
+min_layer_time = 1
+[when.settings.flow]
+max_volumetric_speed = 10
+
+[[when]]
+nozzle = 0.6
+[when.settings.cooling]
+min_layer_time = 3
+[when.settings.flow]
+max_volumetric_speed = 16
+
+[[when]]
+nozzle = 0.8
+[when.settings.cooling]
+min_layer_time = 5
+[when.settings.flow]
+max_volumetric_speed = 21
+
+[[when]]
+nozzle = 1.0
+[when.settings.cooling]
+min_layer_time = 7
+[when.settings.flow]
+max_volumetric_speed = 26

@@ -1,0 +1,50 @@
+schema = 1
+kind = "process"
+id = "prusa/speed-0.16"
+name = "Speed"
+extends = "prusa/base"
+
+[for]
+printer = ["prusa/core-one", "prusa/core-one-mmu3", "prusa/mk4s", "prusa/xl-base"]
+nozzle = 0.3
+
+[settings.acceleration]
+internal_solid_infill = 3000
+outer_wall = 2500
+
+[settings.bottom_shell]
+layers = 5
+
+[settings.layer]
+height = 0.16
+
+[settings.speed]
+inner_wall = 140
+sparse_infill = 120
+support = 100
+
+[settings.top_shell]
+layers = 6
+
+[[when]]
+printer = ["prusa/core-one", "prusa/core-one-mmu3"]
+[when.settings.acceleration]
+inner_wall = 3000
+[when.settings.speed]
+inner_wall = 160
+outer_wall = 160
+small_wall = 160
+support_interface = 45
+[when.settings.support]
+top_z_distance = 0.16
+
+[[when]]
+printer = "prusa/mk4s"
+[when.settings.acceleration]
+inner_wall = 2500
+[when.settings.speed]
+outer_wall = 120
+small_wall = 120
+support_interface = 45
+[when.settings.support]
+top_z_distance = 0.16

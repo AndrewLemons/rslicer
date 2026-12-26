@@ -1,0 +1,8 @@
+schema = 1
+kind = "filament"
+id = "polymaker/panchroma-pla-uv-shift"
+name = "Panchroma PLA UV Shift"
+extends = "polymaker/pla-base"
+
+[settings.material]
+vendor = "Polymaker"

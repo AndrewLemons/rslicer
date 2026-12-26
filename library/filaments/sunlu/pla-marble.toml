@@ -1,0 +1,15 @@
+schema = 1
+kind = "filament"
+id = "sunlu/pla-marble"
+name = "PLA Marble"
+extends = "sunlu/pla-base"
+
+[filament]
+codes = { bambu = "GFSNL06" }
+
+[settings.material]
+price = 31.99
+vendor = "SUNLU"
+
+[settings.temperature]
+softening = 45

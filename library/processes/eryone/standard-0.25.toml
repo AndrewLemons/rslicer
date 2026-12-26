@@ -1,0 +1,39 @@
+schema = 1
+kind = "process"
+id = "eryone/standard-0.25"
+name = "Standard"
+extends = "eryone/base"
+
+[for]
+printer = ["eryone/er20", "eryone/er20-klipper"]
+nozzle = 0.5
+
+[settings.ironing]
+inset = 0.21
+
+[settings.layer]
+height = 0.25
+
+[settings.line_width]
+outer_wall = 0.55
+top_surface = 0.55
+
+[settings.speed.overhang]
+from_50_percent = 15
+
+[settings.support]
+threshold_angle = 40
+
+[[when]]
+printer = "eryone/er20-klipper"
+[when.settings.line_width]
+default = 0.52
+first_layer = 0.52
+inner_wall = 0.52
+internal_solid_infill = 0.52
+outer_wall = 0.52
+sparse_infill = 0.52
+support = 0.52
+top_surface = 0.52
+[when.settings.support]
+threshold_angle = 25

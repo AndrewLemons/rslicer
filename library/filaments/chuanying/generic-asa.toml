@@ -1,0 +1,68 @@
+schema = 1
+kind = "filament"
+id = "chuanying/generic-asa"
+name = "Generic ASA"
+extends = "generic/asa"
+replaces = "generic/asa"
+
+[for]
+printer = "chuanying/x1"
+
+[settings.cooling]
+min_layer_time = 5
+min_speed = 20
+
+[settings.fan]
+max_layer_time = 30
+max_speed = 20
+off_first_layers = 2
+support_interface_speed = 80
+
+[settings.flow]
+max_volumetric_speed = 18
+ratio = 0.98
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode 
+;right_extruder_material:ASA'''
+
+[settings.material]
+min_nozzle_hardness = 0
+
+[settings.pressure_advance]
+enabled = true
+value = 0.04
+
+[settings.temperature]
+max_nozzle = 270
+min_nozzle = 230
+softening = 100
+
+[settings.temperature.bed]
+cool = 60
+engineering = 60
+high_temperature = 105
+textured_pei = 60
+
+[settings.temperature.first_layer_bed]
+cool = 60
+engineering = 60
+textured_pei = 60
+
+[[when]]
+nozzle = 0.25
+[when.settings.fan]
+max_speed = 50
+[when.settings.flow]
+max_volumetric_speed = 2
+ratio = 1
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+;right_extruder_material: ASA
+'''
+[when.settings.material]
+price = 40
+[when.settings.pressure_advance]
+value = 0.1

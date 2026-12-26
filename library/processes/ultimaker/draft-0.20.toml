@@ -1,0 +1,15 @@
+schema = 1
+kind = "process"
+id = "ultimaker/draft-0.20"
+name = "Draft"
+extends = "ultimaker/base"
+
+[for]
+printer = ["ultimaker/2", "ultimaker/2-extended-plus", "ultimaker/2-plus"]
+nozzle = 0.4
+
+[settings.layer]
+height = 0.2
+
+[settings.line_width]
+inner_wall = 0.4

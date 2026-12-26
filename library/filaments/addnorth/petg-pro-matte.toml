@@ -1,0 +1,30 @@
+schema = 1
+kind = "filament"
+id = "addnorth/petg-pro-matte"
+name = "PETG PRO Matte"
+extends = "addnorth/petg-common"
+
+[[for]]
+printer = ["bambu/a2l", "bambu/h2c", "bambu/x2d"]
+
+[[for]]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/h2d", "bambu/h2d-pro", "bambu/h2s", "bambu/p1p", "bambu/p1s", "bambu/p2s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.flow]
+max_volumetric_speed = 8
+
+[settings.material]
+price = 54.5
+vendor = "addnorth"
+
+[settings.temperature]
+first_layer_nozzle = 260
+max_nozzle = 275
+min_nozzle = 235
+
+[settings.temperature.bed]
+textured_pei = 80
+
+[settings.temperature.first_layer_bed]
+textured_pei = 80

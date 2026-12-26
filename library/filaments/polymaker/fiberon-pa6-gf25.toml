@@ -1,0 +1,56 @@
+schema = 1
+kind = "filament"
+id = "polymaker/fiberon-pa6-gf25"
+name = "Fiberon PA6-GF25"
+extends = "base/pa-gf"
+
+[for]
+printer = ["bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = 0.4
+
+[settings.auxiliary_fan]
+off_first_layers = 3
+
+[settings.drying]
+cooling_temperature = [150]
+softening_temperature = [150]
+
+[settings.drying.ams]
+heat_distortion_temperature = [165]
+temperature = [65, 85, 65, 85]
+time = [12, 12, 12, 12]
+
+[settings.drying.chamber]
+time = [18]
+
+[settings.exhaust_fan]
+enabled = true
+
+[settings.flow]
+volumetric_speed_coefficients = [0, 0, 0, 0, 0, 0]
+
+[settings.material]
+adhesiveness = 400
+vendor = "Polymaker"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 12
+volume = 5
+
+[settings.retraction.extruder_change]
+length = 0
+
+[settings.temperature]
+min_nozzle = 280
+softening = 70
+
+[settings.temperature.bed]
+engineering = 40
+high_temperature = 40
+textured_pei = 40
+
+[settings.temperature.first_layer_bed]
+engineering = 40
+high_temperature = 40
+textured_pei = 40

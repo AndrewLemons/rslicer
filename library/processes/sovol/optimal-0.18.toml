@@ -1,0 +1,119 @@
+schema = 1
+kind = "process"
+id = "sovol/optimal-0.18"
+name = "Optimal"
+extends = "sovol/base"
+
+[for]
+printer = ["sovol/sv01-pro", "sovol/sv02", "sovol/sv05", "sovol/sv06", "sovol/sv06-plus", "sovol/sv07", "sovol/sv07-plus", "sovol/sv08"]
+nozzle = 0.4
+nozzle_flow = "standard"
+
+[settings.acceleration]
+default = 20000
+first_layer = 3000
+outer_wall = 8000
+top_surface = 12000
+travel = 20000
+
+[settings.acceleration.to_deceleration]
+factor = "50%"
+
+[settings.bridge]
+thick = false
+
+[settings.brim]
+type = "outer"
+
+[settings.flow_ratio]
+bridge = 0.95
+
+[settings.layer]
+height = 0.18
+
+[settings.line_width]
+internal_solid_infill = 0.5
+sparse_infill = 0.5
+support = 0.5
+top_surface = 0.45
+
+[settings.sparse_infill]
+wall_overlap = "30%"
+
+[settings.speed]
+first_layer = 30
+first_layer_infill = 90
+first_layer_travel = "100%"
+inner_wall = 300
+internal_bridge = 50
+outer_wall = 200
+sparse_infill = 300
+
+[settings.support]
+style = "grid"
+threshold_angle = 10
+
+[settings.wall]
+order = "outer_inner"
+single_on_top = false
+
+[[when]]
+printer = ["sovol/marlin-base", "sovol/sv07-plus"]
+[when.settings.acceleration]
+default = 0
+first_layer = 0
+inner_wall = 0
+outer_wall = 0
+top_surface = 0
+travel = 0
+[when.settings.bottom_shell]
+layers = 5
+[when.settings.brim]
+type = "auto"
+width = 0
+[when.settings.flow_ratio]
+bridge = 0.85
+[when.settings.layer]
+first_layer_height = 0.24
+[when.settings.line_width]
+default = 0.44
+first_layer = 0.42
+internal_solid_infill = 0
+sparse_infill = 0.44
+support = 0.38
+top_surface = 0.38
+[when.settings.output]
+label_objects = false
+[when.settings.output.exclude_object]
+enabled = false
+[when.settings.skirt]
+loops = 2
+[when.settings.sparse_infill]
+density = "15%"
+wall_overlap = "23%"
+[when.settings.speed]
+bridge = 25
+first_layer = 20
+first_layer_infill = 35
+gap_fill = 30
+inner_wall = 40
+internal_bridge = "150%"
+internal_solid_infill = 40
+outer_wall = 25
+slow_layers = 0
+sparse_infill = 60
+support = 40
+top_surface = 30
+travel = 150
+[when.settings.speed.overhang]
+from_25_percent = 20
+[when.settings.support]
+threshold_angle = 40
+top_z_distance = 0.15
+[when.settings.support.interface]
+top_layers = 3
+[when.settings.top_shell]
+layers = 5
+[when.settings.wall]
+generator = "arachne"
+order = "inner_outer"

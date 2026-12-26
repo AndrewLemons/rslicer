@@ -1,0 +1,17 @@
+schema = 1
+kind = "filament"
+id = "generic/pe-cf"
+name = "PE-CF"
+extends = "base/pe-cf"
+
+[filament]
+codes = { bambu = "GFP98" }
+
+[settings.material]
+density = 1.24
+vendor = "Generic"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 12
+volume = 5

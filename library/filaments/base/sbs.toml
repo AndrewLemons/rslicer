@@ -1,0 +1,58 @@
+schema = 1
+kind = "filament"
+id = "base/sbs"
+name = "SBS base"
+abstract = true
+
+[settings.auxiliary_fan]
+speed = 40
+
+[settings.cooling]
+min_layer_time = 4
+
+[settings.exhaust_fan]
+during_print_speed = 70
+on_completion_speed = 70
+
+[settings.fan]
+max_layer_time = 100
+min_speed = 0
+off_first_layers = 3
+
+[settings.fan.overhang]
+threshold = "50%"
+
+[settings.flow]
+max_volumetric_speed = 12
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+filament_start = '''
+; Filament gcode
+'''
+
+[settings.material]
+density = 1.02
+min_nozzle_hardness = 3
+price = 15
+type = "SBS"
+
+[settings.temperature]
+first_layer_nozzle = 235
+min_nozzle = 215
+nozzle = 235
+softening = 70
+
+[settings.temperature.bed]
+cool = 70
+engineering = 70
+high_temperature = 70
+textured_pei = 70
+
+[settings.temperature.first_layer_bed]
+cool = 70
+engineering = 70
+high_temperature = 70
+textured_pei = 70

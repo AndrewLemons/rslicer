@@ -1,0 +1,56 @@
+schema = 1
+kind = "process"
+id = "prusa/ultra-detail-0.05"
+name = "Ultra Detail"
+extends = "prusa/base"
+
+[for]
+printer = "prusa/mk3s"
+nozzle = [0.25, 0.4]
+
+[settings.acceleration]
+bridge = 300
+first_layer = 800
+inner_wall = 300
+sparse_infill = 800
+
+[settings.bottom_shell]
+layers = 10
+
+[settings.bridge]
+thick = true
+
+[settings.layer]
+height = 0.05
+
+[settings.raft]
+contact_distance = 0.1
+
+[settings.speed]
+gap_fill = 20
+inner_wall = 30
+internal_solid_infill = 30
+outer_wall = 20
+small_wall = 20
+sparse_infill = 30
+support = 30
+support_interface = 24
+top_surface = 20
+
+[settings.support]
+bottom_z_distance = 0.1
+pattern_spacing = 1.5
+top_z_distance = 0.1
+
+[settings.top_shell]
+layers = 14
+
+[settings.wall]
+loops = 3
+
+[[when]]
+nozzle = 0.4
+[when.settings.flow_ratio]
+bridge = 0.6
+[when.settings.line_width]
+support = 0.33

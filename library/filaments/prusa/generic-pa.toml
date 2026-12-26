@@ -1,0 +1,75 @@
+schema = 1
+kind = "filament"
+id = "prusa/generic-pa"
+name = "Generic PA"
+extends = "base/pa"
+replaces = "generic/pa"
+
+[filament]
+codes = { bambu = "GFN99" }
+
+[for]
+printer = ["prusa/core-one-mmu3", "prusa/mini", "prusa/mini-is", "prusa/mk3.5", "prusa/mk3s", "prusa/mk4"]
+
+[settings.exhaust_fan]
+on_completion_speed = 80
+
+[settings.flow]
+max_volumetric_speed = 12
+
+[settings.material]
+vendor = "Generic"
+
+[settings.temperature]
+min_nozzle = 270
+
+[[when]]
+printer = "prusa/mini-is"
+[when.settings.flow]
+max_volumetric_speed = 8
+[when.settings.pressure_advance]
+enabled = true
+value = 0.55
+
+[[when]]
+printer = "prusa/mini-is"
+nozzle = 0.4
+[when.settings.pressure_advance]
+value = 0.19
+
+[[when]]
+printer = "prusa/mini-is"
+nozzle = 0.6
+[when.settings.pressure_advance]
+value = 0.1
+
+[[when]]
+printer = "prusa/mini-is"
+nozzle = 0.8
+[when.settings.pressure_advance]
+value = 0.07
+
+[[when]]
+printer = "prusa/mk3.5"
+[when.settings.flow]
+max_volumetric_speed = 11
+[when.settings.pressure_advance]
+enabled = true
+
+[[when]]
+printer = "prusa/mk3.5"
+nozzle = 0.25
+[when.settings.pressure_advance]
+value = 0.09
+
+[[when]]
+printer = "prusa/mk3.5"
+nozzle = 0.6
+[when.settings.pressure_advance]
+value = 0.012
+
+[[when]]
+printer = "prusa/mk3.5"
+nozzle = 0.8
+[when.settings.pressure_advance]
+value = 0.01

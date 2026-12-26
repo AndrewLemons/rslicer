@@ -1,0 +1,38 @@
+schema = 1
+kind = "process"
+id = "artillery/fine-0.12"
+name = "Fine"
+extends = "artillery/base"
+
+[for]
+printer = "artillery/klipper-base"
+nozzle = 0.4
+
+[settings.layer]
+height = 0.12
+
+[settings.sparse_infill]
+min_area = 10
+
+[settings.speed]
+outer_wall = 100
+
+[settings.support]
+style = "grid"
+type = "normal_auto"
+
+[[when]]
+printer = "artillery/m1-pro"
+[when.settings.bottom_shell]
+layers = 5
+[when.settings.speed]
+gap_fill = 350
+inner_wall = 350
+internal_solid_infill = 350
+outer_wall = 200
+sparse_infill = 430
+travel = 700
+travel_z = 500
+[when.settings.top_shell]
+layers = 5
+thickness = 0.6

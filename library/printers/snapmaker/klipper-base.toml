@@ -1,0 +1,32 @@
+schema = 1
+kind = "printer"
+id = "snapmaker/klipper-base"
+name = "Snapmaker Klipper base"
+extends = "base/klipper"
+abstract = true
+
+[settings.bed]
+default_type = "textured_pei"
+printable_area = [[0.5, 1], [270.5, 1], [270.5, 271], [0.5, 271]]
+printable_height = 270.05
+
+[settings.bed_mesh]
+max = [267, 267]
+min = [3, 3]
+
+[settings.capabilities]
+multiple_bed_types = true
+
+[settings.clearance]
+distance_to_rod = 41.2
+height_to_rod = 26
+radius = 72.5
+
+[settings.motion]
+kinematics = "core_xy"
+
+[settings.multi_material]
+single_extruder = false
+
+[settings.prime_tower]
+purge = false

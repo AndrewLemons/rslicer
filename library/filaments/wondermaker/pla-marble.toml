@@ -1,0 +1,13 @@
+schema = 1
+kind = "filament"
+id = "wondermaker/pla-marble"
+name = "PLA Marble"
+extends = "wondermaker/pla-base"
+
+[for]
+printer = "wondermaker/base"
+
+[settings.material]
+density = 1.22
+price = 29.99
+vendor = "WonderMaker"

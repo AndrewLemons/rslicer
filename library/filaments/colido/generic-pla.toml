@@ -1,0 +1,50 @@
+schema = 1
+kind = "filament"
+id = "colido/generic-pla"
+name = "Generic PLA"
+extends = "colido/pla-base"
+replaces = "generic/pla"
+
+[filament]
+codes = { bambu = "GFL99" }
+
+[for]
+printer = ["colido/diy-4.0", "colido/marlin2-base"]
+
+[settings.auxiliary_fan]
+speed = 70
+
+[settings.cooling]
+min_layer_time = 6
+
+[settings.fan]
+max_layer_time = 80
+min_speed = 80
+
+[settings.flow]
+ratio = 1
+
+[settings.material]
+vendor = "Generic"
+
+[settings.temperature]
+max_nozzle = 240
+
+[[when]]
+printer = "colido/diy-4.0"
+[when.settings.cooling]
+min_layer_time = 4
+[when.settings.fan]
+min_speed = 60
+[when.settings.flow]
+max_volumetric_speed = 19.5
+ratio = 1.05
+[when.settings.pressure_advance]
+value = 0.03686
+[when.settings.temperature]
+first_layer_nozzle = 220
+nozzle = 220
+[when.settings.temperature.bed]
+textured_pei = 65
+[when.settings.temperature.first_layer_bed]
+textured_pei = 65

@@ -1,0 +1,61 @@
+schema = 1
+kind = "filament"
+id = "cubicon/pc"
+name = "PC"
+extends = "base/pc"
+
+[for]
+printer = "cubicon/base"
+
+[settings.cooling]
+min_layer_time = 8
+min_speed = 10
+
+[settings.exhaust_fan]
+during_print_speed = 0
+enabled = true
+on_completion_speed = 100
+
+[settings.fan]
+max_speed = 25
+min_speed = 0
+off_first_layers = 5
+
+[settings.fan.overhang]
+speed = 25
+threshold = "50%"
+
+[settings.flow]
+max_volumetric_speed = 4
+
+[settings.material]
+vendor = "Cubicon"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.01
+
+[settings.retraction]
+before_wipe = "70%"
+deretraction_speed = 25
+length = 0.8
+speed = 40
+
+[settings.temperature]
+first_layer_nozzle = 245
+max_nozzle = 280
+min_nozzle = 240
+nozzle = 250
+
+[settings.temperature.bed]
+supertack = 0
+
+[settings.temperature.first_layer_bed]
+supertack = 0
+
+[settings.wipe]
+distance = 2
+enabled = true
+
+[settings.z_hop]
+height = 0

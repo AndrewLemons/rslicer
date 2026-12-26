@@ -1,0 +1,20 @@
+schema = 1
+kind = "process"
+id = "m3d/mesh-design"
+name = "Mesh Design"
+extends = "m3d/base"
+
+[for]
+printer = "m3d/enabler-d8500"
+
+[settings.bottom_shell]
+layers = 0
+
+[settings.layer]
+height = 0.2
+
+[settings.sparse_infill]
+pattern = "honeycomb"
+
+[settings.top_shell]
+layers = 0

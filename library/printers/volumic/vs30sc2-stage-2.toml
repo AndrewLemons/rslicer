@@ -1,0 +1,27 @@
+schema = 1
+kind = "printer"
+id = "volumic/vs30sc2-stage-2"
+name = "VS30SC2 Stage 2"
+extends = "volumic/klipper-base"
+
+[printer]
+maker = "Volumic"
+model = "VS30SC2 Stage 2"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/volumic/vs30sc2-stage-2.png"
+bed = { model = "assets/volumic/vs30mk3-bed.stl" }
+default = { process = "volumic/normal-speed-stage-2-0.20", filaments = ["volumic/universal-ultra"] }
+starter_filaments = ["volumic/universal-ultra"]
+codes = { volumic = "V300S2" }
+
+[settings.bed]
+printable_height = 310
+
+[settings.gcode]
+layer_change = ""
+
+[settings.limits.max_acceleration]
+x = 4000
+y = 4000

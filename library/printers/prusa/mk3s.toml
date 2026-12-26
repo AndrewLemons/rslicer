@@ -1,0 +1,159 @@
+schema = 1
+kind = "printer"
+id = "prusa/mk3s"
+name = "MK3S"
+extends = "base/marlin"
+
+[printer]
+maker = "Prusa"
+nozzles = [0.25, 0.4, 0.6, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/prusa/mk3s.png"
+bed = { model = "assets/prusa/mk3.5-bed.stl", texture = "assets/prusa/mk3s-bed.svg" }
+default = { process = "prusa/speed-0.20", filaments = ["prusa/generic-pla"] }
+starter_filaments = ["prusa/generic-abs", "prusa/generic-asa", "prusa/generic-pa", "prusa/generic-pa-cf", "prusa/generic-pc", "prusa/generic-petg", "prusa/generic-pla", "prusa/generic-pla-cf", "prusa/generic-pva", "prusa/generic-tpu", "prusa/prusament-asa", "prusa/prusament-pa11-carbon-fiber", "prusa/prusament-pc-blend", "prusa/prusament-pc-blend-carbon-fiber", "prusa/prusament-petg", "prusa/prusament-pla", "prusa/prusament-pvb", "prusa/prusament-rpla"]
+codes = { prusa = "MK3S" }
+
+[installed]
+nozzle_material = "hardened_steel"
+
+[settings.bed]
+printable_area = [[0, 0], [250, 0], [250, 210], [0, 210]]
+printable_height = 210
+
+[settings.clearance]
+height_to_lid = 140
+height_to_rod = 36
+radius = 65
+
+[settings.extruder]
+color = "#018001"
+
+[settings.gcode]
+end = '''
+{if max_layer_z < max_print_height}G1 Z{z_offset+min(max_layer_z+1, max_print_height)} F720 ; Move print head up{endif}
+G1 X0 Y200 F3600 ; park
+{if max_layer_z < max_print_height}G1 Z{z_offset+min(max_layer_z+49, max_print_height)} F720 ; Move print head further up{endif}
+G4 ; wait
+M221 S100 ; reset flow
+M900 K0 ; reset LA
+{if print_settings_id=~/.*(DETAIL @MK3S|QUALITY @MK3S|@0.25 nozzle MK3).*/}M907 E538 ; reset extruder motor current{endif}
+M104 S0 ; turn off temperature
+M140 S0 ; turn off heatbed
+M107 ; turn off fan
+M84 ; disable motors
+; max_layer_z = [max_layer_z]'''
+layer_change = '''
+;AFTER_LAYER_CHANGE
+;[layer_z]'''
+pause = '''
+M601'''
+start = '''
+M862.3 P "MK3S" ; printer model check
+M862.1 P[nozzle_diameter] ; nozzle diameter check
+M115 U3.13.0 ; tell printer latest fw version
+G90 ; use absolute coordinates
+M83 ; extruder relative mode
+M104 S[first_layer_temperature] ; set extruder temp
+M140 S[first_layer_bed_temperature] ; set bed temp
+M190 S[first_layer_bed_temperature] ; wait for bed temp
+M109 S[first_layer_temperature] ; wait for extruder temp
+G28 W ; home all without mesh bed level
+G80 ; mesh bed leveling
+{if filament_settings_id[initial_tool]=~/.*Prusament PA11.*/}
+G1 Z0.3 F720
+G1 Y-3 F1000 ; go outside print area
+G92 E0
+G1 X60 E9 F1000 ; intro line
+G1 X100 E9 F1000 ; intro line
+{else}
+G1 Z0.2 F720
+G1 Y-3 F1000 ; go outside print area
+G92 E0
+G1 X60 E9 F1000 ; intro line
+G1 X100 E12.5 F1000 ; intro line
+{endif}
+G92 E0
+M221 S{if layer_height<0.075}100{else}95{endif}'''
+
+[settings.layer]
+max_height = 0.3
+min_height = 0.05
+
+[settings.limits]
+max_junction_deviation = 0.02
+
+[settings.limits.max_acceleration]
+extruding = 2000
+retracting = 2500
+travel = 3000
+x = 2000
+y = 2000
+z = 300
+
+[settings.limits.max_jerk]
+e = 2.5
+x = 9
+y = 9
+z = 0.2
+
+[settings.limits.max_speed]
+e = 120
+x = 200
+y = 200
+z = 12
+
+[settings.notes]
+printer = '''
+Don't remove the following keywords! These keywords are used in the "compatible printer" condition of the print and filament profiles to link the particular print and filament profiles to this printer profile.
+PRINTER_VENDOR_PRUSA3D
+PRINTER_MODEL_MK3
+'''
+
+[settings.output]
+thumbnails = [{ size = [160, 120], format = "png" }]
+
+[settings.retraction]
+deretraction_speed = 30
+length = 0.8
+min_travel = 1
+
+[settings.time_estimate]
+filament_load = 17
+filament_unload = 16
+
+[settings.z_hop]
+type = "slope"
+
+[[when]]
+mode = "quiet"
+[when.settings.limits]
+max_junction_deviation = 0
+[when.settings.limits.max_acceleration]
+z = 200
+[when.settings.limits.max_jerk]
+z = 0.4
+
+[[when]]
+nozzle = 0.25
+[when.printer]
+default = { process = "prusa/detail-0.10" }
+[when.settings.layer]
+max_height = 0.15
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "prusa/quality-0.30" }
+[when.settings.layer]
+max_height = 0.4
+min_height = 0.15
+
+[[when]]
+nozzle = 0.8
+[when.printer]
+default = { process = "prusa/quality-0.40" }
+[when.settings.layer]
+max_height = 0.6
+min_height = 0.2

@@ -1,0 +1,173 @@
+schema = 1
+kind = "process"
+id = "flashforge/standard-0.40"
+name = "Standard"
+extends = "flashforge/base"
+
+[for]
+printer = "flashforge/klipper-base"
+nozzle = 0.8
+
+[settings.acceleration]
+first_layer = 500
+top_surface = 2000
+
+[settings.flow_ratio]
+bridge = 1
+
+[settings.layer]
+first_layer_height = 0.3
+height = 0.4
+
+[settings.line_width]
+first_layer = 0.85
+inner_wall = 0.85
+sparse_infill = 0.85
+
+[settings.prime_tower]
+brim_width = 3
+
+[settings.seam]
+gap = "10%"
+
+[settings.speed]
+gap_fill = 150
+inner_wall = 150
+support = 150
+support_interface = 80
+top_surface = 120
+
+[settings.support]
+xy_distance = 0.4
+
+[settings.support.interface]
+bottom_layers = 2
+
+[settings.top_shell]
+layers = 4
+
+[[when]]
+printer = ["flashforge/adventurer-5m", "flashforge/adventurer-5m-pro"]
+[when.settings.sparse_infill]
+wall_overlap = "50%"
+[when.settings.support]
+bottom_z_distance = 0.22
+top_z_distance = 0.22
+
+[[when]]
+printer = ["flashforge/creator-5", "flashforge/creator-5-pro"]
+[when.settings.layer]
+first_layer_height = 0.4
+[when.settings.line_width]
+first_layer = 0.82
+inner_wall = 0.82
+sparse_infill = 0.82
+[when.settings.prime_tower]
+brim_width = 5
+[when.settings.seam]
+gap = "15%"
+[when.settings.speed]
+top_surface = 150
+[when.settings.support]
+xy_distance = 0.35
+[when.settings.support.interface]
+bottom_layers = 0
+[when.settings.top_shell]
+layers = 3
+
+[[when]]
+printer = "flashforge/guider-3-ultra"
+[when.settings.acceleration]
+inner_wall = 2000
+internal_solid_infill = 4000
+outer_wall = 1000
+sparse_infill = "50%"
+top_surface = 1000
+[when.settings.filament_for]
+support_interface = 1
+[when.settings.flow_ratio]
+bridge = 0.96
+[when.settings.flush]
+into_support = false
+[when.settings.gap_fill]
+min_length = 0.5
+surfaces = "nowhere"
+[when.settings.layer]
+first_layer_height = 0.5
+[when.settings.line_width]
+default = 0.8
+inner_wall = 0.8
+outer_wall = 0.78
+sparse_infill = 0.82
+support = 0.75
+top_surface = 0.78
+[when.settings.output]
+arc_fitting = "disabled"
+filename_format = "{input_filename_base}.gcode"
+[when.settings.output.exclude_object]
+tolerance = 0.1
+[when.settings.prime_tower]
+brim_width = 5
+max_bridge_length = 5
+width = 30
+[when.settings.prime_volume]
+default = 5
+[when.settings.seam]
+gap = "5%"
+[when.settings.skirt]
+loops = 2
+[when.settings.sparse_infill]
+wall_overlap = "55%"
+[when.settings.speed]
+first_layer = 20
+first_layer_infill = 30
+gap_fill = 100
+inner_wall = 80
+internal_solid_infill = 160
+outer_wall = 80
+small_wall = "50%"
+sparse_infill = 160
+support = 80
+support_interface = 30
+top_surface = 100
+[when.settings.speed.overhang]
+from_25_percent = 30
+[when.settings.support]
+bottom_z_distance = 0.28
+pattern_spacing = 3
+top_z_distance = 0.4
+type = "normal_auto"
+xy_distance = 0.6
+[when.settings.support.interface]
+bottom_layers = 0
+bottom_spacing = 0.35
+top_layers = 3
+top_spacing = 0.35
+[when.settings.top_shell]
+thickness = 0
+
+[[when]]
+printer = ["flashforge/guider4", "flashforge/guider4-pro"]
+[when.settings.acceleration]
+first_layer = 800
+top_surface = 3000
+[when.settings.flow_ratio]
+bridge = 0.96
+[when.settings.line_width]
+first_layer = 0.82
+inner_wall = 0.82
+sparse_infill = 0.82
+[when.settings.prime_tower]
+brim_width = 6
+[when.settings.prime_volume]
+default = 80
+[when.settings.speed]
+gap_fill = 120
+inner_wall = 160
+support = 70
+support_interface = 40
+top_surface = 100
+[when.settings.support]
+xy_distance = 0.5
+[when.settings.support.interface]
+bottom_layers = 0

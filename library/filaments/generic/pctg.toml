@@ -1,0 +1,44 @@
+schema = 1
+kind = "filament"
+id = "generic/pctg"
+name = "PCTG"
+extends = "base/pctg"
+
+[filament]
+codes = { bambu = "GFG97" }
+
+[settings.fan]
+max_speed = 100
+min_speed = 20
+
+[settings.flow]
+ratio = 1
+
+[settings.material]
+density = 1.27
+vendor = "Generic"
+
+[settings.temperature]
+first_layer_nozzle = 255
+max_nozzle = 260
+min_nozzle = 220
+softening = 70
+
+[settings.temperature.bed]
+cool = 60
+
+[settings.temperature.first_layer_bed]
+cool = 60
+
+[[when]]
+printer = ["bambu/base", "generic/belt-printer", "generic/klipper-printer", "generic/marlin-printer", "generic/repetier-printer", "generic/rrf-printer", "generic/toolchanger-printer", "prusa/coreone-indx-base", "snapmaker/klipper-base", "vivedino/klipper-base"]
+nozzle_flow = ["high", "extra_high"]
+[when.settings.flow]
+max_volumetric_speed = 18
+
+[[when]]
+printer = "bambu/x2d"
+nozzle_flow = "high"
+extruder = "bowden"
+[when.settings.flow]
+max_volumetric_speed = 15

@@ -1,0 +1,53 @@
+schema = 1
+kind = "printer"
+id = "snapmaker/a250-dual"
+name = "A250 Dual"
+extends = "snapmaker/linear2-dual-base"
+
+[printer]
+maker = "Snapmaker"
+nozzles = [0.2, 0.4, 0.6, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+tools = 2
+image = "assets/snapmaker/a250-dual.png"
+bed = { model = "assets/snapmaker/a250-bed.stl", texture = "assets/snapmaker/a250-dual-bed.svg" }
+default = { process = "snapmaker/optimal-0.16", filaments = ["snapmaker/pla", "snapmaker/petg"] }
+starter_filaments = ["polymaker/polyterra-dual-pla", "snapmaker/pla"]
+codes = { snapmaker = "2728546690" }
+
+[installed]
+nozzle_material = "hardened_steel"
+
+[settings.bed]
+excluded_area = [[0, 240], [230, 240], [230, 250], [0, 250]]
+printable_height = 190
+
+[settings.limits.max_acceleration]
+extruding = 1100
+retracting = 1100
+travel = 1100
+x = 1100
+
+[settings.limits.max_jerk]
+z = 1
+
+[settings.notes]
+printer = '''
+PRINTER_MODEL_SNAPMAKER_A250_DUAL
+'''
+
+[[when]]
+nozzle = 0.2
+[when.printer]
+default = { process = "snapmaker/standard-0.14" }
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "snapmaker/standard-0.18" }
+
+[[when]]
+nozzle = 0.8
+[when.printer]
+default = { process = "snapmaker/standard-0.24" }

@@ -1,0 +1,29 @@
+schema = 1
+kind = "filament"
+id = "anycubic/generic-pva"
+name = "Generic PVA"
+extends = "base/pva"
+replaces = "generic/pva"
+
+[filament]
+codes = { bambu = "GFS99" }
+
+[for]
+printer = ["anycubic/4max-pro", "anycubic/4max-pro-2", "anycubic/chiron", "anycubic/i3-mega-s", "anycubic/kobra", "anycubic/kobra-2", "anycubic/kobra-max", "anycubic/kobra-plus", "anycubic/vyper"]
+
+[settings.flow]
+ratio = 0.95
+
+[settings.material]
+vendor = "Generic"
+
+[settings.temperature]
+softening = 50
+
+[settings.temperature.bed]
+high_temperature = 45
+textured_pei = 45
+
+[settings.temperature.first_layer_bed]
+high_temperature = 45
+textured_pei = 45

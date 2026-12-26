@@ -1,0 +1,36 @@
+schema = 1
+kind = "filament"
+id = "cubicon/abs-base"
+name = "Cubicon ABS base"
+extends = "base/abs"
+abstract = true
+
+[settings.cooling]
+min_layer_time = 10
+min_speed = 20
+
+[settings.exhaust_fan]
+during_print_speed = 0
+enabled = true
+on_completion_speed = 100
+
+[settings.fan]
+min_speed = 15
+
+[settings.flow]
+max_volumetric_speed = 14
+ratio = 0.99
+
+[settings.temperature]
+first_layer_nozzle = 240
+max_nozzle = 240
+min_nozzle = 220
+softening = 105
+
+[settings.temperature.bed]
+high_temperature = 115
+supertack = 0
+
+[settings.temperature.first_layer_bed]
+high_temperature = 120
+supertack = 0

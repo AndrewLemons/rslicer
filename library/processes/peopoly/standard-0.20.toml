@@ -1,0 +1,18 @@
+schema = 1
+kind = "process"
+id = "peopoly/standard-0.20"
+name = "Standard"
+extends = "peopoly/base"
+
+[for]
+printer = "peopoly/magneto-x"
+nozzle = 0.4
+
+[settings.layer]
+height = 0.2
+
+[settings.speed]
+gap_fill = 300
+inner_wall = 300
+internal_solid_infill = 300
+sparse_infill = 300

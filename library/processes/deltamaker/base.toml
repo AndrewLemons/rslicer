@@ -1,0 +1,94 @@
+schema = 1
+kind = "process"
+id = "deltamaker/base"
+name = "DeltaMaker base"
+extends = "base/common"
+abstract = true
+
+[settings.acceleration]
+default = 1000
+inner_wall = 1000
+outer_wall = 700
+top_surface = 1000
+
+[settings.bottom_shell]
+thickness = 0.8
+
+[settings.brim]
+type = "none"
+width = 4
+
+[settings.flow_ratio]
+bridge = 0.98
+
+[settings.ironing]
+flow = "15%"
+
+[settings.layer]
+first_layer_height = 0.25
+
+[settings.line_width]
+default = "120%"
+first_layer = "120%"
+inner_wall = "110%"
+internal_solid_infill = "120%"
+outer_wall = "100%"
+sparse_infill = "100%"
+support = "110%"
+top_surface = "100%"
+
+[settings.output]
+filename_format = "{input_filename_base}_{layer_height}mm_{filament_type[initial_tool]}_{print_time}.gcode"
+
+[settings.output.exclude_object]
+enabled = false
+
+[settings.prime_tower]
+width = 12
+
+[settings.skirt]
+distance = 3
+loops = 3
+min_length = 4
+
+[settings.sparse_infill]
+pattern = "gyroid"
+wall_overlap = "35%"
+
+[settings.speed]
+bridge = 100
+first_layer = 20
+first_layer_infill = 20
+first_layer_travel = "50%"
+inner_wall = 80
+internal_solid_infill = 75
+outer_wall = 50
+slow_layers = 2
+sparse_infill = 80
+support = 75
+top_surface = 50
+travel = 150
+
+[settings.speed.overhang]
+slow_curled_walls = true
+
+[settings.support]
+bottom_z_distance = 0.25
+threshold_angle = 25
+top_z_distance = 0.25
+type = "tree_auto"
+xy_distance = 0.8
+
+[settings.support.interface]
+bottom_layers = 0
+top_layers = 1
+top_spacing = 0.25
+
+[settings.top_shell]
+layers = 4
+
+[settings.travel]
+max_detour = 20
+
+[settings.wall]
+detect_thin = true

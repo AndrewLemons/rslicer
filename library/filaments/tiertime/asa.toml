@@ -1,0 +1,49 @@
+schema = 1
+kind = "filament"
+id = "tiertime/asa"
+name = "ASA"
+extends = "base/asa"
+
+[for]
+printer = "tiertime/base"
+
+[settings.cooling]
+min_layer_time = 12
+min_speed = 20
+
+[settings.fan]
+max_speed = 35
+min_speed = 25
+
+[settings.flow]
+max_volumetric_speed = 18
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+;M106 P3 S0
+'''
+filament_start = '''
+; Filament gcode
+;{if activate_air_filtration[current_extruder] && support_air_filtration}
+;M106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} 
+;{endif}'''
+
+[settings.material]
+density = 1.05
+price = 31.99
+vendor = "Tiertime"
+
+[settings.temperature]
+first_layer_nozzle = 270
+nozzle = 270
+softening = 100
+
+[settings.temperature.bed]
+engineering = 90
+high_temperature = 90
+textured_pei = 90
+
+[settings.temperature.first_layer_bed]
+engineering = 90
+textured_pei = 90

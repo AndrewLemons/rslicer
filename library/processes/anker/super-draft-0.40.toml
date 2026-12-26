@@ -1,0 +1,19 @@
+schema = 1
+kind = "process"
+id = "anker/super-draft-0.40"
+name = "Super Draft"
+extends = "anker/base"
+
+[for]
+printer = "anker/base"
+nozzle = 0.6
+
+[settings.bottom_shell]
+layers = 2
+
+[settings.layer]
+first_layer_height = 0.4
+height = 0.4
+
+[settings.top_shell]
+layers = 2

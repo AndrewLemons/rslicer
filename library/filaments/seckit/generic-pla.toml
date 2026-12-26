@@ -1,0 +1,64 @@
+schema = 1
+kind = "filament"
+id = "seckit/generic-pla"
+name = "Generic PLA"
+extends = "base/pla"
+replaces = "generic/pla"
+
+[filament]
+codes = { bambu = "GFL99" }
+
+[for]
+printer = "seckit/base"
+
+[settings.cooling]
+min_layer_time = 8
+min_speed = 10
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.flow]
+max_volumetric_speed = 20
+ratio = 0.92
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+'''
+
+[settings.material]
+min_nozzle_hardness = 0
+vendor = "Generic"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.05
+
+[settings.ramming.multi_tool]
+volume = 10
+
+[settings.temperature]
+first_layer_nozzle = 205
+max_nozzle = 230
+nozzle = 200
+softening = 60
+
+[settings.temperature.bed]
+cool = 60
+engineering = 60
+supertack = 35
+textured_pei = 60
+
+[settings.temperature.first_layer_bed]
+cool = 60
+engineering = 60
+supertack = 35
+textured_pei = 60
+
+[settings.z_hop]
+height = 0

@@ -1,0 +1,312 @@
+schema = 1
+kind = "process"
+id = "creality/optimal-0.16"
+name = "Optimal"
+extends = "creality/base"
+
+[[for]]
+printer = ["creality/cr-10-se", "creality/cr-6-max", "creality/cr-6-se", "creality/ender-3", "creality/ender-3-pro", "creality/ender-3-s1-plus", "creality/ender-3-v3-ke", "creality/ender-3-v3-se", "creality/ender-5-pro-2019"]
+nozzle = [0.2, 0.25, 0.3, 0.5, 0.6]
+
+[[for]]
+printer = ["creality/cr-10", "creality/cr-10-se", "creality/cr-10-smart", "creality/cr-10-smart-pro", "creality/cr-10-v2", "creality/cr-10s-pro-v2", "creality/cr-20-pro", "creality/cr-6-max", "creality/cr-6-se", "creality/ender-2-pro", "creality/ender-3", "creality/ender-3-max", "creality/ender-3-max-neo", "creality/ender-3-neo", "creality/ender-3-pro", "creality/ender-3-s1", "creality/ender-3-s1-plus", "creality/ender-3-s1-pro", "creality/ender-3-v2-neo", "creality/ender-3-v3", "creality/ender-3-v3-ke", "creality/ender-3-v3-plus", "creality/ender-3-v3-se", "creality/ender-5", "creality/ender-5-plus", "creality/ender-5-s1", "creality/ender-5s", "creality/ender-6", "creality/hi", "creality/k1", "creality/k1-cfs-c", "creality/k1-max", "creality/k1-max-cfs-c", "creality/k1-se", "creality/k1-se-cfs-c", "creality/k1c", "creality/k1c-cfs-c", "creality/k2", "creality/k2-plus", "creality/k2-pro", "creality/sermoon-d3", "creality/sermoon-v1", "creality/sermoon-v1-pro", "creality/sparkx-i7"]
+nozzle = 0.4
+
+[[for]]
+printer = ["creality/cr-10-se", "creality/ender-3", "creality/ender-3-pro", "creality/ender-3-s1-plus", "creality/ender-3-v3-ke", "creality/ender-3-v3-se"]
+
+[settings.bottom_shell]
+layers = 5
+
+[settings.layer]
+height = 0.16
+
+[[when]]
+printer = ["creality/cr-10", "creality/cr-10-smart", "creality/cr-10-smart-pro", "creality/cr-10s-pro-v2", "creality/ender-3-neo"]
+[when.settings.ironing]
+flow = "10%"
+speed = 100
+[when.settings.output]
+label_objects = false
+[when.settings.output.exclude_object]
+enabled = true
+[when.settings.speed]
+slow_layers = 1
+
+[[when]]
+printer = ["creality/cr-10", "creality/cr-10-smart", "creality/cr-10-smart-pro", "creality/ender-3-neo"]
+[when.settings.wall]
+loops = 3
+
+[[when]]
+printer = "creality/cr-10-se"
+nozzle = 0.6
+[when.settings.line_width]
+internal_solid_infill = 0.63
+outer_wall = 0.63
+support = 0.63
+top_surface = 0.63
+
+[[when]]
+printer = ["creality/cr-10-se", "creality/ender-3-v3-ke", "creality/ender-3-v3-se"]
+[when.settings.bottom_shell]
+layers = 4
+[when.settings.support]
+top_z_distance = 0.2
+[when.settings.support.interface]
+top_layers = 3
+
+[[when]]
+printer = "creality/cr-10-smart-pro"
+[when.settings.speed]
+support_interface = 50
+top_surface = 60
+
+[[when]]
+printer = ["creality/cr-10-v2", "creality/ender-3", "creality/ender-3-pro", "creality/ender-3-s1", "creality/ender-3-s1-pro", "creality/ender-5", "creality/ender-5-plus", "creality/ender-5-pro-2019", "creality/ender-5-s1", "creality/ender-5s", "creality/ender-6"]
+[when.settings.top_shell]
+layers = 7
+
+[[when]]
+printer = ["creality/cr-10-v2", "creality/ender-3", "creality/ender-3-pro", "creality/ender-3-s1", "creality/ender-3-s1-pro", "creality/ender-5", "creality/ender-5-plus", "creality/ender-5-s1", "creality/ender-5s", "creality/ender-6"]
+nozzle = 0.8
+[when.settings.bottom_shell]
+layers = 3
+[when.settings.top_shell]
+layers = 4
+
+[[when]]
+printer = ["creality/cr-20-pro", "creality/cr-6-max", "creality/cr-6-se", "creality/ender-3-max", "creality/ender-3-max-neo", "creality/sermoon-d3", "creality/sermoon-v1-pro"]
+[when.settings.bottom_shell]
+layers = 6
+
+[[when]]
+printer = ["creality/cr-20-pro", "creality/ender-3-max", "creality/ender-3-max-neo", "creality/ender-3-neo"]
+[when.settings.jerk]
+inner_wall = 10
+outer_wall = 10
+[when.settings.top_shell]
+layers = 5
+
+[[when]]
+printer = ["creality/cr-6-max", "creality/cr-6-se"]
+[when.settings.jerk]
+inner_wall = 9
+outer_wall = 9
+[when.settings.layer]
+first_layer_height = 0.16
+[when.settings.top_shell]
+layers = 3
+
+[[when]]
+printer = ["creality/cr-6-max", "creality/cr-6-se"]
+nozzle = 0.4
+[when.settings.acceleration]
+default = 0
+first_layer = 0
+inner_wall = 0
+top_surface = 0
+[when.settings.bottom_shell]
+layers = 3
+[when.settings.brim]
+gap = 0
+width = 0
+[when.settings.elephant_foot]
+compensation = 0.1
+[when.settings.layer]
+first_layer_height = 0.2
+[when.settings.line_width]
+default = 0.45
+first_layer = 0.42
+inner_wall = 0.45
+internal_solid_infill = 0
+outer_wall = 0.45
+sparse_infill = 0.45
+support = 0.38
+[when.settings.output]
+filename_format = "[input_filename_base].gcode"
+[when.settings.skirt]
+layers = 2
+loops = 2
+[when.settings.sparse_infill]
+min_area = 10
+wall_overlap = "25%"
+[when.settings.speed]
+first_layer_infill = 35
+internal_solid_infill = 50
+outer_wall = 40
+sparse_infill = 60
+support = 40
+[when.settings.support]
+pattern_spacing = 0.2
+style = "grid"
+top_z_distance = 0.15
+[when.settings.support.interface]
+bottom_layers = -1
+top_layers = 3
+top_spacing = 0.2
+[when.settings.support.tree]
+branch_angle = 40
+[when.settings.wall]
+detect_thin = true
+loops = 2
+
+[[when]]
+printer = ["creality/cr-6-max", "creality/cr-6-se"]
+nozzle = 0.6
+[when.settings.bottom_shell]
+layers = 5
+[when.settings.layer]
+first_layer_height = 0.3
+[when.settings.top_shell]
+layers = 7
+
+[[when]]
+printer = ["creality/ender-2-pro", "creality/ender-3-s1-plus"]
+nozzle = 0.4
+[when.settings.line_width]
+internal_solid_infill = 0.45
+
+[[when]]
+printer = ["creality/ender-2-pro", "creality/ender-3-s1-plus"]
+nozzle = 0.6
+[when.settings.line_width]
+internal_solid_infill = 0.65
+
+[[when]]
+printer = ["creality/ender-2-pro", "creality/ender-3-s1-plus"]
+nozzle = 0.8
+[when.settings.line_width]
+internal_solid_infill = 0.85
+
+[[when]]
+printer = "creality/ender-3-neo"
+[when.settings.bottom_shell]
+layers = 5
+[when.settings.jerk]
+inner_wall = 8
+outer_wall = 8
+[when.settings.speed]
+first_layer_infill = 25
+
+[[when]]
+printer = ["creality/ender-3-v2-neo", "creality/ender-3-v3-se", "creality/hi", "creality/k2", "creality/k2-pro", "creality/sermoon-d3", "creality/sparkx-i7"]
+[when.settings.jerk]
+inner_wall = 9
+outer_wall = 9
+[when.settings.speed.overhang]
+from_50_percent = 15
+[when.settings.top_shell]
+layers = 6
+
+[[when]]
+printer = ["creality/ender-3-v3", "creality/ender-3-v3-plus"]
+[when.settings.bottom_shell]
+layers = 3
+[when.settings.layer]
+first_layer_height = 0.16
+[when.settings.speed.overhang]
+from_10_percent = 60
+from_25_percent = 30
+from_50_percent = 10
+
+[[when]]
+printer = "creality/ender-3-v3-ke"
+[when.settings.sparse_infill.combination]
+enabled = true
+[when.settings.support]
+top_z_distance = 0.16
+
+[[when]]
+printer = "creality/ender-5-pro-2019"
+[when.settings.acceleration]
+inner_wall = 500
+[when.settings.flow_ratio]
+bridge = 0.85
+[when.settings.support]
+top_z_distance = 0.2
+
+[[when]]
+printer = "creality/hi"
+[when.settings.bottom_shell]
+layers = 4
+[when.settings.jerk]
+inner_wall = 8
+outer_wall = 8
+[when.settings.speed]
+inner_wall = 300
+internal_solid_infill = 270
+[when.settings.speed.overhang]
+from_50_percent = 30
+
+[[when]]
+printer = ["creality/k1", "creality/k1-cfs-c", "creality/k1-max", "creality/k1-max-cfs-c", "creality/k1c", "creality/k1c-cfs-c", "creality/k2-plus"]
+[when.settings.bottom_shell]
+layers = 4
+[when.settings.speed]
+sparse_infill = 300
+
+[[when]]
+printer = ["creality/k1-se", "creality/k1-se-cfs-c"]
+[when.settings.bottom_shell]
+layers = 4
+[when.settings.speed]
+slow_layers = 2
+sparse_infill = 300
+top_surface = 200
+[when.settings.speed.overhang]
+from_10_percent = 50
+from_25_percent = 25
+from_50_percent = 10
+[when.settings.top_shell]
+layers = 6
+thickness = 1
+
+[[when]]
+printer = ["creality/k2", "creality/k2-pro"]
+[when.settings.acceleration]
+inner_wall = 5000
+outer_wall = 5000
+[when.settings.bottom_shell]
+layers = 4
+[when.settings.jerk]
+inner_wall = 8
+outer_wall = 8
+[when.settings.speed]
+sparse_infill = 270
+[when.settings.speed.overhang]
+from_50_percent = 30
+
+[[when]]
+printer = "creality/sermoon-d3"
+[when.settings.jerk]
+inner_wall = 8
+outer_wall = 8
+[when.settings.speed]
+gap_fill = 70
+inner_wall = 80
+outer_wall = 70
+top_surface = 70
+[when.settings.speed.overhang]
+from_50_percent = 30
+
+[[when]]
+printer = "creality/sermoon-v1"
+[when.settings.acceleration]
+default = 4000
+top_surface = 5000
+travel = 4000
+[when.settings.bottom_shell]
+layers = 3
+
+[[when]]
+printer = "creality/sparkx-i7"
+[when.settings.bottom_shell]
+layers = 4
+[when.settings.jerk]
+inner_wall = 4
+outer_wall = 4
+[when.settings.speed.overhang]
+from_10_percent = 50
+from_25_percent = 30
+from_50_percent = 10

@@ -1,0 +1,105 @@
+schema = 1
+kind = "process"
+id = "sovol/speed-benchy-0.25"
+name = "Speed Benchy"
+extends = "sovol/base"
+
+[for]
+printer = "sovol/zero"
+nozzle = 0.4
+
+[settings.acceleration]
+bridge = "100%"
+first_layer = 20000
+inner_wall = 40000
+internal_solid_infill = "100%"
+outer_wall = 40000
+top_surface = 20000
+
+[settings.acceleration.to_deceleration]
+factor = "50%"
+
+[settings.bridge]
+thick = false
+
+[settings.brim]
+type = "outer"
+width = 1
+
+[settings.flow_ratio]
+bottom_surface = 1.2
+bridge = 1
+internal_bridge = 1
+top_surface = 1.4
+
+[settings.gap_fill]
+min_length = 13
+
+[settings.internal_bridge]
+thick = false
+
+[settings.jerk]
+first_layer = 20
+infill = 20
+inner_wall = 20
+outer_wall = 20
+top_surface = 20
+travel = 20
+
+[settings.layer]
+first_layer_height = 0.25
+height = 0.25
+
+[settings.line_width]
+default = 0.5
+inner_wall = 0.5
+internal_solid_infill = 0.55
+outer_wall = 0.5
+sparse_infill = 0.55
+support = 0.5
+top_surface = 0.55
+
+[settings.skirt]
+loops = 0
+
+[settings.solid_infill]
+direction = 0
+
+[settings.sparse_infill]
+direction = 0
+
+[settings.speed]
+bridge = 250
+first_layer = 300
+first_layer_infill = 300
+first_layer_travel = "100%"
+gap_fill = 350
+internal_bridge = 250
+internal_solid_infill = 400
+slow_layers = 1
+small_wall = "100%"
+top_surface = 300
+travel = 1200
+
+[settings.speed.overhang]
+from_10_percent = 160
+from_25_percent = 100
+from_50_percent = 60
+from_75_percent = 40
+
+[settings.support]
+bottom_z_distance = 0.235
+top_z_distance = 0.235
+
+[settings.support.organic]
+tip_diameter = 0.5
+
+[settings.top_shell]
+layers = 3
+
+[settings.travel]
+avoid_crossing_walls = false
+
+[settings.wall]
+direction = "clockwise"
+single_on_top_threshold = "200%"

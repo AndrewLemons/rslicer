@@ -1,0 +1,54 @@
+schema = 1
+kind = "filament"
+id = "qidi/pla-rapido-matte"
+name = "PLA Rapido Matte"
+extends = "qidi/pla-base"
+
+[for]
+printer = ["qidi/klipper-base", "qidi/marlin-base"]
+
+[settings.auxiliary_fan]
+speed = 0
+
+[settings.fan]
+off_first_layers = 1
+
+[settings.material]
+density = 1.42
+vendor = "QIDI"
+
+[[when]]
+printer = ["qidi/q-base", "qidi/x-max-4", "qidi/x-plus-5"]
+[when.settings.auxiliary_fan]
+speed = 100
+
+[[when]]
+printer = ["qidi/marlin-base", "qidi/x-max-3", "qidi/x-plus-3", "qidi/x-smart-3"]
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.flow]
+max_volumetric_speed = 21
+
+[[when]]
+printer = "qidi/x-max-4"
+[when.settings.cooling]
+min_layer_time = 4
+[when.settings.fan]
+min_speed = 60
+
+[[when]]
+printer = "qidi/x-plus-4"
+[when.settings.temperature]
+first_layer_nozzle = 200
+nozzle = 200
+
+[[when]]
+printer = "qidi/x-smart-5"
+nozzle = 0.4
+[when.settings.flow]
+max_volumetric_speed = 20
+
+[[when]]
+printer = "qidi/x-smart-5"
+nozzle = [0.6, 0.8]
+[when.settings.flow]
+max_volumetric_speed = 21

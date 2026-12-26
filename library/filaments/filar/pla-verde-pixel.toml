@@ -1,0 +1,9 @@
+schema = 1
+kind = "filament"
+id = "filar/pla-verde-pixel"
+name = "PLA Verde Pixel"
+extends = "filar/pla-base"
+
+[settings.material]
+color = "#02E32F"
+vendor = "FilAr"

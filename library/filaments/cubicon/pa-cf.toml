@@ -1,0 +1,39 @@
+schema = 1
+kind = "filament"
+id = "cubicon/pa-cf"
+name = "PA-CF"
+extends = "base/pa"
+
+[for]
+printer = "cubicon/base"
+
+[settings.cooling]
+min_speed = 20
+
+[settings.exhaust_fan]
+on_completion_speed = 80
+
+[settings.fan]
+max_layer_time = 5
+max_speed = 50
+min_speed = 50
+
+[settings.flow]
+max_volumetric_speed = 7
+ratio = 0.99
+
+[settings.material]
+density = 1.24
+min_nozzle_hardness = 40
+vendor = "Cubicon"
+
+[settings.temperature]
+first_layer_nozzle = 265
+max_nozzle = 280
+nozzle = 270
+
+[settings.temperature.bed]
+supertack = 0
+
+[settings.temperature.first_layer_bed]
+supertack = 0

@@ -1,0 +1,21 @@
+schema = 1
+kind = "process"
+id = "elegoo/fine-0.12"
+name = "Fine"
+extends = "elegoo/base"
+
+[for]
+printer = ["elegoo/centauri", "elegoo/centauri-2", "elegoo/centauri-carbon", "elegoo/centauri-carbon-2", "elegoo/marlin-base", "elegoo/neptune-4", "elegoo/neptune-4-max", "elegoo/neptune-4-plus", "elegoo/neptune-4-pro"]
+nozzle = 0.4
+
+[settings.elephant_foot]
+compensation = 0.1
+
+[settings.layer]
+height = 0.12
+
+[settings.top_shell]
+thickness = 1
+
+[settings.wall]
+loops = 3

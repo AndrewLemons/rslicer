@@ -1,0 +1,19 @@
+schema = 1
+kind = "filament"
+id = "dremc/ppa-cf"
+name = "PPA-CF"
+extends = "base/ppa-cf"
+
+[settings.fan.overhang]
+threshold = "0%"
+
+[settings.flow]
+max_volumetric_speed = 8
+
+[settings.material]
+vendor = "DREMC"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 8
+volume = 5

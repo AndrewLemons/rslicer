@@ -1,0 +1,15 @@
+schema = 1
+kind = "process"
+id = "voron/extra-draft-0.28"
+name = "Extra Draft"
+extends = "voron/base"
+
+[for]
+printer = "voron/base"
+nozzle = 0.4
+
+[settings.layer]
+height = 0.28
+
+[settings.line_width]
+top_surface = 0.45

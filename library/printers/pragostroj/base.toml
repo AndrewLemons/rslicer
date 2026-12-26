@@ -1,0 +1,69 @@
+schema = 1
+kind = "printer"
+id = "pragostroj/base"
+name = "Pragostroj base"
+extends = "base/reprapfirmware"
+abstract = true
+
+[settings.bed]
+excluded_area = []
+
+[settings.clearance]
+height_to_lid = 140
+height_to_rod = 36
+radius = 65
+
+[settings.gcode]
+before_layer_change = '''
+;BEFORE_LAYER_CHANGE
+;[layer_z]
+G92 E0
+'''
+
+[settings.layer]
+min_height = 0.1
+
+[settings.limits]
+max_junction_deviation = 0
+
+[settings.limits.max_acceleration]
+extruding = 500
+z = 200
+
+[settings.limits.max_jerk]
+e = 2.5
+x = 10
+y = 10
+
+[settings.limits.max_speed]
+e = 500
+x = 200
+y = 200
+
+[settings.retraction]
+deretraction_speed = 45
+length = 1.6
+on_layer_change = false
+speed = 45
+
+[settings.retraction.tool_change]
+length = 2
+
+[settings.wipe]
+enabled = false
+
+[settings.z_hop]
+height = 0.2
+type = "spiral"
+
+[[when]]
+tool = 1
+mode = "quiet"
+[when.settings.limits.max_acceleration]
+extruding = 20000
+[when.settings.limits.max_jerk]
+x = 9
+y = 9
+z = 0.4
+[when.settings.limits.max_speed]
+e = 25

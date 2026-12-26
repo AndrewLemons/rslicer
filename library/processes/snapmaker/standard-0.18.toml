@@ -1,0 +1,62 @@
+schema = 1
+kind = "process"
+id = "snapmaker/standard-0.18"
+name = "Standard"
+extends = "snapmaker/base"
+description = "Compared with the default profile of a 0.6 mm nozzle, it has a smaller layer height, and results in less apparent layer lines and higher printing quality, but longer printing time."
+
+[for]
+printer = ["snapmaker/marlin2-base", "snapmaker/u1"]
+nozzle = 0.6
+
+[settings.flow_ratio]
+bridge = 1
+
+[settings.layer]
+height = 0.18
+
+[settings.speed]
+bridge = 50
+first_layer = 50
+first_layer_infill = 75
+
+[settings.top_shell]
+layers = 4
+paint_penetration_layers = 4
+
+[[when]]
+printer = ["snapmaker/a250-base", "snapmaker/a250-dual", "snapmaker/a250-dual-bkit", "snapmaker/a250-dual-qs-b-kit", "snapmaker/a250-dual-qskit", "snapmaker/a350-base", "snapmaker/a350-dual", "snapmaker/a350-dual-bkit", "snapmaker/a350-dual-qs-b-kit", "snapmaker/a350-dual-qskit"]
+[when.settings.layer]
+first_layer_height = 0.2
+[when.settings.speed]
+first_layer = 35
+first_layer_infill = 55
+inner_wall = 90
+internal_solid_infill = 100
+outer_wall = 90
+[when.settings.top_shell]
+layers = 3
+paint_penetration_layers = 3
+
+[[when]]
+printer = "snapmaker/j1"
+[when.settings.speed]
+inner_wall = 145
+internal_solid_infill = 150
+
+[[when]]
+printer = "snapmaker/u1"
+[when.settings.layer]
+height = 0.25
+[when.settings.prime_volume]
+default = 41
+[when.settings.speed]
+bridge = 30
+first_layer = 35
+first_layer_infill = 55
+[when.settings.support]
+bottom_z_distance = 0.18
+top_z_distance = 0.18
+[when.settings.top_shell]
+layers = 3
+paint_penetration_layers = 5

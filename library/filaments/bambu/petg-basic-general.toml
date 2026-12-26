@@ -1,0 +1,103 @@
+schema = 1
+kind = "filament"
+id = "bambu/petg-basic-general"
+name = "PETG Basic"
+extends = "bambu/petg-base"
+
+[filament]
+codes = { bambu = "GFG00" }
+
+[settings.auxiliary_fan]
+first_layers_speed = 0
+off_first_layers = 1
+
+[settings.cooling]
+min_speed = 10
+
+[settings.drying]
+cooling_temperature = [0]
+softening_temperature = [0]
+
+[settings.drying.ams]
+heat_distortion_temperature = [0]
+suitable_models = [""]
+temperature = [0]
+time = [0]
+
+[settings.drying.chamber]
+bed_temperature = [0]
+time = [0]
+
+[settings.fan]
+min_speed = 10
+
+[settings.flow]
+max_volumetric_speed = 10
+ratio = 0.95
+volumetric_speed_coefficients = []
+
+[settings.flush]
+volumetric_speed = 0
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+filament_start = '''
+; Filament gcode
+'''
+
+[settings.material]
+adhesiveness = 0
+price = 13.99
+vendor = "Bambu Lab"
+
+[settings.prime_tower]
+temperature_drop = 10
+
+[settings.prime_volume]
+hotend_change = 60
+
+[settings.ramming.hotend_change]
+length = 10
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 8
+volume = 5
+
+[settings.retraction.cut]
+enabled = true
+length = 18
+
+[settings.retraction.extruder_change]
+enabled = false
+length = 10
+
+[settings.temperature]
+first_layer_nozzle = 255
+nozzle = 255
+preheat_change = 0
+
+[[when]]
+nozzle = [0.2, 0.4, 0.6, 0.8]
+nozzle_flow = "high"
+[when.settings.flow]
+max_volumetric_speed = 18
+
+[[when]]
+nozzle = [0.2, 0.4, 0.6, 0.8]
+nozzle_flow = "extra_high"
+[when.settings.flow]
+max_volumetric_speed = 21
+
+[[when]]
+nozzle_flow = "high"
+extruder = "bowden"
+[when.settings.flow]
+max_volumetric_speed = 15
+
+[[when]]
+printer = ["flashforge/adventurer-4-series", "flashforge/guider4", "flashforge/guider4-pro", "prusa/core-one", "prusa/core-one-l", "prusa/mk4-mmu3-base", "prusa/mk4s", "sovol/sv06"]
+[when.settings.flow]
+max_volumetric_speed = 10

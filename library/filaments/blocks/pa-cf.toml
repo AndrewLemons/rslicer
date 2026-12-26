@@ -1,0 +1,49 @@
+schema = 1
+kind = "filament"
+id = "blocks/pa-cf"
+name = "PA-CF"
+extends = "base/pa-cf"
+
+[for]
+printer = ["blocks/rd50-v2", "blocks/rf50"]
+
+[settings.exhaust_fan]
+during_print_speed = 80
+enabled = true
+on_completion_speed = 100
+
+[settings.fan]
+max_layer_time = 4
+max_speed = 60
+min_speed = 0
+
+[settings.fan.overhang]
+speed = 80
+threshold = "95%"
+
+[settings.flow]
+max_volumetric_speed = 10
+ratio = 0.95
+
+[settings.material]
+density = 1.25
+min_nozzle_hardness = 0
+vendor = "Blocks"
+
+[settings.retraction]
+length = 1.2
+
+[settings.temperature]
+first_layer_nozzle = 255
+max_nozzle = 290
+min_nozzle = 240
+nozzle = 250
+
+[settings.temperature.bed]
+high_temperature = 90
+
+[settings.temperature.first_layer_bed]
+high_temperature = 90
+
+[settings.z_hop]
+height = 0

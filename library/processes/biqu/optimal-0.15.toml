@@ -1,0 +1,14 @@
+schema = 1
+kind = "process"
+id = "biqu/optimal-0.15"
+name = "Optimal"
+extends = "biqu/base"
+
+[for]
+printer = ["biqu/hurakan", "biqu/marlin-base"]
+
+[settings.bottom_shell]
+layers = 4
+
+[settings.layer]
+height = 0.15

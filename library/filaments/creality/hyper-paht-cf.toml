@@ -1,0 +1,83 @@
+schema = 1
+kind = "filament"
+id = "creality/hyper-paht-cf"
+name = "Hyper PAHT-CF"
+extends = "creality/pa-cf-base"
+
+[[for]]
+printer = ["creality/k1-cfs-c", "creality/k1-max-cfs-c", "creality/k1c", "creality/k1c-cfs-c", "creality/k2", "creality/k2-plus", "creality/k2-pro"]
+nozzle = 0.4
+
+[[for]]
+printer = "creality/k2-plus"
+nozzle = [0.6, 0.8]
+
+[settings.cooling]
+min_speed = 10
+
+[settings.flow]
+max_volumetric_speed = 4
+
+[settings.material]
+density = 1.06
+price = 74.9
+vendor = "Creality"
+
+[settings.pressure_advance]
+value = 0.036
+
+[settings.retraction]
+before_wipe = "80%"
+length = 1.2
+
+[settings.temperature]
+chamber = 50
+min_nozzle = 280
+
+[[when]]
+printer = ["creality/k1-cfs-c", "creality/k1-max-cfs-c"]
+[when.settings.temperature]
+chamber = 0
+
+[[when]]
+printer = ["creality/k1-cfs-c", "creality/k1-max-cfs-c", "creality/k1c", "creality/k1c-cfs-c"]
+[when.settings.cooling]
+min_speed = 20
+[when.settings.pressure_advance]
+value = 0.02
+[when.settings.temperature]
+control_chamber = false
+first_layer_nozzle = 300
+nozzle = 300
+[when.settings.temperature.bed]
+high_temperature = 90
+textured_pei = 90
+[when.settings.temperature.first_layer_bed]
+high_temperature = 90
+textured_pei = 90
+
+[[when]]
+printer = "creality/k2-plus"
+[when.settings.cooling]
+min_speed = 20
+[when.settings.flow]
+max_volumetric_speed = 10
+[when.settings.material]
+price = 70
+[when.settings.temperature.bed]
+cool = 90
+high_temperature = 90
+textured_pei = 90
+[when.settings.temperature.first_layer_bed]
+cool = 90
+high_temperature = 90
+textured_pei = 90
+
+[[when]]
+printer = "creality/k2-pro"
+[when.settings.fan.overhang]
+speed = 90
+[when.settings.pressure_advance]
+value = 0.042
+[when.settings.retraction]
+length = 1

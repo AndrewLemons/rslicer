@@ -1,0 +1,12 @@
+schema = 1
+kind = "process"
+id = "snapmaker/draft-0.42"
+name = "Draft"
+extends = "snapmaker/base"
+
+[for]
+printer = "snapmaker/marlin2-base"
+nozzle = 0.6
+
+[settings.layer]
+height = 0.42

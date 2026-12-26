@@ -1,0 +1,55 @@
+schema = 1
+kind = "printer"
+id = "anycubic/kobra-2-neo"
+name = "Kobra 2 Neo"
+extends = "anycubic/marlin2-base"
+
+[printer]
+maker = "Anycubic"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/anycubic/kobra-2-neo.png"
+bed = { model = "assets/anycubic/kobra-2-neo-bed.stl", texture = "assets/anycubic/kobra-bed.svg" }
+default = { process = "anycubic/standard-0.20", filaments = ["anycubic/pla"] }
+starter_filaments = ["anycubic/pla"]
+
+[installed]
+nozzle_material = "brass"
+
+[settings.gcode]
+end = '''
+M140 S0; Heatbed off
+M107; Fan off 
+G91; relative positioning 
+M83 ; extruder relative mode
+G1 E-3 F3000 ;retract the filament a bit before lifting the nozzle, to release some of the pressure
+G1 Z+0.5 F3000 ;move Z up a bit and retract filament even more
+M104 S0; Extruder off
+G28 X Y;move X/Y to min endstops, so the head is out of the way
+G90; absolute positioning 
+G1 Y220 F3000
+M84 ;steppers off
+M300 S1318 P266'''
+start = '''
+G21 ; metric values
+G90 ; use absolute coordinates
+M83 ; extruder relative mode
+M104 S[first_layer_temperature] ; set extruder temp
+M140 S[first_layer_bed_temperature] ; set bed temp
+G28; move X/Y/Z to min endstops
+M420 S1
+M300 S1318 P266
+G1 Z5 F5000 ; lift nozzle
+G1 X0 Y0  F3000
+G1 Z0.3; lift nozzle a bit
+G92 E0 ; zero after lift
+G1 X10 Y5 F1800 ; move to purge line start position
+M190 S[first_layer_bed_temperature] ; wait for bed temp
+M109 S[first_layer_temperature] ; wait for extruder temp
+G1 X60 Y5 E20 F500 ; Extrude 20mm of filament in a 5cm line. 
+G92 E0 ; zero the extruded length again 
+G1 E-4.5 F4000 ; Retract a little 
+G92 E0 ; zero the extruded length again
+G1 X120 F4000 ; Quickly wipe away from the filament line
+M117 Printing... ; Display status message'''

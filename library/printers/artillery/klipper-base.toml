@@ -1,0 +1,64 @@
+schema = 1
+kind = "printer"
+id = "artillery/klipper-base"
+name = "Artillery Klipper base"
+extends = "base/klipper"
+abstract = true
+
+[settings.bed]
+printable_height = 260
+
+[settings.extruder]
+color = "#018001"
+
+[settings.gcode]
+before_layer_change = '''
+
+'''
+layer_change = '''
+G92 E0'''
+pause = '''
+M600'''
+
+[settings.limits]
+write_to_gcode = false
+
+[settings.limits.max_acceleration]
+extruding = 1250
+retracting = 1250
+travel = 1250
+x = 1000
+y = 1000
+
+[settings.limits.max_jerk]
+x = 10
+y = 10
+
+[settings.limits.max_speed]
+e = 120
+
+[settings.output]
+thumbnails = [{ size = [300, 300], format = "png" }]
+
+[settings.retraction]
+before_wipe = "0%"
+min_travel = 2
+
+[settings.retraction.tool_change]
+length = 10
+
+[settings.wipe]
+enabled = false
+
+[[when]]
+nozzle = 0.4
+mode = "normal"
+[when.settings.limits.max_acceleration]
+extruding = 6000
+retracting = 6000
+travel = 1000
+x = 6000
+y = 6000
+[when.settings.limits.max_jerk]
+x = 7
+y = 7

@@ -1,0 +1,100 @@
+schema = 1
+kind = "filament"
+id = "creality/generic-pla-matte"
+name = "Generic PLA Matte"
+extends = "creality/pla-base"
+replaces = "generic/pla-matte"
+
+[[for]]
+printer = ["creality/ender-3-v3-se", "creality/k1", "creality/k1-max", "creality/k1c", "creality/k2", "creality/k2-plus", "creality/k2-pro"]
+
+[[for]]
+printer = ["creality/ender-3-v3", "creality/ender-3-v3-plus", "creality/hi"]
+nozzle = [0.4, 0.6]
+
+[[for]]
+printer = ["creality/ender-3-v3-ke", "creality/k1-se"]
+nozzle = 0.4
+
+[settings.auxiliary_fan]
+speed = 70
+
+[settings.flow]
+ratio = 0.98
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+'''
+
+[settings.material]
+vendor = "Generic"
+
+[settings.pressure_advance]
+value = 0.02
+
+[settings.temperature]
+chamber = 0
+control_chamber = false
+
+[settings.temperature.bed]
+cool = 55
+engineering = 55
+high_temperature = 55
+textured_pei = 55
+
+[settings.temperature.first_layer_bed]
+cool = 55
+engineering = 55
+high_temperature = 55
+textured_pei = 55
+
+[[when]]
+printer = "creality/hi"
+[when.settings.cooling]
+keep_outer_wall_speed = false
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+{if (position[2] > first_layer_height) }
+M104 S[nozzle_temperature]
+{else}
+M104 S[first_layer_temperature]
+{endif}
+'''
+[when.settings.ramming.multi_tool]
+flow = 0
+volume = 0
+
+[[when]]
+printer = ["creality/k1", "creality/k1-max", "creality/k1-se", "creality/k1c"]
+[when.settings.fan]
+always_on = false
+
+[[when]]
+printer = ["creality/k2", "creality/k2-plus", "creality/k2-pro"]
+[when.settings.cooling]
+min_layer_time = 4
+[when.settings.flow]
+ratio = 0.95
+[when.settings.gcode]
+filament_start = '''
+;filament start gcode
+{if (position[2] > first_layer_height) }
+M104 S[nozzle_temperature]
+{else} 
+M104 S[first_layer_temperature]
+{endif}'''
+[when.settings.temperature.bed]
+cool = 50
+engineering = 50
+high_temperature = 50
+textured_pei = 50
+[when.settings.temperature.first_layer_bed]
+cool = 50
+engineering = 50
+high_temperature = 50
+textured_pei = 50

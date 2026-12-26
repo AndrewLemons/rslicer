@@ -1,0 +1,93 @@
+schema = 1
+kind = "filament"
+id = "snapmaker/tpu-95a-hf"
+name = "TPU 95A HF"
+extends = "snapmaker/tpu-base"
+
+[for]
+printer = "snapmaker/u1"
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.cooling]
+min_layer_time = 10
+
+[settings.exhaust_fan]
+during_print_speed = 70
+on_completion_speed = 70
+
+[settings.fan]
+max_layer_time = 40
+max_speed = 50
+min_speed = 10
+
+[settings.fan.overhang]
+threshold = "25%"
+
+[settings.flow]
+max_volumetric_speed = 9
+ratio = 1.067
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+
+'''
+
+[settings.material]
+vendor = "Snapmaker"
+
+[settings.pressure_advance]
+value = 0.23
+
+[settings.ramming.multi_tool]
+enabled = true
+volume = 0.1
+
+[settings.retraction]
+length = 1
+
+[settings.retraction.tool_change]
+length = 6
+
+[settings.temperature]
+nozzle = 230
+
+[[when]]
+nozzle = [0.6, 0.8]
+[when.settings.auxiliary_fan]
+speed = 100
+[when.settings.cooling]
+min_layer_time = 8
+[when.settings.fan]
+max_layer_time = 100
+max_speed = 100
+min_speed = 100
+[when.settings.fan.overhang]
+threshold = "95%"
+[when.settings.flow]
+max_volumetric_speed = 12
+[when.settings.pressure_advance]
+value = 0.14
+[when.settings.retraction]
+length = 0.8
+[when.settings.retraction.tool_change]
+length = 8
+[when.settings.temperature]
+first_layer_nozzle = 215
+nozzle = 215
+[when.settings.z_hop]
+type = "slope"
+
+[[when]]
+nozzle = 0.8
+[when.settings.cooling]
+min_layer_time = 12
+[when.settings.flow]
+max_volumetric_speed = 16
+ratio = 1.045
+[when.settings.pressure_advance]
+value = 0.12
+[when.settings.ramming.multi_tool]
+flow = 15
+[when.settings.retraction]
+length = 1

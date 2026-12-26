@@ -1,0 +1,87 @@
+schema = 1
+kind = "process"
+id = "lh/hueforge-0.10"
+name = "HueForge"
+extends = "lh/base"
+
+[for]
+printer = "lh/base"
+
+[settings.acceleration]
+bridge = 10000
+default = 20000
+first_layer = 1000
+inner_wall = 20000
+internal_solid_infill = 20000
+sparse_infill = 20000
+top_surface = 10000
+
+[settings.bottom_shell]
+layers = 999
+
+[settings.brim]
+type = "none"
+
+[settings.flow_ratio]
+bottom_surface = 0.98
+top_surface = 0.98
+
+[settings.gap_fill]
+min_length = 0.5
+
+[settings.jerk]
+default = 0
+first_layer = 15
+infill = 15
+inner_wall = 15
+outer_wall = 15
+top_surface = 15
+travel = 15
+
+[settings.layer]
+first_layer_height = 0.16
+height = 0.1
+
+[settings.retraction]
+reduce_in_infill = true
+
+[settings.shell]
+vertical_thickness = "none"
+
+[settings.skirt]
+loops = 1
+
+[settings.slicing]
+gap_closing_radius = 0.042
+
+[settings.solid_infill]
+detect_narrow = false
+wall_overlap = "15%"
+
+[settings.sparse_infill]
+density = "0%"
+pattern = "honeycomb_3d"
+
+[settings.speed]
+first_layer = 80
+first_layer_infill = 150
+gap_fill = 400
+inner_wall = 400
+internal_solid_infill = 400
+outer_wall = 400
+sparse_infill = 400
+support = 400
+support_interface = 400
+top_surface = 250
+
+[settings.top_shell]
+layers = 0
+
+[settings.travel]
+avoid_crossing_walls = true
+max_detour = 60
+
+[settings.wall]
+generator = "arachne"
+loops = 1
+order = "inner_outer"

@@ -1,0 +1,21 @@
+schema = 1
+kind = "filament"
+id = "felix/food-medium-plastic-syringe"
+name = "Food Medium Plastic Syringe"
+extends = "felix/pvb-base"
+
+[for]
+printer = ["felix/food-double", "felix/food-single", "felix/food-switch"]
+
+[settings.flow]
+ratio = 1.05
+
+[settings.material]
+diameter = 31.22
+vendor = "FELIX Printers"
+
+[settings.retraction]
+length = 3
+
+[settings.retraction.tool_change]
+length = 6

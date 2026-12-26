@@ -1,0 +1,222 @@
+schema = 1
+kind = "filament"
+id = "flashforge/hips"
+name = "HIPS"
+extends = "base/hips"
+
+[for]
+printer = ["flashforge/creator-5", "flashforge/creator-5-pro", "flashforge/guider4", "flashforge/guider4-pro"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.cooling]
+min_layer_time = 10
+
+[settings.exhaust_fan]
+during_print_speed = 40
+enabled = true
+on_completion_speed = 40
+
+[settings.fan]
+always_on = true
+max_layer_time = 35
+min_speed = 25
+off_first_layers = 2
+support_interface_speed = 90
+
+[settings.fan.overhang]
+speed = 90
+
+[settings.filament_change]
+unloading_speed = 35
+unloading_start_speed = 40
+
+[settings.flow]
+max_volumetric_speed = 18
+ratio = 0.95
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode
+;right_extruder_material:HIPS'''
+
+[settings.material]
+density = 1.04
+for_support = true
+min_nozzle_hardness = 0
+price = 30
+vendor = "Flashforge"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.025
+
+[settings.temperature]
+chamber = 60
+control_chamber = true
+first_layer_nozzle = 260
+max_nozzle = 280
+nozzle = 260
+
+[settings.temperature.bed]
+engineering = 115
+high_temperature = 115
+textured_cool = 0
+textured_pei = 115
+
+[settings.temperature.first_layer_bed]
+engineering = 115
+high_temperature = 115
+textured_cool = 0
+textured_pei = 115
+
+[[when]]
+nozzle = 0.4
+[when.settings.cooling]
+min_layer_time = 8
+[when.settings.exhaust_fan]
+enabled = false
+on_completion_speed = 50
+[when.settings.fan]
+max_layer_time = 30
+max_speed = 30
+min_speed = 10
+support_interface_speed = 40
+[when.settings.fan.overhang]
+speed = 50
+[when.settings.filament_change]
+unloading_speed = 90
+unloading_start_speed = 100
+[when.settings.flow]
+max_volumetric_speed = 12
+ratio = 1
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+;right_extruder_material: HIPS
+'''
+[when.settings.material]
+for_support = false
+price = 20
+[when.settings.pressure_advance]
+value = 0.036
+[when.settings.temperature]
+chamber = 0
+control_chamber = false
+first_layer_nozzle = 230
+max_nozzle = 250
+nozzle = 230
+[when.settings.temperature.bed]
+engineering = 100
+high_temperature = 100
+textured_pei = 100
+[when.settings.temperature.first_layer_bed]
+engineering = 100
+high_temperature = 100
+textured_pei = 100
+
+[[when]]
+printer = ["flashforge/creator-5", "flashforge/creator-5-pro"]
+[when.settings.cooling]
+min_layer_time = 8
+[when.settings.exhaust_fan]
+enabled = false
+on_completion_speed = 40
+[when.settings.fan]
+always_on = false
+max_layer_time = 10
+max_speed = 60
+min_speed = 0
+off_first_layers = 3
+support_interface_speed = -1
+[when.settings.fan.overhang]
+speed = 80
+[when.settings.filament_change]
+unloading_speed = 90
+unloading_start_speed = 100
+[when.settings.flow]
+max_volumetric_speed = 6
+ratio = 0.95
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode'''
+[when.settings.material]
+density = 1.06
+for_support = true
+min_nozzle_hardness = 3
+price = 22.99
+[when.settings.pressure_advance]
+value = 0.02
+[when.settings.ramming.multi_tool]
+enabled = true
+flow = 8
+volume = 5
+[when.settings.temperature]
+chamber = 0
+control_chamber = false
+first_layer_nozzle = 265
+max_nozzle = 270
+nozzle = 270
+[when.settings.temperature.bed]
+engineering = 110
+high_temperature = 110
+supertack = 0
+textured_pei = 110
+[when.settings.temperature.first_layer_bed]
+engineering = 110
+high_temperature = 110
+supertack = 0
+textured_pei = 110
+
+[[when]]
+printer = "flashforge/guider4"
+nozzle = 0.4
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+;right_extruder_material:HIPS
+'''
+[when.settings.temperature.bed]
+textured_cool = 40
+[when.settings.temperature.first_layer_bed]
+textured_cool = 40
+
+[[when]]
+printer = "flashforge/guider4"
+nozzle = 0.4
+nozzle_flow = "high"
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+filament_start = '''
+; filament start gcode
+;right_extruder_material: HIPS
+'''
+[when.settings.temperature.bed]
+cool = 80
+engineering = 80
+textured_pei = 80
+[when.settings.temperature.first_layer_bed]
+cool = 80
+engineering = 80
+textured_pei = 80
+
+[[when]]
+printer = "flashforge/guider4-pro"
+nozzle = 0.4
+nozzle_flow = "standard"
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+;right_extruder_material:HIPS
+'''
+[when.settings.temperature.bed]
+textured_cool = 40
+[when.settings.temperature.first_layer_bed]
+textured_cool = 40

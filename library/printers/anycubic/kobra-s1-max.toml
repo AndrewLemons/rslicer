@@ -1,0 +1,229 @@
+schema = 1
+kind = "printer"
+id = "anycubic/kobra-s1-max"
+name = "Kobra S1 Max"
+extends = "anycubic/klipper-base"
+
+[printer]
+maker = "Anycubic"
+nozzles = [0.25, 0.4, 0.6, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/anycubic/kobra-s1-max.png"
+bed = { model = "assets/anycubic/kobra-s1-max-bed.stl", texture = "assets/anycubic/kobra-s1-max-bed.svg" }
+default = { process = "anycubic/standard-0.20", filaments = ["anycubic/pla"] }
+starter_filaments = ["anycubic/pla"]
+
+[installed]
+nozzle_material = "hardened_steel"
+
+[settings.bed]
+printable_area = [[0, 0], [350, 0], [350, 350], [0, 350]]
+printable_height = 350
+
+[settings.capabilities]
+auxiliary_fan = true
+chamber_temperature_control = true
+multiple_bed_types = true
+
+[settings.clearance]
+height_to_lid = 340
+height_to_rod = 30
+radius = 55
+
+[settings.extruder]
+color = "FF4D4F"
+
+[settings.gcode]
+before_layer_change = '''
+{if layer_num==0} ; PURGE LINE
+M204 P500
+SET_VELOCITY_LIMIT SQUARE_CORNER_VELOCITY=9
+G1 Z0.75 F900 ; for object exclusion
+G1 X135 Y352 F18000
+G1 Z.25 F900
+G1 E0.8 F2400
+G1 E0.6 F2400
+G1 F3000
+G1 X205 Y352 E3.72454
+G1 X205 Y352.45 E.0252
+G1 X135 Y352.45 E3.72454
+G1 X135 Y352.02 E.02305
+G1 Z0.5 F600
+{endif}
+'''
+end = '''
+M400
+M140 S0 ; turn off heatbed
+M104 S0 ; turn off temperature
+M141 S0 ; turn off box temperature
+M106 P1 S0 ; turn off fan
+M106 P2 S0
+M106 P3 S0
+M84; disable motors                  
+; disable stepper motors'''
+filament_change = '''
+; FLUSH_START
+;@2026-04-03 S1M
+;;; M400 P0
+;_GP_INLINE_ESTIMATED_PRINTING_TIME_PLACEHOLDER
+{local flush_length_= flush_length}
+{local loops_=max(1,int((flush_length_+89.9) / 90))}
+{local extrude_length_=flush_length_ / loops_}
+{local time_flush_=int(extrude_length_ * loops_ * 300)}
+;;; M400 P{time_flush_} ; ={flush_length_}*300
+
+; retract and z hop
+; G1 E-0.4 F2400
+; G1 Z{toolchange_z+0.6} F600
+
+; MOVE_TO_IMPACT_POSITION
+;;; G1 X352 Y23 F18000
+;;; G1 X356.5 F6000
+;;; M400
+
+; cut filament
+;;; G1 Y13
+;;; G1 Y23 F600
+;;; M400 P76250
+;;; M400 P35780
+
+T[next_extruder] ; change extruder
+
+; MOVE_TO_PRE_SWEEP_POSITION_SAFE
+;;; G1 Y0 F12000
+;;; G1 X0 F12000
+
+
+; MOVE_TO_PRE_SWEEP_POSITION
+;;; G1 Y375 F12000
+;;; G1 X105 F12000
+;;; M400
+
+; MOVE_TO_SWEEP_POSITION
+;;; G1 X87 F6000
+;;; G1 Y375 F12000
+;;; M400
+
+; MOVE_TO_PRE_SWEEP_POSITION
+;;; G1 Y375 F12000
+;;; G1 X105 F12000
+;;; M400
+
+; MOVE_TO_SWEEP_POSITION
+;;; G1 X87 F6000
+;;; G1 Y375 F12000
+;;; M400
+
+; MOVE_TO_PRE_SWEEP_POSITION
+;;; G1 Y375 F12000
+;;; G1 X105 F12000
+;;; M400
+
+; MOVE_TO_SWEEP_POSITION
+;;; G1 X87 F6000
+;;; G1 Y375 F12000
+;;; M400
+
+; MOVE_TO_PRE_SWEEP_POSITION
+;;; G1 Y375 F12000
+;;; G1 X105 F12000
+;;; M400
+
+; MOVE_TO_SWEEP_POSITION
+;;; G1 X87 F6000
+;;; G1 Y375 F12000
+;;; M400
+
+; MOVE_TO_PRE_SWEEP_POSITION
+;;; G1 Y375 F12000
+;;; G1 X105 F12000
+;;; M400
+
+; MOVE_TO_SWEEP_POSITION
+;;; G1 X87 F6000
+;;; G1 Y375 F12000
+;;; M400
+
+; EXIT_THROW_POSITION
+;;; G1 Z{toolchange_z+2.1} F6000
+;;; G1 X105 F12000
+;;; G1 Y352 F12000
+;;; G1 Z{toolchange_z} F600
+;;; G1 E0.4 F2400
+;;; M400
+;_GP_INLINE_ESTIMATED_PRINTING_TIME_PLACEHOLDER
+; FLUSH_END
+'''
+pause = '''
+M600'''
+start = '''
+G9111 bedTemp=[first_layer_bed_temperature] extruderTemp=[first_layer_temperature[initial_tool]]
+M117
+; print_bed_min = {print_bed_min[0]},{print_bed_min[1]}
+; print_bed_max = {print_bed_max[0]},{print_bed_max[1]}
+; print_bed_size = {print_bed_size[0]},{print_bed_size[1]}
+; first_layer_print_min = {first_layer_print_min[0]},{first_layer_print_min[1]}
+; first_layer_print_max = {first_layer_print_max[0]},{first_layer_print_max[1]}
+; first_layer_print_size = {first_layer_print_size[0]},{first_layer_print_size[1]}
+; first_layer_fan_speed = 2, {int(additional_cooling_fan_speed[initial_tool] * 255 / 100)}'''
+
+[settings.limits]
+min_extruding_speed = [0, 0, 0]
+min_travel_speed = [0, 0, 0]
+
+[settings.limits.max_acceleration]
+x = 20000
+y = 20000
+z = 400
+
+[settings.limits.max_jerk]
+e = 1
+x = 15
+y = 15
+z = 1
+
+[settings.motion]
+kinematics = "core_xy"
+
+[settings.nozzle]
+volume = 107
+
+[settings.retraction]
+deretraction_speed = 0
+length = 0.4
+
+[settings.retraction.cut]
+length = 0
+
+[settings.wipe]
+distance = 2
+
+[settings.z_hop]
+below = 348
+
+[[when]]
+mode = "quiet"
+[when.settings.limits.max_speed]
+e = 40
+z = 5
+
+[[when]]
+nozzle = [0.25, 0.4, 0.6]
+[when.settings.capabilities]
+air_filtration = true
+
+[[when]]
+nozzle = 0.25
+[when.printer]
+default = { process = "anycubic/standard-0.08" }
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "anycubic/standard-0.30" }
+
+[[when]]
+nozzle = 0.8
+[when.printer]
+default = { process = "anycubic/standard-0.40" }

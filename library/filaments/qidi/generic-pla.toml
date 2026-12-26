@@ -1,0 +1,38 @@
+schema = 1
+kind = "filament"
+id = "qidi/generic-pla"
+name = "Generic PLA"
+extends = "qidi/pla-base"
+replaces = "generic/pla"
+
+[filament]
+codes = { bambu = "GFL99" }
+
+[for]
+printer = ["qidi/klipper-base", "qidi/marlin-base"]
+
+[settings.fan]
+off_first_layers = 1
+
+[settings.flow]
+max_volumetric_speed = 14
+
+[settings.material]
+vendor = "Generic"
+
+[[when]]
+printer = ["qidi/marlin-base", "qidi/q2", "qidi/x3-base"]
+[when.settings.auxiliary_fan]
+speed = 0
+
+[[when]]
+printer = ["qidi/q-base", "qidi/x-base", "qidi/x-max-3", "qidi/x-plus-3", "qidi/x-plus-4", "qidi/x-smart-3"]
+nozzle = 0.2
+[when.settings.flow]
+max_volumetric_speed = 2
+
+[[when]]
+printer = ["qidi/q-base", "qidi/x-max-4", "qidi/x-plus-5"]
+[when.settings.temperature]
+first_layer_nozzle = 220
+nozzle = 220

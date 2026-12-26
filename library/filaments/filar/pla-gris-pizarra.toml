@@ -1,0 +1,9 @@
+schema = 1
+kind = "filament"
+id = "filar/pla-gris-pizarra"
+name = "PLA Gris Pizarra"
+extends = "filar/pla-base"
+
+[settings.material]
+color = "#4B4B4B"
+vendor = "FilAr"

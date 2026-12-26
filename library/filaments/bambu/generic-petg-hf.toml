@@ -1,0 +1,115 @@
+schema = 1
+kind = "filament"
+id = "bambu/generic-petg-hf"
+name = "Generic PETG HF"
+extends = "bambu/petg-base"
+replaces = "generic/petg-hf"
+
+[filament]
+codes = { bambu = "GFG96" }
+
+[for]
+printer = "bambu/base"
+
+[settings.cooling]
+min_layer_time = 25
+
+[settings.flow]
+max_volumetric_speed = 1
+
+[settings.material]
+density = 1.28
+price = 24.99
+vendor = "Generic"
+
+[settings.retraction.hotend_change]
+length = 14
+
+[settings.temperature]
+first_layer_nozzle = 220
+min_nozzle = 220
+nozzle = 220
+
+[[when]]
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.flow]
+max_volumetric_speed = 16
+[when.settings.retraction]
+length = 0.4
+
+[[when]]
+printer = ["bambu/a1-mini", "bambu/a2l"]
+[when.settings.flow]
+max_volumetric_speed = 16
+
+[[when]]
+printer = "bambu/a2l"
+[when.settings.flush]
+fast_temperature = 220
+
+[[when]]
+printer = "bambu/h2c"
+[when.settings.prime_volume]
+filament_change = 30
+[when.settings.ramming.extruder_change]
+length = 4
+[when.settings.ramming.hotend_change]
+pre_cooling_temperature = 205
+travel_time = 1
+[when.settings.retraction.hotend_change]
+length = 18
+[when.settings.temperature]
+first_layer_nozzle = 245
+nozzle = 245
+softening = 60
+
+[[when]]
+printer = "bambu/h2c"
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.ramming.hotend_change]
+pre_cooling_temperature = 180
+[when.settings.temperature]
+first_layer_nozzle = 220
+nozzle = 220
+
+[[when]]
+printer = ["bambu/h2c", "bambu/h2s"]
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.flow]
+max_volumetric_speed = 16
+[when.settings.wipe]
+distance = 1
+enabled = true
+[when.settings.z_hop]
+type = "spiral"
+
+[[when]]
+printer = "bambu/h2s"
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+
+'''
+filament_start = '''
+; filament start gcode
+{if (bed_temperature[current_extruder] >80)||(bed_temperature_initial_layer[current_extruder] >80)}M106 P3 S255
+{elsif (bed_temperature[current_extruder] >60)||(bed_temperature_initial_layer[current_extruder] >60)}M106 P3 S180
+{endif}
+
+{if activate_air_filtration[current_extruder] && support_air_filtration}
+M106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} 
+{endif}'''
+[when.settings.retraction.extruder_change]
+length = 0
+
+[[when]]
+printer = "bambu/p2s"
+nozzle = 0.4
+nozzle_flow = ["standard", "e3d_high"]
+[when.settings.flush]
+temperature = 240
+
+[[when]]
+printer = "bambu/x2d"
+[when.settings.prime_tower.interface]
+temperature = 220

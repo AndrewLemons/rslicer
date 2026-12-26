@@ -1,0 +1,85 @@
+schema = 1
+kind = "filament"
+id = "lh/pctg"
+name = "PCTG"
+extends = "base/pctg"
+
+[for]
+printer = "lh/base"
+
+[settings.cooling]
+min_layer_time = 12
+min_speed = 15
+
+[settings.fan]
+full_speed_layer = 3
+internal_bridge_speed = 30
+max_layer_time = 13
+min_speed = 20
+off_first_layers = 1
+support_interface_speed = 50
+
+[settings.fan.overhang]
+speed = 50
+threshold = "50%"
+
+[settings.filament_change]
+cooling_end_speed = 0
+cooling_moves = 0
+cooling_start_speed = 0
+loading_speed = 0
+loading_start_speed = 0
+unloading_speed = 0
+unloading_start_speed = 0
+
+[settings.flow]
+max_volumetric_speed = 25
+ratio = 0.953
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode
+; MPC_SET HEATER=extruder FILAMENT_DENSITY=1.25 FILAMENT_HEAT_CAPACITY=5.5
+MAX_FAN LINK_AUX=0'''
+
+[settings.material]
+density = 1.24
+price = 20
+vendor = "LH Stinger"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.038
+
+[settings.prime_tower]
+min_purge = 0
+
+[settings.ramming.multi_tool]
+enabled = false
+volume = 10
+
+[settings.retraction]
+deretraction_speed = 25
+length = 0.6
+speed = 30
+
+[settings.temperature]
+max_nozzle = 300
+min_nozzle = 230
+nozzle = 280
+softening = 80
+
+[settings.temperature.bed]
+cool = 35
+high_temperature = 90
+supertack = 45
+textured_pei = 55
+
+[settings.temperature.first_layer_bed]
+cool = 35
+high_temperature = 85
+supertack = 45
+textured_pei = 55
+
+[settings.wipe]
+enabled = false

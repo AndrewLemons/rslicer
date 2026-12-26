@@ -1,0 +1,72 @@
+schema = 1
+kind = "filament"
+id = "qidi/abs-rapido-metal"
+name = "ABS Rapido Metal"
+extends = "qidi/abs-base"
+
+[for]
+printer = ["qidi/klipper-base", "qidi/marlin-base"]
+
+[settings.exhaust_fan]
+enabled = true
+
+[settings.material]
+density = 1.02
+vendor = "QIDI"
+
+[[when]]
+printer = "qidi/q1-pro"
+nozzle = 0.8
+[when.settings.pressure_advance]
+value = 0.012
+
+[[when]]
+printer = ["qidi/q-base", "qidi/q1-pro", "qidi/x-max-4", "qidi/x-plus-4", "qidi/x-plus-5"]
+nozzle = 0.6
+[when.settings.pressure_advance]
+value = 0.016
+
+[[when]]
+printer = ["qidi/q-base", "qidi/x-max-4", "qidi/x-plus-4", "qidi/x-plus-5"]
+nozzle = 0.8
+[when.settings.pressure_advance]
+value = 0.008
+
+[[when]]
+printer = ["qidi/q-base", "qidi/x-base"]
+[when.settings.material]
+density = 1.06
+
+[[when]]
+printer = ["qidi/marlin-base", "qidi/x-max-3", "qidi/x-plus-3", "qidi/x-smart-3"]
+[when.settings.cooling]
+min_speed = 10
+
+[[when]]
+printer = ["qidi/marlin-base", "qidi/x-max-3", "qidi/x-plus-3", "qidi/x-smart-3"]
+nozzle = 0.4
+[when.settings.pressure_advance]
+value = 0.035
+
+[[when]]
+printer = ["qidi/marlin-base", "qidi/x-max-3", "qidi/x-plus-3", "qidi/x-smart-3"]
+nozzle = [0.6, 0.8]
+[when.settings.flow]
+max_volumetric_speed = 20
+
+[[when]]
+printer = "qidi/x-max-4"
+[when.settings.fan.overhang]
+speed = 100
+
+[[when]]
+printer = "qidi/x-max-4"
+nozzle = 0.4
+[when.settings.pressure_advance]
+value = 0.028
+
+[[when]]
+printer = "qidi/x-smart-5"
+nozzle = [0.6, 0.8]
+[when.settings.flow]
+max_volumetric_speed = 24.5

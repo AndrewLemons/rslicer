@@ -1,0 +1,9 @@
+schema = 1
+kind = "filament"
+id = "filar/pla-tabaco"
+name = "PLA Tabaco"
+extends = "filar/pla-base"
+
+[settings.material]
+color = "#7D5429"
+vendor = "FilAr"

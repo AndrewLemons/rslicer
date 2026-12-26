@@ -1,0 +1,54 @@
+schema = 1
+kind = "filament"
+id = "elegoo/generic-pla-matte"
+name = "Generic PLA Matte"
+extends = "elegoo/pla-base"
+replaces = "generic/pla-matte"
+
+[[for]]
+printer = ["elegoo/neptune", "elegoo/neptune-2", "elegoo/neptune-2d", "elegoo/neptune-2s", "elegoo/neptune-3", "elegoo/neptune-4", "elegoo/neptune-4-max", "elegoo/neptune-4-plus", "elegoo/neptune-4-pro", "elegoo/neptune-x"]
+
+[[for]]
+printer = ["elegoo/neptune-3-max", "elegoo/neptune-3-plus", "elegoo/neptune-3-pro"]
+nozzle = [0.4, 0.6, 0.8, 1.0]
+
+[settings.auxiliary_fan]
+speed = 70
+
+[settings.cooling]
+min_speed = 10
+
+[settings.fan]
+max_layer_time = 100
+min_speed = 100
+
+[settings.flow]
+max_volumetric_speed = 15
+ratio = 1
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode
+'''
+
+[settings.material]
+vendor = "Generic"
+
+[settings.pressure_advance]
+enabled = false
+value = 0.02
+
+[settings.temperature]
+first_layer_nozzle = 215
+max_nozzle = 215
+min_nozzle = 205
+nozzle = 215
+softening = 60
+
+[settings.temperature.bed]
+cool = 60
+engineering = 60
+
+[settings.temperature.first_layer_bed]
+cool = 60
+engineering = 60

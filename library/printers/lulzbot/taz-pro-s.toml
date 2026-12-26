@@ -1,0 +1,245 @@
+schema = 1
+kind = "printer"
+id = "lulzbot/taz-pro-s"
+name = "Taz Pro S"
+extends = "lulzbot/taz-pro-base"
+
+[printer]
+maker = "Lulzbot"
+nozzles = [0.5]
+default_nozzle = 0.5
+nozzle_flows = ["standard"]
+image = "assets/lulzbot/taz-pro-s.png"
+bed = { model = "assets/lulzbot/taz-pro-dual-bed.stl", texture = "assets/lulzbot/mini-1-bed.svg" }
+default = { process = "lulzbot/standard-0.25", filaments = ["generic/pla"] }
+starter_filaments = ["generic/abs", "generic/petg", "generic/pla"]
+
+[settings.gcode]
+start = '''
+;This G-Code has been translated from Cura startup from CuraLE 4.13.10 to OrcaSlicer by Wrathernaut
+G4 S1 ; delay for 1 seconds to display file name
+M140 S{bed_temperature_initial_layer[initial_tool]}; begin bed temping up (w)
+M104 {if filament_type[initial_tool] == "PLA"}S180
+{elsif filament_type[initial_tool] == "ABS"}S190
+{elsif filament_type[initial_tool] == "ABS-GF"}S190
+{elsif filament_type[initial_tool] == "ASA"}S190
+{elsif filament_type[initial_tool] == "ASA-Aero"}S190
+{elsif filament_type[initial_tool] == "BVOH"}S170
+{elsif filament_type[initial_tool] == "EVA"}S170
+{elsif filament_type[initial_tool] == "PA"}R220
+{elsif filament_type[initial_tool] == "PA-CF"}R220
+{elsif filament_type[initial_tool] == "PA-GF"}R220
+{elsif filament_type[initial_tool] == "PA6-CF"}R220
+{elsif filament_type[initial_tool] == "PA11-CF"}R220
+{elsif filament_type[initial_tool] == "ASA-Aero"}S170
+{elsif filament_type[initial_tool] == "PC"}R220
+{elsif filament_type[initial_tool] == "PC-CF"}R220
+{elsif filament_type[initial_tool] == "PCTG"}S180
+{elsif filament_type[initial_tool] == "PE"}S190
+{elsif filament_type[initial_tool] == "PE-CF"}S190
+{elsif filament_type[initial_tool] == "PET-CF"}S190
+{elsif filament_type[initial_tool] == "PETG"}S190
+{elsif filament_type[initial_tool] == "PETG-CF10"}S190
+{elsif filament_type[initial_tool] == "PHA"}S180
+{elsif filament_type[initial_tool] == "PLA-AERO"}S180
+{elsif filament_type[initial_tool] == "PLA-CF"}S180
+{elsif filament_type[initial_tool] == "PP"}S180
+{elsif filament_type[initial_tool] == "PP-CF"}S180
+{elsif filament_type[initial_tool] == "PP-GF"}S180
+{elsif filament_type[initial_tool] == "PPS"}S180
+{elsif filament_type[initial_tool] == "PPS-CF"}S180
+{elsif filament_type[initial_tool] == "PVA"}S180
+{elsif filament_type[initial_tool] == "PVB"}S180
+{elsif filament_type[initial_tool] == "SBS"}S180
+{elsif filament_type[initial_tool] == "TPU"}S180
+{elsif filament_type[initial_tool] == "FLEX"}S180
+{elsif filament_type[initial_tool] == "PET"}S170
+{elsif filament_type[initial_tool] == "HIPS"}S170
+{elsif filament_type[initial_tool] == "NYLON"}R220
+{else}S190; unknown filament type soften temp before homing Z
+{endif}G28O; home all axes (if needed)
+M73 P0 ; clear LCD progress bar
+M75; start LCD print timer
+M107;disable fans
+M420 S0; disable leveling matrix
+{if enable_pressure_advance[0] == true}M900 [pressure_advance]; set pressure advance
+{endif}G90; absolute positioning
+M82; set extruder to absolute mode
+G92 E0; set extruder position to 0
+G0 X145 Y187 Z156 F3000; move away from endstops
+M117 Heating Nozzle...; progress indicator message on LCD
+M109 {if filament_type[0] == "PLA"}R180
+{elsif filament_type[0] == "ABS"}R190
+{elsif filament_type[0] == "ABS-GF"}R190
+{elsif filament_type[0] == "ASA"}R190
+{elsif filament_type[0] == "ASA-Aero"}R190
+{elsif filament_type[0] == "BVOH"}R170
+{elsif filament_type[0] == "EVA"}R170
+{elsif filament_type[0] == "PA"}R220
+{elsif filament_type[0] == "PA-CF"}R220
+{elsif filament_type[0] == "PA-GF"}R220
+{elsif filament_type[0] == "PA6-CF"}R220
+{elsif filament_type[0] == "PA11-CF"}R220
+{elsif filament_type[0] == "ASA-Aero"}R170
+{elsif filament_type[0] == "PC"}R220
+{elsif filament_type[0] == "PC-CF"}R220
+{elsif filament_type[0] == "PCTG"}R180
+{elsif filament_type[0] == "PE"}R190
+{elsif filament_type[0] == "PE-CF"}R190
+{elsif filament_type[0] == "PET-CF"}R190
+{elsif filament_type[0] == "PETG"}R190
+{elsif filament_type[0] == "PETG-CF10"}R190
+{elsif filament_type[0] == "PHA"}R180
+{elsif filament_type[0] == "PLA-AERO"}R180
+{elsif filament_type[0] == "PLA-CF"}R180
+{elsif filament_type[0] == "PP"}R180
+{elsif filament_type[0] == "PP-CF"}R180
+{elsif filament_type[0] == "PP-GF"}R180
+{elsif filament_type[0] == "PPS"}R180
+{elsif filament_type[0] == "PPS-CF"}R180
+{elsif filament_type[0] == "PVA"}R180
+{elsif filament_type[0] == "PVB"}R180
+{elsif filament_type[0] == "SBS"}R180
+{elsif filament_type[0] == "TPU"}R180
+{elsif filament_type[0] == "FLEX"}R180
+{elsif filament_type[0] == "PET"}R170
+{elsif filament_type[0] == "HIPS"}R170
+{elsif filament_type[0] == "NYLON"}R220
+{else}R190; unknown filament type soften temp before homing Z{endif};soften filament before retraction
+G1 E-7 F75; retract filament
+G92 E-12 ; set extruder position to -12 to account for 5mm retract at end of previous print
+M109 {if filament_type[0] == "PLA"}R180
+{elsif filament_type[0] == "ABS"}R190
+{elsif filament_type[0] == "ABS-GF"}R190
+{elsif filament_type[0] == "ASA"}R190
+{elsif filament_type[0] == "ASA-Aero"}R190
+{elsif filament_type[0] == "BVOH"}R170
+{elsif filament_type[0] == "EVA"}R170
+{elsif filament_type[0] == "PA"}R220
+{elsif filament_type[0] == "PA-CF"}R220
+{elsif filament_type[0] == "PA-GF"}R220
+{elsif filament_type[0] == "PA6-CF"}R220
+{elsif filament_type[0] == "PA11-CF"}R220
+{elsif filament_type[0] == "ASA-Aero"}R170
+{elsif filament_type[0] == "PC"}R220
+{elsif filament_type[0] == "PC-CF"}R220
+{elsif filament_type[0] == "PCTG"}R190
+{elsif filament_type[0] == "PE"}R190
+{elsif filament_type[0] == "PE-CF"}R190
+{elsif filament_type[0] == "PET-CF"}R190
+{elsif filament_type[0] == "PETG"}R190
+{elsif filament_type[0] == "PETG-CF10"}R190
+{elsif filament_type[0] == "PHA"}R180
+{elsif filament_type[0] == "PLA-AERO"}R180
+{elsif filament_type[0] == "PLA-CF"}R180
+{elsif filament_type[0] == "PP"}R180
+{elsif filament_type[0] == "PP-CF"}R180
+{elsif filament_type[0] == "PP-GF"}R180
+{elsif filament_type[0] == "PPS"}R180
+{elsif filament_type[0] == "PPS-CF"}R180
+{elsif filament_type[0] == "PVA"}R180
+{elsif filament_type[0] == "PVB"}R180
+{elsif filament_type[0] == "SBS"}R180
+{elsif filament_type[0] == "TPU"}R180
+{elsif filament_type[0] == "FLEX"}R180
+{elsif filament_type[0] == "PET"}R170
+{elsif filament_type[0] == "HIPS"}R180
+{elsif filament_type[0] == "NYLON"}R220
+{else}R170; unknown filament type wipe temp{endif};wait for extruder to reach wiping temp
+M104 {if filament_type[0] == "PLA"}R160
+{elsif filament_type[0] == "ABS"}R170
+{elsif filament_type[0] == "ABS-GF"}R170
+{elsif filament_type[0] == "ASA"}R170
+{elsif filament_type[0] == "ASA-Aero"}R170
+{elsif filament_type[0] == "BVOH"}R170
+{elsif filament_type[0] == "EVA"}R170
+{elsif filament_type[0] == "PA"}R200
+{elsif filament_type[0] == "PA-CF"}R200
+{elsif filament_type[0] == "PA-GF"}R170
+{elsif filament_type[0] == "PA6-CF"}R170
+{elsif filament_type[0] == "PA11-CF"}R200
+{elsif filament_type[0] == "ASA-Aero"}R170
+{elsif filament_type[0] == "PC"}R200
+{elsif filament_type[0] == "PC-CF"}R200
+{elsif filament_type[0] == "PCTG"}R180
+{elsif filament_type[0] == "PE"}R180
+{elsif filament_type[0] == "PE-CF"}R180
+{elsif filament_type[0] == "PET-CF"}R170
+{elsif filament_type[0] == "PETG"}R170
+{elsif filament_type[0] == "PETG-CF10"}R170
+{elsif filament_type[0] == "PHA"}R180
+{elsif filament_type[0] == "PLA-AERO"}R180
+{elsif filament_type[0] == "PLA-CF"}R180
+{elsif filament_type[0] == "PP"}R180
+{elsif filament_type[0] == "PP-CF"}R180
+{elsif filament_type[0] == "PP-GF"}R180
+{elsif filament_type[0] == "PPS"}R180
+{elsif filament_type[0] == "PPS-CF"}R180
+{elsif filament_type[0] == "PVA"}R160
+{elsif filament_type[0] == "PVB"}R160
+{elsif filament_type[0] == "SBS"}R180
+{elsif filament_type[0] == "TPU"}R160
+{elsif filament_type[0] == "FLEX"}R160
+{elsif filament_type[0] == "PET"}R170
+{elsif filament_type[0] == "HIPS"}R160
+{elsif filament_type[0] == "NYLON"}R200
+{else}R170; unknown filament type probe temp{endif}; start cooling to probe temp during wipe
+M106 S255 ; turn fan on to help drop temp
+; Use M206 below to adjust nozzle wipe position (Replace "z_offset" to adjust Z value)
+; X ~ (+)left/(-)right, Y ~ (+)front/(-)back, Z ~ (+)down/(-)up
+M206 X0 Y0 Z[z_offset] ; restoring offsets and adjusting offset if AST285 is enabled
+M117 Wiping Nozzle...;progress indicator on LCD
+G12; wiping sequence
+M206 X0 Y0 Z0 ; reseting stock nozzle position # # #  CAUTION:  changing this line can affect print quality # # #
+M107; turn off part cooling fan
+M104 {if filament_type[0] == "PLA"}R160
+{elsif filament_type[0] == "ABS"}R170
+{elsif filament_type[0] == "ABS-GF"}R170
+{elsif filament_type[0] == "ASA"}R170
+{elsif filament_type[0] == "ASA-Aero"}R170
+{elsif filament_type[0] == "BVOH"}R170
+{elsif filament_type[0] == "EVA"}R170
+{elsif filament_type[0] == "PA"}R200
+{elsif filament_type[0] == "PA-CF"}R200
+{elsif filament_type[0] == "PA-GF"}R170
+{elsif filament_type[0] == "PA6-CF"}R170
+{elsif filament_type[0] == "PA11-CF"}R200
+{elsif filament_type[0] == "ASA-Aero"}R170
+{elsif filament_type[0] == "PC"}R200
+{elsif filament_type[0] == "PC-CF"}R200
+{elsif filament_type[0] == "PCTG"}R180
+{elsif filament_type[0] == "PE"}R180
+{elsif filament_type[0] == "PE-CF"}R180
+{elsif filament_type[0] == "PET-CF"}R170
+{elsif filament_type[0] == "PETG"}R170
+{elsif filament_type[0] == "PETG-CF10"}R170
+{elsif filament_type[0] == "PHA"}R180
+{elsif filament_type[0] == "PLA-AERO"}R180
+{elsif filament_type[0] == "PLA-CF"}R180
+{elsif filament_type[0] == "PP"}R180
+{elsif filament_type[0] == "PP-CF"}R180
+{elsif filament_type[0] == "PP-GF"}R180
+{elsif filament_type[0] == "PPS"}R180
+{elsif filament_type[0] == "PPS-CF"}R180
+{elsif filament_type[0] == "PVA"}R160
+{elsif filament_type[0] == "PVB"}R160
+{elsif filament_type[0] == "SBS"}R180
+{elsif filament_type[0] == "TPU"}R160
+{elsif filament_type[0] == "FLEX"}R160
+{elsif filament_type[0] == "PET"}R170
+{elsif filament_type[0] == "HIPS"}R160
+{elsif filament_type[0] == "NYLON"}R200
+{else}R170; unknown filament type probe temp{endif}; set probe temp
+M117 Leveling Print Bed...; progress indicator message on LCD
+G29; start auto-leveling sequence
+M420 S1; enable leveling matrix
+G1 X5 Y15 Z10 F8000; move up off last probe point
+G4 S1; pause
+M400 wait for moves to finish
+M117 Final Heating... Please Wait.
+M109 S{first_layer_temperature[initial_tool]}; set extruder temp and wait
+M190 R{bed_temperature_initial_layer[initial_tool]}; get bed temping up during first layer
+G1 Z2 E0 F75; prime tiny bit of filament into the nozzle
+M300 T; play sound at start of first layer
+M117 Printing ...
+;Start G-Code End'''

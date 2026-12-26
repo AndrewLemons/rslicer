@@ -1,0 +1,31 @@
+schema = 1
+kind = "process"
+id = "peopoly/standard-0.40"
+name = "Standard"
+extends = "peopoly/base"
+
+[for]
+printer = "peopoly/magneto-x"
+nozzle = 0.8
+
+[settings.elephant_foot]
+compensation = 0
+
+[settings.layer]
+height = 0.4
+
+[settings.speed]
+first_layer = 45
+first_layer_infill = 80
+gap_fill = 150
+sparse_infill = 150
+top_surface = 180
+
+[settings.speed.overhang]
+from_75_percent = 5
+
+[settings.top_shell]
+thickness = 0.8
+
+[settings.top_surface]
+pattern = "monotonic"

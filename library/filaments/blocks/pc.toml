@@ -1,0 +1,36 @@
+schema = 1
+kind = "filament"
+id = "blocks/pc"
+name = "PC"
+extends = "base/pc"
+
+[for]
+printer = ["blocks/rd50-v2", "blocks/rf50"]
+
+[settings.cooling]
+min_speed = 10
+
+[settings.fan]
+max_speed = 50
+
+[settings.flow]
+max_volumetric_speed = 10
+
+[settings.material]
+vendor = "Blocks"
+
+[settings.temperature]
+max_nozzle = 280
+min_nozzle = 250
+nozzle = 270
+softening = 140
+
+[settings.temperature.bed]
+engineering = 100
+high_temperature = 100
+textured_pei = 100
+
+[settings.temperature.first_layer_bed]
+engineering = 100
+high_temperature = 100
+textured_pei = 100

@@ -1,0 +1,28 @@
+schema = 1
+kind = "process"
+id = "qidi/steady-0.20"
+name = "Steady"
+extends = "qidi/base"
+
+[for]
+printer = "qidi/x-smart-5"
+nozzle = 0.4
+
+[settings.acceleration]
+default = 3500
+first_layer_travel = 5000
+outer_wall = 3500
+travel = 4000
+
+[settings.layer]
+height = 0.2
+
+[settings.speed]
+gap_fill = 150
+internal_solid_infill = 150
+outer_wall = 150
+sparse_infill = 150
+top_surface = 150
+
+[settings.speed.overhang]
+from_10_percent = 0

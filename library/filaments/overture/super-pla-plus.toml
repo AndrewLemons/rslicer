@@ -1,0 +1,24 @@
+schema = 1
+kind = "filament"
+id = "overture/super-pla-plus"
+name = "Super PLA+"
+extends = "overture/pla-base"
+
+[settings.material]
+density = 1.21
+price = 28.99
+vendor = "Overture"
+
+[settings.temperature]
+max_nozzle = 230
+softening = 63
+
+[[when]]
+printer = ["bambu/a1", "bambu/a1-mini"]
+[when.settings.cooling]
+min_layer_time = 9
+
+[[when]]
+printer = ["bambu/p1p", "bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+[when.settings.cooling]
+min_layer_time = 21

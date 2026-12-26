@@ -1,0 +1,25 @@
+schema = 1
+kind = "filament"
+id = "orca-arena/polyterra-pla"
+name = "PolyTerra PLA"
+extends = "orca-arena/pla-base"
+replaces = "polymaker/polyterra-pla"
+
+[filament]
+codes = { bambu = "GFL01" }
+
+[for]
+printer = "orca-arena/x1-carbon"
+
+[settings.flow]
+max_volumetric_speed = 22
+
+[settings.material]
+density = 1.31
+price = 25.4
+vendor = "Polymaker"
+
+[[when]]
+nozzle = 0.2
+[when.settings.flow]
+max_volumetric_speed = 1

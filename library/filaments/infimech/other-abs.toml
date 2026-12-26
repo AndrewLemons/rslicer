@@ -1,0 +1,11 @@
+schema = 1
+kind = "filament"
+id = "infimech/other-abs"
+name = "Other ABS"
+extends = "infimech/abs-base"
+
+[for]
+printer = ["infimech/tx", "infimech/tx-hardened-steel-nozzle"]
+
+[settings.material]
+vendor = "Other"

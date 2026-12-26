@@ -1,0 +1,33 @@
+schema = 1
+kind = "filament"
+id = "peopoly/lancer-pla-c"
+name = "Lancer PLA-C"
+extends = "peopoly/pla-base"
+
+[for]
+printer = "peopoly/magneto-x"
+
+[settings.cooling]
+min_layer_time = 6
+
+[settings.fan]
+max_speed = 50
+
+[settings.flow]
+max_volumetric_speed = 35
+
+[settings.material]
+vendor = "Peopoly"
+
+[settings.pressure_advance]
+value = 0.03
+
+[settings.temperature]
+first_layer_nozzle = 215
+nozzle = 210
+
+[settings.temperature.bed]
+high_temperature = 70
+
+[settings.temperature.first_layer_bed]
+high_temperature = 70

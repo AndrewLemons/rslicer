@@ -1,0 +1,11 @@
+schema = 1
+kind = "process"
+id = "lulzbot/standard-0.25"
+name = "Standard"
+extends = "lulzbot/base"
+
+[for]
+printer = "lulzbot/base"
+
+[settings.layer]
+height = 0.25

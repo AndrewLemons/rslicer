@@ -1,0 +1,49 @@
+schema = 1
+kind = "filament"
+id = "polymaker/fiberon-pa612-cf"
+name = "Fiberon PA612-CF"
+extends = "base/pa"
+
+[filament]
+codes = { bambu = "GFL53" }
+
+[settings.exhaust_fan]
+during_print_speed = 70
+
+[settings.fan]
+full_speed_layer = 2
+max_layer_time = 5
+max_speed = 30
+min_speed = 10
+
+[settings.fan.overhang]
+speed = 40
+threshold = "0%"
+
+[settings.flow]
+ratio = 0.96
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+
+[settings.material]
+density = 1.06
+min_nozzle_hardness = 40
+price = 94.99
+vendor = "Polymaker"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 12
+volume = 5
+
+[settings.temperature]
+softening = 180
+
+[settings.temperature.bed]
+supertack = 0
+
+[settings.temperature.first_layer_bed]
+supertack = 0

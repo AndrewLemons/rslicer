@@ -1,0 +1,55 @@
+schema = 1
+kind = "process"
+id = "flyingbear/standard-0.20"
+name = "Standard"
+extends = "flyingbear/base"
+
+[for]
+printer = ["flyingbear/ghost-6", "flyingbear/klipper-base"]
+
+[settings.acceleration]
+inner_wall = 5000
+
+[settings.flow_ratio]
+top_surface = 0.97
+
+[settings.layer]
+height = 0.2
+
+[settings.speed]
+inner_wall = 300
+internal_solid_infill = 250
+sparse_infill = 270
+
+[settings.support]
+wall_count = 1
+
+[[when]]
+printer = "flyingbear/ghost-6"
+[when.settings.acceleration]
+inner_wall = 1000
+[when.settings.flow_ratio]
+top_surface = 1
+[when.settings.speed]
+inner_wall = 80
+internal_solid_infill = 80
+sparse_infill = 80
+[when.settings.support]
+wall_count = 0
+[when.settings.top_shell]
+layers = 3
+
+[[when]]
+printer = "flyingbear/ghost7"
+[when.settings.flow_ratio]
+top_surface = 1
+[when.settings.output.exclude_object]
+enabled = false
+[when.settings.speed.overhang]
+from_10_percent = 0
+from_25_percent = 40
+
+[[when]]
+printer = "flyingbear/reborn3"
+[when.settings.speed]
+first_layer = 25

@@ -1,0 +1,17 @@
+schema = 1
+kind = "process"
+id = "z-bolt/standard-0.16"
+name = "Standard"
+extends = "z-bolt/base"
+description = "Compared with the default profile of a 0.6 mm nozzle, it has a smaller layer height, and results in less apparent layer lines and higher printing quality, but longer printing time."
+
+[for]
+printer = "z-bolt/base"
+nozzle = 0.6
+
+[settings.layer]
+height = 0.16
+
+[settings.support]
+bottom_z_distance = 0.16
+top_z_distance = 0.16

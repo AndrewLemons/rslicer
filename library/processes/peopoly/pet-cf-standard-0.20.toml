@@ -1,0 +1,35 @@
+schema = 1
+kind = "process"
+id = "peopoly/pet-cf-standard-0.20"
+name = "PET-CF Standard"
+extends = "peopoly/base"
+
+[for]
+printer = "peopoly/magneto-x"
+nozzle = 0.4
+
+[settings.bottom_shell]
+layers = 5
+
+[settings.brim]
+type = "none"
+
+[settings.layer]
+height = 0.2
+
+[settings.skirt]
+loops = 2
+
+[settings.sparse_infill]
+density = "20%"
+
+[settings.speed]
+first_layer_infill = 140
+outer_wall = 160
+top_surface = 140
+
+[settings.top_shell]
+layers = 5
+
+[settings.wall]
+loops = 3

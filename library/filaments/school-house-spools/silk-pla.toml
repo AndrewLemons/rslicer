@@ -1,0 +1,13 @@
+schema = 1
+kind = "filament"
+id = "school-house-spools/silk-pla"
+name = "Silk PLA"
+extends = "school-house-spools/pla-base"
+
+[settings.material]
+price = 20
+vendor = "School House Spools"
+
+[settings.temperature]
+first_layer_nozzle = 230
+nozzle = 230

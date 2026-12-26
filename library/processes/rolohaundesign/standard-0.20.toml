@@ -1,0 +1,15 @@
+schema = 1
+kind = "process"
+id = "rolohaundesign/standard-0.20"
+name = "Standard"
+extends = "rolohaundesign/base"
+
+[for]
+printer = ["rolohaundesign/rolohaun-delta-flyer-refit", "rolohaundesign/rook-mk1-ldo"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.layer]
+height = 0.2
+
+[settings.sparse_infill]
+density = "15%"

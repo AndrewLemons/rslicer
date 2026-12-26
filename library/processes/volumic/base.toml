@@ -1,0 +1,153 @@
+schema = 1
+kind = "process"
+id = "volumic/base"
+name = "Volumic base"
+extends = "base/common"
+abstract = true
+
+[settings.acceleration]
+bridge = 0
+default = 0
+first_layer = 0
+internal_solid_infill = 0
+outer_wall = 0
+sparse_infill = 0
+top_surface = 0
+travel = 0
+
+[settings.acceleration.to_deceleration]
+enabled = false
+
+[settings.bridge]
+thick = true
+
+[settings.brim]
+gap = 0
+type = "none"
+width = 6
+
+[settings.ironing]
+flow = "30%"
+line_spacing = 0.1
+speed = 40
+
+[settings.layer]
+first_layer_height = 0.1
+
+[settings.line_width]
+default = "120%"
+first_layer = "120%"
+inner_wall = "120%"
+internal_solid_infill = "120%"
+outer_wall = "120%"
+sparse_infill = "120%"
+support = "120%"
+top_surface = "120%"
+
+[settings.output.exclude_object]
+enabled = false
+
+[settings.overhang]
+extra_walls = true
+
+[settings.overhang.reversal]
+enabled = true
+
+[settings.prime_tower]
+purge_line_spacing = "200%"
+
+[settings.raft]
+first_layer_expansion = 0
+
+[settings.skirt]
+loops = 1
+
+[settings.slicing]
+resolution = 0.01
+
+[settings.sparse_infill]
+anchor_length = "20%"
+density = "25%"
+pattern = "grid"
+wall_overlap = "20%"
+
+[settings.sparse_infill.combination]
+enabled = true
+max_layer_height = "75%"
+
+[settings.speed]
+bridge = 100
+first_layer_infill = 50
+gap_fill = 220
+inner_wall = 180
+internal_bridge = 100
+internal_solid_infill = 220
+outer_wall = 130
+skirt = 200
+sparse_infill = 220
+support = 220
+support_interface = 220
+top_surface = 120
+travel = 60
+
+[settings.speed.overhang]
+from_25_percent = 0
+from_50_percent = 100
+from_75_percent = 100
+
+[settings.support]
+bottom_z_distance = 0.1
+direction = 45
+on_build_plate_only = true
+pattern = "lightning"
+style = "snug"
+top_z_distance = 0.1
+
+[settings.support.interface]
+bottom_layers = 4
+top_layers = 4
+
+[settings.support.organic]
+tip_diameter = 1
+
+[settings.support.tree]
+branch_angle = 50
+
+[settings.top_shell]
+layers = 3
+thickness = 0
+
+[settings.travel]
+avoid_crossing_walls = true
+
+[settings.wall]
+loops = 3
+
+[[when]]
+printer = ["volumic/exo42", "volumic/exo65", "volumic/sh65", "volumic/vs30mk3", "volumic/vs30sc", "volumic/vs30sc2", "volumic/vs30ultra"]
+[when.settings.speed]
+first_layer = 80
+first_layer_infill = 80
+travel = 135
+
+[[when]]
+printer = ["volumic/exo42-idre", "volumic/exo42-idre-copy-mode", "volumic/exo42-idre-mirror-mode", "volumic/exo42-performance", "volumic/exo65-idre", "volumic/exo65-idre-copy-mode", "volumic/exo65-idre-mirror-mode", "volumic/exo65-performance", "volumic/sh65-idre", "volumic/sh65-idre-copy-mode", "volumic/sh65-idre-mirror-mode", "volumic/sh65-performance"]
+[when.settings.speed]
+first_layer = 50
+first_layer_travel = 600
+travel = 600
+
+[[when]]
+printer = ["volumic/exo42-stage-2", "volumic/exo65-stage-2", "volumic/sh65-stage-2", "volumic/vs30mk3-stage-2", "volumic/vs30sc2-stage-2"]
+[when.settings.speed]
+first_layer = 100
+first_layer_infill = 100
+travel = 200
+
+[[when]]
+printer = "volumic/vs30sc2-performance"
+[when.settings.speed]
+first_layer = 100
+first_layer_infill = 100
+first_layer_travel = 300
+travel = 300

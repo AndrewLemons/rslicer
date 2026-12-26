@@ -1,0 +1,34 @@
+schema = 1
+kind = "process"
+id = "ginger-additive/vase-mode-1.80"
+name = "Vase Mode"
+extends = "ginger-additive/base"
+
+[for]
+printer = "ginger-additive/ginger-g1"
+nozzle = 3.0
+
+[settings.brim]
+type = "none"
+
+[settings.layer]
+height = 1.8
+
+[settings.line_width]
+default = 4.2
+first_layer = 4.2
+inner_wall = 4.2
+internal_solid_infill = 4.2
+outer_wall = 4.2
+sparse_infill = 4.2
+support = 4.2
+top_surface = 4.2
+
+[settings.sparse_infill]
+density = "0%"
+
+[settings.speed.overhang]
+from_75_percent = 40
+
+[settings.spiral_vase]
+enabled = true

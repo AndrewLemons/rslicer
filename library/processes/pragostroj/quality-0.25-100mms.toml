@@ -1,0 +1,54 @@
+schema = 1
+kind = "process"
+id = "pragostroj/quality-0.25-100mms"
+name = "Quality (100mms)"
+extends = "pragostroj/base"
+
+[for]
+printer = "pragostroj/base"
+nozzle = 0.5
+
+[settings.acceleration]
+default = 2000
+
+[settings.bottom_shell]
+thickness = 0.5
+
+[settings.brim]
+type = "outer"
+
+[settings.jerk]
+default = 5
+first_layer = 5
+infill = 5
+inner_wall = 5
+outer_wall = 5
+top_surface = 5
+travel = 5
+
+[settings.layer]
+height = 0.25
+
+[settings.speed]
+first_layer_infill = 30
+gap_fill = 100
+inner_wall = 100
+internal_solid_infill = 100
+outer_wall = 100
+sparse_infill = 100
+support = 100
+top_surface = 100
+
+[settings.support]
+bottom_z_distance = 0.4
+independent_layer_height = false
+on_build_plate_only = false
+style = "default"
+top_z_distance = 0.6
+wall_count = 2
+
+[settings.top_shell]
+thickness = 1.2
+
+[settings.wall]
+loops = 3

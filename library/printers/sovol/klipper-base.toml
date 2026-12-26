@@ -1,0 +1,40 @@
+schema = 1
+kind = "printer"
+id = "sovol/klipper-base"
+name = "Sovol Klipper base"
+extends = "base/klipper"
+abstract = true
+
+[settings.bed]
+printable_height = 350
+
+[settings.gcode]
+before_layer_change = '''
+TIMELAPSE_TAKE_FRAME
+G92 E0'''
+end = '''
+END_PRINT
+'''
+layer_change = ""
+
+[settings.limits]
+min_extruding_speed = [0]
+min_travel_speed = [0]
+
+[settings.limits.max_jerk]
+z = 0.5
+
+[settings.limits.max_speed]
+e = 50
+z = 10
+
+[settings.retraction]
+before_wipe = "0%"
+deretraction_speed = 40
+speed = 40
+
+[settings.wipe]
+distance = 2
+
+[settings.z_hop]
+type = "auto"

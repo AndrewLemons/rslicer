@@ -1,0 +1,13 @@
+schema = 1
+kind = "filament"
+id = "esun/pla-plus"
+name = "PLA+"
+extends = "esun/pla-base"
+
+[filament]
+codes = { bambu = "GFL03" }
+
+[settings.material]
+density = 1.25
+price = 22.99
+vendor = "eSUN"

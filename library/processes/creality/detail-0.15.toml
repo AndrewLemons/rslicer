@@ -1,0 +1,15 @@
+schema = 1
+kind = "process"
+id = "creality/detail-0.15"
+name = "Detail"
+extends = "creality/base"
+
+[for]
+printer = "creality/cr-m4"
+
+[settings.bottom_shell]
+layers = 4
+
+[settings.layer]
+first_layer_height = 0.15
+height = 0.15

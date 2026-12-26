@@ -1,0 +1,102 @@
+schema = 1
+kind = "process"
+id = "ultimaker/base"
+name = "UltiMaker base"
+extends = "base/common"
+abstract = true
+
+[settings.acceleration]
+default = 500
+first_layer = 300
+inner_wall = 800
+outer_wall = 500
+top_surface = 500
+travel = 800
+
+[settings.bottom_shell]
+layers = 5
+thickness = 0.75
+
+[settings.brim]
+gap = 0
+width = 0
+
+[settings.fuzzy_skin]
+point_distance = 0.8
+thickness = 0.3
+
+[settings.ironing]
+line_spacing = 0.1
+speed = 20
+
+[settings.layer]
+first_layer_height = 0.2
+
+[settings.line_width]
+default = 0.4
+first_layer = 0.4
+internal_solid_infill = 0.4
+outer_wall = 0.4
+sparse_infill = 0.4
+support = 0.35
+top_surface = 0.4
+
+[settings.output.exclude_object]
+enabled = false
+
+[settings.prime_tower]
+enabled = false
+
+[settings.retraction]
+reduce_in_infill = false
+
+[settings.skirt]
+loops = 1
+
+[settings.slicing]
+resolution = 0.01
+
+[settings.sparse_infill]
+anchor_length = 2.5
+density = "18%"
+max_anchor_length = 12
+
+[settings.sparse_infill.combination]
+enabled = true
+max_layer_height = "80%"
+
+[settings.speed]
+bridge = 25
+first_layer = 20
+first_layer_infill = 60
+gap_fill = 40
+inner_wall = 55
+internal_solid_infill = 60
+outer_wall = 40
+small_wall = 25
+sparse_infill = 80
+support = 55
+support_interface = 55
+top_surface = 40
+travel = 120
+
+[settings.speed.overhang]
+from_10_percent = 25
+from_25_percent = 20
+from_50_percent = 15
+from_75_percent = 15
+
+[settings.support.interface]
+bottom_layers = 0
+top_layers = 3
+
+[settings.support.tree]
+branch_angle = 40
+
+[settings.top_shell]
+layers = 5
+thickness = 0.75
+
+[settings.wall]
+infill_first = true
+loops = 2

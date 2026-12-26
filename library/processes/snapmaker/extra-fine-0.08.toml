@@ -1,0 +1,80 @@
+schema = 1
+kind = "process"
+id = "snapmaker/extra-fine-0.08"
+name = "Extra Fine"
+extends = "snapmaker/base"
+description = "Compared with the default profile of a 0.4 mm nozzle, it has a smaller layer height, and results in almost negligible layer lines and longer printing time."
+
+[for]
+printer = ["snapmaker/marlin2-base", "snapmaker/u1"]
+nozzle = 0.4
+
+[settings.bottom_shell]
+layers = 4
+
+[settings.flow_ratio]
+bridge = 1
+
+[settings.ironing]
+flow = "8%"
+
+[settings.layer]
+first_layer_height = 0.1
+height = 0.08
+
+[settings.speed]
+inner_wall = 145
+internal_solid_infill = 150
+
+[settings.support]
+threshold_angle = 15
+
+[settings.top_shell]
+paint_penetration_layers = 5
+thickness = 0.8
+
+[[when]]
+printer = ["snapmaker/a250-base", "snapmaker/a250-dual", "snapmaker/a250-dual-bkit", "snapmaker/a250-dual-qs-b-kit", "snapmaker/a250-dual-qskit", "snapmaker/a350-base", "snapmaker/a350-dual", "snapmaker/a350-dual-bkit", "snapmaker/a350-dual-qs-b-kit", "snapmaker/a350-dual-qskit"]
+[when.settings.bottom_shell]
+layers = 7
+[when.settings.speed]
+inner_wall = 120
+internal_solid_infill = 120
+outer_wall = 70
+sparse_infill = 90
+travel = 110
+[when.settings.top_shell]
+layers = 9
+
+[[when]]
+printer = "snapmaker/u1"
+[when.settings.bottom_shell]
+layers = 7
+paint_penetration_layers = 6
+[when.settings.layer]
+first_layer_height = 0.2
+[when.settings.prime_volume]
+default = 18
+[when.settings.speed]
+gap_fill = 350
+inner_wall = 600
+internal_solid_infill = 600
+[when.settings.speed.overhang]
+from_10_percent = 60
+from_25_percent = 30
+from_50_percent = 10
+[when.settings.support]
+bottom_z_distance = 0.08
+top_z_distance = 0.08
+[when.settings.top_shell]
+layers = 9
+paint_penetration_layers = 8
+
+[[when]]
+printer = "snapmaker/u1"
+nozzle_flow = "standard"
+[when.settings.speed]
+inner_wall = 350
+internal_solid_infill = 350
+outer_wall = 100
+sparse_infill = 450

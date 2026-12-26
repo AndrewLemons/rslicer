@@ -1,0 +1,19 @@
+schema = 1
+kind = "filament"
+id = "flashforge/hs-pla-plus"
+name = "HS PLA+"
+extends = "flashforge/pla-base"
+
+[for]
+printer = "flashforge/adventurer-a5"
+
+[settings.flow]
+ratio = 0.94
+
+[settings.material]
+vendor = "Flashforge"
+
+[[when]]
+nozzle = 0.25
+[when.settings.flow]
+ratio = 0.95

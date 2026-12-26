@@ -1,0 +1,17 @@
+schema = 1
+kind = "process"
+id = "qidi/balanced-quality-0.32"
+name = "Balanced Quality"
+extends = "qidi/base"
+
+[for]
+printer = ["qidi/x-plus-5", "qidi/x-smart-5"]
+nozzle = 0.8
+
+[settings.layer]
+height = 0.32
+
+[[when]]
+printer = "qidi/x-smart-5"
+[when.settings.speed]
+bridge = 50

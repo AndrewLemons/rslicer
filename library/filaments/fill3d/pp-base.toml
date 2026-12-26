@@ -1,0 +1,44 @@
+schema = 1
+kind = "filament"
+id = "fill3d/pp-base"
+name = "FILL3D PP base"
+extends = "base/pp"
+abstract = true
+
+[settings.cooling]
+min_layer_time = 10
+
+[settings.exhaust_fan]
+during_print_speed = 0
+on_completion_speed = 70
+
+[settings.fan]
+min_speed = 0
+off_first_layers = 5
+
+[settings.fan.overhang]
+threshold = "25%"
+
+[settings.material]
+min_nozzle_hardness = 3
+
+[settings.pressure_advance]
+enabled = true
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 12
+volume = 5
+
+[settings.retraction]
+length = 0.2
+
+[settings.temperature]
+first_layer_nozzle = 295
+nozzle = 300
+
+[settings.temperature.bed]
+supertack = 0
+
+[settings.temperature.first_layer_bed]
+supertack = 0

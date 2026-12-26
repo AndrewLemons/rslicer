@@ -1,0 +1,37 @@
+schema = 1
+kind = "filament"
+id = "fill3d/pla-basic"
+name = "PLA Basic"
+extends = "base/pla"
+
+[settings.cooling]
+min_layer_time = 0
+min_speed = 10
+
+[settings.flow]
+max_volumetric_speed = 54
+ratio = 0.95
+
+[settings.material]
+vendor = "FILL3D"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.021
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 20
+
+[settings.retraction]
+length = 0.2
+
+[settings.temperature]
+first_layer_nozzle = 230
+nozzle = 235
+
+[settings.temperature.bed]
+high_temperature = 55
+
+[settings.temperature.first_layer_bed]
+high_temperature = 55

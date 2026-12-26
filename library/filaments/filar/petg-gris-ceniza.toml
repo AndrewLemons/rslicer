@@ -1,0 +1,9 @@
+schema = 1
+kind = "filament"
+id = "filar/petg-gris-ceniza"
+name = "PETG Gris Ceniza"
+extends = "filar/petg-base"
+
+[settings.material]
+color = "#B4B6B1"
+vendor = "FilAr"

@@ -1,0 +1,29 @@
+schema = 1
+kind = "filament"
+id = "elegoo/petg-cf-general"
+name = "PETG-CF"
+extends = "elegoo/petg-base"
+
+[settings.cooling]
+min_layer_time = 6
+
+[settings.fan]
+min_speed = 5
+
+[settings.fan.overhang]
+speed = 100
+
+[settings.flow]
+max_volumetric_speed = 12
+ratio = 0.99
+
+[settings.material]
+vendor = "Elegoo"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 8
+volume = 5
+
+[settings.temperature]
+min_nozzle = 240

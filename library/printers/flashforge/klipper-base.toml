@@ -1,0 +1,229 @@
+schema = 1
+kind = "printer"
+id = "flashforge/klipper-base"
+name = "Flashforge Klipper base"
+extends = "base/klipper"
+abstract = true
+
+[settings.bed]
+printable_height = 220
+
+[settings.capabilities]
+auxiliary_fan = true
+multiple_bed_types = true
+
+[settings.clearance]
+height_to_lid = 150
+height_to_rod = 27
+radius = 76
+
+[settings.filament_change]
+cooling_tube_length = 0
+cooling_tube_position = 0
+extra_loading_distance = 0
+parking_position = 0
+
+[settings.gcode]
+before_layer_change = '''
+;BEFORE_LAYER_CHANGE
+;[layer_z]'''
+end = '''
+G1 E-3 F3600
+G0 X50 Y50 F30000
+M104 S0 ; turn off temperature'''
+file_header = '''
+; estimated printing time (normal mode) = {print_time_day}d {print_time_hour}h {print_time_minute}m {print_time_sec}s'''
+pause = '''
+M25'''
+start = '''
+M190 S[bed_temperature_initial_layer_single]
+M109 S[nozzle_temperature_initial_layer]
+G90
+M83
+G1 Z5 F6000
+G1 E-0.2 F800
+G1 X110 Y-110 F6000
+G1 E2 F800
+G1 Y-110 X55 Z0.25 F4800
+G1 X-55 E8 F2400
+G1 Y-109.6 F2400
+G1 X55 E5 F2400
+G1 Y-110 X55 Z0.45 F4800
+G1 X-55 E8 F2400
+G1 Y-109.6 F2400
+G1 X55 E5 F2400
+G92 E0'''
+
+[settings.layer]
+min_height = 0.08
+
+[settings.limits.max_jerk]
+z = 3
+
+[settings.limits.max_speed]
+e = 30
+x = 600
+y = 600
+z = 20
+
+[settings.multi_material]
+single_extruder = false
+
+[settings.output]
+as_3mf = true
+thumbnails = [{ size = [140, 110], format = "png" }]
+
+[settings.prime_tower]
+purge = false
+
+[settings.ramming]
+enabled = false
+
+[settings.retraction]
+before_wipe = "100%"
+
+[settings.wipe]
+distance = 2
+
+[settings.z_hop]
+type = "auto"
+
+[[when]]
+nozzle_flow = "high"
+[when.settings.gcode]
+file_header = ""
+start = '''
+START_GCODE
+M190 S[bed_temperature_initial_layer_single]
+M109 S[nozzle_temperature_initial_layer]
+G90
+M83
+G1 Z2 F6000
+G1 X2 Y150 F1800
+G1 Z0.3 F6000
+G1 Y2 E30 F1800
+T[initial_no_support_extruder]'''
+[when.settings.retraction]
+length = 2.5
+[when.settings.wipe]
+distance = 2.2
+
+[[when]]
+nozzle = 0.4
+[when.settings.gcode]
+start = '''
+M190 S[bed_temperature_initial_layer_single]
+M109 S[nozzle_temperature_initial_layer]
+G90
+M83
+G1 Z5 F6000
+G1 E-0.2 F800
+G1 X110 Y-110 F6000
+G1 E2 F800
+G1 Y-110 X55 Z0.25 F4800
+G1 X-55 E8 F2400
+G1 Y-109.6 F2400
+G1 X55 E5 F2400
+G1 Y-110 X55 Z0.45 F4800
+G1 X-55 E8 F2400
+G1 Y-109.6 F2400
+G1 X55 E5 F2400
+G92 E0'''
+[when.settings.layer]
+max_height = 0.28
+[when.settings.wipe]
+distance = 2
+
+[[when]]
+nozzle = 0.6
+[when.settings.retraction]
+length = 1.2
+
+[[when]]
+nozzle = 0.25
+tool = 1
+[when.settings.gcode]
+start = '''
+M190 S[bed_temperature_initial_layer_single]
+M109 S[nozzle_temperature_initial_layer]
+G90
+M83
+G1 Z5 F6000
+G90 E0
+M83
+G1 E-1 F600
+G1 E8 F300
+G1 X85 Y110 Z0.2 F1200
+G1 X-110 E15 F2400
+G1 Y0 E4 F2400
+G1 X-109.6 F2400
+G1 Y110 E5 F2400
+G92 E0'''
+[when.settings.retraction]
+length = 1
+[when.settings.z_hop]
+height = 0.3
+
+[[when]]
+nozzle = 0.6
+tool = 1
+[when.settings.layer]
+min_height = 0.15
+
+[[when]]
+nozzle = 0.8
+tool = 1
+[when.settings.gcode]
+start = '''
+M190 S[bed_temperature_initial_layer_single]
+M109 S[nozzle_temperature_initial_layer]
+G90
+M83
+G1 Z5 F6000
+G1 E-1.5 F600
+G1 E12 F800
+G1 X85 Y110 Z0.3 F1200
+G1 X-110 E30 F2400
+G1 Y0 E8 F2400
+G1 X-109.6 F2400
+G1 Y110 E10 F2400
+G92 E0'''
+[when.settings.layer]
+min_height = 0.24
+[when.settings.retraction]
+length = 1.5
+[when.settings.z_hop]
+height = 0
+
+[[when]]
+nozzle = 0.8
+tool = [2, 3, 4]
+[when.settings.layer]
+max_height = 0.48
+[when.settings.retraction]
+length = 2
+
+[[when]]
+nozzle = 0.8
+nozzle_flow = "high"
+[when.settings.gcode]
+filament_change = '''
+; change filament start'''
+layer_change = ""
+start = '''
+START_GCODE
+M190 S[bed_temperature_initial_layer_single]
+M109 S[nozzle_temperature_initial_layer]
+G90
+M83
+G1 Z2 F6000
+G1 X2 Y150 F1800
+G1 Z0.3 F6000
+G1 Y2 E30 F1800
+T[initial_no_support_extruder]'''
+[when.settings.retraction]
+before_wipe = "0%"
+[when.settings.wipe]
+distance = 2
+[when.settings.z_hop]
+height = 0.4

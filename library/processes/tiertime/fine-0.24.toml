@@ -1,0 +1,26 @@
+schema = 1
+kind = "process"
+id = "tiertime/fine-0.24"
+name = "Fine"
+extends = "tiertime/base"
+description = "It has a smaller layer height and results in smoother surface and higher printing quality."
+
+[for]
+printer = ["tiertime/up400-pro", "tiertime/up600-hs"]
+nozzle = 0.8
+
+[settings.ironing]
+inset = 0.41
+
+[settings.layer]
+first_layer_height = 0.24
+height = 0.24
+
+[settings.speed]
+top_surface = 120
+
+[settings.speed.overhang]
+from_50_percent = 20
+
+[settings.support.organic]
+tip_diameter = 2

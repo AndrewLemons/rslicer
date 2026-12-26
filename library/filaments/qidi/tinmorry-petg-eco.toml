@@ -1,0 +1,54 @@
+schema = 1
+kind = "filament"
+id = "qidi/tinmorry-petg-eco"
+name = "Tinmorry PETG-ECO"
+extends = "qidi/petg-base"
+
+[[for]]
+printer = ["qidi/marlin-base", "qidi/x3-base"]
+
+[[for]]
+printer = "qidi/q2"
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.drying]
+cooling_temperature = [0]
+softening_temperature = [0]
+
+[settings.drying.ams]
+heat_distortion_temperature = [0]
+suitable_models = [""]
+temperature = [0]
+time = [0]
+
+[settings.drying.chamber]
+bed_temperature = [0]
+time = [0]
+
+[settings.fan]
+max_speed = 90
+min_speed = 40
+
+[settings.fan.overhang]
+threshold = "25%"
+
+[settings.flow]
+max_volumetric_speed = 12
+
+[settings.gcode]
+filament_end = " "
+filament_start = " "
+
+[settings.material]
+adhesiveness = 0
+density = 1.27
+price = 30
+vendor = "Tinmorry"
+
+[settings.pressure_advance]
+value = 0.042
+
+[settings.temperature]
+first_layer_nozzle = 235
+max_nozzle = 280
+nozzle = 235

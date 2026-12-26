@@ -1,0 +1,439 @@
+schema = 1
+kind = "filament"
+id = "creality/cr-abs"
+name = "CR-ABS"
+extends = "creality/abs-base"
+
+[[for]]
+printer = ["creality/ender-2-pro", "creality/ender-3-s1", "creality/ender-3-s1-pro", "creality/ender-3-s1-sonic", "creality/ender-3-v3", "creality/ender-3-v4", "creality/ender-5-s1", "creality/ender-5-s1-sonic", "creality/k1-cfs-c", "creality/k1-max-cfs-c", "creality/k1-se-cfs-c", "creality/k1c-cfs-c", "creality/k2-plus", "creality/k2-se", "creality/sermoon-d3-pro", "creality/sermoon-m300"]
+
+[[for]]
+printer = ["creality/ender-3", "creality/ender-3-s1-plus", "creality/ender-3-v3-ke", "creality/ender-3-v3-plus", "creality/hi", "creality/k1-se", "creality/k1c", "creality/k2", "creality/k2-pro"]
+nozzle = 0.4
+
+[[for]]
+printer = ["creality/k2", "creality/k2-pro"]
+nozzle = [0.6, 0.8]
+
+[settings.cooling]
+min_layer_time = 14
+
+[settings.flow]
+max_volumetric_speed = 18
+
+[settings.material]
+density = 1.08
+vendor = "Creality"
+
+[settings.pressure_advance]
+value = 0.04
+
+[settings.temperature.first_layer_bed]
+high_temperature = 100
+textured_pei = 100
+
+[[when]]
+printer = "creality/ender-2-pro"
+[when.settings.cooling]
+min_layer_time = 20
+[when.settings.fan]
+always_on = false
+max_speed = 20
+[when.settings.fan.overhang]
+speed = 100
+threshold = "50%"
+[when.settings.flow]
+max_volumetric_speed = 10
+[when.settings.gcode]
+filament_end = '''
+;filament end gcode'''
+filament_start = '''
+;filament start gcode
+'''
+[when.settings.material]
+density = 1.04
+price = 20
+[when.settings.pressure_advance]
+value = 0.02
+[when.settings.temperature]
+first_layer_nozzle = 250
+max_nozzle = 270
+nozzle = 250
+[when.settings.temperature.bed]
+cool = 105
+[when.settings.temperature.first_layer_bed]
+cool = 105
+
+[[when]]
+printer = "creality/ender-3"
+[when.settings.cooling]
+min_layer_time = 5
+[when.settings.fan]
+max_layer_time = 35
+[when.settings.flow]
+max_volumetric_speed = 8
+[when.settings.material]
+density = 1.04
+price = 20
+[when.settings.pressure_advance]
+value = 0.02
+[when.settings.retraction]
+extra_restart_length = 0
+length = 6
+[when.settings.temperature]
+first_layer_nozzle = 250
+max_nozzle = 270
+nozzle = 250
+[when.settings.temperature.bed]
+cool = 105
+high_temperature = 105
+textured_pei = 60
+[when.settings.temperature.first_layer_bed]
+cool = 105
+high_temperature = 105
+textured_pei = 60
+[when.settings.z_hop]
+above = 0
+below = 0
+surfaces = "all"
+
+[[when]]
+printer = ["creality/ender-3-s1", "creality/ender-3-s1-plus", "creality/ender-3-s1-pro", "creality/ender-3-s1-sonic"]
+[when.settings.cooling]
+min_layer_time = 5
+[when.settings.fan]
+max_layer_time = 35
+[when.settings.flow]
+max_volumetric_speed = 8
+[when.settings.material]
+density = 1.04
+price = 20
+[when.settings.pressure_advance]
+value = 0.02
+[when.settings.retraction]
+extra_restart_length = 0
+length = 1.2
+[when.settings.temperature]
+max_nozzle = 270
+[when.settings.temperature.bed]
+cool = 105
+high_temperature = 105
+textured_pei = 105
+[when.settings.temperature.first_layer_bed]
+cool = 105
+high_temperature = 105
+textured_pei = 105
+[when.settings.z_hop]
+above = 0
+below = 0
+surfaces = "all"
+
+[[when]]
+printer = ["creality/ender-3-s1-sonic", "creality/ender-3-v3", "creality/ender-5-s1-sonic"]
+[when.settings.gcode]
+filament_end = '''
+;filament end gcode 
+'''
+filament_start = '''
+;filament start gcode
+'''
+
+[[when]]
+printer = "creality/ender-3-v3"
+[when.settings.cooling]
+min_layer_time = 10
+min_speed = 20
+[when.settings.fan]
+max_speed = 30
+min_speed = 20
+[when.settings.flow]
+max_volumetric_speed = 14
+ratio = 0.97
+[when.settings.pressure_advance]
+enabled = true
+value = 0.046
+[when.settings.retraction]
+before_wipe = "70%"
+[when.settings.temperature]
+max_nozzle = 260
+min_nozzle = 230
+[when.settings.temperature.bed]
+engineering = 0
+[when.settings.temperature.first_layer_bed]
+cool = 100
+engineering = 0
+[when.settings.wipe]
+distance = 2
+
+[[when]]
+printer = "creality/ender-3-v3-ke"
+[when.settings.cooling]
+min_layer_time = 3
+[when.settings.fan]
+min_speed = 70
+[when.settings.flow]
+max_volumetric_speed = 20
+[when.settings.pressure_advance]
+value = 0.05
+[when.settings.retraction]
+extra_restart_length = 0
+[when.settings.temperature]
+chamber = 35
+max_nozzle = 260
+min_nozzle = 230
+[when.settings.temperature.first_layer_bed]
+cool = 105
+[when.settings.z_hop]
+above = 0
+below = 0
+height = 0.4
+surfaces = "all"
+type = "normal"
+
+[[when]]
+printer = "creality/ender-3-v3-plus"
+[when.settings.cooling]
+min_layer_time = 3
+[when.settings.fan]
+min_speed = 70
+[when.settings.flow]
+max_volumetric_speed = 20
+[when.settings.gcode]
+filament_end = '''
+;filament end gcode 
+'''
+[when.settings.pressure_advance]
+value = 0.02
+[when.settings.retraction]
+extra_restart_length = 0
+length = 0.8
+min_travel = 2
+on_layer_change = false
+[when.settings.temperature]
+chamber = 35
+max_nozzle = 260
+min_nozzle = 230
+[when.settings.temperature.first_layer_bed]
+cool = 105
+[when.settings.wipe]
+distance = 1
+enabled = false
+[when.settings.z_hop]
+above = 0
+below = 0
+height = 0.4
+surfaces = "all"
+type = "normal"
+
+[[when]]
+printer = "creality/ender-3-v4"
+[when.settings.cooling]
+min_layer_time = 10
+min_speed = 20
+[when.settings.fan]
+min_speed = 40
+[when.settings.pressure_advance]
+enabled = true
+value = 0.024
+[when.settings.temperature]
+chamber = 35
+max_nozzle = 260
+min_nozzle = 230
+[when.settings.temperature.bed]
+cool = 70
+[when.settings.temperature.first_layer_bed]
+cool = 70
+
+[[when]]
+printer = "creality/ender-5-s1"
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+'''
+
+[[when]]
+printer = ["creality/ender-5-s1", "creality/ender-5-s1-sonic"]
+[when.settings.auxiliary_fan]
+speed = 70
+[when.settings.cooling]
+min_layer_time = 8
+[when.settings.fan]
+max_layer_time = 35
+[when.settings.flow]
+max_volumetric_speed = 10
+[when.settings.material]
+density = 1.24
+price = 20
+[when.settings.retraction]
+before_wipe = "70%"
+deretraction_speed = 40
+length = 0.8
+min_travel = 2
+on_layer_change = true
+speed = 40
+[when.settings.temperature]
+max_nozzle = 270
+[when.settings.temperature.bed]
+cool = 105
+engineering = 60
+high_temperature = 105
+textured_pei = 105
+[when.settings.temperature.first_layer_bed]
+cool = 105
+engineering = 60
+high_temperature = 105
+textured_pei = 105
+[when.settings.wipe]
+distance = 1
+enabled = true
+[when.settings.z_hop]
+height = 0.2
+type = "normal"
+
+[[when]]
+printer = "creality/hi"
+[when.settings.cooling]
+min_layer_time = 12
+min_speed = 20
+[when.settings.fan]
+max_speed = 70
+min_speed = 40
+[when.settings.pressure_advance]
+value = 0.03
+[when.settings.temperature]
+chamber = 35
+max_nozzle = 260
+min_nozzle = 230
+[when.settings.temperature.bed]
+cool = 90
+high_temperature = 90
+textured_pei = 90
+[when.settings.temperature.first_layer_bed]
+cool = 90
+high_temperature = 90
+textured_pei = 90
+
+[[when]]
+printer = ["creality/k1-cfs-c", "creality/k1-max-cfs-c", "creality/k1c", "creality/k1c-cfs-c"]
+[when.settings.cooling]
+min_layer_time = 12
+min_speed = 20
+[when.settings.fan]
+max_speed = 60
+[when.settings.gcode]
+filament_end = '''
+;filament end gcode 
+'''
+[when.settings.retraction]
+min_travel = 2
+on_layer_change = true
+[when.settings.temperature]
+max_nozzle = 260
+min_nozzle = 230
+[when.settings.temperature.first_layer_bed]
+cool = 105
+[when.settings.wipe]
+enabled = true
+[when.settings.z_hop]
+type = "slope"
+
+[[when]]
+printer = ["creality/k1-se", "creality/k1-se-cfs-c"]
+[when.settings.cooling]
+min_speed = 20
+[when.settings.fan]
+max_speed = 30
+min_speed = 20
+[when.settings.flow]
+max_volumetric_speed = 14
+[when.settings.temperature]
+chamber = 35
+max_nozzle = 260
+min_nozzle = 230
+[when.settings.temperature.bed]
+cool = 90
+high_temperature = 90
+textured_pei = 90
+[when.settings.temperature.first_layer_bed]
+cool = 90
+high_temperature = 90
+textured_pei = 90
+
+[[when]]
+printer = ["creality/k2", "creality/k2-pro"]
+[when.settings.cooling]
+min_layer_time = 12
+min_speed = 20
+[when.settings.fan]
+max_speed = 60
+[when.settings.temperature]
+chamber = 60
+control_chamber = true
+max_nozzle = 260
+min_nozzle = 230
+
+[[when]]
+printer = "creality/k2-plus"
+[when.settings.cooling]
+min_layer_time = 12
+min_speed = 20
+[when.settings.fan]
+max_speed = 60
+[when.settings.pressure_advance]
+enabled = true
+[when.settings.temperature]
+chamber = 60
+control_chamber = true
+
+[[when]]
+printer = ["creality/k2-pro", "creality/sermoon-m300"]
+[when.settings.cooling]
+min_speed = 20
+[when.settings.fan]
+max_speed = 60
+[when.settings.retraction]
+before_wipe = "90%"
+[when.settings.z_hop]
+type = "slope"
+
+[[when]]
+printer = "creality/k2-se"
+[when.settings.cooling]
+min_layer_time = 12
+min_speed = 20
+[when.settings.fan]
+max_speed = 60
+min_speed = 20
+[when.settings.fan.overhang]
+threshold = "10%"
+[when.settings.flow]
+max_volumetric_speed = 14
+[when.settings.pressure_advance]
+enabled = true
+[when.settings.retraction]
+deretraction_speed = 40
+speed = 40
+[when.settings.temperature.bed]
+cool = 90
+high_temperature = 90
+textured_pei = 90
+[when.settings.temperature.first_layer_bed]
+cool = 90
+high_temperature = 90
+textured_pei = 90
+
+[[when]]
+printer = "creality/sermoon-d3-pro"
+[when.settings.cooling]
+min_layer_time = 12
+[when.settings.fan]
+max_speed = 50
+[when.settings.fan.overhang]
+speed = 50
+[when.settings.flow]
+max_volumetric_speed = 10
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode'''
+[when.settings.temperature]
+chamber = 60

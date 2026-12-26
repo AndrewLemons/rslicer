@@ -1,0 +1,513 @@
+schema = 1
+kind = "process"
+id = "anycubic/standard-0.20"
+name = "Standard"
+extends = "anycubic/base"
+
+[[for]]
+printer = ["anycubic/klipper-base", "anycubic/marlin-base", "anycubic/marlin2-base"]
+nozzle = 0.4
+
+[[for]]
+printer = ["anycubic/kobra-3-max", "anycubic/kobra-3-max-v2"]
+nozzle = 0.8
+
+[settings.layer]
+height = 0.2
+
+[settings.speed.overhang]
+from_25_percent = 40
+from_75_percent = 5
+
+[[when]]
+printer = ["anycubic/4max-pro", "anycubic/predator"]
+[when.settings.acceleration]
+default = 1000
+inner_wall = 900
+outer_wall = 700
+top_surface = 800
+travel = 1000
+[when.settings.elephant_foot]
+compensation = 0
+[when.settings.fuzzy_skin]
+point_distance = 0.3
+thickness = 0.2
+walls = "disabled"
+[when.settings.gap_fill]
+surfaces = "nowhere"
+[when.settings.ironing]
+speed = 30
+[when.settings.jerk]
+default = 0
+travel = 12
+[when.settings.line_width]
+default = 0.4
+internal_solid_infill = 0.4
+outer_wall = 0.4
+support = 0.4
+top_surface = 0.4
+[when.settings.output]
+filename_format = "{input_filename_base}_{filament_type[initial_tool]}_{print_time}.gcode"
+[when.settings.output.exclude_object]
+enabled = false
+[when.settings.overhang]
+extra_walls = false
+[when.settings.prime_tower]
+brim_width = 3
+cone_angle = 30
+width = 60
+[when.settings.raft]
+first_layer_expansion = 2
+[when.settings.solid_infill]
+pattern = "monotonic"
+rotation_template = ""
+[when.settings.sparse_infill]
+wall_overlap = "25%"
+[when.settings.speed]
+bridge = 50
+first_layer = 40
+first_layer_infill = 50
+gap_fill = 40
+inner_wall = 60
+internal_solid_infill = 200
+outer_wall = 35
+slow_layers = 0
+sparse_infill = 200
+support = 150
+top_surface = 50
+travel = 180
+[when.settings.speed.overhang]
+from_25_percent = 50
+from_50_percent = 30
+from_75_percent = 10
+[when.settings.support]
+on_build_plate_only = false
+pattern = "rectilinear"
+type = "normal_auto"
+[when.settings.support.interface]
+bottom_layers = 2
+top_layers = 2
+top_spacing = 0.5
+[when.settings.support.tree]
+branch_angle = 30
+[when.settings.top_shell]
+layers = 4
+[when.settings.wall]
+detect_thin = false
+generator = "arachne"
+loops = 3
+precise_outer = true
+single_on_top = false
+
+[[when]]
+printer = ["anycubic/4max-pro-2", "anycubic/chiron", "anycubic/i3-mega-s", "anycubic/kobra", "anycubic/kobra-2", "anycubic/kobra-max", "anycubic/kobra-plus", "anycubic/vyper"]
+[when.settings.bottom_shell]
+layers = 4
+[when.settings.fuzzy_skin]
+point_distance = 0.3
+thickness = 0.2
+walls = "disabled"
+[when.settings.gap_fill]
+surfaces = "nowhere"
+[when.settings.layer]
+first_layer_height = 0.3
+[when.settings.line_width]
+default = 0.45
+internal_solid_infill = 0
+outer_wall = 0.4
+support = 0.4
+top_surface = 0.4
+[when.settings.speed.overhang]
+from_25_percent = 20
+from_75_percent = 10
+[when.settings.support]
+style = "grid"
+[when.settings.wall]
+generator = "arachne"
+precise_outer = true
+
+[[when]]
+printer = ["anycubic/chiron", "anycubic/i3-mega-s"]
+[when.settings.acceleration]
+default = 1000
+[when.settings.layer]
+first_layer_height = 0.2
+[when.settings.line_width]
+outer_wall = 0.45
+support = 0.35
+top_surface = 0.35
+
+[[when]]
+printer = ["anycubic/kobra", "anycubic/kobra-max", "anycubic/kobra-plus", "anycubic/vyper"]
+[when.settings.acceleration]
+default = 1000
+[when.settings.bottom_shell]
+layers = 5
+[when.settings.layer]
+first_layer_height = 0.2
+[when.settings.line_width]
+default = 0.4
+inner_wall = 0.4
+sparse_infill = 0.4
+[when.settings.support]
+pattern_spacing = 0.2
+
+[[when]]
+printer = "anycubic/kobra-2"
+[when.settings.acceleration]
+default = 2500
+[when.settings.bottom_shell]
+layers = 3
+[when.settings.elephant_foot]
+compensation = 0.1
+[when.settings.layer]
+first_layer_height = 0.28
+[when.settings.line_width]
+default = 0.42
+inner_wall = 0.5
+internal_solid_infill = 0.5
+top_surface = 0.45
+[when.settings.speed]
+gap_fill = 100
+[when.settings.support]
+pattern_spacing = 0.2
+[when.settings.top_shell]
+layers = 3
+
+[[when]]
+printer = ["anycubic/kobra-2-max", "anycubic/kobra-2-plus"]
+[when.settings.acceleration]
+default = 6000
+first_layer = 5000
+inner_wall = 6000
+outer_wall = 3000
+travel = 6000
+[when.settings.bottom_shell]
+thickness = 0.6
+[when.settings.elephant_foot]
+compensation = 0.15
+[when.settings.flow_ratio]
+bridge = 0.9
+[when.settings.flush]
+into_support = false
+[when.settings.ironing]
+speed = 30
+[when.settings.jerk]
+default = 0
+travel = 12
+[when.settings.layer]
+first_layer_height = 0.24
+[when.settings.line_width]
+support = 0.4
+[when.settings.output]
+filename_format = "{input_filename_base}_{filament_type[0]}_{layer_height}_{print_time}.gcode"
+[when.settings.output.exclude_object]
+enabled = false
+[when.settings.overhang]
+extra_walls = false
+[when.settings.prime_tower]
+brim_width = 3
+cone_angle = 0
+width = 35
+[when.settings.raft]
+first_layer_expansion = 2
+[when.settings.seam]
+gap = 0
+[when.settings.shell]
+vertical_thickness = "moderate"
+[when.settings.solid_infill]
+pattern = "monotonic"
+[when.settings.speed]
+bridge = 50
+first_layer = 60
+first_layer_infill = 60
+gap_fill = 200
+inner_wall = 200
+internal_solid_infill = 130
+outer_wall = 120
+slow_layers = 0
+sparse_infill = 200
+support = 150
+top_surface = 120
+[when.settings.speed.overhang]
+from_25_percent = 50
+from_50_percent = 40
+from_75_percent = 30
+[when.settings.support]
+on_build_plate_only = false
+type = "normal_auto"
+[when.settings.support.interface]
+bottom_layers = 2
+top_layers = 2
+top_spacing = 0.5
+[when.settings.support.tree]
+branch_angle = 45
+branch_diameter = 2
+[when.settings.top_shell]
+thickness = 1
+
+[[when]]
+printer = "anycubic/marlin2-base"
+[when.settings.layer]
+first_layer_height = 0.24
+[when.settings.line_width]
+support = 0.4
+[when.settings.seam]
+gap = "15%"
+[when.settings.speed]
+first_layer = 50
+first_layer_infill = 50
+[when.settings.speed.overhang]
+from_10_percent = 60
+from_25_percent = 50
+from_75_percent = 10
+[when.settings.top_shell]
+layers = 3
+
+[[when]]
+printer = "anycubic/kobra-2-plus"
+[when.settings.acceleration]
+default = 8000
+[when.settings.elephant_foot]
+compensation = 0.015
+[when.settings.seam]
+gap = "15%"
+[when.settings.shell]
+vertical_thickness = "all"
+[when.settings.speed]
+first_layer = 45
+first_layer_infill = 45
+[when.settings.wall]
+detect_thin = false
+
+[[when]]
+printer = "anycubic/kobra-2-pro"
+[when.settings.layer]
+first_layer_height = 0.24
+[when.settings.line_width]
+support = 0.4
+[when.settings.seam]
+gap = 0
+[when.settings.shell]
+vertical_thickness = "moderate"
+[when.settings.speed]
+inner_wall = 200
+internal_solid_infill = 130
+sparse_infill = 200
+[when.settings.speed.overhang]
+from_25_percent = 50
+from_75_percent = 30
+
+[[when]]
+printer = "anycubic/kobra-3"
+[when.settings.bottom_shell]
+thickness = 0.6
+[when.settings.line_width]
+support = 0.4
+[when.settings.speed]
+internal_solid_infill = 130
+sparse_infill = 300
+top_surface = 130
+[when.settings.speed.overhang]
+from_25_percent = 50
+from_75_percent = 20
+[when.settings.support]
+top_z_distance = 0.25
+
+[[when]]
+printer = "anycubic/kobra-3-max"
+nozzle = 0.4
+[when.settings.line_width]
+support = 0.42
+[when.settings.speed]
+gap_fill = 250
+inner_wall = 200
+outer_wall = 150
+sparse_infill = 300
+[when.settings.speed.overhang]
+from_25_percent = 50
+from_75_percent = 10
+
+[[when]]
+printer = "anycubic/kobra-3-max-v2"
+[when.settings.flow_ratio]
+top_surface = 1
+[when.settings.seam.scarf]
+conditional = true
+inner_walls = true
+min_length = 10
+[when.settings.sparse_infill]
+max_anchor_length = 20
+pattern = "honeycomb_3d"
+[when.settings.speed]
+inner_wall = 120
+internal_solid_infill = 120
+outer_wall = 60
+sparse_infill = 100
+[when.settings.top_shell]
+thickness = 1
+
+[[when]]
+printer = "anycubic/kobra-3-max-v2"
+nozzle = 0.4
+[when.settings.acceleration]
+inner_wall = 3000
+outer_wall = 1000
+[when.settings.layer]
+first_layer_height = 0.2
+[when.settings.line_width]
+default = 0.42
+internal_solid_infill = 0.42
+outer_wall = 0.42
+support = 0.42
+top_surface = 0.42
+[when.settings.seam.scarf]
+speed = "30%"
+start_height = 10
+[when.settings.solid_infill]
+wall_overlap = "40%"
+[when.settings.sparse_infill]
+pattern = "grid"
+[when.settings.speed]
+first_layer = 50
+first_layer_infill = 100
+gap_fill = 250
+inner_wall = 200
+internal_solid_infill = 150
+outer_wall = 150
+sparse_infill = 300
+[when.settings.speed.overhang]
+from_25_percent = 50
+from_75_percent = 10
+
+[[when]]
+printer = "anycubic/kobra-3-v2"
+[when.settings.internal_bridge]
+thick = false
+[when.settings.ironing]
+flow = "15%"
+[when.settings.line_width]
+support = 0.4
+[when.settings.seam.scarf]
+inner_walls = false
+[when.settings.speed]
+internal_solid_infill = 130
+sparse_infill = 300
+top_surface = 130
+[when.settings.speed.overhang]
+from_25_percent = 50
+from_50_percent = 30
+from_75_percent = 10
+[when.settings.support]
+threshold_angle = 30
+top_z_distance = 0.25
+
+[[when]]
+printer = "anycubic/kobra-s1"
+[when.settings.acceleration]
+default = 10000
+inner_wall = 5000
+internal_solid_infill = 5000
+[when.settings.elephant_foot]
+compensation = 0.075
+[when.settings.flow_ratio]
+bridge = 0.9
+top_surface = 0.97
+[when.settings.ironing]
+speed = 30
+[when.settings.output]
+filename_format = "{input_filename_base}_{filament_type[0]}_{layer_height}_{print_time}.gcode"
+[when.settings.prime_tower]
+purge_line_spacing = "120%"
+width = 35
+[when.settings.prime_volume]
+default = 20
+[when.settings.seam.scarf]
+conditional = true
+min_length = 10
+speed = 35
+[when.settings.solid_infill]
+pattern = "monotonic"
+[when.settings.speed]
+first_layer = 50
+first_layer_infill = 80
+gap_fill = 250
+inner_wall = 300
+internal_solid_infill = 250
+outer_wall = 200
+slow_layers = 0
+sparse_infill = 270
+support = 150
+top_surface = 200
+[when.settings.speed.overhang]
+from_25_percent = 50
+from_50_percent = 30
+from_75_percent = 10
+[when.settings.support]
+top_z_distance = 0.18
+[when.settings.support.interface]
+bottom_layers = 2
+top_layers = 2
+top_spacing = 0.5
+[when.settings.support.tree]
+branch_angle = 45
+branch_diameter = 2
+[when.settings.top_shell]
+thickness = 1
+[when.settings.wall]
+order = "outer_inner"
+precise_outer = true
+
+[[when]]
+printer = "anycubic/kobra-s1-max"
+[when.settings.acceleration]
+internal_solid_infill = 5000
+[when.settings.speed]
+inner_wall = 300
+sparse_infill = 300
+[when.settings.speed.overhang]
+from_25_percent = 50
+from_50_percent = 30
+from_75_percent = 10
+[when.settings.xy_compensation]
+hole = 0.05
+
+[[when]]
+printer = "anycubic/kobra-x"
+[when.settings.speed]
+inner_wall = 300
+internal_solid_infill = 250
+outer_wall = 200
+sparse_infill = 300
+[when.settings.speed.overhang]
+from_25_percent = 50
+from_50_percent = 30
+from_75_percent = 10
+[when.settings.support]
+threshold_angle = 30
+
+[[when]]
+printer = "anycubic/predator"
+[when.settings.acceleration]
+default = 1500
+first_layer = 1500
+inner_wall = 1500
+outer_wall = 1500
+top_surface = 1500
+travel = 1500
+[when.settings.jerk]
+default = 9
+travel = 9
+[when.settings.output.exclude_object]
+enabled = true
+[when.settings.speed]
+first_layer = 50
+first_layer_infill = 100
+gap_fill = 200
+inner_wall = 200
+outer_wall = 120
+sparse_infill = 250
+top_surface = 200
+travel = 400
+[when.settings.speed.overhang]
+from_10_percent = 80

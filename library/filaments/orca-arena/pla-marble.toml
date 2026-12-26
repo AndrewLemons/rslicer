@@ -1,0 +1,13 @@
+schema = 1
+kind = "filament"
+id = "orca-arena/pla-marble"
+name = "PLA Marble"
+extends = "orca-arena/pla-base"
+
+[for]
+printer = "orca-arena/x1-carbon"
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.material]
+density = 1.22
+vendor = "Orca Arena"

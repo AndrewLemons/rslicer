@@ -1,0 +1,194 @@
+schema = 1
+kind = "filament"
+id = "prusa/prusament-pla"
+name = "Prusament PLA"
+extends = "prusa/pla-base"
+
+[[for]]
+printer = ["prusa/core-one", "prusa/core-one-mmu3", "prusa/coreone-indx-base", "prusa/mk3s", "prusa/mk4", "prusa/mk4-mmu3-base", "prusa/mk4s", "prusa/xl-base"]
+
+[[for]]
+printer = "prusa/core-one-l"
+nozzle = 0.4
+
+[settings.fan]
+full_speed_layer = 3
+
+[settings.filament_change]
+cooling_moves = 2
+cooling_start_speed = 10
+loading_speed = 10
+loading_start_speed = 50
+stamping_distance = 45
+stamping_speed = 29
+unloading_speed = 40
+unloading_start_speed = 30
+
+[settings.material]
+price = 27.99
+vendor = "Prusa Polymers"
+
+[settings.temperature]
+first_layer_nozzle = 230
+nozzle = 225
+
+[[when]]
+nozzle = [0.6, 0.8]
+[when.settings.flow]
+max_volumetric_speed = 30
+[when.settings.temperature]
+nozzle = 220
+
+[[when]]
+nozzle = 0.8
+nozzle_flow = "high"
+[when.settings.flow]
+max_volumetric_speed = 36
+
+[[when]]
+printer = ["prusa/core-one", "prusa/core-one-l", "prusa/core-one-mmu3"]
+[when.settings.filament_change]
+cooling_end_speed = 3.5
+unloading_speed = 100
+unloading_start_speed = 100
+[when.settings.temperature]
+nozzle = 225
+
+[[when]]
+printer = "prusa/coreone-indx-base"
+[when.settings.pressure_advance]
+value = 0.038
+[when.settings.retraction]
+length = 0.8
+
+[[when]]
+printer = ["prusa/coreone-indx-base", "prusa/mk3s", "prusa/mk4"]
+[when.settings.filament_change]
+cooling_moves = 4
+cooling_start_speed = 2.2
+loading_speed = 28
+loading_start_speed = 3
+stamping_distance = 0
+stamping_speed = 0
+unloading_speed = 90
+unloading_start_speed = 100
+[when.settings.flow]
+max_volumetric_speed = 28
+
+[[when]]
+printer = "prusa/core-one-mmu3"
+[when.settings.cooling]
+min_layer_time = 8
+[when.settings.flow]
+max_volumetric_speed = 15
+
+[[when]]
+printer = ["prusa/mk3s", "prusa/mk4", "prusa/mk4-mmu3"]
+[when.settings.fan]
+full_speed_layer = 0
+[when.settings.flow]
+max_volumetric_speed = 12
+ratio = 0.98
+[when.settings.temperature]
+first_layer_nozzle = 220
+nozzle = 220
+
+[[when]]
+printer = "prusa/xl-base"
+[when.settings.filament_change]
+unloading_speed = 100
+unloading_start_speed = 100
+[when.settings.flow]
+max_volumetric_speed = 15
+[when.settings.material]
+price = 20
+[when.settings.temperature]
+first_layer_nozzle = 215
+nozzle = 215
+
+[[when]]
+printer = ["prusa/core-one", "prusa/core-one-l", "prusa/mk4s", "prusa/mk4s-mmu3"]
+nozzle = 0.6
+nozzle_flow = "standard"
+[when.settings.flow]
+max_volumetric_speed = 15.5
+[when.settings.temperature]
+nozzle = 220
+
+[[when]]
+printer = ["prusa/core-one", "prusa/core-one-l", "prusa/mk4s", "prusa/mk4s-mmu3"]
+nozzle = 0.8
+nozzle_flow = "standard"
+[when.settings.flow]
+max_volumetric_speed = 19
+
+[[when]]
+printer = ["prusa/core-one", "prusa/core-one-l", "prusa/mk4s", "prusa/mk4s-mmu3"]
+nozzle = 0.4
+nozzle_flow = "high"
+[when.settings.flow]
+max_volumetric_speed = 24
+[when.settings.gcode]
+filament_start = '''
+M572 S{if nozzle_diameter[filament_extruder_id]==0.4}0.036{elsif nozzle_diameter[filament_extruder_id]==0.5}0.026{elsif nozzle_diameter[filament_extruder_id]==0.6}0.022{elsif nozzle_diameter[filament_extruder_id]==0.8}0.015{elsif nozzle_diameter[filament_extruder_id]==0.25}0.12{elsif nozzle_diameter[filament_extruder_id]==0.3}0.08{else}0{endif} ; Filament gcode
+
+M142 S36 ; set heatbreak target temp'''
+[when.settings.ramming]
+parameters = { line_width = "250%", line_spacing = "100%", flow = [39.871, 39.871], curve = [[0.05, 39.9547], [0.45, 39.9547], [0.95, 39.9547], [1.45, 39.9547], [1.95, 39.9547], [2.45, 39.9547], [2.95, 39.9547], [3.45, 39.9547], [3.95, 39.9547], [4.45, 39.9547], [4.95, 39.9547]] }
+[when.settings.temperature]
+nozzle = 230
+
+[[when]]
+printer = ["prusa/core-one", "prusa/core-one-l"]
+nozzle = 0.5
+nozzle_flow = "high"
+[when.settings.cooling]
+min_layer_time = 11
+[when.settings.flow]
+max_volumetric_speed = 27
+[when.settings.gcode]
+filament_start = '''
+M572 S{if nozzle_diameter[filament_extruder_id]==0.4}0.036{elsif nozzle_diameter[filament_extruder_id]==0.5}0.026{elsif nozzle_diameter[filament_extruder_id]==0.6}0.022{elsif nozzle_diameter[filament_extruder_id]==0.8}0.015{elsif nozzle_diameter[filament_extruder_id]==0.25}0.12{elsif nozzle_diameter[filament_extruder_id]==0.3}0.08{else}0{endif} ; Filament gcode
+
+M142 S36 ; set heatbreak target temp'''
+[when.settings.temperature]
+nozzle = 230
+
+[[when]]
+printer = ["prusa/mk4s", "prusa/mk4s-mmu3"]
+nozzle = 0.5
+nozzle_flow = "high"
+[when.settings.cooling]
+min_layer_time = 8
+[when.settings.flow]
+max_volumetric_speed = 27
+[when.settings.gcode]
+filament_start = '''
+M572 S{if nozzle_diameter[filament_extruder_id]==0.4}0.036{elsif nozzle_diameter[filament_extruder_id]==0.5}0.026{elsif nozzle_diameter[filament_extruder_id]==0.6}0.022{elsif nozzle_diameter[filament_extruder_id]==0.8}0.015{elsif nozzle_diameter[filament_extruder_id]==0.25}0.12{elsif nozzle_diameter[filament_extruder_id]==0.3}0.08{else}0{endif} ; Filament gcode
+
+M142 S36 ; set heatbreak target temp'''
+[when.settings.temperature]
+nozzle = 230
+
+[[when]]
+printer = ["prusa/core-one", "prusa/core-one-l", "prusa/mk4s", "prusa/mk4s-mmu3"]
+nozzle = [0.6, 0.8]
+nozzle_flow = "high"
+[when.settings.cooling]
+min_speed = 15
+[when.settings.gcode]
+filament_start = '''
+M572 S{if nozzle_diameter[filament_extruder_id]==0.4}0.036{elsif nozzle_diameter[filament_extruder_id]==0.5}0.026{elsif nozzle_diameter[filament_extruder_id]==0.6}0.022{elsif nozzle_diameter[filament_extruder_id]==0.8}0.015{elsif nozzle_diameter[filament_extruder_id]==0.25}0.12{elsif nozzle_diameter[filament_extruder_id]==0.3}0.08{else}0{endif} ; Filament gcode
+
+M142 S36 ; set heatbreak target temp'''
+[when.settings.temperature]
+nozzle = 230
+
+[[when]]
+printer = ["prusa/core-one", "prusa/core-one-l"]
+nozzle = 0.8
+nozzle_flow = "high"
+[when.settings.cooling]
+min_layer_time = 19
+[when.settings.flow]
+max_volumetric_speed = 37

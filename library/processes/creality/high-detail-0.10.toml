@@ -1,0 +1,123 @@
+schema = 1
+kind = "process"
+id = "creality/high-detail-0.10"
+name = "High Detail"
+extends = "creality/base"
+
+[[for]]
+printer = ["creality/ender-5-pro-2019", "creality/k2", "creality/k2-plus", "creality/k2-pro", "creality/sparkx-i7"]
+nozzle = [0.2, 0.25, 0.3]
+
+[[for]]
+printer = ["creality/cr-6-max", "creality/cr-6-se", "creality/cr-m4"]
+nozzle = 0.4
+
+[settings.layer]
+height = 0.1
+
+[[when]]
+printer = ["creality/cr-6-max", "creality/cr-6-se"]
+[when.settings.line_width]
+default = 0.3
+first_layer = 0.3
+inner_wall = 0.3
+internal_solid_infill = 0.3
+outer_wall = 0.3
+sparse_infill = 0.3
+support = 0.3
+top_surface = 0.3
+
+[[when]]
+printer = "creality/cr-m4"
+[when.settings.bottom_shell]
+layers = 4
+[when.settings.layer]
+first_layer_height = 0.1
+
+[[when]]
+printer = "creality/ender-5-pro-2019"
+[when.settings.bottom_shell]
+layers = 7
+[when.settings.top_shell]
+layers = 9
+
+[[when]]
+printer = "creality/sparkx-i7"
+[when.settings.acceleration]
+default = 6000
+first_layer = 4500
+inner_wall = 3000
+outer_wall = 3000
+top_surface = 2000
+travel = 8000
+[when.settings.bottom_shell]
+layers = 6
+[when.settings.brim]
+width = 3
+[when.settings.elephant_foot]
+compensation = 0.075
+[when.settings.flow_ratio]
+bottom_surface = 1.05
+bridge = 1
+[when.settings.fuzzy_skin]
+point_distance = 0.8
+thickness = 0.3
+walls = "painted_only"
+[when.settings.gap_fill]
+surfaces = "top_and_bottom"
+[when.settings.ironing]
+direction = 90
+flow = "10%"
+line_spacing = 0.15
+speed = 30
+[when.settings.jerk]
+default = 8
+first_layer = 8
+infill = 8
+inner_wall = 6
+outer_wall = 6
+top_surface = 8
+travel = 8
+[when.settings.layer]
+first_layer_height = 0.1
+[when.settings.line_width]
+default = 0.22
+first_layer = 0.25
+inner_wall = 0.22
+internal_solid_infill = 0.22
+outer_wall = 0.22
+sparse_infill = 0.22
+support = 0.22
+top_surface = 0.22
+[when.settings.output.exclude_object]
+enabled = true
+[when.settings.prime_tower]
+cone_angle = 10
+width = 40
+[when.settings.seam]
+gap = "20%"
+staggered_inner = true
+[when.settings.sparse_infill]
+pattern = "grid"
+wall_overlap = "15%"
+[when.settings.speed]
+first_layer = 20
+first_layer_infill = 95
+gap_fill = 100
+inner_wall = 120
+internal_solid_infill = 120
+outer_wall = 120
+sparse_infill = 120
+top_surface = 100
+travel = 400
+[when.settings.speed.overhang]
+from_50_percent = 30
+[when.settings.support.tree]
+branch_diameter = 2
+[when.settings.top_shell]
+layers = 7
+[when.settings.wall]
+generator = "classic"
+loops = 4
+precise_outer = false
+single_on_top = true

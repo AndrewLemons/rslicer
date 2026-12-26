@@ -1,0 +1,36 @@
+schema = 1
+kind = "filament"
+id = "creality/esun-pla-silk"
+name = "eSUN PLA-Silk"
+extends = "creality/pla-base"
+
+[for]
+printer = "creality/k2-plus"
+nozzle = 0.4
+
+[settings.auxiliary_fan]
+speed = 100
+
+[settings.cooling]
+min_layer_time = 10
+
+[settings.flow]
+max_volumetric_speed = 10
+ratio = 0.98
+
+[settings.gcode]
+filament_end = '''
+;filament end gcode '''
+
+[settings.material]
+density = 1.21
+price = 19
+vendor = "eSUN"
+
+[settings.retraction]
+before_wipe = "100%"
+length = 1.2
+
+[settings.temperature]
+min_nozzle = 210
+softening = 50

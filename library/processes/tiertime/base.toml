@@ -1,0 +1,66 @@
+schema = 1
+kind = "process"
+id = "tiertime/base"
+name = "Tiertime base"
+extends = "base/common"
+abstract = true
+
+[settings.acceleration]
+default = 6000
+inner_wall = 5000
+outer_wall = 3000
+travel = 6000
+
+[settings.elephant_foot]
+compensation = 0.15
+
+[settings.output]
+arc_fitting = "enabled"
+filename_format = "{input_filename_base}_{filament_type[0]}_{print_time}.gcode"
+
+[settings.prime_tower]
+width = 35
+
+[settings.speed]
+inner_wall = 160
+internal_solid_infill = 180
+support = 200
+
+[settings.support.tree]
+branch_diameter = 2
+
+[settings.wall]
+generator = "classic"
+loops = 2
+order = "outer_inner"
+single_on_top = true
+
+[[when]]
+nozzle = 0.4
+[when.settings.speed]
+gap_fill = 150
+internal_solid_infill = 200
+[when.settings.top_shell]
+thickness = 1
+
+[[when]]
+printer = ["tiertime/up300-hs", "tiertime/up600-hs"]
+[when.settings.acceleration]
+default = 4000
+inner_wall = 3000
+outer_wall = 2500
+travel = 4000
+[when.settings.speed]
+travel = 200
+
+[[when]]
+printer = "tiertime/up310-pro"
+[when.settings.speed]
+sparse_infill = 250
+
+[[when]]
+printer = "tiertime/up400-pro"
+nozzle = 0.4
+[when.settings.speed]
+internal_solid_infill = 250
+sparse_infill = 250

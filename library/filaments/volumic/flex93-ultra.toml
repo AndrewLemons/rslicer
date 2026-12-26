@@ -1,0 +1,21 @@
+schema = 1
+kind = "filament"
+id = "volumic/flex93-ultra"
+name = "FLEX93 Ultra"
+extends = "volumic/tpu-base"
+
+[for]
+printer = ["volumic/exo42-stage-2", "volumic/exo65-stage-2", "volumic/marlin-base", "volumic/sh65-stage-2", "volumic/vs30mk3-stage-2", "volumic/vs30sc2-stage-2"]
+
+[settings.fan]
+min_speed = 80
+
+[settings.flow]
+max_volumetric_speed = 5
+ratio = 1.2
+
+[settings.material]
+vendor = "Volumic"
+
+[settings.temperature]
+first_layer_nozzle = 210

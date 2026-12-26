@@ -1,0 +1,15 @@
+schema = 1
+kind = "filament"
+id = "flyingbear/generic-tpu"
+name = "Generic TPU"
+extends = "flyingbear/tpu-base"
+replaces = "generic/tpu"
+
+[filament]
+codes = { bambu = "GFU99" }
+
+[for]
+printer = ["flyingbear/ghost-6", "flyingbear/reborn3"]
+
+[settings.material]
+vendor = "Generic"

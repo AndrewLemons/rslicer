@@ -1,0 +1,33 @@
+schema = 1
+kind = "filament"
+id = "felix/pva-base"
+name = "FELIX PVA base"
+extends = "base/pva"
+abstract = true
+
+[settings.cooling]
+min_layer_time = 4
+
+[settings.fan]
+max_speed = 40
+min_speed = 40
+
+[settings.material]
+density = 1.23
+
+[settings.retraction]
+extra_restart_length = 0.2
+speed = 55
+
+[settings.temperature]
+chamber = 28
+idle_nozzle = 120
+softening = 50
+
+[settings.temperature.bed]
+cool = 55
+engineering = 55
+
+[settings.temperature.first_layer_bed]
+cool = 55
+engineering = 55

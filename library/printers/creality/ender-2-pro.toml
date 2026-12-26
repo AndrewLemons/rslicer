@@ -1,0 +1,73 @@
+schema = 1
+kind = "printer"
+id = "creality/ender-2-pro"
+name = "Ender-2 Pro"
+extends = "creality/marlin-base"
+
+[printer]
+maker = "Creality"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/creality/ender-2-pro.png"
+bed = { model = "assets/creality/ender-2-pro-bed.stl", texture = "assets/creality/ender-2-pro-bed.svg" }
+default = { process = "creality/standard-0.20", filaments = ["creality/cr-pla"] }
+starter_filaments = ["creality/cr-abs", "creality/cr-petg", "creality/cr-pla", "creality/generic-tpu"]
+
+[installed]
+nozzle_material = "brass"
+
+[settings.bed]
+default_type = "cool"
+printable_area = [[0, 0], [165, 0], [165, 165], [0, 165]]
+printable_height = 180
+
+[settings.capabilities]
+multiple_bed_types = true
+
+[settings.clearance]
+height_to_lid = 180
+height_to_rod = 35
+radius = 55
+
+[settings.gcode]
+pause = '''
+M25'''
+
+[settings.layer]
+max_height = 0.2
+
+[settings.limits.max_acceleration]
+retracting = 500
+
+[settings.limits.max_jerk]
+x = 10
+y = 10
+
+[settings.limits.max_speed]
+e = 50
+
+[settings.nozzle]
+height = 4
+
+[settings.output]
+thumbnails = [{ size = [300, 300], format = "png" }]
+
+[settings.prime_tower]
+purge = false
+
+[settings.ramming]
+enabled = false
+
+[settings.retraction]
+deretraction_speed = 25
+speed = 25
+
+[settings.retraction.tool_change]
+length = 0
+
+[settings.wipe]
+distance = 2
+
+[settings.z_hop]
+height = 0.2

@@ -1,0 +1,53 @@
+schema = 1
+kind = "process"
+id = "sovol/standard-0.20-alternative"
+name = "Standard (Alternative)"
+extends = "sovol/base"
+
+[for]
+printer = "sovol/sv08"
+nozzle = 0.4
+
+[settings.acceleration]
+default = 20000
+first_layer = 3000
+outer_wall = 8000
+top_surface = 12000
+travel = 20000
+
+[settings.bridge]
+thick = false
+
+[settings.brim]
+type = "outer"
+
+[settings.flow_ratio]
+bridge = 0.95
+
+[settings.layer]
+first_layer_height = 0.25
+height = 0.2
+
+[settings.line_width]
+internal_solid_infill = 0.5
+support = 0.5
+top_surface = 0.45
+
+[settings.sparse_infill]
+wall_overlap = "30%"
+
+[settings.speed]
+first_layer = 30
+first_layer_infill = 90
+first_layer_travel = "100%"
+inner_wall = 300
+internal_bridge = 50
+outer_wall = 200
+sparse_infill = 300
+
+[settings.support]
+style = "snug"
+
+[settings.wall]
+order = "outer_inner"
+single_on_top = false

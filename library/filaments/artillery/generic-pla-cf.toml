@@ -1,0 +1,36 @@
+schema = 1
+kind = "filament"
+id = "artillery/generic-pla-cf"
+name = "Generic PLA-CF"
+extends = "base/pla-cf"
+replaces = "generic/pla-cf"
+
+[filament]
+codes = { bambu = "GFL98" }
+
+[for]
+printer = ["artillery/genius", "artillery/genius-pro", "artillery/hornet", "artillery/sidewinder-x1", "artillery/sidewinder-x2"]
+
+[settings.auxiliary_fan]
+speed = 70
+
+[settings.cooling]
+min_speed = 10
+
+[settings.material]
+vendor = "Generic"
+
+[settings.temperature]
+first_layer_nozzle = 200
+max_nozzle = 230
+nozzle = 200
+
+[settings.temperature.bed]
+cool = 35
+high_temperature = 60
+textured_pei = 45
+
+[settings.temperature.first_layer_bed]
+cool = 35
+high_temperature = 60
+textured_pei = 45

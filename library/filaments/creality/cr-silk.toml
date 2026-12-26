@@ -1,0 +1,248 @@
+schema = 1
+kind = "filament"
+id = "creality/cr-silk"
+name = "CR-Silk"
+extends = "creality/pla-base"
+
+[[for]]
+printer = ["creality/ender-3-v3", "creality/ender-3-v4", "creality/k1-cfs-c", "creality/k1-max-cfs-c", "creality/k1-se-cfs-c", "creality/k1c", "creality/k1c-cfs-c", "creality/k2-plus", "creality/k2-se", "creality/sermoon-d3", "creality/sparkx-i7"]
+
+[[for]]
+printer = ["creality/ender-3-v3-plus", "creality/hi", "creality/k1-se", "creality/k2", "creality/k2-pro", "creality/sermoon-m300"]
+nozzle = 0.4
+
+[settings.cooling]
+min_speed = 10
+
+[settings.flow]
+max_volumetric_speed = 10
+ratio = 0.98
+
+[settings.material]
+density = 1.25
+price = 22
+vendor = "Creality"
+
+[settings.temperature]
+chamber = 0
+max_nozzle = 240
+
+[[when]]
+printer = "creality/ender-3-v3"
+[when.settings.auxiliary_fan]
+speed = 0
+[when.settings.cooling]
+min_layer_time = 14
+min_speed = 20
+[when.settings.flow]
+max_volumetric_speed = 12
+[when.settings.pressure_advance]
+enabled = true
+value = 0.048
+[when.settings.temperature]
+chamber = 35
+[when.settings.z_hop]
+above = 0
+below = 0
+surfaces = "all"
+
+[[when]]
+printer = "creality/ender-3-v3-plus"
+[when.settings.cooling]
+min_layer_time = 4
+[when.settings.flow]
+ratio = 0.95
+[when.settings.temperature]
+chamber = 35
+first_layer_nozzle = 230
+nozzle = 230
+[when.settings.z_hop]
+above = 0
+below = 0
+surfaces = "all"
+
+[[when]]
+printer = "creality/ender-3-v4"
+[when.settings.cooling]
+min_layer_time = 14
+min_speed = 20
+[when.settings.flow]
+ratio = 0.95
+[when.settings.material]
+density = 1.24
+price = 30
+[when.settings.pressure_advance]
+value = 0.048
+[when.settings.retraction]
+before_wipe = "90%"
+deretraction_speed = 30
+length = 0.4
+speed = 30
+[when.settings.temperature]
+chamber = 35
+
+[[when]]
+printer = "creality/hi"
+[when.settings.auxiliary_fan]
+speed = 0
+[when.settings.cooling]
+min_layer_time = 12
+min_speed = 20
+[when.settings.flow]
+ratio = 0.95
+[when.settings.pressure_advance]
+value = 0.026
+[when.settings.retraction]
+before_wipe = "100%"
+
+[[when]]
+printer = "creality/k1-cfs-c"
+[when.settings.gcode]
+filament_start = '''
+;filament start gcode
+{if (layer_z > first_layer_height) }
+M104 S[nozzle_temperature]
+{else} 
+M104 S[first_layer_temperature]
+{endif}
+'''
+[when.settings.pressure_advance]
+value = 0.052
+[when.settings.retraction]
+before_wipe = "90%"
+length = 0.6
+
+[[when]]
+printer = ["creality/k1-cfs-c", "creality/k1-max-cfs-c", "creality/k1c", "creality/k1c-cfs-c", "creality/k2", "creality/k2-pro", "creality/sermoon-m300"]
+[when.settings.cooling]
+min_layer_time = 12
+min_speed = 20
+[when.settings.flow]
+ratio = 0.95
+[when.settings.z_hop]
+type = "slope"
+
+[[when]]
+printer = "creality/k1-max-cfs-c"
+[when.settings.gcode]
+filament_start = '''
+;filament start gcode
+{if (layer_z > initial_layer_print_height) }
+M104 S[nozzle_temperature]
+{else} 
+M104 S[first_layer_temperature]
+{endif}
+'''
+[when.settings.pressure_advance]
+value = 0.052
+[when.settings.retraction]
+before_wipe = "90%"
+length = 0.6
+
+[[when]]
+printer = ["creality/k1-se", "creality/k1-se-cfs-c"]
+[when.settings.auxiliary_fan]
+speed = 0
+[when.settings.cooling]
+min_layer_time = 14
+min_speed = 20
+[when.settings.fan]
+max_layer_time = 80
+[when.settings.flow]
+ratio = 0.95
+[when.settings.pressure_advance]
+value = 0.042
+[when.settings.temperature]
+chamber = 35
+
+[[when]]
+printer = ["creality/k1c", "creality/k1c-cfs-c"]
+[when.settings.gcode]
+filament_end = '''
+;filament end gcode 
+'''
+filament_start = '''
+;filament start gcode
+{if (layer_z > first_layer_height) }
+M104 S[nozzle_temperature]
+{else} 
+M104 S[first_layer_temperature]
+{endif}
+
+'''
+[when.settings.pressure_advance]
+value = 0.052
+[when.settings.retraction]
+before_wipe = "90%"
+length = 0.6
+[when.settings.temperature.bed]
+engineering = 50
+[when.settings.temperature.first_layer_bed]
+cool = 50
+engineering = 50
+[when.settings.wipe]
+distance = 1
+
+[[when]]
+printer = ["creality/k2", "creality/k2-pro"]
+[when.settings.cooling]
+min_layer_time = 10
+[when.settings.retraction]
+length = 0.4
+[when.settings.temperature]
+chamber = 35
+
+[[when]]
+printer = "creality/k2-plus"
+[when.settings.cooling]
+min_layer_time = 4
+min_speed = 20
+[when.settings.flow]
+ratio = 0.95
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+[when.settings.pressure_advance]
+enabled = true
+value = 0.04
+[when.settings.retraction]
+length = 0.8
+[when.settings.temperature]
+chamber = 35
+
+[[when]]
+printer = ["creality/k2-se", "creality/sermoon-m300"]
+[when.settings.auxiliary_fan]
+speed = 0
+[when.settings.cooling]
+min_layer_time = 12
+min_speed = 20
+[when.settings.flow]
+ratio = 0.95
+[when.settings.retraction]
+before_wipe = "90%"
+length = 0.4
+
+[[when]]
+printer = "creality/sparkx-i7"
+[when.settings.auxiliary_fan]
+speed = 0
+[when.settings.cooling]
+min_layer_time = 12
+[when.settings.exhaust_fan]
+during_print_speed = 0
+on_completion_speed = 0
+[when.settings.fan.overhang]
+threshold = "10%"
+[when.settings.flow]
+max_volumetric_speed = 12
+[when.settings.pressure_advance]
+enabled = true
+value = 0.13
+[when.settings.temperature.bed]
+cool = 50
+engineering = 50
+[when.settings.temperature.first_layer_bed]
+cool = 50
+engineering = 50

@@ -1,0 +1,90 @@
+schema = 1
+kind = "printer"
+id = "vivedino/xplorer-dual-gantry"
+name = "Xplorer Dual Gantry"
+extends = "vivedino/klipper-base"
+
+[printer]
+maker = "Vivedino"
+model = "Xplorer Dual Gantry"
+nozzles = [0.4, 0.6, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["high"]
+tools = 2
+image = "assets/vivedino/xplorer-dual-gantry.png"
+bed = { model = "assets/vivedino/xplorer-dual-gantry-bed.stl", texture = "assets/vivedino/xplorer-dual-gantry-bed.svg" }
+default = { process = "vivedino/standard-0.40", filaments = ["generic/pla"] }
+starter_filaments = ["generic/abs", "generic/asa", "generic/pa", "generic/pa-cf", "generic/pc", "generic/petg", "generic/pla", "generic/pla-cf", "generic/pva", "generic/tpu"]
+codes = { vivedino = "XplorerDualGantry" }
+
+[installed]
+nozzle_material = "hardened_steel"
+
+[settings.gcode]
+start = '''
+M104 S{first_layer_temperature[0]} T0
+M104 S{first_layer_temperature[1]} T1
+M140 S[first_layer_bed_temperature] ; set bed temp
+M190 S[first_layer_bed_temperature] ; wait for bed temp
+M109 S{first_layer_temperature[0]} T0
+M109 S{first_layer_temperature[1]} T1
+start_print
+G1 F5000
+{if first_layer_temperature[1] !=0 }
+Tool1
+brush_Tool1
+{endif}
+{if first_layer_temperature[0] !=0 }
+Tool0
+brush_Tool0
+{endif}
+{if first_layer_temperature[1] !=0 }
+Tool1
+G1 Y280 X10.0 Z0.38 F5000.0 
+G1 Y100 X10.0 Z0.38 F1500.0 E15 
+G1 Y100 X10.4 Z0.38 F5000.0 
+G1 Y280 X10.4 Z0.38 F1500.0 E30
+G92 E0
+G1 Z2 F2000
+{endif}
+G1 F5000
+{if first_layer_temperature[0] !=0 }
+Tool0
+G1 Y280 X11.0 Z0.38 F5000.0 
+G1 Y100 X11.0 Z0.38 F1500.0 E15 
+G1 Y100 X11.4 Z0.38 F5000.0 
+G1 Y280 X11.4 Z0.38 F1500.0 E30
+G92 E0
+G1 Z2 F2000
+{endif}
+G1 F5000
+M400
+SKEW_PROFILE LOAD=SKEW1
+G28 X
+G28 Y
+Tool{initial_extruder}
+START_PRINTING_MODE
+
+'''
+
+[settings.independent_extruders]
+enabled = true
+first_tool_position = "rear_left"
+gantry_count = 2
+mode_active_tools = ["0:P", "0:P,1:C", "0:P,1:M"]
+mode_gcode = ['''
+SET_PRINT_MODE MODE=PRIMARY''', '''
+SET_PRINT_MODE MODE=COPY''', '''
+SET_PRINT_MODE MODE=MIRROR''']
+mode_names = ["primary", "copy", "mirror"]
+tools_per_gantry = 1
+
+[[when]]
+nozzle = 0.4
+[when.printer]
+default = { process = "vivedino/standard-0.20" }
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "vivedino/standard-0.30" }

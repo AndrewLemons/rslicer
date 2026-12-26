@@ -1,0 +1,110 @@
+schema = 1
+kind = "filament"
+id = "beta/tpu-base"
+name = "BETA TPU base"
+extends = "base/tpu"
+abstract = true
+
+[settings.auxiliary_fan]
+off_first_layers = 3
+
+[settings.drying]
+cooling_temperature = [40]
+softening_temperature = [50]
+
+[settings.drying.ams]
+heat_distortion_temperature = [45]
+temperature = [65, 75, 45, 45]
+time = [12, 18, 12, 18]
+
+[settings.drying.chamber]
+time = [16]
+
+[settings.flow]
+max_volumetric_speed = 2.8
+volumetric_speed_coefficients = [0, 0, 0, 0, 0, 0]
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+
+'''
+filament_start = '''
+; filament start gcode
+{if  (bed_temperature[current_extruder] >35)||(bed_temperature_initial_layer[current_extruder] >35)}M106 P3 S255
+{elsif(bed_temperature[current_extruder] >30)||(bed_temperature_initial_layer[current_extruder] >30)}M106 P3 S180
+{endif}
+
+{if activate_air_filtration[current_extruder] && support_air_filtration}
+M106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} 
+{endif}'''
+
+[settings.material]
+adhesiveness = 600
+price = 59.99
+
+[settings.ramming.multi_tool]
+flow = 3.2
+volume = 0.1
+
+[settings.retraction]
+length = 0.4
+
+[settings.retraction.extruder_change]
+length = 0
+
+[settings.temperature.bed]
+supertack = 0
+
+[settings.temperature.first_layer_bed]
+supertack = 0
+
+[[when]]
+printer = "bambu/a1"
+[when.settings.material]
+density = 1.22
+[when.settings.temperature.bed]
+high_temperature = 45
+textured_pei = 45
+[when.settings.temperature.first_layer_bed]
+high_temperature = 45
+textured_pei = 45
+
+[[when]]
+printer = "bambu/a1-mini"
+[when.settings.material]
+density = 1.22
+[when.settings.temperature.bed]
+high_temperature = 30
+textured_pei = 30
+[when.settings.temperature.first_layer_bed]
+high_temperature = 30
+textured_pei = 30
+
+[[when]]
+printer = "bambu/h2d"
+[when.settings.auxiliary_fan]
+speed = 100
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+'''
+[when.settings.material]
+printable_extruders = 2
+[when.settings.ramming.extruder_change]
+pre_cooling_temperature = 195
+travel_time = 20
+volumetric_speed = 0.7
+[when.settings.retraction]
+deretraction_speed = 10
+length = 2
+speed = 10
+[when.settings.retraction.extruder_change]
+enabled = true
+[when.settings.temperature.bed]
+engineering = 35
+[when.settings.temperature.first_layer_bed]
+engineering = 35

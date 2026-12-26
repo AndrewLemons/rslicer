@@ -1,0 +1,36 @@
+schema = 1
+kind = "process"
+id = "prusa/fine-0.10"
+name = "Fine"
+extends = "prusa/base"
+
+[for]
+printer = "prusa/coreone-indx-base"
+
+[settings.acceleration]
+inner_wall = 4000
+outer_wall = 3000
+
+[settings.bottom_shell]
+layers = 7
+
+[settings.layer]
+height = 0.1
+
+[settings.speed]
+bridge = 40
+inner_wall = 200
+small_wall = 150
+top_surface = 100
+
+[settings.speed.overhang]
+from_10_percent = 60
+from_25_percent = 35
+from_50_percent = 20
+
+[settings.support]
+pattern_spacing = 2
+threshold_angle = 35
+
+[settings.top_shell]
+layers = 9

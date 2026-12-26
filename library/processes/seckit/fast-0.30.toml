@@ -1,0 +1,14 @@
+schema = 1
+kind = "process"
+id = "seckit/fast-0.30"
+name = "Fast"
+extends = "seckit/base"
+
+[for]
+printer = "seckit/base"
+
+[settings.layer]
+height = 0.3
+
+[settings.line_width]
+top_surface = 0.5

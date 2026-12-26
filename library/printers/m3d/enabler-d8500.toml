@@ -1,0 +1,130 @@
+schema = 1
+kind = "printer"
+id = "m3d/enabler-d8500"
+name = "Enabler D8500"
+extends = "m3d/base"
+
+[printer]
+maker = "M3D"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+tools = 2
+image = "assets/m3d/enabler-d8500.png"
+bed = { model = "assets/m3d/enabler-d8500-bed.stl", texture = "assets/m3d/enabler-d8500-bed.svg" }
+default = { process = "m3d/standard-0.20", filaments = ["m3d/enabler-pla"] }
+starter_filaments = ["generic/pla"]
+codes = { m3d = "M3D_D8500" }
+
+[installed]
+nozzle_material = "brass"
+
+[settings.bed]
+printable_area = [[0, 0], [210, 0], [210, 150], [0, 150]]
+
+[settings.capabilities]
+auxiliary_fan = true
+
+[settings.gcode]
+end = '''
+; ===== ORCA END GCODE =====
+M400
+M83
+G92 E0
+G1 E-17 F1800           ; retract BEFORE any moves or power changes
+
+; Now lift and park
+G91
+G1 Z2 F2000
+G90
+G1 X100 Y160 F3000      ; parking point
+
+; Power down in order
+M104 T0 S0
+M104 T1 S0
+M106 S50                ; keep fan at ~50% while cooling (adjust if desired)
+; (Leave steppers on by omitting M84)
+; ===== END ORCA END GCODE =====
+'''
+start = '''
+; ===== ORCA START GCODE =====
+; minx:{first_layer_print_min[0]}
+; miny:{first_layer_print_min[1]}
+; maxx:{first_layer_print_max[0]}
+; maxy:{first_layer_print_max[1]}
+; used_0:{is_extruder_used[0]}
+; used_1:{is_extruder_used[1]}
+
+; Heaters
+{if is_extruder_used[0]}M104 T0 S{first_layer_temperature[0]}{endif}
+{if !is_extruder_used[0]}M104 T0 S150{endif}
+{if is_extruder_used[1]}M104 T1 S{first_layer_temperature[1]}{endif}
+{if !is_extruder_used[1]}M104 T1 S150{endif}
+M140 S0
+M106 S50
+
+; Home and clearance
+G28 X Y
+G28 Z
+G91
+G1 Z10 F1200            ; lift 10mm
+G90
+
+; Bed wait (dummy)
+M190 S0
+
+; Wait for target temps
+{if is_extruder_used[0]}M109 T0 S{first_layer_temperature[0]}{endif}
+{if is_extruder_used[1]}M109 T1 S{first_layer_temperature[1]}{endif}
+
+; Absolute XYZ / Relative E
+G90
+M83
+
+; ===== Dynamic Bed Leveling ====
+T0
+G1 Z3 F3000
+G1 X15 Y15 F6000
+G1 Z0.25 F1000; Otherwise Orca displays with a 3mm height
+; Single probe touch
+G30
+M420 S1
+; Bias the contact as -0.25 and fix Z-zero
+G92 Z-0.25        ; probed contact now treated as Z = -0.25
+G1 Z0.3 F300
+
+; ===== PRIME / TWO-LINE WIPES (sparse, no air extrude) =====
+
+; --- Tool 0: lines at Y=5 and Y=6 ---
+{if is_extruder_used[0]}
+T0
+G92 E0
+G1 X20 Y5 F3000
+G1 Z0.30 F600
+G1 X180 E18 F700
+G1 Y6.0 F1200
+G1 X20 E18 F700
+G92 E0
+{endif}
+
+; --- Tool 1: lines at Y=7 and Y=8 ---
+{if is_extruder_used[1]}
+T1
+G92 E0
+G1 X20 Y7 F3000
+G1 Z0.30 F600
+G1 X180 E18 F700
+G1 Y8.0 F1200
+G1 X20 E18 F700
+G92 E0
+{endif}
+
+; Activate initial tool (no retracts; Orca starts immediately)
+T{initial_extruder}
+G92 E0
+; ===== END ORCA START GCODE =====
+'''
+
+[settings.limits.max_speed]
+x = 400
+y = 300

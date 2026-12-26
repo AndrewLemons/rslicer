@@ -1,0 +1,194 @@
+schema = 1
+kind = "printer"
+id = "flashforge/guider-3-ultra"
+name = "Guider 3 Ultra"
+extends = "flashforge/klipper-base"
+
+[printer]
+maker = "Flashforge"
+nozzles = [0.4, 0.6, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/flashforge/guider-3-ultra.png"
+bed = { model = "assets/flashforge/guider-3-ultra-bed.stl", texture = "assets/flashforge/guider-3-ultra-bed.svg" }
+default = { process = "flashforge/standard-0.20", filaments = ["flashforge/generic-pla"] }
+starter_filaments = ["flashforge/fusrock-nexpa-cf25", "flashforge/fusrock-paht-cf", "flashforge/fusrock-pet-cf", "flashforge/fusrock-s-multi", "flashforge/fusrock-s-paht", "flashforge/generic-abs", "flashforge/generic-asa", "flashforge/generic-hips", "flashforge/generic-petg", "flashforge/generic-petg-cf", "flashforge/generic-pla", "flashforge/generic-pla-cf", "flashforge/generic-pva", "flashforge/polymaker-copa", "flashforge/polymaker-s1"]
+
+[installed]
+nozzle_material = "stainless_steel"
+
+[settings.bed]
+printable_area = [[-150, -165], [150, -165], [150, 165], [-150, 165]]
+printable_height = 600
+
+[settings.capabilities]
+multiple_bed_types = false
+
+[settings.clearance]
+height_to_rod = 50
+radius = 57
+
+[settings.gcode]
+before_layer_change = '''
+;BEFORE_LAYER_CHANGE
+;[layer_z]
+G92 E0'''
+end = '''
+G1 E-3 F3600
+G0 X50 Y50 F30000
+M104 S0 T0
+M104 S0 T1'''
+filament_change = '''
+; change filament start
+{if total_toolchanges == 0 and current_extruder == 1}
+M104 S0 T0
+{elsif total_toolchanges > 0 and current_extruder == 0}
+M104 S{nozzle_temperature[0]}
+{if layer_z == initial_layer_print_height}
+T1
+M109 S{nozzle_temperature_initial_layer[1]} T1
+{else}
+T1
+M109 S{nozzle_temperature[1]} T1
+{endif}
+{elsif total_toolchanges > 0 and current_extruder == 1}
+M104 S{nozzle_temperature[1]}
+{if layer_z == initial_layer_print_height}
+T0
+M109 S{nozzle_temperature_initial_layer[0]} T0
+{else}
+T0
+M109 S{nozzle_temperature[0]} T0
+{endif}
+{endif}
+'''
+file_header = ""
+start = '''
+M190 S[bed_temperature_initial_layer_single]
+{if total_toolchanges < 1}
+M109 S[nozzle_temperature_initial_layer] T[initial_extruder]
+T[initial_extruder]
+G21
+G90
+M83
+G1 Z0.3 F400
+G1 X-145 Y{random(-160,-152)} F4800
+G1 X-95 Y{random(-160,-152)} E30 F400
+G92 E0
+G1 Z10 F2000 ; move up from purge line
+G1 X-80 F4800 ; move away from purge line
+{else}
+M109 S{nozzle_temperature_initial_layer[0] - 30} T0
+M109 S{nozzle_temperature_initial_layer[1] - 30} T1
+{if initial_extruder==0}
+M109 S{nozzle_temperature_initial_layer[1]} T1
+T1
+G21
+G90
+M83
+G1 Z0.3 F400
+G1 X-145 Y{random(-160,-152)} F4800
+G1 X-95 Y{random(-160,-152)} E30 F400
+G1 E-15 F1800
+G92 E0
+G1 Z10 F2000 ; move up from purge line
+G1 X-80 F4800 ; move away from purge line
+M104 S{nozzle_temperature_initial_layer[1]-30} T1
+M109 S{nozzle_temperature_initial_layer[0]} T0
+T0
+G1 Z0.3 F400
+G1 X145 Y{random(-160,-152)} F4800
+G1 X95 Y{random(-160,-152)} E30 F400
+G1 E-0.8 F1800
+G92 E0
+G1 Z10 F2000 ; move up from purge line
+G1 X80 F4800 ; move away from purge line
+G92 E0
+{elsif current_extruder == 1}
+M109 S{nozzle_temperature_initial_layer[0]} T0
+T0
+G21
+G90
+M83
+G1 Z0.3 F400
+G1 X-145 Y{random(-160,-152)} F4800
+G1 X-95 Y{random(-160,-152)} E30 F400
+G1 E-15 F1800
+G92 E0
+G1 Z10 F2000 ; move up from purge line
+G1 X-80 F4800 ; move away from purge line
+M104 S{nozzle_temperature_initial_layer[0]-30} T0
+M109 S{nozzle_temperature_initial_layer[1]} T1
+T1
+G1 Z0.3 F400
+G1 X145 Y{random(-160,-152)} F4800
+G1 X95 Y{random(-160,-152)} E30 F400
+G1 E-0.8 F1800
+G92 E0
+G1 Z10 F2000 ; move up from purge line
+G1 X80 F4800 ; move away from purge line
+G92 E0
+{endif}
+{endif}
+
+'''
+
+[settings.multi_material]
+single_extruder = true
+
+[settings.output]
+as_3mf = false
+
+[settings.retraction]
+deretraction_speed = 35
+speed = 35
+
+[settings.retraction.tool_change]
+extra_restart_length = -0.8
+length = 15
+
+[settings.z_hop]
+type = "normal"
+
+[[when]]
+nozzle = [0.6, 0.8]
+[when.settings.clearance]
+height_to_lid = 34
+[when.settings.gcode]
+layer_change = ""
+[when.settings.layer]
+min_height = 0.18
+[when.settings.output]
+thumbnails = [{ size = [48, 48], format = "png" }, { size = [300, 300], format = "png" }]
+[when.settings.prime_tower]
+purge = true
+[when.settings.ramming]
+enabled = true
+[when.settings.retraction]
+before_wipe = "70%"
+deretraction_speed = 30
+min_travel = 2
+speed = 40
+[when.settings.wipe]
+distance = 1
+[when.settings.z_hop]
+height = 0.6
+type = "spiral"
+
+[[when]]
+nozzle = 0.8
+[when.printer]
+default = { process = "flashforge/standard-0.40" }
+[when.settings.layer]
+max_height = 0.5
+min_height = 0.3
+[when.settings.retraction]
+deretraction_speed = 40
+speed = 50
+[when.settings.z_hop]
+height = 1
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "flashforge/standard-0.30" }

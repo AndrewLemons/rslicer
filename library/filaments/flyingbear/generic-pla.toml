@@ -1,0 +1,18 @@
+schema = 1
+kind = "filament"
+id = "flyingbear/generic-pla"
+name = "Generic PLA"
+extends = "flyingbear/pla-base"
+replaces = "generic/pla"
+
+[filament]
+codes = { bambu = "GFL99" }
+
+[for]
+printer = ["flyingbear/ghost-6", "flyingbear/reborn3"]
+
+[settings.material]
+vendor = "Generic"
+
+[settings.pressure_advance]
+value = 0.032

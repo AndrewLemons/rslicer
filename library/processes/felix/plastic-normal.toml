@@ -1,0 +1,21 @@
+schema = 1
+kind = "process"
+id = "felix/plastic-normal"
+name = "Plastic Normal"
+extends = "felix/base"
+
+[for]
+printer = ["felix/pro-3", "felix/pro-l-3.0", "felix/pro-xl-3.0", "felix/tec-4"]
+
+[settings.bottom_shell]
+layers = 4
+
+[settings.layer]
+height = 0.2
+
+[settings.support]
+bottom_z_distance = 0.4
+top_z_distance = 0.4
+
+[settings.top_shell]
+layers = 4

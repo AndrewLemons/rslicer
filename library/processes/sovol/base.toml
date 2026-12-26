@@ -1,0 +1,337 @@
+schema = 1
+kind = "process"
+id = "sovol/base"
+name = "Sovol base"
+extends = "base/common"
+abstract = true
+
+[settings.acceleration]
+default = 40000
+first_layer = 1000
+inner_wall = 12000
+outer_wall = 10000
+top_surface = 5000
+travel = 40000
+
+[settings.acceleration.to_deceleration]
+factor = "25%"
+
+[settings.bridge]
+thick = true
+
+[settings.brim]
+gap = 0
+
+[settings.elephant_foot]
+compensation = 0.1
+
+[settings.flow_ratio]
+bridge = 1.2
+
+[settings.ironing]
+flow = "15%"
+line_spacing = 0.25
+speed = 15
+
+[settings.line_width]
+internal_solid_infill = 0.4
+support = 0.45
+top_surface = 0.38
+
+[settings.output]
+filename_format = "{printer_model}_{input_filename_base}_{filament_type[0]}_{layer_height}_{print_time}.gcode"
+
+[settings.skirt]
+distance = 3
+layers = 2
+loops = 1
+
+[settings.sparse_infill]
+density = "10%"
+min_area = 10
+
+[settings.speed]
+first_layer = 55
+first_layer_infill = 105
+first_layer_travel = "60%"
+gap_fill = 200
+inner_wall = 400
+internal_bridge = 150
+internal_solid_infill = 200
+outer_wall = 350
+slow_layers = 3
+sparse_infill = 500
+support = 100
+top_surface = 200
+travel = 1000
+
+[settings.speed.overhang]
+from_50_percent = 15
+
+[settings.support]
+pattern = "rectilinear"
+pattern_spacing = 0.2
+threshold_angle = 40
+xy_distance = 0.5
+
+[settings.support.interface]
+bottom_layers = -1
+top_spacing = 0.2
+
+[settings.support.tree]
+branch_angle = 40
+
+[settings.top_shell]
+layers = 4
+
+[settings.top_surface]
+pattern = "monotonic"
+
+[settings.wall]
+detect_thin = true
+generator = "classic"
+loops = 3
+single_on_top = true
+
+[[when]]
+nozzle = [0.2, 0.6, 0.8, 1.0]
+[when.settings.acceleration]
+internal_solid_infill = "50%"
+[when.settings.flow_ratio]
+top_surface = 0.9
+[when.settings.jerk]
+first_layer = 5
+infill = 5
+inner_wall = 5
+outer_wall = 5
+top_surface = 5
+[when.settings.output]
+filename_format = "{input_filename_base}_{nozzle_diameter[0]}n_{filament_type[0]}_{layer_height}_{print_time}.gcode"
+[when.settings.prime_tower]
+enabled = false
+[when.settings.sparse_infill]
+min_area = 0
+[when.settings.speed.overhang]
+from_50_percent = 0
+
+[[when]]
+nozzle = 0.4
+nozzle_flow = "high"
+[when.settings.acceleration]
+internal_solid_infill = "50%"
+[when.settings.flow_ratio]
+top_surface = 0.9
+[when.settings.jerk]
+first_layer = 5
+infill = 5
+inner_wall = 5
+outer_wall = 5
+top_surface = 5
+[when.settings.output]
+filename_format = "{input_filename_base}_{nozzle_diameter[0]}n_{filament_type[0]}_{layer_height}_{print_time}.gcode"
+[when.settings.prime_tower]
+enabled = false
+[when.settings.sparse_infill]
+min_area = 0
+[when.settings.speed.overhang]
+from_50_percent = 0
+
+[[when]]
+printer = ["sovol/sv01", "sovol/sv06-plus-ace", "sovol/sv08-max"]
+[when.settings.acceleration]
+internal_solid_infill = "50%"
+[when.settings.flow_ratio]
+top_surface = 0.9
+[when.settings.jerk]
+first_layer = 5
+infill = 5
+inner_wall = 5
+outer_wall = 5
+top_surface = 5
+[when.settings.output]
+filename_format = "{input_filename_base}_{nozzle_diameter[0]}n_{filament_type[0]}_{layer_height}_{print_time}.gcode"
+[when.settings.prime_tower]
+enabled = false
+[when.settings.sparse_infill]
+min_area = 0
+[when.settings.speed.overhang]
+from_50_percent = 0
+
+[[when]]
+printer = ["sovol/sv01-pro", "sovol/sv02", "sovol/sv05", "sovol/sv06-plus", "sovol/sv07-plus"]
+[when.settings.acceleration.to_deceleration]
+factor = "50%"
+[when.settings.speed]
+support = 40
+travel = 150
+
+[[when]]
+printer = "sovol/sv06"
+nozzle_flow = "standard"
+[when.settings.acceleration.to_deceleration]
+factor = "50%"
+[when.settings.speed]
+support = 40
+travel = 150
+
+[[when]]
+printer = "sovol/sv06-ace"
+nozzle = 0.4
+[when.settings.acceleration]
+bridge = "100%"
+[when.settings.acceleration.to_deceleration]
+enabled = false
+factor = "50%"
+[when.settings.flow_ratio]
+top_surface = 0.8
+[when.settings.seam]
+gap = "5%"
+[when.settings.skirt]
+distance = 5
+layers = 1
+[when.settings.speed]
+skirt = 30
+support = 80
+travel = 600
+[when.settings.speed.overhang]
+from_50_percent = 30
+from_75_percent = 20
+[when.settings.support]
+pattern_spacing = 2.5
+threshold_angle = 20
+xy_distance = 0.35
+[when.settings.support.interface]
+top_spacing = 0.5
+[when.settings.top_surface]
+pattern = "monotonic_line"
+[when.settings.wall]
+detect_thin = false
+loops = 2
+
+[[when]]
+printer = "sovol/sv08"
+nozzle = 0.4
+[when.settings.acceleration]
+bridge = "100%"
+[when.settings.acceleration.to_deceleration]
+factor = "50%"
+[when.settings.output]
+filename_format = "{input_filename_base}_{filament_type[0]}_{layer_height}_{print_time}.gcode"
+[when.settings.seam]
+gap = "5%"
+[when.settings.skirt]
+distance = 0
+layers = 1
+[when.settings.sparse_infill]
+min_area = 0
+[when.settings.speed]
+support = 80
+travel = 600
+[when.settings.speed.overhang]
+from_50_percent = 30
+[when.settings.support]
+pattern_spacing = 2.5
+threshold_angle = 20
+xy_distance = 0.35
+[when.settings.support.interface]
+top_spacing = 0.5
+[when.settings.top_shell]
+thickness = 1
+[when.settings.top_surface]
+pattern = "monotonic_line"
+[when.settings.wall]
+loops = 2
+
+[[when]]
+printer = "sovol/zero"
+[when.settings.acceleration]
+internal_solid_infill = "50%"
+[when.settings.flow_ratio]
+internal_bridge = 1.2
+top_surface = 0.9
+[when.settings.ironing]
+flow = "10%"
+line_spacing = 0.1
+speed = 20
+[when.settings.jerk]
+first_layer = 5
+infill = 5
+inner_wall = 5
+outer_wall = 5
+top_surface = 5
+travel = 5
+[when.settings.output]
+filename_format = "{input_filename_base}_{nozzle_diameter[0]}n_{filament_type[0]}_{layer_height}_{print_time}.gcode"
+[when.settings.prime_tower]
+enabled = false
+[when.settings.seam]
+position = "nearest"
+[when.settings.skirt]
+distance = 2
+[when.settings.slicing]
+resolution = 0.01
+[when.settings.sparse_infill]
+min_area = 0
+pattern = "grid"
+[when.settings.speed.overhang]
+from_50_percent = 0
+from_75_percent = 0
+[when.settings.support]
+pattern_spacing = 2
+[when.settings.support.interface]
+bottom_layers = 0
+top_spacing = 0
+[when.settings.top_shell]
+thickness = 0.6
+[when.settings.travel]
+avoid_crossing_walls = true
+max_detour = 10
+[when.settings.wall]
+detect_overhang = false
+loops = 2
+
+[[when]]
+printer = "sovol/zero"
+nozzle = [0.2, 0.6, 0.8, 1.0]
+[when.settings.bottom_shell]
+thickness = 0.8
+[when.settings.wall]
+loops = 3
+
+[[when]]
+printer = "sovol/zero"
+nozzle = [0.2, 1.0]
+[when.settings.top_shell]
+thickness = 1
+[when.settings.wall]
+loops = 2
+
+[[when]]
+printer = "sovol/zero"
+nozzle = 1.0
+[when.settings.ironing]
+flow = "15%"
+line_spacing = 0.25
+speed = 15
+[when.settings.seam]
+position = "aligned"
+[when.settings.skirt]
+distance = 0.8
+layers = 1
+[when.settings.slicing]
+resolution = 0.012
+[when.settings.sparse_infill]
+min_area = 15
+[when.settings.speed.overhang]
+from_50_percent = 30
+from_75_percent = 20
+[when.settings.support]
+pattern_spacing = 3.5
+threshold_angle = 50
+xy_distance = 0.35
+[when.settings.support.interface]
+bottom_layers = -1
+top_spacing = 0.2
+[when.settings.wall]
+detect_overhang = true
+loops = 3

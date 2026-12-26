@@ -1,0 +1,26 @@
+schema = 1
+kind = "filament"
+id = "orca-arena/pa-cf"
+name = "PA-CF"
+extends = "base/pa-cf"
+
+[for]
+printer = "orca-arena/x1-carbon"
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.fan]
+full_speed_layer = 2
+
+[settings.flow]
+ratio = 0.96
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+M106 P3 S0
+'''
+
+[settings.material]
+density = 1.09
+price = 84.99
+vendor = "Orca Arena"

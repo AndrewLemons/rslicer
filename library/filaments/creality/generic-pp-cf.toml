@@ -1,0 +1,74 @@
+schema = 1
+kind = "filament"
+id = "creality/generic-pp-cf"
+name = "Generic PP-CF"
+extends = "base/pp-cf"
+replaces = "generic/pp-cf"
+
+[filament]
+codes = { bambu = "GFP96" }
+
+[for]
+printer = "creality/k2-plus"
+nozzle = 0.4
+
+[settings.auxiliary_fan]
+speed = 60
+
+[settings.cooling]
+min_layer_time = 12
+min_speed = 20
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.fan]
+max_layer_time = 30
+max_speed = 80
+min_speed = 40
+
+[settings.fan.overhang]
+threshold = "10%"
+
+[settings.flow]
+ratio = 0.95
+
+[settings.gcode]
+filament_end = '''
+;filament end gcode '''
+filament_start = '''
+; filament start gcode
+{if (layer_z > first_layer_height) }
+M104 S[nozzle_temperature]
+{else} 
+M104 S[first_layer_temperature]
+{endif}'''
+
+[settings.material]
+min_nozzle_hardness = 0
+price = 23
+vendor = "Generic"
+
+[settings.retraction]
+before_wipe = "100%"
+
+[settings.temperature]
+chamber = 35
+control_chamber = true
+first_layer_nozzle = 260
+max_nozzle = 270
+nozzle = 260
+softening = 100
+
+[settings.temperature.bed]
+cool = 80
+engineering = 45
+high_temperature = 80
+textured_pei = 80
+
+[settings.temperature.first_layer_bed]
+cool = 80
+engineering = 45
+high_temperature = 80
+textured_pei = 80

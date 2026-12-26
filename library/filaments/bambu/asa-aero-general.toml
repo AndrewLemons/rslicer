@@ -1,0 +1,47 @@
+schema = 1
+kind = "filament"
+id = "bambu/asa-aero-general"
+name = "ASA-Aero"
+extends = "base/asa-aero"
+
+[filament]
+codes = { bambu = "GFB02" }
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+filament_start = '''
+; Filament gcode
+'''
+
+[settings.material]
+min_nozzle_hardness = 3
+price = 46.99
+vendor = "Bambu Lab"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 12
+
+[settings.retraction]
+length = 1.5
+
+[settings.temperature]
+softening = 110
+
+[settings.temperature.bed]
+engineering = 100
+high_temperature = 100
+textured_pei = 100
+
+[settings.temperature.first_layer_bed]
+engineering = 105
+high_temperature = 105
+textured_pei = 105
+
+[settings.wipe]
+distance = 5
+
+[settings.z_hop]
+type = "normal"

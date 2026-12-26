@@ -1,0 +1,71 @@
+schema = 1
+kind = "filament"
+id = "flashforge/pa6-cf"
+name = "PA6-CF"
+extends = "base/pa6-cf"
+
+[for]
+printer = ["flashforge/ad5x", "flashforge/adventurer-5m", "flashforge/adventurer-5m-pro"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.cooling]
+min_layer_time = 10
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.fan]
+max_layer_time = 30
+min_speed = 10
+off_first_layers = 1
+support_interface_speed = 20
+
+[settings.fan.overhang]
+speed = 30
+threshold = "25%"
+
+[settings.filament_change]
+unloading_speed = 35
+unloading_start_speed = 40
+
+[settings.flow]
+max_volumetric_speed = 5
+ratio = 0.97
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode'''
+
+[settings.material]
+min_nozzle_hardness = 0
+price = 300
+vendor = "Flashforge"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.035
+
+[settings.prime_tower]
+min_purge = 5
+
+[settings.temperature]
+first_layer_nozzle = 245
+max_nozzle = 260
+min_nozzle = 230
+nozzle = 245
+softening = 90
+
+[settings.temperature.bed]
+cool = 85
+engineering = 85
+high_temperature = 95
+supertack = 60
+textured_pei = 85
+
+[settings.temperature.first_layer_bed]
+cool = 85
+engineering = 85
+high_temperature = 95
+supertack = 60
+textured_pei = 85

@@ -1,0 +1,14 @@
+schema = 1
+kind = "filament"
+id = "flyingbear/pla"
+name = "PLA"
+extends = "flyingbear/pla-base"
+
+[for]
+printer = "flyingbear/s1"
+
+[settings.material]
+vendor = "FlyingBear"
+
+[settings.pressure_advance]
+value = 0.032

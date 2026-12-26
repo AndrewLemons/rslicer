@@ -1,0 +1,13 @@
+schema = 1
+kind = "process"
+id = "felix/plastic-coarse"
+name = "Plastic Coarse"
+extends = "felix/base"
+
+[for]
+printer = ["felix/pro-3", "felix/pro-l-3.0", "felix/pro-xl-3.0", "felix/tec-4"]
+nozzle = [0.35, 0.5, 0.7]
+
+[settings.layer]
+first_layer_height = 0.3
+height = 0.3

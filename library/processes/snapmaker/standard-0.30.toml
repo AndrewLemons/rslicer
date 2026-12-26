@@ -1,0 +1,18 @@
+schema = 1
+kind = "process"
+id = "snapmaker/standard-0.30"
+name = "Standard"
+extends = "snapmaker/base"
+description = "It has a big layer height, and results in apparent layer lines and ordinary printing quality and printing time."
+
+[for]
+printer = ["snapmaker/marlin2-base", "snapmaker/u1"]
+nozzle = 0.6
+
+[settings.layer]
+height = 0.3
+
+[[when]]
+printer = "snapmaker/u1"
+[when.settings.support]
+threshold_angle = 35

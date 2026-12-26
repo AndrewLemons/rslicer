@@ -1,0 +1,112 @@
+schema = 1
+kind = "printer"
+id = "meltingplot/base"
+name = "Meltingplot base"
+extends = "base/reprapfirmware"
+abstract = true
+
+[settings.bed]
+printable_area = [[0, 0], [850, 0], [850, 405], [0, 405]]
+
+[settings.clearance]
+height_to_lid = 30
+height_to_rod = 30
+
+[settings.fan]
+kick_start_time = 0.5
+speed_up_time = 0.5
+
+[settings.gcode]
+before_layer_change = '''
+;BEFORE_LAYER_CHANGE
+;[layer_z]
+'''
+end = '''
+G90
+G1 Z{min(max_layer_z + 5, printable_height)} F600
+M98 P"0:/sys/meltingplot/print_end"'''
+filament_change = ""
+pause = '''
+M226'''
+
+[settings.layer]
+max_height = 0.24
+min_height = 0.16
+
+[settings.limits]
+min_extruding_speed = [0]
+min_travel_speed = [0]
+write_to_gcode = false
+
+[settings.limits.max_acceleration]
+e = 2500
+extruding = 800
+retracting = 1250
+travel = 1500
+x = 1500
+y = 1500
+z = 72
+
+[settings.limits.max_jerk]
+e = 3
+x = 9
+y = 9
+z = 0.3
+
+[settings.limits.max_speed]
+e = 60
+x = 240
+y = 240
+
+[settings.multi_material]
+single_extruder = false
+
+[settings.output]
+omit_remaining_time = true
+thumbnails = [{ size = [64, 64], format = "png" }, { size = [400, 300], format = "png" }]
+
+[settings.retraction]
+before_wipe = "0%"
+by_firmware = true
+deretraction_speed = 0
+length = 0
+min_travel = 4
+speed = 35
+
+[settings.retraction.tool_change]
+length = 0
+
+[settings.time_estimate]
+hourly_cost = 2
+
+[settings.wipe]
+enabled = false
+
+[settings.z_hop]
+height = 0
+slope_angle = 1
+type = "normal"
+
+[[when]]
+nozzle = 0.6
+[when.settings.layer]
+max_height = 0.36
+min_height = 0.24
+
+[[when]]
+nozzle = 0.8
+[when.settings.layer]
+max_height = 0.48
+min_height = 0.32
+
+[[when]]
+nozzle = 1.0
+[when.settings.layer]
+max_height = 0.6
+min_height = 0.4
+
+[[when]]
+nozzle = 1.2
+[when.settings.layer]
+max_height = 0.72
+min_height = 0.48

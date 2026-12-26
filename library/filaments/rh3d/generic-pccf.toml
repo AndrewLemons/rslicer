@@ -1,0 +1,49 @@
+schema = 1
+kind = "filament"
+id = "rh3d/generic-pccf"
+name = "Generic PCCF"
+extends = "base/pc-cf"
+
+[for]
+printer = "rh3d/base"
+nozzle = [0.5, 0.6]
+
+[settings.cooling]
+min_layer_time = 4
+
+[settings.fan]
+full_speed_layer = 3
+max_layer_time = 12
+max_speed = 40
+min_speed = 25
+
+[settings.fan.overhang]
+speed = 60
+
+[settings.flow]
+ratio = 0.9
+
+[settings.gcode]
+filament_start = '''
+; Filament gcode
+'''
+
+[settings.material]
+price = 40
+shrinkage_xy = "99.85%"
+vendor = "Generic"
+
+[settings.prime_tower]
+min_purge = 50
+
+[settings.ramming.extruder_change]
+length = 0
+
+[settings.temperature]
+chamber = 55
+first_layer_nozzle = 300
+idle_nozzle = 240
+max_nozzle = 330
+min_nozzle = 290
+nozzle = 320
+softening = 140

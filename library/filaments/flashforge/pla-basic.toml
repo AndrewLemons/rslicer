@@ -1,0 +1,67 @@
+schema = 1
+kind = "filament"
+id = "flashforge/pla-basic"
+name = "PLA Basic"
+extends = "flashforge/pla-base"
+
+[[for]]
+printer = ["flashforge/ad5x", "flashforge/adventurer-5m", "flashforge/adventurer-5m-pro", "flashforge/adventurer-a5", "flashforge/guider4", "flashforge/guider4-pro"]
+
+[[for]]
+printer = ["flashforge/creator-5", "flashforge/creator-5-pro"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.material]
+vendor = "Flashforge"
+
+[[when]]
+printer = "flashforge/ad5x"
+[when.settings.temperature.bed]
+cool = 45
+
+[[when]]
+printer = "flashforge/ad5x"
+nozzle = [0.6, 0.8]
+[when.settings.cooling]
+min_layer_time = 9
+
+[[when]]
+printer = "flashforge/creator-5"
+[when.settings.filament_change]
+cooling_end_speed = 35
+cooling_moves = 2
+cooling_start_speed = 10
+loading_speed = 10
+loading_start_speed = 30
+stamping_distance = 30
+stamping_speed = 30
+unloading_speed = 30
+unloading_start_speed = 30
+[when.settings.prime_tower]
+min_purge = 0.5
+[when.settings.ramming.multi_tool]
+flow = 21
+
+[[when]]
+printer = ["flashforge/guider4", "flashforge/guider4-pro"]
+nozzle = 0.8
+[when.settings.temperature]
+first_layer_nozzle = 220
+nozzle = 220
+
+[[when]]
+printer = ["flashforge/guider4", "flashforge/guider4-pro"]
+nozzle = 0.4
+nozzle_flow = "standard"
+[when.settings.temperature.bed]
+cool = 40
+[when.settings.temperature.first_layer_bed]
+cool = 40
+
+[[when]]
+printer = ["flashforge/guider4", "flashforge/guider4-pro"]
+nozzle = 0.6
+nozzle_flow = "standard"
+[when.settings.temperature]
+first_layer_nozzle = 220
+nozzle = 220

@@ -1,0 +1,54 @@
+schema = 1
+kind = "filament"
+id = "valment/pla-cf"
+name = "PLA-CF"
+extends = "base/pla-cf"
+
+[settings.auxiliary_fan]
+speed = 100
+
+[settings.cooling]
+min_layer_time = 6
+
+[settings.flow]
+ratio = 0.98
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+filament_start = '''
+; Filament gcode
+'''
+
+[settings.material]
+color = "#124943"
+min_nozzle_hardness = 3
+price = 1400
+vendor = "Valment"
+
+[settings.notes]
+filament = '''
+Bu filament ayarları GlauTech tarafından oluşturulmuştur. Filamentin daha verimli çalışması için, slicerdaki kalibrasyon ayarlarının tek tek yapılması önemlidir. Kalibrasyon ayarları için, GlauTech youtube kanalından destek alabilirsiniz.
+
+Boş Makara Ağırlığı: 150gr'''
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 20
+volume = 5
+
+[settings.temperature]
+first_layer_nozzle = 230
+max_nozzle = 250
+min_nozzle = 200
+nozzle = 225
+softening = 45
+
+[settings.temperature.bed]
+cool = 35
+supertack = 45
+
+[settings.temperature.first_layer_bed]
+cool = 35
+supertack = 45

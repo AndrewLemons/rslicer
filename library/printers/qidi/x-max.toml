@@ -1,0 +1,32 @@
+schema = 1
+kind = "printer"
+id = "qidi/x-max"
+name = "X-Max"
+extends = "qidi/marlin-base"
+
+[printer]
+maker = "Qidi"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/qidi/x-max.png"
+bed = { model = "assets/qidi/x-cf-pro-bed.stl", texture = "assets/qidi/x-cf-pro-bed.svg" }
+default = { process = "qidi/standard-0.20", filaments = ["qidi/generic-pla"] }
+starter_filaments = ["qidi/generic-abs", "qidi/generic-asa", "qidi/generic-pa", "qidi/generic-pa-cf", "qidi/generic-pc", "qidi/generic-petg", "qidi/generic-petg-cf", "qidi/generic-pla", "qidi/generic-pla-silk", "qidi/generic-pla-cf", "qidi/generic-pva", "qidi/generic-tpu-95a", "qidi/abs-rapido", "qidi/abs-gf25", "qidi/pa-ultra", "qidi/pa12-cf", "qidi/paht-cf", "qidi/pet-cf", "qidi/petg-tough", "qidi/pla-rapido"]
+codes = { qidi = "Qidi-XMax" }
+
+[installed]
+nozzle_material = "hardened_steel"
+
+[settings.gcode]
+start = '''
+G28
+G92 E0
+G0 X300 Y5 Z50 F3600
+M190 S[bed_temperature_initial_layer_single]
+M109 S[first_layer_temperature]
+G92 E-19
+'''
+
+[settings.multi_material]
+single_extruder = false

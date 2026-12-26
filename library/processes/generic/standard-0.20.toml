@@ -1,0 +1,73 @@
+schema = 1
+kind = "process"
+id = "generic/standard-0.20"
+name = "Standard"
+extends = "generic/base"
+
+[for]
+printer = ["generic/belt-printer", "generic/klipper-printer", "generic/marlin-printer", "generic/repetier-printer", "generic/rrf-printer", "generic/toolchanger-printer"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.layer]
+height = 0.2
+
+[[when]]
+printer = "generic/belt-printer"
+[when.settings.ooze_prevention]
+enabled = false
+temperature_change = -5
+[when.settings.prime_tower]
+cone_angle = 30
+purge_line_spacing = "100%"
+rotation_angle = 0
+[when.settings.skirt]
+distance = 0
+
+[[when]]
+printer = "generic/repetier-printer"
+[when.settings.acceleration]
+default = 1000
+inner_wall = 1000
+outer_wall = 1000
+top_surface = 1000
+travel = 1000
+[when.settings.flow_ratio]
+bridge = 0.95
+[when.settings.line_width]
+default = 0.4
+first_layer = 0.5
+inner_wall = 0.45
+internal_solid_infill = 0.4
+outer_wall = 0.4
+sparse_infill = 0.45
+support = 0.4
+top_surface = 0.4
+[when.settings.ooze_prevention]
+enabled = false
+temperature_change = -5
+[when.settings.output]
+filename_format = "{input_filename_base}_{filament_type[initial_tool]}_{print_time}.gcode"
+[when.settings.output.exclude_object]
+enabled = false
+[when.settings.prime_tower]
+cone_angle = 30
+purge_line_spacing = "100%"
+rotation_angle = 0
+[when.settings.skirt]
+layers = 1
+[when.settings.speed]
+first_layer = 45
+first_layer_infill = 60
+gap_fill = 80
+inner_wall = 80
+internal_solid_infill = 80
+outer_wall = 60
+sparse_infill = 80
+support = 60
+support_interface = 40
+top_surface = 50
+travel = 150
+[when.settings.support]
+pattern = "rectilinear"
+[when.settings.support.tree]
+branch_angle = 45

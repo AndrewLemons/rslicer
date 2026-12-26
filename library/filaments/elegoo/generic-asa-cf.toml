@@ -1,0 +1,40 @@
+schema = 1
+kind = "filament"
+id = "elegoo/generic-asa-cf"
+name = "Generic ASA-CF"
+extends = "base/asa-cf"
+
+[for]
+printer = ["elegoo/centauri", "elegoo/centauri-carbon", "elegoo/centauri-carbon-2"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.cooling]
+min_layer_time = 4
+min_speed = 20
+
+[settings.exhaust_fan]
+during_print_speed = 70
+on_completion_speed = 70
+
+[settings.fan]
+max_layer_time = 25
+max_speed = 60
+
+[settings.flow]
+max_volumetric_speed = 12
+ratio = 0.98
+
+[settings.gcode]
+filament_start = '''
+; Filament start gcode
+'''
+
+[settings.material]
+min_nozzle_hardness = 3
+vendor = "Generic"
+
+[settings.temperature]
+first_layer_nozzle = 260
+
+[settings.temperature.bed]
+textured_pei = 90

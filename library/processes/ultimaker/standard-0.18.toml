@@ -1,0 +1,90 @@
+schema = 1
+kind = "process"
+id = "ultimaker/standard-0.18"
+name = "Standard"
+extends = "ultimaker/base"
+
+[for]
+printer = "ultimaker/s5-base"
+
+[settings.acceleration]
+default = 0
+first_layer = 500
+inner_wall = 0
+top_surface = 0
+travel = 0
+
+[settings.bottom_shell]
+layers = 4
+thickness = 0.8
+
+[settings.ironing]
+flow = "15%"
+speed = 15
+
+[settings.layer]
+first_layer_height = 0.25
+height = 0.18
+
+[settings.line_width]
+default = 0.45
+first_layer = 0.45
+internal_solid_infill = 0.45
+sparse_infill = 0.5
+support = 0.45
+
+[settings.ooze_prevention]
+enabled = true
+preheat_time = 20
+temperature_change = -10
+
+[settings.retraction]
+reduce_in_infill = true
+
+[settings.skirt]
+distance = 3
+loops = 2
+
+[settings.slicing]
+resolution = 0.012
+
+[settings.sparse_infill]
+density = "15%"
+min_area = 10
+wall_overlap = "35%"
+
+[settings.sparse_infill.combination]
+enabled = false
+
+[settings.speed]
+bridge = 60
+first_layer = 15
+first_layer_infill = 30
+first_layer_travel = 60
+gap_fill = 20
+inner_wall = 40
+internal_solid_infill = 40
+outer_wall = 30
+sparse_infill = 40
+support = 45
+top_surface = 15
+
+[settings.speed.overhang]
+from_10_percent = 0
+from_75_percent = 10
+
+[settings.support]
+pattern = "rectilinear"
+pattern_spacing = 0.2
+style = "grid"
+
+[settings.support.interface]
+bottom_layers = -1
+top_spacing = 0.2
+
+[settings.top_shell]
+thickness = 0.8
+
+[settings.wall]
+detect_thin = true
+loops = 3

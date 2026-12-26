@@ -1,0 +1,201 @@
+schema = 1
+kind = "filament"
+id = "bambu/generic-abs"
+name = "Generic ABS"
+extends = "bambu/abs-base"
+replaces = "generic/abs"
+
+[filament]
+codes = { bambu = "GFB99" }
+
+[for]
+printer = ["bambu/a1", "bambu/dual-nozzle-base", "bambu/h2s", "bambu/p1p", "bambu/p1s", "bambu/p2s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+
+[settings.cooling]
+min_layer_time = 3
+
+[settings.drying.ams]
+time = [12, 8, 12, 8]
+
+[settings.exhaust_fan]
+enabled = true
+
+[settings.flow]
+max_volumetric_speed = 15
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+
+'''
+
+[settings.material]
+adhesiveness = 200
+vendor = "Generic"
+
+[settings.retraction.extruder_change]
+length = 0
+
+[settings.retraction.hotend_change]
+length = 14
+
+[settings.temperature]
+chamber = 60
+preheat_change = 10
+
+[settings.temperature.bed]
+high_temperature = 90
+textured_pei = 90
+
+[[when]]
+nozzle = 0.2
+[when.settings.flow]
+max_volumetric_speed = 2
+[when.settings.flush]
+volumetric_speed = 3
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+'''
+
+[[when]]
+printer = ["bambu/a1", "bambu/h2c", "bambu/h2s", "bambu/p1s", "bambu/x1", "bambu/x1-carbon"]
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.flush]
+volumetric_speed = 0
+[when.settings.retraction]
+length = 0.4
+
+[[when]]
+printer = ["bambu/a1", "bambu/p1p"]
+[when.settings.fan]
+always_on = false
+max_speed = 20
+[when.settings.flush]
+volumetric_speed = 0
+[when.settings.gcode]
+filament_start = '''
+; Filament gcode
+{if activate_air_filtration[current_extruder] && support_air_filtration}
+M106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} 
+{endif}'''
+[when.settings.temperature]
+chamber = 0
+[when.settings.temperature.bed]
+high_temperature = 100
+textured_pei = 100
+[when.settings.temperature.first_layer_bed]
+high_temperature = 100
+textured_pei = 100
+
+[[when]]
+printer = ["bambu/a1", "bambu/p1s", "bambu/x1", "bambu/x1-carbon"]
+[when.settings.temperature]
+preheat_change = 0
+
+[[when]]
+printer = "bambu/h2c"
+[when.settings.fan]
+max_speed = 60
+min_speed = 40
+[when.settings.fan.overhang]
+speed = 100
+[when.settings.prime_volume]
+filament_change = 30
+hotend_change = 30
+[when.settings.ramming.extruder_change]
+length = 4
+[when.settings.ramming.hotend_change]
+length = 4
+pre_cooling_temperature = 230
+travel_time = 1
+[when.settings.temperature]
+preheat_change = 20
+
+[[when]]
+printer = "bambu/h2c"
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.fan]
+max_speed = 80
+min_speed = 10
+[when.settings.fan.overhang]
+speed = 80
+[when.settings.flow]
+ratio = 0.98
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+'''
+[when.settings.wipe]
+distance = 1
+enabled = true
+[when.settings.z_hop]
+type = "spiral"
+
+[[when]]
+printer = ["bambu/h2c", "bambu/h2d", "bambu/h2d-pro"]
+[when.settings.flush]
+volumetric_speed = 0
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+[when.settings.retraction.extruder_change]
+enabled = true
+length = 10
+
+[[when]]
+printer = "bambu/h2s"
+[when.settings.fan]
+max_speed = 60
+min_speed = 40
+
+[[when]]
+printer = "bambu/h2s"
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.fan]
+max_speed = 80
+min_speed = 10
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+'''
+[when.settings.wipe]
+distance = 1
+enabled = true
+[when.settings.z_hop]
+type = "spiral"
+
+[[when]]
+printer = "bambu/p1p"
+nozzle = [0.4, 0.6, 0.8]
+nozzle_flow = "standard"
+[when.settings.retraction]
+length = 0.4
+
+[[when]]
+printer = ["bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+[when.settings.flush]
+volumetric_speed = 0
+[when.settings.gcode]
+filament_start = '''
+; Filament gcode
+{if activate_air_filtration[current_extruder] && support_air_filtration}
+M106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} 
+{endif}'''
+[when.settings.temperature]
+chamber = 0
+
+[[when]]
+printer = "bambu/x2d"
+[when.settings.prime_tower.interface]
+temperature = 270
+[when.settings.retraction.extruder_change]
+enabled = true
+length = 3
+
+[[when]]
+printer = "bambu/x2d"
+extruder = "bowden"
+[when.settings.retraction.extruder_change]
+length = 4

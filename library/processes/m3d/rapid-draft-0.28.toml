@@ -1,0 +1,42 @@
+schema = 1
+kind = "process"
+id = "m3d/rapid-draft-0.28"
+name = "Rapid Draft"
+extends = "m3d/base"
+
+[for]
+printer = "m3d/enabler-d8500"
+
+[settings.bottom_shell]
+layers = 2
+
+[settings.layer]
+height = 0.32
+
+[settings.line_width]
+default = 0.8
+first_layer = 0.4
+inner_wall = 0.8
+outer_wall = 0.8
+
+[settings.output]
+filename_format = "{input_filename_base}_Draft_{print_time}.gcode"
+
+[settings.sparse_infill]
+pattern = "lightning"
+
+[settings.speed]
+inner_wall = 120
+internal_solid_infill = 75
+outer_wall = 90
+sparse_infill = 80
+top_surface = 50
+
+[settings.speed.overhang]
+enabled = false
+
+[settings.support]
+enabled = false
+
+[settings.top_shell]
+layers = 2

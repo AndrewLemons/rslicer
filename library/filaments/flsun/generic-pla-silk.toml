@@ -1,0 +1,22 @@
+schema = 1
+kind = "filament"
+id = "flsun/generic-pla-silk"
+name = "Generic PLA Silk"
+extends = "flsun/pla-base"
+replaces = "generic/pla-silk"
+
+[filament]
+codes = { bambu = "GFL96" }
+
+[for]
+printer = ["flsun/s1", "flsun/t1"]
+
+[settings.flow]
+max_volumetric_speed = 25
+
+[settings.material]
+density = 1.32
+vendor = "Generic"
+
+[settings.ramming.multi_tool]
+enabled = true

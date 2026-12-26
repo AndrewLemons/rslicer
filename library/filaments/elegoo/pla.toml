@@ -1,0 +1,107 @@
+schema = 1
+kind = "filament"
+id = "elegoo/pla"
+name = "PLA"
+extends = "elegoo/pla-base"
+replaces = "elegoo/pla-general"
+
+[for]
+printer = ["elegoo/klipper-base", "elegoo/marlin-base"]
+
+[settings.cooling]
+min_layer_time = 8
+
+[settings.fan]
+min_speed = 50
+
+[settings.flow]
+max_volumetric_speed = 3.2
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode
+'''
+
+[settings.material]
+vendor = "Elegoo"
+
+[settings.pressure_advance]
+enabled = false
+value = 0.02
+
+[[when]]
+printer = ["elegoo/centauri", "elegoo/centauri-carbon"]
+[when.settings.cooling]
+min_layer_time = 4
+[when.settings.flow]
+max_volumetric_speed = 21
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+{if  (bed_temperature[current_extruder] >55)||(bed_temperature_initial_layer[current_extruder] >55)}M106 P3 S200
+{elsif(bed_temperature[current_extruder] >50)||(bed_temperature_initial_layer[current_extruder] >50)}M106 P3 S150
+{elsif(bed_temperature[current_extruder] >45)||(bed_temperature_initial_layer[current_extruder] >45)}M106 P3 S50
+{endif}
+
+{if activate_air_filtration[current_extruder] && support_air_filtration}
+M106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} 
+{endif}'''
+[when.settings.pressure_advance]
+value = 0.024
+[when.settings.temperature]
+first_layer_nozzle = 210
+nozzle = 210
+
+[[when]]
+printer = ["elegoo/centauri-2", "elegoo/centauri-carbon-2"]
+[when.settings.cooling]
+min_layer_time = 4
+[when.settings.flow]
+max_volumetric_speed = 21
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+{if  (bed_temperature[current_extruder] >55)||(bed_temperature_initial_layer[current_extruder] >55)}M106 P3 S200
+{elsif(bed_temperature[current_extruder] >50)||(bed_temperature_initial_layer[current_extruder] >50)}M106 P3 S150
+{elsif(bed_temperature[current_extruder] >45)||(bed_temperature_initial_layer[current_extruder] >45)}M106 P3 S50
+{endif}
+
+{if activate_air_filtration[current_extruder] && support_air_filtration}
+M106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} 
+{endif}'''
+[when.settings.pressure_advance]
+enabled = true
+value = 0.04
+[when.settings.temperature]
+first_layer_nozzle = 210
+nozzle = 210
+
+[[when]]
+printer = "elegoo/marlin-base"
+nozzle = [0.4, 0.6, 0.8, 1.0]
+[when.settings.cooling]
+min_speed = 10
+[when.settings.fan]
+min_speed = 80
+[when.settings.fan.overhang]
+threshold = "75%"
+[when.settings.flow]
+max_volumetric_speed = 9
+[when.settings.temperature]
+first_layer_nozzle = 210
+nozzle = 210
+
+[[when]]
+printer = ["elegoo/neptune-4", "elegoo/neptune-4-max", "elegoo/neptune-4-plus", "elegoo/neptune-4-pro"]
+nozzle = [0.4, 0.6, 0.8, 1.0]
+[when.settings.fan]
+min_speed = 100
+[when.settings.fan.overhang]
+threshold = "25%"
+[when.settings.flow]
+max_volumetric_speed = 16
+
+[[when]]
+printer = "elegoo/orangestorm-giga"
+[when.settings.flow]
+max_volumetric_speed = 30

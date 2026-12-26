@@ -1,0 +1,46 @@
+schema = 1
+kind = "process"
+id = "blocks/draft-0.24"
+name = "Draft"
+extends = "blocks/base"
+
+[for]
+printer = "blocks/base"
+nozzle = 0.4
+
+[settings.bottom_shell]
+layers = 4
+
+[settings.layer]
+height = 0.24
+
+[settings.line_width]
+sparse_infill = 0.42
+
+[settings.retraction]
+reduce_in_infill = true
+
+[settings.skirt]
+layers = 1
+
+[settings.sparse_infill]
+min_area = 15
+
+[settings.support]
+pattern_spacing = 2.5
+top_z_distance = 0.2
+xy_distance = 0.35
+
+[settings.support.interface]
+top_spacing = 0.5
+
+[settings.top_shell]
+layers = 5
+
+[settings.xy_compensation]
+hole = 0.075
+
+[[when]]
+printer = "blocks/rf50"
+[when.settings.layer]
+first_layer_height = 0.3

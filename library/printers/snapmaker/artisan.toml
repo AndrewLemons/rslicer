@@ -1,0 +1,249 @@
+schema = 1
+kind = "printer"
+id = "snapmaker/artisan"
+name = "Artisan"
+extends = "snapmaker/linear2-dual-base"
+
+[printer]
+maker = "Snapmaker"
+nozzles = [0.2, 0.4, 0.6, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+tools = 2
+image = "assets/snapmaker/artisan.png"
+bed = { model = "assets/snapmaker/artisan-bed.stl", texture = "assets/snapmaker/artisan-bed.svg" }
+default = { process = "snapmaker/optimal-0.16", filaments = ["snapmaker/pla", "snapmaker/petg"] }
+starter_filaments = ["polymaker/polyterra-dual-pla", "snapmaker/pla"]
+codes = { snapmaker = "797581801" }
+
+[installed]
+nozzle_material = "hardened_steel"
+
+[settings.bed]
+printable_area = [[0, 0], [400, 0], [400, 400], [0, 400]]
+
+[settings.clearance]
+height_to_lid = 400
+height_to_rod = 32
+
+[settings.gcode]
+start = '''
+; Model: Snapmaker Artisan ({nozzle_diameter[0]}/{nozzle_diameter[1]})
+; Update: 20240922
+; Maintained by https://github.com/macdylan/3dp-configs
+; Printer : [printer_preset]
+; Profile : [print_preset]
+; Plate   : [plate_name]
+; --- initial_extruder: [initial_extruder]
+; --- has_wipe_tower: [has_wipe_tower]
+; --- total_toolchanges: [total_toolchanges]
+; --- T0: {is_extruder_used[(initial_extruder % 2 == 0 ? min(initial_extruder + 0, 63) : max(initial_extruder - 1, 0))]}
+; --- T1: {is_extruder_used[(initial_extruder % 2 == 0 ? min(initial_extruder + 1, 63) : max(initial_extruder - 0, 0))]}
+
+T[initial_extruder]
+
+M205 V[machine_max_jerk_x] ;Junction Deviation (mm)
+
+M140 S{first_layer_bed_temperature[initial_extruder]}
+
+; you can clean the nozzle
+{if is_extruder_used[(initial_extruder % 2 == 0 ? min(initial_extruder + 0, 63) : max(initial_extruder - (1-0), 0))]}
+  M104 T{(initial_extruder % 2 == 0 ? min(initial_extruder + 0, 63) : max(initial_extruder - (1-0), 0))} S165
+  {endif}
+{if is_extruder_used[(initial_extruder % 2 == 0 ? min(initial_extruder + 1, 63) : max(initial_extruder - (1-1), 0))]}
+  M104 T{(initial_extruder % 2 == 0 ? min(initial_extruder + 1, 63) : max(initial_extruder - (1-1), 0))} S165
+  {endif}
+M204 S100
+G28
+G0 Z266 F960.0
+G0 Y200.0 F6840.0
+G0 X200.0
+
+{if first_layer_print_min[0] >= 70 && first_layer_print_max[0] <= 330 && first_layer_print_min[1] >= 70 && first_layer_print_max[1] <= 330}
+M190 P0 R{first_layer_bed_temperature[initial_extruder]} ;only inner part of the bed
+{else}
+M190 R{first_layer_bed_temperature[initial_extruder]}
+{endif}
+
+G28
+{if 0==1} ; boundary check(for dual/quick swap kit), not recommanded if there are any clamps 
+  G0 X0
+  G0 Z0.2 F960.0
+  G0 Y0 F6840.0
+  G0 X400
+  G0 Y400
+  G0 X0
+  G0 Y0
+{endif}
+
+M83
+{if 1==1 && max(hot_plate_temp_initial_layer[initial_extruder], hot_plate_temp[initial_extruder]) >= 90}
+G0 Z0.06
+G92 Z0 ;reset z
+{endif}
+
+{if is_extruder_used[(initial_extruder % 2 == 0 ? min(initial_extruder + 0, 63) : max(initial_extruder - (1-0), 0))]}
+; preheat 0
+M104 T{(initial_extruder % 2 == 0 ? min(initial_extruder + 0, 63) : max(initial_extruder - (1-0), 0))} S{max(250, min(290, nozzle_temperature_initial_layer[(initial_extruder % 2 == 0 ? min(initial_extruder + 0, 63) : max(initial_extruder - (1-0), 0))] + 15))}
+  {endif}
+{if is_extruder_used[(initial_extruder % 2 == 0 ? min(initial_extruder + 1, 63) : max(initial_extruder - (1-1), 0))]}
+; preheat 1
+M104 T{(initial_extruder % 2 == 0 ? min(initial_extruder + 1, 63) : max(initial_extruder - (1-1), 0))} S{max(250, min(290, nozzle_temperature_initial_layer[(initial_extruder % 2 == 0 ? min(initial_extruder + 1, 63) : max(initial_extruder - (1-1), 0))] + 15))}
+  {endif}
+
+  {if 1==1}
+{if is_extruder_used[(initial_extruder % 2 == 0 ? min(initial_extruder + 0, 63) : max(initial_extruder - (1-0), 0))] and (initial_extruder % 2) != 0}
+; flush nozzle 0
+T{(initial_extruder % 2 == 0 ? min(initial_extruder + 0, 63) : max(initial_extruder - (1-0), 0))}
+M104 S{max(250, min(290, nozzle_temperature_initial_layer[(initial_extruder % 2 == 0 ? min(initial_extruder + 0, 63) : max(initial_extruder - (1-0), 0))] + 15))}; common flush temp
+G0 Z1.6 F960.0
+G0 X{( 0 % 2 == 0 ? 185.0 : 215.0 )} F6840.0
+G0 Y0 F6840.0
+
+M109 S{max(250, min(290, nozzle_temperature_initial_layer[(initial_extruder % 2 == 0 ? min(initial_extruder + 0, 63) : max(initial_extruder - (1-0), 0))] + 15))} C2 W1
+G1 E20 F80.0
+G92 E0
+
+M106 S{min(255, (fan_max_speed[(initial_extruder % 2 == 0 ? min(initial_extruder + 0, 63) : max(initial_extruder - (1-0), 0))] + 10) * 2.55)}
+
+M104 S{nozzle_temperature_initial_layer[(initial_extruder % 2 == 0 ? min(initial_extruder + 0, 63) : max(initial_extruder - (1-0), 0))] + 5}
+
+G1 E12.0 F200
+G92 E0
+G1 E8.0 Z4.6 F200
+G92 E0
+
+G0 Z5.6 F200
+M107
+
+G0 X{( 0 % 2 == 0 ? 140.0 : 260.0 )} F6840.0
+G0 Z0.3 F960.0
+M109 S{nozzle_temperature_initial_layer[(initial_extruder % 2 == 0 ? min(initial_extruder + 0, 63) : max(initial_extruder - (1-0), 0))]} C3 W1
+G1 E3 F200
+G92 E0
+G1 X{( 0 % 2 == 0 ? 0 : 400 )} E8.73079 F6840.0
+G92 E0
+
+G1 E-{retract_length_toolchange[0]} F200
+G92 E0
+G0 Y20 F6840.0
+
+M104 S{temperature_vitrification[(initial_extruder % 2 == 0 ? min(initial_extruder + 0, 63) : max(initial_extruder - (1-0), 0))]}
+  {endif}
+
+{if is_extruder_used[(initial_extruder % 2 == 0 ? min(initial_extruder + 1, 63) : max(initial_extruder - (1-1), 0))] and (initial_extruder % 2) != 1}
+; flush nozzle 1
+T{(initial_extruder % 2 == 0 ? min(initial_extruder + 1, 63) : max(initial_extruder - (1-1), 0))}
+M104 S{max(250, min(290, nozzle_temperature_initial_layer[(initial_extruder % 2 == 0 ? min(initial_extruder + 1, 63) : max(initial_extruder - (1-1), 0))] + 15))}; common flush temp
+G0 Z1.6 F960.0
+G0 X{( 1 % 2 == 0 ? 185.0 : 215.0 )} F6840.0
+G0 Y0 F6840.0
+
+M109 S{max(250, min(290, nozzle_temperature_initial_layer[(initial_extruder % 2 == 0 ? min(initial_extruder + 1, 63) : max(initial_extruder - (1-1), 0))] + 15))} C2 W1
+G1 E20 F80.0
+G92 E0
+
+M106 S{min(255, (fan_max_speed[(initial_extruder % 2 == 0 ? min(initial_extruder + 1, 63) : max(initial_extruder - (1-1), 0))] + 10) * 2.55)}
+
+M104 S{nozzle_temperature_initial_layer[(initial_extruder % 2 == 0 ? min(initial_extruder + 1, 63) : max(initial_extruder - (1-1), 0))] + 5}
+
+G1 E12.0 F200
+G92 E0
+G1 E8.0 Z4.6 F200
+G92 E0
+
+G0 Z5.6 F200
+M107
+
+G0 X{( 1 % 2 == 0 ? 140.0 : 260.0 )} F6840.0
+G0 Z0.3 F960.0
+M109 S{nozzle_temperature_initial_layer[(initial_extruder % 2 == 0 ? min(initial_extruder + 1, 63) : max(initial_extruder - (1-1), 0))]} C3 W1
+G1 E3 F200
+G92 E0
+G1 X{( 1 % 2 == 0 ? 0 : 400 )} E8.73079 F6840.0
+G92 E0
+
+G1 E-{retract_length_toolchange[1]} F200
+G92 E0
+G0 Y20 F6840.0
+
+M104 S{temperature_vitrification[(initial_extruder % 2 == 0 ? min(initial_extruder + 1, 63) : max(initial_extruder - (1-1), 0))]}
+  {endif}
+
+  {endif}
+; flush initial nozzle
+T[initial_extruder]
+M104 S{max(250, min(290, nozzle_temperature_initial_layer[(initial_extruder % 2 == 0 ? min(initial_extruder + initial_extruder, 63) : max(initial_extruder - (1-initial_extruder), 0))] + 15))}; common flush temp
+G0 Z1.6 F960.0
+G0 X{( initial_extruder % 2 == 0 ? 185.0 : 215.0 )} F6840.0
+G0 Y0 F6840.0
+
+M109 S{max(250, min(290, nozzle_temperature_initial_layer[(initial_extruder % 2 == 0 ? min(initial_extruder + initial_extruder, 63) : max(initial_extruder - (1-initial_extruder), 0))] + 15))} C2 W1
+G1 E20 F80.0
+G92 E0
+
+M106 S{min(255, (fan_max_speed[(initial_extruder % 2 == 0 ? min(initial_extruder + initial_extruder, 63) : max(initial_extruder - (1-initial_extruder), 0))] + 10) * 2.55)}
+
+M104 S{nozzle_temperature_initial_layer[(initial_extruder % 2 == 0 ? min(initial_extruder + initial_extruder, 63) : max(initial_extruder - (1-initial_extruder), 0))] + 5}
+
+G1 E12.0 F200
+G92 E0
+G1 E8.0 Z4.6 F200
+G92 E0
+
+G0 Z5.6 F200
+M107
+
+G0 X{( initial_extruder % 2 == 0 ? 140.0 : 260.0 )} F6840.0
+G0 Z0.3 F960.0
+M109 S{nozzle_temperature_initial_layer[(initial_extruder % 2 == 0 ? min(initial_extruder + initial_extruder, 63) : max(initial_extruder - (1-initial_extruder), 0))]} C3 W1
+G1 E3 F200
+G92 E0
+G1 X{( initial_extruder % 2 == 0 ? 0 : 400 )} E8.73079 F6840.0
+G92 E0
+
+G1 E-{retraction_length[initial_extruder]} F200
+G92 E0
+G0 Y20 F6840.0
+
+; ready [plate_name]'''
+
+[settings.limits.max_acceleration]
+extruding = 5000
+retracting = 2000
+travel = 5000
+x = 5000
+y = 5000
+z = 200
+
+[settings.limits.max_jerk]
+x = 10
+y = 10
+
+[settings.limits.max_speed]
+x = 300
+y = 300
+
+[settings.notes]
+printer = '''
+PRINTER_MODEL_SNAPMAKER_ARTISAN
+PRINTER_MODEL_SNAPMAKER_A400_DUAL
+'''
+
+[settings.output]
+thumbnails = [{ size = [600, 600], format = "png" }]
+
+[[when]]
+nozzle = 0.2
+[when.printer]
+default = { process = "snapmaker/standard-0.14" }
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "snapmaker/standard-0.18" }
+
+[[when]]
+nozzle = 0.8
+[when.printer]
+default = { process = "snapmaker/standard-0.24" }

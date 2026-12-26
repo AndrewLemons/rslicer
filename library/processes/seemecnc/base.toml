@@ -1,0 +1,113 @@
+schema = 1
+kind = "process"
+id = "seemecnc/base"
+name = "SeeMeCNC base"
+extends = "base/common"
+abstract = true
+
+[settings.acceleration]
+bridge = "30%"
+default = 1200
+first_layer = 400
+inner_wall = 800
+outer_wall = 800
+top_surface = 500
+travel = 1500
+
+[settings.acceleration.to_deceleration]
+enabled = false
+
+[settings.bottom_shell]
+layers = 4
+
+[settings.bottom_surface]
+pattern = "monotonic_line"
+
+[settings.flow_ratio]
+bridge = 0.95
+
+[settings.flush]
+into_infill = true
+
+[settings.jerk]
+default = 7
+first_layer = 5
+inner_wall = 5
+outer_wall = 5
+top_surface = 5
+travel = 10
+
+[settings.line_width]
+default = "100%"
+first_layer = "125%"
+inner_wall = "100%"
+internal_solid_infill = "105%"
+outer_wall = "100%"
+sparse_infill = "125%"
+support = "125%"
+top_surface = "105%"
+
+[settings.overhang]
+extra_walls = true
+
+[settings.prime_tower]
+extra_rib_length = 5
+internal_ribs = true
+max_speed = 60
+rib_width = 3
+skip_points = false
+width = 30
+
+[settings.prime_volume]
+default = 150
+
+[settings.seam.scarf]
+overhang_threshold = "35%"
+
+[settings.skirt]
+min_length = 4
+
+[settings.sparse_infill]
+density = "20%"
+pattern = "gyroid"
+wall_overlap = "25%"
+
+[settings.speed]
+bridge = 30
+first_layer = 20
+gap_fill = 50
+internal_solid_infill = 80
+outer_wall = 60
+slow_layers = 4
+small_wall = "40%"
+sparse_infill = 80
+support = 80
+support_interface = 30
+travel = 150
+
+[settings.speed.overhang]
+from_25_percent = 25
+from_50_percent = 15
+slow_curled_walls = true
+
+[settings.support]
+critical_regions_only = true
+independent_layer_height = false
+max_bridge_length = 50
+on_build_plate_only = true
+pattern = "rectilinear"
+threshold_angle = 40
+type = "tree_auto"
+wall_count = 2
+
+[settings.top_shell]
+layers = 4
+
+[settings.travel]
+max_detour = 10000
+
+[settings.wall]
+detect_thin = true
+
+[settings.wipe]
+before_outer_wall = true

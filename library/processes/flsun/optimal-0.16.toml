@@ -1,0 +1,52 @@
+schema = 1
+kind = "process"
+id = "flsun/optimal-0.16"
+name = "Optimal"
+extends = "flsun/base"
+
+[for]
+printer = ["flsun/marlin-base", "flsun/s1", "flsun/t1"]
+
+[settings.bottom_shell]
+layers = 5
+
+[settings.flow_ratio]
+bridge = 0.9
+
+[settings.layer]
+height = 0.16
+
+[settings.support]
+pattern_spacing = 0.16
+top_z_distance = 0.16
+
+[settings.top_shell]
+layers = 6
+
+[[when]]
+printer = ["flsun/s1", "flsun/t1"]
+[when.settings.bottom_shell]
+layers = 6
+thickness = 0.96
+[when.settings.flow_ratio]
+bridge = 1
+[when.settings.speed]
+gap_fill = 400
+[when.settings.support]
+bottom_z_distance = 0.16
+pattern_spacing = 2.5
+threshold_angle = 25
+[when.settings.top_shell]
+thickness = 0.96
+
+[[when]]
+printer = "flsun/super-racer-sr"
+[when.settings.speed]
+first_layer_infill = 50
+gap_fill = 50
+inner_wall = 80
+internal_solid_infill = 40
+outer_wall = 40
+sparse_infill = 100
+top_surface = 50
+travel = 150

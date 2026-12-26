@@ -1,0 +1,62 @@
+schema = 1
+kind = "filament"
+id = "flashforge/polymaker-s1"
+name = "Polymaker S1"
+extends = "flashforge/pa-base"
+
+[for]
+printer = ["flashforge/guider-2s", "flashforge/guider-3-ultra"]
+nozzle = 0.4
+
+[settings.auxiliary_fan]
+speed = 50
+
+[settings.cooling]
+min_layer_time = 16
+min_speed = 5
+
+[settings.exhaust_fan]
+on_completion_speed = 80
+
+[settings.fan]
+max_layer_time = 100
+max_speed = 80
+min_speed = 50
+support_interface_speed = 60
+
+[settings.fan.overhang]
+speed = 80
+
+[settings.filament_change]
+unloading_speed = 30
+unloading_start_speed = 35
+
+[settings.material]
+density = 1.2
+for_support = true
+vendor = "Polymaker"
+
+[settings.pressure_advance]
+value = 0.025
+
+[settings.prime_tower]
+min_purge = 5
+
+[settings.temperature]
+first_layer_nozzle = 220
+max_nozzle = 230
+min_nozzle = 200
+nozzle = 220
+softening = 60
+
+[settings.temperature.bed]
+cool = 60
+engineering = 60
+high_temperature = 50
+textured_pei = 60
+
+[settings.temperature.first_layer_bed]
+cool = 55
+engineering = 55
+high_temperature = 55
+textured_pei = 55

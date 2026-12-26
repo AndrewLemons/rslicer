@@ -1,0 +1,81 @@
+schema = 1
+kind = "process"
+id = "vzbot/base"
+name = "Vzbot base"
+extends = "base/common"
+abstract = true
+
+[settings.acceleration]
+first_layer = 5000
+inner_wall = 10000
+top_surface = 5000
+travel = 20000
+
+[settings.elephant_foot]
+compensation = 0.1
+
+[settings.flow_ratio]
+bridge = 0.95
+
+[settings.layer]
+first_layer_height = 0.2
+
+[settings.output]
+arc_fitting = "enabled"
+
+[settings.seam]
+gap = "2%"
+position = "nearest"
+
+[settings.skirt]
+loops = 1
+
+[settings.sparse_infill]
+wall_overlap = "25%"
+
+[settings.speed]
+bridge = 150
+first_layer = 120
+first_layer_infill = 120
+gap_fill = 250
+inner_wall = 250
+internal_bridge = "100%"
+internal_solid_infill = 250
+outer_wall = 200
+sparse_infill = 250
+top_surface = 200
+travel = 800
+
+[settings.speed.overhang]
+from_25_percent = 120
+from_50_percent = 80
+from_75_percent = 30
+
+[settings.support]
+pattern = "rectilinear"
+
+[settings.top_shell]
+layers = 4
+
+[settings.wall]
+loops = 3
+
+[settings.xy_compensation]
+hole = 0.075
+
+[[when]]
+nozzle = 0.5
+[when.settings.line_width]
+default = 0.52
+first_layer = 0.58
+inner_wall = 0.52
+top_surface = 0.52
+
+[[when]]
+nozzle = 0.6
+[when.settings.line_width]
+first_layer = 0.68
+internal_solid_infill = 0.65
+sparse_infill = 0.65
+support = 0.65
+top_surface = 0.65

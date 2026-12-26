@@ -1,0 +1,322 @@
+schema = 1
+kind = "printer"
+id = "snapmaker/u1"
+name = "U1"
+extends = "snapmaker/klipper-base"
+
+[printer]
+maker = "Snapmaker"
+nozzles = [0.2, 0.4, 0.6, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["standard", "high"]
+tools = 4
+image = "assets/snapmaker/u1.png"
+bed = { model = "assets/snapmaker/u1-bed.stl", texture = "assets/snapmaker/u1-bed.svg" }
+default = { process = "snapmaker/standard-0.20", filaments = ["snapmaker/pla"] }
+starter_filaments = ["snapmaker/generic-pla", "snapmaker/panchroma-pla", "snapmaker/pla-snapspeed"]
+codes = { snapmaker = "797581801" }
+
+[installed]
+nozzle_material = "hardened_steel"
+
+[settings.capabilities]
+auxiliary_fan = true
+
+[settings.gcode]
+before_layer_change = '''
+;BEFORE_LAYER_CHANGE
+;[layer_z]
+G92 E0
+TIMELAPSE_TAKE_FRAME
+DEFECT_DETECTION_DETECT'''
+end = '''
+;===== date: 20260605 =====================
+; layer [layer_num]
+; max_layer_z [max_layer_z]
+; print_sequence [print_sequence]
+
+{if print_sequence == "by object"}
+{
+local move_z = max_print_height;
+
+if max_layer_z < ((max_print_height - z_offset) - 2) then
+    move_z = z_offset + min(((max_layer_z - z_offset) + 2), max_print_height);
+endif
+}
+
+G91
+G1 X2 Y2 Z1 F24000
+G90
+G1 Z{move_z} F600
+{endif}
+
+PRINT_END
+TIMELAPSE_STOP
+
+; U1 nozzle flow metadata, in logical filament order
+; filament_volume_type = {(nozzle_volume_type[filament_map[0]-1] == 1 ? "high_flow" : "standard")}{if size(filament_type) > 1},{(nozzle_volume_type[filament_map[1]-1] == 1 ? "high_flow" : "standard")}{endif}{if size(filament_type) > 2},{(nozzle_volume_type[filament_map[2]-1] == 1 ? "high_flow" : "standard")}{endif}{if size(filament_type) > 3},{(nozzle_volume_type[filament_map[3]-1] == 1 ? "high_flow" : "standard")}{endif}
+'''
+filament_change = '''
+;===== date: 20260607 =====================
+; Change Tool[previous_extruder] -> Tool[next_extruder] (layer [layer_num])
+; max_layer_z [max_layer_z]
+; max_print_height [max_print_height]
+; print_sequence [print_sequence]
+
+{
+local move_z = 1.5;
+local max_speed_toolchange = 350.0;
+local wait_for_extruder_temp = true;
+position[2] = position[2] + 2.0;
+local speed_toolchange = max_speed_toolchange;
+
+if travel_speed < max_speed_toolchange then
+      speed_toolchange = travel_speed;
+endif
+
+if print_sequence == "by object" then
+
+    if max_layer_z < ((max_print_height - z_offset) - 2) then
+        move_z = z_offset + min(((max_layer_z - z_offset) + 2), max_print_height);
+    endif
+
+endif
+
+"G91
+G1 Z" + move_z + " F600
+G90
+";
+"G1 F" + (speed_toolchange * 60) + "
+";
+if wait_for_extruder_temp and not((layer_num < 0) and (next_extruder == initial_tool)) then
+      "
+";
+      "; " + layer_num + "
+";
+      if layer_num == 0 then
+            "M109 S" + first_layer_temperature[next_extruder] + " T" + next_extruder + "
+";
+      else
+            "M109 S" + temperature[next_extruder] + " T" + next_extruder + "
+";
+      endif
+endif
+"M400" + "
+";
+"T" + next_extruder + "
+";
+if filament_type[next_extruder] == "PVA" then
+"SET_VELOCITY_LIMIT ACCEL=3000
+";
+else
+endif
+if previous_extruder != next_extruder and initial_extruder != next_extruder then
+"SM_PRINT_PREEXTRUDE_FILAMENT INDEX=" + next_extruder + "
+";
+endif
+"G90
+";
+}
+'''
+layer_change = '''
+;AFTER_LAYER_CHANGE
+;[layer_z]
+SET_PRINT_STATS_INFO TOTAL_LAYER={total_layer_count} CURRENT_LAYER={layer_num+1}'''
+pause = '''
+M600'''
+start = '''
+SET_PRINT_AUTO_BED_LEVELING ENABLE=1
+SET_TIME_LAPSE_CAMERA ENABLE=1
+;===== date: 20260128 =====================
+
+PRINT_START
+DEFECT_DETECTION_START
+SET_PRINT_STATS_INFO TOTAL_LAYER={total_layer_count} CURRENT_LAYER=0
+TIMELAPSE_START
+M140 S{bed_temperature_initial_layer_single}
+M104 T{initial_extruder} S140
+M204 S10000
+;===== top cover purifier =====
+{if min_vitrification_temperature <= 50}
+SET_PURIFIER_MODE MODE=1 DESIRE_TEMP=42 ALARM_TEMP=48 FAN_SPEED=0.6 DELAY_OFF=0 ; strong cooling
+{elsif min_vitrification_temperature <= 70}
+SET_PURIFIER_MODE MODE=1 DESIRE_TEMP=45 ALARM_TEMP=51 FAN_SPEED=0.6 DELAY_OFF=0 ; weak cooling
+{else}
+SET_PURIFIER_MODE MODE=3 DESIRE_TEMP=45 FAN_SPEED=0.6 DELAY_OFF=600 ; keep warm
+{endif}
+G28 X Y
+DEFECT_DETECT_NOODLE_FIRST
+;===== 床面异物检测 ========
+T{initial_extruder}
+G90
+DEFECT_DETECTION_DETECT_BED
+;===== 取放头检测 =================
+SM_PRINT_CHECK_SWITCH_EXTRUDER
+
+;===== 自动进料 & 挤出流量 & 预挤出 ======================
+SM_PRINT_EXTRUDER_PREHEAT EXTRUDER=1 TEMP=140
+SM_PRINT_AUTO_FEED EXTRUDER=0
+SM_PRINT_FLOW_CALIBRATE EXTRUDER=0
+SM_PRINT_EXTRUDER_PREHEAT EXTRUDER=2 TEMP=140
+SM_PRINT_AUTO_FEED EXTRUDER=1
+SM_PRINT_FLOW_CALIBRATE EXTRUDER=1
+SM_PRINT_EXTRUDER_PREHEAT EXTRUDER=3 TEMP=140
+SM_PRINT_AUTO_FEED EXTRUDER=2
+SM_PRINT_FLOW_CALIBRATE EXTRUDER=2
+SM_PRINT_AUTO_FEED EXTRUDER=3
+SM_PRINT_FLOW_CALIBRATE EXTRUDER=3
+M104 S0 T0 A0
+M104 S0 T1 A0
+M104 S0 T2 A0
+M104 S0 T3 A0
+
+;==== 预挤出耗材 =====
+M104 T{initial_extruder} S{nozzle_temperature[initial_extruder]}
+T{initial_extruder}
+M109 T{initial_extruder} S{nozzle_temperature[initial_extruder]}
+SM_PRINT_PREEXTRUDE_FILAMENT INDEX={initial_extruder}
+M104 T{initial_extruder} S{nozzle_temperature[initial_extruder] - 90}
+
+;===== 粗回零 =================
+T{initial_extruder}
+M106 S255
+M106 P2 S0
+MOVE_TO_DISCARD_FILAMENT_POSITION
+M109 T{initial_extruder} S{nozzle_temperature[initial_extruder] - 90}
+ROUGHLY_CLEAN_NOZZLE_WITH_DISCARD
+MOVE_TO_XY_IDLE_POSITION_EXTRUDER
+M107
+G28 Z I140 J140
+
+;===== 检测钢板 =================
+M107
+DETECT_BED_PLATE
+
+;===== 深度清洁喷嘴 =================
+M106 S255
+G90
+G0 Z5 F10000
+MOVE_TO_DISCARD_FILAMENT_POSITION
+M109 S{nozzle_temperature[initial_extruder] - 50}
+ROUGHLY_CLEAN_NOZZLE
+MOVE_TO_XY_IDLE_POSITION_EXTRUDER
+FINELY_CLEAN_NOZZLE_STAGE_1
+M104 S{nozzle_temperature[initial_extruder] - 90}
+G0 Z5 F10000
+MOVE_TO_DISCARD_FILAMENT_POSITION
+ROUGHLY_CLEAN_NOZZLE
+MOVE_TO_XY_IDLE_POSITION_EXTRUDER
+FINELY_CLEAN_NOZZLE_STAGE_2
+
+;===== 精回零 =================
+M106 S255
+M109 S{nozzle_temperature[initial_extruder] - 90}
+M190 S{bed_temperature_initial_layer_single}
+M107 P2
+G90
+G0 Z5 F10000
+WAIT_CHAMBER_TEMP TIMEOUT=180
+M107
+{if curr_bed_type=="High Temp Plate"}                                                                                                                                                                                                               
+G28 Z Z_OFFSET -0.07                                                                                                                                                                                                                                    
+{else}                                                                                                                                                                                                               
+G28 Z                                                                                                                                                                                                                                                                                                                                                                                                                                                                          
+{endif} 
+
+
+;===== 热床调平 =================
+M107
+{if curr_bed_type=="High Temp Plate"}                                                                                                                                                                                                               
+; Always pass `ADAPTIVE_MARGIN=0` because Orca has already handled `adaptive_bed_mesh_margin` internally
+; Make sure to set ADAPTIVE to 0 otherwise Klipper will use its own adaptive bed mesh logic
+BED_MESH_CALIBRATE mesh_min={adaptive_bed_mesh_min[0]},{adaptive_bed_mesh_min[1]} mesh_max={adaptive_bed_mesh_max[0]},{adaptive_bed_mesh_max[1]} ALGORITHM=[bed_mesh_algo] PROBE_COUNT={bed_mesh_probe_count[0]},{bed_mesh_probe_count[1]} ADAPTIVE=0 ADAPTIVE_MARGIN=0 Z_OFFSET=-0.07
+{else}                                                                                                                                                                                                               
+; Always pass `ADAPTIVE_MARGIN=0` because Orca has already handled `adaptive_bed_mesh_margin` internally
+; Make sure to set ADAPTIVE to 0 otherwise Klipper will use its own adaptive bed mesh logic
+BED_MESH_CALIBRATE mesh_min={adaptive_bed_mesh_min[0]},{adaptive_bed_mesh_min[1]} mesh_max={adaptive_bed_mesh_max[0]},{adaptive_bed_mesh_max[1]} ALGORITHM=[bed_mesh_algo] PROBE_COUNT={bed_mesh_probe_count[0]},{bed_mesh_probe_count[1]} ADAPTIVE=0 ADAPTIVE_MARGIN=0
+{endif} 
+
+
+;===== 画起始线 =================
+G90
+G1 Z1.5
+G0 X85 Y1 Z2 F18000
+M109 S{nozzle_temperature_initial_layer[initial_extruder]}
+G1 Z0.2
+M83
+G1 X185 E15 F360
+G1 Z1.5
+
+G90
+M106 S0'''
+
+[settings.limits.max_jerk]
+z = 3
+
+[settings.limits.max_speed]
+e = 30
+z = 20
+
+[settings.nozzle]
+volume = 143
+
+[settings.ramming]
+enabled = false
+
+[settings.retraction]
+before_wipe = "0%"
+length = 1.5
+
+[settings.retraction.tool_change]
+length = 10
+
+[settings.time_estimate]
+tool_change = 5
+
+[settings.wipe]
+distance = 2
+
+[settings.z_hop]
+below = 269
+type = "auto"
+
+[[when]]
+mode = "quiet"
+[when.settings.limits.max_acceleration]
+z = 200
+[when.settings.limits.max_jerk]
+z = 0.4
+[when.settings.limits.max_speed]
+e = 25
+x = 200
+y = 200
+z = 12
+
+[[when]]
+nozzle = 0.2
+[when.printer]
+default = { process = "snapmaker/standard-0.10", filaments = ["generic/pla-matte"] }
+[when.settings.retraction]
+length = 0.4
+
+[[when]]
+nozzle = 0.4
+[when.settings.resonance_avoidance]
+enabled = true
+max_speed = 90
+min_speed = 40
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "snapmaker/standard-0.30", filaments = ["generic/pla-matte"] }
+[when.settings.retraction]
+length = 1.4
+min_travel = 3
+[when.settings.wipe]
+distance = 1
+
+[[when]]
+nozzle = 0.8
+[when.printer]
+default = { process = "snapmaker/standard-0.40", filaments = ["generic/pla-matte"] }

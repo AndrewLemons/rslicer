@@ -1,0 +1,49 @@
+schema = 1
+kind = "filament"
+id = "snapmaker/petg-base"
+name = "Snapmaker PETG base"
+extends = "base/petg"
+abstract = true
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.fan]
+min_speed = 0
+
+[settings.fan.overhang]
+threshold = "95%"
+
+[settings.filament_change]
+cooling_moves = 0
+loading_speed = 25
+unloading_speed = 25
+unloading_start_speed = 3
+
+[settings.gcode]
+filament_end = ""
+filament_start = ""
+
+[settings.material]
+density = 1.25
+price = 0
+
+[settings.pressure_advance]
+enabled = true
+value = 0.03
+
+[settings.ramming.multi_tool]
+volume = 0
+
+[settings.temperature]
+first_layer_nozzle = 260
+nozzle = 260
+
+[settings.temperature.bed]
+high_temperature = 80
+textured_pei = 80
+
+[settings.temperature.first_layer_bed]
+high_temperature = 80
+textured_pei = 80

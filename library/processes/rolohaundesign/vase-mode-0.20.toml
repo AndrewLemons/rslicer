@@ -1,0 +1,29 @@
+schema = 1
+kind = "process"
+id = "rolohaundesign/vase-mode-0.20"
+name = "Vase Mode"
+extends = "rolohaundesign/base"
+
+[for]
+printer = "rolohaundesign/rolohaun-delta-flyer-refit"
+
+[settings.bottom_shell]
+layers = 4
+
+[settings.layer]
+height = 0.2
+
+[settings.line_width]
+outer_wall = 1
+
+[settings.sparse_infill]
+density = "0%"
+
+[settings.spiral_vase]
+enabled = true
+
+[settings.top_shell]
+layers = 0
+
+[settings.wall]
+loops = 1

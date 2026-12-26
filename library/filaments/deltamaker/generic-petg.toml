@@ -1,0 +1,70 @@
+schema = 1
+kind = "filament"
+id = "deltamaker/generic-petg"
+name = "Generic PETG"
+extends = "base/petg"
+replaces = "generic/petg"
+
+[filament]
+codes = { bambu = "GFG99" }
+
+[for]
+printer = "deltamaker/base"
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.fan]
+min_speed = 20
+
+[settings.fan.overhang]
+speed = 90
+threshold = "50%"
+
+[settings.flow]
+max_volumetric_speed = 2
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode
+'''
+
+[settings.material]
+min_nozzle_hardness = 0
+vendor = "Generic"
+
+[settings.retraction]
+before_wipe = "1%"
+deretraction_speed = 150
+extra_restart_length = 0
+length = 8
+min_travel = 3
+on_layer_change = false
+speed = 150
+
+[settings.temperature]
+first_layer_nozzle = 240
+max_nozzle = 255
+min_nozzle = 235
+nozzle = 250
+softening = 80
+
+[settings.temperature.bed]
+cool = 0
+high_temperature = 0
+supertack = 35
+textured_pei = 0
+
+[settings.temperature.first_layer_bed]
+cool = 0
+high_temperature = 0
+supertack = 35
+textured_pei = 0
+
+[settings.wipe]
+distance = 8
+enabled = true
+
+[settings.z_hop]
+height = 0.8

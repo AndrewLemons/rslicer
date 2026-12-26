@@ -1,0 +1,66 @@
+schema = 1
+kind = "filament"
+id = "sovol/generic-pla-speedbenchy"
+name = "Generic PLA SPEEDBENCHY"
+extends = "sovol/pla-base"
+
+[for]
+printer = "sovol/zero"
+nozzle = 0.4
+
+[settings.auxiliary_fan]
+speed = 100
+
+[settings.cooling]
+min_layer_time = 1.7
+min_speed = 40
+
+[settings.fan]
+max_layer_time = 30
+
+[settings.fan.overhang]
+threshold = "75%"
+
+[settings.flow]
+max_volumetric_speed = 50
+ratio = 1
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+'''
+
+[settings.material]
+vendor = "Generic"
+
+[settings.pressure_advance]
+value = 0.032
+
+[settings.retraction]
+before_wipe = "0%"
+deretraction_speed = 90
+length = 0.35
+on_layer_change = false
+speed = 90
+
+[settings.temperature]
+nozzle = 225
+softening = 100
+
+[settings.temperature.bed]
+cool = 60
+engineering = 60
+textured_pei = 60
+
+[settings.temperature.first_layer_bed]
+cool = 55
+engineering = 55
+
+[settings.wipe]
+distance = 2
+
+[settings.z_hop]
+height = 0

@@ -1,0 +1,17 @@
+schema = 1
+kind = "filament"
+id = "snapmaker/generic-pla-silk"
+name = "Generic PLA Silk"
+extends = "generic/pla-silk"
+replaces = "generic/pla-silk"
+
+[for]
+printer = "snapmaker/u1"
+
+[[when]]
+nozzle = 0.2
+[when.settings.flow]
+max_volumetric_speed = 2
+[when.settings.ramming.multi_tool]
+flow = 5
+volume = 1

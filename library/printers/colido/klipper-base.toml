@@ -1,0 +1,34 @@
+schema = 1
+kind = "printer"
+id = "colido/klipper-base"
+name = "CoLiDo Klipper base"
+extends = "base/klipper"
+abstract = true
+
+[settings.gcode]
+end = '''
+PRINT_END'''
+start = '''
+M190 S[bed_temperature_initial_layer_single]
+M109 S[nozzle_temperature_initial_layer]
+PRINT_START EXTRUDER=[nozzle_temperature_initial_layer] BED=[bed_temperature_initial_layer_single]
+'''
+
+[settings.limits.max_jerk]
+z = 0.2
+
+[settings.retraction]
+deretraction_speed = 50
+
+[settings.z_hop]
+type = "auto"
+
+[[when]]
+mode = "quiet"
+[when.settings.limits.max_acceleration]
+z = 200
+[when.settings.limits.max_jerk]
+z = 0.4
+[when.settings.limits.max_speed]
+x = 200
+y = 200

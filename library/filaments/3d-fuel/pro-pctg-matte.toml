@@ -1,0 +1,34 @@
+schema = 1
+kind = "filament"
+id = "3d-fuel/pro-pctg-matte"
+name = "Pro PCTG Matte"
+extends = "3d-fuel/pctg-base"
+
+[settings.fan]
+max_speed = 40
+
+[settings.flow]
+max_volumetric_speed = 10
+
+[settings.material]
+min_nozzle_hardness = 60
+price = 59.95
+vendor = "3D-Fuel"
+
+[settings.temperature]
+first_layer_nozzle = 260
+max_nozzle = 280
+min_nozzle = 240
+nozzle = 260
+
+[settings.temperature.bed]
+engineering = 60
+high_temperature = 60
+supertack = 60
+textured_pei = 60
+
+[settings.temperature.first_layer_bed]
+engineering = 60
+high_temperature = 60
+supertack = 60
+textured_pei = 60

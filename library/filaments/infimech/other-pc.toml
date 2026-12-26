@@ -1,0 +1,11 @@
+schema = 1
+kind = "filament"
+id = "infimech/other-pc"
+name = "Other PC"
+extends = "infimech/pc-base"
+
+[for]
+printer = ["infimech/tx", "infimech/tx-hardened-steel-nozzle"]
+
+[settings.material]
+vendor = "Other"

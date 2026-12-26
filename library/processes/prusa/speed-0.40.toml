@@ -1,0 +1,78 @@
+schema = 1
+kind = "process"
+id = "prusa/speed-0.40"
+name = "Speed"
+extends = "prusa/base"
+
+[for]
+printer = ["prusa/core-one", "prusa/core-one-l", "prusa/mk4s"]
+nozzle = [0.6, 0.8]
+nozzle_flow = "high"
+
+[settings.acceleration]
+inner_wall = 6000
+internal_solid_infill = 6000
+outer_wall = 3000
+sparse_infill = 7000
+
+[settings.layer]
+height = 0.4
+
+[settings.speed]
+inner_wall = 120
+internal_solid_infill = 120
+outer_wall = 115
+small_wall = 115
+sparse_infill = 130
+
+[settings.speed.overhang]
+from_25_percent = 35
+
+[[when]]
+nozzle = 0.8
+[when.settings.acceleration]
+inner_wall = 3000
+internal_solid_infill = 5000
+outer_wall = 2500
+[when.settings.speed]
+gap_fill = 65
+inner_wall = 100
+internal_solid_infill = 100
+outer_wall = 90
+small_wall = 90
+sparse_infill = 105
+support = 90
+top_surface = 75
+[when.settings.speed.overhang]
+from_25_percent = 45
+
+[[when]]
+printer = "prusa/core-one"
+nozzle = 0.8
+[when.settings.speed]
+outer_wall = 85
+small_wall = 85
+
+[[when]]
+printer = "prusa/core-one-l"
+[when.settings.speed]
+top_surface = 2000
+
+[[when]]
+printer = "prusa/mk4s"
+[when.settings.acceleration]
+default = 2000
+inner_wall = 4000
+internal_solid_infill = 3000
+sparse_infill = 4000
+top_surface = 2000
+[when.settings.speed.overhang]
+from_25_percent = 30
+
+[[when]]
+printer = "prusa/mk4s"
+nozzle = 0.8
+[when.settings.acceleration]
+inner_wall = 3000
+outer_wall = 2500
+top_surface = 1500

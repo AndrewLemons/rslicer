@@ -1,0 +1,49 @@
+schema = 1
+kind = "filament"
+id = "colido/generic-tpu"
+name = "Generic TPU"
+extends = "base/tpu"
+replaces = "generic/tpu"
+
+[filament]
+codes = { bambu = "GFU99" }
+
+[for]
+printer = ["colido/diy-4.0", "colido/marlin2-base"]
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.flow]
+max_volumetric_speed = 3.6
+
+[settings.material]
+density = 1.22
+min_nozzle_hardness = 0
+vendor = "Generic"
+
+[settings.retraction]
+length = 0.4
+
+[settings.temperature]
+first_layer_nozzle = 180
+nozzle = 180
+
+[settings.temperature.bed]
+high_temperature = 40
+textured_pei = 45
+
+[settings.temperature.first_layer_bed]
+high_temperature = 40
+textured_pei = 45
+
+[[when]]
+printer = "colido/diy-4.0"
+[when.settings.temperature]
+first_layer_nozzle = 230
+nozzle = 230
+[when.settings.temperature.bed]
+high_temperature = 45
+[when.settings.temperature.first_layer_bed]
+high_temperature = 45

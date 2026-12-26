@@ -1,0 +1,114 @@
+schema = 1
+kind = "filament"
+id = "qidi/polylite-abs"
+name = "PolyLite ABS"
+extends = "qidi/abs-base"
+replaces = "polymaker/polylite-abs"
+
+[filament]
+codes = { bambu = "GFB60" }
+
+[for]
+printer = ["qidi/klipper-base", "qidi/marlin-base"]
+
+[settings.cooling]
+min_layer_time = 6
+
+[settings.flow]
+ratio = 0.96
+
+[settings.material]
+vendor = "Polymaker"
+
+[settings.pressure_advance]
+value = 0.054
+
+[settings.temperature]
+nozzle = 255
+
+[[when]]
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.flow]
+max_volumetric_speed = 17
+[when.settings.pressure_advance]
+value = 0.033
+[when.settings.temperature]
+chamber = 60
+
+[[when]]
+nozzle = 0.6
+[when.settings.pressure_advance]
+value = 0.02
+
+[[when]]
+nozzle = 0.8
+[when.settings.pressure_advance]
+value = 0.01
+
+[[when]]
+printer = "qidi/q1-pro"
+[when.settings.flow]
+ratio = 0.95
+
+[[when]]
+printer = "qidi/q1-pro"
+nozzle = 0.2
+[when.settings.pressure_advance]
+value = 0.021
+
+[[when]]
+printer = "qidi/q1-pro"
+nozzle = 0.4
+[when.settings.pressure_advance]
+value = 0.032
+
+[[when]]
+printer = "qidi/q1-pro"
+nozzle = 0.6
+[when.settings.pressure_advance]
+value = 0.012
+[when.settings.temperature]
+nozzle = 250
+
+[[when]]
+printer = ["qidi/q-base", "qidi/x-base"]
+[when.settings.material]
+density = 1.12
+
+[[when]]
+printer = "qidi/q2c"
+[when.settings.temperature]
+chamber = 0
+
+[[when]]
+printer = ["qidi/marlin-base", "qidi/x-max-3", "qidi/x-plus-3", "qidi/x-smart-3"]
+[when.settings.temperature]
+chamber = 60
+first_layer_nozzle = 260
+nozzle = 265
+
+[[when]]
+printer = ["qidi/marlin-base", "qidi/x-max-3", "qidi/x-plus-3", "qidi/x-smart-3", "qidi/x-smart-5"]
+nozzle = 0.2
+[when.settings.pressure_advance]
+value = 0.052
+
+[[when]]
+printer = ["qidi/marlin-base", "qidi/x-max-3", "qidi/x-plus-3", "qidi/x-smart-3", "qidi/x-smart-5"]
+nozzle = 0.4
+[when.settings.pressure_advance]
+value = 0.025
+
+[[when]]
+printer = ["qidi/marlin-base", "qidi/x-max-3", "qidi/x-plus-3", "qidi/x-smart-3", "qidi/x-smart-5"]
+nozzle = 0.6
+[when.settings.pressure_advance]
+value = 0.018
+
+[[when]]
+printer = "qidi/x-smart-5"
+[when.settings.exhaust_fan]
+during_print_speed = 40
+[when.settings.temperature]
+first_layer_nozzle = 260
+nozzle = 265

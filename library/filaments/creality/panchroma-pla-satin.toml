@@ -1,0 +1,23 @@
+schema = 1
+kind = "filament"
+id = "creality/panchroma-pla-satin"
+name = "Panchroma PLA Satin"
+extends = "creality/pla-base"
+replaces = "polymaker/panchroma-pla-satin"
+
+[for]
+printer = "creality/k2-plus"
+nozzle = 0.4
+
+[settings.material]
+price = 19.99
+vendor = "Polymaker"
+
+[settings.retraction]
+before_wipe = "100%"
+length = 1.2
+
+[settings.temperature]
+first_layer_nozzle = 230
+nozzle = 230
+softening = 55

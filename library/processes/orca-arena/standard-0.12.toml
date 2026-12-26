@@ -1,0 +1,12 @@
+schema = 1
+kind = "process"
+id = "orca-arena/standard-0.12"
+name = "Standard"
+extends = "orca-arena/base"
+
+[for]
+printer = "orca-arena/x1-carbon"
+nozzle = 0.2
+
+[settings.layer]
+height = 0.12

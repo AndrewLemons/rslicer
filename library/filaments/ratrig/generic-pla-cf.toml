@@ -1,0 +1,27 @@
+schema = 1
+kind = "filament"
+id = "ratrig/generic-pla-cf"
+name = "Generic PLA-CF"
+extends = "generic/pla-cf"
+replaces = "generic/pla-cf"
+
+[for]
+printer = ["ratrig/v-cast", "ratrig/v-core-3-200", "ratrig/v-core-3-300", "ratrig/v-core-3-400", "ratrig/v-core-3-500", "ratrig/v-core-4-300", "ratrig/v-core-4-400", "ratrig/v-core-4-500", "ratrig/v-core-4-hybrid-300", "ratrig/v-core-4-hybrid-400", "ratrig/v-core-4-hybrid-500", "ratrig/v-core-4-idex-300", "ratrig/v-core-4-idex-400", "ratrig/v-core-4-idex-500", "ratrig/v-minion"]
+nozzle = [0.4, 0.5, 0.6]
+
+[settings.cooling]
+min_layer_time = 7
+
+[settings.flow]
+ratio = 0.92
+
+[settings.pressure_advance]
+enabled = true
+value = 0.05
+
+[settings.temperature]
+first_layer_nozzle = 210
+nozzle = 205
+
+[settings.z_hop]
+height = 0

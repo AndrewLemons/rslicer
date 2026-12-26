@@ -1,0 +1,35 @@
+schema = 1
+kind = "process"
+id = "geeetech/fine-0.10"
+name = "Fine"
+extends = "geeetech/base"
+
+[for]
+printer = ["geeetech/m1", "geeetech/thunder"]
+nozzle = 0.4
+
+[settings.bottom_shell]
+layers = 5
+
+[settings.elephant_foot]
+compensation = 0
+
+[settings.layer]
+first_layer_height = 0.1
+height = 0.1
+
+[settings.line_width]
+default = 0.22
+first_layer = 0.25
+inner_wall = 0.22
+internal_solid_infill = 0.22
+outer_wall = 0.22
+sparse_infill = 0.22
+support = 0.22
+top_surface = 0.22
+
+[settings.top_shell]
+layers = 7
+
+[settings.wall]
+loops = 4

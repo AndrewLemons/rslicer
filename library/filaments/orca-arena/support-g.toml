@@ -1,0 +1,31 @@
+schema = 1
+kind = "filament"
+id = "orca-arena/support-g"
+name = "Support G"
+extends = "base/pa"
+
+[for]
+printer = "orca-arena/x1-carbon"
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.cooling]
+min_layer_time = 6
+
+[settings.exhaust_fan]
+on_completion_speed = 80
+
+[settings.fan]
+max_layer_time = 10
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+M106 P3 S0
+'''
+
+[settings.material]
+density = 1.22
+for_support = true
+min_nozzle_hardness = 3
+price = 34.99
+vendor = "Orca Arena"

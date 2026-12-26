@@ -1,0 +1,81 @@
+schema = 1
+kind = "filament"
+id = "meltingplot/petg"
+name = "PETG"
+extends = "base/petg"
+
+[for]
+printer = "meltingplot/base"
+
+[settings.fan]
+max_layer_time = 60
+max_speed = 100
+min_speed = 50
+
+[settings.fan.overhang]
+threshold = "95%"
+
+[settings.flow]
+max_volumetric_speed = 14
+ratio = 1
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+
+[settings.material]
+color = "#123123"
+diameter = 2.85
+price = 35
+vendor = "Meltingplot"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 15
+volume = 5
+
+[settings.temperature]
+max_nozzle = 260
+min_nozzle = 220
+nozzle = 245
+
+[settings.temperature.bed]
+cool = 90
+engineering = 90
+high_temperature = 90
+textured_pei = 90
+
+[settings.temperature.first_layer_bed]
+cool = 90
+engineering = 90
+high_temperature = 90
+textured_pei = 90
+
+[[when]]
+nozzle = 0.4
+[when.settings.cooling]
+min_layer_time = 4
+[when.settings.flow]
+max_volumetric_speed = 9
+
+[[when]]
+nozzle = 0.8
+[when.settings.cooling]
+min_layer_time = 15
+[when.settings.flow]
+max_volumetric_speed = 18
+
+[[when]]
+nozzle = 1.0
+[when.settings.cooling]
+min_layer_time = 22
+[when.settings.flow]
+max_volumetric_speed = 23
+
+[[when]]
+nozzle = 1.2
+[when.settings.cooling]
+min_layer_time = 33
+[when.settings.flow]
+max_volumetric_speed = 27

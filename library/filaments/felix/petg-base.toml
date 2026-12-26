@@ -1,0 +1,54 @@
+schema = 1
+kind = "filament"
+id = "felix/petg-base"
+name = "FELIX PETG base"
+extends = "base/petg"
+abstract = true
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.fan]
+max_layer_time = 20
+max_speed = 60
+min_speed = 60
+
+[settings.fan.overhang]
+threshold = "95%"
+
+[settings.flow]
+ratio = 1
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode
+'''
+
+[settings.material]
+min_nozzle_hardness = 0
+
+[settings.retraction]
+extra_restart_length = 0.05
+speed = 60
+
+[settings.temperature]
+chamber = 28
+idle_nozzle = 120
+max_nozzle = 260
+min_nozzle = 220
+softening = 80
+
+[settings.temperature.bed]
+cool = 75
+engineering = 75
+high_temperature = 75
+supertack = 35
+textured_pei = 75
+
+[settings.temperature.first_layer_bed]
+cool = 75
+engineering = 75
+high_temperature = 75
+supertack = 35
+textured_pei = 75

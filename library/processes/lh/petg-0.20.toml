@@ -1,0 +1,83 @@
+schema = 1
+kind = "process"
+id = "lh/petg-0.20"
+name = "PETG"
+extends = "lh/base"
+
+[for]
+printer = "lh/base"
+
+[settings.acceleration]
+bridge = 3000
+
+[settings.acceleration.to_deceleration]
+factor = "90%"
+
+[settings.bottom_shell]
+layers = 5
+
+[settings.bridge]
+density = "95%"
+
+[settings.brim]
+gap = 0.04
+
+[settings.brim.ears]
+max_angle = 180
+
+[settings.flow_ratio]
+bridge = 1.1
+
+[settings.layer]
+first_layer_height = 0.25
+height = 0.2
+
+[settings.line_width]
+default = 0.44
+inner_wall = 0.44
+internal_solid_infill = 0.44
+outer_wall = 0.44
+sparse_infill = 0.44
+support = 0.42
+
+[settings.overhang.reversal]
+inner_walls_only = true
+threshold = "0%"
+
+[settings.prime_tower]
+max_speed = 150
+
+[settings.raft]
+first_layer_density = "60%"
+
+[settings.skirt]
+loops = 2
+
+[settings.solid_infill]
+wall_overlap = "18%"
+
+[settings.sparse_infill]
+density = "20%"
+pattern = "honeycomb_3d"
+wall_overlap = "10%"
+
+[settings.speed]
+bridge = 30
+first_layer_infill = 100
+first_layer_travel = 250
+internal_bridge = 50
+slow_layers = 2
+small_wall_threshold = 10
+top_surface = 130
+
+[settings.speed.overhang]
+from_10_percent = "60%"
+from_25_percent = 40
+from_50_percent = 20
+
+[settings.top_shell]
+layers = 6
+
+[settings.travel]
+avoid_crossing_walls = true
+max_detour = 50

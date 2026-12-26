@@ -1,0 +1,89 @@
+schema = 1
+kind = "printer"
+id = "m3d/base"
+name = "M3D base"
+extends = "base/marlin"
+abstract = true
+
+[settings.bed]
+printable_height = 150
+
+[settings.clearance]
+height_to_lid = 120
+height_to_rod = 19
+radius = 100
+
+[settings.fan]
+speed_up_time = 1
+
+[settings.gcode]
+before_layer_change = '''
+;BEFORE_LAYER_CHANGE
+;[layer_z]
+G92 E0'''
+filament_change = '''
+M18 E'''
+layer_change = '''
+;AFTER_LAYER_CHANGE
+;[layer_z]'''
+pause = '''
+M601'''
+
+[settings.layer]
+min_height = 0.1
+
+[settings.limits.max_acceleration]
+e = 10000
+extruding = 1500
+retracting = 1500
+travel = 0
+x = 2000
+y = 2000
+z = 400
+
+[settings.limits.max_jerk]
+e = 2.5
+x = 10
+y = 10
+z = 0.2
+
+[settings.limits.max_speed]
+e = 30
+z = 12
+
+[settings.multi_material]
+single_extruder = false
+
+[settings.output]
+thumbnails = [{ size = [120, 60], format = "png" }]
+
+[settings.retraction]
+before_wipe = "100%"
+deretraction_speed = 50
+length = 4.5
+min_travel = 2.5
+speed = 60
+
+[settings.retraction.tool_change]
+length = 17
+
+[settings.time_estimate]
+filament_load = 0.5
+filament_unload = 0.5
+tool_change = 0.5
+
+[settings.wipe]
+distance = 2
+
+[settings.z_hop]
+height = 0
+slope_angle = 45
+
+[[when]]
+tool = 1
+mode = "quiet"
+[when.settings.limits.max_acceleration]
+extruding = 1250
+retracting = 1250
+[when.settings.limits.max_jerk]
+z = 0.4

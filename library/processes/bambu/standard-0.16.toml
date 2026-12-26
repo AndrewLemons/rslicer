@@ -1,0 +1,97 @@
+schema = 1
+kind = "process"
+id = "bambu/standard-0.16"
+name = "Standard"
+extends = "bambu/base"
+description = "Standard profile for 0.16mm layer height, prioritizing speed."
+
+[for]
+printer = ["bambu/a2l", "bambu/dual-nozzle-base", "bambu/h2s", "bambu/p2s"]
+nozzle = 0.4
+
+[settings.acceleration]
+default = 8000
+outer_wall = 5000
+
+[settings.bottom_shell]
+layers = 4
+paint_penetration_layers = 4
+
+[settings.layer]
+height = 0.16
+
+[settings.speed]
+inner_wall = 300
+outer_wall = 200
+travel = 1000
+
+[settings.support]
+bottom_z_distance = 0.16
+threshold_angle = 25
+top_z_distance = 0.16
+
+[settings.top_shell]
+layers = 6
+paint_penetration_layers = 6
+
+[[when]]
+printer = "bambu/a2l"
+[when.settings.acceleration]
+default = 6000
+[when.settings.speed]
+gap_fill = 300
+internal_solid_infill = 300
+sparse_infill = 330
+travel = 500
+
+[[when]]
+printer = ["bambu/h2d", "bambu/h2d-pro"]
+[when.settings.speed.overhang]
+from_25_percent = 50
+from_50_percent = 30
+
+[[when]]
+printer = "bambu/h2s"
+[when.settings.acceleration]
+default = 10000
+[when.settings.speed]
+top_surface = 200
+
+[[when]]
+printer = "bambu/h2s"
+nozzle_flow = ["high", "e3d_high"]
+[when.settings.speed]
+internal_solid_infill = 300
+
+[[when]]
+printer = "bambu/p2s"
+[when.settings.acceleration]
+default = 10000
+[when.settings.speed]
+internal_solid_infill = 250
+sparse_infill = 270
+[when.settings.speed.overhang]
+from_10_percent = 60
+
+[[when]]
+printer = "bambu/x2d"
+[when.settings.flow_ratio]
+bridge = 1.5
+
+[[when]]
+printer = "bambu/x2d"
+tool = 2
+[when.settings.acceleration]
+default = 1000
+[when.settings.speed]
+outer_wall = 50
+top_surface = 200
+
+[[when]]
+printer = "bambu/x2d"
+nozzle_flow = "standard"
+tool = 1
+[when.settings.acceleration]
+default = 10000
+[when.settings.speed]
+gap_fill = 50

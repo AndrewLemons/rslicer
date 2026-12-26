@@ -1,0 +1,99 @@
+schema = 1
+kind = "process"
+id = "bambu/standard-0.30"
+name = "Standard"
+extends = "bambu/base"
+description = "It has a big layer height, and results in apparent layer lines and ordinary printing quality and printing time."
+
+[for]
+printer = "bambu/base"
+nozzle = 0.6
+
+[settings.layer]
+height = 0.3
+
+[settings.prime_tower]
+width = 35
+
+[[when]]
+nozzle_flow = ["e3d_high", "tpu_high"]
+extruder = "direct_drive"
+tool = 2
+[when.settings.flow_ratio]
+top_surface = 1.09
+
+[[when]]
+printer = ["bambu/h2c", "bambu/h2s"]
+[when.settings.prime_tower]
+width = 60
+[when.settings.speed]
+inner_wall = 300
+[when.settings.top_shell]
+layers = 4
+
+[[when]]
+printer = ["bambu/h2d", "bambu/h2d-pro"]
+[when.settings.prime_tower]
+width = 60
+[when.settings.speed]
+inner_wall = 300
+
+[[when]]
+printer = ["bambu/h2s", "bambu/p2s"]
+[when.settings.elephant_foot]
+compensation = 0.15
+[when.settings.prime_tower]
+brim_width = 3
+[when.settings.speed]
+inner_wall = 300
+
+[[when]]
+printer = "bambu/x2d"
+[when.settings.speed]
+bridge = 30
+first_layer_infill = 55
+gap_fill = 50
+inner_wall = 300
+top_surface = 150
+[when.settings.speed.overhang]
+from_50_percent = 15
+
+[[when]]
+printer = "bambu/x2d"
+tool = 2
+[when.settings.acceleration]
+outer_wall = 4000
+[when.settings.speed]
+inner_wall = 150
+
+[[when]]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/a2l", "bambu/p1p", "bambu/p1s", "bambu/x1-carbon", "bambu/x1e"]
+nozzle_flow = "high"
+[when.settings.speed]
+gap_fill = 30
+inner_wall = 180
+internal_solid_infill = 250
+outer_wall = 150
+sparse_infill = 200
+top_surface = 80
+
+[[when]]
+printer = ["bambu/h2c", "bambu/h2s", "bambu/p2s"]
+nozzle_flow = ["high", "e3d_high"]
+[when.settings.speed]
+inner_wall = 600
+internal_solid_infill = 600
+outer_wall = 500
+sparse_infill = 600
+
+[[when]]
+printer = "bambu/x2d"
+nozzle_flow = ["high", "e3d_high"]
+tool = 1
+[when.settings.acceleration]
+default = 10000
+[when.settings.speed]
+first_layer = 35
+inner_wall = 600
+internal_solid_infill = 600
+outer_wall = 500

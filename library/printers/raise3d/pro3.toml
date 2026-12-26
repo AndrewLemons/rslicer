@@ -1,0 +1,53 @@
+schema = 1
+kind = "printer"
+id = "raise3d/pro3"
+name = "Pro3"
+extends = "raise3d/base"
+
+[printer]
+maker = "Raise3D"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+tools = 2
+image = "assets/raise3d/pro3.png"
+bed = { model = "assets/raise3d/pro3-bed.stl", texture = "assets/raise3d/pro3-bed.svg" }
+default = { process = "raise3d/standard-0.20", filaments = ["generic/pla"] }
+starter_filaments = ["generic/asa", "generic/petg", "generic/pla", "generic/pva", "generic/tpu"]
+
+[installed]
+nozzle_material = "hardened_steel"
+
+[settings.bed]
+printable_area = [[0, 0], [255, 0], [255, 300], [0, 300]]
+
+[settings.gcode]
+before_layer_change = '''
+; before layer [layer_num] change
+G92 E0
+{if layer_z <= initial_layer_print_height + layer_height * 2}
+M140 S{max(bed_temperature_initial_layer_single, bed_temperature_initial_layer_single)}
+{else}
+M140 S{max(bed_temperature[0], bed_temperature[1])}
+{endif}
+{if (filament_type[0] =="PLA" or filament_type[0] =="PETG")}
+{if layer_z >= initial_layer_print_height + layer_height * 2}
+M106 P2 S150
+{elsif layer_z >= initial_layer_print_height + layer_height * 1}
+M106 P2 S100
+{else}
+M106 P2 S0
+{endif}
+{endif}'''
+end = '''
+M221 T0 S100
+M104 S0
+M140 S0
+M107
+M106 P2 S0
+G91
+G1 E-1 F300
+G1 Z+0.5 E-5 X-20 Y-20 F9000.00
+G28 X0 Y0
+M84
+G90'''

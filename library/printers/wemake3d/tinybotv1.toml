@@ -1,0 +1,80 @@
+schema = 1
+kind = "printer"
+id = "wemake3d/tinybotv1"
+name = "TinyBotV1"
+extends = "wemake3d/base"
+
+[printer]
+maker = "WEMAKE3D"
+nozzles = [0.2, 0.3, 0.4, 0.6]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/wemake3d/tinybotv1.png"
+bed = { model = "assets/wemake3d/tinybotv1-bed.stl", texture = "assets/wemake3d/tinybotv1-bed.svg" }
+default = { process = "wemake3d/standard-0.20", filaments = ["generic/pla"] }
+starter_filaments = ["generic/petg", "generic/pla"]
+codes = { wemake3d = "v1" }
+
+[installed]
+nozzle_material = "brass"
+
+[settings.bed]
+printable_area = [[0, 0], [210, 0], [210, 210], [0, 210]]
+
+[settings.gcode]
+end = '''
+;PRINT_END
+G91 ;Relative positionning
+G1 E-2 F2700 ;Retract a bit
+G1 E-8 X5 Y5 Z3 F3000 ;Retract
+G90 ;Absolute positionning
+G1 X10 Y200 F6000;Finish print
+M106 S0 ;Turn-off fan
+M104 S0 ;Turn-off hotend
+M140 S0 ;Turn-off bed
+M84'''
+start = '''
+G90 ; use absolute coordinates
+M83 ; extruder relative mode
+M204 S[machine_max_acceleration_extruding] T[machine_max_acceleration_retracting]
+M104 S[first_layer_temperature] ; set extruder temp
+M140 S[first_layer_bed_temperature] ; set bed temp
+G28 ; home all
+G29; UBL
+
+G1 Y1.0 Z0.3 F1000 ; move print head up
+M190 S[first_layer_bed_temperature] ; wait for bed temp
+M109 S[first_layer_temperature] ; wait for extruder temp
+G92 E0.0
+; initial load
+G1 X205.0 E19 F1000
+G1 Y1.6
+G1 X5.0 E19 F1000
+G92 E0.0
+; intro line
+G1 Y2.0 Z0.2 F1000
+G1 X65.0 E9.0 F1000
+G1 X105.0 E12.5 F1000
+G92 E0.0'''
+
+[settings.output]
+thumbnails = []
+
+[settings.retraction]
+deretraction_speed = 30
+speed = 30
+
+[[when]]
+nozzle = 0.2
+[when.printer]
+default = { process = "wemake3d/fine-0.08" }
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "wemake3d/fine-0.25" }
+
+[[when]]
+nozzle = 0.3
+[when.printer]
+default = { process = "wemake3d/standard-0.15" }

@@ -1,0 +1,72 @@
+schema = 1
+kind = "printer"
+id = "elegoo/neptune-4-max"
+name = "Neptune 4 Max"
+extends = "elegoo/klipper-base"
+
+[printer]
+maker = "Elegoo"
+nozzles = [0.2, 0.4, 0.6, 0.8, 1.0]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/elegoo/neptune-4-max.png"
+bed = { model = "assets/elegoo/neptune-3-max-bed.stl", texture = "assets/elegoo/neptune-3-max-bed.svg" }
+default = { process = "elegoo/standard-0.20", filaments = ["elegoo/pla"] }
+starter_filaments = ["elegoo/asa", "elegoo/petg-pro", "elegoo/petg-translucent", "elegoo/petg-cf", "elegoo/petg-gf", "elegoo/pla", "elegoo/pla-basic", "elegoo/pla-galaxy", "elegoo/pla-marble", "elegoo/pla-matte", "elegoo/pla-pro", "elegoo/pla-silk", "elegoo/pla-sparkle", "elegoo/pla-wood", "elegoo/pla-plus", "elegoo/pla-cf", "elegoo/rapid-petg", "elegoo/rapid-pla-plus", "elegoo/rapid-tpu-95a", "elegoo/tpu-95a"]
+codes = { elegoo = "Elegoo-N4Max" }
+
+[installed]
+nozzle_material = "brass"
+
+[settings.bed]
+printable_area = [[0, 0], [426, 0], [426, 426], [0, 426]]
+printable_height = 480
+
+[settings.clearance]
+height_to_lid = 34
+height_to_rod = 34
+
+[settings.extruder]
+offset = [-1.5, 2]
+
+[settings.filament_change]
+manual = true
+
+[settings.limits.max_acceleration]
+extruding = 5000
+travel = 5000
+x = 5000
+y = 5000
+z = 300
+
+[settings.nozzle]
+volume = 110
+
+[settings.output]
+thumbnail_format = "colpic"
+
+[settings.retraction]
+speed = 60
+
+[settings.z_hop]
+below = 479
+
+[[when]]
+nozzle = 0.2
+[when.printer]
+default = { process = "elegoo/standard-0.10" }
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "elegoo/standard-0.30" }
+
+[[when]]
+nozzle = 0.8
+[when.printer]
+default = { process = "elegoo/standard-0.40" }
+
+[[when]]
+nozzle = 1.0
+[when.printer]
+default = { process = "elegoo/standard-0.50" }

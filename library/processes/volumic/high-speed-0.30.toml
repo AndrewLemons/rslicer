@@ -1,0 +1,23 @@
+schema = 1
+kind = "process"
+id = "volumic/high-speed-0.30"
+name = "High Speed"
+extends = "volumic/base"
+
+[for]
+printer = ["volumic/exo42", "volumic/exo65", "volumic/sh65", "volumic/vs30mk3", "volumic/vs30sc", "volumic/vs30sc2", "volumic/vs30ultra"]
+
+[settings.layer]
+first_layer_height = 0.3
+height = 0.3
+
+[settings.speed]
+gap_fill = 135
+inner_wall = 135
+internal_solid_infill = 135
+outer_wall = 90
+skirt = 135
+sparse_infill = 135
+support = 135
+support_interface = 135
+top_surface = 135

@@ -1,0 +1,157 @@
+schema = 1
+kind = "filament"
+id = "snapmaker/pla-translucent"
+name = "PLA Translucent"
+extends = "snapmaker/pla-base"
+
+[for]
+printer = "snapmaker/u1"
+
+[settings.auxiliary_fan]
+speed = 100
+
+[settings.cooling]
+min_layer_time = 8
+min_speed = 20
+
+[settings.exhaust_fan]
+during_print_speed = 70
+on_completion_speed = 70
+
+[settings.filament_change]
+cooling_moves = 4
+loading_speed = 8
+unloading_speed = 90
+unloading_start_speed = 100
+
+[settings.flow]
+max_volumetric_speed = 12
+ratio = 0.97
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+'''
+
+[settings.material]
+density = 1.32
+min_nozzle_hardness = 0
+price = 25.4
+vendor = "Snapmaker"
+
+[settings.prime_tower]
+min_purge = 50
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 20
+volume = 10
+
+[settings.retraction]
+length = 0.2
+
+[settings.retraction.tool_change]
+length = 5
+
+[settings.temperature]
+max_nozzle = 240
+softening = 45
+
+[settings.temperature.bed]
+cool = 60
+engineering = 60
+high_temperature = 65
+textured_pei = 65
+
+[settings.temperature.first_layer_bed]
+cool = 60
+engineering = 60
+high_temperature = 65
+textured_pei = 65
+
+[settings.z_hop]
+type = "slope"
+
+[[when]]
+nozzle_flow = "high"
+[when.settings.pressure_advance]
+value = 0.024
+
+[[when]]
+nozzle = 0.2
+[when.settings.cooling]
+min_layer_time = 10
+[when.settings.filament_change]
+loading_speed = 28
+[when.settings.flow]
+max_volumetric_speed = 1.6
+ratio = 1.02
+[when.settings.material]
+density = 1.22
+price = 25
+[when.settings.pressure_advance]
+value = 0.15
+[when.settings.prime_tower]
+min_purge = 15
+[when.settings.ramming.multi_tool]
+flow = 5
+volume = 5
+[when.settings.retraction]
+before_wipe = "0%"
+[when.settings.temperature]
+min_nozzle = 200
+[when.settings.wipe]
+distance = 1
+enabled = true
+
+[[when]]
+nozzle = 0.6
+[when.settings.filament_change]
+loading_speed = 28
+[when.settings.flow]
+ratio = 0.98
+[when.settings.material]
+density = 1.22
+price = 25
+[when.settings.prime_tower]
+min_purge = 15
+[when.settings.ramming.multi_tool]
+volume = 5
+[when.settings.retraction]
+before_wipe = "0%"
+length = 0.5
+speed = 50
+[when.settings.retraction.tool_change]
+length = 10
+[when.settings.temperature]
+min_nozzle = 200
+
+[[when]]
+nozzle = 0.8
+[when.settings.filament_change]
+loading_speed = 28
+[when.settings.flow]
+ratio = 0.95
+[when.settings.material]
+density = 1.22
+price = 25
+[when.settings.prime_tower]
+min_purge = 15
+[when.settings.ramming.multi_tool]
+volume = 5
+[when.settings.retraction]
+before_wipe = "0%"
+length = 1
+[when.settings.retraction.tool_change]
+length = 10
+[when.settings.temperature]
+min_nozzle = 200
+
+[[when]]
+nozzle = 0.2
+nozzle_flow = "high"
+[when.settings.pressure_advance]
+value = 0.18

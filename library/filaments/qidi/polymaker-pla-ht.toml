@@ -1,0 +1,81 @@
+schema = 1
+kind = "filament"
+id = "qidi/polymaker-pla-ht"
+name = "Polymaker PLA-HT"
+extends = "qidi/pla-base"
+
+[for]
+printer = ["qidi/x-plus-5", "qidi/x-smart-5"]
+
+[settings.cooling]
+min_layer_time = 10
+
+[settings.flow]
+ratio = 1
+
+[settings.material]
+vendor = "Polymaker"
+
+[settings.pressure_advance]
+value = 0.062
+
+[settings.temperature]
+first_layer_nozzle = 220
+nozzle = 215
+
+[[when]]
+printer = "qidi/x-plus-5"
+nozzle = 0.4
+[when.settings.flow]
+max_volumetric_speed = 11
+[when.settings.pressure_advance]
+value = 0.037
+
+[[when]]
+printer = "qidi/x-plus-5"
+nozzle = 0.6
+[when.settings.flow]
+max_volumetric_speed = 11
+[when.settings.pressure_advance]
+value = 0.019
+
+[[when]]
+printer = "qidi/x-plus-5"
+nozzle = 0.8
+[when.settings.flow]
+max_volumetric_speed = 11
+[when.settings.pressure_advance]
+value = 0.012
+
+[[when]]
+printer = "qidi/x-smart-5"
+[when.settings.auxiliary_fan]
+speed = 100
+[when.settings.flow]
+ratio = 0.99
+[when.settings.pressure_advance]
+value = 0.057
+
+[[when]]
+printer = "qidi/x-smart-5"
+nozzle = 0.4
+[when.settings.flow]
+max_volumetric_speed = 11
+[when.settings.pressure_advance]
+value = 0.036
+
+[[when]]
+printer = "qidi/x-smart-5"
+nozzle = 0.6
+[when.settings.flow]
+max_volumetric_speed = 11
+[when.settings.pressure_advance]
+value = 0.017
+
+[[when]]
+printer = "qidi/x-smart-5"
+nozzle = 0.8
+[when.settings.flow]
+max_volumetric_speed = 11
+[when.settings.pressure_advance]
+value = 0.009

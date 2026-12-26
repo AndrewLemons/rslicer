@@ -1,0 +1,21 @@
+schema = 1
+kind = "process"
+id = "anker/optimal-0.15"
+name = "Optimal"
+extends = "anker/base"
+
+[for]
+printer = "anker/base"
+nozzle = 0.4
+
+[settings.bottom_shell]
+layers = 5
+
+[settings.flow_ratio]
+bridge = 0.85
+
+[settings.layer]
+height = 0.15
+
+[settings.top_shell]
+layers = 6

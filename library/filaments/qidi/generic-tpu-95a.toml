@@ -1,0 +1,19 @@
+schema = 1
+kind = "filament"
+id = "qidi/generic-tpu-95a"
+name = "Generic TPU 95A"
+extends = "qidi/tpu-base"
+
+[for]
+printer = ["qidi/klipper-base", "qidi/marlin-base"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.material]
+density = 1.21
+vendor = "Generic"
+
+[[when]]
+printer = ["qidi/q-base", "qidi/q1-pro", "qidi/x-base", "qidi/x-plus-4"]
+nozzle = 0.8
+[when.settings.temperature]
+nozzle = 220

@@ -1,0 +1,105 @@
+schema = 1
+kind = "filament"
+id = "prusa/generic-pla-cf"
+name = "Generic PLA-CF"
+extends = "base/pla-cf"
+replaces = "generic/pla-cf"
+
+[filament]
+codes = { bambu = "GFL98" }
+
+[for]
+printer = ["prusa/mini", "prusa/mini-is", "prusa/mk3.5", "prusa/mk3s", "prusa/mk4"]
+
+[settings.auxiliary_fan]
+speed = 70
+
+[settings.cooling]
+min_speed = 10
+
+[settings.material]
+vendor = "Generic"
+
+[settings.ramming]
+parameters = { line_width = "250%", line_spacing = "100%", flow = [40, 40, 40, 40, 40], curve = [[0.05, 40], [0.45, 40], [0.95, 40], [1.45, 40], [1.95, 40], [2.45, 40], [2.95, 40], [3.45, 40], [3.95, 40], [4.45, 40], [4.95, 40]] }
+
+[settings.temperature]
+max_nozzle = 230
+
+[settings.temperature.bed]
+cool = 35
+high_temperature = 60
+textured_pei = 60
+
+[settings.temperature.first_layer_bed]
+cool = 35
+high_temperature = 60
+textured_pei = 60
+
+[[when]]
+printer = "prusa/mini-is"
+[when.settings.cooling]
+min_layer_time = 10
+[when.settings.flow]
+ratio = 1
+[when.settings.pressure_advance]
+enabled = true
+value = 0.85
+[when.settings.ramming]
+parameters = { line_width = "120%", line_spacing = "100%", flow = [6.6, 6.8, 7.2, 7.6, 7.9, 8.2, 8.7, 9.4, 9.9, 10], curve = [[0.05, 6.6], [0.45, 6.8], [0.95, 7.8], [1.45, 8.3], [1.95, 9.7], [2.45, 10], [2.95, 7.6], [3.45, 7.6], [3.95, 7.6], [4.45, 7.6], [4.95, 7.6]] }
+
+[[when]]
+printer = "prusa/mini-is"
+nozzle = 0.4
+[when.settings.pressure_advance]
+value = 0.27
+
+[[when]]
+printer = "prusa/mini-is"
+nozzle = 0.6
+[when.settings.cooling]
+min_layer_time = 12
+[when.settings.pressure_advance]
+value = 0.17
+
+[[when]]
+printer = "prusa/mini-is"
+nozzle = 0.8
+[when.settings.cooling]
+min_layer_time = 15
+[when.settings.pressure_advance]
+value = 0.12
+
+[[when]]
+printer = "prusa/mk3.5"
+[when.settings.cooling]
+min_layer_time = 10
+[when.settings.flow]
+ratio = 1
+[when.settings.pressure_advance]
+enabled = true
+value = 0.18
+[when.settings.ramming]
+parameters = { line_width = "120%", line_spacing = "100%", flow = [6.6, 6.8, 7.2, 7.6, 7.9, 8.2, 8.7, 9.4, 9.9, 10], curve = [[0.05, 6.6], [0.45, 6.8], [0.95, 7.8], [1.45, 8.3], [1.95, 9.7], [2.45, 10], [2.95, 7.6], [3.45, 7.6], [3.95, 7.6], [4.45, 7.6], [4.95, 7.6]] }
+
+[[when]]
+printer = "prusa/mk3.5"
+nozzle = 0.4
+[when.settings.pressure_advance]
+value = 0.052
+
+[[when]]
+printer = "prusa/mk3.5"
+nozzle = 0.6
+[when.settings.cooling]
+min_layer_time = 12
+[when.settings.pressure_advance]
+value = 0.025
+
+[[when]]
+printer = "prusa/mk3.5"
+nozzle = 0.8
+[when.settings.cooling]
+min_layer_time = 15
+[when.settings.pressure_advance]
+value = 0.018

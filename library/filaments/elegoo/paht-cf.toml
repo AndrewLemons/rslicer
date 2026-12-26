@@ -1,0 +1,40 @@
+schema = 1
+kind = "filament"
+id = "elegoo/paht-cf"
+name = "PAHT-CF"
+extends = "elegoo/pa-base"
+replaces = "elegoo/paht-cf-general"
+
+[for]
+printer = ["elegoo/centauri", "elegoo/centauri-2", "elegoo/centauri-carbon", "elegoo/centauri-carbon-2"]
+
+[settings.exhaust_fan]
+enabled = true
+
+[settings.material]
+density = 1.25
+vendor = "Elegoo"
+
+[settings.pressure_advance]
+value = 0.024
+
+[settings.temperature]
+softening = 45
+
+[settings.temperature.bed]
+cool = 35
+engineering = 0
+high_temperature = 60
+
+[settings.temperature.first_layer_bed]
+cool = 35
+engineering = 0
+high_temperature = 60
+
+[[when]]
+printer = ["elegoo/centauri-2", "elegoo/centauri-carbon-2"]
+[when.settings.flow]
+max_volumetric_speed = 6
+[when.settings.pressure_advance]
+enabled = true
+value = 0.052

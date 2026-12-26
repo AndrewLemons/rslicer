@@ -1,0 +1,42 @@
+schema = 1
+kind = "filament"
+id = "volumic/pps-carbone-performance"
+name = "PPS Carbone (Performance)"
+extends = "base/pps-cf"
+
+[for]
+printer = ["volumic/exo42-idre", "volumic/exo42-idre-copy-mode", "volumic/exo42-idre-mirror-mode", "volumic/exo42-performance", "volumic/exo65-idre", "volumic/exo65-idre-copy-mode", "volumic/exo65-idre-mirror-mode", "volumic/exo65-performance", "volumic/sh65-idre", "volumic/sh65-idre-copy-mode", "volumic/sh65-idre-mirror-mode", "volumic/sh65-performance", "volumic/vs30sc2-performance"]
+
+[settings.fan]
+max_layer_time = 4
+max_speed = 0
+
+[settings.fan.overhang]
+speed = 50
+threshold = "95%"
+
+[settings.flow]
+max_volumetric_speed = 25
+ratio = 1
+
+[settings.material]
+density = 1.29
+price = 37.5
+vendor = "Volumic"
+
+[settings.temperature]
+chamber = 0
+min_nozzle = 310
+softening = 98
+
+[settings.temperature.bed]
+cool = 65
+engineering = 65
+high_temperature = 90
+textured_pei = 65
+
+[settings.temperature.first_layer_bed]
+cool = 65
+engineering = 65
+high_temperature = 90
+textured_pei = 65

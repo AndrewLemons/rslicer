@@ -1,0 +1,204 @@
+schema = 1
+kind = "filament"
+id = "prusa/asa-base"
+name = "Prusa ASA base"
+extends = "base/asa"
+abstract = true
+
+[settings.cooling]
+min_layer_time = 10
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.flow]
+max_volumetric_speed = 15
+ratio = 1
+
+[settings.gcode]
+filament_start = '''
+M900 K{if nozzle_diameter[filament_extruder_id]==0.4}0.04{elsif nozzle_diameter[filament_extruder_id]==0.25}0.1{elsif nozzle_diameter[filament_extruder_id]==0.3}0.06{elsif nozzle_diameter[filament_extruder_id]==0.35}0.05{elsif nozzle_diameter[filament_extruder_id]==0.5}0.03{elsif nozzle_diameter[filament_extruder_id]==0.6}0.02{elsif nozzle_diameter[filament_extruder_id]==0.8}0.01{else}0{endif} ; Filament gcode
+
+{if printer_notes=~/.*(MK4IS|XLIS|MK4S|MK3.9S|COREONE).*/}
+M572 S{if nozzle_diameter[filament_extruder_id]==0.4}0.02{elsif nozzle_diameter[filament_extruder_id]==0.5}0.018{elsif nozzle_diameter[filament_extruder_id]==0.6}0.012{elsif nozzle_diameter[filament_extruder_id]==0.8}0.01{elsif nozzle_diameter[filament_extruder_id]==0.25}0.09{elsif nozzle_diameter[filament_extruder_id]==0.3}0.065{else}0{endif} ; Filament gcode
+{endif}
+
+M142 S40 ; set heatbreak target temp'''
+
+[settings.material]
+min_nozzle_hardness = 0
+
+[settings.temperature]
+max_nozzle = 270
+
+[settings.temperature.bed]
+cool = 105
+
+[settings.temperature.first_layer_bed]
+cool = 105
+high_temperature = 105
+
+[[when]]
+nozzle_flow = "high"
+[when.settings.flow]
+max_volumetric_speed = 26
+[when.settings.gcode]
+filament_start = '''
+M572 S{if nozzle_diameter[filament_extruder_id]==0.4}0.02{elsif nozzle_diameter[filament_extruder_id]==0.5}0.018{elsif nozzle_diameter[filament_extruder_id]==0.6}0.015{elsif nozzle_diameter[filament_extruder_id]==0.8}0.01{elsif nozzle_diameter[filament_extruder_id]==0.25}0.09{elsif nozzle_diameter[filament_extruder_id]==0.3}0.065{else}0{endif} ; Filament gcode
+M142 S40 ; set heatbreak target temp'''
+[when.settings.temperature]
+first_layer_nozzle = 265
+
+[[when]]
+nozzle = 0.5
+nozzle_flow = "high"
+[when.settings.flow]
+max_volumetric_speed = 27
+
+[[when]]
+nozzle = 0.6
+nozzle_flow = "high"
+[when.settings.flow]
+max_volumetric_speed = 34
+
+[[when]]
+nozzle = 0.8
+nozzle_flow = "high"
+[when.settings.flow]
+max_volumetric_speed = 36
+[when.settings.temperature]
+first_layer_nozzle = 270
+
+[[when]]
+printer = ["prusa/core-one", "prusa/core-one-mmu3"]
+[when.settings.fan.overhang]
+speed = 25
+[when.settings.temperature]
+chamber = 40
+idle_nozzle = 130
+
+[[when]]
+printer = "prusa/mk3s"
+[when.settings.cooling]
+min_layer_time = 3
+[when.settings.flow]
+max_volumetric_speed = 11
+[when.settings.gcode]
+filament_start = '''
+; Filament gcode
+M900 K{if printer_notes=~/.*PRINTER_MODEL_MINI.*/ and nozzle_diameter[0]==0.6}0.12{elsif printer_notes=~/.*PRINTER_MODEL_MINI.*/ and nozzle_diameter[0]==0.8}0.06{elsif printer_notes=~/.*PRINTER_MODEL_MINI.*/}0.2{elsif nozzle_diameter[0]==0.8}0.01{elsif nozzle_diameter[0]==0.6}0.02{else}0.04{endif} ; Filament gcode LA 1.5
+{if printer_notes=~/.*PRINTER_MODEL_MINI.*/};{elsif printer_notes=~/.*PRINTER_HAS_BOWDEN.*/}M900 K200{elsif nozzle_diameter[0]==0.6}M900 K12{elsif nozzle_diameter[0]==0.8};{else}M900 K20{endif} ; Filament gcode LA 1.0'''
+
+[[when]]
+printer = ["prusa/mk4", "prusa/mk4-mmu3"]
+[when.settings.cooling]
+min_layer_time = 3
+[when.settings.flow]
+max_volumetric_speed = 12
+[when.settings.gcode]
+filament_start = '''
+; Filament gcode
+M900 K{if nozzle_diameter[0]==0.4}0.03{elsif nozzle_diameter[0]==0.25}0.1{elsif nozzle_diameter[0]==0.3}0.06{elsif nozzle_diameter[0]==0.35}0.05{elsif nozzle_diameter[0]==0.5}0.03{elsif nozzle_diameter[0]==0.6}0.02{elsif nozzle_diameter[0]==0.8}0.01{else}0{endif} ; Filament gcode
+
+{if printer_notes=~/.*PRINTER_MODEL_MK4IS.*/}
+M572 S{if nozzle_diameter[0]==0.4}0.02{elsif nozzle_diameter[0]==0.5}0.018{elsif nozzle_diameter[0]==0.6}0.012{elsif nozzle_diameter[0]==0.8}0.01{elsif nozzle_diameter[0]==0.25}0.09{elsif nozzle_diameter[0]==0.3}0.065{else}0{endif} ; Filament gcode
+{endif}
+
+M142 S40 ; set heatbreak target temp'''
+[when.settings.temperature]
+first_layer_nozzle = 260
+
+[[when]]
+printer = ["prusa/mk4s", "prusa/mk4s-mmu3"]
+[when.settings.cooling]
+min_layer_time = 15
+[when.settings.fan.overhang]
+speed = 20
+[when.settings.gcode]
+filament_start = '''
+M900 K{if nozzle_diameter[filament_extruder_id]==0.4}0.04{elsif nozzle_diameter[filament_extruder_id]==0.25}0.1{elsif nozzle_diameter[filament_extruder_id]==0.3}0.06{elsif nozzle_diameter[filament_extruder_id]==0.35}0.05{elsif nozzle_diameter[filament_extruder_id]==0.5}0.03{elsif nozzle_diameter[filament_extruder_id]==0.6}0.02{elsif nozzle_diameter[filament_extruder_id]==0.8}0.01{else}0{endif} ; Filament gcode
+
+{if printer_notes=~/.*(MK4IS|XLIS|MK4S|MK3.9S|COREONE).*/}
+M572 S{if nozzle_diameter[filament_extruder_id]==0.4}0.02{elsif nozzle_diameter[filament_extruder_id]==0.5}0.018{elsif nozzle_diameter[filament_extruder_id]==0.6}0.012{elsif nozzle_diameter[filament_extruder_id]==0.8}0.01{elsif nozzle_diameter[filament_extruder_id]==0.25}0.09{elsif nozzle_diameter[filament_extruder_id]==0.3}0.065{else}0{endif} ; Filament gcode
+{endif}
+
+M142 S40 ; set heatbreak target temp'''
+[when.settings.material]
+color = "#FFF2EC"
+
+[[when]]
+printer = "prusa/mini-is"
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.pressure_advance]
+value = 0.19
+
+[[when]]
+printer = ["prusa/mini-is", "prusa/mk3.5"]
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.cooling]
+min_layer_time = 20
+[when.settings.gcode]
+filament_start = '''
+; Filament gcode
+'''
+
+[[when]]
+printer = "prusa/core-one"
+nozzle = 0.6
+[when.settings.cooling]
+min_layer_time = 15
+
+[[when]]
+printer = "prusa/mini-is"
+nozzle = 0.6
+[when.settings.pressure_advance]
+value = 0.1
+
+[[when]]
+printer = "prusa/mk3.5"
+nozzle = 0.6
+[when.settings.pressure_advance]
+value = 0.012
+
+[[when]]
+printer = "prusa/core-one"
+nozzle = 0.8
+[when.settings.cooling]
+min_layer_time = 20
+[when.settings.fan.overhang]
+speed = 30
+
+[[when]]
+printer = "prusa/mini-is"
+nozzle = 0.8
+[when.settings.pressure_advance]
+value = 0.07
+
+[[when]]
+printer = "prusa/mk3.5"
+nozzle = 0.8
+[when.settings.pressure_advance]
+value = 0.01
+
+[[when]]
+printer = ["prusa/mk4s", "prusa/mk4s-mmu3"]
+nozzle = 0.8
+[when.settings.cooling]
+min_layer_time = 18
+
+[[when]]
+printer = ["prusa/mk4s", "prusa/mk4s-mmu3"]
+nozzle = [0.25, 0.3, 0.4, 0.5]
+nozzle_flow = "standard"
+[when.settings.cooling]
+min_layer_time = 10
+
+[[when]]
+printer = ["prusa/mk4s", "prusa/mk4s-mmu3"]
+nozzle = 0.8
+nozzle_flow = "high"
+[when.settings.cooling]
+min_layer_time = 20
+[when.settings.temperature]
+first_layer_nozzle = 270

@@ -1,0 +1,61 @@
+schema = 1
+kind = "filament"
+id = "prusa/generic-asa-hf"
+name = "Generic ASA HF"
+extends = "prusa/asa-base"
+
+[for]
+printer = ["prusa/mini-is", "prusa/mk3.5"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.fan]
+max_speed = 15
+min_speed = 15
+
+[settings.flow]
+max_volumetric_speed = 26
+
+[settings.material]
+vendor = "Generic"
+
+[settings.pressure_advance]
+enabled = true
+
+[settings.temperature.bed]
+cool = 100
+
+[settings.temperature.first_layer_bed]
+cool = 100
+engineering = 100
+high_temperature = 100
+
+[[when]]
+printer = "prusa/mini-is"
+[when.settings.flow]
+max_volumetric_speed = 25
+[when.settings.retraction]
+min_travel = 2
+
+[[when]]
+printer = "prusa/mini-is"
+nozzle = 0.6
+[when.settings.flow]
+max_volumetric_speed = 30
+
+[[when]]
+printer = "prusa/mini-is"
+nozzle = 0.8
+[when.settings.flow]
+max_volumetric_speed = 35
+
+[[when]]
+printer = "prusa/mk3.5"
+nozzle = 0.6
+[when.settings.flow]
+max_volumetric_speed = 34
+
+[[when]]
+printer = "prusa/mk3.5"
+nozzle = 0.8
+[when.settings.flow]
+max_volumetric_speed = 36

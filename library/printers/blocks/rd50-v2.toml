@@ -1,0 +1,42 @@
+schema = 1
+kind = "printer"
+id = "blocks/rd50-v2"
+name = "RD50 V2"
+extends = "blocks/base"
+
+[printer]
+maker = "Blocks"
+model = "BLOCKS RD50 V2"
+nozzles = [0.4, 0.6, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/blocks/rd50-v2.png"
+bed = { model = "assets/blocks/rd50-v2-bed.stl", texture = "assets/blocks/rd50-v2-bed.svg" }
+default = { process = "blocks/standard-0.20", filaments = ["blocks/pla"] }
+starter_filaments = ["blocks/petg", "blocks/pla", "blocks/tpu"]
+
+[settings.limits.max_acceleration]
+x = 5000
+y = 5000
+
+[settings.retraction]
+deretraction_speed = 80
+length = 1.2
+
+[[when]]
+mode = "quiet"
+[when.settings.limits.max_acceleration]
+z = 200
+[when.settings.limits.max_speed]
+x = 200
+y = 200
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "blocks/standard-0.26" }
+
+[[when]]
+nozzle = 0.8
+[when.printer]
+default = { process = "blocks/standard-0.38" }

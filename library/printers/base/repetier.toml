@@ -1,0 +1,91 @@
+schema = 1
+kind = "printer"
+id = "base/repetier"
+name = "Repetier base"
+abstract = true
+
+[settings.bed]
+printable_area = [[0, 0], [250, 0], [250, 195], [0, 195]]
+printable_height = 150
+
+[settings.clearance]
+height_to_lid = 140
+height_to_rod = 36
+radius = 65
+
+[settings.extruder]
+color = "#018001"
+
+[settings.gcode]
+before_layer_change = '''
+;BEFORE_LAYER_CHANGE
+;[layer_z]
+G92 E0
+'''
+end = '''
+; FELIX [printer_model] - OrcaSlicer End G-code - V1.00
+G92 E0
+G1 E-8 F{retraction_speed[0]*60}
+G92 E0
+G91
+G1 Z10 F{travel_speed*60}
+G90
+G1 X5 Y5 F6000
+M104 S0 T0
+M104 S0 T1
+M140 S0
+M107
+M84
+'''
+flavor = "repetier"
+pause = '''
+M400 U1
+'''
+start = '''
+; FELIX [printer_model] - OrcaSlicer Start G-code - V1.00
+M107
+M190 S[bed_temperature_initial_layer_single]
+{if is_extruder_used[0]}M104 T0 S{nozzle_temperature_initial_layer[0]}
+{endif}{if is_extruder_used[1]}M104 T1 S{nozzle_temperature_initial_layer[1]}
+{endif}{if is_extruder_used[0]}M109 T0 S{nozzle_temperature_initial_layer[0]}
+{endif}{if is_extruder_used[1]}M109 T1 S{nozzle_temperature_initial_layer[1]}
+{endif}G28
+G90
+T[initial_tool]
+'''
+
+[settings.layer]
+max_height = 0.4
+min_height = 0.05
+
+[settings.limits.max_acceleration]
+extruding = 2000
+retracting = 5000
+travel = 3000
+x = 2000
+y = 2000
+z = 300
+
+[settings.limits.max_jerk]
+x = 9
+y = 9
+
+[settings.limits.max_speed]
+e = 60
+x = 300
+y = 300
+
+[settings.multi_material]
+single_extruder = false
+
+[settings.retraction]
+before_wipe = "70%"
+deretraction_speed = 30
+min_travel = 1
+on_layer_change = true
+
+[settings.retraction.tool_change]
+length = 2
+
+[settings.wipe]
+enabled = true

@@ -1,0 +1,33 @@
+schema = 1
+kind = "filament"
+id = "elegoo/abs-general"
+name = "ABS"
+extends = "elegoo/abs-base"
+
+[settings.fan]
+max_layer_time = 35
+max_speed = 40
+
+[settings.flow]
+max_volumetric_speed = 18
+
+[settings.material]
+density = 1.1
+vendor = "Elegoo"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.04
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 15
+
+[settings.temperature]
+first_layer_nozzle = 270
+
+[settings.temperature.bed]
+supertack = 0
+
+[settings.temperature.first_layer_bed]
+supertack = 0

@@ -1,0 +1,17 @@
+schema = 1
+kind = "filament"
+id = "sunlu/pla-matte"
+name = "PLA Matte"
+extends = "sunlu/pla-base"
+
+[filament]
+codes = { bambu = "GFSNL02" }
+
+[settings.material]
+density = 1.3
+price = 25.99
+vendor = "SUNLU"
+
+[settings.temperature]
+max_nozzle = 245
+min_nozzle = 205

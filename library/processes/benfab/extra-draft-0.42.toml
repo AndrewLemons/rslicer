@@ -1,0 +1,22 @@
+schema = 1
+kind = "process"
+id = "benfab/extra-draft-0.42"
+name = "Extra Draft"
+extends = "benfab/base"
+
+[for]
+printer = "benfab/450"
+nozzle = 0.6
+
+[settings.layer]
+height = 0.42
+
+[settings.line_width]
+first_layer = 0.8
+
+[settings.speed]
+gap_fill = 80
+sparse_infill = 200
+
+[settings.speed.overhang]
+from_50_percent = 25

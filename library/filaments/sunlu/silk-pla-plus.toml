@@ -1,0 +1,22 @@
+schema = 1
+kind = "filament"
+id = "sunlu/silk-pla-plus"
+name = "Silk PLA+"
+extends = "sunlu/pla-base"
+
+[filament]
+codes = { bambu = "GFSNL05" }
+
+[settings.material]
+price = 29.99
+vendor = "SUNLU"
+
+[settings.temperature]
+first_layer_nozzle = 230
+nozzle = 230
+
+[settings.temperature.bed]
+supertack = 0
+
+[settings.temperature.first_layer_bed]
+supertack = 0

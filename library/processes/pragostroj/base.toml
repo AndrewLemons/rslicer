@@ -1,0 +1,105 @@
+schema = 1
+kind = "process"
+id = "pragostroj/base"
+name = "Pragostroj base"
+extends = "base/common"
+abstract = true
+
+[settings.acceleration]
+bridge = 1000
+default = 3000
+first_layer = 700
+inner_wall = 3000
+internal_solid_infill = 3000
+outer_wall = 1000
+travel = 1000
+
+[settings.bottom_shell]
+layers = 5
+
+[settings.bridge]
+thick = true
+
+[settings.jerk]
+default = 9
+inner_wall = 7
+outer_wall = 7
+travel = 9
+
+[settings.line_width]
+default = 0.5
+first_layer = 0.9
+inner_wall = 0.8
+internal_solid_infill = 0.5
+outer_wall = 0.5
+sparse_infill = 0.6
+support = 0.5
+
+[settings.output]
+filename_format = "{input_filename_base}_{layer_height}mm_{filament_type[initial_tool]}_{printer_model}_{print_time}.gcode"
+
+[settings.prime_tower]
+enabled = false
+
+[settings.raft]
+contact_distance = 0.2
+
+[settings.seam]
+position = "nearest"
+
+[settings.skirt]
+distance = 4
+layers = 3
+min_length = 4
+
+[settings.sparse_infill]
+anchor_length = 2.5
+density = "10%"
+pattern = "cubic"
+wall_overlap = "25%"
+
+[settings.speed]
+bridge = 22
+first_layer = 30
+first_layer_infill = 80
+gap_fill = 80
+inner_wall = 80
+internal_bridge = 50
+internal_solid_infill = 80
+outer_wall = 50
+small_wall = "30%"
+sparse_infill = 80
+support = 80
+support_interface = 50
+top_surface = 80
+travel = 250
+
+[settings.speed.overhang]
+from_50_percent = 30
+slow_curled_walls = true
+
+[settings.support]
+bottom_z_distance = 0.25
+enabled = true
+on_build_plate_only = true
+pattern_spacing = 3
+skip_bridges = true
+style = "tree_slim"
+top_z_distance = 0.25
+type = "tree_auto"
+wall_count = 1
+xy_distance = 1
+
+[settings.support.interface]
+bottom_layers = 3
+top_layers = 3
+top_spacing = 0
+
+[settings.support.tree]
+branch_angle = 30
+
+[settings.top_shell]
+layers = 5
+
+[settings.wall]
+loops = 2

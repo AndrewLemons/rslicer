@@ -1,0 +1,22 @@
+schema = 1
+kind = "process"
+id = "ultimaker/standard-0.20"
+name = "Standard"
+extends = "ultimaker/base"
+
+[for]
+printer = ["ultimaker/2", "ultimaker/2-extended-plus", "ultimaker/2-plus"]
+nozzle = 0.8
+
+[settings.layer]
+height = 0.2
+
+[settings.line_width]
+default = 0.8
+first_layer = 0.8
+inner_wall = 0.8
+internal_solid_infill = 0.8
+outer_wall = 0.8
+sparse_infill = 0.8
+support = 0.75
+top_surface = 0.8

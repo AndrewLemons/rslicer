@@ -1,0 +1,28 @@
+schema = 1
+kind = "filament"
+id = "ultimaker/generic-petg"
+name = "Generic PETG"
+extends = "generic/petg"
+replaces = "generic/petg"
+
+[for]
+printer = ["ultimaker/2", "ultimaker/2-extended-plus", "ultimaker/2-plus"]
+
+[settings.fan]
+always_on = false
+
+[settings.flow]
+max_volumetric_speed = 6
+
+[settings.material]
+diameter = 2.85
+
+[settings.temperature]
+first_layer_nozzle = 240
+nozzle = 240
+
+[settings.temperature.bed]
+high_temperature = 85
+
+[settings.temperature.first_layer_bed]
+high_temperature = 85

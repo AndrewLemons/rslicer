@@ -1,0 +1,19 @@
+schema = 1
+kind = "process"
+id = "z-bolt/strength-0.30"
+name = "Strength"
+extends = "z-bolt/base"
+description = "Compared with the default profile of a 0.6 mm nozzle, it has more wall loops and a higher sparse infill density. So, it results in higher strength of the prints, but more filament consumption and longer printing time."
+
+[for]
+printer = "z-bolt/base"
+nozzle = 0.6
+
+[settings.layer]
+height = 0.3
+
+[settings.sparse_infill]
+density = "25%"
+
+[settings.wall]
+loops = 4

@@ -1,0 +1,61 @@
+schema = 1
+kind = "filament"
+id = "base/flex"
+name = "FLEX base"
+abstract = true
+
+[settings.auxiliary_fan]
+speed = 70
+
+[settings.cooling]
+min_layer_time = 8
+
+[settings.fan]
+always_on = true
+max_layer_time = 100
+max_speed = 60
+min_speed = 60
+off_first_layers = 3
+
+[settings.fan.overhang]
+speed = 80
+
+[settings.flow]
+max_volumetric_speed = 12
+
+[settings.gcode]
+filament_end = '''
+; Filament-specific end gcode'''
+filament_start = '''
+M900 K0 ; Filament gcode
+
+M142 S36 ; set heatbreak target temp'''
+
+[settings.material]
+density = 1.38
+price = 20
+type = "FLEX"
+
+[settings.retraction]
+deretraction_speed = 20
+length = 2.5
+min_travel = 2
+speed = 50
+
+[settings.temperature]
+idle_nozzle = 120
+
+[settings.temperature.bed]
+cool = 40
+engineering = 40
+high_temperature = 40
+textured_pei = 40
+
+[settings.temperature.first_layer_bed]
+cool = 40
+engineering = 40
+high_temperature = 40
+textured_pei = 40
+
+[settings.wipe]
+enabled = false

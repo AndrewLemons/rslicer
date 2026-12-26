@@ -1,0 +1,56 @@
+schema = 1
+kind = "printer"
+id = "seckit/base"
+name = "SecKit base"
+extends = "base/klipper"
+abstract = true
+
+[settings.clearance]
+height_to_rod = 44
+radius = 46
+
+[settings.gcode]
+filament_change = '''
+M600'''
+pause = '''
+M601'''
+start = '''
+START_PRINT EXTRUDER_TEMP=[nozzle_temperature_initial_layer] BED_TEMP=[bed_temperature_initial_layer_single]
+G90
+G92 E0'''
+
+[settings.layer]
+max_height = 0.35
+min_height = 0.05
+
+[settings.limits.max_acceleration]
+e = 8000
+extruding = 3500
+retracting = 3500
+travel = 3500
+x = 3500
+y = 3500
+z = 200
+
+[settings.limits.max_jerk]
+e = 8
+x = 14.14
+y = 14.14
+z = 2
+
+[settings.limits.max_speed]
+e = 180
+x = 300
+y = 300
+
+[settings.retraction]
+deretraction_speed = 120
+length = 1.2
+min_travel = 2
+speed = 120
+
+[settings.retraction.tool_change]
+length = 1
+
+[settings.z_hop]
+height = 0.25

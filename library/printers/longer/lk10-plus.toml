@@ -1,0 +1,37 @@
+schema = 1
+kind = "printer"
+id = "longer/lk10-plus"
+name = "LK10 Plus"
+extends = "longer/base"
+
+[printer]
+maker = "LONGER"
+nozzles = [0.2, 0.4, 0.6, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/longer/lk10-plus.png"
+bed = { model = "assets/longer/lk10-plus-bed.stl", texture = "assets/longer/lk10-plus-bed.svg" }
+default = { process = "longer/standard-0.20", filaments = ["longer/generic-pla"] }
+starter_filaments = ["longer/generic-petg", "longer/generic-pla"]
+codes = { longer = "LONGER-LK10Plus" }
+
+[installed]
+nozzle_material = "brass"
+
+[settings.bed]
+printable_area = [[0, 0], [320, 0], [320, 320], [0, 320]]
+printable_height = 400
+
+[settings.clearance]
+height_to_lid = 380
+
+[settings.limits.max_acceleration]
+extruding = 7000
+retracting = 7000
+travel = 7000
+x = 7000
+y = 7000
+z = 300
+
+[settings.limits.max_speed]
+z = 20

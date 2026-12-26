@@ -1,0 +1,30 @@
+schema = 1
+kind = "filament"
+id = "polymaker/polylite-asa"
+name = "PolyLite ASA"
+extends = "base/asa"
+
+[filament]
+codes = { bambu = "GFB61" }
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+
+[settings.material]
+density = 1.02
+price = 23.6
+vendor = "Polymaker"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 12
+
+[settings.temperature.bed]
+supertack = 0
+
+[settings.temperature.first_layer_bed]
+engineering = 100
+high_temperature = 100
+supertack = 0

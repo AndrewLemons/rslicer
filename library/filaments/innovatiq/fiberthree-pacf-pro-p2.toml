@@ -1,0 +1,71 @@
+schema = 1
+kind = "filament"
+id = "innovatiq/fiberthree-pacf-pro-p2"
+name = "Fiberthree PACF Pro P2"
+extends = "base/pacf-pro"
+
+[for]
+printer = "innovatiq/tiq2"
+nozzle = 0.4
+process = "innovatiq/standard-0.20-p2-plus-vxl90-xioneer"
+
+[settings.flow]
+max_volumetric_speed = 8
+ratio = 1.1
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+{if current_extruder==0}
+G1 Z{layer_z+2} F900 ; safe distance for T0 while tool change
+G1 X-17 Y1 F9000
+G1 X-17 Y45 F9000
+G1 Y1 F9000
+G1 Y45 F9000
+{endif}
+
+{if current_extruder==1}
+{if current_extruder==0}T1{endif}
+G1 X-23 Y3 F9000
+G1 Y45 F9000
+G1 Y3 F9000
+G1 Y45 F9000
+{endif}'''
+filament_start = '''
+; Filament gcode
+{if current_extruder==0}
+G1 X-17 Y1 F9000
+G1 Y45 F9000
+G1 Y1 F9000
+G1 Y45 F9000
+{if layer_z==0}G1 Z{first_layer_height + 2.0}{endif}
+{if layer_z==0}G1 X[first_layer_print_min_0] Y[first_layer_print_min_1]{endif}
+{if layer_z==0}G1 Z{layer_z}{endif}
+{endif}
+
+{if current_extruder==1}
+G1 X-23 Y3 F9000
+G1 Y45 F9000
+G1 Y3 F9000
+G1 Y45 F9000
+{endif}'''
+
+[settings.material]
+density = 1.25
+price = 200
+vendor = "iQ Materials"
+
+[settings.notes]
+filament = "Filament file version 1.0 20251103"
+
+[settings.temperature]
+first_layer_nozzle = 275
+idle_nozzle = 240
+max_nozzle = 275
+nozzle = 275
+
+[settings.temperature.bed]
+high_temperature = 100
+
+[settings.temperature.first_layer_bed]
+high_temperature = 100

@@ -1,0 +1,16 @@
+schema = 1
+kind = "process"
+id = "benfab/optimal-0.32"
+name = "Optimal"
+extends = "benfab/base"
+
+[for]
+printer = "benfab/450"
+nozzle = 0.8
+
+[settings.layer]
+height = 0.32
+
+[settings.speed.overhang]
+from_25_percent = 40
+from_50_percent = 20

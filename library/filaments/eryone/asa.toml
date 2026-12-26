@@ -1,0 +1,50 @@
+schema = 1
+kind = "filament"
+id = "eryone/asa"
+name = "ASA"
+extends = "eryone/asa-base"
+
+[for]
+printer = "eryone/thinker-x400"
+
+[settings.cooling]
+min_layer_time = 12
+min_speed = 20
+
+[settings.fan]
+max_layer_time = 30
+max_speed = 50
+min_speed = 20
+support_interface_speed = 60
+
+[settings.flow]
+max_volumetric_speed = 14
+ratio = 0.92
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode
+SET_FAN_SPEED FAN=filter_fan SPEED=0'''
+
+[settings.material]
+vendor = "Eryone"
+
+[settings.retraction]
+length = 1
+
+[settings.temperature]
+first_layer_nozzle = 270
+max_nozzle = 290
+nozzle = 265
+softening = 180
+
+[settings.temperature.bed]
+high_temperature = 110
+
+[settings.temperature.first_layer_bed]
+high_temperature = 110
+
+[[when]]
+nozzle = 0.2
+[when.settings.flow]
+max_volumetric_speed = 2

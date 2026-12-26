@@ -1,0 +1,99 @@
+schema = 1
+kind = "filament"
+id = "qidi/overture-pla"
+name = "Overture PLA"
+extends = "qidi/pla-base"
+replaces = "overture/pla"
+
+[filament]
+codes = { bambu = "GFL04" }
+
+[for]
+printer = ["qidi/klipper-base", "qidi/marlin-base"]
+
+[settings.cooling]
+min_layer_time = 10
+
+[settings.flow]
+ratio = 0.99
+
+[settings.material]
+vendor = "Overture"
+
+[settings.pressure_advance]
+value = 0.062
+
+[[when]]
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.auxiliary_fan]
+speed = 100
+[when.settings.flow]
+max_volumetric_speed = 11
+[when.settings.pressure_advance]
+value = 0.036
+
+[[when]]
+nozzle = 0.6
+[when.settings.pressure_advance]
+value = 0.019
+
+[[when]]
+nozzle = 0.8
+[when.settings.pressure_advance]
+value = 0.012
+
+[[when]]
+printer = "qidi/q1-pro"
+[when.settings.flow]
+ratio = 0.98
+[when.settings.pressure_advance]
+value = 0.047
+
+[[when]]
+printer = "qidi/q1-pro"
+nozzle = 0.6
+[when.settings.pressure_advance]
+value = 0.012
+
+[[when]]
+printer = "qidi/q1-pro"
+nozzle = 0.8
+[when.settings.pressure_advance]
+value = 0.007
+
+[[when]]
+printer = ["qidi/q1-pro", "qidi/x-max-4"]
+nozzle = 0.4
+[when.settings.pressure_advance]
+value = 0.028
+
+[[when]]
+printer = ["qidi/q-base", "qidi/x-max-4", "qidi/x-plus-4", "qidi/x-plus-5"]
+[when.settings.flow]
+ratio = 1
+
+[[when]]
+printer = ["qidi/q-base", "qidi/x-plus-4", "qidi/x-plus-5"]
+nozzle = 0.4
+[when.settings.pressure_advance]
+value = 0.037
+
+[[when]]
+printer = ["qidi/marlin-base", "qidi/x-max-3", "qidi/x-plus-3", "qidi/x-smart-3", "qidi/x-smart-5"]
+nozzle = 0.2
+[when.settings.auxiliary_fan]
+speed = 100
+[when.settings.pressure_advance]
+value = 0.057
+
+[[when]]
+printer = ["qidi/marlin-base", "qidi/x-max-3", "qidi/x-plus-3", "qidi/x-smart-3", "qidi/x-smart-5"]
+nozzle = 0.6
+[when.settings.pressure_advance]
+value = 0.017
+
+[[when]]
+printer = ["qidi/marlin-base", "qidi/x-max-3", "qidi/x-plus-3", "qidi/x-smart-3", "qidi/x-smart-5"]
+nozzle = 0.8
+[when.settings.pressure_advance]
+value = 0.009

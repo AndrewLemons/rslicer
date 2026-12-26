@@ -1,0 +1,29 @@
+schema = 1
+kind = "process"
+id = "wondermaker/standard-0.20"
+name = "Standard"
+extends = "wondermaker/base"
+description = "It has a general layer height, and results in general layer lines and printing quality. It is suitable for most general printing cases."
+
+[for]
+printer = "wondermaker/base"
+nozzle = 0.4
+
+[settings.layer]
+height = 0.2
+
+[settings.speed]
+bridge = 25
+inner_wall = 300
+internal_solid_infill = 250
+sparse_infill = 270
+top_surface = 200
+
+[settings.speed.overhang]
+from_50_percent = 20
+
+[settings.top_shell]
+thickness = 1
+
+[settings.wall]
+loops = 2

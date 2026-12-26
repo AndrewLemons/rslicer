@@ -1,0 +1,38 @@
+schema = 1
+kind = "filament"
+id = "orca-arena/generic-tpu"
+name = "Generic TPU"
+extends = "generic/tpu"
+replaces = "generic/tpu"
+
+[for]
+printer = "orca-arena/x1-carbon"
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+M106 P3 S0
+'''
+filament_start = '''
+; filament start gcode
+{if (bed_temperature[current_extruder] >35)||(bed_temperature_initial_layer[current_extruder] >35)}M106 P3 S255
+{elsif (bed_temperature[current_extruder] >30)||(bed_temperature_initial_layer[current_extruder] >30)}M106 P3 S180
+{endif}'''
+
+[settings.ramming.multi_tool]
+flow = 10
+volume = 10
+
+[settings.temperature]
+softening = 35
+
+[settings.temperature.bed]
+supertack = 35
+
+[settings.temperature.first_layer_bed]
+supertack = 35

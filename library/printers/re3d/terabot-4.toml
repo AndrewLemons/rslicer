@@ -1,0 +1,54 @@
+schema = 1
+kind = "printer"
+id = "re3d/terabot-4"
+name = "Terabot 4"
+extends = "re3d/base"
+
+[printer]
+maker = "re3D"
+nozzles = [0.4, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+tools = 2
+image = "assets/re3d/terabot-4.png"
+bed = { texture = "assets/re3d/terabot-4-bed.svg" }
+default = { process = "re3d/standard-0.26", filaments = ["re3d/pla", "re3d/petg"] }
+starter_filaments = ["re3d/pc", "re3d/petg", "re3d/pla"]
+
+[settings.bed]
+printable_area = [[0, 0], [915, 0], [915, 915], [0, 915]]
+printable_height = 1000
+
+[settings.capabilities]
+air_filtration = false
+chamber_temperature_control = false
+
+[settings.filament_change]
+cooling_tube_length = 0
+cooling_tube_position = 0
+
+[settings.gcode]
+end = '''
+G92 E0
+TURN_OFF_HEATERS
+G28 X Y
+M18
+M107'''
+
+[settings.retraction]
+length = 1
+
+[settings.retraction.tool_change]
+extra_restart_length = -0.08
+length = 12
+
+[settings.temperature]
+bed_choice = "first_filament"
+
+[settings.time_estimate]
+tool_change = 90
+
+[[when]]
+nozzle = 0.8
+[when.printer]
+default = { process = "re3d/standard-0.40" }

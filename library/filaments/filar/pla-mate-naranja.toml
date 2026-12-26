@@ -1,0 +1,23 @@
+schema = 1
+kind = "filament"
+id = "filar/pla-mate-naranja"
+name = "PLA-mate Naranja"
+extends = "filar/pla-base"
+
+[settings.material]
+color = "#E0662A"
+vendor = "FilAr"
+
+[settings.temperature]
+first_layer_nozzle = 205
+max_nozzle = 210
+min_nozzle = 195
+nozzle = 200
+
+[settings.temperature.bed]
+high_temperature = 50
+textured_pei = 50
+
+[settings.temperature.first_layer_bed]
+high_temperature = 50
+textured_pei = 50

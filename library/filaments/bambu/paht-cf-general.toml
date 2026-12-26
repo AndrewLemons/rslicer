@@ -1,0 +1,35 @@
+schema = 1
+kind = "filament"
+id = "bambu/paht-cf-general"
+name = "PAHT-CF"
+extends = "bambu/pa-cf-base"
+
+[filament]
+codes = { bambu = "GFN04" }
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+filament_start = '''
+; Filament gcode
+'''
+
+[settings.material]
+density = 1.06
+price = 91.99
+vendor = "Bambu Lab"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 12
+volume = 5
+
+[settings.retraction.extruder_change]
+length = 10
+
+[settings.temperature]
+chamber = 60
+first_layer_nozzle = 280
+nozzle = 280
+softening = 180

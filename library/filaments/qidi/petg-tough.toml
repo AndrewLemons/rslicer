@@ -1,0 +1,22 @@
+schema = 1
+kind = "filament"
+id = "qidi/petg-tough"
+name = "PETG Tough"
+extends = "qidi/petg-base"
+
+[for]
+printer = ["qidi/klipper-base", "qidi/marlin-base"]
+
+[settings.material]
+vendor = "QIDI"
+
+[[when]]
+printer = ["qidi/q-base", "qidi/x-base"]
+[when.settings.temperature]
+min_nozzle = 220
+
+[[when]]
+printer = ["qidi/x-max-3", "qidi/x-plus-3", "qidi/x-smart-3"]
+nozzle = 0.8
+[when.settings.cooling]
+min_speed = 10

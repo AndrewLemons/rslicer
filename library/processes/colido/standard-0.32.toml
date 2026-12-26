@@ -1,0 +1,15 @@
+schema = 1
+kind = "process"
+id = "colido/standard-0.32"
+name = "Standard"
+extends = "colido/base"
+
+[for]
+printer = "colido/sr1"
+
+[settings.layer]
+height = 0.32
+
+[settings.support]
+bottom_z_distance = 0.24
+top_z_distance = 0.24

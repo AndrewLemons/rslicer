@@ -1,0 +1,66 @@
+schema = 1
+kind = "process"
+id = "qidi/fine-0.12"
+name = "Fine"
+extends = "qidi/base"
+
+[for]
+printer = ["qidi/marlin-base", "qidi/q-base", "qidi/x-max-4", "qidi/x3-base"]
+nozzle = 0.4
+
+[settings.layer]
+first_layer_height = 0.12
+height = 0.12
+
+[settings.line_width]
+top_surface = 0.4
+
+[settings.support]
+top_z_distance = 0.12
+
+[[when]]
+printer = ["qidi/q-base", "qidi/x3-base"]
+[when.settings.bottom_shell]
+layers = 5
+[when.settings.brim]
+gap = 0
+[when.settings.layer]
+first_layer_height = 0.2
+[when.settings.line_width]
+top_surface = 0.42
+[when.settings.speed]
+inner_wall = 350
+internal_solid_infill = 350
+sparse_infill = 430
+[when.settings.speed.overhang]
+from_10_percent = 60
+from_25_percent = 30
+from_50_percent = 10
+[when.settings.top_shell]
+layers = 5
+thickness = 0.6
+
+[[when]]
+printer = "qidi/x-max-4"
+[when.settings.bottom_shell]
+layers = 7
+paint_penetration_layers = 5
+[when.settings.layer]
+first_layer_height = 0.2
+[when.settings.line_width]
+top_surface = 0.42
+[when.settings.speed]
+gap_fill = 350
+inner_wall = 350
+internal_solid_infill = 350
+small_wall_threshold = 50
+sparse_infill = 430
+[when.settings.support]
+bottom_z_distance = 0.12
+threshold_angle = 20
+[when.settings.top_shell]
+layers = 8
+paint_penetration_layers = 7
+thickness = 0.8
+[when.settings.wall]
+loops = 4

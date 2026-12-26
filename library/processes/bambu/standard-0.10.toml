@@ -1,19 +1,92 @@
 schema = 1
 kind = "process"
 id = "bambu/standard-0.10"
-name = "Standard 0.10 mm"
+name = "Standard"
 extends = "bambu/base"
-description = "The usual quality of a small nozzle."
+description = "It has a small layer height, and results in almost negligible layer lines and high printing quality. It is suitable for most general printing cases."
 
 [for]
 printer = "bambu/base"
 nozzle = 0.2
 
+[settings.ironing]
+flow = "20%"
+speed = 20
+
 [settings.layer]
-first_layer_height = 0.1
 height = 0.1
 
-[settings.line_width]
-default = 0.22
-first_layer = 0.25
-outer_wall = 0.22
+[settings.support]
+bottom_z_distance = 0.1
+top_z_distance = 0.1
+
+[[when]]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/h2d", "bambu/h2d-pro", "bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+[when.settings.ironing]
+flow = "10%"
+speed = 30
+[when.settings.speed.overhang]
+from_10_percent = 0
+
+[[when]]
+printer = "bambu/a2l"
+[when.settings.flow_ratio]
+bridge = 1.5
+[when.settings.ironing]
+flow = "10%"
+speed = 30
+[when.settings.line_width]
+support = 0.4
+[when.settings.speed.overhang]
+from_25_percent = 60
+from_50_percent = 60
+from_75_percent = 35
+
+[[when]]
+printer = ["bambu/h2s", "bambu/p2s"]
+[when.settings.prime_tower]
+brim_width = 3
+
+[[when]]
+printer = "bambu/p1p"
+[when.settings.acceleration]
+default = 10000
+outer_wall = 5000
+[when.settings.ironing]
+flow = "10%"
+speed = 30
+
+[[when]]
+printer = "bambu/p2s"
+[when.settings.elephant_foot]
+compensation = 0.15
+[when.settings.ironing]
+flow = "10%"
+speed = 30
+[when.settings.prime_tower]
+width = 35
+
+[[when]]
+printer = "bambu/x2d"
+[when.settings.flow_ratio]
+bridge = 1.5
+[when.settings.ironing]
+flow = "10%"
+speed = 30
+[when.settings.prime_tower]
+width = 35
+
+[[when]]
+printer = "bambu/x2d"
+tool = 2
+[when.settings.acceleration]
+outer_wall = 4000
+
+[[when]]
+printer = "bambu/x2d"
+nozzle_flow = "high"
+tool = 1
+[when.settings.acceleration]
+default = 10000
+[when.settings.speed]
+first_layer = 20

@@ -1,0 +1,46 @@
+schema = 1
+kind = "filament"
+id = "orca-arena/generic-abs"
+name = "Generic ABS"
+extends = "base/abs"
+replaces = "generic/abs"
+
+[filament]
+codes = { bambu = "GFB99" }
+
+[for]
+printer = "orca-arena/x1-carbon"
+
+[settings.exhaust_fan]
+during_print_speed = 60
+
+[settings.flow]
+max_volumetric_speed = 16
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+M106 P3 S0
+'''
+
+[settings.material]
+min_nozzle_hardness = 3
+vendor = "Generic"
+
+[settings.temperature]
+nozzle = 270
+softening = 100
+
+[settings.temperature.bed]
+engineering = 90
+high_temperature = 90
+textured_pei = 90
+
+[settings.temperature.first_layer_bed]
+engineering = 90
+textured_pei = 90
+
+[[when]]
+nozzle = 0.2
+[when.settings.flow]
+max_volumetric_speed = 2

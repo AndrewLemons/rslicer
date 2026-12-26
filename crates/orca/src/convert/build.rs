@@ -829,11 +829,16 @@ impl Converter<'_> {
             let (settings, when) = self.settings(facility, kind, &id, &solutions);
             let offered = self.offered(facility, family, kind, processes);
             let rows = self.corpus.rows(kind);
-            let mut description = String::new();
+            // Some presets have the description of another filament by mistake, so the most common one counts.
+            let mut descriptions: BTreeMap<String, usize> = BTreeMap::new();
             for (row, machines) in family.members.iter().filter(|(_, machines)| !machines.is_empty()) {
                 let preset = rows[*row].preset;
-                if description.is_empty() {
-                    description = tidy(&preset.description()?);
+                let text = tidy(&preset.description()?);
+                // That of PVA was copied to filaments that do not dissolve.
+                if text.contains("water-soluble") && !["PVA", "BVOH"].contains(&preset.material()) {
+                    self.report.note(Deviation::Misprint, format!("{}: description", preset.name()));
+                } else {
+                    *descriptions.entry(text).or_default() += 1;
                 }
                 if kind == Kind::Filament {
                     let ids = out.filament_ids.entry(preset.filament_id().to_owned()).or_default();
@@ -853,6 +858,8 @@ impl Converter<'_> {
                     None => out.interop.push(interop(rows[*row].preset, &id, facts)?),
                 }
             }
+            descriptions.remove("");
+            let description = descriptions.into_iter().max_by_key(|(_, count)| *count);
             let mut codes = BTreeMap::new();
             for (row, _) in &family.members {
                 let own = rows[*row].preset.filament_id();
@@ -871,7 +878,7 @@ impl Converter<'_> {
                 name: family.name.clone(),
                 extends: leaf.parent.map(|base| Id(builder.bases[base].id.clone())),
                 is_abstract: false,
-                description,
+                description: description.map(|(text, _)| text).unwrap_or_default(),
                 formerly: Vec::new(),
                 replaces: family.replaces.clone().map(Id),
                 offered,

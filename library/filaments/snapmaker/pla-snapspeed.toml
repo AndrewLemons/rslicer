@@ -1,0 +1,174 @@
+schema = 1
+kind = "filament"
+id = "snapmaker/pla-snapspeed"
+name = "PLA SnapSpeed"
+extends = "snapmaker/pla-base"
+
+[for]
+printer = "snapmaker/u1"
+
+[settings.cooling]
+min_speed = 20
+
+[settings.exhaust_fan]
+during_print_speed = 70
+on_completion_speed = 70
+
+[settings.filament_change]
+cooling_moves = 4
+loading_speed = 28
+unloading_speed = 90
+unloading_start_speed = 100
+
+[settings.flow]
+max_volumetric_speed = 20
+
+[settings.gcode]
+filament_end = " "
+filament_start = " "
+
+[settings.material]
+density = 1.26
+min_nozzle_hardness = 0
+price = 24.99
+vendor = "Snapmaker"
+
+[settings.pressure_advance]
+enabled = false
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 30
+volume = 5
+
+[settings.retraction.tool_change]
+length = 5
+
+[settings.temperature]
+max_nozzle = 240
+softening = 45
+
+[settings.temperature.bed]
+textured_pei = 65
+
+[settings.temperature.first_layer_bed]
+textured_pei = 65
+
+[[when]]
+nozzle_flow = "high"
+[when.settings.flow]
+max_volumetric_speed = 40
+[when.settings.pressure_advance]
+enabled = true
+value = 0.024
+[when.settings.ramming.multi_tool]
+flow = 40
+
+[[when]]
+nozzle = 0.2
+[when.settings.flow]
+max_volumetric_speed = 2
+ratio = 1.01
+[when.settings.pressure_advance]
+value = 0.2
+[when.settings.ramming.multi_tool]
+flow = 30
+[when.settings.retraction]
+deretraction_speed = 30
+speed = 30
+[when.settings.temperature.bed]
+engineering = 45
+high_temperature = 65
+[when.settings.temperature.first_layer_bed]
+engineering = 45
+high_temperature = 65
+[when.settings.z_hop]
+type = "slope"
+
+[[when]]
+nozzle = 0.4
+[when.settings.filament_change]
+cooling_end_speed = 3.5
+cooling_moves = 2
+cooling_start_speed = 10
+loading_speed = 10
+loading_start_speed = 50
+stamping_distance = 45
+stamping_speed = 29
+unloading_speed = 100
+[when.settings.flow]
+ratio = 0.966
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+'''
+[when.settings.material]
+density = 1.24
+price = 20
+[when.settings.retraction]
+length = 1.2
+[when.settings.temperature.bed]
+high_temperature = 65
+[when.settings.temperature.first_layer_bed]
+high_temperature = 65
+[when.settings.z_hop]
+height = 0.4
+type = "slope"
+
+[[when]]
+nozzle = 0.6
+[when.settings.flow]
+max_volumetric_speed = 20
+ratio = 0.97
+[when.settings.ramming.multi_tool]
+flow = 30
+[when.settings.retraction]
+deretraction_speed = 30
+length = 1.6
+speed = 30
+[when.settings.temperature.bed]
+engineering = 45
+high_temperature = 55
+[when.settings.temperature.first_layer_bed]
+engineering = 45
+high_temperature = 55
+[when.settings.z_hop]
+type = "slope"
+
+[[when]]
+nozzle = 0.8
+[when.settings.flow]
+max_volumetric_speed = 20
+[when.settings.pressure_advance]
+value = 0.018
+[when.settings.ramming.multi_tool]
+flow = 30
+[when.settings.retraction]
+deretraction_speed = 30
+length = 1.6
+speed = 30
+[when.settings.temperature]
+nozzle = 215
+[when.settings.temperature.bed]
+engineering = 45
+high_temperature = 55
+[when.settings.temperature.first_layer_bed]
+engineering = 45
+high_temperature = 55
+
+[[when]]
+nozzle = 0.2
+nozzle_flow = "high"
+[when.settings.pressure_advance]
+enabled = true
+value = 0.24
+
+[[when]]
+nozzle = 0.8
+nozzle_flow = "high"
+[when.settings.pressure_advance]
+enabled = true
+value = 0.0216

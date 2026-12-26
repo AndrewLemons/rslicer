@@ -1,0 +1,36 @@
+schema = 1
+kind = "process"
+id = "bambu/strength-0.20"
+name = "Strength"
+extends = "bambu/base"
+description = "Compared with the default profile of a 0.4 mm nozzle, it has more wall loops and a higher sparse infill density. So, it results in higher strength of the prints, but more filament consumption and longer printing time."
+
+[for]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/p1p", "bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = 0.4
+
+[settings.layer]
+height = 0.2
+
+[settings.sparse_infill]
+density = "25%"
+
+[settings.sparse_infill.skeleton]
+density = "25%"
+
+[settings.sparse_infill.skin]
+density = "25%"
+
+[settings.speed]
+inner_wall = 300
+internal_solid_infill = 250
+outer_wall = 60
+sparse_infill = 270
+
+[settings.speed.overhang]
+from_10_percent = 0
+from_25_percent = 50
+from_50_percent = 30
+
+[settings.wall]
+loops = 6

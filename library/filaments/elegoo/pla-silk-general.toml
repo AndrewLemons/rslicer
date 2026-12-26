@@ -1,0 +1,36 @@
+schema = 1
+kind = "filament"
+id = "elegoo/pla-silk-general"
+name = "PLA Silk"
+extends = "elegoo/pla-base"
+
+[settings.cooling]
+min_layer_time = 8
+
+[settings.fan]
+max_speed = 80
+min_speed = 60
+
+[settings.flow]
+max_volumetric_speed = 16
+
+[settings.material]
+density = 1.32
+vendor = "Elegoo"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 20
+volume = 5
+
+[settings.temperature]
+first_layer_nozzle = 230
+nozzle = 230
+
+[settings.temperature.bed]
+supertack = 45
+textured_pei = 65
+
+[settings.temperature.first_layer_bed]
+supertack = 45
+textured_pei = 65

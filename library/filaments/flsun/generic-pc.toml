@@ -1,0 +1,28 @@
+schema = 1
+kind = "filament"
+id = "flsun/generic-pc"
+name = "Generic PC"
+extends = "base/pc"
+replaces = "generic/pc"
+
+[filament]
+codes = { bambu = "GFC99" }
+
+[for]
+printer = ["flsun/marlin-base", "flsun/v400"]
+
+[settings.cooling]
+min_speed = 10
+
+[settings.material]
+vendor = "Generic"
+
+[settings.temperature]
+max_nozzle = 280
+softening = 140
+
+[settings.temperature.bed]
+textured_pei = 45
+
+[settings.temperature.first_layer_bed]
+textured_pei = 45

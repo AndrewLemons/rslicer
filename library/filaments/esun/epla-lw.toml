@@ -1,0 +1,39 @@
+schema = 1
+kind = "filament"
+id = "esun/epla-lw"
+name = "ePLA-LW"
+extends = "base/pla-aero"
+
+[settings.auxiliary_fan]
+speed = 70
+
+[settings.cooling]
+min_layer_time = 4
+
+[settings.fan]
+min_speed = 100
+
+[settings.flow]
+ratio = 0.48
+
+[settings.material]
+density = 1.2
+price = 33.99
+vendor = "eSUN"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 6
+volume = 5
+
+[settings.temperature]
+first_layer_nozzle = 243
+max_nozzle = 270
+nozzle = 243
+softening = 53
+
+[settings.temperature.bed]
+supertack = 45
+
+[settings.temperature.first_layer_bed]
+supertack = 45

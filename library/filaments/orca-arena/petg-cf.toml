@@ -1,0 +1,15 @@
+schema = 1
+kind = "filament"
+id = "orca-arena/petg-cf"
+name = "PETG-CF"
+extends = "orca-arena/petg-cf-base"
+
+[for]
+printer = "orca-arena/x1-carbon"
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.flow]
+max_volumetric_speed = 14
+
+[settings.material]
+vendor = "Orca Arena"

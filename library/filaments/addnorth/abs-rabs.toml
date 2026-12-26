@@ -1,0 +1,88 @@
+schema = 1
+kind = "filament"
+id = "addnorth/abs-rabs"
+name = "ABS rABS"
+extends = "base/abs"
+
+[[for]]
+printer = ["bambu/a2l", "bambu/h2c", "bambu/x2d"]
+
+[[for]]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/h2d", "bambu/h2d-pro", "bambu/h2s", "bambu/p1p", "bambu/p1s", "bambu/p2s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.auxiliary_fan]
+off_first_layers = 3
+
+[settings.cooling]
+min_layer_time = 8
+min_speed = 20
+
+[settings.drying]
+cooling_temperature = [75]
+softening_temperature = [80]
+
+[settings.drying.ams]
+heat_distortion_temperature = [90]
+temperature = [65, 80, 65, 75]
+time = [12, 8, 12, 8]
+
+[settings.exhaust_fan]
+enabled = true
+on_completion_speed = 70
+
+[settings.fan]
+max_speed = 25
+min_speed = 0
+
+[settings.fan.overhang]
+speed = 50
+
+[settings.flow]
+volumetric_speed_coefficients = [0, 0, 0, 0, 0, 0]
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode
+{if (bed_temperature[current_extruder] >80)||(bed_temperature_initial_layer[current_extruder] >80)}M106 P3 S255
+{elsif (bed_temperature[current_extruder] >60)||(bed_temperature_initial_layer[current_extruder] >60)}M106 P3 S180
+{endif}
+
+{if activate_air_filtration[current_extruder] && support_air_filtration}
+M106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} 
+{endif}'''
+
+[settings.material]
+adhesiveness = 200
+density = 1.03
+min_nozzle_hardness = 3
+price = 43
+vendor = "addnorth"
+
+[settings.notes]
+filament = "File Version:2.6 - V.Pack:18_05_2026"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 15
+
+[settings.retraction.extruder_change]
+length = 0
+
+[settings.temperature]
+chamber = 50
+first_layer_nozzle = 250
+max_nozzle = 260
+min_nozzle = 230
+nozzle = 255
+softening = 100
+
+[settings.temperature.bed]
+engineering = 105
+high_temperature = 105
+supertack = 0
+textured_pei = 105
+
+[settings.temperature.first_layer_bed]
+high_temperature = 105
+supertack = 0

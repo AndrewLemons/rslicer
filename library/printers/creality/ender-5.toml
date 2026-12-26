@@ -1,0 +1,47 @@
+schema = 1
+kind = "printer"
+id = "creality/ender-5"
+name = "Ender-5"
+extends = "creality/marlin-base"
+
+[printer]
+maker = "Creality"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/creality/ender-5.png"
+bed = { model = "assets/creality/ender-5-bed.stl", texture = "assets/creality/ender-3-bed.svg" }
+default = { process = "creality/standard-0.20", filaments = ["creality/generic-pla"] }
+starter_filaments = ["creality/generic-abs", "creality/generic-petg", "creality/generic-pla"]
+codes = { creality = "Creality-Ender5" }
+
+[settings.bed]
+printable_height = 300
+
+[settings.gcode]
+filament_change = '''
+M600'''
+pause = '''
+M0'''
+
+[settings.limits]
+max_junction_deviation = 0.08
+
+[settings.limits.max_acceleration]
+travel = 1500
+
+[settings.limits.max_speed]
+z = 5
+
+[settings.motion]
+kinematics = "undefined"
+
+[settings.retraction]
+length = 6
+
+[[when]]
+mode = "quiet"
+[when.settings.limits]
+max_junction_deviation = 0
+[when.settings.limits.max_acceleration]
+travel = 1250

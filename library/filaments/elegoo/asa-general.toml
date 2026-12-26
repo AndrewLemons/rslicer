@@ -1,0 +1,20 @@
+schema = 1
+kind = "filament"
+id = "elegoo/asa-general"
+name = "ASA"
+extends = "elegoo/asa-base"
+
+[settings.material]
+vendor = "Elegoo"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 12
+
+[settings.temperature.bed]
+supertack = 0
+textured_pei = 90
+
+[settings.temperature.first_layer_bed]
+supertack = 0
+textured_pei = 90

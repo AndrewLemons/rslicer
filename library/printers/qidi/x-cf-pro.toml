@@ -1,0 +1,30 @@
+schema = 1
+kind = "printer"
+id = "qidi/x-cf-pro"
+name = "X-CF Pro"
+extends = "qidi/marlin-base"
+
+[printer]
+maker = "Qidi"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/qidi/x-cf-pro.png"
+bed = { model = "assets/qidi/x-cf-pro-bed.stl", texture = "assets/qidi/x-cf-pro-bed.svg" }
+default = { process = "qidi/standard-0.20", filaments = ["qidi/generic-pla"] }
+starter_filaments = ["qidi/generic-abs", "qidi/generic-asa", "qidi/generic-pa", "qidi/generic-pa-cf", "qidi/generic-pc", "qidi/generic-petg", "qidi/generic-petg-cf", "qidi/generic-pla", "qidi/generic-pla-silk", "qidi/generic-pla-cf", "qidi/generic-pva", "qidi/generic-tpu-95a", "qidi/abs-rapido", "qidi/abs-gf25", "qidi/pa-ultra", "qidi/pa12-cf", "qidi/paht-cf", "qidi/pet-cf", "qidi/petg-tough", "qidi/pla-rapido"]
+codes = { qidi = "Qidi-XCF-Pro" }
+
+[installed]
+nozzle_material = "hardened_steel"
+
+[settings.gcode]
+start = '''
+G28
+M140 S[bed_temperature_initial_layer_single]
+M190 S[bed_temperature_initial_layer_single]
+M109 S[nozzle_temperature_initial_layer]
+G92 E-19
+G0 Y5 Z0.3 F3600
+G1 X5 E0 F2400
+'''

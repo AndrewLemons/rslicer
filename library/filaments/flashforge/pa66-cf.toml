@@ -1,0 +1,32 @@
+schema = 1
+kind = "filament"
+id = "flashforge/pa66-cf"
+name = "PA66-CF"
+extends = "flashforge/pa-cf-base"
+
+[for]
+printer = ["flashforge/ad5x", "flashforge/adventurer-5m", "flashforge/adventurer-5m-pro"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.cooling]
+min_layer_time = 10
+
+[settings.fan]
+support_interface_speed = 20
+
+[settings.flow]
+max_volumetric_speed = 5
+ratio = 0.97
+
+[settings.material]
+density = 1.1
+vendor = "Flashforge"
+
+[settings.pressure_advance]
+value = 0.035
+
+[settings.temperature]
+first_layer_nozzle = 250
+max_nozzle = 270
+min_nozzle = 240
+nozzle = 250

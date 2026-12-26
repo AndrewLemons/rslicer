@@ -1,0 +1,26 @@
+schema = 1
+kind = "filament"
+id = "flyingbear/pa-cf"
+name = "PA-CF"
+extends = "flyingbear/pa-cf-base"
+
+[for]
+printer = ["flyingbear/ghost7", "flyingbear/s1"]
+
+[settings.exhaust_fan]
+during_print_speed = 100
+
+[settings.material]
+vendor = "FlyingBear"
+
+[[when]]
+printer = "flyingbear/ghost7"
+[when.settings.pressure_advance]
+enabled = true
+value = 0.034
+[when.settings.temperature]
+nozzle = 270
+[when.settings.temperature.bed]
+high_temperature = 100
+[when.settings.temperature.first_layer_bed]
+high_temperature = 100

@@ -1,0 +1,259 @@
+schema = 1
+kind = "printer"
+id = "anycubic/kobra-3-v2"
+name = "Kobra 3 V2"
+extends = "anycubic/klipper-base"
+
+[printer]
+maker = "Anycubic"
+nozzles = [0.2, 0.4, 0.6, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/anycubic/kobra-3-v2.png"
+bed = { model = "assets/anycubic/kobra-3-bed.stl", texture = "assets/anycubic/kobra-3-v2-bed.svg" }
+default = { process = "anycubic/standard-0.20", filaments = ["anycubic/pla"] }
+starter_filaments = ["anycubic/pla"]
+
+[installed]
+nozzle_material = "brass"
+
+[settings.capabilities]
+air_filtration = true
+chamber_temperature_control = true
+multiple_bed_types = true
+
+[settings.clearance]
+height_to_lid = 250
+
+[settings.extruder]
+color = "FF4D4F"
+
+[settings.gcode]
+end = '''
+M400 ; wait for buffer to clear
+G92 E0 ; zero the extruder
+G1 E-1 F3600 ; retract
+{if max_layer_z < max_print_height-1}G1 Z{max_layer_z+2} F600 ; Move print head further up{endif}
+G1 X250 Y220 F12000 ; present print
+M140 S0 ; turn off heatbed
+M104 S0 ; turn off temperature
+M107;turn off fan
+M84; disable motors
+; disable stepper motors
+
+'''
+filament_change = '''
+; FLUSH_START
+;;; M400 P0
+T[next_extruder] ; change extruder
+; 1
+;;; G1 E-2 F2400
+;;; G1 Z{max(toolchange_z+0.6, 5.0)} F600
+;;; G1 X271.5 F12000
+;;; G1 E-5 F600
+;;; G1 X278 F600
+;;; M400 P3530
+;;; G1 E-1 F600
+;;; G1 Z{max(toolchange_z+2.6, 7.0)}  F600
+;;; G1 X278 F18000
+;;; G1 X271.5 F1200
+;;; G1 E2 F300
+;;; M400 P31050
+;;; M400 P17510
+; 2
+;;; G1 X278 F18000
+;;; G1 X271.5 F1200
+;;; G1 E2 F300
+;;; M400 P0
+;;; G1 X250 F1200
+;;; M400 P0
+;;; G1 X278 F18000
+;;; G1 X271.5 F1200
+;;; G1 E2 F300
+;;; M400 P0
+; 3.1
+;;; M106 S255
+;;; G1 X36 Y260 Z-0.8 F9600
+;;; G1 X50 Y260 Z1 F9600
+;;; G1 X86 Y260 Z1 F9600
+;;; G1 X90 Y260 Z-0.8 F9600
+;;; G1 X90 Y259 Z-0.8 F9600
+;;; G1 X86 Y259 Z1 F9600
+;;; G1 X50 Y259 Z1 F9600
+;;; G1 X36 Y259 Z-0.8 F9600
+; 3.2
+;;; G1 X36 Y260 Z-0.8 F9600
+;;; G1 X50 Y260 Z1 F9600
+;;; G1 X86 Y260 Z1 F9600
+;;; G1 X90 Y260 Z-0.8 F9600
+;;; G1 X90 Y259 Z-0.8 F9600
+;;; G1 X86 Y259 Z1 F9600
+;;; G1 X50 Y259 Z1 F9600
+;;; G1 X36 Y259 Z-0.8 F9600
+; 3.3
+;;; G1 X36 Y260 Z-0.8 F9600
+;;; G1 X50 Y260 Z1 F9600
+;;; G1 X86 Y260 Z1 F9600
+;;; G1 X90 Y260 Z-0.8 F9600
+;;; G1 X90 Y259 Z-0.8 F9600
+;;; G1 X86 Y259 Z1 F9600
+;;; G1 X50 Y259 Z1 F9600
+;;; G1 X36 Y259 Z-0.8 F9600
+;;; G1 Z{toolchange_z}
+;;; M400 P0
+; FLUSH_END'''
+pause = '''
+M600'''
+start = '''
+G9111 bedTemp=[first_layer_bed_temperature] extruderTemp=[first_layer_temperature[initial_tool]]
+M117
+M900 K0.05
+; print_bed_min = {print_bed_min[0]},{print_bed_min[1]}
+; print_bed_max = {print_bed_max[0]},{print_bed_max[1]}
+; print_bed_size = {print_bed_size[0]},{print_bed_size[1]}
+; first_layer_print_min = {first_layer_print_min[0]},{first_layer_print_min[1]}
+; first_layer_print_max = {first_layer_print_max[0]},{first_layer_print_max[1]}
+; first_layer_print_size = {first_layer_print_size[0]},{first_layer_print_size[1]}'''
+
+[settings.limits]
+min_extruding_speed = [0, 0, 0]
+min_travel_speed = [0, 0, 0]
+
+[settings.limits.max_acceleration]
+e = 20000
+retracting = 20000
+x = 20000
+y = 20000
+z = 1000
+
+[settings.limits.max_speed]
+e = 600
+z = 15
+
+[settings.nozzle]
+volume = 107
+
+[settings.retraction.cut]
+length = 0
+
+[settings.time_estimate]
+filament_load = 42
+
+[settings.wipe]
+distance = 2
+
+[settings.z_hop]
+below = 259
+type = "auto"
+
+[[when]]
+mode = "quiet"
+[when.settings.limits.max_speed]
+e = 300
+x = 300
+y = 300
+z = 10
+
+[[when]]
+nozzle = [0.2, 0.8]
+[when.settings.gcode]
+end = '''
+G92 E0
+G1 E-2 F3600
+{if max_layer_z < max_print_height-1}G1 Z{max_layer_z+2} F900 ; Move print head further up{endif}
+G1 X250 Y220 F12000 ; present print
+M140 S0 ; turn off heatbed
+M104 S0 ; turn off temperature
+M107;turn off fan
+M84; disable motors
+; disable stepper motors
+
+'''
+start = '''
+G9111 bedTemp=[first_layer_bed_temperature] extruderTemp=[first_layer_temperature[initial_tool]]
+M117
+M900 K0.051
+; print_bed_min = {print_bed_min[0]},{print_bed_min[1]}
+; print_bed_max = {print_bed_max[0]},{print_bed_max[1]}
+; print_bed_size = {print_bed_size[0]},{print_bed_size[1]}
+; first_layer_print_min = {first_layer_print_min[0]},{first_layer_print_min[1]}
+; first_layer_print_max = {first_layer_print_max[0]},{first_layer_print_max[1]}
+; first_layer_print_size = {first_layer_print_size[0]},{first_layer_print_size[1]}'''
+[when.settings.retraction]
+deretraction_speed = 40
+speed = 40
+[when.settings.wipe]
+distance = 1
+[when.settings.z_hop]
+above = 0.3
+below = 258
+
+[[when]]
+nozzle = 0.4
+[when.settings.capabilities]
+air_filtration = false
+chamber_temperature_control = false
+[when.settings.gcode]
+end = '''
+M400
+G92 E0 ; zero the extruder
+G1 E-2 F3600
+{if max_layer_z < max_print_height-1}G1 Z{max_layer_z+2} F900 ; Move print head further up{endif}
+G1 X250 Y220 F12000 ; present print
+M140 S0 ; turn off heatbed
+M104 S0 ; turn off temperature
+M107;turn off fan
+M84; disable motors
+; disable stepper motors'''
+start = '''
+G9111 bedTemp=[first_layer_bed_temperature] extruderTemp=[first_layer_temperature[initial_tool]]
+M117
+M900 K0.051
+; print_bed_min = {print_bed_min[0]},{print_bed_min[1]}
+; print_bed_max = {print_bed_max[0]},{print_bed_max[1]}
+; print_bed_size = {print_bed_size[0]},{print_bed_size[1]}
+; first_layer_print_min = {first_layer_print_min[0]},{first_layer_print_min[1]}
+; first_layer_print_max = {first_layer_print_max[0]},{first_layer_print_max[1]}
+; first_layer_print_size = {first_layer_print_size[0]},{first_layer_print_size[1]}'''
+[when.settings.retraction]
+deretraction_speed = 60
+length = 1
+speed = 60
+[when.settings.z_hop]
+type = "slope"
+
+[[when]]
+nozzle = 0.8
+[when.printer]
+default = { process = "anycubic/standard-0.40" }
+[when.settings.gcode]
+end = '''
+M400 ; wait for buffer to clear
+G92 E0 ; zero the extruder
+G1 E-2 F3000 ; retract
+{if max_layer_z < max_print_height-1}G1 Z{max_layer_z+2} F600 ; Move print head further up{endif}
+G1 X250 Y220 F12000 ; present print
+M140 S0 ; turn off heatbed
+M104 S0 ; turn off temperature
+M107;turn off fan
+M84; disable motors
+; disable stepper motors
+
+'''
+[when.settings.retraction]
+deretraction_speed = 0
+length = 1
+[when.settings.wipe]
+distance = 2
+[when.settings.z_hop]
+below = 259.6
+
+[[when]]
+nozzle = 0.2
+[when.printer]
+default = { process = "anycubic/standard-0.10" }
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "anycubic/standard-0.30" }

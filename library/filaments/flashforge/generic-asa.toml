@@ -1,0 +1,150 @@
+schema = 1
+kind = "filament"
+id = "flashforge/generic-asa"
+name = "Generic ASA"
+extends = "base/asa"
+replaces = "generic/asa"
+
+[filament]
+codes = { bambu = "GFB98" }
+
+[[for]]
+printer = ["flashforge/ad5x", "flashforge/adventurer-4-series", "flashforge/adventurer-5m", "flashforge/adventurer-5m-pro", "flashforge/guider-2s", "flashforge/guider-3-ultra"]
+nozzle_flow = "standard"
+
+[[for]]
+printer = "flashforge/adventurer-4-series"
+nozzle = 0.3
+
+[settings.cooling]
+min_layer_time = 5
+min_speed = 20
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.fan]
+max_layer_time = 30
+max_speed = 20
+off_first_layers = 2
+support_interface_speed = 80
+
+[settings.flow]
+max_volumetric_speed = 18
+ratio = 0.98
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+filament_start = '''
+; filament start gcode 
+;right_extruder_material:ASA'''
+
+[settings.material]
+min_nozzle_hardness = 0
+vendor = "Generic"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.04
+
+[settings.temperature]
+max_nozzle = 270
+min_nozzle = 230
+softening = 100
+
+[settings.temperature.bed]
+cool = 60
+engineering = 60
+high_temperature = 105
+textured_pei = 60
+
+[settings.temperature.first_layer_bed]
+cool = 60
+engineering = 60
+high_temperature = 105
+textured_pei = 60
+
+[[when]]
+printer = ["flashforge/ad5x", "flashforge/adventurer-5m", "flashforge/adventurer-5m-pro"]
+nozzle = 0.25
+[when.settings.fan]
+max_speed = 50
+[when.settings.flow]
+max_volumetric_speed = 2
+ratio = 1
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+;right_extruder_material: ASA
+'''
+[when.settings.material]
+price = 40
+[when.settings.pressure_advance]
+value = 0.1
+
+[[when]]
+printer = "flashforge/adventurer-4-series"
+[when.settings.flow]
+ratio = 1.093
+[when.settings.temperature]
+chamber = 40
+first_layer_nozzle = 250
+nozzle = 250
+
+[[when]]
+printer = ["flashforge/guider-2s", "flashforge/guider-3-ultra"]
+[when.settings.cooling]
+min_speed = 12
+[when.settings.fan]
+max_layer_time = 20
+max_speed = 40
+min_speed = 20
+support_interface_speed = 40
+[when.settings.fan.overhang]
+speed = 50
+[when.settings.filament_change]
+unloading_speed = 35
+unloading_start_speed = 40
+[when.settings.flow]
+ratio = 1.03
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+'''
+[when.settings.material]
+density = 1.09
+[when.settings.prime_tower]
+min_purge = 10
+[when.settings.temperature]
+first_layer_nozzle = 240
+max_nozzle = 260
+min_nozzle = 220
+nozzle = 240
+
+[[when]]
+printer = ["flashforge/guider-2s", "flashforge/guider-3-ultra"]
+nozzle = [0.4, 0.8]
+[when.settings.cooling]
+min_layer_time = 8
+min_speed = 20
+[when.settings.fan]
+max_layer_time = 30
+max_speed = 30
+min_speed = 10
+[when.settings.flow]
+ratio = 1.02
+[when.settings.material]
+density = 1.04
+[when.settings.pressure_advance]
+value = 0.036
+[when.settings.temperature.bed]
+cool = 80
+engineering = 80
+textured_pei = 80
+[when.settings.temperature.first_layer_bed]
+cool = 80
+engineering = 80
+textured_pei = 80

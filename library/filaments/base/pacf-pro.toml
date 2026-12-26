@@ -1,0 +1,54 @@
+schema = 1
+kind = "filament"
+id = "base/pacf-pro"
+name = "PACF Pro base"
+abstract = true
+
+[settings.cooling]
+min_layer_time = 3
+
+[settings.fan]
+always_on = true
+max_layer_time = 30
+max_speed = 80
+min_speed = 10
+off_first_layers = 3
+
+[settings.fan.overhang]
+speed = 80
+threshold = "25%"
+
+[settings.filament_change]
+cooling_end_speed = 3.5
+cooling_moves = 2
+cooling_start_speed = 10
+loading_speed = 10
+loading_start_speed = 50
+stamping_distance = 45
+stamping_speed = 29
+unloading_speed = 100
+
+[settings.material]
+color = "#000000"
+type = "PACF Pro"
+
+[settings.ramming.multi_tool]
+flow = 40
+
+[settings.retraction]
+length = 4
+speed = 40
+
+[settings.temperature]
+min_nozzle = 250
+softening = 110
+
+[settings.temperature.bed]
+cool = 105
+engineering = 105
+textured_pei = 105
+
+[settings.temperature.first_layer_bed]
+cool = 105
+engineering = 105
+textured_pei = 105

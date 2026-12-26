@@ -1,0 +1,51 @@
+schema = 1
+kind = "process"
+id = "sovol/high-quality-0.08"
+name = "High Quality"
+extends = "sovol/base"
+
+[for]
+printer = "sovol/sv06-ace"
+nozzle = 0.4
+
+[settings.acceleration]
+default = 10000
+first_layer = 2000
+inner_wall = 8000
+outer_wall = 6000
+top_surface = 6000
+travel = 10000
+
+[settings.flow_ratio]
+bridge = 1
+
+[settings.layer]
+first_layer_height = 0.12
+height = 0.08
+
+[settings.line_width]
+default = 0.4
+inner_wall = 0.42
+outer_wall = 0.4
+
+[settings.skirt]
+loops = 0
+
+[settings.sparse_infill]
+wall_overlap = "30%"
+
+[settings.speed]
+first_layer = 20
+first_layer_infill = 40
+inner_wall = 200
+internal_bridge = 50
+internal_solid_infill = 140
+outer_wall = 150
+sparse_infill = 250
+top_surface = 150
+
+[settings.support]
+style = "snug"
+
+[settings.top_shell]
+layers = 3

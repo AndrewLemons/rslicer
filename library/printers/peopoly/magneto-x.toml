@@ -1,0 +1,67 @@
+schema = 1
+kind = "printer"
+id = "peopoly/magneto-x"
+name = "Magneto X"
+extends = "base/klipper"
+
+[printer]
+maker = "Peopoly"
+nozzles = [0.4, 0.6, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/peopoly/magneto-x.png"
+bed = { model = "assets/peopoly/magneto-x-bed.stl", texture = "assets/peopoly/magneto-x-bed.svg" }
+default = { process = "peopoly/standard-0.20", filaments = ["peopoly/generic-pla"] }
+starter_filaments = ["peopoly/generic-pla"]
+
+[settings.bed]
+printable_area = [[0, 0], [300, 0], [300, 400], [0, 400]]
+
+[settings.gcode]
+end = '''
+PRINT_END'''
+start = '''
+M190 S[bed_temperature_initial_layer_single]
+M109 S[nozzle_temperature_initial_layer]
+PRINT_START EXTRUDER=[nozzle_temperature_initial_layer] BED=[bed_temperature_initial_layer_single]
+; You can use following code instead if your PRINT_START macro support Chamber and print area bedmesh
+; PRINT_START EXTRUDER=[nozzle_temperature_initial_layer] BED=[bed_temperature_initial_layer_single] Chamber=[chamber_temperature] PRINT_MIN={first_layer_print_min[0]},{first_layer_print_min[1]} PRINT_MAX={first_layer_print_max[0]},{first_layer_print_max[1]}
+'''
+
+[settings.limits.max_jerk]
+x = 12
+y = 12
+z = 0.2
+
+[settings.z_hop]
+height = 0
+type = "auto"
+
+[[when]]
+mode = "quiet"
+[when.settings.limits.max_acceleration]
+z = 200
+[when.settings.limits.max_jerk]
+z = 0.4
+[when.settings.limits.max_speed]
+x = 200
+y = 200
+
+[[when]]
+nozzle = [0.6, 0.8]
+[when.settings.retraction]
+length = 1
+[when.settings.retraction.tool_change]
+length = 3
+
+[[when]]
+nozzle = 0.8
+[when.printer]
+default = { process = "peopoly/standard-0.40" }
+[when.settings.retraction]
+length = 3
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "peopoly/standard-0.30" }

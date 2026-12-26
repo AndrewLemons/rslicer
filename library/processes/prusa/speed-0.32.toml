@@ -1,0 +1,102 @@
+schema = 1
+kind = "process"
+id = "prusa/speed-0.32"
+name = "Speed"
+extends = "prusa/base"
+
+[[for]]
+printer = ["prusa/core-one", "prusa/core-one-l", "prusa/core-one-mmu3", "prusa/mk4s", "prusa/mk4s-mmu3", "prusa/xl-base"]
+nozzle = 0.6
+
+[[for]]
+printer = ["prusa/core-one", "prusa/core-one-l", "prusa/mk4s"]
+nozzle = 0.5
+nozzle_flow = "high"
+
+[settings.acceleration]
+inner_wall = 6000
+internal_solid_infill = 6000
+outer_wall = 3000
+sparse_infill = 7000
+
+[settings.layer]
+height = 0.32
+
+[settings.speed]
+bridge = 40
+inner_wall = 145
+internal_solid_infill = 140
+outer_wall = 145
+small_wall = 145
+sparse_infill = 145
+
+[settings.speed.overhang]
+from_25_percent = 35
+
+[settings.support]
+top_z_distance = 0.25
+
+[[when]]
+nozzle_flow = "standard"
+[when.settings.speed]
+gap_fill = 60
+inner_wall = 70
+internal_solid_infill = 70
+outer_wall = 70
+small_wall = 70
+sparse_infill = 100
+support = 70
+[when.settings.speed.overhang]
+from_25_percent = 30
+
+[[when]]
+nozzle = 0.5
+[when.settings.speed]
+inner_wall = 160
+internal_solid_infill = 135
+outer_wall = 160
+small_wall = 160
+sparse_infill = 200
+support = 120
+[when.settings.speed.overhang]
+from_25_percent = 50
+
+[[when]]
+printer = "prusa/core-one-l"
+nozzle = 0.6
+nozzle_flow = "high"
+[when.settings.speed]
+top_surface = 2000
+
+[[when]]
+printer = ["prusa/mk4s", "prusa/mk4s-mmu3"]
+[when.settings.acceleration]
+inner_wall = 4000
+internal_solid_infill = 3000
+outer_wall = 4000
+sparse_infill = 4000
+top_surface = 2000
+[when.settings.speed.overhang]
+from_25_percent = 30
+
+[[when]]
+printer = ["prusa/mk4s", "prusa/mk4s-mmu3"]
+nozzle_flow = "standard"
+[when.settings.acceleration]
+inner_wall = 2500
+outer_wall = 2000
+top_surface = 1500
+
+[[when]]
+printer = "prusa/xl-base"
+[when.settings.acceleration]
+inner_wall = 3000
+internal_solid_infill = 3000
+outer_wall = 2500
+sparse_infill = 4000
+[when.settings.speed]
+gap_fill = 65
+top_surface = 60
+[when.settings.speed.overhang]
+from_10_percent = 50
+from_25_percent = 25

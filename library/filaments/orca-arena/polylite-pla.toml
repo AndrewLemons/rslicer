@@ -1,0 +1,25 @@
+schema = 1
+kind = "filament"
+id = "orca-arena/polylite-pla"
+name = "PolyLite PLA"
+extends = "orca-arena/pla-base"
+replaces = "polymaker/polylite-pla"
+
+[filament]
+codes = { bambu = "GFL00" }
+
+[for]
+printer = "orca-arena/x1-carbon"
+
+[settings.flow]
+max_volumetric_speed = 15
+ratio = 0.95
+
+[settings.material]
+price = 25.4
+vendor = "Polymaker"
+
+[[when]]
+nozzle = 0.2
+[when.settings.flow]
+max_volumetric_speed = 1

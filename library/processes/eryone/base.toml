@@ -1,0 +1,225 @@
+schema = 1
+kind = "process"
+id = "eryone/base"
+name = "Eryone base"
+extends = "base/common"
+abstract = true
+
+[settings.acceleration]
+default = 1200
+inner_wall = 1000
+outer_wall = 2500
+top_surface = 2500
+travel = 1200
+
+[settings.bottom_shell]
+layers = 4
+
+[settings.bottom_surface]
+pattern = "monotonic_line"
+
+[settings.jerk]
+default = 10
+
+[settings.layer]
+precise_z = true
+
+[settings.multi_material]
+prime_all_extruders = true
+
+[settings.output]
+filename_format = "{input_filename_base}_{filament_type[0]}_{print_time}.gcode"
+
+[settings.prime_tower]
+width = 35
+
+[settings.seam]
+gap = "4%"
+position = "back"
+
+[settings.solid_infill]
+detect_narrow = false
+pattern = "monotonic_line"
+
+[settings.sparse_infill]
+density = "20%"
+pattern = "gyroid"
+wall_overlap = "20%"
+
+[settings.speed]
+bridge = 30
+first_layer = 30
+first_layer_infill = 60
+gap_fill = 250
+inner_wall = 80
+internal_solid_infill = 250
+outer_wall = 200
+slow_layers = 1
+sparse_infill = 250
+support = 100
+top_surface = 200
+travel = 120
+
+[settings.speed.overhang]
+from_25_percent = 60
+
+[settings.support]
+bottom_z_distance = 0.16
+max_bridge_length = 0
+pattern = "rectilinear"
+pattern_spacing = 2
+threshold_angle = 25
+top_z_distance = 0.16
+type = "tree_auto"
+
+[settings.support.interface]
+pattern = "rectilinear_interlaced"
+
+[settings.support.organic]
+branch_distance = 5
+
+[settings.support.tree]
+branch_diameter = 2
+
+[settings.top_shell]
+layers = 5
+thickness = 0
+
+[settings.travel]
+avoid_crossing_walls = true
+
+[settings.wall]
+generator = "classic"
+loops = 2
+single_on_top = true
+
+[settings.wipe]
+on_loops = true
+role_based_speed = false
+
+[[when]]
+nozzle = 0.4
+[when.settings.speed.overhang]
+from_25_percent = 30
+
+[[when]]
+printer = "eryone/er20"
+[when.settings.acceleration]
+outer_wall = 800
+top_surface = 800
+[when.settings.ironing]
+flow = "15%"
+line_spacing = 0.1
+speed = 15
+[when.settings.jerk]
+default = 9
+travel = 11
+[when.settings.speed]
+bridge = 25
+gap_fill = 30
+internal_solid_infill = 80
+outer_wall = 60
+sparse_infill = 80
+top_surface = 50
+[when.settings.support]
+max_bridge_length = 30
+
+[[when]]
+printer = "eryone/er20"
+nozzle = [0.2, 0.4, 0.6, 0.8]
+[when.settings.support]
+threshold_angle = 40
+
+[[when]]
+printer = "eryone/er20-klipper"
+[when.settings.acceleration]
+default = 3200
+inner_wall = 3000
+travel = 3200
+[when.settings.jerk]
+infill = 10
+inner_wall = 10
+[when.settings.seam]
+gap = "0%"
+[when.settings.speed]
+inner_wall = 220
+support = 250
+support_interface = 150
+travel = 250
+
+[[when]]
+printer = "eryone/thinker-x400"
+nozzle = 0.4
+[when.settings.acceleration]
+default = 10000
+inner_wall = 8000
+outer_wall = 4000
+top_surface = 2000
+travel = 10000
+[when.settings.bottom_surface]
+pattern = "monotonic"
+[when.settings.elephant_foot]
+compensation = 0.12
+[when.settings.flow_ratio]
+bridge = 0.95
+[when.settings.fuzzy_skin]
+point_distance = 0.8
+thickness = 0.3
+walls = "painted_only"
+[when.settings.jerk]
+default = 0
+[when.settings.layer]
+precise_z = false
+[when.settings.output]
+arc_fitting = "enabled"
+[when.settings.output.exclude_object]
+enabled = false
+[when.settings.prime_tower]
+cone_angle = 0
+width = 60
+[when.settings.raft]
+first_layer_density = "95%"
+first_layer_expansion = 10
+[when.settings.seam]
+gap = "10%"
+position = "aligned"
+[when.settings.solid_infill]
+detect_narrow = true
+pattern = "monotonic"
+[when.settings.sparse_infill]
+density = "15%"
+pattern = "cross_hatch"
+wall_overlap = "25%"
+[when.settings.speed]
+bridge = 45
+first_layer = 50
+first_layer_infill = 105
+inner_wall = 250
+skirt = 0
+slow_layers = 0
+support = 80
+support_interface = 60
+travel = 400
+[when.settings.support]
+bottom_z_distance = 0.2
+max_bridge_length = 10
+pattern_spacing = 2.5
+threshold_angle = 30
+top_z_distance = 0.2
+type = "normal_auto"
+wall_count = 2
+[when.settings.support.interface]
+pattern = "rectilinear"
+[when.settings.support.organic]
+branch_distance = 1
+[when.settings.support.tree]
+branch_diameter = 5
+[when.settings.top_shell]
+thickness = 1
+[when.settings.travel]
+avoid_crossing_walls = false
+[when.settings.wall]
+precise_outer = false
+[when.settings.wipe]
+on_loops = false
+role_based_speed = true

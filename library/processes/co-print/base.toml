@@ -1,0 +1,91 @@
+schema = 1
+kind = "process"
+id = "co-print/base"
+name = "Co Print base"
+extends = "base/common"
+abstract = true
+
+[settings.acceleration]
+bridge = "80%"
+first_layer = 1500
+internal_solid_infill = "80%"
+sparse_infill = "80%"
+
+[settings.brim]
+gap = 0
+type = "none"
+
+[settings.elephant_foot]
+compensation = 0.1
+
+[settings.flow_ratio]
+bridge = 0.9031
+internal_bridge = 0.9031
+
+[settings.ironing]
+line_spacing = 0.1
+speed = 20
+
+[settings.jerk]
+infill = 12
+inner_wall = 7
+outer_wall = 7
+
+[settings.line_width]
+top_surface = 0.4
+
+[settings.output]
+filename_format = "{input_filename_base}{filament_type[0]}{layer_height}_{print_time}.gcode"
+
+[settings.prime_tower]
+width = 150
+
+[settings.seam]
+gap = "5%"
+staggered_inner = true
+
+[settings.skirt]
+loops = 3
+
+[settings.sparse_infill]
+min_area = 0
+wall_overlap = "30%"
+
+[settings.speed]
+bridge = 25
+first_layer = 60
+internal_bridge = 100
+slow_layers = 3
+sparse_infill = 300
+support = 200
+support_interface = 200
+
+[settings.speed.overhang]
+from_10_percent = 80
+
+[settings.support]
+pattern = "rectilinear"
+threshold_angle = 35
+type = "tree_auto"
+wall_count = 2
+
+[settings.support.interface]
+bottom_layers = -1
+
+[settings.support.tree]
+branch_angle = 40
+
+[settings.top_shell]
+layers = 4
+thickness = 1
+
+[settings.travel]
+avoid_crossing_walls = true
+
+[settings.wall]
+detect_thin = true
+loops = 2
+
+[settings.wipe]
+role_based_speed = false
+speed = "60%"

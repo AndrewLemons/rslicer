@@ -1,0 +1,9 @@
+schema = 1
+kind = "filament"
+id = "eolas-prints/petg"
+name = "PETG"
+extends = "eolas-prints/petg-base"
+
+[settings.material]
+price = 25.5
+vendor = "Eolas Prints"

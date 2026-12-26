@@ -1,0 +1,46 @@
+schema = 1
+kind = "filament"
+id = "afinia/abs-base"
+name = "Afinia ABS base"
+extends = "base/abs"
+abstract = true
+
+[settings.cooling]
+min_layer_time = 12
+min_speed = 20
+
+[settings.exhaust_fan]
+on_completion_speed = 70
+
+[settings.fan]
+max_speed = 60
+
+[settings.flow]
+max_volumetric_speed = 16
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+;M106 P3 S0
+'''
+filament_start = '''
+; Filament gcode
+;{if activate_air_filtration[current_extruder] && support_air_filtration}
+;M106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} 
+;{endif}'''
+
+[settings.material]
+min_nozzle_hardness = 3
+price = 24.99
+
+[settings.temperature]
+softening = 100
+
+[settings.temperature.bed]
+engineering = 90
+high_temperature = 90
+textured_pei = 90
+
+[settings.temperature.first_layer_bed]
+engineering = 90
+textured_pei = 90

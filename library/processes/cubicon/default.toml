@@ -1,0 +1,96 @@
+schema = 1
+kind = "process"
+id = "cubicon/default"
+name = "Default"
+extends = "base/common"
+
+[for]
+printer = "cubicon/base"
+
+[settings.acceleration]
+inner_wall = 6000
+outer_wall = 2000
+
+[settings.acceleration.to_deceleration]
+factor = "100%"
+
+[settings.brim]
+gap = 0
+type = "none"
+
+[settings.elephant_foot]
+compensation = 0.15
+
+[settings.flow_ratio]
+bridge = 0.9
+internal_bridge = 0.9
+top_surface = 0.9
+
+[settings.ironing]
+line_spacing = 0.1
+speed = 20
+
+[settings.jerk]
+default = 9
+infill = 12
+inner_wall = 3.5
+outer_wall = 3
+top_surface = 7
+
+[settings.layer]
+height = 0.2
+precise_z = true
+
+[settings.output]
+filename_format = "{input_filename_base}_{layer_height}mm_{filament_type[initial_tool]}_{printer_model}_{print_time}.gcode"
+
+[settings.output.exclude_object]
+enabled = false
+
+[settings.prime_tower]
+enabled = false
+
+[settings.seam]
+staggered_inner = true
+
+[settings.skirt]
+distance = 2.5
+loops = 1
+
+[settings.solid_infill]
+direction = 90
+
+[settings.sparse_infill]
+pattern = "grid"
+
+[settings.speed]
+first_layer_infill = 100
+first_layer_travel = 500
+inner_wall = 300
+internal_solid_infill = 250
+slow_layers = 1
+sparse_infill = 270
+
+[settings.support]
+on_build_plate_only = true
+pattern = "rectilinear"
+threshold_angle = 15
+
+[settings.support.interface]
+bottom_spacing = 0
+pattern = "rectilinear"
+
+[settings.support.tree]
+branch_angle = 40
+
+[settings.top_shell]
+thickness = 1
+
+[settings.travel]
+avoid_crossing_walls = true
+max_detour = "80%"
+
+[settings.wall]
+detect_overhang = false
+loops = 2
+single_on_top = true

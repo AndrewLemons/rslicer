@@ -1,0 +1,35 @@
+schema = 1
+kind = "process"
+id = "geeetech/extra-fine-0.08"
+name = "Extra Fine"
+extends = "geeetech/base"
+
+[for]
+printer = "geeetech/base"
+nozzle = 0.4
+
+[settings.bottom_shell]
+layers = 7
+
+[settings.ironing]
+flow = "8%"
+
+[settings.layer]
+height = 0.08
+
+[settings.line_width]
+default = 0.4
+internal_solid_infill = 0.4
+outer_wall = 0.4
+top_surface = 0.4
+
+[settings.support]
+threshold_angle = 15
+
+[settings.top_shell]
+layers = 9
+
+[[when]]
+extruder = "direct_drive"
+[when.settings.speed]
+outer_wall = 80

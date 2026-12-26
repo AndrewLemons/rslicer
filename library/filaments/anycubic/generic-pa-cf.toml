@@ -1,0 +1,36 @@
+schema = 1
+kind = "filament"
+id = "anycubic/generic-pa-cf"
+name = "Generic PA-CF"
+extends = "base/pa-cf"
+replaces = "generic/pa-cf"
+
+[filament]
+codes = { bambu = "GFN98" }
+
+[for]
+printer = ["anycubic/4max-pro", "anycubic/4max-pro-2", "anycubic/chiron", "anycubic/i3-mega-s", "anycubic/kobra", "anycubic/kobra-2", "anycubic/kobra-max", "anycubic/kobra-plus", "anycubic/vyper"]
+
+[settings.fan]
+max_layer_time = 4
+max_speed = 60
+min_speed = 0
+
+[settings.fan.overhang]
+speed = 30
+threshold = "95%"
+
+[settings.material]
+min_nozzle_hardness = 0
+vendor = "Generic"
+
+[settings.temperature]
+first_layer_nozzle = 280
+min_nozzle = 270
+nozzle = 280
+
+[settings.temperature.bed]
+textured_pei = 45
+
+[settings.temperature.first_layer_bed]
+textured_pei = 45

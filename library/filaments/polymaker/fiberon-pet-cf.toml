@@ -1,0 +1,20 @@
+schema = 1
+kind = "filament"
+id = "polymaker/fiberon-pet-cf"
+name = "Fiberon PET-CF"
+extends = "polymaker/pet-cf-base"
+
+[filament]
+codes = { bambu = "GFL54" }
+
+[settings.fan]
+max_speed = 100
+
+[settings.fan.overhang]
+speed = 100
+
+[settings.material]
+vendor = "Polymaker"
+
+[settings.temperature]
+softening = 147

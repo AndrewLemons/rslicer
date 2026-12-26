@@ -1,0 +1,48 @@
+schema = 1
+kind = "process"
+id = "flashforge/draft-0.30"
+name = "Draft"
+extends = "flashforge/base"
+
+[for]
+printer = "flashforge/guider-2s"
+
+[settings.acceleration.to_deceleration]
+enabled = true
+
+[settings.bottom_shell]
+thickness = 0.8
+
+[settings.ironing]
+flow = "10%"
+line_spacing = 0.15
+speed = 30
+
+[settings.layer]
+first_layer_height = 0.3
+height = 0.3
+
+[settings.output]
+label_objects = true
+
+[settings.sparse_infill]
+density = "10%"
+
+[settings.sparse_infill.combination]
+enabled = true
+
+[settings.speed]
+internal_bridge = "70%"
+outer_wall = 40
+skirt = 10
+slow_layers = 2
+travel = 100
+
+[settings.support]
+pattern = "default"
+
+[settings.support.tree]
+branch_diameter = 2
+
+[settings.wall]
+generator = "arachne"

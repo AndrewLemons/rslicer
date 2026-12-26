@@ -1,0 +1,55 @@
+schema = 1
+kind = "filament"
+id = "base/pa"
+name = "PA base"
+abstract = true
+
+[settings.cooling]
+min_layer_time = 2
+
+[settings.exhaust_fan]
+on_completion_speed = 70
+
+[settings.fan]
+max_layer_time = 4
+max_speed = 60
+min_speed = 0
+off_first_layers = 3
+
+[settings.fan.overhang]
+speed = 30
+
+[settings.flow]
+max_volumetric_speed = 8
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; Filament gcode
+'''
+
+[settings.material]
+density = 1.04
+price = 20
+type = "PA"
+
+[settings.temperature]
+first_layer_nozzle = 280
+max_nozzle = 300
+min_nozzle = 260
+nozzle = 280
+softening = 108
+
+[settings.temperature.bed]
+cool = 0
+engineering = 100
+high_temperature = 100
+textured_pei = 100
+
+[settings.temperature.first_layer_bed]
+cool = 0
+engineering = 100
+high_temperature = 100
+textured_pei = 100

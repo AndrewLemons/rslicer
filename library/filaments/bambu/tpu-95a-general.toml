@@ -1,0 +1,30 @@
+schema = 1
+kind = "filament"
+id = "bambu/tpu-95a-general"
+name = "TPU 95A"
+extends = "bambu/tpu-base"
+
+[filament]
+codes = { bambu = "GFU01" }
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+filament_start = '''
+; Filament gcode
+'''
+
+[settings.material]
+vendor = "Bambu Lab"
+
+[settings.prime_volume]
+filament_change = 45
+hotend_change = 60
+
+[settings.ramming.multi_tool]
+flow = 3.2
+volume = 0.1
+
+[settings.retraction]
+length = 0.4

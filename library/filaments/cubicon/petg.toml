@@ -1,0 +1,63 @@
+schema = 1
+kind = "filament"
+id = "cubicon/petg"
+name = "PETG"
+extends = "base/petg"
+
+[for]
+printer = "cubicon/base"
+
+[settings.cooling]
+min_speed = 30
+
+[settings.exhaust_fan]
+during_print_speed = 60
+enabled = true
+on_completion_speed = 100
+
+[settings.fan]
+max_speed = 90
+min_speed = 80
+
+[settings.fan.overhang]
+threshold = "95%"
+
+[settings.flow]
+max_volumetric_speed = 8
+ratio = 0.99
+
+[settings.material]
+density = 1.24
+min_nozzle_hardness = 0
+vendor = "Cubicon"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.08
+
+[settings.retraction]
+before_wipe = "70%"
+deretraction_speed = 25
+length = 2
+speed = 40
+
+[settings.temperature]
+first_layer_nozzle = 235
+max_nozzle = 250
+min_nozzle = 220
+nozzle = 240
+
+[settings.temperature.bed]
+high_temperature = 80
+textured_pei = 80
+
+[settings.temperature.first_layer_bed]
+high_temperature = 85
+textured_pei = 80
+
+[settings.wipe]
+distance = 2
+enabled = true
+
+[settings.z_hop]
+height = 0

@@ -1,0 +1,47 @@
+schema = 1
+kind = "filament"
+id = "flyingbear/petg-base"
+name = "FlyingBear PETG base"
+extends = "base/petg"
+abstract = true
+
+[settings.cooling]
+min_layer_time = 12
+min_speed = 20
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.fan]
+max_speed = 90
+
+[settings.flow]
+ratio = 0.94
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode
+'''
+
+[settings.material]
+min_nozzle_hardness = 0
+
+[settings.pressure_advance]
+enabled = true
+value = 0.084
+
+[settings.temperature]
+max_nozzle = 280
+min_nozzle = 200
+softening = 80
+
+[settings.temperature.bed]
+high_temperature = 75
+supertack = 35
+textured_pei = 80
+
+[settings.temperature.first_layer_bed]
+high_temperature = 75
+supertack = 35
+textured_pei = 80

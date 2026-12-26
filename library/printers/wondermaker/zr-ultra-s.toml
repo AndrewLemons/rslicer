@@ -1,0 +1,47 @@
+schema = 1
+kind = "printer"
+id = "wondermaker/zr-ultra-s"
+name = "ZR Ultra S"
+extends = "wondermaker/base"
+
+[printer]
+maker = "WonderMaker"
+nozzles = [0.2, 0.4, 0.6, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+tools = 4
+image = "assets/wondermaker/zr-ultra-s.png"
+bed = { model = "assets/wondermaker/zr-bed.stl" }
+default = { process = "wondermaker/standard-0.20", filaments = ["wondermaker/pla-basic"] }
+starter_filaments = ["wondermaker/abs", "wondermaker/petg-basic", "wondermaker/pla-basic"]
+
+[installed]
+nozzle_material = "hardened_steel"
+
+[settings.bed]
+printable_area = [[0, 0], [300, 0], [300, 270], [0, 270]]
+printable_height = 290
+
+[settings.clearance]
+radius = 134
+
+[settings.multi_material]
+single_extruder = false
+
+[settings.time_estimate]
+tool_change = 10
+
+[[when]]
+nozzle = 0.2
+[when.printer]
+default = { process = "wondermaker/standard-0.10" }
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "wondermaker/standard-0.30" }
+
+[[when]]
+nozzle = 0.8
+[when.printer]
+default = { process = "wondermaker/standard-0.40" }

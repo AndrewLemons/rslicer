@@ -1,0 +1,81 @@
+schema = 1
+kind = "filament"
+id = "anker/generic-tpu"
+name = "Generic TPU"
+extends = "base/tpu"
+replaces = "generic/tpu"
+
+[filament]
+codes = { bambu = "GFU99" }
+
+[for]
+printer = "anker/base"
+nozzle = [0.4, 0.6]
+
+[settings.auxiliary_fan]
+speed = 0
+
+[settings.cooling]
+min_layer_time = 4
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.fan]
+full_speed_layer = 3
+max_speed = 80
+min_speed = 30
+off_first_layers = 3
+
+[settings.fan.overhang]
+speed = 50
+threshold = "50%"
+
+[settings.filament_change]
+cooling_end_speed = 0
+cooling_moves = 0
+cooling_start_speed = 0
+
+[settings.flow]
+max_volumetric_speed = 1.8
+ratio = 1.03
+
+[settings.gcode]
+filament_start = '''
+; Filament gcode
+'''
+
+[settings.material]
+density = 1.21
+min_nozzle_hardness = 0
+price = 25
+vendor = "Generic"
+
+[settings.prime_tower]
+min_purge = 10
+
+[settings.retraction]
+before_wipe = "70%"
+deretraction_speed = 50
+on_layer_change = true
+speed = 90
+
+[settings.temperature]
+first_layer_nozzle = 240
+nozzle = 240
+
+[settings.temperature.bed]
+cool = 35
+engineering = 45
+high_temperature = 25
+textured_pei = 45
+
+[settings.temperature.first_layer_bed]
+cool = 35
+engineering = 45
+high_temperature = 25
+textured_pei = 45
+
+[settings.wipe]
+enabled = true

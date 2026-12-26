@@ -1,0 +1,76 @@
+schema = 1
+kind = "filament"
+id = "qidi/wood-rapido"
+name = "WOOD Rapido"
+extends = "qidi/pla-base"
+
+[for]
+printer = ["qidi/klipper-base", "qidi/marlin-base"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.flow]
+max_volumetric_speed = 18
+ratio = 0.95
+
+[settings.material]
+vendor = "QIDI"
+
+[settings.pressure_advance]
+value = 0.03
+
+[[when]]
+nozzle = 0.6
+[when.settings.pressure_advance]
+value = 0.02
+
+[[when]]
+nozzle = 0.8
+[when.settings.pressure_advance]
+value = 0.012
+
+[[when]]
+printer = "qidi/q1-pro"
+nozzle = 0.4
+[when.settings.pressure_advance]
+value = 0.04
+
+[[when]]
+printer = ["qidi/q-base", "qidi/x-max-4", "qidi/x-plus-4", "qidi/x-plus-5"]
+nozzle = 0.4
+[when.settings.pressure_advance]
+value = 0.044
+
+[[when]]
+printer = ["qidi/q-base", "qidi/x-max-4", "qidi/x-plus-4", "qidi/x-plus-5"]
+nozzle = 0.6
+[when.settings.pressure_advance]
+value = 0.024
+
+[[when]]
+printer = ["qidi/q-base", "qidi/x-base"]
+[when.settings.material]
+density = 1.23
+[when.settings.temperature]
+max_nozzle = 220
+
+[[when]]
+printer = ["qidi/marlin-base", "qidi/x-max-3", "qidi/x-plus-3", "qidi/x-smart-3", "qidi/x-smart-5"]
+[when.settings.flow]
+max_volumetric_speed = 16
+
+[[when]]
+printer = ["qidi/marlin-base", "qidi/x-max-3", "qidi/x-plus-3", "qidi/x-smart-3", "qidi/x-smart-5"]
+nozzle = 0.8
+[when.settings.pressure_advance]
+value = 0.01
+
+[[when]]
+printer = "qidi/x-plus-5"
+[when.settings.auxiliary_fan]
+off_first_layers = 3
+
+[[when]]
+printer = "qidi/x-smart-5"
+nozzle = 0.4
+[when.settings.flow]
+max_volumetric_speed = 20

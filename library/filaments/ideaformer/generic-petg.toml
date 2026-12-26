@@ -1,0 +1,48 @@
+schema = 1
+kind = "filament"
+id = "ideaformer/generic-petg"
+name = "Generic PETG"
+extends = "generic/petg"
+replaces = "generic/petg"
+
+[for]
+printer = "ideaformer/ir3-v2"
+
+[settings.cooling]
+min_layer_time = 4
+min_speed = 20
+
+[settings.fan]
+full_speed_layer = 8
+max_layer_time = 100
+max_speed = 60
+min_speed = 40
+
+[settings.fan.overhang]
+speed = 80
+threshold = "25%"
+
+[settings.flow]
+ratio = 0.95
+
+[settings.gcode]
+filament_start = '''
+; Generic PETG @IdeaFormer IR3 V2 — belt PETG, bed 80C'''
+
+[settings.material]
+price = 25
+
+[settings.retraction]
+deretraction_speed = 40
+length = 2
+speed = 40
+
+[settings.temperature]
+first_layer_nozzle = 245
+nozzle = 240
+
+[settings.temperature.bed]
+cool = 80
+
+[settings.temperature.first_layer_bed]
+cool = 80

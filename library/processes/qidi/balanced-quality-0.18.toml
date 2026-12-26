@@ -1,0 +1,22 @@
+schema = 1
+kind = "process"
+id = "qidi/balanced-quality-0.18"
+name = "Balanced Quality"
+extends = "qidi/base"
+
+[for]
+printer = "qidi/x-base"
+nozzle = 0.6
+
+[settings.layer]
+height = 0.18
+
+[settings.support]
+bottom_z_distance = 0.18
+top_z_distance = 0.18
+
+[[when]]
+printer = "qidi/x-max-4"
+[when.settings.speed.overhang]
+from_25_percent = 15
+from_50_percent = 30

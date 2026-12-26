@@ -1,0 +1,70 @@
+schema = 1
+kind = "filament"
+id = "creality/petg-cf-base"
+name = "Creality PETG-CF base"
+extends = "base/petg-cf"
+abstract = true
+
+[settings.cooling]
+min_layer_time = 8
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode
+{if (layer_z > first_layer_height) }
+M104 S[nozzle_temperature]
+{else} 
+M104 S[first_layer_temperature]
+{endif}'''
+
+[settings.material]
+min_nozzle_hardness = 0
+
+[settings.temperature]
+first_layer_nozzle = 250
+nozzle = 250
+softening = 80
+
+[settings.temperature.bed]
+engineering = 0
+supertack = 35
+
+[settings.temperature.first_layer_bed]
+engineering = 0
+supertack = 35
+
+[[when]]
+printer = ["creality/k2", "creality/k2-pro"]
+[when.settings.temperature.bed]
+engineering = 50
+[when.settings.temperature.first_layer_bed]
+engineering = 55
+
+[[when]]
+printer = "creality/k2-pro"
+[when.settings.flow]
+ratio = 0.94
+
+[[when]]
+printer = "creality/sparkx-i7"
+[when.settings.cooling]
+min_layer_time = 14
+min_speed = 20
+[when.settings.fan]
+max_layer_time = 80
+[when.settings.flow]
+ratio = 0.93
+[when.settings.pressure_advance]
+enabled = true
+[when.settings.retraction]
+deretraction_speed = 40
+speed = 40
+[when.settings.temperature]
+first_layer_nozzle = 260
+nozzle = 260
+[when.settings.wipe]
+distance = 2

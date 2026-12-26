@@ -1,0 +1,27 @@
+schema = 1
+kind = "filament"
+id = "bambu/support-g-general"
+name = "Support G"
+extends = "bambu/pa-base"
+
+[filament]
+codes = { bambu = "GFS01" }
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+filament_start = '''
+; Filament gcode
+'''
+
+[settings.material]
+vendor = "Bambu Lab"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 12
+volume = 5
+
+[settings.retraction.extruder_change]
+length = 10

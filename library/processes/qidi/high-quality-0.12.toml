@@ -1,0 +1,37 @@
+schema = 1
+kind = "process"
+id = "qidi/high-quality-0.12"
+name = "High Quality"
+extends = "qidi/base"
+
+[for]
+printer = ["qidi/x-plus-5", "qidi/x-smart-5"]
+nozzle = 0.4
+
+[settings.acceleration]
+outer_wall = 2000
+
+[settings.bottom_shell]
+layers = 5
+paint_penetration_layers = 5
+
+[settings.layer]
+height = 0.12
+
+[settings.sparse_infill]
+pattern = "gyroid"
+
+[settings.speed]
+gap_fill = 230
+inner_wall = 150
+internal_solid_infill = 180
+sparse_infill = 180
+top_surface = 150
+
+[settings.support]
+bottom_z_distance = 0.12
+threshold_angle = 20
+top_z_distance = 0.12
+
+[settings.top_shell]
+thickness = 0.6

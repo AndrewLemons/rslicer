@@ -1,0 +1,150 @@
+schema = 1
+kind = "process"
+id = "creality/super-detail-0.08"
+name = "Super Detail"
+extends = "creality/base"
+
+[[for]]
+printer = ["creality/cr-6-max", "creality/cr-6-se", "creality/ender-5-pro-2019", "creality/k2", "creality/k2-plus", "creality/k2-pro"]
+nozzle = [0.2, 0.25, 0.3]
+
+[[for]]
+printer = ["creality/hi", "creality/k1", "creality/k1-cfs-c", "creality/k1-max", "creality/k1-max-cfs-c", "creality/k1c", "creality/k1c-cfs-c", "creality/k2", "creality/k2-plus", "creality/k2-pro", "creality/sparkx-i7"]
+nozzle = 0.4
+
+[settings.layer]
+height = 0.08
+
+[[when]]
+nozzle = 0.4
+[when.settings.bottom_shell]
+layers = 7
+[when.settings.ironing]
+flow = "8%"
+[when.settings.speed]
+sparse_infill = 350
+[when.settings.top_shell]
+layers = 9
+
+[[when]]
+printer = "creality/ender-5-pro-2019"
+[when.settings.bottom_shell]
+layers = 9
+[when.settings.top_shell]
+layers = 11
+
+[[when]]
+printer = "creality/hi"
+[when.settings.acceleration]
+default = 4000
+first_layer = 500
+inner_wall = 2000
+internal_solid_infill = "60%"
+outer_wall = 2000
+sparse_infill = "80%"
+top_surface = 1000
+[when.settings.flow_ratio]
+bridge = 1.8
+[when.settings.gap_fill]
+surfaces = "nowhere"
+[when.settings.jerk]
+default = 4
+first_layer = 4
+infill = 4
+inner_wall = 4
+outer_wall = 4
+top_surface = 4
+travel = 4
+[when.settings.line_width]
+outer_wall = 0.52
+[when.settings.seam]
+gap = "10%"
+staggered_inner = false
+[when.settings.speed]
+bridge = 15
+internal_bridge = "180%"
+internal_solid_infill = 200
+outer_wall = 230
+sparse_infill = 250
+top_surface = 180
+[when.settings.speed.overhang]
+from_10_percent = 230
+from_25_percent = 60
+from_50_percent = 40
+from_75_percent = 20
+[when.settings.support]
+bottom_z_distance = 0.08
+pattern = "default"
+top_z_distance = 0.08
+[when.settings.top_shell]
+layers = 10
+
+[[when]]
+printer = ["creality/k1", "creality/k1-cfs-c", "creality/k1-max", "creality/k1-max-cfs-c", "creality/k2-plus"]
+nozzle = 0.4
+[when.settings.speed]
+inner_wall = 350
+
+[[when]]
+printer = ["creality/k2", "creality/k2-pro"]
+nozzle = 0.4
+[when.settings.acceleration]
+default = 6000
+first_layer = 1000
+inner_wall = 2000
+outer_wall = 2000
+top_surface = 2000
+travel = 10000
+[when.settings.bottom_shell]
+layers = 7
+[when.settings.brim]
+gap = 0.3
+[when.settings.gap_fill]
+surfaces = "nowhere"
+[when.settings.ironing]
+flow = "8%"
+speed = 60
+[when.settings.jerk]
+default = 8
+first_layer = 6
+infill = 6
+inner_wall = 6
+outer_wall = 6
+top_surface = 6
+[when.settings.line_width]
+support = 0.4
+[when.settings.speed]
+internal_bridge = "200%"
+sparse_infill = 300
+[when.settings.top_shell]
+layers = 9
+
+[[when]]
+printer = "creality/sparkx-i7"
+[when.settings.acceleration]
+default = 4000
+internal_solid_infill = "60%"
+sparse_infill = "80%"
+travel = 6000
+[when.settings.flow_ratio]
+bridge = 1.8
+[when.settings.gap_fill]
+min_length = 2
+surfaces = "nowhere"
+[when.settings.jerk]
+infill = 4
+top_surface = 4
+[when.settings.output]
+label_objects = false
+[when.settings.prime_tower]
+cone_angle = 0
+[when.settings.speed]
+bridge = 20
+sparse_infill = 230
+[when.settings.speed.overhang]
+from_10_percent = 100
+from_25_percent = 60
+from_50_percent = 40
+from_75_percent = 20
+[when.settings.top_shell]
+thickness = 0.84

@@ -1,0 +1,329 @@
+schema = 1
+kind = "process"
+id = "base/common"
+name = "Common base"
+abstract = true
+
+[settings.acceleration]
+default = 10000
+first_layer = 500
+inner_wall = 0
+outer_wall = 5000
+top_surface = 2000
+
+[settings.brim]
+gap = 0.1
+width = 5
+
+[settings.ironing]
+line_spacing = 0.15
+speed = 30
+
+[settings.line_width]
+default = 0.42
+first_layer = 0.5
+inner_wall = 0.45
+internal_solid_infill = 0.42
+outer_wall = "100%"
+sparse_infill = 0.45
+support = 0.42
+top_surface = 0.5
+
+[settings.output.exclude_object]
+enabled = true
+
+[settings.prime_tower]
+enabled = true
+
+[settings.retraction]
+reduce_in_infill = true
+
+[settings.skirt]
+loops = 0
+
+[settings.slicing]
+resolution = 0.012
+
+[settings.sparse_infill]
+density = "15%"
+
+[settings.speed]
+bridge = 50
+first_layer = 35
+first_layer_infill = 30
+inner_wall = 150
+internal_solid_infill = 200
+outer_wall = 120
+support = 150
+top_surface = 30
+travel = 500
+
+[settings.speed.overhang]
+from_25_percent = 50
+from_50_percent = 30
+from_75_percent = 10
+
+[settings.support.interface]
+bottom_layers = 2
+top_layers = 2
+
+[settings.support.tree]
+branch_angle = 45
+
+[settings.top_shell]
+layers = 3
+thickness = 0.8
+
+[settings.wall]
+loops = 3
+
+[[when]]
+nozzle = 0.2
+[when.settings.bottom_shell]
+layers = 5
+[when.settings.layer]
+first_layer_height = 0.1
+[when.settings.line_width]
+default = 0.22
+first_layer = 0.25
+inner_wall = 0.22
+internal_solid_infill = 0.22
+outer_wall = 0.22
+sparse_infill = 0.22
+support = 0.22
+top_surface = 0.22
+[when.settings.speed]
+first_layer = 40
+first_layer_infill = 70
+gap_fill = 50
+internal_solid_infill = 150
+top_surface = 150
+[when.settings.top_shell]
+layers = 7
+[when.settings.wall]
+loops = 4
+
+[[when]]
+nozzle = [0.25, 0.3, 0.7, 1.0]
+[when.settings.bottom_shell]
+layers = 4
+[when.settings.line_width]
+default = 0.27
+first_layer = 0.28
+inner_wall = 0.27
+internal_solid_infill = 0.27
+outer_wall = 0.27
+sparse_infill = 0.27
+support = 0.25
+top_surface = 0.27
+[when.settings.speed]
+bridge = 25
+first_layer = 50
+first_layer_infill = 70
+gap_fill = 150
+internal_solid_infill = 150
+outer_wall = 60
+top_surface = 150
+[when.settings.top_shell]
+layers = 7
+
+[[when]]
+nozzle = [0.3, 0.7]
+[when.settings.acceleration]
+travel = 5000
+[when.settings.line_width]
+default = "110%"
+first_layer = 0.4
+inner_wall = "110%"
+internal_solid_infill = "125%"
+outer_wall = "100%"
+sparse_infill = "125%"
+support = 0.3
+top_surface = 0.3
+[when.settings.speed]
+bridge = 50
+first_layer = 40
+first_layer_infill = 45
+gap_fill = 30
+inner_wall = 40
+internal_solid_infill = 200
+outer_wall = 25
+sparse_infill = 50
+top_surface = 30
+[when.settings.speed.overhang]
+from_50_percent = 25
+[when.settings.top_shell]
+layers = 4
+
+[[when]]
+nozzle = [0.35, 0.5, 0.7]
+[when.settings.acceleration]
+travel = 1000
+[when.settings.layer]
+first_layer_height = 0.25
+[when.settings.line_width]
+default = 0.38
+first_layer = 0.38
+inner_wall = 0.38
+internal_solid_infill = 0.38
+outer_wall = 0.38
+sparse_infill = 0.38
+support = 0.38
+top_surface = 0.38
+[when.settings.prime_tower]
+width = 30
+[when.settings.speed]
+first_layer = 30
+inner_wall = 60
+internal_solid_infill = 30
+outer_wall = 30
+sparse_infill = 60
+[when.settings.speed.overhang]
+from_50_percent = 30
+
+[[when]]
+nozzle = 0.4
+[when.settings.line_width]
+outer_wall = 0.42
+top_surface = 0.42
+[when.settings.speed]
+first_layer = 50
+first_layer_infill = 105
+gap_fill = 250
+inner_wall = 200
+outer_wall = 200
+sparse_infill = 200
+top_surface = 200
+[when.settings.top_shell]
+layers = 5
+
+[[when]]
+nozzle = 0.5
+[when.settings.layer]
+first_layer_height = 0.2
+[when.settings.line_width]
+default = 0.55
+first_layer = 0.55
+inner_wall = 0.55
+internal_solid_infill = 0.55
+outer_wall = 0.52
+sparse_infill = 0.55
+support = 0.55
+top_surface = 0.5
+[when.settings.prime_tower]
+width = 60
+[when.settings.speed]
+internal_solid_infill = 200
+outer_wall = 120
+sparse_infill = 200
+top_surface = 70
+[when.settings.top_shell]
+layers = 4
+
+[[when]]
+nozzle = 0.6
+[when.settings.layer]
+first_layer_height = 0.3
+[when.settings.line_width]
+default = 0.62
+first_layer = 0.62
+inner_wall = 0.62
+internal_solid_infill = 0.62
+outer_wall = 0.62
+sparse_infill = 0.62
+support = 0.62
+top_surface = 0.62
+[when.settings.speed]
+bridge = 30
+first_layer_infill = 55
+gap_fill = 50
+internal_solid_infill = 150
+top_surface = 100
+[when.settings.speed.overhang]
+from_50_percent = 15
+[when.settings.wall]
+loops = 2
+
+[[when]]
+nozzle = 0.7
+[when.settings.layer]
+first_layer_height = 0.2
+[when.settings.line_width]
+default = 0.73
+first_layer = 0.73
+inner_wall = 0.73
+internal_solid_infill = 0.73
+outer_wall = 0.73
+sparse_infill = 0.73
+support = 0.73
+top_surface = 0.73
+[when.settings.speed]
+first_layer = 20
+first_layer_infill = 20
+inner_wall = 40
+internal_solid_infill = 50
+outer_wall = 40
+sparse_infill = 50
+[when.settings.top_shell]
+layers = 4
+
+[[when]]
+nozzle = 0.8
+[when.settings.layer]
+first_layer_height = 0.4
+[when.settings.line_width]
+default = 0.82
+first_layer = 0.82
+inner_wall = 0.82
+internal_solid_infill = 0.82
+outer_wall = 0.82
+sparse_infill = 0.82
+support = 0.82
+top_surface = 0.82
+[when.settings.speed]
+bridge = 30
+first_layer_infill = 55
+gap_fill = 50
+internal_solid_infill = 150
+top_surface = 100
+[when.settings.speed.overhang]
+from_50_percent = 25
+[when.settings.wall]
+loops = 2
+
+[[when]]
+nozzle = 1.0
+[when.settings.acceleration]
+travel = 0
+[when.settings.layer]
+first_layer_height = 0.5
+[when.settings.line_width]
+default = 1
+first_layer = 1
+inner_wall = 1
+internal_solid_infill = 1
+outer_wall = 1
+sparse_infill = 1
+support = 1
+top_surface = 1
+[when.settings.speed]
+bridge = 20
+first_layer = 35
+first_layer_infill = 105
+gap_fill = 30
+inner_wall = 60
+internal_solid_infill = 200
+outer_wall = 80
+sparse_infill = 60
+[when.settings.top_shell]
+layers = 3
+
+[[when]]
+nozzle = 1.2
+[when.settings.layer]
+first_layer_height = 0.5
+[when.settings.speed]
+first_layer = 20
+internal_solid_infill = 80
+outer_wall = 80
+sparse_infill = 80

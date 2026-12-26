@@ -1,0 +1,70 @@
+schema = 1
+kind = "filament"
+id = "qidi/generic-pla-silk"
+name = "Generic PLA Silk"
+extends = "qidi/pla-base"
+replaces = "generic/pla-silk"
+
+[filament]
+codes = { bambu = "GFL96" }
+
+[[for]]
+printer = ["qidi/marlin-base", "qidi/x3-base"]
+nozzle = [0.4, 0.6, 0.8]
+
+[[for]]
+printer = ["qidi/q-base", "qidi/x-base"]
+nozzle = [0.4, 0.6]
+
+[settings.fan]
+max_layer_time = 60
+
+[settings.flow]
+max_volumetric_speed = 12
+
+[settings.material]
+vendor = "Generic"
+
+[settings.pressure_advance]
+value = 0.024
+
+[settings.temperature]
+first_layer_nozzle = 220
+
+[settings.temperature.bed]
+engineering = 55
+high_temperature = 55
+textured_pei = 55
+
+[settings.temperature.first_layer_bed]
+engineering = 55
+high_temperature = 55
+textured_pei = 55
+
+[[when]]
+printer = ["qidi/marlin-base", "qidi/q-base", "qidi/x-max-4", "qidi/x-plus-5", "qidi/x3-base"]
+[when.settings.flow]
+max_volumetric_speed = 7.5
+[when.settings.pressure_advance]
+value = 0.014
+[when.settings.retraction]
+length = 0.5
+[when.settings.temperature]
+nozzle = 220
+
+[[when]]
+printer = ["qidi/q-base", "qidi/q1-pro", "qidi/x-max-4", "qidi/x-plus-4", "qidi/x-plus-5"]
+nozzle = 0.4
+[when.settings.pressure_advance]
+value = 0.032
+
+[[when]]
+printer = ["qidi/marlin-base", "qidi/q2", "qidi/x3-base"]
+[when.settings.auxiliary_fan]
+speed = 0
+
+[[when]]
+printer = "qidi/x-smart-5"
+nozzle = 0.6
+[when.settings.pressure_advance]
+value = 0.016

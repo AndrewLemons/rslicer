@@ -1,0 +1,152 @@
+schema = 1
+kind = "printer"
+id = "creality/ender-3-v3-se"
+name = "Ender-3 V3 SE"
+extends = "base/marlin2"
+
+[printer]
+maker = "Creality"
+nozzles = [0.2, 0.4, 0.6, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/creality/ender-3-v3-se.png"
+bed = { model = "assets/creality/cr-10-se-bed.stl", texture = "assets/creality/cr-10-se-bed.svg" }
+default = { process = "creality/standard-0.20", filaments = ["creality/generic-pla"] }
+starter_filaments = ["creality/generic-abs", "creality/generic-asa", "creality/generic-petg", "creality/generic-pla", "creality/generic-pla-high-speed", "creality/generic-pla-matte", "creality/generic-pla-silk", "creality/generic-tpu"]
+codes = { creality = "Creality-Ender3-V3-SE" }
+
+[installed]
+nozzle_material = "brass"
+
+[settings.bed]
+printable_area = [[0, 0], [220, 0], [220, 220], [0, 220]]
+printable_height = 250
+
+[settings.capabilities]
+air_filtration = false
+chamber_temperature_control = false
+
+[settings.clearance]
+height_to_lid = 34
+height_to_rod = 47
+radius = 90
+
+[settings.filament_change]
+manual = true
+
+[settings.gcode]
+before_layer_change = '''
+;BEFORE_LAYER_CHANGE
+;[layer_z]
+G92 E0
+'''
+end = '''
+G91 ;Relative positionning 
+G1 E-2 F2700 ;Retract a bit 
+G1 E-2 Z0.2 F2400 ;Retract and raise Z 
+G1 X5 Y5 F3000 ;Wipe out 
+G1 Z10 ;Raise Z more 
+G90 ;Absolute positionning 
+ 
+G1 X0 Y220 ;Present print 
+M106 S0 ;Turn-off fan 
+M104 S0 ;Turn-off hotend 
+M140 S0 ;Turn-off bed 
+ 
+M84 X Y E ;Disable all steppers but Z'''
+filament_change = '''
+M600'''
+file_header = '''
+;FLAVOR:Marlin
+;TIME:{print_time_total_sec}
+;Filament used:{used_filament_length}m
+;Layer height:{layer_height}'''
+pause = '''
+M25'''
+start = '''
+M220 S100 ;Reset Feedrate 
+M221 S100 ;Reset Flowrate 
+ 
+G90 ;Absolute positioning 
+M82 ;Absolute extrusion mode 
+ 
+M104 S[nozzle_temperature_initial_layer] ;Set final nozzle temp 
+M190 S[bed_temperature_initial_layer_single] ;Set and wait for bed temp to stabilize 
+G28 ;Home 
+G92 E0 ;Reset Extruder 
+G1 Z2.0 F3000 ;Move Z Axis up 
+G1 X-2.1 Y20 Z0.28 F5000.0 ;Move to start position 
+M109 S[nozzle_temperature_initial_layer] ;Wait for nozzle temp to stabilize 
+G1 X-2.1 Y145.0 Z0.28 F1500.0 E15 ;Draw the first line 
+G1 X-2.4 Y145.0 Z0.28 F5000.0 ;Move to side a little 
+G1 X-2.4 Y20 Z0.28 F1500.0 E30 ;Draw the second line 
+G92 E0  ;Reset Extruder 
+G1 E-1.0000 F1800 ;Retract a bit 
+G1 Z2.0 F3000 ;Move Z Axis up 
+G1 E0.0000 F1800'''
+
+[settings.limits]
+max_junction_deviation = 0.1
+
+[settings.limits.max_acceleration]
+e = 5000
+extruding = 2500
+retracting = 500
+travel = 2500
+x = 2500
+y = 2500
+
+[settings.limits.max_jerk]
+e = 5
+
+[settings.limits.max_speed]
+e = 40
+x = 250
+y = 250
+z = 5
+
+[settings.motion]
+kinematics = "i3"
+
+[settings.output]
+omit_remaining_time = true
+thumbnails = []
+
+[settings.retraction]
+before_wipe = "70%"
+deretraction_speed = 30
+length = 1.2
+min_travel = 2
+speed = 40
+
+[settings.retraction.tool_change]
+length = 1
+
+[settings.time_estimate]
+filament_load = 11
+
+[settings.z_hop]
+type = "spiral"
+
+[[when]]
+mode = "quiet"
+[when.settings.limits]
+max_junction_deviation = 0
+
+[[when]]
+nozzle = 0.2
+[when.settings.layer]
+max_height = 0.16
+min_height = 0.04
+
+[[when]]
+nozzle = 0.6
+[when.settings.layer]
+max_height = 0.48
+min_height = 0.12
+
+[[when]]
+nozzle = 0.8
+[when.settings.layer]
+max_height = 0.64
+min_height = 0.16

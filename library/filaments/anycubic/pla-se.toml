@@ -1,0 +1,41 @@
+schema = 1
+kind = "filament"
+id = "anycubic/pla-se"
+name = "PLA SE"
+extends = "anycubic/pla-base"
+
+[for]
+printer = ["anycubic/kobra-3", "anycubic/kobra-3-v2"]
+nozzle = 0.4
+
+[settings.cooling]
+min_layer_time = 14
+
+[settings.fan]
+full_speed_layer = 3
+
+[settings.flow]
+ratio = 0.97
+
+[settings.material]
+vendor = "Anycubic"
+
+[settings.retraction]
+length = 0.8
+speed = 30
+
+[settings.temperature]
+nozzle = 210
+
+[settings.temperature.bed]
+high_temperature = 65
+
+[settings.temperature.first_layer_bed]
+high_temperature = 65
+
+[[when]]
+printer = "anycubic/kobra-3-v2"
+[when.settings.temperature.bed]
+textured_pei = 65
+[when.settings.temperature.first_layer_bed]
+textured_pei = 65

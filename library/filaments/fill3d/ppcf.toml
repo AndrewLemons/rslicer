@@ -1,0 +1,25 @@
+schema = 1
+kind = "filament"
+id = "fill3d/ppcf"
+name = "PPCF"
+extends = "fill3d/pp-base"
+
+[settings.fan]
+max_speed = 80
+
+[settings.flow]
+max_volumetric_speed = 17
+ratio = 1.015
+
+[settings.material]
+density = 0.97
+vendor = "FILL3D"
+
+[settings.pressure_advance]
+value = 0.044
+
+[settings.temperature.bed]
+high_temperature = 80
+
+[settings.temperature.first_layer_bed]
+high_temperature = 80

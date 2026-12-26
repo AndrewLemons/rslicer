@@ -1,0 +1,87 @@
+schema = 1
+kind = "filament"
+id = "qidi/pla-rapido-silk"
+name = "PLA Rapido Silk"
+extends = "qidi/pla-base"
+
+[for]
+printer = ["qidi/marlin-base", "qidi/q-base", "qidi/x-max-4", "qidi/x3-base"]
+nozzle = [0.4, 0.6]
+
+[settings.auxiliary_fan]
+speed = 0
+
+[settings.flow]
+max_volumetric_speed = 7.5
+
+[settings.material]
+density = 1.24
+vendor = "QIDI"
+
+[settings.pressure_advance]
+value = 0.034
+
+[settings.temperature.bed]
+engineering = 55
+high_temperature = 55
+textured_pei = 55
+
+[settings.temperature.first_layer_bed]
+engineering = 55
+high_temperature = 55
+textured_pei = 55
+
+[[when]]
+nozzle = 0.6
+[when.settings.pressure_advance]
+value = 0.021
+
+[[when]]
+printer = "qidi/q1-pro"
+nozzle = 0.6
+[when.settings.pressure_advance]
+value = 0.024
+
+[[when]]
+printer = ["qidi/q-base", "qidi/x-max-4"]
+[when.settings.temperature]
+first_layer_nozzle = 220
+nozzle = 220
+
+[[when]]
+printer = ["qidi/q2c", "qidi/x-max-4"]
+[when.settings.auxiliary_fan]
+speed = 100
+
+[[when]]
+printer = ["qidi/marlin-base", "qidi/x-max-3", "qidi/x-plus-3", "qidi/x-smart-3"]
+[when.settings.pressure_advance]
+value = 0.031
+[when.settings.temperature]
+first_layer_nozzle = 220
+
+[[when]]
+printer = ["qidi/marlin-base", "qidi/x-max-3", "qidi/x-plus-3", "qidi/x-smart-3"]
+nozzle = 0.6
+[when.settings.flow]
+max_volumetric_speed = 20
+[when.settings.pressure_advance]
+value = 0.016
+
+[[when]]
+printer = "qidi/x-max-4"
+[when.settings.flow]
+max_volumetric_speed = 10
+[when.settings.retraction]
+length = 0.4
+[when.settings.wipe]
+distance = 1
+enabled = true
+[when.settings.z_hop]
+type = "spiral"
+
+[[when]]
+printer = "qidi/x-max-4"
+nozzle = 0.4
+[when.settings.pressure_advance]
+value = 0.024

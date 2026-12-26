@@ -1,0 +1,100 @@
+schema = 1
+kind = "process"
+id = "anycubic/detail-0.10"
+name = "Detail"
+extends = "anycubic/base"
+
+[for]
+printer = "anycubic/kobra-3"
+nozzle = 0.2
+
+[settings.acceleration]
+default = 10000
+inner_wall = 6000
+travel = 15000
+
+[settings.bottom_shell]
+layers = 5
+
+[settings.brim]
+gap = 0.15
+type = "outer"
+
+[settings.elephant_foot]
+compensation = 0.075
+
+[settings.extrusion_rate_smoothing]
+segment_length = 5
+
+[settings.flow_ratio]
+bridge = 0.9
+top_surface = 0.97
+
+[settings.flush]
+into_support = false
+
+[settings.ironing]
+flow = "15%"
+line_spacing = 0.1
+
+[settings.jerk]
+default = 10
+inner_wall = 10
+outer_wall = 10
+travel = 12
+
+[settings.layer]
+height = 0.1
+
+[settings.line_width]
+first_layer = 0.25
+
+[settings.output]
+arc_fitting = "enabled"
+filename_format = "{input_filename_base}_{filament_type[0]}_{layer_height}_{print_time}.gcode"
+
+[settings.output.exclude_object]
+enabled = false
+
+[settings.prime_tower]
+width = 45
+
+[settings.raft]
+first_layer_expansion = 2
+
+[settings.sparse_infill]
+anchor_length = 400
+max_anchor_length = 10
+
+[settings.speed]
+first_layer = 30
+first_layer_infill = 30
+gap_fill = 100
+internal_solid_infill = 120
+outer_wall = 80
+sparse_infill = 150
+top_surface = 120
+travel = 350
+
+[settings.speed.overhang]
+from_10_percent = 60
+from_50_percent = 30
+
+[settings.support]
+bottom_z_distance = 0.1
+pattern = "rectilinear"
+pattern_spacing = 0.2
+skip_bridges = true
+threshold_angle = 40
+top_z_distance = 0.1
+
+[settings.support.interface]
+top_layers = 2
+top_spacing = 0.5
+
+[settings.wall]
+detect_thin = false
+loops = 4
+
+[settings.xy_compensation]
+hole = 0.05

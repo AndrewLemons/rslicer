@@ -1,0 +1,83 @@
+schema = 1
+kind = "process"
+id = "bambu/high-quality-0.20"
+name = "High Quality"
+extends = "bambu/base"
+description = "High quality profile for 0.2mm layer height, prioritizing strength and print quality."
+
+[for]
+printer = ["bambu/a2l", "bambu/h2c", "bambu/h2s", "bambu/p2s", "bambu/x2d"]
+nozzle = 0.4
+
+[settings.layer]
+height = 0.2
+
+[settings.sparse_infill]
+pattern = "gyroid"
+
+[settings.speed]
+internal_solid_infill = 200
+sparse_infill = 200
+
+[settings.speed.overhang]
+from_10_percent = 60
+
+[[when]]
+printer = "bambu/a2l"
+[when.settings.sparse_infill]
+density = "25%"
+pattern = "grid"
+[when.settings.sparse_infill.skeleton]
+density = "25%"
+[when.settings.sparse_infill.skin]
+density = "25%"
+[when.settings.wall]
+loops = 6
+
+[[when]]
+printer = "bambu/h2c"
+[when.settings.bottom_shell]
+layers = 4
+[when.settings.sparse_infill]
+pattern = "grid"
+[when.settings.speed]
+top_surface = 150
+[when.settings.top_shell]
+layers = 6
+
+[[when]]
+printer = "bambu/x2d"
+[when.settings.speed]
+bridge = 50
+top_surface = 150
+[when.settings.speed.overhang]
+from_10_percent = 0
+from_25_percent = 30
+from_50_percent = 10
+from_75_percent = 10
+
+[[when]]
+printer = "bambu/x2d"
+tool = 2
+[when.settings.speed]
+inner_wall = 100
+internal_solid_infill = 100
+sparse_infill = 100
+top_surface = 100
+
+[[when]]
+printer = "bambu/x2d"
+nozzle_flow = "standard"
+tool = 1
+[when.settings.speed]
+gap_fill = 50
+[when.settings.speed.overhang]
+from_10_percent = 60
+
+[[when]]
+printer = "bambu/x2d"
+nozzle_flow = "standard"
+tool = 2
+[when.settings.speed.overhang]
+from_25_percent = 50
+from_50_percent = 30

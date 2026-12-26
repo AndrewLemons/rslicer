@@ -1,0 +1,22 @@
+schema = 1
+kind = "printer"
+id = "deltamaker/2"
+name = "2"
+extends = "deltamaker/base"
+
+[printer]
+maker = "DeltaMaker"
+nozzles = [0.35]
+default_nozzle = 0.35
+nozzle_flows = ["standard"]
+image = "assets/deltamaker/2.png"
+bed = { model = "assets/deltamaker/2-bed.stl", texture = "assets/deltamaker/2-bed.svg" }
+default = { process = "deltamaker/standard-0.18", filaments = ["deltamaker/brand-pla"] }
+starter_filaments = ["deltamaker/brand-pla", "deltamaker/generic-pla"]
+
+[settings.bed]
+printable_height = 260
+
+[settings.layer]
+max_height = 0.3
+min_height = 0.1

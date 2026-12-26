@@ -1,0 +1,17 @@
+schema = 1
+kind = "process"
+id = "seckit/extra-fine-0.08"
+name = "Extra Fine"
+extends = "seckit/base"
+
+[for]
+printer = "seckit/base"
+
+[settings.bottom_shell]
+layers = 7
+
+[settings.layer]
+height = 0.08
+
+[settings.top_shell]
+layers = 9

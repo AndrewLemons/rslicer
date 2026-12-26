@@ -1,0 +1,15 @@
+schema = 1
+kind = "filament"
+id = "eolas-prints/petg-uv-resistant"
+name = "PETG UV Resistant"
+extends = "eolas-prints/petg-base"
+
+[settings.material]
+price = 30.5
+vendor = "Eolas Prints"
+
+[settings.temperature]
+first_layer_nozzle = 250
+max_nozzle = 265
+min_nozzle = 235
+nozzle = 245

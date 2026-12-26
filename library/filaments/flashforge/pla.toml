@@ -1,0 +1,47 @@
+schema = 1
+kind = "filament"
+id = "flashforge/pla"
+name = "PLA"
+extends = "flashforge/pla-base"
+
+[for]
+printer = "flashforge/adventurer-3-series"
+
+[settings.auxiliary_fan]
+speed = 100
+
+[settings.cooling]
+min_layer_time = 6
+min_speed = 20
+
+[settings.fan]
+support_interface_speed = 100
+
+[settings.flow]
+ratio = 1.09
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+filament_start = '''
+; filament start gcode
+;right_extruder_material: PLA
+'''
+
+[settings.material]
+vendor = "Flashforge"
+
+[settings.pressure_advance]
+value = 0
+
+[settings.temperature]
+first_layer_nozzle = 210
+max_nozzle = 230
+softening = 60
+
+[settings.temperature.bed]
+high_temperature = 50
+
+[settings.temperature.first_layer_bed]
+high_temperature = 50

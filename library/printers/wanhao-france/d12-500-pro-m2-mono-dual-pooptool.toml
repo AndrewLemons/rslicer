@@ -1,0 +1,102 @@
+schema = 1
+kind = "printer"
+id = "wanhao-france/d12-500-pro-m2-mono-dual-pooptool"
+name = "D12 500 PRO M2 MONO DUAL PoopTool"
+extends = "wanhao-france/marlin2-base"
+
+[printer]
+maker = "Wanhao France"
+model = "D12 500 PRO M2 MONO DUAL PoopTool"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/wanhao-france/d12-500-pro-m2-mono-dual-pooptool.png"
+bed = { model = "assets/wanhao-france/d12-500-pro-m2-direct-bed.stl", texture = "assets/wanhao-france/d12-230-pro-m2-direct-bed.png" }
+default = { process = "wanhao-france/standard-0.20", filaments = ["wanhao-france/yumi-pla-bowden"] }
+starter_filaments = ["wanhao-france/yumi-petg", "wanhao-france/yumi-pla-bowden"]
+
+[installed]
+nozzle_material = "brass"
+
+[settings.bed]
+printable_area = [[0, 0], [510, 0], [510, 510], [0, 510]]
+printable_height = 500
+
+[settings.gcode]
+filament_change = '''
+M201 X20000 ; accélération X temporairement élevée
+M211 S0
+
+G1 E-25 F2000                     ; Rétraction initiale normale
+M106 P1 S60                      ; Ventilateur auxiliaire activé
+
+{if toolchange_count > 0}
+G17
+G2 Z{max_layer_z + 0.4} I0.86 J0.86 P1 F10000 ; Spiral lift pour les changements après le premier
+{endif}
+
+G1 Z{max_layer_z + 3.0} F1200    ; Remontée
+G1 X{print_bed_max[0] + 25} F8000 ; Déplacement vers zone de purge
+G4 P3000                         ; Pause
+
+G1 E-60 F2000                    ; Deuxième rétraction pour atteindre un total de -70 mm
+G92 E0                           ; Réinitialise la position extrudeur à 0
+G92 E0
+
+M106 S0                          ; Stop ventilateur
+T[next_extruder]                ; Changement d’outil 
+G1 E60 F2000 
+G1 E35 F600                      ; Réinsertion du filament (partiel, évite la surpression)
+G92 E0                           ; Réinitialise encore
+
+G1 E32 F300		; Pré-purge
+G92 E0
+
+; FLUSH_START
+;G4 P3000
+G1 E25 F300 ; Purge minimum
+;EXTRA_PURGE
+G1 E{flush_length /1 } F300 ; Purge adaptative
+;G1 E[flush_length] F300 ; Purge adaptative
+; FLUSH_END
+
+G92 E0
+M106 S255                        ; Ventilateur à pleine vitesse
+G4 P5000                         ; Pause de sécurité
+
+;G90				; Positionnement absolu
+
+{if layer_z <= (initial_layer_print_height + 0.001)}
+;M201 X[default_acceleration] Y[default_acceleration] Z500
+{endif}
+
+G1 X{print_bed_max[0] + 15} F6000
+G1 X{print_bed_max[0] + 25} F6000
+G1 X{print_bed_max[0] + 15} F6000
+M106 S0 
+G1 X{print_bed_max[0] + 25} F6000
+G1 E{flush_length /1 } F300 ; Purge adaptative
+G92 E0
+M106 S255                        ; Ventilateur à pleine vitesse
+G4 P5000 
+G1 X{print_bed_max[0] + 15} F6000
+G1 X{print_bed_max[0] + 25} F6000
+G1 X{print_bed_max[0] + 15} F6000
+
+
+;{if layer_z <= (initial_layer_print_height + 0.001)}
+M201 X[initial_layer_acceleration] 
+;{else}
+M201 X[default_acceleration]
+;{endif}
+
+G1 E1 F1800                    ; Amorce douce
+M211 S1                          ; Réactivation des limites logicielles
+G92 E0                           ; Final reset extrudeur'''
+
+[settings.limits.max_acceleration]
+x = 1000
+y = 800
+
+[settings.retraction.tool_change]
+length = 0

@@ -1,0 +1,21 @@
+schema = 1
+kind = "printer"
+id = "volumic/exo42-performance"
+name = "EXO42 Performance"
+extends = "volumic/klipper-base"
+
+[printer]
+maker = "Volumic"
+model = "EXO42 Performance"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/volumic/exo42-performance.png"
+bed = { model = "assets/volumic/exo42-bed.stl" }
+default = { process = "volumic/compatible-speed-0.15", filaments = ["volumic/universal-ultra-performance"] }
+starter_filaments = ["volumic/pla-ultra-performance"]
+codes = { volumic = "V420K" }
+
+[settings.bed]
+printable_area = [[0, 0], [420, 0], [420, 420], [0, 420]]
+printable_height = 420

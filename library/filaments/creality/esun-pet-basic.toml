@@ -1,0 +1,42 @@
+schema = 1
+kind = "filament"
+id = "creality/esun-pet-basic"
+name = "eSUN PET-Basic"
+extends = "base/pet"
+
+[for]
+printer = "creality/k2-plus"
+nozzle = 0.4
+
+[settings.fan]
+max_speed = 80
+min_speed = 40
+
+[settings.gcode]
+filament_end = '''
+;filament end gcode 
+'''
+
+[settings.material]
+density = 1.28
+vendor = "eSUN"
+
+[settings.pressure_advance]
+value = 0.1
+
+[settings.temperature]
+chamber = 35
+control_chamber = true
+first_layer_nozzle = 250
+nozzle = 250
+softening = 110
+
+[settings.temperature.bed]
+cool = 70
+engineering = 105
+high_temperature = 70
+
+[settings.temperature.first_layer_bed]
+cool = 70
+engineering = 105
+high_temperature = 70

@@ -1,0 +1,27 @@
+schema = 1
+kind = "process"
+id = "pragostroj/quality-0.40"
+name = "Quality"
+extends = "pragostroj/base"
+
+[for]
+printer = "pragostroj/base"
+nozzle = 0.8
+
+[settings.bottom_shell]
+thickness = 0.8
+
+[settings.layer]
+first_layer_height = 0.2
+height = 0.3
+
+[settings.line_width]
+default = 0.8
+internal_solid_infill = 0.8
+outer_wall = 0.8
+sparse_infill = 0.85
+support = 0.8
+top_surface = 0.8
+
+[settings.top_shell]
+thickness = 1.2

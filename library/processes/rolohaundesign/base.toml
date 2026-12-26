@@ -1,0 +1,82 @@
+schema = 1
+kind = "process"
+id = "rolohaundesign/base"
+name = "RolohaunDesign base"
+extends = "base/common"
+abstract = true
+
+[settings.acceleration]
+first_layer = 2000
+inner_wall = 8000
+top_surface = 5000
+
+[settings.jerk]
+default = 9
+first_layer = 7
+infill = 12
+inner_wall = 7
+outer_wall = 7
+top_surface = 7
+
+[settings.layer]
+first_layer_height = 0.2
+
+[settings.line_width]
+default = "110%"
+first_layer = "120%"
+inner_wall = "110%"
+internal_solid_infill = "120%"
+outer_wall = "100%"
+sparse_infill = "110%"
+support = "96%"
+top_surface = "93.75%"
+
+[settings.output]
+filename_format = "{input_filename_base}_{layer_height}mm_{filament_type[initial_tool]}_{printer_model}_{print_time}.gcode"
+
+[settings.skirt]
+layers = 3
+min_length = 4
+
+[settings.sparse_infill]
+wall_overlap = "25%"
+
+[settings.speed]
+bridge = 25
+first_layer = 50
+first_layer_infill = 105
+gap_fill = 200
+inner_wall = 200
+internal_bridge = 70
+internal_solid_infill = 300
+outer_wall = 150
+sparse_infill = 300
+top_surface = 120
+
+[settings.speed.overhang]
+from_50_percent = 30
+slow_curled_walls = true
+
+[settings.support.tree]
+branch_angle = 30
+
+[settings.top_shell]
+layers = 4
+
+[settings.wall]
+loops = 3
+
+[[when]]
+printer = "rolohaundesign/rolohaun-delta-flyer-refit"
+[when.settings.flow_ratio]
+top_surface = 0.95
+[when.settings.skirt]
+layers = 1
+loops = 2
+min_length = 8
+[when.settings.sparse_infill]
+density = "10%"
+[when.settings.speed]
+first_layer = 80
+first_layer_infill = 100
+travel = 300

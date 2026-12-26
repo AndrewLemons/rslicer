@@ -1,0 +1,146 @@
+schema = 1
+kind = "process"
+id = "lh/base"
+name = "LH base"
+extends = "base/common"
+abstract = true
+
+[settings.acceleration]
+bridge = 5000
+default = 15000
+first_layer = 600
+first_layer_travel = 4000
+inner_wall = 15000
+internal_solid_infill = 15000
+outer_wall = 10000
+sparse_infill = 15000
+top_surface = 5000
+travel = 20000
+
+[settings.acceleration.to_deceleration]
+enabled = false
+
+[settings.bottom_shell]
+layers = 4
+
+[settings.brim]
+gap = 0.05
+width = 4
+
+[settings.elephant_foot]
+compensation = 0.05
+
+[settings.gap_fill]
+min_length = 1
+
+[settings.internal_bridge]
+filter = "limited"
+thick = false
+
+[settings.ironing]
+flow = "19%"
+inset = 0.3
+speed = 50
+
+[settings.jerk]
+default = 10
+first_layer = 10
+infill = 10
+inner_wall = 10
+outer_wall = 10
+top_surface = 10
+travel = 10
+
+[settings.line_width]
+default = 0.4
+inner_wall = 0.4
+internal_solid_infill = 0.4
+outer_wall = 0.4
+sparse_infill = 0.4
+support = 0.4
+top_surface = 0.4
+
+[settings.output]
+filename_format = "{input_filename_base}_{layer_height}mm_{filament_type[initial_tool]}_{printer_model}_{print_time}.gcode"
+
+[settings.prime_tower]
+brim_width = 2
+max_bridge_length = 15
+max_speed = 200
+purge_flow = "120%"
+width = 80
+
+[settings.prime_volume]
+default = 75
+
+[settings.raft]
+first_layer_density = "70%"
+
+[settings.retraction]
+reduce_in_infill = false
+
+[settings.seam]
+gap = 0
+
+[settings.shell]
+vertical_thickness = "critical_only"
+
+[settings.skirt]
+distance = 8
+min_length = 4
+start_angle = -25
+
+[settings.slicing]
+gap_closing_radius = 0.04
+resolution = 0.01
+
+[settings.solid_infill]
+wall_overlap = "22%"
+
+[settings.sparse_infill]
+pattern = "rectilinear"
+
+[settings.speed]
+first_layer = 60
+first_layer_infill = 140
+first_layer_travel = 300
+gap_fill = 200
+internal_bridge = 70
+skirt = 100
+support = 200
+support_interface = 200
+travel = 400
+
+[settings.speed.overhang]
+from_10_percent = "70%"
+from_75_percent = 15
+
+[settings.support]
+direction = 135
+expansion = 1
+independent_layer_height = false
+on_build_plate_only = true
+pattern_spacing = 2
+style = "snug"
+top_z_distance = 0.15
+xy_distance = 0.2
+
+[settings.support.interface]
+top_spacing = 0.3
+
+[settings.support.tree]
+branch_angle = 30
+
+[settings.wall]
+generator = "classic"
+min_feature_size = "20%"
+min_length = 1.5
+min_width = "75%"
+order = "outer_inner"
+precise_outer = false
+single_on_top = true
+single_on_top_threshold = "200%"
+
+[settings.wipe]
+role_based_speed = false
+speed = 150

@@ -1,0 +1,23 @@
+schema = 1
+kind = "process"
+id = "twotrees/draft-0.24"
+name = "Draft"
+extends = "twotrees/base"
+
+[for]
+printer = ["twotrees/sk1", "twotrees/sp-5-klipper"]
+
+[settings.layer]
+height = 0.24
+
+[settings.line_width]
+top_surface = 0.45
+
+[[when]]
+printer = "twotrees/sk1"
+[when.settings.line_width]
+top_surface = 0.42
+[when.settings.speed]
+inner_wall = 220
+internal_solid_infill = 240
+sparse_infill = 250

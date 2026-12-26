@@ -1,0 +1,119 @@
+schema = 1
+kind = "filament"
+id = "anycubic/tpu-95a"
+name = "TPU 95A"
+extends = "anycubic/tpu-base"
+
+[for]
+printer = ["anycubic/kobra-s1-max", "anycubic/kobra-x"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.material]
+min_nozzle_hardness = 0
+vendor = "Anycubic"
+
+[settings.pressure_advance]
+value = 0.03
+
+[settings.ramming.multi_tool]
+flow = 0
+volume = 0
+
+[settings.temperature]
+max_nozzle = 230
+softening = 60
+
+[settings.temperature.bed]
+high_temperature = 60
+textured_pei = 60
+
+[settings.temperature.first_layer_bed]
+high_temperature = 60
+textured_pei = 60
+
+[[when]]
+nozzle = [0.6, 0.8]
+[when.settings.exhaust_fan]
+during_print_speed = 100
+enabled = true
+[when.settings.fan]
+internal_bridge_speed = 100
+max_layer_time = 80
+[when.settings.fan.overhang]
+threshold = "50%"
+[when.settings.flow]
+max_volumetric_speed = 5
+ratio = 0.98
+[when.settings.material]
+density = 1.06
+min_nozzle_hardness = 3
+[when.settings.retraction]
+length = 0.4
+[when.settings.temperature]
+max_nozzle = 250
+softening = 30
+[when.settings.temperature.bed]
+high_temperature = 40
+textured_pei = 40
+[when.settings.temperature.first_layer_bed]
+high_temperature = 40
+textured_pei = 40
+
+[[when]]
+nozzle = 0.8
+[when.settings.exhaust_fan]
+during_print_speed = 80
+on_completion_speed = 100
+[when.settings.fan]
+max_layer_time = 100
+[when.settings.flow]
+max_volumetric_speed = 3.2
+ratio = 1
+[when.settings.material]
+density = 1.24
+[when.settings.retraction]
+length = 1
+[when.settings.temperature]
+max_nozzle = 240
+softening = 55
+
+[[when]]
+printer = "anycubic/kobra-s1-max"
+nozzle = 0.4
+[when.settings.exhaust_fan]
+during_print_speed = 5
+on_completion_speed = 5
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode '''
+[when.settings.material]
+adhesiveness = 600
+min_nozzle_hardness = 3
+[when.settings.pressure_advance]
+value = 0.02
+[when.settings.retraction]
+before_wipe = "0%"
+deretraction_speed = 0
+extra_restart_length = 0
+length = 1
+min_travel = 1
+on_layer_change = true
+speed = 30
+[when.settings.temperature]
+max_nozzle = 240
+softening = 51
+[when.settings.temperature.bed]
+high_temperature = 35
+textured_pei = 35
+[when.settings.temperature.first_layer_bed]
+high_temperature = 35
+textured_pei = 35
+[when.settings.wipe]
+distance = 1
+enabled = true
+[when.settings.z_hop]
+above = 0
+below = 349
+height = 0.4
+surfaces = "all"
+type = "slope"

@@ -1,0 +1,53 @@
+schema = 1
+kind = "process"
+id = "flashforge/draft-0.56"
+name = "Draft"
+extends = "flashforge/base"
+
+[for]
+printer = ["flashforge/ad5x", "flashforge/adventurer-5m", "flashforge/adventurer-5m-pro", "flashforge/adventurer-a5"]
+nozzle = 0.8
+
+[settings.acceleration]
+sparse_infill = "50%"
+
+[settings.bottom_shell]
+layers = 2
+
+[settings.layer]
+height = 0.56
+
+[settings.line_width]
+first_layer = 0.85
+sparse_infill = 0.85
+support = 0.8
+
+[settings.speed]
+outer_wall = 100
+
+[settings.support]
+bottom_z_distance = 0.26
+top_z_distance = 0.26
+xy_distance = 0.45
+
+[[when]]
+printer = "flashforge/ad5x"
+[when.settings.support]
+bottom_z_distance = 0.3
+top_z_distance = 0.3
+
+[[when]]
+printer = "flashforge/adventurer-5m"
+[when.settings.speed]
+first_layer = 30
+first_layer_infill = 50
+first_layer_travel = "70%"
+
+[[when]]
+printer = "flashforge/adventurer-a5"
+[when.settings.flow_ratio]
+bridge = 0.96
+[when.settings.layer]
+first_layer_height = 0.45
+[when.settings.sparse_infill]
+wall_overlap = "25%"

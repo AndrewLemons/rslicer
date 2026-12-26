@@ -1,0 +1,18 @@
+schema = 1
+kind = "filament"
+id = "flyingbear/generic-pa-cf"
+name = "Generic PA-CF"
+extends = "flyingbear/pa-cf-base"
+replaces = "generic/pa-cf"
+
+[filament]
+codes = { bambu = "GFN98" }
+
+[for]
+printer = ["flyingbear/ghost-6", "flyingbear/reborn3"]
+
+[settings.exhaust_fan]
+on_completion_speed = 60
+
+[settings.material]
+vendor = "Generic"

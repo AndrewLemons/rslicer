@@ -1,0 +1,108 @@
+schema = 1
+kind = "filament"
+id = "coex/pctg-prime"
+name = "PCTG PRIME"
+extends = "base/pctg"
+
+[settings.cooling]
+min_layer_time = 5
+
+[settings.fan]
+full_speed_layer = 4
+min_speed = 30
+
+[settings.flow]
+ratio = 1
+
+[settings.material]
+density = 1.27
+price = 38
+vendor = "COEX 3D"
+
+[settings.notes]
+filament = "High clarity and chemical resistance copolyester"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.045
+
+[settings.retraction]
+before_wipe = "70%"
+deretraction_speed = 35
+length = 3.5
+min_travel = 2
+on_layer_change = true
+speed = 35
+
+[settings.temperature]
+first_layer_nozzle = 275
+max_nozzle = 260
+min_nozzle = 220
+nozzle = 275
+softening = 80
+
+[settings.temperature.bed]
+cool = 60
+
+[settings.temperature.first_layer_bed]
+cool = 60
+
+[settings.wipe]
+distance = 2
+enabled = true
+
+[settings.z_hop]
+height = 0.4
+
+[[when]]
+printer = ["bambu/a1", "bambu/a1-mini"]
+[when.settings.flow]
+max_volumetric_speed = 6
+ratio = 0.94
+
+[[when]]
+printer = ["bambu/p1p", "bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+[when.settings.flow]
+max_volumetric_speed = 6
+[when.settings.retraction.cut]
+enabled = true
+length = 18
+
+[[when]]
+printer = ["bambu/a1", "bambu/a1-mini"]
+nozzle = 0.4
+[when.settings.flow]
+max_volumetric_speed = 9
+
+[[when]]
+printer = ["bambu/p1p", "bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = 0.4
+[when.settings.flow]
+max_volumetric_speed = 14
+
+[[when]]
+printer = "bambu/a1"
+nozzle = [0.6, 0.8]
+[when.settings.fan]
+max_speed = 60
+min_speed = 20
+[when.settings.flow]
+max_volumetric_speed = 12
+
+[[when]]
+printer = "bambu/a1-mini"
+nozzle = [0.6, 0.8]
+[when.settings.fan]
+max_speed = 40
+min_speed = 20
+[when.settings.flow]
+max_volumetric_speed = 12
+
+[[when]]
+printer = ["bambu/p1p", "bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = [0.6, 0.8]
+[when.settings.fan]
+max_speed = 40
+min_speed = 20
+[when.settings.flow]
+max_volumetric_speed = 16

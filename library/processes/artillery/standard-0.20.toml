@@ -1,0 +1,162 @@
+schema = 1
+kind = "process"
+id = "artillery/standard-0.20"
+name = "Standard"
+extends = "artillery/base"
+
+[for]
+printer = ["artillery/klipper-base", "artillery/marlin-base", "artillery/sidewinder-x3-pro"]
+nozzle = 0.4
+
+[settings.layer]
+height = 0.2
+
+[[when]]
+printer = "artillery/genius-pro"
+[when.settings.skirt]
+loops = 2
+[when.settings.top_shell]
+layers = 3
+
+[[when]]
+printer = "artillery/m1-pro"
+[when.settings.acceleration]
+travel = 20000
+[when.settings.brim]
+gap = 0.1
+type = "none"
+[when.settings.flow_ratio]
+bridge = 0.95
+[when.settings.output]
+label_objects = true
+[when.settings.output.exclude_object]
+enabled = true
+[when.settings.prime_tower]
+width = 17
+[when.settings.seam]
+staggered_inner = true
+[when.settings.skirt]
+distance = 0
+[when.settings.solid_infill]
+wall_overlap = "25%"
+[when.settings.speed]
+gap_fill = 250
+internal_bridge = 150
+internal_solid_infill = 250
+sparse_infill = 270
+support = 150
+travel = 700
+[when.settings.speed.overhang]
+from_10_percent = 0
+from_25_percent = 50
+from_50_percent = 30
+[when.settings.support]
+pattern = "default"
+top_z_distance = 0.16
+xy_distance = 0.5
+[when.settings.support.interface]
+top_layers = 2
+top_spacing = 0.5
+[when.settings.top_shell]
+layers = 5
+[when.settings.wall]
+min_length = 0
+single_on_top = true
+
+[[when]]
+printer = ["artillery/sidewinder-x1", "artillery/sidewinder-x2"]
+[when.settings.acceleration]
+default = 500
+outer_wall = 700
+[when.settings.bottom_shell]
+layers = 4
+[when.settings.fuzzy_skin]
+point_distance = 0.3
+thickness = 0.2
+walls = "disabled"
+[when.settings.gap_fill]
+surfaces = "nowhere"
+[when.settings.output]
+label_objects = true
+[when.settings.prime_tower]
+cone_angle = 30
+[when.settings.skirt]
+loops = 3
+[when.settings.solid_infill]
+wall_overlap = "25%"
+[when.settings.speed]
+first_layer = 45
+support = 40
+travel = 150
+[when.settings.top_surface]
+pattern = "monotonic_line"
+[when.settings.wall]
+loops = 4
+precise_outer = true
+
+[[when]]
+printer = "artillery/sidewinder-x3-plus"
+[when.settings.acceleration]
+default = 3000
+first_layer = 500
+outer_wall = 1500
+[when.settings.bottom_shell]
+layers = 7
+[when.settings.line_width]
+default = 0.42
+internal_solid_infill = 0.42
+outer_wall = 0.42
+support = 0.42
+top_surface = 0.42
+[when.settings.multi_material]
+prime_all_extruders = true
+[when.settings.output]
+filename_format = "{input_filename_base}_{filament_type[initial_tool]}_X3Plus.gcode"
+[when.settings.speed]
+first_layer_infill = 30
+inner_wall = 100
+internal_solid_infill = 150
+sparse_infill = 150
+top_surface = 150
+travel = 250
+[when.settings.wall]
+loops = 3
+
+[[when]]
+printer = "artillery/sidewinder-x3-pro"
+[when.settings.acceleration]
+default = 3000
+first_layer = 500
+inner_wall = 3000
+outer_wall = 1500
+top_surface = 500
+travel = 3000
+[when.settings.bottom_shell]
+layers = 7
+[when.settings.line_width]
+default = 0.42
+internal_solid_infill = 0.42
+outer_wall = 0.42
+support = 0.42
+top_surface = 0.42
+[when.settings.multi_material]
+prime_all_extruders = true
+[when.settings.output]
+filename_format = "{input_filename_base}_{filament_type[initial_tool]}_X3Pro.gcode"
+[when.settings.speed]
+bridge = 50
+first_layer_infill = 30
+inner_wall = 100
+internal_solid_infill = 150
+sparse_infill = 150
+travel = 300
+[when.settings.speed.overhang]
+slow_curled_walls = true
+[when.settings.wall]
+loops = 3
+order = "outer_inner"
+
+[[when]]
+printer = "artillery/sidewinder-x4-plus"
+[when.settings.speed]
+outer_wall = 100

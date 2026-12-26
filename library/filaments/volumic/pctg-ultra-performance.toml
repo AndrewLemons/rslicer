@@ -1,0 +1,18 @@
+schema = 1
+kind = "filament"
+id = "volumic/pctg-ultra-performance"
+name = "PCTG Ultra (Performance)"
+extends = "volumic/petg-base"
+
+[for]
+printer = ["volumic/exo42-idre", "volumic/exo42-idre-copy-mode", "volumic/exo42-idre-mirror-mode", "volumic/exo42-performance", "volumic/exo65-idre", "volumic/exo65-idre-copy-mode", "volumic/exo65-idre-mirror-mode", "volumic/exo65-performance", "volumic/sh65-idre", "volumic/sh65-idre-copy-mode", "volumic/sh65-idre-mirror-mode", "volumic/sh65-performance", "volumic/vs30sc2-performance"]
+
+[settings.fan]
+max_speed = 90
+
+[settings.material]
+vendor = "Volumic"
+
+[settings.temperature]
+first_layer_nozzle = 270
+nozzle = 270

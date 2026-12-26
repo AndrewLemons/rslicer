@@ -1,0 +1,54 @@
+schema = 1
+kind = "process"
+id = "elegoo/strength-0.20"
+name = "Strength"
+extends = "elegoo/base"
+
+[for]
+printer = ["elegoo/klipper-base", "elegoo/marlin-base"]
+nozzle = 0.4
+
+[settings.elephant_foot]
+compensation = 0.1
+
+[settings.layer]
+height = 0.2
+
+[settings.top_shell]
+thickness = 1
+
+[settings.travel]
+avoid_crossing_walls = true
+
+[settings.wall]
+loops = 6
+order = "inner_outer_inner"
+
+[[when]]
+printer = ["elegoo/centauri", "elegoo/centauri-carbon"]
+[when.settings.bottom_shell]
+layers = 5
+[when.settings.flow_ratio]
+overall = 0.95
+[when.settings.sparse_infill]
+density = "20%"
+[when.settings.speed]
+outer_wall = 120
+[when.settings.top_shell]
+layers = 6
+
+[[when]]
+printer = ["elegoo/centauri-2", "elegoo/centauri-carbon-2"]
+[when.settings.bottom_shell]
+layers = 5
+[when.settings.sparse_infill]
+density = "20%"
+[when.settings.speed]
+outer_wall = 200
+[when.settings.top_shell]
+layers = 6
+[when.settings.travel]
+avoid_crossing_walls = false
+[when.settings.wall]
+loops = 5
+order = "inner_outer"

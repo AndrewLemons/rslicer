@@ -1,0 +1,86 @@
+schema = 1
+kind = "printer"
+id = "anycubic/kobra-3-max"
+name = "Kobra 3 Max"
+extends = "anycubic/klipper-base"
+
+[printer]
+maker = "Anycubic"
+nozzles = [0.4, 0.6, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/anycubic/kobra-3-max.png"
+bed = { model = "assets/anycubic/kobra-2-max-bed.stl", texture = "assets/anycubic/kobra-3-max-bed.svg" }
+default = { process = "anycubic/standard-0.20", filaments = ["anycubic/pla"] }
+starter_filaments = ["anycubic/abs", "anycubic/asa", "anycubic/peba-95a", "anycubic/petg", "anycubic/pla", "anycubic/pla-high-speed", "anycubic/pla-luminous", "anycubic/pla-matte", "anycubic/pla-silk", "anycubic/pla-plus", "anycubic/tpu", "anycubic/generic-abs", "anycubic/generic-petg", "anycubic/generic-petg-basic", "anycubic/generic-pla", "generic/pla-silk", "anycubic/generic-tpu"]
+
+[installed]
+nozzle_material = "brass"
+
+[settings.bed]
+default_type = "textured_pei"
+excluded_area = [[0, 0], [3, 0], [3, 420], [0, 420], [0, 0], [423, 0], [423, 0], [423, 0], [423, 0], [426, 0], [426, 420], [423, 420], [423, 0], [0, 0], [0, 0], [0, 0]]
+printable_area = [[0, 0], [426, 0], [426, 420], [0, 420]]
+printable_height = 501
+
+[settings.capabilities]
+multiple_bed_types = true
+
+[settings.clearance]
+height_to_lid = 500
+radius = 57
+
+[settings.limits.max_acceleration]
+e = 10000
+extruding = 10000
+retracting = 10000
+travel = 10000
+z = 3000
+
+[settings.limits.max_speed]
+e = 600
+x = 600
+y = 600
+z = 20
+
+[settings.nozzle]
+volume = 71.9
+
+[settings.retraction]
+deretraction_speed = 0
+
+[settings.time_estimate]
+filament_load = 75
+
+[settings.z_hop]
+below = 499
+
+[[when]]
+nozzle = 0.4
+[when.settings.capabilities]
+air_filtration = true
+chamber_temperature_control = true
+[when.settings.limits]
+min_extruding_speed = [0, 0, 0]
+min_travel_speed = [0, 0, 0]
+[when.settings.z_hop]
+above = 0.3
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "anycubic/standard-0.30" }
+
+[[when]]
+nozzle = 0.8
+[when.printer]
+default = { process = "anycubic/standard-0.40" }
+
+[[when]]
+nozzle = 0.4
+mode = "quiet"
+[when.settings.limits.max_speed]
+e = 300
+x = 300
+y = 300
+z = 10

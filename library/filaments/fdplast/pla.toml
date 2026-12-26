@@ -1,0 +1,30 @@
+schema = 1
+kind = "filament"
+id = "fdplast/pla"
+name = "PLA"
+extends = "base/pla"
+
+[settings.cooling]
+min_speed = 10
+
+[settings.material]
+density = 1.26
+price = 16
+vendor = "FDplast"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 20
+
+[settings.temperature]
+first_layer_nozzle = 215
+max_nozzle = 225
+nozzle = 215
+
+[settings.temperature.bed]
+high_temperature = 65
+textured_pei = 65
+
+[settings.temperature.first_layer_bed]
+high_temperature = 65
+textured_pei = 65

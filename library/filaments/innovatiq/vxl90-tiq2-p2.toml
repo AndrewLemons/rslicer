@@ -1,0 +1,116 @@
+schema = 1
+kind = "filament"
+id = "innovatiq/vxl90-tiq2-p2"
+name = "VXL90 TiQ2 P2"
+
+[for]
+printer = "innovatiq/tiq2"
+nozzle = 0.4
+process = "innovatiq/standard-0.20-p2-plus-vxl90-xioneer"
+
+[settings.auxiliary_fan]
+speed = 70
+
+[settings.cooling]
+min_layer_time = 3
+
+[settings.exhaust_fan]
+during_print_speed = 70
+on_completion_speed = 70
+
+[settings.fan]
+max_layer_time = 30
+max_speed = 80
+min_speed = 10
+off_first_layers = 3
+
+[settings.fan.overhang]
+speed = 80
+threshold = "25%"
+
+[settings.filament_change]
+cooling_end_speed = 3.5
+cooling_moves = 2
+cooling_start_speed = 10
+loading_speed = 10
+loading_start_speed = 50
+stamping_distance = 45
+stamping_speed = 29
+unloading_speed = 100
+
+[settings.flow]
+max_volumetric_speed = 12
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+{if current_extruder==0}
+G1 Z{layer_z+2} F900 ; safe distance for T0 while tool change
+G1 X-17 Y1 F9000
+G1 X-17 Y45 F9000
+G1 Y1 F9000
+G1 Y45 F9000
+{endif}
+
+{if current_extruder==1}
+{if current_extruder==0}T1{endif}
+G1 X-23 Y3 F9000
+G1 Y45 F9000
+G1 Y3 F9000
+G1 Y45 F9000
+{endif}'''
+filament_start = '''
+; Filament gcode
+{if current_extruder==0}
+G1 X-17 Y1 F9000
+G1 Y45 F9000
+G1 Y1 F9000
+G1 Y45 F9000
+{if layer_z==0}G1 Z{first_layer_height + 2.0}{endif}
+{if layer_z==0}G1 X[first_layer_print_min_0] Y[first_layer_print_min_1]{endif}
+{if layer_z==0}G1 Z{layer_z}{endif}
+{endif}
+
+{if current_extruder==1}
+G1 X-23 Y3 F9000
+G1 Y45 F9000
+G1 Y3 F9000
+G1 Y45 F9000
+{endif}'''
+
+[settings.material]
+color = "#FFFFFF"
+density = 1.1
+for_support = true
+min_nozzle_hardness = 3
+price = 150
+soluble = true
+type = "VXL90 Xioneer"
+vendor = "iQ Materials"
+
+[settings.notes]
+filament = "Filament file version 1.0 20251103"
+
+[settings.pressure_advance]
+value = 0.4
+
+[settings.retraction]
+length = 4
+
+[settings.temperature]
+first_layer_nozzle = 235
+idle_nozzle = 205
+max_nozzle = 250
+min_nozzle = 220
+nozzle = 235
+softening = 110
+
+[settings.temperature.bed]
+engineering = 0
+high_temperature = 100
+textured_pei = 55
+
+[settings.temperature.first_layer_bed]
+engineering = 0
+high_temperature = 100
+textured_pei = 55

@@ -1,0 +1,12 @@
+schema = 1
+kind = "process"
+id = "meltingplot/optimal-0.48"
+name = "Optimal"
+extends = "meltingplot/base"
+
+[for]
+printer = "meltingplot/base"
+nozzle = 1.0
+
+[settings.layer]
+height = 0.48

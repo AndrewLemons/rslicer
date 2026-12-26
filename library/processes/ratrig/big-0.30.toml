@@ -1,0 +1,86 @@
+schema = 1
+kind = "process"
+id = "ratrig/big-0.30"
+name = "Big"
+extends = "ratrig/base"
+
+[for]
+printer = ["ratrig/v-core-4-300", "ratrig/v-core-4-400", "ratrig/v-core-4-500", "ratrig/v-core-4-hybrid-300", "ratrig/v-core-4-hybrid-400", "ratrig/v-core-4-hybrid-500", "ratrig/v-core-4-idex-300", "ratrig/v-core-4-idex-300-copy-mode", "ratrig/v-core-4-idex-300-mirror-mode", "ratrig/v-core-4-idex-400", "ratrig/v-core-4-idex-400-copy-mode", "ratrig/v-core-4-idex-400-mirror-mode", "ratrig/v-core-4-idex-500", "ratrig/v-core-4-idex-500-copy-mode", "ratrig/v-core-4-idex-500-mirror-mode"]
+nozzle = [0.6, 0.8]
+
+[settings.acceleration]
+internal_solid_infill = 0
+top_surface = 0
+
+[settings.elephant_foot]
+compensation = 0.1
+
+[settings.flow_ratio]
+bridge = 0.85
+
+[settings.layer]
+height = 0.3
+
+[settings.skirt]
+distance = 10
+loops = 2
+
+[settings.slicing]
+resolution = 0.0125
+
+[settings.sparse_infill]
+anchor_length = "600%"
+density = "25%"
+max_anchor_length = 5
+wall_overlap = "18%"
+
+[settings.sparse_infill.combination]
+enabled = true
+
+[settings.speed]
+bridge = 50
+gap_fill = 200
+outer_wall = 250
+small_wall = 250
+sparse_infill = 400
+support = 50
+
+[settings.speed.overhang]
+from_10_percent = 20
+from_25_percent = 45
+from_50_percent = 80
+from_75_percent = 100
+
+[settings.support]
+on_build_plate_only = true
+threshold_angle = 65
+
+[settings.top_shell]
+thickness = 0
+
+[[when]]
+nozzle = 0.8
+[when.settings.line_width]
+default = 0.75
+first_layer = 1.1
+inner_wall = 0.75
+internal_solid_infill = 0.75
+outer_wall = 0.7
+sparse_infill = 0.75
+support = 0.75
+top_surface = 0.75
+[when.settings.speed]
+first_layer_infill = 105
+internal_solid_infill = 200
+support_interface = 80
+top_surface = 100
+
+[[when]]
+printer = ["ratrig/v-core-4-idex-300", "ratrig/v-core-4-idex-300-copy-mode", "ratrig/v-core-4-idex-300-mirror-mode", "ratrig/v-core-4-idex-400", "ratrig/v-core-4-idex-400-copy-mode", "ratrig/v-core-4-idex-400-mirror-mode", "ratrig/v-core-4-idex-500", "ratrig/v-core-4-idex-500-copy-mode", "ratrig/v-core-4-idex-500-mirror-mode"]
+[when.settings.acceleration]
+travel = 15000
+[when.settings.speed]
+first_layer_infill = 60
+internal_solid_infill = 400
+support_interface = 50
+top_surface = 160

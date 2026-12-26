@@ -1,0 +1,29 @@
+schema = 1
+kind = "process"
+id = "co-print/standard-0.20"
+name = "Standard"
+extends = "co-print/base"
+
+[for]
+printer = ["co-print/chromaset", "co-print/chromaset-ender-3-v3", "co-print/chromaset-ender-3-v3-plus"]
+
+[settings.acceleration]
+default = 5000
+inner_wall = 3000
+outer_wall = 1500
+top_surface = 1000
+travel = 5000
+
+[settings.layer]
+height = 0.2
+
+[settings.prime_tower]
+max_speed = 150
+
+[settings.speed]
+first_layer_infill = 60
+gap_fill = 200
+inner_wall = 100
+outer_wall = 60
+top_surface = 80
+travel = 350

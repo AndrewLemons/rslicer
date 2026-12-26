@@ -1,0 +1,52 @@
+schema = 1
+kind = "process"
+id = "dremel/super-draft-0.34"
+name = "Super Draft"
+extends = "dremel/base"
+
+[for]
+printer = ["dremel/3d40", "dremel/3d45"]
+
+[settings.layer]
+first_layer_height = 0.34
+height = 0.34
+
+[settings.sparse_infill]
+density = "10%"
+
+[settings.speed]
+first_layer = 30
+first_layer_infill = 30
+inner_wall = 70
+outer_wall = 70
+sparse_infill = 65
+support = 60
+support_interface = 55
+top_surface = 55
+
+[settings.support]
+bottom_z_distance = 0.34
+top_z_distance = 0.34
+xy_distance = 0.34
+
+[[when]]
+printer = "dremel/3d45"
+[when.settings.line_width]
+default = 0.48
+first_layer = 0.48
+inner_wall = 0.48
+internal_solid_infill = 0.56
+outer_wall = 0.48
+sparse_infill = 0.56
+support = 0.48
+top_surface = 0.48
+[when.settings.speed]
+first_layer = 35
+first_layer_infill = 35
+outer_wall = 35
+sparse_infill = 70
+top_surface = 35
+[when.settings.support]
+bottom_z_distance = 0.68
+top_z_distance = 0.68
+xy_distance = 1

@@ -1,0 +1,9 @@
+schema = 1
+kind = "filament"
+id = "filar/petg-rojo-carmesi"
+name = "PETG Rojo Carmesi"
+extends = "filar/petg-base"
+
+[settings.material]
+color = "#8C1020"
+vendor = "FilAr"

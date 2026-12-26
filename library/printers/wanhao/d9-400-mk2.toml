@@ -1,0 +1,16 @@
+schema = 1
+kind = "printer"
+id = "wanhao/d9-400-mk2"
+name = "D9-400 MK2"
+extends = "wanhao/marlin2-base"
+
+[printer]
+maker = "Wanhao"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+default = { process = "wanhao/standard-0.20", filaments = ["generic/pla"] }
+starter_filaments = ["generic/abs", "generic/petg", "generic/pla"]
+
+[settings.bed]
+printable_area = [[0, 0], [400, 0], [400, 400], [0, 400]]

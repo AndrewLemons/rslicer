@@ -1,0 +1,32 @@
+schema = 1
+kind = "process"
+id = "flashforge/standard-0.32"
+name = "Standard"
+extends = "flashforge/base"
+
+[for]
+printer = ["flashforge/creator-5", "flashforge/creator-5-pro", "flashforge/guider4", "flashforge/guider4-pro"]
+nozzle = 0.8
+
+[settings.layer]
+height = 0.32
+
+[settings.speed]
+internal_solid_infill = 150
+
+[[when]]
+nozzle_flow = "high"
+[when.settings.acceleration]
+default = 20000
+[when.settings.flow_ratio]
+bridge = 0.98
+internal_bridge = 0.98
+[when.settings.prime_volume]
+default = 70
+[when.settings.seam]
+gap = "6%"
+[when.settings.speed]
+inner_wall = 200
+top_surface = 120
+[when.settings.top_shell]
+thickness = 0.8

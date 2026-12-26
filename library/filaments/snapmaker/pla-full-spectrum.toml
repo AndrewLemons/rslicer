@@ -1,0 +1,73 @@
+schema = 1
+kind = "filament"
+id = "snapmaker/pla-full-spectrum"
+name = "PLA Full Spectrum"
+extends = "snapmaker/pla-base"
+
+[for]
+printer = "snapmaker/u1"
+nozzle = 0.4
+
+[settings.cooling]
+min_speed = 20
+
+[settings.exhaust_fan]
+during_print_speed = 70
+on_completion_speed = 70
+
+[settings.filament_change]
+cooling_end_speed = 3.5
+cooling_moves = 2
+cooling_start_speed = 10
+loading_speed = 10
+loading_start_speed = 50
+stamping_distance = 45
+stamping_speed = 29
+unloading_speed = 100
+unloading_start_speed = 100
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+
+[settings.material]
+density = 1.32
+min_nozzle_hardness = 0
+price = 25.4
+vendor = "Snapmaker"
+
+[settings.pressure_advance]
+enabled = false
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 25
+volume = 5
+
+[settings.retraction.tool_change]
+length = 10
+
+[settings.temperature]
+max_nozzle = 240
+softening = 45
+
+[settings.temperature.bed]
+high_temperature = 65
+textured_pei = 65
+
+[settings.temperature.first_layer_bed]
+high_temperature = 65
+textured_pei = 65
+
+[[when]]
+nozzle_flow = "high"
+[when.settings.pressure_advance]
+enabled = true
+value = 0.024
+[when.settings.retraction]
+length = 0.5
+[when.settings.retraction.tool_change]
+length = 5
+[when.settings.z_hop]
+type = "slope"

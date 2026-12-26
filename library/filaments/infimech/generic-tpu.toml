@@ -1,0 +1,15 @@
+schema = 1
+kind = "filament"
+id = "infimech/generic-tpu"
+name = "Generic TPU"
+extends = "infimech/tpu-base"
+replaces = "generic/tpu"
+
+[filament]
+codes = { bambu = "GFU99" }
+
+[for]
+printer = "infimech/tx"
+
+[settings.material]
+vendor = "Generic"

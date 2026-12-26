@@ -1,0 +1,151 @@
+schema = 1
+kind = "printer"
+id = "eryone/er20"
+name = "ER20"
+extends = "base/marlin2"
+
+[printer]
+maker = "Eryone"
+nozzles = [0.2, 0.4, 0.5, 0.6, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/eryone/er20.png"
+bed = { model = "assets/eryone/er20-bed.stl", texture = "assets/eryone/er20-bed.svg" }
+default = { process = "eryone/standard-0.20", filaments = ["generic/pla"] }
+starter_filaments = ["generic/pla"]
+
+[installed]
+nozzle_material = "stainless_steel"
+
+[settings.bed]
+printable_area = [[0, 0], [243, 0], [243, 220], [0, 220]]
+printable_height = 200
+
+[settings.capabilities]
+air_filtration = false
+chamber_temperature_control = false
+
+[settings.clearance]
+height_to_lid = 190
+radius = 68
+
+[settings.gcode]
+before_layer_change = '''
+;BEFORE_LAYER_CHANGE
+;[layer_z]
+'''
+end = '''
+G91 ;Relative positioning
+G1 Z5 F720 ;Raise Z
+G1 E-5 F300 ;Retract a bit to protect nozzle
+M104 S0 ;Turn off extruder
+M140 S0 ;Turn off bed
+M107 ;Turn off all fans
+G90 ;Absolute positioning
+G1 X200 Y200 F4800 ;Parking the hotend
+M84 X Y E ;All steppers off but left Z
+'''
+layer_change = '''
+;AFTER_LAYER_CHANGE
+;[layer_z]'''
+pause = '''
+M25 ;pause print'''
+start = '''
+G21 ;Metric values
+G90 ;Absolute positioning
+M82 ;Set extruder to absolute mode
+M107 ;Start with the fan off
+M140 S[bed_temperature_initial_layer] ; set bed temperature
+M190 S[bed_temperature_initial_layer] ; wait for bed to reach target temperature
+G28 ;Homing the hotend
+G29 ;Auto bed leveling detecting
+M104 S[nozzle_temperature_initial_layer] ; set nozzle temperature
+M109 S[nozzle_temperature_initial_layer] ; wait for nozzle to reach target temperature
+G92 E0 ;Reset the extruded length
+G1 F200 E3 ;Extrude 3mm of filament
+G92 E0 ;Reset the extruded length again
+G1 Y2.0 F1200 ;Move y axis to prime
+G1 X150 F6000 ;Move x axis to prime
+G1 Z0.2 F720 ;Move z axis to prime
+G1 X80.0 E8.0 F900 ;Prime line
+G1 X20.0 E10.0 F700 ;Prime line
+G92 E0 ;Reset the extruded length
+G5 ;Enable resume from power failure
+M117 Printing...
+'''
+
+[settings.limits]
+min_extruding_speed = [0]
+min_travel_speed = [0]
+
+[settings.limits.max_acceleration]
+e = 1000
+extruding = 500
+retracting = 500
+travel = 1800
+x = 1500
+y = 1500
+z = 100
+
+[settings.limits.max_jerk]
+e = 5
+x = 12
+y = 12
+
+[settings.limits.max_speed]
+e = 25
+x = 150
+y = 150
+z = 10
+
+[settings.multi_material]
+single_extruder = false
+
+[settings.output]
+relative_extrusion = false
+
+[settings.ramming]
+enabled = false
+
+[settings.retraction]
+deretraction_speed = 30
+length = 5
+on_layer_change = false
+speed = 50
+
+[settings.retraction.tool_change]
+length = 5
+
+[settings.z_hop]
+below = 200
+type = "auto"
+
+[[when]]
+nozzle = 0.2
+[when.printer]
+default = { process = "eryone/standard-0.10" }
+[when.settings.layer]
+min_height = 0.04
+
+[[when]]
+nozzle = 0.5
+[when.printer]
+default = { process = "eryone/standard-0.25" }
+[when.settings.layer]
+max_height = 0.38
+min_height = 0.1
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "eryone/standard-0.30" }
+[when.settings.layer]
+min_height = 0.12
+
+[[when]]
+nozzle = 0.8
+[when.printer]
+default = { process = "eryone/standard-0.40" }
+[when.settings.layer]
+max_height = 0.56
+min_height = 0.16

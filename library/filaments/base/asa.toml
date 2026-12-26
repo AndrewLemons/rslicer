@@ -1,0 +1,60 @@
+schema = 1
+kind = "filament"
+id = "base/asa"
+name = "ASA base"
+abstract = true
+
+[settings.cooling]
+min_layer_time = 3
+
+[settings.exhaust_fan]
+during_print_speed = 70
+on_completion_speed = 70
+
+[settings.fan]
+always_on = true
+max_layer_time = 35
+max_speed = 80
+min_speed = 10
+off_first_layers = 3
+
+[settings.fan.overhang]
+speed = 80
+threshold = "25%"
+
+[settings.flow]
+max_volumetric_speed = 12
+ratio = 0.95
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; Filament gcode
+'''
+
+[settings.material]
+density = 1.04
+min_nozzle_hardness = 3
+price = 20
+type = "ASA"
+
+[settings.temperature]
+first_layer_nozzle = 260
+max_nozzle = 280
+min_nozzle = 240
+nozzle = 260
+softening = 110
+
+[settings.temperature.bed]
+cool = 0
+engineering = 100
+high_temperature = 100
+textured_pei = 100
+
+[settings.temperature.first_layer_bed]
+cool = 0
+engineering = 105
+high_temperature = 90
+textured_pei = 100

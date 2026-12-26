@@ -1,0 +1,16 @@
+schema = 1
+kind = "filament"
+id = "school-house-spools/pla"
+name = "PLA"
+extends = "school-house-spools/pla-base"
+
+[settings.flow]
+max_volumetric_speed = 21
+
+[settings.material]
+density = 1.26
+vendor = "School House Spools"
+
+[settings.retraction.cut]
+enabled = true
+length = 18

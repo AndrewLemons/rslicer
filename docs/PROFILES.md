@@ -43,9 +43,26 @@ since the reader and the file are always built together.
 
 ## Conversion to the new library
 
-`rslicer_orca::convert` (feature `convert`) turns all of this into the presets of [PRESETS.md](PRESETS.md), as data. A
-test compares every setting of every preset on every printer that it is offered for, and counts what differs on purpose.
-`cargo run --profile fast -p rslicer-orca --features convert --example convert` prints the numbers.
+`cargo xtask convert-orca` turns all of this into `library/`, the presets of [PRESETS.md](PRESETS.md), and proves the result.
+It writes the folder anew, so changes made there by hand are lost, and a second run changes nothing. The code is
+`rslicer_orca::convert` (feature `convert`); a test does the same in a temporary folder.
+
+| Orca | New |
+| --- | --- |
+| a preset for each printer and nozzle | one file for each product, with `[[when]]` tables for what differs |
+| `Generic PETG @Creality ...` | `creality/generic-petg`: whoever maintains a preset has a file for it, which `replaces` `generic/petg` where Orca hides that |
+| `fdm_...` bases | bases by material, maker and firmware, made from what the presets have in common |
+| model files | `[printer]`, with pictures and beds as files in `assets/` |
+| names, former names, `filament_id`, `setting_id` | `interop/orca.toml` |
+
+Three proofs read the written files back: `check` compares each setting of each preset on each printer that it is offered
+for, for every tool, nozzle and mode, and that no other presets are offered. `prove` compares whole configurations from
+`Libraries::compose` with those of `Selection::full_config`. The library check finds dangling references.
+
+What differs on purpose is listed by `Deviation`, counted in the output and asserted in the test: mistakes in the profiles,
+such as default presets that do not exist, and things that Orca keeps as printers but are nozzles. Two things are lost:
+the models of hotends, and through which program a printer is reached (`host_type`, `printer_agent`), since connections
+are not part of presets.
 
 ## User presets
 

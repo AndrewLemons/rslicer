@@ -1,0 +1,23 @@
+schema = 1
+kind = "filament"
+id = "tiertime/petg"
+name = "PETG"
+extends = "tiertime/petg-base"
+
+[for]
+printer = "tiertime/base"
+
+[settings.fan]
+min_speed = 10
+
+[settings.flow]
+max_volumetric_speed = 13
+
+[settings.material]
+density = 1.25
+price = 24.99
+vendor = "Tiertime"
+
+[settings.retraction.cut]
+enabled = true
+length = 18

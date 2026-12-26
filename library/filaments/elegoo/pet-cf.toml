@@ -1,0 +1,20 @@
+schema = 1
+kind = "filament"
+id = "elegoo/pet-cf"
+name = "PET-CF"
+extends = "elegoo/pet-cf-base"
+replaces = "elegoo/pet-cf-general"
+
+[for]
+printer = ["elegoo/centauri-2", "elegoo/centauri-carbon-2"]
+
+[settings.fan]
+always_on = false
+
+[settings.material]
+min_nozzle_hardness = 3
+vendor = "Elegoo"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.05

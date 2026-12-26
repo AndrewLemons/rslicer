@@ -1,0 +1,18 @@
+schema = 1
+kind = "process"
+id = "creality/optimal-0.15"
+name = "Optimal"
+extends = "creality/base"
+
+[for]
+printer = ["creality/cr-10-max", "creality/ender-3-v2", "creality/ender-5-pro-2019"]
+nozzle = 0.4
+
+[settings.bottom_shell]
+layers = 4
+
+[settings.layer]
+height = 0.15
+
+[settings.top_shell]
+layers = 5

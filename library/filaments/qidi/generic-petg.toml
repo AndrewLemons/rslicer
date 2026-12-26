@@ -1,0 +1,62 @@
+schema = 1
+kind = "filament"
+id = "qidi/generic-petg"
+name = "Generic PETG"
+extends = "qidi/petg-base"
+replaces = "generic/petg"
+
+[filament]
+codes = { bambu = "GFG99" }
+
+[for]
+printer = ["qidi/klipper-base", "qidi/marlin-base"]
+
+[settings.cooling]
+min_layer_time = 12
+
+[settings.material]
+density = 1.27
+vendor = "Generic"
+
+[[when]]
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.flow]
+max_volumetric_speed = 12
+
+[[when]]
+printer = "qidi/q1-pro"
+[when.settings.pressure_advance]
+value = 0.04
+
+[[when]]
+printer = "qidi/q1-pro"
+nozzle = 0.4
+[when.settings.pressure_advance]
+value = 0.086
+
+[[when]]
+printer = ["qidi/q-base", "qidi/x-max-4", "qidi/x-plus-5"]
+[when.settings.temperature]
+first_layer_nozzle = 245
+
+[[when]]
+printer = ["qidi/q-base", "qidi/x-base"]
+[when.settings.fan]
+max_speed = 90
+min_speed = 40
+[when.settings.fan.overhang]
+speed = 90
+[when.settings.temperature]
+min_nozzle = 220
+
+[[when]]
+printer = ["qidi/marlin-base", "qidi/x-max-3", "qidi/x-plus-3", "qidi/x-smart-3"]
+nozzle = 0.2
+[when.settings.cooling]
+min_speed = 10
+
+[[when]]
+printer = "qidi/x-smart-5"
+nozzle = 0.4
+[when.settings.flow]
+max_volumetric_speed = 8

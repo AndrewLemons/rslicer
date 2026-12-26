@@ -1,0 +1,43 @@
+schema = 1
+kind = "filament"
+id = "snapmaker/fiberon-pa12-cf10"
+name = "Fiberon PA12-CF10"
+extends = "snapmaker/pa-cf-base"
+
+[for]
+printer = "snapmaker/u1"
+nozzle = 0.4
+
+[settings.cooling]
+min_layer_time = 8
+
+[settings.fan]
+max_layer_time = 31
+min_speed = 20
+
+[settings.fan.overhang]
+speed = 60
+threshold = "95%"
+
+[settings.flow]
+ratio = 0.87
+
+[settings.material]
+density = 1.06
+vendor = "Polymaker"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.05
+
+[settings.temperature]
+softening = 55
+
+[settings.temperature.bed]
+textured_pei = 90
+
+[settings.temperature.first_layer_bed]
+textured_pei = 90
+
+[settings.z_hop]
+height = 0

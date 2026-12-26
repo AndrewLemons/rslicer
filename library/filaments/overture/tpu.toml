@@ -1,0 +1,56 @@
+schema = 1
+kind = "filament"
+id = "overture/tpu"
+name = "TPU"
+extends = "base/tpu"
+
+[settings.cooling]
+min_layer_time = 15
+
+[settings.flow]
+max_volumetric_speed = 8
+ratio = 0.95
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+filament_start = '''
+; Filament gcode
+'''
+
+[settings.material]
+density = 1.18
+price = 29.99
+vendor = "Overture"
+
+[settings.ramming.multi_tool]
+flow = 3.2
+volume = 0.1
+
+[settings.retraction]
+length = 0.4
+
+[settings.temperature]
+first_layer_nozzle = 220
+max_nozzle = 230
+min_nozzle = 210
+nozzle = 220
+
+[settings.temperature.bed]
+supertack = 0
+
+[settings.temperature.first_layer_bed]
+supertack = 0
+
+[[when]]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/p1p", "bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+[when.settings.flow]
+max_volumetric_speed = 10
+ratio = 1
+
+[[when]]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/p1p", "bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = 0.2
+[when.settings.flow]
+max_volumetric_speed = 1.6

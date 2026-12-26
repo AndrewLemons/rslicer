@@ -1,0 +1,17 @@
+schema = 1
+kind = "process"
+id = "biqu/draft-0.24"
+name = "Draft"
+extends = "biqu/base"
+
+[for]
+printer = ["biqu/hurakan", "biqu/marlin-base"]
+
+[settings.layer]
+height = 0.24
+
+[settings.line_width]
+top_surface = 0.45
+
+[settings.top_shell]
+layers = 4

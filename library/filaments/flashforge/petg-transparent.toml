@@ -1,0 +1,125 @@
+schema = 1
+kind = "filament"
+id = "flashforge/petg-transparent"
+name = "PETG Transparent"
+extends = "flashforge/petg-base"
+
+[[for]]
+printer = ["flashforge/ad5x", "flashforge/adventurer-5m", "flashforge/adventurer-5m-pro", "flashforge/adventurer-a5", "flashforge/guider4", "flashforge/guider4-pro"]
+
+[[for]]
+printer = ["flashforge/creator-5", "flashforge/creator-5-pro"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.fan]
+min_speed = 80
+
+[settings.material]
+vendor = "Flashforge"
+
+[[when]]
+nozzle = [0.6, 0.8]
+[when.settings.fan.overhang]
+speed = 100
+
+[[when]]
+nozzle = 0.4
+nozzle_flow = "high"
+[when.settings.fan]
+max_speed = 90
+min_speed = 40
+
+[[when]]
+nozzle = 0.8
+nozzle_flow = "high"
+[when.settings.fan]
+max_speed = 65
+min_speed = 30
+
+[[when]]
+printer = "flashforge/ad5x"
+[when.settings.fan]
+max_speed = 50
+min_speed = 10
+off_first_layers = 2
+[when.settings.fan.overhang]
+speed = 90
+threshold = "10%"
+[when.settings.temperature]
+max_nozzle = 270
+[when.settings.temperature.bed]
+textured_cool = 75
+[when.settings.temperature.first_layer_bed]
+textured_cool = 75
+
+[[when]]
+printer = "flashforge/ad5x"
+nozzle = 0.4
+[when.settings.flow]
+max_volumetric_speed = 10
+[when.settings.temperature]
+first_layer_nozzle = 265
+
+[[when]]
+printer = "flashforge/ad5x"
+nozzle = 0.6
+[when.settings.fan]
+max_speed = 70
+[when.settings.temperature]
+first_layer_nozzle = 260
+
+[[when]]
+printer = "flashforge/ad5x"
+nozzle = 0.8
+[when.settings.fan]
+max_layer_time = 35
+max_speed = 80
+
+[[when]]
+printer = ["flashforge/adventurer-5m", "flashforge/adventurer-5m-pro"]
+[when.settings.fan]
+max_speed = 80
+
+[[when]]
+printer = ["flashforge/adventurer-5m", "flashforge/adventurer-5m-pro"]
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.fan]
+max_speed = 100
+[when.settings.fan.overhang]
+speed = 100
+[when.settings.temperature]
+max_nozzle = 265
+
+[[when]]
+printer = "flashforge/adventurer-a5"
+[when.settings.fan]
+max_speed = 50
+min_speed = 10
+[when.settings.fan.overhang]
+speed = 100
+
+[[when]]
+printer = "flashforge/adventurer-a5"
+nozzle = 0.25
+[when.settings.fan]
+max_speed = 80
+min_speed = 80
+[when.settings.fan.overhang]
+speed = 80
+
+[[when]]
+printer = ["flashforge/creator-5", "flashforge/creator-5-pro"]
+[when.settings.fan]
+max_speed = 70
+min_speed = 40
+[when.settings.fan.overhang]
+speed = 90
+threshold = "10%"
+
+[[when]]
+printer = ["flashforge/guider4", "flashforge/guider4-pro"]
+nozzle = 0.6
+nozzle_flow = "standard"
+[when.settings.fan]
+max_speed = 65
+min_speed = 30

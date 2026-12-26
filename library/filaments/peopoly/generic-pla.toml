@@ -1,0 +1,27 @@
+schema = 1
+kind = "filament"
+id = "peopoly/generic-pla"
+name = "Generic PLA"
+extends = "peopoly/pla-base"
+replaces = "generic/pla"
+
+[filament]
+codes = { bambu = "GFL99" }
+
+[for]
+printer = "peopoly/magneto-x"
+
+[settings.cooling]
+min_layer_time = 8
+
+[settings.fan]
+max_speed = 60
+
+[settings.flow]
+max_volumetric_speed = 18
+
+[settings.material]
+vendor = "Generic"
+
+[settings.temperature]
+first_layer_nozzle = 225

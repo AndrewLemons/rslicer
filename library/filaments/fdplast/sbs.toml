@@ -1,0 +1,33 @@
+schema = 1
+kind = "filament"
+id = "fdplast/sbs"
+name = "SBS"
+extends = "base/sbs"
+
+[settings.flow]
+ratio = 0.98
+
+[settings.material]
+density = 1.26
+price = 27
+vendor = "FDplast"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 12
+volume = 5
+
+[settings.temperature]
+first_layer_nozzle = 230
+min_nozzle = 225
+nozzle = 230
+
+[settings.temperature.bed]
+high_temperature = 80
+supertack = 45
+textured_pei = 80
+
+[settings.temperature.first_layer_bed]
+high_temperature = 80
+supertack = 45
+textured_pei = 80

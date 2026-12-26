@@ -1,0 +1,64 @@
+schema = 1
+kind = "printer"
+id = "anycubic/i3-mega-s"
+name = "i3 Mega S"
+extends = "anycubic/marlin-base"
+
+[printer]
+maker = "Anycubic"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/anycubic/i3-mega-s.png"
+bed = { model = "assets/anycubic/i3-mega-s-bed.stl", texture = "assets/anycubic/i3-mega-s-bed.svg" }
+default = { process = "anycubic/standard-0.20", filaments = ["anycubic/generic-pla"] }
+starter_filaments = ["anycubic/generic-abs", "anycubic/generic-asa", "anycubic/generic-pa", "anycubic/generic-pa-cf", "anycubic/generic-pc", "anycubic/generic-petg", "anycubic/generic-pla", "anycubic/generic-pla-cf", "anycubic/generic-pva", "anycubic/generic-tpu"]
+
+[settings.bed]
+printable_area = [[0, 0], [210, 0], [210, 210], [0, 210]]
+printable_height = 205
+
+[settings.gcode]
+before_layer_change = '''
+;BEFORE_LAYER_CHANGE
+G92 E0.0
+;[layer_z]
+
+'''
+pause = '''
+M25'''
+
+[settings.layer]
+max_height = 0.36
+
+[settings.limits]
+max_junction_deviation = 0.013
+
+[settings.limits.max_acceleration]
+e = 10000
+travel = 1000
+x = 3000
+z = 60
+
+[settings.limits.max_jerk]
+x = 10
+y = 10
+
+[settings.limits.max_speed]
+e = 30
+x = 500
+y = 500
+z = 8
+
+[settings.retraction]
+before_wipe = "60%"
+deretraction_speed = 50
+min_travel = 1.5
+
+[settings.retraction.tool_change]
+length = 1
+
+[[when]]
+mode = "quiet"
+[when.settings.limits]
+max_junction_deviation = 0

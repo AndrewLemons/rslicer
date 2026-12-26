@@ -1,0 +1,17 @@
+schema = 1
+kind = "process"
+id = "bambu/fine-0.06"
+name = "Fine"
+extends = "bambu/base"
+description = "Compared with the default profile of 0.2 mm nozzle, it has a smaller layer height, and results in minimal layer lines and higher printing quality, but shorter printing time."
+
+[for]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/p1p"]
+nozzle = 0.2
+
+[settings.layer]
+height = 0.06
+
+[settings.support]
+bottom_z_distance = 0.06
+top_z_distance = 0.06

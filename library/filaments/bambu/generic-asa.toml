@@ -1,0 +1,112 @@
+schema = 1
+kind = "filament"
+id = "bambu/generic-asa"
+name = "Generic ASA"
+extends = "bambu/asa-base"
+replaces = "generic/asa"
+
+[filament]
+codes = { bambu = "GFB98" }
+
+[for]
+printer = ["bambu/a1", "bambu/dual-nozzle-base", "bambu/h2s", "bambu/p1p", "bambu/p1s", "bambu/p2s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+
+[settings.material]
+vendor = "Generic"
+
+[settings.retraction.hotend_change]
+length = 14
+
+[settings.temperature]
+chamber = 60
+preheat_change = 10
+
+[[when]]
+nozzle = 0.2
+[when.settings.flow]
+max_volumetric_speed = 2
+
+[[when]]
+printer = ["bambu/a1", "bambu/p1p", "bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+[when.settings.temperature]
+chamber = 0
+
+[[when]]
+printer = ["bambu/a1", "bambu/p1s", "bambu/x1", "bambu/x1-carbon"]
+[when.settings.temperature]
+preheat_change = 0
+
+[[when]]
+printer = "bambu/h2c"
+[when.settings.cooling]
+min_layer_time = 12
+[when.settings.fan.overhang]
+speed = 100
+[when.settings.prime_volume]
+filament_change = 30
+hotend_change = 30
+[when.settings.ramming.extruder_change]
+length = 4
+[when.settings.ramming.hotend_change]
+length = 4
+pre_cooling_temperature = 220
+travel_time = 1
+[when.settings.temperature]
+preheat_change = 20
+
+[[when]]
+printer = "bambu/h2c"
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.fan.overhang]
+speed = 80
+[when.settings.flow]
+ratio = 0.96
+[when.settings.retraction]
+length = 0.4
+[when.settings.wipe]
+distance = 1
+enabled = true
+[when.settings.z_hop]
+type = "spiral"
+
+[[when]]
+printer = "bambu/h2s"
+[when.settings.cooling]
+min_layer_time = 12
+[when.settings.flush]
+volumetric_speed = 3
+
+[[when]]
+printer = "bambu/h2s"
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.flush]
+volumetric_speed = 0
+[when.settings.retraction]
+length = 0.4
+[when.settings.wipe]
+distance = 1
+enabled = true
+[when.settings.z_hop]
+type = "spiral"
+
+[[when]]
+printer = ["bambu/h2s", "bambu/p2s"]
+[when.settings.temperature.bed]
+engineering = 90
+high_temperature = 90
+textured_pei = 90
+[when.settings.temperature.first_layer_bed]
+engineering = 90
+high_temperature = 90
+textured_pei = 90
+
+[[when]]
+printer = ["bambu/p2s", "bambu/x2d"]
+nozzle = 0.2
+[when.settings.flush]
+volumetric_speed = 3
+
+[[when]]
+printer = "bambu/x2d"
+[when.settings.prime_tower.interface]
+temperature = 260

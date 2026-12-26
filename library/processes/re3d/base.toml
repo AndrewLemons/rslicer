@@ -1,0 +1,114 @@
+schema = 1
+kind = "process"
+id = "re3d/base"
+name = "re3D base"
+extends = "base/common"
+abstract = true
+
+[settings.acceleration]
+bridge = 3500
+default = 500
+first_layer = 1000
+inner_wall = 5000
+internal_solid_infill = 5000
+outer_wall = 2500
+sparse_infill = 5000
+top_surface = 2500
+travel = 5000
+
+[settings.acceleration.to_deceleration]
+enabled = false
+
+[settings.brim]
+width = 8
+
+[settings.flow_ratio]
+bridge = 0.985
+
+[settings.ironing]
+line_spacing = 0.1
+speed = 25
+
+[settings.layer]
+first_layer_height = 0.4
+
+[settings.line_width]
+default = 1
+first_layer = 1
+inner_wall = 1
+internal_solid_infill = 0.48
+outer_wall = 1
+sparse_infill = 0.48
+support = 0.48
+top_surface = 1
+
+[settings.ooze_prevention]
+enabled = true
+temperature_change = -75
+
+[settings.output]
+arc_fitting = "enabled"
+filename_format = '{input_filename_base}_{"E"}{initial_tool}_{filament_type[initial_tool]}_{print_time}.gcode'
+
+[settings.prime_tower]
+enabled = false
+
+[settings.prime_volume]
+default = 200
+
+[settings.retraction]
+reduce_in_infill = false
+
+[settings.seam]
+position = "nearest"
+
+[settings.skirt]
+distance = 8
+loops = 2
+
+[settings.slicing]
+resolution = 0
+
+[settings.sparse_infill]
+min_area = 0
+pattern = "rectilinear"
+wall_overlap = "25%"
+
+[settings.speed]
+bridge = 25
+first_layer = 50
+first_layer_infill = 50
+gap_fill = 60
+inner_wall = 80
+internal_solid_infill = 80
+outer_wall = 60
+slow_layers = 2
+small_wall_threshold = 10
+sparse_infill = 80
+support = 90
+support_interface = 30
+top_surface = 50
+travel = 300
+
+[settings.speed.overhang]
+from_50_percent = 30
+
+[settings.support]
+enabled = true
+pattern = "rectilinear"
+pattern_spacing = 2
+style = "snug"
+xy_distance = 0.5
+
+[settings.support.interface]
+top_spacing = 0.05
+
+[settings.top_shell]
+layers = 4
+thickness = 0.6
+
+[settings.travel]
+avoid_crossing_walls = true
+
+[settings.wall]
+precise_outer = false

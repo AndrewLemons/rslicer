@@ -1,0 +1,11 @@
+schema = 1
+kind = "filament"
+id = "cubicon/plai21"
+name = "PLAi21"
+extends = "cubicon/pla-base"
+
+[for]
+printer = "cubicon/base"
+
+[settings.material]
+vendor = "Cubicon"

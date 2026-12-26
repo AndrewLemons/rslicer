@@ -1,0 +1,54 @@
+schema = 1
+kind = "filament"
+id = "creality/petg-base"
+name = "Creality PETG base"
+extends = "base/petg"
+abstract = true
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.fan]
+max_speed = 80
+
+[settings.fan.overhang]
+speed = 90
+threshold = "25%"
+
+[settings.flow]
+ratio = 0.98
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode
+{if (layer_z > first_layer_height) }
+M104 S[nozzle_temperature]
+{else} 
+M104 S[first_layer_temperature]
+{endif}'''
+
+[settings.material]
+adhesiveness = 300
+min_nozzle_hardness = 0
+price = 22
+
+[settings.temperature]
+first_layer_nozzle = 250
+min_nozzle = 190
+nozzle = 250
+softening = 100
+
+[settings.temperature.bed]
+cool = 70
+supertack = 35
+
+[settings.temperature.first_layer_bed]
+cool = 70
+supertack = 35
+
+[[when]]
+printer = "creality/sparkx-i7"
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.fan]
+max_layer_time = 80

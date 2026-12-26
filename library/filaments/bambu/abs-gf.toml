@@ -1,0 +1,169 @@
+schema = 1
+kind = "filament"
+id = "bambu/abs-gf"
+name = "ABS-GF"
+extends = "base/abs-gf"
+replaces = "bambu/abs-gf-general"
+
+[filament]
+codes = { bambu = "GFB50" }
+
+[for]
+printer = ["bambu/a1", "bambu/dual-nozzle-base", "bambu/h2s", "bambu/p1p", "bambu/p1s", "bambu/p2s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.auxiliary_fan]
+off_first_layers = 3
+
+[settings.cooling]
+min_speed = 20
+
+[settings.drying]
+cooling_temperature = [75]
+softening_temperature = [80]
+
+[settings.drying.ams]
+heat_distortion_temperature = [90]
+suitable_models = ["1"]
+temperature = [65, 80, 65, 75]
+time = [12, 8, 12, 8]
+
+[settings.drying.chamber]
+bed_temperature = [90]
+time = [12]
+
+[settings.exhaust_fan]
+during_print_speed = 70
+enabled = true
+on_completion_speed = 70
+
+[settings.fan.overhang]
+threshold = "10%"
+
+[settings.flow]
+volumetric_speed_coefficients = [0, 0, 0, 0, 0, 0]
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+'''
+
+[settings.material]
+adhesiveness = 200
+price = 26.99
+vendor = "Bambu Lab"
+
+[settings.retraction.extruder_change]
+enabled = true
+
+[settings.retraction.hotend_change]
+length = 14
+
+[settings.temperature]
+chamber = 60
+preheat_change = 10
+
+[[when]]
+printer = "bambu/a1"
+[when.settings.temperature]
+preheat_change = 0
+
+[[when]]
+printer = ["bambu/a1", "bambu/p1p", "bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+
+'''
+filament_start = '''
+; Filament gcode
+{if activate_air_filtration[current_extruder] && support_air_filtration}
+M106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} 
+{endif}'''
+[when.settings.prime_tower]
+temperature_drop = 0
+[when.settings.retraction.cut]
+enabled = true
+length = 18
+[when.settings.retraction.extruder_change]
+enabled = false
+length = 0
+[when.settings.temperature]
+chamber = 0
+
+[[when]]
+printer = "bambu/h2c"
+[when.settings.prime_volume]
+hotend_change = 30
+[when.settings.ramming.hotend_change]
+length = 4
+pre_cooling_temperature = 230
+travel_time = 1
+[when.settings.temperature]
+preheat_change = 20
+softening = 75
+
+[[when]]
+printer = ["bambu/h2c", "bambu/h2d", "bambu/h2s"]
+[when.settings.prime_volume]
+filament_change = 30
+[when.settings.ramming.extruder_change]
+length = 4
+
+[[when]]
+printer = "bambu/h2s"
+[when.settings.retraction.extruder_change]
+enabled = false
+length = 0
+
+[[when]]
+printer = "bambu/p2s"
+[when.settings.exhaust_fan]
+enabled = false
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+
+'''
+[when.settings.retraction.cut]
+length = 10
+[when.settings.retraction.extruder_change]
+enabled = false
+length = 0
+
+[[when]]
+printer = "bambu/x2d"
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+
+'''
+[when.settings.prime_tower.interface]
+temperature = 270
+[when.settings.retraction.cut]
+length = 10
+[when.settings.retraction.extruder_change]
+length = 3
+
+[[when]]
+printer = "bambu/x2d"
+extruder = "bowden"
+[when.settings.retraction.extruder_change]
+length = 4
+
+[[when]]
+printer = "bambu/x2d"
+nozzle_flow = ["standard", "e3d_high"]
+extruder = "direct_drive"
+[when.settings.retraction]
+length = 1
+
+[[when]]
+printer = "bambu/x2d"
+nozzle = 0.4
+extruder = "direct_drive"
+[when.settings.retraction]
+length = 1

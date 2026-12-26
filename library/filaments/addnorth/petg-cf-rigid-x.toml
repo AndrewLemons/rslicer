@@ -1,0 +1,80 @@
+schema = 1
+kind = "filament"
+id = "addnorth/petg-cf-rigid-x"
+name = "PETG-CF Rigid X"
+extends = "base/petg-cf"
+
+[[for]]
+printer = ["bambu/a2l", "bambu/h2c", "bambu/x2d"]
+
+[[for]]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/h2d", "bambu/h2d-pro", "bambu/h2s", "bambu/p1p", "bambu/p1s", "bambu/p2s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.auxiliary_fan]
+off_first_layers = 3
+speed = 100
+
+[settings.cooling]
+min_speed = 40
+
+[settings.drying]
+cooling_temperature = [55]
+softening_temperature = [60]
+
+[settings.drying.ams]
+heat_distortion_temperature = [75]
+suitable_models = ["1", "0"]
+temperature = [65, 65, 55, 55]
+time = [12, 12, 12, 12]
+
+[settings.drying.chamber]
+bed_temperature = [80]
+
+[settings.fan]
+max_speed = 100
+
+[settings.flow]
+max_volumetric_speed = 8
+volumetric_speed_coefficients = [0, 0, 0, 0, 0, 0]
+
+[settings.material]
+adhesiveness = 300
+density = 1.3
+price = 82
+vendor = "addnorth"
+
+[settings.notes]
+filament = "File Version:2.6 - V.Pack:18_05_2026 – Special thanks to Mats.Z (3DP24, Jonkoping University / Campus Varnamo) for profile improvements during internship autumn 2025."
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 15
+volume = 5
+
+[settings.retraction.extruder_change]
+length = 0
+
+[settings.temperature]
+first_layer_nozzle = 270
+max_nozzle = 275
+min_nozzle = 245
+nozzle = 270
+softening = 50
+
+[settings.temperature.bed]
+high_temperature = 80
+textured_pei = 80
+
+[settings.temperature.first_layer_bed]
+high_temperature = 80
+textured_pei = 80
+
+[settings.z_hop]
+height = 0.4
+
+[[when]]
+nozzle_flow = "high"
+extruder = "direct_drive"
+[when.settings.flow]
+max_volumetric_speed = 11

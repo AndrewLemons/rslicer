@@ -1,0 +1,22 @@
+schema = 1
+kind = "process"
+id = "seemecnc/draft-0.24"
+name = "Draft"
+extends = "seemecnc/base"
+
+[for]
+printer = "seemecnc/base"
+nozzle = 0.4
+
+[settings.layer]
+height = 0.24
+
+[settings.speed]
+first_layer = 30
+first_layer_infill = 40
+inner_wall = 60
+support_interface = 60
+top_surface = 50
+
+[settings.support]
+threshold_angle = 38

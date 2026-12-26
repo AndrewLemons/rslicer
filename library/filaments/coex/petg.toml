@@ -1,0 +1,124 @@
+schema = 1
+kind = "filament"
+id = "coex/petg"
+name = "PETG"
+extends = "base/petg"
+
+[settings.cooling]
+min_layer_time = 5
+
+[settings.fan]
+full_speed_layer = 4
+max_layer_time = 20
+max_speed = 50
+min_speed = 30
+
+[settings.fan.overhang]
+threshold = "95%"
+
+[settings.flow]
+max_volumetric_speed = 16
+ratio = 1
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+
+[settings.material]
+price = 33
+vendor = "COEX 3D"
+
+[settings.notes]
+filament = "IMPORTANT: Set travel speed to maximum your machine allows (200-500mm/s) to reduce stringing"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.045
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 15
+volume = 5
+
+[settings.retraction]
+before_wipe = "70%"
+deretraction_speed = 30
+length = 4
+min_travel = 2
+on_layer_change = true
+speed = 30
+
+[settings.temperature]
+first_layer_nozzle = 250
+max_nozzle = 260
+min_nozzle = 220
+nozzle = 245
+
+[settings.temperature.bed]
+high_temperature = 80
+textured_pei = 80
+
+[settings.temperature.first_layer_bed]
+high_temperature = 80
+textured_pei = 80
+
+[settings.wipe]
+distance = 2
+enabled = true
+
+[settings.z_hop]
+height = 0.4
+
+[[when]]
+printer = ["bambu/a1", "bambu/a1-mini"]
+[when.settings.flow]
+max_volumetric_speed = 6
+ratio = 0.94
+
+[[when]]
+printer = ["bambu/p1p", "bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+[when.settings.flow]
+max_volumetric_speed = 6
+[when.settings.retraction.cut]
+enabled = true
+length = 18
+
+[[when]]
+printer = ["bambu/a1", "bambu/a1-mini"]
+nozzle = 0.4
+[when.settings.flow]
+max_volumetric_speed = 9
+
+[[when]]
+printer = ["bambu/p1p", "bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = 0.4
+[when.settings.flow]
+max_volumetric_speed = 14
+
+[[when]]
+printer = "bambu/a1"
+nozzle = [0.6, 0.8]
+[when.settings.fan]
+max_speed = 60
+min_speed = 20
+[when.settings.flow]
+max_volumetric_speed = 12
+
+[[when]]
+printer = "bambu/a1-mini"
+nozzle = [0.6, 0.8]
+[when.settings.fan]
+max_speed = 40
+min_speed = 20
+[when.settings.flow]
+max_volumetric_speed = 12
+
+[[when]]
+printer = ["bambu/p1p", "bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = [0.6, 0.8]
+[when.settings.fan]
+max_speed = 40
+min_speed = 20
+[when.settings.flow]
+max_volumetric_speed = 16

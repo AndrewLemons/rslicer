@@ -1,0 +1,9 @@
+schema = 1
+kind = "filament"
+id = "filar/pla-gris-ceniza"
+name = "PLA Gris Ceniza"
+extends = "filar/pla-base"
+
+[settings.material]
+color = "#B4B6B1"
+vendor = "FilAr"

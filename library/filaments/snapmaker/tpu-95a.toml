@@ -1,0 +1,53 @@
+schema = 1
+kind = "filament"
+id = "snapmaker/tpu-95a"
+name = "TPU 95A"
+extends = "snapmaker/tpu-base"
+
+[for]
+printer = "snapmaker/u1"
+nozzle = 0.4
+
+[settings.fan]
+max_speed = 70
+min_speed = 70
+off_first_layers = 3
+
+[settings.filament_change]
+cooling_moves = 4
+loading_speed = 28
+unloading_speed = 90
+unloading_start_speed = 100
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+
+[settings.material]
+min_nozzle_hardness = 0
+vendor = "Snapmaker"
+
+[settings.notes]
+filament = ""
+
+[settings.ramming.multi_tool]
+volume = 10
+
+[settings.retraction]
+deretraction_speed = 8
+length = 1.4
+speed = 30
+
+[settings.temperature]
+first_layer_nozzle = 225
+
+[settings.temperature.bed]
+high_temperature = 55
+
+[settings.temperature.first_layer_bed]
+high_temperature = 55
+
+[settings.z_hop]
+height = 0.4
+type = "auto"

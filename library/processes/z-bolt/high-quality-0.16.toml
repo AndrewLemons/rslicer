@@ -1,0 +1,61 @@
+schema = 1
+kind = "process"
+id = "z-bolt/high-quality-0.16"
+name = "High Quality"
+extends = "z-bolt/base"
+description = "Compared with the default profile of a 0.6 mm nozzle, it has a smaller layer height, and results in less apparent layer lines and higher printing quality, but longer printing time."
+
+[for]
+printer = "z-bolt/base"
+nozzle = [0.4, 0.6]
+
+[settings.acceleration]
+default = 4000
+outer_wall = 2000
+
+[settings.bottom_shell]
+layers = 4
+
+[settings.layer]
+height = 0.16
+
+[settings.speed]
+inner_wall = 150
+outer_wall = 60
+top_surface = 150
+
+[settings.speed.overhang]
+from_10_percent = 60
+from_25_percent = 30
+from_50_percent = 10
+
+[settings.support]
+bottom_z_distance = 0.16
+threshold_angle = 25
+top_z_distance = 0.16
+
+[settings.top_shell]
+layers = 6
+
+[[when]]
+nozzle = 0.6
+[when.settings.acceleration]
+default = 5000
+outer_wall = 2500
+[when.settings.bottom_shell]
+layers = 3
+[when.settings.elephant_foot]
+compensation = 0
+[when.settings.speed]
+inner_wall = 100
+internal_solid_infill = 100
+outer_wall = 40
+top_surface = 100
+[when.settings.speed.overhang]
+from_10_percent = 0
+from_25_percent = 50
+from_50_percent = 15
+[when.settings.support]
+threshold_angle = 30
+[when.settings.top_shell]
+layers = 3

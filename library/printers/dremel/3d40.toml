@@ -1,0 +1,58 @@
+schema = 1
+kind = "printer"
+id = "dremel/3d40"
+name = "3D40"
+extends = "dremel/base"
+
+[printer]
+maker = "Dremel"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/dremel/3d40.png"
+bed = { model = "assets/dremel/3d40-bed.stl" }
+default = { process = "dremel/standard-0.20", filaments = ["dremel/generic-pla"] }
+starter_filaments = ["dremel/generic-pla"]
+
+[settings.clearance]
+height_to_lid = 101
+height_to_rod = 45
+radius = 45
+
+[settings.gcode]
+end = '''
+M104 S0
+M140 S0
+G92 E1
+G1 E-1 F300
+G162 Z F600
+G162 X Y F2000
+M84'''
+
+[settings.layer]
+min_height = 0.05
+
+[settings.limits.max_acceleration]
+travel = 9000
+
+[settings.limits.max_speed]
+x = 1000
+y = 1000
+
+[settings.motion]
+kinematics = "h_bot"
+
+[settings.output]
+relative_extrusion = false
+thumbnails = [{ size = [96, 96], format = "png" }, { size = [300, 300], format = "png" }]
+
+[settings.retraction]
+length = 3
+min_travel = 5
+speed = 60
+
+[settings.retraction.tool_change]
+length = 1
+
+[settings.z_hop]
+surfaces = "top"

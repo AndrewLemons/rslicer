@@ -1,0 +1,96 @@
+schema = 1
+kind = "process"
+id = "comgrow/optimal-0.20"
+name = "Optimal"
+extends = "comgrow/base"
+
+[for]
+printer = "comgrow/t300"
+
+[settings.acceleration]
+default = 8000
+first_layer = 5000
+inner_wall = 6000
+outer_wall = 5000
+top_surface = 6000
+travel = 8000
+
+[settings.acceleration.to_deceleration]
+enabled = false
+factor = "30%"
+
+[settings.bottom_shell]
+layers = 3
+
+[settings.brim]
+type = "outer"
+width = 5
+
+[settings.elephant_foot]
+compensation = 0
+
+[settings.flow_ratio]
+bottom_surface = 1.25
+bridge = 0.95
+
+[settings.layer]
+first_layer_height = 0.3
+height = 0.2
+
+[settings.line_width]
+default = 0.42
+first_layer = 0.5
+inner_wall = 0.45
+internal_solid_infill = 0.45
+outer_wall = 0.42
+sparse_infill = 0.5
+support = 0.45
+top_surface = 0.45
+
+[settings.output]
+label_objects = true
+
+[settings.output.exclude_object]
+enabled = true
+
+[settings.skirt]
+layers = 1
+loops = 1
+
+[settings.sparse_infill]
+density = "10%"
+wall_overlap = "25%"
+
+[settings.speed]
+bridge = 50
+first_layer = 30
+first_layer_travel = "60%"
+gap_fill = 150
+inner_wall = 300
+internal_bridge = 50
+internal_solid_infill = 180
+outer_wall = 150
+skirt = 0
+slow_layers = 3
+sparse_infill = 300
+support = 80
+top_surface = 180
+travel = 350
+
+[settings.speed.overhang]
+from_25_percent = 50
+from_50_percent = 30
+
+[settings.support]
+style = "snug"
+type = "tree_auto"
+
+[settings.top_shell]
+layers = 4
+
+[settings.top_surface]
+pattern = "monotonic"
+
+[settings.wall]
+generator = "classic"
+order = "outer_inner"

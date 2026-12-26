@@ -1,0 +1,28 @@
+schema = 1
+kind = "filament"
+id = "eryone/pla"
+name = "PLA"
+extends = "eryone/pla-base"
+
+[for]
+printer = "eryone/thinker-x400"
+
+[settings.fan]
+min_speed = 90
+
+[settings.flow]
+max_volumetric_speed = 20
+
+[settings.material]
+vendor = "Eryone"
+
+[settings.temperature.bed]
+high_temperature = 60
+
+[settings.temperature.first_layer_bed]
+high_temperature = 60
+
+[[when]]
+nozzle = 0.2
+[when.settings.flow]
+max_volumetric_speed = 2

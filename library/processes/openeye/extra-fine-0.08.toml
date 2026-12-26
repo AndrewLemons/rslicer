@@ -1,0 +1,82 @@
+schema = 1
+kind = "process"
+id = "openeye/extra-fine-0.08"
+name = "Extra Fine"
+extends = "openeye/base"
+description = "High quality profile for 0.2mm nozzle, prioritizing print quality."
+
+[for]
+printer = "openeye/peacock-v2"
+nozzle = [0.2, 0.4]
+
+[settings.bottom_shell]
+paint_penetration_layers = 5
+
+[settings.ironing]
+inset = 0.11
+
+[settings.layer]
+height = 0.08
+
+[settings.sparse_infill.skeleton]
+line_width = 0.22
+
+[settings.sparse_infill.skin]
+line_width = 0.22
+
+[settings.speed]
+first_layer = 40
+first_layer_infill = 70
+gap_fill = 50
+inner_wall = 150
+internal_solid_infill = 150
+outer_wall = 120
+sparse_infill = 100
+top_surface = 150
+
+[settings.speed.overhang]
+from_10_percent = 60
+
+[settings.support]
+bottom_z_distance = 0.08
+top_z_distance = 0.08
+
+[settings.top_shell]
+paint_penetration_layers = 7
+
+[settings.wall]
+loops = 4
+
+[[when]]
+nozzle = 0.4
+[when.settings.acceleration]
+default = 4000
+outer_wall = 2000
+[when.settings.bottom_shell]
+layers = 7
+paint_penetration_layers = 7
+[when.settings.ironing]
+flow = "8%"
+inset = 0.21
+[when.settings.sparse_infill]
+pattern = "gyroid"
+[when.settings.sparse_infill.skeleton]
+line_width = 0.45
+[when.settings.sparse_infill.skin]
+line_width = 0.45
+[when.settings.speed]
+inner_wall = 120
+internal_solid_infill = 120
+outer_wall = 60
+top_surface = 120
+[when.settings.speed.overhang]
+from_25_percent = 30
+from_50_percent = 10
+[when.settings.support]
+threshold_angle = 15
+[when.settings.top_shell]
+layers = 9
+paint_penetration_layers = 9
+thickness = 1
+[when.settings.wall]
+loops = 2

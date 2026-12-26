@@ -1,0 +1,29 @@
+schema = 1
+kind = "filament"
+id = "qidi/generic-pla-high-speed"
+name = "Generic PLA High Speed"
+extends = "qidi/pla-base"
+replaces = "generic/pla-high-speed"
+
+[filament]
+codes = { bambu = "GFL95" }
+
+[for]
+printer = "qidi/x-plus-4"
+
+[settings.auxiliary_fan]
+speed = 0
+
+[settings.cooling]
+min_layer_time = 6
+
+[settings.material]
+vendor = "Generic"
+
+[settings.temperature]
+nozzle = 220
+
+[[when]]
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.flow]
+max_volumetric_speed = 18

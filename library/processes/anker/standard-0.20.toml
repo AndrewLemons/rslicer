@@ -1,0 +1,16 @@
+schema = 1
+kind = "process"
+id = "anker/standard-0.20"
+name = "Standard"
+extends = "anker/base"
+
+[for]
+printer = "anker/base"
+nozzle = 0.4
+
+[settings.layer]
+first_layer_height = 0.2
+height = 0.2
+
+[settings.top_shell]
+layers = 4

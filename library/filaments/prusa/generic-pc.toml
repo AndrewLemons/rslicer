@@ -1,0 +1,108 @@
+schema = 1
+kind = "filament"
+id = "prusa/generic-pc"
+name = "Generic PC"
+extends = "base/pc"
+replaces = "generic/pc"
+
+[filament]
+codes = { bambu = "GFC99" }
+
+[for]
+printer = ["prusa/core-one-mmu3", "prusa/mini", "prusa/mini-is", "prusa/mk3.5", "prusa/mk3s", "prusa/mk4", "prusa/mk4-mmu3"]
+
+[settings.cooling]
+min_speed = 10
+
+[settings.flow]
+max_volumetric_speed = 7
+ratio = 1
+
+[settings.material]
+vendor = "Generic"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.55
+
+[settings.temperature]
+max_nozzle = 280
+softening = 140
+
+[[when]]
+printer = ["prusa/core-one-mmu3", "prusa/mini", "prusa/mk3s", "prusa/mk4", "prusa/mk4-mmu3"]
+[when.settings.flow]
+max_volumetric_speed = 12
+ratio = 0.94
+[when.settings.pressure_advance]
+enabled = false
+value = 0.02
+[when.settings.retraction.cut]
+enabled = false
+length = 18
+[when.settings.temperature.bed]
+engineering = 100
+high_temperature = 100
+textured_pei = 100
+[when.settings.temperature.first_layer_bed]
+engineering = 100
+high_temperature = 100
+textured_pei = 100
+
+[[when]]
+printer = "prusa/mini-is"
+nozzle = 0.4
+[when.settings.pressure_advance]
+value = 0.19
+
+[[when]]
+printer = "prusa/mini-is"
+nozzle = 0.6
+[when.settings.pressure_advance]
+value = 0.1
+
+[[when]]
+printer = "prusa/mini-is"
+nozzle = 0.8
+[when.settings.pressure_advance]
+value = 0.07
+
+[[when]]
+printer = "prusa/mk3.5"
+[when.settings.flow]
+max_volumetric_speed = 8
+[when.settings.pressure_advance]
+value = 0.14
+
+[[when]]
+printer = "prusa/mk3.5"
+nozzle = 0.4
+[when.settings.pressure_advance]
+value = 0.05
+
+[[when]]
+printer = "prusa/mk3.5"
+nozzle = 0.6
+[when.settings.pressure_advance]
+value = 0.022
+
+[[when]]
+printer = "prusa/mk3.5"
+nozzle = 0.8
+[when.settings.pressure_advance]
+value = 0.016
+
+[[when]]
+printer = "prusa/mk4-mmu3"
+[when.settings.filament_change]
+cooling_end_speed = 2.5
+cooling_moves = 3
+cooling_start_speed = 5
+loading_speed = 10
+loading_start_speed = 50
+stamping_distance = 45
+stamping_speed = 26.5
+unloading_speed = 60
+unloading_start_speed = 60
+[when.settings.ramming]
+parameters = { line_width = "250%", line_spacing = "100%", flow = [42.4194, 42.4194, 42.4194, 42.4194, 42.4194], curve = [[0.05, 42.4387], [0.45, 42.4387], [0.95, 42.4387], [1.45, 42.4387], [1.95, 42.4387], [2.45, 42.4387], [2.95, 42.4387], [3.45, 42.4387], [3.95, 42.4387], [4.45, 42.4387], [4.95, 42.4387]] }

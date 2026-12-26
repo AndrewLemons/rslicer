@@ -1,0 +1,21 @@
+schema = 1
+kind = "process"
+id = "folgertech/strength-0.30"
+name = "Strength"
+extends = "folgertech/base"
+
+[for]
+printer = "folgertech/base"
+nozzle = 0.6
+
+[settings.layer]
+height = 0.3
+
+[settings.sparse_infill]
+density = "25%"
+
+[settings.top_shell]
+layers = 4
+
+[settings.wall]
+loops = 4

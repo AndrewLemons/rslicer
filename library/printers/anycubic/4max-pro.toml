@@ -1,0 +1,64 @@
+schema = 1
+kind = "printer"
+id = "anycubic/4max-pro"
+name = "4Max Pro"
+extends = "anycubic/marlin-base"
+
+[printer]
+maker = "Anycubic"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/anycubic/4max-pro.png"
+bed = { model = "assets/anycubic/4max-pro-bed.stl", texture = "assets/anycubic/4max-pro-bed.svg" }
+default = { process = "anycubic/standard-0.20", filaments = ["generic/pla-high-speed"] }
+starter_filaments = ["anycubic/generic-abs", "anycubic/generic-asa", "anycubic/generic-pa", "anycubic/generic-pa-cf", "anycubic/generic-pc", "anycubic/generic-petg", "anycubic/generic-pla", "anycubic/generic-pla-cf", "anycubic/generic-pva", "anycubic/generic-tpu"]
+codes = { anycubic = "AC-4maxpro" }
+
+[installed]
+nozzle_material = "hardened_steel"
+
+[settings.bed]
+printable_area = [[0, 0], [270, 0], [270, 205], [0, 205]]
+printable_height = 200
+
+[settings.gcode]
+end = '''
+PRINT_END'''
+filament_change = ""
+layer_change = ""
+pause = '''
+M400 U1
+'''
+start = '''
+M190 S[bed_temperature_initial_layer_single]
+M109 S[nozzle_temperature_initial_layer]
+PRINT_START EXTRUDER=[nozzle_temperature_initial_layer] BED=[bed_temperature_initial_layer_single]
+; You can use following code instead if your PRINT_START macro support Chamber and print area bedmesh
+; PRINT_START EXTRUDER=[nozzle_temperature_initial_layer] BED=[bed_temperature_initial_layer_single] Chamber=[chamber_temperature] PRINT_MIN={first_layer_print_min[0]},{first_layer_print_min[1]} PRINT_MAX={first_layer_print_max[0]},{first_layer_print_max[1]}'''
+
+[settings.limits.max_acceleration]
+extruding = 2000
+retracting = 5000
+travel = 3000
+x = 2000
+
+[settings.limits.max_jerk]
+e = 2.5
+x = 9
+y = 9
+
+[settings.limits.max_speed]
+e = 25
+
+[settings.retraction]
+deretraction_speed = 30
+length = 0.8
+speed = 30
+
+[[when]]
+mode = "normal"
+[when.settings.limits.max_acceleration]
+z = 300
+[when.settings.limits.max_jerk]
+z = 0.2

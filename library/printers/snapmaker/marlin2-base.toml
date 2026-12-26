@@ -1,0 +1,167 @@
+schema = 1
+kind = "printer"
+id = "snapmaker/marlin2-base"
+name = "Snapmaker Marlin 2 base"
+extends = "base/marlin2"
+abstract = true
+
+[settings.bed]
+printable_area = [[0, 0], [230, 0], [230, 250], [0, 250]]
+
+[settings.clearance]
+height_to_lid = 325
+height_to_rod = 35
+radius = 75
+
+[settings.extruder]
+color = ""
+
+[settings.filament_change]
+cooling_tube_length = 0
+cooling_tube_position = 0
+parking_position = 0
+
+[settings.gcode]
+filament_change = '''
+;***** Update: 20240823
+{if current_extruder != next_extruder}
+; Change T[current_extruder] -> T[next_extruder] (layer [layer_num]
+; layer
+T{next_extruder}
+
+{if layer_num == 1 &&
+ ((filament_type[current_extruder] == "PLA" || filament_type[current_extruder] == "TPU")
+  || (filament_type[next_extruder] == "PLA" || filament_type[next_extruder] == "TPU"))
+}
+  ; set bed temp: {filament_type[current_extruder]}({bed_temperature[current_extruder]}) -> {filament_type[next_extruder]}({bed_temperature[next_extruder]})
+  M140 S{min(bed_temperature[current_extruder], bed_temperature[next_extruder])}
+{endif}
+
+M109 T[next_extruder] S{if layer_num < 1}[nozzle_temperature_initial_layer]{else}[nozzle_temperature]{endif} C3 W1 ;wait T[next_extruder]
+{if layer_num == 1}
+  G1 E{retraction_length[next_extruder]} F200;deretract
+{endif}
+
+{if layer_z > first_layer_height && layer_num >= close_fan_the_first_x_layers[next_extruder]}
+;  M106 P[next_extruder] S{fan_min_speed[next_extruder] * 255.0 / 100.0} ;restore fan speed for T[next_extruder]
+{endif}
+; End Toolchange
+{endif}'''
+pause = ""
+start = '''
+; Model: Snapmaker A250
+; Update: 20240922
+; Maintained by https://github.com/macdylan/3dp-configs
+; Printer : [printer_preset]
+; Profile : [print_preset]
+; Plate   : [plate_name]
+
+T[initial_extruder]
+
+M140 S{first_layer_bed_temperature[initial_extruder]}
+
+; you can clean the nozzle
+M104 S165
+M204 S100
+G28
+G0 Z153 F960.0
+G0 Y125.0 F3420.0
+G0 X115.0
+
+M190 R{first_layer_bed_temperature[initial_extruder]}
+
+G28
+{if 0==1} ; boundary check(for dual/quick swap kit), not recommanded if there are any clamps 
+  G0 X0
+  G0 Z0.2 F960.0
+  G0 Y0 F3420.0
+  G0 X230
+  G0 Y250
+  G0 X0
+  G0 Y0
+{endif}
+
+M83
+{if 1==1 && max(hot_plate_temp_initial_layer[initial_extruder], hot_plate_temp[initial_extruder]) >= 90}
+G0 Z0.06
+G92 Z0 ;reset z
+{endif}
+
+; flush initial nozzle
+T[initial_extruder]
+M104 S{max(250, min(290, nozzle_temperature_initial_layer[(initial_extruder % 2 == 0 ? min(initial_extruder + initial_extruder, 63) : max(initial_extruder - (1-initial_extruder), 0))] + 15))}; common flush temp
+G0 Z1.6 F960.0
+G0 X{( initial_extruder % 2 == 0 ? 100.0 : 130.0 )} F3420.0
+G0 Y0 F3420.0
+
+M109 S{max(250, min(290, nozzle_temperature_initial_layer[(initial_extruder % 2 == 0 ? min(initial_extruder + initial_extruder, 63) : max(initial_extruder - (1-initial_extruder), 0))] + 15))} C2 W1
+G1 E15 F80.0
+G92 E0
+
+M106 S{min(255, (fan_max_speed[(initial_extruder % 2 == 0 ? min(initial_extruder + initial_extruder, 63) : max(initial_extruder - (1-initial_extruder), 0))] + 10) * 2.55)}
+
+M104 S{nozzle_temperature_initial_layer[(initial_extruder % 2 == 0 ? min(initial_extruder + initial_extruder, 63) : max(initial_extruder - (1-initial_extruder), 0))] + 5}
+
+G1 E9.0 F200
+G92 E0
+G1 E6.0 Z4.6 F200
+G92 E0
+
+G0 Z5.6 F200
+M107
+
+G0 X{( initial_extruder % 2 == 0 ? 55.0 : 175.0 )} F3420.0
+G0 Z0.3 F960.0
+M109 S{nozzle_temperature_initial_layer[(initial_extruder % 2 == 0 ? min(initial_extruder + initial_extruder, 63) : max(initial_extruder - (1-initial_extruder), 0))]} C3 W1
+G1 E3 F200
+G92 E0
+G1 X{( initial_extruder % 2 == 0 ? 0 : 230 )} E3.42995 F3420.0
+G92 E0
+
+G1 E-{retraction_length[initial_extruder]} F200
+G92 E0
+G0 Y20 F3420.0
+
+; ready [plate_name]'''
+
+[settings.limits.max_acceleration]
+extruding = 3500
+retracting = 3500
+travel = 3500
+x = 3500
+
+[settings.limits.max_jerk]
+x = 5
+y = 1
+z = 3
+
+[settings.limits.max_speed]
+x = 150
+y = 150
+
+[settings.multi_material]
+single_extruder = false
+
+[settings.output]
+thumbnails = [{ size = [300, 150], format = "png" }]
+
+[settings.prime_tower]
+purge = false
+
+[settings.ramming]
+enabled = false
+
+[settings.retraction]
+deretraction_speed = 35
+speed = 35
+
+[settings.wipe]
+distance = 2
+
+[settings.z_hop]
+type = "normal"
+
+[[when]]
+nozzle = 0.4
+[when.settings.layer]
+max_height = 0.28

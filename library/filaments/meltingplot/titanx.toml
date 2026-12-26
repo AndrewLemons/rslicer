@@ -1,0 +1,36 @@
+schema = 1
+kind = "filament"
+id = "meltingplot/titanx"
+name = "TitanX"
+extends = "meltingplot/abs-base"
+
+[for]
+printer = "meltingplot/base"
+
+[settings.cooling]
+min_layer_time = 33
+
+[settings.material]
+density = 1.07
+shrinkage_xy = "99.75%"
+vendor = "Meltingplot"
+
+[[when]]
+nozzle = 0.4
+[when.settings.cooling]
+min_layer_time = 4
+
+[[when]]
+nozzle = 0.6
+[when.settings.cooling]
+min_layer_time = 8
+
+[[when]]
+nozzle = 0.8
+[when.settings.cooling]
+min_layer_time = 15
+
+[[when]]
+nozzle = 1.0
+[when.settings.cooling]
+min_layer_time = 22

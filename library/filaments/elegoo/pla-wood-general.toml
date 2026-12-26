@@ -1,0 +1,27 @@
+schema = 1
+kind = "filament"
+id = "elegoo/pla-wood-general"
+name = "PLA Wood"
+extends = "elegoo/pla-base"
+
+[settings.flow]
+max_volumetric_speed = 10
+
+[settings.material]
+vendor = "Elegoo"
+
+[settings.pressure_advance]
+value = 0.052
+
+[settings.ramming.multi_tool]
+enabled = true
+volume = 5
+
+[settings.temperature]
+min_nozzle = 200
+
+[settings.temperature.bed]
+supertack = 45
+
+[settings.temperature.first_layer_bed]
+supertack = 45

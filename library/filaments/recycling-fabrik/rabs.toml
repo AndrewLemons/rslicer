@@ -1,0 +1,37 @@
+schema = 1
+kind = "filament"
+id = "recycling-fabrik/rabs"
+name = "rABS"
+extends = "base/abs"
+
+[settings.exhaust_fan]
+on_completion_speed = 70
+
+[settings.fan]
+off_first_layers = 5
+
+[settings.flow]
+max_volumetric_speed = 15
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+
+[settings.material]
+min_nozzle_hardness = 3
+price = 27
+vendor = "Recycling Fabrik"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 15
+
+[settings.temperature.bed]
+high_temperature = 90
+supertack = 0
+textured_pei = 90
+
+[settings.temperature.first_layer_bed]
+supertack = 0
+textured_pei = 90

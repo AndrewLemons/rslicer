@@ -1,0 +1,63 @@
+schema = 1
+kind = "printer"
+id = "dremel/base"
+name = "Dremel base"
+extends = "base/marlin"
+abstract = true
+
+[settings.bed]
+printable_area = [[-127.5, -77.5], [97.5, -77.5], [97.5, 77.5], [-127.5, 77.5]]
+printable_height = 170
+
+[settings.capabilities]
+air_filtration = false
+chamber_temperature_control = false
+
+[settings.gcode]
+start = '''
+G90
+G28
+M132 X Y Z A
+G1 Z100 F3300
+G1 X-110.5 Y-74 F6000
+M6 T0
+M907 X100 Y100 Z60 A100
+G1 Z0.6 F3300
+G4 P2000
+M108 T0'''
+
+[settings.layer]
+max_height = 0.34
+
+[settings.limits.max_acceleration]
+e = 6200
+extruding = 6200
+retracting = 5000
+x = 6200
+y = 6200
+
+[settings.limits.max_jerk]
+e = 2.5
+x = 12
+y = 12
+z = 2
+
+[settings.limits.max_speed]
+e = 3000
+z = 30
+
+[settings.retraction]
+speed = 40
+
+[settings.z_hop]
+height = 0.5
+
+[[when]]
+mode = "quiet"
+[when.settings.limits.max_acceleration]
+e = 5000
+extruding = 20000
+x = 20000
+y = 20000
+[when.settings.limits.max_speed]
+e = 100

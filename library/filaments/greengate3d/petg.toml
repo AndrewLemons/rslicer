@@ -1,0 +1,37 @@
+schema = 1
+kind = "filament"
+id = "greengate3d/petg"
+name = "PETG"
+extends = "base/petg"
+
+[settings.fan]
+max_layer_time = 20
+max_speed = 100
+min_speed = 20
+
+[settings.fan.overhang]
+threshold = "95%"
+
+[settings.flow]
+max_volumetric_speed = 15
+ratio = 1
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+
+[settings.material]
+price = 32
+vendor = "GreenGate3D"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 15
+volume = 5
+
+[settings.temperature]
+first_layer_nozzle = 240
+max_nozzle = 260
+min_nozzle = 220
+nozzle = 240

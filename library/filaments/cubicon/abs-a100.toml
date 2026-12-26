@@ -1,0 +1,42 @@
+schema = 1
+kind = "filament"
+id = "cubicon/abs-a100"
+name = "ABS-A100"
+extends = "cubicon/abs-base"
+
+[for]
+printer = "cubicon/base"
+
+[settings.flow]
+max_volumetric_speed = 8
+ratio = 1.04
+
+[settings.material]
+vendor = "Cubicon"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.04
+
+[settings.retraction]
+before_wipe = "70%"
+deretraction_speed = 25
+length = 1.2
+speed = 40
+
+[settings.temperature]
+first_layer_nozzle = 225
+nozzle = 230
+
+[settings.temperature.bed]
+high_temperature = 105
+
+[settings.temperature.first_layer_bed]
+high_temperature = 115
+
+[settings.wipe]
+distance = 2
+enabled = true
+
+[settings.z_hop]
+height = 0

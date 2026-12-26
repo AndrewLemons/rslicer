@@ -1,0 +1,33 @@
+schema = 1
+kind = "filament"
+id = "printcepts/pla-base"
+name = "Printcepts PLA base"
+extends = "base/pla"
+abstract = true
+
+[settings.fan]
+full_speed_layer = 8
+off_first_layers = 3
+
+[settings.gcode]
+filament_start = '''
+; Generic PLA @BabyBelt Pro — belt PLA, bed 75C'''
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 20
+
+[settings.retraction]
+deretraction_speed = 30
+length = 1.5
+speed = 35
+
+[settings.temperature.bed]
+cool = 75
+high_temperature = 75
+textured_pei = 75
+
+[settings.temperature.first_layer_bed]
+cool = 75
+high_temperature = 75
+textured_pei = 75

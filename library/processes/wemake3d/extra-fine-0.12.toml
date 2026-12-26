@@ -1,0 +1,39 @@
+schema = 1
+kind = "process"
+id = "wemake3d/extra-fine-0.12"
+name = "Extra Fine"
+extends = "wemake3d/base"
+
+[for]
+printer = "wemake3d/base"
+nozzle = [0.4, 0.6]
+
+[settings.layer]
+first_layer_height = 0.32
+height = 0.12
+
+[settings.line_width]
+inner_wall = 0.5
+internal_solid_infill = 0.5
+sparse_infill = 0.5
+support = 0.5
+
+[[when]]
+nozzle = 0.6
+[when.settings.layer]
+first_layer_height = 0.25
+[when.settings.line_width]
+first_layer = 0.7
+inner_wall = 0.7
+internal_solid_infill = 0.7
+sparse_infill = 0.7
+support = 0.7
+
+[[when]]
+printer = "wemake3d/tinybotv1"
+nozzle = 0.4
+[when.settings.line_width]
+default = 0.32
+outer_wall = 0.32
+sparse_infill = 0.4
+top_surface = 0.32

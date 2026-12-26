@@ -1,0 +1,56 @@
+schema = 1
+kind = "filament"
+id = "generic/pa-cf"
+name = "PA-CF"
+extends = "base/pa-cf"
+
+[filament]
+codes = { bambu = "GFN98" }
+
+[settings.exhaust_fan]
+during_print_speed = 70
+on_completion_speed = 70
+
+[settings.fan]
+max_layer_time = 4
+max_speed = 60
+min_speed = 0
+
+[settings.fan.overhang]
+speed = 30
+threshold = "95%"
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+
+[settings.material]
+vendor = "Generic"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 8
+volume = 5
+
+[settings.temperature]
+first_layer_nozzle = 280
+nozzle = 280
+
+[settings.temperature.bed]
+supertack = 0
+
+[settings.temperature.first_layer_bed]
+supertack = 0
+
+[[when]]
+printer = "generic/toolchanger-printer"
+[when.settings.filament_change]
+cooling_end_speed = 3.5
+cooling_moves = 2
+cooling_start_speed = 10
+loading_speed = 10
+loading_start_speed = 50
+stamping_distance = 45
+stamping_speed = 29
+unloading_speed = 100

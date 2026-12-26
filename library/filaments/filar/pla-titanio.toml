@@ -1,0 +1,9 @@
+schema = 1
+kind = "filament"
+id = "filar/pla-titanio"
+name = "PLA Titanio"
+extends = "filar/pla-base"
+
+[settings.material]
+color = "#878681"
+vendor = "FilAr"

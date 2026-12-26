@@ -1,0 +1,71 @@
+schema = 1
+kind = "process"
+id = "rh3d/standard-0.10"
+name = "Standard"
+extends = "rh3d/base"
+
+[for]
+printer = "rh3d/base"
+nozzle = [0.2, 0.3, 0.4]
+
+[settings.acceleration]
+bridge = 5000
+default = 15000
+first_layer = 7500
+inner_wall = 15000
+internal_solid_infill = 20000
+sparse_infill = 20000
+top_surface = 7500
+
+[settings.layer]
+first_layer_height = 0.15
+height = 0.1
+
+[settings.line_width]
+internal_solid_infill = "110%"
+sparse_infill = "115%"
+top_surface = "85%"
+
+[settings.notes]
+process = "normal"
+
+[settings.speed]
+gap_fill = 260
+inner_wall = 350
+internal_solid_infill = 350
+outer_wall = 260
+small_wall = 260
+sparse_infill = 350
+support = 250
+support_interface = 100
+top_surface = 260
+travel = 600
+
+[settings.speed.overhang]
+from_10_percent = 70
+from_25_percent = 40
+from_50_percent = 25
+
+[[when]]
+printer = "rh3d/e3ng-v1.2s"
+[when.settings.acceleration]
+bridge = 3500
+default = 10000
+first_layer = 5000
+inner_wall = 10000
+internal_solid_infill = 12500
+sparse_infill = 12500
+top_surface = 5000
+travel = 7500
+[when.settings.speed]
+first_layer = 90
+first_layer_infill = 120
+gap_fill = 180
+inner_wall = 220
+internal_solid_infill = 220
+outer_wall = 180
+small_wall = 180
+sparse_infill = 220
+support = 180
+top_surface = 180
+travel = 500

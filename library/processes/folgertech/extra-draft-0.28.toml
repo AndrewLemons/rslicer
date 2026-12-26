@@ -1,0 +1,39 @@
+schema = 1
+kind = "process"
+id = "folgertech/extra-draft-0.28"
+name = "Extra Draft"
+extends = "folgertech/base"
+
+[for]
+printer = "folgertech/base"
+nozzle = 0.4
+
+[settings.elephant_foot]
+compensation = 0.15
+
+[settings.layer]
+height = 0.28
+
+[settings.line_width]
+default = 0.4
+internal_solid_infill = 0.4
+outer_wall = 0.4
+support = 0.4
+top_surface = 0.45
+
+[settings.speed]
+bridge = 25
+first_layer = 30
+first_layer_infill = 50
+gap_fill = 70
+inner_wall = 70
+internal_solid_infill = 70
+outer_wall = 70
+sparse_infill = 70
+top_surface = 70
+
+[settings.speed.overhang]
+from_25_percent = 20
+
+[settings.top_shell]
+thickness = 0.6

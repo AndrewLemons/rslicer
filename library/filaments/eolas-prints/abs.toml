@@ -1,0 +1,38 @@
+schema = 1
+kind = "filament"
+id = "eolas-prints/abs"
+name = "ABS"
+extends = "base/abs"
+
+[settings.exhaust_fan]
+on_completion_speed = 70
+
+[settings.flow]
+max_volumetric_speed = 18
+ratio = 0.926
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+
+[settings.material]
+min_nozzle_hardness = 3
+price = 19.5
+vendor = "Eolas Prints"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 15
+
+[settings.temperature]
+chamber = 40
+max_nozzle = 270
+nozzle = 255
+
+[settings.temperature.bed]
+supertack = 0
+
+[settings.temperature.first_layer_bed]
+high_temperature = 105
+supertack = 0

@@ -1,0 +1,77 @@
+schema = 1
+kind = "process"
+id = "openeye/base"
+name = "OpenEYE base"
+extends = "base/common"
+abstract = true
+
+[settings.acceleration]
+default = 8000
+first_layer_travel = 6000
+
+[settings.elephant_foot]
+compensation = 0.15
+
+[settings.fuzzy_skin]
+point_distance = 0.8
+thickness = 0.3
+walls = "painted_only"
+
+[settings.ironing]
+inset = 0.21
+
+[settings.output]
+arc_fitting = "enabled"
+filename_format = '{if model_name != ""}{model_name}{else}{input_filename_base}{endif}{if plate_name != ""}_{plate_name}{endif}_{filament_type[initial_tool]}_{print_time}.gcode'
+
+[settings.seam]
+position = "aligned_back"
+
+[settings.seam.scarf]
+min_length = 10
+start_height = "10%"
+
+[settings.sparse_infill]
+align_to_model = true
+pattern = "grid"
+
+[settings.sparse_infill.skeleton]
+density = "15%"
+line_width = 0.45
+
+[settings.sparse_infill.skin]
+density = "15%"
+line_width = 0.45
+
+[settings.speed]
+bridge = 50
+first_layer = 50
+first_layer_infill = 105
+gap_fill = 250
+inner_wall = 300
+internal_solid_infill = 250
+outer_wall = 200
+sparse_infill = 350
+top_surface = 200
+
+[settings.speed.overhang]
+from_50_percent = 30
+
+[settings.support]
+max_bridge_length = 0
+on_build_plate_only = true
+type = "tree_auto"
+
+[settings.support.ironing]
+line_spacing = 0.15
+
+[settings.support.tree]
+branch_diameter = 2
+
+[settings.travel]
+avoid_crossing_walls = true
+
+[settings.wall]
+generator = "classic"
+loops = 2
+single_on_top = true

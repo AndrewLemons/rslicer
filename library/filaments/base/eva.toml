@@ -1,0 +1,30 @@
+schema = 1
+kind = "filament"
+id = "base/eva"
+name = "EVA base"
+abstract = true
+
+[settings.cooling]
+min_layer_time = 4
+
+[settings.exhaust_fan]
+during_print_speed = 70
+on_completion_speed = 70
+
+[settings.fan]
+min_speed = 100
+
+[settings.flow]
+max_volumetric_speed = 12
+
+[settings.material]
+min_nozzle_hardness = 3
+type = "EVA"
+
+[settings.temperature.bed]
+high_temperature = 55
+textured_pei = 55
+
+[settings.temperature.first_layer_bed]
+high_temperature = 55
+textured_pei = 55

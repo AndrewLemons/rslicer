@@ -1,0 +1,116 @@
+schema = 1
+kind = "filament"
+id = "bambu/generic-pps"
+name = "Generic PPS"
+extends = "base/pps"
+
+[filament]
+codes = { bambu = "GFT97" }
+
+[for]
+printer = ["bambu/h2c", "bambu/h2d", "bambu/h2d-pro", "bambu/h2s", "bambu/x1e"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.auxiliary_fan]
+off_first_layers = 3
+
+[settings.drying]
+cooling_temperature = [80]
+softening_temperature = [85]
+
+[settings.drying.ams]
+heat_distortion_temperature = [90]
+suitable_models = ["1"]
+temperature = [65, 80, 65, 80]
+time = [12, 12, 12, 12]
+
+[settings.drying.chamber]
+bed_temperature = [90]
+time = [12]
+
+[settings.exhaust_fan]
+during_print_speed = 70
+on_completion_speed = 70
+
+[settings.flow]
+max_volumetric_speed = 4
+volumetric_speed_coefficients = [0, 0, 0, 0, 0, 0]
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+'''
+
+[settings.material]
+adhesiveness = 801
+min_nozzle_hardness = 3
+vendor = "Generic"
+
+[settings.retraction.extruder_change]
+enabled = true
+
+[settings.retraction.hotend_change]
+length = 14
+
+[settings.temperature]
+preheat_change = 10
+
+[settings.temperature.bed]
+supertack = 0
+
+[settings.temperature.first_layer_bed]
+supertack = 0
+
+[[when]]
+printer = "bambu/h2c"
+[when.settings.prime_volume]
+filament_change = 30
+hotend_change = 30
+[when.settings.ramming.extruder_change]
+length = 4
+[when.settings.ramming.hotend_change]
+length = 4
+pre_cooling_temperature = 280
+travel_time = 1
+[when.settings.temperature]
+preheat_change = 20
+softening = 80
+
+[[when]]
+printer = "bambu/h2s"
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+
+'''
+filament_start = '''
+; Filament gcode
+{if activate_air_filtration[current_extruder] && support_air_filtration}
+M106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} 
+{endif}'''
+[when.settings.retraction.extruder_change]
+enabled = false
+length = 0
+[when.settings.temperature]
+softening = 80
+
+[[when]]
+printer = "bambu/x1e"
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+
+'''
+filament_start = '''
+; Filament gcode
+{if activate_air_filtration[current_extruder] && support_air_filtration}
+M106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} 
+{endif}'''
+[when.settings.prime_tower]
+temperature_drop = 0
+[when.settings.retraction.extruder_change]
+enabled = false
+length = 0

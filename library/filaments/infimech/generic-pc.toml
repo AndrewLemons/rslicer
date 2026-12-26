@@ -1,0 +1,19 @@
+schema = 1
+kind = "filament"
+id = "infimech/generic-pc"
+name = "Generic PC"
+extends = "infimech/pc-base"
+replaces = "generic/pc"
+
+[filament]
+codes = { bambu = "GFC99" }
+
+[for]
+printer = "infimech/tx"
+
+[settings.material]
+vendor = "Generic"
+
+[settings.temperature]
+first_layer_nozzle = 260
+nozzle = 260

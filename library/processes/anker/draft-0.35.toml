@@ -1,0 +1,13 @@
+schema = 1
+kind = "process"
+id = "anker/draft-0.35"
+name = "Draft"
+extends = "anker/base"
+
+[for]
+printer = "anker/base"
+nozzle = 0.6
+
+[settings.layer]
+first_layer_height = 0.35
+height = 0.35

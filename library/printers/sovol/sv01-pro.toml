@@ -1,0 +1,21 @@
+schema = 1
+kind = "printer"
+id = "sovol/sv01-pro"
+name = "SV01 Pro"
+extends = "sovol/marlin-base"
+
+[printer]
+maker = "Sovol"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/sovol/sv01-pro.png"
+bed = { model = "assets/sovol/sv01-bed.stl", texture = "assets/sovol/sv01-bed.svg" }
+default = { process = "sovol/standard-0.20", filaments = ["generic/pla"] }
+starter_filaments = ["generic/abs", "generic/petg", "generic/pla"]
+
+[settings.bed]
+printable_area = [[0, 0], [280, 0], [280, 240], [0, 240]]
+
+[settings.retraction]
+length = 1

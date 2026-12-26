@@ -1,0 +1,210 @@
+schema = 1
+kind = "filament"
+id = "qidi/generic-pc"
+name = "Generic PC"
+extends = "base/pc"
+replaces = "generic/pc"
+
+[filament]
+codes = { bambu = "GFC99" }
+
+[for]
+printer = ["qidi/klipper-base", "qidi/marlin-base"]
+
+[settings.exhaust_fan]
+during_print_speed = 0
+enabled = true
+on_completion_speed = 0
+
+[settings.flow]
+max_volumetric_speed = 1
+
+[settings.gcode]
+filament_end = " "
+filament_start = " "
+
+[settings.material]
+vendor = "Generic"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.04
+
+[settings.temperature.bed]
+engineering = 100
+supertack = 45
+textured_cool = 45
+textured_pei = 100
+
+[settings.temperature.first_layer_bed]
+engineering = 100
+supertack = 45
+textured_cool = 45
+textured_pei = 100
+
+[[when]]
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.flow]
+max_volumetric_speed = 10
+ratio = 0.95
+
+[[when]]
+nozzle = 0.6
+[when.settings.pressure_advance]
+value = 0.03
+
+[[when]]
+nozzle = 0.8
+[when.settings.pressure_advance]
+value = 0.008
+
+[[when]]
+printer = "qidi/q1-pro"
+[when.settings.flow]
+ratio = 0.95
+
+[[when]]
+printer = "qidi/q1-pro"
+nozzle = 0.4
+[when.settings.pressure_advance]
+value = 0.058
+
+[[when]]
+printer = "qidi/q1-pro"
+nozzle = 0.6
+[when.settings.pressure_advance]
+value = 0.025
+
+[[when]]
+printer = "qidi/q-base"
+[when.settings.drying]
+cooling_temperature = [35]
+softening_temperature = [40]
+[when.settings.drying.ams]
+heat_distortion_temperature = [45]
+suitable_models = ["1"]
+temperature = [40, 40, 40, 40]
+time = [8, 8, 8, 8]
+[when.settings.drying.chamber]
+bed_temperature = [90]
+time = [12]
+[when.settings.gcode]
+filament_end = '''
+; Filament-specific end gcode 
+;END gcode for filament'''
+filament_start = '''
+; Filament start gcode'''
+[when.settings.material]
+adhesiveness = 500
+price = 0
+[when.settings.temperature]
+softening = 100
+[when.settings.temperature.bed]
+cool = 60
+engineering = 60
+supertack = 35
+textured_cool = 40
+textured_pei = 45
+[when.settings.temperature.first_layer_bed]
+cool = 60
+engineering = 60
+supertack = 35
+textured_cool = 40
+textured_pei = 45
+
+[[when]]
+printer = ["qidi/q2", "qidi/x-base"]
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.flow]
+max_volumetric_speed = 10
+ratio = 0.95
+[when.settings.gcode]
+filament_end = '''
+; Filament-specific end gcode 
+;END gcode for filament'''
+filament_start = '''
+; Filament start gcode'''
+[when.settings.temperature]
+chamber = 60
+
+[[when]]
+printer = ["qidi/marlin-base", "qidi/x-max-3", "qidi/x-plus-3", "qidi/x-smart-3", "qidi/x-smart-5"]
+nozzle = 0.4
+[when.settings.pressure_advance]
+value = 0.03
+
+[[when]]
+printer = ["qidi/marlin-base", "qidi/x-max-3", "qidi/x-plus-3", "qidi/x-smart-3", "qidi/x-smart-5"]
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.flow]
+max_volumetric_speed = 8
+ratio = 0.94
+
+[[when]]
+printer = "qidi/x-max-4"
+[when.settings.gcode]
+filament_end = '''
+; Filament-specific end gcode 
+;END gcode for filament'''
+filament_start = '''
+; Filament start gcode'''
+[when.settings.material]
+adhesiveness = 500
+price = 0
+[when.settings.prime_volume]
+filament_change = 30
+[when.settings.temperature]
+softening = 100
+[when.settings.temperature.bed]
+cool = 60
+engineering = 60
+supertack = 0
+textured_cool = 40
+textured_pei = 45
+[when.settings.temperature.first_layer_bed]
+cool = 60
+engineering = 60
+supertack = 0
+textured_cool = 40
+textured_pei = 45
+
+[[when]]
+printer = ["qidi/x-plus-5", "qidi/x-smart-5"]
+[when.settings.auxiliary_fan]
+off_first_layers = 3
+[when.settings.drying]
+cooling_temperature = [35]
+softening_temperature = [40]
+[when.settings.drying.ams]
+heat_distortion_temperature = [45]
+suitable_models = ["1"]
+temperature = [40, 40, 40, 40]
+time = [8, 8, 8, 8]
+[when.settings.drying.chamber]
+bed_temperature = [90]
+time = [12]
+[when.settings.gcode]
+filament_end = '''
+; Filament-specific end gcode 
+;END gcode for filament'''
+filament_start = '''
+; Filament start gcode'''
+[when.settings.material]
+adhesiveness = 500
+price = 0
+[when.settings.prime_tower]
+temperature_drop = 0
+[when.settings.prime_volume]
+filament_change = 30
+[when.settings.temperature]
+softening = 100
+[when.settings.temperature.bed]
+engineering = 110
+supertack = 0
+textured_cool = 0
+textured_pei = 110
+[when.settings.temperature.first_layer_bed]
+engineering = 110
+supertack = 0
+textured_cool = 0
+textured_pei = 110

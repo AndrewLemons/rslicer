@@ -1,0 +1,24 @@
+schema = 1
+kind = "filament"
+id = "beta/tpu-matte"
+name = "TPU Matte"
+extends = "beta/tpu-base"
+
+[for]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/h2d", "bambu/p1p", "bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.cooling]
+min_layer_time = 14
+
+[settings.material]
+vendor = "BETA"
+
+[settings.temperature]
+first_layer_nozzle = 225
+nozzle = 225
+
+[[when]]
+printer = ["bambu/p1p", "bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+[when.settings.temperature]
+max_nozzle = 240

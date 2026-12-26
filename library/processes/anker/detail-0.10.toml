@@ -1,0 +1,24 @@
+schema = 1
+kind = "process"
+id = "anker/detail-0.10"
+name = "Detail"
+extends = "anker/base"
+
+[for]
+printer = "anker/base"
+nozzle = 0.4
+
+[settings.bottom_shell]
+layers = 7
+
+[settings.flow_ratio]
+bridge = 0.7
+
+[settings.layer]
+height = 0.1
+
+[settings.skirt]
+layers = 3
+
+[settings.top_shell]
+layers = 9

@@ -1,0 +1,205 @@
+schema = 1
+kind = "filament"
+id = "creality/soleyin-ultra-pla"
+name = "Soleyin Ultra PLA"
+extends = "creality/pla-base"
+
+[[for]]
+printer = ["creality/ender-3-v3", "creality/ender-3-v3-plus", "creality/ender-3-v4", "creality/k1-cfs-c", "creality/k1-max-cfs-c", "creality/k1c-cfs-c", "creality/k2-se"]
+
+[[for]]
+printer = ["creality/ender-3-v3-ke", "creality/ender-3-v3-se", "creality/hi", "creality/k1c", "creality/k2", "creality/k2-plus", "creality/k2-pro", "creality/sermoon-m300", "creality/sparkx-i7"]
+nozzle = 0.4
+
+[settings.auxiliary_fan]
+speed = 0
+
+[settings.flow]
+max_volumetric_speed = 16
+ratio = 0.97
+
+[settings.material]
+density = 1.25
+price = 6
+vendor = "Creality"
+
+[settings.pressure_advance]
+value = 0.066
+
+[settings.temperature]
+chamber = 0
+max_nozzle = 240
+softening = 70
+
+[[when]]
+printer = ["creality/ender-3-v3", "creality/ender-3-v3-plus"]
+[when.settings.fan.overhang]
+threshold = "25%"
+[when.settings.flow]
+max_volumetric_speed = 18
+ratio = 0.98
+[when.settings.pressure_advance]
+enabled = true
+[when.settings.retraction]
+before_wipe = "70%"
+[when.settings.temperature]
+max_nozzle = 230
+
+[[when]]
+printer = "creality/ender-3-v3-ke"
+[when.settings.cooling]
+min_layer_time = 12
+[when.settings.flow]
+ratio = 0.96
+[when.settings.pressure_advance]
+enabled = true
+value = 0.05
+[when.settings.retraction]
+before_wipe = "100%"
+deretraction_speed = 40
+length = 0.6
+min_travel = 1
+speed = 40
+[when.settings.temperature]
+softening = 60
+[when.settings.wipe]
+distance = 2
+
+[[when]]
+printer = "creality/ender-3-v3-plus"
+[when.settings.gcode]
+filament_end = '''
+;filament end gcode 
+'''
+filament_start = '''
+;filament start gcode
+'''
+[when.settings.retraction]
+length = 0.8
+
+[[when]]
+printer = "creality/ender-3-v3-se"
+[when.settings.cooling]
+min_layer_time = 12
+[when.settings.flow]
+ratio = 0.96
+[when.settings.pressure_advance]
+enabled = true
+value = 0.05
+[when.settings.retraction]
+before_wipe = "90%"
+deretraction_speed = 15
+speed = 15
+[when.settings.temperature]
+softening = 60
+
+[[when]]
+printer = "creality/ender-3-v4"
+[when.settings.auxiliary_fan]
+speed = 80
+[when.settings.cooling]
+min_layer_time = 14
+[when.settings.flow]
+max_volumetric_speed = 14
+ratio = 0.93
+[when.settings.pressure_advance]
+enabled = true
+value = 0.024
+[when.settings.retraction]
+min_travel = 1
+[when.settings.temperature]
+chamber = 35
+softening = 60
+
+[[when]]
+printer = "creality/hi"
+[when.settings.flow]
+max_volumetric_speed = 18
+[when.settings.pressure_advance]
+value = 0.068
+[when.settings.temperature]
+max_nozzle = 230
+
+[[when]]
+printer = "creality/k1-cfs-c"
+[when.settings.pressure_advance]
+value = 0.074
+
+[[when]]
+printer = ["creality/k1-cfs-c", "creality/k1-max-cfs-c", "creality/k1c", "creality/k1c-cfs-c"]
+[when.settings.auxiliary_fan]
+speed = 80
+[when.settings.flow]
+ratio = 0.99
+[when.settings.wipe]
+distance = 1
+
+[[when]]
+printer = "creality/k2"
+[when.settings.auxiliary_fan]
+speed = 95
+[when.settings.cooling]
+min_layer_time = 14
+[when.settings.pressure_advance]
+value = 0.06
+[when.settings.temperature]
+control_chamber = false
+[when.settings.temperature.first_layer_bed]
+engineering = 55
+
+[[when]]
+printer = "creality/k2-plus"
+[when.settings.auxiliary_fan]
+speed = 80
+[when.settings.flow]
+max_volumetric_speed = 18
+ratio = 0.98
+[when.settings.pressure_advance]
+value = 0.06
+[when.settings.temperature]
+chamber = 35
+
+[[when]]
+printer = "creality/k2-pro"
+[when.settings.auxiliary_fan]
+speed = 95
+[when.settings.temperature]
+chamber = 35
+
+[[when]]
+printer = ["creality/k2-pro", "creality/sermoon-m300"]
+[when.settings.cooling]
+min_layer_time = 14
+[when.settings.pressure_advance]
+value = 0.06
+[when.settings.temperature.bed]
+cool = 0
+[when.settings.temperature.first_layer_bed]
+cool = 0
+engineering = 55
+
+[[when]]
+printer = "creality/k2-se"
+[when.settings.flow]
+ratio = 0.95
+[when.settings.pressure_advance]
+value = 0.05
+[when.settings.retraction]
+before_wipe = "90%"
+
+[[when]]
+printer = "creality/sparkx-i7"
+[when.settings.cooling]
+min_layer_time = 14
+[when.settings.exhaust_fan]
+during_print_speed = 0
+on_completion_speed = 0
+[when.settings.flow]
+max_volumetric_speed = 10
+ratio = 0.95
+[when.settings.pressure_advance]
+enabled = true
+value = 0.05
+[when.settings.retraction]
+before_wipe = "100%"
+length = 0.6

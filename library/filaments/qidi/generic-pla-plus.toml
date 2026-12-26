@@ -1,0 +1,42 @@
+schema = 1
+kind = "filament"
+id = "qidi/generic-pla-plus"
+name = "Generic PLA+"
+extends = "qidi/pla-base"
+
+[for]
+printer = ["qidi/klipper-base", "qidi/marlin-base"]
+
+[settings.auxiliary_fan]
+speed = 0
+
+[settings.material]
+vendor = "Generic"
+
+[settings.temperature]
+first_layer_nozzle = 220
+nozzle = 230
+
+[[when]]
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.flow]
+max_volumetric_speed = 12
+
+[[when]]
+printer = "qidi/q1-pro"
+[when.settings.fan]
+off_first_layers = 1
+[when.settings.flow]
+max_volumetric_speed = 12
+[when.settings.temperature]
+nozzle = 220
+
+[[when]]
+printer = ["qidi/q-base", "qidi/x-max-4", "qidi/x-plus-4", "qidi/x-plus-5"]
+[when.settings.temperature]
+first_layer_nozzle = 230
+
+[[when]]
+printer = ["qidi/q2c", "qidi/x-max-4", "qidi/x-plus-5"]
+[when.settings.auxiliary_fan]
+speed = 100

@@ -1,0 +1,26 @@
+schema = 1
+kind = "filament"
+id = "flsun/generic-pla-high-speed"
+name = "Generic PLA High Speed"
+extends = "flsun/pla-base"
+replaces = "generic/pla-high-speed"
+
+[filament]
+codes = { bambu = "GFL95" }
+
+[for]
+printer = ["flsun/s1", "flsun/t1"]
+
+[settings.flow]
+max_volumetric_speed = 110
+
+[settings.material]
+vendor = "Generic"
+
+[settings.ramming.multi_tool]
+enabled = true
+
+[[when]]
+printer = "flsun/t1"
+[when.settings.flow]
+max_volumetric_speed = 60

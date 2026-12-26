@@ -1,0 +1,51 @@
+schema = 1
+kind = "process"
+id = "anker/fast-0.20"
+name = "Fast"
+extends = "anker/base"
+
+[for]
+printer = "anker/base"
+nozzle = 0.4
+
+[settings.acceleration]
+bridge = 1500
+default = 6000
+first_layer = 2500
+inner_wall = 6000
+outer_wall = 3000
+top_surface = 2500
+travel = 6000
+
+[settings.bottom_shell]
+thickness = 0
+
+[settings.jerk]
+default = 9
+first_layer = 9
+inner_wall = 9
+outer_wall = 9
+top_surface = 9
+travel = 10
+
+[settings.layer]
+first_layer_height = 0.2
+height = 0.2
+
+[settings.sparse_infill]
+density = "10%"
+
+[settings.speed]
+gap_fill = 300
+inner_wall = 600
+sparse_infill = 600
+support = 360
+top_surface = 360
+travel = 500
+
+[settings.top_shell]
+layers = 4
+thickness = 0
+
+[settings.travel]
+avoid_crossing_walls = false

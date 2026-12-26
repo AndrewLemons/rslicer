@@ -1,0 +1,8 @@
+schema = 1
+kind = "filament"
+id = "goofoo/95a-tpu"
+name = "95A TPU"
+extends = "goofoo/tpu-base"
+
+[settings.material]
+vendor = "Goofoo"

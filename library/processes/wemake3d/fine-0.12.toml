@@ -1,0 +1,17 @@
+schema = 1
+kind = "process"
+id = "wemake3d/fine-0.12"
+name = "Fine"
+extends = "wemake3d/base"
+
+[for]
+printer = "wemake3d/base"
+nozzle = 0.3
+
+[settings.layer]
+first_layer_height = 0.24
+height = 0.12
+
+[settings.line_width]
+inner_wall = 0.4
+sparse_infill = 0.4

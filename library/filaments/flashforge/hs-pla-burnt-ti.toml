@@ -1,0 +1,74 @@
+schema = 1
+kind = "filament"
+id = "flashforge/hs-pla-burnt-ti"
+name = "HS PLA Burnt Ti"
+extends = "flashforge/pla-base"
+
+[[for]]
+printer = ["flashforge/guider4", "flashforge/guider4-pro"]
+nozzle = [0.6, 0.8]
+
+[[for]]
+printer = ["flashforge/guider4", "flashforge/guider4-pro"]
+nozzle_flow = "high"
+
+[settings.cooling]
+min_layer_time = 8
+
+[settings.flow]
+max_volumetric_speed = 28
+
+[settings.material]
+vendor = "Flashforge"
+
+[settings.temperature]
+max_nozzle = 230
+min_nozzle = 200
+nozzle = 200
+
+[[when]]
+nozzle = 0.4
+[when.settings.cooling]
+min_layer_time = 4
+[when.settings.flow]
+max_volumetric_speed = 49
+ratio = 0.98
+[when.settings.pressure_advance]
+value = 0.031
+[when.settings.temperature]
+max_nozzle = 240
+min_nozzle = 190
+nozzle = 210
+
+[[when]]
+nozzle = 0.8
+[when.settings.temperature]
+max_nozzle = 240
+min_nozzle = 190
+[when.settings.temperature.bed]
+engineering = 50
+high_temperature = 50
+textured_cool = 40
+textured_pei = 50
+[when.settings.temperature.first_layer_bed]
+engineering = 50
+high_temperature = 50
+textured_cool = 40
+textured_pei = 50
+
+[[when]]
+nozzle = 0.6
+nozzle_flow = "high"
+[when.settings.cooling]
+min_layer_time = 9
+[when.settings.flow]
+max_volumetric_speed = 35
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+; right_extruder_material:PLA
+
+
+'''
+[when.settings.ramming]
+parameters = { line_width = "105%", line_spacing = "105%", flow = [9.87097, 10.129, 10.129, 10.9247, 14.1505, 18.1505, 19.7634, 19.7419, 19.8925, 19.5484, 13.9785, 4.45161, 0.0430108, 0.236559, 0.473118, 0.301075], curve = [[0.05, 9.73979], [0.45, 10.2409], [0.95, 11.2409], [1.45, 19.5688], [1.95, 19.5925], [2.45, 19.9355], [2.95, 0.503226], [3.45, 0.331183], [3.95, 0.116129], [4.45, 7.6], [4.95, 7.6]] }

@@ -1,0 +1,74 @@
+schema = 1
+kind = "filament"
+id = "eryone/petg-cf"
+name = "PETG-CF"
+extends = "base/petg-cf"
+
+[for]
+printer = "eryone/thinker-x400"
+
+[settings.auxiliary_fan]
+speed = 70
+
+[settings.cooling]
+min_layer_time = 7
+min_speed = 20
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.fan]
+max_speed = 90
+min_speed = 50
+support_interface_speed = 80
+
+[settings.fan.overhang]
+threshold = "25%"
+
+[settings.flow]
+max_volumetric_speed = 14
+ratio = 0.94
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+SET_FAN_SPEED FAN=filter_fan SPEED=0
+'''
+filament_start = '''
+; filament start gcode
+SET_FAN_SPEED FAN=filter_fan SPEED=1'''
+
+[settings.material]
+density = 1.24
+min_nozzle_hardness = 0
+price = 20
+vendor = "Eryone"
+
+[settings.retraction]
+length = 1
+
+[settings.temperature]
+first_layer_nozzle = 250
+min_nozzle = 225
+nozzle = 245
+softening = 80
+
+[settings.temperature.bed]
+cool = 60
+engineering = 60
+high_temperature = 80
+supertack = 35
+textured_pei = 60
+
+[settings.temperature.first_layer_bed]
+cool = 60
+engineering = 60
+high_temperature = 80
+supertack = 35
+textured_pei = 60
+
+[[when]]
+nozzle = 0.2
+[when.settings.flow]
+max_volumetric_speed = 2

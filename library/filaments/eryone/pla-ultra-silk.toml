@@ -1,0 +1,20 @@
+schema = 1
+kind = "filament"
+id = "eryone/pla-ultra-silk"
+name = "pla-Ultra Silk"
+extends = "eryone/pla-base"
+
+[for]
+printer = "eryone/thinker-x400"
+nozzle = 0.4
+
+[settings.flow]
+max_volumetric_speed = 15
+ratio = 0.97
+
+[settings.material]
+vendor = "Eryone"
+
+[settings.temperature]
+first_layer_nozzle = 230
+nozzle = 230

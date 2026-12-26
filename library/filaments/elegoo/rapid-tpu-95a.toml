@@ -1,0 +1,28 @@
+schema = 1
+kind = "filament"
+id = "elegoo/rapid-tpu-95a"
+name = "Rapid TPU 95A"
+extends = "elegoo/tpu-base"
+replaces = "elegoo/rapid-tpu-95a-general"
+
+[[for]]
+printer = ["elegoo/centauri", "elegoo/centauri-2", "elegoo/centauri-carbon", "elegoo/centauri-carbon-2", "elegoo/neptune", "elegoo/neptune-2", "elegoo/neptune-2d", "elegoo/neptune-2s", "elegoo/neptune-3", "elegoo/neptune-x", "elegoo/orangestorm-giga"]
+
+[[for]]
+printer = ["elegoo/neptune-3-max", "elegoo/neptune-3-plus", "elegoo/neptune-3-pro", "elegoo/neptune-4", "elegoo/neptune-4-max", "elegoo/neptune-4-plus", "elegoo/neptune-4-pro", "elegoo/orangestorm-giga"]
+nozzle = [0.4, 0.6, 0.8, 1.0]
+
+[settings.flow]
+max_volumetric_speed = 12
+
+[settings.material]
+vendor = "Elegoo"
+
+[settings.temperature]
+max_nozzle = 230
+
+[[when]]
+printer = ["elegoo/centauri", "elegoo/centauri-carbon", "elegoo/marlin-base", "elegoo/neptune-4", "elegoo/neptune-4-max", "elegoo/neptune-4-plus", "elegoo/neptune-4-pro", "elegoo/orangestorm-giga"]
+[when.settings.pressure_advance]
+enabled = false
+value = 0.024

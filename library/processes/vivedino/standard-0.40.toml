@@ -1,0 +1,12 @@
+schema = 1
+kind = "process"
+id = "vivedino/standard-0.40"
+name = "Standard"
+extends = "vivedino/base"
+
+[for]
+printer = ["vivedino/xplorer-dual-gantry", "vivedino/xplorer-idex", "vivedino/xplorer-iqex", "vivedino/xplorer-single"]
+nozzle = 0.8
+
+[settings.layer]
+height = 0.4

@@ -1,0 +1,23 @@
+schema = 1
+kind = "process"
+id = "peopoly/extra-draft-0.28"
+name = "Extra Draft"
+extends = "peopoly/base"
+
+[for]
+printer = "peopoly/magneto-x"
+nozzle = 0.4
+
+[settings.layer]
+height = 0.28
+
+[settings.line_width]
+top_surface = 0.45
+
+[settings.speed]
+first_layer = 50
+inner_wall = 180
+outer_wall = 150
+
+[settings.support]
+threshold_angle = 40

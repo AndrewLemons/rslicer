@@ -1,0 +1,23 @@
+schema = 1
+kind = "printer"
+id = "seckit/go3"
+name = "Go3"
+extends = "seckit/base"
+
+[printer]
+maker = "SecKit"
+model = "Seckit Go3"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/seckit/go3.png"
+bed = { model = "assets/seckit/go3-bed.stl", texture = "assets/seckit/go3-bed.svg" }
+default = { process = "seckit/standard-0.20", filaments = ["seckit/generic-petg"] }
+starter_filaments = ["seckit/generic-abs", "seckit/generic-asa", "seckit/generic-pa", "seckit/generic-pa-cf", "seckit/generic-pc", "seckit/generic-petg", "seckit/generic-pla", "seckit/generic-pla-cf", "seckit/generic-pva", "seckit/generic-tpu"]
+codes = { seckit = "SK-Go3" }
+
+[installed]
+nozzle_material = "hardened_steel"
+
+[settings.bed]
+printable_height = 275

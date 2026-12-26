@@ -1,0 +1,35 @@
+schema = 1
+kind = "filament"
+id = "artillery/generic-abs"
+name = "Generic ABS"
+extends = "base/abs"
+replaces = "generic/abs"
+
+[filament]
+codes = { bambu = "GFB99" }
+
+[for]
+printer = ["artillery/genius", "artillery/genius-pro", "artillery/hornet", "artillery/sidewinder-x1", "artillery/sidewinder-x2"]
+
+[settings.exhaust_fan]
+during_print_speed = 60
+
+[settings.flow]
+ratio = 0.926
+
+[settings.material]
+vendor = "Generic"
+
+[settings.temperature]
+max_nozzle = 270
+
+[settings.temperature.bed]
+cool = 105
+engineering = 105
+high_temperature = 105
+textured_pei = 45
+
+[settings.temperature.first_layer_bed]
+cool = 105
+high_temperature = 105
+textured_pei = 45

@@ -1,0 +1,50 @@
+schema = 1
+kind = "process"
+id = "flashforge/detail-0.12"
+name = "Detail"
+extends = "flashforge/base"
+
+[for]
+printer = "flashforge/guider-2s"
+
+[settings.acceleration.to_deceleration]
+enabled = true
+
+[settings.bottom_shell]
+layers = 4
+thickness = 0.8
+
+[settings.ironing]
+flow = "10%"
+line_spacing = 0.15
+speed = 30
+
+[settings.layer]
+first_layer_height = 0.2
+height = 0.12
+
+[settings.output]
+label_objects = true
+
+[settings.sparse_infill.combination]
+enabled = true
+
+[settings.speed]
+bridge = 80
+outer_wall = 40
+skirt = 10
+slow_layers = 2
+travel = 70
+
+[settings.support]
+pattern = "default"
+
+[settings.support.tree]
+branch_diameter = 2
+
+[settings.top_shell]
+layers = 4
+
+[settings.wall]
+generator = "arachne"
+loops = 3

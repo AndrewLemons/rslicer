@@ -1,0 +1,59 @@
+schema = 1
+kind = "process"
+id = "infimech/base"
+name = "InfiMech base"
+extends = "base/common"
+abstract = true
+
+[settings.acceleration]
+inner_wall = 3000
+
+[settings.acceleration.to_deceleration]
+enabled = false
+
+[settings.elephant_foot]
+compensation = 0.15
+
+[settings.fuzzy_skin]
+point_distance = 0.8
+thickness = 0.3
+walls = "painted_only"
+
+[settings.output]
+label_objects = false
+
+[settings.prime_tower]
+cone_angle = 0
+width = 35
+
+[settings.speed]
+bridge = 25
+first_layer_infill = 50
+internal_bridge = 50
+
+[settings.speed.overhang]
+from_10_percent = 50
+
+[settings.support.tree]
+auto_brim = false
+branch_diameter = 2
+brim_width = 0
+
+[settings.top_shell]
+thickness = 1
+
+[settings.wall]
+detect_thin = true
+generator = "classic"
+loops = 2
+precise_outer = false
+single_on_top = true
+single_on_top_threshold = "100%"
+
+[[when]]
+printer = ["infimech/ex", "infimech/ex-aps"]
+[when.settings.sparse_infill]
+pattern = "grid"
+[when.settings.speed]
+first_layer_infill = 75
+outer_wall = 150

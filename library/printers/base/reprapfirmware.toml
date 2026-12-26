@@ -1,0 +1,120 @@
+schema = 1
+kind = "printer"
+id = "base/reprapfirmware"
+name = "RepRapFirmware base"
+abstract = true
+
+[settings.bed]
+printable_area = [[250, 0], [249.0487, 21.7889], [246.2019, 43.412], [241.4815, 64.7048], [234.9232, 85.505], [226.5769, 105.6546], [216.5064, 125], [204.788, 143.3941], [191.5111, 160.6969], [176.7767, 176.7767], [160.6969, 191.5111], [143.3941, 204.788], [125, 216.5064], [105.6546, 226.5769], [85.505, 234.9232], [64.7048, 241.4815], [43.412, 246.2019], [21.7889, 249.0487], [0, 250], [-21.7889, 249.0487], [-43.412, 246.2019], [-64.7048, 241.4815], [-85.505, 234.9232], [-105.6546, 226.5769], [-125, 216.5064], [-143.3941, 204.788], [-160.6969, 191.5111], [-176.7767, 176.7767], [-191.5111, 160.6969], [-204.788, 143.3941], [-216.5064, 125], [-226.5769, 105.6546], [-234.9232, 85.505], [-241.4815, 64.7048], [-246.2019, 43.412], [-249.0487, 21.7889], [-250, 0], [-249.0487, -21.7889], [-246.2019, -43.412], [-241.4815, -64.7048], [-234.9232, -85.505], [-226.5769, -105.6546], [-216.5064, -125], [-204.788, -143.3941], [-191.5111, -160.6969], [-176.7767, -176.7767], [-160.6969, -191.5111], [-143.3941, -204.788], [-125, -216.5064], [-105.6546, -226.5769], [-85.505, -234.9232], [-64.7048, -241.4815], [-43.412, -246.2019], [-21.7889, -249.0487], [0, -250], [21.7889, -249.0487], [43.412, -246.2019], [64.7048, -241.4815], [85.505, -234.9232], [105.6546, -226.5769], [125, -216.5064], [143.3941, -204.788], [160.6969, -191.5111], [176.7767, -176.7767], [191.5111, -160.6969], [204.788, -143.3941], [216.5064, -125], [226.5769, -105.6546], [234.9232, -85.505], [241.4815, -64.7048], [246.2019, -43.412], [249.0487, -21.7889]]
+printable_height = 500
+
+[settings.clearance]
+height_to_lid = 70
+height_to_rod = 70
+radius = 75
+
+[settings.extruder]
+color = "#FCE94F"
+
+[settings.gcode]
+before_layer_change = '''
+;BEFORE_LAYER_CHANGE
+;[layer_z]
+{if layer_num == 1}M104 S[nozzle_temperature] ; Step down from first layer temp to print temp{endif}
+G92 E0
+'''
+end = '''
+{if max_layer_z < max_print_height}G1 Z{z_offset+min(max_layer_z+1, max_print_height)} F720 ; Move print head up{endif}
+G1 X0 Y200 F3600 ; park
+{if max_layer_z < max_print_height}G1 Z{z_offset+min(max_layer_z+49, max_print_height)} F720 ; Move print head further up{endif}
+M221 S100 ; reset flow
+M900 K0 ; reset LA
+M104 S0 ; turn off temperature
+M140 S0 ; turn off heatbed
+M107 ; turn off fan
+M84 ; disable motors'''
+filament_change = '''
+{if layer_num >= 0}
+G92 E0
+G1 E-5 F3000
+G1 E-155 F5000
+T[next_extruder]
+{if layer_num == 0}
+M109 S[first_layer_temperature]
+{else}
+M109 S[nozzle_temperature]
+{endif}
+G1 E160 F5000
+G92 E0
+{endif}'''
+flavor = "reprap_firmware"
+layer_change = '''
+;AFTER_LAYER_CHANGE
+;[layer_z]'''
+pause = '''
+M601'''
+start = '''
+M140 P0 S{first_layer_bed_temperature[0]} ; set bed temp
+G10 P0 R{first_layer_temperature[0] + standby_temperature_delta} S{first_layer_temperature[0]}
+
+M83 ; use relative distances for extrusion
+G90 ; use absolute coordinates
+
+M98 P"0:/sys/meltingplot/print_start"'''
+
+[settings.layer]
+max_height = 0.4
+min_height = 0.08
+
+[settings.limits.max_acceleration]
+extruding = 5000
+retracting = 5000
+travel = 5000
+x = 5000
+y = 5000
+z = 5000
+
+[settings.limits.max_jerk]
+e = 15
+x = 15
+y = 15
+
+[settings.limits.max_speed]
+e = 25
+x = 300
+y = 300
+
+[settings.prime_tower]
+purge = false
+
+[settings.retraction]
+before_wipe = "70%"
+deretraction_speed = 60
+length = 6
+min_travel = 1
+on_layer_change = true
+speed = 60
+
+[settings.retraction.tool_change]
+length = 3
+
+[settings.wipe]
+enabled = true
+
+[settings.z_hop]
+type = "auto"
+
+[[when]]
+nozzle = 0.4
+[when.settings.layer]
+max_height = 0.32
+
+[[when]]
+nozzle = 0.7
+[when.settings.layer]
+max_height = 0.56
+
+[[when]]
+nozzle = 1.0
+[when.settings.layer]
+max_height = 0.8

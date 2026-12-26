@@ -1,0 +1,150 @@
+schema = 1
+kind = "filament"
+id = "anycubic/pla-matte"
+name = "PLA Matte"
+extends = "anycubic/pla-base"
+
+[[for]]
+printer = ["anycubic/kobra-3", "anycubic/kobra-3-max", "anycubic/kobra-3-max-v2", "anycubic/kobra-3-v2", "anycubic/kobra-s1-max", "anycubic/kobra-x"]
+nozzle = 0.4
+
+[[for]]
+printer = ["anycubic/kobra-3-max-v2", "anycubic/kobra-s1-max"]
+nozzle = [0.6, 0.8]
+
+[settings.flow]
+max_volumetric_speed = 8
+ratio = 1
+
+[settings.material]
+vendor = "Anycubic"
+
+[[when]]
+nozzle = 0.4
+[when.settings.cooling]
+min_layer_time = 10
+[when.settings.flow]
+max_volumetric_speed = 9
+ratio = 0.98
+[when.settings.retraction]
+deretraction_speed = 0
+length = 0.8
+speed = 30
+[when.settings.temperature]
+nozzle = 210
+
+[[when]]
+printer = ["anycubic/kobra-3-max", "anycubic/kobra-3-max-v2"]
+[when.settings.cooling]
+min_layer_time = 9
+[when.settings.filament_change]
+unloading_speed = 90
+unloading_start_speed = 100
+[when.settings.flow]
+max_volumetric_speed = 12
+ratio = 0.95
+[when.settings.pressure_advance]
+value = 0.03
+[when.settings.temperature.bed]
+high_temperature = 60
+textured_pei = 60
+[when.settings.temperature.first_layer_bed]
+high_temperature = 60
+textured_pei = 60
+
+[[when]]
+printer = ["anycubic/kobra-3-max", "anycubic/kobra-3-max-v2"]
+nozzle = 0.4
+[when.settings.flow]
+max_volumetric_speed = 13
+ratio = 0.98
+[when.settings.retraction]
+before_wipe = "0%"
+extra_restart_length = 0
+min_travel = 1
+on_layer_change = true
+[when.settings.temperature.bed]
+high_temperature = 65
+textured_pei = 65
+[when.settings.temperature.first_layer_bed]
+high_temperature = 65
+textured_pei = 65
+[when.settings.wipe]
+distance = 1
+enabled = true
+[when.settings.z_hop]
+above = 0.3
+below = 499
+height = 0.4
+surfaces = "all"
+type = "slope"
+
+[[when]]
+printer = ["anycubic/kobra-3-max", "anycubic/kobra-3-max-v2"]
+nozzle = 0.6
+[when.settings.filament_change]
+unloading_speed = 0
+unloading_start_speed = 0
+[when.settings.flow]
+max_volumetric_speed = 8
+ratio = 0.97
+
+[[when]]
+printer = "anycubic/kobra-3-v2"
+[when.settings.fan]
+full_speed_layer = 3
+[when.settings.temperature.bed]
+high_temperature = 65
+textured_pei = 65
+[when.settings.temperature.first_layer_bed]
+high_temperature = 65
+textured_pei = 65
+
+[[when]]
+printer = "anycubic/kobra-s1-max"
+nozzle = 0.4
+[when.settings.cooling]
+min_layer_time = 8
+[when.settings.flow]
+max_volumetric_speed = 12
+[when.settings.material]
+density = 1.31
+[when.settings.pressure_advance]
+value = 0.032
+[when.settings.retraction]
+before_wipe = "0%"
+deretraction_speed = 30
+extra_restart_length = 0
+length = 0.6
+min_travel = 1
+on_layer_change = true
+[when.settings.temperature]
+first_layer_nozzle = 215
+nozzle = 205
+softening = 51
+[when.settings.wipe]
+distance = 1
+enabled = true
+[when.settings.z_hop]
+above = 0.3
+below = 249
+height = 0.4
+surfaces = "all"
+type = "slope"
+
+[[when]]
+printer = "anycubic/kobra-s1-max"
+nozzle = 0.8
+[when.settings.flow]
+max_volumetric_speed = 10
+ratio = 0.98
+[when.settings.material]
+density = 1.31
+[when.settings.temperature]
+softening = 51
+
+[[when]]
+printer = "anycubic/kobra-x"
+[when.settings.flow]
+max_volumetric_speed = 12
+ratio = 0.96

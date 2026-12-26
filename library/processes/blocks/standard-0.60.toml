@@ -1,0 +1,26 @@
+schema = 1
+kind = "process"
+id = "blocks/standard-0.60"
+name = "Standard"
+extends = "blocks/base"
+
+[for]
+printer = "blocks/pro-s100"
+nozzle = 1.2
+
+[settings.bottom_shell]
+layers = 2
+
+[settings.layer]
+height = 0.6
+
+[settings.line_width]
+default = 1.22
+internal_solid_infill = 1.22
+outer_wall = 1.22
+sparse_infill = 1.22
+support = 1.22
+top_surface = 1.22
+
+[settings.top_shell]
+layers = 3

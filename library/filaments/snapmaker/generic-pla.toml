@@ -1,0 +1,20 @@
+schema = 1
+kind = "filament"
+id = "snapmaker/generic-pla"
+name = "Generic PLA"
+extends = "generic/pla"
+replaces = "generic/pla"
+
+[for]
+printer = "snapmaker/u1"
+
+[settings.flow]
+max_volumetric_speed = 12
+
+[[when]]
+nozzle = 0.2
+[when.settings.flow]
+max_volumetric_speed = 1.6
+[when.settings.ramming.multi_tool]
+flow = 2
+volume = 1

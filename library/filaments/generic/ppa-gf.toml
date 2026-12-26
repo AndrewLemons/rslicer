@@ -1,0 +1,27 @@
+schema = 1
+kind = "filament"
+id = "generic/ppa-gf"
+name = "PPA-GF"
+extends = "base/ppa-gf"
+
+[filament]
+codes = { bambu = "GFN96" }
+
+[settings.gcode]
+filament_start = '''
+; Filament gcode
+'''
+
+[settings.material]
+vendor = "Generic"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 8
+volume = 5
+
+[settings.temperature.bed]
+supertack = 0
+
+[settings.temperature.first_layer_bed]
+supertack = 0

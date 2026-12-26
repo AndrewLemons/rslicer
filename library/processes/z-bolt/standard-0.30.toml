@@ -1,0 +1,13 @@
+schema = 1
+kind = "process"
+id = "z-bolt/standard-0.30"
+name = "Standard"
+extends = "z-bolt/base"
+description = "It has a big layer height, and results in apparent layer lines and ordinary printing quality and printing time."
+
+[for]
+printer = "z-bolt/base"
+nozzle = 0.6
+
+[settings.layer]
+height = 0.3

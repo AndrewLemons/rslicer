@@ -1,0 +1,36 @@
+schema = 1
+kind = "filament"
+id = "dremc/asa-base"
+name = "DREMC ASA base"
+extends = "base/asa"
+abstract = true
+
+[settings.flow]
+max_volumetric_speed = 15
+ratio = 0.92
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+
+[settings.material]
+density = 1.09
+price = 36
+shrinkage_xy = "99.7%"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 12
+
+[settings.temperature.bed]
+engineering = 110
+high_temperature = 110
+supertack = 0
+textured_pei = 110
+
+[settings.temperature.first_layer_bed]
+engineering = 110
+high_temperature = 110
+supertack = 0
+textured_pei = 110

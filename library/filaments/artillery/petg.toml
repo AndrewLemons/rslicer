@@ -1,0 +1,137 @@
+schema = 1
+kind = "filament"
+id = "artillery/petg"
+name = "PETG"
+extends = "base/petg"
+
+[for]
+printer = ["artillery/klipper-base", "artillery/sidewinder-x3-plus", "artillery/sidewinder-x3-pro"]
+
+[settings.auxiliary_fan]
+speed = 50
+
+[settings.cooling]
+min_layer_time = 12
+
+[settings.exhaust_fan]
+during_print_speed = 100
+on_completion_speed = 100
+
+[settings.fan]
+min_speed = 10
+
+[settings.fan.overhang]
+speed = 90
+
+[settings.flow]
+max_volumetric_speed = 1
+ratio = 0.98
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode '''
+
+[settings.material]
+density = 1.24
+min_nozzle_hardness = 0
+price = 20
+vendor = "Artillery"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.05
+
+[settings.retraction]
+length = 1.3
+speed = 40
+
+[settings.temperature]
+first_layer_nozzle = 250
+nozzle = 250
+softening = 220
+
+[settings.temperature.bed]
+cool = 70
+supertack = 35
+
+[settings.temperature.first_layer_bed]
+cool = 70
+supertack = 35
+
+[settings.z_hop]
+height = 0.4
+
+[[when]]
+printer = "artillery/m1-pro"
+nozzle = 0.4
+[when.settings.cooling]
+min_speed = 20
+[when.settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 0
+[when.settings.fan]
+max_speed = 90
+min_speed = 40
+[when.settings.fan.overhang]
+speed = 100
+[when.settings.flow]
+max_volumetric_speed = 12
+ratio = 0.95
+[when.settings.material]
+density = 1.27
+[when.settings.pressure_advance]
+value = 0.063
+[when.settings.retraction]
+before_wipe = "0%"
+deretraction_speed = 30
+length = 0.8
+speed = 30
+[when.settings.temperature]
+min_nozzle = 220
+softening = 70
+
+[[when]]
+printer = "artillery/m1-pro"
+nozzle = 0.6
+[when.settings.cooling]
+min_layer_time = 8
+[when.settings.fan]
+max_layer_time = 80
+max_speed = 100
+min_speed = 100
+off_first_layers = 2
+[when.settings.flow]
+max_volumetric_speed = 16
+[when.settings.temperature]
+max_nozzle = 250
+
+[[when]]
+printer = "artillery/m1-pro"
+nozzle = 0.8
+[when.settings.fan]
+max_speed = 60
+min_speed = 20
+off_first_layers = 2
+[when.settings.flow]
+max_volumetric_speed = 16
+[when.settings.temperature]
+max_nozzle = 240
+min_nozzle = 190
+
+[[when]]
+printer = ["artillery/sidewinder-x3-plus", "artillery/sidewinder-x3-pro", "artillery/sidewinder-x4-plus", "artillery/sidewinder-x4-pro"]
+[when.settings.auxiliary_fan]
+speed = 70
+[when.settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+[when.settings.flow]
+max_volumetric_speed = 9
+[when.settings.gcode]
+filament_start = ""
+[when.settings.temperature.bed]
+cool = 35
+textured_pei = 45
+[when.settings.temperature.first_layer_bed]
+cool = 35
+textured_pei = 45

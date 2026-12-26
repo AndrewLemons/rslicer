@@ -1,0 +1,27 @@
+schema = 1
+kind = "process"
+id = "benfab/optimal-0.40"
+name = "Optimal"
+extends = "benfab/base"
+
+[for]
+printer = "benfab/450"
+nozzle = 1.0
+
+[settings.elephant_foot]
+compensation = 0.2
+
+[settings.layer]
+first_layer_height = 0.4
+height = 0.4
+
+[settings.speed]
+first_layer_infill = 55
+gap_fill = 50
+inner_wall = 150
+sparse_infill = 100
+
+[settings.speed.overhang]
+from_25_percent = 35
+from_50_percent = 15
+from_75_percent = 8

@@ -1,0 +1,81 @@
+schema = 1
+kind = "filament"
+id = "qidi/generic-asa"
+name = "Generic ASA"
+extends = "qidi/asa-base"
+replaces = "generic/asa"
+
+[filament]
+codes = { bambu = "GFB98" }
+
+[for]
+printer = ["qidi/marlin-base", "qidi/x3-base"]
+
+[settings.cooling]
+min_layer_time = 4
+
+[settings.exhaust_fan]
+during_print_speed = 0
+
+[settings.fan]
+max_layer_time = 40
+
+[settings.fan.overhang]
+speed = 100
+
+[settings.material]
+vendor = "Generic"
+
+[settings.pressure_advance]
+value = 0.035
+
+[settings.temperature]
+chamber = 55
+nozzle = 270
+
+[[when]]
+nozzle = 0.2
+[when.settings.cooling]
+min_layer_time = 3
+[when.settings.fan]
+max_layer_time = 35
+[when.settings.fan.overhang]
+speed = 80
+[when.settings.flow]
+max_volumetric_speed = 2
+[when.settings.pressure_advance]
+value = 0.021
+[when.settings.temperature]
+chamber = 0
+
+[[when]]
+printer = ["qidi/q1-pro", "qidi/x-plus-4"]
+nozzle = [0.6, 0.8]
+[when.settings.flow]
+max_volumetric_speed = 13
+[when.settings.pressure_advance]
+value = 0.014
+[when.settings.temperature]
+nozzle = 255
+
+[[when]]
+printer = ["qidi/q1-pro", "qidi/x-plus-4"]
+nozzle = 0.8
+[when.settings.pressure_advance]
+value = 0.011
+
+[[when]]
+printer = ["qidi/marlin-base", "qidi/x-max-3", "qidi/x-plus-3", "qidi/x-smart-3"]
+[when.settings.cooling]
+min_layer_time = 3
+[when.settings.exhaust_fan]
+during_print_speed = 40
+enabled = true
+[when.settings.fan]
+max_layer_time = 35
+[when.settings.fan.overhang]
+speed = 80
+[when.settings.pressure_advance]
+value = 0.021
+[when.settings.temperature]
+chamber = 0

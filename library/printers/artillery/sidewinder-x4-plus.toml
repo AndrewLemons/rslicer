@@ -1,0 +1,99 @@
+schema = 1
+kind = "printer"
+id = "artillery/sidewinder-x4-plus"
+name = "Sidewinder X4 Plus"
+extends = "artillery/klipper-base"
+
+[printer]
+maker = "Artillery"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/artillery/sidewinder-x4-plus.png"
+bed = { model = "assets/artillery/sidewinder-x4-plus-bed.stl" }
+default = { process = "artillery/standard-0.20", filaments = ["artillery/pla-basic"] }
+starter_filaments = ["artillery/abs", "artillery/petg", "artillery/pla-basic", "artillery/pla-matte", "artillery/pla-silk", "artillery/pla-tough", "artillery/tpu"]
+
+[installed]
+nozzle_material = "brass"
+
+[settings.bed]
+printable_area = [[0, 0], [300, 0], [300, 310], [0, 310]]
+printable_height = 400
+
+[settings.gcode]
+end = '''
+G91 ;Relative positioning
+G1 E-1 F2700 ;Retract a bit
+G1 E-1 Z0.2 F2400 ;Retract and raise Z
+G1 X5 Y5 F3000 ;Wipe out
+G1 Z1 ;Raise Z more
+G90 ;Absolute positionning
+G1 X-5 Y305 F3000 ;Wipe out
+M106 S0 ;Turn-off fan
+M104 S0 ;Turn-off hotend
+M140 S0 ;Turn-off bed
+M84 X Y E ;Disable all steppers but Z'''
+start = '''
+M104 S140
+M190 S[first_layer_bed_temperature]
+M109 S{temperature_vitrification[0]}
+G28;
+G1 X230 Y300 Z10 F5000
+SET_KINEMATIC_POSITION Y=0
+G1 Y20  F4000
+G1 X230 F4000
+G1 Z-1  F600 
+G1 X270 F4000
+G1 Y25  F4000
+G1 X230 F4000
+G92 E0
+G1 Z10 F1200
+G1 Y0 F5000
+G1 E-1 F3000
+M400
+SET_KINEMATIC_POSITION Y=300
+G92 E-1
+M140 S[first_layer_bed_temperature];
+M109 S[first_layer_temperature];
+G1 X0 Y0.8 Z0.8 F18000
+G92 E0
+G1 X0 Y0.8 Z0.3 E8 F600
+G92 E0
+G1 X200 Y0.8 Z0.3 F1800.0 E20.0;draw line
+G92 E0
+G1 X200 Y0 Z0.3 F1800.0 E0.08;draw line
+G92 E0
+G1 X100 Y0 Z0.3 F1800.0 E10.0;draw line
+G92 E0
+G1 X100 Y1.6 Z0.3 F1800.0 E0.16;draw line
+G92 E0
+G1 X180 Y1.6 Z0.3 F1800.0 E8;draw line
+G92 E0
+G1 X180 Y0 Z0.3 F1800.0 E0.16;draw line
+G92 E0
+G1 E-1 Z5 F18000
+G92 E0'''
+
+[settings.limits.max_acceleration]
+e = 6000
+
+[settings.limits.max_jerk]
+e = 3
+z = 0.2
+
+[settings.retraction]
+deretraction_speed = 0
+length = 1.3
+
+[[when]]
+mode = "quiet"
+[when.settings.limits.max_acceleration]
+e = 5000
+z = 200
+[when.settings.limits.max_jerk]
+e = 2.5
+z = 0.4
+[when.settings.limits.max_speed]
+x = 200
+y = 200

@@ -1,0 +1,65 @@
+schema = 1
+kind = "process"
+id = "rh3d/fast-0.20"
+name = "Fast"
+extends = "rh3d/base"
+
+[for]
+printer = "rh3d/base"
+nozzle = [0.3, 0.4, 0.5, 0.6]
+
+[settings.acceleration]
+bridge = 10000
+first_layer = 15000
+inner_wall = 25000
+internal_solid_infill = 25000
+sparse_infill = 30000
+top_surface = 15000
+travel = 15000
+
+[settings.ironing]
+speed = 150
+
+[settings.layer]
+height = 0.2
+
+[settings.notes]
+process = "fast"
+
+[settings.seam]
+position = "nearest"
+
+[settings.speed]
+bridge = 75
+gap_fill = 300
+outer_wall = 300
+top_surface = 300
+travel = 800
+
+[settings.speed.overhang]
+from_75_percent = 15
+
+[settings.travel]
+avoid_crossing_walls = false
+
+[settings.wall]
+single_on_first_layer = false
+single_on_top = false
+
+[[when]]
+printer = "rh3d/e3ng-v1.2s"
+[when.settings.acceleration]
+bridge = 5000
+first_layer = 7500
+inner_wall = 10000
+internal_solid_infill = 10000
+outer_wall = 7500
+sparse_infill = 12500
+top_surface = 7500
+travel = 10000
+[when.settings.line_width]
+top_surface = "100%"
+[when.settings.speed]
+inner_wall = 340
+internal_solid_infill = 340
+travel = 400

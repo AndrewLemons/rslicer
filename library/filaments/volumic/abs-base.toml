@@ -1,0 +1,42 @@
+schema = 1
+kind = "filament"
+id = "volumic/abs-base"
+name = "Volumic ABS base"
+extends = "base/abs"
+abstract = true
+
+[settings.exhaust_fan]
+during_print_speed = 60
+
+[settings.fan]
+min_speed = 30
+
+[settings.fan.overhang]
+speed = 70
+threshold = "95%"
+
+[settings.flow]
+ratio = 1
+
+[settings.gcode]
+filament_end = " "
+filament_start = " "
+
+[settings.material]
+price = 37.5
+
+[settings.temperature]
+max_nozzle = 240
+min_nozzle = 190
+softening = 100
+
+[settings.temperature.bed]
+cool = 90
+engineering = 90
+high_temperature = 75
+textured_pei = 90
+
+[settings.temperature.first_layer_bed]
+cool = 90
+engineering = 90
+textured_pei = 90

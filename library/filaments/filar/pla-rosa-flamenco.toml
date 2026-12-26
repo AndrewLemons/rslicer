@@ -1,0 +1,9 @@
+schema = 1
+kind = "filament"
+id = "filar/pla-rosa-flamenco"
+name = "PLA Rosa Flamenco"
+extends = "filar/pla-base"
+
+[settings.material]
+color = "#FFC7C2"
+vendor = "FilAr"

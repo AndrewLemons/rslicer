@@ -1,0 +1,75 @@
+schema = 1
+kind = "printer"
+id = "generic/belt-printer"
+name = "Belt Printer"
+extends = "base/klipper"
+
+[printer]
+maker = "Generic"
+nozzles = [0.2, 0.4, 0.6, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["standard", "high", "extra_high"]
+image = "assets/generic/belt-printer.png"
+bed = { model = "assets/generic/belt-printer-bed.stl", texture = "assets/generic/belt-printer-bed.svg" }
+default = { process = "generic/standard-0.20", filaments = ["generic/pla"] }
+starter_filaments = ["generic/pa", "generic/pa-cf", "generic/pc", "generic/petg", "generic/pla", "generic/pla-cf", "generic/pva", "generic/tpu"]
+codes = { generic = "my_belt_01" }
+
+[settings.bed]
+printable_area = [[0, 0], [350, 0], [350, 350], [0, 350]]
+
+[settings.belt]
+build_plate_tilt_x = 45
+enabled = true
+remap_x = "reversed_x"
+remap_y = "positive_z"
+remap_z = "positive_y"
+
+[settings.gcode]
+end = '''
+PRINT_END'''
+start = '''
+M190 S[bed_temperature_initial_layer_single]
+M109 S[nozzle_temperature_initial_layer]
+PRINT_START EXTRUDER=[nozzle_temperature_initial_layer] BED=[bed_temperature_initial_layer_single]
+'''
+
+[settings.limits.max_jerk]
+z = 0.2
+
+[settings.multi_material]
+single_extruder = false
+
+[settings.prime_tower]
+purge = false
+
+[settings.z_hop]
+height = 0
+
+[[when]]
+mode = "quiet"
+[when.settings.limits.max_acceleration]
+z = 200
+[when.settings.limits.max_jerk]
+z = 0.4
+[when.settings.limits.max_speed]
+x = 200
+y = 200
+
+[[when]]
+nozzle = 0.2
+[when.printer]
+default = { process = "generic/fine-0.12" }
+[when.settings.layer]
+max_height = 0.16
+
+[[when]]
+nozzle = 0.6
+[when.settings.layer]
+max_height = 0.4
+
+[[when]]
+nozzle = 0.8
+[when.settings.layer]
+max_height = 0.6
+min_height = 0.2

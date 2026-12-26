@@ -1,0 +1,55 @@
+schema = 1
+kind = "filament"
+id = "felix/pla-base"
+name = "FELIX PLA base"
+extends = "base/pla"
+abstract = true
+
+[settings.cooling]
+min_speed = 10
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.flow]
+ratio = 1
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+'''
+
+[settings.material]
+density = 1.22
+min_nozzle_hardness = 0
+
+[settings.ramming.multi_tool]
+volume = 10
+
+[settings.retraction]
+extra_restart_length = 0.05
+speed = 60
+
+[settings.temperature]
+chamber = 28
+first_layer_nozzle = 205
+idle_nozzle = 120
+max_nozzle = 230
+nozzle = 205
+softening = 60
+
+[settings.temperature.bed]
+cool = 55
+engineering = 55
+high_temperature = 55
+supertack = 35
+
+[settings.temperature.first_layer_bed]
+cool = 55
+engineering = 55
+high_temperature = 55
+supertack = 35

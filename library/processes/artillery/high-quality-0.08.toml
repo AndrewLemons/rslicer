@@ -1,0 +1,54 @@
+schema = 1
+kind = "process"
+id = "artillery/high-quality-0.08"
+name = "High Quality"
+extends = "artillery/base"
+
+[for]
+printer = "artillery/klipper-base"
+nozzle = [0.2, 0.4]
+
+[settings.acceleration]
+default = 3000
+outer_wall = 2000
+
+[settings.layer]
+height = 0.08
+
+[settings.speed]
+inner_wall = 120
+internal_solid_infill = 150
+outer_wall = 60
+sparse_infill = 150
+
+[[when]]
+printer = "artillery/m1-pro"
+[when.settings.acceleration]
+default = 4000
+[when.settings.multi_material]
+prime_all_extruders = true
+[when.settings.sparse_infill]
+pattern = "gyroid"
+[when.settings.speed]
+inner_wall = 150
+sparse_infill = 100
+top_surface = 150
+[when.settings.support]
+style = "grid"
+type = "normal_auto"
+[when.settings.top_shell]
+thickness = 0.8
+
+[[when]]
+printer = "artillery/m1-pro"
+nozzle = 0.4
+[when.settings.bottom_shell]
+layers = 7
+[when.settings.prime_tower]
+width = 25
+[when.settings.speed]
+gap_fill = 210
+inner_wall = 120
+sparse_infill = 150
+[when.settings.top_shell]
+layers = 9

@@ -1,0 +1,15 @@
+schema = 1
+kind = "process"
+id = "elegoo/optimal-0.24"
+name = "Optimal"
+extends = "elegoo/base"
+
+[for]
+printer = ["elegoo/klipper-base", "elegoo/marlin-base"]
+nozzle = 0.6
+
+[settings.layer]
+height = 0.24
+
+[settings.line_width]
+first_layer = 0.8

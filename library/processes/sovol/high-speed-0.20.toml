@@ -1,0 +1,102 @@
+schema = 1
+kind = "process"
+id = "sovol/high-speed-0.20"
+name = "High Speed"
+extends = "sovol/base"
+
+[for]
+printer = "sovol/sv06"
+nozzle_flow = "high"
+
+[settings.acceleration]
+default = 2500
+first_layer = 500
+inner_wall = 2500
+internal_solid_infill = "100%"
+outer_wall = 2500
+top_surface = 2500
+travel = 2500
+
+[settings.acceleration.to_deceleration]
+factor = "50%"
+
+[settings.bridge]
+thick = false
+
+[settings.brim]
+type = "outer"
+
+[settings.flow_ratio]
+bridge = 1
+top_surface = 1
+
+[settings.jerk]
+first_layer = 9
+infill = 9
+inner_wall = 9
+outer_wall = 9
+top_surface = 9
+
+[settings.layer]
+first_layer_height = 0.25
+height = 0.2
+
+[settings.line_width]
+default = 0.4
+inner_wall = 0.42
+outer_wall = 0.4
+support = 0.4
+top_surface = 0.4
+
+[settings.output]
+filename_format = "{printer_model}_{input_filename_base}_{filament_type[0]}_{layer_height}_{print_time}.gcode"
+label_objects = false
+
+[settings.output.exclude_object]
+enabled = false
+
+[settings.prime_tower]
+enabled = true
+
+[settings.skirt]
+layers = 1
+
+[settings.sparse_infill]
+min_area = 15
+wall_overlap = "30%"
+
+[settings.speed]
+first_layer = 20
+first_layer_infill = 25
+first_layer_travel = "100%"
+gap_fill = 80
+inner_wall = 150
+internal_bridge = 50
+internal_solid_infill = 150
+outer_wall = 100
+skirt = 30
+sparse_infill = 150
+support = 40
+top_surface = 100
+travel = 150
+
+[settings.speed.overhang]
+from_50_percent = 30
+
+[settings.support]
+pattern = "hollow"
+skip_bridges = true
+threshold_angle = 20
+top_z_distance = 0.18
+type = "tree_auto"
+
+[settings.support.interface]
+pattern = "concentric"
+top_layers = 3
+
+[settings.top_surface]
+pattern = "monotonic_line"
+
+[settings.wall]
+order = "inner_outer_inner"
+single_on_top = false

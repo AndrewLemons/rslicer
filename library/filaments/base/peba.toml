@@ -1,0 +1,23 @@
+schema = 1
+kind = "filament"
+id = "base/peba"
+name = "PEBA base"
+abstract = true
+
+[settings.cooling]
+min_layer_time = 8
+min_speed = 20
+
+[settings.fan]
+always_on = true
+max_layer_time = 100
+min_speed = 100
+
+[settings.flow]
+max_volumetric_speed = 5
+
+[settings.material]
+type = "PEBA"
+
+[settings.pressure_advance]
+value = 0.04

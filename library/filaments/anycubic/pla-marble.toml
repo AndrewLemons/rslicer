@@ -1,0 +1,48 @@
+schema = 1
+kind = "filament"
+id = "anycubic/pla-marble"
+name = "PLA Marble"
+extends = "anycubic/pla-base"
+
+[for]
+printer = "anycubic/kobra-3-v2"
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.fan]
+max_layer_time = 80
+
+[settings.material]
+vendor = "Anycubic"
+
+[settings.retraction]
+length = 1.2
+
+[settings.temperature]
+nozzle = 210
+
+[settings.z_hop]
+type = "slope"
+
+[[when]]
+nozzle = 0.6
+[when.settings.fan]
+max_layer_time = 100
+[when.settings.flow]
+ratio = 0.94
+[when.settings.retraction]
+deretraction_speed = 50
+speed = 40
+
+[[when]]
+nozzle = 0.8
+[when.settings.fan]
+min_speed = 100
+[when.settings.pressure_advance]
+value = 0.035
+[when.settings.retraction]
+deretraction_speed = 40
+length = 1.5
+speed = 40
+[when.settings.temperature]
+first_layer_nozzle = 210
+nozzle = 205

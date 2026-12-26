@@ -1,0 +1,43 @@
+schema = 1
+kind = "filament"
+id = "infimech/pa-cf-base"
+name = "InfiMech PA-CF base"
+extends = "base/pa-cf"
+abstract = true
+
+[settings.cooling]
+min_speed = 20
+
+[settings.exhaust_fan]
+during_print_speed = 100
+enabled = true
+
+[settings.flow]
+ratio = 0.96
+
+[settings.material]
+min_nozzle_hardness = 0
+
+[settings.retraction]
+before_wipe = "0%"
+length = 0.8
+
+[settings.temperature]
+first_layer_nozzle = 260
+max_nozzle = 280
+min_nozzle = 240
+nozzle = 270
+
+[settings.temperature.bed]
+engineering = 110
+high_temperature = 110
+textured_pei = 110
+
+[settings.temperature.first_layer_bed]
+engineering = 110
+high_temperature = 110
+textured_pei = 110
+
+[settings.wipe]
+distance = 4
+enabled = true

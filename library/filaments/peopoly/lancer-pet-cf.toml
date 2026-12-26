@@ -1,0 +1,69 @@
+schema = 1
+kind = "filament"
+id = "peopoly/lancer-pet-cf"
+name = "Lancer PET-CF"
+extends = "base/pet-cf"
+
+[for]
+printer = "peopoly/magneto-x"
+
+[settings.cooling]
+min_layer_time = 8
+min_speed = 20
+
+[settings.exhaust_fan]
+during_print_speed = 60
+enabled = true
+on_completion_speed = 80
+
+[settings.fan]
+always_on = false
+max_layer_time = 30
+max_speed = 40
+
+[settings.fan.overhang]
+speed = 30
+threshold = "25%"
+
+[settings.flow]
+max_volumetric_speed = 35
+ratio = 0.9
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+
+[settings.material]
+density = 1.3
+min_nozzle_hardness = 0
+price = 20
+vendor = "Peopoly"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.005
+
+[settings.retraction]
+deretraction_speed = 60
+length = 0.8
+speed = 60
+
+[settings.temperature]
+first_layer_nozzle = 280
+max_nozzle = 280
+min_nozzle = 240
+nozzle = 300
+softening = 100
+
+[settings.temperature.bed]
+engineering = 90
+textured_pei = 90
+
+[settings.temperature.first_layer_bed]
+engineering = 90
+textured_pei = 90
+
+[settings.wipe]
+distance = 1
+enabled = true

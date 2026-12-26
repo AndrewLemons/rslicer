@@ -1,0 +1,9 @@
+schema = 1
+kind = "filament"
+id = "coex/abs-prime"
+name = "ABS PRIME"
+extends = "coex/abs-base"
+
+[settings.material]
+price = 39
+vendor = "COEX 3D"

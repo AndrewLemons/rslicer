@@ -1,0 +1,64 @@
+schema = 1
+kind = "filament"
+id = "rh3d/generic-petg"
+name = "Generic PETG"
+extends = "base/petg"
+replaces = "generic/petg"
+
+[filament]
+codes = { bambu = "GFG99" }
+
+[for]
+printer = "rh3d/base"
+
+[settings.cooling]
+min_layer_time = 6
+min_speed = 20
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.fan]
+full_speed_layer = 3
+max_layer_time = 15
+max_speed = 60
+min_speed = 20
+off_first_layers = 1
+
+[settings.fan.overhang]
+threshold = "25%"
+
+[settings.flow]
+max_volumetric_speed = 18
+ratio = 0.96
+
+[settings.material]
+min_nozzle_hardness = 0
+shrinkage_xy = "99.85%"
+vendor = "Generic"
+
+[settings.prime_tower]
+min_purge = 50
+
+[settings.ramming.extruder_change]
+length = 0
+
+[settings.temperature]
+first_layer_nozzle = 250
+idle_nozzle = 190
+max_nozzle = 260
+nozzle = 250
+softening = 80
+
+[settings.temperature.bed]
+cool = 70
+high_temperature = 90
+supertack = 35
+textured_pei = 45
+
+[settings.temperature.first_layer_bed]
+cool = 70
+high_temperature = 90
+supertack = 35
+textured_pei = 45

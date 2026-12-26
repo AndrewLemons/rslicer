@@ -1,0 +1,129 @@
+schema = 1
+kind = "filament"
+id = "bambu/pa-cf"
+name = "PA-CF"
+extends = "bambu/pa-cf-base"
+replaces = "bambu/pa-cf-general"
+
+[filament]
+codes = { bambu = "GFN03" }
+
+[for]
+printer = ["bambu/a1", "bambu/dual-nozzle-base", "bambu/h2s", "bambu/p1p", "bambu/p1s", "bambu/p2s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.auxiliary_fan]
+off_first_layers = 3
+
+[settings.cooling]
+min_speed = 20
+
+[settings.drying]
+cooling_temperature = [150]
+softening_temperature = [150]
+
+[settings.drying.ams]
+heat_distortion_temperature = [165]
+suitable_models = ["1"]
+temperature = [65, 85, 65, 85]
+time = [12, 12, 12, 12]
+
+[settings.drying.chamber]
+bed_temperature = [90]
+time = [18]
+
+[settings.exhaust_fan]
+enabled = true
+
+[settings.flow]
+volumetric_speed_coefficients = [0, 0, 0, 0, 0, 0]
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+
+'''
+
+[settings.material]
+adhesiveness = 400
+density = 1.09
+price = 84.99
+vendor = "Bambu Lab"
+
+[settings.prime_tower]
+temperature_drop = 0
+
+[settings.retraction.hotend_change]
+length = 14
+
+[settings.temperature]
+chamber = 60
+preheat_change = 10
+
+[[when]]
+printer = "bambu/a1"
+[when.settings.temperature]
+preheat_change = 0
+
+[[when]]
+printer = ["bambu/a1", "bambu/p1p", "bambu/p1s", "bambu/x1", "bambu/x1-carbon"]
+[when.settings.temperature]
+chamber = 0
+
+[[when]]
+printer = "bambu/h2c"
+[when.settings.prime_volume]
+hotend_change = 30
+[when.settings.ramming.hotend_change]
+length = 4
+pre_cooling_temperature = 250
+travel_time = 1
+[when.settings.temperature]
+preheat_change = 20
+
+[[when]]
+printer = ["bambu/h2c", "bambu/h2d", "bambu/h2d-pro"]
+[when.settings.auxiliary_fan]
+full_speed_layer = 0
+[when.settings.fan]
+full_speed_layer = 0
+max_layer_time = 4
+max_speed = 60
+min_speed = 0
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+[when.settings.prime_tower]
+temperature_drop = 10
+[when.settings.retraction.extruder_change]
+enabled = true
+
+[[when]]
+printer = ["bambu/h2c", "bambu/h2d", "bambu/h2s"]
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+[when.settings.prime_tower]
+temperature_drop = 10
+[when.settings.prime_volume]
+filament_change = 30
+[when.settings.ramming.extruder_change]
+length = 4
+
+[[when]]
+printer = "bambu/p2s"
+[when.settings.exhaust_fan]
+enabled = false
+[when.settings.prime_tower]
+temperature_drop = 10
+
+[[when]]
+printer = "bambu/x2d"
+[when.settings.prime_tower]
+temperature_drop = 10
+[when.settings.prime_tower.interface]
+temperature = 290
+[when.settings.retraction.extruder_change]
+enabled = true

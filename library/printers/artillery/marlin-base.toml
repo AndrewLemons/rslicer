@@ -1,0 +1,99 @@
+schema = 1
+kind = "printer"
+id = "artillery/marlin-base"
+name = "Artillery Marlin base"
+extends = "base/marlin"
+abstract = true
+
+[settings.bed]
+printable_height = 250
+
+[settings.clearance]
+height_to_lid = 140
+height_to_rod = 36
+radius = 65
+
+[settings.extruder]
+color = "#018001"
+
+[settings.gcode]
+end = '''
+G4 ; wait
+G92 E0 ; prepare to retract
+G1 E-0.5 F3000; retract to avoid stringing
+
+; Anti-stringing end wiggle
+G91 ; use relative coordinates
+G1 X1 Y1 F1200
+
+; Raise nozzle and present bed
+{if layer_z < printable_height}G1 Z{z_offset+min(layer_z+120, printable_height)}{endif} ; Move print head up
+G90 ; use absolute coordinates
+
+; Reset print setting overrides
+M200 D0 ; disable volumetric e
+M220 S100 ; reset speed factor to 100%
+M221 S100 ; reset extrusion rate to 100%
+
+; Shut down printer
+M106 S0 ; turn-off fan
+M104 S0 ; turn-off hotend
+M140 S0 ; turn-off bed
+M150 P0 ; turn off led
+M85 S0 ; deactivate idle timeout
+M84 ; disable motors
+'''
+pause = '''
+M0'''
+
+[settings.limits]
+max_junction_deviation = 0.032
+
+[settings.limits.max_acceleration]
+extruding = 1000
+travel = 1000
+x = 2000
+y = 2000
+
+[settings.limits.max_jerk]
+e = 3
+x = 7
+y = 7
+z = 0.2
+
+[settings.limits.max_speed]
+e = 120
+z = 12
+
+[settings.retraction]
+before_wipe = "0%"
+deretraction_speed = 0
+length = 1
+min_travel = 1
+speed = 35
+
+[settings.retraction.tool_change]
+length = 4
+
+[settings.wipe]
+enabled = false
+
+[[when]]
+mode = "quiet"
+[when.settings.limits]
+max_junction_deviation = 0
+[when.settings.limits.max_acceleration]
+extruding = 1250
+retracting = 1250
+travel = 1250
+x = 1000
+y = 1000
+z = 200
+[when.settings.limits.max_jerk]
+e = 2.5
+x = 10
+y = 10
+z = 0.4
+[when.settings.limits.max_speed]
+x = 200
+y = 200

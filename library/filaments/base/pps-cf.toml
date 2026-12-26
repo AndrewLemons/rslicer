@@ -1,0 +1,46 @@
+schema = 1
+kind = "filament"
+id = "base/pps-cf"
+name = "PPS-CF base"
+abstract = true
+
+[settings.cooling]
+min_layer_time = 2
+
+[settings.fan]
+max_layer_time = 5
+max_speed = 30
+min_speed = 0
+off_first_layers = 3
+
+[settings.fan.overhang]
+speed = 30
+threshold = "0%"
+
+[settings.flow]
+max_volumetric_speed = 6
+ratio = 0.96
+
+[settings.material]
+density = 1.26
+type = "PPS-CF"
+
+[settings.temperature]
+chamber = 60
+first_layer_nozzle = 320
+max_nozzle = 350
+min_nozzle = 300
+nozzle = 320
+softening = 220
+
+[settings.temperature.bed]
+cool = 0
+engineering = 110
+high_temperature = 110
+textured_pei = 110
+
+[settings.temperature.first_layer_bed]
+cool = 0
+engineering = 110
+high_temperature = 110
+textured_pei = 110

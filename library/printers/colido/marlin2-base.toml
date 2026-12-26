@@ -1,0 +1,101 @@
+schema = 1
+kind = "printer"
+id = "colido/marlin2-base"
+name = "CoLiDo Marlin 2 base"
+extends = "base/marlin2"
+abstract = true
+
+[settings.bed]
+printable_area = [[0, 0], [160, 0], [160, 160], [0, 160]]
+printable_height = 180
+
+[settings.clearance]
+height_to_lid = 88
+height_to_rod = 27
+
+[settings.extruder]
+offset = [-5, 0]
+
+[settings.gcode]
+before_layer_change = '''
+;BEFORE_LAYER_CHANGE
+;[layer_z]
+G92 E0
+'''
+end = '''
+G1 E-1.0 F2100 ; retract
+G92 E0.0
+G1{if max_layer_z < max_print_height} Z{z_offset+min(max_layer_z+30, max_print_height)}{endif} E-3.0 F720 ; move print head up & retract filament
+G4 ; wait
+M104 S0 ; turn off temperature
+M140 S0 ; turn off heatbed
+M107 ; turn off fan
+G1 X0 Y0 F3000 ; park print head
+M84 ; disable motors'''
+layer_change = '''
+;AFTER_LAYER_CHANGE
+;[layer_z]'''
+pause = ""
+start = '''
+G90 ; use absolute coordinates
+M83 ; extruder relative mode
+M204 S[machine_max_acceleration_extruding] T[machine_max_acceleration_retracting]
+M104 S[first_layer_temperature] ; set extruder temp
+M140 S[first_layer_bed_temperature] ; set bed temp
+G28 ; home all
+G1 X3.0 Y3.0 Z0.3 F1000 ; move print head up
+M190 S[first_layer_bed_temperature] ; wait for bed temp
+M109 S[first_layer_temperature] ; wait for extruder temp
+G92 E0.0
+; initial load
+G1 E2 F300
+G1 Y153.0 E10.2 F1000
+G1 X4 E0.05 F1000
+G0 Y152.5
+G1 E0.2
+G1 X3.5 E0.05
+G1 Y3 E10.2 F1000
+G92 E0.0'''
+
+[settings.limits]
+min_extruding_speed = [0]
+min_travel_speed = [0]
+
+[settings.limits.max_acceleration]
+e = 5000
+retracting = 1000
+travel = 0
+x = 1000
+
+[settings.limits.max_jerk]
+e = 5
+x = 8
+y = 8
+
+[settings.limits.max_speed]
+e = 60
+z = 10
+
+[settings.nozzle]
+height = 4
+
+[settings.output]
+omit_remaining_time = true
+thumbnails = []
+
+[settings.retraction]
+before_wipe = "70%"
+deretraction_speed = 30
+length = 1.2
+min_travel = 0.4
+on_layer_change = false
+speed = 30
+
+[settings.retraction.tool_change]
+length = 1
+
+[settings.wipe]
+enabled = false
+
+[settings.z_hop]
+type = "auto"

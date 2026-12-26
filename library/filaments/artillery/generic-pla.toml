@@ -1,0 +1,49 @@
+schema = 1
+kind = "filament"
+id = "artillery/generic-pla"
+name = "Generic PLA"
+extends = "base/pla"
+replaces = "generic/pla"
+
+[filament]
+codes = { bambu = "GFL99" }
+
+[for]
+printer = ["artillery/genius", "artillery/genius-pro", "artillery/hornet", "artillery/sidewinder-x1", "artillery/sidewinder-x2"]
+
+[settings.cooling]
+min_layer_time = 8
+min_speed = 10
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+'''
+
+[settings.material]
+min_nozzle_hardness = 0
+vendor = "Generic"
+
+[settings.ramming.multi_tool]
+volume = 10
+
+[settings.temperature]
+first_layer_nozzle = 200
+max_nozzle = 230
+nozzle = 200
+softening = 60
+
+[settings.temperature.bed]
+supertack = 35
+textured_pei = 45
+
+[settings.temperature.first_layer_bed]
+supertack = 35
+textured_pei = 45

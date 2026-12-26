@@ -1,0 +1,40 @@
+schema = 1
+kind = "printer"
+id = "creality/k1-se-cfs-c"
+name = "K1 SE CFS-C"
+extends = "creality/klipper-base"
+
+[printer]
+maker = "Creality"
+model = "Creality K1 SE_CFS-C"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/creality/k1-se-cfs-c.png"
+bed = { model = "assets/creality/cr-10-se-bed.stl", texture = "assets/creality/cr-20-pro-bed.svg" }
+default = { process = "creality/standard-0.20", filaments = ["creality/generic-pla"] }
+starter_filaments = ["creality/generic-abs", "creality/generic-asa", "generic/pa-cf", "generic/pc", "creality/generic-petg", "creality/generic-pla", "generic/pla-high-speed", "generic/pla-matte", "creality/generic-pla-silk", "creality/generic-pla-cf", "creality/generic-tpu"]
+
+[installed]
+nozzle_material = "hardened_steel"
+
+[settings.bed]
+default_type = "textured_pei"
+
+[settings.layer]
+max_height = 0.3
+
+[settings.nozzle]
+volume = 200
+
+[settings.retraction]
+before_wipe = "0%"
+deretraction_speed = 30
+speed = 30
+
+[settings.time_estimate]
+filament_load = 119
+
+[settings.z_hop]
+below = 249
+type = "slope"

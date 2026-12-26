@@ -1,0 +1,32 @@
+schema = 1
+kind = "filament"
+id = "coex/tpu-60a"
+name = "TPU 60A"
+extends = "coex/tpu-base"
+
+[settings.fan]
+min_speed = 80
+
+[settings.flow]
+max_volumetric_speed = 1
+
+[settings.material]
+density = 1.14
+price = 95
+vendor = "COEX 3D"
+
+[settings.ramming.multi_tool]
+flow = 1
+
+[settings.retraction]
+length = 0
+
+[settings.temperature]
+first_layer_nozzle = 225
+nozzle = 225
+
+[[when]]
+printer = ["bambu/p1s", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.fan]
+min_speed = 100

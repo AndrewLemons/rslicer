@@ -1,0 +1,53 @@
+schema = 1
+kind = "process"
+id = "prusa/detail-0.10"
+name = "Detail"
+extends = "prusa/base"
+
+[for]
+printer = "prusa/mk3s"
+nozzle = [0.25, 0.4]
+
+[settings.acceleration]
+bridge = 800
+inner_wall = 600
+
+[settings.bottom_shell]
+layers = 7
+
+[settings.layer]
+height = 0.1
+
+[settings.raft]
+contact_distance = 0.15
+
+[settings.speed]
+bridge = 20
+inner_wall = 45
+internal_solid_infill = 80
+outer_wall = 25
+sparse_infill = 80
+
+[settings.support]
+bottom_z_distance = 0.17
+pattern_spacing = 2
+top_z_distance = 0.17
+
+[settings.top_shell]
+layers = 8
+
+[settings.wall]
+loops = 3
+
+[[when]]
+nozzle = 0.25
+[when.settings.acceleration]
+inner_wall = 500
+[when.settings.speed]
+first_layer_infill = 20
+inner_wall = 30
+internal_solid_infill = 45
+outer_wall = 20
+small_wall = 30
+sparse_infill = 45
+support = 40

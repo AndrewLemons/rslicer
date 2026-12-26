@@ -1,0 +1,20 @@
+schema = 1
+kind = "filament"
+id = "eryone/pla-hs"
+name = "PLA+HS"
+extends = "eryone/pla-base"
+
+[for]
+printer = "eryone/thinker-x400"
+nozzle = 0.4
+
+[settings.flow]
+max_volumetric_speed = 18
+ratio = 0.99
+
+[settings.material]
+vendor = "Eryone"
+
+[settings.temperature]
+first_layer_nozzle = 210
+nozzle = 210

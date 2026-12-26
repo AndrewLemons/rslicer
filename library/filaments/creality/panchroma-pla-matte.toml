@@ -1,0 +1,27 @@
+schema = 1
+kind = "filament"
+id = "creality/panchroma-pla-matte"
+name = "Panchroma PLA Matte"
+extends = "creality/pla-base"
+replaces = "polymaker/panchroma-pla-matte"
+
+[for]
+printer = "creality/k2-plus"
+nozzle = 0.4
+
+[settings.cooling]
+min_layer_time = 7
+
+[settings.material]
+density = 1.31
+price = 20.99
+vendor = "Polymaker"
+
+[settings.retraction]
+before_wipe = "100%"
+length = 1.2
+
+[settings.temperature]
+first_layer_nozzle = 210
+nozzle = 210
+softening = 55

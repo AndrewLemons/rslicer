@@ -1,0 +1,50 @@
+schema = 1
+kind = "filament"
+id = "aliz/petg-base"
+name = "Aliz PETG base"
+extends = "base/petg"
+abstract = true
+
+[settings.fan]
+max_speed = 80
+min_speed = 30
+off_first_layers = 2
+
+[settings.fan.overhang]
+threshold = "25%"
+
+[settings.flow]
+ratio = 1
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+
+[settings.material]
+price = 49.9
+
+[settings.pressure_advance]
+value = 0.036
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 15
+volume = 5
+
+[settings.temperature]
+max_nozzle = 260
+min_nozzle = 220
+
+[settings.temperature.bed]
+high_temperature = 79
+
+[settings.temperature.first_layer_bed]
+high_temperature = 79
+
+[[when]]
+printer = ["bambu/p1p", "bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = 0.4
+[when.settings.pressure_advance]
+enabled = true
+value = 0.026

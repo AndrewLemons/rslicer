@@ -1,0 +1,17 @@
+schema = 1
+kind = "process"
+id = "creality/standard-0.32"
+name = "Standard"
+extends = "creality/base"
+
+[for]
+printer = ["creality/cr-6-max", "creality/cr-6-se", "creality/ender-3-v3"]
+nozzle = 0.8
+
+[settings.layer]
+height = 0.32
+
+[[when]]
+printer = ["creality/cr-6-max", "creality/cr-6-se"]
+[when.settings.layer]
+first_layer_height = 0.32

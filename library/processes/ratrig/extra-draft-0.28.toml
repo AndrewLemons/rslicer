@@ -1,0 +1,14 @@
+schema = 1
+kind = "process"
+id = "ratrig/extra-draft-0.28"
+name = "Extra Draft"
+extends = "ratrig/base"
+
+[for]
+printer = ["ratrig/v-cast", "ratrig/v-core-3-200", "ratrig/v-core-3-300", "ratrig/v-core-3-400", "ratrig/v-core-3-500", "ratrig/v-minion"]
+
+[settings.layer]
+height = 0.28
+
+[settings.line_width]
+top_surface = 0.45

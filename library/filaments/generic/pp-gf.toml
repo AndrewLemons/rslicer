@@ -1,0 +1,17 @@
+schema = 1
+kind = "filament"
+id = "generic/pp-gf"
+name = "PP-GF"
+extends = "base/pp-gf"
+description = "This is neither a commonly used filament, nor one of Bambu filaments, and it varies a lot from brand to brand. So, it's highly recommended to ask its vendor for suitable profile before printing and adjust some parameters according to its performances."
+
+[filament]
+codes = { bambu = "GFP95" }
+
+[settings.material]
+vendor = "Generic"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 6
+volume = 5

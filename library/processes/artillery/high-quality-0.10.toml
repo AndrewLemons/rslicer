@@ -1,0 +1,19 @@
+schema = 1
+kind = "process"
+id = "artillery/high-quality-0.10"
+name = "High Quality"
+extends = "artillery/base"
+
+[for]
+printer = "artillery/m1-pro"
+nozzle = 0.2
+
+[settings.acceleration]
+default = 4000
+outer_wall = 2000
+
+[settings.layer]
+height = 0.1
+
+[settings.speed]
+outer_wall = 60

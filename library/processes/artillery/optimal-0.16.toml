@@ -1,0 +1,44 @@
+schema = 1
+kind = "process"
+id = "artillery/optimal-0.16"
+name = "Optimal"
+extends = "artillery/base"
+
+[for]
+printer = ["artillery/hornet", "artillery/klipper-base", "artillery/sidewinder-x1"]
+nozzle = 0.4
+
+[settings.bottom_shell]
+layers = 7
+
+[settings.layer]
+height = 0.16
+
+[settings.support]
+top_z_distance = 0.16
+
+[[when]]
+printer = "artillery/m1-pro"
+[when.settings.bottom_shell]
+layers = 4
+[when.settings.speed]
+gap_fill = 300
+internal_solid_infill = 300
+sparse_infill = 330
+[when.settings.support]
+top_z_distance = 0.2
+[when.settings.top_shell]
+layers = 6
+
+[[when]]
+printer = "artillery/sidewinder-x4-plus"
+[when.settings.speed]
+inner_wall = 150
+
+[[when]]
+printer = ["artillery/sidewinder-x4-plus", "artillery/sidewinder-x4-pro"]
+[when.settings.speed]
+internal_solid_infill = 180
+sparse_infill = 180
+[when.settings.support]
+top_z_distance = 0.2

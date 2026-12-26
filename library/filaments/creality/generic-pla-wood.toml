@@ -1,0 +1,54 @@
+schema = 1
+kind = "filament"
+id = "creality/generic-pla-wood"
+name = "Generic PLA Wood"
+extends = "creality/pla-base"
+
+[for]
+printer = "creality/hi"
+nozzle = [0.4, 0.6]
+
+[settings.auxiliary_fan]
+speed = 70
+
+[settings.cooling]
+keep_outer_wall_speed = false
+
+[settings.flow]
+max_volumetric_speed = 8
+ratio = 0.88
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+{if (position[2] > first_layer_height) }
+M104 S[nozzle_temperature]
+{else}
+M104 S[first_layer_temperature]
+{endif}
+'''
+
+[settings.material]
+vendor = "Generic"
+
+[settings.ramming.multi_tool]
+flow = 0
+volume = 0
+
+[settings.temperature]
+chamber = 0
+
+[settings.temperature.bed]
+cool = 55
+engineering = 55
+high_temperature = 55
+textured_pei = 55
+
+[settings.temperature.first_layer_bed]
+cool = 55
+engineering = 55
+high_temperature = 55
+textured_pei = 55

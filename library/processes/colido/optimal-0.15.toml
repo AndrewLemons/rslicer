@@ -1,0 +1,23 @@
+schema = 1
+kind = "process"
+id = "colido/optimal-0.15"
+name = "Optimal"
+extends = "colido/base"
+
+[for]
+printer = ["colido/diy-4.0", "colido/marlin2-base", "colido/sr1"]
+
+[settings.bottom_shell]
+layers = 4
+
+[settings.layer]
+height = 0.15
+
+[settings.top_shell]
+layers = 5
+
+[[when]]
+printer = "colido/sr1"
+[when.settings.support]
+bottom_z_distance = 0.15
+top_z_distance = 0.15

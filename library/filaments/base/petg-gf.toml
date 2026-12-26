@@ -1,0 +1,50 @@
+schema = 1
+kind = "filament"
+id = "base/petg-gf"
+name = "PETG-GF base"
+abstract = true
+
+[settings.cooling]
+min_layer_time = 8
+
+[settings.fan]
+always_on = true
+max_layer_time = 30
+max_speed = 80
+off_first_layers = 3
+
+[settings.fan.overhang]
+threshold = "25%"
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode
+{if (layer_z > first_layer_height) }
+M104 S[nozzle_temperature]
+{else} 
+M104 S[first_layer_temperature]
+{endif}'''
+
+[settings.material]
+type = "PETG-GF"
+
+[settings.pressure_advance]
+value = 0.06
+
+[settings.temperature]
+first_layer_nozzle = 250
+min_nozzle = 240
+nozzle = 250
+softening = 80
+
+[settings.temperature.bed]
+cool = 70
+engineering = 0
+high_temperature = 70
+textured_pei = 70
+
+[settings.temperature.first_layer_bed]
+cool = 60
+engineering = 0
+high_temperature = 70
+textured_pei = 70

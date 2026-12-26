@@ -1,0 +1,33 @@
+schema = 1
+kind = "filament"
+id = "wondermaker/tpu-95a"
+name = "TPU 95A"
+extends = "base/tpu"
+description = "This filament is too soft and not compatible with the AMS. Printing it is of many requirements, and to get better printing quality, please refer to this wiki: TPU printing guide."
+
+[for]
+printer = "wondermaker/base"
+
+[settings.flow]
+max_volumetric_speed = 15
+
+[settings.gcode]
+filament_end = " "
+filament_start = " "
+
+[settings.material]
+density = 1.22
+price = 41.99
+vendor = "WonderMaker"
+
+[settings.ramming.multi_tool]
+enabled = true
+
+[settings.retraction]
+length = 0.4
+
+[settings.temperature.bed]
+supertack = 0
+
+[settings.temperature.first_layer_bed]
+supertack = 0

@@ -1,0 +1,12 @@
+schema = 1
+kind = "process"
+id = "folgertech/extra-draft-0.42"
+name = "Extra Draft"
+extends = "folgertech/base"
+
+[for]
+printer = "folgertech/base"
+nozzle = 0.6
+
+[settings.layer]
+height = 0.42

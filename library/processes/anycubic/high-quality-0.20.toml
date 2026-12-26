@@ -1,0 +1,77 @@
+schema = 1
+kind = "process"
+id = "anycubic/high-quality-0.20"
+name = "High Quality"
+extends = "anycubic/base"
+
+[for]
+printer = ["anycubic/kobra-3-v2", "anycubic/kobra-s1-max", "anycubic/kobra-x"]
+nozzle = 0.4
+
+[settings.acceleration]
+internal_solid_infill = 5000
+
+[settings.layer]
+height = 0.2
+
+[settings.speed]
+outer_wall = 60
+sparse_infill = 250
+
+[settings.speed.overhang]
+from_50_percent = 30
+
+[settings.support]
+threshold_angle = 30
+
+[settings.xy_compensation]
+hole = 0.05
+
+[[when]]
+printer = "anycubic/kobra-3-v2"
+[when.settings.acceleration]
+bridge = 4000
+default = 4000
+inner_wall = 4000
+internal_solid_infill = 4000
+outer_wall = 2000
+sparse_infill = 4000
+travel = 4000
+[when.settings.brim]
+gap = 0.1
+[when.settings.internal_bridge]
+thick = false
+[when.settings.prime_tower]
+width = 30
+[when.settings.seam.scarf]
+conditional = true
+[when.settings.speed]
+bridge = 50
+first_layer = 50
+first_layer_infill = 50
+inner_wall = 150
+internal_solid_infill = 250
+sparse_infill = 270
+[when.settings.speed.overhang]
+from_25_percent = 50
+[when.settings.support]
+top_z_distance = 0.25
+[when.settings.xy_compensation]
+hole = 0
+
+[[when]]
+printer = "anycubic/kobra-x"
+[when.settings.acceleration]
+default = 4000
+internal_solid_infill = 0
+[when.settings.sparse_infill]
+pattern = "gyroid"
+[when.settings.speed]
+gap_fill = 50
+sparse_infill = 200
+top_surface = 150
+[when.settings.speed.overhang]
+from_10_percent = 60
+from_50_percent = 10
+[when.settings.xy_compensation]
+hole = 0

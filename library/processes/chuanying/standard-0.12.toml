@@ -1,0 +1,43 @@
+schema = 1
+kind = "process"
+id = "chuanying/standard-0.12"
+name = "Standard"
+extends = "chuanying/base"
+
+[for]
+printer = "chuanying/x1"
+nozzle = 0.25
+
+[settings.acceleration]
+first_layer = 1000
+
+[settings.brim]
+width = 3
+
+[settings.layer]
+first_layer_height = 0.15
+height = 0.12
+
+[settings.line_width]
+default = 0.25
+first_layer = 0.3
+inner_wall = 0.3
+internal_solid_infill = 0.3
+outer_wall = 0.25
+sparse_infill = 0.3
+top_surface = 0.3
+
+[settings.speed]
+first_layer = 35
+support = 80
+
+[settings.support]
+bottom_z_distance = 0.12
+top_z_distance = 0.12
+xy_distance = 0.2
+
+[settings.support.interface]
+top_spacing = 0.25
+
+[settings.support.organic]
+tip_diameter = 1.2

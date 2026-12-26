@@ -1,0 +1,35 @@
+schema = 1
+kind = "filament"
+id = "elegoo/petg"
+name = "PETG"
+extends = "elegoo/petg-base"
+replaces = "elegoo/petg-general"
+
+[for]
+printer = ["elegoo/klipper-base", "elegoo/marlin-base"]
+
+[settings.fan.overhang]
+threshold = "50%"
+
+[settings.flow]
+max_volumetric_speed = 11
+
+[settings.material]
+density = 1.25
+vendor = "Elegoo"
+
+[settings.pressure_advance]
+enabled = false
+value = 0.024
+
+[settings.temperature.bed]
+supertack = 35
+
+[settings.temperature.first_layer_bed]
+supertack = 35
+
+[[when]]
+printer = ["elegoo/centauri-2", "elegoo/centauri-carbon-2"]
+[when.settings.pressure_advance]
+enabled = true
+value = 0.05

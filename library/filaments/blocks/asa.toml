@@ -1,0 +1,52 @@
+schema = 1
+kind = "filament"
+id = "blocks/asa"
+name = "ASA"
+extends = "base/asa"
+
+[for]
+printer = ["blocks/rd50-v2", "blocks/rf50"]
+
+[settings.cooling]
+min_layer_time = 10
+min_speed = 30
+
+[settings.exhaust_fan]
+during_print_speed = 100
+enabled = true
+on_completion_speed = 100
+
+[settings.fan]
+max_layer_time = 30
+max_speed = 100
+off_first_layers = 4
+
+[settings.fan.overhang]
+speed = 100
+
+[settings.flow]
+max_volumetric_speed = 18
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode
+'''
+
+[settings.material]
+min_nozzle_hardness = 0
+price = 30
+shrinkage_xy = "99.5%"
+vendor = "Blocks"
+
+[settings.temperature]
+min_nozzle = 230
+
+[settings.temperature.bed]
+cool = 105
+engineering = 105
+high_temperature = 90
+textured_pei = 105
+
+[settings.temperature.first_layer_bed]
+cool = 105
+textured_pei = 105

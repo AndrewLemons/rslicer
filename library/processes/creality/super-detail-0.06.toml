@@ -1,0 +1,12 @@
+schema = 1
+kind = "process"
+id = "creality/super-detail-0.06"
+name = "Super Detail"
+extends = "creality/base"
+
+[for]
+printer = "creality/k2-plus"
+nozzle = 0.2
+
+[settings.layer]
+height = 0.06

@@ -1,0 +1,107 @@
+schema = 1
+kind = "filament"
+id = "flashforge/sunlu-petg"
+name = "SUNLU PETG"
+extends = "flashforge/petg-base"
+replaces = "sunlu/petg"
+
+[filament]
+codes = { bambu = "GFSNL08" }
+
+[[for]]
+printer = ["flashforge/adventurer-3-series", "flashforge/adventurer-5m", "flashforge/adventurer-5m-pro"]
+
+[[for]]
+printer = "flashforge/ad5x"
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.auxiliary_fan]
+speed = 0
+
+[settings.cooling]
+min_layer_time = 12
+min_speed = 10
+
+[settings.fan]
+max_speed = 30
+min_speed = 10
+off_first_layers = 3
+support_interface_speed = -1
+
+[settings.fan.overhang]
+speed = 90
+threshold = "10%"
+
+[settings.flow]
+max_volumetric_speed = 4
+ratio = 0.98
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+;filament start gcode
+;right_extruder_material: PETG
+'''
+
+[settings.material]
+price = 22.99
+vendor = "SUNLU"
+
+[settings.pressure_advance]
+value = 0.046
+
+[settings.temperature]
+first_layer_nozzle = 250
+max_nozzle = 280
+min_nozzle = 230
+nozzle = 245
+softening = 68
+
+[settings.temperature.bed]
+cool = 0
+engineering = 60
+high_temperature = 60
+textured_pei = 60
+
+[settings.temperature.first_layer_bed]
+cool = 0
+engineering = 60
+high_temperature = 60
+textured_pei = 60
+
+[[when]]
+nozzle = 0.4
+[when.settings.flow]
+max_volumetric_speed = 24
+
+[[when]]
+nozzle = [0.6, 0.8]
+[when.settings.fan]
+max_speed = 60
+min_speed = 20
+[when.settings.flow]
+max_volumetric_speed = 28
+
+[[when]]
+printer = "flashforge/adventurer-3-series"
+[when.settings.auxiliary_fan]
+speed = 50
+[when.settings.cooling]
+min_layer_time = 8
+min_speed = 30
+[when.settings.fan]
+max_speed = 90
+min_speed = 40
+off_first_layers = 1
+support_interface_speed = 90
+[when.settings.fan.overhang]
+speed = 80
+threshold = "25%"
+[when.settings.flow]
+max_volumetric_speed = 12
+ratio = 0.96
+[when.settings.temperature]
+first_layer_nozzle = 245
+nozzle = 240

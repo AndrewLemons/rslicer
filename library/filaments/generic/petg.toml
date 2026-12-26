@@ -1,0 +1,81 @@
+schema = 1
+kind = "filament"
+id = "generic/petg"
+name = "PETG"
+extends = "base/petg"
+
+[filament]
+codes = { bambu = "GFG99" }
+
+[settings.fan]
+max_layer_time = 20
+max_speed = 100
+min_speed = 20
+
+[settings.fan.overhang]
+threshold = "95%"
+
+[settings.flow]
+max_volumetric_speed = 10
+ratio = 1
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+
+[settings.material]
+vendor = "Generic"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 15
+volume = 5
+
+[settings.temperature]
+first_layer_nozzle = 255
+max_nozzle = 260
+min_nozzle = 220
+
+[settings.temperature.bed]
+high_temperature = 80
+textured_pei = 80
+
+[settings.temperature.first_layer_bed]
+high_temperature = 80
+textured_pei = 80
+
+[[when]]
+nozzle = [0.2, 0.4, 0.6, 0.8]
+nozzle_flow = "high"
+[when.settings.flow]
+max_volumetric_speed = 18
+
+[[when]]
+nozzle = [0.2, 0.4, 0.6, 0.8]
+nozzle_flow = "extra_high"
+[when.settings.flow]
+max_volumetric_speed = 21
+
+[[when]]
+nozzle_flow = "high"
+extruder = "bowden"
+[when.settings.flow]
+max_volumetric_speed = 15
+
+[[when]]
+printer = ["flashforge/adventurer-4-series", "flashforge/guider4", "flashforge/guider4-pro", "prusa/core-one", "prusa/core-one-l", "prusa/mk4-mmu3-base", "prusa/mk4s", "sovol/sv06"]
+[when.settings.flow]
+max_volumetric_speed = 10
+
+[[when]]
+printer = "generic/toolchanger-printer"
+[when.settings.filament_change]
+cooling_end_speed = 3.5
+cooling_moves = 2
+cooling_start_speed = 10
+loading_speed = 10
+loading_start_speed = 50
+stamping_distance = 45
+stamping_speed = 29
+unloading_speed = 100

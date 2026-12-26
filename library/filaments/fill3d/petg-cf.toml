@@ -1,0 +1,59 @@
+schema = 1
+kind = "filament"
+id = "fill3d/petg-cf"
+name = "PETG CF"
+extends = "base/petg-cf"
+
+[settings.auxiliary_fan]
+speed = 30
+
+[settings.fan]
+max_layer_time = 20
+max_speed = 60
+min_speed = 20
+
+[settings.fan.overhang]
+threshold = "95%"
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+filament_start = '''
+; Filament gcode
+'''
+
+[settings.material]
+density = 1.3
+min_nozzle_hardness = 3
+vendor = "FILL3D"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.04
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 15
+volume = 5
+
+[settings.retraction]
+length = 0.2
+
+[settings.temperature]
+first_layer_nozzle = 240
+max_nozzle = 265
+min_nozzle = 230
+nozzle = 245
+
+[settings.temperature.bed]
+cool = 60
+engineering = 0
+high_temperature = 75
+textured_pei = 80
+
+[settings.temperature.first_layer_bed]
+cool = 60
+engineering = 0
+high_temperature = 80
+textured_pei = 80

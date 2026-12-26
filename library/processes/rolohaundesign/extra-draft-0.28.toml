@@ -1,0 +1,12 @@
+schema = 1
+kind = "process"
+id = "rolohaundesign/extra-draft-0.28"
+name = "Extra Draft"
+extends = "rolohaundesign/base"
+
+[for]
+printer = "rolohaundesign/rook-mk1-ldo"
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.layer]
+height = 0.28

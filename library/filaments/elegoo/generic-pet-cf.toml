@@ -1,0 +1,37 @@
+schema = 1
+kind = "filament"
+id = "elegoo/generic-pet-cf"
+name = "Generic PET-CF"
+extends = "elegoo/pet-cf-base"
+
+[for]
+printer = ["elegoo/centauri", "elegoo/centauri-carbon", "elegoo/centauri-carbon-2"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.cooling]
+min_layer_time = 4
+
+[settings.fan]
+max_layer_time = 10
+max_speed = 60
+min_speed = 30
+
+[settings.fan.overhang]
+speed = 100
+threshold = "25%"
+
+[settings.material]
+vendor = "Generic"
+
+[settings.temperature]
+first_layer_nozzle = 280
+min_nozzle = 240
+nozzle = 280
+
+[settings.temperature.bed]
+high_temperature = 90
+textured_pei = 90
+
+[settings.temperature.first_layer_bed]
+high_temperature = 90
+textured_pei = 90

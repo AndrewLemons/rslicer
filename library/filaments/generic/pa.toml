@@ -1,0 +1,49 @@
+schema = 1
+kind = "filament"
+id = "generic/pa"
+name = "PA"
+extends = "base/pa"
+
+[filament]
+codes = { bambu = "GFN99" }
+
+[settings.exhaust_fan]
+during_print_speed = 70
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+
+[settings.material]
+min_nozzle_hardness = 40
+vendor = "Generic"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 12
+volume = 5
+
+[settings.temperature.bed]
+supertack = 0
+
+[settings.temperature.first_layer_bed]
+supertack = 0
+
+[[when]]
+printer = ["bambu/base", "generic/belt-printer", "generic/klipper-printer", "generic/marlin-printer", "generic/repetier-printer", "generic/rrf-printer", "generic/toolchanger-printer", "prusa/coreone-indx-base", "snapmaker/klipper-base", "vivedino/klipper-base"]
+nozzle_flow = ["high", "extra_high"]
+[when.settings.flow]
+max_volumetric_speed = 12
+
+[[when]]
+printer = "generic/toolchanger-printer"
+[when.settings.filament_change]
+cooling_end_speed = 3.5
+cooling_moves = 2
+cooling_start_speed = 10
+loading_speed = 10
+loading_start_speed = 50
+stamping_distance = 45
+stamping_speed = 29
+unloading_speed = 100

@@ -1,0 +1,24 @@
+schema = 1
+kind = "process"
+id = "wemake3d/draft-0.32"
+name = "Draft"
+extends = "wemake3d/base"
+
+[for]
+printer = "wemake3d/base"
+nozzle = 0.4
+
+[settings.layer]
+first_layer_height = 0.32
+height = 0.32
+
+[settings.line_width]
+inner_wall = 0.5
+internal_solid_infill = 0.5
+sparse_infill = 0.5
+support = 0.5
+
+[[when]]
+printer = "wemake3d/phoenixprov1"
+[when.settings.bridge]
+thick = false

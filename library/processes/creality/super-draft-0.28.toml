@@ -1,0 +1,83 @@
+schema = 1
+kind = "process"
+id = "creality/super-draft-0.28"
+name = "Super Draft"
+extends = "creality/base"
+
+[[for]]
+printer = ["creality/cr-6-max", "creality/cr-6-se", "creality/ender-3-v4"]
+nozzle = [0.4, 0.6]
+
+[[for]]
+printer = ["creality/hi", "creality/k2", "creality/k2-plus", "creality/k2-pro", "creality/sparkx-i7"]
+nozzle = 0.4
+
+[[for]]
+printer = "creality/ender-5-pro-2019"
+nozzle = [0.5, 0.6, 0.8, 1.0]
+
+[settings.bottom_shell]
+layers = 3
+
+[settings.layer]
+height = 0.28
+
+[[when]]
+printer = ["creality/cr-6-max", "creality/cr-6-se"]
+[when.settings.layer]
+first_layer_height = 0.28
+
+[[when]]
+printer = ["creality/cr-6-max", "creality/cr-6-se"]
+nozzle = 0.6
+[when.settings.layer]
+first_layer_height = 0.2
+
+[[when]]
+printer = ["creality/ender-3-v4", "creality/k2-pro"]
+[when.settings.speed]
+gap_fill = 200
+inner_wall = 200
+internal_solid_infill = 200
+outer_wall = 180
+sparse_infill = 200
+[when.settings.speed.overhang]
+from_10_percent = 50
+from_25_percent = 25
+from_50_percent = 10
+
+[[when]]
+printer = "creality/hi"
+[when.settings.jerk]
+default = 8
+first_layer = 6
+infill = 8
+outer_wall = 6
+top_surface = 6
+travel = 8
+[when.settings.speed]
+sparse_infill = 200
+
+[[when]]
+printer = ["creality/k2", "creality/k2-plus"]
+[when.settings.speed]
+inner_wall = 200
+sparse_infill = 200
+
+[[when]]
+printer = ["creality/k2", "creality/k2-pro"]
+[when.settings.speed]
+bridge = 25
+
+[[when]]
+printer = "creality/sparkx-i7"
+[when.settings.acceleration]
+inner_wall = 4000
+outer_wall = 4000
+[when.settings.jerk]
+inner_wall = 6
+outer_wall = 6
+[when.settings.speed]
+top_surface = 180
+[when.settings.top_shell]
+thickness = 1.2

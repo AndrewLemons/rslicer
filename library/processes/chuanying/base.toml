@@ -1,0 +1,54 @@
+schema = 1
+kind = "process"
+id = "chuanying/base"
+name = "Chuanying base"
+extends = "base/common"
+abstract = true
+
+[settings.acceleration]
+inner_wall = 5000
+internal_solid_infill = 7000
+
+[settings.acceleration.to_deceleration]
+enabled = false
+
+[settings.brim]
+type = "none"
+
+[settings.gap_fill]
+min_length = 0.5
+
+[settings.ironing]
+flow = "15%"
+line_spacing = 0.1
+speed = 15
+
+[settings.output]
+arc_fitting = "enabled"
+label_objects = false
+
+[settings.output.exclude_object]
+enabled = false
+
+[settings.sparse_infill]
+wall_overlap = "50%"
+
+[settings.speed]
+bridge = 25
+gap_fill = 150
+internal_bridge = 50
+slow_layers = 1
+
+[settings.speed.overhang]
+from_25_percent = 40
+from_50_percent = 20
+
+[settings.support]
+bottom_z_distance = 0.18
+pattern = "rectilinear"
+top_z_distance = 0.18
+xy_distance = 0.3
+
+[settings.wall]
+generator = "classic"
+loops = 2

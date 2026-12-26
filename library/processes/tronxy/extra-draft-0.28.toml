@@ -1,0 +1,14 @@
+schema = 1
+kind = "process"
+id = "tronxy/extra-draft-0.28"
+name = "Extra Draft"
+extends = "tronxy/base"
+
+[for]
+printer = "tronxy/x5sa-400-marlin-firmware"
+
+[settings.layer]
+height = 0.28
+
+[settings.line_width]
+top_surface = 0.45

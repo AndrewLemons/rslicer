@@ -1,0 +1,19 @@
+schema = 1
+kind = "filament"
+id = "eolas-prints/pla-silk"
+name = "PLA Silk"
+extends = "eolas-prints/pla-base"
+
+[settings.flow]
+max_volumetric_speed = 8
+
+[settings.material]
+vendor = "Eolas Prints"
+
+[settings.ramming.multi_tool]
+flow = 8
+
+[settings.temperature]
+max_nozzle = 235
+min_nozzle = 205
+nozzle = 215

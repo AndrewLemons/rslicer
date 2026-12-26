@@ -1,0 +1,28 @@
+schema = 1
+kind = "filament"
+id = "qidi/pla-rapido-metal"
+name = "PLA Rapido Metal"
+extends = "qidi/pla-base"
+
+[for]
+printer = ["qidi/klipper-base", "qidi/marlin-base"]
+
+[settings.material]
+vendor = "QIDI"
+
+[[when]]
+printer = ["qidi/marlin-base", "qidi/q-base", "qidi/x-base", "qidi/x-max-3", "qidi/x-plus-3", "qidi/x-plus-4", "qidi/x-smart-3"]
+[when.settings.pressure_advance]
+value = 0.038
+
+[[when]]
+printer = ["qidi/q-base", "qidi/x-base", "qidi/x-max-3", "qidi/x-plus-3", "qidi/x-plus-4", "qidi/x-smart-3"]
+nozzle = 0.6
+[when.settings.pressure_advance]
+value = 0.02
+
+[[when]]
+printer = ["qidi/q-base", "qidi/x-base", "qidi/x-max-3", "qidi/x-plus-3", "qidi/x-plus-4", "qidi/x-smart-3"]
+nozzle = 0.8
+[when.settings.pressure_advance]
+value = 0.01

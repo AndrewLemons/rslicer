@@ -1,0 +1,116 @@
+schema = 1
+kind = "printer"
+id = "flashforge/creator-5-pro"
+name = "Creator 5 Pro"
+extends = "flashforge/klipper-base"
+
+[printer]
+maker = "Flashforge"
+nozzles = [0.25, 0.4, 0.6, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+tools = 4
+image = "assets/flashforge/creator-5-pro.png"
+bed = { model = "assets/flashforge/creator-5-bed.stl", texture = "assets/flashforge/creator-5-bed.svg" }
+default = { process = "flashforge/standard-0.20", filaments = ["flashforge/generic-pla"] }
+starter_filaments = ["flashforge/generic-pla"]
+
+[installed]
+nozzle_material = "hardened_steel"
+
+[settings.bed]
+printable_area = [[0, 0], [256, 0], [256, 256], [0, 256]]
+printable_height = 256
+
+[settings.clearance]
+height_to_lid = 360
+height_to_rod = 60
+radius = 92
+
+[settings.gcode]
+end = '''
+;end_gcode
+G1 X150 Y150 E-1.2 F12000'''
+start = '''
+;start_gcode
+M140 S[bed_temperature_initial_layer_single]
+M106 P101 S0 ; L+R_PLA_Turbo_Fan_0-255
+M106 P2 S0 ; Center_Fresch_Air_Input_Fan_for_PLA30%_(80_0-255) 
+M106 S0 ; Model_Fan_(Heat_Break_Cooler_80-255)100%=255
+M106 P3 S0 ; Filter_Unit_Fan_0-255(ABS=255)
+M104 S[nozzle_temperature_initial_layer]
+G90
+M83
+G1 Z5 F2400
+T[initial_extruder]
+M109 S[nozzle_temperature_initial_layer] T[initial_extruder]
+G1 X256 Y0 Z0.2 F6000
+G1 E5 F{filament_max_volumetric_speed[initial_no_support_extruder]/2.4053*60}
+G1 X216 E10 F{filament_max_volumetric_speed[initial_no_support_extruder]/2.4053*60}
+;start_gcode end'''
+
+[settings.layer]
+min_height = 0.08
+
+[settings.limits]
+max_junction_deviation = 0
+
+[settings.limits.max_acceleration]
+extruding = 30000
+x = 30000
+y = 30000
+z = 300
+
+[settings.motion]
+kinematics = "core_xy"
+
+[settings.nozzle]
+height = 4
+
+[settings.output]
+omit_remaining_time = true
+
+[settings.retraction]
+min_travel = 2
+
+[settings.retraction.tool_change]
+extra_restart_length = -0.8
+length = 3
+
+[settings.time_estimate]
+tool_change = 7
+
+[settings.z_hop]
+height = 0.4
+
+[[when]]
+nozzle = 0.25
+[when.printer]
+default = { process = "flashforge/standard-0.12", filaments = ["generic/pla"] }
+[when.settings.retraction]
+length = 0.8
+
+[[when]]
+nozzle = 0.8
+[when.printer]
+default = { process = "flashforge/standard-0.40", filaments = ["flashforge/generic-pla"] }
+[when.settings.capabilities]
+air_filtration = false
+[when.settings.layer]
+max_height = 0.48
+[when.settings.retraction]
+length = 2
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "flashforge/standard-0.30", filaments = ["flashforge/generic-pla"] }
+
+[[when]]
+tool = 1
+mode = "quiet"
+[when.settings.limits.max_acceleration]
+extruding = 20000
+x = 20000
+y = 20000
+z = 500

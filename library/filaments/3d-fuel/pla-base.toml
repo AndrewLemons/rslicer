@@ -1,0 +1,41 @@
+schema = 1
+kind = "filament"
+id = "3d-fuel/pla-base"
+name = "3D-Fuel PLA base"
+extends = "base/pla"
+abstract = true
+
+[settings.cooling]
+min_speed = 10
+
+[settings.fan]
+min_speed = 10
+
+[settings.material]
+density = 1.23
+price = 25.95
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 20
+
+[settings.temperature]
+first_layer_nozzle = 240
+max_nozzle = 250
+min_nozzle = 220
+nozzle = 240
+softening = 185
+
+[settings.temperature.bed]
+cool = 0
+engineering = 60
+high_temperature = 70
+supertack = 70
+textured_pei = 70
+
+[settings.temperature.first_layer_bed]
+cool = 0
+engineering = 60
+high_temperature = 70
+supertack = 70
+textured_pei = 70

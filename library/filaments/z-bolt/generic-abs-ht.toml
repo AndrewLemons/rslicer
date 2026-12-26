@@ -1,0 +1,14 @@
+schema = 1
+kind = "filament"
+id = "z-bolt/generic-abs-ht"
+name = "Generic ABS HT"
+extends = "z-bolt/abs-base"
+
+[for]
+printer = "z-bolt/base"
+
+[settings.material]
+vendor = "Generic"
+
+[settings.temperature]
+chamber = 60

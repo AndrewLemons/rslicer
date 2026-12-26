@@ -1,0 +1,43 @@
+schema = 1
+kind = "filament"
+id = "tiertime/pa6-cf"
+name = "PA6-CF"
+extends = "base/pa6-cf"
+
+[for]
+printer = "tiertime/base"
+
+[settings.cooling]
+min_speed = 20
+
+[settings.exhaust_fan]
+enabled = true
+
+[settings.fan]
+always_on = false
+max_layer_time = 5
+min_speed = 10
+
+[settings.fan.overhang]
+speed = 40
+threshold = "0%"
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+;M106 P3 S0
+'''
+filament_start = '''
+; Filament gcode
+;{if activate_air_filtration[current_extruder] && support_air_filtration}
+;M106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} 
+;{endif}'''
+
+[settings.material]
+price = 79.99
+vendor = "Tiertime"
+
+[settings.temperature]
+first_layer_nozzle = 275
+min_nozzle = 260
+nozzle = 275

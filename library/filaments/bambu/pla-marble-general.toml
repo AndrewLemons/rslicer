@@ -1,0 +1,62 @@
+schema = 1
+kind = "filament"
+id = "bambu/pla-marble-general"
+name = "PLA Marble"
+extends = "bambu/pla-base"
+
+[filament]
+codes = { bambu = "GFA07" }
+
+[settings.cooling]
+min_layer_time = 4
+min_speed = 10
+
+[settings.drying]
+cooling_temperature = [0]
+softening_temperature = [0]
+
+[settings.drying.ams]
+heat_distortion_temperature = [0]
+suitable_models = [""]
+temperature = [0]
+time = [0]
+
+[settings.drying.chamber]
+bed_temperature = [0]
+time = [0]
+
+[settings.flow]
+volumetric_speed_coefficients = []
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+filament_start = '''
+; Filament gcode
+'''
+
+[settings.material]
+adhesiveness = 0
+density = 1.22
+vendor = "Bambu Lab"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 20
+volume = 5
+
+[settings.retraction.cut]
+enabled = true
+length = 18
+
+[settings.temperature]
+preheat_change = 0
+
+[settings.temperature.bed]
+high_temperature = 55
+textured_pei = 55
+
+[settings.temperature.first_layer_bed]
+high_temperature = 55
+textured_pei = 55

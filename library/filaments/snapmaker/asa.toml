@@ -1,0 +1,144 @@
+schema = 1
+kind = "filament"
+id = "snapmaker/asa"
+name = "ASA"
+extends = "snapmaker/asa-base"
+
+[[for]]
+printer = "snapmaker/marlin2-base"
+
+[[for]]
+printer = "snapmaker/u1"
+nozzle = 0.4
+
+[settings.cooling]
+min_layer_time = 5
+min_speed = 20
+
+[settings.fan]
+max_layer_time = 20
+max_speed = 35
+off_first_layers = 4
+
+[settings.flow]
+max_volumetric_speed = 2.4
+ratio = 0.94
+
+[settings.material]
+price = 80
+vendor = "Snapmaker"
+
+[settings.pressure_advance]
+value = 0.04
+
+[settings.prime_tower]
+min_purge = 0
+
+[settings.ramming.multi_tool]
+volume = 0
+
+[settings.temperature]
+first_layer_nozzle = 255
+nozzle = 255
+softening = 182
+
+[settings.temperature.bed]
+engineering = 0
+high_temperature = 90
+textured_pei = 0
+
+[settings.temperature.first_layer_bed]
+engineering = 0
+textured_pei = 0
+
+[[when]]
+printer = ["snapmaker/a250-base", "snapmaker/a350-base"]
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.flow]
+max_volumetric_speed = 7.6
+
+[[when]]
+printer = "snapmaker/linear2-dual-base"
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.fan]
+max_speed = 15
+min_speed = 0
+[when.settings.fan.overhang]
+speed = 15
+[when.settings.filament_change]
+cooling_end_speed = 60
+cooling_moves = 2
+cooling_start_speed = 35
+loading_speed = 35
+loading_start_speed = 35
+unloading_speed = 35
+unloading_start_speed = 35
+[when.settings.flow]
+max_volumetric_speed = 8
+[when.settings.temperature.bed]
+high_temperature = 110
+[when.settings.temperature.first_layer_bed]
+high_temperature = 100
+
+[[when]]
+printer = "snapmaker/j1"
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.fan]
+max_speed = 20
+min_speed = 0
+[when.settings.fan.overhang]
+speed = 20
+[when.settings.flow]
+max_volumetric_speed = 9.6
+[when.settings.temperature.bed]
+high_temperature = 110
+[when.settings.temperature.first_layer_bed]
+high_temperature = 100
+
+[[when]]
+printer = "snapmaker/u1"
+[when.settings.fan]
+max_speed = 15
+min_speed = 0
+[when.settings.fan.overhang]
+speed = 15
+[when.settings.filament_change]
+cooling_end_speed = 60
+cooling_moves = 2
+cooling_start_speed = 35
+loading_speed = 35
+loading_start_speed = 35
+unloading_speed = 35
+unloading_start_speed = 35
+[when.settings.flow]
+max_volumetric_speed = 8
+[when.settings.retraction.tool_change]
+length = 5
+[when.settings.temperature]
+softening = 100
+[when.settings.temperature.bed]
+high_temperature = 100
+[when.settings.temperature.first_layer_bed]
+high_temperature = 100
+
+[[when]]
+printer = "snapmaker/u1"
+nozzle_flow = "high"
+[when.settings.fan]
+max_speed = 25
+min_speed = 10
+[when.settings.flow]
+max_volumetric_speed = 22
+[when.settings.pressure_advance]
+value = 0.02
+[when.settings.prime_tower]
+min_purge = 15
+[when.settings.ramming.multi_tool]
+enabled = true
+flow = 20
+volume = 10
+[when.settings.temperature]
+first_layer_nozzle = 280
+nozzle = 280
+[when.settings.z_hop]
+type = "slope"

@@ -1,0 +1,37 @@
+schema = 1
+kind = "filament"
+id = "bambu/petg-cf-base"
+name = "Bambu Lab PETG-CF base"
+extends = "base/petg-cf"
+abstract = true
+
+[settings.auxiliary_fan]
+off_first_layers = 3
+
+[settings.drying]
+cooling_temperature = [55]
+softening_temperature = [60]
+
+[settings.drying.ams]
+heat_distortion_temperature = [75]
+suitable_models = ["1", "0"]
+temperature = [65, 65, 55, 55]
+time = [12, 12, 12, 12]
+
+[settings.drying.chamber]
+bed_temperature = [80]
+time = [12]
+
+[settings.flow]
+max_volumetric_speed = 11.5
+volumetric_speed_coefficients = [0, 0, 0, 0, 0, 0]
+
+[settings.material]
+adhesiveness = 300
+price = 31.99
+
+[[when]]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/a2l", "bambu/p1p", "bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.prime_tower]
+temperature_drop = 0

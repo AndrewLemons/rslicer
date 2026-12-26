@@ -1,0 +1,114 @@
+schema = 1
+kind = "process"
+id = "anycubic/standard-0.12"
+name = "Standard"
+extends = "anycubic/base"
+
+[for]
+printer = ["anycubic/kobra-3-max", "anycubic/kobra-3-max-v2", "anycubic/kobra-3-v2", "anycubic/kobra-s1-max", "anycubic/kobra-x"]
+nozzle = [0.25, 0.4]
+
+[settings.layer]
+height = 0.12
+
+[settings.speed]
+inner_wall = 120
+internal_solid_infill = 120
+outer_wall = 90
+
+[[when]]
+nozzle = 0.25
+[when.settings.layer]
+first_layer_height = 0.15
+[when.settings.line_width]
+inner_wall = 0.3
+sparse_infill = 0.3
+support = 0.27
+[when.settings.speed]
+internal_solid_infill = 150
+outer_wall = 60
+
+[[when]]
+printer = "anycubic/kobra-3-max-v2"
+nozzle = 0.4
+[when.settings.speed]
+first_layer_infill = 45
+[when.settings.top_shell]
+layers = 4
+
+[[when]]
+printer = "anycubic/kobra-3-v2"
+[when.settings.acceleration]
+internal_solid_infill = 5000
+sparse_infill = 10000
+[when.settings.bottom_shell]
+layers = 5
+[when.settings.speed]
+gap_fill = 350
+inner_wall = 300
+internal_solid_infill = 200
+outer_wall = 130
+sparse_infill = 430
+[when.settings.speed.overhang]
+from_10_percent = 60
+[when.settings.support]
+bottom_z_distance = 0.12
+top_z_distance = 0.12
+[when.settings.support.interface]
+top_layers = 3
+[when.settings.top_shell]
+thickness = 0.6
+
+[[when]]
+printer = "anycubic/kobra-s1-max"
+[when.settings.acceleration]
+default = 4000
+inner_wall = 0
+outer_wall = 2000
+[when.settings.bottom_shell]
+layers = 5
+[when.settings.speed]
+first_layer = 40
+first_layer_infill = 60
+outer_wall = 60
+[when.settings.support]
+bottom_z_distance = 0.12
+top_z_distance = 0.12
+[when.settings.top_shell]
+layers = 7
+
+[[when]]
+printer = "anycubic/kobra-s1-max"
+nozzle = 0.4
+[when.settings.speed]
+gap_fill = 180
+inner_wall = 150
+internal_solid_infill = 180
+sparse_infill = 180
+top_surface = 150
+[when.settings.speed.overhang]
+from_10_percent = 60
+from_25_percent = 30
+[when.settings.support]
+threshold_angle = 20
+
+[[when]]
+printer = "anycubic/kobra-x"
+[when.settings.bottom_shell]
+layers = 5
+[when.settings.speed]
+first_layer = 40
+first_layer_infill = 60
+gap_fill = 180
+inner_wall = 150
+internal_solid_infill = 180
+outer_wall = 60
+sparse_infill = 180
+top_surface = 150
+[when.settings.speed.overhang]
+from_10_percent = 60
+[when.settings.support]
+bottom_z_distance = 0.12
+top_z_distance = 0.12
+[when.settings.top_shell]
+layers = 7

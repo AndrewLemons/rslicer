@@ -1,0 +1,16 @@
+schema = 1
+kind = "filament"
+id = "eolas-prints/pla-high-speed"
+name = "PLA High Speed"
+extends = "eolas-prints/pla-base"
+
+[settings.flow]
+max_volumetric_speed = 17.8
+
+[settings.material]
+vendor = "Eolas Prints"
+
+[settings.temperature]
+max_nozzle = 240
+min_nozzle = 210
+nozzle = 220

@@ -1,0 +1,38 @@
+schema = 1
+kind = "process"
+id = "volumic/high-performance-0.10"
+name = "High Performance"
+extends = "volumic/base"
+
+[for]
+printer = ["volumic/exo42-idre-copy-mode", "volumic/exo42-idre-mirror-mode", "volumic/exo42-performance", "volumic/exo65-idre-copy-mode", "volumic/exo65-idre-mirror-mode", "volumic/exo65-performance", "volumic/sh65-idre-copy-mode", "volumic/sh65-idre-mirror-mode", "volumic/sh65-performance", "volumic/vs30sc2-performance"]
+
+[settings.bottom_shell]
+layers = 10
+
+[settings.layer]
+height = 0.1
+
+[settings.speed]
+first_layer = 130
+first_layer_infill = 130
+inner_wall = 200
+outer_wall = 160
+skirt = 160
+
+[settings.top_shell]
+layers = 10
+
+[[when]]
+printer = ["volumic/exo42-idre-copy-mode", "volumic/exo42-idre-mirror-mode", "volumic/exo42-performance", "volumic/exo65-idre-copy-mode", "volumic/exo65-idre-mirror-mode", "volumic/exo65-performance", "volumic/sh65-idre-copy-mode", "volumic/sh65-idre-mirror-mode", "volumic/sh65-performance"]
+[when.settings.speed]
+first_layer = 160
+first_layer_infill = 160
+gap_fill = 280
+inner_wall = 220
+internal_solid_infill = 280
+skirt = 200
+sparse_infill = 280
+support = 280
+support_interface = 280
+top_surface = 135

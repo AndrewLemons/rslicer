@@ -1,0 +1,178 @@
+schema = 1
+kind = "filament"
+id = "qidi/petg-gf"
+name = "PETG-GF"
+extends = "base/petg-gf"
+
+[for]
+printer = ["qidi/klipper-base", "qidi/marlin-base"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.cooling]
+min_speed = 20
+
+[settings.exhaust_fan]
+during_print_speed = 100
+enabled = true
+on_completion_speed = 0
+
+[settings.fan]
+max_speed = 50
+
+[settings.fan.overhang]
+threshold = "10%"
+
+[settings.flow]
+max_volumetric_speed = 8
+ratio = 0.95
+
+[settings.gcode]
+filament_start = " "
+
+[settings.material]
+density = 1.24
+price = 30
+vendor = "QIDI"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.04
+
+[settings.temperature]
+first_layer_nozzle = 255
+max_nozzle = 280
+nozzle = 255
+softening = 70
+
+[settings.temperature.bed]
+cool = 60
+engineering = 80
+high_temperature = 80
+supertack = 60
+textured_cool = 60
+textured_pei = 80
+
+[settings.temperature.first_layer_bed]
+engineering = 80
+high_temperature = 80
+supertack = 60
+textured_cool = 60
+textured_pei = 80
+
+[[when]]
+nozzle = 0.4
+[when.settings.pressure_advance]
+value = 0.056
+
+[[when]]
+printer = "qidi/q1-pro"
+[when.settings.pressure_advance]
+value = 0.042
+
+[[when]]
+printer = "qidi/q1-pro"
+nozzle = 0.6
+[when.settings.pressure_advance]
+value = 0.032
+
+[[when]]
+printer = "qidi/q1-pro"
+nozzle = 0.8
+[when.settings.pressure_advance]
+value = 0.024
+
+[[when]]
+printer = ["qidi/q-base", "qidi/x-plus-5", "qidi/x-smart-5"]
+[when.settings.drying]
+cooling_temperature = [35]
+softening_temperature = [40]
+[when.settings.drying.ams]
+heat_distortion_temperature = [45]
+suitable_models = ["1"]
+temperature = [40, 40, 40, 40]
+time = [8, 8, 8, 8]
+[when.settings.drying.chamber]
+bed_temperature = [90]
+time = [12]
+[when.settings.gcode]
+filament_end = '''
+; Filament-specific end gcode 
+;END gcode for filament'''
+filament_start = '''
+; Filament start gcode'''
+[when.settings.material]
+adhesiveness = 300
+price = 0
+[when.settings.temperature]
+max_nozzle = 270
+
+[[when]]
+printer = ["qidi/marlin-base", "qidi/x-max-3", "qidi/x-plus-3", "qidi/x-smart-3", "qidi/x-smart-5"]
+[when.settings.pressure_advance]
+value = 0.056
+
+[[when]]
+printer = "qidi/x-max-4"
+[when.settings.gcode]
+filament_end = '''
+; Filament-specific end gcode 
+;END gcode for filament'''
+filament_start = '''
+; Filament start gcode'''
+[when.settings.material]
+adhesiveness = 300
+price = 0
+[when.settings.prime_volume]
+filament_change = 30
+[when.settings.temperature]
+max_nozzle = 270
+[when.settings.temperature.bed]
+engineering = 70
+high_temperature = 70
+textured_pei = 70
+[when.settings.temperature.first_layer_bed]
+engineering = 70
+high_temperature = 70
+textured_pei = 70
+
+[[when]]
+printer = "qidi/x-max-4"
+nozzle = 0.4
+[when.settings.pressure_advance]
+value = 0.046
+
+[[when]]
+printer = ["qidi/x-plus-5", "qidi/x-smart-5"]
+[when.settings.auxiliary_fan]
+off_first_layers = 3
+[when.settings.gcode]
+filament_end = '''
+; Filament-specific end gcode 
+;END gcode for filament'''
+filament_start = '''
+; Filament start gcode'''
+[when.settings.material]
+price = 0
+[when.settings.prime_tower]
+temperature_drop = 0
+[when.settings.prime_volume]
+filament_change = 30
+[when.settings.temperature]
+max_nozzle = 270
+
+[[when]]
+printer = "qidi/x-smart-5"
+[when.settings.temperature.bed]
+cool = 65
+supertack = 65
+textured_cool = 65
+[when.settings.temperature.first_layer_bed]
+cool = 65
+supertack = 65
+textured_cool = 65
+
+[[when]]
+printer = "qidi/x-smart-5"
+nozzle = 0.8
+[when.settings.temperature]
+nozzle = 240

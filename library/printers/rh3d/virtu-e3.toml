@@ -1,0 +1,51 @@
+schema = 1
+kind = "printer"
+id = "rh3d/virtu-e3"
+name = "VIRTU E3"
+extends = "rh3d/base"
+
+[printer]
+maker = "RH3D"
+model = "VIRTU E3"
+nozzles = [0.2, 0.3, 0.4, 0.5, 0.6]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/rh3d/virtu-e3.png"
+bed = { model = "assets/rh3d/virtu-e3-bed.stl", texture = "assets/rh3d/virtu-e3-bed.svg" }
+default = { process = "rh3d/standard-0.20", filaments = ["rh3d/generic-pla"] }
+starter_filaments = ["rh3d/generic-abs", "rh3d/generic-asa", "rh3d/generic-pccf", "rh3d/generic-petg", "rh3d/generic-pla", "rh3d/generic-tpu"]
+codes = { rh3d = "VIRTUE3" }
+
+[settings.bed]
+printable_area = [[0, 0], [230, 0], [230, 232], [0, 232]]
+printable_height = 232
+
+[settings.limits.max_acceleration]
+extruding = 35000
+retracting = 35000
+x = 35000
+y = 35000
+z = 2000
+
+[settings.limits.max_speed]
+x = 900
+y = 900
+z = 400
+
+[settings.z_hop]
+below = 230
+
+[[when]]
+nozzle = 0.2
+[when.printer]
+default = { process = "rh3d/standard-0.10" }
+
+[[when]]
+nozzle = 0.3
+[when.printer]
+default = { process = "rh3d/standard-0.15" }
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "rh3d/standard-0.25" }

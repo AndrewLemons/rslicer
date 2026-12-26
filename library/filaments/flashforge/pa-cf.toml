@@ -1,0 +1,116 @@
+schema = 1
+kind = "filament"
+id = "flashforge/pa-cf"
+name = "PA-CF"
+extends = "flashforge/pa-cf-base"
+
+[[for]]
+printer = ["flashforge/creator-5", "flashforge/creator-5-pro"]
+nozzle = [0.4, 0.6, 0.8]
+
+[[for]]
+printer = ["flashforge/guider4", "flashforge/guider4-pro"]
+nozzle = 0.4
+nozzle_flow = "standard"
+
+[settings.exhaust_fan]
+during_print_speed = 40
+on_completion_speed = 40
+
+[settings.fan]
+always_on = false
+max_layer_time = 4
+max_speed = 60
+min_speed = 0
+off_first_layers = 3
+
+[settings.fan.overhang]
+speed = 40
+threshold = "0%"
+
+[settings.filament_change]
+unloading_speed = 90
+unloading_start_speed = 100
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode
+'''
+
+[settings.material]
+min_nozzle_hardness = 40
+price = 20
+vendor = "Flashforge"
+
+[settings.prime_tower]
+min_purge = 15
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 8
+volume = 5
+
+[settings.temperature]
+softening = 108
+
+[settings.temperature.bed]
+cool = 0
+engineering = 100
+supertack = 0
+textured_cool = 0
+textured_pei = 100
+
+[settings.temperature.first_layer_bed]
+cool = 0
+engineering = 100
+supertack = 0
+textured_cool = 0
+textured_pei = 100
+
+[[when]]
+printer = "flashforge/creator-5-pro"
+[when.settings.flow]
+max_volumetric_speed = 6
+[when.settings.temperature]
+chamber = 60
+control_chamber = true
+
+[[when]]
+printer = ["flashforge/guider4", "flashforge/guider4-pro"]
+[when.settings.cooling]
+min_speed = 20
+[when.settings.exhaust_fan]
+on_completion_speed = 50
+[when.settings.fan]
+always_on = true
+max_layer_time = 5
+min_speed = 30
+support_interface_speed = 60
+[when.settings.fan.overhang]
+speed = 60
+threshold = "50%"
+[when.settings.flow]
+ratio = 0.95
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+;right_extruder_material:PA-CF
+'''
+[when.settings.material]
+density = 1.06
+min_nozzle_hardness = 0
+[when.settings.ramming.multi_tool]
+enabled = false
+flow = 10
+volume = 10
+[when.settings.temperature]
+softening = 180
+[when.settings.temperature.bed]
+supertack = 35
+textured_cool = 40
+[when.settings.temperature.first_layer_bed]
+supertack = 35
+textured_cool = 40

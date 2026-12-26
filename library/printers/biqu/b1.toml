@@ -1,0 +1,65 @@
+schema = 1
+kind = "printer"
+id = "biqu/b1"
+name = "B1"
+extends = "biqu/marlin-base"
+
+[printer]
+maker = "BIQU"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/biqu/b1.png"
+bed = { model = "assets/biqu/b1-bed.stl", texture = "assets/biqu/b1-bed.svg" }
+default = { process = "biqu/standard-0.20", filaments = ["generic/pla"] }
+starter_filaments = ["generic/abs", "generic/petg", "generic/pla"]
+codes = { biqu = "B1" }
+
+[settings.bed]
+printable_area = [[0, 0], [235, 0], [235, 235], [0, 235]]
+printable_height = 270
+
+[settings.gcode]
+end = '''
+;BIQU B1 Default End Gcode
+G91;Relative positioning
+G1 E-2 F2700;Retract a bit
+G1 E-2 Z0.2 F2400;Retract a bit more and raise Z
+G1 X5 Y5 F3000;Wipe out
+G1 Z10;Raise Z by 10mm
+G90;Return to absolute positioning
+G1 X0 Y{print_bed_max[1]};
+M106 S0;Turn-off fan
+M104 S0;Turn-off hotend
+M140 S0;Turn-off bed
+M84 X Y E;Disable all steppers but Z'''
+start = '''
+; BIQU B1 Start G-code
+M117 Getting the bed up to temp!
+M140 S[first_layer_bed_temperature]; Set Heat Bed temperature
+M190 S[first_layer_bed_temperature]; Wait for Heat Bed temperature
+M117 Getting the extruder up to temp!
+M104 S[first_layer_temperature]; Set Extruder temperature
+G92 E0; Reset Extruder
+M117 Homing axes
+G28; Home all axes
+M109 S[first_layer_temperature]; Wait for Extruder temperature
+G1 Z2.0 F3000; Move Z Axis up little to prevent scratching of Heat Bed
+G1 X4.1 Y20 Z0.3 F5000.0; Move to start position
+M117 Purging
+G1 X4.1 Y200.0 Z0.3 F1500.0 E15; Draw the first line
+G1 X4.4 Y200.0 Z0.3 F5000.0; Move to side a little
+G1 X4.4 Y20 Z0.3 F1500.0 E30; Draw the second line
+G92 E0; Reset Extruder
+M117 Lets make
+G1 Z2.0 F3000; Move Z Axis up little to prevent scratching of Heat Bed
+G1 X5 Y20 Z0.3 F5000.0; Move over to prevent blob squish'''
+
+[settings.retraction]
+length = 7
+speed = 70
+
+[[when]]
+mode = "normal"
+[when.settings.limits]
+max_junction_deviation = 0.08

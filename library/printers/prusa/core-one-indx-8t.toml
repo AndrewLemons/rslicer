@@ -1,0 +1,40 @@
+schema = 1
+kind = "printer"
+id = "prusa/core-one-indx-8t"
+name = "CORE One INDX 8T"
+extends = "prusa/coreone-indx-base"
+
+[printer]
+maker = "Prusa"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["high"]
+tools = 8
+image = "assets/prusa/core-one-indx-8t.png"
+bed = { model = "assets/prusa/core-one-indx-4t-bed.stl", texture = "assets/prusa/core-one-indx-4t-bed.svg" }
+default = { process = "prusa/balanced-0.20", filaments = ["prusa/generic-pla"] }
+starter_filaments = ["prusa/generic-abs", "prusa/generic-petg", "prusa/generic-pla", "prusa/generic-pla-silk", "prusa/prusament-petg", "prusa/prusament-pla"]
+codes = { prusa = "prusa_coreone_indx_8t" }
+
+[installed]
+nozzle_material = "hardened_steel"
+
+[[when]]
+tool = 5
+[when.settings.extruder]
+color = "#9467BD"
+
+[[when]]
+tool = 6
+[when.settings.extruder]
+color = "#8C564B"
+
+[[when]]
+tool = 7
+[when.settings.extruder]
+color = "#17BECF"
+
+[[when]]
+tool = 8
+[when.settings.extruder]
+color = "#BCBD22"

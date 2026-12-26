@@ -1,0 +1,84 @@
+schema = 1
+kind = "printer"
+id = "prusa/mk4-mmu3-base"
+name = "Mk4 Mmu3 base"
+extends = "prusa/marlin2-base"
+abstract = true
+
+[settings.bed]
+default_type = "textured_pei"
+printable_height = 220
+
+[settings.clearance]
+height_to_rod = 13
+radius = 45
+
+[settings.extruder]
+color = "#FF8000"
+
+[settings.filament_change]
+cooling_tube_length = 20
+cooling_tube_position = 45
+extra_loading_distance = -52
+parking_position = 84
+
+[settings.gcode]
+before_layer_change = '''
+;BEFORE_LAYER_CHANGE
+G92 E0.0
+;[layer_z]
+M201 X{interpolate_table(extruded_weight_total, (0,4000), (1400,2500), (20000,2500))} Y{interpolate_table(extruded_weight_total, (0,4000), (1400,2500), (20000,2500))}
+'''
+end = '''
+{if layer_z < printable_height}G1 Z{z_offset+min(max_layer_z+1, printable_height)} F720 ; Move print head up{endif}
+M104 S0 ; turn off temperature
+M140 S0 ; turn off heatbed
+M107 ; turn off fan
+G1 X241 Y170 F3600 ; park
+{if layer_z < printable_height}G1 Z{z_offset+min(max_layer_z+23, printable_height)} F300 ; Move print head up{endif}
+M702 ; unload the current filament
+G4 ; wait
+M572 S0 ; reset PA
+M593 X T2 F0 ; disable IS
+M593 Y T2 F0 ; disable IS
+M84 X Y E ; disable motors
+; max_layer_z = [max_layer_z]'''
+pause = '''
+M601
+'''
+
+[settings.limits.max_acceleration]
+retracting = 2500
+travel = 4000
+
+[settings.limits.max_speed]
+z = 40
+
+[settings.output]
+thumbnail_format = "qoi"
+thumbnails = [{ size = [16, 16], format = "qoi" }, { size = [313, 173], format = "qoi" }, { size = [480, 240], format = "qoi" }, { size = [380, 285], format = "png" }]
+
+[settings.time_estimate]
+filament_load = 10.5
+filament_unload = 8.5
+
+[settings.z_hop]
+below = 219
+
+[[when]]
+mode = "quiet"
+[when.settings.limits.max_acceleration]
+extruding = 2500
+travel = 2500
+x = 2500
+y = 2500
+[when.settings.limits.max_speed]
+x = 160
+y = 160
+
+[[when]]
+nozzle = 0.4
+[when.settings.layer]
+max_height = 0.25
+[when.settings.wipe]
+enabled = false

@@ -1,0 +1,14 @@
+schema = 1
+kind = "filament"
+id = "wanhao-france/yumi-pla-direct-drive"
+name = "YUMI PLA Direct Drive"
+extends = "wanhao-france/pla-base"
+
+[for]
+printer = ["wanhao-france/d12-230-pro-m2-direct", "wanhao-france/d12-230-pro-smartpad-direct", "wanhao-france/d12-300-pro-m2-direct", "wanhao-france/d12-300-pro-smartpad-direct", "wanhao-france/d12-500-pro-m2-direct", "wanhao-france/d12-500-pro-smartpad-direct"]
+
+[settings.material]
+vendor = "Yumi"
+
+[settings.pressure_advance]
+enabled = true

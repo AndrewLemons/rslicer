@@ -1,0 +1,44 @@
+schema = 1
+kind = "filament"
+id = "creality/generic-speed-pla"
+name = "Generic Speed PLA"
+extends = "creality/pla-base"
+
+[for]
+printer = ["creality/cr-10-se", "creality/k1", "creality/k1-max"]
+
+[settings.auxiliary_fan]
+speed = 70
+
+[settings.cooling]
+min_layer_time = 5
+
+[settings.flow]
+max_volumetric_speed = 23
+ratio = 0.98
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+'''
+
+[settings.material]
+vendor = "Generic"
+
+[settings.temperature]
+chamber = 0
+
+[settings.temperature.bed]
+cool = 60
+engineering = 60
+high_temperature = 60
+textured_pei = 60
+
+[settings.temperature.first_layer_bed]
+cool = 60
+engineering = 60
+high_temperature = 60
+textured_pei = 60

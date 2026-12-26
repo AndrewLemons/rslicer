@@ -1,0 +1,55 @@
+schema = 1
+kind = "filament"
+id = "creality/generic-support-for-pa"
+name = "Generic Support for PA"
+extends = "creality/pa-base"
+
+[for]
+printer = "creality/k2-plus"
+nozzle = 0.4
+
+[settings.cooling]
+min_layer_time = 8
+min_speed = 20
+
+[settings.fan]
+max_layer_time = 30
+min_speed = 10
+
+[settings.fan.overhang]
+speed = 70
+
+[settings.flow]
+max_volumetric_speed = 6
+ratio = 0.95
+
+[settings.material]
+density = 1.17
+for_support = true
+price = 38
+vendor = "Generic"
+
+[settings.pressure_advance]
+value = 0.034
+
+[settings.retraction]
+before_wipe = "100%"
+length = 1.5
+
+[settings.temperature]
+control_chamber = true
+first_layer_nozzle = 290
+nozzle = 290
+softening = 110
+
+[settings.temperature.bed]
+cool = 80
+engineering = 105
+high_temperature = 80
+textured_pei = 80
+
+[settings.temperature.first_layer_bed]
+cool = 80
+engineering = 105
+high_temperature = 80
+textured_pei = 80

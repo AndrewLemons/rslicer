@@ -1,0 +1,29 @@
+schema = 1
+kind = "filament"
+id = "nit/pla"
+name = "PLA"
+extends = "base/pla"
+
+[settings.cooling]
+min_speed = 10
+
+[settings.material]
+density = 1.26
+price = 12
+vendor = "NIT"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 20
+
+[settings.temperature]
+first_layer_nozzle = 210
+max_nozzle = 210
+min_nozzle = 200
+nozzle = 210
+
+[settings.temperature.bed]
+high_temperature = 55
+
+[settings.temperature.first_layer_bed]
+high_temperature = 55

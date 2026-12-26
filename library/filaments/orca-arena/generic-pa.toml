@@ -1,0 +1,29 @@
+schema = 1
+kind = "filament"
+id = "orca-arena/generic-pa"
+name = "Generic PA"
+extends = "base/pa"
+replaces = "generic/pa"
+
+[filament]
+codes = { bambu = "GFN99" }
+
+[for]
+printer = "orca-arena/x1-carbon"
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.exhaust_fan]
+on_completion_speed = 80
+
+[settings.flow]
+max_volumetric_speed = 16
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+M106 P3 S0
+'''
+
+[settings.material]
+min_nozzle_hardness = 3
+vendor = "Generic"

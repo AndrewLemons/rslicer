@@ -1,0 +1,78 @@
+schema = 1
+kind = "printer"
+id = "qidi/q1-pro"
+name = "Q1 Pro"
+extends = "qidi/x3-base"
+
+[printer]
+maker = "Qidi"
+nozzles = [0.2, 0.4, 0.6, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/qidi/q1-pro.png"
+bed = { model = "assets/qidi/q1-pro-bed.stl", texture = "assets/qidi/q1-pro-bed.svg" }
+default = { process = "qidi/standard-0.20", filaments = ["qidi/generic-pla"] }
+starter_filaments = ["qidi/generic-petg", "qidi/generic-pla", "qidi/generic-pla-silk", "qidi/abs-rapido", "qidi/asa", "qidi/petg-tough", "qidi/pla-rapido", "qidi/pla-rapido-matte"]
+codes = { qidi = "Qidi-Q1Pro" }
+
+[installed]
+nozzle_material = "hardened_steel"
+
+[settings.bed]
+excluded_area = [[25, 245], [25, 240], [115, 240], [115, 245], [208, 245], [208, 240], [245, 240], [245, 245], [208, 245]]
+printable_area = [[0, 0], [245, 0], [245, 245], [0, 245]]
+printable_height = 240
+
+[settings.clearance]
+height_to_lid = 120
+height_to_rod = 40
+radius = 70
+
+[settings.gcode]
+layer_change = '''
+;BEFORE_LAYER_CHANGE
+;[layer_z]
+LOG_Z
+G92 E0
+'''
+start = '''
+PRINT_START BED=[bed_temperature_initial_layer_single] HOTEND=[nozzle_temperature_initial_layer] CHAMBER=[chamber_temperature]
+M83
+M140 S[bed_temperature_initial_layer_single]
+M104 S[nozzle_temperature_initial_layer]
+G4 P3000
+G0 X{max((min(print_bed_max[0], first_layer_print_min[0] + 80) - 85),0)} Y{max((min(print_bed_max[1] - 5, first_layer_print_min[1] + 80) - 85), 0)} Z5 F6000
+G0 Z[initial_layer_print_height] F600
+G1 E3 F1800
+G1 X{(min(print_bed_max[0], first_layer_print_min[0] + 80))} E{85 * 0.5 * initial_layer_print_height * nozzle_diameter[0]} F3000
+G1 Y{max((min(print_bed_max[1] - 5, first_layer_print_min[1] + 80) - 85), 0) + 2} E{2 * 0.5 * initial_layer_print_height * nozzle_diameter[0]} F3000
+G1 X{max((min(print_bed_max[0], first_layer_print_min[0] + 80) - 85), 0)} E{85 * 0.5 * initial_layer_print_height * nozzle_diameter[0]} F3000
+G1 Y{max((min(print_bed_max[1] - 5, first_layer_print_min[1] + 80) - 85), 0) + 85} E{83 * 0.5 * initial_layer_print_height * nozzle_diameter[0]} F3000
+G1 X{max((min(print_bed_max[0], first_layer_print_min[0] + 80) - 85), 0) + 2} E{2 * 0.5 * initial_layer_print_height * nozzle_diameter[0]} F3000
+G1 Y{max((min(print_bed_max[1] - 5, first_layer_print_min[1] + 80) - 85), 0) + 3} E{82 * 0.5 * initial_layer_print_height * nozzle_diameter[0]} F3000
+G1 X{max((min(print_bed_max[0], first_layer_print_min[0] + 80) - 85), 0) + 3} Z0
+G1 X{max((min(print_bed_max[0], first_layer_print_min[0] + 80) - 85), 0) + 6}
+G1 Z1 F600
+'''
+
+[settings.limits.max_jerk]
+x = 8
+y = 8
+
+[settings.output]
+thumbnails = [{ size = [160, 160], format = "png" }, { size = [112, 112], format = "png" }]
+
+[[when]]
+nozzle = 0.2
+[when.printer]
+default = { process = "qidi/standard-0.10" }
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "qidi/standard-0.30" }
+
+[[when]]
+nozzle = 0.8
+[when.printer]
+default = { process = "qidi/standard-0.40" }

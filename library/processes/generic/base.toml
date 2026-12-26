@@ -1,0 +1,127 @@
+schema = 1
+kind = "process"
+id = "generic/base"
+name = "Generic base"
+extends = "base/common"
+abstract = true
+
+[settings.acceleration]
+default = 5000
+inner_wall = 5000
+outer_wall = 3000
+top_surface = 3000
+travel = 7000
+
+[settings.layer]
+first_layer_height = 0.2
+
+[settings.line_width]
+default = "110%"
+first_layer = "120%"
+inner_wall = "110%"
+internal_solid_infill = "120%"
+outer_wall = "100%"
+sparse_infill = "110%"
+support = "96%"
+top_surface = "93.75%"
+
+[settings.output]
+filename_format = "{input_filename_base}_{layer_height}mm_{filament_type[initial_tool]}_{printer_model}_{print_time}.gcode"
+
+[settings.skirt]
+layers = 3
+min_length = 4
+
+[settings.sparse_infill]
+wall_overlap = "25%"
+
+[settings.speed]
+bridge = 50
+first_layer = 50
+first_layer_infill = 105
+gap_fill = 100
+inner_wall = 200
+internal_solid_infill = 200
+outer_wall = 120
+sparse_infill = 200
+top_surface = 100
+travel = 350
+
+[settings.speed.overhang]
+from_50_percent = 30
+slow_curled_walls = true
+
+[settings.support.tree]
+branch_angle = 30
+
+[settings.top_shell]
+layers = 4
+
+[settings.wall]
+loops = 3
+
+[[when]]
+printer = "generic/belt-printer"
+nozzle = [0.2, 0.6, 0.8]
+[when.settings.ooze_prevention]
+enabled = true
+temperature_change = -40
+[when.settings.prime_tower]
+cone_angle = 25
+purge_line_spacing = "150%"
+rotation_angle = 90
+
+[[when]]
+printer = "generic/marlin-printer"
+[when.settings.acceleration]
+default = 1000
+inner_wall = 1000
+outer_wall = 1000
+top_surface = 1000
+travel = 1000
+[when.settings.output.exclude_object]
+enabled = false
+[when.settings.speed]
+first_layer = 45
+first_layer_infill = 60
+gap_fill = 80
+inner_wall = 80
+internal_solid_infill = 80
+outer_wall = 60
+sparse_infill = 80
+support = 60
+support_interface = 40
+top_surface = 50
+travel = 150
+
+[[when]]
+printer = ["generic/marlin-printer", "generic/rrf-printer"]
+[when.settings.flow_ratio]
+bridge = 0.95
+[when.settings.line_width]
+default = 0.4
+first_layer = 0.5
+inner_wall = 0.45
+internal_solid_infill = 0.4
+outer_wall = 0.4
+sparse_infill = 0.45
+support = 0.4
+top_surface = 0.4
+[when.settings.output]
+filename_format = "{input_filename_base}_{filament_type[initial_tool]}_{print_time}.gcode"
+[when.settings.skirt]
+layers = 1
+[when.settings.support]
+pattern = "rectilinear"
+[when.settings.support.tree]
+branch_angle = 45
+
+[[when]]
+printer = ["generic/repetier-printer", "generic/toolchanger-printer"]
+[when.settings.ooze_prevention]
+enabled = true
+temperature_change = -40
+[when.settings.prime_tower]
+cone_angle = 25
+purge_line_spacing = "150%"
+rotation_angle = 90

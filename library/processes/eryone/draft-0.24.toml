@@ -1,0 +1,27 @@
+schema = 1
+kind = "process"
+id = "eryone/draft-0.24"
+name = "Draft"
+extends = "eryone/base"
+
+[for]
+printer = ["eryone/er20", "eryone/er20-klipper"]
+nozzle = 0.4
+
+[settings.layer]
+height = 0.24
+
+[settings.line_width]
+first_layer = 0.42
+top_surface = 0.45
+
+[settings.speed.overhang]
+from_25_percent = 60
+
+[settings.support]
+threshold_angle = 35
+
+[[when]]
+printer = "eryone/er20"
+[when.settings.line_width]
+internal_solid_infill = 0.45

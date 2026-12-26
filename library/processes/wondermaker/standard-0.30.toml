@@ -1,0 +1,16 @@
+schema = 1
+kind = "process"
+id = "wondermaker/standard-0.30"
+name = "Standard"
+extends = "wondermaker/base"
+description = "It has a big layer height, and results in apparent layer lines and ordinary printing quality and printing time."
+
+[for]
+printer = "wondermaker/base"
+nozzle = 0.6
+
+[settings.ironing]
+inset = 0.31
+
+[settings.layer]
+height = 0.3

@@ -1,0 +1,40 @@
+schema = 1
+kind = "process"
+id = "tiertime/fine-0.12"
+name = "Fine"
+extends = "tiertime/base"
+
+[for]
+printer = "tiertime/base"
+nozzle = 0.4
+
+[settings.bottom_shell]
+layers = 5
+
+[settings.layer]
+height = 0.12
+
+[settings.speed]
+inner_wall = 200
+outer_wall = 150
+
+[settings.speed.overhang]
+from_10_percent = 60
+from_25_percent = 30
+from_50_percent = 10
+
+[settings.support]
+bottom_z_distance = 0.12
+threshold_angle = 20
+top_z_distance = 0.12
+
+[settings.top_shell]
+thickness = 0.6
+
+[[when]]
+printer = "tiertime/up600-hs"
+[when.settings.support]
+threshold_angle = 25
+[when.settings.top_shell]
+layers = 8
+thickness = 1

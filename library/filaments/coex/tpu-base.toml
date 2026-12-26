@@ -1,0 +1,59 @@
+schema = 1
+kind = "filament"
+id = "coex/tpu-base"
+name = "COEX TPU base"
+extends = "base/tpu"
+abstract = true
+
+[settings.cooling]
+min_layer_time = 10
+min_speed = 5
+
+[settings.fan]
+full_speed_layer = 2
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+filament_start = '''
+; Filament gcode
+'''
+
+[settings.material]
+price = 80
+
+[settings.notes]
+filament = "Flexible filament - print slowly with minimal retraction"
+
+[settings.ramming.multi_tool]
+flow = 3.2
+volume = 0.1
+
+[settings.retraction]
+before_wipe = "0%"
+deretraction_speed = 20
+length = 0.4
+min_travel = 3
+on_layer_change = false
+speed = 20
+
+[settings.temperature]
+first_layer_nozzle = 240
+nozzle = 240
+softening = 60
+
+[settings.temperature.bed]
+supertack = 0
+
+[settings.temperature.first_layer_bed]
+supertack = 0
+
+[settings.wipe]
+distance = 0
+enabled = false
+
+[[when]]
+printer = ["anycubic/marlin-base", "artillery/marlin-base", "bambu/a2l", "bambu/dual-nozzle-base", "bambu/h2s", "bambu/p2s", "base/klipper", "base/marlin2", "base/repetier", "base/reprapfirmware", "biqu/marlin-base", "creality/marlin-base", "dremel/base", "elegoo/marlin-base", "flashforge/marlin-base", "flsun/marlin-base", "folgertech/base", "geeetech/base", "generic/marlin-printer", "innovatiq/base", "kingroon/marlin-base", "m3d/base", "magicmaker/marlin-base", "prusa/mk3s", "qidi/marlin-base", "raise3d/base", "sovol/marlin-base", "tronxy/x5sa-400-marlin-firmware", "ultimaker/base", "volumic/marlin-base", "voxelab/aquila-x2", "wanhao/d12-300"]
+[when.settings.fan]
+min_speed = 80

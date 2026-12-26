@@ -1,0 +1,116 @@
+schema = 1
+kind = "process"
+id = "meltingplot/fine-0.18"
+name = "Fine"
+extends = "meltingplot/base"
+
+[for]
+printer = "meltingplot/base"
+nozzle = 0.4
+
+[settings.flow_ratio]
+bridge = 0.85
+
+[settings.layer]
+first_layer_height = 0.3
+height = 0.18
+
+[settings.line_width]
+default = "115%"
+inner_wall = "115%"
+internal_solid_infill = "115%"
+outer_wall = "115%"
+sparse_infill = "115%"
+
+[settings.sparse_infill]
+wall_overlap = "20%"
+
+[[when]]
+printer = "meltingplot/chx-350"
+[when.settings.acceleration]
+default = 6000
+first_layer = 500
+inner_wall = 6000
+outer_wall = 3000
+top_surface = 2000
+travel = 6000
+[when.settings.bottom_shell]
+layers = 3
+thickness = 2
+[when.settings.brim]
+gap = 0
+type = "outer"
+[when.settings.elephant_foot]
+compensation = 0
+[when.settings.extrusion_rate_smoothing]
+outer_only = true
+[when.settings.flow_ratio]
+bridge = 1
+[when.settings.jerk]
+default = 12
+first_layer = 5
+infill = 12
+outer_wall = 6
+top_surface = 6
+[when.settings.layer]
+first_layer_height = 0.4
+[when.settings.line_width]
+default = "120%"
+inner_wall = "110%"
+sparse_infill = "110%"
+support = "110%"
+[when.settings.ooze_prevention]
+temperature_change = -5
+[when.settings.prime_tower]
+enabled = true
+[when.settings.retraction]
+reduce_in_infill = false
+[when.settings.seam]
+gap = 0
+[when.settings.skirt]
+distance = 2
+layers = 3
+loops = 0
+type = "per_object"
+[when.settings.slicing]
+resolution = 0.012
+[when.settings.sparse_infill]
+pattern = "cross_hatch"
+wall_overlap = "15%"
+[when.settings.speed]
+bridge = 50
+gap_fill = 250
+inner_wall = 300
+internal_solid_infill = 250
+outer_wall = 220
+skirt = 20
+slow_layers = 3
+small_wall = "50%"
+sparse_infill = 270
+support = 150
+support_interface = 80
+top_surface = 200
+travel = 1000
+[when.settings.support]
+enabled = true
+on_build_plate_only = false
+pattern = "default"
+pattern_spacing = 2.5
+style = "default"
+threshold_angle = 30
+top_z_distance = 0.3
+type = "tree_auto"
+xy_distance = 0.35
+[when.settings.support.interface]
+bottom_layers = 2
+top_layers = 2
+top_spacing = 0.5
+[when.settings.top_shell]
+thickness = 2
+[when.settings.wall]
+detect_thin = false
+generator = "classic"
+loops = 3
+order = "inner_outer_inner"
+[when.settings.wipe]
+before_outer_wall = true

@@ -1,0 +1,53 @@
+schema = 1
+kind = "filament"
+id = "anycubic/pla-galaxy"
+name = "PLA Galaxy"
+extends = "anycubic/pla-base"
+
+[for]
+printer = "anycubic/kobra-3-v2"
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.fan]
+max_layer_time = 80
+max_speed = 80
+min_speed = 60
+
+[settings.material]
+vendor = "Anycubic"
+
+[settings.pressure_advance]
+enabled = false
+
+[settings.temperature]
+nozzle = 210
+
+[[when]]
+nozzle = 0.6
+[when.settings.fan]
+max_layer_time = 100
+max_speed = 100
+min_speed = 80
+[when.settings.flow]
+ratio = 0.94
+[when.settings.retraction]
+deretraction_speed = 40
+length = 1.5
+speed = 40
+[when.settings.z_hop]
+type = "slope"
+
+[[when]]
+nozzle = 0.8
+[when.settings.fan]
+max_speed = 60
+min_speed = 80
+[when.settings.flow]
+ratio = 0.98
+[when.settings.retraction]
+deretraction_speed = 40
+length = 1.5
+speed = 40
+[when.settings.temperature]
+first_layer_nozzle = 215
+nozzle = 205

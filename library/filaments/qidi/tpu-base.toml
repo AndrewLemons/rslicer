@@ -1,0 +1,89 @@
+schema = 1
+kind = "filament"
+id = "qidi/tpu-base"
+name = "Qidi TPU base"
+extends = "base/tpu"
+abstract = true
+
+[settings.auxiliary_fan]
+speed = 0
+
+[settings.cooling]
+min_speed = 20
+
+[settings.exhaust_fan]
+during_print_speed = 100
+enabled = true
+on_completion_speed = 0
+
+[settings.fan]
+max_layer_time = 60
+
+[settings.flow]
+max_volumetric_speed = 4
+
+[settings.gcode]
+filament_end = '''
+; Filament-specific end gcode 
+;END gcode for filament'''
+filament_start = '''
+; Filament start gcode'''
+
+[settings.material]
+adhesiveness = 600
+density = 1.22
+min_nozzle_hardness = 0
+price = 0
+
+[settings.pressure_advance]
+enabled = true
+value = 0.1
+
+[settings.prime_volume]
+filament_change = 30
+
+[settings.temperature.bed]
+engineering = 35
+supertack = 30
+textured_cool = 30
+
+[settings.temperature.first_layer_bed]
+engineering = 35
+supertack = 30
+textured_cool = 30
+
+[[when]]
+printer = ["qidi/marlin-base", "qidi/x3-base"]
+[when.settings.gcode]
+filament_end = " "
+filament_start = " "
+[when.settings.material]
+adhesiveness = 0
+price = 40
+[when.settings.prime_volume]
+filament_change = 45
+
+[[when]]
+printer = ["qidi/q-base", "qidi/x-plus-5", "qidi/x-smart-5"]
+[when.settings.drying]
+cooling_temperature = [35]
+softening_temperature = [40]
+[when.settings.drying.ams]
+heat_distortion_temperature = [45]
+suitable_models = ["1"]
+temperature = [40, 40, 40, 40]
+time = [8, 8, 8, 8]
+[when.settings.drying.chamber]
+bed_temperature = [90]
+time = [12]
+[when.settings.prime_volume]
+filament_change = 45
+
+[[when]]
+printer = ["qidi/x-plus-5", "qidi/x-smart-5"]
+[when.settings.auxiliary_fan]
+off_first_layers = 3
+[when.settings.prime_tower]
+temperature_drop = 0
+[when.settings.prime_volume]
+filament_change = 30

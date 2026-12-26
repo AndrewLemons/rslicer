@@ -1,0 +1,53 @@
+schema = 1
+kind = "process"
+id = "dremel/super-detail-0.05"
+name = "Super Detail"
+extends = "dremel/base"
+
+[for]
+printer = ["dremel/3d40", "dremel/3d45"]
+
+[settings.bottom_shell]
+layers = 20
+
+[settings.layer]
+first_layer_height = 0.05
+height = 0.05
+
+[settings.speed]
+inner_wall = 50
+internal_solid_infill = 40
+outer_wall = 35
+sparse_infill = 50
+travel = 100
+
+[settings.support.interface]
+top_spacing = 0.5
+
+[settings.top_shell]
+layers = 20
+
+[[when]]
+printer = "dremel/3d40"
+[when.settings.bottom_shell]
+layers = 10
+[when.settings.skirt]
+loops = 7
+[when.settings.sparse_infill]
+wall_overlap = "15%"
+[when.settings.speed]
+first_layer = 22
+first_layer_infill = 15
+gap_fill = 30
+inner_wall = 40
+outer_wall = 30
+sparse_infill = 45
+support = 45
+support_interface = 40
+top_surface = 15
+[when.settings.support]
+bottom_z_distance = 0.1
+top_z_distance = 0.1
+xy_distance = 1.4
+[when.settings.top_shell]
+layers = 10

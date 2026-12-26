@@ -1,0 +1,36 @@
+schema = 1
+kind = "filament"
+id = "elegoo/abs"
+name = "ABS"
+extends = "elegoo/abs-base"
+replaces = "elegoo/abs-general"
+
+[[for]]
+printer = ["elegoo/centauri", "elegoo/centauri-2", "elegoo/centauri-carbon", "elegoo/centauri-carbon-2"]
+
+[[for]]
+printer = ["elegoo/neptune-3-max", "elegoo/neptune-3-plus", "elegoo/neptune-3-pro", "elegoo/neptune-4", "elegoo/neptune-4-max", "elegoo/neptune-4-plus", "elegoo/neptune-4-pro"]
+nozzle = 0.2
+
+[settings.fan]
+max_layer_time = 35
+max_speed = 40
+
+[settings.flow]
+max_volumetric_speed = 18
+
+[settings.material]
+density = 1.1
+vendor = "Elegoo"
+
+[settings.pressure_advance]
+value = 0.024
+
+[settings.temperature]
+first_layer_nozzle = 270
+
+[[when]]
+printer = ["elegoo/centauri-2", "elegoo/centauri-carbon-2"]
+[when.settings.pressure_advance]
+enabled = true
+value = 0.04

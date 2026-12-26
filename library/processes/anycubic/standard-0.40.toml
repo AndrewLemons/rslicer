@@ -1,0 +1,103 @@
+schema = 1
+kind = "process"
+id = "anycubic/standard-0.40"
+name = "Standard"
+extends = "anycubic/base"
+
+[for]
+printer = ["anycubic/kobra-3", "anycubic/kobra-3-max", "anycubic/kobra-3-max-v2", "anycubic/kobra-3-v2", "anycubic/kobra-s1-max"]
+nozzle = 0.8
+
+[settings.layer]
+height = 0.4
+
+[settings.speed]
+inner_wall = 120
+outer_wall = 60
+
+[[when]]
+printer = "anycubic/kobra-3"
+[when.settings.acceleration]
+bridge = 5000
+default = 6000
+internal_solid_infill = 10000
+sparse_infill = 5000
+[when.settings.brim]
+gap = 0.15
+type = "outer"
+[when.settings.extrusion_rate_smoothing]
+segment_length = 5
+[when.settings.flow_ratio]
+bridge = 0.9
+top_surface = 0.97
+[when.settings.ironing]
+flow = "15%"
+line_spacing = 0.1
+[when.settings.jerk]
+default = 20
+inner_wall = 15
+outer_wall = 15
+travel = 12
+[when.settings.line_width]
+first_layer = 0.82
+[when.settings.output]
+arc_fitting = "enabled"
+filename_format = "{input_filename_base}_{filament_type[0]}_{layer_height}_{print_time}.gcode"
+[when.settings.output.exclude_object]
+enabled = false
+[when.settings.prime_tower]
+purge_line_spacing = "150%"
+width = 45
+[when.settings.raft]
+first_layer_expansion = 2
+[when.settings.sparse_infill]
+anchor_length = 400
+max_anchor_length = 10
+min_area = 0
+[when.settings.speed]
+first_layer = 30
+first_layer_infill = 30
+inner_wall = 150
+outer_wall = 120
+travel = 350
+[when.settings.speed.overhang]
+from_50_percent = 25
+from_75_percent = 5
+[when.settings.support]
+pattern = "rectilinear"
+pattern_spacing = 0.2
+skip_bridges = true
+threshold_angle = 40
+top_z_distance = 0.25
+[when.settings.top_surface]
+pattern = "monotonic"
+
+[[when]]
+printer = "anycubic/kobra-3-max"
+[when.settings.flow_ratio]
+top_surface = 0.96
+[when.settings.speed.overhang]
+from_10_percent = 50
+from_25_percent = 25
+
+[[when]]
+printer = "anycubic/kobra-3-v2"
+[when.settings.flow_ratio]
+top_surface = 0.97
+[when.settings.speed]
+inner_wall = 150
+outer_wall = 120
+[when.settings.speed.overhang]
+from_25_percent = 50
+from_50_percent = 25
+from_75_percent = 5
+
+[[when]]
+printer = "anycubic/kobra-s1-max"
+[when.settings.overhang]
+extra_walls = false
+[when.settings.speed.overhang]
+from_75_percent = 5
+[when.settings.wall]
+detect_thin = false
+single_on_top = true

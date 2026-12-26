@@ -1,0 +1,46 @@
+schema = 1
+kind = "filament"
+id = "orca-arena/pla-cf"
+name = "PLA-CF"
+extends = "base/pla-cf"
+
+[for]
+printer = "orca-arena/x1-carbon"
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.cooling]
+min_layer_time = 8
+min_speed = 10
+
+[settings.flow]
+max_volumetric_speed = 18
+ratio = 0.98
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+M106 P3 S0
+'''
+filament_start = '''
+; filament start gcode
+{if  (bed_temperature[current_extruder] >45)||(bed_temperature_initial_layer[current_extruder] >45)}M106 P3 S255
+{elsif(bed_temperature[current_extruder] >35)||(bed_temperature_initial_layer[current_extruder] >35)}M106 P3 S180
+{endif}'''
+
+[settings.material]
+density = 1.22
+min_nozzle_hardness = 40
+price = 34.99
+vendor = "Orca Arena"
+
+[settings.temperature]
+first_layer_nozzle = 230
+max_nozzle = 250
+min_nozzle = 210
+nozzle = 230
+softening = 55
+
+[[when]]
+nozzle = 0.4
+[when.settings.flow]
+max_volumetric_speed = 15

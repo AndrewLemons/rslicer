@@ -1,0 +1,58 @@
+schema = 1
+kind = "printer"
+id = "creality/ender-3"
+name = "Ender-3"
+extends = "creality/marlin-base"
+
+[printer]
+maker = "Creality"
+nozzles = [0.2, 0.4, 0.6, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/creality/ender-3.png"
+bed = { model = "assets/creality/ender-3-bed.stl", texture = "assets/creality/ender-3-bed.svg" }
+default = { process = "creality/standard-0.20", filaments = ["creality/cr-pla"] }
+starter_filaments = ["creality/generic-abs", "creality/generic-petg", "creality/generic-pla"]
+codes = { creality = "Creality-Ender3" }
+
+[settings.bed]
+printable_height = 250
+
+[settings.clearance]
+height_to_lid = 25
+height_to_rod = 25
+
+[settings.gcode]
+filament_change = '''
+M600'''
+pause = '''
+M25'''
+
+[settings.limits]
+max_junction_deviation = 0.08
+
+[settings.limits.max_acceleration]
+travel = 1500
+
+[settings.output]
+thumbnails = []
+
+[settings.retraction]
+length = 4
+
+[[when]]
+mode = "quiet"
+[when.settings.limits]
+max_junction_deviation = 0
+[when.settings.limits.max_acceleration]
+travel = 1250
+
+[[when]]
+nozzle = 0.4
+[when.settings.layer]
+max_height = 0.36
+
+[[when]]
+nozzle = [0.2, 0.6, 0.8]
+[when.printer]
+default = { filaments = ["generic/pla-high-speed"] }

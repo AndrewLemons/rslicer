@@ -1,0 +1,52 @@
+schema = 1
+kind = "filament"
+id = "colido/generic-petg"
+name = "Generic PETG"
+extends = "base/petg"
+replaces = "generic/petg"
+
+[filament]
+codes = { bambu = "GFG99" }
+
+[for]
+printer = ["colido/diy-4.0", "colido/marlin2-base"]
+
+[settings.cooling]
+min_layer_time = 12
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.fan]
+min_speed = 10
+
+[settings.fan.overhang]
+speed = 90
+
+[settings.flow]
+max_volumetric_speed = 9
+ratio = 0.94
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode
+'''
+
+[settings.material]
+density = 1.25
+min_nozzle_hardness = 0
+vendor = "Generic"
+
+[settings.temperature]
+first_layer_nozzle = 255
+
+[settings.temperature.bed]
+cool = 0
+engineering = 70
+supertack = 35
+
+[settings.temperature.first_layer_bed]
+cool = 0
+engineering = 70
+supertack = 35

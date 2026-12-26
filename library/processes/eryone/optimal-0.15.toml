@@ -1,0 +1,36 @@
+schema = 1
+kind = "process"
+id = "eryone/optimal-0.15"
+name = "Optimal"
+extends = "eryone/base"
+
+[for]
+printer = ["eryone/er20", "eryone/er20-klipper"]
+nozzle = 0.5
+
+[settings.bottom_shell]
+layers = 5
+
+[settings.ironing]
+inset = 0.21
+
+[settings.layer]
+height = 0.15
+
+[settings.line_width]
+default = 0.52
+first_layer = 0.52
+support = 0.52
+top_surface = 0.52
+
+[settings.speed.overhang]
+from_10_percent = 60
+from_25_percent = 30
+from_50_percent = 10
+
+[settings.support]
+bottom_z_distance = 0.15
+top_z_distance = 0.15
+
+[settings.top_shell]
+layers = 6

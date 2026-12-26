@@ -1,0 +1,46 @@
+schema = 1
+kind = "process"
+id = "flashforge/standard-0.42"
+name = "Standard"
+extends = "flashforge/base"
+
+[for]
+printer = ["flashforge/creator-5", "flashforge/creator-5-pro", "flashforge/guider-3-ultra", "flashforge/guider4", "flashforge/guider4-pro"]
+nozzle = 0.6
+
+[settings.layer]
+height = 0.42
+
+[[when]]
+printer = "flashforge/guider-3-ultra"
+[when.settings.acceleration]
+sparse_infill = "70%"
+[when.settings.layer]
+first_layer_height = 0.3
+[when.settings.line_width]
+default = 0.6
+first_layer = 0.6
+inner_wall = 0.6
+internal_solid_infill = 0.6
+outer_wall = 0.58
+sparse_infill = 0.6
+support = 0.58
+top_surface = 0.6
+[when.settings.support]
+top_z_distance = 0.3
+
+[[when]]
+printer = "flashforge/guider4"
+[when.settings.prime_volume]
+default = 80
+
+[[when]]
+printer = ["flashforge/guider4", "flashforge/guider4-pro"]
+[when.settings.support]
+bottom_z_distance = 0.3
+
+[[when]]
+printer = "flashforge/guider4-pro"
+nozzle_flow = "high"
+[when.settings.prime_volume]
+default = 80

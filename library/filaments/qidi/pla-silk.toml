@@ -1,0 +1,42 @@
+schema = 1
+kind = "filament"
+id = "qidi/pla-silk"
+name = "PLA Silk"
+extends = "qidi/pla-base"
+
+[for]
+printer = ["qidi/x-plus-5", "qidi/x-smart-5"]
+nozzle = [0.4, 0.6]
+
+[settings.flow]
+max_volumetric_speed = 7.5
+
+[settings.material]
+density = 1.24
+vendor = "QIDI"
+
+[settings.temperature]
+first_layer_nozzle = 220
+nozzle = 220
+
+[settings.temperature.bed]
+engineering = 55
+high_temperature = 55
+textured_pei = 55
+
+[settings.temperature.first_layer_bed]
+engineering = 55
+high_temperature = 55
+textured_pei = 55
+
+[[when]]
+printer = "qidi/x-plus-5"
+nozzle = 0.6
+[when.settings.pressure_advance]
+value = 0.021
+
+[[when]]
+printer = "qidi/x-smart-5"
+[when.settings.temperature]
+first_layer_nozzle = 230
+nozzle = 230

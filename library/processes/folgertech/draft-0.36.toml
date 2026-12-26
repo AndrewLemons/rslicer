@@ -1,0 +1,15 @@
+schema = 1
+kind = "process"
+id = "folgertech/draft-0.36"
+name = "Draft"
+extends = "folgertech/base"
+
+[for]
+printer = "folgertech/base"
+nozzle = 0.6
+
+[settings.layer]
+height = 0.36
+
+[settings.speed]
+sparse_infill = 60

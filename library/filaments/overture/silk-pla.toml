@@ -1,0 +1,17 @@
+schema = 1
+kind = "filament"
+id = "overture/silk-pla"
+name = "Silk PLA"
+extends = "overture/pla-base"
+
+[settings.flow]
+ratio = 0.95
+
+[settings.material]
+density = 1.19
+price = 25.99
+vendor = "Overture"
+
+[settings.temperature]
+min_nozzle = 200
+softening = 58

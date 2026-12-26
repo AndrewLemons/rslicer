@@ -1,0 +1,30 @@
+schema = 1
+kind = "process"
+id = "prusa/standard-0.25"
+name = "Standard"
+extends = "prusa/base"
+
+[for]
+printer = ["prusa/mini-is", "prusa/mk3.5"]
+nozzle = 0.6
+
+[settings.acceleration]
+top_surface = 1000
+
+[settings.layer]
+height = 0.25
+
+[settings.speed]
+bridge = 35
+gap_fill = 60
+internal_solid_infill = 80
+sparse_infill = 90
+support = 80
+
+[settings.speed.overhang]
+from_10_percent = "80%"
+
+[[when]]
+printer = "prusa/mini-is"
+[when.settings.acceleration]
+inner_wall = 2000

@@ -1,0 +1,16 @@
+schema = 1
+kind = "process"
+id = "rolohaundesign/standard-0.56"
+name = "Standard"
+extends = "rolohaundesign/base"
+
+[for]
+printer = "rolohaundesign/rook-mk1-ldo"
+nozzle = 0.8
+
+[settings.layer]
+height = 0.56
+
+[settings.support]
+bottom_z_distance = 0.24
+top_z_distance = 0.24

@@ -1,0 +1,60 @@
+schema = 1
+kind = "filament"
+id = "beta/pla-basic"
+name = "PLA Basic"
+extends = "beta/pla-base"
+
+[[for]]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/p1p"]
+nozzle = [0.4, 0.6, 0.8]
+
+[[for]]
+printer = ["bambu/h2d", "bambu/p1s", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = 0.4
+
+[[for]]
+printer = ["bambu/p1s", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = 0.6
+
+[settings.flow]
+max_volumetric_speed = 21
+
+[settings.material]
+density = 1.26
+price = 24.99
+vendor = "BETA"
+
+[settings.prime_volume]
+filament_change = 30
+
+[settings.ramming.extruder_change]
+length = 5
+
+[[when]]
+printer = "bambu/single-nozzle-base"
+[when.settings.retraction.cut]
+enabled = true
+length = 18
+
+[[when]]
+printer = "bambu/h2d"
+[when.settings.auxiliary_fan]
+speed = 75
+[when.settings.fan]
+max_speed = 80
+min_speed = 60
+[when.settings.flow]
+max_volumetric_speed = 25
+[when.settings.retraction]
+length = 0.4
+[when.settings.wipe]
+distance = 1
+enabled = true
+[when.settings.z_hop]
+type = "spiral"
+
+[[when]]
+printer = "bambu/h2d"
+nozzle_flow = "high"
+[when.settings.flow]
+max_volumetric_speed = 40

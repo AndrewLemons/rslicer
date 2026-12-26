@@ -1,0 +1,72 @@
+schema = 1
+kind = "process"
+id = "prusa/high-flow-0.20"
+name = "High Flow"
+extends = "prusa/base"
+
+[for]
+printer = ["prusa/mini-is", "prusa/mk3.5"]
+nozzle = [0.4, 0.6]
+
+[settings.acceleration]
+default = 4000
+inner_wall = 4000
+outer_wall = 4000
+top_surface = 2000
+
+[settings.bottom_shell]
+layers = 4
+thickness = 0.5
+
+[settings.layer]
+height = 0.2
+
+[settings.speed]
+first_layer = 40
+first_layer_infill = 100
+inner_wall = 250
+internal_solid_infill = 250
+outer_wall = 200
+small_wall = 170
+sparse_infill = 250
+top_surface = 100
+
+[settings.support]
+bottom_z_distance = 0.2
+top_z_distance = 0.2
+
+[settings.top_shell]
+layers = 5
+thickness = 0.7
+
+[[when]]
+nozzle = 0.6
+[when.settings.acceleration]
+default = 2500
+top_surface = 1500
+[when.settings.line_width]
+inner_wall = 0.62
+internal_solid_infill = 0.62
+outer_wall = 0.62
+sparse_infill = 0.62
+top_surface = 0.5
+[when.settings.speed]
+inner_wall = 220
+internal_solid_infill = 200
+sparse_infill = 200
+support = 110
+top_surface = 70
+[when.settings.support]
+bottom_z_distance = 0.22
+top_z_distance = 0.22
+
+[[when]]
+printer = "prusa/mk3.5"
+nozzle = 0.4
+[when.settings.acceleration]
+internal_solid_infill = 4000
+[when.settings.speed]
+bridge = 50
+support = 120
+[when.settings.speed.overhang]
+from_10_percent = 45

@@ -1,0 +1,143 @@
+schema = 1
+kind = "printer"
+id = "elegoo/klipper-base"
+name = "Elegoo Klipper base"
+extends = "base/klipper"
+abstract = true
+
+[settings.bed]
+printable_area = [[0, 0], [256, 0], [256, 256], [0, 256]]
+printable_height = 256
+
+[settings.capabilities]
+air_filtration = false
+chamber_temperature_control = false
+
+[settings.clearance]
+height_to_lid = 90
+radius = 47
+
+[settings.extruder]
+color = "#018001"
+
+[settings.filament_change]
+cooling_tube_position = 90
+parking_position = 90
+
+[settings.gcode]
+end = '''
+;PRINT_END
+G90 ;Absolute positionning
+M83 ; extruder relative mode
+G92 E0 ; zero the extruder
+G1 E-1.5 F1800
+G2 I1 J0 Z{max_layer_z+0.5} F3000 ; lower z a little
+G90
+G1 X10 Y{print_bed_max[1]*0.8} Z{min(max_layer_z+50, printable_height)} E-5 F{travel_speed*60} ; Move print head up
+M106 S0 ;Turn-off fan
+M104 S0 ;Turn-off hotend
+M140 S0 ;Turn-off bed
+M84 X Y E ;Disable all steppers but Z'''
+filament_change = '''
+M600'''
+layer_change = '''
+;LAYER:{layer_num+1}
+'''
+pause = '''
+M600'''
+start = '''
+;;===== date: 20240520 =====================
+M400 ; wait for buffer to clear
+;[printer_model]
+;initial_filament:{filament_type[initial_extruder]}
+;curr_bed_type={curr_bed_type}
+M220 S100 ;Set the feed speed to 100%
+M221 S100 ;Set the flow rate to 100%
+M104 S140
+M190 S[bed_temperature_initial_layer_single]
+G90
+G28 ;home
+G1 Z10 F300
+G1 X{print_bed_max[0]*0.5-50} Y0.5 F6000
+G1 Z0.4 F300
+M109 S[nozzle_temperature_initial_layer]
+G92 E0 ;Reset Extruder
+G1 X{print_bed_max[0]*0.5+50} E30 F400 ;Draw the first line
+G1 Z0.6 F120.0 ;Move to side a little
+G1 X{print_bed_max[0]*0.5+47} F3000
+G92 E0 ;Reset Extruder
+;LAYER_COUNT:[total_layer_count]
+;LAYER:0
+'''
+
+[settings.limits.max_jerk]
+z = 3
+
+[settings.limits.max_speed]
+e = 60
+z = 20
+
+[settings.motion]
+kinematics = "i3"
+
+[settings.nozzle]
+volume = 107
+
+[settings.output]
+thumbnails = [{ size = [320, 320], format = "colpic" }, { size = [160, 160], format = "colpic" }, { size = [160, 160], format = "png" }]
+
+[settings.prime_tower]
+purge = false
+
+[settings.retraction]
+before_wipe = "0%"
+min_travel = 1.2
+
+[settings.wipe]
+distance = 1.8
+
+[settings.z_hop]
+below = 255
+type = "auto"
+
+[[when]]
+nozzle = 0.2
+[when.settings.layer]
+min_height = 0.06
+[when.settings.retraction]
+length = 0.5
+min_travel = 0.4
+[when.settings.wipe]
+distance = 0.8
+
+[[when]]
+nozzle = 0.4
+[when.settings.layer]
+max_height = 0.28
+[when.settings.retraction]
+min_travel = 0.8
+[when.settings.wipe]
+distance = 1.2
+
+[[when]]
+nozzle = 0.8
+[when.settings.retraction]
+length = 1.2
+min_travel = 1.6
+[when.settings.retraction.tool_change]
+length = 3
+[when.settings.wipe]
+distance = 2
+
+[[when]]
+nozzle = 1.0
+[when.settings.layer]
+max_height = 0.7
+min_height = 0.2
+[when.settings.retraction]
+length = 1.5
+min_travel = 2
+[when.settings.retraction.tool_change]
+length = 3.5
+[when.settings.wipe]
+distance = 2

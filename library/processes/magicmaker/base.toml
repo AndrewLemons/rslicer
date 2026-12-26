@@ -1,0 +1,112 @@
+schema = 1
+kind = "process"
+id = "magicmaker/base"
+name = "MagicMaker base"
+extends = "base/common"
+abstract = true
+
+[settings.acceleration]
+bridge = 2000
+inner_wall = 5000
+internal_solid_infill = 10000
+sparse_infill = 10000
+
+[settings.bottom_shell]
+layers = 6
+
+[settings.brim]
+gap = 0
+width = 0
+
+[settings.ironing]
+flow = "15%"
+line_spacing = 0.1
+speed = 15
+
+[settings.line_width]
+default = 0.4
+first_layer = 0.42
+internal_solid_infill = 0
+outer_wall = 0.4
+support = 0.4
+top_surface = 0.4
+
+[settings.output.exclude_object]
+enabled = false
+
+[settings.skirt]
+distance = 1
+loops = 1
+
+[settings.sparse_infill]
+min_area = 10
+wall_overlap = "35%"
+
+[settings.speed]
+bridge = 60
+internal_solid_infill = 90
+outer_wall = 45
+sparse_infill = 90
+top_surface = 60
+travel = 300
+
+[settings.speed.overhang]
+from_25_percent = 20
+from_50_percent = 15
+slow_curled_walls = true
+
+[settings.support]
+bottom_z_distance = 0.1
+enabled = true
+pattern = "rectilinear"
+pattern_spacing = 0.2
+style = "grid"
+xy_distance = 0.5
+
+[settings.support.interface]
+bottom_layers = -1
+top_layers = 3
+top_spacing = 0.2
+
+[settings.support.tree]
+branch_angle = 40
+
+[settings.top_shell]
+layers = 8
+
+[settings.wall]
+detect_thin = true
+
+[settings.wipe]
+on_loops = true
+
+[[when]]
+printer = "magicmaker/hqs-hj"
+[when.settings.acceleration]
+bridge = 1000
+default = 1600
+inner_wall = 1200
+internal_solid_infill = 1600
+outer_wall = 1000
+sparse_infill = 1600
+top_surface = 1000
+travel = 1600
+[when.settings.layer]
+first_layer_height = 0.3
+
+[[when]]
+printer = "magicmaker/slb"
+[when.settings.acceleration]
+bridge = 1000
+default = 1200
+inner_wall = 1000
+internal_solid_infill = 1200
+outer_wall = 800
+sparse_infill = 1200
+top_surface = 1000
+travel = 1200
+[when.settings.speed]
+internal_solid_infill = 60
+outer_wall = 30
+sparse_infill = 60
+top_surface = 50

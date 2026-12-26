@@ -1,0 +1,46 @@
+schema = 1
+kind = "filament"
+id = "prusa/generic-flex"
+name = "Generic FLEX"
+extends = "base/flex"
+
+[for]
+printer = "prusa/xl-base"
+
+[settings.fan]
+max_speed = 30
+min_speed = 30
+
+[settings.flow]
+max_volumetric_speed = 2.5
+
+[settings.material]
+density = 1.22
+vendor = "Generic"
+
+[settings.ramming.multi_tool]
+flow = 2.5
+volume = 40
+
+[settings.retraction]
+speed = 60
+
+[settings.temperature]
+first_layer_nozzle = 230
+idle_nozzle = 70
+nozzle = 230
+
+[settings.temperature.bed]
+cool = 60
+engineering = 60
+high_temperature = 50
+textured_pei = 50
+
+[settings.temperature.first_layer_bed]
+cool = 60
+engineering = 60
+high_temperature = 50
+textured_pei = 50
+
+[settings.z_hop]
+below = 0.6

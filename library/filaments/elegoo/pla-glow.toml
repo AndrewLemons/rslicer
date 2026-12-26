@@ -1,0 +1,18 @@
+schema = 1
+kind = "filament"
+id = "elegoo/pla-glow"
+name = "PLA Glow"
+extends = "elegoo/pla-base"
+replaces = "elegoo/pla-glow-general"
+
+[for]
+printer = ["elegoo/centauri-2", "elegoo/centauri-carbon-2"]
+
+[settings.fan]
+min_speed = 100
+
+[settings.material]
+vendor = "Elegoo"
+
+[settings.temperature]
+max_nozzle = 230

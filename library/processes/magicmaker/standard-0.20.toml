@@ -1,0 +1,56 @@
+schema = 1
+kind = "process"
+id = "magicmaker/standard-0.20"
+name = "Standard"
+extends = "magicmaker/base"
+
+[for]
+printer = ["magicmaker/hqs-sf", "magicmaker/klipper-base", "magicmaker/marlin-base"]
+
+[settings.bottom_shell]
+layers = 4
+thickness = 0.8
+
+[settings.layer]
+height = 0.2
+
+[settings.line_width]
+first_layer = 0.45
+internal_solid_infill = 0.45
+sparse_infill = 0.5
+support = 0.45
+
+[settings.sparse_infill]
+density = "20%"
+
+[settings.speed]
+first_layer = 15
+first_layer_infill = 30
+first_layer_travel = 60
+gap_fill = 100
+inner_wall = 60
+support = 80
+support_interface = 90
+travel = 150
+
+[settings.top_shell]
+layers = 6
+
+[[when]]
+printer = ["magicmaker/hqs-sf", "magicmaker/klipper-base"]
+[when.settings.acceleration]
+default = 3000
+inner_wall = 2000
+internal_solid_infill = 3000
+outer_wall = 1600
+sparse_infill = 3000
+travel = 3000
+
+[[when]]
+printer = "magicmaker/slb"
+[when.settings.speed]
+gap_fill = 60
+inner_wall = 45
+support = 60
+support_interface = 60
+travel = 120

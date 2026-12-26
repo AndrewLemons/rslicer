@@ -1,0 +1,52 @@
+schema = 1
+kind = "process"
+id = "creality/high-quality-0.20"
+name = "High Quality"
+extends = "creality/base"
+
+[for]
+printer = "creality/k2-plus"
+nozzle = 0.4
+
+[settings.acceleration]
+default = 8000
+first_layer = 500
+top_surface = 2000
+travel = 8000
+
+[settings.acceleration.to_deceleration]
+factor = "50%"
+
+[settings.gap_fill]
+surfaces = "everywhere"
+
+[settings.ironing]
+direction = 0
+
+[settings.layer]
+height = 0.2
+
+[settings.line_width]
+inner_wall = 0.42
+outer_wall = 0.4
+sparse_infill = 0.42
+support = 0.42
+
+[settings.seam]
+gap = "20%"
+
+[settings.sparse_infill]
+wall_overlap = "15%"
+
+[settings.speed]
+gap_fill = 200
+inner_wall = 150
+internal_solid_infill = 180
+outer_wall = 80
+top_surface = 150
+
+[settings.top_shell]
+layers = 4
+
+[settings.wipe]
+on_loops = true

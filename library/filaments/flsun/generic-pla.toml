@@ -1,0 +1,70 @@
+schema = 1
+kind = "filament"
+id = "flsun/generic-pla"
+name = "Generic PLA"
+extends = "flsun/pla-base"
+replaces = "generic/pla"
+
+[filament]
+codes = { bambu = "GFL99" }
+
+[for]
+printer = ["flsun/marlin-base", "flsun/s1", "flsun/t1", "flsun/v400"]
+
+[settings.flow]
+max_volumetric_speed = 60
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+'''
+
+[settings.material]
+density = 1.32
+min_nozzle_hardness = 0
+vendor = "Generic"
+
+[settings.ramming.multi_tool]
+volume = 10
+
+[settings.temperature]
+softening = 60
+
+[settings.temperature.bed]
+supertack = 35
+textured_pei = 45
+
+[settings.temperature.first_layer_bed]
+supertack = 35
+textured_pei = 45
+
+[[when]]
+printer = ["flsun/marlin-base", "flsun/v400"]
+[when.settings.cooling]
+keep_outer_wall_speed = false
+min_layer_time = 8
+min_speed = 10
+[when.settings.exhaust_fan]
+during_print_speed = 60
+enabled = false
+on_completion_speed = 80
+[when.settings.fan]
+full_speed_layer = 0
+[when.settings.fan.overhang]
+speed = 100
+[when.settings.flow]
+max_volumetric_speed = 12
+[when.settings.material]
+density = 1.24
+price = 20
+[when.settings.temperature]
+first_layer_nozzle = 220
+max_nozzle = 230
+nozzle = 220
+[when.settings.temperature.bed]
+high_temperature = 45
+[when.settings.temperature.first_layer_bed]
+high_temperature = 45

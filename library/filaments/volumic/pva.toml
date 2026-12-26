@@ -1,0 +1,17 @@
+schema = 1
+kind = "filament"
+id = "volumic/pva"
+name = "PVA"
+extends = "volumic/pva-base"
+
+[for]
+printer = ["volumic/exo42-stage-2", "volumic/exo65-stage-2", "volumic/marlin-base", "volumic/sh65-stage-2", "volumic/vs30mk3-stage-2", "volumic/vs30sc2-stage-2"]
+
+[settings.fan]
+max_speed = 70
+
+[settings.material]
+vendor = "Volumic"
+
+[settings.temperature]
+nozzle = 210

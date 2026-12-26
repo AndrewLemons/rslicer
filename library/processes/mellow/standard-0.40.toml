@@ -1,0 +1,16 @@
+schema = 1
+kind = "process"
+id = "mellow/standard-0.40"
+name = "Standard"
+extends = "mellow/base"
+
+[for]
+printer = "mellow/m1"
+nozzle = [0.6, 0.8]
+
+[settings.layer]
+height = 0.4
+
+[settings.support]
+bottom_z_distance = 0.24
+top_z_distance = 0.24

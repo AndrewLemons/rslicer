@@ -1,0 +1,21 @@
+schema = 1
+kind = "filament"
+id = "infimech/tpu-basic"
+name = "TPU Basic"
+extends = "infimech/tpu-base"
+
+[for]
+printer = ["infimech/ex", "infimech/ex-aps"]
+
+[settings.flow]
+ratio = 1
+
+[settings.material]
+vendor = "InfiMech"
+
+[settings.pressure_advance]
+value = 0.034
+
+[settings.temperature]
+first_layer_nozzle = 240
+nozzle = 240

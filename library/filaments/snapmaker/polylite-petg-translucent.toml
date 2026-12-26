@@ -1,0 +1,33 @@
+schema = 1
+kind = "filament"
+id = "snapmaker/polylite-petg-translucent"
+name = "PolyLite PETG Translucent"
+extends = "snapmaker/petg-base"
+
+[for]
+printer = "snapmaker/u1"
+nozzle = 0.4
+
+[settings.cooling]
+min_layer_time = 6
+
+[settings.fan]
+max_layer_time = 20
+
+[settings.flow]
+max_volumetric_speed = 7.5
+ratio = 0.92
+
+[settings.material]
+vendor = "Polymaker"
+
+[settings.pressure_advance]
+value = 0.05
+
+[settings.retraction]
+length = 1.8
+min_travel = 0
+
+[settings.temperature]
+max_nozzle = 260
+softening = 81

@@ -1,0 +1,33 @@
+schema = 1
+kind = "filament"
+id = "infimech/pa-cf"
+name = "PA-CF"
+extends = "infimech/pa-cf-base"
+
+[for]
+printer = ["infimech/ex", "infimech/ex-aps", "infimech/tx-hardened-steel-nozzle"]
+
+[settings.material]
+vendor = "InfiMech"
+
+[settings.pressure_advance]
+enabled = true
+
+[settings.temperature]
+nozzle = 260
+
+[settings.wipe]
+distance = 2
+
+[[when]]
+printer = ["infimech/ex", "infimech/ex-aps"]
+[when.settings.pressure_advance]
+value = 0.034
+[when.settings.temperature]
+nozzle = 270
+[when.settings.temperature.bed]
+high_temperature = 100
+[when.settings.temperature.first_layer_bed]
+high_temperature = 100
+[when.settings.wipe]
+distance = 4

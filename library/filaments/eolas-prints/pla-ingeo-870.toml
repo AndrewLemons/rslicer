@@ -1,0 +1,15 @@
+schema = 1
+kind = "filament"
+id = "eolas-prints/pla-ingeo-870"
+name = "PLA INGEO 870"
+extends = "eolas-prints/pla-base"
+
+[settings.material]
+density = 1.22
+price = 30.5
+vendor = "Eolas Prints"
+
+[settings.temperature]
+first_layer_nozzle = 225
+max_nozzle = 235
+nozzle = 220

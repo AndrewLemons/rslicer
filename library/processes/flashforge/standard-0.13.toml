@@ -1,0 +1,71 @@
+schema = 1
+kind = "process"
+id = "flashforge/standard-0.13"
+name = "Standard"
+extends = "flashforge/base"
+
+[for]
+printer = "flashforge/adventurer-4-series"
+nozzle = 0.3
+
+[settings.acceleration]
+first_layer = 1000
+internal_solid_infill = 8000
+outer_wall = 3000
+sparse_infill = 10000
+
+[settings.bottom_shell]
+layers = 3
+
+[settings.gap_fill]
+min_length = 0.5
+surfaces = "nowhere"
+
+[settings.layer]
+first_layer_height = 0.2
+height = 0.13
+
+[settings.line_width]
+default = 0.3
+first_layer = 0.3
+inner_wall = 0.3
+internal_solid_infill = 0.3
+outer_wall = 0.3
+sparse_infill = 0.3
+
+[settings.output]
+arc_fitting = "disabled"
+
+[settings.output.exclude_object]
+tolerance = 0.1
+
+[settings.prime_tower]
+brim_width = 3
+width = 60
+
+[settings.skirt]
+loops = 2
+
+[settings.speed]
+first_layer = 10
+first_layer_infill = 10
+first_layer_travel = 30
+inner_wall = 200
+small_wall = "50%"
+top_surface = 60
+travel = 100
+
+[settings.speed.overhang]
+from_10_percent = 100
+from_25_percent = 100
+from_50_percent = 80
+from_75_percent = 50
+
+[settings.support]
+bottom_z_distance = 0.18
+top_z_distance = 0.18
+type = "normal_auto"
+
+[settings.support.interface]
+bottom_layers = 2
+top_spacing = 0.5

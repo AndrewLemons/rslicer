@@ -1,0 +1,89 @@
+schema = 1
+kind = "printer"
+id = "seemecnc/artemis-300"
+name = "Artemis 300"
+extends = "seemecnc/base"
+
+[printer]
+maker = "SeeMeCNC"
+nozzles = [0.4, 0.5, 0.7, 1.0]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/seemecnc/artemis-300.png"
+bed = { model = "assets/seemecnc/artemis-300-bed.stl", texture = "assets/seemecnc/artemis-300-bed.png" }
+default = { process = "seemecnc/standard-0.20", filaments = ["seemecnc/pla"] }
+starter_filaments = ["seemecnc/abs", "seemecnc/pa-cf", "seemecnc/petg", "seemecnc/petg-cf", "seemecnc/pla", "seemecnc/tpu"]
+
+[installed]
+nozzle_material = "brass"
+
+[settings.bed]
+printable_area = [[145, 0], [144.4482, 12.6376], [142.7971, 25.179], [140.0592, 37.5288], [136.2554, 49.5929], [131.4146, 61.2796], [125.5737, 72.5], [118.777, 83.1686], [111.0764, 93.2042], [102.5305, 102.5305], [93.2042, 111.0764], [83.1686, 118.777], [72.5, 125.5737], [61.2796, 131.4146], [49.5929, 136.2554], [37.5288, 140.0592], [25.179, 142.7971], [12.6376, 144.4482], [0, 145], [-12.6376, 144.4482], [-25.179, 142.7971], [-37.5288, 140.0592], [-49.5929, 136.2554], [-61.2796, 131.4146], [-72.5, 125.5737], [-83.1686, 118.777], [-93.2042, 111.0764], [-102.5305, 102.5305], [-111.0764, 93.2042], [-118.777, 83.1686], [-125.5737, 72.5], [-131.4146, 61.2796], [-136.2554, 49.5929], [-140.0592, 37.5288], [-142.7971, 25.179], [-144.4482, 12.6376], [-145, 0], [-144.4482, -12.6376], [-142.7971, -25.179], [-140.0592, -37.5288], [-136.2554, -49.5929], [-131.4146, -61.2796], [-125.5737, -72.5], [-118.777, -83.1686], [-111.0764, -93.2042], [-102.5305, -102.5305], [-93.2042, -111.0764], [-83.1686, -118.777], [-72.5, -125.5737], [-61.2796, -131.4146], [-49.5929, -136.2554], [-37.5288, -140.0592], [-25.179, -142.7971], [-12.6376, -144.4482], [0, -145], [12.6376, -144.4482], [25.179, -142.7971], [37.5288, -140.0592], [49.5929, -136.2554], [61.2796, -131.4146], [72.5, -125.5737], [83.1686, -118.777], [93.2042, -111.0764], [102.5305, -102.5305], [111.0764, -93.2042], [118.777, -83.1686], [125.5737, -72.5], [131.4146, -61.2796], [136.2554, -49.5929], [140.0592, -37.5288], [142.7971, -25.179], [144.4482, -12.6376]]
+
+[settings.extruder]
+printable_height = 500
+
+[settings.gcode]
+end = '''
+;======= SEEMECNC ARTEMIS END G-CODE =======
+M104 S0          ; Turn off hotend
+M140 S0          ; Turn off heated bed
+M107 T0          ; Turn off part cooling fan
+G91              ; Relative positioning
+G1 Z2 E-160 F6000  ; Lift 2mm and retract 160mm
+G92 E0
+G90              ; Absolute positioning
+M203 Z18000      ; Allow fast Z for homing
+G28              ; Home all axes - clears part immediately on a delta
+;======= END G-CODE ======='''
+start = '''
+;======= SEEMECNC ARTEMIS START G-CODE =======
+G21              ; Set units to mm
+G90              ; Absolute positioning
+M82              ; Extruder to absolute mode
+G28              ; Home all axes
+G1 Z50 F9000     ; Lift nozzle for safe heating
+; --- SELECT STARTING TOOL ---
+T[initial_tool]  ; Activate the first assigned filament in OrcaSlicer
+; --- PREHEAT ---
+M140 S[first_layer_bed_temperature]  ; Start bed heating
+M104 S[first_layer_temperature]      ; Start nozzle heating
+M190 S[first_layer_bed_temperature]  ; Wait for bed to reach temp
+M109 S[first_layer_temperature]      ; Wait for nozzle to reach temp
+; --- RE-PRIME BOWDEN TUBE ---
+G92 E0
+G1 E160.5 F3000  ; Retract 160mm
+G92 E0
+; --- PURGE LINE (curved arc near front edge, 290mm bed) ---
+G92 E0
+G1 X-50 Y-129.9 Z0.4 F5000   ; Move to arc start (inside 145mm radius)
+G1 Z0.3 F1000                    ; Drop to prime height
+G3 X50 Y-129.9 R139.2 E40 F600  ; Arc purge, 100mm sweep, heavy extrusion
+G1 E38 F4500                     ; Retract 2mm before wipe (Bowden)
+G1 X65 Y-119.9 Z0.2 F6000     ; Wipe move at Z0.2
+G92 E0                           ; Zero extruder before print
+;======= END START G-CODE ======='''
+
+[settings.nozzle]
+height = 2.5
+
+[[when]]
+nozzle = 0.5
+[when.printer]
+default = { process = "seemecnc/standard-0.25" }
+[when.settings.layer]
+min_height = 0.1
+
+[[when]]
+nozzle = 0.7
+[when.printer]
+default = { process = "seemecnc/standard-0.35" }
+[when.settings.layer]
+min_height = 0.15
+
+[[when]]
+nozzle = 1.0
+[when.printer]
+default = { process = "seemecnc/standard-0.50" }
+[when.settings.layer]
+min_height = 0.2

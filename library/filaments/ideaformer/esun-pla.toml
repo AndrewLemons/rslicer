@@ -1,0 +1,22 @@
+schema = 1
+kind = "filament"
+id = "ideaformer/esun-pla"
+name = "eSUN PLA"
+extends = "ideaformer/pla-base"
+
+[for]
+printer = "ideaformer/ir3-v2"
+
+[settings.flow]
+max_volumetric_speed = 20
+
+[settings.material]
+vendor = "eSUN"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.12
+
+[settings.temperature]
+first_layer_nozzle = 200
+nozzle = 200

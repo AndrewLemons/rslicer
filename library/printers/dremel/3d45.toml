@@ -1,0 +1,60 @@
+schema = 1
+kind = "printer"
+id = "dremel/3d45"
+name = "3D45"
+extends = "dremel/base"
+
+[printer]
+maker = "Dremel"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/dremel/3d45.png"
+bed = { model = "assets/dremel/3d45-bed.stl" }
+default = { process = "dremel/standard-0.20", filaments = ["dremel/generic-pla"] }
+starter_filaments = ["dremel/generic-pla"]
+
+[settings.gcode]
+end = '''
+M104 S0; turn off nozzle
+M140 S0; turn off bed
+G92 E1; return print head to home
+G1 E-1 F300
+G162 Z F600
+G162 X Y F2000
+M84; disable stepper motors'''
+filament_change = '''
+G5'''
+pause = '''
+G5'''
+start = '''
+G28; home printer
+G1 Z50.00 F400; pruge line
+G1 F200 E3
+M132 X Y Z A; prepare printer
+M907 X100 Y100 Z50 A100'''
+
+[settings.layer]
+min_height = 0.07
+
+[settings.limits.max_acceleration]
+e = 10000
+extruding = 1500
+retracting = 1500
+x = 9000
+y = 9000
+
+[settings.limits.max_jerk]
+x = 10
+y = 10
+z = 0.2
+
+[settings.limits.max_speed]
+e = 120
+z = 12
+
+[settings.output]
+relative_extrusion = false
+
+[settings.retraction]
+length = 1

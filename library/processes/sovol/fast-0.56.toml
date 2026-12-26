@@ -1,0 +1,55 @@
+schema = 1
+kind = "process"
+id = "sovol/fast-0.56"
+name = "Fast"
+extends = "sovol/base"
+
+[for]
+printer = "sovol/zero"
+nozzle = 0.8
+
+[settings.acceleration]
+default = 28000
+inner_wall = 28000
+outer_wall = 22000
+top_surface = 22000
+
+[settings.bottom_shell]
+thickness = 0
+
+[settings.layer]
+first_layer_height = 0.56
+height = 0.56
+
+[settings.line_width]
+default = 0.96
+first_layer = 1.2
+inner_wall = 0.96
+internal_solid_infill = 0.96
+outer_wall = 0.96
+sparse_infill = 0.96
+support = 0.96
+top_surface = 0.96
+
+[settings.sparse_infill]
+wall_overlap = "25%"
+
+[settings.speed]
+bridge = 60
+gap_fill = 40
+inner_wall = 55
+internal_solid_infill = 55
+outer_wall = 35
+small_wall = 60
+sparse_infill = 80
+support = 40
+top_surface = 40
+
+[settings.speed.overhang]
+from_25_percent = 0
+
+[settings.support]
+top_z_distance = 0.6
+
+[settings.support.organic]
+tip_diameter = 0.96

@@ -1,0 +1,45 @@
+schema = 1
+kind = "printer"
+id = "elegoo/neptune-2"
+name = "Neptune 2"
+extends = "elegoo/marlin-base"
+
+[printer]
+maker = "Elegoo"
+nozzles = [0.4, 0.6, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/elegoo/neptune-2.png"
+bed = { model = "assets/elegoo/neptune-bed.stl", texture = "assets/elegoo/neptune-2-bed.svg" }
+default = { process = "elegoo/standard-0.20", filaments = ["elegoo/pla"] }
+starter_filaments = ["elegoo/asa", "elegoo/petg", "elegoo/petg-pro", "elegoo/petg-translucent", "elegoo/petg-cf", "elegoo/petg-gf", "elegoo/pla", "elegoo/pla-basic", "elegoo/pla-galaxy", "elegoo/pla-marble", "elegoo/pla-matte", "elegoo/pla-pro", "elegoo/pla-silk", "elegoo/pla-sparkle", "elegoo/pla-wood", "elegoo/pla-plus", "elegoo/pla-cf", "elegoo/rapid-petg", "elegoo/rapid-pla-plus", "elegoo/rapid-tpu-95a"]
+codes = { elegoo = "Elegoo-N2" }
+
+[installed]
+nozzle_material = "brass"
+
+[settings.gcode]
+pause = ""
+
+[settings.limits]
+max_junction_deviation = 0.04
+
+[[when]]
+mode = "quiet"
+[when.settings.limits]
+max_junction_deviation = 0
+
+[[when]]
+nozzle = [0.4, 0.6]
+[when.settings.retraction.tool_change]
+length = 1
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "elegoo/standard-0.30" }
+
+[[when]]
+nozzle = 0.8
+[when.printer]
+default = { process = "elegoo/standard-0.40" }

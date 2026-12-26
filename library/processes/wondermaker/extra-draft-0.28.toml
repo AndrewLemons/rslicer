@@ -1,0 +1,34 @@
+schema = 1
+kind = "process"
+id = "wondermaker/extra-draft-0.28"
+name = "Extra Draft"
+extends = "wondermaker/base"
+description = "Compared with the default profile of a 0.4 mm nozzle, it has a bigger layer height, and results in more apparent layer lines and lower printing quality, but shorter printing time."
+
+[for]
+printer = "wondermaker/base"
+nozzle = 0.4
+
+[settings.layer]
+height = 0.28
+
+[settings.line_width]
+top_surface = 0.45
+
+[settings.speed]
+bridge = 25
+gap_fill = 200
+top_surface = 200
+
+[settings.speed.overhang]
+from_50_percent = 20
+
+[settings.support]
+threshold_angle = 40
+
+[settings.top_shell]
+layers = 4
+thickness = 1
+
+[settings.wall]
+loops = 2

@@ -1,0 +1,32 @@
+schema = 1
+kind = "filament"
+id = "elegoo/petg-translucent"
+name = "PETG Translucent"
+extends = "elegoo/petg-base"
+replaces = "elegoo/petg-translucent-general"
+
+[for]
+printer = ["elegoo/klipper-base", "elegoo/marlin-base"]
+
+[settings.fan]
+max_speed = 35
+
+[settings.material]
+density = 1.25
+vendor = "Elegoo"
+
+[settings.temperature]
+first_layer_nozzle = 255
+nozzle = 255
+
+[settings.temperature.bed]
+supertack = 35
+
+[settings.temperature.first_layer_bed]
+supertack = 35
+
+[[when]]
+printer = ["elegoo/centauri", "elegoo/centauri-carbon", "elegoo/marlin-base", "elegoo/neptune-4", "elegoo/neptune-4-max", "elegoo/neptune-4-plus", "elegoo/neptune-4-pro", "elegoo/orangestorm-giga"]
+[when.settings.pressure_advance]
+enabled = false
+value = 0.024

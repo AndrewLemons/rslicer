@@ -1,0 +1,26 @@
+schema = 1
+kind = "printer"
+id = "volumic/exo65-idre-copy-mode"
+name = "EXO65 IDRE COPY MODE"
+extends = "volumic/klipper-base"
+
+[printer]
+maker = "Volumic"
+model = "EXO65 IDRE"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+tools = 2
+image = "assets/volumic/exo65-idre.png"
+bed = { model = "assets/volumic/exo65-bed.stl" }
+default = { process = "volumic/compatible-speed-0.15", filaments = ["volumic/universal-ultra-performance"] }
+starter_filaments = ["volumic/pla-ultra-performance"]
+codes = { volumic = "V650I" }
+
+[settings.bed]
+printable_area = [[11, 0], [345, 0], [345, 650], [11, 650]]
+printable_height = 630
+
+[settings.gcode]
+start = '''
+START_PRINT BED=[first_layer_bed_temperature] EXTRUDER={first_layer_temperature[0]} EXTRUDER1={first_layer_temperature[0]} COPY=1'''

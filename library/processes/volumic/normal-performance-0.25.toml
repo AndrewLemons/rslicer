@@ -1,0 +1,32 @@
+schema = 1
+kind = "process"
+id = "volumic/normal-performance-0.25"
+name = "Normal Performance"
+extends = "volumic/base"
+
+[for]
+printer = ["volumic/exo42-idre-copy-mode", "volumic/exo42-idre-mirror-mode", "volumic/exo42-performance", "volumic/exo65-idre-copy-mode", "volumic/exo65-idre-mirror-mode", "volumic/exo65-performance", "volumic/sh65-idre-copy-mode", "volumic/sh65-idre-mirror-mode", "volumic/sh65-performance", "volumic/vs30sc2-performance"]
+
+[settings.layer]
+first_layer_height = 0.25
+height = 0.25
+
+[settings.speed]
+first_layer = 130
+first_layer_infill = 130
+skirt = 130
+
+[[when]]
+printer = "volumic/vs30sc2-performance"
+[when.settings.speed]
+first_layer = 100
+first_layer_infill = 100
+gap_fill = 150
+inner_wall = 150
+internal_solid_infill = 150
+outer_wall = 100
+skirt = 100
+sparse_infill = 150
+support = 150
+support_interface = 150
+top_surface = 100

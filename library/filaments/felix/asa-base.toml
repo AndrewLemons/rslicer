@@ -1,0 +1,41 @@
+schema = 1
+kind = "filament"
+id = "felix/asa-base"
+name = "FELIX ASA base"
+extends = "base/asa"
+abstract = true
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.fan]
+max_speed = 40
+min_speed = 40
+
+[settings.flow]
+ratio = 0.96
+
+[settings.material]
+density = 1.07
+min_nozzle_hardness = 0
+
+[settings.retraction]
+extra_restart_length = 0
+speed = 50
+
+[settings.temperature]
+chamber = 28
+idle_nozzle = 140
+max_nozzle = 270
+
+[settings.temperature.bed]
+cool = 90
+engineering = 90
+high_temperature = 90
+textured_pei = 90
+
+[settings.temperature.first_layer_bed]
+cool = 90
+engineering = 90
+textured_pei = 90

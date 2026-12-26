@@ -1,0 +1,48 @@
+schema = 1
+kind = "filament"
+id = "creality/hyper-ppa-cf"
+name = "Hyper PPA-CF"
+extends = "creality/pa-cf-base"
+
+[[for]]
+printer = "creality/k2-plus"
+nozzle = [0.4, 0.6, 0.8]
+
+[[for]]
+printer = "creality/k2-pro"
+nozzle = 0.4
+
+[settings.material]
+density = 1.25
+price = 89.9
+vendor = "Creality"
+
+[settings.pressure_advance]
+value = 0.04
+
+[settings.retraction]
+before_wipe = "80%"
+length = 1.2
+
+[settings.temperature]
+chamber = 50
+first_layer_nozzle = 300
+min_nozzle = 280
+nozzle = 300
+
+[settings.temperature.bed]
+cool = 100
+
+[settings.temperature.first_layer_bed]
+cool = 100
+
+[[when]]
+printer = "creality/k2-pro"
+[when.settings.cooling]
+min_layer_time = 12
+[when.settings.fan]
+max_speed = 60
+[when.settings.flow]
+ratio = 0.94
+[when.settings.pressure_advance]
+value = 0.044

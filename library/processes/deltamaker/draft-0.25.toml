@@ -1,0 +1,27 @@
+schema = 1
+kind = "process"
+id = "deltamaker/draft-0.25"
+name = "Draft"
+extends = "deltamaker/base"
+
+[for]
+printer = "deltamaker/base"
+
+[settings.layer]
+height = 0.25
+
+[settings.line_width]
+sparse_infill = 0.4
+
+[settings.skirt]
+layers = 2
+
+[settings.speed]
+bridge = 60
+
+[settings.speed.overhang]
+from_25_percent = 20
+from_50_percent = 15
+
+[settings.wall]
+loops = 2

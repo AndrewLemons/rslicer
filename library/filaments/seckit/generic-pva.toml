@@ -1,0 +1,36 @@
+schema = 1
+kind = "filament"
+id = "seckit/generic-pva"
+name = "Generic PVA"
+extends = "base/pva"
+replaces = "generic/pva"
+
+[filament]
+codes = { bambu = "GFS99" }
+
+[for]
+printer = "seckit/base"
+
+[settings.flow]
+ratio = 0.95
+
+[settings.material]
+vendor = "Generic"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.03
+
+[settings.temperature]
+softening = 50
+
+[settings.temperature.bed]
+high_temperature = 45
+textured_pei = 45
+
+[settings.temperature.first_layer_bed]
+high_temperature = 45
+textured_pei = 45
+
+[settings.z_hop]
+height = 0

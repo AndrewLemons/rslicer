@@ -1,0 +1,47 @@
+schema = 1
+kind = "filament"
+id = "flyingbear/petg-basic"
+name = "PETG Basic"
+extends = "base/petg-basic"
+
+[for]
+printer = "flyingbear/ghost7"
+
+[settings.cooling]
+min_speed = 20
+
+[settings.fan]
+max_speed = 90
+min_speed = 40
+
+[settings.flow]
+max_volumetric_speed = 12
+ratio = 0.95
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode
+'''
+
+[settings.material]
+density = 1.27
+price = 30
+vendor = "FlyingBear"
+
+[settings.pressure_advance]
+value = 0.034
+
+[settings.temperature]
+first_layer_nozzle = 240
+max_nozzle = 280
+min_nozzle = 200
+nozzle = 240
+softening = 80
+
+[settings.temperature.bed]
+cool = 60
+textured_pei = 80
+
+[settings.temperature.first_layer_bed]
+cool = 60
+textured_pei = 80

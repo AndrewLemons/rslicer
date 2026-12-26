@@ -1,0 +1,74 @@
+schema = 1
+kind = "printer"
+id = "bambu/dual-nozzle-base"
+name = "Dual nozzle base"
+extends = "bambu/base"
+abstract = true
+
+[settings.bed]
+best_object_position = [0.3, 0.5]
+printable_height = 325
+
+[settings.capabilities]
+chamber_temperature_control = true
+cooling_filter = true
+
+[settings.clearance]
+distance_to_rod = 50
+height_to_lid = 201
+height_to_rod = 47.4
+radius = 96
+
+[settings.extruder]
+main = 2
+printable_area = [[25, 0], [350, 0], [350, 320], [25, 320]]
+printable_height = 320
+
+[settings.flush]
+nozzle_dataset = 2
+
+[settings.limits.max_speed]
+e = 50
+x = 1000
+y = 1000
+
+[settings.nozzle]
+heating_rate = 3.6
+height = 4
+preheating = true
+volume = 133
+
+[settings.retraction.extruder_change]
+deretraction_speed = [15, 15, 15, 15, 15]
+
+[settings.time_estimate]
+tool_change = 5
+
+[settings.z_hop]
+below = 319
+
+[[when]]
+tool = 1
+[when.settings.extruder]
+physical_map = 1
+
+[[when]]
+nozzle_flow = "standard"
+[when.settings.flush]
+nozzle_dataset = 1
+[when.settings.nozzle]
+volume = 130
+
+[[when]]
+nozzle_flow = ["standard", "high", "tpu_high"]
+tool = 2
+[when.settings.extruder]
+printable_height = 325
+[when.settings.nozzle]
+volume = 145
+
+[[when]]
+nozzle_flow = ["high", "tpu_high"]
+tool = 2
+[when.settings.nozzle]
+volume = 148

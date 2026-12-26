@@ -1,0 +1,26 @@
+schema = 1
+kind = "process"
+id = "flashforge/standard-0.20-for-pla"
+name = "Standard (for PLA)"
+extends = "flashforge/base"
+
+[for]
+printer = "flashforge/guider4-pro"
+nozzle = 0.4
+nozzle_flow = "high"
+
+[settings.layer]
+height = 0.2
+
+[settings.sparse_infill]
+pattern = "cross_hatch"
+
+[settings.speed]
+gap_fill = 250
+inner_wall = 600
+internal_solid_infill = 600
+small_wall = "50%"
+sparse_infill = 600
+support = 200
+support_interface = 100
+top_surface = 300

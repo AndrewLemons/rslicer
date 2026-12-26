@@ -1,0 +1,11 @@
+schema = 1
+kind = "filament"
+id = "qidi/abs-rapido"
+name = "ABS Rapido"
+extends = "qidi/abs-base"
+
+[for]
+printer = ["qidi/klipper-base", "qidi/marlin-base"]
+
+[settings.material]
+vendor = "QIDI"

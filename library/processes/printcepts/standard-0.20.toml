@@ -1,0 +1,71 @@
+schema = 1
+kind = "process"
+id = "printcepts/standard-0.20"
+name = "Standard"
+extends = "base/common"
+
+[for]
+printer = "printcepts/babybelt-pro"
+
+[settings.acceleration]
+default = 1000
+inner_wall = 1000
+outer_wall = 700
+top_surface = 1000
+travel = 1000
+
+[settings.layer]
+height = 0.2
+
+[settings.line_width]
+default = "110%"
+first_layer = 0.42
+inner_wall = "110%"
+internal_solid_infill = "120%"
+outer_wall = "100%"
+sparse_infill = "110%"
+support = "96%"
+top_surface = "93.75%"
+
+[settings.output]
+filename_format = "{input_filename_base}_{layer_height}mm_{filament_type[initial_tool]}_{printer_model}_{print_time}.gcode"
+
+[settings.output.exclude_object]
+enabled = false
+
+[settings.skirt]
+distance = 0
+layers = 3
+min_length = 4
+
+[settings.sparse_infill]
+pattern = "grid"
+wall_overlap = "25%"
+
+[settings.speed]
+first_layer = 45
+first_layer_infill = 45
+gap_fill = 30
+inner_wall = 80
+internal_solid_infill = 150
+outer_wall = 45
+top_surface = 50
+travel = 200
+
+[settings.speed.overhang]
+slow_curled_walls = true
+
+[settings.support]
+pattern = "rectilinear"
+
+[settings.support.interface]
+pattern = "rectilinear"
+
+[settings.support.tree]
+branch_angle = 30
+
+[settings.top_shell]
+layers = 4
+
+[settings.wall]
+loops = 2

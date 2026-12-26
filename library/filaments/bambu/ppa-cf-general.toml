@@ -1,0 +1,19 @@
+schema = 1
+kind = "filament"
+id = "bambu/ppa-cf-general"
+name = "PPA-CF"
+extends = "base/ppa-cf"
+
+[filament]
+codes = { bambu = "GFN06" }
+
+[settings.fan.overhang]
+threshold = "0%"
+
+[settings.material]
+vendor = "Bambu Lab"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 8
+volume = 5

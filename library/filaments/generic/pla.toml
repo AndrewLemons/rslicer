@@ -1,39 +1,53 @@
 schema = 1
 kind = "filament"
 id = "generic/pla"
-name = "Generic PLA"
-description = "Suits most PLA. Prefer the preset of the brand if there is one."
+name = "PLA"
+extends = "base/pla"
+
+[filament]
+codes = { bambu = "GFL99" }
 
 [settings.cooling]
-min_layer_time = 8
-
-[settings.fan]
-max_speed = 100
-min_speed = 100
-
-[settings.flow]
-max_volumetric_speed = 12
-ratio = 0.98
-
-[settings.gcode]
-# G-code goes between three apostrophes, so that nothing in it needs a backslash.
-filament_start = '''
-; filament start G-code
-M106 P3 S0
-'''
+min_speed = 10
 
 [settings.material]
-density = 1.24
-type = "PLA"
 vendor = "Generic"
 
-[settings.temperature]
-first_layer_nozzle = 220
-max_nozzle = 240
-min_nozzle = 190
-nozzle = 220
-softening = 45
+[settings.ramming.multi_tool]
+enabled = true
+flow = 20
 
 [settings.temperature.bed]
 high_temperature = 55
-textured_pei = 55
+
+[settings.temperature.first_layer_bed]
+high_temperature = 55
+
+[[when]]
+nozzle = [0.2, 0.4, 0.6, 0.8]
+nozzle_flow = "high"
+[when.settings.flow]
+max_volumetric_speed = 21
+
+[[when]]
+nozzle = [0.2, 0.4, 0.6, 0.8]
+nozzle_flow = "extra_high"
+[when.settings.flow]
+max_volumetric_speed = 40
+
+[[when]]
+printer = ["flashforge/adventurer-4-series", "flashforge/guider4", "flashforge/guider4-pro", "prusa/core-one", "prusa/core-one-l", "prusa/mk4-mmu3-base", "prusa/mk4s", "sovol/sv06"]
+[when.settings.flow]
+max_volumetric_speed = 12
+
+[[when]]
+printer = "generic/toolchanger-printer"
+[when.settings.filament_change]
+cooling_end_speed = 3.5
+cooling_moves = 2
+cooling_start_speed = 10
+loading_speed = 10
+loading_start_speed = 50
+stamping_distance = 45
+stamping_speed = 29
+unloading_speed = 100

@@ -1,0 +1,41 @@
+schema = 1
+kind = "filament"
+id = "volumic/pp-base"
+name = "Volumic PP base"
+extends = "base/pp"
+abstract = true
+
+[settings.cooling]
+min_layer_time = 3
+
+[settings.fan]
+max_layer_time = 30
+off_first_layers = 4
+
+[settings.fan.overhang]
+threshold = "95%"
+
+[settings.flow]
+max_volumetric_speed = 22
+
+[settings.gcode]
+filament_end = " "
+filament_start = " "
+
+[settings.material]
+density = 0.92
+price = 37.5
+
+[settings.temperature]
+softening = 100
+
+[settings.temperature.bed]
+cool = 90
+engineering = 90
+textured_pei = 90
+
+[settings.temperature.first_layer_bed]
+cool = 90
+engineering = 90
+high_temperature = 90
+textured_pei = 90

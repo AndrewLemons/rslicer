@@ -1,0 +1,489 @@
+schema = 1
+kind = "filament"
+id = "anycubic/abs"
+name = "ABS"
+extends = "base/abs"
+
+[[for]]
+printer = ["anycubic/kobra-3-max", "anycubic/kobra-3-max-v2", "anycubic/kobra-s1", "anycubic/kobra-s1-max", "anycubic/kobra-x"]
+
+[[for]]
+printer = "anycubic/kobra-3-v2"
+nozzle = 0.4
+
+[settings.cooling]
+min_layer_time = 16
+min_speed = 20
+
+[settings.exhaust_fan]
+during_print_speed = 60
+
+[settings.fan]
+max_layer_time = 20
+max_speed = 15
+min_speed = 1
+off_first_layers = 1
+
+[settings.fan.overhang]
+speed = 100
+
+[settings.filament_change]
+cooling_end_speed = 0
+cooling_moves = 0
+cooling_start_speed = 0
+loading_speed = 0
+loading_start_speed = 0
+unloading_speed = 0
+unloading_start_speed = 0
+
+[settings.flow]
+max_volumetric_speed = 15
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode'''
+filament_start = '''
+; filament start gcode'''
+
+[settings.material]
+density = 1.24
+vendor = "Anycubic"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.03
+
+[settings.prime_tower]
+min_purge = 0
+
+[settings.temperature]
+nozzle = 250
+softening = 60
+
+[settings.temperature.bed]
+engineering = 45
+
+[settings.temperature.first_layer_bed]
+engineering = 45
+high_temperature = 100
+textured_pei = 100
+
+[[when]]
+nozzle = 0.8
+[when.settings.fan]
+max_speed = 30
+[when.settings.temperature]
+first_layer_nozzle = 250
+
+[[when]]
+printer = "anycubic/kobra-3-max"
+[when.settings.fan.overhang]
+threshold = "50%"
+[when.settings.flow]
+ratio = 0.98
+[when.settings.retraction]
+length = 1
+[when.settings.temperature]
+max_nozzle = 270
+min_nozzle = 230
+[when.settings.temperature.bed]
+cool = 35
+high_temperature = 90
+[when.settings.temperature.first_layer_bed]
+cool = 35
+high_temperature = 90
+
+[[when]]
+printer = "anycubic/kobra-3-max"
+nozzle = 0.4
+[when.settings.fan]
+full_speed_layer = 100
+off_first_layers = 5
+[when.settings.fan.overhang]
+speed = 80
+[when.settings.filament_change]
+cooling_end_speed = 3.4
+cooling_moves = 4
+cooling_start_speed = 2.2
+loading_speed = 28
+loading_start_speed = 3
+unloading_speed = 90
+unloading_start_speed = 100
+[when.settings.flow]
+max_volumetric_speed = 5
+[when.settings.material]
+density = 1.05
+[when.settings.prime_tower]
+min_purge = 41
+[when.settings.retraction]
+before_wipe = "0%"
+deretraction_speed = 0
+extra_restart_length = 0
+length = 0.8
+min_travel = 1
+on_layer_change = true
+speed = 30
+[when.settings.temperature.bed]
+high_temperature = 95
+textured_pei = 95
+[when.settings.temperature.first_layer_bed]
+high_temperature = 95
+textured_pei = 95
+[when.settings.wipe]
+distance = 1
+enabled = true
+[when.settings.z_hop]
+above = 0.3
+below = 499
+height = 0.4
+surfaces = "all"
+type = "slope"
+
+[[when]]
+printer = "anycubic/kobra-3-max"
+nozzle = 0.8
+[when.settings.filament_change]
+cooling_end_speed = 3.4
+cooling_moves = 4
+cooling_start_speed = 2.2
+loading_speed = 28
+loading_start_speed = 3
+unloading_speed = 90
+unloading_start_speed = 100
+[when.settings.prime_tower]
+min_purge = 41
+[when.settings.retraction]
+length = 1.4
+speed = 45
+[when.settings.temperature]
+first_layer_nozzle = 250
+
+[[when]]
+printer = "anycubic/kobra-3-max-v2"
+nozzle = [0.25, 0.4]
+[when.settings.fan]
+full_speed_layer = 100
+off_first_layers = 5
+[when.settings.flow]
+max_volumetric_speed = 2
+ratio = 0.98
+[when.settings.material]
+density = 1.05
+[when.settings.retraction]
+before_wipe = "0%"
+deretraction_speed = 0
+extra_restart_length = 0
+length = 0.8
+min_travel = 1
+on_layer_change = true
+speed = 30
+[when.settings.temperature]
+max_nozzle = 270
+min_nozzle = 230
+[when.settings.wipe]
+distance = 1
+enabled = true
+[when.settings.z_hop]
+above = 0.3
+below = 499
+height = 0.4
+surfaces = "all"
+type = "slope"
+
+[[when]]
+printer = "anycubic/kobra-3-max-v2"
+nozzle = [0.25, 0.4, 0.8]
+[when.settings.fan.overhang]
+speed = 80
+[when.settings.filament_change]
+cooling_end_speed = 3.4
+cooling_moves = 4
+cooling_start_speed = 2.2
+loading_speed = 28
+loading_start_speed = 3
+unloading_speed = 90
+unloading_start_speed = 100
+[when.settings.prime_tower]
+min_purge = 41
+
+[[when]]
+printer = "anycubic/kobra-3-max-v2"
+nozzle = 0.4
+[when.settings.flow]
+max_volumetric_speed = 5
+[when.settings.temperature.bed]
+cool = 35
+high_temperature = 95
+textured_pei = 95
+[when.settings.temperature.first_layer_bed]
+cool = 35
+high_temperature = 95
+textured_pei = 95
+
+[[when]]
+printer = "anycubic/kobra-3-v2"
+[when.settings.cooling]
+min_speed = 25
+[when.settings.fan]
+full_speed_layer = 100
+off_first_layers = 5
+[when.settings.fan.overhang]
+speed = 15
+threshold = "50%"
+[when.settings.flow]
+max_volumetric_speed = 5
+ratio = 0.98
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+[when.settings.material]
+density = 1.05
+price = 0
+[when.settings.pressure_advance]
+enabled = false
+value = 0.05
+[when.settings.prime_tower]
+min_purge = 15
+[when.settings.ramming.multi_tool]
+flow = 0
+volume = 0
+[when.settings.retraction]
+before_wipe = "70%"
+deretraction_speed = 80
+length = 2
+min_travel = 1
+on_layer_change = true
+speed = 80
+[when.settings.temperature]
+first_layer_nozzle = 250
+max_nozzle = 230
+min_nozzle = 190
+[when.settings.temperature.bed]
+cool = 35
+engineering = 0
+high_temperature = 90
+textured_pei = 90
+[when.settings.temperature.first_layer_bed]
+cool = 35
+engineering = 0
+high_temperature = 90
+textured_pei = 90
+[when.settings.wipe]
+enabled = true
+
+[[when]]
+printer = "anycubic/kobra-s1"
+[when.settings.cooling]
+min_layer_time = 3
+[when.settings.exhaust_fan]
+during_print_speed = 70
+on_completion_speed = 70
+[when.settings.fan]
+full_speed_layer = 100
+max_layer_time = 30
+max_speed = 80
+min_speed = 10
+off_first_layers = 5
+[when.settings.fan.overhang]
+speed = 80
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+[when.settings.material]
+density = 1.04
+min_nozzle_hardness = 3
+[when.settings.pressure_advance]
+value = 0.04
+[when.settings.prime_tower]
+min_purge = 15
+[when.settings.ramming.multi_tool]
+flow = 0
+volume = 0
+[when.settings.temperature]
+first_layer_nozzle = 250
+softening = 100
+[when.settings.temperature.bed]
+cool = 90
+engineering = 0
+high_temperature = 90
+textured_pei = 45
+[when.settings.temperature.first_layer_bed]
+cool = 90
+engineering = 0
+high_temperature = 90
+textured_pei = 90
+
+[[when]]
+printer = "anycubic/kobra-s1-max"
+[when.settings.cooling]
+min_layer_time = 3
+[when.settings.exhaust_fan]
+during_print_speed = 5
+on_completion_speed = 5
+[when.settings.fan]
+max_layer_time = 30
+max_speed = 80
+min_speed = 10
+off_first_layers = 3
+[when.settings.flow]
+max_volumetric_speed = 20
+ratio = 0.96
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+[when.settings.material]
+adhesiveness = 200
+min_nozzle_hardness = 3
+[when.settings.pressure_advance.adaptive]
+model = [[0.042, 0.72, 5000], [0.044, 1.44, 5000], [0.045, 2.16, 5000], [0.045, 2.88, 5000], [0.045, 3.58, 5000], [0.044, 4.3, 5000], [0.045, 5.02, 5000], [0.043, 5.73, 5000], [0.045, 6.45, 5000], [0.041, 7.17, 5000], [0.039, 7.89, 5000], [0.038, 8.61, 5000], [0.036, 9.33, 5000], [0.033, 10.05, 5000], [0.032, 10.77, 5000], [0.034, 11.49, 5000], [0.033, 12.21, 5000]]
+[when.settings.prime_tower]
+min_purge = 15
+[when.settings.ramming.multi_tool]
+flow = 0
+volume = 0
+[when.settings.temperature]
+chamber = 65
+control_chamber = true
+nozzle = 260
+softening = 90
+[when.settings.temperature.bed]
+engineering = 0
+[when.settings.temperature.first_layer_bed]
+engineering = 0
+
+[[when]]
+printer = "anycubic/kobra-s1-max"
+nozzle = 0.25
+[when.settings.cooling]
+min_speed = 10
+[when.settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+[when.settings.fan.overhang]
+speed = 80
+[when.settings.filament_change]
+cooling_end_speed = 3.4
+cooling_moves = 4
+cooling_start_speed = 2.2
+loading_speed = 28
+loading_start_speed = 3
+unloading_speed = 90
+unloading_start_speed = 100
+[when.settings.flow]
+max_volumetric_speed = 28.6
+ratio = 1
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; Filament gcode
+'''
+[when.settings.material]
+adhesiveness = 0
+density = 1.04
+min_nozzle_hardness = 0
+[when.settings.pressure_advance]
+enabled = false
+value = 0.032
+[when.settings.pressure_advance.adaptive]
+model = [[0, 0, 0], [0, 0, 0]]
+[when.settings.ramming.multi_tool]
+flow = 10
+volume = 10
+[when.settings.temperature]
+chamber = 60
+softening = 100
+[when.settings.temperature.bed]
+engineering = 105
+[when.settings.temperature.first_layer_bed]
+engineering = 105
+
+[[when]]
+printer = "anycubic/kobra-s1-max"
+nozzle = 0.4
+[when.settings.flow]
+max_volumetric_speed = 16
+ratio = 0.98
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode '''
+[when.settings.material]
+density = 1.04
+[when.settings.pressure_advance]
+value = 0.024
+[when.settings.pressure_advance.adaptive]
+model = [[0, 0, 0], [0, 0, 0]]
+[when.settings.retraction]
+length = 0.8
+[when.settings.temperature]
+first_layer_nozzle = 250
+nozzle = 250
+softening = 100
+
+[[when]]
+printer = "anycubic/kobra-s1-max"
+nozzle = 0.8
+[when.settings.cooling]
+min_layer_time = 8
+[when.settings.fan]
+internal_bridge_speed = 100
+max_layer_time = 100
+max_speed = 100
+min_speed = 100
+off_first_layers = 1
+[when.settings.flow]
+ratio = 0.98
+[when.settings.material]
+density = 1.04
+[when.settings.retraction]
+speed = 60
+[when.settings.temperature]
+first_layer_nozzle = 220
+nozzle = 220
+softening = 100
+
+[[when]]
+printer = "anycubic/kobra-x"
+[when.settings.cooling]
+min_layer_time = 8
+[when.settings.exhaust_fan]
+during_print_speed = 0
+on_completion_speed = 0
+[when.settings.fan]
+max_layer_time = 100
+max_speed = 100
+min_speed = 80
+off_first_layers = 3
+[when.settings.fan.overhang]
+speed = 80
+[when.settings.flow]
+max_volumetric_speed = 10
+ratio = 0.92
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+[when.settings.material]
+adhesiveness = 200
+density = 1.05
+min_nozzle_hardness = 3
+[when.settings.pressure_advance]
+value = 0.036
+[when.settings.prime_tower]
+min_purge = 15
+[when.settings.ramming.multi_tool]
+flow = 0
+volume = 0
+[when.settings.temperature]
+first_layer_nozzle = 215
+min_nozzle = 230
+nozzle = 205
+softening = 98
+[when.settings.temperature.bed]
+engineering = 0
+[when.settings.temperature.first_layer_bed]
+engineering = 0

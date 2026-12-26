@@ -1,0 +1,8 @@
+schema = 1
+kind = "filament"
+id = "3d-fuel/pro-pctg-refuel"
+name = "Pro PCTG Refuel"
+extends = "3d-fuel/pctg-base"
+
+[settings.material]
+vendor = "3D-Fuel"

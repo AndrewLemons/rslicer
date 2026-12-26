@@ -1,0 +1,28 @@
+schema = 1
+kind = "process"
+id = "m3d/fuzzy-skin"
+name = "Fuzzy Skin"
+extends = "m3d/base"
+
+[for]
+printer = "m3d/enabler-d8500"
+
+[settings.fuzzy_skin]
+point_distance = 0.8
+thickness = 0.3
+walls = "all_walls"
+
+[settings.layer]
+height = 0.2
+
+[settings.output]
+filename_format = "{input_filename_base}_Fuzzy_{print_time}.gcode"
+
+[settings.sparse_infill]
+density = "5%"
+
+[settings.speed]
+outer_wall = 30
+
+[settings.wall]
+loops = 3

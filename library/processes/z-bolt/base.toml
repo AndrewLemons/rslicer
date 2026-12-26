@@ -1,0 +1,63 @@
+schema = 1
+kind = "process"
+id = "z-bolt/base"
+name = "Z-Bolt base"
+extends = "base/common"
+abstract = true
+
+[settings.acceleration]
+inner_wall = 10000
+
+[settings.elephant_foot]
+compensation = 0.15
+
+[settings.ironing]
+inset = 0.21
+
+[settings.ooze_prevention]
+temperature_change = -40
+
+[settings.output]
+filename_format = "{input_filename_base}_{filament_type[0]}_{print_time}.gcode"
+
+[settings.prime_tower]
+width = 20
+
+[settings.sparse_infill]
+pattern = "gyroid"
+
+[settings.speed]
+first_layer = 40
+first_layer_infill = 60
+travel = 300
+
+[settings.support]
+max_bridge_length = 0
+
+[settings.support.organic]
+tip_diameter = 1
+
+[settings.support.tree]
+branch_diameter = 2
+
+[settings.top_shell]
+thickness = 1
+
+[settings.wall]
+generator = "classic"
+loops = 2
+single_on_top = true
+
+[[when]]
+nozzle = [0.6, 0.8]
+[when.settings.ironing]
+inset = 0.31
+[when.settings.speed]
+top_surface = 150
+[when.settings.top_shell]
+thickness = 0.8
+
+[[when]]
+nozzle = 0.8
+[when.settings.ironing]
+inset = 0.41

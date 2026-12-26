@@ -1,0 +1,14 @@
+schema = 1
+kind = "filament"
+id = "cubicon/absk"
+name = "ABSk"
+extends = "cubicon/abs-base"
+
+[for]
+printer = "cubicon/base"
+
+[settings.material]
+vendor = "Cubicon"
+
+[settings.temperature]
+nozzle = 240

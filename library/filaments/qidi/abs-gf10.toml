@@ -1,0 +1,12 @@
+schema = 1
+kind = "filament"
+id = "qidi/abs-gf10"
+name = "ABS-GF10"
+extends = "qidi/abs-gf-base"
+
+[for]
+printer = ["qidi/marlin-base", "qidi/x3-base"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.material]
+vendor = "QIDI"

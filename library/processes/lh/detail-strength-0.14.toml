@@ -1,0 +1,71 @@
+schema = 1
+kind = "process"
+id = "lh/detail-strength-0.14"
+name = "Detail Strength"
+extends = "lh/base"
+
+[for]
+printer = "lh/base"
+
+[settings.acceleration]
+bridge = 7500
+inner_wall = 10000
+outer_wall = 7500
+top_surface = 7500
+
+[settings.bottom_shell]
+layers = 6
+thickness = 0.8
+
+[settings.brim]
+width = 3
+
+[settings.flow_ratio]
+bridge = 1.2
+
+[settings.gap_fill]
+surfaces = "everywhere"
+
+[settings.layer]
+height = 0.14
+
+[settings.skirt]
+loops = 2
+
+[settings.solid_infill]
+wall_overlap = "25%"
+
+[settings.sparse_infill]
+anchor_length = 1000
+density = "40%"
+max_anchor_length = 1000
+pattern = "gyroid"
+
+[settings.speed]
+first_layer_infill = 90
+first_layer_travel = 250
+slow_layers = 2
+small_wall = "75%"
+small_wall_threshold = 3
+support_interface = 300
+
+[settings.support]
+bottom_z_distance = 0.15
+pattern_spacing = 1.5
+type = "normal_manual"
+
+[settings.support.interface]
+bottom_spacing = 0.3
+
+[settings.top_shell]
+layers = 7
+thickness = 1
+
+[settings.travel]
+avoid_crossing_walls = true
+max_detour = 50
+
+[settings.wall]
+generator = "arachne"
+loops = 4
+order = "inner_outer"

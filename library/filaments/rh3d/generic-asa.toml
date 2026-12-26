@@ -1,0 +1,62 @@
+schema = 1
+kind = "filament"
+id = "rh3d/generic-asa"
+name = "Generic ASA"
+extends = "base/asa"
+replaces = "generic/asa"
+
+[filament]
+codes = { bambu = "GFB98" }
+
+[for]
+printer = "rh3d/base"
+
+[settings.cooling]
+min_layer_time = 4
+min_speed = 20
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.fan]
+full_speed_layer = 3
+max_layer_time = 12
+max_speed = 50
+min_speed = 15
+off_first_layers = 1
+
+[settings.flow]
+max_volumetric_speed = 24
+ratio = 0.94
+
+[settings.material]
+min_nozzle_hardness = 0
+shrinkage_xy = "99.487%"
+vendor = "Generic"
+
+[settings.prime_tower]
+min_purge = 50
+
+[settings.ramming.extruder_change]
+length = 0
+
+[settings.temperature]
+chamber = 55
+first_layer_nozzle = 265
+idle_nozzle = 200
+max_nozzle = 275
+min_nozzle = 250
+nozzle = 265
+
+[settings.temperature.bed]
+cool = 100
+engineering = 115
+high_temperature = 115
+textured_pei = 45
+
+[settings.temperature.first_layer_bed]
+cool = 100
+engineering = 115
+high_temperature = 115
+textured_pei = 45

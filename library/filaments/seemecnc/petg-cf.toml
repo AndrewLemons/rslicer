@@ -1,0 +1,110 @@
+schema = 1
+kind = "filament"
+id = "seemecnc/petg-cf"
+name = "PETG-CF"
+extends = "base/petg-cf"
+
+[for]
+printer = "seemecnc/base"
+process = ["seemecnc/draft-0.24", "seemecnc/draft-0.30", "seemecnc/draft-0.42", "seemecnc/draft-0.60", "seemecnc/extra-draft-0.28", "seemecnc/extra-draft-0.35", "seemecnc/extra-draft-0.49", "seemecnc/extra-draft-0.70", "seemecnc/fine-0.16", "seemecnc/fine-0.20", "seemecnc/fine-0.28", "seemecnc/fine-0.40", "seemecnc/standard-0.20", "seemecnc/standard-0.25", "seemecnc/standard-0.35", "seemecnc/standard-0.50"]
+
+[settings.cooling]
+min_layer_time = 45
+min_speed = 20
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.fan]
+full_speed_layer = 5
+internal_bridge_speed = 55
+max_layer_time = 60
+max_speed = 50
+min_speed = 35
+
+[settings.fan.overhang]
+threshold = "50%"
+
+[settings.filament_change]
+cooling_end_speed = 0
+cooling_moves = 0
+cooling_start_speed = 0
+loading_speed = 20
+unloading_speed = 60
+unloading_start_speed = 80
+
+[settings.flow]
+max_volumetric_speed = 7
+ratio = 1
+
+[settings.gcode]
+filament_end = " "
+filament_start = " "
+
+[settings.material]
+density = 1.32
+min_nozzle_hardness = 0
+vendor = "SeeMeCNC"
+
+[settings.notes]
+filament = '''
+Pressure Advance starting values by machine and nozzle size:
+Artemis / BOSSdelta 300:
+  0.4mm nozzle: 0.4500
+  0.5mm nozzle: 0.3600
+  0.7mm nozzle: 0.2571
+  1.0mm nozzle: 0.1800
+
+RostockMAX v3.2 / v4:
+  0.4mm nozzle: 0.5387
+  0.5mm nozzle: 0.4310
+  0.7mm nozzle: 0.3078
+  1.0mm nozzle: 0.2155
+
+BOSSdelta 0505:
+  0.4mm nozzle: 0.6021
+  0.5mm nozzle: 0.4817
+  0.7mm nozzle: 0.3441
+  1.0mm nozzle: 0.2408
+
+BOSSdelta 0510:
+  0.4mm nozzle: 0.8873
+  0.5mm nozzle: 0.7099
+  0.7mm nozzle: 0.5070
+  1.0mm nozzle: 0.3549
+
+BOSSdelta 0521:
+  0.4mm nozzle: 1.4894
+  0.5mm nozzle: 1.1915
+  0.7mm nozzle: 0.8511
+  1.0mm nozzle: 0.5958
+
+Run OrcaSlicer PA calibration to fine-tune for your setup.'''
+
+[settings.pressure_advance]
+enabled = true
+value = 0.45
+
+[settings.retraction]
+deretraction_speed = 30
+length = 5
+speed = 40
+
+[settings.temperature]
+first_layer_nozzle = 235
+max_nozzle = 255
+min_nozzle = 225
+nozzle = 235
+softening = 80
+
+[settings.temperature.bed]
+cool = 70
+textured_cool = 70
+
+[settings.temperature.first_layer_bed]
+cool = 70
+textured_cool = 70
+
+[settings.z_hop]
+height = 0.3

@@ -1,0 +1,14 @@
+schema = 1
+kind = "filament"
+id = "volumic/pla-ultra"
+name = "PLA Ultra"
+extends = "volumic/pla-base"
+
+[for]
+printer = ["volumic/exo42-stage-2", "volumic/exo65-stage-2", "volumic/marlin-base", "volumic/sh65-stage-2", "volumic/vs30mk3-stage-2", "volumic/vs30sc2-stage-2"]
+
+[settings.flow]
+max_volumetric_speed = 22
+
+[settings.material]
+vendor = "Volumic"

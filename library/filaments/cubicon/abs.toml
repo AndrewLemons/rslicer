@@ -1,0 +1,15 @@
+schema = 1
+kind = "filament"
+id = "cubicon/abs"
+name = "ABS"
+extends = "cubicon/abs-base"
+
+[for]
+printer = "cubicon/base"
+
+[settings.material]
+vendor = "Cubicon"
+
+[settings.temperature]
+max_nozzle = 260
+nozzle = 245

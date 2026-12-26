@@ -1,0 +1,213 @@
+schema = 1
+kind = "filament"
+id = "bambu/generic-pc"
+name = "Generic PC"
+extends = "bambu/pc-base"
+replaces = "generic/pc"
+
+[filament]
+codes = { bambu = "GFC99" }
+
+[for]
+printer = ["bambu/a1", "bambu/dual-nozzle-base", "bambu/h2s", "bambu/p1p", "bambu/p1s", "bambu/p2s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+
+[settings.auxiliary_fan]
+off_first_layers = 3
+
+[settings.cooling]
+min_layer_time = 2
+
+[settings.drying]
+cooling_temperature = [90]
+softening_temperature = [90]
+
+[settings.drying.ams]
+heat_distortion_temperature = [105]
+suitable_models = ["1"]
+temperature = [65, 80, 65, 80]
+time = [12, 8, 12, 8]
+
+[settings.drying.chamber]
+bed_temperature = [90]
+time = [12]
+
+[settings.fan]
+max_speed = 60
+
+[settings.flow]
+max_volumetric_speed = 16
+volumetric_speed_coefficients = [0, 0, 0, 0, 0, 0]
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+
+'''
+filament_start = '''
+; Filament gcode
+{if activate_air_filtration[current_extruder] && support_air_filtration}
+M106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} 
+{endif}'''
+
+[settings.material]
+adhesiveness = 500
+vendor = "Generic"
+
+[settings.prime_tower]
+temperature_drop = 0
+
+[settings.retraction.extruder_change]
+length = 0
+
+[settings.retraction.hotend_change]
+length = 14
+
+[settings.temperature]
+chamber = 60
+preheat_change = 10
+
+[[when]]
+nozzle = 0.2
+[when.settings.flow]
+max_volumetric_speed = 1
+
+[[when]]
+printer = ["bambu/a1", "bambu/p1p"]
+[when.settings.fan]
+always_on = false
+max_speed = 20
+
+[[when]]
+printer = ["bambu/a1", "bambu/p1p", "bambu/p1s"]
+[when.settings.temperature]
+chamber = 0
+[when.settings.temperature.bed]
+engineering = 100
+high_temperature = 100
+textured_pei = 100
+[when.settings.temperature.first_layer_bed]
+engineering = 100
+high_temperature = 100
+textured_pei = 100
+
+[[when]]
+printer = ["bambu/a1", "bambu/x1", "bambu/x1-carbon"]
+[when.settings.temperature]
+chamber = 0
+preheat_change = 0
+
+[[when]]
+printer = "bambu/h2c"
+[when.settings.cooling]
+min_layer_time = 12
+[when.settings.prime_volume]
+filament_change = 30
+hotend_change = 30
+[when.settings.ramming.extruder_change]
+length = 4
+[when.settings.ramming.hotend_change]
+length = 4
+pre_cooling_temperature = 240
+travel_time = 1
+[when.settings.temperature]
+preheat_change = 20
+
+[[when]]
+printer = "bambu/h2c"
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.flow]
+ratio = 0.97
+[when.settings.retraction]
+length = 0.4
+[when.settings.wipe]
+distance = 1
+enabled = true
+[when.settings.z_hop]
+type = "spiral"
+
+[[when]]
+printer = ["bambu/h2c", "bambu/h2d", "bambu/h2d-pro"]
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+'''
+[when.settings.prime_tower]
+temperature_drop = 10
+[when.settings.retraction.extruder_change]
+enabled = true
+length = 10
+
+[[when]]
+printer = "bambu/h2s"
+[when.settings.cooling]
+min_layer_time = 12
+[when.settings.flush]
+volumetric_speed = 3
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+'''
+[when.settings.prime_tower]
+temperature_drop = 10
+
+[[when]]
+printer = "bambu/h2s"
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.flush]
+volumetric_speed = 0
+[when.settings.retraction]
+length = 0.4
+[when.settings.wipe]
+distance = 1
+enabled = true
+[when.settings.z_hop]
+type = "spiral"
+
+[[when]]
+printer = "bambu/p2s"
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+'''
+[when.settings.prime_tower]
+temperature_drop = 10
+[when.settings.temperature.bed]
+engineering = 100
+high_temperature = 100
+textured_pei = 100
+[when.settings.temperature.first_layer_bed]
+engineering = 100
+high_temperature = 100
+textured_pei = 100
+
+[[when]]
+printer = ["bambu/p2s", "bambu/x2d"]
+nozzle = 0.2
+[when.settings.flush]
+volumetric_speed = 3
+
+[[when]]
+printer = "bambu/x2d"
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+'''
+[when.settings.prime_tower]
+temperature_drop = 10
+[when.settings.prime_tower.interface]
+temperature = 280
+[when.settings.retraction.extruder_change]
+enabled = true
+length = 3
+
+[[when]]
+printer = "bambu/x2d"
+extruder = "bowden"
+[when.settings.retraction.extruder_change]
+length = 4

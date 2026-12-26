@@ -1,0 +1,53 @@
+schema = 1
+kind = "filament"
+id = "eryone/abs-cf"
+name = "ABS-CF"
+extends = "base/abs-cf"
+
+[for]
+printer = "eryone/thinker-x400"
+
+[settings.auxiliary_fan]
+speed = 70
+
+[settings.fan]
+max_speed = 60
+min_speed = 30
+support_interface_speed = 60
+
+[settings.flow]
+ratio = 0.92
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+SET_FAN_SPEED FAN=filter_fan SPEED=0'''
+filament_start = '''
+; filament start gcode
+SET_FAN_SPEED FAN=filter_fan SPEED=0'''
+
+[settings.material]
+density = 1.24
+vendor = "Eryone"
+
+[settings.retraction]
+length = 1
+
+[settings.temperature]
+max_nozzle = 290
+nozzle = 250
+
+[settings.temperature.bed]
+cool = 60
+engineering = 60
+textured_pei = 60
+
+[settings.temperature.first_layer_bed]
+cool = 60
+engineering = 60
+textured_pei = 60
+
+[[when]]
+nozzle = 0.4
+[when.settings.flow]
+max_volumetric_speed = 10

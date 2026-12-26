@@ -1,0 +1,11 @@
+schema = 1
+kind = "filament"
+id = "flyingbear/other-abs"
+name = "Other ABS"
+extends = "flyingbear/abs-base"
+
+[for]
+printer = "flyingbear/s1"
+
+[settings.material]
+vendor = "Other"

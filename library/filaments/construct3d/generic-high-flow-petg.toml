@@ -1,0 +1,19 @@
+schema = 1
+kind = "filament"
+id = "construct3d/generic-high-flow-petg"
+name = "Generic High Flow PETG"
+extends = "construct3d/petg-base"
+
+[for]
+printer = "construct3d/base"
+
+[settings.flow]
+max_volumetric_speed = 43
+
+[settings.material]
+vendor = "Generic"
+
+[settings.temperature]
+first_layer_nozzle = 270
+max_nozzle = 275
+nozzle = 270

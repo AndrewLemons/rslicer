@@ -1,0 +1,60 @@
+schema = 1
+kind = "process"
+id = "goofoo/standard-0.30"
+name = "Standard"
+extends = "goofoo/base"
+
+[for]
+printer = "goofoo/velo-plus"
+nozzle = 0.6
+
+[settings.acceleration]
+bridge = 500
+default = 5000
+inner_wall = 5000
+outer_wall = 3000
+top_surface = 3000
+travel = 7000
+
+[settings.bottom_shell]
+layers = 4
+
+[settings.layer]
+height = 0.3
+
+[settings.line_width]
+default = 0
+first_layer = 0
+inner_wall = 0
+internal_solid_infill = 0
+outer_wall = 0
+sparse_infill = 0
+support = 0
+top_surface = 0
+
+[settings.skirt]
+distance = 3
+loops = 2
+
+[settings.sparse_infill]
+wall_overlap = "23%"
+
+[settings.speed]
+bridge = 50
+first_layer = 50
+gap_fill = 100
+inner_wall = 200
+internal_solid_infill = 200
+sparse_infill = 200
+support = 125
+travel = 350
+
+[settings.support]
+xy_distance = 0.5
+
+[settings.top_shell]
+layers = 5
+thickness = 0.7
+
+[settings.wall]
+loops = 3

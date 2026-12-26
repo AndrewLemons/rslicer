@@ -1,0 +1,37 @@
+schema = 1
+kind = "filament"
+id = "eolas-prints/asa"
+name = "ASA"
+extends = "base/asa"
+
+[settings.flow]
+max_volumetric_speed = 18
+ratio = 0.926
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+
+[settings.material]
+density = 1.07
+price = 22.5
+vendor = "Eolas Prints"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 12
+
+[settings.temperature]
+chamber = 40
+first_layer_nozzle = 270
+max_nozzle = 275
+min_nozzle = 245
+
+[settings.temperature.bed]
+supertack = 0
+
+[settings.temperature.first_layer_bed]
+high_temperature = 105
+supertack = 0
+textured_pei = 105

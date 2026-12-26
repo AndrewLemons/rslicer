@@ -1,0 +1,30 @@
+schema = 1
+kind = "filament"
+id = "snapmaker/panchroma-pla-silk"
+name = "Panchroma PLA Silk"
+extends = "snapmaker/pla-base"
+replaces = "polymaker/panchroma-pla-silk"
+
+[for]
+printer = "snapmaker/u1"
+nozzle = 0.4
+
+[settings.fan.overhang]
+speed = 75
+
+[settings.flow]
+max_volumetric_speed = 12
+
+[settings.material]
+density = 1.34
+price = 24.99
+vendor = "Polymaker"
+
+[settings.retraction]
+length = 1.2
+speed = 60
+
+[settings.temperature]
+first_layer_nozzle = 230
+nozzle = 230
+softening = 58

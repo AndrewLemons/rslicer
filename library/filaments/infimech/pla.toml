@@ -1,0 +1,14 @@
+schema = 1
+kind = "filament"
+id = "infimech/pla"
+name = "PLA"
+extends = "infimech/pla-base"
+
+[for]
+printer = "infimech/tx-hardened-steel-nozzle"
+
+[settings.material]
+vendor = "InfiMech"
+
+[settings.pressure_advance]
+value = 0.03

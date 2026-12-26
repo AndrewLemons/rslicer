@@ -1,0 +1,28 @@
+schema = 1
+kind = "filament"
+id = "sovol/polymaker-petg"
+name = "Polymaker PETG"
+extends = "sovol/petg-base"
+
+[for]
+printer = "sovol/sv08-max"
+
+[settings.cooling]
+keep_outer_wall_speed = true
+min_layer_time = 12
+
+[settings.material]
+vendor = "Polymaker"
+
+[settings.pressure_advance]
+value = 0.08
+
+[settings.retraction]
+length = 0.5
+
+[settings.temperature]
+first_layer_nozzle = 275
+nozzle = 270
+
+[settings.z_hop]
+height = 0.4

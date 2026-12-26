@@ -1,0 +1,41 @@
+schema = 1
+kind = "filament"
+id = "eolas-prints/tpu-base"
+name = "Eolas Prints TPU base"
+extends = "base/tpu"
+abstract = true
+
+[settings.flow]
+max_volumetric_speed = 8
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+filament_start = '''
+; Filament gcode
+'''
+
+[settings.material]
+density = 1.21
+
+[settings.ramming.multi_tool]
+flow = 3.2
+volume = 0.1
+
+[settings.retraction]
+length = 0.4
+
+[settings.temperature]
+first_layer_nozzle = 225
+max_nozzle = 240
+min_nozzle = 210
+nozzle = 220
+
+[settings.temperature.bed]
+high_temperature = 50
+supertack = 0
+
+[settings.temperature.first_layer_bed]
+high_temperature = 55
+supertack = 0

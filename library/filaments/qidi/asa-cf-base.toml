@@ -1,0 +1,33 @@
+schema = 1
+kind = "filament"
+id = "qidi/asa-cf-base"
+name = "Qidi ASA-CF base"
+extends = "base/asa-cf"
+abstract = true
+
+[settings.exhaust_fan]
+during_print_speed = 0
+enabled = true
+on_completion_speed = 0
+
+[settings.material]
+adhesiveness = 200
+density = 1.07
+price = 0
+
+[settings.pressure_advance]
+enabled = true
+
+[settings.temperature]
+min_nozzle = 260
+
+[settings.temperature.bed]
+cool = 80
+supertack = 80
+textured_cool = 80
+textured_pei = 90
+
+[settings.temperature.first_layer_bed]
+cool = 80
+supertack = 80
+textured_cool = 80

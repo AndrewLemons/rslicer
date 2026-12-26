@@ -1,0 +1,20 @@
+schema = 1
+kind = "filament"
+id = "esun/pla-base"
+name = "eSUN PLA base"
+extends = "base/pla"
+abstract = true
+
+[settings.cooling]
+min_layer_time = 6
+min_speed = 10
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 20
+
+[settings.temperature.bed]
+high_temperature = 55
+
+[settings.temperature.first_layer_bed]
+high_temperature = 55

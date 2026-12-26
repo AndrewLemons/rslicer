@@ -1,0 +1,71 @@
+schema = 1
+kind = "filament"
+id = "flashforge/pva"
+name = "PVA"
+extends = "base/pva"
+
+[for]
+printer = ["flashforge/creator-5", "flashforge/creator-5-pro"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.auxiliary_fan]
+speed = 40
+
+[settings.cooling]
+min_layer_time = 8
+min_speed = 20
+
+[settings.exhaust_fan]
+during_print_speed = 40
+on_completion_speed = 40
+
+[settings.fan]
+max_speed = 70
+min_speed = 70
+
+[settings.flow]
+max_volumetric_speed = 3.2
+ratio = 0.98
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+filament_start = '''
+; filament start gcode'''
+
+[settings.material]
+min_nozzle_hardness = 3
+vendor = "Flashforge"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.0225
+
+[settings.ramming.multi_tool]
+flow = 6
+volume = 0.1
+
+[settings.temperature]
+first_layer_nozzle = 240
+max_nozzle = 240
+nozzle = 240
+
+[settings.temperature.bed]
+cool = 40
+engineering = 60
+high_temperature = 60
+supertack = 40
+textured_pei = 60
+
+[settings.temperature.first_layer_bed]
+cool = 40
+engineering = 60
+high_temperature = 60
+supertack = 40
+textured_pei = 60
+
+[[when]]
+printer = "flashforge/creator-5-pro"
+[when.settings.exhaust_fan]
+enabled = true

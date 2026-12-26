@@ -1,0 +1,39 @@
+schema = 1
+kind = "filament"
+id = "anker/pla-plus-metallic"
+name = "PLA+ Metallic"
+extends = "anker/pla-base"
+
+[for]
+printer = "anker/base"
+nozzle = 0.4
+
+[settings.cooling]
+min_layer_time = 6
+
+[settings.fan]
+always_on = false
+
+[settings.fan.overhang]
+speed = 50
+
+[settings.flow]
+max_volumetric_speed = 20
+
+[settings.material]
+color = "#ACAC8A"
+vendor = "AnkerMake"
+
+[settings.retraction]
+deretraction_speed = 50
+length = 1
+speed = 50
+
+[settings.temperature]
+first_layer_nozzle = 220
+
+[settings.temperature.bed]
+textured_pei = 60
+
+[settings.temperature.first_layer_bed]
+textured_pei = 60

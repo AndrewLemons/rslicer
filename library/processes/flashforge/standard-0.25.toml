@@ -1,0 +1,42 @@
+schema = 1
+kind = "process"
+id = "flashforge/standard-0.25"
+name = "Standard"
+extends = "flashforge/base"
+
+[for]
+printer = ["flashforge/guider4", "flashforge/guider4-pro"]
+nozzle = 0.6
+
+[settings.acceleration]
+default = 20000
+
+[settings.layer]
+height = 0.25
+
+[settings.speed]
+inner_wall = 200
+internal_solid_infill = 150
+top_surface = 120
+
+[settings.support]
+top_z_distance = 0.3
+
+[settings.wall]
+single_on_first_layer = true
+
+[[when]]
+nozzle_flow = "high"
+[when.settings.speed]
+sparse_infill = 300
+[when.settings.support]
+bottom_z_distance = 0.22
+top_z_distance = 0.25
+[when.settings.wall]
+single_on_first_layer = false
+
+[[when]]
+printer = "flashforge/guider4-pro"
+[when.settings.flow_ratio]
+bridge = 0.98
+internal_bridge = 0.98

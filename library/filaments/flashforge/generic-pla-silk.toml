@@ -1,0 +1,98 @@
+schema = 1
+kind = "filament"
+id = "flashforge/generic-pla-silk"
+name = "Generic PLA Silk"
+extends = "flashforge/pla-base"
+replaces = "generic/pla-silk"
+
+[filament]
+codes = { bambu = "GFL96" }
+
+[[for]]
+printer = ["flashforge/adventurer-4-series", "flashforge/adventurer-5m", "flashforge/adventurer-5m-pro"]
+nozzle_flow = "standard"
+
+[[for]]
+printer = "flashforge/adventurer-4-series"
+nozzle = 0.3
+
+[[for]]
+printer = ["flashforge/ad5x", "flashforge/creator-5", "flashforge/creator-5-pro"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.cooling]
+min_layer_time = 8
+
+[settings.flow]
+max_volumetric_speed = 12
+ratio = 1
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode
+;right_extruder_material: PLA Silk
+'''
+
+[settings.material]
+vendor = "Generic"
+
+[settings.ramming.multi_tool]
+flow = 10
+
+[settings.temperature]
+nozzle = 220
+
+[[when]]
+printer = "flashforge/ad5x"
+[when.settings.pressure_advance]
+value = 0.025
+[when.settings.temperature]
+first_layer_nozzle = 220
+[when.settings.temperature.bed]
+cool = 60
+high_temperature = 50
+textured_cool = 40
+[when.settings.temperature.first_layer_bed]
+cool = 55
+engineering = 55
+high_temperature = 55
+textured_cool = 40
+textured_pei = 55
+
+[[when]]
+printer = "flashforge/adventurer-4-series"
+[when.settings.flow]
+max_volumetric_speed = 16
+ratio = 1.07
+[when.settings.pressure_advance]
+value = 0.048
+[when.settings.temperature.bed]
+high_temperature = 50
+
+[[when]]
+printer = ["flashforge/adventurer-5m", "flashforge/adventurer-5m-pro"]
+nozzle = 0.25
+[when.settings.fan.overhang]
+threshold = "50%"
+[when.settings.flow]
+max_volumetric_speed = 2.8
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+;right_extruder_material: PLA-Silk
+'''
+[when.settings.temperature]
+nozzle = 217
+
+[[when]]
+printer = ["flashforge/creator-5", "flashforge/creator-5-pro"]
+[when.settings.flow]
+ratio = 0.98
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode'''
+[when.settings.pressure_advance]
+value = 0.02
+[when.settings.temperature]
+first_layer_nozzle = 230
+nozzle = 230

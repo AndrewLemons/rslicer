@@ -1,0 +1,87 @@
+schema = 1
+kind = "filament"
+id = "flashforge/sunlu-pla-plus-2.0"
+name = "SUNLU PLA+ 2.0"
+extends = "flashforge/pla-base"
+replaces = "sunlu/pla-plus-2.0"
+
+[filament]
+codes = { bambu = "GFSNL04" }
+
+[[for]]
+printer = ["flashforge/adventurer-3-series", "flashforge/adventurer-5m", "flashforge/adventurer-5m-pro"]
+
+[[for]]
+printer = "flashforge/ad5x"
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.auxiliary_fan]
+speed = 0
+
+[settings.cooling]
+min_layer_time = 4
+min_speed = 10
+
+[settings.fan]
+support_interface_speed = -1
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+;filament start gcode
+;right_extruder_material: PLA
+'''
+
+[settings.material]
+density = 1.21
+price = 18.99
+vendor = "SUNLU"
+
+[settings.pressure_advance]
+value = 0.03
+
+[settings.temperature]
+max_nozzle = 240
+softening = 54
+
+[settings.temperature.first_layer_bed]
+high_temperature = 55
+
+[[when]]
+printer = "flashforge/ad5x"
+[when.settings.flow]
+max_volumetric_speed = 24
+ratio = 1.02
+[when.settings.temperature]
+first_layer_nozzle = 220
+nozzle = 220
+[when.settings.temperature.bed]
+cool = 60
+textured_cool = 40
+[when.settings.temperature.first_layer_bed]
+cool = 55
+engineering = 55
+textured_cool = 40
+textured_pei = 55
+
+[[when]]
+printer = ["flashforge/adventurer-5m", "flashforge/adventurer-5m-pro"]
+[when.settings.exhaust_fan]
+during_print_speed = 60
+enabled = false
+on_completion_speed = 80
+[when.settings.fan.overhang]
+threshold = "50%"
+[when.settings.flow]
+max_volumetric_speed = 24
+ratio = 1.02
+[when.settings.temperature.bed]
+high_temperature = 60
+
+[[when]]
+printer = ["flashforge/adventurer-5m", "flashforge/adventurer-5m-pro"]
+nozzle = 0.25
+[when.settings.flow]
+max_volumetric_speed = 1.8

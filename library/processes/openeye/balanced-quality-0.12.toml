@@ -1,0 +1,47 @@
+schema = 1
+kind = "process"
+id = "openeye/balanced-quality-0.12"
+name = "Balanced Quality"
+extends = "openeye/base"
+
+[for]
+printer = "openeye/peacock-v2"
+nozzle = 0.2
+
+[settings.bottom_shell]
+paint_penetration_layers = 5
+
+[settings.ironing]
+inset = 0.11
+
+[settings.layer]
+height = 0.12
+
+[settings.sparse_infill.skeleton]
+line_width = 0.22
+
+[settings.sparse_infill.skin]
+line_width = 0.22
+
+[settings.speed]
+first_layer = 40
+first_layer_infill = 70
+gap_fill = 50
+inner_wall = 150
+internal_solid_infill = 150
+outer_wall = 120
+sparse_infill = 100
+top_surface = 150
+
+[settings.speed.overhang]
+from_10_percent = 60
+
+[settings.support]
+bottom_z_distance = 0.12
+top_z_distance = 0.12
+
+[settings.top_shell]
+paint_penetration_layers = 7
+
+[settings.wall]
+loops = 4

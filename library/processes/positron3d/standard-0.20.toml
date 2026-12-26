@@ -1,0 +1,12 @@
+schema = 1
+kind = "process"
+id = "positron3d/standard-0.20"
+name = "Standard"
+extends = "positron3d/base"
+
+[for]
+printer = "positron3d/positron"
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.layer]
+height = 0.2

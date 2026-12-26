@@ -1,0 +1,170 @@
+schema = 1
+kind = "process"
+id = "flashforge/standard-0.30"
+name = "Standard"
+extends = "flashforge/base"
+
+[for]
+printer = ["flashforge/adventurer-3-series", "flashforge/adventurer-4-series", "flashforge/klipper-base"]
+nozzle = 0.6
+
+[settings.layer]
+height = 0.3
+
+[[when]]
+printer = ["flashforge/ad5x", "flashforge/adventurer-a5"]
+[when.settings.prime_tower]
+brim_width = 3
+[when.settings.seam]
+gap = "10%"
+[when.settings.speed]
+support = 150
+support_interface = 80
+[when.settings.support]
+xy_distance = 0.3
+[when.settings.support.interface]
+bottom_layers = 2
+bottom_spacing = 0.5
+top_spacing = 0.5
+
+[[when]]
+printer = "flashforge/adventurer-3-series"
+[when.settings.acceleration]
+default = 150
+first_layer = 50
+inner_wall = 100
+internal_solid_infill = 100
+outer_wall = 100
+top_surface = 50
+travel = 150
+[when.settings.line_width]
+default = 0.6
+first_layer = 0.6
+inner_wall = 0.6
+internal_solid_infill = 0.6
+outer_wall = 0.6
+sparse_infill = 0.6
+support = 0.6
+top_surface = 0.6
+[when.settings.output]
+filename_format = "{input_filename_base}.gcode"
+[when.settings.skirt]
+distance = 5
+[when.settings.speed]
+first_layer_infill = 10
+gap_fill = 30
+inner_wall = 35
+internal_solid_infill = 30
+skirt = 20
+sparse_infill = 50
+support = 100
+top_surface = 30
+[when.settings.support]
+type = "normal_auto"
+[when.settings.travel]
+avoid_crossing_walls = true
+max_detour = 50
+[when.settings.wall]
+min_first_layer_width = "100%"
+min_width = "100%"
+order = "inner_outer_inner"
+
+[[when]]
+printer = "flashforge/marlin-base"
+[when.settings.gap_fill]
+min_length = 0.5
+surfaces = "nowhere"
+[when.settings.output]
+arc_fitting = "disabled"
+[when.settings.output.exclude_object]
+tolerance = 0.1
+[when.settings.prime_tower]
+brim_width = 3
+width = 60
+[when.settings.skirt]
+loops = 2
+[when.settings.speed]
+first_layer = 10
+first_layer_travel = 70
+outer_wall = 25
+small_wall = "50%"
+travel = 100
+[when.settings.speed.overhang]
+from_10_percent = 100
+from_25_percent = 100
+from_50_percent = 80
+from_75_percent = 50
+[when.settings.support]
+bottom_z_distance = 0.18
+top_z_distance = 0.18
+[when.settings.support.interface]
+bottom_layers = 2
+top_spacing = 0.5
+
+[[when]]
+printer = "flashforge/adventurer-4-series"
+[when.settings.acceleration]
+internal_solid_infill = 8000
+outer_wall = 3000
+top_surface = 500
+travel = 8000
+[when.settings.sparse_infill]
+wall_overlap = "50%"
+[when.settings.speed]
+first_layer_infill = 30
+gap_fill = 100
+inner_wall = 100
+internal_solid_infill = 100
+small_wall_threshold = 8
+sparse_infill = 60
+support = 40
+support_interface = 50
+top_surface = 120
+[when.settings.wall]
+single_on_top = false
+
+[[when]]
+printer = "flashforge/adventurer-5m"
+[when.settings.sparse_infill]
+wall_overlap = "50%"
+[when.settings.speed]
+support = 150
+[when.settings.support]
+bottom_z_distance = 0.18
+top_z_distance = 0.18
+
+[[when]]
+printer = "flashforge/adventurer-5m-pro"
+[when.settings.seam]
+gap = "10%"
+[when.settings.sparse_infill]
+wall_overlap = "50%"
+[when.settings.speed]
+support = 150
+support_interface = 80
+[when.settings.support]
+xy_distance = 0.3
+[when.settings.support.interface]
+bottom_layers = 2
+bottom_spacing = 0.5
+top_spacing = 0.5
+
+[[when]]
+printer = "flashforge/guider-3-ultra"
+[when.settings.acceleration]
+sparse_infill = "70%"
+[when.settings.line_width]
+default = 0.6
+first_layer = 0.6
+inner_wall = 0.6
+internal_solid_infill = 0.6
+outer_wall = 0.58
+sparse_infill = 0.6
+support = 0.58
+top_surface = 0.6
+
+[[when]]
+printer = ["flashforge/guider4", "flashforge/guider4-pro"]
+nozzle_flow = "high"
+[when.settings.support]
+top_z_distance = 0.3

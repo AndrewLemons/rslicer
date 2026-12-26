@@ -1,0 +1,36 @@
+schema = 1
+kind = "filament"
+id = "goofoo/pla"
+name = "PLA"
+extends = "base/pla"
+
+[settings.cooling]
+min_speed = 10
+
+[settings.material]
+vendor = "Goofoo"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 20
+
+[settings.temperature]
+first_layer_nozzle = 230
+nozzle = 230
+
+[settings.temperature.bed]
+high_temperature = 40
+
+[settings.temperature.first_layer_bed]
+high_temperature = 40
+
+[[when]]
+nozzle_flow = "extra_high"
+[when.settings.flow]
+max_volumetric_speed = 40
+
+[[when]]
+printer = ["bambu/base", "generic/belt-printer", "generic/klipper-printer", "generic/marlin-printer", "generic/repetier-printer", "generic/rrf-printer", "generic/toolchanger-printer", "prusa/coreone-indx-base", "snapmaker/klipper-base", "vivedino/klipper-base"]
+nozzle_flow = "high"
+[when.settings.flow]
+max_volumetric_speed = 21

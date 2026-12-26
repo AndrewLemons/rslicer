@@ -1,0 +1,38 @@
+schema = 1
+kind = "filament"
+id = "comgrow/generic-abs"
+name = "Generic ABS"
+extends = "base/abs"
+replaces = "generic/abs"
+
+[filament]
+codes = { bambu = "GFB99" }
+
+[for]
+printer = "comgrow/t500"
+
+[settings.exhaust_fan]
+during_print_speed = 60
+
+[settings.flow]
+max_volumetric_speed = 30
+ratio = 0.926
+
+[settings.material]
+vendor = "Generic"
+
+[settings.retraction]
+length = 0.5
+
+[settings.temperature]
+max_nozzle = 270
+
+[settings.temperature.bed]
+cool = 105
+engineering = 105
+high_temperature = 105
+textured_pei = 105
+
+[settings.temperature.first_layer_bed]
+cool = 105
+high_temperature = 105

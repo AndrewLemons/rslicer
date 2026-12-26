@@ -1,0 +1,19 @@
+schema = 1
+kind = "process"
+id = "artillery/standard-0.10"
+name = "Standard"
+extends = "artillery/base"
+
+[for]
+printer = "artillery/m1-pro"
+nozzle = 0.2
+
+[settings.layer]
+height = 0.1
+
+[settings.sparse_infill]
+pattern = "rectilinear"
+
+[settings.support]
+style = "default"
+type = "tree_auto"

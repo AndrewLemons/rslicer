@@ -1,0 +1,84 @@
+schema = 1
+kind = "filament"
+id = "qidi/abs-odorless"
+name = "ABS Odorless"
+extends = "qidi/abs-base"
+
+[for]
+printer = ["qidi/klipper-base", "qidi/marlin-base"]
+
+[settings.fan]
+min_speed = 10
+
+[settings.flow]
+ratio = 0.92
+
+[settings.material]
+density = 1.02
+vendor = "QIDI"
+
+[[when]]
+nozzle = 0.4
+[when.settings.exhaust_fan]
+enabled = true
+[when.settings.flow]
+max_volumetric_speed = 22
+
+[[when]]
+printer = "qidi/q1-pro"
+nozzle = 0.4
+[when.settings.pressure_advance]
+value = 0.023
+
+[[when]]
+printer = "qidi/q1-pro"
+nozzle = 0.6
+[when.settings.pressure_advance]
+value = 0.016
+
+[[when]]
+printer = "qidi/q1-pro"
+nozzle = 0.8
+[when.settings.pressure_advance]
+value = 0.008
+
+[[when]]
+printer = ["qidi/marlin-base", "qidi/x-max-3", "qidi/x-plus-3", "qidi/x-smart-3"]
+[when.settings.cooling]
+min_speed = 10
+
+[[when]]
+printer = "qidi/x-max-4"
+[when.settings.cooling]
+min_layer_time = 8
+
+[[when]]
+printer = "qidi/x-max-4"
+nozzle = 0.4
+[when.settings.pressure_advance]
+value = 0.036
+
+[[when]]
+printer = "qidi/x-max-4"
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.temperature]
+chamber = 65
+
+[[when]]
+printer = "qidi/x-plus-4"
+nozzle = 0.4
+[when.settings.flow]
+max_volumetric_speed = 24.5
+[when.settings.pressure_advance]
+value = 0.035
+
+[[when]]
+printer = "qidi/x-smart-5"
+[when.settings.cooling]
+min_speed = 20
+
+[[when]]
+printer = "qidi/x-smart-5"
+nozzle = 0.4
+[when.settings.flow]
+max_volumetric_speed = 20

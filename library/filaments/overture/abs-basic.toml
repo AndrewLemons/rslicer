@@ -1,0 +1,61 @@
+schema = 1
+kind = "filament"
+id = "overture/abs-basic"
+name = "ABS Basic"
+extends = "base/abs"
+
+[settings.cooling]
+min_layer_time = 2
+min_speed = 20
+
+[settings.exhaust_fan]
+enabled = true
+on_completion_speed = 70
+
+[settings.fan]
+max_layer_time = 38
+max_speed = 50
+
+[settings.fan.overhang]
+speed = 100
+threshold = "95%"
+
+[settings.flow]
+max_volumetric_speed = 16
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+M106 P3 S0
+'''
+filament_start = '''
+; Filament gcode
+{if activate_air_filtration[current_extruder] && support_air_filtration}
+M106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} 
+{endif}'''
+
+[settings.material]
+density = 1.15
+min_nozzle_hardness = 3
+price = 0
+vendor = "Overture"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 15
+
+[settings.temperature]
+max_nozzle = 265
+min_nozzle = 245
+softening = 103
+
+[settings.temperature.bed]
+engineering = 90
+high_temperature = 90
+supertack = 0
+textured_pei = 90
+
+[settings.temperature.first_layer_bed]
+engineering = 90
+supertack = 0
+textured_pei = 90

@@ -1,0 +1,49 @@
+schema = 1
+kind = "printer"
+id = "goofoo/base"
+name = "Goofoo base"
+extends = "base/klipper"
+abstract = true
+
+[settings.bed]
+printable_height = 600
+
+[settings.clearance]
+height_to_lid = 350
+height_to_rod = 60
+radius = 50
+
+[settings.gcode]
+before_layer_change = '''
+;BEFORE_LAYER_CHANGE
+;[layer_z]
+G92 E0'''
+filament_change = '''
+PAUSE'''
+
+[settings.limits]
+min_extruding_speed = [0]
+min_travel_speed = [0]
+
+[settings.limits.max_acceleration]
+extruding = 10000
+travel = 0
+x = 10000
+y = 10000
+
+[settings.output]
+thumbnails = [{ size = [300, 300], format = "png" }]
+
+[settings.retraction]
+before_wipe = "100%"
+deretraction_speed = 0
+length = 0.5
+min_travel = 2
+speed = 50
+
+[settings.retraction.tool_change]
+length = 10
+
+[settings.z_hop]
+height = 0
+type = "slope"

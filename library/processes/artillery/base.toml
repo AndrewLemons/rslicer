@@ -1,0 +1,288 @@
+schema = 1
+kind = "process"
+id = "artillery/base"
+name = "Artillery base"
+extends = "base/common"
+abstract = true
+
+[settings.acceleration]
+default = 5000
+first_layer = 0
+top_surface = 0
+travel = 0
+
+[settings.brim]
+gap = 0
+width = 0
+
+[settings.ironing]
+flow = "15%"
+line_spacing = 0.1
+speed = 15
+
+[settings.output]
+filename_format = "{input_filename_base}_{filament_type[initial_tool]}_X4Plus.gcode"
+
+[settings.output.exclude_object]
+enabled = false
+
+[settings.sparse_infill]
+min_area = 10
+
+[settings.speed]
+first_layer = 30
+first_layer_infill = 30
+internal_solid_infill = 300
+support = 60
+top_surface = 100
+travel = 300
+
+[settings.support]
+pattern = "rectilinear"
+style = "grid"
+
+[settings.support.interface]
+bottom_layers = -1
+loops = true
+top_layers = 3
+top_spacing = 1
+
+[settings.support.tree]
+branch_angle = 40
+
+[[when]]
+printer = ["artillery/genius", "artillery/genius-pro", "artillery/hornet", "artillery/sidewinder-x1"]
+[when.settings.acceleration]
+default = 0
+outer_wall = 700
+[when.settings.elephant_foot]
+compensation = 0.15
+[when.settings.layer]
+first_layer_height = 0.25
+[when.settings.line_width]
+default = 0.5
+internal_solid_infill = 0
+outer_wall = 0.4
+support = 0.4
+top_surface = 0.4
+[when.settings.output]
+filename_format = "{input_filename_base}_{filament_type[initial_tool]}_{print_time}.gcode"
+[when.settings.skirt]
+loops = 3
+[when.settings.speed]
+bridge = 70
+first_layer = 45
+first_layer_infill = 35
+gap_fill = 30
+inner_wall = 60
+internal_solid_infill = 30
+outer_wall = 60
+sparse_infill = 60
+top_surface = 30
+travel = 110
+[when.settings.speed.overhang]
+from_25_percent = 20
+from_50_percent = 15
+[when.settings.top_shell]
+layers = 4
+[when.settings.wall]
+detect_thin = true
+loops = 2
+
+[[when]]
+printer = ["artillery/genius", "artillery/hornet", "artillery/sidewinder-x4-plus", "artillery/sidewinder-x4-pro"]
+[when.settings.bottom_shell]
+layers = 7
+[when.settings.elephant_foot]
+compensation = 0
+[when.settings.speed]
+bridge = 70
+gap_fill = 30
+outer_wall = 60
+[when.settings.speed.overhang]
+from_25_percent = 20
+[when.settings.top_shell]
+layers = 4
+[when.settings.wall]
+detect_thin = true
+loops = 4
+
+[[when]]
+printer = ["artillery/hornet", "artillery/sidewinder-x1"]
+[when.settings.acceleration]
+default = 500
+[when.settings.elephant_foot]
+compensation = 0
+[when.settings.speed]
+support = 40
+travel = 150
+[when.settings.wall]
+loops = 4
+
+[[when]]
+printer = "artillery/m1-pro"
+[when.settings.acceleration]
+default = 10000
+first_layer = 500
+top_surface = 2000
+[when.settings.output]
+filename_format = "{input_filename_base}_{filament_type[initial_tool]}_M1Pro.gcode"
+[when.settings.solid_infill]
+rotation_template = "0,90"
+[when.settings.sparse_infill]
+min_area = 15
+pattern = "grid"
+[when.settings.speed]
+first_layer = 35
+first_layer_infill = 55
+internal_bridge = 30
+internal_solid_infill = 150
+slow_layers = 3
+top_surface = 150
+travel = 500
+[when.settings.speed.overhang]
+slow_curled_walls = true
+[when.settings.wall]
+generator = "classic"
+
+[[when]]
+printer = ["artillery/klipper-base", "artillery/sidewinder-x2", "artillery/sidewinder-x3-plus", "artillery/sidewinder-x3-pro"]
+[when.settings.fuzzy_skin]
+point_distance = 0.8
+thickness = 0.3
+walls = "painted_only"
+[when.settings.gap_fill]
+surfaces = "everywhere"
+[when.settings.multi_material]
+prime_all_extruders = true
+[when.settings.output]
+label_objects = false
+[when.settings.prime_tower]
+cone_angle = 0
+[when.settings.solid_infill]
+wall_overlap = "15%"
+[when.settings.speed.overhang]
+from_50_percent = 15
+[when.settings.top_surface]
+pattern = "monotonic"
+[when.settings.wall]
+loops = 2
+precise_outer = false
+
+[[when]]
+printer = ["artillery/sidewinder-x2", "artillery/sidewinder-x3-plus", "artillery/sidewinder-x3-pro"]
+[when.settings.acceleration]
+default = 10000
+[when.settings.layer]
+first_layer_height = 0.25
+[when.settings.line_width]
+default = 0.5
+internal_solid_infill = 0
+outer_wall = 0.4
+support = 0.4
+top_surface = 0.4
+[when.settings.multi_material]
+prime_all_extruders = false
+[when.settings.output]
+filename_format = "{input_filename_base}_{filament_type[initial_tool]}_{print_time}.gcode"
+[when.settings.speed]
+bridge = 70
+first_layer_infill = 35
+gap_fill = 30
+inner_wall = 60
+internal_solid_infill = 30
+outer_wall = 60
+sparse_infill = 60
+top_surface = 30
+travel = 500
+[when.settings.speed.overhang]
+from_25_percent = 20
+[when.settings.top_shell]
+layers = 4
+[when.settings.wall]
+detect_thin = true
+
+[[when]]
+printer = "artillery/sidewinder-x4-pro"
+[when.settings.output]
+filename_format = "{input_filename_base}_{filament_type[initial_tool]}_X4Pro.gcode"
+[when.settings.speed]
+outer_wall = 100
+
+[[when]]
+printer = "artillery/m1-pro"
+nozzle = 0.2
+[when.settings.solid_infill]
+pattern = "rectilinear"
+[when.settings.sparse_infill]
+pattern = "gyroid"
+[when.settings.speed]
+bridge = 50
+first_layer = 30
+first_layer_infill = 50
+internal_bridge = 50
+[when.settings.speed.overhang]
+from_50_percent = 30
+[when.settings.top_shell]
+layers = 7
+[when.settings.wall]
+detect_thin = true
+loops = 4
+
+[[when]]
+printer = "artillery/m1-pro"
+nozzle = 0.4
+[when.settings.acceleration]
+travel = 10000
+[when.settings.elephant_foot]
+compensation = 0.15
+[when.settings.multi_material]
+prime_all_extruders = false
+[when.settings.prime_tower]
+purge_line_spacing = "110%"
+width = 20
+[when.settings.solid_infill]
+pattern = "rectilinear"
+rotation_template = ""
+[when.settings.speed]
+bridge = 50
+first_layer = 30
+first_layer_infill = 80
+gap_fill = 200
+inner_wall = 300
+internal_bridge = "150%"
+internal_solid_infill = 200
+outer_wall = 200
+top_surface = 200
+[when.settings.speed.overhang]
+from_10_percent = 60
+from_25_percent = 30
+from_50_percent = 10
+slow_curled_walls = false
+[when.settings.support]
+style = "default"
+type = "tree_auto"
+[when.settings.top_shell]
+layers = 4
+thickness = 1
+[when.settings.top_surface]
+pattern = "monotonic_line"
+[when.settings.wall]
+detect_thin = true
+generator = "arachne"
+
+[[when]]
+printer = "artillery/m1-pro"
+nozzle = 0.8
+[when.settings.acceleration]
+bridge = 30
+[when.settings.sparse_infill]
+min_area = 10
+[when.settings.speed.overhang]
+from_50_percent = 25
+from_75_percent = 5
+[when.settings.top_shell]
+layers = 4
+[when.settings.wall]
+detect_thin = true
+generator = "arachne"

@@ -1,0 +1,39 @@
+schema = 1
+kind = "process"
+id = "bambu/balanced-quality-0.12"
+name = "Balanced Quality"
+extends = "bambu/base"
+description = "Compared with the default profile of a 0.2 mm nozzle, it has a slightly bigger layer height, and results in almost negligible layer lines, and slightly shorter printing time."
+
+[for]
+printer = ["bambu/a2l", "bambu/dual-nozzle-base", "bambu/h2s", "bambu/p2s"]
+nozzle = 0.2
+
+[settings.layer]
+height = 0.12
+
+[settings.support]
+bottom_z_distance = 0.12
+top_z_distance = 0.12
+
+[[when]]
+printer = "bambu/x2d"
+[when.settings.speed]
+bridge = 50
+[when.settings.speed.overhang]
+from_25_percent = 50
+from_75_percent = 10
+
+[[when]]
+printer = "bambu/x2d"
+tool = 1
+[when.settings.speed.overhang]
+from_10_percent = 60
+
+[[when]]
+printer = "bambu/x2d"
+nozzle_flow = "standard"
+tool = 1
+[when.settings.speed.overhang]
+from_25_percent = 30
+from_50_percent = 10

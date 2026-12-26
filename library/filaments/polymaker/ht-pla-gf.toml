@@ -1,0 +1,52 @@
+schema = 1
+kind = "filament"
+id = "polymaker/ht-pla-gf"
+name = "HT-PLA-GF"
+extends = "polymaker/pla-base"
+
+[settings.fan.overhang]
+speed = 100
+
+[settings.material]
+density = 1.34
+price = 32.99
+vendor = "Polymaker"
+
+[settings.temperature]
+max_nozzle = 230
+min_nozzle = 210
+softening = 60
+
+[settings.temperature.bed]
+cool = 35
+engineering = 0
+high_temperature = 65
+textured_pei = 65
+
+[settings.temperature.first_layer_bed]
+cool = 35
+engineering = 0
+high_temperature = 65
+textured_pei = 65
+
+[[when]]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/p1p", "bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+[when.settings.cooling]
+min_speed = 20
+[when.settings.temperature.bed]
+high_temperature = 55
+textured_pei = 55
+[when.settings.temperature.first_layer_bed]
+high_temperature = 55
+textured_pei = 55
+
+[[when]]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/p1p", "bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.flow]
+max_volumetric_speed = 24
+
+[[when]]
+printer = ["bambu/p1p", "bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+[when.settings.cooling]
+min_layer_time = 4

@@ -1,0 +1,24 @@
+schema = 1
+kind = "printer"
+id = "re3d/terabotx-2"
+name = "TerabotX 2"
+extends = "re3d/fgf-base"
+
+[printer]
+maker = "re3D"
+nozzles = [0.8, 1.75]
+default_nozzle = 0.8
+nozzle_flows = ["standard"]
+image = "assets/re3d/terabotx-2.png"
+bed = { texture = "assets/re3d/terabotx-2-bed.svg" }
+default = { process = "re3d/standard-0.60", filaments = ["re3d/rpetg"] }
+starter_filaments = ["re3d/rpetg", "re3d/rpp"]
+
+[settings.bed]
+printable_area = [[0, 0], [892, 0], [892, 908], [0, 908]]
+printable_height = 870
+
+[[when]]
+nozzle = 1.75
+[when.printer]
+default = { process = "re3d/standard-1.00" }

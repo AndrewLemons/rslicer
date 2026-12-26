@@ -1,0 +1,26 @@
+schema = 1
+kind = "filament"
+id = "dremc/pla-plus-hs"
+name = "PLA+ HS"
+extends = "base/pla"
+
+[settings.cooling]
+min_speed = 10
+
+[settings.flow]
+max_volumetric_speed = 22
+
+[settings.material]
+density = 1.25
+price = 26
+vendor = "DREMC"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 20
+
+[settings.temperature.bed]
+high_temperature = 55
+
+[settings.temperature.first_layer_bed]
+high_temperature = 55

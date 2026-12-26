@@ -1,0 +1,14 @@
+schema = 1
+kind = "filament"
+id = "flashforge/r-pla"
+name = "R PLA"
+extends = "flashforge/pla-base"
+
+[for]
+printer = "flashforge/adventurer-a5"
+
+[settings.cooling]
+min_layer_time = 8
+
+[settings.material]
+vendor = "Flashforge"

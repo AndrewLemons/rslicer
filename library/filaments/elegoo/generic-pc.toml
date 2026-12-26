@@ -1,0 +1,36 @@
+schema = 1
+kind = "filament"
+id = "elegoo/generic-pc"
+name = "Generic PC"
+extends = "elegoo/pc-base"
+replaces = "generic/pc"
+
+[filament]
+codes = { bambu = "GFC99" }
+
+[[for]]
+printer = ["elegoo/centauri", "elegoo/centauri-carbon", "elegoo/centauri-carbon-2", "elegoo/neptune-3-max", "elegoo/neptune-3-plus", "elegoo/neptune-3-pro", "elegoo/neptune-4", "elegoo/neptune-4-max", "elegoo/neptune-4-plus", "elegoo/neptune-4-pro", "elegoo/orangestorm-giga"]
+nozzle = 0.4
+
+[[for]]
+printer = ["elegoo/centauri", "elegoo/centauri-carbon", "elegoo/centauri-carbon-2", "elegoo/neptune-4", "elegoo/neptune-4-max", "elegoo/neptune-4-plus", "elegoo/neptune-4-pro", "elegoo/orangestorm-giga"]
+nozzle = [0.6, 0.8, 1.0]
+
+[settings.fan]
+max_layer_time = 35
+min_speed = 20
+
+[settings.fan.overhang]
+speed = 50
+
+[settings.gcode]
+filament_start = '''
+; Filament start gcode
+'''
+
+[settings.material]
+vendor = "Generic"
+
+[settings.temperature]
+min_nozzle = 240
+nozzle = 270

@@ -1,0 +1,27 @@
+schema = 1
+kind = "process"
+id = "prusa/quality-0.20"
+name = "Quality"
+extends = "prusa/base"
+
+[for]
+printer = "prusa/mk3s"
+nozzle = 0.4
+
+[settings.bottom_shell]
+layers = 4
+
+[settings.flow_ratio]
+bridge = 0.95
+
+[settings.layer]
+height = 0.2
+
+[settings.speed]
+inner_wall = 45
+internal_solid_infill = 80
+outer_wall = 25
+sparse_infill = 80
+
+[settings.top_shell]
+layers = 5

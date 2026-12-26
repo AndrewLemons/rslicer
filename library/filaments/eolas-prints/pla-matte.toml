@@ -1,0 +1,11 @@
+schema = 1
+kind = "filament"
+id = "eolas-prints/pla-matte"
+name = "PLA Matte"
+extends = "eolas-prints/pla-base"
+
+[settings.material]
+vendor = "Eolas Prints"
+
+[settings.temperature]
+nozzle = 215

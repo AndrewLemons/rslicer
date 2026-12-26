@@ -1,0 +1,46 @@
+schema = 1
+kind = "filament"
+id = "beta/pla-glow"
+name = "PLA Glow"
+extends = "beta/pla-base"
+
+[for]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/h2d", "bambu/p1p", "bambu/p1s", "bambu/x1-carbon"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.fan]
+max_speed = 100
+
+[settings.flow]
+max_volumetric_speed = 18
+
+[settings.material]
+density = 1.26
+vendor = "BETA"
+
+[[when]]
+printer = ["bambu/a1", "bambu/a1-mini"]
+[when.settings.cooling]
+min_layer_time = 8
+[when.settings.fan]
+min_speed = 50
+[when.settings.temperature.bed]
+high_temperature = 65
+[when.settings.temperature.first_layer_bed]
+high_temperature = 65
+
+[[when]]
+printer = "bambu/single-nozzle-base"
+[when.settings.retraction.cut]
+enabled = true
+length = 18
+
+[[when]]
+printer = "bambu/h2d"
+[when.settings.retraction]
+length = 0.4
+[when.settings.wipe]
+distance = 1
+enabled = true
+[when.settings.z_hop]
+type = "spiral"

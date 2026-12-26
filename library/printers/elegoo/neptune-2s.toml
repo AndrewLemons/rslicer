@@ -1,0 +1,73 @@
+schema = 1
+kind = "printer"
+id = "elegoo/neptune-2s"
+name = "Neptune 2S"
+extends = "elegoo/marlin-base"
+
+[printer]
+maker = "Elegoo"
+nozzles = [0.4, 0.6, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/elegoo/neptune-2s.png"
+bed = { model = "assets/elegoo/neptune-bed.stl", texture = "assets/elegoo/neptune-2s-bed.svg" }
+default = { process = "elegoo/standard-0.20", filaments = ["elegoo/generic-pla"] }
+starter_filaments = ["elegoo/asa", "elegoo/petg", "elegoo/petg-pro", "elegoo/petg-translucent", "elegoo/petg-cf", "elegoo/petg-gf", "elegoo/pla", "elegoo/pla-basic", "elegoo/pla-galaxy", "elegoo/pla-marble", "elegoo/pla-matte", "elegoo/pla-pro", "elegoo/pla-silk", "elegoo/pla-sparkle", "elegoo/pla-wood", "elegoo/pla-plus", "elegoo/pla-cf", "elegoo/rapid-petg", "elegoo/rapid-pla-plus", "elegoo/rapid-tpu-95a"]
+codes = { elegoo = "Elegoo-N2S" }
+
+[installed]
+nozzle_material = "brass"
+
+[settings.gcode]
+start = '''
+;;===== date: 20250227 =====================
+;M413 S0 ; disable Power Loss Recovery
+;[printer_model]
+;initial_filament:{filament_type[initial_extruder]}
+;curr_bed_type={curr_bed_type}
+M220 S100 ;Set the feed speed to 100%
+M221 S100 ;Set the flow rate to 100%
+M104 S140
+M190 S[bed_temperature_initial_layer_single]
+G90
+G28 ; home all axis
+;G29 ; run abl mesh
+M420 S1 ; load mesh
+;
+G1 Z10 F300
+G1 X{print_bed_max[0]*0.5-50} Y0.5 F6000
+G1 Z0.4 F300
+M109 S[nozzle_temperature_initial_layer]
+G92 E0 ;Reset Extruder
+G1 X{print_bed_max[0]*0.5+50} E30 F400 ;Draw the first line
+G1 Z0.6 F120.0 ;Move to side a little
+G1 X{print_bed_max[0]*0.5+47} F3000
+G92 E0 ;Reset Extruder
+;LAYER_COUNT:[total_layer_count]
+;LAYER:0
+'''
+
+[settings.limits.max_jerk]
+e = 2.5
+x = 9
+y = 9
+z = 3
+
+[settings.retraction]
+before_wipe = "0%"
+deretraction_speed = 60
+
+[[when]]
+nozzle = 0.4
+[when.settings.retraction]
+min_travel = 0.8
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "elegoo/standard-0.30", filaments = ["elegoo/pla"] }
+
+[[when]]
+nozzle = 0.8
+[when.printer]
+default = { process = "elegoo/standard-0.40", filaments = ["elegoo/pla"] }

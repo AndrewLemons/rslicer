@@ -1,0 +1,33 @@
+schema = 1
+kind = "process"
+id = "m3d/high-detail-0.12"
+name = "High Detail"
+extends = "m3d/base"
+
+[for]
+printer = "m3d/enabler-d8500"
+
+[settings.acceleration]
+default = 800
+outer_wall = 500
+
+[settings.layer]
+height = 0.12
+
+[settings.output]
+filename_format = "{input_filename_base}_Detail_{print_time}.gcode"
+
+[settings.sparse_infill]
+density = "5%"
+
+[settings.speed]
+inner_wall = 60
+outer_wall = 30
+sparse_infill = 50
+top_surface = 30
+
+[settings.support]
+enabled = false
+
+[settings.wall]
+loops = 3

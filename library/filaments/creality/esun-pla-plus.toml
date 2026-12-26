@@ -1,0 +1,42 @@
+schema = 1
+kind = "filament"
+id = "creality/esun-pla-plus"
+name = "eSUN PLA+"
+extends = "creality/pla-base"
+replaces = "esun/pla-plus"
+
+[filament]
+codes = { bambu = "GFL03" }
+
+[for]
+printer = "creality/k2-plus"
+nozzle = 0.4
+
+[settings.auxiliary_fan]
+speed = 100
+
+[settings.cooling]
+min_layer_time = 6
+
+[settings.flow]
+max_volumetric_speed = 10
+ratio = 0.98
+
+[settings.material]
+density = 1.23
+vendor = "eSUN"
+
+[settings.retraction]
+before_wipe = "80%"
+
+[settings.temperature]
+min_nozzle = 210
+softening = 53
+
+[settings.temperature.bed]
+high_temperature = 55
+textured_pei = 55
+
+[settings.temperature.first_layer_bed]
+high_temperature = 55
+textured_pei = 55

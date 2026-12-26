@@ -1,0 +1,9 @@
+schema = 1
+kind = "filament"
+id = "filar/petg-coral"
+name = "PETG Coral"
+extends = "filar/petg-base"
+
+[settings.material]
+color = "#FF6F5E"
+vendor = "FilAr"

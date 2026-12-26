@@ -1,0 +1,88 @@
+schema = 1
+kind = "printer"
+id = "lulzbot/base"
+name = "Lulzbot base"
+extends = "base/marlin2"
+abstract = true
+
+[settings.bed]
+printable_area = [[0, 0], [280, 0], [280, 280], [0, 280]]
+printable_height = 250
+
+[settings.gcode]
+before_layer_change = '''
+G92 E0; reset relative extrusion'''
+end = '''
+M400; wait for moves to finish
+M140 S0; start cooling bed
+M107; fans off
+G91 ; relative positioning
+G1 E-1 F300 ; retract the filament a bit before lifting the nozzle, to release some of the pressure
+G1 Z25 E-1 X20 Y20 F2000; move Z up a bit and retract filament even more
+M104 S{nozzle_temperature[0]} T0 ; T0 to print temp
+M104 S{nozzle_temperature[1]} T1 ; T1 to print temp
+G90 ; absolute positioning
+G0 X285 Y-30 F3000; move to cooling position
+G91 ; relative positioning
+M117 Purging for next print;progress indicator message
+T0
+M109 S{nozzle_temperature[0]}; wait for temp
+G92 E0; set extruder position to purge amount
+G1 E15 F75; purge
+M400; wait for purge
+M104 S0 ; T0 hotend off
+T1
+M109 S{nozzle_temperature[1]}; wait for temp
+G92 E0; set extruder position to purge amount
+G1 E15 F75; purge
+M400; wait for purge
+M104 S0 ; T1 hotend off
+T0
+M117 Cooling, please wait;progress indicator message
+M190 S0; cool off bed
+G0 Y280 F3000 ; present finished print
+M77; stop GLCD timer
+M18 X Y E; turn off x y and e axis
+G90 ; absolute positioning
+M117 Print complete; progress indicator message'''
+layer_change = '''
+; LAYER:{layer_num}
+M117 Layer: {layer_num +1} / [total_layer_count]'''
+pause = '''
+M600 B10'''
+
+[settings.layer]
+max_height = 0.4
+
+[settings.limits]
+min_extruding_speed = [0]
+min_travel_speed = [0]
+
+[settings.limits.max_acceleration]
+e = 5000
+retracting = 1000
+travel = 1250
+x = 500
+y = 500
+z = 100
+
+[settings.limits.max_jerk]
+e = 5
+x = 8
+y = 8
+
+[settings.limits.max_speed]
+e = 60
+z = 10
+
+[settings.retraction]
+before_wipe = "70%"
+deretraction_speed = 10
+length = 1
+speed = 10
+
+[settings.retraction.tool_change]
+length = 1
+
+[settings.z_hop]
+height = 0

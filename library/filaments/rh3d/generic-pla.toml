@@ -1,0 +1,75 @@
+schema = 1
+kind = "filament"
+id = "rh3d/generic-pla"
+name = "Generic PLA"
+extends = "base/pla"
+replaces = "generic/pla"
+
+[filament]
+codes = { bambu = "GFL99" }
+
+[for]
+printer = "rh3d/base"
+
+[settings.auxiliary_fan]
+speed = 0
+
+[settings.cooling]
+min_layer_time = 8
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.fan]
+full_speed_layer = 3
+max_layer_time = 15
+min_speed = 80
+
+[settings.fan.overhang]
+threshold = "25%"
+
+[settings.flow]
+max_volumetric_speed = 24
+ratio = 0.92
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+
+[settings.material]
+min_nozzle_hardness = 0
+shrinkage_xy = "99.95%"
+vendor = "Generic"
+
+[settings.prime_tower]
+min_purge = 50
+
+[settings.ramming.extruder_change]
+length = 0
+
+[settings.ramming.multi_tool]
+volume = 10
+
+[settings.temperature]
+first_layer_nozzle = 230
+idle_nozzle = 180
+max_nozzle = 250
+min_nozzle = 210
+nozzle = 230
+softening = 60
+
+[settings.temperature.bed]
+cool = 40
+engineering = 67
+high_temperature = 67
+supertack = 35
+textured_pei = 45
+
+[settings.temperature.first_layer_bed]
+cool = 45
+engineering = 70
+high_temperature = 70
+supertack = 35
+textured_pei = 45

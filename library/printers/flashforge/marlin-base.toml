@@ -1,0 +1,71 @@
+schema = 1
+kind = "printer"
+id = "flashforge/marlin-base"
+name = "Flashforge Marlin base"
+extends = "base/marlin"
+abstract = true
+
+[settings.capabilities]
+auxiliary_fan = true
+
+[settings.clearance]
+height_to_rod = 24.93
+radius = 42.3
+
+[settings.filament_change]
+cooling_tube_length = 0
+cooling_tube_position = 0
+extra_loading_distance = 0
+manual = true
+parking_position = 0
+
+[settings.gcode]
+before_layer_change = '''
+;BEFORE_LAYER_CHANGE
+;[layer_z]'''
+end = '''
+G1 E-3 F3600
+G0 X50 Y50 F9000
+M104 S0 T0
+M140 S0 T0
+G162 Z F1800
+G28 X Y
+M132 X Y A B
+M652
+G91
+M18'''
+filament_change = '''
+M600'''
+layer_change = '''
+;AFTER_LAYER_CHANGE
+;[layer_z]'''
+pause = '''
+M25'''
+
+[settings.limits.max_acceleration]
+e = 500
+retracting = 500
+
+[settings.limits.max_jerk]
+e = 2.5
+
+[settings.limits.max_speed]
+e = 30
+x = 150
+y = 150
+z = 20
+
+[settings.output]
+relative_extrusion = false
+thumbnails = [{ size = [80, 60], format = "png" }]
+
+[settings.retraction]
+before_wipe = "100%"
+length = 5
+min_travel = 1
+
+[settings.wipe]
+distance = 2
+
+[settings.z_hop]
+type = "auto"

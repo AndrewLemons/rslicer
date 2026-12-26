@@ -1,0 +1,27 @@
+schema = 1
+kind = "process"
+id = "eryone/standard-0.24"
+name = "Standard"
+extends = "eryone/base"
+
+[for]
+printer = "eryone/thinker-x400"
+nozzle = 0.4
+
+[settings.bottom_shell]
+layers = 3
+
+[settings.brim]
+gap = 0
+
+[settings.layer]
+height = 0.24
+
+[settings.line_width]
+sparse_infill = 0.54
+
+[settings.speed.overhang]
+from_25_percent = 45
+
+[settings.top_surface]
+pattern = "monotonic"

@@ -1,0 +1,51 @@
+schema = 1
+kind = "printer"
+id = "geeetech/a30-m"
+name = "A30 M"
+extends = "geeetech/base"
+
+[printer]
+maker = "Geeetech"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/geeetech/a30-m.png"
+bed = { model = "assets/geeetech/a30-m-bed.stl", texture = "assets/geeetech/a10-m-bed.svg" }
+default = { process = "geeetech/standard-0.20", filaments = ["generic/pla"] }
+starter_filaments = ["generic/abs", "generic/petg", "generic/pla", "generic/tpu"]
+
+[installed]
+nozzle_material = "brass"
+
+[settings.bed]
+printable_area = [[0, 0], [320, 0], [320, 320], [0, 320]]
+printable_height = 420
+
+[settings.gcode]
+end = '''
+G1 E-2.5 F2100 ; Retract filament
+G92 E0.0
+G1{if max_layer_z < printable_height} Z{z_offset+min(max_layer_z+30, printable_height+0.2)}{endif} E-1.5 F720 ; Retract and raise Z
+G4 ; wait
+M104 S0 ; Cooldown hotend
+M140 S0 ; Cooldown bed
+M107 ; off fan
+G1 X0 Y100 F3000 ; park print head
+M84 ; disable motors'''
+
+[settings.limits]
+max_junction_deviation = 0.013
+
+[settings.retraction]
+deretraction_speed = 25
+extra_restart_length = -0.2
+length = 6.5
+speed = 25
+
+[settings.z_hop]
+below = 419
+
+[[when]]
+mode = "quiet"
+[when.settings.limits]
+max_junction_deviation = 0

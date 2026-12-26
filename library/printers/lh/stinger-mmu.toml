@@ -1,0 +1,42 @@
+schema = 1
+kind = "printer"
+id = "lh/stinger-mmu"
+name = "Stinger MMU"
+extends = "lh/base"
+
+[printer]
+maker = "LH"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/lh/stinger-mmu.png"
+bed = { model = "assets/lh/stinger-bed.stl", texture = "assets/lh/stinger-mmu-bed.svg" }
+default = { process = "lh/daily-0.20", filaments = ["lh/pla"] }
+starter_filaments = ["lh/abs", "lh/asa", "lh/pc-cf", "lh/pctg", "lh/petg", "lh/pla", "lh/tpu", "lh/tpu-foamy-78a"]
+codes = { lh = "LHS_M_mmu" }
+
+[installed]
+nozzle_material = "brass"
+
+[settings.filament_change]
+cooling_tube_length = 0
+cooling_tube_position = 0
+extra_loading_distance = 0
+parking_position = 0
+
+[settings.gcode]
+end = '''
+PRINT_END
+
+_SP_PRINT_END'''
+filament_change = '''
+ _SP_SET_PURGE PURGE=[first_flush_volume] '''
+start = '''
+ _SP_PRINT_START LANE=[initial_tool] TEMP=[nozzle_temperature_initial_layer]
+
+PRINT_START_LHS BED=[bed_temperature_initial_layer_single] HOTEND=[nozzle_temperature_initial_layer] AUTOMESH=1 AUTOPURGE=1 QUIETMODE={if print_preset =~ /.*Quiet.*/ }1{else}0{endif}
+
+'''
+
+[settings.time_estimate]
+tool_change = 20

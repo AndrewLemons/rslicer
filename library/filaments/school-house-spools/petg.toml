@@ -1,0 +1,23 @@
+schema = 1
+kind = "filament"
+id = "school-house-spools/petg"
+name = "PETG"
+extends = "school-house-spools/petg-base"
+
+[settings.flow]
+max_volumetric_speed = 13
+
+[settings.material]
+price = 16
+vendor = "School House Spools"
+
+[settings.ramming.multi_tool]
+flow = 8
+
+[settings.retraction.cut]
+enabled = true
+length = 18
+
+[settings.temperature]
+first_layer_nozzle = 252
+nozzle = 252

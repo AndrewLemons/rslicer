@@ -1,0 +1,41 @@
+schema = 1
+kind = "filament"
+id = "anker/pla-plus-silk"
+name = "PLA+ Silk"
+extends = "anker/pla-base"
+
+[[for]]
+printer = "anker/base"
+nozzle = 0.4
+
+[[for]]
+printer = ["anker/m5-all-metal-hot-end", "anker/m5c"]
+nozzle = 0.6
+
+[settings.cooling]
+min_layer_time = 2
+min_speed = 20
+
+[settings.flow]
+max_volumetric_speed = 13
+
+[settings.material]
+color = "#99ADA3"
+vendor = "AnkerMake"
+
+[settings.retraction]
+deretraction_speed = 20
+length = 0.5
+speed = 20
+
+[settings.temperature]
+nozzle = 210
+
+[settings.temperature.bed]
+high_temperature = 65
+
+[settings.temperature.first_layer_bed]
+high_temperature = 65
+
+[settings.wipe]
+enabled = false

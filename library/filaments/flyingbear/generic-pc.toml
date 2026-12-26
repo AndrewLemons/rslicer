@@ -1,0 +1,21 @@
+schema = 1
+kind = "filament"
+id = "flyingbear/generic-pc"
+name = "Generic PC"
+extends = "flyingbear/pc-base"
+replaces = "generic/pc"
+
+[filament]
+codes = { bambu = "GFC99" }
+
+[for]
+printer = ["flyingbear/ghost-6", "flyingbear/reborn3"]
+
+[settings.exhaust_fan]
+on_completion_speed = 60
+
+[settings.material]
+vendor = "Generic"
+
+[settings.temperature]
+first_layer_nozzle = 260

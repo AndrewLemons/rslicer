@@ -1,0 +1,130 @@
+schema = 1
+kind = "printer"
+id = "base/klipper"
+name = "Klipper base"
+abstract = true
+
+[settings.bed]
+printable_area = [[0, 0], [300, 0], [300, 300], [0, 300]]
+printable_height = 300
+
+[settings.clearance]
+height_to_lid = 140
+height_to_rod = 36
+radius = 65
+
+[settings.extruder]
+color = "#FCE94F"
+
+[settings.gcode]
+before_layer_change = '''
+;BEFORE_LAYER_CHANGE
+;[layer_z]
+G92 E0
+'''
+end = '''
+END_PRINT'''
+flavor = "klipper"
+layer_change = '''
+;AFTER_LAYER_CHANGE
+;[layer_z]'''
+pause = '''
+PAUSE'''
+start = '''
+G31
+save_last_file
+SAVE_VARIABLE VARIABLE=was_interrupted VALUE=True
+G21                                ; set metrics values
+M104 S[nozzle_temperature_initial_layer]               ; set extruder temperature
+M140 S[bed_temperature_initial_layer_single]           ; set bed temperature
+G91                                ; set relative positioning mode
+G28                                ; home
+G90                                ; set absolute positioning mode
+G1 X0 Y0 F3000                      ; park head
+M117                                ; Purge extrudeur
+G92 E0                             ; Reset extrudeur
+M109 S[nozzle_temperature_initial_layer]                         ; set and wait extruder temperature
+M190 S[bed_temperature_initial_layer_single]            ; set and wait bed temperature
+BED_MESH_CALIBRATE ADAPTIVE=1 ADAPTIVE_MARGIN=5 ; adaptive bed leveling
+
+G1 Z1.0 F3000                      ; Prépare la buse à une petite hauteur
+M83                                ; Positionnement relatif pour l'extrudeur
+
+; Purge longue à l'avant du plateau (Y=0), centrée
+G1 X{print_bed_max[0] / 2 - 20} Y0 Z0.3 F5000     ; Début ligne 1
+G1 X{print_bed_max[0] / 2 + 20} Y0 Z0.3 F750 E24  ; Ligne 1 (2x plus longue)
+G1 X{print_bed_max[0] / 2 - 20} Y1 Z0.3 F5000     ; Légère montée et retour
+G1 X{print_bed_max[0] / 2 + 20} Y1 Z0.3 F750 E24  ; Ligne 2
+
+G1 E-5 F1800                                     ; Rétraction
+M82                                              ; Positionnement absolu pour l'extrudeur
+G92 E0                                           ; Reset extrusion
+G1 Z1.0 F3000                                    ; Légère montée'''
+
+[settings.layer]
+max_height = 0.14
+min_height = 0.08
+
+[settings.limits.max_acceleration]
+extruding = 20000
+retracting = 5000
+travel = 20000
+x = 20000
+y = 20000
+
+[settings.limits.max_jerk]
+x = 9
+y = 9
+z = 0.4
+
+[settings.limits.max_speed]
+e = 25
+
+[settings.retraction]
+before_wipe = "70%"
+deretraction_speed = 30
+min_travel = 1
+on_layer_change = true
+
+[settings.retraction.tool_change]
+length = 2
+
+[settings.wipe]
+enabled = true
+
+[settings.z_hop]
+type = "normal"
+
+[[when]]
+nozzle = [0.15, 0.2]
+[when.settings.layer]
+min_height = 0.04
+
+[[when]]
+nozzle = 0.4
+[when.settings.layer]
+max_height = 0.32
+
+[[when]]
+nozzle = 0.5
+[when.settings.layer]
+max_height = 0.3
+min_height = 0.1
+
+[[when]]
+nozzle = 0.6
+[when.settings.layer]
+max_height = 0.42
+min_height = 0.12
+
+[[when]]
+nozzle = 0.8
+[when.settings.layer]
+max_height = 0.56
+min_height = 0.16
+
+[[when]]
+nozzle = 1.0
+[when.settings.layer]
+max_height = 0.8
+min_height = 0.25

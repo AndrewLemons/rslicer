@@ -1,0 +1,119 @@
+schema = 1
+kind = "process"
+id = "ginger-additive/base"
+name = "Ginger Additive base"
+extends = "base/common"
+abstract = true
+
+[settings.acceleration]
+default = 2500
+first_layer = 2500
+inner_wall = 2500
+outer_wall = 2500
+top_surface = 2500
+travel = 2500
+
+[settings.acceleration.to_deceleration]
+enabled = false
+
+[settings.brim]
+gap = 0
+type = "outer"
+width = 20
+
+[settings.fuzzy_skin]
+point_distance = 0.8
+thickness = 0.3
+walls = "painted_only"
+
+[settings.internal_bridge]
+thick = false
+
+[settings.ironing]
+line_spacing = 0.1
+speed = 20
+
+[settings.jerk]
+default = 5
+first_layer = 5
+infill = 5
+inner_wall = 5
+outer_wall = 5
+top_surface = 5
+travel = 7
+
+[settings.layer]
+first_layer_height = 1
+
+[settings.overhang.reversal]
+inner_walls_only = true
+threshold = "0%"
+
+[settings.prime_tower]
+cone_angle = 0
+
+[settings.retraction]
+reduce_in_infill = false
+
+[settings.shell]
+vertical_thickness = "none"
+
+[settings.skirt]
+distance = 10
+loops = 1
+
+[settings.slicing]
+resolution = 0.01
+
+[settings.sparse_infill]
+density = "10%"
+max_anchor_length = 30
+wall_overlap = "30%"
+
+[settings.sparse_infill.skeleton]
+line_width = 3
+
+[settings.sparse_infill.skin]
+line_width = 3
+
+[settings.speed]
+bridge = 25
+first_layer = 70
+first_layer_infill = 70
+gap_fill = 120
+inner_wall = 120
+internal_solid_infill = 120
+sparse_infill = 120
+support = 120
+top_surface = 120
+travel = 250
+
+[settings.speed.overhang]
+from_10_percent = 20
+from_25_percent = 30
+from_50_percent = 40
+
+[settings.spiral_vase]
+smooth = true
+
+[settings.support.interface]
+bottom_layers = 0
+top_layers = 3
+
+[settings.support.tree]
+branch_angle = 40
+
+[settings.top_shell]
+layers = 0
+thickness = 0.6
+
+[settings.top_surface]
+pattern = "monotonic"
+
+[settings.wall]
+loops = 1
+precise_outer = false
+
+[settings.wipe]
+on_loops = true
+speed = 40

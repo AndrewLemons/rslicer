@@ -1,0 +1,45 @@
+schema = 1
+kind = "process"
+id = "artillery/strength-0.20"
+name = "Strength"
+extends = "artillery/base"
+
+[for]
+printer = "artillery/klipper-base"
+nozzle = 0.4
+
+[settings.layer]
+height = 0.2
+
+[settings.speed]
+first_layer_infill = 30
+outer_wall = 60
+
+[settings.speed.overhang]
+from_10_percent = 0
+
+[settings.top_surface]
+pattern = "monotonic"
+
+[settings.wall]
+loops = 6
+
+[[when]]
+printer = "artillery/m1-pro"
+[when.settings.prime_tower]
+width = 17
+[when.settings.solid_infill]
+wall_overlap = "25%"
+[when.settings.sparse_infill]
+density = "25%"
+[when.settings.speed]
+gap_fill = 250
+internal_solid_infill = 250
+sparse_infill = 270
+[when.settings.speed.overhang]
+from_25_percent = 50
+from_50_percent = 30
+[when.settings.support.organic]
+branch_diameter_angle = 15
+[when.settings.top_shell]
+layers = 5

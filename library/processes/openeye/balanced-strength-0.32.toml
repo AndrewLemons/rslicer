@@ -1,0 +1,25 @@
+schema = 1
+kind = "process"
+id = "openeye/balanced-strength-0.32"
+name = "Balanced Strength"
+extends = "openeye/base"
+description = "Strength profile for 0.8mm nozzle, prioritizing strength."
+
+[for]
+printer = "openeye/peacock-v2"
+nozzle = 0.8
+
+[settings.ironing]
+inset = 0.41
+
+[settings.layer]
+height = 0.32
+
+[settings.sparse_infill.skeleton]
+line_width = 0.82
+
+[settings.sparse_infill.skin]
+line_width = 0.82
+
+[settings.top_surface]
+pattern = "monotonic"

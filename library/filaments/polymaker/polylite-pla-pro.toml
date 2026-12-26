@@ -1,0 +1,45 @@
+schema = 1
+kind = "filament"
+id = "polymaker/polylite-pla-pro"
+name = "PolyLite PLA Pro"
+extends = "polymaker/pla-base"
+
+[settings.fan.overhang]
+speed = 100
+
+[settings.flow]
+ratio = 0.95
+
+[settings.material]
+density = 1.22
+price = 24.99
+vendor = "Polymaker"
+
+[settings.temperature]
+max_nozzle = 220
+softening = 62
+
+[settings.temperature.bed]
+cool = 35
+engineering = 0
+high_temperature = 55
+textured_pei = 55
+
+[settings.temperature.first_layer_bed]
+cool = 35
+engineering = 0
+high_temperature = 55
+textured_pei = 55
+
+[[when]]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/p1p", "bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.cooling]
+min_speed = 20
+[when.settings.flow]
+max_volumetric_speed = 16
+
+[[when]]
+printer = ["bambu/p1p", "bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+[when.settings.cooling]
+min_layer_time = 4

@@ -1,0 +1,12 @@
+schema = 1
+kind = "process"
+id = "geeetech/draft-0.48"
+name = "Draft"
+extends = "geeetech/base"
+
+[for]
+printer = ["geeetech/a10-pro", "geeetech/a20", "geeetech/a30-pro", "geeetech/mizar", "geeetech/mizar-max", "geeetech/mizar-pro", "geeetech/mizar-s"]
+nozzle = 0.8
+
+[settings.layer]
+height = 0.48

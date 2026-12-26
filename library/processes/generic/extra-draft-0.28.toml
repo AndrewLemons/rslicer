@@ -1,0 +1,17 @@
+schema = 1
+kind = "process"
+id = "generic/extra-draft-0.28"
+name = "Extra Draft"
+extends = "generic/base"
+
+[for]
+printer = ["generic/klipper-printer", "generic/marlin-printer", "generic/rrf-printer", "generic/toolchanger-printer"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.layer]
+height = 0.28
+
+[[when]]
+printer = ["generic/marlin-printer", "generic/rrf-printer"]
+[when.settings.line_width]
+top_surface = 0.45

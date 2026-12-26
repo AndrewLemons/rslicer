@@ -1,0 +1,41 @@
+schema = 1
+kind = "process"
+id = "wemake3d/draft-0.30"
+name = "Draft"
+extends = "wemake3d/base"
+
+[for]
+printer = "wemake3d/base"
+nozzle = 0.4
+
+[settings.acceleration]
+default = 3000
+first_layer = 1000
+inner_wall = 2500
+outer_wall = 2000
+top_surface = 2000
+travel = 3000
+
+[settings.bottom_shell]
+layers = 4
+
+[settings.layer]
+height = 0.3
+
+[settings.line_width]
+first_layer = 0.48
+internal_solid_infill = 0.42
+support = 0.42
+
+[settings.speed]
+first_layer = 80
+first_layer_infill = 80
+gap_fill = 200
+inner_wall = 200
+internal_solid_infill = 200
+outer_wall = 150
+sparse_infill = 200
+top_surface = 150
+
+[settings.top_shell]
+layers = 4

@@ -1,0 +1,60 @@
+schema = 1
+kind = "filament"
+id = "lh/pla"
+name = "PLA"
+extends = "base/pla"
+
+[for]
+printer = "lh/base"
+
+[settings.cooling]
+min_layer_time = 8
+min_speed = 15
+
+[settings.fan]
+max_layer_time = 20
+min_speed = 65
+support_interface_speed = 100
+
+[settings.fan.overhang]
+threshold = "25%"
+
+[settings.filament_change]
+cooling_end_speed = 0
+cooling_moves = 0
+cooling_start_speed = 0
+loading_speed = 0
+loading_start_speed = 0
+unloading_speed = 0
+unloading_start_speed = 0
+
+[settings.flow]
+max_volumetric_speed = 45
+ratio = 0.95
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode
+; MPC_SET HEATER=extruder FILAMENT_DENSITY=1.24 FILAMENT_HEAT_CAPACITY=3.2
+; MAX_FAN LINK_AUX=0'''
+
+[settings.material]
+vendor = "LH Stinger"
+
+[settings.pressure_advance]
+enabled = true
+
+[settings.prime_tower]
+min_purge = 0
+
+[settings.ramming.multi_tool]
+flow = 0
+volume = 0
+
+[settings.temperature]
+first_layer_nozzle = 230
+max_nozzle = 280
+nozzle = 235
+
+[settings.temperature.first_layer_bed]
+textured_pei = 60

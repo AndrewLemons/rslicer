@@ -1,0 +1,91 @@
+schema = 1
+kind = "printer"
+id = "anycubic/kobra-max"
+name = "Kobra Max"
+extends = "anycubic/marlin-base"
+
+[printer]
+maker = "Anycubic"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/anycubic/kobra-max.png"
+bed = { model = "assets/anycubic/kobra-max-bed.stl", texture = "assets/anycubic/kobra-max-bed.svg" }
+default = { process = "anycubic/standard-0.20", filaments = ["anycubic/generic-pla"] }
+starter_filaments = ["anycubic/generic-abs", "anycubic/generic-asa", "anycubic/generic-pa", "anycubic/generic-pa-cf", "anycubic/generic-pc", "anycubic/generic-petg", "anycubic/generic-pla", "anycubic/generic-pla-cf", "anycubic/generic-pva", "anycubic/generic-tpu"]
+
+[settings.bed]
+printable_area = [[0, 0], [400, 0], [400, 400], [0, 400]]
+printable_height = 450
+
+[settings.gcode]
+before_layer_change = '''
+;BEFORE_LAYER_CHANGE
+;G92 E0.0
+;[layer_z]
+
+'''
+end = '''
+M104 S0;extruder heater off
+M140 S0;heated bed heater off (if you have it)
+G91;relative positioning
+G1 Z+10 F3600 ;move Z up a bit
+G90;absolute positioning
+G1 X10 F3000; get the head off the bed
+G1 F3000 Y400 ;kick the bed out
+M84;steppers off
+M355 S0;turn off the case light'''
+start = '''
+M104 S140;start the nozzle preheat and don't wait
+G21;metric values
+G90;absolute positioning
+M82;set extruder to absolute mode
+M107;start with the fan off
+G28;home all
+M190 S[bed_temperature_initial_layer_single] ; set wait for bed temp
+M355 S1;turn on the case light
+M109 S[nozzle_temperature_initial_layer]; wait for extruder temp
+G1 Z15.0 F1000 ;move the nozzle up 15mm
+G92 E0;zero the extruded length
+G1 F100 E60;extrude 60mm of feed stock
+G92 E0;zero the extruded length again'''
+
+[settings.layer]
+min_height = 0.15
+
+[settings.limits.max_acceleration]
+y = 960
+
+[settings.limits.max_jerk]
+e = 4.5
+
+[settings.limits.max_speed]
+e = 120
+x = 100
+y = 100
+
+[settings.retraction]
+min_travel = 5
+
+[settings.retraction.tool_change]
+length = 4
+
+[[when]]
+mode = "normal"
+[when.settings.limits.max_acceleration]
+e = 3000
+extruding = 4000
+retracting = 1000
+travel = 4000
+y = 600
+z = 100
+[when.settings.limits.max_jerk]
+e = 5
+x = 20
+y = 20
+z = 0.3
+[when.settings.limits.max_speed]
+e = 60
+x = 300
+y = 300
+z = 40

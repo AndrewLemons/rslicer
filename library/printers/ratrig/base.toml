@@ -1,0 +1,78 @@
+schema = 1
+kind = "printer"
+id = "ratrig/base"
+name = "RatRig base"
+extends = "base/klipper"
+abstract = true
+
+[settings.clearance]
+height_to_rod = 25
+radius = 45
+
+[settings.filament_change]
+manual = true
+
+[settings.gcode]
+before_layer_change = '''
+;BEFORE_LAYER_CHANGE
+;[layer_z]
+G92 E0
+_ON_LAYER_CHANGE LAYER={layer_num + 1}'''
+between_objects = '''
+;BETWEEN_OBJECTS
+G92 E0'''
+filament_change = '''
+M600'''
+start = '''
+START_PRINT EXTRUDER_TEMP=[nozzle_temperature_initial_layer] EXTRUDER_OTHER_LAYER_TEMP=[nozzle_temperature] BED_TEMP=[bed_temperature_initial_layer_single] TOTAL_LAYER_COUNT={total_layer_count} X0={first_layer_print_min[0]} Y0={first_layer_print_min[1]} X1={first_layer_print_max[0]} Y1={first_layer_print_max[1]}'''
+timelapse = '''
+TIMELAPSE_TAKE_FRAME'''
+
+[settings.layer]
+max_height = 0.3
+min_height = 0.06
+
+[settings.limits.max_acceleration]
+retracting = 20000
+z = 200
+
+[settings.limits.max_jerk]
+e = 5
+x = 5
+y = 5
+
+[settings.limits.max_speed]
+e = 120
+z = 200
+
+[settings.output]
+thumbnails = [{ size = [64, 64], format = "png" }, { size = [100, 100], format = "png" }, { size = [400, 300], format = "png" }]
+
+[settings.retraction]
+deretraction_speed = 120
+speed = 120
+
+[settings.z_hop]
+below = 0.2
+height = 0.2
+
+[[when]]
+nozzle = 0.5
+tool = 1
+[when.settings.layer]
+max_height = 0.32
+min_height = 0.07
+
+[[when]]
+nozzle = 0.6
+tool = 1
+[when.settings.layer]
+max_height = 0.4
+min_height = 0.1
+
+[[when]]
+nozzle = 0.8
+tool = 1
+[when.settings.layer]
+max_height = 0.5
+min_height = 0.12

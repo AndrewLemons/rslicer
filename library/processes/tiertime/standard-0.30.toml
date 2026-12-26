@@ -1,0 +1,22 @@
+schema = 1
+kind = "process"
+id = "tiertime/standard-0.30"
+name = "Standard"
+extends = "tiertime/base"
+description = "It has a big layer height, and results in apparent layer lines and ordinary printing quality and printing time."
+
+[for]
+printer = ["tiertime/up400-pro", "tiertime/up600-hs"]
+nozzle = 0.6
+
+[settings.ironing]
+inset = 0.31
+
+[settings.layer]
+height = 0.3
+
+[settings.speed]
+top_surface = 150
+
+[settings.support.organic]
+tip_diameter = 1.2

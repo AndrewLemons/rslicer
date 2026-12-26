@@ -1,0 +1,9 @@
+schema = 1
+kind = "filament"
+id = "filar/pla-verde-oliva"
+name = "PLA Verde Oliva"
+extends = "filar/pla-base"
+
+[settings.material]
+color = "#595900"
+vendor = "FilAr"

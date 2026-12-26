@@ -1,0 +1,52 @@
+schema = 1
+kind = "filament"
+id = "wondermaker/abs"
+name = "ABS"
+extends = "base/abs"
+description = "When printing this filament, there's a risk of warping and low layer adhesion strength. To get better results, please refer to this wiki: Printing Tips for High Temp / Engineering materials."
+
+[for]
+printer = "wondermaker/base"
+
+[settings.cooling]
+min_speed = 20
+
+[settings.exhaust_fan]
+enabled = true
+on_completion_speed = 70
+
+[settings.flow]
+max_volumetric_speed = 28.6
+
+[settings.gcode]
+filament_end = " "
+filament_start = " "
+
+[settings.material]
+min_nozzle_hardness = 3
+price = 24.99
+vendor = "WonderMaker"
+
+[settings.ramming.multi_tool]
+enabled = true
+
+[settings.temperature]
+nozzle = 270
+softening = 100
+
+[settings.temperature.bed]
+engineering = 90
+high_temperature = 90
+supertack = 0
+textured_pei = 90
+
+[settings.temperature.first_layer_bed]
+engineering = 90
+supertack = 0
+textured_pei = 90
+
+[[when]]
+printer = "wondermaker/zr-ultra-s"
+[when.settings.temperature]
+chamber = 60
+control_chamber = true

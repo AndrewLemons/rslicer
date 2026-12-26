@@ -1,0 +1,89 @@
+schema = 1
+kind = "printer"
+id = "ultimaker/s5-base"
+name = "S5 base"
+extends = "ultimaker/base"
+abstract = true
+
+[settings.bed]
+printable_area = [[0, 0], [330, 0], [330, 240], [0, 240]]
+
+[settings.clearance]
+height_to_lid = 120
+height_to_rod = 60
+radius = 61
+
+[settings.fan]
+speed_up_time = 0.5
+
+[settings.filament_change]
+extra_loading_distance = 0
+
+[settings.gcode]
+before_layer_change = '''
+;BEFORE_LAYER_CHANGE
+;[layer_z]
+'''
+end = '''
+; Move toolhead out of the way
+G28 X Y
+
+M204 S3000; reset accel
+M107; fan off
+
+; heaters off
+M104 S0
+M104 T0 S0
+M104 T1 S0
+M140 S0
+
+; disable motors
+M84
+
+
+M82 ;absolute extrusion mode
+
+;End of Gcode
+'''
+filament_change = '''
+; Set temps to avoid oozing
+M104 T{previous_extruder} S{old_filament_temp - 5}
+M104 T{next_extruder} S{new_filament_temp}
+; Change to next extruder
+T{next_extruder}'''
+
+[settings.layer]
+max_height = 0.4
+min_height = 0.06
+
+[settings.limits.max_acceleration]
+extruding = 3500
+retracting = 3500
+travel = 3500
+x = 3500
+y = 3500
+
+[settings.limits.max_speed]
+e = 120
+z = 12
+
+[settings.multi_material]
+single_extruder = false
+
+[settings.output]
+relative_extrusion = false
+
+[settings.retraction]
+deretraction_speed = 0
+length = 4.5
+min_travel = 5
+speed = 45
+
+[settings.retraction.tool_change]
+length = 11
+
+[settings.time_estimate]
+tool_change = 1.5
+
+[settings.z_hop]
+height = 1

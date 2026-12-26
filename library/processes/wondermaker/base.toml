@@ -1,0 +1,53 @@
+schema = 1
+kind = "process"
+id = "wondermaker/base"
+name = "WonderMaker base"
+extends = "base/common"
+abstract = true
+
+[settings.acceleration]
+inner_wall = 8000
+
+[settings.acceleration.to_deceleration]
+enabled = false
+
+[settings.elephant_foot]
+compensation = 0.15
+
+[settings.ironing]
+inset = 0.21
+
+[settings.prime_tower]
+cone_angle = 15
+wall_type = "cone"
+width = 35
+
+[settings.sparse_infill]
+pattern = "rectilinear"
+
+[settings.speed]
+top_surface = 150
+
+[settings.speed.overhang]
+from_25_percent = 40
+
+[settings.support]
+max_bridge_length = 0
+top_z_distance = 0.25
+
+[settings.support.tree]
+branch_diameter = 2
+
+[settings.wall]
+generator = "classic"
+single_on_top = true
+
+[[when]]
+printer = ["wondermaker/zr-ultra", "wondermaker/zr-ultra-s"]
+[when.settings.ooze_prevention]
+enabled = true
+temperature_change = -80
+[when.settings.prime_tower]
+width = 24
+[when.settings.prime_volume]
+default = 15

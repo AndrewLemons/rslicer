@@ -1,0 +1,26 @@
+schema = 1
+kind = "process"
+id = "wondermaker/fine-0.06"
+name = "Fine"
+extends = "wondermaker/base"
+description = "Compared with the default profile of 0.2 mm nozzle, it has a smaller layer height, and results in minimal layer lines and higher printing quality, but shorter printing time."
+
+[for]
+printer = "wondermaker/base"
+nozzle = 0.2
+
+[settings.ironing]
+inset = 0.11
+
+[settings.layer]
+height = 0.06
+
+[settings.speed]
+bridge = 25
+
+[settings.speed.overhang]
+from_50_percent = 20
+
+[settings.support]
+bottom_z_distance = 0.06
+top_z_distance = 0.06

@@ -1,0 +1,15 @@
+schema = 1
+kind = "process"
+id = "voron/draft-0.30"
+name = "Draft"
+extends = "voron/base"
+
+[for]
+printer = "voron/base"
+nozzle = 0.5
+
+[settings.layer]
+height = 0.3
+
+[settings.line_width]
+top_surface = 0.55

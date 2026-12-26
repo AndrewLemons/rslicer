@@ -1,0 +1,196 @@
+schema = 1
+kind = "printer"
+id = "anycubic/kobra-x"
+name = "Kobra X"
+extends = "anycubic/klipper-base"
+
+[printer]
+maker = "Anycubic"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/anycubic/kobra-x.png"
+bed = { model = "assets/anycubic/kobra-s1-bed.stl", texture = "assets/anycubic/kobra-x-bed.svg" }
+default = { process = "anycubic/standard-0.20", filaments = ["anycubic/pla"] }
+starter_filaments = ["anycubic/pla"]
+
+[installed]
+nozzle_material = "hardened_steel"
+
+[settings.bed]
+printable_area = [[0, 0], [260, 0], [260, 260], [0, 260]]
+
+[settings.capabilities]
+multiple_bed_types = true
+
+[settings.clearance]
+height_to_lid = 250
+height_to_rod = 30
+
+[settings.extruder]
+color = "FF4D4F"
+
+[settings.gcode]
+before_layer_change = ""
+end = '''
+M400
+M140 S0 ; turn off heatbed
+M104 S0 ; turn off temperature
+M107;turn off fan
+M84; disable motors
+; disable stepper motors'''
+filament_change = '''
+; FLUSH_START
+;@2026-04-03 17:46:45 3+n换料gcode，包括7=3+4，19=3+4×4
+;_GP_INLINE_ESTIMATED_PRINTING_TIME_PLACEHOLDER
+;;; SET_VELOCITY_LIMIT VELOCITY=350 ACCEL=10000
+;;; G1 E-2 F4800
+;;; G1 Z{toolchange_z+0.6} F1800
+;;; M106 S0
+;;; G1 X265 F21000
+;;; M400 P370
+;;; G1 X277.5 F600
+;;; G1 E-2 F300
+;;; M400 P361
+;;; G1 Z{toolchange_z+3} F1200
+;;; G1 X0 F21000
+;;; G1 X-17.5 F5250
+;;; M400 P1569
+
+{local minimal_extrude_ = 5.0}
+{if one_of(filament_type[current_extruder], "TPU", "PVA")}
+{local minimal_extrude_ = 8.0}
+{endif}
+;;; G1 E{minimal_extrude_} F300
+;;; G1 E-33 F600
+
+{ local curr_t = current_extruder; local next_t = next_extruder;}
+{ local tab_step_time_   = (0, 850, 1350, 850, 850, 0, 1350, 1350, 1350, 1350, 0, 850, 850, 1350, 850, 0)};
+{ if (0 <= curr_t && curr_t < 3) then local step_from_=curr_t else local step_from_=3 endif}; from {step_from_}
+{ if (0 <= next_t && next_t < 3) then local step_into_=next_t else local step_into_=3 endif}; from {step_into_}
+;;; M400 P{tab_step_time_[step_from_ * 4 + step_into_]}
+
+
+T[next_extruder]
+
+;;; G1 E8 F300
+;;; M400 P3643
+;;; G1 E13 F1200
+;;; M400 P1000
+
+{local flush_length_= flush_length}
+{local loops_=max(1,int((flush_length_-70+150) / 150))}
+{local extrude_length_=flush_length_ / loops_}
+{local EXTRUDE_SPEED_ = 5 * 60}
+{local UNWIND_SPEED_ = 20 *60}
+{local index_ = 0}
+
+{ if (loops_ > 0)  }
+{ local loops_ = loops_ - 1}
+{ local index_ = index_ + 1}
+; {index_} + {loops_}
+;;; M106 S0
+;;; M400 P1000
+;;; G1 E{extrude_length_*0.18} F{EXTRUDE_SPEED_}
+;;; G1 E{extrude_length_*0.02} F{EXTRUDE_SPEED_}
+;;; G1 E{extrude_length_*0.18} F{EXTRUDE_SPEED_}
+;;; G1 E{extrude_length_*0.02} F{EXTRUDE_SPEED_}
+;;; G1 E{extrude_length_*0.18} F{EXTRUDE_SPEED_}
+;;; G1 E{extrude_length_*0.02} F{EXTRUDE_SPEED_}
+;;; G1 E{extrude_length_*0.18} F{EXTRUDE_SPEED_}
+;;; G1 E{extrude_length_*0.02} F{EXTRUDE_SPEED_}
+;;; G1 E{extrude_length_*0.18} F{EXTRUDE_SPEED_}
+;;; G1 E{extrude_length_*0.02} F{EXTRUDE_SPEED_}
+;;; M400 P{extrude_length_/0.03}
+;;; G1 E0.000001
+;;; M106 S255
+;;; M400 P2005
+;;; G1 E-2 F{UNWIND_SPEED_}
+;;; M400 P414
+{endif}
+{ if (loops_ > 0)  }
+{ loops_ = loops_ - 1}
+{ index_ = index_ + 1}
+; {index_} + {loops_}
+;;; M106 S0
+;;; M400 P1000
+;;; G1 E{extrude_length_*0.18} F{EXTRUDE_SPEED_}
+;;; G1 E{extrude_length_*0.02} F{EXTRUDE_SPEED_}
+;;; G1 E{extrude_length_*0.18} F{EXTRUDE_SPEED_}
+;;; G1 E{extrude_length_*0.02} F{EXTRUDE_SPEED_}
+;;; G1 E{extrude_length_*0.18} F{EXTRUDE_SPEED_}
+;;; G1 E{extrude_length_*0.02} F{EXTRUDE_SPEED_}
+;;; G1 E{extrude_length_*0.18} F{EXTRUDE_SPEED_}
+;;; G1 E{extrude_length_*0.02} F{EXTRUDE_SPEED_}
+;;; G1 E{extrude_length_*0.18} F{EXTRUDE_SPEED_}
+;;; G1 E{extrude_length_*0.02} F{EXTRUDE_SPEED_}
+;;; M400 P{extrude_length_/0.03}
+;;; M106 S255
+;;; M400 P2005
+;;; G1 E-2 F{UNWIND_SPEED_}
+;;; M400 P414
+{endif}
+{ if (loops_ > 0)  }
+{ loops_ = loops_ - 1}
+{ index_ = index_ + 1}
+; {index_} + {loops_}
+;;; M106 S0
+;;; M400 P1000
+;;; G1 E{extrude_length_*0.18} F{EXTRUDE_SPEED_}
+;;; G1 E{extrude_length_*0.02} F{EXTRUDE_SPEED_}
+;;; G1 E{extrude_length_*0.18} F{EXTRUDE_SPEED_}
+;;; G1 E{extrude_length_*0.02} F{EXTRUDE_SPEED_}
+;;; G1 E{extrude_length_*0.18} F{EXTRUDE_SPEED_}
+;;; G1 E{extrude_length_*0.02} F{EXTRUDE_SPEED_}
+;;; G1 E{extrude_length_*0.18} F{EXTRUDE_SPEED_}
+;;; G1 E{extrude_length_*0.02} F{EXTRUDE_SPEED_}
+;;; G1 E{extrude_length_*0.18} F{EXTRUDE_SPEED_}
+;;; G1 E{extrude_length_*0.02} F{EXTRUDE_SPEED_}
+;;; M400 P{extrude_length_/0.03}
+;;; M106 S255
+;;; M400 P2005
+;;; G1 E-2 F{UNWIND_SPEED_}
+;;; M400 P414
+{endif}
+
+; G1 X{x_after_toolchange} Y{y_after_toolchange} F12000
+; G1 Z{toolchange_z} F1200
+;;; G1 E2 F1800
+; SET_VELOCITY_LIMIT VELOCITY=450 ACCEL=10000
+;;; M400 P0
+;_GP_INLINE_ESTIMATED_PRINTING_TIME_PLACEHOLDER
+; FLUSH_END'''
+pause = '''
+M600'''
+
+[settings.limits]
+min_extruding_speed = [0]
+min_travel_speed = [0]
+
+[settings.limits.max_acceleration]
+e = 6500
+extruding = 6500
+retracting = 6500
+travel = 10000
+z = 1000
+
+[settings.limits.max_jerk]
+e = 1
+
+[settings.limits.max_speed]
+e = 250
+x = 450
+y = 450
+z = 12
+
+[settings.nozzle]
+volume = 79
+
+[settings.retraction.cut]
+length = 0
+
+[settings.wipe]
+distance = 2
+
+[settings.z_hop]
+below = 259

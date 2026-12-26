@@ -1,0 +1,43 @@
+schema = 1
+kind = "filament"
+id = "peopoly/generic-abs"
+name = "Generic ABS"
+extends = "base/abs"
+replaces = "generic/abs"
+
+[filament]
+codes = { bambu = "GFB99" }
+
+[for]
+printer = "peopoly/magneto-x"
+
+[settings.cooling]
+min_speed = 20
+
+[settings.exhaust_fan]
+during_print_speed = 60
+enabled = true
+
+[settings.flow]
+max_volumetric_speed = 22
+ratio = 0.93
+
+[settings.material]
+vendor = "Generic"
+
+[settings.pressure_advance]
+enabled = true
+
+[settings.temperature]
+first_layer_nozzle = 275
+nozzle = 270
+softening = 100
+
+[settings.temperature.bed]
+engineering = 90
+high_temperature = 90
+textured_pei = 90
+
+[settings.temperature.first_layer_bed]
+engineering = 90
+textured_pei = 90

@@ -1,0 +1,21 @@
+schema = 1
+kind = "filament"
+id = "sunlu/wood-pla"
+name = "Wood PLA"
+extends = "sunlu/pla-base"
+
+[filament]
+codes = { bambu = "GFSNL07" }
+
+[settings.flow]
+ratio = 1
+
+[settings.material]
+density = 1.1
+price = 26.99
+vendor = "SUNLU"
+
+[settings.retraction]
+deretraction_speed = 0
+length = 4
+speed = 50

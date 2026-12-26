@@ -1,0 +1,43 @@
+schema = 1
+kind = "filament"
+id = "ratrig/abs-base"
+name = "RatRig ABS base"
+extends = "base/abs"
+abstract = true
+
+[settings.exhaust_fan]
+on_completion_speed = 70
+
+[settings.fan]
+max_layer_time = 10
+max_speed = 30
+off_first_layers = 2
+
+[settings.fan.overhang]
+speed = 30
+
+[settings.flow]
+max_volumetric_speed = 18
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+
+[settings.material]
+min_nozzle_hardness = 3
+
+[settings.pressure_advance]
+enabled = true
+value = 0.03
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 15
+
+[settings.temperature.bed]
+supertack = 0
+
+[settings.temperature.first_layer_bed]
+high_temperature = 108
+supertack = 0

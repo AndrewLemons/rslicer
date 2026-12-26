@@ -1,0 +1,63 @@
+schema = 1
+kind = "filament"
+id = "co-print/generic-abs"
+name = "Generic ABS"
+extends = "base/abs"
+replaces = "generic/abs"
+
+[filament]
+codes = { bambu = "GFB99" }
+
+[for]
+printer = "co-print/base"
+
+[settings.auxiliary_fan]
+speed = 70
+
+[settings.cooling]
+min_layer_time = 12
+min_speed = 20
+
+[settings.exhaust_fan]
+during_print_speed = 100
+on_completion_speed = 100
+
+[settings.fan]
+full_speed_layer = 5
+max_speed = 60
+
+[settings.fan.overhang]
+speed = 100
+
+[settings.filament_change]
+cooling_moves = 0
+
+[settings.flow]
+max_volumetric_speed = 16
+ratio = 0.94
+
+[settings.gcode]
+filament_end = " "
+filament_start = " "
+
+[settings.material]
+min_nozzle_hardness = 3
+vendor = "Generic"
+
+[settings.pressure_advance]
+enabled = true
+
+[settings.temperature]
+nozzle = 280
+softening = 100
+
+[settings.temperature.bed]
+cool = 35
+engineering = 0
+textured_pei = 55
+
+[settings.temperature.first_layer_bed]
+cool = 35
+engineering = 0
+high_temperature = 100
+textured_pei = 55

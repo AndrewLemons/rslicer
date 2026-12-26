@@ -1,0 +1,81 @@
+schema = 1
+kind = "filament"
+id = "bambu/pps-cf-base"
+name = "Bambu Lab PPS-CF base"
+extends = "base/pps-cf"
+abstract = true
+
+[settings.auxiliary_fan]
+off_first_layers = 3
+
+[settings.drying]
+cooling_temperature = [150]
+softening_temperature = [150]
+
+[settings.drying.ams]
+heat_distortion_temperature = [165]
+suitable_models = ["-1"]
+temperature = [65, 85, 65, 85]
+time = [12, 12, 12, 12]
+
+[settings.drying.chamber]
+bed_temperature = [100]
+time = [12]
+
+[settings.exhaust_fan]
+during_print_speed = 70
+on_completion_speed = 70
+
+[settings.flow]
+volumetric_speed_coefficients = [0, 0, 0, 0, 0, 0]
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+filament_start = '''
+; filament start gcode
+'''
+
+[settings.material]
+adhesiveness = 801
+min_nozzle_hardness = 40
+
+[settings.retraction.extruder_change]
+enabled = true
+
+[settings.retraction.hotend_change]
+length = 14
+
+[settings.temperature]
+max_nozzle = 340
+min_nozzle = 310
+preheat_change = 10
+
+[settings.temperature.bed]
+supertack = 0
+
+[settings.temperature.first_layer_bed]
+supertack = 0
+
+[[when]]
+printer = "bambu/h2c"
+[when.settings.prime_volume]
+hotend_change = 30
+[when.settings.ramming.hotend_change]
+length = 4
+pre_cooling_temperature = 280
+travel_time = 1
+[when.settings.temperature]
+preheat_change = 20
+
+[[when]]
+printer = ["bambu/h2s", "bambu/x1e"]
+[when.settings.retraction.extruder_change]
+enabled = false
+length = 0
+
+[[when]]
+printer = "bambu/x1e"
+[when.settings.prime_tower]
+temperature_drop = 0

@@ -1,0 +1,11 @@
+schema = 1
+kind = "filament"
+id = "qidi/hatchbox-abs"
+name = "HATCHBOX ABS"
+extends = "qidi/abs-base"
+
+[for]
+printer = ["qidi/klipper-base", "qidi/marlin-base"]
+
+[settings.material]
+vendor = "HATCHBOX"

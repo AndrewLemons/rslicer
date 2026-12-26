@@ -1,0 +1,11 @@
+schema = 1
+kind = "process"
+id = "ratrig/standard-0.20"
+name = "Standard"
+extends = "ratrig/base"
+
+[for]
+printer = ["ratrig/v-cast", "ratrig/v-core-3-200", "ratrig/v-core-3-300", "ratrig/v-core-3-400", "ratrig/v-core-3-500", "ratrig/v-minion"]
+
+[settings.layer]
+height = 0.2

@@ -1,0 +1,18 @@
+schema = 1
+kind = "filament"
+id = "coex/tpe-60d"
+name = "TPE 60D"
+extends = "coex/tpu-base"
+
+[settings.flow]
+max_volumetric_speed = 6.5
+
+[settings.material]
+density = 1.2
+vendor = "COEX 3D"
+
+[[when]]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/p1p", "bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = 0.2
+[when.settings.flow]
+max_volumetric_speed = 1.6

@@ -1,0 +1,18 @@
+schema = 1
+kind = "filament"
+id = "orca-arena/pla-basic"
+name = "PLA Basic"
+extends = "orca-arena/pla-base"
+
+[for]
+printer = "orca-arena/x1-carbon"
+
+[settings.material]
+density = 1.26
+price = 24.99
+vendor = "Orca Arena"
+
+[[when]]
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.flow]
+max_volumetric_speed = 21

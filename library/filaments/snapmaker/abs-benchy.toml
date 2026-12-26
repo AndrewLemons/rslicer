@@ -1,0 +1,80 @@
+schema = 1
+kind = "filament"
+id = "snapmaker/abs-benchy"
+name = "ABS Benchy"
+extends = "snapmaker/abs-base"
+
+[for]
+printer = ["snapmaker/artisan", "snapmaker/j1", "snapmaker/u1"]
+nozzle = 0.4
+process = "snapmaker/benchy-0.25"
+
+[settings.cooling]
+min_layer_time = 0
+min_speed = 0
+slow_down = false
+
+[settings.fan]
+max_layer_time = 2
+max_speed = 50
+min_speed = 35
+
+[settings.fan.overhang]
+speed = 35
+
+[settings.filament_change]
+cooling_end_speed = 60
+cooling_moves = 2
+cooling_start_speed = 35
+loading_speed = 35
+loading_start_speed = 35
+unloading_speed = 35
+unloading_start_speed = 35
+
+[settings.flow]
+max_volumetric_speed = 31
+
+[settings.material]
+vendor = "Snapmaker"
+
+[settings.prime_tower]
+min_purge = 0
+
+[settings.retraction]
+deretraction_speed = 55
+length = 0.5
+on_layer_change = false
+speed = 55
+
+[settings.temperature]
+nozzle = 250
+softening = 189
+
+[settings.temperature.bed]
+engineering = 0
+high_temperature = 110
+textured_pei = 0
+
+[settings.temperature.first_layer_bed]
+high_temperature = 105
+
+[settings.wipe]
+enabled = false
+
+[settings.z_hop]
+height = 0
+
+[[when]]
+printer = "snapmaker/j1"
+[when.settings.fan]
+max_speed = 80
+min_speed = 65
+
+[[when]]
+printer = "snapmaker/u1"
+[when.settings.temperature]
+softening = 100
+[when.settings.temperature.bed]
+high_temperature = 100
+[when.settings.temperature.first_layer_bed]
+high_temperature = 100

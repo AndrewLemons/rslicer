@@ -1,0 +1,45 @@
+schema = 1
+kind = "filament"
+id = "vzbot/generic-pla-cf"
+name = "Generic PLA-CF"
+extends = "base/pla-cf"
+replaces = "generic/pla-cf"
+
+[filament]
+codes = { bambu = "GFL98" }
+
+[for]
+printer = "vzbot/base"
+
+[settings.auxiliary_fan]
+speed = 70
+
+[settings.cooling]
+min_speed = 5
+
+[settings.fan]
+min_speed = 45
+
+[settings.fan.overhang]
+speed = 75
+
+[settings.flow]
+max_volumetric_speed = 50
+
+[settings.material]
+vendor = "Generic"
+
+[settings.temperature]
+max_nozzle = 230
+
+[settings.temperature.bed]
+cool = 60
+engineering = 60
+high_temperature = 60
+textured_pei = 60
+
+[settings.temperature.first_layer_bed]
+cool = 60
+engineering = 60
+high_temperature = 60
+textured_pei = 60

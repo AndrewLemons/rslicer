@@ -1,0 +1,32 @@
+schema = 1
+kind = "process"
+id = "seemecnc/fine-0.20"
+name = "Fine"
+extends = "seemecnc/base"
+
+[for]
+printer = "seemecnc/base"
+nozzle = 0.5
+
+[settings.layer]
+first_layer_height = 0.25
+height = 0.2
+
+[settings.slicing]
+gap_closing_radius = 0.055
+resolution = 0.015
+
+[settings.speed]
+support_interface = 50
+top_surface = 40
+
+[settings.support]
+bottom_z_distance = 0.25
+pattern_spacing = 3
+threshold_angle = 35
+top_z_distance = 0.25
+xy_distance = 0.45
+
+[settings.support.interface]
+bottom_spacing = 0.6
+top_spacing = 0.6

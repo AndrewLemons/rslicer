@@ -1,0 +1,15 @@
+schema = 1
+kind = "filament"
+id = "sunlu/pla-plus-2.0"
+name = "PLA+ 2.0"
+extends = "sunlu/pla-base"
+
+[filament]
+codes = { bambu = "GFSNL04" }
+
+[settings.flow]
+ratio = 1
+
+[settings.material]
+density = 1.21
+vendor = "SUNLU"

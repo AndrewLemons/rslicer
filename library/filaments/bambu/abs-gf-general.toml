@@ -1,0 +1,49 @@
+schema = 1
+kind = "filament"
+id = "bambu/abs-gf-general"
+name = "ABS-GF"
+extends = "base/abs-gf"
+
+[filament]
+codes = { bambu = "GFB50" }
+
+[settings.exhaust_fan]
+during_print_speed = 70
+on_completion_speed = 70
+
+[settings.fan.overhang]
+threshold = "10%"
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+filament_start = '''
+; Filament gcode
+'''
+
+[settings.material]
+price = 26.99
+vendor = "Bambu Lab"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 15
+
+[settings.retraction.cut]
+enabled = true
+length = 18
+
+[settings.temperature]
+nozzle = 260
+softening = 110
+
+[settings.temperature.bed]
+engineering = 100
+high_temperature = 100
+textured_pei = 100
+
+[settings.temperature.first_layer_bed]
+engineering = 105
+high_temperature = 105
+textured_pei = 105

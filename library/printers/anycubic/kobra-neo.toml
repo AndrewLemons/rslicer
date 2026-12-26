@@ -1,0 +1,55 @@
+schema = 1
+kind = "printer"
+id = "anycubic/kobra-neo"
+name = "Kobra Neo"
+extends = "anycubic/marlin2-base"
+
+[printer]
+maker = "Anycubic"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/anycubic/kobra-neo.png"
+bed = { model = "assets/anycubic/kobra-bed.stl", texture = "assets/anycubic/kobra-bed.svg" }
+default = { process = "anycubic/standard-0.20", filaments = ["generic/pla"] }
+starter_filaments = ["anycubic/pla", "generic/pla"]
+
+[installed]
+nozzle_material = "brass"
+
+[settings.gcode]
+end = '''
+M140 S0 ; heatbed off
+M107 ; fan off
+G91 ; relative positioning
+M83 ; extruder relative mode
+G1 E-3 F3000 ; retract
+G1 Z+0.5 F3000 ; lift nozzle
+M104 S0 ; extruder off
+G28 X Y ; home X/Y
+G90 ; absolute positioning
+G1 Y220 F3000
+M84 ; steppers off
+M300 S1318 P266'''
+start = '''
+G21 ; metric values
+G90 ; use absolute coordinates
+M83 ; extruder relative mode
+M104 S[first_layer_temperature] ; set extruder temp
+M140 S[first_layer_bed_temperature] ; set bed temp
+G28 ; home all axes
+G29 ; auto bed leveling
+M300 S1318 P266
+G1 Z5 F5000 ; lift nozzle
+G1 X0 Y0 F3000
+G1 Z0.3 ; lower nozzle
+G92 E0 ; zero extruded length
+G1 X10 Y5 F1800 ; move to purge line start
+M190 S[first_layer_bed_temperature] ; wait for bed temp
+M109 S[first_layer_temperature] ; wait for extruder temp
+G1 X60 Y5 E20 F500 ; purge line
+G92 E0 ; zero extruded length
+G1 E-4.5 F4000 ; retract
+G92 E0 ; zero extruded length
+G1 X120 F4000 ; wipe
+M117 Printing...'''

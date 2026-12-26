@@ -1,0 +1,17 @@
+schema = 1
+kind = "process"
+id = "felix/plastic-fine"
+name = "Plastic Fine"
+extends = "felix/base"
+
+[for]
+printer = ["felix/pro-3", "felix/pro-l-3.0", "felix/pro-xl-3.0", "felix/tec-4"]
+
+[settings.bottom_shell]
+layers = 5
+
+[settings.layer]
+height = 0.15
+
+[settings.top_shell]
+layers = 5

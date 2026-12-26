@@ -1,0 +1,50 @@
+schema = 1
+kind = "filament"
+id = "3d-fuel/petg-base"
+name = "3D-Fuel PETG base"
+extends = "base/petg"
+abstract = true
+
+[settings.fan]
+max_layer_time = 20
+max_speed = 80
+min_speed = 10
+
+[settings.fan.overhang]
+threshold = "95%"
+
+[settings.flow]
+ratio = 0.98
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+
+[settings.material]
+density = 1.23
+price = 28.95
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 15
+volume = 5
+
+[settings.temperature]
+first_layer_nozzle = 255
+max_nozzle = 260
+softening = 185
+
+[settings.temperature.bed]
+cool = 0
+engineering = 60
+high_temperature = 80
+supertack = 80
+textured_pei = 80
+
+[settings.temperature.first_layer_bed]
+cool = 0
+engineering = 60
+high_temperature = 80
+supertack = 80
+textured_pei = 80

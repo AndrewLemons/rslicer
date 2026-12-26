@@ -1,0 +1,23 @@
+schema = 1
+kind = "filament"
+id = "overture/matte-pla"
+name = "Matte PLA"
+extends = "overture/pla-base"
+
+[filament]
+codes = { bambu = "GFL05" }
+
+[settings.cooling]
+min_layer_time = 6
+
+[settings.flow]
+max_volumetric_speed = 12
+ratio = 0.98
+
+[settings.material]
+density = 1.22
+price = 24.52
+vendor = "Overture"
+
+[settings.temperature]
+max_nozzle = 240

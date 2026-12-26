@@ -1,0 +1,31 @@
+schema = 1
+kind = "process"
+id = "twotrees/extra-fine-0.08"
+name = "Extra Fine"
+extends = "twotrees/base"
+
+[for]
+printer = ["twotrees/sk1", "twotrees/sp-5-klipper"]
+
+[settings.bottom_shell]
+layers = 7
+
+[settings.flow_ratio]
+bridge = 0.95
+
+[settings.layer]
+height = 0.08
+
+[settings.top_shell]
+layers = 9
+
+[[when]]
+printer = "twotrees/sk1"
+[when.settings.speed]
+inner_wall = 350
+internal_solid_infill = 350
+sparse_infill = 450
+[when.settings.speed.overhang]
+from_10_percent = 60
+from_25_percent = 30
+from_50_percent = 10

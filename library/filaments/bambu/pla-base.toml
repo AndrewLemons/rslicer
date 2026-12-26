@@ -1,0 +1,93 @@
+schema = 1
+kind = "filament"
+id = "bambu/pla-base"
+name = "Bambu Lab PLA base"
+extends = "base/pla"
+abstract = true
+
+[settings.drying]
+cooling_temperature = [45]
+softening_temperature = [50]
+
+[settings.drying.ams]
+heat_distortion_temperature = [45]
+suitable_models = ["1", "0"]
+temperature = [45, 45, 45, 45]
+time = [12, 12, 12, 12]
+
+[settings.drying.chamber]
+bed_temperature = [70]
+time = [12]
+
+[settings.flow]
+volumetric_speed_coefficients = [0, 0, 0, 0, 0, 0]
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+
+'''
+filament_start = '''
+; filament start gcode
+'''
+
+[settings.material]
+adhesiveness = 100
+density = 1.26
+price = 21.99
+
+[settings.ramming.multi_tool]
+volume = 10
+
+[settings.temperature.bed]
+high_temperature = 55
+
+[settings.temperature.first_layer_bed]
+high_temperature = 55
+
+[[when]]
+printer = ["bambu/a1", "bambu/p1p"]
+[when.settings.cooling]
+min_layer_time = 8
+[when.settings.temperature.bed]
+high_temperature = 65
+textured_pei = 65
+[when.settings.temperature.first_layer_bed]
+high_temperature = 65
+textured_pei = 65
+
+[[when]]
+printer = "bambu/a1-mini"
+[when.settings.cooling]
+min_layer_time = 8
+[when.settings.temperature.bed]
+high_temperature = 60
+textured_pei = 65
+[when.settings.temperature.first_layer_bed]
+high_temperature = 60
+textured_pei = 65
+
+[[when]]
+printer = ["bambu/h2d", "bambu/h2d-pro", "bambu/h2s", "bambu/p1p", "bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+[when.settings.cooling]
+min_layer_time = 4
+[when.settings.temperature]
+preheat_change = 10
+
+[[when]]
+printer = ["bambu/a2l", "bambu/p1p", "bambu/x1"]
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.cooling]
+min_layer_time = 8
+
+[[when]]
+printer = "bambu/h2c"
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.temperature]
+preheat_change = 20
+
+[[when]]
+printer = ["bambu/p2s", "bambu/x2d", "deltamaker/base", "felix/base", "ginger-additive/ginger-g1", "lulzbot/base"]
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.temperature]
+preheat_change = 10

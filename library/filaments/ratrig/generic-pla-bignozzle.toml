@@ -1,0 +1,43 @@
+schema = 1
+kind = "filament"
+id = "ratrig/generic-pla-bignozzle"
+name = "Generic PLA BigNozzle"
+extends = "base/pla"
+
+[for]
+printer = ["ratrig/v-cast", "ratrig/v-core-3-200", "ratrig/v-core-3-300", "ratrig/v-core-3-400", "ratrig/v-core-3-500", "ratrig/v-core-4-300", "ratrig/v-core-4-400", "ratrig/v-core-4-500", "ratrig/v-core-4-hybrid-300", "ratrig/v-core-4-hybrid-400", "ratrig/v-core-4-hybrid-500", "ratrig/v-core-4-idex-300", "ratrig/v-core-4-idex-400", "ratrig/v-core-4-idex-500", "ratrig/v-minion"]
+nozzle = [0.4, 0.5, 0.6]
+
+[settings.cooling]
+min_layer_time = 8
+min_speed = 10
+
+[settings.flow]
+max_volumetric_speed = 20
+ratio = 0.94
+
+[settings.material]
+vendor = "Generic"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.05
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 20
+
+[settings.temperature]
+first_layer_nozzle = 230
+max_nozzle = 260
+min_nozzle = 210
+nozzle = 235
+
+[settings.temperature.bed]
+high_temperature = 55
+
+[settings.temperature.first_layer_bed]
+high_temperature = 55
+
+[settings.z_hop]
+height = 0

@@ -1,0 +1,23 @@
+schema = 1
+kind = "process"
+id = "tiertime/draft-0.36"
+name = "Draft"
+extends = "tiertime/base"
+description = "It has a bigger layer height for faster printing but with more visible layer lines."
+
+[for]
+printer = ["tiertime/up400-pro", "tiertime/up600-hs"]
+nozzle = 0.6
+
+[settings.ironing]
+inset = 0.31
+
+[settings.layer]
+first_layer_height = 0.36
+height = 0.36
+
+[settings.speed]
+top_surface = 140
+
+[settings.support.organic]
+tip_diameter = 1.2

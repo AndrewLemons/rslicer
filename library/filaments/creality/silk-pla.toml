@@ -1,0 +1,38 @@
+schema = 1
+kind = "filament"
+id = "creality/silk-pla"
+name = "Silk PLA"
+extends = "creality/pla-base"
+
+[for]
+printer = "creality/ender-5-max"
+nozzle = 0.4
+
+[settings.auxiliary_fan]
+speed = 0
+
+[settings.cooling]
+min_layer_time = 5
+min_speed = 10
+
+[settings.flow]
+max_volumetric_speed = 20
+ratio = 0.85
+
+[settings.material]
+density = 1.25
+price = 22
+vendor = "Creality"
+
+[settings.pressure_advance]
+enabled = true
+
+[settings.temperature]
+first_layer_nozzle = 230
+max_nozzle = 240
+nozzle = 230
+
+[settings.z_hop]
+above = 0
+below = 0
+surfaces = "all"

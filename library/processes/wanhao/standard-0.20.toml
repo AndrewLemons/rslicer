@@ -1,0 +1,18 @@
+schema = 1
+kind = "process"
+id = "wanhao/standard-0.20"
+name = "Standard"
+extends = "wanhao/base"
+
+[for]
+printer = ["wanhao/d12-300", "wanhao/marlin2-base"]
+
+[settings.layer]
+height = 0.2
+
+[[when]]
+printer = "wanhao/marlin2-base"
+[when.settings.layer]
+first_layer_height = 0.24
+[when.settings.top_shell]
+layers = 3

@@ -1,0 +1,140 @@
+schema = 1
+kind = "filament"
+id = "inslogic/pla-pro"
+name = "PLA Pro"
+extends = "base/pla"
+
+[[for]]
+printer = ["bambu/p1s", "bambu/p2s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e", "prusa/core-one", "prusa/core-one-l"]
+nozzle = 0.4
+nozzle_flow = ["standard", "e3d_high"]
+
+[[for]]
+printer = ["bambu/p1s", "bambu/p2s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = 0.4
+
+[settings.flow]
+volumetric_speed_coefficients = [0, 0, 0, 0, 0, 0]
+
+[settings.material]
+density = 1.2
+vendor = "INSLOGIC"
+
+[settings.notes]
+filament = "Inslogic PLA Pro TDS (12.02.2024). Nozzle sizes 0.2/0.4/0.6mm. 195-205C at 50-100mm/s; 205-220C at 100-300mm/s. Bed 50-60C. Cooling fan 100%. Bed: Textured PEI Sheet / Cool Plate. Drying 50C for 4h. TDS linear speed is not converted to filament_max_volumetric_speed."
+
+[settings.temperature]
+first_layer_nozzle = 215
+max_nozzle = 245
+min_nozzle = 205
+nozzle = 215
+
+[settings.temperature.bed]
+high_temperature = 55
+
+[settings.temperature.first_layer_bed]
+high_temperature = 55
+
+[[when]]
+printer = ["bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+[when.settings.cooling]
+min_layer_time = 2
+min_speed = 10
+[when.settings.fan]
+full_speed_layer = 2
+max_layer_time = 15
+min_speed = 60
+off_first_layers = 3
+[when.settings.fan.overhang]
+threshold = "95%"
+[when.settings.gcode]
+filament_end = '''
+; filament end gcode 
+'''
+[when.settings.ramming.multi_tool]
+enabled = true
+flow = 20
+[when.settings.retraction]
+length = 1
+[when.settings.retraction.cut]
+enabled = false
+[when.settings.retraction.extruder_change]
+length = 0
+[when.settings.temperature]
+softening = 70
+[when.settings.temperature.bed]
+cool = 0
+engineering = 40
+[when.settings.temperature.first_layer_bed]
+cool = 0
+engineering = 40
+
+[[when]]
+printer = "bambu/p2s"
+[when.settings.auxiliary_fan]
+first_layers_speed = 40
+[when.settings.cooling]
+min_speed = 10
+[when.settings.fan]
+min_speed = 60
+[when.settings.gcode]
+filament_start = '''
+; filament start gcode
+{if  (bed_temperature[current_extruder] >55)||(bed_temperature_initial_layer[current_extruder] >55)}M106 P3 S200
+{elsif(bed_temperature[current_extruder] >50)||(bed_temperature_initial_layer[current_extruder] >50)}M106 P3 S150
+{elsif(bed_temperature[current_extruder] >45)||(bed_temperature_initial_layer[current_extruder] >45)}M106 P3 S50
+{endif}
+
+{if activate_air_filtration[current_extruder] && support_air_filtration}
+M106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} 
+{endif}'''
+[when.settings.prime_volume]
+filament_change = 30
+[when.settings.ramming.extruder_change]
+length = 5
+[when.settings.ramming.multi_tool]
+enabled = true
+flow = 20
+[when.settings.retraction]
+length = 1
+[when.settings.retraction.cut]
+length = 10
+[when.settings.retraction.extruder_change]
+length = 0
+[when.settings.temperature.bed]
+engineering = 55
+[when.settings.temperature.first_layer_bed]
+engineering = 55
+
+[[when]]
+printer = ["prusa/core-one", "prusa/core-one-l"]
+[when.settings.cooling]
+min_layer_time = 15
+[when.settings.fan]
+off_first_layers = 0
+[when.settings.filament_change]
+cooling_end_speed = 3.5
+cooling_moves = 2
+cooling_start_speed = 10
+loading_speed = 10
+loading_start_speed = 50
+stamping_distance = 45
+stamping_speed = 29
+unloading_speed = 100
+[when.settings.flow]
+ratio = 0.99
+volumetric_speed_coefficients = []
+[when.settings.gcode]
+filament_end = '''
+; Filament-specific end gcode'''
+filament_start = ""
+[when.settings.ramming]
+parameters = { line_width = "250%", line_spacing = "100%", flow = [40.1613, 40.3548, 40.4516, 40.3548, 40.2581], curve = [[0.05, 40.1483], [0.45, 40.3419], [0.95, 40.3419], [1.45, 40.3419], [1.95, 40.3419], [2.45, 40.3419], [2.95, 40.3419], [3.45, 40.3419], [3.95, 40.3419], [4.45, 40.3419], [4.95, 40.3419]] }
+[when.settings.ramming.multi_tool]
+volume = 10
+[when.settings.temperature]
+first_layer_nozzle = 210
+idle_nozzle = 170
+max_nozzle = 220
+min_nozzle = 195
+nozzle = 210

@@ -1,0 +1,123 @@
+schema = 1
+kind = "process"
+id = "creality/standard-0.10"
+name = "Standard"
+extends = "creality/base"
+
+[[for]]
+printer = "creality/hi"
+nozzle = 0.2
+
+[[for]]
+printer = "creality/cr-m4-se"
+
+[settings.bottom_shell]
+thickness = 0
+
+[settings.flow_ratio]
+top_surface = 1
+
+[settings.fuzzy_skin]
+point_distance = 0.8
+thickness = 0.3
+walls = "painted_only"
+
+[settings.gap_fill]
+surfaces = "everywhere"
+
+[settings.jerk]
+infill = 5
+travel = 5
+
+[settings.layer]
+height = 0.1
+
+[settings.output.exclude_object]
+enabled = true
+
+[settings.sparse_infill]
+pattern = "grid"
+
+[settings.speed]
+bridge = 45
+gap_fill = 100
+slow_layers = 3
+
+[settings.speed.overhang]
+from_25_percent = 20
+from_50_percent = 15
+from_75_percent = 10
+
+[settings.support.tree]
+branch_diameter = 2
+
+[settings.top_shell]
+layers = 5
+
+[settings.wall]
+generator = "classic"
+
+[[when]]
+nozzle = 0.2
+[when.settings.acceleration]
+default = 12000
+internal_solid_infill = "80%"
+outer_wall = 5000
+top_surface = 2000
+travel = 12000
+[when.settings.flow_ratio]
+bridge = 0.84
+internal_bridge = 0.84
+[when.settings.ironing]
+direction = 90
+flow = "10%"
+line_spacing = 0.15
+speed = 30
+[when.settings.jerk]
+default = 6
+first_layer = 6
+infill = 6
+inner_wall = 6
+outer_wall = 6
+top_surface = 6
+travel = 6
+[when.settings.layer]
+first_layer_height = 0.1
+[when.settings.line_width]
+default = 0.22
+first_layer = 0.25
+inner_wall = 0.22
+internal_solid_infill = 0.22
+outer_wall = 0.22
+sparse_infill = 0.25
+support = 0.22
+top_surface = 0.22
+[when.settings.output]
+arc_fitting = "enabled"
+[when.settings.prime_tower]
+cone_angle = 10
+rotation_angle = 90
+[when.settings.seam]
+gap = "15%"
+staggered_inner = true
+[when.settings.speed]
+bridge = 40
+first_layer = 40
+first_layer_infill = 40
+gap_fill = 50
+inner_wall = 150
+internal_bridge = 60
+internal_solid_infill = 150
+outer_wall = 100
+slow_layers = 0
+sparse_infill = 150
+top_surface = 100
+travel = 500
+[when.settings.speed.overhang]
+from_25_percent = 50
+from_50_percent = 50
+[when.settings.top_shell]
+layers = 7
+[when.settings.wall]
+loops = 4
+single_on_top = true

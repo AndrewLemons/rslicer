@@ -1,0 +1,164 @@
+schema = 1
+kind = "process"
+id = "vivedino/base"
+name = "Vivedino base"
+extends = "base/common"
+abstract = true
+
+[settings.acceleration]
+default = 5000
+inner_wall = 5000
+outer_wall = 3000
+top_surface = 3000
+travel = 7000
+
+[settings.flow_ratio]
+bridge = 0.95
+
+[settings.line_width]
+default = 0.4
+internal_solid_infill = 0.4
+outer_wall = 0.4
+support = 0.4
+top_surface = 0.4
+
+[settings.sparse_infill]
+wall_overlap = "25%"
+
+[settings.speed]
+bridge = 50
+first_layer = 50
+first_layer_infill = 80
+gap_fill = 100
+internal_solid_infill = 200
+outer_wall = 120
+sparse_infill = 200
+support = 80
+support_interface = 60
+top_surface = 100
+travel = 350
+
+[settings.speed.overhang]
+from_50_percent = 30
+
+[settings.support]
+pattern = "rectilinear"
+
+[settings.top_shell]
+layers = 4
+
+[settings.wall]
+loops = 3
+
+[[when]]
+nozzle_flow = "high"
+[when.settings.acceleration]
+bridge = 1500
+first_layer = 1000
+inner_wall = 3000
+outer_wall = 1000
+top_surface = 1000
+travel = 5000
+[when.settings.bottom_shell]
+thickness = 1
+[when.settings.bottom_surface]
+pattern = "monotonic_line"
+[when.settings.bridge]
+thick = true
+[when.settings.brim]
+type = "none"
+[when.settings.elephant_foot]
+compensation = 0.1
+layers = 2
+[when.settings.extrusion_rate_smoothing]
+segment_length = 1
+[when.settings.flow_ratio]
+bridge = 1.5
+internal_bridge = 1.5
+top_surface = 0.87
+[when.settings.fuzzy_skin]
+point_distance = 0.8
+thickness = 0.3
+walls = "painted_only"
+[when.settings.gap_fill]
+min_length = 2
+[when.settings.internal_bridge]
+filter = "limited"
+[when.settings.jerk]
+default = 5
+first_layer = 0
+infill = 0
+inner_wall = 0
+outer_wall = 0
+top_surface = 0
+travel = 0
+[when.settings.layer]
+first_layer_height = 0.32
+[when.settings.line_width]
+default = "110%"
+first_layer = "120%"
+inner_wall = "110%"
+internal_solid_infill = "120%"
+outer_wall = "100%"
+sparse_infill = "110%"
+support = "100%"
+top_surface = "80%"
+[when.settings.ooze_prevention]
+preheat_time = 10
+[when.settings.overhang]
+extra_walls = true
+[when.settings.prime_tower]
+brim_width = 10
+cone_angle = 10
+enabled = false
+wall_type = "rectangle"
+width = 30
+[when.settings.prime_volume]
+default = 10
+[when.settings.seam]
+staggered_inner = true
+[when.settings.shell]
+vertical_thickness = "moderate"
+[when.settings.skirt]
+loops = 1
+[when.settings.small_area_flow]
+enabled = true
+[when.settings.solid_infill]
+detect_narrow = false
+pattern = "monotonic_line"
+rotation_template = "45,135"
+wall_overlap = "15%"
+[when.settings.sparse_infill]
+anchor_length = 10
+max_anchor_length = 10
+pattern = "gyroid"
+wall_overlap = "20%"
+[when.settings.speed]
+first_layer_travel = 200
+gap_fill = 10
+inner_wall = 190
+outer_wall = 130
+top_surface = 50
+travel = 250
+[when.settings.speed.overhang]
+from_10_percent = 100
+[when.settings.support]
+on_build_plate_only = true
+type = "tree_auto"
+[when.settings.travel]
+avoid_crossing_walls = true
+[when.settings.wall]
+single_on_top = true
+single_on_top_threshold = 0
+[when.settings.wipe]
+on_loops = true
+[when.settings.xy_compensation]
+hole = 0.05
+
+[[when]]
+nozzle = 0.4
+nozzle_flow = "high"
+[when.settings.layer]
+first_layer_height = 0.3
+[when.settings.speed.overhang]
+slow_curled_walls = true

@@ -1,0 +1,37 @@
+schema = 1
+kind = "filament"
+id = "artillery/generic-asa"
+name = "Generic ASA"
+extends = "base/asa"
+replaces = "generic/asa"
+
+[filament]
+codes = { bambu = "GFB98" }
+
+[for]
+printer = ["artillery/genius", "artillery/genius-pro", "artillery/hornet", "artillery/sidewinder-x1", "artillery/sidewinder-x2"]
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.flow]
+ratio = 0.93
+
+[settings.material]
+min_nozzle_hardness = 0
+vendor = "Generic"
+
+[settings.temperature]
+max_nozzle = 270
+
+[settings.temperature.bed]
+cool = 105
+engineering = 105
+high_temperature = 105
+textured_pei = 45
+
+[settings.temperature.first_layer_bed]
+cool = 105
+high_temperature = 105
+textured_pei = 45

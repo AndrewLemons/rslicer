@@ -1,0 +1,13 @@
+schema = 1
+kind = "filament"
+id = "dremc/asa-cf"
+name = "ASA CF"
+extends = "dremc/asa-base"
+
+[settings.material]
+price = 48
+vendor = "DREMC"
+
+[settings.temperature]
+first_layer_nozzle = 265
+nozzle = 265

@@ -1,0 +1,48 @@
+schema = 1
+kind = "filament"
+id = "seckit/generic-pla-cf"
+name = "Generic PLA-CF"
+extends = "base/pla-cf"
+replaces = "generic/pla-cf"
+
+[filament]
+codes = { bambu = "GFL98" }
+
+[for]
+printer = "seckit/base"
+
+[settings.auxiliary_fan]
+speed = 70
+
+[settings.cooling]
+min_speed = 10
+
+[settings.flow]
+ratio = 0.92
+
+[settings.material]
+vendor = "Generic"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.05
+
+[settings.temperature]
+first_layer_nozzle = 210
+max_nozzle = 230
+nozzle = 205
+
+[settings.temperature.bed]
+cool = 60
+engineering = 60
+high_temperature = 60
+textured_pei = 60
+
+[settings.temperature.first_layer_bed]
+cool = 60
+engineering = 60
+high_temperature = 60
+textured_pei = 60
+
+[settings.z_hop]
+height = 0

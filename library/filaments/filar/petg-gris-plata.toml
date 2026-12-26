@@ -1,0 +1,9 @@
+schema = 1
+kind = "filament"
+id = "filar/petg-gris-plata"
+name = "PETG Gris Plata"
+extends = "filar/petg-base"
+
+[settings.material]
+color = "#8C8686"
+vendor = "FilAr"

@@ -1,0 +1,12 @@
+schema = 1
+kind = "process"
+id = "creality/super-draft-0.56"
+name = "Super Draft"
+extends = "creality/base"
+
+[for]
+printer = ["creality/k2", "creality/k2-plus", "creality/k2-pro"]
+nozzle = 0.8
+
+[settings.layer]
+height = 0.56

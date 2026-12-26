@@ -1,0 +1,52 @@
+schema = 1
+kind = "filament"
+id = "creality/esun-pla-lw"
+name = "eSUN PLA-LW"
+extends = "creality/pla-base"
+
+[for]
+printer = "creality/k2-plus"
+nozzle = 0.4
+
+[settings.auxiliary_fan]
+speed = 0
+
+[settings.cooling]
+min_layer_time = 12
+
+[settings.fan]
+min_speed = 50
+
+[settings.flow]
+max_volumetric_speed = 6
+ratio = 0.86
+
+[settings.gcode]
+filament_end = '''
+;filament end gcode '''
+
+[settings.material]
+density = 1.2
+price = 30
+vendor = "eSUN"
+
+[settings.pressure_advance]
+value = 0.1
+
+[settings.retraction]
+before_wipe = "100%"
+
+[settings.temperature]
+chamber = 0
+control_chamber = false
+max_nozzle = 270
+softening = 100
+
+[settings.temperature.bed]
+engineering = 45
+
+[settings.temperature.first_layer_bed]
+engineering = 45
+
+[settings.wipe]
+distance = 1

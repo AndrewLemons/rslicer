@@ -1,0 +1,41 @@
+schema = 1
+kind = "filament"
+id = "elegoo/pa-base"
+name = "Elegoo PA base"
+extends = "base/pa"
+abstract = true
+
+[settings.exhaust_fan]
+during_print_speed = 70
+
+[settings.fan]
+max_layer_time = 5
+max_speed = 30
+min_speed = 10
+
+[settings.fan.overhang]
+speed = 40
+threshold = "0%"
+
+[settings.flow]
+ratio = 0.96
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode
+{if  (bed_temperature[current_extruder] >55)||(bed_temperature_initial_layer[current_extruder] >55)}M106 P3 S200
+{elsif(bed_temperature[current_extruder] >50)||(bed_temperature_initial_layer[current_extruder] >50)}M106 P3 S150
+{elsif(bed_temperature[current_extruder] >45)||(bed_temperature_initial_layer[current_extruder] >45)}M106 P3 S50
+{endif}
+
+{if activate_air_filtration[current_extruder] && support_air_filtration}
+M106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} 
+{endif}'''
+
+[settings.material]
+min_nozzle_hardness = 40
+
+[settings.temperature]
+first_layer_nozzle = 290
+max_nozzle = 290
+nozzle = 290

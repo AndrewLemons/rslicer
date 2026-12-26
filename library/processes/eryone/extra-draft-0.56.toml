@@ -1,0 +1,21 @@
+schema = 1
+kind = "process"
+id = "eryone/extra-draft-0.56"
+name = "Extra Draft"
+extends = "eryone/base"
+
+[for]
+printer = ["eryone/er20", "eryone/er20-klipper"]
+nozzle = 0.8
+
+[settings.ironing]
+inset = 0.41
+
+[settings.layer]
+height = 0.56
+
+[settings.speed.overhang]
+from_75_percent = 5
+
+[settings.top_surface]
+pattern = "monotonic"

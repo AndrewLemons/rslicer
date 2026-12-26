@@ -1,0 +1,84 @@
+schema = 1
+kind = "process"
+id = "anycubic/draft-0.30"
+name = "Draft"
+extends = "anycubic/base"
+
+[for]
+printer = ["anycubic/4max-pro-2", "anycubic/chiron", "anycubic/i3-mega-s", "anycubic/kobra", "anycubic/kobra-2", "anycubic/kobra-max", "anycubic/kobra-plus", "anycubic/vyper"]
+
+[settings.fuzzy_skin]
+point_distance = 0.3
+thickness = 0.2
+walls = "disabled"
+
+[settings.gap_fill]
+surfaces = "nowhere"
+
+[settings.layer]
+height = 0.3
+
+[settings.line_width]
+default = 0.4
+inner_wall = 0.4
+internal_solid_infill = 0
+outer_wall = 0.4
+sparse_infill = 0.4
+support = 0.4
+top_surface = 0.4
+
+[settings.support]
+pattern_spacing = 0.3
+style = "grid"
+top_z_distance = 0.3
+
+[settings.support.interface]
+top_spacing = 0.3
+
+[settings.wall]
+generator = "arachne"
+precise_outer = true
+
+[[when]]
+printer = "anycubic/4max-pro-2"
+[when.settings.layer]
+first_layer_height = 0.3
+[when.settings.line_width]
+default = 0.45
+inner_wall = 0.45
+sparse_infill = 0.45
+[when.settings.support.interface]
+top_spacing = 0.2
+[when.settings.top_shell]
+layers = 3
+
+[[when]]
+printer = ["anycubic/chiron", "anycubic/i3-mega-s"]
+[when.settings.line_width]
+default = 0.5
+inner_wall = 0.5
+outer_wall = 0.6
+sparse_infill = 0.5
+support = 0.38
+top_surface = 0.35
+[when.settings.speed]
+outer_wall = 35
+sparse_infill = 85
+support = 45
+[when.settings.support]
+pattern_spacing = 0.2
+[when.settings.top_shell]
+layers = 4
+
+[[when]]
+printer = "anycubic/kobra-2"
+[when.settings.layer]
+first_layer_height = 0.28
+[when.settings.line_width]
+default = 0.42
+inner_wall = 0.5
+internal_solid_infill = 0.5
+sparse_infill = 0.45
+top_surface = 0.45
+[when.settings.top_shell]
+layers = 3

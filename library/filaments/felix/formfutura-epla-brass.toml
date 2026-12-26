@@ -1,0 +1,15 @@
+schema = 1
+kind = "filament"
+id = "felix/formfutura-epla-brass"
+name = "FORMFUTURA ePLA Brass"
+extends = "felix/pla-base"
+
+[for]
+printer = ["felix/pro-3", "felix/pro-l-3.0", "felix/pro-xl-3.0", "felix/tec-4"]
+nozzle = [0.35, 0.5]
+
+[settings.material]
+vendor = "FORMFUTURA"
+
+[settings.retraction]
+speed = 40

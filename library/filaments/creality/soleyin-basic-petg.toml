@@ -1,0 +1,269 @@
+schema = 1
+kind = "filament"
+id = "creality/soleyin-basic-petg"
+name = "Soleyin Basic PETG"
+extends = "creality/petg-base"
+
+[[for]]
+printer = ["creality/ender-3-v3", "creality/ender-3-v3-plus", "creality/hi", "creality/k1c", "creality/k2", "creality/k2-plus", "creality/k2-pro", "creality/sermoon-m300"]
+nozzle = [0.4, 0.6, 0.8]
+
+[[for]]
+printer = ["creality/ender-3-v3-ke", "creality/ender-3-v3-se", "creality/sparkx-i7"]
+nozzle = 0.4
+
+[settings.cooling]
+min_layer_time = 12
+min_speed = 20
+
+[settings.exhaust_fan]
+during_print_speed = 0
+on_completion_speed = 0
+
+[settings.flow]
+max_volumetric_speed = 16
+
+[settings.gcode]
+filament_start = '''
+; Filament gcode
+'''
+
+[settings.material]
+density = 1.25
+price = 15.9
+vendor = "Creality"
+
+[settings.temperature]
+chamber = 35
+min_nozzle = 220
+
+[settings.temperature.bed]
+engineering = 70
+
+[settings.temperature.first_layer_bed]
+engineering = 70
+
+[[when]]
+printer = "creality/ender-3-v3"
+[when.settings.cooling]
+min_layer_time = 14
+min_speed = 10
+[when.settings.fan]
+max_speed = 90
+min_speed = 80
+[when.settings.flow]
+ratio = 0.99
+[when.settings.pressure_advance]
+value = 0.076
+[when.settings.retraction]
+deretraction_speed = 30
+length = 1.2
+speed = 30
+[when.settings.temperature]
+first_layer_nozzle = 240
+nozzle = 240
+[when.settings.wipe]
+distance = 1.5
+
+[[when]]
+printer = "creality/ender-3-v3-ke"
+[when.settings.cooling]
+min_layer_time = 8
+min_speed = 10
+[when.settings.flow]
+max_volumetric_speed = 9
+ratio = 1
+[when.settings.pressure_advance]
+value = 0.09
+[when.settings.retraction]
+before_wipe = "70%"
+deretraction_speed = 40
+length = 0.8
+min_travel = 2
+speed = 40
+[when.settings.temperature]
+first_layer_nozzle = 240
+nozzle = 240
+[when.settings.wipe]
+distance = 1
+[when.settings.z_hop]
+height = 0.4
+
+[[when]]
+printer = "creality/ender-3-v3-plus"
+[when.settings.cooling]
+min_layer_time = 14
+min_speed = 10
+[when.settings.fan]
+max_speed = 90
+min_speed = 80
+[when.settings.flow]
+ratio = 0.95
+[when.settings.pressure_advance]
+value = 0.076
+[when.settings.retraction]
+before_wipe = "70%"
+deretraction_speed = 40
+length = 1.2
+speed = 40
+[when.settings.temperature]
+first_layer_nozzle = 240
+nozzle = 240
+[when.settings.wipe]
+distance = 1
+
+[[when]]
+printer = "creality/ender-3-v3-se"
+[when.settings.cooling]
+min_layer_time = 8
+min_speed = 10
+[when.settings.flow]
+max_volumetric_speed = 12
+ratio = 0.95
+[when.settings.retraction]
+length = 1.2
+[when.settings.temperature]
+first_layer_nozzle = 240
+nozzle = 240
+
+[[when]]
+printer = "creality/hi"
+[when.settings.fan]
+min_speed = 60
+[when.settings.fan.overhang]
+speed = 100
+[when.settings.flow]
+ratio = 0.96
+[when.settings.pressure_advance]
+value = 0.06
+[when.settings.retraction]
+before_wipe = "90%"
+deretraction_speed = 30
+length = 0.4
+speed = 30
+[when.settings.z_hop]
+type = "slope"
+
+[[when]]
+printer = ["creality/hi", "creality/k1c", "creality/sparkx-i7"]
+[when.settings.retraction]
+min_travel = 2
+[when.settings.temperature]
+chamber = 0
+[when.settings.temperature.bed]
+cool = 80
+engineering = 80
+high_temperature = 80
+textured_pei = 80
+[when.settings.temperature.first_layer_bed]
+cool = 80
+engineering = 80
+high_temperature = 80
+textured_pei = 80
+[when.settings.wipe]
+distance = 2
+
+[[when]]
+printer = "creality/k1c"
+[when.settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+[when.settings.flow]
+ratio = 0.97
+[when.settings.pressure_advance]
+value = 0.054
+[when.settings.retraction]
+before_wipe = "90%"
+deretraction_speed = 30
+length = 0.4
+speed = 30
+[when.settings.z_hop]
+type = "slope"
+
+[[when]]
+printer = ["creality/k2", "creality/k2-pro"]
+[when.settings.fan.overhang]
+speed = 80
+[when.settings.flow]
+ratio = 0.95
+[when.settings.pressure_advance]
+value = 0.08
+[when.settings.retraction]
+before_wipe = "90%"
+deretraction_speed = 40
+min_travel = 1
+speed = 40
+[when.settings.temperature]
+control_chamber = true
+max_nozzle = 250
+min_nozzle = 230
+softening = 80
+[when.settings.wipe]
+distance = 2
+[when.settings.z_hop]
+type = "slope"
+
+[[when]]
+printer = "creality/k2-plus"
+[when.settings.fan.overhang]
+speed = 80
+[when.settings.pressure_advance]
+value = 0.074
+[when.settings.retraction]
+before_wipe = "90%"
+deretraction_speed = 40
+min_travel = 1
+speed = 40
+[when.settings.temperature]
+control_chamber = true
+max_nozzle = 250
+min_nozzle = 230
+softening = 80
+[when.settings.wipe]
+distance = 2
+[when.settings.z_hop]
+type = "slope"
+
+[[when]]
+printer = "creality/sermoon-m300"
+[when.settings.fan]
+always_on = false
+[when.settings.fan.overhang]
+speed = 80
+[when.settings.flow]
+ratio = 0.97
+[when.settings.pressure_advance]
+value = 0.075
+[when.settings.retraction]
+before_wipe = "90%"
+deretraction_speed = 40
+min_travel = 1
+speed = 40
+[when.settings.temperature]
+chamber = 0
+[when.settings.wipe]
+distance = 2
+[when.settings.z_hop]
+type = "slope"
+
+[[when]]
+printer = "creality/sparkx-i7"
+[when.settings.cooling]
+min_layer_time = 14
+[when.settings.fan]
+always_on = false
+[when.settings.fan.overhang]
+speed = 80
+[when.settings.flow]
+max_volumetric_speed = 12
+[when.settings.pressure_advance]
+enabled = true
+value = 0.054
+[when.settings.retraction]
+before_wipe = "100%"
+deretraction_speed = 40
+speed = 40
+[when.settings.temperature]
+max_nozzle = 250
+min_nozzle = 230
+softening = 90

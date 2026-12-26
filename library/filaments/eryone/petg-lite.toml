@@ -1,0 +1,15 @@
+schema = 1
+kind = "filament"
+id = "eryone/petg-lite"
+name = "PETG-Lite"
+extends = "eryone/petg-base"
+
+[for]
+printer = "eryone/thinker-x400"
+nozzle = 0.4
+
+[settings.flow]
+ratio = 0.9796
+
+[settings.material]
+vendor = "Eryone"

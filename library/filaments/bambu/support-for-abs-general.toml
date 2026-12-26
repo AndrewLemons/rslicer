@@ -1,0 +1,71 @@
+schema = 1
+kind = "filament"
+id = "bambu/support-for-abs-general"
+name = "Support for ABS"
+extends = "bambu/abs-base"
+
+[filament]
+codes = { bambu = "GFS06" }
+
+[settings.auxiliary_fan]
+off_first_layers = 1
+
+[settings.cooling]
+min_speed = 10
+
+[settings.drying]
+cooling_temperature = [0]
+softening_temperature = [0]
+
+[settings.drying.ams]
+heat_distortion_temperature = [0]
+suitable_models = [""]
+temperature = [0]
+
+[settings.drying.chamber]
+bed_temperature = [0]
+time = [0]
+
+[settings.fan]
+max_speed = 30
+
+[settings.flow]
+max_volumetric_speed = 6
+volumetric_speed_coefficients = []
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+filament_start = '''
+; Filament gcode
+'''
+
+[settings.material]
+for_support = true
+price = 23.98
+vendor = "Bambu Lab"
+
+[settings.prime_tower]
+temperature_drop = 10
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 6
+
+[settings.retraction.cut]
+enabled = true
+length = 18
+
+[settings.temperature]
+max_nozzle = 270
+nozzle = 260
+softening = 90
+
+[settings.temperature.bed]
+engineering = 100
+
+[settings.temperature.first_layer_bed]
+engineering = 105
+high_temperature = 105
+textured_pei = 105

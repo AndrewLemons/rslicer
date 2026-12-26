@@ -1,0 +1,70 @@
+schema = 1
+kind = "process"
+id = "anycubic/standard-0.16"
+name = "Standard"
+extends = "anycubic/base"
+
+[for]
+printer = ["anycubic/kobra-3-max", "anycubic/kobra-3-max-v2", "anycubic/kobra-3-v2", "anycubic/kobra-s1-max", "anycubic/kobra-x", "anycubic/marlin2-base"]
+nozzle = 0.4
+
+[settings.layer]
+height = 0.16
+
+[settings.speed]
+inner_wall = 140
+outer_wall = 120
+sparse_infill = 300
+
+[[when]]
+printer = ["anycubic/kobra-3-max-v2", "anycubic/marlin2-base"]
+[when.settings.speed]
+first_layer_infill = 45
+[when.settings.top_shell]
+layers = 4
+
+[[when]]
+printer = "anycubic/marlin2-base"
+[when.settings.bottom_shell]
+layers = 4
+[when.settings.line_width]
+support = 0.4
+[when.settings.seam]
+gap = "15%"
+[when.settings.speed]
+inner_wall = 100
+outer_wall = 60
+sparse_infill = 150
+[when.settings.speed.overhang]
+from_10_percent = 50
+from_25_percent = 30
+from_50_percent = 20
+
+[[when]]
+printer = ["anycubic/kobra-3-v2", "anycubic/kobra-s1-max", "anycubic/kobra-x"]
+[when.settings.bottom_shell]
+layers = 4
+[when.settings.speed]
+inner_wall = 200
+internal_solid_infill = 150
+outer_wall = 130
+top_surface = 150
+[when.settings.speed.overhang]
+from_10_percent = 60
+from_25_percent = 30
+[when.settings.support]
+bottom_z_distance = 0.16
+threshold_angle = 25
+top_z_distance = 0.16
+[when.settings.top_shell]
+layers = 6
+
+[[when]]
+printer = ["anycubic/kobra-s1-max", "anycubic/kobra-x"]
+[when.settings.speed]
+first_layer_infill = 100
+inner_wall = 300
+internal_solid_infill = 250
+outer_wall = 200
+sparse_infill = 350
+top_surface = 200

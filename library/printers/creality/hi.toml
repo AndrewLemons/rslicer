@@ -1,0 +1,140 @@
+schema = 1
+kind = "printer"
+id = "creality/hi"
+name = "Hi"
+extends = "creality/klipper-base"
+
+[printer]
+maker = "Creality"
+nozzles = [0.2, 0.4, 0.6, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/creality/hi.png"
+bed = { model = "assets/creality/hi-bed.stl", texture = "assets/creality/hi-bed.svg" }
+default = { process = "creality/standard-0.20", filaments = ["creality/generic-pla"] }
+starter_filaments = ["creality/generic-abs", "creality/generic-asa", "creality/generic-asa-cf", "creality/generic-petg", "creality/generic-petg-cf", "creality/generic-pla", "creality/generic-pla-high-speed", "creality/generic-pla-matte", "creality/generic-pla-silk", "creality/generic-pla-wood", "creality/generic-pla-cf", "creality/generic-tpu", "creality/hyper-pla"]
+
+[installed]
+nozzle_material = "hardened_steel"
+
+[settings.bed]
+default_type = "textured_pei"
+printable_area = [[0, 0], [260, 0], [260, 260], [0, 260]]
+printable_height = 300
+
+[settings.capabilities]
+chamber_temperature_control = true
+
+[settings.clearance]
+height_to_lid = 20
+height_to_rod = 27
+radius = 55
+
+[settings.extruder]
+color = "#018001"
+
+[settings.gcode]
+end = '''
+G1 X0 Y180 F8000
+END_PRINT'''
+filament_change = '''
+G2 Z{z_after_toolchange + 0.4} I0.86 J0.86 P1 F10000 ; spiral lift a little from second lift
+G1 X260 Y180 F30000
+G1 Z{z_after_toolchange} F600'''
+start = '''
+M140 S0
+M104 S0 
+START_PRINT EXTRUDER_TEMP=[nozzle_temperature_initial_layer] BED_TEMP=[bed_temperature_initial_layer_single]
+T[initial_no_support_extruder]
+M104 S[nozzle_temperature_initial_layer]
+M204 S2000
+G1 Z3 F600
+M83
+G1 Y150 F12000
+G1 X0 F12000
+G1 Z0.2 F600
+G1 X0 Y150 F6000
+G1 E0.8 F300
+G1 X0 Y0 E9 F{filament_max_volumetric_speed[initial_extruder]/0.3*60}
+G1 X150 Y0 E9 F{filament_max_volumetric_speed[initial_extruder]/0.3*60}
+G92 E0
+G1 Z1 F600'''
+timelapse = '''
+{if !spiral_mode && print_sequence != "by object" && layer_num != 0}
+;don't support timelapse gcode in spiral_mode and by object sequence for I3 structure printer
+;time lapse begin
+M5001 G92 E0
+M5001 G17
+M5001 G2 Z{layer_z + 0.4} I0.86 J0.86 P1 F20000 ; spiral lift a little
+M5001 G1 X0 Y180 F24000 ; move to safe pos
+M5001 P15
+M5001 M400 P300
+M5001 G92 E0
+;time lapse end
+{endif}'''
+
+[settings.limits.max_acceleration]
+extruding = 12000
+x = 12000
+y = 12000
+
+[settings.limits.max_jerk]
+e = 2.5
+x = 12
+y = 12
+z = 2
+
+[settings.limits.max_speed]
+e = 50
+x = 300
+y = 300
+z = 20
+
+[settings.motion]
+kinematics = "i3"
+
+[settings.nozzle]
+volume = 183
+
+[settings.prime_tower]
+purge = false
+
+[settings.retraction]
+deretraction_speed = 40
+min_travel = 0.5
+speed = 40
+
+[settings.time_estimate]
+filament_load = 105
+
+[settings.z_hop]
+below = 299
+type = "auto"
+
+[[when]]
+nozzle = 0.2
+[when.printer]
+default = { process = "creality/standard-0.10", filaments = ["generic/pla"] }
+[when.settings.nozzle]
+height = 4
+[when.settings.retraction]
+min_travel = 1
+[when.settings.z_hop]
+below = 259
+
+[[when]]
+nozzle = [0.6, 0.8]
+[when.settings.retraction]
+before_wipe = "100%"
+length = 0.8
+min_travel = 1
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "creality/standard-0.30", filaments = ["creality/generic-pla"] }
+
+[[when]]
+nozzle = 0.8
+[when.printer]
+default = { process = "creality/standard-0.40", filaments = ["creality/generic-pla"] }

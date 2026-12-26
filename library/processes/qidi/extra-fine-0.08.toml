@@ -1,0 +1,45 @@
+schema = 1
+kind = "process"
+id = "qidi/extra-fine-0.08"
+name = "Extra Fine"
+extends = "qidi/base"
+
+[for]
+printer = "qidi/x-max-4"
+nozzle = [0.2, 0.4]
+
+[settings.acceleration]
+default = 4000
+outer_wall = 2000
+
+[settings.layer]
+height = 0.08
+
+[settings.speed]
+outer_wall = 60
+
+[settings.support]
+bottom_z_distance = 0.08
+top_z_distance = 0.08
+
+[[when]]
+nozzle = 0.4
+[when.settings.acceleration]
+default = 10000
+outer_wall = 3000
+[when.settings.bottom_shell]
+layers = 7
+paint_penetration_layers = 7
+[when.settings.ironing]
+flow = "8%"
+[when.settings.speed]
+gap_fill = 350
+inner_wall = 350
+internal_solid_infill = 350
+outer_wall = 200
+sparse_infill = 450
+[when.settings.support]
+threshold_angle = 15
+[when.settings.top_shell]
+layers = 9
+paint_penetration_layers = 9

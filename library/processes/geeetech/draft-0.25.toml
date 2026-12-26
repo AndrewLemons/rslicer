@@ -1,0 +1,42 @@
+schema = 1
+kind = "process"
+id = "geeetech/draft-0.25"
+name = "Draft"
+extends = "geeetech/base"
+
+[for]
+printer = ["geeetech/m1", "geeetech/thunder"]
+nozzle = 0.4
+
+[settings.layer]
+first_layer_height = 0.3
+height = 0.25
+
+[settings.line_width]
+default = 0.4
+internal_solid_infill = 0.4
+outer_wall = 0.4
+top_surface = 0.45
+
+[settings.support]
+threshold_angle = 35
+
+[settings.top_shell]
+layers = 4
+thickness = 1
+
+[settings.wall]
+loops = 2
+
+[[when]]
+extruder = "direct_drive"
+[when.settings.line_width]
+first_layer = 0.4
+inner_wall = 0.4
+sparse_infill = 0.4
+support = 0.38
+top_surface = 0.4
+[when.settings.speed]
+inner_wall = 80
+outer_wall = 50
+sparse_infill = 100

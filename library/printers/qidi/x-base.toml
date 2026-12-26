@@ -1,0 +1,37 @@
+schema = 1
+kind = "printer"
+id = "qidi/x-base"
+name = "X base"
+extends = "qidi/klipper-base"
+abstract = true
+
+[settings.auxiliary_fan]
+side = "left"
+
+[settings.capabilities]
+long_retraction_when_cut = 2
+multiple_bed_types = true
+
+[settings.clearance]
+height_to_lid = 168
+
+[settings.gcode]
+before_layer_change = ""
+
+[settings.limits.max_acceleration]
+travel = 9000
+
+[settings.motion]
+kinematics = "core_xy"
+
+[settings.output]
+as_3mf = true
+
+[settings.time_estimate]
+filament_load = 35
+filament_unload = 35
+
+[[when]]
+nozzle = 0.4
+[when.settings.layer]
+max_height = 0.28

@@ -1,0 +1,34 @@
+schema = 1
+kind = "filament"
+id = "ratrig/petg-base"
+name = "RatRig PETG base"
+extends = "base/petg"
+abstract = true
+
+[settings.fan]
+max_layer_time = 10
+
+[settings.fan.overhang]
+threshold = "25%"
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+
+[settings.pressure_advance]
+enabled = true
+value = 0.045
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 15
+volume = 5
+
+[settings.temperature.bed]
+high_temperature = 80
+textured_pei = 80
+
+[settings.temperature.first_layer_bed]
+high_temperature = 80
+textured_pei = 80

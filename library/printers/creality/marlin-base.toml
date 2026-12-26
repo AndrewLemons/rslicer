@@ -1,0 +1,41 @@
+schema = 1
+kind = "printer"
+id = "creality/marlin-base"
+name = "Creality Marlin base"
+extends = "base/marlin"
+abstract = true
+
+[settings.bed]
+printable_height = 400
+
+[settings.capabilities]
+air_filtration = false
+chamber_temperature_control = false
+
+[settings.limits.max_acceleration]
+z = 100
+
+[settings.motion]
+kinematics = "i3"
+
+[settings.retraction]
+length = 5
+speed = 60
+
+[settings.retraction.tool_change]
+length = 1
+
+[[when]]
+nozzle = 0.2
+[when.settings.layer]
+max_height = 0.16
+
+[[when]]
+nozzle = 0.6
+[when.settings.layer]
+max_height = 0.48
+
+[[when]]
+nozzle = 0.8
+[when.settings.layer]
+max_height = 0.64

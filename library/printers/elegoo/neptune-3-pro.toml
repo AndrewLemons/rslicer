@@ -1,0 +1,114 @@
+schema = 1
+kind = "printer"
+id = "elegoo/neptune-3-pro"
+name = "Neptune 3 Pro"
+extends = "elegoo/marlin-base"
+
+[printer]
+maker = "Elegoo"
+nozzles = [0.2, 0.4, 0.6, 0.8, 1.0]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/elegoo/neptune-3-pro.png"
+bed = { model = "assets/elegoo/neptune-bed.stl", texture = "assets/elegoo/neptune-3-pro-bed.svg" }
+default = { process = "elegoo/standard-0.20", filaments = ["elegoo/pla"] }
+starter_filaments = ["elegoo/asa", "elegoo/petg", "elegoo/petg-pro", "elegoo/petg-translucent", "elegoo/petg-cf", "elegoo/petg-gf", "elegoo/pla", "elegoo/pla-basic", "elegoo/pla-galaxy", "elegoo/pla-marble", "elegoo/pla-matte", "elegoo/pla-pro", "elegoo/pla-silk", "elegoo/pla-sparkle", "elegoo/pla-wood", "elegoo/pla-plus", "elegoo/pla-cf", "elegoo/rapid-petg", "elegoo/rapid-pla-plus", "elegoo/rapid-tpu-95a", "elegoo/tpu-95a"]
+codes = { elegoo = "Elegoo-N3Pro" }
+
+[installed]
+nozzle_material = "brass"
+
+[settings.bed]
+printable_area = [[0, 0], [230, 0], [230, 230], [0, 230]]
+printable_height = 280
+
+[settings.gcode]
+end = '''
+;PRINT_END
+G90 ;Absolute positionning
+M83 ; extruder relative mode
+G1 X10 Y{print_bed_max[1]*0.8} Z{min(max_layer_z+50, printable_height)} E-5 F{travel_speed*60} ; Move print head up
+M106 S0 ;Turn-off fan
+M104 S0 ;Turn-off hotend
+M140 S0 ;Turn-off bed
+M84 X Y E ;Disable all steppers but Z'''
+filament_change = '''
+M600'''
+start = '''
+;;===== date: 20240520 =====================
+M400 ; wait for buffer to clear
+;[printer_model]
+;initial_filament:{filament_type[initial_extruder]}
+;curr_bed_type={curr_bed_type}
+M220 S100 ;Set the feed speed to 100%
+M221 S100 ;Set the flow rate to 100%
+M104 S140
+M190 S[bed_temperature_initial_layer_single]
+G90
+G28 ;home
+;G29 ; run abl mesh
+M420 S1 ; load mesh
+G1 Z10 F300
+G1 X{print_bed_max[0]*0.5-50} Y0.5 F6000
+G1 Z0.4 F300
+M109 S[nozzle_temperature_initial_layer]
+G92 E0 ;Reset Extruder
+G1 X{print_bed_max[0]*0.5+50} E30 F400 ;Draw the first line
+G1 Z0.6 F120.0 ;Move to side a little
+G1 X{print_bed_max[0]*0.5+47} F3000
+G92 E0 ;Reset Extruder
+;LAYER_COUNT:[total_layer_count]
+;LAYER:0
+'''
+
+[settings.limits.max_speed]
+e = 60
+z = 10
+
+[settings.output]
+thumbnail_format = "colpic"
+thumbnails = [{ size = [200, 200], format = "colpic" }, { size = [160, 160], format = "colpic" }, { size = [160, 160], format = "png" }]
+
+[settings.retraction]
+before_wipe = "85%"
+deretraction_speed = 30
+length = 1.5
+speed = 30
+
+[settings.z_hop]
+below = 279
+
+[[when]]
+nozzle = 0.2
+[when.printer]
+default = { process = "elegoo/standard-0.10" }
+[when.settings.layer]
+min_height = 0.06
+[when.settings.retraction]
+length = 0.8
+
+[[when]]
+nozzle = 0.4
+[when.settings.retraction]
+min_travel = 1
+
+[[when]]
+nozzle = 0.8
+[when.printer]
+default = { process = "elegoo/standard-0.40" }
+[when.settings.retraction]
+length = 1.6
+
+[[when]]
+nozzle = 1.0
+[when.printer]
+default = { process = "elegoo/standard-0.50" }
+[when.settings.layer]
+min_height = 0.2
+[when.settings.retraction]
+length = 2
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "elegoo/standard-0.30" }

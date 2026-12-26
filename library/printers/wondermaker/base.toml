@@ -1,0 +1,85 @@
+schema = 1
+kind = "printer"
+id = "wondermaker/base"
+name = "WonderMaker base"
+extends = "base/klipper"
+abstract = true
+
+[settings.bed]
+default_type = "textured_pei"
+excluded_area = []
+
+[settings.bed_mesh]
+max = [290, 260]
+min = [10, 10]
+
+[settings.capabilities]
+auxiliary_fan = true
+multiple_bed_types = true
+
+[settings.extruder]
+color = "#018001"
+
+[settings.gcode]
+end = '''
+;PRINT_END'''
+layer_change = ""
+start = '''
+START_PRINT EXTRUDER=[nozzle_temperature_initial_layer] BED=[bed_temperature_initial_layer_single] CHAMBER=[chamber_temperature] INITIAL_TOOL=[initial_tool]  MESH_MIN_X={adaptive_bed_mesh_min[0]}  MESH_MIN_Y={adaptive_bed_mesh_min[1]} MESH_MAX_X={adaptive_bed_mesh_max[0]} MESH_MAX_Y={adaptive_bed_mesh_max[1]} PROBE_COUNT_X={bed_mesh_probe_count[0]} PROBE_COUNT_Y={bed_mesh_probe_count[1]}
+'''
+timelapse = '''
+;TIMELAPSE_TAKE_FRAME'''
+
+[settings.limits.max_acceleration]
+travel = 9000
+
+[settings.limits.max_jerk]
+z = 3
+
+[settings.limits.max_speed]
+x = 600
+y = 600
+z = 20
+
+[settings.motion]
+kinematics = "core_xy"
+
+[settings.nozzle]
+volume = 107
+
+[settings.retraction]
+before_wipe = "0%"
+length = 0.4
+
+[settings.z_hop]
+below = 279
+type = "auto"
+
+[[when]]
+nozzle = 0.4
+[when.settings.layer]
+max_height = 0.28
+[when.settings.retraction]
+length = 0.8
+
+[[when]]
+nozzle = [0.6, 0.8]
+[when.settings.retraction]
+length = 1.4
+min_travel = 3
+
+[[when]]
+nozzle = 0.8
+[when.settings.retraction]
+length = 3
+[when.settings.retraction.tool_change]
+length = 3
+
+[[when]]
+tool = 1
+mode = "quiet"
+[when.settings.limits.max_acceleration]
+z = 200
+[when.settings.limits.max_speed]
+x = 200
+y = 200

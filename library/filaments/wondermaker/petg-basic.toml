@@ -1,0 +1,44 @@
+schema = 1
+kind = "filament"
+id = "wondermaker/petg-basic"
+name = "PETG Basic"
+extends = "base/petg"
+description = "To get better transparent or translucent results with the corresponding filament, please refer to this wiki: Printing tips for transparent PETG."
+
+[for]
+printer = "wondermaker/base"
+
+[settings.cooling]
+min_layer_time = 12
+
+[settings.fan]
+min_speed = 10
+
+[settings.fan.overhang]
+speed = 90
+
+[settings.flow]
+max_volumetric_speed = 8
+
+[settings.gcode]
+filament_end = " "
+filament_start = " "
+
+[settings.material]
+density = 1.25
+price = 24.99
+vendor = "WonderMaker"
+
+[settings.ramming.multi_tool]
+enabled = true
+
+[settings.temperature]
+first_layer_nozzle = 255
+
+[settings.temperature.bed]
+cool = 0
+engineering = 70
+
+[settings.temperature.first_layer_bed]
+cool = 0
+engineering = 70

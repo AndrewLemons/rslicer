@@ -1,0 +1,178 @@
+schema = 1
+kind = "process"
+id = "blocks/base"
+name = "Blocks base"
+extends = "base/common"
+abstract = true
+
+[settings.acceleration]
+default = 4500
+first_layer = 3000
+inner_wall = 4000
+outer_wall = 3000
+travel = 5000
+
+[settings.elephant_foot]
+compensation = 0.1
+
+[settings.flow_ratio]
+bridge = 0.95
+
+[settings.output]
+filename_format = "{input_filename_base}.gcode"
+
+[settings.retraction]
+reduce_in_infill = false
+
+[settings.seam]
+gap = "2%"
+
+[settings.skirt]
+layers = 2
+loops = 1
+
+[settings.sparse_infill]
+min_area = 0
+
+[settings.speed]
+bridge = 80
+first_layer = 20
+first_layer_infill = 80
+gap_fill = 70
+inner_wall = 100
+internal_bridge = "100%"
+internal_solid_infill = 80
+outer_wall = 80
+sparse_infill = 80
+support = 80
+top_surface = 80
+
+[settings.speed.overhang]
+from_50_percent = 80
+
+[settings.support]
+pattern = "rectilinear"
+pattern_spacing = 2
+top_z_distance = 0.15
+xy_distance = 0.5
+
+[settings.support.interface]
+top_spacing = 0
+
+[settings.top_shell]
+layers = 4
+
+[settings.wall]
+detect_overhang = false
+loops = 3
+
+[[when]]
+nozzle = 0.4
+[when.settings.line_width]
+first_layer = 0.42
+inner_wall = 0.42
+[when.settings.output]
+filename_format = "{input_filename_base}_{filament_type[initial_tool]}_{print_time}.gcode"
+[when.settings.wall]
+detect_overhang = true
+
+[[when]]
+nozzle = [0.4, 0.6]
+[when.settings.sparse_infill]
+pattern = "grid"
+[when.settings.speed]
+bridge = 150
+first_layer = 60
+gap_fill = 100
+inner_wall = 120
+internal_solid_infill = 120
+outer_wall = 100
+sparse_infill = 120
+support = 130
+top_surface = 100
+
+[[when]]
+nozzle = 1.0
+[when.settings.layer]
+first_layer_height = 0.4
+[when.settings.line_width]
+first_layer = 1.02
+inner_wall = 1.02
+
+[[when]]
+nozzle = 1.2
+[when.settings.line_width]
+first_layer = 1.22
+inner_wall = 1.22
+
+[[when]]
+printer = ["blocks/pro-s100", "blocks/rd50-v2"]
+[when.settings.acceleration]
+top_surface = 4000
+[when.settings.output]
+arc_fitting = "enabled"
+[when.settings.seam]
+position = "nearest"
+[when.settings.speed]
+travel = 250
+[when.settings.speed.overhang]
+from_25_percent = 120
+from_75_percent = 30
+
+[[when]]
+printer = "blocks/rd50-v2"
+[when.settings.flow_ratio]
+top_surface = 0.96
+[when.settings.layer]
+first_layer_height = 0.2
+
+[[when]]
+printer = "blocks/rf50"
+[when.settings.acceleration]
+default = 5000
+first_layer = 1500
+inner_wall = 4500
+outer_wall = 2500
+travel = 20000
+[when.settings.elephant_foot]
+compensation = 0.25
+[when.settings.flow_ratio]
+bottom_surface = 1.08
+top_surface = 0.97
+[when.settings.output]
+filename_format = "{input_filename_base}_{filament_type[0]}_{print_time}.gcode"
+[when.settings.skirt]
+loops = 2
+type = "per_object"
+[when.settings.sparse_infill]
+pattern = "grid"
+[when.settings.speed]
+bridge = 50
+first_layer = 60
+gap_fill = 260
+inner_wall = 300
+internal_solid_infill = 270
+outer_wall = 180
+slow_layers = 5
+sparse_infill = 300
+support = 300
+support_interface = 180
+top_surface = 200
+[when.settings.speed.overhang]
+from_50_percent = 30
+slow_curled_walls = true
+[when.settings.wall]
+detect_overhang = true
+generator = "classic"
+
+[[when]]
+printer = "blocks/pro-s100"
+nozzle = 0.6
+[when.settings.layer]
+first_layer_height = 0.2
+
+[[when]]
+printer = ["blocks/pro-s100", "blocks/rd50-v2"]
+nozzle = 0.8
+[when.settings.layer]
+first_layer_height = 0.3

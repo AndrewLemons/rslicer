@@ -1,0 +1,59 @@
+schema = 1
+kind = "filament"
+id = "artillery/pc"
+name = "PC"
+extends = "base/pc"
+
+[for]
+printer = "artillery/m1-pro"
+nozzle = 0.4
+
+[settings.cooling]
+min_speed = 0
+
+[settings.exhaust_fan]
+during_print_speed = 0
+on_completion_speed = 0
+
+[settings.fan]
+always_on = false
+max_speed = 0
+min_speed = 0
+
+[settings.flow]
+max_volumetric_speed = 6
+
+[settings.gcode]
+filament_start = ""
+
+[settings.material]
+density = 1.24
+vendor = "Artillery"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.03
+
+[settings.retraction]
+deretraction_speed = 30
+length = 0.8
+speed = 30
+
+[settings.temperature]
+chamber = 50
+first_layer_nozzle = 295
+max_nozzle = 300
+min_nozzle = 250
+nozzle = 295
+
+[settings.temperature.bed]
+cool = 110
+engineering = 0
+
+[settings.temperature.first_layer_bed]
+cool = 110
+engineering = 0
+
+[settings.z_hop]
+below = 259
+height = 0.4

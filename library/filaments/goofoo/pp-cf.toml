@@ -1,0 +1,19 @@
+schema = 1
+kind = "filament"
+id = "goofoo/pp-cf"
+name = "PP-CF"
+extends = "base/pp-cf"
+
+[settings.material]
+vendor = "Goofoo"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 6
+volume = 5
+
+[settings.temperature.bed]
+supertack = 0
+
+[settings.temperature.first_layer_bed]
+supertack = 0

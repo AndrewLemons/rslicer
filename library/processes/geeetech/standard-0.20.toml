@@ -1,0 +1,40 @@
+schema = 1
+kind = "process"
+id = "geeetech/standard-0.20"
+name = "Standard"
+extends = "geeetech/base"
+
+[for]
+printer = "geeetech/base"
+nozzle = 0.4
+
+[settings.bottom_shell]
+layers = 5
+
+[settings.layer]
+height = 0.2
+
+[settings.line_width]
+default = 0.4
+internal_solid_infill = 0.4
+outer_wall = 0.4
+top_surface = 0.4
+
+[settings.top_shell]
+thickness = 0.6
+
+[[when]]
+extruder = "direct_drive"
+[when.settings.line_width]
+first_layer = 0.4
+inner_wall = 0.4
+sparse_infill = 0.4
+support = 0.38
+[when.settings.speed]
+inner_wall = 80
+outer_wall = 50
+
+[[when]]
+printer = ["geeetech/m1", "geeetech/thunder"]
+[when.settings.wall]
+loops = 2

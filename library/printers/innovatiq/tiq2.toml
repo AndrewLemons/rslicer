@@ -1,0 +1,85 @@
+schema = 1
+kind = "printer"
+id = "innovatiq/tiq2"
+name = "TiQ2"
+extends = "innovatiq/base"
+
+[printer]
+maker = "innovatiQ"
+model = "TiQ2"
+nozzles = [0.25, 0.4, 0.6, 0.8]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+tools = 2
+image = "assets/innovatiq/tiq2.png"
+bed = { model = "assets/innovatiq/tiq2-bed.stl", texture = "assets/innovatiq/tiq2-bed.svg" }
+default = { process = "innovatiq/standard-0.20", filaments = ["innovatiq/fiberthree-pacf-pro-p1"] }
+starter_filaments = ["innovatiq/fiberthree-pacf-pro-p1", "generic/pla"]
+
+[settings.bed]
+printable_area = [[0, 0], [330, 0], [330, 330], [0, 330]]
+
+[settings.gcode]
+end = '''
+G1 X-19 F3000 ; home X axis
+G1 Y1 F3000 ; home Y axis
+M104 S0 T0 ; turn off extruder
+M104 S0 T1 ; turn off extruder
+M104 S0 T2 ; turn off extruder
+M140 S0 ; turn off bed
+M106 S0 ; turn off fan
+M806 S0 ; turn of housing fan
+M84 ; disable motor
+'''
+filament_change = '''
+G1 Z{layer_z+2} F900 ; safe distance while tool change
+G1 X32 Y3 F3000
+M109 S{nozzle_temperature[next_extruder]} T[next_extruder] ; set new tool temperature so it can start heating while changing
+'''
+start = '''
+T[initial_extruder]
+M109 S{nozzle_temperature_initial_layer[current_extruder]}
+G1 Z15 F900
+G1 X-19 Y1 F9000
+G1 X-19 Y45 F9000
+G1 Y1 F9000
+G1 Y45 F9000
+G1 Y1 F9000
+G1 Y45 F9000
+G1 X0'''
+
+[settings.limits.max_acceleration]
+x = 2000
+y = 2000
+
+[settings.retraction.tool_change]
+length = 10
+
+[[when]]
+nozzle = 0.25
+[when.printer]
+default = { process = "innovatiq/standard-0.15", filaments = ["generic/pla"] }
+[when.settings.layer]
+max_height = 0.2
+
+[[when]]
+nozzle = 0.4
+[when.settings.notes]
+printer = "Machine file version 1.1 20250812"
+
+[[when]]
+nozzle = 0.6
+[when.printer]
+default = { process = "innovatiq/standard-0.30", filaments = ["generic/pla"] }
+
+[[when]]
+nozzle = 0.8
+[when.printer]
+default = { process = "innovatiq/standard-0.40", filaments = ["generic/pla"] }
+
+[[when]]
+tool = 1
+mode = "quiet"
+[when.settings.limits.max_acceleration]
+x = 20000
+y = 20000

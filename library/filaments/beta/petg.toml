@@ -1,0 +1,22 @@
+schema = 1
+kind = "filament"
+id = "beta/petg"
+name = "PETG"
+extends = "beta/petg-base"
+
+[for]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/h2d", "bambu/p1p", "bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = 0.4
+
+[settings.material]
+vendor = "BETA"
+
+[settings.retraction]
+length = 0.4
+
+[settings.wipe]
+distance = 1
+enabled = true
+
+[settings.z_hop]
+type = "spiral"

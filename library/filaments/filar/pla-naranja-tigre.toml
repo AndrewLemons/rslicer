@@ -1,0 +1,9 @@
+schema = 1
+kind = "filament"
+id = "filar/pla-naranja-tigre"
+name = "PLA Naranja Tigre"
+extends = "filar/pla-base"
+
+[settings.material]
+color = "#FC5017"
+vendor = "FilAr"

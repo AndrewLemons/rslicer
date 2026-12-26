@@ -1,0 +1,13 @@
+schema = 1
+kind = "process"
+id = "bambu/standard-0.56"
+name = "Standard"
+extends = "bambu/base"
+description = "Compared with the default profile of a 0.8 mm nozzle, it has a much bigger layer height, and results in extremely apparent layer lines and much lower printing quality, but much shorter printing time in some printing cases."
+
+[for]
+printer = ["bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = 0.8
+
+[settings.layer]
+height = 0.56

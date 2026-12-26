@@ -1,0 +1,11 @@
+schema = 1
+kind = "filament"
+id = "dremc/asa"
+name = "ASA"
+extends = "dremc/asa-base"
+
+[settings.flow]
+ratio = 0.94
+
+[settings.material]
+vendor = "DREMC"

@@ -1,0 +1,63 @@
+schema = 1
+kind = "filament"
+id = "bambu/pla-silk-general"
+name = "PLA Silk"
+extends = "bambu/pla-base"
+
+[filament]
+codes = { bambu = "GFA05" }
+
+[settings.cooling]
+min_layer_time = 4
+min_speed = 10
+
+[settings.drying]
+cooling_temperature = [0]
+softening_temperature = [0]
+
+[settings.drying.ams]
+heat_distortion_temperature = [0]
+suitable_models = [""]
+temperature = [0]
+time = [0]
+
+[settings.drying.chamber]
+bed_temperature = [0]
+time = [0]
+
+[settings.flow]
+max_volumetric_speed = 7.5
+volumetric_speed_coefficients = []
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+filament_start = '''
+; Filament gcode
+'''
+
+[settings.material]
+adhesiveness = 0
+density = 1.32
+vendor = "Bambu Lab"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 20
+volume = 5
+
+[settings.temperature]
+first_layer_nozzle = 230
+nozzle = 230
+preheat_change = 0
+
+[settings.temperature.bed]
+high_temperature = 55
+supertack = 0
+textured_pei = 55
+
+[settings.temperature.first_layer_bed]
+high_temperature = 55
+supertack = 0
+textured_pei = 55

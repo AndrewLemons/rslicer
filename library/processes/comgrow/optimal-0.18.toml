@@ -1,0 +1,72 @@
+schema = 1
+kind = "process"
+id = "comgrow/optimal-0.18"
+name = "Optimal"
+extends = "comgrow/base"
+
+[for]
+printer = "comgrow/t500"
+nozzle = 0.4
+
+[settings.acceleration]
+default = 10000
+first_layer = 300
+inner_wall = 10000
+outer_wall = 500
+top_surface = 500
+travel = 10000
+
+[settings.bottom_shell]
+layers = 5
+
+[settings.fuzzy_skin]
+point_distance = 0.3
+thickness = 0.2
+walls = "disabled"
+
+[settings.layer]
+height = 0.18
+
+[settings.line_width]
+default = 0.44
+first_layer = 0.42
+inner_wall = 0.45
+outer_wall = 0.42
+sparse_infill = 0.44
+support = 0.38
+top_surface = 0.38
+
+[settings.output]
+filename_format = "{input_filename_base}.gcode"
+label_objects = true
+
+[settings.prime_tower]
+cone_angle = 30
+
+[settings.seam]
+gap = "10%"
+
+[settings.speed]
+first_layer = 20
+first_layer_infill = 35
+gap_fill = 30
+inner_wall = 40
+internal_solid_infill = 40
+outer_wall = 25
+sparse_infill = 60
+support = 40
+top_surface = 30
+travel = 150
+
+[settings.support]
+xy_distance = 0.5
+
+[settings.support.interface]
+pattern = "auto"
+
+[settings.top_shell]
+layers = 5
+
+[settings.wall]
+loops = 3
+precise_outer = true

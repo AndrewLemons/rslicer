@@ -1,0 +1,51 @@
+schema = 1
+kind = "filament"
+id = "artillery/pla-cf"
+name = "PLA-CF"
+extends = "base/pla-cf"
+
+[for]
+printer = "artillery/m1-pro"
+nozzle = 0.4
+
+[settings.auxiliary_fan]
+speed = 50
+
+[settings.cooling]
+min_layer_time = 10
+
+[settings.exhaust_fan]
+on_completion_speed = 0
+
+[settings.flow]
+max_volumetric_speed = 14
+ratio = 1.04
+
+[settings.gcode]
+filament_start = ""
+
+[settings.material]
+vendor = "Artillery"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.032
+
+[settings.retraction]
+deretraction_speed = 30
+length = 0.8
+speed = 30
+
+[settings.temperature.bed]
+cool = 50
+high_temperature = 50
+textured_pei = 50
+
+[settings.temperature.first_layer_bed]
+cool = 50
+high_temperature = 50
+textured_pei = 50
+
+[settings.z_hop]
+below = 259
+height = 0.4

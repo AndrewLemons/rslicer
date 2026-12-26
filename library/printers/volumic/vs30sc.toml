@@ -1,0 +1,17 @@
+schema = 1
+kind = "printer"
+id = "volumic/vs30sc"
+name = "VS30SC"
+extends = "volumic/marlin-base"
+
+[printer]
+maker = "Volumic"
+model = "VS30SC"
+nozzles = [0.4]
+default_nozzle = 0.4
+nozzle_flows = ["standard"]
+image = "assets/volumic/vs30sc.png"
+bed = { model = "assets/volumic/vs30mk3-bed.stl" }
+default = { process = "volumic/normal-speed-0.15", filaments = ["volumic/universal-ultra"] }
+starter_filaments = ["volumic/universal-ultra"]
+codes = { volumic = "V300A" }

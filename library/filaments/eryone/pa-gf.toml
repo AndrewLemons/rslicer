@@ -1,0 +1,74 @@
+schema = 1
+kind = "filament"
+id = "eryone/pa-gf"
+name = "PA-GF"
+extends = "base/pa-gf"
+
+[for]
+printer = "eryone/thinker-x400"
+
+[settings.auxiliary_fan]
+speed = 70
+
+[settings.cooling]
+min_layer_time = 10
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.fan]
+full_speed_layer = 0
+max_layer_time = 20
+max_speed = 40
+min_speed = 20
+support_interface_speed = 60
+
+[settings.fan.overhang]
+threshold = "25%"
+
+[settings.flow]
+ratio = 0.94
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+SET_FAN_SPEED FAN=filter_fan SPEED=0'''
+filament_start = '''
+; filament start gcode
+SET_FAN_SPEED FAN=filter_fan SPEED=0'''
+
+[settings.material]
+density = 1.24
+min_nozzle_hardness = 0
+price = 20
+vendor = "Eryone"
+
+[settings.retraction]
+length = 1
+
+[settings.temperature]
+first_layer_nozzle = 280
+max_nozzle = 280
+min_nozzle = 240
+nozzle = 270
+softening = 200
+
+[settings.temperature.bed]
+cool = 60
+engineering = 60
+high_temperature = 110
+supertack = 35
+textured_pei = 60
+
+[settings.temperature.first_layer_bed]
+cool = 60
+engineering = 60
+high_temperature = 110
+supertack = 35
+textured_pei = 60
+
+[[when]]
+nozzle = 0.2
+[when.settings.flow]
+max_volumetric_speed = 2

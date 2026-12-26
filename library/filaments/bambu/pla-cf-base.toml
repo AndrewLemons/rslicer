@@ -1,0 +1,25 @@
+schema = 1
+kind = "filament"
+id = "bambu/pla-cf-base"
+name = "Bambu Lab PLA-CF base"
+extends = "base/pla-cf"
+abstract = true
+
+[settings.cooling]
+min_layer_time = 8
+
+[settings.exhaust_fan]
+during_print_speed = 70
+on_completion_speed = 70
+
+[settings.material]
+min_nozzle_hardness = 40
+
+[settings.temperature]
+softening = 45
+
+[settings.temperature.bed]
+supertack = 50
+
+[settings.temperature.first_layer_bed]
+supertack = 50

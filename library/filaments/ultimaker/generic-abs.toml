@@ -1,0 +1,31 @@
+schema = 1
+kind = "filament"
+id = "ultimaker/generic-abs"
+name = "Generic ABS"
+extends = "generic/abs"
+replaces = "generic/abs"
+
+[for]
+printer = ["ultimaker/2", "ultimaker/2-extended-plus", "ultimaker/2-plus"]
+
+[settings.fan]
+always_on = false
+max_layer_time = 15
+max_speed = 50
+
+[settings.fan.overhang]
+speed = 50
+
+[settings.flow]
+max_volumetric_speed = 6
+ratio = 1
+
+[settings.material]
+diameter = 2.85
+
+[settings.temperature]
+first_layer_nozzle = 250
+nozzle = 250
+
+[settings.temperature.first_layer_bed]
+high_temperature = 100

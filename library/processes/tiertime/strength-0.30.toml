@@ -1,0 +1,28 @@
+schema = 1
+kind = "process"
+id = "tiertime/strength-0.30"
+name = "Strength"
+extends = "tiertime/base"
+description = "It has a big layer height with optimized settings for stronger parts."
+
+[for]
+printer = ["tiertime/up400-pro", "tiertime/up600-hs"]
+nozzle = 0.6
+
+[settings.ironing]
+inset = 0.31
+
+[settings.layer]
+height = 0.3
+
+[settings.sparse_infill]
+density = "25%"
+
+[settings.speed]
+top_surface = 150
+
+[settings.support.organic]
+tip_diameter = 1.2
+
+[settings.wall]
+loops = 3

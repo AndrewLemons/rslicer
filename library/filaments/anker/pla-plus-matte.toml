@@ -1,0 +1,25 @@
+schema = 1
+kind = "filament"
+id = "anker/pla-plus-matte"
+name = "PLA+ Matte"
+extends = "anker/pla-base"
+
+[for]
+printer = "anker/base"
+nozzle = 0.4
+
+[settings.cooling]
+min_layer_time = 6
+
+[settings.material]
+color = "#FFFFFF"
+vendor = "AnkerMake"
+
+[settings.temperature]
+nozzle = 210
+
+[settings.temperature.bed]
+high_temperature = 65
+
+[settings.temperature.first_layer_bed]
+high_temperature = 65

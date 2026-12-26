@@ -1,0 +1,53 @@
+schema = 1
+kind = "filament"
+id = "polymaker/panchroma-pla-silk"
+name = "Panchroma PLA Silk"
+extends = "polymaker/pla-base"
+
+[settings.flow]
+max_volumetric_speed = 12
+
+[settings.material]
+density = 1.31
+price = 24.99
+vendor = "Polymaker"
+
+[settings.temperature]
+first_layer_nozzle = 230
+nozzle = 230
+softening = 58
+
+[[when]]
+printer = ["bambu/a1", "bambu/a1-mini"]
+[when.settings.fan]
+max_layer_time = 80
+max_speed = 80
+min_speed = 60
+
+[[when]]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/p1p", "bambu/x1"]
+[when.settings.cooling]
+min_layer_time = 8
+[when.settings.flow]
+max_volumetric_speed = 1.6
+
+[[when]]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/p1p", "bambu/x1"]
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.flow]
+max_volumetric_speed = 16
+[when.settings.material]
+density = 1.34
+
+[[when]]
+printer = ["bambu/p1s", "bambu/x1-carbon", "bambu/x1e"]
+[when.settings.cooling]
+min_layer_time = 8
+[when.settings.flow]
+max_volumetric_speed = 16
+
+[[when]]
+printer = ["bambu/p1s", "bambu/x1-carbon", "bambu/x1e"]
+nozzle = 0.2
+[when.settings.flow]
+max_volumetric_speed = 1.6

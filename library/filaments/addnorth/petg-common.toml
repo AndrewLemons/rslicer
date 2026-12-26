@@ -1,0 +1,76 @@
+schema = 1
+kind = "filament"
+id = "addnorth/petg-common"
+name = "addnorth PETG base"
+extends = "base/petg"
+abstract = true
+
+[settings.auxiliary_fan]
+off_first_layers = 3
+
+[settings.cooling]
+min_speed = 20
+
+[settings.drying]
+cooling_temperature = [55]
+softening_temperature = [60]
+
+[settings.drying.ams]
+heat_distortion_temperature = [75]
+suitable_models = ["1", "0"]
+temperature = [65, 65, 55, 55]
+time = [12, 12, 12, 12]
+
+[settings.drying.chamber]
+bed_temperature = [80]
+
+[settings.fan]
+max_speed = 90
+
+[settings.fan.overhang]
+speed = 90
+
+[settings.flow]
+max_volumetric_speed = 10
+volumetric_speed_coefficients = [0, 0, 0, 0, 0, 0]
+
+[settings.gcode]
+filament_start = '''
+; filament start gcode
+{if (bed_temperature[current_extruder] >80)||(bed_temperature_initial_layer[current_extruder] >80)}M106 P3 S255
+{elsif (bed_temperature[current_extruder] >60)||(bed_temperature_initial_layer[current_extruder] >60)}M106 P3 S180
+{endif}
+
+{if activate_air_filtration[current_extruder] && support_air_filtration}
+M106 P3 S{during_print_exhaust_fan_speed_num[current_extruder]} 
+{endif}'''
+
+[settings.material]
+adhesiveness = 300
+
+[settings.notes]
+filament = "File Version:2.6 - V.Pack:18_05_2026"
+
+[settings.ramming.multi_tool]
+enabled = true
+flow = 15
+volume = 5
+
+[settings.retraction.extruder_change]
+length = 0
+
+[settings.temperature]
+first_layer_nozzle = 255
+min_nozzle = 240
+nozzle = 260
+softening = 50
+
+[settings.temperature.bed]
+cool = 0
+engineering = 70
+high_temperature = 80
+
+[settings.temperature.first_layer_bed]
+cool = 0
+engineering = 70
+high_temperature = 80

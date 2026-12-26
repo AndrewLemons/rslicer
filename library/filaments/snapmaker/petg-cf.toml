@@ -1,0 +1,120 @@
+schema = 1
+kind = "filament"
+id = "snapmaker/petg-cf"
+name = "PETG-CF"
+extends = "base/petg-cf"
+
+[[for]]
+printer = "snapmaker/marlin2-base"
+nozzle = [0.4, 0.6, 0.8]
+
+[[for]]
+printer = "snapmaker/u1"
+nozzle = 0.4
+
+[settings.exhaust_fan]
+during_print_speed = 60
+on_completion_speed = 80
+
+[settings.fan]
+max_layer_time = 10
+max_speed = 20
+min_speed = 0
+off_first_layers = 2
+
+[settings.fan.overhang]
+speed = 55
+
+[settings.filament_change]
+cooling_end_speed = 60
+cooling_moves = 2
+cooling_start_speed = 35
+loading_speed = 35
+loading_start_speed = 35
+unloading_speed = 35
+unloading_start_speed = 35
+
+[settings.flow]
+max_volumetric_speed = 6.4
+
+[settings.gcode]
+filament_end = ""
+filament_start = ""
+
+[settings.material]
+price = 40
+vendor = "Snapmaker"
+
+[settings.pressure_advance]
+value = 0.04
+
+[settings.prime_tower]
+min_purge = 0
+
+[settings.ramming.multi_tool]
+volume = 0
+
+[settings.temperature]
+first_layer_nozzle = 250
+max_nozzle = 255
+min_nozzle = 220
+nozzle = 245
+softening = 178
+
+[settings.temperature.bed]
+engineering = 0
+supertack = 35
+textured_pei = 0
+
+[settings.temperature.first_layer_bed]
+engineering = 0
+supertack = 35
+textured_pei = 0
+
+[[when]]
+printer = ["snapmaker/a250-base", "snapmaker/a350-base", "snapmaker/j1"]
+[when.settings.fan]
+max_speed = 30
+[when.settings.filament_change]
+cooling_end_speed = 3.4
+cooling_moves = 0
+cooling_start_speed = 2.2
+loading_speed = 25
+loading_start_speed = 3
+unloading_speed = 25
+unloading_start_speed = 3
+
+[[when]]
+printer = "snapmaker/u1"
+[when.settings.pressure_advance]
+value = 0.03
+[when.settings.temperature]
+softening = 70
+
+[[when]]
+printer = "snapmaker/u1"
+nozzle_flow = "high"
+[when.settings.auxiliary_fan]
+speed = 20
+[when.settings.fan]
+max_speed = 40
+min_speed = 5
+[when.settings.flow]
+max_volumetric_speed = 18
+ratio = 1.01
+[when.settings.pressure_advance]
+enabled = true
+value = 0.028
+[when.settings.prime_tower]
+min_purge = 30
+[when.settings.ramming.multi_tool]
+enabled = true
+flow = 13
+volume = 0.5
+[when.settings.retraction]
+length = 0.6
+[when.settings.temperature]
+first_layer_nozzle = 260
+max_nozzle = 270
+min_nozzle = 240
+nozzle = 260

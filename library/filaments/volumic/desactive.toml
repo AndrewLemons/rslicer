@@ -1,0 +1,26 @@
+schema = 1
+kind = "filament"
+id = "volumic/desactive"
+name = "Désactivé"
+extends = "volumic/pla-base"
+
+[for]
+printer = ["volumic/exo42-idre", "volumic/exo65-idre", "volumic/sh65-idre"]
+
+[settings.fan]
+max_speed = 0
+min_speed = 0
+
+[settings.flow]
+max_volumetric_speed = 1
+ratio = 0.1
+
+[settings.material]
+vendor = "Volumic"
+
+[settings.temperature]
+first_layer_nozzle = 0
+nozzle = 0
+
+[settings.temperature.bed]
+high_temperature = 0

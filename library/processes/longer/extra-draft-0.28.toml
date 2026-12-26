@@ -1,0 +1,41 @@
+schema = 1
+kind = "process"
+id = "longer/extra-draft-0.28"
+name = "Extra Draft"
+extends = "longer/base"
+
+[for]
+printer = "longer/base"
+
+[settings.layer]
+height = 0.28
+
+[settings.line_width]
+top_surface = 0.25
+
+[settings.support]
+top_z_distance = 0.28
+
+[[when]]
+nozzle = 0.4
+[when.settings.line_width]
+top_surface = 0.45
+
+[[when]]
+nozzle = 0.6
+[when.settings.line_width]
+top_surface = 0.65
+
+[[when]]
+nozzle = 0.8
+[when.settings.line_width]
+top_surface = 0.85
+
+[[when]]
+printer = "longer/lk10-plus"
+nozzle = 0.8
+[when.settings.layer]
+first_layer_height = 0.24
+[when.settings.line_width]
+first_layer = 0.85
+support = 0.75

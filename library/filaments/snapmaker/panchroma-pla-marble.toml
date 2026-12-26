@@ -1,0 +1,25 @@
+schema = 1
+kind = "filament"
+id = "snapmaker/panchroma-pla-marble"
+name = "Panchroma PLA Marble"
+extends = "snapmaker/pla-base"
+replaces = "polymaker/panchroma-pla-marble"
+
+[for]
+printer = "snapmaker/u1"
+nozzle = 0.4
+
+[settings.fan.overhang]
+speed = 75
+
+[settings.flow]
+max_volumetric_speed = 20
+
+[settings.material]
+density = 1.37
+price = 21.99
+vendor = "Polymaker"
+
+[settings.retraction]
+length = 1.2
+speed = 60

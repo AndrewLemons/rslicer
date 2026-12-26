@@ -1,0 +1,25 @@
+schema = 1
+kind = "filament"
+id = "jayo/pla"
+name = "PLA"
+extends = "jayo/pla-base"
+
+[settings.material]
+density = 1.23
+vendor = "JAYO"
+
+[settings.temperature]
+first_layer_nozzle = 215
+nozzle = 215
+
+[[when]]
+printer = "bambu/p2s"
+nozzle = 0.4
+[when.settings.temperature]
+min_nozzle = 205
+
+[[when]]
+printer = "creality/k2-pro"
+nozzle = 0.4
+[when.settings.temperature]
+min_nozzle = 210

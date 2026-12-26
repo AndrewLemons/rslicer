@@ -1,0 +1,22 @@
+schema = 1
+kind = "filament"
+id = "elegoo/tpu-95a-general"
+name = "TPU 95A"
+extends = "elegoo/tpu-base"
+
+[settings.material]
+vendor = "Elegoo"
+
+[settings.ramming.multi_tool]
+flow = 3.2
+volume = 0.1
+
+[settings.temperature]
+first_layer_nozzle = 225
+nozzle = 225
+
+[settings.temperature.bed]
+supertack = 0
+
+[settings.temperature.first_layer_bed]
+supertack = 0

@@ -1,0 +1,41 @@
+schema = 1
+kind = "filament"
+id = "goofoo/pva"
+name = "PVA"
+extends = "base/pva"
+
+[settings.cooling]
+min_layer_time = 4
+
+[settings.exhaust_fan]
+during_print_speed = 70
+on_completion_speed = 70
+
+[settings.flow]
+max_volumetric_speed = 4
+ratio = 0.95
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode
+'''
+filament_start = '''
+; Filament gcode
+'''
+
+[settings.material]
+min_nozzle_hardness = 3
+vendor = "Goofoo"
+
+[settings.ramming.multi_tool]
+flow = 6
+volume = 0.1
+
+[settings.temperature]
+max_nozzle = 240
+
+[settings.temperature.bed]
+cool = 45
+
+[settings.temperature.first_layer_bed]
+cool = 45

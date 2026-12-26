@@ -1,0 +1,54 @@
+schema = 1
+kind = "filament"
+id = "qidi/generic-pa-cf"
+name = "Generic PA-CF"
+extends = "base/pa-cf"
+replaces = "generic/pa-cf"
+
+[filament]
+codes = { bambu = "GFN98" }
+
+[for]
+printer = ["qidi/marlin-base", "qidi/q2", "qidi/x3-base"]
+nozzle = [0.4, 0.6, 0.8]
+
+[settings.exhaust_fan]
+during_print_speed = 100
+enabled = true
+on_completion_speed = 0
+
+[settings.fan]
+always_on = true
+full_speed_layer = 2
+max_speed = 40
+min_speed = 20
+
+[settings.fan.overhang]
+speed = 100
+
+[settings.flow]
+max_volumetric_speed = 10
+
+[settings.gcode]
+filament_end = " "
+filament_start = " "
+
+[settings.material]
+vendor = "Generic"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.01
+
+[settings.temperature]
+max_nozzle = 350
+
+[settings.temperature.bed]
+high_temperature = 80
+supertack = 45
+textured_cool = 45
+
+[settings.temperature.first_layer_bed]
+high_temperature = 80
+supertack = 45
+textured_cool = 45

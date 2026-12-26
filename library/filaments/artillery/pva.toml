@@ -1,0 +1,76 @@
+schema = 1
+kind = "filament"
+id = "artillery/pva"
+name = "PVA"
+extends = "base/pva"
+
+[for]
+printer = "artillery/m1-pro"
+
+[settings.auxiliary_fan]
+speed = 50
+
+[settings.exhaust_fan]
+during_print_speed = 100
+on_completion_speed = 100
+
+[settings.fan]
+off_first_layers = 3
+
+[settings.fan.overhang]
+threshold = "25%"
+
+[settings.flow]
+max_volumetric_speed = 0.5
+ratio = 0.98
+
+[settings.gcode]
+filament_start = ""
+
+[settings.material]
+for_support = false
+soluble = false
+vendor = "Artillery"
+
+[settings.pressure_advance]
+enabled = true
+value = 0.05
+
+[settings.temperature]
+chamber = 50
+max_nozzle = 240
+softening = 220
+
+[settings.temperature.bed]
+textured_pei = 45
+
+[settings.temperature.first_layer_bed]
+textured_pei = 45
+
+[[when]]
+nozzle = [0.4, 0.6, 0.8]
+[when.settings.fan.overhang]
+speed = 80
+[when.settings.flow]
+max_volumetric_speed = 16
+[when.settings.retraction]
+length = 1.3
+speed = 40
+[when.settings.temperature.bed]
+high_temperature = 60
+[when.settings.temperature.first_layer_bed]
+high_temperature = 60
+[when.settings.z_hop]
+height = 0.4
+
+[[when]]
+nozzle = [0.4, 0.8]
+[when.settings.temperature]
+max_nozzle = 250
+min_nozzle = 210
+
+[[when]]
+nozzle = 0.8
+[when.settings.temperature]
+first_layer_nozzle = 240
+nozzle = 240

@@ -1,0 +1,101 @@
+schema = 1
+kind = "process"
+id = "bambu/standard-0.40"
+name = "Standard"
+extends = "bambu/base"
+description = "It has a very big layer height, and results in very apparent layer lines, low printing quality and general printing time."
+
+[for]
+printer = "bambu/base"
+nozzle = 0.8
+
+[settings.layer]
+height = 0.4
+
+[settings.speed]
+inner_wall = 300
+
+[settings.top_shell]
+layers = 4
+
+[[when]]
+printer = ["bambu/a1", "bambu/a1-mini", "bambu/a2l", "bambu/p1p", "bambu/p1s", "bambu/x1", "bambu/x1-carbon", "bambu/x1e"]
+[when.settings.speed]
+inner_wall = 150
+[when.settings.top_shell]
+layers = 3
+
+[[when]]
+printer = "bambu/h2c"
+nozzle_flow = "high"
+[when.settings.speed]
+inner_wall = 600
+internal_solid_infill = 600
+outer_wall = 500
+
+[[when]]
+printer = ["bambu/h2d", "bambu/h2d-pro"]
+[when.settings.top_shell]
+layers = 3
+
+[[when]]
+printer = "bambu/h2s"
+[when.settings.prime_tower]
+brim_width = 3
+[when.settings.speed]
+outer_wall = 120
+
+[[when]]
+printer = ["bambu/h2s", "bambu/p2s"]
+nozzle_flow = "high"
+[when.settings.speed]
+inner_wall = 600
+internal_solid_infill = 600
+outer_wall = 500
+sparse_infill = 600
+
+[[when]]
+printer = "bambu/p2s"
+[when.settings.elephant_foot]
+compensation = 0.15
+[when.settings.prime_tower]
+brim_width = 3
+width = 35
+[when.settings.top_shell]
+layers = 3
+
+[[when]]
+printer = "bambu/x2d"
+[when.settings.prime_tower]
+width = 35
+[when.settings.speed]
+bridge = 30
+first_layer_infill = 55
+gap_fill = 50
+top_surface = 150
+[when.settings.top_shell]
+layers = 3
+
+[[when]]
+printer = "bambu/x2d"
+tool = 2
+[when.settings.acceleration]
+outer_wall = 4000
+[when.settings.speed]
+inner_wall = 150
+outer_wall = 50
+
+[[when]]
+printer = "bambu/x2d"
+nozzle_flow = "high"
+tool = 1
+[when.settings.acceleration]
+default = 10000
+[when.settings.speed]
+first_layer = 35
+inner_wall = 600
+internal_solid_infill = 600
+outer_wall = 500
+[when.settings.speed.overhang]
+from_50_percent = 25
+from_75_percent = 5

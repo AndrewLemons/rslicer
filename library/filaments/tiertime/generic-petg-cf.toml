@@ -1,0 +1,31 @@
+schema = 1
+kind = "filament"
+id = "tiertime/generic-petg-cf"
+name = "Generic PETG-CF"
+extends = "base/petg-cf"
+replaces = "generic/petg-cf"
+
+[filament]
+codes = { bambu = "GFG98" }
+
+[for]
+printer = "tiertime/base"
+
+[settings.flow]
+max_volumetric_speed = 11.5
+
+[settings.gcode]
+filament_end = '''
+; filament end gcode 
+;M106 P3 S0
+'''
+
+[settings.material]
+price = 34.99
+vendor = "Generic"
+
+[settings.temperature.bed]
+supertack = 35
+
+[settings.temperature.first_layer_bed]
+supertack = 35

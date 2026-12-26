@@ -1,0 +1,29 @@
+schema = 1
+kind = "filament"
+id = "creality/esun-petg-hs"
+name = "eSUN PETG+HS"
+extends = "creality/petg-base"
+
+[for]
+printer = "creality/k2-plus"
+nozzle = 0.4
+
+[settings.flow]
+max_volumetric_speed = 7
+ratio = 1
+
+[settings.material]
+density = 1.26
+vendor = "eSUN"
+
+[settings.pressure_advance]
+value = 0.1
+
+[settings.retraction]
+before_wipe = "70%"
+
+[settings.temperature.bed]
+engineering = 60
+
+[settings.temperature.first_layer_bed]
+engineering = 60
