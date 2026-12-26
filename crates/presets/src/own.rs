@@ -8,7 +8,7 @@ use rslicer_config::DynamicConfig;
 use rslicer_config::names::clean_name;
 
 use crate::edits::{self, SaveError};
-use crate::facts::Facts;
+use crate::facts::{Conditions, Facts};
 use crate::file::{EditError, FileError, PresetFile};
 use crate::index::{Entry, usual_path};
 use crate::libraries::{ChainError, Libraries};
@@ -389,6 +389,24 @@ impl OwnLibrary {
             let id = file.preset().id.clone();
             let name = draft.new_name(kind, name, Some(&id))?;
             file.set_name(&name)?;
+            draft.put(path, Some(&file))?;
+            Ok(id)
+        })
+    }
+
+    /// Changes for which printers and nozzles a preset is offered: any of the tables is enough, and none at all offers it
+    /// everywhere. `None` offers it where the preset that it extends is.
+    pub fn offer_for(
+        &self,
+        libraries: &mut Libraries,
+        kind: Kind,
+        key: &PresetKey,
+        offers: Option<&[Conditions]>,
+    ) -> Result<Saved, OwnError> {
+        self.change(libraries, |draft| {
+            let (path, mut file) = draft.own(kind, key)?;
+            file.set_offered_for(offers)?;
+            let id = file.preset().id.clone();
             draft.put(path, Some(&file))?;
             Ok(id)
         })

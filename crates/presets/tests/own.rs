@@ -7,8 +7,8 @@ use std::fs;
 use common::{Home, edits, files, id, key, preset, preset_id, write};
 use rslicer_config::Value;
 use rslicer_presets::{
-    CopyAs, Dependents, Export, Facts, ImportError, Incoming, Kind, Libraries, Need, OwnError, OwnLibrary,
-    PresetFile, SaveError, export,
+    Conditions, CopyAs, Dependents, Export, Facts, ImportError, Incoming, Kind, Libraries, Need, OwnError,
+    OwnLibrary, PresetFile, SaveError, export,
 };
 
 const FILAMENT: Kind = Kind::Filament;
@@ -337,6 +337,26 @@ fn renamed_printers_keep_their_presets() {
     assert!(matches!(other, OwnError::NameTaken { .. }));
     let other = home.own.duplicate(&mut home.libraries, PRINTER, &key("acme/one"), "old!").unwrap();
     assert_eq!(other.key, key("my:old-2"));
+}
+
+#[test]
+fn presets_are_offered_for_what_the_user_says() {
+    let mut home = Home::new();
+    let source = key("rslicer:acme/standard");
+    let mine = home.own.duplicate(&mut home.libraries, PROCESS, &source, "Mine").unwrap().key;
+    let is_offered = |home: &Home, printer: &str| {
+        let facts = home.facts(printer);
+        home.libraries.offered(PROCESS, &facts).any(|found| found.key() == mine)
+    };
+    let one = Conditions { printer: vec![key("rslicer:acme/one").into()], ..Conditions::default() };
+    let saved = home.own.offer_for(&mut home.libraries, PROCESS, &mine, Some(&[one])).unwrap();
+    assert!(is_offered(&home, "acme/one") && !is_offered(&home, "bee/delta"));
+    home.own.offer_for(&mut home.libraries, PROCESS, &mine, Some(&[])).unwrap();
+    assert!(is_offered(&home, "acme/one") && is_offered(&home, "bee/delta"));
+    home.own.offer_for(&mut home.libraries, PROCESS, &mine, None).unwrap();
+    assert!(!home.text("processes/mine.toml").contains("[for]"));
+    // Each step can be taken back.
+    assert!(!saved.change.is_empty());
 }
 
 #[test]
