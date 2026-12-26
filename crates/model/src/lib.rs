@@ -6,10 +6,11 @@
 //!
 //! ```text
 //! Document ─┬─ Setup      chosen printer, process and filaments, unsaved edits, settings of the project itself
+//!           ├─ Library    presets that came with the project and that this computer does not have
 //!           ├─ Plate      name, lock, own settings, insertions at heights
 //!           ├─ Object ─┬─ Part      mesh, transform, kind, settings, painting
 //!           │          └─ Instance  plate, transform
-//!           └─ Info       metadata, embedded presets, other files of the project
+//!           └─ Info       metadata, presets in the form of other programs, other files of the project
 //! ```
 //!
 //! - Every node has an id that is never used twice, so a selection or a cache entry can only refer to what it was made for.

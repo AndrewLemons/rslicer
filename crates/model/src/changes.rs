@@ -95,7 +95,9 @@ impl ObjectChanges {
 impl Changes {
     pub fn between(old: &Document, new: &Document) -> Self {
         let mut out = Self {
-            setup: old.setup != new.setup || old.profiles != new.profiles,
+            setup: old.setup != new.setup
+                || old.library.as_ref().map(|l| l.id()) != new.library.as_ref().map(|l| l.id())
+                || old.profiles != new.profiles,
             info: old.info != new.info,
             ..Self::default()
         };

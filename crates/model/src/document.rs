@@ -5,7 +5,7 @@ use std::sync::Arc;
 use rslicer_config::{CustomGcode, DynamicConfig, Layers, Lookup, OptionId, Value, enums, keys, text};
 use rslicer_geometry::glam::{DAffine3, DVec2};
 use rslicer_mesh::Paint;
-use rslicer_presets::Choice;
+use rslicer_presets::{Choice, Libraries, Library};
 
 use crate::setup::{self, names_filament_from, remap_filament_numbers};
 use crate::{
@@ -23,6 +23,10 @@ pub struct Document {
     /// knows them: undo, saving and slicing all start here. None as long as nobody has chosen presets, as after reading a
     /// file of another program.
     pub setup: Option<Shared<Setup>>,
+    /// The presets that came with the project because this computer has no equal ones: a library of its own, and that of a
+    /// stranger. It is with the project instead of the user's libraries, so that it is there as long as the project is and
+    /// in every step of undo. [`libraries`](Self::libraries) joins them.
+    pub library: Option<Arc<Library>>,
     /// What is known without presets. Only used while there is no setup.
     pub profiles: Shared<Profiles>,
     pub plates: List<Plate>,
@@ -41,7 +45,10 @@ impl Default for Document {
 impl PartialEq for Document {
     /// Whether the projects say the same. Ids may differ in what they will be next, but not otherwise.
     fn eq(&self, other: &Self) -> bool {
+        let library = |document: &Self| document.library.as_ref().map(|library| library.id().clone());
         self.setup == other.setup
+            // Its id is made from its content.
+            && library(self) == library(other)
             && self.profiles == other.profiles
             && self.plates == other.plates
             && self.objects == other.objects
@@ -54,6 +61,7 @@ impl Document {
     pub fn new(profiles: Profiles) -> Self {
         let mut document = Self {
             setup: None,
+            library: None,
             profiles: profiles.into(),
             plates: List::default(),
             objects: List::default(),
@@ -170,6 +178,16 @@ impl Document {
         layers.extend(plate.map(|p| &p.settings as &dyn Lookup));
         layers.extend([config, &rslicer_config::Defaults]);
         read(&Layers(&layers))
+    }
+
+    /// The libraries that the [`setup`](Self::setup) can name: those given, and the one that came with the project. Everything
+    /// that looks up or resolves presets of the project needs these.
+    pub fn libraries(&self, others: &Libraries) -> Libraries {
+        let mut all = others.clone();
+        if let Some(library) = &self.library {
+            all.insert(library.clone());
+        }
+        all
     }
 
     pub(crate) fn project_layers(&self) -> ProjectLayers<'_> {

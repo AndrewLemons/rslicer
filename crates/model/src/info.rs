@@ -5,7 +5,8 @@ use std::sync::Arc;
 pub struct Info {
     /// Title, author, licence and the like, by the names that project files use, in the order of the file.
     pub metadata: Vec<(String, String)>,
-    /// Presets of the author that are not part of the library.
+    /// Presets of the author as OrcaSlicer and Bambu Studio store them, from files of these programs. Those of our own files
+    /// are in [`Document::library`](crate::Document::library).
     pub presets: Vec<EmbeddedPreset>,
     /// Other files: pictures and documents about the model, and entries that this version does not know.
     pub files: Vec<Attachment>,

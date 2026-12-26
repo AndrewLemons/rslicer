@@ -9,7 +9,7 @@ use rslicer_config::{DynamicConfig, Lookup, Value, keys, mixed};
 use rslicer_geometry::glam::{DAffine3, DVec3};
 use rslicer_mesh::Paint;
 use rslicer_model::*;
-use rslicer_presets::PresetKey;
+use rslicer_presets::{Libraries, Library, MANIFEST, PresetKey};
 
 #[test]
 fn objects_stand_centred_on_their_position() {
@@ -435,4 +435,32 @@ mod filaments {
         let mixed = mixed::MixedFilaments::of(&document.profiles.project);
         assert_eq!(mixed.expand(document.filaments_used(plate)), [0, 1]);
     }
+}
+
+#[test]
+fn the_library_of_a_project_comes_and_goes_with_undo() {
+    let folder = tempfile::tempdir().unwrap();
+    let library = |id: &str| {
+        std::fs::write(folder.path().join(MANIFEST), format!("schema = 1\nid = \"{id}\"\nname = \"A\"\n"))
+            .unwrap();
+        Arc::new(Library::open_folder(folder.path()).unwrap())
+    };
+    let (guest, user) = (library("project-1"), library("my"));
+    let users: Libraries = {
+        let mut all = Libraries::new();
+        all.insert(user);
+        all
+    };
+    let (document, ..) = project(1);
+    let mut history = History::new(document);
+    history.edit("Open", None, |d| d.library = Some(guest.clone()));
+    let new = Document::clone(history.present());
+    assert!(new.libraries(&users).get(guest.id()).is_some());
+    history.undo();
+    let old = history.present();
+    assert_ne!(**old, new);
+    assert!(Changes::between(old, &new).setup);
+    assert_eq!(old.libraries(&users).iter().len(), 1);
+    // The user's libraries never get it.
+    assert_eq!(users.iter().len(), 1);
 }
