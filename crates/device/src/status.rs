@@ -264,7 +264,16 @@ pub struct FilamentSlot {
     pub nozzle_range: Option<(u16, u16)>,
     pub bed_celsius: Option<u16>,
     pub remaining_percent: Option<u8>,
+    /// What the filament weighs on a full spool.
+    pub full_grams: Option<u16>,
     pub pressure_advance: Option<f32>,
+}
+
+impl FilamentSlot {
+    /// How much is left on the spool, if the printer knows.
+    pub fn grams_left(&self) -> Option<f32> {
+        Some(f32::from(self.full_grams?) * f32::from(self.remaining_percent?) / 100.0)
+    }
 }
 
 /// Reads `RRGGBB`, `RRGGBBAA` and the decorated variants printers use (`#…`, `0x…`).

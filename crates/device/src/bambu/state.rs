@@ -577,8 +577,8 @@ fn slot(tray: &Value) -> Option<FilamentSlot> {
     if colors.is_empty() && !material.is_empty() {
         colors.extend(parse_color(&field("tray_color")));
     }
-    let degrees = |name: &str| tray.get(name).and_then(integer).and_then(|value| u16::try_from(value).ok());
-    let range = degrees("nozzle_temp_min").zip(degrees("nozzle_temp_max")).filter(|(_, max)| *max > 0);
+    let whole = |name: &str| tray.get(name).and_then(integer).and_then(|value| u16::try_from(value).ok());
+    let range = whole("nozzle_temp_min").zip(whole("nozzle_temp_max")).filter(|(_, max)| *max > 0);
     let known_amount = field("tag_uid").chars().any(|digit| digit != '0');
     // Negative means unknown, and spools without a tag always report 0.
     let remaining = tray.get("remain").and_then(integer).filter(|_| known_amount);
@@ -589,8 +589,10 @@ fn slot(tray: &Value) -> Option<FilamentSlot> {
         colors,
         preset_id,
         nozzle_range: range,
-        bed_celsius: degrees("bed_temp").filter(|celsius| *celsius > 0),
+        bed_celsius: whole("bed_temp").filter(|celsius| *celsius > 0),
         remaining_percent: remaining.map(|remaining| remaining.min(100) as u8),
+        // As text, in grams.
+        full_grams: whole("tray_weight").filter(|grams| *grams > 0),
         pressure_advance: tray.get("k").and_then(float).map(number).filter(|_| !material.is_empty()),
         material,
     })
@@ -667,7 +669,7 @@ mod tests {
                 "ams": [
                     {"id": "0", "temp": "23.5", "humidity": "4", "humidity_raw": "31", "dry_time": 0, "tray": [
                         {"id": "0", "tray_info_idx": "GFA00", "tray_type": "PLA", "tray_sub_brands": "PLA Basic",
-                         "tray_color": "FF8000FF", "cols": ["FF8000FF"], "remain": 75, "nozzle_temp_min": "190",
+                         "tray_color": "FF8000FF", "cols": ["FF8000FF"], "tray_weight": "1000", "remain": 75, "nozzle_temp_min": "190",
                          "nozzle_temp_max": "230", "tag_uid": "A1B2", "k": 0.02},
                         {"id": "1"},
                     ]},
@@ -695,6 +697,7 @@ mod tests {
             (slot.material.as_str(), slot.brand.as_str(), slot.remaining_percent),
             ("PLA", "PLA Basic", Some(75))
         );
+        assert_eq!(slot.grams_left(), Some(750.0));
         assert_eq!(
             (slot.colors.as_slice(), slot.nozzle_range),
             (&[[255, 128, 0, 255]][..], Some((190, 230)))

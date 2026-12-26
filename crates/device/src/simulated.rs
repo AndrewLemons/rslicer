@@ -62,6 +62,7 @@ impl Simulated {
             colors: vec![color],
             nozzle_range: Some((190, 260)),
             remaining_percent: Some(remaining),
+            full_grams: Some(1000),
             ..FilamentSlot::default()
         };
         let mut unit = FilamentUnit::new(0, UnitKind::Mmu);
@@ -98,6 +99,31 @@ impl Simulated {
         let state =
             State { status, printed: Duration::ZERO, stored: Vec::new(), prints: 0, updated: Instant::now() };
         Self { state: Mutex::new(state), print_time: Duration::from_secs(120) }
+    }
+
+    /// Starts with other spools, faults, or whatever else a printer can report.
+    pub fn with_status(self, change: impl FnOnce(&mut PrinterStatus)) -> Self {
+        change(&mut crate::lock(&self.state).status);
+        self
+    }
+
+    /// Is in the middle of a print that takes `whole` in all. `job` says the rest, such as how much of it is done.
+    pub fn with_print(mut self, job: Job, whole: Duration) -> Self {
+        self.print_time = whole;
+        let mut state = crate::lock(&self.state);
+        state.printed = whole.mul_f32(job.percent / 100.0);
+        state.prints = 1;
+        let status = &mut state.status;
+        for (heater, celsius) in
+            status.nozzles.iter_mut().zip([220.0]).chain(status.bed.iter_mut().zip([60.0]))
+        {
+            *heater = Heater { current: celsius, target: celsius };
+        }
+        status.fans.iter_mut().filter(|fan| fan.fan == Fan::Part).for_each(|fan| fan.percent = 80);
+        status.activity = Activity::Printing;
+        status.job = Some(Job { id: Some(PrintId::unique("1")), ..job });
+        drop(state);
+        self
     }
 
     /// Fits another nozzle, or one of unknown size.
@@ -159,7 +185,7 @@ impl State {
             let done = (self.printed.as_secs_f32() / print_time.as_secs_f32()).min(1.0);
             if let Some(job) = &mut status.job {
                 job.percent = done * 100.0;
-                job.layer = Some((done * LAYERS as f32) as u32);
+                job.layer = job.layers.map(|layers| (done * layers as f32) as u32);
                 job.elapsed = Some(Duration::from_secs(self.printed.as_secs()));
                 job.remaining = Some(Duration::from_secs(print_time.saturating_sub(self.printed).as_secs()));
             }
@@ -189,7 +215,10 @@ impl State {
         let refuse = |reason: &str| Err(Error::Rejected(reason.into()));
         match command {
             Command::Pause if activity == Activity::Printing => self.status.activity = Activity::Paused,
-            Command::Resume => self.status.activity = Activity::Printing,
+            Command::Resume => {
+                self.status.activity = Activity::Printing;
+                self.status.faults.clear();
+            }
             Command::Stop if activity.is_busy() => self.end(Activity::Failed),
             Command::Pause | Command::Stop => return refuse("this is not possible now"),
             Command::Nozzle { extruder, celsius } => match self.status.nozzles.get_mut(extruder as usize) {
@@ -221,6 +250,7 @@ impl State {
                     return refuse("the slot is empty");
                 }
                 self.status.active_slot = Some(slot);
+                self.status.faults.clear();
             }
             Command::UnloadFilament => self.status.active_slot = None,
             Command::SkipObjects(objects) => match &mut self.status.job {
