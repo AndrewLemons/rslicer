@@ -17,6 +17,7 @@ use super::{ROW_MARGIN, region_id, wide};
 use crate::engine::Severity;
 use crate::state::command::Command;
 use crate::state::menus::{List, adding};
+use crate::state::stage::Side;
 use crate::state::tree::{Facts, Go, Held, Line, Node, Pick, Renamed, Trouble};
 use crate::state::workspace::counted;
 use crate::view::{Region, Shell, command_button, menus, rgb};
@@ -38,7 +39,23 @@ fn in_view(ui: &Ui, count: usize) -> std::ops::Range<usize> {
     first..end
 }
 
+/// The field that searches the objects.
+fn object_filter() -> Id {
+    Id::unique("object-filter")
+}
+
 impl Shell {
+    /// While the keyboard is in a list of objects that can be searched, that is what *Find* means. Returns whether it does.
+    pub(in crate::view) fn finds_objects(&self, ctx: &egui::Context, command: Command) -> bool {
+        let w = &self.workspace;
+        let is_among = self.left.focused.is_some() && w.panel(Side::Left).is_some() && w.has_object_filter();
+        let finds = command == Command::FindSetting && is_among;
+        if finds {
+            ctx.memory_mut(|m| m.request_focus(object_filter()));
+        }
+        finds
+    }
+
     /// `top` is where the list begins, for telling how high it wants to be.
     pub(super) fn objects(&mut self, ui: &mut Ui, top: f32) {
         wide(ui, |ui| {
@@ -52,7 +69,7 @@ impl Shell {
                 let query = &mut self.workspace.tree.query;
                 let hint = "Find an object";
                 let width = ui.available_width();
-                search_field(ui, Id::unique("object-filter"), hint, query, hint, width);
+                search_field(ui, object_filter(), hint, query, hint, width);
                 ui.add_space(space::HAIR);
             }
         });

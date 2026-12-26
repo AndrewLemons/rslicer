@@ -220,3 +220,17 @@ fn tab_goes_all_the_way_round_the_window() {
         assert!(seen.iter().any(|one| one == label), "{label} is not in {seen:?}");
     }
 }
+
+#[test]
+fn find_means_the_objects_while_the_keyboard_is_among_them() {
+    let mut harness = with_shapes(&[Command::AddCube; 13]);
+    let search = Modifiers::COMMAND;
+    let is_in_objects =
+        |harness: &Window| harness.get_by_role_and_label(Role::SearchInput, "Find an object").is_focused();
+    press(&mut harness, search, Key::F);
+    assert!(!is_in_objects(&harness), "the settings are meant");
+    harness.get_all_by_role(Role::TreeItem).last().unwrap().click();
+    harness.run_steps(3);
+    press(&mut harness, search, Key::F);
+    assert!(is_in_objects(&harness));
+}

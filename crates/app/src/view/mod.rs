@@ -179,7 +179,9 @@ impl Shell {
         for command in std::mem::take(&mut self.commands) {
             // A question is about how things are now.
             if !self.workspace.is_asking() && !self.workspace.is_covered(command) {
-                self.workspace.run(command);
+                if !self.finds_objects(ctx, command) {
+                    self.workspace.run(command);
+                }
                 self.drain();
             }
         }
@@ -299,6 +301,7 @@ impl Shell {
         for keys in keys::pressed(ctx, typing) {
             if let Some(command) = self.workspace.shortcuts.command(&keys)
                 && !self.workspace.is_covered(command)
+                && !self.finds_objects(ctx, command)
             {
                 self.workspace.run(self.workspace.meant(command));
             }
@@ -367,7 +370,7 @@ fn fitted<R>(ui: &mut Ui, id: Id, slot: Slot, width: f32, add: impl FnOnce(&mut 
             .max_height(most)
             .min_scrolled_height(most)
             .show(ui, |ui| {
-                ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+                ui.spacing_mut().item_spacing = vec2(space::S, space::S);
                 ui.set_width(width - 2.0 * space::INSET);
                 add(ui)
             })
