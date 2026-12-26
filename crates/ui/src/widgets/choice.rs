@@ -170,7 +170,7 @@ pub fn thumbnail_columns<'a>(ui: &Ui, names: impl IntoIterator<Item = &'a str>, 
     let measure =
         |word: &str| ui.painter().layout_no_wrap(word.into(), font.clone(), Color32::BLACK).size().x;
     let widest = names.into_iter().flat_map(str::split_whitespace).map(measure).fold(0.0, f32::max);
-    let least = widest.max(PICTURE * 1.6) + PICTURE_GAP / 2.0;
+    let least = widest.max(PICTURE * 1.5) + PICTURE_GAP / 2.0;
     (((width + PICTURE_GAP) / (least + PICTURE_GAP)) as usize).max(1)
 }
 

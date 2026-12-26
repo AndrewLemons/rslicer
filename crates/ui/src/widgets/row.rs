@@ -23,6 +23,7 @@ pub struct SettingRow<'a> {
     is_changed: bool,
     is_inherited: bool,
     note: &'a str,
+    back: &'a str,
     pinned: Option<bool>,
     idle: Option<&'a str>,
     is_explained: bool,
@@ -49,6 +50,7 @@ impl<'a> SettingRow<'a> {
             is_changed: false,
             is_inherited: false,
             note: "",
+            back: "Back to the preset's value",
             pinned: None,
             idle: None,
             is_explained: false,
@@ -66,6 +68,12 @@ impl<'a> SettingRow<'a> {
     /// The value comes from the print and not from the object being edited: it is drawn in the secondary ink.
     pub fn inherited(mut self, inherited: bool) -> Self {
         self.is_inherited = inherited;
+        self
+    }
+
+    /// What the arrow does that takes the value back.
+    pub fn back(mut self, back: &'a str) -> Self {
+        self.back = back;
         self
     }
 
@@ -193,7 +201,7 @@ impl<'a> SettingRow<'a> {
             }
             is_reverted = button.clicked();
             focus_ring(ui, &button, place);
-            button.on_hover_text("Back to the preset's value");
+            button.on_hover_text(self.back);
         }
         let mut is_pin_toggled = false;
         if let Some(is_pinned) = self.pinned {
