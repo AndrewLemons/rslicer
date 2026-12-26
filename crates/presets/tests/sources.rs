@@ -8,8 +8,8 @@ use std::sync::Arc;
 
 use rslicer_config::OptionId;
 use rslicer_presets::sources::{
-    AuthorError, ContentHash, Fetch, FetchError, IndexError, NewLibrary, Offline, OpenProblem, ReviewError,
-    Source, SourceError, Sources, Staged, Update, create, publish,
+    AuthorError, ContentHash, DiskState, Fetch, FetchError, IndexError, NewLibrary, Offline, OpenProblem,
+    ReviewError, Source, SourceError, Sources, Staged, Update, create, publish,
 };
 use rslicer_presets::trust::{Danger, Risk};
 use rslicer_presets::{Kind, Libraries, Library, LibraryId, PresetKey};
@@ -692,4 +692,77 @@ fn libraries_in_use_are_packed() {
     assert_eq!(std::fs::read(&pack).unwrap(), first);
     place.open().remove(&id("acme")).unwrap();
     assert!(!pack.exists());
+}
+
+/// A folder that has the id of a library that was fetched before.
+#[test]
+fn a_folder_is_never_read_from_a_pack() {
+    let mut place = Place::new();
+    place.web.push("presets", &library("acme", "1"));
+    place.add_and_agree(&repository("presets"));
+    let pack = place.data.path().join("libraries/.packs/acme");
+    let old = std::fs::read(&pack).unwrap();
+    place.open().remove(&id("acme")).unwrap();
+
+    let folder = tempfile::tempdir().unwrap();
+    library("acme", "2").write(folder.path());
+    place.add_and_agree(&Source::Folder(folder.path().into()));
+    std::fs::write(&pack, old).unwrap();
+    assert_eq!(place.version("acme").as_deref(), Some("2"));
+    library("acme", "3").write(folder.path());
+    assert_eq!(place.version("acme").as_deref(), Some("3"));
+}
+
+#[test]
+fn changes_by_hand_are_noticed() {
+    let mut place = Place::new();
+    place.web.push("presets", &library("fetched", "1"));
+    place.add_and_agree(&repository("presets"));
+    let folder = tempfile::tempdir().unwrap();
+    library("work", "1").write(folder.path());
+    place.add(&Source::Folder(folder.path().into())).unwrap();
+    let state = || place.open().disk_state();
+    let changed =
+        |before: &DiskState| -> Vec<String> { state().changed(before).map(ToString::to_string).collect() };
+    let start = state();
+    let agreed = place.open().pending().unwrap()[0].content.hash;
+    place.open().agree(&id("work"), agreed).unwrap();
+    assert_eq!(changed(&start), ["work"]);
+
+    let before = state();
+    assert_eq!(before, state());
+    let own = place.data.path().join("presets/filaments/mine.toml");
+    std::fs::create_dir_all(own.parent().unwrap()).unwrap();
+    std::fs::write(&own, "one").unwrap();
+    assert_eq!(changed(&before), ["my"]);
+    let before = state();
+    std::fs::write(&own, "one more").unwrap();
+    library("work", "1").filament("two", 210).write(folder.path());
+    assert_eq!(changed(&before), ["my", "work"]);
+    let before = state();
+    std::fs::rename(&own, own.with_file_name("other.toml")).unwrap();
+    std::fs::remove_file(folder.path().join("filaments/two.toml")).unwrap();
+    assert_eq!(changed(&before), ["my", "work"]);
+    // The same length, later.
+    let before = state();
+    let file = std::fs::File::options().append(true).open(folder.path().join("library.toml")).unwrap();
+    file.set_modified(std::time::SystemTime::now() + std::time::Duration::from_secs(5)).unwrap();
+    assert_eq!(changed(&before), ["work"]);
+    let before = state();
+    place.open().remove(&id("work")).unwrap();
+    assert_eq!(changed(&before), ["work"]);
+}
+
+#[test]
+fn ids_of_projects_are_reserved() {
+    let mut place = Place::new();
+    place.web.push("presets", &library("project-1", "1"));
+    let error = place.add(&repository("presets")).expect_err("it is refused");
+    assert!(matches!(error, SourceError::Reserved(_)), "{error}");
+    let folder = tempfile::tempdir().unwrap();
+    library("project-1", "1").write(folder.path());
+    assert!(place.add(&Source::Folder(folder.path().into())).is_err());
+    let new = create(&folder.path().join("x"), &new_library("project-1"));
+    assert!(matches!(new, Err(AuthorError::Reserved(_))));
+    assert_eq!(place.open().libraries().libraries.iter().count(), 0);
 }

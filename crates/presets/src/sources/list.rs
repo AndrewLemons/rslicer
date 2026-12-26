@@ -211,6 +211,9 @@ fn entry(id: &str, item: &Item) -> Result<Added, String> {
     let table = item.as_table_like().ok_or("expected a table")?;
     let source = text(table, "source")?.map(|source| Source::parse(&source)).transpose();
     let source = source.map_err(|error| error.to_string())?;
+    if id.is_project() {
+        return Err("ids that begin with `project-` are kept for the presets of projects".into());
+    }
     if source.is_none() && id.as_str() != LibraryId::OFFICIAL {
         return Err("`source` is missing; it must be an address or a folder".into());
     }

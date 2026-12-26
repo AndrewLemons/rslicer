@@ -18,7 +18,8 @@
 //! Before that, [`Sources::risks`] says what of it could do harm. No library is exempt, also not updates of the official
 //! one.
 //!
-//! Folders are read in place. The user agrees to them once; after that, changes in them show at once.
+//! Folders are read in place. The user agrees to them once; after that, changes in them show at once, the next time that
+//! the libraries are opened. [`Sources::disk_state`] says cheaply whether that is worth it, for them and for your own.
 //!
 //! [`Sources::libraries`] opens everything in this order: the built-in library or a newer release of it, then what was added in
 //! the order of `libraries.toml`, then your own.
@@ -34,6 +35,7 @@ mod https;
 mod list;
 mod releases;
 mod review;
+mod watch;
 
 use std::collections::BTreeMap;
 use std::fs::File;
@@ -55,6 +57,7 @@ pub use https::Https;
 pub use list::{Added, Content};
 pub use releases::{IndexError, Release};
 pub use review::{MAX_DEPTH, MAX_PROBLEMS, MAX_TABLES, ReviewError};
+pub use watch::DiskState;
 
 use crate::Libraries;
 use crate::check::Finding;
@@ -422,7 +425,7 @@ impl Sources {
 
     /// Whether a library may take this id.
     fn is_free(&self, id: &LibraryId, source: &Source) -> Result<(), SourceError> {
-        if [LibraryId::OFFICIAL, LibraryId::OWN].contains(&id.as_str()) {
+        if id.is_reserved() {
             return Err(SourceError::Reserved(id.clone()));
         }
         match self.get(id) {

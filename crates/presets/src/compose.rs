@@ -25,7 +25,6 @@ use crate::flush::flush_matrix;
 use crate::libraries::{ChainError, Found, Libraries, extruder_type};
 use crate::names::{Kind, PresetKey};
 use crate::options::DERIVED;
-use crate::own::OwnLibrary;
 use crate::preset::{Installed, PrinterSection, Section};
 use crate::resolve::{Chain, Origin};
 use crate::setup::{PrinterInUse, Setup};
@@ -373,7 +372,7 @@ impl Libraries {
         }
         let line = self.ancestry(found)?;
         // Users name their printers as they like; the model is what those build on.
-        let is_model = |one: &&Found| *one.library.id() != OwnLibrary::id() && !one.entry().is_abstract;
+        let is_model = |one: &&Found| !one.key().is_of_user() && !one.entry().is_abstract;
         let name = &line.iter().find(is_model).unwrap_or(&found).entry().name;
         Ok(match &section.maker {
             Some(maker) if !name.starts_with(&**maker) => format!("{maker} {name}"),

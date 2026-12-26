@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use rslicer_config::{Lookup, keys};
 use rslicer_presets::check::check_library;
 use rslicer_presets::pack::{Quality, pack, presets};
+use rslicer_presets::sources::Sources;
 use rslicer_presets::{Kind, Libraries, Library, Setup};
 
 /// Counts the bytes in use.
@@ -55,6 +56,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let start = Instant::now();
     let findings = check_library(folder.path(), &Libraries::new())?;
     println!("check: {:.2?}, {} findings", start.elapsed(), findings.len());
+
+    let data = tempfile::tempdir()?;
+    let sources = Sources::open(data.path(), None)?;
+    std::fs::rename(folder.path(), sources.own_folder())?;
+    let (time, _) = best(5, || sources.disk_state());
+    println!("whether the folder changed: {time:.2?}");
 
     let packed: &'static [u8] = packed.leak();
     let before = IN_USE.load(Ordering::Relaxed);

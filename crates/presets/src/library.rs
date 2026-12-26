@@ -1,18 +1,22 @@
 //! One library, from a folder or packed into one file.
 
 use std::borrow::Cow;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
 use rayon::prelude::*;
 
-use crate::file::{FileError, PresetFile, read_text};
+use crate::file::{FileError, PresetFile, read_text, text_of};
 use crate::index::{Entry, usual_path};
 use crate::manifest::{MANIFEST, Manifest};
 use crate::names::{Kind, LibraryId, PresetId, PresetKey, folder as kind_folder};
 use crate::pack::{self, Assets, PackError, Texts};
 use crate::parse::{self, ParseError};
 use crate::preset::{Preset, Problem};
+
+/// What the index of a library has a file for.
+type Read = Result<Entry, FileError>;
 
 /// A library and an index of its presets. Settings are read when they are asked for.
 #[derive(Debug)]
@@ -31,6 +35,7 @@ pub struct Library {
 #[derive(Debug)]
 enum Source {
     Folder(PathBuf),
+    Memory(BTreeMap<Box<str>, Box<[u8]>>),
     Pack {
         pack: Cow<'static, [u8]>,
         texts: Texts,
@@ -111,10 +116,42 @@ impl Library {
             files.extend(files_below(folder, kind_folder(kind))?);
         }
         files.retain(|(name, _)| name.ends_with(".toml"));
-        let read: Vec<_> = files
+        let read = files
             .into_par_iter()
             .map(|(name, path)| PresetFile::read(&path).map(|file| Entry::new(file.preset(), &name)))
             .collect();
+        let mut library = Self::index(manifest, read, Source::Folder(folder.to_owned()));
+        library.manifest_problems = manifest_problems;
+        Ok(library)
+    }
+
+    /// Opens a library whose files are in memory, by their paths in it such as `library.toml` and `printers/a/one.toml`. It
+    /// is the same as one in a folder with these files.
+    pub fn from_files(
+        files: impl IntoIterator<Item = (impl Into<Box<str>>, impl Into<Box<[u8]>>)>,
+    ) -> Result<Self, LibraryError> {
+        let files: BTreeMap<Box<str>, Box<[u8]>> =
+            files.into_iter().map(|(name, content)| (name.into(), content.into())).collect();
+        let text = files.get(MANIFEST).ok_or_else(|| FileError::from(Manifest::missing(MANIFEST)))?;
+        let (manifest, manifest_problems) =
+            Manifest::parse(&text_of(MANIFEST, text)?, MANIFEST).map_err(FileError::from)?;
+        let is_preset = |name: &str| {
+            let top = name.split_once('/').map(|(top, _)| top);
+            Kind::ALL.iter().any(|kind| Some(kind_folder(*kind)) == top)
+                && name.ends_with(".toml")
+                && !name.split('/').any(|part| part.starts_with('.'))
+        };
+        let read = files.par_iter().filter(|(name, _)| is_preset(name)).map(|(name, content)| {
+            let file = PresetFile::parse(text_of(name, content)?, &format!("{}:{name}", manifest.id))?;
+            Ok(Entry::new(file.preset(), name))
+        });
+        let read = read.collect();
+        let mut library = Self::index(manifest, read, Source::Memory(files));
+        library.manifest_problems = manifest_problems;
+        Ok(library)
+    }
+
+    fn index(manifest: Manifest, read: Vec<Read>, source: Source) -> Self {
         let mut problems = Vec::new();
         let mut entries: Vec<Entry> = Vec::with_capacity(read.len());
         for result in read {
@@ -130,7 +167,7 @@ impl Library {
         entries.dedup_by(|later, kept| {
             let is_same = later.kind() == kept.kind() && later.id == kept.id;
             if is_same {
-                let file = |entry: &Entry| folder.join(entry.path()).to_string_lossy().into_owned();
+                let file = |entry: &Entry| source.file_name(&manifest.id, entry);
                 let (kind, id) = (kept.kind(), kept.id.clone());
                 problems.push(FileProblem::Duplicate { file: file(later), other: file(kept), kind, id });
             }
@@ -139,10 +176,9 @@ impl Library {
         for problem in &problems {
             tracing::warn!("{problem}");
         }
-        let mut library = Self::new(manifest, entries, Source::Folder(folder.to_owned()));
-        library.manifest_problems = manifest_problems;
+        let mut library = Self::new(manifest, entries, source);
         library.problems = problems;
-        Ok(library)
+        library
     }
 
     /// Opens a library that `pack::pack` wrote, such as one that is embedded in the program.
@@ -208,10 +244,7 @@ impl Library {
 
     /// The folder this was read or packed from, if it is known.
     pub fn folder(&self) -> Option<&Path> {
-        match &self.source {
-            Source::Folder(folder) => Some(folder),
-            Source::Pack { folder, .. } => folder.as_deref(),
-        }
+        self.source.folder()
     }
 
     pub fn entries(&self) -> &[Entry] {
@@ -245,10 +278,7 @@ impl Library {
 
     /// The name of a preset's file for people.
     pub fn file_name(&self, entry: &Entry) -> String {
-        match self.folder() {
-            Some(folder) => folder.join(entry.path()).to_string_lossy().into_owned(),
-            None => format!("{}:{}", self.id(), entry.path()),
-        }
+        self.source.file_name(self.id(), entry)
     }
 
     /// Everything a preset says. It is read once and kept.
@@ -278,6 +308,10 @@ impl Library {
     pub(crate) fn text_at(&self, index: usize) -> Result<Cow<'_, str>, LoadError> {
         Ok(match &self.source {
             Source::Folder(folder) => read_text(&folder.join(self.entries[index].path()))?.into(),
+            Source::Memory(files) => {
+                let path = self.entries[index].path();
+                text_of(&path, files.get(&*path).expect("the index is of these files"))?
+            }
             Source::Pack { pack, texts, .. } => texts.get(pack, index)?.into(),
         })
     }
@@ -291,10 +325,31 @@ impl Library {
         if let Source::Pack { assets: Some(assets), .. } = &self.source {
             return Ok(assets.get(path).ok_or_else(missing)??);
         }
+        if let Source::Memory(files) = &self.source {
+            return Ok((&**files.get(path).ok_or_else(missing)?).into());
+        }
         match std::fs::read(self.folder().ok_or_else(missing)?.join(path)) {
             Ok(content) => Ok(content.into()),
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => Err(missing()),
             Err(error) => Err(AssetError::Read { path: path.into(), error }),
+        }
+    }
+}
+
+impl Source {
+    fn folder(&self) -> Option<&Path> {
+        match self {
+            Self::Folder(folder) => Some(folder),
+            Self::Pack { folder, .. } => folder.as_deref(),
+            Self::Memory(_) => None,
+        }
+    }
+
+    /// The name of a preset's file for people.
+    fn file_name(&self, library: &LibraryId, entry: &Entry) -> String {
+        match self.folder() {
+            Some(folder) => folder.join(entry.path()).to_string_lossy().into_owned(),
+            None => format!("{library}:{}", entry.path()),
         }
     }
 }

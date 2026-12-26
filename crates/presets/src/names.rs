@@ -104,6 +104,18 @@ impl LibraryId {
     pub const OFFICIAL: &str = "rslicer";
     /// The library of the user.
     pub const OWN: &str = "my";
+    /// What the ids of libraries begin with that hold the presets of a project. A preset in one has the id of the library that
+    /// it is from in front of its own: `my/garage`.
+    pub const PROJECT: &str = "project-";
+
+    /// Whether the id has a meaning for the program, so that no library from elsewhere can have it.
+    pub fn is_reserved(&self) -> bool {
+        [Self::OFFICIAL, Self::OWN].contains(&self.as_str()) || self.is_project()
+    }
+
+    pub fn is_project(&self) -> bool {
+        self.as_str().starts_with(Self::PROJECT)
+    }
 }
 
 /// How a file names a preset: `bambu/p1s` in its own library, or `rslicer:bambu/p1s` in another.
@@ -163,6 +175,14 @@ pub struct PresetKey {
     pub id: PresetId,
 }
 
+impl PresetKey {
+    /// Whether a user made the preset: it is in the user's own library, or in a project as a copy from such a library.
+    pub fn is_of_user(&self) -> bool {
+        let is_copy = || self.id.as_str().split('/').next() == Some(LibraryId::OWN);
+        self.library.as_str() == LibraryId::OWN || self.library.is_project() && is_copy()
+    }
+}
+
 impl fmt::Display for PresetKey {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "{}:{}", self.library, self.id)
@@ -189,6 +209,19 @@ mod tests {
             error,
             "`PLA/x` contains `P`; ids consist of a-z, 0-9, `.` and `-`, with `/` between their parts"
         );
+    }
+
+    #[test]
+    fn some_libraries_have_a_meaning() {
+        let is_reserved = |id: &str| LibraryId::new(id).unwrap().is_reserved();
+        assert!(["my", "rslicer", "project-0a1b", "project-x"].into_iter().all(is_reserved));
+        assert!(!["project", "my-presets", "projects-x"].into_iter().any(is_reserved));
+        let is_of_user = |key: &str| {
+            let (library, id) = key.split_once(':').unwrap();
+            PresetKey { library: library.parse().unwrap(), id: id.parse().unwrap() }.is_of_user()
+        };
+        assert!(["my:garage", "project-1:my/garage"].into_iter().all(is_of_user));
+        assert!(!["project-1:shop/x", "shop:my/x", "project-1:myself/x"].into_iter().any(is_of_user));
     }
 
     #[test]

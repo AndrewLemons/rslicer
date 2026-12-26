@@ -324,3 +324,50 @@ fn defaults_from_another_library_keep_their_meaning() {
     assert_eq!(section.default.filaments.unwrap()[0].to_string(), "a:pla");
     assert_eq!(section.starter_filaments.unwrap()[0].to_string(), "b:silk");
 }
+
+#[test]
+fn a_library_can_be_in_memory() {
+    let broken = "schema = 1\nkind = ";
+    let folder = library(
+        "a",
+        &[
+            ("filaments/x/pla.toml", &preset("filament", "x/pla", "[settings.flow]\nratio = 0.9\n")),
+            ("filaments/wrong.toml", &preset("filament", "x/pla", "[settings.flow]\nratio = 0.8\n")),
+            ("filaments/broken.toml", broken),
+            ("filaments/notes.txt", "x"),
+            ("other/no.toml", &preset("filament", "no", "")),
+            ("printers/one.toml", &preset("printer", "one", "[printer]\nimage = \"assets/one.png\"\n")),
+            ("assets/one.png", "a picture"),
+        ],
+    );
+    let paths = [
+        "library.toml",
+        "filaments/x/pla.toml",
+        "filaments/wrong.toml",
+        "filaments/broken.toml",
+        "filaments/notes.txt",
+        "other/no.toml",
+        "printers/one.toml",
+        "assets/one.png",
+    ];
+    let mut files: Vec<_> =
+        paths.iter().map(|path| (*path, std::fs::read(folder.path().join(path)).unwrap())).collect();
+    let memory = Library::from_files(files.clone()).unwrap();
+    let folder = open(&folder);
+    assert_eq!(memory.manifest(), folder.manifest());
+    assert_eq!(memory.entries(), folder.entries());
+    assert_eq!((memory.entries().len(), memory.problems().len(), folder.problems().len()), (2, 2, 2));
+    assert_eq!(memory.folder(), None);
+    let id = "x/pla".parse().unwrap();
+    let text = |library: &Library| library.text(Kind::Filament, &id).unwrap().unwrap().into_owned();
+    assert_eq!(text(&memory), text(&folder));
+    assert_eq!(memory.load(Kind::Filament, &id).unwrap().unwrap().settings.len(), 1);
+    assert_eq!(&*memory.asset("assets/one.png").unwrap(), b"a picture");
+    assert!(matches!(memory.asset("assets/two.png"), Err(AssetError::Missing(_))));
+
+    files.push(("filaments/bytes.toml", vec![0xff, 0xfe]));
+    assert_eq!(Library::from_files(files.clone()).unwrap().problems().len(), 3);
+    files[0].1 = vec![0xff];
+    assert!(Library::from_files(files.clone()).is_err());
+    assert!(Library::from_files(files.split_off(1)).is_err(), "it has no manifest");
+}

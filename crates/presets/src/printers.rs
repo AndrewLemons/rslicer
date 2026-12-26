@@ -62,12 +62,14 @@ impl Libraries {
     /// `None` if it does not say what is installed: then it is a model that the user made.
     fn my_printer(&self, found: Found) -> Option<MyPrinter> {
         let details = self.printer_details(found);
-        let section = match (&details, &found.entry().section) {
-            (Ok(details), _) => &details.section,
-            (_, Section::Printer(section)) => section,
-            _ => return None,
+        let line = self.ancestry(found).unwrap_or_else(|_| vec![found]);
+        // What a model of another library comes with says nothing about one that the user has.
+        let says_what_is_installed = |one: &Found| match &one.entry().section {
+            Section::Printer(section) => section.installed != Installed::default(),
+            _ => false,
         };
-        if section.installed == Installed::default() {
+        let mut own = line.iter().filter(|one| *one.library.id() == OwnLibrary::id());
+        if !own.any(says_what_is_installed) {
             return None;
         }
         let entry = found.entry();

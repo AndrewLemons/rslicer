@@ -277,12 +277,21 @@ fn g_code_knows_the_model_by_its_maker_and_name() {
     // Users call theirs what they like, but it is still the same model.
     let garage = (Kind::Printer, "garage", "extends = \"rslicer:one\"\n");
     libraries.insert(library(&folder.path().join("b"), "my", &[garage, (Kind::Printer, "made", "")]));
+    let three = model.replace("base", "rslicer:base");
+    let copies = [
+        (Kind::Printer, "my/garage", "extends = \"rslicer:one\"\n"),
+        (Kind::Printer, "other/three", &*three),
+    ];
+    libraries.insert(library(&folder.path().join("c"), "project-1", &copies));
     for (printer, expected) in [
         ("rslicer:one", "Acme one"),
         ("rslicer:three", "Acme Mk3"),
         ("rslicer:bare", "bare"),
         ("my:garage", "Acme one"),
         ("my:made", "made"),
+        // A project has a copy of the user's printer, which is still no model.
+        ("project-1:my/garage", "Acme one"),
+        ("project-1:other/three", "Acme Mk3"),
     ] {
         let setup = Setup::new(key(printer), key("fine"), [key("pla")]);
         let config = libraries.compose(&setup).unwrap().config;

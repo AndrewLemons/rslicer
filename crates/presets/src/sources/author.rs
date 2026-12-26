@@ -71,7 +71,7 @@ pub struct Published {
 /// Makes a folder for a new library, ready to be shared as a repository. The folder must be empty or not exist; one that
 /// only has the files of a new Git repository will do.
 pub fn create(folder: &Path, new: &NewLibrary) -> Result<(), AuthorError> {
-    if [LibraryId::OFFICIAL, LibraryId::OWN].contains(&new.id.as_str()) {
+    if new.id.is_reserved() {
         return Err(AuthorError::Reserved(new.id.clone()));
     }
     let entries = match std::fs::read_dir(folder) {
@@ -181,7 +181,8 @@ pub fn publish(
 ) -> Result<Published, AuthorError> {
     let manifest = review::manifest(folder)?;
     let id = id.unwrap_or(&manifest.id);
-    if id.as_str() == LibraryId::OWN {
+    // The official one is published like any other.
+    if id.is_reserved() && id.as_str() != LibraryId::OFFICIAL {
         return Err(AuthorError::Reserved(id.clone()));
     }
     let version = &manifest.version;

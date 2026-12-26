@@ -1,5 +1,6 @@
 //! Preset files that people and the program take turns editing.
 
+use std::borrow::Cow;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -415,6 +416,18 @@ pub(crate) fn read_text(path: &Path) -> Result<String, FileError> {
         return Err(FileError::TooLarge { path: path.to_owned() });
     }
     std::fs::read_to_string(path).map_err(error)
+}
+
+/// As [`read_text`], for a file that is in memory.
+pub(crate) fn text_of<'a>(name: &str, content: &'a [u8]) -> Result<Cow<'a, str>, FileError> {
+    if content.len() as u64 > MAX_SIZE {
+        return Err(FileError::TooLarge { path: name.into() });
+    }
+    let text = std::str::from_utf8(content).map_err(|error| FileError::Read {
+        path: name.into(),
+        error: std::io::Error::new(std::io::ErrorKind::InvalidData, error),
+    })?;
+    Ok(text.into())
 }
 
 /// The table that has the `settings` of a scope.
