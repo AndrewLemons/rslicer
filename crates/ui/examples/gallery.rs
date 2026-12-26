@@ -193,7 +193,7 @@ impl Gallery {
                 });
             }
         }
-        self.toasts.show(ui.ctx(), all.center_bottom() - vec2(0.0, 20.0));
+        self.toasts.show(ui.ctx(), all.center_bottom() - vec2(0.0, 20.0), all.width());
         let items: Vec<_> = PATTERNS
             .iter()
             .map(|p| PaletteItem {

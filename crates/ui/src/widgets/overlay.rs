@@ -77,11 +77,13 @@ struct Shown<A> {
 pub struct Toasts<A> {
     shown: Vec<Shown<A>>,
     next: u64,
+    /// How wide the line about messages without room was.
+    rest: f32,
 }
 
 impl<A> Default for Toasts<A> {
     fn default() -> Self {
-        Self { shown: Vec::new(), next: 0 }
+        Self { shown: Vec::new(), next: 0, rest: 0.0 }
     }
 }
 
@@ -115,8 +117,8 @@ impl<A: Clone> Toasts<A> {
         }
     }
 
-    /// Shows the stack centered above `bottom` and returns an action that was chosen.
-    pub fn show(&mut self, ctx: &Context, bottom: egui::Pos2) -> Option<A> {
+    /// Shows the stack centered above `bottom`, `most` wide at most, and returns an action that was chosen.
+    pub fn show(&mut self, ctx: &Context, bottom: egui::Pos2, most: f32) -> Option<A> {
         if self.shown.is_empty() {
             return None;
         }
@@ -133,28 +135,20 @@ impl<A: Clone> Toasts<A> {
                 ui.spacing_mut().item_spacing.y = 6.0;
                 ui.with_layout(Layout::top_down(Align::Center), |ui| {
                     let hidden = self.shown.len().saturating_sub(ROOM);
+                    let widest = self.shown[hidden..].iter().map(|s| s.width).fold(0.0, f32::max);
                     if hidden > 0 {
-                        let margin = Margin { left: 12, right: 6, top: 3, bottom: 3 };
-                        let inner = Surface::popover()
-                            .margin(margin)
-                            .show(ui, |ui| ui.horizontal(|ui| rest_ui(ui, hidden)).inner);
+                        let margin = Margin { left: 12, right: 6, top: 6, bottom: 6 };
+                        let inner = centered(ui, widest, &mut self.rest, |ui| {
+                            let surface = Surface::popover().margin(margin);
+                            surface.show(ui, |ui| ui.horizontal(|ui| rest_ui(ui, hidden)).inner)
+                        });
                         hovered |= inner.response.contains_pointer();
                         is_cleared = inner.inner;
                     }
-                    let widest = self.shown[hidden..].iter().map(|s| s.width).fold(0.0, f32::max);
                     for shown in &mut self.shown[hidden..] {
-                        let inner = ui
-                            .horizontal(|ui| {
-                                ui.spacing_mut().item_spacing.x = 0.0;
-                                ui.add_space(((widest - shown.width) / 2.0).max(0.0));
-                                toast_ui(ui, shown)
-                            })
-                            .inner;
-                        let width = inner.response.rect.width();
-                        if (width - shown.width).abs() > 0.5 {
-                            shown.width = width;
-                            ui.ctx().request_discard("toast width");
-                        }
+                        let (id, toast) = (shown.id, &shown.toast);
+                        let inner =
+                            centered(ui, widest, &mut shown.width, |ui| toast_ui(ui, id, toast, most));
                         hovered |= inner.response.contains_pointer();
                         match inner.inner {
                             Some(Pressed::Action) => chosen = Some(shown.id),
@@ -187,6 +181,26 @@ impl<A: Clone> Toasts<A> {
     }
 }
 
+/// One message in the middle of the `widest`. Its own width is known once it was shown.
+fn centered<R>(
+    ui: &mut Ui,
+    widest: f32,
+    width: &mut f32,
+    add: impl FnOnce(&mut Ui) -> egui::InnerResponse<R>,
+) -> egui::InnerResponse<R> {
+    let shown = ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 0.0;
+        ui.add_space(((widest - *width) / 2.0).max(0.0));
+        add(ui)
+    });
+    let now = shown.inner.response.rect.width();
+    if (now - *width).abs() > 0.5 {
+        *width = now;
+        ui.ctx().request_discard("width of a message");
+    }
+    shown.inner
+}
+
 /// Says how many messages have no room. Returns whether the user wants to see none of them.
 fn rest_ui(ui: &mut Ui, hidden: usize) -> bool {
     let what = if hidden == 1 { "message" } else { "messages" };
@@ -199,25 +213,31 @@ enum Pressed {
     Dismiss,
 }
 
-fn toast_ui<A>(ui: &mut Ui, shown: &Shown<A>) -> egui::InnerResponse<Option<Pressed>> {
+fn toast_ui<A>(ui: &mut Ui, id: u64, toast: &Toast<A>, most: f32) -> egui::InnerResponse<Option<Pressed>> {
+    /// For the sign, the buttons and what is between them.
+    const BESIDE: f32 = 176.0;
     let c = colors(ui);
-    ui.push_id(shown.id, |ui| {
+    ui.push_id(id, |ui| {
         ui.spacing_mut().item_spacing.x = space::S;
         let frame = Surface::popover().margin(Margin { left: 12, right: 8, top: 8, bottom: 8 });
         frame
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
                     let mut pressed = None;
-                    let (icon, ink) = match shown.toast.kind {
+                    let (icon, ink) = match toast.kind {
                         ToastKind::Info => (Icon::Info, c.ink_2),
                         ToastKind::Success => (Icon::CircleCheck, c.success),
                         ToastKind::Error => (Icon::OctagonX, c.danger),
                     };
                     let (rect, _) = ui.allocate_exact_size(vec2(size::ICON, 24.0), Sense::hover());
                     icon.paint(ui.painter(), rect.center(), size::ICON, ink);
-                    label(ui, &shown.toast.text, Type::Body);
+                    ui.vertical(|ui| {
+                        ui.set_max_width((most - BESIDE).max(BESIDE));
+                        ui.add_space(space::HAIR);
+                        label(ui, &toast.text, Type::Body);
+                    });
                     ui.add_space(space::M);
-                    if let Some((text, _)) = &shown.toast.action
+                    if let Some((text, _)) = &toast.action
                         && ui.add(Button::new(text).compact()).clicked()
                     {
                         pressed = Some(Pressed::Action);

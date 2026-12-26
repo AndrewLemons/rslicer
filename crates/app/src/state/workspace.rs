@@ -1550,6 +1550,11 @@ impl Workspace {
         self.tool = Tool::Select;
     }
 
+    /// Whether a sheet lies over what the command is about, so that no key may do it unseen.
+    pub fn is_covered(&self, command: Command) -> bool {
+        self.stage.sheet().is_some() && is_about_plate(command)
+    }
+
     /// Closes or cancels the most local thing.
     pub fn escape(&mut self) {
         let is_done = self.close_sheet() || self.back() || self.matching.take().is_some();

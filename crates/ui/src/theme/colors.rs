@@ -57,7 +57,6 @@ pub struct Colors {
     pub scene: [Color32; 2],
     /// Over the scene while a sheet is open.
     pub scrim: Color32,
-    pub shadow: Color32,
     /// Under panels that rest on the scene.
     pub resting: Shadow,
     /// Under popovers and sheets.
@@ -195,7 +194,6 @@ impl Colors {
             success_soft,
             scene,
             scrim: if is_light { gray(0.35, 0.02).gamma_multiply(0.36) } else { black(0.55) },
-            shadow: black(if is_light { 0.18 } else { 0.55 }),
             resting: Shadow {
                 offset: [0, 2],
                 blur: 12,

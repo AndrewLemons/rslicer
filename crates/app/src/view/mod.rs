@@ -192,7 +192,7 @@ impl Shell {
         }
         for command in std::mem::take(&mut self.commands) {
             // A question is about how things are now.
-            if !self.workspace.is_asking() {
+            if !self.workspace.is_asking() && !self.workspace.is_covered(command) {
                 self.workspace.run(command);
                 self.drain();
             }
@@ -265,7 +265,8 @@ impl Shell {
         }
         let workspace = &self.workspace;
         self.toasts.drop_actions(|(moment, action)| !workspace.applies(*moment, action));
-        if let Some((moment, action)) = self.toasts.show(&ctx, layout.toasts(self.strip)) {
+        let toasts = layout.toasts(self.strip);
+        if let Some((moment, action)) = self.toasts.show(&ctx, toasts.at, toasts.most.x) {
             self.workspace.act(moment, action);
         }
         if let Some(index) = self.palette.show(&ctx, &self.palette_items.items) {
@@ -308,7 +309,9 @@ impl Shell {
         }
         let typing = ctx.text_edit_focused();
         for keys in keys::pressed(ctx, typing) {
-            if let Some(command) = self.workspace.shortcuts.command(&keys) {
+            if let Some(command) = self.workspace.shortcuts.command(&keys)
+                && !self.workspace.is_covered(command)
+            {
                 self.workspace.run(command);
             }
         }
@@ -317,7 +320,8 @@ impl Shell {
         if is_free && ctx.input(|i| i.key_pressed(Key::Escape)) {
             self.workspace.escape();
         }
-        for (modifiers, step) in [(Modifiers::NONE, 1), (Modifiers::SHIFT, self.regions.len() - 1)] {
+        // Without Shift last, which would also take the key with it.
+        for (modifiers, step) in [(Modifiers::SHIFT, self.regions.len() - 1), (Modifiers::NONE, 1)] {
             if ctx.input_mut(|i| i.consume_key(modifiers, Key::F6)) {
                 self.next_region(ctx, step);
             }

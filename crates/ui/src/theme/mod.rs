@@ -11,9 +11,7 @@ use egui::style::{ScrollAnimation, ScrollStyle, Selection, WidgetVisuals, Widget
 use egui::{Color32, Context, CornerRadius, Id, Margin, Stroke, Style, TextStyle, Ui, Visuals, vec2};
 
 pub use colors::{Colors, mix};
-pub use measure::{
-    COMPACT_HEIGHT, CONTROL_HEIGHT, FLOATING_RADIUS, RADIUS, motion, radius, row_height, size, snapped, space,
-};
+pub use measure::{COMPACT_HEIGHT, CONTROL_HEIGHT, RADIUS, motion, radius, row_height, size, snapped, space};
 pub use text::Type;
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, Default)]

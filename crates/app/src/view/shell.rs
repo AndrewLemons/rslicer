@@ -74,6 +74,8 @@ pub(super) struct Layout {
     pub scrubber: Rect,
     foot: Slot,
     lift: f32,
+    /// Middle and width of what is directly above the dock.
+    above: [f32; 2],
 }
 
 /// A place for something that is as large as what is in it.
@@ -147,6 +149,13 @@ impl Layout {
             most: vec2(dock, FOOT),
             backdrop: None,
         };
+        // As wide as fits on both sides of the middle, or beside the view controls.
+        let above = if has_upright_controls {
+            let (first, last) = (stage.left() + beside, stage.right() - rule);
+            [(first + last) / 2.0, last - first]
+        } else {
+            [center, 2.0 * (center - stage.left()).min(stage.right() - rule - center)]
+        };
         let corner = pos2(center - scrubber / 2.0, stage.bottom() - SCRUBBER.y);
         Self {
             window,
@@ -163,6 +172,7 @@ impl Layout {
             layer_rule: stage.with_min_x(stage.right() - LAYER_RULE),
             scrubber: Rect::from_min_size(corner, vec2(scrubber, SCRUBBER.y)).translate(down),
             foot,
+            above,
             lift: if parts.has_rule { SCRUBBER.y } else { lift },
         }
     }
@@ -178,10 +188,9 @@ impl Layout {
 
     /// Directly above the dock or the scrubber: the options of the tool in use, and what else needs a hand on it for now.
     pub fn strip(&self) -> Slot {
-        let at = self.foot.at - vec2(0.0, self.lift + GAP);
-        // As wide as fits on both sides of the middle.
-        let half = (at.x - self.stage.left()).min(self.stage.right() - at.x);
-        self.slot(Align2::CENTER_BOTTOM, at, vec2(2.0 * half, self.stage.height() / 2.0))
+        let [center, width] = self.above;
+        let at = pos2(center, self.foot.at.y - self.lift - GAP);
+        self.slot(Align2::CENTER_BOTTOM, at, vec2(width.max(0.0), self.stage.height() / 2.0))
     }
 
     /// Beside the left panel, for something high.
@@ -215,9 +224,9 @@ impl Layout {
     }
 
     /// The bottom center of the messages, above `strip` if that is in use.
-    pub fn toasts(&self, strip: Option<Rect>) -> Pos2 {
-        let at = self.strip().at;
-        strip.map_or(at, |strip| pos2(at.x, strip.top() - GAP))
+    pub fn toasts(&self, strip: Option<Rect>) -> Slot {
+        let slot = self.strip();
+        Slot { at: strip.map_or(slot.at, |strip| pos2(slot.at.x, strip.top() - GAP)), ..slot }
     }
 
     /// In the middle of what is free, for an empty plate.

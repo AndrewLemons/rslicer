@@ -57,7 +57,6 @@ pub mod size {
 pub const CONTROL_HEIGHT: f32 = 28.0;
 pub const COMPACT_HEIGHT: f32 = 24.0;
 pub const RADIUS: u8 = radius::CONTROL;
-pub const FLOATING_RADIUS: u8 = radius::POPOVER;
 
 /// The height of rows and controls at the density in use.
 pub fn row_height(ui: &Ui) -> f32 {

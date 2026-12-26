@@ -442,6 +442,7 @@ const SCREENS: &[Screen] = &[
         set_up(app);
         app.shell.workspace.set_setting(&Target::Print, "top_shell.layers", Some("7"), None);
         app.shell.workspace.save_preset(Scope::Print, 0, Some(("Dense top", Offered::Model)));
+        app.shell.find_setting("top solid layers");
         app.shell.workspace.notes.clear();
     }),
     ("save-as", NORMAL, false, |app| {
