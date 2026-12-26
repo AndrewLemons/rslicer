@@ -166,14 +166,16 @@ A place of its own, usable with an empty project: watching a print, loading fila
 | State | Label | Menu |
 | --- | --- | --- |
 | Nothing on the plate | *Slice plate* (disabled, says why on hover) | |
-| A problem that prevents slicing | *Fix 1 problem* (opens the problem) | Slice anyway, where that is possible |
+| A problem that prevents slicing | *Fix 1 problem* (opens the problem) | Slice anyway, where that is safe (overlapping objects) |
 | Not sliced, or out of date | *Slice plate* | Slice all plates · Slice automatically ✓ |
 | Slicing | progress inside the button, with *Cancel* | |
-| Sliced, a printer is connected | *Print* (opens *Send* in the inspector) | Export G-code… · Print all plates · Send without printing |
+| Sliced, a printer is connected | *Print* (opens *Send* in the inspector) | Export G-code… · Send without printing |
 | Sliced, no printer | *Export G-code…* | Add a printer… |
 
 *Send* is an inspector page: the plate's name and picture, each filament mapped to a spool by material and color
-(a mismatch must be chosen deliberately: the button stays *Choose a spool* until it is), options that the printer
+(a spool of another material is never chosen for the user: the button stays *Choose a spool* until it is; the
+same material in another color is proposed, with both swatches side by side and a remark in the warning tone,
+because the colors of a project are often only for the screen), options that the printer
 offers, and *Start print*. After sending, the chip shows the progress and a toast offers *Watch*.
 
 ## Setup card
