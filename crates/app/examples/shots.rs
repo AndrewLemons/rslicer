@@ -28,6 +28,10 @@ use rslicer_model::PartKind;
 use rslicer_presets::sources::Offline;
 use rslicer_render::{ColorMode, Kind, Ray};
 
+#[path = "shots/inspector.rs"]
+mod inspector;
+#[path = "shots/left.rs"]
+mod left;
 #[path = "shots/printers.rs"]
 mod printers;
 #[path = "shots/stage.rs"]
@@ -116,23 +120,7 @@ const SCREENS: &[Screen] = &[
     ("range-together", NORMAL, false, toolpaths),
     ("range-ends-dark", NORMAL, true, toolpaths),
     ("range-moves", NORMAL, false, toolpaths),
-    ("gcode-file", NORMAL, false, |app| {
-        toolpaths(app);
-        settle_result(app);
-        let path = std::env::temp_dir().join(format!("rslicer-shot-{}.gcode", std::process::id()));
-        let w = &mut app.shell.workspace;
-        let finished = w.finished().expect("a sliced plate");
-        w.export_gcode(finished, &path);
-        while !w.is_idle() {
-            w.tick();
-        }
-        w.notes.clear();
-        w.open(&path, None);
-        while !w.is_viewing() {
-            w.tick();
-        }
-        _ = std::fs::remove_file(path);
-    }),
+    ("gcode-file", NORMAL, false, open_gcode),
     ("paint-supports", LARGE, false, |app| {
         painted(app, Medium::Supports);
         app.shell.workspace.easel.brush.only_overhangs = true;
@@ -680,6 +668,25 @@ fn seams(app: &mut App, distance: f32) {
     (camera.target, camera.distance, camera.yaw, camera.pitch) = (at, distance, 1.0, 0.5);
 }
 
+/// Exports the result and looks at the file.
+fn open_gcode(app: &mut App) {
+    toolpaths(app);
+    settle_result(app);
+    let path = std::env::temp_dir().join(format!("rslicer-shot-{}.gcode", std::process::id()));
+    let w = &mut app.shell.workspace;
+    let finished = w.finished().expect("a sliced plate");
+    w.export_gcode(finished, &path);
+    while !w.is_idle() {
+        w.tick();
+    }
+    w.notes.clear();
+    w.open(&path, None);
+    while !w.is_viewing() {
+        w.tick();
+    }
+    _ = std::fs::remove_file(path);
+}
+
 fn settle_work(app: &mut App) {
     while !app.shell.workspace.is_idle() {
         app.shell.workspace.tick();
@@ -726,7 +733,7 @@ fn connections(screen: &str) -> Vec<PrinterConfig> {
             PrinterConfig { model: "Bambu Lab X1 Carbon".into(), ..one("busy", "Upstairs") },
             PrinterConfig { model: "Bambu Lab A1 mini".into(), ..one("away", "Old mini") },
         ],
-        _ => printers::connections(screen),
+        _ => inspector::connections(screen).unwrap_or_else(|| printers::connections(screen)),
     }
 }
 
@@ -757,8 +764,13 @@ fn main() {
     let dir = args.next().expect("usage: shots DIR [filter]");
     let filter = args.next().unwrap_or_default();
     std::fs::create_dir_all(&dir).expect("create the directory");
-    for (name, size, dark, prepare) in
-        SCREENS.iter().chain(printers::SCREENS).chain(stage::SCREENS).filter(|s| s.0.contains(&filter))
+    for (name, size, dark, prepare) in SCREENS
+        .iter()
+        .chain(printers::SCREENS)
+        .chain(left::SCREENS)
+        .chain(inspector::SCREENS)
+        .chain(stage::SCREENS)
+        .filter(|s| s.0.contains(&filter))
     {
         let presets = Path::new(&dir).join("presets").join(name);
         _ = std::fs::remove_dir_all(&presets);
@@ -808,6 +820,12 @@ fn main() {
         }
         if printers::has(name) || name.starts_with("printers") {
             printers::act(name, &mut harness);
+        }
+        if inspector::has(name) {
+            inspector::act(name, &mut harness);
+        }
+        if left::has(name) {
+            left::act(name, &mut harness);
         }
         if stage::has(name) {
             stage::act(name, &mut harness);
