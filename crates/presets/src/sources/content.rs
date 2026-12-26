@@ -61,6 +61,10 @@ pub(crate) fn files(folder: &Path) -> Result<Vec<(String, PathBuf)>, LibraryErro
 pub struct ContentHash([u8; 32]);
 
 impl ContentHash {
+    pub(crate) fn bytes(&self) -> &[u8; 32] {
+        &self.0
+    }
+
     pub fn of_folder(folder: &Path) -> Result<Self, LibraryError> {
         let mut hash = Sha256::new();
         let mut buffer = vec![0; 64 << 10];

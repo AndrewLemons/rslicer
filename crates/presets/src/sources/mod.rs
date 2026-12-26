@@ -8,6 +8,7 @@
 //! libraries/<id>/              what was fetched and agreed to
 //! libraries/.new/<id>/         what was fetched and waits for an agreement
 //! libraries/.previous/<id>/    what was in use before the last update
+//! libraries/.packs/<id>        what is in use in one file, which opens faster; made again when it does not fit
 //! ```
 //!
 //! Nothing that comes from elsewhere is used before the user agrees to exactly that content. [`Sources::add`] and
@@ -25,6 +26,7 @@
 mod address;
 mod archive;
 mod author;
+mod cache;
 mod content;
 mod fetch;
 #[cfg(feature = "https")]
@@ -322,12 +324,16 @@ impl Sources {
                 tracing::debug!("the program has caught up with the fetched official library");
                 continue;
             }
-            opened.insert(&one.id, &folder);
+            let library = match (&one.installed, one.folder()) {
+                (Some(content), None) => self.open_fetched(&one.id, content.hash, &folder),
+                _ => Library::open_folder(&folder),
+            };
+            opened.insert(&one.id, library);
         }
         let own = self.own_folder();
         if own.join(MANIFEST).exists() {
             let id = LibraryId::new(LibraryId::OWN).expect("the id is valid");
-            opened.insert(&id, &own);
+            opened.insert(&id, Library::open_folder(&own));
         }
         let missing: Vec<_> = opened
             .libraries
@@ -543,7 +549,12 @@ impl Sources {
             }
             one.installed = Some(Content { hash, ..pending.content });
         }
-        self.put(one)
+        let is_fetched = one.folder().is_none();
+        self.put(one)?;
+        if is_fetched {
+            self.pack(id, hash);
+        }
+        Ok(())
     }
 
     /// Puts the staged folder in the place of the current one, which becomes the previous one.
@@ -598,7 +609,7 @@ impl Sources {
         for folder in [self.staged(id), self.previous_folder(id), self.current(id)] {
             discard(&folder)?;
         }
-        Ok(())
+        self.discard_pack(id)
     }
 
     /// Whether to use a library.
@@ -824,8 +835,8 @@ impl Sources {
 }
 
 impl Opened {
-    fn insert(&mut self, expected: &LibraryId, folder: &Path) {
-        match Library::open_folder(folder) {
+    fn insert(&mut self, expected: &LibraryId, library: Result<Library, LibraryError>) {
+        match library {
             Ok(library) if library.id() == expected => _ = self.libraries.insert(library),
             Ok(library) => {
                 let found = library.id().clone();

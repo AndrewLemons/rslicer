@@ -31,7 +31,13 @@ pub struct Library {
 #[derive(Debug)]
 enum Source {
     Folder(PathBuf),
-    Pack { pack: Cow<'static, [u8]>, texts: Texts, assets: Option<Assets> },
+    Pack {
+        pack: Cow<'static, [u8]>,
+        texts: Texts,
+        assets: Option<Assets>,
+        /// The folder that was packed, if it is still there.
+        folder: Option<PathBuf>,
+    },
 }
 
 /// A file of a library that is left out.
@@ -53,6 +59,8 @@ pub enum LibraryError {
     Pack(#[from] PackError),
     #[error("{} files cannot be used; the first problem: {}", .0.len(), .0[0])]
     Files(Vec<FileProblem>),
+    #[error("a library with files that cannot be used cannot be packed: {0}")]
+    Incomplete(String),
     #[error(transparent)]
     Load(#[from] LoadError),
 }
@@ -141,7 +149,7 @@ impl Library {
     pub fn from_pack(pack: impl Into<Cow<'static, [u8]>>) -> Result<Self, PackError> {
         let pack = pack.into();
         let (manifest, entries, texts) = pack::open(&pack)?;
-        Ok(Self::new(manifest, entries, Source::Pack { pack, texts, assets: None }))
+        Ok(Self::new(manifest, entries, Source::Pack { pack, texts, assets: None, folder: None }))
     }
 
     /// Adds the pictures and models of a packed library.
@@ -150,6 +158,15 @@ impl Library {
             *assets = Some(Assets::open(pack.into())?);
         }
         Ok(self)
+    }
+
+    /// Names the folder that was packed. It has the pictures and models if there is no pack of them, and what is said about
+    /// files leads there.
+    pub fn with_folder(mut self, path: impl Into<PathBuf>) -> Self {
+        if let Source::Pack { folder, .. } = &mut self.source {
+            *folder = Some(path.into());
+        }
+        self
     }
 
     fn new(manifest: Manifest, entries: Vec<Entry>, source: Source) -> Self {
@@ -189,11 +206,11 @@ impl Library {
         &self.problems
     }
 
-    /// The folder this was read from.
+    /// The folder this was read or packed from, if it is known.
     pub fn folder(&self) -> Option<&Path> {
         match &self.source {
             Source::Folder(folder) => Some(folder),
-            Source::Pack { .. } => None,
+            Source::Pack { folder, .. } => folder.as_deref(),
         }
     }
 
@@ -228,9 +245,9 @@ impl Library {
 
     /// The name of a preset's file for people.
     pub fn file_name(&self, entry: &Entry) -> String {
-        match &self.source {
-            Source::Folder(folder) => folder.join(entry.path()).to_string_lossy().into_owned(),
-            Source::Pack { .. } => format!("{}:{}", self.id(), entry.path()),
+        match self.folder() {
+            Some(folder) => folder.join(entry.path()).to_string_lossy().into_owned(),
+            None => format!("{}:{}", self.id(), entry.path()),
         }
     }
 
@@ -271,15 +288,13 @@ impl Library {
             return Err(AssetError::BadPath(path.into()));
         }
         let missing = || AssetError::Missing(path.into());
-        match &self.source {
-            Source::Folder(folder) => match std::fs::read(folder.join(path)) {
-                Ok(content) => Ok(content.into()),
-                Err(error) if error.kind() == std::io::ErrorKind::NotFound => Err(missing()),
-                Err(error) => Err(AssetError::Read { path: path.into(), error }),
-            },
-            Source::Pack { assets, .. } => {
-                Ok(assets.as_ref().and_then(|assets| assets.get(path)).ok_or_else(missing)??)
-            }
+        if let Source::Pack { assets: Some(assets), .. } = &self.source {
+            return Ok(assets.get(path).ok_or_else(missing)??);
+        }
+        match std::fs::read(self.folder().ok_or_else(missing)?.join(path)) {
+            Ok(content) => Ok(content.into()),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => Err(missing()),
+            Err(error) => Err(AssetError::Read { path: path.into(), error }),
         }
     }
 }

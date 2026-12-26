@@ -10,7 +10,8 @@ use std::time::{Duration, Instant};
 
 use rslicer_config::{Lookup, keys};
 use rslicer_presets::check::check_library;
-use rslicer_presets::{Kind, Libraries, Library, Setup, pack::pack};
+use rslicer_presets::pack::{Quality, pack, presets};
+use rslicer_presets::{Kind, Libraries, Library, Setup};
 
 /// Counts the bytes in use.
 struct Counting;
@@ -47,6 +48,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let start = Instant::now();
     let packed = pack(folder.path())?.presets;
     println!("pack: {:.2?}, {} kB", start.elapsed(), packed.len() / 1000);
+    let (time, fast) = best(5, || presets(&library, Quality::Fast));
+    let fast = fast?;
+    let opened = best(20, || Library::from_pack(fast.clone())).0;
+    println!("pack fast: {time:.2?}, {} kB, open: {opened:.2?}", fast.len() / 1000);
     let start = Instant::now();
     let findings = check_library(folder.path(), &Libraries::new())?;
     println!("check: {:.2?}, {} findings", start.elapsed(), findings.len());
