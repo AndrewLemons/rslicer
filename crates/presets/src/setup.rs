@@ -27,8 +27,10 @@ pub struct Choice {
     ///
     /// Most settings are lists with a slot for each tool or nozzle variant. A change with one element is for all of them.
     /// Others have one for each tool or one for each slot, and for the limits of a printer perhaps one for each mode of
-    /// each slot; they leave out with `nil` what they do not change. [`Part::places`](crate::Part::places) tells what the
-    /// slots are. A change of what is installed, such as the diameter of the nozzle, has presets resolved for that.
+    /// each slot; they leave out with `nil` what they do not change. The exception is what a filament replaces of the
+    /// printer or the process, such as the retraction: there `nil` is a value, which leaves the setting to them again, so
+    /// that such a change needs all of its elements. [`Part::places`](crate::Part::places) tells what the slots are. A
+    /// change of what is installed, such as the diameter of the nozzle, has presets resolved for that.
     pub edits: DynamicConfig,
 }
 

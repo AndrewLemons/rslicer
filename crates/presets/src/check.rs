@@ -696,6 +696,8 @@ impl Known {
                 *is_certain = false;
                 false
             }
+            // There is nothing to take back.
+            None if stated.value.is_nil() => true,
             _ => {
                 self.0.insert(stated.id, (stated.value.clone(), !is_conditional));
                 false

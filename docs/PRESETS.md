@@ -132,7 +132,9 @@ Values are typed:
 | G-code | a multi-line string: `'''` ... `'''` |
 
 A filament preset may set a printer setting that the option table marks as *adjustable per filament* (retraction, for
-one); it then replaces the printer's value for that filament. There is no second name for it.
+one); it then replaces the printer's value for that filament. There is no second name for it. To take that back, where a
+parent or an earlier table says something, the preset names whose value counts again: `length = "printer"`. For the few
+settings that belong to a process (ironing), it is `"process"`. No other setting needs this: state the value to have.
 
 Inheritance: the parent chain is applied from the root down. For each preset, first `[settings]`, then every matching
 `[[when]]`. A setting that is not mentioned keeps what it had; a list value replaces the whole list.

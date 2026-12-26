@@ -86,7 +86,8 @@ their values is described in [PRESETS.md](PRESETS.md).
 - **Type**: *per tool* takes one value for all tools or a list with one for each. *list* always takes a list.
 - **Range**: numbers beyond it are refused. For what can be a percentage, it is about both.
 - **Presets**: the kinds of presets that can have the setting. If a filament has a setting of the printer or the process,
-  its value goes before theirs. Settings of a *project* are in no preset.
+  its value goes before theirs, and `\"printer\"` or `\"process\"` leaves it to them again. Settings of a *project* are
+  in no preset.
 - **Orca**: the name in OrcaSlicer, which templates and the command line take as well.
 ";
 
@@ -495,7 +496,12 @@ fn settings_of(kind: PresetKind) -> Json {
 
 fn setting(id: OptionId) -> Json {
     let def = id.def();
-    let one = one(def);
+    let mut one = one(def);
+    if let Some(owner) = def.left_to() {
+        let word =
+            json!({ "type": "string", "enum": [owner], "description": format!("What the {owner} has.") });
+        one = json!({ "anyOf": [one, word] });
+    }
     let mut schema = match def.holds() {
         Holds::One => one,
         Holds::PerTool => {
@@ -527,7 +533,8 @@ fn description(def: &'static OptionDef) -> String {
     facts.extend(zero(def));
     if let Some(base) = def.overrides {
         let owner = PresetKind::ALL.iter().find(|kind| base.is_in(**kind));
-        facts.push(format!("Replaces that of the {}.", owner.map_or("printer", |kind| kind.name())));
+        let owner = owner.map_or("printer", |kind| kind.name());
+        facts.push(format!("Replaces that of the {owner}; `\"{owner}\"` takes back what a parent says."));
     }
     [tooltip(def), &facts.join(" ")]
         .iter()
@@ -674,6 +681,8 @@ mod tests {
             "0.5",
             "1e9",
             "'text'",
+            "'printer'",
+            "'process'",
             "''",
             "'50%'",
             "'50'",

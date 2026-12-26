@@ -113,6 +113,17 @@ fn references() {
 }
 
 #[test]
+fn only_what_somebody_said_can_be_taken_back() {
+    let back = "[settings.retraction]\nlength = \"printer\"\n";
+    let findings = check(&[
+        ("filament", "base", "[settings.retraction]\nlength = 2\n"),
+        ("filament", "a", &format!("extends = \"base\"\n{back}")),
+        ("filament", "b", back),
+    ]);
+    assert_eq!(findings, ["filaments/b.toml:6: hint: `retraction.length` has this value already without it"]);
+}
+
+#[test]
 fn settings() {
     let findings = check(&[
         (

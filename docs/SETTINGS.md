@@ -8,7 +8,8 @@ their values is described in [PRESETS.md](PRESETS.md).
 - **Type**: *per tool* takes one value for all tools or a list with one for each. *list* always takes a list.
 - **Range**: numbers beyond it are refused. For what can be a percentage, it is about both.
 - **Presets**: the kinds of presets that can have the setting. If a filament has a setting of the printer or the process,
-  its value goes before theirs. Settings of a *project* are in no preset.
+  its value goes before theirs, and `"printer"` or `"process"` leaves it to them again. Settings of a *project* are
+  in no preset.
 - **Orca**: the name in OrcaSlicer, which templates and the command line take as well.
 
 730 settings in 78 groups.

@@ -7,6 +7,7 @@
 //! | choice | `"gyroid"`, the [canonical](crate::EnumInfo::canonical) name |
 //! | point, outline | `[10, 20]`, `[[0, 0], [256, 0], [256, 256], [0, 256]]` |
 //! | G-code and other text with several lines | `'''` ... `'''` |
+//! | setting of a filament that is up to the printer or the process again | `"printer"`, `"process"`, see [`OptionDef::left_to`] |
 //! | text that Orca packs something else into | what it is, see [`Form`]; Orca's text is understood as well |
 //!
 //! [`decode`] reads and [`encode`] writes them, in the types of [`toml_edit`], because a program that edits people's files has
@@ -50,6 +51,7 @@ use crate::names::{clean_name, clean_value, visible};
 use crate::option::{Form, Kind, OptionDef, OptionId, Per, PresetKind};
 use crate::text::number;
 use crate::value::{ConfigEnum, DVec2, EnumValue, FloatOrPercent, List, Percent, Value};
+use crate::variants::is_filament_override;
 use crate::{MAX_FILAMENTS, limits};
 
 /// Outlines are compared with everything on the plate. That of a round bed has up to 240 points.
@@ -82,9 +84,22 @@ impl OptionDef {
         }
     }
 
+    /// The word that takes back what a filament says about a setting of the printer or the process: it names whose value
+    /// counts then. `None` for all other settings, which have no value to go back to but the one that can be written.
+    ///
+    /// In a [`Value`], this is `nil`. No such setting has a choice or a text that could be mistaken for the word.
+    pub fn left_to(&self) -> Option<&'static str> {
+        let id = OptionId::from_key(self.key)?;
+        let is_of_process = self.overrides.is_some_and(|base| base.is_in(PresetKind::Process));
+        is_filament_override(id).then_some(if is_of_process { "process" } else { "printer" })
+    }
+
     /// What to write for this setting, in words for people who edit files.
     pub fn expects(&self) -> String {
-        let one = self.expects_one();
+        let mut one = self.expects_one();
+        if let Some(owner) = self.left_to() {
+            write!(one, ", or \"{owner}\" for the value of the {owner}").expect("strings take everything");
+        }
         match self.holds() {
             Holds::One => one,
             Holds::PerTool => format!("{one}, or a list with one for each tool"),
@@ -156,7 +171,7 @@ pub enum ValueError {
 /// A value has no place in a file.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, thiserror::Error)]
 pub enum EncodeError {
-    /// The value or a slot of it is `nil`. Files leave out what is not set.
+    /// A slot of the value is `nil`. Files leave out what is not set, unless they [say whose value counts](OptionDef::left_to).
     #[error("`{0}` is not set")]
     Unset(OptionId),
     /// A file has [one](Holds::One) value for the setting. Pick a slot with [`Value::select`].
@@ -181,6 +196,9 @@ pub fn decode(id: OptionId, item: &Item) -> Result<Value, ValueError> {
 pub fn decode_value(id: OptionId, toml: &Toml) -> Result<Value, ValueError> {
     let def = id.def();
     let found = || shorten(&toml.to_string());
+    if toml.as_str().is_some_and(|word| def.left_to() == Some(word)) {
+        return Ok(id.default_value().select([0]).with_nil(|_| true));
+    }
     let value = match def.holds() {
         Holds::One => one(def, toml, 0).map(|v| if def.is_list { list(def.kind, vec![v]) } else { v.0 }),
         Holds::PerTool if !is_list_of_tools(def, toml) => one(def, toml, 0).map(|v| list(def.kind, vec![v])),
@@ -333,6 +351,12 @@ fn outline(toml: &Toml) -> Option<Vec<DVec2>> {
 /// other blanks and digits than before.
 pub fn encode(id: OptionId, value: &Value) -> Result<Toml, EncodeError> {
     let def = id.def();
+    if value.is_nil()
+        && value.list_len() == Some(1)
+        && let Some(owner) = def.left_to()
+    {
+        return Ok(owner.into());
+    }
     if value.has_nil() {
         return Err(EncodeError::Unset(id));
     }

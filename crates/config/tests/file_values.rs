@@ -281,7 +281,38 @@ fn what_has_no_place_in_a_file() {
     assert_eq!(encode(id, &vec![0.8, 1.0].into()).unwrap_err(), EncodeError::Several(id, 2));
     assert_eq!(encode(id, &Value::Float(0.8)).unwrap_err(), EncodeError::WrongType(id));
     let unset = keys::FILAMENT_IRONING_SPEED.id;
-    assert_eq!(encode(unset, unset.default_value()).unwrap_err(), EncodeError::Unset(unset));
+    let halves = Value::Floats([None, Some(20.0)].into());
+    assert_eq!(encode(unset, &halves).unwrap_err(), EncodeError::Unset(unset));
+}
+
+#[test]
+fn filaments_leave_a_setting_to_its_owner() {
+    let mut count = 0;
+    for id in OptionId::all().filter(|id| id.is_setting()) {
+        let Some(owner) = id.def().left_to() else {
+            if !matches!(id.def().kind, Kind::String) {
+                assert!(read(id, "'printer'").is_err(), "{id}");
+            }
+            continue;
+        };
+        count += 1;
+        // It is no value that the setting could have.
+        assert!(!matches!(id.def().kind, Kind::String), "{id}");
+        if let Kind::Enum(info) = id.def().kind {
+            assert!(!info.canonical.contains(&owner), "{id}");
+        }
+        let nil = id.default_value().select([0]).with_nil(|_| true);
+        assert_eq!(read(id, &format!("'{owner}'")).unwrap(), nil);
+        assert_eq!(round_trip(id, &nil), format!("\"{owner}\""));
+    }
+    assert!(count > 15, "{count}");
+    assert_eq!(keys::FILAMENT_RETRACTION_LENGTH.id.def().left_to(), Some("printer"));
+    assert_eq!(keys::FILAMENT_IRONING_SPEED.id.def().left_to(), Some("process"));
+    assert_eq!(keys::RETRACTION_LENGTH.id.def().left_to(), None);
+    assert_eq!(
+        complaint(keys::FILAMENT_RETRACTION_LENGTH, "'process'"),
+        "`retraction.length` must be a number, or \"printer\" for the value of the printer, not 'process'"
+    );
 }
 
 #[test]
