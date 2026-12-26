@@ -420,7 +420,8 @@ fn a_file_from_elsewhere_is_looked_through_before_it_is_sent() {
     // For a smaller printer there is more to say yes to.
     workspace(&mut harness_bad).prefs.connections[0].model = "N1".into();
     harness_bad.run_steps(2);
-    settle(&mut harness_bad);
+    // It connects anew, and only then the file is looked through again.
+    wait_for(&mut harness_bad, "Send it anyway");
     harness_bad.run_steps(4);
     assert!(is_off(&harness_bad, "Only send the file"));
     harness_bad.get_by_role_and_label(Role::Switch, "Send it anyway").click();
