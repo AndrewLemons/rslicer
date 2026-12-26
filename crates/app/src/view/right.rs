@@ -5,97 +5,45 @@ use rslicer_config::OptionId;
 use rslicer_presets::OwnLibrary;
 use rslicer_ui::theme::{Type, colors, reduced_motion};
 use rslicer_ui::{
-    Button, Icon, Select, SelectItem, chip, empty_state, hairline, icon_button, label, label_color, notice,
+    Button, Icon, Select, SelectItem, chip, empty_state, hairline, icon_button, label, label_color,
     search_field, segmented, swatch, tabs, text_field,
 };
 
 use super::provenance::FileAction;
 use super::setting_row::{ROW, RowAction, SettingRow, TALL_ROW, is_typed_in as types_in};
 use super::{Shell, menu_row, rgb};
-use crate::state::catalogue::{Level, Scope, catalogue};
+use crate::state::catalogue::{Scope, catalogue};
 use crate::state::command::Command;
+use crate::state::guide::dials::{Dial, Reading};
 use crate::state::origins::Origin;
 use crate::state::project::color;
-use crate::state::settings_list::{Filter, Line, Target};
-use crate::state::workspace::{Offered, Request, Workspace, counted, is_risky, open_text, reveal};
+use crate::state::settings_list::Target;
+use crate::state::settings_view::{Line, Section, Tier};
+use crate::state::stage::{InspectorPage, Surface};
+use crate::state::workspace::{Offered, Request, counted, is_risky, open_text, reveal};
 
+#[derive(Default)]
 pub struct SettingsPanel {
-    scope: Scope,
-    pub slot: usize,
-    pub filter: Filter,
     pub focus_search: bool,
     /// A setting to scroll to and highlight, and since when.
     reveal: Option<(OptionId, Option<f64>)>,
     /// Long text being edited.
-    block: Option<(Target, OptionId, String)>,
-    /// A new preset that is being saved.
-    naming: Option<Naming>,
+    text: Option<(Target, OptionId, String)>,
+    naming: Naming,
     /// What the list was last about.
     shown: Option<Target>,
 }
 
+/// A new preset that is being saved.
 #[derive(Default)]
 struct Naming {
     name: String,
     offered: Offered,
 }
 
-impl Default for SettingsPanel {
-    fn default() -> Self {
-        Self {
-            scope: Scope::Print,
-            slot: 0,
-            filter: Filter::default(),
-            focus_search: false,
-            reveal: None,
-            block: None,
-            naming: None,
-            shown: None,
-        }
-    }
-}
-
 pub fn region_id() -> Id {
     Id::unique("settings-search")
 }
-
-impl SettingsPanel {
-    /// Lists the setting wherever it lives, scrolls to it and makes it glow.
-    pub fn reveal(&mut self, workspace: &Workspace, id: OptionId) {
-        let Some(setting) = workspace.catalogue.find(id) else { return };
-        self.scope = setting.scope;
-        self.filter.query.clear();
-        self.filter.changed_only = false;
-        let essential = crate::state::guide::plain(setting.name).is_some();
-        if !(essential && self.filter.level == Level::Essentials) {
-            self.filter.level = self.filter.level.max(setting.level);
-        }
-        self.reveal = Some((id, None));
-        self.block = None;
-    }
-
-    pub fn close_editor(&mut self) -> bool {
-        (self.naming, self.shown) = (None, None);
-        self.block.take().is_some()
-    }
-
-    pub fn target(&self, workspace: &Workspace) -> Target {
-        match self.scope {
-            Scope::Print => workspace.print_target(),
-            Scope::Filament => {
-                Target::Filament(self.slot.min(workspace.document().filament_count().saturating_sub(1)))
-            }
-            Scope::Printer => Target::Printer,
-        }
-    }
-}
-
-const LEVELS: [(Level, &str, &str); 4] = [
-    (Level::Essentials, "Essentials", "The few that matter most"),
-    (Level::Standard, "Standard", "Everyday choices"),
-    (Level::Advanced, "Advanced", "Fine tuning"),
-    (Level::Expert, "Everything", "Including experiments"),
-];
 
 impl Shell {
     pub(super) fn right_panel(&mut self, ui: &mut Ui) {
@@ -104,8 +52,10 @@ impl Shell {
             return self.show_sheet(ui, sheet);
         }
         self.leave_sheet(ui);
-        if self.settings.block.is_some() {
-            return self.block_editor(ui);
+        match self.workspace.stage().page().clone() {
+            InspectorPage::Text(target, id) => return self.text_page(ui, &target, id),
+            InspectorPage::SavePreset(scope, slot) => return self.name_preset(ui, scope, slot),
+            _ => (self.settings.text, self.settings.naming) = Default::default(),
         }
         let frame =
             egui::Frame::new().inner_margin(egui::Margin { left: 12, right: 12, top: 10, bottom: 12 });
@@ -171,195 +121,134 @@ impl Shell {
 
     fn settings_panel(&mut self, ui: &mut Ui) {
         let c = colors(ui);
-        let inset = egui::Margin { left: 12, right: 12, top: 4, bottom: 8 };
+        let inset = egui::Margin { left: 12, right: 12, top: 8, bottom: 8 };
         egui::Frame::new().inner_margin(inset).show(ui, |ui| {
+            ui.spacing_mut().item_spacing = vec2(8.0, 8.0);
+            if let Some(subjects) = self.workspace.subjects() {
+                let labels = subjects.each_ref().map(|subject| match subject.overrides {
+                    0 => subject.label.clone(),
+                    count => format!("{} · {count}", subject.label),
+                });
+                let mut is_whole = subjects[0].is_current;
+                let options = [(true, labels[0].as_str()), (false, labels[1].as_str())];
+                if segmented(ui, &mut is_whole, &options, true) {
+                    self.workspace.edit_whole_print(is_whole);
+                }
+            }
+            let search = search_field(
+                ui,
+                region_id(),
+                "Find a setting",
+                &mut self.workspace.settings.query,
+                "Find a setting, or describe a problem",
+                ui.available_width(),
+            );
+            if std::mem::take(&mut self.settings.focus_search) {
+                search.request_focus();
+            }
             ui.horizontal(|ui| {
-                let scopes =
-                    [(Scope::Print, "Print"), (Scope::Filament, "Filament"), (Scope::Printer, "Printer")];
-                tabs(ui, &mut self.settings.scope, &scopes);
+                let tiers = Tier::ALL.map(|tier| (tier, tier.label()));
+                segmented(ui, &mut self.workspace.prefs.tier, &tiers, false);
+                let changed: usize = self.workspace.changes().iter().map(|(_, count)| count).sum();
+                if changed > 0 || self.workspace.settings.changed_only {
+                    chip(ui, &mut self.workspace.settings.changed_only, "Changed", Some(changed));
+                }
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                     let more = icon_button(ui, Icon::Ellipsis, "Preset actions");
                     self.preset_menu(&more);
                     self.save_button(ui);
                 });
             });
-            ui.add_space(6.0);
-            if self.settings.naming.is_some() {
-                self.name_preset(ui);
-                ui.add_space(8.0);
+            let is_listed = self.workspace.settings.query.is_empty() && !self.workspace.settings.changed_only;
+            if self.workspace.prefs.tier == Tier::All && is_listed {
+                self.scopes(ui);
             }
-            self.whose(ui);
-            ui.spacing_mut().item_spacing.x = 8.0;
-            let search = search_field(
-                ui,
-                region_id(),
-                "Find a setting",
-                &mut self.settings.filter.query,
-                "Find a setting, or type a problem",
-                ui.available_width(),
-            );
-            if std::mem::take(&mut self.settings.focus_search) {
-                search.request_focus();
+            if self.workspace.settings.changed_only
+                && !self.workspace.changes().is_empty()
+                && ui.add(Button::quiet("Reset all").compact()).clicked()
+            {
+                self.workspace.reset_all_changes();
             }
-            ui.add_space(8.0);
-            let target = self.settings.target(&self.workspace);
-            let changed = self.workspace.editor().changed(&target).len();
-            ui.horizontal(|ui| {
-                let items =
-                    LEVELS.map(|(_, label, detail)| SelectItem { label, detail, ..SelectItem::default() });
-                let current = LEVELS.iter().position(|(l, ..)| *l == self.settings.filter.level);
-                let select =
-                    Select::new("Level of detail", Id::unique("level")).width(124.0).list_width(280.0);
-                if let (_, Some(i)) = select.show(ui, &items, current) {
-                    self.settings.filter.level = LEVELS[i].0;
-                    self.workspace.prefs.level = LEVELS[i].0;
-                }
-                // Which nozzle the values are for, if any of them depend on it.
-                let editor = self.workspace.editor();
-                let tools = editor.tools(&target);
-                if !tools.is_empty() && editor.any_varies(&target) {
-                    let items: Vec<_> = tools.iter().map(|name| SelectItem::new(name)).collect();
-                    let current = Some(self.workspace.nozzle);
-                    let select =
-                        Select::new("Values for", Id::unique("variant")).width(104.0).list_width(160.0);
-                    if let (_, Some(i)) = select.show(ui, &items, current) {
-                        self.workspace.nozzle = i;
-                    }
-                }
-                if changed > 0 || self.settings.filter.changed_only {
-                    chip(ui, &mut self.settings.filter.changed_only, "Changed", Some(changed));
-                    if self.settings.filter.changed_only
-                        && changed > 0
-                        && ui.add(Button::quiet("Revert all").compact()).clicked()
-                    {
-                        self.workspace.revert_all(&target);
-                    }
-                }
-            });
         });
         ui.painter().hline(ui.max_rect().x_range(), ui.cursor().top(), egui::Stroke::new(1.0, c.line));
-        self.found_elsewhere(ui);
         self.setting_list(ui);
     }
 
-    /// A search that also matches settings behind the other tabs says so, since a cure for "stringing" is mostly there.
-    fn found_elsewhere(&mut self, ui: &mut Ui) {
-        let query = self.settings.filter.query.trim();
-        if query.is_empty() {
-            return;
-        }
-        let found = self.workspace.editor().search(query);
-        let settings = &self.workspace.catalogue.settings;
-        let places: Vec<(Scope, String)> =
-            [(Scope::Print, "Print"), (Scope::Filament, "Filament"), (Scope::Printer, "Printer")]
-                .into_iter()
-                .filter(|(scope, _)| *scope != self.settings.scope)
-                .map(|(scope, name)| {
-                    (scope, name, found.iter().filter(|(i, _)| settings[*i].scope == scope).count())
-                })
-                .filter(|(.., count)| *count > 0)
-                .map(|(scope, name, count)| (scope, format!("{name} {count}")))
-                .collect();
-        if places.is_empty() {
-            return;
-        }
-        egui::Frame::new().inner_margin(egui::Margin::symmetric(14, 6)).show(ui, |ui| {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 6.0;
-                label_color(ui, "Also found in", Type::Small, colors(ui).ink_3);
-                for (scope, text) in places {
-                    if ui.add(Button::new(&text).compact()).clicked() {
-                        self.settings.scope = scope;
-                    }
-                }
-            });
-        });
-    }
-
-    /// Says so when the panel edits less than the whole print.
-    fn whose(&mut self, ui: &mut Ui) {
+    /// Whose settings *All* lists: the preset, the filament and the nozzle.
+    fn scopes(&mut self, ui: &mut Ui) {
         let c = colors(ui);
-        let target = self.settings.target(&self.workspace);
-        let document = self.workspace.document().clone();
-        let text = match &target {
-            Target::Objects(ids) if ids.len() == 1 => {
-                document.object(ids[0]).map(|o| format!("Only for “{}”", o.name))
+        let mut scope = self.workspace.settings_scope();
+        if !self.workspace.print_target().is_override() {
+            let scopes = Scope::ALL.map(|scope| (scope, scope.label()));
+            if tabs(ui, &mut scope, &scopes) {
+                self.workspace.show_scope(scope, self.workspace.shown_filament());
             }
-            Target::Objects(ids) => Some(format!("Only for {} objects", ids.len())),
-            Target::Part(id) => document.part(*id).map(|(_, p)| format!("Only inside “{}”", p.name)),
-            Target::Range(id, index) => document.object(*id).and_then(|object| {
-                let range = object.height_ranges.get(*index)?;
-                Some(format!("Only from {:.2} to {:.2} mm of “{}”", range.from, range.to, object.name))
-            }),
-            Target::Filament(slot) if document.filament_count() > 1 => {
-                ui.horizontal(|ui| {
-                    for i in 0..document.filament_count() {
-                        let name = format!("Settings of filament {}", i + 1);
-                        let response =
-                            swatch(ui, rgb(color(&document, i)), &(i + 1).to_string(), &name, 26.0);
-                        if i == *slot {
-                            let bar = Rect::from_min_size(
-                                response.rect.left_bottom() + vec2(3.0, 2.0),
-                                vec2(20.0, 2.0),
-                            );
-                            ui.painter().rect_filled(bar, 1.0, c.ink);
-                        }
-                        if response.clicked() {
-                            self.settings.slot = i;
-                        }
+        }
+        let target = self.workspace.settings_target();
+        let count = self.workspace.document().filament_count();
+        if let Target::Filament(slot) = target
+            && count > 1
+        {
+            ui.horizontal(|ui| {
+                for i in 0..count {
+                    let name = format!("Settings of filament {}", i + 1);
+                    let ink = rgb(color(self.workspace.document(), i));
+                    let response = swatch(ui, ink, &(i + 1).to_string(), &name, 26.0);
+                    if i == slot {
+                        let bar = Rect::from_min_size(
+                            response.rect.left_bottom() + vec2(3.0, 2.0),
+                            vec2(20.0, 2.0),
+                        );
+                        ui.painter().rect_filled(bar, 1.0, c.ink);
                     }
-                });
-                ui.add_space(8.0);
-                None
-            }
-            _ => None,
-        };
-        if let Some(text) = text {
-            notice(ui, Icon::Box, c.accent, c.accent_soft, &text, |ui| {
-                ui.add_space(4.0);
-                if ui.add(Button::new("Edit the whole print instead").compact()).clicked() {
-                    self.workspace.run(Command::Deselect);
+                    if response.clicked() {
+                        self.workspace.show_scope(Scope::Filament, i);
+                    }
                 }
             });
-            ui.add_space(8.0);
+        }
+        // Which nozzle the values are for, if any of them depend on it.
+        let editor = self.workspace.editor();
+        let tools = editor.tools(&target);
+        if !tools.is_empty() && editor.any_varies(&target) {
+            let items: Vec<_> = tools.iter().map(|name| SelectItem::new(name)).collect();
+            let current = Some(self.workspace.nozzle());
+            let select = Select::new("Values for", Id::unique("variant")).width(104.0).list_width(160.0);
+            if let (_, Some(i)) = select.show(ui, &items, current) {
+                self.workspace.choose_nozzle(i);
+            }
         }
     }
 
     /// The preset behind the settings on show.
-    fn preset_target(&self) -> Target {
-        match self.settings.scope {
-            Scope::Print => Target::Print,
-            _ => self.settings.target(&self.workspace),
-        }
+    fn preset_shown(&self) -> (Scope, usize) {
+        let scope = self.workspace.settings_scope();
+        (scope, if scope == Scope::Filament { self.workspace.shown_filament() } else { 0 })
     }
 
-    /// Keeps the changes with one click where that is what the user can only mean.
     fn save_button(&mut self, ui: &mut Ui) {
-        let (scope, target) = (self.settings.scope, self.preset_target());
-        let slot = target.slot();
-        if self.workspace.change_count(scope, slot) == 0 || self.settings.naming.is_some() {
+        let (scope, slot) = self.preset_shown();
+        if self.workspace.change_count(scope, slot) == 0 {
             return;
         }
-        let name = self.workspace.named(scope, slot).text();
-        if self.workspace.can_save_preset(scope, slot) {
-            if icon_button(ui, Icon::Save, &format!("Save the changes to “{name}”")).clicked() {
-                self.workspace.save_preset(scope, slot, None);
-            }
-        } else if icon_button(ui, Icon::Save, "Save as your own preset").clicked() {
-            self.settings.naming = Some(Naming::default());
+        let name = if self.workspace.can_save_preset(scope, slot) {
+            format!("Save the changes to “{}”", self.workspace.named(scope, slot).text())
+        } else {
+            "Save as your own preset".to_owned()
+        };
+        if icon_button(ui, Icon::Save, &name).clicked() {
+            self.workspace.keep_changes(scope, slot);
         }
     }
 
     fn preset_menu(&mut self, button: &egui::Response) {
-        let (scope, target) = (self.settings.scope, self.preset_target());
-        let slot = target.slot();
+        let (scope, slot) = self.preset_shown();
         let w = &mut self.workspace;
         let changed = w.change_count(scope, slot) > 0;
         let can_save = w.can_save_preset(scope, slot);
         let name = w.named(scope, slot).text();
         let key = w.key(scope, slot).cloned();
         let own = key.as_ref().is_some_and(|key| key.library == OwnLibrary::id());
-        let mut naming = false;
         Popup::menu(button).show(|ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             label_color(ui, &name, Type::Small, colors(ui).ink_3);
@@ -368,31 +257,30 @@ impl Shell {
                 w.save_preset(scope, slot, None);
             }
             if menu_row(ui, Some(Icon::Save), "Save as a new preset…", "", key.is_some()) {
-                naming = true;
+                w.show(Surface::Page(InspectorPage::SavePreset(scope, slot)));
             }
             if menu_row(ui, Some(Icon::RotateCcw), "Revert all changes", "", changed) {
+                let target = match scope {
+                    Scope::Print => Target::Print,
+                    Scope::Filament => Target::Filament(slot),
+                    Scope::Printer => Target::Printer,
+                };
                 w.revert_all(&target);
             }
             super::menu_item(ui, w, Command::Library);
         });
-        if naming {
-            self.settings.naming = Some(Naming::default());
-        }
     }
 
     /// Asks what a new preset is called and where to list it. All else about it follows from what is open.
-    fn name_preset(&mut self, ui: &mut Ui) {
+    fn name_preset(&mut self, ui: &mut Ui, scope: Scope, slot: usize) {
         let c = colors(ui);
-        let (scope, slot) = (self.settings.scope, self.preset_target().slot());
         let parent = self.workspace.named(scope, slot).text();
-        let model = self.workspace.model_label();
-        let Some(naming) = &mut self.settings.naming else { return };
-        let is_taken = self.workspace.has_own_preset(scope.kind(), &naming.name);
-        let can_save = !is_taken && !naming.name.trim().is_empty();
+        let offers = self.workspace.offers_for_new(scope);
+        let naming = &mut self.settings.naming;
         let (mut save, mut close) = (false, false);
-        let frame = egui::Frame::new().fill(c.sunken).corner_radius(6).inner_margin(10);
-        frame.show(ui, |ui| {
-            ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+        egui::Frame::new().inner_margin(12).show(ui, |ui| {
+            ui.spacing_mut().item_spacing = vec2(6.0, 8.0);
+            close = rslicer_ui::sheet_header(ui, InspectorPage::SavePreset(scope, slot).title()).clicked();
             let field = Id::unique("preset-name");
             let hint = "Name of the new preset";
             let response = text_field(ui, field, hint, &mut naming.name, hint, ui.available_width());
@@ -400,39 +288,39 @@ impl Shell {
                 response.request_focus();
             }
             save = response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            close = response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Escape));
-            if is_taken {
-                label_color(ui, "You have a preset of this name.", Type::Small, c.changed);
+            close |= response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Escape));
+            let problem = self.workspace.name_problem(scope, &naming.name);
+            if let Some(problem) = problem.filter(|problem| !problem.is_empty()) {
+                label_color(ui, problem, Type::Small, c.changed);
             }
-            if scope != Scope::Printer {
+            if !offers.is_empty() {
                 label_color(ui, "List it for", Type::Small, c.ink_2);
-                let model = if model.is_empty() { "This model".to_owned() } else { format!("Every {model}") };
-                let options = [
-                    (Offered::Printer, "This printer"),
-                    (Offered::Model, model.as_str()),
-                    (Offered::Anywhere, "Any printer"),
-                ];
+                let options: Vec<_> =
+                    offers.iter().map(|(offered, name)| (*offered, name.as_str())).collect();
                 segmented(ui, &mut naming.offered, &options, true);
             }
             let text = format!("Follows “{parent}” in everything that you did not change.");
             label_color(ui, &text, Type::Small, c.ink_3);
             ui.horizontal(|ui| {
-                save |= ui.add_enabled(can_save, Button::primary("Save").compact()).clicked();
+                save |= ui.add_enabled(problem.is_none(), Button::primary("Save").compact()).clicked();
                 close |= ui.add(Button::quiet("Cancel").compact()).clicked();
             });
         });
-        if save && can_save {
-            let Naming { name, offered } = self.settings.naming.take().unwrap_or_default();
-            self.workspace.save_preset(scope, slot, Some((name.trim(), offered)));
+        if save {
+            self.workspace.save_new_preset(scope, slot, &naming.name, naming.offered);
         } else if close {
-            self.settings.naming = None;
+            self.workspace.back();
         }
     }
 
     fn setting_list(&mut self, ui: &mut Ui) {
-        let mut target = self.settings.target(&self.workspace);
+        let mut target = self.workspace.settings_target();
         let field = ui.memory(|m| m.focused()).filter(|_| ui.ctx().text_edit_focused());
         let is_typed_in = |name: &str, target: &Target| field.is_some_and(|id| types_in(id, name, target));
+        if let Some(id) = self.workspace.take_wanted_setting() {
+            self.settings.reveal = Some((id, None));
+        }
+        let mut lines = self.workspace.settings_lines();
         // Something else may come into view while somebody types, such as a file that was opened. What was typed is for what
         // was on show then.
         if let Some(shown) = self.settings.shown.replace(target.clone())
@@ -441,60 +329,46 @@ impl Shell {
         {
             rslicer_ui::finish_typing(ui.ctx());
             self.settings.shown = Some(shown.clone());
+            for line in &mut lines {
+                if let Line::Setting { target: of, .. } = line
+                    && *of == target
+                {
+                    *of = shown.clone();
+                }
+            }
             target = shown;
         }
-        let filter = self.settings.filter.clone();
-        let searching = !filter.query.trim().is_empty();
+        let searching = !self.workspace.settings.query.trim().is_empty();
         let catalogue = catalogue();
-        let mut actions = Vec::new();
-        let mut everything = false;
+        let (mut actions, mut moves) = (Vec::new(), Vec::new());
+        let insight = self.workspace.insight();
         let editor = self.workspace.editor();
-        let lines = editor.list(&target, &filter);
         if lines.is_empty() {
             ui.add_space(24.0);
-            let (title, body) = match (searching, filter.changed_only) {
-                (true, _) => {
-                    ("No setting matches", "Try another word, or what goes wrong: “stringing”, “warping”.")
-                }
-                (_, true) => ("Nothing changed", "All settings are as the preset has them."),
-                _ => ("Nothing to set here", "Choose a higher level of detail to see more."),
-            };
+            let (title, body) = self.workspace.nothing_listed();
+            let is_filtered = self.workspace.settings.changed_only;
+            let mut everything = false;
             empty_state(ui, Icon::Search, title, body, |ui| {
-                if filter.changed_only && ui.add(Button::new("Show all settings")).clicked() {
-                    everything = true;
-                }
+                everything = is_filtered && ui.add(Button::new("Show all settings")).clicked();
             });
-            self.settings.filter.changed_only &= !everything;
+            self.workspace.settings.changed_only &= !everything;
             return;
         }
         // Rows are measured first and drawn only near the visible part, so 600 settings cost as much as 20.
-        let alone = searching || filter.level == Level::Essentials && !filter.changed_only;
-        let place = |index: usize, level: Option<Level>| -> String {
-            if !searching {
-                return String::new();
-            }
-            let setting = &catalogue.settings[index];
-            let page = &catalogue.pages[setting.place.0];
-            let place = format!("{} · {}", page.title, page.groups[setting.place.1].title);
-            match level.and_then(|l| LEVELS.iter().find(|(level, ..)| *level == l)) {
-                Some((_, name, _)) => format!("{name} · {place}"),
-                None => place,
-            }
-        };
         let rows: Vec<_> = lines
             .iter()
             .map(|line| match line {
-                Line::Setting { index, .. } => Some(editor.row(&target, &catalogue.settings[*index])),
-                Line::Heading { .. } => None,
+                Line::Setting { index, target, .. } => Some(editor.row(target, &catalogue.settings[*index])),
+                _ => None,
             })
             .collect();
         let invalid = |i: usize| match lines[i] {
             Line::Setting { index, .. } => self.workspace.invalid(catalogue.settings[index].id),
-            Line::Heading { .. } => None,
+            _ => None,
         };
         let height = |i: usize| match (&lines[i], &rows[i]) {
-            (Line::Heading { depth: 0, .. }, _) => 40.0,
-            (Line::Heading { .. }, _) => 32.0,
+            (Line::Section { section: Section { group: None, .. }, .. } | Line::Preset { .. }, _) => 40.0,
+            (Line::Diagnosis(_), _) => 110.0,
             (_, Some(row)) if row.changed || searching || invalid(i).is_some() => TALL_ROW,
             _ => ROW,
         };
@@ -512,8 +386,9 @@ impl Shell {
             )
         });
         let calm = reduced_motion(ui.ctx());
-        let scroll =
-            ScrollArea::vertical().id_salt(("settings", &target, filter.level)).auto_shrink([false, false]);
+        let scroll = ScrollArea::vertical()
+            .id_salt(("settings", &target, self.workspace.prefs.tier))
+            .auto_shrink([false, false]);
         scroll.show_viewport(ui, |ui, visible| {
             ui.set_height(total);
             let origin = ui.min_rect().min;
@@ -529,19 +404,48 @@ impl Shell {
             // And the one that somebody types in, wherever it is, or what they typed would be lost.
             let typed = field.and_then(|_| {
                 lines.iter().position(
-                    |l| matches!(l, Line::Setting { index, .. } if is_typed_in(catalogue.settings[*index].name, &target)),
+                    |l| matches!(l, Line::Setting { index, target, .. } if is_typed_in(catalogue.settings[*index].name, target)),
                 )
             });
             let typed = typed.filter(|i| !(first..end).contains(i));
             for i in (first..end).chain(typed) {
                 let rect = Rect::from_min_size(origin + vec2(0.0, tops[i]), vec2(width, height(i)));
                 match (&lines[i], &rows[i]) {
-                    (Line::Heading { title, depth, changed }, _) => {
-                        heading(ui, rect, title, *depth, *changed)
+                    (Line::Section { section, title, changed, is_folded }, _) => {
+                        let depth = usize::from(section.group.is_some());
+                        if heading(ui, rect, title, depth, *changed, Some(*is_folded)) {
+                            moves.push(Move::Fold(*section));
+                        }
                     }
-                    (Line::Setting { index, level }, Some(row)) => {
+                    (Line::Preset { title, changed, .. }, _) => {
+                        heading(ui, rect, title, 0, *changed, None);
+                    }
+                    (Line::Pinned, _) => {
+                        heading(ui, rect, "Pinned", 1, 0, None);
+                    }
+                    (Line::Diagnosis(topic), _) => {
+                        let inner = rect.shrink2(vec2(14.0, 8.0));
+                        ui.scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| {
+                            ui.spacing_mut().item_spacing.y = 4.0;
+                            label(ui, topic.title, Type::Strong);
+                            label_color(ui, topic.advice, Type::Small, colors(ui).ink_2);
+                        });
+                    }
+                    (Line::Dial { dial, is_open }, _) => {
+                        moves.extend(dial_row(ui, rect, insight.dial(*dial), *dial, *is_open));
+                    }
+                    (Line::MoreOf { dial, count }, _) => {
+                        let text = format!("All {count} {} settings", dial.label().to_lowercase());
+                        let inner = rect.shrink2(vec2(20.0, 3.0));
+                        let button = Button::quiet(&text).compact();
+                        let builder = egui::UiBuilder::new().max_rect(inner);
+                        if ui.scope_builder(builder, |ui| ui.add(button)).inner.clicked() {
+                            moves.push(Move::All(*dial));
+                        }
+                    }
+                    (Line::Setting { index, target, is_alone }, Some(row)) => {
                         let setting = &catalogue.settings[*index];
-                        let place = place(*index, *level);
+                        let place = if searching { setting.place_text() } else { String::new() };
                         let mut glow = 0.0;
                         if wanted == Some(i)
                             && let Some((_, since)) = &self.settings.reveal
@@ -553,7 +457,8 @@ impl Shell {
                                 ui.ctx().request_repaint_after_secs(wait);
                             }
                         }
-                        let (target, place, invalid) = (&target, &place, invalid(i));
+                        let (place, invalid, alone) = (&place, invalid(i), *is_alone);
+                        let idle = insight.idle.why(setting);
                         let workspace = &self.workspace;
                         let origins = || workspace.origins(target, setting.id);
                         let file = |origin: &Origin| {
@@ -562,9 +467,9 @@ impl Shell {
                         };
                         let (origins, file) = (&origins, &file);
                         let shown =
-                            SettingRow { setting, row, target, alone, place, invalid, glow, origins, file };
+                            SettingRow { setting, row, target, alone, place, invalid, idle, glow, origins, file };
                         if let Some(action) = shown.show(ui, rect) {
-                            actions.push((setting.id, action));
+                            actions.push((target.clone(), setting.id, action));
                         }
                     }
                     _ => {}
@@ -574,28 +479,30 @@ impl Shell {
         if self.settings.reveal.as_ref().is_some_and(|(_, since)| since.is_some_and(|s| now - s > 1.5)) {
             self.settings.reveal = None;
         }
-        for (id, action) in actions {
+        for one in moves {
+            match one {
+                Move::Fold(section) => self.workspace.toggle_section(section),
+                Move::Open(dial) => self.workspace.toggle_dial(dial),
+                Move::Turn(dial, choice) => {
+                    self.workspace.turn(&self.workspace.print_target(), dial, choice);
+                    if let Some(next) = dial.next_step(choice) {
+                        self.workspace.run(next);
+                    }
+                }
+                Move::All(dial) => self.workspace.show_dial_settings(dial),
+            }
+        }
+        for (target, id, action) in actions {
             match action {
                 RowAction::Set(value) => self.workspace.set_option(&target, id, Some(&value), None),
-                RowAction::Own => {
-                    // It begins with what it has from the printer now.
-                    let printers = id.def().overrides;
-                    let printers = printers.and_then(|id| catalogue.find(id));
-                    let value = printers.map(|s| self.workspace.editor().row(&Target::Printer, s).value);
-                    self.workspace.set_option(&target, id, Some(value.as_deref().unwrap_or("0")), None);
-                }
+                RowAction::Own => self.workspace.give_own_value(&target, id),
                 RowAction::Drag(value) => {
                     let tag = Id::unique((id, &target)).value();
                     self.workspace.set_option(&target, id, Some(&value), Some(tag));
                 }
                 RowAction::DragEnded => self.workspace.seal(),
                 RowAction::Revert => self.workspace.set_option(&target, id, None, None),
-                RowAction::Edit => {
-                    let setting = catalogue.find(id);
-                    let text =
-                        setting.map(|s| self.workspace.editor().row(&target, s).value).unwrap_or_default();
-                    self.settings.block = Some((target.clone(), id, text));
-                }
+                RowAction::Edit => self.workspace.show(Surface::Page(InspectorPage::Text(target, id))),
                 RowAction::File(FileAction::Show(path)) => reveal(&path),
                 RowAction::File(FileAction::Open(path)) => open_text(&path),
             }
@@ -603,9 +510,12 @@ impl Shell {
     }
 
     /// Long text takes the whole panel instead of a dialog.
-    fn block_editor(&mut self, ui: &mut Ui) {
-        let Some((target, id, text)) = &mut self.settings.block else { return };
-        let Some(setting) = self.workspace.catalogue.find(*id) else { return };
+    fn text_page(&mut self, ui: &mut Ui, target: &Target, id: OptionId) {
+        let Some(setting) = self.workspace.catalogue.find(id) else { return };
+        if self.settings.text.as_ref().is_none_or(|(of, known, _)| (of, *known) != (target, id)) {
+            self.settings.text = Some((target.clone(), id, self.workspace.setting_text(target, id)));
+        }
+        let Some((_, _, text)) = &mut self.settings.text else { return };
         let (title, tip) = (setting.title.as_str(), setting.tip);
         let mut done = None;
         egui::Frame::new().inner_margin(12).show(ui, |ui| {
@@ -657,22 +567,69 @@ impl Shell {
         });
         if let Some(apply) = done {
             if apply {
-                let (target, id, text) = (target.clone(), *id, text.clone());
-                self.workspace.set_option(&target, id, Some(&text), None);
+                self.workspace.set_option(target, id, Some(text), None);
             }
-            self.settings.block = None;
+            self.workspace.back();
         }
     }
+}
+
+/// What a click in the list does besides changing a setting.
+enum Move {
+    Fold(Section),
+    Open(Dial),
+    Turn(Dial, usize),
+    All(Dial),
+}
+
+fn dial_row(ui: &mut Ui, rect: Rect, reading: &Reading, dial: Dial, is_open: bool) -> Option<Move> {
+    let c = colors(ui);
+    let mut result = None;
+    let builder = egui::UiBuilder::new()
+        .max_rect(rect.shrink2(vec2(10.0, 3.0)))
+        .layout(egui::Layout::left_to_right(egui::Align::Center))
+        .id_salt(dial);
+    ui.scope_builder(builder, |ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        let icon = if is_open { Icon::ChevronDown } else { Icon::ChevronRight };
+        if icon_button(ui, icon, &format!("Settings of {}", dial.label().to_lowercase())).clicked() {
+            result = Some(Move::Open(dial));
+        }
+        label(ui, dial.label(), Type::Body);
+        if reading.choice.is_none() {
+            label_color(ui, "Custom", Type::Small, c.changed);
+        }
+        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+            let labels = dial.choices();
+            let options = [0, 1, 2].map(|choice| (Some(choice), labels[choice]));
+            let mut choice = reading.choice;
+            if segmented(ui, &mut choice, &options, false)
+                && let Some(choice) = choice
+            {
+                result = Some(Move::Turn(dial, choice));
+            }
+        });
+    });
+    result
 }
 
 /// What can be edited, in bytes.
 pub(super) const LONGEST_TEXT: usize = 200_000;
 
-fn heading(ui: &mut Ui, rect: Rect, title: &str, depth: usize, changed: usize) {
+/// Returns whether it was clicked, if it can be folded.
+fn heading(
+    ui: &mut Ui,
+    rect: Rect,
+    title: &str,
+    depth: usize,
+    changed: usize,
+    is_folded: Option<bool>,
+) -> bool {
     let c = colors(ui);
+    let title_text = if is_folded == Some(true) { format!("{title} …") } else { title.to_owned() };
     let (style, ink) = if depth == 0 { (Type::Heading, c.ink) } else { (Type::Small, c.ink_3) };
     let at = pos2(rect.left() + 14.0, rect.bottom() - if depth == 0 { 14.0 } else { 9.0 });
-    ui.painter().text(at, egui::Align2::LEFT_CENTER, title, style.font(), ink);
+    ui.painter().text(at, egui::Align2::LEFT_CENTER, title_text, style.font(), ink);
     if depth == 0 {
         ui.painter().hline(rect.x_range(), rect.top() + 2.0, egui::Stroke::new(1.0, c.line));
     }
@@ -687,9 +644,14 @@ fn heading(ui: &mut Ui, rect: Rect, title: &str, depth: usize, changed: usize) {
         );
     }
     // Screen readers jump between headings.
-    let response = ui.interact(rect, Id::unique(("heading", title, rect.top() as i32)), egui::Sense::hover());
+    let sense = if is_folded.is_some() { egui::Sense::click() } else { egui::Sense::hover() };
+    let response = ui.interact(rect, Id::unique(("heading", title, rect.top() as i32)), sense);
     ui.ctx().accesskit_node_builder(response.id, |node| {
         node.set_role(egui::accesskit::Role::Heading);
         node.set_label(title);
+        if let Some(is_folded) = is_folded {
+            node.set_expanded(!is_folded);
+        }
     });
+    response.clicked()
 }

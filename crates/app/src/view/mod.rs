@@ -41,7 +41,7 @@ use rslicer_ui::{Button, CommandPalette, Icon, Toast, ToastKind, Toasts, Type, i
 use crate::printers::Printers;
 use crate::state::command::Command;
 use crate::state::customizing::SystemTaste;
-use crate::state::stage::{InspectorPage, Side, Surface};
+use crate::state::stage::Side;
 use crate::state::workspace::{Details, Moment, Note, NoteAction, NoteKind, Pending, Request, Workspace};
 
 /// Jobs for the operating system, done by [`crate::app`].
@@ -107,7 +107,7 @@ pub struct Shell {
 
 impl Shell {
     pub fn new(workspace: Workspace, printers: Printers, render: RenderState) -> Self {
-        let mut shell = Self {
+        Self {
             viewport: viewport::ViewportPanel::new(render, &workspace),
             workspace,
             printers,
@@ -131,9 +131,7 @@ impl Shell {
             sheets: sheets::Sheets::default(),
             problems_open: false,
             region: 0,
-        };
-        shell.settings.filter.level = shell.workspace.prefs.level;
-        shell
+        }
     }
 
     pub fn viewport(&mut self) -> &mut viewport::ViewportPanel {
@@ -142,7 +140,7 @@ impl Shell {
 
     pub fn open_palette(&mut self, query: &str) {
         let rows = self.rows();
-        self.palette_items = palette::Items::build(&self.workspace, &rows, self.settings.slot);
+        self.palette_items = palette::Items::build(&self.workspace, &rows);
         self.palette.open(query);
     }
 
@@ -152,7 +150,7 @@ impl Shell {
     }
 
     pub fn find_setting(&mut self, query: &str) {
-        self.settings.filter.query = query.into();
+        self.workspace.settings.query = query.into();
     }
 
     pub fn open_files(&mut self, paths: Vec<PathBuf>) {
@@ -221,7 +219,6 @@ impl Shell {
             self.project = self.workspace.moment();
             rslicer_ui::drop_typing(ctx);
             self.left.close_editor();
-            self.settings.close_editor();
             self.sheets.calibrating = Default::default();
             self.viewport.asking = None;
             self.palette.close();
@@ -395,17 +392,10 @@ impl Shell {
             }
         }
         if !typing && ctx.input(|i| i.key_pressed(Key::Escape)) {
-            self.escape();
+            self.workspace.escape();
         }
         if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::F6)) {
             self.next_region(ui);
-        }
-    }
-
-    /// Closes or cancels the most local thing.
-    fn escape(&mut self) {
-        if self.sheet().is_some() || !self.settings.close_editor() {
-            self.workspace.escape();
         }
     }
 
@@ -438,7 +428,6 @@ impl Shell {
                 Request::Ask(pending) => self.ask(pending),
                 Request::Palette => self.open_palette(""),
                 Request::FindSetting => self.settings.focus_search = true,
-                Request::ShowSetting(id) => self.show_setting(id),
                 Request::Frame(bounds) => self.viewport.frame(&bounds),
                 Request::View(view) => self.viewport.look(view),
                 Request::ToggleOrthographic => {
@@ -449,11 +438,6 @@ impl Shell {
                 Request::ToggleGcode => self.viewport.gcode = !self.viewport.gcode,
             }
         }
-    }
-
-    fn show_setting(&mut self, id: rslicer_config::OptionId) {
-        self.workspace.show(Surface::Page(InspectorPage::Settings));
-        self.settings.reveal(&self.workspace, id);
     }
 }
 

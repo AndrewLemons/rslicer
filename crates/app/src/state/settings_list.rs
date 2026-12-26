@@ -5,8 +5,8 @@ use rslicer_config::{DynamicConfig, Lookup, OptionId, Value, keys};
 use rslicer_model::{Document, ObjectId, PartId, Setup};
 use rslicer_ui::fuzzy;
 
-use super::catalogue::{self, Catalogue, Level, Scope, Setting, Variant};
-use super::guide;
+use super::catalogue::{self, Catalogue, Scope, Setting, Variant};
+use super::guide::{self, topics::topics};
 use super::resolved::Resolved;
 
 /// Whose settings are being edited.
@@ -51,21 +51,6 @@ pub struct Row {
     pub mixed: bool,
     /// Another nozzle has another value.
     pub varies: bool,
-}
-
-#[derive(Clone, PartialEq, Debug)]
-pub enum Line {
-    /// Page or group title, with its depth (0 or 1) and how many of its settings are changed.
-    Heading { title: String, depth: usize, changed: usize },
-    /// Index into [`Catalogue::settings`]; `level` is set if the setting is hidden at the current level.
-    Setting { index: usize, level: Option<Level> },
-}
-
-#[derive(Clone, PartialEq, Debug, Default)]
-pub struct Filter {
-    pub query: String,
-    pub level: Level,
-    pub changed_only: bool,
 }
 
 /// Reads settings of a target.
@@ -170,91 +155,12 @@ impl<'a> Editor<'a> {
         settings.into_iter().any(|s| catalogue::varies(s.def(), self.value(target, s.id)))
     }
 
-    /// The panel's lines, in order.
-    pub fn list(&self, target: &Target, filter: &Filter) -> Vec<Line> {
-        let changed = self.changed(target);
-        let offered = |i: usize| {
-            let s = &self.catalogue.settings[i];
-            s.scope == target.scope()
-                && (!target.is_override() || s.per_object)
-                && (!filter.changed_only || changed.binary_search(&i).is_ok())
-        };
-        let query = filter.query.trim();
-        if !query.is_empty() {
-            return self
-                .search(query)
-                .into_iter()
-                .filter(|(i, _)| offered(*i))
-                .take(60)
-                .map(|(index, _)| Line::Setting { index, level: self.hidden(index, filter.level) })
-                .collect();
-        }
-        let mut lines = Vec::new();
-        if filter.level == Level::Essentials && !filter.changed_only {
-            let mut group = "";
-            for essential in guide::essentials(target.scope()) {
-                let Some(index) =
-                    self.catalogue.index_in(target.scope(), essential.name).filter(|&i| offered(i))
-                else {
-                    continue;
-                };
-                if group != essential.group {
-                    group = essential.group;
-                    lines.push(Line::Heading { title: group.into(), depth: 1, changed: 0 });
-                }
-                lines.push(Line::Setting { index, level: None });
-            }
-            return lines;
-        }
-        for page in self.catalogue.pages.iter().filter(|p| p.scope == target.scope()) {
-            let page_at = lines.len();
-            for group in &page.groups {
-                let shown: Vec<usize> = group
-                    .settings
-                    .iter()
-                    .copied()
-                    .filter(|&i| offered(i))
-                    .filter(|&i| filter.changed_only || self.hidden(i, filter.level).is_none())
-                    .collect();
-                if shown.is_empty() {
-                    continue;
-                }
-                if lines.len() == page_at {
-                    let count = changed.iter().filter(|&&i| {
-                        std::ptr::eq(&self.catalogue.pages[self.catalogue.settings[i].place.0], page)
-                    });
-                    lines.push(Line::Heading { title: page.title.into(), depth: 0, changed: count.count() });
-                }
-                let count = shown.iter().filter(|i| changed.binary_search(i).is_ok()).count();
-                lines.push(Line::Heading { title: group.title.into(), depth: 1, changed: count });
-                lines.extend(shown.into_iter().map(|index| Line::Setting { index, level: None }));
-            }
-        }
-        lines
-    }
-
-    /// The setting's level if a panel at `level` would not list it.
-    fn hidden(&self, index: usize, level: Level) -> Option<Level> {
-        let setting = &self.catalogue.settings[index];
-        let hidden = match level {
-            Level::Essentials => guide::essentials(setting.scope).iter().all(|e| e.name != setting.name),
-            level => setting.level > level,
-        };
-        hidden.then_some(setting.level.max(Level::Standard))
-    }
-
     /// Settings that match, best first. Knows labels, names, what OrcaSlicer calls them, explanations and everyday words.
     pub fn search(&self, query: &str) -> Vec<(usize, i32)> {
         let words = query.to_lowercase();
         // The order in which the guide lists settings is their order of usefulness.
-        let everyday: Vec<(&str, i32)> = guide::EVERYDAY
-            .iter()
-            .filter(|(phrases, _)| {
-                words
-                    .split_whitespace()
-                    .all(|w| w.len() > 2 && phrases.split_whitespace().any(|p| p.starts_with(w)))
-            })
-            .flat_map(|(_, keys)| keys.iter().enumerate().map(|(i, key)| (*key, 990 - 10 * i as i32)))
+        let everyday: Vec<(&str, i32)> = topics(query)
+            .flat_map(|topic| topic.settings.iter().enumerate().map(|(i, name)| (*name, 990 - 10 * i as i32)))
             .collect();
         let mut found: Vec<(usize, i32)> = self
             .catalogue
@@ -271,7 +177,7 @@ impl<'a> Editor<'a> {
                 let told = (words.len() > 3 && s.tip.to_lowercase().contains(&words)).then_some(1);
                 let useful = if guide::plain(s.name).is_some() { 25 } else { 20 - 10 * s.level as i32 };
                 // What a filament replaces of the printer has the same name, and is seldom what somebody means.
-                let useful = if OptionId::from_name(s.name) == Some(s.id) { useful } else { useful - 5 };
+                let useful = if OptionId::from_name(s.name) == Some(s.id) { useful } else { useful - 15 };
                 named.max(known).max(told).map(|score| (i, score + useful))
             })
             .collect();
@@ -415,15 +321,6 @@ mod tests {
             let index = catalogue.index_in(target.scope(), name).unwrap();
             self.editor().row(target, &catalogue.settings[index])
         }
-
-        fn keys(&self, target: &Target, filter: &Filter) -> Vec<&'static str> {
-            let lines = self.editor().list(target, filter);
-            let settings = lines.iter().filter_map(|l| match l {
-                Line::Setting { index, .. } => Some(catalogue::catalogue().settings[*index].name),
-                Line::Heading { .. } => None,
-            });
-            settings.collect()
-        }
     }
 
     #[test]
@@ -449,8 +346,8 @@ mod tests {
         f.write(&target, "wall.loops", Some("6"));
         let row = f.row(&target, "wall.loops");
         assert_eq!((row.value.as_str(), row.base.as_str(), row.changed), ("6", "3", true));
-        assert_eq!(f.keys(&target, &Filter { changed_only: true, ..Filter::default() }), ["wall.loops"]);
-        assert!(!f.keys(&target, &Filter::default()).contains(&"sequence.mode"));
+        let index = catalogue::catalogue().index_in(Scope::Print, "wall.loops").unwrap();
+        assert_eq!(f.editor().changed(&target), [index]);
     }
 
     #[test]
@@ -465,17 +362,5 @@ mod tests {
         assert_eq!(first("layer height"), "layer.height");
         assert_eq!(first("wall.loops"), "wall.loops");
         assert_eq!(first("wall_loops"), "wall.loops", "what OrcaSlicer calls it");
-    }
-
-    #[test]
-    fn levels_nest_and_search_looks_everywhere() {
-        let f = Fixture::new();
-        let count = |level| f.keys(&Target::Print, &Filter { level, ..Filter::default() }).len();
-        assert_eq!(count(Level::Essentials), guide::essentials(Scope::Print).len());
-        assert!(count(Level::Standard) < count(Level::Advanced));
-        assert!(count(Level::Advanced) < count(Level::Expert));
-        let lines =
-            f.editor().list(&Target::Print, &Filter { query: "elephant foot".into(), ..Filter::default() });
-        assert!(matches!(lines[0], Line::Setting { level: Some(Level::Advanced), .. }));
     }
 }

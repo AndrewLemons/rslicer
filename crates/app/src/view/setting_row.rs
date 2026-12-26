@@ -49,6 +49,8 @@ pub struct SettingRow<'a> {
     pub place: &'a str,
     /// Why the value cannot be used, if so. Takes the second line.
     pub invalid: Option<&'a str>,
+    /// Why the setting does nothing now, if so.
+    pub idle: Option<&'static str>,
     /// 0 to 1, fading: the row was just looked for.
     pub glow: f32,
     /// Where the value comes from. Only asked when somebody looks.
@@ -97,7 +99,8 @@ impl SettingRow<'_> {
         let first = Rect::from_min_size(text.min, vec2(text.width(), ROW));
         let builder =
             UiBuilder::new().max_rect(first).layout(egui::Layout::left_to_right(egui::Align::Center));
-        ui.scope_builder(builder, |ui| rslicer_ui::truncated(ui, title, Type::Body, c.ink));
+        let ink = if self.idle.is_some() { c.ink_3 } else { c.ink };
+        ui.scope_builder(builder, |ui| rslicer_ui::truncated(ui, title, Type::Body, ink));
         let second = Rect::from_min_max(
             pos2(text.left(), rect.top() + 26.0),
             pos2(rect.right() - 12.0, rect.bottom()),
@@ -177,6 +180,9 @@ impl SettingRow<'_> {
         }
         if is_shown && let Some(origin) = (self.origins)().first() {
             facts.push(("Set by", provenance::in_short(origin)));
+        }
+        if let Some(why) = self.idle {
+            facts.push(("Does nothing now", why.to_owned()));
         }
         facts.push(("In files", s.name.to_owned()));
         let explanation = Explanation { title: &s.title, body, facts: &facts, shortcut: "" };

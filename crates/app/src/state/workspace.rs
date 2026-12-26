@@ -45,6 +45,7 @@ use super::prefs::Prefs;
 use super::project;
 use super::resolved::Resolved;
 use super::settings_list::{self, Editor, Target};
+use super::settings_view::SettingsView;
 use super::shelf::{Imported, Reading, Shelf, Task, Told};
 use super::stage::{InspectorPage, LibraryTab, Place, PrinterPage, Sheet, Side, Stage, Surface};
 use crate::engine::{
@@ -171,8 +172,6 @@ pub enum Request {
     Explain(Details),
     Palette,
     FindSetting,
-    /// Scrolls to a setting and draws attention to it.
-    ShowSetting(OptionId),
     Frame(Aabb),
     View(View),
     ToggleOrthographic,
@@ -280,8 +279,9 @@ pub struct Workspace {
     partly_read: Option<PathBuf>,
     pub notes: Vec<Note>,
     pub requests: Vec<Request>,
-    /// Which nozzle's values the settings panel shows where they can differ, counted from zero.
-    pub nozzle: usize,
+    /// Which nozzle's values the settings show where they can differ, counted from zero.
+    pub(super) nozzle: usize,
+    pub settings: SettingsView,
     history: History<Document>,
     /// Changes of the user's presets, by the state of the project after them. Taking back the step takes them back.
     library_steps: HashMap<u64, Vec<rslicer_presets::Change>>,
@@ -368,6 +368,7 @@ impl Workspace {
             notes: Vec::new(),
             requests: Vec::new(),
             nozzle: 0,
+            settings: SettingsView::default(),
             resolved: Arc::new(Resolved::new(&Document::default(), &Default::default())),
             basis: Basis::default(),
             offers: presets::Cached::default(),
@@ -594,21 +595,9 @@ impl Workspace {
         self.document().objects.iter().filter(chosen).map(|o| o.id).collect()
     }
 
-    /// Whose settings the panel edits when it shows print settings.
-    pub fn print_target(&self) -> Target {
-        if self.selection.is_new {
-            return Target::Print;
-        }
-        if let Some(part) = self.selection.part {
-            return Target::Part(part);
-        }
-        if let Some((object, index)) = self.selected_range() {
-            return Target::Range(object, index);
-        }
-        match self.selected_objects() {
-            objects if objects.is_empty() => Target::Print,
-            objects => Target::Objects(objects),
-        }
+    /// Which nozzle's values the settings show, counted from zero.
+    pub fn nozzle(&self) -> usize {
+        self.nozzle
     }
 
     pub fn editor(&self) -> Editor<'_> {
@@ -1017,7 +1006,7 @@ impl Workspace {
             self.requests.push(Request::Frame(self.selection_bounds()));
         }
         if let Some(id) = problem.setting {
-            self.requests.push(Request::ShowSetting(id));
+            self.show_setting(id);
         }
     }
 

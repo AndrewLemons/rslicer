@@ -8,7 +8,7 @@ use super::Shell;
 use super::pickers::Rows;
 use crate::state::catalogue::Scope;
 use crate::state::command::Command;
-use crate::state::guide;
+use crate::state::guide::topics::{TOPICS, Topic};
 use crate::state::settings_list::Target;
 use crate::state::workspace::{Request, Workspace};
 
@@ -31,8 +31,7 @@ pub struct Items {
 }
 
 impl Items {
-    /// `slot` is the filament to change if the selection does not say.
-    pub fn build(w: &Workspace, rows: &Rows, slot: usize) -> Self {
+    pub fn build(w: &Workspace, rows: &Rows) -> Self {
         let mut all = Self::default();
         let mut add = |icon, title: String, detail: String, keywords: String, shortcut: &str, target| {
             all.items.push(PaletteItem { icon, title, detail, keywords, shortcut: shortcut.into() });
@@ -79,8 +78,8 @@ impl Items {
             };
             let value = setting.display(&editor.row(&target, setting).value);
             let detail = if value.len() > 32 { String::new() } else { value };
-            let everyday = guide::EVERYDAY.iter().filter(|(_, keys)| keys.contains(&setting.name));
-            let words = everyday.map(|(words, _)| *words).collect::<Vec<_>>().join(" ");
+            let topics = TOPICS.iter().filter(|topic| topic.settings.contains(&setting.name));
+            let words = topics.map(Topic::keywords).collect::<Vec<_>>().join(" ");
             // What OrcaSlicer calls it finds it too.
             let keywords = format!("{} {} {words}", setting.name, setting.id.orca_name().unwrap_or_default());
             add(icon, setting.title.clone(), detail, keywords, "", Destination::Setting(setting.id));
@@ -96,7 +95,7 @@ impl Items {
             );
         }
         let count = document.filament_count();
-        let slot = w.selected_filament().unwrap_or(slot).min(count.saturating_sub(1));
+        let slot = w.selected_filament().unwrap_or(w.shown_filament()).min(count.saturating_sub(1));
         for row in rows.filaments.iter().filter(|row| !row.is_first) {
             let detail = if count > 1 { format!("For filament {}", slot + 1) } else { row.group.to_string() };
             add(
@@ -126,7 +125,7 @@ impl Shell {
             }
             Destination::Quality(key) => self.workspace.choose_quality(&key),
             Destination::Filament(slot, key) => self.workspace.choose_filament(slot, &key),
-            Destination::Setting(id) => self.show_setting(id),
+            Destination::Setting(id) => self.workspace.show_setting(id),
         }
     }
 }
@@ -142,8 +141,9 @@ mod tests {
         w.add_filament();
         w.run(Command::AddCube);
         let slot = |w: &mut Workspace, shown| {
+            w.show_scope(Scope::Filament, shown);
             let rows = Rows::of(&w.offers(), &w.presets().libraries, "", &[]);
-            let targets = Items::build(w, &rows, shown).targets;
+            let targets = Items::build(w, &rows).targets;
             targets
                 .into_iter()
                 .find_map(|t| if let Destination::Filament(slot, _) = t { Some(slot) } else { None })

@@ -728,9 +728,14 @@ impl Workspace {
     }
 
     pub(super) fn revert_target(&mut self, label: &str, target: &Target) {
+        self.revert_targets(label, std::slice::from_ref(target));
+    }
+
+    /// In one step.
+    pub(in crate::state) fn revert_targets(&mut self, label: &str, targets: &[Target]) {
         // What the panel does not list, such as the filament, is no setting to the user.
         let stays = |id: OptionId| catalogue::catalogue().find(id).is_none();
-        self.edit(label, None, |document| match target {
+        let revert = |document: &mut Document, target: &Target| match target {
             Target::Objects(ids) => ids.iter().for_each(|id| {
                 if let Some(object) = document.object_mut(*id) {
                     object.settings.retain(|id, _| stays(id));
@@ -754,7 +759,8 @@ impl Workspace {
                     *edits = DynamicConfig::default();
                 }
             }
-        });
+        };
+        self.edit(label, None, |document| targets.iter().for_each(|target| revert(document, target)));
     }
 
     // ---- Filaments ----

@@ -569,6 +569,7 @@ impl Workspace {
         self.file = file;
         self.partly_read = None;
         self.stage.forget_project();
+        self.settings.forget_project();
         self.stage.go(Place::Prepare);
         self.refresh();
         self.requests.push(Request::Frame(self.plate_bounds(self.plate)));

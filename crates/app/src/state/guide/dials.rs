@@ -10,7 +10,7 @@ use crate::state::command::Command;
 use crate::state::resolved::Resolved;
 use crate::state::settings_list::{self, Editor, Target};
 
-#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Dial {
     Strength,
     Supports,

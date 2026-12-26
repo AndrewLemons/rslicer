@@ -72,6 +72,7 @@ fn another_nozzle_is_no_other_printer() {
 #[test]
 fn a_value_says_where_it_is_from() {
     let mut harness = workshop();
+    click(&mut harness, "Settings of strength");
     let field = harness.get_by_role_and_label(Role::SpinButton, "Top solid layers").rect();
     let at = field.left_center() - vec2(150.0, 0.0);
     harness.hover_at(at);
@@ -91,6 +92,7 @@ fn the_file_of_a_value_is_shown_and_ones_own_can_be_opened() {
     w.set_setting(&Target::Print, "wall.loops", Some("4"), None);
     w.save_preset(Scope::Print, 0, Some(("Sturdy", Offered::Anywhere)));
     settle(&mut harness);
+    click(&mut harness, "Settings of strength");
     let field = harness.get_by_role_and_label(Role::SpinButton, "Wall loops").rect();
     let at = field.left_center() - vec2(150.0, 0.0);
     harness.hover_at(at);

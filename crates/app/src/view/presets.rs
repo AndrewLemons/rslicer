@@ -447,7 +447,7 @@ impl Shell {
             }
             lines.push(Line::Offer(row));
         }
-        let slot = self.settings.target(&self.workspace).slot();
+        let slot = if scope == Scope::Filament { self.workspace.shown_filament() } else { 0 };
         let current = self.workspace.key(scope, slot).cloned();
         let choose = |shell: &mut Self, key: &PresetKey| match scope {
             Scope::Filament => shell.workspace.choose_filament(slot, key),

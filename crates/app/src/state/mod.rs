@@ -15,6 +15,7 @@ pub mod project;
 pub mod resolved;
 pub mod salvage;
 pub mod settings_list;
+pub mod settings_view;
 pub mod shelf;
 pub mod stage;
 pub mod workspace;

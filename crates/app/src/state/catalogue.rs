@@ -6,7 +6,6 @@ use std::collections::HashMap;
 use std::sync::LazyLock;
 
 use rslicer_config::{Choice, Editor, Kind, Mode, OptionDef, OptionId, Per, PresetKind, Value, text};
-use serde::{Deserialize, Serialize};
 
 use super::guide;
 
@@ -29,17 +28,23 @@ impl Scope {
         }
     }
 
+    pub fn label(self) -> &'static str {
+        match self {
+            Self::Print => "Process",
+            Self::Filament => "Filament",
+            Self::Printer => "Printer",
+        }
+    }
+
     /// Where presets store an option, if they do.
     pub fn of(id: OptionId) -> Option<Self> {
         Self::ALL.into_iter().find(|scope| id.is_in(scope.kind()))
     }
 }
 
-/// How much experience a setting asks for.
-#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug, Default, Serialize, Deserialize)]
+/// How much experience a setting asks for. Settings for everybody come first where several match.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Debug)]
 pub enum Level {
-    #[default]
-    Essentials,
     Standard,
     Advanced,
     Expert,
@@ -86,6 +91,18 @@ impl Setting {
 
     pub fn choices(&self) -> &'static [Choice] {
         self.def().choices
+    }
+
+    /// Where it is listed: *Process · Strength · Infill*.
+    pub fn place_text(&self) -> String {
+        let page = &catalogue().pages[self.place.0];
+        let group = page.groups[self.place.1].title;
+        let scope = page.scope.label();
+        match page.title {
+            title if title == scope => format!("{scope} · {group}"),
+            title if title == group => format!("{scope} · {title}"),
+            title => format!("{scope} · {title} · {group}"),
+        }
     }
 
     /// The value as a person reads it: with its unit, or the choice's label.

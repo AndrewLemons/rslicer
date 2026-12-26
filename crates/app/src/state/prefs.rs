@@ -1,6 +1,6 @@
 //! Preferences and window layout, kept between sessions.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use rslicer_device::PrinterConfig;
@@ -10,11 +10,11 @@ use rslicer_render::{FeaturePalette, Ramp};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::catalogue::Level;
 use super::customizing::{Accent, Contrast, Density, Dock, Pins, SystemTaste};
 use super::disk::{DiskError, back_up, write_atomically};
 use super::navigation::Mouse;
 use super::salvage::{Salvaged, salvage};
+use super::settings_view::Tier;
 use super::stage::Layout;
 
 /// Of the file. Raise it when a field changes its meaning, and convert the old one in [`Prefs::load`]. New fields only
@@ -74,7 +74,9 @@ pub struct Prefs {
     pub ramp: RampChoice,
     pub auto_slice: bool,
     pub step: StepDetail,
-    pub level: Level,
+    pub tier: Tier,
+    /// Sections of the settings that are closed, by name.
+    pub folded: BTreeSet<String>,
 
     pub layout: Layout,
     /// How often the focus mode was entered, up to where nobody needs a hint any more.
@@ -239,7 +241,8 @@ impl Default for Prefs {
             ramp: RampChoice::Viridis,
             auto_slice: false,
             step: StepDetail::default(),
-            level: Level::Essentials,
+            tier: Tier::default(),
+            folded: BTreeSet::new(),
             layout: Layout::default(),
             focus_hints: 0,
             window: None,
