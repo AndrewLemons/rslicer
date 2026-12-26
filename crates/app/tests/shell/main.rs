@@ -418,6 +418,12 @@ fn wait_for(harness: &mut Harness<'static, App>, label: &str) {
     panic!("“{label}” never appeared");
 }
 
+/// Follows the last message to the printer. There can be two: that the file is on its way stays for a time of its own, and a
+/// slow computer gets to show that the print began before it is over.
+fn watch(harness: &mut Harness<'static, App>) {
+    harness.query_all_by_label("Watch").last().expect("a message about the print").click();
+}
+
 fn fill(harness: &mut Harness<'static, App>, label: &str, text: &str) {
     harness.get_by_role_and_label(Role::TextInput, label).focus();
     harness.run_steps(2);
@@ -479,7 +485,7 @@ fn a_plate_goes_to_the_printer() {
         std::thread::sleep(Duration::from_millis(10));
     }
     assert!(is_printing(&harness));
-    harness.get_by_label("Watch").click();
+    watch(&mut harness);
     wait_for(&mut harness, "Stop…");
     // The light answers at once, the printer a little later.
     harness.get_by_role_and_label(Role::Switch, "Light").click();
@@ -713,7 +719,7 @@ fn the_first_print_of_a_new_user() {
     wait_for(&mut harness, "Watch");
     harness.run_steps(12);
     picture(&mut harness, "sending");
-    harness.get_by_label("Watch").click();
+    watch(&mut harness);
     harness.run_steps(3);
     picture(&mut harness, "watching");
     wait_for(&mut harness, "Stop…");
