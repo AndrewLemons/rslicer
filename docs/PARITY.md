@@ -104,6 +104,8 @@ How it scores:
   number of the printer out of files; `plugins`, `print_plugin_config_overrides`, `printer_plugin_config_overrides` and
   `slicing_pipeline_plugin`, always empty, since Orca's plugins are out of scope; and `flush_volumes_vector`, which the
   reference's command line leaves at eight values whatever the number of filaments, and which nothing reads.
+  `filament_ids` may be empty in the reference alone: its command line knows only the id that the very file names, not the one
+  that it inherits. Otherwise they are Orca's ids; only what goes to a printer of Bambu Lab has that maker's (`GFA00`).
 - The reference ends a vase with a layer that does not rise and prints the last ring once more, with less and less plastic. We
   print the same ring as part of the last layer. Such a layer, at the same height and along the same lines as the one
   below, is scored together with it.
@@ -394,11 +396,7 @@ The whole corpus on 24 December 2026: 134 cases, 63 pass, 10 warn, 61 fail. Safe
 means of rslicer / OrcaSlicer: wall time 0.18 (this run on a busy machine; the reference from the cache), peak memory 0.22, free
 span of bridges over infill 0.96. A case fails if a single row does, so most of these prints agree to more than 99.8% in coverage.
 
-On 25 December 2026, with the presets of the corpus read through the border to OrcaSlicer, all rows about the print are as in this
-table, but the row "Config block" fails in all 134 cases. What differs are notes about presets: `filament_ids` (131 cases; for
-printers of Bambu Lab, the reference's command line leaves them empty), `print_compatible_printers` (122) and
-`different_settings_to_system` (105, which lacks what `--set` changes), and a few more. Only one that does something differs:
-`flush_volumes_matrix` in `dual-nozzle`, on purpose.
+On 25 December 2026, with the presets of the corpus read through the border to OrcaSlicer, the counts and all rows are the same.
 
 | Cases that fail | Rows | Cause |
 | --- | --- | --- |
@@ -410,7 +408,9 @@ printers of Bambu Lab, the reference's command line leaves them empty), `print_c
 | `idler-rrf`; `idler-repetier`, `idler-delta`, `avoid-walls` | Speed; Time | Slowing down for lines that curl up |
 | `idler-repetier` | Layer commands | Acceleration for the bridge that is on another layer |
 | `idler-mk4s` | Start G-code | Outline of a skirt without loops |
-| `adaptive-layers`, `idler-a1`, `idler-mk4s` | Config block | Only notes about presets: `different_settings_to_system`, `compatible_*` |
+| `adaptive-layers` | Config block | `different_settings_to_system`: the project declares a change of a process that the case replaces, and the reference keeps the note |
+| `idler-mk4s`, `tower-type2-*` (3), `dual-nozzle` | Config block | `extruder_variant_list`: a printer has all its types of nozzles here, where Orca has another preset for some, or another order. The nozzle that prints is the same |
+| `toolchanger`, `dual-nozzle` | Config block | One value for each tool where the reference leaves one or none (`extruder_max_nozzle_count`, `grab_length`, `physical_extruder_map`, `extruder_bed_exclude_volumes`), and `10` for `10.0` in `filament_ramming_parameters`; `flush_volumes_matrix` of `dual-nozzle` on purpose, see below |
 | `overhang-walls` | Jerk | The reference forgets inner walls that hang over |
 | `brim-auto_brim` | Time | The reference gives small layers less time than they need |
 | `support-grid`, `support-tree_*` (3) | Volume, Coverage | Simpler outlines of supports, and overhangs that the reference loses |

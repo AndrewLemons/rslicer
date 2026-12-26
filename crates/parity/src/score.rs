@@ -855,6 +855,13 @@ fn config_row(a: &Print, b: &Print) -> Row {
                         || number(p).zip(number(q)).is_some_and(|(p, q)| (p - q).abs() < 1e-4)
                 })
     };
+    // The reference's command line only knows the id of a filament if the very file names it, not the one that it inherits
+    // from. Its window and rslicer always know it.
+    let same_ids = |reference: &str, own: &str| {
+        let empty = |id: &str| id.is_empty() || id == "\"\"";
+        reference.split(';').count() == own.split(';').count()
+            && reference.split(';').zip(own.split(';')).all(|(id, own)| empty(id) || id == own)
+    };
     let mut keys: Vec<&String> = a.config.keys().chain(b.config.keys()).collect();
     keys.sort_unstable();
     keys.dedup();
@@ -864,6 +871,7 @@ fn config_row(a: &Print, b: &Print) -> Row {
         .iter()
         .filter_map(|key| match (a.config.get(*key), b.config.get(*key)) {
             (Some(x), Some(y)) if same(x, y) => None,
+            (Some(x), Some(y)) if *key == "filament_ids" && same_ids(x, y) => None,
             (Some(x), Some(y)) => Some(format!("{key}: {} vs {}", show(y), show(x))),
             (Some(x), None) => Some(format!("{key}: missing ({})", show(x))),
             (None, _) => Some(format!("{key}: extra")),
@@ -1095,6 +1103,21 @@ mod tests {
             assert_eq!(status(&compare(&more, &plain), "Config block"), expected);
             assert_eq!(status(&compare(&plain, &more), "Config block"), expected);
         }
+    }
+
+    #[test]
+    fn ids_of_filaments_may_only_be_missing_in_the_reference() {
+        let with = |ids: &str| {
+            let mut print = print(0.0, 1800, 1.5);
+            print.config.insert("filament_ids".to_owned(), ids.to_owned());
+            print
+        };
+        let row =
+            |reference: &str, ours: &str| status(&compare(&with(reference), &with(ours)), "Config block");
+        assert_eq!(row(";OFb", "OFa;OFb"), Status::Pass);
+        assert_eq!(row("OFa;OFb", ";OFb"), Status::Fail);
+        assert_eq!(row(";OFb", "OFa;OFc"), Status::Fail);
+        assert_eq!(row("", "OFa;OFb"), Status::Fail);
     }
 
     #[test]

@@ -29,6 +29,16 @@ pub fn official_with_assets() -> Arc<Library> {
     LIBRARY.get_or_init(open).clone()
 }
 
+/// What printers of Bambu Lab call filaments (`GFA00`), with the ids that Orca has for them in projects (`OFoiVqVM`).
+///
+// Orca: resources/printers/bambu_filament_ids.json
+pub fn bambu_filament_ids() -> impl Iterator<Item = (&'static str, &'static str)> {
+    include_str!("../data/bambu_filament_ids.tsv").lines().filter_map(|line| {
+        let mut fields = line.split('\t');
+        Some((fields.next()?, fields.next()?))
+    })
+}
+
 /// The text of `interop/orca.toml`: what OrcaSlicer calls these presets. It is unpacked each time, because it is large and
 /// only needed to open and save files of that program.
 pub fn orca_names() -> String {

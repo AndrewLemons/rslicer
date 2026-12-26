@@ -1090,9 +1090,7 @@ fn choose<T: Clone + Ord>(values: &BTreeMap<Place, T>, default_nozzle: Option<u1
 ///
 // Orca: PresetBundle.cpp::PresetBundle::load_bambu_filament_ids
 fn bambu_filament_id(preset: &str) -> Option<&'static str> {
-    const IDS: &str = include_str!("../../data/bambu_filament_ids.tsv");
-    let mut pairs = IDS.lines().filter_map(|line| line.split_once('\t'));
-    pairs.find(|(_, rest)| rest.split('\t').next() == Some(preset)).map(|(bambu, _)| bambu)
+    rslicer_library::bambu_filament_ids().find(|(_, orca)| *orca == preset).map(|(bambu, _)| bambu)
 }
 
 /// What presets for one flavor of G-code are called.

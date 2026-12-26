@@ -603,7 +603,7 @@ mod tests {
                 while setup.filaments.len() < colors {
                     setup.filaments.push(setup.filaments[0].clone());
                 }
-                let config = Chosen::new(setup.clone(), libraries.clone()).unwrap().config;
+                let config = Chosen::new(setup.clone(), libraries.clone(), Vec::new()).unwrap().config;
                 let is_belt = config.get_or_default(keys::BELT_PRINTER);
                 let middle = rslicer_model::BuildVolume::of(&config).outline.bounds().center();
                 let mut document = Document::default();

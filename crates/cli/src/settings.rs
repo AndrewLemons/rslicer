@@ -71,6 +71,8 @@ pub struct Given {
     filaments: Vec<PresetKey>,
     /// The libraries of files that are given by path. Anybody can have written those.
     strangers: Vec<LibraryId>,
+    /// What files of OrcaSlicer say about them.
+    stated: Vec<orca::Stated>,
     typed: Typed,
     as_saved: bool,
 }
@@ -81,6 +83,7 @@ pub struct Chosen {
     /// Everything that the presets are from.
     pub libraries: Libraries,
     pub config: DynamicConfig,
+    stated: Vec<orca::Stated>,
     /// For projects.
     pub foreign: Foreign,
 }
@@ -124,10 +127,12 @@ impl Args {
             return Err(missing(path));
         }
         let mut of_orca = Vec::new().into_iter();
+        let mut stated = Vec::new();
         let mut strangers = Vec::new();
         if !paths.is_empty() {
             let files = orca::load_files(&data.libraries, &paths)?;
             of_orca = files.presets.into_iter();
+            stated = files.stated;
             strangers.extend(files.library.iter().map(|library| library.id().clone()));
             files.library.map(|library| data.libraries.insert(library));
         }
@@ -167,6 +172,7 @@ impl Args {
             process: of(Kind::Process).next(),
             filaments: of(Kind::Filament).collect(),
             strangers,
+            stated,
             typed,
             as_saved: self.as_saved,
             data,
@@ -284,7 +290,7 @@ impl Given {
             told.iter().for_each(|text| warn(text));
         }
         self.typed.put_in(&mut setup);
-        Chosen::new(setup, libraries.clone())
+        Chosen::new(setup, libraries.clone(), self.stated.clone())
     }
 
     /// The presets of a project, with those of the arguments in their place. They become the presets of its document.
@@ -297,9 +303,10 @@ impl Given {
     /// Also returns what the user should know about it.
     pub fn take_over(&self, project: &mut Project) -> Result<(Chosen, Vec<String>)> {
         let mut texts = Vec::new();
+        let mut stated = self.stated.clone();
         let (mut setup, library) = match &project.presets {
             Some(carried) => self.open_own(carried, project, &mut texts)?,
-            None => self.open_foreign(project, &mut texts)?,
+            None => self.open_foreign(project, &mut texts, &mut stated)?,
         };
         project.document.library = library;
         let libraries = project.document.libraries(&self.data.libraries);
@@ -311,7 +318,7 @@ impl Given {
         texts.extend(foreign::of_project(&project.document, &libraries, &setup, &strangers, sets)?);
         self.typed.put_in(&mut setup);
         project.document.set_setup(setup.clone());
-        Ok((Chosen::new(setup, libraries)?, texts))
+        Ok((Chosen::new(setup, libraries, stated)?, texts))
     }
 
     /// A project of ours.
@@ -381,6 +388,7 @@ impl Given {
         &self,
         project: &Project,
         texts: &mut Vec<String>,
+        stated: &mut Vec<orca::Stated>,
     ) -> Result<(Setup, Option<Arc<Library>>)> {
         let document = &project.document;
         let config = &document.profiles.project;
@@ -414,6 +422,7 @@ impl Given {
         let followed = followed.filter(|one| !self.replaces(&one.place) && !self.sets(one.id));
         let changed = followed.map(|one| foreign::difference(one.id, &one.here, &one.saved)).collect();
         texts.extend(foreign::changed(changed));
+        stated.extend(opened.stated);
         Ok((opened.setup, opened.library))
     }
 
@@ -563,15 +572,16 @@ impl Given {
 }
 
 impl Chosen {
-    pub fn new(setup: Setup, libraries: Libraries) -> Result<Self> {
-        let mut chosen = Self { setup, libraries, config: DynamicConfig::new(), foreign: Foreign::default() };
+    pub fn new(setup: Setup, libraries: Libraries, stated: Vec<orca::Stated>) -> Result<Self> {
+        let (config, foreign) = Default::default();
+        let mut chosen = Self { setup, libraries, config, stated, foreign };
         chosen.compose()?;
         Ok(chosen)
     }
 
     fn compose(&mut self) -> Result<()> {
         let composition = self.libraries.compose(&self.setup)?;
-        let described = describe::describe(&self.libraries, &self.setup, &composition)?;
+        let described = describe::describe_stated(&self.libraries, &self.setup, &composition, &self.stated)?;
         self.config = composition.config;
         // Templates of G-code can ask for the names of presets.
         self.config.apply(&described.options);

@@ -13,7 +13,7 @@ those, and how they became the library. Nothing here is part of the programs. On
 They are in the repository so that the library can be made again and proved without the reference: until its files are edited
 by hand for good, a better conversion is worth more than an edit. After that, both can go together with the converter.
 
-`bambu_filament_ids.tsv` beside them has the codes that printers of Bambu Lab know filaments by.
+`crates/library/data/bambu_filament_ids.tsv` has the codes that printers of Bambu Lab know filaments by.
 
 ## Updating
 

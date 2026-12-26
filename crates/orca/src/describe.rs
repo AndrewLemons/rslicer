@@ -5,9 +5,9 @@
 
 use std::sync::Arc;
 
-use rslicer_config::enums::NozzleVolumeType;
+use rslicer_config::enums::{HostType, NozzleVolumeType};
 use rslicer_config::names::clean_name;
-use rslicer_config::{ConfigEnum, ConfigFile, DynamicConfig, List, Lookup, Metadata, OptionId, keys};
+use rslicer_config::{ConfigEnum, ConfigFile, DynamicConfig, List, Lookup, Metadata, OptionId, Value, keys};
 use rslicer_presets::{
     ChainError, Composition, Conditions, Facts, Kind, Libraries, LibraryId, Part, PresetId, PresetKey,
     PrinterSection, Section, Setup,
@@ -16,6 +16,7 @@ use rslicer_presets::{
 use crate::bambu;
 use crate::interop::{Known, Names};
 use crate::make::folder;
+use crate::open::{PROJECT, Stated};
 use crate::sheet::{INSTALLED, lists};
 
 /// What files say they were written with. Older ones are converted by Orca when it reads them.
@@ -48,6 +49,20 @@ pub fn describe(
     setup: &Setup,
     composition: &Composition,
 ) -> Result<Described, ChainError> {
+    describe_stated(libraries, setup, composition, &[])
+}
+
+/// As [`describe`], where files of Orca have named some of the presets: [`Files::stated`](crate::open::Files::stated) or
+/// [`Opened::stated`](crate::open::Opened::stated). Those of vendors go by what is said there, as in the configuration that Orca
+/// makes of the same files.
+///
+// Orca: OrcaSlicer.cpp::CLI::run
+pub fn describe_stated(
+    libraries: &Libraries,
+    setup: &Setup,
+    composition: &Composition,
+    stated: &[Stated],
+) -> Result<Described, ChainError> {
     let mut out = Described::default();
     let options = &mut out.options;
     let texts = |list: Vec<String>| list.into_iter().map(Arc::from).collect::<List<Arc<str>>>();
@@ -56,23 +71,56 @@ pub fn describe(
         .chain(&composition.filaments)
         .chain([&composition.printer])
         .collect();
+    // They are about another printer if somebody has put in another nozzle or chosen another printer since.
+    let printer = &composition.printer;
+    let is_this = |one: &Stated| {
+        let known = Names::get().find(Kind::Printer, &one.name);
+        one.key == printer.preset && known.is_none_or(|known| printer.facts().iter().any(|f| known.holds(f)))
+    };
+    let is_valid = stated.iter().find(|one| one.kind == Kind::Printer).is_none_or(is_this);
+    let stated = if is_valid { stated } else { &[] };
+    let of_file = |kind: Kind, key: &PresetKey| stated.iter().find(|one| one.kind == kind && one.key == *key);
     let (mut names, mut inherits, mut changed) = (Vec::new(), Vec::new(), Vec::new());
-    for part in &parts {
+    for (index, part) in parts.iter().enumerate() {
         let facts = part.facts();
         let first = part.installed.first().and_then(|slot| facts.get(*slot)).cloned().unwrap_or_default();
+        let touched: Vec<OptionId> = setup.project.ids().filter(|id| !PROJECT.contains(id)).collect();
+        let slot = index.wrapping_sub(1);
+        let settings = with_project(part, slot, composition, &touched);
+        if let Some(Stated { name, .. }) = of_file(part.kind(), &part.preset) {
+            // It can be used out of its place, where another one is in ours.
+            let known = Names::get().find(part.kind(), name).filter(|known| known.key() == part.preset);
+            let nearest = known.and_then(|known| known.nearest(libraries, &facts));
+            let usual = match nearest.filter(|_| part.kind() != Kind::Printer) {
+                Some(nearest) => lists(&part.chain, part.kind(), &nearest),
+                None => part.settings_of(&part.preset).unwrap_or_default(),
+            };
+            changed.push(joined(&differences(&settings, &usual)));
+            inherits.push(String::new());
+            if part.preset.library.as_str() != LibraryId::OFFICIAL
+                && Names::get().find(part.kind(), name).is_none()
+            {
+                let identity = Identity { name: name.clone(), base: None, is_known: false };
+                let json = to_json(libraries, part.kind(), &part.preset, &facts, &identity, None, "project")?;
+                if !out.presets.contains(&(part.kind(), json.clone())) {
+                    out.presets.push((part.kind(), json));
+                }
+            }
+            names.push(name.clone());
+            continue;
+        }
         let identity = identity(libraries, part.kind(), &part.preset, &first)?;
         let base = identity.base.as_ref().map(|(known, key)| base_config(part, known, key, &facts));
         // What a preset without a parent has is all its own, so that only changes to it count.
         let usual = base.clone().or_else(|| part.settings_of(&part.preset));
-        let differs = usual.map(|usual| differences(&part.settings, &usual)).unwrap_or_default();
-        let mut differs: Vec<&str> = differs.iter().map(|id| id.key()).collect();
+        let mut differs = usual.map(|usual| differences(&settings, &usual)).unwrap_or_default();
         if part.kind() == Kind::Printer
             && let Some((known, _)) = &identity.base
             && has_other_nozzle(known, setup, composition)
         {
-            differs.push(keys::NOZZLE_DIAMETER.id.key());
+            differs.push(keys::NOZZLE_DIAMETER.id);
         }
-        changed.push(differs.join(";"));
+        changed.push(joined(&differs));
         inherits.push(match &identity.base {
             Some((known, _)) if !identity.is_known => known.name.to_string(),
             _ => String::new(),
@@ -117,7 +165,53 @@ pub fn describe(
         }
         options.set(keys::PRINT_COMPATIBLE_PRINTERS, texts(printers));
     }
+    let mut take = |file: &DynamicConfig, from: OptionId, to: OptionId| {
+        let value = file.value(from).unwrap_or(from.default_value()).clone();
+        options.set_value(to, value).expect("both are of one type");
+    };
+    if let Some(Stated { config: file, .. }) = of_file(Kind::Printer, &composition.printer.preset) {
+        for id in [
+            keys::DEFAULT_PRINT_PROFILE.id,
+            keys::DEFAULT_FILAMENT_PROFILE.id,
+            keys::DEFAULT_BED_TYPE.id,
+            keys::UPWARD_COMPATIBLE_MACHINE.id,
+            keys::HOST_TYPE.id,
+            keys::PRINTER_AGENT.id,
+        ] {
+            take(file, id, id);
+        }
+    }
+    if let Some(Stated { config: file, .. }) = of_file(Kind::Process, &composition.process.preset) {
+        let condition = keys::COMPATIBLE_PRINTERS_CONDITION.id;
+        take(file, condition, condition);
+        take(file, keys::COMPATIBLE_PRINTERS.id, keys::PRINT_COMPATIBLE_PRINTERS.id);
+    }
     Ok(out)
+}
+
+fn joined(ids: &[OptionId]) -> String {
+    ids.iter().map(|id| id.key()).collect::<Vec<_>>().join(";")
+}
+
+/// The settings of a part, with what the project changes about them for all presets of a kind. `slot` is that of a filament.
+fn with_project(part: &Part, slot: usize, composition: &Composition, touched: &[OptionId]) -> DynamicConfig {
+    let mut settings = part.settings.clone();
+    let kind = part.kind();
+    for id in touched.iter().filter(|id| id.is_in(kind)) {
+        let Some(whole) = composition.config.value(*id) else { continue };
+        let len = |part: &Part| part.settings.value(*id).and_then(Value::list_len).unwrap_or(0);
+        // The lists of all filaments follow each other.
+        let all: usize = composition.filaments.iter().map(len).sum();
+        let own = match whole.list_len() {
+            Some(count) if kind == Kind::Filament && count == all => {
+                let start: usize = composition.filaments[..slot].iter().map(len).sum();
+                whole.select(start..start + len(part))
+            }
+            _ => whole.clone(),
+        };
+        settings.set_value(*id, own).expect("the type stays the same");
+    }
+    settings
 }
 
 /// One preset as a JSON file for OrcaSlicer or Bambu Studio, with the values that it has where the facts hold. `facts` has one
@@ -197,10 +291,11 @@ fn base_config(part: &Part, known: &Known, key: &PresetKey, facts: &[Facts]) -> 
     }
 }
 
-/// The settings that are not the same. What is installed in a printer is no setting of a preset.
+/// The settings that are not the same. What is installed in a printer is no setting of a preset, nor is what a project says.
 fn differences(own: &DynamicConfig, base: &DynamicConfig) -> Vec<OptionId> {
     let is_other = |(id, value): &(OptionId, &rslicer_config::Value)| {
-        !INSTALLED.contains(id) && id.is_setting() && base.value(*id).is_none_or(|base| !base.is_close(value))
+        let is_of_preset = id.is_setting() && !INSTALLED.contains(id) && !PROJECT.contains(id);
+        is_of_preset && base.value(*id).is_none_or(|base| !base.is_close(value))
     };
     own.iter().filter(is_other).map(|(id, _)| id).collect()
 }
@@ -283,6 +378,15 @@ fn printer_options(libraries: &Libraries, section: &PrinterSection, facts: &Fact
         // `1.0`, not `1`
         options.set(keys::PRINTER_VARIANT, format!("{nozzle:?}").into());
     }
+    if let Some(host) = &section.host_type {
+        // Some have a protocol of their own beside that.
+        if ["crealityprint", "qidi", "snapmaker"].contains(&host.as_str()) {
+            options.set(keys::PRINTER_AGENT, host.as_str().into());
+        }
+        if let Some(host) = HostType::from_canonical(host) {
+            options.set(keys::HOST_TYPE, host);
+        }
+    }
     let name = |kind: Kind, one: &rslicer_presets::Reference| {
         let key = PresetKey { library: one.library.clone()?, id: one.id.clone() };
         Some(names.name_of(libraries, kind, &key, facts)?.preset.name.to_string())
@@ -311,6 +415,21 @@ fn printer_options(libraries: &Libraries, section: &PrinterSection, facts: &Fact
         options.set(keys::UPWARD_COMPATIBLE_MACHINE, others);
     }
     options
+}
+
+/// The printers of the official library that one can choose and that are this one, or built on it.
+fn concrete(libraries: &Libraries, key: &PresetKey) -> Vec<PresetId> {
+    let Some(found) = libraries.find(Kind::Printer, key) else { return Vec::new() };
+    if !found.entry().is_abstract {
+        return vec![key.id.clone()];
+    }
+    let is_built_on = |one: &rslicer_presets::Found| {
+        let line = libraries.ancestry(*one);
+        line.is_ok_and(|line| line.iter().any(|one| one.key() == *key))
+    };
+    let all = libraries.all(Kind::Printer).filter(|one| one.library.id() == found.library.id());
+    let all = all.filter(|one| !one.entry().is_abstract).filter(is_built_on);
+    all.map(|one| one.entry().id.clone()).collect()
 }
 
 /// The names of the printers that a preset is for. Empty if it is for all.
@@ -354,10 +473,11 @@ fn printers_for(
                     };
                     known.facts.is_empty() || known.facts.iter().any(|own| is_one(&own.nozzle, &table.nozzle))
                 };
-                names
-                    .names(Kind::Printer, &key.id)
-                    .filter(goes)
-                    .for_each(|known| add(known.name.to_string()));
+                // Orca names each printer where we have what they are all based on.
+                for id in concrete(libraries, &key) {
+                    let known = names.names(Kind::Printer, &id).filter(goes);
+                    known.for_each(|known| add(known.name.to_string()));
+                }
             } else if libraries.find(Kind::Printer, &key).is_some() {
                 add(identity(libraries, Kind::Printer, &key, &libraries.facts(&key, Some(1))?)?.name);
             }
@@ -366,19 +486,20 @@ fn printers_for(
     Ok(out)
 }
 
-/// The id of a filament in projects of Orca: that of the maker, or one that Orca gave it.
+/// The id of a filament in projects of Orca: the one that Orca gave it, or else that of the maker.
 fn filament_id(libraries: &Libraries, key: &PresetKey) -> Option<String> {
-    let of_maker = bambu::code(libraries, Kind::Filament, key);
-    of_maker.or_else(|| {
-        let line = libraries.ancestry(libraries.find(Kind::Filament, key)?).ok()?;
-        let official = line.iter().find(|one| one.library.id().as_str() == LibraryId::OFFICIAL)?;
-        let wanted: &PresetId = &official.entry().id;
-        // The first preset of an id is the one that it is for.
-        let ids = Names::get().filament_ids();
-        let of = |(id, presets): (&str, &[PresetId])| {
-            let place = presets.iter().position(|one| one == wanted)?;
-            Some((place, id.to_owned()))
-        };
-        ids.filter_map(of).min().map(|(_, id)| id)
-    })
+    let code = bambu::code(libraries, Kind::Filament, key);
+    if let Some(code) = &code {
+        let known = rslicer_library::bambu_filament_ids().find(|(bambu, _)| bambu == code);
+        return Some(known.map_or(code.as_str(), |(_, orca)| orca).to_owned());
+    }
+    let line = libraries.ancestry(libraries.find(Kind::Filament, key)?).ok()?;
+    let official = line.iter().find(|one| one.library.id().as_str() == LibraryId::OFFICIAL)?;
+    let wanted: &PresetId = &official.entry().id;
+    // The first preset of an id is the one that it is for.
+    let of = |(id, presets): (&str, &[PresetId])| {
+        let place = presets.iter().position(|one| one == wanted)?;
+        Some((place, id.to_owned()))
+    };
+    Names::get().filament_ids().filter_map(of).min().map(|(_, id)| id)
 }

@@ -32,7 +32,7 @@ fn a_printer_is_enough() {
     // What OrcaSlicer calls them, for its preview and for printers.
     assert_eq!(setting(&home, "out", "printer_settings_id"), "Bambu Lab P1S 0.4 nozzle");
     assert_eq!(setting(&home, "out", "print_settings_id"), "0.20mm Standard @BBL X1C");
-    assert_eq!(setting(&home, "out", "filament_ids"), "GFA00");
+    assert_eq!(setting(&home, "out", "filament_ids"), "OFoiVqVM");
 
     let more =
         ["--printer", "bambu/p1s", "--nozzle", "0.6", "--nozzle-flow", "high", "--set", "wall.loops=4"];

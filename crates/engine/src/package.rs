@@ -191,8 +191,8 @@ impl Print {
         let codes = settings.get_or_default(keys::FILAMENT_IDS);
         let filaments = used().map(|(slot, filament)| {
             let nozzle = nozzle_of(slot);
-            // Whoever chose the presets put in what the printer calls them.
             let code = codes.get(slot).map(|code| code.to_string()).unwrap_or_default();
+            let code = if self.facts.is_bambu { code_of_printer(code) } else { code };
             let volume = self.tools.nozzles.get(nozzle).map_or(NozzleVolumeType::Standard, |n| n.volume);
             UsedFilament {
                 slot,
@@ -399,6 +399,14 @@ impl Print {
         let optimal_assignment = self.tools.nozzle_of.iter().map(|n| i32::from(*n)).collect();
         Sequence { filaments, nozzles, optimal_assignment }
     }
+}
+
+/// What a printer of Bambu Lab calls a filament. The settings have the ids of Orca.
+///
+// Orca: BBLPrinterAgent.cpp::BBLPrinterAgent::bambu_filament_id
+fn code_of_printer(id: String) -> String {
+    let known = rslicer_library::bambu_filament_ids().find(|(_, orca)| *orca == id);
+    known.map_or(id, |(bambu, _)| bambu.to_owned())
 }
 
 /// How a printer calls its own model, such as `C12` for the P1S.

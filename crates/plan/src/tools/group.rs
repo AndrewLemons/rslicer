@@ -59,6 +59,7 @@ pub struct Filament {
 pub struct Loaded {
     pub color: Rgb,
     pub kind: Arc<str>,
+    /// As in the settings: the id of Orca, not what the printer calls it.
     pub id: Arc<str>,
     pub is_support: bool,
 }

@@ -8,7 +8,7 @@ use std::sync::{Arc, OnceLock};
 use rslicer_config::validate::correct_misprints;
 use rslicer_config::variants::{expand_to_extruders, select_filament_variants};
 use rslicer_config::{DynamicConfig, List, Lookup, OptionId, Value, keys};
-use rslicer_orca::describe::{Described, describe};
+use rslicer_orca::describe::{Described, describe, describe_stated};
 use rslicer_orca::interop::Names;
 use rslicer_orca::open::{OpenError, Opened, Origin, Saved, load_files, open};
 use rslicer_orca::profiles::{Choice, Library, Preset, Selection, load_file};
@@ -266,6 +266,14 @@ fn presets_out_of_their_place_keep_their_values() {
         assert_eq!(opened.followed, []);
         assert!(opened.library.is_none());
         assert_eq!(differences(&file, &composed(&official(), &opened)), []);
+        // It is written as it came, with the changes that somebody made and no others.
+        let composition = official().compose(&opened.setup).unwrap();
+        let options =
+            describe_stated(&official(), &opened.setup, &composition, &opened.stated).unwrap().options;
+        assert_eq!(&*options.get(keys::FILAMENT_SETTINGS_ID).unwrap()[0], "Generic PLA @Creality K2-all");
+        let changed = options.get(keys::DIFFERENT_SETTINGS_TO_SYSTEM);
+        let of_filament = changed.as_ref().map(|all| &*all[1]);
+        assert_eq!(of_filament, declares.then_some("filament_flow_ratio"));
     }
     // What nobody has published stays out.
     file.set(keys::FILAMENT_START_GCODE, ["M104 S999".into()].into_iter().collect());
@@ -298,7 +306,9 @@ fn undeclared_nozzles_take_their_lines_with_them() {
     );
     let opened = read(&file);
     assert_eq!(opened.setup.printer.installed.nozzle, [0.8]);
-    assert_eq!(opened.followed, []);
+    // The rest of the printer is that for the nozzle, and this is told.
+    assert!(opened.followed.iter().all(|one| one.place == Place::Printer));
+    assert!(opened.followed.iter().any(|one| one.id == keys::MAX_LAYER_HEIGHT.id));
 }
 
 #[test]

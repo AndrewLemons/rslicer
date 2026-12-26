@@ -45,6 +45,8 @@ pub(crate) struct Raw {
     pub filament_id: String,
     pub config: DynamicConfig,
     pub notes: Vec<Note>,
+    /// For a file in the profiles of a vendor: everything that Orca reads from it, with what [`clean`](Self::clean) drops.
+    pub of_vendor: Option<Arc<DynamicConfig>>,
 }
 
 impl Raw {
@@ -61,6 +63,7 @@ impl Raw {
             Kind::Process => crate::Kind::Process,
         };
         let mut parent = file.config.get_or_default(keys::INHERITS).to_string();
+        let mut of_vendor = None;
         if let Some(config) = is_system.then(|| vendor::resolve(path, old_kind, &file)).flatten() {
             file.config = config.map_err(|error| match error {
                 VendorError::NoParent { parent, .. } => Why::UnknownParent(clean_name(&parent)),
@@ -68,6 +71,7 @@ impl Raw {
                 error => Why::Unreadable(error.to_string()),
             })?;
             parent.clear();
+            of_vendor = Some(Arc::new(file.config.clone()));
         }
         let mut raw = Self {
             kind,
@@ -78,6 +82,7 @@ impl Raw {
             filament_id: file.meta.filament_id.clone().unwrap_or_default(),
             config: file.config,
             notes: notes(report),
+            of_vendor,
         };
         // Reading leaves out how to reach a printer without a word.
         let fields: BTreeMap<String, Json> = serde_json::from_str(text).unwrap_or_default();

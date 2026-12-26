@@ -38,8 +38,11 @@ pub struct Opened {
     /// Printer, process, then the filaments.
     pub presets: Vec<Use>,
     /// Settings that the project does not declare as changed but that are not what they are here now. The project may just be
-    /// older than the presets, so those here count. Only for what could do harm; other values are kept as edits.
+    /// older than the presets, so those here count. If the project declares no change of the preset at all, that is only for what
+    /// could do harm, and other values are kept as edits.
     pub followed: Vec<Followed>,
+    /// For [`describe_stated`](crate::describe::describe_stated), as long as the presets stay the same.
+    pub stated: Vec<Stated>,
 }
 
 /// A preset of a project, and what became of it.
@@ -96,7 +99,7 @@ fn list(kinds: &[Kind]) -> String {
 /// Options that belong to a project rather than to presets. The type of the nozzles is among what is installed.
 ///
 // Orca: PresetBundle.cpp::s_project_options
-const PROJECT: [OptionId; 23] = [
+pub(crate) const PROJECT: [OptionId; 23] = [
     keys::FLUSH_VOLUMES_VECTOR.id,
     keys::FLUSH_VOLUMES_MATRIX.id,
     keys::FILAMENT_COLOUR.id,
@@ -306,6 +309,13 @@ impl<'a> Opening<'a> {
         };
         let composition = self.maker.libraries.compose(&setup)?;
         setup.project = self.project(&composition, count);
+        // Where the cutter is belongs to the printer, though no preset says it.
+        let cutter = keys::START_END_POINTS.id;
+        if let Some(saved) = self.config.value(cutter).filter(|saved| !saved.is_close(cutter.default_value()))
+        {
+            let (saved, here) = (saved.clone(), cutter.default_value().clone());
+            self.followed.push(Followed { place: Place::Project, id: cutter, saved, here });
+        }
         // Filaments get the slots of the tool that prints them, which the project says.
         let composition = self.maker.libraries.compose(&setup)?;
 
@@ -325,7 +335,14 @@ impl<'a> Opening<'a> {
             };
             let elsewhere = self.elsewhere(part, found, own);
             if !found.is_complete {
-                edits.apply(&edits_of(part, found, own, elsewhere.as_ref(), is_mounted_only));
+                let (changes, others) = edits_of(part, found, own, elsewhere.as_ref(), is_mounted_only);
+                edits.apply(&changes);
+                self.followed.extend(others.iter().map(|(id, saved)| Followed {
+                    place: part.place.clone(),
+                    id,
+                    saved: saved.clone(),
+                    here: own.settings.value(id).unwrap_or(id.default_value()).clone(),
+                }));
             }
             meant.push(elsewhere);
         }
@@ -352,6 +369,23 @@ impl<'a> Opening<'a> {
         let home = self.maker.home().clone();
         let library = self.maker.finish()?;
         let mut presets = self.uses;
+        let mut config = self.config;
+        if let Some(printers) = config.get(keys::PRINT_COMPATIBLE_PRINTERS) {
+            config.set(keys::COMPATIBLE_PRINTERS, printers);
+        }
+        let config = Arc::new(config);
+        let stated = presets.iter().filter_map(|one| {
+            let Origin::Known(key) = &one.origin else { return None };
+            let kind = match one.place {
+                Place::Printer => Kind::Printer,
+                Place::Process => Kind::Process,
+                _ => Kind::Filament,
+            };
+            let is_official = key.library.as_str() == LibraryId::OFFICIAL;
+            let (name, config) = (one.name.clone(), config.clone());
+            is_official.then(|| Stated { kind, key: key.clone(), name, config })
+        });
+        let stated = stated.collect();
         if let Some(library) = &library {
             let rename = |key: &mut PresetKey| {
                 if key.library == home {
@@ -367,7 +401,7 @@ impl<'a> Opening<'a> {
                 }
             }
         }
-        Ok(Opened { setup, library, presets, followed: self.followed })
+        Ok(Opened { setup, library, presets, followed: self.followed, stated })
     }
 
     /// The printer, with what is installed in it.
@@ -448,6 +482,7 @@ impl<'a> Opening<'a> {
             filament_id: part.filament_id.clone(),
             config: part.config.clone(),
             notes: Vec::new(),
+            of_vendor: None,
         };
         // What was not changed is as it is here now.
         if !part.declared.is_empty() && self.maker.has_parent(part.kind, &part.parent) {
@@ -506,7 +541,7 @@ impl<'a> Opening<'a> {
     ) -> Result<(), OpenError> {
         let strangers = [self.maker.home().clone()];
         let risks = self.maker.libraries.setup_risks(setup, &strangers).map_err(ComposeError::from)?;
-        let has_other_nozzle = !self.followed.is_empty();
+        let has_other_nozzle = self.followed.iter().any(|one| one.id == keys::NOZZLE_DIAMETER.id);
         for ((part, found), meant) in parts.iter().zip(meant) {
             if !matches!(found.origin, Origin::Known(_)) {
                 continue;
@@ -621,14 +656,14 @@ fn kept(key: &PresetKey) -> Recognized {
     Recognized { key, origin: Origin::Kept, notes: Vec::new(), is_complete: false, is_official: false }
 }
 
-/// What a project changes about a preset that is here.
+/// What a project changes about a preset that is here, and what is only another version of the preset.
 fn edits_of(
     part: &Part,
     found: &Recognized,
     own: &rslicer_presets::Part,
     elsewhere: Option<&DynamicConfig>,
     is_mounted_only: bool,
-) -> DynamicConfig {
+) -> (DynamicConfig, DynamicConfig) {
     let mut config = part.config.clone();
     if found.origin == Origin::Kept {
         // Lists for each nozzle cannot be used with another number of them.
@@ -647,16 +682,18 @@ fn edits_of(
     let is_declared = |id: OptionId| {
         !found.is_official || part.declared.is_empty() || part.declared.contains(&id) || is_other(id)
     };
-    let mut edits =
-        sheet.edits(own, is_mounted_only, |id| is_declared(id) && !PROJECT.contains(&id) && !is_plate(id));
+    let mut edits = sheet.edits(own, is_mounted_only, |id| !PROJECT.contains(&id) && !is_plate(id));
     // Projects have the settings as they are printed, where some follow from others: a vase has one wall.
     let mut settled = own.settings.clone();
-    settled.apply_only(&edits, [keys::SPIRAL_MODE.id]);
+    settled.apply_only(&edits, [keys::SPIRAL_MODE.id].into_iter().filter(|id| is_declared(*id)));
     normalize(&mut settled);
     edits.retain(|id, value| {
         id == keys::SPIRAL_MODE.id || settled.value(id).is_none_or(|settled| !settled.is_close(value))
     });
-    edits
+    let mut others = edits.clone();
+    others.retain(|id, _| !is_declared(id));
+    edits.retain(|id, _| is_declared(id));
+    (edits, others)
 }
 
 /// Which presets a configuration says nothing about. Most settings may be missing, but one that every project has must be there,
@@ -744,6 +781,19 @@ pub struct Files {
     pub library: Option<Arc<Library>>,
     /// One for each path, in the same order.
     pub presets: Vec<FromFile>,
+    /// For [`describe_stated`](crate::describe::describe_stated).
+    pub stated: Vec<Stated>,
+}
+
+/// What a file of Orca says itself about a preset of a vendor. Our library can have the same preset under another name, or for
+/// more printers.
+#[derive(Clone, Debug)]
+pub struct Stated {
+    pub(crate) kind: Kind,
+    /// What the preset is here.
+    pub(crate) key: PresetKey,
+    pub(crate) name: String,
+    pub(crate) config: Arc<DynamicConfig>,
 }
 
 #[derive(Clone, Debug)]
@@ -813,5 +863,10 @@ pub fn load_files(libraries: &Libraries, paths: &[&Path]) -> Result<Files, Files
             one.key.library = library.id().clone();
         }
     }
-    Ok(Files { library, presets })
+    let stated = presets.iter().zip(&all).filter_map(|(one, raw)| {
+        let (kind, key, name) = (one.kind, one.key.clone(), one.name.clone());
+        Some(Stated { kind, key, name, config: raw.of_vendor.clone()? })
+    });
+    let stated = stated.collect();
+    Ok(Files { library, presets, stated })
 }

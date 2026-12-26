@@ -61,8 +61,7 @@ mod tests {
     fn all_filaments_of_the_maker_are_there() {
         let mut libraries = Libraries::new();
         libraries.insert(rslicer_library::official());
-        let ids =
-            include_str!("../data/bambu_filament_ids.tsv").lines().filter_map(|line| line.split('\t').next());
+        let ids = rslicer_library::bambu_filament_ids().map(|(bambu, _)| bambu);
         let missing: Vec<&str> =
             ids.filter(|id| with_code(&libraries, Kind::Filament, id).is_empty()).collect();
         assert_eq!(missing, [""; 0]);
