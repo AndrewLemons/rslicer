@@ -6,7 +6,7 @@ use egui::{
     WidgetInfo, pos2, vec2,
 };
 
-use super::paint::{self, elided};
+use super::paint::{self, elided, elided_middle};
 use super::status::paint_ring;
 use super::text::{shortcut_text, truncated};
 use super::{Surface, icon_button};
@@ -62,17 +62,33 @@ impl<'a> PrimaryButton<'a> {
         self
     }
 
+    fn is_busy(&self) -> bool {
+        matches!(self.state, PrimaryState::Busy(_))
+    }
+
+    fn sign(&self) -> Option<Icon> {
+        if self.state == PrimaryState::Problem { Some(Icon::TriangleAlert) } else { self.icon }
+    }
+
+    /// The room for the sign before the text, and for the arrow or *Cancel* after it.
+    fn ends(&self, has_menu: bool) -> (f32, f32) {
+        const ARROW: f32 = 28.0;
+        let lead = if self.sign().is_some() { size::ICON + space::M } else { 0.0 };
+        (lead, if self.is_busy() || has_menu { ARROW + 1.0 } else { 0.0 })
+    }
+
+    /// How wide it is without [`PrimaryButton::width`].
+    pub fn natural_width(&self, ui: &Ui, has_menu: bool) -> f32 {
+        let (lead, end) = self.ends(has_menu);
+        (paint::text(ui, self.text, Type::Strong).size().x + lead + 28.0 + end).max(148.0)
+    }
+
     /// `menu` adds [`MenuItem`]s. Without one, there is no arrow.
     pub fn show<R>(self, ui: &mut Ui, menu: Option<impl FnOnce(&mut Ui) -> R>) -> PrimaryResponse {
-        const ARROW: f32 = 28.0;
         let c = colors(ui);
-        let is_busy = matches!(self.state, PrimaryState::Busy(_));
-        let is_problem = self.state == PrimaryState::Problem;
-        let icon = if is_problem { Some(Icon::TriangleAlert) } else { self.icon };
-        let end = if is_busy || menu.is_some() { ARROW + 1.0 } else { 0.0 };
-        let lead = if icon.is_some() { size::ICON + space::M } else { 0.0 };
-        let natural = paint::text(ui, self.text, Type::Strong).size().x + lead + 28.0 + end;
-        let width = self.width.unwrap_or(natural.max(148.0));
+        let (is_busy, icon) = (self.is_busy(), self.sign());
+        let (lead, end) = self.ends(menu.is_some());
+        let width = self.width.unwrap_or_else(|| self.natural_width(ui, menu.is_some()));
         let (_, rect) = ui.allocate_space(vec2(width, size::PRIMARY));
         let main = rect.with_max_x(rect.right() - end);
         let arrow = rect.with_min_x(rect.right() - end + 1.0);
@@ -161,6 +177,9 @@ pub enum Status {
     Unknown,
 }
 
+/// The room for the sign on a [`StatusChip`].
+const SIGN: f32 = 22.0;
+
 /// Something with a name and a state, such as the printer in use.
 #[must_use]
 pub struct StatusChip<'a> {
@@ -176,38 +195,32 @@ impl<'a> StatusChip<'a> {
         Self { id, name, state, brief: &[], status }
     }
 
-    /// Shorter words for the state, the shortest last. Where even that does not fit, the name gives way to it, and the
-    /// words themselves only where there is no room for them alone.
+    /// Shorter words for the state, the shortest last. Where even that does not fit, the state is left to the sign.
     pub fn brief(mut self, brief: &'a [String]) -> Self {
         self.brief = brief;
         self
     }
 
-    /// Takes the room there is, at most. A state without [`StatusChip::brief`] words is left to the sign where it does not
-    /// fit. `menu` adds an arrow with [`MenuItem`]s.
+    /// How wide it is without any state, with no more than `most` of its name. It has a menu.
+    pub fn width_of_name(&self, ui: &Ui, most: f32) -> f32 {
+        let name = paint::text(ui, self.name, Type::Strong).size().x;
+        (SIGN + name.min(most) + size::TARGET + 16.0).ceil()
+    }
+
+    /// Takes the room there is, at most. The name comes before the state, and loses its middle only where it does not even
+    /// fit alone. `menu` adds an arrow with [`MenuItem`]s.
     pub fn show<R>(self, ui: &mut Ui, menu: Option<impl FnOnce(&mut Ui) -> R>) -> Response {
-        const SIGN: f32 = 22.0;
         let c = colors(ui);
         let arrow = if menu.is_some() { size::TARGET } else { 0.0 };
         let room = ui.available_width() - SIGN - arrow - 16.0;
         // One letter and dots say less than nothing.
-        let fitting = |left: f32| if left < size::TARGET { "" } else { self.name };
-        let mut name = elided(ui, fitting(room), Type::Strong, c.ink, room);
+        let name = if room < size::TARGET { "" } else { self.name };
+        let name = elided_middle(ui, name, Type::Strong, room);
         let left = room - name.size().x - space::S;
         // Part of a state says nothing, so it is shown as a whole or in other words.
         let words = std::iter::once(self.state).chain(self.brief.iter().map(String::as_str));
         let words = words.filter(|words| !words.is_empty()).map(|words| paint::text(ui, words, Type::Value));
-        let words: Vec<_> = words.collect();
-        let mut state = words.iter().find(|words| words.size().x <= left).cloned();
-        if state.is_none()
-            && !self.brief.is_empty()
-            && let Some(least) = words.last()
-            && least.size().x <= room
-        {
-            let left = room - least.size().x - space::S;
-            name = elided(ui, fitting(left), Type::Strong, c.ink, left.max(0.0));
-            state = Some(least.clone());
-        }
+        let state = words.into_iter().find(|words| words.size().x <= left);
         let gap = if name.size().x > 0.0 { space::S } else { 0.0 };
         let text = name.size().x + state.as_ref().map_or(0.0, |state| state.size().x + gap);
         let (_, rect) = ui.allocate_space(vec2(SIGN + text + arrow + 14.0, size::PRIMARY));
@@ -336,9 +349,12 @@ impl<'a> DockButton<'a> {
     }
 }
 
+/// The width of a [`divider`].
+pub const DIVIDER: f32 = 9.0;
+
 /// The hairline between groups in a dock, a bar or a capsule.
 pub fn divider(ui: &mut Ui, height: f32) {
-    let (rect, _) = ui.allocate_exact_size(vec2(9.0, height), Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(vec2(DIVIDER, height), Sense::hover());
     ui.painter().vline(rect.center().x, rect.y_range(), Stroke::new(1.0, colors(ui).line));
 }
 

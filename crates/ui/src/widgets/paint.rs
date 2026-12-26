@@ -22,6 +22,27 @@ pub(crate) fn elided(ui: &Ui, text: &str, style: Type, color: Color32, width: f3
     ui.painter().layout_job(job)
 }
 
+/// One line that leaves out its middle where it would be wider than `width`: names often differ only at their end.
+pub(crate) fn elided_middle(ui: &Ui, name: &str, style: Type, width: f32) -> Arc<Galley> {
+    let whole = text(ui, name, style);
+    if whole.size().x <= width {
+        return whole;
+    }
+    let letters: Vec<char> = crate::line(name).chars().collect();
+    let kept = |count: usize| {
+        let (start, end) = (count.div_ceil(2), count / 2);
+        let start: String = letters[..start].iter().collect();
+        let end: String = letters[letters.len() - end..].iter().collect();
+        text(ui, &format!("{}…{}", start.trim_end(), end.trim_start()), style)
+    };
+    let (mut fits, mut too_many) = (0, letters.len());
+    while fits + 1 < too_many {
+        let count = usize::midpoint(fits, too_many);
+        if kept(count).size().x <= width { fits = count } else { too_many = count }
+    }
+    kept(fits)
+}
+
 /// Paints a line that begins at `at`, centered on its height. Returns where it ends.
 pub(crate) fn put(painter: &Painter, galley: Arc<Galley>, at: Pos2, ink: Color32) -> f32 {
     let end = at.x + galley.size().x;

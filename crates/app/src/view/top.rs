@@ -1,25 +1,29 @@
 //! The top row: the project, the places, and what comes next.
 
-use egui::{Align, Id, Popup, RectAlign, Response, Sense, Ui, UiBuilder, WidgetInfo, vec2};
+use egui::{Align, Id, Popup, RectAlign, Sense, Ui, WidgetInfo, vec2};
 use rslicer_ui::theme::{Type, colors, focus_ring, radius, size, space};
 use rslicer_ui::{
-    Button, Icon, MenuItem, PrimaryButton, PrimaryState, Segment, Segments, Status, StatusChip, Surface,
-    divider, icon_button, icon_toggle, label, menu_divider, search_button, shortcut_text, text_field,
-    truncated,
+    Button, DIVIDER, Icon, MenuItem, PrimaryButton, PrimaryState, Segment, Segments, Status, StatusChip,
+    Surface, divider, icon_button, icon_toggle, label, menu_divider, paint_name, search_button,
+    shortcut_text, text_field, text_width,
 };
 
-use super::shell::SHORT_SEARCH;
+use super::shell::{Needs, Words};
 use super::{Layout, Region, Shell, command_button, menu_item, menus, tip};
 use crate::state::command::Command;
-use crate::state::primary::Press;
+use crate::state::primary::{Press, Primary};
 use crate::state::printer::Mood;
 use crate::state::stage::{Place, PrinterPage, Side, Surface as Goal};
 
 /// How many recent files the menu of the project lists.
 const RECENT: usize = 8;
 
-/// Below this width the way to the printers is only an icon.
-const SHORT_NAMES: f32 = 288.0;
+/// Of names that do not fit: the least that still says something, and what there should be room for.
+const NAME: [f32; 2] = [48.0, 112.0];
+/// Around what is in the Places capsule.
+const PLACES_MARGIN: f32 = space::S;
+/// Around what is in the others, as [`Surface::capsule`] has it.
+const MARGIN: f32 = space::M;
 
 impl Shell {
     /// The empty parts of the top row do what a title bar would. Everything else there is drawn over it.
@@ -39,18 +43,39 @@ impl Shell {
         let capsule = Surface::capsule().backdrop(layout.backdrop);
         if layout.project.bottom() > layout.window.top() {
             capsule.show_in(ui, layout.project, |ui| self.project_capsule(ui));
-            let margin = egui::Margin::symmetric(6, 0);
-            capsule.margin(margin).show_in(ui, layout.places, |ui| self.places_capsule(ui));
+            let margin = egui::Margin::symmetric(PLACES_MARGIN as i8, 0);
+            capsule.margin(margin).show_in(ui, layout.places, |ui| self.places_capsule(ui, layout.words));
         }
         capsule.show_in(ui, layout.next, |ui| self.next_capsule(ui));
         self.job_pill(ui, layout);
     }
 
+    pub(super) fn top_needs(&self, ui: &Ui) -> Needs {
+        Needs {
+            project: NAME.map(|most| self.project_width(ui, most).ceil()),
+            places: [Words::Places, Words::Views, Words::None]
+                .map(|words| self.places_width(ui, words).ceil()),
+            next: [0.0, NAME[0], f32::INFINITY].map(|most| self.next_width(ui, most).ceil()),
+        }
+    }
+
     // ---- The project ----
+
+    fn project_width(&self, ui: &Ui, most: f32) -> f32 {
+        let icons = if self.menu_button { 4.0 } else { 3.0 };
+        let mark = if self.shows_unsaved() { size::DOT + space::S } else { 0.0 };
+        let name = text_width(ui, &self.workspace.name(), Type::Strong).min(most);
+        let around = 2.0 * MARGIN + (self.title_inset - MARGIN).max(0.0);
+        around + icons * (size::TARGET + space::HAIR) + space::HAIR + 2.0 * space::S + name + mark
+    }
+
+    fn shows_unsaved(&self) -> bool {
+        self.workspace.has_unsaved_work() && !self.workspace.is_viewing()
+    }
 
     fn project_capsule(&mut self, ui: &mut Ui) {
         ui.spacing_mut().item_spacing.x = space::HAIR;
-        ui.add_space((self.title_inset - space::M).max(0.0));
+        ui.add_space((self.title_inset - MARGIN).max(0.0));
         if self.menu_button {
             let button = icon_button(ui, Icon::GripHorizontal, "Menu");
             Popup::menu(&button).show(|ui| menus::show(ui, &mut self.workspace));
@@ -110,7 +135,7 @@ impl Shell {
         }
         let c = colors(ui);
         let name = self.workspace.name();
-        let is_modified = self.workspace.has_unsaved_work() && !self.workspace.is_viewing();
+        let is_modified = self.shows_unsaved();
         let room = ui.available_rect_before_wrap();
         let place = room.with_min_y(room.center().y - size::PRIMARY / 2.0);
         let place = place.with_max_y(place.top() + size::PRIMARY);
@@ -132,11 +157,9 @@ impl Shell {
         if is_modified {
             inside.max.x -= size::DOT + space::S;
         }
-        let row = egui::Layout::left_to_right(Align::Center);
-        let mut child = ui.new_child(UiBuilder::new().max_rect(inside).layout(row));
-        let text = truncated(&mut child, &name, Type::Strong, c.ink);
+        let end = paint_name(ui, inside, &name, Type::Strong, c.ink);
         if is_modified {
-            let at = text.rect.right_center() + vec2(space::S + size::DOT / 2.0, 0.0);
+            let at = egui::pos2(end + space::S + size::DOT / 2.0, inside.center().y);
             ui.painter().circle_filled(at, size::DOT / 2.0, c.ink_3);
         }
         if has_arrow {
@@ -146,11 +169,13 @@ impl Shell {
         focus_ring(ui, &menu, arrow);
         let hint = if is_modified { "Click to rename. Changes are not saved yet" } else { "Click to rename" };
         if response.clicked() && !self.workspace.is_viewing() {
-            self.renaming = Some((name, true));
+            self.renaming = Some((name.clone(), true));
         }
         Popup::menu(&menu).align(RectAlign::BOTTOM_END).show(|ui| self.project_menu(ui));
         Popup::context_menu(&response).show(|ui| self.project_menu(ui));
-        response.on_hover_text(hint);
+        let is_cut = text_width(ui, &name, Type::Strong) > inside.width();
+        let whole = if is_cut { format!("{name}\n{hint}") } else { hint.into() };
+        response.on_hover_text(whole);
     }
 
     fn project_menu(&mut self, ui: &mut Ui) {
@@ -182,32 +207,42 @@ impl Shell {
 
     // ---- The places ----
 
-    fn places_capsule(&mut self, ui: &mut Ui) {
+    /// Everything but the field for the search.
+    fn places_width(&self, ui: &Ui, words: Words) -> f32 {
+        let printers = match words {
+            Words::All | Words::Places => place_button(false).natural_width(ui),
+            Words::Views | Words::None => size::PRIMARY,
+        };
+        let views = segments(&views(words)).natural_width(ui);
+        2.0 * PLACES_MARGIN + views + DIVIDER + printers + size::PRIMARY + 3.0 * space::XS
+    }
+
+    fn places_capsule(&mut self, ui: &mut Ui, words: Words) {
         ui.spacing_mut().item_spacing.x = space::XS;
-        let width = ui.max_rect().width() + 2.0 * space::S;
         let place = self.workspace.stage().place();
-        let views = [Place::Prepare, Place::Preview];
-        let items = views.map(|view| Segment::new(view.label()));
-        let is_tight = width < SHORT_NAMES;
-        let room = if is_tight { 140.0 } else { 172.0 };
-        let segments = Segments::new(Id::unique("places"), "View of the project", &items);
-        let chosen = views.iter().position(|view| *view == place);
-        if let Some(index) = segments.width(room).height(size::PRIMARY).show(ui, chosen) {
-            self.workspace.show(Goal::Place(views[index]));
+        let items = views(words);
+        let mut views = segments(&items);
+        if words == Words::All {
+            views = views.width(172.0);
+        }
+        if let Some(index) = views.show(ui, VIEWS.iter().position(|view| *view == place)) {
+            self.workspace.show(Goal::Place(VIEWS[index]));
         }
         divider(ui, 20.0);
         let is_here = place == Place::Printers;
         let name = tip(ui, &self.workspace, Command::Printers);
-        let clicked = if is_tight {
-            icon_toggle(ui, Icon::Printer, "Printers", is_here, size::PRIMARY)
+        let clicked = if matches!(words, Words::Views | Words::None) {
+            icon_toggle(ui, Icon::Printer, Place::Printers.label(), is_here, size::PRIMARY)
         } else {
-            place_button(ui, Place::Printers.label(), is_here)
+            let response = ui.add(place_button(is_here));
+            ui.ctx().accesskit_node_builder(response.id, |node| node.set_selected(is_here));
+            response
         };
         if clicked.on_hover_text(name).clicked() {
             self.workspace.show(Goal::Place(Place::Printers));
         }
         let keys = self.workspace.shortcuts.keys(Command::Palette).to_owned();
-        let is_asked = if width >= SHORT_SEARCH {
+        let is_asked = if words == Words::All {
             let room = ui.available_width();
             search_button(ui, Id::unique("search-anything"), "Search anything", &keys, room).clicked()
         } else {
@@ -223,12 +258,31 @@ impl Shell {
 
     // ---- What comes next ----
 
+    /// With no more than `most` of the name of the printer.
+    fn next_width(&self, ui: &Ui, most: f32) -> f32 {
+        let primary = self.workspace.primary();
+        let button = primary_look(&primary).natural_width(ui, !primary.menu.is_empty());
+        let fold = if self.has_folded_inspector() { size::TARGET + space::XS } else { 0.0 };
+        let printer = match self.workspace.printer_chip(&self.printers) {
+            Some(entry) => {
+                let chip = StatusChip::new(Id::unique("printer-chip"), &entry.name, "", Status::Unknown);
+                chip.width_of_name(ui, most)
+            }
+            None => add_printer().natural_width(ui),
+        };
+        2.0 * MARGIN + button + space::XS + fold + printer
+    }
+
+    fn has_folded_inspector(&self) -> bool {
+        let w = &self.workspace;
+        w.panel(Side::Inspector).is_none() && w.has_inspector() && !w.stage().is_focused()
+    }
+
     fn next_capsule(&mut self, ui: &mut Ui) {
         ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = space::XS;
             self.primary_button(ui);
-            let is_folded = self.workspace.panel(Side::Inspector).is_none() && self.workspace.has_inspector();
-            if is_folded && !self.workspace.stage().is_focused() {
+            if self.has_folded_inspector() {
                 command_button(ui, &mut self.workspace, Command::RightPanel);
             }
             ui.with_layout(egui::Layout::left_to_right(Align::Center), |ui| self.printer_chip(ui));
@@ -237,15 +291,8 @@ impl Shell {
 
     fn primary_button(&mut self, ui: &mut Ui) {
         let primary = self.workspace.primary();
-        let state = match (&primary.progress, primary.obstacle) {
-            (Some(progress), _) => PrimaryState::Busy(progress.fraction),
-            (_, Some(why)) => PrimaryState::Unavailable(why),
-            _ if primary.press == Press::Fix => PrimaryState::Problem,
-            _ => PrimaryState::Ready,
-        };
-        let id = Id::unique("next-step");
-        self.begins(Region::Next, id);
-        let button = PrimaryButton::new(id, &primary.label).icon(primary.icon).state(state);
+        self.begins(Region::Next, Id::unique("next-step"));
+        let button = primary_look(&primary);
         let entries = (!primary.menu.is_empty()).then_some(|ui: &mut Ui| {
             for entry in &primary.menu {
                 let Some(is_on) = entry.is_on else {
@@ -262,7 +309,7 @@ impl Shell {
         if response.is_clicked || response.is_cancelled {
             self.workspace.press_primary();
         }
-        if state == PrimaryState::Ready
+        if primary_state(&primary) == PrimaryState::Ready
             && let Some(command) = primary.command()
         {
             response.button.on_hover_text(tip(ui, &self.workspace, command));
@@ -271,7 +318,7 @@ impl Shell {
 
     fn printer_chip(&mut self, ui: &mut Ui) {
         let Some(entry) = self.workspace.printer_chip(&self.printers) else {
-            if ui.add(Button::quiet("Add printer").icon(Icon::Plus).height(size::PRIMARY)).clicked() {
+            if ui.add(add_printer()).clicked() {
                 self.add_connection();
             }
             return;
@@ -342,10 +389,40 @@ impl Shell {
     }
 }
 
+const VIEWS: [Place; 2] = [Place::Prepare, Place::Preview];
+
+fn views(words: Words) -> [Segment<'static>; 2] {
+    let icons = [Command::Prepare.icon(), Command::Preview.icon()];
+    [0, 1].map(|i| {
+        let segment = Segment::new(VIEWS[i].label());
+        if words == Words::None { segment.icon(icons[i]).sign(true) } else { segment }
+    })
+}
+
+fn segments<'a>(items: &'a [Segment<'a>]) -> Segments<'a> {
+    Segments::new(Id::unique("places"), "View of the project", items).height(size::PRIMARY)
+}
+
 /// Reads like a segment, but stands alone: this place is not a view of the project.
-fn place_button(ui: &mut Ui, name: &str, is_here: bool) -> Response {
-    let button = if is_here { Button::new(name) } else { Button::quiet(name) };
-    let response = ui.add(button.height(size::PRIMARY));
-    ui.ctx().accesskit_node_builder(response.id, |node| node.set_selected(is_here));
-    response
+fn place_button(is_here: bool) -> Button<'static> {
+    let name = Place::Printers.label();
+    if is_here { Button::new(name) } else { Button::quiet(name) }.height(size::PRIMARY)
+}
+
+fn add_printer() -> Button<'static> {
+    Button::quiet("Add printer").icon(Icon::Plus).height(size::PRIMARY)
+}
+
+fn primary_state(primary: &Primary) -> PrimaryState<'static> {
+    match (&primary.progress, primary.obstacle) {
+        (Some(progress), _) => PrimaryState::Busy(progress.fraction),
+        (_, Some(why)) => PrimaryState::Unavailable(why),
+        _ if primary.press == Press::Fix => PrimaryState::Problem,
+        _ => PrimaryState::Ready,
+    }
+}
+
+fn primary_look(primary: &Primary) -> PrimaryButton<'_> {
+    let button = PrimaryButton::new(Id::unique("next-step"), &primary.label);
+    button.icon(primary.icon).state(primary_state(primary))
 }

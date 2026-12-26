@@ -1,6 +1,7 @@
 //! The capsules, panels and the dock around the scene.
 
 use egui::{MouseWheelUnit, TouchPhase, pos2, vec2};
+use rslicer_app::state::stage::Side;
 use rslicer_app::state::workspace::Tool;
 
 use super::late::{click, has};
@@ -142,5 +143,60 @@ fn tools_are_in_the_dock_at_every_width() {
         assert!(matches!(workspace(&mut harness).tool, Tool::Paint(_)), "{width}");
         press(&mut harness, Modifiers::NONE, Key::Escape);
         assert!(workspace(&mut harness).tool == Tool::Select, "{width}");
+    }
+}
+
+/// What can be clicked in the top row. The arrow for the menu of the project lies on its name.
+fn top_row(harness: &Harness<'static, App>) -> Vec<(String, egui::Rect)> {
+    let controls = [Role::Button, Role::RadioButton, Role::ProgressIndicator, Role::MenuItemCheckBox];
+    let nodes = harness.root().children_recursive().filter_map(|node| {
+        let (role, label) = (node.accesskit_node().role(), node.accesskit_node().label()?);
+        let is_there = controls.contains(&role) && node.rect().bottom() < 56.0 && label != "Project menu";
+        is_there.then(|| (label, node.rect()))
+    });
+    nodes.collect()
+}
+
+#[test]
+fn nothing_in_the_top_row_overlaps_at_any_width() {
+    let name = "The printer beside the window";
+    let connections = vec![pretend::config("busy", name)];
+    let mut harness =
+        window_with(1440.0, 900.0, Prefs { printer: P1S.into(), connections, ..Prefs::default() });
+    workspace(&mut harness).run(Command::AddCube);
+    workspace(&mut harness).run(Command::AddCube);
+    workspace(&mut harness).rename_project("Lamp shade with a very long name, version 12");
+    settle(&mut harness);
+    for place in [Place::Prepare, Place::Printers] {
+        workspace(&mut harness).show(Surface::Place(place));
+        // Windows have 900 points at least, and fewer only on screens that have no more at a large scale.
+        for (width, height) in
+            [(1440.0, 900.0), (1180.0, 760.0), (1000.0, 700.0), (900.0, 600.0), (680.0, 442.0)]
+        {
+            for is_open in [true, false] {
+                harness.set_size(vec2(width, height));
+                harness.run_steps(4);
+                if workspace(&mut harness).panel(Side::Inspector).is_some() != is_open {
+                    workspace(&mut harness).run(Command::RightPanel);
+                }
+                harness.run_steps(8);
+                let about = format!("{place:?} {width}, inspector {is_open}");
+                let all = top_row(&harness);
+                let has = |label: &str| all.iter().any(|(one, _)| one == label);
+                for label in ["Prepare", "Preview", "Printers", "Search anything", "Other printers", "Undo"] {
+                    assert!(has(label), "{about}: no {label} in {all:?}");
+                }
+                for (i, (name, one)) in all.iter().enumerate() {
+                    assert!(one.left() >= 0.0 && one.right() <= width, "{about}: {name} sticks out");
+                    for (other, rect) in &all[i + 1..] {
+                        let common = one.intersect(*rect);
+                        let is_apart = common.width() <= 0.5 || common.height() <= 0.5;
+                        assert!(is_apart, "{about}: {name} {one:?} and {other} {rect:?}");
+                    }
+                }
+                let project = all.iter().find(|(label, _)| label.starts_with("Lamp shade")).expect(&about);
+                assert!(project.1.width() >= 60.0, "{about}: {project:?}");
+            }
+        }
     }
 }

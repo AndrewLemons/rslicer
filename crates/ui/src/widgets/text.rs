@@ -45,6 +45,17 @@ pub fn truncated(ui: &mut Ui, text: &str, style: Type, color: Color32) -> Respon
     ui.add(Label::new(rich(line(text), style, color)).truncate())
 }
 
+/// How wide a line is where nothing is left out.
+pub fn text_width(ui: &Ui, text: &str, style: Type) -> f32 {
+    paint::text(ui, text, style).size().x
+}
+
+/// Paints a name in the height of `rect` from its left on, without its middle where that does not fit. Returns where it ends.
+pub fn paint_name(ui: &Ui, rect: egui::Rect, name: &str, style: Type, ink: Color32) -> f32 {
+    let name = paint::elided_middle(ui, name, style, rect.width());
+    paint::put(ui.painter(), name, rect.left_center(), ink)
+}
+
 /// The parts of a shortcut in `cmd+shift+S` notation. `+` itself can be a key, so an empty part stands for it.
 fn key_parts(shortcut: &str) -> impl Iterator<Item = &str> {
     shortcut.split_inclusive('+').map(|p| if p.len() > 1 { p.trim_end_matches('+') } else { p })

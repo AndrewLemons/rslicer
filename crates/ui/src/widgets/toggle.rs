@@ -35,6 +35,8 @@ pub struct Segment<'a> {
     pub detail: &'a str,
     /// Something behind it is changed.
     pub dot: bool,
+    /// Only the icon is drawn; the text is spoken, and shown on hover.
+    pub is_sign: bool,
 }
 
 impl<'a> Segment<'a> {
@@ -55,6 +57,30 @@ impl<'a> Segment<'a> {
     pub fn dot(mut self, dot: bool) -> Self {
         self.dot = dot;
         self
+    }
+
+    pub fn sign(mut self, is_sign: bool) -> Self {
+        self.is_sign = is_sign && self.icon.is_some();
+        self
+    }
+
+    fn drawn(&self) -> &'a str {
+        if self.is_sign { "" } else { self.text }
+    }
+
+    /// What it takes beside its text.
+    fn extras(&self, ui: &Ui) -> f32 {
+        let icon = match self.icon {
+            Some(_) if self.is_sign => size::ICON,
+            Some(_) => size::ICON + space::S,
+            None => 0.0,
+        };
+        let detail = if self.detail.is_empty() {
+            0.0
+        } else {
+            paint::text(ui, self.detail, Type::Caption).size().x + 6.0
+        };
+        icon + detail + if self.dot { size::DOT + 5.0 } else { 0.0 }
     }
 }
 
@@ -93,25 +119,25 @@ impl<'a> Segments<'a> {
         self
     }
 
+    const INSET: f32 = 2.0;
+
+    /// How wide each of them is. Measured heavy, so that nothing moves when another one is chosen.
+    fn widths(&self, ui: &Ui) -> Vec<f32> {
+        let text = |item: &Segment| paint::text(ui, item.drawn(), self.style[1]).size().x;
+        self.items.iter().map(|item| text(item) + item.extras(ui) + self.padding * 2.0).collect()
+    }
+
+    /// How wide it is without [`Segments::width`].
+    pub fn natural_width(&self, ui: &Ui) -> f32 {
+        self.widths(ui).iter().sum::<f32>() + Self::INSET * 2.0
+    }
+
     /// Returns the segment that was picked, if it is another one than `chosen`. `None` is for when nothing is.
     pub fn show(self, ui: &mut Ui, chosen: Option<usize>) -> Option<usize> {
-        const INSET: f32 = 2.0;
+        const INSET: f32 = Segments::INSET;
         let c = colors(ui);
         let height = self.height.unwrap_or_else(|| row_height(ui));
-        let extras = |item: &Segment| {
-            let icon = if item.icon.is_some() { size::ICON + space::S } else { 0.0 };
-            let detail = if item.detail.is_empty() {
-                0.0
-            } else {
-                paint::text(ui, item.detail, Type::Caption).size().x + 6.0
-            };
-            icon + detail + if item.dot { size::DOT + 5.0 } else { 0.0 }
-        };
-        // Measured heavy, so that nothing moves when another one is chosen.
-        let texts: Vec<f32> =
-            self.items.iter().map(|item| paint::text(ui, item.text, self.style[1]).size().x).collect();
-        let extras: Vec<f32> = self.items.iter().map(extras).collect();
-        let widths: Vec<f32> = texts.iter().zip(&extras).map(|(t, e)| t + e + self.padding * 2.0).collect();
+        let widths = self.widths(ui);
         let natural = widths.iter().sum::<f32>();
         let width = self.width.unwrap_or(natural + INSET * 2.0).min(ui.available_width().max(60.0));
         let room = width - INSET * 2.0;
@@ -148,7 +174,7 @@ impl<'a> Segments<'a> {
         }
         let mut picked = None;
         for (index, (item, place)) in self.items.iter().zip(&places).enumerate() {
-            let response = ui.interact(*place, self.id.with(index), Sense::click());
+            let mut response = ui.interact(*place, self.id.with(index), Sense::click());
             let arrow = response.gained_focus() && response.focused_via().is_some_and(is_arrow);
             let is_chosen = chosen == Some(index);
             if (response.clicked() || arrow) && !is_chosen {
@@ -160,10 +186,13 @@ impl<'a> Segments<'a> {
                 ui.ctx().accesskit_node_builder(response.id, |node| node.set_description(item.detail));
             }
             let ink = if is_chosen || response.hovered() { c.ink } else { c.ink_2 };
-            let extra = extras[index];
+            if item.is_sign {
+                response = response.on_hover_text(item.text);
+            }
+            let extra = item.extras(ui);
             let galley = elided(
                 ui,
-                item.text,
+                item.drawn(),
                 self.style[usize::from(is_chosen)],
                 Color32::PLACEHOLDER,
                 (place.width() - extra - 6.0).max(12.0),
@@ -186,26 +215,6 @@ impl<'a> Segments<'a> {
         }
         picked
     }
-}
-
-/// One choice out of a few. Arrow keys move between segments. [`Segments`] can do more.
-pub fn segmented<T: PartialEq + Copy>(
-    ui: &mut Ui,
-    value: &mut T,
-    options: &[(T, &str)],
-    fill_width: bool,
-) -> bool {
-    let id = ui.auto_id_with("segments");
-    let items: Vec<Segment> = options.iter().map(|(_, text)| Segment::new(text)).collect();
-    let mut segments = Segments::new(id, "", &items);
-    if fill_width {
-        segments = segments.width(ui.available_width());
-    }
-    let picked = segments.show(ui, options.iter().position(|(option, _)| option == value));
-    if let Some((option, _)) = picked.and_then(|picked| options.get(picked)) {
-        *value = *option;
-    }
-    picked.is_some()
 }
 
 pub(super) fn is_arrow(direction: egui::FocusDirection) -> bool {

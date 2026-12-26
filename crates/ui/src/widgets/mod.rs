@@ -20,8 +20,8 @@ mod text;
 mod toggle;
 
 pub use action::{
-    DockButton, MenuItem, PrimaryButton, PrimaryResponse, PrimaryState, Status, StatusChip, context_bar,
-    divider, job_pill, menu_divider,
+    DIVIDER, DockButton, MenuItem, PrimaryButton, PrimaryResponse, PrimaryState, Status, StatusChip,
+    context_bar, divider, job_pill, menu_divider,
 };
 pub use button::{Button, ButtonKind, icon_button, icon_toggle};
 pub use choice::{Choice, Picture, PlateCard, PlateMark, Thumbnail, Tile, thumbnails, tiles};
@@ -39,7 +39,7 @@ pub use status::{badge, empty_state, progress_bar};
 pub use structure::{EdgeHandle, Section, TreeRow, TreeRowResponse, disclosed, hairline, tabs};
 pub use surface::{Backdrop, SheetResponse, Surface, drop_target, page_header, section_header, sheet};
 pub use text::{
-    code_area, key_hint, keys, label, label_color, line, search_button, search_field, secret_field,
-    shortcut_text, text_area, text_field, truncated, value_field,
+    code_area, key_hint, keys, label, label_color, line, paint_name, search_button, search_field,
+    secret_field, shortcut_text, text_area, text_field, text_width, truncated, value_field,
 };
-pub use toggle::{Segment, Segments, chip, dot_chip, segmented, swatch, switch};
+pub use toggle::{Segment, Segments, chip, dot_chip, swatch, switch};

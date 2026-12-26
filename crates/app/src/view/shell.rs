@@ -8,14 +8,9 @@ use super::{Region, Shell};
 use crate::state::stage::{Place, Side};
 
 const GAP: f32 = space::GAP;
-/// The least width of each capsule of the top row. Below that, words give way to icons.
-const PROJECT: f32 = 200.0;
-const PLACES: f32 = 212.0;
-const NEXT: f32 = 232.0;
-/// The Places capsule with everything in it, without all of the search field, and with an icon for the search.
-pub(super) const ALL_PLACES: f32 = 492.0;
-pub(super) const SHORT_SEARCH: f32 = 460.0;
-const NO_SEARCH: f32 = 300.0;
+/// The Places capsule with the search field, at most and at least.
+const ALL_PLACES: f32 = 492.0;
+const SHORT_SEARCH: f32 = 440.0;
 /// What the panels leave to the scene in any case.
 const STAGE: f32 = 240.0;
 /// Room for the dock or the scrubber, which is the same in Prepare and Preview so that the camera is.
@@ -36,6 +31,68 @@ pub(super) struct Fold {
     pub share: f32,
 }
 
+/// How much of the Places capsule is written out.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Words {
+    /// With a field for the search.
+    All,
+    /// The search is an icon.
+    Places,
+    /// So are the printers.
+    Views,
+    /// Everything is.
+    None,
+}
+
+/// What the capsules of the top row need for what is in them now.
+#[derive(Clone, Copy, Debug)]
+pub(super) struct Needs {
+    /// The project with next to nothing of its name, and with as much as one can expect.
+    pub project: [f32; 2],
+    /// The places from [`Words::Places`] on.
+    pub places: [f32; 3],
+    /// The primary button, which never gives way, with no more than the sign of the printer, with a part of its name, and
+    /// with all of that.
+    pub next: [f32; 3],
+}
+
+impl Needs {
+    /// The width of the project and of what is next, and what is written out between them. What matters least gives way
+    /// first. Both are as wide as the panel below them where there is room, or wider if they need it.
+    fn share(&self, room: f32, left: f32, inspector: f32) -> (f32, f32, Words) {
+        let ways = [
+            (Words::Places, self.project[1], self.next[2]),
+            (Words::Views, self.project[0], self.next[1]),
+            (Words::None, self.project[0], self.next[0]),
+        ];
+        let spare = |(words, project, next): (Words, f32, f32)| room - project - next - self.of(words);
+        let way = ways.into_iter().find(|way| spare(*way) >= 0.0).unwrap_or(ways[2]);
+        let (words, mut project, mut next) = way;
+        let mut spare = spare(way).max(0.0);
+        let mut widen = |width: f32, wanted: f32| {
+            let more = (wanted - width).clamp(0.0, spare);
+            spare -= more;
+            width + more
+        };
+        next = widen(next, self.next[2]);
+        project = widen(project, self.project[1]);
+        next = widen(next, inspector);
+        project = widen(project, left);
+        let has_field = words == Words::Places && room - project - next >= SHORT_SEARCH;
+        (project, next, if has_field { Words::All } else { words })
+    }
+
+    /// How wide the places are.
+    fn of(&self, words: Words) -> f32 {
+        match words {
+            Words::All => SHORT_SEARCH,
+            Words::Places => self.places[0],
+            Words::Views => self.places[1],
+            Words::None => self.places[2],
+        }
+    }
+}
+
 /// What the layout depends on.
 #[derive(Clone, Copy, Debug)]
 pub(super) struct Parts {
@@ -46,6 +103,7 @@ pub(super) struct Parts {
     pub chrome: Fold,
     /// The layer rule stands at the right edge.
     pub has_rule: bool,
+    pub needs: Needs,
     /// How wide the dock is with names, and with icons only.
     pub dock: [f32; 2],
 }
@@ -58,6 +116,7 @@ pub(super) struct Layout {
     pub backdrop: Option<Backdrop>,
     pub project: Rect,
     pub places: Rect,
+    pub words: Words,
     pub next: Rect,
     /// `None` while folded. While it moves, a part of it is outside of the window.
     pub left: Option<Rect>,
@@ -97,16 +156,13 @@ impl Layout {
         let (left, inspector) = widths(parts, inner.width());
 
         let top = inner.with_max_y(inner.top() + size::CAPSULE);
-        // As wide as the panels below them, but never so that there is no room for the places.
-        let lacking = |project: f32, next: f32| (PLACES + 2.0 * GAP + project + next - top.width()).max(0.0);
-        let next = inspector - lacking(left, inspector).min((inspector - NEXT).max(0.0));
-        let project = left - lacking(left, next).min((left - PROJECT).max(0.0));
+        let (project, next, words) = parts.needs.share(top.width() - 2.0 * GAP, left, inspector);
         let between = top.with_min_x(top.left() + project + GAP).with_max_x(top.right() - next - GAP);
         let room = between.width().max(0.0);
-        let width = match room {
-            _ if room >= SHORT_SEARCH => room.min(ALL_PLACES),
-            _ => room.min(NO_SEARCH),
-        };
+        let width = room.min(match words {
+            Words::All => ALL_PLACES,
+            _ => parts.needs.of(words),
+        });
         let center = window.center().x.clamp(
             (between.left() + width / 2.0).min(between.center().x),
             (between.right() - width / 2.0).max(between.center().x),
@@ -166,6 +222,7 @@ impl Layout {
             backdrop: None,
             project: top.with_max_x(top.left() + project).translate(up),
             places: places.translate(up),
+            words,
             next: top.with_min_x(top.right() - next),
             left: (parts.left.share > 0.0).then_some(at_left),
             inspector: (parts.inspector.share > 0.0).then_some(at_right),
@@ -321,6 +378,7 @@ impl Shell {
             inspector: fold("inspector", Side::Inspector, has_inspector),
             chrome: Fold { width: 0.0, is_open: !is_focused, share: share("chrome", !is_focused) },
             has_rule: place == Place::Preview,
+            needs: self.top_needs(ui),
             dock: [false, true].map(|is_compact| self.dock_width(ui, is_compact)),
         })
     }
@@ -394,6 +452,11 @@ mod tests {
             inspector: fold(320.0),
             chrome: fold(0.0),
             has_rule: false,
+            needs: Needs {
+                project: [190.0, 250.0],
+                places: [330.0, 270.0, 180.0],
+                next: [220.0, 270.0, 310.0],
+            },
             dock: [600.0, 470.0],
         }
     }
@@ -466,9 +529,35 @@ mod tests {
     fn the_places_are_in_the_middle_of_the_window_if_they_can_be() {
         let layout = Layout::new(&parts(1440.0, 900.0));
         assert_eq!((layout.places.center().x, layout.places.width()), (720.0, ALL_PLACES));
-        assert_eq!((layout.project.width(), layout.next.width()), (248.0, 320.0));
+        assert_eq!((layout.project.width(), layout.next.width()), (250.0, 320.0), "the name has its room");
         let narrow = Layout::new(&folded(parts(900.0, 600.0)));
-        assert!(narrow.places.width() <= NO_SEARCH && narrow.next.width() == 320.0, "{:?}", narrow.places);
+        assert!(narrow.places.width() == 270.0 && narrow.next.width() == 320.0, "{narrow:?}");
+    }
+
+    #[test]
+    fn what_matters_least_gives_way_first() {
+        let needs = parts(0.0, 0.0).needs;
+        let mut last = (0.0, 0.0, Words::None);
+        let mut seen = Vec::new();
+        for room in (590..1500).rev() {
+            let room = room as f32;
+            let now = needs.share(room, 248.0, 320.0);
+            let (project, next, words) = now;
+            assert!(project + next + needs.of(words) <= room, "{room}: {now:?}");
+            assert!(project >= needs.project[0] && next >= needs.next[0], "{room}: {now:?}");
+            if words != last.2 {
+                seen.push((words, project, next));
+            }
+            last = now;
+        }
+        let expected = [
+            (Words::All, 250.0, 320.0),
+            (Words::Places, 250.0, 320.0),
+            (Words::Views, 250.0, 320.0),
+            (Words::None, 239.0, 310.0),
+        ];
+        assert_eq!(seen, expected);
+        assert_eq!((last.0, last.1), (190.0, 220.0), "nothing is left to give");
     }
 
     #[test]

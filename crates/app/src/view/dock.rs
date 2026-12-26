@@ -2,7 +2,7 @@
 
 use egui::{Id, Popup, RectAlign, Response, Ui};
 use rslicer_ui::theme::{size, space};
-use rslicer_ui::{DockButton, Icon, MenuItem, Surface, divider, menu_divider};
+use rslicer_ui::{DIVIDER, DockButton, Icon, MenuItem, Surface, divider, menu_divider};
 
 use super::{Layout, Region, Shell, menu_item, menus};
 use crate::engine::Shape;
@@ -13,7 +13,6 @@ use crate::state::workspace::{HELPERS, kind_label};
 
 const SPACING: f32 = space::HAIR;
 /// See [`divider`].
-const DIVIDER: f32 = 9.0;
 const MORE: &str = "More";
 
 /// The dock with as many of its tools as there is room for, and what has to go under *More* besides.

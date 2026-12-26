@@ -74,20 +74,39 @@ impl<'a> Button<'a> {
         self.min_width = width;
         self
     }
+
+    fn style(&self) -> Type {
+        match self.kind {
+            ButtonKind::Primary | ButtonKind::Danger => Type::Strong,
+            _ => Type::Body,
+        }
+    }
+
+    fn row(&self, ui: &Ui) -> f32 {
+        self.height.unwrap_or_else(|| row_height(ui))
+    }
+
+    /// What it takes beside its text: before it, after it, and at each end.
+    fn extras(&self, ui: &Ui) -> [f32; 3] {
+        let lead = if self.icon.is_some() { size::ICON + ICON_GAP } else { 0.0 };
+        let trail = if self.trailing.is_some() { size::ICON_SMALL + space::XS } else { 0.0 };
+        [lead, trail, if self.row(ui) > 30.0 { 14.0 } else { 10.0 }]
+    }
+
+    /// How wide it is where there is room for all of its text.
+    pub fn natural_width(&self, ui: &Ui) -> f32 {
+        let [lead, trail, padding] = self.extras(ui);
+        let text = paint::text(ui, self.text, self.style()).size().x;
+        (text + lead + trail + padding * 2.0).max(self.min_width)
+    }
 }
 
 impl Widget for Button<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let c = colors(ui);
         let text = crate::line(self.text);
-        let style = match self.kind {
-            ButtonKind::Primary | ButtonKind::Danger => Type::Strong,
-            _ => Type::Body,
-        };
-        let height = self.height.unwrap_or_else(|| row_height(ui));
-        let lead = if self.icon.is_some() { size::ICON + ICON_GAP } else { 0.0 };
-        let trail = if self.trailing.is_some() { size::ICON_SMALL + space::XS } else { 0.0 };
-        let padding = if height > 30.0 { 14.0 } else { 10.0 };
+        let (style, height) = (self.style(), self.row(ui));
+        let [lead, trail, padding] = self.extras(ui);
         let room = ui.available_width() - lead - trail - padding * 2.0;
         let galley = elided(ui, &text, style, Color32::PLACEHOLDER, room.max(16.0));
         let content = galley.size().x + lead + trail;
