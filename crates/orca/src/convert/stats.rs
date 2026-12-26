@@ -1,16 +1,16 @@
 //! The conversion in numbers.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 
-use super::model::{NewLibrary, NewPreset};
-use super::resolve::Resolver;
+use super::model::{Id, NewLibrary, NewPreset};
 use crate::kind::Kind;
 use crate::library::Library;
 use crate::pack::PackError;
 
 /// A line for each fact about the size and shape of the library, compared with Orca's.
 pub fn statistics(library: &Library, new: &NewLibrary) -> Result<Vec<String>, PackError> {
-    let resolver = Resolver::new(new);
+    let parents: HashMap<(Kind, &Id), &Id> =
+        new.presets.iter().filter_map(|p| Some(((p.kind, &p.id), p.extends.as_ref()?))).collect();
     let mut lines = Vec::new();
     for kind in Kind::ALL {
         let (mut old, mut old_bases, mut old_settings) = (0, 0, 0);
@@ -34,8 +34,8 @@ pub fn statistics(library: &Library, new: &NewLibrary) -> Result<Vec<String>, Pa
         let concrete = || presets().filter(|preset| !preset.is_abstract);
         let mut depths: BTreeMap<usize, usize> = BTreeMap::new();
         for preset in concrete() {
-            let chain = resolver.chain(kind, &preset.id).unwrap_or_default();
-            *depths.entry(chain.len()).or_default() += 1;
+            let chain = std::iter::successors(Some(&preset.id), |id| parents.get(&(kind, *id)).copied());
+            *depths.entry(chain.count()).or_default() += 1;
         }
         let depths: Vec<_> =
             depths.iter().map(|(depth, count)| format!("{count} of depth {depth}")).collect();

@@ -98,11 +98,12 @@ pub fn printers(corpus: &Corpus, report: &mut Report) -> Vec<Printer> {
         // High-flow nozzles are a fact, not a printer.
         let name = model.name().strip_suffix(" HF");
         let name = name.filter(|name| vendor.models().any(|m| m.name() == *name)).unwrap_or(model.name());
-        if name != model.name() {
+        let flow = named_flow(machine);
+        if name != model.name() || flow.is_some_and(|flow| !machine.flows[0].contains(&flow)) {
             report.note(Deviation::FlowOfModel, machine.preset.name());
         }
         let group = groups.entry((vendor.id().to_owned(), name.to_owned())).or_default();
-        group.0.push(Member { machine: index, flow: named_flow(machine), material: None });
+        group.0.push(Member { machine: index, flow, material: None });
         if !group.1.iter().any(|m| m.name() == model.name()) {
             group.1.push(model);
         }

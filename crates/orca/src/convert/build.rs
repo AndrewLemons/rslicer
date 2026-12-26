@@ -21,6 +21,7 @@ use super::report::{Deviation, Report};
 use crate::filament_ids::bambu_filament_id;
 use crate::kind::Kind;
 use crate::library::{Library, SystemId, SystemPreset};
+use crate::names::generate_setting_id;
 use crate::pack::PackError;
 
 /// The printers of the new library, and what turns their facts into numbers and back.
@@ -145,6 +146,7 @@ pub fn convert(library: &'static Library) -> Result<(NewLibrary, Corpus, Report)
     let mut out = NewLibrary {
         presets: Vec::new(),
         interop: Vec::new(),
+        bases: BTreeMap::new(),
         models: BTreeMap::new(),
         filament_ids: BTreeMap::new(),
     };
@@ -153,6 +155,15 @@ pub fn convert(library: &'static Library) -> Result<(NewLibrary, Corpus, Report)
     converter.families(&facility, Kind::Filament, &filaments, Some(&processes), &mut out)?;
     drop_repeated_codes(&mut out.presets);
     out.presets.sort_by(|a, b| (a.kind, &a.id).cmp(&(b.kind, &b.id)));
+    out.bases = counterparts(library, &out);
+    // Where a preset has a single name in Orca, that is the name wherever it is offered.
+    let mut names: BTreeMap<(Kind, Id), usize> = BTreeMap::new();
+    out.interop.iter().for_each(|entry| *names.entry((entry.kind, entry.id.clone())).or_default() += 1);
+    for entry in &mut out.interop {
+        if entry.kind != Kind::Printer && names[&(entry.kind, entry.id.clone())] == 1 {
+            entry.facts.clear();
+        }
+    }
     out.interop.sort_by(|a, b| (a.kind, &a.name).cmp(&(b.kind, &b.name)));
     report.lines = super::stats::statistics(library, &out)?;
     Ok((out, corpus, report))
@@ -228,7 +239,24 @@ impl Converter<'_> {
 
     /// What applies if no preset says anything.
     fn defaults(&self, kind: Kind) -> Vec<Column> {
-        self.corpus.defaults[kind as usize].iter().map(|value| Column::Same(*value)).collect()
+        let values = self.corpus.defaults[kind as usize].iter();
+        let mut defaults: Vec<_> = values.map(|value| Column::Same(*value)).collect();
+        // Lists show these, so that a file has to say them even where they are what the program uses anyway.
+        let kept =
+            if kind == Kind::Filament { vec![self.option(kind, keys::FILAMENT_TYPE)] } else { Vec::new() };
+        for option in kept.into_iter().chain(self.own(kind)) {
+            defaults[option] = Column::Same(self.corpus.unstated);
+        }
+        defaults
+    }
+
+    /// Settings that every preset states itself.
+    fn own(&self, kind: Kind) -> Vec<usize> {
+        match kind {
+            Kind::Printer => Vec::new(),
+            Kind::Filament => vec![self.option(kind, keys::FILAMENT_VENDOR)],
+            Kind::Process => vec![self.option(kind, keys::LAYER_HEIGHT)],
+        }
     }
 
     fn option(&self, kind: Kind, id: impl Into<rslicer_config::OptionId>) -> usize {
@@ -373,6 +401,7 @@ impl Converter<'_> {
             leaves,
             bases: Vec::new(),
             defaults: self.defaults(kind),
+            own: self.own(kind),
             groups: Vec::new(),
         };
         let brand = |leaf: usize| facility.printers[leaf].brand.slug.clone();
@@ -442,7 +471,7 @@ impl Converter<'_> {
                         .collect(),
                     ..Facts::default()
                 };
-                out.interop.push(interop(machine.preset, &id, vec![facts]));
+                out.interop.push(interop(machine.preset, &id, vec![facts])?);
             }
             for model in &printer.models {
                 let is_own =
@@ -486,7 +515,6 @@ impl Converter<'_> {
         builder: &Builder,
     ) -> BTreeMap<(String, Option<usize>), Vec<(String, String, BTreeSet<usize>)>> {
         let mut found: BTreeMap<(String, Option<usize>, String), (String, BTreeSet<usize>)> = BTreeMap::new();
-        let mut found_first: BTreeMap<(String, String), &Printer> = BTreeMap::new();
         for (index, printer) in facility.printers.iter().enumerate() {
             let brand = &printer.brand.slug;
             let mut add = |slug: String, name: String| {
@@ -504,12 +532,13 @@ impl Converter<'_> {
                 });
                 let words = words.collect::<Vec<_>>().join("-");
                 if !parent.is_visible() && !words.is_empty() {
-                    // Some are only numbered. They get the name of the first printer in place of that.
-                    let first = found_first.entry((brand.clone(), words.clone())).or_insert(printer);
-                    let is_number = words.starts_with("3dp-");
-                    let name = title_case(&words);
-                    let (slug, name) = if is_number { (&first.slug, &first.name) } else { (&words, &name) };
-                    add(format!("{slug}-base"), format!("{name} base"));
+                    // Bambu Lab only numbers its two.
+                    let name = match &*words {
+                        "3dp-001" => "Single nozzle".into(),
+                        "3dp-002" => "Dual nozzle".into(),
+                        words => title_case(words),
+                    };
+                    add(format!("{}-base", slug(&name)), format!("{name} base"));
                 }
             }
         }
@@ -562,9 +591,14 @@ impl Converter<'_> {
         // Which nozzle types there are depends on the diameter, and sometimes on the tool.
         let mut flows: BTreeMap<Place, Vec<Flow>> = BTreeMap::new();
         let mut defaults: BTreeMap<Place, DefaultPresets> = BTreeMap::new();
+        let mut names: BTreeMap<Place, &str> = BTreeMap::new();
         for member in &printer.members {
             let machine = &machines[member.machine];
             let chosen = self.chosen(member.machine, families)?;
+            // Presets that state another printer's model by mistake get their own.
+            let own =
+                machine.preset.model().filter(|own| printer.models.iter().any(|m| m.name() == own.name()));
+            let own = own.unwrap_or(model).name();
             for tool in 0..machine.flows.len() {
                 let mut place = [0; DIMS];
                 place[NOZZLE] = facility.size(machine.nozzles[tool]);
@@ -580,6 +614,7 @@ impl Converter<'_> {
                     place[NOZZLE] = facility.size(machine.nozzles[0]);
                     place[TOOL] = 0;
                     defaults.insert(place, chosen.clone());
+                    names.insert(place, own);
                 }
             }
         }
@@ -597,6 +632,13 @@ impl Converter<'_> {
         for (scope, default) in exceptions {
             table(when, facility.facts(&scope)).default = Some(default);
         }
+        // Templates print this name, and the slicer knows some printers by it.
+        let (name, exceptions) = choose(&names, default_nozzle.map(|n| facility.size(n)));
+        for (scope, name) in exceptions {
+            table(when, facility.facts(&scope)).model = Some(name.to_owned());
+        }
+        let maker = &printer.brand.name;
+        let is_plain = !printer.name.starts_with(maker) && name == format!("{maker} {}", printer.name);
 
         let find = |name: &str| {
             let machine = machines.iter().position(|m| m.preset.name() == name)?;
@@ -633,6 +675,8 @@ impl Converter<'_> {
         let plates = model.field("not_support_bed_type").unwrap_or_default().split(';');
         let plates = plates.filter_map(|name| EnumValue::from_name(BedType::INFO, name));
         Ok(PrinterSection {
+            maker: printer.brand.name.clone(),
+            model: (!is_plain).then(|| name.to_owned()),
             tools: tools as u8,
             default_nozzle: default_nozzle.unwrap_or(nozzles[0]),
             nozzles: nozzles.clone(),
@@ -667,7 +711,7 @@ impl Converter<'_> {
                 self.report.note(Deviation::NozzleMaterial, format!("{}: {other}", machine.preset.name()));
             }
         }
-        if first.materials.contains(&NozzleType::Undefined) {
+        if first.materials.iter().all(|material| *material == NozzleType::Undefined) {
             return Vec::new();
         }
         let materials: Vec<_> = first.materials.iter().map(|material| word(*material)).collect();
@@ -708,7 +752,10 @@ impl Converter<'_> {
             self.report.note(why, format!("{printer}: {wanted:?} -> {new}"));
         }
         let mut filaments = Vec::new();
-        for name in config.get_or_default(keys::DEFAULT_FILAMENT_PROFILE).iter().filter(|n| !n.is_empty()) {
+        let names = config.get_or_default(keys::DEFAULT_FILAMENT_PROFILE);
+        let names: Vec<&str> = names.iter().map(|name| &**name).filter(|name| !name.is_empty()).collect();
+        // Some printers name none. A new project needs one all the same.
+        for name in if names.is_empty() { vec![""] } else { names } {
             let known = self.library.find_or_generic(Kind::Filament, name);
             let found = known.and_then(|preset| families.filament(preset, machine)).or_else(|| {
                 let material = known.map_or("PLA", |preset| preset.material());
@@ -753,6 +800,7 @@ impl Converter<'_> {
             leaves,
             bases: Vec::new(),
             defaults: self.defaults(kind),
+            own: self.own(kind),
             groups,
         };
         if kind == Kind::Process {
@@ -792,7 +840,7 @@ impl Converter<'_> {
                     ids.insert(Id(id.clone()));
                 }
                 let facts = self.boxes(facility, machines);
-                out.interop.push(interop(preset, &id, facts));
+                out.interop.push(interop(preset, &id, facts)?);
             }
             for (row, machines) in &family.duplicates {
                 let facts = self.boxes(facility, machines);
@@ -802,7 +850,7 @@ impl Converter<'_> {
                     .find(|entry| entry.kind == kind && entry.name == rows[*row].preset.name())
                 {
                     Some(entry) => entry.facts.extend(facts),
-                    None => out.interop.push(interop(rows[*row].preset, &id, facts)),
+                    None => out.interop.push(interop(rows[*row].preset, &id, facts)?),
                 }
             }
             let mut codes = BTreeMap::new();
@@ -992,8 +1040,8 @@ fn choose<T: Clone + Ord>(values: &BTreeMap<Place, T>, default_nozzle: Option<u1
     }
     let base = counts.into_iter().max_by_key(|(_, count)| *count).map(|(value, _)| value.clone());
     let base = base.expect("every printer has a nozzle");
-    let dims = [NOZZLE, FLOW, TOOL];
-    let classes: [&[usize]; 4] = [&dims[..1], &dims[..2], &[NOZZLE, TOOL], &dims];
+    let classes: [&[usize]; 5] =
+        [&[NOZZLE], &[FLOW], &[NOZZLE, FLOW], &[NOZZLE, TOOL], &[NOZZLE, FLOW, TOOL]];
     for class in classes {
         let class = class.iter().fold(0, |class, dim| class | 1 << dim);
         let only = |place: &Place| std::array::from_fn(|i| if class & 1 << i != 0 { place[i] } else { 0 });
@@ -1106,12 +1154,43 @@ fn drop_repeated_codes(presets: &mut [NewPreset]) {
     }
 }
 
-fn interop(preset: SystemPreset, id: &str, facts: Vec<Facts>) -> Interop {
-    Interop {
+fn interop(preset: SystemPreset, id: &str, facts: Vec<Facts>) -> Result<Interop, PackError> {
+    // Those that Orca makes up from the name mean nothing to a printer.
+    let made_up = generate_setting_id(preset.vendor().id(), preset.kind(), preset.name());
+    let setting_id =
+        Some(preset.setting_id()?).filter(|id| preset.kind() == Kind::Filament && *id != made_up);
+    Ok(Interop {
         kind: preset.kind(),
         name: preset.name().to_owned(),
         old_names: preset.old_names(),
         id: Id(id.to_owned()),
         facts,
+        setting_id,
+    })
+}
+
+/// For each base of Orca, the narrowest new one that all of its descendants have in common.
+fn counterparts(library: &Library, new: &NewLibrary) -> BTreeMap<(Kind, String), Id> {
+    let presets: HashMap<(Kind, &Id), &NewPreset> =
+        new.presets.iter().map(|preset| ((preset.kind, &preset.id), preset)).collect();
+    let became: HashMap<(Kind, &str), &Id> =
+        new.interop.iter().map(|entry| ((entry.kind, &*entry.name), &entry.id)).collect();
+    let mut shared: BTreeMap<(Kind, String), Vec<&Id>> = BTreeMap::new();
+    for kind in Kind::ALL {
+        for preset in library.presets(kind) {
+            let Some(id) = became.get(&(kind, preset.name())) else { continue };
+            let above = std::iter::successors(presets.get(&(kind, *id)).copied(), |preset| {
+                presets.get(&(kind, preset.extends.as_ref()?)).copied()
+            });
+            let above: Vec<_> = above.filter(|preset| preset.is_abstract).map(|preset| &preset.id).collect();
+            for parent in std::iter::successors(preset.parent(), |preset| preset.parent()) {
+                if !parent.is_visible() {
+                    let key = (kind, parent.name().to_owned());
+                    let known = shared.entry(key).or_insert_with(|| above.clone());
+                    known.retain(|id| above.contains(id));
+                }
+            }
+        }
     }
+    shared.into_iter().filter_map(|(key, ids)| Some((key, (*ids.first()?).clone()))).collect()
 }

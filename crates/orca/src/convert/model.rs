@@ -131,6 +131,7 @@ pub struct When {
     /// For printers: fields of the `[printer]` section that are different here.
     pub nozzle_flows: Option<Vec<Flow>>,
     pub default: Option<DefaultPresets>,
+    pub model: Option<String>,
 }
 
 /// A preset of the new library.
@@ -162,6 +163,10 @@ pub enum Section {
 
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PrinterSection {
+    /// As people write it.
+    pub maker: String,
+    /// What Orca calls the model, if that is not the maker and the name.
+    pub model: Option<String>,
     /// How many tools it has. Each takes a nozzle and a filament of its own.
     pub tools: u8,
     /// Diameters that can be installed, in micrometres.
@@ -218,6 +223,8 @@ pub struct Interop {
     pub id: Id,
     /// The circumstances in which the new preset is this one of Orca: any of these. Empty for always.
     pub facts: Vec<Facts>,
+    /// The id by which printers of Bambu Lab know the settings of a filament.
+    pub setting_id: Option<String>,
 }
 
 /// The whole library.
@@ -226,6 +233,8 @@ pub struct NewLibrary {
     /// By kind and id.
     pub presets: Vec<NewPreset>,
     pub interop: Vec<Interop>,
+    /// Names that only presets of Orca itself extend, with the base that takes their place.
+    pub bases: BTreeMap<(Kind, String), Id>,
     /// Orca's printer models, for `printer_model` in projects.
     pub models: BTreeMap<String, Id>,
     /// Orca's filament ids, for `filament_ids` in projects. Makers tune filaments of others under the same id.

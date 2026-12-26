@@ -7,6 +7,7 @@ use anyhow::{Context, bail};
 use rslicer_orca::{Assets, Library};
 
 mod bundle;
+mod library;
 mod licenses;
 mod settings;
 
@@ -16,6 +17,8 @@ usage: cargo xtask <command>
   pack-profiles [<profiles>]   rebuild crates/orca/data from a tree of vendor profiles,
                                by default the one of the reference in .reference/
   unpack-profiles <directory>  write the vendor profiles as files, to edit them
+  convert-orca [<folder>]      write the preset library, by default library/, anew from the embedded vendor profiles,
+                               and prove that it says the same; this undoes all changes made there by hand
   settings                     write docs/SETTINGS.md and library/schema/preset.schema.json from the option table
   bundle [<folder>]            build rslicer.app for macOS, by default in target/bundle/
   icons                        draw assets/icon.png and assets/icon.ico from assets/icon.svg
@@ -30,6 +33,8 @@ fn main() -> anyhow::Result<()> {
         ["unpack-profiles", directory] => {
             Ok(rslicer_orca::unpack(Library::embedded(), Assets::embedded(), Path::new(directory))?)
         }
+        ["convert-orca"] => library::convert(&root().join("library")),
+        ["convert-orca", folder] => library::convert(Path::new(folder)),
         ["settings"] => settings::write(),
         ["bundle"] => bundle::bundle(&bundle::usual_folder()),
         ["bundle", folder] => bundle::bundle(Path::new(folder)),

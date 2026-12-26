@@ -13,7 +13,7 @@ use super::tables::Tables;
 use super::values::{ValueId, Values};
 
 /// How many settings may be repeated to save a table.
-pub const PRICE_OF_TABLE: f32 = 10.0;
+pub const PRICE_OF_TABLE: f32 = 16.0;
 
 /// A setting with what it should be and what it is without this preset.
 pub struct Task {

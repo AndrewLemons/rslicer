@@ -92,6 +92,8 @@ pub struct Builder<'a> {
     pub bases: Vec<Node>,
     /// What applies if no preset says anything.
     pub defaults: Vec<Column>,
+    /// Settings that every preset states itself, because people look for them there.
+    pub own: Vec<usize>,
     /// Sets of printers that conditions can name as one, the widest first.
     pub groups: Vec<BTreeSet<u16>>,
 }
@@ -111,7 +113,7 @@ impl Builder<'_> {
         }
         let prices = Plain(self.values);
         let mut union: Option<Union> = None;
-        for option in 0..self.leaves[group[0]].wanted.len() {
+        for option in (0..self.leaves[group[0]].wanted.len()).filter(|option| !self.own.contains(option)) {
             let concerned = group.iter().filter(|leaf| {
                 let leaf = &self.leaves[**leaf];
                 leaf.wanted[option] != leaf.inherited[option]

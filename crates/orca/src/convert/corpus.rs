@@ -67,6 +67,8 @@ pub struct Corpus {
     pub options: [Vec<OptionId>; 3],
     /// What the program uses if no preset says anything.
     pub defaults: [Vec<ValueId>; 3],
+    /// Stands for the default of settings that lists show, so that presets state them in any case.
+    pub unstated: ValueId,
 }
 
 /// Whether new presets hold a setting. What presets of Orca say about themselves or about other presets, the new ones say
@@ -92,7 +94,7 @@ fn flow_of(nozzle: NozzleVolumeType) -> Flow {
     }
 }
 
-fn nozzle_of(flow: Flow) -> NozzleVolumeType {
+pub fn nozzle_of(flow: Flow) -> NozzleVolumeType {
     match flow {
         Flow::Standard => NozzleVolumeType::Standard,
         Flow::High => NozzleVolumeType::HighFlow,
@@ -252,6 +254,7 @@ pub fn tidied(id: OptionId, value: Value) -> Value {
 impl Corpus {
     pub fn read(library: &'static Library, report: &mut Report) -> Result<Self, PackError> {
         let mut values = Values::default();
+        let unstated = values.intern("\0unstated".into());
         let options =
             Kind::ALL.map(|kind| OptionId::all().filter(|id| is_kept(kind, *id)).collect::<Vec<_>>());
         let defaults = Kind::ALL.map(|kind| {
@@ -289,7 +292,7 @@ impl Corpus {
             machine.filaments = places(fit.filaments(None), &filaments);
             machine.processes = places(fit.processes(), &processes);
         }
-        Ok(Self { values, machines, rows, options, defaults })
+        Ok(Self { values, machines, rows, options, defaults, unstated })
     }
 
     pub fn rows(&self, kind: Kind) -> &[Row] {

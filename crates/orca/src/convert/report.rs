@@ -8,7 +8,7 @@ use std::fmt;
 pub enum Deviation {
     /// A printer preset states the model of another one and belongs to the model of its name.
     WrongModel,
-    /// A model that only stood for high-flow nozzles became a type of nozzle.
+    /// A model or a preset that stood for high-flow nozzles without saying so to the slicer became a type of nozzle.
     FlowOfModel,
     /// Presets for the same model and nozzle became printers of their own.
     SplitPrinter,

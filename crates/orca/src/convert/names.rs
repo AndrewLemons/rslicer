@@ -65,8 +65,8 @@ const BRANDS: &[(&str, &str, &str, &[&str])] = &[
     ("AnkerMake", "anker", "AnkerMake", &["AnkerMake", "Anker"]),
     ("Prusa Polymers", "prusa", "Prusa", &["Prusa"]),
     ("COEX 3D", "coex", "COEX", &["COEX"]),
-    ("LH Stinger", "lh", "LH Stinger", &["LHS"]),
-    ("LH", "lh", "LH Stinger", &["LH", "LHS"]),
+    ("LH Stinger", "lh", "LH", &["LHS"]),
+    ("LH", "lh", "LH", &["LH", "LHS"]),
 ];
 
 /// Who maintains a preset: the first segment of its id, and how the brand is written.
