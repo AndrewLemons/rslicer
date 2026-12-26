@@ -111,6 +111,7 @@ impl Shell {
             half_size: Vec3::splat(20.0),
             camera: &camera,
             style: &style,
+            typed: None,
         };
         let response = gizmo.show(ui, Id::unique("knife-gizmo"), rect);
         if response.started {

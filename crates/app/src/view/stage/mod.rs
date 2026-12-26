@@ -24,7 +24,7 @@ use glam::{DAffine3, DVec3, Mat4, UVec2, Vec2, Vec3};
 use rslicer_mesh::BooleanOp;
 use rslicer_model::{InstanceId, ObjectId, Outline, PartId, PartKind, PlateId};
 use rslicer_render::{
-    Aabb, Bed, Camera, Gizmo, GizmoDrag, GizmoMode, GizmoStyle, Instance, Kind, Ray, Scene, SceneLook,
+    Aabb, Bed, Camera, Gizmo, GizmoDrag, GizmoMode, GizmoStyle, Instance, Kind, Navigation, Ray, Scene, SceneLook,
     SectionPlane, Target, ToolpathView, ValueRange, View, Viewport, navigator,
 };
 use rslicer_ui::theme::{Type, colors, mix, reduced_motion, row_height, size, space};
@@ -801,10 +801,8 @@ impl Shell {
 
     fn style(ui: &Ui) -> GizmoStyle {
         let c = colors(ui);
-        let dark = ui.visuals().dark_mode;
-        let axes = if dark { [0xFF7A6E, 0x7CCB8A, 0x7FA8FF] } else { [0xC2372B, 0x2F7D42, 0x2F5BD0] };
         GizmoStyle {
-            axes: axes.map(|v: u32| egui::Color32::from_rgb((v >> 16) as u8, (v >> 8) as u8, v as u8)),
+            axes: c.axes,
             ink: c.ink,
             plate: c.raised,
             highlight: c.accent,
@@ -831,6 +829,7 @@ impl Shell {
             half_size: bounds.size() / 2.0,
             camera: &camera,
             style: &style,
+            typed: None,
         };
         let response = gizmo.show(ui, Id::unique("gizmo"), rect);
         if response.started {
@@ -930,11 +929,18 @@ impl Shell {
         if let Some((center, radius)) = layout.navigator() {
             let style = Self::style(ui);
             let camera = self.viewport.view.camera;
-            if let Some(view) = navigator(ui, Id::unique("navigator"), center, radius, &camera, &style) {
-                let mut to = camera;
-                to.look(view);
-                let animate = !reduced_motion(ui.ctx());
-                self.viewport.view.motion.fly(&mut self.viewport.view.camera, to, animate);
+            match navigator(ui, Id::unique("navigator"), center, radius, &camera, &style) {
+                Some(Navigation::Look(view)) => {
+                    let mut to = camera;
+                    to.look(view);
+                    let animate = !reduced_motion(ui.ctx());
+                    self.viewport.view.motion.fly(&mut self.viewport.view.camera, to, animate);
+                }
+                Some(Navigation::Orbit(by)) => {
+                    self.viewport.view.motion.cancel();
+                    self.viewport.view.camera.orbit(by);
+                }
+                None => {}
             }
         }
         let is_upright = layout.has_upright_controls;

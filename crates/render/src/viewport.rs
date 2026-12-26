@@ -3,7 +3,7 @@ use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::Duration;
 
-use egui::{PointerButton, Rect, Response, Sense, Ui};
+use egui::{Rect, Ui};
 use egui_wgpu::RenderState;
 use glam::{UVec2, Vec2};
 
@@ -11,24 +11,11 @@ use crate::{Aabb, Camera, CameraMotion, FreeSpace, Ray, Renderer, Scene, Target}
 
 const FRAMES_IN_FLIGHT: usize = 2;
 
-/// How two-finger scrolling behaves on a trackpad. A mouse wheel always zooms.
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
-pub enum Navigation {
-    /// Scroll pans, Alt+scroll orbits, pinch zooms.
-    #[default]
-    ScrollPans,
-    /// Scroll zooms, as in OrcaSlicer.
-    ScrollZooms,
-}
-
 /// A 3D view inside egui. It owns a texture and redraws it only when the scene, the camera or its size change.
 #[derive(Default)]
 pub struct Viewport {
     pub camera: Camera,
     pub motion: CameraMotion,
-    pub navigation: Navigation,
-    /// Leaves scrolling to someone else.
-    pub keeps_still: bool,
     /// Keeps a blurred copy of the picture for [`Viewport::frosted`].
     pub frosts: bool,
     renderer: Option<Arc<Renderer>>,
@@ -82,7 +69,7 @@ impl Viewport {
     }
 
     /// Keeps the middle of the picture in the middle of `free`, the part of `rect` that nothing covers. Call it on each frame
-    /// before [`Viewport::interact`]. When a panel starts to fold, `free` should at once be what it will be in the end: the
+    /// before anything that moves the camera. When a panel starts to fold, `free` should at once be what it will be in the end: the
     /// picture then moves over by itself, or jumps without `animate`. A window that changes its size never waits for that.
     pub fn make_room(&mut self, rect: Rect, free: Rect, animate: bool) {
         let corner = |p: egui::Pos2| Vec2::new(p.x - rect.left(), p.y - rect.top());
@@ -104,62 +91,6 @@ impl Viewport {
     pub fn frosted(&self, rect: Rect, panel: Rect) -> Option<(egui::TextureId, Rect)> {
         let part = |p: egui::Pos2| ((p - rect.min) / rect.size()).to_pos2();
         self.frosted.map(|texture| (texture, Rect::from_min_max(part(panel.min), part(panel.max))))
-    }
-
-    /// Handles camera input for `rect` and returns its response, for the caller's own clicks and drags.
-    ///
-    /// Left-drag starting where `orbit_with_left` is true, and right-drag anywhere, orbit; middle-drag pans.
-    pub fn interact(&mut self, ui: &mut Ui, id: egui::Id, rect: Rect, orbit_with_left: bool) -> Response {
-        let response = ui.interact(rect, id, Sense::click_and_drag());
-        let size = Vec2::new(rect.width(), rect.height());
-        let drag = Vec2::new(response.drag_delta().x, response.drag_delta().y);
-        if drag != Vec2::ZERO {
-            let shift = ui.input(|i| i.modifiers.shift);
-            let pan = response.dragged_by(PointerButton::Middle)
-                || response.dragged_by(PointerButton::Secondary) && shift;
-            let orbit = response.dragged_by(PointerButton::Secondary)
-                || response.dragged_by(PointerButton::Primary) && orbit_with_left;
-            if pan || orbit {
-                self.motion.cancel();
-            }
-            if pan {
-                self.camera.pan(drag, size.y);
-            } else if orbit {
-                self.camera.orbit(drag);
-            }
-        }
-        if let Some(pointer) = response.hover_pos().filter(|_| !self.keeps_still) {
-            let at = Vec2::new(pointer.x - rect.left(), pointer.y - rect.top());
-            let (scroll, trackpad, pinch, alt) = ui.input(|i| {
-                let trackpad = i
-                    .events
-                    .iter()
-                    .any(|e| matches!(e, egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, .. }));
-                (i.smooth_scroll_delta(), trackpad, i.zoom_delta(), i.modifiers.alt)
-            });
-            let scroll = Vec2::new(scroll.x, scroll.y);
-            // Momentum keeps arriving after the last wheel event; treat it like the gesture that caused it.
-            let memory = id.with("trackpad");
-            if trackpad || scroll == Vec2::ZERO {
-                ui.data_mut(|d| d.insert_temp(memory, trackpad));
-            }
-            let trackpad = trackpad || ui.data(|d| d.get_temp(memory)).unwrap_or(false);
-            if scroll != Vec2::ZERO || pinch != 1.0 {
-                self.motion.cancel();
-            }
-            if pinch != 1.0 {
-                self.camera.zoom(pinch, at, size);
-            } else if trackpad && self.navigation == Navigation::ScrollPans {
-                if alt {
-                    self.camera.orbit(scroll);
-                } else {
-                    self.camera.pan(scroll, size.y);
-                }
-            } else if scroll.y != 0.0 {
-                self.camera.zoom((scroll.y * 0.004).exp(), at, size);
-            }
-        }
-        response
     }
 
     /// The world ray under a screen position.

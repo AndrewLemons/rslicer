@@ -47,9 +47,17 @@ pub enum GizmoDrag {
 pub struct GizmoStyle {
     pub axes: [Color32; 3],
     pub ink: Color32,
+    /// Behind numbers, and around lines, so that they show on a model of any color.
     pub plate: Color32,
     pub highlight: Color32,
     pub font: FontId,
+}
+
+/// A number that is being typed instead of dragging.
+#[derive(Clone, Copy, Debug)]
+pub struct Typed<'a> {
+    pub axis: Axis,
+    pub text: &'a str,
 }
 
 /// Handles around `center`.
@@ -60,6 +68,7 @@ pub struct Gizmo<'a> {
     pub half_size: Vec3,
     pub camera: &'a Camera,
     pub style: &'a GizmoStyle,
+    pub typed: Option<Typed<'a>>,
 }
 
 #[derive(Clone, Copy)]
@@ -76,11 +85,19 @@ pub struct GizmoResponse {
     pub drag: Option<GizmoDrag>,
     pub started: bool,
     pub finished: bool,
-    pub hovered: bool,
+    /// The handle that is dragged, or else under the pointer.
+    pub hot: Option<Axis>,
 }
 
 const LENGTH: f32 = 78.0;
 const RING: f32 = 72.0;
+const LINE: f32 = 1.5;
+/// Of a handle that is hovered or in use.
+const HEAVY: f32 = 2.5;
+/// How far the edge around a line reaches beyond it.
+const HALO: f32 = 1.25;
+/// Of the point where the axes meet.
+const HUB: f32 = 3.5;
 const SNAP_MM: f32 = 1.0;
 const SNAP_ANGLE: f32 = PI / 12.0;
 const SNAP_SCALE: f32 = 0.05;
@@ -107,8 +124,7 @@ impl Gizmo<'_> {
             .map(|g| g.axis)
             .or_else(|| pointer.filter(|_| over_viewport).and_then(|p| self.pick(rect, p, mm)));
 
-        let mut result =
-            GizmoResponse { drag: None, started: false, finished: false, hovered: hot.is_some() };
+        let mut result = GizmoResponse { drag: None, started: false, finished: false, hot };
         if let (Some(axis), Some(pointer)) = (hot, pointer) {
             // Only claims the pointer while over a handle, so the rest of the viewport keeps its own drags.
             let response = ui.interact(
@@ -136,7 +152,8 @@ impl Gizmo<'_> {
                 }
             }
         }
-        self.paint(ui, rect, mm, hot, result.drag, grab.as_ref());
+        let snaps = grab.is_some() && ui.input(|i| i.modifiers.shift);
+        self.paint(ui, rect, mm, hot, result.drag, grab.as_ref(), snaps);
         result
     }
 
@@ -222,6 +239,7 @@ impl Gizmo<'_> {
             .map(|(_, axis)| axis)
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn paint(
         &self,
         ui: &Ui,
@@ -230,17 +248,31 @@ impl Gizmo<'_> {
         hot: Option<Axis>,
         drag: Option<GizmoDrag>,
         grab: Option<&Grab>,
+        snaps: bool,
     ) {
         let painter = ui.painter_at(rect);
+        let hot = hot.or(self.typed.map(|typed| typed.axis));
         let color = |axis: Axis| match axis {
-            _ if hot == Some(axis) => self.style.highlight,
             Axis::X => self.style.axes[0],
             Axis::Y => self.style.axes[1],
             Axis::Z => self.style.axes[2],
+            Axis::Free if hot == Some(axis) => self.style.highlight,
             Axis::Free => self.style.ink,
         };
-        let width = |axis: Axis| if hot == Some(axis) { 4.0 } else { 2.5 };
+        let is_hot =
+            |axis: Axis| hot == Some(axis) || hot == Some(Axis::Free) && self.mode == GizmoMode::Scale;
+        let width = |axis: Axis| if is_hot(axis) { HEAVY } else { LINE };
+        let edge = self.style.plate.gamma_multiply(0.75);
+        let line = |points: Vec<Pos2>, width: f32, ink: Color32| {
+            painter.add(Shape::line(points.clone(), Stroke::new(width + 2.0 * HALO, edge)));
+            painter.add(Shape::line(points, Stroke::new(width, ink)));
+        };
         let Some(center) = self.project(rect, self.center) else { return };
+        if let (Some(grab), GizmoMode::Move | GizmoMode::Scale) = (grab, self.mode)
+            && grab.axis != Axis::Free
+        {
+            self.guide(&painter, rect, mm, grab, color(grab.axis), snaps);
+        }
         for (axis, name) in [(Axis::X, "X"), (Axis::Y, "Y"), (Axis::Z, "Z")] {
             // While dragging, only the active handle stays.
             if grab.is_some_and(|g| g.axis != axis && g.axis != Axis::Free) {
@@ -248,8 +280,12 @@ impl Gizmo<'_> {
             }
             let ink = color(axis);
             if self.mode == GizmoMode::Rotate {
+                self.sector(&painter, rect, mm, axis, drag, grab, ink);
                 let points: Vec<Pos2> = self.ring(rect, axis, mm).into_iter().flatten().collect();
-                painter.add(Shape::line(points, Stroke::new(width(axis), ink)));
+                line(points, width(axis), ink);
+                if snaps {
+                    self.degrees(&painter, rect, mm, axis, ink);
+                }
                 continue;
             }
             let Some(tip) = self.project(rect, self.handle(axis, mm)) else { continue };
@@ -258,39 +294,154 @@ impl Gizmo<'_> {
                 continue;
             }
             let direction = along.normalized();
-            painter.line_segment([center + direction * 9.0, tip], Stroke::new(width(axis), ink));
+            line(vec![center + direction * (HUB + 1.0), tip], width(axis), ink);
+            let grown = if is_hot(axis) { 1.25 } else { 1.0 };
             if self.mode == GizmoMode::Move {
-                let side = direction.rot90() * 6.0;
-                let points = vec![tip + direction * 13.0, tip + side, tip - side];
-                painter.add(Shape::convex_polygon(points, ink, Stroke::NONE));
+                let side = direction.rot90() * 4.0 * grown;
+                let points = vec![tip + direction * 11.0 * grown, tip + side, tip - side];
+                painter.add(Shape::convex_polygon(points, ink, Stroke::new(HALO, edge)));
             } else {
-                painter.rect_filled(Rect::from_center_size(tip, egui::vec2(12.0, 12.0)), 2.0, ink);
+                let knob = Rect::from_center_size(tip, egui::vec2(8.0, 8.0) * grown);
+                painter.rect_filled(knob.expand(HALO), 2.5, edge);
+                painter.rect_filled(knob, 1.5, ink);
             }
-            let label = tip + direction * 24.0;
-            painter.circle_filled(label, 8.5, self.style.plate);
-            painter.text(label, Align2::CENTER_CENTER, name, self.style.font.clone(), self.style.ink);
+            let label = tip + direction * 21.0;
+            painter.circle_filled(label, 7.0, edge);
+            painter.text(label, Align2::CENTER_CENTER, name, self.style.font.clone(), ink);
         }
         if self.mode != GizmoMode::Rotate {
-            painter.circle(center, 6.0, self.style.plate, Stroke::new(2.5, color(Axis::Free)));
+            let rim = if hot == Some(Axis::Free) { HEAVY } else { LINE };
+            painter.circle(center, HUB, self.style.plate, Stroke::new(rim, color(Axis::Free)));
         }
-        if let Some(drag) = drag {
-            let text = match drag {
-                GizmoDrag::Translate(d) => {
-                    let parts =
-                        [("X", d.x), ("Y", d.y), ("Z", d.z)].into_iter().filter(|(_, v)| v.abs() > 0.005);
-                    parts.map(|(n, v)| format!("{n} {v:+.2}")).collect::<Vec<_>>().join("  ") + " mm"
-                }
-                GizmoDrag::Rotate(_, angle) => format!("{:+.1}°", angle.to_degrees()),
-                GizmoDrag::Scale(s) if s.x == s.y && s.y == s.z => format!("{:.0}%", s.x * 100.0),
-                GizmoDrag::Scale(s) => {
-                    format!("{:.0} × {:.0} × {:.0}%", s.x * 100.0, s.y * 100.0, s.z * 100.0)
-                }
-            };
-            let galley = painter.layout_no_wrap(text, self.style.font.clone(), self.style.ink);
-            let plate =
-                Rect::from_center_size(center + egui::vec2(0.0, 30.0), galley.size() + egui::vec2(14.0, 8.0));
-            painter.rect_filled(plate, 4.0, self.style.plate);
-            painter.galley(plate.center() - galley.size() / 2.0, galley, self.style.ink);
+        let text = match (self.typed, drag) {
+            (Some(Typed { axis, text }), _) => format!("{} {text}{}", letter(axis), self.unit()),
+            (_, Some(drag)) => readout(drag),
+            _ => return,
+        };
+        let axis = grab.map_or(Axis::Free, |grab| grab.axis);
+        let axis = self.typed.map_or(axis, |typed| typed.axis);
+        let from = match (self.mode, axis) {
+            (GizmoMode::Rotate, _) | (_, Axis::Free) => center + egui::vec2(0.0, 26.0),
+            _ => self.project(rect, self.handle(axis, mm)).unwrap_or(center) + egui::vec2(0.0, -26.0),
+        };
+        self.number(&painter, rect, from, &text, self.typed.is_some());
+    }
+
+    fn unit(&self) -> &'static str {
+        match self.mode {
+            GizmoMode::Move => " mm",
+            GizmoMode::Rotate => "°",
+            GizmoMode::Scale => "%",
+        }
+    }
+
+    /// The value beside a handle. A caret stands in it while it is being typed.
+    fn number(&self, painter: &egui::Painter, rect: Rect, at: Pos2, text: &str, is_typed: bool) {
+        let galley = painter.layout_no_wrap(text.to_owned(), self.style.font.clone(), self.style.ink);
+        let size = galley.size() + egui::vec2(16.0, 8.0);
+        let room = rect.shrink(4.0);
+        let at = at.clamp(room.min + size / 2.0, (room.max - size / 2.0).max(room.min + size / 2.0));
+        let plate = Rect::from_center_size(at, size);
+        let rim = if is_typed { self.style.highlight } else { self.style.ink.gamma_multiply(0.15) };
+        painter.rect(plate, 6.0, self.style.plate, Stroke::new(1.0, rim), egui::StrokeKind::Outside);
+        painter.galley(plate.center() - galley.size() / 2.0, galley, self.style.ink);
+    }
+
+    /// The line that a drag goes along, with a graduation for every step while it snaps.
+    fn guide(&self, painter: &egui::Painter, rect: Rect, mm: f32, grab: &Grab, ink: Color32, snaps: bool) {
+        let v = grab.axis.vector();
+        let far = 600.0 * mm;
+        let at = |distance: f32| self.project(rect, grab.center + v * distance);
+        if let (Some(a), Some(b)) = (at(-far), at(far)) {
+            painter.line_segment([a, b], Stroke::new(1.0, ink.gamma_multiply(0.5)));
+        }
+        if !snaps || self.mode != GizmoMode::Move {
+            return;
+        }
+        // Steps that are too close to be told apart are drawn by tens.
+        let step = [1.0, 10.0, 100.0].into_iter().find(|step| SNAP_MM * step / mm >= 5.0);
+        let Some(step) = step.map(|step| step * SNAP_MM) else { return };
+        for i in -20..=20 {
+            let distance = i as f32 * step;
+            if let (Some(a), Some(b)) = (at(distance), at(distance + 0.1 * step)) {
+                let side = (b - a).normalized().rot90() * if i % 5 == 0 { 6.0 } else { 3.5 };
+                painter.line_segment([a - side, a + side], Stroke::new(1.0, ink));
+            }
+        }
+    }
+
+    /// What a turn has gone through so far.
+    #[allow(clippy::too_many_arguments)]
+    fn sector(
+        &self,
+        painter: &egui::Painter,
+        rect: Rect,
+        mm: f32,
+        axis: Axis,
+        drag: Option<GizmoDrag>,
+        grab: Option<&Grab>,
+        ink: Color32,
+    ) {
+        let (Some(GizmoDrag::Rotate(_, angle)), Some(grab)) = (drag, grab) else { return };
+        let from = grab.from.normalize_or_zero() * RING * mm;
+        let v = axis.vector();
+        let point = |t: f32| self.project(rect, self.center + Quat::from_axis_angle(v, angle * t) * from);
+        let Some(center) = self.project(rect, self.center) else { return };
+        let pieces = ((angle.abs() / 0.09).ceil() as usize).max(1);
+        let arc: Vec<Pos2> = (0..=pieces).filter_map(|i| point(i as f32 / pieces as f32)).collect();
+        let fill = ink.gamma_multiply(0.22);
+        let mut mesh = egui::Mesh::default();
+        mesh.colored_vertex(center, fill);
+        for (i, p) in arc.iter().enumerate() {
+            mesh.colored_vertex(*p, fill);
+            if i > 0 {
+                mesh.add_triangle(0, i as u32, i as u32 + 1);
+            }
+        }
+        painter.add(Shape::mesh(mesh));
+        for end in arc.first().into_iter().chain(arc.last()) {
+            painter.line_segment([center, *end], Stroke::new(1.0, ink));
+        }
+    }
+
+    /// Graduations on a ring where a turn stops while it snaps.
+    fn degrees(&self, painter: &egui::Painter, rect: Rect, mm: f32, axis: Axis, ink: Color32) {
+        let v = axis.vector();
+        let start = v.any_orthonormal_vector() * RING * mm;
+        let steps = (TAU / SNAP_ANGLE).round() as usize;
+        for i in 0..steps {
+            let out = Quat::from_axis_angle(v, i as f32 * SNAP_ANGLE) * start;
+            let long = if i.is_multiple_of(3) { 1.12 } else { 1.06 };
+            if let (Some(a), Some(b)) =
+                (self.project(rect, self.center + out), self.project(rect, self.center + out * long))
+            {
+                painter.line_segment([a, b], Stroke::new(1.0, ink));
+            }
+        }
+    }
+}
+
+fn letter(axis: Axis) -> &'static str {
+    match axis {
+        Axis::X => "X",
+        Axis::Y => "Y",
+        Axis::Z => "Z",
+        Axis::Free => "",
+    }
+}
+
+fn readout(drag: GizmoDrag) -> String {
+    match drag {
+        GizmoDrag::Translate(d) => {
+            let parts = [("X", d.x), ("Y", d.y), ("Z", d.z)].into_iter().filter(|(_, v)| v.abs() > 0.005);
+            let parts: Vec<_> = parts.map(|(n, v)| format!("{n} {v:+.2}")).collect();
+            if parts.is_empty() { "0 mm".into() } else { parts.join("  ") + " mm" }
+        }
+        GizmoDrag::Rotate(_, angle) => format!("{:+.1}°", angle.to_degrees()),
+        GizmoDrag::Scale(s) if s.x == s.y && s.y == s.z => format!("{:.0}%", s.x * 100.0),
+        GizmoDrag::Scale(s) => {
+            let parts = [("X", s.x), ("Y", s.y), ("Z", s.z)].into_iter().filter(|(_, v)| *v != 1.0);
+            parts.map(|(n, v)| format!("{n} {:.0}%", v * 100.0)).collect::<Vec<_>>().join("  ")
         }
     }
 }
@@ -306,7 +457,8 @@ mod tests {
     use super::*;
 
     fn gizmo<'a>(mode: GizmoMode, camera: &'a Camera, style: &'a GizmoStyle) -> Gizmo<'a> {
-        Gizmo { mode, center: Vec3::new(10.0, 5.0, 8.0), half_size: Vec3::splat(20.0), camera, style }
+        let (center, half_size) = (Vec3::new(10.0, 5.0, 8.0), Vec3::splat(20.0));
+        Gizmo { mode, center, half_size, camera, style, typed: None }
     }
 
     fn style() -> GizmoStyle {
