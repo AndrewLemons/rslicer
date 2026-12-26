@@ -44,6 +44,7 @@ use super::command::{Command, Group, Shortcuts};
 use super::prefs::Prefs;
 use super::project;
 use super::resolved::Resolved;
+use super::result::Summary;
 use super::settings_list::{self, Editor, Target};
 use super::settings_view::SettingsView;
 use super::shelf::{Imported, Reading, Shelf, Task, Told};
@@ -308,6 +309,8 @@ pub struct Workspace {
     results: HashMap<PlateId, Outcome>,
     /// The version last sliced without being asked. If that was stopped or failed, it is not started again.
     auto_sliced: Option<(PlateId, u64)>,
+    /// Of the result that was last looked at.
+    pub(super) summary: Option<(Arc<Sliced>, Arc<Summary>)>,
     problems: HashMap<PlateId, (u64, Vec<Problem>)>,
     /// Bounds of every copy on its plate, with what they were computed from.
     bounds: HashMap<InstanceId, (Arc<Object>, DAffine3, Aabb)>,
@@ -386,6 +389,7 @@ impl Workspace {
             slicing: HashMap::new(),
             results: HashMap::new(),
             auto_sliced: None,
+            summary: None,
             problems: HashMap::new(),
             bounds: HashMap::new(),
             fingerprints: (u64::MAX, HashMap::new()),
@@ -695,7 +699,7 @@ impl Workspace {
         self.jobs.running().is_empty()
     }
 
-    fn job(&self, plate: PlateId) -> SliceRequest {
+    pub(super) fn job(&self, plate: PlateId) -> SliceRequest {
         SliceRequest::new(self.document().clone(), plate, self.resolved.clone())
     }
 

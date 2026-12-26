@@ -318,6 +318,10 @@ pub struct Sliced {
     pub gcode: Arc<Gcode>,
     /// Including heating and preparation.
     pub seconds: f32,
+    /// Seconds for changing filaments, with everything that is needed for it: flushing, the prime tower and the way there.
+    pub changing: f32,
+    /// Seconds of the sparse infill of each layer: what tells how much less of it would save.
+    pub infill: Vec<f32>,
     /// How often the printer changes filaments.
     pub changes: u32,
     /// One entry per filament slot in use.

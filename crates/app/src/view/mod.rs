@@ -41,6 +41,7 @@ use rslicer_ui::{Button, CommandPalette, Icon, Toast, ToastKind, Toasts, Type, i
 use crate::printers::Printers;
 use crate::state::command::Command;
 use crate::state::customizing::SystemTaste;
+pub use crate::state::result::duration;
 use crate::state::stage::Side;
 use crate::state::workspace::{Details, Moment, Note, NoteAction, NoteKind, Pending, Request, Workspace};
 
@@ -581,18 +582,6 @@ fn bytes(color: egui::Color32) -> [u8; 3] {
     [color.r(), color.g(), color.b()]
 }
 
-/// "1 h 24 min", "3 min", "45 s".
-pub fn duration(seconds: f32) -> String {
-    let total = seconds.max(0.0).round() as u64;
-    let (days, hours, minutes) = (total / 86400, total / 3600 % 24, total / 60 % 60);
-    match (days, hours, minutes) {
-        (0, 0, 0) => format!("{total} s"),
-        (0, 0, m) => format!("{m} min"),
-        (0, h, m) => format!("{h} h {m:02} min"),
-        (d, h, _) => format!("{d} d {h} h"),
-    }
-}
-
 fn severity_look(
     c: &'static Colors,
     severity: crate::engine::Severity,
@@ -602,23 +591,5 @@ fn severity_look(
         Severity::Note => (Icon::Info, c.ink_2, c.sunken),
         Severity::Warning => (Icon::TriangleAlert, c.changed, c.changed_soft),
         Severity::Error => (Icon::OctagonX, c.danger, c.danger_soft),
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn durations_read_naturally() {
-        for (seconds, text) in [
-            (12.4, "12 s"),
-            (200.0, "3 min"),
-            (5400.0, "1 h 30 min"),
-            (3660.0, "1 h 01 min"),
-            (180_000.0, "2 d 2 h"),
-        ] {
-            assert_eq!(duration(seconds), text);
-        }
     }
 }

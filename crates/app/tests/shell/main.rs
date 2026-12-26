@@ -754,8 +754,12 @@ fn the_legend_and_the_facts_say_where_time_and_money_go() {
     let w = workspace(&mut harness);
     let changes = w.result(w.plate()).expect("it can be sliced").sliced.changes;
     assert!(changes > 10, "{changes}");
+    let summary = w.summary(w.plate()).unwrap();
     let top = |label: &str| harness.get_by_label(label).rect().top();
-    assert!(top(&format!("{changes} changes")) < top("Outer wall"), "the biggest share comes first");
+    assert!(
+        top(&format!("{changes} filament changes")) < top(&summary.rows[1].label),
+        "the biggest share comes first"
+    );
     for start in ["Cost of the filament", "Printing time of"] {
         harness.get_by(|node| node.value().is_some_and(|text| text.starts_with(start)));
     }

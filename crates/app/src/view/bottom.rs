@@ -157,17 +157,15 @@ impl Shell {
     fn estimate(&mut self, ui: &mut Ui, wide: bool) {
         let c = colors(ui);
         let plate = self.workspace.plate();
-        let Some(sliced) = self.workspace.result(plate).map(|r| r.sliced.clone()) else {
+        let Some(summary) = self.workspace.summary(plate) else {
             if self.workspace.has_printable(plate) && !self.workspace.is_slicing(plate) && wide {
                 label_color(ui, "Slice to see time and material", Type::Small, c.ink_3);
             }
             return;
         };
-        let stale = self.workspace.is_stale(plate);
+        let stale = summary.is_stale;
         let ink = if stale { c.ink_3 } else { c.ink };
-        let grams: f32 = sliced.filaments.iter().map(|f| f.grams).sum();
-        let meters: f32 = sliced.filaments.iter().map(|f| f.meters).sum();
-        let cost: f32 = sliced.filaments.iter().map(|f| f.cost).sum();
+        let (grams, meters) = (summary.grams, summary.meters);
         let fact = |ui: &mut Ui, icon: Icon, text: String, about: &str| {
             let response = label_color(ui, &text, Type::Value, ink);
             ui.add_space(5.0);
@@ -177,7 +175,7 @@ impl Shell {
             response.widget_info(|| WidgetInfo::labeled(egui::Role::Label, true, format!("{about}: {text}")));
             response.on_hover_text(about);
         };
-        if wide && cost > 0.0 {
+        if let Some(cost) = summary.cost.filter(|_| wide) {
             fact(
                 ui,
                 Icon::Coins,
@@ -186,16 +184,12 @@ impl Shell {
             );
         }
         fact(ui, Icon::Spool, format!("{grams:.0} g"), &format!("Filament: {grams:.1} g, {meters:.2} m"));
-        // Often longer than the printing itself, which nobody expects who has not seen it.
-        let changing = sliced.toolpath.kind_seconds(rslicer_render::Kind::ToolChange);
-        let mut about = format!("Printing time of {} layers", sliced.toolpath.layers().len());
-        if changing >= 60.0 {
-            about += &format!(", {} of it for changing filaments", duration(changing));
+        // Changes of filament often take longer than the printing itself, which nobody expects who has not seen it.
+        let mut about = format!("Printing time of {} layers", summary.layers);
+        for (bucket, seconds) in &summary.buckets {
+            about += &format!("\n{}: {}", bucket.label(), duration(*seconds));
         }
-        if sliced.waiting() >= 60.0 {
-            about += &format!(", {} for heating and waiting", duration(sliced.waiting()));
-        }
-        fact(ui, Icon::Clock, duration(sliced.seconds), &about);
+        fact(ui, Icon::Clock, duration(summary.seconds), &about);
         if stale {
             rslicer_ui::badge(ui, "Out of date", c.changed, c.changed_soft)
                 .on_hover_text("Something changed since this plate was sliced");

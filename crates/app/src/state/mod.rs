@@ -13,6 +13,7 @@ pub mod picking;
 pub mod prefs;
 pub mod project;
 pub mod resolved;
+pub mod result;
 pub mod salvage;
 pub mod settings_list;
 pub mod settings_view;

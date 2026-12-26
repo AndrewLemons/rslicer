@@ -13,10 +13,21 @@ use super::{Cancelled, JobCtx};
 /// shown with those.
 pub type Parts = Vec<Range<usize>>;
 
-pub fn build(layers: &[Layer], times: &[LayerTimes], ctx: &JobCtx) -> Result<(Toolpath, Parts), Cancelled> {
+/// What the moves come to.
+pub struct Built {
+    pub toolpath: Toolpath,
+    pub parts: Parts,
+    /// Seconds for changing filaments: the change itself, all moves until the print goes on, and the prime tower.
+    pub changing: f32,
+    /// Seconds of the sparse infill of each layer.
+    pub infill: Vec<f32>,
+}
+
+pub fn build(layers: &[Layer], times: &[LayerTimes], ctx: &JobCtx) -> Result<Built, Cancelled> {
     let parts = parts(layers);
     let mut builder = ToolpathBuilder::default();
-    let mut seconds = Vec::with_capacity(parts.len());
+    let (mut seconds, mut infill) = (Vec::with_capacity(parts.len()), Vec::with_capacity(parts.len()));
+    let (mut changing, mut is_changing) = (0.0_f32, false);
     let unknown = LayerTimes::default();
     let detail = Detail::of(layers);
     for part in &parts {
@@ -25,7 +36,7 @@ pub fn build(layers: &[Layer], times: &[LayerTimes], ctx: &JobCtx) -> Result<(To
         let shown = layers_here.clone().find(|l| l.section == Section::Layer).or(layers_here.next());
         let Some(shown) = shown else { continue };
         builder.begin_layer(shown.z as f32, shown.height);
-        let mut total = 0.0;
+        let (mut total, mut sparse) = (0.0, 0.0);
         for i in part.clone() {
             let times = times.get(i).unwrap_or(&unknown);
             // Heating and homing would make the first layer look slow.
@@ -41,14 +52,27 @@ pub fn build(layers: &[Layer], times: &[LayerTimes], ctx: &JobCtx) -> Result<(To
                     jerk: state.jerk,
                     pressure_advance: state.pressure_advance,
                 });
+                // The first filament has to be loaded in any case.
+                is_changing |=
+                    matches!(m.kind, PreviewKind::ToolChange) && layers[i].section == Section::Layer;
+                let is_tower = matches!(m.feature, F::PrimeTower);
+                let is_line = matches!(m.kind, PreviewKind::Extrude);
+                is_changing &= !is_line || is_tower;
+                if is_line && matches!(m.feature, F::SparseInfill) {
+                    sparse += m.seconds;
+                }
+                if is_changing || is_line && is_tower {
+                    changing += m.seconds;
+                }
                 builder.push_timed(shape(&m), m.seconds);
             });
         }
         seconds.push(total as f32);
+        infill.push(sparse);
     }
     let mut toolpath = builder.finish();
     toolpath.set_layer_seconds(&seconds);
-    Ok((toolpath, parts))
+    Ok(Built { toolpath, parts, changing, infill })
 }
 
 fn parts(layers: &[Layer]) -> Parts {

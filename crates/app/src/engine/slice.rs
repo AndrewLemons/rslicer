@@ -10,6 +10,7 @@ use rslicer_gcode::Owner;
 use rslicer_model::ObjectId;
 
 use super::gcode::{Gcode, Source, Viewed};
+use super::toolpath::Built;
 use super::{
     Cancelled, Engine, EngineError, FilamentUse, JobCtx, Problem, Severity, SliceRequest, Sliced, check,
     open, toolpath,
@@ -82,9 +83,11 @@ pub(super) fn slice(engine: &Engine, job: &SliceRequest, ctx: &JobCtx) -> Result
         // What is kept would leave less for the next time.
         session.clear();
     }
-    let (toolpath, parts) = shown?;
+    let Built { toolpath, parts, changing, infill } = shown?;
     Ok(Sliced {
         toolpath: Arc::new(toolpath),
+        changing,
+        infill,
         seconds: print.estimate.normal.time as f32,
         changes: print.estimate.changes.filament_changes + print.estimate.changes.extruder_changes,
         filaments: filaments(&print.statistics),
@@ -95,12 +98,14 @@ pub(super) fn slice(engine: &Engine, job: &SliceRequest, ctx: &JobCtx) -> Result
 
 /// Shows a file as if it had just been sliced.
 pub(super) fn view(file: Viewed, ctx: &JobCtx) -> Result<Sliced, EngineError> {
-    let (toolpath, parts) = toolpath::build(&file.file.layers, &file.times, ctx)?;
+    let Built { toolpath, parts, changing, infill } = toolpath::build(&file.file.layers, &file.times, ctx)?;
     if toolpath.is_empty() {
         return Err(EngineError::Other("There are no moves in this file.".into()));
     }
     Ok(Sliced {
         toolpath: Arc::new(toolpath),
+        changing,
+        infill,
         seconds: file.estimate.normal.time as f32,
         changes: file.estimate.changes.filament_changes + file.estimate.changes.extruder_changes,
         filaments: filaments(&file.statistics),

@@ -2,15 +2,16 @@
 
 use egui::{Id, Popup, Rect, ScrollArea, Sense, Stroke, StrokeKind, Ui, WidgetInfo, pos2, vec2};
 use rslicer_model::{Instance, Object, ObjectId, PartId, PartKind, PlateId};
-use rslicer_render::{ColorMode, Feature, Kind};
+use rslicer_render::{ColorMode, Kind};
 use rslicer_ui::theme::{CONTROL_HEIGHT, RADIUS, colors, focus_ring, readable_on};
 use rslicer_ui::{
     Button, Icon, Select, SelectItem, TreeRow, Type, hairline, icon_button, label, label_color, text_field,
 };
 
 use super::{Shell, command_button, duration, menu_item, menu_row, region_title, rgb};
-use crate::engine::{FilamentUse, Shape, Sliced};
+use crate::engine::{FilamentUse, Shape};
 use crate::state::command::Command;
+use crate::state::result::{LegendRow, Subject};
 use crate::state::workspace::{HELPERS, kind_label};
 
 const MARGIN: f32 = 10.0;
@@ -616,85 +617,73 @@ impl Shell {
             self.ramp_legend(ui);
             ui.add_space(6.0);
         }
-        let path = &sliced.toolpath;
-        let share = |seconds: f32| format!("{:.0}%", seconds / sliced.seconds.max(0.01) * 100.0);
         let palette = self.workspace.prefs.feature_palette();
         let colored = self.viewport.color_mode == ColorMode::Feature;
-        // With several colours most of the time can go there, which nobody expects who has not seen it.
-        let changing = path.kind_seconds(Kind::ToolChange);
-        let is_mostly_changing = Feature::ALL.iter().all(|f| path.usage(*f).seconds < changing);
+        let Some(summary) = self.workspace.summary(plate) else { return };
         ScrollArea::vertical().id_salt("legend").auto_shrink([false, false]).show(ui, |ui| {
             if self.viewport.color_mode == ColorMode::Filament {
                 self.filament_legend(ui, &sliced.filaments);
                 ui.add_space(6.0);
             }
-            if is_mostly_changing {
-                self.legend_kind(ui, &sliced, Kind::ToolChange);
+            let is_open = Id::unique("legend-all");
+            let mut shows_all = ui.data(|d| d.get_temp::<bool>(is_open).unwrap_or(false));
+            let (main, small) = summary.rows.split_at(summary.main_rows);
+            for row in main {
+                self.legend_line(ui, row, colored.then_some(palette));
             }
-            for feature in Feature::ALL {
-                let usage = path.usage(feature);
-                if usage.volume <= 0.0 {
-                    continue;
-                }
-                let on = self.viewport.visibility.feature(feature);
-                let color = colored.then(|| rgb(palette.color(feature)));
-                let detail = duration(usage.seconds);
-                let response =
-                    legend_row(ui, color, feature.label(), [&detail, &share(usage.seconds)], on, on);
-                if response.clicked() {
-                    // Alt picks one line type and hides the rest.
-                    if ui.input(|i| i.modifiers.alt) {
-                        self.viewport.visibility = rslicer_render::Visibility::only(feature);
-                    } else {
-                        self.viewport.visibility.set_feature(feature, !on);
-                    }
-                }
-                response.on_hover_text("Click to show or hide. Alt-click shows only this.");
-            }
-            ui.add_space(4.0);
-            hairline(ui);
-            ui.add_space(4.0);
-            for kind in Kind::ALL.into_iter().skip(1).filter(|k| path.has_kind(*k)) {
-                if kind != Kind::ToolChange || !is_mostly_changing {
-                    self.legend_kind(ui, &sliced, kind);
+            if !small.is_empty() {
+                let text = if shows_all { "Show fewer".to_owned() } else { format!("{} more", small.len()) };
+                if ui.add(rslicer_ui::Button::quiet(&text).compact()).clicked() {
+                    shows_all = !shows_all;
+                    ui.data_mut(|d| d.insert_temp(is_open, shows_all));
                 }
             }
-            // Without it the times above would not add up to that of the print.
-            let waiting = sliced.waiting();
-            if waiting >= 0.5 {
-                legend_time(ui, "Waiting", waiting, &share(waiting))
-                    .on_hover_text("Heating, probing and other times without moves.");
+            for row in small.iter().filter(|_| shows_all) {
+                self.legend_line(ui, row, colored.then_some(palette));
             }
         });
     }
 
-    /// A line of the legend about something other than extruded lines.
-    fn legend_kind(&mut self, ui: &mut Ui, sliced: &Sliced, kind: Kind) {
-        let on = self.viewport.visibility.kind(kind);
-        let seconds = sliced.toolpath.kind_seconds(kind);
-        let (detail, share) = if seconds >= 0.5 {
-            (duration(seconds), format!("{:.0}%", seconds / sliced.seconds.max(0.01) * 100.0))
-        } else {
-            Default::default()
-        };
-        let text = match (kind, sliced.changes) {
-            (Kind::ToolChange, 1) => "1 change".into(),
-            (Kind::ToolChange, changes @ 2..) => format!("{changes} changes"),
-            _ => kind.label().to_owned(),
-        };
-        let response =
-            legend_row(ui, Some(rgb(super::viewport::kind_color(kind))), &text, [&detail, &share], on, true);
-        if response.clicked() {
-            self.viewport.visibility.set_kind(kind, !on);
-        }
-        response.on_hover_text(match kind {
-            Kind::ToolChange => {
-                "Changes of filament, with loading and unloading. Click to show or hide where it happens."
+    fn legend_line(&mut self, ui: &mut Ui, row: &LegendRow, palette: Option<rslicer_render::FeaturePalette>) {
+        let detail = if row.seconds >= 0.5 { duration(row.seconds) } else { String::new() };
+        let share = if row.seconds >= 0.5 { format!("{:.0}%", row.share * 100.0) } else { String::new() };
+        let shown = &mut self.viewport.visibility;
+        match row.subject {
+            Subject::Feature(feature) => {
+                let on = shown.feature(feature);
+                let color = palette.map(|palette| rgb(palette.color(feature)));
+                let response = legend_row(ui, color, &row.label, [&detail, &share], on, on);
+                if response.clicked() {
+                    // Alt picks one line type and hides the rest.
+                    if ui.input(|i| i.modifiers.alt) {
+                        *shown = rslicer_render::Visibility::only(feature);
+                    } else {
+                        shown.set_feature(feature, !on);
+                    }
+                }
+                response.on_hover_text("Click to show or hide. Alt-click shows only this.");
             }
-            // Flushing consists of moves of the filament alone.
-            Kind::Unretract => "Includes pushing out the previous filament. Click to show or hide.",
-            _ => "Click to show or hide.",
-        });
+            Subject::Kind(kind) => {
+                let on = shown.kind(kind);
+                let color = Some(rgb(super::viewport::kind_color(kind)));
+                let response = legend_row(ui, color, &row.label, [&detail, &share], on, true);
+                if response.clicked() {
+                    shown.set_kind(kind, !on);
+                }
+                response.on_hover_text(match kind {
+                    Kind::ToolChange => {
+                        "Changes of filament, with loading and unloading. Click to show or hide where it happens."
+                    }
+                    // Flushing consists of moves of the filament alone.
+                    Kind::Unretract => "Includes pushing out the previous filament. Click to show or hide.",
+                    _ => "Click to show or hide.",
+                });
+            }
+            Subject::Waiting => {
+                legend_time(ui, &row.label, row.seconds, &share)
+                    .on_hover_text("Heating, probing and other times without moves.");
+            }
+        }
     }
 
     fn filament_legend(&mut self, ui: &mut Ui, used: &[FilamentUse]) {
