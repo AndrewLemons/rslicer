@@ -28,8 +28,8 @@ steps = ["slice"]
 limits = [-10000, 10000]
 harm = "none"
 tooltip = """
-This is the maximum length of bridges that don't need support. Set it to 0 if you want all bridges to be \
-supported, and set it to a very large value if you don't want any bridges to be supported."""
+This is the maximum length of bridges that don’t need support. Set it to 0 if you want all bridges to be \
+supported, and set it to a very large value if you don’t want any bridges to be supported."""
 
 [support.enabled]
 orca = "enable_support"

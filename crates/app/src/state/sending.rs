@@ -13,8 +13,8 @@ use rslicer_ui::Icon;
 use super::color_words::color_name;
 use super::command::Command;
 use super::printer::{Complaint, Mood, complaints, error_text, print_number, progress_text};
-use super::result::duration;
 use super::tone::{Notice, Tone};
+use super::units::{duration, grams};
 use super::workspace::{
     Details, Look, NoteKind, NozzleChange, Order, PrinterEntry, Workspace, counted, plate_label,
 };
@@ -321,7 +321,7 @@ impl Workspace {
         let is_viewing = self.is_viewing();
         let summary = self.summary(plate).filter(|_| is_viewing || self.is_sliced(plate))?;
         let title = if is_viewing { self.name() } else { self.document().plate_name(plate) };
-        let amount = format!("{:.0} g · {}", summary.grams, counted(summary.layers, "layer"));
+        let amount = format!("{} · {}", grams(summary.grams), counted(summary.layers, "layer"));
         let time = duration(summary.seconds);
         let mut facts = Vec::new();
         let mut exceptions = None;
@@ -627,9 +627,10 @@ impl Workspace {
             let left = spool.filament.grams_left().filter(|left| *left < needed)?;
             // Weights are only known roughly.
             let text = format!(
-                "{} has about {left:.0} g, this needs {:.0} g.\nThe print pauses when it runs out, until another spool is loaded.",
+                "{} has about {}, this needs {}.\nThe print pauses when it runs out, until another spool is loaded.",
                 spool.name,
-                needed.ceil()
+                grams(left),
+                grams(needed.ceil())
             );
             Some(Notice::new(Tone::Warning, text))
         };

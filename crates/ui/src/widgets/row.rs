@@ -50,7 +50,7 @@ impl<'a> SettingRow<'a> {
             is_changed: false,
             is_inherited: false,
             note: "",
-            back: "Back to the preset's value",
+            back: "Back to the preset’s value",
             pinned: None,
             idle: None,
             is_explained: false,
@@ -419,7 +419,7 @@ impl<'a> DialRow<'a> {
             }
             is_reverted = button.clicked();
             focus_ring(ui, &button, place);
-            button.on_hover_text("Back to the preset's values");
+            button.on_hover_text("Back to the preset’s values");
         }
 
         let mut items: Vec<Segment> = self.choices.iter().map(|text| Segment::new(text)).collect();

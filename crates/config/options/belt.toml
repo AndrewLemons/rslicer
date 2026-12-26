@@ -46,7 +46,7 @@ unread = "refused"
 harm = "none"
 tooltip = """
 Width (machine X, across the belt) of the purge prism that is automatically generated on belt printers when the \
-belt purge tower is enabled and multiple filaments are used. Filament-change purging is routed into this prism's \
+belt purge tower is enabled and multiple filaments are used. Filament-change purging is routed into this prism’s \
 extrusions instead of a classic prime tower. Its height is computed automatically from the worst-case purge \
 volume per layer: a wider prism results in a shorter one."""
 
@@ -124,7 +124,7 @@ choices = [
 unread = "refused"
 harm = "collision"
 tooltip = """
-Axis the mesh is rotated about before slicing. This is the belt printer's tilt: an isometric (no distortion) \
+Axis the mesh is rotated about before slicing. This is the belt printer’s tilt: an isometric (no distortion) \
 rotation that also drives bed rendering and support gravity tilt, and that the G-code back-transform inverts \
 before the machine-frame shear/scale and remap. X is the typical gantry tilt (belt travels along Y)."""
 

@@ -200,7 +200,7 @@ be used instead.
 When printing the sparse layers, if the sparse infill speed or calculated speed from the filament max volumetric \
 speed is lower, the lowest will be used instead.
 
-Increasing this speed may affect the tower's stability as well as increase the force with which the nozzle \
+Increasing this speed may affect the tower’s stability as well as increase the force with which the nozzle \
 collides with any blobs that may have formed on the prime tower.
 
 Before increasing this parameter beyond the default of 90 mm/s, make sure your printer can reliably bridge at \

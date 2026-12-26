@@ -76,7 +76,7 @@ harm = "none"
 tooltip = """
 This option determines the overhang threshold for the application of scarf joint seams. If the unsupported \
 portion of the wall is less than this threshold, scarf joint seams will be applied. The default threshold \
-is set at 40% of the outer wall's width. Due to performance considerations, the degree of overhang is \
+is set at 40% of the outer wall’s width. Due to performance considerations, the degree of overhang is \
 estimated."""
 
 [seam.scarf.speed]
@@ -91,7 +91,7 @@ steps = ["gcode"]
 harm = "none"
 tooltip = """
 This option sets the printing speed for scarf joints. It is recommended to print scarf joints at a slow speed \
-(less than 100 mm/s). It's also advisable to enable 'Extrusion rate smoothing' if the set speed varies \
+(less than 100 mm/s). It’s also advisable to enable 'Extrusion rate smoothing' if the set speed varies \
 significantly from the speed of the outer or inner walls.
 
 If the speed specified here is higher than the speed of the outer or inner walls, the printer will default to \

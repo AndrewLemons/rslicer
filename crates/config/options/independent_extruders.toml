@@ -25,7 +25,7 @@ steps = ["gcode"]
 unread = "refused"
 harm = "collision"
 tooltip = """
-When enabled, the slicer emits G-code with the primary zone's contents centered on bed origin (0,0). The printer \
+When enabled, the slicer emits G-code with the primary zone’s contents centered on bed origin (0,0). The printer \
 firmware is responsible for placing copies/mirrors at each physical zone position. Enable only on printers \
 whose firmware applies its own zone offsets in copy/mirror mode (e.g. RepRapFirmware IDEX duplication mode). Has \
 no effect in Primary mode."""
@@ -166,7 +166,7 @@ unread = "refused"
 harm = "collision"
 tooltip = """
 Per-plate override mapping physical heads to filament slots (1-based). Empty means each head uses the first \
-filament that the printer's physical extruder map routes to it."""
+filament that the printer’s physical extruder map routes to it."""
 
 [independent_extruders.mode_names]
 orca = "imex_mode_names"

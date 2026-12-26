@@ -575,6 +575,8 @@ secondary ink.
 - **One icon, one meaning**: a pushpin pins a setting, a star marks a favorite.
 - **The selected object** has a 1.5 pt accent outline and nothing else: no tint, so its filament color stays true.
 - **The plate** shows what the real one shows: the build surface's name and marks, in the color of the grid.
+- **One way to write each quantity** (`state/units.rs`): *9.4 g* and *86 g*, *1 h 24 min*, layers of *0.20 mm*. Texts have
+  the characters of print (’ … × −); a test looks at all of them, also at the names and tips of settings.
 - **Numbers that are results** (time, grams, cost) are the largest type on screen. Numbers that are settings are quiet.
 - **Empty states** say what the place is for in one line and offer the one action that fills it.
 

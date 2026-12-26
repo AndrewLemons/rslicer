@@ -93,7 +93,7 @@ Applies the cyclic tool change order to the first layer as well.
 By default this is disabled, because the first layer is instead ordered for the best bed adhesion: filaments \
 that print small, fragile first-layer features are printed last, so the following tool changes and travel moves \
 are less likely to knock those weakly anchored parts loose. This first-layer order also honors a custom first \
-layer filament sequence when one is set. The cyclic order's benefit (extra tool changes give each layer more \
+layer filament sequence when one is set. The cyclic order’s benefit (extra tool changes give each layer more \
 time to cool) does not apply to the first layer, which is printed slowly and hot for adhesion.
 Enable this only if you need the exact same tool sequence on every layer, including the first, at the cost of \
 that adhesion optimization."""

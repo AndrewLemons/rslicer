@@ -72,7 +72,7 @@ choices = [
 harm = "none"
 tooltip = """
 Choose how to control power loss recovery. When set to Printer configuration, the slicer will not emit power \
-loss recovery G-code and will leave the printer's configuration unchanged. Applicable to Bambu Lab or Marlin 2 \
+loss recovery G-code and will leave the printer’s configuration unchanged. Applicable to Bambu Lab or Marlin 2 \
 firmware based printers."""
 
 [output.omit_settings]
@@ -189,7 +189,7 @@ steps = ["gcode"]
 editor = "single_line"
 harm = "none"
 tooltip = """
-Picture sizes to be stored into a .gcode and .sl1 / .sl1s files, in the following format: "XxY, XxY, ...\""""
+Picture sizes to be stored into a .gcode and .sl1 / .sl1s files, in the following format: "XxY, XxY, …\""""
 
 [output.relative_extrusion]
 orca = "use_relative_e_distances"

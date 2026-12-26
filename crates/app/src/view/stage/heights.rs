@@ -9,6 +9,7 @@ use super::strip::{Item, Number, Strip};
 use super::tools::{plain, told};
 use crate::state::hints::Hint;
 use crate::state::stage::{InspectorPage, Surface};
+use crate::state::units::layer_height;
 use crate::state::workspace::{Pull, Tool};
 use crate::view::shell::cover;
 use crate::view::{Layout, Shell};
@@ -223,7 +224,7 @@ impl Shell {
         ));
         painter.add(Shape::line(line, Stroke::new(2.0, c.accent)));
         let small = Type::Small.font();
-        let normal = format!("{:.2} mm", params.layer_height);
+        let normal = layer_height(params.layer_height);
         painter.text(
             pos2(x(params.layer_height), graph.top() - 4.0),
             Align2::CENTER_BOTTOM,

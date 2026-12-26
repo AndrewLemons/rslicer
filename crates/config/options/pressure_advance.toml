@@ -44,7 +44,7 @@ value is not always 100% optimal for all features and a compromise value is usua
 too much bulging on features with lower flow speed and accelerations while also not causing gaps on faster \
 features.
 
-This feature aims to address this limitation by modeling the response of your printer's extrusion system \
+This feature aims to address this limitation by modeling the response of your printer’s extrusion system \
 depending on the volumetric flow speed and acceleration it is printing at. Internally, it generates a fitted \
 model that can extrapolate the needed pressure advance for any given volumetric flow speed and acceleration, \
 which is then emitted to the printer depending on the current print conditions.

@@ -8,8 +8,9 @@ use rslicer_config::{CustomGcodeItem, CustomGcodeKind, Lookup, keys};
 use rslicer_render::{ColorMode, Feature, Kind, Ray, Visibility};
 use rslicer_ui::{Icon, bottom_of};
 
-use super::result::{Subject, duration};
+use super::result::Subject;
 use super::settings_view::LONGEST_TEXT;
+use super::units::{duration, layer_height, millimeters};
 use super::workspace::Workspace;
 use crate::engine::Sliced;
 
@@ -218,7 +219,7 @@ impl Workspace {
         let at = self.layers.moves.unwrap_or(moves.len()).min(moves.len());
         let first = first.min(top);
         let (title, height) = if first == 0 {
-            (format!("Layer {} of {}", top + 1, tops.len()), format!("{:.2} mm", layer.z))
+            (format!("Layer {} of {}", top + 1, tops.len()), millimeters(layer.z.into()))
         } else {
             // Cut off below: where the visible part begins matters as much as where it ends.
             let which = if first == top {
@@ -389,8 +390,8 @@ impl Workspace {
                     let rows = vec![
                         ("Speed", format!("{:.0} mm/s", step.speed)),
                         ("Flow", format!("{flow:.1} mm³/s")),
-                        ("Width", format!("{:.2} mm", step.width)),
-                        ("Height", format!("{:.2} mm", step.height)),
+                        ("Width", millimeters(step.width.into())),
+                        ("Height", layer_height(step.height.into())),
                         ("Layer", format!("{} · {z:.2} mm", layer + 1)),
                         ("Layer time", duration(seconds)),
                     ];

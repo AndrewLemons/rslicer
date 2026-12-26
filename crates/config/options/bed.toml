@@ -26,7 +26,7 @@ editor = "single_line"
 harm = "collision"
 tooltip = """
 Unprintable area in XY plane. For example, X1 Series printers use the front left corner to cut filament during \
-filament change. The area is expressed as a polygon in the format "XxY, XxY, ...". It constrains material and \
+filament change. The area is expressed as a polygon in the format "XxY, XxY, …". It constrains material and \
 model placement, but allows machine travel. Configure toolhead collision volumes separately for G-code checking \
 and travel avoidance."""
 
@@ -43,7 +43,7 @@ editor = "single_line"
 harm = "collision"
 tooltip = """
 Collision volumes used for model and generated-material exclusion, G-code checking, and travel avoidance. Use \
-"XxY, XxY, ..." for a full-height polygon or "ZMIN..ZMAX;XxY, XxY, ..." for a Z-limited volume. Separate \
+"XxY, XxY, …" for a full-height polygon or "ZMIN..ZMAX;XxY, XxY, …" for a Z-limited volume. Separate \
 multiple volumes with "|". These volumes are additional to the excluded bed area. Automatic arrangement \
 conservatively uses the bounding box of a non-convex volume."""
 
@@ -61,7 +61,7 @@ choices = [
 ]
 harm = "collision"
 tooltip = """
-Choose whether all nozzles use the same collision volumes, derive toolhead-relative volumes from each nozzle's \
+Choose whether all nozzles use the same collision volumes, derive toolhead-relative volumes from each nozzle’s \
 XY offset, or configure independent volumes for every extruder. In individual mode, select each extruder on the \
 Extruder page to configure its volumes."""
 

@@ -12,6 +12,7 @@ use crate::printers::spools::Spool;
 use crate::state::sending::{Delivery, SendButton, SendPage, SendTarget, SpoolLine, StorageLine};
 use crate::state::stage::{PrinterPage, Surface};
 use crate::state::tone::Tone;
+use crate::state::units::grams;
 use crate::view::{Shell, rgb};
 
 /// Of the picture of the plate, which is as wide as a card.
@@ -270,7 +271,7 @@ fn spool_line(ui: &mut Ui, index: usize, line: &SpoolLine, choices: &[Spool]) ->
             ui.vertical(|ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 truncated(ui, &line.material, Type::Body, c.ink);
-                label_color(ui, &format!("{:.0} g", line.grams), Type::Small, c.ink_2);
+                label_color(ui, &grams(line.grams), Type::Small, c.ink_2);
             });
         });
         let (arrow, _) = ui.allocate_exact_size(vec2(size::ICON_SMALL, size::ICON_SMALL), Sense::hover());

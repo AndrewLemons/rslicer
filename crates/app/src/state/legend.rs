@@ -5,7 +5,8 @@ use std::sync::Arc;
 use rslicer_model::PlateId;
 use rslicer_render::{ColorMode, Feature, Kind};
 
-use super::result::{LegendRow, Subject, Summary, duration, grams};
+use super::result::{LegendRow, Subject, Summary};
+use super::units::{duration, grams};
 use super::workspace::{Workspace, counted};
 
 /// Rows of one sort, the longest first.

@@ -51,4 +51,5 @@ pub mod stage;
 pub mod steps;
 pub mod tone;
 pub mod tree;
+pub mod units;
 pub mod workspace;

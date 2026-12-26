@@ -44,7 +44,7 @@ impl Target {
 #[derive(Clone, PartialEq, Debug)]
 pub struct Row {
     pub value: String,
-    /// What *Revert* restores: the preset's value, or for objects the print's.
+    /// What *Revert* restores: the preset’s value, or for objects the print's.
     pub base: String,
     pub changed: bool,
     /// The selected objects disagree.

@@ -15,8 +15,8 @@ mode = "advanced"
 steps = ["tools"]
 harm = "none"
 tooltip = """
-Time to load new filament when switch filament. It's usually applicable for single-extruder multi-material \
-machines. For tool changers or multi-tool machines, it's typically 0. For statistics only."""
+Time to load new filament when switch filament. It’s usually applicable for single-extruder multi-material \
+machines. For tool changers or multi-tool machines, it’s typically 0. For statistics only."""
 
 [time_estimate.filament_unload]
 orca = "machine_unload_filament_time"
@@ -29,8 +29,8 @@ mode = "advanced"
 steps = ["tools"]
 harm = "none"
 tooltip = """
-Time to unload old filament when switch filament. It's usually applicable for single-extruder multi-material \
-machines. For tool changers or multi-tool machines, it's typically 0. For statistics only."""
+Time to unload old filament when switch filament. It’s usually applicable for single-extruder multi-material \
+machines. For tool changers or multi-tool machines, it’s typically 0. For statistics only."""
 
 [time_estimate.tool_change]
 orca = "machine_tool_change_time"
@@ -43,8 +43,8 @@ mode = "advanced"
 steps = ["tools"]
 harm = "none"
 tooltip = """
-Time taken to switch tools. It's usually applicable for tool changers or multi-tool machines. For \
-single-extruder multi-material machines, it's typically 0. For statistics only."""
+Time taken to switch tools. It’s usually applicable for tool changers or multi-tool machines. For \
+single-extruder multi-material machines, it’s typically 0. For statistics only."""
 
 [time_estimate.hotend_change]
 orca = "machine_hotend_change_time"

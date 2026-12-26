@@ -111,7 +111,7 @@ impl Shell {
         let there = status.filter(|status| status.link == Link::Online);
         if there.is_some_and(|status| status.commands_locked) {
             let text = "To let rslicer print and control it, switch on LAN Only Mode and then Developer Mode in the \
-                        network settings on the printer's screen.";
+                        network settings on the printer’s screen.";
             strip(ui, &mut corner, Tone::Warning, printer::LOCKED, text, &[], |_| {});
         }
         let load = self.workspace.load_step(&self.printers, id);

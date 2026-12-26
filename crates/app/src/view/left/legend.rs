@@ -10,6 +10,7 @@ use rslicer_ui::{
 use super::{ROW_MARGIN, wide};
 use crate::state::legend::{Group, Legend, Scale, columns};
 use crate::state::result::{self, Subject};
+use crate::state::units::grams;
 use crate::view::{Shell, rgb};
 
 impl Shell {
@@ -162,7 +163,7 @@ impl Shell {
                     ui.add_space(space::M);
                     let share = if total > 0.0 { used.grams / total * 100.0 } else { 0.0 };
                     let about = format!("{:.1} m · {share:.0}% of the filament", used.meters);
-                    label(ui, &format!("{:.1} g", used.grams), Type::Value).on_hover_text(about);
+                    label(ui, &grams(used.grams), Type::Value).on_hover_text(about);
                     ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
                         rslicer_ui::truncated(ui, &name, Type::Body, colors(ui).ink);
                     });

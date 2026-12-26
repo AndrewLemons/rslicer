@@ -48,7 +48,7 @@ their values is described in [PRESETS.md](PRESETS.md).
 | `bed.best_object_position` | point |  | `[0.5, 0.5]` |  | printer | Best auto arranging position in range [0,1] w.r.t. bed shape. | `best_object_pos` |
 | `bed.default_type` | choice |  |  |  | printer | Default bed type for the printer (supports both numeric and string format). One of `default`, `cool`, `engineering`, `high_temperature`, `textured_pei`, `textured_cool`, `supertack`. | `default_bed_type` |
 | `bed.excluded_area` | outline |  | `[[0, 0]]` |  | printer | Unprintable area in XY plane. | `bed_exclude_area` |
-| `bed.excluded_volume_mode` | choice |  | `"shared"` |  | printer | Choose whether all nozzles use the same collision volumes, derive toolhead-relative volumes from each nozzle's XY offset, or configure independent volumes for every extruder. One of `shared`, `toolhead_offset`, `per_extruder`. | `bed_exclude_volume_mode` |
+| `bed.excluded_volume_mode` | choice |  | `"shared"` |  | printer | Choose whether all nozzles use the same collision volumes, derive toolhead-relative volumes from each nozzle’s XY offset, or configure independent volumes for every extruder. One of `shared`, `toolhead_offset`, `per_extruder`. | `bed_exclude_volume_mode` |
 | `bed.excluded_volumes` | list of volumes |  |  |  | printer | Collision volumes used for model and generated-material exclusion, G-code checking, and travel avoidance. | `bed_exclude_volumes` |
 | `bed.preferred_orientation` | number | ° | `0` | -360 to 360 | printer | Automatically orient STL files on the Z axis upon initial import. | `preferred_orientation` |
 | `bed.printable_area` | outline |  | `[[0, 0], [200, 0], [200, 200], [0, 200]]` |  | printer | Printable area. | `printable_area` |
@@ -147,7 +147,7 @@ their values is described in [PRESETS.md](PRESETS.md).
 
 | Setting | Type | Unit | Default | Range | Presets | Description | Orca |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| `clearance.distance_to_rod` | number | mm | `40` | 0 to 1000 | printer | Horizontal distance of the nozzle tip to the rod's farther edge. | `extruder_clearance_dist_to_rod` |
+| `clearance.distance_to_rod` | number | mm | `40` | 0 to 1000 | printer | Horizontal distance of the nozzle tip to the rod’s farther edge. | `extruder_clearance_dist_to_rod` |
 | `clearance.height_to_lid` | number | mm | `120` | 0 to 1000 | printer | Distance from the nozzle tip to the lid. | `extruder_clearance_height_to_lid` |
 | `clearance.height_to_rod` | number | mm | `40` | 0 to 1000 | printer | Distance from the nozzle tip to the lower rod. | `extruder_clearance_height_to_rod` |
 | `clearance.radius` | number | mm | `40` | 0 to 1000 | printer | Clearance radius around extruder: used for collision avoidance in by-object printing. | `extruder_clearance_radius` |
@@ -195,7 +195,7 @@ their values is described in [PRESETS.md](PRESETS.md).
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `elephant_foot.compensation` | number | mm | `0` | 0 to 100 | process | Makes the first layer smaller by this much on each side, since it is pressed wide by the layers above. | `elefant_foot_compensation` |
 | `elephant_foot.density` | percentage | % | `"100%"` | 50 to 100 | process | How solid the second layer is while the compensation is active. | `elefant_foot_layers_density` |
-| `elephant_foot.layers` | whole number | layers | `1` | 1 to 1000 | process | Over how many layers the first layer's compensation fades out. | `elefant_foot_compensation_layers` |
+| `elephant_foot.layers` | whole number | layers | `1` | 1 to 1000 | process | Over how many layers the first layer’s compensation fades out. | `elefant_foot_compensation_layers` |
 
 ## exhaust_fan
 
@@ -312,7 +312,7 @@ their values is described in [PRESETS.md](PRESETS.md).
 | `flow_ratio.internal_bridge` | number |  | `1` | 0 to 2 | process | This value governs the thickness of the internal bridge layer. | `internal_bridge_flow` |
 | `flow_ratio.internal_solid_infill` | number |  | `1` | 0 to 2 | process | This factor affects the amount of material for internal solid infill. | `internal_solid_infill_flow_ratio` |
 | `flow_ratio.outer_wall` | number |  | `1` | 0 to 2 | process | This factor affects the amount of material for outer walls. | `outer_wall_flow_ratio` |
-| `flow_ratio.overall` | number |  | `1` | 0.01 to 2 | process | How much plastic comes out for this print, on top of the filament's own flow ratio. | `print_flow_ratio` |
+| `flow_ratio.overall` | number |  | `1` | 0.01 to 2 | process | How much plastic comes out for this print, on top of the filament’s own flow ratio. | `print_flow_ratio` |
 | `flow_ratio.overhang` | number |  | `1` | 0 to 2 | process | This factor affects the amount of material for overhangs. | `overhang_flow_ratio` |
 | `flow_ratio.per_feature` | switch |  | `false` |  | process | Lets walls, infill and other parts of the print have flow ratios of their own. | `set_other_flow_ratios` |
 | `flow_ratio.sparse_infill` | number |  | `1` | 0 to 2 | process | This factor affects the amount of material for sparse infill. | `sparse_infill_flow_ratio` |
@@ -384,7 +384,7 @@ their values is described in [PRESETS.md](PRESETS.md).
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | `independent_extruders.carriage_margin` | number | mm | `0` | 0 to 200 | printer | Non-blocking advisory clearance strip (mm) drawn inside the primary zone at each carriage boundary. | `imex_carriage_margin` |
 | `independent_extruders.enabled` | switch |  | `false` |  | printer | Enable parallel printing for printers with multiple independent carriages (IDEX, IQEX, and similar). | `is_imex` |
-| `independent_extruders.firmware_managed_zones` | switch |  | `false` |  | printer | When enabled, the slicer emits G-code with the primary zone's contents centered on bed origin (0,0). | `imex_firmware_managed_zones` |
+| `independent_extruders.firmware_managed_zones` | switch |  | `false` |  | printer | When enabled, the slicer emits G-code with the primary zone’s contents centered on bed origin (0,0). | `imex_firmware_managed_zones` |
 | `independent_extruders.first_tool_position` | choice |  | `"front_left"` |  | printer | Physical position on the bed where tool T1 is located. One of `front_left`, `front_right`, `rear_left`, `rear_right`. | `imex_tool_layout` |
 | `independent_extruders.gantry_count` | whole number |  | `1` | 1 to 2 | printer | Number of independent Y-axis gantries. | `imex_gantry_count` |
 | `independent_extruders.head_filament_map` | text |  |  |  | process | Per-plate override mapping physical heads to filament slots (1-based). | `imex_head_filament_map` |
@@ -606,7 +606,7 @@ their values is described in [PRESETS.md](PRESETS.md).
 | `output.relative_extrusion` | switch |  | `true` |  | printer | Relative extrusion is recommended when using "label_objects" option. | `use_relative_e_distances` |
 | `output.scan_first_layer` | switch |  | `false` |  | printer | Enable this to allow the camera on the printer to check the quality of the first layer. | `scan_first_layer` |
 | `output.thumbnail_format` | choice |  | `"png"` |  | printer | Format of G-code thumbnails: PNG for best quality, JPG for smallest size, QOI for low memory firmware. One of `png`, `jpg`, `qoi`, `btt_tft`, `colpic`. | `thumbnails_format` |
-| `output.thumbnails` | list of pictures |  | *long* |  | printer | Picture sizes to be stored into a .gcode and .sl1 / .sl1s files, in the following format: "XxY, XxY, ...". | `thumbnails` |
+| `output.thumbnails` | list of pictures |  | *long* |  | printer | Picture sizes to be stored into a .gcode and .sl1 / .sl1s files, in the following format: "XxY, XxY, …". | `thumbnails` |
 
 ## overhang
 
@@ -615,7 +615,7 @@ their values is described in [PRESETS.md](PRESETS.md).
 | `overhang.extra_walls` | switch |  | `false` |  | process | Adds walls over steep overhangs, where bridges have nothing to hold on to. | `extra_perimeters_on_overhangs` |
 | `overhang.make_printable.enabled` | switch |  | `false` |  | process | Modify the geometry to print overhangs without support material. | `make_overhang_printable` |
 | `overhang.make_printable.max_angle` | number | ° | `55` | 0 to 90 | process | Maximum angle of overhangs to allow after making more steep overhangs printable.90° will not change the model at all and allow any overhang, while 0 will replace all overhangs with conical material. | `make_overhang_printable_angle` |
-| `overhang.make_printable.max_hole_area` | number | mm² | `0` | 0 to 10000 | process | Maximum area of a hole in the base of the model before it's filled by conical material. | `make_overhang_printable_hole_size` |
+| `overhang.make_printable.max_hole_area` | number | mm² | `0` | 0 to 10000 | process | Maximum area of a hole in the base of the model before it’s filled by conical material. | `make_overhang_printable_hole_size` |
 | `overhang.reversal.enabled` | switch |  | `false` |  | process | Prints overhanging walls in the other direction on every other layer. | `overhang_reverse` |
 | `overhang.reversal.inner_walls_only` | switch |  | `false` |  | process | Apply the reverse walls logic only on internal walls. | `overhang_reverse_internal_only` |
 | `overhang.reversal.threshold` | number or percentage | mm | `"50%"` | 0 to 1000 | process | Number of mm the overhang need to be for the reversal to be considered useful. | `overhang_reverse_threshold` |
@@ -781,7 +781,7 @@ their values is described in [PRESETS.md](PRESETS.md).
 | `retraction.length` | number | mm | `0.8` | -1000 to 1000 | printer, filament | Some amount of material in extruder is pulled back to avoid ooze during long travel. | `retraction_length`, `filament_retraction_length` |
 | `retraction.min_travel` | number | mm | `2` | -1000 to 1000 | printer, filament | Only pulls back before travels longer than this. | `retraction_minimum_travel`, `filament_retraction_minimum_travel` |
 | `retraction.on_layer_change` | switch |  | `false` |  | printer, filament | Pulls the filament back before each new layer, so that no blob is left there. | `retract_when_changing_layer`, `filament_retract_when_changing_layer` |
-| `retraction.reduce_in_infill` | switch |  | `false` |  | process | Don't retract when the travel is entirely within an infill area. | `reduce_infill_retraction` |
+| `retraction.reduce_in_infill` | switch |  | `false` |  | process | Don’t retract when the travel is entirely within an infill area. | `reduce_infill_retraction` |
 | `retraction.speed` | number | mm/s | `30` | 0 to 1000 | printer, filament | How fast the filament is pulled back. | `retraction_speed`, `filament_retraction_speed` |
 | `retraction.tool_change.extra_restart_length` | number | mm | `0` | -1000 to 1000 | printer, filament | When the retraction is compensated after changing tool, the extruder will push this additional amount of filament. | `retract_restart_extra_toolchange`, `filament_retract_restart_extra_toolchange` |
 | `retraction.tool_change.length` | number | mm | `10` | -1000 to 1000 | printer, filament | When retraction is triggered before changing tool, filament is pulled back by the specified amount (the length is measured on raw filament, before it enters the extruder). | `retract_length_toolchange`, `filament_retract_length_toolchange` |
@@ -871,13 +871,13 @@ their values is described in [PRESETS.md](PRESETS.md).
 | `sparse_infill.adaptive.gradient` | choice |  | `"linear"` |  | process | How the density changes from the surface to the center of the object. One of `linear`, `quadratic`, `exponential`. | `adaptive_infill_gradient` |
 | `sparse_infill.adaptive.interior_density` | percentage | % | `"5%"` | 1 to 100 | process | Density of the adaptive infill at the center of the object. | `adaptive_infill_interior_density` |
 | `sparse_infill.adaptive.mode` | choice |  | `"disabled"` |  | process | Grades the Gyroid and TPMS infill inside the object: its cells grow from the surface of the object towards its center. One of `disabled`, `distance_warp`, `smooth_blend`, `stepped_shells`, `lobes`, `normal_z`, `normal_y`, `normal_x`. | `adaptive_infill_mode` |
-| `sparse_infill.align_to_model` | switch |  | `false` |  | process | Aligns infill, bridge, ironing, and top/bottom surface directions to follow the model's orientation on the build plate. | `align_infill_direction_to_model` |
+| `sparse_infill.align_to_model` | switch |  | `false` |  | process | Aligns infill, bridge, ironing, and top/bottom surface directions to follow the model’s orientation on the build plate. | `align_infill_direction_to_model` |
 | `sparse_infill.anchor_length` | number or percentage | mm | `"400%"` | -1000 to 1000 | process | How far an infill line runs along the wall to hold on to it. | `infill_anchor` |
 | `sparse_infill.combination.enabled` | switch |  | `false` |  | process | Prints the infill of several layers in one thick layer. | `infill_combination` |
 | `sparse_infill.combination.max_layer_height` | number or percentage | mm | `"100%"` | 0 to 1000 | process | Maximum layer height for the combined sparse infill. | `infill_combination_max_layer_height` |
 | `sparse_infill.complete_tops` | switch |  | `false` |  | process | Choose this option if you want to completely fill in the tops of the infill pattern. | `infill_complete_top` |
 | `sparse_infill.density` | percentage | % | `"20%"` | 0 to 100 | process | Density of internal sparse infill, 100% turns all sparse infill into solid infill and internal solid infill pattern will be used. | `sparse_infill_density` |
-| `sparse_infill.direction` | number | ° | `45` | 0 to 360 | process | The angle of the infill's main direction. | `infill_direction` |
+| `sparse_infill.direction` | number | ° | `45` | 0 to 360 | process | The angle of the infill’s main direction. | `infill_direction` |
 | `sparse_infill.lateral_lattice.angle_1` | number | ° | `-45` | -75 to 75 | process | The angle of the first set of Lateral lattice elements in the Z direction. | `lateral_lattice_angle_1` |
 | `sparse_infill.lateral_lattice.angle_2` | number | ° | `45` | -75 to 75 | process | The angle of the second set of Lateral lattice elements in the Z direction. | `lateral_lattice_angle_2` |
 | `sparse_infill.lightning.overhang_angle` | number | ° | `45` | 5 to 85 | process | Maximum overhang angle for Lightning infill support propagation. | `lightning_overhang_angle` |
@@ -893,7 +893,7 @@ their values is described in [PRESETS.md](PRESETS.md).
 | `sparse_infill.shift_step` | number | mm | `0.4` | 0 to 10 | process | This parameter adds a slight displacement to each layer of infill to create a cross texture. | `infill_shift_step` |
 | `sparse_infill.skeleton.density` | percentage | % | `"25%"` | 0 to 100 | process | How dense the core of the infill is. | `skeleton_infill_density` |
 | `sparse_infill.skeleton.line_width` | number or percentage | mm | `"100%"` | 0 to 1000 | process | Adjust the line width of the selected skeleton paths. 0 stands for `line_width.default`. | `skeleton_infill_line_width` |
-| `sparse_infill.skin.density` | percentage | % | `"25%"` | 0 to 100 | process | The portion of the model's outer surface within a certain depth range is called the skin. | `skin_infill_density` |
+| `sparse_infill.skin.density` | percentage | % | `"25%"` | 0 to 100 | process | The portion of the model’s outer surface within a certain depth range is called the skin. | `skin_infill_density` |
 | `sparse_infill.skin.depth` | number | mm | `2` | 0 to 100 | process | The parameter sets the depth of skin. | `skin_infill_depth` |
 | `sparse_infill.skin.line_width` | number or percentage | mm | `"100%"` | 0 to 1000 | process | Adjust the line width of the selected skin paths. 0 stands for `line_width.default`. | `skin_infill_line_width` |
 | `sparse_infill.skin.lock_depth` | number | mm | `1` | 0 to 100 | process | The parameter sets the overlapping depth between the interior and skin. | `infill_lock_depth` |
@@ -966,7 +966,7 @@ their values is described in [PRESETS.md](PRESETS.md).
 | `support.ironing.flow` | percentage | % | `"10%"` | 0 to 100 | process | The amount of material to extrude during ironing. | `support_ironing_flow` |
 | `support.ironing.line_spacing` | number | mm | `0.1` | 0 to 1 | process | This is the distance between the lines used for ironing. | `support_ironing_spacing` |
 | `support.ironing.pattern` | choice |  | `"rectilinear"` |  | process | The pattern that will be used when ironing. One of `monotonic`, `monotonic_line`, `rectilinear`, `aligned_rectilinear`, `zig_zag`, `cross_zag`, `locked_zag`, `line`, `grid`, `triangles`, `tri_hexagon`, `cubic`, `adaptive_cubic`, `quarter_cubic`, `support_cubic`, `lightning`, `honeycomb`, `honeycomb_3d`, `lateral_honeycomb`, `lateral_lattice`, `cross_hatch`, `tpms_d`, `tpms_fk`, `gyroid`, `concentric`, `spiral_inset`, `hilbert_curve`, `archimedean_chords`, `octagram_spiral`. | `support_ironing_pattern` |
-| `support.max_bridge_length` | number | mm | `10` | 0 to 10000 | process | This is the maximum length of bridges that don't need support. | `max_bridge_length` |
+| `support.max_bridge_length` | number | mm | `10` | 0 to 10000 | process | This is the maximum length of bridges that don’t need support. | `max_bridge_length` |
 | `support.on_build_plate_only` | switch |  | `false` |  | process | This setting only generates supports that begin on the build plate. | `support_on_build_plate_only` |
 | `support.organic.branch_angle` | number | ° | `40` | 0 to 60 | process | This setting determines the maximum overhang angle that the branches of tree support are allowed to make. | `tree_support_branch_angle_organic` |
 | `support.organic.branch_density` | percentage | % | `"30%"` | 5 to 1000 | process | Adjusts the density of the support structure used to generate the tips of the branches. | `tree_support_top_rate` |
@@ -1055,7 +1055,7 @@ their values is described in [PRESETS.md](PRESETS.md).
 | `top_surface.direction` | number | ° | `-1` | -1 to 360 | process | Fixed angle for the lines of top surfaces and of ironing. | `top_layer_direction` |
 | `top_surface.expansion` | number | mm | `0` | 0 to 100 | process | Expands the top surfaces by this distance to connect distinct top surfaces and fill gaps. | `top_surface_expansion` |
 | `top_surface.expansion_direction` | choice |  | `"inward_and_outward"` |  | process | Direction in which the top surface expansion grows. One of `inward_and_outward`, `inward`, `outward`. | `top_surface_expansion_direction` |
-| `top_surface.expansion_margin` | number | mm | `0` | 0 to 10 | process | Using “Top surface expansion” may cause a surface that did not previously touch the model's outer walls to now do so. | `top_surface_expansion_margin` |
+| `top_surface.expansion_margin` | number | mm | `0` | 0 to 10 | process | Using “Top surface expansion” may cause a surface that did not previously touch the model’s outer walls to now do so. | `top_surface_expansion_margin` |
 | `top_surface.fill_order` | choice |  | `"default"` |  | process | Direction in which top surfaces are filled when using a center-based pattern (Concentric, Spiral Inset, Archimedean Chords, Octagram Spiral). One of `default`, `outward`, `inward`. | `top_surface_fill_order` |
 | `top_surface.pattern` | choice |  | `"monotonic_line"` |  | process | The pattern on visible tops. One of `monotonic`, `monotonic_line`, `rectilinear`, `aligned_rectilinear`, `zig_zag`, `cross_zag`, `locked_zag`, `line`, `grid`, `triangles`, `tri_hexagon`, `cubic`, `adaptive_cubic`, `quarter_cubic`, `support_cubic`, `lightning`, `honeycomb`, `honeycomb_3d`, `lateral_honeycomb`, `lateral_lattice`, `cross_hatch`, `tpms_d`, `tpms_fk`, `gyroid`, `concentric`, `spiral_inset`, `hilbert_curve`, `archimedean_chords`, `octagram_spiral`. | `top_surface_pattern` |
 
@@ -1088,7 +1088,7 @@ their values is described in [PRESETS.md](PRESETS.md).
 | `wall.precise_outer` | switch |  | `true` |  | process | Places the outer wall more exactly, for parts that have to fit and layers that line up. | `precise_outer_wall` |
 | `wall.single_on_first_layer` | switch |  | `false` |  | process | Prints one wall on the first layer, to leave more room for the pattern of the bottom. | `only_one_wall_first_layer` |
 | `wall.single_on_top` | switch |  | `false` |  | process | Prints one wall around flat tops, to leave more room for their pattern. | `only_one_wall_top` |
-| `wall.single_on_top_threshold` | number or percentage | mm | `"300%"` | 0 to 1000 | process | If a top surface has to be printed and it's partially covered by another layer, it won't be considered at a top layer where its width is below this value. | `min_width_top_surface` |
+| `wall.single_on_top_threshold` | number or percentage | mm | `"300%"` | 0 to 1000 | process | If a top surface has to be printed and it’s partially covered by another layer, it won’t be considered at a top layer where its width is below this value. | `min_width_top_surface` |
 | `wall.transition_angle` | number | ° | `10` | 1 to 59 | process | When to create transitions between even and odd numbers of walls. | `wall_transition_angle` |
 | `wall.transition_filter` | percentage | % | `"25%"` | 0 to 1000 | process | Prevent transitioning back and forth between one extra wall and one less. | `wall_transition_filter_deviation` |
 | `wall.transition_length` | percentage | % | `"100%"` | 0 to 1000 | process | When transitioning between different numbers of walls as the part becomes thinner, a certain amount of space is allotted to split or join the wall segments. | `wall_transition_length` |

@@ -825,13 +825,13 @@ templates = ["gcode.filament_change"]
 [event.wipe_tower_wait_pos_x]
 type = "float"
 label = "Wipe tower wait position X"
-tooltip = "X coordinate of the nozzle's wipe-tower wait position, 2 mm outside the tower edge."
+tooltip = "X coordinate of the nozzle’s wipe-tower wait position, 2 mm outside the tower edge."
 templates = ["gcode.filament_change"]
 
 [event.wipe_tower_wait_pos_y]
 type = "float"
 label = "Wipe tower wait position Y"
-tooltip = "Y coordinate of the nozzle's wipe-tower wait position."
+tooltip = "Y coordinate of the nozzle’s wipe-tower wait position."
 templates = ["gcode.filament_change"]
 
 [event.x_after_toolchange]

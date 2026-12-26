@@ -106,5 +106,5 @@ mode = "advanced"
 steps = ["slice"]
 harm = "none"
 tooltip = """
-Maximum area of a hole in the base of the model before it's filled by conical material. A value of 0 will fill \
+Maximum area of a hole in the base of the model before it’s filled by conical material. A value of 0 will fill \
 all the holes in the model base."""

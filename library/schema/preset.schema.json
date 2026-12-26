@@ -461,7 +461,7 @@
                 "maxItems": 2
               },
               "title": "Excluded bed area",
-              "description": "Unprintable area in XY plane. For example, X1 Series printers use the front left corner to cut filament during filament change. The area is expressed as a polygon in the format \"XxY, XxY, ...\". It constrains material and model placement, but allows machine travel. Configure toolhead collision volumes separately for G-code checking and travel avoidance.",
+              "description": "Unprintable area in XY plane. For example, X1 Series printers use the front left corner to cut filament during filament change. The area is expressed as a polygon in the format \"XxY, XxY, …\". It constrains material and model placement, but allows machine travel. Configure toolhead collision volumes separately for G-code checking and travel avoidance.",
               "default": [
                 [
                   0,
@@ -477,7 +477,7 @@
                 "per_extruder"
               ],
               "title": "Collision volumes are",
-              "description": "Choose whether all nozzles use the same collision volumes, derive toolhead-relative volumes from each nozzle's XY offset, or configure independent volumes for every extruder. In individual mode, select each extruder on the Extruder page to configure its volumes.",
+              "description": "Choose whether all nozzles use the same collision volumes, derive toolhead-relative volumes from each nozzle’s XY offset, or configure independent volumes for every extruder. In individual mode, select each extruder on the Extruder page to configure its volumes.",
               "default": "shared"
             },
             "excluded_volumes": {
@@ -519,7 +519,7 @@
                 }
               ],
               "title": "Collision volumes",
-              "description": "Collision volumes used for model and generated-material exclusion, G-code checking, and travel avoidance. Use \"XxY, XxY, ...\" for a full-height polygon or \"ZMIN..ZMAX;XxY, XxY, ...\" for a Z-limited volume. Separate multiple volumes with \"|\". These volumes are additional to the excluded bed area. Automatic arrangement conservatively uses the bounding box of a non-convex volume.",
+              "description": "Collision volumes used for model and generated-material exclusion, G-code checking, and travel avoidance. Use \"XxY, XxY, …\" for a full-height polygon or \"ZMIN..ZMAX;XxY, XxY, …\" for a Z-limited volume. Separate multiple volumes with \"|\". These volumes are additional to the excluded bed area. Automatic arrangement conservatively uses the bounding box of a non-convex volume.",
               "default": []
             },
             "preferred_orientation": {
@@ -604,7 +604,7 @@
               "minItems": 2,
               "maxItems": 2,
               "title": "Bed mesh largest coordinates",
-              "description": "This option sets the max point for the allowed bed mesh area. Due to the probe's XY offset, most printers are unable to probe the entire bed. To ensure the probe point does not go outside the bed area, the minimum and maximum points of the bed mesh should be set appropriately. The slicer ensures that adaptive_bed_mesh_min/adaptive_bed_mesh_max values do not exceed these min/max points. This information can usually be obtained from your printer manufacturer.\n\nThe default setting is (99999, 99999), which means there are no limits, thus allowing probing across the entire bed.\n\nIn mm.",
+              "description": "This option sets the max point for the allowed bed mesh area. Due to the probe’s XY offset, most printers are unable to probe the entire bed. To ensure the probe point does not go outside the bed area, the minimum and maximum points of the bed mesh should be set appropriately. The slicer ensures that adaptive_bed_mesh_min/adaptive_bed_mesh_max values do not exceed these min/max points. This information can usually be obtained from your printer manufacturer.\n\nThe default setting is (99999, 99999), which means there are no limits, thus allowing probing across the entire bed.\n\nIn mm.",
               "default": [
                 99999,
                 99999
@@ -620,7 +620,7 @@
               "minItems": 2,
               "maxItems": 2,
               "title": "Bed mesh smallest coordinates",
-              "description": "This option sets the min point for the allowed bed mesh area. Due to the probe's XY offset, most printers are unable to probe the entire bed. To ensure the probe point does not go outside the bed area, the minimum and maximum points of the bed mesh should be set appropriately. The slicer ensures that adaptive_bed_mesh_min/adaptive_bed_mesh_max values do not exceed these min/max points. This information can usually be obtained from your printer manufacturer.\n\nThe default setting is (-99999, -99999), which means there are no limits, thus allowing probing across the entire bed.\n\nIn mm.",
+              "description": "This option sets the min point for the allowed bed mesh area. Due to the probe’s XY offset, most printers are unable to probe the entire bed. To ensure the probe point does not go outside the bed area, the minimum and maximum points of the bed mesh should be set appropriately. The slicer ensures that adaptive_bed_mesh_min/adaptive_bed_mesh_max values do not exceed these min/max points. This information can usually be obtained from your printer manufacturer.\n\nThe default setting is (-99999, -99999), which means there are no limits, thus allowing probing across the entire bed.\n\nIn mm.",
               "default": [
                 -99999,
                 -99999
@@ -780,7 +780,7 @@
                 "z"
               ],
               "title": "Belt tilt axis",
-              "description": "Axis the mesh is rotated about before slicing. This is the belt printer's tilt: an isometric (no distortion) rotation that also drives bed rendering and support gravity tilt, and that the G-code back-transform inverts before the machine-frame shear/scale and remap. X is the typical gantry tilt (belt travels along Y).",
+              "description": "Axis the mesh is rotated about before slicing. This is the belt printer’s tilt: an isometric (no distortion) rotation that also drives bed rendering and support gravity tilt, and that the G-code back-transform inverts before the machine-frame shear/scale and remap. X is the typical gantry tilt (belt travels along Y).",
               "default": "x"
             }
           },
@@ -861,7 +861,7 @@
               "minimum": 0,
               "maximum": 1000,
               "title": "Clearance from nozzle to rod, sideways",
-              "description": "Horizontal distance of the nozzle tip to the rod's farther edge. Used for collision avoidance in by-object printing.\n\nFrom 0 to 1000 mm.",
+              "description": "Horizontal distance of the nozzle tip to the rod’s farther edge. Used for collision avoidance in by-object printing.\n\nFrom 0 to 1000 mm.",
               "default": 40
             },
             "height_to_lid": {
@@ -1224,7 +1224,7 @@
                 }
               ],
               "title": "Extruder type",
-              "description": "This setting is only used for initial value of manual calibration of pressure advance. Bowden extruder usually has larger PA value. This setting doesn't influence normal slicing.",
+              "description": "This setting is only used for initial value of manual calibration of pressure advance. Bowden extruder usually has larger PA value. This setting doesn’t influence normal slicing.",
               "default": "direct_drive"
             }
           },
@@ -1255,7 +1255,7 @@
                 }
               ],
               "title": "Lowest working fan speed",
-              "description": "Some part-cooling fans cannot start spinning when commanded below a certain PWM duty cycle. When set above 0, any non-zero part-cooling fan command will be raised to at least this percentage so the fan reliably starts. A fan command of 0 (fan off) is always honoured exactly. This clamp is applied after every other fan calculation (first-layer ramp, layer-time interpolation, overhang/bridge/support-interface/ironing overrides), so scaling still operates within the range [this value, 100%].\nIf your firmware already disables the fan below a threshold (for example Klipper's [fan] off_below: 0.10 shuts the fan off whenever the commanded duty cycle is below 10%), this option and the firmware threshold should ideally be set to the same value. Matching them (e.g. off_below: 0.10 in Klipper and 10% here) guarantees the slicer never emits a non-zero value that the firmware would silently drop, and the fan never receives a value below the one you know it can actually spool at.\nSet to 0 to deactivate.\n\nFrom 0 to 100 %.",
+              "description": "Some part-cooling fans cannot start spinning when commanded below a certain PWM duty cycle. When set above 0, any non-zero part-cooling fan command will be raised to at least this percentage so the fan reliably starts. A fan command of 0 (fan off) is always honoured exactly. This clamp is applied after every other fan calculation (first-layer ramp, layer-time interpolation, overhang/bridge/support-interface/ironing overrides), so scaling still operates within the range [this value, 100%].\nIf your firmware already disables the fan below a threshold (for example Klipper’s [fan] off_below: 0.10 shuts the fan off whenever the commanded duty cycle is below 10%), this option and the firmware threshold should ideally be set to the same value. Matching them (e.g. off_below: 0.10 in Klipper and 10% here) guarantees the slicer never emits a non-zero value that the firmware would silently drop, and the fan never receives a value below the one you know it can actually spool at.\nSet to 0 to deactivate.\n\nFrom 0 to 100 %.",
               "default": 0
             },
             "speed_up_overhangs_only": {
@@ -1269,7 +1269,7 @@
               "minimum": -100000,
               "maximum": 100000,
               "title": "Start the fan earlier by",
-              "description": "Start the fan this number of seconds earlier than its target start time (you can use fractional seconds). It assumes infinite acceleration for this time estimation, and will only take into account G1 and G0 moves (arc fitting is unsupported).\nIt won't move fan commands from custom G-code (they act as a sort of 'barrier').\nIt won't move fan commands into the start G-code if the 'only custom start G-code' is activated.\nUse 0 to deactivate.\n\nFrom -100000 to 100000 s.",
+              "description": "Start the fan this number of seconds earlier than its target start time (you can use fractional seconds). It assumes infinite acceleration for this time estimation, and will only take into account G1 and G0 moves (arc fitting is unsupported).\nIt won’t move fan commands from custom G-code (they act as a sort of 'barrier').\nIt won’t move fan commands into the start G-code if the 'only custom start G-code' is activated.\nUse 0 to deactivate.\n\nFrom -100000 to 100000 s.",
               "default": 0
             }
           },
@@ -1482,7 +1482,7 @@
             "firmware_managed_zones": {
               "type": "boolean",
               "title": "Firmware-managed zones",
-              "description": "When enabled, the slicer emits G-code with the primary zone's contents centered on bed origin (0,0). The printer firmware is responsible for placing copies/mirrors at each physical zone position. Enable only on printers whose firmware applies its own zone offsets in copy/mirror mode (e.g. RepRapFirmware IDEX duplication mode). Has no effect in Primary mode.",
+              "description": "When enabled, the slicer emits G-code with the primary zone’s contents centered on bed origin (0,0). The printer firmware is responsible for placing copies/mirrors at each physical zone position. Enable only on printers whose firmware applies its own zone offsets in copy/mirror mode (e.g. RepRapFirmware IDEX duplication mode). Has no effect in Primary mode.",
               "default": false
             },
             "first_tool_position": {
@@ -2026,7 +2026,7 @@
                 "disabled"
               ],
               "title": "Power loss recovery",
-              "description": "Choose how to control power loss recovery. When set to Printer configuration, the slicer will not emit power loss recovery G-code and will leave the printer's configuration unchanged. Applicable to Bambu Lab or Marlin 2 firmware based printers.",
+              "description": "Choose how to control power loss recovery. When set to Printer configuration, the slicer will not emit power loss recovery G-code and will leave the printer’s configuration unchanged. Applicable to Bambu Lab or Marlin 2 firmware based printers.",
               "default": "printer_configuration"
             },
             "relative_extrusion": {
@@ -2092,7 +2092,7 @@
                 }
               ],
               "title": "Thumbnails",
-              "description": "Picture sizes to be stored into a .gcode and .sl1 / .sl1s files, in the following format: \"XxY, XxY, ...\"",
+              "description": "Picture sizes to be stored into a .gcode and .sl1 / .sl1s files, in the following format: \"XxY, XxY, …\"",
               "default": [
                 {
                   "size": [
@@ -2404,7 +2404,7 @@
               "minimum": 0,
               "maximum": 100000,
               "title": "Filament load time",
-              "description": "Time to load new filament when switch filament. It's usually applicable for single-extruder multi-material machines. For tool changers or multi-tool machines, it's typically 0. For statistics only.\n\nFrom 0 to 100000 s.",
+              "description": "Time to load new filament when switch filament. It’s usually applicable for single-extruder multi-material machines. For tool changers or multi-tool machines, it’s typically 0. For statistics only.\n\nFrom 0 to 100000 s.",
               "default": 0
             },
             "filament_unload": {
@@ -2412,7 +2412,7 @@
               "minimum": 0,
               "maximum": 100000,
               "title": "Filament unload time",
-              "description": "Time to unload old filament when switch filament. It's usually applicable for single-extruder multi-material machines. For tool changers or multi-tool machines, it's typically 0. For statistics only.\n\nFrom 0 to 100000 s.",
+              "description": "Time to unload old filament when switch filament. It’s usually applicable for single-extruder multi-material machines. For tool changers or multi-tool machines, it’s typically 0. For statistics only.\n\nFrom 0 to 100000 s.",
               "default": 0
             },
             "hotend_change": {
@@ -2443,7 +2443,7 @@
               "minimum": 0,
               "maximum": 100000,
               "title": "Tool change time",
-              "description": "Time taken to switch tools. It's usually applicable for tool changers or multi-tool machines. For single-extruder multi-material machines, it's typically 0. For statistics only.\n\nFrom 0 to 100000 s.",
+              "description": "Time taken to switch tools. It’s usually applicable for tool changers or multi-tool machines. For single-extruder multi-material machines, it’s typically 0. For statistics only.\n\nFrom 0 to 100000 s.",
               "default": 0
             }
           },
@@ -4288,7 +4288,7 @@
                 "enabled": {
                   "type": "boolean",
                   "title": "Adaptive pressure advance",
-                  "description": "With increasing print speeds (and hence increasing volumetric flow through the nozzle) and increasing accelerations, it has been observed that the effective PA value typically decreases. This means that a single PA value is not always 100% optimal for all features and a compromise value is usually used that does not cause too much bulging on features with lower flow speed and accelerations while also not causing gaps on faster features.\n\nThis feature aims to address this limitation by modeling the response of your printer's extrusion system depending on the volumetric flow speed and acceleration it is printing at. Internally, it generates a fitted model that can extrapolate the needed pressure advance for any given volumetric flow speed and acceleration, which is then emitted to the printer depending on the current print conditions.\n\nWhen enabled, the pressure advance value above is overridden. However, a reasonable default value above is strongly recommended to act as a fallback and for when tool changing.",
+                  "description": "With increasing print speeds (and hence increasing volumetric flow through the nozzle) and increasing accelerations, it has been observed that the effective PA value typically decreases. This means that a single PA value is not always 100% optimal for all features and a compromise value is usually used that does not cause too much bulging on features with lower flow speed and accelerations while also not causing gaps on faster features.\n\nThis feature aims to address this limitation by modeling the response of your printer’s extrusion system depending on the volumetric flow speed and acceleration it is printing at. Internally, it generates a fitted model that can extrapolate the needed pressure advance for any given volumetric flow speed and acceleration, which is then emitted to the printer depending on the current print conditions.\n\nWhen enabled, the pressure advance value above is overridden. However, a reasonable default value above is strongly recommended to act as a fallback and for when tool changing.",
                   "default": false
                 },
                 "model": {
@@ -5773,7 +5773,7 @@
                   "minimum": 1,
                   "maximum": 1000,
                   "title": "Purge tower width on belts",
-                  "description": "Width (machine X, across the belt) of the purge prism that is automatically generated on belt printers when the belt purge tower is enabled and multiple filaments are used. Filament-change purging is routed into this prism's extrusions instead of a classic prime tower. Its height is computed automatically from the worst-case purge volume per layer: a wider prism results in a shorter one.\n\nFrom 1 to 1000 mm.",
+                  "description": "Width (machine X, across the belt) of the purge prism that is automatically generated on belt printers when the belt purge tower is enabled and multiple filaments are used. Filament-change purging is routed into this prism’s extrusions instead of a classic prime tower. Its height is computed automatically from the worst-case purge volume per layer: a wider prism results in a shorter one.\n\nFrom 1 to 1000 mm.",
                   "default": 35
                 }
               },
@@ -6006,7 +6006,7 @@
               "minimum": 0,
               "maximum": 100,
               "title": "Brim length at the leading edge",
-              "description": "Belt printers only. Extends the brim AHEAD of the object along the belt, on every downhill-facing edge of its contact area - both the object's first contact with the belt and any island that lands later. This apron is laid onto the belt before the object reaches it, so the leading edge has something already stuck down to hold on to.\n\nMeasured on the belt surface, and added on top of Brim width: the brim reaches Brim-object gap + Leading brim length + Brim width ahead of the object. Set Brim-object gap to 0, or the apron will not touch the object it is meant to anchor.\n\nOn a tilted belt each layer lays one strip of the brim, so the thickness of the resulting brim sheet is set by flow rather than by layer height. Use Brim flow ratio to tune it.\n\nSet to 0 to disable.\n\nFrom 0 to 100 mm.",
+              "description": "Belt printers only. Extends the brim AHEAD of the object along the belt, on every downhill-facing edge of its contact area - both the object’s first contact with the belt and any island that lands later. This apron is laid onto the belt before the object reaches it, so the leading edge has something already stuck down to hold on to.\n\nMeasured on the belt surface, and added on top of Brim width: the brim reaches Brim-object gap + Leading brim length + Brim width ahead of the object. Set Brim-object gap to 0, or the apron will not touch the object it is meant to anchor.\n\nOn a tilted belt each layer lays one strip of the brim, so the thickness of the resulting brim sheet is set by flow rather than by layer height. Use Brim flow ratio to tune it.\n\nSet to 0 to disable.\n\nFrom 0 to 100 mm.",
               "default": 0
             },
             "type": {
@@ -6073,7 +6073,7 @@
               "minimum": 1,
               "maximum": 1000,
               "title": "Elephant foot layers",
-              "description": "Over how many layers the first layer's compensation fades out.\n\nFrom 1 to 1000 layers.",
+              "description": "Over how many layers the first layer’s compensation fades out.\n\nFrom 1 to 1000 layers.",
               "default": 1
             }
           },
@@ -6196,7 +6196,7 @@
               "minimum": 0,
               "maximum": 2,
               "title": "Bottom surface flow ratio",
-              "description": "This factor affects the amount of material for bottom solid infill.\n\nThe actual bottom solid infill flow used is calculated by multiplying this value with the filament flow ratio, and if set, the object's flow ratio.\n\nFrom 0 to 2.",
+              "description": "This factor affects the amount of material for bottom solid infill.\n\nThe actual bottom solid infill flow used is calculated by multiplying this value with the filament flow ratio, and if set, the object’s flow ratio.\n\nFrom 0 to 2.",
               "default": 1
             },
             "bridge": {
@@ -6212,7 +6212,7 @@
               "minimum": 0,
               "maximum": 2,
               "title": "Brim flow ratio",
-              "description": "This factor affects the amount of material for brims.\n\nThe actual brim flow used is calculated by multiplying this value by the filament flow ratio, and if set, the object's flow ratio.\n\nNote: The resulting value will not be affected by the first-layer flow ratio.\n\nFrom 0 to 2.",
+              "description": "This factor affects the amount of material for brims.\n\nThe actual brim flow used is calculated by multiplying this value by the filament flow ratio, and if set, the object’s flow ratio.\n\nNote: The resulting value will not be affected by the first-layer flow ratio.\n\nFrom 0 to 2.",
               "default": 1
             },
             "first_layer": {
@@ -6228,7 +6228,7 @@
               "minimum": 0,
               "maximum": 2,
               "title": "Gap fill flow ratio",
-              "description": "This factor affects the amount of material for filling the gaps.\n\nThe actual gap filling flow used is calculated by multiplying this value by the filament flow ratio, and if set, the object's flow ratio.\n\nFrom 0 to 2.",
+              "description": "This factor affects the amount of material for filling the gaps.\n\nThe actual gap filling flow used is calculated by multiplying this value by the filament flow ratio, and if set, the object’s flow ratio.\n\nFrom 0 to 2.",
               "default": 1
             },
             "inner_wall": {
@@ -6236,7 +6236,7 @@
               "minimum": 0,
               "maximum": 2,
               "title": "Inner wall flow ratio",
-              "description": "This factor affects the amount of material for inner walls.\n\nThe actual inner wall flow used is calculated by multiplying this value by the filament flow ratio, and if set, the object's flow ratio.\n\nFrom 0 to 2.",
+              "description": "This factor affects the amount of material for inner walls.\n\nThe actual inner wall flow used is calculated by multiplying this value by the filament flow ratio, and if set, the object’s flow ratio.\n\nFrom 0 to 2.",
               "default": 1
             },
             "internal_bridge": {
@@ -6244,7 +6244,7 @@
               "minimum": 0,
               "maximum": 2,
               "title": "Internal bridge flow ratio",
-              "description": "This value governs the thickness of the internal bridge layer. This is the first layer over sparse infill so increasing it may increase strength and upper layer quality.\nValues above 1.0: Increase the amount of material while maintaining line spacing. This can improve line contact and strength.\nValues below 1.0: Reduce the amount of material while adjusting line spacing to maintain contact. This can improve sagging.\n\nThe actual bridge flow used is calculated by multiplying this value with the filament flow ratio, and if set, the object's flow ratio.\n\nFrom 0 to 2.",
+              "description": "This value governs the thickness of the internal bridge layer. This is the first layer over sparse infill so increasing it may increase strength and upper layer quality.\nValues above 1.0: Increase the amount of material while maintaining line spacing. This can improve line contact and strength.\nValues below 1.0: Reduce the amount of material while adjusting line spacing to maintain contact. This can improve sagging.\n\nThe actual bridge flow used is calculated by multiplying this value with the filament flow ratio, and if set, the object’s flow ratio.\n\nFrom 0 to 2.",
               "default": 1
             },
             "internal_solid_infill": {
@@ -6252,7 +6252,7 @@
               "minimum": 0,
               "maximum": 2,
               "title": "Internal solid infill flow ratio",
-              "description": "This factor affects the amount of material for internal solid infill.\n\nThe actual internal solid infill flow used is calculated by multiplying this value by the filament flow ratio, and if set, the object's flow ratio.\n\nFrom 0 to 2.",
+              "description": "This factor affects the amount of material for internal solid infill.\n\nThe actual internal solid infill flow used is calculated by multiplying this value by the filament flow ratio, and if set, the object’s flow ratio.\n\nFrom 0 to 2.",
               "default": 1
             },
             "outer_wall": {
@@ -6260,7 +6260,7 @@
               "minimum": 0,
               "maximum": 2,
               "title": "Outer wall flow ratio",
-              "description": "This factor affects the amount of material for outer walls.\n\nThe actual outer wall flow used is calculated by multiplying this value by the filament flow ratio, and if set, the object's flow ratio.\n\nFrom 0 to 2.",
+              "description": "This factor affects the amount of material for outer walls.\n\nThe actual outer wall flow used is calculated by multiplying this value by the filament flow ratio, and if set, the object’s flow ratio.\n\nFrom 0 to 2.",
               "default": 1
             },
             "overall": {
@@ -6268,7 +6268,7 @@
               "minimum": 0.01,
               "maximum": 2,
               "title": "Overall flow ratio",
-              "description": "How much plastic comes out for this print, on top of the filament's own flow ratio.\n\nFrom 0.01 to 2.",
+              "description": "How much plastic comes out for this print, on top of the filament’s own flow ratio.\n\nFrom 0.01 to 2.",
               "default": 1
             },
             "overhang": {
@@ -6276,7 +6276,7 @@
               "minimum": 0,
               "maximum": 2,
               "title": "Overhang flow ratio",
-              "description": "This factor affects the amount of material for overhangs.\n\nThe actual overhang flow used is calculated by multiplying this value by the filament flow ratio, and if set, the object's flow ratio.\n\nFrom 0 to 2.",
+              "description": "This factor affects the amount of material for overhangs.\n\nThe actual overhang flow used is calculated by multiplying this value by the filament flow ratio, and if set, the object’s flow ratio.\n\nFrom 0 to 2.",
               "default": 1
             },
             "per_feature": {
@@ -6290,7 +6290,7 @@
               "minimum": 0,
               "maximum": 2,
               "title": "Sparse infill flow ratio",
-              "description": "This factor affects the amount of material for sparse infill.\n\nThe actual sparse infill flow used is calculated by multiplying this value by the filament flow ratio, and if set, the object's flow ratio.\n\nFrom 0 to 2.",
+              "description": "This factor affects the amount of material for sparse infill.\n\nThe actual sparse infill flow used is calculated by multiplying this value by the filament flow ratio, and if set, the object’s flow ratio.\n\nFrom 0 to 2.",
               "default": 1
             },
             "support": {
@@ -6298,7 +6298,7 @@
               "minimum": 0,
               "maximum": 2,
               "title": "Support flow ratio",
-              "description": "This factor affects the amount of material for support.\n\nThe actual support flow used is calculated by multiplying this value by the filament flow ratio, and if set, the object's flow ratio.\n\nFrom 0 to 2.",
+              "description": "This factor affects the amount of material for support.\n\nThe actual support flow used is calculated by multiplying this value by the filament flow ratio, and if set, the object’s flow ratio.\n\nFrom 0 to 2.",
               "default": 1
             },
             "support_interface": {
@@ -6306,7 +6306,7 @@
               "minimum": 0,
               "maximum": 2,
               "title": "Support interface flow ratio",
-              "description": "This factor affects the amount of material for the support interface.\n\nThe actual support interface flow used is calculated by multiplying this value by the filament flow ratio, and if set, the object's flow ratio.\n\nFrom 0 to 2.",
+              "description": "This factor affects the amount of material for the support interface.\n\nThe actual support interface flow used is calculated by multiplying this value by the filament flow ratio, and if set, the object’s flow ratio.\n\nFrom 0 to 2.",
               "default": 1
             },
             "top_surface": {
@@ -6506,7 +6506,7 @@
             "head_filament_map": {
               "type": "string",
               "title": "IDEX/IQEX head filament map",
-              "description": "Per-plate override mapping physical heads to filament slots (1-based). Empty means each head uses the first filament that the printer's physical extruder map routes to it.",
+              "description": "Per-plate override mapping physical heads to filament slots (1-based). Empty means each head uses the first filament that the printer’s physical extruder map routes to it.",
               "default": ""
             },
             "mode": {
@@ -7182,7 +7182,7 @@
                   "minimum": 0,
                   "maximum": 10000,
                   "title": "Largest hole to close below overhangs",
-                  "description": "Maximum area of a hole in the base of the model before it's filled by conical material. A value of 0 will fill all the holes in the model base.\n\nFrom 0 to 10000 mm².",
+                  "description": "Maximum area of a hole in the base of the model before it’s filled by conical material. A value of 0 will fill all the holes in the model base.\n\nFrom 0 to 10000 mm².",
                   "default": 0
                 }
               },
@@ -7387,7 +7387,7 @@
               "minimum": 10,
               "maximum": 5000,
               "title": "Prime tower maximum speed",
-              "description": "The maximum print speed when purging in the prime tower and printing the prime tower sparse layers. When purging, if the sparse infill speed or calculated speed from the filament max volumetric speed is lower, the lowest will be used instead.\n\nWhen printing the sparse layers, if the sparse infill speed or calculated speed from the filament max volumetric speed is lower, the lowest will be used instead.\n\nIncreasing this speed may affect the tower's stability as well as increase the force with which the nozzle collides with any blobs that may have formed on the prime tower.\n\nBefore increasing this parameter beyond the default of 90 mm/s, make sure your printer can reliably bridge at the increased speeds and that ooze when tool changing is well controlled.\n\nFor the prime tower external walls the inner wall speed is used, also limited by this setting.\n\nFrom 10 to 5000 mm/s.",
+              "description": "The maximum print speed when purging in the prime tower and printing the prime tower sparse layers. When purging, if the sparse infill speed or calculated speed from the filament max volumetric speed is lower, the lowest will be used instead.\n\nWhen printing the sparse layers, if the sparse infill speed or calculated speed from the filament max volumetric speed is lower, the lowest will be used instead.\n\nIncreasing this speed may affect the tower’s stability as well as increase the force with which the nozzle collides with any blobs that may have formed on the prime tower.\n\nBefore increasing this parameter beyond the default of 90 mm/s, make sure your printer can reliably bridge at the increased speeds and that ooze when tool changing is well controlled.\n\nFor the prime tower external walls the inner wall speed is used, also limited by this setting.\n\nFrom 10 to 5000 mm/s.",
               "default": 90
             },
             "purge_flow": {
@@ -7522,7 +7522,7 @@
             "reduce_in_infill": {
               "type": "boolean",
               "title": "Fewer retractions in infill",
-              "description": "Don't retract when the travel is entirely within an infill area. That means the oozing can't been seen. This can reduce times of retraction for complex model and save printing time, but make slicing and G-code generating slower.\n\nNote that Z-hop is also not performed in areas where retraction is skipped.",
+              "description": "Don’t retract when the travel is entirely within an infill area. That means the oozing can’t been seen. This can reduce times of retraction for complex model and save printing time, but make slicing and G-code generating slower.\n\nNote that Z-hop is also not performed in areas where retraction is skipped.",
               "default": false
             }
           },
@@ -7611,7 +7611,7 @@
                   "type": "string",
                   "pattern": "^\\s*[-+]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*%$",
                   "title": "No scarf on overhangs above",
-                  "description": "This option determines the overhang threshold for the application of scarf joint seams. If the unsupported portion of the wall is less than this threshold, scarf joint seams will be applied. The default threshold is set at 40% of the outer wall's width. Due to performance considerations, the degree of overhang is estimated.\n\nFrom 0 to 1000 %.",
+                  "description": "This option determines the overhang threshold for the application of scarf joint seams. If the unsupported portion of the wall is less than this threshold, scarf joint seams will be applied. The default threshold is set at 40% of the outer wall’s width. Due to performance considerations, the degree of overhang is estimated.\n\nFrom 0 to 1000 %.",
                   "default": "40%"
                 },
                 "speed": {
@@ -7627,7 +7627,7 @@
                     }
                   ],
                   "title": "Scarf speed",
-                  "description": "This option sets the printing speed for scarf joints. It is recommended to print scarf joints at a slow speed (less than 100 mm/s). It's also advisable to enable 'Extrusion rate smoothing' if the set speed varies significantly from the speed of the outer or inner walls.\n\nIf the speed specified here is higher than the speed of the outer or inner walls, the printer will default to the slower of the two speeds. When specified as a percentage (e.g., 80%), the speed is calculated based on the respective outer or inner wall speed. The default value is set to 100%.\n\nFrom 1 to 5000 mm/s.",
+                  "description": "This option sets the printing speed for scarf joints. It is recommended to print scarf joints at a slow speed (less than 100 mm/s). It’s also advisable to enable 'Extrusion rate smoothing' if the set speed varies significantly from the speed of the outer or inner walls.\n\nIf the speed specified here is higher than the speed of the outer or inner walls, the printer will default to the slower of the two speeds. When specified as a percentage (e.g., 80%), the speed is calculated based on the respective outer or inner wall speed. The default value is set to 100%.\n\nFrom 1 to 5000 mm/s.",
                   "default": "100%"
                 },
                 "start_height": {
@@ -7684,7 +7684,7 @@
             "cyclic_first_layer": {
               "type": "boolean",
               "title": "Cyclic order on the first layer",
-              "description": "Applies the cyclic tool change order to the first layer as well.\nBy default this is disabled, because the first layer is instead ordered for the best bed adhesion: filaments that print small, fragile first-layer features are printed last, so the following tool changes and travel moves are less likely to knock those weakly anchored parts loose. This first-layer order also honors a custom first layer filament sequence when one is set. The cyclic order's benefit (extra tool changes give each layer more time to cool) does not apply to the first layer, which is printed slowly and hot for adhesion.\nEnable this only if you need the exact same tool sequence on every layer, including the first, at the cost of that adhesion optimization.",
+              "description": "Applies the cyclic tool change order to the first layer as well.\nBy default this is disabled, because the first layer is instead ordered for the best bed adhesion: filaments that print small, fragile first-layer features are printed last, so the following tool changes and travel moves are less likely to knock those weakly anchored parts loose. This first-layer order also honors a custom first layer filament sequence when one is set. The cyclic order’s benefit (extra tool changes give each layer more time to cool) does not apply to the first layer, which is printed slowly and hot for adhesion.\nEnable this only if you need the exact same tool sequence on every layer, including the first, at the cost of that adhesion optimization.",
               "default": false
             },
             "cyclic_tool_order": {
@@ -8077,7 +8077,7 @@
             "align_to_model": {
               "type": "boolean",
               "title": "Infill turns with the model",
-              "description": "Aligns infill, bridge, ironing, and top/bottom surface directions to follow the model's orientation on the build plate.\nWhen enabled, these directions rotate together with the model so the printed features keep their intended orientation relative to the part, preserving optimal strength and surface characteristics regardless of how the model is placed.",
+              "description": "Aligns infill, bridge, ironing, and top/bottom surface directions to follow the model’s orientation on the build plate.\nWhen enabled, these directions rotate together with the model so the printed features keep their intended orientation relative to the part, preserving optimal strength and surface characteristics regardless of how the model is placed.",
               "default": false
             },
             "anchor_length": {
@@ -8143,7 +8143,7 @@
               "minimum": 0,
               "maximum": 360,
               "title": "Infill direction",
-              "description": "The angle of the infill's main direction.\n\nFrom 0 to 360 °.",
+              "description": "The angle of the infill’s main direction.\n\nFrom 0 to 360 °.",
               "default": 45
             },
             "lateral_lattice": {
@@ -8335,7 +8335,7 @@
                   "type": "string",
                   "pattern": "^\\s*[-+]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*%$",
                   "title": "Skin infill density",
-                  "description": "The portion of the model's outer surface within a certain depth range is called the skin. This parameter is used to adjust the density of this section. When two regions have the same sparse infill settings but different skin densities, this area will not be split into two separate regions. Default is as same as infill density.\n\nFrom 0 to 100 %.",
+                  "description": "The portion of the model’s outer surface within a certain depth range is called the skin. This parameter is used to adjust the density of this section. When two regions have the same sparse infill settings but different skin densities, this area will not be split into two separate regions. Default is as same as infill density.\n\nFrom 0 to 100 %.",
                   "default": "25%"
                 },
                 "depth": {
@@ -8932,7 +8932,7 @@
               "minimum": 0,
               "maximum": 10000,
               "title": "Longest bridge without supports",
-              "description": "This is the maximum length of bridges that don't need support. Set it to 0 if you want all bridges to be supported, and set it to a very large value if you don't want any bridges to be supported.\n\nFrom 0 to 10000 mm.",
+              "description": "This is the maximum length of bridges that don’t need support. Set it to 0 if you want all bridges to be supported, and set it to a very large value if you don’t want any bridges to be supported.\n\nFrom 0 to 10000 mm.",
               "default": 10
             },
             "on_build_plate_only": {
@@ -9256,7 +9256,7 @@
               "minimum": 0,
               "maximum": 10,
               "title": "Top expansion margin",
-              "description": "Using “Top surface expansion” may cause a surface that did not previously touch the model's outer walls to now do so.\nThis can cause contraction marks (such as the hull line) on the outer walls.\nBy adding a small margin, this contraction will not occur directly on the walls, thereby preventing a visible mark.\n\nFrom 0 to 10 mm.",
+              "description": "Using “Top surface expansion” may cause a surface that did not previously touch the model’s outer walls to now do so.\nThis can cause contraction marks (such as the hull line) on the outer walls.\nBy adding a small margin, this contraction will not occur directly on the walls, thereby preventing a visible mark.\n\nFrom 0 to 10 mm.",
               "default": 0
             },
             "fill_order": {
@@ -9376,7 +9376,7 @@
               "minimum": 1,
               "maximum": 1000,
               "title": "Wall distribution count",
-              "description": "The number of walls, counted from the center, over which the variation needs to be spread. Lower values mean that the outer walls don't change in width.\n\nFrom 1 to 1000.",
+              "description": "The number of walls, counted from the center, over which the variation needs to be spread. Lower values mean that the outer walls don’t change in width.\n\nFrom 1 to 1000.",
               "default": 1
             },
             "generator": {
@@ -9423,7 +9423,7 @@
               "type": "string",
               "pattern": "^\\s*[-+]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*%$",
               "title": "Minimum feature size",
-              "description": "Minimum thickness of thin features. Model features that are thinner than this value will not be printed, while features thicker than than this value will be widened to the minimum wall width. It's expressed as a percentage over nozzle diameter.\n\nFrom 0 to 1000 %.",
+              "description": "Minimum thickness of thin features. Model features that are thinner than this value will not be printed, while features thicker than than this value will be widened to the minimum wall width. It’s expressed as a percentage over nozzle diameter.\n\nFrom 0 to 1000 %.",
               "default": "25%"
             },
             "min_first_layer_width": {
@@ -9445,7 +9445,7 @@
               "type": "string",
               "pattern": "^\\s*[-+]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*%$",
               "title": "Minimum wall width",
-              "description": "Width of the wall that will replace thin features (according to the Minimum feature size) of the model. If the Minimum wall width is thinner than the thickness of the feature, the wall will become as thick as the feature itself. It's expressed as a percentage over nozzle diameter.\n\nFrom 0 to 1000 %.",
+              "description": "Width of the wall that will replace thin features (according to the Minimum feature size) of the model. If the Minimum wall width is thinner than the thickness of the feature, the wall will become as thick as the feature itself. It’s expressed as a percentage over nozzle diameter.\n\nFrom 0 to 1000 %.",
               "default": "85%"
             },
             "order": {
@@ -9490,7 +9490,7 @@
                 }
               ],
               "title": "One wall threshold",
-              "description": "If a top surface has to be printed and it's partially covered by another layer, it won't be considered at a top layer where its width is below this value. This can be useful to not let the 'one wall on top' trigger on surface that should be covered only by walls. This value can be a mm or a % of the wall extrusion width.\n\nWarning: If enabled, artifacts can be created if you have some thin features on the next layer, like letters. Set this setting to 0 to remove these artifacts.\n\nFrom 0 to 1000 mm.",
+              "description": "If a top surface has to be printed and it’s partially covered by another layer, it won’t be considered at a top layer where its width is below this value. This can be useful to not let the 'one wall on top' trigger on surface that should be covered only by walls. This value can be a mm or a % of the wall extrusion width.\n\nWarning: If enabled, artifacts can be created if you have some thin features on the next layer, like letters. Set this setting to 0 to remove these artifacts.\n\nFrom 0 to 1000 mm.",
               "default": "300%"
             },
             "transition_angle": {
@@ -9505,14 +9505,14 @@
               "type": "string",
               "pattern": "^\\s*[-+]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*%$",
               "title": "Wall transition margin",
-              "description": "Prevent transitioning back and forth between one extra wall and one less. This margin extends the range of extrusion widths which follow to [Minimum wall width - margin, 2 * Minimum wall width + margin].\n\nIncreasing this margin reduces the number of transitions, which reduces the number of extrusion starts/stops and travel time. However, large extrusion width variation can lead to under- or overextrusion problems.\n\nIt's expressed as a percentage over nozzle diameter.\n\nFrom 0 to 1000 %.",
+              "description": "Prevent transitioning back and forth between one extra wall and one less. This margin extends the range of extrusion widths which follow to [Minimum wall width - margin, 2 * Minimum wall width + margin].\n\nIncreasing this margin reduces the number of transitions, which reduces the number of extrusion starts/stops and travel time. However, large extrusion width variation can lead to under- or overextrusion problems.\n\nIt’s expressed as a percentage over nozzle diameter.\n\nFrom 0 to 1000 %.",
               "default": "25%"
             },
             "transition_length": {
               "type": "string",
               "pattern": "^\\s*[-+]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*%$",
               "title": "Wall transition length",
-              "description": "When transitioning between different numbers of walls as the part becomes thinner, a certain amount of space is allotted to split or join the wall segments. It's expressed as a percentage over nozzle diameter.\n\nFrom 0 to 1000 %.",
+              "description": "When transitioning between different numbers of walls as the part becomes thinner, a certain amount of space is allotted to split or join the wall segments. It’s expressed as a percentage over nozzle diameter.\n\nFrom 0 to 1000 %.",
               "default": "100%"
             },
             "unsupported_last": {

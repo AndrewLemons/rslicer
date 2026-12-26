@@ -29,7 +29,7 @@ unit = "layers"
 mode = "advanced"
 steps = ["slice"]
 harm = "none"
-tooltip = "Over how many layers the first layer's compensation fades out."
+tooltip = "Over how many layers the first layer’s compensation fades out."
 
 [elephant_foot.density]
 orca = "elefant_foot_layers_density"

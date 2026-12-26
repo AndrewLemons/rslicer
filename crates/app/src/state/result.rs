@@ -11,6 +11,7 @@ use super::catalogue::{Scope, catalogue, read};
 use super::project;
 use super::resolved::Resolved;
 use super::settings_list::{Target, write};
+use super::units::duration;
 use super::workspace::{Workspace, counted};
 use crate::engine::slice::{PREVIEW, STEPS};
 use crate::engine::{Engine, FilamentUse, Severity, SliceRequest, Sliced};
@@ -153,11 +154,6 @@ fn headline(sliced: &Sliced, rows: &[LegendRow]) -> String {
     };
     let verb = if what.ends_with('s') { "take" } else { "takes" };
     format!("{what} {verb} {}, {:.0}% of the time", duration(seconds), share * 100.0)
-}
-
-/// "9.4 g" and "86 g": weights are guesses, and tenths of many grams say nothing.
-pub fn grams(grams: f32) -> String {
-    if grams < 9.95 { format!("{grams:.1} g") } else { format!("{grams:.0} g") }
 }
 
 /// What a plate was sliced with, for people.
@@ -462,18 +458,6 @@ impl Workspace {
     }
 }
 
-/// "1 h 24 min", "3 min", "45 s".
-pub fn duration(seconds: f32) -> String {
-    let total = seconds.max(0.0).round() as u64;
-    let (days, hours, minutes) = (total / 86400, total / 3600 % 24, total / 60 % 60);
-    match (days, hours, minutes) {
-        (0, 0, 0) => format!("{total} s"),
-        (0, 0, m) => format!("{m} min"),
-        (0, h, m) => format!("{h} h {m:02} min"),
-        (d, h, _) => format!("{d} d {h} h"),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -520,24 +504,6 @@ mod tests {
         assert_eq!(step(""), "Waiting for its turn");
         assert_eq!(step("Infill"), "Infill · 4 of 9");
         assert_eq!(step(PREVIEW), "Preview · 9 of 9");
-    }
-
-    #[test]
-    fn weights_have_as_many_digits_as_mean_something() {
-        assert_eq!([0.44, 9.96, 86.3].map(grams), ["0.4 g", "10 g", "86 g"]);
-    }
-
-    #[test]
-    fn durations_read_naturally() {
-        for (seconds, text) in [
-            (12.4, "12 s"),
-            (200.0, "3 min"),
-            (5400.0, "1 h 30 min"),
-            (3660.0, "1 h 01 min"),
-            (180_000.0, "2 d 2 h"),
-        ] {
-            assert_eq!(duration(seconds), text);
-        }
     }
 
     #[test]

@@ -14,6 +14,7 @@ use super::settings_list::Target;
 use super::stage::{InspectorPage, PrinterPage, Surface};
 use super::workspace::{PrinterEntry, Request, Workspace, counted, file_name};
 use crate::engine::Severity;
+use crate::state::units::layer_height;
 
 /// Where something in the palette leads.
 #[derive(Clone, PartialEq, Debug)]
@@ -218,7 +219,7 @@ impl Palette {
             );
         }
         for one in &offers.processes {
-            let height = one.layer_height.map(|height| format!("{height:.2} mm")).unwrap_or_default();
+            let height = one.layer_height.map(layer_height).unwrap_or_default();
             let target = Destination::Quality(one.key.clone());
             let title = format!("Use quality {}", one.name);
             add(Section::Presets, Icon::Layers2, &title, height, "process preset".into(), target);

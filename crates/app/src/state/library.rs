@@ -13,6 +13,7 @@ use super::family::Family;
 use super::shelf::{Imported, Review, Task, finding_text};
 use super::stage::{InspectorPage, LibraryTab, Sheet, Surface};
 use super::workspace::{NoteKind, Workspace, counted, printer_detail};
+use crate::state::units::layer_height;
 
 /// Lists up to this long show everything: hiding a few saves nobody any time.
 const SHORT: usize = 20;
@@ -459,7 +460,7 @@ impl Workspace {
             .map(|found| {
                 let key = found.key();
                 let shown = libraries.summary(found).map(|summary| summary.shown).unwrap_or_default();
-                let height = shown.layer_height.map(|height| format!("{height:.2} mm"));
+                let height = shown.layer_height.map(layer_height);
                 let (does_fit, is_favorite) = match kind {
                     Kind::Filament => {
                         let offer = offered_filaments(offers).find(|one| one.key == key);
@@ -530,7 +531,7 @@ impl Workspace {
                     (false, _) => "For printers in general".to_owned(),
                 };
                 let height = |one: &rslicer_presets::ProcessOffer| {
-                    one.layer_height.map(|height| format!("{height:.2} mm")).unwrap_or_default()
+                    one.layer_height.map(layer_height).unwrap_or_default()
                 };
                 // Their heading says already what is made for the printer.
                 all.into_iter()

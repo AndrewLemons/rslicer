@@ -6,6 +6,7 @@ use rslicer_presets::{Kind, Libraries, Offers, PresetKey};
 use rslicer_ui::{Icon, SelectItem};
 
 use crate::state::family::Family;
+use crate::state::units::layer_height;
 use crate::view::rgb;
 
 /// A preset in a list.
@@ -86,7 +87,7 @@ impl Rows {
             .map(|one| Row {
                 key: one.key.clone(),
                 name: one.name.clone(),
-                detail: one.layer_height.map(|height| format!("{height:.2} mm")).unwrap_or_default(),
+                detail: one.layer_height.map(layer_height).unwrap_or_default(),
                 family: None,
                 group: if one.is_own {
                     &own

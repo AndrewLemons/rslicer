@@ -15,7 +15,7 @@ unit = "°"
 mode = "advanced"
 steps = ["shells"]
 harm = "none"
-tooltip = "The angle of the infill's main direction."
+tooltip = "The angle of the infill’s main direction."
 
 [sparse_infill.density]
 orca = "sparse_infill_density"
@@ -41,7 +41,7 @@ mode = "advanced"
 steps = ["walls"]
 harm = "none"
 tooltip = """
-Aligns infill, bridge, ironing, and top/bottom surface directions to follow the model's orientation on the build \
+Aligns infill, bridge, ironing, and top/bottom surface directions to follow the model’s orientation on the build \
 plate.
 When enabled, these directions rotate together with the model so the printed features keep their intended \
 orientation relative to the part, preserving optimal strength and surface characteristics regardless of how the \
@@ -261,7 +261,7 @@ mode = "advanced"
 steps = ["shells"]
 harm = "none"
 tooltip = """
-The portion of the model's outer surface within a certain depth range is called the skin. This parameter is used \
+The portion of the model’s outer surface within a certain depth range is called the skin. This parameter is used \
 to adjust the density of this section. When two regions have the same sparse infill settings but different skin \
 densities, this area will not be split into two separate regions. Default is as same as infill density."""
 

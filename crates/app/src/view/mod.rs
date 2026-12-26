@@ -32,8 +32,8 @@ use crate::printers::Printers;
 use crate::state::command::Command;
 use crate::state::customizing::SystemTaste;
 use crate::state::primary::Primary;
-pub use crate::state::result::duration;
 use crate::state::tone::Tone;
+pub use crate::state::units::duration;
 use crate::state::workspace::{Moment, Note, NoteAction, NoteKind, Pending, Request, Workspace};
 
 /// Jobs for the operating system, done by [`crate::app`].

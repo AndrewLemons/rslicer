@@ -493,7 +493,7 @@ impl Workspace {
     /// What to have at hand for connecting the printer of the project.
     pub fn what_it_takes(&self) -> &'static str {
         match self.usual_connection() {
-            HostKind::BambuLan => "You need the access code from the printer's screen.",
+            HostKind::BambuLan => "You need the access code from the printer’s screen.",
             _ => "It has to be switched on and in the same network as this computer.",
         }
     }

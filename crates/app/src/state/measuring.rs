@@ -5,6 +5,7 @@ use rslicer_mesh::{Feature, Measurement, RestingFace, mate, measure};
 use rslicer_model::{InstanceId, PartId};
 
 use super::workspace::Workspace;
+use crate::state::units::millimeters;
 
 /// Distances on the screen at which corners, and edges and circles, attract the pointer.
 const CORNER: f32 = 10.0;
@@ -39,10 +40,6 @@ pub struct Readings {
     pub from_middle: Option<bool>,
     /// The first can be moved until its face touches the second.
     pub can_join: bool,
-}
-
-pub fn millimeters(length: f64) -> String {
-    format!("{length:.2} mm")
 }
 
 /// The feature that is meant by the pointer: a corner, edge or circle that is close on the screen, or else the last of the

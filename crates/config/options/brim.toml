@@ -32,7 +32,7 @@ unread = "refused"
 harm = "none"
 tooltip = """
 Belt printers only. Extends the brim AHEAD of the object along the belt, on every downhill-facing edge of its \
-contact area - both the object's first contact with the belt and any island that lands later. This apron is laid \
+contact area - both the object’s first contact with the belt and any island that lands later. This apron is laid \
 onto the belt before the object reaches it, so the leading edge has something already stuck down to hold on to.
 
 Measured on the belt surface, and added on top of Brim width: the brim reaches Brim-object gap + Leading brim \

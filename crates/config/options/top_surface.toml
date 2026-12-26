@@ -70,7 +70,7 @@ mode = "advanced"
 steps = ["shells"]
 harm = "none"
 tooltip = """
-Using “Top surface expansion” may cause a surface that did not previously touch the model's outer walls to now \
+Using “Top surface expansion” may cause a surface that did not previously touch the model’s outer walls to now \
 do so.
 This can cause contraction marks (such as the hull line) on the outer walls.
 By adding a small margin, this contraction will not occur directly on the walls, thereby preventing a visible \

@@ -12,7 +12,7 @@ label = "Use 3rd-party print host"
 mode = "advanced"
 cli = false
 harm = "other"
-tooltip = "Allow controlling BambuLab's printer through 3rd party print hosts."
+tooltip = "Allow controlling BambuLab’s printer through 3rd party print hosts."
 
 [connection.agent]
 orca = "printer_agent"
@@ -43,7 +43,7 @@ default = ""
 label = "Device UI"
 mode = "advanced"
 cli = false
-tooltip = "Specify the URL of your device user interface if it's not same as print_host."
+tooltip = "Specify the URL of your device user interface if it’s not same as print_host."
 
 [connection.api_key]
 orca = "printhost_apikey"

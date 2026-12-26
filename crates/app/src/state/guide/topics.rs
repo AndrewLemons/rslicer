@@ -125,7 +125,7 @@ pub const TOPICS: &[Topic] = &[
         "faster quick speed up time",
         "slow slowly long takes",
         "It takes too long",
-        "Thicker layers save the most. The filament's maximum flow limits every speed, so higher speeds may change nothing.",
+        "Thicker layers save the most. The filament’s maximum flow limits every speed, so higher speeds may change nothing.",
         &[
             "layer.height",
             "speed.outer_wall",

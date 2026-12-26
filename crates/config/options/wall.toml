@@ -49,7 +49,7 @@ mode = "advanced"
 steps = ["walls"]
 harm = "none"
 tooltip = """
-If a top surface has to be printed and it's partially covered by another layer, it won't be considered at a top \
+If a top surface has to be printed and it’s partially covered by another layer, it won’t be considered at a top \
 layer where its width is below this value. This can be useful to not let the 'one wall on top' trigger on \
 surface that should be covered only by walls. This value can be a mm or a % of the wall extrusion \
 width.
@@ -191,7 +191,7 @@ steps = ["slice"]
 harm = "none"
 tooltip = """
 When transitioning between different numbers of walls as the part becomes thinner, a certain amount of space is \
-allotted to split or join the wall segments. It's expressed as a percentage over nozzle diameter."""
+allotted to split or join the wall segments. It’s expressed as a percentage over nozzle diameter."""
 
 [wall.transition_filter]
 orca = "wall_transition_filter_deviation"
@@ -211,7 +211,7 @@ extrusion widths which follow to [Minimum wall width - margin, 2 * Minimum wall 
 Increasing this margin reduces the number of transitions, which reduces the number of extrusion starts/stops and \
 travel time. However, large extrusion width variation can lead to under- or overextrusion problems.
 
-It's expressed as a percentage over nozzle diameter."""
+It’s expressed as a percentage over nozzle diameter."""
 
 [wall.transition_angle]
 orca = "wall_transition_angle"
@@ -242,7 +242,7 @@ steps = ["slice"]
 harm = "none"
 tooltip = """
 The number of walls, counted from the center, over which the variation needs to be spread. Lower values mean \
-that the outer walls don't change in width."""
+that the outer walls don’t change in width."""
 
 [wall.min_feature_size]
 orca = "min_feature_size"
@@ -257,7 +257,7 @@ steps = ["slice"]
 harm = "none"
 tooltip = """
 Minimum thickness of thin features. Model features that are thinner than this value will not be printed, while \
-features thicker than than this value will be widened to the minimum wall width. It's expressed as a percentage \
+features thicker than than this value will be widened to the minimum wall width. It’s expressed as a percentage \
 over nozzle diameter."""
 
 [wall.min_length]
@@ -342,4 +342,4 @@ harm = "none"
 tooltip = """
 Width of the wall that will replace thin features (according to the Minimum feature size) of the model. If the \
 Minimum wall width is thinner than the thickness of the feature, the wall will become as thick as the feature \
-itself. It's expressed as a percentage over nozzle diameter."""
+itself. It’s expressed as a percentage over nozzle diameter."""

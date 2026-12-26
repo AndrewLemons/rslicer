@@ -249,8 +249,8 @@ impl ShownSetting<'_> {
             .note(self.note)
             .back(match self.base() {
                 Base::There => "Take the value from there",
-                Base::Print => "Back to the print's value",
-                Base::Preset => "Back to the preset's value",
+                Base::Print => "Back to the print’s value",
+                Base::Preset => "Back to the preset’s value",
             })
             .pinned(self.is_pinned)
             .idle(self.idle)
@@ -335,7 +335,7 @@ impl ShownSetting<'_> {
             menu_divider(ui);
             let back = match self.base() {
                 Base::There => "Take the value from there",
-                Base::Print => "Use the print's value",
+                Base::Print => "Use the print’s value",
                 Base::Preset => "Reset to the preset",
             };
             item(ui, Icon::Undo2, back, self.row.changed, RowAction::Revert);

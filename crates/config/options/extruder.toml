@@ -97,7 +97,7 @@ choices = [["direct_drive", "Direct drive"], ["bowden", "Bowden"]]
 harm = "other"
 tooltip = """
 This setting is only used for initial value of manual calibration of pressure advance. Bowden extruder usually \
-has larger PA value. This setting doesn't influence normal slicing."""
+has larger PA value. This setting doesn’t influence normal slicing."""
 
 [extruder.ams_count]
 orca = "extruder_ams_count"

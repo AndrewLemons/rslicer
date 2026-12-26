@@ -22,14 +22,14 @@ orca = "printer_extruder_variant"
 type = "[string]"
 scope = "print"
 default = ["Direct Drive Standard"]
-label = "Printer's extruder variant"
+label = "Printer’s extruder variant"
 presets = ["printer"]
 per = "extruder_variant"
 steps = ["slice"]
 cli = false
 is_name = true
 harm = "none"
-tooltip = "Printer's extruder variant."
+tooltip = "Printer’s extruder variant."
 
 [bookkeeping.process_variant_extruders]
 orca = "print_extruder_id"
@@ -49,28 +49,28 @@ orca = "print_extruder_variant"
 type = "[string]"
 scope = "print"
 default = ["Direct Drive Standard"]
-label = "Print's extruder variant"
+label = "Print’s extruder variant"
 presets = ["process"]
 per = "process_variant"
 steps = ["slice"]
 cli = false
 is_name = true
 harm = "none"
-tooltip = "Print's extruder variant."
+tooltip = "Print’s extruder variant."
 
 [bookkeeping.filament_variants]
 orca = "filament_extruder_variant"
 type = "[string]"
 scope = "print"
 default = ["Direct Drive Standard"]
-label = "Filament's extruder variant"
+label = "Filament’s extruder variant"
 presets = ["filament"]
 per = "filament_variant"
 steps = ["slice"]
 cli = false
 is_name = true
 harm = "none"
-tooltip = "Filament's extruder variant."
+tooltip = "Filament’s extruder variant."
 
 [bookkeeping.filament_indices]
 orca = "filament_self_index"

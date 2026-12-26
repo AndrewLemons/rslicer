@@ -10,8 +10,9 @@ use rslicer_ui::{
 
 use crate::state::command::Command;
 use crate::state::customizing::money;
-use crate::state::result::{ResultState, Summary, grams};
+use crate::state::result::{ResultState, Summary};
 use crate::state::stage::{InspectorPage, Surface};
+use crate::state::units::grams;
 use crate::view::{Shell, duration, rgb};
 
 /// More problems than this are on their own page.

@@ -14,7 +14,8 @@ use super::strip::{Item, Strip};
 use super::tools::{plain, told};
 use super::{Pick, matrix};
 use crate::state::hints::Hint;
-use crate::state::measuring::{Marked, corner, face_under, meant, millimeters, outline};
+use crate::state::measuring::{Marked, corner, face_under, meant, outline};
+use crate::state::units::millimeters;
 use crate::state::workspace::Tool;
 use crate::view::Shell;
 

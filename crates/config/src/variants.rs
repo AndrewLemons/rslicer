@@ -722,7 +722,7 @@ pub fn apply_child(parent: &mut DynamicConfig, child: &DynamicConfig, table: Tab
 }
 
 /// Brings a complete config that was saved earlier up to date with the preset it was based on: options not named in
-/// `changed` take the preset's value, and the others are carried over to the preset's variants.
+/// `changed` take the preset’s value, and the others are carried over to the preset's variants.
 ///
 /// Orca: DynamicPrintConfig::update_non_diff_values_to_base_config
 pub fn refresh_from_base(

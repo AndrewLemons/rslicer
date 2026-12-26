@@ -51,53 +51,45 @@ impl Shell {
         // It ends above the round corners of the panel.
         let most = ui.available_height() - space::M;
         let area = ScrollArea::vertical().id_salt(("printer parts", &entry.id)).auto_shrink([false, false]);
-        area.max_height(most).show(
-            ui,
-            |ui| {
-                for (index, part) in parts.iter().enumerate() {
-                    if index > 0 {
-                        hairline(ui);
-                    }
-                    let is_open = match part {
-                        Part::Temperatures | Part::Spools | Part::FansAndSpeed => true,
-                        Part::Connection | Part::Profile => entry.connection.is_none(),
-                        Part::Move | Part::Maintenance => false,
-                    };
-                    egui::Frame::new().inner_margin(egui::Margin::symmetric(6, 4)).show(ui, |ui| {
-                        let section = Section::new(part.label(), Id::unique((&entry.id, part)));
-                        section.default_open(is_open).show(ui, |ui| {
-                            let margin = egui::Margin { left: 10, right: 6, top: 2, bottom: 8 };
-                            egui::Frame::new().inner_margin(margin).show(ui, |ui| {
-                                ui.spacing_mut().item_spacing.y = space::XS;
-                                let obeys = is_online && (!is_locked || *part == Part::Spools);
-                                let subject = status.as_deref().map(|status| Subject {
-                                    id: &entry.id,
-                                    status,
-                                    can: &can,
-                                });
-                                match (part, subject) {
-                                    (Part::Connection, _) => {
-                                        self.connection_facts(ui, entry, status.as_deref())
-                                    }
-                                    (Part::Profile, _) => self.profile(ui),
-                                    (_, Some(subject)) => {
-                                        ui.add_enabled_ui(obeys, |ui| match part {
-                                            Part::Temperatures => self.temperatures(ui, &subject),
-                                            Part::Spools => self.spools(ui, &subject),
-                                            Part::Move => self.movement(ui, &subject),
-                                            Part::FansAndSpeed => self.fans_and_speed(ui, &subject),
-                                            Part::Maintenance => self.maintenance(ui, &subject),
-                                            Part::Connection | Part::Profile => {}
-                                        });
-                                    }
-                                    (_, None) => {}
+        area.max_height(most).show(ui, |ui| {
+            for (index, part) in parts.iter().enumerate() {
+                if index > 0 {
+                    hairline(ui);
+                }
+                let is_open = match part {
+                    Part::Temperatures | Part::Spools | Part::FansAndSpeed => true,
+                    Part::Connection | Part::Profile => entry.connection.is_none(),
+                    Part::Move | Part::Maintenance => false,
+                };
+                egui::Frame::new().inner_margin(egui::Margin::symmetric(6, 4)).show(ui, |ui| {
+                    let section = Section::new(part.label(), Id::unique((&entry.id, part)));
+                    section.default_open(is_open).show(ui, |ui| {
+                        let margin = egui::Margin { left: 10, right: 6, top: 2, bottom: 8 };
+                        egui::Frame::new().inner_margin(margin).show(ui, |ui| {
+                            ui.spacing_mut().item_spacing.y = space::XS;
+                            let obeys = is_online && (!is_locked || *part == Part::Spools);
+                            let subject =
+                                status.as_deref().map(|status| Subject { id: &entry.id, status, can: &can });
+                            match (part, subject) {
+                                (Part::Connection, _) => self.connection_facts(ui, entry, status.as_deref()),
+                                (Part::Profile, _) => self.profile(ui),
+                                (_, Some(subject)) => {
+                                    ui.add_enabled_ui(obeys, |ui| match part {
+                                        Part::Temperatures => self.temperatures(ui, &subject),
+                                        Part::Spools => self.spools(ui, &subject),
+                                        Part::Move => self.movement(ui, &subject),
+                                        Part::FansAndSpeed => self.fans_and_speed(ui, &subject),
+                                        Part::Maintenance => self.maintenance(ui, &subject),
+                                        Part::Connection | Part::Profile => {}
+                                    });
                                 }
-                            });
+                                (_, None) => {}
+                            }
                         });
                     });
-                }
-            },
-        );
+                });
+            }
+        });
     }
 
     /// Its name, how it is doing, and what can be done with it as a whole.
@@ -288,7 +280,11 @@ impl Shell {
             ui.add_space(space::XS);
         }
         let about = "Replaces the filaments of the project by what is loaded";
-        if ui.add(Button::new("Use these colors in the project").icon(Icon::Palette)).on_hover_text(about).clicked() {
+        if ui
+            .add(Button::new("Use these colors in the project").icon(Icon::Palette))
+            .on_hover_text(about)
+            .clicked()
+        {
             self.workspace.adopt_spools(&spools::spools(of.status));
         }
     }
@@ -380,7 +376,8 @@ impl Shell {
                 ui.ctx().accesskit_node_builder(button.id, |node| {
                     node.set_label(format!("{}: {verb}", upkeep.label));
                 });
-                let button = button.on_disabled_hover_text(why.unwrap_or("Waiting for the printer to answer."));
+                let button =
+                    button.on_disabled_hover_text(why.unwrap_or("Waiting for the printer to answer."));
                 if button.clicked() {
                     let (printer, order) = (of.id.to_owned(), upkeep.order.clone());
                     match upkeep.needs_clear_bed {
@@ -423,7 +420,7 @@ impl Shell {
             _ => None,
         };
         if let Some(secret) = secret {
-            let keeper = if ui.ctx().os().is_mac() { "Keychain" } else { "the system's password store" };
+            let keeper = if ui.ctx().os().is_mac() { "Keychain" } else { "the system’s password store" };
             label_color(ui, &format!("{secret} saved in {keeper}"), Type::Small, c.ink_2);
         }
         if let Some(text) = readable_by_others(&config) {

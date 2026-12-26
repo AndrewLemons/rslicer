@@ -17,6 +17,7 @@ use super::resolved::Resolved;
 use super::settings_list::{Editor, Row, Target};
 use super::stage::{InspectorPage, Surface};
 use super::workspace::{Moment, NoteAction, NoteKind, Offered, Selection, Workspace, counted, lower_first};
+use crate::state::units::layer_height;
 
 /// Texts can be edited up to so many bytes.
 pub const LONGEST_TEXT: usize = 200_000;
@@ -452,7 +453,7 @@ impl Workspace {
                 let offers = self.offers();
                 let others = offers.processes.iter().filter(|offer| Some(&offer.key) != now.as_ref());
                 let named = others.map(|offer| {
-                    let height = offer.layer_height.map(|height| format!(" · {height:.2} mm"));
+                    let height = offer.layer_height.map(|height| format!(" · {}", layer_height(height)));
                     let name = format!("{}{}", offer.name, height.unwrap_or_default());
                     (RivalKey::Process(offer.key.clone()), name)
                 });

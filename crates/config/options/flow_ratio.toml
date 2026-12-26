@@ -32,7 +32,7 @@ tooltip = """
 This factor affects the amount of material for bottom solid infill.
 
 The actual bottom solid infill flow used is calculated by multiplying this value with the filament flow ratio, \
-and if set, the object's flow ratio."""
+and if set, the object’s flow ratio."""
 
 [flow_ratio.first_layer]
 orca = "first_layer_flow_ratio"
@@ -65,7 +65,7 @@ tooltip = """
 This factor affects the amount of material for outer walls.
 
 The actual outer wall flow used is calculated by multiplying this value by the filament flow ratio, and if set, \
-the object's flow ratio."""
+the object’s flow ratio."""
 
 [flow_ratio.inner_wall]
 orca = "inner_wall_flow_ratio"
@@ -81,7 +81,7 @@ tooltip = """
 This factor affects the amount of material for inner walls.
 
 The actual inner wall flow used is calculated by multiplying this value by the filament flow ratio, and if set, \
-the object's flow ratio."""
+the object’s flow ratio."""
 
 [flow_ratio.overhang]
 orca = "overhang_flow_ratio"
@@ -97,7 +97,7 @@ tooltip = """
 This factor affects the amount of material for overhangs.
 
 The actual overhang flow used is calculated by multiplying this value by the filament flow ratio, and if set, \
-the object's flow ratio."""
+the object’s flow ratio."""
 
 [flow_ratio.sparse_infill]
 orca = "sparse_infill_flow_ratio"
@@ -113,7 +113,7 @@ tooltip = """
 This factor affects the amount of material for sparse infill.
 
 The actual sparse infill flow used is calculated by multiplying this value by the filament flow ratio, and if \
-set, the object's flow ratio."""
+set, the object’s flow ratio."""
 
 [flow_ratio.internal_solid_infill]
 orca = "internal_solid_infill_flow_ratio"
@@ -129,7 +129,7 @@ tooltip = """
 This factor affects the amount of material for internal solid infill.
 
 The actual internal solid infill flow used is calculated by multiplying this value by the filament flow ratio, \
-and if set, the object's flow ratio."""
+and if set, the object’s flow ratio."""
 
 [flow_ratio.gap_fill]
 orca = "gap_fill_flow_ratio"
@@ -145,7 +145,7 @@ tooltip = """
 This factor affects the amount of material for filling the gaps.
 
 The actual gap filling flow used is calculated by multiplying this value by the filament flow ratio, and if set, \
-the object's flow ratio."""
+the object’s flow ratio."""
 
 [flow_ratio.overall]
 orca = "print_flow_ratio"
@@ -158,7 +158,7 @@ full_label = "Overall flow ratio"
 mode = "advanced"
 steps = ["gcode"]
 harm = "other"
-tooltip = "How much plastic comes out for this print, on top of the filament's own flow ratio."
+tooltip = "How much plastic comes out for this print, on top of the filament’s own flow ratio."
 
 [flow_ratio.bridge]
 orca = "bridge_flow"
@@ -192,7 +192,7 @@ Values below 1.0: Reduce the amount of material while adjusting line spacing to 
 improve sagging.
 
 The actual bridge flow used is calculated by multiplying this value with the filament flow ratio, and if set, \
-the object's flow ratio."""
+the object’s flow ratio."""
 
 [flow_ratio.support]
 orca = "support_flow_ratio"
@@ -209,7 +209,7 @@ tooltip = """
 This factor affects the amount of material for support.
 
 The actual support flow used is calculated by multiplying this value by the filament flow ratio, and if set, the \
-object's flow ratio."""
+object’s flow ratio."""
 
 [flow_ratio.support_interface]
 orca = "support_interface_flow_ratio"
@@ -226,7 +226,7 @@ tooltip = """
 This factor affects the amount of material for the support interface.
 
 The actual support interface flow used is calculated by multiplying this value by the filament flow ratio, and \
-if set, the object's flow ratio."""
+if set, the object’s flow ratio."""
 
 [flow_ratio.brim]
 orca = "brim_flow_ratio"
@@ -243,7 +243,7 @@ tooltip = """
 This factor affects the amount of material for brims.
 
 The actual brim flow used is calculated by multiplying this value by the filament flow ratio, and if set, the \
-object's flow ratio.
+object’s flow ratio.
 
 Note: The resulting value will not be affected by the first-layer flow ratio."""
 

@@ -16,6 +16,7 @@ use crate::state::origins::{self, Origin};
 use crate::state::prefs::{Damage, LastUsed, parse_key};
 use crate::state::project::{first_color, gather_changes};
 use crate::state::resolved::is_foreign;
+use crate::state::units::layer_height;
 
 /// Where versions before the libraries kept presets, in files of OrcaSlicer.
 const OLD_PRESETS: &str = "presets";
@@ -41,7 +42,7 @@ pub struct Named {
 impl Named {
     pub fn text(&self) -> String {
         match self.layer_height {
-            Some(height) => format!("{} · {height:.2} mm", self.name),
+            Some(height) => format!("{} · {}", self.name, layer_height(height)),
             None => self.name.clone(),
         }
     }

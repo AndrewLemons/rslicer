@@ -7,8 +7,8 @@ use rslicer_device::{
     Severity, SlotId, SpeedControl, SpeedLevel, UnitKind,
 };
 
-use super::result::duration;
 use super::tone::Tone;
+use super::units::duration;
 use super::workspace::sentence;
 use crate::printers::camera::Sight;
 use crate::printers::{Printers, spools};

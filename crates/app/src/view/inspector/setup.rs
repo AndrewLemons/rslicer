@@ -15,6 +15,7 @@ use rslicer_ui::{
 
 use crate::state::catalogue::Scope;
 use crate::state::project::color;
+use crate::state::units::layer_height;
 use crate::view::pickers::{Row, Rows, position};
 use crate::view::{Region, Shell, rgb};
 
@@ -198,10 +199,8 @@ impl Shell {
 
     fn quality_line(&mut self, ui: &mut Ui) {
         let shown = self.workspace.quality_tiles();
-        let heights: Vec<String> = shown
-            .iter()
-            .map(|tile| tile.layer_height.map(|height| format!("{height:.2} mm")).unwrap_or_default())
-            .collect();
+        let heights: Vec<String> =
+            shown.iter().map(|tile| tile.layer_height.map(layer_height).unwrap_or_default()).collect();
         let tips: Vec<String> = shown
             .iter()
             .map(|tile| match (tile.was, tile.is_changed) {
