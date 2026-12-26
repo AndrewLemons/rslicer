@@ -1,13 +1,13 @@
 //! What the widgets tell a screen reader, and what they report when used.
 
 use egui::accesskit::Role;
-use egui::{Color32, Id, Ui};
+use egui::{Color32, Id, Rect, Ui, pos2, vec2};
 use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::{Harness, Node};
 use rslicer_ui::theme;
 use rslicer_ui::widgets::{
-    Choice, DialRow, LegendRow, MenuItem, NumberField, PrimaryButton, PrimaryState, SettingRow, Surface,
-    Tile, tiles,
+    Choice, DialRow, EdgeHandle, LegendRow, MenuItem, NumberField, PrimaryButton, PrimaryState, SettingRow,
+    Surface, Tile, tiles,
 };
 
 fn harness<'a, S: 'a>(state: S, draw: impl FnMut(&mut Ui, &mut S) + 'a) -> Harness<'a, S> {
@@ -119,4 +119,36 @@ fn tiles_and_the_legend_report_what_was_picked() {
     assert!(is_chosen(&harness.get_by_label("Outer wall")));
     press(&mut harness, "Outer wall");
     assert!(!is_chosen(&harness.get_by_label("Outer wall")));
+}
+
+#[test]
+fn the_edge_of_a_panel_can_be_dragged_and_typed() {
+    let mut harness = harness(300.0_f32, |ui, width| {
+        let edge = Rect::from_min_size(pos2(*width, 0.0), vec2(8.0, 200.0));
+        let handle = EdgeHandle {
+            id: Id::unique("edge"),
+            name: "Width of the panel",
+            is_right_edge: true,
+            usual: 248.0,
+            range: 200.0..=360.0,
+        };
+        handle.show(ui, edge, width);
+    });
+    let at = harness.get_by_label("Width of the panel").rect().center();
+    harness.hover_at(at);
+    harness.run_steps(1);
+    harness.drag_at(at);
+    harness.run_steps(1);
+    for by in [100.0, 200.0, 40.0] {
+        harness.hover_at(at + vec2(by, 0.0));
+        harness.run_steps(2);
+    }
+    assert_eq!(*harness.state(), 340.0, "what went past the limit has to come back first");
+    harness.drop_at(at + vec2(40.0, 0.0));
+    harness.run_steps(2);
+    harness.get_by_label("Width of the panel").focus();
+    harness.run_steps(2);
+    harness.key_press(egui::Key::ArrowLeft);
+    harness.run_steps(2);
+    assert_eq!(*harness.state(), 324.0);
 }

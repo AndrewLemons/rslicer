@@ -71,9 +71,13 @@ impl Workspace {
         let slice = Primary::new("Slice plate", Icon::Layers, Press::Run(Command::Slice), Vec::new());
         if let Some(progress) = self.slicing_progress(plate) {
             let cancel = Press::Run(Command::StopSlicing);
+            let label = match progress.fraction {
+                Some(fraction) => format!("Slicing {:.0}%", fraction * 100.0),
+                None => "Slicing".into(),
+            };
             return Primary {
                 progress: Some(progress),
-                ..Primary::new("Cancel", Icon::X, cancel, Vec::new())
+                ..Primary::new(label, Icon::Layers, cancel, Vec::new())
             };
         }
         if !self.has_printable(plate) {
@@ -180,7 +184,8 @@ mod tests {
         w.press_primary();
         let primary = w.primary();
         assert!(primary.progress.is_some() && primary.menu.is_empty(), "{primary:?}");
-        assert_eq!((&*primary.label, primary.command()), ("Cancel", Some(Command::StopSlicing)));
+        assert!(primary.label.starts_with("Slicing"), "{primary:?}");
+        assert_eq!(primary.command(), Some(Command::StopSlicing));
         w.press_primary();
         settle(&mut w);
         assert_eq!(w.primary().label, "Slice plate", "canceled");

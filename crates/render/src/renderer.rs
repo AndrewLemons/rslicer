@@ -571,7 +571,7 @@ impl Renderer {
     ) -> wgpu::SubmissionIndex {
         let size = target.size.as_vec2();
         let below = camera.backward().z < 0.0;
-        let look = scene.look();
+        let look = scene.look;
         let clip = camera.matrix(size.x / size.y);
         let globals = Globals {
             clip,

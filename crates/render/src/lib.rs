@@ -33,7 +33,7 @@ pub use look::SceneLook;
 pub use navigator::navigator;
 pub use palette::{FeaturePalette, Ramp};
 pub use renderer::{Image, Renderer, Target};
-pub use scene::{Backdrop, Bed, BedPrint, GpuMesh, Instance, Scene, SectionPlane, ToolpathView};
+pub use scene::{Bed, BedPrint, GpuMesh, Instance, Scene, SectionPlane, ToolpathView};
 pub use toolpath::{
     ColorMode, Feature, GpuToolpath, Kind, Layer, Move, ToolState, Toolpath, ToolpathBuilder, ValueRange,
     Visibility,

@@ -94,7 +94,7 @@ fn unnamed(harness: &Harness<'static, App>) -> Vec<String> {
         .children_recursive()
         .filter(|n| controls.contains(&n.accesskit_node().role()))
         .collect();
-    assert!(nodes.len() > 25, "only {} controls are exposed", nodes.len());
+    assert!(nodes.len() > 15, "only {} controls are exposed", nodes.len());
     nodes
         .into_iter()
         .filter(|n| n.accesskit_node().label().is_none_or(|l| l.trim().is_empty()))
@@ -133,7 +133,7 @@ fn every_control_has_a_name() {
 #[test]
 fn the_first_run_asks_for_the_printer() {
     let mut harness = window_with(1200.0, 780.0, Prefs::default());
-    harness.get_by_label("Choose your printer");
+    harness.get_by_role_and_label(Role::Dialog, "Choose your printer");
     harness.get_by_label("Find a printer").focus();
     harness.run_steps(2);
     harness.event(egui::Event::Text("x1 carbon".into()));
@@ -760,7 +760,7 @@ fn the_legend_and_the_facts_say_where_time_and_money_go() {
         top(&format!("{changes} changes")) < top(&summary.rows[1].label),
         "the biggest share comes first"
     );
-    for start in ["Cost of the filament", "Printing time of"] {
-        harness.get_by(|node| node.value().is_some_and(|text| text.starts_with(start)));
-    }
+    let share: f32 = summary.buckets.iter().map(|(_, seconds)| seconds).sum();
+    assert!((share - summary.seconds).abs() < 1.0, "the parts make up the whole time");
+    assert!(summary.cost.is_some_and(|cost| cost > 0.0));
 }

@@ -58,7 +58,7 @@ impl Workspace {
             return joined(&[&[Import, Paste, SelectAll, Arrange, Orient], &ADDS]);
         }
         // These are rarely possible. The others stay, so that they are always found in the same place.
-        let rare: Vec<_> = [Split, Merge, MakeIndependent, TogglePrintable, Inches, Meters]
+        let rare: Vec<_> = [Split, SplitParts, Merge, MakeIndependent, TogglePrintable, Inches, Meters]
             .into_iter()
             .filter(|command| self.can(*command))
             .collect();

@@ -5,7 +5,6 @@ use std::time::Duration;
 
 use egui::vec2;
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable;
 use egui_wgpu::WgpuSetup;
 use rslicer_app::app::{App, Services};
 use rslicer_app::printers::pretend::Pretend;
@@ -80,7 +79,9 @@ fn large_models_can_be_shown_painted_and_filled() {
     // The surface has no sharp edge, so the fill covers all of it.
     let brush = &mut harness.state_mut().shell.workspace.easel.brush;
     (brush.tip, brush.angle) = (Tip::Fill, 30.0);
-    let center = harness.get_by_label("Plate with 1 object").rect().center() + vec2(140.0, 0.0);
+    let w = &harness.state().shell.workspace;
+    let middle = w.world_bounds(&w.document().objects[0].instances[0]).center();
+    let center = harness.state_mut().shell.viewport().on_screen(middle).expect("in view");
     harness.hover_at(center);
     settle(&mut harness);
     let canvas = harness.state_mut().shell.workspace.easel.canvas(part);

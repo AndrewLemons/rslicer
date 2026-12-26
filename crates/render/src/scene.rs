@@ -327,23 +327,10 @@ pub struct SectionPlane {
     pub normal: Vec3,
 }
 
-/// Colors of the surroundings.
-#[derive(Clone, Copy, PartialEq, Debug)]
-pub struct Backdrop {
-    pub top: [u8; 3],
-    pub bottom: [u8; 3],
-    pub bed: [u8; 3],
-    pub grid: [u8; 3],
-    /// Selection outline.
-    pub accent: [u8; 3],
-}
-
 /// Everything the viewport shows. Build a fresh one each frame; an unchanged scene costs nothing.
 #[derive(Clone, PartialEq)]
 pub struct Scene {
-    /// Used without a `look`.
-    pub backdrop: Backdrop,
-    pub look: Option<SceneLook>,
+    pub look: SceneLook,
     pub beds: Vec<Bed>,
     pub instances: Vec<Instance>,
     pub toolpaths: Vec<ToolpathView>,
@@ -351,24 +338,9 @@ pub struct Scene {
 }
 
 impl Scene {
-    pub fn empty(backdrop: Backdrop) -> Self {
-        Self {
-            backdrop,
-            look: None,
-            beds: Vec::new(),
-            instances: Vec::new(),
-            toolpaths: Vec::new(),
-            section: None,
-        }
-    }
-
+    /// With nothing in it.
     pub fn new(look: SceneLook) -> Self {
-        let SceneLook { top, bottom, plate: bed, grid, outline: accent, .. } = look;
-        Self { look: Some(look), ..Self::empty(Backdrop { top, bottom, bed, grid, accent }) }
-    }
-
-    pub fn look(&self) -> SceneLook {
-        self.look.unwrap_or_else(|| self.backdrop.into())
+        Self { look, beds: Vec::new(), instances: Vec::new(), toolpaths: Vec::new(), section: None }
     }
 }
 
@@ -403,13 +375,13 @@ mod tests {
         let (points, triangles) = sheet(40);
         let corners: Vec<Vec3> = triangles.iter().flatten().map(|v| points[*v as usize]).collect();
         let renderer = Renderer::new(&device);
-        let gray = Backdrop { top: [9; 3], bottom: [9; 3], bed: [9; 3], grid: [9; 3], accent: [250; 3] };
+        let gray = SceneLook { top: [9; 3], bottom: [9; 3], plate: [9; 3], ..SceneLook::light() };
         let picture = |mesh: GpuMesh| {
             let mut camera = Camera::default();
             camera.fit(&mesh.bounds(), 1.0);
             let instance =
                 Instance { selected: true, ..Instance::new(mesh.into(), Mat4::IDENTITY, [200; 3]) };
-            let scene = Scene { instances: vec![instance], ..Scene::empty(gray) };
+            let scene = Scene { instances: vec![instance], ..Scene::new(gray) };
             renderer.snapshot(&device, &queue, &scene, &camera, UVec2::splat(128)).unwrap().rgba
         };
         let whole = GpuMesh::within(&device, &points, &triangles, 1 << 20).unwrap();

@@ -12,12 +12,12 @@ use rslicer_render::{GpuMesh, Instance};
 use rslicer_ui::theme::{Type, colors};
 use rslicer_ui::{Button, Icon, NumberField, icon_toggle, label, label_color, swatch, switch, truncated};
 
-use super::gpu::Slot;
+use super::gpu;
 use super::{ViewportPanel, matrix};
 use crate::state::catalogue::Scope;
 use crate::state::settings_list::Target;
 use crate::state::workspace::{Area, Brush, Medium, Sight, Tip, Touch, Workspace, brush_band};
-use crate::view::{Shell, fitted, rgb};
+use crate::view::{Shell, Slot, fitted, rgb};
 
 const YES: [u8; 3] = [0x2E, 0x9E, 0x7B];
 const NO: [u8; 3] = [0xD0, 0x45, 0x3A];
@@ -43,7 +43,7 @@ struct Preview {
     asked: Asked,
     copy: InstanceId,
     area: Area,
-    mesh: Slot<Arc<GpuMesh>>,
+    mesh: gpu::Slot<Arc<GpuMesh>>,
 }
 
 /// The paint of a canvas as it was last seen. A stroke changes few of its blocks, even on a large model.
@@ -264,7 +264,7 @@ impl Shell {
                 });
                 let mesh = same.map(|known| known.mesh).unwrap_or_else(|| {
                     let (device, area) = (self.viewport.render.device.clone(), area.clone());
-                    Slot::start(ctx, move || GpuMesh::from_soup(&device, &area.corners()).map(Arc::new))
+                    gpu::Slot::start(ctx, move || GpuMesh::from_soup(&device, &area.corners()).map(Arc::new))
                 });
                 Preview { asked, copy: touch.copy, area, mesh }
             }),
@@ -313,9 +313,9 @@ impl Shell {
         }
     }
 
-    pub(super) fn paint_panel(&mut self, ui: &mut Ui, at: Pos2, medium: Medium) {
+    pub(super) fn paint_panel(&mut self, ui: &mut Ui, slot: Slot, medium: Medium) {
         const WIDTH: f32 = 236.0;
-        fitted(ui, Id::unique("paint"), at, WIDTH, |ui| {
+        fitted(ui, Id::unique("paint"), slot, WIDTH, |ui| {
             label(ui, medium.label(), Type::Strong);
             self.inks(ui, medium);
             rslicer_ui::hairline(ui);

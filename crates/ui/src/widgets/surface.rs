@@ -2,8 +2,9 @@
 
 use egui::epaint::RectShape;
 use egui::{
-    Align, Color32, Context, CornerRadius, Frame, Id, InnerResponse, Layout, Margin, Modal, Rect, Role,
-    Shadow, Shape, Stroke, StrokeKind, TextureId, Ui, UiBuilder, pos2, vec2,
+    Align, Area, Color32, Context, CornerRadius, Frame, Id, InnerResponse, Layout, Margin, Modal, Order,
+    Rect, Response, Role, Sense, Shadow, Shape, Stroke, StrokeKind, TextureId, Ui, UiBuilder, UiKind, pos2,
+    vec2,
 };
 
 use super::icon_button;
@@ -174,29 +175,36 @@ pub struct SheetResponse<R> {
     pub inner: R,
     /// Esc, the button, or a click beside it.
     pub is_closed: bool,
+    /// The button that closes it, which takes the focus when nothing in the sheet does.
+    pub close: Response,
 }
 
-/// A page that needs room, centered over the dimmed scene: at most `most`, and never larger than the window allows.
-///
-/// `content` gets all of the space below the title.
+/// A page that needs room, over the dimmed scene, in the place that `rect` says. `content` gets all of the space below the
+/// title. Esc in a text field only ends the typing.
 pub fn sheet<R>(
     ctx: &Context,
     id: Id,
     title: &str,
-    most: egui::Vec2,
+    rect: Rect,
     content: impl FnOnce(&mut Ui) -> R,
 ) -> SheetResponse<R> {
     let c = crate::theme::current(ctx).colors();
-    let room = ctx.content_rect().size() - vec2(space::XXL, space::XXL) * 2.0;
-    let wanted = most.min(room);
+    let is_typing = ctx.text_edit_focused();
     let surface = Surface::sheet().margin(0);
-    let modal = Modal::new(id).frame(surface.frame(ctx)).backdrop_color(c.scrim).show(ctx, |ui| {
-        ui.set_min_size(wanted);
-        ui.set_max_size(wanted);
+    let area = Area::new(id)
+        .kind(UiKind::Modal)
+        .sense(Sense::hover())
+        .order(Order::Foreground)
+        .fixed_pos(rect.min)
+        .constrain(false);
+    let modal = Modal::new(id).area(area).frame(surface.frame(ctx)).backdrop_color(c.scrim);
+    let modal = modal.show(ctx, |ui| {
+        ui.set_min_size(rect.size());
+        ui.set_max_size(rect.size());
         ui.spacing_mut().item_spacing.y = 0.0;
-        let is_closed = Frame::new()
+        let close = Frame::new()
             .inner_margin(Margin { left: 20, right: 12, top: 12, bottom: 12 })
-            .show(ui, |ui| super::sheet_header(ui, title).clicked())
+            .show(ui, |ui| super::sheet_header(ui, title))
             .inner;
         super::hairline(ui);
         let inner = Frame::new().inner_margin(Margin::same(20)).show(ui, |ui| {
@@ -207,15 +215,22 @@ pub fn sheet<R>(
         ui.ctx().accesskit_node_builder(ui.unique_id(), |node| {
             node.set_role(Role::Dialog);
             node.set_label(title);
+            node.set_bounds(egui::accesskit::Rect {
+                x0: rect.left().into(),
+                y0: rect.top().into(),
+                x1: rect.right().into(),
+                y1: rect.bottom().into(),
+            });
         });
-        (inner.inner, is_closed)
+        (inner.inner, close)
     });
-    let is_closed = modal.inner.1 || modal.should_close();
-    SheetResponse { inner: modal.inner.0, is_closed }
+    let is_dismissed = if is_typing { modal.backdrop_response.clicked() } else { modal.should_close() };
+    let (inner, close) = modal.inner;
+    SheetResponse { inner, is_closed: is_dismissed || close.clicked(), close }
 }
 
-/// The first row of a page in the inspector: a way back, what it is, and room at the end. Returns whether to go back.
-pub fn page_header(ui: &mut Ui, title: &str, trailing: impl FnOnce(&mut Ui)) -> bool {
+/// The first row of a page in the inspector: a way back, what it is, and room at the end. Returns the button that goes back.
+pub fn page_header(ui: &mut Ui, title: &str, trailing: impl FnOnce(&mut Ui)) -> Response {
     let row = Layout::left_to_right(Align::Center);
     let shown = ui.allocate_ui_with_layout(vec2(ui.available_width(), size::CAPSULE), row, |ui| {
         ui.set_min_height(size::CAPSULE);
@@ -228,7 +243,7 @@ pub fn page_header(ui: &mut Ui, title: &str, trailing: impl FnOnce(&mut Ui)) -> 
                 truncated(ui, title, Type::Title, colors(ui).ink);
             });
         });
-        back.clicked()
+        back
     });
     let rect = shown.response.rect;
     ui.painter().hline(rect.x_range(), rect.bottom(), Stroke::new(1.0, colors(ui).line));
@@ -264,7 +279,7 @@ pub fn section_header<R>(
 /// Where files can be dropped. `is_over` while something is held above it.
 pub fn drop_target<R>(ui: &mut Ui, size: egui::Vec2, is_over: bool, content: impl FnOnce(&mut Ui) -> R) -> R {
     let c = colors(ui);
-    let (rect, _) = ui.allocate_exact_size(size, egui::Sense::hover());
+    let (rect, _) = ui.allocate_exact_size(size, Sense::hover());
     let (fill, ink) = if is_over { (c.accent_soft, c.accent) } else { (c.panel_fill(), c.outline) };
     ui.painter().rect_filled(rect, radius::SHEET, fill);
     let stroke = Stroke::new(1.5, ink);

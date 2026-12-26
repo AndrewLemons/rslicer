@@ -234,7 +234,7 @@ fn toast_ui<A>(ui: &mut Ui, shown: &Shown<A>) -> egui::InnerResponse<Option<Pres
 }
 
 /// The title row of a sheet. Returns the button that closes it.
-pub fn sheet_header(ui: &mut Ui, title: &str) -> Response {
+pub(super) fn sheet_header(ui: &mut Ui, title: &str) -> Response {
     ui.horizontal(|ui| {
         label(ui, title, Type::Title);
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| icon_button(ui, Icon::X, "Close")).inner

@@ -167,37 +167,33 @@ pub struct StatusChip<'a> {
     name: &'a str,
     state: &'a str,
     status: Status,
-    has_menu: bool,
 }
 
 impl<'a> StatusChip<'a> {
     pub fn new(id: Id, name: &'a str, state: &'a str, status: Status) -> Self {
-        Self { id, name, state, status, has_menu: true }
+        Self { id, name, state, status }
     }
 
-    pub fn menu(mut self, has_menu: bool) -> Self {
-        self.has_menu = has_menu;
-        self
-    }
-
-    /// Takes the room there is, at most; the state gives way first.
-    pub fn show(self, ui: &mut Ui) -> Response {
+    /// Takes the room there is, at most: the state is left to the sign where it does not fit. `menu` adds an arrow with [`MenuItem`]s.
+    pub fn show<R>(self, ui: &mut Ui, menu: Option<impl FnOnce(&mut Ui) -> R>) -> Response {
         const SIGN: f32 = 22.0;
         let c = colors(ui);
-        let arrow = if self.has_menu { 20.0 } else { 0.0 };
+        let arrow = if menu.is_some() { size::TARGET } else { 0.0 };
         let room = ui.available_width() - SIGN - arrow - 16.0;
         let name = elided(ui, self.name, Type::Strong, c.ink, room);
         let left = room - name.size().x - space::S;
-        let state = (!self.state.is_empty() && left > 24.0)
-            .then(|| elided(ui, self.state, Type::Value, c.ink_2, left));
+        // A state is a word or two, of which a part says nothing.
+        let state = elided(ui, self.state, Type::Value, c.ink_2, left.max(0.0));
+        let state = (!self.state.is_empty() && !state.elided).then_some(state);
         let text = name.size().x + state.as_ref().map_or(0.0, |state| state.size().x + space::S);
         let (_, rect) = ui.allocate_space(vec2(SIGN + text + arrow + 14.0, size::PRIMARY));
-        let response = ui.interact(rect, self.id, Sense::click());
+        let main = rect.with_max_x(rect.right() - arrow);
+        let response = ui.interact(main, self.id, Sense::click());
         let enabled = ui.is_enabled();
         let spoken = format!("{} {}", self.name, self.state);
         response.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, spoken.trim()));
         let fill = paint::fill(ui, &response, Color32::TRANSPARENT, c.hover, c.press);
-        ui.painter().rect_filled(rect, radius::CARD, fill);
+        ui.painter().rect_filled(main, radius::CARD, fill);
         let sign = pos2(rect.left() + 14.0, rect.center().y);
         let painter = ui.painter();
         match self.status {
@@ -208,15 +204,21 @@ impl<'a> StatusChip<'a> {
             Status::Busy(fraction) => paint_ring(ui, sign, 5.5, fraction, c.ink),
         }
         let at = pos2(rect.left() + SIGN + 4.0, rect.center().y);
-        let mut end = paint::put(painter, name, at, c.ink);
+        let end = paint::put(painter, name, at, c.ink);
         if let Some(state) = state {
-            end = paint::put(painter, state, pos2(end + space::S, rect.center().y), c.ink_2);
+            _ = paint::put(painter, state, pos2(end + space::S, rect.center().y), c.ink_2);
         }
-        if self.has_menu {
-            let at = pos2(end + 12.0, rect.center().y);
-            Icon::ChevronDown.paint(painter, at, size::ICON_SMALL, c.ink_2);
+        focus_ring(ui, &response, main);
+        if let Some(menu) = menu {
+            let place = rect.with_min_x(main.right());
+            let more = ui.interact(place, self.id.with("menu"), Sense::click());
+            more.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, "Other choices"));
+            let fill = paint::fill(ui, &more, Color32::TRANSPARENT, c.hover, c.press);
+            ui.painter().rect_filled(place, radius::CARD, fill);
+            Icon::ChevronDown.paint(ui.painter(), place.center(), size::ICON_SMALL, c.ink_2);
+            focus_ring(ui, &more, place);
+            Popup::menu(&more).align(RectAlign::BOTTOM_END).gap(6.0).show(menu);
         }
-        focus_ring(ui, &response, rect);
         response
     }
 }
@@ -260,16 +262,24 @@ impl<'a> DockButton<'a> {
         self
     }
 
+    /// What it takes, for deciding whether a row of them fits.
+    pub fn size(&self, ui: &Ui) -> egui::Vec2 {
+        let arrow = self.arrow();
+        if self.is_compact {
+            return vec2(36.0 + arrow, 36.0);
+        }
+        let label = paint::text(ui, self.name, Type::Small).size().x;
+        vec2((label + arrow + 10.0).max(size::DOCK_TOOL.x), size::DOCK_TOOL.y)
+    }
+
+    fn arrow(&self) -> f32 {
+        if self.has_menu { 10.0 } else { 0.0 }
+    }
+
     pub fn show(self, ui: &mut Ui) -> Response {
-        const ARROW: f32 = 10.0;
         let c = colors(ui);
         let label = paint::text(ui, self.name, Type::Small);
-        let arrow = if self.has_menu { ARROW } else { 0.0 };
-        let wanted = if self.is_compact {
-            vec2(36.0 + arrow, 36.0)
-        } else {
-            vec2((label.size().x + arrow + 10.0).max(size::DOCK_TOOL.x), size::DOCK_TOOL.y)
-        };
+        let (arrow, wanted) = (self.arrow(), self.size(ui));
         let (rect, response) = ui.allocate_exact_size(wanted, Sense::click());
         let enabled = ui.is_enabled();
         response.widget_info(|| WidgetInfo::selected(Role::Button, enabled, self.is_chosen, self.name));

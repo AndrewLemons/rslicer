@@ -1,7 +1,8 @@
-//! The interface. [`Shell`] lays it out; each region lives in its own file and talks to the [`Workspace`] only.
+//! The interface. [`shell`] says where each region goes; each region lives in its own file and talks to the [`Workspace`]
+//! only.
 
-mod bottom;
 mod dialogs;
+mod dock;
 mod images;
 mod inspector;
 mod keys;
@@ -11,8 +12,10 @@ mod palette;
 mod pickers;
 mod printers;
 mod sheets;
+mod shell;
 mod stage;
 mod top;
+mod visit;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -21,14 +24,17 @@ use egui::{Id, Key, Modifiers, Rect, Stroke, Ui, vec2};
 use egui_wgpu::RenderState;
 use rslicer_presets::sources::NewLibrary;
 use rslicer_presets::{Kind, LibraryId, Offers, PresetKey};
-use rslicer_ui::theme::{self, Colors, colors};
-use rslicer_ui::{Button, CommandPalette, Icon, Toast, ToastKind, Toasts, Type, icon_button, label_color};
+use rslicer_ui::theme::{self, Colors, colors, radius, size, space};
+use rslicer_ui::{
+    CommandPalette, Icon, MenuItem, Surface, Toast, ToastKind, Toasts, Type, icon_button, label_color,
+    shortcut_text,
+};
 
+use self::shell::{Layout, Slot};
 use crate::printers::Printers;
 use crate::state::command::Command;
 use crate::state::customizing::SystemTaste;
 pub use crate::state::result::duration;
-use crate::state::stage::Side;
 use crate::state::tone::{Notice, Tone};
 use crate::state::workspace::{Moment, Note, NoteAction, NoteKind, Pending, Request, Workspace};
 
@@ -54,13 +60,24 @@ pub enum SystemRequest {
     Quit,
 }
 
-/// Height of the top bar, which is also the title bar on macOS.
-pub const TOP_BAR: f32 = 44.0;
+/// Where the window buttons of macOS go, which lie in the Project capsule: how far to the right they move, and how far below
+/// the top of the window their middle is.
+pub const WINDOW_BUTTONS: egui::Vec2 = vec2(space::GAP, space::GAP + size::CAPSULE / 2.0);
+
+/// What F6 goes through.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+enum Region {
+    Left,
+    Stage,
+    Dock,
+    Inspector,
+    Next,
+}
 
 pub struct Shell {
     pub workspace: Workspace,
     pub printers: Printers,
-    /// Space for the window buttons that macOS draws over the top bar.
+    /// Space for the window buttons that macOS draws over the Project capsule.
     pub title_inset: f32,
     /// False where the system shows a menu bar.
     pub menu_button: bool,
@@ -83,9 +100,15 @@ pub struct Shell {
     /// What can be chosen, as lists. Made anew when the offers change.
     rows: (Option<(Arc<Offers>, Vec<PresetKey>)>, Arc<pickers::Rows>),
     sheets: sheets::Sheets,
-    /// Open the list of problems in the next frame.
-    pub problems_open: bool,
+    /// The name of the project while it is being changed, and whether the field has yet to get the focus.
+    renaming: Option<(String, bool)>,
+    /// The first control of each [`Region`] that is on show.
+    regions: [Option<Id>; 5],
     region: usize,
+    /// The strip above the dock, if something is in it.
+    strip: Option<Rect>,
+    sheet_visit: visit::Visit,
+    page_visit: visit::Visit,
 }
 
 impl Shell {
@@ -109,8 +132,12 @@ impl Shell {
             left: left::LeftPanel::default(),
             rows: Default::default(),
             sheets: sheets::Sheets::default(),
-            problems_open: false,
+            renaming: None,
+            regions: Default::default(),
             region: 0,
+            strip: None,
+            sheet_visit: Default::default(),
+            page_visit: Default::default(),
         }
     }
 
@@ -183,6 +210,7 @@ impl Shell {
             self.project = self.workspace.moment();
             rslicer_ui::drop_typing(ctx);
             self.left.close_editor();
+            self.renaming = None;
             self.sheets.calibrating = Default::default();
             self.palette.close();
         }
@@ -210,56 +238,21 @@ impl Shell {
         self.drain();
         self.follow_stage();
 
-        let c = colors(ui);
-        let frame = egui::Frame::new().fill(c.panel);
-        let line = Stroke::new(1.0, c.line);
-        let top = egui::Panel::top("top")
-            .exact_size(TOP_BAR)
-            .resizable(false)
-            .frame(frame)
-            .show_separator_line(false);
-        let top = top.show(ui, |ui| self.top_bar(ui)).response.rect;
-        let bottom = egui::Panel::bottom("bottom")
-            .exact_size(50.0)
-            .resizable(false)
-            .frame(frame)
-            .show_separator_line(false);
-        let bottom = bottom.show(ui, |ui| self.bottom_bar(ui)).response.rect;
-
-        self.workspace.fit_window(ui.ctx().content_rect().width());
-        let place = self.workspace.stage().place();
-        if let Some(width) = self.workspace.panel(Side::Left) {
-            let panel = egui::Panel::left(Id::unique(("left", place)))
-                .default_size(width)
-                .size_range(Side::Left.widths())
-                .frame(frame)
-                .show_separator_line(false);
-            let rect = panel.show(ui, |ui| self.left_panel(ui)).response.rect;
-            self.workspace.resize_panel(Side::Left, rect.width());
-            ui.painter().vline(rect.right() - 0.5, rect.y_range(), line);
-        }
-        // Settings do not change a finished file.
-        let (width, has_page) = (self.workspace.panel(Side::Inspector), self.sheet().is_some());
-        if has_page || width.is_some() && !self.workspace.is_viewing() {
-            let panel = egui::Panel::right(Id::unique(("right", place)))
-                .default_size(width.unwrap_or(Side::Inspector.usual_width()))
-                .size_range(Side::Inspector.widths())
-                .frame(frame)
-                .show_separator_line(false);
-            let rect = panel.show(ui, |ui| self.right_panel(ui)).response.rect;
-            self.workspace.resize_panel(Side::Inspector, rect.width());
-            ui.painter().vline(rect.left() + 0.5, rect.y_range(), line);
-        }
-        let center =
-            egui::CentralPanel::default().frame(egui::Frame::NONE).show(ui, |ui| self.viewport_panel(ui));
-        ui.painter().hline(top.x_range(), top.bottom() - 0.5, line);
-        ui.painter().hline(bottom.x_range(), bottom.top() + 0.5, line);
-
-        self.overlays(ui, center.response.rect);
+        self.regions = Default::default();
+        self.strip = None;
+        let mut layout = self.lay_out(ui);
+        // From back to front: the pointer finds what was drawn last.
+        self.scene(ui, &mut layout);
+        self.title_bar(ui, &layout);
+        self.stage(ui, &layout);
+        self.panels(ui, &layout);
+        self.top_row(ui, &layout);
+        self.sheets(ui, &layout);
+        self.overlays(ui, &layout);
         self.drain();
     }
 
-    fn overlays(&mut self, ui: &mut Ui, viewport: Rect) {
+    fn overlays(&mut self, ui: &mut Ui, layout: &Layout) {
         let ctx = ui.ctx().clone();
         for Note { kind, text, action, moment } in self.workspace.notes.drain(..) {
             let kind = match kind {
@@ -270,11 +263,9 @@ impl Shell {
             let action = action.map(|action| (action.label().to_owned(), (moment, action)));
             self.toasts.push(Toast { kind, text, action });
         }
-        // Above the move scrubber, where toasts would hide it.
-        let lift = if self.workspace.shows_toolpaths() { 74.0 } else { 16.0 };
         let workspace = &self.workspace;
         self.toasts.drop_actions(|(moment, action)| !workspace.applies(*moment, action));
-        if let Some((moment, action)) = self.toasts.show(&ctx, viewport.center_bottom() - vec2(0.0, lift)) {
+        if let Some((moment, action)) = self.toasts.show(&ctx, layout.toasts(self.strip)) {
             self.workspace.act(moment, action);
         }
         if let Some(index) = self.palette.show(&ctx, &self.palette_items.items) {
@@ -282,13 +273,14 @@ impl Shell {
             self.go_to(target);
         }
         self.dialogs(ui);
-        if ctx.input(|i| !i.raw.hovered_files.is_empty()) {
+        // An empty plate has a place for them.
+        if ctx.input(|i| !i.raw.hovered_files.is_empty()) && !self.has_drop_target() {
             let c = colors(ui);
             let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, Id::unique("drop")));
-            let plate = viewport.shrink(12.0);
+            let plate = layout.window.shrink(space::GAP);
             painter.rect(
                 plate,
-                8.0,
+                radius::PANEL,
                 c.accent.gamma_multiply(0.12),
                 Stroke::new(2.0, c.accent),
                 egui::StrokeKind::Inside,
@@ -320,22 +312,27 @@ impl Shell {
                 self.workspace.run(command);
             }
         }
-        if !typing && ctx.input(|i| i.key_pressed(Key::Escape)) {
+        // A menu that is open closes first.
+        let is_free = !typing && !egui::Popup::is_any_open(ctx);
+        if is_free && ctx.input(|i| i.key_pressed(Key::Escape)) {
             self.workspace.escape();
         }
-        if ctx.input_mut(|i| i.consume_key(Modifiers::NONE, Key::F6)) {
-            self.next_region(ui);
+        for (modifiers, step) in [(Modifiers::NONE, 1), (Modifiers::SHIFT, self.regions.len() - 1)] {
+            if ctx.input_mut(|i| i.consume_key(modifiers, Key::F6)) {
+                self.next_region(ctx, step);
+            }
         }
     }
 
-    /// F6 moves the focus to the first control of the next region.
-    fn next_region(&mut self, ui: &Ui) {
-        let regions = [left::region_id(), stage::region_id(), inspector::region_id(), bottom::region_id()];
-        for _ in 0..regions.len() {
-            self.region = (self.region + 1) % regions.len();
-            if ui.ctx().read_response(regions[self.region]).is_some() {
-                ui.memory_mut(|m| m.request_focus(regions[self.region]));
-                return;
+    /// F6 moves the focus to the first control of the next region, and with Shift to that of the one before.
+    fn next_region(&mut self, ctx: &egui::Context, step: usize) {
+        if self.workspace.stage().sheet().is_some() {
+            return;
+        }
+        for _ in 0..self.regions.len() {
+            self.region = (self.region + step) % self.regions.len();
+            if let Some(first) = self.regions[self.region] {
+                return ctx.memory_mut(|m| m.request_focus(first));
             }
         }
     }
@@ -364,46 +361,25 @@ impl Shell {
     }
 }
 
-/// A plate floating over the viewport. Pointer input on it does not reach what is behind.
-fn floating<R>(ui: &mut Ui, id: Id, rect: Rect, add: impl FnOnce(&mut Ui) -> R) -> R {
-    let c = colors(ui);
-    ui.interact(rect, id, egui::Sense::click_and_drag() - egui::Sense::FOCUSABLE);
-    ui.painter().rect(rect, 6.0, c.raised, Stroke::new(1.0, c.line), egui::StrokeKind::Inside);
-    let builder = egui::UiBuilder::new().id_salt(id).max_rect(rect.shrink(4.0));
-    ui.scope_builder(builder, add).inner
-}
-
-/// A floating plate that is as high as what is in it, and scrolls where there is not enough room. Knows its height from the
-/// frame before.
-fn fitted<R>(ui: &mut Ui, id: Id, at: egui::Pos2, width: f32, add: impl FnOnce(&mut Ui) -> R) -> R {
-    const MARGIN: f32 = 12.0;
-    let known = ui.data(|d| d.get_temp::<f32>(id));
-    let room = (ui.clip_rect().bottom() - at.y - MARGIN).max(120.0);
-    let rect = Rect::from_min_size(at, vec2(width, known.unwrap_or(10.0).min(room)));
-    if known.is_none() {
-        // Measure first, so that it never shows at the wrong size.
-        ui.ctx().request_discard("measuring a floating panel");
-    }
-    floating(ui, id, rect, |ui| {
-        let inner = Rect::from_min_size(at, vec2(width, room)).shrink(MARGIN);
+/// A panel of a tool in `slot`, `width` wide and as high as what is in it. Scrolls where there is not enough room.
+fn fitted<R>(ui: &mut Ui, id: Id, slot: Slot, width: f32, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let margin = egui::Margin { left: 12, right: 2, top: 12, bottom: 12 };
+    let shown = slot.show(ui, id, Surface::panel().margin(margin), |ui| {
         // The bar goes in the margin.
-        let mut outer = inner;
-        outer.max.x += MARGIN - 2.0;
-        let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(outer));
-        let output =
-            egui::ScrollArea::vertical().id_salt(id).auto_shrink([false, true]).show(&mut ui, |ui| {
+        ui.set_width(width - f32::from(margin.left + margin.right));
+        let scroll = egui::ScrollArea::vertical().id_salt(id).auto_shrink([false, true]);
+        let most = slot.most.y - 2.0 * space::INSET;
+        scroll
+            .max_height(most)
+            .min_scrolled_height(most)
+            .show(ui, |ui| {
                 ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
-                ui.set_width(inner.width());
+                ui.set_width(width - 2.0 * space::INSET);
                 add(ui)
-            });
-        let result = output.inner;
-        let height = (output.content_size.y + 2.0 * MARGIN).ceil();
-        if known != Some(height) {
-            ui.data_mut(|d| d.insert_temp(id, height));
-            ui.ctx().request_repaint();
-        }
-        result
-    })
+            })
+            .inner
+    });
+    shown.inner
 }
 
 /// Title of a panel region, with small buttons on the right.
@@ -430,7 +406,7 @@ fn command_button(ui: &mut Ui, workspace: &mut Workspace, command: Command) {
 
 /// What an icon stands for, with its shortcut: "Arrange plate (A)".
 fn tip(ui: &Ui, workspace: &Workspace, command: Command) -> String {
-    let keys = keys_text(ui.ctx(), workspace.shortcuts.keys(command));
+    let keys = shortcut_text(ui.ctx(), workspace.shortcuts.keys(command));
     let title = command.title().trim_end_matches('…');
     if keys.is_empty() { title.to_owned() } else { format!("{title} ({keys})") }
 }
@@ -447,53 +423,15 @@ fn menu_item(ui: &mut Ui, workspace: &mut Workspace, command: Command) -> bool {
 
 /// A row of a menu; closes the menu when chosen.
 fn menu_row(ui: &mut Ui, icon: Option<Icon>, text: &str, keys: &str, enabled: bool) -> bool {
-    ui.add_enabled_ui(enabled, |ui| {
-        ui.horizontal(|ui| {
-            let width = ui.available_width().max(190.0);
-            let mut button = Button::quiet(text).min_width(width).left();
-            if let Some(icon) = icon {
-                button = button.icon(icon);
-            }
-            let response = ui.add(button);
-            if !keys.is_empty() {
-                let text = keys_text(ui.ctx(), keys);
-                let ink = if enabled { colors(ui).ink_3 } else { colors(ui).outline };
-                let at = response.rect.right_center() - vec2(8.0, 0.0);
-                ui.painter().text(at, egui::Align2::RIGHT_CENTER, text, Type::Small.font(), ink);
-            }
-            if response.clicked() {
-                ui.close();
-            }
-            response.clicked()
-        })
-        .inner
-    })
-    .inner
-}
-
-/// Shortcut as the platform writes it: "⇧⌘S" on macOS, "Ctrl Shift S" elsewhere.
-fn keys_text(ctx: &egui::Context, keys: &str) -> String {
-    let mac = ctx.os().is_mac();
-    if mac {
-        let signs = [("alt", "⌥"), ("shift", "⇧"), ("cmd", "⌘")];
-        let mut text: String = signs
-            .iter()
-            .filter(|(name, _)| keys.split('+').any(|k| k == *name))
-            .map(|(_, sign)| *sign)
-            .collect();
-        if let Some(key) = keys.split('+').next_back() {
-            text += &if key == "delete" { "⌫".to_owned() } else { key.to_uppercase() };
-        }
-        return text;
+    let mut item = MenuItem::new(text).shortcut(keys);
+    if let Some(icon) = icon {
+        item = item.icon(icon);
     }
-    let parts = keys.split('+').map(|part| match part {
-        "cmd" => "Ctrl".to_owned(),
-        "alt" => "Alt".to_owned(),
-        "shift" => "Shift".to_owned(),
-        "delete" => "Del".to_owned(),
-        part => part.to_uppercase(),
-    });
-    parts.collect::<Vec<_>>().join(" ")
+    let is_chosen = ui.add_enabled_ui(enabled, |ui| item.show(ui).clicked()).inner;
+    if is_chosen {
+        ui.close();
+    }
+    is_chosen
 }
 
 fn rgb(color: [u8; 3]) -> egui::Color32 {
@@ -510,7 +448,7 @@ fn tone_look(c: &'static Colors, tone: Tone) -> (Icon, egui::Color32, egui::Colo
         Tone::Plain => (Icon::Info, c.ink_2, c.sunken),
         Tone::Good => (Icon::CircleCheck, c.success, c.sunken),
         Tone::Active => (Icon::Info, c.accent, c.accent_soft),
-        Tone::Warning => (Icon::TriangleAlert, c.changed, c.changed_soft),
+        Tone::Warning => (Icon::TriangleAlert, c.warning, c.warning_soft),
         Tone::Danger => (Icon::OctagonX, c.danger, c.danger_soft),
     }
 }
@@ -527,7 +465,7 @@ fn severity_look(
     use crate::engine::Severity;
     match severity {
         Severity::Note => (Icon::Info, c.ink_2, c.sunken),
-        Severity::Warning => (Icon::TriangleAlert, c.changed, c.changed_soft),
+        Severity::Warning => (Icon::TriangleAlert, c.warning, c.warning_soft),
         Severity::Error => (Icon::OctagonX, c.danger, c.danger_soft),
     }
 }

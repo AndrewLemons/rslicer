@@ -8,7 +8,6 @@ use rslicer_ui::{Button, label, label_color, segmented, text_field};
 use crate::state::catalogue::Scope;
 use crate::state::settings_list::Target;
 use crate::state::settings_view::LONGEST_TEXT;
-use crate::state::stage::InspectorPage;
 use crate::view::Shell;
 
 impl Shell {
@@ -18,10 +17,9 @@ impl Shell {
         let parent = self.workspace.named(scope, slot).text();
         let offers = self.workspace.offers_for_new(scope);
         let naming = &mut self.settings.naming;
-        let (mut save, mut close) = (false, false);
-        egui::Frame::new().inner_margin(12).show(ui, |ui| {
+        let mut save = false;
+        let close = egui::Frame::new().inner_margin(12).show(ui, |ui| {
             ui.spacing_mut().item_spacing = vec2(6.0, 8.0);
-            close = rslicer_ui::sheet_header(ui, InspectorPage::SavePreset(scope, slot).title()).clicked();
             let field = Id::unique("preset-name");
             let hint = "Name of the new preset";
             let response = text_field(ui, field, hint, &mut naming.name, hint, ui.available_width());
@@ -29,7 +27,7 @@ impl Shell {
                 response.request_focus();
             }
             save = response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
-            close |= response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Escape));
+            let mut close = response.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Escape));
             let problem = self.workspace.name_problem(scope, &naming.name);
             if let Some(problem) = problem.filter(|problem| !problem.is_empty()) {
                 label_color(ui, problem, Type::Small, c.changed);
@@ -46,10 +44,11 @@ impl Shell {
                 save |= ui.add_enabled(problem.is_none(), Button::primary("Save").compact()).clicked();
                 close |= ui.add(Button::quiet("Cancel").compact()).clicked();
             });
+            close
         });
         if save {
             self.workspace.save_new_preset(scope, slot, &naming.name, naming.offered);
-        } else if close {
+        } else if close.inner {
             self.workspace.back();
         }
     }
@@ -65,9 +64,6 @@ impl Shell {
         let mut done = None;
         egui::Frame::new().inner_margin(12).show(ui, |ui| {
             ui.spacing_mut().item_spacing.y = 8.0;
-            if rslicer_ui::sheet_header(ui, title).clicked() {
-                done = Some(false);
-            }
             if !tip.is_empty() {
                 label_color(ui, tip, Type::Body, colors(ui).ink_2);
             }

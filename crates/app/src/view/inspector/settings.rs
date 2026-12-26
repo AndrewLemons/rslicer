@@ -8,8 +8,7 @@ use rslicer_ui::{
     search_field, segmented, swatch, tabs,
 };
 
-use super::provenance::FileAction;
-use super::region_id;
+use super::search_id;
 use super::setting_row::{ROW, RowAction, SettingRow, TALL_ROW, is_typed_in as types_in};
 use crate::state::catalogue::{Scope, catalogue};
 use crate::state::command::Command;
@@ -19,7 +18,7 @@ use crate::state::project::color;
 use crate::state::settings_list::Target;
 use crate::state::settings_view::{Line, Section, Tier};
 use crate::state::stage::{InspectorPage, Surface};
-use crate::state::workspace::{counted, is_risky, open_text, reveal};
+use crate::state::workspace::{counted, is_risky};
 use crate::view::{Shell, menu_item, menu_row, rgb};
 
 impl Shell {
@@ -94,7 +93,7 @@ impl Shell {
             }
             let search = search_field(
                 ui,
-                region_id(),
+                search_id(),
                 "Find a setting",
                 &mut self.workspace.settings.query,
                 "Find a setting, or describe a problem",
@@ -421,8 +420,7 @@ impl Shell {
                 RowAction::DragEnded => self.workspace.seal(),
                 RowAction::Revert => self.workspace.set_option(&target, id, None, None),
                 RowAction::Edit => self.workspace.show(Surface::Page(InspectorPage::Text(target, id))),
-                RowAction::File(FileAction::Show(path)) => reveal(&path),
-                RowAction::File(FileAction::Open(path)) => open_text(&path),
+                RowAction::File(action) => action.run(),
             }
         }
     }

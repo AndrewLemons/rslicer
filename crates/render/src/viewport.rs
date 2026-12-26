@@ -175,7 +175,7 @@ impl Viewport {
             ui.ctx().request_repaint();
         }
         if !self.is_ready() {
-            let [r, g, b] = scene.look().top;
+            let [r, g, b] = scene.look.top;
             ui.painter().rect_filled(rect, 0.0, egui::Color32::from_rgb(r, g, b));
             return;
         }

@@ -6,7 +6,7 @@ use egui_wgpu::RenderState;
 use glam::UVec2;
 use image::RgbaImage;
 use rslicer_model::{Document, PlateId};
-use rslicer_render::{Aabb, Backdrop, Camera, GpuMesh, Instance, Renderer, Scene, UploadError, View};
+use rslicer_render::{Aabb, Camera, GpuMesh, Instance, Renderer, Scene, SceneLook, UploadError, View};
 
 use super::matrix;
 use crate::state::project::color;
@@ -46,7 +46,7 @@ impl Studio {
                 }
             }
         }
-        Ok((Scene { instances, ..Scene::empty(plain(0)) }, bounds))
+        Ok((Scene { instances, ..Scene::new(plain(0)) }, bounds))
     }
 }
 
@@ -68,7 +68,7 @@ impl Photographer for Studio {
             camera.look(view);
             camera.fit(&bounds, size[0] as f32 / size[1] as f32);
             let mut on = |shade: u8| {
-                scene.backdrop = plain(shade);
+                scene.look = plain(shade);
                 let (device, queue) = (&self.render.device, &self.render.queue);
                 self.renderer.snapshot(device, queue, &scene, &camera, UVec2::from(size))
             };
@@ -87,7 +87,7 @@ impl Photographer for Studio {
     }
 }
 
-fn plain(shade: u8) -> Backdrop {
+fn plain(shade: u8) -> SceneLook {
     let c = [shade; 3];
-    Backdrop { top: c, bottom: c, bed: c, grid: c, accent: c }
+    SceneLook { top: c, bottom: c, plate: c, grid: c, text: c, outline: c, hover: c, shadow: 0.0 }
 }

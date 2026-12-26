@@ -4,15 +4,16 @@ mod legend;
 mod objects;
 mod plates;
 
-use egui::{Id, Ui, vec2};
+use egui::{Align, Id, Layout, Rect, Stroke, Ui, UiBuilder, vec2};
 use rslicer_model::{Object, ObjectId, PlateId};
-use rslicer_ui::theme::colors;
+use rslicer_ui::theme::{colors, space};
 use rslicer_ui::{Button, Icon, Type, hairline};
 
 use self::objects::{FEW, rows_below};
-use crate::view::{Shell, region_title};
+use crate::state::command::Command;
+use crate::view::{Shell, command_button, region_title};
 
-const MARGIN: f32 = 10.0;
+const MARGIN: f32 = space::INSET;
 
 #[derive(Default)]
 pub struct LeftPanel {
@@ -42,14 +43,48 @@ impl LeftPanel {
     }
 }
 
-pub fn region_id() -> Id {
+/// The empty part of the object list, which takes the focus for the whole region.
+fn region_id() -> Id {
     Id::unique("region-left")
 }
 
+/// Height of the row at the bottom.
+const FOOTER: f32 = 40.0;
+
 impl Shell {
     pub(super) fn left_panel(&mut self, ui: &mut Ui) {
-        ui.spacing_mut().item_spacing.y = 0.0;
-        let frame = egui::Frame::new().inner_margin(egui::Margin::symmetric(MARGIN as i8, 6));
+        let all = ui.max_rect();
+        let foot = all.with_min_y(all.bottom() - FOOTER);
+        let mut body = ui.new_child(UiBuilder::new().max_rect(all.with_max_y(foot.top())));
+        body.set_clip_rect(ui.clip_rect().intersect(body.max_rect()));
+        body.spacing_mut().item_spacing.y = 0.0;
+        if self.workspace.stage().place().is_of_project() {
+            self.project_list(&mut body);
+        } else {
+            self.printer_list(&mut body);
+        }
+        self.footer(ui, foot);
+    }
+
+    /// What is not a part of the way from a model to a print.
+    fn footer(&mut self, ui: &mut Ui, rect: Rect) {
+        ui.painter().hline(rect.x_range(), rect.top(), Stroke::new(1.0, colors(ui).line));
+        let row = Layout::left_to_right(Align::Center);
+        let mut ui = ui.new_child(UiBuilder::new().max_rect(rect.shrink2(vec2(space::S, 0.0))).layout(row));
+        ui.spacing_mut().item_spacing.x = 0.0;
+        for (command, icon) in [(Command::Calibrate, Icon::FlaskConical), (Command::Library, Icon::Library)] {
+            let button = ui.add(Button::quiet(command.title().trim_end_matches('…')).icon(icon));
+            if button.clicked() {
+                self.workspace.run(command);
+            }
+        }
+        ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            command_button(ui, &mut self.workspace, Command::Preferences);
+        });
+    }
+
+    fn project_list(&mut self, ui: &mut Ui) {
+        let frame = egui::Frame::new().inner_margin(egui::Margin::symmetric(MARGIN as i8, 4));
         if self.workspace.is_viewing() {
             frame.show(ui, |ui| {
                 let name = self.workspace.name();

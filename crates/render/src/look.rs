@@ -1,5 +1,3 @@
-use crate::Backdrop;
-
 /// Colors of the studio: everything in the picture that is neither model nor toolpath. The theme decides; [`SceneLook::light`]
 /// and [`SceneLook::dark`] are the values of `docs/DESIGN.md`.
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -42,23 +40,6 @@ impl SceneLook {
             outline: [0x8F, 0xA9, 0xFF],
             hover: [0x5C, 0x6E, 0xAA],
             shadow: 0.62,
-        }
-    }
-}
-
-impl From<Backdrop> for SceneLook {
-    fn from(b: Backdrop) -> Self {
-        let is_dark = b.bed.iter().map(|&c| u32::from(c)).sum::<u32>() < 3 * 128;
-        let mean = |a: u8, b: u8| a.midpoint(b);
-        Self {
-            top: b.top,
-            bottom: b.bottom,
-            plate: b.bed,
-            grid: b.grid,
-            text: b.grid,
-            outline: b.accent,
-            hover: std::array::from_fn(|i| mean(b.accent[i], b.bed[i])),
-            shadow: if is_dark { Self::dark() } else { Self::light() }.shadow,
         }
     }
 }

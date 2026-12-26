@@ -28,9 +28,8 @@ pub use choice::{Choice, Picture, PlateCard, Thumbnail, Tile, thumbnails, tiles}
 pub use filament::{FilamentChip, add_button, number_swatch, paint_swatch};
 pub(crate) use number::Edit;
 pub use number::NumberField;
-pub use overlay::{
-    Explanation, Toast, ToastKind, Toasts, confirm, dialog, explain, explanation_ui, sheet_header,
-};
+use overlay::sheet_header;
+pub use overlay::{Explanation, Toast, ToastKind, Toasts, confirm, dialog, explain, explanation_ui};
 pub use palette::{CommandPalette, PaletteItem};
 pub use result::{Card, LegendRow, Share, Tone, figures, stacked_bar, stat, state_line};
 pub use row::{DialResponse, DialRow, SettingRow, SettingRowResponse};
@@ -38,7 +37,7 @@ pub use rule::{Mark, RuleResponse, bottom_of, layer_rule, move_scrubber};
 pub use select::{Pick, Select, SelectItem};
 pub use slider::slider;
 pub use status::{badge, empty_state, notice, paint_ring, progress_bar};
-pub use structure::{Section, TreeRow, TreeRowResponse, disclosed, hairline, splitter, tabs};
+pub use structure::{EdgeHandle, Section, TreeRow, TreeRowResponse, disclosed, hairline, splitter, tabs};
 pub use surface::{Backdrop, SheetResponse, Surface, drop_target, page_header, section_header, sheet};
 pub use text::{
     code_area, key_hint, keys, label, label_color, line, search_button, search_field, secret_field,

@@ -244,7 +244,8 @@ impl Gallery {
                     if is_sliced { ("Print", Icon::Printer) } else { ("Slice plate", Icon::Layers) };
                 PrimaryButton::new(Id::unique("next"), text).icon(icon).show(ui, Some(slice_menu));
                 ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
-                    StatusChip::new(Id::unique("printer"), "P1S", "Ready", Status::Good).show(ui);
+                    StatusChip::new(Id::unique("printer"), "P1S", "Ready", Status::Good)
+                        .show(ui, Some(printer_menu));
                 });
             });
         });
@@ -758,7 +759,7 @@ impl Gallery {
                 ("Not connected", Status::Unknown),
             ];
             for (i, (state, status)) in states.into_iter().enumerate() {
-                StatusChip::new(Id::unique(("status", i)), "P1S", state, status).show(ui);
+                StatusChip::new(Id::unique(("status", i)), "P1S", state, status).show(ui, Some(printer_menu));
             }
         });
         heading(ui, "Dock and bars");
@@ -797,7 +798,8 @@ impl Gallery {
         if !self.is_sheet_open || self.page != Page::Overlays {
             return;
         }
-        let shown = sheet(ui.ctx(), Id::unique("sheet"), "Preferences", vec2(720.0, 480.0), |ui| {
+        let place = Rect::from_center_size(ui.ctx().content_rect().center(), vec2(720.0, 480.0));
+        let shown = sheet(ui.ctx(), Id::unique("sheet"), "Preferences", place, |ui| {
             label(ui, "Appearance", Type::Heading);
             let modes = [(Mode::Light, "Light"), (Mode::Dark, "Dark")];
             segmented(ui, &mut self.look.mode, &modes, false);
@@ -855,6 +857,11 @@ fn dock(ui: &mut Ui, is_compact: bool) {
 fn slice_menu(ui: &mut Ui) {
     MenuItem::new("Slice all plates").shortcut("cmd+shift+R").show(ui);
     MenuItem::new("Slice automatically").checked(true).show(ui);
+}
+
+fn printer_menu(ui: &mut Ui) {
+    MenuItem::new("P1S").checked(true).show(ui);
+    MenuItem::new("A1 mini").checked(false).detail("42%").show(ui);
 }
 
 fn file_menu(ui: &mut Ui) {

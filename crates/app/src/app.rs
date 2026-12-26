@@ -18,7 +18,7 @@ use crate::state::shelf::{Shelf, Task};
 use crate::state::workspace::{Finished, Moment, Workspace};
 use crate::view::{Shell, SystemRequest};
 
-const MIN_SIZE: [f32; 2] = [880.0, 600.0];
+const MIN_SIZE: [f32; 2] = [900.0, 600.0];
 const SAVE_DELAY: Duration = Duration::from_secs(1);
 /// For this long after the start, changes of the layout are the system's and our own, not the user's.
 const SETTLING: Duration = Duration::from_secs(2);
@@ -405,7 +405,8 @@ impl eframe::App for App {
             let zoom = ctx.zoom_factor();
             let fullscreen = ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
             self.shell.title_inset = if fullscreen { 0.0 } else { 74.0 / zoom };
-            crate::mac::place_window_buttons(f64::from(crate::view::TOP_BAR / 2.0 * zoom));
+            let at = crate::view::WINDOW_BUTTONS * zoom;
+            crate::mac::place_window_buttons(f64::from(at.x), f64::from(at.y));
         }
         #[cfg(target_os = "macos")]
         {

@@ -13,7 +13,7 @@ use rslicer_ui::{Button, Icon, icon_button, label, label_color, switch};
 
 use super::{Pick, matrix};
 use crate::state::workspace::Tool;
-use crate::view::{Shell, fitted};
+use crate::view::{Shell, Slot, fitted};
 
 pub(super) const WIDTH: f32 = 252.0;
 /// Screen distances at which corners, and edges and circles, attract the pointer.
@@ -218,7 +218,7 @@ impl Shell {
         Some((a, b, result))
     }
 
-    pub(super) fn measure_panel(&mut self, ui: &mut Ui, at: Pos2) {
+    pub(super) fn measure_panel(&mut self, ui: &mut Ui, slot: Slot) {
         let marks = self.viewport.ruler.marks.clone();
         let features: Vec<Feature> = marks.iter().filter_map(|mark| self.placed(mark)).collect();
         let result = self.measurement();
@@ -229,7 +229,7 @@ impl Shell {
             _ => false,
         };
         let (mut clears, mut joins) = (false, false);
-        fitted(ui, Id::unique("measure"), at, WIDTH, |ui| {
+        fitted(ui, Id::unique("measure"), slot, WIDTH, |ui| {
             let c = colors(ui);
             ui.horizontal(|ui| {
                 label(ui, "Measure", Type::Strong);

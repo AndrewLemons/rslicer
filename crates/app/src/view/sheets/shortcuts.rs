@@ -2,10 +2,10 @@
 
 use egui::{Id, ScrollArea, Ui};
 use rslicer_ui::theme::{Type, colors};
-use rslicer_ui::{Button, ButtonKind, label_color, search_field};
+use rslicer_ui::{Button, ButtonKind, label_color, search_field, shortcut_text};
 
 use crate::state::command::{Command, Group, matching};
-use crate::view::{Shell, keys, keys_text};
+use crate::view::{Shell, keys};
 
 impl Shell {
     pub(super) fn shortcuts_sheet(&mut self, ui: &mut Ui) {
@@ -43,8 +43,13 @@ impl Shell {
                     ui.horizontal(|ui| {
                         ui.set_min_height(30.0);
                         let recording = self.sheets.recording == Some(command);
-                        let keys = keys_text(ui.ctx(), self.workspace.shortcuts.keys(command));
-                        let text = if recording { "Press keys" } else if command == Command::Deselect && keys.is_empty() { "Esc" } else if keys.is_empty() { "None" } else { &keys };
+                        let keys = shortcut_text(ui.ctx(), self.workspace.shortcuts.keys(command));
+                        let text = match &*keys {
+                            _ if recording => "Press keys",
+                            "" if command == Command::Deselect => "Esc",
+                            "" => "None",
+                            keys => keys,
+                        };
                         ui.scope(|ui| {
                             ui.set_max_width(ui.available_width() - 120.0);
                             rslicer_ui::truncated(ui, command.title(), Type::Body, c.ink);

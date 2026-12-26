@@ -13,6 +13,7 @@ use rslicer_app::engine::{Calibration, Shape};
 use rslicer_app::printers::pretend::{self, Pretend};
 use rslicer_app::state::catalogue::Scope;
 use rslicer_app::state::command::Command;
+use rslicer_app::state::customizing::{Accent, Density};
 use rslicer_app::state::picking;
 use rslicer_app::state::prefs::{Prefs, ThemeChoice, parse_key};
 use rslicer_app::state::settings_list::Target;
@@ -32,12 +33,31 @@ const P1S: &str = "rslicer:bambu/p1s";
 type Screen = (&'static str, [f32; 2], bool, fn(&mut App));
 
 const LARGE: [f32; 2] = [1440.0, 900.0];
+/// A window beside others.
 const NORMAL: [f32; 2] = [1200.0, 780.0];
-const SMALL: [f32; 2] = [880.0, 600.0];
+/// The smallest window.
+const SMALL: [f32; 2] = [900.0, 600.0];
 
 const SCREENS: &[Screen] = &[
-    ("welcome", NORMAL, false, |_| {}),
-    ("welcome-dark", NORMAL, true, |_| {}),
+    ("empty", LARGE, false, |_| {}),
+    ("empty-dark", LARGE, true, |_| {}),
+    ("empty-small", SMALL, false, |_| {}),
+    ("focus", LARGE, false, |app| {
+        model(app);
+        app.shell.workspace.run(Command::Focus);
+    }),
+    ("narrow", [1040.0, 720.0], false, model),
+    ("narrow-both", [1040.0, 720.0], false, model),
+    ("wide", [2560.0, 1440.0], false, model),
+    ("taste-dark", LARGE, true, |app| {
+        model(app);
+        let prefs = &mut app.shell.workspace.prefs;
+        (prefs.accent, prefs.density, prefs.reduce_transparency) = (Accent::Teal, Density::Compact, true);
+    }),
+    ("printers-place", LARGE, false, |app| {
+        model(app);
+        app.shell.workspace.show(Surface::Place(Place::Printers));
+    }),
     ("first-run", NORMAL, false, |_| {}),
     ("first-run-maker", NORMAL, false, |app| app.shell.presets().show_maker("Bambu Lab")),
     ("first-run-printer-dark", NORMAL, true, |app| {
@@ -341,7 +361,7 @@ const SCREENS: &[Screen] = &[
             DAffine3::from_translation(to) * p.transform
         });
         w.tool = Tool::Move;
-        app.shell.problems_open = true;
+        w.show(Surface::Page(InspectorPage::Problems));
     }),
     ("search", NORMAL, false, |app| {
         model(app);
@@ -466,9 +486,17 @@ const SCREENS: &[Screen] = &[
     }),
     ("small", SMALL, false, model),
     ("small-toolpaths-dark", SMALL, true, toolpaths),
-    ("scaled", NORMAL, false, |app| {
+    ("scaled", LARGE, false, |app| {
         model(app);
         app.shell.workspace.prefs.scale = 1.5;
+    }),
+    ("scaled-most", [1800.0, 1200.0], false, |app| {
+        model(app);
+        app.shell.workspace.prefs.scale = 2.0;
+    }),
+    ("scaled-least", LARGE, false, |app| {
+        model(app);
+        app.shell.workspace.prefs.scale = 0.8;
     }),
 ];
 
@@ -751,7 +779,7 @@ fn connections(screen: &str) -> Vec<PrinterConfig> {
         "printers-busy-dark" | "printers-skip" => vec![one("busy", "Workshop P1S")],
         "print-nozzle" => vec![one("other-nozzle", "Workshop P1S")],
         "printers-problems" => vec![one("fault-locked", "Workshop P1S")],
-        "printers-many" | "print" | "print-dark" => vec![
+        "printers-many" | "printers-place" | "model" | "model-dark" | "print" | "print-dark" => vec![
             one("idle", "Workshop P1S"),
             PrinterConfig { model: "Bambu Lab X1 Carbon".into(), ..one("busy", "Upstairs") },
             PrinterConfig { model: "Bambu Lab A1 mini".into(), ..one("away", "Old mini") },
@@ -817,6 +845,7 @@ fn main() {
                 let mut app = App::new(cc, services, prefs, None).expect("the app starts");
                 // As the window has on macOS, where the menu bar holds the menus.
                 app.shell.menu_button = false;
+                app.shell.title_inset = 74.0;
                 prepare(&mut app);
                 app
             });
@@ -827,6 +856,10 @@ fn main() {
                 break;
             }
             std::thread::sleep(Duration::from_millis(5));
+        }
+        if *name == "narrow-both" {
+            harness.state_mut().shell.workspace.run(Command::LeftPanel);
+            harness.run_steps(30);
         }
         if name.starts_with("print") {
             // Printers answer on their own time.
@@ -892,9 +925,13 @@ fn main() {
             harness.hover_at(at);
         }
         if name.starts_with("paint-") {
-            // Onto the front of the sphere, which is in the middle.
+            // Onto the front of the sphere.
             harness.run_steps(30);
-            harness.hover_at(harness.ctx.content_rect().center() + vec2(-20.0, 40.0));
+            let w = &harness.state().shell.workspace;
+            let bounds = w.world_bounds(&w.document().objects[0].instances[0]);
+            let front = bounds.center().with_y(bounds.min.y);
+            let at = harness.state_mut().shell.viewport().on_screen(front).expect("in view");
+            harness.hover_at(at + vec2(0.0, 40.0));
         }
         if *name == "measure" {
             harness.run_steps(30);

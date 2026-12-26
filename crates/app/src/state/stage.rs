@@ -262,6 +262,8 @@ impl Layout {
 
 /// Windows narrower than this fold the left panel by themselves.
 const NARROW: f32 = 1180.0;
+/// Windows narrower than this have room for one panel only.
+const TIGHT: f32 = 780.0;
 /// How often a word says how to get back from the focus mode.
 const HINTS: u32 = 3;
 
@@ -278,6 +280,7 @@ pub struct Stage {
     is_for_print: bool,
     is_focused: bool,
     is_narrow: bool,
+    is_tight: bool,
     /// The user opened the left panel although the window is narrow.
     has_left: bool,
 }
@@ -357,6 +360,12 @@ impl Workspace {
         self.stage.view == Place::Preview
     }
 
+    /// Whether the toolpaths on show are those of an earlier version, with no newer ones on their way.
+    pub fn shows_old_toolpaths(&self) -> bool {
+        let plate = self.plate();
+        self.stage.place == Place::Preview && self.is_stale(plate) && !self.is_slicing(plate)
+    }
+
     /// Brings something into view, whatever hides it now.
     pub fn show(&mut self, surface: Surface) {
         match surface {
@@ -410,6 +419,7 @@ impl Workspace {
     /// Makes room for something in the inspector.
     fn open_inspector(&mut self) {
         self.stage.is_focused = false;
+        self.stage.has_left &= !self.stage.is_tight;
         self.prefs.layout.of_mut(self.stage.place).inspector.open = true;
     }
 
@@ -435,6 +445,7 @@ impl Workspace {
 
     /// Tells how wide the window is, in points of the interface as it is scaled.
     pub fn fit_window(&mut self, width: f32) {
+        self.stage.is_tight = width < TIGHT;
         let is_narrow = width < NARROW;
         if is_narrow != self.stage.is_narrow {
             (self.stage.is_narrow, self.stage.has_left) = (is_narrow, false);
@@ -446,9 +457,17 @@ impl Workspace {
         let panel = self.prefs.layout.of(self.stage.place).side(side);
         let is_open = match side {
             Side::Left if self.stage.is_narrow => self.stage.has_left,
+            Side::Inspector if self.stage.is_tight && self.stage.has_left => false,
             _ => panel.open,
         };
         (is_open && !self.stage.is_focused).then_some(panel.width)
+    }
+
+    /// Whether the inspector has anything to say here: the settings do not change a finished file, and are not about the
+    /// printers.
+    pub fn has_inspector(&self) -> bool {
+        let is_about_settings = *self.stage.page() == InspectorPage::Settings;
+        !is_about_settings || self.stage.place.is_of_project() && !self.is_viewing()
     }
 
     pub fn toggle_panel(&mut self, side: Side) {
@@ -457,6 +476,8 @@ impl Workspace {
         if side == Side::Left && self.stage.is_narrow {
             // What fits in a narrow window says nothing about what is wanted in a wide one.
             self.stage.has_left = is_open;
+        } else if side == Side::Inspector && is_open {
+            self.open_inspector();
         } else {
             self.prefs.layout.of_mut(self.stage.place).side_mut(side).open = is_open;
         }
@@ -582,6 +603,10 @@ mod tests {
         assert_eq!(w.panel(Side::Left), None);
         w.run(Command::LeftPanel);
         assert!(w.panel(Side::Left).is_some(), "it can be opened all the same");
+        w.fit_window(700.0);
+        assert!(w.panel(Side::Left).is_some() && w.panel(Side::Inspector).is_none(), "one at a time");
+        w.run(Command::FindSetting);
+        assert!(w.panel(Side::Left).is_none() && w.panel(Side::Inspector).is_some());
         w.fit_window(1400.0);
         w.fit_window(1100.0);
         assert_eq!(w.panel(Side::Left), None);

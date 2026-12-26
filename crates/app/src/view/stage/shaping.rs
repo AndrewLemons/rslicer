@@ -2,7 +2,7 @@
 
 use std::sync::Arc;
 
-use egui::{Id, PointerButton, Pos2, Rect, Stroke, Ui};
+use egui::{Id, PointerButton, Rect, Stroke, Ui};
 use glam::{DAffine3, DVec2, DVec3, Vec3};
 use rslicer_mesh::{BooleanOp, Connector, ConnectorKind, Mesh};
 use rslicer_render::{Gizmo, GizmoDrag, GizmoMode, Instance, SectionPlane};
@@ -14,7 +14,7 @@ use rslicer_ui::{
 use super::matrix;
 use super::paint::number;
 use crate::state::workspace::{Joint, Keep, Thinning, Tool, angles, counted};
-use crate::view::{Shell, fitted};
+use crate::view::{Shell, Slot, fitted};
 
 /// What the cut tool keeps between frames.
 #[derive(Default)]
@@ -149,10 +149,10 @@ impl Shell {
         }
     }
 
-    pub(super) fn knife_panel(&mut self, ui: &mut Ui, at: Pos2) {
+    pub(super) fn knife_panel(&mut self, ui: &mut Ui, slot: Slot) {
         let mut cut = false;
         let mut place = false;
-        fitted(ui, Id::unique("knife"), at, WIDTH, |ui| {
+        fitted(ui, Id::unique("knife"), slot, WIDTH, |ui| {
             let Some(knife) = &mut self.workspace.knife else { return };
             let c = colors(ui);
             ui.horizontal(|ui| {
@@ -257,12 +257,12 @@ impl Shell {
 
     // ---- Simplify ----
 
-    pub(super) fn simplify_panel(&mut self, ui: &mut Ui, at: Pos2) {
+    pub(super) fn simplify_panel(&mut self, ui: &mut Ui, slot: Slot) {
         let Some(draft) = &self.workspace.draft else { return };
         let ([before, now], old) = (draft.triangles(), draft.thinning);
         let mut new: Thinning = old;
         let (mut done, mut back) = (false, false);
-        fitted(ui, Id::unique("simplify"), at, WIDTH, |ui| {
+        fitted(ui, Id::unique("simplify"), slot, WIDTH, |ui| {
             let c = colors(ui);
             label(ui, "Simplify", Type::Strong);
             segmented(ui, &mut new.by_count, &[(false, "By accuracy"), (true, "By size")], true);
@@ -300,12 +300,12 @@ impl Shell {
 
     // ---- Join or subtract ----
 
-    pub(super) fn combine_panel(&mut self, ui: &mut Ui, at: Pos2) {
+    pub(super) fn combine_panel(&mut self, ui: &mut Ui, slot: Slot) {
         let names = self.workspace.combinable();
         let mut apply = false;
         let (op, base) = &mut self.viewport.combine;
         *base = (*base).min(names.len().saturating_sub(1));
-        fitted(ui, Id::unique("combine"), at, WIDTH, |ui| {
+        fitted(ui, Id::unique("combine"), slot, WIDTH, |ui| {
             let c = colors(ui);
             label(ui, "Join or subtract", Type::Strong);
             let ops = [

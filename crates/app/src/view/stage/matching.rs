@@ -1,20 +1,20 @@
 //! The panel that gives the colours of a new model their filaments.
 
-use egui::{Id, Pos2, Ui};
+use egui::{Id, Ui};
 use rslicer_ui::theme::{Type, colors};
 use rslicer_ui::{Button, Icon, Select, SelectItem, label, label_color, truncated};
 
 use super::paint::number;
 use crate::state::workspace::MOST_COLORS;
-use crate::view::{Shell, fitted, rgb};
+use crate::view::{Shell, Slot, fitted, rgb};
 
 impl Shell {
-    pub(super) fn matching_panel(&mut self, ui: &mut Ui, at: Pos2, width: f32) {
+    pub(super) fn matching_panel(&mut self, ui: &mut Ui, slot: Slot, width: f32) {
         let Some(matching) = &self.workspace.matching else { return };
         let (name, colors_of): (_, Vec<_>) = (matching.name.clone(), matching.colors().collect());
         let (can_vary, most) = (matching.can_vary(), matching.most);
         let w = &mut self.workspace;
-        fitted(ui, Id::unique("matching"), at, width, |ui| {
+        fitted(ui, Id::unique("matching"), slot, width, |ui| {
             let c = colors(ui);
             label(ui, "Colors and filaments", Type::Strong);
             truncated(ui, &name, Type::Small, c.ink_3);

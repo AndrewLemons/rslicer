@@ -7,17 +7,17 @@ mod spool_edit;
 use std::time::Duration;
 
 use egui::{
-    Align, Color32, CornerRadius, Id, Layout, Popup, Rect, Sense, Stroke, StrokeKind, TextureHandle,
-    TextureOptions, Ui, WidgetInfo, vec2,
+    Align, Color32, CornerRadius, Id, Layout, Popup, Rect, ScrollArea, Sense, Stroke, StrokeKind,
+    TextureHandle, TextureOptions, Ui, WidgetInfo, vec2,
 };
 use rslicer_device::{
     Activity, Command as Order, Device, Error, HostKind, Link, PrinterConfig, PrinterStatus, login,
 };
-use rslicer_ui::theme::{COMPACT_HEIGHT, RADIUS, Type, colors, focus_ring};
+use rslicer_ui::theme::{COMPACT_HEIGHT, RADIUS, Type, colors, focus_ring, space};
 use rslicer_ui::{
-    Button, ButtonKind, Icon, NumberField, Section, Select, SelectItem, badge, empty_state, hairline,
-    icon_button, label, label_color, notice, progress_bar, secret_field, segmented, switch, text_field,
-    truncated,
+    Button, ButtonKind, Icon, NumberField, Section, Select, SelectItem, TreeRow, badge, empty_state,
+    hairline, icon_button, label, label_color, notice, progress_bar, secret_field, section_header, segmented,
+    switch, text_field, truncated,
 };
 
 use crate::printers::{AttemptState, open_page, spools};
@@ -26,12 +26,14 @@ use crate::state::printer::{
     self, AXES, Complaint, Heater, Mood, SPEED_LEVELS, Speed, SpoolAction, SpoolTile,
 };
 use crate::state::stage::{PrinterPage, Surface};
+use crate::state::tone::Tone;
 use crate::state::workspace::{
     Again, Pending, Transfer, TransferState, connection_kinds, is_known, transfers,
 };
 use crate::view::images::Images;
 use crate::view::sheets::presets::fit;
-use crate::view::{Shell, menu_row, tone_look};
+use crate::view::shell::{self, cover};
+use crate::view::{Region, Shell, menu_row, tone_look};
 
 #[derive(Default)]
 pub struct PrinterSheet {
@@ -59,9 +61,66 @@ impl Shell {
         self.follow_stage();
     }
 
+    // ---- The place ----
+
+    /// Everything about the printers, in one column over the stage.
+    pub(super) fn printers_stage(&mut self, ui: &mut Ui, layout: &shell::Layout) {
+        const WIDTH: f32 = 600.0;
+        let stage = layout.stage;
+        let size = vec2(WIDTH.min(stage.width()), stage.height());
+        let rect = Rect::from_center_size(stage.center(), size);
+        cover(ui, Id::unique("printers"), rect);
+        rslicer_ui::Surface::panel().backdrop(layout.backdrop).show_in(ui, rect, |ui| {
+            let page = format!("{:?}", self.workspace.stage().printer());
+            ScrollArea::vertical().id_salt(page).auto_shrink([false, false]).show(ui, |ui| {
+                egui::Frame::new().inner_margin(space::XL).show(ui, |ui| {
+                    ui.spacing_mut().item_spacing.y = space::M;
+                    self.printers_sheet(ui);
+                });
+            });
+        });
+    }
+
+    /// The printers of the user, for the left panel.
+    pub(super) fn printer_list(&mut self, ui: &mut Ui) {
+        let entries = self.workspace.printer_entries(&self.printers);
+        let on_show = self.workspace.stage().printer().clone();
+        egui::Frame::new().inner_margin(egui::Margin::symmetric(12, 4)).show(ui, |ui| {
+            let count = entries.len().to_string();
+            section_header(ui, "Printers", Some(&count), |ui| {
+                if icon_button(ui, Icon::Plus, "New printer").clicked() {
+                    self.add_connection();
+                }
+            });
+        });
+        let mut chosen = None;
+        ScrollArea::vertical().id_salt("printer list").show(ui, |ui| {
+            egui::Frame::new().inner_margin(egui::Margin::symmetric(6, 0)).show(ui, |ui| {
+                for entry in entries {
+                    let id = Id::unique(("printer", &entry.id));
+                    let is_here =
+                        matches!(&on_show, PrinterPage::One(one) if Some(one) == entry.connection.as_ref());
+                    let (icon, ink, _) = tone_look(colors(ui), entry.mood.tone());
+                    let icon = if entry.mood.tone() == Tone::Plain { Icon::Printer } else { icon };
+                    let row = TreeRow::new(id, &entry.name).flat().selected(is_here).icon(icon, ink);
+                    let row = row.detail(entry.mood.label()).show(ui).row;
+                    if self.regions[Region::Left as usize].is_none() {
+                        self.begins(Region::Left, id);
+                    }
+                    if row.on_hover_text(&entry.text).clicked() {
+                        chosen = Some(entry.connection);
+                    }
+                }
+            });
+        });
+        if let Some(connection) = chosen {
+            self.show_printer(connection);
+        }
+    }
+
     // ---- Pages ----
 
-    pub(super) fn printers_sheet(&mut self, ui: &mut Ui) {
+    fn printers_sheet(&mut self, ui: &mut Ui) {
         match self.workspace.stage().printer().clone() {
             PrinterPage::Overview => match self.workspace.prefs.connections.as_slice() {
                 [] => self.no_printers(ui),

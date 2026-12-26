@@ -1,4 +1,4 @@
-//! Tasks that take over the right panel and leave the viewport usable.
+//! Pages that need room: a sheet over the dimmed scene.
 
 pub(super) mod calibrating;
 pub(super) mod libraries;
@@ -6,42 +6,30 @@ mod preferences;
 pub(super) mod presets;
 mod shortcuts;
 
-use egui::{Id, ScrollArea, Ui};
-use rslicer_ui::theme::{Type, colors};
-use rslicer_ui::{Icon, hairline, label, label_color, switch};
+use egui::{Id, ScrollArea, Ui, Vec2, vec2};
+use rslicer_ui::theme::{Type, colors, size, space};
+use rslicer_ui::{Icon, Segment, Segments, label, label_color, switch};
 
 use self::calibrating::Calibrating;
 use self::libraries::LibrarySheet;
 use self::presets::PresetSheet;
 use crate::state::command::Command;
-use crate::state::stage::{InspectorPage, Place, PrinterPage, Sheet, Surface};
-use crate::view::Shell;
+use crate::state::stage::{LibraryTab, Place, PrinterPage, Sheet, Surface};
 use crate::view::printers::PrinterSheet;
+use crate::view::{Layout, Shell};
 
 #[derive(Default)]
 pub struct Sheets {
     query: String,
     recording: Option<Command>,
-    /// The title of the one that was drawn last, and the button that closes it.
-    shown: Option<(&'static str, Id)>,
-    /// What had the focus before a sheet took it.
-    before: Option<Id>,
     pub presets: PresetSheet,
     pub printers: PrinterSheet,
     pub calibrating: Calibrating,
     pub libraries: LibrarySheet,
 }
 
-/// What takes the place of the settings at the right.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub(super) enum Shown {
-    Send,
-    Printers,
-    Sheet(Sheet),
-}
-
 /// See [`Shell::follow_stage`].
-pub(super) type Followed = (Option<Shown>, PrinterPage);
+pub(super) type Followed = (Option<Sheet>, Place, PrinterPage);
 
 impl Sheets {
     /// The next key press is a new shortcut, not a command.
@@ -51,117 +39,89 @@ impl Sheets {
 }
 
 impl Shell {
-    pub(super) fn sheet(&self) -> Option<Shown> {
-        let stage = self.workspace.stage();
-        match (stage.sheet(), stage.page(), stage.place()) {
-            (Some(sheet), ..) => Some(Shown::Sheet(sheet)),
-            (_, _, Place::Printers) => Some(Shown::Printers),
-            (_, InspectorPage::Send, _) => Some(Shown::Send),
-            _ => None,
-        }
-    }
-
     /// Ends what belongs to a page once another one is on show, however that came about.
     pub(super) fn follow_stage(&mut self) {
-        let now = (self.sheet(), self.workspace.stage().printer().clone());
+        let stage = self.workspace.stage();
+        let now = (stage.sheet(), stage.place(), stage.printer().clone());
         if now == self.followed {
             return;
         }
-        let (before, page_before) = std::mem::replace(&mut self.followed, now.clone());
-        let (now, page) = now;
-        let is_library = |shown| matches!(shown, Some(Shown::Sheet(Sheet::Library(_) | Sheet::FirstRun)));
-        if before != now {
+        let before = std::mem::replace(&mut self.followed, now.clone());
+        let is_library = |sheet| matches!(sheet, Some(Sheet::Library(_) | Sheet::FirstRun));
+        if before.0 != now.0 {
             self.sheets.recording = None;
-            if before == Some(Shown::Printers) {
-                self.sheets.printers.close();
-            }
-            if is_library(before) && !is_library(now) {
+            if is_library(before.0) && !is_library(now.0) {
                 self.sheets.presets.close();
                 self.sheets.libraries = LibrarySheet::default();
             }
         }
-        let is_on = |shown, page: &PrinterPage, wanted| shown == Some(Shown::Printers) && *page == wanted;
-        if is_on(now, &page, PrinterPage::Adding) {
+        if before.1 == Place::Printers && now.1 != Place::Printers {
+            self.sheets.printers.close();
+        }
+        let is_on = |(_, place, page): &Followed, wanted| *place == Place::Printers && *page == wanted;
+        if is_on(&now, PrinterPage::Adding) {
             self.printers.start_search();
-        } else if is_on(before, &page_before, PrinterPage::Adding) {
+        } else if is_on(&before, PrinterPage::Adding) {
             self.printers.stop_search();
         }
-        if is_on(before, &page_before, PrinterPage::Connection) {
+        if is_on(&before, PrinterPage::Connection) && !is_on(&now, PrinterPage::Connection) {
             self.printers.stop_attempt();
         }
     }
 
-    pub(super) fn show_sheet(&mut self, ui: &mut Ui, sheet: Shown) {
-        let title = match sheet {
-            Shown::Send => InspectorPage::Send.title(),
-            Shown::Printers => Place::Printers.label(),
-            Shown::Sheet(sheet) => sheet.title(),
-        };
-        let focused = ui.memory(|m| m.focused());
-        let header = egui::Margin { left: 16, right: 10, top: 12, bottom: 10 };
-        let close =
-            egui::Frame::new().inner_margin(header).show(ui, |ui| rslicer_ui::sheet_header(ui, title)).inner;
-        hairline(ui);
-        let body = egui::Margin { left: 16, right: 16, top: 14, bottom: 16 };
-        let is_presets = match sheet {
-            Shown::Sheet(Sheet::FirstRun) => true,
-            Shown::Sheet(Sheet::Library(tab)) => tab.scope().is_some(),
-            _ => false,
-        };
-        if sheet == Shown::Sheet(Sheet::Shortcuts) || is_presets {
+    /// The sheet that is open.
+    pub(super) fn sheets(&mut self, ui: &mut Ui, layout: &Layout) {
+        let Some(sheet) = self.workspace.stage().sheet() else { return self.sheet_visit.leave(ui) };
+        let ctx = ui.ctx().clone();
+        let focused = ctx.memory(|m| m.focused());
+        // Esc then means that no key is wanted after all.
+        let is_recording = self.sheets.is_recording();
+        let id = Id::unique("sheet");
+        let place = layout.sheet(room(sheet));
+        let shown = rslicer_ui::sheet(&ctx, id, sheet.title(), place, |ui| match sheet {
             // These bring their own scrolling list.
-            egui::Frame::new().inner_margin(body).show(ui, |ui| {
-                ui.spacing_mut().item_spacing.y = 8.0;
-                if is_presets { self.presets_sheet(ui) } else { self.shortcuts_sheet(ui) }
-            });
-        } else {
-            ScrollArea::vertical().id_salt(title).auto_shrink([false, false]).show(ui, |ui| {
-                egui::Frame::new().inner_margin(body).show(ui, |ui| {
-                    ui.spacing_mut().item_spacing.y = 8.0;
-                    match sheet {
-                        Shown::Send => self.print_sheet(ui),
-                        Shown::Printers => self.printers_sheet(ui),
-                        Shown::Sheet(Sheet::Calibrate) => self.calibration_sheet(ui),
-                        Shown::Sheet(Sheet::Library(_)) => self.libraries_sheet(ui),
-                        _ => self.preferences_sheet(ui),
-                    }
-                });
-            });
-        }
-        if self.sheets.shown.is_none_or(|(shown, _)| shown != title) {
-            // Who works with the keyboard is in the sheet now, unless a field in it has asked for the focus already.
-            let now = ui.memory(|m| m.focused());
-            if self.sheets.shown.is_none() {
-                self.sheets.before = focused;
-            }
-            if now == focused {
-                close.request_focus();
-            }
-            self.sheets.shown = Some((title, close.id));
-        }
-        if close.clicked() {
-            match sheet {
-                Shown::Sheet(_) => _ = self.workspace.close_sheet(),
-                Shown::Send => _ = self.workspace.back(),
-                Shown::Printers => {
-                    let view = self.workspace.stage().view();
-                    self.workspace.show(Surface::Place(view));
-                }
-            }
+            Sheet::FirstRun => self.presets_sheet(ui),
+            Sheet::Library(tab) if tab.scope().is_some() => self.presets_sheet(ui),
+            Sheet::Shortcuts => self.shortcuts_sheet(ui),
+            Sheet::Library(_) => scrolled(ui, |ui| self.libraries_sheet(ui)),
+            Sheet::Calibrate => scrolled(ui, |ui| self.calibration_sheet(ui)),
+            Sheet::Preferences => scrolled(ui, |ui| self.preferences_sheet(ui)),
+        });
+        self.sheet_visit.enter(ui, id.with(sheet.title()), focused, &shown.close);
+        let has_changed = self.workspace.stage().sheet() != Some(sheet);
+        let is_kept = has_changed || is_recording && !shown.close.clicked();
+        if shown.is_closed && !is_kept {
+            self.workspace.close_sheet();
         }
     }
 
-    /// Gives the focus back after a sheet was closed.
-    pub(super) fn leave_sheet(&mut self, ui: &Ui) {
-        let Some((_, close)) = self.sheets.shown.take() else { return };
-        let before = self.sheets.before.take().filter(|id| ui.ctx().read_response(*id).is_some());
-        ui.memory_mut(|m| match (m.focused(), before) {
-            (Some(now), Some(before)) if now == close => m.request_focus(before),
-            (None, Some(before)) => m.request_focus(before),
-            (Some(now), None) if now == close => m.surrender_focus(close),
-            _ => {}
-        });
+    /// The parts of the library.
+    fn library_tabs(&mut self, ui: &mut Ui, tab: LibraryTab) {
+        let items = LibraryTab::ALL.map(|tab| Segment::new(tab.label()));
+        let chosen = LibraryTab::ALL.iter().position(|one| *one == tab);
+        let segments = Segments::new(Id::unique("library tabs"), "Part of the library", &items);
+        if let Some(index) = segments.width(ui.available_width().min(440.0)).show(ui, chosen) {
+            self.sheets.presets.close();
+            self.workspace.show(Surface::Sheet(Sheet::Library(LibraryTab::ALL[index])));
+        }
     }
+}
+
+/// How large a sheet is at most.
+fn room(sheet: Sheet) -> Vec2 {
+    match sheet {
+        Sheet::Library(_) | Sheet::FirstRun => vec2(880.0, 640.0),
+        Sheet::Preferences | Sheet::Shortcuts | Sheet::Calibrate => vec2(600.0, 640.0),
+    }
+}
+
+fn scrolled(ui: &mut Ui, add: impl FnOnce(&mut Ui)) {
+    ScrollArea::vertical().auto_shrink([false, false]).show(ui, |ui| {
+        ui.spacing_mut().item_spacing.y = space::M;
+        // Clear of the bar.
+        ui.set_max_width(ui.available_width() - size::ICON_SMALL);
+        add(ui);
+    });
 }
 
 /// A selectable line with a detail on the right.

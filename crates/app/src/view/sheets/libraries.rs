@@ -11,6 +11,7 @@ use rslicer_ui::{
 };
 
 use crate::state::shelf::{Listed, Review, Task, library_id, place_of};
+use crate::state::stage::LibraryTab;
 use crate::state::workspace::{Details, counted, in_words, reveal};
 use crate::view::{Shell, SystemRequest, menu_row};
 
@@ -36,6 +37,7 @@ struct Creating {
 
 impl Shell {
     pub(in crate::view) fn libraries_sheet(&mut self, ui: &mut Ui) {
+        self.library_tabs(ui, LibraryTab::Libraries);
         let c = colors(ui);
         let task = self.workspace.library_task().map(|task| task.label());
         if let Some(task) = task {
@@ -310,11 +312,11 @@ impl Shell {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
             let hint = "Its web address";
-            let width = ui.available_width() - 100.0;
+            let width = ui.available_width() - 110.0;
             let field = text_field(ui, Id::unique("library-address"), hint, &mut sheet.address, hint, width);
             add = field.lost_focus() && ui.input(|i| i.key_pressed(egui::Key::Enter));
             let can_add = !sheet.address.trim().is_empty() && !is_busy;
-            add |= ui.add_enabled(can_add, Button::new("Add")).clicked();
+            add |= ui.add_enabled(can_add, Button::new("Add library")).clicked();
             add &= can_add;
             if icon_button(ui, Icon::FolderOpen, "Use a folder on this computer").clicked() {
                 self.system.push(SystemRequest::AddLibrary);

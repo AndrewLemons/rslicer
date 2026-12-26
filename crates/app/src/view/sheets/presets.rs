@@ -111,13 +111,7 @@ impl Shell {
                 label_color(ui, text, Type::Body, colors(ui).ink_2);
             }
         } else if !self.sheets.presets.is_adding {
-            let scopes =
-                [(Scope::Printer, "Printers"), (Scope::Filament, "Filaments"), (Scope::Print, "Qualities")];
-            let mut chosen = scope;
-            if segmented(ui, &mut chosen, &scopes, true) {
-                self.sheets.presets.close();
-                self.workspace.show(Surface::Sheet(Sheet::Library(LibraryTab::of(chosen))));
-            }
+            self.library_tabs(ui, LibraryTab::of(scope));
             self.problem_notice(ui);
         }
         let sheet = &self.sheets.presets;

@@ -149,13 +149,7 @@ fn main() {
             focus_top: false,
             fade: 0.0,
         }],
-        ..Scene::empty(Backdrop {
-            top: [237, 240, 239],
-            bottom: [216, 221, 219],
-            bed: [250, 251, 250],
-            grid: [160, 168, 165],
-            accent: [35, 73, 198],
-        })
+        ..Scene::new(SceneLook::light())
     };
     let all = Visibility::default();
     for (name, scene) in [

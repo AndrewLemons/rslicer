@@ -171,9 +171,9 @@ pub fn taste() -> SystemTaste {
     }
 }
 
-/// Centres the window buttons on the top bar, `center` points below the edge of the window. Cheap enough for every
-/// frame, which it takes: the system puts them back whenever the window is resized.
-pub fn place_window_buttons(center: f64) {
+/// Moves the window buttons into the capsule at the left of the top row: `right` points from where the system puts them,
+/// their middle `center` points below the edge of the window. Cheap enough for every frame, which it takes: the system puts them back whenever the window is resized.
+pub fn place_window_buttons(right: f64, center: f64) {
     let Some(main) = MainThreadMarker::new() else { return };
     for window in NSApplication::sharedApplication(main).windows() {
         let Some(close) = window.standardWindowButton(NSWindowButton::CloseButton) else { continue };
@@ -185,11 +185,12 @@ pub fn place_window_buttons(center: f64) {
         let height = center + button.size.height / 2.0 + button.origin.y;
         let mut frame = bar.frame();
         if window.styleMask().contains(NSWindowStyleMask::FullScreen)
-            || (frame.size.height - height).abs() < 0.5
+            || ((frame.size.height - height).abs() < 0.5 && (frame.origin.x - right).abs() < 0.5)
         {
             continue;
         }
         frame.size.height = height;
+        frame.origin.x = right;
         frame.origin.y = window.frame().size.height - height;
         bar.setFrame(frame);
     }

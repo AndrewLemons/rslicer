@@ -7,8 +7,13 @@ use rslicer_presets::OwnLibrary;
 use rslicer_ui::theme::{Type, colors};
 use rslicer_ui::{Icon, icon_button, label, truncated};
 
+use rslicer_config::OptionId;
+
 use crate::state::catalogue::Setting;
 use crate::state::origins::Origin;
+use crate::state::settings_list::Target;
+use crate::state::workspace::{open_text, reveal};
+use crate::view::Shell;
 
 pub const WIDTH: f32 = 306.0;
 
@@ -18,6 +23,29 @@ pub enum FileAction {
     Show(PathBuf),
     /// Open it in the editor for text.
     Open(PathBuf),
+}
+
+impl FileAction {
+    pub fn run(&self) {
+        match self {
+            Self::Show(path) => reveal(path),
+            Self::Open(path) => open_text(path),
+        }
+    }
+}
+
+impl Shell {
+    pub(super) fn provenance(&mut self, ui: &mut Ui, target: &Target, id: OptionId) {
+        let w = &self.workspace;
+        let Some(setting) = w.catalogue.find(id) else { return };
+        let file = |origin: &Origin| {
+            let file = origin.file.as_ref()?;
+            w.file_of(file.kind, &file.key)
+        };
+        if let Some(action) = chain(ui, setting, &w.origins(target, id), file) {
+            action.run();
+        }
+    }
 }
 
 /// `Standard, for 0.4 mm nozzles`.
@@ -34,7 +62,8 @@ pub fn chain(
 ) -> Option<FileAction> {
     let c = colors(ui);
     let mut action = None;
-    ui.set_width(WIDTH);
+    let width = WIDTH.min(ui.available_width());
+    ui.set_width(width);
     ui.spacing_mut().item_spacing = vec2(6.0, 0.0);
     label(ui, &setting.title, Type::Strong);
     ui.add_space(6.0);
@@ -57,7 +86,7 @@ pub fn chain(
             }
             ui.vertical(|ui| {
                 ui.add_space(3.0);
-                ui.set_width(WIDTH - if is_own { 86.0 } else { 56.0 });
+                ui.set_width(width - if is_own { 86.0 } else { 56.0 });
                 let value = setting.display(&origin.value);
                 let (style, ink) = if i == 0 { (Type::Strong, c.ink) } else { (Type::Body, c.ink_3) };
                 truncated(ui, &value, style, ink);

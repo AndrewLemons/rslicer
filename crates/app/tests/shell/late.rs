@@ -62,8 +62,12 @@ pub fn says(harness: &Harness<'static, App>, text: &str) -> bool {
     harness.query_all_by(|node| node.value().is_some_and(|value| value.contains(text))).next().is_some()
 }
 
+/// Clicks on a button or an item of a menu.
 pub fn click(harness: &mut Harness<'static, App>, label: &str) {
-    harness.get_by_role_and_label(Role::Button, label).click();
+    let is_it = |node: &egui_kittest::kittest::AccessKitNode| {
+        [Role::Button, Role::MenuItem].contains(&node.role()) && node.label().as_deref() == Some(label)
+    };
+    harness.get_by(is_it).click();
     harness.run_steps(4);
 }
 
@@ -536,7 +540,8 @@ fn a_sheet_takes_the_focus_and_gives_it_back() {
     press(&mut harness, Modifiers::NONE, Key::Tab);
     let inside =
         |harness: &Harness<'static, App>| harness.ctx.read_response(focused(harness).unwrap()).unwrap().rect;
-    assert!(inside(&harness).left() > 1000.0, "the next stop is in the sheet");
+    let sheet = harness.get_by_role_and_label(Role::Dialog, "Preferences").rect();
+    assert!(sheet.contains_rect(inside(&harness)), "the next stop is in the sheet");
     click(&mut harness, "Close");
     assert_eq!(focused(&harness), Some(before));
 }

@@ -1,19 +1,21 @@
 //! How it is printed: printer, filament and quality on top, their settings below.
 
 mod pages;
+mod problems;
 mod provenance;
 mod setting_row;
 mod settings;
 pub(super) mod setup;
 
-use egui::{Id, Ui};
+use egui::{Id, ScrollArea, Ui};
 use rslicer_config::OptionId;
-use rslicer_ui::hairline;
+use rslicer_ui::theme::space;
+use rslicer_ui::{hairline, page_header};
 
 use crate::state::settings_list::Target;
 use crate::state::stage::InspectorPage;
 use crate::state::workspace::Offered;
-use crate::view::Shell;
+use crate::view::{Region, Shell};
 
 #[derive(Default)]
 pub struct SettingsPanel {
@@ -34,28 +36,63 @@ struct Naming {
     offered: Offered,
 }
 
-pub fn region_id() -> Id {
+/// The field that searches the settings.
+fn search_id() -> Id {
     Id::unique("settings-search")
 }
 
 impl Shell {
-    pub(super) fn right_panel(&mut self, ui: &mut Ui) {
+    pub(super) fn inspector(&mut self, ui: &mut Ui) {
         ui.spacing_mut().item_spacing.y = 0.0;
-        if let Some(sheet) = self.sheet() {
-            return self.show_sheet(ui, sheet);
+        let page = self.workspace.stage().page().clone();
+        if !matches!(page, InspectorPage::Text(..)) {
+            self.settings.text = None;
         }
-        self.leave_sheet(ui);
-        match self.workspace.stage().page().clone() {
-            InspectorPage::Text(target, id) => return self.text_page(ui, &target, id),
-            InspectorPage::SavePreset(scope, slot) => return self.name_preset(ui, scope, slot),
-            _ => (self.settings.text, self.settings.naming) = Default::default(),
+        if !matches!(page, InspectorPage::SavePreset(..)) {
+            self.settings.naming = Naming::default();
         }
-        let frame =
-            egui::Frame::new().inner_margin(egui::Margin { left: 12, right: 12, top: 10, bottom: 12 });
-        frame.show(ui, |ui| self.setup(ui));
+        if page == InspectorPage::Settings {
+            self.page_visit.leave(ui);
+            return self.settings_page(ui);
+        }
+        let focused = ui.memory(|m| m.focused());
+        let back = page_header(ui, page.title(), |_| {});
+        self.begins(Region::Inspector, back.id);
+        if back.clicked() {
+            self.workspace.back();
+        }
+        match &page {
+            InspectorPage::Problems => scrolled(ui, page.title(), |ui| self.problems(ui)),
+            InspectorPage::Send => scrolled(ui, page.title(), |ui| self.print_sheet(ui)),
+            InspectorPage::Provenance(target, id) => {
+                scrolled(ui, page.title(), |ui| self.provenance(ui, target, *id));
+            }
+            // These use the height that is left.
+            InspectorPage::SavePreset(scope, slot) => self.name_preset(ui, *scope, *slot),
+            InspectorPage::Text(target, id) => self.text_page(ui, target, *id),
+            InspectorPage::Settings => {}
+        }
+        self.page_visit.enter(ui, Id::unique(&page), focused, &back);
+    }
+
+    fn settings_page(&mut self, ui: &mut Ui) {
+        self.begins(Region::Inspector, search_id());
+        let margin = egui::Margin { left: 12, right: 12, top: 10, bottom: 12 };
+        egui::Frame::new().inner_margin(margin).show(ui, |ui| self.setup(ui));
         hairline(ui);
+        self.problems_entry(ui);
         self.calibration_card(ui);
         self.plate_settings(ui);
         self.settings_panel(ui);
     }
+}
+
+/// The body of a page that may be higher than the inspector.
+fn scrolled(ui: &mut Ui, title: &str, add: impl FnOnce(&mut Ui)) {
+    ScrollArea::vertical().id_salt(title).auto_shrink([false, false]).show(ui, |ui| {
+        egui::Frame::new().inner_margin(space::INSET).show(ui, |ui| {
+            ui.spacing_mut().item_spacing.y = space::M;
+            add(ui);
+        });
+    });
 }

@@ -1,6 +1,6 @@
 //! Drawing layer heights along an object, and its height ranges.
 
-use egui::{Align2, Color32, CursorIcon, Id, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, Ui, pos2, vec2};
+use egui::{Align2, Color32, CursorIcon, Id, Rect, Sense, Shape, Stroke, StrokeKind, Ui, pos2, vec2};
 use rslicer_model::ObjectId;
 use rslicer_ui::theme::{Type, colors};
 use rslicer_ui::{Button, Icon, NumberField, hairline, icon_button, label, label_color, segmented, slider};
@@ -8,7 +8,8 @@ use rslicer_ui::{Button, Icon, NumberField, hairline, icon_button, label, label_
 use super::paint::number;
 use crate::state::stage::{InspectorPage, Surface};
 use crate::state::workspace::{Pull, Tool, counted};
-use crate::view::{Shell, fitted, floating};
+use crate::view::shell::cover;
+use crate::view::{Layout, Shell, Slot, fitted};
 
 pub(super) const WIDTH: f32 = 252.0;
 /// Of the curve, with room for the numbers beside it.
@@ -54,12 +55,12 @@ impl Shell {
         Some((ladder.object, [(z - half) as f32, (z + half) as f32]))
     }
 
-    pub(super) fn heights_panel(&mut self, ui: &mut Ui, at: Pos2) {
+    pub(super) fn heights_panel(&mut self, ui: &mut Ui, slot: Slot) {
         let object = self.workspace.ladder.as_ref().map(|l| l.object);
         let object = object.and_then(|id| self.workspace.document().object(id)).cloned();
         let has_curve = self.workspace.has_curve();
         let chosen = self.workspace.selected_range();
-        fitted(ui, Id::unique("heights"), at, WIDTH, |ui| {
+        fitted(ui, Id::unique("heights"), slot, WIDTH, |ui| {
             let c = colors(ui);
             label(ui, "Layer heights", Type::Strong);
             let (Some(object), Some(ladder)) = (&object, &self.workspace.ladder) else {
@@ -171,7 +172,7 @@ impl Shell {
 
     /// The curve beside the model, to be drawn on.
     // Orca: GLCanvas3D.cpp::LayersEditing::render_overlay
-    pub(super) fn height_curve(&mut self, ui: &mut Ui, rect: Rect) {
+    pub(super) fn height_curve(&mut self, ui: &mut Ui, layout: &Layout) {
         self.viewport.heights.hover = None;
         if self.workspace.tool != Tool::Layers {
             return;
@@ -184,15 +185,14 @@ impl Shell {
             .object(ladder.object)
             .map(|object| object.height_ranges.iter().map(|r| [r.from, r.to]).collect())
             .unwrap_or_default();
-        let area = Rect::from_min_max(
-            pos2(rect.right() - 12.0 - CURVE, rect.top() + 116.0),
-            pos2(rect.right() - 12.0, rect.bottom() - 14.0),
-        );
+        // Down to the dock, which may be as wide as the stage.
+        let area = layout.stage.with_min_x(layout.stage.right() - CURVE).with_max_y(layout.strip().at.y);
         if area.height() < 120.0 || top <= 0.0 {
             return;
         }
         let c = colors(ui);
-        floating(ui, Id::unique("height-curve"), area, |_| {});
+        cover(ui, Id::unique("height-curve"), area);
+        rslicer_ui::Surface::panel().backdrop(layout.backdrop).paint(ui, area);
         // From no height at all, so that lengths can be compared.
         let widest = params.max_layer_height.max(params.layer_height).max(ladder.extremes()[1]) * 1.05;
         let graph = Rect::from_min_max(

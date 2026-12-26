@@ -7,7 +7,7 @@ use rslicer_ui::{Button, NumberField, hairline, label, label_color};
 
 use super::paint::number;
 use crate::state::workspace::{NoteKind, Tool, counted};
-use crate::view::{Shell, fitted};
+use crate::view::{Shell, Slot, fitted};
 
 pub(super) const WIDTH: f32 = 252.0;
 /// Pieces that ears are drawn with.
@@ -142,10 +142,10 @@ impl Shell {
         true
     }
 
-    pub(super) fn ears_panel(&mut self, ui: &mut Ui, at: Pos2) {
+    pub(super) fn ears_panel(&mut self, ui: &mut Ui, slot: Slot) {
         let count = self.workspace.brim_ears().len();
         let state = self.workspace.ears.as_ref().map(|work| work.outline.is_empty());
-        fitted(ui, Id::unique("ears"), at, WIDTH, |ui| {
+        fitted(ui, Id::unique("ears"), slot, WIDTH, |ui| {
             let c = colors(ui);
             label(ui, "Brim ears", Type::Strong);
             let hint = match state {

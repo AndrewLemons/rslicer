@@ -13,7 +13,7 @@ use rslicer_ui::{
 use super::paint::number;
 use crate::state::command::Command;
 use crate::state::workspace::{Motif, Tool};
-use crate::view::{Shell, fitted};
+use crate::view::{Shell, Slot, fitted};
 
 pub(super) const WIDTH: f32 = 268.0;
 
@@ -95,7 +95,7 @@ impl Shell {
         true
     }
 
-    pub(super) fn lettering_panel(&mut self, ui: &mut Ui, at: Pos2) {
+    pub(super) fn lettering_panel(&mut self, ui: &mut Ui, slot: Slot) {
         let Some(work) = &self.workspace.lettering else { return };
         let before = work.recipe.clone();
         let mut recipe = before.clone();
@@ -106,7 +106,7 @@ impl Shell {
         let mut angle = self.workspace.lettering_angle();
         let old_angle = angle;
         let (mut new_family, mut new_face, mut new_width, mut is_done) = (None, None, None, false);
-        fitted(ui, Id::unique("lettering"), at, WIDTH, |ui| {
+        fitted(ui, Id::unique("lettering"), slot, WIDTH, |ui| {
             let c = colors(ui);
             let inner = ui.available_width();
             let title = if matches!(recipe.motif, Motif::Text(_)) { "Text" } else { "Drawing" };

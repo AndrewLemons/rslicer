@@ -326,6 +326,68 @@ pub fn splitter(ui: &mut Ui, id: Id, name: &str, height: &mut f32, min: f32, max
     response
 }
 
+/// The edge of a panel that makes it wider and narrower: by dragging, or with Left and Right while focused. A double click
+/// brings back the usual width.
+#[must_use]
+pub struct EdgeHandle<'a> {
+    pub id: Id,
+    pub name: &'a str,
+    /// Dragging it to the right makes the panel wider.
+    pub is_right_edge: bool,
+    pub usual: f32,
+    pub range: std::ops::RangeInclusive<f32>,
+}
+
+impl EdgeHandle<'_> {
+    /// `rect` is where it can be taken hold of. A line shows then, and nothing else ever.
+    pub fn show(self, ui: &mut Ui, rect: Rect, width: &mut f32) -> Response {
+        const STEP: f32 = 16.0;
+        let c = colors(ui);
+        let mut response = ui.interact(rect, self.id, Sense::click_and_drag());
+        if response.hovered() || response.dragged() {
+            ui.ctx().set_cursor_icon(CursorIcon::ResizeHorizontal);
+        }
+        let before = *width;
+        let grows = if self.is_right_edge { 1.0 } else { -1.0 };
+        // By how far the pointer went from where it took hold: past the limits it must come back first.
+        let start: f32 = if response.drag_started() {
+            ui.data_mut(|d| d.insert_temp(self.id, before));
+            before
+        } else {
+            ui.data(|d| d.get_temp(self.id)).unwrap_or(before)
+        };
+        if let Some(by) = response.total_drag_delta().filter(|_| response.dragged()) {
+            *width = start + by.x * grows;
+        }
+        if response.has_focus() {
+            ui.input_mut(|i| {
+                *width +=
+                    grows * STEP * i.count_and_consume_key(egui::Modifiers::NONE, Key::ArrowRight) as f32;
+                *width -=
+                    grows * STEP * i.count_and_consume_key(egui::Modifiers::NONE, Key::ArrowLeft) as f32;
+            });
+        }
+        if response.double_clicked() {
+            *width = self.usual;
+        }
+        *width = width.clamp(*self.range.start(), *self.range.end());
+        if *width != before {
+            response.mark_changed();
+        }
+        response.widget_info(|| WidgetInfo::slider(true, f64::from(*width), self.name));
+        ui.ctx().accesskit_node_builder(self.id, |node| {
+            node.set_role(Role::Splitter);
+            node.set_min_numeric_value(f64::from(*self.range.start()));
+            node.set_max_numeric_value(f64::from(*self.range.end()));
+        });
+        if response.hovered() || response.dragged() || response.has_focus() {
+            let line = Rect::from_center_size(rect.center(), vec2(3.0, (rect.height() - 32.0).max(16.0)));
+            ui.painter().rect_filled(line, 1.5, c.accent);
+        }
+        response
+    }
+}
+
 /// Runs `add` in a right-to-left strip inside `rect`, for the trailing buttons of a row.
 pub(crate) fn right_strip<R>(ui: &mut Ui, rect: Rect, add: impl FnOnce(&mut Ui) -> R) -> R {
     let layout = egui::Layout::right_to_left(egui::Align::Center);

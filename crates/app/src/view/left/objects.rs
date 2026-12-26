@@ -3,13 +3,14 @@
 use egui::{Id, Popup, Rect, ScrollArea, Sense, Stroke, StrokeKind, Ui, vec2};
 use rslicer_model::{Instance, Object, ObjectId, PartId, PartKind, PlateId};
 use rslicer_ui::theme::{CONTROL_HEIGHT, RADIUS, colors, readable_on};
-use rslicer_ui::{Button, Icon, TreeRow, Type, icon_button, label_color, text_field};
+use rslicer_ui::{Icon, TreeRow, Type, icon_button, label_color, text_field};
 
 use super::region_id;
 use crate::engine::Shape;
 use crate::state::command::Command;
+use crate::state::menus::adding;
 use crate::state::workspace::{HELPERS, kind_label};
-use crate::view::{Shell, command_button, menu_item, menu_row, region_title, rgb};
+use crate::view::{Region, Shell, command_button, menu_item, menu_row, menus, region_title, rgb};
 
 /// Rows that objects may have below them and still start open: of one, and of all on the plate.
 pub(super) const FEW: [usize; 2] = [5, 12];
@@ -51,57 +52,11 @@ enum Ask {
 }
 
 impl Shell {
-    /// Ways to begin, in place of the empty list.
-    fn start(&mut self, ui: &mut Ui) {
-        let c = colors(ui);
-        let width = ui.available_width();
-        ui.add_space(4.0);
-        let open = Button::primary("Open…").icon(Icon::FolderOpen).min_width(width);
-        if ui.add(open).on_hover_text(crate::view::tip(ui, &self.workspace, Command::Open)).clicked() {
-            self.workspace.run(Command::Open);
-        }
-        ui.add_space(12.0);
-        label_color(ui, "Or start with a shape", Type::Small, c.ink_2);
-        ui.add_space(2.0);
-        for pair in crate::view::stage::SHAPES.chunks(2) {
-            ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = 0.0;
-                for command in pair {
-                    let name = command.title().trim_start_matches("Add ");
-                    let name = name[..1].to_uppercase() + &name[1..];
-                    let button = Button::quiet(&name).icon(command.icon()).left().min_width(width / 2.0);
-                    if ui.add(button).clicked() {
-                        self.workspace.run(*command);
-                    }
-                }
-            });
-        }
-        let recent: Vec<_> =
-            self.workspace.prefs.recent.iter().filter(|p| p.exists()).take(6).cloned().collect();
-        if recent.is_empty() {
-            return;
-        }
-        ui.add_space(12.0);
-        label_color(ui, "Recent", Type::Small, c.ink_2);
-        ui.add_space(2.0);
-        for path in recent {
-            let name = path.file_name().unwrap_or_default().to_string_lossy();
-            let button = Button::quiet(&name).icon(Icon::File).min_width(width).left();
-            if ui.add(button).on_hover_text(path.display().to_string()).clicked() {
-                self.workspace.open(&path, None);
-            }
-        }
-    }
-
     pub(super) fn objects(&mut self, ui: &mut Ui) {
         region_title(ui, "Objects", |ui| {
             let add = icon_button(ui, Icon::Plus, "Add object");
             Popup::menu(&add).show(|ui| {
-                menu_item(ui, &mut self.workspace, Command::Import);
-                ui.separator();
-                for command in crate::view::stage::SHAPES {
-                    menu_item(ui, &mut self.workspace, command);
-                }
+                menus::entries(ui, &mut self.workspace, &adding());
             });
             command_button(ui, &mut self.workspace, Command::Arrange);
         });
@@ -110,9 +65,6 @@ impl Shell {
         let mut asked = Vec::new();
         let scroll = ScrollArea::vertical().id_salt("objects").auto_shrink([false, false]);
         let output = scroll.show(ui, |ui| {
-            if document.objects.is_empty() {
-                return self.start(ui);
-            }
             self.left.begin(&document.objects, Some(plate));
             let mut empty = true;
             for object in &document.objects {
@@ -138,6 +90,7 @@ impl Shell {
             }
             let rest = ui.available_rect_before_wrap();
             let space = ui.interact(rest, region_id(), Sense::click());
+            self.begins(Region::Left, region_id());
             ui.ctx().accesskit_node_builder(space.id, |node| {
                 node.set_role(egui::accesskit::Role::Group);
                 node.set_label("Objects");
