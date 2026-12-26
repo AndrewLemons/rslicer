@@ -127,14 +127,17 @@ rslicer slice [options] <model.stl|model.3mf>... --output-dir <dir>
 
 | Flag | Meaning | Reference equivalent |
 | --- | --- | --- |
-| `--machine <file.json>` | printer profile | first part of `--load-settings` |
+| `--printer <file.json>` | printer profile | first part of `--load-settings` |
 | `--process <file.json>` | process profile | second part of `--load-settings` |
 | `--filament <file.json>` | filament profile; repeat once per filament slot, in order | `--load-filaments "a;b"` |
 | `--filament-ids <1,2,...>` | filament of each model, 1-based | `--load-filament-ids` |
-| `--set <key>=<value>` | override one option, value spelled as in a profile; repeatable | `--key-name=value` |
+| `--set <key>=<value>` | override one option, key and value spelled as in a profile; repeatable | `--key-name=value` |
 | `--output-dir <dir>` | where the G-code goes | `--outputdir` |
 
 - Priority, lowest first: defaults, project settings, profiles, `--set`.
+- `--printer`, `--process` and `--filament` usually take ids of our own presets. A `.json` file goes through the border to
+  OrcaSlicer (`rslicer_orca::open::load_files`) and is a preset like any other from there on, so the corpus tests both the slicer
+  and that border.
 - Profiles are files from `resources/profiles/<vendor>/`. Resolve `inherits` by name within the vendor, then in
   `OrcaFilamentLibrary`.
 - Models are dropped on the bed. A single model goes where the reference puts it. Several are arranged by `rslicer-arrange`,

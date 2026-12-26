@@ -223,7 +223,7 @@ impl Corpus {
             args.push(text(self.project_file(case)));
         } else {
             let printer = self.printer(case);
-            args.extend(["--machine".into(), text(self.preset("machine", &printer.machine)?)]);
+            args.extend(["--printer".into(), text(self.preset("machine", &printer.machine)?)]);
             args.extend(["--process".into(), text(self.preset("process", &printer.process)?)]);
             for filament in self.filaments(case)? {
                 args.extend(["--filament".into(), filament]);
@@ -234,8 +234,9 @@ impl Corpus {
             for (key, value) in &case.set {
                 args.extend(["--set".into(), format!("{key}={value}")]);
             }
-            // The official app moves towers that have no room, and not always to the closest place.
-            for key in ["wipe_tower_x", "wipe_tower_y"] {
+            // The official app moves towers that have no room, and not always to the closest place. Its command line gives
+            // filaments another colour than its window.
+            for key in ["wipe_tower_x", "wipe_tower_y", "filament_colour"] {
                 if let Some(value) = self.reference_setting(case, key) {
                     args.extend(["--set".into(), format!("{key}={value}")]);
                 }
@@ -243,6 +244,8 @@ impl Corpus {
             args.extend(self.models(case)?.into_iter().map(text));
         }
         args.extend(["--output-dir".into(), output.display().to_string()]);
+        // There is no such folder, so the presets and libraries of whoever runs this do not matter.
+        args.extend(["--datadir".into(), text(output.join("data"))]);
         Ok(args)
     }
 }
