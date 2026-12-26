@@ -208,12 +208,11 @@ fn lines(
     rows: usize,
     style: Type,
 ) -> Response {
-    let c = colors(ui);
     let background = ui.painter().add(egui::Shape::Noop);
     let response = ui.add(
         TextEdit::multiline(text)
             .id(id)
-            .hint_text(RichText::new(hint).color(c.ink_3))
+            .hint_text(paint::hint(ui, hint, style))
             .font(FontSelection::from(style.font()))
             .frame(egui::Frame::new().inner_margin(Margin::symmetric(8, 6)))
             .desired_width(width)
@@ -261,13 +260,12 @@ fn field(
     left: i8,
     is_hidden: bool,
 ) -> Response {
-    let c = colors(ui);
     let background = ui.painter().add(egui::Shape::Noop);
     let response = ui.add(
         TextEdit::singleline(text)
             .id(id)
             .password(is_hidden)
-            .hint_text(RichText::new(hint).color(c.ink_3))
+            .hint_text(paint::hint(ui, hint, Type::Body))
             .font(FontSelection::from(Type::Body.font()))
             .frame(egui::Frame::new().inner_margin(Margin { left, right: 8, top: 0, bottom: 0 }))
             .align(Align2::LEFT_CENTER)

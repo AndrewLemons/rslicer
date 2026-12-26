@@ -3,6 +3,7 @@
 pub mod expr;
 pub mod fuzzy;
 pub mod icons;
+mod shadow;
 pub mod theme;
 mod typing;
 pub mod widgets;

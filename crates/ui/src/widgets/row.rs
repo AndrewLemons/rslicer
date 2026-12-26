@@ -171,7 +171,7 @@ impl<'a> SettingRow<'a> {
             let spoken = format!("{what} {}", self.name);
             button.widget_info(|| WidgetInfo::selected(Role::Button, true, is_pinned, &spoken));
             if has_star {
-                small_icon(ui, &button, place, if is_pinned { Icon::StarFilled } else { Icon::Star });
+                small_icon(ui, &button, place, if is_pinned { Icon::PinFilled } else { Icon::Pin });
             }
             is_pin_toggled = button.clicked();
             button.on_hover_text(if is_pinned { "Unpin" } else { "Pin to the top of Essentials" });

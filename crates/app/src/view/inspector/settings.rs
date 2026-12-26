@@ -1,6 +1,6 @@
 //! What stands above the settings: whose they are, the search, how many of them, and what to do with the changes.
 
-use egui::{Id, Popup, Ui, vec2};
+use egui::{Id, Ui, vec2};
 use rslicer_ui::theme::{Type, colors, row_height, size, space};
 use rslicer_ui::{
     Button, FilamentChip, Icon, MenuItem, Segment, Segments, Select, SelectItem, dot_chip, hairline,
@@ -193,7 +193,7 @@ impl Shell {
     }
 
     fn settings_menu(&mut self, button: &egui::Response) {
-        Popup::menu(button).show(|ui| {
+        rslicer_ui::menu(button).show(|ui| {
             ui.set_min_width(220.0);
             ui.spacing_mut().item_spacing.y = 0.0;
             let receivers = self.workspace.override_receivers();
@@ -267,7 +267,7 @@ impl Shell {
                 }
                 _ => {
                     let button = ui.add(Button::new("Save").trailing(Icon::ChevronDown).compact());
-                    Popup::menu(&button).show(|ui| {
+                    rslicer_ui::menu(&button).show(|ui| {
                         ui.set_min_width(220.0);
                         ui.spacing_mut().item_spacing.y = 0.0;
                         self.keep_items(ui);

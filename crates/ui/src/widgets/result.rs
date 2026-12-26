@@ -3,9 +3,9 @@
 use egui::text::LayoutJob;
 use egui::{Color32, Id, Rect, Response, Role, Sense, Stroke, StrokeKind, Ui, WidgetInfo, pos2, vec2};
 
+use super::Button;
 use super::paint::{self, elided};
 use super::structure::{disclosure, right_strip};
-use super::{Button, ButtonKind};
 use crate::Icon;
 use crate::theme::{Type, colors, focus_ring, radius, row_height, size, space};
 
@@ -276,11 +276,12 @@ pub struct Card<'a> {
     title: &'a str,
     detail: &'a str,
     actions: &'a [&'a str],
+    is_below: bool,
 }
 
 impl<'a> Card<'a> {
     pub fn new(tone: Tone, title: &'a str) -> Self {
-        Self { tone, icon: None, title, detail: "", actions: &[] }
+        Self { tone, icon: None, title, detail: "", actions: &[], is_below: false }
     }
 
     /// Instead of the sign of the tone, for what is neither an idea nor a problem.
@@ -300,6 +301,12 @@ impl<'a> Card<'a> {
         self
     }
 
+    /// For cards that stand among others with several actions: also a single one stands below the text.
+    pub fn actions_below(mut self) -> Self {
+        self.is_below = true;
+        self
+    }
+
     /// Returns the action that was chosen.
     pub fn show(self, ui: &mut Ui) -> Option<usize> {
         const LEAD: f32 = 34.0;
@@ -312,9 +319,9 @@ impl<'a> Card<'a> {
         };
         let icon = self.icon.unwrap_or(icon);
         let width = ui.available_width();
-        let button = |text: &str| paint::text(ui, text, Type::Body).size().x + 20.0;
+        let width_of = |text: &str| paint::text(ui, text, Type::Body).size().x + 20.0;
         let beside = match self.actions {
-            [action] => button(action) + space::M,
+            [action] if !self.is_below => width_of(action) + space::M,
             _ => 0.0,
         };
         let room = width - LEAD - beside - 10.0;
@@ -327,7 +334,8 @@ impl<'a> Card<'a> {
         let title = wrapped(self.title, title_style, c.ink);
         let detail = (!self.detail.is_empty()).then(|| wrapped(self.detail, Type::Small, c.ink_2));
         let text = title.size().y + detail.as_ref().map_or(0.0, |detail| detail.size().y + 1.0);
-        let below = if self.actions.len() > 1 { size::TARGET + space::M } else { 0.0 };
+        let is_below = self.actions.len() > 1 || self.is_below && !self.actions.is_empty();
+        let below = if is_below { size::TARGET + space::M } else { 0.0 };
         let height = (text + below + 18.0).max(44.0);
         let (rect, group) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
         let spoken = format!("{} {}", self.title, self.detail);
@@ -344,11 +352,12 @@ impl<'a> Card<'a> {
         if let Some(detail) = detail {
             ui.painter().galley(next, detail, c.ink_2);
         }
-        let kind = ButtonKind::Secondary;
+        let is_tinted = self.tone != Tone::Suggestion;
+        let button = |action| if is_tinted { Button::new(action).opaque() } else { Button::new(action) };
         let mut chosen = None;
-        if let [action] = self.actions {
+        if let ([action], false) = (self.actions, is_below) {
             let place = rect.with_max_x(rect.right() - 10.0).with_min_x(rect.right() - beside - 10.0);
-            let clicked = right_strip(ui, place, |ui| ui.add(Button::new(action).kind(kind)).clicked());
+            let clicked = right_strip(ui, place, |ui| ui.add(button(action)).clicked());
             chosen = clicked.then_some(0);
         } else if below > 0.0 {
             let place = Rect::from_min_size(
@@ -358,7 +367,7 @@ impl<'a> Card<'a> {
             let row = egui::Layout::left_to_right(egui::Align::Center);
             let mut child = ui.new_child(egui::UiBuilder::new().max_rect(place).layout(row));
             for (index, action) in self.actions.iter().enumerate() {
-                if child.add(Button::new(action).kind(kind).compact()).clicked() {
+                if child.add(button(action).compact()).clicked() {
                     chosen = Some(index);
                 }
             }

@@ -7,7 +7,7 @@ mod text;
 
 use std::sync::Mutex;
 
-use egui::style::{ScrollAnimation, ScrollStyle, Selection, WidgetVisuals, Widgets};
+use egui::style::{ScrollAnimation, ScrollFadeStyle, ScrollStyle, Selection, WidgetVisuals, Widgets};
 use egui::{Color32, Context, CornerRadius, Id, Margin, Stroke, Style, TextStyle, Ui, Visuals, vec2};
 
 pub use colors::{Colors, mix};
@@ -147,6 +147,7 @@ pub fn install(ctx: &Context) {
     ctx.set_fonts(text::fonts());
     Theme::default().set_up(ctx);
     ctx.add_plugin(crate::typing::FinishTyping::default());
+    ctx.add_plugin(crate::shadow::SoftShadows);
 }
 
 /// Turns transitions off or on. Widgets read this through `Style::animation_time`.
@@ -181,14 +182,16 @@ fn style(c: &Colors, dark: bool, density: Density) -> Style {
     s.item_spacing = vec2(space::S, if density == Density::Compact { space::XS } else { space::S });
     s.button_padding = vec2(10.0, 5.0);
     s.interact_size = vec2(size::TARGET, size::TARGET);
-    s.menu_margin = Margin::same(4);
+    // That of tooltips. Menus have one of their own, see `widgets::menu`.
+    s.menu_margin = Margin::symmetric(10, 8);
     s.window_margin = Margin::same(16);
-    s.tooltip_width = 300.0;
+    s.tooltip_width = 280.0;
     // The handle stays faintly visible at rest: without it nothing says that a list goes on.
     s.scroll = ScrollStyle {
         bar_width: 8.0,
         floating_width: 4.0,
         dormant_handle_opacity: 0.45,
+        fade: ScrollFadeStyle { strength: 1.0, size: space::XL },
         ..ScrollStyle::floating()
     };
 
@@ -343,8 +346,9 @@ mod tests {
                 ("solid", c.on_solid, c.solid),
                 ("solid hover", c.on_solid, c.solid_hover),
                 ("solid rest", c.on_solid, c.solid_rest),
+                ("danger on solid", c.danger_on_solid, c.solid),
+                ("out of use", c.ink_3, c.sunken),
                 ("on accent", c.on_accent, c.accent),
-                ("on warning", c.on_warning, c.warning),
                 ("ink on accent soft", c.ink, c.accent_soft),
                 ("ink_2 on accent soft", c.ink_2, c.accent_soft),
                 ("accent soft", c.accent, c.accent_soft),
@@ -357,7 +361,6 @@ mod tests {
                 ("ink on thumb", c.ink, c.thumb),
                 ("ink_2 on thumb", c.ink_2, c.thumb),
                 ("ink on button", c.ink, over(c.button_hover, c.raised)),
-                ("ink on button on warning", c.ink, over(c.button_hover, c.warning_soft)),
                 ("ink_2 on scene top", c.ink_2, c.scene[0]),
                 ("ink_2 on scene bottom", c.ink_2, c.scene[1]),
             ] {

@@ -1,8 +1,8 @@
 //! The plates of the project, as pictures in a row.
 
 use egui::{
-    DragAndDrop, EventFilter, Id, Key, Modifiers, Order, Popup, Rect, ScrollArea, Sense, Stroke, Ui,
-    UiBuilder, pos2, vec2,
+    DragAndDrop, EventFilter, Id, Key, Modifiers, Order, Rect, ScrollArea, Sense, Stroke, Ui, UiBuilder,
+    pos2, vec2,
 };
 use rslicer_model::PlateId;
 use rslicer_ui::theme::{Type, colors, size, space};
@@ -194,7 +194,7 @@ impl Shell {
                 Held::Plate(plate) => self.workspace.put_plate(*plate, index),
             }
         }
-        Popup::context_menu(&response).show(|ui| menus::entries(ui, &mut self.workspace, &plate_menu()));
+        rslicer_ui::context_menu(&response).show(|ui| menus::entries(ui, &mut self.workspace, &plate_menu()));
         let has_focus = response.has_focus();
         let is_locked = self.workspace.document().plate(id).is_some_and(|plate| plate.locked);
         let lock = if is_locked { " · Locked" } else { "" };

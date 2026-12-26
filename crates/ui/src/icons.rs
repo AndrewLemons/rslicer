@@ -30,7 +30,8 @@ pub enum Icon {
     Triangle, TriangleAlert, Type, Undo2, Upload, Walls, Waves, Weight, Wifi, WifiOff, Wrench, X, Zap,
     MousePointer, Lightbulb, Library, SkipBack, SkipForward, RotateCw, CircleHelp, CircleAlert,
     ChevronsUpDown, Folder, Link, Tag, ListFilter, Power, Droplets, CloudOff, StarFilled, Perspective,
-    LayFlat, Orient
+    LayFlat, Orient, PinFilled, PinOff, PrinterOff, Menu, Code, Eraser, Video,
+    VideoOff, Section, ClipboardPaste
 }
 
 impl Icon {
@@ -60,7 +61,8 @@ impl Icon {
         Icon::MousePointer, Icon::Lightbulb, Icon::Library, Icon::SkipBack, Icon::SkipForward, Icon::RotateCw,
         Icon::CircleHelp, Icon::CircleAlert, Icon::ChevronsUpDown, Icon::Folder, Icon::Link, Icon::Tag,
         Icon::ListFilter, Icon::Power, Icon::Droplets, Icon::CloudOff, Icon::StarFilled, Icon::Perspective,
-        Icon::LayFlat, Icon::Orient
+        Icon::LayFlat, Icon::Orient, Icon::PinFilled, Icon::PinOff, Icon::PrinterOff, Icon::Menu, Icon::Code,
+        Icon::Eraser, Icon::Video, Icon::VideoOff, Icon::Section, Icon::ClipboardPaste
     ];
 
     fn entry(self) -> (&'static str, &'static str) {

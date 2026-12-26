@@ -21,7 +21,7 @@ mod toggle;
 
 pub use action::{
     DIVIDER, DockButton, MenuItem, PrimaryButton, PrimaryResponse, PrimaryState, Status, StatusChip,
-    context_bar, divider, job_pill, menu_divider,
+    context_bar, context_menu, divider, job_pill, menu, menu_divider,
 };
 pub use button::{Button, ButtonKind, icon_button, icon_toggle};
 pub use choice::{Choice, Picture, PlateCard, PlateMark, Thumbnail, Tile, thumbnails, tiles};

@@ -238,7 +238,7 @@ impl Shell {
             }
             if form.needs_login() {
                 let can = !form.config.address.trim().is_empty();
-                let button = ui.add_enabled(can, Button::primary("Ask for access").height(size::PRIMARY));
+                let button = ui.add_enabled(can, Button::raised("Ask for access").height(size::PRIMARY));
                 if button.on_disabled_hover_text("Enter the address first").clicked() {
                     self.printers.log_in(form.config.clone());
                 }
@@ -247,7 +247,7 @@ impl Shell {
             }
             let text = if form.is_new { "Connect" } else { "Save" };
             let is_complete = form.is_complete(is_elsewhere);
-            let button = ui.add_enabled(is_complete, Button::primary(text).height(size::PRIMARY));
+            let button = ui.add_enabled(is_complete, Button::raised(text).height(size::PRIMARY));
             connects |= button.on_disabled_hover_text("Fill in the fields first").clicked();
             connects |= is_entered && is_complete;
         });

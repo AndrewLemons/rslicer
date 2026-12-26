@@ -1,6 +1,6 @@
 //! What happens between two layers: pauses, other filaments and the user's own G-code.
 
-use egui::{Id, Popup, Ui};
+use egui::{Id, Ui};
 use rslicer_ui::theme::{Type, colors, space};
 use rslicer_ui::{RuleResponse, label, label_color, menu_divider};
 
@@ -14,7 +14,7 @@ impl Shell {
         {
             ui.data_mut(|d| d.insert_temp(memory, layer));
         }
-        Popup::context_menu(&response.context).show(|ui| {
+        rslicer_ui::context_menu(&response.context).show(|ui| {
             let layer = ui.data(|d| d.get_temp::<usize>(memory)).unwrap_or(0);
             let Some(menu) = self.workspace.layer_menu(layer) else { return };
             ui.spacing_mut().item_spacing.y = 0.0;

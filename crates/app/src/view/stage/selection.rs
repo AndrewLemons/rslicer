@@ -1,6 +1,6 @@
 //! What stands at the objects themselves: the bar with what is likely next, and marks where something is wrong.
 
-use egui::{Align2, Id, Popup, Pos2, Rect, Response, Sense, Ui, Vec2, pos2, vec2};
+use egui::{Align2, Id, Pos2, Rect, Response, Sense, Ui, Vec2, pos2, vec2};
 use glam::Vec3;
 use rslicer_render::Aabb;
 use rslicer_ui::theme::{Type, colors, focus_ring, radius, row_height, size, space};
@@ -80,7 +80,7 @@ impl Shell {
         }
         if at_hand.can_align {
             let button = ui.add(Button::quiet("Align").trailing(Icon::ChevronDown));
-            Popup::menu(&button).gap(space::M).show(|ui| {
+            rslicer_ui::menu(&button).gap(space::M).show(|ui| {
                 for (axis, edge, text) in ALIGNMENTS {
                     if MenuItem::new(text).show(ui).clicked() {
                         self.workspace.align(axis, edge);
@@ -94,14 +94,14 @@ impl Shell {
         }
         divider(ui, 20.0);
         let more = icon_button(ui, Icon::Ellipsis, "More for the selection");
-        Popup::menu(&more).gap(space::M).show(|ui| {
+        rslicer_ui::menu(&more).gap(space::M).show(|ui| {
             let entries = self.workspace.object_menu();
             menus::entries(ui, &mut self.workspace, &entries);
         });
     }
 
     fn offers(&mut self, button: &Response, list: List) {
-        Popup::menu(button).gap(space::M).show(|ui| {
+        rslicer_ui::menu(button).gap(space::M).show(|ui| {
             for offer in self.workspace.offers_of(list) {
                 let item = MenuItem::new(&offer.text);
                 let item = if let Some(is_on) = offer.is_on { item.checked(is_on) } else { item };
@@ -133,7 +133,7 @@ impl Shell {
         Icon::ChevronDown.paint(ui.painter(), arrow, size::ICON_SMALL, c.ink_2);
         focus_ring(ui, &button, rect);
         let button = button.on_hover_text(name);
-        Popup::menu(&button).gap(space::M).show(|ui| {
+        rslicer_ui::menu(&button).gap(space::M).show(|ui| {
             ui.set_width(220.0);
             for (index, (name, color)) in self.workspace.filament_names().iter().zip(&filaments).enumerate() {
                 let id = Id::unique(("filament of the selection", index));

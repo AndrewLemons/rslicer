@@ -3,10 +3,10 @@
 use std::sync::Arc;
 
 use egui::epaint::RectShape;
-use egui::text::{LayoutJob, TextWrapping};
+use egui::text::{LayoutJob, TextFormat, TextWrapping};
 use egui::{Color32, Galley, Painter, Pos2, Rect, Response, Shadow, Stroke, StrokeKind, Ui, pos2, vec2};
 
-use crate::theme::{Type, colors, focus_visible, motion, radius, size};
+use crate::theme::{Type, colors, focus_visible, motion, radius, size, space};
 
 /// One line in `style`, to be painted in any ink.
 pub(crate) fn text(ui: &Ui, text: &str, style: Type) -> Arc<Galley> {
@@ -75,6 +75,22 @@ pub(crate) fn fill(ui: &Ui, response: &Response, rest: Color32, hover: Color32, 
     }
     let t = motion::toggled(ui.ctx(), response.id.with("hover"), response.hovered(), motion::QUICK);
     rest.lerp_to_gamma(hover, t)
+}
+
+/// For controls with a look of their own for being disabled: without the fading that egui does to everything disabled.
+pub(crate) fn undimmed(ui: &Ui) -> Painter {
+    let mut painter = ui.painter().clone();
+    if !ui.is_enabled() {
+        painter.set_opacity(painter.opacity() / ui.visuals().disabled_alpha());
+    }
+    painter
+}
+
+/// What a field says while it is empty. It begins beside the cursor, not under it.
+pub(crate) fn hint(ui: &Ui, text: &str, style: Type) -> LayoutJob {
+    let mut job = LayoutJob::default();
+    job.append(text, space::HAIR, TextFormat::simple(style.font(), colors(ui).ink_3));
+    job
 }
 
 /// The dot of what is changed.

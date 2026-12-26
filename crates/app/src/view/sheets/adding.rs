@@ -1,7 +1,7 @@
 //! Choosing a printer to have: its maker, its model, then what is in it. The first run is the same.
 
 use egui::{
-    Align, Id, Key, Layout, Popup, Rect, Response, RichText, Role, ScrollArea, Sense, Stroke, StrokeKind, Ui,
+    Align, Id, Key, Layout, Rect, Response, RichText, Role, ScrollArea, Sense, Stroke, StrokeKind, Ui,
     UiBuilder, WidgetInfo, pos2, vec2,
 };
 use rslicer_ui::theme::{Type, colors, focus_ring_with, radius, row_height, size, space};
@@ -83,7 +83,7 @@ impl Shell {
                     }
                 }
                 let import = ui.add(Button::quiet("Import").trailing(Icon::ChevronDown));
-                Popup::menu(&import).show(|ui| import_menu(ui, &mut self.system));
+                rslicer_ui::menu(&import).show(|ui| import_menu(ui, &mut self.system));
             });
         });
     }

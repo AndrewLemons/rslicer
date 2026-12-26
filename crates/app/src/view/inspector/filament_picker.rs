@@ -1,6 +1,6 @@
 //! The popover behind a filament: which one, in which color.
 
-use egui::{Id, Popup, Rangef, Rect, Response, Ui, vec2};
+use egui::{Id, Rangef, Rect, Response, Ui, vec2};
 use rslicer_presets::Kind;
 use rslicer_ui::theme::{Type, colors, space};
 use rslicer_ui::{Icon, MenuItem, Pick, PickList, label, label_color, menu_divider, swatch, truncated};
@@ -18,7 +18,7 @@ impl Shell {
     pub(super) fn filament_picker(&mut self, chip: &Response, id: Id, slot: usize, line: Rangef) {
         // As wide as the card, whichever chip it is, so that it stays on the inspector.
         let below = Rect::from_x_y_ranges(line, chip.rect.y_range());
-        let popup = Popup::menu(chip)
+        let popup = rslicer_ui::menu(chip)
             .id(id)
             .anchor(below)
             .open_memory(chip.clicked().then_some(egui::SetOpenCommand::Toggle))

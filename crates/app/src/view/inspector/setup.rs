@@ -232,7 +232,7 @@ pub(super) const PICKER: f32 = 340.0;
 
 /// What opens from a line of the card.
 pub(super) fn popover<'a>(anchor: &Response, open: Option<SetOpenCommand>, name: &str) -> Popup<'a> {
-    Popup::menu(anchor)
+    rslicer_ui::menu(anchor)
         .open_memory(open)
         .close_behavior(PopupCloseBehavior::CloseOnClickOutside)
         .gap(space::XS)

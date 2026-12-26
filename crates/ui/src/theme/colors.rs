@@ -39,13 +39,14 @@ pub struct Colors {
     /// The part of the primary button that its progress has not reached.
     pub solid_rest: Color32,
     pub on_solid: Color32,
+    /// The sign on the primary button for something that is in the way.
+    pub danger_on_solid: Color32,
     /// Selection, focus, *changed*, links.
     pub accent: Color32,
     pub accent_soft: Color32,
     pub on_accent: Color32,
     pub warning: Color32,
     pub warning_soft: Color32,
-    pub on_warning: Color32,
     pub danger: Color32,
     pub danger_soft: Color32,
     pub success: Color32,
@@ -140,19 +141,30 @@ impl Colors {
         let outline = legible(lch(0.641, 0.015, HUE), lch(0.604, 0.017, HUE), marks, &grounds);
 
         // A tint, and the ink that reads on it and on every ground.
-        let toned = |light: Oklch, dark: Oklch, tint: [f32; 2]| {
-            let soft = if is_light {
-                lch(0.94, light.c.min(tint[0]), light.h).color()
-            } else {
-                lch(0.33, dark.c.min(tint[1]), dark.h).color()
-            };
+        let toned = |light: Oklch, dark: Oklch, tint: [Oklch; 2]| {
+            let [light_soft, dark_soft] = tint;
+            let soft = if is_light { light_soft } else { dark_soft }.color();
             (legible(light, dark, text, &[panel, raised, sunken, hover, top, bottom, soft]), soft)
         };
         let shades = accent.shades();
-        let (accent, accent_soft) = toned(shades.light, shades.dark, [0.027, 0.078]);
-        let (warning, warning_soft) = toned(lch(0.492, 0.11, 66.0), lch(0.817, 0.124, 77.0), [0.032, 0.04]);
-        let (danger, danger_soft) = toned(lch(0.501, 0.178, 29.0), lch(0.788, 0.123, 27.0), [0.024, 0.055]);
-        let (success, success_soft) = toned(lch(0.462, 0.103, 156.0), lch(0.795, 0.105, 158.0), [0.03, 0.04]);
+        let (accent, accent_soft) = {
+            let Shades { light, dark } = shades;
+            let soft = [lch(0.94, light.c.min(0.027), light.h), lch(0.33, dark.c.min(0.078), dark.h)];
+            toned(light, dark, soft)
+        };
+        let (warning, warning_soft) = {
+            // The tints are yellower than the inks: at the hue of the inks they look like skin.
+            let soft = [lch(0.958, 0.029, 82.6), lch(0.312, 0.035, 80.6)];
+            toned(lch(0.492, 0.11, 66.0), lch(0.817, 0.124, 77.0), soft)
+        };
+        let (danger, danger_soft) = {
+            let soft = [lch(0.941, 0.0235, 27.3), lch(0.316, 0.055, 25.7)];
+            toned(lch(0.501, 0.178, 29.0), lch(0.788, 0.123, 27.0), soft)
+        };
+        let (success, success_soft) = {
+            let soft = [lch(0.95, 0.03, 156.0), lch(0.32, 0.04, 158.0)];
+            toned(lch(0.462, 0.103, 156.0), lch(0.795, 0.105, 158.0), soft)
+        };
 
         let black = |share: f32| Color32::from_black_alpha((share * 255.0).round() as u8);
         let line = match (is_light, is_strong) {
@@ -182,12 +194,12 @@ impl Colors {
             solid_hover: pick(gray(0.32, 0.01), Color32::WHITE),
             solid_rest: pick(gray(0.42, 0.012), gray(0.76, 0.01)),
             on_solid: panel,
+            danger_on_solid: pick(lch(0.788, 0.123, 27.0).color(), lch(0.501, 0.178, 29.0).color()),
             accent,
             accent_soft,
             on_accent: readable_on(accent),
             warning,
             warning_soft,
-            on_warning: readable_on(warning),
             danger,
             danger_soft,
             success,
@@ -199,7 +211,7 @@ impl Colors {
                 (lch(0.52, 0.19, 262.0), lch(0.71, 0.14, 262.0)),
             ]
             .map(|(light, dark)| legible(light, dark, marks, &grounds)),
-            scrim: if is_light { gray(0.35, 0.02).gamma_multiply(0.36) } else { black(0.55) },
+            scrim: if is_light { gray(0.35, 0.02).gamma_multiply(0.36) } else { black(0.45) },
             veil: black(0.75),
             on_veil: gray(0.955, 0.0),
             resting: Shadow {

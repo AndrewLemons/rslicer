@@ -9,7 +9,7 @@ mod skipping;
 mod spool_edit;
 mod stage;
 
-use egui::{Align, Color32, Id, Layout, Popup, Rect, Response, Sense, Ui, UiBuilder, vec2};
+use egui::{Align, Color32, Id, Layout, Rect, Response, Sense, Ui, UiBuilder, vec2};
 use rslicer_presets::PresetKey;
 use rslicer_ui::theme::{Type, colors, size, space};
 use rslicer_ui::{Card, Icon, label, label_color, menu_divider, switch};
@@ -98,7 +98,7 @@ impl Shell {
     }
 
     fn printer_context_menu(&mut self, response: &Response, entry: &PrinterEntry) {
-        Popup::context_menu(response).show(|ui| self.printer_menu(ui, entry));
+        rslicer_ui::context_menu(response).show(|ui| self.printer_menu(ui, entry));
     }
 
     /// Files on their way to printers, or to one of them, and those that did not arrive.

@@ -2,7 +2,7 @@
 
 use std::fmt::Write;
 
-use egui::{Align, Color32, Id, Layout, Popup, Rect, Response, Role, ScrollArea, Sense, Stroke, StrokeKind};
+use egui::{Align, Color32, Id, Layout, Rect, Response, Role, ScrollArea, Sense, Stroke, StrokeKind};
 use egui::{Ui, WidgetInfo, pos2, vec2};
 use rslicer_device::{Axis, Command as Order, Controls, Link, PrinterStatus};
 use rslicer_ui::theme::{Type, colors, focus_ring, radius, size, space};
@@ -102,7 +102,7 @@ impl Shell {
             ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
                 let more = icon_button(ui, Icon::Ellipsis, "Change or remove this printer");
                 self.begins(Region::Inspector, more.id);
-                Popup::menu(&more).show(|ui| self.printer_menu(ui, entry));
+                rslicer_ui::menu(&more).show(|ui| self.printer_menu(ui, entry));
                 ui.with_layout(Layout::left_to_right(Align::Min), |ui| {
                     ui.spacing_mut().item_spacing.x = space::S;
                     if has_others && icon_button(ui, Icon::ArrowLeft, "All printers").clicked() {
@@ -238,7 +238,7 @@ impl Shell {
                     ui.spacing_mut().item_spacing.x = space::S;
                     for tile in tiles {
                         let response = spool(ui, tile, width);
-                        Popup::menu(&response).show(|ui| self.spool_menu(ui, of.id, tile));
+                        rslicer_ui::menu(&response).show(|ui| self.spool_menu(ui, of.id, tile));
                     }
                 });
             }

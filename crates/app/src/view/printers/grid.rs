@@ -30,6 +30,8 @@ impl Shell {
         let mut opened = None;
         let mut child = ui.new_child(UiBuilder::new().id_salt("printer grid").max_rect(stage));
         // The bar would lie over the cards; the wheel and the focus scroll just as well.
+        // It lies on the scene, so there is no color to fade to.
+        child.spacing_mut().scroll.fade.strength = 0.0;
         let area = ScrollArea::vertical().auto_shrink([false, false]);
         area.scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden).show(
             &mut child,
@@ -114,7 +116,7 @@ impl Shell {
             "Connect a printer to send prints to it, watch it work, and look after its spools and settings.";
         let add = Surface::panel().backdrop(layout.backdrop).margin(24).show_in(ui, rect, |ui| {
             rslicer_ui::empty_state(ui, Icon::Printer, "No printers yet", text, |ui| {
-                ui.add(rslicer_ui::Button::primary("Connect a printer").icon(Icon::Plus)).clicked()
+                ui.add(rslicer_ui::Button::raised("Connect a printer").icon(Icon::Plus)).clicked()
             })
         });
         if add {

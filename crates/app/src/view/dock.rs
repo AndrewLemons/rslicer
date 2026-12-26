@@ -1,6 +1,6 @@
 //! The tools at the bottom of the plate, in the user's order.
 
-use egui::{Id, Popup, RectAlign, Response, Ui};
+use egui::{Id, RectAlign, Response, Ui};
 use rslicer_ui::theme::{size, space};
 use rslicer_ui::{DIVIDER, DockButton, Icon, MenuItem, Surface, divider, menu_divider};
 
@@ -140,5 +140,5 @@ impl Shell {
 
 /// A menu that opens upwards.
 fn above(button: &Response, content: impl FnOnce(&mut Ui)) {
-    Popup::menu(button).align(RectAlign::TOP).gap(space::M).show(content);
+    rslicer_ui::menu(button).align(RectAlign::TOP).gap(space::M).show(content);
 }

@@ -1,6 +1,6 @@
 //! What the hand does in the scene: moving the camera, picking, dragging objects and handles, and typing numbers for them.
 
-use egui::{Event, Id, Key, Modifiers, MouseWheelSource, PointerButton, Popup, Pos2, Rect, Ui};
+use egui::{Event, Id, Key, Modifiers, MouseWheelSource, PointerButton, Pos2, Rect, Ui};
 use glam::{DAffine3, DVec3, Vec2, Vec3};
 use rslicer_render::{Axis, Gizmo, GizmoDrag, GizmoMode, GizmoStyle, Typed};
 use rslicer_ui::theme::{Type, colors, reduced_motion};
@@ -310,7 +310,7 @@ impl Shell {
 
     /// The menu of what is selected, or of the plate.
     pub(super) fn context_menu(&mut self, response: &egui::Response) {
-        Popup::context_menu(response).show(|ui| {
+        rslicer_ui::context_menu(response).show(|ui| {
             let w = &mut self.workspace;
             let entries = if w.selection.is_empty() { w.scene_menu() } else { w.object_menu() };
             menus::entries(ui, w, &entries);

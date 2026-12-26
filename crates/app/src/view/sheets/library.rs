@@ -1,9 +1,7 @@
 //! The library: the user's printers, filaments and qualities, and what the libraries offer. Those of others are among the
 //! pages in [`super::pages`].
 
-use egui::{
-    Align, Id, Key, Layout, Popup, Rect, Response, Role, ScrollArea, Sense, Ui, WidgetInfo, pos2, vec2,
-};
+use egui::{Align, Id, Key, Layout, Rect, Response, Role, ScrollArea, Sense, Ui, WidgetInfo, pos2, vec2};
 use rslicer_presets::{Kind, PresetKey};
 use rslicer_ui::theme::{Type, colors, focus_ring, radius, row_height, size, space};
 use rslicer_ui::{
@@ -59,7 +57,7 @@ impl Shell {
         }
         ui.with_layout(Layout::bottom_up(Align::Min), |ui| {
             let import = ui.add(Button::quiet("Import").icon(Icon::Import).trailing(Icon::ChevronDown));
-            Popup::menu(&import).show(|ui| {
+            rslicer_ui::menu(&import).show(|ui| {
                 import_menu(ui, &mut self.system);
                 menu_divider(ui);
                 if menu_row(ui, Some(Icon::FolderOpen), "Show the folder of your presets", "", true) {
@@ -205,7 +203,7 @@ impl Shell {
         if response.double_clicked() && entry.does_fit {
             self.workspace.edit_preset(entry.kind, &entry.key);
         }
-        Popup::context_menu(response).show(|ui| self.preset_menu(ui, entry));
+        rslicer_ui::context_menu(response).show(|ui| self.preset_menu(ui, entry));
     }
 
     fn preset_tip(&self, entry: &Entry) -> String {
@@ -229,7 +227,7 @@ impl Shell {
     /// From right to left.
     fn preset_buttons(&mut self, ui: &mut Ui, entry: &Entry, has_star: bool, is_active: bool) {
         let menu = icon_button(ui, Icon::Ellipsis, &format!("Actions for {}", entry.name));
-        Popup::menu(&menu).show(|ui| self.preset_menu(ui, entry));
+        rslicer_ui::menu(&menu).show(|ui| self.preset_menu(ui, entry));
         if entry.kind != Kind::Printer && (has_star || is_active) {
             let (icon, text) = if entry.is_favorite {
                 (Icon::StarFilled, "Take off the favorites")

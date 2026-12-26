@@ -1,6 +1,6 @@
 //! Where the camera stands and how it looks: the axes, and buttons for the rest.
 
-use egui::{Align, Id, Popup, RectAlign, Ui, Vec2};
+use egui::{Align, Id, RectAlign, Ui, Vec2};
 use rslicer_render::{Navigation, navigator};
 use rslicer_ui::theme::{reduced_motion, size, space};
 use rslicer_ui::{Icon, MenuItem, Surface, icon_toggle};
@@ -32,7 +32,7 @@ impl Shell {
                     }
                 }
                 let button = icon_toggle(ui, Icon::Eye, "Views", false, size::PRIMARY);
-                Popup::menu(&button).align(RectAlign::TOP_START).gap(space::L).show(|ui| {
+                rslicer_ui::menu(&button).align(RectAlign::TOP_START).gap(space::L).show(|ui| {
                     use Command::*;
                     let views = [ViewDefault, ViewTop, ViewBottom, ViewFront, ViewBack, ViewLeft, ViewRight];
                     for view in views {

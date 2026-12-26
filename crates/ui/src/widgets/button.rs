@@ -6,8 +6,11 @@ use crate::theme::{Type, colors, focus_ring, radius, row_height, size, space};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ButtonKind {
-    /// Solid ink: the one next step. At most one per region.
+    /// Solid ink: the one next step. Only where nothing else has it: in dialogs and sheets, which dim the button in the
+    /// top row.
     Primary,
+    /// The likely answer on a page or strip, beside the primary button of the window.
+    Raised,
     Secondary,
     /// Nothing but its text until hovered.
     Quiet,
@@ -24,6 +27,7 @@ pub struct Button<'a> {
     kind: ButtonKind,
     height: Option<f32>,
     min_width: f32,
+    is_opaque: bool,
 }
 
 /// Between an icon and its text.
@@ -31,11 +35,23 @@ const ICON_GAP: f32 = space::S;
 
 impl<'a> Button<'a> {
     pub fn new(text: &'a str) -> Self {
-        Self { text, icon: None, trailing: None, kind: ButtonKind::Secondary, height: None, min_width: 0.0 }
+        Self {
+            text,
+            icon: None,
+            trailing: None,
+            kind: ButtonKind::Secondary,
+            height: None,
+            min_width: 0.0,
+            is_opaque: false,
+        }
     }
 
     pub fn primary(text: &'a str) -> Self {
         Self::new(text).kind(ButtonKind::Primary)
+    }
+
+    pub fn raised(text: &'a str) -> Self {
+        Self::new(text).kind(ButtonKind::Raised)
     }
 
     pub fn quiet(text: &'a str) -> Self {
@@ -75,9 +91,15 @@ impl<'a> Button<'a> {
         self
     }
 
+    /// Keeps the color of what is below out of it, for tinted grounds.
+    pub fn opaque(mut self) -> Self {
+        self.is_opaque = true;
+        self
+    }
+
     fn style(&self) -> Type {
         match self.kind {
-            ButtonKind::Primary | ButtonKind::Danger => Type::Strong,
+            ButtonKind::Primary | ButtonKind::Raised | ButtonKind::Danger => Type::Strong,
             _ => Type::Body,
         }
     }
@@ -118,8 +140,13 @@ impl Widget for Button<'_> {
         if !ui.is_rect_visible(rect) {
             return response;
         }
+        let on_raised = |share| crate::theme::mix(c.raised, c.ink, share);
         let ([rest, hover, press], ink) = match self.kind {
+            // One look for all that has a ground, so that nobody has to guess what a faded button was.
+            ButtonKind::Quiet | ButtonKind::Link if !enabled => ([Color32::TRANSPARENT; 3], c.ink_3),
+            _ if !enabled => ([c.sunken; 3], c.ink_3),
             ButtonKind::Primary => ([c.solid, c.solid_hover, c.solid_rest], c.on_solid),
+            ButtonKind::Raised => ([c.raised, on_raised(0.06), on_raised(0.1)], c.ink),
             ButtonKind::Danger => {
                 let deeper = |share| crate::theme::mix(c.danger_soft, c.danger, share);
                 ([c.danger_soft, deeper(0.12), deeper(0.2)], c.danger)
@@ -130,16 +157,19 @@ impl Widget for Button<'_> {
         };
         let fill = paint::fill(ui, &response, rest, hover, press);
         let edge = match self.kind {
-            ButtonKind::Secondary | ButtonKind::Danger => c.edge,
+            ButtonKind::Raised if enabled => c.outline,
+            ButtonKind::Secondary | ButtonKind::Danger | ButtonKind::Raised => c.edge,
             _ => Color32::TRANSPARENT,
         };
-        let painter = ui.painter();
+        let painter = &paint::undimmed(ui);
+        if self.is_opaque {
+            painter.rect_filled(rect, radius::CONTROL, c.raised);
+        }
         painter.rect(rect, radius::CONTROL, fill, Stroke::new(1.0, edge), StrokeKind::Inside);
         let start = rect.center().x - content / 2.0;
         let y = rect.center().y;
         if let Some(icon) = self.icon {
-            let faded =
-                if matches!(self.kind, ButtonKind::Secondary | ButtonKind::Quiet) { c.ink_2 } else { ink };
+            let faded = if ink == c.ink { c.ink_2 } else { ink };
             icon.paint(painter, pos2(start + size::ICON / 2.0, y), size::ICON, faded);
         }
         let end = paint::put(painter, galley, pos2(start + lead, y), ink);

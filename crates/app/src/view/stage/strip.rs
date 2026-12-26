@@ -67,7 +67,7 @@ impl Item {
     /// The step that finishes: solid, at the right end.
     pub fn finish(key: &'static str, text: &'static str, press: impl Fn(&mut Shell) + 'static) -> Self {
         Self::new(key, move |shell, ui, _| {
-            if ui.add(Button::primary(text)).clicked() {
+            if ui.add(Button::raised(text)).clicked() {
                 press(shell);
             }
         })

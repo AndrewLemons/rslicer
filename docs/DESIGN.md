@@ -469,7 +469,11 @@ Neutrals are cool grays with a trace of blue, defined in OKLCH and stored as sRG
 | success | `#17693F` | `#7FD1A3` | with icon |
 
 - **The primary button is solid ink** (`ink` with `panel`-colored text), so it never competes with the colors of
-  toolpaths or filaments. Nothing else in the chrome is filled with ink.
+  toolpaths or filaments. Nothing else in the chrome is filled with ink, except the one button that finishes a sheet or
+  dialog. In panels, tool strips and cards the step that finishes is *raised*: `raised` fill, outline, strong text.
+- **What cannot be used** looks the same everywhere: `sunken` fill and `ink 3` text, still readable.
+- **A problem in the way** leaves the primary button ink; a red sign in it says so. Red signs are for what blocks,
+  amber ones for warnings.
 - **The accent** marks only: the selection (rows, the outline of the selected object), keyboard focus, *changed*
   (the dot), links. Each accent has a light and a dark value that pass the contrast tests.
 - Filament colors, feature colors and scales belong to the work and are never used for chrome. A swatch carries its
@@ -482,7 +486,8 @@ Neutrals are cool grays with a trace of blue, defined in OKLCH and stored as sRG
   The blur is one downsampled pass that runs only when the scene is redrawn. Without the pass, panels are opaque:
   nothing depends on it.
 - One shadow for resting panels (y 2, blur 12, 10% black; dark 40%), one for popovers and sheets (y 8, blur 32, 18%;
-  dark 55%), and a 1 px inner line (`line`, in dark a white at 6%) so that panels hold their edge on any scene.
+  dark 55%), each falling off without edges or spokes, and a 1 px inner line (`line`, in dark a white at 6%) so that panels hold their edge on any scene.
+- Every list that scrolls fades out over 16 pt where there is more. The widget does it, never the view.
 - Radii are concentric: window-edge panels and capsules 12, things inside them 8 (cards, thumbnails, tiles), controls
   6, small marks 4. Popovers 10, sheets 14.
 
@@ -521,6 +526,8 @@ secondary ink.
   focused.
 - **Marks are true to scale**: a seam mark is as large as the line it sits on.
 - **Segmented controls** are a sunken track with one raised segment that slides.
+- **A switch** is filled with the accent when on and only outlined when off, so that a list of them reads at a glance.
+- **One icon, one meaning**: a pushpin pins a setting, a star marks a favorite.
 - **The selected object** has a 1.5 pt accent outline and nothing else: no tint, so its filament color stays true.
 - **The plate** shows what the real one shows: the build surface's name and marks, in the color of the grid.
 - **Numbers that are results** (time, grams, cost) are the largest type on screen. Numbers that are settings are quiet.

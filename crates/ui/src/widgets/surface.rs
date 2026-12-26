@@ -3,8 +3,8 @@
 use egui::epaint::RectShape;
 use egui::{
     Align, Area, Color32, Context, CornerRadius, Frame, Id, InnerResponse, Layout, Margin, Modal, Order,
-    Rect, Response, Role, Sense, Shadow, Shape, Stroke, StrokeKind, TextureId, Ui, UiBuilder, UiKind, pos2,
-    vec2,
+    Rect, Response, Role, Sense, Shadow, Shape, Stroke, StrokeKind, TextureId, Ui, UiBuilder, UiKind,
+    UiStackInfo, pos2, vec2,
 };
 
 use super::icon_button;
@@ -131,6 +131,12 @@ impl Surface {
         Shape::Vec(shapes)
     }
 
+    /// Tells what lies on it which color it has: where a list goes on, it fades into that.
+    fn ground(&self, ui: &Ui) -> UiStackInfo {
+        let fill = self.look(colors(ui)).0;
+        UiStackInfo::new(UiKind::Frame).with_frame(Frame::new().fill(fill))
+    }
+
     /// Paints it in a place that is already known.
     pub fn paint(&self, ui: &Ui, rect: Rect) {
         ui.painter().add(self.shape(colors(ui), snapped(ui.ctx(), rect)));
@@ -144,7 +150,8 @@ impl Surface {
         } else {
             Layout::top_down(Align::Min)
         };
-        let mut child = ui.new_child(UiBuilder::new().max_rect(rect - self.margin).layout(layout));
+        let builder = UiBuilder::new().max_rect(rect - self.margin).layout(layout);
+        let mut child = ui.new_child(builder.ui_stack_info(self.ground(ui)));
         child.set_clip_rect(ui.clip_rect().intersect(rect));
         content(&mut child)
     }
@@ -163,7 +170,10 @@ impl Surface {
                 })
                 .inner
             }
-            _ => ui.vertical(content).inner,
+            _ => {
+                let column = UiBuilder::new().layout(Layout::top_down(Align::Min));
+                ui.scope_builder(column.ui_stack_info(self.ground(ui)), content).inner
+            }
         });
         ui.painter().set(place, self.shape(colors(ui), snapped(ui.ctx(), shown.response.rect)));
         shown

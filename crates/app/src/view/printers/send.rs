@@ -25,7 +25,7 @@ impl Shell {
         let Some(page) = self.workspace.send_page(&mut self.printers) else {
             ui.add_space(space::XXXL);
             empty_state(ui, Icon::Layers, "Slice first", "The plate changed or was never sliced.", |ui| {
-                if ui.add(Button::primary("Slice plate").icon(Icon::Layers)).clicked() {
+                if ui.add(Button::raised("Slice plate").icon(Icon::Layers)).clicked() {
                     self.workspace.run(Command::Slice);
                 }
             });
@@ -109,7 +109,7 @@ impl Shell {
         if page.printers.is_empty() {
             let text = "Connect your printer once, and prints go there with one click.";
             label_color(ui, text, Type::Body, colors(ui).ink_2);
-            if ui.add(Button::primary("Add a printer").icon(Icon::Plus)).clicked() {
+            if ui.add(Button::raised("Add a printer").icon(Icon::Plus)).clicked() {
                 self.add_connection();
             }
             return;

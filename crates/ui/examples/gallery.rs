@@ -5,7 +5,7 @@
 
 use std::path::Path;
 
-use eframe::egui::{self, Color32, Id, Painter, Popup, Rect, Role, Stroke, Ui, UiBuilder, Vec2, pos2, vec2};
+use eframe::egui::{self, Color32, Id, Painter, Rect, Role, Stroke, Ui, UiBuilder, Vec2, pos2, vec2};
 use rslicer_ui::theme::{self, Accent, Contrast, Density, Mode, Theme, Type, colors, size, space};
 use rslicer_ui::*;
 
@@ -561,14 +561,22 @@ impl Gallery {
             heading(ui, "Buttons");
             ui.horizontal(|ui| {
                 _ = ui.add(Button::primary("Start print").icon(Icon::Send));
+                _ = ui.add(Button::raised("Apply"));
                 _ = ui.add(Button::new("Reset all").icon(Icon::Undo2));
                 _ = ui.add(Button::quiet("Quiet"));
             });
             ui.horizontal(|ui| {
                 _ = ui.add(Button::new("Delete").kind(ButtonKind::Danger).icon(Icon::Trash2));
-                ui.add_enabled_ui(false, |ui| ui.add(Button::new("Disabled")));
                 _ = ui.add(Button::new("Menu").trailing(Icon::ChevronDown).compact());
                 _ = ui.add(Button::link("Link"));
+            });
+            ui.add_enabled_ui(false, |ui| {
+                ui.horizontal(|ui| {
+                    _ = ui.add(Button::primary("Primary"));
+                    _ = ui.add(Button::raised("Raised"));
+                    _ = ui.add(Button::new("Disabled").icon(Icon::Undo2));
+                    _ = ui.add(Button::quiet("Quiet"));
+                });
             });
             ui.horizontal(|ui| {
                 let tools = [(Icon::Move, true), (Icon::Rotate3d, false), (Icon::Scaling, false)];
@@ -900,7 +908,7 @@ fn dock(ui: &mut Ui, is_compact: bool) {
         let button = DockButton::new(icon, name).menu(has_menu).compact(is_compact).chosen(name == "Move");
         let response = button.show(ui);
         if has_menu {
-            Popup::menu(&response).gap(8.0).show(file_menu);
+            menu(&response).gap(8.0).show(file_menu);
         }
     }
 }
@@ -1096,6 +1104,7 @@ fn main() -> eframe::Result {
 }
 
 fn shots(dir: &Path, only: &str) {
+    std::fs::create_dir_all(dir).expect("directory");
     let light = Theme::default();
     let dark = Theme { mode: Mode::Dark, ..light };
     let mut looks: Vec<(String, Page, Theme, f32)> = Vec::new();

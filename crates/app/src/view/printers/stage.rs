@@ -77,6 +77,8 @@ impl Shell {
         let column = Rect::from_min_max(pos2(stage.center().x - width / 2.0, top), stage.max);
         let column = column.with_max_x(column.left() + width);
         let mut child = ui.new_child(UiBuilder::new().id_salt(("printer", &entry.id)).max_rect(column));
+        // It lies on the scene, so there is no color to fade to.
+        child.spacing_mut().scroll.fade.strength = 0.0;
         let area = ScrollArea::vertical().auto_shrink([false, false]);
         let area = area.scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden);
         let needed = area.show(&mut child, |ui| {
@@ -334,7 +336,7 @@ impl Shell {
             });
             if needs_connection {
                 ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                    let connect = ui.add(Button::primary("Connect…").icon(Icon::Link).height(size::PRIMARY));
+                    let connect = ui.add(Button::raised("Connect…").icon(Icon::Link).height(size::PRIMARY));
                     self.begins(Region::Stage, connect.id);
                     if connect.clicked() {
                         self.add_connection();

@@ -1,6 +1,6 @@
 //! Libraries of presets: those that are here, what of others waits for a look, and how to share one's own.
 
-use egui::{Align, Id, Key, Layout, Popup, Rect, ScrollArea, Sense, Ui, vec2};
+use egui::{Align, Id, Key, Layout, Rect, ScrollArea, Sense, Ui, vec2};
 use rslicer_presets::sources::Source;
 use rslicer_presets::{LibraryId, OwnLibrary};
 use rslicer_ui::theme::{Type, colors, radius, size, space};
@@ -131,7 +131,7 @@ impl Shell {
         };
         let button = icon_button(ui, Icon::Ellipsis, &format!("Actions for {}", library.name));
         let mut task = None;
-        Popup::menu(&button).show(|ui| {
+        rslicer_ui::menu(&button).show(|ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
             if matches!(library.source, Some(Source::Address(_))) {
                 if menu_row(ui, Some(Icon::RefreshCw), "Look for a newer version", "", true) {

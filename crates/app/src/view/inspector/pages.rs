@@ -54,7 +54,7 @@ impl Shell {
         ui.add_space(space::S);
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = space::M;
-            save |= ui.add_enabled(problem.is_none(), Button::primary("Save")).clicked();
+            save |= ui.add_enabled(problem.is_none(), Button::raised("Save")).clicked();
             close |= ui.add(Button::quiet("Cancel")).clicked();
         });
         if save {
@@ -109,7 +109,7 @@ impl Shell {
         padded(ui, |ui| {
             ui.horizontal(|ui| {
                 ui.spacing_mut().item_spacing.x = space::M;
-                if !is_too_long && ui.add(Button::primary("Apply")).clicked() {
+                if !is_too_long && ui.add(Button::raised("Apply")).clicked() {
                     done = Some(true);
                 }
                 if ui.add(Button::quiet(if is_too_long { "Close" } else { "Cancel" })).clicked() {

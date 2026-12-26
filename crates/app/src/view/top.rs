@@ -80,7 +80,7 @@ impl Shell {
         ui.add_space((self.title_inset - MARGIN).max(0.0));
         if self.menu_button {
             let button = icon_button(ui, Icon::GripHorizontal, "Menu");
-            Popup::menu(&button).show(|ui| menus::show(ui, &mut self.workspace));
+            rslicer_ui::menu(&button).show(|ui| menus::show(ui, &mut self.workspace));
         }
         command_button(ui, &mut self.workspace, Command::LeftPanel);
         ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
@@ -175,8 +175,8 @@ impl Shell {
         if response.clicked() && !self.workspace.is_viewing() {
             self.renaming = Some((name.clone(), true));
         }
-        Popup::menu(&menu).align(RectAlign::BOTTOM_END).show(|ui| self.project_menu(ui));
-        Popup::context_menu(&response).show(|ui| self.project_menu(ui));
+        rslicer_ui::menu(&menu).align(RectAlign::BOTTOM_END).show(|ui| self.project_menu(ui));
+        rslicer_ui::context_menu(&response).show(|ui| self.project_menu(ui));
         let is_cut = text_width(ui, &name, Type::Strong) > inside.width();
         let whole = if is_cut { format!("{name}\n{hint}") } else { hint.into() };
         response.on_hover_text(whole);

@@ -29,7 +29,7 @@ impl Shell {
             label(ui, if is_over { "Let go to open" } else { "Drop a model here" }, Type::Title);
             label_color(ui, "Models, projects, drawings and G-code", Type::Small, c.ink_2);
             ui.add_space(space::S);
-            let open = Button::primary("Open…").icon(Icon::FolderOpen).min_width(148.0);
+            let open = Button::raised("Open…").icon(Icon::FolderOpen).min_width(148.0);
             if ui.add(open).on_hover_text(tip(ui, &self.workspace, Command::Open)).clicked() {
                 self.workspace.run(Command::Open);
             }

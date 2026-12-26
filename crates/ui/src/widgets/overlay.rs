@@ -38,7 +38,8 @@ pub fn explanation_ui(ui: &mut Ui, e: &Explanation) {
     }
     if !e.facts.is_empty() {
         ui.add_space(4.0);
-        egui::Grid::new("facts").num_columns(2).striped(false).spacing(vec2(12.0, 3.0)).show(ui, |ui| {
+        let grid = egui::Grid::new("facts").num_columns(2).min_row_height(Type::Small.line_height());
+        grid.striped(false).spacing(vec2(12.0, 3.0)).show(ui, |ui| {
             for (name, text) in e.facts {
                 label(ui, name, Type::Small);
                 label_color(ui, text, Type::Small, c.ink);
@@ -234,11 +235,11 @@ fn toast_ui<A>(ui: &mut Ui, id: u64, toast: &Toast<A>, most: f32) -> egui::Inner
                         ToastKind::Success => (Icon::CircleCheck, c.success),
                         ToastKind::Error => (Icon::OctagonX, c.danger),
                     };
-                    let (rect, _) = ui.allocate_exact_size(vec2(size::ICON, 24.0), Sense::hover());
+                    let (rect, _) = ui.allocate_exact_size(vec2(size::ICON, size::TARGET), Sense::hover());
                     icon.paint(ui.painter(), rect.center(), size::ICON, ink);
                     ui.vertical(|ui| {
                         let width = (most - BESIDE).clamp(BESIDE, WIDTH);
-                        ui.add_space(space::HAIR);
+                        ui.add_space((size::TARGET - Type::Body.line_height()) / 2.0);
                         let text = super::text::line(&toast.text);
                         let mut job = LayoutJob::simple(text.into_owned(), Type::Body.font(), c.ink, width);
                         job.wrap.max_rows = LINES;

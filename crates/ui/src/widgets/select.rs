@@ -287,7 +287,7 @@ impl<'a> Select<'a> {
 }
 
 fn popup<'a>(response: &Response, name: &str, width: f32) -> Popup<'a> {
-    Popup::menu(response)
+    super::menu(response)
         .accessible_name(name)
         .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
         .gap(4.0)

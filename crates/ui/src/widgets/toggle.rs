@@ -19,9 +19,11 @@ pub fn switch(ui: &mut Ui, on: &mut bool, name: &str) -> Response {
     let track = Rect::from_center_size(rect.center(), vec2(32.0, 18.0));
     let off = if response.hovered() { c.ink_3 } else { c.outline };
     let painter = ui.painter();
-    painter.rect_filled(track, 9.0, off.lerp_to_gamma(c.accent, t));
+    // Off is an outline, on is filled: many that are off must not be the darkest marks of a list.
+    let edge = Stroke::new(1.5, off.lerp_to_gamma(c.accent, t));
+    painter.rect(track, 9.0, c.raised.lerp_to_gamma(c.accent, t), edge, StrokeKind::Inside);
     let knob = pos2(egui::lerp(track.left() + 9.0..=track.right() - 9.0, t), track.center().y);
-    painter.circle_filled(knob, 7.0, if *on { c.on_accent } else { c.raised });
+    painter.circle_filled(knob, egui::lerp(5.0..=7.0, t), off.lerp_to_gamma(c.on_accent, t));
     focus_ring_with(ui, &response, track.expand(1.0), 10);
     response
 }

@@ -1,7 +1,7 @@
 //! One setting: its name, a control that fits what it is, and what it differs from.
 
 use egui::accesskit::Role;
-use egui::{Color32, Id, Key, Modifiers, Popup, Rect, Response, Sense, Ui, WidgetInfo, vec2};
+use egui::{Color32, Id, Key, Modifiers, Rect, Response, Sense, Ui, WidgetInfo, vec2};
 use rslicer_config::text;
 use rslicer_ui::theme::{Type, colors, radius, row_height, size, space};
 use rslicer_ui::{
@@ -206,9 +206,9 @@ impl ShownSetting<'_> {
             ui.data_mut(|d| d.insert_temp(hangs, by_key));
         }
         let popup = if ui.data(|d| d.get_temp(hangs)).unwrap_or(false) {
-            Popup::menu(row).open_memory(by_key.then_some(egui::SetOpenCommand::Bool(true)))
+            rslicer_ui::menu(row).open_memory(by_key.then_some(egui::SetOpenCommand::Bool(true)))
         } else {
-            Popup::context_menu(row)
+            rslicer_ui::context_menu(row)
         };
         let shown = popup.show(|ui| {
             ui.set_min_width(200.0);
@@ -405,7 +405,7 @@ impl ShownSetting<'_> {
         ui.spacing_mut().item_spacing.x = 0.0;
         if !suggestions.is_empty() {
             let button = icon_button(ui, Icon::ChevronDown, &format!("Values for {}", s.title));
-            Popup::menu(&button).show(|ui| {
+            rslicer_ui::menu(&button).show(|ui| {
                 ui.set_min_width(160.0);
                 ui.spacing_mut().item_spacing.y = 0.0;
                 for choice in suggestions {

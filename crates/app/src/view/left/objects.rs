@@ -3,8 +3,8 @@
 use std::collections::HashMap;
 
 use egui::{
-    DragAndDrop, EventFilter, Id, Key, Modifiers, Popup, Rect, ScrollArea, Sense, Stroke, Ui, UiBuilder,
-    Vec2, pos2, vec2,
+    DragAndDrop, EventFilter, Id, Key, Modifiers, Rect, ScrollArea, Sense, Stroke, Ui, UiBuilder, Vec2, pos2,
+    vec2,
 };
 use rslicer_model::ObjectId;
 use rslicer_ui::theme::{Type, colors, focus_ring, radius, row_height, size, space};
@@ -61,7 +61,7 @@ impl Shell {
         wide(ui, |ui| {
             section_header(ui, "Objects", None, |ui| {
                 let add = icon_button(ui, Icon::Plus, "Add object");
-                Popup::menu(&add).show(|ui| menus::entries(ui, &mut self.workspace, &adding()));
+                rslicer_ui::menu(&add).show(|ui| menus::entries(ui, &mut self.workspace, &adding()));
                 command_button(ui, &mut self.workspace, Command::Arrange);
             });
             if self.workspace.has_object_filter() {
@@ -316,7 +316,7 @@ impl Shell {
         if let Node::Object(object) = line.node {
             self.receive(ui, &row, object, next);
         }
-        Popup::context_menu(&row).show(|ui| {
+        rslicer_ui::context_menu(&row).show(|ui| {
             let entries = self.workspace.object_menu();
             menus::entries(ui, &mut self.workspace, &entries);
         });
@@ -354,7 +354,7 @@ impl Shell {
             if response.clicked() {
                 self.workspace.hold(line);
             }
-            Popup::menu(&response).show(|ui| self.swatch_menu(ui));
+            rslicer_ui::menu(&response).show(|ui| self.swatch_menu(ui));
             response.on_hover_text(format!("{name}: {}", self.workspace.presets().filament_name(slot)));
         }
         if let (Some(trouble), Node::Object(object)) = (&facts.trouble, node) {

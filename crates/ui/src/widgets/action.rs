@@ -67,7 +67,7 @@ impl<'a> PrimaryButton<'a> {
     }
 
     fn sign(&self) -> Option<Icon> {
-        if self.state == PrimaryState::Problem { Some(Icon::TriangleAlert) } else { self.icon }
+        if self.state == PrimaryState::Problem { Some(Icon::OctagonX) } else { self.icon }
     }
 
     /// The room for the sign before the text, and for the arrow or *Cancel* after it.
@@ -114,13 +114,9 @@ impl<'a> PrimaryButton<'a> {
         let right = CornerRadius { nw: 0, sw: 0, ne: r, se: r };
         let main_corner = if end > 0.0 { left } else { whole };
         let (rest, hover, press, ink) = match self.state {
-            PrimaryState::Problem => {
-                let deeper = crate::theme::mix(c.warning, c.ink, 0.15);
-                (c.warning, deeper, deeper, c.on_warning)
-            }
-            PrimaryState::Unavailable(_) => (c.button, c.button, c.button, c.ink_3),
+            PrimaryState::Unavailable(_) => (c.sunken, c.sunken, c.sunken, c.ink_3),
             PrimaryState::Busy(_) => (c.solid_rest, c.solid_rest, c.solid_rest, c.on_solid),
-            PrimaryState::Ready => (c.solid, c.solid_hover, c.solid_rest, c.on_solid),
+            PrimaryState::Ready | PrimaryState::Problem => (c.solid, c.solid_hover, c.solid_rest, c.on_solid),
         };
         let painter = ui.painter();
         painter.rect_filled(main, main_corner, paint::fill(ui, &button, rest, hover, press));
@@ -141,6 +137,7 @@ impl<'a> PrimaryButton<'a> {
         let galley = elided(ui, self.text, Type::Strong, Color32::PLACEHOLDER, main.width() - lead - 16.0);
         let mut at = pos2(main.center().x - (galley.size().x + lead) / 2.0, main.center().y);
         if let Some(icon) = icon {
+            let ink = if self.state == PrimaryState::Problem { c.danger_on_solid } else { ink };
             icon.paint(painter, at + vec2(size::ICON / 2.0, 0.0), size::ICON, ink);
             at.x += lead;
         }
@@ -159,7 +156,7 @@ impl<'a> PrimaryButton<'a> {
                 is_cancelled = more.clicked();
                 more.on_hover_text(name);
             } else if let Some(menu) = menu {
-                Popup::menu(&more).align(RectAlign::BOTTOM_END).gap(6.0).show(menu);
+                super::menu(&more).align(RectAlign::BOTTOM_END).gap(6.0).show(menu);
             }
         }
         focus_ring(ui, &button, main);
@@ -269,7 +266,7 @@ impl<'a> StatusChip<'a> {
             ui.painter().rect_filled(place, radius::CARD, fill);
             Icon::ChevronDown.paint(ui.painter(), place.center(), size::ICON_SMALL, c.ink_2);
             focus_ring(ui, &more, place);
-            Popup::menu(&more).align(RectAlign::BOTTOM_END).gap(6.0).show(menu);
+            super::menu(&more).align(RectAlign::BOTTOM_END).gap(6.0).show(menu);
         }
         response
     }
@@ -296,7 +293,7 @@ impl<'a> DockButton<'a> {
         self
     }
 
-    /// Opens a list of tools: attach it with `Popup::menu(&response)`.
+    /// Opens a list of tools: attach it with [`menu`].
     pub fn menu(mut self, has_menu: bool) -> Self {
         self.has_menu = has_menu;
         self
@@ -394,6 +391,22 @@ pub fn job_pill(ui: &mut Ui, text: &str, fraction: Option<f32>) -> bool {
         icon_button(ui, Icon::X, "Cancel").clicked()
     });
     shown.inner
+}
+
+/// What a click on `button` opens: rows from edge to edge, one below the other. Fill it with [`MenuItem`]s.
+pub fn menu<'a>(button: &Response) -> Popup<'a> {
+    Popup::menu(button).style(menu_style)
+}
+
+/// The same at the pointer, after a click with the other mouse button.
+pub fn context_menu<'a>(response: &Response) -> Popup<'a> {
+    Popup::context_menu(response).style(menu_style)
+}
+
+fn menu_style(style: &mut egui::Style) {
+    egui::containers::menu::menu_style(style);
+    style.spacing.menu_margin = egui::Margin::same(4);
+    style.spacing.item_spacing.y = 0.0;
 }
 
 /// A row in a menu.
