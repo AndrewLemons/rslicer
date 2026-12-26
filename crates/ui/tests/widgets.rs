@@ -80,10 +80,14 @@ fn a_dial_that_fits_no_choice_says_custom() {
             *chosen = Some(picked);
         }
     });
-    assert!(is_chosen(&harness.get_by_label("Custom")));
+    let told = |harness: &Harness<Option<usize>>| {
+        harness.get_by_role_and_label(Role::Button, "Strength").accesskit_node().description()
+    };
+    assert_eq!(told(&harness).as_deref(), Some("Custom"));
+    assert!(["Light", "Normal", "Strong"].iter().all(|name| !is_chosen(&harness.get_by_label(name))));
     press(&mut harness, "Strong");
     assert_eq!(*harness.state(), Some(2));
-    assert!(harness.query_by_label("Custom").is_none());
+    assert_eq!(told(&harness), None);
 }
 
 #[test]
@@ -105,7 +109,7 @@ fn a_changed_setting_can_be_put_back() {
 #[test]
 fn tiles_and_the_legend_report_what_was_picked() {
     let mut harness = harness((None, false), |ui, (picked, hidden)| {
-        let items = ["Fine", "Draft"].map(|name| Tile { name, caption: "", dot: false });
+        let items = ["Fine", "Draft"].map(|name| Tile { name, ..Tile::default() });
         if let Some(choice) = tiles(ui, Id::unique("quality"), "Quality", &items, Some(0), true) {
             *picked = Some(choice);
         }

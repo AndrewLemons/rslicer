@@ -18,6 +18,8 @@ pub struct Tile<'a> {
     pub caption: &'a str,
     /// The project changes it.
     pub dot: bool,
+    /// More about it, on hover.
+    pub tip: &'a str,
 }
 
 /// What was chosen among tiles or pictures.
@@ -39,7 +41,11 @@ pub fn tiles(
 ) -> Option<Choice> {
     const INSET: f32 = 2.0;
     const MORE: f32 = 50.0;
+    // Below this width the names need the room of the word.
+    const NARROW: f32 = 290.0;
     let c = colors(ui);
+    let is_narrow = ui.available_width() < NARROW;
+    let more_width = if is_narrow { size::TARGET } else { MORE };
     let height = row_height(ui) + 16.0;
     let (track, group) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
     ui.ctx().accesskit_node_builder(group.id, |node| {
@@ -48,14 +54,13 @@ pub fn tiles(
     });
     ui.painter().rect_filled(track, radius::CARD, c.sunken);
     let inner = track.shrink(INSET);
-    let room = inner.width() - if more { MORE } else { 0.0 };
+    let room = inner.width() - if more { more_width } else { 0.0 };
     // Equally wide as long as every name fits; else as wide as the names ask for.
     let equal = room / items.len().max(1) as f32;
     let wanted: Vec<f32> = items
         .iter()
         .map(|item| {
-            let dot = if item.dot { size::DOT + 4.0 } else { 0.0 };
-            let name = paint::text(ui, item.name, Type::Strong).size().x + dot;
+            let name = paint::text(ui, item.name, Type::Strong).size().x;
             name.max(paint::text(ui, item.caption, Type::ValueSmall).size().x) + 2.0 * space::M
         })
         .collect();
@@ -82,7 +87,10 @@ pub fn tiles(
     for (index, item) in items.iter().enumerate() {
         let place = places[index];
         let is_chosen = chosen == Some(index);
-        let response = ui.interact(place, id.with(index), Sense::click());
+        let mut response = ui.interact(place, id.with(index), Sense::click());
+        if !item.tip.is_empty() {
+            response = response.on_hover_text(item.tip);
+        }
         let arrow = response.gained_focus() && response.focused_via().is_some_and(is_arrow);
         if (response.clicked() || arrow) && !is_chosen {
             picked = Some(Choice::Item(index));
@@ -92,13 +100,12 @@ pub fn tiles(
         ui.ctx().accesskit_node_builder(response.id, |node| node.set_description(item.caption));
         let ink = if is_chosen || response.hovered() { c.ink } else { c.ink_2 };
         let style = if is_chosen { Type::Strong } else { Type::Body };
-        let room = place.width() - space::HAIR - if item.dot { size::DOT + 4.0 } else { 0.0 };
+        let room = place.width() - space::XS;
         let galley = elided(ui, item.name, style, Color32::PLACEHOLDER, room);
-        let dot = if item.dot { size::DOT + 4.0 } else { 0.0 };
-        let start = place.center().x - (galley.size().x + dot) / 2.0;
-        let end = paint::put(ui.painter(), galley, pos2(start, place.center().y - 7.0), ink);
+        paint::put_center(ui.painter(), galley, place.center() - vec2(0.0, 7.0), ink);
         if item.dot {
-            paint::dot(ui.painter(), pos2(end + 4.0 + size::DOT / 2.0, place.center().y - 7.0), c.accent);
+            // In the corner, where it moves nothing.
+            paint::dot(ui.painter(), place.right_top() + vec2(-space::S, space::S), c.accent);
         }
         let caption =
             elided(ui, item.caption, Type::ValueSmall, Color32::PLACEHOLDER, place.width() - space::HAIR);
@@ -106,11 +113,15 @@ pub fn tiles(
         focus_ring(ui, &response, place);
     }
     if more {
-        let place = inner.with_min_x(inner.right() - MORE);
+        let place = inner.with_min_x(inner.right() - more_width);
         let response = ui.interact(place, id.with("more"), Sense::click());
         response.widget_info(|| WidgetInfo::labeled(Role::Button, true, format!("More: {name}")));
         let ink = if response.hovered() { c.ink } else { c.ink_2 };
-        paint::put_center(ui.painter(), paint::text(ui, "More", Type::Body), place.center(), ink);
+        if is_narrow {
+            Icon::ChevronDown.paint(ui.painter(), place.center(), size::ICON_SMALL, ink);
+        } else {
+            paint::put_center(ui.painter(), paint::text(ui, "More", Type::Body), place.center(), ink);
+        }
         focus_ring(ui, &response, place);
         if response.clicked() {
             picked = Some(Choice::More);
@@ -133,89 +144,133 @@ pub struct Thumbnail<'a> {
     pub picture: Picture<'a>,
 }
 
-/// Pictures with their names below, the chosen one outlined, and *n more* at the end if there are more than these.
+const PICTURE: f32 = 32.0;
+const PICTURE_GAP: f32 = 6.0;
+/// Between a picture and its name, and between rows of pictures.
+const NAME_GAP: f32 = 3.0;
+const WIDEST: f32 = 92.0;
+
+/// The name of a picture in at most two lines.
+fn picture_name(ui: &Ui, name: &str, is_chosen: bool, width: f32) -> std::sync::Arc<egui::Galley> {
+    let style = if is_chosen { Type::Strong } else { Type::Body };
+    // Small, but as heavy as its place says.
+    let font = egui::FontId::new(Type::Caption.font().size, style.font().family);
+    let mut job = egui::text::LayoutJob::simple(name.into(), font, Color32::PLACEHOLDER, width);
+    job.sections
+        .iter_mut()
+        .for_each(|part| part.format.line_height = Some(Type::Caption.line_height() - 1.0));
+    job.wrap.max_rows = 2;
+    job.halign = egui::Align::Center;
+    ui.painter().layout_job(job)
+}
+
+/// How many pictures fit side by side so that no word of any of these names is cut.
+pub fn thumbnail_columns<'a>(ui: &Ui, names: impl IntoIterator<Item = &'a str>, width: f32) -> usize {
+    let font = egui::FontId::new(Type::Caption.font().size, Type::Strong.font().family);
+    let measure =
+        |word: &str| ui.painter().layout_no_wrap(word.into(), font.clone(), Color32::BLACK).size().x;
+    let widest = names.into_iter().flat_map(str::split_whitespace).map(measure).fold(0.0, f32::max);
+    let least = widest.max(PICTURE * 1.6) + PICTURE_GAP / 2.0;
+    (((width + PICTURE_GAP) / (least + PICTURE_GAP)) as usize).max(1)
+}
+
+fn picture_width(columns: usize, width: f32) -> f32 {
+    ((width + PICTURE_GAP) / columns.max(1) as f32 - PICTURE_GAP).min(WIDEST)
+}
+
+/// How high [`thumbnails`] are in this width.
+pub fn thumbnails_height<'a>(
+    ui: &Ui,
+    names: impl IntoIterator<Item = &'a str>,
+    columns: usize,
+    width: f32,
+) -> f32 {
+    let each = picture_width(columns, width) + PICTURE_GAP / 2.0;
+    let lines: Vec<usize> =
+        names.into_iter().map(|name| picture_name(ui, name, true, each).rows.len()).collect();
+    let rows = lines.chunks(columns.max(1)).map(|row| row.iter().copied().max().unwrap_or(1));
+    rows.map(picture_row_height).sum()
+}
+
+fn picture_row_height(lines: usize) -> f32 {
+    PICTURE + NAME_GAP + lines as f32 * (Type::Caption.line_height() - 1.0) + PICTURE_GAP
+}
+
+/// Pictures in rows with their names below, the chosen one outlined. Returns the one that was picked.
 pub fn thumbnails(
     ui: &mut Ui,
     id: Id,
     name: &str,
     items: &[Thumbnail],
     chosen: Option<usize>,
-    more: usize,
-) -> Option<Choice> {
-    const PICTURE: f32 = 32.0;
-    const GAP: f32 = 6.0;
+    columns: usize,
+) -> Option<usize> {
     let c = colors(ui);
-    let (rect, group) = ui.allocate_exact_size(vec2(ui.available_width(), PICTURE + 20.0), Sense::hover());
+    let columns = columns.max(1);
+    let height = thumbnails_height(ui, items.iter().map(|item| item.name), columns, ui.available_width());
+    let (rect, group) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
     ui.ctx().accesskit_node_builder(group.id, |node| {
         node.set_role(Role::RadioGroup);
         node.set_label(name);
     });
-    let count = items.len() + usize::from(more > 0);
-    let width = ((rect.width() + GAP) / count.max(1) as f32 - GAP).min(84.0);
+    let width = picture_width(columns, rect.width());
     let mut picked = None;
-    let place = |index: usize| {
-        let left = rect.left() + index as f32 * (width + GAP);
-        Rect::from_min_size(pos2(left, rect.top()), vec2(width, rect.height()))
-    };
-    for (index, item) in items.iter().enumerate() {
-        let place = place(index);
-        let picture = Rect::from_min_size(place.min, vec2(width, PICTURE)).shrink(1.0);
-        let is_chosen = chosen == Some(index);
-        let response = ui.interact(place, id.with(index), Sense::click());
-        let arrow = response.gained_focus() && response.focused_via().is_some_and(is_arrow);
-        if (response.clicked() || arrow) && !is_chosen {
-            picked = Some(Choice::Item(index));
-        }
-        let enabled = ui.is_enabled();
-        response.widget_info(|| WidgetInfo::selected(Role::RadioButton, enabled, is_chosen, item.name));
-        let ground = if is_chosen { c.accent_soft } else { c.sunken };
-        ui.painter().rect_filled(picture, radius::CONTROL, ground);
-        let ink = match (is_chosen, response.hovered()) {
-            (true, _) => c.accent,
-            (_, true) => c.ink,
-            _ => c.ink_2,
-        };
-        match item.picture {
-            Picture::Texture(texture) => {
-                let shape = RectShape::filled(picture, radius::CONTROL, Color32::WHITE);
-                let whole = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
-                ui.painter().add(shape.with_texture(texture, whole));
+    let mut top = rect.top();
+    for (row, some) in items.chunks(columns).enumerate() {
+        let names: Vec<_> = some
+            .iter()
+            .enumerate()
+            .map(|(column, item)| {
+                let is_chosen = chosen == Some(row * columns + column);
+                picture_name(ui, item.name, is_chosen, width + PICTURE_GAP / 2.0)
+            })
+            .collect();
+        let lines =
+            some.iter().map(|item| picture_name(ui, item.name, true, width + PICTURE_GAP / 2.0).rows.len());
+        let high = picture_row_height(lines.max().unwrap_or(1));
+        for (column, (item, label)) in some.iter().zip(names).enumerate() {
+            let index = row * columns + column;
+            let left = rect.left() + column as f32 * (width + PICTURE_GAP);
+            let place = Rect::from_min_size(pos2(left, top), vec2(width, high - PICTURE_GAP));
+            let picture = Rect::from_min_size(place.min, vec2(width, PICTURE));
+            let is_chosen = chosen == Some(index);
+            let response = ui.interact(place, id.with(index), Sense::click());
+            let arrow = response.gained_focus() && response.focused_via().is_some_and(is_arrow);
+            if (response.clicked() || arrow) && !is_chosen {
+                picked = Some(index);
             }
-            Picture::Drawing(draw) => {
-                // The corners stay free, since a clip cannot be round.
-                let inside = picture.shrink(2.0);
-                draw(&ui.painter().with_clip_rect(ui.clip_rect().intersect(inside)), inside, ink);
+            let enabled = ui.is_enabled();
+            response.widget_info(|| WidgetInfo::selected(Role::RadioButton, enabled, is_chosen, item.name));
+            let ground = if is_chosen { c.accent_soft } else { c.sunken };
+            ui.painter().rect_filled(picture, radius::CONTROL, ground);
+            let ink = match (is_chosen, response.hovered()) {
+                (true, _) => c.accent,
+                (_, true) => c.ink,
+                _ => c.ink_2,
+            };
+            match item.picture {
+                Picture::Texture(texture) => {
+                    let shape = RectShape::filled(picture, radius::CONTROL, Color32::WHITE);
+                    let whole = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
+                    ui.painter().add(shape.with_texture(texture, whole));
+                }
+                Picture::Drawing(draw) => {
+                    // The corners stay free, since a clip cannot be round.
+                    let inside = picture.shrink(2.0);
+                    draw(&ui.painter().with_clip_rect(ui.clip_rect().intersect(inside)), inside, ink);
+                }
             }
+            let stroke = if is_chosen {
+                Stroke::new(1.5, c.accent)
+            } else {
+                Stroke::new(1.0, if response.hovered() { c.outline } else { c.edge })
+            };
+            ui.painter().rect_stroke(picture, radius::CONTROL, stroke, StrokeKind::Inside);
+            let at = pos2(place.center().x, picture.bottom() + NAME_GAP);
+            ui.painter().galley(at, label, if is_chosen { c.ink } else { c.ink_2 });
+            focus_ring_with(ui, &response, picture, radius::CONTROL);
         }
-        let stroke = if is_chosen {
-            Stroke::new(1.5, c.accent)
-        } else {
-            Stroke::new(1.0, if response.hovered() { c.outline } else { c.edge })
-        };
-        ui.painter().rect_stroke(picture, radius::CONTROL, stroke, StrokeKind::Inside);
-        let style = if is_chosen { Type::Strong } else { Type::Body };
-        // Small, but as heavy as its place says.
-        let font = egui::FontId::new(Type::Caption.font().size, style.font().family);
-        let mut job = egui::text::LayoutJob::simple_singleline(item.name.into(), font, Color32::PLACEHOLDER);
-        job.wrap = egui::text::TextWrapping::truncate_at_width(width + GAP);
-        let label = ui.painter().layout_job(job);
-        let at = pos2(place.center().x, rect.bottom() - 8.0);
-        paint::put_center(ui.painter(), label, at, if is_chosen { c.ink } else { c.ink_2 });
-        focus_ring_with(ui, &response, picture, radius::CONTROL);
-    }
-    if more > 0 {
-        let place = place(items.len());
-        let place = Rect::from_min_size(place.min, vec2(width, PICTURE)).shrink(1.0);
-        let response = ui.interact(place, id.with("more"), Sense::click());
-        let text = format!("{more} more");
-        response.widget_info(|| WidgetInfo::labeled(Role::Button, true, format!("{name}: {text}")));
-        let fill = paint::fill(ui, &response, Color32::TRANSPARENT, c.hover, c.press);
-        ui.painter().rect_filled(place, radius::CONTROL, fill);
-        paint::put_center(ui.painter(), paint::text(ui, &text, Type::Small), place.center(), c.ink_2);
-        focus_ring(ui, &response, place);
-        if response.clicked() {
-            picked = Some(Choice::More);
-        }
+        top += high;
     }
     picked
 }

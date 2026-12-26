@@ -422,7 +422,7 @@ impl Gallery {
 
     fn quality(&mut self, ui: &mut Ui) {
         let items = [("Fine", "0.12 mm"), ("Standard", "0.20 mm"), ("Draft", "0.28 mm")];
-        let items = items.map(|(name, caption)| Tile { name, caption, dot: name == "Standard" });
+        let items = items.map(|(name, caption)| Tile { name, caption, dot: name == "Standard", tip: "" });
         let picked = tiles(ui, Id::unique("quality"), "Quality", &items, Some(self.quality), true);
         if let Some(Choice::Item(index)) = picked {
             self.quality = index;
@@ -456,8 +456,9 @@ impl Gallery {
             ("Speed", ["Quiet", "Normal", "Fast"], 0),
             ("Adhesion", ["None", "Auto", "Brim"], 0),
         ];
+        let tracks = DialTracks::of(ui, dials.iter().map(|(name, choices, _)| (*name, &choices[..])));
         for (i, (name, choices, changed)) in dials.iter().enumerate() {
-            let dial = DialRow::new(Id::unique(("dial", i)), name, choices).changed(*changed);
+            let dial = DialRow::new(Id::unique(("dial", i)), name, choices).changed(*changed).tracks(tracks);
             let dial = dial.force((i == 0 && ui.input(|i| i.time) < 0.5).then_some(true));
             let shown = dial.show(ui, self.dials[i], |ui| {
                 if i == 0 {
@@ -539,7 +540,7 @@ impl Gallery {
                 field.quiet().ink(ink).show(ui, Id::unique("own loops"))
             });
             row("picture", "Infill pattern").changed(true).note("was Grid").show(ui, |_, _| {});
-            let margin = egui::Margin { left: 12, right: 8, top: 0, bottom: 0 };
+            let margin = egui::Margin::symmetric(space::M as i8, 0);
             egui::Frame::new().inner_margin(margin).show(ui, |ui| {
                 let draw: [&dyn Fn(&Painter, Rect, Color32); 4] = [&grid, &waves, &hexagons, &diagonals];
                 let items: Vec<_> = PATTERNS
@@ -548,10 +549,9 @@ impl Gallery {
                     .map(|(name, draw)| Thumbnail { name, picture: Picture::Drawing(draw) })
                     .collect();
                 let id = Id::unique("patterns");
-                let picked = thumbnails(ui, id, "Infill pattern", &items, Some(self.pattern), 17);
-                if let Some(Choice::Item(index)) = picked {
-                    self.pattern = index;
-                }
+                let columns = items.len();
+                let picked = thumbnails(ui, id, "Infill pattern", &items, Some(self.pattern), columns);
+                self.pattern = picked.unwrap_or(self.pattern);
             });
         });
     }

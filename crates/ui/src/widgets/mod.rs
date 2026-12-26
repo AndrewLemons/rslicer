@@ -24,14 +24,17 @@ pub use action::{
     context_bar, context_menu, divider, job_pill, menu, menu_divider, paint_status,
 };
 pub use button::{Button, ButtonKind, icon_button, icon_toggle};
-pub use choice::{Choice, Picture, PlateCard, PlateMark, Thumbnail, Tile, thumbnails, tiles};
+pub use choice::{
+    Choice, Picture, PlateCard, PlateMark, Thumbnail, Tile, thumbnail_columns, thumbnails, thumbnails_height,
+    tiles,
+};
 pub use filament::{FilamentChip, add_button, number_swatch, paint_swatch};
 pub(crate) use number::Edit;
 pub use number::NumberField;
 pub use overlay::{Explanation, Toast, ToastKind, Toasts, confirm, dialog, explain, explanation_ui};
 pub use palette::{CommandPalette, PaletteResponse, PaletteRow};
 pub use result::{Card, LegendRow, Share, Tone, color_scale, figures, stacked_bar, stat, state_line};
-pub use row::{DialResponse, DialRow, SettingRow, SettingRowResponse};
+pub use row::{DialResponse, DialRow, DialTracks, SettingRow, SettingRowResponse};
 pub use rule::{Mark, RuleResponse, bottom_of, layer_rule, move_scrubber};
 pub use select::{Pick, PickList, Select, SelectItem};
 pub use slider::slider;

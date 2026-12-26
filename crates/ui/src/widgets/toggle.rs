@@ -39,6 +39,8 @@ pub struct Segment<'a> {
     pub dot: bool,
     /// Only the icon is drawn; the text is spoken, and shown on hover.
     pub is_sign: bool,
+    /// More about it, on hover.
+    pub tip: &'a str,
 }
 
 impl<'a> Segment<'a> {
@@ -190,6 +192,8 @@ impl<'a> Segments<'a> {
             let ink = if is_chosen || response.hovered() { c.ink } else { c.ink_2 };
             if item.is_sign {
                 response = response.on_hover_text(item.text);
+            } else if !item.tip.is_empty() {
+                response = response.on_hover_text(item.tip);
             }
             let extra = item.extras(ui);
             let galley = elided(

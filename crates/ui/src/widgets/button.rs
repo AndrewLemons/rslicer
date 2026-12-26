@@ -112,7 +112,13 @@ impl<'a> Button<'a> {
     fn extras(&self, ui: &Ui) -> [f32; 3] {
         let lead = if self.icon.is_some() { size::ICON + ICON_GAP } else { 0.0 };
         let trail = if self.trailing.is_some() { size::ICON_SMALL + space::XS } else { 0.0 };
-        [lead, trail, if self.row(ui) > 30.0 { 14.0 } else { 10.0 }]
+        let padding = match self.kind {
+            // Without a fill at rest it is only text, which lines up with the text of rows.
+            ButtonKind::Quiet | ButtonKind::Link if self.row(ui) <= size::TARGET => space::M,
+            _ if self.row(ui) > 30.0 => 14.0,
+            _ => 10.0,
+        };
+        [lead, trail, padding]
     }
 
     /// How wide it is where there is room for all of its text.
