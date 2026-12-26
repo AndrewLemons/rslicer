@@ -131,6 +131,11 @@ impl<'a> SettingRow<'a> {
         width - LABEL - END
     }
 
+    /// What of a row its name and its value take, from edge to edge.
+    pub fn inside(row: Rect) -> Rect {
+        Rect::from_min_max(row.min + vec2(LABEL, 0.0), row.max - vec2(END, 0.0))
+    }
+
     /// `value` adds the control, right to left, and gets the ink that values have in this row.
     pub fn show<R>(self, ui: &mut Ui, value: impl FnOnce(&mut Ui, Color32) -> R) -> SettingRowResponse<R> {
         let c = colors(ui);
