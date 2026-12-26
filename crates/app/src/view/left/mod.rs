@@ -15,8 +15,10 @@ use crate::view::{Shell, command_button};
 
 /// Rows reach a little further to the sides than headings and pictures, so that what is in them lines up.
 const ROW_MARGIN: f32 = space::S;
-/// How little of the list of objects the legend leaves.
-const LEAST: f32 = 116.0;
+/// How little of the list of objects the legend leaves: a heading and two rows.
+const LEAST: f32 = 100.0;
+/// How much of the panel the list of objects may take from the legend.
+const SHARE: f32 = 0.45;
 
 #[derive(Default)]
 pub struct LeftPanel {
@@ -30,6 +32,8 @@ pub struct LeftPanel {
     plates_to: Option<f32>,
     /// The row that has the focus.
     focused: Option<Node>,
+    /// The filament that rows do not tell, because most of them have it and there is little room.
+    usual_filament: Option<usize>,
     /// The plate that was on show in the last frame. Another one is brought into view.
     shown_plate: Option<PlateId>,
 }
@@ -66,16 +70,12 @@ impl Shell {
         let mut ui =
             ui.new_child(UiBuilder::new().max_rect(rect.shrink2(vec2(FOOTER_INSET, 0.0))).layout(row));
         ui.spacing_mut().item_spacing.x = 0.0;
-        // Words where there is room for them.
-        const WORDS: f32 = 232.0;
-        let is_narrow = rect.width() < WORDS;
-        for (command, icon) in [(Command::Calibrate, Icon::FlaskConical), (Command::Library, Icon::Library)] {
-            if is_narrow {
-                command_button(&mut ui, &mut self.workspace, command);
-                continue;
-            }
-            let button = ui.add(Button::quiet(command.title().trim_end_matches('…')).icon(icon));
-            if button.clicked() {
+        // The words say it alone where there is no room for the icons as well.
+        const BOTH: f32 = 232.0;
+        for command in [Command::Calibrate, Command::Library] {
+            let button = Button::quiet(command.title().trim_end_matches('…'));
+            let button = if rect.width() < BOTH { button } else { button.icon(command.icon()) };
+            if ui.add(button).clicked() {
                 self.workspace.run(command);
             }
         }
@@ -100,9 +100,9 @@ impl Shell {
         let has_legend =
             self.workspace.shows_toolpaths() && self.workspace.result(self.workspace.plate()).is_some();
         let height = ui.available_height();
-        // The list takes what it needs before the legend, up to half.
-        let objects =
-            if has_legend { self.left.list_height.clamp(LEAST, (height * 0.5).max(LEAST)) } else { height };
+        // The list takes what its rows need, and the legend all of the rest.
+        let most = (height * SHARE).max(LEAST);
+        let objects = if has_legend { self.left.list_height.min(most) } else { height };
         let top = ui.cursor().top();
         ui.allocate_ui(vec2(ui.available_width(), objects), |ui| {
             ui.set_min_height(objects);

@@ -173,7 +173,10 @@ impl Shell {
                 }
                 match item {
                     DockItem::Tool(command) => self.tool_row(ui, *command),
-                    menu => _ = ui.menu_button(menu.label(), |ui| self.dock_menu(ui, *menu)),
+                    menu => {
+                        let row = MenuItem::new(menu.label()).icon(menu.icon());
+                        row.menu(ui, |ui| self.dock_menu(ui, *menu));
+                    }
                 }
             }
         });

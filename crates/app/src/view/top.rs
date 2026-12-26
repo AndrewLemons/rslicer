@@ -354,7 +354,8 @@ impl Shell {
                 match entry {
                     MenuEntry::Run(command) => _ = menu_item(ui, &mut self.workspace, *command),
                     MenuEntry::Check(command, is_on) => {
-                        if MenuItem::new(command.title()).checked(*is_on).show(ui).clicked() {
+                        let item = MenuItem::new(command.title()).icon(command.icon()).checked(*is_on);
+                        if item.show(ui).clicked() {
                             self.workspace.run(*command);
                             ui.close();
                         }

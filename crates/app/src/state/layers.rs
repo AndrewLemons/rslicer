@@ -441,14 +441,15 @@ impl Workspace {
     pub fn is_visible(&self, subject: Subject) -> Option<bool> {
         match subject {
             Subject::Feature(feature) => Some(self.layers.visibility.feature(feature)),
+            // Changes are marks beside the layers, not lines.
+            Subject::Kind(Kind::ToolChange) | Subject::Waiting => None,
             Subject::Kind(kind) => Some(self.layers.visibility.kind(kind)),
-            Subject::Waiting => None,
         }
     }
 
     /// Shows or hides the lines of a row of the legend. With `is_only`, a feature hides all others.
     pub fn toggle_lines(&mut self, subject: Subject, is_only: bool) {
-        let is_on = self.is_visible(subject).unwrap_or(false);
+        let Some(is_on) = self.is_visible(subject) else { return };
         let visibility = &mut self.layers.visibility;
         match subject {
             Subject::Feature(feature) if is_only => *visibility = Visibility::only(feature),

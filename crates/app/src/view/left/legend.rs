@@ -1,7 +1,7 @@
 //! What the colors of the toolpaths mean, and how long each kind takes.
 
 use egui::{Id, Ui};
-use rslicer_render::ColorMode;
+use rslicer_render::{ColorMode, Kind};
 use rslicer_ui::theme::{Type, colors, row_height, size, space};
 use rslicer_ui::{
     Button, LegendRow, ScrollArea, Select, SelectItem, color_scale, disclosed, label, label_color,
@@ -29,12 +29,9 @@ impl Shell {
                 }
             });
             self.color_by(ui, mode);
-            if legend.is_stale {
-                label_color(ui, "From before the last change", Type::Small, colors(ui).ink_2);
-                ui.add_space(space::XS);
-            }
         });
         if legend.is_stale {
+            // What it is said to be stands above the toolpaths.
             ui.multiply_opacity(0.55);
         }
         let scroll = ScrollArea::vertical().id_salt("legend").auto_shrink([false, false]);
@@ -127,8 +124,8 @@ impl Shell {
         let [time, share] = columns(row.seconds, row.share);
         let id = Id::unique(("legend", row.subject));
         let color = match row.subject {
+            Subject::Waiting | Subject::Kind(Kind::ToolChange) => Some(colors(ui).outline),
             Subject::Kind(kind) => Some(rgb(kind.color())),
-            Subject::Waiting => Some(colors(ui).outline),
             Subject::Feature(_) => self.workspace.legend_color(row.subject).map(rgb),
         };
         let line = match (self.workspace.is_visible(row.subject), color) {

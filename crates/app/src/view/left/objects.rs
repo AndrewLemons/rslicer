@@ -79,6 +79,10 @@ impl Shell {
         self.row_keys(ui);
         let room = ui.available_height();
         let mut scroll = ScrollArea::vertical().id_salt("objects").auto_shrink([false, false]);
+        // Its share is decided by what is in it.
+        scroll = scroll.min_scrolled_height(0.0);
+        let is_narrow = ui.available_width() < NARROW;
+        self.left.usual_filament = is_narrow.then(|| self.workspace.usual_filament()).flatten();
         if let Some(wanted) = self.workspace.tree.take_wanted()
             && let Some(at) = lines.iter().position(|line| line.node == wanted)
         {
@@ -97,8 +101,9 @@ impl Shell {
             self.rest_of_list(ui, lines.last());
         });
         self.left.list_offset = output.state.clamped_offset().y;
-        let used = lines.len().max(2) as f32 * height + space::M;
-        self.left.list_height = header + used.min(output.content_size.y.max(used));
+        // Without rows there are words, on two lines at most.
+        let rows = if lines.is_empty() { 2 } else { lines.len() };
+        self.left.list_height = header + rows as f32 * height + space::S;
     }
 
     fn object_rows(&mut self, ui: &mut Ui, lines: &[Line], troubles: &HashMap<ObjectId, Trouble>) {
@@ -228,7 +233,9 @@ impl Shell {
         is_stop: bool,
         troubles: &HashMap<ObjectId, Trouble>,
     ) {
-        let Some(facts) = self.workspace.facts(line, troubles) else { return };
+        let Some(mut facts) = self.workspace.facts(line, troubles) else { return };
+        // The name needs the room more than what most rows would say.
+        facts.filament.take_if(|slot| self.left.usual_filament == Some(*slot));
         let c = colors(ui);
         let height = row_height(ui);
         let place = Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), height));
@@ -317,6 +324,9 @@ impl Shell {
         }
         if let Node::Object(object) = line.node {
             self.receive(ui, &row, object, next);
+        }
+        if let Node::Range(..) = line.node {
+            ui.ctx().accesskit_node_builder(row.id, |node| node.set_description("Height range"));
         }
         rslicer_ui::context_menu(&row).show(|ui| {
             let entries = self.workspace.object_menu();
@@ -421,6 +431,9 @@ impl Shell {
         }
     }
 }
+
+/// Panels narrower than this have only the filaments that are not the usual one.
+const NARROW: f32 = 220.0;
 
 /// The marks of a row, from the right.
 const MARKS: [&str; 4] = ["filament", "trouble", "settings", "printer"];

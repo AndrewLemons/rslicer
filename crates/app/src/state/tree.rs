@@ -1,6 +1,6 @@
 //! The list of objects: which rows there are, what each of them says, and how they are chosen, named and put in order.
 
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::Arc;
 
 use rslicer_config::DynamicConfig;
@@ -385,8 +385,9 @@ impl Workspace {
                 let range = object.height_ranges.get(index)?;
                 Facts {
                     name: format!("{:.1} to {:.1} mm", range.from, range.to),
-                    icon: Icon::Layers2,
-                    detail: "Height range".into(),
+                    icon: Icon::HeightRange,
+                    // Its icon says what it is, and its tooltip.
+                    detail: String::new(),
                     is_selected: self.selected_range() == Some((id, index)),
                     own_settings: own_in(&range.settings),
                     ..plain
@@ -404,6 +405,18 @@ impl Workspace {
                 }
             }
         })
+    }
+
+    /// The filament of most objects on the plate.
+    pub fn usual_filament(&self) -> Option<usize> {
+        let mut counts = BTreeMap::<usize, usize>::new();
+        let plate = self.plate();
+        for object in &self.document().objects {
+            if object.instances.iter().any(|copy| copy.plate == Some(plate)) {
+                *counts.entry(object.filament()).or_default() += 1;
+            }
+        }
+        counts.into_iter().max_by_key(|&(slot, count)| (count, std::cmp::Reverse(slot))).map(|(slot, _)| slot)
     }
 
     /// The one setting that a modifier or a part is there for, such as "60% infill".

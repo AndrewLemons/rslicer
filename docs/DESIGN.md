@@ -181,10 +181,13 @@ Reference size 1440 × 900 pt. All numbers are points at 100% scale.
   *Reset all* and *Save as preset…*, then the ordinary settings, so that tweak → slice → look is one place.
 - **Legend** (left panel): *Color by* (feature, speed, flow, layer time, …), and the one list of where the time goes:
   *Filament changes* first if there are any, then *Printing*, then *In between*, each with its total. The rows make up
-  the whole time, sorted, each with a thin bar in its color of the scene; shares have a column where the panel is wide
-  enough. A click hides or shows a row's lines, rows under 1% fold into *n more*.
-- **Layer rule**: the steel rule with real millimeter graduations and two handles. **Move scrubber**: play, step,
-  position within the layer, with the feature and speed of the move under the nozzle.
+  the whole time, sorted, each on a tint of its color as wide as its share; shares have a column where the panel is wide
+  enough. A click hides or shows a row's lines, rows under 1% fold into *n more*. Changes and waiting have no lines, so
+  their rows do not switch anything.
+- **Layer rule**: the steel rule with real millimeter graduations and two handles. **Move scrubber**: play, step; in a
+  column of fixed width the layer, and below it the feature and speed of the move under the nozzle, or at rest the height and
+  how long the printer has been at it by then; the position within the layer on a track in the colors that the toolpaths
+  have; *This layer* or *All layers*; how fast it plays. The nozzle is a small brass one, true to scale from nearby.
 - Right-click on the rule: pause, change filament, insert G-code at that layer.
 
 ### Printers

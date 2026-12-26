@@ -392,12 +392,14 @@ impl<'a> PlateCard<'a> {
             PlateMark::Warning => Some((Icon::TriangleAlert, c.warning)),
             PlateMark::Blocked => Some((Icon::OctagonX, c.danger)),
         };
-        let room = if mark.is_some() { size::ICON } else { 0.0 };
+        let room = if mark.is_some() { space::XS + size::ICON_SMALL } else { 0.0 };
         let (style, ink) = if self.is_chosen { (Type::Heading, c.ink) } else { (Type::Small, c.ink_2) };
         let name = elided(ui, self.name, style, ink, width - space::XS - room);
-        paint::put(ui.painter(), name, pos2(rect.left(), y), ink);
+        let end = paint::put(ui.painter(), name, pos2(rect.left(), y), ink);
         if let Some((icon, ink)) = mark {
-            icon.paint(ui.painter(), pos2(rect.right() - size::ICON_SMALL / 2.0, y), size::ICON_SMALL, ink);
+            // Close to its name: at the right end it would seem to belong to the next plate.
+            let at = pos2(end + space::XS + size::ICON_SMALL / 2.0, y);
+            icon.paint(ui.painter(), at, size::ICON_SMALL, ink);
         }
         response
     }

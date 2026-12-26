@@ -54,7 +54,7 @@ enum LegendMark {
     Branch(bool),
 }
 
-/// A row of a legend: color, name, time and share, with a thin bar for the share below. A click hides or shows what it
+/// A row of a legend: color, name, time and share, on a tint as wide as the share. A click hides or shows what it
 /// stands for.
 #[must_use]
 pub struct LegendRow<'a> {
@@ -99,7 +99,7 @@ impl<'a> LegendRow<'a> {
         self
     }
 
-    /// The same as a bar, from 0 to 1.
+    /// The same as a tint behind the row, from 0 to 1.
     pub fn bar(mut self, share: f32) -> Self {
         self.bar = share;
         self
@@ -114,7 +114,8 @@ impl<'a> LegendRow<'a> {
     pub const NAMES: f32 = space::S + size::ICON_SMALL + space::S;
 
     pub fn show(self, ui: &mut Ui) -> Response {
-        const BAR: f32 = 2.0;
+        /// Less than this ends beside the color, where it looks like dirt.
+        const LEAST: f32 = 0.1;
         let c = colors(ui);
         let (_, rect) = ui.allocate_space(vec2(ui.available_width(), row_height(ui) - 4.0));
         let sense = if self.is_plain { Sense::hover() } else { Sense::click() };
@@ -138,11 +139,20 @@ impl<'a> LegendRow<'a> {
             paint::fill(ui, &response, Color32::TRANSPARENT, c.hover, c.press)
         };
         let painter = ui.painter();
+        if self.bar >= LEAST && !self.is_hidden {
+            let ground = match self.mark {
+                LegendMark::Color(color) => color,
+                _ => c.ink_3,
+            };
+            // The air between two rows keeps their tints apart.
+            let share = rect.shrink2(vec2(0.0, 1.0));
+            let share = share.with_max_x(share.left() + share.width() * self.bar.min(1.0));
+            painter.rect_filled(share, radius::MARK, ground.gamma_multiply(TINT));
+        }
         painter.rect_filled(rect, radius::CONTROL, fill);
         let left = rect.left() + Self::NAMES;
         let right = rect.right() - space::S;
-        // The bar takes its room from below the text.
-        let y = rect.center().y - if self.bar > 0.0 { BAR } else { 0.0 };
+        let y = rect.center().y;
         let mark = pos2(rect.left() + space::S + size::ICON_SMALL / 2.0, y);
         let color = match self.mark {
             LegendMark::Color(color) => color,
@@ -167,17 +177,13 @@ impl<'a> LegendRow<'a> {
         let end = paint::put_right(painter, time, pos2(right - column, y), ink) - space::M;
         let name = elided(ui, self.name, Type::Body, ink, end - left);
         paint::put(painter, name, pos2(left, y), ink);
-        if self.bar > 0.0 {
-            let width = ((right - left) * self.bar.min(1.0)).max(BAR);
-            let bar = Rect::from_min_size(pos2(left, rect.bottom() - BAR), vec2(width, BAR));
-            let color = if self.is_hidden { color.gamma_multiply(0.45) } else { color };
-            painter.rect_filled(bar, 1, color);
-        }
         focus_ring(ui, &response, rect.shrink(1.0));
         response
     }
 }
 
+/// How strong the color behind a row of a legend is.
+const TINT: f32 = 0.1;
 /// The least width of the column of shares.
 const SHARE: f32 = 40.0;
 

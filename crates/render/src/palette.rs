@@ -3,7 +3,8 @@ use crate::{Feature, Kind};
 /// Colors for the *Feature* mode.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
 pub enum FeaturePalette {
-    /// Hue pairs that stay apart under the common color deficiencies; related features share a hue and differ in lightness.
+    /// Hue pairs that stay apart under the common color deficiencies; related features share a hue and differ in lightness. None
+    /// is so dark that it is lost on a dark ground.
     #[default]
     ColorBlindSafe,
     /// OrcaSlicer's colors.
@@ -18,20 +19,20 @@ impl FeaturePalette {
                 Unknown => 0x9AA3A0,
                 OuterWall => 0xE08A1E,
                 InnerWall => 0xF3CE62,
-                OverhangWall => 0xB5179E,
-                SparseInfill => 0x9C4A34,
-                SolidInfill => 0x6E63B6,
-                TopSurface => 0x2B6CC4,
+                OverhangWall => 0xCB2FB2,
+                SparseInfill => 0xB2563C,
+                SolidInfill => 0x7D72C6,
+                TopSurface => 0x3374CE,
                 BottomSurface => 0x7FB2E5,
                 Ironing => 0xC9B8F0,
-                Bridge => 0x0B4F6C,
-                InternalBridge => 0x3E8E9E,
+                Bridge => 0x1F7FA8,
+                InternalBridge => 0x62B3C2,
                 GapInfill => 0xF7F1D5,
-                Skirt => 0x4B5552,
-                Brim => 0x6B7773,
-                Support => 0x2E9E7B,
-                SupportInterface => 0x0F6B52,
-                SupportTransition => 0x74C7AE,
+                Skirt => 0x66736F,
+                Brim => 0x86938E,
+                Support => 0x3DBE95,
+                SupportInterface => 0x168266,
+                SupportTransition => 0x8AD9C0,
                 PrimeTower => 0xB9C2BF,
                 Custom => 0xE27BB1,
                 Mixed => 0x808080,
@@ -135,6 +136,20 @@ mod tests {
         for ramp in [Ramp::Viridis, Ramp::Cividis] {
             let values: Vec<f32> = (0..=32).map(|i| lightness(ramp.color(i as f32 / 32.0))).collect();
             assert!(values.is_sorted(), "{ramp:?}");
+        }
+    }
+
+    #[test]
+    fn every_feature_can_be_seen_on_a_dark_panel() {
+        let linear = |v: u8| {
+            let v = v as f32 / 255.0;
+            if v <= 0.04 { v / 12.92 } else { ((v + 0.055) / 1.055).powf(2.4) }
+        };
+        let luminance = |rgb: [u8; 3]| lightness(rgb.map(|v| (linear(v) * 255.0).round() as u8)) / 255.0;
+        let ground = luminance([0x1E, 0x1F, 0x24]) + 0.05;
+        for feature in Feature::ALL {
+            let contrast = (luminance(FeaturePalette::default().color(feature)) + 0.05) / ground;
+            assert!(contrast >= 3.0, "{feature:?}: {contrast:.1}");
         }
     }
 
