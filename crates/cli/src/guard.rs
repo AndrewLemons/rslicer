@@ -28,9 +28,12 @@ pub fn start(budget: Option<Budget>, as_json: bool) {
     let budget = *BUDGET.get_or_init(|| budget.unwrap_or_else(Budget::of_machine));
     let watch = Watch::new(budget, move || {
         IS_OVER.store(true, Ordering::Relaxed);
-        std::thread::sleep(PATIENCE);
-        let _ = report(&too_much(), as_json);
-        exit(1);
+        // The caller goes on meanwhile, and may see for itself that it is over.
+        std::thread::spawn(move || {
+            std::thread::sleep(PATIENCE);
+            let _ = report(&too_much(), as_json);
+            exit(1);
+        });
     });
     // Until the program ends. Waiting for it would let it report as well.
     std::mem::forget(watch);

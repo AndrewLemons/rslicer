@@ -118,7 +118,9 @@ impl Engine {
     ) -> Result<R, EngineError> {
         let (part, stop) = ctx.stoppable();
         let watch = Watch::new(budget, stop);
-        work(&part).map_err(|error| match watch.exceeded() {
+        // There may be too little from the start.
+        let result = part.check().map_err(EngineError::from).and_then(|()| work(&part));
+        result.map_err(|error| match watch.exceeded() {
             Some(reason) if ctx.check().is_ok() => EngineError::Memory(reason),
             _ => error,
         })

@@ -112,6 +112,25 @@ impl Limit {
     }
 }
 
+struct Look {
+    limit: Limit,
+    released: Option<Instant>,
+}
+
+impl Look {
+    /// Whether the limit is exceeded, even after giving back what was freed.
+    fn finds_too_much(&mut self) -> bool {
+        if !self.limit.is_exceeded() {
+            return false;
+        }
+        if self.released.is_none_or(|at| at.elapsed() > BETWEEN_RELEASES) {
+            release();
+            self.released = Some(Instant::now());
+        }
+        self.limit.is_exceeded()
+    }
+}
+
 /// Watches the memory of the process until it is dropped.
 #[derive(Debug)]
 pub struct Watch {
@@ -123,34 +142,34 @@ pub struct Watch {
 }
 
 impl Watch {
-    /// Calls `stop` once the process uses more than the budget. The job has to end soon after.
+    /// Calls `stop` once the process uses more than the budget. The job has to end soon after. It is not even to start if that
+    /// is so already, or a quick one would be over before the thread of the watch gets its turn.
     pub fn new(budget: Budget, stop: impl FnOnce() + Send + 'static) -> Self {
         let exceeded = Arc::new(OnceLock::new());
-        let (sender, stopped) = channel::<()>();
+        if budget == Budget::UNLIMITED {
+            return Self { budget, exceeded, stop: None, thread: None };
+        }
         let found = exceeded.clone();
-        let look = move || {
-            let limit = Limit::new(budget);
-            let mut released: Option<Instant> = None;
-            loop {
-                if limit.is_exceeded() && released.is_none_or(|at| at.elapsed() > BETWEEN_RELEASES) {
-                    release();
-                    released = Some(Instant::now());
-                }
-                if limit.is_exceeded() {
-                    let _ = found.set(OutOfMemory { budget, foreseen: None });
-                    tracing::warn!(budget = budget.0, used = system::used(), "too much memory");
+        let stop = move || {
+            let _ = found.set(OutOfMemory { budget, foreseen: None });
+            tracing::warn!(budget = budget.0, used = system::used(), "too much memory");
+            stop();
+        };
+        let mut look = Look { limit: Limit::new(budget), released: None };
+        if look.finds_too_much() {
+            stop();
+            return Self { budget, exceeded, stop: None, thread: None };
+        }
+        let (sender, stopped) = channel::<()>();
+        let watch = move || {
+            while stopped.recv_timeout(INTERVAL) == Err(RecvTimeoutError::Timeout) {
+                if look.finds_too_much() {
                     return stop();
-                }
-                if stopped.recv_timeout(INTERVAL) != Err(RecvTimeoutError::Timeout) {
-                    return;
                 }
             }
         };
-        let is_needed = budget < Budget::UNLIMITED;
-        let thread = is_needed.then(|| std::thread::Builder::new().name("memory".into()).spawn(look));
-        let thread = thread.and_then(|started| {
-            started.inspect_err(|error| tracing::error!(%error, "nothing watches the memory")).ok()
-        });
+        let thread = std::thread::Builder::new().name("memory".into()).spawn(watch);
+        let thread = thread.inspect_err(|error| tracing::error!(%error, "nothing watches the memory")).ok();
         Self { budget, exceeded, stop: Some(sender), thread }
     }
 
@@ -392,5 +411,14 @@ mod tests {
         let calm = Watch::new(Budget::new(u64::MAX - 1), || panic!("there is no need"));
         std::thread::sleep(3 * INTERVAL);
         assert_eq!(calm.exceeded(), None);
+    }
+
+    #[test]
+    fn a_job_is_never_quicker_than_its_watch() {
+        for _ in 0..50 {
+            let (sender, stopped) = channel();
+            let watch = Watch::new(Budget::new(1), move || sender.send(()).unwrap());
+            assert!(stopped.try_recv().is_ok() && watch.exceeded().is_some());
+        }
     }
 }
