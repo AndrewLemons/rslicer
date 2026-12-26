@@ -681,7 +681,7 @@ fn a_model_far_too_tall_is_shown_and_takes_a_size() {
     workspace(&mut harness).run(Command::SelectAll);
     workspace(&mut harness).run(Command::Scale);
     harness.run_steps(4);
-    harness.get_by_role_and_label(Role::Switch, "Keep proportions").click();
+    harness.get_by_role_and_label(Role::Button, "Keep proportions").click();
     harness.run_steps(4);
     harness.get_by_role_and_label(Role::SpinButton, "Z").focus();
     harness.run_steps(3);

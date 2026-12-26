@@ -4,6 +4,7 @@ mod frame;
 mod late;
 mod presets;
 mod printers;
+mod stage;
 mod trust;
 
 use late::has;
@@ -558,7 +559,8 @@ fn features_are_measured_by_clicking() {
         harness.drop_at(at);
         harness.run_steps(3);
     }
-    assert_eq!(harness.get_all_by_label("Corner").count(), 2);
+    let picked = workspace(&mut harness).readings().picked;
+    assert!(picked.len() == 2 && picked.iter().all(|text| text.starts_with("Corner")), "{picked:?}");
     harness.get_by_label("Distance");
     harness.get_by_label(&format!("{:.2} mm", bounds.size().x));
 }

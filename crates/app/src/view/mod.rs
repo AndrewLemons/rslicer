@@ -299,7 +299,6 @@ impl Shell {
             let at = ctx.input(|i| i.pointer.latest_pos()).and_then(|p| self.viewport.plate_point(p));
             dropped.iter().for_each(|path| self.workspace.open(path, at));
         }
-        self.type_numbers(ui);
     }
 
     fn keyboard(&mut self, ui: &Ui) {
@@ -307,6 +306,7 @@ impl Shell {
         if self.workspace.is_asking() || self.palette.is_open() || self.sheets.is_recording() {
             return;
         }
+        self.type_numbers(ui);
         let typing = ctx.text_edit_focused();
         for keys in keys::pressed(ctx, typing) {
             if let Some(command) = self.workspace.shortcuts.command(&keys)

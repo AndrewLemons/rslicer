@@ -121,12 +121,12 @@ pub enum Tool {
     Rotate,
     Scale,
     PlaceOnFace,
-    Measure,
-    Layers,
     /// Places everything on the plate, with a say in how.
     Arrange,
     /// Turns objects to their best side.
     Orient,
+    Measure,
+    Layers,
     Ears,
     Emboss,
     Cut,
@@ -393,6 +393,12 @@ pub struct Workspace {
     shows_overhangs: bool,
     /// Scaling along one axis leaves the others alone.
     pub(super) scales_freely: bool,
+    pub(super) typing: Option<Typing>,
+    pub(super) ruler: Ruler,
+    /// How plates are arranged and objects turned.
+    spread: Spread,
+    /// What to do with the selected objects, and which of them comes first.
+    pub(super) fusion: Fusion,
     /// Commands that wait for the user's approval.
     pub script_question: Option<ScriptQuestion>,
     /// How many questions with a number there were.
@@ -405,12 +411,6 @@ pub struct Workspace {
 }
 
 impl Workspace {
-    pub(super) typing: Option<Typing>,
-    pub(super) ruler: Ruler,
-    /// How plates are arranged and objects turned.
-    spread: Spread,
-    /// What to do with the selected objects, and which of them comes first.
-    pub(super) fusion: Fusion,
     /// `wake` asks for a redraw and may be called from any thread.
     pub fn new(shelf: Shelf, prefs: Prefs, wake: impl Fn() + Send + Sync + 'static) -> Self {
         let document = presets::fresh(&shelf.libraries, &prefs);
@@ -477,6 +477,10 @@ impl Workspace {
             section: None,
             shows_overhangs: false,
             scales_freely: false,
+            typing: None,
+            ruler: Ruler::default(),
+            spread: Spread::default(),
+            fusion: Fusion::default(),
             script_question: None,
             asked: 0,
             risk_question: None,
@@ -493,10 +497,6 @@ impl Workspace {
     // ---- Reading ----
 
     pub fn document(&self) -> &Arc<Document> {
-            typing: None,
-            ruler: Ruler::default(),
-            spread: Spread::default(),
-            fusion: Fusion::default(),
         self.history.present()
     }
 
@@ -828,6 +828,8 @@ impl Workspace {
         self.sync_matching();
         self.sync_draft();
         self.sync_knife();
+        self.sync_ruler();
+        self.sync_typing();
         self.sync_ladder();
         self.sync_ears();
         if *self.stage.page() != InspectorPage::Send {
@@ -849,8 +851,6 @@ impl Workspace {
             self.jobs.start(JobKey::Check, "Checking", move |_| {
                 Done::Checked(plate, fingerprint, engine.check(&job))
             });
-        self.sync_ruler();
-        self.sync_typing();
         }
         let wanted = self.prefs.auto_slice
             && checked
@@ -1285,6 +1285,8 @@ impl Workspace {
             C::Rotate => self.tool == Tool::Rotate,
             C::Scale => self.tool == Tool::Scale,
             C::PlaceOnFace => self.tool == Tool::PlaceOnFace,
+            C::Arrange => self.tool == Tool::Arrange,
+            C::Orient => self.tool == Tool::Orient,
             C::Measure => self.tool == Tool::Measure,
             C::LayerHeights => self.tool == Tool::Layers,
             C::BrimEars => self.tool == Tool::Ears,
@@ -1314,8 +1316,6 @@ impl Workspace {
             C::Redo => self.redo(),
             C::Copy => self.copy(),
             C::Paste => self.paste(),
-            C::Arrange => self.tool == Tool::Arrange,
-            C::Orient => self.tool == Tool::Orient,
             C::Duplicate => self.duplicate(),
             C::Delete => match self.selected_range() {
                 Some((object, index)) => self.remove_range(object, index),

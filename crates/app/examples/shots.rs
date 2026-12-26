@@ -30,6 +30,8 @@ use rslicer_render::{ColorMode, Kind, Ray};
 
 #[path = "shots/printers.rs"]
 mod printers;
+#[path = "shots/stage.rs"]
+mod stage;
 
 const P1S: &str = "rslicer:bambu/p1s";
 
@@ -555,6 +557,7 @@ fn model(app: &mut App) {
         w.tick();
         std::thread::sleep(Duration::from_millis(5));
     }
+    w.put_tool_away();
     w.notes.clear();
 }
 
@@ -755,7 +758,7 @@ fn main() {
     let filter = args.next().unwrap_or_default();
     std::fs::create_dir_all(&dir).expect("create the directory");
     for (name, size, dark, prepare) in
-        SCREENS.iter().chain(printers::SCREENS).filter(|s| s.0.contains(&filter))
+        SCREENS.iter().chain(printers::SCREENS).chain(stage::SCREENS).filter(|s| s.0.contains(&filter))
     {
         let presets = Path::new(&dir).join("presets").join(name);
         _ = std::fs::remove_dir_all(&presets);
@@ -805,6 +808,9 @@ fn main() {
         }
         if printers::has(name) || name.starts_with("printers") {
             printers::act(name, &mut harness);
+        }
+        if stage::has(name) {
+            stage::act(name, &mut harness);
         }
         if name.starts_with("scripts") {
             let folder = tempfile::tempdir().unwrap();
@@ -935,7 +941,7 @@ fn main() {
         if *name == "busy" {
             harness.state_mut().shell.workspace.run(Command::Slice);
             harness.run_steps(2);
-        } else if *name != "send-uploading" {
+        } else if *name != "send-uploading" && !name.starts_with("stage-slicing") {
             harness.run_steps(12);
         }
         let path = Path::new(&dir).join(format!("{name}.png"));
