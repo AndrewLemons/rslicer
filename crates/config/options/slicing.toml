@@ -9,7 +9,7 @@ orca = "slice_closing_radius"
 type = "float"
 default = 0.049
 min = 0
-label = "Slice gap closing radius"
+label = "Close gaps up to"
 unit = "mm"
 mode = "advanced"
 steps = ["slice"]
@@ -17,8 +17,7 @@ steps = ["slice"]
 limits = [-100, 100]
 harm = "none"
 tooltip = """
-Cracks smaller than 2x gap closing radius are being filled during the triangle mesh slicing. The gap closing \
-operation may reduce the final print resolution, therefore it is advisable to keep the value reasonably low."""
+Closes cracks in the model up to twice this wide. More repairs worse models and can lose fine details."""
 
 [slicing.mode]
 orca = "slicing_mode"
@@ -48,5 +47,5 @@ steps = ["slice"]
 limits = [0, 10]
 harm = "none"
 tooltip = """
-The G-code path is generated after simplifying the contour of models to avoid too many points and G-code lines. \
-Smaller values mean higher resolution and more time required to slice."""
+How far a path may be from the outline of the model. Smaller values keep more detail, but give larger files and \
+take longer to slice."""

@@ -8,7 +8,7 @@ presets = ["process"]
 orca = "role_based_wipe_speed"
 type = "bool"
 default = true
-label = "Role based wipe speed"
+label = "Wipe at the speed of the feature"
 mode = "advanced"
 steps = ["walls"]
 harm = "none"
@@ -25,9 +25,7 @@ label = "Wipe on loops"
 mode = "advanced"
 steps = ["walls"]
 harm = "none"
-tooltip = """
-To minimize the visibility of the seam in a closed loop extrusion, a small inward movement is executed before \
-the extruder leaves the loop."""
+tooltip = "Moves the nozzle inward at the end of each outline, which hides the seam a little."
 
 [wipe.inward.enabled]
 orca = "wipe_inward"
@@ -60,7 +58,7 @@ mode = "expert"
 steps = ["gcode"]
 harm = "none"
 tooltip = """
-The distance the wipe path is shifted away from the external perimeter, specified in millimeters or as a \
+The distance the wipe path is shifted away from the outer wall, specified in millimeters or as a \
 percentage of the actual outer-wall extrusion width.
 
 For example, 50% shifts the path by half of the outer-wall width. The effective offset is limited by both the \
@@ -75,17 +73,17 @@ specified in millimeters."""
 orca = "wipe_before_external_loop"
 type = "bool"
 default = false
-label = "Wipe before external loop"
+label = "Wipe before the outer wall"
 mode = "advanced"
 steps = ["gcode"]
 harm = "none"
 tooltip = """
-To minimize visibility of potential overextrusion at the start of an external perimeter when printing with \
+To minimize visibility of potential overextrusion at the start of an outer wall when printing with \
 Outer/Inner or Inner/Outer/Inner wall print order, the de-retraction is performed slightly on the inside from \
-the start of the external perimeter. That way any potential over extrusion is hidden from the outside surface.
+the start of the outer wall. That way any potential over extrusion is hidden from the outside surface.
 
 This is useful when printing with Outer/Inner or Inner/Outer/Inner wall print order as in these modes it is more \
-likely an external perimeter is printed immediately after a de-retraction move."""
+likely an outer wall is printed immediately after a de-retraction move."""
 
 [wipe.speed]
 orca = "wipe_speed"
@@ -115,8 +113,8 @@ per = "extruder_variant"
 steps = ["gcode"]
 harm = "none"
 tooltip = """
-This moves the nozzle along the last extrusion path when retracting to clean any leaked material on the nozzle. \
-This can minimize blobs when printing a new part after traveling."""
+Moves the nozzle back over the last line while pulling back, which wipes off what leaks. Fewer blobs where lines \
+start."""
 
 [wipe.distance]
 orca = "wipe_distance"
@@ -131,11 +129,4 @@ mode = "advanced"
 per = "extruder_variant"
 steps = ["gcode"]
 harm = "none"
-tooltip = """
-Describe how long the nozzle will move along the last path when retracting.
-
-Depending on how long the wipe operation lasts, how fast and long the extruder/filament retraction settings are, \
-a retraction move may be needed to retract the remaining filament.
-
-Setting a value in the retract amount before wipe setting below will perform any excess retraction before the \
-wipe, else it will be performed after."""
+tooltip = "How far the nozzle wipes along the last line. More cleans better and takes a little longer."

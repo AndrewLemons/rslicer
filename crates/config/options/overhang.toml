@@ -8,41 +8,39 @@ presets = ["process"]
 orca = "extra_perimeters_on_overhangs"
 type = "bool"
 default = false
-label = "Extra perimeters on overhangs"
+label = "Extra walls on overhangs"
 mode = "advanced"
 steps = ["walls"]
 harm = "none"
-tooltip = "Create additional perimeter paths over steep overhangs and areas where bridges cannot be anchored."
+tooltip = "Adds walls over steep overhangs, where bridges have nothing to hold on to."
 
 [overhang.reversal.enabled]
 orca = "overhang_reverse"
 type = "bool"
 default = false
-label = "Reverse on even"
-full_label = "Overhang reversal"
+label = "Reverse on even layers"
+full_label = "Reverse overhangs on even layers"
 mode = "advanced"
 steps = ["walls"]
 harm = "none"
 tooltip = """
-Extrude perimeters that have a part over an overhang in the reverse direction on even layers. This alternating \
-pattern can drastically improve steep overhangs.
-
-This setting can also help reduce part warping due to the reduction of stresses in the part walls."""
+Prints overhanging walls in the other direction on every other layer. Steep overhangs come out much better, and \
+parts warp less."""
 
 [overhang.reversal.inner_walls_only]
 orca = "overhang_reverse_internal_only"
 type = "bool"
 default = false
-label = "Reverse only internal perimeters"
-full_label = "Reverse only internal perimeters"
+label = "Reverse inner walls only"
+full_label = "Reverse inner walls of overhangs only"
 mode = "advanced"
 steps = ["walls"]
 harm = "none"
 tooltip = """
-Apply the reverse perimeters logic only on internal perimeters.
+Apply the reverse walls logic only on internal walls.
 
 This setting greatly reduces part stresses as they are now distributed in alternating directions. This should \
-reduce part warping while also maintaining external wall quality. This feature can be very useful for warp prone \
+reduce part warping while also maintaining outer wall quality. This feature can be very useful for warp prone \
 material, like ABS/ASA, and also for elastic filaments, like TPU and Silk PLA. It can also help reduce warping \
 on floating regions over supports.
 
@@ -57,13 +55,13 @@ min = 0
 percent_above = 20
 ratio_over = "line_width.default"
 label = "Reverse threshold"
-full_label = "Overhang reversal threshold"
+full_label = "Overhang reverse threshold"
 unit = "mm or %"
 mode = "advanced"
 steps = ["walls"]
 harm = "none"
 tooltip = """
-Number of mm the overhang need to be for the reversal to be considered useful. Can be a % of the perimeter \
+Number of mm the overhang need to be for the reversal to be considered useful. Can be a % of the wall \
 width.
 Value 0 enables reversal on every even layers regardless.
 When Detect overhang wall is not enabled, this option is ignored and reversal happens on every even layers \
@@ -86,7 +84,7 @@ scope = "object"
 default = 55
 min = 0
 max = 90
-label = "Make overhangs printable - Maximum angle"
+label = "Steepest overhang to keep"
 unit = "°"
 mode = "advanced"
 steps = ["slice"]
@@ -101,7 +99,8 @@ type = "float"
 scope = "object"
 default = 0
 min = 0
-label = "Make overhangs printable - Hole area"
+label = "Largest hole to close"
+full_label = "Largest hole to close below overhangs"
 unit = "mm²"
 mode = "advanced"
 steps = ["slice"]

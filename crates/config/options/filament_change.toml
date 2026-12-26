@@ -28,7 +28,7 @@ mode = "advanced"
 per = "filament"
 steps = ["tools"]
 harm = "limit"
-tooltip = "Speed used for loading the filament on the wipe tower."
+tooltip = "Speed used for loading the filament on the prime tower."
 
 [filament_change.loading_start_speed]
 orca = "filament_loading_speed_start"
@@ -55,7 +55,7 @@ per = "filament"
 steps = ["tools"]
 harm = "limit"
 tooltip = """
-Speed used for unloading the filament on the wipe tower (does not affect initial part of unloading just after \
+Speed used for unloading the filament on the prime tower (does not affect initial part of unloading just after \
 ramming)."""
 
 [filament_change.unloading_start_speed]
@@ -105,7 +105,7 @@ orca = "filament_stamping_loading_speed"
 type = "[float]"
 default = [0]
 min = 0
-label = "Stamping loading speed"
+label = "Stamping speed"
 mode = "advanced"
 per = "filament"
 steps = ["tools"]
@@ -117,7 +117,7 @@ orca = "filament_stamping_distance"
 type = "[float]"
 default = [0]
 min = 0
-label = "Stamping distance measured from the center of the cooling tube"
+label = "Stamping distance"
 mode = "advanced"
 per = "filament"
 steps = ["tools"]
@@ -182,7 +182,7 @@ tooltip = "Length of the cooling tube to limit space for cooling moves inside it
 orca = "high_current_on_filament_swap"
 type = "bool"
 default = false
-label = "High extruder current on filament swap"
+label = "High extruder current on filament change"
 mode = "advanced"
 presets = ["printer"]
 steps = ["tools"]

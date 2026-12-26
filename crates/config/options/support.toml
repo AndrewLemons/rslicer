@@ -8,7 +8,7 @@ presets = ["process"]
 orca = "bridge_no_support"
 type = "bool"
 default = false
-label = "Don't support bridges"
+label = "No supports under bridges"
 mode = "advanced"
 steps = ["slice"]
 harm = "none"
@@ -21,7 +21,7 @@ orca = "max_bridge_length"
 type = "float"
 default = 10
 min = 0
-label = "Max bridge length"
+label = "Longest bridge without supports"
 unit = "mm"
 mode = "advanced"
 steps = ["slice"]
@@ -35,7 +35,7 @@ supported, and set it to a very large value if you don't want any bridges to be 
 orca = "enable_support"
 type = "bool"
 default = false
-label = "Enable support"
+label = "Supports"
 steps = ["support"]
 harm = "none"
 tooltip = "This enables support generation."
@@ -47,10 +47,10 @@ default = "normal_auto"
 label = "Type"
 steps = ["slice"]
 choices = [
-    ["normal_auto", "Normal (auto)"],
-    ["tree_auto", "Tree (auto)"],
-    ["normal_manual", "Normal (manual)"],
-    ["tree_manual", "Tree (manual)"],
+    ["normal_auto", "Normal"],
+    ["tree_auto", "Tree"],
+    ["normal_manual", "Normal, painted only"],
+    ["tree_manual", "Tree, painted only"],
 ]
 harm = "none"
 tooltip = """
@@ -63,12 +63,14 @@ type = "float"
 default = 0.35
 min = 0
 max = 10
-label = "Support/object XY distance"
+label = "Gap to walls"
+full_label = "Support gap to walls"
 unit = "mm"
 mode = "advanced"
 steps = ["support"]
 harm = "none"
-tooltip = "This controls the XY separation between an object and its support."
+tooltip = """
+Gap between supports and the walls next to them. More comes off more easily, less holds up more."""
 
 [support.first_layer_gap]
 orca = "support_object_first_layer_gap"
@@ -76,12 +78,13 @@ type = "float"
 default = 0.2
 min = 0
 max = 10
-label = "Support/object first layer gap"
+label = "Gap on the first layer"
+full_label = "Support gap on the first layer"
 unit = "mm"
 mode = "advanced"
 steps = ["support"]
 harm = "none"
-tooltip = "XY separation between an object and its support at the first layer."
+tooltip = "Gap between supports and the part on the first layer."
 
 [support.direction]
 orca = "support_angle"
@@ -89,7 +92,8 @@ type = "float"
 default = 0
 min = 0
 max = 359
-label = "Pattern angle"
+label = "Pattern direction"
+full_label = "Support pattern direction"
 unit = "°"
 mode = "advanced"
 steps = ["support"]
@@ -100,7 +104,8 @@ tooltip = "Use this setting to rotate the support pattern on the horizontal plan
 orca = "support_on_build_plate_only"
 type = "bool"
 default = false
-label = "On build plate only"
+label = "On plate only"
+full_label = "Supports on plate only"
 steps = ["support"]
 harm = "none"
 tooltip = "This setting only generates supports that begin on the build plate."
@@ -109,42 +114,31 @@ tooltip = "This setting only generates supports that begin on the build plate."
 orca = "support_critical_regions_only"
 type = "bool"
 default = false
-label = "Support critical regions only"
+label = "Critical regions only"
+full_label = "Supports for critical regions only"
 mode = "advanced"
 steps = ["slice"]
 harm = "none"
-tooltip = "Only create support for critical regions including sharp tail, cantilever, etc."
+tooltip = "Only supports sharp tips and long overhangs that would surely fail."
 
 [support.ignore_small_overhangs]
 orca = "support_remove_small_overhang"
 type = "bool"
 default = true
 label = "Ignore small overhangs"
+full_label = "No supports for small overhangs"
 mode = "advanced"
 steps = ["support"]
 harm = "none"
-tooltip = "Ignore small overhangs that possibly don't require support."
+tooltip = "Leaves out supports below small overhangs, which mostly print well without."
 
 [support.top_z_distance]
 orca = "support_top_z_distance"
 type = "float"
 default = 0.2
 min = 0
-label = "Top Z distance"
-unit = "mm"
-mode = "advanced"
-steps = ["slice"]
-# Heights of layers, and gaps between them.
-limits = [-100, 100]
-harm = "none"
-tooltip = "Z gap between the support's top and object."
-
-[support.bottom_z_distance]
-orca = "support_bottom_z_distance"
-type = "float"
-default = 0.2
-min = 0
-label = "Bottom Z distance"
+label = "Gap on top"
+full_label = "Support gap on top"
 unit = "mm"
 mode = "advanced"
 steps = ["slice"]
@@ -152,8 +146,23 @@ steps = ["slice"]
 limits = [-100, 100]
 harm = "none"
 tooltip = """
-Z gap between the object and the support bottom. If Support Top Z Distance is 0 and the bottom has interface \
-layers, this value is ignored and the support is printed in direct contact with the object (no gap)."""
+Gap between the top of the supports and the part. More makes them come off easily, less gives a smoother \
+underside. 0 is for filaments that do not stick to each other."""
+
+[support.bottom_z_distance]
+orca = "support_bottom_z_distance"
+type = "float"
+default = 0.2
+min = 0
+label = "Gap below"
+full_label = "Support gap below"
+unit = "mm"
+mode = "advanced"
+steps = ["slice"]
+# Heights of layers, and gaps between them.
+limits = [-100, 100]
+harm = "none"
+tooltip = "Gap between the part and supports that stand on it."
 
 [support.enforced_layers]
 orca = "enforce_support_layers"
@@ -171,7 +180,7 @@ tooltip = "The number of layers from the bed that get support wherever there is 
 orca = "support_interface_not_for_body"
 type = "bool"
 default = true
-label = "Avoid interface filament for base"
+label = "Keep interface filament for interfaces"
 steps = ["support"]
 harm = "none"
 tooltip = "Avoid using support interface filament to print support base if possible."
@@ -180,7 +189,8 @@ tooltip = "Avoid using support interface filament to print support base if possi
 orca = "support_interface_loop_pattern"
 type = "bool"
 default = false
-label = "Loop pattern interface"
+label = "Interface as loops"
+full_label = "Support interface as loops"
 mode = "advanced"
 steps = ["support"]
 harm = "none"
@@ -192,6 +202,7 @@ type = "int"
 default = 3
 min = 0
 label = "Top interface layers"
+full_label = "Support top interface layers"
 unit = "layers"
 mode = "advanced"
 steps = ["slice"]
@@ -200,7 +211,7 @@ editor = "int_or_choice"
 # Layers may be counted as "all of them".
 limits = [-1, 100000]
 harm = "none"
-tooltip = "This is the number of top interface layers."
+tooltip = "Closed layers on top of the supports. More give a smoother underside."
 
 [support.interface.bottom_layers]
 orca = "support_interface_bottom_layers"
@@ -208,6 +219,7 @@ type = "int"
 default = 0
 min = -1
 label = "Bottom interface layers"
+full_label = "Support bottom interface layers"
 unit = "layers"
 mode = "advanced"
 steps = ["support"]
@@ -222,7 +234,7 @@ editor = "int_or_choice"
 # Layers may be counted as "all of them".
 limits = [-1, 100000]
 harm = "none"
-tooltip = "Number of bottom interface layers."
+tooltip = "Closed layers where supports stand on the part."
 
 [support.interface.top_spacing]
 orca = "support_interface_spacing"
@@ -230,13 +242,13 @@ type = "float"
 default = 0.5
 min = 0
 label = "Top interface spacing"
+full_label = "Support top interface spacing"
 unit = "mm"
 mode = "advanced"
 steps = ["support"]
 harm = "none"
 tooltip = """
-Spacing of interface lines. Zero means solid interface.
-Force using solid interface when support ironing is enabled."""
+Distance between the lines of the top interface. 0 makes it solid. More comes off more easily, less is smoother."""
 
 [support.interface.bottom_spacing]
 orca = "support_bottom_interface_spacing"
@@ -244,6 +256,7 @@ type = "float"
 default = 0.5
 min = 0
 label = "Bottom interface spacing"
+full_label = "Support bottom interface spacing"
 unit = "mm"
 mode = "advanced"
 steps = ["support"]
@@ -255,6 +268,7 @@ orca = "support_base_pattern"
 type = "enum:SupportPattern"
 default = "default"
 label = "Base pattern"
+full_label = "Support base pattern"
 mode = "advanced"
 steps = ["support"]
 choices = [
@@ -281,6 +295,7 @@ orca = "support_interface_pattern"
 type = "enum:SupportInterfacePattern"
 default = "auto"
 label = "Interface pattern"
+full_label = "Support interface pattern"
 mode = "advanced"
 steps = ["support"]
 choices = [
@@ -288,7 +303,7 @@ choices = [
     ["rectilinear", "Rectilinear"],
     ["concentric", "Concentric"],
     ["spiral_inset", "Spiral inset"],
-    ["rectilinear_interlaced", "Rectilinear interlaced"],
+    ["rectilinear_interlaced", "Rectilinear, interlaced"],
     ["grid", "Grid"],
 ]
 harm = "none"
@@ -302,24 +317,26 @@ type = "float"
 default = 2.5
 min = 0
 label = "Base pattern spacing"
+full_label = "Support base pattern spacing"
 unit = "mm"
 mode = "advanced"
 steps = ["support"]
 harm = "none"
-tooltip = "This determines the spacing between support lines."
+tooltip = """
+Distance between the lines of supports. More saves filament and breaks off easily, less is sturdier."""
 
 [support.expansion]
 orca = "support_expansion"
 type = "float"
 default = 0
-label = "Normal support expansion"
+label = "Expansion of normal supports"
 unit = "mm"
 mode = "advanced"
 steps = ["support"]
 # What grows or shrinks an outline takes room on the bed, and time that goes with the square of it.
 limits = [-100, 100]
 harm = "none"
-tooltip = "Expand (+) or shrink (-) the horizontal span of normal support."
+tooltip = "Makes normal supports wider by this much. Negative values make them narrower."
 
 [support.style]
 orca = "support_style"
@@ -329,7 +346,7 @@ label = "Style"
 mode = "advanced"
 steps = ["support"]
 choices = [
-    ["default", "Default (grid/organic)"],
+    ["default", "Default"],
     ["grid", "Grid"],
     ["snug", "Snug"],
     ["organic", "Organic"],
@@ -339,14 +356,8 @@ choices = [
 ]
 harm = "none"
 tooltip = """
-Style and shape of the support.
-
-For normal support, projecting the supports into a regular grid will create more stable supports (default), \
-while snug support towers will save material and reduce object scarring.
-
-For tree support, slim and organic style will merge branches more aggressively and save a lot of material \
-(default organic), while hybrid style will create similar structure to normal support under large flat \
-overhangs."""
+The shape of supports. Snug and slim ones use less plastic and leave fewer marks; grid and strong ones stand \
+more firmly."""
 
 [support.threshold_angle]
 orca = "support_threshold_angle"
@@ -354,7 +365,8 @@ type = "int"
 default = 30
 min = 0
 max = 90
-label = "Threshold angle"
+label = "Overhang angle"
+full_label = "Support overhang angle"
 unit = "°"
 steps = ["support"]
 harm = "none"
@@ -372,13 +384,13 @@ default = "50%"
 min = 0
 max = 100
 percent_above = 0.5
-label = "Threshold overlap"
+label = "Overhang overlap"
+full_label = "Support overhang overlap"
 unit = "mm or %"
 steps = ["support"]
 harm = "none"
 tooltip = """
-If threshold angle is zero, support will be generated for overhangs whose overlap is below the threshold. The \
-smaller this value is, the steeper the overhang that can be printed without support."""
+Supports what overlaps the layer below by less than this. Only used if the overhang angle is 0."""
 
 [support.tree.branch_angle]
 orca = "tree_support_branch_angle"
@@ -386,7 +398,8 @@ type = "float"
 default = 40
 min = 0
 max = 60
-label = "Tree support branch angle"
+label = "Branch angle, tree"
+full_label = "Tree support branch angle"
 unit = "°"
 mode = "advanced"
 steps = ["support"]
@@ -401,7 +414,8 @@ type = "float"
 default = 40
 min = 0
 max = 60
-label = "Organic support branch angle"
+label = "Branch angle, organic"
+full_label = "Organic support branch angle"
 unit = "°"
 mode = "advanced"
 steps = ["support"]
@@ -416,7 +430,8 @@ type = "float"
 default = 25
 min = 10
 max = 85
-label = "Preferred branch angle"
+label = "Preferred branch angle, organic"
+full_label = "Organic support preferred branch angle"
 unit = "°"
 mode = "advanced"
 steps = ["support"]
@@ -431,7 +446,8 @@ type = "float"
 default = 5
 min = 1
 max = 10
-label = "Tree support branch distance"
+label = "Branch distance, tree"
+full_label = "Tree support branch distance"
 unit = "mm"
 mode = "advanced"
 steps = ["support"]
@@ -444,7 +460,8 @@ type = "float"
 default = 1
 min = 1
 max = 10
-label = "Organic support branch distance"
+label = "Branch distance, organic"
+full_label = "Organic support branch distance"
 unit = "mm"
 mode = "advanced"
 steps = ["support"]
@@ -456,7 +473,8 @@ orca = "tree_support_top_rate"
 type = "percent"
 default = "30%"
 min = 5
-label = "Branch density"
+label = "Branch density, organic"
+full_label = "Organic support branch density"
 unit = "%"
 mode = "advanced"
 steps = ["support"]
@@ -470,17 +488,19 @@ interfaces instead of a high branch density value if dense interfaces are needed
 orca = "tree_support_auto_brim"
 type = "bool"
 default = true
-label = "Auto brim width"
+label = "Automatic brim"
+full_label = "Automatic brim for tree supports"
 steps = ["support"]
 harm = "none"
-tooltip = "Enabling this option means the width of the brim for tree support will be automatically calculated."
+tooltip = "Chooses the brim around tree supports by itself, by their size."
 
 [support.tree.brim_width]
 orca = "tree_support_brim_width"
 type = "float"
 default = 3
 min = 0
-label = "Tree support brim width"
+label = "Brim width"
+full_label = "Tree support brim width"
 steps = ["support"]
 # What grows or shrinks an outline takes room on the bed, and time that goes with the square of it.
 limits = [-100, 100]
@@ -493,7 +513,8 @@ type = "float"
 default = 0.8
 min = 0.1
 max = 100
-label = "Tip diameter"
+label = "Tip diameter, organic"
+full_label = "Organic support tip diameter"
 unit = "mm"
 mode = "advanced"
 steps = ["support"]
@@ -506,7 +527,8 @@ type = "float"
 default = 5
 min = 1
 max = 10
-label = "Tree support branch diameter"
+label = "Branch diameter, tree"
+full_label = "Tree support branch diameter"
 unit = "mm"
 mode = "advanced"
 steps = ["support"]
@@ -519,7 +541,8 @@ type = "float"
 default = 5
 min = 0
 max = 15
-label = "Branch diameter angle"
+label = "Branch thickening, organic"
+full_label = "Organic support branch thickening"
 unit = "°"
 mode = "advanced"
 steps = ["support"]
@@ -535,7 +558,8 @@ type = "float"
 default = 2
 min = 1
 max = 10
-label = "Organic support branch diameter"
+label = "Branch diameter, organic"
+full_label = "Organic support branch diameter"
 unit = "mm"
 mode = "advanced"
 steps = ["support"]
@@ -548,7 +572,7 @@ type = "int"
 default = 0
 min = 0
 max = 2
-label = "Support wall loops"
+label = "Support walls"
 mode = "advanced"
 steps = ["support"]
 harm = "none"
@@ -558,7 +582,7 @@ tooltip = "This setting specifies the count of support walls in the range of [0,
 orca = "support_ironing"
 type = "bool"
 default = false
-label = "Ironing support interface"
+label = "Iron the support interface"
 mode = "advanced"
 steps = ["support"]
 harm = "none"
@@ -615,10 +639,10 @@ orca = "independent_support_layer_height"
 type = "bool"
 scope = "print"
 default = true
-label = "Independent support layer height"
+label = "Own layer height"
+full_label = "Supports with their own layer height"
 mode = "advanced"
 steps = ["support"]
 harm = "none"
 tooltip = """
-Support layer uses layer height independent with object layer. This is to support customizing Z-gap and save \
-print time. This option will be invalid when the prime tower is enabled."""
+Lets supports have thicker layers than the part, which saves time. Has no effect with a prime tower."""

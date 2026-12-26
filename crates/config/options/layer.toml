@@ -25,13 +25,12 @@ orca = "precise_z_height"
 type = "bool"
 scope = "object"
 default = false
-label = "Precise Z height"
+label = "Exact height"
 mode = "advanced"
 steps = ["slice"]
 harm = "none"
 tooltip = """
-Enable this to get precise Z height of object after slicing. It will get the precise object height by \
-fine-tuning the layer heights of the last few layers. Note that this is an experimental parameter."""
+Adjusts the height of the last layers a little, so that the object is exactly as tall as its model."""
 
 [layer.max_height]
 orca = "max_layer_height"
@@ -39,7 +38,7 @@ type = "[float]"
 presets = ["printer"]
 default = [0]
 min = 0
-label = "Max"
+label = "Maximum layer height"
 unit = "mm"
 mode = "advanced"
 per = "extruder"
@@ -58,7 +57,7 @@ type = "[float]"
 presets = ["printer"]
 default = [0.07]
 min = 0
-label = "Min"
+label = "Minimum layer height"
 unit = "mm"
 mode = "advanced"
 per = "extruder"
@@ -89,7 +88,7 @@ tooltip = "Height of the first layer. Making the first layer height thicker can 
 orca = "enable_mixed_color_sublayer"
 type = "bool"
 default = false
-label = "Mixed color sublayer"
+label = "Sublayers for mixed colors"
 steps = ["slice"]
 harm = "none"
 tooltip = """

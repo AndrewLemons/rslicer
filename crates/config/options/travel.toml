@@ -12,7 +12,8 @@ label = "Avoid crossing walls"
 mode = "advanced"
 steps = ["gcode"]
 harm = "none"
-tooltip = "This detours to avoid traveling across walls, which may cause blobs on the surface."
+tooltip = """
+Goes around walls instead of across them, so that no blobs are left on the outside. Takes a little longer."""
 
 [travel.max_detour]
 orca = "max_travel_detour_distance"
@@ -20,13 +21,12 @@ type = "float_or_percent"
 default = "0"
 min = 0
 percent_above = 1000
-label = "Avoid crossing walls - Max detour length"
+label = "Longest detour"
 unit = "mm or %"
 mode = "advanced"
 steps = ["gcode"]
 limits = [-10000, 10000]
 harm = "none"
 tooltip = """
-Maximum detour distance for avoiding crossing wall: The printer won't detour if the detour distance is larger \
-than this value. Detour length could be specified either as an absolute value or as percentage (for example 50%) \
-of a direct travel path. A value of 0 will disable this."""
+The longest way around a wall. Above it, the nozzle goes straight. A percentage is of the straight way. 0 has no \
+limit."""

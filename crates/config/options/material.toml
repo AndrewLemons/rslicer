@@ -38,7 +38,8 @@ warning, 4-7: reserved."""
 orca = "default_filament_colour"
 type = "[string]"
 default = [""]
-label = "Default color"
+label = "Color"
+full_label = "Filament color"
 mode = "advanced"
 per = "filament"
 steps = ["gcode"]
@@ -56,7 +57,7 @@ type = "[int]"
 default = [0]
 min = 0
 max = 500
-label = "Required nozzle HRC"
+label = "Minimum nozzle hardness"
 mode = "develop"
 per = "filament"
 steps = ["gcode"]
@@ -70,14 +71,13 @@ type = "[float]"
 default = [1.75]
 min = 0
 label = "Diameter"
+full_label = "Filament diameter"
 unit = "mm"
 per = "filament"
 steps = ["skirt_brim", "gcode"]
 limits = [0, 100]
 harm = "other"
-tooltip = """
-Filament diameter is used to calculate extrusion variables in G-code, so it is important that this is accurate \
-and precise."""
+tooltip = "Thickness of the filament. Almost always 1.75 mm."
 
 [material.shrinkage_xy]
 orca = "filament_shrink"
@@ -85,17 +85,15 @@ type = "[percent]"
 default = ["100%"]
 min = 50
 max = 150
-label = "Shrinkage (XY)"
+label = "Shrinkage in X and Y"
 unit = "%"
 mode = "advanced"
 per = "filament"
 steps = ["slice"]
 harm = "other"
 tooltip = """
-Enter the shrinkage percentage that the filament will get after cooling (94% if you measure 94mm instead of \
-100mm). The part will be scaled in XY to compensate. For multi-material prints, ensure filament shrinkage \
-matches across all used filaments.
-Be sure to allow enough space between objects, as this compensation is done after the checks."""
+Size after cooling, compared with the model: 99% if 100 mm come out as 99 mm. The part is printed larger to make \
+up for it."""
 
 [material.shrinkage_z]
 orca = "filament_shrinkage_compensation_z"
@@ -103,15 +101,13 @@ type = "[percent]"
 default = ["100%"]
 min = 50
 max = 150
-label = "Shrinkage (Z)"
+label = "Shrinkage in Z"
 unit = "%"
 mode = "advanced"
 per = "filament"
 steps = ["slice"]
 harm = "other"
-tooltip = """
-Enter the shrinkage percentage that the filament will get after cooling (94% if you measure 94mm instead of \
-100mm). The part will be scaled in Z to compensate."""
+tooltip = "Height after cooling, compared with the model. The part is printed taller to make up for it."
 
 [material.adhesiveness]
 orca = "filament_adhesiveness_category"
@@ -138,7 +134,7 @@ per = "filament"
 steps = ["gcode"]
 limits = [0, 1000000]
 harm = "none"
-tooltip = "Filament density, for statistical purposes only."
+tooltip = "Weight of the filament by its volume. It turns lengths into grams."
 
 [material.type]
 orca = "filament_type"
@@ -165,12 +161,13 @@ tooltip = "Filament material type"
 orca = "filament_soluble"
 type = "[bool]"
 default = [false]
-label = "Soluble material"
+label = "Soluble"
+full_label = "Soluble filament"
 mode = "advanced"
 per = "filament"
 steps = ["support"]
 harm = "none"
-tooltip = "Soluble material is commonly used to print supports and support interfaces."
+tooltip = "Dissolves in water or another liquid. Used for supports that leave no marks."
 
 [material.for_support]
 orca = "filament_is_support"
@@ -181,7 +178,7 @@ mode = "advanced"
 per = "filament"
 steps = ["support"]
 harm = "none"
-tooltip = "Support material is commonly used to print supports and support interfaces."
+tooltip = "Made for supports, and not used for the part itself."
 
 [material.price]
 orca = "filament_cost"
@@ -201,7 +198,8 @@ tooltip = "Filament price, for statistical purposes only."
 orca = "filament_vendor"
 type = "[string]"
 default = ["(Undefined)"]
-label = "Vendor"
+label = "Maker"
+full_label = "Filament maker"
 mode = "advanced"
 per = "filament"
 steps = ["gcode"]

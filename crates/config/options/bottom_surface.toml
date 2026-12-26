@@ -8,7 +8,7 @@ presets = ["process"]
 orca = "bottom_surface_pattern"
 type = "enum:InfillPattern"
 default = "monotonic"
-label = "Bottom surface pattern"
+label = "Bottom pattern"
 steps = ["infill"]
 choices = [
     ["monotonic", "Monotonic"],
@@ -22,7 +22,7 @@ choices = [
     ["octagram_spiral", "Octagram spiral"],
 ]
 harm = "none"
-tooltip = "This is the line pattern of bottom surface infill, not including bridge infill."
+tooltip = "The pattern of the first layer, as seen from below."
 
 [bottom_surface.density]
 orca = "bottom_surface_density"
@@ -30,7 +30,7 @@ type = "percent"
 default = "100%"
 min = 10
 max = 100
-label = "Bottom surface density"
+label = "Bottom density"
 unit = "%"
 steps = ["infill"]
 harm = "none"
@@ -43,7 +43,7 @@ WARNING: Lowering this value may negatively affect bed adhesion."""
 orca = "bottom_surface_fill_order"
 type = "enum:SurfaceFillOrder"
 default = "default"
-label = "Bottom surface fill order"
+label = "Bottom fill order"
 mode = "advanced"
 steps = ["infill"]
 choices = [
@@ -66,7 +66,7 @@ type = "float"
 default = -1
 min = -1
 max = 360
-label = "Bottom layer direction"
+label = "Bottom direction"
 unit = "°"
 steps = ["shells"]
 harm = "none"

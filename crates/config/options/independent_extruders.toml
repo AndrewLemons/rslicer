@@ -128,7 +128,7 @@ within this strip will still slice; it is a visual reminder to leave extra clear
 orca = "imex_viz_theme"
 type = "enum:ZoneColors"
 default = "standard"
-label = "Visualization theme"
+label = "Zone colors"
 mode = "advanced"
 steps = []
 choices = [
@@ -197,7 +197,7 @@ orca = "imex_mode_gcodes"
 gcode = true
 type = "[string]"
 default = []
-label = "IDEX/IQEX mode G-codes"
+label = "IDEX/IQEX mode G-code"
 mode = "advanced"
 steps = ["gcode"]
 harm = "gcode"

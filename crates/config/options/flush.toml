@@ -9,25 +9,22 @@ orca = "flush_into_infill"
 type = "bool"
 scope = "object"
 default = false
-label = "Flush into objects' infill"
+label = "Flush into infill"
 steps = ["tools"]
 harm = "none"
 tooltip = """
-Purging after filament change will be done inside objects' infills. This may lower the amount of waste and \
-decrease the print time. If the walls are printed with transparent filament, the mixed color infill will be \
-visible. It will not take effect unless the prime tower is enabled."""
+Flushes the old color into the infill, which saves filament and time. It can shine through light or clear walls. \
+Needs the prime tower."""
 
 [flush.into_support]
 orca = "flush_into_support"
 type = "bool"
 scope = "object"
 default = true
-label = "Flush into objects' support"
+label = "Flush into supports"
 steps = ["tools"]
 harm = "none"
-tooltip = """
-Purging after filament change will be done inside objects' support. This may lower the amount of waste and \
-decrease the print time. It will not take effect unless a prime tower is enabled."""
+tooltip = "Flushes the old color into supports, which saves filament and time. Needs the prime tower."
 
 [flush.into_object]
 orca = "flush_into_objects"
@@ -38,9 +35,8 @@ label = "Flush into this object"
 steps = ["tools"]
 harm = "none"
 tooltip = """
-This object will be used to purge the nozzle after a filament change to save filament and decrease the print \
-time. Colors of the objects will be mixed as a result. It will not take effect unless the prime tower is \
-enabled."""
+Flushes the old color into this object. Its colors get mixed, so choose one whose looks do not matter. Needs the \
+prime tower."""
 
 [flush.temperature]
 orca = "filament_flush_temp"
@@ -81,7 +77,7 @@ type = "[float?]"
 default = [0]
 min = 0
 max = 200
-label = "Flush volumetric speed"
+label = "Flush flow"
 unit = "mm³/s"
 mode = "advanced"
 presets = ["filament"]

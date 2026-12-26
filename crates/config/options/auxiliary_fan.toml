@@ -8,12 +8,13 @@ presets = ["filament"]
 orca = "fan_direction"
 type = "enum:FanDirection"
 default = "undefined"
-label = "Fan direction"
+label = "Side of the fan"
+full_label = "Side of the auxiliary fan"
 mode = "develop"
 presets = ["printer"]
 steps = ["gcode"]
 choices = [
-    ["undefined", "Undefined"],
+    ["undefined", "Not known"],
     ["left", "Left"],
     ["right", "Right"],
     ["both", "Both"],
@@ -36,10 +37,8 @@ per = "filament_variant"
 steps = ["gcode"]
 harm = "none"
 tooltip = """
-Speed of auxiliary part cooling fan. Auxiliary fan will run at this speed during printing except the first \
-several layers which is defined by no cooling layers.
-Please enable auxiliary_fan in printer settings to use this feature.
-G-code command: M106 P2 S(0-255)"""
+Speed of the auxiliary fan. It cools large layers from the side, which helps PLA at high speed and makes ABS \
+warp."""
 
 [auxiliary_fan.off_first_layers]
 orca = "close_additional_fan_first_x_layers"
@@ -47,13 +46,14 @@ type = "[int]"
 default = [1]
 min = 0
 max = 1000
-label = "For the first"
+label = "Other speed for the first"
+full_label = "Layers with another auxiliary fan speed"
 unit = "layers"
 per = "filament"
 steps = ["gcode"]
 unread = "template"
 harm = "none"
-tooltip = "Set special auxiliary cooling fan for the first certain layers."
+tooltip = "How many layers at the start get a speed of their own for the auxiliary fan."
 
 [auxiliary_fan.full_speed_layer]
 orca = "additional_fan_full_speed_layer"
@@ -61,7 +61,8 @@ type = "[int]"
 default = [0]
 min = 0
 max = 1000
-label = "Full fan speed at layer"
+label = "Full speed from layer"
+full_label = "Auxiliary fan at full speed from layer"
 per = "filament"
 steps = ["gcode"]
 unread = "template"
@@ -85,4 +86,4 @@ per = "filament"
 steps = ["gcode"]
 unread = "template"
 harm = "none"
-tooltip = "Special auxiliary cooling fan speed, effective only for the first x layers."
+tooltip = "Speed of the auxiliary fan on the layers at the start."

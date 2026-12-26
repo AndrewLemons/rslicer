@@ -8,7 +8,7 @@ presets = ["printer"]
 orca = "input_shaping_emit"
 type = "bool"
 default = false
-label = "Emit input shaping"
+label = "Write input shaping to G-code"
 mode = "expert"
 steps = ["gcode"]
 harm = "limit"
@@ -24,8 +24,8 @@ label = "Input shaper type"
 mode = "expert"
 steps = ["gcode"]
 choices = [
-    ["default", "Default"], ["mzv", "MZV"], ["zv", "ZV"], ["zvd", "ZVD"], ["zvdd", "ZVDD"], ["zvddd", "ZVDDD"], ["ei", "EI"], ["ei2", "EI2"], ["two_hump_ei", "2HUMP_EI"], ["ei3", "EI3"], ["three_hump_ei", "3HUMP_EI"], ["daa", "DAA"],
-    ["disabled", "Disable"],
+    ["default", "Default"], ["mzv", "MZV"], ["zv", "ZV"], ["zvd", "ZVD"], ["zvdd", "ZVDD"], ["zvddd", "ZVDDD"], ["ei", "EI"], ["ei2", "EI2"], ["two_hump_ei", "Two-hump EI"], ["ei3", "EI3"], ["three_hump_ei", "Three-hump EI"], ["daa", "DAA"],
+    ["disabled", "Off"],
 ]
 harm = "limit"
 tooltip = """

@@ -15,7 +15,7 @@ unit = "mm"
 mode = "advanced"
 steps = ["tools"]
 harm = "none"
-tooltip = "This is the distance from the skirt to the brim or the object."
+tooltip = "Distance between the skirt and the print, or its brim."
 
 [skirt.start_angle]
 orca = "skirt_start_angle"
@@ -23,7 +23,8 @@ type = "float"
 default = -135
 min = -180
 max = 180
-label = "Skirt start point"
+label = "Start angle"
+full_label = "Skirt start angle"
 unit = "°"
 mode = "advanced"
 steps = ["tools"]
@@ -47,7 +48,8 @@ tooltip = "Number of skirt layers: usually only one"
 orca = "single_loop_draft_shield"
 type = "bool"
 default = false
-label = "Single loop after first layer"
+label = "One loop after the first layer"
+full_label = "One skirt loop after the first layer"
 mode = "advanced"
 steps = ["tools"]
 harm = "none"
@@ -63,15 +65,11 @@ label = "Draft shield"
 mode = "advanced"
 steps = ["tools"]
 choices = [
-    ["disabled", "Disabled"],
-    ["enabled", "Enabled"],
+    ["disabled", "Off"],
+    ["enabled", "On"],
 ]
 harm = "none"
-tooltip = """
-A draft shield is useful to protect an ABS or ASA print from warping and detaching from print bed due to wind \
-draft. It is usually needed only with open frame printers, i.e. without an enclosure.
-
-Enabled = skirt is as tall as the highest printed object. Otherwise 'Skirt height' is used."""
+tooltip = "Makes the skirt as tall as the print, to keep drafts away. Helps ABS and ASA on open printers."
 
 [skirt.type]
 orca = "skirt_type"
@@ -98,15 +96,14 @@ label = "Skirt loops"
 full_label = "Skirt loops"
 steps = ["tools"]
 harm = "none"
-tooltip = "This is the number of loops for the skirt. 0 means the skirt is disabled."
+tooltip = "Lines around the print before it starts, which get the filament flowing. 0 is no skirt."
 
 [skirt.min_length]
 orca = "min_skirt_length"
 type = "float"
 default = 0
 min = 0
-label = "Skirt minimum extrusion length"
-full_label = "Skirt minimum extrusion length"
+label = "Minimum skirt extrusion"
 unit = "mm"
 mode = "advanced"
 steps = ["tools"]

@@ -11,12 +11,12 @@ default = "disabled"
 label = "Fuzzy skin"
 steps = ["walls"]
 choices = [
-    ["painted_only", "Painted only"],
-    ["contour", "Contour"],
-    ["hole", "Hole"],
-    ["contour_and_hole", "Contour and hole"],
+    ["painted_only", "Painted"],
+    ["contour", "Outside"],
+    ["hole", "Holes"],
+    ["contour_and_hole", "Outside and holes"],
     ["all_walls", "All walls"],
-    ["disabled", "Disabled"],
+    ["disabled", "Off"],
 ]
 harm = "none"
 tooltip = """
@@ -33,7 +33,7 @@ label = "Fuzzy skin thickness"
 unit = "mm"
 steps = ["walls"]
 harm = "none"
-tooltip = "The width of jittering: it’s recommended to keep this lower than the outer wall line width."
+tooltip = "How far the surface moves in and out. More is rougher."
 
 [fuzzy_skin.point_distance]
 orca = "fuzzy_skin_point_distance"
@@ -45,13 +45,13 @@ label = "Fuzzy skin point distance"
 unit = "mm"
 steps = ["walls"]
 harm = "none"
-tooltip = "The average distance between the random points introduced on each line segment."
+tooltip = "Distance between the points that move. Less gives a finer texture and larger files."
 
 [fuzzy_skin.on_first_layer]
 orca = "fuzzy_skin_first_layer"
 type = "bool"
 default = false
-label = "Apply fuzzy skin to first layer"
+label = "Fuzzy skin on the first layer"
 steps = ["walls"]
 harm = "none"
 tooltip = "Whether to apply fuzzy skin on the first layer."
@@ -60,7 +60,7 @@ tooltip = "Whether to apply fuzzy skin on the first layer."
 orca = "fuzzy_skin_mode"
 type = "enum:FuzzySkinMode"
 default = "displacement"
-label = "Fuzzy skin generator mode"
+label = "Fuzzy skin method"
 steps = ["walls"]
 choices = [
     ["displacement", "Displacement"],
@@ -75,12 +75,12 @@ Extrusion: The mode when the pattern formed by the amount of extruded plastic. T
 algorithm without unnecessary nozzle shake that gives a smooth pattern. But it is more useful for forming loose \
 walls in the entire they array.
 Combined: Joint mode [Displacement] + [Extrusion]. The appearance of the walls is similar to [Displacement] \
-Mode, but it leaves no pores between the perimeters.
+Mode, but it leaves no pores between the walls.
 
 Attention! The [Extrusion] and [Combined] modes works only the fuzzy_skin_thickness parameter not more than the \
 thickness of printed loop. At the same time, the width of the extrusion for a particular layer should also not \
 be below a certain level. It is usually equal 15-25% of a layer height. Therefore, the maximum fuzzy skin \
-thickness with a perimeter width of 0.4 mm and a layer height of 0.2 mm will be 0.4-(0.2*0.25)=±0.35mm! If you \
+thickness with a wall width of 0.4 mm and a layer height of 0.2 mm will be 0.4-(0.2*0.25)=±0.35mm! If you \
 enter a higher parameter than this, the error Flow::spacing() will displayed, and the model will not be sliced. \
 You can choose this number until this error is repeated."""
 
@@ -88,13 +88,13 @@ You can choose this number until this error is repeated."""
 orca = "fuzzy_skin_noise_type"
 type = "enum:FuzzyNoise"
 default = "classic"
-label = "Fuzzy skin noise type"
+label = "Fuzzy skin noise"
 steps = ["walls"]
 choices = [
     ["classic", "Classic"],
     ["perlin", "Perlin"],
     ["billow", "Billow"],
-    ["ridged_multi", "Ridged multifractal"],
+    ["ridged_multi", "Ridged"],
     ["voronoi", "Voronoi"],
     ["ripple", "Ripple"],
 ]
@@ -129,7 +129,7 @@ type = "int"
 default = 4
 min = 1
 max = 10
-label = "Fuzzy skin noise octaves"
+label = "Fuzzy skin octaves"
 mode = "advanced"
 steps = ["walls"]
 harm = "none"
@@ -143,7 +143,7 @@ type = "float"
 default = 0.5
 min = 0.01
 max = 1
-label = "Fuzzy skin noise persistence"
+label = "Fuzzy skin persistence"
 mode = "advanced"
 steps = ["walls"]
 harm = "none"
@@ -155,7 +155,7 @@ orca = "fuzzy_skin_ripples_per_layer"
 type = "int"
 default = 15
 min = 1
-label = "Number of ripples per layer"
+label = "Ripples per layer"
 mode = "advanced"
 steps = ["walls"]
 limits = [0, 100000]
@@ -188,7 +188,7 @@ orca = "fuzzy_skin_layers_between_ripple_offset"
 type = "int"
 default = 1
 min = 1
-label = "Layers between ripple offset"
+label = "Layers between ripple offsets"
 mode = "advanced"
 steps = ["walls"]
 limits = [0, 100000]

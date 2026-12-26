@@ -8,14 +8,14 @@ presets = ["printer"]
 orca = "printer_structure"
 type = "enum:Kinematics"
 default = "undefined"
-label = "Printer structure"
+label = "Kinematics"
 mode = "develop"
 steps = ["slice"]
 choices = [
-    ["undefined", "Undefined"],
+    ["undefined", "Not known"],
     ["core_xy", "CoreXY"],
-    ["i3", "I3"],
-    ["h_bot", "Hbot"],
+    ["i3", "Bed slinger (i3)"],
+    ["h_bot", "H-bot"],
     ["delta", "Delta"],
 ]
 harm = "other"

@@ -13,42 +13,18 @@ mode = "advanced"
 per = "process_variant"
 steps = ["walls"]
 harm = "none"
-tooltip = """
-Enable this option to slow down when printing overhangs. The speeds for different overhang percentages are set \
-below."""
+tooltip = "Slows down where lines hang over the layer below, so that they can harden."
 
 [speed.overhang.slow_curled_walls]
 orca = "slowdown_for_curled_perimeters"
 type = "[bool?]"
 default = [false]
-label = "Slow down for curled perimeters"
+label = "Slow down where edges curl up"
 mode = "advanced"
 per = "process_variant"
 steps = ["slice"]
 harm = "none"
-tooltip = """
-Enable this option to slow down printing in areas where perimeters may have curled upwards.
-For example, additional slowdown will be applied when printing overhangs on sharp corners like the front of the \
-Benchy hull, reducing curling which compounds over multiple layers.
-
-It is generally recommended to have this option switched on unless your printer cooling is powerful enough or \
-the print speed is slow enough that perimeter curling does not happen.
-If printing with a high external perimeter speed, this parameter may introduce wall artifacts when slowing down, \
-due to the potentially large variance in print speeds causing the extruder to be unable to keep up with the \
-requested flow change.
-Root cause of these artifacts is most likely PA tuning being slightly off, especially when combined with a high \
-PA smooth time.
-
-Recommendations when enabling this option:
-1. Reduce Pressure Advance smooth time to 0.015 - 0.02 so the extruder reacts quickly to the speed changes.
-2. Increase the minimum print speeds to limit the magnitude of the slowdown and reduce the variance between fast \
-and slow segments.
-3. If artifacts still appear, enable Extrusion Rate Smoothing (ERS) to further smooth the flow transitions.
-
-Note: When this option is enabled, overhang perimeters are treated like overhangs, meaning the overhang speed is \
-applied even if the overhanging perimeter is part of a bridge.
-For example, when the perimeters are 100% overhanging, with no wall supporting them from underneath, the 75% \
-overhang speed will be applied, limited by the bridge speed."""
+tooltip = "Slows down where edges are likely to curl up, so that the nozzle does not hit them."
 
 [speed.overhang.from_10_percent]
 orca = "overhang_1_4_speed"
@@ -57,12 +33,13 @@ default = [0]
 min = 0
 ratio_over = "speed.outer_wall"
 label = "10%"
-full_label = "10%"
+full_label = "Speed at 10% overhang"
 unit = "mm/s or %"
 mode = "advanced"
 per = "process_variant"
 steps = ["gcode"]
 harm = "none"
+tooltip = "Speed where 10 to 25% of a line hangs in the air. 0 does not slow down."
 
 [speed.overhang.from_25_percent]
 orca = "overhang_2_4_speed"
@@ -71,12 +48,13 @@ default = [0]
 min = 0
 ratio_over = "speed.outer_wall"
 label = "25%"
-full_label = "25%"
+full_label = "Speed at 25% overhang"
 unit = "mm/s or %"
 mode = "advanced"
 per = "process_variant"
 steps = ["gcode"]
 harm = "none"
+tooltip = "Speed where 25 to 50% of a line hangs in the air. 0 does not slow down."
 
 [speed.overhang.from_50_percent]
 orca = "overhang_3_4_speed"
@@ -85,12 +63,13 @@ default = [0]
 min = 0
 ratio_over = "speed.outer_wall"
 label = "50%"
-full_label = "50%"
+full_label = "Speed at 50% overhang"
 unit = "mm/s or %"
 mode = "advanced"
 per = "process_variant"
 steps = ["gcode"]
 harm = "none"
+tooltip = "Speed where 50 to 75% of a line hangs in the air. 0 does not slow down."
 
 [speed.overhang.from_75_percent]
 orca = "overhang_4_4_speed"
@@ -99,29 +78,28 @@ default = [0]
 min = 0
 ratio_over = "speed.outer_wall"
 label = "75%"
-full_label = "75%"
+full_label = "Speed at 75% overhang"
 unit = "mm/s or %"
 mode = "advanced"
 per = "process_variant"
 steps = ["gcode"]
 harm = "none"
+tooltip = "Speed where more than 75% of a line hangs in the air. 0 does not slow down."
 
 [speed.bridge]
 orca = "bridge_speed"
 type = "[float?]"
 default = [25]
 min = 1
-label = "External"
+label = "Bridges"
+full_label = "Bridge speed"
 unit = "mm/s"
 mode = "advanced"
 per = "process_variant"
 steps = ["gcode"]
 harm = "none"
 tooltip = """
-Speed of the externally visible bridge extrusions.
-
-In addition, if Slow down for curled perimeters is disabled, it will be the print speed of overhang walls that \
-are supported by less than 13%, whether they are part of a bridge or an overhang."""
+Speed of lines that cross a gap, where they can be seen. Slower holds on better, faster has less time to sag."""
 
 [speed.internal_bridge]
 orca = "internal_bridge_speed"
@@ -129,15 +107,14 @@ type = "[float_or_percent?]"
 default = ["150%"]
 min = 1
 ratio_over = "speed.bridge"
-label = "Internal"
+label = "Internal bridges"
+full_label = "Internal bridge speed"
 unit = "mm/s or %"
 mode = "advanced"
 per = "process_variant"
 steps = ["gcode"]
 harm = "none"
-tooltip = """
-Speed of internal bridges. If the value is expressed as a percentage, it will be calculated based on the \
-bridge_speed. Default value is 150%."""
+tooltip = "Speed of bridges inside the part. A percentage is of the speed of outer bridges."
 
 [speed.outer_wall]
 orca = "outer_wall_speed"
@@ -160,29 +137,29 @@ type = "[float_or_percent?]"
 default = ["50%"]
 min = 1
 ratio_over = "speed.outer_wall"
-label = "Small perimeters"
+label = "Small walls"
+full_label = "Small wall speed"
 unit = "mm/s or %"
 mode = "advanced"
 per = "process_variant"
 steps = ["skirt_brim"]
 harm = "none"
 tooltip = """
-This separate setting will affect the speed of perimeters having radius <= small_perimeter_threshold (usually \
-holes). If expressed as percentage (for example: 80%) it will be calculated on the outer wall speed setting \
-above."""
+Speed on small outlines such as holes. A percentage is of the outer wall speed. Slower makes rounder holes."""
 
 [speed.small_wall_threshold]
 orca = "small_perimeter_threshold"
 type = "[float?]"
 default = [0]
 min = 0
-label = "Small perimeters threshold"
+label = "Small walls are up to"
+full_label = "Radius of small walls"
 unit = "mm"
 mode = "advanced"
 per = "process_variant"
 steps = ["skirt_brim"]
 harm = "none"
-tooltip = "This sets the threshold for small perimeter length. Default threshold is 0mm."
+tooltip = "Outlines up to this radius count as small. 0 turns it off."
 
 [speed.small_support_wall]
 orca = "small_support_perimeter_speed"
@@ -190,14 +167,15 @@ type = "[float_or_percent]"
 default = ["50%"]
 min = 1
 ratio_over = "speed.support"
-label = "Small support perimeters"
+label = "Small support walls"
+full_label = "Small support wall speed"
 unit = "mm/s or %"
 mode = "advanced"
 per = "process_variant"
 steps = ["skirt_brim"]
 harm = "none"
 tooltip = """
-Same as "Small perimeters", but for supports. This separate setting will affect the speed of support for areas \
+Same as "Small walls", but for supports. This separate setting will affect the speed of support for areas \
 <= `small_support_perimeter_threshold`. If expressed as a percentage (for example: 80%), it will be calculated \
 on the support or support interface speed setting above."""
 
@@ -206,27 +184,28 @@ orca = "small_support_perimeter_threshold"
 type = "[float]"
 default = [0]
 min = 0
-label = "Small support perimeters threshold"
+label = "Small support walls are up to"
+full_label = "Radius of small support walls"
 unit = "mm"
 mode = "advanced"
 per = "process_variant"
 steps = ["skirt_brim"]
 harm = "none"
-tooltip = "This sets the threshold for small support perimeter length. The default threshold is 0mm."
+tooltip = "This sets the threshold for small support wall length. The default threshold is 0mm."
 
 [speed.gap_fill]
 orca = "gap_infill_speed"
 type = "[float?]"
 default = [30]
 min = 1
-label = "Gap infill"
+label = "Gap fill"
+full_label = "Gap fill speed"
 unit = "mm/s"
 mode = "advanced"
 per = "process_variant"
 steps = ["gcode"]
 harm = "none"
-tooltip = """
-This is the speed for gap infill. Gaps usually have irregular line width and should be printed more slowly."""
+tooltip = "Speed of the thin lines that fill gaps. Slower is more exact."
 
 [speed.sparse_infill]
 orca = "sparse_infill_speed"
@@ -253,7 +232,7 @@ per = "process_variant"
 steps = ["skirt_brim"]
 aliases = ["perimeter_feed_rate"]
 harm = "none"
-tooltip = "This is the speed for inner walls."
+tooltip = "Speed of the walls inside. They hardly show, so they may be faster than the outer one."
 
 [speed.internal_solid_infill]
 orca = "internal_solid_infill_speed"
@@ -261,12 +240,13 @@ type = "[float?]"
 default = [100]
 min = 1
 label = "Internal solid infill"
+full_label = "Internal solid infill speed"
 unit = "mm/s"
 mode = "advanced"
 per = "process_variant"
 steps = ["skirt_brim"]
 harm = "none"
-tooltip = "This is the speed for internal solid infill, not including the top or bottom surface."
+tooltip = "Speed of solid layers inside the part."
 
 [speed.top_surface]
 orca = "top_surface_speed"
@@ -279,7 +259,7 @@ mode = "advanced"
 per = "process_variant"
 steps = ["skirt_brim"]
 harm = "none"
-tooltip = "This is the speed for solid top surface infill."
+tooltip = "Speed of visible tops. Slower closes them more evenly."
 
 [speed.support_interface]
 orca = "support_interface_speed"
@@ -288,12 +268,13 @@ scope = "object"
 default = [80]
 min = 1
 label = "Support interface"
+full_label = "Support interface speed"
 unit = "mm/s"
 mode = "advanced"
 per = "process_variant"
 steps = ["gcode"]
 harm = "none"
-tooltip = "This is the speed for support interfaces."
+tooltip = "Speed of the layers between supports and the part. Slower gives smoother undersides."
 
 [speed.support]
 orca = "support_speed"
@@ -302,12 +283,13 @@ scope = "object"
 default = [80]
 min = 1
 label = "Support"
+full_label = "Support speed"
 unit = "mm/s"
 mode = "advanced"
 per = "process_variant"
 steps = ["skirt_brim"]
 harm = "none"
-tooltip = "This is the speed for support."
+tooltip = "Speed of supports. Slower ones fall over less."
 
 [speed.skirt]
 orca = "skirt_speed"
@@ -337,7 +319,7 @@ steps = ["tools"]
 # `Fast` is as good as it gets, but numbers beyond that are not a speed any more.
 limits = [0, 5000]
 harm = "none"
-tooltip = "This is the speed at which traveling is done."
+tooltip = "Speed of moves without printing. Faster leaves fewer strings, slower is quieter."
 
 [speed.travel_z]
 orca = "travel_speed_z"
@@ -375,13 +357,13 @@ scope = "print"
 default = [60]
 min = 1
 label = "First layer infill"
+full_label = "First layer infill speed"
 unit = "mm/s"
 mode = "advanced"
 per = "process_variant"
 steps = ["tools"]
 harm = "none"
-tooltip = """
-This is the speed for the first layer except for walls and brim, such as infill, gap fill and support."""
+tooltip = "Speed of everything on the first layer but walls and brim."
 
 [speed.first_layer_travel]
 orca = "initial_layer_travel_speed"
@@ -390,7 +372,8 @@ scope = "print"
 default = ["100%"]
 min = 1
 ratio_over = "speed.travel"
-label = "First layer travel speed"
+label = "First layer travel"
+full_label = "First layer travel speed"
 unit = "mm/s or %"
 mode = "advanced"
 per = "process_variant"
@@ -404,13 +387,12 @@ type = "int"
 scope = "print"
 default = 0
 min = 0
-label = "Number of slow layers"
+label = "Slow start for"
+full_label = "Layers of the slow start"
 unit = "layers"
 mode = "advanced"
 steps = ["tools"]
 # Layers may be counted as "all of them".
 limits = [-1, 100000]
 harm = "none"
-tooltip = """
-The first few layers are printed slower than normal. The speed is gradually increased in a linear fashion over \
-the specified number of layers."""
+tooltip = "Over how many layers the speed goes up from that of the first layer to the full one."

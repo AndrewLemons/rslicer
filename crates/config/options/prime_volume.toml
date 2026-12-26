@@ -14,7 +14,8 @@ label = "Prime volume"
 unit = "mm³"
 steps = ["tools"]
 harm = "none"
-tooltip = "This is the volume of material to prime the extruder with on the tower."
+tooltip = """
+How much filament the tower takes after each change. More gives cleaner colors, less saves filament."""
 
 [prime_volume.filament_change]
 orca = "filament_prime_volume"
@@ -22,6 +23,7 @@ type = "[float]"
 default = [45]
 min = 1
 label = "Filament change"
+full_label = "Prime volume on filament change"
 unit = "mm³"
 per = "filament"
 steps = ["tools"]
@@ -34,6 +36,7 @@ type = "[float]"
 default = [60]
 min = 1
 label = "Hotend change"
+full_label = "Prime volume on hotend change"
 unit = "mm³"
 per = "filament"
 steps = ["tools"]

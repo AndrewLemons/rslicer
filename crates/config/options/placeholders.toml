@@ -21,12 +21,12 @@ tooltip = "Currently planned extra extruder priming after de-retraction."
 [writable_state.e_retracted]
 type = "[float]"
 label = "Retraction"
-tooltip = "Retraction state at the beginning of the custom G-code block. If the custom G-code moves the extruder axis, it should write to this variable so OrcaSlicer de-retracts correctly when it gets control back."
+tooltip = "Retraction state at the beginning of the custom G-code block. If the custom G-code moves the extruder axis, it should write to this variable so The slicer de-retracts correctly when it gets control back."
 
 [writable_state.position]
 type = "[float]"
 label = "Position"
-tooltip = "Position of the extruder at the beginning of the custom G-code block. If the custom G-code travels somewhere else, it should write to this variable so OrcaSlicer knows where it travels from when it gets control back."
+tooltip = "Position of the extruder at the beginning of the custom G-code block. If the custom G-code travels somewhere else, it should write to this variable so The slicer knows where it travels from when it gets control back."
 
 [slicing.curr_bed_type]
 type = "string"
@@ -51,7 +51,7 @@ tooltip = "Are the extra multi-material priming regions used in this print?"
 [slicing.has_wipe_tower]
 type = "bool"
 label = "Has wipe tower"
-tooltip = "Whether or not wipe tower is being generated in the print."
+tooltip = "Whether or not prime tower is being generated in the print."
 
 [slicing.imex_mode]
 type = "string"
@@ -181,12 +181,12 @@ tooltip = "Total weight of the print. Calculated from filament_density value in 
 [statistics.total_wipe_tower_cost]
 type = "float"
 label = "Total wipe tower cost"
-tooltip = "Total cost of the material wasted on the wipe tower. Calculated from filament_cost value in Filament Settings."
+tooltip = "Total cost of the material wasted on the prime tower. Calculated from filament_cost value in Filament Settings."
 
 [statistics.total_wipe_tower_filament]
 type = "float"
 label = "Total wipe tower filament"
-tooltip = "Total length of filament used on the wipe tower, in mm."
+tooltip = "Total length of filament used on the prime tower, in mm."
 
 [statistics.used_filament]
 type = "float"
@@ -419,7 +419,7 @@ templates = ["gcode.filament_change", "gcode.filament_end", "gcode.filament_star
 [event.extrusion_role]
 type = "string"
 label = "Extrusion role"
-tooltip = "The new extrusion role/type that is going to be used\nPossible values:\n[\"Perimeter\", \"ExternalPerimeter\", \"OverhangPerimeter\", \"InternalInfill\", \"SolidInfill\", \"TopSolidInfill\", \"BottomSurface\", \"BridgeInfill\", \"GapFill\", \"Ironing\", \"Skirt\", \"Brim\", \"SupportMaterial\", \"SupportMaterialInterface\", \"SupportTransition\", \"WipeTower\", \"Mixed\"]"
+tooltip = "The new extrusion role/type that is going to be used\nPossible values:\n[\"Wall\", \"ExternalPerimeter\", \"OverhangPerimeter\", \"InternalInfill\", \"SolidInfill\", \"TopSolidInfill\", \"BottomSurface\", \"BridgeInfill\", \"GapFill\", \"Ironing\", \"Skirt\", \"Brim\", \"SupportMaterial\", \"SupportMaterialInterface\", \"SupportTransition\", \"WipeTower\", \"Mixed\"]"
 templates = ["gcode.role_change", "gcode.filament_role_change", "gcode.process_role_change"]
 
 [event.fan_speed]
@@ -435,13 +435,13 @@ templates = ["gcode.timelapse"]
 [event.filament_cooling_before_tower]
 type = "[float]"
 label = "Filament cooling before tower"
-tooltip = "Temperature drop before entering the wipe tower."
+tooltip = "Temperature drop before entering the prime tower."
 templates = ["gcode.filament_change"]
 
 [event.filament_extruder_id]
 type = "int"
 label = "Filament extruder ID"
-tooltip = "In filament start G-code, the index of the filament that is being loaded. In filament end G-code, the index of the filament that is being unloaded. The index is zero-based (first filament has index 0). At a tool change, filament end G-code gets the extruder index instead, unless the Type 1 wipe tower does the tool change. Machine end G-code gets the value from the last filament end G-code at the end of the print."
+tooltip = "In filament start G-code, the index of the filament that is being loaded. In filament end G-code, the index of the filament that is being unloaded. The index is zero-based (first filament has index 0). At a tool change, filament end G-code gets the extruder index instead, unless the Type 1 prime tower does the tool change. Machine end G-code gets the value from the last filament end G-code at the end of the print."
 templates = ["gcode.filament_end", "gcode.filament_start", "gcode.end"]
 
 [event.filament_retract_length_nc]
@@ -531,7 +531,7 @@ templates = ["gcode.filament_change"]
 [event.last_extrusion_role]
 type = "string"
 label = "Last extrusion role"
-tooltip = "The previously used extrusion role/type\nPossible values:\n[\"Perimeter\", \"ExternalPerimeter\", \"OverhangPerimeter\", \"InternalInfill\", \"SolidInfill\", \"TopSolidInfill\", \"BottomSurface\", \"BridgeInfill\", \"GapFill\", \"Ironing\", \"Skirt\", \"Brim\", \"SupportMaterial\", \"SupportMaterialInterface\", \"SupportTransition\", \"WipeTower\", \"Mixed\"]"
+tooltip = "The previously used extrusion role/type\nPossible values:\n[\"Wall\", \"ExternalPerimeter\", \"OverhangPerimeter\", \"InternalInfill\", \"SolidInfill\", \"TopSolidInfill\", \"BottomSurface\", \"BridgeInfill\", \"GapFill\", \"Ironing\", \"Skirt\", \"Brim\", \"SupportMaterial\", \"SupportMaterialInterface\", \"SupportTransition\", \"WipeTower\", \"Mixed\"]"
 templates = ["gcode.role_change", "gcode.filament_role_change", "gcode.process_role_change"]
 
 [event.layer_num]
@@ -597,7 +597,7 @@ templates = ["gcode.filament_change"]
 [event.new_retract_length_toolchange]
 type = "float"
 label = "New retract length toolchange"
-tooltip = "The toolchange retraction length of the new filament."
+tooltip = "The tool change retraction length of the new filament."
 templates = ["gcode.filament_change"]
 
 [event.next_extruder]
@@ -675,7 +675,7 @@ templates = ["gcode.filament_change"]
 [event.old_retract_length_toolchange]
 type = "float"
 label = "Old retract length toolchange"
-tooltip = "The toolchange retraction length of the previous filament."
+tooltip = "The tool change retraction length of the previous filament."
 templates = ["gcode.filament_change"]
 
 [event.outer_wall_volumetric_speed]
@@ -747,7 +747,7 @@ templates = ["gcode.filament_change"]
 [event.toolchange_z]
 type = "float"
 label = "Toolchange Z"
-tooltip = "The Z position during the toolchange."
+tooltip = "The Z position during the tool change."
 templates = ["gcode.filament_change"]
 
 [event.travel_point_1_x]
@@ -789,13 +789,13 @@ templates = ["gcode.filament_change"]
 [event.wipe_avoid_perimeter]
 type = "bool"
 label = "Avoid wipe perimeter"
-tooltip = "Whether travel should avoid the wipe perimeter."
+tooltip = "Whether travel should avoid the wipe wall."
 templates = ["gcode.filament_change"]
 
 [event.wipe_avoid_pos_x]
 type = "float"
 label = "Wipe tower avoidance X"
-tooltip = "X position just beside the wipe tower that the nozzle moves to so it stays clear of the tower."
+tooltip = "X position just beside the prime tower that the nozzle moves to so it stays clear of the tower."
 templates = ["gcode.filament_change"]
 
 [event.wipe_tower_center_pos_valid]
@@ -819,7 +819,7 @@ templates = ["gcode.filament_change"]
 [event.wipe_tower_wait_pos_valid]
 type = "bool"
 label = "Wipe tower wait position valid"
-tooltip = "Whether the wait position is set, which is the case when the print has a wipe tower."
+tooltip = "Whether the wait position is set, which is the case when the print has a prime tower."
 templates = ["gcode.filament_change"]
 
 [event.wipe_tower_wait_pos_x]
@@ -837,19 +837,19 @@ templates = ["gcode.filament_change"]
 [event.x_after_toolchange]
 type = "float"
 label = "X after toolchange"
-tooltip = "The X pos after toolchange."
+tooltip = "The X pos after tool change."
 templates = ["gcode.filament_change"]
 
 [event.y_after_toolchange]
 type = "float"
 label = "Y after toolchange"
-tooltip = "The Y pos after toolchange."
+tooltip = "The Y pos after tool change."
 templates = ["gcode.filament_change"]
 
 [event.z_after_toolchange]
 type = "float"
 label = "Z after toolchange"
-tooltip = "The Z pos after toolchange."
+tooltip = "The Z pos after tool change."
 templates = ["gcode.filament_change"]
 
 [undocumented.retraction_distance_when_ec]

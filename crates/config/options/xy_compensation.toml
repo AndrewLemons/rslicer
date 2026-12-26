@@ -8,7 +8,7 @@ presets = ["process"]
 orca = "xy_hole_compensation"
 type = "float"
 default = 0
-label = "X-Y hole compensation"
+label = "Hole compensation"
 unit = "mm"
 mode = "advanced"
 steps = ["slice"]
@@ -16,22 +16,18 @@ steps = ["slice"]
 limits = [-100, 100]
 harm = "none"
 tooltip = """
-Holes in objects will expand or contract in the XY plane by the set value. Positive values make holes bigger and \
-negative values make holes smaller. This function is used to adjust sizes slightly when objects have assembly \
-issues."""
+Makes holes wider by this much on each side. Raise it if screws or pins do not fit; negative values make holes \
+narrower."""
 
 [xy_compensation.contour]
 orca = "xy_contour_compensation"
 type = "float"
 default = 0
-label = "X-Y contour compensation"
+label = "Outline compensation"
 unit = "mm"
 mode = "advanced"
 steps = ["slice"]
 # What grows or shrinks an outline takes room on the bed, and time that goes with the square of it.
 limits = [-100, 100]
 harm = "none"
-tooltip = """
-Contours of objects will expand or contract in the XY plane by the set value. Positive values make contours \
-bigger and negative values make contours smaller. This function is used to adjust sizes slightly when objects \
-have assembly issues."""
+tooltip = "Moves outer edges outward by this much. Use a negative value if the part is too large to fit."

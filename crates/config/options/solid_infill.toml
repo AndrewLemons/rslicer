@@ -8,7 +8,7 @@ presets = ["process"]
 orca = "internal_solid_infill_pattern"
 type = "enum:InfillPattern"
 default = "monotonic"
-label = "Internal solid infill pattern"
+label = "Solid infill pattern"
 steps = ["infill"]
 choices = [
     ["monotonic", "Monotonic"],
@@ -22,9 +22,7 @@ choices = [
     ["octagram_spiral", "Octagram spiral"],
 ]
 harm = "none"
-tooltip = """
-Line pattern of internal solid infill. if the detect narrow internal solid infill be enabled, the concentric \
-pattern will be used for the small area."""
+tooltip = "The pattern of solid layers inside the part, where nobody sees them."
 
 [solid_infill.direction]
 orca = "solid_infill_direction"
@@ -43,7 +41,7 @@ tooltip = "Angle for solid infill pattern, which controls the start or main dire
 orca = "extra_solid_infills"
 type = "string"
 default = ""
-label = "Insert solid layers"
+label = "Extra solid layers"
 mode = "advanced"
 steps = ["shells"]
 harm = "none"
@@ -74,21 +72,19 @@ orca = "top_bottom_infill_wall_overlap"
 type = "percent"
 default = "25%"
 ratio_over = "line_width.inner_wall"
-label = "Top/bottom solid infill/wall overlap"
+label = "Overlap of solid infill and walls"
 unit = "%"
 mode = "advanced"
 steps = ["walls"]
 harm = "none"
 tooltip = """
-Top solid infill area is enlarged slightly to overlap with wall for better bonding and to minimize the \
-appearance of pinholes where the top infill meets the walls. A value of 25-30% is a good starting point, \
-minimizing the appearance of pinholes. The percentage value is relative to the inner wall line width."""
+How far solid layers reach into the walls. More closes pinholes along the edge; too much makes the edge rough."""
 
 [solid_infill.center_per_part]
 orca = "separated_infills"
 type = "bool"
 default = false
-label = "Separated infills"
+label = "Center infill on each part"
 mode = "expert"
 steps = ["shells"]
 harm = "none"
@@ -104,7 +100,7 @@ whole object and is unaffected."""
 orca = "center_of_surface_pattern"
 type = "enum:SurfaceCenter"
 default = "each_surface"
-label = "Center surface pattern on"
+label = "Center the pattern on"
 mode = "expert"
 steps = ["shells"]
 choices = [
@@ -126,10 +122,8 @@ orca = "detect_narrow_internal_solid_infill"
 type = "bool"
 scope = "object"
 default = true
-label = "Detect narrow internal solid infills"
+label = "Detect narrow solid infill"
 mode = "advanced"
 steps = ["shells"]
 harm = "none"
-tooltip = """
-This option will auto-detect narrow internal solid infill areas. If enabled, the concentric pattern will be used \
-for the area to speed up printing. Otherwise, the rectilinear pattern will be used by default."""
+tooltip = "Fills narrow solid areas along their outline, which is quicker than many short lines."

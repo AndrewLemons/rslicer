@@ -74,10 +74,11 @@ orca = "time_cost"
 type = "float"
 default = 0
 min = 0
-label = "Time cost"
+label = "Cost per hour"
 unit = "money/h"
 mode = "advanced"
 steps = ["gcode"]
 limits = [0, 1000000]
 harm = "none"
-tooltip = "The printer cost per hour."
+tooltip = """
+What an hour of printing costs, such as for power and wear. It is added to the cost of a print."""

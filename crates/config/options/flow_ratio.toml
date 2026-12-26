@@ -16,11 +16,7 @@ per = "process_variant"
 steps = ["gcode"]
 harm = "other"
 tooltip = """
-This factor affects the amount of material for top solid infill. You can decrease it slightly to have smooth \
-surface finish.
-
-The actual top surface flow used is calculated by multiplying this value with the filament flow ratio, and if \
-set, the object's flow ratio."""
+How much plastic goes into top surfaces. Raise it a little if there are gaps, lower it if the top is rough."""
 
 [flow_ratio.bottom_surface]
 orca = "bottom_solid_infill_flow_ratio"
@@ -161,13 +157,7 @@ label = "Flow ratio"
 mode = "advanced"
 steps = ["gcode"]
 harm = "other"
-tooltip = """
-The material may have volumetric change after switching between molten and crystalline states. This setting \
-changes all extrusion flow of this filament in G-code proportionally. The recommended value range is between \
-0.95 and 1.05. You may be able to tune this value to get a nice flat surface if there is slight overflow or \
-underflow.
-
-The final object flow ratio is this value multiplied by the filament flow ratio."""
+tooltip = "How much plastic comes out for this print, on top of the filament's own flow ratio."
 
 [flow_ratio.bridge]
 orca = "bridge_flow"
@@ -180,14 +170,7 @@ mode = "advanced"
 steps = ["walls", "support"]
 harm = "other"
 tooltip = """
-This value governs the thickness of the external (visible) bridge layer.
-Values above 1.0: Increase the amount of material while maintaining line spacing. This can improve line contact \
-and strength.
-Values below 1.0: Reduce the amount of material while adjusting line spacing to maintain contact. This can \
-improve sagging.
-
-The actual bridge flow used is calculated by multiplying this value with the filament flow ratio, and if set, \
-the object's flow ratio."""
+How much plastic goes into lines that cross a gap. A little less sags less; more makes thicker, stronger lines."""
 
 [flow_ratio.internal_bridge]
 orca = "internal_bridge_flow"
@@ -268,8 +251,8 @@ orca = "set_other_flow_ratios"
 type = "bool"
 scope = "object"
 default = false
-label = "Set other flow ratios"
+label = "Flow ratio per feature"
 mode = "advanced"
 steps = ["infill"]
 harm = "none"
-tooltip = "Change flow ratios for other extrusion path types."
+tooltip = "Lets walls, infill and other parts of the print have flow ratios of their own."

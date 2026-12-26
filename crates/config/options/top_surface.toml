@@ -8,7 +8,7 @@ presets = ["process"]
 orca = "top_surface_pattern"
 type = "enum:InfillPattern"
 default = "monotonic_line"
-label = "Top surface pattern"
+label = "Top pattern"
 steps = ["infill"]
 choices = [
     ["monotonic", "Monotonic"],
@@ -22,7 +22,8 @@ choices = [
     ["octagram_spiral", "Octagram spiral"],
 ]
 harm = "none"
-tooltip = "This is the line pattern for top surface infill."
+tooltip = """
+The pattern on visible tops. Monotonic lines give the most even shine, concentric follows the outline."""
 
 [top_surface.density]
 orca = "top_surface_density"
@@ -30,15 +31,13 @@ type = "percent"
 default = "100%"
 min = 0
 max = 100
-label = "Top surface density"
+label = "Top density"
 unit = "%"
 steps = ["infill"]
 harm = "none"
 tooltip = """
-Density of top surface layer. A value of 100% creates a fully solid, smooth top layer. Reducing this value \
-results in a textured top surface, according to the chosen top surface pattern. A value of 0% will result in \
-only the walls on the top layer being created. Intended for aesthetic or functional purposes, not to fix issues \
-such as over-extrusion."""
+How closely the lines on top lie. 100% is a closed surface; less leaves a pattern of gaps, for looks or for air \
+to pass."""
 
 [top_surface.expansion]
 orca = "top_surface_expansion"
@@ -65,7 +64,7 @@ type = "float"
 default = 0
 min = 0
 max = 10
-label = "Top expansion wall margin"
+label = "Top expansion margin"
 unit = "mm"
 mode = "advanced"
 steps = ["shells"]
@@ -101,7 +100,7 @@ surface, such as a lattice pattern.
 orca = "top_surface_fill_order"
 type = "enum:SurfaceFillOrder"
 default = "default"
-label = "Top surface fill order"
+label = "Top fill order"
 mode = "advanced"
 steps = ["infill"]
 choices = [
@@ -123,7 +122,7 @@ type = "float"
 default = -1
 min = -1
 max = 360
-label = "Top layer direction"
+label = "Top direction"
 unit = "°"
 steps = ["shells"]
 harm = "none"

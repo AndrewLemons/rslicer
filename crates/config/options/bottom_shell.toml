@@ -9,31 +9,27 @@ orca = "bottom_shell_layers"
 type = "int"
 default = 3
 min = 0
-label = "Bottom shell layers"
-full_label = "Bottom shell layers"
+label = "Bottom solid layers"
 unit = "layers"
 steps = ["slice"]
 # Layers may be counted as "all of them".
 limits = [-1, 100000]
 harm = "none"
 tooltip = """
-This is the number of solid layers of bottom shell, including the bottom surface layer. When the thickness \
-calculated by this value is thinner than bottom shell thickness, the bottom shell layers will be increased."""
+Solid layers at the bottom. More make the part stiffer and tighter; fewer save time. If they come out thinner \
+than the minimum thickness, layers are added."""
 
 [bottom_shell.thickness]
 orca = "bottom_shell_thickness"
 type = "float"
 default = 0
 min = 0
-label = "Bottom shell thickness"
-full_label = "Bottom shell thickness"
+label = "Bottom minimum thickness"
 unit = "mm"
 steps = ["shells"]
 harm = "none"
 tooltip = """
-The number of bottom solid layers is increased when slicing if the thickness calculated by bottom shell layers \
-is thinner than this value. This can avoid having too thin a shell when layer height is small. 0 means that this \
-setting is disabled and the thickness of the bottom shell is determined simply by the number of bottom shell \
+Adds solid layers until the bottom is this thick, so that thin layers do not leave a thin bottom. 0 only counts \
 layers."""
 
 [bottom_shell.paint_penetration_layers]
@@ -41,7 +37,7 @@ orca = "bottom_color_penetration_layers"
 type = "int"
 default = 0
 min = 0
-label = "Bottom paint penetration layers"
+label = "Bottom paint depth"
 unit = "layers"
 mode = "advanced"
 steps = ["slice"]

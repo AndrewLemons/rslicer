@@ -152,7 +152,7 @@ mode = "advanced"
 per = "filament_variant"
 choices = [["all", "All surfaces"], ["top", "Top only"], ["bottom", "Bottom only"], ["top_and_bottom", "Top and bottom"]]
 harm = "none"
-tooltip = "Enforce Z-Hop behavior. This setting is impacted by the above settings (Only lift Z above/below)."
+tooltip = "Enforce Z-hop behavior. This setting is impacted by the above settings (Only lift Z above/below)."
 
 [filament.retraction.speed]
 orca = "filament_retraction_speed"

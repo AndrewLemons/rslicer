@@ -29,7 +29,7 @@ tower is required for smooth mode to wipe the nozzle."""
 orca = "farthest_point_timelapse"
 type = "bool"
 default = false
-label = "Farthest point timelapse"
+label = "Take pictures at the farthest point"
 steps = ["gcode"]
 harm = "none"
 tooltip = """

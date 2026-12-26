@@ -510,4 +510,3 @@ type = "bool"
 default = false
 label = "Allow filaments with high/low temperature to be printed together"
 tooltip = "Allow filaments with high/low temperature to be printed together."
-

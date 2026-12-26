@@ -8,14 +8,14 @@ presets = ["process"]
 orca = "ironing_type"
 type = "enum:IroningType"
 default = "none"
-label = "Ironing type"
+label = "Ironing"
 mode = "advanced"
 steps = ["infill"]
 choices = [
-    ["none", "No ironing"],
-    ["top", "All top surfaces"],
-    ["topmost", "Topmost surface only"],
-    ["solid", "All solid layers"],
+    ["none", "Off"],
+    ["top", "All top"],
+    ["topmost", "Topmost"],
+    ["solid", "All solid"],
 ]
 harm = "none"
 tooltip = """
@@ -34,7 +34,7 @@ choices = [
     ["concentric", "Concentric"],
 ]
 harm = "none"
-tooltip = "The pattern that will be used when ironing."
+tooltip = "The path that ironing takes."
 
 [ironing.flow]
 orca = "ironing_flow"
@@ -49,8 +49,8 @@ mode = "advanced"
 steps = ["infill"]
 harm = "other"
 tooltip = """
-This is the amount of material to be extruded during ironing. It is relative to the flow of normal layer height. \
-Too high a value will result in overextrusion on the surface."""
+How much plastic comes out while ironing, compared with a normal layer. More fills more gaps, too much leaves \
+ridges."""
 
 [ironing.line_spacing]
 orca = "ironing_spacing"
@@ -63,7 +63,7 @@ unit = "mm"
 mode = "advanced"
 steps = ["infill"]
 harm = "none"
-tooltip = "This is the distance between the lines used for ironing."
+tooltip = "Distance between the lines of ironing. Closer lines are smoother and take longer."
 
 [ironing.inset]
 orca = "ironing_inset"
@@ -76,7 +76,7 @@ unit = "mm"
 mode = "advanced"
 steps = ["infill"]
 harm = "none"
-tooltip = "The distance to keep from the edges. A value of 0 sets this to half of the nozzle diameter."
+tooltip = "Distance that ironing keeps from the edges. 0 is half of the nozzle size."
 
 [ironing.speed]
 orca = "ironing_speed"
@@ -88,7 +88,7 @@ unit = "mm/s"
 mode = "advanced"
 steps = ["infill"]
 harm = "none"
-tooltip = "This is the print speed for ironing lines."
+tooltip = "How fast the nozzle moves while ironing. Slower is smoother."
 
 [ironing.direction]
 orca = "ironing_angle"
@@ -96,7 +96,7 @@ type = "float"
 default = 0
 min = 0
 max = 359
-label = "Ironing angle offset"
+label = "Ironing direction"
 unit = "°"
 mode = "advanced"
 steps = ["infill"]
@@ -107,7 +107,7 @@ tooltip = "The angle of ironing lines offset from the top surface."
 orca = "ironing_angle_fixed"
 type = "bool"
 default = false
-label = "Fixed ironing angle"
+label = "Fixed ironing direction"
 mode = "advanced"
 steps = ["infill"]
 harm = "none"

@@ -8,44 +8,35 @@ presets = ["filament"]
 orca = "slow_down_for_layer_cooling"
 type = "[bool]"
 default = [true]
-label = "Slow printing down for better layer cooling"
+label = "Slow down short layers"
 per = "filament"
 steps = ["gcode"]
 harm = "none"
 tooltip = """
-Enable this option to slow printing speed down to ensure that the final layer time is not shorter than the layer \
-time threshold in "Max fan speed threshold", so that the layer can be cooled for a longer time. This can \
-improve the quality for small details."""
+Slows down layers that would finish sooner than the minimum layer time. Small details keep their shape."""
 
 [cooling.keep_outer_wall_speed]
 orca = "dont_slow_down_outer_wall"
 type = "[bool]"
 default = [false]
-label = "Don't slow down outer walls"
+label = "Keep the speed of outer walls"
 per = "filament"
 steps = ["gcode"]
 harm = "none"
-tooltip = """
-If enabled, this setting will ensure external perimeters are not slowed down to meet the minimum layer time. \
-This is particularly helpful in the below scenarios:
-1. To avoid changes in shine when printing glossy filaments
-2. To avoid changes in external wall speed which may create slight wall artifacts that appear like Z banding
-3. To avoid printing at speeds which cause VFAs (fine artifacts) on the external walls"""
+tooltip = "Slows down everything but the outer walls on short layers, so that their shine stays the same."
 
 [cooling.min_speed]
 orca = "slow_down_min_speed"
 type = "[float]"
 default = [10]
 min = 0
-label = "Min print speed"
+label = "Slowest print speed"
 unit = "mm/s"
 mode = "advanced"
 per = "filament"
 steps = ["gcode"]
 harm = "none"
-tooltip = """
-The minimum print speed to which the printer slows down to maintain the minimum layer time defined above when \
-the slowdown for better layer cooling is enabled."""
+tooltip = "Short layers are never slowed down below this speed."
 
 [cooling.min_layer_time]
 orca = "slow_down_layer_time"

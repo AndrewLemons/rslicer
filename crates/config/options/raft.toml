@@ -9,7 +9,7 @@ orca = "raft_contact_distance"
 type = "float"
 default = 0.1
 min = 0
-label = "Raft contact Z distance"
+label = "Gap between raft and object"
 unit = "mm"
 mode = "advanced"
 steps = ["slice"]
@@ -17,8 +17,7 @@ steps = ["slice"]
 limits = [-100, 100]
 harm = "none"
 tooltip = """
-Z gap between raft and object. If Support Top Z Distance is 0, this value is ignored and the object is printed \
-in direct contact with the raft (no gap)."""
+Gap between the raft and the part. More comes off more easily, less gives a smoother underside."""
 
 [raft.expansion]
 orca = "raft_expansion"
@@ -41,6 +40,7 @@ default = "90%"
 min = 10
 max = 100
 label = "First layer density"
+full_label = "Raft first layer density"
 unit = "%"
 mode = "advanced"
 steps = ["support"]
@@ -53,6 +53,7 @@ type = "float"
 default = 2
 min = 0
 label = "First layer expansion"
+full_label = "Raft first layer expansion"
 unit = "mm"
 mode = "advanced"
 steps = ["support"]
@@ -72,5 +73,4 @@ unit = "layers"
 mode = "advanced"
 steps = ["slice"]
 harm = "none"
-tooltip = """
-Object will be raised by this number of support layers. Use this function to avoid warping when printing ABS."""
+tooltip = "Prints this many layers below the part, for filaments that lift off the plate. 0 is no raft."

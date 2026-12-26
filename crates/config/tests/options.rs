@@ -209,6 +209,7 @@ const CAPITALIZED: &[&str] = &[
     "BTT",
     "CA",
     "E",
+    "EI",
     "E3D",
     "G-code",
     "G-codes",

@@ -32,7 +32,7 @@ label = "Hostname, IP or URL"
 mode = "advanced"
 cli = false
 tooltip = """
-Orca Slicer can upload G-code files to a printer host. This field should contain the hostname, IP address or URL \
+The slicer can upload G-code files to a printer host. This field should contain the hostname, IP address or URL \
 of the printer host instance. Print host behind HAProxy with basic auth enabled can be accessed by putting the \
 user name and password into the URL in the following format: https://username:password@your-octopi-address/"""
 
@@ -53,7 +53,7 @@ label = "API key / password"
 mode = "advanced"
 cli = false
 tooltip = """
-Orca Slicer can upload G-code files to a printer host. This field should contain the API Key or the password \
+The slicer can upload G-code files to a printer host. This field should contain the API Key or the password \
 required for authentication."""
 
 [connection.serial_number]
@@ -155,4 +155,4 @@ choices = [
 cli = false
 harm = "other"
 tooltip = """
-Orca Slicer can upload G-code files to a printer host. This field must contain the kind of the host."""
+The slicer can upload G-code files to a printer host. This field must contain the kind of the host."""

@@ -8,11 +8,11 @@ presets = ["filament"]
 orca = "enable_pressure_advance"
 type = "[bool]"
 default = [false]
-label = "Enable pressure advance"
+label = "Set pressure advance"
 per = "filament_variant"
 steps = ["gcode"]
 harm = "none"
-tooltip = "Enable pressure advance, auto calibration result will be overwritten once enabled."
+tooltip = "Sets the pressure advance from this filament instead of what is in the printer."
 
 [pressure_advance.value]
 orca = "pressure_advance"
@@ -24,13 +24,15 @@ mode = "advanced"
 per = "filament_variant"
 steps = ["gcode"]
 harm = "other"
-tooltip = "Pressure advance (Klipper) AKA Linear advance factor (Marlin)."
+tooltip = """
+Evens out the pressure in the nozzle when the speed changes. More gives sharper corners, too much leaves gaps. \
+The calibration finds the right value."""
 
 [pressure_advance.adaptive.enabled]
 orca = "adaptive_pressure_advance"
 type = "[bool]"
 default = [false]
-label = "Enable adaptive pressure advance (beta)"
+label = "Adaptive pressure advance"
 mode = "advanced"
 per = "filament_variant"
 steps = ["gcode"]
@@ -57,7 +59,7 @@ orca = "adaptive_pressure_advance_model"
 form = "triples"
 type = "[string]"
 default = ["0,0,0\n0,0,0"]
-label = "Adaptive pressure advance measurements (beta)"
+label = "Adaptive pressure advance measurements"
 mode = "advanced"
 per = "filament_variant"
 steps = ["gcode"]
@@ -75,7 +77,7 @@ separated by a comma. One set of values per line. For example
 
 How to calibrate:
 1. Run the pressure advance test for at least 3 speeds per acceleration value. It is recommended that the test \
-is run for at least the speed of the external perimeters, the speed of the internal perimeters and the fastest \
+is run for at least the speed of the external walls, the speed of the internal walls and the fastest \
 feature print speed in your profile (usually its the sparse or solid infill). Then run them for the same speeds \
 for the slowest and fastest print accelerations, and no faster than the recommended maximum acceleration as \
 given by the Klipper input shaper
@@ -91,7 +93,7 @@ use the PA value from the faster test
 orca = "adaptive_pressure_advance_overhangs"
 type = "[bool]"
 default = [false]
-label = "Enable adaptive pressure advance within features (beta)"
+label = "Adapt within features"
 mode = "advanced"
 per = "filament_variant"
 steps = ["gcode"]
@@ -109,7 +111,7 @@ orca = "adaptive_pressure_advance_bridges"
 type = "[float]"
 default = [0]
 max = 2
-label = "Static pressure advance for bridges"
+label = "Pressure advance for bridges"
 mode = "advanced"
 per = "filament_variant"
 steps = ["gcode"]

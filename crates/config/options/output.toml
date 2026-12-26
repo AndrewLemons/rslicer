@@ -8,14 +8,14 @@ presets = ["printer"]
 orca = "use_3mf"
 type = "bool"
 default = false
-label = "Use 3MF instead of G-code"
+label = "Send 3MF instead of G-code"
 mode = "advanced"
 steps = ["gcode"]
 cli = false
 unread = "workspace"
 harm = "none"
 tooltip = """
-Enable this if the printer accepts a 3MF file as the print job. When enabled, Orca Slicer sends the sliced file \
+Enable this if the printer accepts a 3MF file as the print job. When enabled, The slicer sends the sliced file \
 as a .gcode.3mf, instead of a plain .gcode file."""
 
 [output.arc_fitting]
@@ -27,27 +27,20 @@ mode = "advanced"
 presets = ["process"]
 steps = ["walls"]
 choices = [
-    ["disabled", "Disabled"],
-    ["enabled", "Enabled"],
+    ["disabled", "Off"],
+    ["enabled", "On"],
     ["sparse_infill", "Sparse infill only"],
 ]
 harm = "none"
 tooltip = """
-Fit G2 and G3 arc moves to the toolpaths. Walls and surfaces are fitted within the resolution, while sparse \
-infill, supports and the wipe tower use fixed tolerances.
- - Disabled: only straight G1 moves are used.
- - Enabled: arcs are fitted to all toolpaths.
- - Sparse infill only: arcs are fitted to the sparse infill only, which shortens the G-code of curved infill \
-patterns without affecting the walls and surfaces.
-
-Note: For Klipper machines, Disabled is recommended. Klipper splits arcs back into line segments, which lowers \
-the surface quality and can increase the print time."""
+Writes curves as arcs (G2 and G3) instead of many short lines, which makes files smaller. Leave it off for \
+Klipper, which turns arcs back into lines."""
 
 [output.line_numbers]
 orca = "gcode_add_line_number"
 type = "bool"
 default = false
-label = "Add line number"
+label = "Line numbers"
 mode = "develop"
 presets = ["process"]
 steps = ["gcode"]
@@ -58,7 +51,7 @@ tooltip = "Enable this to add line number(Nx) at the beginning of each G-code li
 orca = "scan_first_layer"
 type = "bool"
 default = false
-label = "Scan first layer"
+label = "Scan the first layer"
 mode = "advanced"
 steps = ["gcode"]
 harm = "none"
@@ -72,9 +65,9 @@ label = "Power loss recovery"
 mode = "advanced"
 steps = ["gcode"]
 choices = [
-    ["printer_configuration", "Printer configuration"],
-    ["enabled", "Enable"],
-    ["disabled", "Disable"],
+    ["printer_configuration", "As the printer is set"],
+    ["enabled", "On"],
+    ["disabled", "Off"],
 ]
 harm = "none"
 tooltip = """
@@ -86,7 +79,7 @@ firmware based printers."""
 orca = "gcode_skip_config_block"
 type = "bool"
 default = false
-label = "Skip G-code config block"
+label = "Leave out settings"
 mode = "advanced"
 steps = ["gcode"]
 harm = "none"
@@ -94,7 +87,7 @@ tooltip = """
 Do not write the CONFIG_BLOCK (slicer configuration key/value pairs) into the G-code file. This can help with \
 printers whose firmware crashes when parsing these comment lines (e.g. Anycubic go-klipper).
 
-Note: the G-code file will no longer contain slicer settings, so importing it back into OrcaSlicer will not \
+Note: the G-code file will no longer contain slicer settings, so importing it back into The slicer will not \
 restore the configuration."""
 
 [output.label_objects]
@@ -117,7 +110,7 @@ Infill."""
 orca = "exclude_object"
 type = "bool"
 default = false
-label = "Exclude objects"
+label = "Allow skipping objects"
 mode = "advanced"
 presets = ["process"]
 steps = ["gcode"]
@@ -131,6 +124,7 @@ default = 0.1
 min = 0
 max = 5
 label = "Outline tolerance"
+full_label = "Outline tolerance for skipping objects"
 unit = "mm"
 mode = "expert"
 presets = ["process"]
@@ -145,7 +139,7 @@ point."""
 orca = "gcode_comments"
 type = "bool"
 default = false
-label = "Verbose G-code"
+label = "Comments in G-code"
 mode = "advanced"
 presets = ["process"]
 steps = ["gcode"]
@@ -159,7 +153,7 @@ If you print from SD card, the additional weight of the file could make your fir
 orca = "high_precision_gcode"
 type = "bool"
 default = false
-label = "High precision G-code (experimental)"
+label = "High-precision G-code"
 mode = "expert"
 presets = ["process"]
 steps = ["gcode"]
@@ -178,7 +172,7 @@ The G-code file becomes about 10 percent larger, which may slow down printers th
 orca = "disable_m73"
 type = "bool"
 default = false
-label = "Disable set remaining print time"
+label = "Leave out remaining time"
 mode = "advanced"
 steps = ["gcode"]
 harm = "none"
@@ -189,7 +183,7 @@ orca = "thumbnails"
 form = "thumbnails"
 type = "string"
 default = "48x48/PNG,300x300/PNG"
-label = "G-code thumbnails"
+label = "Thumbnails"
 mode = "advanced"
 steps = ["gcode"]
 editor = "single_line"
@@ -201,13 +195,13 @@ Picture sizes to be stored into a .gcode and .sl1 / .sl1s files, in the followin
 orca = "use_relative_e_distances"
 type = "bool"
 default = true
-label = "Use relative E distances"
+label = "Relative extrusion"
 mode = "advanced"
 steps = ["gcode"]
 harm = "gcode"
 tooltip = """
 Relative extrusion is recommended when using "label_objects" option. Some extruders work better with this option \
-unchecked (absolute extrusion mode). Wipe tower is only compatible with relative mode. It is recommended on \
+unchecked (absolute extrusion mode). Prime tower is only compatible with relative mode. It is recommended on \
 most printers. Default is checked."""
 
 [output.filename_format]
@@ -215,7 +209,7 @@ orca = "filename_format"
 type = "string"
 template = true
 default = "{input_filename_base}_{material.type[initial_tool]}_{print_time}.gcode"
-label = "Filename format"
+label = "File name"
 mode = "advanced"
 presets = ["process"]
 steps = ["gcode"]
@@ -238,14 +232,14 @@ harm = "gcode"
 tooltip = """
 If you want to process the output G-code through custom scripts, just list their absolute paths here. Separate \
 multiple scripts with a semicolon. Scripts will be passed the absolute path to the G-code file as the first \
-argument, and they can access the Orca Slicer config settings by reading environment variables."""
+argument, and they can access the The slicer config settings by reading environment variables."""
 
 [output.thumbnail_format]
 orca = "thumbnails_format"
 type = "enum:ThumbnailFormat"
 scope = "none"
 default = "png"
-label = "Format of G-code thumbnails"
+label = "Thumbnail format"
 mode = "advanced"
 choices = [
     ["png", "PNG"],

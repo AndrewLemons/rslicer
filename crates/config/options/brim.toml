@@ -14,7 +14,7 @@ label = "Brim width"
 unit = "mm"
 steps = ["support"]
 harm = "none"
-tooltip = "This is the distance from the model to the outermost brim line."
+tooltip = "How far the brim reaches out from the part. More holds better, less is quicker to peel off."
 
 [brim.leading_length]
 orca = "leading_brim_length"
@@ -22,7 +22,8 @@ type = "float"
 default = 0
 min = 0
 max = 100
-label = "Leading brim length"
+label = "Length at the leading edge"
+full_label = "Brim length at the leading edge"
 unit = "mm"
 mode = "advanced"
 steps = ["support"]
@@ -48,7 +49,8 @@ type = "float"
 default = 0
 min = 0
 max = 100
-label = "Extra brim width"
+label = "Extra width sideways"
+full_label = "Extra brim width sideways"
 unit = "mm"
 mode = "advanced"
 steps = ["support"]
@@ -68,17 +70,17 @@ Set to 0 to disable."""
 orca = "brim_type"
 type = "enum:BrimType"
 default = "auto"
-label = "Brim type"
+label = "Brim"
 steps = ["support"]
 choices = [
-    ["auto", "Auto"],
-    ["ears", "Mouse ear"],
+    ["auto", "Automatic"],
+    ["ears", "Brim ears"],
     ["painted", "Painted"],
-    ["outer", "Outer brim only"],
-    ["inner", "Inner brim only"],
-    ["outer_and_inner", "Outer and inner brim"],
-    ["none", "No-brim"],
-    ["leading_edge", "Leading edge only"],
+    ["outer", "Outside"],
+    ["inner", "Inside"],
+    ["outer_and_inner", "Both sides"],
+    ["none", "Off"],
+    ["leading_edge", "Leading edge"],
 ]
 harm = "none"
 tooltip = """
@@ -91,24 +93,25 @@ type = "float"
 default = 0
 min = 0
 max = 2
-label = "Brim-object gap"
+label = "Gap to the object"
+full_label = "Brim gap to the object"
 unit = "mm"
 mode = "advanced"
 steps = ["support"]
 harm = "none"
-tooltip = """
-This creates a gap between the innermost brim line and the object and can make the brim easier to remove."""
+tooltip = "Gap between the brim and the part. More peels off more easily, less holds better."
 
 [brim.follow_compensated_outline]
 orca = "brim_use_efc_outline"
 type = "bool"
 default = false
-label = "Brim follows compensated outline"
+label = "Follow the compensated outline"
+full_label = "Brim follows the compensated outline"
 mode = "advanced"
 steps = ["support"]
 harm = "none"
 tooltip = """
-When enabled, the brim is aligned with the first-layer perimeter geometry after Elephant Foot Compensation is \
+When enabled, the brim is aligned with the first-layer wall geometry after Elephant Foot Compensation is \
 applied.
 This option is intended for cases where Elephant Foot Compensation significantly alters the first-layer \
 footprint.
@@ -122,7 +125,8 @@ type = "float"
 default = 125
 min = 0
 max = 180
-label = "Brim ear max angle"
+label = "Largest angle for ears"
+full_label = "Largest angle for brim ears"
 unit = "°"
 mode = "advanced"
 steps = ["support"]
@@ -137,7 +141,8 @@ orca = "brim_ears_detection_length"
 type = "float"
 default = 1
 min = 0
-label = "Brim ear detection radius"
+label = "Detail ignored for ears"
+full_label = "Detail ignored for brim ears"
 unit = "mm"
 mode = "advanced"
 steps = ["support"]
@@ -151,7 +156,8 @@ deviation for the decimation.
 orca = "brim_ears_outer_only"
 type = "bool"
 default = false
-label = "Brim ears outer only"
+label = "Ears on outer edges only"
+full_label = "Brim ears on outer edges only"
 mode = "advanced"
 steps = ["support"]
 harm = "none"
@@ -162,7 +168,7 @@ orca = "combine_brims"
 type = "bool"
 scope = "print"
 default = false
-label = "Combine brims"
+label = "Join brims that touch"
 mode = "advanced"
 steps = ["skirt_brim"]
 harm = "none"

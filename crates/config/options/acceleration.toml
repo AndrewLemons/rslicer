@@ -10,12 +10,15 @@ type = "[float?]"
 default = [500]
 min = 0
 label = "Normal printing"
+full_label = "Acceleration"
 unit = "mm/s²"
 mode = "advanced"
 per = "process_variant"
 steps = ["gcode"]
 harm = "none"
-tooltip = "This is the default acceleration for both normal printing and travel after the first layer."
+tooltip = """
+Acceleration where nothing else is set, for printing and for travel. More saves time on parts with short moves; \
+less gives cleaner corners."""
 
 [acceleration.travel]
 orca = "travel_acceleration"
@@ -23,6 +26,7 @@ type = "[float?]"
 default = [10000]
 min = 0
 label = "Travel"
+full_label = "Travel acceleration"
 unit = "mm/s²"
 mode = "advanced"
 per = "process_variant"
@@ -37,6 +41,7 @@ default = ["50%"]
 min = 0
 ratio_over = "acceleration.outer_wall"
 label = "Bridge"
+full_label = "Bridge acceleration"
 unit = "mm/s² or %"
 mode = "advanced"
 per = "process_variant"
@@ -52,13 +57,13 @@ type = "[float?]"
 default = [500]
 min = 0
 label = "Top surface"
+full_label = "Top surface acceleration"
 unit = "mm/s²"
 mode = "advanced"
 per = "process_variant"
 steps = ["gcode"]
 harm = "none"
-tooltip = """
-This is the acceleration of top surface infill. Using a lower value may improve top surface quality."""
+tooltip = "Acceleration on top surfaces. Less gives a more even top."
 
 [acceleration.outer_wall]
 orca = "outer_wall_acceleration"
@@ -66,12 +71,13 @@ type = "[float?]"
 default = [500]
 min = 0
 label = "Outer wall"
+full_label = "Outer wall acceleration"
 unit = "mm/s²"
 mode = "advanced"
 per = "process_variant"
 steps = ["gcode"]
 harm = "none"
-tooltip = "Acceleration of outer wall: using a lower value can improve quality."
+tooltip = "Acceleration of the visible walls. Less of it takes away ripples next to corners."
 
 [acceleration.inner_wall]
 orca = "inner_wall_acceleration"
@@ -79,6 +85,7 @@ type = "[float?]"
 default = [10000]
 min = 0
 label = "Inner wall"
+full_label = "Inner wall acceleration"
 unit = "mm/s²"
 mode = "advanced"
 per = "process_variant"
@@ -93,6 +100,7 @@ default = ["100%"]
 min = 0
 ratio_over = "acceleration.default"
 label = "Sparse infill"
+full_label = "Sparse infill acceleration"
 unit = "mm/s² or %"
 mode = "advanced"
 per = "process_variant"
@@ -109,6 +117,7 @@ default = ["100%"]
 min = 0
 ratio_over = "acceleration.default"
 label = "Internal solid infill"
+full_label = "Internal solid infill acceleration"
 unit = "mm/s² or %"
 mode = "advanced"
 per = "process_variant"
@@ -124,6 +133,7 @@ type = "[float?]"
 default = [300]
 min = 0
 label = "First layer"
+full_label = "First layer acceleration"
 unit = "mm/s²"
 mode = "advanced"
 per = "process_variant"
@@ -138,11 +148,12 @@ orca = "accel_to_decel_enable"
 type = "bool"
 scope = "print"
 default = true
-label = "Enable accel_to_decel"
+label = "Limit braking acceleration"
 mode = "advanced"
 steps = ["gcode"]
 harm = "none"
-tooltip = "Klipper's max_accel_to_decel will be adjusted automatically."
+tooltip = """
+For Klipper: brake more gently than the printer speeds up, which keeps fast prints from shaking."""
 
 [acceleration.to_deceleration.factor]
 orca = "accel_to_decel_factor"
@@ -151,12 +162,12 @@ scope = "print"
 default = "50%"
 min = 1
 max = 100
-label = "accel_to_decel"
+label = "Braking acceleration"
 unit = "%"
 mode = "advanced"
 steps = ["gcode"]
 harm = "none"
-tooltip = "Klipper's max_accel_to_decel will be adjusted to this % of acceleration."
+tooltip = "For Klipper: how hard the printer may brake, as a part of the acceleration."
 
 [acceleration.first_layer_travel]
 orca = "initial_layer_travel_acceleration"
@@ -166,6 +177,7 @@ default = ["100%"]
 min = 0
 ratio_over = "acceleration.travel"
 label = "First layer travel"
+full_label = "First layer travel acceleration"
 unit = "mm/s² or %"
 mode = "advanced"
 per = "process_variant"

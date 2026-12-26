@@ -211,13 +211,14 @@ Textured PEI Plate."""
 orca = "bed_temperature_formula"
 type = "enum:BedTemperatureFormula"
 default = "highest"
-label = "Bed temperature type"
+label = "Bed temperature"
+full_label = "Bed temperature with several filaments"
 mode = "advanced"
 presets = ["printer"]
 steps = ["gcode"]
 choices = [
-    ["first_filament", "By first filament"],
-    ["highest", "By highest temp"],
+    ["first_filament", "Of the first filament"],
+    ["highest", "Highest of all"],
 ]
 harm = "none"
 tooltip = """
@@ -234,8 +235,7 @@ per = "filament"
 steps = ["gcode"]
 harm = "other"
 tooltip = """
-The material softens at this temperature, so when the bed temperature is equal to or greater than this, it's \
-highly recommended to open the front door and/or remove the upper glass to avoid clogs."""
+The filament gets soft at this temperature. With a bed as hot as this, open the lid, or it can clog."""
 
 [temperature.first_layer_nozzle]
 orca = "nozzle_temperature_initial_layer"
@@ -256,18 +256,15 @@ tooltip = "Nozzle temperature for printing the first layer with this filament"
 orca = "activate_chamber_temp_control"
 type = "[bool]"
 default = [false]
-label = "Activate temperature control"
+label = "Heat the chamber"
+full_label = "Chamber heating"
 per = "filament"
 steps = ["gcode"]
 harm = "heat"
 heats = "chamber"
 tooltip = """
-Enable this option for automated chamber temperature control. This option activates the emitting of an M191 \
-command before the "machine_start_gcode" which sets the chamber temperature and waits until it is reached. In \
-addition, it emits an M141 command at the end of the print to turn off the chamber heater, if present.
-
-This option relies on the firmware supporting the M191 and M141 commands either via macros or natively and is \
-usually used when an active chamber heater is installed."""
+Waits for the chamber to get warm before the print, and turns its heater off at the end (M191 and M141). Needs a \
+printer with a chamber heater."""
 
 [temperature.chamber]
 orca = "chamber_temperature"
@@ -283,18 +280,7 @@ steps = ["tools"]
 harm = "heat"
 heats = "chamber"
 tooltip = """
-For high-temperature materials like ABS, ASA, PC, and PA, a higher chamber temperature can help suppress or \
-reduce warping and potentially lead to higher interlayer bonding strength. However, at the same time, a higher \
-chamber temperature will reduce the efficiency of air filtration for ABS and ASA.
-
-For PLA, PETG, TPU, PVA, and other low-temperature materials, this option should be disabled (set to 0) as the \
-chamber temperature should be low to avoid extruder clogging caused by material softening at the heat break.
-
-If enabled, this parameter also sets a G-code variable named chamber_temperature, which can be used to pass the \
-desired chamber temperature to your print start macro, or a heat soak macro like this:
-PRINT_START (other variables) CHAMBER_TEMP=[chamber_temperature]
-This may be useful if your printer does not support M141/M191 commands, or if you desire to handle heat soaking \
-in the print start macro if no active chamber heater is installed."""
+How warm the chamber should be. Warm air keeps ABS, ASA and nylon from warping; PLA needs a cool one."""
 
 [temperature.min_chamber]
 orca = "chamber_minimal_temperature"
@@ -302,24 +288,16 @@ type = "[int]"
 default = [0]
 min = 0
 max = 1500
-label = "Minimal"
-full_label = "Chamber minimal temperature"
+label = "Start at"
+full_label = "Chamber temperature to start at"
 unit = "℃"
 per = "filament"
 steps = ["gcode"]
 harm = "heat"
 heats = "chamber"
 tooltip = """
-This is the chamber temperature at which printing should start, while the chamber continues heating toward the \
-"Target" chamber temperature. For example, set the Target to 60 and the Minimal to 50 to begin printing once the \
-chamber reaches 50℃, without waiting for the full 60℃.
-
-It sets a G-code variable named chamber_minimal_temperature, which can be passed to your print start macro or a \
-heat soak macro, like this:
-PRINT_START (other variables) CHAMBER_MIN_TEMP=[chamber_minimal_temperature]
-
-Unlike the "Target" chamber temperature, this option does not emit any M141/M191 commands; it only exposes the \
-value to your custom G-code. It should not exceed the "Target" chamber temperature."""
+How warm the chamber must be for the print to start, while it goes on heating. Only for start G-code that uses \
+it."""
 
 [temperature.nozzle]
 orca = "nozzle_temperature"
@@ -342,12 +320,13 @@ type = "[int]"
 default = [190]
 min = 0
 max = 1500
-label = "Min"
+label = "Lowest nozzle temperature"
 unit = "℃"
 per = "filament_variant"
 steps = ["gcode"]
 harm = "heat"
 heats = "nozzle"
+tooltip = "The coolest nozzle that the maker recommends."
 
 [temperature.max_nozzle]
 orca = "nozzle_temperature_range_high"
@@ -355,12 +334,13 @@ type = "[int]"
 default = [240]
 min = 0
 max = 1500
-label = "Max"
+label = "Highest nozzle temperature"
 unit = "℃"
 per = "filament_variant"
 steps = ["gcode"]
 harm = "heat"
 heats = "nozzle"
+tooltip = "The hottest nozzle that the maker recommends."
 
 [temperature.idle_nozzle]
 orca = "idle_temperature"
@@ -368,15 +348,14 @@ type = "[int]"
 default = [0]
 min = 0
 max = 1500
-label = "Idle temperature"
+label = "Idle nozzle temperature"
 unit = "℃"
 per = "filament"
 steps = ["tools"]
 harm = "heat"
 heats = "nozzle"
 tooltip = """
-Nozzle temperature when the tool is currently not used in multi-tool setups. This is only used when 'Ooze \
-prevention' is active in Print Settings. Set to 0 to disable."""
+Temperature of a nozzle that is not in use, on printers with several. 0 changes nothing. Needs ooze prevention."""
 
 [temperature.preheat_change]
 orca = "filament_preheat_temperature_delta"

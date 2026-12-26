@@ -21,7 +21,7 @@ tooltip = "Marks the auto-generated belt purge prism. Managed automatically; do 
 orca = "enable_belt_purge_tower"
 type = "bool"
 default = false
-label = "Enable belt purge tower"
+label = "Purge tower for belts"
 mode = "advanced"
 steps = ["tools"]
 unread = "refused"
@@ -29,7 +29,7 @@ harm = "none"
 tooltip = """
 Belt-printer replacement for the wipe/prime tower. When enabled on a belt printer, a purge prism is \
 automatically generated next to the printed parts and filament-change purging is routed into it (the classic \
-wipe tower cannot be used on belt printers because its G-code bypasses the belt transform). Only available on \
+prime tower cannot be used on belt printers because its G-code bypasses the belt transform). Only available on \
 belt printers."""
 
 [belt.purge_tower.width]
@@ -38,7 +38,7 @@ type = "float"
 presets = ["process"]
 default = 35
 min = 1
-label = "Belt purge tower width"
+label = "Purge tower width on belts"
 unit = "mm"
 mode = "advanced"
 steps = ["tools"]
@@ -47,7 +47,7 @@ harm = "none"
 tooltip = """
 Width (machine X, across the belt) of the purge prism that is automatically generated on belt printers when the \
 belt purge tower is enabled and multiple filaments are used. Filament-change purging is routed into this prism's \
-extrusions instead of a classic wipe tower. Its height is computed automatically from the worst-case purge \
+extrusions instead of a classic prime tower. Its height is computed automatically from the worst-case purge \
 volume per layer: a wider prism results in a shorter one."""
 
 [belt.build_plate_tilt_x]
@@ -56,7 +56,7 @@ type = "float"
 default = 0
 min = -89
 max = 89
-label = "Build plate tilt X"
+label = "Bed tilt in X"
 unit = "°"
 mode = "expert"
 steps = ["slice"]
@@ -72,7 +72,7 @@ type = "float"
 default = 0
 min = -89
 max = 89
-label = "Build plate tilt Y"
+label = "Bed tilt in Y"
 unit = "°"
 mode = "expert"
 steps = ["slice"]
@@ -86,7 +86,7 @@ Set to 0 for no Y-axis tilt."""
 orca = "belt_printer"
 type = "bool"
 default = false
-label = "Enable belt printing"
+label = "Belt printer"
 mode = "advanced"
 steps = ["slice"]
 harm = "collision"
@@ -99,7 +99,7 @@ surface."""
 orca = "belt_printer_infinite_y"
 type = "bool"
 default = true
-label = "Infinite Y axis"
+label = "Endless Y axis"
 mode = "advanced"
 steps = ["gcode"]
 unread = "refused"
@@ -149,7 +149,7 @@ support gravity."""
 orca = "belt_frame_tilt_decouple"
 type = "bool"
 default = false
-label = "Decouple machine-frame tilt"
+label = "Tilt the frame separately"
 mode = "expert"
 steps = ["gcode"]
 unread = "refused"
@@ -166,7 +166,7 @@ type = "float"
 default = 45
 min = -89.9
 max = 89.9
-label = "Machine-frame tilt angle"
+label = "Frame tilt angle"
 unit = "°"
 mode = "expert"
 steps = ["gcode"]
@@ -251,7 +251,7 @@ type = "float"
 default = 0
 min = -500
 max = 500
-label = "Support floor Z offset"
+label = "Support floor offset"
 unit = "mm"
 mode = "advanced"
 steps = ["support"]

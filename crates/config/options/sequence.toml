@@ -11,8 +11,8 @@ default = "by_layer"
 label = "Print sequence"
 steps = ["tools"]
 choices = [
-    ["by_layer", "By layer"],
-    ["by_object", "By object"],
+    ["by_layer", "Layer by layer"],
+    ["by_object", "One by one"],
 ]
 harm = "none"
 tooltip = "This determines the print sequence, allowing you to print layer-by-layer or object-by-object."
@@ -21,13 +21,13 @@ tooltip = "This determines the print sequence, allowing you to print layer-by-la
 orca = "print_order"
 type = "enum:PrintOrder"
 default = "default"
-label = "Intra-layer order"
+label = "Order of objects in a layer"
 mode = "advanced"
 steps = ["walls"]
 choices = [
     ["default", "Default"],
-    ["object_list", "As object list"],
-    ["best_of", "Best of all (shortest path)"],
+    ["object_list", "As listed"],
+    ["best_of", "Shortest path"],
     ["snake", "Snake"],
 ]
 harm = "none"
@@ -51,7 +51,7 @@ may not look like the shortest path across the plate."""
 orca = "toolchange_ordering"
 type = "enum:ToolChangeOrder"
 default = "default"
-label = "Toolchange ordering"
+label = "Order of tools"
 mode = "advanced"
 steps = ["tools"]
 choices = [
@@ -74,7 +74,7 @@ mode = "expert"
 steps = ["tools"]
 harm = "none"
 tooltip = """
-Custom filament sequence used by the cyclic toolchange ordering, as filament numbers separated by commas (e.g. \
+Custom filament sequence used by the cyclic tool change ordering, as filament numbers separated by commas (e.g. \
 "3,2,1,4").
 Each layer prints its filaments following this sequence; filaments not listed are printed last, in ascending \
 order.
@@ -84,12 +84,12 @@ Leave empty to cycle through the filaments in ascending order."""
 orca = "toolchange_cyclic_first_layer"
 type = "bool"
 default = false
-label = "Apply cyclic order to first layer"
+label = "Cyclic order on the first layer"
 mode = "expert"
 steps = ["tools"]
 harm = "none"
 tooltip = """
-Applies the cyclic toolchange order to the first layer as well.
+Applies the cyclic tool change order to the first layer as well.
 By default this is disabled, because the first layer is instead ordered for the best bed adhesion: filaments \
 that print small, fragile first-layer features are printed last, so the following tool changes and travel moves \
 are less likely to knock those weakly anchored parts loose. This first-layer order also honors a custom first \

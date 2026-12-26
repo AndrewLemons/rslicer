@@ -8,7 +8,7 @@ presets = ["filament"]
 orca = "enable_filament_ramming"
 type = "bool"
 default = true
-label = "Enable filament ramming"
+label = "Ramming"
 mode = "advanced"
 presets = ["printer"]
 steps = ["tools"]
@@ -31,22 +31,22 @@ tooltip = "This string is edited by RammingDialog and contains ramming specific 
 orca = "filament_multitool_ramming"
 type = "[bool]"
 default = [false]
-label = "Enable ramming for multi-tool setups"
+label = "Ramming with several tools"
 mode = "advanced"
 per = "filament_variant"
 steps = ["tools"]
 harm = "limit"
 tooltip = """
 Perform ramming when using multi-tool printer (i.e. when the 'Single Extruder Multimaterial' in Printer Settings \
-is unchecked). When checked, a small amount of filament is rapidly extruded on the wipe tower just before the \
-tool change. This option is only used when the wipe tower is enabled."""
+is unchecked). When checked, a small amount of filament is rapidly extruded on the prime tower just before the \
+tool change. This option is only used when the prime tower is enabled."""
 
 [ramming.multi_tool.volume]
 orca = "filament_multitool_ramming_volume"
 type = "[float]"
 default = [10]
 min = 0
-label = "Multi-tool ramming volume"
+label = "Ramming volume with several tools"
 unit = "mm³"
 mode = "advanced"
 per = "filament_variant"
@@ -60,7 +60,7 @@ orca = "filament_multitool_ramming_flow"
 type = "[float]"
 default = [10]
 min = 0
-label = "Multi-tool ramming flow"
+label = "Ramming flow with several tools"
 unit = "mm³/s"
 mode = "advanced"
 per = "filament_variant"

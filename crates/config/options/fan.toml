@@ -8,14 +8,11 @@ presets = ["filament"]
 orca = "enable_overhang_bridge_fan"
 type = "[bool]"
 default = [true]
-label = "Force cooling for overhangs and bridges"
+label = "Extra cooling for overhangs"
 per = "filament"
 steps = ["gcode"]
 harm = "cooling"
-tooltip = """
-Enable this option to allow adjustment of the part cooling fan speed for specifically for overhangs, internal \
-and external bridges. Setting the fan speed specifically for these features can improve overall print quality \
-and reduce warping."""
+tooltip = "Turns the fan up below overhangs and bridges, so that they harden before they sag."
 
 [fan.overhang.speed]
 orca = "overhang_fan_speed"
@@ -23,35 +20,25 @@ type = "[int]"
 default = [100]
 min = 0
 max = 100
-label = "Overhangs and external bridges fan speed"
+label = "Fan speed for overhangs and bridges"
 unit = "%"
 mode = "advanced"
 per = "filament"
 steps = ["gcode"]
 harm = "cooling"
-tooltip = """
-Use this part cooling fan speed when printing bridges or overhang walls with an overhang threshold that exceeds \
-the value set in the 'Overhangs cooling threshold' parameter above. Increasing the cooling specifically for \
-overhangs and bridges can improve the overall print quality of these features.
-
-Please note, this fan speed is clamped on the lower end by the minimum fan speed threshold set above. It is also \
-adjusted upwards up to the maximum fan speed threshold when the minimum layer time threshold is not met."""
+tooltip = "Fan speed on overhangs and bridges. Faster gives cleaner undersides, slower bonds better."
 
 [fan.overhang.threshold]
 orca = "overhang_fan_threshold"
 type = "[enum:OverhangThreshold]"
 default = ["95%"]
-label = "Overhang cooling activation threshold"
+label = "Overhangs steeper than"
 mode = "advanced"
 per = "filament"
 steps = ["gcode"]
 choices = ["0%", "10%", "25%", "50%", "75%", "95%"]
 harm = "cooling"
-tooltip = """
-When the overhang exceeds this specified threshold, force the cooling fan to run at the 'Overhang Fan Speed' set \
-below. This threshold is expressed as a percentage, indicating the portion of each line's width that is \
-unsupported by the layer beneath it. Setting this value to 0% forces the cooling fan to run for all outer walls, \
-regardless of the overhang degree."""
+tooltip = "How much of a line must hang in the air for the extra cooling. 0% cools all outer walls."
 
 [fan.off_first_layers]
 orca = "close_fan_the_first_x_layers"
@@ -59,25 +46,23 @@ type = "[int]"
 default = [1]
 min = 0
 max = 1000
-label = "No cooling for the first"
+label = "No fan for the first"
+full_label = "Layers without a fan at the start"
 unit = "layers"
 per = "filament"
 steps = ["gcode"]
 harm = "cooling"
-tooltip = """
-Turn off all cooling fans for the first few layers. This can be used to improve build plate adhesion."""
+tooltip = "Keeps the fan off on the first layers, so that they stick to the plate."
 
 [fan.always_on]
 orca = "reduce_fan_stop_start_freq"
 type = "[bool]"
 default = [false]
-label = "Keep fan always on"
+label = "Keep the fan on"
 per = "filament"
 steps = ["gcode"]
 harm = "none"
-tooltip = """
-Enabling this setting means that part cooling fan will never stop entirely and will instead run at least at \
-minimum speed to reduce the frequency of starting and stopping."""
+tooltip = "Never stops the fan between layers, but runs it at least at its lowest speed."
 
 [fan.max_layer_time]
 orca = "fan_cooling_layer_time"
@@ -85,14 +70,13 @@ type = "[float]"
 default = [60]
 min = 0
 max = 1000
-label = "Layer time for fan"
+label = "Fan on for layers shorter than"
 unit = "s"
 per = "filament"
 steps = ["gcode"]
 harm = "cooling"
 tooltip = """
-The part cooling fan will be enabled for layers where the estimated time is shorter than this value. Fan speed \
-is interpolated between the minimum and maximum fan speeds according to layer printing time."""
+The fan runs on layers that take less time than this. The shorter the layer, the faster it turns."""
 
 [fan.full_speed_layer]
 orca = "full_fan_speed_layer"
@@ -100,16 +84,14 @@ type = "[int]"
 default = [0]
 min = 0
 max = 1000
-label = "Full fan speed at layer"
+label = "Full fan speed from layer"
 unit = "layer"
 mode = "advanced"
 per = "filament"
 steps = ["gcode"]
 harm = "cooling"
 tooltip = """
-Fan speed will be ramped up linearly from zero at layer "close_fan_the_first_x_layers" to maximum at layer \
-"full_fan_speed_layer". "full_fan_speed_layer" will be ignored if lower than "close_fan_the_first_x_layers", in \
-which case the fan will be running at maximum allowed speed at layer "close_fan_the_first_x_layers" + 1."""
+The fan speeds up step by step until this layer. Later helps the part stick, earlier cools sooner."""
 
 [fan.first_layer_speed]
 orca = "initial_layer_fan_speed"
@@ -124,14 +106,8 @@ per = "filament"
 steps = ["gcode"]
 harm = "cooling"
 tooltip = """
-Sets an exact fan speed for the first layer, overriding all other cooling settings. Useful for protecting \
-3D-printed toolhead parts (e.g. Voron-style ABS/ASA ducts) from a hot bed. A small amount of airflow cools the \
-ducts down, without using full cooling that may in certain conditions hurt first-layer adhesion.
-From the second layer onwards, normal cooling resumes.
-If "Full fan speed at layer" is also set, the fan ramps smoothly from this value on the first layer up to your \
-target by the chosen layer.
-Only available when "No cooling for the first" is 0.
-Set to -1 to disable it."""
+Fan speed on the first layer, whatever else is set. A little air protects printed fan ducts from a hot bed. Only \
+used if no layer is without the fan. -1 turns it off."""
 
 [fan.support_interface_speed]
 orca = "support_material_interface_fan_speed"
@@ -146,11 +122,8 @@ per = "filament"
 steps = ["gcode"]
 harm = "none"
 tooltip = """
-This part cooling fan speed is applied when printing support interfaces. Setting this parameter to a higher than \
-regular speed reduces the layer binding strength between supports and the supported part, making them easier to \
-separate.
-Set to -1 to disable it.
-This setting is overridden by disable_fan_first_layers."""
+Fan speed for the layers between supports and the part. More makes supports come off more easily. -1 changes \
+nothing."""
 
 [fan.internal_bridge_speed]
 orca = "internal_bridge_fan_speed"
@@ -158,7 +131,7 @@ type = "[int]"
 default = [-1]
 min = -1
 max = 100
-label = "Internal bridges fan speed"
+label = "Internal bridge fan speed"
 unit = "%"
 mode = "advanced"
 per = "filament"
@@ -192,6 +165,7 @@ Set to -1 to disable it."""
 orca = "fan_speedup_time"
 type = "float"
 default = 0
+label = "Start the fan earlier by"
 unit = "s"
 mode = "advanced"
 presets = ["printer"]
@@ -209,7 +183,7 @@ Use 0 to deactivate."""
 orca = "fan_speedup_overhangs"
 type = "bool"
 default = true
-label = "Only overhangs"
+label = "Speed up for overhangs only"
 mode = "advanced"
 presets = ["printer"]
 steps = ["gcode"]
@@ -240,7 +214,7 @@ type = "int"
 default = 0
 min = 0
 max = 100
-label = "Minimum non-zero part cooling fan speed"
+label = "Lowest working fan speed"
 unit = "%"
 mode = "advanced"
 presets = ["printer"]
@@ -265,7 +239,7 @@ type = "[float]"
 default = [100]
 min = 0
 max = 100
-label = "Fastest fan speed"
+label = "Highest fan speed"
 unit = "%"
 per = "filament_variant"
 steps = ["gcode"]
@@ -280,7 +254,7 @@ type = "[float]"
 default = [20]
 min = 0
 max = 100
-label = "Slowest fan speed"
+label = "Lowest fan speed"
 unit = "%"
 per = "filament_variant"
 steps = ["gcode"]

@@ -24,18 +24,20 @@ prevent stringing."""
 orca = "z_hop_types"
 type = "[enum:LiftType]"
 default = ["slope"]
-label = "Z-hop type"
+label = "Z-hop"
 mode = "advanced"
 per = "extruder_variant"
 steps = ["gcode"]
 choices = [
-    ["auto", "Auto"],
+    ["auto", "Automatic"],
     ["normal", "Normal"],
     ["slope", "Slope"],
     ["spiral", "Spiral"],
 ]
 harm = "none"
-tooltip = "Type of Z-hop."
+tooltip = """
+How the nozzle lifts. Straight up is safest, a slope or a spiral leaves fewer strings, automatic picks by the \
+place."""
 
 [z_hop.slope_angle]
 orca = "travel_slope"
@@ -43,7 +45,7 @@ type = "[float]"
 default = [3]
 min = 1
 max = 90
-label = "Traveling angle"
+label = "Slope angle"
 unit = "°"
 mode = "advanced"
 per = "extruder_variant"
@@ -56,7 +58,7 @@ orca = "retract_lift_above"
 type = "[float]"
 default = [0]
 min = 0
-label = "Only lift Z above"
+label = "Z-hop only above"
 unit = "mm"
 mode = "advanced"
 per = "extruder_variant"
@@ -71,7 +73,7 @@ orca = "retract_lift_below"
 type = "[float]"
 default = [0]
 min = 0
-label = "Only lift Z below"
+label = "Z-hop only below"
 unit = "mm"
 mode = "advanced"
 per = "extruder_variant"
@@ -85,10 +87,10 @@ tooltip = "If you set this to a positive value, Z lift will only take place belo
 orca = "retract_lift_enforce"
 type = "[enum:LiftSurfaces]"
 default = ["all"]
-label = "On surfaces"
+label = "Z-hop over"
 mode = "advanced"
 per = "extruder_variant"
 steps = ["gcode"]
-choices = [["all", "All surfaces"], ["top", "Top only"], ["bottom", "Bottom only"], ["top_and_bottom", "Top and bottom"]]
+choices = [["all", "All surfaces"], ["top", "Top surfaces"], ["bottom", "Bottom surfaces"], ["top_and_bottom", "Top and bottom"]]
 harm = "none"
-tooltip = "Enforce Z-Hop behavior. This setting is impacted by the above settings (Only lift Z above/below)."
+tooltip = "Over which surfaces the nozzle lifts."

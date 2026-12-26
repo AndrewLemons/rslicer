@@ -9,8 +9,7 @@ orca = "top_shell_layers"
 type = "int"
 default = 4
 min = 0
-label = "Top shell layers"
-full_label = "Top solid layers"
+label = "Top solid layers"
 unit = "layers"
 steps = ["slice"]
 # Layers may be counted as "all of them".
@@ -25,29 +24,24 @@ orca = "top_shell_thickness"
 type = "float"
 default = 0.6
 min = 0
-label = "Top shell thickness"
-full_label = "Top shell thickness"
+label = "Top minimum thickness"
 unit = "mm"
 steps = ["shells"]
 harm = "none"
 tooltip = """
-The number of top solid layers is increased when slicing if the thickness calculated by top shell layers is \
-thinner than this value. This can avoid having too thin a shell when layer height is small. 0 means that this \
-setting is disabled and thickness of top shell is determined simply by the number of top shell layers."""
+Adds solid layers until the top is this thick, so that thin layers do not leave a weak top. 0 only counts \
+layers."""
 
 [top_shell.paint_penetration_layers]
 orca = "top_color_penetration_layers"
 type = "int"
 default = 0
 min = 0
-label = "Top paint penetration layers"
+label = "Top paint depth"
 unit = "layers"
 mode = "advanced"
 steps = ["slice"]
 # Layers may be counted as "all of them".
 limits = [-1, 100000]
 harm = "none"
-tooltip = """
-The number of layers, including the top surface layer, that take the color painted on a top surface. Set to 0 to \
-use the top shell layers. A value larger than the top shell also colors the sparse infill below the painted \
-area."""
+tooltip = "How many layers deep the color painted on a top surface goes. 0 colors all solid layers."

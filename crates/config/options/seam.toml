@@ -15,36 +15,35 @@ mode = "advanced"
 steps = ["walls"]
 harm = "none"
 tooltip = """
-In order to reduce the visibility of the seam in a closed loop extrusion, the loop is interrupted and shortened \
-by a specified amount.
-This amount can be specified in millimeters or as a percentage of the nozzle diameter. The default value for \
-this parameter is 10%."""
+Ends each outline a little before its start, so that the seam does not bulge. A percentage is of the nozzle \
+size. More leaves a notch, less leaves a bump."""
 
 [seam.scarf.walls]
 orca = "seam_slope_type"
 type = "enum:ScarfSeam"
 default = "none"
-label = "Scarf joint seam (beta)"
+label = "Scarf seam"
 mode = "advanced"
 steps = ["gcode"]
 choices = [
-    ["none", "None"],
-    ["contour", "Contour"],
-    ["contour_and_hole", "Contour and hole"],
+    ["none", "Off"],
+    ["contour", "Outside"],
+    ["contour_and_hole", "Outside and holes"],
 ]
 harm = "none"
-tooltip = "Use scarf joint to minimize seam visibility and increase seam strength."
+tooltip = """
+Fades the end of each outline over its start, as a ramp. This hides the seam on round parts, but takes longer."""
 
 [seam.scarf.conditional]
 orca = "seam_slope_conditional"
 type = "bool"
 default = false
-label = "Conditional scarf joint"
+label = "Scarf on smooth walls only"
 mode = "advanced"
 steps = ["gcode"]
 harm = "none"
 tooltip = """
-Apply scarf joints only to smooth perimeters where traditional seams do not conceal the seams at sharp corners \
+Apply scarf joints only to smooth walls where traditional seams do not conceal the seams at sharp corners \
 effectively."""
 
 [seam.scarf.angle_threshold]
@@ -53,14 +52,15 @@ type = "int"
 default = 155
 min = 0
 max = 180
-label = "Conditional angle threshold"
+label = "Smooth means above"
+full_label = "Scarf only where angles are above"
 unit = "°"
 mode = "advanced"
 steps = ["gcode"]
 harm = "none"
 tooltip = """
 This option sets the threshold angle for applying a conditional scarf joint seam.
-If the maximum angle within the perimeter loop exceeds this value (indicating the absence of sharp corners), a \
+If the maximum angle within the wall loop exceeds this value (indicating the absence of sharp corners), a \
 scarf joint seam will be used. The default value is 155°."""
 
 [seam.scarf.overhang_threshold]
@@ -68,15 +68,15 @@ orca = "scarf_overhang_threshold"
 type = "percent"
 default = "40%"
 min = 0
-label = "Conditional overhang threshold"
+label = "No scarf on overhangs above"
 unit = "%"
 mode = "advanced"
 steps = ["gcode"]
 harm = "none"
 tooltip = """
 This option determines the overhang threshold for the application of scarf joint seams. If the unsupported \
-portion of the perimeter is less than this threshold, scarf joint seams will be applied. The default threshold \
-is set at 40% of the external wall's width. Due to performance considerations, the degree of overhang is \
+portion of the wall is less than this threshold, scarf joint seams will be applied. The default threshold \
+is set at 40% of the outer wall's width. Due to performance considerations, the degree of overhang is \
 estimated."""
 
 [seam.scarf.speed]
@@ -84,7 +84,7 @@ orca = "scarf_joint_speed"
 type = "float_or_percent"
 default = "100%"
 min = 1
-label = "Scarf joint speed"
+label = "Scarf speed"
 unit = "mm/s or %"
 mode = "advanced"
 steps = ["gcode"]
@@ -104,7 +104,7 @@ type = "float"
 default = 1
 min = 0
 max = 2
-label = "Scarf joint flow ratio"
+label = "Scarf flow ratio"
 mode = "expert"
 steps = ["gcode"]
 harm = "other"
@@ -130,7 +130,7 @@ for this parameter is 0."""
 orca = "seam_slope_entire_loop"
 type = "bool"
 default = false
-label = "Scarf around entire wall"
+label = "Scarf around the entire wall"
 mode = "advanced"
 steps = ["gcode"]
 harm = "none"
@@ -163,7 +163,7 @@ tooltip = "Minimum number of segments of each scarf."
 orca = "seam_slope_inner_walls"
 type = "bool"
 default = false
-label = "Scarf joint for inner walls"
+label = "Scarf on inner walls"
 mode = "advanced"
 steps = ["gcode"]
 harm = "none"
@@ -196,4 +196,4 @@ mode = "advanced"
 steps = ["gcode"]
 harm = "none"
 tooltip = """
-This option causes the inner seams to be shifted backwards based on their depth, forming a zigzag pattern."""
+Moves the seams of inner walls away from the one outside, so that they do not form one weak line."""

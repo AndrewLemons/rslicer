@@ -11,7 +11,7 @@ scope = "region"
 default = 0
 min = 0
 max = 180
-label = "Internal bridge infill direction"
+label = "Internal bridge direction"
 unit = "°"
 mode = "advanced"
 steps = ["shells"]
@@ -73,13 +73,13 @@ If disabled, internal bridges may look better but can be less reliable over spar
 orca = "dont_filter_internal_bridges"
 type = "enum:InternalBridgeFilter"
 default = "full"
-label = "Filter out small internal bridges"
+label = "Skip small internal bridges"
 mode = "advanced"
 steps = ["shells"]
 choices = [
-    ["full", "Filter"],
-    ["limited", "Limited filtering"],
-    ["none", "No filtering"],
+    ["full", "On"],
+    ["limited", "Limited"],
+    ["none", "Off"],
 ]
 harm = "none"
 tooltip = """

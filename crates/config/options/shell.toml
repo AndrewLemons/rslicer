@@ -8,31 +8,26 @@ presets = ["process"]
 orca = "ensure_vertical_shell_thickness"
 type = "enum:VerticalShells"
 default = "all"
-label = "Ensure vertical shell thickness"
+label = "Fill below slopes"
 mode = "advanced"
 steps = ["shells"]
 choices = [
-    ["none", "None"],
-    ["critical_only", "Critical only"],
-    ["moderate", "Moderate"],
-    ["all", "All"],
+    ["none", "Off"],
+    ["critical_only", "Critical places"],
+    ["moderate", "Steep slopes"],
+    ["all", "All slopes"],
 ]
 harm = "none"
 tooltip = """
-Add solid infill near sloping surfaces to guarantee the vertical shell thickness (top+bottom solid layers)
-None: No solid infill will be added anywhere. Caution: Use this option carefully if your model has sloped \
-surfaces
-Critical Only: Avoid adding solid infill for walls
-Moderate: Add solid infill for heavily sloping surfaces only
-All: Add solid infill for all suitable sloping surfaces
-Default value is All."""
+Adds solid infill below slopes, so that they are as thick as flat tops. Turn it down if curved surfaces take too \
+long."""
 
 [shell.interface]
 orca = "interface_shells"
 type = "bool"
 scope = "object"
 default = false
-label = "Interface shells"
+label = "Walls between parts"
 mode = "advanced"
 steps = ["shells"]
 harm = "none"
