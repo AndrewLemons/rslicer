@@ -123,17 +123,18 @@ impl Workspace {
     /// The objects on the plate that something is wrong with, each with the worst of it.
     pub fn problem_marks(&self) -> Vec<ProblemMark> {
         let mut marks: Vec<ProblemMark> = Vec::new();
+        let crowd = self.crowd();
+        let mut is_marked: Vec<bool> = crowd.bounds.iter().map(Aabb::is_empty).collect();
         for problem in self.problem_list() {
             let Some(object) = problem.object.filter(|_| problem.severity != Severity::Note) else {
                 continue;
             };
-            for copy in self.in_the_way(self.concerned(object), &problem) {
-                let bounds = self.world_bounds(copy);
-                if bounds.is_empty() || marks.iter().any(|mark| mark.copy == copy.id) {
+            for at in crowd.concerned(object, &problem) {
+                if std::mem::replace(&mut is_marked[at], true) {
                     continue;
                 }
                 marks.push(ProblemMark {
-                    copy: copy.id,
+                    copy: crowd.copies[at].1.id,
                     severity: problem.severity,
                     text: problem.text.clone(),
                 });
@@ -165,16 +166,16 @@ impl Workspace {
     /// Copies that cannot be printed where they are, with what of them is in the wrong place: beyond the plate, below it, or
     /// in each other's way.
     pub fn misplaced(&self) -> Vec<(InstanceId, Hatch)> {
-        let mut copies: Vec<&Instance> = Vec::new();
+        let crowd = self.crowd();
+        let mut is_wrong = vec![false; crowd.copies.len()];
         for problem in self.problems(self.plate()).filter(|problem| is_misplacement(problem)) {
             let Some(object) = problem.object else { continue };
-            for copy in self.in_the_way(self.concerned(object), problem) {
-                if !copies.iter().any(|known| known.id == copy.id) {
-                    copies.push(copy);
-                }
+            for at in crowd.concerned(object, problem) {
+                is_wrong[at] = true;
             }
         }
-        copies.into_iter().map(|copy| (copy.id, self.wrong_part(copy))).collect()
+        let wrong = crowd.copies.iter().zip(is_wrong).filter(|(_, is_wrong)| *is_wrong);
+        wrong.map(|((_, copy), _)| (copy.id, self.wrong_part(copy))).collect()
     }
 
     /// Where a copy is that should not be there.
@@ -194,38 +195,49 @@ impl Workspace {
         Hatch { area, is_outside: false }
     }
 
-    /// `copies` and those they are in the way of, if that is what is wrong: it takes two.
-    fn in_the_way<'a>(&'a self, mut copies: Vec<&'a Instance>, problem: &Problem) -> Vec<&'a Instance> {
-        if !is_misplacement(problem) {
-            return copies;
+    /// What is on the plate, with where each copy is.
+    fn crowd(&self) -> Crowd<'_> {
+        let plate = self.plate_bounds(self.plate());
+        let copies: Vec<_> =
+            self.document().on_plate(self.plate()).map(|(object, copy)| (object.id, &**copy)).collect();
+        let bounds: Vec<Aabb> = copies.iter().map(|(_, copy)| self.world_bounds(copy)).collect();
+        let is_bad = |(index, own): (usize, &Aabb)| {
+            let is_inside = own.min.truncate().cmpge(plate.min.truncate()).all()
+                && own.max.truncate().cmple(plate.max.truncate()).all();
+            !is_inside || bounds.iter().enumerate().any(|(i, other)| i != index && meet(own, other))
+        };
+        let is_badly_placed = bounds.iter().enumerate().map(is_bad).collect();
+        Crowd { copies, bounds, is_badly_placed }
+    }
+}
+
+/// The copies on a plate. Made once for all of its problems, since each may be about any two of them.
+struct Crowd<'a> {
+    copies: Vec<(ObjectId, &'a Instance)>,
+    bounds: Vec<Aabb>,
+    /// Over the edge, or in the way of others.
+    is_badly_placed: Vec<bool>,
+}
+
+impl Crowd<'_> {
+    /// The copies that a problem of an object is about, by their places in the list: those that are badly placed if there
+    /// are any, or else all. If it is about where they are, also what they are in the way of: it takes two.
+    fn concerned(&self, object: ObjectId, problem: &Problem) -> Vec<usize> {
+        let mut own: Vec<usize> = (0..self.copies.len()).filter(|at| self.copies[*at].0 == object).collect();
+        if own.iter().any(|at| self.is_badly_placed[*at]) {
+            own.retain(|at| self.is_badly_placed[*at]);
         }
-        let bounds: Vec<Aabb> = copies.iter().map(|copy| self.world_bounds(copy)).collect();
-        for (_, copy) in self.document().on_plate(self.plate()) {
-            let own = self.world_bounds(copy);
-            if !copies.iter().any(|known| known.id == copy.id) && bounds.iter().any(|it| meet(it, &own)) {
-                copies.push(copy);
+        if !is_misplacement(problem) {
+            return own;
+        }
+        let count = own.len();
+        for (at, bounds) in self.bounds.iter().enumerate() {
+            let is_met = |known: &usize| *known != at && meet(&self.bounds[*known], bounds);
+            if !own[..count].contains(&at) && own[..count].iter().any(is_met) {
+                own.push(at);
             }
         }
-        copies
-    }
-
-    /// The copies of an object that its problems are about: those over the edge or in the way of others if there are any, or
-    /// else all.
-    fn concerned(&self, object: ObjectId) -> Vec<&Instance> {
-        let plate = self.plate_bounds(self.plate());
-        let all: Vec<_> = self.document().on_plate(self.plate()).collect();
-        let bounds: Vec<Aabb> = all.iter().map(|(_, copy)| self.world_bounds(copy)).collect();
-        let is_badly_placed = |index: usize| {
-            let (min, max) = (bounds[index].min, bounds[index].max);
-            let is_inside =
-                min.x >= plate.min.x && min.y >= plate.min.y && max.x <= plate.max.x && max.y <= plate.max.y;
-            !is_inside
-                || bounds.iter().enumerate().any(|(i, other)| i != index && meet(&bounds[index], other))
-        };
-        let own: Vec<usize> = (0..all.len()).filter(|i| all[*i].0.id == object).collect();
-        let bad: Vec<usize> = own.iter().copied().filter(|i| is_badly_placed(*i)).collect();
-        let chosen = if bad.is_empty() { own } else { bad };
-        chosen.into_iter().map(|i| &**all[i].1).collect()
+        own
     }
 }
 
