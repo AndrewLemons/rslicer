@@ -231,7 +231,7 @@ impl Shell {
         }
         if let Some(path) = self.workspace.file.clone() {
             let name = if ui.ctx().os().is_mac() { "Reveal in Finder" } else { "Show in folder" };
-            if MenuItem::new(name).icon(Icon::FolderOpen).show(ui).clicked() {
+            if MenuItem::new(name).icon(Icon::Folder).show(ui).clicked() {
                 crate::state::workspace::reveal(&path);
                 ui.close();
             }

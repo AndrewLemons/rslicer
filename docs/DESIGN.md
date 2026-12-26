@@ -583,7 +583,8 @@ secondary ink.
 ## Code
 
 - `crates/ui`: tokens (`theme.rs`: `Theme` is runtime data: mode, accent, contrast, density), type, icons, motion
-  helpers, and widgets with no knowledge of slicing. Every widget has a gallery entry.
+  helpers, and widgets with no knowledge of slicing. Every widget has a gallery entry, and a page there says what each icon that could be
+  taken for another means and where it stands.
 - `crates/app/src/state`: everything that can be decided without drawing: the document, commands, the place in use
   (`Place::{Prepare, Preview, Printers}`), the inspector's page, layout preferences, settings lists, dials, results,
   sending, connections, questions. No egui types.

@@ -63,7 +63,7 @@ impl Shell {
             rslicer_ui::menu(&import).show(|ui| {
                 import_menu(ui, &mut self.system);
                 menu_divider(ui);
-                if menu_row(ui, Some(Icon::FolderOpen), "Show the folder of your presets", "", true) {
+                if menu_row(ui, Some(Icon::Folder), "Show the folder of your presets", "", true) {
                     reveal(&self.workspace.shelf.own_folder());
                 }
             });
@@ -306,7 +306,7 @@ impl Shell {
             self.workspace.begin_naming(kind, key);
         }
         let copy = if is_own { "Duplicate" } else { "Make a copy of my own" };
-        if menu_row(ui, Some(Icon::Copy), copy, "", true) {
+        if menu_row(ui, Some(Icon::CopyPlus), copy, "", true) {
             self.workspace.copy_and_name(kind, key);
         }
         if is_own && kind != Kind::Printer {
@@ -325,7 +325,7 @@ impl Shell {
             if menu_row(ui, Some(Icon::ExternalLink), "Open file", "", true) {
                 open_text(&path);
             }
-            if menu_row(ui, Some(Icon::FolderOpen), show_name(ui), "", true) {
+            if menu_row(ui, Some(Icon::Folder), show_name(ui), "", true) {
                 reveal(&path);
             }
         }

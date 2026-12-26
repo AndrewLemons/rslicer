@@ -45,52 +45,6 @@ pub fn stat(ui: &mut Ui, value: &str, caption: &str) -> Response {
     response
 }
 
-/// A part of a [`stacked_bar`].
-#[derive(Clone, Copy)]
-pub struct Share<'a> {
-    pub color: Color32,
-    pub amount: f32,
-    pub name: &'a str,
-}
-
-/// One bar that shows how a whole is divided. What each part is, is said on hover and by the rows below.
-pub fn stacked_bar(ui: &mut Ui, id: Id, name: &str, shares: &[Share]) {
-    const HEIGHT: f32 = 10.0;
-    const GAP: f32 = 2.0;
-    let c = colors(ui);
-    let (_, rect) = ui.allocate_space(vec2(ui.available_width(), HEIGHT));
-    let response = ui.interact(rect, id, Sense::hover());
-    let total: f32 = shares.iter().map(|share| share.amount.max(0.0)).sum();
-    if total <= 0.0 {
-        ui.painter().rect_filled(rect, radius::MARK, c.press);
-        return;
-    }
-    let percent = |amount: f32| format!("{:.0}%", amount / total * 100.0);
-    response.widget_info(|| {
-        let parts: Vec<_> = shares.iter().map(|s| format!("{} {}", s.name, percent(s.amount))).collect();
-        WidgetInfo::labeled(Role::Image, true, format!("{name}: {}", parts.join(", ")))
-    });
-    let mut left = rect.left();
-    let last = shares.iter().rposition(|share| share.amount > 0.0);
-    for (index, share) in shares.iter().enumerate().filter(|(_, share)| share.amount > 0.0) {
-        let right = left + rect.width() * share.amount / total;
-        let gap = if Some(index) == last { 0.0 } else { GAP };
-        // Parts too small to see still leave a trace.
-        let part = Rect::from_x_y_ranges(left..=(right - gap).max(left + 1.0), rect.y_range());
-        let (first, last) = (left == rect.left(), Some(index) == last);
-        let corner = egui::CornerRadius {
-            nw: if first { 3 } else { 1 },
-            sw: if first { 3 } else { 1 },
-            ne: if last { 3 } else { 1 },
-            se: if last { 3 } else { 1 },
-        };
-        ui.painter().rect_filled(part, corner, share.color);
-        let part = ui.interact(part.expand2(vec2(0.0, 4.0)), id.with(index), Sense::hover());
-        part.on_hover_text(format!("{} · {}", share.name, percent(share.amount)));
-        left = right;
-    }
-}
-
 /// What is at the left of a [`LegendRow`].
 #[derive(Clone, Copy)]
 enum LegendMark {

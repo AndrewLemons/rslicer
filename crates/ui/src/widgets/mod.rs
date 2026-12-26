@@ -33,7 +33,7 @@ pub(crate) use number::Edit;
 pub use number::NumberField;
 pub use overlay::{Explanation, Toast, ToastKind, Toasts, confirm, dialog, explain, explanation_ui};
 pub use palette::{CommandPalette, PaletteResponse, PaletteRow};
-pub use result::{Card, LegendRow, Share, Tone, color_scale, figures, stacked_bar, stat, state_line};
+pub use result::{Card, LegendRow, Tone, color_scale, figures, stat, state_line};
 pub use row::{DialResponse, DialRow, DialTracks, SettingRow, SettingRowResponse};
 pub use rule::{Mark, RuleResponse, bottom_of, layer_rule, move_scrubber};
 pub use select::{Pick, PickList, Select, SelectItem};

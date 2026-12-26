@@ -296,7 +296,6 @@ fn free_mark(at: Pos2, taken: &[Rect], room: Rect) -> Option<Rect> {
 /// What a command is called in the bar.
 fn short(command: Command) -> &'static str {
     match command {
-        Command::PlaceOnFace => "Lay flat",
         Command::EditLettering => "Edit",
         Command::OwnSettings => "Settings",
         Command::Arrange => "Arrange",

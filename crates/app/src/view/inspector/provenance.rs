@@ -72,7 +72,7 @@ fn step(
         if is_own && icon_button(ui, Icon::ExternalLink, "Open the file").clicked() {
             open_text(&path);
         }
-        if icon_button(ui, Icon::FolderOpen, "Show the file").clicked() {
+        if icon_button(ui, Icon::Folder, "Show the file").clicked() {
             reveal(&path);
         }
     });

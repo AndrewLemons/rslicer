@@ -220,7 +220,7 @@ impl Shell {
     fn data_folder(&mut self, ui: &mut Ui) {
         let folder = self.workspace.data_folder().to_owned();
         row(ui, "Data folder", &folder.display().to_string(), |ui| {
-            if ui.add(Button::new("Reveal").icon(Icon::FolderOpen)).clicked() {
+            if ui.add(Button::new("Reveal").icon(Icon::Folder)).clicked() {
                 reveal(&folder);
             }
         });

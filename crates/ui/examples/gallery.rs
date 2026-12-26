@@ -43,6 +43,7 @@ impl Page {
         match self {
             Page::Stage | Page::Preview => vec2(1440.0, 900.0),
             Page::Overlays => vec2(1000.0, 700.0),
+            Page::Icons => vec2(960.0, 1040.0),
             _ => vec2(960.0, 640.0),
         }
     }
@@ -743,10 +744,6 @@ impl Gallery {
                 stat(ui, "86 g", "21 g purged");
             });
         });
-        label_color(ui, "Where the time goes", Type::Small, c.ink_2);
-        let shares = [(0, 62.0), (1, 32.0), (4, 25.0), (6, 15.0)];
-        let shares = shares.map(|(i, amount)| Share { color: FEATURES[i].1, amount, name: FEATURES[i].0 });
-        stacked_bar(ui, Id::unique("time"), "Where the time goes", &shares);
         let idea = Card::new(Tone::Suggestion, "Printing objects one at a time saves about 58 min");
         idea.actions(&["Apply"]).show(ui);
         let problem = Card::new(Tone::Warning, "Spur gear may come loose").detail("Small footprint, no brim");
@@ -994,7 +991,44 @@ fn tokens(ui: &mut Ui) {
     });
 }
 
+/// What an icon means wherever it stands, for those that are easily taken for something else.
+const MEANINGS: [(Icon, &str, &str); 20] = [
+    (Icon::Eye, "It is on show", "Legend, secrets. Never for on and off"),
+    (Icon::Power, "On and off", "Libraries, heaters, Quit"),
+    (Icon::Star, "One of the favorites", "Filaments and qualities"),
+    (Icon::Pin, "Among the essentials", "Settings"),
+    (Icon::BadgeCheck, "Made for the printer in use", "Filaments"),
+    (Icon::Pencil, "Change the name or what it says", "Presets, spools"),
+    (Icon::SlidersHorizontal, "Settings", "Objects, presets, printers"),
+    (Icon::Trash2, "Delete for good, or with Undo", "Objects, presets, paint"),
+    (Icon::X, "Close or clear", "Sheets, messages, searches"),
+    (Icon::Undo2, "Back to the value before", "Changed settings, Undo"),
+    (Icon::RotateCcw, "Begin again from the usual", "Shortcuts, view, transforms"),
+    (Icon::RefreshCw, "Ask again", "Printers, libraries"),
+    (Icon::Copy, "A copy in the clipboard, or one on the plate", "Edit menu, tree"),
+    (Icon::CopyPlus, "Make another one", "Objects, plates, presets"),
+    (Icon::FolderOpen, "Open something", "Files, folders to choose"),
+    (Icon::Folder, "Show where it is", "Projects, presets"),
+    (Icon::Import, "Take it in", "Models, presets"),
+    (Icon::Upload, "Send it away", "Export of presets, printers"),
+    (Icon::Scissors, "Cut", "Models"),
+    (Icon::Type, "Text on models", "Lettering"),
+];
+
 fn icons(ui: &mut Ui) {
+    egui::Grid::new("meanings").num_columns(3).spacing(vec2(space::XL, space::XS)).show(ui, |ui| {
+        for (icon, meaning, places) in MEANINGS {
+            ui.horizontal(|ui| {
+                let (rect, _) = ui.allocate_exact_size(vec2(size::ICON, size::TARGET), egui::Sense::hover());
+                icon.paint(ui.painter(), rect.center(), size::ICON, colors(ui).ink);
+                label(ui, icon.name(), Type::Small);
+            });
+            label(ui, meaning, Type::Body);
+            label_color(ui, places, Type::Small, colors(ui).ink_2);
+            ui.end_row();
+        }
+    });
+    ui.add_space(space::XL);
     ui.horizontal_wrapped(|ui| {
         for &icon in Icon::ALL {
             let (rect, response) = ui.allocate_exact_size(vec2(44.0, 28.0), egui::Sense::hover());

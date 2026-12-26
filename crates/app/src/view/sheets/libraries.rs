@@ -155,7 +155,7 @@ impl Shell {
                 }
             }
             if let Some(folder) = folder {
-                if menu_row(ui, Some(Icon::FolderOpen), show_name(ui), "", true) {
+                if menu_row(ui, Some(Icon::Folder), show_name(ui), "", true) {
                     reveal(folder);
                 }
                 if menu_row(ui, Some(Icon::Upload), "Pack it for others…", "", library.presets > 0) {
