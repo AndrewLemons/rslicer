@@ -1,6 +1,7 @@
 use egui::style::ScrollAnimation;
 use egui::{
-    Align2, Color32, Id, Key, Popup, Rect, Response, Role, ScrollArea, Sense, Ui, WidgetInfo, pos2, vec2,
+    Align2, Color32, FontId, Id, Key, Popup, Rect, Response, Role, ScrollArea, Sense, Ui, WidgetInfo, pos2,
+    vec2,
 };
 
 use super::paint::{self, Look, elided};
@@ -472,11 +473,13 @@ fn list(
                 true => item.detail.to_owned(),
                 false => place.collect::<Vec<_>>().join(" · "),
             };
+            // Figures of equal width, so that layer heights line up from row to row.
+            let font = FontId { family: Type::Value.font().family, ..Type::Small.font() };
             let detail = ui.painter().text(
                 rect.right_center() - vec2(end, 0.0),
                 Align2::RIGHT_CENTER,
                 crate::line(&place),
-                Type::Small.font(),
+                font,
                 c.ink_3,
             );
             let style = if Some(index) == selected { Type::Strong } else { Type::Body };
