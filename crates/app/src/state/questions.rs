@@ -176,8 +176,9 @@ impl Workspace {
             Pending::StopPrint { printer, print, .. } => {
                 printers.command_on(printer, print.clone(), Order::Stop);
             }
-            Pending::Home { printer } => printers.command(printer, Order::Home),
-            Pending::RemovePrinter { id, .. } => self.remove_connection(printers, id),
+            Pending::ClearPlate { printer, order } => printers.command(printer, order.clone()),
+            Pending::EmergencyStop { printer, .. } => printers.command(printer, Order::EmergencyStop),
+            Pending::RemovePrinter { id, .. } => self.remove_printer(printers, id),
             Pending::Quit => self.requests.push(Request::Quit),
             _ => self.proceed(pending),
         }
@@ -222,13 +223,30 @@ impl Workspace {
                 let body = format!("“{job}” cannot be continued after that.");
                 (format!("Stop the print on {name}?"), body, "Stop the print")
             }
-            Pending::Home { .. } => {
+            Pending::ClearPlate { .. } => {
                 let body = "The printer moves the nozzle down to the plate. If the last print is still there, they collide.";
                 ("Is the plate clear?".into(), body.into(), "It is clear")
             }
-            Pending::RemovePrinter { name, .. } => {
-                let body = "rslicer forgets its address and access code. Nothing changes on the printer.";
-                (format!("Remove {name}?"), body.into(), "Remove")
+            Pending::EmergencyStop { name, .. } => {
+                let body = "Its motors and heaters go off at once. A running print is lost, and nothing works before the \
+                            firmware is restarted.";
+                (format!("Emergency stop of {name}?"), body.into(), "Stop everything")
+            }
+            Pending::RemovePrinter { id, name } => {
+                let entry = self.printer_entry(printers, id);
+                let has_connection = entry.as_ref().is_none_or(|entry| entry.connection.is_some());
+                if !has_connection {
+                    let body =
+                        "Its settings are deleted from your library. Presets that you made for it stay.";
+                    (format!("Remove {name}?"), body.into(), "Remove")
+                } else if entry.is_some_and(|entry| entry.preset.is_some()) {
+                    let body = "rslicer forgets its address and access code, and keeps its settings. Nothing changes on the \
+                                printer.";
+                    (format!("Disconnect {name}?"), body.into(), "Disconnect")
+                } else {
+                    let body = "rslicer forgets its address and access code. Nothing changes on the printer.";
+                    (format!("Remove {name}?"), body.into(), "Remove")
+                }
             }
             Pending::Large { name, size } => {
                 let millions = size.triangles as f64 / 1e6;
@@ -258,8 +276,8 @@ fn is_over(printers: &Printers, pending: &Pending) -> bool {
             let running = status.job.as_ref().filter(|_| status.activity.is_busy());
             running.is_none_or(|job| print.is_some() && job.id != *print)
         }),
-        Pending::Home { printer } => {
-            status(printer).is_some_and(|status| Order::Home.check(status.activity).is_err())
+        Pending::ClearPlate { printer, order } => {
+            status(printer).is_some_and(|status| order.check(status.activity).is_err())
         }
         _ => false,
     }

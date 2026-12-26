@@ -66,7 +66,9 @@ use shaping::Shaped;
 
 pub use super::prefs::{Sent, SentObject};
 pub use calibrating::piece_text;
-pub use connections::{Again, PrinterEntry, Transfer, TransferState, connection_kinds, is_known, transfers};
+pub use connections::{
+    Again, FreePrinter, PrinterEntry, Transfer, TransferState, connection_kinds, is_known, transfers,
+};
 pub use ears::EarWork;
 pub use files::{Details, Size};
 pub use heights::{Ladder, Pull};
@@ -223,9 +225,14 @@ pub enum Pending {
         job: String,
         print: Option<PrintId>,
     },
-    /// Homing after a print, which may still be on the plate.
-    Home {
+    /// An order that brings the nozzle down to the plate, where the last print may still be.
+    ClearPlate {
         printer: String,
+        order: rslicer_device::Command,
+    },
+    EmergencyStop {
+        printer: String,
+        name: String,
     },
     RemovePrinter {
         id: String,
@@ -1561,6 +1568,10 @@ impl Workspace {
         if is_done {
         } else if self.stage.is_focused() {
             self.toggle_focus();
+        } else if matches!(self.stage.printer(), PrinterPage::Adding | PrinterPage::Connection)
+            && !self.stage.place().is_of_project()
+        {
+            self.leave_adding();
         } else if !self.stage.place().is_of_project() {
             self.show(Surface::Printer(PrinterPage::Overview));
         } else if self.tool != Tool::Select {

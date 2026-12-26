@@ -4,6 +4,15 @@ use rslicer_device::{Credentials, Error, HostKind, PrinterConfig, Secret, login}
 
 use super::tone::Tone;
 
+/// Printers of Bambu Lab whose screens have the same menus.
+enum Family {
+    P1,
+    X1,
+    A1,
+    Newer,
+    Unknown,
+}
+
 /// What was entered so far. It lives while the page is on show.
 pub struct ConnectionForm {
     pub config: PrinterConfig,
@@ -94,22 +103,42 @@ impl ConnectionForm {
 
     /// Warns about printers that get their key or password without encryption.
     pub fn readable_by_others(&self) -> Option<&'static str> {
-        let wanted = self.config.kind.fields();
-        let some = |is_wanted: bool| Secret::new(if is_wanted { "any" } else { "" });
-        let credentials = Credentials {
-            api_key: some(wanted.api_key),
-            password: some(wanted.password || wanted.user_password),
-            access_code: some(wanted.access_code),
+        readable_by_others(&self.config)
+    }
+
+    /// The way to the access code and to what has to be switched on, at the screen of this very model as far as it is known.
+    pub fn directions(&self) -> Vec<&'static str> {
+        if self.config.kind != HostKind::BambuLan {
+            return Vec::new();
+        }
+        let family = match self.config.model.as_str() {
+            "C11" | "C12" => Family::P1,
+            "BL-P001" | "BL-P002" | "C13" => Family::X1,
+            "N1" | "N2S" => Family::A1,
+            "" => Family::Unknown,
+            _ => Family::Newer,
         };
-        self.config.sends_credentials_in_clear(&credentials).then_some(match self.config.kind {
-            HostKind::Flashforge => {
-                "The check code is sent unencrypted: others in your network could read it."
+        let place = match family {
+            Family::P1 => {
+                "On the printer, open Settings and then WLAN. With newer firmware, it is Settings and then LAN Only Mode."
             }
-            _ => {
-                "Unless the address begins with https://, keys and passwords are sent unencrypted: others in your network \
-                 could read them."
+            Family::X1 => {
+                "On the printer, open Settings and then Network. With newer firmware, it is Settings and then LAN Only Mode."
             }
-        })
+            Family::A1 | Family::Newer => "On the printer, open Settings and then LAN Only Mode.",
+            Family::Unknown => {
+                "On the printer, open Settings and then WLAN, Network or LAN Only Mode, depending on the model."
+            }
+        };
+        let mode = "Switch on LAN Only Mode, then Developer Mode. Only then the printer takes orders from rslicer. Bambu \
+                    Handy and the cloud do not work in this mode.";
+        let camera = "Switch on LAN Live View to see the camera.";
+        let code = "The access code is on the same screen. Read it last: it can change with the mode.";
+        let mut steps = vec![place, mode];
+        // The others send video that cannot be shown yet.
+        steps.extend(matches!(family, Family::P1 | Family::A1 | Family::Unknown).then_some(camera));
+        steps.push(code);
+        steps
     }
 
     /// What to try, without what slipped in while typing.
@@ -119,6 +148,24 @@ impl ConnectionForm {
         config.serial = config.serial.trim().to_uppercase();
         (config, self.credentials())
     }
+}
+
+/// See [`ConnectionForm::readable_by_others`].
+pub fn readable_by_others(config: &PrinterConfig) -> Option<&'static str> {
+    let wanted = config.kind.fields();
+    let some = |is_wanted: bool| Secret::new(if is_wanted { "any" } else { "" });
+    let credentials = Credentials {
+        api_key: some(wanted.api_key),
+        password: some(wanted.password || wanted.user_password),
+        access_code: some(wanted.access_code),
+    };
+    config.sends_credentials_in_clear(&credentials).then_some(match config.kind {
+        HostKind::Flashforge => "The check code is sent unencrypted: others in your network could read it.",
+        _ => {
+            "Unless the address begins with https://, keys and passwords are sent unencrypted: others in your network \
+             could read them."
+        }
+    })
 }
 
 /// Asks whether a printer is the one that the user means. This stands alone: it must not be overlooked or answered in passing.
@@ -229,6 +276,20 @@ mod tests {
         let known = ConnectionForm { is_new: false, ..form(HostKind::BambuLan, "p1s.example") };
         assert!(known.is_complete(false) && known.kept(false) == "Unchanged");
         assert!(!known.is_complete(true) && known.loses_secret(true));
+    }
+
+    #[test]
+    fn directions_are_for_the_model() {
+        let of = |kind, model: &str| {
+            let mut form = form(kind, "");
+            form.config.model = model.into();
+            form.directions().join(" ")
+        };
+        assert!(of(HostKind::BambuLan, "C12").contains("WLAN"));
+        assert!(of(HostKind::BambuLan, "BL-P001").contains("Network"));
+        assert!(!of(HostKind::BambuLan, "BL-P001").contains("Live View"), "its camera cannot be shown");
+        assert!(!of(HostKind::BambuLan, "N1").contains("WLAN"));
+        assert!(of(HostKind::OctoPrint, "").is_empty());
     }
 
     #[test]

@@ -386,7 +386,7 @@ fn ready_made(commands: &str, folder: &Path) -> Harness<'static, App> {
     workspace(&mut harness).open(&path, None);
     settle(&mut harness);
     harness.state_mut().shell.workspace.show(Surface::Page(InspectorPage::Send));
-    wait_for(&mut harness, "Only send the file");
+    wait_for(&mut harness, "Send without printing");
     settle(&mut harness);
     harness.run_steps(4);
     harness
@@ -402,13 +402,13 @@ fn a_file_from_elsewhere_is_looked_through_before_it_is_sent() {
     let mut harness = ready_made("M302 P1", folder.path());
     assert!(says(&harness, not_here) && !says(&harness, "can harm the printer"));
     assert!(says(&harness, "extrusion with a cold nozzle (M302, line 5)"));
-    assert!(!is_off(&harness, "Only send the file") && !has(&harness, "Print anyway"));
+    assert!(!is_off(&harness, "Send without printing") && !has(&harness, "Print anyway"));
 
     let mut harness_bad = ready_made("M104 S400\nG1 X240\nG1 Z-9", folder.path());
     assert!(says(&harness_bad, not_here) && says(&harness_bad, "can harm the printer"));
     assert!(says(&harness_bad, "400 °C") && says(&harness_bad, "9.0 mm below"));
     let jobs = |harness: &Harness<'static, App>| harness.state().shell.printers.jobs().len();
-    for label in ["Print anyway", "Only send the file"] {
+    for label in ["Print anyway", "Send without printing"] {
         assert!(is_off(&harness_bad, label), "{label}");
         harness_bad.get_by_label(label).click();
         harness_bad.run_steps(4);
@@ -416,17 +416,17 @@ fn a_file_from_elsewhere_is_looked_through_before_it_is_sent() {
     }
     harness_bad.get_by_role_and_label(Role::Switch, "Send it anyway").click();
     harness_bad.run_steps(4);
-    assert!(!is_off(&harness_bad, "Only send the file"));
+    assert!(!is_off(&harness_bad, "Send without printing"));
     // For a smaller printer there is more to say yes to.
     workspace(&mut harness_bad).prefs.connections[0].model = "N1".into();
     harness_bad.run_steps(2);
     // It connects anew, and only then the file is looked through again.
     wait_for(&mut harness_bad, "Send it anyway");
     harness_bad.run_steps(4);
-    assert!(is_off(&harness_bad, "Only send the file"));
+    assert!(is_off(&harness_bad, "Send without printing"));
     harness_bad.get_by_role_and_label(Role::Switch, "Send it anyway").click();
     harness_bad.run_steps(4);
-    click(&mut harness_bad, "Only send the file");
+    click(&mut harness_bad, "Send without printing");
     assert_eq!(jobs(&harness_bad), 1);
 
     // What is sliced here needs none of this.

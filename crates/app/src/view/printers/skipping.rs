@@ -3,10 +3,12 @@
 use egui::{
     Align, Color32, Id, Layout, Pos2, Rect, ScrollArea, Sense, Shape, Stroke, StrokeKind, Ui, pos2, vec2,
 };
-use rslicer_ui::theme::{RADIUS, Type, colors};
+use rslicer_ui::theme::{Type, colors, radius, size, space};
 use rslicer_ui::{Button, ButtonKind, Icon, TreeRow, dialog, label, label_color};
 
+use super::remark;
 use crate::state::skipping::SkipPage;
+use crate::state::tone::Tone;
 use crate::view::Shell;
 
 const WIDTH: f32 = 420.0;
@@ -20,16 +22,15 @@ impl Shell {
         let modal = dialog(ui.ctx(), Id::unique("skip objects")).show(ui.ctx(), |ui| {
             let c = colors(ui);
             ui.set_width(WIDTH);
-            label(ui, "Skip objects", Type::Heading);
+            ui.spacing_mut().item_spacing.y = space::M;
+            label(ui, "Skip objects", Type::Title);
             label_color(ui, SkipPage::ABOUT, Type::Body, c.ink_2);
-            ui.add_space(8.0);
             // From the frame before, as the list comes after the map.
             let memory = Id::unique("object to skip");
             let mut pointed = ui.data(|d| d.get_temp::<Option<u32>>(memory)).flatten();
             let (below, is_clicked) = plate(ui, &page, pointed);
             pointed = below;
             toggled = below.filter(|_| is_clicked);
-            ui.add_space(8.0);
             ScrollArea::vertical().id_salt("objects to skip").max_height(180.0).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
                 for line in &page.objects {
@@ -51,16 +52,17 @@ impl Shell {
                 }
             });
             ui.data_mut(|d| d.insert_temp(memory, pointed));
-            ui.add_space(12.0);
             if let Some(notice) = page.notice {
-                label_color(ui, notice, Type::Small, c.changed);
+                remark(ui, Tone::Warning, notice);
             }
+            ui.add_space(space::XS);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                let button = Button::new(&page.action).kind(ButtonKind::Danger);
+                ui.spacing_mut().item_spacing.x = space::M;
+                let button = Button::new(&page.action).kind(ButtonKind::Danger).height(size::PRIMARY);
                 if ui.add_enabled(page.is_ready, button).clicked() {
                     done = Some(true);
                 }
-                if ui.add(Button::new("Cancel")).clicked() {
+                if ui.add(Button::new("Cancel").height(size::PRIMARY)).clicked() {
                     done = Some(false);
                 }
             });
@@ -85,7 +87,7 @@ fn plate(ui: &mut Ui, page: &SkipPage, pointed: Option<u32>) -> (Option<u32>, bo
     let scale = (ui.available_width() / size.x).min(MAP / size.y);
     let (area, response) = ui.allocate_exact_size(vec2(ui.available_width(), size.y * scale), Sense::click());
     let rect = Rect::from_center_size(area.center(), size * scale);
-    ui.painter().rect(rect, RADIUS, c.sunken, Stroke::new(1.0, c.outline), StrokeKind::Inside);
+    ui.painter().rect(rect, radius::CARD, c.sunken, Stroke::new(1.0, c.outline), StrokeKind::Inside);
     let place =
         |[x, y]: [f32; 2]| pos2(rect.left() + (x - left) * scale, rect.bottom() - (y - front) * scale);
     let back = |at: Pos2| [(at.x - rect.left()) / scale + left, (rect.bottom() - at.y) / scale + front];

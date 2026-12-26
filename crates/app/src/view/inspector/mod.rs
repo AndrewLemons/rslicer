@@ -53,6 +53,9 @@ impl Shell {
         }
         if page == InspectorPage::Settings {
             self.page_visit.leave(ui);
+            if !self.workspace.stage().place().is_of_project() {
+                return self.printer_inspector(ui);
+            }
             return self.settings_page(ui);
         }
         let focused = ui.memory(|m| m.focused());
@@ -63,11 +66,11 @@ impl Shell {
         }
         match &page {
             InspectorPage::Problems => scrolled(ui, page.title(), |ui| self.problems(ui)),
-            InspectorPage::Send => scrolled(ui, page.title(), |ui| self.print_sheet(ui)),
             InspectorPage::Provenance(target, id) => {
                 scrolled(ui, page.title(), |ui| self.provenance(ui, target, *id));
             }
             // These use the height that is left.
+            InspectorPage::Send => self.send_page(ui),
             InspectorPage::SavePreset(scope, slot) => self.name_preset(ui, *scope, *slot),
             InspectorPage::Text(target, id) => self.text_page(ui, target, *id),
             InspectorPage::Settings => {}

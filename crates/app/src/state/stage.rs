@@ -138,7 +138,7 @@ pub enum PrinterPage {
     /// All printers, or the only one.
     #[default]
     Overview,
-    /// By the id of its connection.
+    /// By [`PrinterEntry::id`](super::workspace::PrinterEntry::id).
     One(String),
     /// Looking for a new one.
     Adding,
@@ -276,6 +276,8 @@ pub struct Stage {
     pages: [Vec<InspectorPage>; 2],
     sheet: Option<Sheet>,
     printer: PrinterPage,
+    /// What Printers showed before a printer was added or a connection changed.
+    before_adding: PrinterPage,
     /// Printers was opened in order to send this print.
     is_for_print: bool,
     is_focused: bool,
@@ -400,6 +402,11 @@ impl Workspace {
                 let is_for_print = page == PrinterPage::Adding && *self.stage.page() == InspectorPage::Send;
                 self.stage.sheet = None;
                 self.stage.go(Place::Printers);
+                let is_step =
+                    |page: &PrinterPage| matches!(page, PrinterPage::Adding | PrinterPage::Connection);
+                if is_step(&page) && !is_step(&self.stage.printer) {
+                    self.stage.before_adding = self.stage.printer.clone();
+                }
                 self.stage.printer = page;
                 self.stage.is_for_print |= is_for_print;
                 self.stage.is_focused = false;
@@ -433,6 +440,14 @@ impl Workspace {
         self.stage.sheet.take().is_some()
     }
 
+    /// Gives up adding a printer or changing its connection, and goes back to where that began.
+    pub fn leave_adding(&mut self) {
+        self.stage.printer = std::mem::take(&mut self.stage.before_adding);
+        if std::mem::take(&mut self.stage.is_for_print) {
+            self.show(Surface::Page(InspectorPage::Send));
+        }
+    }
+
     /// The connection that was being set up works. If that was in order to print, the way leads back there.
     pub fn show_connected(&mut self, id: &str) {
         self.stage.printer = PrinterPage::One(id.into());
@@ -463,11 +478,14 @@ impl Workspace {
         (is_open && !self.stage.is_focused).then_some(panel.width)
     }
 
-    /// Whether the inspector has anything to say here: the settings do not change a finished file, and are not about the
-    /// printers.
+    /// Whether the inspector has anything to say here: the settings do not change a finished file, and among the printers
+    /// it is about one of them.
     pub fn has_inspector(&self) -> bool {
-        let is_about_settings = *self.stage.page() == InspectorPage::Settings;
-        !is_about_settings || self.stage.place.is_of_project() && !self.is_viewing()
+        match self.stage.page() {
+            InspectorPage::Settings if self.stage.place.is_of_project() => !self.is_viewing(),
+            InspectorPage::Settings => self.shown_printer().is_some(),
+            _ => true,
+        }
     }
 
     pub fn toggle_panel(&mut self, side: Side) {
@@ -575,6 +593,16 @@ mod tests {
         w.show(Surface::Printer(PrinterPage::Connection));
         w.show_connected("new");
         assert_eq!((w.stage().place(), w.stage().page()), (Place::Prepare, &InspectorPage::Send));
+        // Also without a printer.
+        w.show(Surface::Printer(PrinterPage::Adding));
+        w.escape();
+        assert_eq!((w.stage().place(), w.stage().page()), (Place::Prepare, &InspectorPage::Send));
+        w.show(Surface::Printer(PrinterPage::One("other".into())));
+        w.show(Surface::Printer(PrinterPage::Adding));
+        w.show(Surface::Printer(PrinterPage::Connection));
+        w.leave_adding();
+        assert_eq!(*w.stage().printer(), PrinterPage::One("other".into()), "where it began");
+        w.show(Surface::Page(InspectorPage::Send));
         // Not if the user went elsewhere in between, or just adds one.
         w.show(Surface::Printer(PrinterPage::Adding));
         w.run(Command::Prepare);

@@ -475,7 +475,8 @@ impl Workspace {
             }
             Pending::Quit
             | Pending::StopPrint { .. }
-            | Pending::Home { .. }
+            | Pending::ClearPlate { .. }
+            | Pending::EmergencyStop { .. }
             | Pending::RemovePrinter { .. } => {}
         }
     }

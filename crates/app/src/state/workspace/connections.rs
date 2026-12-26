@@ -13,11 +13,16 @@ use crate::state::printer::{self, Mood, Section};
 pub struct PrinterEntry {
     /// Of the connection, or of the preset as long as there is none. See [`PrinterPage::One`].
     pub id: String,
+    /// The only name that it has anywhere in the interface.
     pub name: String,
     /// With its maker: `Bambu Lab P1S`. Empty if nobody knows.
     pub model: String,
+    /// The model that has a picture of it.
+    pub picture: Option<PresetKey>,
     /// Absent for connections to something that there is no preset for.
     pub preset: Option<PresetKey>,
+    /// The preset is the user's, so it can be renamed and deleted.
+    pub is_own: bool,
     /// Id of the connection, if there is one.
     pub connection: Option<String>,
     /// The project is for this printer.
@@ -25,6 +30,10 @@ pub struct PrinterEntry {
     pub mood: Mood,
     /// "42% · 1 h 03 min left", "Paused: the filament ran out", "Ready".
     pub text: String,
+    /// The same in fewer words, the shortest last.
+    pub brief: Vec<String>,
+    /// A file is on its way there: how much of it has arrived.
+    pub sending: Option<f32>,
     /// The print that is running, and how much of it is done as far as that is known.
     pub job: Option<(String, Option<f32>)>,
 }
@@ -38,6 +47,30 @@ struct Mine {
     /// Id that its connection would have.
     kept_under: Option<String>,
     is_in_use: bool,
+}
+
+impl Mine {
+    /// The preset is in the library of the user, not in that of a maker or a project.
+    fn is_own(&self) -> bool {
+        self.kept_under.is_some()
+    }
+
+    /// The name that the user gave it, whichever part of it has that.
+    fn name_with(&self, connection: Option<&PrinterConfig>) -> String {
+        match connection {
+            Some(config) if !self.is_own() && !config.name.trim().is_empty() => config.name.clone(),
+            _ => self.name.clone(),
+        }
+    }
+}
+
+/// A printer of the user that waits for a connection.
+#[derive(Clone, PartialEq, Debug)]
+pub struct FreePrinter {
+    /// What its connection has to be kept under.
+    pub id: String,
+    /// `None` if the user has not named it.
+    pub name: Option<String>,
 }
 
 /// A file on its way to a printer.
@@ -79,8 +112,44 @@ impl Workspace {
         self.prefs.connections.iter().find(|config| config.id == id)
     }
 
-    fn connection_name(&self, id: &str) -> String {
-        self.connection(id).map(|config| config.name.clone()).unwrap_or_default()
+    /// What the user calls the printer behind a connection.
+    pub fn name_of_connection(&self, id: &str) -> String {
+        let mine = self.printers_here();
+        let links = self.links(&mine);
+        let connections = &self.prefs.connections;
+        let index = connections.iter().position(|config| config.id == id);
+        let printer = index.and_then(|index| mine.iter().zip(links).find(|(_, link)| *link == Some(index)));
+        match (printer, index) {
+            (Some((printer, _)), Some(index)) => printer.name_with(Some(&connections[index])),
+            (None, Some(index)) => connections[index].name.clone(),
+            _ => String::new(),
+        }
+    }
+
+    /// The printer that is on show in Printers, unless it is about all of them or a new one. See [`PrinterEntry::id`].
+    pub fn shown_printer(&self) -> Option<String> {
+        let ids = || {
+            let mine = self.printers_here();
+            let links = self.links(&mine);
+            let connections = &self.prefs.connections;
+            let with_preset = mine.iter().zip(&links).map(|(printer, link)| match link {
+                Some(index) => connections[*index].id.clone(),
+                None => printer.key.to_string(),
+            });
+            let mut ids: Vec<String> = with_preset.collect();
+            let alone = connections.iter().enumerate().filter(|(index, _)| !links.contains(&Some(*index)));
+            ids.extend(alone.map(|(_, config)| config.id.clone()));
+            ids
+        };
+        match self.stage.printer() {
+            PrinterPage::One(id) => ids().contains(id).then(|| id.clone()),
+            // There is nothing to choose from.
+            PrinterPage::Overview => match <[String; 1]>::try_from(ids()) {
+                Ok([only]) => Some(only),
+                Err(_) => None,
+            },
+            PrinterPage::Adding | PrinterPage::Connection => None,
+        }
     }
 
     /// Whether a connection was changed so much that the stored key must not go there.
@@ -101,9 +170,11 @@ impl Workspace {
                 let connection = link.map(|index| &self.prefs.connections[index]);
                 PrinterEntry {
                     id: connection.map_or_else(|| printer.key.to_string(), |config| config.id.clone()),
-                    name: printer.name.clone(),
+                    name: printer.name_with(connection),
                     model: printer.model.as_deref().map(|model| self.model_name(model)).unwrap_or_default(),
+                    picture: printer.model.as_deref().and_then(|model| self.pictured(model)),
                     preset: Some(printer.key.clone()),
+                    is_own: printer.is_own(),
                     is_in_use: printer.is_in_use,
                     ..self.reported(printers, connection)
                 }
@@ -113,6 +184,10 @@ impl Workspace {
         let alone = alone.filter(|(index, _)| !links.contains(&Some(*index)));
         entries.extend(alone.map(|(_, config)| self.reported(printers, Some(config))));
         entries
+    }
+
+    fn pictured(&self, model: &str) -> Option<PresetKey> {
+        self.shelf.models().find(model).map(|model| model.key.clone())
     }
 
     /// The presets of the user's printers. The printer of the project is one of them in any case: if it is not one of the
@@ -157,6 +232,12 @@ impl Workspace {
         entries.into_iter().min_by_key(rank)
     }
 
+    /// The settings of the printer that the project is for.
+    pub fn show_printer_settings(&mut self) {
+        self.show(Surface::Page(InspectorPage::Settings));
+        self.show_scope(Scope::Printer, 0);
+    }
+
     /// What there is to see and to do about a printer.
     pub fn printer_sections(&self, printers: &Printers, entry: &PrinterEntry) -> Vec<Section> {
         let mut sections = Vec::new();
@@ -174,6 +255,7 @@ impl Workspace {
             let has_speed = printer::speed(printers, id, &status, &can).is_some();
             let has_fans = !status.fans.is_empty() || status.chamber_light.is_some();
             sections.extend((has_fans || has_speed).then_some(Section::FansAndSpeed));
+            sections.extend((!printer::upkeep(&status, &can).is_empty()).then_some(Section::Maintenance));
         }
         sections.push(Section::Connection);
         sections.extend(entry.preset.is_some().then_some(Section::Profile));
@@ -195,15 +277,32 @@ impl Workspace {
             model => self.model_name(model),
         });
         let job = status.as_deref().filter(|status| status.activity.is_busy());
+        let sending = config.and_then(|config| {
+            transfers(printers, Some(&config.id)).into_iter().find_map(|transfer| match transfer.state {
+                TransferState::Sending { fraction, .. } => Some(fraction.unwrap_or(0.0)),
+                TransferState::Failed { .. } => None,
+            })
+        });
+        let arrived = sending.map(|done| format!("{:.0}%", done * 100.0));
         PrinterEntry {
             id: config.map(|config| config.id.clone()).unwrap_or_default(),
             name: config.map(|config| config.name.clone()).unwrap_or_default(),
             model: model.unwrap_or_default(),
+            picture: config.and_then(|config| self.pictured(&config.model)),
             preset: None,
+            is_own: false,
             connection: config.map(|config| config.id.clone()),
             is_in_use: false,
             mood,
-            text: printer::state_text(mood, status.as_deref()),
+            text: match &arrived {
+                Some(arrived) => format!("Sending {arrived}"),
+                None => printer::state_text(mood, status.as_deref()),
+            },
+            brief: match arrived {
+                Some(arrived) => vec![arrived],
+                None => printer::brief_texts(mood, status.as_deref()),
+            },
+            sending,
             job: job.and_then(|status| Some((status.job.as_ref()?.name.clone(), printer::progress(status)))),
         }
     }
@@ -243,9 +342,9 @@ impl Workspace {
     /// Begins to connect a printer that announced itself.
     pub fn connect_found(&mut self, found: &Found) {
         let mut config = found.to_config();
-        let model = self.shelf.models().find(&found.model).map(|model| model.called.clone());
-        let is_it = |printer: &Mine| model.is_some() && printer.model == model;
-        config.id = self.free_connection(is_it).unwrap_or(config.id);
+        if let Some(printer) = self.printer_for(found) {
+            (config.id, config.name) = (printer.id, printer.name.unwrap_or(config.name));
+        }
         self.show_form(ConnectionForm {
             lan_only: found.lan_only,
             is_found: true,
@@ -257,22 +356,59 @@ impl Workspace {
     pub fn connect_by_hand(&mut self) {
         let kind = self.usual_connection();
         let mut config = PrinterConfig { kind, ..PrinterConfig::default() };
-        config.id = self.free_connection(|printer| printer.is_in_use).unwrap_or(config.id);
+        if let Some(printer) = self.free_printer(|printer| printer.is_in_use) {
+            (config.id, config.name) = (printer.id, printer.name.unwrap_or_default());
+        }
         self.show_form(ConnectionForm::new(config));
     }
 
-    /// What a printer without a connection keeps one under, if there is such a printer.
-    fn free_connection(&self, is_it: impl Fn(&Mine) -> bool) -> Option<String> {
+    /// Which of the user's printers one that announced itself most likely is.
+    pub fn printer_for(&self, found: &Found) -> Option<FreePrinter> {
+        let model = &self.shelf.models().find(&found.model)?.called;
+        self.free_printer(|printer| printer.model.as_ref() == Some(model))
+    }
+
+    /// A printer that has no connection yet.
+    fn free_printer(&self, is_it: impl Fn(&Mine) -> bool) -> Option<FreePrinter> {
         let mine = self.printers_here();
         let links = self.links(&mine);
         let free = mine.iter().zip(links).filter(|(printer, link)| link.is_none() && is_it(printer));
-        let mut ids = free.filter_map(|(printer, _)| printer.kept_under.clone());
-        ids.find(|id| self.connection(id).is_none())
+        let mut free = free.filter_map(|(printer, _)| {
+            let id = printer.kept_under.clone()?;
+            let model = printer.model.as_deref().and_then(|model| self.shelf.models().find(model));
+            // As long as it is called like its model, the user has not named it.
+            let is_named = model.is_none_or(|model| ![&model.name, &model.called].contains(&&printer.name));
+            Some(FreePrinter { id, name: is_named.then(|| printer.name.clone()) })
+        });
+        free.find(|printer| self.connection(&printer.id).is_none())
     }
 
     pub fn edit_connection(&mut self, id: &str) {
-        if let Some(config) = self.connection(id).cloned() {
+        if let Some(mut config) = self.connection(id).cloned() {
+            config.name = self.name_of_connection(id);
             self.show_form(ConnectionForm { is_new: false, ..ConnectionForm::new(config) });
+        }
+    }
+
+    /// Gives a printer another name, wherever it is noted down.
+    pub fn rename_printer(&mut self, id: &str, name: &str) {
+        let name = name.trim();
+        if name.is_empty() {
+            return;
+        }
+        let mine = self.printers_here();
+        let at = self.prefs.connections.iter().position(|config| config.id == id);
+        let links = self.links(&mine);
+        let is_it = |printer: &Mine, link: Option<usize>| match at {
+            Some(at) => link == Some(at),
+            None => printer.key.to_string() == id,
+        };
+        let printer = mine.iter().zip(links).find(|(printer, link)| is_it(printer, *link));
+        if let Some(at) = at {
+            self.prefs.connections[at].name = name.into();
+        }
+        if let Some((printer, _)) = printer.filter(|(printer, _)| printer.is_own() && printer.name != name) {
+            self.rename_preset(Kind::Printer, &printer.key.clone(), name);
         }
     }
 
@@ -287,6 +423,18 @@ impl Workspace {
         self.prefs.sent.remove(id);
         printers.forget(id);
         self.show(Surface::Printer(PrinterPage::Overview));
+    }
+
+    /// Forgets the connection of a printer, or the printer if it has none. The settings come back with *Undo*.
+    pub fn remove_printer(&mut self, printers: &mut Printers, id: &str) {
+        if self.connection(id).is_some() {
+            return self.remove_connection(printers, id);
+        }
+        let Some(entry) = self.printer_entry(printers, id).filter(|entry| entry.is_own) else { return };
+        if let Some(preset) = entry.preset {
+            self.delete_preset(Kind::Printer, &preset);
+            self.show(Surface::Printer(PrinterPage::Overview));
+        }
     }
 
     // ---- What happened ----
@@ -305,7 +453,7 @@ impl Workspace {
         for parcel in std::mem::take(&mut self.parcels) {
             let (printer, name) = (parcel.printer.clone(), parcel.job.remote_name.clone());
             if printers.send(parcel) {
-                let text = format!("Sending {name} to {}", self.connection_name(&printer));
+                let text = format!("Sending {name} to {}", self.name_of_connection(&printer));
                 self.note(NoteKind::Info, text, Some(NoteAction::Watch(printer)));
             } else {
                 self.fail("The file was not sent: there is no connection to the printer.");
@@ -333,15 +481,17 @@ impl Workspace {
                     config.name = names.into_iter().find(|name| !name.is_empty()).unwrap_or_default();
                 }
                 printers.adopt(&config);
-                let id = config.id.clone();
+                let (id, name) = (config.id.clone(), config.name.clone());
                 match self.prefs.connections.iter_mut().find(|known| known.id == id) {
                     Some(known) => *known = *config,
                     None => {
-                        self.note(NoteKind::Success, format!("Connected to {}", config.name), None);
+                        self.note(NoteKind::Success, format!("Connected to {name}"), None);
                         self.suggest_presets(&config);
                         self.prefs.connections.push(*config);
                     }
                 }
+                // The form had the name that the printer has here, or that the user would rather have.
+                self.rename_printer(&id, &name);
                 self.show_connected(&id);
             }
             Event::LoginMoved(config) => {
@@ -353,11 +503,11 @@ impl Workspace {
                 let text = format!("You will be asked for the access code again next time: {error}");
                 self.note(NoteKind::Info, text, None);
             }
-            Event::Refused(id, error) => self.fail(format!("{}: {error}", self.connection_name(&id))),
+            Event::Refused(id, error) => self.fail(format!("{}: {error}", self.name_of_connection(&id))),
             Event::Began(id, sent) => _ = self.prefs.sent.insert(id, sent),
             Event::Rests(id) => _ = self.prefs.sent.remove(&id),
             Event::Uploaded(job) => {
-                let printer = self.connection_name(&job.printer);
+                let printer = self.name_of_connection(&job.printer);
                 let watch = Some(NoteAction::Watch(job.printer.clone()));
                 match &job.state {
                     JobState::Done(done) => {
@@ -378,7 +528,12 @@ impl Workspace {
                             }
                             error => format!("{} was not sent to {printer}: {error}", job.name),
                         };
-                        self.note(NoteKind::Error, text, watch);
+                        // Its page says it already, with what can be done.
+                        let is_seen = self.stage.place() == Place::Printers
+                            && self.shown_printer().as_ref() == Some(&job.printer);
+                        if !is_seen {
+                            self.note(NoteKind::Error, text, watch);
+                        }
                     }
                     _ => {}
                 }
@@ -486,6 +641,57 @@ mod tests {
         }
         w.remove_connection(&mut printers, "p1s");
         assert_eq!(w.printer_entries(&printers)[0].connection, None, "the preset stays");
+        let id = w.printer_entries(&printers)[0].id.clone();
+        w.remove_printer(&mut printers, &id);
+        assert!(w.my_printers().is_empty());
+    }
+
+    #[test]
+    fn a_printer_has_one_name_everywhere() {
+        let mut w = workspace();
+        let printers = printers();
+        w.add_printer(&key(P1S), None, &Installed::default());
+        w.prefs.connections = vec![pretend::config("p1s", "Workshop P1S")];
+        let entry = w.printer_entries(&printers).remove(0);
+        assert_eq!((entry.name.as_str(), w.name_of_connection("p1s").as_str()), ("P1S", "P1S"));
+        w.rename_printer("p1s", " Garage ");
+        let entry = w.printer_entries(&printers).remove(0);
+        assert_eq!((&*entry.name, &*w.connection("p1s").unwrap().name), ("Garage", "Garage"));
+        assert_eq!(w.preset_name(Scope::Printer, 0), "Garage");
+        w.edit_connection("p1s");
+        assert_eq!(w.connecting.as_ref().unwrap().config.name, "Garage");
+
+        // Without a preset of the user's, the connection has the name.
+        w.prefs.connections.push(PrinterConfig {
+            id: "v".into(),
+            name: "Voron".into(),
+            ..Default::default()
+        });
+        w.rename_printer("v", "Trident");
+        assert_eq!(w.name_of_connection("v"), "Trident");
+        w.rename_printer("v", "  ");
+        assert_eq!(w.name_of_connection("v"), "Trident");
+    }
+
+    #[test]
+    fn one_printer_is_on_show_without_choosing_it() {
+        let mut w = workspace();
+        w.add_printer(&key(P1S), Some("Garage"), &Installed::default());
+        w.show(Surface::Place(Place::Printers));
+        let id = w.printer_entries(&printers())[0].id.clone();
+        assert_eq!((w.shown_printer(), w.has_inspector()), (Some(id.clone()), true));
+        w.prefs.connections.push(PrinterConfig {
+            id: "v".into(),
+            name: "Voron".into(),
+            ..Default::default()
+        });
+        assert_eq!((w.shown_printer(), w.has_inspector()), (None, false), "there are several");
+        w.show(Surface::Printer(PrinterPage::One(id.clone())));
+        assert_eq!(w.shown_printer(), Some(id));
+        w.show(Surface::Printer(PrinterPage::One("gone".into())));
+        assert_eq!(w.shown_printer(), None);
+        w.show(Surface::Printer(PrinterPage::Adding));
+        assert!(!w.has_inspector());
     }
 
     #[test]
@@ -510,7 +716,7 @@ mod tests {
         printers.attempt(config, credentials);
         until(&mut w, &mut printers, |w, _| !w.prefs.connections.is_empty());
         assert_eq!(*w.stage().printer(), PrinterPage::One(kept_under));
-        assert!(w.notes.iter().any(|note| note.text == "Connected to Workshop P1S"));
+        assert!(w.notes.iter().any(|note| note.text == "Connected to Garage"), "that is its name here");
         w.tick();
         assert!(w.connecting.is_none(), "what was typed is gone with the page");
         assert!(is_known(&found[0], &w.prefs.connections) && !is_known(&found[1], &w.prefs.connections));

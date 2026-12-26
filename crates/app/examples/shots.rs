@@ -28,6 +28,9 @@ use rslicer_model::PartKind;
 use rslicer_presets::sources::Offline;
 use rslicer_render::{ColorMode, Kind, Ray};
 
+#[path = "shots/printers.rs"]
+mod printers;
+
 const P1S: &str = "rslicer:bambu/p1s";
 
 type Screen = (&'static str, [f32; 2], bool, fn(&mut App));
@@ -275,12 +278,6 @@ const SCREENS: &[Screen] = &[
     ("own-settings-dark", NORMAL, true, |app| {
         own_settings(app);
     }),
-    ("own-settings-print", NORMAL, false, |app| {
-        own_settings(app);
-        app.shell.workspace.run(Command::Slice);
-        settle_result(app);
-        app.shell.workspace.show(Surface::Page(InspectorPage::Send));
-    }),
     ("messages", NORMAL, false, |app| {
         model(app);
         let w = &mut app.shell.workspace;
@@ -377,66 +374,6 @@ const SCREENS: &[Screen] = &[
     ("palette", NORMAL, false, |app| {
         model(app);
         app.shell.open_palette("infill");
-    }),
-    ("print", NORMAL, false, |app| {
-        toolpaths(app);
-        settle_result(app);
-        app.shell.workspace.show(Surface::Page(InspectorPage::Send));
-    }),
-    ("print-nozzle", NORMAL, false, |app| {
-        toolpaths(app);
-        settle_result(app);
-        app.shell.workspace.show(Surface::Page(InspectorPage::Send));
-    }),
-    ("print-dark", NORMAL, true, |app| {
-        toolpaths(app);
-        settle_result(app);
-        app.shell.workspace.prefs.send_to = "idle".into();
-        app.shell.workspace.show(Surface::Page(InspectorPage::Send));
-    }),
-    ("printers", NORMAL, false, |app| {
-        model(app);
-        app.shell.workspace.show(Surface::Place(Place::Printers));
-    }),
-    ("printers-busy-dark", NORMAL, true, |app| {
-        model(app);
-        app.shell.workspace.show(Surface::Place(Place::Printers));
-    }),
-    ("printers-skip", NORMAL, false, |app| {
-        model(app);
-        app.shell.workspace.show(Surface::Place(Place::Printers));
-        app.shell.workspace.prefs.sent.insert("busy".into(), sent());
-    }),
-    ("printers-spool-dark", NORMAL, true, |app| {
-        model(app);
-        app.shell.workspace.show(Surface::Place(Place::Printers));
-    }),
-    ("printers-problems", NORMAL, false, |app| {
-        model(app);
-        app.shell.workspace.show(Surface::Place(Place::Printers));
-    }),
-    ("printers-many", NORMAL, false, |app| {
-        model(app);
-        app.shell.workspace.show(Surface::Place(Place::Printers));
-    }),
-    ("printers-none", NORMAL, false, |app| {
-        model(app);
-        app.shell.workspace.show(Surface::Place(Place::Printers));
-    }),
-    ("printers-find", NORMAL, false, |app| {
-        model(app);
-        app.shell.workspace.show(Surface::Place(Place::Printers));
-        app.shell.add_connection();
-    }),
-    ("printers-form", NORMAL, false, |app| {
-        model(app);
-        app.shell.workspace.show(Surface::Place(Place::Printers));
-        app.shell.add_connection();
-    }),
-    ("printers-trust-dark", NORMAL, true, |app| {
-        model(app);
-        app.shell.workspace.show(Surface::Place(Place::Printers));
-        app.shell.add_connection();
     }),
     ("setup", NORMAL, false, set_up),
     ("setup-dark", NORMAL, true, set_up),
@@ -781,18 +718,12 @@ fn closer(app: &mut App) {
 fn connections(screen: &str) -> Vec<PrinterConfig> {
     let one = |id: &str, name: &str| pretend::config(id, name);
     match screen {
-        "printers" => vec![one("idle", "Workshop P1S")],
-        "printers-spool-dark" => vec![one("idle", "Workshop P1S")],
-        "printers-busy-dark" | "printers-skip" => vec![one("busy", "Workshop P1S")],
-        "print-nozzle" => vec![one("other-nozzle", "Workshop P1S")],
-        "printers-problems" => vec![one("fault-locked", "Workshop P1S")],
-        "printers-many" | "printers-place" | "menu-printer" | "model" | "model-dark" | "print"
-        | "print-dark" => vec![
+        "printers-place" | "menu-printer" | "model" | "model-dark" => vec![
             one("idle", "Workshop P1S"),
             PrinterConfig { model: "Bambu Lab X1 Carbon".into(), ..one("busy", "Upstairs") },
             PrinterConfig { model: "Bambu Lab A1 mini".into(), ..one("away", "Old mini") },
         ],
-        _ => Vec::new(),
+        _ => printers::connections(screen),
     }
 }
 
@@ -823,13 +754,16 @@ fn main() {
     let dir = args.next().expect("usage: shots DIR [filter]");
     let filter = args.next().unwrap_or_default();
     std::fs::create_dir_all(&dir).expect("create the directory");
-    for (name, size, dark, prepare) in SCREENS.iter().filter(|s| s.0.contains(&filter)) {
+    for (name, size, dark, prepare) in
+        SCREENS.iter().chain(printers::SCREENS).filter(|s| s.0.contains(&filter))
+    {
         let presets = Path::new(&dir).join("presets").join(name);
         _ = std::fs::remove_dir_all(&presets);
         let prefs = Prefs {
             theme: if *dark { ThemeChoice::Dark } else { ThemeChoice::Light },
             printer: match *name {
                 name if name.starts_with("first") => "",
+                "printers-none" => "",
                 "plate-of-others-dark" => "rslicer:creality/k1-max",
                 _ => P1S,
             }
@@ -869,41 +803,8 @@ fn main() {
             harness.state_mut().shell.workspace.run(Command::LeftPanel);
             harness.run_steps(30);
         }
-        if name.starts_with("print") {
-            // Printers answer on their own time.
-            for _ in 0..60 {
-                std::thread::sleep(Duration::from_millis(20));
-                harness.step();
-            }
-        }
-        if name.starts_with("printers-form") || name.starts_with("printers-trust") {
-            harness.get_by_label("Workshop P1S").click();
-            harness.run_steps(3);
-        }
-        if *name == "printers-skip" {
-            harness.get_by_label("Skip objects…").click();
-            harness.run_steps(10);
-            harness.get_by_label("Lamp shade 2").click();
-            harness.run_steps(3);
-        }
-        if *name == "printers-spool-dark" {
-            harness.get_by_label("A4: Empty").click();
-            harness.run_steps(3);
-            harness.get_by_label("Say what it is…").click();
-            harness.run_steps(3);
-        }
-        if name.starts_with("printers-trust") {
-            harness.get_by_role_and_label(egui::accesskit::Role::TextInput, "Access code").focus();
-            harness.run_steps(2);
-            harness
-                .get_by_role_and_label(egui::accesskit::Role::TextInput, "Access code")
-                .type_text(pretend::ACCESS_CODE);
-            harness.run_steps(2);
-            harness.get_by_label("Connect").click();
-            for _ in 0..20 {
-                std::thread::sleep(Duration::from_millis(20));
-                harness.step();
-            }
+        if printers::has(name) || name.starts_with("printers") {
+            printers::act(name, &mut harness);
         }
         if name.starts_with("scripts") {
             let folder = tempfile::tempdir().unwrap();
@@ -1034,7 +935,7 @@ fn main() {
         if *name == "busy" {
             harness.state_mut().shell.workspace.run(Command::Slice);
             harness.run_steps(2);
-        } else {
+        } else if *name != "send-uploading" {
             harness.run_steps(12);
         }
         let path = Path::new(&dir).join(format!("{name}.png"));

@@ -270,9 +270,15 @@ impl Shell {
     }
 
     fn printer_chip(&mut self, ui: &mut Ui) {
-        let Some(entry) = self.workspace.printer_chip(&self.printers) else { return };
+        let Some(entry) = self.workspace.printer_chip(&self.printers) else {
+            if ui.add(Button::quiet("Add printer").icon(Icon::Plus).height(size::PRIMARY)).clicked() {
+                self.add_connection();
+            }
+            return;
+        };
         let done = entry.job.as_ref().and_then(|(_, done)| *done);
         let status = match entry.mood {
+            _ if entry.sending.is_some() => Status::Busy(entry.sending.unwrap_or_default()),
             Mood::Ready | Mood::Finished => Status::Good,
             Mood::Printing | Mood::GettingReady => Status::Busy(done.unwrap_or(0.0)),
             Mood::Paused | Mood::Stopped => Status::Attention,
@@ -285,7 +291,7 @@ impl Shell {
             for entry in self.workspace.printer_entries(&self.printers) {
                 let item = MenuItem::new(&entry.name).checked(entry.is_in_use).detail(&entry.text);
                 if item.show(ui).clicked() {
-                    chosen = Some(entry.connection);
+                    chosen = Some(entry.id);
                     ui.close();
                 }
             }
@@ -296,20 +302,21 @@ impl Shell {
             }
         };
         let chip = StatusChip::new(Id::unique("printer-chip"), &entry.name, &entry.text, status);
+        let chip = chip.brief(&entry.brief);
         let response = chip.show(ui, Some(menu)).on_hover_text(format!("{}: {}", entry.name, entry.text));
         if response.clicked() {
-            chosen = Some(entry.connection);
+            chosen = Some(entry.id);
         }
         if is_adding {
             self.add_connection();
-        } else if let Some(connection) = chosen {
-            self.show_printer(connection);
+        } else if let Some(id) = chosen {
+            self.show_printer(&id);
         }
     }
 
-    /// Goes to a printer, or to the place where it can be connected.
-    pub(super) fn show_printer(&mut self, connection: Option<String>) {
-        self.workspace.show(Goal::Printer(connection.map_or(PrinterPage::Overview, PrinterPage::One)));
+    /// Goes to a printer, whether it is connected yet or not. See `PrinterEntry::id`.
+    pub(super) fn show_printer(&mut self, id: &str) {
+        self.workspace.show(Goal::Printer(PrinterPage::One(id.into())));
     }
 
     // ---- Below the places ----

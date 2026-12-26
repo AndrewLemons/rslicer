@@ -4,7 +4,7 @@ use std::sync::Arc;
 
 use egui::{Align, Color32, Id, Layout, Ui, vec2};
 use rslicer_device::{Command as Order, FilamentSlot, SlotId};
-use rslicer_ui::theme::{Type, colors};
+use rslicer_ui::theme::{Type, colors, size, space};
 use rslicer_ui::{Button, Select, SelectItem, dialog, label, label_color, swatch};
 
 use crate::state::project::FILAMENT_COLORS;
@@ -48,20 +48,19 @@ impl Shell {
         let modal = dialog(ui.ctx(), Id::unique("edit spool")).show(ui.ctx(), |ui| {
             let c = colors(ui);
             ui.set_width(WIDTH);
-            label(ui, &format!("What is in {}?", work.name), Type::Heading);
+            ui.spacing_mut().item_spacing.y = space::M;
+            label(ui, &format!("What is in {}?", work.name), Type::Title);
             let text = "For spools without a tag that the printer can read. The printer remembers it until the spool is changed.";
-            label_color(ui, text, Type::Small, c.ink_2);
-            ui.add_space(8.0);
+            label_color(ui, text, Type::Body, c.ink_2);
             let items: Vec<_> =
                 work.rows.filament_items().into_iter().map(|item| SelectItem { star: None, ..item }).collect();
             let select = Select::new("Filament on the spool", Id::unique("spool-filament")).width(WIDTH);
             if let (_, Some(chosen)) = select.show(ui, &items, work.chosen) {
                 work.chosen = Some(chosen);
             }
-            ui.add_space(8.0);
             label_color(ui, "Color", Type::Small, c.ink_2);
             ui.horizontal_wrapped(|ui| {
-                ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
+                ui.spacing_mut().item_spacing = vec2(space::XS, space::XS);
                 for (i, color) in FILAMENT_COLORS.into_iter().enumerate() {
                     if swatch(ui, rgb(color), "", &format!("Color {}", i + 1), 28.0).clicked() {
                         work.color = rgb(color);
@@ -72,12 +71,14 @@ impl Shell {
                 ui.color_edit_button_srgba(&mut work.color);
                 label(ui, "Any color", Type::Body);
             });
-            ui.add_space(12.0);
+            ui.add_space(space::XS);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-                if ui.add_enabled(work.chosen.is_some(), Button::primary("Tell the printer")).clicked() {
+                ui.spacing_mut().item_spacing.x = space::M;
+                let tell = Button::primary("Tell the printer").height(size::PRIMARY);
+                if ui.add_enabled(work.chosen.is_some(), tell).clicked() {
                     done = Some(true);
                 }
-                if ui.add(Button::new("Cancel")).clicked() {
+                if ui.add(Button::new("Cancel").height(size::PRIMARY)).clicked() {
                     done = Some(false);
                 }
             });

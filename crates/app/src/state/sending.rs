@@ -7,10 +7,12 @@ use rslicer_device::{
     PrinterStatus, SlotId, Storage, UploadJob,
 };
 
+use rslicer_model::PlateId;
+
 use super::printer::{Complaint, Mood, complaints, error_text, is_wished, progress_text};
 use super::result::duration;
 use super::tone::{Notice, Tone};
-use super::workspace::{Details, Look, Order, Workspace, plate_label};
+use super::workspace::{Details, Look, Order, Workspace, counted, plate_label};
 use crate::printers::Printers;
 use crate::printers::spools::{
     Fit, Need, Spool, assign, choice, fit, is_blocked_by_holder, is_other_color, spools,
@@ -61,7 +63,13 @@ impl Sending {
 pub struct SendPage {
     /// Of the plate, or of the file on show.
     pub title: String,
-    /// Time, material and layers; the build surface; the printer it was sliced for.
+    /// To show a picture of it. `None` for a file.
+    pub plate: Option<PlateId>,
+    /// "4 h 57 min".
+    pub time: String,
+    /// "86 g · 160 layers".
+    pub amount: String,
+    /// The build surface; the printer it was sliced for.
     pub facts: Vec<String>,
     pub exceptions: Option<Exceptions>,
     /// The user's printers. Without any, the page offers to add one.
@@ -198,7 +206,8 @@ impl SwitchKind {
             Self::CalibrateFlow => "For filaments the printer does not know",
             Self::CalibrateVibration => "After moving the printer",
             Self::InspectFirstLayer => "Stops if it went wrong",
-            Self::SelfTest | Self::Timelapse => "",
+            Self::SelfTest => "Checks motors, heaters and sensors before it starts",
+            Self::Timelapse => "The video stays on the printer",
         }
     }
 
@@ -268,12 +277,9 @@ impl Workspace {
         let is_viewing = self.is_viewing();
         let summary = self.summary(plate).filter(|_| is_viewing || self.is_sliced(plate))?;
         let title = if is_viewing { self.name() } else { self.document().plate_name(plate) };
-        let mut facts = vec![format!(
-            "{} · {:.0} g · {} layers",
-            duration(summary.seconds),
-            summary.grams,
-            summary.layers
-        )];
+        let amount = format!("{:.0} g · {}", summary.grams, counted(summary.layers, "layer"));
+        let time = duration(summary.seconds);
+        let mut facts = Vec::new();
         let mut exceptions = None;
         if !is_viewing {
             let (surfaces, surface) = self.build_plates();
@@ -290,7 +296,8 @@ impl Workspace {
         let targets = self.targets(printers);
         let target = self.target(printers, &mut notices);
         let delivery = target.and_then(|target| self.delivery(printers, target, &mut notices));
-        Some(SendPage { title, facts, exceptions, printers: targets, delivery, notices })
+        let plate = (!is_viewing).then_some(plate);
+        Some(SendPage { title, plate, time, amount, facts, exceptions, printers: targets, delivery, notices })
     }
 
     fn exceptions(&mut self) -> Option<Exceptions> {
@@ -344,7 +351,7 @@ impl Workspace {
             let progress = status.as_deref().and_then(progress_text);
             SendTarget {
                 id: config.id.clone(),
-                name: config.name.clone(),
+                name: self.name_of_connection(&config.id),
                 detail: match progress {
                     Some(progress) => progress,
                     None if *is_other => self.model_name(&config.model),
@@ -364,8 +371,8 @@ impl Workspace {
         if !self.is_viewing() && self.is_other_model(&config) {
             let model = self.sliced_for();
             let text = format!(
-                "This was sliced for the {model}. On the {}, it may fail or cause damage.",
-                config.name
+                "This was sliced for the {model}. On {}, it may fail or cause damage.",
+                self.name_of_connection(&config.id)
             );
             notices.push(Notice::new(Tone::Warning, text));
         }
@@ -473,7 +480,7 @@ impl Workspace {
         });
         let no_connection = target.online().is_none().then_some(NO_CONNECTION);
         let send = SendButton {
-            label: "Only send the file",
+            label: "Send without printing",
             is_risky: false,
             obstacle: checked.obstacle.or(no_connection),
         };
@@ -656,7 +663,7 @@ fn line(need: &Need, chosen: Option<SlotId>, spools: &[Spool], extruders: usize)
     let material = if need.material.is_empty() { "filament" } else { &need.material };
     let notice = match (fits, spool) {
         (Some(Fit::Good), Some(spool)) if is_other_color(need, spool) => {
-            Some(Notice::new(Tone::Plain, "It will look different: this spool has another color."))
+            Some(Notice::new(Tone::Warning, "It will look different: this spool has another color."))
         }
         (Some(Fit::Good), _) => None,
         (Some(Fit::Unknown), _) => {
@@ -775,7 +782,9 @@ mod tests {
         sending.map("p", std::slice::from_ref(&abs), &spools, 1);
         assert_eq!(sending.chosen, [Some(spools[0].id)], "this one fits");
         let (row, is_ready) = line(&abs, sending.chosen[0], &spools, 1);
-        assert!(is_ready && row.notice.unwrap().text.contains("another color"), "but it is remarked on");
+        let notice = row.notice.unwrap();
+        assert!(is_ready && notice.tone == Tone::Warning, "but it is remarked on");
+        assert!(notice.text.contains("another color"));
     }
 
     #[test]

@@ -170,7 +170,8 @@ impl Pretended {
         status.chamber = None;
         status.commands_locked = self.config.address.contains("locked");
         if self.config.address.starts_with("busy") {
-            status.activity = Activity::Printing;
+            let is_paused = self.config.address.contains("paused");
+            status.activity = if is_paused { Activity::Paused } else { Activity::Printing };
             status.job = Some(Job {
                 name: "Lamp shade - Plate 2.gcode.3mf".into(),
                 percent: 43.0,
@@ -212,7 +213,15 @@ impl Printer for Pretended {
         }
         Capabilities {
             storages: false,
-            controls: Controls { chamber: false, speed: SpeedControl::Levels, ..simulated.controls.clone() },
+            controls: Controls {
+                chamber: false,
+                speed: SpeedControl::Levels,
+                motors_off: false,
+                restart_firmware: false,
+                emergency_stop: false,
+                ..simulated.controls.clone()
+            },
+            camera: !self.config.address.contains("blind"),
             print_options: PrintSwitches {
                 level_bed: true,
                 calibrate_vibration: true,

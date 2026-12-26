@@ -144,6 +144,74 @@ pub fn progress_facts(status: &PrinterStatus) -> Option<String> {
     Some(text)
 }
 
+/// The state in words that take less room, down to one or two. None if the long form is that short already.
+pub fn brief_texts(mood: Mood, status: Option<&PrinterStatus>) -> Vec<String> {
+    let progress = status.filter(|status| status.activity.is_busy()).and_then(|status| {
+        let left = status.job.as_ref()?.remaining.filter(|left| !left.is_zero());
+        let done = format!("{:.0}%", progress(status)? * 100.0);
+        Some((left.map(|left| format!("{done} · {}", duration(left.as_secs_f32()))), done))
+    });
+    match (mood, progress) {
+        (Mood::Printing, Some((with_time, done))) => with_time.into_iter().chain([done]).collect(),
+        // The sign beside it says that nothing is wrong, and there is nothing to know but the name.
+        (Mood::NotConnected | Mood::Connecting | Mood::Offline | Mood::Online | Mood::Ready, _) => Vec::new(),
+        (Mood::GettingReady, _) => vec![mood.label().into(), "Starting".into()],
+        (Mood::Blocked, _) => vec!["Blocked".into()],
+        _ => vec![mood.label().into()],
+    }
+}
+
+/// What the printer is working on, or was last, for a large display.
+#[derive(Clone, PartialEq, Debug)]
+pub struct JobOnShow {
+    pub name: String,
+    /// "Printing", "Paused", "Finished".
+    pub state: &'static str,
+    pub tone: Tone,
+    /// From 0 to 1, `None` as long as it is not known.
+    pub done: Option<f32>,
+    /// "Layer 112 of 260".
+    pub layer: Option<String>,
+    pub left: Option<Duration>,
+    pub elapsed: Option<Duration>,
+    /// It is over, one way or the other.
+    pub is_over: bool,
+}
+
+pub fn job(status: &PrinterStatus) -> Option<JobOnShow> {
+    let job = status.job.as_ref().filter(|job| !job.name.is_empty())?;
+    let mood = Mood::of(Some(status), false);
+    let is_over = matches!(mood, Mood::Finished | Mood::Stopped);
+    if !is_over && !status.activity.is_busy() {
+        return None;
+    }
+    let done = if mood == Mood::Finished { Some(1.0) } else { progress(status) };
+    // While it gets ready, the printer may still tell about the print before this one.
+    let is_known = !gets_ready(status) && mood != Mood::Finished;
+    let layer = job.layer.zip(job.layers.filter(|layers| *layers > 0)).filter(|_| is_known);
+    let is_new = status.activity == Activity::Preparing;
+    Some(JobOnShow {
+        name: job.name.clone(),
+        state: mood.label(),
+        tone: mood.tone(),
+        done,
+        layer: layer.map(|(layer, layers)| format!("Layer {layer} of {layers}")),
+        left: job.remaining.filter(|left| !left.is_zero() && !is_over && !is_new),
+        elapsed: job.elapsed.filter(|elapsed| !elapsed.is_zero() && !is_new),
+        is_over,
+    })
+}
+
+/// The time on the clock when `left` has gone by: "18:40", or "Tue 09:20" if that is not today.
+pub fn done_at<Z: chrono::TimeZone>(now: &chrono::DateTime<Z>, left: Duration) -> Option<String>
+where
+    Z::Offset: std::fmt::Display,
+{
+    let end = now.clone().checked_add_signed(chrono::TimeDelta::from_std(left).ok()?)?;
+    let is_today = end.date_naive() == now.date_naive();
+    Some(end.format(if is_today { "%H:%M" } else { "%a %H:%M" }).to_string())
+}
+
 /// "42% · 1 h 03 min left", "Paused: the filament ran out", "Ready".
 pub fn state_text(mood: Mood, status: Option<&PrinterStatus>) -> String {
     let Some(status) = status else { return mood.label().into() };
@@ -201,6 +269,7 @@ pub enum Section {
     Spools,
     Move,
     FansAndSpeed,
+    Maintenance,
     Connection,
     /// The settings of the printer.
     Profile,
@@ -213,6 +282,7 @@ impl Section {
             Self::Spools => "Spools",
             Self::Move => "Move",
             Self::FansAndSpeed => "Fans and speed",
+            Self::Maintenance => "Maintenance",
             Self::Connection => "Connection",
             Self::Profile => "Profile",
         }
@@ -284,6 +354,98 @@ pub fn temperatures(
     let chamber =
         status.chamber.map(|heat| of(Heater::Chamber, "Chamber".into(), heat, can.chamber.then_some(65.0)));
     nozzles.chain(plate).chain(chamber).collect()
+}
+
+/// "PLA, 215 °C": what the nozzle can be heated to for what is loaded, by what the printer says about its spools.
+pub fn nozzle_goals(status: &PrinterStatus, can: &Controls) -> Vec<(String, u16)> {
+    let mut goals: Vec<(String, u16)> = Vec::new();
+    let slots = status.filaments.iter().flat_map(|unit| &unit.slots);
+    for slot in slots.filter(|slot| can.nozzle && slot.loaded && !slot.material.is_empty()) {
+        let Some((low, high)) = slot.nozzle_range.filter(|(low, _)| *low > 0) else { continue };
+        if goals.iter().all(|(material, _)| *material != slot.material) {
+            goals.push((slot.material.clone(), (low + high) / 2));
+        }
+    }
+    goals
+}
+
+/// What switches off everything that is hot or on its way there. Empty during a print, which would fail.
+pub fn cooling(temperatures: &[Temperature], status: &PrinterStatus) -> Vec<Order> {
+    let hot = temperatures.iter().filter(|heat| heat.goal > 0.0 && heat.most.is_some());
+    let orders = hot.map(|heat| heat.heater.order(0));
+    orders.filter(|order| !status.activity.is_busy() && order.check(status.activity).is_ok()).collect()
+}
+
+// ---- Maintenance ----
+
+/// Something that the printer does by itself to work well.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Upkeep {
+    pub label: &'static str,
+    pub about: &'static str,
+    pub order: Order,
+    /// Why it does not work now.
+    pub obstacle: Option<&'static str>,
+    /// What has to be sure before.
+    pub asks: Asks,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Asks {
+    Nothing,
+    /// The nozzle goes down to the plate.
+    IsPlateClear,
+    /// It ends everything, whatever the printer is doing.
+    IsMeant,
+}
+
+pub fn upkeep(status: &PrinterStatus, can: &Controls) -> Vec<Upkeep> {
+    let why = match status.activity {
+        Activity::Unknown => "The printer does not say what it is doing.",
+        _ => "Not while it is printing.",
+    };
+    let of = |is_there: bool, label, about, order: Order, asks| {
+        let obstacle = order.check(status.activity).is_err().then_some(why);
+        is_there.then_some(Upkeep { label, about, order, obstacle, asks })
+    };
+    let all = [
+        of(
+            can.calibrate,
+            "Level the plate",
+            "Measures the plate again. Takes a few minutes",
+            Order::Calibrate { bed: true, vibration: false },
+            Asks::IsPlateClear,
+        ),
+        of(
+            can.calibrate,
+            "Calibrate vibrations",
+            "After moving the printer or tightening its belts. It gets loud",
+            Order::Calibrate { bed: false, vibration: true },
+            Asks::IsPlateClear,
+        ),
+        of(
+            can.motors_off,
+            "Switch the motors off",
+            "Lets you move the axes by hand",
+            Order::MotorsOff,
+            Asks::Nothing,
+        ),
+        of(
+            can.restart_firmware,
+            "Restart the firmware",
+            "After an emergency stop, or a change of its configuration",
+            Order::RestartFirmware,
+            Asks::Nothing,
+        ),
+        of(
+            can.emergency_stop,
+            "Emergency stop",
+            "Cuts off motors and heaters at once",
+            Order::EmergencyStop,
+            Asks::IsMeant,
+        ),
+    ];
+    all.into_iter().flatten().collect()
 }
 
 // ---- Fans, speed and light ----
@@ -429,7 +591,7 @@ impl SpoolAction {
         match self {
             Self::Load { .. } => "Load into the nozzle",
             Self::Unload => "Unload",
-            Self::Describe => "Say what it is…",
+            Self::Describe => "Name this spool…",
             Self::ReadTag => "Read the tag again",
         }
     }
@@ -512,7 +674,9 @@ fn tile(status: &PrinterStatus, can: &Controls, unit: &FilamentUnit, slot: &Fila
         about += ", in the nozzle";
     }
 
-    let allows = |order: &Order| can.change_filament && order.check(status.activity).is_ok();
+    let allows = |order: &Order| {
+        can.change_filament && !status.commands_locked && order.check(status.activity).is_ok()
+    };
     // Also in a pause, to change filament in the middle of a print.
     let can_change = allows(&Order::UnloadFilament);
     let celsius = slot.nozzle_range.map_or(220, |(low, high)| (low + high) / 2);
@@ -657,6 +821,69 @@ mod tests {
     }
 
     #[test]
+    fn states_get_shorter_where_there_is_little_room() {
+        let job = Job {
+            name: "Lamp".into(),
+            percent: 42.0,
+            remaining: Some(Duration::from_secs(3780)),
+            layer: Some(3),
+            layers: Some(9),
+            ..Job::default()
+        };
+        let mut status = PrinterStatus { job: Some(job), ..online(Activity::Printing) };
+        let brief = |status: &PrinterStatus| brief_texts(Mood::of(Some(status), false), Some(status));
+        assert_eq!(brief(&status), ["42% · 1 h 03 min", "42%"]);
+        let shown = super::job(&status).unwrap();
+        assert_eq!(
+            (shown.state, shown.done, shown.layer.as_deref()),
+            ("Printing", Some(0.42), Some("Layer 3 of 9"))
+        );
+        status.activity = Activity::Paused;
+        assert_eq!(brief(&status), ["Paused"]);
+        status.activity = Activity::Finished;
+        let shown = super::job(&status).unwrap();
+        assert_eq!((shown.done, shown.layer, shown.left, shown.is_over), (Some(1.0), None, None, true));
+        status.activity = Activity::Preparing;
+        assert_eq!(super::job(&status).unwrap().left, None, "that is about the print before");
+        status.activity = Activity::Idle;
+        assert_eq!((super::job(&status), brief(&status)), (None, Vec::new()));
+    }
+
+    #[test]
+    fn maintenance_waits_for_the_print() {
+        let can = Controls { calibrate: true, emergency_stop: true, nozzle: true, ..Controls::default() };
+        let works = |activity| -> Vec<(&'static str, bool)> {
+            upkeep(&online(activity), &can).iter().map(|one| (one.label, one.obstacle.is_none())).collect()
+        };
+        let all = |on| [("Level the plate", on), ("Calibrate vibrations", on), ("Emergency stop", true)];
+        assert_eq!(works(Activity::Idle), all(true));
+        assert_eq!(works(Activity::Paused), all(false));
+        assert!(upkeep(&online(Activity::Idle), &Controls::default()).is_empty());
+
+        let heat = Temperature {
+            heater: Heater::Plate,
+            name: "Plate".into(),
+            now: 20.0,
+            goal: 60.0,
+            most: Some(120.0),
+        };
+        assert_eq!(
+            cooling(std::slice::from_ref(&heat), &online(Activity::Idle)),
+            [Order::Bed { celsius: 0 }]
+        );
+        assert_eq!(cooling(std::slice::from_ref(&heat), &online(Activity::Printing)), []);
+        assert_eq!(cooling(&[Temperature { goal: 0.0, ..heat }], &online(Activity::Idle)), []);
+    }
+
+    #[test]
+    fn the_end_of_a_print_names_the_day_if_it_is_another() {
+        use chrono::TimeZone;
+        let now = chrono::Utc.with_ymd_and_hms(2024, 5, 6, 22, 30, 0).unwrap();
+        let at = |minutes: u64| done_at(&now, Duration::from_secs(minutes * 60)).unwrap();
+        assert_eq!((at(63).as_str(), at(120).as_str()), ("23:33", "Tue 00:30"));
+    }
+
+    #[test]
     fn nothing_is_run_into_by_hand() {
         let mut status = online(Activity::Idle);
         assert_eq!(movement(&status).obstacle, None);
@@ -692,11 +919,11 @@ mod tests {
             groups[0].tiles[tile].actions.iter().filter(|(_, on)| *on).map(|(a, _)| a.label()).collect()
         };
         assert_eq!(spool_groups(&status, &can)[0].title.as_deref(), Some("AMS A · 24 °C"));
-        assert_eq!(works(&status, 0), ["Unload", "Say what it is…", "Read the tag again"]);
-        assert_eq!(works(&status, 1), ["Say what it is…"], "there is nothing in it");
+        assert_eq!(works(&status, 0), ["Unload", "Name this spool…", "Read the tag again"]);
+        assert_eq!(works(&status, 1), ["Name this spool…"], "there is nothing in it");
         let tiles = &spool_groups(&status, &can)[0].tiles;
         assert_eq!((&*tiles[0].about, &*tiles[1].material), ("A1: Unknown, in the nozzle", "Empty"));
         status.activity = Activity::Printing;
-        assert_eq!(works(&status, 0), ["Say what it is…"]);
+        assert_eq!(works(&status, 0), ["Name this spool…"]);
     }
 }

@@ -3,6 +3,7 @@
 mod frame;
 mod late;
 mod presets;
+mod printers;
 mod trust;
 
 use late::has;
@@ -442,7 +443,7 @@ fn a_printer_is_found_verified_and_added() {
     press(&mut harness, Modifiers::COMMAND, Key::A);
     fill(&mut harness, "Access code", pretend::ACCESS_CODE);
     harness.get_by_label("Connect").click();
-    wait_for(&mut harness, "Filaments");
+    wait_for(&mut harness, "Spools");
     let connections = &workspace(&mut harness).prefs.connections;
     assert_eq!((connections.len(), connections[0].serial.as_str()), (1, pretend::SERIAL));
     assert_eq!(connections[0].trust.pins.len(), 1);

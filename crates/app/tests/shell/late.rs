@@ -59,7 +59,9 @@ pub fn has(harness: &Harness<'static, App>, label: &str) -> bool {
 }
 
 pub fn says(harness: &Harness<'static, App>, text: &str) -> bool {
-    harness.query_all_by(|node| node.value().is_some_and(|value| value.contains(text))).next().is_some()
+    // The words of a card are the label of the card.
+    let has = |words: Option<String>| words.is_some_and(|words| words.contains(text));
+    harness.query_all_by(|node| has(node.value()) || has(node.label())).next().is_some()
 }
 
 /// Clicks on a button or an item of a menu.

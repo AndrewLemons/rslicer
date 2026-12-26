@@ -3,7 +3,7 @@
 use rslicer_device::{PrinterConfig, SlotFilament, UploadJob};
 use rslicer_formats::Format;
 use rslicer_orca::bambu;
-use rslicer_presets::{FilamentOffer, Offers};
+use rslicer_presets::{FilamentOffer, Installed, Offers};
 use tempfile::TempDir;
 
 use super::*;
@@ -266,7 +266,7 @@ impl Workspace {
         }
         if self.needs_printer() {
             // There is nothing to lose, and this is what the user would do next.
-            self.use_model(&model);
+            self.add_printer(&model.key, Some(&connection.name), &Installed::default());
             return;
         }
         let text = format!("This project is for {}", self.model_name(&self.printer_model()));
