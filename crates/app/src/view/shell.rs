@@ -1,11 +1,10 @@
 //! The frame of the window: the scene under everything, and the [`Layout`] that says where each region goes.
 
-use egui::{Align2, Id, InnerResponse, Pos2, Rect, Response, Sense, Ui, UiBuilder, Vec2, pos2, vec2};
+use egui::{Align2, Id, InnerResponse, Pos2, Rangef, Rect, Response, Sense, Ui, UiBuilder, Vec2, pos2, vec2};
 use rslicer_ui::theme::{motion, size, space};
 use rslicer_ui::{Backdrop, EdgeHandle, Surface};
 
 use super::{Region, Shell};
-use crate::state::command::Command;
 use crate::state::stage::{Place, Side};
 
 const GAP: f32 = space::GAP;
@@ -20,14 +19,19 @@ const CONTROLS: Vec2 = vec2(size::CAPSULE, 3.0 * size::PRIMARY + size::CAPSULE);
 /// The axes, and half of the disc they are on.
 const NAVIGATOR: f32 = 28.0;
 const DISC: f32 = 41.0;
+/// Around the axes and what is below them, as wide as the disc.
+const CLUSTER: f32 = 2.0 * DISC + GAP;
 /// What the G-code leaves for the scene beside it.
-const FOOT_LEAST: f32 = 400.0;
-/// With this much room between them, they leave as much free at the other side.
-const FOOT_EVEN: f32 = 520.0;
+const BESIDE_CODE: f32 = 300.0;
 /// With less room than this, the view controls stand above the scrubber or the dock and not beside them.
 const FOOT_NARROW: f32 = 240.0;
 const LAYER_RULE: f32 = 64.0;
-const SCRUBBER: f32 = 680.0;
+/// The scrubber where there is room, and what it needs for all that is in it.
+const SCRUBBER: [f32; 2] = [760.0, 560.0];
+/// The curve of layer heights beside the plate.
+const CURVE: f32 = 140.0;
+/// Something small that floats under the top row.
+const PILL: f32 = size::PRIMARY + space::XS;
 /// How wide the column with G-code can be.
 pub(super) const CODE: std::ops::RangeInclusive<f32> = 300.0..=560.0;
 const SHEET: Vec2 = vec2(880.0, 640.0);
@@ -70,6 +74,8 @@ pub(super) struct Needs {
     /// The last of it with padding, and with more words.
     pub state: f32,
     pub whole: f32,
+    /// A printer stands beside the primary button.
+    pub has_printer: bool,
 }
 
 /// How the width of the top row is shared.
@@ -83,16 +89,14 @@ struct Shares {
 }
 
 impl Needs {
-    /// What matters least gives way first. The project and what is next are as wide as the panel below them where there is
-    /// room, or wider if they need it.
-    fn share(&self, room: f32, left: f32, inspector: f32) -> Shares {
+    /// What matters least gives way first: empty room, the word on the printer, then the names of the places. The project and
+    /// what is next end where the panel below them does, and are wider only if a name and the button do not fit in there.
+    /// `None` is for a panel that is not there.
+    fn share(&self, room: f32, left: Option<f32>, inspector: Option<f32>) -> Shares {
         let all = self.steps;
         let one = all.min(1);
         let ways = [
-            (Words::Places, 2, all, 2),
-            (Words::Places, 1, all, 2),
             (Words::Places, 1, all, 1),
-            (Words::None, 1, all, 2),
             (Words::None, 1, all, 1),
             (Words::None, 1, one, 1),
             (Words::None, 1, 0, 1),
@@ -107,7 +111,7 @@ impl Needs {
             steps,
         });
         let spare = |way: &Shares| room - way.project - way.next - self.of(way.words);
-        let mut way = ways.into_iter().find(|way| spare(way) >= 0.0).unwrap_or(ways[8]);
+        let mut way = ways.into_iter().find(|way| spare(way) >= 0.0).unwrap_or(ways[5]);
         let mut spare = spare(&way);
         if spare < 0.0 {
             // Only on the smallest of screens. The name of the printer can be cut further, its mark says the rest.
@@ -118,12 +122,17 @@ impl Needs {
             spare -= more;
             *width += more;
         };
-        widen(&mut way.next, self.next[2]);
-        widen(&mut way.project, self.project[2] + of_steps(way.steps));
-        widen(&mut way.next, inspector);
-        widen(&mut way.project, left);
-        widen(&mut way.next, self.state);
-        widen(&mut way.next, self.whole);
+        let has_names = way.words != Words::None;
+        match inspector.filter(|_| self.has_printer) {
+            Some(edge) => widen(&mut way.next, edge),
+            None if has_names => widen(&mut way.next, self.next[2]),
+            None => {}
+        }
+        widen(&mut way.project, left.unwrap_or(self.project[2] + of_steps(way.steps)));
+        if inspector.is_none() && has_names {
+            widen(&mut way.next, self.state);
+            widen(&mut way.next, self.whole);
+        }
         if way.words == Words::Places && room - way.project - way.next >= self.of(Words::All) {
             way.words = Words::All;
         }
@@ -152,11 +161,28 @@ pub(super) struct Parts {
     pub has_rule: bool,
     /// How wide the column with G-code beside it is, if it is there.
     pub code: Option<f32>,
+    /// Tools are used here: there is a dock, and a strip above it whenever one is in use.
+    pub has_tools: bool,
+    /// The curve of layer heights stands at the right edge.
+    pub has_curve: bool,
+    /// How many pills stay under the top row for as long as something is on.
+    pub pills: usize,
     pub needs: Needs,
     /// How wide the dock is with names, and with icons only.
     pub dock: [f32; 2],
-    /// How wide the view controls are in a row, with names.
-    pub controls: f32,
+    /// How wide the view controls are in a row, all of them and only the ones with names.
+    pub controls: [f32; 2],
+}
+
+/// How the view controls stand.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Controls {
+    /// All of them side by side.
+    Row,
+    /// The two with names. The others are in the menu of the second.
+    Named,
+    /// On top of each other, by their icons only.
+    Upright,
 }
 
 /// Where everything is in this frame. Regions ask it, and never decide it for themselves.
@@ -174,25 +200,30 @@ pub(super) struct Layout {
     /// `None` while folded. While it moves, a part of it is outside of the window.
     pub left: Option<Rect>,
     pub inspector: Option<Rect>,
-    /// What no panel covers once all of them have stopped moving: the camera keeps the plate in its middle.
+    /// The one place that says where the scene is free, once all panels have stopped moving: nothing is ever in it but the
+    /// `cluster` and what stands at the objects. What tools and jobs bring along has its room kept, so that nothing moves when
+    /// they come. The camera frames things in here.
     pub free: Rect,
-    /// The scene between the panels as they are now. Whatever floats over it is placed in here.
+    /// The axes and the view controls, at the lower left end of the scene.
+    pub cluster: Option<Rect>,
+    /// The scene between the panels as they are now.
     pub stage: Rect,
     /// Names give way to icons in the dock.
     pub is_dock_compact: bool,
-    /// The view controls stand on top of each other, by their icons only.
-    pub has_upright_controls: bool,
+    pub controls: Controls,
     pub layer_rule: Rect,
+    /// The curve of layer heights.
+    pub curve: Option<Rect>,
     /// The commands of a layer, beside the rule.
     pub code: Option<Rect>,
     pub scrubber: Rect,
     foot: Slot,
-    /// Middle and width of what is directly above the dock.
-    above: [f32; 2],
-    /// How wide the view controls are.
-    controls: f32,
-    /// Where they end at the bottom.
-    controls_foot: f32,
+    /// From where to where there can be something directly above the dock.
+    above: Rangef,
+    /// Where the view controls are.
+    controls_place: Rect,
+    /// The pills that stay.
+    pills: usize,
 }
 
 /// A place for something that is as large as what is in it.
@@ -202,6 +233,8 @@ pub(super) struct Slot {
     pub pivot: Align2,
     pub at: Pos2,
     pub most: Vec2,
+    /// It moves aside from `at` as far as needed to stay in here.
+    pub within: Rangef,
     pub backdrop: Option<Backdrop>,
 }
 
@@ -212,7 +245,10 @@ impl Layout {
         let (left, inspector) = widths(parts, inner.width());
 
         let top = inner.with_max_y(inner.top() + size::CAPSULE);
-        let shares = parts.needs.share(top.width() - 2.0 * GAP, left, inspector);
+        let edge = |fold: Fold, width: f32| fold.is_open.then_some(width);
+        let (edges, room) =
+            ([edge(parts.left, left), edge(parts.inspector, inspector)], top.width() - 2.0 * GAP);
+        let shares = parts.needs.share(room, edges[0], edges[1]);
         let Shares { project, next, words, steps } = shares;
         let between = top.with_min_x(top.left() + project + GAP).with_max_x(top.right() - next - GAP);
         let room = between.width().max(0.0);
@@ -239,58 +275,75 @@ impl Layout {
         let mut free = body
             .with_min_x(body.left() + taken(parts.left, left))
             .with_max_x(body.right() - taken(parts.inspector, inspector));
-        if chrome.is_open {
-            free.max.y -= FOOT + GAP;
-        }
+        let settled = free;
+
+        // At the right edge, from there on.
         let rule = if parts.has_rule { LAYER_RULE + GAP } else { 0.0 };
-        free.max.x -= rule;
-        // The G-code takes its own room, or lies over the plate where there is too little.
+        // The G-code is as high as the stage, or ends above the bottom row where that needs the width.
         let beside_rule = stage.with_max_x(stage.right() - rule);
-        let has_column = parts.code.is_some_and(|width| beside_rule.width() - width - GAP >= FOOT_LEAST);
+        let has_column = parts.code.is_some_and(|width| beside_rule.width() - width - GAP >= BESIDE_CODE);
         let column = parts.code.filter(|_| has_column).map_or(0.0, |width| width + GAP);
-        free.max.x -= column;
         let code = parts.code.map(|width| {
-            let most = beside_rule.width() - if has_column { 0.0 } else { 2.0 * DISC + GAP };
+            let most = beside_rule.width() - if has_column { 0.0 } else { CLUSTER };
             let foot = if has_column { 0.0 } else { 2.0 * (FOOT + GAP) };
             beside_rule
                 .with_min_x(beside_rule.right() - width.min(most))
                 .with_max_y(beside_rule.bottom() - foot)
         });
+        let covered = code.map_or(0.0, |code| code.width() + GAP);
+        free.max.x -= rule + covered + if parts.has_curve { CURVE + GAP } else { 0.0 };
 
-        // The dock or the scrubber, the strips above it and the plate share the middle of what is free. The view controls take
-        // the same from both sides of it, or in a narrow window from their side only.
-        let mut room = beside_rule.with_max_x(beside_rule.right() - column);
-        let has_upright_controls = parts.dock[0] + 2.0 * (parts.controls + GAP) > room.width();
-        let controls = if has_upright_controls { 2.0 * DISC } else { parts.controls } + GAP;
-        let is_even = room.width() - 2.0 * controls >= FOOT_EVEN;
-        let has_low_controls = room.width() - controls >= FOOT_NARROW;
-        if has_low_controls && !is_even {
-            room.min.x += controls;
-            if chrome.is_open {
-                free.min.x += controls;
-            }
-        }
-        let most = (room.width() - if is_even { 2.0 * controls } else { 0.0 }).max(0.0);
+        // The bottom row: the view controls at its left end, and the dock or the scrubber in the middle of what is free, or as
+        // close to that as the controls let it.
+        let row = beside_rule.with_max_x(beside_rule.right() - column);
+        let foot = if parts.has_tools { parts.dock } else { SCRUBBER };
+        let wanted = if parts.has_tools { parts.dock[0] } else { SCRUBBER[1] };
+        let [all, named] = parts.controls;
+        let controls = if wanted + 2.0 * (all + GAP) <= row.width() {
+            Controls::Row
+        } else if wanted + named + GAP <= row.width() {
+            Controls::Named
+        } else {
+            Controls::Upright
+        };
+        let beside = match controls {
+            Controls::Row => all + GAP,
+            Controls::Named => named + GAP,
+            Controls::Upright => CLUSTER,
+        };
+        let has_low_controls = row.width() - beside >= FOOT_NARROW;
+        let lane = if has_low_controls { row.with_min_x(row.left() + beside) } else { row };
+        let most = lane.width().max(0.0);
         let is_dock_compact = parts.dock[0] > most;
-        let dock = parts.dock[usize::from(is_dock_compact)].min(most);
-        let scrubber = SCRUBBER.min(most);
-        let center = room.center().x;
+        let width = if parts.has_tools { foot[usize::from(is_dock_compact)] } else { foot[0] }.min(most);
+        let center = (row.center().x).clamp(lane.left() + width / 2.0, lane.right() - width / 2.0);
         let down = vec2(0.0, (1.0 - chrome.share) * (FOOT + 3.0 * GAP));
         let foot = Slot {
             pivot: Align2::CENTER_BOTTOM,
             at: pos2(center, stage.bottom()) + down,
-            most: vec2(dock, FOOT),
+            most: vec2(width, FOOT),
+            within: lane.x_range(),
             backdrop: None,
         };
-        // Beside the controls if those are above the dock.
-        let above = if has_low_controls {
-            [center, most]
-        } else {
-            [center + controls / 2.0, room.width() - controls]
-        };
+        let above = Rangef::new((row.left() + CLUSTER).min(row.right()), row.right());
+
         let controls_foot = foot.at.y - if has_low_controls { 0.0 } else { FOOT + GAP };
-        let corner = pos2(center - scrubber / 2.0, stage.bottom() - FOOT);
-        Self {
+        let controls_size = match controls {
+            Controls::Row => vec2(all, FOOT),
+            Controls::Named => vec2(named, FOOT),
+            Controls::Upright => CONTROLS,
+        };
+        let controls_left =
+            stage.left() + if controls == Controls::Upright { DISC - CONTROLS.x / 2.0 } else { 0.0 };
+        let controls_place =
+            Rect::from_min_size(pos2(controls_left, controls_foot - controls_size.y), controls_size);
+
+        if chrome.is_open {
+            let strip = if parts.has_tools { FOOT + GAP } else { 0.0 };
+            free.max.y -= FOOT + GAP + strip;
+            free.min.y += parts.pills.max(1) as f32 * (PILL + GAP);
+        }
+        let mut layout = Self {
             window,
             backdrop: None,
             project: top.with_max_x(top.left() + project).translate(up),
@@ -301,21 +354,34 @@ impl Layout {
             left: (parts.left.share > 0.0).then_some(at_left),
             inspector: (parts.inspector.share > 0.0).then_some(at_right),
             free,
+            cluster: None,
             stage,
             is_dock_compact,
-            has_upright_controls,
+            controls,
             layer_rule: stage.with_min_x(stage.right() - LAYER_RULE),
+            curve: None,
             code,
-            scrubber: Rect::from_min_size(corner, vec2(scrubber, FOOT)).translate(down),
+            scrubber: foot.rect(),
             foot,
             above,
-            controls: parts.controls,
-            controls_foot,
+            controls_place,
+            pills: parts.pills,
+        };
+        if chrome.is_open {
+            // Panels on their way take it along.
+            let ahead = vec2(settled.left() - stage.left(), 0.0);
+            let axes = layout.navigator().map(|(at, _)| Rect::from_center_size(at, Vec2::splat(2.0 * DISC)));
+            let cluster = axes.map_or(controls_place, |axes| axes.union(controls_place)).expand(GAP);
+            layout.cluster = Some(cluster.translate(ahead));
+            let from = free.right() + GAP + stage.right() - settled.right();
+            let curve = Rect::from_x_y_ranges(from..=from + CURVE, stage.top()..=free.bottom());
+            layout.curve = parts.has_curve.then_some(curve);
         }
+        layout
     }
 
     fn slot(&self, pivot: Align2, at: Pos2, most: Vec2) -> Slot {
-        Slot { pivot, at, most, backdrop: self.backdrop }
+        Slot { pivot, at, most, within: self.window.x_range(), backdrop: self.backdrop }
     }
 
     /// The tool dock.
@@ -325,32 +391,33 @@ impl Layout {
 
     /// Directly above the dock or the scrubber: the options of the tool in use, and what else needs a hand on it for now.
     pub fn strip(&self) -> Slot {
-        let [center, width] = self.above;
-        let at = pos2(center, self.foot.at.y - FOOT - GAP);
-        self.slot(Align2::CENTER_BOTTOM, at, vec2(width.max(0.0), self.stage.height() / 2.0))
+        let at = pos2(self.foot.at.x, self.foot.at.y - FOOT - GAP);
+        let most = vec2(self.above.span(), self.stage.height() / 2.0);
+        Slot { within: self.above, ..self.slot(Align2::CENTER_BOTTOM, at, most) }
     }
 
-    /// Buttons for looking at the plate, on one axis with the navigator above them.
+    /// Buttons for looking at the plate, below the navigator.
     pub fn view_controls(&self) -> Slot {
-        if self.has_upright_controls {
-            let at = pos2(self.stage.left() + DISC, self.controls_foot);
-            return self.slot(Align2::CENTER_BOTTOM, at, CONTROLS);
-        }
-        let at = pos2(self.stage.left(), self.controls_foot);
-        self.slot(Align2::LEFT_BOTTOM, at, vec2(self.controls, FOOT))
+        let place = self.controls_place;
+        self.slot(Align2::CENTER_BOTTOM, place.center_bottom(), place.size())
     }
 
     /// Center and radius of the axes, above the view controls. There are none in very low windows.
     pub fn navigator(&self) -> Option<(Pos2, f32)> {
-        let below = if self.has_upright_controls { CONTROLS.y } else { FOOT };
-        let at = pos2(self.stage.left() + DISC, self.controls_foot - below - GAP - DISC);
+        let at = pos2(self.stage.left() + DISC, self.controls_place.top() - GAP - DISC);
         (self.stage.height() > 360.0).then_some((at, NAVIGATOR))
     }
 
-    /// Under the Places capsule: a job, or what is to be known about the plate as a whole.
+    /// Under the Places capsule: a job, or what is to be known about the plate as a whole. Below the pills that stay.
     pub fn job(&self) -> Slot {
-        let at = pos2(self.places.center().x, self.stage.top());
-        self.slot(Align2::CENTER_TOP, at, vec2(self.stage.width(), size::CAPSULE))
+        self.pill(self.pills)
+    }
+
+    /// One of the places under the Places capsule, from the top.
+    pub fn pill(&self, index: usize) -> Slot {
+        let at = pos2(self.places.center().x, self.stage.top() + index as f32 * (PILL + GAP));
+        let within = self.free.x_range();
+        Slot { within, ..self.slot(Align2::CENTER_TOP, at, vec2(within.span().max(0.0), PILL)) }
     }
 
     /// The bottom center of the messages, above `strip` if that is in use.
@@ -390,7 +457,16 @@ fn widths(parts: &Parts, room: f32) -> (f32, f32) {
 impl Slot {
     /// Where it is when it takes all of its room.
     pub fn rect(&self) -> Rect {
-        self.pivot.anchor_size(self.at, self.most)
+        self.place(self.most)
+    }
+
+    fn place(&self, size: Vec2) -> Rect {
+        let rect = self.pivot.anchor_size(self.at, size);
+        if rect.width() > self.within.span() + 0.5 {
+            return rect;
+        }
+        let aside = (self.within.min - rect.left()).max(0.0) - (rect.right() - self.within.max).max(0.0);
+        rect.translate(vec2(aside, 0.0))
     }
 
     /// Draws `surface` with `add` in it.
@@ -407,7 +483,7 @@ impl Slot {
     /// Draws what brings its own surface. It is placed by the size that it had in the frame before.
     pub fn float<R>(self, ui: &mut Ui, id: Id, add: impl FnOnce(&mut Ui) -> R) -> InnerResponse<R> {
         let known: Option<Vec2> = ui.data(|d| d.get_temp(id));
-        let rect = self.pivot.anchor_size(self.at, known.unwrap_or(self.most));
+        let rect = self.place(known.unwrap_or(self.most));
         let cover = cover(ui, id, rect);
         let place = Rect::from_min_size(rect.min, self.most);
         let mut child = ui.new_child(UiBuilder::new().id_salt(id).max_rect(place));
@@ -445,18 +521,27 @@ impl Shell {
         };
         let left = fold("left panel", Side::Left, w.panel(Side::Left).is_some());
         let has_inspector = w.panel(Side::Inspector).is_some() && w.has_inspector();
-        Layout::new(&Parts {
+        let mut layout = Layout::new(&Parts {
             window,
             left,
             inspector: fold("inspector", Side::Inspector, has_inspector),
             chrome: Fold { width: 0.0, is_open: !is_focused, share: share("chrome", !is_focused) },
-            has_rule: place == Place::Preview,
-            code: (place == Place::Preview && w.is_on(Command::GcodeText) && w.shows_toolpaths())
-                .then_some(self.viewport.code_width()),
+            has_rule: place == Place::Preview || self.shows_print(),
+            code: w.shows_code().then_some(self.viewport.code_width()),
+            has_tools: place == Place::Prepare && !w.is_viewing(),
+            has_curve: place == Place::Prepare && w.shows_curve(),
+            pills: w.lasting().len(),
             needs: self.top_needs(ui),
             dock: [false, true].map(|is_compact| self.dock_width(ui, is_compact)),
             controls: Self::controls_width(ui),
-        })
+        });
+        if place == Place::Printers {
+            // The card about the print stands at the bottom, and nothing else.
+            layout.free.min.y = layout.stage.top();
+            layout.free.max.y = layout.stage.bottom() - self.watched_foot() - GAP;
+            layout.cluster = None;
+        }
+        layout
     }
 
     /// A panel at the side, with the edge that makes it wider.
@@ -500,6 +585,7 @@ impl Shell {
             pivot: Align2::CENTER_BOTTOM,
             at,
             most: vec2(layout.stage.width(), size::CAPSULE),
+            within: layout.stage.x_range(),
             backdrop: layout.backdrop,
         };
         let margin = egui::Margin::symmetric(12, 4);
@@ -527,6 +613,9 @@ mod tests {
             chrome: fold(0.0),
             has_rule: false,
             code: None,
+            has_tools: true,
+            has_curve: false,
+            pills: 0,
             needs: Needs {
                 project: [130.0, 160.0, 200.0],
                 step: 25.0,
@@ -535,9 +624,10 @@ mod tests {
                 next: [220.0, 270.0, 310.0],
                 state: 330.0,
                 whole: 390.0,
+                has_printer: true,
             },
             dock: [600.0, 360.0],
-            controls: 260.0,
+            controls: [260.0, 150.0],
         }
     }
 
@@ -547,39 +637,76 @@ mod tests {
 
     #[test]
     fn nothing_overlaps_however_small_the_window_is() {
-        for (width, height) in
-            [(1440.0, 900.0), (2560.0, 1440.0), (1180.0, 700.0), (900.0, 600.0), (680.0, 442.0)]
-        {
-            for (has_rule, code) in [(false, None), (true, None), (true, Some(360.0))] {
-                let mut parts = Parts { has_rule, code, ..parts(width, height) };
+        let sizes = [
+            (1440.0, 900.0),
+            (2560.0, 1440.0),
+            (1180.0, 700.0),
+            (960.0, 600.0),
+            (900.0, 600.0),
+            (680.0, 442.0),
+        ];
+        for (width, height) in sizes {
+            for (has_rule, code, has_curve) in
+                [(false, None, false), (false, None, true), (true, None, false), (true, Some(300.0), false)]
+            {
+                let pills = usize::from(has_curve);
+                let has_tools = !has_rule;
+                let mut parts = Parts { has_rule, code, has_curve, has_tools, pills, ..parts(width, height) };
                 if width < 1180.0 {
                     parts = folded(parts);
+                }
+                if (code.is_some() && width < 1300.0) || (has_curve && width < 780.0) {
+                    parts.inspector = Fold { is_open: false, share: 0.0, ..parts.inspector };
                 }
                 let layout = Layout::new(&parts);
                 let foot = if has_rule { layout.scrubber } else { layout.dock().rect() };
                 let mut all = vec![layout.project, layout.places, layout.next, foot];
-                all.extend(layout.left.into_iter().chain(layout.inspector));
+                all.extend(layout.left.into_iter().chain(layout.inspector).chain(layout.curve));
                 all.extend(has_rule.then_some(layout.layer_rule));
-                // Without room for a column of its own the code lies over the plate.
-                all.extend(layout.code.filter(|code| code.bottom() == layout.stage.bottom()));
+                all.extend(layout.code);
                 all.push(layout.view_controls().rect());
-                all.push(layout.strip().rect().with_min_y(layout.strip().at.y - FOOT));
+                all.push(layout.job().rect());
+                let strip = layout.strip();
+                let across = strip.within;
+                all.extend(has_tools.then(|| Rect::from_x_y_ranges(across, strip.at.y - FOOT..=strip.at.y)));
                 all.extend(
                     layout.navigator().map(|(at, _)| Rect::from_center_size(at, Vec2::splat(2.0 * DISC))),
                 );
                 for (i, one) in all.iter().enumerate() {
                     assert!(layout.window.contains_rect(*one), "{width} x {height}: {one:?} sticks out");
                     for other in &all[i + 1..] {
-                        let common = one.intersect(*other);
-                        assert!(
-                            common.width() <= 0.1 || common.height() <= 0.1,
-                            "{width} x {height}: {one:?} and {other:?}"
-                        );
+                        assert!(is_apart(*one, *other), "{width} x {height}: {one:?} and {other:?}");
                     }
+                    let is_cluster = layout.cluster.is_some_and(|cluster| cluster.contains_rect(*one));
+                    // A job comes and goes, and must not move the plate.
+                    let is_job = pills > 0 && *one == layout.job().rect();
+                    let is_free = is_job || is_apart(*one, layout.free);
+                    assert!(is_free || is_cluster, "{width} x {height}: {one:?} in {}", layout.free);
                 }
                 assert!(foot.width() > 180.0, "{width}: {foot:?}");
+                let beside = layout.free.right() - layout.cluster.unwrap().right();
+                assert!(
+                    beside > 130.0 && layout.free.height() > 150.0,
+                    "{width}: {beside} in {}",
+                    layout.free
+                );
             }
         }
+    }
+
+    fn is_apart(one: Rect, other: Rect) -> bool {
+        let common = one.intersect(other);
+        common.width() <= 0.1 || common.height() <= 0.1
+    }
+
+    #[test]
+    fn choosing_a_tool_moves_nothing() {
+        let without = Layout::new(&parts(1440.0, 900.0));
+        assert!(without.free.bottom() <= without.strip().at.y - FOOT, "the strip has its place already");
+        let one = Layout::new(&Parts { pills: 1, ..parts(1440.0, 900.0) });
+        assert_eq!(without.free, one.free, "and so has the first pill");
+        let two = Layout::new(&Parts { pills: 2, ..parts(1440.0, 900.0) });
+        assert!(two.free.top() > one.free.top());
     }
 
     #[test]
@@ -594,14 +721,20 @@ mod tests {
     }
 
     #[test]
-    fn the_plate_and_what_is_below_it_share_one_axis() {
-        for (width, has_rule) in [(1440.0, false), (1440.0, true), (2560.0, false), (900.0, true)] {
-            let parts = Parts { has_rule, ..parts(width, 900.0) };
+    fn the_plate_and_what_is_below_it_share_one_axis_where_there_is_room() {
+        for (width, has_rule, controls) in [
+            (2560.0, false, Controls::Row),
+            (2560.0, true, Controls::Row),
+            (1440.0, false, Controls::Named),
+            (900.0, true, Controls::Upright),
+        ] {
+            let parts = Parts { has_rule, has_tools: !has_rule, ..parts(width, 900.0) };
             let layout = Layout::new(&if width < 1180.0 { folded(parts) } else { parts });
             let foot = if has_rule { layout.scrubber } else { layout.dock().rect() };
-            assert!((layout.free.center().x - foot.center().x).abs() < 0.1, "{width}: {layout:?}");
-            assert!((layout.strip().at.x - foot.center().x).abs() < 0.1, "{width}: {layout:?}");
-            assert_eq!(layout.has_upright_controls, width < 2000.0);
+            let aside = foot.center().x - layout.free.center().x;
+            assert_eq!(layout.controls, controls, "{width}");
+            assert!(if width > 2000.0 { aside.abs() < 0.1 } else { (0.0..60.0).contains(&aside) }, "{aside}");
+            assert_eq!(layout.strip().at.x, foot.center().x);
             assert!(
                 !has_rule || layout.free.right() <= layout.layer_rule.left(),
                 "the plate is beside the rule"
@@ -613,9 +746,14 @@ mod tests {
     fn the_places_are_in_the_middle_of_the_window_if_they_can_be() {
         let layout = Layout::new(&parts(1440.0, 900.0));
         assert_eq!((layout.places.center().x, layout.places.width()), (720.0, 530.0));
-        assert_eq!((layout.project.width(), layout.next.width()), (250.0, 390.0), "words have their room");
+        assert_eq!((layout.project.width(), layout.next.width()), (248.0, 320.0), "as the panels");
+        assert_eq!(layout.project.right(), layout.left.expect("open").right());
+        assert_eq!(layout.next.left(), layout.inspector.expect("open").left());
         let narrow = Layout::new(&folded(parts(900.0, 600.0)));
-        assert!(narrow.places.width() == 310.0 && narrow.next.width() == 310.0, "{narrow:?}");
+        assert!(narrow.places.width() == 310.0 && narrow.next.width() == 320.0, "{narrow:?}");
+        let mut alone = folded(parts(1440.0, 900.0));
+        alone.inspector.is_open = false;
+        assert_eq!(Layout::new(&alone).next.width(), 390.0, "without a panel, words have their room");
     }
 
     #[test]
@@ -625,7 +763,7 @@ mod tests {
         let mut seen = Vec::new();
         for room in (510..1500).rev() {
             let room = room as f32;
-            let now = needs.share(room, 248.0, 320.0);
+            let now = needs.share(room, None, None);
             assert!(now.project + now.next + needs.of(now.words) <= room, "{room}: {now:?}");
             assert!(now.project - now.steps as f32 * needs.step >= needs.project[0], "{room}: {now:?}");
             assert!(now.next >= needs.next[0], "{room}: {now:?}");
@@ -639,9 +777,11 @@ mod tests {
         assert_eq!(seen, expected);
         let last = last.expect("many");
         assert_eq!((last.project, last.next), (130.0, 220.0), "nothing is left to give");
-        // The printer is named before the places are, and says a word on how it is doing before the project has all of its name.
-        let small = needs.share(690.0, 248.0, 320.0);
-        assert_eq!((small.words, small.next), (Words::None, 310.0));
+        // The word on the printer goes before the names of the places, and does not come back in their room.
+        let small = needs.share(800.0, None, None);
+        assert_eq!((small.words, small.next), (Words::Places, 280.0));
+        let smaller = needs.share(780.0, None, None);
+        assert_eq!((smaller.words, smaller.next), (Words::None, 270.0));
     }
 
     #[test]
