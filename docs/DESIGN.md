@@ -539,7 +539,8 @@ secondary ink.
 - `view/visit.rs` moves the keyboard focus into a page or sheet that opens, and back to where it was when it closes.
 - No literal sizes or colors in `view`: tokens only. Positions come from the shell's layout, never from counting.
 - `cargo run -p rslicer-app --example shots -- DIR [name]` renders every screen without a window; look at them
-  after each visual change. A selection is in `docs/screenshots/`.
+  after each visual change. A selection is in
+  `docs/screenshots/`, each named after its scene in `crates/app/examples/shots`.
 
 ## Performance and memory
 
