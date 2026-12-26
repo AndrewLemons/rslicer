@@ -2,6 +2,7 @@
 
 use glam::{DAffine3, DQuat};
 use rslicer_config::CustomGcodeItem;
+use rslicer_config::enums::BedType;
 use rslicer_geometry::Aabb as Bounds;
 use rslicer_mesh::Feature;
 use rslicer_model::{Part, PartKind};
@@ -364,10 +365,62 @@ impl Workspace {
         });
     }
 
+    /// The selection keeps its places, except for copies that would end up in something that stands there.
     pub fn move_to_plate(&mut self, plate: PlateId) {
         let ids: Vec<_> = self.selected().collect();
-        self.edit("Move to plate", None, |d| d.move_to_plate(&ids, Some(plate)));
+        let volume = self.resolved.volume.clone();
+        self.edit("Move to plate", None, |d| {
+            let there: Vec<_> = d.on_plate(plate).filter(|(_, copy)| !ids.contains(&copy.id)).collect();
+            let taken: Vec<_> = there.iter().map(|(object, copy)| object.bounds(&copy.transform)).collect();
+            d.move_to_plate(&ids, None);
+            for (count, id) in ids.iter().enumerate() {
+                let Some((object, copy)) = d.instance(*id) else { continue };
+                let own = object.bounds(&copy.transform);
+                let is_apart = |other: &Bounds<DVec3>| {
+                    let (a, b) = (own.min.max(other.min), own.max.min(other.max));
+                    a.x >= b.x || a.y >= b.y
+                };
+                if count < EASY_TO_PLACE && !taken.iter().all(is_apart) {
+                    let spot = free_spot(d, plate, &volume, own.size().truncate()).extend(0.0);
+                    let shift = (spot - own.center()).with_z(0.0);
+                    d.transform_instances(&[*id], DAffine3::from_translation(shift));
+                }
+                d.move_to_plate(&[*id], Some(plate));
+            }
+        });
         self.plate = plate;
+    }
+
+    /// The same with a plate that is made for it.
+    pub fn move_to_new_plate(&mut self) {
+        let ids: Vec<_> = self.selected().collect();
+        let plate = self.edit("Move to a new plate", None, |document| {
+            let plate = document.add_plate();
+            document.move_to_plate(&ids, Some(plate));
+            plate
+        });
+        self.plate = plate;
+        self.requests.push(Request::Frame(self.plate_bounds(plate)));
+    }
+
+    /// What the plate on show is printed on. `None` for what the whole project is.
+    pub fn set_plate_surface(&mut self, surface: Option<BedType>) {
+        let plate = self.plate;
+        self.edit("Change build surface", None, |document| {
+            let Some(plate) = document.plates.get_mut(plate) else { return };
+            match surface {
+                Some(surface) => plate.settings.set(keys::BED_TYPE, surface),
+                None => _ = plate.settings.remove(keys::BED_TYPE),
+            }
+        });
+    }
+
+    /// What the selected part does.
+    pub fn set_part_kind(&mut self, kind: PartKind) {
+        let Some(part) = self.selection.part else { return };
+        if !self.edit("Change what a part does", None, |document| document.set_part_kind(part, kind)) {
+            self.fail("An object needs at least one solid part.");
+        }
     }
 
     /// Why nothing can be inserted between the layers on show, if so.

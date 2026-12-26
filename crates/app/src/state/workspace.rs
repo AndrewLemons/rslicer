@@ -47,11 +47,13 @@ use super::connecting::ConnectionForm;
 use super::layers::Layers;
 use super::measuring::Ruler;
 use super::placing::Typing;
+use super::preferences::{PreferencesPage, PreferencesView};
 use super::prefs::Prefs;
 use super::project;
 use super::questions::Questions;
+use super::recording::Recording;
 use super::resolved::Resolved;
-use super::result::Summary;
+use super::result::{Basis as Made, Summary};
 use super::section::Section;
 use super::sending::Sending;
 use super::settings_list::{self, Editor, Target};
@@ -59,6 +61,7 @@ use super::settings_view::{SettingsView, Tier};
 use super::shelf::{Imported, Reading, Shelf, Task, Told};
 use super::skipping::Skipping;
 use super::stage::{InspectorPage, LibraryTab, Place, PrinterPage, Sheet, Side, Stage, Surface};
+use super::tree::{Renamed, Tree};
 use crate::engine::{
     self, Calibration, Engine, EngineError, Fix, Opened, Problem, Severity, Shape, SliceRequest, Sliced,
 };
@@ -211,6 +214,8 @@ pub enum Request {
     FindSetting,
     Frame(Aabb),
     View(View),
+    Minimize,
+    FullScreen,
     /// Nothing is lost by it any more.
     Quit,
 }
@@ -251,6 +256,8 @@ pub enum Pending {
 pub struct Outcome {
     pub fingerprint: u64,
     pub sliced: Arc<Sliced>,
+    /// The state of the project that it is of.
+    pub(super) basis: Made,
 }
 
 /// Draws plates for files.
@@ -285,7 +292,7 @@ enum Done {
     Shaped(Shaped),
     Lettered(lettering::Lettered),
     Checked(PlateId, u64, Vec<Problem>),
-    Sliced(PlateId, u64, Result<Sliced, EngineError>),
+    Sliced(PlateId, u64, Made, Result<Sliced, EngineError>),
     // These come with what they were computed from.
     Arranged(SliceRequest, Result<Vec<(InstanceId, DAffine3)>, EngineError>),
     Filled(SliceRequest, InstanceId, Result<Vec<DAffine3>, EngineError>),
@@ -324,6 +331,12 @@ pub struct Workspace {
     /// Which nozzle's values the settings show where they can differ, counted from zero.
     pub(super) nozzle: usize,
     pub settings: SettingsView,
+    pub tree: Tree,
+    pub preferences: PreferencesView,
+    /// The command that is getting new keys.
+    pub(super) recording: Option<Recording>,
+    /// What was last run from the palette, the latest first.
+    pub(super) last_run: Vec<Command>,
     history: History<Document>,
     /// Changes of the user's presets, by the state of the project after them. Taking back the step takes them back.
     library_steps: HashMap<u64, Vec<rslicer_presets::Change>>,
@@ -432,6 +445,10 @@ impl Workspace {
             requests: Vec::new(),
             nozzle: 0,
             settings: SettingsView::default(),
+            tree: Tree::default(),
+            preferences: PreferencesView::default(),
+            recording: None,
+            last_run: Vec::new(),
             resolved: Arc::new(Resolved::new(&Document::default(), &Default::default())),
             basis: Basis::default(),
             offers: presets::Cached::default(),
@@ -763,6 +780,11 @@ impl Workspace {
         self.jobs.get(JobKey::Slice(plate.0)).map(|job| job.progress())
     }
 
+    /// For how long a plate is being sliced already.
+    pub fn slicing_time(&self, plate: PlateId) -> Option<Duration> {
+        self.jobs.get(JobKey::Slice(plate.0)).map(|job| job.started.elapsed())
+    }
+
     /// Jobs worth showing.
     pub fn activity(&self) -> impl Iterator<Item = &crate::jobs::Job> {
         let is_look = matches!(self.task, Some(Task::Look));
@@ -968,8 +990,8 @@ impl Workspace {
             Done::Checked(plate, fingerprint, problems) => {
                 self.problems.insert(plate, (fingerprint, problems));
             }
-            Done::Sliced(plate, fingerprint, Ok(sliced)) => {
-                self.results.insert(plate, Outcome { fingerprint, sliced: Arc::new(sliced) });
+            Done::Sliced(plate, fingerprint, basis, Ok(sliced)) => {
+                self.results.insert(plate, Outcome { fingerprint, sliced: Arc::new(sliced), basis });
             }
             Done::Arranged(job, Ok(_)) | Done::Filled(job, _, Ok(_)) if !self.is_as_before(&job) => {
                 let text = "The plate changed in the meantime, so everything stayed where it is. Try again.";
@@ -988,7 +1010,7 @@ impl Workspace {
             | Done::Saved(_, _, _, Err(e))
             | Done::Exported(_, Err(e))
             | Done::Packed(Err(e))
-            | Done::Sliced(_, _, Err(e))
+            | Done::Sliced(.., Err(e))
             | Done::Arranged(_, Err(e))
             | Done::Filled(_, _, Err(e))
             | Done::Viewed(_, Err(e))
@@ -1104,9 +1126,10 @@ impl Workspace {
         }
         self.slicing.insert(plate, fingerprint);
         let (engine, job) = (self.engine.clone(), self.job(plate));
+        let basis = Made::of(self.document(), &self.resolved, plate);
         let label = format!("Slicing {}", self.document().plate_name(plate));
         self.jobs.start(JobKey::Slice(plate.0), label, move |ctx| {
-            Done::Sliced(plate, fingerprint, engine.slice(&job, ctx))
+            Done::Sliced(plate, fingerprint, basis, engine.slice(&job, ctx))
         });
     }
 
@@ -1194,6 +1217,12 @@ impl Workspace {
                     | Library
                     | Libraries
                     | Shortcuts
+                    | About
+                    | CloseFile
+                    | DefaultLines
+                    | Minimize
+                    | FullScreen
+                    | Quit
             );
         }
         match command {
@@ -1230,6 +1259,16 @@ impl Workspace {
                 self.document().on_plate(plate).next().is_some()
             }
             NextPlate | PreviousPlate | DeletePlate => self.document().plates.len() > 1,
+            PlateLeft => self.document().plates.index_of(plate).is_some_and(|at| at > 0),
+            PlateRight => self.document().plates.last().is_some_and(|last| last.id != plate),
+            MoveUp | MoveDown => self.can_step_objects(command == MoveUp),
+            Rename => self.to_rename().is_some(),
+            OwnSettings => selected,
+            AddRange => self.selected_objects().len() == 1,
+            EditLettering => self.selected_lettering().is_some(),
+            Reveal => self.file.is_some(),
+            CloseFile => false,
+            DefaultLines => !self.shows_usual_lines(),
             Slice => self.has_printable(plate) && !self.is_blocked(plate) && !self.is_sliced(plate),
             SliceAnyway => self.can_pass(plate),
             StopSlicing => self.is_slicing(plate),
@@ -1251,26 +1290,12 @@ impl Workspace {
         self.prefs.tier = tier;
     }
 
-    /// Gives a command its keys, and says so if another one loses them.
-    pub fn bind(&mut self, command: Command, keys: &str) {
-        let lost = self.shortcuts.bind(command, keys);
-        self.prefs.shortcuts.clone_from(self.shortcuts.custom());
-        if let Some(lost) = lost {
-            let text = format!("“{}” no longer has a shortcut", lost.title().trim_end_matches('…'));
-            self.note(NoteKind::Info, text, None);
-        }
-    }
-
-    pub fn restore_shortcuts(&mut self) {
-        self.shortcuts.reset();
-        self.prefs.shortcuts.clear();
-    }
-
     /// Whether what a command switches is on: a tool, a way of looking, a panel.
     pub fn is_on(&self, command: Command) -> bool {
         use Command as C;
         match command {
             C::Orthographic => self.prefs.orthographic,
+            C::AutoSlice => self.prefs.auto_slice,
             C::Overhangs => self.shows_overhangs,
             C::Section => self.section.is_some(),
             C::GcodeText => self.layers.shows_gcode,
@@ -1280,6 +1305,11 @@ impl Workspace {
             C::Prepare => self.stage.place() == Place::Prepare,
             C::Preview => self.stage.place() == Place::Preview,
             C::Printers => self.stage.place() == Place::Printers,
+            C::TogglePrintable => {
+                let mut copies = self.selected().filter_map(|id| self.document().instance(id)).peekable();
+                copies.peek().is_some() && copies.all(|(_, copy)| copy.printable)
+            }
+            C::LockPlate => self.document().plate(self.plate).is_some_and(|plate| plate.locked),
             C::Select => self.tool == Tool::Select,
             C::Move => self.tool == Tool::Move,
             C::Rotate => self.tool == Tool::Rotate,
@@ -1307,6 +1337,45 @@ impl Workspace {
                 self.ask(Pending::New);
             }
             C::New => self.start_new(),
+            C::Reveal => {
+                if let Some(path) = &self.file {
+                    reveal(path);
+                }
+            }
+            C::CloseFile => self.close_view(),
+            C::Quit => self.ask(Pending::Quit),
+            C::Minimize => self.requests.push(Request::Minimize),
+            C::FullScreen => self.requests.push(Request::FullScreen),
+            C::About => {
+                self.preferences.page = PreferencesPage::About;
+                self.show(Surface::Sheet(Sheet::Preferences));
+            }
+            C::DefaultLines => self.show_usual_lines(),
+            C::Rename => {
+                if let Some(what) = self.to_rename() {
+                    self.begin_renaming(what);
+                }
+            }
+            C::EditLettering => {
+                if let Some(part) = self.selected_lettering() {
+                    self.edit_lettering(part);
+                }
+            }
+            C::OwnSettings => self.show_own_settings(),
+            C::AddRange => {
+                if let Some(object) = self.selected_objects().first().copied() {
+                    self.add_range(object);
+                }
+            }
+            C::MoveUp | C::MoveDown => self.step_objects(command == C::MoveUp),
+            C::RenamePlate => self.begin_renaming(Renamed::Plate(self.plate)),
+            C::PlateLeft | C::PlateRight => {
+                let at = self.document().plates.index_of(self.plate).unwrap_or(0);
+                self.put_plate(
+                    self.plate,
+                    if command == C::PlateLeft { at.saturating_sub(1) } else { at + 1 },
+                );
+            }
             C::Open => self.requests.push(Request::PickOpen),
             C::Import => self.requests.push(Request::PickImport),
             C::Save => self.save_project(),
@@ -1444,7 +1513,8 @@ impl Workspace {
             }
             C::LockPlate => {
                 let plate = self.plate;
-                self.edit("Lock plate", None, |d| {
+                let label = if self.is_on(command) { "Unlock plate" } else { "Lock plate" };
+                self.edit(label, None, |d| {
                     if let Some(plate) = d.plates.get_mut(plate) {
                         plate.locked = !plate.locked;
                     }
@@ -1489,6 +1559,20 @@ impl Workspace {
     /// Whether a sheet lies over what the command is about, so that no key may do it unseen.
     pub fn is_covered(&self, command: Command) -> bool {
         self.stage.sheet().is_some() && is_about_plate(command)
+    }
+
+    /// What a command from the keyboard means where the focus is: on a plate, *Delete* does not mean the objects. Unless some
+    /// were selected since: they are what was dealt with last.
+    pub fn meant(&self, command: Command) -> Command {
+        if !self.tree.is_on_plates || !self.selection.is_empty() {
+            return command;
+        }
+        match command {
+            Command::Delete => Command::DeletePlate,
+            Command::Rename => Command::RenamePlate,
+            Command::Duplicate => Command::DuplicatePlate,
+            command => command,
+        }
     }
 
     /// Closes or cancels the most local thing.
@@ -1548,7 +1632,11 @@ fn is_about_plate(command: Command) -> bool {
     );
     let is_view = command.group() == Group::View && !matches!(command, Printers | LeftPanel | RightPanel);
     let changes_it = matches!(command, Copy | Paste | Duplicate | Delete | SelectAll | Deselect);
-    !shows_it && (is_view || changes_it || matches!(command.group(), Group::Object | Group::Plate))
+    // What has been sliced goes to a printer from anywhere.
+    let is_step =
+        matches!(command, Slice | SliceAnyway | SliceAll | StopSlicing | AutoSlice | Print | SendFile);
+    let is_of_plate = matches!(command.group(), Group::Object | Group::Plate) && !is_step;
+    !shows_it && (is_view || changes_it || is_of_plate)
 }
 
 /// Errors of libraries are written to follow a colon.

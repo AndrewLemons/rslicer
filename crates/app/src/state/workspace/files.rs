@@ -288,7 +288,7 @@ impl Workspace {
         self.viewing = Some(Viewing {
             name: file_name(&path),
             path,
-            outcome: Outcome { fingerprint: 0, sliced: Arc::new(sliced) },
+            outcome: Outcome { fingerprint: 0, sliced: Arc::new(sliced), basis: Default::default() },
             volume: volume.map(Arc::new),
             colors,
             package,
@@ -613,6 +613,7 @@ impl Workspace {
         self.partly_read = None;
         self.stage.forget_project();
         self.settings.forget_project();
+        self.tree.forget_project();
         self.stage.go(Place::Prepare);
         self.refresh();
         self.requests.push(Request::Frame(self.plate_bounds(self.plate)));

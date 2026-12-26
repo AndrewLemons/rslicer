@@ -19,6 +19,7 @@ macro_rules! commands {
     };
 }
 
+/// The menu that a command is in, which is also where the list of shortcuts has it.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Group {
     File,
@@ -26,13 +27,22 @@ pub enum Group {
     View,
     Object,
     Plate,
-    Print,
+    Printers,
+    Window,
     Help,
 }
 
 impl Group {
-    pub const ALL: [Group; 7] =
-        [Self::File, Self::Edit, Self::View, Self::Object, Self::Plate, Self::Print, Self::Help];
+    pub const ALL: [Group; 8] = [
+        Self::File,
+        Self::Edit,
+        Self::View,
+        Self::Object,
+        Self::Plate,
+        Self::Printers,
+        Self::Window,
+        Self::Help,
+    ];
 
     pub fn title(self) -> &'static str {
         match self {
@@ -41,7 +51,8 @@ impl Group {
             Self::View => "View",
             Self::Object => "Object",
             Self::Plate => "Plate",
-            Self::Print => "Print",
+            Self::Printers => "Printers",
+            Self::Window => "Window",
             Self::Help => "Help",
         }
     }
@@ -54,7 +65,11 @@ commands! {
         Import "import" "Add model to plate…" Import "cmd+I";
         Save "save" "Save project" Save "cmd+S";
         SaveAs "save-as" "Save project as…" Save "cmd+shift+S";
+        Reveal "reveal" "Show project in its folder" FolderOpen "";
+        ExportGcode "export-gcode" "Export G-code…" Download "cmd+G";
+        CloseFile "close-file" "Close G-code file" X "";
         Preferences "preferences" "Preferences" Settings "cmd+,";
+        Quit "quit" "Quit" Power "cmd+Q";
     }
     Edit {
         Undo "undo" "Undo" Undo2 "cmd+Z";
@@ -83,10 +98,11 @@ commands! {
         ViewBack "view-back" "View from back" Square "alt+4";
         ViewLeft "view-left" "View from left" Square "alt+5";
         ViewRight "view-right" "View from right" Square "alt+6";
-        Orthographic "orthographic" "Orthographic or perspective" Box "alt+7";
+        Orthographic "orthographic" "Parallel projection" Box "alt+7";
         Overhangs "overhangs" "Highlight overhangs" Triangle "O";
         Section "section" "Section view" Slice "X";
         GcodeText "gcode-text" "G-code text" Type "C";
+        DefaultLines "default-lines" "Show the default toolpaths" RotateCcw "";
     }
     Object {
         Select "select" "Select" SquareDashed "V";
@@ -94,66 +110,79 @@ commands! {
         Rotate "rotate" "Rotate" Rotate3d "R";
         Scale "scale" "Scale" Scaling "S";
         PlaceOnFace "place-on-face" "Place on face" PlaceFace "F";
-        Measure "measure" "Measure" Ruler "U";
-        LayerHeights "layer-heights" "Layer heights" Layers2 "H";
-        Cut "cut" "Cut" Scissors "K";
-        Simplify "simplify" "Simplify" Triangle "";
-        Combine "combine" "Join or subtract" Boolean "";
-        Carve "carve" "Apply cut-outs" Combine "";
-        Repair "repair" "Repair" Wrench "";
-        BrimEars "brim-ears" "Brim ears" BrimEars "B";
-        PaintSupports "paint-supports" "Paint supports" Supports "P";
-        PaintSeam "paint-seam" "Paint seam" Seam "";
-        PaintColor "paint-color" "Paint color" PaintBucket "N";
-        PaintFuzzy "paint-fuzzy" "Paint fuzzy skin" Fuzzy "";
-        Arrange "arrange" "Arrange plate" LayoutGrid "A";
-        FillPlate "fill-plate" "Fill plate with copies" LayoutGrid "";
         Orient "orient" "Orient for printing" Orbit "Q";
         DropToPlate "drop" "Drop to plate" ArrowDownToLine "D";
         MirrorX "mirror-x" "Mirror left to right" FlipHorizontal "";
         MirrorY "mirror-y" "Mirror front to back" FlipHorizontal "";
         MirrorZ "mirror-z" "Mirror top to bottom" FlipHorizontal "";
         ResetTransform "reset-transform" "Reset rotation and scale" RotateCcw "";
-        Inches "inches" "Take as inches instead" Ruler "";
-        Meters "meters" "Take as meters instead" Ruler "";
+        Cut "cut" "Cut" Scissors "K";
+        PaintSupports "paint-supports" "Paint supports" Supports "P";
+        PaintSeam "paint-seam" "Paint seam" Seam "";
+        PaintColor "paint-color" "Paint color" PaintBucket "N";
+        PaintFuzzy "paint-fuzzy" "Paint fuzzy skin" Fuzzy "";
+        Measure "measure" "Measure" Ruler "U";
+        LayerHeights "layer-heights" "Layer heights" Layers2 "H";
+        BrimEars "brim-ears" "Brim ears" BrimEars "B";
         Split "split" "Split into objects" Split "";
         SplitParts "split-parts" "Split into parts" ListTree "";
         Merge "merge" "Combine into one object" Merge "";
         MakeIndependent "independent" "Make copy independent" Boxes "";
-        TogglePrintable "toggle-printable" "Print or skip" Eye "E";
+        Combine "combine" "Join or subtract" Boolean "";
+        Carve "carve" "Apply cut-outs" Combine "";
+        Simplify "simplify" "Simplify" Triangle "";
+        Repair "repair" "Repair" Wrench "";
+        Inches "inches" "Take as inches instead" Ruler "";
+        Meters "meters" "Take as meters instead" Ruler "";
+        Rename "rename" "Rename" Pencil "F2";
+        EditLettering "edit-lettering" "Change text or drawing" Type "";
+        OwnSettings "own-settings" "Settings of the selection" SlidersHorizontal "";
+        AddRange "add-range" "Add height range" Layers2 "";
+        TogglePrintable "toggle-printable" "Print this object" Eye "E";
+        MoveUp "move-up" "Move up in the list" ArrowUp "";
+        MoveDown "move-down" "Move down in the list" ArrowDown "";
         AddCube "add-cube" "Add cube" Box "";
         AddCylinder "add-cylinder" "Add cylinder" Cylinder "";
         AddSphere "add-sphere" "Add sphere" Circle "";
         AddCone "add-cone" "Add cone" Cone "";
-        AddText "add-text" "Add text" Type "T";
-        AddDrawing "add-drawing" "Add drawing" Image "";
         AddTorus "add-torus" "Add torus" Torus "";
         AddDisc "add-disc" "Add disc" Target "";
+        AddText "add-text" "Add text" Type "T";
+        AddDrawing "add-drawing" "Add drawing" Image "";
     }
     Plate {
+        Slice "slice" "Slice plate" Layers "cmd+R";
+        SliceAnyway "slice-anyway" "Slice anyway" TriangleAlert "";
+        SliceAll "slice-all" "Slice all plates" Layers "cmd+shift+R";
+        StopSlicing "stop-slicing" "Stop slicing" X "";
+        AutoSlice "auto-slice" "Slice automatically" RefreshCw "";
+        Print "print" "Print…" Printer "cmd+P";
+        SendFile "send-file" "Send without printing…" ArrowUp "";
+        Arrange "arrange" "Arrange plate" LayoutGrid "A";
+        FillPlate "fill-plate" "Fill plate with copies" LayoutGrid "";
         NextPlate "next-plate" "Next plate" ChevronRight "]";
         PreviousPlate "previous-plate" "Previous plate" ChevronLeft "[";
         NewPlate "new-plate" "Add plate" Plus "";
         DuplicatePlate "duplicate-plate" "Duplicate plate" Copy "";
+        RenamePlate "rename-plate" "Rename plate" Pencil "";
+        PlateLeft "plate-left" "Move plate left" ArrowLeft "";
+        PlateRight "plate-right" "Move plate right" ArrowRight "";
+        LockPlate "lock-plate" "Lock plate" Lock "";
         DeletePlate "delete-plate" "Delete plate" Trash2 "";
-        LockPlate "lock-plate" "Lock or unlock plate" Lock "";
     }
-    Print {
-        Slice "slice" "Slice plate" Layers "cmd+R";
-        SliceAnyway "slice-anyway" "Slice anyway" TriangleAlert "";
-        SliceAll "slice-all" "Slice all plates" Layers "cmd+shift+R";
-        AutoSlice "auto-slice" "Slice automatically" RefreshCw "";
-        StopSlicing "stop-slicing" "Stop slicing" X "";
-        Print "print" "Print…" Printer "cmd+P";
-        SendFile "send-file" "Send without printing…" ArrowUp "";
-        ExportGcode "export-gcode" "Export G-code…" Download "cmd+G";
+    Printers {
         AddPrinter "add-printer" "Add a printer…" Plus "";
         Calibrate "calibrate" "Calibrate" FlaskConical "";
-        Library "library" "Library" BookOpen "";
+        Library "library" "Library" Library "";
         Libraries "libraries" "Preset libraries" BookOpen "";
+    }
+    Window {
+        Minimize "minimize" "Minimize" Minus "cmd+M";
+        FullScreen "full-screen" "Full screen" Maximize "";
     }
     Help {
         Shortcuts "shortcuts" "Keyboard shortcuts" Keyboard "?";
+        About "about" "About rslicer" Info "";
     }
 }
 
@@ -169,6 +198,27 @@ impl Command {
 
     pub fn title(self) -> &'static str {
         self.facts().2
+    }
+
+    /// Whether a check mark tells how things are now, for which `Workspace::is_on` is asked.
+    pub fn is_switch(self) -> bool {
+        use Command::*;
+        matches!(
+            self,
+            LeftPanel
+                | RightPanel
+                | Focus
+                | Prepare
+                | Preview
+                | Printers
+                | Orthographic
+                | Overhangs
+                | Section
+                | GcodeText
+                | AutoSlice
+                | TogglePrintable
+                | LockPlate
+        )
     }
 
     pub fn icon(self) -> Icon {
@@ -209,7 +259,7 @@ impl Shortcuts {
 
     /// Gives `keys` to `command`, taking them from whoever had them. Returns the command that lost them.
     pub fn bind(&mut self, command: Command, keys: &str) -> Option<Command> {
-        let previous = self.command(keys).filter(|c| *c != command);
+        let previous = self.owner(keys, command);
         if let Some(previous) = previous {
             self.set(previous, "");
         }
@@ -223,6 +273,15 @@ impl Shortcuts {
         } else {
             self.custom.insert(command.id().into(), keys.into());
         }
+    }
+
+    /// Who has these keys, apart from `command` itself.
+    pub fn owner(&self, keys: &str, command: Command) -> Option<Command> {
+        self.command(keys).filter(|owner| *owner != command)
+    }
+
+    pub fn is_custom(&self, command: Command) -> bool {
+        self.custom.contains_key(command.id())
     }
 
     pub fn reset(&mut self) {
