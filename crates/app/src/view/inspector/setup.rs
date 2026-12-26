@@ -220,7 +220,7 @@ impl Shell {
                 None => {}
             }
             menu_divider(ui);
-            if MenuItem::new("Quality settings").icon(Icon::SlidersHorizontal).show(ui).clicked() {
+            if MenuItem::new("Process settings").icon(Icon::SlidersHorizontal).show(ui).clicked() {
                 self.workspace.show_scope(Scope::Print, 0);
                 ui.close();
             }

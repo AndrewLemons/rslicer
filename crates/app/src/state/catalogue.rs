@@ -30,15 +30,6 @@ impl Scope {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Print => "Quality",
-            Self::Filament => "Filament",
-            Self::Printer => "Printer",
-        }
-    }
-
-    /// What it is called in the preferences file.
-    pub fn key(self) -> &'static str {
-        match self {
             Self::Print => "Process",
             Self::Filament => "Filament",
             Self::Printer => "Printer",
@@ -131,7 +122,7 @@ impl Setting {
         matches!(self.def().kind, Kind::Point) && whole_list(self.def())
     }
 
-    /// Where it is listed: *Quality · Strength · Infill*.
+    /// Where it is listed: *Process · Strength · Infill*.
     pub fn place_text(&self) -> String {
         let page = &catalogue().pages[self.place.0];
         let group = page.groups[self.place.1].title;

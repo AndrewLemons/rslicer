@@ -49,8 +49,8 @@ impl Section {
     fn name(self) -> String {
         let page = &catalogue().pages[self.page];
         match self.group.and_then(|group| page.groups.get(group)) {
-            Some(group) => format!("{}/{}/{}", page.scope.key(), page.title, group.title),
-            None => format!("{}/{}", page.scope.key(), page.title),
+            Some(group) => format!("{}/{}/{}", page.scope.label(), page.title, group.title),
+            None => format!("{}/{}", page.scope.label(), page.title),
         }
     }
 }
@@ -108,7 +108,7 @@ pub struct Subject {
 pub struct Unsaved {
     pub scope: Scope,
     pub slot: usize,
-    /// *Quality · Standard*.
+    /// *Process · Standard*.
     pub title: String,
     /// The preset is the user's own, so it can take them itself: its name.
     pub own: Option<String>,
@@ -407,7 +407,7 @@ impl Workspace {
         lines
     }
 
-    /// *Quality · Standard*.
+    /// *Process · Standard*.
     fn preset_title(&self, target: &Target) -> String {
         let (scope, slot) = (target.scope(), target.slot());
         let what = match target {
@@ -883,7 +883,7 @@ mod tests {
             .iter()
             .filter_map(|line| if let Line::Preset { title, .. } = line { Some(title.clone()) } else { None })
             .collect();
-        assert!(titles[0].starts_with("Quality · ") && titles[1].starts_with("Filament 2 · "), "{titles:?}");
+        assert!(titles[0].starts_with("Process · ") && titles[1].starts_with("Filament 2 · "), "{titles:?}");
         // The search looks through them only.
         w.settings.query = "wall".into();
         assert_eq!(names(&w), ["wall.loops"]);
