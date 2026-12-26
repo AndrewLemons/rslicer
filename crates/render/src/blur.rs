@@ -7,8 +7,8 @@ use wgpu::util::DeviceExt;
 #[derive(Clone, Copy, Pod, Zeroable)]
 #[repr(C)]
 struct Uniform {
-    step: Vec2,
-    pad: Vec2,
+    step: Vec4,
+    rest: Vec4,
     sigma: Vec4,
 }
 
@@ -118,7 +118,20 @@ impl Blurring {
         step: Vec2,
         sigma: Vec4,
     ) -> Step {
-        let uniform = Uniform { step, pad: Vec2::ZERO, sigma: sigma.max(Vec4::splat(0.3)) };
+        self.step_from(device, from, into, step, sigma, Vec4::ZERO)
+    }
+
+    fn step_from(
+        &self,
+        device: &wgpu::Device,
+        from: &wgpu::TextureView,
+        into: &wgpu::TextureView,
+        step: Vec2,
+        sigma: Vec4,
+        rest: Vec4,
+    ) -> Step {
+        let uniform =
+            Uniform { step: step.extend(0.0).extend(0.0), rest, sigma: sigma.max(Vec4::splat(0.3)) };
         let uniform = device.create_buffer_init(&wgpu::util::BufferInitDescriptor {
             label: Some("blur"),
             contents: bytemuck::bytes_of(&uniform),
@@ -165,6 +178,7 @@ impl Blurring {
 pub(crate) struct Frosted {
     size: UVec2,
     pub scale: f32,
+    pub rest: Vec4,
     pub view: wgpu::TextureView,
     shrink: Step,
     soften: [Step; 2],
@@ -181,6 +195,7 @@ impl Frosted {
         picture: &wgpu::TextureView,
         size: UVec2,
         scale: f32,
+        rest: Vec4,
     ) -> Self {
         let size = (size / Self::SHRINK).max(UVec2::ONE);
         let texel = 1.0 / size.as_vec2();
@@ -189,7 +204,8 @@ impl Frosted {
         Self {
             size,
             scale,
-            shrink: by.step(device, picture, &view, Vec2::ZERO, sigma),
+            rest,
+            shrink: by.step_from(device, picture, &view, Vec2::ZERO, sigma, rest),
             soften: [
                 by.step(device, &view, &between, texel * Vec2::X, sigma),
                 by.step(device, &between, &view, texel * Vec2::Y, sigma),

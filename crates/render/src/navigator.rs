@@ -38,9 +38,13 @@ pub fn navigator(
         wish = Some(Navigation::Orbit(Vec2::new(by.x, by.y)));
         ui.ctx().set_cursor_icon(egui::CursorIcon::Grabbing);
     }
-    if ball.contains_pointer() || ball.dragged() {
-        ui.painter().circle_filled(center, radius * 1.35, style.plate.gamma_multiply(0.7));
-    }
+    // Whatever is behind it, a model of any color as well.
+    let is_hovered = ball.contains_pointer() || ball.dragged();
+    ui.painter().circle_filled(
+        center,
+        radius * 1.45,
+        style.plate.gamma_multiply(if is_hovered { 0.95 } else { 0.7 }),
+    );
     let mut order: Vec<_> = ends.iter().map(|end| (end.0.dot(back), end)).collect();
     order.sort_by(|a, b| a.0.total_cmp(&b.0));
     for (depth, &(axis, view, name, color)) in order {

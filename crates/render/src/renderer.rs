@@ -7,12 +7,14 @@ use wgpu::util::DeviceExt;
 use crate::blur::{Blurring, Frosted};
 use crate::shadow::{Ground, casting_layers, plate_area};
 use crate::toolpath::Kind;
-use crate::{Aabb, Bed, Camera, Instance, Scene, SceneLook, ToolpathView};
+use crate::{Aabb, Bed, Camera, Hatch, Instance, Scene, SceneLook, ToolpathView};
 
 const COLOR: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
 const DEPTH: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 const MASK: wgpu::TextureFormat = wgpu::TextureFormat::Rg8Unorm;
 const SHADOW: wgpu::TextureFormat = wgpu::TextureFormat::Rg8Unorm;
+/// Heights above the plate, mm.
+const TOPS: wgpu::TextureFormat = wgpu::TextureFormat::R16Float;
 const SAMPLES: u32 = 4;
 
 #[derive(Clone, Copy, Pod, Zeroable)]
@@ -32,7 +34,7 @@ struct Globals {
     grid: Vec4,
     text: Vec4,
     outline: Vec4,
-    hover: Vec4,
+    wrong: Vec4,
 }
 
 impl Globals {
@@ -46,7 +48,7 @@ impl Globals {
             grid: rgb(look.grid),
             text: rgb(look.text),
             outline: rgb(look.outline),
-            hover: rgb(look.hover),
+            wrong: rgb(look.wrong),
             ..Self::zeroed()
         }
     }
@@ -87,6 +89,7 @@ struct MeshInstance {
     color: Vec4,
     extra: Vec4,
     more: Vec4,
+    hatch: [Vec4; 2],
 }
 
 fn rgb(c: [u8; 3]) -> Vec4 {
@@ -168,14 +171,20 @@ pub struct Renderer {
     floor: wgpu::RenderPipeline,
     mesh: wgpu::RenderPipeline,
     mesh_transparent: wgpu::RenderPipeline,
+    ghost: wgpu::RenderPipeline,
     footprint: wgpu::RenderPipeline,
     path_footprint: wgpu::RenderPipeline,
+    tops: wgpu::RenderPipeline,
     occluder: wgpu::RenderPipeline,
     mask_hidden: wgpu::RenderPipeline,
     mask: wgpu::RenderPipeline,
     outline: wgpu::RenderPipeline,
+    /// Toolpaths: all of them at once where something is cut away, or else moves and events on their own.
     path: wgpu::RenderPipeline,
+    moves: wgpu::RenderPipeline,
+    events: wgpu::RenderPipeline,
     shadows: Blurring,
+    heights: Blurring,
     frosting: Blurring,
 }
 
@@ -188,7 +197,7 @@ const MESH_LAYOUT: [Option<wgpu::VertexBufferLayout>; 2] = [
     Some(wgpu::VertexBufferLayout {
         array_stride: size_of::<MeshInstance>() as u64,
         step_mode: wgpu::VertexStepMode::Instance,
-        attributes: &wgpu::vertex_attr_array![1 => Float32x4, 2 => Float32x4, 3 => Float32x4, 4 => Float32x4, 5 => Float32x4, 6 => Float32x4],
+        attributes: &wgpu::vertex_attr_array![1 => Float32x4, 2 => Float32x4, 3 => Float32x4, 4 => Float32x4, 5 => Float32x4, 6 => Float32x4, 7 => Float32x4, 8 => Float32x4],
     }),
 ];
 
@@ -332,6 +341,17 @@ impl Renderer {
             entries: &[
                 picture(0),
                 picture(2),
+                picture(3),
+                wgpu::BindGroupLayoutEntry {
+                    binding: 4,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: false,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
                 wgpu::BindGroupLayoutEntry {
                     binding: 1,
                     visibility: wgpu::ShaderStages::FRAGMENT,
@@ -403,15 +423,18 @@ impl Renderer {
         let mesh = |label, fragment, depth, blend| {
             spec(label, ["mesh_vs", fragment], &MESH_LAYOUT, TriangleList, depth, blend)
         };
+        // Also looks at what stands around on the plate.
+        let lit =
+            |label, depth, blend| PipelineSpec { layout: &printed, ..mesh(label, "mesh_fs", depth, blend) };
         let mask = |label, fragment, depth, write| PipelineSpec {
             format: MASK,
             write,
             ..mesh(label, fragment, depth, MOST)
         };
-        let path_spec = |label, fragment| PipelineSpec {
+        let path_spec = |label, stages| PipelineSpec {
             module: &path,
             layout: &pathed,
-            ..spec(label, ["path_vs", fragment], &PATH_LAYOUT, TriangleStrip, depth_state(true, true), None)
+            ..spec(label, stages, &PATH_LAYOUT, TriangleStrip, depth_state(true, true), None)
         };
         let footprint = |spec| PipelineSpec { depth: None, blend: MOST, format: SHADOW, samples: 1, ..spec };
         Self {
@@ -444,11 +467,18 @@ impl Renderer {
                 OVER,
             )
             .build(device),
-            mesh: mesh("mesh", "mesh_fs", depth_state(true, true), None).build(device),
-            mesh_transparent: mesh("glass", "mesh_fs", depth_state(false, true), OVER).build(device),
+            mesh: lit("mesh", depth_state(true, true), None).build(device),
+            mesh_transparent: lit("glass", depth_state(false, true), OVER).build(device),
+            ghost: lit("ghost", depth_state(false, false), OVER).build(device),
             footprint: footprint(mesh("footprint", "footprint_fs", depth_state(false, false), None))
                 .build(device),
-            path_footprint: footprint(path_spec("toolpath footprint", "path_footprint_fs")).build(device),
+            tops: PipelineSpec {
+                format: TOPS,
+                ..footprint(mesh("tops", "tops_fs", depth_state(false, false), None))
+            }
+            .build(device),
+            path_footprint: footprint(path_spec("toolpath footprint", ["path_vs", "path_footprint_fs"]))
+                .build(device),
             occluder: mask(
                 "in front of a selection",
                 "mask_fs",
@@ -478,8 +508,11 @@ impl Renderer {
                 samples: 1,
             }
             .build(device),
-            path: path_spec("toolpath", "path_fs").build(device),
+            path: path_spec("toolpath with a section", ["path_vs", "path_fs"]).build(device),
+            moves: path_spec("moves", ["moves_vs", "moves_fs"]).build(device),
+            events: path_spec("events", ["events_vs", "path_fs"]).build(device),
             shadows: Blurring::new(device, SHADOW),
+            heights: Blurring::new(device, TOPS),
             frosting: Blurring::new(device, COLOR),
             globals_layout,
             path_layout,
@@ -532,15 +565,24 @@ impl Renderer {
         Mask { view: resolved, multisampled: view("mask 4x", SAMPLES, TRANSIENT), group }
     }
 
-    /// Keeps a blurred copy of `target` for panels to rest on, or not. `scale` is pixels per point. Allocates only when
+    /// Keeps a blurred copy of `target` for panels to rest on, or not. `scale` is pixels per point, `look` that of the scene. Allocates only when
     /// that changes; the copy itself is made by [`Renderer::render`]. Returns whether [`Target::frosted`] is another
     /// texture now.
-    pub fn frost(&self, device: &wgpu::Device, target: &mut Target, scale: Option<f32>) -> bool {
-        if target.frosted.as_ref().map(|frosted| frosted.scale) == scale {
+    pub fn frost(
+        &self,
+        device: &wgpu::Device,
+        target: &mut Target,
+        scale: Option<f32>,
+        look: &SceneLook,
+    ) -> bool {
+        let rest = (rgb(look.top) + rgb(look.bottom)) / 2.0;
+        if target.frosted.as_ref().map(|frosted| (frosted.scale, frosted.rest))
+            == scale.map(|scale| (scale, rest))
+        {
             return false;
         }
-        target.frosted =
-            scale.map(|scale| Frosted::new(device, &self.frosting, &target.color_view, target.size, scale));
+        target.frosted = scale
+            .map(|scale| Frosted::new(device, &self.frosting, &target.color_view, target.size, scale, rest));
         true
     }
 
@@ -558,6 +600,7 @@ impl Renderer {
         let below = camera.backward().z < 0.0;
         let look = scene.look;
         let clip = camera.matrix(size.x / size.y);
+        let section = scene.section.map_or(Vec4::ZERO, |s| s.normal.extend(s.normal.dot(s.point)));
         let globals = Globals {
             clip,
             eye: camera.eye().extend(if camera.orthographic { 1.0 } else { 0.0 }),
@@ -566,7 +609,7 @@ impl Renderer {
                 let at = if camera.orthographic { camera.target } else { camera.eye() - camera.backward() };
                 camera.mm_per_point(at, size.y)
             }),
-            section: scene.section.map_or(Vec4::ZERO, |s| s.normal.extend(s.normal.dot(s.point))),
+            section,
             viewport: size.into(),
             scale,
             ..Globals::new(&look)
@@ -665,8 +708,7 @@ impl Renderer {
             // Small pictures need no fine shadows.
             let finest = (target.size.max_element() / 2).clamp(64, 1024);
             for (ground, bed) in grounds.iter_mut().zip(&scene.beds) {
-                let shown = (&scene.instances, &scene.toolpaths);
-                let Some(casting) = ground.update(device, &self.shadows, bed, shown.0, shown.1, finest)
+                let Some(casting) = ground.update(device, [&self.shadows, &self.heights], bed, scene, finest)
                 else {
                     continue;
                 };
@@ -683,6 +725,7 @@ impl Renderer {
                             clip,
                             eye: Vec4::W,
                             back: Vec3::Z.extend(casting.mm_per_pixel),
+                            section,
                             fade,
                             scale: 1.0,
                             ..Globals::new(&look)
@@ -700,27 +743,81 @@ impl Renderer {
                     }
                 }
                 self.shadows.soften(&mut encoder, casting.soften);
+                {
+                    let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                        label: Some("tops"),
+                        color_attachments: &[Some(flat(casting.tops, CLEAR))],
+                        ..Default::default()
+                    });
+                    let globals = Globals {
+                        clip: casting.clips[0],
+                        eye: Vec4::W,
+                        back: Vec3::Z.extend(casting.mm_per_pixel),
+                        section,
+                        scale: 1.0,
+                        ..Globals::new(&look)
+                    };
+                    let globals = uniform_group(&self.globals_layout, bytemuck::bytes_of(&globals), None);
+                    pass.set_bind_group(0, &globals, &[]);
+                    draw_meshes(&mut pass, &self.tops, &|i| casting.meshes.contains(&i));
+                }
+                self.heights.soften(&mut encoder, casting.soften_tops);
             }
         }
+        let print_group = |print: &wgpu::TextureView,
+                           shadow: &wgpu::TextureView,
+                           tops: &wgpu::TextureView,
+                           area: [Vec2; 2]| {
+            let area = [area[0], area[1] - area[0]];
+            let area = buffer("plate area", bytemuck::cast_slice(&area), wgpu::BufferUsages::UNIFORM);
+            let entry = |binding, resource| wgpu::BindGroupEntry { binding, resource };
+            device.create_bind_group(&wgpu::BindGroupDescriptor {
+                label: Some("bed print"),
+                layout: &self.print_layout,
+                entries: &[
+                    entry(0, wgpu::BindingResource::TextureView(print)),
+                    entry(1, wgpu::BindingResource::Sampler(&self.print_sampler)),
+                    entry(2, wgpu::BindingResource::TextureView(shadow)),
+                    entry(3, wgpu::BindingResource::TextureView(tops)),
+                    entry(4, area.as_entire_binding()),
+                ],
+            })
+        };
         let prints: Vec<_> = scene
             .beds
             .iter()
             .zip(&*grounds)
             .map(|(bed, ground)| {
                 let print = bed.print.as_ref().map_or(&self.blank, |print| &print.view);
-                let shadow = ground.view().filter(|_| !below).unwrap_or(&self.blank);
-                let entry = |binding, resource| wgpu::BindGroupEntry { binding, resource };
-                device.create_bind_group(&wgpu::BindGroupDescriptor {
-                    label: Some("bed print"),
-                    layout: &self.print_layout,
-                    entries: &[
-                        entry(0, wgpu::BindingResource::TextureView(print)),
-                        entry(1, wgpu::BindingResource::Sampler(&self.print_sampler)),
-                        entry(2, wgpu::BindingResource::TextureView(shadow)),
-                    ],
-                })
+                let [shadow, tops] = ground.views().filter(|_| !below).unwrap_or([&self.blank, &self.blank]);
+                print_group(print, shadow, tops, plate_area(bed))
             })
             .collect();
+        let nowhere = print_group(&self.blank, &self.blank, &self.blank, [Vec2::ZERO, Vec2::ONE]);
+        // The plate that each object stands on.
+        let plates: Vec<&wgpu::BindGroup> = bounds
+            .iter()
+            .map(|bounds| {
+                let middle = bounds.center().truncate();
+                let is_under = |bed: &Bed| {
+                    let [min, max] = plate_area(bed);
+                    middle.cmpge(min).all() && middle.cmple(max).all()
+                };
+                scene.beds.iter().position(is_under).map_or(&nowhere, |i| &prints[i])
+            })
+            .collect();
+        let draw_lit = |pass: &mut wgpu::RenderPass, pipeline, wanted: &dyn Fn(usize) -> bool| {
+            pass.set_pipeline(pipeline);
+            pass.set_vertex_buffer(1, mesh_buffer.slice(..));
+            let mut last = None;
+            for (i, instance) in scene.instances.iter().enumerate().filter(|(i, _)| wanted(*i)) {
+                if last != Some(plates[i]) {
+                    pass.set_bind_group(1, plates[i], &[]);
+                    last = Some(plates[i]);
+                }
+                instance.mesh.draw(pass, i as u32);
+            }
+        };
         drop(grounds);
 
         {
@@ -754,24 +851,33 @@ impl Renderer {
                 pass.draw(0..130, 0..beds.len() as u32);
                 draw_beds(&mut pass, &self.bed);
             }
-            draw_meshes(&mut pass, &self.mesh, &|i| scene.instances[i].opacity >= 1.0);
-            pass.set_pipeline(&self.path);
+            let is_glass = |i: usize| scene.instances[i].opacity < 1.0;
+            draw_lit(&mut pass, &self.mesh, &|i| !is_glass(i));
             for (view, globals, chunks, draws) in &paths {
                 pass.set_bind_group(1, globals, &[]);
-                // Nearest layers first, so hidden lines fail the depth test early.
-                if below {
-                    draw_path(&mut pass, view, chunks, draws.iter().enumerate(), None);
-                } else {
-                    draw_path(&mut pass, view, chunks, draws.iter().enumerate().rev(), None);
+                let steps: &[&wgpu::RenderPipeline] = match scene.section {
+                    Some(_) => &[&self.path],
+                    None if view.visibility.has_events() => &[&self.moves, &self.events],
+                    None => &[&self.moves],
+                };
+                for pipeline in steps {
+                    pass.set_pipeline(pipeline);
+                    // Nearest layers first, so hidden lines fail the depth test early.
+                    if below {
+                        draw_path(&mut pass, view, chunks, draws.iter().enumerate(), None);
+                    } else {
+                        draw_path(&mut pass, view, chunks, draws.iter().enumerate().rev(), None);
+                    }
                 }
             }
             if below {
                 draw_beds(&mut pass, &self.bed_below);
             }
-            draw_meshes(&mut pass, &self.mesh_transparent, &|i| scene.instances[i].opacity < 1.0);
+            draw_lit(&mut pass, &self.mesh_transparent, &|i| is_glass(i) && !scene.instances[i].is_ghost);
+            draw_lit(&mut pass, &self.ghost, &|i| is_glass(i) && scene.instances[i].is_ghost);
         }
 
-        let is_marked = |i: usize| scene.instances[i].selected || scene.instances[i].hovered;
+        let is_marked = |i: usize| scene.instances[i].selected || scene.instances[i].is_wrong;
         let marked = (0..bounds.len()).filter(|&i| is_marked(i) && !bounds[i].is_empty());
         let area = marked
             .map(|i| on_screen(&bounds[i], &clip, size))
@@ -938,13 +1044,16 @@ fn mesh_instance(instance: &Instance, is_aside: bool) -> MeshInstance {
             Vec4::new(overhang, instance.skin as u8 as f32, bottom, top)
         },
         more: {
-            let outline = match (instance.selected, instance.hovered) {
+            let outline = match (instance.selected, instance.is_wrong) {
                 (true, _) => 1.0,
                 (_, true) => 2.0,
                 _ => 0.0,
             };
             Vec4::new(f32::from(is_aside), outline, 0.0, 0.0)
         },
+        hatch: instance.hatch.map_or([Vec4::ZERO; 2], |Hatch { area, is_outside }| {
+            [area.min.extend(if is_outside { 2.0 } else { 1.0 }), area.max.extend(0.0)]
+        }),
     }
 }
 

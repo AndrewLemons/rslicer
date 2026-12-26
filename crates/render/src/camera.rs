@@ -252,19 +252,30 @@ impl Camera {
         if bounds.is_empty() {
             return;
         }
-        self.target = bounds.center();
-        let half = (FOV * 0.5).to_radians().tan() * self.free.size;
+        let middle = bounds.center();
+        self.target = middle;
+        let half = (FOV * 0.5).to_radians().tan() * self.free.size * vec2(aspect, 1.0);
         let (r, u, b) = (self.right(), self.up(), self.backward());
-        // Exact for each corner, so long thin parts fill the view as well as cubes do.
-        self.distance = bounds
-            .corners()
-            .iter()
-            .map(|&corner| {
-                let d = corner - self.target;
-                let across = (d.dot(r).abs() / (half.x * aspect)).max(d.dot(u).abs() / half.y);
-                across * 1.12 + if self.orthographic { 0.0 } else { d.dot(b) }
-            })
-            .fold(10.0, f32::max);
+        // What is near looks larger, so the middle of what is seen is not that of the bounds. Each round comes closer.
+        for _ in 0..8 {
+            // Exact for each corner, so long thin parts fill the view as well as cubes do.
+            let corners = bounds.corners().map(|corner| corner - self.target);
+            let corners =
+                corners.map(|d| (vec2(d.dot(r), d.dot(u)), if self.orthographic { 0.0 } else { d.dot(b) }));
+            let needed = corners.iter().map(|(at, near)| (at.abs() / half).max_element() * 1.08 + near);
+            self.distance = needed.fold(10.0, f32::max);
+            let seen = corners.map(|(at, near)| at / (self.distance - near));
+            let [low, high] =
+                seen.iter().fold([Vec2::INFINITY, Vec2::NEG_INFINITY], |[a, b], p| [a.min(*p), b.max(*p)]);
+            let off = (low + high) * 0.5 * self.distance;
+            self.target += r * off.x + u * off.y;
+        }
+        // The view turns around a point at the height of the middle.
+        if b.z > 0.3 {
+            let slide = (middle.z - self.target.z) / b.z;
+            self.target += b * slide;
+            self.distance -= if self.orthographic { 0.0 } else { slide };
+        }
     }
 
     fn lerp(&self, to: &Self, t: f32) -> Self {
@@ -460,11 +471,15 @@ mod tests {
         let plate = Aabb::new(Vec3::ZERO, vec3(256.0, 256.0, 0.0));
         for mut camera in cameras().filter(|camera| camera.free != FreeSpace::ALL) {
             camera.fit(&plate, SIZE.x / SIZE.y);
-            let center = camera.project(plate.center(), SIZE).unwrap();
-            assert!(center.distance(vec2(355.0, 325.0)) < 0.05, "{center}");
-            // Turning keeps it there.
+            let seen = plate.corners().map(|corner| camera.project(corner, SIZE).unwrap());
+            let low = seen.iter().copied().reduce(Vec2::min).unwrap();
+            let high = seen.iter().copied().reduce(Vec2::max).unwrap();
+            assert!(((low + high) / 2.0).distance(vec2(355.0, 325.0)) < 0.5, "{low} {high}");
+            // Turning goes around a point close to its middle, which stays there.
+            let (pivot, center) = (camera.target, camera.project(camera.target, SIZE).unwrap());
+            assert!(pivot.distance(plate.center()) < 40.0, "{pivot}");
             camera.orbit(vec2(40.0, 10.0));
-            assert!(camera.project(plate.center(), SIZE).unwrap().distance(center) < 0.05);
+            assert!(camera.project(pivot, SIZE).unwrap().distance(center) < 0.05);
         }
     }
 

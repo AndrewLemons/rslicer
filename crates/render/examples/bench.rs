@@ -74,7 +74,7 @@ fn model(device: &wgpu::Device, queue: &wgpu::Queue, renderer: &Renderer) {
         ("  + selected", true, false, true),
         ("  + dragged", true, true, true),
     ] {
-        renderer.frost(device, &mut target, frosts.then_some(2.0));
+        renderer.frost(device, &mut target, frosts.then_some(2.0), &SceneLook::light());
         let mut times = Vec::new();
         for frame in 0..80 {
             camera.yaw += 0.02;
@@ -122,7 +122,7 @@ fn main() {
     let start = Instant::now();
     let renderer = Renderer::new(&device);
     println!("pipelines {:?}", start.elapsed());
-    let size = UVec2::new(2400, 1600);
+    let size = UVec2::new(2880, 1800);
     let target = renderer.target(&device, size);
     model(&device, &queue, &renderer);
     let ramp: Vec<_> = (0..32).map(|i| Ramp::Viridis.color(i as f32 / 31.0)).collect();
@@ -159,18 +159,28 @@ fn main() {
         ("outer walls only", scene(&gpu, [0, 499], Visibility::only(Feature::OuterWall))),
         ("one layer", scene(&gpu, [250, 250], all)),
     ] {
-        let mut times = Vec::new();
-        for frame in 0..24 {
+        // Until the picture is finished, without a display that would round it up to its own intervals.
+        let (mut times, mut on_cpu) = (Vec::new(), Vec::new());
+        for frame in 0..120 {
             camera.yaw += 0.02;
             let start = Instant::now();
             renderer.render(&device, &queue, &scene, &camera, &target, 2.0);
+            let encoded = start.elapsed().as_secs_f64() * 1e3;
             device.poll(wgpu::PollType::wait_indefinitely()).expect("poll");
-            if frame > 3 {
+            if frame >= 20 {
                 times.push(start.elapsed().as_secs_f64() * 1e3);
+                on_cpu.push(encoded);
             }
         }
         times.sort_by(f64::total_cmp);
-        println!("{name}: median {:.1} ms, worst {:.1} ms", times[times.len() / 2], times[times.len() - 1]);
+        on_cpu.sort_by(f64::total_cmp);
+        println!(
+            "{name}: median {:.1} ms, 99th percentile {:.1} ms, best {:.1} ms; {:.2} ms of it on the CPU",
+            times[times.len() / 2],
+            times[times.len() * 99 / 100],
+            times[0],
+            on_cpu[on_cpu.len() / 2]
+        );
     }
     if let Some(out) = args.get(2) {
         camera.look(View::Default);

@@ -69,6 +69,8 @@ pub struct Gizmo<'a> {
     pub camera: &'a Camera,
     pub style: &'a GizmoStyle,
     pub typed: Option<Typed<'a>>,
+    /// Every handle for scaling keeps the proportions.
+    pub is_even: bool,
 }
 
 #[derive(Clone, Copy)]
@@ -95,7 +97,8 @@ const LINE: f32 = 1.5;
 /// Of a handle that is hovered or in use.
 const HEAVY: f32 = 2.5;
 /// How far the edge around a line reaches beyond it.
-const HALO: f32 = 1.25;
+const HALO: f32 = 1.5;
+const MINUS: &str = "\u{2212}";
 /// Of the point where the axes meet.
 const HUB: f32 = 3.5;
 const SNAP_MM: f32 = 1.0;
@@ -189,7 +192,12 @@ impl Gizmo<'_> {
                 let v = axis.vector();
                 let half = grab.half_size.dot(v).max(0.01);
                 let factor = (1.0 + (to - grab.from).dot(v) / half).clamp(0.01, 100.0);
-                GizmoDrag::Scale(Vec3::ONE + v * (round(factor, SNAP_SCALE).max(0.01) - 1.0))
+                let factor = round(factor, SNAP_SCALE).max(0.01);
+                GizmoDrag::Scale(if self.is_even {
+                    Vec3::splat(factor)
+                } else {
+                    Vec3::ONE + v * (factor - 1.0)
+                })
             }
         }
     }
@@ -259,15 +267,19 @@ impl Gizmo<'_> {
             Axis::Free if hot == Some(axis) => self.style.highlight,
             Axis::Free => self.style.ink,
         };
-        let is_hot =
-            |axis: Axis| hot == Some(axis) || hot == Some(Axis::Free) && self.mode == GizmoMode::Scale;
+        let is_hot = |axis: Axis| {
+            hot == Some(axis)
+                || self.mode == GizmoMode::Scale && (hot == Some(Axis::Free) || hot.is_some() && self.is_even)
+        };
         let width = |axis: Axis| if is_hot(axis) { HEAVY } else { LINE };
-        let edge = self.style.plate.gamma_multiply(0.75);
+        let edge = self.style.plate.gamma_multiply(0.9);
         let line = |points: Vec<Pos2>, width: f32, ink: Color32| {
             painter.add(Shape::line(points.clone(), Stroke::new(width + 2.0 * HALO, edge)));
             painter.add(Shape::line(points, Stroke::new(width, ink)));
         };
         let Some(center) = self.project(rect, self.center) else { return };
+        let number_at = self.typed.map(|typed| typed.axis).or(grab.map(|grab| grab.axis));
+        let number_at = number_at.filter(|axis| *axis != Axis::Free && self.mode != GizmoMode::Rotate);
         if let (Some(grab), GizmoMode::Move | GizmoMode::Scale) = (grab, self.mode)
             && grab.axis != Axis::Free
         {
@@ -275,7 +287,8 @@ impl Gizmo<'_> {
         }
         for (axis, name) in [(Axis::X, "X"), (Axis::Y, "Y"), (Axis::Z, "Z")] {
             // While dragging, only the active handle stays.
-            if grab.is_some_and(|g| g.axis != axis && g.axis != Axis::Free) {
+            let is_alone = |g: &Grab| g.axis != axis && g.axis != Axis::Free;
+            if grab.is_some_and(is_alone) && !(self.mode == GizmoMode::Scale && self.is_even) {
                 continue;
             }
             let ink = color(axis);
@@ -305,6 +318,10 @@ impl Gizmo<'_> {
                 painter.rect_filled(knob.expand(HALO), 2.5, edge);
                 painter.rect_filled(knob, 1.5, ink);
             }
+            if number_at == Some(axis) {
+                // The number says it.
+                continue;
+            }
             let label = tip + direction * 21.0;
             painter.circle_filled(label, 7.0, edge);
             painter.text(label, Align2::CENTER_CENTER, name, self.style.font.clone(), ink);
@@ -314,17 +331,19 @@ impl Gizmo<'_> {
             painter.circle(center, HUB, self.style.plate, Stroke::new(rim, color(Axis::Free)));
         }
         let text = match (self.typed, drag) {
-            (Some(Typed { axis, text }), _) => format!("{} {text}{}", letter(axis), self.unit()),
-            (_, Some(drag)) => readout(drag),
+            (Some(Typed { axis, text }), _) => {
+                format!("{} {}{}", letter(axis), text.replace('-', MINUS), self.unit())
+            }
+            (_, Some(drag)) => readout(drag, grab),
             _ => return,
         };
-        let axis = grab.map_or(Axis::Free, |grab| grab.axis);
-        let axis = self.typed.map_or(axis, |typed| typed.axis);
-        let from = match (self.mode, axis) {
-            (GizmoMode::Rotate, _) | (_, Axis::Free) => center + egui::vec2(0.0, 26.0),
-            _ => self.project(rect, self.handle(axis, mm)).unwrap_or(center) + egui::vec2(0.0, -26.0),
-        };
-        self.number(&painter, rect, from, &text, self.typed.is_some());
+        // Beyond the tip of the arrow it is about.
+        let beyond = number_at.and_then(|axis| {
+            let along = self.project(rect, self.handle(axis, mm))? - center;
+            (along.length() >= 14.0).then(|| (center + along + along.normalized() * 19.0, along.normalized()))
+        });
+        let (from, way) = beyond.unwrap_or((center + egui::vec2(0.0, 14.0), egui::vec2(0.0, 1.0)));
+        self.number(&painter, rect, from, way, &text, self.typed.is_some());
     }
 
     fn unit(&self) -> &'static str {
@@ -335,10 +354,19 @@ impl Gizmo<'_> {
         }
     }
 
-    /// The value beside a handle. A caret stands in it while it is being typed.
-    fn number(&self, painter: &egui::Painter, rect: Rect, at: Pos2, text: &str, is_typed: bool) {
+    /// The value, next to `from` in the direction `way`.
+    fn number(
+        &self,
+        painter: &egui::Painter,
+        rect: Rect,
+        from: Pos2,
+        way: egui::Vec2,
+        text: &str,
+        is_typed: bool,
+    ) {
         let galley = painter.layout_no_wrap(text.to_owned(), self.style.font.clone(), self.style.ink);
         let size = galley.size() + egui::vec2(16.0, 8.0);
+        let at = from + way * (size * way.abs()).max_elem() / 2.0;
         let room = rect.shrink(4.0);
         let at = at.clamp(room.min + size / 2.0, (room.max - size / 2.0).max(room.min + size / 2.0));
         let plate = Rect::from_center_size(at, size);
@@ -389,7 +417,7 @@ impl Gizmo<'_> {
         let Some(center) = self.project(rect, self.center) else { return };
         let pieces = ((angle.abs() / 0.09).ceil() as usize).max(1);
         let arc: Vec<Pos2> = (0..=pieces).filter_map(|i| point(i as f32 / pieces as f32)).collect();
-        let fill = ink.gamma_multiply(0.22);
+        let fill = ink.gamma_multiply(0.32);
         let mut mesh = egui::Mesh::default();
         mesh.colored_vertex(center, fill);
         for (i, p) in arc.iter().enumerate() {
@@ -399,9 +427,8 @@ impl Gizmo<'_> {
             }
         }
         painter.add(Shape::mesh(mesh));
-        for end in arc.first().into_iter().chain(arc.last()) {
-            painter.line_segment([center, *end], Stroke::new(1.0, ink));
-        }
+        let around = [center].into_iter().chain(arc).chain([center]).collect();
+        painter.add(Shape::line(around, Stroke::new(1.0, ink)));
     }
 
     /// Graduations on a ring where a turn stops while it snaps.
@@ -430,18 +457,31 @@ fn letter(axis: Axis) -> &'static str {
     }
 }
 
-fn readout(drag: GizmoDrag) -> String {
+/// Axis, sign, value, unit.
+fn readout(drag: GizmoDrag, grab: Option<&Grab>) -> String {
+    let name = grab.map_or("", |grab| letter(grab.axis));
+    let signed = |value: f32, decimals: usize| {
+        let sign = if value < 0.0 { MINUS } else { "+" };
+        let digits = format!("{:.decimals$}", value.abs());
+        let digits =
+            if digits.contains('.') { digits.trim_end_matches('0').trim_end_matches('.') } else { &digits };
+        format!("{sign}{digits}")
+    };
     match drag {
         GizmoDrag::Translate(d) => {
             let parts = [("X", d.x), ("Y", d.y), ("Z", d.z)].into_iter().filter(|(_, v)| v.abs() > 0.005);
-            let parts: Vec<_> = parts.map(|(n, v)| format!("{n} {v:+.2}")).collect();
-            if parts.is_empty() { "0 mm".into() } else { parts.join("  ") + " mm" }
+            let parts: Vec<_> = parts.map(|(n, v)| format!("{n} {}", signed(v, 2))).collect();
+            if parts.is_empty() { format!("{name} 0 mm").trim().into() } else { parts.join("  ") + " mm" }
         }
-        GizmoDrag::Rotate(_, angle) => format!("{:+.1}°", angle.to_degrees()),
-        GizmoDrag::Scale(s) if s.x == s.y && s.y == s.z => format!("{:.0}%", s.x * 100.0),
-        GizmoDrag::Scale(s) => {
-            let parts = [("X", s.x), ("Y", s.y), ("Z", s.z)].into_iter().filter(|(_, v)| *v != 1.0);
-            parts.map(|(n, v)| format!("{n} {:.0}%", v * 100.0)).collect::<Vec<_>>().join("  ")
+        GizmoDrag::Rotate(_, angle) => format!("{name} {}°", signed(angle.to_degrees(), 1)),
+        GizmoDrag::Scale(by) => {
+            let along = grab.filter(|grab| grab.axis != Axis::Free);
+            let size = along.map(|grab| (grab.half_size * by).dot(grab.axis.vector()) * 2.0);
+            let factor = along.map_or(by.x, |grab| by.dot(grab.axis.vector())) * 100.0;
+            match size {
+                Some(size) => format!("{name} {size:.1} mm · {factor:.0}%"),
+                None => format!("{factor:.0}%"),
+            }
         }
     }
 }
@@ -458,7 +498,7 @@ mod tests {
 
     fn gizmo<'a>(mode: GizmoMode, camera: &'a Camera, style: &'a GizmoStyle) -> Gizmo<'a> {
         let (center, half_size) = (Vec3::new(10.0, 5.0, 8.0), Vec3::splat(20.0));
-        Gizmo { mode, center, half_size, camera, style, typed: None }
+        Gizmo { mode, center, half_size, camera, style, typed: None, is_even: false }
     }
 
     fn style() -> GizmoStyle {

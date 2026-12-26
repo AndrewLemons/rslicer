@@ -6,7 +6,7 @@ use std::sync::{Arc, Weak};
 use glam::{Mat4, UVec2, Vec2, Vec3, Vec4, vec2, vec4};
 
 use crate::blur::{Blurring, Step};
-use crate::{Aabb, Bed, GpuMesh, GpuToolpath, Instance, ToolpathView, Visibility};
+use crate::{Aabb, Bed, GpuMesh, GpuToolpath, Scene, SectionPlane, ToolpathView, Visibility};
 
 /// How far the build plate goes beyond where can be printed, mm.
 pub(crate) const MARGIN: f32 = 8.0;
@@ -16,6 +16,8 @@ const SLANT: Vec2 = vec2(0.34, 0.06);
 const FADE: Vec4 = vec4(1.0 / 4.0, 1.0 / 90.0, 0.0, 0.0);
 /// Width of the blur in mm, likewise.
 const SIGMA: Vec4 = vec4(1.6, 5.5, 1.6, 1.6);
+/// Of the heights that tell which places are in the lee of something higher.
+const SIGMA_TOPS: f32 = 2.5;
 /// Moves of a toolpath that are looked at. Evenly spaced layers are enough for a shadow.
 const MOST_MOVES: usize = 300_000;
 
@@ -63,6 +65,7 @@ pub(crate) fn casting_layers(view: &ToolpathView) -> impl Iterator<Item = usize>
 #[derive(Default)]
 pub(crate) struct Ground {
     casters: Vec<Caster>,
+    section: Option<SectionPlane>,
     /// Corners of the plate.
     area: [Vec2; 2],
     textures: Option<Textures>,
@@ -73,12 +76,17 @@ struct Textures {
     area: [Vec2; 2],
     view: wgpu::TextureView,
     soften: [Step; 2],
+    tops: wgpu::TextureView,
+    soften_tops: [Step; 2],
 }
 
 /// What casts a shadow on a plate that has to be drawn.
 pub(crate) struct Casting<'a> {
     pub view: &'a wgpu::TextureView,
     pub soften: &'a [Step; 2],
+    /// The heights of everything, seen from above.
+    pub tops: &'a wgpu::TextureView,
+    pub soften_tops: &'a [Step; 2],
     pub meshes: Vec<usize>,
     pub paths: Vec<usize>,
     /// Straight down, and along the light.
@@ -94,24 +102,25 @@ pub(crate) fn plate_area(bed: &Bed) -> [Vec2; 2] {
 }
 
 impl Ground {
-    pub fn view(&self) -> Option<&wgpu::TextureView> {
-        self.textures.as_ref().map(|textures| &textures.view)
+    /// The shadows and the heights.
+    pub fn views(&self) -> Option<[&wgpu::TextureView; 2]> {
+        self.textures.as_ref().map(|textures| [&textures.view, &textures.tops])
     }
 
     pub fn memory(&self) -> u64 {
-        self.textures.as_ref().map_or(0, |t| u64::from(t.size.x) * u64::from(t.size.y) * 2 * 2)
+        self.textures.as_ref().map_or(0, |t| u64::from(t.size.x) * u64::from(t.size.y) * (2 * 2 + 2 * 2))
     }
 
     /// Notes what stands on `bed`, and returns what to draw if that is news. `finest` limits the pixels per side.
     pub fn update(
         &mut self,
         device: &wgpu::Device,
-        by: &Blurring,
+        [by, by_height]: [&Blurring; 2],
         bed: &Bed,
-        instances: &[Instance],
-        paths: &[ToolpathView],
+        scene: &Scene,
         finest: u32,
     ) -> Option<Casting<'_>> {
+        let (instances, paths) = (&scene.instances, &scene.toolpaths);
         let area = plate_area(bed);
         let falls_here = |bounds: Aabb| {
             let top = bounds.max.z.max(0.0) * SLANT;
@@ -142,10 +151,10 @@ impl Ground {
                 }
             }))
             .collect();
-        if casters == self.casters && area == self.area {
+        if casters == self.casters && area == self.area && scene.section == self.section {
             return None;
         }
-        (self.casters, self.area) = (casters, area);
+        (self.casters, self.area, self.section) = (casters, area, scene.section);
         if self.casters.is_empty() {
             self.textures = None;
             return None;
@@ -160,7 +169,14 @@ impl Ground {
                 by.step(device, &view, &between, texel * Vec2::X, SIGMA * scale),
                 by.step(device, &between, &view, texel * Vec2::Y, SIGMA * scale),
             ];
-            self.textures = Some(Textures { size, area, view, soften });
+            let [tops, between] =
+                ["heights", "half the heights"].map(|label| by_height.texture(device, label, size));
+            let sigma = Vec4::splat(SIGMA_TOPS * scale);
+            let soften_tops = [
+                by_height.step(device, &tops, &between, texel * Vec2::X, sigma),
+                by_height.step(device, &between, &tops, texel * Vec2::Y, sigma),
+            ];
+            self.textures = Some(Textures { size, area, view, soften, tops, soften_tops });
         }
         let textures = self.textures.as_ref()?;
         let (middle, half) = ((area[0] + area[1]) * 0.5, extent * 0.5);
@@ -175,6 +191,8 @@ impl Ground {
         Some(Casting {
             view: &textures.view,
             soften: &textures.soften,
+            tops: &textures.tops,
+            soften_tops: &textures.soften_tops,
             meshes,
             paths: shown,
             clips,

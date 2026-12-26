@@ -6,8 +6,8 @@
     return vec4f(f32(i & 1u) * 4.0 - 1.0, f32(i >> 1u) * 4.0 - 1.0, 0.0, 1.0);
 }
 
-// Points: selected, under the pointer.
-const WIDTHS = vec2f(1.5, 1.0);
+// Points: selected, wrong.
+const WIDTHS = vec2f(1.5, 1.5);
 // As in scene.wgsl.
 const HIDDEN = 0.4;
 
@@ -30,5 +30,5 @@ const HIDDEN = 0.4;
     line *= 1.0 - inside / select(vec2f(HIDDEN), vec2f(1.0), inside > vec2f(HIDDEN + 0.01));
     if max(line.x, line.y) <= 0.0 { discard; }
     let coverage = line.x + line.y * (1.0 - line.x);
-    return vec4f(mix(g.hover.rgb, g.outline.rgb, line.x / coverage), coverage);
+    return vec4f(mix(g.wrong.rgb, g.outline.rgb, line.x / coverage), coverage);
 }

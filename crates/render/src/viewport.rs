@@ -133,7 +133,7 @@ impl Viewport {
             self.drawn = None;
         }
         let Some((target, texture)) = &mut self.target else { return };
-        if renderer.frost(&state.device, target, self.frosts.then_some(scale)) {
+        if renderer.frost(&state.device, target, self.frosts.then_some(scale), &scene.look) {
             let mut egui = state.renderer.write();
             let linear = wgpu::FilterMode::Linear;
             self.frosted = match (target.frosted(), self.frosted) {

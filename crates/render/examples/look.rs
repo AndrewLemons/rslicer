@@ -172,11 +172,11 @@ fn main() {
             Aabb::new(vec3(100.0, 60.0, 0.0), vec3(140.0, 90.0, 24.0)),
         ),
         (
-            "hover",
+            "wrong",
             Box::new(|look| {
                 let mut scene = prepare(look, 1);
                 scene.instances[0].selected = false;
-                scene.instances[1].hovered = true;
+                scene.instances[1].is_wrong = true;
                 scene.instances[2].selected = true;
                 scene.instances[2].matrix = Mat4::from_translation(vec3(130.0, 160.0, 0.0));
                 scene.instances[0].color = [0x18, 0x18, 0x1A];

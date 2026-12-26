@@ -19,7 +19,7 @@ struct Globals {
     grid: vec4f,
     text: vec4f,
     outline: vec4f,
-    hover: vec4f,
+    wrong: vec4f,
 }
 
 @group(0) @binding(0) var<uniform> g: Globals;
@@ -34,6 +34,12 @@ fn mm_per_pixel(p: vec3f) -> f32 {
 
 fn cut_away(p: vec3f) -> bool {
     return dot(p, g.section.xyz) > g.section.w && any(g.section.xyz != vec3f(0.0));
+}
+
+// Diagonal lines on the screen, 1 where there is one.
+fn hatching(position: vec2f) -> f32 {
+    let across = abs(fract((position.x + position.y) / (7.0 * g.scale)) - 0.5) * 7.0 * g.scale;
+    return clamp(1.1 * g.scale + 0.5 - across, 0.0, 1.0);
 }
 
 // Colors arrive and leave gamma-encoded, as egui expects. Light is computed in linear space.

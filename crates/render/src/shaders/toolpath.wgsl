@@ -35,6 +35,8 @@ struct PathOut {
     @location(7) along: f32,
     // Events only: 1 for a disc, as seen from above, 0 for the rectangle it is from the side.
     @location(8) @interpolate(flat) roundness: f32,
+    // Height of the lines between layers that are drawn on walls, and how many of them there would be for each.
+    @location(9) @interpolate(flat) layers: vec2f,
 }
 
 const KIND_EXTRUDE = 0u;
@@ -48,18 +50,40 @@ fn safe(v: vec3f, fallback: vec3f) -> vec3f {
     return select(fallback, v / max(l, 1e-9), l > 1e-5);
 }
 
-@vertex fn path_vs(
+struct Step {
     @builtin(vertex_index) corner: u32,
     @builtin(instance_index) index: u32,
     @location(0) start: vec4u,
     @location(1) end: vec4u,
     @location(2) attributes: vec4u,
-) -> PathOut {
+}
+
+// Moves, which are the first kinds. The others are events.
+const MOVES = (1u << (KIND_WIPE + 1u)) - 1u;
+
+@vertex fn path_vs(step: Step) -> PathOut {
+    return placed(step, path.flags.y);
+}
+
+@vertex fn moves_vs(step: Step) -> PathOut {
+    return placed(step, path.flags.y & MOVES);
+}
+
+@vertex fn events_vs(step: Step) -> PathOut {
+    return placed(step, path.flags.y & ~MOVES);
+}
+
+fn placed(step: Step, kinds: u32) -> PathOut {
+    let corner = step.corner;
+    let index = step.index;
+    let start = step.start;
+    let end = step.end;
+    let attributes = step.attributes;
     var out: PathOut;
     let feature = end.w & 31u;
     let kind = (end.w >> 5u) & 15u;
     let extrude = kind == KIND_EXTRUDE;
-    let shown = ((path.flags.y >> kind) & 1u) == 1u && (!extrude || ((path.flags.x >> feature) & 1u) == 1u);
+    let shown = ((kinds >> kind) & 1u) == 1u && (!extrude || ((path.flags.x >> feature) & 1u) == 1u);
     if !shown {
         out.position = vec4f(0.0, 0.0, -1.0, 1.0);
         return out;
@@ -123,6 +147,11 @@ fn safe(v: vec3f, fallback: vec3f) -> vec3f {
         let surface = normalize(mix(facing, vec3f(0.0, 0.0, sign(view.z)), select(abs(view.z), 0.0, is_wall)));
         // Leaning towards the viewer hides the flip where a wall turns edge-on.
         out.middle = normalize(mix(normalize(surface + view * 0.6), view, out.detail));
+        if is_wall && extrude {
+            // From further away only every second, fourth… layer can be told apart.
+            let apart = 3.0 * g.scale * pixel / max(length(view.xy), 0.05);
+            out.layers = vec2f(height, max(log2(apart / height), 0.0));
+        }
     }
 
     let value = attributes.z | (attributes.w << 8u);
@@ -146,21 +175,46 @@ fn safe(v: vec3f, fallback: vec3f) -> vec3f {
     return out;
 }
 
+// How dark a line between layers is here, on walls whose layers are too thin to show their roundness.
+fn between_layers(in: PathOut) -> f32 {
+    let slope = max(fwidth(in.world.z), 1e-5);
+    if in.layers.x <= 0.0 || in.detail >= 1.0 { return 0.0; }
+    let level = floor(in.layers.y);
+    let step = in.layers.x * exp2(level);
+    let at = vec2f(in.world.z / step, in.world.z / (2.0 * step));
+    let away = abs(fract(at + 0.5) - 0.5) * vec2f(step, 2.0 * step) / slope;
+    let line = clamp(vec2f(0.5 * g.scale + 0.5) - away, vec2f(0.0), vec2f(1.0));
+    // One set of lines fades out while the next one stays.
+    let dark = mix(line.x, line.y, in.layers.y - level);
+    return 0.17 * dark * (1.0 - in.detail) / (1.0 + 0.25 * in.layers.y);
+}
+
+// Of moves that nothing is cut away from. Without a way to leave out pixels, hidden lines are never shaded, which takes
+// 40% off the time for a frame.
+@fragment fn moves_fs(in: PathOut) -> @location(0) vec4f {
+    return shaded(in);
+}
+
 @fragment fn path_fs(in: PathOut) -> @location(0) vec4f {
     if cut_away(in.world) { discard; }
     if in.roundness > 0.0 {
         let corner = max(abs(vec2f(in.along, in.across)) - (1.0 - in.roundness), vec2f(0.0));
         if length(corner) > in.roundness { discard; }
     }
+    return shaded(in);
+}
+
+fn shaded(in: PathOut) -> vec4f {
     let t = mix(in.across, in.across * in.across * in.across, in.flatness) * in.detail;
     let n = normalize(in.side * t + in.middle * sqrt(max(1.0 - t * t, 0.0)));
     // Darkened edges separate neighboring lines at any zoom.
     let edge = 1.0 - mix(0.05, 0.28 * smoothstep(0.55, 1.0, abs(in.across)), in.detail);
-    let color = shade(in.color, n, towards_viewer(in.world)) * edge;
+    let color = shade(in.color, n, towards_viewer(in.world)) * edge * (1.0 - between_layers(in));
     return vec4f(mix(color, mix(g.bottom.rgb, g.top.rgb, 0.5), path.look.x), 1.0);
 }
 
 // What casts a shadow, from above.
 @fragment fn path_footprint_fs(in: PathOut) -> @location(0) vec4f {
+    if cut_away(in.world) { discard; }
     return footprint(in.world.z);
 }

@@ -272,6 +272,11 @@ impl Visibility {
         self.features = self.features & !(1 << feature as u32) | (on as u32) << feature as u32;
     }
 
+    /// Whether anything shows that is not a move, such as seams.
+    pub(crate) fn has_events(&self) -> bool {
+        self.kinds >> Kind::Retract as u32 != 0
+    }
+
     pub fn kind(&self, kind: Kind) -> bool {
         self.kinds >> kind as u32 & 1 == 1
     }

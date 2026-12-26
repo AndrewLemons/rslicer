@@ -146,6 +146,14 @@ impl GpuMesh {
     }
 }
 
+/// The part of an object that is drawn with lines across it.
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub struct Hatch {
+    pub area: Aabb,
+    /// What is not in `area` is meant.
+    pub is_outside: bool,
+}
+
 /// A placed mesh.
 #[derive(Clone)]
 pub struct Instance {
@@ -156,8 +164,12 @@ pub struct Instance {
     pub opacity: f32,
     /// Draws the outline.
     pub selected: bool,
-    /// Under the pointer: draws a thinner outline.
-    pub hovered: bool,
+    /// Cannot be printed as it is: draws an outline in the color for that, unless it is selected.
+    pub is_wrong: bool,
+    /// Where it is wrong.
+    pub hatch: Option<Hatch>,
+    /// Is seen through what is in front of it. Only for what is not solid.
+    pub is_ghost: bool,
     /// Marks faces steeper than this many degrees from vertical.
     pub overhang_angle: Option<f32>,
     /// Part of the surface of another mesh, drawn over it. Casts no shadow.
@@ -175,7 +187,9 @@ impl Instance {
             color,
             opacity: 1.0,
             selected: false,
-            hovered: false,
+            is_wrong: false,
+            hatch: None,
+            is_ghost: false,
             overhang_angle: None,
             skin: false,
             band: None,
@@ -190,7 +204,9 @@ impl PartialEq for Instance {
             && self.color == other.color
             && self.opacity == other.opacity
             && self.selected == other.selected
-            && self.hovered == other.hovered
+            && self.is_wrong == other.is_wrong
+            && self.hatch == other.hatch
+            && self.is_ghost == other.is_ghost
             && self.overhang_angle == other.overhang_angle
             && self.skin == other.skin
             && self.band == other.band
@@ -211,6 +227,12 @@ pub struct Bed {
     /// How much further than on the other sides the plate goes in front.
     pub front: f32,
     pub print: Option<Arc<BedPrint>>,
+}
+
+impl Bed {
+    /// How far the plate goes on around what can be printed on, and the radius of its corners, in mm. As in `scene.wgsl`.
+    pub const MARGIN: f32 = 8.0;
+    pub const CORNER: f32 = 9.0;
 }
 
 impl PartialEq for Bed {
@@ -463,7 +485,7 @@ mod tests {
             front: 0.0,
             print: None,
         };
-        let look = SceneLook { outline: [0, 0, 255], hover: [0, 255, 0], ..SceneLook::light() };
+        let look = SceneLook { outline: [0, 0, 255], wrong: [0, 255, 0], ..SceneLook::light() };
         let scene = Scene {
             beds: vec![bed(0.0, true), bed(120.0, false)],
             instances: vec![at(40.0, 20.0), at(40.0, 60.0)],
@@ -526,8 +548,8 @@ mod tests {
             |scene: &Scene, camera: &Camera| renderer.snapshot(&device, &queue, scene, camera, size).unwrap();
         let inside = Vec3::new(50.0, 30.0, 20.0);
         let plain = color(&shoot(&scene, &camera), &camera, inside);
-        for (selected, hovered, channel) in [(true, false, 2), (false, true, 1)] {
-            (scene.instances[0].selected, scene.instances[0].hovered) = (selected, hovered);
+        for (selected, is_wrong, channel) in [(true, false, 2), (false, true, 1)] {
+            (scene.instances[0].selected, scene.instances[0].is_wrong) = (selected, is_wrong);
             let widths = [1.0, 2.0].map(|zoom| {
                 let mut camera = camera;
                 camera.target = inside;
@@ -544,9 +566,8 @@ mod tests {
                 };
                 pixels.iter().map(excess).sum::<i32>() as f32 / 243.0
             });
-            let expected = if selected { 1.5 } else { 1.0 };
             for width in widths {
-                assert!((width - expected).abs() < 0.45, "{widths:?} instead of {expected}");
+                assert!((width - 1.5).abs() < 0.45, "{widths:?}");
             }
         }
     }
@@ -565,9 +586,9 @@ mod tests {
             let blueness = steps.map(|at| color(image, &camera, at)).map(|[r, _, b]| b - r);
             blueness.max().unwrap()
         };
-        for hovered in [false, true] {
+        for is_wrong in [false, true] {
             scene.instances[1].selected = true;
-            scene.instances[0].hovered = hovered;
+            scene.instances[0].is_wrong = is_wrong;
             let image = renderer.snapshot(&device, &queue, &scene, &camera, UVec2::splat(400)).unwrap();
             let (hidden, open) = (blue(&image, 10.0), blue(&image, 30.0));
             assert!(hidden > 30 && hidden < open * 2 / 3, "{hidden} of {open}");
@@ -583,11 +604,11 @@ mod tests {
         renderer.render(&device, &queue, &scene, &camera, &target, 2.0);
         let without = target.memory();
         assert!(target.frosted().is_none());
-        assert!(renderer.frost(&device, &mut target, Some(2.0)));
-        assert!(!renderer.frost(&device, &mut target, Some(2.0)), "kept while nothing changes");
+        assert!(renderer.frost(&device, &mut target, Some(2.0), &scene.look));
+        assert!(!renderer.frost(&device, &mut target, Some(2.0), &scene.look), "kept while nothing changes");
         assert!(target.frosted().is_some());
         assert_eq!(target.memory() - without, 80 * 50 * 4 * 2);
         renderer.render(&device, &queue, &scene, &camera, &target, 2.0);
-        assert!(renderer.frost(&device, &mut target, None) && target.memory() == without);
+        assert!(renderer.frost(&device, &mut target, None, &scene.look) && target.memory() == without);
     }
 }

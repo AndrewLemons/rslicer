@@ -2,8 +2,9 @@
 
 struct Blur {
     // One texel along the direction of this pass.
-    step: vec2f,
-    pad: vec2f,
+    step: vec4f,
+    // For the first pass: what the picture is like where nothing is in it.
+    rest: vec4f,
     // Standard deviation of each channel in texels.
     sigma: vec4f,
 }
@@ -31,7 +32,10 @@ struct Out {
             sum += textureSampleLevel(source, smooth_sampler, in.uv + vec2f(x, y) * texel, 0.0);
         }
     }
-    return sum / 16.0;
+    // Panels take only a hint of what is behind them, so that they all look like one material.
+    let color = sum.rgb / 16.0;
+    let gray = vec3f(dot(color, vec3f(0.3, 0.59, 0.11)));
+    return vec4f(mix(blur.rest.rgb, mix(gray, color, 0.3), 0.5), 1.0);
 }
 
 @fragment fn blur_fs(in: Out) -> @location(0) vec4f {
@@ -46,8 +50,8 @@ struct Out {
         let far = exp(least * (i + 1.0) * (i + 1.0));
         let at = i + far / (near + far);
         let weight = exp(falloff * i * i) + exp(falloff * (i + 1.0) * (i + 1.0));
-        sum += weight * textureSampleLevel(source, smooth_sampler, in.uv + blur.step * at, 0.0);
-        sum += weight * textureSampleLevel(source, smooth_sampler, in.uv - blur.step * at, 0.0);
+        sum += weight * textureSampleLevel(source, smooth_sampler, in.uv + blur.step.xy * at, 0.0);
+        sum += weight * textureSampleLevel(source, smooth_sampler, in.uv - blur.step.xy * at, 0.0);
         total += 2.0 * weight;
     }
     return sum / total;

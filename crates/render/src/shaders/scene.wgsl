@@ -44,6 +44,10 @@ struct BedOut {
 @group(1) @binding(1) var bed_print_sampler: sampler;
 // Contact with the plate, and the soft shadow of the lamp.
 @group(1) @binding(2) var bed_shadow: texture_2d<f32>;
+// Heights of what stands on the plate, softened.
+@group(1) @binding(3) var bed_tops: texture_2d<f32>;
+// Corner and size of the plate.
+@group(1) @binding(4) var<uniform> bed_area: vec4f;
 
 // As in shadow.rs.
 const BED_MARGIN = 8.0;
@@ -110,12 +114,16 @@ fn grid(p: vec2f, step: f32, width: f32) -> f32 {
     color = mix(color, g.text.rgb, select(0.0, ink, is_on_print) * 0.9);
     // The rim catches a little light.
     let rim = clamp(1.0 * g.scale + 0.5 - abs(edge + 0.5 * g.scale * pixel) / pixel, 0.0, 1.0);
-    color = mix(color, g.grid.rgb, rim * 0.45);
+    color = mix(color, g.grid.rgb, rim * select(0.45, 1.0, is_dark_plate()));
     // Both shadows are of the same light, so they do not add up to black.
     color *= (1.0 - g.shadow * shadow.g) * (1.0 - 0.75 * g.shadow * shadow.r);
 
     let below = g.eye.w < 0.5 && g.eye.z < 0.0 || g.back.z < 0.0;
     return vec4f(color, coverage * select(1.0, 0.35, below) * mix(1.0, DIMMED, in.flags.y));
+}
+
+fn is_dark_plate() -> bool {
+    return g.plate.g < 0.4;
 }
 
 struct WallOut {
@@ -145,7 +153,9 @@ struct WallOut {
     if dot(n, towards_viewer(in.world)) <= 0.0 { discard; }
     let right = normalize(vec3f(-g.back.y, g.back.x, 0.0001));
     let light = 0.76 - 0.10 * dot(n, right);
-    return vec4f(g.plate.rgb * light, mix(1.0, DIMMED, in.flags.y));
+    // Dark plates are told from a dark ground by a lighter side.
+    let color = select(g.plate.rgb * light, mix(g.plate.rgb, g.grid.rgb, 0.55 * light), is_dark_plate());
+    return vec4f(color, mix(1.0, DIMMED, in.flags.y));
 }
 
 // The shadow of the plate itself, on whatever it lies.
@@ -180,6 +190,9 @@ struct MeshIn {
     @location(5) extra: vec4f,
     // 1 on a plate that is not being worked on; what the outline is drawn for.
     @location(6) more: vec4f,
+    // Corners of the box where something is wrong with it. The last number is 1 for what is in it, 2 for what is not.
+    @location(7) hatch_min: vec4f,
+    @location(8) hatch_max: vec4f,
 }
 
 struct MeshOut {
@@ -190,6 +203,8 @@ struct MeshOut {
     @location(2) @interpolate(flat) overhang: f32,
     @location(3) @interpolate(flat) band: vec2f,
     @location(4) @interpolate(flat) more: vec2f,
+    @location(5) @interpolate(flat) hatch_min: vec4f,
+    @location(6) @interpolate(flat) hatch_max: vec3f,
 }
 
 fn mesh_world(in: MeshIn) -> vec3f {
@@ -201,7 +216,9 @@ fn mesh_world(in: MeshIn) -> vec3f {
     let world = mesh_world(in);
     // A skin is in the same place as the surface below it. Half a pixel closer is enough to win.
     let shown = world + towards_viewer(world) * mm_per_pixel(world) * 0.5 * in.extra.y;
-    return MeshOut(g.clip * vec4f(shown, 1.0), world, in.color, in.extra.x, in.extra.zw, in.more.xy);
+    return MeshOut(
+        g.clip * vec4f(shown, 1.0), world, in.color, in.extra.x, in.extra.zw, in.more.xy, in.hatch_min, in.hatch_max.xyz
+    );
 }
 
 @fragment fn mesh_fs(in: MeshOut, @builtin(front_facing) front: bool) -> @location(0) vec4f {
@@ -213,6 +230,8 @@ fn mesh_world(in: MeshIn) -> vec3f {
     // The derivative normal has no reliable sign, but a visible face always looks at the viewer.
     n = select(-n, n, dot(n, view) > 0.0);
     if !front {
+        // Glass has one surface.
+        if in.color.a < 1.0 { discard; }
         // Seen from inside: through a hole, or a section. Flat hatching reads as cut material.
         let stripe = fract((in.position.x + in.position.y) / (9.0 * g.scale));
         let ink = mix(in.color.rgb, vec3f(0.0), 0.45);
@@ -220,24 +239,41 @@ fn mesh_world(in: MeshIn) -> vec3f {
     }
     var color = in.color.rgb;
     if n.z < in.overhang && in.world.z > 0.05 {
-        color = mix(color, vec3f(0.80, 0.16, 0.42), 0.75);
+        color = mix(color, g.wrong.rgb, mix(0.35, 0.8, hatching(in.position.xy)));
     }
     if in.world.z >= in.band.x && in.world.z < in.band.y {
         color = mix(color, g.outline.rgb, 0.6);
     }
+    let is_in_hatch = all(in.world >= in.hatch_min.xyz) && all(in.world <= in.hatch_max);
+    if in.hatch_min.w > 0.0 && is_in_hatch == (in.hatch_min.w == 1.0) {
+        // Lighter between the lines, so that they show on red as well.
+        color = mix(mix(color, g.plate.rgb, 0.3), g.wrong.rgb, hatching(in.position.xy));
+    }
     // Less light reaches what is close to the plate.
     let contact = mix(0.78, 1.0, smoothstep(0.0, 9.0, in.world.z));
-    var lit = shade(color, n, view) * mix(contact, 1.0, max(n.z, 0.0));
+    // Nor what is close to something higher: seen from above, that is all that tells one height from another.
+    let spot = (in.world.xy - bed_area.xy) / bed_area.zw;
+    let above = textureSampleLevel(bed_tops, bed_print_sampler, vec2f(spot.x, 1.0 - spot.y), 0.0).r - in.world.z;
+    let up = max(n.z, 0.0);
+    let lee = 0.34 * (1.0 - exp(-max(above - 0.15, 0.0) / 5.0)) * up * up;
+    var lit = shade(color, n, view) * mix(contact, 1.0, up) * (1.0 - lee);
     lit = mix(lit, studio(1.0 - in.position.y / g.viewport.y), 0.4 * in.more.x);
     return vec4f(lit, in.color.a);
 }
 
 // What casts a shadow, from above.
 @fragment fn footprint_fs(in: MeshOut) -> @location(0) vec4f {
+    if cut_away(in.world) { discard; }
     return footprint(in.world.z);
 }
 
-// What the outline goes around: selected objects in red, the one under the pointer in green. Parts behind other objects
+// How high everything is, from above.
+@fragment fn tops_fs(in: MeshOut) -> @location(0) vec4f {
+    if cut_away(in.world) { discard; }
+    return vec4f(in.world.z);
+}
+
+// What the outline goes around: selected objects in red, wrong ones in green. Parts behind other objects
 // are marked first and more weakly.
 const HIDDEN = 0.4;
 
