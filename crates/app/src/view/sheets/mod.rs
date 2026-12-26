@@ -8,11 +8,9 @@ mod pages;
 mod preferences;
 mod shortcuts;
 
-use egui::{
-    EventFilter, Id, Key, Margin, Modifiers, Rect, ScrollArea, Sense, Stroke, Ui, UiBuilder, Vec2, vec2,
-};
+use egui::{EventFilter, Id, Key, Margin, Modifiers, Rect, Sense, Stroke, Ui, UiBuilder, Vec2, vec2};
 use rslicer_ui::theme::{Type, colors, size, space};
-use rslicer_ui::{Icon, TreeRow, icon_toggle, label_color, truncated};
+use rslicer_ui::{Icon, ScrollArea, TreeRow, icon_toggle, label_color, truncated};
 
 use crate::state::adding::Adding;
 use crate::state::navigation::Gesture;

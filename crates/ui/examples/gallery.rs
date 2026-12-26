@@ -3,6 +3,7 @@
 //! `cargo run -p rslicer-ui --example gallery` opens a window; `-- --shots DIR [NAME]` writes one PNG per group and look
 //! instead, or only those whose name contains NAME.
 
+use rslicer_ui::ScrollArea;
 use std::path::Path;
 
 use eframe::egui::{self, Color32, Id, Painter, Rect, Role, Stroke, Ui, UiBuilder, Vec2, pos2, vec2};
@@ -399,7 +400,7 @@ impl Gallery {
         padded.show(ui, |ui| if self.page == Page::Preview { self.result(ui) } else { self.setup(ui) });
         hairline(ui);
         padded.show(ui, |ui| self.filters(ui));
-        egui::ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
+        ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
             egui::Frame::new().inner_margin(egui::Margin::symmetric(4, 0)).show(ui, |ui| self.rows(ui));
         });
     }

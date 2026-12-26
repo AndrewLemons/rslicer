@@ -1,12 +1,12 @@
 //! Pages on top of the settings that ask for something: a name for a preset, a long text, the corners of an outline.
 
 use egui::accesskit::Role;
-use egui::{Id, ScrollArea, Sense, Shape, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2};
+use egui::{Id, Sense, Shape, Ui, UiBuilder, Vec2, WidgetInfo, pos2, vec2};
 use rslicer_config::OptionId;
 use rslicer_ui::theme::{Type, colors, focus_ring, radius, row_height, size, space};
 use rslicer_ui::{
-    Button, Icon, NumberField, Segment, Segments, code_area, icon_button, label, label_color, search_field,
-    text_area, text_field, truncated,
+    Button, Icon, NumberField, ScrollArea, Segment, Segments, code_area, icon_button, label, label_color,
+    search_field, text_area, text_field, truncated,
 };
 
 use super::{footed, padded, scrolled};

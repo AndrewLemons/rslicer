@@ -39,4 +39,4 @@ pub use toolpath::{
     Visibility,
 };
 pub use upload::UploadError;
-pub use viewport::Viewport;
+pub use viewport::{Room, Viewport};

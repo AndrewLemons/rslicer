@@ -1,9 +1,9 @@
 use egui::style::ScrollAnimation;
 use egui::{
-    Align2, Color32, FontId, Id, Key, Popup, Rect, Response, Role, ScrollArea, Sense, Ui, WidgetInfo, pos2,
-    vec2,
+    Align2, Color32, FontId, Id, Key, Popup, Rect, Response, Role, Sense, Ui, WidgetInfo, pos2, vec2,
 };
 
+use super::ScrollArea;
 use super::button::Button;
 use super::paint::{self, Look, elided};
 use super::text::search_field;

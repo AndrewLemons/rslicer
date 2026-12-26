@@ -3,8 +3,8 @@
 use egui::{Align, Area, Id, Key, Layout as Lay, Order, Ui, pos2, vec2};
 use rslicer_ui::theme::{Type, colors, size, space};
 use rslicer_ui::{
-    Button, ButtonKind, Icon, MenuItem, NumberField, RuleResponse, Surface, code_area, label, label_color,
-    menu_divider,
+    Button, ButtonKind, Icon, MenuItem, NumberField, RuleResponse, ScrollArea, Surface, code_area, label,
+    label_color, menu_divider,
 };
 
 use crate::state::layers::{LayerAction, LayerItem, LayerQuestion};
@@ -90,7 +90,7 @@ impl Shell {
                 let width = ui.available_width();
                 let field = match asked {
                     LayerQuestion::Code { text, .. } => {
-                        let scroll = egui::ScrollArea::vertical().max_height(180.0);
+                        let scroll = ScrollArea::vertical().max_height(180.0);
                         scroll.show(ui, |ui| code_area(ui, id.with("code"), "G-code", text, width, 6)).inner
                     }
                     LayerQuestion::GoTo { layer, count } => {

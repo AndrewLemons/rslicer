@@ -1,14 +1,13 @@
 //! The middle of the window in Printers: what the camera sees and the print that is running.
 
 use egui::{
-    Align, CornerRadius, Id, Pos2, Rect, Role, ScrollArea, Sense, TextureOptions, Ui, UiBuilder, WidgetInfo,
-    pos2, vec2,
+    Align, CornerRadius, Id, Pos2, Rect, Role, Sense, TextureOptions, Ui, UiBuilder, WidgetInfo, pos2, vec2,
 };
 use rslicer_device::{Controls, Link, PrinterStatus};
 use rslicer_ui::theme::{Type, colors, radius, size, space};
 use rslicer_ui::{
-    Button, ButtonKind, Icon, MenuItem, Surface, figures, icon_button, label, label_color, progress_bar,
-    state_line, text_width, truncated,
+    Button, ButtonKind, Icon, MenuItem, ScrollArea, Surface, figures, icon_button, label, label_color,
+    progress_bar, state_line, text_width, truncated,
 };
 
 use super::{inside, step_button};

@@ -1,14 +1,12 @@
 //! The library: the user's printers, filaments and qualities, and what the libraries offer. Those of others are among the
 //! pages in [`super::pages`].
 
-use egui::{
-    Align, Id, Key, Layout, Rect, Response, Role, ScrollArea, Sense, Ui, UiBuilder, WidgetInfo, pos2, vec2,
-};
+use egui::{Align, Id, Key, Layout, Rect, Response, Role, Sense, Ui, UiBuilder, WidgetInfo, pos2, vec2};
 use rslicer_presets::{Kind, PresetKey};
 use rslicer_ui::theme::{Type, colors, focus_ring, radius, row_height, size, space};
 use rslicer_ui::{
-    Button, Card, Icon, MenuItem, Segment, Segments, Tone, TreeRow, chip, empty_state, icon_button, label,
-    label_color, menu_divider, search_field, section_header, text_field, truncated,
+    Button, Card, Icon, MenuItem, ScrollArea, Segment, Segments, Tone, TreeRow, chip, empty_state,
+    icon_button, label, label_color, menu_divider, search_field, section_header, text_field, truncated,
 };
 
 use super::pages::import_menu;

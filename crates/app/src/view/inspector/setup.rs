@@ -3,14 +3,12 @@
 use std::sync::Arc;
 
 use egui::accesskit::Role;
-use egui::{
-    Id, Popup, PopupCloseBehavior, Rect, Response, ScrollArea, Sense, SetOpenCommand, Ui, WidgetInfo, vec2,
-};
+use egui::{Id, Popup, PopupCloseBehavior, Rect, Response, Sense, SetOpenCommand, Ui, WidgetInfo, vec2};
 use rslicer_presets::Kind;
 use rslicer_ui::theme::{Type, colors, focus_ring, radius, row_height, size, space};
 use rslicer_ui::{
-    Choice, FilamentChip, Icon, MenuItem, Pick, PickList, Tile, add_button, label_color, menu_divider, tiles,
-    truncated,
+    Choice, FilamentChip, Icon, MenuItem, Pick, PickList, ScrollArea, Tile, add_button, label_color,
+    menu_divider, tiles, truncated,
 };
 
 use crate::state::catalogue::Scope;

@@ -558,7 +558,9 @@ Neutrals are cool grays with a trace of blue, defined in OKLCH and stored as sRG
   nothing depends on it.
 - One shadow for resting panels (y 2, blur 12, 10% black; dark 40%), one for popovers and sheets (y 8, blur 32, 18%;
   dark 55%), each falling off without edges or spokes, and a 1 px inner line (`line`, in dark a white at 6%) so that panels hold their edge on any scene.
-- Every list that scrolls fades out over 16 pt where there is more. The widget does it, never the view.
+- Every list that scrolls (`ui::ScrollArea`) fades out over 16 pt where there is more, into exactly what it lies on. Neither the
+  fade nor the bar, 4 pt from the edge, gets into the outline and the round corners of a panel. The widget does it, never
+  the view.
 - Radii are concentric: window-edge panels and capsules 12, things inside them 8 (cards, thumbnails, tiles), controls
   6, small marks 4. Popovers 10, sheets 14.
 

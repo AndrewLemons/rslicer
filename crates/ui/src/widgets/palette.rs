@@ -2,14 +2,14 @@ use std::ops::Range;
 
 use egui::text::{LayoutJob, TextFormat};
 use egui::{
-    Align, Align2, Area, Color32, Context, Id, Key, Order, Pos2, Rect, Response, Role, ScrollArea, Sense, Ui,
-    UiBuilder, WidgetInfo, pos2, vec2,
+    Align, Align2, Area, Color32, Context, Id, Key, Order, Pos2, Rect, Response, Role, Sense, Ui, UiBuilder,
+    WidgetInfo, pos2, vec2,
 };
 
-use super::Surface;
 use super::paint::{self, elided};
 use super::structure::{hairline, right_strip};
 use super::text::{keys, search_field};
+use super::{ScrollArea, Surface};
 use crate::Icon;
 use crate::theme::{Type, colors, radius, row_height, size, space};
 

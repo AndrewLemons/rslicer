@@ -1,13 +1,13 @@
 //! Choosing a printer to have: its maker, its model, then what is in it. The first run is the same.
 
 use egui::{
-    Align, Id, Key, Layout, Rect, Response, RichText, Role, ScrollArea, Sense, Stroke, StrokeKind, Ui,
-    UiBuilder, WidgetInfo, pos2, vec2,
+    Align, Id, Key, Layout, Rect, Response, RichText, Role, Sense, Stroke, StrokeKind, Ui, UiBuilder,
+    WidgetInfo, pos2, vec2,
 };
 use rslicer_ui::theme::{Type, colors, focus_ring_with, radius, row_height, size, space};
 use rslicer_ui::{
-    Button, Icon, Segment, Segments, TreeRow, empty_state, icon_button, label_color, search_field,
-    section_header, text_field, truncated,
+    Button, Icon, ScrollArea, Segment, Segments, TreeRow, empty_state, icon_button, label_color,
+    search_field, section_header, text_field, truncated,
 };
 
 use super::pages::import_menu;

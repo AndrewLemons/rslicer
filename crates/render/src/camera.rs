@@ -246,9 +246,8 @@ impl Camera {
         (self.yaw, self.pitch) = view.angles();
     }
 
-    /// Centers on `bounds` and backs off until they fit into the free space, with some air. `aspect` is that of the whole
-    /// viewport.
-    pub fn fit(&mut self, bounds: &Aabb, aspect: f32) {
+    /// Centers on `bounds` and backs off until they fit into `share` of the free space. `aspect` is that of the whole viewport.
+    pub fn fit(&mut self, bounds: &Aabb, aspect: f32, share: f32) {
         if bounds.is_empty() {
             return;
         }
@@ -262,7 +261,7 @@ impl Camera {
             let corners = bounds.corners().map(|corner| corner - self.target);
             let corners =
                 corners.map(|d| (vec2(d.dot(r), d.dot(u)), if self.orthographic { 0.0 } else { d.dot(b) }));
-            let needed = corners.iter().map(|(at, near)| (at.abs() / half).max_element() * 1.08 + near);
+            let needed = corners.iter().map(|(at, near)| (at.abs() / half).max_element() / share + near);
             self.distance = needed.fold(10.0, f32::max);
             let seen = corners.map(|(at, near)| at / (self.distance - near));
             let [low, high] =
@@ -348,6 +347,11 @@ impl CameraMotion {
         }
     }
 
+    /// Where the camera is on its way to.
+    pub fn goal(&self, camera: &Camera) -> Camera {
+        self.flight.map_or(*camera, |flight| Camera { orthographic: camera.orthographic, ..flight.to })
+    }
+
     /// The free space once all movement has ended.
     pub fn destination(&self, camera: &Camera) -> FreeSpace {
         self.shift.map_or(camera.free, |shift| shift.to)
@@ -430,7 +434,7 @@ mod tests {
     fn fit_shows_every_corner_and_wastes_little() {
         let bounds = Aabb::new(vec3(-90.0, 0.0, 0.0), vec3(130.0, 20.0, 60.0));
         for mut camera in cameras() {
-            camera.fit(&bounds, SIZE.x / SIZE.y);
+            camera.fit(&bounds, SIZE.x / SIZE.y, 0.92);
             let mut extent: f32 = 0.0;
             for corner in bounds.corners() {
                 let ndc = camera.project(corner, SIZE).unwrap() / SIZE * 2.0 - 1.0;
@@ -470,7 +474,7 @@ mod tests {
     fn what_is_framed_is_in_the_middle_of_the_free_space() {
         let plate = Aabb::new(Vec3::ZERO, vec3(256.0, 256.0, 0.0));
         for mut camera in cameras().filter(|camera| camera.free != FreeSpace::ALL) {
-            camera.fit(&plate, SIZE.x / SIZE.y);
+            camera.fit(&plate, SIZE.x / SIZE.y, 0.92);
             let seen = plate.corners().map(|corner| camera.project(corner, SIZE).unwrap());
             let low = seen.iter().copied().reduce(Vec2::min).unwrap();
             let high = seen.iter().copied().reduce(Vec2::max).unwrap();

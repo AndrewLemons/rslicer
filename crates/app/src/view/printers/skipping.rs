@@ -1,10 +1,8 @@
 //! Giving up objects of a running print while the others go on.
 
-use egui::{
-    Align, Color32, Id, Layout, Pos2, Rect, ScrollArea, Sense, Shape, Stroke, StrokeKind, Ui, pos2, vec2,
-};
+use egui::{Align, Color32, Id, Layout, Pos2, Rect, Sense, Shape, Stroke, StrokeKind, Ui, pos2, vec2};
 use rslicer_ui::theme::{Type, colors, radius, size, space};
-use rslicer_ui::{Button, ButtonKind, Icon, TreeRow, dialog, label, label_color};
+use rslicer_ui::{Button, ButtonKind, Icon, ScrollArea, TreeRow, dialog, label, label_color};
 
 use super::remark;
 use crate::state::skipping::SkipPage;

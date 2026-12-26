@@ -1,9 +1,9 @@
 //! Sending a sliced plate, or a G-code file on show, to a printer.
 
-use egui::{Align, Id, Rect, ScrollArea, Sense, Ui, pos2, vec2};
+use egui::{Align, Id, Rect, Sense, Ui, pos2, vec2};
 use rslicer_ui::theme::{Type, colors, radius, size, space};
 use rslicer_ui::{
-    Button, Icon, Section, Select, SelectItem, empty_state, label, label_color, number_swatch,
+    Button, Icon, ScrollArea, Section, Select, SelectItem, empty_state, label, label_color, number_swatch,
     section_header, text_field, truncated,
 };
 

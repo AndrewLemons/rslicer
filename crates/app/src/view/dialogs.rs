@@ -1,8 +1,10 @@
 //! Questions that need an answer first, and lists behind messages.
 
-use egui::{Align, Frame, Id, Layout, Margin, ModalResponse, Rect, Response, ScrollArea, Ui, vec2};
+use egui::{Align, Frame, Id, Layout, Margin, ModalResponse, Rect, Response, Ui, vec2};
 use rslicer_ui::theme::{Type, colors, radius, size, space};
-use rslicer_ui::{Button, ButtonKind, dialog, hairline, label, label_color, section_header, truncated};
+use rslicer_ui::{
+    Button, ButtonKind, ScrollArea, dialog, hairline, label, label_color, section_header, truncated,
+};
 
 use super::Shell;
 use crate::state::questions::{Choice, Question, Reply, pause_left};

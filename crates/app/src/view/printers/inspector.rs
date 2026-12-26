@@ -3,13 +3,13 @@
 use std::fmt::Write;
 use std::sync::Arc;
 
-use egui::{Align, Color32, Id, Layout, Rect, Response, Role, ScrollArea, Sense, Stroke, StrokeKind};
+use egui::{Align, Color32, Id, Layout, Rect, Response, Role, Sense, Stroke, StrokeKind};
 use egui::{Ui, WidgetInfo, pos2, vec2};
 use rslicer_device::{Axis, Command as Order, Controls, Link, PrinterStatus};
 use rslicer_ui::theme::{Type, colors, focus_ring, radius, size, space};
 use rslicer_ui::{
-    Button, ButtonKind, Icon, NumberField, Section, Segment, Segments, hairline, icon_button, label,
-    label_color, paint_swatch, switch, truncated,
+    Button, ButtonKind, Icon, NumberField, ScrollArea, Section, Segment, Segments, hairline, icon_button,
+    label, label_color, paint_swatch, switch, truncated,
 };
 
 use super::{remark, row, state_words};

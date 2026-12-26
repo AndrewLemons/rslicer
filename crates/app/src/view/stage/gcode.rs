@@ -2,9 +2,11 @@
 
 use std::sync::Arc;
 
-use egui::{Align, Align2, Id, Key, Layout as Lay, Rect, ScrollArea, Ui, vec2};
+use egui::{Align, Align2, Id, Key, Layout as Lay, Rect, Ui, vec2};
 use rslicer_ui::theme::{Type, colors, radius, size, space};
-use rslicer_ui::{EdgeHandle, Icon, Surface, icon_button, icon_toggle, label, search_field, truncated};
+use rslicer_ui::{
+    EdgeHandle, Icon, ScrollArea, Surface, icon_button, icon_toggle, label, search_field, truncated,
+};
 
 use crate::engine::LayerText;
 use crate::state::command::Command;

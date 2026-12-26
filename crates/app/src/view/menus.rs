@@ -1,8 +1,8 @@
 //! Draws the menus that `state::menus` lists.
 
-use egui::{ScrollArea, Ui};
+use egui::Ui;
 use rslicer_ui::theme::space;
-use rslicer_ui::{Icon, MenuItem, menu_divider, menu_heading};
+use rslicer_ui::{Icon, MenuItem, ScrollArea, menu_divider, menu_heading};
 
 use crate::state::command::{Command, Group};
 use crate::state::loaded::Supply;

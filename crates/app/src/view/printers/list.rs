@@ -1,8 +1,8 @@
 //! The left panel in Printers: the user's printers and how they are doing.
 
-use egui::{Id, Rect, Role, ScrollArea, Sense, Stroke, StrokeKind, Ui, WidgetInfo, pos2, vec2};
+use egui::{Id, Rect, Role, Sense, Stroke, StrokeKind, Ui, WidgetInfo, pos2, vec2};
 use rslicer_ui::theme::{Type, colors, focus_ring, radius, space};
-use rslicer_ui::{Button, Icon, TreeRow, section_header, text_field, text_width, truncated};
+use rslicer_ui::{Button, Icon, ScrollArea, TreeRow, section_header, text_field, text_width, truncated};
 
 use super::{inside, state_words};
 use crate::state::stage::{PrinterPage, Surface};

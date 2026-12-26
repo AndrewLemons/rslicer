@@ -12,10 +12,10 @@ mod setting_row;
 mod settings;
 mod setup;
 
-use egui::{Id, Margin, ScrollArea, Sense, Stroke, Ui, UiBuilder};
+use egui::{Id, Margin, Sense, Stroke, Ui, UiBuilder};
 use rslicer_config::OptionId;
-use rslicer_ui::theme::{colors, radius, size, space};
-use rslicer_ui::{hairline, page_header};
+use rslicer_ui::theme::{colors, size, space};
+use rslicer_ui::{ScrollArea, hairline, page_header};
 
 pub(super) use self::printer_picker::nozzle_choice;
 use crate::state::settings_list::Target;
@@ -104,7 +104,7 @@ impl Shell {
     fn settings_page(&mut self, ui: &mut Ui) {
         let is_result = self.workspace.shows_result();
         if is_result || ui.available_height() < LOW {
-            let scroll = to_the_corners(ui).id_salt(("inspector", is_result));
+            let scroll = ScrollArea::vertical().auto_shrink([false, false]).id_salt(("inspector", is_result));
             scroll.show(ui, |ui| {
                 self.above_settings(ui, is_result);
                 if !self.workspace.is_viewing() {
@@ -119,7 +119,7 @@ impl Shell {
         self.quiet_while_empty(ui);
         padded(ui, |ui| self.settings_head(ui));
         let about = (self.workspace.settings_target(), self.workspace.prefs.tier);
-        let scroll = to_the_corners(ui).id_salt(("settings", about));
+        let scroll = ScrollArea::vertical().auto_shrink([false, false]).id_salt(("settings", about));
         scroll.show(ui, |ui| listed(ui, |ui| self.setting_list(ui)));
     }
 
@@ -180,15 +180,9 @@ fn footed(ui: &mut Ui) -> (Ui, Ui) {
     (body, foot)
 }
 
-/// What scrolls down to the lower edge of the panel ends above its round corners: the fade at its end is square.
-fn to_the_corners(ui: &Ui) -> ScrollArea {
-    let height = (ui.available_height() - f32::from(radius::PANEL)).max(0.0);
-    ScrollArea::vertical().max_height(height).auto_shrink([false, false])
-}
-
 /// The body of a page that may be higher than the inspector.
 fn scrolled(ui: &mut Ui, title: &str, add: impl FnOnce(&mut Ui)) {
-    to_the_corners(ui).id_salt(title).show(ui, |ui| {
+    ScrollArea::vertical().auto_shrink([false, false]).id_salt(title).show(ui, |ui| {
         padded(ui, |ui| {
             ui.spacing_mut().item_spacing.y = space::M;
             add(ui);

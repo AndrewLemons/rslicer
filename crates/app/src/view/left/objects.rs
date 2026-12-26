@@ -3,12 +3,13 @@
 use std::collections::HashMap;
 
 use egui::{
-    DragAndDrop, EventFilter, Id, Key, Modifiers, Rect, ScrollArea, Sense, Stroke, Ui, UiBuilder, Vec2, pos2,
-    vec2,
+    DragAndDrop, EventFilter, Id, Key, Modifiers, Rect, Sense, Stroke, Ui, UiBuilder, Vec2, pos2, vec2,
 };
 use rslicer_model::ObjectId;
 use rslicer_ui::theme::{Type, colors, focus_ring, radius, row_height, size, space};
-use rslicer_ui::{Button, Icon, NAME_INSET, TreeRow, icon_button, label_color, paint_swatch, search_field};
+use rslicer_ui::{
+    Button, Icon, NAME_INSET, ScrollArea, TreeRow, icon_button, label_color, paint_swatch, search_field,
+};
 
 use super::plates::ghost;
 use super::{ROW_MARGIN, header, region_id, wide};

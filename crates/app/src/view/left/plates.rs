@@ -1,9 +1,9 @@
 //! The plates of the project, as pictures in a row.
 
-use egui::{DragAndDrop, EventFilter, Id, Key, Modifiers, Order, Rect, ScrollArea, Sense, Stroke, Ui, vec2};
+use egui::{DragAndDrop, EventFilter, Id, Key, Modifiers, Order, Rect, Sense, Stroke, Ui, vec2};
 use rslicer_model::PlateId;
 use rslicer_ui::theme::{Type, colors, size, space};
-use rslicer_ui::{Icon, NAME_INSET, PlateCard, PlateMark, icon_button, name_field};
+use rslicer_ui::{Icon, NAME_INSET, PlateCard, PlateMark, ScrollArea, icon_button, name_field};
 
 use super::header;
 use crate::state::command::Command;

@@ -25,7 +25,9 @@ use egui_wgpu::RenderState;
 use rslicer_presets::sources::NewLibrary;
 use rslicer_presets::{Kind, LibraryId, Offers, PresetKey};
 use rslicer_ui::theme::{self, Colors, radius, size, space};
-use rslicer_ui::{Icon, MenuItem, Surface, Toast, ToastKind, Toasts, Type, icon_button, shortcut_text};
+use rslicer_ui::{
+    Icon, MenuItem, ScrollArea, Surface, Toast, ToastKind, Toasts, Type, icon_button, shortcut_text,
+};
 
 use self::shell::{Layout, Slot};
 use crate::printers::Printers;
@@ -392,7 +394,7 @@ fn fitted<R>(ui: &mut Ui, id: Id, slot: Slot, width: f32, add: impl FnOnce(&mut 
     let shown = slot.show(ui, id, Surface::panel().margin(margin), |ui| {
         // The bar goes in the margin.
         ui.set_width(width - f32::from(margin.left + margin.right));
-        let scroll = egui::ScrollArea::vertical().id_salt(id).auto_shrink([false, true]);
+        let scroll = ScrollArea::vertical().id_salt(id).auto_shrink([false, true]);
         let most = slot.most.y - 2.0 * space::INSET;
         scroll
             .max_height(most)

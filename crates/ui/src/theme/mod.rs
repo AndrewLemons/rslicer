@@ -192,7 +192,9 @@ fn style(c: &Colors, dark: bool, density: Density) -> Style {
         bar_width: 8.0,
         floating_width: 4.0,
         dormant_handle_opacity: 0.45,
-        fade: ScrollFadeStyle { strength: 1.0, size: space::XL },
+        bar_outer_margin: space::XS,
+        // `ScrollArea` of the widgets fades, and knows the shape of what it lies on.
+        fade: ScrollFadeStyle { strength: 0.0, size: 0.0 },
         ..ScrollStyle::floating()
     };
 

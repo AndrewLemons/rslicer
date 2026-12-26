@@ -1,14 +1,14 @@
 //! Setting up test prints, and reading them once they are printed.
 
 use egui::{
-    Color32, Frame, Id, Painter, Rect, Role, ScrollArea, Sense, Shape, Stroke, StrokeKind, Ui, UiBuilder,
-    WidgetInfo, pos2, vec2,
+    Color32, Frame, Id, Painter, Rect, Role, Sense, Shape, Stroke, StrokeKind, Ui, UiBuilder, WidgetInfo,
+    pos2, vec2,
 };
 use rslicer_model::Trial;
 use rslicer_ui::theme::{Type, colors, focus_ring_with, radius, size, space};
 use rslicer_ui::{
-    Button, Card, NumberField, Segment, Segments, Select, SelectItem, Tone, hairline, label, label_color,
-    truncated,
+    Button, Card, NumberField, ScrollArea, Segment, Segments, Select, SelectItem, Tone, hairline, label,
+    label_color, truncated,
 };
 
 use super::page_scroll;

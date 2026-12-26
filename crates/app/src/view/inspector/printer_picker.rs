@@ -1,11 +1,11 @@
 //! The popover behind the printer: which one, with which nozzle and which build surface.
 
 use egui::accesskit::Role;
-use egui::{Id, Popup, Rect, Response, ScrollArea, Sense, StrokeKind, Ui, WidgetInfo, vec2};
+use egui::{Id, Popup, Rect, Response, Sense, StrokeKind, Ui, WidgetInfo, vec2};
 use rslicer_ui::theme::{Type, colors, focus_ring, radius, row_height, size, space};
 use rslicer_ui::{
-    Button, Icon, MenuItem, Segment, Segments, Select, SelectItem, label, label_color, menu_divider,
-    paint_status, section_header, truncated,
+    Button, Icon, MenuItem, ScrollArea, Segment, Segments, Select, SelectItem, label, label_color,
+    menu_divider, paint_status, section_header, truncated,
 };
 
 use super::setup::{PICKER, popover};

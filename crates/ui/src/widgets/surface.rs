@@ -8,6 +8,7 @@ use egui::{
 };
 
 use super::icon_button;
+use super::scroll::Ground;
 use super::text::{label, truncated};
 use crate::Icon;
 use crate::theme::{Colors, Type, colors, radius, size, snapped, space};
@@ -21,7 +22,7 @@ pub struct Backdrop {
 }
 
 impl Backdrop {
-    fn uv(&self, rect: Rect) -> Rect {
+    pub(super) fn uv(&self, rect: Rect) -> Rect {
         let at = |p: egui::Pos2| ((p - self.covers.min) / self.covers.size()).to_pos2();
         Rect::from_min_max(at(rect.min), at(rect.max))
     }
@@ -140,36 +141,53 @@ impl Surface {
             }
             None => fill,
         };
-        shapes.push(
-            RectShape::new(rect, corner, fill, Stroke::new(1.0, c.inner_line), StrokeKind::Inside).into(),
-        );
+        shapes.push(RectShape::filled(rect, corner, fill).into());
         Shape::Vec(shapes)
     }
 
-    /// Tells what lies on it which color it has: where a list goes on, it fades into that.
-    fn ground(&self, ui: &Ui) -> UiStackInfo {
-        let fill = self.look(colors(ui)).0;
-        UiStackInfo::new(UiKind::Frame).with_frame(Frame::new().fill(fill))
+    fn outline(&self, c: &Colors, rect: Rect) -> Shape {
+        let line = Stroke::new(1.0, c.inner_line);
+        Shape::rect_stroke(rect, CornerRadius::same(self.radius()), line, StrokeKind::Inside)
+    }
+
+    /// Tells what lies on it what it looks like: where a list goes on, it fades into that.
+    fn ground(&self, ui: &Ui, rect: Option<Rect>) -> UiStackInfo {
+        let c = colors(ui);
+        let fill = self.look(c).0;
+        let backdrop = self.backdrop.filter(|_| c.panel_opacity < 1.0 && fill == c.panel);
+        let ground = Ground {
+            rect,
+            radius: self.radius().into(),
+            fill: if backdrop.is_some() { c.panel_fill() } else { fill },
+            backdrop,
+        };
+        let info = UiStackInfo::new(UiKind::Frame).with_frame(Frame::new().fill(fill));
+        info.with_tag_value(Ground::TAG, ground)
     }
 
     /// Paints it in a place that is already known.
     pub fn paint(&self, ui: &Ui, rect: Rect) {
-        ui.painter().add(self.shape(colors(ui), snapped(ui.ctx(), rect)));
+        let (c, rect) = (colors(ui), snapped(ui.ctx(), rect));
+        ui.painter().extend([self.shape(c, rect), self.outline(c, rect)]);
     }
 
     /// Fills `rect` with it and lays out `content` inside, clipped to it.
     pub fn show_in<R>(&self, ui: &mut Ui, rect: Rect, content: impl FnOnce(&mut Ui) -> R) -> R {
-        self.paint(ui, rect);
+        let (c, whole) = (colors(ui), snapped(ui.ctx(), rect));
+        ui.painter().add(self.shape(c, whole));
         let layout = if self.kind == Kind::Capsule {
             Layout::left_to_right(Align::Center)
         } else {
             Layout::top_down(Align::Min)
         };
         let builder = UiBuilder::new().max_rect(rect - self.margin).layout(layout);
-        let mut child = ui.new_child(builder.ui_stack_info(self.ground(ui)));
+        let mut child = ui.new_child(builder.ui_stack_info(self.ground(ui, Some(whole))));
         child.set_clip_rect(ui.clip_rect().intersect(rect));
         self.announce(&child);
-        content(&mut child)
+        let inner = content(&mut child);
+        // Over everything that reaches to the edge.
+        ui.painter().add(self.outline(c, whole));
+        inner
     }
 
     /// Lays out `content` and puts the surface behind it, as large as that needs.
@@ -189,14 +207,16 @@ impl Surface {
             }
             _ => {
                 let column = UiBuilder::new().layout(Layout::top_down(Align::Min));
-                ui.scope_builder(column.ui_stack_info(self.ground(ui)), |ui| {
+                ui.scope_builder(column.ui_stack_info(self.ground(ui, None)), |ui| {
                     self.announce(ui);
                     content(ui)
                 })
                 .inner
             }
         });
-        ui.painter().set(place, self.shape(colors(ui), snapped(ui.ctx(), shown.response.rect)));
+        let (c, rect) = (colors(ui), snapped(ui.ctx(), shown.response.rect));
+        ui.painter().set(place, self.shape(c, rect));
+        ui.painter().add(self.outline(c, rect));
         shown
     }
 }

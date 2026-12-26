@@ -1,10 +1,11 @@
 //! What the colors of the toolpaths mean, and how long each kind takes.
 
-use egui::{Id, ScrollArea, Ui};
+use egui::{Id, Ui};
 use rslicer_render::ColorMode;
 use rslicer_ui::theme::{Type, colors, row_height, size, space};
 use rslicer_ui::{
-    Button, LegendRow, Select, SelectItem, color_scale, disclosed, label, label_color, section_header,
+    Button, LegendRow, ScrollArea, Select, SelectItem, color_scale, disclosed, label, label_color,
+    section_header,
 };
 
 use super::{ROW_MARGIN, wide};

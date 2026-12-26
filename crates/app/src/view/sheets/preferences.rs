@@ -1,14 +1,14 @@
 //! Preferences: pages at the left, and what is on them at the right. Everything applies at once.
 
 use egui::{
-    Align, DragAndDrop, Id, Key, Layout, Modifiers, Rect, Role, ScrollArea, Sense, Stroke, Ui, WidgetInfo,
-    pos2, vec2,
+    Align, DragAndDrop, Id, Key, Layout, Modifiers, Rect, Role, Sense, Stroke, Ui, WidgetInfo, pos2, vec2,
 };
 use rslicer_render::{Feature, FeaturePalette, Ramp};
 use rslicer_ui::theme::{Theme, Type, colors, focus_ring, radius, row_height, size, space};
 use rslicer_ui::{
-    Button, DockButton, Icon, MenuItem, NumberField, Segment, Segments, Select, SelectItem, TreeRow, divider,
-    hairline, icon_button, label, label_color, search_field, section_header, switch, text_field, text_width,
+    Button, DockButton, Icon, MenuItem, NumberField, ScrollArea, Segment, Segments, Select, SelectItem,
+    TreeRow, divider, hairline, icon_button, label, label_color, search_field, section_header, switch,
+    text_field, text_width,
 };
 
 use super::{beside_pages, is_rail, page_list, page_scroll, reaching_out};
