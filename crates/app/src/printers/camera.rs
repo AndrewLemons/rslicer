@@ -66,6 +66,10 @@ impl Camera {
         lock(&watch.sight).clone()
     }
 
+    pub fn is_open(&self) -> bool {
+        self.0.is_some()
+    }
+
     /// Closes the connection once nobody looks any more.
     pub fn rest(&mut self) {
         self.0.take_if(|watch| watch.looked.elapsed() > PATIENCE);

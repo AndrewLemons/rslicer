@@ -333,6 +333,8 @@ pub struct Workspace {
     pub easel: Easel,
     /// Which place is on show, and what is open there.
     pub(super) stage: Stage,
+    /// Nobody can see the window: it is in the Dock, or behind others.
+    pub is_hidden: bool,
     pub file: Option<PathBuf>,
     /// What the project is called for as long as there is no file.
     title: Option<String>,
@@ -454,6 +456,7 @@ impl Workspace {
         let mut workspace = Self {
             engine: Arc::default(),
             photographer: None,
+            is_hidden: false,
             shelf,
             catalogue: catalogue::catalogue(),
             shortcuts: Shortcuts::new(prefs.shortcuts.clone()),

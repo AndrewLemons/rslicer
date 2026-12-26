@@ -317,6 +317,10 @@ impl Workspace {
         }
     }
 
+    pub fn stop_playing(&mut self) {
+        self.layers.is_playing = false;
+    }
+
     /// Goes on playing after so many seconds. Returns whether it is still playing.
     pub fn play(&mut self, seconds: f32) -> bool {
         if !self.layers.is_playing {

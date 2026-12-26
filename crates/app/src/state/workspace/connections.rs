@@ -572,7 +572,8 @@ impl Workspace {
 
     /// Whether anything on the screen depends on what printers report.
     pub fn shows_printers(&self) -> bool {
-        self.stage.sheet().is_none()
+        !self.is_hidden
+            && self.stage.sheet().is_none()
             && (self.stage.place() == Place::Printers || *self.stage.page() == InspectorPage::Send)
     }
 

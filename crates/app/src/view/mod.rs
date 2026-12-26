@@ -211,8 +211,24 @@ impl Shell {
         }
     }
 
+    /// Instead of [`Shell::ui`] while nobody can see the window: jobs still end, copies of unsaved work are still made, and
+    /// files still arrive at printers, but nothing plays and no camera is watched.
+    pub fn work_unseen(&mut self, ctx: &egui::Context) {
+        self.workspace.is_hidden = true;
+        self.workspace.stop_playing();
+        if let Some(wait) = self.workspace.tick() {
+            ctx.request_repaint_after(wait);
+        }
+        self.workspace.follow_printers(&mut self.printers);
+        if self.printers.is_watching() {
+            // Its connection closes a little later.
+            ctx.request_repaint_after(std::time::Duration::from_secs(1));
+        }
+    }
+
     pub fn ui(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
+        self.workspace.is_hidden = false;
         theme::track_focus_source(&ctx);
         theme::set_reduced_motion(&ctx, self.workspace.prefs.reduces_motion(&self.taste));
         if self.workspace.photographer.is_none() {

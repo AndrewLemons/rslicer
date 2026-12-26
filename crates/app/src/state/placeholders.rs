@@ -30,10 +30,8 @@ pub fn placeholders(template: OptionId, query: &str) -> Vec<Known> {
         name: setting.name,
         about: if setting.tip.is_empty() { setting.title.clone() } else { setting.tip.to_owned() },
     });
-    let mut found: Vec<(i32, Known)> = own
-        .chain(settings)
-        .filter_map(|one| Some((fuzzy::score_with(query, one.name, "")?, one)))
-        .collect();
+    let mut found: Vec<(i32, Known)> =
+        own.chain(settings).filter_map(|one| Some((fuzzy::score_with(query, one.name, "")?, one))).collect();
     found.sort_by_key(|(score, one)| (-score, one.name));
     found.dedup_by_key(|(_, one)| one.name);
     found.into_iter().map(|(_, one)| one).collect()
@@ -52,7 +50,8 @@ mod tests {
             .find(|one| Placeholder::in_template(one.id).any(|two| two.group == PlaceholderGroup::Event))
             .unwrap();
         let of_event = |name: &str| {
-            Placeholder::in_template(change.id).any(|one| one.name == name && one.group == PlaceholderGroup::Event)
+            Placeholder::in_template(change.id)
+                .any(|one| one.name == name && one.group == PlaceholderGroup::Event)
         };
         let all = placeholders(change.id, "");
         assert!(of_event(all[0].name) && !of_event(all.last().unwrap().name));

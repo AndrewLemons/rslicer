@@ -6,6 +6,7 @@ mod late;
 mod left;
 mod presets;
 mod printers;
+mod rest;
 mod stage;
 mod trust;
 

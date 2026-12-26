@@ -681,6 +681,11 @@ impl Printers {
         }
     }
 
+    /// Whether the connection to a camera is open.
+    pub fn is_watching(&self) -> bool {
+        self.camera.is_open()
+    }
+
     /// How long until there is something new to show that nobody wakes for.
     pub fn refresh_after(&self) -> Option<Duration> {
         let is_sending = self.jobs().iter().any(|job| matches!(job.state, JobState::Sending));

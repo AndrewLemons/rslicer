@@ -405,6 +405,13 @@ fn apply_theme(ctx: &egui::Context, prefs: &Prefs, system: &SystemTaste) {
 }
 
 impl eframe::App for App {
+    fn logic(&mut self, ctx: &egui::Context, _frame: &mut eframe::Frame) {
+        // `ui` is not called then.
+        if ctx.input(|i| i.viewport().visible()) == Some(false) {
+            self.shell.work_unseen(ctx);
+        }
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         #[cfg(target_os = "macos")]

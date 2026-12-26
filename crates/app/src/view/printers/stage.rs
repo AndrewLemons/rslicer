@@ -1,7 +1,5 @@
 //! The middle of the window in Printers: what the camera sees and the print that is running.
 
-use std::time::Duration;
-
 use egui::{
     Align, CornerRadius, Id, Pos2, Rect, Role, ScrollArea, Sense, TextureOptions, Ui, UiBuilder, WidgetInfo,
     pos2, vec2,
@@ -168,7 +166,9 @@ impl Shell {
                 caption(ui, rect, text);
             }
             // The age goes on even if nothing new arrives.
-            ui.ctx().request_repaint_after(Duration::from_secs(1));
+            if let Some(picture) = sight.as_ref().and_then(|sight| sight.picture.as_ref()) {
+                ui.ctx().request_repaint_after(printer::camera_wait(picture));
+            }
         } else {
             Surface::panel().backdrop(layout.backdrop).paint(ui, rect);
             let side = PORTRAIT.min(rect.height() - 72.0).max(64.0);

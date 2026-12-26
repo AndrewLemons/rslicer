@@ -10,8 +10,7 @@ use rslicer_device::{
 use super::tone::Tone;
 use super::units::duration;
 use super::workspace::sentence;
-use crate::printers::camera::Sight;
-use crate::printers::{Printers, spools};
+use crate::printers::{Picture, Printers, Sight, spools};
 
 /// Why a printer without Developer Mode gets no orders.
 pub const LOCKED: &str = "This printer can be watched but not controlled yet.";
@@ -33,6 +32,12 @@ pub fn camera_text(sight: &Sight) -> Option<String> {
     } else {
         old.filter(|_| age.is_some_and(|age| age > FRESH))
     }
+}
+
+/// How long until [`camera_text`] says something else although no new picture came.
+pub fn camera_wait(picture: &Picture) -> Duration {
+    let left = FRESH.saturating_sub(picture.taken.elapsed());
+    left.max(Duration::from_secs(1))
 }
 
 /// How a printer is doing.
