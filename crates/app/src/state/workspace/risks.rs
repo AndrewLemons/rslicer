@@ -1400,7 +1400,7 @@ mod tests {
         // As OrcaSlicer would have written it.
         old.presets = None;
         for declared in [Some("wall_loops;"), None] {
-            let setup = &mut old.document.profiles.edit().project;
+            let setup = &mut old.config;
             setup.remove(keys::DIFFERENT_SETTINGS_TO_SYSTEM);
             if let Some(names) = declared {
                 let names = [names, "", ""].map(Arc::from).into_iter().collect();
@@ -1425,9 +1425,9 @@ mod tests {
         let Opened::Project(mut file) = read else { panic!("a project") };
         // From another program, and without a printer.
         file.presets = None;
-        let ids: Vec<_> = file.document.profiles.project.ids().filter(|id| id.is_in(Kind::Printer)).collect();
+        let ids: Vec<_> = file.config.ids().filter(|id| id.is_in(Kind::Printer)).collect();
         let ids = ids.into_iter().chain([keys::PRINTER_SETTINGS_ID.id]);
-        ids.for_each(|id| _ = file.document.profiles.edit().project.remove(id));
+        ids.for_each(|id| _ = file.config.remove(id));
         w.begin_file(files::Origin::of(&path), *file);
         assert_eq!(w.config().get_or_default(keys::Z_OFFSET), -2.0);
         assert!(w.risk_question.is_none(), "{:?}", asked(&w));

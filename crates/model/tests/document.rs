@@ -5,7 +5,7 @@ mod common;
 use std::sync::Arc;
 
 use common::*;
-use rslicer_config::{DynamicConfig, Lookup, Value, keys, mixed};
+use rslicer_config::{DynamicConfig, Lookup, keys, mixed};
 use rslicer_geometry::glam::{DAffine3, DVec3};
 use rslicer_mesh::Paint;
 use rslicer_model::*;
@@ -158,27 +158,28 @@ fn undo_forgets_by_memory() {
 #[test]
 fn fingerprints_follow_meaning() {
     let (mut document, plate, id) = project(1);
-    let before = document.fingerprint(plate);
+    let empty_config: Shared<DynamicConfig> = DynamicConfig::new().into();
+    let print = |document: &Document, plate| document.fingerprint(&empty_config, plate);
+    let before = print(&document, plate);
     document.object_mut(id).unwrap().name = "Renamed".into();
-    assert_eq!(document.fingerprint(plate), before, "names do not affect slicing");
-    document.profiles.edit().process.set(keys::WALL_LOOPS.id, Value::Int(4)).unwrap();
-    assert_ne!(document.fingerprint(plate), before);
-    document.profiles.edit().process.changes.remove(keys::WALL_LOOPS);
-    assert_eq!(document.fingerprint(plate), before, "changing back restores it");
+    assert_eq!(print(&document, plate), before, "names do not affect slicing");
+    let mut config = DynamicConfig::new();
+    config.set(keys::WALL_LOOPS, 4);
+    assert_ne!(document.fingerprint(&config.into(), plate), before);
 
     let part = document.objects[0].parts[0].id;
     let mut paint = Paint::default();
     paint.set(3, 1);
     document.part_mut(part).unwrap().paint.seam = paint.into();
-    let painted = document.fingerprint(plate);
+    let painted = print(&document, plate);
     assert_ne!(painted, before);
 
     let other = document.add_plate();
-    let empty = document.fingerprint(other);
+    let empty = print(&document, other);
     let instance = document.objects[0].instances[0].id;
     document.transform_instances(&[instance], DAffine3::from_translation(DVec3::X));
-    assert_ne!(document.fingerprint(plate), painted);
-    assert_eq!(document.fingerprint(other), empty);
+    assert_ne!(print(&document, plate), painted);
+    assert_eq!(print(&document, other), empty);
 }
 
 #[test]
@@ -273,7 +274,7 @@ fn removing_a_filament_updates_everything_that_names_it() {
     let part = object.parts.at_mut(0);
     part.paint.color = paint.into();
     part.set_filament(Some(1));
-    document.profiles.edit().process.changes.set(keys::WIPE_TOWER_FILAMENT, 4);
+    document.setup.as_mut().unwrap().edit().process.edits.set(keys::WIPE_TOWER_FILAMENT, 4);
     let states = |d: &Document| {
         let paint = &d.objects[0].parts[0].paint.color;
         (1..=4).map(|t| paint.hex(t).unwrap_or_default()).collect::<Vec<_>>()
@@ -286,15 +287,15 @@ fn removing_a_filament_updates_everything_that_names_it() {
     assert_eq!(rslicer_config::Lookup::get(&object.settings, keys::SUPPORT_FILAMENT), None);
     assert_eq!(rslicer_config::Lookup::get(&object.height_ranges[0].settings, keys::EXTRUDER), Some(2));
     assert_eq!(states(&document), ["4", "", "8", "0C"]);
-    assert_eq!(rslicer_config::Lookup::get(&document.profiles.process, keys::WIPE_TOWER_FILAMENT), Some(3));
-    assert_eq!(document.profiles.color(1), Some(Color::rgb(2, 0, 0)));
+    assert_eq!(document.setup.as_ref().unwrap().process.edits.get(keys::WIPE_TOWER_FILAMENT), Some(3));
+    assert_eq!(document.color(1), Some(Color::rgb(2, 0, 0)));
 
     assert!(other.remove_filament(1, Some(3)));
     assert_eq!(states(&other), ["4", "0C", "8", "0C"]);
     assert_eq!(other.objects[0].parts[0].filament(), Some(2));
     assert_eq!(other.filaments_used(plate).into_iter().collect::<Vec<_>>(), [0, 1, 2]);
     while other.remove_filament(0, None) {}
-    assert_eq!((other.profiles.filaments.len(), other.objects[0].filament()), (1, 0));
+    assert_eq!((other.filament_count(), other.objects[0].filament()), (1, 0));
 }
 
 #[test]
@@ -330,19 +331,35 @@ fn presets_and_their_edits_are_part_of_the_project() {
 
     // The values of a preset decide what is used, and whether something has to be sliced again.
     let mut config = DynamicConfig::new();
-    let before = document.fingerprint_with(&config.clone().into(), plate);
+    let before = document.fingerprint(&config.clone().into(), plate);
     assert_eq!(document.filaments_used_with(&config, plate).into_iter().collect::<Vec<_>>(), [0]);
     config.set(keys::SPARSE_INFILL_FILAMENT_ID, 2);
     assert_eq!(document.filaments_used_with(&config, plate).into_iter().collect::<Vec<_>>(), [0, 1]);
-    assert_ne!(document.fingerprint_with(&config.clone().into(), plate), before);
+    assert_ne!(document.fingerprint(&config.clone().into(), plate), before);
     document.with_config(&config, None, document.object(id).map(|o| &**o), None, |settings| {
         assert_eq!(settings.get(keys::SPARSE_INFILL_FILAMENT_ID), Some(2));
     });
 
     while history.undo() {}
-    assert!(history.present().setup.is_none());
+    assert_ne!(**history.present().setup.as_ref().unwrap(), setup);
     history.redo();
     assert_eq!(**history.present().setup.as_ref().unwrap(), setup);
+}
+
+/// As after reading a file of another program, until its presets are found.
+#[test]
+fn filaments_count_without_presets() {
+    let (mut document, plate, id) = project(1);
+    document.clear_setup(3);
+    assert!(document.setup.is_none() && document.project().is_empty() && document.project_mut().is_none());
+    document.object_mut(id).unwrap().set_filament(2);
+    assert_eq!((document.filament_count(), document.filaments_used(plate).contains(&2)), (3, true));
+    let mut other = document.clone();
+    assert!(other.remove_filament(0, None));
+    assert_eq!((other.filament_count(), other.objects[0].filament()), (2, 1));
+    let setup = Setup::new(preset("my:printer"), preset("my:process"), ["my:a", "my:b"].map(preset));
+    document.set_setup(setup);
+    assert_eq!((document.filament_count(), document.objects[0].filament()), (2, 0), "it has no third one");
 }
 
 #[test]
@@ -428,11 +445,11 @@ mod filaments {
     fn mixed_stand_for_their_components() {
         let (mut document, plate, id) = project(3);
         document.objects.get_mut(id).unwrap().parts.at_mut(0).settings.set(keys::OUTER_WALL_FILAMENT_ID, 3);
-        let project = &mut document.profiles.edit().project;
+        let project = document.project_mut().unwrap();
         project.set(keys::FILAMENT_IS_MIXED, [false, false, true].into());
         project.set(keys::FILAMENT_MIXED_COMPONENTS, ["", "", "1,2"].map(Arc::from).into());
         assert_eq!(used(&document, plate), [1, 3]);
-        let mixed = mixed::MixedFilaments::of(&document.profiles.project);
+        let mixed = mixed::MixedFilaments::of(document.project());
         assert_eq!(mixed.expand(document.filaments_used(plate)), [0, 1]);
     }
 }

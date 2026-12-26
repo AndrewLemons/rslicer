@@ -792,7 +792,7 @@ impl Workspace {
             self.basis = basis;
         }
         let config = &self.resolved.config;
-        let of_plates = document.plates.iter().map(|p| (p.id, document.fingerprint_with(config, p.id)));
+        let of_plates = document.plates.iter().map(|p| (p.id, document.fingerprint(config, p.id)));
         self.fingerprints = (revision, of_plates.collect());
         self.results.retain(|plate, _| document.plate(*plate).is_some());
         self.problems.retain(|plate, _| document.plate(*plate).is_some());

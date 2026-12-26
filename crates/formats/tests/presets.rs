@@ -400,7 +400,7 @@ fn without_our_files_the_configuration_counts() {
     let before = config(&document, &libraries);
     let check = |project: &Project| {
         assert!(project.presets.is_none() && project.open_presets(&libraries).is_none());
-        let read = &project.document.profiles.project;
+        let read = &project.config;
         assert!(before.iter().all(|(id, _)| read.text(id) == before.text(id)));
     };
     let files: Vec<_> = unzip(&data).into_iter().filter(|(name, _)| !name.contains("/rslicer/")).collect();

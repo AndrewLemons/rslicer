@@ -97,7 +97,7 @@ impl Changes {
         let mut out = Self {
             setup: old.setup != new.setup
                 || old.library.as_ref().map(|l| l.id()) != new.library.as_ref().map(|l| l.id())
-                || old.profiles != new.profiles,
+                || old.filament_count() != new.filament_count(),
             info: old.info != new.info,
             ..Self::default()
         };

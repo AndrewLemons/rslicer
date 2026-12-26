@@ -6,6 +6,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use rslicer_config::color::Lab;
+use rslicer_config::{Lookup, keys};
 use rslicer_formats::presets::Carried;
 use rslicer_formats::threemf::{self, Export, Foreign, Package, Program};
 use rslicer_formats::{
@@ -155,7 +156,7 @@ pub(super) fn open(
         {
             return sheaf.view(ctx).map(|v| Opened::Gcode(Box::new(v)));
         }
-        let has_settings = project.presets.is_some() || !project.document.profiles.project.is_empty();
+        let has_settings = project.presets.is_some() || !project.config.is_empty();
         // Without settings it is meant to be printed with those in use, and nothing says where its objects should be.
         // Orca: Plater.cpp::Plater::priv::load_files
         if has_settings && project.program.has_plates() && !only_models {
@@ -182,7 +183,7 @@ pub(super) fn open(
 
 /// The models of a project, without what refers to another printer.
 fn models_of(project: threemf::Project) -> Models {
-    let threemf::Project { document, program, mut colors, problems, .. } = project;
+    let threemf::Project { document, config, program, mut colors, problems, .. } = project;
     let is_ours = matches!(program, Program::Orca(_) | Program::Bambu(_));
     let mut objects = Vec::new();
     let mut used = std::collections::BTreeSet::new();
@@ -201,7 +202,8 @@ fn models_of(project: threemf::Project) -> Models {
     }
     if is_ours {
         let count = used.last().map_or(0, |last| last + 1);
-        colors = (0..count).map_while(|slot| document.profiles.color(slot)).collect();
+        let known = config.get(keys::FILAMENT_COLOUR).unwrap_or_default();
+        colors = known.iter().take(count).map_while(|color| Color::parse(color)).collect();
     }
     let tints = used.iter().map(|&number| {
         let color = colors.get(number).map(|Color([r, g, b, _])| [*r, *g, *b]);

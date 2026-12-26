@@ -33,7 +33,6 @@ mod info;
 mod object;
 mod paint;
 mod plate;
-mod profiles;
 mod setup;
 mod shared;
 mod solid;
@@ -52,7 +51,6 @@ pub use object::{
     Part, PartConnector, PartKind, SeamModifier, SvgFile, TextStyle, TextureDisplacement, Unit,
 };
 pub use plate::{Plate, PlateGrid, Thumbnails};
-pub use profiles::{Profile, Profiles};
 pub use rslicer_presets::Setup;
 pub use setup::Color;
 pub use shared::{List, Node, Shared};

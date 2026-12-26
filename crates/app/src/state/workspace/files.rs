@@ -483,7 +483,7 @@ impl Workspace {
                         }
                         document.set_setup(setup);
                     }
-                    None => document.set_profiles(Default::default()),
+                    None => document.clear_setup(1),
                 }
             }
         }
@@ -639,7 +639,7 @@ fn of_others(
     };
     let embedded: Vec<_> =
         file.document.info.presets.iter().map(|one| (kind(one.kind), &*one.json)).collect();
-    let saved = rslicer_orca::open::Saved { config: &file.document.profiles.project, presets: &embedded };
+    let saved = rslicer_orca::open::Saved { config: &file.config, presets: &embedded };
     let opened = rslicer_orca::open::open(libraries, saved, mine).map_err(|error| error.to_string())?;
     let told = opened.presets.iter().filter(|one| !one.notes.is_empty());
     let sections: Vec<(String, Vec<String>)> = told

@@ -6,13 +6,12 @@ use std::path::Path;
 use std::sync::Arc;
 
 use rayon::prelude::*;
-use rslicer_config::{ConfigFile, DynamicConfig, LoadReport, Lookup, MAX_FILAMENTS, OptionId, keys};
+use rslicer_config::{ConfigFile, DynamicConfig, LoadReport, Lookup, MAX_FILAMENTS, keys};
 use rslicer_geometry::glam::{DAffine3, DVec2};
 use rslicer_mesh::{MAX_PIECES, MAX_STATE, Monitor, Paint, Painted, State, limit_pieces};
 use rslicer_model::{
     Attachment, Color, Document, EmbeddedPreset, Info, Instance, InstanceId, Object, Origin, Painting, Part,
-    Plate, PlateGrid, PlateId, PresetKind, Profile, Profiles, Shared, SharedMesh, TextureDisplacement,
-    Thumbnails,
+    Plate, PlateGrid, PlateId, PresetKind, Shared, SharedMesh, TextureDisplacement, Thumbnails,
 };
 use rslicer_presets::Libraries;
 use rustc_hash::FxHashMap;
@@ -126,6 +125,13 @@ impl Project {
         let saved = &self.config;
         Some(self.presets.as_ref()?.open(libraries, (!saved.is_empty()).then_some(saved)))
     }
+}
+
+/// How many filaments the settings of a whole project are for.
+fn filaments_of(settings: &DynamicConfig) -> usize {
+    let names = settings.get(keys::FILAMENT_SETTINGS_ID).map_or(0, |names| names.len());
+    let colors = settings.get(keys::FILAMENT_COLOUR).map_or(0, |colors| colors.len());
+    names.max(colors).clamp(1, MAX_FILAMENTS)
 }
 
 impl Program {
@@ -389,15 +395,16 @@ impl<'a> Reader<'a> {
 
     fn read(mut self) -> Result<Project> {
         let settings = self.settings()?;
-        let mut document = self.setup(settings.clone());
+        let mut document = Document::default();
+        document.clear_setup(filaments_of(&settings));
         let mut presets = None;
         if self.program.has_plates() {
             let archive = &self.package.archive;
             presets = native::read_presets(archive, &mut self.report, &mut self.notes)?;
             self.overrides = native::Overrides::read(archive, &mut self.notes)?;
         }
-        let filaments = document.profiles.filaments.len();
-        let has_filaments = self.program.has_plates() && !document.profiles.project.is_empty();
+        let filaments = document.filament_count();
+        let has_filaments = self.program.has_plates() && !settings.is_empty();
 
         // Every copy is an object of its own in files of programs that do not know settings of objects.
         let has_copies = self.program.has_plates();
@@ -448,8 +455,8 @@ impl<'a> Reader<'a> {
         }
 
         self.limit_paint(&mut objects);
-        self.read_plates(&mut document)?;
-        let numbers = self.place(&mut document, objects, &index_of);
+        self.read_plates(&mut document, &settings)?;
+        let numbers = self.place(&mut document, &settings, objects, &index_of);
         document.info = self.info()?.into();
         document.repair();
         if let Some(progress) = self.options.monitor.progress {
@@ -478,22 +485,6 @@ impl<'a> Reader<'a> {
             .map_err(|error| FormatError::damaged(super::PROJECT_SETTINGS, error.to_string()))?;
         merge(&mut self.report, report);
         Ok(file.config)
-    }
-
-    fn setup(&self, settings: DynamicConfig) -> Document {
-        let name = |id: OptionId| settings.text(id).unwrap_or_default();
-        let profile = |name: &str| Profile::new(name, DynamicConfig::new());
-        let filaments = settings.get(keys::FILAMENT_SETTINGS_ID).unwrap_or_default();
-        let colors = settings.get(keys::FILAMENT_COLOUR).map_or(0, |colors| colors.len());
-        let filaments = (0..filaments.len().max(colors).clamp(1, MAX_FILAMENTS))
-            .map(|slot| profile(filaments.get(slot).map_or("", |name| name)))
-            .collect();
-        Document::new(Profiles {
-            printer: profile(&name(keys::PRINTER_SETTINGS_ID.id)),
-            process: profile(&name(keys::PRINT_SETTINGS_ID.id)),
-            filaments,
-            project: settings,
-        })
     }
 
     /// Keeps paint from taking more memory than there is: a few digits in a file can divide triangles into any number of
@@ -789,7 +780,7 @@ impl<'a> Reader<'a> {
         Ok(())
     }
 
-    fn read_plates(&mut self, document: &mut Document) -> Result<()> {
+    fn read_plates(&mut self, document: &mut Document, settings: &DynamicConfig) -> Result<()> {
         let archive = &self.package.archive;
         let mut plates: Vec<(usize, &Element)> = Vec::new();
         for element in &self.plates {
@@ -811,7 +802,6 @@ impl<'a> Reader<'a> {
             }
         }
         let mut custom = custom.unwrap_or_default();
-        let settings = document.profiles.project.clone();
         let towers = settings.get(keys::WIPE_TOWER_X).zip(settings.get(keys::WIPE_TOWER_Y));
 
         let nozzles = settings.get_or_default(keys::NOZZLE_DIAMETER);
@@ -856,11 +846,11 @@ impl<'a> Reader<'a> {
     fn place(
         &self,
         document: &mut Document,
+        settings: &DynamicConfig,
         mut objects: Vec<Object>,
         index_of: &FxHashMap<Key, usize>,
     ) -> Vec<(u32, InstanceId)> {
-        let bed =
-            super::write::bed(&document.profiles.project).or(self.options.bed).unwrap_or(DVec2::splat(200.0));
+        let bed = super::write::bed(settings).or(self.options.bed).unwrap_or(DVec2::splat(200.0));
         let count = document.plates.len();
         let grid = PlateGrid::for_count(bed, count);
         let ids: Vec<PlateId> = document.plates.iter().map(|plate| plate.id).collect();

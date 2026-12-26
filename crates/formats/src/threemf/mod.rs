@@ -21,8 +21,7 @@
 //! the same values. [`Export::foreign`] is what they want to know besides.
 //!
 //! Projects of others have only the configuration. Taking it apart into presets needs those of OrcaSlicer, so that is up to
-//! the caller: [`Project::document`] has all values in `profiles.project`, the profiles have only their names, and
-//! `info.presets` has the presets that came along.
+//! the caller: [`Project::config`] is the configuration, and `info.presets` of the document has the presets that came along.
 
 mod anew;
 mod extras;

@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::sync::Arc;
+use std::sync::{Arc, LazyLock};
 
 use rslicer_config::{CustomGcode, DynamicConfig, Layers, Lookup, OptionId, Value, enums, keys, text};
 use rslicer_geometry::glam::{DAffine3, DVec2};
@@ -9,8 +9,7 @@ use rslicer_presets::{Choice, Libraries, Library};
 
 use crate::setup::{self, names_filament_from, remap_filament_numbers};
 use crate::{
-    Color, Info, Instance, InstanceId, List, Object, ObjectId, Part, PartId, Plate, PlateId, Profile,
-    Profiles, Setup, Shared,
+    Color, Info, Instance, InstanceId, List, Object, ObjectId, Part, PartId, Plate, PlateId, Setup, Shared,
 };
 
 /// A project. Cheap to clone; see the [crate] documentation.
@@ -27,18 +26,29 @@ pub struct Document {
     /// stranger. It is with the project instead of the user's libraries, so that it is there as long as the project is and
     /// in every step of undo. [`libraries`](Self::libraries) joins them.
     pub library: Option<Arc<Library>>,
-    /// What is known without presets. Only used while there is no setup.
-    pub profiles: Shared<Profiles>,
     pub plates: List<Plate>,
     /// In printing order, for plates that print object by object.
     pub objects: List<Object>,
     pub info: Shared<Info>,
     next_id: u32,
+    /// How many filaments there are as long as no setup lists them.
+    pub(crate) slots: usize,
 }
 
 impl Default for Document {
+    /// A project with one empty plate.
     fn default() -> Self {
-        Self::new(Profiles::default())
+        let mut document = Self {
+            setup: None,
+            library: None,
+            plates: List::default(),
+            objects: List::default(),
+            info: Shared::default(),
+            next_id: 1,
+            slots: 1,
+        };
+        document.repair();
+        document
     }
 }
 
@@ -49,7 +59,7 @@ impl PartialEq for Document {
         self.setup == other.setup
             // Its id is made from its content.
             && library(self) == library(other)
-            && self.profiles == other.profiles
+            && self.filament_count() == other.filament_count()
             && self.plates == other.plates
             && self.objects == other.objects
             && self.info == other.info
@@ -57,21 +67,6 @@ impl PartialEq for Document {
 }
 
 impl Document {
-    /// A project with one empty plate.
-    pub fn new(profiles: Profiles) -> Self {
-        let mut document = Self {
-            setup: None,
-            library: None,
-            profiles: profiles.into(),
-            plates: List::default(),
-            objects: List::default(),
-            info: Shared::default(),
-            next_id: 1,
-        };
-        document.repair();
-        document
-    }
-
     fn new_id(&mut self) -> u32 {
         self.next_id += 1;
         self.next_id - 1
@@ -195,16 +190,15 @@ impl Document {
     }
 
     /// What the project sets for itself: colours, flush volumes, bed type and mixtures of filaments, and settings that go
-    /// before those of all presets.
+    /// before those of all presets. Nothing without a [`setup`](Self::setup).
     pub fn project(&self) -> &DynamicConfig {
-        self.setup.as_ref().map_or(&self.profiles.project, |setup| &setup.project)
+        static NOTHING: LazyLock<DynamicConfig> = LazyLock::new(DynamicConfig::new);
+        self.setup.as_ref().map_or(&*NOTHING, |setup| &setup.project)
     }
 
-    pub fn project_mut(&mut self) -> &mut DynamicConfig {
-        match &mut self.setup {
-            Some(setup) => &mut setup.edit().project,
-            None => &mut self.profiles.edit().project,
-        }
+    /// See [`project`](Self::project).
+    pub fn project_mut(&mut self) -> Option<&mut DynamicConfig> {
+        Some(&mut self.setup.as_mut()?.edit().project)
     }
 
     // ---- Adding and removing ----
@@ -409,7 +403,7 @@ impl Document {
     /// Mixed filaments are slots as well and come after the real ones; see
     /// [`MixedFilaments`](rslicer_config::mixed::MixedFilaments).
     pub fn filament_count(&self) -> usize {
-        self.setup.as_ref().map_or(self.profiles.filaments.len(), |setup| setup.filaments.len())
+        self.setup.as_ref().map_or(self.slots, |setup| setup.filaments.len())
     }
 
     /// The colour of a filament slot.
@@ -417,10 +411,12 @@ impl Document {
         setup::color(self.project(), slot)
     }
 
-    /// Gives a filament slot a single colour.
+    /// Gives a filament slot a single colour. Without a [`setup`](Self::setup) there is no place for it.
     pub fn set_color(&mut self, slot: usize, color: Color) {
         let count = self.filament_count();
-        setup::set_color(self.project_mut(), slot, count, color);
+        if let Some(project) = self.project_mut() {
+            setup::set_color(project, slot, count, color);
+        }
     }
 
     pub fn bed_type(&self) -> enums::BedType {
@@ -430,11 +426,6 @@ impl Document {
     /// How much to flush when a nozzle changes from one filament to another, before the multiplier, in mm³.
     pub fn flush_volume(&self, nozzle: usize, from: usize, to: usize) -> f64 {
         setup::flush_volume(self.project(), self.filament_count(), nozzle, from, to)
-    }
-
-    /// Adds a slot for a filament without a preset.
-    pub fn add_filament(&mut self, profile: Profile, color: Color) -> usize {
-        self.profiles.edit().add_filament(profile, color)
     }
 
     /// Adds a slot for a filament. None if the project has no [`setup`](Self::setup) yet.
@@ -464,10 +455,7 @@ impl Document {
             remap_filament_numbers(&mut setup.project, slot, replacement);
             remap_filament_numbers(&mut setup.process.edits, slot, replacement);
         } else {
-            let profiles = self.profiles.edit();
-            profiles.filaments.remove(slot);
-            setup::remove_slot(&mut profiles.project, slot, count);
-            remap_filament_numbers(&mut profiles.process.changes, slot, replacement);
+            self.slots -= 1;
         }
 
         self.plates.edit_where(|_| true, |plate| plate.remap_filaments(slot, replacement));
@@ -509,9 +497,6 @@ impl Document {
 
     /// Restores what the document promises about itself, after its fields were changed or read from a file.
     pub fn repair(&mut self) {
-        if self.profiles.filaments.is_empty() {
-            self.profiles.edit().filaments.push(Profile::default());
-        }
         if self.plates.is_empty() {
             self.add_plate();
         }
@@ -531,22 +516,11 @@ impl Document {
     // ---- Comparing ----
 
     /// A number that changes when something that affects slicing a plate does, and that returns when the change is undone.
-    /// Only good for comparing within one run of the program.
-    ///
-    /// The values of presets are not in the project, so one with a [`setup`](Self::setup) needs
-    /// [`fingerprint_with`](Self::fingerprint_with).
-    pub fn fingerprint(&self, plate: PlateId) -> u64 {
-        self.fingerprint_of(self.profiles.hashed(profiles_hash), plate)
-    }
-
-    /// As [`fingerprint`](Self::fingerprint), with the configuration that the presets of the project give.
-    pub fn fingerprint_with(&self, config: &Shared<DynamicConfig>, plate: PlateId) -> u64 {
-        self.fingerprint_of(config.hashed(config_hash), plate)
-    }
-
-    fn fingerprint_of(&self, settings: u64, plate: PlateId) -> u64 {
+    /// Only good for comparing within one run of the program. The values of presets are not in the project, so it takes the
+    /// configuration that they give.
+    pub fn fingerprint(&self, config: &Shared<DynamicConfig>, plate: PlateId) -> u64 {
         let mut h = DefaultHasher::new();
-        settings.hash(&mut h);
+        config.hashed(config_hash).hash(&mut h);
         if let Some(plate) = self.plate(plate) {
             hash_config(&plate.settings, &mut h);
             hash_custom_gcode(&plate.custom_gcode, &mut h);
@@ -564,18 +538,13 @@ impl Document {
     }
 }
 
-/// The settings of a project without its presets: what it sets for itself, the process, the printer.
+/// The settings of a project without its presets: what it sets for itself, and what was changed about the process.
 pub(crate) struct ProjectLayers<'a>(&'a Document);
 
 impl Lookup for ProjectLayers<'_> {
     fn value(&self, id: OptionId) -> Option<&Value> {
-        match &self.0.setup {
-            Some(setup) => setup.project.value(id).or_else(|| setup.process.edits.value(id)),
-            None => {
-                let Profiles { printer, process, project, .. } = &*self.0.profiles;
-                project.value(id).or_else(|| process.value(id)).or_else(|| printer.value(id))
-            }
-        }
+        let setup = self.0.setup.as_ref()?;
+        setup.project.value(id).or_else(|| setup.process.edits.value(id))
     }
 }
 
@@ -602,20 +571,6 @@ fn hash_config(config: &DynamicConfig, h: &mut impl Hasher) {
         id.def().key.hash(h);
         text::format_value(value).hash(h);
     }
-}
-
-fn profiles_hash(profiles: &Profiles) -> u64 {
-    let mut h = DefaultHasher::new();
-    let mut profile = |p: &Profile| {
-        p.name.hash(&mut h);
-        p.base.hashed(config_hash).hash(&mut h);
-        hash_config(&p.changes, &mut h);
-    };
-    profile(&profiles.printer);
-    profile(&profiles.process);
-    profiles.filaments.iter().for_each(profile);
-    hash_config(&profiles.project, &mut h);
-    h.finish()
 }
 
 fn config_hash(config: &DynamicConfig) -> u64 {

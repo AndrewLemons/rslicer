@@ -1,9 +1,9 @@
 #![allow(dead_code)]
 
-use rslicer_config::DynamicConfig;
 use rslicer_geometry::glam::{DAffine3, DVec3, Vec3};
 use rslicer_mesh::{Mesh, shapes};
 use rslicer_model::*;
+use rslicer_presets::PresetKey;
 
 pub fn cube(x: f64, y: f64, z: f64) -> Mesh {
     shapes::cuboid(x, y, z)
@@ -21,12 +21,17 @@ pub fn triangle_then_cubes(offsets: &[f64]) -> Mesh {
     Mesh::merged(&meshes).unwrap()
 }
 
+pub fn preset(key: &str) -> PresetKey {
+    let (library, id) = key.split_once(':').unwrap();
+    PresetKey { library: library.parse().unwrap(), id: id.parse().unwrap() }
+}
+
 /// A project with a cube of 20 mm at (100, 100) and some filaments.
 pub fn project(filaments: usize) -> (Document, PlateId, ObjectId) {
     let mut document = Document::default();
+    document.set_setup(Setup::new(preset("my:printer"), preset("my:process"), [preset("my:pla-0")]));
     for i in 1..filaments {
-        document
-            .add_filament(Profile::new(format!("PLA {i}"), DynamicConfig::new()), Color::rgb(i as u8, 0, 0));
+        document.add_choice(preset(&format!("my:pla-{i}")), Color::rgb(i as u8, 0, 0)).unwrap();
     }
     let plate = document.plates[0].id;
     let object =

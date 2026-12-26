@@ -553,10 +553,10 @@ impl Workspace {
         let plate = self.plate;
         let usual = self.usual_plate();
         self.edit("Change build plate", None, |document| {
-            if usual == Some(bed) {
-                document.project_mut().remove(keys::CURR_BED_TYPE);
-            } else {
-                document.project_mut().set(keys::CURR_BED_TYPE, bed);
+            match document.project_mut() {
+                Some(project) if usual == Some(bed) => _ = project.remove(keys::CURR_BED_TYPE),
+                Some(project) => project.set(keys::CURR_BED_TYPE, bed),
+                None => {}
             }
             if document.plate(plate).is_some_and(|plate| plate.settings.contains(keys::CURR_BED_TYPE.id))
                 && let Some(plate) = document.plates.get_mut(plate)

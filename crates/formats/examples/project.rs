@@ -38,8 +38,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             document.objects.len(),
             document.instances().count(),
             document.objects.iter().map(|o| o.triangles()).sum::<usize>(),
-            document.profiles.project.len(),
-            document.profiles.filaments.len(),
+            project.config.len(),
+            document.filament_count(),
             project.sliced.len(),
             start.elapsed()
         );
@@ -59,7 +59,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                 );
             }
         }
-        let settings = Some(&document.profiles.project).filter(|settings| !settings.is_empty());
+        let settings = Some(&project.config).filter(|settings| !settings.is_empty());
         let mut export = Export::new(document, settings);
         for info in &project.sliced {
             if let Some(gcode) = package.gcode(info.plate) {

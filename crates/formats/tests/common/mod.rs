@@ -3,11 +3,14 @@
 use std::io::{Cursor, Read, Write};
 use std::sync::Arc;
 
-use rslicer_config::{CustomGcode, CustomGcodeItem, CustomGcodeKind, DynamicConfig, Loader, ToolMode};
+use rslicer_config::{
+    CustomGcode, CustomGcodeItem, CustomGcodeKind, DynamicConfig, Loader, Lookup, ToolMode, keys,
+};
 use rslicer_formats::threemf::{Export, Package, Project};
 use rslicer_geometry::glam::{DAffine3, DMat3, DVec2, DVec3, EulerRot};
 use rslicer_mesh::{ConnectorKind, Mesh, Paint, shapes};
 use rslicer_model::*;
+use rslicer_presets::{LibraryId, Reference};
 use zip::write::SimpleFileOptions;
 use zip::{ZipArchive, ZipWriter};
 
@@ -23,12 +26,21 @@ pub fn cube(size: f64) -> Mesh {
     shapes::cuboid(size, size, size)
 }
 
+/// Gives a project settings for as many filaments as they have colours. The presets are nowhere.
+pub fn set_up(document: &mut Document, project: DynamicConfig) {
+    let filaments = project.get(keys::FILAMENT_COLOUR).map_or(1, |colors| colors.len());
+    let key = |text: &str| text.parse::<Reference>().unwrap().within(&LibraryId::new("rslicer").unwrap());
+    let mut setup = Setup::new(key("printer"), key("process"), vec![key("filament"); filaments]);
+    setup.project = project;
+    document.set_setup(setup);
+}
+
 /// A project with a cube on one plate, painted with filament 2 on triangle 1 and filament 3 on triangle 5.
 pub fn painted_cube() -> Document {
     let mut document = Document::default();
     let mut part = Part::new("Cube", cube(10.0));
     part.paint.color = paint(&[(1, 2), (5, 3)]).into();
-    document.profiles.edit().project = settings(&[("filament_colour", "#FF0000;#00FF00;#0000FF")]);
+    set_up(&mut document, settings(&[("filament_colour", "#FF0000;#00FF00;#0000FF")]));
     add(&mut document, "Cube", [part], &[[50.0, 50.0]]);
     document
 }
@@ -54,7 +66,7 @@ pub fn paint(states: &[(u32, u8)]) -> Paint {
 }
 
 pub fn write(document: &Document) -> Vec<u8> {
-    let project = &document.profiles.project;
+    let project = document.project();
     let settings = (!project.is_empty()).then_some(project);
     Export::new(document, settings).write(Cursor::new(Vec::new())).unwrap().into_inner()
 }
@@ -108,9 +120,10 @@ pub fn edit(data: &[u8], name: &str, change: impl Fn(&str) -> String) -> Vec<u8>
     zip(&files)
 }
 
-/// The same document with ids in the order of things, so that projects from different sources can be compared.
+/// The same document without its setup and with ids in the order of things, so that projects from different sources can be compared.
 pub fn numbered(document: &Document) -> Document {
-    let mut new = Document::new((*document.profiles).clone());
+    let mut new = Document::default();
+    new.clear_setup(document.filament_count());
     new.plates = document.plates.iter().map(|p| Plate { id: PlateId::default(), ..(**p).clone() }).collect();
     new.info = document.info.clone();
     new.repair();
@@ -168,13 +181,8 @@ pub fn rich() -> Document {
         ("flush_volumes_matrix", "0,280,140,0"),
         ("machine_start_gcode", "G28\nM117 \"Hello\" ; <home>"),
     ]);
-    let profile = |name: &str| Profile::new(name, DynamicConfig::new());
-    let mut document = Document::new(Profiles {
-        printer: profile("Some printer 0.4"),
-        process: profile("0.20 mm & more"),
-        filaments: vec![profile("PLA red"), profile("PETG \"white\"")],
-        project,
-    });
+    let mut document = Document::default();
+    set_up(&mut document, project);
     document.add_plate();
     document.add_plate();
     let plates: Vec<PlateId> = document.plates.iter().map(|plate| plate.id).collect();
