@@ -1,30 +1,18 @@
 //! The interface. [`Shell`] lays it out; each region lives in its own file and talks to the [`Workspace`] only.
 
-mod bed_print;
 mod bottom;
-mod calibrating;
 mod dialogs;
-pub mod gpu;
 mod images;
+mod inspector;
 mod keys;
 mod left;
-mod libraries;
 pub mod menus;
 mod palette;
 mod pickers;
-mod pictures;
-mod presets;
-mod print;
 mod printers;
-mod provenance;
-mod right;
-mod setting_row;
-mod setup;
 mod sheets;
-mod skipping;
-mod spool_edit;
+mod stage;
 mod top;
-mod viewport;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -89,8 +77,8 @@ pub struct Shell {
     toasts: Toasts<(Moment, NoteAction)>,
     palette: CommandPalette,
     palette_items: palette::Items,
-    viewport: viewport::ViewportPanel,
-    settings: right::SettingsPanel,
+    viewport: stage::ViewportPanel,
+    settings: inspector::SettingsPanel,
     left: left::LeftPanel,
     /// What can be chosen, as lists. Made anew when the offers change.
     rows: (Option<(Arc<Offers>, Vec<PresetKey>)>, Arc<pickers::Rows>),
@@ -103,7 +91,7 @@ pub struct Shell {
 impl Shell {
     pub fn new(workspace: Workspace, printers: Printers, render: RenderState) -> Self {
         Self {
-            viewport: viewport::ViewportPanel::new(render, &workspace),
+            viewport: stage::ViewportPanel::new(render, &workspace),
             workspace,
             printers,
             title_inset: 0.0,
@@ -117,7 +105,7 @@ impl Shell {
             toasts: Toasts::default(),
             palette: CommandPalette::default(),
             palette_items: palette::Items::default(),
-            settings: right::SettingsPanel::default(),
+            settings: inspector::SettingsPanel::default(),
             left: left::LeftPanel::default(),
             rows: Default::default(),
             sheets: sheets::Sheets::default(),
@@ -126,7 +114,7 @@ impl Shell {
         }
     }
 
-    pub fn viewport(&mut self) -> &mut viewport::ViewportPanel {
+    pub fn viewport(&mut self) -> &mut stage::ViewportPanel {
         &mut self.viewport
     }
 
@@ -137,7 +125,7 @@ impl Shell {
     }
 
     /// The sheet of printers and presets.
-    pub fn presets(&mut self) -> &mut presets::PresetSheet {
+    pub fn presets(&mut self) -> &mut sheets::presets::PresetSheet {
         &mut self.sheets.presets
     }
 
@@ -342,7 +330,7 @@ impl Shell {
 
     /// F6 moves the focus to the first control of the next region.
     fn next_region(&mut self, ui: &Ui) {
-        let regions = [left::region_id(), viewport::region_id(), right::region_id(), bottom::region_id()];
+        let regions = [left::region_id(), stage::region_id(), inspector::region_id(), bottom::region_id()];
         for _ in 0..regions.len() {
             self.region = (self.region + 1) % regions.len();
             if ui.ctx().read_response(regions[self.region]).is_some() {

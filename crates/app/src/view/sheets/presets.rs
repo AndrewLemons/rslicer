@@ -9,17 +9,17 @@ use rslicer_ui::{
     segmented, text_field, truncated,
 };
 
-use super::gpu::Slot;
-use super::images::Images;
-use super::pickers::Row;
-use super::setup::nozzle_choice;
-use super::{Shell, SystemRequest, menu_row};
 use crate::state::catalogue::Scope;
 use crate::state::models::{Model, Models, with_nozzle};
 use crate::state::nozzles::flow_label;
 use crate::state::shelf::finding_text;
 use crate::state::stage::{LibraryTab, Sheet, Surface};
 use crate::state::workspace::{Details, Offered, counted, open_text, printer_detail, reveal, sentence};
+use crate::view::images::Images;
+use crate::view::inspector::setup::nozzle_choice;
+use crate::view::pickers::Row;
+use crate::view::stage::gpu::Slot;
+use crate::view::{Shell, SystemRequest, menu_row};
 
 const ROW: f32 = 34.0;
 const CARD: f32 = 132.0;
@@ -98,7 +98,7 @@ impl PresetSheet {
 }
 
 impl Shell {
-    pub(super) fn presets_sheet(&mut self, ui: &mut Ui) {
+    pub(in crate::view) fn presets_sheet(&mut self, ui: &mut Ui) {
         let scope = match self.workspace.stage().sheet() {
             Some(Sheet::Library(tab)) => tab.scope().unwrap_or(Scope::Printer),
             _ => Scope::Printer,
@@ -688,7 +688,7 @@ fn import_menu(ui: &mut Ui, system: &mut Vec<SystemRequest>) {
 }
 
 /// Draws a picture as large as fits, in the middle.
-pub(super) fn fit(ui: &Ui, texture: &egui::TextureHandle, rect: Rect) {
+pub(in crate::view) fn fit(ui: &Ui, texture: &egui::TextureHandle, rect: Rect) {
     let size = texture.resolution_vec2();
     let scale = (rect.width() / size.x).min(rect.height() / size.y);
     let whole = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));

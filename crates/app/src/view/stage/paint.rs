@@ -12,11 +12,11 @@ use rslicer_render::{GpuMesh, Instance};
 use rslicer_ui::theme::{Type, colors};
 use rslicer_ui::{Button, Icon, NumberField, icon_toggle, label, label_color, swatch, switch, truncated};
 
+use super::gpu::Slot;
 use super::{ViewportPanel, matrix};
 use crate::state::catalogue::Scope;
 use crate::state::settings_list::Target;
 use crate::state::workspace::{Area, Brush, Medium, Sight, Tip, Touch, Workspace, brush_band};
-use crate::view::gpu::Slot;
 use crate::view::{Shell, fitted, rgb};
 
 const YES: [u8; 3] = [0x2E, 0x9E, 0x7B];

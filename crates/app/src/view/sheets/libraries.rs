@@ -10,9 +10,9 @@ use rslicer_ui::{
     Button, Icon, badge, hairline, icon_button, label, label_color, progress_bar, text_field, truncated,
 };
 
-use super::{Shell, SystemRequest, menu_row};
 use crate::state::shelf::{Listed, Review, Task, library_id, place_of};
 use crate::state::workspace::{Details, counted, in_words, reveal};
+use crate::view::{Shell, SystemRequest, menu_row};
 
 /// How many risks are told before the user asks for all of them.
 const FEW: usize = 6;
@@ -35,7 +35,7 @@ struct Creating {
 }
 
 impl Shell {
-    pub(super) fn libraries_sheet(&mut self, ui: &mut Ui) {
+    pub(in crate::view) fn libraries_sheet(&mut self, ui: &mut Ui) {
         let c = colors(ui);
         let task = self.workspace.library_task().map(|task| task.label());
         if let Some(task) = task {

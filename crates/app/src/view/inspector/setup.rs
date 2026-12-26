@@ -9,13 +9,13 @@ use rslicer_ui::{
     Button, Icon, Pick, Select, SelectItem, icon_button, label, label_color, segmented, swatch, truncated,
 };
 
-use super::pickers::{Rows, position};
-use super::{Shell, bytes, rgb};
 use crate::state::catalogue::Scope;
 use crate::state::models::nozzles_in_words;
 use crate::state::project::{FILAMENT_COLORS, color};
 use crate::state::stage::{LibraryTab, Sheet, Surface};
 use crate::state::workspace::{NozzleChange, plate_label, printer_detail};
+use crate::view::pickers::{Rows, position};
+use crate::view::{Shell, bytes, rgb};
 
 /// Room for the names of the lines, with the gap after them.
 const NAMES: f32 = 70.0;
@@ -25,7 +25,7 @@ const LONG_LIST: f32 = 400.0;
 
 impl Shell {
     /// The lists of what can be chosen, made anew when that changes.
-    pub(super) fn rows(&mut self) -> Arc<Rows> {
+    pub(in crate::view) fn rows(&mut self) -> Arc<Rows> {
         let offers = self.workspace.offers();
         let filaments = 0..self.workspace.document().filament_count();
         let in_use: Vec<_> =
@@ -39,7 +39,7 @@ impl Shell {
         self.rows.1.clone()
     }
 
-    pub(super) fn setup(&mut self, ui: &mut Ui) {
+    pub(in crate::view) fn setup(&mut self, ui: &mut Ui) {
         ui.spacing_mut().item_spacing.y = 6.0;
         let width = ui.available_width() - NAMES;
         self.printer_line(ui, width);
@@ -95,7 +95,7 @@ impl Shell {
     }
 
     /// Shows the printers that can be added.
-    pub(super) fn add_a_printer(&mut self) {
+    pub(in crate::view) fn add_a_printer(&mut self) {
         self.workspace.show(Surface::Sheet(Sheet::Library(LibraryTab::Printers)));
         self.sheets.presets.begin_adding();
     }
@@ -237,7 +237,7 @@ impl Shell {
         });
     }
 
-    pub(super) fn star(&mut self, kind: Kind, row: &super::pickers::Row) {
+    pub(in crate::view) fn star(&mut self, kind: Kind, row: &crate::view::pickers::Row) {
         self.workspace.mark_favorite(kind, &row.key, !row.is_favorite);
     }
 
@@ -286,7 +286,7 @@ fn nozzle_width(ui: &Ui, text: &str) -> f32 {
 }
 
 /// A size to choose. The dots have the proportions of the openings.
-pub(super) fn nozzle_choice(ui: &mut Ui, size: f64, is_on: bool) -> egui::Response {
+pub(in crate::view) fn nozzle_choice(ui: &mut Ui, size: f64, is_on: bool) -> egui::Response {
     let c = colors(ui);
     let (rect, response) = ui.allocate_exact_size(vec2(48.0, 48.0), Sense::click());
     let name = format!("{size} mm");

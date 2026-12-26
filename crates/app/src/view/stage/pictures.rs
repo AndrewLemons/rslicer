@@ -8,11 +8,11 @@ use image::RgbaImage;
 use rslicer_model::{Document, PlateId};
 use rslicer_render::{Aabb, Backdrop, Camera, GpuMesh, Instance, Renderer, Scene, UploadError, View};
 
-use super::viewport::matrix;
+use super::matrix;
 use crate::state::project::color;
 use crate::state::workspace::Photographer;
 
-pub(super) struct Studio {
+pub(in crate::view) struct Studio {
     pub render: RenderState,
     pub renderer: Arc<Renderer>,
 }

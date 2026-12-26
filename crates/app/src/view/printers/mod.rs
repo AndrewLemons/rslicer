@@ -1,5 +1,9 @@
 //! The user's printers: all at a glance, one in detail, and setting up a connection.
 
+mod send;
+mod skipping;
+mod spool_edit;
+
 use std::time::Duration;
 
 use egui::{
@@ -16,9 +20,6 @@ use rslicer_ui::{
     truncated,
 };
 
-use super::images::Images;
-use super::presets::fit;
-use super::{Shell, menu_row, tone_look};
 use crate::printers::{AttemptState, open_page, spools};
 use crate::state::connecting::{CertificateQuestion, ConnectionForm};
 use crate::state::printer::{
@@ -28,6 +29,9 @@ use crate::state::stage::{PrinterPage, Surface};
 use crate::state::workspace::{
     Again, Pending, Transfer, TransferState, connection_kinds, is_known, transfers,
 };
+use crate::view::images::Images;
+use crate::view::sheets::presets::fit;
+use crate::view::{Shell, menu_row, tone_look};
 
 #[derive(Default)]
 pub struct PrinterSheet {
@@ -35,7 +39,7 @@ pub struct PrinterSheet {
     /// The picture of the camera on the graphics card, and which one it is.
     camera: Option<(String, u64, TextureHandle)>,
     is_camera_off: bool,
-    pub(super) spool: Option<super::spool_edit::SpoolEdit>,
+    pub(super) spool: Option<spool_edit::SpoolEdit>,
 }
 
 impl PrinterSheet {
@@ -992,7 +996,7 @@ fn choose_device(ui: &mut Ui, devices: &[Device], config: &mut PrinterConfig) ->
 }
 
 /// What the printer complains about.
-pub(super) fn faults(ui: &mut Ui, complaints: &[Complaint]) {
+pub(in crate::view) fn faults(ui: &mut Ui, complaints: &[Complaint]) {
     let c = colors(ui);
     for complaint in complaints {
         let (icon, ink, fill) = tone_look(c, complaint.tone);

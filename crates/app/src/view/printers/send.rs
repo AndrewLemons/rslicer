@@ -7,14 +7,14 @@ use rslicer_ui::{
     text_field,
 };
 
-use super::sheets::{choice, toggle_line};
-use super::{Shell, printers, rgb, say, tone_look};
 use crate::printers::spools::Spool;
 use crate::state::command::Command;
 use crate::state::sending::{Delivery, SendTarget, SpoolLine};
+use crate::view::sheets::{choice, toggle_line};
+use crate::view::{Shell, printers, rgb, say, tone_look};
 
 impl Shell {
-    pub(super) fn print_sheet(&mut self, ui: &mut Ui) {
+    pub(in crate::view) fn print_sheet(&mut self, ui: &mut Ui) {
         let c = colors(ui);
         let Some(page) = self.workspace.send_page(&mut self.printers) else {
             empty_state(ui, Icon::Layers, "Slice first", "The plate changed or was never sliced.", |ui| {

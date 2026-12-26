@@ -11,7 +11,7 @@ use rslicer_model::{Shared, SharedMesh};
 use rslicer_render::{ColorMode, GpuMesh, GpuToolpath, Toolpath, UploadError};
 
 /// A value being made by a worker.
-pub(super) enum Slot<T> {
+pub(in crate::view) enum Slot<T> {
     Pending(Receiver<Option<T>>),
     Ready(T),
     /// Not tried again. Says whether the user still has to hear of it.
@@ -211,10 +211,6 @@ impl PathCache {
 
     pub fn shown(&self) -> Option<&Arc<GpuToolpath>> {
         self.shown.as_ref()
-    }
-
-    pub fn clear(&mut self) {
-        *self = Self::default();
     }
 
     pub fn is_settled(&self) -> bool {

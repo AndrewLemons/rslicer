@@ -6,14 +6,14 @@ use egui::{
 use rslicer_ui::theme::{RADIUS, Type, colors};
 use rslicer_ui::{Button, ButtonKind, Icon, TreeRow, dialog, label, label_color};
 
-use super::Shell;
 use crate::state::skipping::SkipPage;
+use crate::view::Shell;
 
 const WIDTH: f32 = 420.0;
 const MAP: f32 = 260.0;
 
 impl Shell {
-    pub(super) fn skipping_dialog(&mut self, ui: &Ui) {
+    pub(in crate::view) fn skipping_dialog(&mut self, ui: &Ui) {
         let Some(page) = self.workspace.skip_page(&self.printers) else { return };
         let mut done = None;
         let mut toggled = None;

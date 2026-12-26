@@ -1,12 +1,15 @@
 //! The plate: models, toolpaths and the tools that float over them.
 
+mod bed_print;
 mod ears;
 mod events;
+pub(super) mod gpu;
 mod heights;
 mod lettering;
 mod matching;
 mod measure;
 mod paint;
+mod pictures;
 mod shaping;
 
 use std::collections::HashMap;
@@ -31,10 +34,10 @@ use rslicer_ui::{
     move_scrubber, progress_bar, segmented, slider, switch,
 };
 
-use super::bed_print::BedPrintCache;
-use super::gpu::{MeshCache, PathCache, SkinCache, survive_errors};
-use super::{Shell, bytes, floating, menu_item, menu_row, tip};
+use self::bed_print::BedPrintCache;
+use self::gpu::{MeshCache, PathCache, SkinCache, survive_errors};
 use crate::engine::LayerText;
+use crate::view::{Shell, bytes, floating, menu_item, menu_row, tip};
 
 use crate::state::command::Command;
 use crate::state::navigation::{Button as MouseButton, CameraAction, Held, Input};
@@ -182,9 +185,9 @@ impl ViewportPanel {
     }
 
     /// Takes pictures of plates, once the shaders are compiled.
-    pub(super) fn studio(&mut self) -> Option<super::pictures::Studio> {
+    pub(super) fn studio(&mut self) -> Option<pictures::Studio> {
         let ready = self.view.is_ready();
-        ready.then(|| super::pictures::Studio {
+        ready.then(|| pictures::Studio {
             renderer: self.view.renderer(&self.render.device).clone(),
             render: self.render.clone(),
         })

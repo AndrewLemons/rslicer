@@ -7,13 +7,13 @@ use rslicer_device::{Command as Order, FilamentSlot, SlotId};
 use rslicer_ui::theme::{Type, colors};
 use rslicer_ui::{Button, Select, SelectItem, dialog, label, label_color, swatch};
 
-use super::pickers::{Row, Rows, position};
-use super::{Shell, bytes, rgb};
 use crate::state::project::FILAMENT_COLORS;
+use crate::view::pickers::{Row, Rows, position};
+use crate::view::{Shell, bytes, rgb};
 
 const WIDTH: f32 = 340.0;
 
-pub(super) struct SpoolEdit {
+pub(in crate::view) struct SpoolEdit {
     printer: String,
     slot: SlotId,
     /// Its name on the printer.

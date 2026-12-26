@@ -5,9 +5,9 @@ use rslicer_model::{PlateId, Trial};
 use rslicer_ui::theme::{Type, colors};
 use rslicer_ui::{Button, Icon, NumberField, Select, SelectItem, hairline, label, label_color, segmented};
 
-use super::Shell;
 use crate::engine::{Calibration, about, value_text};
 use crate::state::workspace::{piece_text, short};
+use crate::view::Shell;
 
 /// What was chosen and typed so far.
 #[derive(Default)]
@@ -27,7 +27,7 @@ enum Reading {
 }
 
 impl Shell {
-    pub(super) fn calibration_sheet(&mut self, ui: &mut Ui) {
+    pub(in crate::view) fn calibration_sheet(&mut self, ui: &mut Ui) {
         let c = colors(ui);
         let text = "Each calibration adds a plate to this project. Your own plates stay as they are.";
         label_color(ui, text, Type::Body, c.ink_2);
@@ -98,7 +98,7 @@ impl Shell {
     }
 
     /// How to read the print on this plate, and a place for the result. Nothing on ordinary plates.
-    pub(super) fn calibration_card(&mut self, ui: &mut Ui) {
+    pub(in crate::view) fn calibration_card(&mut self, ui: &mut Ui) {
         let Some(trial) = self.workspace.trial().cloned() else { return };
         let frame =
             egui::Frame::new().inner_margin(egui::Margin { left: 12, right: 12, top: 10, bottom: 12 });

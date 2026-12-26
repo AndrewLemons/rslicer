@@ -19,7 +19,7 @@ const FULL: f32 = 0.7;
 
 macro_rules! drawings {
     ($($name:literal)*) => {
-        &[$(($name, include_bytes!(concat!("../../assets/plates/", $name, ".svg")))),*]
+        &[$(($name, include_bytes!(concat!("../../../assets/plates/", $name, ".svg")))),*]
     };
 }
 
