@@ -9,21 +9,18 @@ use egui::{
 use rslicer_model::ObjectId;
 use rslicer_ui::theme::{Type, colors, focus_ring, radius, row_height, size, space};
 use rslicer_ui::{
-    Button, Icon, MenuItem, TreeRow, icon_button, label_color, paint_swatch, search_field, section_header,
+    Button, Icon, MenuItem, NAME_INSET, TreeRow, icon_button, label_color, paint_swatch, search_field,
 };
 
 use super::plates::ghost;
-use super::{ROW_MARGIN, region_id, wide};
+use super::{ROW_MARGIN, header, region_id, wide};
 use crate::engine::Severity;
 use crate::state::command::Command;
 use crate::state::menus::{List, adding};
 use crate::state::stage::Side;
-use crate::state::tree::{Facts, Go, Held, Line, Node, Pick, Renamed, Trouble};
+use crate::state::tree::{Facts, Go, Held, Line, MANY_TROUBLES, Node, Pick, Renamed, Trouble};
 use crate::state::workspace::counted;
 use crate::view::{Region, Shell, command_button, menus, rgb};
-
-/// How far the names of parts stand to the right of those of objects.
-const STEP: f32 = 14.0;
 
 fn row_id(line: &Line) -> Id {
     Id::unique(("object row", line.node))
@@ -58,8 +55,10 @@ impl Shell {
 
     /// `top` is where the list begins, for telling how high it wants to be.
     pub(super) fn objects(&mut self, ui: &mut Ui, top: f32) {
+        let troubles = self.workspace.troubles();
         wide(ui, |ui| {
-            section_header(ui, "Objects", None, |ui| {
+            let many = (troubles.len() >= MANY_TROUBLES).then(|| format!("{} with problems", troubles.len()));
+            header(ui, "Objects", many.as_deref(), |ui| {
                 let add = icon_button(ui, Icon::Plus, "Add object");
                 rslicer_ui::menu(&add).show(|ui| menus::entries(ui, &mut self.workspace, &adding()));
                 command_button(ui, &mut self.workspace, Command::Arrange);
@@ -91,7 +90,7 @@ impl Shell {
             let frame = egui::Frame::new().inner_margin(egui::Margin::symmetric(ROW_MARGIN as i8, 0));
             frame.show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
-                self.object_rows(ui, &lines);
+                self.object_rows(ui, &lines, &troubles);
             });
             self.rest_of_list(ui, lines.last());
         });
@@ -100,19 +99,18 @@ impl Shell {
         self.left.list_height = header + used.min(output.content_size.y.max(used));
     }
 
-    fn object_rows(&mut self, ui: &mut Ui, lines: &[Line]) {
+    fn object_rows(&mut self, ui: &mut Ui, lines: &[Line], troubles: &HashMap<ObjectId, Trouble>) {
         if lines.is_empty() {
             self.no_rows(ui);
             return self.begins(Region::Left, region_id());
         }
         // Tab stops at one row. It is the one that was left, or the first one that is selected.
-        let troubles = self.workspace.troubles();
         let focused = self.left.focused.and_then(|node| lines.iter().position(|line| line.node == node));
         let height = row_height(ui);
         let seen = in_view(ui, lines.len());
         let stop = focused.unwrap_or_else(|| {
             let is_selected =
-                |line: &Line| self.workspace.facts(line, &troubles).is_some_and(|facts| facts.is_selected);
+                |line: &Line| self.workspace.facts(line, troubles).is_some_and(|facts| facts.is_selected);
             seen.clone().find(|at| is_selected(&lines[*at])).unwrap_or(seen.start)
         });
         self.begins(Region::Left, row_id(&lines[stop.min(lines.len() - 1)]));
@@ -125,7 +123,7 @@ impl Shell {
         self.left.focused = None;
         for at in seen.clone() {
             let next = lines[at + 1..].iter().find(|line| line.depth == 0);
-            self.row(ui, &lines[at], next, at == stop, &troubles);
+            self.row(ui, &lines[at], next, at == stop, troubles);
         }
         skip(ui, lines.len() - seen.end);
     }
@@ -244,24 +242,25 @@ impl Shell {
             _ => None,
         };
         let is_renamed = |renaming: &crate::state::tree::Renaming| Some(renaming.what) == renamed;
+        let id = row_id(line);
         if self.workspace.tree.renaming.as_ref().is_some_and(is_renamed) {
-            let (rect, _) = ui.allocate_exact_size(place.size(), Sense::hover());
-            let field = rect.with_min_x(rect.left() + 18.0 + line.depth as f32 * STEP);
-            let width = field.width();
-            let mut ui = ui.new_child(UiBuilder::new().max_rect(field));
-            return self.name_field(&mut ui, "Name", width);
+            let row =
+                TreeRow::new(id, "").depth(line.depth).expanded(line.is_open).selected(facts.is_selected);
+            let place = row.icon(facts.icon, c.ink_2).show(ui).text;
+            let place = Rect::from_center_size(place.center(), vec2(place.width(), size::TARGET));
+            let style = if facts.is_selected { Type::Strong } else { Type::Body };
+            return self.name_field(ui, "Name", place.expand2(vec2(NAME_INSET, 0.0)), style);
         }
 
-        let id = row_id(line);
         let is_hovered = ui.rect_contains_pointer(place) && !DragAndDrop::has_any_payload(ui.ctx());
         // The focus may be on one of the marks, which must not vanish under it.
         let is_in_row = MARKS.iter().any(|one| ui.memory(|m| m.has_focus(mark_id(line.node, one))));
-        let has_eye = facts.is_printed.is_some_and(|is_printed| {
+        let has_printer = facts.is_printed.is_some_and(|is_printed| {
             !is_printed
                 || is_hovered
                 || (is_in_row || ui.memory(|m| m.has_focus(id))) && rslicer_ui::theme::focus_visible(ui.ctx())
         });
-        let marks = [facts.filament.is_some(), facts.trouble.is_some(), facts.own_settings > 0, has_eye];
+        let marks = [facts.filament.is_some(), facts.trouble.is_some(), facts.own_settings > 0, has_printer];
         let room = marks.iter().filter(|is_there| **is_there).count() as f32 * MARK;
         let is_skipped = facts.is_printed == Some(false);
         let row = TreeRow::new(id, &facts.name)
@@ -277,7 +276,7 @@ impl Shell {
         // Tab goes on to the marks of the row that has the focus, and to no others.
         row.buttons(ui, |ui| {
             ui.spacing_mut().item_spacing.x = 0.0;
-            self.marks(ui, line, &facts, has_eye, is_stop);
+            self.marks(ui, line, &facts, [has_printer, troubles.len() >= MANY_TROUBLES], is_stop);
         });
         if row.toggled {
             self.workspace.toggle_branch(line.node);
@@ -340,8 +339,15 @@ impl Shell {
     }
 
     /// What stands at the end of a row, from the right: its filament, what is wrong with it, how many settings are its own, and
-    /// whether it is printed.
-    fn marks(&mut self, ui: &mut Ui, line: &Line, facts: &Facts, has_eye: bool, is_stop: bool) {
+    /// whether it is printed. Problems are only dots where there are many.
+    fn marks(
+        &mut self,
+        ui: &mut Ui,
+        line: &Line,
+        facts: &Facts,
+        [has_printer, is_crowded]: [bool; 2],
+        is_stop: bool,
+    ) {
         let c = colors(ui);
         let node = line.node;
         if let Some(slot) = facts.filament {
@@ -364,7 +370,11 @@ impl Shell {
             };
             let name = format!("Show the problem: {}", trouble.text);
             let response = mark(ui, mark_id(node, MARKS[1]), &name, is_stop, |ui, rect| {
-                icon.paint(ui.painter(), rect.center(), size::ICON, ink);
+                if is_crowded {
+                    ui.painter().circle_filled(rect.center(), size::DOT / 2.0, ink);
+                } else {
+                    icon.paint(ui.painter(), rect.center(), size::ICON, ink);
+                }
             });
             if response.on_hover_text(&trouble.text).clicked() {
                 self.workspace.show_trouble(object);
@@ -393,10 +403,10 @@ impl Shell {
                 self.workspace.show_own_settings();
             }
         }
-        if has_eye {
+        if has_printer {
             let is_printed = facts.is_printed != Some(false);
             let (icon, name) =
-                if is_printed { (Icon::Eye, "Do not print it") } else { (Icon::EyeOff, "Print it") };
+                if is_printed { (Icon::Printer, "Do not print it") } else { (Icon::PrinterOff, "Print it") };
             let response = mark(ui, mark_id(node, MARKS[3]), name, is_stop, |ui, rect| {
                 icon.paint(ui.painter(), rect.center(), size::ICON, c.ink_2);
             });
@@ -422,7 +432,7 @@ impl Shell {
 }
 
 /// The marks of a row, from the right.
-const MARKS: [&str; 4] = ["filament", "trouble", "settings", "eye"];
+const MARKS: [&str; 4] = ["filament", "trouble", "settings", "printer"];
 
 fn mark_id(node: Node, mark: &str) -> Id {
     Id::unique(("mark", node, mark))

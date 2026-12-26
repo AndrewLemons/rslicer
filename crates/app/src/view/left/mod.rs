@@ -6,7 +6,7 @@ mod plates;
 
 use egui::{Align, Id, Layout, Rect, Stroke, Ui, UiBuilder, vec2};
 use rslicer_model::PlateId;
-use rslicer_ui::theme::{Type, colors, space};
+use rslicer_ui::theme::{Type, colors, row_height, size, space};
 use rslicer_ui::{Button, Icon, hairline, icon_button, label, section_header, truncated};
 
 use crate::state::command::Command;
@@ -24,7 +24,9 @@ pub struct LeftPanel {
     list_height: f32,
     /// How far the object list is scrolled.
     list_offset: f32,
-    /// Where the row of plates is to scroll to.
+    /// How far the row of plates is scrolled.
+    plates_offset: f32,
+    /// Where it is to scroll to.
     plates_to: Option<f32>,
     /// The row that has the focus.
     focused: Option<Node>,
@@ -39,6 +41,8 @@ fn region_id() -> Id {
 
 /// Height of the row at the bottom.
 const FOOTER: f32 = 40.0;
+/// With the padding of a button, its icon stands where headings begin.
+const FOOTER_INSET: f32 = space::HAIR;
 
 impl Shell {
     pub(super) fn left_panel(&mut self, ui: &mut Ui) {
@@ -59,7 +63,8 @@ impl Shell {
     fn footer(&mut self, ui: &mut Ui, rect: Rect) {
         ui.painter().hline(rect.x_range(), rect.top(), Stroke::new(1.0, colors(ui).line));
         let row = Layout::left_to_right(Align::Center);
-        let mut ui = ui.new_child(UiBuilder::new().max_rect(rect.shrink2(vec2(space::S, 0.0))).layout(row));
+        let mut ui =
+            ui.new_child(UiBuilder::new().max_rect(rect.shrink2(vec2(FOOTER_INSET, 0.0))).layout(row));
         ui.spacing_mut().item_spacing.x = 0.0;
         // Words where there is room for them.
         const WORDS: f32 = 232.0;
@@ -75,6 +80,7 @@ impl Shell {
             }
         }
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+            ui.add_space(space::INSET - FOOTER_INSET - AROUND);
             command_button(ui, &mut self.workspace, Command::Preferences);
         });
     }
@@ -111,7 +117,7 @@ impl Shell {
     /// What is on show is a file, and no part of a project.
     fn viewed_file(&mut self, ui: &mut Ui) {
         let c = colors(ui);
-        section_header(ui, "G-code file", None, |ui| {
+        header(ui, "G-code file", None, |ui| {
             if icon_button(ui, Icon::X, "Close file").clicked() {
                 self.workspace.run(Command::CloseFile);
             }
@@ -135,6 +141,16 @@ impl Shell {
         }
         ui.add_space(space::S);
     }
+}
+
+/// How far a button reaches beyond its icon.
+const AROUND: f32 = (size::TARGET - size::ICON) / 2.0;
+
+/// A heading with buttons, the last of which ends with its icon where the pictures and rows below do.
+fn header(ui: &mut Ui, title: &str, count: Option<&str>, buttons: impl FnOnce(&mut Ui)) {
+    let (_, rect) = ui.allocate_space(vec2(ui.available_width(), row_height(ui)));
+    let mut ui = ui.new_child(UiBuilder::new().max_rect(rect.with_max_x(rect.right() + AROUND)));
+    section_header(&mut ui, title, count, buttons);
 }
 
 /// With the margin of headings.

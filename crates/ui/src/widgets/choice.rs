@@ -289,7 +289,7 @@ impl<'a> PlateCard<'a> {
     }
 
     /// Room for the name below the picture.
-    pub const NAME: f32 = 22.0;
+    pub const NAME: f32 = space::XS + size::TARGET;
 
     pub fn show(self, ui: &mut Ui, width: f32) -> Response {
         let c = colors(ui);
@@ -319,11 +319,16 @@ impl<'a> PlateCard<'a> {
             ui.painter().rect_filled(picture, radius::CARD, c.accent_soft.gamma_multiply(0.7));
         }
         if let PlateMark::Busy(part) = self.mark {
-            let inside = picture.shrink2(vec2(space::M, 0.0));
-            let rail = inside.with_min_y(picture.bottom() - 9.0).with_max_y(picture.bottom() - 6.0);
-            ui.painter().rect_filled(rail, 1.5, c.raised);
-            let done = rail.with_max_x(rail.left() + rail.width() * part.clamp(0.0, 1.0));
-            ui.painter().rect_filled(done, 1.5, c.accent);
+            // On a disc of its own, so that it can be read on any picture.
+            const RADIUS: f32 = 9.0;
+            let (painter, center) = (ui.painter(), picture.center());
+            painter.circle(center, RADIUS + space::S, c.panel, Stroke::new(1.0, c.line));
+            painter.circle_stroke(center, RADIUS, Stroke::new(3.0, c.line));
+            let turn = part.clamp(0.02, 1.0) * std::f32::consts::TAU;
+            let along = |i: u8| {
+                center + RADIUS * egui::Vec2::angled(turn * f32::from(i) / 48.0 - std::f32::consts::FRAC_PI_2)
+            };
+            painter.add(egui::Shape::line((0..=48).map(along).collect(), Stroke::new(3.0, c.ink)));
         }
         let stroke = match (self.is_chosen || self.is_target, response.hovered()) {
             (true, _) => Stroke::new(2.0, c.accent),
@@ -332,7 +337,7 @@ impl<'a> PlateCard<'a> {
         };
         ui.painter().rect_stroke(picture, radius::CARD, stroke, StrokeKind::Inside);
         focus_ring_with(ui, &response, picture.expand(1.0), radius::CARD + 1);
-        let y = rect.bottom() - 9.0;
+        let y = rect.bottom() - size::TARGET / 2.0;
         let mark = match self.mark {
             PlateMark::None | PlateMark::Busy(_) => None,
             PlateMark::Done => Some((Icon::Check, c.success)),
@@ -341,10 +346,10 @@ impl<'a> PlateCard<'a> {
         };
         let room = if mark.is_some() { size::ICON } else { 0.0 };
         let (style, ink) = if self.is_chosen { (Type::Heading, c.ink) } else { (Type::Small, c.ink_2) };
-        let name = elided(ui, self.name, style, ink, width - space::M - room);
-        paint::put(ui.painter(), name, pos2(rect.left() + space::XS, y), ink);
+        let name = elided(ui, self.name, style, ink, width - space::XS - room);
+        paint::put(ui.painter(), name, pos2(rect.left(), y), ink);
         if let Some((icon, ink)) = mark {
-            icon.paint(ui.painter(), pos2(rect.right() - 9.0, y), size::ICON_SMALL, ink);
+            icon.paint(ui.painter(), pos2(rect.right() - size::ICON_SMALL / 2.0, y), size::ICON_SMALL, ink);
         }
         response
     }

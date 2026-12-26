@@ -11,13 +11,15 @@ use super::catalogue::catalogue;
 use super::menus::kind_icon;
 use super::settings_list::Target;
 use super::stage::{InspectorPage, Side, Surface};
-use super::workspace::{Moment, Workspace, counted, kind_label};
+use super::workspace::{Moment, Workspace, kind_label};
 use crate::engine::Severity;
 
 /// Rows that objects may have below them and still start open: of one, and of all on the plate.
 const FEW: [usize; 2] = [5, 12];
 /// From so many objects on there is a field to find one.
 const MANY: usize = 12;
+/// So many objects with a problem are counted above the list, and marked with no more than a dot each.
+pub const MANY_TROUBLES: usize = 8;
 
 /// What a row stands for.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -217,6 +219,18 @@ pub struct Facts {
     pub trouble: Option<Trouble>,
 }
 
+const NOT_PRINTED: &str = "Not printed";
+
+/// "61 copies", or which of them are selected: "Copy 23 of 61".
+fn copies_in_short(count: usize, chosen: usize, first: Option<usize>) -> String {
+    match (count, chosen, first) {
+        (0 | 1, ..) => String::new(),
+        (_, 1, Some(at)) => format!("Copy {} of {count}", at + 1),
+        (_, chosen, _) if chosen > 0 && chosen < count => format!("{chosen} of {count} copies"),
+        _ => format!("{count} copies"),
+    }
+}
+
 #[derive(Clone, PartialEq, Debug)]
 pub struct Trouble {
     pub severity: Severity,
@@ -282,6 +296,13 @@ impl Workspace {
                 found.insert(object, Trouble { severity: problem.severity, text: problem.text.clone() });
             }
         }
+        // What is in the way of something else has a part in that.
+        for mark in self.problem_marks() {
+            if let Some((object, _)) = self.document().instance(mark.copy) {
+                let trouble = Trouble { severity: mark.severity, text: mark.text };
+                found.entry(object.id).or_insert(trouble);
+            }
+        }
         found
     }
 
@@ -316,10 +337,15 @@ impl Workspace {
                         Some(part) if object.parts.len() == 1 && part.emboss.is_some() => Icon::Type,
                         _ => Icon::Box,
                     },
-                    detail: match (is_printed, count) {
-                        (false, _) => "Skipped".into(),
-                        (_, 0 | 1) => String::new(),
-                        (_, count) => counted(count, "copy").replace("copys", "copies"),
+                    // Open, its rows say the rest.
+                    detail: match (is_printed, is_open) {
+                        (false, _) => NOT_PRINTED.into(),
+                        (_, true) => String::new(),
+                        _ => copies_in_short(
+                            count,
+                            chosen,
+                            here().position(|copy| selection.copies.contains(&copy.id)),
+                        ),
                     },
                     // While its rows are hidden, the object stands for them.
                     is_selected: if is_open { chosen == count && count > 0 && is_whole } else { chosen > 0 },
@@ -333,10 +359,18 @@ impl Workspace {
                 let part = object.parts.iter().as_slice().get(line.index).filter(|part| part.id == id)?;
                 let own = own_in(&part.settings);
                 let role = if part.is_solid() { "" } else { kind_label(part.kind) };
+                let in_words = (own == 1).then(|| self.own_in_words(id)).flatten();
                 Facts {
-                    name: part.name.clone(),
+                    // The first part of a file has the name of the file, as the object has.
+                    name: if part.is_solid() && part.name == object.name {
+                        "Body".into()
+                    } else {
+                        part.name.clone()
+                    },
                     icon: kind_icon(part.kind),
-                    detail: match (own == 1).then(|| self.own_in_words(id)).flatten() {
+                    // A number beside the words would say it twice.
+                    own_settings: if in_words.is_some() { 0 } else { own },
+                    detail: match in_words {
                         Some(text) => text,
                         None if part.name.starts_with(role) => String::new(),
                         None => role.into(),
@@ -344,7 +378,6 @@ impl Workspace {
                     is_selected: selection.part == Some(id),
                     filament: (has_several && matches!(part.kind, PartKind::Solid | PartKind::Modifier))
                         .then(|| object.filament_of(part)),
-                    own_settings: own,
                     ..plain
                 }
             }
@@ -364,7 +397,7 @@ impl Workspace {
                 Facts {
                     name: format!("Copy {}", line.index + 1),
                     icon: Icon::Copy,
-                    detail: if copy.printable { String::new() } else { "Skipped".into() },
+                    detail: if copy.printable { String::new() } else { NOT_PRINTED.into() },
                     is_selected: is_whole && selection.copies.contains(&id),
                     is_printed: Some(copy.printable),
                     ..plain
@@ -677,7 +710,7 @@ mod tests {
         assert_eq!(names(&mut w), ["Cube"]);
         let id = w.document().objects[0].id;
         w.add_part(id, PartKind::Modifier, Shape::Cube);
-        assert_eq!(names(&mut w), ["Cube", "Cube", "Modifier cube"]);
+        assert_eq!(names(&mut w), ["Cube", "Body", "Modifier cube"]);
         w.toggle_branch(Node::Object(id));
         assert_eq!(names(&mut w), ["Cube"]);
         assert!(facts(&mut w)[0].is_selected, "it stands for its part");
@@ -694,7 +727,7 @@ mod tests {
         let part = w.selection.part.unwrap();
         w.set_setting(&Target::Part(part), "sparse_infill.density", Some("60%"), None);
         let all = facts(&mut w);
-        assert_eq!(all.iter().map(|one| one.own_settings).collect::<Vec<_>>(), [1, 0, 1]);
+        assert_eq!(all.iter().map(|one| one.own_settings).collect::<Vec<_>>(), [1, 0, 0], "the words say it");
         assert_eq!(all[2].detail, "60% infill");
         w.toggle_branch(Node::Object(id));
         assert_eq!(facts(&mut w)[0].own_settings, 2);
@@ -815,5 +848,13 @@ mod tests {
         let bounds: Vec<_> = document.on_plate(first).map(|(o, c)| o.bounds(&c.transform)).collect();
         let [a, b] = &bounds[..] else { panic!("both are there") };
         assert!(a.max.x <= b.min.x || b.max.x <= a.min.x || a.max.y <= b.min.y || b.max.y <= a.min.y);
+    }
+
+    #[test]
+    fn a_closed_row_says_which_copy_is_selected() {
+        let short = |chosen, first| copies_in_short(61, chosen, first);
+        assert_eq!([short(0, None), short(61, Some(0))], ["61 copies", "61 copies"]);
+        assert_eq!([short(1, Some(22)), short(3, Some(2))], ["Copy 23 of 61", "3 of 61 copies"]);
+        assert_eq!(copies_in_short(1, 1, Some(0)), "");
     }
 }

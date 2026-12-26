@@ -280,6 +280,46 @@ fn field(
     response
 }
 
+/// A field in place of a name that is being changed: the text stands [`NAME_INSET`] points from the
+/// left edge of `rect`, where the name stood.
+pub fn name_field(
+    ui: &mut Ui,
+    id: egui::Id,
+    name: &str,
+    text: &mut String,
+    rect: egui::Rect,
+    style: Type,
+) -> Response {
+    // Beside its place, which is what the name takes, it may cover what is around it.
+    let mut ui = ui.new_child(egui::UiBuilder::new().max_rect(rect));
+    ui.set_clip_rect(ui.clip_rect().expand(NAME_INSET));
+    let ui = &mut ui;
+    let c = colors(ui);
+    ui.painter().rect_filled(rect, radius::CONTROL, c.raised);
+    let edit = TextEdit::singleline(text)
+        .id(id)
+        .font(FontSelection::from(style.font()))
+        .frame(egui::Frame::new().inner_margin(Margin::symmetric(NAME_INSET as i8, 0)))
+        .align(Align2::LEFT_CENTER)
+        .desired_width(rect.width() - 2.0 * NAME_INSET)
+        .min_size(rect.size());
+    let response = ui.put(rect, edit);
+    response.widget_info(|| WidgetInfo {
+        label: Some(name.into()),
+        ..WidgetInfo::text_edit(true, "", &*text, "")
+    });
+    ui.painter().rect_stroke(
+        rect,
+        radius::CONTROL,
+        egui::Stroke::new(2.0, c.accent),
+        egui::StrokeKind::Inside,
+    );
+    response
+}
+
+/// How far the text of a [`name_field`] is from its edges.
+pub const NAME_INSET: f32 = space::S;
+
 fn outline(ui: &Ui, response: &Response, background: egui::layers::ShapeIdx) {
     ui.painter().set(background, paint::field(ui, response.rect, Look::Well, response, false));
 }

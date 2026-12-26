@@ -138,7 +138,7 @@ commands! {
         EditLettering "edit-lettering" "Change text or drawing" Type "";
         OwnSettings "own-settings" "Settings of the selection" SlidersHorizontal "";
         AddRange "add-range" "Add height range" Layers2 "";
-        TogglePrintable "toggle-printable" "Print this object" Eye "E";
+        TogglePrintable "toggle-printable" "Print this object" Printer "E";
         MoveUp "move-up" "Move up in the list" ArrowUp "";
         MoveDown "move-down" "Move down in the list" ArrowDown "";
         AddCube "add-cube" "Add cube" Box "";

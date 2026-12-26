@@ -1,13 +1,11 @@
 //! The plates of the project, as pictures in a row.
 
-use egui::{
-    DragAndDrop, EventFilter, Id, Key, Modifiers, Order, Rect, ScrollArea, Sense, Stroke, Ui, UiBuilder,
-    pos2, vec2,
-};
+use egui::{DragAndDrop, EventFilter, Id, Key, Modifiers, Order, Rect, ScrollArea, Sense, Stroke, Ui, vec2};
 use rslicer_model::PlateId;
 use rslicer_ui::theme::{Type, colors, size, space};
-use rslicer_ui::{Icon, PlateCard, PlateMark, icon_button, section_header, text_field};
+use rslicer_ui::{Icon, NAME_INSET, PlateCard, PlateMark, icon_button, name_field};
 
+use super::header;
 use crate::state::command::Command;
 use crate::state::menus::plate_menu;
 use crate::state::tree::{Held, PlateNews, Renamed};
@@ -39,7 +37,12 @@ impl Shell {
         let document = self.workspace.document().clone();
         let count = document.plates.len();
         let counted = (count > 2).then(|| count.to_string());
-        section_header(ui, "Plates", counted.as_deref(), |ui| {
+        let (scroll, room) = (Id::unique("plates"), ui.available_width());
+        let width = card_width(room, count);
+        // As it was in the last frame.
+        let offset = self.left.plates_offset;
+        let most = count as f32 * (width + GAP) - GAP - room;
+        header(ui, "Plates", counted.as_deref(), |ui| {
             let name = tip(ui, &self.workspace, Command::NewPlate);
             let add = icon_button(ui, Icon::Plus, &name);
             if add.clicked() {
@@ -58,12 +61,21 @@ impl Shell {
             {
                 self.workspace.move_to_new_plate();
             }
+            if most <= 1.0 {
+                return;
+            }
+            for (icon, name, is_there, by) in [
+                (Icon::ChevronRight, "More plates", offset < most - 1.0, 1.0),
+                (Icon::ChevronLeft, "Earlier plates", offset > 1.0, -1.0),
+            ] {
+                if ui.add_enabled_ui(is_there, |ui| icon_button(ui, icon, name)).inner.clicked() {
+                    self.left.plates_to = Some((offset + by * (room - width / 2.0)).clamp(0.0, most));
+                }
+            }
         });
         ui.add_space(space::HAIR);
         self.plate_keys(ui);
-        let width = card_width(ui.available_width(), count);
         let row = Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), PlateCard::height(width)));
-        let scroll = Id::unique("plates");
         let shown = self.workspace.plate();
         let is_other = self.left.shown_plate.replace(shown) != Some(shown);
         let mut focused = false;
@@ -99,23 +111,7 @@ impl Shell {
             }
         });
         self.workspace.tree.is_on_plates = focused;
-        let (offset, most) =
-            (output.state.clamped_offset().x, output.content_size.x - output.inner_rect.width());
-        for (is_there, icon, name, x, by) in [
-            (offset > 1.0, Icon::ChevronLeft, "Earlier plates", row.left() + 12.0, -1.0),
-            (offset < most - 1.0, Icon::ChevronRight, "More plates", row.right() - 12.0, 1.0),
-        ] {
-            if !is_there {
-                continue;
-            }
-            let middle = pos2(x, row.top() + (row.height() - PlateCard::NAME) / 2.0);
-            let place = Rect::from_center_size(middle, vec2(size::TARGET, size::TARGET));
-            if round_button(ui, place, icon, name) {
-                let to = offset + by * (row.width() - width / 2.0);
-                self.left.plates_to = Some(to.clamp(0.0, most.max(0.0)));
-                ui.ctx().request_repaint();
-            }
-        }
+        self.left.plates_offset = output.state.clamped_offset().x;
         ui.add_space(space::HAIR);
     }
 
@@ -162,9 +158,8 @@ impl Shell {
             .mark(mark)
             .show(ui, width);
         if is_renamed {
-            let field = place.with_min_y(place.bottom() - PlateCard::NAME);
-            let mut ui = ui.new_child(UiBuilder::new().max_rect(field));
-            self.name_field(&mut ui, "Name of the plate", width);
+            let field = place.with_min_y(place.bottom() - size::TARGET).expand2(vec2(NAME_INSET, 0.0));
+            self.name_field(ui, "Name of the plate", field, Type::Heading);
             return false;
         }
         if response.clicked() || response.secondary_clicked() {
@@ -203,10 +198,10 @@ impl Shell {
     }
 
     /// The field for a new name, in place of the old one.
-    pub(super) fn name_field(&mut self, ui: &mut Ui, about: &str, width: f32) {
+    pub(super) fn name_field(&mut self, ui: &mut Ui, about: &str, place: Rect, style: Type) {
         let Some(renaming) = &mut self.workspace.tree.renaming else { return };
         let field = Id::unique("renaming");
-        let response = text_field(ui, field, about, &mut renaming.text, "Name", width);
+        let response = name_field(ui, field, about, &mut renaming.text, place, style);
         if std::mem::take(&mut renaming.is_new) {
             response.request_focus();
             let end = egui::text::CCursor::new(renaming.text.chars().count());
@@ -241,19 +236,6 @@ pub(super) fn ghost(ui: &Ui, icon: Icon, text: &str) {
                 });
             });
         });
-}
-
-/// A small round button on top of the pictures.
-fn round_button(ui: &mut Ui, place: Rect, icon: Icon, name: &str) -> bool {
-    let c = colors(ui);
-    let response = ui.interact(place, Id::unique(name), Sense::click() - Sense::FOCUSABLE);
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
-    let fill = if response.hovered() { c.raised.lerp_to_gamma(c.ink, 0.08) } else { c.raised };
-    let painter = ui.painter();
-    painter.add(c.floating.as_shape(place, place.height() / 2.0));
-    painter.circle(place.center(), place.height() / 2.0, fill, Stroke::new(1.0, c.edge));
-    icon.paint(painter, place.center(), size::ICON_SMALL, c.ink);
-    response.on_hover_text(name).clicked()
 }
 
 #[cfg(test)]

@@ -39,7 +39,7 @@ pub use status::{badge, empty_state, paint_dashes, paint_ring, progress_bar};
 pub use structure::{EdgeHandle, Section, TreeRow, TreeRowResponse, disclosed, hairline, tabs};
 pub use surface::{Backdrop, SheetResponse, Surface, drop_target, page_header, section_header, sheet};
 pub use text::{
-    code_area, key_hint, keys, label, label_color, line, paint_name, search_button, search_field,
-    secret_field, shortcut_text, text_area, text_field, text_width, truncated, value_field,
+    NAME_INSET, code_area, key_hint, keys, label, label_color, line, name_field, paint_name, search_button,
+    search_field, secret_field, shortcut_text, text_area, text_field, text_width, truncated, value_field,
 };
 pub use toggle::{Segment, Segments, chip, dot_chip, swatch, switch};

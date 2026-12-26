@@ -348,13 +348,7 @@ impl ViewportPanel {
             Thumbnail { key, target, texture }
         });
         thumbnail.key = key;
-        // The plate as a whole: something far beside it would make all the rest too small to see.
-        let mut bounds = w.plate_bounds(plate);
-        bounds.max.z = w.filled_bounds(plate).max.z;
-        // Room for the rim, and more in front, where the camera is closest.
-        let size = bounds.size();
-        bounds.min -= Vec3::new(size.x * 0.02, size.y * 0.12, 0.0);
-        bounds.max.x += size.x * 0.02;
+        let bounds = framed(w, plate);
         let scene = Scene { beds: vec![bed(w, plate, false)], instances, ..Scene::new(look(ui)) };
         let mut camera = Camera::default();
         camera.fit(&bounds, THUMBNAIL.x as f32 / THUMBNAIL.y as f32);
@@ -371,6 +365,28 @@ impl ViewportPanel {
             }
         }
     }
+}
+
+/// What the picture of a plate shows: what is on it with some room around, never less than a part of the plate that can be
+/// told as one, and never more than all of it. Something far beside it would make the rest too small to see.
+fn framed(w: &Workspace, plate: PlateId) -> Aabb {
+    let whole = w.plate_bounds(plate);
+    // Room for the rim, and more in front, where the camera is closest.
+    let size = whole.size();
+    let mut most = whole;
+    most.min -= Vec3::new(size.x * 0.02, size.y * 0.12, 0.0);
+    most.max.x += size.x * 0.02;
+    let filled =
+        w.document().on_plate(plate).map(|(_, copy)| w.world_bounds(copy)).fold(Aabb::EMPTY, Aabb::union);
+    if filled.is_empty() {
+        return most;
+    }
+    let half = (filled.size() * 0.6).max(size * 0.28);
+    let (min, max) = ((filled.center() - half).max(most.min), (filled.center() + half).min(most.max));
+    if min.x >= max.x || min.y >= max.y {
+        return most;
+    }
+    Aabb { min: min.with_z(whole.min.z), max: max.with_z(filled.max.z.max(whole.min.z)) }
 }
 
 /// As large as the widest card on a screen with two pixels to a point, and of its shape.

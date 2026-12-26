@@ -146,6 +146,8 @@ pub struct TreeRowResponse {
     pub toggled: bool,
     /// Space at the right end reserved with [`TreeRow::trailing`].
     pub trailing: Rect,
+    /// Where the text begins and how far it may reach.
+    pub text: Rect,
 }
 
 impl<'a> TreeRow<'a> {
@@ -228,8 +230,8 @@ impl<'a> TreeRow<'a> {
             }
         });
         let trailing = Rect::from_min_max(
-            pos2(rect.right() - self.trailing - space::S, rect.top()),
-            rect.max - vec2(space::S, 0.0),
+            pos2(rect.right() - self.trailing - END, rect.top()),
+            rect.max - vec2(END, 0.0),
         );
         let mut toggled = false;
         let fill = match (self.selected, row.hovered()) {
@@ -259,6 +261,7 @@ impl<'a> TreeRow<'a> {
             x += size::ICON + space::S;
         }
         let right = trailing.left() - 4.0;
+        let place = Rect::from_x_y_ranges(x..=right, rect.y_range());
         let mut detail = paint::text(ui, self.detail, Type::Caption);
         // The name comes first: beside a few letters of it, the detail is worth nothing.
         const NAME: f32 = 64.0;
@@ -276,9 +279,12 @@ impl<'a> TreeRow<'a> {
         let galley = elided(ui, &text, style, ink, end - 6.0 - x);
         paint::put(ui.painter(), galley, pos2(x, rect.center().y), ink);
         focus_ring(ui, &row, rect.shrink(1.0));
-        TreeRowResponse { row, toggled, trailing }
+        TreeRowResponse { row, toggled, trailing, text: place }
     }
 }
+
+/// From the buttons at the end of a row to its edge, so that a color in one ends where things above and below do.
+const END: f32 = 3.0;
 
 /// Underlined tabs.
 pub fn tabs<T: PartialEq + Copy>(ui: &mut Ui, value: &mut T, options: &[(T, &str)]) -> bool {
