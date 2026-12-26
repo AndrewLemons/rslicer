@@ -41,7 +41,10 @@ impl Shell {
         });
         match &state {
             ResultState::Slicing { step, fraction, seconds } => {
-                return slicing(ui, step, *fraction, *seconds);
+                // The button at the top says how far it is. The last result stays until there is a new one.
+                if self.workspace.summary(plate).is_none() {
+                    return slicing(ui, step, *fraction, *seconds);
+                }
             }
             ResultState::Missing(why) => {
                 label_color(ui, why, Type::Body, c.ink_2);
@@ -56,9 +59,10 @@ impl Shell {
             ResultState::Fresh | ResultState::File => {}
         }
         let Some(summary) = self.workspace.summary(plate) else { return };
+        let is_slicing = matches!(state, ResultState::Slicing { .. });
         self.made_with(ui);
         ui.scope(|ui| {
-            if summary.is_stale {
+            if summary.is_stale || is_slicing {
                 ui.multiply_opacity(OUTDATED);
             }
             self.totals(ui, &summary);
@@ -69,6 +73,9 @@ impl Shell {
                 self.file_facts(ui);
             }
         });
+        if is_slicing {
+            return;
+        }
         for suggestion in &summary.suggestions {
             let card = Card::new(Tone::Suggestion, &suggestion.text).actions(&["Apply"]);
             if card.show(ui).is_some() {
