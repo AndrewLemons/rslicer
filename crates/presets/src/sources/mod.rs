@@ -29,6 +29,7 @@ mod archive;
 mod author;
 mod cache;
 mod content;
+mod data;
 mod fetch;
 #[cfg(feature = "https")]
 mod https;
@@ -51,6 +52,7 @@ pub use address::{AddressError, Source};
 pub use archive::{ArchiveError, MAX_ARCHIVE, MAX_ASSET, MAX_ENTRIES, MAX_PRESET, MAX_TEXT, MAX_UNPACKED};
 pub use author::{AuthorError, NewLibrary, Published, create, publish};
 pub use content::{ContentHash, HashError};
+pub use data::{DataFolderError, data_folder};
 pub use fetch::{Fetch, FetchError, Offline};
 #[cfg(feature = "https")]
 pub use https::Https;

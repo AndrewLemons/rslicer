@@ -20,6 +20,7 @@ rslicer-config.workspace = true
 brotli = { version = "9", default-features = false, features = ["std"], optional = true }
 brotli-decompressor = { version = "6.2", default-features = false, features = ["std"] }
 chrono = { version = "0.4", default-features = false, features = ["clock"] }
+directories.workspace = true
 flate2 = { version = "1.1", default-features = false, features = ["zlib-rs"] }
 memchr = "2"
 postcard = { version = "1", default-features = false, features = ["use-std"] }

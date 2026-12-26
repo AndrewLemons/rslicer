@@ -505,3 +505,29 @@ fn only_the_user_can_read_them() {
     let mode = fs::metadata(home.folder().join("filaments/x.toml")).unwrap().permissions().mode();
     assert_eq!(mode & 0o777, 0o600);
 }
+
+#[test]
+fn a_file_is_used_without_importing_it() {
+    let mut home = Home::new();
+    let text = "extends = \"rslicer:acme/pla\"\n[settings.material]\nprice = 12\n";
+    let folder = home.temporary.path().join("files");
+    write(&folder, "mine.toml", &preset(FILAMENT, "mine", text));
+    let incoming = Incoming::read(&folder.join("mine.toml"), &home.libraries).unwrap();
+    let (first, one) = incoming.to_library(1).unwrap();
+    let (second, two) = incoming.to_library(2).unwrap();
+    assert_eq!(
+        (one.to_string(), two.to_string()),
+        ("project-file-1:my/mine".into(), "project-file-2:my/mine".into())
+    );
+    home.libraries.insert(first);
+    home.libraries.insert(second);
+    let facts = home.facts("acme/one");
+    for key in [&one, &two] {
+        assert_eq!(home.value(FILAMENT, &key.to_string(), &facts, "material.price").as_deref(), Some("12"));
+        assert_eq!(
+            home.value(FILAMENT, &key.to_string(), &facts, "material.vendor").as_deref(),
+            Some("Acme")
+        );
+    }
+    assert!(!home.folder().exists());
+}

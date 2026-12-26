@@ -14,7 +14,7 @@ use crate::index::{Entry, usual_path};
 use crate::libraries::{ChainError, Libraries};
 use crate::library::{Library, LibraryError, LoadError, files_below};
 use crate::manifest::{MANIFEST, Manifest};
-use crate::names::{Kind, LibraryId, PresetId, PresetKey, Reference, folder as kind_folder};
+use crate::names::{IdError, Kind, LibraryId, PresetId, PresetKey, Reference, folder as kind_folder};
 use crate::parse::ParseError;
 use crate::preset::{Preset, ProblemKind, Section};
 use crate::printers::InstallError;
@@ -888,6 +888,10 @@ pub enum ImportError {
     NeedsAuthor { name: String, parent: PresetId },
     #[error(transparent)]
     Chain(ChainError),
+    #[error(transparent)]
+    Library(#[from] LibraryError),
+    #[error("`{name}` cannot be used under its id: {error}")]
+    Name { name: String, error: IdError },
 }
 
 impl From<ParseError> for ImportError {
@@ -957,6 +961,27 @@ impl Incoming {
 
     pub fn preset(&self) -> &Preset {
         self.file.preset()
+    }
+
+    /// A library with nothing but this preset, for using it without importing it. It has to be named among the strangers of
+    /// [`trust`](crate::trust), whose `number` tells it apart from others.
+    pub fn to_library(&self, number: usize) -> Result<(Library, PresetKey), ImportError> {
+        let library = LibraryId::new(&format!("{}file-{number}", LibraryId::PROJECT)).expect("it is valid");
+        let mut preset = self.preset().clone();
+        let own = OwnLibrary::id();
+        change_references(&mut preset, |_, _, one| Some(one.within(&own).into()));
+        // It counts as made by a user, so that it does not pass for a model of printers.
+        preset.id = PresetId::new(&format!("{own}/{}", preset.id))
+            .map_err(|error| ImportError::Name { name: clean_name(&preset.name), error })?;
+        let file = PresetFile::new(&preset, self.file.file())?;
+        let manifest = format!(
+            "schema = {}\nid = \"{library}\"\nname = \"File\"\nversion = \"1\"\n",
+            rslicer_config::SCHEMA
+        );
+        let path = usual_path(preset.kind(), &preset.id);
+        let files = [(MANIFEST.to_owned(), manifest), (path, file.text().to_owned())];
+        let key = PresetKey { library, id: preset.id };
+        Ok((Library::from_files(files.map(|(path, text)| (path, text.into_bytes())))?, key))
     }
 
     /// The pictures and models that the file names. They did not come with it.
