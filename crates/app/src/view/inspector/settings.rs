@@ -31,12 +31,15 @@ impl Shell {
             return;
         }
         let of_plate = own.of_plate();
+        // While the settings of an object are on show, they speak for themselves.
+        let of_objects = own.owners.iter().filter(|_| !self.workspace.print_target().is_override());
+        let others: usize = of_objects.filter(|o| o.name.is_some()).map(|o| o.settings.len()).sum();
+        if of_plate.is_empty() && others + own.left_out == 0 {
+            return;
+        }
         super::padded(ui, |ui| {
             let c = colors(ui);
             ui.spacing_mut().item_spacing.y = 0.0;
-            // While the settings of an object are on show, they speak for themselves.
-            let of_objects = own.owners.iter().filter(|_| !self.workspace.print_target().is_override());
-            let others: usize = of_objects.filter(|o| o.name.is_some()).map(|o| o.settings.len()).sum();
             if !of_plate.is_empty() {
                 label(ui, "Only on this plate", Type::Heading);
             }

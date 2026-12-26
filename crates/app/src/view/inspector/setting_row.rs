@@ -459,7 +459,7 @@ impl ShownSetting<'_> {
     /// Everything that can be chosen, as pictures behind the name of what is.
     fn picture_menu(&self, ui: &mut Ui, id: Id, most: f32, ink: Color32) -> (Response, Option<RowAction>) {
         const COLUMNS: usize = 4;
-        const COLUMN: f32 = 100.0;
+        const COLUMN: f32 = 90.0;
         let choices = self.setting.choices();
         let chosen = self.chosen();
         let select = Select::new(&self.setting.title, id.with("select")).quiet().width(most).ink(ink);

@@ -35,11 +35,13 @@ impl Problem {
 }
 
 impl Workspace {
-    /// What the card of a problem says below its title: how to help, or else which setting it is about.
+    /// What the card of a problem says below its title: how to help, or else which setting it is about if there are
+    /// several of the kind.
     pub fn problem_detail(&self, problem: &Problem) -> String {
-        let (_, detail) = problem.parts();
+        let (title, detail) = problem.parts();
+        let is_one_of_many = || self.problems(self.plate()).filter(|one| one.parts().0 == title).count() > 1;
         match problem.setting.and_then(|id| catalogue().find(id)) {
-            Some(setting) if detail.is_empty() => setting.title.clone(),
+            Some(setting) if detail.is_empty() && is_one_of_many() => setting.title.clone(),
             _ => detail.to_owned(),
         }
     }
@@ -65,6 +67,8 @@ impl Workspace {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use glam::DVec3;
 
     use super::*;
@@ -89,6 +93,12 @@ mod tests {
         let short = w.problems_in_short().unwrap();
         assert_eq!((short.worst, short.count), (Severity::Error, problems.len()));
         assert!(short.title().ends_with("problems") && !short.text.ends_with('.'));
+        // Those that sound the same say which setting they are about.
+        w.set_setting(&Target::Print, "layer.height", Some("0.5"), None);
+        settle(&mut w);
+        let problems = w.problem_list();
+        let told: BTreeSet<_> = problems.iter().map(|one| (one.parts().0, w.problem_detail(one))).collect();
+        assert!(problems.len() > 3 && told.len() == problems.len(), "{told:?}");
     }
 
     #[test]
@@ -104,11 +114,5 @@ mod tests {
         assert_eq!(problem("Cube floats. Drop it.").parts(), ("Cube floats", "Drop it."));
         assert_eq!(problem("Cube floats.").parts(), ("Cube floats", ""));
         assert!(!problem("").is_somewhere());
-        // Two of the same differ in the setting they are about.
-        let w = workspace();
-        let setting = rslicer_config::OptionId::from_name("wall.loops");
-        let about = Problem { setting, ..problem("Too few.") };
-        assert_eq!(w.problem_detail(&about), "Wall loops");
-        assert_eq!(w.problem_detail(&Problem { setting, ..problem("Too few. Add one.") }), "Add one.");
     }
 }

@@ -238,6 +238,7 @@ impl Catalogue {
         let title = match guide::title(id.name()) {
             Some(title) => title.to_owned(),
             None if !def.full_label.is_empty() => def.full_label.to_owned(),
+            None if group.title.to_lowercase().ends_with(&label.to_lowercase()) => group.title.to_owned(),
             None if uses.get(label).is_some_and(|n| *n > 1) => format!("{}: {label}", group.title),
             None => label.to_owned(),
         };
