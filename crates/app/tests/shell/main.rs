@@ -1,7 +1,9 @@
 //! Drives the whole window without a screen: names for assistive technology, the keyboard, small sizes.
 
 mod frame;
+mod inspector;
 mod late;
+mod left;
 mod presets;
 mod printers;
 mod stage;
@@ -760,10 +762,9 @@ fn the_legend_and_the_facts_say_where_time_and_money_go() {
     assert!(changes > 10, "{changes}");
     let summary = w.summary(w.plate()).unwrap();
     let top = |label: &str| harness.get_by_label(label).rect().top();
-    assert!(
-        top(&format!("{changes} changes")) < top(&summary.rows[1].label),
-        "the biggest share comes first"
-    );
+    // What is printed comes before what happens in between, and the biggest share of each first.
+    assert!(top("Sparse infill") < top(&format!("{changes} changes")));
+    assert!(top(&format!("{changes} changes")) < top("Travel"));
     let share: f32 = summary.buckets.iter().map(|(_, seconds)| seconds).sum();
     assert!((share - summary.seconds).abs() < 1.0, "the parts make up the whole time");
     assert!(summary.cost.is_some_and(|cost| cost > 0.0));

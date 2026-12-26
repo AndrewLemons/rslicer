@@ -1,363 +1,438 @@
 //! The objects of the plate, as a tree.
 
-use egui::{Id, Popup, Rect, ScrollArea, Sense, Stroke, StrokeKind, Ui, vec2};
-use rslicer_model::{Instance, Object, ObjectId, PartId, PartKind, PlateId};
-use rslicer_ui::theme::{CONTROL_HEIGHT, RADIUS, colors, readable_on};
-use rslicer_ui::{Icon, TreeRow, Type, icon_button, label_color, text_field};
+use std::collections::HashMap;
 
-use super::region_id;
-use crate::engine::Shape;
+use egui::{
+    DragAndDrop, EventFilter, Id, Key, Modifiers, Popup, Rect, ScrollArea, Sense, Stroke, Ui, UiBuilder,
+    pos2, vec2,
+};
+use rslicer_model::ObjectId;
+use rslicer_ui::theme::{Type, colors, focus_ring, radius, row_height, size, space};
+use rslicer_ui::{
+    Button, Icon, MenuItem, TreeRow, icon_button, label_color, paint_swatch, search_field, section_header,
+};
+
+use super::plates::ghost;
+use super::{ROW_MARGIN, region_id, wide};
+use crate::engine::Severity;
 use crate::state::command::Command;
-use crate::state::menus::adding;
-use crate::state::workspace::{HELPERS, kind_label};
-use crate::view::{Region, Shell, command_button, menu_item, menu_row, menus, region_title, rgb};
+use crate::state::menus::{List, adding};
+use crate::state::tree::{Facts, Go, Held, Line, Node, Pick, Renamed, Trouble};
+use crate::state::workspace::counted;
+use crate::view::{Region, Shell, command_button, menus, rgb};
 
-/// Rows that objects may have below them and still start open: of one, and of all on the plate.
-pub(super) const FEW: [usize; 2] = [5, 12];
+/// How far the names of parts stand to the right of those of objects.
+const STEP: f32 = 14.0;
 
-/// How many rows an object has below its own.
-pub(super) fn rows_below(object: &Object, plate: Option<PlateId>) -> usize {
-    let several = |count: usize| if count > 1 { count } else { 0 };
-    let copies = object.instances.iter().filter(|copy| copy.plate == plate).count();
-    several(object.parts.len()) + several(copies) + object.height_ranges.len()
+fn row_id(line: &Line) -> Id {
+    Id::unique(("object row", line.node))
 }
 
-/// Draws only the rows of a list that can be seen, and leaves room for the others: files can bring hundreds of thousands.
-fn in_view(ui: &mut Ui, count: usize, mut row: impl FnMut(&mut Ui, usize)) {
+/// The rows of a list that can be seen: files can bring hundreds of thousands.
+fn in_view(ui: &Ui, count: usize) -> std::ops::Range<usize> {
     // Some more, so that the keyboard finds the next one.
     const MORE: f32 = 4.0;
-    let (top, seen) = (ui.cursor().top(), ui.clip_rect());
-    let first = (((seen.top() - top) / CONTROL_HEIGHT - MORE).max(0.0) as usize).min(count);
-    let end = (((seen.bottom() - top) / CONTROL_HEIGHT + MORE).max(0.0) as usize).clamp(first, count);
-    let skip = |ui: &mut Ui, rows: usize| {
-        if rows > 0 {
-            ui.allocate_space(vec2(ui.available_width(), rows as f32 * CONTROL_HEIGHT));
-        }
-    };
-    skip(ui, first);
-    for index in first..end {
-        row(ui, index);
-    }
-    skip(ui, count - end);
-}
-
-/// What a menu of the object list asks for.
-enum Ask {
-    Command(Command),
-    Rename(ObjectId, String),
-    Filament(usize),
-    Part(ObjectId, PartKind, Shape),
-    Plate(PlateId),
-    Letter(PartId),
+    let (top, seen, height) = (ui.cursor().top(), ui.clip_rect(), row_height(ui));
+    let first = (((seen.top() - top) / height - MORE).max(0.0) as usize).min(count);
+    let end = (((seen.bottom() - top) / height + MORE).max(0.0) as usize).clamp(first, count);
+    first..end
 }
 
 impl Shell {
-    pub(super) fn objects(&mut self, ui: &mut Ui) {
-        region_title(ui, "Objects", |ui| {
-            let add = icon_button(ui, Icon::Plus, "Add object");
-            Popup::menu(&add).show(|ui| {
-                menus::entries(ui, &mut self.workspace, &adding());
+    /// `top` is where the list begins, for telling how high it wants to be.
+    pub(super) fn objects(&mut self, ui: &mut Ui, top: f32) {
+        wide(ui, |ui| {
+            section_header(ui, "Objects", None, |ui| {
+                let add = icon_button(ui, Icon::Plus, "Add object");
+                Popup::menu(&add).show(|ui| menus::entries(ui, &mut self.workspace, &adding()));
+                command_button(ui, &mut self.workspace, Command::Arrange);
             });
-            command_button(ui, &mut self.workspace, Command::Arrange);
-        });
-        let document = self.workspace.document().clone();
-        let plate = self.workspace.plate();
-        let mut asked = Vec::new();
-        let scroll = ScrollArea::vertical().id_salt("objects").auto_shrink([false, false]);
-        let output = scroll.show(ui, |ui| {
-            self.left.begin(&document.objects, Some(plate));
-            let mut empty = true;
-            for object in &document.objects {
-                if object.instances.iter().any(|c| c.plate == Some(plate)) {
-                    empty = false;
-                    self.object_rows(ui, object, Some(plate), &mut asked);
-                }
-            }
-            if empty {
-                ui.add_space(4.0);
-                label_color(ui, "Nothing on this plate yet.", Type::Body, colors(ui).ink_3);
-            }
-            // Copies whose plate is gone, or that a project keeps beside its plates.
-            let mut parked =
-                document.objects.iter().filter(|o| o.instances.iter().any(|c| c.plate.is_none()));
-            if let Some(first) = parked.next() {
-                ui.add_space(10.0);
-                label_color(ui, "On no plate", Type::Small, colors(ui).ink_2);
-                self.left.begin(&document.objects, None);
-                for object in std::iter::once(first).chain(parked) {
-                    self.object_rows(ui, object, None, &mut asked);
-                }
-            }
-            let rest = ui.available_rect_before_wrap();
-            let space = ui.interact(rest, region_id(), Sense::click());
-            self.begins(Region::Left, region_id());
-            ui.ctx().accesskit_node_builder(space.id, |node| {
-                node.set_role(egui::accesskit::Role::Group);
-                node.set_label("Objects");
-            });
-            if space.clicked() {
-                self.workspace.run(Command::Deselect);
+            if self.workspace.has_object_filter() {
+                ui.add_space(space::HAIR);
+                let query = &mut self.workspace.tree.query;
+                let hint = "Find an object";
+                let width = ui.available_width();
+                search_field(ui, Id::unique("object-filter"), hint, query, hint, width);
+                ui.add_space(space::HAIR);
             }
         });
-        self.left.list_height = output.content_size.y;
-        for ask in asked {
-            match ask {
-                Ask::Command(command) => self.workspace.run(command),
-                Ask::Rename(id, name) => self.left.renaming = Some((id, name, true)),
-                Ask::Filament(slot) => self.workspace.set_filament(slot),
-                Ask::Part(object, kind, shape) => self.workspace.add_part(object, kind, shape),
-                Ask::Plate(plate) => self.workspace.move_to_plate(plate),
-                Ask::Letter(part) => _ = self.workspace.edit_lettering(part),
-            }
-        }
-    }
-
-    fn object_rows(
-        &mut self,
-        ui: &mut Ui,
-        object: &std::sync::Arc<Object>,
-        plate: Option<PlateId>,
-        asked: &mut Vec<Ask>,
-    ) {
-        let c = colors(ui);
-        let here: Vec<_> = object.instances.iter().filter(|x| x.plate == plate).collect();
-        let nested = rows_below(object, plate) > 0;
-        let open = nested && self.left.open.get(&object.id).is_none_or(|open| *open);
-        if let Some((id, name, focus)) = &mut self.left.renaming
-            && *id == object.id
+        let lines = self.workspace.tree_lines();
+        let height = row_height(ui);
+        self.row_keys(ui);
+        let room = ui.available_height();
+        let mut scroll = ScrollArea::vertical().id_salt("objects").auto_shrink([false, false]);
+        if let Some(wanted) = self.workspace.tree.take_wanted()
+            && let Some(at) = lines.iter().position(|line| line.node == wanted)
         {
-            let field = Id::unique(("rename", object.id));
-            let response = text_field(ui, field, "Name", name, "Name", ui.available_width());
-            if std::mem::take(focus) {
-                response.request_focus();
-            }
-            if response.lost_focus() {
-                let (id, name) = (*id, name.clone());
-                self.left.renaming = None;
-                if !ui.input(|i| i.key_pressed(egui::Key::Escape)) {
-                    self.workspace.rename_object(id, &name);
-                }
-            }
-            return;
+            let at = at as f32 * height;
+            // As little as it takes.
+            let offset = self.left.list_offset.min(at).max(at + 2.0 * height - room).max(0.0);
+            scroll = scroll.vertical_scroll_offset(offset);
         }
-        let extend = ui.input(|i| i.modifiers.command || i.modifiers.shift);
-        in_view(ui, 1, |ui, _| self.object_row(ui, object, &here, plate, nested.then_some(open), asked));
-        if !open {
-            return;
-        }
-        if object.parts.len() > 1 {
-            in_view(ui, object.parts.len(), |ui, index| {
-                let part = &object.parts[index];
-                let (icon, ink) = match part.kind {
-                    PartKind::Solid => (Icon::Shapes, c.ink_3),
-                    PartKind::Negative => (Icon::SquareDashed, c.ink_3),
-                    PartKind::Modifier => (Icon::SlidersHorizontal, c.accent),
-                    PartKind::SupportBlocker => (Icon::Minus, c.danger),
-                    PartKind::SupportEnforcer => (Icon::Supports, c.success),
-                    PartKind::Seam(_) => (Icon::Droplet, c.ink_3),
-                };
-                let role = if part.is_solid() { "" } else { kind_label(part.kind) };
-                let row = TreeRow::new(Id::unique(("part", part.id)), &part.name)
-                    .depth(1)
-                    .selected(self.workspace.selection.part == Some(part.id))
-                    .icon(icon, ink)
-                    .detail(if part.name.starts_with(role) { "" } else { role })
-                    .show(ui);
-                if row.row.clicked() || row.row.secondary_clicked() {
-                    self.workspace.select_part(part.id);
-                }
-                Popup::context_menu(&row.row).show(|ui| {
-                    if part.emboss.is_some()
-                        && menu_row(ui, Some(Icon::Type), "Change text or drawing", "", true)
-                    {
-                        asked.push(Ask::Letter(part.id));
-                    }
-                    if menu_row(ui, Some(Icon::Trash2), "Delete part", "", true) {
-                        asked.push(Ask::Command(Command::Delete));
-                    }
-                });
+        let header = ui.cursor().top() - top;
+        let output = scroll.show(ui, |ui| {
+            let frame = egui::Frame::new().inner_margin(egui::Margin::symmetric(ROW_MARGIN as i8, 0));
+            frame.show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                self.object_rows(ui, &lines);
             });
-        }
-        in_view(ui, object.height_ranges.len(), |ui, index| {
-            let range = &object.height_ranges[index];
-            let name = format!("{:.1} to {:.1} mm", range.from, range.to);
-            let row = TreeRow::new(Id::unique(("height range", object.id, index)), &name)
-                .depth(1)
-                .selected(self.workspace.selected_range() == Some((object.id, index)))
-                .icon(Icon::Layers2, c.accent)
-                .detail("Height range")
-                .show(ui);
-            if row.row.clicked() || row.row.secondary_clicked() {
-                self.workspace.select_range(object.id, index);
-            }
-            Popup::context_menu(&row.row).show(|ui| {
-                if menu_row(ui, Some(Icon::Trash2), "Remove height range", "", true) {
-                    self.workspace.remove_range(object.id, index);
-                }
-            });
+            self.rest_of_list(ui, lines.last());
         });
-        if here.len() > 1 {
-            in_view(ui, here.len(), |ui, i| {
-                let copy = here[i];
-                let chosen = self.workspace.selection.copies.contains(&copy.id);
-                let row = TreeRow::new(Id::unique(("copy", copy.id)), &format!("Copy {}", i + 1))
-                    .depth(1)
-                    .selected(chosen && self.workspace.selection.part.is_none())
-                    .detail(if copy.printable { "" } else { "Skipped" })
-                    .muted(!copy.printable)
-                    .show(ui);
-                if row.row.clicked() || row.row.secondary_clicked() && !chosen {
-                    self.workspace.select([copy.id], extend);
-                }
-                self.object_menu(ui, &row.row, object, asked);
-            });
+        self.left.list_offset = output.state.clamped_offset().y;
+        let used = lines.len().max(2) as f32 * height + space::M;
+        self.left.list_height = header + used.min(output.content_size.y.max(used));
+    }
+
+    fn object_rows(&mut self, ui: &mut Ui, lines: &[Line]) {
+        if lines.is_empty() {
+            self.no_rows(ui);
+            return self.begins(Region::Left, region_id());
+        }
+        // Tab stops at one row. It is the one that was left, or the first one that is selected.
+        let troubles = self.workspace.troubles();
+        let focused = self.left.focused.and_then(|node| lines.iter().position(|line| line.node == node));
+        let height = row_height(ui);
+        let seen = in_view(ui, lines.len());
+        let stop = focused.unwrap_or_else(|| {
+            let is_selected =
+                |line: &Line| self.workspace.facts(line, &troubles).is_some_and(|facts| facts.is_selected);
+            seen.clone().find(|at| is_selected(&lines[*at])).unwrap_or(seen.start)
+        });
+        self.begins(Region::Left, row_id(&lines[stop.min(lines.len() - 1)]));
+        let skip = |ui: &mut Ui, rows: usize| {
+            if rows > 0 {
+                ui.allocate_space(vec2(ui.available_width(), rows as f32 * height));
+            }
+        };
+        skip(ui, seen.start);
+        self.left.focused = None;
+        for at in seen.clone() {
+            let next = lines[at + 1..].iter().find(|line| line.depth == 0);
+            self.row(ui, &lines[at], next, at == stop, &troubles);
+        }
+        skip(ui, lines.len() - seen.end);
+    }
+
+    fn no_rows(&mut self, ui: &mut Ui) {
+        ui.add_space(space::XS);
+        // As high as the button, so that the words stand on one line with it.
+        ui.spacing_mut().interact_size.y = row_height(ui);
+        ui.horizontal_wrapped(|ui| {
+            ui.add_space(space::S);
+            ui.spacing_mut().item_spacing.x = space::XS;
+            let ink = colors(ui).ink_2;
+            if !self.workspace.tree.query.trim().is_empty() {
+                label_color(ui, "No object has this name.", Type::Body, ink);
+                return;
+            }
+            label_color(ui, "Nothing on this plate yet.", Type::Body, ink);
+            if ui.add(Button::link("Open…")).clicked() {
+                self.workspace.run(Command::Open);
+            }
+        });
+    }
+
+    /// The empty part below the rows: a click deselects, and what is dropped there goes to the end.
+    fn rest_of_list(&mut self, ui: &mut Ui, last: Option<&Line>) {
+        let rest = ui.available_rect_before_wrap();
+        let space = ui.interact(rest, region_id(), Sense::click());
+        ui.ctx().accesskit_node_builder(space.id, |node| {
+            node.set_role(egui::accesskit::Role::Group);
+            node.set_label("Objects");
+        });
+        if space.clicked() {
+            self.workspace.run(Command::Deselect);
+        }
+        if last.is_none_or(|line| line.node == Node::Parked) {
+            return;
+        }
+        if space.dnd_hover_payload::<Held>().is_some_and(|held| is_order(&held)) {
+            landing(ui, rest.x_range().shrink(ROW_MARGIN), rest.top());
+        }
+        if space.dnd_release_payload::<Held>().is_some_and(|held| is_order(&held)) {
+            self.workspace.put_objects(None);
         }
     }
 
-    /// The row of an object itself.
-    fn object_row(
+    /// Up and Down choose the row above and below, with Shift both and with Command none.
+    fn row_keys(&mut self, ui: &Ui) {
+        let Some(node) = self.left.focused else { return };
+        let lines = self.workspace.tree_lines();
+        let Some(line) = lines.iter().find(|line| line.node == node) else { return };
+        let id = row_id(line);
+        if !ui.memory(|m| m.has_focus(id)) {
+            return;
+        }
+        let filter = EventFilter { horizontal_arrows: true, vertical_arrows: true, ..EventFilter::default() };
+        ui.memory_mut(|m| m.set_focus_lock_filter(id, filter));
+        let page = (ui.available_height() / row_height(ui)).max(2.0) as isize - 1;
+        let is_open = line.is_open == Some(true);
+        let mut pressed = None;
+        for (modifiers, how) in [
+            (Modifiers::SHIFT, Some(Pick::Through)),
+            (Modifiers::COMMAND, None),
+            (Modifiers::NONE, Some(Pick::Only)),
+        ] {
+            ui.input_mut(|i| {
+                let mut on = |key, go| {
+                    if pressed.is_none() && i.consume_key(modifiers, key) {
+                        pressed = Some((go, how));
+                    }
+                };
+                on(Key::ArrowUp, Go::By(-1));
+                on(Key::ArrowDown, Go::By(1));
+                on(Key::PageUp, Go::By(-page));
+                on(Key::PageDown, Go::By(page));
+                on(Key::Home, Go::First);
+                on(Key::End, Go::Last);
+                // What is open closes first, which the row itself does.
+                if !is_open && line.depth > 0 {
+                    on(Key::ArrowLeft, Go::Parent);
+                }
+            });
+        }
+        let Some((go, how)) = pressed else { return };
+        let Some(to) = self.workspace.neighbor(node, go) else { return };
+        if let Some(how) = how {
+            self.workspace.pick(to, how);
+        }
+        self.workspace.tree.bring(to);
+        self.left.focused = Some(to);
+        if let Some(line) = lines.iter().find(|line| line.node == to) {
+            ui.memory_mut(|m| m.request_focus(row_id(line)));
+        }
+    }
+
+    fn row(
         &mut self,
         ui: &mut Ui,
-        object: &std::sync::Arc<Object>,
-        here: &[&std::sync::Arc<Instance>],
-        plate: Option<PlateId>,
-        expanded: Option<bool>,
-        asked: &mut Vec<Ask>,
+        line: &Line,
+        next: Option<&Line>,
+        is_stop: bool,
+        troubles: &HashMap<ObjectId, Trouble>,
     ) {
+        let Some(facts) = self.workspace.facts(line, troubles) else { return };
         let c = colors(ui);
-        let selected = here.iter().any(|x| self.workspace.selection.copies.contains(&x.id));
-        let open = expanded == Some(true);
-        let printable = here.iter().any(|x| x.printable);
-        let count = if here.len() > 1 { format!("{} copies", here.len()) } else { String::new() };
-        let detail = if printable { count } else { "Skipped".into() };
-        let several = self.workspace.document().filament_count() > 1;
-        let overridden =
-            has_settings(&object.settings) || object.parts.iter().any(|p| has_settings(&p.settings));
-        let icon_ink = if overridden { c.accent } else { c.ink_2 };
-        let row = TreeRow::new(Id::unique(("object", object.id, plate)), &object.name)
-            .expanded(expanded)
-            .selected(
-                // While its rows are hidden, the object stands for them.
-                selected
-                    && (!open
-                        || self.workspace.selection.part.is_none()
-                            && self.workspace.selection.range.is_none()),
-            )
-            .icon(if overridden { Icon::SlidersHorizontal } else { Icon::Box }, icon_ink)
-            .detail(&detail)
-            .muted(!printable)
-            .trailing(if several { 50.0 } else { 26.0 })
+        let height = row_height(ui);
+        let place = Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), height));
+        if line.node == Node::Parked {
+            let (rect, _) = ui.allocate_exact_size(place.size(), Sense::hover());
+            let mut ui = ui.new_child(UiBuilder::new().max_rect(rect.shrink2(vec2(space::S, space::S))));
+            label_color(&mut ui, &facts.name, Type::Caption, c.ink_2);
+            return;
+        }
+        let renamed = match line.node {
+            Node::Object(id) => Some(Renamed::Object(id)),
+            Node::Part(id) => Some(Renamed::Part(id)),
+            _ => None,
+        };
+        let is_renamed = |renaming: &crate::state::tree::Renaming| Some(renaming.what) == renamed;
+        if self.workspace.tree.renaming.as_ref().is_some_and(is_renamed) {
+            let (rect, _) = ui.allocate_exact_size(place.size(), Sense::hover());
+            let field = rect.with_min_x(rect.left() + 18.0 + line.depth as f32 * STEP);
+            let width = field.width();
+            let mut ui = ui.new_child(UiBuilder::new().max_rect(field));
+            return self.name_field(&mut ui, "Name", width);
+        }
+
+        let id = row_id(line);
+        let is_hovered = ui.rect_contains_pointer(place) && !DragAndDrop::has_any_payload(ui.ctx());
+        // The focus may be on one of the marks, which must not vanish under it.
+        let is_in_row = MARKS.iter().any(|one| ui.memory(|m| m.has_focus(mark_id(line.node, one))));
+        let has_eye = facts.is_printed.is_some_and(|is_printed| {
+            !is_printed
+                || is_hovered
+                || (is_in_row || ui.memory(|m| m.has_focus(id))) && rslicer_ui::theme::focus_visible(ui.ctx())
+        });
+        let marks = [facts.filament.is_some(), facts.trouble.is_some(), facts.own_settings > 0, has_eye];
+        let room = marks.iter().filter(|is_there| **is_there).count() as f32 * MARK;
+        let is_skipped = facts.is_printed == Some(false);
+        let row = TreeRow::new(id, &facts.name)
+            .depth(line.depth)
+            .expanded(line.is_open)
+            .selected(facts.is_selected)
+            .icon(facts.icon, c.ink_2)
+            .detail(&facts.detail)
+            .muted(is_skipped)
+            .tab_stop(is_stop)
+            .trailing(room)
             .show(ui);
+        // Tab goes on to the marks of the row that has the focus, and to no others.
         row.buttons(ui, |ui| {
-            if several {
-                self.filament_dot(ui, object.filament());
-            }
-            let (icon, name) =
-                if printable { (Icon::Eye, "Skip this object") } else { (Icon::EyeOff, "Print this object") };
-            if icon_button(ui, icon, name).clicked() {
-                self.workspace.select(here.iter().map(|x| x.id), false);
-                asked.push(Ask::Command(Command::TogglePrintable));
-            }
+            ui.spacing_mut().item_spacing.x = 0.0;
+            self.marks(ui, line, &facts, has_eye, is_stop);
         });
         if row.toggled {
-            self.left.open.insert(object.id, !open);
+            self.workspace.toggle_branch(line.node);
         }
-        let extend = ui.input(|i| i.modifiers.command || i.modifiers.shift);
-        let all: Vec<_> = here.iter().map(|x| x.id).collect();
-        if row.row.clicked() || row.row.secondary_clicked() && !selected {
-            self.workspace.select(all, extend);
+        let row = row.row;
+        if row.has_focus() || is_in_row {
+            self.left.focused = Some(line.node);
         }
-        if row.row.double_clicked() {
-            asked.push(Ask::Rename(object.id, object.name.clone()));
+        if row.clicked() {
+            let how = ui.input(|i| match i.modifiers {
+                m if m.shift => Pick::Through,
+                m if m.command => Pick::Toggle,
+                _ => Pick::Only,
+            });
+            self.workspace.pick(line.node, how);
+            row.request_focus();
+            self.left.focused = Some(line.node);
         }
-        self.object_menu(ui, &row.row, object, asked);
-    }
-
-    fn object_menu(&mut self, _ui: &Ui, response: &egui::Response, object: &Object, asked: &mut Vec<Ask>) {
-        Popup::context_menu(response).show(|ui| {
-            ui.spacing_mut().item_spacing.y = 0.0;
-            if menu_row(ui, Some(Icon::Pencil), "Rename", "", true) {
-                asked.push(Ask::Rename(object.id, object.name.clone()));
-            }
-            if object.parts.len() == 1
-                && let Some(part) = object.parts.first().filter(|part| part.emboss.is_some())
-                && menu_row(ui, Some(Icon::Type), "Change text or drawing", "", true)
-            {
-                asked.push(Ask::Letter(part.id));
-            }
-            for command in [
-                Command::Duplicate,
-                Command::FillPlate,
-                Command::MakeIndependent,
-                Command::Split,
-                Command::Merge,
-            ] {
-                if self.workspace.can(command) {
-                    menu_item(ui, &mut self.workspace, command);
-                }
-            }
-            ui.separator();
-            if menu_row(ui, Some(Icon::Layers2), "Add height range", "", true) {
-                self.workspace.add_range(object.id);
-            }
-            for kind in HELPERS {
-                ui.menu_button(format!("Add {}", kind_label(kind).to_lowercase()), |ui| {
-                    for shape in Shape::ALL {
-                        if menu_row(ui, None, shape.label(), "", true) {
-                            asked.push(Ask::Part(object.id, kind, shape));
-                        }
-                    }
-                });
-            }
-            ui.separator();
-            let document = self.workspace.document().clone();
-            let presets = self.workspace.presets().clone();
-            if document.filament_count() > 1 {
-                ui.menu_button("Filament", |ui| {
-                    for slot in 0..document.filament_count() {
-                        if menu_row(
-                            ui,
-                            None,
-                            &format!("{}  {}", slot + 1, presets.filament_name(slot)),
-                            "",
-                            true,
-                        ) {
-                            asked.push(Ask::Filament(slot));
-                        }
-                    }
-                });
-            }
-            if document.plates.len() > 1 {
-                ui.menu_button("Move to", |ui| {
-                    for plate in document.plates.iter().filter(|p| p.id != self.workspace.plate()) {
-                        if menu_row(ui, None, &document.plate_name(plate.id), "", true) {
-                            asked.push(Ask::Plate(plate.id));
-                        }
-                    }
-                });
-            }
-            menu_item(ui, &mut self.workspace, Command::Delete);
+        if row.double_clicked()
+            && let Some(renamed) = renamed
+        {
+            self.workspace.begin_renaming(renamed);
+        }
+        if row.secondary_clicked() {
+            self.workspace.hold(line);
+        }
+        if row.drag_started() {
+            let held = self.workspace.hold(line);
+            row.dnd_set_drag_payload(held);
+        }
+        if row.dragged() {
+            let count = self.workspace.selected_objects().len();
+            let text = if count > 1 { counted(count, "object") } else { facts.name.clone() };
+            ghost(ui, facts.icon, &text);
+        }
+        if let Node::Object(object) = line.node {
+            self.receive(ui, &row, object, next);
+        }
+        Popup::context_menu(&row).show(|ui| {
+            let entries = self.workspace.object_menu();
+            menus::entries(ui, &mut self.workspace, &entries);
         });
     }
 
-    pub(super) fn filament_dot(&self, ui: &mut Ui, slot: usize) {
-        let color = rgb(crate::state::project::color(self.workspace.document(), slot));
-        let (rect, response) = ui.allocate_exact_size(vec2(20.0, 24.0), Sense::hover());
-        let dot = Rect::from_center_size(rect.center(), vec2(17.0, 17.0));
-        ui.painter().rect(dot, RADIUS, color, Stroke::new(1.0, colors(ui).outline), StrokeKind::Inside);
-        let text = (slot + 1).to_string();
-        ui.painter().text(
-            dot.center(),
-            egui::Align2::CENTER_CENTER,
-            text,
-            Type::Small.font(),
-            readable_on(color),
-        );
-        response.on_hover_text(format!("Filament {}", slot + 1));
+    /// Objects that are dropped on the upper half of a row go before it, and on the lower half behind it.
+    fn receive(&mut self, ui: &Ui, row: &egui::Response, object: ObjectId, next: Option<&Line>) {
+        let is_order = |held: std::sync::Arc<Held>| is_order(&held);
+        let is_upper = ui.input(|i| i.pointer.latest_pos()).is_some_and(|at| at.y < row.rect.center().y);
+        let before = match next.map(|line| line.node) {
+            _ if is_upper => Some(object),
+            Some(Node::Object(next)) => Some(next),
+            _ => None,
+        };
+        if row.dnd_hover_payload::<Held>().is_some_and(is_order) {
+            landing(ui, row.rect.x_range(), if is_upper { row.rect.top() } else { row.rect.bottom() });
+        }
+        if row.dnd_release_payload::<Held>().is_some_and(is_order) {
+            self.workspace.put_objects(before);
+        }
+    }
+
+    /// What stands at the end of a row, from the right: its filament, what is wrong with it, how many settings are its own, and
+    /// whether it is printed.
+    fn marks(&mut self, ui: &mut Ui, line: &Line, facts: &Facts, has_eye: bool, is_stop: bool) {
+        let c = colors(ui);
+        let node = line.node;
+        if let Some(slot) = facts.filament {
+            let color = rgb(crate::state::project::color(self.workspace.document(), slot));
+            let name = format!("Filament {}", slot + 1);
+            let response = mark(ui, mark_id(node, MARKS[0]), &name, is_stop, |ui, rect| {
+                let place = Rect::from_center_size(rect.center(), vec2(18.0, 18.0));
+                paint_swatch(ui, place, color, &(slot + 1).to_string());
+            });
+            if response.clicked() {
+                self.workspace.hold(line);
+            }
+            Popup::menu(&response).show(|ui| self.swatch_menu(ui));
+            response.on_hover_text(format!("{name}: {}", self.workspace.presets().filament_name(slot)));
+        }
+        if let (Some(trouble), Node::Object(object)) = (&facts.trouble, node) {
+            let (icon, ink) = match trouble.severity {
+                Severity::Error => (Icon::OctagonX, c.danger),
+                _ => (Icon::TriangleAlert, c.warning),
+            };
+            let name = format!("Show the problem: {}", trouble.text);
+            let response = mark(ui, mark_id(node, MARKS[1]), &name, is_stop, |ui, rect| {
+                icon.paint(ui.painter(), rect.center(), size::ICON, ink);
+            });
+            if response.on_hover_text(&trouble.text).clicked() {
+                self.workspace.show_trouble(object);
+            }
+        }
+        if facts.own_settings > 0 {
+            let about = format!("{} of its own", counted(facts.own_settings, "setting"));
+            let response = mark(ui, mark_id(node, MARKS[2]), &about, is_stop, |ui, rect| {
+                let count = facts.own_settings.to_string();
+                Icon::SlidersHorizontal.paint(
+                    ui.painter(),
+                    rect.center() - vec2(4.0 * count.len() as f32, 0.0),
+                    size::ICON_SMALL,
+                    c.accent,
+                );
+                ui.painter().text(
+                    pos2(rect.center().x + 9.0 - 1.0 * count.len() as f32, rect.center().y),
+                    egui::Align2::CENTER_CENTER,
+                    count,
+                    Type::Caption.font(),
+                    c.accent,
+                );
+            });
+            if response.on_hover_text(&about).clicked() {
+                self.workspace.hold(line);
+                self.workspace.show_own_settings();
+            }
+        }
+        if has_eye {
+            let is_printed = facts.is_printed != Some(false);
+            let (icon, name) =
+                if is_printed { (Icon::Eye, "Do not print it") } else { (Icon::EyeOff, "Print it") };
+            let response = mark(ui, mark_id(node, MARKS[3]), name, is_stop, |ui, rect| {
+                icon.paint(ui.painter(), rect.center(), size::ICON, c.ink_2);
+            });
+            if response.on_hover_text(name).clicked() {
+                self.workspace.pick(node, Pick::Only);
+                self.workspace.run(Command::TogglePrintable);
+            }
+        }
+    }
+
+    /// The filaments of the project, for what is selected.
+    fn swatch_menu(&mut self, ui: &mut Ui) {
+        for (slot, offer) in self.workspace.offers_of(List::Filaments).into_iter().enumerate() {
+            let color = rgb(crate::state::project::color(self.workspace.document(), slot));
+            let name = self.workspace.presets().filament_name(slot).to_owned();
+            let item = MenuItem::new(&name).checked(offer.is_on == Some(true)).swatch(color, slot + 1);
+            if item.show(ui).clicked() {
+                self.workspace.choose(offer.choice);
+                ui.close();
+            }
+        }
     }
 }
 
-/// Whether there are settings that the panel would show.
-fn has_settings(config: &rslicer_config::DynamicConfig) -> bool {
-    config.ids().any(|id| crate::state::catalogue::catalogue().find(id).is_some())
+/// The marks of a row, from the right.
+const MARKS: [&str; 4] = ["filament", "trouble", "settings", "eye"];
+
+fn mark_id(node: Node, mark: &str) -> Id {
+    Id::unique(("mark", node, mark))
+}
+
+/// Room for one mark at the end of a row.
+const MARK: f32 = size::TARGET;
+
+/// A small button in a row.
+fn mark(ui: &mut Ui, id: Id, name: &str, is_stop: bool, paint: impl FnOnce(&Ui, Rect)) -> egui::Response {
+    let (_, rect) = ui.allocate_space(vec2(MARK, MARK));
+    let sense = if is_stop { Sense::click() } else { Sense::click() - Sense::FOCUSABLE };
+    let response = ui.interact(rect, id, sense);
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, name));
+    if response.hovered() {
+        ui.painter().rect_filled(rect, radius::CONTROL, colors(ui).press);
+    }
+    paint(ui, rect);
+    focus_ring(ui, &response, rect.shrink(1.0));
+    response
+}
+
+fn is_order(held: &Held) -> bool {
+    matches!(held, Held::Copies(copies) if !copies.is_empty())
+}
+
+/// Where dragged rows would go.
+fn landing(ui: &Ui, x: egui::Rangef, y: f32) {
+    ui.painter().hline(x, y, Stroke::new(2.0, colors(ui).accent));
 }

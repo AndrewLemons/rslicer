@@ -1,212 +1,173 @@
 //! What the colors of the toolpaths mean, and how long each kind takes.
 
-use egui::{Id, Rect, ScrollArea, Sense, Stroke, StrokeKind, Ui, WidgetInfo, pos2, vec2};
+use egui::{Id, ScrollArea, Ui};
 use rslicer_render::ColorMode;
-use rslicer_ui::theme::{RADIUS, colors, focus_ring};
-use rslicer_ui::{Icon, Select, SelectItem, Type, icon_button, label, label_color};
+use rslicer_ui::theme::{Type, colors, size, space};
+use rslicer_ui::{
+    Icon, LegendRow, Select, SelectItem, color_scale, disclosed, icon_button, label, label_color,
+    section_header,
+};
 
-use crate::engine::FilamentUse;
-use crate::state::result::{LegendRow, Subject};
-use crate::view::{Shell, duration, region_title, rgb};
+use super::{ROW_MARGIN, wide};
+use crate::state::legend::{Block, Legend, Scale, columns};
+use crate::state::result::{self, Subject};
+use crate::view::{Shell, rgb};
 
 impl Shell {
     pub(super) fn legend(&mut self, ui: &mut Ui) {
         let plate = self.workspace.plate();
-        let Some(sliced) = self.workspace.result(plate).map(|r| r.sliced.clone()) else { return };
-        region_title(ui, "Toolpaths", |ui| {
-            if !self.workspace.shows_usual_lines()
-                && icon_button(ui, Icon::RotateCcw, "Show the default lines").clicked()
-            {
-                self.workspace.show_usual_lines();
-            }
-        });
-        let items: Vec<SelectItem> = ColorMode::ALL.iter().map(|m| SelectItem::new(m.label().0)).collect();
-        let current = ColorMode::ALL.iter().position(|m| *m == self.workspace.color_mode());
-        ui.horizontal(|ui| {
-            label(ui, "Color by", Type::Body);
-            ui.add_space(6.0);
-            let select =
-                Select::new("Color toolpaths by", Id::unique("color-mode")).width(ui.available_width());
-            if let (_, Some(picked)) = select.show(ui, &items, current) {
-                self.workspace.color_by(ColorMode::ALL[picked]);
-            }
-        });
-        ui.add_space(6.0);
-        if !self.workspace.color_mode().is_categorical() {
-            self.ramp_legend(ui);
-            ui.add_space(6.0);
-        }
-        let palette = self.workspace.prefs.feature_palette();
-        let colored = self.workspace.color_mode() == ColorMode::Feature;
-        let Some(summary) = self.workspace.summary(plate) else { return };
-        ScrollArea::vertical().id_salt("legend").auto_shrink([false, false]).show(ui, |ui| {
-            if self.workspace.color_mode() == ColorMode::Filament {
-                self.filament_legend(ui, &sliced.filaments);
-                ui.add_space(6.0);
-            }
-            let is_open = Id::unique("legend-all");
-            let mut shows_all = ui.data(|d| d.get_temp::<bool>(is_open).unwrap_or(false));
-            let (main, small) = summary.rows.split_at(summary.main_rows);
-            for row in main {
-                self.legend_line(ui, row, colored.then_some(palette));
-            }
-            if !small.is_empty() {
-                let text = if shows_all { "Show fewer".to_owned() } else { format!("{} more", small.len()) };
-                if ui.add(rslicer_ui::Button::quiet(&text).compact()).clicked() {
-                    shows_all = !shows_all;
-                    ui.data_mut(|d| d.insert_temp(is_open, shows_all));
+        let Some(legend) = self.workspace.legend(plate) else { return };
+        let mode = self.workspace.color_mode();
+        wide(ui, |ui| {
+            section_header(ui, "Toolpaths", None, |ui| {
+                if !self.workspace.shows_usual_lines()
+                    && icon_button(ui, Icon::RotateCcw, "Show the default lines").clicked()
+                {
+                    self.workspace.show_usual_lines();
                 }
+            });
+            self.color_by(ui, mode);
+            if legend.is_stale {
+                label_color(ui, "From before the last change", Type::Small, colors(ui).ink_2);
+                ui.add_space(space::XS);
             }
-            for row in small.iter().filter(|_| shows_all) {
-                self.legend_line(ui, row, colored.then_some(palette));
+        });
+        if legend.is_stale {
+            ui.multiply_opacity(0.55);
+        }
+        let scroll = ScrollArea::vertical().id_salt("legend").auto_shrink([false, false]);
+        scroll.show(ui, |ui| {
+            // The bar has a place of its own beside the numbers.
+            let margin = egui::Margin { left: ROW_MARGIN as i8, right: BAR as i8, top: 0, bottom: 8 };
+            egui::Frame::new().inner_margin(margin).show(ui, |ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                if mode.is_categorical() {
+                    if mode == ColorMode::Filament {
+                        self.filament_rows(ui, &legend);
+                        ui.add_space(space::M);
+                    }
+                    self.all_lines(ui, &legend);
+                    return;
+                }
+                self.scale(ui, mode);
+                ui.add_space(space::M);
+                // Colors stand for values now, and lines can still be hidden.
+                let id = Id::unique("legend-lines");
+                let is_open = folds(ui, id, "Lines", ["", ""]);
+                disclosed(ui, id, is_open, |ui| {
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    self.all_lines(ui, &legend);
+                });
+            });
+        });
+    }
+
+    fn color_by(&mut self, ui: &mut Ui, mode: ColorMode) {
+        let items: Vec<SelectItem> = ColorMode::ALL.iter().map(|m| SelectItem::new(m.label().0)).collect();
+        let current = ColorMode::ALL.iter().position(|one| *one == mode);
+        ui.horizontal(|ui| {
+            label_color(ui, "Color by", Type::Small, colors(ui).ink_2);
+            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                let select = Select::new("Color toolpaths by", Id::unique("color-mode"));
+                let select = select.quiet().width(ui.available_width()).list_width(200.0);
+                if let (_, Some(picked)) = select.show(ui, &items, current) {
+                    self.workspace.color_by(ColorMode::ALL[picked]);
+                }
+            });
+        });
+        ui.add_space(space::XS);
+    }
+
+    fn scale(&mut self, ui: &mut Ui, mode: ColorMode) {
+        let Some(range) = self.viewport.value_range() else { return };
+        let scale = Scale::new(mode, range.min, range.max);
+        let ramp = self.workspace.prefs.ramp();
+        let margin = egui::Margin { left: ROW_MARGIN as i8, right: 0, top: 4, bottom: 0 };
+        egui::Frame::new().inner_margin(margin).show(ui, |ui| {
+            let color = |at| rgb(ramp.color(at));
+            color_scale(ui, mode.label().0, &scale.spoken, color, &scale.ticks);
+        });
+    }
+
+    fn all_lines(&mut self, ui: &mut Ui, legend: &Legend) {
+        self.block(ui, "features", &legend.features);
+        if legend.moves.main.is_empty() && legend.moves.small.is_empty() {
+            return;
+        }
+        ui.add_space(space::XS);
+        rslicer_ui::hairline(ui);
+        ui.add_space(space::XS);
+        self.block(ui, "moves", &legend.moves);
+    }
+
+    fn block(&mut self, ui: &mut Ui, name: &str, block: &Block) {
+        for row in &block.main {
+            self.legend_row(ui, row);
+        }
+        let Some([text, time, share]) = block.rest() else { return };
+        let id = Id::unique(("legend-more", name));
+        let is_open = folds(ui, id, &text, [&time, &share]);
+        disclosed(ui, id, is_open, |ui| {
+            ui.spacing_mut().item_spacing.y = 0.0;
+            for row in &block.small {
+                self.legend_row(ui, row);
             }
         });
     }
 
-    fn legend_line(&mut self, ui: &mut Ui, row: &LegendRow, palette: Option<rslicer_render::FeaturePalette>) {
-        let detail = if row.seconds >= 0.5 { duration(row.seconds) } else { String::new() };
-        let share = if row.seconds >= 0.5 { format!("{:.0}%", row.share * 100.0) } else { String::new() };
-        let on = self.workspace.is_visible(row.subject);
-        let response = match (row.subject, on) {
-            (Subject::Feature(feature), Some(on)) => {
-                let color = palette.map(|palette| rgb(palette.color(feature)));
-                legend_row(ui, color, &row.label, [&detail, &share], on, on)
-            }
-            (Subject::Kind(kind), Some(on)) => {
-                let color = Some(rgb(crate::view::stage::kind_color(kind)));
-                legend_row(ui, color, &row.label, [&detail, &share], on, true)
-            }
-            _ => legend_time(ui, &row.label, row.seconds, &share),
+    fn legend_row(&mut self, ui: &mut Ui, row: &result::LegendRow) {
+        let [time, share] = columns(row.seconds, row.share);
+        let id = Id::unique(("legend", row.subject));
+        let color = match row.subject {
+            Subject::Kind(kind) => rgb(crate::view::stage::kind_color(kind)),
+            // Its color says something else at the moment.
+            subject => self.workspace.legend_color(subject).map_or(colors(ui).ink_3, rgb),
         };
-        if on.is_some() && response.clicked() {
+        let line = match self.workspace.is_visible(row.subject) {
+            Some(is_visible) => LegendRow::new(id, color, &row.label).hidden(!is_visible),
+            None => LegendRow::plain(id, &row.label),
+        };
+        let response = line.time(&time).share(&share).show(ui);
+        if response.clicked() {
             // Alt picks one line type and hides the rest.
             self.workspace.toggle_lines(row.subject, ui.input(|i| i.modifiers.alt));
         }
         response.on_hover_text(row.subject.about());
     }
 
-    fn filament_legend(&mut self, ui: &mut Ui, used: &[FilamentUse]) {
-        for used in used {
+    fn filament_rows(&mut self, ui: &mut Ui, legend: &Legend) {
+        let total: f32 = legend.summary.filaments.iter().map(|used| used.grams).sum();
+        for used in &legend.summary.filaments {
+            let color = rgb(crate::state::project::color(self.workspace.document(), used.slot));
+            let name = self.workspace.presets().filament_name(used.slot).to_owned();
             ui.horizontal(|ui| {
-                self.filament_dot(ui, used.slot);
-                let name = self.workspace.presets().filament_name(used.slot);
-                ui.add_space(4.0);
-                label(ui, &name, Type::Body);
+                ui.set_min_height(rslicer_ui::theme::row_height(ui));
+                ui.spacing_mut().item_spacing.x = space::S;
+                ui.add_space(ROW_MARGIN);
+                rslicer_ui::number_swatch(ui, color, used.slot + 1);
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    label(ui, &format!("{:.1} g", used.grams), Type::ValueSmall);
+                    ui.add_space(space::M);
+                    let share = if total > 0.0 { used.grams / total * 100.0 } else { 0.0 };
+                    let about = format!("{:.1} m · {share:.0}% of the filament", used.meters);
+                    label(ui, &format!("{:.1} g", used.grams), Type::Value).on_hover_text(about);
+                    ui.with_layout(egui::Layout::left_to_right(egui::Align::Center), |ui| {
+                        rslicer_ui::truncated(ui, &name, Type::Body, colors(ui).ink);
+                    });
                 });
             });
         }
     }
-
-    fn ramp_legend(&mut self, ui: &mut Ui) {
-        let c = colors(ui);
-        let Some(range) = self.viewport.value_range() else { return };
-        let (_, unit) = self.workspace.color_mode().label();
-        let ramp = self.workspace.prefs.ramp();
-        let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), 14.0), Sense::hover());
-        let steps = 48;
-        for i in 0..steps {
-            let x = |i: usize| rect.left() + rect.width() * i as f32 / steps as f32;
-            let cell = Rect::from_min_max(pos2(x(i), rect.top()), pos2(x(i + 1) + 0.5, rect.bottom()));
-            ui.painter().rect_filled(cell, 0.0, rgb(ramp.color(i as f32 / (steps - 1) as f32)));
-        }
-        ui.painter().rect_stroke(rect, 0.0, Stroke::new(1.0, c.outline), StrokeKind::Inside);
-        response.widget_info(|| {
-            WidgetInfo::labeled(
-                egui::Role::Image,
-                true,
-                format!("From {:.2} to {:.2} {unit}", range.min, range.max),
-            )
-        });
-        let decimals = if range.max - range.min < 5.0 { 2 } else { 0 };
-        ui.add_space(3.0);
-        ui.horizontal(|ui| {
-            label(ui, &format!("{:.*}", decimals, range.min), Type::ValueSmall);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                label(ui, &format!("{:.*} {unit}", decimals, range.max), Type::ValueSmall);
-            });
-        });
-    }
 }
 
-/// A line of the legend about time in which nothing is drawn.
-fn legend_time(ui: &mut Ui, text: &str, seconds: f32, share: &str) -> egui::Response {
-    ui.allocate_ui_with_layout(
-        vec2(ui.available_width(), 24.0),
-        egui::Layout::left_to_right(egui::Align::Center),
-        |ui| {
-            ui.add_space(26.0);
-            label(ui, text, Type::Body);
-            ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                ui.add_space(4.0);
-                // Lined up with the rows above.
-                ui.scope(|ui| {
-                    ui.set_width(32.0);
-                    label_color(ui, share, Type::ValueSmall, colors(ui).ink_3);
-                });
-                label(ui, &duration(seconds), Type::ValueSmall);
-            });
-        },
-    )
-    .response
-}
+/// Where the scroll bar of the legend is.
+const BAR: f32 = size::ICON_SMALL;
 
-/// A line of the legend that shows or hides something. Hidden ones lose their colour, not their place. Those that
-/// are usually hidden are `is_strong` all the same: how long they take matters either way.
-fn legend_row(
-    ui: &mut Ui,
-    color: Option<egui::Color32>,
-    text: &str,
-    [detail, share]: [&str; 2],
-    on: bool,
-    is_strong: bool,
-) -> egui::Response {
-    let c = colors(ui);
-    let (_, rect) = ui.allocate_space(vec2(ui.available_width(), 24.0));
-    let response = ui.interact(rect, Id::unique(("legend", text)), Sense::click());
-    response.widget_info(|| WidgetInfo::selected(egui::Role::CheckBox, true, on, text));
-    if response.hovered() {
-        ui.painter().rect_filled(rect, RADIUS, c.hover);
+/// A row that opens and closes what is below it. Returns whether it is open.
+fn folds(ui: &mut Ui, id: Id, text: &str, [time, share]: [&str; 2]) -> bool {
+    let mut is_open = ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
+    if LegendRow::branch(id, text, is_open).time(time).share(share).show(ui).clicked() {
+        is_open = !is_open;
+        ui.data_mut(|d| d.insert_temp(id, is_open));
     }
-    let y = rect.center().y;
-    let mark = Rect::from_center_size(pos2(rect.left() + 11.0, y), vec2(12.0, 12.0));
-    match color {
-        Some(color) if on => {
-            ui.painter().rect(mark, 2.0, color, Stroke::new(1.0, c.outline), StrokeKind::Inside);
-        }
-        _ => {
-            ui.painter().rect_stroke(mark, 2.0, Stroke::new(1.0, c.outline), StrokeKind::Inside);
-            if on {
-                Icon::Check.paint(ui.painter(), mark.center(), 11.0, c.ink);
-            }
-        }
-    }
-    let ink = if is_strong { c.ink } else { c.ink_3 };
-    let painter = ui.painter();
-    let share = painter.text(
-        pos2(rect.right() - 4.0, y),
-        egui::Align2::RIGHT_CENTER,
-        share,
-        Type::ValueSmall.font(),
-        c.ink_3,
-    );
-    let detail_right = if share.width() > 0.0 { rect.right() - 40.0 } else { rect.right() - 4.0 };
-    let detail = painter.text(
-        pos2(detail_right, y),
-        egui::Align2::RIGHT_CENTER,
-        detail,
-        Type::ValueSmall.font(),
-        if is_strong { c.ink_2 } else { c.ink_3 },
-    );
-    let room = Rect::from_min_max(rect.min, pos2(detail.left() - 4.0, rect.bottom()));
-    painter.with_clip_rect(room).text(
-        pos2(rect.left() + 26.0, y),
-        egui::Align2::LEFT_CENTER,
-        text,
-        Type::Body.font(),
-        ink,
-    );
-    focus_ring(ui, &response, rect);
-    response
+    is_open
 }

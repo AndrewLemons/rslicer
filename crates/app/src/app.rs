@@ -266,7 +266,8 @@ impl App {
                     answer(picked.map(task).map(Picked::Libraries))
                 });
             }
-            SystemRequest::Quit => {}
+            // Not for a dialog.
+            SystemRequest::Minimize | SystemRequest::FullScreen | SystemRequest::Quit => {}
         }
     }
 
@@ -353,8 +354,9 @@ fn paths(files: Option<Vec<rfd::FileHandle>>) -> Option<Vec<PathBuf>> {
     files.map(|files| files.iter().map(|file| file.path().to_owned()).collect())
 }
 
-fn apply_theme(ctx: &egui::Context, prefs: &Prefs, system: &SystemTaste) {
-    let accent = match prefs.accent {
+/// The accent that a choice stands for.
+pub(crate) fn accent(choice: Accent, system: &SystemTaste) -> theme::Accent {
+    match choice {
         Accent::Cobalt => theme::Accent::Cobalt,
         Accent::Teal => theme::Accent::Teal,
         Accent::Violet => theme::Accent::Violet,
@@ -366,7 +368,11 @@ fn apply_theme(ctx: &egui::Context, prefs: &Prefs, system: &SystemTaste) {
             let of = |[r, g, b]: [u8; 3]| theme::Accent::System(egui::Color32::from_rgb(r, g, b));
             system.accent.map_or(theme::Accent::Cobalt, of)
         }
-    };
+    }
+}
+
+fn apply_theme(ctx: &egui::Context, prefs: &Prefs, system: &SystemTaste) {
+    let accent = accent(prefs.accent, system);
     let look = Theme {
         mode: if prefs.theme == ThemeChoice::Dark { Mode::Dark } else { Mode::Light },
         accent,
@@ -394,8 +400,11 @@ impl eframe::App for App {
         let ctx = ui.ctx().clone();
         #[cfg(target_os = "macos")]
         if let Some(menu) = &mut self.menu {
-            for command in menu.poll() {
-                self.shell.command(command);
+            for chosen in menu.poll() {
+                match chosen {
+                    crate::mac::Chosen::Command(command) => self.shell.command(command),
+                    crate::mac::Chosen::Offer(choice) => self.shell.workspace.choose(choice),
+                }
             }
             self.shell.wants_quit |= menu.wants_quit();
             menu.update(&self.shell);
@@ -441,11 +450,17 @@ impl eframe::App for App {
         self.shell.ui(ui);
 
         for request in std::mem::take(&mut self.shell.system) {
-            if matches!(request, SystemRequest::Quit) {
-                self.quitting = true;
-                ctx.send_viewport_cmd(ViewportCommand::Close);
-            } else {
-                self.dialog(&ctx, frame, &request);
+            match request {
+                SystemRequest::Quit => {
+                    self.quitting = true;
+                    ctx.send_viewport_cmd(ViewportCommand::Close);
+                }
+                SystemRequest::Minimize => ctx.send_viewport_cmd(ViewportCommand::Minimized(true)),
+                SystemRequest::FullScreen => {
+                    let is_full = ctx.input(|i| i.viewport().fullscreen.unwrap_or(false));
+                    ctx.send_viewport_cmd(ViewportCommand::Fullscreen(!is_full));
+                }
+                request => self.dialog(&ctx, frame, &request),
             }
         }
         apply_theme(&ctx, &self.shell.workspace.prefs, &self.shell.taste);

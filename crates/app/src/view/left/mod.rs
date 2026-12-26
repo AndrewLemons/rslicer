@@ -5,42 +5,31 @@ mod objects;
 mod plates;
 
 use egui::{Align, Id, Layout, Rect, Stroke, Ui, UiBuilder, vec2};
-use rslicer_model::{Object, ObjectId, PlateId};
-use rslicer_ui::theme::{colors, space};
-use rslicer_ui::{Button, Icon, Type, hairline};
+use rslicer_model::PlateId;
+use rslicer_ui::theme::{Type, colors, space};
+use rslicer_ui::{Button, Icon, hairline, icon_button, label, section_header, truncated};
 
-use self::objects::{FEW, rows_below};
 use crate::state::command::Command;
-use crate::view::{Shell, command_button, region_title};
+use crate::state::tree::Node;
+use crate::view::{Shell, command_button};
 
-const MARGIN: f32 = space::INSET;
+/// Rows reach a little further to the sides than headings and pictures, so that what is in them lines up.
+const ROW_MARGIN: f32 = space::S;
+/// How little of the list of objects the legend leaves.
+const LEAST: f32 = 116.0;
 
 #[derive(Default)]
 pub struct LeftPanel {
-    /// Whether the rows of an object are shown. Decided when it gets some, and after that by the user.
-    open: std::collections::HashMap<ObjectId, bool>,
-    renaming: Option<(ObjectId, String, bool)>,
     /// Height of all rows of the object list, from the last frame.
     list_height: f32,
-}
-
-impl LeftPanel {
-    /// Objects start closed where their rows would hide everything else.
-    fn begin(&mut self, objects: &rslicer_model::List<Object>, plate: Option<PlateId>) {
-        let rows = |object: &Object| rows_below(object, plate);
-        if objects.iter().all(|object| rows(object) == 0 || self.open.contains_key(&object.id)) {
-            return;
-        }
-        let is_calm = objects.iter().map(|object| rows(object)).sum::<usize>() <= FEW[1];
-        for object in objects.iter().filter(|object| rows(object) > 0) {
-            self.open.entry(object.id).or_insert(is_calm && rows(object) <= FEW[0]);
-        }
-    }
-
-    pub fn close_editor(&mut self) {
-        self.renaming = None;
-        self.open.clear();
-    }
+    /// How far the object list is scrolled.
+    list_offset: f32,
+    /// Where the row of plates is to scroll to.
+    plates_to: Option<f32>,
+    /// The row that has the focus.
+    focused: Option<Node>,
+    /// The plate that was on show in the last frame. Another one is brought into view.
+    shown_plate: Option<PlateId>,
 }
 
 /// The empty part of the object list, which takes the focus for the whole region.
@@ -72,7 +61,14 @@ impl Shell {
         let row = Layout::left_to_right(Align::Center);
         let mut ui = ui.new_child(UiBuilder::new().max_rect(rect.shrink2(vec2(space::S, 0.0))).layout(row));
         ui.spacing_mut().item_spacing.x = 0.0;
+        // Words where there is room for them.
+        const WORDS: f32 = 232.0;
+        let is_narrow = rect.width() < WORDS;
         for (command, icon) in [(Command::Calibrate, Icon::FlaskConical), (Command::Library, Icon::Library)] {
+            if is_narrow {
+                command_button(&mut ui, &mut self.workspace, command);
+                continue;
+            }
             let button = ui.add(Button::quiet(command.title().trim_end_matches('…')).icon(icon));
             if button.clicked() {
                 self.workspace.run(command);
@@ -84,55 +80,65 @@ impl Shell {
     }
 
     fn project_list(&mut self, ui: &mut Ui) {
-        let frame = egui::Frame::new().inner_margin(egui::Margin::symmetric(MARGIN as i8, 4));
         if self.workspace.is_viewing() {
-            frame.show(ui, |ui| {
-                let name = self.workspace.name();
-                region_title(ui, "G-code file", |_| {});
-                rslicer_ui::truncated(ui, &name, Type::Strong, colors(ui).ink);
-                ui.add_space(8.0);
-                if let Some((plates, shown)) = self.workspace.viewed_plates() {
-                    ui.horizontal_wrapped(|ui| {
-                        ui.spacing_mut().item_spacing = vec2(4.0, 4.0);
-                        for plate in plates.iter() {
-                            let mut on = *plate == shown;
-                            if rslicer_ui::chip(ui, &mut on, &format!("Plate {plate}"), None).clicked() {
-                                self.workspace.view_plate(*plate);
-                            }
-                        }
-                    });
-                    ui.add_space(8.0);
-                }
-                if ui.add(Button::new("Close file").icon(Icon::X)).clicked() {
-                    self.workspace.close_view();
-                }
-                ui.add_space(8.0);
-            });
+            wide(ui, |ui| self.viewed_file(ui));
             hairline(ui);
             // It may just have been closed.
             if self.workspace.is_viewing() {
-                frame.show(ui, |ui| self.legend(ui));
+                self.legend(ui);
             }
             return;
         }
-        frame.show(ui, |ui| self.plates(ui));
+        wide(ui, |ui| self.plates(ui));
         hairline(ui);
-        let legend =
+        let has_legend =
             self.workspace.shows_toolpaths() && self.workspace.result(self.workspace.plate()).is_some();
         let height = ui.available_height();
         // The list takes what it needs before the legend, up to half.
-        let objects = if legend {
-            (self.left.list_height + 46.0).clamp(110.0, (height * 0.5).max(110.0))
-        } else {
-            height
-        };
+        let objects =
+            if has_legend { self.left.list_height.clamp(LEAST, (height * 0.5).max(LEAST)) } else { height };
+        let top = ui.cursor().top();
         ui.allocate_ui(vec2(ui.available_width(), objects), |ui| {
             ui.set_min_height(objects);
-            frame.show(ui, |ui| self.objects(ui));
+            self.objects(ui, top);
         });
-        if legend {
+        if has_legend {
             hairline(ui);
-            frame.show(ui, |ui| self.legend(ui));
+            self.legend(ui);
         }
     }
+
+    /// What is on show is a file, and no part of a project.
+    fn viewed_file(&mut self, ui: &mut Ui) {
+        let c = colors(ui);
+        section_header(ui, "G-code file", None, |ui| {
+            if icon_button(ui, Icon::X, "Close file").clicked() {
+                self.workspace.run(Command::CloseFile);
+            }
+        });
+        truncated(ui, &self.workspace.name(), Type::Strong, c.ink);
+        if let Some(short) = self.workspace.viewed_in_short() {
+            ui.add_space(space::HAIR);
+            label(ui, &short, Type::Small);
+        }
+        if let Some((plates, shown)) = self.workspace.viewed_plates() {
+            ui.add_space(space::M);
+            ui.horizontal_wrapped(|ui| {
+                ui.spacing_mut().item_spacing = vec2(space::XS, space::XS);
+                for plate in plates.iter() {
+                    let mut on = *plate == shown;
+                    if rslicer_ui::chip(ui, &mut on, &format!("Plate {plate}"), None).clicked() {
+                        self.workspace.view_plate(*plate);
+                    }
+                }
+            });
+        }
+        ui.add_space(space::S);
+    }
+}
+
+/// With the margin of headings.
+fn wide<R>(ui: &mut Ui, add: impl FnOnce(&mut Ui) -> R) -> R {
+    let margin = egui::Margin::symmetric(space::INSET as i8, space::XS as i8);
+    egui::Frame::new().inner_margin(margin).show(ui, add).inner
 }

@@ -1,158 +1,148 @@
-use rslicer_ui::{Icon, PaletteItem};
+//! The command palette, centered on the stage.
 
-use rslicer_config::OptionId;
-use rslicer_model::{ObjectId, PlateId};
-use rslicer_presets::PresetKey;
+use egui::{Align, Key, Modifiers, Ui, vec2};
+use rslicer_ui::theme::{Type, colors, space};
+use rslicer_ui::{Button, CommandPalette, PaletteRow, key_hint, label_color, shortcut_text};
 
-use super::Shell;
-use super::pickers::Rows;
-use crate::state::catalogue::Scope;
-use crate::state::command::Command;
-use crate::state::guide::topics::{TOPICS, Topic};
-use crate::state::settings_list::Target;
-use crate::state::workspace::{Request, Workspace};
+use super::{Layout, Shell};
+use crate::state::palette::{Destination, Found, Palette};
 
-#[derive(Clone, Debug)]
-pub enum Destination {
-    Command(Command),
-    Setting(OptionId),
-    Object(ObjectId),
-    Plate(PlateId),
-    Quality(PresetKey),
-    /// For a slot.
-    Filament(usize, PresetKey),
-}
+/// How far below the top row it begins.
+const DROP: f32 = 48.0;
 
-/// What the command palette searches, collected when it opens.
 #[derive(Default)]
-pub struct Items {
-    pub items: Vec<PaletteItem>,
-    pub targets: Vec<Destination>,
+pub struct PaletteView {
+    list: CommandPalette,
+    all: Palette,
+    found: Vec<Found>,
 }
 
-impl Items {
-    pub fn build(w: &Workspace, rows: &Rows) -> Self {
-        let mut all = Self::default();
-        let mut add = |icon, title: String, detail: String, keywords: String, shortcut: &str, target| {
-            all.items.push(PaletteItem { icon, title, detail, keywords, shortcut: shortcut.into() });
-            all.targets.push(target);
-        };
-        for &command in Command::ALL.iter().filter(|c| **c != Command::Palette && w.can(**c)) {
-            let (title, group) = (command.title().to_owned(), command.group().title().to_owned());
-            add(
-                command.icon(),
-                title,
-                group,
-                String::new(),
-                w.shortcuts.keys(command),
-                Destination::Command(command),
-            );
-        }
-        let document = w.document();
-        for object in &document.objects {
-            let plate = object
-                .instances
-                .first()
-                .and_then(|c| Some(document.plate_name(c.plate?)))
-                .unwrap_or_default();
-            add(Icon::Box, object.name.clone(), plate, "object".into(), "", Destination::Object(object.id));
-        }
-        for plate in document.plates.iter().filter(|_| document.plates.len() > 1) {
-            let count = document.on_plate(plate.id).count();
-            let detail = crate::state::workspace::counted(count, "object");
-            add(
-                Icon::Plate,
-                document.plate_name(plate.id),
-                detail,
-                String::new(),
-                "",
-                Destination::Plate(plate.id),
-            );
-        }
-        let editor = w.editor();
-        for setting in &w.catalogue.settings {
-            let (target, icon) = match setting.scope {
-                Scope::Print => (Target::Print, Icon::SlidersHorizontal),
-                Scope::Filament => (Target::Filament(0), Icon::Spool),
-                Scope::Printer => (Target::Printer, Icon::Printer),
-            };
-            let value = setting.display(&editor.row(&target, setting).value);
-            let detail = if value.len() > 32 { String::new() } else { value };
-            let topics = TOPICS.iter().filter(|topic| topic.settings.contains(&setting.name));
-            let words = topics.map(Topic::keywords).collect::<Vec<_>>().join(" ");
-            // What OrcaSlicer calls it finds it too.
-            let keywords = format!("{} {} {words}", setting.name, setting.id.orca_name().unwrap_or_default());
-            add(icon, setting.title.clone(), detail, keywords, "", Destination::Setting(setting.id));
-        }
-        for row in rows.processes.iter().filter(|row| !row.is_first) {
-            add(
-                Icon::Layers2,
-                format!("Use quality {} · {}", row.name, row.detail),
-                row.group.to_string(),
-                String::new(),
-                "",
-                Destination::Quality(row.key.clone()),
-            );
-        }
-        let count = document.filament_count();
-        let slot = w.selected_filament().unwrap_or(w.shown_filament()).min(count.saturating_sub(1));
-        for row in rows.filaments.iter().filter(|row| !row.is_first) {
-            let detail = if count > 1 { format!("For filament {}", slot + 1) } else { row.group.to_string() };
-            add(
-                Icon::Spool,
-                format!("Use filament {}", row.name),
-                detail,
-                format!("{} {}", row.group, row.detail),
-                "",
-                Destination::Filament(slot, row.key.clone()),
-            );
-        }
-        all
+impl PaletteView {
+    pub fn is_open(&self) -> bool {
+        self.list.is_open()
+    }
+
+    pub fn close(&mut self) {
+        self.list.close();
     }
 }
 
 impl Shell {
-    pub(super) fn go_to(&mut self, target: Destination) {
-        match target {
-            Destination::Command(command) => self.workspace.run(command),
-            Destination::Object(id) => {
-                self.workspace.select_object(id, false);
-                self.workspace.requests.push(Request::Frame(self.workspace.selection_bounds()));
+    pub fn open_palette(&mut self, query: &str) {
+        let printers = self.workspace.printer_entries(&self.printers);
+        let all = Palette::new(&mut self.workspace, &printers);
+        let found = all.find(&self.workspace, query);
+        let mut list = CommandPalette::default();
+        list.open(query);
+        self.palette = PaletteView { list, all, found };
+    }
+
+    pub(super) fn show_palette(&mut self, ui: &mut Ui, layout: &Layout) {
+        if !self.palette.is_open() {
+            return;
+        }
+        let ctx = ui.ctx().clone();
+        let entry = |view: &PaletteView| {
+            let found = view.found.get(view.list.highlighted())?;
+            Some(view.all.entries[found.entry].target.clone())
+        };
+        let target = entry(&self.palette);
+        let command = match target {
+            Some(Destination::Command(command)) => Some(command),
+            _ => None,
+        };
+        let recording = self.workspace.recording().cloned();
+        let mut wants_keys = recording.is_none()
+            && command.is_some()
+            && ctx.input_mut(|i| i.consume_key(Modifiers::ALT, Key::Enter));
+
+        let view = &mut self.palette;
+        let w = &self.workspace;
+        let rows: Vec<PaletteRow> = view
+            .found
+            .iter()
+            .map(|found| {
+                let entry = &view.all.entries[found.entry];
+                PaletteRow {
+                    heading: found.heading,
+                    icon: entry.icon,
+                    title: &entry.title,
+                    matches: &found.matches,
+                    detail: w.palette_detail(entry),
+                    shortcut: match entry.target {
+                        Destination::Command(command) => w.shortcuts.keys(command),
+                        _ => "",
+                    },
+                }
+            })
+            .collect();
+        let at = layout.stage.center_top() + vec2(0.0, DROP);
+        let (mut takes_over, mut gives_up) = (false, false);
+        let shown = view.list.show(&ctx, at, layout.window, &rows, recording.is_some(), |ui| {
+            let c = colors(ui);
+            let at_end = egui::Layout::right_to_left(Align::Center);
+            if let Some(recording) = &recording {
+                let text = match &recording.conflict {
+                    Some((keys, owner)) => {
+                        let keys = shortcut_text(ui.ctx(), keys);
+                        format!("{keys} belongs to “{}”", owner.title())
+                    }
+                    None => format!("Press the new keys for “{}”", recording.command.title()),
+                };
+                label_color(ui, &text, Type::Body, c.ink);
+                ui.with_layout(at_end, |ui| {
+                    ui.spacing_mut().item_spacing.x = space::S;
+                    gives_up = ui.add(Button::quiet("Cancel").compact()).clicked();
+                    if recording.conflict.is_some() {
+                        takes_over = ui.add(Button::new("Reassign").compact()).clicked();
+                    }
+                });
+                return;
             }
-            Destination::Plate(id) => {
-                self.workspace.set_plate(id);
-                self.workspace.requests.push(Request::Frame(self.workspace.plate_bounds(id)));
+            if let Some(target) = &target {
+                key_hint(ui, "enter", target.verb());
             }
-            Destination::Quality(key) => self.workspace.choose_quality(&key),
-            Destination::Filament(slot, key) => self.workspace.choose_filament(slot, &key),
-            Destination::Setting(id) => self.workspace.show_setting(id),
+            key_hint(ui, "esc", "Close");
+            if command.is_some() {
+                ui.with_layout(at_end, |ui| {
+                    ui.spacing_mut().item_spacing.x = space::XS;
+                    rslicer_ui::keys(ui, "alt+enter");
+                    wants_keys |= ui.add(Button::quiet("Assign shortcut…").compact()).clicked();
+                });
+            }
+        });
+        if shown.is_query_changed {
+            view.found = view.all.find(w, view.list.query());
+        }
+        if takes_over {
+            self.workspace.reassign();
+        } else if gives_up || !self.palette.is_open() {
+            self.workspace.stop_recording();
+        }
+        if let Some(command) = command.filter(|_| wants_keys) {
+            self.workspace.begin_recording(command);
+        }
+        if let Some(index) = shown.picked {
+            let target = self.palette.all.entries[self.palette.found[index].entry].target.clone();
+            self.workspace.go_to(target);
         }
     }
-}
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use crate::state::workspace::tests::workspace;
-
-    #[test]
-    fn filaments_go_to_the_slot_of_the_selection() {
-        let mut w = workspace();
-        w.add_filament();
-        w.run(Command::AddCube);
-        let slot = |w: &mut Workspace, shown| {
-            w.show_scope(Scope::Filament, shown);
-            let rows = Rows::of(&w.offers(), &w.presets().libraries, "", &[]);
-            let targets = Items::build(w, &rows).targets;
-            targets
-                .into_iter()
-                .find_map(|t| if let Destination::Filament(slot, _) = t { Some(slot) } else { None })
-        };
-        w.set_filament(1);
-        assert_eq!(slot(&mut w, 0), Some(1));
-        w.run(Command::Deselect);
-        assert_eq!(slot(&mut w, 1), Some(1), "the one on show in the settings");
-        assert_eq!(slot(&mut w, 9), Some(1));
-        assert_eq!(slot(&mut w, 0), Some(0));
+    /// While keys for a command are asked for, they are for nothing else.
+    pub(super) fn record_keys(&mut self, ctx: &egui::Context) {
+        let has_conflict = self.workspace.recording().is_some_and(|recording| recording.conflict.is_some());
+        let [escape, enter] = ctx.input_mut(|i| {
+            [
+                i.consume_key(Modifiers::NONE, Key::Escape),
+                has_conflict && i.consume_key(Modifiers::NONE, Key::Enter),
+            ]
+        });
+        if escape {
+            self.workspace.stop_recording();
+        } else if enter {
+            self.workspace.reassign();
+        } else if let Some(keys) = super::keys::pressed(ctx, false).first() {
+            self.workspace.record(keys);
+        }
     }
 }

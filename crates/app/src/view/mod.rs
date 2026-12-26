@@ -25,17 +25,14 @@ use egui_wgpu::RenderState;
 use rslicer_presets::sources::NewLibrary;
 use rslicer_presets::{Kind, LibraryId, Offers, PresetKey};
 use rslicer_ui::theme::{self, Colors, colors, radius, size, space};
-use rslicer_ui::{
-    CommandPalette, Icon, MenuItem, Surface, Toast, ToastKind, Toasts, Type, icon_button, label_color,
-    shortcut_text,
-};
+use rslicer_ui::{Icon, MenuItem, Surface, Toast, ToastKind, Toasts, Type, icon_button, shortcut_text};
 
 use self::shell::{Layout, Slot};
 use crate::printers::Printers;
 use crate::state::command::Command;
 use crate::state::customizing::SystemTaste;
 pub use crate::state::result::duration;
-use crate::state::tone::{Notice, Tone};
+use crate::state::tone::Tone;
 use crate::state::workspace::{Moment, Note, NoteAction, NoteKind, Pending, Request, Workspace};
 
 /// Jobs for the operating system, done by [`crate::app`].
@@ -57,6 +54,8 @@ pub enum SystemRequest {
     PublishLibrary(PathBuf, Option<LibraryId>),
     /// Takes over an installation: one in its usual place, or one the user points at.
     ImportInstallation(Option<&'static str>),
+    Minimize,
+    FullScreen,
     Quit,
 }
 
@@ -92,8 +91,7 @@ pub struct Shell {
     /// When the panels were last made for another project.
     project: Moment,
     toasts: Toasts<(Moment, NoteAction)>,
-    palette: CommandPalette,
-    palette_items: palette::Items,
+    palette: palette::PaletteView,
     viewport: stage::ViewportPanel,
     settings: inspector::SettingsPanel,
     left: left::LeftPanel,
@@ -126,8 +124,7 @@ impl Shell {
             followed: Default::default(),
             project: Moment::default(),
             toasts: Toasts::default(),
-            palette: CommandPalette::default(),
-            palette_items: palette::Items::default(),
+            palette: Default::default(),
             settings: inspector::SettingsPanel::default(),
             left: left::LeftPanel::default(),
             rows: Default::default(),
@@ -143,12 +140,6 @@ impl Shell {
 
     pub fn viewport(&mut self) -> &mut stage::ViewportPanel {
         &mut self.viewport
-    }
-
-    pub fn open_palette(&mut self, query: &str) {
-        let rows = self.rows();
-        self.palette_items = palette::Items::build(&self.workspace, &rows);
-        self.palette.open(query);
     }
 
     /// The sheet of printers and presets.
@@ -201,7 +192,7 @@ impl Shell {
 
     /// Whether the next keys are a new shortcut, for no command to take.
     pub fn is_recording(&self) -> bool {
-        self.sheets.is_recording()
+        self.workspace.recording().is_some()
     }
 
     /// What was open in the panels belongs to a project that is gone. Its numbers now stand for other things.
@@ -209,7 +200,6 @@ impl Shell {
         if !self.workspace.is_open(self.project) {
             self.project = self.workspace.moment();
             rslicer_ui::drop_typing(ctx);
-            self.left.close_editor();
             self.renaming = None;
             self.sheets.calibrating = Default::default();
             self.palette.close();
@@ -269,10 +259,7 @@ impl Shell {
         if let Some((moment, action)) = self.toasts.show(&ctx, toasts.at, toasts.most.x) {
             self.workspace.act(moment, action);
         }
-        if let Some(index) = self.palette.show(&ctx, &self.palette_items.items) {
-            let target = self.palette_items.targets[index].clone();
-            self.go_to(target);
-        }
+        self.show_palette(ui, layout);
         self.dialogs(ui);
         // An empty plate has a place for them.
         if ctx.input(|i| !i.raw.hovered_files.is_empty()) && !self.has_drop_target() {
@@ -303,7 +290,13 @@ impl Shell {
 
     fn keyboard(&mut self, ui: &Ui) {
         let ctx = ui.ctx();
-        if self.workspace.is_asking() || self.palette.is_open() || self.sheets.is_recording() {
+        if self.workspace.is_asking() {
+            return;
+        }
+        if self.is_recording() {
+            return self.record_keys(ctx);
+        }
+        if self.palette.is_open() {
             return;
         }
         self.type_numbers(ui);
@@ -312,7 +305,7 @@ impl Shell {
             if let Some(command) = self.workspace.shortcuts.command(&keys)
                 && !self.workspace.is_covered(command)
             {
-                self.workspace.run(command);
+                self.workspace.run(self.workspace.meant(command));
             }
         }
         // A menu that is open closes first.
@@ -359,6 +352,8 @@ impl Shell {
                 Request::FindSetting => self.settings.focus_search = true,
                 Request::Frame(bounds) => self.viewport.frame(&bounds),
                 Request::View(view) => self.viewport.look(view),
+                Request::Minimize => self.system.push(SystemRequest::Minimize),
+                Request::FullScreen => self.system.push(SystemRequest::FullScreen),
                 Request::Quit => self.system.push(SystemRequest::Quit),
             }
         }
@@ -384,18 +379,6 @@ fn fitted<R>(ui: &mut Ui, id: Id, slot: Slot, width: f32, add: impl FnOnce(&mut 
             .inner
     });
     shown.inner
-}
-
-/// Title of a panel region, with small buttons on the right.
-fn region_title(ui: &mut Ui, title: &str, buttons: impl FnOnce(&mut Ui)) {
-    ui.horizontal(|ui| {
-        ui.set_min_height(30.0);
-        label_color(ui, title, Type::Strong, colors(ui).ink_2);
-        ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-            ui.spacing_mut().item_spacing.x = 0.0;
-            buttons(ui);
-        });
-    });
 }
 
 /// An icon button that runs a command and explains itself with its shortcut.
@@ -455,11 +438,6 @@ fn tone_look(c: &'static Colors, tone: Tone) -> (Icon, egui::Color32, egui::Colo
         Tone::Warning => (Icon::TriangleAlert, c.warning, c.warning_soft),
         Tone::Danger => (Icon::OctagonX, c.danger, c.danger_soft),
     }
-}
-
-fn say(ui: &mut Ui, notice: &Notice) {
-    let (icon, ink, fill) = tone_look(colors(ui), notice.tone);
-    rslicer_ui::notice(ui, icon, ink, fill, &notice.text, |_| {});
 }
 
 fn severity_look(
