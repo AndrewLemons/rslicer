@@ -21,19 +21,24 @@
 //! ```
 
 mod assets;
+pub mod bambu;
 mod bundle;
 mod catalog;
 mod compose;
 #[cfg(feature = "convert")]
 pub mod convert;
+pub mod describe;
 mod filament_ids;
 mod fit;
 mod flush;
+pub mod import;
 mod inherit;
+pub mod interop;
 mod kind;
 mod library;
 mod load;
 mod names;
+pub mod open;
 mod orca;
 mod pack;
 mod preset;
