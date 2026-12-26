@@ -1,12 +1,9 @@
-use egui::{
-    Align, Align2, Area, Context, Frame, Id, Layout, Margin, Modal, Order, Response, Role, Sense, Stroke, Ui,
-    vec2,
-};
+use egui::{Align, Align2, Area, Context, Id, Layout, Margin, Modal, Order, Response, Role, Sense, Ui, vec2};
 
 use super::text::{keys, label, label_color};
-use super::{Button, ButtonKind, icon_button};
+use super::{Button, ButtonKind, Surface, icon_button};
 use crate::Icon;
-use crate::theme::{FLOATING_RADIUS, Type, colors};
+use crate::theme::{Type, colors, current, size, space};
 
 /// The content of a rich tooltip.
 #[derive(Default)]
@@ -26,8 +23,8 @@ pub fn explain(response: Response, explanation: &Explanation) -> Response {
 /// The content of the tooltip, for showing it by other means than hovering.
 pub fn explanation_ui(ui: &mut Ui, e: &Explanation) {
     let c = colors(ui);
-    ui.set_max_width(300.0);
-    ui.spacing_mut().item_spacing = vec2(6.0, 4.0);
+    ui.set_max_width(280.0);
+    ui.spacing_mut().item_spacing = vec2(space::S, space::XS);
     ui.horizontal(|ui| {
         label(ui, e.title, Type::Strong);
         if !e.shortcut.is_empty() {
@@ -36,7 +33,7 @@ pub fn explanation_ui(ui: &mut Ui, e: &Explanation) {
         }
     });
     if !e.body.is_empty() {
-        label_color(ui, e.body, Type::Body, c.ink_2);
+        label_color(ui, e.body, Type::Small, c.ink_2);
     }
     if !e.facts.is_empty() {
         ui.add_space(4.0);
@@ -116,7 +113,7 @@ impl<A: Clone> Toasts<A> {
         }
     }
 
-    /// Shows the stack centred above `bottom` and returns an action that was chosen.
+    /// Shows the stack centered above `bottom` and returns an action that was chosen.
     pub fn show(&mut self, ctx: &Context, bottom: egui::Pos2) -> Option<A> {
         if self.shown.is_empty() {
             return None;
@@ -135,9 +132,9 @@ impl<A: Clone> Toasts<A> {
                 ui.with_layout(Layout::top_down(Align::Center), |ui| {
                     let hidden = self.shown.len().saturating_sub(ROOM);
                     if hidden > 0 {
-                        let frame = floating_frame(ui);
-                        let inner = frame
-                            .inner_margin(Margin { left: 12, right: 6, top: 3, bottom: 3 })
+                        let margin = Margin { left: 12, right: 6, top: 3, bottom: 3 };
+                        let inner = Surface::popover()
+                            .margin(margin)
                             .show(ui, |ui| ui.horizontal(|ui| rest_ui(ui, hidden)).inner);
                         hovered |= inner.response.contains_pointer();
                         is_cleared = inner.inner;
@@ -188,19 +185,10 @@ enum Pressed {
     Dismiss,
 }
 
-fn floating_frame(ui: &Ui) -> Frame {
-    let c = colors(ui);
-    Frame::new()
-        .fill(c.raised)
-        .stroke(Stroke::new(1.0, c.line))
-        .corner_radius(FLOATING_RADIUS)
-        .shadow(ui.visuals().popup_shadow)
-}
-
 fn toast_ui<A>(ui: &mut Ui, shown: &Shown<A>) -> egui::InnerResponse<Option<Pressed>> {
     let c = colors(ui);
     ui.push_id(shown.id, |ui| {
-        let frame = floating_frame(ui).inner_margin(Margin { left: 12, right: 6, top: 5, bottom: 5 });
+        let frame = Surface::popover().margin(Margin { left: 12, right: 8, top: 8, bottom: 8 });
         frame
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
@@ -210,10 +198,10 @@ fn toast_ui<A>(ui: &mut Ui, shown: &Shown<A>) -> egui::InnerResponse<Option<Pres
                         ToastKind::Success => (Icon::CircleCheck, c.success),
                         ToastKind::Error => (Icon::OctagonX, c.danger),
                     };
-                    let (rect, _) = ui.allocate_exact_size(vec2(16.0, 24.0), Sense::hover());
-                    icon.paint(ui.painter(), rect.center(), 16.0, ink);
+                    let (rect, _) = ui.allocate_exact_size(vec2(size::ICON, 24.0), Sense::hover());
+                    icon.paint(ui.painter(), rect.center(), size::ICON, ink);
                     label(ui, &shown.toast.text, Type::Body);
-                    ui.add_space(4.0);
+                    ui.add_space(space::M);
                     if let Some((text, _)) = &shown.toast.action
                         && ui.add(Button::new(text).compact()).clicked()
                     {
@@ -241,7 +229,7 @@ pub fn sheet_header(ui: &mut Ui, title: &str) -> Response {
 
 /// A plate in the middle that everything else waits for.
 pub fn dialog(ctx: &Context, id: Id) -> Modal {
-    Modal::new(id).frame(egui::Frame::popup(&ctx.global_style()).inner_margin(18))
+    Modal::new(id).frame(Surface::sheet().frame(ctx)).backdrop_color(current(ctx).colors().scrim)
 }
 
 /// Asks before something undo cannot bring back. Returns the answer once given.
@@ -249,11 +237,11 @@ pub fn confirm(ctx: &Context, title: &str, body: &str, action: &str, destructive
     let mut answer = None;
     let modal = dialog(ctx, Id::unique(("confirm", title))).show(ctx, |ui| {
         ui.set_width(380.0);
-        label(ui, title, Type::Heading);
-        ui.add_space(2.0);
+        label(ui, title, Type::Title);
+        ui.add_space(space::HAIR);
         let c = colors(ui);
         label_color(ui, body, Type::Body, c.ink_2);
-        ui.add_space(12.0);
+        ui.add_space(space::XL);
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let kind = if destructive { ButtonKind::Danger } else { ButtonKind::Primary };
             if ui.add(Button::new(action).kind(kind)).clicked() {

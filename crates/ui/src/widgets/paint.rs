@@ -1,0 +1,105 @@
+//! What the widgets share when they draw.
+
+use std::sync::Arc;
+
+use egui::epaint::RectShape;
+use egui::text::{LayoutJob, TextWrapping};
+use egui::{Color32, Galley, Painter, Pos2, Rect, Response, Shadow, Stroke, StrokeKind, Ui, pos2, vec2};
+
+use crate::theme::{Type, colors, focus_visible, motion, radius, size};
+
+/// One line in `style`, to be painted in any ink.
+pub(crate) fn text(ui: &Ui, text: &str, style: Type) -> Arc<Galley> {
+    elided(ui, text, style, Color32::PLACEHOLDER, f32::INFINITY)
+}
+
+/// One line that ends in an ellipsis where it would be wider than `width`.
+pub(crate) fn elided(ui: &Ui, text: &str, style: Type, color: Color32, width: f32) -> Arc<Galley> {
+    let mut job = LayoutJob::simple_singleline(crate::line(text).into(), style.font(), color);
+    if width.is_finite() {
+        job.wrap = TextWrapping::truncate_at_width(width.max(8.0));
+    }
+    ui.painter().layout_job(job)
+}
+
+/// Paints a line that begins at `at`, centered on its height. Returns where it ends.
+pub(crate) fn put(painter: &Painter, galley: Arc<Galley>, at: Pos2, ink: Color32) -> f32 {
+    let end = at.x + galley.size().x;
+    painter.galley(pos2(at.x, at.y - galley.size().y / 2.0), galley, ink);
+    end
+}
+
+/// The same, ending at `at`. Returns where it begins.
+pub(crate) fn put_right(painter: &Painter, galley: Arc<Galley>, at: Pos2, ink: Color32) -> f32 {
+    let start = at.x - galley.size().x;
+    painter.galley(pos2(start, at.y - galley.size().y / 2.0), galley, ink);
+    start
+}
+
+/// The same, centered on `at`.
+pub(crate) fn put_center(painter: &Painter, galley: Arc<Galley>, at: Pos2, ink: Color32) {
+    painter.galley(at - galley.size() / 2.0, galley, ink);
+}
+
+/// How much lower a small text has to be centered to share the base line of a larger one beside it. Capitals of Inter are
+/// 0.73 em high and in the middle of its lines.
+pub(crate) fn base_shift(large: Type, small: Type) -> f32 {
+    (large.font().size - small.font().size) * 0.364
+}
+
+/// A fill that fades between rest and hover, and answers a press at once.
+pub(crate) fn fill(ui: &Ui, response: &Response, rest: Color32, hover: Color32, press: Color32) -> Color32 {
+    if response.is_pointer_button_down_on() {
+        return press;
+    }
+    let t = motion::toggled(ui.ctx(), response.id.with("hover"), response.hovered(), motion::QUICK);
+    rest.lerp_to_gamma(hover, t)
+}
+
+/// The dot of what is changed.
+pub(crate) fn dot(painter: &Painter, at: Pos2, color: Color32) {
+    painter.circle_filled(at, size::DOT / 2.0, color);
+}
+
+/// The raised piece of a segmented control.
+pub(crate) fn thumb(ui: &Ui, rect: Rect, corner: u8) {
+    let c = colors(ui);
+    let shadow = Shadow { offset: [0, 1], blur: 3, spread: 0, color: c.resting.color.gamma_multiply(1.4) };
+    ui.painter().add(shadow.as_shape(rect, corner));
+    ui.painter().rect(rect, corner, c.thumb, Stroke::new(1.0, c.edge), StrokeKind::Inside);
+}
+
+/// What a field looks like behind its text.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Look {
+    /// Stands alone: a well that says "write here".
+    Well,
+    /// In a row of settings: nothing at rest.
+    Quiet,
+}
+
+pub(crate) fn field(ui: &Ui, rect: Rect, look: Look, response: &Response, is_invalid: bool) -> RectShape {
+    let c = colors(ui);
+    let is_active = response.has_focus();
+    let stroke = if is_invalid {
+        Stroke::new(1.5, c.danger)
+    } else if is_active {
+        Stroke::new(if focus_visible(ui.ctx()) { 2.0 } else { 1.5 }, c.accent)
+    } else if response.hovered() && ui.is_enabled() {
+        Stroke::new(1.0, c.outline)
+    } else {
+        Stroke::new(1.0, c.edge)
+    };
+    let fill = match look {
+        _ if is_active => c.raised,
+        Look::Quiet if response.hovered() && ui.is_enabled() => c.raised,
+        Look::Quiet => Color32::TRANSPARENT,
+        Look::Well => c.sunken,
+    };
+    RectShape::new(rect, radius::CONTROL, fill, stroke, StrokeKind::Inside)
+}
+
+/// The part of `rect` from `left` on, as wide as a square around an icon.
+pub(crate) fn square_at(left: f32, rect: Rect, side: f32) -> Rect {
+    Rect::from_center_size(pos2(left + side / 2.0, rect.center().y), vec2(side, side))
+}

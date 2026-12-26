@@ -1,10 +1,10 @@
 use egui::{
-    Align2, Id, Key, Margin, Modifiers, Response, Role, Sense, Stroke, TextEdit, Ui, WidgetInfo, vec2,
+    Align2, CursorIcon, Id, Key, Margin, Modifiers, Response, Role, Sense, TextEdit, Ui, WidgetInfo, vec2,
 };
-use egui::{CursorIcon, StrokeKind};
 
+use super::paint::{self, Look};
 use crate::expr;
-use crate::theme::{CONTROL_HEIGHT, RADIUS, Type, colors, focus_visible};
+use crate::theme::{COMPACT_HEIGHT, Type, colors, row_height};
 
 /// A number with a unit. Click or Tab to type (expressions work), drag sideways to scrub, arrow keys to step.
 ///
@@ -20,6 +20,8 @@ pub struct NumberField<'a> {
     step: f64,
     decimals: usize,
     width: f32,
+    look: Look,
+    ink: Option<egui::Color32>,
 }
 
 #[derive(Clone)]
@@ -40,6 +42,8 @@ impl<'a> NumberField<'a> {
             step: 1.0,
             decimals: 3,
             width: 92.0,
+            look: Look::Well,
+            ink: None,
         }
     }
 
@@ -74,17 +78,38 @@ impl<'a> NumberField<'a> {
         self
     }
 
+    /// For rows of settings: no outline at rest, and only as wide as the number, up to `width`.
+    pub fn quiet(mut self) -> Self {
+        self.look = Look::Quiet;
+        self
+    }
+
+    /// Another ink than the usual one, such as the secondary one for an inherited value.
+    pub fn ink(mut self, ink: egui::Color32) -> Self {
+        self.ink = Some(ink);
+        self
+    }
+
     pub fn show(self, ui: &mut Ui, id: Id) -> Response {
         let c = colors(ui);
         let unit = if self.percent.as_ref().is_some_and(|p| **p) { "%" } else { self.unit };
-        let unit_galley = ui.painter().layout_no_wrap(unit.into(), Type::Small.font(), c.ink_3);
-        let unit_width = if unit.is_empty() { 0.0 } else { unit_galley.size().x + 5.0 };
+        let unit_galley = paint::text(ui, unit, Type::Caption);
+        let unit_width = if unit.is_empty() { 0.0 } else { unit_galley.size().x + 4.0 };
         let shown = expr::format(*self.value, self.decimals);
 
         let editing: Option<Edit> = ui.data(|d| d.get_temp(id));
         let had_focus = ui.memory(|m| m.has_focus(id));
         // Kept in the frame after the focus went elsewhere, in which it is handed over below.
         let mut edit = editing.unwrap_or(Edit { text: shown.clone(), invalid: false });
+
+        let is_quiet = self.look == Look::Quiet;
+        let style = if is_quiet { Type::ValueStrong } else { Type::Value };
+        let (width, height) = if is_quiet {
+            let text = paint::text(ui, &edit.text, style).size().x;
+            ((text + unit_width + 20.0).max(48.0).min(self.width), COMPACT_HEIGHT)
+        } else {
+            (self.width, row_height(ui))
+        };
 
         // Steps must be taken before the text field sees the arrows.
         let steps = if had_focus { take_steps(ui) } else { 0.0 };
@@ -93,8 +118,8 @@ impl<'a> NumberField<'a> {
         let mut response = ui.add(
             TextEdit::singleline(&mut edit.text)
                 .id(id)
-                .font(egui::FontSelection::from(Type::Value.font()))
-                .text_color(if edit.invalid { c.danger } else { c.ink })
+                .font(egui::FontSelection::from(style.font()))
+                .text_color(if edit.invalid { c.danger } else { self.ink.unwrap_or(c.ink) })
                 .frame(egui::Frame::new().inner_margin(Margin {
                     left: 8,
                     right: 8 + unit_width as i8,
@@ -102,8 +127,8 @@ impl<'a> NumberField<'a> {
                     bottom: 0,
                 }))
                 .align(Align2::RIGHT_CENTER)
-                .desired_width(self.width - 16.0 - unit_width)
-                .min_size(vec2(self.width, CONTROL_HEIGHT)),
+                .desired_width(width - 16.0 - unit_width)
+                .min_size(vec2(width, height)),
         );
         let rect = response.rect;
         let mut changed = false;
@@ -166,16 +191,10 @@ impl<'a> NumberField<'a> {
             ui.data_mut(|d| d.remove::<Edit>(id));
         }
 
-        let stroke = match (edit.invalid, response.has_focus(), response.hovered()) {
-            (true, ..) => Stroke::new(1.5, c.danger),
-            (_, true, _) => Stroke::new(if focus_visible(ui.ctx()) { 2.0 } else { 1.5 }, c.accent),
-            (.., true) => Stroke::new(1.0, c.ink_3),
-            _ => Stroke::new(1.0, c.outline),
-        };
-        let shape = egui::epaint::RectShape::new(rect, RADIUS, c.raised, stroke, StrokeKind::Inside);
+        let shape = paint::field(ui, rect, self.look, &response, edit.invalid);
         ui.painter().set(background, shape);
-        let at = rect.right_center() - vec2(8.0 + unit_galley.size().x, unit_galley.size().y / 2.0 - 0.5);
-        ui.painter().galley(at, unit_galley, c.ink_3);
+        let shift = paint::base_shift(style, Type::Caption);
+        paint::put_right(ui.painter(), unit_galley, rect.right_center() + vec2(-8.0, shift), c.ink_2);
 
         let (value, name, enabled) = (*self.value, self.name, ui.is_enabled());
         ui.ctx().accesskit_node_builder(id, |node| {

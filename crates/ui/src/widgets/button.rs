@@ -1,16 +1,19 @@
-use egui::{Color32, Response, Role, Sense, Stroke, StrokeKind, Ui, Widget, WidgetInfo, vec2};
+use egui::{Color32, Response, Role, Sense, Stroke, StrokeKind, Ui, Widget, WidgetInfo, pos2, vec2};
 
+use super::paint::{self, elided};
 use crate::Icon;
-use crate::theme::{COMPACT_HEIGHT, CONTROL_HEIGHT, RADIUS, Type, colors, focus_ring};
+use crate::theme::{COMPACT_HEIGHT, Type, colors, focus_ring, radius, row_height, size, space};
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum ButtonKind {
-    /// The one next step. At most one per region.
+    /// Solid ink: the one next step. At most one per region.
     Primary,
     Secondary,
-    /// No outline until hovered.
+    /// Nothing but its text until hovered.
     Quiet,
     Danger,
+    /// Quiet, in the accent: leads somewhere else.
+    Link,
 }
 
 #[must_use]
@@ -19,10 +22,13 @@ pub struct Button<'a> {
     icon: Option<Icon>,
     trailing: Option<Icon>,
     kind: ButtonKind,
-    height: f32,
+    height: Option<f32>,
     min_width: f32,
     left: bool,
 }
+
+/// Between an icon and its text.
+const ICON_GAP: f32 = space::S;
 
 impl<'a> Button<'a> {
     pub fn new(text: &'a str) -> Self {
@@ -31,7 +37,7 @@ impl<'a> Button<'a> {
             icon: None,
             trailing: None,
             kind: ButtonKind::Secondary,
-            height: CONTROL_HEIGHT,
+            height: None,
             min_width: 0.0,
             left: false,
         }
@@ -43,6 +49,10 @@ impl<'a> Button<'a> {
 
     pub fn quiet(text: &'a str) -> Self {
         Self::new(text).kind(ButtonKind::Quiet)
+    }
+
+    pub fn link(text: &'a str) -> Self {
+        Self::new(text).kind(ButtonKind::Link)
     }
 
     pub fn kind(mut self, kind: ButtonKind) -> Self {
@@ -60,13 +70,12 @@ impl<'a> Button<'a> {
         self
     }
 
-    pub fn compact(mut self) -> Self {
-        self.height = COMPACT_HEIGHT;
-        self
+    pub fn compact(self) -> Self {
+        self.height(COMPACT_HEIGHT)
     }
 
     pub fn height(mut self, height: f32) -> Self {
-        self.height = height;
+        self.height = Some(height);
         self
     }
 
@@ -86,62 +95,54 @@ impl Widget for Button<'_> {
     fn ui(self, ui: &mut Ui) -> Response {
         let c = colors(ui);
         let text = crate::line(self.text);
-        let font = if self.kind == ButtonKind::Primary { Type::Strong } else { Type::Body }.font();
-        let icon_space = |icon: Option<Icon>| if icon.is_some() { 21.0 } else { 0.0 };
-        let icons = icon_space(self.icon) + icon_space(self.trailing);
-        let padding = if self.height > CONTROL_HEIGHT { 16.0 } else { 10.0 };
-        let max_text = (ui.available_width() - icons - padding * 2.0).max(16.0);
-        let mut job =
-            egui::text::LayoutJob::simple_singleline(text.clone().into(), font, Color32::PLACEHOLDER);
-        job.wrap = egui::text::TextWrapping::truncate_at_width(max_text);
-        let galley = ui.painter().layout_job(job);
-        let content = galley.size().x + icons;
-        let size = vec2((content + padding * 2.0).max(self.min_width), self.height);
-        let (rect, response) = ui.allocate_exact_size(size, Sense::click());
+        let style = match self.kind {
+            ButtonKind::Primary | ButtonKind::Danger => Type::Strong,
+            _ => Type::Body,
+        };
+        let height = self.height.unwrap_or_else(|| row_height(ui));
+        let lead = if self.icon.is_some() { size::ICON + ICON_GAP } else { 0.0 };
+        let trail = if self.trailing.is_some() { size::ICON_SMALL + space::XS } else { 0.0 };
+        let padding = if height > 30.0 { 14.0 } else { 10.0 };
+        let room = ui.available_width() - lead - trail - padding * 2.0;
+        let galley = elided(ui, &text, style, Color32::PLACEHOLDER, room.max(16.0));
+        let content = galley.size().x + lead + trail;
+        let wanted = vec2((content + padding * 2.0).max(self.min_width), height);
+        let (rect, response) = ui.allocate_exact_size(wanted, Sense::click());
         let enabled = ui.is_enabled();
-        response.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, &*text));
+        let role = if self.kind == ButtonKind::Link { Role::Link } else { Role::Button };
+        response.widget_info(|| WidgetInfo::labeled(role, enabled, &*text));
         if !ui.is_rect_visible(rect) {
             return response;
         }
-        let (hover, down) = (response.hovered(), response.is_pointer_button_down_on());
-        let (fill, border, ink) = match self.kind {
-            ButtonKind::Primary => {
-                (if hover { c.solid_hover } else { c.solid }, Color32::TRANSPARENT, c.on_solid)
+        let ([rest, hover, press], ink) = match self.kind {
+            ButtonKind::Primary => ([c.solid, c.solid_hover, c.solid_rest], c.on_solid),
+            ButtonKind::Danger => {
+                let deeper = |share| crate::theme::mix(c.danger_soft, c.danger, share);
+                ([c.danger_soft, deeper(0.12), deeper(0.2)], c.danger)
             }
-            ButtonKind::Danger => (if hover { c.danger_soft } else { c.raised }, c.danger, c.danger),
-            ButtonKind::Secondary => (
-                if down {
-                    c.press
-                } else if hover {
-                    c.hover
-                } else {
-                    c.raised
-                },
-                c.outline,
-                c.ink,
-            ),
-            ButtonKind::Quiet => {
-                let fill = if down {
-                    c.press
-                } else if hover {
-                    c.hover
-                } else {
-                    Color32::TRANSPARENT
-                };
-                (fill, Color32::TRANSPARENT, c.ink)
-            }
+            ButtonKind::Secondary => ([c.button, c.button_hover, c.button_hover], c.ink),
+            ButtonKind::Quiet => ([Color32::TRANSPARENT, c.hover, c.press], c.ink),
+            ButtonKind::Link => ([Color32::TRANSPARENT, c.hover, c.press], c.accent),
+        };
+        let fill = paint::fill(ui, &response, rest, hover, press);
+        let edge = match self.kind {
+            ButtonKind::Secondary | ButtonKind::Danger => c.edge,
+            _ => Color32::TRANSPARENT,
         };
         let painter = ui.painter();
-        painter.rect(rect, RADIUS, fill, Stroke::new(1.0, border), StrokeKind::Inside);
-        let mut x = if self.left { rect.left() + padding } else { rect.center().x - content / 2.0 };
+        painter.rect(rect, radius::CONTROL, fill, Stroke::new(1.0, edge), StrokeKind::Inside);
+        let start = if self.left { rect.left() + padding } else { rect.center().x - content / 2.0 };
+        let y = rect.center().y;
         if let Some(icon) = self.icon {
-            icon.paint(painter, egui::pos2(x + 8.0, rect.center().y), 16.0, ink);
-            x += 21.0;
+            let faded =
+                if matches!(self.kind, ButtonKind::Secondary | ButtonKind::Quiet) { c.ink_2 } else { ink };
+            icon.paint(painter, pos2(start + size::ICON / 2.0, y), size::ICON, faded);
         }
-        painter.galley(egui::pos2(x, rect.center().y - galley.size().y / 2.0), galley, ink);
+        let end = paint::put(painter, galley, pos2(start + lead, y), ink);
         if let Some(icon) = self.trailing {
-            let x = if self.left { rect.right() - padding + 2.0 } else { rect.center().x + content / 2.0 };
-            icon.paint(painter, egui::pos2(x - 7.0, rect.center().y), 14.0, ink);
+            let right = if self.left { rect.right() - padding } else { end + trail };
+            let at = pos2(right - size::ICON_SMALL / 2.0, y);
+            icon.paint(painter, at, size::ICON_SMALL, if ink == c.ink { c.ink_2 } else { ink });
         }
         focus_ring(ui, &response, rect);
         response
@@ -158,27 +159,27 @@ pub fn icon_toggle(ui: &mut Ui, icon: Icon, name: &str, on: bool, size: f32) -> 
     icon_control(ui, icon, name, Some(on), size)
 }
 
-fn icon_control(ui: &mut Ui, icon: Icon, name: &str, on: Option<bool>, size: f32) -> Response {
+fn icon_control(ui: &mut Ui, icon: Icon, name: &str, on: Option<bool>, side: f32) -> Response {
     let c = colors(ui);
-    let (rect, response) = ui.allocate_exact_size(vec2(size, size), Sense::click());
+    let (rect, response) = ui.allocate_exact_size(vec2(side, side), Sense::click());
     let enabled = ui.is_enabled();
     response.widget_info(|| match on {
         Some(on) => WidgetInfo::selected(Role::Button, enabled, on, name),
         None => WidgetInfo::labeled(Role::Button, enabled, name),
     });
-    let fill = match (on, response.hovered(), response.is_pointer_button_down_on()) {
-        (Some(true), ..) => c.accent_soft,
-        (_, _, true) => c.press,
-        (_, true, _) => c.hover,
-        _ => Color32::TRANSPARENT,
+    let is_on = on == Some(true);
+    let fill = if is_on {
+        c.accent_soft
+    } else {
+        paint::fill(ui, &response, Color32::TRANSPARENT, c.hover, c.press)
     };
-    ui.painter().rect_filled(rect, RADIUS, fill);
-    let ink = match (on, response.hovered()) {
-        (Some(true), _) => c.accent,
+    ui.painter().rect_filled(rect, radius::CONTROL, fill);
+    let ink = match (is_on, response.hovered()) {
+        (true, _) => c.accent,
         (_, true) => c.ink,
         _ => c.ink_2,
     };
-    icon.paint(ui.painter(), rect.center(), if size >= 32.0 { 18.0 } else { 16.0 }, ink);
+    icon.paint(ui.painter(), rect.center(), if side >= 32.0 { size::ICON_DOCK } else { size::ICON }, ink);
     focus_ring(ui, &response, rect);
     response.on_hover_text(name).on_disabled_hover_text(name)
 }

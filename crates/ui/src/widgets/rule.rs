@@ -1,13 +1,12 @@
 //! The steel rules: engraved scales for choosing layers and moves.
 
-use egui::{
-    Align2, Color32, CursorIcon, Id, Key, Rect, Response, Role, Sense, Stroke, Ui, WidgetInfo, pos2, vec2,
-};
+use egui::{Align2, CursorIcon, Id, Key, Rect, Response, Role, Sense, Stroke, Ui, WidgetInfo, pos2, vec2};
 
+use super::{Surface, paint};
 use crate::Icon;
-use crate::theme::{RADIUS, Type, colors, focus_visible};
+use crate::theme::{Type, colors, focus_visible};
 
-/// An event on the rule, such as a pause or colour change.
+/// An event on the rule, such as a pause or color change.
 pub struct Mark<'a> {
     pub layer: usize,
     pub icon: Icon,
@@ -17,13 +16,13 @@ pub struct Mark<'a> {
 pub struct RuleResponse {
     pub changed: bool,
     pub hovered_layer: Option<usize>,
-    /// The layer under a secondary click, for adding a pause or colour change there.
+    /// The layer under a secondary click, for adding a pause or color change there.
     pub context: Response,
 }
 
 /// Vertical layer range slider. `tops` holds the top height of every layer in mm; `range` holds inclusive layer indices.
 ///
-/// The scale is linear in height, so its graduations are true millimetres even with variable layer heights. The handles sit
+/// The scale is linear in height, so its graduations are true millimeters even with variable layer heights. The handles sit
 /// exactly on the heights they mark and tell their value only while they are used.
 ///
 /// Heights start over where objects are printed one after the other. Their scales are then stacked.
@@ -39,8 +38,11 @@ pub fn layer_rule(
     let last = tops.len().saturating_sub(1);
     let (places, starts) = stacked(tops);
     let total = places.last().copied().unwrap_or(1.0).max(0.01);
-    ui.painter().rect(rect, RADIUS, c.raised, Stroke::new(1.0, c.line), egui::StrokeKind::Inside);
-    let scale = rect.shrink2(vec2(0.0, 12.0));
+    Surface::panel().paint(ui, rect);
+    let mut scale = rect.shrink2(vec2(0.0, 14.0));
+    scale.min.y += 14.0;
+    let unit = paint::text(ui, "mm", Type::Caption);
+    paint::put_right(ui.painter(), unit, pos2(rect.right() - EDGE, rect.top() + 14.0), c.ink_3);
     let y_of = |z: f32| scale.bottom() - z / total * scale.height();
     let layer_at = |y: f32| {
         let z = (scale.bottom() - y) / scale.height() * total;
@@ -125,32 +127,35 @@ pub fn layer_rule(
     let taken: Vec<f32> = marks.iter().filter_map(|m| places.get(m.layer)).map(|z| y_of(*z)).collect();
     graduations(ui, scale, &starts, total, &y_of, &taken, ends);
     let x = rect.left() + TRACK;
-    let line = |ui: &Ui, from: f32, to: f32, width: f32, color| {
-        ui.painter().vline(x, to..=from, Stroke::new(width, color));
+    let groove = |from: f32, to: f32, color| {
+        let place = Rect::from_x_y_ranges(x - GROOVE / 2.0..=x + GROOVE / 2.0, to..=from);
+        ui.painter().rect_filled(place, GROOVE / 2.0, color);
     };
-    line(ui, scale.bottom(), scale.top(), 1.0, c.outline);
-    line(ui, ends[0], ends[1], 3.0, c.solid);
+    groove(scale.bottom(), scale.top(), c.press);
+    groove(ends[0], ends[1], c.solid);
     for mark in marks {
         let y = y_of(places.get(mark.layer).copied().unwrap_or(0.0));
-        let at = pos2(rect.left() + 34.0, y);
-        mark.icon.paint(ui.painter(), at, 13.0, c.changed);
+        let at = pos2(rect.left() + 33.0, y);
+        mark.icon.paint(ui.painter(), at, 14.0, c.accent);
         let hit = Rect::from_center_size(at, vec2(16.0, 16.0));
         ui.interact(hit, id.with(("mark", mark.layer)), Sense::hover()).on_hover_text(mark.name);
     }
     // The one in use lies on top where they meet.
     let front = told.unwrap_or(1);
     for handle in [1 - front, front] {
-        let active = dragged == Some(handle) || focused[handle];
-        let fill = if active { c.accent } else { c.solid };
-        knob(ui, pos2(x, ends[handle]), HANDLE, fill, told == Some(handle), c.raised);
+        let at = pos2(x, ends[handle]);
+        if told == Some(handle) {
+            // The line that a caliper has: from the handle to its place on the scale.
+            ui.painter().hline(x..=rect.right() - 1.0, at.y, Stroke::new(1.0, c.accent));
+        }
+        knob(ui, at, HANDLE, told == Some(handle), dragged == Some(handle) || focused[handle]);
     }
     if let Some(handle) = told {
-        let text = value_text(range[handle], height_of(range, handle));
         value_tip(
             ui,
             pos2(rect.left() - 8.0, ends[handle]),
             Align2::RIGHT_CENTER,
-            &text,
+            [&format!("Layer {}", range[handle] + 1), &format!("{:.2} mm", height_of(range, handle))],
             ui.ctx().content_rect().shrink(4.0),
         );
     }
@@ -159,9 +164,12 @@ pub fn layer_rule(
 }
 
 /// Size of the handles of the layer rule. The scrubber's is the same, turned.
-const HANDLE: egui::Vec2 = vec2(18.0, 8.0);
+const HANDLE: egui::Vec2 = vec2(18.0, 10.0);
 /// Distance of the track from the left edge of the rule.
 const TRACK: f32 = 14.0;
+const GROOVE: f32 = 4.0;
+/// Distance of the graduations from the right edge of the rule.
+const EDGE: f32 = 8.0;
 
 /// How far up the rule each layer ends, and where the scales of the objects begin.
 fn stacked(tops: &[f32]) -> (Vec<f32>, Vec<f32>) {
@@ -186,29 +194,41 @@ fn value_text(layer: usize, z: f32) -> String {
     format!("Layer {} · {z:.2} mm", layer + 1)
 }
 
-/// A handle centred on the value it marks, with a rim that keeps two of them apart.
-fn knob(ui: &Ui, at: egui::Pos2, size: egui::Vec2, fill: Color32, grown: bool, rim: Color32) {
-    let size = if grown { size + vec2(2.0, 2.0) } else { size };
+/// A handle centered on the value it marks, with a rim that keeps two of them apart.
+fn knob(ui: &Ui, at: egui::Pos2, size: egui::Vec2, is_told: bool, is_active: bool) {
+    let c = colors(ui);
     let rect = Rect::from_center_size(at, size);
-    ui.painter().rect_filled(rect.expand(1.5), size.min_elem() / 2.0 + 1.5, rim);
-    ui.painter().rect_filled(rect, size.min_elem() / 2.0, fill);
+    let corner = size.min_elem() / 2.0;
+    if is_active {
+        ui.painter().rect_filled(rect.expand(4.0), corner + 4.0, c.accent.gamma_multiply(0.25));
+    }
+    let rim = if is_told || is_active { c.accent } else { c.panel };
+    ui.painter().rect_filled(rect.expand(2.0), corner + 2.0, rim);
+    ui.painter().rect_filled(rect, corner, c.solid);
 }
 
 /// The value of a handle in use, beside it, above everything and always inside `room`.
-fn value_tip(ui: &Ui, at: egui::Pos2, align: Align2, text: &str, room: Rect) {
+fn value_tip(ui: &Ui, at: egui::Pos2, align: Align2, [name, value]: [&str; 2], room: Rect) {
+    const PADDING: egui::Vec2 = vec2(10.0, 6.0);
     let c = colors(ui);
-    let layer = egui::LayerId::new(egui::Order::Tooltip, ui.scope_id().with("value-tip"));
-    let painter = ui.ctx().layer_painter(layer);
-    let galley = painter.layout_no_wrap(text.into(), Type::ValueSmall.font(), c.on_solid);
-    let plate = align.anchor_size(at, galley.size() + vec2(14.0, 8.0));
+    let name = paint::text(ui, name, Type::ValueStrong);
+    let value = paint::text(ui, value, Type::ValueSmall);
+    let gap = if value.size().x > 0.0 { 8.0 } else { 0.0 };
+    let wanted = vec2(name.size().x + gap + value.size().x, name.size().y) + PADDING * 2.0;
+    let plate = align.anchor_size(at, wanted);
     let shift = (room.min - plate.min).max(vec2(0.0, 0.0)) + (room.max - plate.max).min(vec2(0.0, 0.0));
     let plate = plate.translate(shift);
-    painter.rect_filled(plate, RADIUS, c.solid);
-    painter.galley(plate.min + vec2(7.0, 4.0), galley, c.on_solid);
+    let layer = egui::LayerId::new(egui::Order::Tooltip, ui.scope_id().with("value-tip"));
+    let painter = ui.ctx().layer_painter(layer);
+    painter.add(c.resting.as_shape(plate, 8));
+    painter.rect(plate, 8, c.raised, Stroke::new(1.0, c.inner_line), egui::StrokeKind::Inside);
+    let end = paint::put(&painter, name, pos2(plate.left() + PADDING.x, plate.center().y), c.ink);
+    let shift = paint::base_shift(Type::ValueStrong, Type::ValueSmall);
+    paint::put(&painter, value, pos2(end + gap, plate.center().y + shift), c.ink_2);
 }
 
 /// Steps asked for by a screen reader.
-fn spoken_steps(ui: &Ui, id: Id) -> isize {
+pub(super) fn spoken_steps(ui: &Ui, id: Id) -> isize {
     use egui::accesskit::Action;
     ui.input(|i| {
         let count = |action| i.num_accesskit_action_requests(id, action) as isize;
@@ -221,7 +241,7 @@ fn set(range: &mut [usize; 2], handle: usize, layer: usize) -> bool {
     std::mem::replace(&mut range[handle], layer) != layer
 }
 
-fn arrow_steps(ui: &Ui, more: Key, less: Key) -> isize {
+pub(super) fn arrow_steps(ui: &Ui, more: Key, less: Key) -> isize {
     ui.input_mut(|i| {
         let scale = if i.modifiers.shift { 10 } else { 1 };
         let mut count = |key| {
@@ -279,23 +299,23 @@ fn graduations(
         let y = y_of(start + i as f32 * step);
         if i == 0 && start > 0.0 {
             // The next object.
-            let edge = scale.right() - 1.0;
-            painter.hline(edge - 30.0..=edge, y, Stroke::new(1.0, c.ink_3));
+            let edge = scale.right() - EDGE;
+            painter.hline(edge - 24.0..=edge, y, Stroke::new(1.0, c.ink_3));
         }
         let inside = y <= ends[0] + 0.5 && y >= ends[1] - 0.5;
         let color = if inside { c.ink_2 } else { c.outline };
         let length = match i {
-            _ if i % 10 == 0 => 12.0,
+            _ if i % 10 == 0 => 11.0,
             _ if i % 5 == 0 => 8.0,
             _ => 5.0,
         };
-        painter.hline(scale.right() - 1.0 - length..=scale.right() - 1.0, y, Stroke::new(1.0, color));
+        painter.hline(scale.right() - EDGE - length..=scale.right() - EDGE, y, Stroke::new(1.0, color));
         let free = taken.iter().all(|t| (t - y).abs() > 14.0)
             // The line between two objects would cross out the number.
             && starts.iter().skip(1).all(|start| (y_of(*start) - y).abs() > 8.0);
         if i % 10 == 0 && i > 0 && last_label - y > 16.0 && free {
             let text = crate::expr::format((i as f32 * step) as f64, 1);
-            let at = pos2(scale.right() - 16.0, y);
+            let at = pos2(scale.right() - EDGE - 14.0, y);
             painter.text(
                 at,
                 Align2::RIGHT_CENTER,
@@ -349,18 +369,20 @@ pub fn move_scrubber(
     }
     let focused = response.has_focus() && focus_visible(ui.ctx());
     let y = rect.top() + 9.0;
-    painter.hline(line.x_range(), y, Stroke::new(1.0, c.outline));
-    painter.hline(line.left()..=x, y, Stroke::new(3.0, c.solid));
-    let fill = if focused || response.dragged() { c.accent } else { c.solid };
+    let groove = |to: f32, color| {
+        let place = Rect::from_x_y_ranges(line.left()..=to, y - GROOVE / 2.0..=y + GROOVE / 2.0);
+        painter.rect_filled(place, GROOVE / 2.0, color);
+    };
+    groove(line.right(), c.press);
+    groove(x, c.solid);
     let told = focused || response.dragged() || response.hovered();
-    knob(ui, pos2(x, y), HANDLE.yx(), fill, told, c.raised);
+    knob(ui, pos2(x, y), HANDLE.yx(), told, focused || response.dragged());
     if told {
-        let text = format!("Move {position} of {count}");
         value_tip(
             ui,
             pos2(x, tip_y),
             Align2::CENTER_BOTTOM,
-            &text,
+            [&format!("Move {position}"), &format!("of {count}")],
             ui.ctx()
                 .content_rect()
                 .intersect(Rect::everything_left_of(rect.right()))

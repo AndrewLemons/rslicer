@@ -1,6 +1,6 @@
 //! The icon set: Lucide outlines plus a few slicing-specific drawings in the same style, stored as SVG bodies.
 //!
-//! Icons rasterise on first use at the exact pixel size needed, into one white texture each that is tinted when painted.
+//! Icons rasterize on first use at the exact pixel size needed, into one white texture each that is tinted when painted.
 
 use std::collections::HashMap;
 use std::sync::OnceLock;
@@ -66,7 +66,7 @@ impl Icon {
         self.entry().0
     }
 
-    /// Paints the icon centred in a square of `size` points.
+    /// Paints the icon centered in a square of `size` points.
     pub fn paint(self, painter: &Painter, center: Pos2, size: f32, color: Color32) {
         let pixels = (size * painter.pixels_per_point()).round().max(1.0);
         let texture = self.texture(painter.ctx(), pixels as u32);
@@ -76,6 +76,21 @@ impl Icon {
         let snap = |v: f32| (v * painter.pixels_per_point()).round() / painter.pixels_per_point();
         let rect = Rect::from_min_size(Pos2::new(snap(min.x), snap(min.y)), Vec2::splat(size));
         painter.image(texture.id(), rect, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), color);
+    }
+
+    /// The same, turned clockwise by `angle` in radians.
+    pub fn paint_turned(self, painter: &Painter, center: Pos2, size: f32, color: Color32, angle: f32) {
+        if angle == 0.0 {
+            return self.paint(painter, center, size, color);
+        }
+        let pixels = (size * painter.pixels_per_point()).round().max(1.0);
+        let texture = self.texture(painter.ctx(), pixels as u32);
+        let rect = Rect::from_center_size(center, Vec2::splat(pixels / painter.pixels_per_point()));
+        let whole = Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0));
+        let mut mesh = egui::Mesh::with_texture(texture.id());
+        mesh.add_rect_with_uv(rect, whole, color);
+        mesh.rotate(egui::emath::Rot2::from_angle(angle), center);
+        painter.add(mesh);
     }
 
     fn texture(self, ctx: &Context, pixels: u32) -> TextureHandle {
@@ -90,8 +105,8 @@ impl Icon {
 
     fn rasterize(self, pixels: u32) -> ColorImage {
         use resvg::{tiny_skia, usvg};
-        // A constant optical weight: large icons get relatively thinner strokes.
-        let stroke = if pixels as f32 > 40.0 { 1.5 } else { 1.75 };
+        // 1.5 pt at 18 pt, as the type beside it. Large drawings get relatively thinner strokes.
+        let stroke = if pixels as f32 > 48.0 { 1.5 } else { 2.0 };
         let svg = format!(
             r##"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="#fff" stroke-width="{stroke}" stroke-linecap="round" stroke-linejoin="round">{}</svg>"##,
             self.entry().1

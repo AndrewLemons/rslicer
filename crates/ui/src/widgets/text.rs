@@ -1,11 +1,12 @@
 use std::borrow::Cow;
 
 use egui::{
-    Align2, Color32, FontSelection, Label, Margin, Response, RichText, Role, Sense, Stroke, TextEdit, Ui,
-    WidgetInfo, vec2,
+    Align2, Color32, FontSelection, Label, Margin, Response, RichText, Role, Sense, TextEdit, Ui, WidgetInfo,
+    vec2,
 };
 
-use crate::theme::{COMPACT_HEIGHT, CONTROL_HEIGHT, RADIUS, Type, colors, focus_visible};
+use super::paint::{self, Look};
+use crate::theme::{COMPACT_HEIGHT, Type, colors, radius, row_height, size, space};
 use crate::{Icon, icon_button};
 
 /// More than fits in any line. Laying out a text takes some hundred times the memory of the text.
@@ -28,30 +29,62 @@ pub fn line(text: &str) -> Cow<'_, str> {
 }
 
 pub fn label(ui: &mut Ui, text: &str, style: Type) -> Response {
-    let c = colors(ui);
-    let color = if matches!(style, Type::Small | Type::ValueSmall) { c.ink_3 } else { c.ink };
-    label_color(ui, text, style, color)
+    label_color(ui, text, style, style.ink(colors(ui)))
+}
+
+fn rich(text: impl Into<String>, style: Type, color: Color32) -> RichText {
+    RichText::new(text).font(style.font()).line_height(Some(style.line_height())).color(color)
 }
 
 pub fn label_color(ui: &mut Ui, text: &str, style: Type, color: Color32) -> Response {
-    ui.add(Label::new(RichText::new(cut(text, PASSAGE)).font(style.font()).color(color)))
+    ui.add(Label::new(rich(cut(text, PASSAGE), style, color)))
 }
 
 /// One line that ends in an ellipsis when it does not fit; egui shows the full text on hover.
 pub fn truncated(ui: &mut Ui, text: &str, style: Type, color: Color32) -> Response {
-    ui.add(Label::new(RichText::new(line(text)).font(style.font()).color(color)).truncate())
+    ui.add(Label::new(rich(line(text), style, color)).truncate())
+}
+
+/// The parts of a shortcut in `cmd+shift+S` notation. `+` itself can be a key, so an empty part stands for it.
+fn key_parts(shortcut: &str) -> impl Iterator<Item = &str> {
+    shortcut.split_inclusive('+').map(|p| if p.len() > 1 { p.trim_end_matches('+') } else { p })
+}
+
+/// A shortcut as plain text, the way menus write it: `⇧⌘S`, or `Ctrl+Shift+S` elsewhere than on a Mac.
+pub fn shortcut_text(ctx: &egui::Context, shortcut: &str) -> String {
+    let mac = ctx.os() == egui::os::OperatingSystem::Mac;
+    let names = key_parts(shortcut).map(|part| match (part.to_ascii_lowercase().as_str(), mac) {
+        ("cmd", true) => "⌘".into(),
+        ("alt", true) => "⌥".into(),
+        ("shift", true) => "⇧".into(),
+        ("delete", true) => "⌫".into(),
+        ("cmd", false) => "Ctrl".into(),
+        ("alt", false) => "Alt".into(),
+        ("shift", false) => "Shift".into(),
+        ("delete", false) => "Del".into(),
+        ("up", _) => "↑".into(),
+        ("down", _) => "↓".into(),
+        ("left", _) => "←".into(),
+        ("right", _) => "→".into(),
+        ("enter", _) => "↵".into(),
+        _ => part.to_uppercase(),
+    });
+    let mut names: Vec<String> = names.collect();
+    if mac {
+        // Apple's order: ⌥⇧⌘.
+        names.sort_by_key(|name| ["⌃", "⌥", "⇧", "⌘"].iter().position(|key| key == name).unwrap_or(9));
+    }
+    names.join(if mac { "" } else { "+" })
 }
 
 /// A keyboard shortcut drawn as key caps. `shortcut` uses `cmd+shift+S` notation.
 pub fn keys(ui: &mut Ui, shortcut: &str) {
+    const CAP: f32 = 18.0;
     let c = colors(ui);
     let mac = ui.ctx().os() == egui::os::OperatingSystem::Mac;
     ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 2.0;
-        // `+` itself can be a key, so an empty part stands for it.
-        for part in
-            shortcut.split_inclusive('+').map(|p| if p.len() > 1 { p.trim_end_matches('+') } else { p })
-        {
+        ui.spacing_mut().item_spacing.x = space::HAIR;
+        for part in key_parts(shortcut) {
             let icon = match part.to_ascii_lowercase().as_str() {
                 "cmd" if mac => Some(Icon::Command),
                 "alt" if mac => Some(Icon::Option),
@@ -69,21 +102,25 @@ pub fn keys(ui: &mut Ui, shortcut: &str) {
                 "alt" => "Alt",
                 other => other,
             };
-            let galley = ui.painter().layout_no_wrap(text.into(), Type::Small.font(), c.ink_2);
-            let width = if icon.is_some() { 18.0 } else { (galley.size().x + 8.0).max(18.0) };
-            let (rect, _) = ui.allocate_exact_size(vec2(width, 18.0), Sense::hover());
-            ui.painter().rect_filled(rect, 3.0, c.sunken);
+            let galley = paint::text(ui, text, Type::Caption);
+            let width = if icon.is_some() { CAP } else { (galley.size().x + 10.0).max(CAP) };
+            let (rect, _) = ui.allocate_exact_size(vec2(width, CAP), Sense::hover());
+            ui.painter().rect_filled(rect, radius::MARK, c.press);
             match icon {
                 Some(icon) => icon.paint(ui.painter(), rect.center(), 12.0, c.ink_2),
-                None => {
-                    ui.painter().galley(
-                        Align2::CENTER_CENTER.anchor_size(rect.center(), galley.size()).min,
-                        galley,
-                        c.ink_2,
-                    );
-                }
+                None => paint::put_center(ui.painter(), galley, rect.center(), c.ink_2),
             }
         }
+    });
+}
+
+/// Keys and what they do now, such as "Esc Cancel".
+pub fn key_hint(ui: &mut Ui, shortcut: &str, meaning: &str) {
+    let c = colors(ui);
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 5.0;
+        keys(ui, shortcut);
+        label_color(ui, meaning, Type::Small, c.ink_2);
     });
 }
 
@@ -96,7 +133,7 @@ pub fn text_field(
     hint: &str,
     width: f32,
 ) -> Response {
-    field(ui, id, name, text, hint, width, CONTROL_HEIGHT, 8, false)
+    field(ui, id, name, text, hint, width, 8, false)
 }
 
 /// A text field for several lines, `rows` high at first.
@@ -140,8 +177,8 @@ pub fn secret_field(
     let mut is_shown = ui.data(|d| d.get_temp::<bool>(id)).unwrap_or(false);
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
-        let button = CONTROL_HEIGHT + 4.0;
-        let response = field(ui, id, name, text, hint, width - button, CONTROL_HEIGHT, 8, !is_shown);
+        let button = COMPACT_HEIGHT + 4.0;
+        let response = field(ui, id, name, text, hint, width - button, 8, !is_shown);
         let (icon, about) = if is_shown { (Icon::EyeOff, "Hide") } else { (Icon::Eye, "Show") };
         if icon_button(ui, icon, &format!("{about} {}", name.to_lowercase())).clicked() {
             is_shown = !is_shown;
@@ -159,7 +196,6 @@ fn field(
     text: &mut String,
     hint: &str,
     width: f32,
-    height: f32,
     left: i8,
     is_hidden: bool,
 ) -> Response {
@@ -174,7 +210,7 @@ fn field(
             .frame(egui::Frame::new().inner_margin(Margin { left, right: 8, top: 0, bottom: 0 }))
             .align(Align2::LEFT_CENTER)
             .desired_width(width - left as f32 - 8.0)
-            .min_size(vec2(width, height)),
+            .min_size(vec2(width, row_height(ui))),
     );
     response.widget_info(|| WidgetInfo {
         label: Some(name.into()),
@@ -185,15 +221,7 @@ fn field(
 }
 
 fn outline(ui: &Ui, response: &Response, background: egui::layers::ShapeIdx) {
-    let c = colors(ui);
-    let stroke = match (response.has_focus(), response.hovered()) {
-        (true, _) => Stroke::new(if focus_visible(ui.ctx()) { 2.0 } else { 1.5 }, c.accent),
-        (_, true) => Stroke::new(1.0, c.ink_3),
-        _ => Stroke::new(1.0, c.outline),
-    };
-    let shape =
-        egui::epaint::RectShape::new(response.rect, RADIUS, c.raised, stroke, egui::StrokeKind::Inside);
-    ui.painter().set(background, shape);
+    ui.painter().set(background, paint::field(ui, response.rect, Look::Well, response, false));
 }
 
 /// A text field with a magnifier and a clear button.
@@ -205,9 +233,14 @@ pub fn search_field(
     hint: &str,
     width: f32,
 ) -> Response {
-    let mut response = field(ui, id, name, text, hint, width, CONTROL_HEIGHT, 28, false);
+    let mut response = field(ui, id, name, text, hint, width, 30, false);
     let c = colors(ui);
-    Icon::Search.paint(ui.painter(), response.rect.left_center() + vec2(15.0, 0.0), 15.0, c.ink_3);
+    Icon::Search.paint(
+        ui.painter(),
+        response.rect.left_center() + vec2(16.0, 0.0),
+        size::ICON_SMALL,
+        c.ink_2,
+    );
     if !text.is_empty() {
         let center = response.rect.right_center() - vec2(COMPACT_HEIGHT / 2.0 + 2.0, 0.0);
         let rect = egui::Rect::from_center_size(center, vec2(COMPACT_HEIGHT, COMPACT_HEIGHT));

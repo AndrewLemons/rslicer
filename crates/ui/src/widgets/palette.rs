@@ -1,11 +1,9 @@
-use egui::{
-    Align2, Area, Color32, Context, Frame, Id, Key, Order, Role, ScrollArea, Sense, Stroke, WidgetInfo, pos2,
-    vec2,
-};
+use egui::{Align2, Area, Color32, Context, Id, Key, Order, Role, ScrollArea, Sense, WidgetInfo, pos2, vec2};
 
-use super::select::elided;
-use super::text::{keys, label, search_field};
-use crate::theme::{FLOATING_RADIUS, RADIUS, Type, colors};
+use super::Surface;
+use super::paint::{self, elided};
+use super::text::{keys, label_color, search_field};
+use crate::theme::{Type, colors, radius, size};
 use crate::{Icon, fuzzy};
 
 /// Something the command palette can find.
@@ -31,7 +29,7 @@ pub struct CommandPalette {
 }
 
 const MAX_RESULTS: usize = 60;
-const ROW: f32 = 34.0;
+const ROW: f32 = 36.0;
 
 impl CommandPalette {
     pub fn is_open(&self) -> bool {
@@ -93,54 +91,46 @@ impl CommandPalette {
             .role(Role::Dialog)
             .accessible_name("Command palette")
             .show(ctx, |ui| {
-                let c = colors(ui);
-                Frame::new()
-                    .fill(c.raised)
-                    .stroke(Stroke::new(1.0, c.line))
-                    .corner_radius(FLOATING_RADIUS)
-                    .shadow(ui.visuals().window_shadow)
-                    .inner_margin(8)
-                    .show(ui, |ui| {
-                        ui.set_width(width - 16.0);
-                        ui.spacing_mut().item_spacing.y = 0.0;
-                        let id = Id::unique("command-palette-query");
-                        let hint = "Search actions, settings, objects and presets";
-                        let field = search_field(ui, id, "Command", &mut self.query, hint, width - 16.0);
-                        if first_frame || !field.has_focus() {
-                            field.request_focus();
-                        }
-                        ui.add_space(6.0);
-                        if self.results.is_empty() {
-                            ui.add_space(20.0);
-                            ui.vertical_centered(|ui| {
-                                label(ui, "Nothing found. Try another word.", Type::Body)
-                            });
-                            ui.add_space(20.0);
-                        }
-                        let height = (screen.height() - 160.0).clamp(120.0, ROW * 11.0);
-                        ScrollArea::vertical().max_height(height).auto_shrink([false, true]).show_rows(
-                            ui,
-                            ROW,
-                            self.results.len(),
-                            |ui, rows| {
-                                if up || down {
-                                    let y = ui.min_rect().top()
-                                        + (self.highlighted as f32 - rows.start as f32) * ROW;
-                                    let row = egui::Rect::from_min_size(
-                                        pos2(ui.min_rect().left(), y),
-                                        vec2(1.0, ROW),
-                                    );
-                                    ui.scroll_to_rect(row, None);
+                Surface::popover().margin(8).show(ui, |ui| {
+                    ui.set_width(width - 16.0);
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    let id = Id::unique("command-palette-query");
+                    let hint = "Search actions, settings, objects and presets";
+                    let field = search_field(ui, id, "Command", &mut self.query, hint, width - 16.0);
+                    if first_frame || !field.has_focus() {
+                        field.request_focus();
+                    }
+                    ui.add_space(6.0);
+                    if self.results.is_empty() {
+                        ui.add_space(20.0);
+                        ui.vertical_centered(|ui| {
+                            let ink = colors(ui).ink_2;
+                            label_color(ui, "Nothing found. Try another word.", Type::Body, ink)
+                        });
+                        ui.add_space(20.0);
+                    }
+                    let height = (screen.height() - 160.0).clamp(120.0, ROW * 11.0);
+                    ScrollArea::vertical().max_height(height).auto_shrink([false, true]).show_rows(
+                        ui,
+                        ROW,
+                        self.results.len(),
+                        |ui, rows| {
+                            if up || down {
+                                let y =
+                                    ui.min_rect().top() + (self.highlighted as f32 - rows.start as f32) * ROW;
+                                let row =
+                                    egui::Rect::from_min_size(pos2(ui.min_rect().left(), y), vec2(1.0, ROW));
+                                ui.scroll_to_rect(row, None);
+                            }
+                            for row in rows {
+                                let index = self.results[row];
+                                if item_row(ui, &items[index], row == self.highlighted) {
+                                    picked = Some(index);
                                 }
-                                for row in rows {
-                                    let index = self.results[row];
-                                    if item_row(ui, &items[index], row == self.highlighted) {
-                                        picked = Some(index);
-                                    }
-                                }
-                            },
-                        );
-                    });
+                            }
+                        },
+                    );
+                });
             });
         if escape || picked.is_some() || (!first_frame && area.response.clicked_elsewhere()) {
             self.close();
@@ -158,8 +148,13 @@ fn item_row(ui: &mut egui::Ui, item: &PaletteItem, highlighted: bool) -> bool {
         (_, true) => c.hover,
         _ => Color32::TRANSPARENT,
     };
-    ui.painter().rect_filled(rect, RADIUS, fill);
-    item.icon.paint(ui.painter(), rect.left_center() + vec2(18.0, 0.0), 16.0, c.ink_2);
+    ui.painter().rect_filled(rect, radius::CONTROL, fill);
+    item.icon.paint(
+        ui.painter(),
+        rect.left_center() + vec2(18.0, 0.0),
+        size::ICON,
+        if highlighted { c.accent } else { c.ink_2 },
+    );
     let mut right = rect.right() - 10.0;
     if !item.shortcut.is_empty() {
         right = super::structure::right_strip(ui, rect.with_max_x(right), |ui| {
@@ -168,13 +163,10 @@ fn item_row(ui: &mut egui::Ui, item: &PaletteItem, highlighted: bool) -> bool {
         });
     }
     let title = elided(ui, &item.title, Type::Body, c.ink, (right - rect.left() - 40.0) * 0.68);
-    let title_right = rect.left() + 38.0 + title.size().x;
-    ui.painter().galley(pos2(rect.left() + 38.0, rect.center().y - title.size().y / 2.0), title, c.ink);
-    let detail = elided(ui, &item.detail, Type::Small, c.ink_3, right - title_right - 12.0);
-    ui.painter().galley(
-        pos2(right - detail.size().x, rect.center().y - detail.size().y / 2.0),
-        detail,
-        c.ink_3,
-    );
+    let y = rect.center().y;
+    let title_right = paint::put(ui.painter(), title, pos2(rect.left() + 38.0, y), c.ink);
+    let faint = if highlighted { c.ink_2 } else { c.ink_3 };
+    let detail = elided(ui, &item.detail, Type::Small, faint, right - title_right - 12.0);
+    paint::put_right(ui.painter(), detail, pos2(right, y), faint);
     response.clicked()
 }

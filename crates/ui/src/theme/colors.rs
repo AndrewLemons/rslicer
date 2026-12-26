@@ -22,6 +22,8 @@ pub struct Colors {
     /// Buttons that are neither primary nor quiet. Translucent.
     pub button: Color32,
     pub button_hover: Color32,
+    /// Around buttons, fields and segments at rest. Invisible unless the contrast is increased.
+    pub edge: Color32,
     /// Hairlines between regions. Decorative, so exempt from the 3:1 rule.
     pub line: Color32,
     /// The edge that panels have on any scene.
@@ -168,12 +170,9 @@ impl Colors {
             press: ink.gamma_multiply(if is_light { 0.10 } else { 0.14 }),
             button: ink.gamma_multiply(if is_light { 0.07 } else { 0.12 }),
             button_hover: ink.gamma_multiply(if is_light { 0.11 } else { 0.18 }),
+            edge: if is_strong { outline } else { Color32::TRANSPARENT },
             line,
-            inner_line: match (is_light, is_strong) {
-                (_, true) => line,
-                (true, _) => line,
-                (false, _) => Color32::from_white_alpha(15),
-            },
+            inner_line: if is_light || is_strong { line } else { Color32::from_white_alpha(15) },
             outline,
             ink,
             ink_2,

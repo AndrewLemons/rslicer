@@ -1,11 +1,11 @@
 use egui::{
-    Align2, Color32, CursorIcon, Id, InnerResponse, Key, Rect, Response, Role, Sense, Stroke, Ui, UiBuilder,
+    Color32, CursorIcon, Id, InnerResponse, Key, Rect, Response, Role, Sense, Stroke, Ui, UiBuilder,
     WidgetInfo, pos2, vec2,
 };
 
-use super::select::elided;
+use super::paint::{self, elided};
 use crate::Icon;
-use crate::theme::{COMPACT_HEIGHT, CONTROL_HEIGHT, RADIUS, Type, colors, focus_ring};
+use crate::theme::{COMPACT_HEIGHT, Type, colors, focus_ring, motion, radius, row_height, size, space};
 
 /// A full-width hairline.
 pub fn hairline(ui: &mut Ui) {
@@ -49,7 +49,7 @@ impl<'a> Section<'a> {
         let c = colors(ui);
         let mut open =
             self.force.unwrap_or_else(|| ui.data(|d| d.get_temp(self.id)).unwrap_or(self.default_open));
-        let (_, rect) = ui.allocate_space(vec2(ui.available_width(), CONTROL_HEIGHT));
+        let (_, rect) = ui.allocate_space(vec2(ui.available_width(), row_height(ui)));
         let response = ui.interact(rect, self.id, Sense::click());
         if response.clicked() {
             open = !open;
@@ -68,29 +68,60 @@ impl<'a> Section<'a> {
         ui.ctx().accesskit_node_builder(self.id, |node| node.set_expanded(open));
         if ui.is_rect_visible(rect) {
             if response.hovered() {
-                ui.painter().rect_filled(rect, RADIUS, c.hover);
+                ui.painter().rect_filled(rect, radius::CONTROL, c.hover);
             }
-            let chevron = if open { Icon::ChevronDown } else { Icon::ChevronRight };
-            chevron.paint(ui.painter(), rect.left_center() + vec2(8.0, 0.0), 14.0, c.ink_3);
-            let detail = rect.right_center() - vec2(6.0, 0.0);
-            let detail = ui.painter().text(
-                detail,
-                Align2::RIGHT_CENTER,
-                crate::line(self.detail),
-                Type::Small.font(),
-                c.ink_3,
-            );
-            let galley = elided(ui, self.title, Type::Strong, c.ink, rect.width() - detail.width() - 34.0);
-            ui.painter().galley(
-                pos2(rect.left() + 19.0, rect.center().y - galley.size().y / 2.0),
-                galley,
-                c.ink,
-            );
+            disclosure(ui, self.id, rect.left() + 10.0, rect.center().y, open);
+            let detail = paint::text(ui, self.detail, Type::Caption);
+            let right = paint::put_right(ui.painter(), detail, rect.right_center() - vec2(8.0, 0.0), c.ink_3);
+            let left = rect.left() + 22.0;
+            let galley = elided(ui, self.title, Type::Heading, c.ink_2, right - 8.0 - left);
+            paint::put(ui.painter(), galley, pos2(left, rect.center().y), c.ink_2);
             focus_ring(ui, &response, rect);
         }
-        let inner = open.then(|| body(ui));
+        let inner = disclosed(ui, self.id, open, body);
         InnerResponse::new(inner, response)
     }
+}
+
+/// The arrow of what opens and closes. It turns.
+pub(super) fn disclosure(ui: &Ui, id: Id, x: f32, y: f32, open: bool) {
+    let t = motion::toggled(ui.ctx(), id.with("arrow"), open, motion::PANEL);
+    Icon::ChevronRight.paint_turned(
+        ui.painter(),
+        pos2(x, y),
+        size::ICON_SMALL,
+        colors(ui).ink_3,
+        t * std::f32::consts::FRAC_PI_2,
+    );
+}
+
+/// Shows `body` while open, and lets it grow and shrink on the way.
+pub fn disclosed<R>(ui: &mut Ui, id: Id, open: bool, body: impl FnOnce(&mut Ui) -> R) -> Option<R> {
+    let id = id.with("body");
+    let t = motion::toggled(ui.ctx(), id, open, motion::PANEL);
+    if t <= 0.0 {
+        return None;
+    }
+    let known: Option<f32> = ui.data(|d| d.get_temp(id));
+    let (t, known) = match known {
+        Some(height) if t < 1.0 => (t, height),
+        // How high it is, is known after the first time.
+        _ => (1.0, 0.0),
+    };
+    let outer = ui.available_rect_before_wrap();
+    let mut child = ui.new_child(UiBuilder::new().max_rect(outer));
+    if t < 1.0 {
+        let visible = Rect::from_min_size(outer.min, vec2(outer.width(), known * t)).expand2(vec2(8.0, 0.0));
+        child.set_clip_rect(ui.clip_rect().intersect(visible));
+    }
+    let inner = body(&mut child);
+    let content = child.min_rect();
+    ui.data_mut(|d| d.insert_temp(id, content.height()));
+    ui.allocate_rect(
+        Rect::from_min_size(content.min, vec2(content.width(), content.height() * t)),
+        Sense::hover(),
+    );
+    Some(inner)
 }
 
 /// A row of a tree or list.
@@ -177,7 +208,7 @@ impl<'a> TreeRow<'a> {
 
     pub fn show(self, ui: &mut Ui) -> TreeRowResponse {
         let c = colors(ui);
-        let (_, rect) = ui.allocate_space(vec2(ui.available_width(), CONTROL_HEIGHT));
+        let (_, rect) = ui.allocate_space(vec2(ui.available_width(), row_height(ui)));
         let row = ui.interact(rect, self.id, Sense::click_and_drag());
         let text = crate::line(self.text);
         row.widget_info(|| WidgetInfo::selected(Role::TreeItem, ui.is_enabled(), self.selected, &*text));
@@ -194,13 +225,15 @@ impl<'a> TreeRow<'a> {
             (_, true) => c.hover,
             _ => Color32::TRANSPARENT,
         };
-        ui.painter().rect_filled(rect, RADIUS, fill);
+        ui.painter().rect_filled(rect, radius::CONTROL, fill);
         let mut x = rect.left() + 4.0 + self.depth as f32 * 14.0;
         if let Some(expanded) = self.expanded {
             let hit = Rect::from_center_size(pos2(x + 8.0, rect.center().y), vec2(18.0, COMPACT_HEIGHT));
             let chevron = ui.interact(hit, self.id.with("chevron"), Sense::click() - Sense::FOCUSABLE);
-            let icon = if expanded { Icon::ChevronDown } else { Icon::ChevronRight };
-            icon.paint(ui.painter(), hit.center(), 14.0, if chevron.hovered() { c.ink } else { c.ink_3 });
+            if chevron.hovered() {
+                ui.painter().circle_filled(hit.center(), 9.0, c.press);
+            }
+            disclosure(ui, self.id, hit.center().x, hit.center().y, expanded);
             toggled = chevron.clicked();
             if row.has_focus() {
                 let key = if expanded { Key::ArrowLeft } else { Key::ArrowRight };
@@ -209,22 +242,22 @@ impl<'a> TreeRow<'a> {
         }
         x += if self.flat { 4.0 } else { 18.0 };
         if let Some((icon, color)) = self.icon {
-            icon.paint(ui.painter(), pos2(x + 8.0, rect.center().y), 16.0, color);
-            x += 21.0;
+            let color = if self.selected { c.accent } else { color };
+            icon.paint(ui.painter(), pos2(x + 8.0, rect.center().y), size::ICON, color);
+            x += size::ICON + space::S;
         }
         let right = trailing.left() - 4.0;
-        let detail = pos2(right, rect.center().y);
-        let detail = ui.painter().text(
+        let detail = paint::text(ui, self.detail, Type::Caption);
+        let end = paint::put_right(
+            ui.painter(),
             detail,
-            Align2::RIGHT_CENTER,
-            crate::line(self.detail),
-            Type::Small.font(),
-            c.ink_3,
+            pos2(right, rect.center().y),
+            if self.selected { c.ink_2 } else { c.ink_3 },
         );
         let ink = if self.muted { c.ink_3 } else { c.ink };
         let style = if self.selected { Type::Strong } else { Type::Body };
-        let galley = elided(ui, &text, style, ink, right - detail.width() - 6.0 - x);
-        ui.painter().galley(pos2(x, rect.center().y - galley.size().y / 2.0), galley, ink);
+        let galley = elided(ui, &text, style, ink, end - 6.0 - x);
+        paint::put(ui.painter(), galley, pos2(x, rect.center().y), ink);
         focus_ring(ui, &row, rect.shrink(1.0));
         TreeRowResponse { row, toggled, trailing }
     }
@@ -239,17 +272,17 @@ pub fn tabs<T: PartialEq + Copy>(ui: &mut Ui, value: &mut T, options: &[(T, &str
         for (option, text) in options {
             let selected = option == value;
             let style = if selected { Type::Strong } else { Type::Body };
-            let galley = ui.painter().layout_no_wrap((*text).into(), style.font(), Color32::PLACEHOLDER);
+            let galley = paint::text(ui, text, style);
             let (rect, response) = ui.allocate_exact_size(vec2(galley.size().x + 16.0, 32.0), Sense::click());
             response.widget_info(|| WidgetInfo::selected(Role::Tab, true, selected, text));
             let ink = if selected || response.hovered() { c.ink } else { c.ink_2 };
-            ui.painter().galley(rect.center() - galley.size() / 2.0, galley, ink);
+            paint::put_center(ui.painter(), galley, rect.center(), ink);
             if selected {
                 let bar = Rect::from_min_max(
                     pos2(rect.left() + 8.0, rect.bottom() - 2.0),
                     rect.max - vec2(8.0, 0.0),
                 );
-                ui.painter().rect_filled(bar, 0.0, c.ink);
+                ui.painter().rect_filled(bar, 1.0, c.ink);
             }
             focus_ring(ui, &response, rect.shrink(2.0));
             if response.clicked() && !selected {

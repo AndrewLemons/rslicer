@@ -1,23 +1,23 @@
 use egui::style::ScrollAnimation;
 use egui::{
-    Align2, Color32, Id, Key, Popup, Rect, Response, Role, ScrollArea, Sense, Stroke, StrokeKind, Ui,
-    WidgetInfo, pos2, vec2,
+    Align2, Color32, Id, Key, Popup, Rect, Response, Role, ScrollArea, Sense, Ui, WidgetInfo, pos2, vec2,
 };
 
+use super::paint::{self, Look, elided};
 use super::text::search_field;
-use crate::theme::{CONTROL_HEIGHT, RADIUS, Type, colors, focus_ring};
+use crate::theme::{COMPACT_HEIGHT, Type, colors, focus_ring, radius, row_height, size};
 use crate::{Icon, fuzzy};
 
 #[derive(Clone, Copy, Default)]
 pub struct SelectItem<'a> {
     pub label: &'a str,
-    /// Shown greyed on the right.
+    /// Shown grayed on the right.
     pub detail: &'a str,
     /// Items sharing a group appear under one heading. Keep them adjacent.
     pub group: &'a str,
     /// A small sign after the label, and what it means.
     pub mark: Option<(Icon, &'a str)>,
-    /// Whether it is among the user's favourites. `None` for what cannot be one.
+    /// Whether it is among the user's favorites. `None` for what cannot be one.
     pub star: Option<bool>,
     /// More about it, shown while the pointer rests on it.
     pub tip: &'a str,
@@ -46,7 +46,8 @@ pub struct Select<'a> {
     id: Id,
     width: f32,
     list_width: f32,
-    height: f32,
+    look: Look,
+    ink: Option<Color32>,
     placeholder: &'a str,
     strong: bool,
     detail: &'a str,
@@ -72,14 +73,15 @@ impl<'a> Select<'a> {
             id,
             width: 160.0,
             list_width: 0.0,
-            height: CONTROL_HEIGHT,
+            look: Look::Well,
+            ink: None,
             placeholder: "Choose…",
             strong: false,
             detail: "",
         }
     }
 
-    /// Greyed text at the right end of the closed control.
+    /// Grayed text at the right end of the closed control.
     pub fn detail(mut self, text: &'a str) -> Self {
         self.detail = text;
         self
@@ -106,6 +108,19 @@ impl<'a> Select<'a> {
         self
     }
 
+    /// For rows of settings: no outline at rest, and only as wide as its text, up to `width`.
+    pub fn quiet(mut self) -> Self {
+        self.look = Look::Quiet;
+        self.strong = true;
+        self
+    }
+
+    /// Another ink than the usual one, such as the secondary one for an inherited value.
+    pub fn ink(mut self, ink: Color32) -> Self {
+        self.ink = Some(ink);
+        self
+    }
+
     /// Shows the control and returns the index of a newly picked item.
     pub fn show(
         self,
@@ -121,7 +136,7 @@ impl<'a> Select<'a> {
         (response, picked)
     }
 
-    /// The same for items that can be favourites.
+    /// The same for items that can be favorites.
     pub fn show_starred(
         self,
         ui: &mut Ui,
@@ -130,7 +145,14 @@ impl<'a> Select<'a> {
     ) -> (Response, Option<Pick>) {
         let c = colors(ui);
         let text = selected.and_then(|i| items.get(i)).map_or(self.placeholder, |item| item.label);
-        let (_, rect) = ui.allocate_space(vec2(self.width, self.height));
+        let style = if self.strong { Type::Strong } else { Type::Body };
+        let is_quiet = self.look == Look::Quiet;
+        let (width, height) = if is_quiet {
+            ((paint::text(ui, text, style).size().x + 32.0).min(self.width), COMPACT_HEIGHT)
+        } else {
+            (self.width, row_height(ui))
+        };
+        let (_, rect) = ui.allocate_space(vec2(width, height));
         let response = ui.interact(rect, self.id, Sense::click());
         let popup_id = Popup::default_response_id(&response);
         let was_open = Popup::is_id_open(ui.ctx(), popup_id);
@@ -141,28 +163,31 @@ impl<'a> Select<'a> {
         });
         ui.ctx().accesskit_node_builder(self.id, |node| node.set_expanded(was_open));
 
-        let fill = if was_open {
-            c.press
-        } else if response.hovered() {
-            c.hover
-        } else {
-            c.raised
-        };
-        let border = if response.hovered() { c.ink_3 } else { c.outline };
-        ui.painter().rect(rect, RADIUS, fill, Stroke::new(1.0, border), StrokeKind::Inside);
-        let ink = if selected.is_some() { c.ink } else { c.ink_3 };
-        let style = if self.strong { Type::Strong } else { Type::Body };
-        let room = rect.width() - 30.0;
+        let mut shape = paint::field(ui, rect, self.look, &response, false);
+        if was_open {
+            (shape.fill, shape.stroke) = (c.raised, egui::Stroke::new(1.0, c.outline));
+        } else if response.has_focus() {
+            // The ring says so, and only to those who use the keyboard.
+            shape.fill = if is_quiet { Color32::TRANSPARENT } else { c.sunken };
+            shape.stroke = egui::Stroke::new(1.0, c.edge);
+        }
+        ui.painter().add(shape);
+        let ink = if selected.is_some() { self.ink.unwrap_or(c.ink) } else { c.ink_3 };
+        let room = rect.width() - 31.0;
         let galley = elided(ui, text, style, ink, room);
         // The name goes first where there is not enough room for both.
         let left = room - galley.size().x - 12.0;
         if !self.detail.is_empty() && left > 24.0 {
             let detail = elided(ui, self.detail, Type::Small, c.ink_3, left);
-            let at = pos2(rect.right() - 24.0 - detail.size().x, rect.center().y - detail.size().y / 2.0);
-            ui.painter().galley(at, detail, c.ink_3);
+            paint::put_right(ui.painter(), detail, rect.right_center() - vec2(24.0, 0.0), c.ink_3);
         }
-        ui.painter().galley(pos2(rect.left() + 8.0, rect.center().y - galley.size().y / 2.0), galley, ink);
-        Icon::ChevronDown.paint(ui.painter(), rect.right_center() - vec2(13.0, 0.0), 14.0, c.ink_2);
+        paint::put(ui.painter(), galley, rect.left_center() + vec2(8.0, 0.0), ink);
+        Icon::ChevronDown.paint(
+            ui.painter(),
+            rect.right_center() - vec2(13.0, 0.0),
+            size::ICON_SMALL,
+            c.ink_2,
+        );
         focus_ring(ui, &response, rect);
 
         // Down opens a closed list, as native combo boxes do.
@@ -276,7 +301,7 @@ fn list(ui: &mut Ui, state_id: Id, items: &[SelectItem], selected: Option<usize>
                 ui.add_space(6.0);
                 ui.horizontal(|ui| {
                     ui.add_space(8.0);
-                    super::label(ui, group, Type::Small);
+                    super::label(ui, group, Type::Heading);
                 });
                 ui.add_space(2.0);
             }
@@ -299,7 +324,7 @@ fn list(ui: &mut Ui, state_id: Id, items: &[SelectItem], selected: Option<usize>
                 continue;
             }
             let fill = if response.hovered() || row == position { c.hover } else { Color32::TRANSPARENT };
-            ui.painter().rect_filled(rect, RADIUS, fill);
+            ui.painter().rect_filled(rect, radius::CONTROL, fill);
             if Some(index) == selected {
                 Icon::Check.paint(ui.painter(), rect.left_center() + vec2(14.0, 0.0), 14.0, c.accent);
             }
@@ -311,7 +336,7 @@ fn list(ui: &mut Ui, state_id: Id, items: &[SelectItem], selected: Option<usize>
                 star.widget_info(|| WidgetInfo::labeled(Role::Button, true, &label));
                 if on || response.hovered() || star.hovered() || star.has_focus() {
                     let ink = if on || star.hovered() { c.ink } else { c.ink_3 };
-                    // A filled one and an outline, so that the colour does not stand alone.
+                    // A filled one and an outline, so that the color does not stand alone.
                     if on {
                         ui.painter().circle_filled(place.center(), 9.0, c.accent_soft);
                     }
@@ -336,7 +361,8 @@ fn list(ui: &mut Ui, state_id: Id, items: &[SelectItem], selected: Option<usize>
                 Type::Small.font(),
                 c.ink_3,
             );
-            let galley = elided(ui, item.label, Type::Body, c.ink, {
+            let style = if Some(index) == selected { Type::Strong } else { Type::Body };
+            let galley = elided(ui, item.label, style, c.ink, {
                 let mark = if item.mark.is_some() { 20.0 } else { 0.0 };
                 rect.width() - detail.width() - 36.0 - end - mark
             });
@@ -362,16 +388,4 @@ fn list(ui: &mut Ui, state_id: Id, items: &[SelectItem], selected: Option<usize>
     });
     ui.data_mut(|d| d.insert_temp(state_id, state));
     picked
-}
-
-pub(crate) fn elided(
-    ui: &Ui,
-    text: &str,
-    style: Type,
-    color: Color32,
-    width: f32,
-) -> std::sync::Arc<egui::Galley> {
-    let mut job = egui::text::LayoutJob::simple_singleline(crate::line(text).into(), style.font(), color);
-    job.wrap = egui::text::TextWrapping::truncate_at_width(width.max(8.0));
-    ui.painter().layout_job(job)
 }
