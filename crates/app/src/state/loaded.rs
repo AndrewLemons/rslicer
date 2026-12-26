@@ -74,7 +74,7 @@ impl Workspace {
             ..Need::default()
         };
         let needs: Vec<Need> = (0..self.document().filament_count()).map(need).collect();
-        supplies(&needs, &spools, |slot| self.named(Scope::Filament, slot).name)
+        supplies(&needs, &spools, |slot| self.presets().filament_name(slot))
     }
 
     /// What the connection to the printer of the project is called.
@@ -92,7 +92,7 @@ impl Workspace {
         let needs = self.needs();
         let name = |slot: usize| match needs.iter().find(|need| need.slot == slot) {
             Some(need) if is_viewing => need.material.clone(),
-            _ => self.named(Scope::Filament, slot).name,
+            _ => self.presets().filament_name(slot),
         };
         supplies(&needs, &spools, name)
     }

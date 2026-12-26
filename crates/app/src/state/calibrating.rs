@@ -195,6 +195,6 @@ mod tests {
         let trial = w.trial().cloned().unwrap();
         assert_eq!(w.other_filament(&trial), None);
         w.choose_filament(0, &crate::state::project::tests::key("rslicer:bambu/petg-hf"));
-        assert!(w.other_filament(&trial).unwrap().ends_with("is PETG HF now."));
+        assert!(w.other_filament(&trial).unwrap().ends_with("is Bambu PETG HF now."));
     }
 }

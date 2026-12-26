@@ -327,6 +327,9 @@ Kept small on purpose: the things people ask for, not a layout engine.
 - **One menu to choose a filament of the project**: its color with its number, its name, and where the connected printer has
   it. The tree, the selection, the layer rule and the library open the same one; lists in forms (*Calibrate*, *Send*) draw
   the same rows. Only the brush lays its filaments out side by side: they change with every few strokes.
+- **Filaments are called what people call them** (`state::resolved::filament_name`): maker first, *Elegoo PETG*, *Bambu PLA
+  Basic*, in lists, messages, facts and tooltips; a chip with little room leaves the maker out. What users named themselves
+  is called just that.
 - **Lists say each thing once.** A filament shows its name, and its material or maker; the maker is the heading. A quality
   shows its layer height. Favorites and what was last used come first. A mark says what is tuned for the printer in use, and what
   it means is a hover away. Only what fits the printer is offered.
@@ -345,8 +348,9 @@ Kept small on purpose: the things people ask for, not a layout engine.
 - **Undo covers everything** in the project: transforms, settings, presets, plates, names. A drag is one step. Toasts for
   destructive actions carry *Undo*. Undo also takes back what was done to the user's own presets: saving, renaming,
   copying, deleting and importing one. The file is then exactly as it was. If another program changed it since, it stays.
-- **Messages about errors stay** until they are dismissed. At most three are shown, with a count of the rest and
-  *Dismiss all*, so a run of notices cannot push an error out.
+- **Messages about errors stay** until they are dismissed. At most three are shown, as one column of equal cards, with a
+  count of the rest and *Dismiss all*, so a run of notices cannot push an error out. They begin with what happened (*Could
+  not open “Bracket.3mf”*); why, and where the file is, is behind *Details*. While a dialog asks something they wait.
 - **Changes come along to another preset**: one value for all nozzles stays that, others go to the same nozzle. A change also
   survives a preset that happens to have the same value; if that is so for some of the nozzles only, a message says so,
   because a list does not tell the user's values from the preset's. What has no place there is named, with *Undo*.
@@ -358,7 +362,9 @@ Kept small on purpose: the things people ask for, not a layout engine.
   *Slice automatically* is an option in the Slice menu.
 - **Problems** come from live validation (off plate, collisions, unsupported overhangs, incompatible filament). *Show me* frames
   the object, or opens and flashes the setting.
-- **Command palette** (⌘K): actions, settings (with current value), objects, presets, plates in one list. Before anything is typed it
+- **Command palette** (⌘K): actions, settings (with current value), objects, presets, plates in one list. It
+  opens in the place of the Places capsule, so there is one field to type in. Actions that match by name come first, three
+  at most if settings match too. Before anything is typed it
   offers what is likely: things to do with the selection by its name, the next step towards a print, then the last commands.
 - **Nothing blocks.** Import, slicing, arranging, saving run as jobs. Slicing shows its progress in the primary button; any other job shows as a pill under the Places capsule
   with its text, progress and *Cancel*, and leaves when it is done.

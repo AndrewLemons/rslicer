@@ -6,6 +6,8 @@ use rslicer_presets::{Kind, Libraries, Offers, PresetKey};
 use rslicer_ui::{Icon, SelectItem};
 
 use crate::state::family::Family;
+use crate::state::guide::quality::by_height;
+use crate::state::resolved::offer_name;
 use crate::state::units::layer_height;
 use crate::view::rgb;
 
@@ -66,7 +68,7 @@ impl Rows {
             filaments.extend(brand.materials.iter().flat_map(|material| &material.filaments).map(|one| {
                 Row {
                     key: one.key.clone(),
-                    name: one.name.clone(),
+                    name: offer_name(one),
                     detail: one.material.clone(),
                     family: Some(Family::of(&one.material)),
                     group: group.clone(),
@@ -81,9 +83,10 @@ impl Rows {
         let makers: Arc<str> =
             if model.is_empty() { "By its maker".into() } else { format!("Made for the {model}").into() };
         let (own, general): (Arc<str>, Arc<str>) = (OWN.into(), "For printers in general".into());
-        let mut processes: Vec<Row> = offers
-            .processes
-            .iter()
+        let mut processes: Vec<_> = offers.processes.iter().collect();
+        processes.sort_by_key(|one| (!one.is_own, !one.is_makers, by_height(one)));
+        let processes: Vec<Row> = processes
+            .into_iter()
             .map(|one| Row {
                 key: one.key.clone(),
                 name: one.name.clone(),
@@ -104,11 +107,9 @@ impl Rows {
                 tip: description(libraries, &one.key),
             })
             .collect();
-        // Within each group they stay in the order of their layer heights.
-        processes.sort_by_key(|row| (!row.is_own, !row.is_tuned));
         Self {
-            filaments: with_first(filaments, &first, true),
-            processes: with_first(processes, &offers.first_processes, false),
+            filaments: with_first(filaments, &first),
+            processes: with_first(processes, &offers.first_processes),
             tuned: if model.is_empty() {
                 "Tuned for your printer".into()
             } else {
@@ -166,20 +167,14 @@ impl Rows {
 }
 
 /// Puts copies of the first ones above all others.
-fn with_first(rows: Vec<Row>, first: &[PresetKey], has_makers: bool) -> Vec<Row> {
+fn with_first(rows: Vec<Row>, first: &[PresetKey]) -> Vec<Row> {
     if rows.len() < SHORT {
         return rows;
     }
     let group: Arc<str> = FIRST.into();
     let copy = |key: &PresetKey| {
         let row = rows.iter().find(|row| row.key == *key)?;
-        // Without the heading of the maker, the row has to say it.
-        let detail = match (has_makers, row.detail.as_str()) {
-            (true, "") => row.group.to_string(),
-            (true, material) => format!("{} · {material}", row.group),
-            (false, detail) => detail.to_owned(),
-        };
-        Some(Row { group: group.clone(), detail, is_first: true, ..row.clone() })
+        Some(Row { group: group.clone(), is_first: true, ..row.clone() })
     };
     let mut all: Vec<Row> = first.iter().filter_map(copy).collect();
     all.extend(rows);

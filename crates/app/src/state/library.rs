@@ -10,6 +10,8 @@ use rslicer_ui::fuzzy;
 
 use super::catalogue::Scope;
 use super::family::Family;
+use super::guide::quality::by_height;
+use super::resolved::offer_name;
 use super::shelf::{Imported, Review, Task, finding_text};
 use super::stage::{InspectorPage, LibraryTab, Sheet, Surface};
 use super::workspace::{NoteKind, Workspace, counted, printer_detail};
@@ -517,14 +519,19 @@ impl Workspace {
                 .filter(|one| !one.is_own)
                 .map(|one| {
                     let group = if one.brand.is_empty() { "Without a maker" } else { &one.brand };
-                    let entry =
-                        entry(&one.key, &one.name, one.material.clone(), one.is_tuned, one.is_favorite);
+                    let entry = entry(
+                        &one.key,
+                        &offer_name(one),
+                        one.material.clone(),
+                        one.is_tuned,
+                        one.is_favorite,
+                    );
                     (group.to_owned(), entry)
                 })
                 .collect(),
             Kind::Process => {
                 let mut all: Vec<_> = offers.processes.iter().filter(|one| !one.is_own).collect();
-                all.sort_by_key(|one| !one.is_makers);
+                all.sort_by_key(|one| (!one.is_makers, by_height(one)));
                 let of = |one: &rslicer_presets::ProcessOffer| match (one.is_makers, model.is_empty()) {
                     (true, true) => "By its maker".to_owned(),
                     (true, false) => format!("Made for the {model}"),

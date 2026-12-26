@@ -7,9 +7,6 @@ use rslicer_ui::{Button, CommandPalette, PaletteRow, key_hint, label_color, shor
 use super::{Layout, Shell};
 use crate::state::palette::{Destination, Found, Palette};
 
-/// How far below the top row it begins.
-const DROP: f32 = space::XXL * 2.0;
-
 #[derive(Default)]
 pub struct PaletteView {
     list: CommandPalette,
@@ -76,7 +73,8 @@ impl Shell {
                 }
             })
             .collect();
-        let at = pos2(layout.middle(CommandPalette::WIDTH), layout.stage.top() + DROP);
+        // It takes the place of the capsule with the field that opened it, so that there is one field to type in.
+        let at = pos2(layout.places.center().x, layout.places.top());
         let (mut takes_over, mut gives_up) = (false, false);
         let shown = view.list.show(&ctx, at, layout.window, &rows, recording.is_some(), |ui| {
             let c = colors(ui);

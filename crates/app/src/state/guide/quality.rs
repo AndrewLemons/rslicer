@@ -34,6 +34,16 @@ pub fn quality_name(name: &str, height: Option<f64>, nozzle: f64) -> String {
     }
 }
 
+/// Sorts what is called by its height alone before what adds something to that: *Optimal*, then *Optimal, high quality*.
+pub fn by_height(offer: &ProcessOffer) -> (i64, bool) {
+    (offer.layer_height.map_or(i64::MAX, micrometers), offer.name.contains(','))
+}
+
+/// Whole ones, so that heights can be compared.
+fn micrometers(height: f64) -> i64 {
+    (height * 1000.0).round() as i64
+}
+
 #[derive(Clone, PartialEq, Debug)]
 pub struct QualityTile {
     pub key: PresetKey,
@@ -91,8 +101,6 @@ fn short(name: &str, word: &str) -> String {
 /// The tile in use between its neighbors. Many printers have several presets for a layer height: each height counts once.
 fn around(in_use: QualityTile, offers: &[ProcessOffer]) -> Vec<QualityTile> {
     let Some(height) = in_use.layer_height else { return vec![in_use] };
-    // In whole micrometers, so that heights can be compared.
-    let micrometers = |height: f64| (height * 1000.0).round() as i64;
     let height = micrometers(height);
     let mut others: Vec<(i64, &ProcessOffer)> = offers
         .iter()

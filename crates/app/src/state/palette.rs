@@ -10,10 +10,10 @@ use rslicer_ui::{Icon, fuzzy};
 
 use super::catalogue::Scope;
 use super::command::Command;
+use super::resolved::offer_name;
 use super::settings_list::Target;
 use super::stage::{InspectorPage, PrinterPage, Surface};
 use super::workspace::{PrinterEntry, Request, Workspace, counted, file_name};
-use crate::engine::Severity;
 use crate::state::units::layer_height;
 
 /// Where something in the palette leads.
@@ -112,6 +112,8 @@ impl Section {
     }
 }
 
+/// So many actions stand above the settings that a query finds as well.
+const FEW_ACTIONS: usize = 3;
 /// So many commands are offered again.
 const REMEMBERED: usize = 5;
 /// A value longer than this says nothing in a line.
@@ -156,7 +158,7 @@ impl Palette {
         };
         let w = &*w;
         let is_offered = |command: &Command| *command != Command::Palette && w.can(*command);
-        let problems = w.problems(w.plate()).filter(|problem| problem.severity == Severity::Error).count();
+        let problems = w.obstacle_count();
         if problems > 0 {
             let title = format!("Show {}", counted(problems, "problem"));
             add(Section::Now, Icon::OctagonX, &title, String::new(), String::new(), Destination::Problems);
@@ -222,9 +224,9 @@ impl Palette {
         let filaments =
             offers.brands.iter().flat_map(|brand| &brand.materials).flat_map(|one| &one.filaments);
         for one in filaments {
-            let detail = if count > 1 { format!("For filament {}", slot + 1) } else { one.brand.clone() };
+            let detail = if count > 1 { format!("For filament {}", slot + 1) } else { one.material.clone() };
             let words = format!("{} {} preset", one.brand, one.material);
-            let title = format!("Use filament {}", one.name);
+            let title = format!("Use filament {}", offer_name(one));
             let target = Destination::Filament(slot, one.key.clone());
             add(Section::Presets, Icon::Spool, &title, detail, words, target);
         }
@@ -283,6 +285,16 @@ impl Palette {
                 hits.sort_by_key(|&(score, index)| (-score, index));
             }
             found.sort_by_key(|(_, hits)| hits.first().map_or(0, |(score, _)| -score));
+            // There are many settings and few actions: one that is asked for by its name must not end up below them.
+            if is_named
+                && let Some(actions) = found.iter().position(|(section, _)| *section == Section::Actions)
+            {
+                found[..=actions].rotate_right(1);
+                if found.iter().any(|(section, hits)| *section == Section::Settings && !hits.is_empty()) {
+                    found[0].1.sort_by_key(|&(_, index)| !self.says(index, query));
+                    found[0].1.truncate(FEW_ACTIONS);
+                }
+            }
             if found.iter().all(|(_, hits)| hits.is_empty()) {
                 let others = self.entries.iter().enumerate();
                 let others = others.filter(|(_, entry)| entry.section == Section::Otherwise);
@@ -503,8 +515,18 @@ mod tests {
         let nothing = titles(&mut w, "qqqqq");
         assert!(nothing[0].0.as_ref().unwrap().starts_with("Nothing found"), "{nothing:?}");
         assert_eq!(nothing[0].1, "Find a setting", "a way on");
-        let headings = titles(&mut w, "la").iter().filter(|(heading, _)| heading.is_some()).count();
-        assert!(headings > 1);
+    }
+
+    #[test]
+    fn a_few_actions_stand_above_the_settings() {
+        let mut w = workspace();
+        w.run(Command::AddCube);
+        let found = titles(&mut w, "la");
+        assert_eq!(found[0].0.as_deref(), Some("Actions"), "{found:?}");
+        let settings = found.iter().position(|(heading, _)| heading.as_deref() == Some("Settings")).unwrap();
+        assert!(settings <= FEW_ACTIONS);
+        let actions: Vec<_> = found[..settings].iter().map(|(_, title)| title.as_str()).collect();
+        assert!(actions.contains(&"Lay flat") && actions.contains(&"Layer heights"), "{actions:?}");
     }
 
     #[test]

@@ -561,7 +561,10 @@ impl Workspace {
             }
             _ => scope.label().to_owned(),
         };
-        format!("{what} · {}", self.named(scope, slot).name)
+        let named = self.named(scope, slot);
+        // The height of the layers is a setting on its own, and there is no room for it here.
+        let name = if scope == Scope::Print { named.name } else { named.text() };
+        format!("{what} · {name}")
     }
 
     /// An object has only settings that it can differ in.

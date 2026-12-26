@@ -367,7 +367,7 @@ impl Workspace {
 
     /// What a plate is printed with now.
     pub(super) fn setup_in_short(&self) -> SetupInShort {
-        let named = |slot| (project::color(self.document(), slot), self.named(Scope::Filament, slot).name);
+        let named = |slot| (project::color(self.document(), slot), self.presets().filament_name(slot));
         SetupInShort {
             printer: self.name_of_printer().unwrap_or_default(),
             quality: self.named(Scope::Print, 0).text(),

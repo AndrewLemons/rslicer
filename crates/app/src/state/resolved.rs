@@ -6,7 +6,10 @@ use std::sync::{Arc, OnceLock};
 use rslicer_config::validate::validate;
 use rslicer_config::{DynamicConfig, Lookup, OptionId, Per};
 use rslicer_model::{BuildVolume, Document, Setup, Shared};
-use rslicer_presets::{ChainError, ComposeError, Composition, Kind, Libraries, LibraryId, Part, PresetKey};
+use rslicer_presets::{
+    ChainError, ComposeError, Composition, FilamentOffer, Kind, Libraries, LibraryId, OwnLibrary, Part,
+    PresetKey,
+};
 
 use super::catalogue::{self, Scope, Variant};
 
@@ -141,10 +144,28 @@ impl Resolved {
 }
 
 pub fn name_of(libraries: &Libraries, kind: Kind, key: &PresetKey) -> String {
-    match libraries.find(kind, key) {
-        Some(found) => found.entry().name.to_string(),
-        None => key.id.to_string(),
+    let Some(found) = libraries.find(kind, key) else { return key.id.to_string() };
+    let name = &*found.entry().name;
+    // What users called something themselves is its name.
+    if kind != Kind::Filament || key.library == OwnLibrary::id() || is_foreign(key) {
+        return name.to_owned();
     }
+    let brand = libraries.summary(found).ok().and_then(|summary| summary.shown.brand);
+    filament_name(brand.as_deref().unwrap_or_default(), name)
+}
+
+/// A filament as people call it, with its maker first: "Elegoo PETG", "Bambu PLA Basic". The name of a preset leaves the
+/// maker out as often as not.
+pub fn filament_name(brand: &str, name: &str) -> String {
+    let brand = brand.trim();
+    let brand = brand.strip_suffix(" Lab").unwrap_or(brand);
+    let is_said = name.get(..brand.len()).is_some_and(|start| start.eq_ignore_ascii_case(brand));
+    if is_said { name.to_owned() } else { format!("{brand} {name}") }
+}
+
+/// The same for one that can be chosen.
+pub fn offer_name(offer: &FilamentOffer) -> String {
+    if offer.is_own { offer.name.clone() } else { filament_name(&offer.brand, &offer.name) }
 }
 
 /// Whether a preset came with the project.
@@ -185,5 +206,19 @@ fn in_plain_words(error: &ComposeError, libraries: &Libraries) -> String {
             super::catalogue::catalogue().find(*id).map_or(id.name(), |setting| &setting.title)
         ),
         error => format!("The presets cannot be used: {error}"),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_filament_is_called_by_its_maker_and_its_kind() {
+        assert_eq!(filament_name("Elegoo", "PETG"), "Elegoo PETG");
+        assert_eq!(filament_name("Bambu Lab", "PLA Basic"), "Bambu PLA Basic");
+        assert_eq!(filament_name("Bambu Lab", "Bambu PLA Basic"), "Bambu PLA Basic");
+        assert_eq!(filament_name("eSUN", "ESUN PLA+"), "ESUN PLA+");
+        assert_eq!(filament_name("", "My PLA"), "My PLA");
     }
 }

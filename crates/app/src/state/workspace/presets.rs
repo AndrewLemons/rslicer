@@ -15,7 +15,7 @@ use crate::state::models::{BAMBU, Model, nozzles_in_words};
 use crate::state::origins::{self, Origin};
 use crate::state::prefs::{Damage, LastUsed, parse_key};
 use crate::state::project::{first_color, gather_changes};
-use crate::state::resolved::is_foreign;
+use crate::state::resolved::{filament_name, is_foreign};
 use crate::state::units::layer_height;
 
 /// Where versions before the libraries kept presets, in files of OrcaSlicer.
@@ -31,6 +31,7 @@ pub(super) struct Cached {
 /// A preset for people: `Standard · 0.20 mm`, or `PLA Basic`.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Named {
+    /// Of a filament without its maker, for where there is little room. See [`Self::text`].
     pub name: String,
     /// Of filaments.
     pub brand: String,
@@ -43,7 +44,7 @@ impl Named {
     pub fn text(&self) -> String {
         match self.layer_height {
             Some(height) => format!("{} · {}", self.name, layer_height(height)),
-            None => self.name.clone(),
+            None => filament_name(&self.brand, &self.name),
         }
     }
 }
@@ -383,12 +384,17 @@ impl Workspace {
             part.settings.get(key).and_then(|list: rslicer_config::List<Arc<str>>| list.first().cloned())
         };
         match scope {
-            Scope::Filament => Named {
-                name,
-                brand: first(keys::MATERIAL_VENDOR).unwrap_or_default().to_string(),
-                material: first(keys::MATERIAL_TYPE).unwrap_or_default().to_string(),
-                layer_height: None,
-            },
+            Scope::Filament => {
+                let is_own = part.preset.library == OwnLibrary::id();
+                let found = self.resolved.libraries.find(Kind::Filament, &part.preset);
+                Named {
+                    name: found.map_or(name, |found| found.entry().name.to_string()),
+                    // What users named themselves is called just that.
+                    brand: first(keys::MATERIAL_VENDOR).filter(|_| !is_own).unwrap_or_default().to_string(),
+                    material: first(keys::MATERIAL_TYPE).unwrap_or_default().to_string(),
+                    layer_height: None,
+                }
+            }
             Scope::Print => {
                 // Of the preset, also while the user prints with another one.
                 let saved = self.presets().saved(scope, slot);
