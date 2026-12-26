@@ -83,6 +83,7 @@ comparison. To repeat it with the reference app in `.reference`: `cargo parity r
 - [PARITY.md](docs/PARITY.md): what must match OrcaSlicer, and the tools that check it
 - [SECURITY.md](docs/SECURITY.md): what files of strangers may and may not do
 - [DESIGN.md](docs/DESIGN.md): the design of the app
+- [PRESETS.md](docs/PRESETS.md): preset files, libraries, versions and the commands for them; [SETTINGS.md](docs/SETTINGS.md) lists every setting
 - [PROFILES.md](docs/PROFILES.md): how the presets were made from those of OrcaSlicer
 - [PACKAGING.md](docs/PACKAGING.md): the app bundle, other systems, licences of dependencies
 

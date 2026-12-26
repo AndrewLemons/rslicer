@@ -368,11 +368,30 @@ Each preset of a project is one of these (`Origin`):
 ## Command line
 
 ```
-rslicer library list | add <address or folder> | remove <id> | update [id] | new <folder> | check <folder>
-rslicer preset  list | show <id> | explain <id> [setting] | new | validate <file> | upgrade <file>
-rslicer preset  import <Orca file or folder>          # into your library
-rslicer slice --printer bambu/p1s --nozzle 0.4 --filament bambu/pla-basic --process bambu/standard-0.20 ...
+rslicer library list | add <address or folder> | accept <id> | refuse <id> | remove <id>
+rslicer library update [id] [--check] [--to V | --latest | --back]
+rslicer library new <folder> | check <folder> | pack <folder>
+rslicer preset  list [--kind K] [--for <printer>] [--nozzle D] [--search text] | show <id>
+rslicer preset  explain <id> [setting or group] [--printer <id> --nozzle D]
+rslicer preset  new <name> --extends <id> [--set name=value] | validate <file> | upgrade <file>
+rslicer preset  import <Orca file, bundle or data folder>      # into your library
+rslicer slice model.stl --printer bambu/p1s --nozzle 0.4 --filament bambu/pla-basic --process bambu/standard-0.20
 ```
+
+Every command takes `--json` and `--datadir`. `--printer`, `--filament` and `--process` take an id, the name of one of
+your own presets, or a file (`.toml` is ours, `.json` is OrcaSlicer's). Exit codes: 0 done, 1 failed or mistakes found,
+2 wrong arguments, 4 waiting for your agreement to something that could do harm.
+
+## Maintaining it
+
+| To | Do |
+| --- | --- |
+| add a setting | add it to its group in `crates/config/options/`, with `orca = "..."` if Orca has it; run `cargo xtask settings`. No schema change. |
+| rename or remove a setting, or change what a value means | raise `SCHEMA`, add `crates/config/migrations/<n>.toml` (see the README there), run `cargo xtask settings`. Files of the old schema keep loading. |
+| add a fact or a header field | add it in `rslicer-presets` and to the tables above; raise the schema only if older programs would misread files that use it. |
+| add or fix a preset in the official library | edit the file in `library/`; `rslicer library check library` must report nothing. Raise `version` in `library/library.toml` for a release. |
+| take over a newer OrcaSlicer's profiles | see [PROFILES.md](PROFILES.md). Once `library/` has been edited by hand, port changes file by file: `cargo xtask convert-orca` overwrites it. |
+| publish a release of a library | `rslicer library pack <folder> --url <where it will be>` writes the archive and its `index.toml` entry. |
 
 ## Crates
 
