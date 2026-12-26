@@ -15,7 +15,7 @@ The app is for the kind of processor it was built on. It has:
   whether the app may use it, which it needs to find and reach printers. `NSBonjourServices` must list what
   `crates/device` looks for.
 - The icon, drawn from `assets/icon.svg` in all sizes.
-- `LICENSE` and `THIRD-PARTY.txt`, the notices and licences of everything that is part of the programs.
+- `LICENSE` and `THIRD-PARTY.txt`, the notices and licenses of everything that is part of the programs.
 
 The command does nothing with `/Applications`, with what opens which file or with other settings of the system. File paths of
 the machine that builds are kept out of the programs.
@@ -24,7 +24,7 @@ The signature is ad hoc: it has no identity and is only good for the machine tha
 the app until the user allows it under Privacy & Security. Since the signature changes with every build, macOS may ask
 again for the local network and for passwords in the keychain.
 
-### For others: Developer ID and notarisation
+### For others: Developer ID and notarization
 
 This needs a paid Apple developer account and is never done by our tools. Sign the inner program first, with the
 hardened runtime, then the app:
@@ -48,9 +48,9 @@ There are no packages. `cargo build --release -p rslicer-app -p rslicer-cli` mak
 On Linux the build needs the development files of Fontconfig, Wayland and xkbcommon.
 `cargo xtask notice <target> THIRD-PARTY.txt` writes the notices that have to go with them.
 
-## Licences and other languages
+## Licenses and other languages
 
-`cargo xtask licenses` looks at everything the programs are built from on macOS, Linux and Windows. It fails for licences
+`cargo xtask licenses` looks at everything the programs are built from on macOS, Linux and Windows. It fails for licenses
 that do not go with the AGPL, version 3, and for crates that compile C or C++ or link a library. The few exceptions are
 listed with their reasons in `crates/xtask/src/licenses.rs`. As a proof, CI builds with `CC` and `CXX` set to a program that
 always fails.

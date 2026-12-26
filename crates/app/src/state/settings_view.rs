@@ -861,15 +861,6 @@ impl Workspace {
         known.map(one).collect()
     }
 
-    /// Keeps the changes of a preset: in it if it is the user's own, or else by asking for the name of a new one.
-    pub fn keep_changes(&mut self, scope: Scope, slot: usize) {
-        if self.can_save_preset(scope, slot) {
-            self.save_preset(scope, slot, None);
-        } else if self.key(scope, slot).is_some() {
-            self.show(Surface::Page(InspectorPage::SavePreset(scope, slot)));
-        }
-    }
-
     /// Why a new preset cannot have this name. `Some("")` as long as nothing was typed.
     pub fn name_problem(&self, scope: Scope, name: &str) -> Option<&'static str> {
         if name.trim().is_empty() {
@@ -1238,8 +1229,8 @@ mod tests {
     fn changes_become_a_preset_after_asking_for_a_name() {
         let mut w = workspace();
         w.set_setting(&Target::Print, "wall.loops", Some("5"), None);
-        w.keep_changes(Scope::Print, 0);
-        assert_eq!(*w.stage().page(), InspectorPage::SavePreset(Scope::Print, 0));
+        assert!(!w.can_save_preset(Scope::Print, 0), "it is not of the user");
+        w.show(Surface::Page(InspectorPage::SavePreset(Scope::Print, 0)));
         assert_eq!(w.name_problem(Scope::Print, " "), Some(""));
         w.save_new_preset(Scope::Print, 0, " Sturdy ", Offered::Anywhere);
         assert_eq!(
@@ -1249,7 +1240,8 @@ mod tests {
         assert!(w.name_problem(Scope::Print, "sturdy").is_some_and(|why| !why.is_empty()));
         // From now on one click is enough.
         w.set_setting(&Target::Print, "wall.loops", Some("6"), None);
-        w.keep_changes(Scope::Print, 0);
+        assert!(w.can_save_preset(Scope::Print, 0));
+        w.save_preset(Scope::Print, 0, None);
         assert_eq!((w.change_count(Scope::Print, 0), w.stage().page()), (0, &InspectorPage::Settings));
     }
 }

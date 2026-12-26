@@ -238,22 +238,6 @@ impl<'a> Select<'a> {
         (response, picked)
     }
 
-    /// The same for what is easier to recognize than to read: `body` fills what opens, and closes it with `ui.close()`.
-    pub fn show_with<R>(
-        self,
-        ui: &mut Ui,
-        chosen: Option<&str>,
-        body: impl FnOnce(&mut Ui) -> R,
-    ) -> (Response, Option<R>) {
-        let (name, width) = (self.name, self.list_width.max(self.width));
-        let (response, _) = self.closed(ui, chosen.map(|text| (text, None)));
-        let shown = popup(&response, name, width).show(|ui| {
-            ui.set_width(width - 8.0);
-            body(ui)
-        });
-        (response, shown.map(|shown| shown.inner))
-    }
-
     /// The control at rest, and whether what belongs to it opens now.
     fn closed(self, ui: &mut Ui, chosen: Option<(&str, Option<Swatch>)>) -> (Response, bool) {
         let c = colors(ui);

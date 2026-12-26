@@ -140,18 +140,6 @@ pub fn progress_text(status: &PrinterStatus) -> Option<String> {
     Some(text)
 }
 
-/// The same with the layer.
-pub fn progress_facts(status: &PrinterStatus) -> Option<String> {
-    let mut text = progress_text(status)?;
-    let job = status.job.as_ref()?;
-    if !gets_ready(status)
-        && let (Some(layer), Some(layers)) = (job.layer, job.layers.filter(|layers| *layers > 0))
-    {
-        text += &format!(" · layer {layer} of {layers}");
-    }
-    Some(text)
-}
-
 /// The state in words that take less room, the shortest last. There is always a word, as a sign alone says little.
 pub fn brief_texts(mood: Mood, status: Option<&PrinterStatus>) -> Vec<String> {
     let progress = status.filter(|status| status.activity.is_busy()).and_then(|status| {
@@ -919,7 +907,6 @@ mod tests {
             (progress_text(&status).as_deref(), progress(&status)),
             (Some("0% · 20 min left"), Some(0.0))
         );
-        assert_eq!(progress_facts(&status).as_deref(), Some("0% · 20 min left · layer 1 of 51"));
     }
 
     #[test]

@@ -1,5 +1,5 @@
-//! Checks what the programs are built from: licences that go with ours, and no C or C++. Also collects the texts of the
-//! licences, which have to come with the programs.
+//! Checks what the programs are built from: licenses that go with ours, and no C or C++. Also collects the texts of the
+//! licenses, which have to come with the programs.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write;
@@ -17,7 +17,7 @@ const PROGRAMS: [&str; 2] = ["rslicer-app", "rslicer-cli"];
 /// Systems that the programs are for.
 pub const TARGETS: [&str; 3] = ["aarch64-apple-darwin", "x86_64-unknown-linux-gnu", "x86_64-pc-windows-msvc"];
 
-/// Licences under which something may become part of a program under the AGPL, version 3. The ones without a comment ask
+/// Licenses under which something may become part of a program under the AGPL, version 3. The ones without a comment ask
 /// for little more than a notice.
 const COMPATIBLE: [&str; 13] = [
     "0BSD",
@@ -182,12 +182,12 @@ impl Graph {
 }
 
 fn is_compatible(license: Option<&str>) -> Result<(), String> {
-    let license = license.ok_or("does not state a licence")?;
+    let license = license.ok_or("does not state a license")?;
     let expression = Expression::parse_mode(license, ParseMode::LAX)
-        .map_err(|error| format!("the licence `{license}` is not understood: {}", error.reason))?;
+        .map_err(|error| format!("the license `{license}` is not understood: {}", error.reason))?;
     let is_met = expression
         .evaluate(|requirement| requirement.license.id().is_some_and(|id| COMPATIBLE.contains(&id.name)));
-    is_met.then_some(()).ok_or_else(|| format!("the licence `{license}` does not go with the AGPL"))
+    is_met.then_some(()).ok_or_else(|| format!("the license `{license}` does not go with the AGPL"))
 }
 
 pub fn check() -> anyhow::Result<()> {
@@ -201,12 +201,12 @@ pub fn check() -> anyhow::Result<()> {
         }
     }
     println!(
-        "All licences go with the AGPL, and there is no C or C++ (up to {count} packages for each system)."
+        "All licenses go with the AGPL, and there is no C or C++ (up to {count} packages for each system)."
     );
     Ok(())
 }
 
-/// Names of files with the text of a licence or with what it wants to be told.
+/// Names of files with the text of a license or with what it wants to be told.
 fn is_notice(name: &str) -> bool {
     let name = name.to_ascii_lowercase();
     ["license", "licence", "copying", "notice", "copyright", "unlicense"].iter().any(|n| name.starts_with(n))
@@ -232,7 +232,7 @@ fn texts_of(package: &Package) -> anyhow::Result<Vec<String>> {
     files.iter().map(read).collect()
 }
 
-/// The text of a licence for packages that do not bring it.
+/// The text of a license for packages that do not bring it.
 fn usual_text(package: &Package) -> anyhow::Result<String> {
     let license = package.license.as_deref().unwrap_or_default();
     let expression = Expression::parse_mode(license, ParseMode::LAX)
@@ -279,7 +279,7 @@ pub fn notice(target: &str) -> anyhow::Result<String> {
         by_text.entry(text.trim().to_owned()).or_default().insert(what.to_owned());
     }
     let boost = "Voronoi diagrams: after Boost.Polygon, Copyright Andrii Sydorchuk 2010-2012";
-    let text = spdx::license_id("BSL-1.0").context("the licence of Boost is not known")?.text();
+    let text = spdx::license_id("BSL-1.0").context("the license of Boost is not known")?.text();
     list.insert(boost.to_owned());
     by_text.entry(text.trim().to_owned()).or_default().insert(boost.to_owned());
 
@@ -306,7 +306,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn licences_are_understood() {
+    fn licenses_are_understood() {
         for good in
             ["MIT", "MIT/Apache-2.0", "GPL-2.0-only OR ISC", "Apache-2.0 WITH LLVM-exception", "MPL-2.0"]
         {
