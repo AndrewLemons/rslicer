@@ -1,10 +1,10 @@
-//! What the application adds to a document: colours of filaments, and settings of presets where the panel looks for them.
+//! What the application adds to a document: colors of filaments, and settings of presets where the panel looks for them.
 
 use rslicer_config::{DynamicConfig, Lookup, OptionId, PresetKind, Value, color::parse_color, keys};
 use rslicer_model::{Color, Document, Setup};
 use rslicer_presets::{Composition, Part};
 
-/// Colours for new filament slots, apart in hue and lightness.
+/// Colors for new filament slots, apart in hue and lightness.
 pub const FILAMENT_COLORS: [[u8; 3]; 8] = [
     [0xE9, 0xE6, 0xDC],
     [0xD9, 0x5B, 0x2B],
@@ -25,7 +25,7 @@ pub fn set_color(document: &mut Document, slot: usize, [r, g, b]: [u8; 3]) {
     document.set_color(slot, Color::rgb(r, g, b));
 }
 
-/// The colour a slot starts with: that of the filament, if its preset says so.
+/// The color a slot starts with: that of the filament, if its preset says so.
 pub fn first_color(slot: usize, filament: Option<&Part>) -> [u8; 3] {
     let colors = filament.map(|part| part.settings.get_or_default(keys::MATERIAL_COLOR));
     match colors.iter().flat_map(|colors| colors.first()).find(|color| !color.is_empty()) {
@@ -38,7 +38,7 @@ pub fn first_color(slot: usize, filament: Option<&Part>) -> [u8; 3] {
 /// What does not go with the filaments stays where it is.
 pub fn gather_changes(setup: &mut Setup, composition: &Composition) {
     let ids: Vec<OptionId> = setup.project.ids().collect();
-    // Colours and the like belong to the slots of the project, although Orca writes some of them into filaments.
+    // Colors and the like belong to the slots of the project, although Orca writes some of them into filaments.
     for id in ids.into_iter().filter(|id| !id.is_grouped_with(keys::PROJECT_FILAMENT_COLORS)) {
         let Some(value) = setup.project.value(id).cloned() else { continue };
         let is_taken = if id.is_in(PresetKind::Process) {

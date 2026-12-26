@@ -253,7 +253,7 @@ impl ViewportPanel {
         let document = w.document();
         let overhang = 90.0 - w.support_threshold() as f32;
         let medium = if as_printed { None } else { w.medium() };
-        // The colour of the filament would mix with that of the paint.
+        // The color of the filament would mix with that of the paint.
         let plain = medium.filter(|m| *m != Medium::Color).map(|_| if dark { [0x9A; 3] } else { [0xC4; 3] });
         let misplaced = if as_printed { Vec::new() } else { w.misplaced() };
         let only_overhangs = medium == Some(Medium::Supports) && w.easel.brush.only_overhangs;
@@ -443,7 +443,7 @@ fn pick(w: &Workspace, ray: &Ray, section: Option<SectionPlane>) -> Option<Pick>
         for part in object.solids() {
             let matrix = matrix(&(place * part.transform));
             let inverse = matrix.inverse();
-            // Not normalised, so distances mean the same for every part.
+            // Not normalized, so distances mean the same for every part.
             let local = Ray {
                 origin: inverse.transform_point3(ray.origin),
                 direction: inverse.transform_vector3(ray.direction),

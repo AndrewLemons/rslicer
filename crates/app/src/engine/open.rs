@@ -25,9 +25,9 @@ use crate::state::resolved::Resolved;
 
 /// Endings of files with G-code, which is shown and cannot be changed.
 pub const GCODE: [&str; 5] = ["gcode", "gco", "g", "ngc", "nc"];
-/// Patches of colour smaller than this, in mm, are not followed.
+/// Patches of color smaller than this, in mm, are not followed.
 const DETAIL: f64 = 0.2;
-/// How many filaments a model with many colours is painted with at first.
+/// How many filaments a model with many colors is painted with at first.
 pub const FEW_COLORS: usize = 4;
 
 /// What was in a file.
@@ -46,25 +46,25 @@ pub struct Models {
     pub problems: Vec<Problem>,
 }
 
-/// Models with more than one colour, before each colour has a filament.
+/// Models with more than one color, before each color has a filament.
 pub struct Coloring {
     scene: Arc<Scene>,
     pub colors: Vec<Tint>,
     painted: Painted,
 }
 
-/// One colour of a model.
+/// One color of a model.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub struct Tint {
     pub color: [u8; 3],
     /// Its number in the file, counted from zero.
     number: usize,
-    /// The file has only the number. The colour is there to tell it from the others.
+    /// The file has only the number. The color is there to tell it from the others.
     is_made_up: bool,
 }
 
 impl Tint {
-    /// The filament for exactly this colour, if there is one. Without a colour, it is the one with the same number.
+    /// The filament for exactly this color, if there is one. Without a color, it is the one with the same number.
     pub fn exact(&self, filaments: &[[u8; 3]]) -> Option<usize> {
         if self.is_made_up {
             return (self.number < filaments.len()).then_some(self.number);
@@ -73,7 +73,7 @@ impl Tint {
     }
 }
 
-/// What says where the colours are.
+/// What says where the colors are.
 enum Painted {
     /// The filament numbers in the objects.
     Numbers,
@@ -222,7 +222,7 @@ fn models_of(project: threemf::Project) -> Models {
 }
 
 impl Coloring {
-    /// Finds colours for models whose surfaces have any, `most` at the most.
+    /// Finds colors for models whose surfaces have any, `most` at the most.
     fn find(scene: Arc<Scene>, most: usize, ctx: &JobCtx) -> Result<Self, FormatError> {
         let cancelled = || ctx.check().is_err();
         let monitor = Monitor { cancelled: Some(&cancelled), progress: None };
@@ -234,7 +234,7 @@ impl Coloring {
         Ok(Self { scene, colors, painted: Painted::Surfaces(palette) })
     }
 
-    /// A single colour is no reason to ask anything.
+    /// A single color is no reason to ask anything.
     fn settle(self, mut objects: Vec<Object>) -> Models {
         if self.colors.len() > 1 {
             return Models { objects, colors: Some(self), problems: Vec::new() };
@@ -247,17 +247,17 @@ impl Coloring {
         Models { objects, colors: None, problems: Vec::new() }
     }
 
-    /// Whether there can be more or fewer colours.
+    /// Whether there can be more or fewer colors.
     pub fn can_vary(&self) -> bool {
         matches!(self.painted, Painted::Surfaces(_))
     }
 
-    /// The same models with another number of colours.
+    /// The same models with another number of colors.
     pub fn with_colors(&self, most: usize, ctx: &JobCtx) -> Result<Self, EngineError> {
         Self::find(self.scene.clone(), most, ctx).map_err(|e| failed(Path::new("the model"), e, false))
     }
 
-    /// The most similar of some filaments for each colour.
+    /// The most similar of some filaments for each color.
     pub fn nearest(&self, filaments: &[[u8; 3]]) -> Vec<usize> {
         let nearest = |tint: &Tint| {
             if tint.is_made_up {
@@ -270,7 +270,7 @@ impl Coloring {
         self.colors.iter().map(nearest).collect()
     }
 
-    /// The objects with a filament slot for each colour.
+    /// The objects with a filament slot for each color.
     pub fn apply(&self, slots: &[usize]) -> Vec<Object> {
         let mut scene = Scene::clone(&self.scene);
         if let Painted::Surfaces(palette) = &self.painted {

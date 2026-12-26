@@ -326,7 +326,7 @@ fn is_same(setup: &Setup, other: &Setup, place: &Place) -> bool {
     }
 }
 
-/// The presets of the user for as many filaments as `old` has, in its colours.
+/// The presets of the user for as many filaments as `old` has, in its colors.
 fn instead_of(old: &Setup, mut mine: Setup) -> Setup {
     if let Some(last) = mine.filaments.last().cloned() {
         mine.filaments.resize(old.filaments.len().max(mine.filaments.len()), last);

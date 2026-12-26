@@ -309,7 +309,7 @@ impl App {
             if let (Some(inner), false) = (v.inner_rect, v.minimized.unwrap_or(false)) {
                 let maximized = v.maximized.unwrap_or(false) || v.fullscreen.unwrap_or(false);
                 let old = self.shell.workspace.prefs.window;
-                // A maximised window keeps the size to return to.
+                // A maximized window keeps the size to return to.
                 let place = match (maximized, old) {
                     (true, Some(old)) => Window { maximized, ..old },
                     // Stored in points of an unscaled interface, which is what the window is created with.

@@ -209,7 +209,7 @@ impl Shell {
             if turn.transform_vector3(face.normal.as_vec3()).dot(towards) >= 0.0 {
                 continue;
             }
-            // A little smaller, so that neighbours can be told apart.
+            // A little smaller, so that neighbors can be told apart.
             let shrunk = |p: &DVec3| place.transform_point3(p.lerp(face.centre, 0.06).as_vec3());
             let outline: Vec<Pos2> = face.outline.iter().filter_map(|p| self.project(shrunk(p))).collect();
             let outline = blunt(&outline);

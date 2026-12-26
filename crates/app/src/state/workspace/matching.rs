@@ -1,16 +1,16 @@
-//! Filaments for the colours of a model that was just added. The model changes with every choice, so that the viewport shows
+//! Filaments for the colors of a model that was just added. The model changes with every choice, so that the viewport shows
 //! what comes out.
 
 use super::*;
 use crate::engine::{Coloring, Tint};
 
-/// As many colours as a model can be reduced to.
+/// As many colors as a model can be reduced to.
 pub const MOST_COLORS: usize = 16;
 
 pub struct Matching {
     pub name: String,
     coloring: Arc<Coloring>,
-    /// The filament slot of each colour.
+    /// The filament slot of each color.
     slots: Vec<usize>,
     pub most: usize,
     /// The objects in the document, in the order of the file.
@@ -31,12 +31,12 @@ impl Matching {
         self.coloring.apply(&self.slots)
     }
 
-    /// Each colour with its filament slot.
+    /// Each color with its filament slot.
     pub fn colors(&self) -> impl ExactSizeIterator<Item = (Tint, usize)> + '_ {
         self.coloring.colors.iter().copied().zip(self.slots.iter().copied())
     }
 
-    /// Whether the number of colours is a matter of choice.
+    /// Whether the number of colors is a matter of choice.
     pub fn can_vary(&self) -> bool {
         self.coloring.can_vary()
     }
@@ -47,13 +47,13 @@ impl Workspace {
         self.rematch(|slots, _| slots[color] = slot);
     }
 
-    /// Gives each colour the filament that is most like it.
+    /// Gives each color the filament that is most like it.
     pub fn match_nearest(&mut self) {
         let filaments = self.filament_colors();
         self.rematch(|slots, coloring| *slots = coloring.nearest(&filaments));
     }
 
-    /// Adds filaments in the colours of the model, like the first one but for the colour. Colours that are there already are
+    /// Adds filaments in the colors of the model, like the first one but for the color. Colors that are there already are
     /// used.
     pub fn match_new(&mut self) {
         let Some(matching) = &self.matching else { return };
@@ -82,7 +82,7 @@ impl Workspace {
         self.rematch(|old, _| *old = slots);
     }
 
-    /// Reduces the model to another number of colours.
+    /// Reduces the model to another number of colors.
     pub fn match_count(&mut self, most: usize) {
         let Some(matching) = &mut self.matching else { return };
         let most = most.clamp(2, MOST_COLORS);

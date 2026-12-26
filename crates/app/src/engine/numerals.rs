@@ -32,7 +32,7 @@ pub fn width(text: &str) -> usize {
     text.chars().map(|c| shape(c)[0].len() + 1).sum::<usize>().saturating_sub(1)
 }
 
-/// A text in the XY plane, centred on the Y axis, with its feet on the X axis, and raised from there along Z.
+/// A text in the XY plane, centered on the Y axis, with its feet on the X axis, and raised from there along Z.
 pub fn numerals(text: &str, square: f64, depth: f64) -> Mesh {
     let (columns, mut left) = (width(text), 0);
     let mut filled = vec![[false; TALL]; columns];

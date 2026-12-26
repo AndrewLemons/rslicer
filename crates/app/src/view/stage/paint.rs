@@ -132,7 +132,7 @@ fn ink(w: &Workspace, medium: Medium, state: State) -> [u8; 3] {
 }
 
 impl ViewportPanel {
-    /// The paint of a part to draw over it. Colours are part of the model; other paint shows while its tool is in use.
+    /// The paint of a part to draw over it. Colors are part of the model; other paint shows while its tool is in use.
     pub(super) fn paint_instances(
         &mut self,
         ctx: &egui::Context,
@@ -307,7 +307,7 @@ impl Shell {
         let radius = brush.radius as f32 / self.viewport.view.camera.mm_per_point(at, rect.height());
         let c = colors(ui);
         let painter = ui.painter_at(rect);
-        // Two lines, so that it shows on any colour.
+        // Two lines, so that it shows on any color.
         painter.circle_stroke(center, radius + 1.0, Stroke::new(1.0, c.raised));
         painter.circle_stroke(center, radius, Stroke::new(1.0, c.ink));
         if brush.tip == Tip::Ball {

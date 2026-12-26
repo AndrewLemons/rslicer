@@ -345,7 +345,7 @@ fn new_connections_start_with_what_the_printer_is_usually_reached_by() {
 }
 
 #[test]
-fn favourites_and_what_was_used_come_first() {
+fn favorites_and_what_was_used_come_first() {
     let mut w = workspace();
     let offers = w.offers();
     let last = offers.brands.last().unwrap().materials.last().unwrap().filaments.last().unwrap();
@@ -622,7 +622,7 @@ fn project_files_not_understood_are_kept_when_saving() {
     }
 }
 
-/// Writes a colour PLY: a cube of the given size whose bottom has another colour than the rest.
+/// Writes a color PLY: a cube of the given size whose bottom has another color than the rest.
 fn two_colored(path: &Path, size: f32) {
     let mesh = rslicer_mesh::shapes::cuboid(size.into(), size.into(), size.into());
     let mut text = format!(
@@ -646,7 +646,7 @@ fn two_colored(path: &Path, size: f32) {
 }
 
 #[test]
-fn colours_of_models_become_filaments() {
+fn colors_of_models_become_filaments() {
     let folder = tempfile::tempdir().unwrap();
     let path = folder.path().join("two.ply");
     two_colored(&path, 20.0);
@@ -1361,7 +1361,7 @@ fn copies_of_unsaved_work_have_no_keys_of_printers() {
     assert_eq!((w.document().objects.len(), key(&w).as_str()), (1, ""));
 }
 
-/// The project that OrcaSlicer itself brings along: a badge in several colours without settings.
+/// The project that OrcaSlicer itself brings along: a badge in several colors without settings.
 #[test]
 #[ignore = "needs .reference"]
 fn the_badge_of_the_reference_opens_arranged_and_can_be_sliced() {

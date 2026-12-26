@@ -1,4 +1,4 @@
-//! Painting supports, seams, colours and fuzzy skin onto parts.
+//! Painting supports, seams, colors and fuzzy skin onto parts.
 
 use std::collections::HashMap;
 

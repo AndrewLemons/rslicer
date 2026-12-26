@@ -322,7 +322,7 @@ impl Draft<'_> {
         let wide = width("000") as f64 * square + 3.0;
         let height = tall * f64::from(steps);
         let (left, right) = (-(GAP + wide) / 2.0, (GAP + DEEP) / 2.0);
-        // The whole is centred, as objects are.
+        // The whole is centered, as objects are.
         let middle = (DEEP - wide) / 2.0;
         let (left, right) = (left - middle, right - middle);
         let mut parts = vec![

@@ -155,6 +155,58 @@ fn the_first_run_asks_for_the_printer() {
 }
 
 #[test]
+fn the_first_run_needs_no_mouse() {
+    let mut harness = window_with(900.0, 600.0, Prefs::default());
+    harness.run_steps(4);
+    // The search has the focus from the start.
+    harness.event(egui::Event::Text("prusa mk4s".into()));
+    harness.run_steps(4);
+    press(&mut harness, Modifiers::NONE, Key::Enter);
+    harness.run_steps(4);
+    harness.get_by_role_and_label(Role::Button, "Use this printer");
+    // One step back, and on again.
+    press(&mut harness, Modifiers::NONE, Key::Escape);
+    harness.run_steps(4);
+    assert!(harness.query_by_label("Use this printer").is_none());
+    press(&mut harness, Modifiers::NONE, Key::Enter);
+    harness.run_steps(4);
+    press(&mut harness, Modifiers::NONE, Key::Enter);
+    settle(&mut harness);
+    assert_eq!(workspace(&mut harness).printer_model(), "Prusa MK4S");
+    assert!(harness.query_by_role(Role::Dialog).is_none(), "the empty stage waits for a model");
+}
+
+#[test]
+fn a_question_is_answered_with_the_keyboard() {
+    let mut harness = window(1200.0, 780.0);
+    workspace(&mut harness).run(Command::AddCube);
+    settle(&mut harness);
+    workspace(&mut harness).run(Command::New);
+    harness.run_steps(4);
+    // What is dropped meanwhile does not get in between.
+    workspace(&mut harness).take_dropped(&["other.stl".into()], None);
+    press(&mut harness, Modifiers::NONE, Key::Escape);
+    assert!(!workspace(&mut harness).is_asking());
+    assert_eq!(workspace(&mut harness).document().objects.len(), 1);
+    workspace(&mut harness).run(Command::New);
+    harness.run_steps(4);
+    let focus = |harness: &Harness<'static, App>| {
+        let is_it = |node: &egui_kittest::kittest::AccessKitNode<'_>| node.is_focused();
+        harness.query_by(is_it).and_then(|node| node.accesskit_node().label()).unwrap_or_default()
+    };
+    assert_eq!(focus(&harness), "Save and start new", "the safe way");
+    // Backwards past "Cancel" to the one that loses something.
+    for _ in 0..6 {
+        if focus(&harness) != "Start without saving" {
+            press(&mut harness, Modifiers::NONE, Key::Tab);
+        }
+    }
+    press(&mut harness, Modifiers::NONE, Key::Enter);
+    settle(&mut harness);
+    assert!(workspace(&mut harness).document().objects.is_empty());
+}
+
+#[test]
 fn the_keyboard_is_enough() {
     let mut harness = window(1200.0, 780.0);
     workspace(&mut harness).run(Command::AddCube);
@@ -750,7 +802,7 @@ fn a_window_that_nobody_touches_comes_to_rest_at_any_height() {
     }
 }
 
-/// Most of a print in two colours can go into changing them.
+/// Most of a print in two colors can go into changing them.
 #[test]
 fn the_legend_and_the_facts_say_where_time_and_money_go() {
     let mut harness = window(1280.0, 1000.0);

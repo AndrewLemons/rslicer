@@ -128,17 +128,17 @@ pub fn fit(need: &Need, spool: &Spool, extruders: usize) -> Fit {
     }
 }
 
-/// Whether a spool looks clearly different from what is on the screen. Not if its colour is unknown.
+/// Whether a spool looks clearly different from what is on the screen. Not if its color is unknown.
 pub fn is_other_color(need: &Need, spool: &Spool) -> bool {
-    /// By CIEDE2000: beyond shades of a colour and what readers of tags get wrong.
+    /// By CIEDE2000: beyond shades of a color and what readers of tags get wrong.
     const CLEAR: f32 = 20.0;
     let wanted = Lab::new(need.color);
-    // Without an alpha nobody has said which colour it is.
+    // Without an alpha nobody has said which color it is.
     let mut colors = spool.filament.colors.iter().filter(|c| c[3] > 0).peekable();
     colors.peek().is_some() && colors.all(|[r, g, b, _]| wanted.distance(&Lab::new([*r, *g, *b])) > CLEAR)
 }
 
-/// Suggests a spool for each filament: of the same material, as close in colour as possible, and not the same one twice
+/// Suggests a spool for each filament: of the same material, as close in color as possible, and not the same one twice
 /// unless there are too few.
 // Orca: DevMapping.cpp::ams_filament_mapping
 pub fn assign(needs: &[Need], spools: &[Spool], extruders: usize) -> Vec<Option<SlotId>> {

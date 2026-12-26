@@ -349,7 +349,7 @@ fn a_double_click_deletes_only_one_copy() {
     let mut harness = window(1200.0, 780.0);
     workspace(&mut harness).keep_copies(data.path());
     harness.run_steps(6);
-    // The dialog is centred, so the next row comes only halfway up: under the lower edge.
+    // The dialog is centered, so the next row comes only halfway up: under the lower edge.
     let button = harness.query_all_by_label("Delete").next().unwrap().rect();
     let pos = button.center_bottom() - vec2(0.0, 2.0);
     let modifiers = Modifiers::NONE;

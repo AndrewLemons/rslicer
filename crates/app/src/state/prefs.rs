@@ -45,7 +45,7 @@ pub enum Motion {
 pub struct LastUsed {
     /// Ids of presets, as [`parse_key`] reads them.
     pub process: String,
-    /// Ids and colours.
+    /// Ids and colors.
     pub filaments: Vec<(String, String)>,
     /// The kind of build plate, if not the usual one.
     pub plate: Option<String>,
@@ -171,7 +171,7 @@ pub struct Damage {
 pub struct StepDetail {
     /// How far triangles may be from the exact shape, in mm.
     pub deviation: f64,
-    /// How much neighbouring triangles may turn, in degrees.
+    /// How much neighboring triangles may turn, in degrees.
     pub angle: f64,
     /// Whether each solid becomes a part, instead of each product.
     pub split: bool,

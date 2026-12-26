@@ -300,7 +300,7 @@ mod tests {
     }
 
     #[test]
-    fn overlapping_objects_collide_but_neighbours_do_not() {
+    fn overlapping_objects_collide_but_neighbors_do_not() {
         for (x, expected) in [(110.0, true), (121.0, false)] {
             let mut p = project();
             add_cube(&mut p, "Second", DVec3::new(x, 100.0, 0.0));

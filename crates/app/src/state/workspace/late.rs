@@ -148,7 +148,7 @@ fn what_changes_while_arranging_stays() {
     settle(&mut w);
     assert_eq!(place(&w), turned);
 
-    // Colours and settings do not move anything.
+    // Colors and settings do not move anything.
     w.run(Command::Arrange);
     w.set_setting(&Target::Print, "wall.loops", Some("5"), None);
     settle(&mut w);

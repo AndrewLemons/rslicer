@@ -242,7 +242,7 @@ impl Workspace {
         self.document().object(object)?.height_ranges.get(index).map(|_| (object, index))
     }
 
-    /// Moves the ends of a range, as far as its neighbours leave room.
+    /// Moves the ends of a range, as far as its neighbors leave room.
     pub fn move_range(&mut self, id: ObjectId, index: usize, from: f64, to: f64, tag: Option<u64>) {
         let Some(object) = self.document().object(id) else { return };
         let ranges = &object.height_ranges;

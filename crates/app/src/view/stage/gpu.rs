@@ -169,7 +169,7 @@ impl SkinCache {
     }
 }
 
-/// The toolpath on show. While a new one or another colouring is prepared, the old one stays.
+/// The toolpath on show. While a new one or another coloring is prepared, the old one stays.
 #[derive(Default)]
 pub struct PathCache {
     shown: Option<Arc<GpuToolpath>>,

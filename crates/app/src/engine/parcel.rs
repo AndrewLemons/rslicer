@@ -41,7 +41,7 @@ pub fn pack(
         plate: job.plate,
         print,
         gcode: Box::new(File::open(&gcode).map_err(failed)?),
-        // One of them has the number of each copy as its colour and must match the view of another exactly.
+        // One of them has the number of each copy as its color and must match the view of another exactly.
         pictures: None,
     };
     let cancelled = || ctx.check().is_err();

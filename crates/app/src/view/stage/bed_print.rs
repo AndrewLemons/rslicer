@@ -14,7 +14,7 @@ use crate::state::workspace::Workspace;
 
 /// Pixels on the longer side: lettering stays sharp until it fills the window.
 const PIXELS: f32 = 1536.0;
-/// Drawings are mostly light grey, which stands for full ink.
+/// Drawings are mostly light gray, which stands for full ink.
 const FULL: f32 = 0.7;
 
 macro_rules! drawings {
@@ -235,7 +235,7 @@ fn draw(marks: &[Mark]) -> Option<(UVec2, Vec<u8>, [Vec2; 2])> {
         );
         resvg::render(&tree, place, &mut picture.as_mut());
     }
-    // Colours are premultiplied, so dark backgrounds and what is not drawn are both no ink.
+    // Colors are premultiplied, so dark backgrounds and what is not drawn are both no ink.
     let ink = |pixel: &tiny_skia::PremultipliedColorU8| {
         let light = pixel.red().max(pixel.green()).max(pixel.blue());
         (f32::from(light) / FULL).min(255.0) as u8
