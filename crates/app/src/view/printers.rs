@@ -22,32 +22,22 @@ use super::images::Images;
 use super::presets::fit;
 use super::{Shell, duration, menu_row};
 use crate::printers::{AttemptState, Chosen, Event, is_same_printer, open_page, spools};
-use crate::state::workspace::{NoteAction, NoteKind, Pending, Sheet, is_known, sentence};
+use crate::state::stage::{PrinterPage, Surface};
+use crate::state::workspace::{NoteAction, NoteKind, Pending, is_known, sentence};
 
 /// Pictures older than this get their age written on them. Some printers send less than one a second.
 const FRESH: Duration = Duration::from_secs(5);
 
 #[derive(Default)]
 pub struct PrinterSheet {
-    page: Page,
+    /// Lives while the page for a connection is on show.
+    form: Option<Box<Form>>,
     images: Images,
     /// The picture of the camera on the graphics card, and which one it is.
     camera: Option<(String, u64, TextureHandle)>,
     is_camera_off: bool,
-    /// A printer is being added in order to print on it.
-    pub(super) is_for_print: bool,
     pub(super) skipping: Option<super::skipping::Skipping>,
     pub(super) spool: Option<super::spool_edit::SpoolEdit>,
-}
-
-#[derive(Default)]
-enum Page {
-    /// All printers, or the only one.
-    #[default]
-    Start,
-    One(String),
-    Search,
-    Form(Box<Form>),
 }
 
 /// A connection that is being set up or changed.
@@ -86,10 +76,6 @@ impl Form {
 impl PrinterSheet {
     pub fn close(&mut self) {
         *self = Self { is_camera_off: self.is_camera_off, ..Self::default() };
-    }
-
-    pub fn show(&mut self, id: &str) {
-        self.page = Page::One(id.into());
     }
 }
 
@@ -176,8 +162,8 @@ impl Shell {
 
     /// Starts with adding a printer.
     pub fn add_connection(&mut self) {
-        self.sheets.printers.page = Page::Search;
-        self.printers.start_search();
+        self.workspace.show(Surface::Printer(PrinterPage::Adding));
+        self.follow_stage();
     }
 
     // ---- What happened ----
@@ -198,7 +184,7 @@ impl Shell {
                 self.printers.adopt(&config);
                 let connections = &mut self.workspace.prefs.connections;
                 let is_new = !connections.iter().any(|known| known.id == config.id);
-                self.sheets.printers.show(&config.id);
+                let id = config.id.clone();
                 if is_new {
                     self.workspace.note(NoteKind::Success, format!("Connected to {}", config.name), None);
                     self.workspace.suggest_presets(&config);
@@ -206,11 +192,7 @@ impl Shell {
                 } else if let Some(known) = connections.iter_mut().find(|known| known.id == config.id) {
                     *known = *config;
                 }
-                if std::mem::take(&mut self.sheets.printers.is_for_print)
-                    && self.sheet == Some(Sheet::Printers)
-                {
-                    self.open_sheet(Some(Sheet::Print));
-                }
+                self.workspace.show_connected(&id);
             }
             Event::LoginMoved(config) => {
                 let connections = &mut self.workspace.prefs.connections;
@@ -229,7 +211,7 @@ impl Shell {
             Event::Rests(id) => _ = self.workspace.prefs.sent.remove(&id),
             Event::Uploaded(job) => {
                 let printer = self.connection_name(&job.printer);
-                let look = Some(NoteAction::Printers);
+                let look = Some(NoteAction::Watch(job.printer.clone()));
                 match &job.state {
                     JobState::Done(done) => {
                         let text = match (&done.message, done.started) {
@@ -260,8 +242,8 @@ impl Shell {
     // ---- Pages ----
 
     pub(super) fn printers_sheet(&mut self, ui: &mut Ui) {
-        match std::mem::take(&mut self.sheets.printers.page) {
-            Page::Start => match self.workspace.prefs.connections.as_slice() {
+        match self.workspace.stage().printer().clone() {
+            PrinterPage::Overview => match self.workspace.prefs.connections.as_slice() {
                 [] => self.no_printers(ui),
                 [only] => {
                     let id = only.id.clone();
@@ -273,21 +255,24 @@ impl Shell {
                 }
                 _ => self.all_printers(ui),
             },
-            Page::One(id) if self.connection(&id).is_some() => {
+            PrinterPage::One(id) if self.connection(&id).is_some() => {
                 let has_more = self.workspace.prefs.connections.len() > 1;
-                if has_more && back(ui, "All printers") {
-                    return;
-                }
-                if !has_more {
-                    // The start shows it, with the way to add another one.
+                if !has_more || back(ui, "All printers") {
+                    // The overview of a single printer shows all of it, with the way to add another one.
+                    self.workspace.show(Surface::Printer(PrinterPage::Overview));
                     return self.printers_sheet(ui);
                 }
-                self.sheets.printers.page = Page::One(id.clone());
                 self.one_printer(ui, &id);
             }
-            Page::One(_) => {}
-            Page::Search => self.find_printer(ui),
-            Page::Form(form) => self.connection_form(ui, form),
+            PrinterPage::One(_) => {
+                self.workspace.show(Surface::Printer(PrinterPage::Overview));
+                self.printers_sheet(ui);
+            }
+            PrinterPage::Adding => self.find_printer(ui),
+            PrinterPage::Connection => match self.sheets.printers.form.take() {
+                Some(form) => self.connection_form(ui, form),
+                None => self.add_connection(),
+            },
         }
     }
 
@@ -306,7 +291,7 @@ impl Shell {
         self.transfers(ui, None);
         for config in self.workspace.prefs.connections.clone() {
             if self.printer_card(ui, &config) {
-                self.sheets.printers.show(&config.id);
+                self.workspace.show(Surface::Printer(PrinterPage::One(config.id.clone())));
             }
         }
         ui.add_space(4.0);
@@ -1000,13 +985,18 @@ impl Shell {
     // ---- Setting up ----
 
     fn edit_connection(&mut self, config: &PrinterConfig) {
+        self.show_form(Form::new(config.clone(), false));
+    }
+
+    fn show_form(&mut self, form: Form) {
         self.printers.stop_attempt();
-        self.sheets.printers.page = Page::Form(Box::new(Form::new(config.clone(), false)));
+        self.sheets.printers.form = Some(Box::new(form));
+        self.workspace.show(Surface::Printer(PrinterPage::Connection));
     }
 
     fn find_printer(&mut self, ui: &mut Ui) {
         if !self.workspace.prefs.connections.is_empty() && back(ui, "Back") {
-            return self.printers.stop_search();
+            return self.workspace.show(Surface::Printer(PrinterPage::Overview));
         }
         let c = colors(ui);
         label(ui, "Add a printer", Type::Heading);
@@ -1057,14 +1047,9 @@ impl Shell {
             let kind = self.workspace.usual_connection();
             chosen = Some(Form::new(PrinterConfig { kind, ..PrinterConfig::default() }, true));
         }
-        self.sheets.printers.page = match chosen {
-            Some(form) => {
-                self.printers.stop_search();
-                self.printers.stop_attempt();
-                Page::Form(Box::new(form))
-            }
-            None => Page::Search,
-        };
+        if let Some(form) = chosen {
+            self.show_form(form);
+        }
     }
 
     fn connection_form(&mut self, ui: &mut Ui, mut form: Box<Form>) {
@@ -1074,9 +1059,11 @@ impl Shell {
         if back(ui, "Back") {
             self.printers.stop_attempt();
             if is_question {
-                self.sheets.printers.page = Page::Form(form);
+                self.sheets.printers.form = Some(form);
             } else if form.is_new {
                 self.add_connection();
+            } else {
+                self.workspace.show(Surface::Printer(PrinterPage::One(form.config.id)));
             }
             return;
         }
@@ -1151,10 +1138,7 @@ impl Shell {
             config.serial = config.serial.trim().to_uppercase();
             self.printers.attempt(config, form.credentials());
         }
-        // Unless something above has already gone elsewhere.
-        if matches!(self.sheets.printers.page, Page::Start) {
-            self.sheets.printers.page = Page::Form(form);
-        }
+        self.sheets.printers.form = Some(form);
     }
 }
 

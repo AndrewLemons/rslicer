@@ -40,12 +40,13 @@ use rslicer_presets::{Favorites, Kind, Library, LibraryId, PresetKey};
 use rslicer_render::{Aabb, GizmoDrag, View};
 
 use super::catalogue::{self, Catalogue, Scope};
-use super::command::{Command, Shortcuts};
+use super::command::{Command, Group, Shortcuts};
 use super::prefs::Prefs;
 use super::project;
 use super::resolved::Resolved;
 use super::settings_list::{self, Editor, Target};
 use super::shelf::{Imported, Reading, Shelf, Task, Told};
+use super::stage::{InspectorPage, LibraryTab, Place, PrinterPage, Sheet, Side, Stage, Surface};
 use crate::engine::{
     self, Calibration, Engine, EngineError, Fix, Opened, Problem, Severity, Shape, SliceRequest, Sliced,
 };
@@ -148,8 +149,8 @@ pub enum NoteAction {
     Explain(Details),
     /// Go on with a printer of this model.
     UsePrinter(PresetKey),
-    /// Look at the printers.
-    Printers,
+    /// Look at this printer.
+    Watch(String),
     /// Import what is in this folder.
     TakeOver(PathBuf),
 }
@@ -178,9 +179,6 @@ pub enum Request {
     ToggleSection,
     ToggleOverhangs,
     ToggleGcode,
-    ToggleLeftPanel,
-    Sheet(Sheet),
-    CloseSheet,
 }
 
 /// What waits for an answer of the user, usually because of unsaved changes.
@@ -209,17 +207,6 @@ pub enum Pending {
         id: String,
         name: String,
     },
-}
-
-#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
-pub enum Sheet {
-    Print,
-    Printers,
-    Calibration,
-    Presets,
-    Libraries,
-    Preferences,
-    Shortcuts,
 }
 
 pub struct Outcome {
@@ -286,7 +273,8 @@ pub struct Workspace {
     pub selection: Selection,
     pub tool: Tool,
     pub easel: Easel,
-    pub show_toolpaths: bool,
+    /// Which place is on show, and what is open there.
+    pub(super) stage: Stage,
     pub file: Option<PathBuf>,
     /// A project file that has more in it than was understood.
     partly_read: Option<PathBuf>,
@@ -374,7 +362,7 @@ impl Workspace {
             selection: Selection::default(),
             tool: Tool::default(),
             easel: Easel::default(),
-            show_toolpaths: false,
+            stage: Stage::default(),
             file: None,
             partly_read: None,
             notes: Vec::new(),
@@ -423,6 +411,9 @@ impl Workspace {
             own_settings: None,
         };
         workspace.refresh();
+        if workspace.needs_printer() {
+            workspace.show(Surface::Sheet(Sheet::FirstRun));
+        }
         workspace
     }
 
@@ -483,7 +474,7 @@ impl Workspace {
     pub fn close_view(&mut self) {
         if self.viewing.take().is_some() {
             self.forget_inspection();
-            self.show_toolpaths = false;
+            self.stage.go(Place::Prepare);
             self.requests.push(Request::Frame(self.filled_bounds(self.plate)));
         }
     }
@@ -1021,7 +1012,7 @@ impl Workspace {
 
     pub fn show_problem(&mut self, problem: &Problem) {
         if let Some(object) = problem.object {
-            self.show_toolpaths = false;
+            self.stage.go(Place::Prepare);
             self.select_object(object, false);
             self.requests.push(Request::Frame(self.selection_bounds()));
         }
@@ -1112,7 +1103,7 @@ impl Workspace {
         match action {
             NoteAction::Reveal(_)
             | NoteAction::Explain(_)
-            | NoteAction::Printers
+            | NoteAction::Watch(_)
             | NoteAction::TakeOver(_) => true,
             NoteAction::Undo => moment == self.moment(),
             NoteAction::Rescale(..) | NoteAction::UsePrinter(_) => self.is_open(moment),
@@ -1143,7 +1134,7 @@ impl Workspace {
                     self.use_model(&model);
                 }
             }
-            NoteAction::Printers => self.requests.push(Request::Sheet(Sheet::Printers)),
+            NoteAction::Watch(printer) => self.show(Surface::Printer(PrinterPage::One(printer))),
             NoteAction::TakeOver(folder) => self.import_installation(&folder),
             NoteAction::Explain(details) => self.requests.push(Request::Explain(details)),
         }
@@ -1156,6 +1147,9 @@ impl Workspace {
         use Command::*;
         let selected = !self.selection.is_empty();
         let plate = self.plate;
+        if !self.stage.place().is_of_project() && is_about_plate(command) {
+            return false;
+        }
         if self.viewing.is_some() {
             // There is nothing to change about a finished file.
             return matches!(
@@ -1176,11 +1170,14 @@ impl Workspace {
                     | Section
                     | GcodeText
                     | LeftPanel
-                    | ToggleToolpaths
-                    | Print
+                    | RightPanel
+                    | Prepare
+                    | Preview
                     | Printers
+                    | Focus
+                    | Print
                     | Calibrate
-                    | Presets
+                    | Library
                     | Libraries
                     | Shortcuts
             );
@@ -1223,7 +1220,6 @@ impl Workspace {
             StopSlicing => self.is_slicing(plate),
             Print | ExportGcode => self.is_sliced(plate),
             GcodeText => self.results.contains_key(&plate),
-            ToggleToolpaths => self.show_toolpaths || self.results.contains_key(&plate) || self.can(Slice),
             _ => true,
         }
     }
@@ -1242,7 +1238,7 @@ impl Workspace {
             C::Import => self.requests.push(Request::PickImport),
             C::Save => self.save_project(),
             C::SaveAs => self.requests.push(Request::PickProject),
-            C::Preferences => self.requests.push(Request::Sheet(Sheet::Preferences)),
+            C::Preferences => self.toggle_sheet(Sheet::Preferences),
             C::Undo => self.undo(),
             C::Redo => self.redo(),
             C::Copy => self.copy(),
@@ -1259,16 +1255,13 @@ impl Workspace {
             C::Deselect => self.selection = Selection::default(),
             C::Palette => self.requests.push(Request::Palette),
             C::FindSetting => {
-                self.prefs.right_open = true;
+                self.show(Surface::Page(InspectorPage::Settings));
                 self.requests.push(Request::FindSetting);
             }
-            C::ToggleToolpaths if self.viewing.is_some() => self.close_view(),
-            C::ToggleToolpaths => {
-                self.show_toolpaths = !self.show_toolpaths;
-                if self.show_toolpaths && !self.results.contains_key(&self.plate) {
-                    self.slice(self.plate);
-                }
-            }
+            C::Prepare => self.show(Surface::Place(Place::Prepare)),
+            C::Preview => self.show(Surface::Place(Place::Preview)),
+            C::Printers => self.show(Surface::Place(Place::Printers)),
+            C::Focus => self.toggle_focus(),
             C::Frame => {
                 let bounds = self.selection_bounds();
                 let bounds = if bounds.is_empty() { self.plate_bounds(self.plate) } else { bounds };
@@ -1285,8 +1278,9 @@ impl Workspace {
             C::Overhangs => self.requests.push(Request::ToggleOverhangs),
             C::Section => self.requests.push(Request::ToggleSection),
             C::GcodeText => self.requests.push(Request::ToggleGcode),
-            C::LeftPanel => self.requests.push(Request::ToggleLeftPanel),
-            C::RightPanel => self.prefs.right_open = !self.prefs.right_open,
+            C::LeftPanel => self.toggle_panel(Side::Left),
+            C::RightPanel => self.toggle_panel(Side::Inspector),
+            C::Select => self.put_tool_away(),
             C::Move => self.pick_tool(Tool::Move),
             C::Rotate => self.pick_tool(Tool::Rotate),
             C::Scale => self.pick_tool(Tool::Scale),
@@ -1382,22 +1376,21 @@ impl Workspace {
             }
             C::Slice => {
                 self.slice(self.plate);
-                self.show_toolpaths = true;
+                self.stage.go(Place::Preview);
             }
             C::SliceAll => {
                 let plates: Vec<_> = self.document().plates.iter().map(|p| p.id).collect();
                 plates.into_iter().for_each(|p| self.slice(p));
-                self.show_toolpaths = true;
+                self.stage.go(Place::Preview);
             }
             C::AutoSlice => self.prefs.auto_slice = !self.prefs.auto_slice,
             C::StopSlicing => self.jobs.cancel(JobKey::Slice(self.plate.0)),
-            C::Print => self.requests.push(Request::Sheet(Sheet::Print)),
+            C::Print => self.show(Surface::Page(InspectorPage::Send)),
             C::ExportGcode => self.requests.push(Request::PickGcode),
-            C::Printers => self.requests.push(Request::Sheet(Sheet::Printers)),
-            C::Calibrate => self.requests.push(Request::Sheet(Sheet::Calibration)),
-            C::Presets => self.requests.push(Request::Sheet(Sheet::Presets)),
-            C::Libraries => self.requests.push(Request::Sheet(Sheet::Libraries)),
-            C::Shortcuts => self.requests.push(Request::Sheet(Sheet::Shortcuts)),
+            C::Calibrate => self.toggle_sheet(Sheet::Calibrate),
+            C::Library => self.toggle_sheet(Sheet::Library(LibraryTab::Printers)),
+            C::Libraries => self.toggle_sheet(Sheet::Library(LibraryTab::Libraries)),
+            C::Shortcuts => self.toggle_sheet(Sheet::Shortcuts),
         }
     }
 
@@ -1405,7 +1398,27 @@ impl Workspace {
     fn pick_tool(&mut self, tool: Tool) {
         self.matching = None;
         self.tool = if self.tool == tool { Tool::Select } else { tool };
-        self.show_toolpaths = false;
+        self.stage.go(Place::Prepare);
+    }
+
+    /// From now on, clicks select.
+    pub fn put_tool_away(&mut self) {
+        self.tool = Tool::Select;
+    }
+
+    /// Closes or cancels the most local thing.
+    pub fn escape(&mut self) {
+        let is_done = self.close_sheet() || self.back() || self.matching.take().is_some();
+        if is_done {
+        } else if self.stage.is_focused() {
+            self.toggle_focus();
+        } else if !self.stage.place().is_of_project() {
+            self.show(Surface::Printer(PrinterPage::Overview));
+        } else if self.tool != Tool::Select {
+            self.put_tool_away();
+        } else {
+            self.run(Command::Deselect);
+        }
     }
 
     fn step_plate(&mut self, by: isize) {
@@ -1415,6 +1428,28 @@ impl Workspace {
         self.set_plate(id);
         self.requests.push(Request::Frame(self.plate_bounds(id)));
     }
+}
+
+/// Whether a command changes or shows what is on the plate, which must be in view for that.
+fn is_about_plate(command: Command) -> bool {
+    use Command::*;
+    // These bring it into view.
+    let shows_it = matches!(
+        command,
+        AddCube
+            | AddCylinder
+            | AddSphere
+            | AddCone
+            | AddText
+            | AddDrawing
+            | AddTorus
+            | AddDisc
+            | Prepare
+            | Preview
+    );
+    let is_view = command.group() == Group::View && !matches!(command, Printers | LeftPanel | RightPanel);
+    let changes_it = matches!(command, Copy | Paste | Duplicate | Delete | SelectAll | Deselect);
+    !shows_it && (is_view || changes_it || matches!(command.group(), Group::Object | Group::Plate))
 }
 
 /// Errors of libraries are written to follow a colon.

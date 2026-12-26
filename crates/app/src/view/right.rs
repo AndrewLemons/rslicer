@@ -100,7 +100,7 @@ const LEVELS: [(Level, &str, &str); 4] = [
 impl Shell {
     pub(super) fn right_panel(&mut self, ui: &mut Ui) {
         ui.spacing_mut().item_spacing.y = 0.0;
-        if let Some(sheet) = self.sheet {
+        if let Some(sheet) = self.sheet() {
             return self.show_sheet(ui, sheet);
         }
         self.leave_sheet(ui);
@@ -373,7 +373,7 @@ impl Shell {
             if menu_row(ui, Some(Icon::RotateCcw), "Revert all changes", "", changed) {
                 w.revert_all(&target);
             }
-            super::menu_item(ui, w, Command::Presets);
+            super::menu_item(ui, w, Command::Library);
         });
         if naming {
             self.settings.naming = Some(Naming::default());

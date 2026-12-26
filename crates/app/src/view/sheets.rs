@@ -14,14 +14,15 @@ use super::printers::PrinterSheet;
 use super::{Shell, keys, keys_text};
 use crate::state::command::{Command, Group, matching};
 use crate::state::prefs::{Motion, RampChoice, SCALES, StepDetail, ThemeChoice};
-use crate::state::workspace::{NoteKind, Sheet};
+use crate::state::stage::{InspectorPage, Place, PrinterPage, Sheet, Surface};
+use crate::state::workspace::NoteKind;
 
 #[derive(Default)]
 pub struct Sheets {
     query: String,
     recording: Option<Command>,
-    /// The sheet that was drawn last, with the button that closes it.
-    shown: Option<(Sheet, Id)>,
+    /// The title of the one that was drawn last, and the button that closes it.
+    shown: Option<(&'static str, Id)>,
     /// What had the focus before a sheet took it.
     before: Option<Id>,
     pub presets: PresetSheet,
@@ -31,11 +32,18 @@ pub struct Sheets {
     pub libraries: LibrarySheet,
 }
 
-impl Sheets {
-    pub fn stop_recording(&mut self) {
-        self.recording = None;
-    }
+/// What takes the place of the settings at the right.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Shown {
+    Send,
+    Printers,
+    Sheet(Sheet),
+}
 
+/// See [`Shell::follow_stage`].
+pub(super) type Followed = (Option<Shown>, PrinterPage);
+
+impl Sheets {
     /// The next key press is a new shortcut, not a command.
     pub fn is_recording(&self) -> bool {
         self.recording.is_some()
@@ -43,16 +51,54 @@ impl Sheets {
 }
 
 impl Shell {
-    pub(super) fn show_sheet(&mut self, ui: &mut Ui, sheet: Sheet) {
+    pub(super) fn sheet(&self) -> Option<Shown> {
+        let stage = self.workspace.stage();
+        match (stage.sheet(), stage.page(), stage.place()) {
+            (Some(sheet), ..) => Some(Shown::Sheet(sheet)),
+            (_, _, Place::Printers) => Some(Shown::Printers),
+            (_, InspectorPage::Send, _) => Some(Shown::Send),
+            _ => None,
+        }
+    }
+
+    /// Ends what belongs to a page once another one is on show, however that came about.
+    pub(super) fn follow_stage(&mut self) {
+        let now = (self.sheet(), self.workspace.stage().printer().clone());
+        if now == self.followed {
+            return;
+        }
+        let (before, page_before) = std::mem::replace(&mut self.followed, now.clone());
+        let (now, page) = now;
+        let is_library = |shown| matches!(shown, Some(Shown::Sheet(Sheet::Library(_) | Sheet::FirstRun)));
+        if before != now {
+            self.sheets.recording = None;
+            if before == Some(Shown::Send) {
+                self.sheets.print.close();
+            }
+            if before == Some(Shown::Printers) {
+                self.sheets.printers.close();
+            }
+            if is_library(before) && !is_library(now) {
+                self.sheets.presets.close();
+                self.sheets.libraries = LibrarySheet::default();
+            }
+        }
+        let is_on = |shown, page: &PrinterPage, wanted| shown == Some(Shown::Printers) && *page == wanted;
+        if is_on(now, &page, PrinterPage::Adding) {
+            self.printers.start_search();
+        } else if is_on(before, &page_before, PrinterPage::Adding) {
+            self.printers.stop_search();
+        }
+        if is_on(before, &page_before, PrinterPage::Connection) {
+            self.printers.stop_attempt();
+        }
+    }
+
+    pub(super) fn show_sheet(&mut self, ui: &mut Ui, sheet: Shown) {
         let title = match sheet {
-            Sheet::Print => "Print",
-            Sheet::Printers => "Printers",
-            Sheet::Calibration => "Calibrate",
-            Sheet::Presets if self.workspace.needs_printer() => "Choose your printer",
-            Sheet::Presets => "Printers and presets",
-            Sheet::Libraries => "Libraries of presets",
-            Sheet::Preferences => "Preferences",
-            Sheet::Shortcuts => "Keyboard shortcuts",
+            Shown::Send => InspectorPage::Send.title(),
+            Shown::Printers => Place::Printers.label(),
+            Shown::Sheet(sheet) => sheet.title(),
         };
         let focused = ui.memory(|m| m.focused());
         let header = egui::Margin { left: 16, right: 10, top: 12, bottom: 10 };
@@ -60,27 +106,32 @@ impl Shell {
             egui::Frame::new().inner_margin(header).show(ui, |ui| rslicer_ui::sheet_header(ui, title)).inner;
         hairline(ui);
         let body = egui::Margin { left: 16, right: 16, top: 14, bottom: 16 };
-        if sheet == Sheet::Shortcuts || sheet == Sheet::Presets {
+        let is_presets = match sheet {
+            Shown::Sheet(Sheet::FirstRun) => true,
+            Shown::Sheet(Sheet::Library(tab)) => tab.scope().is_some(),
+            _ => false,
+        };
+        if sheet == Shown::Sheet(Sheet::Shortcuts) || is_presets {
             // These bring their own scrolling list.
             egui::Frame::new().inner_margin(body).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 8.0;
-                if sheet == Sheet::Shortcuts { self.shortcuts_sheet(ui) } else { self.presets_sheet(ui) }
+                if is_presets { self.presets_sheet(ui) } else { self.shortcuts_sheet(ui) }
             });
         } else {
-            ScrollArea::vertical().id_salt(sheet).auto_shrink([false, false]).show(ui, |ui| {
+            ScrollArea::vertical().id_salt(title).auto_shrink([false, false]).show(ui, |ui| {
                 egui::Frame::new().inner_margin(body).show(ui, |ui| {
                     ui.spacing_mut().item_spacing.y = 8.0;
                     match sheet {
-                        Sheet::Print => self.print_sheet(ui),
-                        Sheet::Printers => self.printers_sheet(ui),
-                        Sheet::Calibration => self.calibration_sheet(ui),
-                        Sheet::Libraries => self.libraries_sheet(ui),
+                        Shown::Send => self.print_sheet(ui),
+                        Shown::Printers => self.printers_sheet(ui),
+                        Shown::Sheet(Sheet::Calibrate) => self.calibration_sheet(ui),
+                        Shown::Sheet(Sheet::Library(_)) => self.libraries_sheet(ui),
                         _ => self.preferences_sheet(ui),
                     }
                 });
             });
         }
-        if self.sheets.shown.is_none_or(|(shown, _)| shown != sheet) {
+        if self.sheets.shown.is_none_or(|(shown, _)| shown != title) {
             // Who works with the keyboard is in the sheet now, unless a field in it has asked for the focus already.
             let now = ui.memory(|m| m.focused());
             if self.sheets.shown.is_none() {
@@ -89,23 +140,18 @@ impl Shell {
             if now == focused {
                 close.request_focus();
             }
-            self.sheets.shown = Some((sheet, close.id));
+            self.sheets.shown = Some((title, close.id));
         }
         if close.clicked() {
-            self.close_sheet();
+            match sheet {
+                Shown::Sheet(_) => _ = self.workspace.close_sheet(),
+                Shown::Send => _ = self.workspace.back(),
+                Shown::Printers => {
+                    let view = self.workspace.stage().view();
+                    self.workspace.show(Surface::Place(view));
+                }
+            }
         }
-    }
-
-    /// Returns whether there was one.
-    pub(super) fn close_sheet(&mut self) -> bool {
-        self.sheets.recording = None;
-        self.sheets.presets.close();
-        self.sheets.libraries = LibrarySheet::default();
-        self.sheets.print.close();
-        self.sheets.printers.close();
-        self.printers.stop_search();
-        self.printers.stop_attempt();
-        self.sheet.take().is_some()
     }
 
     /// Gives the focus back after a sheet was closed.

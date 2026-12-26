@@ -271,12 +271,12 @@ fn what_only_a_plate_has_is_on_the_screen() {
     settle(&mut harness);
     let w = workspace(&mut harness);
     assert!(w.is_sliced(plate), "{:?} {:?}", w.notes, w.problems(plate).collect::<Vec<_>>());
-    harness.state_mut().shell.open_sheet(Some(Sheet::Print));
+    harness.state_mut().shell.workspace.show(Surface::Page(InspectorPage::Send));
     harness.run_steps(4);
     for text in seen {
         assert!(says(&harness, text), "{text} before sending");
     }
-    harness.state_mut().shell.open_sheet(None);
+    harness.state_mut().shell.workspace.escape();
     harness.run_steps(4);
     harness.query_all_by_label("Use the setting of the print").next().unwrap().click();
     harness.run_steps(4);
@@ -385,7 +385,7 @@ fn ready_made(commands: &str, folder: &Path) -> Harness<'static, App> {
     until(&mut harness, "a connection", |app| is_online(app, "p1s"));
     workspace(&mut harness).open(&path, None);
     settle(&mut harness);
-    harness.state_mut().shell.open_sheet(Some(Sheet::Print));
+    harness.state_mut().shell.workspace.show(Surface::Page(InspectorPage::Send));
     wait_for(&mut harness, "Only send the file");
     settle(&mut harness);
     harness.run_steps(4);

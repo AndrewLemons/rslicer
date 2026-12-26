@@ -13,6 +13,7 @@ use serde_json::Value;
 use super::catalogue::Level;
 use super::disk::{DiskError, back_up, write_atomically};
 use super::salvage::{Salvaged, salvage};
+use super::stage::Layout;
 
 /// Of the file. Raise it when a field changes its meaning, and convert the old one in [`Prefs::load`]. New fields only
 /// need a default, in nested entries too.
@@ -64,11 +65,9 @@ pub struct Prefs {
     pub step: StepDetail,
     pub level: Level,
 
-    pub left_open: bool,
-    pub right_open: bool,
-    pub left_width: f32,
-    pub right_width: f32,
-    pub plates_height: f32,
+    pub layout: Layout,
+    /// How often the focus mode was entered, up to where nobody needs a hint any more.
+    pub focus_hints: u32,
     pub window: Option<Window>,
 
     /// Id of the printer in use: one of the user's, or a model. Empty until the user has chosen one.
@@ -223,11 +222,8 @@ impl Default for Prefs {
             auto_slice: false,
             step: StepDetail::default(),
             level: Level::Essentials,
-            left_open: true,
-            right_open: true,
-            left_width: 252.0,
-            right_width: 344.0,
-            plates_height: 148.0,
+            layout: Layout::default(),
+            focus_hints: 0,
             window: None,
             printer: String::new(),
             connections: Vec::new(),
@@ -267,7 +263,8 @@ impl Prefs {
         let Salvaged { value: mut prefs, lost } = salvage::<Self>(&String::from_utf8_lossy(&text));
         prefs.version = prefs.version.max(VERSION);
         prefs.scale = prefs.scale.clamp(*SCALES.start(), *SCALES.end());
-        prefs.forget_names();
+        prefs.layout.mend();
+        prefs.forget_old();
         if lost.is_empty() {
             return Loaded { prefs, damage: None };
         }
@@ -287,13 +284,14 @@ impl Prefs {
     }
 
     /// Versions before the libraries of presets kept names of presets here, which mean nothing any more.
-    fn forget_names(&mut self) {
+    fn forget_old(&mut self) {
         if parse_key(&self.printer).is_none() {
             self.printer.clear();
         }
         self.last_used
             .retain(|printer, used| parse_key(printer).is_some() && parse_key(&used.process).is_some());
-        for gone in ["printers", "filaments", "approved_scripts"] {
+        let sizes = ["left_open", "right_open", "left_width", "right_width", "plates_height"];
+        for gone in ["printers", "filaments", "approved_scripts"].into_iter().chain(sizes) {
             self.others.remove(gone);
         }
     }

@@ -38,6 +38,7 @@ use crate::engine::LayerText;
 
 use crate::state::command::Command;
 use crate::state::picking;
+use crate::state::stage::{Place, Side, Surface};
 use crate::state::workspace::{Grab, Medium, Tool, Workspace, angles};
 
 pub const SHAPES: [Command; 8] = [
@@ -582,7 +583,7 @@ impl Shell {
         }
         let plate = self.workspace.plate();
         self.follow_result(plate);
-        let toolpaths = self.workspace.show_toolpaths && self.workspace.result(plate).is_some();
+        let toolpaths = self.workspace.shows_toolpaths() && self.workspace.result(plate).is_some();
 
         let medium = self.workspace.medium().filter(|_| !toolpaths);
         let (shift, alt) = ui.input(|i| (i.modifiers.shift, i.modifiers.alt));
@@ -804,7 +805,7 @@ impl Shell {
             match (hit, self.workspace.tool) {
                 (hit, Tool::PlaceOnFace) if !secondary => {
                     if self.rest_click(hit.as_ref(), pointer) {
-                        self.workspace.tool = Tool::Select;
+                        self.workspace.put_tool_away();
                     }
                 }
                 (hit, Tool::Measure) if !secondary => {
@@ -1025,7 +1026,7 @@ impl Shell {
         if toolpaths {
             self.toolpath_controls(ui, rect);
         }
-        if self.workspace.show_toolpaths && self.workspace.is_slicing(plate) && !toolpaths {
+        if self.workspace.shows_toolpaths() && self.workspace.is_slicing(plate) && !toolpaths {
             let job = self.workspace.activity().last().map(|j| (j.progress(), j.label.clone()));
             if let Some((progress, name)) = job {
                 let area = Rect::from_center_size(rect.center_bottom() - vec2(0.0, 60.0), vec2(280.0, 62.0));
@@ -1054,24 +1055,24 @@ impl Shell {
     fn mode_switch(&mut self, ui: &mut Ui, rect: Rect) {
         let plate = self.workspace.plate();
         if self.workspace.is_viewing()
-            || !self.workspace.has_printable(plate) && !self.workspace.show_toolpaths
+            || !self.workspace.has_printable(plate) && !self.workspace.shows_toolpaths()
         {
             return;
         }
         let area = Self::mode_switch_area(rect);
         let builder = egui::UiBuilder::new().max_rect(area).layout(Layout::top_down(Align::Center));
         ui.scope_builder(builder, |ui| {
-            let mut on = self.workspace.show_toolpaths;
-            if segmented(ui, &mut on, &[(false, "Model"), (true, "Toolpaths")], true) {
-                if self.workspace.can(Command::ToggleToolpaths) {
-                    self.workspace.run(Command::ToggleToolpaths);
-                } else {
-                    // Only problems keep a plate with something on it from being sliced.
+            let mut on = self.workspace.stage().view();
+            if segmented(ui, &mut on, &[(Place::Prepare, "Prepare"), (Place::Preview, "Preview")], true) {
+                let is_blocked = self.workspace.is_blocked(plate) && self.workspace.result(plate).is_none();
+                if on == Place::Preview && is_blocked {
                     self.problems_open = true;
+                } else {
+                    self.workspace.show(Surface::Place(on));
                 }
             }
         });
-        if self.workspace.show_toolpaths
+        if self.workspace.shows_toolpaths()
             && self.workspace.is_stale(plate)
             && !self.workspace.is_slicing(plate)
         {
@@ -1350,7 +1351,7 @@ impl Shell {
 
     /// What to do with an empty plate, below it. The left panel offers more when it is there.
     fn welcome(&mut self, ui: &mut Ui, rect: Rect) {
-        let alone = !self.left_visible();
+        let alone = self.workspace.panel(Side::Left).is_none();
         let width = if alone { 390.0 } else { 236.0 };
         let area = Rect::from_center_size(rect.center_bottom() - vec2(0.0, 38.0), vec2(width, 40.0));
         floating(ui, Id::unique("welcome"), area, |ui| {

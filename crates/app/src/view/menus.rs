@@ -16,16 +16,17 @@ pub fn items(group: Group) -> Vec<Option<Command>> {
         Copy,
         SelectAll,
         Palette,
+        LeftPanel,
+        Frame,
         ViewDefault,
         Overhangs,
-        LeftPanel,
         Arrange,
         MirrorX,
         Split,
         AddCube,
         NewPlate,
         Print,
-        Printers,
+        Calibrate,
     ];
     let mut result = Vec::new();
     for &command in Command::ALL.iter().filter(|c| c.group() == group) {

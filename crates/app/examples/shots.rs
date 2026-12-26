@@ -17,9 +17,10 @@ use rslicer_app::state::picking;
 use rslicer_app::state::prefs::{Prefs, ThemeChoice, parse_key};
 use rslicer_app::state::settings_list::Target;
 use rslicer_app::state::shelf::{Shelf, Task};
+use rslicer_app::state::stage::{InspectorPage, LibraryTab, Place, Sheet, Surface};
 use rslicer_app::state::workspace::{
-    Details, Joint, Medium, Motif, NoteAction, NoteKind, Offered, Pending, Request, Sent, SentObject, Sheet,
-    Sight, Size, Tip, Tool, Touch, Workspace,
+    Details, Joint, Medium, Motif, NoteAction, NoteKind, Offered, Pending, Request, Sent, SentObject, Sight,
+    Size, Tip, Tool, Touch, Workspace,
 };
 use rslicer_device::{MemorySecretStore, PrinterConfig};
 use rslicer_model::PartKind;
@@ -252,7 +253,7 @@ const SCREENS: &[Screen] = &[
         own_settings(app);
         app.shell.workspace.run(Command::Slice);
         settle_result(app);
-        app.shell.open_sheet(Some(Sheet::Print));
+        app.shell.workspace.show(Surface::Page(InspectorPage::Send));
     }),
     ("messages", NORMAL, false, |app| {
         model(app);
@@ -354,61 +355,61 @@ const SCREENS: &[Screen] = &[
     ("print", NORMAL, false, |app| {
         toolpaths(app);
         settle_result(app);
-        app.shell.open_sheet(Some(Sheet::Print));
+        app.shell.workspace.show(Surface::Page(InspectorPage::Send));
     }),
     ("print-nozzle", NORMAL, false, |app| {
         toolpaths(app);
         settle_result(app);
-        app.shell.open_sheet(Some(Sheet::Print));
+        app.shell.workspace.show(Surface::Page(InspectorPage::Send));
     }),
     ("print-dark", NORMAL, true, |app| {
         toolpaths(app);
         settle_result(app);
         app.shell.workspace.prefs.send_to = "idle".into();
-        app.shell.open_sheet(Some(Sheet::Print));
+        app.shell.workspace.show(Surface::Page(InspectorPage::Send));
     }),
     ("printers", NORMAL, false, |app| {
         model(app);
-        app.shell.open_sheet(Some(Sheet::Printers));
+        app.shell.workspace.show(Surface::Place(Place::Printers));
     }),
     ("printers-busy-dark", NORMAL, true, |app| {
         model(app);
-        app.shell.open_sheet(Some(Sheet::Printers));
+        app.shell.workspace.show(Surface::Place(Place::Printers));
     }),
     ("printers-skip", NORMAL, false, |app| {
         model(app);
-        app.shell.open_sheet(Some(Sheet::Printers));
+        app.shell.workspace.show(Surface::Place(Place::Printers));
         app.shell.workspace.prefs.sent.insert("busy".into(), sent());
     }),
     ("printers-spool-dark", NORMAL, true, |app| {
         model(app);
-        app.shell.open_sheet(Some(Sheet::Printers));
+        app.shell.workspace.show(Surface::Place(Place::Printers));
     }),
     ("printers-problems", NORMAL, false, |app| {
         model(app);
-        app.shell.open_sheet(Some(Sheet::Printers));
+        app.shell.workspace.show(Surface::Place(Place::Printers));
     }),
     ("printers-many", NORMAL, false, |app| {
         model(app);
-        app.shell.open_sheet(Some(Sheet::Printers));
+        app.shell.workspace.show(Surface::Place(Place::Printers));
     }),
     ("printers-none", NORMAL, false, |app| {
         model(app);
-        app.shell.open_sheet(Some(Sheet::Printers));
+        app.shell.workspace.show(Surface::Place(Place::Printers));
     }),
     ("printers-find", NORMAL, false, |app| {
         model(app);
-        app.shell.open_sheet(Some(Sheet::Printers));
+        app.shell.workspace.show(Surface::Place(Place::Printers));
         app.shell.add_connection();
     }),
     ("printers-form", NORMAL, false, |app| {
         model(app);
-        app.shell.open_sheet(Some(Sheet::Printers));
+        app.shell.workspace.show(Surface::Place(Place::Printers));
         app.shell.add_connection();
     }),
     ("printers-trust-dark", NORMAL, true, |app| {
         model(app);
-        app.shell.open_sheet(Some(Sheet::Printers));
+        app.shell.workspace.show(Surface::Place(Place::Printers));
         app.shell.add_connection();
     }),
     ("setup", NORMAL, false, set_up),
@@ -432,7 +433,7 @@ const SCREENS: &[Screen] = &[
     ("calibration", NORMAL, false, |app| {
         let wish = app.shell.workspace.wish(0);
         app.shell.workspace.calibrate(Calibration::FlowRate, wish);
-        app.shell.open_sheet(Some(Sheet::Calibration));
+        app.shell.workspace.show(Surface::Sheet(Sheet::Calibrate));
     }),
     ("calibrated-dark", NORMAL, true, |app| {
         let wish = app.shell.workspace.wish(0);
@@ -443,13 +444,12 @@ const SCREENS: &[Screen] = &[
         app.shell.workspace.set_setting(&Target::Filament(0), "temperature.nozzle", Some("215"), None);
         app.shell.workspace.save_preset(Scope::Filament, 0, Some(("My PLA", Offered::Model)));
         app.shell.workspace.notes.clear();
-        app.shell.open_sheet(Some(Sheet::Presets));
-        app.shell.presets().scope = Scope::Filament;
+        app.shell.workspace.show(Surface::Sheet(Sheet::Library(LibraryTab::Filaments)));
     }),
     ("presets-printers", NORMAL, false, |app| {
         set_up(app);
         app.shell.workspace.add_printer(&parse_key("rslicer:prusa/mk4s").unwrap(), None, &Default::default());
-        app.shell.open_sheet(Some(Sheet::Presets));
+        app.shell.workspace.show(Surface::Sheet(Sheet::Library(LibraryTab::Printers)));
     }),
     ("invalid", NORMAL, false, |app| {
         model(app);
@@ -458,11 +458,11 @@ const SCREENS: &[Screen] = &[
     }),
     ("preferences-dark", NORMAL, true, |app| {
         model(app);
-        app.shell.open_sheet(Some(Sheet::Preferences));
+        app.shell.workspace.show(Surface::Sheet(Sheet::Preferences));
     }),
     ("shortcuts", NORMAL, false, |app| {
         model(app);
-        app.shell.open_sheet(Some(Sheet::Shortcuts));
+        app.shell.workspace.show(Surface::Sheet(Sheet::Shortcuts));
     }),
     ("small", SMALL, false, model),
     ("small-toolpaths-dark", SMALL, true, toolpaths),
@@ -531,7 +531,7 @@ fn libraries(app: &mut App) {
     w.arrange_libraries(Task::Add(fast));
     settle_work(app);
     app.shell.workspace.notes.clear();
-    app.shell.open_sheet(Some(Sheet::Libraries));
+    app.shell.workspace.show(Surface::Sheet(Sheet::Library(LibraryTab::Libraries)));
 }
 
 /// Two objects in two colours, a modifier, some copies, and a second plate.

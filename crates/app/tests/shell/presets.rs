@@ -150,8 +150,7 @@ fn changes_become_a_preset_of_ones_own() {
 #[test]
 fn own_presets_are_copied_renamed_and_deleted() {
     let mut harness = workshop();
-    harness.state_mut().shell.open_sheet(Some(Sheet::Presets));
-    harness.state_mut().shell.presets().scope = Scope::Print;
+    harness.state_mut().shell.workspace.show(Surface::Sheet(Sheet::Library(LibraryTab::Quality)));
     harness.run_steps(4);
     click(&mut harness, "Actions for Strength");
     click(&mut harness, "Make a copy of my own");
@@ -180,7 +179,7 @@ fn a_library_is_looked_through_before_it_is_used() {
     std::fs::write(folder.path().join("filaments/x.toml"), preset).unwrap();
 
     let mut harness = workshop();
-    harness.state_mut().shell.open_sheet(Some(Sheet::Libraries));
+    harness.state_mut().shell.workspace.show(Surface::Sheet(Sheet::Library(LibraryTab::Libraries)));
     harness.run_steps(4);
     fill(&mut harness, "Its web address", &folder.path().display().to_string());
     click(&mut harness, "Add");

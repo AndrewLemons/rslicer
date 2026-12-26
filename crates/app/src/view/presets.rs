@@ -16,14 +16,15 @@ use super::setup::{flow_label, nozzle_choice};
 use super::{Shell, SystemRequest, menu_row};
 use crate::state::catalogue::Scope;
 use crate::state::models::{Model, Models, with_nozzle};
-use crate::state::workspace::{Details, Offered, Request, Sheet, counted, open_text, reveal, sentence};
+use crate::state::stage::{LibraryTab, Sheet, Surface};
+use crate::state::workspace::{Details, Offered, Request, counted, open_text, reveal, sentence};
 
 const ROW: f32 = 34.0;
 const CARD: f32 = 132.0;
 const PICTURE: f32 = 48.0;
 
+#[derive(Default)]
 pub struct PresetSheet {
-    pub scope: Scope,
     query: String,
     /// The user is looking for a printer to add.
     is_adding: bool,
@@ -58,21 +59,6 @@ struct Mine {
     key: PresetKey,
     name: String,
     detail: String,
-}
-
-impl Default for PresetSheet {
-    fn default() -> Self {
-        Self {
-            scope: Scope::Printer,
-            query: String::new(),
-            is_adding: false,
-            maker: None,
-            adding: None,
-            renaming: None,
-            own: Own::default(),
-            images: Images::default(),
-        }
-    }
 }
 
 impl PresetSheet {
@@ -111,8 +97,12 @@ impl PresetSheet {
 
 impl Shell {
     pub(super) fn presets_sheet(&mut self, ui: &mut Ui) {
+        let scope = match self.workspace.stage().sheet() {
+            Some(Sheet::Library(tab)) => tab.scope().unwrap_or(Scope::Printer),
+            _ => Scope::Printer,
+        };
         if self.workspace.needs_printer() {
-            (self.sheets.presets.scope, self.sheets.presets.is_adding) = (Scope::Printer, true);
+            self.sheets.presets.is_adding = true;
             if self.sheets.presets.adding.is_none() && self.sheets.presets.maker.is_none() {
                 let text =
                     "Sizes, speeds and materials follow from the printer. You can add more printers later.";
@@ -121,14 +111,15 @@ impl Shell {
         } else if !self.sheets.presets.is_adding {
             let scopes =
                 [(Scope::Printer, "Printers"), (Scope::Filament, "Filaments"), (Scope::Print, "Qualities")];
-            if segmented(ui, &mut self.sheets.presets.scope, &scopes, true) {
-                let scope = self.sheets.presets.scope;
-                self.sheets.presets = PresetSheet { scope, ..PresetSheet::default() };
+            let mut chosen = scope;
+            if segmented(ui, &mut chosen, &scopes, true) {
+                self.sheets.presets.close();
+                self.workspace.show(Surface::Sheet(Sheet::Library(LibraryTab::of(chosen))));
             }
             self.problem_notice(ui);
         }
         let sheet = &self.sheets.presets;
-        match sheet.scope {
+        match scope {
             Scope::Printer if sheet.adding.is_some() => self.printer_detail(ui),
             Scope::Printer if sheet.is_adding => self.printer_library(ui),
             Scope::Printer => self.my_printers(ui),
@@ -391,7 +382,7 @@ impl Shell {
             if self.workspace.add_printer(&model.key, name, &installed).is_some() {
                 self.sheets.presets = PresetSheet::default();
                 if is_first {
-                    self.close_sheet();
+                    self.workspace.close_sheet();
                 }
             }
             back = false;
@@ -648,7 +639,7 @@ impl Shell {
                 reveal(&self.workspace.shelf.own_folder());
             }
             if menu_row(ui, Some(Icon::BookOpen), "Libraries of presets", "", true) {
-                self.workspace.requests.push(Request::Sheet(Sheet::Libraries));
+                self.workspace.show(Surface::Sheet(Sheet::Library(LibraryTab::Libraries)));
             }
         });
     }

@@ -126,11 +126,7 @@ impl Shell {
             }
             Destination::Quality(key) => self.workspace.choose_quality(&key),
             Destination::Filament(slot, key) => self.workspace.choose_filament(slot, &key),
-            Destination::Setting(id) => {
-                self.open_sheet(None);
-                self.workspace.prefs.right_open = true;
-                self.settings.reveal(&self.workspace, id);
-            }
+            Destination::Setting(id) => self.show_setting(id),
         }
     }
 }

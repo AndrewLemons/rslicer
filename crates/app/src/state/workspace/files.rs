@@ -294,7 +294,7 @@ impl Workspace {
             package,
         });
         self.selection = Selection::default();
-        self.show_toolpaths = true;
+        self.stage.go(Place::Preview);
     }
 
     /// The plates of the G-code file on show, if it has several, and which of them is shown. They are counted from one.
@@ -568,7 +568,8 @@ impl Workspace {
         self.selection = Selection::default();
         self.file = file;
         self.partly_read = None;
-        self.show_toolpaths = false;
+        self.stage.forget_project();
+        self.stage.go(Place::Prepare);
         self.refresh();
         self.requests.push(Request::Frame(self.plate_bounds(self.plate)));
     }

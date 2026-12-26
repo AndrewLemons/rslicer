@@ -19,7 +19,7 @@ use crate::printers::spools::{
     Fit, Need, Spool, assign, choice as spool_choice, fit, is_blocked_by_holder, is_other_color, spools,
 };
 use crate::state::command::Command;
-use crate::state::workspace::{Look, Order, Request, Sheet, plate_label};
+use crate::state::workspace::{Look, Order, Request, plate_label};
 
 /// Why a harmful file cannot be sent yet.
 const NOT_ACCEPTED: &str = "This file can harm the printer. Say above that you want to send it anyway.";
@@ -130,9 +130,7 @@ impl Shell {
             let text = "Connect your printer once, and prints go there with one click.";
             label_color(ui, text, Type::Body, c.ink_2);
             if ui.add(Button::primary("Add a printer").icon(Icon::Plus)).clicked() {
-                self.open_sheet(Some(Sheet::Printers));
                 self.add_connection();
-                self.sheets.printers.is_for_print = true;
             }
         } else {
             self.send(ui, is_viewing);
@@ -336,9 +334,7 @@ impl Shell {
             spools: chosen_spools,
             accepted,
         });
-        self.sheets.print.close();
-        self.sheets.printers.show(&id);
-        self.sheet = Some(Sheet::Printers);
+        self.workspace.back();
     }
 
     /// Says what is known about a file that was not made here. Returns the harm that the user accepts, or why it cannot be sent.

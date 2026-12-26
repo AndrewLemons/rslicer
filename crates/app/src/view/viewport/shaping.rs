@@ -294,7 +294,7 @@ impl Shell {
         if back {
             self.workspace.drop_draft();
         } else if done {
-            self.workspace.tool = Tool::Select;
+            self.workspace.put_tool_away();
         }
     }
 
@@ -339,7 +339,7 @@ impl Shell {
         if apply {
             let (op, base) = self.viewport.combine;
             self.workspace.combine(op, base);
-            self.workspace.tool = Tool::Select;
+            self.workspace.put_tool_away();
         }
     }
 }

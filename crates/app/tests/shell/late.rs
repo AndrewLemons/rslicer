@@ -16,7 +16,7 @@ pub fn with_printer(id: &str) -> Harness<'static, App> {
     let connections = vec![pretend::config(id, "Workshop")];
     let prefs = Prefs { printer: P1S.into(), connections, ..Prefs::default() };
     let mut harness = window_with(1400.0, 1000.0, prefs);
-    harness.state_mut().shell.open_sheet(Some(Sheet::Printers));
+    harness.state_mut().shell.workspace.show(Surface::Place(Place::Printers));
     harness
 }
 
@@ -88,7 +88,6 @@ fn walls(harness: &mut Harness<'static, App>) -> i32 {
 fn with_cube() -> Harness<'static, App> {
     let mut harness = window(1400.0, 900.0);
     workspace(&mut harness).run(Command::AddCube);
-    workspace(&mut harness).prefs.right_open = true;
     settle(&mut harness);
     harness
 }
@@ -246,7 +245,7 @@ fn a_print_is_not_sent_to_a_slot_that_ran_out() {
     workspace(&mut harness).run(Command::AddCube);
     workspace(&mut harness).run(Command::Slice);
     settle(&mut harness);
-    harness.state_mut().shell.open_sheet(Some(Sheet::Print));
+    harness.state_mut().shell.workspace.show(Surface::Page(InspectorPage::Send));
     harness.run_steps(6);
     assert!(says(&harness, "The filament in slot 1 has run out."));
     let offered = |harness: &Harness<'static, App>, name: &str| {
@@ -263,7 +262,7 @@ fn filament_from_the_holder_has_to_come_out_first() {
     workspace(&mut harness).run(Command::AddCube);
     workspace(&mut harness).run(Command::Slice);
     settle(&mut harness);
-    harness.state_mut().shell.open_sheet(Some(Sheet::Print));
+    harness.state_mut().shell.workspace.show(Surface::Page(InspectorPage::Send));
     harness.run_steps(6);
     let text = "The printer says that filament from the spool holder is still in the extruder.";
     assert!(says(&harness, text));
@@ -442,7 +441,7 @@ fn another_nozzle_in_the_printer_is_noticed() {
         workspace(&mut harness).run(Command::AddCube);
         workspace(&mut harness).run(Command::Slice);
         settle(&mut harness);
-        harness.state_mut().shell.open_sheet(Some(Sheet::Print));
+        harness.state_mut().shell.workspace.show(Surface::Page(InspectorPage::Send));
         until(&mut harness, "a connection", |app| is_online(app, id));
         assert_eq!(says(&harness, "sliced for a 0.4 mm nozzle, but there is a 0.6 mm nozzle"), is_other);
         assert_eq!((has(&harness, "Start print"), has(&harness, "Print anyway")), (!is_other, is_other));
@@ -501,8 +500,10 @@ fn questions_about_nothing_answer_themselves() {
 fn every_stop_of_the_keyboard_says_what_it_is() {
     let mut harness = with_cube();
     let mut unnamed = Vec::new();
-    for sheet in [None, Some(Sheet::Preferences), Some(Sheet::Presets)] {
-        harness.state_mut().shell.open_sheet(sheet);
+    for sheet in [None, Some(Sheet::Preferences), Some(Sheet::Library(LibraryTab::Printers))] {
+        if let Some(sheet) = sheet {
+            workspace(&mut harness).show(Surface::Sheet(sheet));
+        }
         harness.run_steps(4);
         for stop in 0..60 {
             press(&mut harness, Modifiers::NONE, Key::Tab);

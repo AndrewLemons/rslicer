@@ -41,12 +41,8 @@ use rslicer_ui::{Button, CommandPalette, Icon, Toast, ToastKind, Toasts, Type, i
 use crate::printers::Printers;
 use crate::state::command::Command;
 use crate::state::prefs::Motion;
-use crate::state::workspace::{
-    Details, Moment, Note, NoteAction, NoteKind, Pending, Request, Sheet, Workspace,
-};
-
-/// Below this width there is room for one side panel only.
-const NARROW: f32 = 1100.0;
+use crate::state::stage::{InspectorPage, Side, Surface};
+use crate::state::workspace::{Details, Moment, Note, NoteAction, NoteKind, Pending, Request, Workspace};
 
 /// Jobs for the operating system, done by [`crate::app`].
 #[derive(Clone, Debug)]
@@ -86,7 +82,8 @@ pub struct Shell {
     pub wants_quit: bool,
     /// Chosen in the menu bar.
     commands: Vec<Command>,
-    sheet: Option<Sheet>,
+    /// What was at the right in the last frame.
+    followed: sheets::Followed,
     /// Questions, the first of which is on show.
     confirming: VecDeque<Pending>,
     /// What the user has said about the first question, which stays until it is done.
@@ -106,8 +103,6 @@ pub struct Shell {
     /// Open the list of problems in the next frame.
     pub problems_open: bool,
     region: usize,
-    /// Whether the left panel has room beside the right one.
-    narrow: bool,
 }
 
 impl Shell {
@@ -122,7 +117,7 @@ impl Shell {
             system: Vec::new(),
             wants_quit: false,
             commands: Vec::new(),
-            sheet: None,
+            followed: Default::default(),
             confirming: VecDeque::new(),
             answering: Default::default(),
             project: Moment::default(),
@@ -136,28 +131,13 @@ impl Shell {
             sheets: sheets::Sheets::default(),
             problems_open: false,
             region: 0,
-            narrow: false,
         };
         shell.settings.filter.level = shell.workspace.prefs.level;
-        // Without a printer nothing else makes sense.
-        if shell.workspace.needs_printer() {
-            shell.sheet = Some(Sheet::Presets);
-            shell.workspace.prefs.right_open = true;
-        }
         shell
     }
 
     pub fn viewport(&mut self) -> &mut viewport::ViewportPanel {
         &mut self.viewport
-    }
-
-    pub fn open_sheet(&mut self, sheet: Option<Sheet>) {
-        if sheet.is_none() {
-            self.close_sheet();
-        }
-        self.sheets.stop_recording();
-        self.sheet = sheet;
-        self.workspace.prefs.right_open |= sheet.is_some();
     }
 
     pub fn open_palette(&mut self, query: &str) {
@@ -267,6 +247,7 @@ impl Shell {
         self.watch_printers(&ctx);
         self.keyboard(ui);
         self.drain();
+        self.follow_stage();
 
         let c = colors(ui);
         let frame = egui::Frame::new().fill(c.panel);
@@ -284,26 +265,28 @@ impl Shell {
             .show_separator_line(false);
         let bottom = bottom.show(ui, |ui| self.bottom_bar(ui)).response.rect;
 
-        self.narrow = ui.ctx().content_rect().width() < NARROW;
-        if self.left_visible() {
-            let panel = egui::Panel::left("left")
-                .default_size(self.workspace.prefs.left_width)
-                .size_range(210.0..=400.0)
+        self.workspace.fit_window(ui.ctx().content_rect().width());
+        let place = self.workspace.stage().place();
+        if let Some(width) = self.workspace.panel(Side::Left) {
+            let panel = egui::Panel::left(Id::unique(("left", place)))
+                .default_size(width)
+                .size_range(Side::Left.widths())
                 .frame(frame)
                 .show_separator_line(false);
             let rect = panel.show(ui, |ui| self.left_panel(ui)).response.rect;
-            self.workspace.prefs.left_width = rect.width();
+            self.workspace.resize_panel(Side::Left, rect.width());
             ui.painter().vline(rect.right() - 0.5, rect.y_range(), line);
         }
         // Settings do not change a finished file.
-        if self.workspace.prefs.right_open && (!self.workspace.is_viewing() || self.sheet.is_some()) {
-            let panel = egui::Panel::right("right")
-                .default_size(self.workspace.prefs.right_width)
-                .size_range(310.0..=520.0)
+        let (width, has_page) = (self.workspace.panel(Side::Inspector), self.sheet().is_some());
+        if has_page || width.is_some() && !self.workspace.is_viewing() {
+            let panel = egui::Panel::right(Id::unique(("right", place)))
+                .default_size(width.unwrap_or(Side::Inspector.usual_width()))
+                .size_range(Side::Inspector.widths())
                 .frame(frame)
                 .show_separator_line(false);
             let rect = panel.show(ui, |ui| self.right_panel(ui)).response.rect;
-            self.workspace.prefs.right_width = rect.width();
+            self.workspace.resize_panel(Side::Inspector, rect.width());
             ui.painter().vline(rect.left() + 0.5, rect.y_range(), line);
         }
         let center =
@@ -317,7 +300,7 @@ impl Shell {
 
     /// Nothing goes on the network before the user first looks at printers. From then on, connections stay.
     fn watch_printers(&mut self, ctx: &egui::Context) {
-        let is_shown = matches!(self.sheet, Some(Sheet::Print | Sheet::Printers));
+        let is_shown = matches!(self.sheet(), Some(sheets::Shown::Send | sheets::Shown::Printers));
         self.printers.move_logins(&self.workspace.prefs.connections);
         if is_shown {
             self.printers.follow(&self.workspace.prefs.connections);
@@ -326,18 +309,18 @@ impl Shell {
             self.printer_event(event);
         }
         for parcel in std::mem::take(&mut self.workspace.parcels) {
-            if !self.printers.send(parcel) {
+            let (printer, name) = (parcel.printer.clone(), parcel.job.remote_name.clone());
+            if self.printers.send(parcel) {
+                let to = self.connection(&printer).map(|config| config.name.clone()).unwrap_or_default();
+                let watch = Some(NoteAction::Watch(printer));
+                self.workspace.note(NoteKind::Info, format!("Sending {name} to {to}"), watch);
+            } else {
                 self.workspace.fail("The file was not sent: there is no connection to the printer.");
             }
         }
         if let Some(wait) = self.printers.refresh_after().filter(|_| is_shown) {
             ctx.request_repaint_after(wait);
         }
-    }
-
-    fn left_visible(&self) -> bool {
-        let prefs = &self.workspace.prefs;
-        prefs.left_open && !(self.narrow && prefs.right_open)
     }
 
     fn overlays(&mut self, ui: &mut Ui, viewport: Rect) {
@@ -358,7 +341,7 @@ impl Shell {
                     NoteAction::Rescale(..) => "Use millimeters",
                     NoteAction::Explain(_) => "Show which",
                     NoteAction::UsePrinter(_) => "Use its presets",
-                    NoteAction::Printers => "Show the printer",
+                    NoteAction::Watch(_) => "Watch",
                     NoteAction::TakeOver(_) => "Take them over",
                 };
                 (text.to_owned(), (moment, action))
@@ -366,7 +349,7 @@ impl Shell {
             self.toasts.push(Toast { kind, text, action });
         }
         // Above the move scrubber, where toasts would hide it.
-        let lift = if self.workspace.show_toolpaths { 74.0 } else { 16.0 };
+        let lift = if self.workspace.shows_toolpaths() { 74.0 } else { 16.0 };
         let workspace = &self.workspace;
         self.toasts.drop_actions(|(moment, action)| !workspace.applies(*moment, action));
         if let Some((moment, action)) = self.toasts.show(&ctx, viewport.center_bottom() - vec2(0.0, lift)) {
@@ -425,14 +408,8 @@ impl Shell {
 
     /// Closes or cancels the most local thing.
     fn escape(&mut self) {
-        use crate::state::workspace::Tool;
-        let closed =
-            self.close_sheet() || self.settings.close_editor() || self.workspace.matching.take().is_some();
-        if closed {
-        } else if self.workspace.tool != Tool::Select {
-            self.workspace.tool = Tool::Select;
-        } else {
-            self.workspace.run(Command::Deselect);
+        if self.sheet().is_some() || !self.settings.close_editor() {
+            self.workspace.escape();
         }
     }
 
@@ -464,20 +441,8 @@ impl Shell {
                 Request::Explain(details) => self.explaining = Some(details),
                 Request::Ask(pending) => self.ask(pending),
                 Request::Palette => self.open_palette(""),
-                Request::FindSetting => {
-                    self.open_sheet(None);
-                    self.settings.focus_search = true;
-                }
-                Request::ShowSetting(id) => {
-                    self.open_sheet(None);
-                    self.workspace.prefs.right_open = true;
-                    self.settings.reveal(&self.workspace, id);
-                }
-                Request::Sheet(sheet) => {
-                    let sheet = Some(sheet).filter(|s| self.sheet != Some(*s));
-                    self.open_sheet(sheet);
-                }
-                Request::CloseSheet => self.open_sheet(None),
+                Request::FindSetting => self.settings.focus_search = true,
+                Request::ShowSetting(id) => self.show_setting(id),
                 Request::Frame(bounds) => self.viewport.frame(&bounds),
                 Request::View(view) => self.viewport.look(view),
                 Request::ToggleOrthographic => {
@@ -486,15 +451,13 @@ impl Shell {
                 Request::ToggleSection => self.viewport.toggle_section(),
                 Request::ToggleOverhangs => self.viewport.overhangs = !self.viewport.overhangs,
                 Request::ToggleGcode => self.viewport.gcode = !self.viewport.gcode,
-                Request::ToggleLeftPanel => {
-                    let show = !self.left_visible();
-                    self.workspace.prefs.left_open = show;
-                    if show && self.narrow {
-                        self.workspace.prefs.right_open = false;
-                    }
-                }
             }
         }
+    }
+
+    fn show_setting(&mut self, id: rslicer_config::OptionId) {
+        self.workspace.show(Surface::Page(InspectorPage::Settings));
+        self.settings.reveal(&self.workspace, id);
     }
 }
 

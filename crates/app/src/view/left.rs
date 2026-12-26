@@ -121,7 +121,8 @@ impl Shell {
         }
         frame.show(ui, |ui| self.plates(ui));
         hairline(ui);
-        let legend = self.workspace.show_toolpaths && self.workspace.result(self.workspace.plate()).is_some();
+        let legend =
+            self.workspace.shows_toolpaths() && self.workspace.result(self.workspace.plate()).is_some();
         let height = ui.available_height();
         // The list takes what it needs before the legend, up to half.
         let objects = if legend {

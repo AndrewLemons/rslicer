@@ -69,23 +69,27 @@ commands! {
         FindSetting "find-setting" "Find a setting" Search "cmd+F";
     }
     View {
-        ToggleToolpaths "toggle-toolpaths" "Switch between model and toolpaths" Layers "V";
+        Prepare "prepare" "Prepare" Box "cmd+1";
+        Preview "preview" "Preview" Layers "cmd+2";
+        Printers "printers" "Printers" Printer "cmd+3";
+        Focus "focus" "Focus on the plate" Maximize "cmd+.";
+        LeftPanel "left-panel" "Left panel" PanelLeft "cmd+alt+1";
+        RightPanel "right-panel" "Inspector" PanelRight "cmd+alt+2";
         Frame "frame" "Frame selection" Maximize "Z";
-        ViewDefault "view-default" "Default view" Orbit "cmd+0";
-        ViewTop "view-top" "View from top" Square "cmd+1";
-        ViewBottom "view-bottom" "View from below" Square "cmd+2";
-        ViewFront "view-front" "View from front" Square "cmd+3";
-        ViewBack "view-back" "View from back" Square "cmd+4";
-        ViewLeft "view-left" "View from left" Square "cmd+5";
-        ViewRight "view-right" "View from right" Square "cmd+6";
-        Orthographic "orthographic" "Orthographic or perspective" Box "cmd+7";
+        ViewDefault "view-default" "Default view" Orbit "alt+0";
+        ViewTop "view-top" "View from top" Square "alt+1";
+        ViewBottom "view-bottom" "View from below" Square "alt+2";
+        ViewFront "view-front" "View from front" Square "alt+3";
+        ViewBack "view-back" "View from back" Square "alt+4";
+        ViewLeft "view-left" "View from left" Square "alt+5";
+        ViewRight "view-right" "View from right" Square "alt+6";
+        Orthographic "orthographic" "Orthographic or perspective" Box "alt+7";
         Overhangs "overhangs" "Highlight overhangs" Triangle "O";
         Section "section" "Section view" Slice "X";
         GcodeText "gcode-text" "G-code text" Type "C";
-        LeftPanel "left-panel" "Objects panel" PanelLeft "cmd+alt+1";
-        RightPanel "right-panel" "Settings panel" PanelRight "cmd+alt+2";
     }
     Object {
+        Select "select" "Select" SquareDashed "V";
         Move "move" "Move" Move "M";
         Rotate "rotate" "Rotate" Rotate3d "R";
         Scale "scale" "Scale" Scaling "S";
@@ -141,10 +145,9 @@ commands! {
         StopSlicing "stop-slicing" "Stop slicing" X "";
         Print "print" "Print…" Printer "cmd+P";
         ExportGcode "export-gcode" "Export G-code…" Download "cmd+G";
-        Printers "printers" "Printers" Wifi "";
         Calibrate "calibrate" "Calibrate" FlaskConical "";
-        Presets "presets" "Printers and presets" SlidersHorizontal "";
-        Libraries "libraries" "Libraries of presets" BookOpen "";
+        Library "library" "Library" BookOpen "";
+        Libraries "libraries" "Preset libraries" BookOpen "";
     }
     Help {
         Shortcuts "shortcuts" "Keyboard shortcuts" Keyboard "?";

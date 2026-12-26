@@ -122,12 +122,10 @@ impl App {
         let printers = Printers::new(services.network, services.secrets, move || wake.request_repaint());
         let mut shell = Shell::new(workspace, printers, render);
         shell.viewport().warm_up(&cc.egui_ctx);
-        // Without a printer the panel for it opens by itself.
-        let saved_prefs = Prefs { right_open: shell.workspace.prefs.right_open, ..prefs };
         Ok(Self {
             shell,
             prefs_path,
-            saved_prefs,
+            saved_prefs: prefs,
             unsaved_since: None,
             shown_since: None,
             picked: channel(),
@@ -325,8 +323,7 @@ impl App {
         if self.shown_since.get_or_insert_with(Instant::now).elapsed() < SETTLING {
             let saved = &mut self.saved_prefs;
             saved.window = prefs.window;
-            (saved.left_width, saved.right_width) = (prefs.left_width, prefs.right_width);
-            saved.plates_height = prefs.plates_height;
+            saved.layout = prefs.layout;
         }
         if *prefs == self.saved_prefs {
             return;

@@ -4,6 +4,7 @@ mod late;
 mod presets;
 mod trust;
 
+use late::has;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -16,7 +17,8 @@ use rslicer_app::printers::pretend::{self, Pretend};
 use rslicer_app::state::command::Command;
 use rslicer_app::state::prefs::{Prefs, parse_key};
 use rslicer_app::state::shelf::Shelf;
-use rslicer_app::state::workspace::{Sheet, Workspace};
+use rslicer_app::state::stage::{InspectorPage, LibraryTab, Place, Sheet, Surface};
+use rslicer_app::state::workspace::Workspace;
 use rslicer_device::MemorySecretStore;
 use rslicer_presets::{Kind, PresetKey};
 
@@ -108,22 +110,23 @@ fn every_control_has_a_name() {
     workspace(&mut harness).run(Command::Move);
     settle(&mut harness);
     assert_eq!(unnamed(&harness), Vec::<String>::new(), "model");
-    for sheet in [
-        Sheet::Printers,
-        Sheet::Calibration,
-        Sheet::Presets,
-        Sheet::Libraries,
-        Sheet::Preferences,
-        Sheet::Shortcuts,
+    for surface in [
+        Surface::Place(Place::Printers),
+        Surface::Sheet(Sheet::Calibrate),
+        Surface::Sheet(Sheet::Library(LibraryTab::Printers)),
+        Surface::Sheet(Sheet::Library(LibraryTab::Libraries)),
+        Surface::Sheet(Sheet::Preferences),
+        Surface::Sheet(Sheet::Shortcuts),
     ] {
-        harness.state_mut().shell.open_sheet(Some(sheet));
+        let name = format!("{surface:?}");
+        harness.state_mut().shell.workspace.show(surface);
         harness.run_steps(3);
-        assert_eq!(unnamed(&harness), Vec::<String>::new(), "{sheet:?}");
+        assert_eq!(unnamed(&harness), Vec::<String>::new(), "{name}");
     }
-    harness.state_mut().shell.open_sheet(None);
+    workspace(&mut harness).show(Surface::Place(Place::Prepare));
     workspace(&mut harness).run(Command::Slice);
     settle(&mut harness);
-    assert!(harness.state_mut().shell.workspace.show_toolpaths);
+    assert!(workspace(&mut harness).shows_toolpaths());
     assert_eq!(unnamed(&harness), Vec::<String>::new(), "toolpaths");
 }
 
@@ -157,12 +160,14 @@ fn the_keyboard_is_enough() {
     press(&mut harness, Modifiers::COMMAND, Key::Z);
     assert_eq!(workspace(&mut harness).document().instances().count(), 1);
 
-    press(&mut harness, Modifiers::NONE, Key::V);
+    press(&mut harness, Modifiers::COMMAND, Key::Num2);
     settle(&mut harness);
     let w = workspace(&mut harness);
-    assert!(w.show_toolpaths && w.is_sliced(w.plate()), "V slices and shows the toolpaths");
-    press(&mut harness, Modifiers::NONE, Key::V);
-    assert!(!workspace(&mut harness).show_toolpaths);
+    assert!(w.shows_toolpaths() && w.is_sliced(w.plate()), "Preview slices");
+    press(&mut harness, Modifiers::COMMAND, Key::Num3);
+    assert!(has(&harness, "Add a printer"));
+    press(&mut harness, Modifiers::COMMAND, Key::Num1);
+    assert!(!workspace(&mut harness).shows_toolpaths());
 
     // The palette runs what it finds.
     press(&mut harness, Modifiers::COMMAND, Key::K);
@@ -185,7 +190,7 @@ fn typing_in_a_field_does_not_run_commands() {
     }
     press(&mut harness, Modifiers::NONE, Key::Backspace);
     let w = workspace(&mut harness);
-    assert!(!w.show_toolpaths && w.document().objects.len() == 1);
+    assert!(!w.shows_toolpaths() && w.document().objects.len() == 1);
 }
 
 #[test]
@@ -195,7 +200,7 @@ fn a_click_reaches_the_tools() {
     harness.run_steps(2);
     settle(&mut harness);
     assert_eq!(workspace(&mut harness).document().objects.len(), 1);
-    harness.get_by_label("Toolpaths").click();
+    harness.get_by_label("Preview").click();
     harness.run_steps(2);
     settle(&mut harness);
     let w = workspace(&mut harness);
@@ -275,7 +280,9 @@ fn preferences_are_written_only_after_a_change() {
         harness
     };
     let printer: String = X1C.into();
-    for prefs in [Prefs::default(), Prefs { printer, left_width: 900.0, ..Prefs::default() }] {
+    let mut wide = Prefs { printer, ..Prefs::default() };
+    wide.layout.prepare.left.width = 900.0;
+    for prefs in [Prefs::default(), wide] {
         let mut harness = start(prefs);
         eframe::App::on_exit(harness.state_mut());
         assert!(!path.exists(), "starting is no reason to write");
@@ -416,7 +423,7 @@ fn fill(harness: &mut Harness<'static, App>, label: &str, text: &str) {
 #[test]
 fn a_printer_is_found_verified_and_added() {
     let mut harness = window(1400.0, 1000.0);
-    harness.state_mut().shell.open_sheet(Some(Sheet::Printers));
+    harness.state_mut().shell.workspace.show(Surface::Place(Place::Printers));
     harness.run_steps(3);
     harness.get_by_label("Add a printer").click();
     wait_for(&mut harness, "Workshop P1S");
@@ -451,7 +458,7 @@ fn a_plate_goes_to_the_printer() {
     workspace(&mut harness).run(Command::AddCylinder);
     workspace(&mut harness).run(Command::Slice);
     settle(&mut harness);
-    harness.state_mut().shell.open_sheet(Some(Sheet::Print));
+    harness.state_mut().shell.workspace.show(Surface::Page(InspectorPage::Send));
     wait_for(&mut harness, "Start print");
     harness.run_steps(3);
     harness.get_by_label("Start print").click();
@@ -467,6 +474,7 @@ fn a_plate_goes_to_the_printer() {
         std::thread::sleep(Duration::from_millis(10));
     }
     assert!(is_printing(&harness));
+    harness.get_by_label("Watch").click();
     wait_for(&mut harness, "Stop…");
     // The light answers at once, the printer a little later.
     harness.get_by_role_and_label(Role::Switch, "Light").click();
@@ -560,7 +568,7 @@ fn layers_get_pauses_and_gcode() {
     let mut harness = window(1200.0, 780.0);
     workspace(&mut harness).run(Command::AddCube);
     settle(&mut harness);
-    press(&mut harness, Modifiers::NONE, Key::V);
+    press(&mut harness, Modifiers::COMMAND, Key::Num2);
     settle(&mut harness);
     fn events(harness: &mut Harness<'static, App>) -> Vec<rslicer_config::CustomGcodeItem> {
         let w = workspace(harness);
@@ -696,6 +704,12 @@ fn the_first_print_of_a_new_user() {
     harness.run_steps(3);
     picture(&mut harness, "map");
     harness.get_by_label("Start print").click();
+    wait_for(&mut harness, "Watch");
+    harness.run_steps(12);
+    picture(&mut harness, "sending");
+    harness.get_by_label("Watch").click();
+    harness.run_steps(3);
+    picture(&mut harness, "watching");
     wait_for(&mut harness, "Stop…");
     picture(&mut harness, "started");
     let id = workspace(&mut harness).prefs.connections[0].id.clone();

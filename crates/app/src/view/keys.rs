@@ -86,7 +86,7 @@ mod tests {
             (Modifiers::NONE, Key::Backspace, Command::Delete),
             (Modifiers::SHIFT, Key::Questionmark, Command::Shortcuts),
             (cmd, Key::Comma, Command::Preferences),
-            (cmd, Key::Num0, Command::ViewDefault),
+            (Modifiers::ALT, Key::Num0, Command::ViewDefault),
             (Modifiers::NONE, Key::CloseBracket, Command::NextPlate),
         ] {
             assert_eq!(shortcuts.command(&write(modifiers, key)), Some(command), "{}", write(modifiers, key));

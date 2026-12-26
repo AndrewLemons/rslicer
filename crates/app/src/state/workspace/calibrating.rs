@@ -42,7 +42,7 @@ impl Workspace {
             id
         });
         self.set_plate(plate);
-        self.show_toolpaths = false;
+        self.stage.go(Place::Prepare);
         self.requests.push(Request::Frame(self.plate_bounds(plate)));
         // This goes away, but how to read the print is needed when it is done.
         let text = "Added a plate. How to read the print stays beside it, above the settings.";

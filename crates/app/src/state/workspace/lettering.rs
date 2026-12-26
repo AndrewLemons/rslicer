@@ -245,7 +245,7 @@ impl Workspace {
         is_alone: bool,
     ) {
         self.matching = None;
-        self.show_toolpaths = false;
+        self.stage.go(Place::Prepare);
         self.tool = Tool::Emboss;
         self.jobs.cancel(JobKey::Letter);
         self.lettering = Some(Lettering {

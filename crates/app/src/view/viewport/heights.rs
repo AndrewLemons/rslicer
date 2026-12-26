@@ -6,6 +6,7 @@ use rslicer_ui::theme::{Type, colors};
 use rslicer_ui::{Button, Icon, NumberField, hairline, icon_button, label, label_color, segmented, slider};
 
 use super::paint::number;
+use crate::state::stage::{InspectorPage, Surface};
 use crate::state::workspace::{Pull, Tool, counted};
 use crate::view::{Shell, fitted, floating};
 
@@ -158,7 +159,7 @@ impl Shell {
                     );
                     if look.clicked() {
                         self.workspace.select_range(object.id, index);
-                        self.workspace.prefs.right_open = true;
+                        self.workspace.show(Surface::Page(InspectorPage::Settings));
                     }
                     if icon_button(ui, Icon::Trash2, "Remove this range").clicked() {
                         self.workspace.remove_range(object.id, index);

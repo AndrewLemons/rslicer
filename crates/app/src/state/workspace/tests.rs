@@ -564,11 +564,11 @@ fn gcode_files_are_shown_and_the_project_stays() {
     w.proceed(&Pending::New);
     w.open(&path, None);
     settle(&mut w);
-    assert!(w.is_viewing() && w.show_toolpaths, "{:?}", w.notes);
+    assert!(w.is_viewing() && w.shows_toolpaths(), "{:?}", w.notes);
     assert_eq!(w.name(), "cube.gcode");
     assert!(!w.can(Command::AddCube) && !w.can(Command::Save));
-    w.run(Command::ToggleToolpaths);
-    assert!(!w.is_viewing() && !w.show_toolpaths && w.document().objects.is_empty());
+    w.run(Command::Prepare);
+    assert!(!w.is_viewing() && !w.shows_toolpaths() && w.document().objects.is_empty());
 }
 
 #[test]

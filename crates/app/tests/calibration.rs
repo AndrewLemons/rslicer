@@ -13,7 +13,7 @@ use rslicer_app::state::catalogue::Scope;
 use rslicer_app::state::prefs::Prefs;
 use rslicer_app::state::settings_list::Target;
 use rslicer_app::state::shelf::Shelf;
-use rslicer_app::state::workspace::Sheet;
+use rslicer_app::state::stage::{Sheet, Surface};
 use rslicer_config::{OptionId, PresetKind};
 use rslicer_device::MemorySecretStore;
 
@@ -47,11 +47,11 @@ fn a_height_becomes_a_pressure_advance() {
     settle(&mut harness);
     let shell = &mut harness.state_mut().shell;
     shell.workspace.set_setting(&Target::Filament(0), "pressure_advance.adaptive.enabled", Some("1"), None);
-    shell.open_sheet(Some(Sheet::Calibration));
+    shell.workspace.show(Surface::Sheet(Sheet::Calibrate));
     harness.run_steps(3);
     harness.get_by_label("Add Pressure advance calibration").click();
     settle(&mut harness);
-    harness.state_mut().shell.open_sheet(None);
+    harness.state_mut().shell.workspace.escape();
     harness.run_steps(3);
 
     // Still there when the message is long gone.

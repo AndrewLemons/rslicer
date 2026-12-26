@@ -1163,7 +1163,7 @@ impl Workspace {
             && let Some(printer) = self.my_printers().first()
         {
             self.choose_printer(&printer.key);
-            self.requests.push(Request::CloseSheet);
+            self.close_sheet();
         }
     }
 

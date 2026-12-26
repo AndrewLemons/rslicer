@@ -129,7 +129,7 @@ impl Workspace {
         let owner = |copies: &Vec<InstanceId>| Some(self.document().instance(*copies.first()?)?.0.id);
         let objects = ids.iter().filter_map(owner).collect();
         self.plate = plate;
-        self.show_toolpaths = false;
+        self.stage.go(Place::Prepare);
         self.select(ids.into_iter().flatten(), false);
         self.selection.is_new = true;
         if first {

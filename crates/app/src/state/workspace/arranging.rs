@@ -184,7 +184,7 @@ fn presets_of_an_earlier_version_are_offered_once() {
 fn an_installation_brings_a_first_printer() {
     let data = TempDir::new().unwrap();
     let mut w = with_shelf(shelf_in(data.path()), Prefs::default());
-    assert!(w.needs_printer());
+    assert!(w.needs_printer() && w.stage().sheet() == Some(Sheet::FirstRun));
     let model = key(X1C);
     w.shelf.change(|own, all| own.add_printer(all, &model, Some("Cellar"), &Installed::default())).unwrap();
     // As it is told after one was found there.
@@ -193,5 +193,5 @@ fn an_installation_brings_a_first_printer() {
     w.import_installation(folder.path());
     settle(&mut w);
     assert!(!w.needs_printer(), "{:?}", w.notes);
-    assert!(w.requests.iter().any(|request| matches!(request, Request::CloseSheet)));
+    assert_eq!(w.stage().sheet(), None, "the first run is over");
 }

@@ -2,9 +2,10 @@ use egui::{Align, Id, Layout, Popup, Sense, Ui, UiBuilder, WidgetInfo, pos2, vec
 use rslicer_ui::theme::{RADIUS, colors, focus_ring};
 use rslicer_ui::{Button, Icon, Type, icon_button, icon_toggle, label};
 
+use super::sheets::Shown;
 use super::{Shell, command_button, keys_text, menu_item, menus};
 use crate::state::command::Command;
-use crate::state::workspace::Sheet;
+use crate::state::stage::Sheet;
 
 impl Shell {
     pub(super) fn top_bar(&mut self, ui: &mut Ui) {
@@ -69,20 +70,20 @@ impl Shell {
                 Popup::menu(&more).show(|ui| {
                     ui.spacing_mut().item_spacing.y = 0.0;
                     for command in
-                        [Command::Presets, Command::Libraries, Command::Preferences, Command::Shortcuts]
+                        [Command::Library, Command::Libraries, Command::Preferences, Command::Shortcuts]
                     {
                         menu_item(ui, &mut self.workspace, command);
                     }
                 });
                 let words = ui.available_width() > 210.0;
                 for (command, sheet, text) in [
-                    (Command::Calibrate, Sheet::Calibration, "Calibrate"),
-                    (Command::Printers, Sheet::Printers, "Printers"),
+                    (Command::Calibrate, Shown::Sheet(Sheet::Calibrate), "Calibrate"),
+                    (Command::Printers, Shown::Printers, "Printers"),
                 ] {
                     let clicked = if words {
                         ui.add(Button::quiet(text).icon(command.icon())).clicked()
                     } else {
-                        icon_toggle(ui, command.icon(), text, self.sheet == Some(sheet), 28.0).clicked()
+                        icon_toggle(ui, command.icon(), text, self.sheet() == Some(sheet), 28.0).clicked()
                     };
                     if clicked {
                         self.workspace.run(command);

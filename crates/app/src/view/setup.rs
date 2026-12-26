@@ -15,7 +15,8 @@ use super::{Shell, bytes, rgb};
 use crate::state::catalogue::Scope;
 use crate::state::models::nozzles_in_words;
 use crate::state::project::{FILAMENT_COLORS, color};
-use crate::state::workspace::{NozzleChange, Request, Sheet, plate_label};
+use crate::state::stage::{LibraryTab, Sheet, Surface};
+use crate::state::workspace::{NozzleChange, plate_label};
 
 /// Room for the names of the lines, with the gap after them.
 const NAMES: f32 = 70.0;
@@ -96,9 +97,7 @@ impl Shell {
 
     /// Shows the printers that can be added.
     pub(super) fn add_a_printer(&mut self) {
-        if self.sheet != Some(Sheet::Presets) {
-            self.workspace.requests.push(Request::Sheet(Sheet::Presets));
-        }
+        self.workspace.show(Surface::Sheet(Sheet::Library(LibraryTab::Printers)));
         self.sheets.presets.begin_adding();
     }
 
