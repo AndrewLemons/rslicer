@@ -3,13 +3,14 @@
 use std::borrow::Cow;
 use std::sync::OnceLock;
 
-use rslicer_config::{DynamicConfig, OptionId};
+use rslicer_config::DynamicConfig;
 
-use crate::assets::AssetId;
+use super::names;
 use crate::inherit;
 use crate::kind::Kind;
-use crate::names;
-use crate::pack::{Block, Detail, Index, ModelRecord, PackError, Record, Stated, VendorRecord};
+use crate::names::material_guess;
+use crate::profiles::assets::AssetId;
+use crate::profiles::pack::{Block, Detail, Index, ModelRecord, PackError, Record, Stated, VendorRecord};
 
 /// Marks a preset of a [`Library`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -35,7 +36,7 @@ impl Library {
     pub fn embedded() -> &'static Self {
         static LIBRARY: OnceLock<Library> = OnceLock::new();
         LIBRARY.get_or_init(|| {
-            let pack = include_bytes!("../data/profiles.pack");
+            let pack = include_bytes!("../../data/profiles.pack");
             Self::open(&pack[..]).expect("the embedded library matches the program")
         })
     }
@@ -118,7 +119,7 @@ impl Library {
     /// Orca: Preset.cpp::PresetCollection::find_preset2
     pub fn find_or_generic(&self, kind: Kind, name: &str) -> Option<SystemPreset<'_>> {
         self.find(kind, name).or_else(|| {
-            let guess = names::material_guess(name).filter(|_| kind == Kind::Filament)?;
+            let guess = material_guess(name).filter(|_| kind == Kind::Filament)?;
             self.get(kind, &guess)
         })
     }
@@ -250,7 +251,7 @@ impl<'a> Model<'a> {
 
 impl<'a> SystemPreset<'a> {
     pub fn name(self) -> &'a str {
-        self.library.index.str(crate::pack::Str(self.id.0))
+        self.library.index.str(crate::profiles::pack::Str(self.id.0))
     }
 
     pub fn kind(self) -> Kind {
@@ -427,29 +428,6 @@ impl<'a> SystemPreset<'a> {
             None => kind.defaults(),
         };
         Ok(inherit::derive(kind, parent, &includes, &stated.config))
-    }
-
-    /// The preset that a value comes from: this one, one of its parents, or one that they include. `None` for
-    /// defaults.
-    pub fn origin(self, id: OptionId) -> Result<Option<SystemPreset<'a>>, PackError> {
-        let mut next = Some(self);
-        while let Some(preset) = next {
-            use rslicer_config::Lookup;
-            let states = |config: &DynamicConfig| {
-                config.value(id).is_some_and(|value| !value.is_nil() || !inherit::inherits_nil(id))
-            };
-            if states(&preset.own()?) {
-                return Ok(Some(preset));
-            }
-            // The last include wins.
-            for include in preset.includes()?.collect::<Vec<_>>().into_iter().rev() {
-                if let Some(origin) = include.origin(id)? {
-                    return Ok(Some(origin));
-                }
-            }
-            next = preset.parent();
-        }
-        Ok(None)
     }
 }
 

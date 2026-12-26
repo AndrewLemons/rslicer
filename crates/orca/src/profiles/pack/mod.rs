@@ -14,12 +14,9 @@
 //! changes.
 
 mod read;
-#[cfg(feature = "pack")]
 pub(crate) mod source;
-#[cfg(feature = "pack")]
 pub(crate) mod unpack;
 mod wire;
-#[cfg(feature = "pack")]
 pub(crate) mod write;
 
 pub(crate) use read::{Block, Index, Stated, decompress};

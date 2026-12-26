@@ -397,8 +397,8 @@ span of bridges over infill 0.96. A case fails if a single row does, so most of 
 On 25 December 2026, with the presets of the corpus read through the border to OrcaSlicer, all rows about the print are as in this
 table, but the row "Config block" fails in all 134 cases. What differs are notes about presets: `filament_ids` (131 cases; for
 printers of Bambu Lab, the reference's command line leaves them empty), `print_compatible_printers` (122) and
-`different_settings_to_system` (105, which lacks what `--set` changes), and a few more. Only two that do something differ:
-`filament_start_gcode` in `cutter-k2`, and `flush_volumes_matrix` in `dual-nozzle`.
+`different_settings_to_system` (105, which lacks what `--set` changes), and a few more. Only one that does something differs:
+`flush_volumes_matrix` in `dual-nozzle`, on purpose.
 
 | Cases that fail | Rows | Cause |
 | --- | --- | --- |

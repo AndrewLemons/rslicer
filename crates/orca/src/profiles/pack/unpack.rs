@@ -8,9 +8,9 @@ use rslicer_config::{ConfigFile, Metadata, keys, text};
 use serde_json::{Map, Value as Json, json};
 
 use super::PackError;
-use crate::assets::{Assets, Format};
 use crate::kind::Kind;
-use crate::library::{Library, SystemPreset, Vendor};
+use crate::profiles::assets::{Assets, Format};
+use crate::profiles::library::{Library, SystemPreset, Vendor};
 
 #[derive(Debug, thiserror::Error)]
 pub enum UnpackError {

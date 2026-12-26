@@ -1,4 +1,5 @@
-//! What comes in from OrcaSlicer means here what it means there.
+//! What comes in from OrcaSlicer means here what it means there: compared with the old profiles.
+#![cfg(feature = "convert")]
 
 use std::collections::BTreeMap;
 use std::fs;
@@ -10,7 +11,8 @@ use rslicer_config::{DynamicConfig, List, Lookup, OptionId, Value, keys};
 use rslicer_orca::describe::{Described, describe};
 use rslicer_orca::interop::Names;
 use rslicer_orca::open::{OpenError, Opened, Origin, Saved, load_files, open};
-use rslicer_orca::{Catalog, Choice, Kind as OldKind, Library, Selection, import};
+use rslicer_orca::profiles::{Choice, Library, Preset, Selection, load_file};
+use rslicer_orca::{Kind as OldKind, import};
 use rslicer_presets::trust::Place;
 use rslicer_presets::{DEFAULT_COLOR, Kind, Libraries, OwnLibrary, PrinterInUse, Setup};
 
@@ -87,13 +89,12 @@ fn differences(old: &DynamicConfig, new: &DynamicConfig) -> Vec<OptionId> {
 /// What Orca starts with on its printers is a setup of known presets here, without a change.
 #[test]
 fn projects_of_every_printer_are_known() {
-    let catalog = Catalog::new(Library::embedded());
     let libraries = official();
     let mut found: BTreeMap<String, Vec<String>> = BTreeMap::new();
     let mut count = 0;
-    for printer in catalog.presets(OldKind::Printer).into_iter().step_by(7) {
+    for printer in Library::embedded().presets(OldKind::Printer).step_by(7) {
         let name = printer.name().to_owned();
-        let old = catalog.start(printer.preset().unwrap()).unwrap().full_config();
+        let old = Library::embedded().start(printer).unwrap().unwrap().full_config();
         let opened = open(&libraries, Saved { config: &old, presets: &[] }, None).unwrap();
         count += 1;
         let mut note = |what: String| found.entry(what).or_default().push(name.clone());
@@ -126,13 +127,14 @@ fn projects_of_every_printer_are_known() {
 
 const X1C: &str = "Bambu Lab X1 Carbon 0.4 nozzle";
 
-fn choose(catalog: &Catalog, kind: OldKind, name: &str) -> Choice {
-    let found = catalog.find(kind, name).unwrap_or_else(|| panic!("no {name}"));
-    found.preset().unwrap().into()
+fn choose(kind: OldKind, name: &str) -> Choice {
+    let found = Library::embedded().find(kind, name).unwrap_or_else(|| panic!("no {name}"));
+    Preset::new(found).unwrap().into()
 }
 
-fn start(catalog: &Catalog, printer: &str) -> Selection {
-    catalog.start(choose(catalog, OldKind::Printer, printer)).unwrap()
+fn start(printer: &str) -> Selection {
+    let library = Library::embedded();
+    library.start(library.find(OldKind::Printer, printer).unwrap()).unwrap().unwrap()
 }
 
 fn read(config: &DynamicConfig) -> Opened {
@@ -142,7 +144,6 @@ fn read(config: &DynamicConfig) -> Opened {
 /// What the user has of their own does in Orca and here the same.
 #[test]
 fn presets_of_users_mean_the_same() {
-    let vendors = Catalog::new(Library::embedded());
     for name in [
         X1C,
         "Bambu Lab H2D 0.4 nozzle",
@@ -151,7 +152,7 @@ fn presets_of_users_mean_the_same() {
         "Prusa XL 5T 0.4 nozzle",
         "Sovol SV06 0.4 nozzle",
     ] {
-        let begin = start(&vendors, name);
+        let begin = start(name);
         let folder = tempfile::tempdir().unwrap();
         let (process, filament) = (&begin.process.preset.name, &begin.filaments[0].preset.name);
         let speeds =
@@ -174,22 +175,19 @@ fn presets_of_users_mean_the_same() {
                 "nozzle_temperature": ["217"], "filament_retraction_length": ["0.3"], "filament_z_hop": ["nil"],
                 "filament_vendor": ["Me"], "compatible_printers": ["My printer"]}),
         ];
-        let mut catalog = Catalog::open(Library::embedded(), folder.path().join("old")).0;
         let mut libraries = official();
         let own = OwnLibrary::open(folder.path().join("new"), &mut libraries).unwrap();
+        let mut old = Vec::new();
         for (index, json) in files.iter().enumerate() {
             let path = folder.path().join(format!("{index}.json"));
             fs::write(&path, json.to_string()).unwrap();
-            assert_eq!(catalog.import(&path, |_, _| false).unwrap().presets.len(), 1);
+            old.push(load_file(&path, Library::embedded()).unwrap());
             let new = import::read(&path, &libraries).unwrap();
             assert!(new.left_out.is_empty(), "{:?}", new.left_out);
             new.save(&own, &mut libraries).into_iter().for_each(|saved| _ = saved.unwrap());
         }
-        let mut old = Selection::new(
-            choose(&catalog, OldKind::Printer, "My printer"),
-            choose(&catalog, OldKind::Process, "My process"),
-            [choose(&catalog, OldKind::Filament, "My filament")],
-        );
+        let [printer, process, filament] = <[Preset; 3]>::try_from(old).unwrap();
+        let mut old = Selection::new(printer, process, [filament]);
         old.use_default_bed();
         old.update_flush_volumes();
         let key = |id: &str| OwnLibrary::key(&id.parse().unwrap());
@@ -209,9 +207,8 @@ fn presets_of_users_mean_the_same() {
 
 #[test]
 fn changes_of_a_project_are_edits() {
-    let catalog = Catalog::new(Library::embedded());
-    let mut old = start(&catalog, X1C);
-    old.add_filament_with_color(choose(&catalog, OldKind::Filament, "Generic PETG"), "#00FF00");
+    let mut old = start(X1C);
+    old.add_filament_with_color(choose(OldKind::Filament, "Generic PETG"), "#00FF00");
     old.process.set(keys::WALL_LOOPS.id, 5.into()).unwrap();
     old.printer.set(keys::Z_OFFSET.id, 0.02.into()).unwrap();
     let hot: List<i32> =
@@ -235,8 +232,7 @@ fn changes_of_a_project_are_edits() {
 /// Presets change, and what a project does not declare as changed is meant as they are now.
 #[test]
 fn undeclared_values_are_those_of_the_presets() {
-    let catalog = Catalog::new(Library::embedded());
-    let mut old = start(&catalog, X1C);
+    let mut old = start(X1C);
     old.process.set(keys::WALL_LOOPS.id, 5.into()).unwrap();
     let mut file = old.full_config();
     file.set(keys::TOP_SHELL_LAYERS, 9);
@@ -257,10 +253,9 @@ fn undeclared_values_are_those_of_the_presets() {
 /// Orca can be made to use a preset where our library has another in its place, which says otherwise.
 #[test]
 fn presets_out_of_their_place_keep_their_values() {
-    let catalog = Catalog::new(Library::embedded());
-    let mut old = start(&catalog, "Creality K2 0.4 nozzle");
+    let mut old = start("Creality K2 0.4 nozzle");
     // There is `Generic PLA @K2-all` for this nozzle.
-    old.filaments[0] = choose(&catalog, OldKind::Filament, "Generic PLA @Creality K2-all");
+    old.filaments[0] = choose(OldKind::Filament, "Generic PLA @Creality K2-all");
     let mut file = old.full_config();
     for declares in [false, true] {
         if declares {
@@ -282,8 +277,7 @@ fn presets_out_of_their_place_keep_their_values() {
 /// Lines are made for a nozzle, so they follow the preset together with it.
 #[test]
 fn undeclared_nozzles_take_their_lines_with_them() {
-    let catalog = Catalog::new(Library::embedded());
-    let first = start(&catalog, X1C).full_config();
+    let first = start(X1C).full_config();
     let mut file = first.clone();
     file.remove(keys::DIFFERENT_SETTINGS_TO_SYSTEM);
     file.set(keys::NOZZLE_DIAMETER, vec![0.8].into());
@@ -309,8 +303,7 @@ fn undeclared_nozzles_take_their_lines_with_them() {
 
 #[test]
 fn values_from_before_there_were_variants_hold_for_all_of_them() {
-    let catalog = Catalog::new(Library::embedded());
-    let mut old = start(&catalog, X1C);
+    let mut old = start(X1C);
     old.add_filament(old.filaments[0].clone());
     let mut file = old.full_config();
     let each = file.get(keys::FILAMENT_EXTRUDER_VARIANT).unwrap().len() / 2;
@@ -331,8 +324,7 @@ fn values_from_before_there_were_variants_hold_for_all_of_them() {
 /// Somebody else's presets come as those of the project, with their names and what they build on.
 #[test]
 fn unknown_presets_are_made_from_the_project() {
-    let catalog = Catalog::new(Library::embedded());
-    let mut old = start(&catalog, "Voron 2.4 350 0.4 nozzle");
+    let mut old = start("Voron 2.4 350 0.4 nozzle");
     old.process.set(keys::WALL_LOOPS.id, 5.into()).unwrap();
     let first = old.full_config();
     let named = |parent: bool| {
@@ -369,9 +361,8 @@ fn unknown_presets_are_made_from_the_project() {
 
 #[test]
 fn projects_can_lack_presets() {
-    let catalog = Catalog::new(Library::embedded());
     let libraries = official();
-    let base = read(&start(&catalog, X1C).full_config()).setup;
+    let base = read(&start(X1C).full_config()).setup;
     let mut file = DynamicConfig::new();
     file.set(keys::PRINT_SETTINGS_ID, "0.16mm Optimal @BBL X1C".into());
     file.set(keys::LAYER_HEIGHT, 0.16);
@@ -390,7 +381,7 @@ fn projects_can_lack_presets() {
     assert_eq!(composed(&libraries, &opened).get(keys::LAYER_HEIGHT), Some(0.16));
 
     // Colours that nobody chose are not empty.
-    let mut file = start(&catalog, X1C).full_config();
+    let mut file = start(X1C).full_config();
     file.set(keys::FILAMENT_COLOUR, [Arc::from("")].into_iter().collect());
     let colors = read(&file).setup.project.get(keys::FILAMENT_COLOUR).unwrap();
     assert_eq!(&*colors[0], DEFAULT_COLOR);
@@ -441,9 +432,7 @@ fn files_of_vendors_are_what_is_here() {
                 library.entries().iter().map(text).collect::<String>()
             })
         );
-        let load = |path: &std::path::Path| {
-            Arc::new(rslicer_orca::load_file(path, Library::embedded()).unwrap().preset)
-        };
+        let load = |path: &std::path::Path| load_file(path, Library::embedded()).unwrap();
         let mut old = Selection::new(load(&paths[0]), load(&paths[1]), [load(&paths[2])]);
         old.use_default_bed();
         old.update_flush_volumes();
@@ -455,54 +444,6 @@ fn files_of_vendors_are_what_is_here() {
     }
 }
 
-#[test]
-fn files_come_as_a_library() {
-    let folder = tempfile::tempdir().unwrap();
-    let write = |name: &str, text: &str| {
-        let path = folder.path().join(name);
-        fs::create_dir_all(path.parent().unwrap()).unwrap();
-        fs::write(&path, text).unwrap();
-        path
-    };
-    write(
-        "Shop.json",
-        r#"{"machine_list": [{"name": "base", "sub_path": "machine/base.json"}, {"name": "Shop One 0.4 nozzle", "sub_path": "machine/one.json"}]}"#,
-    );
-    write(
-        "Shop/machine/base.json",
-        r#"{"type": "machine", "name": "base", "from": "system", "instantiation": "false",
-        "printable_area": ["0x0", "200x0", "200x200", "0x200"], "machine_start_gcode": "G28", "retraction_length": ["0.6"]}"#,
-    );
-    let printer = write(
-        "Shop/machine/one.json",
-        r#"{"type": "machine", "name": "Shop One 0.4 nozzle", "from": "system", "inherits": "base",
-        "instantiation": "true", "printer_model": "Shop One", "nozzle_diameter": ["0.4"], "printer_variant": "0.4"}"#,
-    );
-    let filament = write(
-        "mine.json",
-        r#"{"type": "filament", "name": "Mine", "from": "User", "inherits": "Generic PLA @System",
-        "nozzle_temperature": ["199"]}"#,
-    );
-    let process =
-        write("known.json", r#"{"type": "process", "name": "0.20mm Standard @Voron", "from": "User"}"#);
-    let mut libraries = official();
-    let files = load_files(&libraries, &[&filament, &printer, &process]).unwrap();
-    let library = files.library.clone().unwrap();
-    assert!(files.presets.iter().zip([&filament, &printer, &process]).all(|(one, path)| one.path == *path));
-    let [filament, printer, process] = &*files.presets else { panic!() };
-    assert_eq!(process.key.library.as_str(), "rslicer");
-    libraries.insert(library);
-    let setup = Setup::new(printer.key.clone(), process.key.clone(), [filament.key.clone()]);
-    let config = libraries.compose(&setup).unwrap().config;
-    assert_eq!(config.get(keys::RETRACTION_LENGTH).unwrap()[0], 0.6);
-    assert_eq!(&*config.get(keys::PRINTER_MODEL).unwrap(), "Shop One");
-    assert_eq!(config.get(keys::NOZZLE_TEMPERATURE).unwrap()[0], 199);
-    let lost =
-        write("lost.json", r#"{"type": "filament", "name": "Lost", "from": "User", "inherits": "Nothing"}"#);
-    let error = load_files(&libraries, &[&lost]).unwrap_err();
-    assert!(error.to_string().contains("Nothing"), "{error}");
-}
-
 fn described(opened: &Opened) -> Described {
     let mut libraries = official();
     opened.library.iter().for_each(|library| _ = libraries.insert(library.clone()));
@@ -512,10 +453,9 @@ fn described(opened: &Opened) -> Described {
 /// What Orca wrote, opened and saved again, says the same about its presets.
 #[test]
 fn orca_finds_its_presets_again() {
-    let catalog = Catalog::new(Library::embedded());
     let mut found: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for printer in catalog.presets(OldKind::Printer).into_iter().step_by(11) {
-        let old = catalog.start(printer.preset().unwrap()).unwrap().full_config();
+    for printer in Library::embedded().presets(OldKind::Printer).step_by(11) {
+        let old = Library::embedded().start(printer).unwrap().unwrap().full_config();
         let new = described(&read(&old));
         let mut note = |what: String| found.entry(what).or_default().push(printer.name().to_owned());
         for (kind, json) in &new.presets {
@@ -564,9 +504,8 @@ fn orca_finds_its_presets_again() {
 /// Presets of users go along, and come back as they were.
 #[test]
 fn own_presets_go_to_orca_and_back() {
-    let catalog = Catalog::new(Library::embedded());
     for name in ["Voron 2.4 350 0.4 nozzle", "Bambu Lab H2D 0.4 nozzle", X1C] {
-        let mut old = start(&catalog, name);
+        let mut old = start(name);
         old.process.set(keys::WALL_LOOPS.id, 5.into()).unwrap();
         old.printer.set(keys::Z_OFFSET.id, 0.02.into()).unwrap();
         let mut file = old.full_config();
@@ -607,7 +546,7 @@ fn own_presets_go_to_orca_and_back() {
         for (index, (_, json)) in presets.iter().enumerate() {
             let path = folder.path().join(format!("{index}.json"));
             fs::write(&path, json).unwrap();
-            rslicer_orca::load_file(&path, Library::embedded()).unwrap();
+            load_file(&path, Library::embedded()).unwrap();
         }
     }
 }

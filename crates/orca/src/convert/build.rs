@@ -18,11 +18,10 @@ use super::model::{
 };
 use super::names::{Brand, Quality, slug, tidy};
 use super::report::{Deviation, Report};
-use crate::filament_ids::bambu_filament_id;
 use crate::kind::Kind;
-use crate::library::{Library, SystemId, SystemPreset};
-use crate::names::generate_setting_id;
-use crate::pack::PackError;
+use crate::profiles::PackError;
+use crate::profiles::generate_setting_id;
+use crate::profiles::{Library, SystemId, SystemPreset};
 
 /// The printers of the new library, and what turns their facts into numbers and back.
 struct Facility {
@@ -753,7 +752,7 @@ impl Converter<'_> {
         if process.is_none() {
             let why = if known.is_some() { Deviation::UnsuitableDefault } else { Deviation::DanglingDefault };
             let offered = families.processes.iter().filter(|family| family.is_offered(machine));
-            let quality = Quality::parse(crate::names::alias(&wanted));
+            let quality = Quality::parse(crate::profiles::alias(&wanted));
             let nozzle = f64::from(of.nozzles[0]) / 1000.0;
             let height = quality.height.parse::<f64>().ok();
             // Many vendors name the process of the usual nozzle for all sizes.
@@ -882,9 +881,7 @@ impl Converter<'_> {
             let description = descriptions.into_iter().max_by_key(|(_, count)| *count);
             let mut codes = BTreeMap::new();
             for (row, _) in &family.members {
-                let own = rows[*row].preset.filament_id();
-                let bambu = bambu_filament_id(own);
-                if bambu != own {
+                if let Some(bambu) = bambu_filament_id(rows[*row].preset.filament_id()) {
                     codes.insert("bambu".to_owned(), bambu.to_owned());
                 }
             }
@@ -1087,6 +1084,15 @@ fn choose<T: Clone + Ord>(values: &BTreeMap<Place, T>, default_nozzle: Option<u1
         return (base, rules.collect());
     }
     unreachable!("all facts together tell nozzles apart")
+}
+
+/// What a printer of Bambu Lab calls the filament with this id in the presets, for example `GFA00` for `OFoiVqVM`.
+///
+// Orca: PresetBundle.cpp::PresetBundle::load_bambu_filament_ids
+fn bambu_filament_id(preset: &str) -> Option<&'static str> {
+    const IDS: &str = include_str!("../../data/bambu_filament_ids.tsv");
+    let mut pairs = IDS.lines().filter_map(|line| line.split_once('\t'));
+    pairs.find(|(_, rest)| rest.split('\t').next() == Some(preset)).map(|(bambu, _)| bambu)
 }
 
 /// What presets for one flavor of G-code are called.

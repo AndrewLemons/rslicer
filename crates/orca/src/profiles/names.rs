@@ -1,0 +1,59 @@
+//! Names of presets in Orca: `<alias> @<what it is for>`.
+
+use crate::kind::Kind;
+
+/// The part of a name that the variants of a preset for different printers have in common.
+pub fn alias(name: &str) -> &str {
+    name.split_once('@').map_or(name, |(alias, _)| alias.trim_end())
+}
+
+/// Presets that do not say otherwise once went by their name without the `@`.
+///
+/// Orca: PresetBundle.cpp::resolve_vendor_preset
+pub(crate) fn implicit_old_name(name: &str) -> Option<String> {
+    name.split_once('@').map(|(alias, rest)| format!("{alias}{rest}"))
+}
+
+/// Whether [`implicit_old_name`] of `name` is `old`.
+pub(crate) fn was_named(name: &str, old: &str) -> bool {
+    name.len() == old.len() + 1
+        && name
+            .split_once('@')
+            .is_some_and(|(alias, rest)| old.strip_prefix(alias).is_some_and(|tail| tail == rest))
+}
+
+/// The id of a preset whose file has none.
+///
+/// Orca: Preset.cpp::generate_preset_setting_id
+pub(crate) fn generate_setting_id(vendor: &str, kind: Kind, name: &str) -> String {
+    const NAMESPACE: uuid::Uuid = uuid::uuid!("c1f4d9e2-7a3b-5c8d-9e0f-1a2b3c4d5e6f");
+    const DIGITS: &[u8; 62] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz";
+    let mut number = uuid::Uuid::new_v5(&NAMESPACE, format!("{vendor}/{kind}/{name}").as_bytes()).as_u128();
+    let mut digits = [0; 16];
+    for digit in digits.iter_mut().rev() {
+        *digit = DIGITS[(number % 62) as usize];
+        number /= 62;
+    }
+    String::from_utf8_lossy(&digits).into_owned()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn splits_names() {
+        assert_eq!(alias("Generic PLA @System"), "Generic PLA");
+        assert_eq!(alias("0.20mm Standard"), "0.20mm Standard");
+        assert_eq!(implicit_old_name("PLA @X1").as_deref(), Some("PLA X1"));
+        assert!(was_named("PLA @X1", "PLA X1"));
+        assert!(!was_named("PLA @X1", "PLA X2"));
+        assert!(!was_named("PLA", "PL"));
+    }
+
+    #[test]
+    fn setting_ids_match_the_reference() {
+        let id = generate_setting_id("Voron", Kind::Printer, "Voron 2.4 350 0.4 nozzle");
+        assert_eq!(id, "b1Bu76BOqWx9hn8u");
+    }
+}

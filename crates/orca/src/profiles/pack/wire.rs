@@ -51,11 +51,9 @@ impl<'a> Reader<'a> {
     }
 }
 
-#[cfg(feature = "pack")]
 #[derive(Default)]
 pub(super) struct Writer(pub Vec<u8>);
 
-#[cfg(feature = "pack")]
 impl Writer {
     pub fn int(&mut self, mut value: usize) {
         while value >= 0x80 {

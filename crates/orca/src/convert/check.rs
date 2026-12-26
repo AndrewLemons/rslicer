@@ -20,7 +20,7 @@ use super::model::{Extruder, Flow, Id, Interop, Mode};
 use super::report::{Deviation, Report};
 use super::write::{conditions, kind as kind_of_file};
 use crate::kind::Kind;
-use crate::pack::PackError;
+use crate::profiles::PackError;
 
 /// The proof could not be made.
 #[derive(Debug, thiserror::Error)]

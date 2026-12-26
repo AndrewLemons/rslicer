@@ -3,8 +3,8 @@
 use rslicer_config::variants::collect_drying_options;
 use rslicer_config::{DynamicConfig, List, Lookup, OptionId, Source, Value, keys};
 
+use super::preset::Preset;
 use crate::kind::Kind;
-use crate::preset::Preset;
 
 /// A chosen preset with the changes made since.
 pub(crate) struct Part<'a> {
@@ -16,7 +16,7 @@ impl Part<'_> {
     /// The keys that differ from the parent, or for complete presets from the preset as saved.
     fn changed(&self) -> String {
         let base = self.preset.parent.as_ref().map_or(&self.preset.config, |parent| &parent.config);
-        let changed = crate::preset::changes(self.config, base);
+        let changed = super::preset::changes(self.config, base);
         changed.iter().map(|id| id.key()).collect::<Vec<_>>().join(";")
     }
 

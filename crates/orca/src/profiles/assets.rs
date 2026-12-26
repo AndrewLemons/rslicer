@@ -2,7 +2,7 @@
 
 use std::borrow::Cow;
 
-use crate::pack::PackError;
+use crate::profiles::pack::PackError;
 
 const MAGIC: [u8; 8] = *b"RSLAST\0\x01";
 const HEADER: usize = 12;
@@ -22,7 +22,6 @@ pub enum Format {
 impl Format {
     const ALL: [Self; 3] = [Self::Png, Self::Svg, Self::Stl];
 
-    #[cfg(feature = "pack")]
     pub(crate) fn of(path: &std::path::Path) -> Option<Self> {
         match path.extension()?.to_str()?.to_ascii_lowercase().as_str() {
             "png" => Some(Self::Png),
@@ -43,7 +42,7 @@ pub struct Assets {
 impl Assets {
     /// The files that come with the program. Programs that never call this do not contain them.
     pub fn embedded() -> Self {
-        Self { pack: include_bytes!("../data/assets.pack") }
+        Self { pack: include_bytes!("../../data/assets.pack") }
     }
 
     pub fn open(pack: &'static [u8]) -> Result<Self, PackError> {
@@ -80,19 +79,17 @@ impl Assets {
         let data = self.pack.get(start..start + entry(index, 1)?).ok_or(PackError::Corrupt)?;
         Ok(match format {
             Format::Png => (format, data.into()),
-            _ => (format, crate::pack::decompress(data, entry(index, 2)?)?.into()),
+            _ => (format, crate::profiles::pack::decompress(data, entry(index, 2)?)?.into()),
         })
     }
 }
 
-#[cfg(feature = "pack")]
 #[derive(Clone, PartialEq, Eq, Hash)]
 pub(crate) struct Source {
     pub format: Format,
     pub data: Vec<u8>,
 }
 
-#[cfg(feature = "pack")]
 pub(crate) fn pack(files: Vec<Source>) -> Vec<u8> {
     let mut out = MAGIC.to_vec();
     let number = |n: usize| (n as u32).to_le_bytes();
@@ -101,7 +98,7 @@ pub(crate) fn pack(files: Vec<Source>) -> Vec<u8> {
     for file in files {
         let stored = match file.format {
             Format::Png => file.data.clone(),
-            _ => crate::pack::write::compress(&file.data),
+            _ => crate::profiles::pack::write::compress(&file.data),
         };
         out.extend(number(file.format as usize));
         out.extend(number(stored.len()));

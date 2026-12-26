@@ -1,6 +1,6 @@
 //! How a preset combines with its parent.
 
-use rslicer_config::variants::{Table, apply_child, fit_to_tables, is_filament_override, set_extruder_count};
+use rslicer_config::variants::{Table, fit_to_tables, is_filament_override, set_extruder_count};
 use rslicer_config::{DynamicConfig, Lookup, OptionId, keys};
 
 use crate::kind::Kind;
@@ -71,35 +71,4 @@ pub fn stated(kind: Kind, config: &DynamicConfig) -> DynamicConfig {
     let mut stated = DynamicConfig::new();
     stated.apply_only(config, changed);
     stated
-}
-
-/// Layers a user's preset over its parent, or over the defaults. Slots of lists that it leaves unset follow the parent.
-///
-/// Orca: Preset.cpp::PresetCollection::resolve_user_preset
-pub fn derive_user(kind: Kind, parent: Option<&DynamicConfig>, own: &DynamicConfig) -> DynamicConfig {
-    let mut own = own.clone();
-    own.retain(|id, _| kind.has(id));
-    let mut config;
-    match parent {
-        Some(parent) => {
-            config = parent.clone();
-            let nozzles =
-                |config: &DynamicConfig| config.get(keys::NOZZLE_DIAMETER).map_or(0, |list| list.len());
-            if kind == Kind::Printer && nozzles(&own) > nozzles(parent) {
-                set_extruder_count(&mut config, nozzles(&own));
-            }
-            fit_to_tables(&mut own, false);
-            apply_child(&mut config, &own, kind.table());
-            if kind == Kind::Printer {
-                fit_to_tables(&mut config, false);
-            }
-        }
-        None => {
-            config = kind.defaults().clone();
-            config.apply(&own);
-            fit_to_tables(&mut config, true);
-        }
-    }
-    normalize(kind, &mut config);
-    config
 }

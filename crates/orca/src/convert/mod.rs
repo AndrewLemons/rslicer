@@ -48,7 +48,7 @@ mod tests {
     use rslicer_presets::{Kind, Libraries};
 
     use super::*;
-    use crate::{Assets, Library};
+    use crate::profiles::{Assets, Library};
 
     /// The proof that nothing was lost: every preset of Orca, on every printer that it is offered for.
     #[test]

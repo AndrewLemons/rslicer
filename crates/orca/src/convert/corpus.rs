@@ -15,12 +15,10 @@ use rslicer_presets::HOST_TYPES;
 use super::model::{Extruder, Flow, Mode};
 use super::report::{Deviation, Report};
 use super::values::{ValueId, Values};
-use crate::catalog::{Catalog, Entry};
 use crate::kind::Kind;
-use crate::library::{Library, SystemPreset};
-use crate::pack::PackError;
-use crate::preset::Preset;
-use crate::selection::Choice;
+use crate::profiles::Fit;
+use crate::profiles::PackError;
+use crate::profiles::{Library, SystemPreset};
 
 /// One nozzle in one tool of a printer, in one mode: all that a value can depend on, besides the preset it is from.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
@@ -296,14 +294,12 @@ impl Corpus {
             rows[kind as usize].iter().enumerate().map(|(i, row)| (row.preset.name(), i)).collect()
         };
         let (filaments, processes) = (positions(Kind::Filament), positions(Kind::Process));
-        let catalog = Catalog::new(library);
         for machine in &mut machines {
-            let choice = Choice::from(Preset::from_system(machine.preset)?);
-            let fit = catalog.fit(&choice);
-            let places = |entries: Vec<Entry>, known: &BTreeMap<&str, usize>| {
+            let fit = Fit::new(library, machine.preset)?;
+            let places = |entries: Vec<SystemPreset>, known: &BTreeMap<&str, usize>| {
                 entries.iter().map(|entry| known[entry.name()]).collect::<Vec<_>>()
             };
-            machine.filaments = places(fit.filaments(None), &filaments);
+            machine.filaments = places(fit.filaments(), &filaments);
             machine.processes = places(fit.processes(), &processes);
         }
         Ok(Self { values, machines, rows, options, defaults, unstated })

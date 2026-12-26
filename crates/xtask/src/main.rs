@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::{env, fs};
 
 use anyhow::{Context, bail};
-use rslicer_orca::{Assets, Library};
+use rslicer_orca::profiles::{self, Assets, Library};
 
 mod bundle;
 mod library;
@@ -31,7 +31,7 @@ fn main() -> anyhow::Result<()> {
         ["pack-profiles"] => pack_profiles(&root().join(".reference/orca-v2.5.4/resources/profiles")),
         ["pack-profiles", profiles] => pack_profiles(Path::new(profiles)),
         ["unpack-profiles", directory] => {
-            Ok(rslicer_orca::unpack(Library::embedded(), Assets::embedded(), Path::new(directory))?)
+            Ok(profiles::unpack(Library::embedded(), Assets::embedded(), Path::new(directory))?)
         }
         ["convert-orca"] => library::convert(&root().join("library")),
         ["convert-orca", folder] => library::convert(Path::new(folder)),
@@ -49,10 +49,9 @@ fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
 }
 
-/// Turns vendor profiles, and the purge volumes beside them, into the files that `rslicer-orca` embeds. See docs/PROFILES.md.
-fn pack_profiles(profiles: &Path) -> anyhow::Result<()> {
-    let packed =
-        rslicer_orca::pack(profiles).with_context(|| format!("cannot pack {}", profiles.display()))?;
+/// Turns vendor profiles into the files that the conversion of `rslicer-orca` reads. See docs/PROFILES.md.
+fn pack_profiles(source: &Path) -> anyhow::Result<()> {
+    let packed = profiles::pack(source).with_context(|| format!("cannot pack {}", source.display()))?;
     for warning in &packed.warnings {
         eprintln!("warning: {warning}");
     }
@@ -63,19 +62,14 @@ fn pack_profiles(profiles: &Path) -> anyhow::Result<()> {
         fs::write(&path, content).with_context(|| format!("cannot write {}", path.display()))?;
         println!("{name}: {} KB", content.len() / 1024);
     }
-    let flush = data.join("flush");
-    fs::create_dir_all(&flush)?;
-    for name in ["flush_data_standard.txt", "flush_data_dual_standard.txt", "flush_data_dual_highflow.txt"] {
-        let source = profiles.join("../flush").join(name);
-        fs::copy(&source, flush.join(name)).with_context(|| format!("cannot copy {}", source.display()))?;
-    }
     println!("{} warnings", packed.warnings.len());
     Ok(())
 }
 
 #[cfg(test)]
 mod tests {
-    use rslicer_orca::{Kind, pack, unpack};
+    use rslicer_orca::Kind;
+    use rslicer_orca::profiles::{pack, unpack};
 
     use super::*;
 

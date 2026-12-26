@@ -4,8 +4,8 @@ use std::collections::{BTreeMap, HashMap};
 
 use super::model::{Id, NewLibrary, NewPreset};
 use crate::kind::Kind;
-use crate::library::Library;
-use crate::pack::PackError;
+use crate::profiles::Library;
+use crate::profiles::PackError;
 
 /// A line for each fact about the size and shape of the library, compared with Orca's.
 pub fn statistics(library: &Library, new: &NewLibrary) -> Result<Vec<String>, PackError> {

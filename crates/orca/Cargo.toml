@@ -1,6 +1,6 @@
 [package]
 name = "rslicer-orca"
-description = "Vendor profiles, preset inheritance, bundles and compatibility rules"
+description = "The border to OrcaSlicer and Bambu Studio: their presets and projects in, and names that they know out"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -10,30 +10,26 @@ license.workspace = true
 workspace = true
 
 [features]
-# Writing the preset library from vendor profiles; only `cargo xtask` needs it.
-pack = ["dep:brotli", "dep:color_quant", "dep:png"]
-# The conversion of the vendor profiles into the new preset library; only `cargo xtask` needs it.
-convert = ["dep:rayon"]
+# The vendor profiles of OrcaSlicer, and their conversion into the official library. Only `cargo xtask` and tests need it.
+convert = ["dep:brotli", "dep:brotli-decompressor", "dep:color_quant", "dep:png", "dep:rayon", "dep:uuid"]
 
 [dependencies]
-rslicer-compat.workspace = true
 rslicer-config.workspace = true
 rslicer-library.workspace = true
 rslicer-presets.workspace = true
 brotli = { version = "9", default-features = false, features = ["std"], optional = true }
-chrono = { version = "0.4", default-features = false, features = ["clock"] }
-brotli-decompressor = { version = "6.2", default-features = false, features = ["std"] }
+brotli-decompressor = { version = "6.2", default-features = false, features = ["std"], optional = true }
 color_quant = { version = "1", optional = true }
-md-5 = "0.11"
 png = { version = "0.18", optional = true }
 rayon = { workspace = true, optional = true }
 serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.10"
-tempfile = "3"
 thiserror.workspace = true
 tracing.workspace = true
 toml_edit = "0.25"
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }
-uuid = { version = "1", features = ["v5"] }
+uuid = { version = "1", features = ["v5"], optional = true }
 
+[dev-dependencies]
+tempfile = "3"

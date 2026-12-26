@@ -1,10 +1,12 @@
-//! The library that comes with the program.
+//! The vendor profiles of Orca.
+#![cfg(feature = "convert")]
 
 use std::collections::BTreeSet;
 
 use rslicer_config::validate::numbers_out_of_range;
-use rslicer_config::{Lookup, OptionId, keys};
-use rslicer_orca::{Assets, Format, Kind, Library, SystemPreset};
+use rslicer_config::{Lookup, keys};
+use rslicer_orca::Kind;
+use rslicer_orca::profiles::{Assets, Format, Library, SystemPreset};
 
 fn get(kind: Kind, name: &str) -> SystemPreset<'static> {
     Library::embedded().get(kind, name).unwrap_or_else(|| panic!("no preset {name}"))
@@ -59,17 +61,6 @@ fn inherits_across_vendors() {
     assert!(chain.iter().any(|p| p.vendor().id() == "OrcaFilamentLibrary"), "{:?}", chain.len());
     assert_eq!(preset.material(), "PLA");
     assert_eq!(preset.resolve().unwrap().get(keys::FILAMENT_TYPE).unwrap()[0].as_ref(), "PLA");
-}
-
-#[test]
-fn tells_where_a_value_comes_from() {
-    let printer = get(Kind::Printer, "Voron 2.4 350 0.4 nozzle");
-    let own = printer.origin(keys::PRINTER_MODEL.id).unwrap().unwrap();
-    assert_eq!(own.id, printer.id);
-    let flavor = printer.origin(keys::GCODE_FLAVOR.id).unwrap().unwrap();
-    assert!(flavor.id != printer.id && !flavor.is_visible());
-    let unset = printer.origin(OptionId::from_key("printer_notes").unwrap()).unwrap();
-    assert!(unset.is_none_or(|p| p.id != printer.id));
 }
 
 #[test]

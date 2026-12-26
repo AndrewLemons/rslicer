@@ -8,10 +8,11 @@ use rslicer_config::{DynamicConfig, Lookup, OptionId, Value, keys, text};
 use super::MAGIC;
 use super::source::{self, SourceError, Vendor};
 use super::wire::Writer;
-use crate::assets;
 use crate::inherit;
 use crate::kind::Kind;
-use crate::names::{generate_setting_id, implicit_old_name, material_guess};
+use crate::names::material_guess;
+use crate::profiles::assets;
+use crate::profiles::names::{generate_setting_id, implicit_old_name};
 
 /// The vendor whose filaments all others can build on.
 ///

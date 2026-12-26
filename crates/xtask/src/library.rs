@@ -6,7 +6,7 @@ use std::path::Path;
 
 use anyhow::{Context, ensure};
 use rslicer_orca::convert::{self, Written};
-use rslicer_orca::{Assets, Library};
+use rslicer_orca::profiles::{Assets, Library};
 use rslicer_presets::Libraries;
 use rslicer_presets::check::{Severity, check_library};
 

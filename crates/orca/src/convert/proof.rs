@@ -14,8 +14,8 @@ use super::corpus::{Corpus, Machine, nozzle_of, tidied};
 use super::model::Interop;
 use super::report::{Deviation, Report};
 use crate::kind::Kind;
-use crate::preset::Preset;
-use crate::selection::{Choice, Selection};
+use crate::profiles::Preset;
+use crate::profiles::{Choice, Selection};
 
 /// What Orca's configurations say about presets instead of the print. Only its importer and exporter care.
 const BOOKKEEPING: [OptionId; 17] = [
@@ -239,11 +239,11 @@ fn compare(
 ) -> Result<Outcome, CheckError> {
     let machine = &corpus.machines[case.machine];
     let choice = |kind: Kind, row: usize| -> Result<Choice, CheckError> {
-        Ok(Choice::from(Preset::from_system(corpus.rows(kind)[row].preset)?))
+        Ok(Choice::from(Preset::new(corpus.rows(kind)[row].preset)?))
     };
     let filaments = case.filaments.iter().map(|row| choice(Kind::Filament, *row));
     let filaments = filaments.collect::<Result<Vec<_>, _>>()?;
-    let printer = Choice::from(Preset::from_system(machine.preset)?);
+    let printer = Choice::from(Preset::new(machine.preset)?);
     let mut old = Selection::new(printer, choice(Kind::Process, case.process)?, filaments);
     let flows = case.flows.iter().zip(&machine.flows).map(|(flow, flows)| nozzle_of(flows[*flow]));
     let flows: List<_> = flows.collect();

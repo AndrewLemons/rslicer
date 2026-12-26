@@ -5,8 +5,8 @@ use std::fmt;
 
 use rslicer_config::{ConfigEnum, OptionId, Value};
 
-use crate::assets::AssetId;
 use crate::kind::Kind;
+use crate::profiles::AssetId;
 
 /// The key of a preset within its kind, such as `bambu/pla-basic`.
 #[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]

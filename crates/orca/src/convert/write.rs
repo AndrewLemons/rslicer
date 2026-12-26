@@ -12,9 +12,9 @@ use rslicer_presets::{Conditions, IdError, PresetId, Reference, Stated};
 
 use super::interop;
 use super::model::{DefaultPresets, Facts, Id, NewLibrary, NewPreset, PrinterSection, Section, Settings};
-use crate::assets::{AssetId, Assets, Format};
 use crate::kind::Kind;
-use crate::pack::PackError;
+use crate::profiles::PackError;
+use crate::profiles::{AssetId, Assets, Format};
 
 /// Everything below these folders comes from the conversion; files there that it does not write are removed.
 const FOLDERS: [&str; 5] = ["assets", "filaments", "interop", "printers", "processes"];

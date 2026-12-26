@@ -9,9 +9,9 @@ use super::model::Flow;
 use super::names::{Brand, Quality, slug, tidy, without_nozzle};
 use super::report::{Deviation, Report};
 use crate::kind::Kind;
-use crate::library::Model;
-use crate::load::FILAMENT_LIBRARY;
-use crate::pack::PackError;
+use crate::profiles::Model;
+use crate::profiles::PackError;
+use crate::vendor::FILAMENT_LIBRARY;
 
 /// A printer model of the new library.
 pub struct Printer {
