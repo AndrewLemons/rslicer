@@ -1,6 +1,8 @@
 //! The steel rules: engraved scales for choosing layers and moves.
 
-use egui::{Align2, CursorIcon, Id, Key, Rect, Response, Role, Sense, Stroke, Ui, WidgetInfo, pos2, vec2};
+use egui::{
+    Align2, Color32, CursorIcon, Id, Key, Rect, Response, Role, Sense, Stroke, Ui, WidgetInfo, pos2, vec2,
+};
 
 use super::{Surface, paint};
 use crate::Icon;
@@ -107,6 +109,9 @@ pub fn layer_rule(
         if response.has_focus() {
             let step = arrow_steps(ui, Key::ArrowUp, Key::ArrowDown);
             changed |= set(range, handle, range[handle].saturating_add_signed(step).min(last));
+            if let Some(layer) = typed_layer(ui, response.id) {
+                changed |= set(range, handle, layer.min(last));
+            }
             focused[handle] = focus_visible(ui.ctx());
         }
         let step = spoken_steps(ui, response.id);
@@ -236,6 +241,27 @@ pub(super) fn spoken_steps(ui: &Ui, id: Id) -> isize {
     })
 }
 
+/// The layer whose number is being typed, counted from zero. Digits that follow each other soon belong together.
+fn typed_layer(ui: &Ui, id: Id) -> Option<usize> {
+    const SOON: f64 = 1.2;
+    let memory = id.with("typed");
+    let (now, digits) = ui.input(|i| {
+        let texts = i.events.iter().filter_map(|event| match event {
+            egui::Event::Text(text) => Some(text.as_str()),
+            _ => None,
+        });
+        (i.time, texts.flat_map(str::chars).filter_map(|c| c.to_digit(10)).collect::<Vec<_>>())
+    });
+    if digits.is_empty() {
+        return None;
+    }
+    let (number, at): (usize, f64) = ui.data(|d| d.get_temp(memory)).unwrap_or_default();
+    let number = if now - at < SOON { number } else { 0 };
+    let number = digits.iter().fold(number, |n, digit| n.saturating_mul(10).saturating_add(*digit as usize));
+    ui.data_mut(|d| d.insert_temp(memory, (number, now)));
+    number.checked_sub(1)
+}
+
 fn set(range: &mut [usize; 2], handle: usize, layer: usize) -> bool {
     let layer = if handle == 1 { layer.max(range[0]) } else { layer.min(range[1]) };
     std::mem::replace(&mut range[handle], layer) != layer
@@ -328,14 +354,15 @@ fn graduations(
     }
 }
 
-/// Horizontal scrubber through the moves of the top layer: `position` of `count` are done. Its value shows above `tip_y`
-/// while it is used. Returns true when it changed.
+/// Horizontal scrubber through the moves of the top layer: `position` of `count` are done. The groove shows in `ribbon` what
+/// is printed when, in equal steps. The value shows above `tip_y` while it is used. Returns true when it changed.
 pub fn move_scrubber(
     ui: &mut Ui,
     id: Id,
     width: f32,
     position: &mut usize,
     count: usize,
+    ribbon: &[Color32],
     tip_y: f32,
 ) -> bool {
     let c = colors(ui);
@@ -374,7 +401,24 @@ pub fn move_scrubber(
         painter.rect_filled(place, GROOVE / 2.0, color);
     };
     groove(line.right(), c.press);
-    groove(x, c.solid);
+    if ribbon.is_empty() {
+        groove(x, c.solid);
+    }
+    let piece = line.width() / ribbon.len().max(1) as f32;
+    let mut start = 0;
+    while start < ribbon.len() {
+        // Neighbors of one color are one piece, without a seam between them.
+        let same = ribbon[start..].iter().take_while(|color| **color == ribbon[start]).count();
+        let from = line.left() + piece * start as f32;
+        let to = from + piece * same as f32;
+        for (from, to, share) in [(from, to.min(x), 1.0), (from.max(x), to, 0.35)] {
+            if to > from {
+                let place = Rect::from_x_y_ranges(from..=to, y - GROOVE / 2.0..=y + GROOVE / 2.0);
+                painter.rect_filled(place, 0.0, ribbon[start].gamma_multiply(share));
+            }
+        }
+        start += same;
+    }
     let told = focused || response.dragged() || response.hovered();
     knob(ui, pos2(x, y), HANDLE.yx(), told, focused || response.dragged());
     if told {

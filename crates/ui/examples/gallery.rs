@@ -280,7 +280,7 @@ impl Gallery {
                 icon_button(ui, Icon::SkipBack, "Step back");
                 icon_button(ui, Icon::Play, "Play");
                 icon_button(ui, Icon::SkipForward, "Step on");
-                move_scrubber(ui, Id::unique("moves"), 300.0, &mut self.position, 1200, f32::INFINITY);
+                move_scrubber(ui, Id::unique("moves"), 300.0, &mut self.position, 1200, &[], f32::INFINITY);
                 stat(ui, "Outer wall", "200 mm/s");
             });
         }
@@ -684,7 +684,7 @@ impl Gallery {
             let marks = [Mark { layer: 90, icon: Icon::Pause, name: "Pause" }];
             layer_rule(ui, Id::unique("rule"), rect, &self.tops, &mut self.range, &marks);
             let width = ui.available_width();
-            move_scrubber(ui, Id::unique("moves"), width, &mut self.position, 1200, f32::INFINITY);
+            move_scrubber(ui, Id::unique("moves"), width, &mut self.position, 1200, &[], f32::INFINITY);
         });
     }
 
