@@ -768,6 +768,23 @@ impl Gallery {
                 StatusChip::new(Id::unique(("status", i)), "P1S", state, status).show(ui, Some(printer_menu));
             }
         });
+        // In less and less room.
+        ui.horizontal(|ui| {
+            let brief = ["42% · 1 h 03 min".to_owned(), "42%".to_owned()];
+            for (i, width) in [260.0, 210.0, 130.0, 110.0].into_iter().enumerate() {
+                ui.scope(|ui| {
+                    ui.set_max_width(width);
+                    StatusChip::new(
+                        Id::unique(("brief", i)),
+                        "Workshop",
+                        "42% · 1 h 03 min left",
+                        Status::Busy(0.42),
+                    )
+                    .brief(&brief)
+                    .show(ui, Some(printer_menu));
+                });
+            }
+        });
         heading(ui, "Dock and bars");
         Surface::capsule().margin(4).show(ui, |ui| dock(ui, false));
         Surface::bar().show(ui, |ui| dock(ui, true));

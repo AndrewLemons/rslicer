@@ -166,25 +166,48 @@ pub struct StatusChip<'a> {
     id: Id,
     name: &'a str,
     state: &'a str,
+    brief: &'a [String],
     status: Status,
 }
 
 impl<'a> StatusChip<'a> {
     pub fn new(id: Id, name: &'a str, state: &'a str, status: Status) -> Self {
-        Self { id, name, state, status }
+        Self { id, name, state, brief: &[], status }
     }
 
-    /// Takes the room there is, at most: the state is left to the sign where it does not fit. `menu` adds an arrow with [`MenuItem`]s.
+    /// Shorter words for the state, the shortest last. Where even that does not fit, the name gives way to it.
+    pub fn brief(mut self, brief: &'a [String]) -> Self {
+        self.brief = brief;
+        self
+    }
+
+    /// Takes the room there is, at most. A state without [`StatusChip::brief`] words is left to the sign where it does not
+    /// fit. `menu` adds an arrow with [`MenuItem`]s.
     pub fn show<R>(self, ui: &mut Ui, menu: Option<impl FnOnce(&mut Ui) -> R>) -> Response {
         const SIGN: f32 = 22.0;
         let c = colors(ui);
         let arrow = if menu.is_some() { size::TARGET } else { 0.0 };
         let room = ui.available_width() - SIGN - arrow - 16.0;
-        let name = elided(ui, self.name, Type::Strong, c.ink, room);
+        let mut name = elided(ui, self.name, Type::Strong, c.ink, room);
         let left = room - name.size().x - space::S;
-        // A state is a word or two, of which a part says nothing.
-        let state = elided(ui, self.state, Type::Value, c.ink_2, left.max(0.0));
-        let state = (!self.state.is_empty() && !state.elided).then_some(state);
+        // Part of a state says nothing, so it is shown as a whole or in other words.
+        let words = std::iter::once(self.state).chain(self.brief.iter().map(String::as_str));
+        let words = words.filter(|words| !words.is_empty()).map(|words| paint::text(ui, words, Type::Value));
+        let words: Vec<_> = words.collect();
+        let mut state = words.iter().find(|words| words.size().x <= left).cloned();
+        if state.is_none()
+            && !self.brief.is_empty()
+            && let Some(least) = words.last()
+        {
+            name = elided(
+                ui,
+                self.name,
+                Type::Strong,
+                c.ink,
+                (room - least.size().x - space::S).max(size::TARGET),
+            );
+            state = Some(least.clone());
+        }
         let text = name.size().x + state.as_ref().map_or(0.0, |state| state.size().x + space::S);
         let (_, rect) = ui.allocate_space(vec2(SIGN + text + arrow + 14.0, size::PRIMARY));
         let main = rect.with_max_x(rect.right() - arrow);
