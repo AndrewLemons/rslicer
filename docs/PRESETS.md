@@ -265,6 +265,80 @@ defaults  <  process  <  filaments  <  printer  <  changes of the project
 
 `rslicer preset explain` and the interface show, for any setting, the file and scope each value came from.
 
+## In a project
+
+A project (3MF) says which presets it uses, what was changed about them, and has copies of those that another computer may
+not have. `rslicer_formats::presets` reads and writes this; the files are in `Metadata/rslicer/` of the archive:
+
+```
+setup.toml                      the presets in use, changes, versions of their libraries
+overrides.toml                  what plates, objects, parts and height ranges change
+presets/<library>/library.toml  each folder is a small library
+presets/<library>/filaments/... copies of preset files, comments included
+```
+
+```toml
+# setup.toml
+schema = 1
+
+[printer]
+preset = "my:garage"            # always with the library
+name = "Garage"                 # for people, should the preset be missing
+hash = "93bd04..."              # of the files it consists of: itself and all it extends
+[printer.installed]
+nozzle = [0.4]
+[printer.settings.bed]          # changes that are not saved in the preset
+printable_height = 240
+
+[process]
+preset = "rslicer:bambu/standard-0.20"
+
+[[filaments]]                   # by slot
+preset = "shop:pla"
+[filaments.settings.flow]
+max_volumetric_speed = { each = [12, "unchanged"] }   # a change with a value for each slot
+
+[project.settings.wall]         # changes of the project; also [project.printer] and [project.filament]
+loops = 3
+
+[libraries.shop]
+version = "3"
+source = "https://example.org/shop"
+```
+
+`overrides.toml` has `[[plate]]`, `[[object]]`, `[[object.part]]` (each with a `number` from 1) and `[[object.range]]` (`from`,
+`to`), with tables as in `[project]`. Presets of the official library are never copied, and how to reach a printer is never
+written.
+
+The same project has the resulting configuration in Orca's files, so that OrcaSlicer and Bambu Studio open it. Our files count
+where both are there. If they are missing or damaged, the presets have to be found from the configuration, as for projects of
+others. A package for a printer (`.gcode.3mf` without models) and the settings in G-code are for other programs only, have
+every value and name no presets of ours.
+
+### Opening it elsewhere
+
+Each preset of a project is one of these (`Origin`):
+
+| | When | What is used |
+| --- | --- | --- |
+| **Same** | the same preset is here, apart from comments and pictures | the one of this computer |
+| **Changed** | a library that is not copied has another version here, older or newer | the one of this computer |
+| **Copy** | the project has a copy, and this computer has no such preset or a different one | the copy |
+| **Missing** | it is neither here nor in the project | a preset made up from the configuration, for the installed nozzle |
+
+- The result is compared with the configuration that the project was saved with. Every setting that differs is told
+  (`differences`), and the user can have the old values back, which become changes of the project (`keep_saved`). Presets of
+  this computer count until then, because newer values usually correct something.
+- Where a copy is used although this computer has a preset of that name, the user can choose the latter.
+- Copies become a library of their own that belongs to the document, not to the user: `project-` and a hash of its content. Its
+  presets are called `<library>/<id>`, and it is a stranger's in every question of trust. A preset with conditions on a printer or
+  process that is a copy is a copy too. When the project is saved, copies get their old names back, so that its author finds
+  the own presets again.
+- A missing preset with too little in the configuration to replace it is an error that names it, and where its library is.
+- Changes that do not go with the printer any more, such as a list for two nozzles, are left out and told (`dropped`).
+- A newer schema is used as far as it is understood. What is not is told, and lost when the project is saved; copies of presets
+  keep it. The application should say so before it saves over such a file (`is_newer`).
+
 ## Command line
 
 ```
@@ -280,6 +354,8 @@ rslicer slice --printer bambu/p1s --nozzle 0.4 --filament bambu/pla-basic --proc
 | --- | --- |
 | `rslicer-config` | settings, their names in this format and in Orca's, value types, the schema number, migrations |
 | `rslicer-presets` | preset files, libraries and their sources, facts and resolution, your library and printers, trust |
+| `rslicer-model` | the presets in use, in the project document |
+| `rslicer-formats` | the presets in project files, and finding them on another computer |
 | `rslicer-orca` | Orca's and Bambu Studio's presets, bundles and installations in; names that their projects expect out |
 
 The official library is `library/` in this repository and is packed into the program when it is built. It was

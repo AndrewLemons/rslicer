@@ -219,6 +219,11 @@ const PLATE_SETTINGS: [(&str, OptionId); 12] = [
     ("filament_volume_maps", keys::FILAMENT_VOLUME_MAP.id),
 ];
 
+/// Whether every plate can have this setting.
+pub(super) fn is_of_plates(id: OptionId) -> bool {
+    PLATE_SETTINGS.iter().any(|(_, other)| *other == id)
+}
+
 /// Of our own, for a plate for calibration: how to read it, and settings that only we allow on a plate. Without these the
 /// print would not match what it says about itself. The reference ignores them. Nothing shows them, so only those are read
 /// that the test needs.

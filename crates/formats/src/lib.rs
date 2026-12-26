@@ -23,6 +23,7 @@ mod packer;
 mod palette;
 mod ply;
 mod polygon;
+pub mod presets;
 mod scene;
 mod step;
 mod stl;

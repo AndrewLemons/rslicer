@@ -13,12 +13,21 @@
 //!
 //! [`Export`] writes one. What it writes, the reference reads without losses, and the other way round.
 //!
-//! The settings of a project are stored as one config. Taking it apart into presets needs a library of presets, so that is
-//! up to the caller: [`Project::document`] has all values in `setup.project`, and the profiles have only their names.
+//! # Settings
+//!
+//! Projects of ours say everything about their settings twice. `Metadata/rslicer/` has the presets by name, what was changed
+//! about them, and copies of those that others may not have; [`Project::presets`] is that, and `docs/PRESETS.md` describes it.
+//! The files of OrcaSlicer next to it have the configuration that follows, so that it and Bambu Studio open the project with
+//! the same values. [`Export::foreign`] is what they want to know besides.
+//!
+//! Projects of others have only the configuration. Taking it apart into presets needs those of OrcaSlicer, so that is up to
+//! the caller: [`Project::document`] has all values in `profiles.project`, the profiles have only their names, and
+//! `info.presets` has the presets that came along.
 
 mod anew;
 mod extras;
 mod model;
+mod native;
 mod read;
 mod settings;
 mod slice_info;
@@ -33,7 +42,7 @@ pub use read::{Options, Package, Program, Project};
 pub use slice_info::{
     LayerFilaments, MixedFilament, Sequence, SliceInfo, SlicedObject, UsedFilament, UsedNozzle, Warning,
 };
-pub use write::{Export, SlicedPlate};
+pub use write::{Export, Foreign, SlicedPlate};
 
 /// The version of Bambu Studio whose files these are, for programs that ask.
 const STUDIO_VERSION: &str = "02.08.01.55";

@@ -4620,12 +4620,15 @@ dependencies = [
  "rslicer-geometry",
  "rslicer-mesh",
  "rslicer-model",
+ "rslicer-presets",
  "rslicer-step",
  "rustc-hash 2.1.5",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
  "tempfile",
  "thiserror 2.0.24",
+ "toml_edit",
  "tracing",
  "zip",
 ]
@@ -4690,6 +4693,7 @@ dependencies = [
  "rslicer-geometry",
  "rslicer-mesh",
  "rslicer-presets",
+ "tempfile",
  "thiserror 2.0.24",
 ]
 

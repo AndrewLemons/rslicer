@@ -13,16 +13,19 @@ use rslicer_config::{ConfigFile, DynamicConfig, Lookup, Metadata, keys};
 use rslicer_geometry::Aabb;
 use rslicer_geometry::glam::{DAffine3, DVec2};
 use rslicer_mesh::{Monitor, Paint};
-use rslicer_model::{Document, Object, Painting, Part, Plate, PlateGrid, PresetKind, Thumbnails};
+use rslicer_model::{
+    Document, EmbeddedPreset, Object, Painting, Part, Plate, PlateGrid, PresetKind, Thumbnails,
+};
 use rustc_hash::FxHashMap;
 
 use super::settings::{put, transform_text, write_object, write_plate};
 use super::slice_info::{self, SliceInfo};
-use super::{extras, model};
+use super::{extras, model, native};
 use crate::error::{Result, check};
 use crate::names::{is_plain, plain_name};
 use crate::number::push_f32;
 use crate::packer::Packer;
+use crate::presets::Carried;
 use crate::xml::{HEADER, escape};
 
 const MODEL_TAG: &str = "<model unit=\"millimeter\" xml:lang=\"en-US\" \
@@ -65,6 +68,10 @@ pub struct Export<'a> {
     pub document: &'a Document,
     /// All settings of the project in one config. Without them, the file is a model with plates.
     pub settings: Option<&'a DynamicConfig>,
+    /// The presets of the project for ourselves. Files for printers never get them.
+    pub presets: Option<&'a Carried>,
+    /// What other programs want to know about the presets.
+    pub foreign: Foreign,
     /// Plates with their G-code.
     pub sliced: Vec<SlicedPlate<'a>>,
     /// Leaves out the models and plates without G-code. Such files are for printers.
@@ -72,6 +79,18 @@ pub struct Export<'a> {
     /// Size of the bed if the settings do not have it.
     pub bed: Option<DVec2>,
     pub monitor: Monitor<'a>,
+}
+
+/// The presets of a project in the words of OrcaSlicer. Whoever knows those fills it in; without it, OrcaSlicer opens the
+/// project with the right values and presets without names.
+#[derive(Clone, Debug, Default)]
+pub struct Foreign {
+    /// Options that are no settings, such as the names of the presets and what they inherit. Others are ignored: the settings
+    /// are those of the project, and how to reach a printer is nobody's business.
+    pub options: DynamicConfig,
+    /// The presets that OrcaSlicer may not have. If the project has [`presets`](Export::presets) of ours, these take the place of
+    /// those that came with it.
+    pub presets: Vec<EmbeddedPreset>,
 }
 
 /// The result of slicing a plate, to go with a project.
@@ -107,6 +126,8 @@ impl<'a> Export<'a> {
         Self {
             document,
             settings,
+            presets: None,
+            foreign: Foreign::default(),
             sliced: Vec::new(),
             is_only_gcode: false,
             bed: None,
@@ -131,7 +152,7 @@ impl<'a> Export<'a> {
 
     /// Writes to memory or anything else, and returns it.
     pub fn write<W: Write + Seek>(self, out: W) -> Result<W> {
-        let Self { document, settings, mut sliced, is_only_gcode, monitor, .. } = self;
+        let Self { document, settings, presets, ref foreign, mut sliced, is_only_gcode, monitor, .. } = self;
         let progress = |done: f32| {
             if let Some(progress) = monitor.progress {
                 progress(done);
@@ -175,11 +196,17 @@ impl<'a> Export<'a> {
             }
         }
         if settings.is_some() {
-            out.add(super::PROJECT_SETTINGS, project_settings(document, config).as_bytes())?;
+            let text = project_settings(document, config, &foreign.options);
+            out.add(super::PROJECT_SETTINGS, text.as_bytes())?;
         }
         // What came with a project of others stays in projects. Printers only get what was made here.
         if !is_only_gcode {
-            add_presets(&mut out, document)?;
+            let came_along = if presets.is_some() { &[][..] } else { &document.info.presets };
+            add_presets(&mut out, came_along.iter().chain(&foreign.presets))?;
+            if let Some(presets) = presets {
+                native::add_presets(&mut out, presets)?;
+                native::add_overrides(&mut out, document, &written)?;
+            }
         }
         if !is_only_gcode && sliced.is_empty() {
             add_attachments(&mut out, document)?;
@@ -523,14 +550,17 @@ fn add_files<W: Write + Seek>(out: &mut Packer<W>, entries: &[Entry]) -> Result<
     files.into_iter().try_for_each(|(name, data)| out.add(name, data))
 }
 
-/// Adds the presets that came with the project.
-fn add_presets<W: Write + Seek>(out: &mut Packer<W>, document: &Document) -> Result<()> {
+/// Adds presets for OrcaSlicer.
+fn add_presets<'a, W: Write + Seek>(
+    out: &mut Packer<W>,
+    presets: impl Iterator<Item = &'a EmbeddedPreset> + Clone,
+) -> Result<()> {
     for (kind, name) in [
         (PresetKind::Printer, "machine"),
         (PresetKind::Process, "process"),
         (PresetKind::Filament, "filament"),
     ] {
-        let presets = document.info.presets.iter().filter(|preset| preset.kind == kind);
+        let presets = presets.clone().filter(|preset| preset.kind == kind);
         for (index, preset) in presets.enumerate() {
             let Some(json) = super::without_connections(&preset.json) else { continue };
             out.add(&format!("Metadata/{name}_settings_{}.config", index + 1), json.as_bytes())?;
@@ -551,8 +581,10 @@ fn add_attachments<W: Write + Seek>(out: &mut Packer<W>, document: &Document) ->
 }
 
 /// The settings of the project, with the place of the prime tower on each plate.
-fn project_settings(document: &Document, config: &DynamicConfig) -> String {
+fn project_settings(document: &Document, config: &DynamicConfig, foreign: &DynamicConfig) -> String {
     let mut config = config.clone();
+    let foreign = foreign.iter().filter(|(id, _)| !id.is_setting() && !id.is_connection());
+    config.apply(&foreign.map(|(id, value)| (id, value.clone())).collect());
     if document.plates.iter().any(|plate| plate.tower.is_some()) {
         let axes = [(keys::WIPE_TOWER_X, 0), (keys::WIPE_TOWER_Y, 1)];
         for (key, axis) in axes {

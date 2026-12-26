@@ -6,9 +6,6 @@ edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
 
-[dev-dependencies]
-tempfile = "3"
-
 [lints]
 workspace = true
 
@@ -17,6 +14,7 @@ rslicer-geometry.workspace = true
 rslicer-mesh.workspace = true
 rslicer-config.workspace = true
 rslicer-model.workspace = true
+rslicer-presets.workspace = true
 rslicer-emboss.workspace = true
 rslicer-step.workspace = true
 crc32fast = "1.5"
@@ -34,6 +32,9 @@ rayon.workspace = true
 rustc-hash = "2"
 serde.workspace = true
 serde_json.workspace = true
+sha2 = "0.10"
+tempfile = "3"
 thiserror.workspace = true
+toml_edit = { version = "0.25", default-features = false, features = ["parse", "display"] }
 tracing.workspace = true
 zip = { version = "9", default-features = false, features = ["deflate-flate2-zlib-rs"] }

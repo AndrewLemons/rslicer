@@ -8,6 +8,7 @@ use std::time::Instant;
 use rslicer_formats::threemf::Package;
 use rslicer_formats::{Format, Options, read_scene};
 use rslicer_mesh::Monitor;
+use rslicer_presets::Libraries;
 use zip::write::SimpleFileOptions;
 
 struct Counter;
@@ -113,9 +114,29 @@ fn overlapping() -> Vec<u8> {
     out
 }
 
+/// A project with more copies of presets than any needs.
+fn copies(rest: &str) -> Vec<u8> {
+    let of_kind = |kind: &str, id: usize| {
+        format!("schema=1\nkind=\"{kind}\"\nid=\"a{id}\"\nname=\"A\"\nextends=\"a{}\"\n{rest}", id + 1)
+    };
+    let setup = "schema=1\nprinter.preset=\"my:a0\"\nprocess.preset=\"my:a0\"\nfilaments=[]\n[[filaments]]\n";
+    let setup = setup.replace("filaments=[]\n", "") + "preset=\"my:a0\"\n";
+    let mut files = vec![
+        (MODEL.to_owned(), format!("{HEAD}{CUBE}{TAIL}")),
+        ("Metadata/rslicer/setup.toml".into(), setup),
+    ];
+    for index in 0..5000 {
+        let name = format!("Metadata/rslicer/presets/my/{index}.toml");
+        files.push((name, of_kind(["printer", "process", "filament"][index % 3], index / 3)));
+    }
+    let files: Vec<_> = files.iter().map(|(name, text)| (name.as_str(), text.as_str(), "", 0, "")).collect();
+    zip(&files)
+}
+
 fn projects() -> Vec<(&'static str, Vec<u8>)> {
     const GB: usize = 1 << 30;
     let settings = "Metadata/model_settings.config";
+    let (setup, changes) = ("Metadata/rslicer/setup.toml", "Metadata/rslicer/overrides.toml");
     let vertex = "<vertex x=\"0\" y=\"0\" z=\"0\"/>";
     let mesh = format!("{HEAD}<object id=\"1\"><mesh><vertices>");
     // Objects of ten others each.
@@ -193,6 +214,22 @@ fn projects() -> Vec<(&'static str, Vec<u8>)> {
             "layer heights within limits",
             with("Metadata/layer_heights_profile.txt", "object_id=1|", "0;", 15 << 20, "0"),
         ),
+        ("tables of presets", with(setup, "", "[[a]]\n", 200 << 20, "")),
+        ("tables of presets within limits", with(setup, "", "[[a]]\n", (1 << 20) / 6, "")),
+        ("list of presets", with(setup, "a=[", "{},", (1 << 20) / 3 - 2, "]")),
+        ("depth of presets", with(setup, "", "a.", (1 << 20) / 2 - 2, "a=1")),
+        ("depth of tables", with(setup, "[", "a.", (1 << 20) / 2 - 2, "a]")),
+        ("depth of lists", with(setup, "a=", "[", (1 << 20) - 9, "")),
+        ("changes", with(changes, "schema=1\n", "[[object]]\n", 150_000, "")),
+        (
+            "changes of a part",
+            with(changes, "schema=1\n[[object]]\nnumber=1\n", "[[object.part]]\n", 100_000, ""),
+        ),
+        ("list of changes", with(changes, "schema=1\na=[", "0,", (1 << 19) - 9, "]")),
+        ("depth of changes", with(changes, "schema=1\n", "a.", (1 << 19) - 9, "a=1")),
+        ("copies of presets", copies("")),
+        ("copies of presets with tables", copies(&"[[a]]\n".repeat(40_000))),
+        ("copies of presets with depth", copies(&format!("{}a=1", "a.".repeat(120_000)))),
         ("attachment", with("Auxiliaries/a", "", "a", 3 * GB, "")),
         ("files with the same data", overlapping()),
         (
@@ -403,7 +440,14 @@ fn small_files_need_little_memory() {
             name,
             data,
             &|data| match Package::new(data, "a").and_then(|p| p.project(Default::default())) {
-                Ok(project) => format!("{} objects", project.document.objects.len()),
+                Ok(project) => {
+                    // The settings of a project stand in for presets that are missing.
+                    let presets = project.open_presets(&Libraries::new()).map(|opened| match opened {
+                        Ok(opened) => format!("{} presets", opened.presets.len()),
+                        Err(error) => error.to_string(),
+                    });
+                    format!("{} objects, {presets:?}", project.document.objects.len())
+                }
                 Err(error) => error.to_string(),
             },
         );

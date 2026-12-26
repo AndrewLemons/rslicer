@@ -14,16 +14,18 @@ use rslicer_model::{
     Plate, PlateGrid, PlateId, PresetKind, Profile, Profiles, Shared, SharedMesh, TextureDisplacement,
     Thumbnails,
 };
+use rslicer_presets::Libraries;
 use rustc_hash::FxHashMap;
 
 use super::model::{Item, ModelFile, RawMesh, transform};
 use super::settings::{TEXTURE, merge, metadata, read_object, read_part, read_plate};
 use super::slice_info::{self, SliceInfo};
-use super::{extras, model};
+use super::{extras, model, native};
 use crate::archive::{Archive, Unpacker};
 use crate::error::{FormatError, Result, check};
 use crate::files::read_file;
 use crate::names::plain_name;
+use crate::presets::{Carried, OpenError, Opened};
 use crate::scene::{Notes, Problem, ProblemKind};
 use crate::xml::{Element, parse};
 
@@ -99,6 +101,8 @@ pub struct Options<'a> {
 pub struct Project {
     /// All settings are in `profiles.project`; see the [module](super::threemf) documentation.
     pub document: Document,
+    /// The presets, if a program of ours saved the project. [`open_presets`](Self::open_presets) finds them here.
+    pub presets: Option<Carried>,
     pub program: Program,
     /// What could not be taken over from the settings.
     pub report: LoadReport,
@@ -110,6 +114,15 @@ pub struct Project {
     pub sliced: Vec<SliceInfo>,
     /// The numbers of the copies in the G-code, and which copies these are now.
     pub numbers: Vec<(u32, InstanceId)>,
+}
+
+impl Project {
+    /// Finds the presets of the project on this computer. `None` if it was not saved by us: then the settings are to be taken
+    /// apart into presets. The document stays as it is until [`Opened::put_in`].
+    pub fn open_presets(&self, libraries: &Libraries) -> Option<Result<Opened, OpenError>> {
+        let saved = &self.document.profiles.project;
+        Some(self.presets.as_ref()?.open(libraries, (!saved.is_empty()).then_some(saved)))
+    }
 }
 
 impl Program {
@@ -240,6 +253,7 @@ struct Reader<'a> {
     parts: usize,
     references: usize,
     copied: usize,
+    overrides: native::Overrides,
     /// Where each of `colors` is.
     color_slots: FxHashMap<[u8; 4], usize>,
 }
@@ -263,6 +277,7 @@ impl<'a> Reader<'a> {
             parts: 0,
             references: 0,
             copied: 0,
+            overrides: native::Overrides::default(),
             color_slots: FxHashMap::default(),
         };
         this.read_models()?;
@@ -372,6 +387,12 @@ impl<'a> Reader<'a> {
     fn read(mut self) -> Result<Project> {
         let settings = self.settings()?;
         let mut document = self.setup(settings);
+        let mut presets = None;
+        if self.program.has_plates() {
+            let archive = &self.package.archive;
+            presets = native::read_presets(archive, &mut self.report, &mut self.notes)?;
+            self.overrides = native::Overrides::read(archive, &mut self.notes)?;
+        }
         let filaments = document.profiles.filaments.len();
         let has_filaments = self.program.has_plates() && !document.profiles.project.is_empty();
 
@@ -433,6 +454,7 @@ impl<'a> Reader<'a> {
         }
         Ok(Project {
             document,
+            presets,
             sliced: self.package.sliced()?,
             program: self.program,
             report: self.report,
@@ -759,6 +781,7 @@ impl<'a> Reader<'a> {
         if let Some(data) = archive.read_text(super::CUTS)? {
             extras::read_cuts(&data, objects).map_err(|e| e.at(super::CUTS))?;
         }
+        self.overrides.put_on_objects(objects, &mut self.report);
         Ok(())
     }
 
@@ -796,6 +819,7 @@ impl<'a> Reader<'a> {
             let plate = document.plates.at_mut(index);
             if let Some((_, element)) = plates.get(index) {
                 read_plate(element, plate, &mut self.report);
+                self.overrides.put_on_plate(number, plate, &mut self.report);
                 // Tests bring heights of their own, for the nozzle of the project.
                 for key in [keys::LAYER_HEIGHT, keys::INITIAL_LAYER_PRINT_HEIGHT] {
                     if let Some(height) = plate.settings.get(key).filter(|height| *height > nozzle) {
@@ -963,6 +987,7 @@ pub(super) fn is_own_name(name: &str) -> bool {
         || lower.starts_with("_rels/")
         || lower.starts_with("3d/")
         || lower.contains("/_rels/")
+        || lower.starts_with(&native::FOLDER.to_ascii_lowercase())
         || lower.starts_with(&super::TEXTURES.to_ascii_lowercase())
         || is_of_plate(&lower)
         || preset_kind(&lower).is_some()

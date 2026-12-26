@@ -16,7 +16,9 @@ app ─┬─ ui (design system)        cli ── engine
                 └─ arrange, presets, formats                 └─ config           └─ voronoi
 ```
 
-`formats` also uses `step` (CAD files), which needs only `mesh`.
+`formats` also uses `step` (CAD files), which needs only `mesh`. `model` and `formats` use `presets`, which needs only `config`: the
+document has the chosen presets, and project files have copies of them. `orca` is used by programs alone; nothing else knows
+Orca's presets.
 
 | Crate | Owns |
 | --- | --- |
@@ -32,8 +34,8 @@ app ─┬─ ui (design system)        cli ── engine
 | `presets` | preset files, libraries of them, facts about the printer, resolution with its trace, checks, and the configuration that follows from chosen presets; see `PRESETS.md` |
 | `library` | the official presets in `library/`, packed into the program by its build script |
 | `orca` | the only crate that knows the presets of Orca and Bambu Studio |
-| `model` | the project document: objects, parts, instances, painting, plates |
-| `formats` | importers and exporters |
+| `model` | the project document: objects, parts, instances, painting, plates, the presets in use and what was changed about them |
+| `formats` | importers and exporters; the presets that a project carries (`formats::presets`) |
 | `print` | shared engine data: layers, regions, surfaces, flow, toolpaths |
 | `walls`, `fill`, `support` | toolpath generation |
 | `plan` | tool order, prime tower, seams, travel, the order of everything: toolpaths in, moves out |

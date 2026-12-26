@@ -185,6 +185,19 @@ An approved script can do everything that the user can. We approve commands, not
   worst that we know takes 2 s and 1.4 GB. A new check that compares presets with each other needs a limit there.
 - The ids `rslicer` and `my`, and those of libraries that are here, cannot be taken by another one.
 
+## Presets in projects
+
+`rslicer_formats::presets` has them; `Metadata/rslicer/` in the archive is where they are.
+
+- They never become presets of the user or of a library by themselves. They are in a library of the document whose id is made from its
+  content, and `Opened::strangers` names it for `Libraries::setup_risks`. All changes in the project count as the stranger's too.
+- A project cannot bring an official preset: copies that say so are ignored.
+- Our files hold how to reach a printer in neither direction: not in changes, and not in copies of presets.
+- There are at most 2000 copies with 256 kB each and 8 MB together, with 5000 tables of conditions and unknown settings in all of
+  them, and they extend each other at most 16 deep. `setup.toml` has at most 1 MB, `overrides.toml` 16 MB, each file 500,000 values.
+  What is beyond is left out and told; the configuration for other programs is still there.
+- Copies count by what is in them. Their paths are never used outside of the archive.
+
 ## Files for printers
 
 - Names in archives that we write have one reading: no empty parts, dots, blanks at the ends, control characters or backslashes, and
