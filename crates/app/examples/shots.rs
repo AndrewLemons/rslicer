@@ -117,7 +117,6 @@ const SCREENS: &[Screen] = &[
     ("range-together", NORMAL, false, toolpaths),
     ("range-ends-dark", NORMAL, true, toolpaths),
     ("range-moves", NORMAL, false, toolpaths),
-    ("gcode-file", NORMAL, false, open_gcode),
     ("paint-supports", LARGE, false, |app| {
         painted(app, Medium::Supports);
         app.shell.workspace.easel.brush.only_overhangs = true;
@@ -353,11 +352,6 @@ const SCREENS: &[Screen] = &[
         w.tool = Tool::Move;
         w.show(Surface::Page(InspectorPage::Problems));
     }),
-    ("search", NORMAL, false, |app| {
-        model(app);
-        app.shell.workspace.run(Command::Deselect);
-        app.shell.find_setting("stringing");
-    }),
     ("palette", NORMAL, false, |app| {
         model(app);
         app.shell.open_palette("infill");
@@ -366,14 +360,6 @@ const SCREENS: &[Screen] = &[
         model(app);
         app.shell.workspace.run(Command::Deselect);
         app.shell.workspace.set_setting(&Target::Print, "layer.height", Some("0"), None);
-    }),
-    ("preferences-dark", NORMAL, true, |app| {
-        model(app);
-        app.shell.workspace.show(Surface::Sheet(Sheet::Preferences));
-    }),
-    ("shortcuts", NORMAL, false, |app| {
-        model(app);
-        app.shell.workspace.show(Surface::Sheet(Sheet::Shortcuts));
     }),
     ("small", SMALL, false, model),
     ("small-toolpaths-dark", SMALL, true, toolpaths),

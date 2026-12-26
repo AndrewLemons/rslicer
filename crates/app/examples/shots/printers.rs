@@ -56,7 +56,6 @@ pub const SCREENS: &[Screen] = &[
     ("chip-busy", SMALL, false, model),
     ("chip-paused", SMALL, false, model),
     ("chip-away", SMALL, false, model),
-    ("chip-unconnected", SMALL, false, model),
     ("send-good", NORMAL, false, |app| {
         app.shell.workspace.run(Command::AddCube);
         app.shell.workspace.set_color(0, [0x2b, 0x8c, 0x5a], None);
@@ -133,7 +132,7 @@ pub fn connections(screen: &str) -> Vec<PrinterConfig> {
     };
     let name = screen.trim_end_matches("-dark").trim_end_matches("-small");
     match name {
-        "printers-none" | "printers-unconnected" | "send-none" | "chip-unconnected" => Vec::new(),
+        "printers-none" | "printers-unconnected" | "send-none" => Vec::new(),
         "adding-change" => vec![one("idle", "Workshop")],
         _ if name.starts_with("adding") => Vec::new(),
         _ if name.starts_with("printers-busy") => vec![one("busy", "Workshop")],
