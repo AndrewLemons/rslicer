@@ -14,20 +14,16 @@ use rslicer_formats::threemf::{Package, SliceInfo};
 use rslicer_geometry::glam::{DAffine3, DVec3, Vec3};
 use rslicer_mesh::{Mesh, Monitor};
 use rslicer_model::{Document, Instance, Object, Part, SharedMesh};
-use rslicer_orca::{Catalog, Choice, Kind, Library};
 use serde_json::Value;
+
+mod common;
 
 struct Quiet;
 
 impl Observer for Quiet {}
 
 fn config() -> DynamicConfig {
-    let catalog = Catalog::new(Library::embedded());
-    let choose = |kind, name| -> Choice { catalog.find(kind, name).unwrap().preset().unwrap().into() };
-    let mut selection = catalog.start(choose(Kind::Printer, "Bambu Lab P1S 0.4 nozzle")).unwrap();
-    selection.process = choose(Kind::Process, "0.20mm Standard @BBL X1C");
-    selection.filaments[0] = choose(Kind::Filament, "Bambu PLA Basic @BBL P1S 0.4 nozzle");
-    let mut config = selection.full_config();
+    let mut config = common::p1s();
     config.set(keys::CURR_BED_TYPE, BedType::TexturedPei);
     config.set(keys::FILAMENT_COLOUR, ["#F2754E".into()].into_iter().collect());
     config
@@ -236,12 +232,14 @@ fn has_the_settings_of_the_reference_but_no_way_to_a_printer() {
     let ours: BTreeSet<&str> = settings.as_object().unwrap().keys().map(String::as_str).collect();
     let theirs = reference("project_settings.keys");
     let missing: Vec<&str> = theirs.lines().filter(|key| !ours.contains(key)).collect();
-    // Connections stay private, and there are no plugins.
+    // Connections stay private, and there are no plugins. The rest is what the reference takes for granted.
     let explained = |key: &&str| {
         key.starts_with("print_host")
             || key.starts_with("printhost_")
             || key.contains("plugin")
-            || ["flashforge_serial_number", "compatible_printers_condition"].contains(key)
+            || ["bbl_use_printhost", "flashforge_serial_number", "host_type", "printer_agent"].contains(key)
+            || ["bed_custom_model", "bed_custom_texture"].contains(key)
+            || ["compatible_printers_condition", "printer_technology"].contains(key)
     };
     assert_eq!(missing.into_iter().filter(|key| !explained(key)).collect::<Vec<_>>(), [""; 0]);
 }

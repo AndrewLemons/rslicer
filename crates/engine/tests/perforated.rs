@@ -12,7 +12,8 @@ use rslicer_engine::memory::{Budget, used};
 use rslicer_engine::{Failure, Keep, Object, Part, Session, Slicing, Snapshot};
 use rslicer_geometry::glam::{DAffine3, DVec3, Vec3};
 use rslicer_mesh::{Mesh, shapes};
-use rslicer_orca::{Catalog, Choice, Kind, Library};
+
+mod common;
 
 /// Holes along each side.
 const SIDE: u16 = 60;
@@ -77,15 +78,10 @@ fn plate(height: f32) -> Mesh {
 }
 
 fn snapshot(mesh: Mesh) -> Snapshot {
-    let catalog = Catalog::new(Library::embedded());
-    let choose = |kind, name| -> Choice { catalog.find(kind, name).unwrap().preset().unwrap().into() };
-    let mut selection = catalog.start(choose(Kind::Printer, "Bambu Lab P1S 0.4 nozzle")).unwrap();
-    selection.process = choose(Kind::Process, "0.20mm Standard @BBL X1C");
-    selection.filaments[0] = choose(Kind::Filament, "Bambu PLA Basic @BBL P1S 0.4 nozzle");
     let place = DAffine3::from_translation(DVec3::new(40.0, 40.0, 0.0));
     let parts = vec![Part::new(Arc::new(mesh))].into();
     let object = Object { parts, instances: vec![place], ..Object::default() };
-    let mut config = selection.full_config();
+    let mut config = common::p1s();
     // Leaves room for lines between the holes.
     config.set(keys::WALL_LOOPS, 1);
     let config = Arc::new(config);

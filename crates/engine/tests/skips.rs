@@ -10,15 +10,16 @@ use rslicer_config::{DynamicConfig, OptionId, Step};
 use rslicer_engine::{Keep, Object, Part, Print, Session, Snapshot};
 use rslicer_geometry::glam::{DAffine3, DVec3, Vec3};
 use rslicer_mesh::Mesh;
-use rslicer_orca::{Catalog, Choice, Kind, Library};
+
+mod common;
 
 type Setting = (&'static str, &'static str);
 
-const BAMBU: &str = "Bambu Lab P1S 0.4 nozzle";
-const KLIPPER: &str = "Voron 2.4 350 0.4 nozzle";
-const MARLIN: &str = "Anker M5 0.4 nozzle";
+const BAMBU: &str = "bambu/p1s";
+const KLIPPER: &str = "voron/2.4-350";
+const MARLIN: &str = "anker/m5";
 /// It has an acceleration of its own for travels.
-const MARLIN_2: &str = "Prusa MK4 0.4 nozzle";
+const MARLIN_2: &str = "prusa/mk4";
 const PRINTERS: [&str; 4] = [BAMBU, KLIPPER, MARLIN, MARLIN_2];
 
 fn set(config: &mut DynamicConfig, settings: &[Setting]) {
@@ -28,12 +29,8 @@ fn set(config: &mut DynamicConfig, settings: &[Setting]) {
 }
 
 fn config(printer: &str, settings: &[Setting]) -> DynamicConfig {
-    let catalog = Catalog::new(Library::embedded());
     let is_bambu = printer == BAMBU;
-    let printer: Choice = catalog.find(Kind::Printer, printer).unwrap().preset().unwrap().into();
-    let mut selection = catalog.start(printer).unwrap();
-    selection.add_filament(selection.filaments[0].clone());
-    let mut config = selection.full_config();
+    let mut config = common::start(printer, 2);
     set(&mut config, &[("exclude_object", "1"), ("skirt_loops", "1"), ("enable_support", "1")]);
     set(&mut config, &[("wipe_tower_x", "100"), ("wipe_tower_y", "150")]);
     if !is_bambu {

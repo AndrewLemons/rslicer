@@ -5,8 +5,9 @@
 
 use std::sync::Arc;
 
+use rslicer_config::enums::NozzleVolumeType;
 use rslicer_config::names::clean_name;
-use rslicer_config::{ConfigFile, DynamicConfig, List, Lookup, Metadata, OptionId, keys};
+use rslicer_config::{ConfigEnum, ConfigFile, DynamicConfig, List, Lookup, Metadata, OptionId, keys};
 use rslicer_presets::{
     ChainError, Composition, Conditions, Facts, Kind, Libraries, LibraryId, Part, PresetId, PresetKey,
     PrinterSection, Section, Setup,
@@ -101,6 +102,11 @@ pub fn describe(
     }
     let first = composition.printer.facts().into_iter().next().unwrap_or_default();
     options.apply(&printer_options(libraries, &composition.section, &first));
+    let usual = composition.section.nozzle_flows.first();
+    if let Some(usual) = usual.and_then(|name| NozzleVolumeType::from_canonical(name)) {
+        let tools = composition.section.tools.unwrap_or(1) as usize;
+        options.set(keys::DEFAULT_NOZZLE_VOLUME_TYPE, vec![usual; tools].into_iter().collect());
+    }
     let process = libraries.find(Kind::Process, &composition.process.preset);
     // Without a printer, only what is for all of them is offered.
     let is_for_all = process.is_none_or(|found| libraries.is_offered(found, &Facts::default()));

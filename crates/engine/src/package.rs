@@ -29,8 +29,8 @@ use rslicer_formats::threemf::{
 use rslicer_geometry::{Aabb, Rect, glam::DVec2};
 use rslicer_mesh::Monitor;
 use rslicer_model::{BuildVolume, Document, InstanceId, PlateId, Thumbnails};
-use rslicer_orca::{Library, printer_filament_id};
 use rslicer_plan::sequence;
+use rslicer_presets::{Kind, Libraries, Section};
 use rslicer_print::LayerId;
 use serde_json::json;
 
@@ -188,9 +188,11 @@ impl Print {
             |slot: usize| usize::from(self.tools.nozzle_of.get(slot).copied().unwrap_or_default());
         let diameters = settings.get_or_default(keys::NOZZLE_DIAMETER);
 
+        let codes = settings.get_or_default(keys::FILAMENT_IDS);
         let filaments = used().map(|(slot, filament)| {
             let nozzle = nozzle_of(slot);
-            let code = printer_filament_id(settings, slot);
+            // Whoever chose the presets put in what the printer calls them.
+            let code = codes.get(slot).map(|code| code.to_string()).unwrap_or_default();
             let volume = self.tools.nozzles.get(nozzle).map_or(NozzleVolumeType::Standard, |n| n.volume);
             UsedFilament {
                 slot,
@@ -402,8 +404,20 @@ impl Print {
 /// How a printer calls its own model, such as `C12` for the P1S.
 // Orca: Preset.cpp::Preset::get_printer_type
 fn model_id(model: &str) -> Option<String> {
-    let models = Library::embedded().vendors().flat_map(|vendor| vendor.models());
-    models.into_iter().find(|m| m.name() == model).map(|m| m.model_id().to_owned())
+    let mut libraries = Libraries::new();
+    libraries.insert(rslicer_library::official());
+    libraries.all(Kind::Printer).filter(|found| !found.entry().is_abstract).find_map(|found| {
+        let Section::Printer(mut section) = libraries.summary(found).ok()?.section else { return None };
+        let name = &found.entry().name;
+        let is_it = match (&section.model, &section.maker) {
+            (Some(own), _) => own == model,
+            (None, Some(maker)) => {
+                model.strip_prefix(&**maker).is_some_and(|rest| rest.trim_start() == &**name)
+            }
+            (None, None) => **name == *model,
+        };
+        if is_it { section.codes.pop_first().map(|(_, code)| code) } else { None }
+    })
 }
 
 /// What printers call the plate.

@@ -10,10 +10,11 @@ use rslicer_config::{DynamicConfig, Step, enums::SupportType, keys};
 use rslicer_engine::{Keep, Object, Part, Session, Snapshot};
 use rslicer_geometry::glam::{DAffine3, DVec3, Vec3};
 use rslicer_mesh::Mesh;
-use rslicer_orca::{Catalog, Choice, Kind, Library};
 use tracing::field::{Field, Visit};
 use tracing::span::{Attributes, Id, Record};
 use tracing::{Event, Metadata, Subscriber};
+
+mod common;
 
 /// Adds up what `rslicer-clipper` says about its work.
 struct Counting;
@@ -51,12 +52,7 @@ impl Subscriber for Counting {
 static ALONE: Mutex<()> = Mutex::new(());
 
 fn config() -> DynamicConfig {
-    let catalog = Catalog::new(Library::embedded());
-    let choose = |kind, name| -> Choice { catalog.find(kind, name).unwrap().preset().unwrap().into() };
-    let mut selection = catalog.start(choose(Kind::Printer, "Bambu Lab P1S 0.4 nozzle")).unwrap();
-    selection.process = choose(Kind::Process, "0.20mm Standard @BBL X1C");
-    selection.filaments[0] = choose(Kind::Filament, "Bambu PLA Basic @BBL P1S 0.4 nozzle");
-    selection.full_config()
+    common::p1s()
 }
 
 /// Points looked at to slice a model.
