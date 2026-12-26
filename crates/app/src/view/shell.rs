@@ -10,7 +10,7 @@ use crate::state::stage::{Place, Side};
 const GAP: f32 = space::GAP;
 /// The Places capsule with the search field, at most and at least.
 const ALL_PLACES: f32 = 492.0;
-const SHORT_SEARCH: f32 = 440.0;
+const SHORT_SEARCH: f32 = 460.0;
 /// What the panels leave to the scene in any case.
 const STAGE: f32 = 240.0;
 /// Room for the dock or the scrubber, which is the same in Prepare and Preview so that the camera is.
