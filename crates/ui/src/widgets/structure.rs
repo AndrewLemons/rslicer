@@ -137,6 +137,7 @@ pub struct TreeRow<'a> {
     muted: bool,
     trailing: f32,
     flat: bool,
+    is_stop: bool,
 }
 
 pub struct TreeRowResponse {
@@ -160,6 +161,7 @@ impl<'a> TreeRow<'a> {
             muted: false,
             trailing: 0.0,
             flat: false,
+            is_stop: true,
         }
     }
 
@@ -200,6 +202,12 @@ impl<'a> TreeRow<'a> {
         self
     }
 
+    /// Whether Tab stops here. In a long list it does at one row, from which the arrows lead to the others.
+    pub fn tab_stop(mut self, is_stop: bool) -> Self {
+        self.is_stop = is_stop;
+        self
+    }
+
     /// For lists without branches: no room for the chevron.
     pub fn flat(mut self) -> Self {
         self.flat = true;
@@ -209,7 +217,8 @@ impl<'a> TreeRow<'a> {
     pub fn show(self, ui: &mut Ui) -> TreeRowResponse {
         let c = colors(ui);
         let (_, rect) = ui.allocate_space(vec2(ui.available_width(), row_height(ui)));
-        let row = ui.interact(rect, self.id, Sense::click_and_drag());
+        let sense = Sense::click_and_drag();
+        let row = ui.interact(rect, self.id, if self.is_stop { sense } else { sense - Sense::FOCUSABLE });
         let text = crate::line(self.text);
         row.widget_info(|| WidgetInfo::selected(Role::TreeItem, ui.is_enabled(), self.selected, &*text));
         ui.ctx().accesskit_node_builder(self.id, |node| {
@@ -250,7 +259,12 @@ impl<'a> TreeRow<'a> {
             x += size::ICON + space::S;
         }
         let right = trailing.left() - 4.0;
-        let detail = paint::text(ui, self.detail, Type::Caption);
+        let mut detail = paint::text(ui, self.detail, Type::Caption);
+        // The name comes first: beside a few letters of it, the detail is worth nothing.
+        const NAME: f32 = 64.0;
+        if right - detail.size().x - 6.0 - x < NAME {
+            detail = paint::text(ui, "", Type::Caption);
+        }
         let end = paint::put_right(
             ui.painter(),
             detail,

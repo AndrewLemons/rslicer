@@ -186,8 +186,49 @@ impl<'a> Select<'a> {
         items: &[SelectItem],
         selected: Option<usize>,
     ) -> (Response, Option<Pick>) {
+        let width = self.list_width.max(self.width);
+        let (name, id) = (self.name, self.id);
+        let chosen = selected.and_then(|i| items.get(i)).map(|item| item.label);
+        let (response, opens) = self.closed(ui, chosen);
+        let state_id = id.with("state");
+        if opens {
+            let state = State { highlighted: selected.unwrap_or(0), ..State::default() };
+            ui.data_mut(|d| d.insert_temp(state_id, state));
+        }
+        let picked = popup(&response, name, width)
+            .show(|ui| {
+                ui.set_width(width - 8.0);
+                let look = List { name: "Filter list", hint: "Type to filter", height: LIST, is_part: false };
+                list(ui, state_id, &look, items, selected)
+            })
+            .and_then(|inner| inner.inner);
+        if matches!(picked, Some(Pick::Item(_))) {
+            Popup::close_id(ui.ctx(), Popup::default_response_id(&response));
+            response.request_focus();
+        }
+        (response, picked)
+    }
+
+    /// The same for what is easier to recognize than to read: `body` fills what opens, and closes it with `ui.close()`.
+    pub fn show_with<R>(
+        self,
+        ui: &mut Ui,
+        chosen: Option<&str>,
+        body: impl FnOnce(&mut Ui) -> R,
+    ) -> (Response, Option<R>) {
+        let (name, width) = (self.name, self.list_width.max(self.width));
+        let (response, _) = self.closed(ui, chosen);
+        let shown = popup(&response, name, width).show(|ui| {
+            ui.set_width(width - 8.0);
+            body(ui)
+        });
+        (response, shown.map(|shown| shown.inner))
+    }
+
+    /// The control at rest, and whether what belongs to it opens now.
+    fn closed(self, ui: &mut Ui, chosen: Option<&str>) -> (Response, bool) {
         let c = colors(ui);
-        let text = selected.and_then(|i| items.get(i)).map_or(self.placeholder, |item| item.label);
+        let text = chosen.unwrap_or(self.placeholder);
         let style = if self.strong { Type::Strong } else { Type::Body };
         let is_quiet = self.look == Look::Quiet;
         let (width, height) = if is_quiet {
@@ -215,7 +256,7 @@ impl<'a> Select<'a> {
             shape.stroke = egui::Stroke::new(1.0, c.edge);
         }
         ui.painter().add(shape);
-        let ink = if selected.is_some() { self.ink.unwrap_or(c.ink) } else { c.ink_3 };
+        let ink = if chosen.is_some() { self.ink.unwrap_or(c.ink) } else { c.ink_3 };
         let room = rect.width() - 31.0;
         let galley = elided(ui, text, style, ink, room);
         // The name goes first where there is not enough room for both.
@@ -240,29 +281,17 @@ impl<'a> Select<'a> {
         if by_key {
             Popup::open_id(ui.ctx(), popup_id);
         }
-        let state_id = self.id.with("state");
-        if by_key || response.clicked() && !was_open {
-            let state = State { highlighted: selected.unwrap_or(0), ..State::default() };
-            ui.data_mut(|d| d.insert_temp(state_id, state));
-        }
-        let width = self.list_width.max(self.width);
-        let picked = Popup::menu(&response)
-            .accessible_name(self.name)
-            .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
-            .gap(4.0)
-            .width(width)
-            .show(|ui| {
-                ui.set_width(width - 8.0);
-                let look = List { name: "Filter list", hint: "Type to filter", height: LIST, is_part: false };
-                list(ui, state_id, &look, items, selected)
-            })
-            .and_then(|inner| inner.inner);
-        if matches!(picked, Some(Pick::Item(_))) {
-            Popup::close_id(ui.ctx(), popup_id);
-            response.request_focus();
-        }
-        (response, picked)
+        let opens = by_key || response.clicked() && !was_open;
+        (response, opens)
     }
+}
+
+fn popup<'a>(response: &Response, name: &str, width: f32) -> Popup<'a> {
+    Popup::menu(response)
+        .accessible_name(name)
+        .close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside)
+        .gap(4.0)
+        .width(width)
 }
 
 fn list(

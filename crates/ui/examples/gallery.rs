@@ -79,6 +79,7 @@ struct Gallery {
     split: f32,
     toasts: Toasts<()>,
     palette: CommandPalette,
+    search_for: Option<&'static str>,
     is_sheet_open: bool,
 }
 
@@ -115,6 +116,7 @@ impl Gallery {
             split: 120.0,
             toasts: Toasts::default(),
             palette: CommandPalette::default(),
+            search_for: None,
             is_sheet_open: page == Page::Overlays,
         };
         if page == Page::Actions {
@@ -122,7 +124,7 @@ impl Gallery {
             gallery.toasts.push(toast(ToastKind::Error, "The printer did not answer", "Try again"));
         }
         if page == Page::Palette {
-            gallery.palette.open("infill");
+            gallery.search_for = Some("infill");
         }
         gallery
     }
@@ -194,17 +196,30 @@ impl Gallery {
             }
         }
         self.toasts.show(ui.ctx(), all.center_bottom() - vec2(0.0, 20.0), all.width());
-        let items: Vec<_> = PATTERNS
+        if let Some(query) = self.search_for.take() {
+            self.palette.open(query);
+        }
+        let titles = PATTERNS.map(|p| format!("Infill pattern: {p}"));
+        let rows: Vec<_> = titles
             .iter()
-            .map(|p| PaletteItem {
+            .enumerate()
+            .map(|(i, title)| PaletteRow {
+                heading: match i {
+                    0 => Some("Actions"),
+                    2 => Some("Settings"),
+                    _ => None,
+                },
                 icon: Icon::Infill,
-                title: format!("Infill pattern: {p}"),
-                detail: "Strength".into(),
-                keywords: "sparse".into(),
-                shortcut: if *p == "Grid" { "cmd+shift+G".into() } else { String::new() },
+                title,
+                matches: std::slice::from_ref(&(0..6)),
+                detail: "15% · Whole print".into(),
+                shortcut: if i == 0 { "cmd+shift+G" } else { "" },
             })
             .collect();
-        self.palette.show(ui.ctx(), &items);
+        self.palette.show(ui.ctx(), pos2(all.center().x, all.top() + 60.0), all, &rows, false, |ui| {
+            key_hint(ui, "enter", "Run");
+            key_hint(ui, "esc", "Close");
+        });
     }
 
     /// The regions of the window, as the app will place them.
@@ -296,7 +311,9 @@ impl Gallery {
                 ui.spacing_mut().item_spacing.x = space::M;
                 for (i, name) in ["Plate 1", "Plate 2"].into_iter().enumerate() {
                     let card = PlateCard::new(Id::unique(("plate", i)), name).chosen(i == 0);
-                    card.sliced(i == 0 && self.page == Page::Preview).show(ui, 106.0);
+                    let mark =
+                        if i == 0 && self.page == Page::Preview { PlateMark::Done } else { PlateMark::None };
+                    card.mark(mark).show(ui, 106.0);
                 }
             });
         });
@@ -674,17 +691,25 @@ impl Gallery {
             let ui = &mut columns[2];
             section_header(ui, "Plates", None, |ui| icon_button(ui, Icon::Plus, "Add a plate"));
             ui.horizontal(|ui| {
-                for (i, name) in ["Plate 1", "Plate 2"].into_iter().enumerate() {
-                    let card = PlateCard::new(Id::unique(("card", i)), name).chosen(i == 0).sliced(i == 0);
-                    card.show(ui, 112.0);
+                let marks = [PlateMark::Done, PlateMark::Busy(0.4), PlateMark::Blocked];
+                for (i, mark) in marks.into_iter().enumerate() {
+                    let name = format!("Plate {}", i + 1);
+                    let card = PlateCard::new(Id::unique(("card", i)), &name).chosen(i == 0).mark(mark);
+                    card.show(ui, 90.0);
                 }
             });
-            let (_, rect) = ui.allocate_space(vec2(56.0, 380.0));
+            ui.add_space(space::M);
+            let ticks =
+                [(0.0, "20"), (0.35, "100"), (0.78, "200"), (1.0, "250")].map(|(at, t)| (at, t.into()));
+            let (low, high) = (colors(ui).accent, colors(ui).warning);
+            color_scale(ui, "Speed", "From 20 to 250 mm/s", |t| low.lerp_to_gamma(high, t), &ticks);
+            let (_, rect) = ui.allocate_space(vec2(56.0, 340.0));
             let rect = rect.with_max_x(rect.left() + 56.0);
             let marks = [Mark { layer: 90, icon: Icon::Pause, name: "Pause" }];
             layer_rule(ui, Id::unique("rule"), rect, &self.tops, &mut self.range, &marks);
             let width = ui.available_width();
-            move_scrubber(ui, Id::unique("moves"), width, &mut self.position, 1200, &[], f32::INFINITY);
+            let ribbon: Vec<_> = (0..40).map(|i| [low, colors(ui).success, high][i / 5 % 3]).collect();
+            move_scrubber(ui, Id::unique("moves"), width, &mut self.position, 1200, &ribbon, f32::INFINITY);
         });
     }
 
@@ -892,6 +917,7 @@ fn file_menu(ui: &mut Ui) {
     MenuItem::new("Lay flat").icon(Icon::LayFlat).shortcut("F").show(ui);
     MenuItem::new("Save as…").icon(Icon::Save).shortcut("cmd+shift+S").show(ui);
     MenuItem::new("Show overhangs").checked(true).show(ui);
+    MenuItem::new("PLA Basic").checked(true).swatch(FILAMENTS[0], 1).show(ui);
     ui.add_enabled_ui(false, |ui| MenuItem::new("Join").icon(Icon::Combine).show(ui));
     menu_divider(ui);
     MenuItem::new("Delete").icon(Icon::Trash2).shortcut("delete").danger().show(ui);

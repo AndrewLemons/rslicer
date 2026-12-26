@@ -48,21 +48,39 @@ pub fn tiles(
     });
     ui.painter().rect_filled(track, radius::CARD, c.sunken);
     let inner = track.shrink(INSET);
-    let width = (inner.width() - if more { MORE } else { 0.0 }) / items.len().max(1) as f32;
-    let place = |index: usize| {
-        Rect::from_min_size(
-            pos2(inner.left() + index as f32 * width, inner.top()),
-            vec2(width, inner.height()),
-        )
-    };
-    if let Some(chosen) = chosen {
-        let x = motion::eased(ui.ctx(), id.with("x"), place(chosen).left() - track.left(), motion::PANEL);
-        let at = Rect::from_min_size(pos2(track.left() + x, inner.top()), place(chosen).size());
+    let room = inner.width() - if more { MORE } else { 0.0 };
+    // Equally wide as long as every name fits; else as wide as the names ask for.
+    let equal = room / items.len().max(1) as f32;
+    let wanted: Vec<f32> = items
+        .iter()
+        .map(|item| {
+            let dot = if item.dot { size::DOT + 4.0 } else { 0.0 };
+            let name = paint::text(ui, item.name, Type::Strong).size().x + dot;
+            name.max(paint::text(ui, item.caption, Type::ValueSmall).size().x) + 2.0 * space::M
+        })
+        .collect();
+    let spare = room - wanted.iter().sum::<f32>();
+    // Closer together before a name is cut.
+    let is_equal = spare < -(items.len() as f32 * (2.0 * space::M - space::S))
+        || wanted.iter().all(|wanted| *wanted <= equal);
+    let mut left = inner.left();
+    let places: Vec<Rect> = wanted
+        .iter()
+        .map(|wanted| {
+            let width = if is_equal { equal } else { wanted + spare / items.len() as f32 };
+            let place = Rect::from_min_size(pos2(left, inner.top()), vec2(width, inner.height()));
+            left += width;
+            place
+        })
+        .collect();
+    if let Some(chosen) = chosen.filter(|chosen| *chosen < items.len()) {
+        let x = motion::eased(ui.ctx(), id.with("x"), places[chosen].left() - track.left(), motion::PANEL);
+        let at = Rect::from_min_size(pos2(track.left() + x, inner.top()), places[chosen].size());
         paint::thumb(ui, at, radius::CONTROL);
     }
     let mut picked = None;
     for (index, item) in items.iter().enumerate() {
-        let place = place(index);
+        let place = places[index];
         let is_chosen = chosen == Some(index);
         let response = ui.interact(place, id.with(index), Sense::click());
         let arrow = response.gained_focus() && response.focused_via().is_some_and(is_arrow);
@@ -74,7 +92,7 @@ pub fn tiles(
         ui.ctx().accesskit_node_builder(response.id, |node| node.set_description(item.caption));
         let ink = if is_chosen || response.hovered() { c.ink } else { c.ink_2 };
         let style = if is_chosen { Type::Strong } else { Type::Body };
-        let room = width - if item.dot { size::DOT + 10.0 } else { space::S };
+        let room = place.width() - if item.dot { size::DOT + 10.0 } else { space::S };
         let galley = elided(ui, item.name, style, Color32::PLACEHOLDER, room);
         let dot = if item.dot { size::DOT + 4.0 } else { 0.0 };
         let start = place.center().x - (galley.size().x + dot) / 2.0;
@@ -82,7 +100,8 @@ pub fn tiles(
         if item.dot {
             paint::dot(ui.painter(), pos2(end + 4.0 + size::DOT / 2.0, place.center().y - 7.0), c.accent);
         }
-        let caption = elided(ui, item.caption, Type::ValueSmall, Color32::PLACEHOLDER, width - 8.0);
+        let caption =
+            elided(ui, item.caption, Type::ValueSmall, Color32::PLACEHOLDER, place.width() - space::M);
         paint::put_center(ui.painter(), caption, place.center() + vec2(0.0, 8.0), c.ink_2);
         focus_ring(ui, &response, place);
     }
@@ -201,19 +220,46 @@ pub fn thumbnails(
     picked
 }
 
-/// A plate in the row of plates: its picture, its name, and a check mark when it is sliced and up to date.
+/// How far a plate is, for the mark beside its name.
+#[derive(Clone, Copy, PartialEq, Debug, Default)]
+pub enum PlateMark {
+    #[default]
+    None,
+    /// Sliced and up to date.
+    Done,
+    /// The part of the work that is done, from 0 to 1.
+    Busy(f32),
+    Warning,
+    /// It cannot be printed like this.
+    Blocked,
+}
+
+impl PlateMark {
+    fn spoken(self) -> Option<String> {
+        Some(match self {
+            Self::None => return None,
+            Self::Done => "Sliced".into(),
+            Self::Busy(part) => format!("Slicing, {:.0}%", part * 100.0),
+            Self::Warning => "Has a warning".into(),
+            Self::Blocked => "Has a problem".into(),
+        })
+    }
+}
+
+/// A plate in the row of plates: its picture, its name, and how far it is.
 #[must_use]
 pub struct PlateCard<'a> {
     id: Id,
     name: &'a str,
     image: Option<TextureId>,
     is_chosen: bool,
-    is_sliced: bool,
+    is_target: bool,
+    mark: PlateMark,
 }
 
 impl<'a> PlateCard<'a> {
     pub fn new(id: Id, name: &'a str) -> Self {
-        Self { id, name, image: None, is_chosen: false, is_sliced: false }
+        Self { id, name, image: None, is_chosen: false, is_target: false, mark: PlateMark::None }
     }
 
     pub fn image(mut self, image: Option<TextureId>) -> Self {
@@ -226,23 +272,41 @@ impl<'a> PlateCard<'a> {
         self
     }
 
-    pub fn sliced(mut self, sliced: bool) -> Self {
-        self.is_sliced = sliced;
+    /// What is dragged would land on it.
+    pub fn target(mut self, target: bool) -> Self {
+        self.is_target = target;
         self
     }
 
-    /// The picture is `width` wide and 5 to 8 high.
+    pub fn mark(mut self, mark: PlateMark) -> Self {
+        self.mark = mark;
+        self
+    }
+
+    /// How high a card of this width is. The picture is 5 to 8 high.
+    pub fn height(width: f32) -> f32 {
+        (width * 0.625).round() + Self::NAME
+    }
+
+    /// Room for the name below the picture.
+    pub const NAME: f32 = 22.0;
+
     pub fn show(self, ui: &mut Ui, width: f32) -> Response {
         let c = colors(ui);
-        let height = (width * 0.625).round();
-        let (_, rect) = ui.allocate_space(vec2(width, height + 22.0));
-        let response = ui.interact(rect, self.id, Sense::click_and_drag());
+        let (_, rect) = ui.allocate_space(vec2(width, Self::height(width)));
+        let sense = Sense::click_and_drag();
+        // Tab stops at the chosen one. The arrows lead to the others.
+        let sense = if self.is_chosen { sense } else { sense - Sense::FOCUSABLE };
+        let response = ui.interact(rect, self.id, sense);
         let enabled = ui.is_enabled();
         response.widget_info(|| WidgetInfo::selected(Role::Tab, enabled, self.is_chosen, self.name));
-        if self.is_sliced {
-            ui.ctx().accesskit_node_builder(self.id, |node| node.set_description("Sliced"));
+        if let Some(spoken) = self.mark.spoken() {
+            ui.ctx().accesskit_node_builder(self.id, |node| node.set_description(spoken));
         }
-        let picture = Rect::from_min_size(rect.min, vec2(width, height)).shrink(1.0);
+        if !ui.is_rect_visible(rect) {
+            return response;
+        }
+        let picture = rect.with_max_y(rect.bottom() - Self::NAME).shrink(1.0);
         ui.painter().rect_filled(picture, radius::CARD, c.sunken);
         if let Some(image) = self.image {
             let whole = Rect::from_min_max(pos2(0.0, 0.0), pos2(1.0, 1.0));
@@ -251,7 +315,17 @@ impl<'a> PlateCard<'a> {
         } else {
             Icon::Plate.paint(ui.painter(), picture.center(), 22.0, c.ink_3);
         }
-        let stroke = match (self.is_chosen, response.hovered()) {
+        if self.is_target {
+            ui.painter().rect_filled(picture, radius::CARD, c.accent_soft.gamma_multiply(0.7));
+        }
+        if let PlateMark::Busy(part) = self.mark {
+            let inside = picture.shrink2(vec2(space::M, 0.0));
+            let rail = inside.with_min_y(picture.bottom() - 9.0).with_max_y(picture.bottom() - 6.0);
+            ui.painter().rect_filled(rail, 1.5, c.raised);
+            let done = rail.with_max_x(rail.left() + rail.width() * part.clamp(0.0, 1.0));
+            ui.painter().rect_filled(done, 1.5, c.accent);
+        }
+        let stroke = match (self.is_chosen || self.is_target, response.hovered()) {
             (true, _) => Stroke::new(2.0, c.accent),
             (_, true) => Stroke::new(1.0, c.outline),
             _ => Stroke::new(1.0, c.inner_line),
@@ -259,12 +333,18 @@ impl<'a> PlateCard<'a> {
         ui.painter().rect_stroke(picture, radius::CARD, stroke, StrokeKind::Inside);
         focus_ring_with(ui, &response, picture.expand(1.0), radius::CARD + 1);
         let y = rect.bottom() - 9.0;
-        let check = if self.is_sliced { size::ICON } else { 0.0 };
+        let mark = match self.mark {
+            PlateMark::None | PlateMark::Busy(_) => None,
+            PlateMark::Done => Some((Icon::Check, c.success)),
+            PlateMark::Warning => Some((Icon::TriangleAlert, c.warning)),
+            PlateMark::Blocked => Some((Icon::OctagonX, c.danger)),
+        };
+        let room = if mark.is_some() { size::ICON } else { 0.0 };
         let (style, ink) = if self.is_chosen { (Type::Heading, c.ink) } else { (Type::Small, c.ink_2) };
-        let name = elided(ui, self.name, style, ink, width - 4.0 - check);
+        let name = elided(ui, self.name, style, ink, width - space::M - room);
         paint::put(ui.painter(), name, pos2(rect.left() + space::XS, y), ink);
-        if self.is_sliced {
-            Icon::Check.paint(ui.painter(), pos2(rect.right() - 8.0, y), size::ICON_SMALL, c.success);
+        if let Some((icon, ink)) = mark {
+            icon.paint(ui.painter(), pos2(rect.right() - 9.0, y), size::ICON_SMALL, ink);
         }
         response
     }

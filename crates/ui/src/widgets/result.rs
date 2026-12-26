@@ -4,7 +4,7 @@ use egui::text::LayoutJob;
 use egui::{Color32, Id, Rect, Response, Role, Sense, Stroke, StrokeKind, Ui, WidgetInfo, pos2, vec2};
 
 use super::paint::{self, elided};
-use super::structure::right_strip;
+use super::structure::{disclosure, right_strip};
 use super::{Button, ButtonKind};
 use crate::Icon;
 use crate::theme::{COMPACT_HEIGHT, Type, colors, focus_ring, radius, row_height, size, space};
@@ -91,11 +91,19 @@ pub fn stacked_bar(ui: &mut Ui, id: Id, name: &str, shares: &[Share]) {
     }
 }
 
+/// What is at the left of a [`LegendRow`].
+#[derive(Clone, Copy)]
+enum LegendMark {
+    Color(Color32),
+    None,
+    Branch(bool),
+}
+
 /// A row of a legend: color, name, time and share. A click hides or shows what it stands for.
 #[must_use]
 pub struct LegendRow<'a> {
     id: Id,
-    color: Color32,
+    mark: LegendMark,
     name: &'a str,
     time: &'a str,
     share: &'a str,
@@ -104,7 +112,17 @@ pub struct LegendRow<'a> {
 
 impl<'a> LegendRow<'a> {
     pub fn new(id: Id, color: Color32, name: &'a str) -> Self {
-        Self { id, color, name, time: "", share: "", is_hidden: false }
+        Self { id, mark: LegendMark::Color(color), name, time: "", share: "", is_hidden: false }
+    }
+
+    /// For time in which there is nothing to see. It cannot be clicked.
+    pub fn plain(id: Id, name: &'a str) -> Self {
+        Self { mark: LegendMark::None, ..Self::new(id, Color32::TRANSPARENT, name) }
+    }
+
+    /// Stands for the rows that a click unfolds below it.
+    pub fn branch(id: Id, name: &'a str, is_open: bool) -> Self {
+        Self { mark: LegendMark::Branch(is_open), ..Self::new(id, Color32::TRANSPARENT, name) }
     }
 
     pub fn time(mut self, time: &'a str) -> Self {
@@ -127,20 +145,40 @@ impl<'a> LegendRow<'a> {
         const SHARE: f32 = 40.0;
         let c = colors(ui);
         let (_, rect) = ui.allocate_space(vec2(ui.available_width(), row_height(ui) - 4.0));
-        let response = ui.interact(rect, self.id, Sense::click());
+        let is_plain = matches!(self.mark, LegendMark::None);
+        let sense = if is_plain { Sense::hover() } else { Sense::click() };
+        let response = ui.interact(rect, self.id, sense);
         let enabled = ui.is_enabled();
-        response.widget_info(|| WidgetInfo::selected(Role::CheckBox, enabled, !self.is_hidden, self.name));
+        response.widget_info(|| match self.mark {
+            LegendMark::Color(_) => WidgetInfo::selected(Role::CheckBox, enabled, !self.is_hidden, self.name),
+            LegendMark::None => WidgetInfo::labeled(Role::Label, enabled, self.name),
+            LegendMark::Branch(_) => WidgetInfo::labeled(Role::Button, enabled, self.name),
+        });
         let told = [self.time, self.share].join(" ");
-        ui.ctx().accesskit_node_builder(self.id, |node| node.set_description(told.trim()));
-        let fill = paint::fill(ui, &response, Color32::TRANSPARENT, c.hover, c.press);
+        ui.ctx().accesskit_node_builder(self.id, |node| {
+            node.set_description(told.trim());
+            if let LegendMark::Branch(is_open) = self.mark {
+                node.set_expanded(is_open);
+            }
+        });
+        let fill = if is_plain {
+            Color32::TRANSPARENT
+        } else {
+            paint::fill(ui, &response, Color32::TRANSPARENT, c.hover, c.press)
+        };
         let painter = ui.painter();
         painter.rect_filled(rect, radius::CONTROL, fill);
         let y = rect.center().y;
         let mark = Rect::from_center_size(pos2(rect.left() + 11.0, y), vec2(10.0, 10.0));
-        if self.is_hidden {
-            painter.rect_stroke(mark, 3, Stroke::new(1.5, self.color), StrokeKind::Inside);
-        } else {
-            painter.rect(mark, 3, self.color, Stroke::new(1.0, c.edge), StrokeKind::Inside);
+        match self.mark {
+            LegendMark::Color(color) if self.is_hidden => {
+                painter.rect_stroke(mark, 3, Stroke::new(1.5, color), StrokeKind::Inside);
+            }
+            LegendMark::Color(color) => {
+                painter.rect(mark, 3, color, Stroke::new(1.0, c.edge), StrokeKind::Inside);
+            }
+            LegendMark::None => {}
+            LegendMark::Branch(is_open) => disclosure(ui, self.id, mark.center().x, y, is_open),
         }
         let ink = if self.is_hidden { c.ink_3 } else { c.ink };
         let right = rect.right() - space::M;
@@ -151,7 +189,7 @@ impl<'a> LegendRow<'a> {
         let faded = if self.is_hidden { c.ink_3 } else { c.ink_2 };
         let end = paint::put_right(painter, time, pos2(right - column, y), faded) - space::M;
         let left = mark.right() + space::M;
-        let has_eye = self.is_hidden || response.hovered();
+        let has_eye = matches!(self.mark, LegendMark::Color(_)) && (self.is_hidden || response.hovered());
         let eye = if has_eye { size::ICON + space::S } else { 0.0 };
         let name = elided(ui, self.name, Type::Body, ink, end - left - eye);
         let after = paint::put(painter, name, pos2(left, y), ink);
@@ -162,6 +200,62 @@ impl<'a> LegendRow<'a> {
         focus_ring(ui, &response, rect.shrink(1.0));
         response
     }
+}
+
+/// A bar of the colors that stand for values, with marks below it: how far along, from 0 to 1, and what is there. `spoken`
+/// says it to those who do not see it.
+pub fn color_scale(
+    ui: &mut Ui,
+    name: &str,
+    spoken: &str,
+    color: impl Fn(f32) -> Color32,
+    ticks: &[(f32, String)],
+) -> Response {
+    const BAR: f32 = 10.0;
+    const STEPS: u32 = 32;
+    let c = colors(ui);
+    let (rect, response) =
+        ui.allocate_exact_size(vec2(ui.available_width(), BAR + space::S + 14.0), Sense::hover());
+    response.widget_info(|| WidgetInfo::labeled(Role::Image, true, name));
+    ui.ctx().accesskit_node_builder(response.id, |node| node.set_description(spoken));
+    let bar = rect.with_max_y(rect.top() + BAR);
+    let mut mesh = egui::Mesh::default();
+    for step in 0..=STEPS {
+        let at = step as f32 / STEPS as f32;
+        let x = bar.left() + bar.width() * at;
+        mesh.colored_vertex(pos2(x, bar.top()), color(at));
+        mesh.colored_vertex(pos2(x, bar.bottom()), color(at));
+        if step > 0 {
+            let next = 2 * step;
+            mesh.add_triangle(next - 2, next - 1, next);
+            mesh.add_triangle(next - 1, next + 1, next);
+        }
+    }
+    let painter = ui.painter();
+    painter.add(mesh);
+    painter.rect_stroke(bar, 0, Stroke::new(1.0, c.edge), StrokeKind::Inside);
+    let y = rect.bottom() - 7.0;
+    let texts: Vec<_> = ticks.iter().map(|(_, text)| paint::text(ui, text, Type::ValueSmall)).collect();
+    // The ends stand inside the bar, and what would touch them or each other is left out.
+    let place = |at: f32, width: f32| {
+        (bar.left() + bar.width() * at - width / 2.0).clamp(rect.left(), rect.right() - width)
+    };
+    let last = ticks.len().saturating_sub(1);
+    let end = ticks.last().map_or(rect.right(), |(at, _)| place(*at, texts[last].size().x));
+    let mut free = rect.left();
+    for (index, ((at, _), text)) in ticks.iter().zip(texts).enumerate() {
+        let (left, width) = (place(*at, text.size().x), text.size().x);
+        let is_end = index == 0 || index == last;
+        if !is_end && (left < free || left + width + space::M > end) {
+            continue;
+        }
+        if !is_end {
+            let x = bar.left() + bar.width() * at;
+            painter.vline(x, bar.bottom()..=bar.bottom() + 3.0, Stroke::new(1.0, c.ink_3));
+        }
+        free = paint::put(painter, text, pos2(left, y), c.ink_2) + space::M;
+    }
+    response
 }
 
 /// How serious a [`Card`] is.

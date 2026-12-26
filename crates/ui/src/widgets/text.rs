@@ -140,6 +140,28 @@ pub fn text_field(
     field(ui, id, name, text, hint, width, 8, false)
 }
 
+/// A single-line text field for rows of settings: no well at rest, and the text ends where other values do.
+pub fn value_field(ui: &mut Ui, id: egui::Id, name: &str, text: &mut String, width: f32) -> Response {
+    let c = colors(ui);
+    let background = ui.painter().add(egui::Shape::Noop);
+    let response = ui.add(
+        TextEdit::singleline(text)
+            .id(id)
+            .hint_text(RichText::new("Empty").color(c.ink_3))
+            .font(FontSelection::from(Type::Strong.font()))
+            .frame(egui::Frame::new().inner_margin(Margin::symmetric(8, 0)))
+            .align(Align2::RIGHT_CENTER)
+            .desired_width(width - 16.0)
+            .min_size(vec2(width, COMPACT_HEIGHT)),
+    );
+    response.widget_info(|| WidgetInfo {
+        label: Some(name.into()),
+        ..WidgetInfo::text_edit(true, "", &*text, "")
+    });
+    ui.painter().set(background, paint::field(ui, response.rect, Look::Quiet, &response, false));
+    response
+}
+
 /// A text field for several lines, `rows` high at first.
 pub fn text_area(
     ui: &mut Ui,

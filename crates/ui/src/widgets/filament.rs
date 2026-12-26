@@ -42,11 +42,12 @@ pub struct FilamentChip<'a> {
     loaded: Option<&'a str>,
     is_chosen: bool,
     is_swatch: bool,
+    is_brief: bool,
 }
 
 impl<'a> FilamentChip<'a> {
     pub fn new(id: Id, color: Color32, number: usize, name: &'a str) -> Self {
-        Self { id, color, number, name, loaded: None, is_chosen: false, is_swatch: false }
+        Self { id, color, number, name, loaded: None, is_chosen: false, is_swatch: false, is_brief: false }
     }
 
     /// The slot in the connected printer that has this spool, such as "A2".
@@ -61,6 +62,12 @@ impl<'a> FilamentChip<'a> {
         self
     }
 
+    /// Where it is loaded is told on hover, and only a check mark says that it is.
+    pub fn brief(mut self, brief: bool) -> Self {
+        self.is_brief = brief;
+        self
+    }
+
     /// Only the color; the name is told on hover. For more filaments than there is room.
     pub fn swatch_only(mut self, swatch_only: bool) -> Self {
         self.is_swatch = swatch_only;
@@ -71,8 +78,12 @@ impl<'a> FilamentChip<'a> {
         const SWATCH: f32 = 18.0;
         let c = colors(ui);
         let height = row_height(ui);
-        let slot = self.loaded.filter(|_| !self.is_swatch).map(|slot| paint::text(ui, slot, Type::Caption));
-        let trail = slot.as_ref().map_or(0.0, |slot| slot.size().x + 20.0);
+        let slot = self
+            .loaded
+            .filter(|_| !self.is_swatch && !self.is_brief)
+            .map(|slot| paint::text(ui, slot, Type::Caption));
+        let has_check = self.loaded.is_some() && !self.is_swatch;
+        let trail = slot.as_ref().map_or(if has_check { 16.0 } else { 0.0 }, |slot| slot.size().x + 20.0);
         let lead = 5.0 + SWATCH;
         let room = ui.available_width() - lead - trail - 16.0;
         let name = (!self.is_swatch).then(|| paint::elided(ui, self.name, Type::Body, c.ink, room));
@@ -103,11 +114,13 @@ impl<'a> FilamentChip<'a> {
         paint_swatch(ui, place, self.color, &self.number.to_string());
         if let Some(name) = name {
             let end = paint::put(painter, name, pos2(place.right() + 6.0, rect.center().y), c.ink);
-            if let Some(slot) = slot {
+            if has_check {
                 let check = pos2(end + space::XS + 7.0, rect.center().y);
                 Icon::Check.paint(painter, check, 12.0, c.success);
-                let shift = paint::base_shift(Type::Body, Type::Caption);
-                paint::put(painter, slot, check + vec2(8.0, shift), c.ink_2);
+                if let Some(slot) = slot {
+                    let shift = paint::base_shift(Type::Body, Type::Caption);
+                    paint::put(painter, slot, check + vec2(8.0, shift), c.ink_2);
+                }
             }
         } else if self.loaded.is_some() {
             painter.circle(place.right_top(), 3.5, c.success, Stroke::new(1.5, c.panel));
@@ -116,6 +129,9 @@ impl<'a> FilamentChip<'a> {
         if self.is_swatch {
             let told = self.loaded.map_or(self.name.to_owned(), |slot| format!("{} · {slot}", self.name));
             return response.on_hover_text(told);
+        }
+        if let Some(slot) = self.loaded.filter(|_| self.is_brief) {
+            return response.on_hover_text(format!("Loaded in {slot}"));
         }
         response
     }

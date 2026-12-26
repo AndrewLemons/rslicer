@@ -1,172 +1,271 @@
-use egui::{Align2, Area, Color32, Context, Id, Key, Order, Role, ScrollArea, Sense, WidgetInfo, pos2, vec2};
+use std::ops::Range;
+
+use egui::text::{LayoutJob, TextFormat};
+use egui::{
+    Align, Align2, Area, Color32, Context, Id, Key, Order, Pos2, Rect, Response, Role, ScrollArea, Sense, Ui,
+    WidgetInfo, pos2, vec2,
+};
 
 use super::Surface;
 use super::paint::{self, elided};
+use super::structure::{hairline, right_strip};
 use super::text::{keys, label_color, search_field};
-use crate::theme::{Type, colors, radius, size};
-use crate::{Icon, fuzzy};
+use crate::Icon;
+use crate::theme::{Type, colors, radius, row_height, size, space};
 
-/// Something the command palette can find.
-pub struct PaletteItem {
+/// A line of the command palette.
+pub struct PaletteRow<'a> {
+    /// Above the first row of a section.
+    pub heading: Option<&'a str>,
     pub icon: Icon,
-    pub title: String,
-    /// Where it lives or what it is now, such as "Strength · 15%".
+    pub title: &'a str,
+    /// The bytes of the title that were asked for.
+    pub matches: &'a [Range<usize>],
+    /// Where it lives or what it is now, such as "15% · Whole print".
     pub detail: String,
-    /// Extra words that should find it.
-    pub keywords: String,
-    pub shortcut: String,
+    pub shortcut: &'a str,
 }
 
-/// Search over every action, setting and object. The owner keeps the items; the palette keeps the query.
+/// Search over everything there is. The owner finds the rows for [`query`](Self::query); the palette only shows them.
 #[derive(Default)]
 pub struct CommandPalette {
-    open: bool,
+    is_open: bool,
+    is_new: bool,
     query: String,
     highlighted: usize,
-    /// Results of the last query, so an idle palette does no searching.
-    results: Vec<usize>,
-    searched: Option<String>,
+    /// What had the focus before.
+    before: Option<Id>,
 }
 
-const MAX_RESULTS: usize = 60;
-const ROW: f32 = 36.0;
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Default)]
+pub struct PaletteResponse {
+    pub picked: Option<usize>,
+    pub is_query_changed: bool,
+}
+
+const WIDTH: f32 = 600.0;
+const HEADING: f32 = 28.0;
 
 impl CommandPalette {
     pub fn is_open(&self) -> bool {
-        self.open
+        self.is_open
     }
 
     pub fn open(&mut self, query: &str) {
-        *self = Self { open: true, query: query.into(), ..Self::default() };
+        *self = Self { is_open: true, is_new: true, query: query.into(), ..Self::default() };
     }
 
     pub fn close(&mut self) {
-        self.open = false;
+        self.is_open = false;
     }
 
-    fn search(&mut self, items: &[PaletteItem]) {
-        if self.searched.as_ref() == Some(&self.query) {
-            return;
-        }
-        self.searched = Some(self.query.clone());
-        self.highlighted = 0;
-        if self.query.trim().is_empty() {
-            self.results = (0..items.len().min(MAX_RESULTS)).collect();
-            return;
-        }
-        let mut scored: Vec<(i32, usize)> = items
-            .iter()
-            .enumerate()
-            .filter_map(|(i, item)| Some((fuzzy::score_with(&self.query, &item.title, &item.keywords)?, i)))
-            .collect();
-        scored.sort_by_key(|&(score, i)| (-score, i));
-        self.results = scored.into_iter().take(MAX_RESULTS).map(|(_, i)| i).collect();
+    pub fn query(&self) -> &str {
+        &self.query
     }
 
-    /// Shows the palette if open. Returns the index of the chosen item.
-    pub fn show(&mut self, ctx: &Context, items: &[PaletteItem]) -> Option<usize> {
-        if !self.open {
-            return None;
+    /// The row that Enter takes.
+    pub fn highlighted(&self) -> usize {
+        self.highlighted
+    }
+
+    /// Shows the palette if it is open, with the middle of its upper edge at `top` and all of it in `room`. While it `is_held`
+    /// the keys are for something else, which `footer` tells about.
+    pub fn show(
+        &mut self,
+        ctx: &Context,
+        top: Pos2,
+        room: Rect,
+        rows: &[PaletteRow],
+        is_held: bool,
+        footer: impl FnOnce(&mut Ui),
+    ) -> PaletteResponse {
+        let mut result = PaletteResponse::default();
+        if !self.is_open {
+            return result;
         }
-        let first_frame = self.searched.is_none();
-        self.search(items);
-        let (up, down, enter, escape) = ctx.input_mut(|i| {
-            let mut take = |key| i.consume_key(egui::Modifiers::NONE, key);
-            (take(Key::ArrowUp), take(Key::ArrowDown), take(Key::Enter), take(Key::Escape))
-        });
-        let last = self.results.len().saturating_sub(1);
+        let is_new = std::mem::take(&mut self.is_new);
+        if is_new {
+            self.before = ctx.memory(|m| m.focused());
+        }
+        let [mut up, mut down, mut enter, mut escape] = [false; 4];
+        // The key that opened it is not for it.
+        if !is_held && !is_new {
+            [up, down, enter, escape] = ctx.input_mut(|i| {
+                let keys = [Key::ArrowUp, Key::ArrowDown, Key::Enter, Key::Escape];
+                keys.map(|key| i.consume_key(egui::Modifiers::NONE, key))
+            });
+        }
+        let last = rows.len().saturating_sub(1);
+        self.highlighted = self.highlighted.min(last);
         if up {
             self.highlighted = self.highlighted.checked_sub(1).unwrap_or(last);
         }
         if down {
             self.highlighted = if self.highlighted >= last { 0 } else { self.highlighted + 1 };
         }
-        let mut picked = enter.then(|| self.results.get(self.highlighted).copied()).flatten();
-        let screen = ctx.content_rect();
-        let width = 600.0_f32.min(screen.width() - 48.0);
+        if enter && !rows.is_empty() {
+            result.picked = Some(self.highlighted);
+        }
+        let width = WIDTH.min(room.width() - 2.0 * space::XL);
+        let left = (top.x - width / 2.0).clamp(room.left() + space::XL, room.right() - space::XL - width);
         let area = Area::new(Id::unique("command-palette"))
             .order(Order::Foreground)
-            .pivot(Align2::CENTER_TOP)
-            .fixed_pos(pos2(screen.center().x, screen.top() + 52.0))
+            .pivot(Align2::LEFT_TOP)
+            .fixed_pos(pos2(left, top.y))
             .role(Role::Dialog)
-            .accessible_name("Command palette")
+            .accessible_name("Search anything")
             .show(ctx, |ui| {
-                Surface::popover().margin(8).show(ui, |ui| {
-                    ui.set_width(width - 16.0);
+                Surface::popover().margin(space::M as i8).show(ui, |ui| {
+                    let width = width - 2.0 * space::M;
+                    ui.set_width(width);
                     ui.spacing_mut().item_spacing.y = 0.0;
                     let id = Id::unique("command-palette-query");
-                    let hint = "Search actions, settings, objects and presets";
-                    let field = search_field(ui, id, "Command", &mut self.query, hint, width - 16.0);
-                    if first_frame || !field.has_focus() {
+                    let hint = "Search actions, settings, objects, presets";
+                    let field = ui.add_enabled_ui(!is_held, |ui| {
+                        search_field(ui, id, "Search anything", &mut self.query, hint, width)
+                    });
+                    let field = field.inner;
+                    if !is_held && (is_new || !field.has_focus()) {
                         field.request_focus();
                     }
-                    ui.add_space(6.0);
-                    if self.results.is_empty() {
-                        ui.add_space(20.0);
-                        ui.vertical_centered(|ui| {
-                            let ink = colors(ui).ink_2;
-                            label_color(ui, "Nothing found. Try another word.", Type::Body, ink)
-                        });
-                        ui.add_space(20.0);
+                    result.is_query_changed = field.changed();
+                    if result.is_query_changed {
+                        self.highlighted = 0;
                     }
-                    let height = (screen.height() - 160.0).clamp(120.0, ROW * 11.0);
-                    ScrollArea::vertical().max_height(height).auto_shrink([false, true]).show_rows(
-                        ui,
-                        ROW,
-                        self.results.len(),
-                        |ui, rows| {
-                            if up || down {
-                                let y =
-                                    ui.min_rect().top() + (self.highlighted as f32 - rows.start as f32) * ROW;
-                                let row =
-                                    egui::Rect::from_min_size(pos2(ui.min_rect().left(), y), vec2(1.0, ROW));
-                                ui.scroll_to_rect(row, None);
+                    ui.ctx().accesskit_node_builder(id, |node| {
+                        if !rows.is_empty() {
+                            node.set_active_descendant(row_id(self.highlighted).accesskit_id());
+                        }
+                    });
+                    ui.add_space(space::XS);
+                    let below = row_height(ui) + 2.0 * space::M;
+                    let height = (room.bottom() - space::XL - ui.cursor().top() - below).clamp(80.0, 420.0);
+                    let scroll = ScrollArea::vertical().max_height(height).min_scrolled_height(height);
+                    let scroll =
+                        if result.is_query_changed { scroll.vertical_scroll_offset(0.0) } else { scroll };
+                    scroll.auto_shrink([false, true]).show(ui, |ui| {
+                        if rows.is_empty() {
+                            ui.add_space(space::XXL);
+                            ui.vertical_centered(|ui| {
+                                let ink = colors(ui).ink_2;
+                                label_color(ui, "Nothing found. Try another word.", Type::Body, ink)
+                            });
+                            ui.add_space(space::XXL);
+                        }
+                        for (index, row) in rows.iter().enumerate() {
+                            if let Some(heading) = row.heading {
+                                let (rect, _) = ui.allocate_exact_size(vec2(width, HEADING), Sense::hover());
+                                let text = paint::text(ui, heading, Type::Caption);
+                                let at = pos2(rect.left() + space::M, rect.bottom() - 10.0);
+                                paint::put(ui.painter(), text, at, colors(ui).ink_2);
                             }
-                            for row in rows {
-                                let index = self.results[row];
-                                if item_row(ui, &items[index], row == self.highlighted) {
-                                    picked = Some(index);
-                                }
+                            let is_highlighted = index == self.highlighted;
+                            let response = item_row(ui, row, index, is_highlighted);
+                            if is_highlighted && (up || down) {
+                                // With the heading, or the first one would never be seen again.
+                                let above = if row.heading.is_some() { HEADING } else { 0.0 };
+                                let rect = response.rect.with_min_y(response.rect.top() - above);
+                                ui.scroll_to_rect(rect, None);
                             }
-                        },
-                    );
+                            if response.clicked() && !is_held {
+                                result.picked = Some(index);
+                            } else if response.clicked_by(egui::PointerButton::Secondary) && !is_held {
+                                self.highlighted = index;
+                            }
+                        }
+                    });
+                    ui.add_space(space::XS);
+                    hairline(ui);
+                    ui.add_space(space::XS);
+                    let row = egui::Layout::left_to_right(Align::Center);
+                    ui.allocate_ui_with_layout(vec2(width, row_height(ui)), row, |ui| {
+                        ui.set_min_height(row_height(ui));
+                        ui.spacing_mut().item_spacing.x = space::L;
+                        ui.add_space(space::XS);
+                        footer(ui);
+                    });
                 });
             });
-        if escape || picked.is_some() || (!first_frame && area.response.clicked_elsewhere()) {
+        let is_left = !is_new && !is_held && area.response.clicked_elsewhere();
+        if escape || is_left || result.picked.is_some() {
             self.close();
+            if let Some(before) = self.before.take()
+                && !is_left
+            {
+                ctx.memory_mut(|m| m.request_focus(before));
+            }
         }
-        picked
+        result
     }
 }
 
-fn item_row(ui: &mut egui::Ui, item: &PaletteItem, highlighted: bool) -> bool {
+fn row_id(index: usize) -> Id {
+    Id::unique(("command-palette-row", index))
+}
+
+fn item_row(ui: &mut Ui, item: &PaletteRow, index: usize, is_highlighted: bool) -> Response {
     let c = colors(ui);
-    let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::click());
-    response.widget_info(|| WidgetInfo::selected(Role::ListBoxOption, true, highlighted, &item.title));
-    let fill = match (highlighted, response.hovered()) {
+    let (_, rect) = ui.allocate_space(vec2(ui.available_width(), row_height(ui) + space::XS));
+    // The field keeps the focus: up and down choose, and Tab has nowhere to go.
+    let response = ui.interact(rect, row_id(index), Sense::click() - Sense::FOCUSABLE);
+    response.widget_info(|| WidgetInfo::selected(Role::ListBoxOption, true, is_highlighted, item.title));
+    if !ui.is_rect_visible(rect) {
+        return response;
+    }
+    let spoken = [&item.detail, item.shortcut].join(" ");
+    ui.ctx().accesskit_node_builder(response.id, |node| node.set_description(spoken.trim()));
+    let fill = match (is_highlighted, response.hovered()) {
         (true, _) => c.accent_soft,
         (_, true) => c.hover,
         _ => Color32::TRANSPARENT,
     };
     ui.painter().rect_filled(rect, radius::CONTROL, fill);
-    item.icon.paint(
-        ui.painter(),
-        rect.left_center() + vec2(18.0, 0.0),
-        size::ICON,
-        if highlighted { c.accent } else { c.ink_2 },
-    );
-    let mut right = rect.right() - 10.0;
+    let ink = if is_highlighted { c.accent } else { c.ink_2 };
+    item.icon.paint(ui.painter(), rect.left_center() + vec2(16.0, 0.0), size::ICON, ink);
+    let mut right = rect.right() - space::M;
     if !item.shortcut.is_empty() {
-        right = super::structure::right_strip(ui, rect.with_max_x(right), |ui| {
-            keys(ui, &item.shortcut);
-            ui.min_rect().left() - 10.0
+        right = right_strip(ui, rect.with_max_x(right), |ui| {
+            keys(ui, item.shortcut);
+            ui.min_rect().left() - space::L
         });
     }
-    let title = elided(ui, &item.title, Type::Body, c.ink, (right - rect.left() - 40.0) * 0.68);
+    let left = rect.left() + 34.0;
     let y = rect.center().y;
-    let title_right = paint::put(ui.painter(), title, pos2(rect.left() + 38.0, y), c.ink);
-    let faint = if highlighted { c.ink_2 } else { c.ink_3 };
-    let detail = elided(ui, &item.detail, Type::Small, faint, right - title_right - 12.0);
-    paint::put_right(ui.painter(), detail, pos2(right, y), faint);
-    response.clicked()
+    // The title comes first where there is not enough room for both.
+    let title = highlighted_text(ui, item.title, item.matches, right - left);
+    let end = paint::put(ui.painter(), title, pos2(left, y), c.ink);
+    if right - end > 60.0 {
+        let detail = elided(ui, &item.detail, Type::Small, c.ink_2, right - end - space::L);
+        paint::put_right(ui.painter(), detail, pos2(right, y), c.ink_2);
+    }
+    response
+}
+
+/// A line in which what was asked for stands out by its weight.
+fn highlighted_text(
+    ui: &Ui,
+    text: &str,
+    matches: &[Range<usize>],
+    width: f32,
+) -> std::sync::Arc<egui::Galley> {
+    let ink = colors(ui).ink;
+    // Line breaks would shift the places of the matches.
+    if matches.is_empty() || crate::line(text) != text {
+        return elided(ui, text, Type::Body, ink, width);
+    }
+    let mut job = LayoutJob::default();
+    let mut add = |range: Range<usize>, style: Type| {
+        if let Some(part) = text.get(range).filter(|part| !part.is_empty()) {
+            job.append(part, 0.0, TextFormat::simple(style.font(), ink));
+        }
+    };
+    let mut at = 0;
+    for range in matches {
+        add(at..range.start, Type::Body);
+        add(range.clone(), Type::Strong);
+        at = range.end;
+    }
+    add(at..text.len(), Type::Body);
+    job.wrap = egui::text::TextWrapping::truncate_at_width(width.max(8.0));
+    ui.painter().layout_job(job)
 }

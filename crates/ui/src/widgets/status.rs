@@ -78,7 +78,7 @@ pub fn empty_state<R>(
         ui.add_space(space::XS);
         label(ui, title, Type::Strong);
         ui.scope(|ui| {
-            ui.set_max_width(320.0);
+            ui.set_max_width(ui.available_width().min(320.0));
             label_color(ui, body, Type::Body, c.ink_2);
         });
         ui.add_space(space::M);

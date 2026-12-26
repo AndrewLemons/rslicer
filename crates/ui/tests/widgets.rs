@@ -6,8 +6,8 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::{Harness, Node};
 use rslicer_ui::theme;
 use rslicer_ui::widgets::{
-    Button, Choice, DialRow, EdgeHandle, LegendRow, MenuItem, NumberField, Pick, PickList, PrimaryButton,
-    PrimaryState, SelectItem, SettingRow, Surface, Tile, tiles,
+    Button, Choice, CommandPalette, DialRow, EdgeHandle, LegendRow, MenuItem, NumberField, PaletteRow, Pick,
+    PickList, PrimaryButton, PrimaryState, SelectItem, SettingRow, Surface, Tile, tiles,
 };
 
 fn harness<'a, S: 'a>(state: S, draw: impl FnMut(&mut Ui, &mut S) + 'a) -> Harness<'a, S> {
@@ -176,4 +176,52 @@ fn a_list_beside_other_controls_leaves_them_their_keys() {
     harness.key_press(egui::Key::Enter);
     harness.run_steps(2);
     assert_eq!(*harness.state(), (None, true));
+}
+
+#[test]
+fn the_palette_is_walked_with_the_keyboard_and_gives_the_focus_back() {
+    #[derive(Default)]
+    struct Found {
+        palette: CommandPalette,
+        picked: Option<usize>,
+        is_held: bool,
+    }
+    let mut harness = harness(Found::default(), |ui, found| {
+        if ui.button("Search").clicked() {
+            found.palette.open("");
+        }
+        let row = |title, heading| PaletteRow {
+            heading,
+            icon: rslicer_ui::Icon::Box,
+            title,
+            matches: &[],
+            detail: String::new(),
+            shortcut: "",
+        };
+        let rows = [row("Slice", Some("Actions")), row("Print", None), row("Infill", Some("Settings"))];
+        let room = ui.ctx().content_rect();
+        let top = room.center_top();
+        let response = found.palette.show(ui.ctx(), top, room, &rows, found.is_held, |_| {});
+        found.picked = response.picked.or(found.picked);
+    });
+    harness.get_by_label("Search").focus();
+    harness.run_steps(2);
+    harness.key_press(egui::Key::Enter);
+    harness.run_steps(3);
+    assert!(is_chosen(&harness.get_by_label("Slice")));
+    // Up from the first is the last.
+    harness.key_press(egui::Key::ArrowUp);
+    harness.run_steps(2);
+    assert!(is_chosen(&harness.get_by_label("Infill")));
+    harness.state_mut().is_held = true;
+    harness.key_press(egui::Key::Enter);
+    harness.run_steps(2);
+    assert_eq!(harness.state().picked, None);
+    harness.state_mut().is_held = false;
+    harness.run_steps(2);
+    harness.key_press(egui::Key::Enter);
+    harness.run_steps(3);
+    assert_eq!(harness.state().picked, Some(2));
+    assert!(!harness.state().palette.is_open());
+    assert!(harness.get_by_label("Search").is_focused());
 }

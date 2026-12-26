@@ -242,24 +242,36 @@ impl<'a> DialRow<'a> {
         let c = colors(ui);
         let mut open = self.force.unwrap_or_else(|| ui.data(|d| d.get_temp(self.id)).unwrap_or(false));
         let height = row_height(ui) + space::XS;
-        let (_, rect) = ui.allocate_space(vec2(ui.available_width(), height));
-        let y = rect.center().y;
 
         // The same width for all, so that the tracks of several dials line up.
         let mut items: Vec<Segment> = self.choices.iter().map(|text| Segment::new(text)).collect();
-        let mut width = (rect.width() * 0.58).clamp(180.0, 260.0);
+        let room = ui.available_width();
+        let mut width = (room * 0.58).clamp(160.0, 260.0);
         let mut tight = 7.0;
         if chosen.is_none() {
             items.push(Segment::new("Custom"));
-            (width, tight) = ((width + 26.0).min(rect.width() - 104.0), 3.0);
+            (width, tight) = (width + 26.0, 3.0);
         }
+        // What the texts need. Below the name where they do not fit beside it.
+        let texts = items.iter().map(|item| paint::text(ui, item.text, Type::Heading).size().x + 6.0);
+        let needed = texts.sum::<f32>() + 4.0;
+        let name = paint::text(ui, self.name, Type::Strong).size().x;
+        let dot = if self.changed > 0 { size::DOT + 5.0 } else { 0.0 };
+        let beside = room - NAME - name - dot - space::S - space::M;
+        let is_below = needed > beside;
+        width = if is_below { room - NAME - space::M } else { width.max(needed).min(beside) };
+        let needed = if is_below { height * 2.0 } else { height };
+        let (_, all) = ui.allocate_space(vec2(room, needed));
+        let rect = all.with_max_y(all.top() + height);
+        let y = rect.center().y;
         let right = rect.right() - space::M;
         let track = Rect::from_min_max(
-            pos2(right - width, y - row_height(ui) / 2.0),
-            pos2(right, y + row_height(ui) / 2.0),
+            pos2(right - width, all.bottom() - height / 2.0 - row_height(ui) / 2.0),
+            pos2(right, all.bottom() - height / 2.0 + row_height(ui) / 2.0),
         );
 
-        let place = rect.with_max_x(track.left() - space::XS);
+        let end = if is_below { rect.right() } else { track.left() - space::XS };
+        let place = rect.with_max_x(end);
         let header = ui.interact(place, self.id, Sense::click());
         if header.clicked() {
             open = !open;

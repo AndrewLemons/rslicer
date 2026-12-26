@@ -1,5 +1,6 @@
 //! What starts something: the primary button, the chip of the printer, the dock, bars and menus.
 
+use egui::containers::menu::SubMenu;
 use egui::{
     Color32, CornerRadius, Id, InnerResponse, Popup, Rect, RectAlign, Response, Role, Sense, Stroke, Ui,
     WidgetInfo, pos2, vec2,
@@ -370,14 +371,27 @@ pub struct MenuItem<'a> {
     text: &'a str,
     icon: Option<Icon>,
     checked: Option<bool>,
+    swatch: Option<(Color32, usize)>,
     shortcut: &'a str,
     detail: &'a str,
     is_danger: bool,
+    leads_on: bool,
+    is_indented: bool,
 }
 
 impl<'a> MenuItem<'a> {
     pub fn new(text: &'a str) -> Self {
-        Self { text, icon: None, checked: None, shortcut: "", detail: "", is_danger: false }
+        Self {
+            text,
+            icon: None,
+            checked: None,
+            swatch: None,
+            shortcut: "",
+            detail: "",
+            is_danger: false,
+            leads_on: false,
+            is_indented: false,
+        }
     }
 
     pub fn icon(mut self, icon: Icon) -> Self {
@@ -388,6 +402,18 @@ impl<'a> MenuItem<'a> {
     /// For what is on or off, or one of several.
     pub fn checked(mut self, checked: bool) -> Self {
         self.checked = Some(checked);
+        self
+    }
+
+    /// Without an icon, between rows that have one.
+    pub fn indented(mut self) -> Self {
+        self.is_indented = true;
+        self
+    }
+
+    /// The color of a filament with its number, before the name.
+    pub fn swatch(mut self, color: Color32, number: usize) -> Self {
+        self.swatch = Some((color, number));
         self
     }
 
@@ -413,9 +439,13 @@ impl<'a> MenuItem<'a> {
         let end = if self.detail.is_empty() { &keys } else { self.detail };
         let end = paint::text(ui, end, Type::Small);
         let text = paint::text(ui, self.text, Type::Body);
-        let lead = if self.icon.is_some() || self.checked.is_some() { 30.0 } else { 10.0 };
+        let has_sign = self.is_indented || self.icon.is_some() || self.checked.is_some();
+        let lead = if has_sign { 30.0 } else { 10.0 };
+        let sign_end = lead;
+        let lead = if self.swatch.is_some() { lead + 18.0 + space::M } else { lead };
         let gap = if end.size().x > 0.0 { space::XXL } else { 0.0 };
-        let natural = (lead + text.size().x + gap + end.size().x + 12.0).max(160.0);
+        let arrow = if self.leads_on { size::ICON } else { 0.0 };
+        let natural = (lead + text.size().x + gap + end.size().x + arrow + 12.0).max(160.0);
         let width = if ui.is_sizing_pass() { natural } else { ui.available_width().max(natural) };
         let (rect, response) = ui.allocate_exact_size(vec2(width, row_height(ui)), Sense::click());
         let enabled = ui.is_enabled();
@@ -441,9 +471,24 @@ impl<'a> MenuItem<'a> {
             };
             icon.paint(ui.painter(), rect.left_center() + vec2(16.0, 0.0), size::ICON, faded);
         }
+        if let Some((color, number)) = self.swatch {
+            let place = paint::square_at(rect.left() + sign_end, rect, 18.0);
+            super::filament::paint_swatch(ui, place, color, &number.to_string());
+        }
         paint::put(ui.painter(), text, rect.left_center() + vec2(lead, 0.0), ink);
         paint::put_right(ui.painter(), end, rect.right_center() - vec2(10.0, 0.0), c.ink_3);
+        if self.leads_on {
+            let at = rect.right_center() - vec2(14.0, 0.0);
+            Icon::ChevronRight.paint(ui.painter(), at, size::ICON_SMALL, c.ink_3);
+        }
         response
+    }
+
+    /// A row that opens another menu beside it.
+    pub fn menu<R>(mut self, ui: &mut Ui, content: impl FnOnce(&mut Ui) -> R) -> Option<R> {
+        self.leads_on = true;
+        let response = self.show(ui);
+        SubMenu::new().show(ui, &response, content).map(|shown| shown.inner)
     }
 }
 
