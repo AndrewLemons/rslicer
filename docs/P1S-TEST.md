@@ -58,8 +58,7 @@ The file for these steps comes from our slicer. For a small part in Bambu PLA Ba
 ```
 cargo build --release -p rslicer-cli
 target/release/rslicer slice part.stl --package --output-dir out \
-    --machine "Bambu Lab P1S 0.4 nozzle" --process "0.20mm Standard @BBL X1C" \
-    --filament "Bambu PLA Basic @BBL P1S 0.4 nozzle" --set "curr_bed_type=Textured PEI Plate"
+    --printer bambu/p1s --process bambu/standard-0.20 --filament bambu/pla-basic --set bed.type=textured_pei
 ```
 
 `out/plate_1.gcode.3mf` is the package. Slice again after every change to the slicer.

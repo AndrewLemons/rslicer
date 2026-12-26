@@ -21,7 +21,8 @@ looked through, see [below](#files-for-printers).
   `Scripts` and holds for exactly that text. Without one it returns `NotApproved` and runs nothing.
 - An approval never comes from a project, a preset, a bundle or G-code. The app asks and remembers hashes in its own
   data. The command line shows and refuses all commands unless `--allow-scripts` is given, those from a file named with
-  `--process` as well: people download presets. Only a command typed with `--set` needs no more consent.
+  `--process` as well: people download presets. Only a command typed with `--set`, or one that the user allowed in the app
+  (`approvals.toml` in the same data folder), needs no more consent.
 - `rslicer_config::names::visible` shows commands, and names in a terminal. It writes blanks beyond ASCII, control, format
   and other characters that nobody sees as `\u{202e}`, long runs of blanks as their number, and at most four marks on one
   letter.
@@ -162,7 +163,10 @@ An approved script can do everything that the user can. We approve commands, not
   (`ForeignPrinter`, from `risks` for projects and `Imported::printers` for imports). It counts as disguised if its name does not
   begin like that of its base, or speaks of another known model as well.
 - The command line does not slice a project that lacks the size of the bed, the height, the nozzle or the G-code flavour of
-  its printer, unless `--machine` names one. Defaults would be those of no printer, and nothing could be checked.
+  its printer, unless `--printer` names one. Defaults would be those of no printer, and nothing could be checked.
+- Preset files that the command line gets by path are strangers as well, each in a library of its own (`Incoming::to_library`),
+  and warnings name what they do. Values typed with `--set` are the user's word, so nobody warns about those.
+  `rslicer preset import` lists the risks and adds nothing without an agreement (`--yes`, or `--safe` to leave them out).
 - Limits hold for presets of manufacturers too. Four of their mistakes are known by setting and exact value
   (`rslicer_config::validate::misprint`) and replaced by what was meant, so they open no way around the limits.
 - These checks trust the range that the filament states, so a file that also changes the range is only held by the fixed

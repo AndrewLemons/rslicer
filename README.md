@@ -41,12 +41,16 @@ glTF, Draco, SVG and STEP.
 **Command line.** `rslicer --help` lists everything, and `--json` gives results for scripts.
 
 ```
-rslicer presets list machine --search "P1S 0.4"
-rslicer presets list process --machine "Bambu Lab P1S 0.4 nozzle"
+rslicer preset list --kind printer --search p1s
+rslicer preset list --kind process --for bambu/p1s
+rslicer slice part.stl --printer bambu/p1s --output-dir out
 rslicer slice part.stl \
-    --machine "Bambu Lab P1S 0.4 nozzle" --process "0.20mm Standard @BBL X1C" --filament "Generic PLA" \
-    --set sparse_infill_density=20% --output-dir out
+    --printer bambu/p1s --nozzle 0.6 --process bambu/standard-0.30 --filament bambu/generic-petg \
+    --set sparse_infill.density=20% --output-dir out
 ```
+
+Without `--process` and `--filament`, the maker of the printer decides. Each of the three also takes a file: `.toml` of ours, or
+`.json` of OrcaSlicer. `rslicer preset import` takes presets of OrcaSlicer and Bambu Studio over for good.
 
 A project (3MF) brings its own settings: `rslicer slice project.3mf --output-dir out`. `--package` also writes the
 `.gcode.3mf` that Bambu Lab's printers take.
