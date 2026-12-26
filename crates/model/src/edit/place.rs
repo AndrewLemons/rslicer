@@ -4,9 +4,7 @@ use rslicer_geometry::TransformExt;
 use rslicer_geometry::glam::{DAffine3, DMat3, DVec3};
 use rslicer_mesh::{RestingFace, lay_flat, resting_faces};
 
-use crate::{
-    Document, Instance, InstanceId, Object, ObjectId, Part, PartId, PartKind, PlateId, Profiles, Setup,
-};
+use crate::{Document, Instance, InstanceId, Object, ObjectId, PartId, PartKind, PlateId, Profiles, Setup};
 
 /// Applies a linear map about a point that stays where it is.
 ///
@@ -192,13 +190,5 @@ impl Document {
                 return;
             }
         }
-    }
-}
-
-impl Object {
-    /// The transform of a new part, given in the coordinates of a plate as seen in a copy.
-    pub fn part_seen_in(&self, instance: &Instance, mut part: Part) -> Part {
-        part.transform = instance.transform.inverse() * part.transform;
-        part
     }
 }

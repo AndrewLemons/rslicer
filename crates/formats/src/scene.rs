@@ -133,12 +133,6 @@ impl Body {
     pub fn new(name: impl Into<String>, mesh: impl Into<SharedMesh>) -> Self {
         Self { name: name.into(), mesh: mesh.into(), looks: Arc::default() }
     }
-
-    /// Gives the whole solid a colour.
-    pub fn with_color(self, color: Color) -> Self {
-        let material = Material { name: String::new(), color, image: None };
-        Self { looks: Arc::new(Looks { materials: vec![material], ..Looks::default() }), ..self }
-    }
 }
 
 #[derive(Clone, Debug, PartialEq)]

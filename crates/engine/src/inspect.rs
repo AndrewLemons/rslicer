@@ -4,13 +4,10 @@
 //! the space and the temperatures are those of the printer it is about to be sent to. Start and end G-code go beside the
 //! bed on purpose. How far they may is known from the G-code of the printer's own preset.
 
-use std::borrow::Borrow;
 use std::io::{self, BufRead};
 use std::ops::ControlFlow;
 
-use rslicer_config::{
-    DynamicConfig, Harm as OptionHarm, Lookup, OptionId, PrintConfig, Settings, Value, keys,
-};
+use rslicer_config::{Harm as OptionHarm, Lookup, OptionId, PrintConfig, Settings, Value, keys};
 use rslicer_gcode::{Change, Cmd, Deed, Dialect, Feature, Heater, MoveKind, What, scan};
 use rslicer_geometry::glam::DVec2;
 use rslicer_geometry::{Aabb, MM_PER_UNIT, Point};
@@ -221,24 +218,17 @@ impl Machine {
                 Err(error) => tracing::debug!(%error, "left out a filament"),
             }
         }
-        Ok(Self::for_filaments(&own, parts.iter().map(|part| &**part)))
-    }
-
-    /// A printer with the filaments that there are for it: what they need and do is usual. None of these are from the file.
-    pub fn for_filaments(
-        printer: &impl Lookup,
-        filaments: impl IntoIterator<Item: Borrow<DynamicConfig>>,
-    ) -> Self {
+        // What these need and do is usual.
         let mut hottest = Hottest { nozzle: 0.0, bed: 0.0, chamber: 0.0 };
-        let mut own = OwnLines::default();
-        for filament in filaments {
-            hottest.include(filament.borrow());
-            templates(filament.borrow()).for_each(|text| own.add(text));
+        let mut lines = OwnLines::default();
+        for filament in parts.iter().map(|part| &**part) {
+            hottest.include(filament);
+            templates(filament).for_each(|text| lines.add(text));
         }
         if hottest.nozzle == 0.0 {
             hottest = Hottest::USUAL;
         }
-        Self::with(printer, hottest, own)
+        Ok(Self::with(&own, hottest, lines))
     }
 
     /// `printer` is a preset that did not come with the file.
