@@ -38,6 +38,10 @@ pub struct LastUsed {
 }
 
 impl OrcaSettings {
+    pub(crate) fn account(&self) -> &str {
+        &self.account
+    }
+
     /// Reads the settings from the folder that holds them.
     pub fn read(folder: &Path) -> io::Result<Self> {
         let missing = || io::Error::new(io::ErrorKind::NotFound, "no OrcaSlicer.conf or BambuStudio.conf");

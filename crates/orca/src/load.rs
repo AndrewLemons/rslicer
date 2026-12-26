@@ -125,6 +125,17 @@ pub(crate) fn kind_of(file: &ConfigFile) -> Option<Kind> {
     }
 }
 
+/// The settings of a vendor's preset with all that it inherits in the tree of profiles that its file lies in. `None` if it lies
+/// in none.
+pub(crate) fn resolve_vendor(
+    path: &Path,
+    kind: Kind,
+    file: &ConfigFile,
+) -> Option<Result<DynamicConfig, LoadError>> {
+    let mut tree = Tree::around(path, kind)?;
+    Some(tree.resolve(file, 0).map(|(config, _)| config))
+}
+
 /// The profiles of a vendor, as files.
 struct Tree {
     kind: Kind,

@@ -183,7 +183,7 @@ impl Names {
     }
 
     /// All that Orca calls a preset of the official library.
-    pub fn names(&self, kind: Kind, id: &PresetId) -> impl Iterator<Item = &Known> {
+    pub fn names(&self, kind: Kind, id: &PresetId) -> impl Iterator<Item = &Known> + use<'_> {
         let preset = |index: &u32| &self.presets[*index as usize];
         let is_before = |index: &u32| (preset(index).kind, &preset(index).id) < (kind, id);
         let start = self.by_id.partition_point(is_before);

@@ -37,6 +37,7 @@ pub mod interop;
 mod kind;
 mod library;
 mod load;
+mod make;
 mod names;
 pub mod open;
 mod orca;
@@ -45,6 +46,7 @@ mod preset;
 mod project;
 mod risks;
 mod selection;
+mod sheet;
 mod store;
 mod version;
 

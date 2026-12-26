@@ -1,37 +1,6 @@
 //! Ids and names of the new presets.
 
-/// Makes a segment of an id: lower case, words joined by `-`.
-pub fn slug(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    let chars: Vec<char> = text.chars().collect();
-    for (i, c) in chars.iter().enumerate() {
-        let c = match c {
-            'é' | 'è' | 'ê' => 'e',
-            'á' | 'à' => 'a',
-            'í' => 'i',
-            'ó' => 'o',
-            'ú' => 'u',
-            'ñ' => 'n',
-            c => c.to_ascii_lowercase(),
-        };
-        let next = chars.get(i + 1);
-        match c {
-            'a'..='z' | '0'..='9' => out.push(c),
-            // Only within numbers.
-            '.' if next.is_some_and(char::is_ascii_digit) => out.push(c),
-            // `PLA+` is not `PLA`, while `A+B` is a list.
-            '+' if next.is_none_or(|c| !c.is_alphanumeric()) => {
-                if !out.ends_with('-') {
-                    out.push('-');
-                }
-                out.push_str("plus");
-            }
-            _ if !out.ends_with('-') => out.push('-'),
-            _ => {}
-        }
-    }
-    out.trim_matches(['-', '.']).to_owned()
-}
+pub use crate::names::slug;
 
 /// Single spaces and no underscores, none at the ends.
 pub fn tidy(text: &str) -> String {

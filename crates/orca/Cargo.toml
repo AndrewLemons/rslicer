@@ -29,6 +29,7 @@ png = { version = "0.18", optional = true }
 rayon = { workspace = true, optional = true }
 serde.workspace = true
 serde_json.workspace = true
+sha2 = "0.10"
 tempfile = "3"
 thiserror.workspace = true
 tracing.workspace = true
