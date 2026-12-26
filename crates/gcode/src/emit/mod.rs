@@ -61,7 +61,7 @@ pub struct Document<'a> {
     /// From [`crate::write_thumbnails`].
     pub thumbnails: &'a str,
     pub widths: &'a [LineWidths],
-    /// From the template `file_start_gcode`. Goes to the very top.
+    /// From the template `gcode.file_header`. Goes to the very top.
     pub file_start: &'a str,
     /// Name and version of the program.
     pub generator: &'a str,

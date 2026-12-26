@@ -30,8 +30,8 @@ pub struct Tools {
 }
 
 impl Tools {
-    /// `mapped` says that the printer feeds many filaments to few nozzles as `filament_map` has it (Bambu Lab printers).
-    /// Otherwise each filament has the nozzle with its own number.
+    /// `mapped` says that the printer feeds many filaments to few nozzles as `project.filament_to_extruder` has it
+    /// (Bambu Lab printers). Otherwise each filament has the nozzle with its own number.
     // Orca: Slicing.cpp::min_layer_height_from_nozzle, max_layer_height_from_nozzle and
     // Print.cpp::Print::get_extruder_id
     pub fn new(config: &PrintConfig, mapped: bool) -> Self {

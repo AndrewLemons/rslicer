@@ -43,7 +43,8 @@ pub struct Object<'a> {
 /// Where a filament cannot be printed.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Avoid {
-    /// Extruders that do not reach an object of this filament, one bit for each. `filament_printable` is added.
+    /// Extruders that do not reach an object of this filament, one bit for each. `material.printable_extruders` is
+    /// added.
     pub tools: u32,
     /// Types of nozzles for which its preset has no settings. See [`layers::avoided_nozzles`].
     pub nozzles: Vec<rslicer_config::enums::NozzleFlow>,
@@ -65,7 +66,7 @@ pub struct Request<'a> {
     pub loaded: &'a [Vec<Loaded>],
     /// Every filament can feed every extruder.
     pub has_filament_switcher: bool,
-    /// Filaments may move to other nozzles during the print (`enable_filament_dynamic_map`).
+    /// Filaments may move to other nozzles during the print (`project.dynamic_filament_assignment`).
     pub regroups: bool,
 }
 
@@ -289,7 +290,7 @@ impl ToolPlan {
         self.passes.iter().flat_map(|p| &p.layers).flat_map(|l| &l.visits)
     }
 
-    /// `filament_map` as the grouping has it: extruders counted from one.
+    /// `project.filament_to_extruder` as the grouping has it: extruders counted from one.
     pub fn filament_map(&self) -> Vec<i32> {
         self.nozzle_of.iter().map(|n| i32::from(self.nozzles[usize::from(*n)].tool.0) + 1).collect()
     }

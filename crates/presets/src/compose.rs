@@ -1,10 +1,11 @@
 //! From a [`Setup`] to the configuration that is sliced.
 //!
 //! The slicer wants one flat configuration, in which most settings are lists. What an element of a list is for depends on
-//! the setting ([`Per`]): a tool, a filament, or a **slot**. The slots of printer and process are the nozzles that can be
-//! in each tool, and those of a filament the kinds of nozzles that can print it. Pairs of options such as
-//! `printer_extruder_id` and `printer_extruder_variant` describe the slots, and the slicer picks those of the nozzles that
-//! are installed. All of them are filled in, so that projects can be opened with another nozzle.
+//! the setting ([`Per`]): a tool, a filament, or a **slot**. The slots of printer and process are the nozzles that
+//! can be in each tool, and those of a filament the kinds of nozzles that can print it. Pairs of options such as
+//! `bookkeeping.printer_variant_extruders` and `bookkeeping.printer_variants` describe the slots, and the slicer
+//! picks those of the nozzles that are installed. All of them are filled in, so that projects can be opened with
+//! another nozzle.
 //!
 //! Presets know nothing of this. Each is resolved once for every place that its values can be for, and the lists are put
 //! together from that.
@@ -74,8 +75,8 @@ pub struct Part {
 /// A configuration, and what it was made from.
 #[derive(Clone, Debug)]
 pub struct Composition {
-    /// Every option that is a setting, those that describe the slots of lists, and `printer_model`. Orca's names of presets
-    /// and other bookkeeping are not in it, nor is how to reach a printer.
+    /// Every option that is a setting, those that describe the slots of lists, and `bookkeeping.printer_model`.
+    /// Orca's names of presets and other bookkeeping are not in it, nor is how to reach a printer.
     pub config: DynamicConfig,
     /// What the printer is, for the first tool.
     pub section: PrinterSection,
@@ -272,8 +273,8 @@ impl Part {
         Ok(part)
     }
 
-    /// The settings that a preset of the chain has here, in the same form as [`settings`](Self::settings) and without the
-    /// edits: the preset itself as it is saved, or one that it builds on. What is installed is not in it.
+    /// The settings that a preset of the chain has here, in the same form as [`settings`](Self::settings) and without
+    /// the edits: the preset itself as it is saved, or one that it builds on. What is installed is not in it.
     pub fn settings_of(&self, preset: &PresetKey) -> Option<DynamicConfig> {
         let layout = Layout { places: self.places.clone(), installed: self.installed.clone() };
         let chain = self.chain.up_to(preset)?;
@@ -683,9 +684,9 @@ fn settle(config: &mut DynamicConfig) {
 }
 
 impl Composition {
-    /// Where the value of a setting comes from. `index` is the element for lists that have one for each tool, filament or
-    /// slot, the filament for lists that each filament has whole, and is ignored for others. `None` if there is no such
-    /// element, or the option is not a setting.
+    /// Where the value of a setting comes from. `index` is the element for lists that have one for each tool,
+    /// filament or slot, the filament for lists that each filament has whole, and is ignored for others. `None` if
+    /// there is no such element, or the option is not a setting.
     pub fn trace(&self, id: OptionId, index: usize) -> Option<Trace<'_>> {
         let current = self.config.value(id).filter(|_| id.is_setting())?;
         let kind = if DERIVED.contains(&id) {

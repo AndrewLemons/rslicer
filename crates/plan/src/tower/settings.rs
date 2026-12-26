@@ -17,7 +17,7 @@ const ROUND_SIDES: f64 = 1.0 - PI / 4.0;
 /// mm³ to prime a nozzle with if the user wants to save filament.
 // Orca: WipeTower.cpp::WipeTower::WipeTower
 const SAVING_PRIME_VOLUME: f64 = 15.0;
-/// Seconds between the speeds in `filament_ramming_parameters`.
+/// Seconds between the speeds in `ramming.parameters`.
 const RAMMING_STEP: f64 = 0.25;
 /// Width and depth of a tower in mm: more than any bed has.
 pub(super) const MOST_SIZE: f64 = 1000.0;

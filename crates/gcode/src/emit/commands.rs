@@ -14,7 +14,7 @@ pub(super) struct Commands {
     pub flavor: F,
     pub bambu: bool,
     pub absolute_e: bool,
-    /// `gcode_comments`: explain each command.
+    /// `output.comments`: explain each command.
     comments: bool,
     /// The file chooses tools, as there is more than one or the filament is changed by hand.
     has_tools: bool,

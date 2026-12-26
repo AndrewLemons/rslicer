@@ -22,7 +22,8 @@
 //! * After custom G-code that may have set the fan, push [`Mark::ResumeFan`]. It may also have changed the
 //!   acceleration or jerk: [`Interpreter::state`] tells, so set again what differs.
 //! * Accelerations and jerk are written as they are. Keep them within the limits of the machine.
-//! * With `ooze_prevention`, set the standby temperature of a nozzle with a [`Cmd::Temperature`] once another took over.
+//! * With `ooze_prevention.enabled`, set the standby temperature of a nozzle with a [`Cmd::Temperature`] once another
+//!   took over.
 //!   [`preheat`] heats it again in time.
 //!
 //! # After the stages

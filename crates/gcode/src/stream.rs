@@ -44,11 +44,11 @@ pub struct LineFlags(u8);
 
 impl LineFlags {
     pub const NONE: Self = Self(0);
-    /// Hangs over by more than the filament's `overhang_fan_threshold`. Bridges and overhang walls need no flag.
+    /// Hangs over by more than the filament's `fan.overhang.threshold`. Bridges and overhang walls need no flag.
     pub const OVERHANG_FAN: Self = Self(1);
     /// Within the first layers above a belt printer's belt, where the fan stays off.
     pub const BELT_BAND: Self = Self(2);
-    /// Solid infill whose short lines get less flow, by `small_area_infill_flow_compensation_model`.
+    /// Solid infill whose short lines get less flow, by `small_area_flow.model`.
     pub const EASE_SHORT: Self = Self(4);
 
     pub const fn with(self, other: Self) -> Self {

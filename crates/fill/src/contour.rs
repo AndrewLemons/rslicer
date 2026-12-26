@@ -16,7 +16,8 @@ const NEARLY_COVERED: f64 = 0.03;
 /// How much farther than a layer ironing reaches down, in mm.
 const IRONING_REACH: f64 = 0.1;
 
-/// Moves lines up or down to the surface of the model, in regions with `zaa_enabled`. The first layer stays flat.
+/// Moves lines up or down to the surface of the model, in regions with `z_contouring.enabled`. The first layer stays
+/// flat.
 ///
 /// `mesh` is the model as it stands on the bed, with the origin of the layers.
 pub fn contour(

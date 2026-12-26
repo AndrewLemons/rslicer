@@ -12,8 +12,8 @@ pub(crate) enum Edit {
     Remove,
 }
 
-/// Lets nozzles heat up `preheat_time` seconds before their turn. Printers with several nozzles that let the idle ones
-/// cool down against oozing would have to wait otherwise.
+/// Lets nozzles heat up `ooze_prevention.preheat_time` seconds before their turn. Printers with several nozzles that
+/// let the idle ones cool down against oozing would have to wait otherwise.
 ///
 /// This needs to know when things happen, so it comes after the estimate. New ops take no time, and `times` stay in step
 /// with `layers`. To let a nozzle cool, the front end sets its standby temperature after a tool change; this is taken

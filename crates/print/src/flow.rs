@@ -43,7 +43,7 @@ impl FlowRole {
         }
     }
 
-    /// The width in mm that a setting stands for. Zero defers to `line_width`, and if that is zero too, to
+    /// The width in mm that a setting stands for. Zero defers to `line_width.default`, and if that is zero too, to
     /// [`auto_width`](Self::auto_width). Percentages are of the nozzle diameter.
     ///
     /// Also what the settings page and G-code placeholders show for a width of zero.

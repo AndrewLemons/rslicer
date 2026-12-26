@@ -32,8 +32,8 @@ pub enum Temperature {
 /// A part to arrange. Lengths are in millimetres, outlines in units.
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Item {
-    /// What the part covers when seen from above, before `rotation`. Parts may nest into concave outlines and holes; pass
-    /// the convex hull to prevent that. Printing object by object always uses the hull.
+    /// What the part covers when seen from above, before `rotation`. Parts may nest into concave outlines and holes;
+    /// pass the convex hull to prevent that. Printing object by object always uses the hull.
     pub outline: MultiPolygon,
     /// The present rotation, kept unless [`Options::rotate`] or [`Options::align_to_y`] is set.
     pub rotation: f64,
@@ -106,7 +106,7 @@ pub struct Plate {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Clearance {
     /// From anything high of a part printed earlier to all of a part printed later, its brim, raft and support included.
-    /// The head is this wide above `nozzle_height`. Includes skirts around the parts.
+    /// The head is this wide above `nozzle.height`. Includes skirts around the parts.
     pub radius: f64,
     /// The same if all parts are lower than that.
     pub nozzle_radius: f64,

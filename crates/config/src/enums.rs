@@ -577,7 +577,7 @@ config_enums! {
 }
 
 impl NozzleFlow {
-    /// The number that `filament_volume_map` and printers use. Four is reserved.
+    /// The number that `project.filament_to_nozzle_flow` and printers use. Four is reserved.
     pub fn wire_id(self) -> i32 {
         match self {
             Self::Standard => 0,

@@ -175,7 +175,8 @@ pub fn misprint(id: OptionId, number: f64) -> Option<f64> {
         (keys::EXHAUST_FAN_ON_COMPLETION_SPEED.id, 255.0, 100.0),
         // Generic TPU for E3NG and VIRTU.
         (keys::FAN_MAX_SPEED.id, 1000.0, 100.0),
-        // Generic ABS for the Prusa CORE One INDX: how much it shrinks instead of what is left, as `filament_shrink` has it.
+        // Generic ABS for the Prusa CORE One INDX: how much it shrinks instead of what is left, as
+        // `material.shrinkage_xy` has it.
         (keys::MATERIAL_SHRINKAGE_Z.id, 0.22, 99.78),
     ];
     known.iter().find(|(known, wrong, _)| *known == id && *wrong == number).map(|(.., right)| *right)

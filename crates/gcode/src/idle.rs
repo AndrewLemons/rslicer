@@ -29,7 +29,7 @@ struct Rest {
 }
 
 /// Lets each nozzle of a printer with several cool down from its last line to the next change to it, as far as it can be
-/// hot again by then. That is what `enable_pre_heating` asks for, with rates in °C/s from the printer's profile.
+/// hot again by then. That is what `nozzle.preheating` asks for, with rates in °C/s from the printer's profile.
 ///
 /// Nozzles that ooze leave strings and blobs. This needs to know when things happen, so it comes after the estimate. New
 /// ops take no time, and `times` stay in step with `layers`.
@@ -174,9 +174,9 @@ impl Planner<'_> {
         self.edits[layer].push((op, Edit::InsertText(text, effect)));
     }
 
-    /// The last place before the time `due`, or the first after it, where a stop does little harm: not in a block that the
-    /// firmware may skip, and if there is one soon, between two lines. Also returns its time. `to` is where the time is
-    /// `until`.
+    /// The last place before the time `due`, or the first after it, where a stop does little harm: not in a block
+    /// that the firmware may skip, and if there is one soon, between two lines. Also returns its time. `to` is where
+    /// the time is `until`.
     fn quiet_place(&self, from: Place, to: Place, until: f64, due: f64) -> Option<(Place, f64)> {
         let (mut l, mut op) = to;
         let mut clock = until;

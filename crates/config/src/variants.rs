@@ -333,8 +333,8 @@ impl Machine {
         Some(NozzleFlow::ALL.iter().copied().filter(|nozzle| supports(*nozzle)).collect())
     }
 
-    /// The nozzle that a filament prints with: `filament_map` holds the extruder, counted from one, and
-    /// `filament_volume_map` the nozzle type if the extruder has several.
+    /// The nozzle that a filament prints with: `project.filament_to_extruder` holds the extruder, counted from one, and
+    /// `project.filament_to_nozzle_flow` the nozzle type if the extruder has several.
     fn filament_slot(&self, extruder: i32, nozzle: Option<NozzleFlow>) -> Slot {
         let index = usize::try_from(extruder - 1).unwrap_or(0);
         let slot = self.extruders.get(index).copied().unwrap_or(self.extruders[0]);
@@ -347,7 +347,7 @@ impl Machine {
     }
 }
 
-/// Reads `extruder_nozzle_stats`: for each extruder, `Standard#1|High Flow#2`. Malformed parts are skipped.
+/// Reads `nozzle.inventory`: for each extruder, `Standard#1|High Flow#2`. Malformed parts are skipped.
 ///
 /// Orca: PrintConfig.cpp::get_extruder_nozzle_stats
 pub fn parse_nozzle_stats(list: &[Arc<str>]) -> Vec<BTreeMap<NozzleFlow, i32>> {
@@ -362,7 +362,7 @@ pub fn format_nozzle_stats(stats: &[BTreeMap<NozzleFlow, i32>]) -> List<Arc<str>
     stats.iter().map(|s| join_counts(s.iter().map(|(nozzle, n)| (nozzle.orca_name(), n)))).collect()
 }
 
-/// Reads `extruder_ams_count`: for each extruder, `1#2|4#1` for two AMS with one slot and one with four.
+/// Reads `extruder.ams_count`: for each extruder, `1#2|4#1` for two AMS with one slot and one with four.
 ///
 /// Orca: PrintConfig.cpp::get_extruder_ams_count
 pub fn parse_ams_count(list: &[Arc<str>]) -> Vec<BTreeMap<i32, i32>> {
@@ -412,7 +412,8 @@ pub fn expand_to_extruders(config: &mut DynamicConfig) -> Vec<usize> {
 pub type FilamentUses = [Vec<Slot>];
 
 /// Picks from the filament lists of a full config the values for the nozzle each filament prints with, according to
-/// `filament_map` and `filament_volume_map`. Filaments with several entries in `uses` get a slot for each.
+/// `project.filament_to_extruder` and `project.filament_to_nozzle_flow`. Filaments with several entries in `uses` get
+/// a slot for each.
 ///
 /// Returns the slot in the expanded printer and process lists that each new filament slot prints with.
 ///
@@ -525,7 +526,7 @@ pub fn apply_override(id: OptionId, value: &Value, over: &Value, process_slots: 
 ///
 /// Orca: PrintConfig.cpp::compute_filament_override_value
 pub fn resolve_filament_overrides(config: &DynamicConfig, printer_slots: &[usize]) -> DynamicConfig {
-    /// `enable_long_retraction_when_cut`: filaments decide.
+    /// `capabilities.long_retraction_when_cut`: filaments decide.
     const FILAMENT_DECIDES: i32 = 2;
     let cut_retraction =
         config.get_or_default(keys::CAPABILITIES_LONG_RETRACTION_WHEN_CUT) == FILAMENT_DECIDES;
@@ -831,7 +832,8 @@ pub fn physical_extruders(config: &impl Lookup, extruders: usize) -> List<i32> {
 }
 
 /// Collects the options for drying filaments in the printer, which have any number of values for each filament. With
-/// several filaments, `filament_dev_value_count` records how many belong to each. `keep` names options to leave alone.
+/// several filaments, `bookkeeping.drying_value_count` records how many belong to each. `keep` names options to leave
+/// alone.
 ///
 /// Orca: PrintConfig.cpp::set_filament_dev_options
 pub fn collect_drying_options(

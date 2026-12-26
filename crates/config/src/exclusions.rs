@@ -173,8 +173,8 @@ impl Exclusions {
         out
     }
 
-    /// `bed_exclude_area` and `wrapping_exclude_area`, which apply to all extruders and lie on the bed even if that is
-    /// tilted.
+    /// `bed.excluded_area` and `clumping_detection.excluded_area`, which apply to all extruders and lie on the bed
+    /// even if that is tilted.
     fn material(&self) -> impl Iterator<Item = ExcludedVolume> {
         [&self.area, &self.clumping].into_iter().filter(|points| points.len() >= 3).map(|points| {
             let mut outline: Vec<_> = points.iter().map(|p| *p * self.tilt).collect();
@@ -254,14 +254,14 @@ fn volume_texts(text: &str) -> impl Iterator<Item = &str> {
     text.split(['|', '\n']).map(str::trim).filter(|t| !t.is_empty())
 }
 
-/// Reads the volumes in the text of `bed_exclude_volumes`, skipping invalid ones.
+/// Reads the volumes in the text of `bed.excluded_volumes`, skipping invalid ones.
 ///
 /// Orca: PrintConfig.cpp::append_bed_exclusion_volume_regions
 pub fn parse_volumes(text: &str, printable_height: f64) -> impl Iterator<Item = ExcludedVolume> {
     volume_texts(text).filter_map(move |t| parse_volume(t, printable_height.max(0.0)))
 }
 
-/// Whether the text of `bed_exclude_volumes` is empty or a list of valid volumes.
+/// Whether the text of `bed.excluded_volumes` is empty or a list of valid volumes.
 ///
 /// Orca: PrintConfig.cpp::is_valid_bed_exclude_volumes_string
 pub fn are_valid_volumes(text: &str, printable_height: f64) -> bool {
@@ -270,7 +270,7 @@ pub fn are_valid_volumes(text: &str, printable_height: f64) -> bool {
             && volume_texts(text).all(|t| parse_volume(t, printable_height.max(0.0)).is_some())
 }
 
-/// Whether text meant for `bed_exclude_area` is in the format of `bed_exclude_volumes`.
+/// Whether text meant for `bed.excluded_area` is in the format of `bed.excluded_volumes`.
 ///
 /// Orca: PrintConfig.cpp::is_bed_exclusion_volume_syntax
 pub fn is_volume_syntax(text: &str) -> bool {

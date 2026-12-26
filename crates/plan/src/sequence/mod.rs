@@ -71,7 +71,7 @@ pub fn sequence<'a>(job: &Job, input: &'a Input) -> Result<Sequence<'a>, SliceEr
     })
 }
 
-/// The text for the start of the file, from the template `file_start_gcode`.
+/// The text for the start of the file, from the template `gcode.file_header`.
 pub fn file_start(input: &Input, job: &Job) -> Result<String, SliceError> {
     let layers = schedule::schedule(job, input)?;
     let variables = start::variables(input, &layers);

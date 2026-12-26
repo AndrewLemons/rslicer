@@ -127,7 +127,7 @@ impl Object {
     }
 }
 
-/// Settings for a part of an object's height, in mm above the bed. `layer_height` is one of them.
+/// Settings for a part of an object's height, in mm above the bed. `layer.height` is one of them.
 #[derive(Clone, Debug)]
 pub struct Range {
     pub from: f64,

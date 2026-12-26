@@ -1,5 +1,5 @@
-//! The small files next to `model_settings.config`, each with one thing about objects or plates. They number objects from
-//! one, in the order of the build items.
+//! The small files next to `model_settings.config`, each with one thing about objects or plates. They number objects
+//! from one, in the order of the build items.
 
 use std::collections::BTreeMap;
 use std::fmt::Write;
@@ -292,9 +292,8 @@ pub(super) fn write_custom_gcode<'a>(
     config: &impl Lookup,
 ) -> String {
     let mut out = String::new();
-    let setting = |id: OptionId| {
-        config.value(id).map(|value| text::format_orca(id.def(), value)).unwrap_or_default()
-    };
+    let setting =
+        |id: OptionId| config.value(id).map(|value| text::format_orca(id.def(), value)).unwrap_or_default();
     for (index, plate) in plates.enumerate().filter(|(_, plate)| !plate.custom_gcode.items.is_empty()) {
         if out.is_empty() {
             let _ = writeln!(out, "{HEADER}<custom_gcodes_per_layer>");

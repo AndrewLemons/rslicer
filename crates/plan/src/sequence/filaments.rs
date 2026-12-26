@@ -20,7 +20,7 @@ const MIN_FLUSH: f64 = 100.0;
 /// Filament for one round of flushing, in mm³, and the most rounds that templates know.
 const FLUSH_ROUND: f64 = 135.0;
 const MAX_ROUNDS: usize = 4;
-/// Cross-section in mm² of 1.75 mm filament, by which `grab_length` is meant.
+/// Cross-section in mm² of 1.75 mm filament, by which `filament_change.grab_length` is meant.
 const GRABBED_AREA: f64 = 2.4;
 /// Extruder speed in mm/min where none is known, and if there was no filament before.
 const SLOW_FLUSH: i32 = 100;

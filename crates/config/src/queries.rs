@@ -72,7 +72,7 @@ pub fn filament_type(config: &impl Lookup, filament: usize, preset_id: Option<&s
     }
 }
 
-/// The flushing volumes of one nozzle from `flush_volumes_matrix`: rows are the old filament, columns the new one.
+/// The flushing volumes of one nozzle from `project.flush_volumes`: rows are the old filament, columns the new one.
 ///
 /// Orca: PrintConfig.hpp::get_flush_volumes_matrix
 pub fn flush_volumes(matrix: &[f64], nozzle: usize, nozzles: usize) -> &[f64] {
@@ -83,7 +83,7 @@ pub fn flush_volumes(matrix: &[f64], nozzle: usize, nozzles: usize) -> &[f64] {
     matrix.get(nozzle * len..(nozzle + 1) * len).unwrap_or(&[])
 }
 
-/// Overwrites the part of `flush_volumes_matrix` that belongs to one nozzle.
+/// Overwrites the part of `project.flush_volumes` that belongs to one nozzle.
 ///
 /// Orca: PrintConfig.hpp::set_flush_volumes_matrix
 pub fn set_flush_volumes(matrix: &mut Vec<f64>, volumes: &[f64], nozzle: usize, nozzles: usize) {
@@ -132,8 +132,8 @@ pub struct LayerSequence {
     pub filaments: Vec<i32>,
 }
 
-/// The ranges in `other_layers_print_sequence`. None if the list does not consist of the number of groups it should:
-/// the two options can be edited separately in files.
+/// The ranges in `project.other_layers_filament_order`. None if the list does not consist of the number of groups it
+/// should: the two options can be edited separately in files.
 ///
 /// Orca: ParameterUtils.cpp::get_other_layers_print_sequence
 pub fn layer_sequences(config: &impl Lookup) -> Vec<LayerSequence> {

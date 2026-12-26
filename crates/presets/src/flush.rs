@@ -13,7 +13,7 @@ const FROM_SUPPORT: i32 = 700;
 const MAX: i32 = 20_000;
 
 /// The purge volumes in mm³ for each nozzle, from each filament, to each filament of a full config, as in
-/// `flush_volumes_matrix`.
+/// `project.flush_volumes`.
 ///
 /// Orca: OrcaSlicer.cpp::CLI::run, Plater.cpp::Sidebar::auto_calc_flushing_volumes_internal
 pub fn flush_matrix(config: &impl Lookup) -> List<f64> {
@@ -63,7 +63,7 @@ fn printer_slot(config: &impl Lookup, nozzle: usize) -> usize {
 ///
 /// Orca: Plater.cpp::get_min_flush_volumes
 fn residue(config: &impl Lookup, slot: usize, filament: usize) -> i32 {
-    /// `enable_long_retraction_when_cut`: filaments decide.
+    /// `capabilities.long_retraction_when_cut`: filaments decide.
     const FILAMENT_DECIDES: i32 = 2;
     fn at<T: Copy>(list: &[Option<T>], index: usize) -> Option<T> {
         list.get(index).or(list.first()).copied().flatten()

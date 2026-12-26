@@ -34,7 +34,7 @@ pub enum CustomGcodeKind {
     #[serde(rename = "PausePrint")]
     Pause,
     ToolChange,
-    /// The printer's `template_custom_gcode`.
+    /// The printer's `gcode.custom`.
     Template,
     Custom,
     #[default]

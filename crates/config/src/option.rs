@@ -42,7 +42,8 @@ impl OptionId {
     /// The option that a preset of this kind stores under a name.
     ///
     /// A filament that sets `retraction.length` replaces the printer's value, for which there is an option of its own.
-    /// `None` if presets of this kind do not store the setting; [`from_name`](Self::from_name) tells whether there is one.
+    /// `None` if presets of this kind do not store the setting; [`from_name`](Self::from_name) tells whether there is
+    /// one.
     pub fn from_name_in(kind: PresetKind, name: &str) -> Option<Self> {
         let id = Self::from_name(name)?;
         let own = id.def().overridden_by.filter(|_| kind == PresetKind::Filament).unwrap_or(id);
@@ -208,11 +209,11 @@ pub enum Per {
     Extruder,
     /// One element for each filament in use.
     Filament,
-    /// One for each entry of `print_extruder_id`/`print_extruder_variant`.
+    /// One for each entry of `bookkeeping.process_variant_extruders`/`bookkeeping.process_variants`.
     ProcessVariant,
-    /// One for each entry of `filament_extruder_variant` of each filament.
+    /// One for each entry of `bookkeeping.filament_variants` of each filament.
     FilamentVariant,
-    /// One for each entry of `printer_extruder_id`/`printer_extruder_variant`.
+    /// One for each entry of `bookkeeping.printer_variant_extruders`/`bookkeeping.printer_variants`.
     ExtruderVariant,
     /// As `ExtruderVariant`, with two elements (normal and silent mode) for each entry.
     MachineMode,
@@ -283,8 +284,8 @@ impl fmt::Display for PresetKind {
 pub enum Role {
     /// A setting with a [name](OptionDef::name).
     Setting,
-    /// Only for Orca's way to keep presets, or said elsewhere in ours: in the header, in `[for]`, in the section of the kind,
-    /// or by how lists are put together.
+    /// Only for Orca's way to keep presets, or said elsewhere in ours: in the header, in `[for]`, in the section of
+    /// the kind, or by how lists are put together.
     Bookkeeping,
     /// How to reach a printer, which is no part of a preset.
     Connection,
@@ -324,7 +325,8 @@ impl fmt::Debug for Presets {
 /// Where the slicer reads an option.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum Scope {
-    /// Per region; can be overridden per object, volume, modifier and height range. In [`RegionConfig`](crate::RegionConfig).
+    /// Per region; can be overridden per object, volume, modifier and height range. In
+    /// [`RegionConfig`](crate::RegionConfig).
     Region,
     /// Can be overridden per object. In [`ObjectConfig`](crate::ObjectConfig).
     Object,
@@ -364,7 +366,8 @@ pub struct OptionDef {
     /// The name in our own files, in the interface and in templates: `group.name`. An option that
     /// [overrides](Self::overrides) another has the same name as that one; otherwise names are unique.
     pub name: &'static str,
-    /// The name, after `filament.` for overrides. It is unique, and what the constants and typed configs are named after.
+    /// The name, after `filament.` for overrides. It is unique, and what the constants and typed configs are named
+    /// after.
     pub path: &'static str,
     /// The first part of the path.
     pub group: &'static str,

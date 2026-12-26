@@ -87,7 +87,7 @@ impl Destination {
 pub struct Scripts(Vec<String>);
 
 impl Scripts {
-    /// Each line of an entry of `post_process` is a command.
+    /// Each line of an entry of `output.post_processing_scripts` is a command.
     pub fn of(settings: &DynamicConfig) -> Self {
         let entries = settings.get_or_default(keys::OUTPUT_POST_PROCESSING_SCRIPTS);
         let lines = entries.iter().flat_map(|entry| entry.lines()).map(str::trim);
@@ -145,15 +145,17 @@ impl Approval {
     }
 }
 
-/// Runs the scripts of `post_process` on the file at `path`, one after another, if `approval` covers them. They change it in
-/// place, so it should be a temporary file that is moved to its destination afterwards.
+/// Runs the scripts of `output.post_processing_scripts` on the file at `path`, one after another, if `approval`
+/// covers them. They change it in place, so it should be a temporary file that is moved to its destination
+/// afterwards.
 ///
 /// Scripts get the path as their last argument. They find all settings but those about the connection to a printer in
-/// environment variables, and the destination in `RSLICER_PP_HOST` and `RSLICER_PP_OUTPUT_NAME`. `layer.first_layer_height` is
-/// in `RSLICER_LAYER_FIRST_LAYER_HEIGHT`, with choices in our spelling, and what a filament says about a setting of the printer
-/// is in the likes of `RSLICER_FILAMENT_RETRACTION_LENGTH`. Scripts that were written for Orca or its ancestors find everything
-/// under their names as well: `SLIC3R_INITIAL_LAYER_PRINT_HEIGHT`, `SLIC3R_PP_HOST`. A script can choose another name by writing it to a file at the path plus `.output_name`.
-/// Returns the destination to use.
+/// environment variables, and the destination in `RSLICER_PP_HOST` and `RSLICER_PP_OUTPUT_NAME`.
+/// `layer.first_layer_height` is in `RSLICER_LAYER_FIRST_LAYER_HEIGHT`, with choices in our spelling, and what a
+/// filament says about a setting of the printer is in the likes of `RSLICER_FILAMENT_RETRACTION_LENGTH`. Scripts that
+/// were written for Orca or its ancestors find everything under their names as well:
+/// `SLIC3R_INITIAL_LAYER_PRINT_HEIGHT`, `SLIC3R_PP_HOST`. A script can choose another name by writing it to a file at
+/// the path plus `.output_name`. Returns the destination to use.
 // Orca: PostProcessor.cpp::run_post_process_scripts_impl
 pub fn post_process(
     path: &Path,
