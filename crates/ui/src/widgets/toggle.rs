@@ -152,11 +152,8 @@ impl<'a> Segments<'a> {
             let extra = (room - natural) / self.items.len().max(1) as f32;
             widths.iter().map(|w| w + extra).collect()
         };
-        let (track, group) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
-        ui.ctx().accesskit_node_builder(group.id, |node| {
-            node.set_role(Role::RadioGroup);
-            node.set_label(self.name);
-        });
+        let (track, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
+        let ui = &mut paint::group(ui, track, Role::RadioGroup, self.name);
         ui.painter().rect_filled(track, radius::CARD, c.sunken);
         let mut left = track.left() + INSET;
         let places: Vec<Rect> = widths
@@ -178,7 +175,9 @@ impl<'a> Segments<'a> {
         }
         let mut picked = None;
         for (index, (item, place)) in self.items.iter().zip(&places).enumerate() {
-            let mut response = ui.interact(*place, self.id.with(index), Sense::click());
+            // It can be hit on the edge of the track too.
+            let target = place.expand2(vec2(0.0, INSET));
+            let mut response = ui.interact(target, self.id.with(index), Sense::click());
             let arrow = response.gained_focus() && response.focused_via().is_some_and(is_arrow);
             let is_chosen = chosen == Some(index);
             if (response.clicked() || arrow) && !is_chosen {

@@ -1,5 +1,6 @@
 //! Drives the whole window without a screen: names for assistive technology, the keyboard, small sizes.
 
+mod audit;
 mod frame;
 mod inspector;
 mod late;

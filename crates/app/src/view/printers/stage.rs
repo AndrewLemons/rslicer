@@ -69,7 +69,7 @@ impl Shell {
             let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
             self.camera_or_portrait(ui, layout, entry, status.as_deref(), rect);
             ui.add_space(space::GAP);
-            let surface = Surface::panel().backdrop(layout.backdrop).margin(0);
+            let surface = Surface::panel().named("Print and controls").backdrop(layout.backdrop).margin(0);
             surface.show(ui, |ui| {
                 ui.set_width(ui.available_width());
                 self.alerts(ui, entry, status.as_deref());

@@ -507,10 +507,11 @@ impl Shell {
     }
 }
 
-/// Whether something of a line is pointed at or has the focus, as of the last frame.
+/// Whether a line is pointed at, or it or one of its buttons has the focus, as of the last frame.
 fn is_active(ui: &Ui, id: Id) -> bool {
-    let is_pointed_at = ui.ctx().read_response(id).is_some_and(|last| last.contains_pointer());
-    is_pointed_at || ui.memory(|m| m.has_focus(id))
+    let Some(line) = ui.ctx().read_response(id) else { return false };
+    let focused = ui.memory(|m| m.focused()).and_then(|focused| ui.ctx().read_response(focused));
+    line.contains_pointer() || focused.is_some_and(|one| line.rect.contains_rect(one.rect))
 }
 
 fn kind_icon(kind: Kind) -> Icon {

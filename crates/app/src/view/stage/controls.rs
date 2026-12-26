@@ -31,7 +31,7 @@ impl Shell {
         } else {
             Surface::capsule().margin(egui::Margin::symmetric(MARGIN as i8, 0))
         };
-        layout.view_controls().show(ui, Id::unique("view controls"), surface, |ui| {
+        layout.view_controls().show(ui, Id::unique("view controls"), surface.named("View"), |ui| {
             ui.spacing_mut().item_spacing = Vec2::ZERO;
             for command in [Command::Frame, Command::Section, Command::Orthographic] {
                 let name = tip(ui, &self.workspace, command);
@@ -43,14 +43,15 @@ impl Shell {
                         Command::Section => Icon::Section,
                         command => command.icon(),
                     };
-                    icon_toggle(ui, icon, &name, self.workspace.is_on(command), size::PRIMARY).clicked()
+                    let is_on = (command != Command::Frame).then(|| self.workspace.is_on(command));
+                    icon_toggle(ui, icon, &name, is_on, size::PRIMARY).clicked()
                 };
                 if is_clicked {
                     self.workspace.run(command);
                 }
             }
             let button = if is_upright {
-                icon_toggle(ui, Icon::Box, VIEWS, false, size::PRIMARY)
+                icon_toggle(ui, Icon::Box, VIEWS, None, size::PRIMARY)
             } else {
                 ui.add(views_button())
             };

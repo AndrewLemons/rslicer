@@ -81,7 +81,8 @@ impl Shell {
         let area = layout.scrubber;
         cover(ui, Id::unique("moves"), area);
         let ribbon = self.ribbon(ui);
-        let surface = Surface::capsule().backdrop(layout.backdrop).margin(egui::Margin::symmetric(8, 0));
+        let surface =
+            Surface::capsule().named("Moves").backdrop(layout.backdrop).margin(egui::Margin::symmetric(8, 0));
         surface.show_in(ui, area, |ui| {
             self.fade_if_stale(ui);
             ui.spacing_mut().item_spacing.x = 0.0;

@@ -47,11 +47,8 @@ pub fn tiles(
     let is_narrow = ui.available_width() < NARROW;
     let more_width = if is_narrow { size::TARGET } else { MORE };
     let height = row_height(ui) + 16.0;
-    let (track, group) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
-    ui.ctx().accesskit_node_builder(group.id, |node| {
-        node.set_role(Role::RadioGroup);
-        node.set_label(name);
-    });
+    let (track, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
+    let ui = &mut paint::group(ui, track, Role::RadioGroup, name);
     ui.painter().rect_filled(track, radius::CARD, c.sunken);
     let inner = track.shrink(INSET);
     let room = inner.width() - if more { more_width } else { 0.0 };
@@ -208,11 +205,8 @@ pub fn thumbnails(
     let c = colors(ui);
     let columns = columns.max(1);
     let height = thumbnails_height(ui, items.iter().map(|item| item.name), columns, ui.available_width());
-    let (rect, group) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
-    ui.ctx().accesskit_node_builder(group.id, |node| {
-        node.set_role(Role::RadioGroup);
-        node.set_label(name);
-    });
+    let (rect, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
+    let ui = &mut paint::group(ui, rect, Role::RadioGroup, name);
     let width = picture_width(columns, rect.width());
     let mut picked = None;
     let mut top = rect.top();

@@ -141,12 +141,13 @@ pub fn colors(ui: &Ui) -> &'static Colors {
     if ui.visuals().dark_mode { &look.dark } else { &look.light }
 }
 
-/// Installs fonts, the default theme in both modes, and that text is handed over in time. Call once, before the first
+/// Installs fonts, the default theme in both modes, that text is handed over in time, and the order of the Tab key. Call once, before the first
 /// frame.
 pub fn install(ctx: &Context) {
     ctx.set_fonts(text::fonts());
     Theme::default().set_up(ctx);
     ctx.add_plugin(crate::typing::FinishTyping::default());
+    ctx.add_plugin(crate::tabbing::ReadingOrder);
     ctx.add_plugin(crate::shadow::SoftShadows);
 }
 
@@ -341,6 +342,14 @@ mod tests {
                 let bg = over(c.panel_fill(), model);
                 check("ink before a model", c.ink, bg, 4.5);
                 check("ink_2 before a model", c.ink_2, bg, 4.5);
+                check("words on a photo", c.on_veil, over(c.veil, model), 4.5);
+            }
+            for (axis, color) in ["X", "Y", "Z"].iter().zip(c.axes) {
+                check(axis, color, c.scene[0], 3.0);
+                check(axis, color, c.scene[1], 3.0);
+            }
+            if theme.contrast == Contrast::Increased {
+                check("the edge of a button", c.edge, c.panel, 3.0);
             }
             for (what, fg, bg) in [
                 ("solid", c.on_solid, c.solid),
@@ -357,7 +366,10 @@ mod tests {
                 ("success soft", c.success, c.success_soft),
                 ("ink on warning soft", c.ink, c.warning_soft),
                 ("ink_2 on warning soft", c.ink_2, c.warning_soft),
+                ("ink on danger soft", c.ink, c.danger_soft),
                 ("ink_2 on danger soft", c.ink_2, c.danger_soft),
+                ("ink on success soft", c.ink, c.success_soft),
+                ("ink_2 on success soft", c.ink_2, c.success_soft),
                 ("ink on thumb", c.ink, c.thumb),
                 ("ink_2 on thumb", c.ink_2, c.thumb),
                 ("ink on button", c.ink, over(c.button_hover, c.raised)),

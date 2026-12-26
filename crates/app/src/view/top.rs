@@ -51,11 +51,14 @@ impl Shell {
     pub(super) fn top_row(&mut self, ui: &mut Ui, layout: &Layout) {
         let capsule = Surface::capsule().backdrop(layout.backdrop);
         if layout.project.bottom() > layout.window.top() {
-            capsule.show_in(ui, layout.project, |ui| self.project_capsule(ui, layout.steps));
+            capsule.named("Project").show_in(ui, layout.project, |ui| self.project_capsule(ui, layout.steps));
             let margin = egui::Margin::symmetric(PLACES_MARGIN as i8, 0);
-            capsule.margin(margin).show_in(ui, layout.places, |ui| self.places_capsule(ui, layout.words));
+            capsule
+                .named("Places")
+                .margin(margin)
+                .show_in(ui, layout.places, |ui| self.places_capsule(ui, layout.words));
         }
-        capsule.show_in(ui, layout.next, |ui| self.next_capsule(ui));
+        capsule.named("Printer and next step").show_in(ui, layout.next, |ui| self.next_capsule(ui));
         self.job_pill(ui, layout);
     }
 
@@ -192,6 +195,7 @@ impl Shell {
             self.renaming = Some((name.clone(), true));
         }
         rslicer_ui::menu(&menu).align(RectAlign::BOTTOM_END).show(|ui| self.project_menu(ui));
+        menu.on_hover_text("Project menu");
         rslicer_ui::context_menu(&response).show(|ui| self.project_menu(ui));
         let is_cut = text_width(ui, &name, Type::Strong) > inside.width();
         let whole = if is_cut { format!("{name}\n{hint}") } else { hint.into() };
@@ -265,7 +269,7 @@ impl Shell {
             search_button(ui, Id::unique("search-anything"), "Search anything", &keys, room).clicked()
         } else {
             divider(ui, 20.0);
-            icon_toggle(ui, Icon::Search, "Search anything", false, size::PRIMARY).clicked()
+            icon_toggle(ui, Icon::Search, "Search anything", None, size::PRIMARY).clicked()
         };
         if is_asked {
             self.workspace.run(Command::Palette);

@@ -459,19 +459,17 @@ impl Shell {
         })
     }
 
-    /// The panels at the sides, with the edges that make them wider.
-    pub(super) fn panels(&mut self, ui: &mut Ui, layout: &Layout) {
-        let surface = Surface::panel().backdrop(layout.backdrop);
-        if let Some(rect) = layout.left {
-            cover(ui, Id::unique("left"), rect);
-            surface.show_in(ui, rect, |ui| self.left_panel(ui));
-            self.edge(ui, Side::Left, rect);
-        }
-        if let Some(rect) = layout.inspector {
-            cover(ui, Id::unique("inspector"), rect);
-            surface.show_in(ui, rect, |ui| self.inspector(ui));
-            self.edge(ui, Side::Inspector, rect);
-        }
+    /// A panel at the side, with the edge that makes it wider.
+    pub(super) fn panel(&mut self, ui: &mut Ui, layout: &Layout, side: Side) {
+        let is_left = side == Side::Left;
+        let Some(rect) = (if is_left { layout.left } else { layout.inspector }) else { return };
+        cover(ui, Id::unique(("panel", is_left)), rect);
+        let name = if is_left { "Plates and objects" } else { "Inspector" };
+        Surface::panel()
+            .named(name)
+            .backdrop(layout.backdrop)
+            .show_in(ui, rect, |ui| if is_left { self.left_panel(ui) } else { self.inspector(ui) });
+        self.edge(ui, side, rect);
     }
 
     fn edge(&mut self, ui: &mut Ui, side: Side, panel: Rect) {

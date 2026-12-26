@@ -347,7 +347,7 @@ impl Shell {
                 is_new = true;
             }
         };
-        let shown = slot.show(ui, id, Surface::capsule().margin(margin), |ui| {
+        let shown = slot.show(ui, id, Surface::capsule().named("Tool in use").margin(margin), |ui| {
             // Wider than there is room while the parts are measured, which nobody sees.
             ui.set_max_width(10_000.0);
             ui.spacing_mut().item_spacing.x = 0.0;

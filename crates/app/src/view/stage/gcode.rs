@@ -73,7 +73,7 @@ impl Shell {
         listing.read(shown);
         cover(ui, Id::unique("gcode"), area);
         let mut is_closed = false;
-        let surface = Surface::panel().backdrop(layout.backdrop);
+        let surface = Surface::panel().named("G-code").backdrop(layout.backdrop);
         surface.show_in(ui, area, |ui| {
             ui.with_layout(Lay::top_down(Align::Min), |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;

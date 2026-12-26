@@ -4,9 +4,17 @@ use std::sync::Arc;
 
 use egui::epaint::RectShape;
 use egui::text::{LayoutJob, TextFormat, TextWrapping};
-use egui::{Color32, Galley, Painter, Pos2, Rect, Response, Shadow, Stroke, StrokeKind, Ui, pos2, vec2};
+use egui::{
+    Color32, Galley, Painter, Pos2, Rect, Response, Role, Shadow, Stroke, StrokeKind, Ui, UiBuilder, pos2,
+    vec2,
+};
 
 use crate::theme::{Type, colors, focus_visible, motion, radius, size, space};
+
+/// Where the parts of one control are drawn, such as the choices of one setting: what is in it is told apart by its name.
+pub(crate) fn group(ui: &mut Ui, rect: Rect, role: Role, name: &str) -> Ui {
+    ui.new_child(UiBuilder::new().max_rect(rect).accessibility_role(role).accessibility_label(name))
+}
 
 /// One line in `style`, to be painted in any ink.
 pub(crate) fn text(ui: &Ui, text: &str, style: Type) -> Arc<Galley> {

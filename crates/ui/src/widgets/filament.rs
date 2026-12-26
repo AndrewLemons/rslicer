@@ -48,7 +48,17 @@ pub struct FilamentChip<'a> {
 
 impl<'a> FilamentChip<'a> {
     pub fn new(id: Id, color: Color32, number: usize, name: &'a str) -> Self {
-        Self { id, color, number, name, loaded: None, is_missing: false, is_chosen: false, is_swatch: false, is_brief: false }
+        Self {
+            id,
+            color,
+            number,
+            name,
+            loaded: None,
+            is_missing: false,
+            is_chosen: false,
+            is_swatch: false,
+            is_brief: false,
+        }
     }
 
     /// The slot in the connected printer that has this spool, such as "A2".
@@ -152,7 +162,9 @@ impl<'a> FilamentChip<'a> {
         focus_ring(ui, &response, rect);
         if self.is_swatch {
             let told = [self.name, &*place];
-            return response.on_hover_text(told.into_iter().filter(|text| !text.is_empty()).collect::<Vec<_>>().join(" · "));
+            return response.on_hover_text(
+                told.into_iter().filter(|text| !text.is_empty()).collect::<Vec<_>>().join(" · "),
+            );
         }
         if self.is_brief && !place.is_empty() {
             return response.on_hover_text(place);

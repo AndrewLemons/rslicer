@@ -157,6 +157,7 @@ impl<'a> PrimaryButton<'a> {
                 more.on_hover_text(name);
             } else if let Some(menu) = menu {
                 super::menu(&more).align(RectAlign::BOTTOM_END).gap(6.0).show(menu);
+                more.on_hover_text(name);
             }
         }
         focus_ring(ui, &button, main);
@@ -269,12 +270,14 @@ impl<'a> StatusChip<'a> {
         if let Some(menu) = menu {
             let place = rect.with_min_x(main.right());
             let more = ui.interact(place, self.id.with("menu"), Sense::click());
-            more.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, "Other printers"));
+            let name = "Other printers";
+            more.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, name));
             let fill = paint::fill(ui, &more, Color32::TRANSPARENT, c.hover, c.press);
             ui.painter().rect_filled(place, radius::CARD, fill);
             Icon::ChevronDown.paint(ui.painter(), place.center(), size::ICON_SMALL, c.ink_2);
             focus_ring(ui, &more, place);
             super::menu(&more).align(RectAlign::BOTTOM_END).gap(6.0).show(menu);
+            more.on_hover_text(name);
         }
         response
     }

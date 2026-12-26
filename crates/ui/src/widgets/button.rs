@@ -188,24 +188,29 @@ impl Widget for Button<'_> {
     }
 }
 
-/// A square quiet button. `name` is spoken by screen readers and shown as the tooltip.
+/// A square quiet button. `name` is spoken by screen readers and shown as the tooltip, both with more about it in the lines
+/// after the first.
 pub fn icon_button(ui: &mut Ui, icon: Icon, name: &str) -> Response {
     icon_control(ui, icon, name, None, size::TARGET)
 }
 
-/// An icon button that stays pressed, for tools and visibility.
-pub fn icon_toggle(ui: &mut Ui, icon: Icon, name: &str, on: bool, size: f32) -> Response {
-    icon_control(ui, icon, name, Some(on), size)
+/// An icon button of any size, for tools and visibility: it stays pressed while it is `on`, unless there is no such thing.
+pub fn icon_toggle(ui: &mut Ui, icon: Icon, name: &str, on: impl Into<Option<bool>>, size: f32) -> Response {
+    icon_control(ui, icon, name, on.into(), size)
 }
 
 fn icon_control(ui: &mut Ui, icon: Icon, name: &str, on: Option<bool>, side: f32) -> Response {
     let c = colors(ui);
     let (rect, response) = ui.allocate_exact_size(vec2(side, side), Sense::click());
     let enabled = ui.is_enabled();
+    let (first, more) = name.split_once('\n').unwrap_or((name, ""));
     response.widget_info(|| match on {
-        Some(on) => WidgetInfo::selected(Role::Button, enabled, on, name),
-        None => WidgetInfo::labeled(Role::Button, enabled, name),
+        Some(on) => WidgetInfo::selected(Role::Button, enabled, on, first),
+        None => WidgetInfo::labeled(Role::Button, enabled, first),
     });
+    if !more.is_empty() {
+        ui.ctx().accesskit_node_builder(response.id, |node| node.set_description(more));
+    }
     let is_on = on == Some(true);
     let fill = if is_on {
         c.accent_soft

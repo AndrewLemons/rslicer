@@ -43,11 +43,12 @@ pub struct Surface {
     kind: Kind,
     backdrop: Option<Backdrop>,
     margin: Margin,
+    name: Option<&'static str>,
 }
 
 impl Surface {
     fn new(kind: Kind, margin: Margin) -> Self {
-        Self { kind, backdrop: None, margin }
+        Self { kind, backdrop: None, margin, name: None }
     }
 
     /// A side panel. Its content reaches to its edges, so that rows can light up in full.
@@ -82,6 +83,20 @@ impl Surface {
     pub fn margin(mut self, margin: impl Into<Margin>) -> Self {
         self.margin = margin.into();
         self
+    }
+
+    /// What assistive technology calls this region of the window.
+    pub fn named(mut self, name: &'static str) -> Self {
+        self.name = Some(name);
+        self
+    }
+
+    fn announce(&self, content: &Ui) {
+        let Some(name) = self.name else { return };
+        content.ctx().accesskit_node_builder(content.unique_id(), |node| {
+            node.set_role(Role::Region);
+            node.set_label(name);
+        });
     }
 
     pub fn radius(&self) -> u8 {
@@ -153,6 +168,7 @@ impl Surface {
         let builder = UiBuilder::new().max_rect(rect - self.margin).layout(layout);
         let mut child = ui.new_child(builder.ui_stack_info(self.ground(ui)));
         child.set_clip_rect(ui.clip_rect().intersect(rect));
+        self.announce(&child);
         content(&mut child)
     }
 
@@ -166,13 +182,18 @@ impl Surface {
                 let row = Layout::left_to_right(Align::Center);
                 ui.allocate_ui_with_layout(vec2(ui.available_width(), height), row, |ui| {
                     ui.set_min_height(height);
+                    self.announce(ui);
                     content(ui)
                 })
                 .inner
             }
             _ => {
                 let column = UiBuilder::new().layout(Layout::top_down(Align::Min));
-                ui.scope_builder(column.ui_stack_info(self.ground(ui)), content).inner
+                ui.scope_builder(column.ui_stack_info(self.ground(ui)), |ui| {
+                    self.announce(ui);
+                    content(ui)
+                })
+                .inner
             }
         });
         ui.painter().set(place, self.shape(colors(ui), snapped(ui.ctx(), shown.response.rect)));

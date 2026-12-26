@@ -316,12 +316,9 @@ impl<'a> Card<'a> {
         let is_below = self.actions.len() > 1 || self.is_below && !self.actions.is_empty();
         let below = if is_below { size::TARGET + space::M } else { 0.0 };
         let height = (text + below + 18.0).max(44.0);
-        let (rect, group) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
+        let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
         let spoken = format!("{} {}", self.title, self.detail);
-        ui.ctx().accesskit_node_builder(group.id, |node| {
-            node.set_role(Role::Group);
-            node.set_label(spoken.trim());
-        });
+        let ui = &mut paint::group(ui, rect, Role::Group, spoken.trim());
         ui.painter().rect_filled(rect, radius::CARD, fill);
         let text_top = rect.top() + (height - text - below) / 2.0;
         icon.paint(ui.painter(), pos2(rect.left() + 18.0, text_top + 9.0), size::ICON, ink);

@@ -32,6 +32,7 @@ use crate::printers::Printers;
 use crate::state::command::Command;
 use crate::state::customizing::SystemTaste;
 use crate::state::primary::Primary;
+use crate::state::stage::Side;
 use crate::state::tone::Tone;
 pub use crate::state::units::duration;
 use crate::state::workspace::{Moment, Note, NoteAction, NoteKind, Pending, Request, Workspace};
@@ -253,12 +254,14 @@ impl Shell {
         self.strip = None;
         self.follow_next(ui);
         let mut layout = self.lay_out(ui);
-        // From back to front: the pointer finds what was drawn last.
+        // From back to front, where the pointer finds what was drawn last, and in the order of the Tab key. The scene is first,
+        // because everything lies on it.
         self.scene(ui, &mut layout);
         self.title_bar(ui, &layout);
-        self.stage(ui, &layout);
-        self.panels(ui, &layout);
         self.top_row(ui, &layout);
+        self.panel(ui, &layout, Side::Left);
+        self.stage(ui, &layout);
+        self.panel(ui, &layout, Side::Inspector);
         self.sheets(ui, &layout);
         self.overlays(ui, &layout);
         self.drain();

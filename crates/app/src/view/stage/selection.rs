@@ -144,7 +144,7 @@ impl Shell {
                 for (row, icons) in ALIGNMENTS.chunks(3).zip(ALIGN_ICONS.chunks(3)) {
                     ui.horizontal(|ui| {
                         for ((axis, edge, text), icon) in row.iter().zip(icons) {
-                            if icon_toggle(ui, *icon, text, false, size::PRIMARY).clicked() {
+                            if icon_toggle(ui, *icon, text, None, size::PRIMARY).clicked() {
                                 self.workspace.align(*axis, *edge);
                                 ui.close();
                             }

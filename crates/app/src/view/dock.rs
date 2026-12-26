@@ -46,7 +46,7 @@ impl Shell {
         let shown = fitting(ui, &items, is_compact, slot.most.x);
         let rest: Vec<_> = items[shown..].iter().copied().chain(self.workspace.prefs.dock.more()).collect();
         // Icons alone need less than what a capsule has room for.
-        let surface = if is_compact { Surface::bar() } else { Surface::capsule() };
+        let surface = if is_compact { Surface::bar() } else { Surface::capsule() }.named("Tools");
         let surface = surface.margin(egui::Margin::symmetric(space::XS as i8, space::HAIR as i8));
         slot.show(ui, Id::unique("dock"), surface, |ui| {
             ui.spacing_mut().item_spacing.x = SPACING;
