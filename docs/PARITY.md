@@ -394,6 +394,12 @@ The whole corpus on 24 December 2026: 134 cases, 63 pass, 10 warn, 61 fail. Safe
 means of rslicer / OrcaSlicer: wall time 0.18 (this run on a busy machine; the reference from the cache), peak memory 0.22, free
 span of bridges over infill 0.96. A case fails if a single row does, so most of these prints agree to more than 99.8% in coverage.
 
+On 25 December 2026, with the presets of the corpus read through the border to OrcaSlicer, all rows about the print are as in this
+table, but the row "Config block" fails in all 134 cases. What differs are notes about presets: `filament_ids` (131 cases; for
+printers of Bambu Lab, the reference's command line leaves them empty), `print_compatible_printers` (122) and
+`different_settings_to_system` (105, which lacks what `--set` changes), and a few more. Only two that do something differ:
+`filament_start_gcode` in `cutter-k2`, and `flush_volumes_matrix` in `dual-nozzle`.
+
 | Cases that fail | Rows | Cause |
 | --- | --- | --- |
 | `infill-quartercubic`, `infill-graded-distance_warp`, `-smooth_blend`, `-lobes`, `-normal_z`, `infill-double-adaptivecubic`, `hole-arachne`, `bridge`, `voron-cube`, `vertical-shells-*` (3) | Volume, Coverage or both | Joins of sparse infill where our order gives more paths or a volume more than 4% off. `vertical-shells-ensure_moderate` also has turned bridges and narrow solid areas |
