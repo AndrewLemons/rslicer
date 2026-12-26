@@ -55,8 +55,7 @@ impl Shell {
     fn printer_line(&mut self, ui: &mut Ui) {
         let c = colors(ui);
         let w = &self.workspace;
-        let has_printer = w.key(Scope::Printer, 0).is_some();
-        let name = if has_printer { w.printer_name() } else { "Choose your printer".into() };
+        let name = w.name_of_printer().unwrap_or_else(|| "Choose your printer".into());
         let facts = w.printer_facts();
         let origin = w.printer_origin();
         let (_, rect) = ui.allocate_space(vec2(ui.available_width(), row_height(ui)));

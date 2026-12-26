@@ -220,6 +220,14 @@ impl Workspace {
         mine
     }
 
+    /// What the user calls the printer of the project: the same name as at the top of the window.
+    pub fn name_of_printer(&self) -> Option<String> {
+        let mine = self.printers_here();
+        let at = mine.iter().position(|printer| printer.is_in_use)?;
+        let connection = self.links(&mine)[at].map(|index| &self.prefs.connections[index]);
+        Some(mine[at].name_with(connection))
+    }
+
     pub fn printer_entry(&self, printers: &Printers, id: &str) -> Option<PrinterEntry> {
         self.printer_entries(printers).into_iter().find(|entry| entry.id == id)
     }
@@ -660,6 +668,11 @@ mod tests {
         assert_eq!(w.preset_name(Scope::Printer, 0), "Garage");
         w.edit_connection("p1s");
         assert_eq!(w.connecting.as_ref().unwrap().config.name, "Garage");
+
+        assert_eq!(w.name_of_printer().as_deref(), Some("Garage"));
+        // The printer of the maker stands for that of the user.
+        w.choose_printer(&key(P1S));
+        assert_eq!(w.name_of_printer().as_deref(), Some("Garage"));
 
         // Without a preset of the user's, the connection has the name.
         w.prefs.connections.push(PrinterConfig {

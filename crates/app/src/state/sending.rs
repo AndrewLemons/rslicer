@@ -288,7 +288,7 @@ impl Workspace {
                 facts.push(format!("On the {}", plate_label(surface)));
             }
             if let Some(origin) = self.printer_origin() {
-                facts.push(format!("For “{}”. {origin}", self.printer_name()));
+                facts.push(format!("For “{}”. {origin}", self.name_of_printer().unwrap_or_default()));
             }
             exceptions = self.exceptions();
         }
