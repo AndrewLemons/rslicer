@@ -840,7 +840,7 @@ impl Files {
                 let info = info.map(|text| Info::parse(&text)).unwrap_or_default();
                 self.add(Pending { kind, name, origin, path, file, report, info, is_stored: is_ours });
             }
-            Err(error) => self.warnings.push(Warning { file: path, issue: error.into() }),
+            Err(error) => self.warnings.push(Warning { file: path, issue: LoadError::from(error).into() }),
         }
     }
 }

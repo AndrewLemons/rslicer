@@ -25,6 +25,7 @@ pub mod bambu;
 mod bundle;
 mod catalog;
 mod compose;
+mod conf;
 #[cfg(feature = "convert")]
 pub mod convert;
 pub mod describe;
@@ -48,6 +49,7 @@ mod risks;
 mod selection;
 mod sheet;
 mod store;
+mod vendor;
 mod version;
 
 pub use assets::{AssetId, Assets, Format};

@@ -22,9 +22,9 @@ use sha2::{Digest, Sha256};
 
 use crate::import::{Note, Why};
 use crate::interop::Names;
-use crate::load::{LoadError, resolve_vendor};
 use crate::names::{bare_name, material_guess, slug};
 use crate::sheet::{Base, Sheet, Spot, canonical};
+use crate::vendor::{self, VendorError};
 
 /// Paths on the computer of the author. A file from elsewhere could name any file of this one.
 pub(crate) const FILES: [OptionId; 2] = [keys::BED_CUSTOM_TEXTURE.id, keys::BED_CUSTOM_MODEL.id];
@@ -61,10 +61,10 @@ impl Raw {
             Kind::Process => crate::Kind::Process,
         };
         let mut parent = file.config.get_or_default(keys::INHERITS).to_string();
-        if let Some(config) = is_system.then(|| resolve_vendor(path, old_kind, &file)).flatten() {
+        if let Some(config) = is_system.then(|| vendor::resolve(path, old_kind, &file)).flatten() {
             file.config = config.map_err(|error| match error {
-                LoadError::NoParent { parent, .. } => Why::UnknownParent(clean_name(&parent)),
-                LoadError::Loop(..) => Why::Loop,
+                VendorError::NoParent { parent, .. } => Why::UnknownParent(clean_name(&parent)),
+                VendorError::Loop(..) => Why::Loop,
                 error => Why::Unreadable(error.to_string()),
             })?;
             parent.clear();

@@ -21,9 +21,9 @@ use rslicer_presets::{
 };
 use zip::ZipArchive;
 
+use crate::conf::{LastUsed, OrcaSettings};
 use crate::interop::Names;
 use crate::make::{Made, Maker, Raw, Wish, folder};
-use crate::orca::OrcaSettings;
 
 /// No preset is larger; an archive that says otherwise is meant to fill the memory.
 const MAX_FILE: u64 = 64 << 20;
@@ -349,7 +349,7 @@ pub fn read_installation(folder: &Path, libraries: &Libraries) -> Result<Import,
 
     let names = Names::get();
     let mut printers: Vec<(PresetKey, Installed)> = Vec::new();
-    for printer in &settings.enabled.printers {
+    for printer in &settings.printers {
         let Some(key) =
             names.model(&printer.model).filter(|key| libraries.find(Kind::Printer, key).is_some())
         else {
@@ -384,7 +384,7 @@ pub fn read_installation(folder: &Path, libraries: &Libraries) -> Result<Import,
         // New ones have no id in the user's library yet.
         if is_new { None } else { maker.find(kind, name) }
     };
-    for name in &settings.enabled.filaments {
+    for name in &settings.filaments {
         if let Some(found) = find(Kind::Filament, name)
             && !import.favorites.contains(&(Kind::Filament, found.key.clone()))
         {
@@ -416,7 +416,7 @@ fn installed_by(facts: &rslicer_presets::Conditions) -> Installed {
 fn restore(
     libraries: &Libraries,
     printer: rslicer_presets::PrinterInUse,
-    used: &crate::orca::LastUsed,
+    used: &LastUsed,
     find: impl Fn(Kind, &str) -> Option<crate::make::Found>,
 ) -> Result<Setup, rslicer_presets::OfferError> {
     let mut setup = libraries.start(printer.clone())?;
@@ -459,7 +459,7 @@ fn accounts(folder: &Path, settings: Option<&OrcaSettings>) -> Vec<PathBuf> {
     let entries = fs::read_dir(folder.join("user")).into_iter().flatten();
     let mut accounts: Vec<_> =
         entries.filter_map(|entry| Some(entry.ok()?.path())).filter(|path| has_presets(path)).collect();
-    let current = settings.map_or("", |settings| settings.account()).trim();
+    let current = settings.map_or("", |settings| &settings.account).trim();
     let current = if current.is_empty() { "default" } else { current };
     accounts.sort_by_key(|path| (path.file_name() != Some(current.as_ref()), path.clone()));
     accounts
