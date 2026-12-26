@@ -289,6 +289,8 @@ pub struct Problem {
     /// The setting *Show me* opens.
     pub setting: Option<OptionId>,
     pub fix: Option<Fix>,
+    /// An error that does not keep the slicer from its work: the user can go on at their own risk.
+    pub is_passable: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]

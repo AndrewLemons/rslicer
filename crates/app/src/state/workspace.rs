@@ -52,7 +52,7 @@ use super::stage::{InspectorPage, LibraryTab, Place, PrinterPage, Sheet, Side, S
 use crate::engine::{
     self, Calibration, Engine, EngineError, Fix, Opened, Problem, Severity, Shape, SliceRequest, Sliced,
 };
-use crate::jobs::{JobKey, Jobs};
+use crate::jobs::{JobKey, Jobs, Progress};
 use files::{Arrival, Origin};
 use session::Session;
 use shaping::Shaped;
@@ -676,6 +676,21 @@ impl Workspace {
         self.problems(plate).any(|p| p.severity == Severity::Error)
     }
 
+    /// Whether the plate has problems that need not keep anyone from slicing it.
+    fn can_pass(&self, plate: PlateId) -> bool {
+        let mut errors = self.problems(plate).filter(|p| p.severity == Severity::Error).peekable();
+        errors.peek().is_some()
+            && errors.all(|p| p.is_passable)
+            && self.has_printable(plate)
+            && !self.is_sliced(plate)
+            && !self.is_slicing(plate)
+    }
+
+    /// How far the slicing of a plate is.
+    pub fn slicing_progress(&self, plate: PlateId) -> Option<Progress> {
+        self.jobs.get(JobKey::Slice(plate.0)).map(|job| job.progress())
+    }
+
     /// Jobs worth showing.
     pub fn activity(&self) -> impl Iterator<Item = &crate::jobs::Job> {
         let is_look = matches!(self.task, Some(Task::Look));
@@ -1005,13 +1020,17 @@ impl Workspace {
 
     pub fn show_problem(&mut self, problem: &Problem) {
         if let Some(object) = problem.object {
-            self.stage.go(Place::Prepare);
-            self.select_object(object, false);
-            self.requests.push(Request::Frame(self.selection_bounds()));
+            self.look_at(object);
         }
         if let Some(id) = problem.setting {
             self.show_setting(id);
         }
+    }
+
+    pub(super) fn look_at(&mut self, object: ObjectId) {
+        self.stage.go(Place::Prepare);
+        self.select_object(object, false);
+        self.requests.push(Request::Frame(self.selection_bounds()));
     }
 
     // ---- Jobs ----
@@ -1169,6 +1188,7 @@ impl Workspace {
                     | Printers
                     | Focus
                     | Print
+                    | AddPrinter
                     | Calibrate
                     | Library
                     | Libraries
@@ -1210,6 +1230,7 @@ impl Workspace {
             }
             NextPlate | PreviousPlate | DeletePlate => self.document().plates.len() > 1,
             Slice => self.has_printable(plate) && !self.is_blocked(plate) && !self.is_sliced(plate),
+            SliceAnyway => self.can_pass(plate),
             StopSlicing => self.is_slicing(plate),
             Print | ExportGcode => self.is_sliced(plate),
             GcodeText => self.results.contains_key(&plate),
@@ -1367,7 +1388,7 @@ impl Workspace {
                     }
                 });
             }
-            C::Slice => {
+            C::Slice | C::SliceAnyway => {
                 self.slice(self.plate);
                 self.stage.go(Place::Preview);
             }
@@ -1379,6 +1400,7 @@ impl Workspace {
             C::AutoSlice => self.prefs.auto_slice = !self.prefs.auto_slice,
             C::StopSlicing => self.jobs.cancel(JobKey::Slice(self.plate.0)),
             C::Print => self.show(Surface::Page(InspectorPage::Send)),
+            C::AddPrinter => self.show(Surface::Printer(PrinterPage::Adding)),
             C::ExportGcode => self.requests.push(Request::PickGcode),
             C::Calibrate => self.toggle_sheet(Sheet::Calibrate),
             C::Library => self.toggle_sheet(Sheet::Library(LibraryTab::Printers)),

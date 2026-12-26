@@ -140,11 +140,13 @@ commands! {
     }
     Print {
         Slice "slice" "Slice plate" Layers "cmd+R";
+        SliceAnyway "slice-anyway" "Slice anyway" TriangleAlert "";
         SliceAll "slice-all" "Slice all plates" Layers "cmd+shift+R";
         AutoSlice "auto-slice" "Slice automatically" RefreshCw "";
         StopSlicing "stop-slicing" "Stop slicing" X "";
         Print "print" "Print…" Printer "cmd+P";
         ExportGcode "export-gcode" "Export G-code…" Download "cmd+G";
+        AddPrinter "add-printer" "Add a printer…" Plus "";
         Calibrate "calibrate" "Calibrate" FlaskConical "";
         Library "library" "Library" BookOpen "";
         Libraries "libraries" "Preset libraries" BookOpen "";

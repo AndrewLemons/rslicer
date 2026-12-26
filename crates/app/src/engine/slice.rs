@@ -184,10 +184,18 @@ fn problems(job: &SliceRequest, slicing: &Slicing, objects: &[ObjectId]) -> Vec<
             object,
             setting: is_support.then_some(keys::SUPPORT_ENABLED.id),
             fix: is_support.then_some(super::Fix::TurnOn(keys::SUPPORT_ENABLED.id)),
+            is_passable: false,
         });
     }
     let Some(print) = &slicing.print else { return problems };
-    let plain = |severity, text| Problem { severity, text, object: None, setting: None, fix: None };
+    let plain = |severity, text| Problem {
+        severity,
+        text,
+        object: None,
+        setting: None,
+        fix: None,
+        is_passable: false,
+    };
     if let Some(conflict) = &print.conflict {
         let owner = |owner: Owner| match owner {
             Owner::PrimeTower => "the prime tower".to_owned(),

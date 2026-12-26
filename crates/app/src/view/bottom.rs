@@ -6,8 +6,8 @@ use rslicer_ui::{Button, Icon, icon_button, label, label_color, notice, progress
 
 use super::{Shell, duration, menu_item, menu_row, severity_look};
 use crate::engine::Severity;
-use crate::state::command::Command;
 use crate::state::customizing::money;
+use crate::state::primary::Press;
 use crate::state::workspace::counted;
 
 pub fn region_id() -> Id {
@@ -199,67 +199,39 @@ impl Shell {
     /// The one primary button: always the next thing to do. Laid out from the right.
     fn next_step(&mut self, ui: &mut Ui) {
         const HEIGHT: f32 = 34.0;
-        if self.workspace.is_viewing() {
-            let print = ui.add(Button::primary("Print…").icon(Icon::Printer).height(HEIGHT).min_width(128.0));
-            ui.interact(print.rect, region_id(), egui::Sense::hover());
-            if print.clicked() {
-                self.workspace.run(Command::Print);
-            }
-            return;
-        }
-        let plate = self.workspace.plate();
-        let sliced = self.workspace.is_sliced(plate);
-        let slicing = self.workspace.is_slicing(plate);
-        let blocked = self.workspace.is_blocked(plate);
-
-        let more = ui.scope(|ui| {
-            let button = Button::new("").icon(Icon::ChevronUp).height(HEIGHT);
-            let response = ui.add(button);
-            response.widget_info(|| {
-                egui::WidgetInfo::labeled(egui::Role::Button, true, "More ways to slice and export")
+        let primary = self.workspace.primary();
+        if !primary.menu.is_empty() {
+            let more = ui.add(Button::new("").icon(Icon::ChevronUp).height(HEIGHT));
+            more.widget_info(|| {
+                WidgetInfo::labeled(egui::Role::Button, true, "More ways to slice and export")
             });
-            response
-        });
-        Popup::menu(&more.inner).align(RectAlign::TOP_END).show(|ui| {
-            ui.spacing_mut().item_spacing.y = 0.0;
-            for command in [Command::Slice, Command::SliceAll] {
-                menu_item(ui, &mut self.workspace, command);
-            }
-            let icon = if self.workspace.prefs.auto_slice { Icon::SquareCheck } else { Icon::Square };
-            if menu_row(ui, Some(icon), "Slice automatically", "", true) {
-                self.workspace.run(Command::AutoSlice);
-            }
-            ui.separator();
-            for command in [Command::Print, Command::ExportGcode, Command::GcodeText] {
-                menu_item(ui, &mut self.workspace, command);
-            }
-        });
-        ui.add_space(6.0);
-        let (text, icon, command) = if slicing {
-            ("Stop", Icon::X, Command::StopSlicing)
-        } else if sliced {
-            ("Print…", Icon::Printer, Command::Print)
-        } else {
-            ("Slice plate", Icon::Layers, Command::Slice)
-        };
-        let enabled = slicing || sliced || self.workspace.has_printable(plate);
-        let kind = if slicing { Button::new(text) } else { Button::primary(text) };
-        let response = ui.add_enabled(enabled, kind.icon(icon).height(HEIGHT).min_width(128.0));
+            Popup::menu(&more).align(RectAlign::TOP_END).show(|ui| {
+                ui.spacing_mut().item_spacing.y = 0.0;
+                for entry in &primary.menu {
+                    match entry.is_on {
+                        Some(is_on) => {
+                            let icon = if is_on { Icon::SquareCheck } else { Icon::Square };
+                            if menu_row(ui, Some(icon), entry.command.title(), "", true) {
+                                self.workspace.run(entry.command);
+                            }
+                        }
+                        None => _ = menu_item(ui, &mut self.workspace, entry.command),
+                    }
+                }
+            });
+            ui.add_space(6.0);
+        }
+        let label = &*primary.label;
+        let button = if primary.progress.is_some() { Button::new(label) } else { Button::primary(label) };
+        let button = button.icon(primary.icon).height(HEIGHT).min_width(128.0);
+        let response = ui.add_enabled(primary.is_enabled(), button);
         ui.interact(response.rect, region_id(), egui::Sense::hover());
         if response.clicked() {
-            if blocked && !slicing && !sliced {
-                self.problems_open = true;
-            } else {
-                self.workspace.run(command);
-            }
+            self.workspace.press_primary();
+            self.problems_open = primary.press == Press::Fix;
         }
-        let keys = super::keys_text(ui.ctx(), self.workspace.shortcuts.keys(command));
-        let hint = match (enabled, blocked) {
-            (false, _) => "Add something to print first".to_owned(),
-            (_, true) if !sliced => "Fix the problems first".to_owned(),
-            _ if keys.is_empty() => text.to_owned(),
-            _ => format!("{} ({keys})", command.title()),
-        };
+        let keys = primary.command().map(|command| super::tip(ui, &self.workspace, command));
+        let hint = primary.obstacle.map(str::to_owned).or(keys).unwrap_or_default();
         response.on_hover_text(&hint).on_disabled_hover_text(hint);
     }
 }

@@ -39,6 +39,7 @@ pub fn check(job: &SliceRequest) -> Vec<Problem> {
             object: None,
             setting: None,
             fix: None,
+            is_passable: false,
         }];
     }
     let objects = snapshot_objects(job);
@@ -76,7 +77,14 @@ pub fn check(job: &SliceRequest) -> Vec<Problem> {
             "{} million triangles on this plate. Slicing takes long and needs a lot of memory. Simplify the models if you can.",
             triangles / 1_000_000
         );
-        problems.push(Problem { severity: Severity::Warning, text, object: None, setting: None, fix: None });
+        problems.push(Problem {
+            severity: Severity::Warning,
+            text,
+            object: None,
+            setting: None,
+            fix: None,
+            is_passable: false,
+        });
     }
     for (object, copy) in document.on_plate(job.plate).filter(|(_, c)| c.printable) {
         let about = |severity, text: String, fix| Problem {
@@ -85,6 +93,7 @@ pub fn check(job: &SliceRequest) -> Vec<Problem> {
             object: Some(object.id),
             setting: None,
             fix,
+            is_passable: false,
         };
         let bounds = object.bounds(&copy.transform);
         if bounds.is_empty() {
@@ -154,6 +163,7 @@ pub fn check(job: &SliceRequest) -> Vec<Problem> {
             object: Some(a),
             setting: None,
             fix: Some(Fix::Arrange),
+            is_passable: true,
         });
     }
     if job.config.get_or_default(keys::SEQUENCE_MODE) == PrintSequence::ByObject {
@@ -181,6 +191,7 @@ pub fn check(job: &SliceRequest) -> Vec<Problem> {
                 object: Some(id),
                 setting: Some(keys::SEQUENCE_MODE.id),
                 fix: Some(Fix::Arrange),
+                is_passable: false,
             });
         }
     }
@@ -193,6 +204,7 @@ pub fn check(job: &SliceRequest) -> Vec<Problem> {
             object: None,
             setting: Some(keys::SEQUENCE_MODE.id),
             fix: None,
+            is_passable: false,
         });
     }
     problems.sort_by_key(|p| std::cmp::Reverse(p.severity));
@@ -220,7 +232,7 @@ pub(super) fn problem(
         (Some(rslicer_print::Severity::Notice), _) => Severity::Note,
         (Some(rslicer_print::Severity::Critical), _) => Severity::Warning,
     };
-    Problem { severity, text, object, setting: problem.setting, fix: None }
+    Problem { severity, text, object, setting: problem.setting, fix: None, is_passable: false }
 }
 
 /// Puts the name of an object into a sentence about "the object".

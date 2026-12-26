@@ -11,6 +11,7 @@ pub mod navigation;
 pub mod origins;
 pub mod picking;
 pub mod prefs;
+pub mod primary;
 pub mod project;
 pub mod resolved;
 pub mod result;

@@ -140,8 +140,8 @@ impl Summary {
         let kinds = Kind::ALL.into_iter().skip(1).filter(|kind| path.has_kind(*kind));
         let kinds = kinds.map(|kind| {
             let label = match (kind, sliced.changes) {
-                (Kind::ToolChange, 1) => "1 filament change".into(),
-                (Kind::ToolChange, changes @ 2..) => format!("{changes} filament changes"),
+                (Kind::ToolChange, 1) => "1 change".into(),
+                (Kind::ToolChange, changes @ 2..) => format!("{changes} changes"),
                 _ => kind.label().to_owned(),
             };
             row(Subject::Kind(kind), label, path.kind_seconds(kind))
