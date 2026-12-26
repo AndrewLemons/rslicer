@@ -8,9 +8,10 @@ use std::sync::mpsc::{Receiver, channel};
 use muda::accelerator::Accelerator;
 use muda::{Menu, MenuEvent, MenuItem, PredefinedMenuItem, Submenu};
 use objc2::MainThreadMarker;
-use objc2_app_kit::{NSApplication, NSWindowButton, NSWindowStyleMask};
+use objc2_app_kit::{NSApplication, NSColor, NSColorSpace, NSWindowButton, NSWindowStyleMask, NSWorkspace};
 
 use crate::state::command::{Command, Group, Shortcuts};
+use crate::state::customizing::SystemTaste;
 use crate::view::{Shell, menus};
 
 pub use delegate::{accept_files, take_files, wants_quit};
@@ -157,8 +158,16 @@ impl MenuBar {
     }
 }
 
-pub fn reduces_motion() -> bool {
-    objc2_app_kit::NSWorkspace::sharedWorkspace().accessibilityDisplayShouldReduceMotion()
+pub fn taste() -> SystemTaste {
+    let workspace = NSWorkspace::sharedWorkspace();
+    let accent = NSColor::controlAccentColor().colorUsingColorSpace(&NSColorSpace::sRGBColorSpace());
+    let byte = |part: f64| (part.clamp(0.0, 1.0) * 255.0).round() as u8;
+    SystemTaste {
+        accent: accent.map(|c| [c.redComponent(), c.greenComponent(), c.blueComponent()].map(byte)),
+        increases_contrast: workspace.accessibilityDisplayShouldIncreaseContrast(),
+        reduces_motion: workspace.accessibilityDisplayShouldReduceMotion(),
+        reduces_transparency: workspace.accessibilityDisplayShouldReduceTransparency(),
+    }
 }
 
 /// Centres the window buttons on the top bar, `center` points below the edge of the window. Cheap enough for every

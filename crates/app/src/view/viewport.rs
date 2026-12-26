@@ -37,6 +37,7 @@ use super::{Shell, bytes, duration, floating, menu_item, menu_row, tip};
 use crate::engine::LayerText;
 
 use crate::state::command::Command;
+use crate::state::navigation::{Button as MouseButton, CameraAction, Held, Input};
 use crate::state::picking;
 use crate::state::stage::{Place, Side, Surface};
 use crate::state::workspace::{Grab, Medium, Tool, Workspace, angles};
@@ -553,7 +554,6 @@ impl Shell {
     pub(super) fn viewport_panel(&mut self, ui: &mut Ui) {
         let rect = ui.max_rect();
         self.viewport.rect = rect;
-        self.viewport.view.navigation = self.workspace.prefs.navigation();
         self.viewport.view.camera.orthographic = self.workspace.prefs.orthographic;
         if let Some(bounds) = self.viewport.pending_frame.take() {
             // Beside the panels of the tool in use, not behind them.
@@ -591,8 +591,10 @@ impl Shell {
             || self.viewport.lasso.is_some()
             || self.viewport.paint.is_painting();
         let orbit = !busy && (!shift || toolpaths || medium.is_some());
-        self.viewport.view.keeps_still = medium.is_some() && alt;
-        let response = self.viewport.view.interact(ui, region_id(), rect, orbit);
+        let response = ui.interact(rect, region_id(), egui::Sense::click_and_drag());
+        // The brush changes its size with the wheel then.
+        let keeps_still = medium.is_some() && alt;
+        self.navigate(ui, &response, orbit, keeps_still);
         response.widget_info(|| {
             let count = self.workspace.document().on_plate(plate).count();
             let text = crate::state::workspace::counted(count, "object");
@@ -644,6 +646,59 @@ impl Shell {
         self.overlay(ui, rect, toolpaths);
         if !toolpaths && medium.is_none() {
             self.context_menu(&response);
+        }
+    }
+
+    /// Moves the camera the way the user is used to. `is_free` tells whether a drag with the left button means nothing else.
+    fn navigate(&mut self, ui: &Ui, response: &egui::Response, is_free: bool, keeps_still: bool) {
+        let mouse = self.workspace.prefs.mouse;
+        let held = ui.input(|i| Held {
+            shift: i.modifiers.shift,
+            command: i.modifiers.command,
+            alt: i.modifiers.alt,
+        });
+        let mut inputs = Vec::new();
+        for (button, pointer) in [
+            (MouseButton::Left, PointerButton::Primary),
+            (MouseButton::Middle, PointerButton::Middle),
+            (MouseButton::Right, PointerButton::Secondary),
+        ] {
+            if response.dragged_by(pointer) {
+                inputs.push(Input::Drag { button, by: response.drag_delta().into(), is_free });
+            }
+        }
+        if response.hovered() && !keeps_still {
+            let is_swipe = |event: &egui::Event| {
+                matches!(event, egui::Event::MouseWheel { unit: egui::MouseWheelUnit::Point, .. })
+            };
+            let (scroll, mut is_trackpad, pinch) =
+                ui.input(|i| (i.smooth_scroll_delta(), i.events.iter().any(is_swipe), i.zoom_delta()));
+            // Momentum keeps arriving after the last event. It is still the gesture that caused it.
+            let memory = Id::unique("trackpad");
+            if is_trackpad || scroll == egui::Vec2::ZERO {
+                ui.data_mut(|d| d.insert_temp(memory, is_trackpad));
+            } else {
+                is_trackpad = ui.data(|d| d.get_temp(memory)).unwrap_or(false);
+            }
+            inputs.push(match (pinch != 1.0, is_trackpad) {
+                (true, _) => Input::Pinch(pinch),
+                (_, true) => Input::Swipe(scroll.into()),
+                _ => Input::Wheel(scroll.y),
+            });
+        }
+        let size = Vec2::new(response.rect.width(), response.rect.height());
+        let view = &mut self.viewport.view;
+        for action in inputs.into_iter().filter_map(|input| mouse.camera(input, held)) {
+            view.motion.cancel();
+            match action {
+                CameraAction::Orbit(by) => view.camera.orbit(by.into()),
+                CameraAction::Pan(by) => view.camera.pan(by.into(), size.y),
+                CameraAction::Zoom { factor, at_pointer } => {
+                    let pointer = response.hover_pos().filter(|_| at_pointer);
+                    let at = pointer.unwrap_or(response.rect.center()) - response.rect.min;
+                    view.camera.zoom(factor, Vec2::new(at.x, at.y), size);
+                }
+            }
         }
     }
 
@@ -758,7 +813,8 @@ impl Shell {
         if response.drag_started_by(PointerButton::Primary) {
             let origin = ui.input(|i| i.pointer.press_origin()).unwrap_or(pointer);
             let hit = self.pick(origin);
-            if shift {
+            let is_empty = hit.is_none() && self.workspace.prefs.mouse.leaves_left();
+            if shift || is_empty {
                 self.viewport.lasso = Some(origin);
             } else if let Some(hit) = hit.filter(|_| can_move) {
                 if !self.workspace.selection.copies.contains(&hit.copy) {

@@ -8,10 +8,11 @@ use std::time::{Duration, Instant};
 use egui::ViewportCommand;
 use rslicer_device::SecretStore;
 use rslicer_presets::{Export, Kind, PresetKey};
-use rslicer_ui::theme;
+use rslicer_ui::theme::{self, Mode, Theme};
 
 use crate::engine;
 use crate::printers::{Network, Printers};
+use crate::state::customizing::{Accent, Contrast, Density, SystemTaste};
 use crate::state::prefs::{Prefs, ThemeChoice, Window};
 use crate::state::shelf::{Shelf, Task};
 use crate::state::workspace::{Finished, Moment, Workspace};
@@ -115,7 +116,7 @@ impl App {
             .clone()
             .ok_or("rslicer needs a graphics card with Metal, Vulkan or DirectX 12")?;
         theme::install(&cc.egui_ctx);
-        apply_theme(&cc.egui_ctx, &prefs);
+        apply_theme(&cc.egui_ctx, &prefs, &SystemTaste::default());
         let wake = cc.egui_ctx.clone();
         let workspace = Workspace::new(services.shelf, prefs.clone(), move || wake.request_repaint());
         let wake = cc.egui_ctx.clone();
@@ -143,7 +144,7 @@ impl App {
         #[cfg(target_os = "macos")]
         {
             self.shell.menu_button = false;
-            self.shell.system_reduces_motion = crate::mac::reduces_motion();
+            self.shell.taste = crate::mac::taste();
             match crate::mac::MenuBar::install(&self.shell.workspace.shortcuts, ctx) {
                 Ok(menu) => self.menu = Some(menu),
                 Err(error) => {
@@ -292,6 +293,10 @@ impl App {
         let is_focused = ctx.input(|i| i.focused);
         if is_focused && !std::mem::replace(&mut self.was_focused, is_focused) {
             self.shell.workspace.look_at_disk();
+            #[cfg(target_os = "macos")]
+            if self.menu.is_some() {
+                self.shell.taste = crate::mac::taste();
+            }
         }
         self.was_focused = is_focused;
     }
@@ -348,14 +353,36 @@ fn paths(files: Option<Vec<rfd::FileHandle>>) -> Option<Vec<PathBuf>> {
     files.map(|files| files.iter().map(|file| file.path().to_owned()).collect())
 }
 
-fn apply_theme(ctx: &egui::Context, prefs: &Prefs) {
-    let preference = match prefs.theme {
-        ThemeChoice::System => egui::ThemePreference::System,
-        ThemeChoice::Light => egui::ThemePreference::Light,
-        ThemeChoice::Dark => egui::ThemePreference::Dark,
+fn apply_theme(ctx: &egui::Context, prefs: &Prefs, system: &SystemTaste) {
+    let accent = match prefs.accent {
+        Accent::Cobalt => theme::Accent::Cobalt,
+        Accent::Teal => theme::Accent::Teal,
+        Accent::Violet => theme::Accent::Violet,
+        Accent::Magenta => theme::Accent::Magenta,
+        Accent::Orange => theme::Accent::Orange,
+        Accent::Green => theme::Accent::Green,
+        Accent::Graphite => theme::Accent::Graphite,
+        Accent::System => {
+            let of = |[r, g, b]: [u8; 3]| theme::Accent::System(egui::Color32::from_rgb(r, g, b));
+            system.accent.map_or(theme::Accent::Cobalt, of)
+        }
     };
-    if ctx.options(|o| o.theme_preference) != preference {
-        ctx.set_theme(preference);
+    let look = Theme {
+        mode: if prefs.theme == ThemeChoice::Dark { Mode::Dark } else { Mode::Light },
+        accent,
+        contrast: match prefs.contrast(system) {
+            Contrast::Increased => theme::Contrast::Increased,
+            Contrast::Standard => theme::Contrast::Standard,
+        },
+        density: match prefs.density {
+            Density::Comfortable => theme::Density::Comfortable,
+            Density::Compact => theme::Density::Compact,
+        },
+        reduce_transparency: prefs.reduces_transparency(system),
+    };
+    look.apply(ctx);
+    if prefs.theme == ThemeChoice::System {
+        ctx.set_theme(egui::ThemePreference::System);
     }
     if (ctx.zoom_factor() - prefs.scale).abs() > 1e-3 {
         ctx.set_zoom_factor(prefs.scale);
@@ -420,7 +447,7 @@ impl eframe::App for App {
                 self.dialog(&ctx, frame, &request);
             }
         }
-        apply_theme(&ctx, &self.shell.workspace.prefs);
+        apply_theme(&ctx, &self.shell.workspace.prefs, &self.shell.taste);
         let title = format!("{} - rslicer", self.shell.workspace.name());
         if title != self.title {
             ctx.send_viewport_cmd(ViewportCommand::Title(title.clone()));

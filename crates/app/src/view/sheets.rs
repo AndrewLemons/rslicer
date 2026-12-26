@@ -3,7 +3,8 @@
 use egui::{Id, ScrollArea, Ui};
 use rslicer_ui::theme::{Type, colors};
 use rslicer_ui::{
-    Button, ButtonKind, Icon, NumberField, hairline, label, label_color, search_field, segmented, switch,
+    Button, ButtonKind, Icon, NumberField, Select, SelectItem, hairline, label, label_color, search_field,
+    segmented, switch,
 };
 
 use super::calibrating::Calibrating;
@@ -13,6 +14,8 @@ use super::print::PrintSheet;
 use super::printers::PrinterSheet;
 use super::{Shell, keys, keys_text};
 use crate::state::command::{Command, Group, matching};
+use crate::state::customizing::{Accent, Contrast, Density};
+use crate::state::navigation::{Mouse, Scheme};
 use crate::state::prefs::{Motion, RampChoice, SCALES, StepDetail, ThemeChoice};
 use crate::state::stage::{InspectorPage, Place, PrinterPage, Sheet, Surface};
 use crate::state::workspace::NoteKind;
@@ -187,15 +190,45 @@ impl Shell {
                 p.scale = percent as f32 / 100.0;
             }
         });
+        named(ui, "Accent", |ui| {
+            let items = Accent::ALL.map(|a| SelectItem { label: a.label(), ..SelectItem::default() });
+            let current = Accent::ALL.iter().position(|a| *a == p.accent);
+            let select = Select::new("Accent", Id::unique("accent")).width(150.0);
+            if let (_, Some(i)) = select.show(ui, &items, current) {
+                p.accent = Accent::ALL[i];
+            }
+        });
+        named(ui, "Contrast", |ui| {
+            let choices = [(Contrast::Standard, "Standard"), (Contrast::Increased, "Increased")];
+            segmented(ui, &mut p.contrast, &choices, false);
+        });
+        named(ui, "Rows", |ui| {
+            let choices = [(Density::Comfortable, "Comfortable"), (Density::Compact, "Compact")];
+            segmented(ui, &mut p.density, &choices, false);
+        });
+        toggle_line(ui, &mut p.reduce_transparency, "Opaque panels", "");
         named(ui, "Animation", |ui| {
             let motions = [(Motion::System, "System"), (Motion::Full, "On"), (Motion::Reduced, "Off")];
             segmented(ui, &mut p.motion, &motions, false);
         });
         ui.add_space(10.0);
         label(ui, "Viewport", Type::Heading);
-        named(ui, "Two-finger scroll", |ui| {
-            segmented(ui, &mut p.scroll_zooms, &[(false, "Moves"), (true, "Zooms")], false);
+        named(ui, "Mouse", |ui| {
+            let items = Scheme::ALL.map(|s| SelectItem { label: s.label(), ..SelectItem::default() });
+            let current = Scheme::ALL.iter().position(|s| *s == p.mouse.scheme);
+            let select = Select::new("Mouse", Id::unique("mouse")).width(190.0);
+            if let (_, Some(i)) = select.show(ui, &items, current) {
+                p.mouse = Mouse::like(Scheme::ALL[i]);
+            }
         });
+        toggle_line(ui, &mut p.mouse.swipe_zooms, "Zoom with two fingers", "On a trackpad");
+        toggle_line(ui, &mut p.mouse.is_wheel_reversed, "Turn the wheel the other way", "");
+        toggle_line(
+            ui,
+            &mut p.mouse.zooms_to_pointer,
+            "Zoom to the pointer",
+            "Otherwise to the middle of the view",
+        );
         named(ui, "Projection", |ui| {
             segmented(ui, &mut p.orthographic, &[(false, "Perspective"), (true, "Parallel")], false);
         });

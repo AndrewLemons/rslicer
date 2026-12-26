@@ -7,6 +7,7 @@ use rslicer_ui::{Button, Icon, icon_button, label, label_color, notice, progress
 use super::{Shell, duration, menu_item, menu_row, severity_look};
 use crate::engine::Severity;
 use crate::state::command::Command;
+use crate::state::customizing::money;
 use crate::state::workspace::counted;
 
 pub fn region_id() -> Id {
@@ -180,7 +181,7 @@ impl Shell {
             fact(
                 ui,
                 Icon::Coins,
-                format!("{cost:.2}"),
+                money(cost, &self.workspace.prefs.currency),
                 "Cost of the filament, in the currency of the prices in the filament settings",
             );
         }

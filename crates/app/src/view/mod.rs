@@ -40,7 +40,7 @@ use rslicer_ui::{Button, CommandPalette, Icon, Toast, ToastKind, Toasts, Type, i
 
 use crate::printers::Printers;
 use crate::state::command::Command;
-use crate::state::prefs::Motion;
+use crate::state::customizing::SystemTaste;
 use crate::state::stage::{InspectorPage, Side, Surface};
 use crate::state::workspace::{Details, Moment, Note, NoteAction, NoteKind, Pending, Request, Workspace};
 
@@ -76,7 +76,7 @@ pub struct Shell {
     pub title_inset: f32,
     /// False where the system shows a menu bar.
     pub menu_button: bool,
-    pub system_reduces_motion: bool,
+    pub taste: SystemTaste,
     pub system: Vec<SystemRequest>,
     /// The window is to be closed, unless something would be lost.
     pub wants_quit: bool,
@@ -113,7 +113,7 @@ impl Shell {
             printers,
             title_inset: 0.0,
             menu_button: true,
-            system_reduces_motion: false,
+            taste: SystemTaste::default(),
             system: Vec::new(),
             wants_quit: false,
             commands: Vec::new(),
@@ -231,11 +231,7 @@ impl Shell {
     pub fn ui(&mut self, ui: &mut Ui) {
         let ctx = ui.ctx().clone();
         theme::track_focus_source(&ctx);
-        let still = match self.workspace.prefs.motion {
-            Motion::System => self.system_reduces_motion,
-            motion => motion == Motion::Reduced,
-        };
-        theme::set_reduced_motion(&ctx, still);
+        theme::set_reduced_motion(&ctx, self.workspace.prefs.reduces_motion(&self.taste));
         if self.workspace.photographer.is_none() {
             self.workspace.photographer = self.viewport.studio().map(|studio| Arc::new(studio) as _);
         }

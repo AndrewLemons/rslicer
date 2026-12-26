@@ -6,12 +6,14 @@ use std::path::{Path, PathBuf};
 use rslicer_device::PrinterConfig;
 use rslicer_formats::StepOptions;
 use rslicer_presets::{PresetKey, Reference};
-use rslicer_render::{FeaturePalette, Navigation, Ramp};
+use rslicer_render::{FeaturePalette, Ramp};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::catalogue::Level;
+use super::customizing::{Accent, Contrast, Density, Dock, Pins, SystemTaste};
 use super::disk::{DiskError, back_up, write_atomically};
+use super::navigation::Mouse;
 use super::salvage::{Salvaged, salvage};
 use super::stage::Layout;
 
@@ -55,9 +57,18 @@ pub struct Prefs {
     #[serde(default)]
     pub version: u32,
     pub theme: ThemeChoice,
+    pub accent: Accent,
+    pub contrast: Contrast,
+    pub density: Density,
     pub scale: f32,
     pub motion: Motion,
-    pub scroll_zooms: bool,
+    /// Panels let nothing of the plate through. The system can ask for it too.
+    pub reduce_transparency: bool,
+    pub mouse: Mouse,
+    pub pins: Pins,
+    pub dock: Dock,
+    /// What goes with an amount of money, such as "$" or "kr".
+    pub currency: String,
     pub orthographic: bool,
     pub classic_features: bool,
     pub ramp: RampChoice,
@@ -213,9 +224,16 @@ impl Default for Prefs {
         Self {
             version: VERSION,
             theme: ThemeChoice::System,
+            accent: Accent::default(),
+            contrast: Contrast::default(),
+            density: Density::default(),
             scale: 1.0,
             motion: Motion::System,
-            scroll_zooms: false,
+            reduce_transparency: false,
+            mouse: Mouse::default(),
+            pins: Pins::default(),
+            dock: Dock::default(),
+            currency: "$".into(),
             orthographic: false,
             classic_features: false,
             ramp: RampChoice::Viridis,
@@ -290,7 +308,7 @@ impl Prefs {
         }
         self.last_used
             .retain(|printer, used| parse_key(printer).is_some() && parse_key(&used.process).is_some());
-        let sizes = ["left_open", "right_open", "left_width", "right_width", "plates_height"];
+        let sizes = ["left_open", "right_open", "left_width", "right_width", "plates_height", "scroll_zooms"];
         for gone in ["printers", "filaments", "approved_scripts"].into_iter().chain(sizes) {
             self.others.remove(gone);
         }
@@ -316,6 +334,21 @@ impl Prefs {
         self.recent.truncate(RECENT);
     }
 
+    pub fn contrast(&self, system: &SystemTaste) -> Contrast {
+        if system.increases_contrast { Contrast::Increased } else { self.contrast }
+    }
+
+    pub fn reduces_transparency(&self, system: &SystemTaste) -> bool {
+        self.reduce_transparency || system.reduces_transparency
+    }
+
+    pub fn reduces_motion(&self, system: &SystemTaste) -> bool {
+        match self.motion {
+            Motion::System => system.reduces_motion,
+            motion => motion == Motion::Reduced,
+        }
+    }
+
     pub fn feature_palette(&self) -> FeaturePalette {
         if self.classic_features { FeaturePalette::Classic } else { FeaturePalette::ColorBlindSafe }
     }
@@ -326,10 +359,6 @@ impl Prefs {
             RampChoice::Cividis => Ramp::Cividis,
             RampChoice::Classic => Ramp::Classic,
         }
-    }
-
-    pub fn navigation(&self) -> Navigation {
-        if self.scroll_zooms { Navigation::ScrollZooms } else { Navigation::ScrollPans }
     }
 }
 
@@ -349,7 +378,11 @@ mod tests {
         let path = folder.path().join("deep").join("preferences.json");
         assert_eq!(Prefs::load(&path).prefs, Prefs::default());
         assert!(!path.exists(), "reading writes nothing");
-        let mut prefs = Prefs { scale: 1.25, auto_slice: true, ..Prefs::default() };
+        let mut prefs = Prefs { scale: 1.25, auto_slice: true, accent: Accent::Teal, ..Prefs::default() };
+        prefs.mouse = Mouse::like(crate::state::navigation::Scheme::Blender);
+        prefs.pins.toggle(crate::state::catalogue::catalogue().get("wall.loops").unwrap());
+        prefs.dock.toggle(crate::state::customizing::DockItem::Paint);
+        prefs.currency = "€".into();
         prefs.add_recent(Path::new("/a.stl"));
         prefs.printer = "my:workshop".into();
         let used = LastUsed { process: "rslicer:bambu/standard-0.20".into(), ..LastUsed::default() };
@@ -391,6 +424,20 @@ mod tests {
         assert!(prefs.printer.is_empty() && prefs.last_used.is_empty() && prefs.others.is_empty());
         assert_eq!((prefs.theme, prefs.scale), (ThemeChoice::Dark, 1.25));
         assert_eq!(prefs.shortcuts["arrange"], "B");
+    }
+
+    #[test]
+    fn what_no_version_knows_keeps_nothing_from_loading() {
+        let folder = tempfile::tempdir().unwrap();
+        let path = folder.path().join("preferences.json");
+        let text = r#"{"accent": "Beige", "mouse": {"scheme": "maya", "zooms_to_pointer": false}, "dock": ["cut", "gone"],
+            "pins": {"process": ["wall.loops"], "gone": 1}, "layout": {"prepare": {"left": {"width": -4}}}}"#;
+        std::fs::write(&path, text).unwrap();
+        let Loaded { prefs, damage } = Prefs::load(&path);
+        assert_eq!(damage.unwrap().lost, ["accent", "mouse"]);
+        assert_eq!((prefs.accent, prefs.dock.items().count()), (Accent::Cobalt, 1));
+        assert_eq!(prefs.pins.settings(crate::state::catalogue::Scope::Print).count(), 1);
+        assert_eq!(prefs.layout, Layout::default());
     }
 
     #[test]

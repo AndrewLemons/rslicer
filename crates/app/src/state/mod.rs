@@ -2,10 +2,12 @@
 
 pub mod catalogue;
 pub mod command;
+pub mod customizing;
 pub mod datadir;
 pub mod disk;
 pub mod guide;
 pub mod models;
+pub mod navigation;
 pub mod origins;
 pub mod picking;
 pub mod prefs;
