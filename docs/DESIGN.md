@@ -1,72 +1,255 @@
-# Interface design
+# Interface design: Stage
 
-Orca's features are the requirement; its layout is not. This document records the decisions. Code: `crates/ui` (tokens and
-widgets), `crates/render` (viewport), `crates/app` (shell).
+Orca's features are the requirement; its layout is not. This document is the specification of the interface and records
+why it is the way it is. Code: `crates/ui` (tokens and widgets), `crates/render` (scene), `crates/app` (shell).
+Concept pictures that this design was chosen from: `docs/design/concept/`.
+
+Spelling is American English everywhere: interface, docs, identifiers.
 
 ## Who and what for
 
 | Person | Wants | So the app must |
 | --- | --- | --- |
-| Newcomer with a downloaded STL | a good print without learning slicing | work with defaults, explain in plain words, point at problems |
-| Regular maker | to change five settings and see the effect | find any setting in seconds, keep results beside settings |
-| Tuner / print farm | control, repeatability, many plates | show exactly what differs, be fully keyboard-driven, never block |
+| Newcomer with a downloaded STL | a good print without learning slicing | work with defaults, speak in outcomes, point at problems and offer the fix |
+| Regular maker | to change five things and see the effect | find any setting in seconds, keep results beside settings |
+| Tuner / print farm | control, repeatability, many plates and printers | show exactly what differs, be fully keyboard-driven, never block |
+| Owner of a printer | to look after it: load filament, calibrate, watch, maintain | reach the printer without a project being involved |
 
-One job, over and over: **open → check printer, filament, quality → place → adjust a few settings → slice → inspect → print.**
-Everything on that path is always on screen. Everything else is one search away.
+One job, over and over: **open → check printer, filament, quality → place → adjust → slice → inspect → print.**
+Everything on that path is on screen at the moment it is needed, and only then. Everything else is one search away.
 
-## What we learned from Orca
+## Principles
 
-| Orca | rslicer |
+1. **The plate is the window.** The scene fills the window from edge to edge. Chrome is a few quiet panels resting on it.
+2. **One next step.** One primary button, always the same place, always the next thing to do. A problem that blocks it
+   becomes its label.
+3. **Chrome follows the moment.** Preparing, inspecting and looking after printers each show what they need, in the same
+   places, so nothing has to be found twice.
+4. **Outcomes first, numbers one step behind.** A person chooses *Strong*; the settings that this changed are one click
+   below, by their real names. Nothing is simplified away, and nothing differs between "modes".
+5. **Color belongs to the work**: models, filaments, toolpaths. Chrome is neutral with one accent that the user chooses.
+6. **Anchored, not floating.** Panels have fixed places, and can be folded and resized. Nothing has to be arranged before
+   work can start, and nothing covers something else by accident.
+7. **Say it once, in plain words.** One name per thing (see *Words*), no jargon where an everyday word exists.
+8. **Never block, never lose.** Everything long runs as a job. Everything is undoable. No question without a reason.
+
+## What we learned
+
+From the most-reported complaints about Orca, Bambu Studio, PrusaSlicer and Cura, and from a critique of our own first
+interface:
+
+| Elsewhere, and in our first version | Stage |
 | --- | --- |
-| Prepare and Preview are separate tabs with separate cameras and toolbars | One workspace. Toolpaths appear in the same viewport, same camera; objects and settings stay put |
-| 620 visible settings over 20 pages; printer and filament settings open separate windows | One settings panel for all three, ordered by search → essentials → all; filter by level or "changed" |
-| "Unsaved changes" dialog when switching a preset | Changes live in the project. Switching keeps them and offers *Discard* in a toast |
-| A preset is one line of text that names a printer, a nozzle and a layer height, often of another printer | Name, maker, material, layer height and nozzle are pieces of data, each in its place |
-| Another nozzle is another printer preset | The nozzle is a small control beside the printer |
-| Three reset arrows and orange text to decode | One mark, the preset's value spelled out, one revert button |
-| Object overrides hide behind a Global/Objects switch | The panel follows the selection and says whose settings you are editing |
-| About 90 modal dialogs | Sheets that leave the viewport usable; confirmation only for things undo cannot restore |
-| Warnings stack over the viewport and vanish | One problems list with *Show me* and, when we can, *Fix* |
-| Calibration replaces the open project | Calibration adds a plate to it |
-| ⌘D deletes everything | ⌘D duplicates. Deleting is always undoable |
-| Preview is empty until you slice in another tab | *Toolpaths* slices if it has to, or opens the problems that prevent it |
-| Tab switches views, so the keyboard cannot reach controls | Tab moves focus, everywhere |
+| Prepare and Preview are separate tabs with separate cameras | One scene, one camera. *Prepare* and *Preview* change what rests on it |
+| 620 settings in tabs; three "modes" that hide and disable | Five dials that open into the real settings, then *All* with search. Pins make it personal |
+| A wall of identical boxed fields | Quiet rows: label, value. A field shows its outline when the pointer or the focus is on it |
+| "Unsaved changes: Keep / Discard / Transfer?" when switching a preset | Changes live in the project and come along. One list of what is changed, with *Reset* and *Save as preset* beside it |
+| A column of 15 unlabeled tool icons | A dock of labeled tools in groups, and the most likely actions at the selection itself |
+| The result of slicing is a legend | A result: time, material, cost, where the time goes, and what would make it better |
+| A warning list that leaves "Slice" looking ready | The button names the problem: *Fix 1 problem* |
+| Printers squeezed into a side sheet; two unrelated lists of printers | *Printers* is a place of its own with the whole stage; one printer is one thing: profile, connection, spools, state |
+| Object overrides hide behind a Global/Objects switch | A switch in the inspector: *Whole print · Bracket*. Inherited values are visibly inherited |
+| Tab switches views; modal dialogs everywhere | Tab moves focus. Panels and popovers, with a dialog only when a decision cannot wait |
+| ⌘D deletes | ⌘D duplicates. Deleting is always undoable |
+
+## Words
+
+One word for one thing, everywhere: menus, buttons, messages, docs.
+
+| Word | Means | Never |
+| --- | --- | --- |
+| **Plate** | one of the project's plates: a set of objects printed together | "bed" |
+| **Build surface** | the sheet on the bed: Textured PEI, Smooth PEI… | "plate type" |
+| **Printer** | the user's printer: its profile, connection, spools and state | "machine", "device" |
+| **Filament** | a material preset; a **spool** is filament loaded in a printer | |
+| **Quality** | the process preset: Draft, Standard, Fine… | "process" in buttons and labels |
+| **Slice**, **Print**, **Export** | the three steps of the primary button | "Print" as a name for settings |
+| **Process / Filament / Printer settings** | the three scopes of *All settings* | "Print settings" |
+| **Whole print** / the object's name | what the inspector is editing | "Global" |
+| **Changed** | differs from the preset in use | "modified", "dirty" |
+| **Pinned** | a setting that the user keeps in view | "favorite" for settings |
 
 ## Structure
 
+Reference size 1440 × 900 pt. All numbers are points at 100% scale.
+
 ```
-┌ project name · undo redo ───────── Search anything ⌘K ───────── printers · calibrate · more ┐
-├ Plates ─────┬────────────────────────────────────────────────┬ Printer  ▾ ───────────────────┤
-│ thumbnails  │ tools │        Model | Toolpaths        │ axes  │ Filament ▾  Quality ▾         │
-├ Objects ────┤       │                                 │ layer ├ Settings for: whole print ────┤
-│ tree        │       │           viewport              │ rule  │ search · level · changed      │
-├ Toolpaths ──┤       │                                 │       │ sections                      │
-│ legend      │       │         move scrubber           │       │                               │
-├─────────────┴────────────────────────────────────────────────┴───────────────────────────────┤
-└ problems · status / progress ──────────────────────────── time · filament · cost   [ Slice ▾ ]┘
+ ┌──────────────────────────────────────────── scene, edge to edge ───────────────────────────────────────────┐
+ │ ╭ ● ● ●  ▯ Bracket set  ↶ ↷ ╮      ╭ Prepare · Preview │ Printers   ⌕ Search anything ⌘K ╮   ╭ ● P1S Ready ▾  [ Slice plate │▾] ╮ │
+ │ ╭ Plates ─────────────────╮                                                         ╭ P1S · 0.4 mm · Textured PEI ▾ ╮ │
+ │ │ ▣ ▣ +                   │               ╭ Lay flat · Duplicate · ② ▾ · ⋯ ╮        │ ① PLA Basic  ② PLA Matte  +   │ │
+ │ ├ Objects ────────────────┤                        (at the selection)               │ Fine · Standard · Draft · More │ │
+ │ │ tree                    │                                                         ├ Whole print │ Bracket ────────┤ │
+ │ │                         │                      the plate, centered                │ ⌕ Find a setting              │ │
+ │ │ (Preview: Toolpaths     │                      in the free space                  │ Essentials │ All    Changed 3 │ │
+ │ │  legend)                │                                                         │ dials, pins, rows             │ │
+ │ ├─────────────────────────┤  ╭ view ╮      ╭ Select Move Rotate Scale │ Orient      │                               │ │
+ │ │ Calibrate · Library · ⚙ │  ╰──────╯      ╰ Arrange │ Cut Paint Measure │ Add ⋯ ╯  │                               │ │
+ │ ╰─────────────────────────╯                                                         ╰───────────────────────────────╯ │
+ └────────────────────────────────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-- **Left: what is being printed.** Plates, objects, and once sliced the toolpath legend.
-- **Right: how it is printed.** Setup on top, settings below.
-- **Bottom: the result and the next step.** One primary button that is always the next step: *Slice* → *Print* (or *Export*).
-  The worst problem is written out beside it; the rest are one click away.
-- **Sheets** (print, printers, calibration, presets, libraries, preferences, shortcuts) cover the right panel only. Esc closes them;
-  the viewport stays live. There is no home screen: while the project is empty, the object list
-  offers *Open*, basic shapes and recent files, and the plate stays in view.
-- Narrow windows (< 1100 pt) collapse the left panel first, then the tool labels. Minimum 880 × 600.
+- **Scene**: the whole window, under everything. The camera keeps the plate centered in the *free space*: the window
+  minus the panels. Folding a panel moves the plate over smoothly; the scene's size never changes, so nothing is
+  reallocated.
+- **Panels** rest on the scene with 8 pt to the window's edge and to each other. They are opaque enough to read on
+  (see *Material*), have a 12 pt radius and one soft shadow. They do not move, float or overlap.
+- **Top row**, 44 pt high, three capsules:
+  - *Project* (as wide as the left panel): window buttons, fold the left panel, the project's name (click: rename; its
+    menu: save, save as, recent, reveal), undo, redo.
+  - *Places* (centered on the window): `Prepare · Preview` and, set apart by a hairline, `Printers`; then the search
+    field *Search anything ⌘K*. Prepare and Preview are two views of the project. Printers is a place of its own.
+  - *Next* (as wide as the inspector): the printer chip (state dot, name, state; click opens Printers on that printer;
+    its menu lists the user's printers) and the primary button with its menu.
+- **Left panel**, 248 pt (200–360), foldable (⌘⌥1): *Plates* (thumbnails in a row, a check mark when sliced and up to
+  date, `+`), *Objects* (tree), and in Preview *Toolpaths* (legend). A footer row holds what is not part of the loop:
+  *Calibrate*, *Library* (printers, filaments, quality presets, libraries of others), and the gear (Preferences).
+- **Inspector**, 320 pt (280–480), foldable (⌘⌥2): setup card, then settings. Other things open *in* it as a page with a
+  back arrow and a title (send a print, save a preset, where a value is from), so the scene stays usable.
+- **Bottom of the free space**: at the left the view controls; centered the tool dock (Prepare) or the move scrubber
+  (Preview). In Preview the layer rule stands at the right edge of the free space.
+- **Focus** (⌘.) hides every panel except the primary button and brings them back with the same key or Esc. A small
+  pill says how to get back for the first few times.
+- **Narrow windows**: below 1180 pt the left panel folds by itself; below 980 pt the tool dock shows icons without
+  labels and the search field becomes an icon. Minimum 900 × 600.
+- **Pages that need room** (Library, Preferences, Shortcuts, Calibrate, first run) open as a *sheet*: a panel centered
+  on the stage, at most 880 × 640, with the scene dimmed behind it. Esc closes it. They are not modal for jobs: slicing
+  goes on.
+- There is no home screen. An empty project shows the plate and, centered on it, a drop target: *Drop a model here*,
+  *Open…*, recent files and basic shapes. The dock and the inspector's settings stay quiet until there is something to
+  act on.
+
+### Prepare
+
+- **Tool dock**: labeled tools in groups: `Select` `Move` `Rotate` `Scale` │ `Orient` `Arrange` │ `Cut` `Paint ▾`
+  `Measure` │ `Add ▾` `More ▾`. *Paint* holds supports, seam, color, fuzzy skin; *Add* holds shapes, text, drawings,
+  modifiers; *More* holds layer heights, brim ears, simplify, repair, join/subtract, section view. The dock shows the
+  tool in use; the tools in it and their order can be customized.
+- **Tool options** appear as a strip directly above the dock, as wide as it needs to be, and say what a click will do.
+  Numeric entry is always there: position, angle, size.
+- **At the selection**: a small bar above the selected object with what is most likely next: *Lay flat*, *Duplicate*,
+  the filament, and `⋯` (the object's full menu). It hides while dragging and when a tool with options is open.
+- **Problems are marked where they are**: a warning mark on the object in the tree and in the scene. The explanation
+  and the fix are in the inspector's *Problems* row, which appears above the settings only while there are any.
+
+### Preview
+
+- Same scene and camera; the models are replaced by toolpaths. Not sliced yet: Preview slices. Out of date: the old
+  toolpaths stay, dimmed and labeled *out of date*, until the new ones arrive.
+- **Inspector** starts with the **result**: time, filament, cost; *Where the time goes* as one bar and four lines;
+  at most two suggestions with a button (*Printing one object at a time saves about 58 min · Apply*); problems with
+  their fixes; which spool each filament will come from when a printer is connected. Then *Changed* settings with
+  *Reset all* and *Save as preset…*, then the ordinary settings, so that tweak → slice → look is one place.
+- **Legend** (left panel): *Color by* (feature, speed, flow, layer time, …), rows sorted by time with time and share,
+  a click hides or shows a feature, rows under 1% fold into *n more*.
+- **Layer rule**: the steel rule with real millimeter graduations and two handles. **Move scrubber**: play, step,
+  position within the layer, with the feature and speed of the move under the nozzle.
+- Right-click on the rule: pause, change filament, insert G-code at that layer.
+
+### Printers
+
+A place of its own, usable with an empty project: watching a print, loading filament, calibrating, maintenance.
+
+- **Left panel** lists the user's printers (picture, name, state, progress) and *Add a printer*. Several printers:
+  the stage shows a grid of cards; a click opens one.
+- **Stage** shows the printer: the camera picture large, or the printer's picture when there is none; the running job
+  with progress, layer, time left, and *Pause*, *Stop*, *Skip objects*.
+- **Inspector** holds the controls in sections: *Temperatures*, *Spools* (AMS and external; load, unload, name a
+  spool), *Move* (jog, home), *Fans and speed*, *Maintenance* (calibrations of the printer, whatever its firmware
+  offers), *Connection* (address, access code, certificate), *Profile* (the printer's settings: the same rows as in
+  *All settings · Printer*).
+- The printer chip in the top row is always visible: `● P1S Ready`, `◔ P1S 42% · 1 h 03 left`, `▲ P1S Paused: …`.
+- Nothing connects to a printer before the user opens Printers or sends a print.
+
+### The primary button
+
+| State | Label | Menu |
+| --- | --- | --- |
+| Nothing on the plate | *Slice plate* (disabled, says why on hover) | |
+| A problem that prevents slicing | *Fix 1 problem* (opens the problem) | Slice anyway, where that is possible |
+| Not sliced, or out of date | *Slice plate* | Slice all plates · Slice automatically ✓ |
+| Slicing | progress inside the button, with *Cancel* | |
+| Sliced, a printer is connected | *Print* (opens *Send* in the inspector) | Export G-code… · Print all plates · Send without printing |
+| Sliced, no printer | *Export G-code…* | Add a printer… |
+
+*Send* is an inspector page: the plate's name and picture, each filament mapped to a spool by material and color
+(a mismatch must be chosen deliberately: the button stays *Choose a spool* until it is), options that the printer
+offers, and *Start print*. After sending, the chip shows the progress and a toast offers *Watch*.
+
+## Setup card
+
+The top of the inspector, always visible in Prepare, three lines:
+
+1. **Printer**: name · nozzle · build surface. A click opens a popover with the user's printers, the nozzle and the
+   build surface. One printer is one row; another nozzle is not another printer.
+2. **Filaments**: numbered swatches with names; a check mark and the slot when that spool is loaded in the connected
+   printer; `+` adds one. More than four wrap to swatches only, with the name on hover and in the popover. A click
+   opens the filament picker (favorites and last used first, only what fits the printer, the maker as heading).
+3. **Quality**: the three presets nearest to the one in use as tiles with name and layer height (*Fine 0.12 ·
+   Standard 0.20 · Draft 0.28*) and *More* for the full list. A dot on a tile says that the project changes it.
+
+Clicking the printer's or a filament's *settings* in its popover shows that scope in *All*.
 
 ## Settings
 
-1. **Search first.** Matches label, key, explanation, and everyday words ("stringing" finds retraction).
-2. **Essentials** is a hand-picked page of about 20 settings with plain explanations. *Standard*,
-   *Advanced* and *Everything* follow Orca's modes. Search always looks through every level, labels the settings hidden from
-   the current one, and says how many more it found behind the other tabs.
-3. **Changed** lists only what differs from the preset. Each changed row carries an ochre bar, the preset value, and revert.
-4. **In context.** With an object selected, the panel edits that object, and says so. An object that was only just added is
-   selected too, but nobody chose it, so the panel stays with the whole print until the object is clicked. Overridden rows carry a blue bar and the inherited
-   value; other rows show what they inherit.
-5. **Explained.** Hover or press F1 on a row: what it does, what happens when you go up or down, range, preset value, file key.
-6. Number fields take expressions (`0.4*1.1`), units and percentages, arrow keys (Shift ×10, Alt ×0.1), and drag.
+The inspector below the setup card.
+
+1. **Scope switch**, shown while something is selected: `Whole print │ Bracket`. The inspector follows a *deliberate*
+   click on an object, never a new or imported one. In an object's scope, values that are inherited are drawn in the
+   secondary ink; own values are drawn in full ink with the accent dot and `print: 2` beside them, and a revert arrow.
+   A count on the segment says how many overrides the object has. Overrides can be copied to other objects from `⋯`.
+2. **Search**: *Find a setting, or describe a problem*. Looks through all 620 settings in all three scopes, by label,
+   key, explanation, everyday words ("stringing" finds retraction) and the names that other slicers use. Results are
+   ranked across scopes and say their scope. For a symptom, the first result is a short diagnosis card.
+3. **Two tiers only**: `Essentials │ All`, and a chip *Changed n* that filters both.
+4. **Essentials** is, from the top: *Pinned* (the user's own; absent while empty), then five **dials**:
+
+   | Dial | Choices | Opens into |
+   | --- | --- | --- |
+   | Strength | Light · Normal · Strong | wall loops, infill density, infill pattern, top and bottom layers |
+   | Supports | Off · Auto · Painted | support type and style, threshold angle, on plate only, interface |
+   | Surface | Plain · Hide seam · Ironed | seam position, scarf seam, ironing, wall order, fuzzy skin |
+   | Speed | Quiet · Normal · Fast | outer and inner wall, infill, travel speeds, acceleration |
+   | Adhesion | None · Auto · Brim | brim type and width, skirt, raft, first layer |
+
+   A dial is a row: disclosure arrow, name, a three-way segmented control. *Normal*, *Auto* and *Plain* are the preset's
+   own values. Choosing another writes a small, fixed recipe of real settings in one undo step. The dial shows the
+   choice whose recipe matches the values now, or *Custom* when none does: it never claims something that is not so.
+   Open, it lists its four to six real settings as ordinary rows, and a link *All 14 strength settings* that shows the
+   group in *All*. Recipes live in `state/guide.rs`, are relative to the preset where that is right (a *Fast* that is a
+   factor, a *Strong* that adds), respect the printer's limits, and are tested. Layer height is not a dial: it is the
+   Quality tiles.
+5. **All** shows `Process │ Filament │ Printer`, each a list of sections that fold. Sections remember being folded.
+   Each section's header carries the count of changed settings in it. A star on a hovered row pins it.
+6. **Rows** are 28 pt: label left, value right-aligned with its unit. No outline at rest; the outline appears on hover
+   and the accent ring on focus. A changed row has an accent dot before the label, `was 15%` in small secondary ink
+   after it, and a revert arrow on hover. Choices with a picture show the picture: infill patterns, seam positions,
+   support styles, brim types are thumbnails, three or four in view and *n more*.
+7. **Explained**: the focused or hovered row can show, on F1 or after a pause, what the setting does, what happens
+   when it goes up or down, its range, the preset's value and its key in files. **Where a value is from** is a click on
+   the label: the preset that says it, what that replaced, down to the built-in value.
+8. Number fields take expressions (`0.4*1.1`), units and percentages, arrow keys (Shift ×10, Alt ×0.1), and drag.
+9. A setting that does nothing right now (supports are off) stays in its place, dimmed, and says why on hover. Nothing
+   moves because something else changed.
+10. **Changed** lists what differs from the presets, by scope, and ends with *Reset all* and *Save as preset…*. Saving
+    asks for a name and nothing else that can be derived. Switching a preset never asks: changes come along, and a
+    toast names what had no place in the new preset, with *Undo*.
+
+## Customizing
+
+Kept small on purpose: the things people ask for, not a layout engine.
+
+- **Pinned settings** on top of Essentials, in the user's order.
+- **Accent color**: cobalt (default), teal, violet, magenta, orange, green, graphite, or the system's.
+- **Theme**: follow the system (default), light, dark. **Contrast**: standard or increased.
+- **Density**: comfortable (28 pt rows) or compact (24 pt). **Scale** 80–200%.
+- **Panels**: widths, folded or not, remembered per place (Prepare, Preview, Printers).
+- **Tool dock**: which tools are in it and in which order; the rest stay under *More*.
+- **Mouse**: navigation like rslicer (default), OrcaSlicer/Bambu Studio, PrusaSlicer, Blender, Fusion, SolidWorks,
+  Tinkercad; zoom direction; zoom to pointer.
+- **Shortcuts**: every command can be rebound, in Shortcuts or from the command palette.
+- **Toolpath colors**: color-blind-safe (default) or Orca's classic; viridis or cividis for scales.
+- **Slice automatically**, motion, scroll behavior, projection, units of cost.
 
 ## Printers, filaments and quality
 
@@ -81,7 +264,7 @@ Everything on that path is always on screen. Everything else is one search away.
   ("for 0.2 mm nozzles"), and what that replaced, down to the built-in value.
 - **Saving asks for a name** and for which printers to list the preset. Everything else follows from what is open. Ids, files
   and what it builds on are never typed. A changed preset of the user's own is saved with one click.
-- **The presets sheet** lists the user's own first, with all that can be done with them, and says in plain words what is wrong with
+- **The Library sheet** lists the user's own first, with all that can be done with them, and says in plain words what is wrong with
   a file that was edited by hand. Files changed by other programs are read when the window gets the focus.
 - **Libraries** of others are used only after a look at what in them could do harm, and so is each new version. Being offline is
   no error: only who asks for an update hears that there was no network.
@@ -100,33 +283,34 @@ Everything on that path is always on screen. Everything else is one search away.
 - **Questions wait their turn.** One is shown at a time, and each belongs to what it was asked about: a plate, a print, a
   project. When that is gone, so is the question.
 - **Typing counts.** A command first takes over the value that is still being typed, so ⌘S or ⌘R never uses the old one.
-- **Toolpaths stay visible when they go stale,** dimmed and labelled "out of date", so you can compare before re-slicing.
+- **Toolpaths stay visible when they go stale,** dimmed and labeled "out of date", so you can compare before re-slicing.
   *Slice automatically* is an option in the Slice menu.
 - **Problems** come from live validation (off plate, collisions, unsupported overhangs, incompatible filament). *Show me* frames
   the object, or opens and flashes the setting.
 - **Command palette** (⌘K): actions, settings (with current value), objects, presets, plates in one list.
-- **Nothing blocks.** Import, slicing, arranging, saving run as jobs with progress and cancel in the bottom bar.
+- **Nothing blocks.** Import, slicing, arranging, saving run as jobs. Slicing shows its progress in the primary button; any other job shows as a pill under the Places capsule
+  with its text, progress and *Cancel*, and leaves when it is done.
 
 ## Tools
 
-A tool opens a small panel beside the tool bar, works on the plate itself, and shows what it would do before it does it.
+A tool opens its options as a strip above the dock, works on the plate itself, and shows what it would do before it does it.
 Choosing it again, or Esc, puts it away. Slow parts run on workers; each finished step is one step to undo.
 
 | Tool | Decisions |
 | --- | --- |
-| Painting (supports, seam, colour, fuzzy skin) | One easel for all four: circle, sphere, fill up to sharp edges, height band. ⇧ erases. The brush shows its true size on the surface. Paint is drawn as a skin over the model, in the colours of the filaments or of the meaning |
+| Painting (supports, seam, color, fuzzy skin) | One easel for all four: circle, sphere, fill up to sharp edges, height band. ⇧ erases. The brush shows its true size on the surface. Paint is drawn as a skin over the model, in the colors of the filaments or of the meaning |
 | Cut | Drag a plane; pins, dovetail or plain. Pins are placed by clicking the cut face; both halves are kept unless one is unticked |
 | Measure, place on face | Faces, edges, circles and corners light up under the pointer. Two picks give distance and angle, and can be turned into a move |
 | Layer heights | A curve beside the plate, drawn with the pointer or fitted to the shape, and ranges with settings of their own. The object shows the band in question |
 | Between layers | Right-click on the layer rule: pause, change filament, insert G-code. Marks stay on the rule. Objects printed in turn have their layers stacked on the rule, one object above the other; nothing can be inserted there, as in the reference |
 | Brim ears | A click next to a corner adds one, dragging moves it, a right-click removes it; or all sharp corners at once |
 | Text and drawings | Parts that remember their text or SVG, so double-click edits them later. Raised, cut in, or standing alone; dragging slides them along the surface. Styles can be kept |
-| Colours of a model | A model with several colours arrives with a panel that gives each one a filament, or adds filaments |
+| Colors of a model | A model with several colors arrives with a panel that gives each one a filament, or adds filaments |
 | Repair, simplify, join, subtract | Report what changed; undo brings the old mesh back |
 | Fill plate | As many copies as fit around what is there |
 
 The plate shows what is printed on the real one: the kind of plate on Bambu Lab printers, the marks of the vendor on others. It
-is drawn in the colour of the grid. A person can see which plate the settings are for without reading the panel.
+is drawn in the color of the grid. A person can see which plate the settings are for without reading the panel.
 
 ## Files
 
@@ -146,13 +330,13 @@ is drawn in the colour of the grid. A person can see which plate the settings ar
 - **Adding one takes a click and a code.** The search lists what announces itself; only the access code is asked for, with
   directions to it. The first contact shows the certificate and asks whether this is the printer; a changed certificate is never
   accepted silently. After *Print → Add a printer* the way leads straight back to the print.
-- **The print sheet** assigns each filament of the plate to a spool by material and colour, and lets the user change it. It names
+- **The Send page** assigns each filament of the plate to a spool by material and color, and lets the user change it. It names
   the plate the print is for, because the printer does not notice another one.
 - **Status is what the printer said.** Unknown values are left out, never shown as 0. The camera picture tells its age once it
   is older than five seconds.
 - **What the printer is not sure of is not shown as certain.** No slot is marked as in use while the filament is being changed.
   Faults still reported after the print went on are shown calmly, not as new ones.
-- **Filament from the spool holder stops a print from the AMS.** The print sheet says so and offers to unload it, but does not
+- **Filament from the spool holder stops a print from the AMS.** The Send page says so and offers to unload it, but does not
   block: the user may know better.
 - Each print sent to a Bambu printer in the local network gets a number in its file name, because the printer tells prints
   apart by nothing else.
@@ -191,7 +375,7 @@ is drawn in the colour of the grid. A person can see which plate the settings ar
   beyond 260 °C are always asked about.
 - Vendors change G-code and limits all the time. Where a file does not say that somebody changed a preset, the one here is used
   for everything that matters for safety, with a message that lists what the file had. So ordinary projects stay quiet.
-- Steps of our own calibrations are recognised and need no question.
+- Steps of our own calibrations are recognized and need no question.
 - Ready-made G-code that somebody opens is looked through for the printer it is about to go to: places out of its reach,
   heights below the bed, temperatures that no filament for it needs, and another model or nozzle size. One calm line always
   says that the file was not made here and cannot be checked completely. Harm is listed and needs a deliberate yes for exactly
@@ -223,69 +407,142 @@ vendors, Orca's calibration of retraction over height, plates' own custom bed pi
 | ⌘K command palette | ⌘F find setting | ⌘O open | ⌘I import |
 | ⌘S / ⇧⌘S save / as | ⌘Z / ⇧⌘Z undo / redo | ⌘R slice | ⌘P print |
 | ⌘G export G-code | ⌘D duplicate | ⌘A select all | ⌫ delete |
-| V model / toolpaths | A arrange | Q orient | Z frame selection |
+| ⌘1 Prepare | ⌘2 Preview | ⌘3 Printers | ⌘. focus |
+| V select | A arrange | Q orient | Z frame selection |
 | M move | R rotate | S scale | F place on face |
 | X section view | U measure | D drop to plate | E print or skip |
-| P paint supports | N paint colour | H layer heights | K cut |
+| P paint supports | N paint color | H layer heights | K cut |
 | B brim ears | T text | O overhangs | C G-code text |
-| ⌘0–⌘6 views, ⌘7 projection | [ ] previous / next plate | ⌘, preferences | ? shortcuts |
-| ← → ↑ ↓ • nudge 10 mm (⇧ 1 mm); in toolpaths, step moves and layers (⇧ ×10) | F6 • next region | Esc • cancel, close, deselect | F1 • explain |
+| ⌥0–⌥6 views, ⌥7 projection | [ ] previous / next plate | ⌘, preferences | ? shortcuts |
+| ← → ↑ ↓ • nudge 10 mm (⇧ 1 mm); in Preview, step moves and layers (⇧ ×10) | F6 • next region | Esc • cancel, close, deselect | F1 • explain |
 
-⇧⌘R slices all plates, ⌘⌥1 and ⌘⌥2 fold the side panels, ⇧ and drag selects with a box. Single letters work only while no
-text field has focus. The table of commands in `state/command.rs` is the source of menus, shortcuts, tooltips and the palette.
+⇧⌘R slices all plates, ⌘⌥1 and ⌘⌥2 fold the side panels, ⇧ and drag selects with a box. Single letters work only while
+no text field has focus. The table of commands in `state/command.rs` is the source of menus, shortcuts, tooltips and the
+palette. The native menu bar stays on macOS; Windows and Linux show the same menus from the project capsule.
 
 ## Accessibility rules
 
-- Text contrast ≥ 4.5:1, control outlines and marks ≥ 3:1, in both themes. `ui::theme` tests enforce it for every token pair.
-- Everything works by keyboard, in reading order. A sheet takes the focus when it opens and gives it back when it closes. Focus shows a 2 pt ring, drawn only for keyboard focus.
-- Every control has an AccessKit role, name and value. Icon-only buttons take a mandatory label, which is also the tooltip.
-- Colour never stands alone: marks pair with text or shape; the legend names every colour.
-- Toolpath palettes: *Feature* uses a colour-blind-safe set (default) or Orca's classic one. Scales use viridis or cividis.
-- UI scale 80–200%. Targets at least 24 pt. Reduced motion (system or preference) removes camera flights and transitions.
+- Text contrast ≥ 4.5:1, control outlines and marks ≥ 3:1, in both themes and for every accent. `ui::theme` tests
+  enforce it for every token pair. *Increased contrast* raises lines and secondary ink and makes panels fully opaque.
+- Everything works by keyboard, in reading order. A page or sheet takes the focus when it opens and gives it back when
+  it closes. Focus shows a 2 pt accent ring, drawn only for keyboard focus.
+- Every control has an AccessKit role, name and value. Icon-only buttons take a mandatory label, which is also the
+  tooltip. Labels are stable: tests find controls by them.
+- Everything that can be dragged can also be typed or stepped: gizmos, the rule, the scrubber, panel widths.
+- Color never stands alone: marks pair with text or shape; the legend names every color.
+- Targets are at least 24 pt. Scale 80–200%. Reduced motion (system or preference) removes camera flights and
+  transitions. Reduced transparency (system or preference) makes panels opaque.
 
-## Visual identity: the workshop bench
+## Visual identity
 
-**Colour belongs to the work.** The interface is ink on bead-blasted metal: near-neutral greys with a trace of green, hairline
-rules, no cards, no gradients, no glow. Only three things in the chrome are coloured, and each always means the same:
+**Quiet structure, loud work.** The scene is a calm studio: a soft vertical gradient, the plate with a fine grid and a
+contact shadow under every object. Panels are paper on it. Structure is felt, not seen: tone steps and space instead of
+boxes and rules; a hairline only where two things would otherwise run together.
 
-| | Light | Dark | Means |
+### Color
+
+Neutrals are cool grays with a trace of blue, defined in OKLCH and stored as sRGB. Exact values live in
+`crates/ui/src/theme.rs`; the starting points:
+
+| Token | Light | Dark | Use |
 | --- | --- | --- | --- |
-| Marking blue | `#2349C6` | `#9DB2FF` | selection, focus, object override |
-| Ochre | `#8A5200` | `#E9B15C` | differs from the preset; warning (with icon) |
-| Red | `#B3261E` | `#FF9A8F` | error |
+| scene top → bottom | `#F3F4F6` → `#DDE0E5` | `#22252A` → `#131417` | behind the plate |
+| panel | `#FBFBFC` | `#1D1F23` | panels and capsules |
+| raised | `#FFFFFF` | `#2A2D32` | popovers, the chosen segment, fields with focus |
+| sunken | `#EEF0F2` | `#15171A` | segmented tracks, search fields, wells |
+| hover / press | ink at 6% / 10% | ink at 8% / 14% | rows and quiet buttons |
+| line | `#E2E4E8` | `#2F3238` | hairlines |
+| outline | `#878D96` | `#7B828C` | field outlines on hover, 3:1 |
+| ink / ink 2 / ink 3 | `#16181B` / `#474C54` / `#676D77` | `#F1F2F4` / `#BABFC7` / `#9399A3` | text: primary, secondary, tertiary |
+| accent (cobalt) | `#2B59E8` | `#8FA9FF` | selection, focus, changed, links |
+| accent soft | `#E3EAFD` | `#27335E` | selected rows |
+| warning | `#8A5200` on `#FBF0DC` | `#F0B860` on `#3A2F1C` | with icon |
+| danger | `#B3261E` on `#FBE6E3` | `#FF9A8F` on `#4A2623` | with icon |
+| success | `#17693F` | `#7FD1A3` | with icon |
 
-The primary button is solid ink, not a brand colour. The signature element is the **steel rule**: the layer slider and the move
-scrubber are engraved scales with real millimetre graduations. Handles sit centred on the value they mark and carry no number;
-the value appears beside the rule while a handle is hovered, dragged or focused, and the bar below always names the layers.
-Marks in the toolpaths, such as seams, are as large as the line they sit on.
+- **The primary button is solid ink** (`ink` with `panel`-colored text), so it never competes with the colors of
+  toolpaths or filaments. Nothing else in the chrome is filled with ink.
+- **The accent** marks only: the selection (rows, the outline of the selected object), keyboard focus, *changed*
+  (the dot), links. Each accent has a light and a dark value that pass the contrast tests.
+- Filament colors, feature colors and scales belong to the work and are never used for chrome. A swatch carries its
+  number in black or white, whichever reads.
 
-Type: **Atkinson Hyperlegible Next** (interface) and **Mono** (values, G-code). They are drawn to keep `0O`, `1lI` and `8B`
-apart, which matters in an app made of numbers. Both are OFL.
+### Material
+
+- Panels are 92% opaque over a blurred copy of the scene (light: `panel` at 92%; dark: 88%), so a model passing behind
+  one is a hint of color, never something to read through. Reduced transparency and increased contrast make them 100%.
+  The blur is one downsampled pass that runs only when the scene is redrawn. Without the pass, panels are opaque:
+  nothing depends on it.
+- One shadow for resting panels (y 2, blur 12, 10% black; dark 40%), one for popovers and sheets (y 8, blur 32, 18%;
+  dark 55%), and a 1 px inner line (`line`, in dark a white at 6%) so that panels hold their edge on any scene.
+- Radii are concentric: window-edge panels and capsules 12, things inside them 8 (cards, thumbnails, tiles), controls
+  6, small marks 4. Popovers 10, sheets 14.
+
+### Type
+
+**Inter** (variable, OFL), with tabular figures, the slashed zero off and the disambiguation set (`ss02`) on in values,
+so that `0O` and `1lI` stay apart. **A mono** face only for G-code and expressions being typed.
+
+| Style | Size / line | Weight | Use |
+| --- | --- | --- | --- |
+| Caption | 11 / 14 | 450 | units, `was 15%`, counts |
+| Small | 12 / 16 | 450 | secondary rows, tool labels, legends |
+| Body | 13 / 18 | 450 | everything |
+| Strong | 13 / 18 | 600 | names, the chosen thing |
+| Heading | 12 / 16 | 600, secondary ink | section headers: *Plates*, *Objects*, *Strength* |
+| Title | 15 / 20 | 600 | page and sheet titles |
+| Display | 26 / 30 | 650 | the result's time |
+
+Section headers are sentence case, never capitals. Numbers and their units are separate runs: the unit is Caption in
+secondary ink.
+
+### Measure
 
 | Token | Value |
 | --- | --- |
-| Type | 12 small · 13.5 body · 15 heading · 20 title; weights 400, 500, 600 |
-| Space | 2 4 6 8 12 16 24 |
-| Control height | 28 (compact 24, primary 34) |
-| Radius | 4 control · 8 floating |
-| Shadow | floating surfaces only |
-| Motion | 120 ms; camera 220 ms ease-out |
+| Space | 2 4 6 8 12 16 24 32 |
+| Row / control height | 28 (compact 24); capsule row 44; primary button 32; dock tool 44 × 48 |
+| Panel gap and inset | 8 gap, 12 inner padding |
+| Icon | 16 in rows and buttons, 18 in the dock; 1.5 pt stroke, rounded joins |
+| Motion | 100 ms hover and press · 170 ms panels, pages, disclosure · 250 ms camera · ease-out cubic; nothing over 400 ms |
+
+### Details that carry the identity
+
+- The **steel rule**: layer slider and move scrubber are engraved scales with real graduations. Handles sit centered
+  on the value they mark and carry no number; the value appears beside the rule while a handle is hovered, dragged or
+  focused.
+- **Marks are true to scale**: a seam mark is as large as the line it sits on.
+- **Segmented controls** are a sunken track with one raised segment that slides.
+- **The selected object** has a 1.5 pt accent outline and nothing else: no tint, so its filament color stays true.
+- **The plate** shows what the real one shows: the build surface's name and marks, in the color of the grid.
+- **Numbers that are results** (time, grams, cost) are the largest type on screen. Numbers that are settings are quiet.
+- **Empty states** say what the place is for in one line and offer the one action that fills it.
+
+## Code
+
+- `crates/ui`: tokens (`theme.rs`: `Theme` is runtime data: mode, accent, contrast, density), type, icons, motion
+  helpers, and widgets with no knowledge of slicing. Every widget has a gallery entry.
+- `crates/app/src/state`: everything that can be decided without drawing: the document, commands, the place in use
+  (`Place::{Prepare, Preview, Printers}`), the inspector's page, layout preferences, settings lists, dials, results,
+  sending, connections, questions. No egui types.
+- `crates/app/src/view`: drawing only. `shell.rs` places the regions and computes the free space;
+  one module per region (`top`, `left`, `inspector/…`, `dock`, `stage/…`, `printers/…`, `sheets/…`).
+  A view reads state and runs commands; a view that needs an `if` about meaning is missing a function in `state`.
+- No literal sizes or colors in `view`: tokens only. Positions come from the shell's layout, never from counting.
+- `cargo run -p rslicer-app --example shots -- DIR [name]` renders every screen without a window; look at them
+  after each visual change. A selection is in `docs/screenshots/`.
 
 ## Performance and memory
 
-- Window up first; settings catalogue, presets and thumbnails load on workers. Icons rasterise on first use.
-- The viewport renders to its own texture, and only when camera, scene or size change. Hovering a button never redraws the scene.
+- Window up first; settings catalogue, presets and thumbnails load on workers. Icons rasterize on first use.
+- The scene renders to its own texture, and only when camera, scene or size change. Hovering a button never redraws
+  the scene. The scene's size is the window's: folding panels changes the camera, not the texture.
 - Meshes exist once: `Arc` shared by document, undo history and engine. Undo stores the document tree, not geometry.
 - A toolpath segment is 12 bytes on the GPU: chunk-relative 10 µm positions, width, height, flags and one value for the
-  current colour mode. Changing layer, range, visibility or palette changes uniforms only; changing colour mode rewrites one
-  4-byte stream.
+  current color mode. Changing layer, range, visibility or palette changes uniforms only; changing color mode rewrites
+  one 4-byte stream.
 - The preview consumes the engine's typed move stream. It never parses G-code.
+- Beds, prints on them, meshes, paint and toolpaths are uploaded by workers.
 
-Beds, prints on them, meshes, paint and toolpaths are uploaded by workers. The print of a bed is one channel at 1536 pixels, 3 MB.
-
-Measured on an M4 Pro with `rslicer-app --measure [model.stl]`: first frame about 150 ms after `main`, 138 MB resident when idle
-and no frames at rest. The Stanford bunny (53,000 triangles) takes 131 MB, 250 MB once sliced, and its 590,000 moves turn in 8 ms
-per frame. No more than two frames queue up at the GPU: a covered window is not slowed down by the system.
-
-`cargo run -p rslicer-app --example shots -- DIR [name]` renders every screen without a window; look at them
-after each visual change. A selection is in `docs/screenshots/`.
+Budgets, measured with `rslicer-app --measure [model.stl]` and written here after each larger change: first frame
+≤ 200 ms after `main`, ≤ 160 MB resident when idle, no frames at rest, ≤ 8 ms per frame for 590,000 moves.
