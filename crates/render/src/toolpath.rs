@@ -580,6 +580,28 @@ impl Toolpath {
         Some((m, self.state(change)))
     }
 
+    /// What a color mode shows of move `index`: a number of its [`ColorMode::label`], or of the feature or filament.
+    pub fn value(&self, index: usize, mode: ColorMode) -> Option<f32> {
+        let (step, state) = self.get(index)?;
+        let layer = || self.layers.partition_point(|layer| layer.first as usize <= index).checked_sub(1);
+        let seconds = || Some(self.layers.get(layer()?)?.seconds);
+        Some(match mode {
+            ColorMode::Feature => step.feature as u8 as f32,
+            ColorMode::Filament => state.tool.into(),
+            ColorMode::Speed => step.speed,
+            ColorMode::Flow => step.speed * area(step.width, step.height),
+            ColorMode::Height => step.height,
+            ColorMode::Width => step.width,
+            ColorMode::LayerTime => seconds()?,
+            ColorMode::LayerTimeLog => seconds()?.max(0.01).ln(),
+            ColorMode::Fan => state.fan,
+            ColorMode::Temperature => state.temperature,
+            ColorMode::Acceleration => state.acceleration,
+            ColorMode::Jerk => state.jerk,
+            ColorMode::PressureAdvance => state.pressure_advance,
+        })
+    }
+
     /// The state from a change on.
     fn state(&self, change: usize) -> ToolState {
         self.known[self.states[change].1 as usize]

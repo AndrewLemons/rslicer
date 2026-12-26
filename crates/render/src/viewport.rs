@@ -37,6 +37,13 @@ impl Room {
     }
 }
 
+/// See [`Viewport::pose`].
+#[derive(Clone, Copy)]
+pub struct Pose {
+    camera: Camera,
+    framed: Option<(Aabb, f32)>,
+}
+
 /// A 3D view inside egui. It owns a texture and redraws it only when the scene, the camera or its size change.
 #[derive(Default)]
 pub struct Viewport {
@@ -148,13 +155,31 @@ impl Viewport {
 
     /// Looks from one of the standard sides at what was framed, or at the same place as before.
     pub fn look(&mut self, view: View, animate: bool) {
-        let mut to = self.motion.goal(&self.camera);
-        to.look(view);
+        self.turn(view.angles(), animate);
+    }
+
+    /// The same from any side, as yaw and pitch.
+    pub fn turn(&mut self, (yaw, pitch): (f32, f32), animate: bool) {
+        let to = Camera { yaw, pitch, ..self.motion.goal(&self.camera) };
         if self.framed.is_some() {
             self.aim(to, animate);
         } else {
             self.motion.fly(&mut self.camera, to, animate);
         }
+    }
+
+    /// How the camera stands and what it shows, for coming back to it after something else was on show.
+    pub fn pose(&self) -> Pose {
+        Pose { camera: self.motion.goal(&self.camera), framed: self.framed }
+    }
+
+    pub fn resume(&mut self, pose: Pose) {
+        self.motion.cancel();
+        let free = self.motion.destination(&self.camera);
+        self.camera = Camera { free, ..pose.camera };
+        self.framed = pose.framed;
+        // Panels may have moved since.
+        self.room = None;
     }
 
     /// Forgets what was framed: the user chose something else to look at.
@@ -320,7 +345,8 @@ mod tests {
 
     fn is_clear(view: &Viewport, bounds: &Aabb, room: Room) -> bool {
         let points = covered(view, bounds);
-        room.free.contains_rect(Rect::from_points(&points)) && !room.corner.is_some_and(|c| touches(&points, c))
+        room.free.contains_rect(Rect::from_points(&points))
+            && !room.corner.is_some_and(|c| touches(&points, c))
     }
 
     #[test]

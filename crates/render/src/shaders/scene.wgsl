@@ -238,9 +238,10 @@ fn mesh_world(in: MeshIn) -> vec3f {
         return vec4f(mix(ink, in.color.rgb, 0.35 * step(0.5, stripe)), in.color.a);
     }
     var color = in.color.rgb;
-    if n.z < in.overhang && in.world.z > 0.05 {
-        color = mix(color, g.wrong.rgb, mix(0.35, 0.8, hatching(in.position.xy)));
-    }
+    let is_steep = n.z < in.overhang && in.world.z > 0.05;
+    // Light lines on the color of what is wrong: one of the two shows on filament of any color, red as well.
+    let steep = mix(g.wrong.rgb, vec3f(1.0), 0.6 * hatching(in.position.xy));
+    if is_steep { color = steep; }
     if in.world.z >= in.band.x && in.world.z < in.band.y {
         color = mix(color, g.outline.rgb, 0.6);
     }
@@ -257,6 +258,8 @@ fn mesh_world(in: MeshIn) -> vec3f {
     let up = max(n.z, 0.0);
     let lee = 0.34 * (1.0 - exp(-max(above - 0.15, 0.0) / 5.0)) * up * up;
     var lit = shade(color, n, view) * mix(contact, 1.0, up) * (1.0 - lee);
+    // These look down, where hardly any light is.
+    if is_steep { lit = mix(lit, steep, 0.65); }
     lit = mix(lit, studio(1.0 - in.position.y / g.viewport.y), 0.4 * in.more.x);
     return vec4f(lit, in.color.a);
 }

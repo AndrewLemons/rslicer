@@ -56,6 +56,8 @@ impl Aabb {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum View {
     Default,
+    /// Like the default one, but from below the plate.
+    Beneath,
     Top,
     Bottom,
     Front,
@@ -66,9 +68,10 @@ pub enum View {
 
 impl View {
     /// Yaw and pitch in radians. Yaw 0 looks from +X; −90° looks from the front.
-    fn angles(self) -> (f32, f32) {
+    pub(crate) fn angles(self) -> (f32, f32) {
         let (yaw, pitch): (f32, f32) = match self {
             View::Default => (-65.0, 32.0),
+            View::Beneath => (-65.0, -24.0),
             View::Top => (-90.0, 90.0),
             View::Bottom => (-90.0, -90.0),
             View::Front => (-90.0, 0.0),

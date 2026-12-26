@@ -75,6 +75,7 @@ pub fn navigator(
 fn described(view: View) -> &'static str {
     match view {
         View::Default => "the front and above",
+        View::Beneath => "the front and below",
         View::Top => "top",
         View::Bottom => "below",
         View::Front => "front",

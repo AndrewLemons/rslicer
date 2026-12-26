@@ -479,7 +479,7 @@ fn readout(drag: GizmoDrag, grab: Option<&Grab>) -> String {
             let size = along.map(|grab| (grab.half_size * by).dot(grab.axis.vector()) * 2.0);
             let factor = along.map_or(by.x, |grab| by.dot(grab.axis.vector())) * 100.0;
             match size {
-                Some(size) => format!("{name} {size:.1} mm · {factor:.0}%"),
+                Some(size) => format!("{name} {size:.2} mm · {factor:.0}%"),
                 None => format!("{factor:.0}%"),
             }
         }

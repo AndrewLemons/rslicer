@@ -400,7 +400,7 @@ mod tests {
         let gray = SceneLook { top: [9; 3], bottom: [9; 3], plate: [9; 3], ..SceneLook::light() };
         let picture = |mesh: GpuMesh| {
             let mut camera = Camera::default();
-            camera.fit(&mesh.bounds(), 1.0);
+            camera.fit(&mesh.bounds(), 1.0, 0.92);
             let instance =
                 Instance { selected: true, ..Instance::new(mesh.into(), Mat4::IDENTITY, [200; 3]) };
             let scene = Scene { instances: vec![instance], ..Scene::new(gray) };
@@ -493,7 +493,7 @@ mod tests {
         };
         let mut camera = Camera { orthographic: true, ..Camera::default() };
         camera.look(crate::View::Top);
-        camera.fit(&Aabb::new(Vec3::ZERO, Vec3::new(100.0, 100.0, 0.0)), 1.0);
+        camera.fit(&Aabb::new(Vec3::ZERO, Vec3::new(100.0, 100.0, 0.0)), 1.0, 0.92);
         (scene, camera)
     }
 

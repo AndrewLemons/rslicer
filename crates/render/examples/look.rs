@@ -216,8 +216,8 @@ fn main() {
             window.shoot(&dir.join(file), |ui, state| {
                 let rect = ui.max_rect();
                 let free = Rect::from_min_max(pos2(264.0, 60.0), pos2(1104.0, 828.0));
-                viewport.make_room(rect, free, false);
-                viewport.frame(rect, bounds, false);
+                viewport.make_room(rect, Room::all(free), false);
+                viewport.frame(bounds, 0.92, false);
                 viewport.paint(ui, rect, state, scene(look));
                 for place in panels() {
                     let (texture, part) = viewport.frosted(rect, place).expect("a blurred copy");
@@ -230,7 +230,7 @@ fn main() {
     }
     let small = Renderer::new(&device);
     let mut camera = Camera::default();
-    camera.fit(&plate, 240.0 / 140.0);
+    camera.fit(&plate, 240.0 / 140.0, 0.92);
     let mut scene = prepare(SceneLook::light(), 1);
     scene.beds[0].active = false;
     let size = UVec2::new(240, 140);

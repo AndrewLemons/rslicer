@@ -58,7 +58,7 @@ fn model(device: &wgpu::Device, queue: &wgpu::Queue, renderer: &Renderer) {
     let vase = Arc::new(shared::vase(device, 158));
     let mut target = renderer.target(device, UVec2::new(2880, 1800));
     let mut camera = Camera::default();
-    camera.fit(&Aabb::new(Vec3::ZERO, Vec3::new(256.0, 256.0, 0.0)), 1.6);
+    camera.fit(&Aabb::new(Vec3::ZERO, Vec3::new(256.0, 256.0, 0.0)), 1.6, 0.92);
     let scene = |x: f32, selected| Scene {
         beds: vec![shared::bed(Vec2::ZERO, true, None)],
         instances: vec![Instance {
@@ -128,7 +128,7 @@ fn main() {
     let ramp: Vec<_> = (0..32).map(|i| Ramp::Viridis.color(i as f32 / 31.0)).collect();
     let features: Vec<_> = Feature::ALL.map(|f| FeaturePalette::default().color(f)).into();
     let mut camera = Camera::default();
-    camera.fit(&path.bounds(), 1.5);
+    camera.fit(&path.bounds(), 1.5, 0.92);
     let scene = |gpu: &Arc<GpuToolpath>, layers, visibility| Scene {
         beds: vec![Bed {
             front: 0.0,
@@ -184,7 +184,7 @@ fn main() {
     }
     if let Some(out) = args.get(2) {
         camera.look(View::Default);
-        camera.fit(&path.bounds(), 1.5);
+        camera.fit(&path.bounds(), 1.5, 0.92);
         let image =
             renderer.snapshot(&device, &queue, &scene(&gpu, [0, 400], all), &camera, size).expect("snapshot");
         image::save_buffer(out, &image.rgba, size.x, size.y, image::ColorType::Rgba8).expect("write");
