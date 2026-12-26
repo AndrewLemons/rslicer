@@ -11,8 +11,8 @@ use rslicer_ui::{
 };
 
 use super::{Shell, SystemRequest, menu_row};
-use crate::state::shelf::{Listed, Review, Task};
-use crate::state::workspace::{Details, counted, file_name, in_words, reveal};
+use crate::state::shelf::{Listed, Review, Task, library_id, place_of};
+use crate::state::workspace::{Details, counted, in_words, reveal};
 
 /// How many risks are told before the user asks for all of them.
 const FEW: usize = 6;
@@ -32,19 +32,6 @@ pub struct LibrarySheet {
 struct Creating {
     name: String,
     author: String,
-}
-
-/// `Kim's filaments` is known as `kim-s-filaments`.
-fn id_of(name: &str) -> Option<LibraryId> {
-    let mut id = String::new();
-    for c in name.trim().to_lowercase().chars() {
-        match c {
-            'a'..='z' | '0'..='9' => id.push(c),
-            _ if !id.is_empty() && !id.ends_with('-') => id.push('-'),
-            _ => {}
-        }
-    }
-    id.trim_end_matches('-').parse::<LibraryId>().ok().filter(|id| !id.is_reserved())
 }
 
 impl Shell {
@@ -353,7 +340,7 @@ impl Shell {
             let mut is_open = true;
             text_field(ui, Id::unique("published-name"), hint, &mut name, hint, ui.available_width());
             ui.horizontal(|ui| {
-                let id = id_of(&name);
+                let id = library_id(&name);
                 if ui.add_enabled(id.is_some(), Button::primary("Choose a folder…").compact()).clicked() {
                     let folder = self.workspace.shelf.own_folder();
                     self.publish(&folder, id);
@@ -370,7 +357,7 @@ impl Shell {
             let hint = "Who makes it";
             text_field(ui, Id::unique("library-author"), hint, &mut new.author, hint, width);
             ui.horizontal(|ui| {
-                let id = id_of(&new.name);
+                let id = library_id(&new.name);
                 if ui.add_enabled(id.is_some(), Button::primary("Choose a folder…").compact()).clicked()
                     && let Some(id) = id
                 {
@@ -398,29 +385,7 @@ impl Shell {
     }
 }
 
-/// The part of an address or path that tells one from another. All of it is a hover away.
-fn place_of(source: &Source) -> String {
-    match source {
-        Source::Address(address) => {
-            format!("{}{}", address.host_str().unwrap_or_default(), address.path().trim_end_matches('/'))
-        }
-        Source::Folder(folder) => format!("Folder “{}”", file_name(folder)),
-    }
-}
-
 fn first_upper(text: &str) -> String {
     let mut chars = text.chars();
     chars.next().map(|first| first.to_uppercase().chain(chars).collect()).unwrap_or_default()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn names_of_libraries_become_ids() {
-        assert_eq!(id_of("  Kim's Filaments! ").unwrap().as_str(), "kim-s-filaments");
-        assert!(id_of("rslicer").is_none(), "that is the one in the program");
-        assert!(id_of("my").is_none() && id_of("¿?").is_none());
-    }
 }

@@ -54,6 +54,7 @@ use super::sending::Sending;
 use super::settings_list::{self, Editor, Target};
 use super::settings_view::{SettingsView, Tier};
 use super::shelf::{Imported, Reading, Shelf, Task, Told};
+use super::skipping::Skipping;
 use super::stage::{InspectorPage, LibraryTab, Place, PrinterPage, Sheet, Side, Stage, Surface};
 use crate::engine::{
     self, Calibration, Engine, EngineError, Fix, Opened, Problem, Severity, Shape, SliceRequest, Sliced,
@@ -64,6 +65,7 @@ use session::Session;
 use shaping::Shaped;
 
 pub use super::prefs::{Sent, SentObject};
+pub use calibrating::piece_text;
 pub use connections::{Again, PrinterEntry, Transfer, TransferState, connection_kinds, is_known, transfers};
 pub use ears::EarWork;
 pub use files::{Details, Size};
@@ -75,7 +77,7 @@ pub use matching::{MOST_COLORS, Matching};
 pub use objects::{Grab, HELPERS, angles, kind_label};
 pub use own_settings::{OwnSetting, OwnSettings, Owner, short};
 pub use painting::{Area, Brush, Easel, Medium, Sight, Tip, Touch, brush_band};
-pub use presets::{Named, NozzleChange, Offered, plate_label};
+pub use presets::{Named, NozzleChange, Offered, plate_label, printer_detail};
 pub use risks::in_words;
 pub use risks::{Risk, RiskQuestion, Safe, is_risky};
 pub use scripts::{ScriptAnswer, ScriptQuestion};
@@ -364,6 +366,8 @@ pub struct Workspace {
     pub connecting: Option<Box<ConnectionForm>>,
     /// What was chosen on the page that sends a print.
     pub(super) sending: Sending,
+    /// Objects of a running print that are being given up.
+    pub(super) skipping: Option<Skipping>,
     /// Files that wait to be sent.
     pub parcels: Vec<Parcel>,
     pub(super) questions: Questions,
@@ -442,6 +446,7 @@ impl Workspace {
             draft: None,
             connecting: None,
             sending: Sending::default(),
+            skipping: None,
             parcels: Vec::new(),
             questions: Questions::default(),
             layers: Layers::default(),
@@ -786,6 +791,9 @@ impl Workspace {
         self.sync_ears();
         if *self.stage.page() != InspectorPage::Send {
             self.sending.close();
+        }
+        if self.stage.place() != Place::Printers {
+            self.skipping = None;
         }
         if self.stage.place() != Place::Printers || *self.stage.printer() != PrinterPage::Connection {
             self.connecting = None;

@@ -2,10 +2,8 @@
 
 use std::sync::Arc;
 
-use rslicer_presets::{Kind, Libraries, MyPrinter, Offers, PresetKey};
+use rslicer_presets::{Kind, Libraries, Offers, PresetKey};
 use rslicer_ui::{Icon, SelectItem};
-
-use crate::state::models::nozzles_in_words;
 
 /// A preset in a list.
 #[derive(Clone, Debug, PartialEq)]
@@ -162,17 +160,4 @@ fn description(libraries: &Libraries, process: &PresetKey) -> String {
 pub fn position(rows: &[Row], key: Option<&PresetKey>) -> Option<usize> {
     let key = key?;
     rows.iter().position(|row| row.key == *key)
-}
-
-/// `P1S · 0.4 mm`, without what the name says already.
-pub fn printer_detail(printer: &MyPrinter) -> String {
-    let Ok(details) = &printer.details else { return "Cannot be used now".into() };
-    let nozzles = nozzles_in_words(&details.facts);
-    let model =
-        details.model.as_ref().map(|(_, name)| name).filter(|name| !printer.name.contains(name.as_str()));
-    [model.cloned().unwrap_or_default(), nozzles]
-        .into_iter()
-        .filter(|text| !text.is_empty())
-        .collect::<Vec<_>>()
-        .join(" · ")
 }

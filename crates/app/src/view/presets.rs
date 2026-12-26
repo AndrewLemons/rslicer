@@ -1,7 +1,7 @@
 //! The sheet for printers and presets: what the user has, and what the libraries offer.
 
 use egui::{Id, Popup, Rect, ScrollArea, Sense, Ui, UiBuilder, WidgetInfo, pos2, vec2};
-use rslicer_presets::check::{Finding, FindingKind, Severity, check_library};
+use rslicer_presets::check::{Finding, Severity, check_library};
 use rslicer_presets::{Installed, Kind, MyPrinter, OwnLibrary, PresetKey};
 use rslicer_ui::theme::{RADIUS, Type, colors, focus_ring};
 use rslicer_ui::{
@@ -11,13 +11,15 @@ use rslicer_ui::{
 
 use super::gpu::Slot;
 use super::images::Images;
-use super::pickers::{Row, printer_detail};
-use super::setup::{flow_label, nozzle_choice};
+use super::pickers::Row;
+use super::setup::nozzle_choice;
 use super::{Shell, SystemRequest, menu_row};
 use crate::state::catalogue::Scope;
 use crate::state::models::{Model, Models, with_nozzle};
+use crate::state::nozzles::flow_label;
+use crate::state::shelf::finding_text;
 use crate::state::stage::{LibraryTab, Sheet, Surface};
-use crate::state::workspace::{Details, Offered, counted, open_text, reveal, sentence};
+use crate::state::workspace::{Details, Offered, counted, open_text, printer_detail, reveal, sentence};
 
 const ROW: f32 = 34.0;
 const CARD: f32 = 132.0;
@@ -154,7 +156,7 @@ impl Shell {
         let mut sections: Vec<(String, Vec<String>)> = Vec::new();
         for finding in serious {
             let line = if finding.line > 0 { format!("Line {}: ", finding.line) } else { String::new() };
-            let text = format!("{line}{}", in_plain_words(&finding.kind));
+            let text = format!("{line}{}", finding_text(&finding.kind));
             match sections.iter_mut().find(|(file, _)| *file == finding.file) {
                 Some((_, lines)) => lines.push(text),
                 None => sections.push((finding.file.clone(), vec![text])),
@@ -659,34 +661,6 @@ fn makers(models: &Models) -> Vec<(&str, usize)> {
     makers
 }
 
-/// What is wrong with a file, for those who do not know how it is made.
-fn in_plain_words(kind: &FindingKind) -> String {
-    let text = match kind {
-        FindingKind::Dangling { to, .. } => format!("It builds on “{to}”, which does not exist"),
-        FindingKind::DuplicateId { id, other } => {
-            format!("It has the same id as {other}, “{id}”. Only that one is used")
-        }
-        FindingKind::EmptyName => "It has no name".into(),
-        FindingKind::Cycle(_) => "It builds on itself by way of others".into(),
-        FindingKind::Undeclared { library, .. } => {
-            format!("It uses the library “{library}”, which your presets do not list")
-        }
-        other => other.to_string(),
-    };
-    let mut quotes = 0;
-    let quoted: String = text
-        .chars()
-        .map(|c| match c {
-            '`' => {
-                quotes += 1;
-                if quotes % 2 == 1 { '“' } else { '”' }
-            }
-            c => c,
-        })
-        .collect();
-    sentence(quoted)
-}
-
 fn heading(ui: &mut Ui, title: &str) {
     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), ROW), Sense::hover());
     let at = rect.left_bottom() + vec2(2.0, -10.0);
@@ -745,21 +719,4 @@ fn printer_card(ui: &mut Ui, texture: Option<&egui::TextureHandle>, rect: Rect, 
     truncated(&mut below, &model.name, Type::Small, c.ink);
     focus_ring(ui, &response, rect);
     response.clicked()
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn findings_are_told_without_the_words_of_the_format() {
-        let kind = FindingKind::Dangling {
-            field: "extends",
-            kind: Kind::Filament,
-            to: PresetKey { library: "rslicer".parse().unwrap(), id: "nobody/pla".parse().unwrap() },
-        };
-        assert_eq!(in_plain_words(&kind), "It builds on “rslicer:nobody/pla”, which does not exist");
-        let kind = FindingKind::Misplaced { expected: "filaments/pla.toml".into() };
-        assert_eq!(in_plain_words(&kind), "This file belongs at “filaments/pla.toml”");
-    }
 }

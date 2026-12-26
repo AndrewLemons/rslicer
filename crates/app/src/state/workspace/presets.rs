@@ -10,7 +10,7 @@ use rslicer_presets::{
 
 use super::*;
 use crate::state::guide::dials::{self, Dial};
-use crate::state::models::{BAMBU, Model};
+use crate::state::models::{BAMBU, Model, nozzles_in_words};
 use crate::state::origins::{self, Origin};
 use crate::state::prefs::{Damage, LastUsed, parse_key};
 use crate::state::project::{first_color, gather_changes};
@@ -64,6 +64,19 @@ pub enum NozzleChange {
     Size(f64),
     Flow(String),
     Material(String),
+}
+
+/// `P1S · 0.4 mm`, without what the name says already.
+pub fn printer_detail(printer: &MyPrinter) -> String {
+    let Ok(details) = &printer.details else { return "Cannot be used now".into() };
+    let nozzles = nozzles_in_words(&details.facts);
+    let model =
+        details.model.as_ref().map(|(_, name)| name).filter(|name| !printer.name.contains(name.as_str()));
+    [model.cloned().unwrap_or_default(), nozzles]
+        .into_iter()
+        .filter(|text| !text.is_empty())
+        .collect::<Vec<_>>()
+        .join(" · ")
 }
 
 /// One for all tools if they have the same.

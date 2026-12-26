@@ -18,7 +18,7 @@ use rslicer_ui::{
 
 use super::images::Images;
 use super::presets::fit;
-use super::{Shell, duration, menu_row, tone_look};
+use super::{Shell, menu_row, tone_look};
 use crate::printers::{AttemptState, open_page, spools};
 use crate::state::connecting::{CertificateQuestion, ConnectionForm};
 use crate::state::printer::{
@@ -26,11 +26,8 @@ use crate::state::printer::{
 };
 use crate::state::stage::{PrinterPage, Surface};
 use crate::state::workspace::{
-    Again, Pending, Transfer, TransferState, connection_kinds, is_known, sentence, transfers,
+    Again, Pending, Transfer, TransferState, connection_kinds, is_known, transfers,
 };
-
-/// Pictures older than this get their age written on them. Some printers send less than one a second.
-const FRESH: Duration = Duration::from_secs(5);
 
 #[derive(Default)]
 pub struct PrinterSheet {
@@ -38,7 +35,6 @@ pub struct PrinterSheet {
     /// The picture of the camera on the graphics card, and which one it is.
     camera: Option<(String, u64, TextureHandle)>,
     is_camera_off: bool,
-    pub(super) skipping: Option<super::skipping::Skipping>,
     pub(super) spool: Option<super::spool_edit::SpoolEdit>,
 }
 
@@ -283,7 +279,7 @@ impl Shell {
                 self.movement(ui, id, &status);
             }
         });
-        self.skipping_dialog(ui, id, &status);
+        self.skipping_dialog(ui);
         self.spool_dialog(ui, id);
         ui.add_space(6.0);
         hairline(ui);
@@ -370,18 +366,10 @@ impl Shell {
             ui.painter().rect_filled(plate, CornerRadius::same(4), Color32::from_black_alpha(190));
             ui.painter().galley(plate.min + vec2(8.0, 4.0), galley, Color32::WHITE);
         };
-        let age = sight.picture.as_ref().map(|picture| picture.taken.elapsed());
-        if sight.is_video {
-            say("This camera sends video in a format that rslicer cannot show yet.");
-        } else if let Some(problem) = &sight.problem {
-            let old = age.map(|age| format!("Picture from {} ago. ", duration(age.as_secs_f32())));
-            say(&format!("{}{}", old.unwrap_or_default(), sentence(problem.to_string())));
-        } else if let Some(age) = age.filter(|age| *age > FRESH) {
-            say(&format!("Picture from {} ago", duration(age.as_secs_f32())));
-        } else if age.is_none() {
-            say("Waiting for the camera");
+        if let Some(text) = printer::camera_text(&sight) {
+            say(&text);
         }
-        if age.is_some() {
+        if sight.picture.is_some() {
             // The age goes on even if nothing new arrives.
             ui.ctx().request_repaint_after(Duration::from_secs(1));
         }
@@ -425,11 +413,9 @@ impl Shell {
                 }
             }
             if controls.skip_objects && self.workspace.skippable(id, status).is_some() {
-                let waits = |wish: &Order| matches!(wish, Order::SkipObjects(_)).then_some(());
-                let waits = self.printers.wished(id, waits).is_some();
                 let button = Button::new("Skip objects…").icon(Icon::SquareDashed);
-                if ui.add_enabled(!waits, button).clicked() {
-                    self.sheets.printers.skipping = Some(super::skipping::Skipping::new(id, job.id.clone()));
+                if ui.add_enabled(self.workspace.can_skip(&self.printers, id), button).clicked() {
+                    self.workspace.begin_skipping(&self.printers, id);
                 }
             }
             if let Some(button) = printer::stop(&self.printers, id, status, controls) {

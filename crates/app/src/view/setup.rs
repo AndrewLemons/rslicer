@@ -3,20 +3,19 @@
 use std::sync::Arc;
 
 use egui::{Id, Popup, Rect, ScrollArea, Sense, StrokeKind, Ui, WidgetInfo, vec2};
-use rslicer_config::keys;
 use rslicer_presets::Kind;
 use rslicer_ui::theme::{RADIUS, Type, colors, focus_ring};
 use rslicer_ui::{
     Button, Icon, Pick, Select, SelectItem, icon_button, label, label_color, segmented, swatch, truncated,
 };
 
-use super::pickers::{Rows, position, printer_detail};
+use super::pickers::{Rows, position};
 use super::{Shell, bytes, rgb};
 use crate::state::catalogue::Scope;
 use crate::state::models::nozzles_in_words;
 use crate::state::project::{FILAMENT_COLORS, color};
 use crate::state::stage::{LibraryTab, Sheet, Surface};
-use crate::state::workspace::{NozzleChange, plate_label};
+use crate::state::workspace::{NozzleChange, plate_label, printer_detail};
 
 /// Room for the names of the lines, with the gap after them.
 const NAMES: f32 = 70.0;
@@ -105,81 +104,52 @@ impl Shell {
         let c = colors(ui);
         let width = nozzle_width(ui, text);
         let response = ui.add(Button::new(text).min_width(width));
-        let about = self.nozzle_text();
+        let about = self.workspace.nozzle_text();
         response.widget_info(|| WidgetInfo::labeled(egui::Role::Button, true, format!("Nozzle: {about}")));
         Popup::menu(&response).close_behavior(egui::PopupCloseBehavior::CloseOnClickOutside).show(|ui| {
             ui.set_width(236.0);
             ui.spacing_mut().item_spacing = vec2(6.0, 6.0);
-            let Some(section) = self.workspace.printer_section().cloned() else { return };
-            let installed = self.workspace.installed();
             let mut change = None;
-            for (tool, facts) in installed.iter().enumerate() {
-                if tool > 0 {
+            for card in self.workspace.nozzle_cards() {
+                if card.tool > 0 {
                     ui.add_space(6.0);
                 }
-                let name = if installed.len() > 1 { format!("Nozzle {}", tool + 1) } else { "Nozzle".into() };
-                label(ui, &name, Type::Strong);
+                label(ui, &card.title, Type::Strong);
                 ui.horizontal_wrapped(|ui| {
-                    for &size in &section.nozzles {
-                        let is_on = facts.nozzle.is_some_and(|now| (now - size).abs() < 1e-6);
+                    for &(size, is_on) in &card.sizes {
                         if nozzle_choice(ui, size, is_on).clicked() && !is_on {
-                            change = Some((tool, NozzleChange::Size(size)));
+                            change = Some((card.tool, NozzleChange::Size(size)));
                         }
                     }
                 });
-                if section.nozzle_flows.len() > 1 {
-                    let mut flow =
-                        section.nozzle_flows.iter().position(|f| Some(f) == facts.nozzle_flow.as_ref());
-                    let names: Vec<String> =
-                        section.nozzle_flows.iter().map(|flow| flow_label(flow)).collect();
-                    let options: Vec<_> =
-                        names.iter().enumerate().map(|(i, name)| (Some(i), name.as_str())).collect();
+                if !card.flows.is_empty() {
+                    let mut flow = card.flows.iter().position(|flow| flow.is_on);
+                    let flows = card.flows.iter().enumerate();
+                    let options: Vec<_> = flows.map(|(i, flow)| (Some(i), flow.label.as_str())).collect();
                     label_color(ui, "Flow", Type::Small, c.ink_2);
                     if segmented(ui, &mut flow, &options, true)
                         && let Some(flow) = flow
                     {
-                        change = Some((tool, NozzleChange::Flow(section.nozzle_flows[flow].clone())));
+                        change = Some((card.tool, NozzleChange::Flow(card.flows[flow].value.clone())));
                     }
                 }
-                let materials =
-                    keys::NOZZLE_MATERIAL.id.def().choices.iter().filter(|m| m.value != "undefined");
-                let materials: Vec<_> = materials.collect();
-                let items: Vec<_> =
-                    materials.iter().map(|material| SelectItem::new(material.label)).collect();
-                let current =
-                    materials.iter().position(|m| Some(m.value) == facts.nozzle_material.as_deref());
+                let items: Vec<_> = card.materials.iter().map(|m| SelectItem::new(&m.label)).collect();
+                let current = card.materials.iter().position(|material| material.is_on);
                 label_color(ui, "Made of", Type::Small, c.ink_2);
-                let select = Select::new("What the nozzle is made of", Id::unique(("nozzle-material", tool)));
-                if let (_, Some(i)) = select.width(236.0).placeholder("Not known").show(ui, &items, current) {
-                    change = Some((tool, NozzleChange::Material(materials[i].value.to_owned())));
+                let id = Id::unique(("nozzle-material", card.tool));
+                let select = Select::new("What the nozzle is made of", id).width(236.0);
+                if let (_, Some(i)) = select.placeholder("Not known").show(ui, &items, current) {
+                    change = Some((card.tool, NozzleChange::Material(card.materials[i].value.clone())));
                 }
             }
             if !self.workspace.is_own_printer() {
                 label_color(ui, "Only for this project: the printer came with it.", Type::Small, c.ink_3);
             }
             if let Some((tool, change)) = change {
-                match self.workspace.with_nozzle(tool, &change) {
-                    Some(installed) => self.workspace.install(installed),
-                    None => self.workspace.fail("The printer cannot have such a nozzle."),
-                }
+                self.workspace.change_nozzle(tool, &change);
             }
         });
         response.on_hover_text(about);
-    }
-
-    /// All that is known about the nozzles that are installed.
-    fn nozzle_text(&self) -> String {
-        let of = |facts: &rslicer_presets::Facts| {
-            let size = facts.nozzle.map(|size| format!("{size} mm"));
-            let flow = facts.nozzle_flow.as_deref().filter(|flow| *flow != "standard").map(flow_label);
-            let choices = keys::NOZZLE_MATERIAL.id.def().choices.iter().filter(|m| m.value != "undefined");
-            let material = facts.nozzle_material.as_deref();
-            let material = material
-                .and_then(|word| choices.clone().find(|m| m.value == word))
-                .map(|m| m.label.to_lowercase());
-            [size, flow, material].into_iter().flatten().collect::<Vec<_>>().join(", ")
-        };
-        self.workspace.installed().iter().map(of).collect::<Vec<_>>().join(" and ")
     }
 
     fn plate_line(&mut self, ui: &mut Ui, width: f32) {
@@ -313,21 +283,6 @@ fn named(ui: &mut Ui, name: &str) {
 fn nozzle_width(ui: &Ui, text: &str) -> f32 {
     let galley = ui.painter().layout_no_wrap(text.to_owned(), Type::Body.font(), colors(ui).ink);
     (galley.size().x + 20.0).ceil()
-}
-
-/// What people call the flow type of a nozzle.
-pub(super) fn flow_label(flow: &str) -> String {
-    match flow {
-        "standard" => "Standard".into(),
-        "high" => "High flow".into(),
-        "extra_high" => "Extra high".into(),
-        "e3d_high" => "E3D high flow".into(),
-        other => {
-            let text = other.replace('_', " ");
-            let mut chars = text.chars();
-            chars.next().map(|first| first.to_uppercase().chain(chars).collect()).unwrap_or_default()
-        }
-    }
 }
 
 /// A size to choose. The dots have the proportions of the openings.

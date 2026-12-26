@@ -1,7 +1,7 @@
 //! The user's printers on the network. [`Printers`] is used from the interface's thread and never blocks it: everything
 //! that waits for a printer runs on a runtime of its own, which does not exist before the first printer is needed.
 
-mod camera;
+pub(crate) mod camera;
 pub mod pretend;
 pub mod spools;
 

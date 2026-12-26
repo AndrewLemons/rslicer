@@ -5,6 +5,19 @@ use rslicer_model::{Placement, Trial};
 use super::*;
 use crate::engine::{Wish, value_text};
 
+/// What it says on a piece.
+pub fn piece_text(trial: &Trial, index: usize) -> String {
+    let value = trial.values[index];
+    match trial.kind {
+        Calibration::FlowRate => {
+            let usual = trial.values[trial.values.len() / 2];
+            let percent = ((value / usual - 1.0) * 100.0).round();
+            if percent == 0.0 { "0".into() } else { format!("{percent:+}") }
+        }
+        kind => value_text(kind, value),
+    }
+}
+
 impl Workspace {
     /// The settings without those of the plate that is open, which can be another test.
     fn untouched(&self) -> SliceRequest {

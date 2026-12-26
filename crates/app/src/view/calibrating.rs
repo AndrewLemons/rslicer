@@ -7,7 +7,7 @@ use rslicer_ui::{Button, Icon, NumberField, Select, SelectItem, hairline, label,
 
 use super::Shell;
 use crate::engine::{Calibration, about, value_text};
-use crate::state::workspace::short;
+use crate::state::workspace::{piece_text, short};
 
 /// What was chosen and typed so far.
 #[derive(Default)]
@@ -147,7 +147,7 @@ impl Shell {
                     best = trial.index_at(height);
                 }
             } else {
-                let names: Vec<_> = (0..trial.values.len()).map(|i| piece(trial, i)).collect();
+                let names: Vec<_> = (0..trial.values.len()).map(|i| piece_text(trial, i)).collect();
                 let items: Vec<_> = names.iter().map(|name| SelectItem::new(name)).collect();
                 if let Some(Reading::Piece(index)) = reading {
                     best = Some(index).filter(|index| *index < items.len());
@@ -166,18 +166,5 @@ impl Shell {
             }
         });
         self.sheets.calibrating.reading = reading.map(|reading| (plate, reading));
-    }
-}
-
-/// What it says on a piece.
-fn piece(trial: &Trial, index: usize) -> String {
-    let value = trial.values[index];
-    match trial.kind {
-        Calibration::FlowRate => {
-            let usual = trial.values[trial.values.len() / 2];
-            let percent = ((value / usual - 1.0) * 100.0).round();
-            if percent == 0.0 { "0".into() } else { format!("{percent:+}") }
-        }
-        kind => value_text(kind, value),
     }
 }

@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, OnceLock};
 
+use rslicer_presets::check::FindingKind;
 use rslicer_presets::sources::{
     ContentHash, DiskState, Fetch, FetchError, Https, NewLibrary, Opened, Pending, Release, Source,
     SourceError, Sources, Staged, Update,
@@ -21,6 +22,57 @@ use tempfile::TempDir;
 use super::models::Models;
 use super::workspace::risks::of_file;
 use super::workspace::{file_name, sentence};
+
+/// What is wrong with a file, for those who do not know how it is made.
+pub fn finding_text(kind: &FindingKind) -> String {
+    let text = match kind {
+        FindingKind::Dangling { to, .. } => format!("It builds on “{to}”, which does not exist"),
+        FindingKind::DuplicateId { id, other } => {
+            format!("It has the same id as {other}, “{id}”. Only that one is used")
+        }
+        FindingKind::EmptyName => "It has no name".into(),
+        FindingKind::Cycle(_) => "It builds on itself by way of others".into(),
+        FindingKind::Undeclared { library, .. } => {
+            format!("It uses the library “{library}”, which your presets do not list")
+        }
+        other => other.to_string(),
+    };
+    let mut quotes = 0;
+    let quoted: String = text
+        .chars()
+        .map(|c| match c {
+            '`' => {
+                quotes += 1;
+                if quotes % 2 == 1 { '“' } else { '”' }
+            }
+            c => c,
+        })
+        .collect();
+    sentence(quoted)
+}
+
+/// `Kim's filaments` is known as `kim-s-filaments`.
+pub fn library_id(name: &str) -> Option<LibraryId> {
+    let mut id = String::new();
+    for c in name.trim().to_lowercase().chars() {
+        match c {
+            'a'..='z' | '0'..='9' => id.push(c),
+            _ if !id.is_empty() && !id.ends_with('-') => id.push('-'),
+            _ => {}
+        }
+    }
+    id.trim_end_matches('-').parse::<LibraryId>().ok().filter(|id| !id.is_reserved())
+}
+
+/// The part of an address or path that tells one from another. All of it is a hover away.
+pub fn place_of(source: &Source) -> String {
+    match source {
+        Source::Address(address) => {
+            format!("{}{}", address.host_str().unwrap_or_default(), address.path().trim_end_matches('/'))
+        }
+        Source::Folder(folder) => format!("Folder “{}”", file_name(folder)),
+    }
+}
 
 /// The network, which is only prepared when something is fetched.
 pub struct Web;
@@ -634,5 +686,29 @@ fn of_update(id: &LibraryId, update: Update) -> Told {
             Told { text: Some(format!("“{id}” is up to date")), ..Told::default() }
         }
         Update::Staged(staged) => of_staged(&staged),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn findings_are_told_without_the_words_of_the_format() {
+        let kind = FindingKind::Dangling {
+            field: "extends",
+            kind: Kind::Filament,
+            to: PresetKey { library: "rslicer".parse().unwrap(), id: "nobody/pla".parse().unwrap() },
+        };
+        assert_eq!(finding_text(&kind), "It builds on “rslicer:nobody/pla”, which does not exist");
+        let kind = FindingKind::Misplaced { expected: "filaments/pla.toml".into() };
+        assert_eq!(finding_text(&kind), "This file belongs at “filaments/pla.toml”");
+    }
+
+    #[test]
+    fn names_of_libraries_become_ids() {
+        assert_eq!(library_id("  Kim's Filaments! ").unwrap().as_str(), "kim-s-filaments");
+        assert!(library_id("rslicer").is_none(), "that is the one in the program");
+        assert!(library_id("my").is_none() && library_id("¿?").is_none());
     }
 }

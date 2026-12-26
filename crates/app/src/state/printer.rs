@@ -1,5 +1,7 @@
 //! What a printer reports, in the user's words, and what can be ordered of it now.
 
+use std::time::Duration;
+
 use rslicer_device::{
     Activity, Axis, Command as Order, Controls, Error, Fan, FilamentSlot, FilamentUnit, Link, PrinterStatus,
     Severity, SlotId, SpeedControl, SpeedLevel, UnitKind,
@@ -8,7 +10,27 @@ use rslicer_device::{
 use super::result::duration;
 use super::tone::Tone;
 use super::workspace::sentence;
+use crate::printers::camera::Sight;
 use crate::printers::{Printers, spools};
+
+/// Pictures older than this get their age written on them. Some printers send less than one a second.
+const FRESH: Duration = Duration::from_secs(5);
+
+/// What to write over the picture of a camera.
+pub fn camera_text(sight: &Sight) -> Option<String> {
+    let age = sight.picture.as_ref().map(|picture| picture.taken.elapsed());
+    let old = age.map(|age| format!("Picture from {} ago", duration(age.as_secs_f32())));
+    if sight.is_video {
+        Some("This camera sends video in a format that rslicer cannot show yet.".into())
+    } else if let Some(problem) = &sight.problem {
+        let old = old.map(|old| old + ". ").unwrap_or_default();
+        Some(old + &sentence(problem.to_string()))
+    } else if age.is_none() {
+        Some("Waiting for the camera".into())
+    } else {
+        old.filter(|_| age.is_some_and(|age| age > FRESH))
+    }
+}
 
 /// How a printer is doing.
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
