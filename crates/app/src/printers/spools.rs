@@ -79,12 +79,17 @@ fn run_out(code: &str) -> Option<SlotId> {
     (is_empty && id.slot < 4).then_some(id)
 }
 
+/// The slots that a printer says have run out.
+pub fn empty_slots(status: &PrinterStatus) -> Vec<SlotId> {
+    // Printers go on reporting a fault for a while after it was dealt with.
+    let faults = status.faults.iter().filter(|_| status.activity != Activity::Printing);
+    faults.filter_map(|fault| run_out(&fault.code)).collect()
+}
+
 /// Every spool of a printer, those of changers first. A slot whose filament has run out counts as empty, although the
 /// changer still says what was in it.
 pub fn spools(status: &PrinterStatus) -> Vec<Spool> {
-    // Printers go on reporting a fault for a while after it was dealt with.
-    let faults = status.faults.iter().filter(|_| status.activity != Activity::Printing);
-    let empty: Vec<SlotId> = faults.filter_map(|fault| run_out(&fault.code)).collect();
+    let empty = empty_slots(status);
     let of = |unit: &FilamentUnit| {
         let spool = |slot: &FilamentSlot| {
             let id = SlotId { unit: unit.id, slot: slot.index };

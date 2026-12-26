@@ -75,7 +75,7 @@ Reference size 1440 × 900 pt. All numbers are points at 100% scale.
 
 ```
  ┌──────────────────────────────────────────── scene, edge to edge ───────────────────────────────────────────┐
- │ ╭ ● ● ●  ▯ Bracket set  ↶ ↷ ╮      ╭ Prepare · Preview │ Printers   ⌕ Search anything ⌘K ╮   ╭ ● P1S Ready ▾  [ Slice plate │▾] ╮ │
+ │ ╭ ● ● ●  ▯ Bracket set  ↶ ↷ ╮      ╭ Prepare · Preview · Printers │ ⌕ Search anything ⌘K ╮   ╭ ● P1S Ready ▾  [ Slice plate │▾] ╮ │
  │ ╭ Plates ─────────────────╮                                                         ╭ P1S · 0.4 mm · Textured PEI ▾ ╮ │
  │ │ ▣ ▣ +                   │               ╭ Lay flat · Duplicate · ② ▾ · ⋯ ╮        │ ① PLA Basic  ② PLA Matte  +   │ │
  │ ├ Objects ────────────────┤                        (at the selection)               │ Fine · Standard · Draft · More │ │
@@ -97,10 +97,11 @@ Reference size 1440 × 900 pt. All numbers are points at 100% scale.
 - **Top row**, 44 pt high, three capsules:
   - *Project* (as wide as the left panel): window buttons, fold the left panel, the project's name (click: rename; its
     menu: save, save as, recent, reveal), undo, redo.
-  - *Places* (centered on the window): `Prepare · Preview` and, set apart by a hairline, `Printers`; then the search
-    field *Search anything ⌘K*. Prepare and Preview are two views of the project. Printers is a place of its own.
-  - *Next* (as wide as the inspector): the printer chip (state dot, name, state; click opens Printers on that printer;
-    its menu lists the user's printers) and the primary button with its menu.
+  - *Places* (centered on the window): `Prepare · Preview · Printers`, one control; then, set apart by a hairline, the
+    search field *Search anything ⌘K*. Prepare and Preview are two views of the project. Printers is a place of its own.
+  - *Next* (as wide as the inspector): the printer chip (state sign, name, state; click opens Printers on that printer;
+    its menu lists the user's printers) and the primary button with its menu. In Printers both are about the printer on
+    show, and the project's name steps back.
 - **Left panel**, 248 pt (200–360), foldable (⌘⌥1): *Plates* (thumbnails in a row, a check mark when sliced and up to
   date, `+`), *Objects* (tree), and in Preview *Toolpaths* (legend). A footer row holds what is not part of the loop:
   *Calibrate*, *Library* (printers, filaments, quality presets, libraries of others), and the gear (Preferences).
@@ -116,12 +117,11 @@ Reference size 1440 × 900 pt. All numbers are points at 100% scale.
 - **Narrow windows**: below 1180 pt the left panel folds by itself; below 980 pt the tool dock shows icons without
   labels. Minimum 900 × 600.
 - **Who gives way in the top row**: the primary button never does. *Next* and *Project* are as wide as the panel below
-  them, or wider where the names in them need it. *Places* gives up the search field for an icon, then the word
-  *Printers*, then the words of the views; on very
-  small screens at a large scale undo and redo stay in the menus. The printer's state gets shorter, then is left to its sign; names lose their
-  middle last, and are told in full on hover. The button means the project everywhere, in Printers too.
+  them, or wider where the names in them need it. *Places* gives up the search field for an icon,
+  then its words; on very small screens at a large scale undo and redo stay in the menus. The printer's state gets shorter,
+  then is left to its sign; names lose their middle last, keep six letters at least, and are told in full on hover.
 - **Pages that need room** (Library, Preferences, Shortcuts, Calibrate, first run) open as a *sheet*: a panel centered
-  on the stage, at most 880 × 640, with the scene dimmed behind it. Esc closes it. They are not modal for jobs: slicing
+  on the stage (on the window below 1180 pt, so that no side panel is covered by half), at most 880 × 640, with the scene dimmed behind it. Esc closes it. They are not modal for jobs: slicing
   goes on.
 - There is no home screen. An empty project shows the plate and, centered on it, a drop target: *Drop a model here*,
   *Open…*, recent files and basic shapes. The dock and the inspector's settings stay quiet until there is something to
@@ -167,15 +167,20 @@ Reference size 1440 × 900 pt. All numbers are points at 100% scale.
 
 A place of its own, usable with an empty project: watching a print, loading filament, calibrating, maintenance.
 
-- **Left panel** lists the user's printers (picture, name, state, progress) and *Add a printer*. Several printers:
-  the stage shows a grid of cards; a click opens one.
+- **Left panel** lists the user's printers (picture, name, state, progress) and *Add a printer*; the project's is marked.
+  Several printers: the stage shows *All printers* as cards, those that need somebody first: the plate that is printed or
+  the printer, a ring with the percentage, the job, when it is done, the loaded spools, one action. Chips above them count
+  what they do, and show only those.
 - **Stage** shows the printer: the camera picture large, or the printer's picture when there is none; the running job
-  with progress, layer, time left, and *Pause*, *Stop*, *Skip objects*.
+  with progress, layer, time left, and *Pause*, *Stop*, *Skip objects*. A printer that is free offers to load and unload
+  filament and to print the last file again. What has to be known (a fault, a lock, a file that did not arrive) is a tinted
+  strip across the top of that card, with its remedy.
 - **Inspector** holds the controls in sections: *Temperatures*, *Spools* (AMS and external; load, unload, name a
   spool), *Move* (jog, home), *Fans and speed*, *Maintenance* (calibrations of the printer, whatever its firmware
   offers), *Connection* (address, access code, certificate), *Profile* (the printer's settings: the same rows as in
   *All settings · Printer*).
-- The printer chip in the top row is always visible: `● P1S Ready`, `◔ P1S 42% · 1 h 03 left`, `▲ P1S Paused: …`.
+- The printer chip in the top row is always visible: `● P1S Ready`, `◔ P1S 43% · 1 h 32 min`, `▲ P1S Paused`; why it
+  paused is said on its page. A printer that was never connected has a dashed ring.
 - Nothing connects to a printer before the user opens Printers or sends a print.
 
 ### The primary button
@@ -188,12 +193,19 @@ A place of its own, usable with an empty project: watching a print, loading fila
 | Slicing | progress inside the button, with *Cancel* | |
 | Sliced, a printer is connected | *Print* (opens *Send* in the inspector) | Export G-code… · Send without printing |
 | Sliced, no printer | *Export G-code…* | Add a printer… |
+| *Problems* is open | the first remedy: *Arrange* | Slice anyway, where that is safe |
+| *Send* is open | *Start print*, or what is missing: *Choose a spool*, *Unload and print* | |
+| In Printers | the next step of the printer on show: *Connect*, *Print a file…*, *Pause*, *Resume*; nothing that spoils a print | |
+| In Printers, without a printer | *Add a printer* | |
+
+When it turns into another button, it ignores clicks for 0.4 s: they were meant for what it was before.
 
 *Send* is an inspector page: the plate's name and picture, each filament mapped to a spool by material and color
 (a spool of another material is never chosen for the user: the button stays *Choose a spool* until it is; the
 same material in another color is proposed, with both swatches side by side and a remark in the warning tone,
-because the colors of a project are often only for the screen), options that the printer
-offers, and *Start print*. After sending, the chip shows the progress and a toast offers *Watch*.
+because the colors of a project are often only for the screen), and options that the printer offers. The page has no
+button of its own to print: that is the primary one. Another way out stands beside its reason (*Print anyway*). While the file is on
+its way the chip shows how far it is; one toast then says what became of it, with *Watch* if it prints.
 
 ## Setup card
 
@@ -362,8 +374,11 @@ is drawn in the color of the grid. A person can see which plate the settings are
 - Each print sent to a Bambu printer in the local network gets a number in its file name, because the printer tells prints
   apart by nothing else.
 - **Orders that spoil a print are asked for first**: stopping, skipping objects. They name the print and are sent only while
-  that print is still running. Objects to skip are chosen on a map of the plate, or in a list, for prints started from here.
-- A file that failed can be sent again only while the spools chosen for it are known to be in the printer still.
+  that print is still running. *Emergency stop* is the exception: it stands alone in the printer's header and acts at once,
+  because a second can cost more than a print. Objects to skip are chosen on a map of the plate, or in a list, for prints started from here.
+- **Not enough filament is said, not forbidden**: *A1 has about 40 g, this needs 64 g*, where the printer reports it.
+- A file that failed can be sent again only while the spools chosen for it are known to be in the printer still. If the sliced
+  file is gone, the way out is *Slice again*.
 - Nothing connects to a printer before the user looks at printers or prints.
 
 ## Trust

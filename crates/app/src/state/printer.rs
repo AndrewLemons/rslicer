@@ -13,6 +13,9 @@ use super::workspace::sentence;
 use crate::printers::camera::Sight;
 use crate::printers::{Printers, spools};
 
+/// Why a printer without Developer Mode gets no orders.
+pub const LOCKED: &str = "This printer can be watched but not controlled yet.";
+
 /// Pictures older than this get their age written on them. Some printers send less than one a second.
 const FRESH: Duration = Duration::from_secs(5);
 
@@ -144,7 +147,7 @@ pub fn progress_facts(status: &PrinterStatus) -> Option<String> {
     Some(text)
 }
 
-/// The state in words that take less room, down to one or two. None if the long form is that short already.
+/// The state in words that take less room, the shortest last. There is always a word, as a sign alone says little.
 pub fn brief_texts(mood: Mood, status: Option<&PrinterStatus>) -> Vec<String> {
     let progress = status.filter(|status| status.activity.is_busy()).and_then(|status| {
         let left = status.job.as_ref()?.remaining.filter(|left| !left.is_zero());
@@ -153,8 +156,6 @@ pub fn brief_texts(mood: Mood, status: Option<&PrinterStatus>) -> Vec<String> {
     });
     match (mood, progress) {
         (Mood::Printing, Some((with_time, done))) => with_time.into_iter().chain([done]).collect(),
-        // The sign beside it says that nothing is wrong, and there is nothing to know but the name.
-        (Mood::NotConnected | Mood::Connecting | Mood::Offline | Mood::Online | Mood::Ready, _) => Vec::new(),
         (Mood::GettingReady, _) => vec![mood.label().into(), "Starting".into()],
         (Mood::Blocked, _) => vec!["Blocked".into()],
         _ => vec![mood.label().into()],
@@ -170,7 +171,7 @@ pub struct JobOnShow {
     pub tone: Tone,
     /// From 0 to 1, `None` as long as it is not known.
     pub done: Option<f32>,
-    /// "Layer 112 of 260".
+    /// "112 of 260".
     pub layer: Option<String>,
     pub left: Option<Duration>,
     pub elapsed: Option<Duration>,
@@ -191,15 +192,38 @@ pub fn job(status: &PrinterStatus) -> Option<JobOnShow> {
     let layer = job.layer.zip(job.layers.filter(|layers| *layers > 0)).filter(|_| is_known);
     let is_new = status.activity == Activity::Preparing;
     Some(JobOnShow {
-        name: job.name.clone(),
+        name: print_name(&job.name),
         state: mood.label(),
         tone: mood.tone(),
         done,
-        layer: layer.map(|(layer, layers)| format!("Layer {layer} of {layers}")),
+        layer: layer.map(|(layer, layers)| format!("{layer} of {layers}")),
         left: job.remaining.filter(|left| !left.is_zero() && !is_over && !is_new),
         elapsed: job.elapsed.filter(|elapsed| !elapsed.is_zero() && !is_new),
         is_over,
     })
+}
+
+/// A file on a printer in parts: its name, the number that tells prints of that name apart, and its ending. See `numbered`.
+pub fn print_number(file: &str) -> (&str, Option<u32>, &str) {
+    let lower = file.to_ascii_lowercase();
+    let ending = [".gcode.3mf", ".gcode", ".3mf"].into_iter().find(|ending| lower.ends_with(ending));
+    let (stem, ending) = file.split_at(file.len() - ending.map_or(0, str::len));
+    let number = stem.strip_suffix(')').and_then(|stem| stem.rsplit_once(" ("));
+    match number.map(|(name, number)| (name, number.parse::<u32>())) {
+        Some((name, Ok(number))) if number < 100 => (name, Some(number), ending),
+        _ => (stem, None, ending),
+    }
+}
+
+/// What people call a print whose file has this name: "Lamp shade, plate 2" for "Lamp shade - Plate 2 (7).gcode.3mf".
+pub fn print_name(file: &str) -> String {
+    let (name, ..) = print_number(file);
+    match name.rsplit_once(" - Plate ") {
+        Some((project, plate)) if !project.is_empty() && !plate.is_empty() => {
+            format!("{project}, plate {plate}")
+        }
+        _ => name.to_owned(),
+    }
 }
 
 /// The time on the clock when `left` has gone by: "18:40", or "Tue 09:20" if that is not today.
@@ -212,22 +236,56 @@ where
     Some(end.format(if is_today { "%H:%M" } else { "%a %H:%M" }).to_string())
 }
 
-/// "42% · 1 h 03 min left", "Paused: the filament ran out", "Ready".
+/// "42% · 1 h 03 min left", "Paused", "Ready". What stopped a print is in [`complaints`].
 pub fn state_text(mood: Mood, status: Option<&PrinterStatus>) -> String {
-    let Some(status) = status else { return mood.label().into() };
-    let fault = || status.faults.iter().find(|fault| fault.severity != Severity::Info)?.message.as_deref();
-    match mood {
-        Mood::Paused | Mood::Stopped => match fault() {
-            Some(why) => format!("{}: {why}", mood.label()),
-            None => mood.label().into(),
-        },
-        _ => progress_text(status).unwrap_or_else(|| mood.label().into()),
-    }
+    let text = match mood {
+        Mood::Paused | Mood::Stopped => None,
+        Mood::GettingReady if status.is_some_and(|status| status.job.is_none()) => {
+            Some("Busy with itself".into())
+        }
+        _ => status.and_then(progress_text),
+    };
+    text.unwrap_or_else(|| mood.label().into())
 }
 
-/// An error of the connection as a sentence.
+/// An error in words that say what happened and what helps. What it was called where it came up is in [`Error`] itself.
 pub fn error_text(error: &Error) -> String {
-    full_stop(&sentence(error.to_string()))
+    const AWAY: &str = "The printer does not answer. It may be switched off, or on another network.";
+    match error {
+        Error::File(why) if why.kind() == std::io::ErrorKind::NotFound => {
+            "The sliced file is no longer there. Print the plate again.".into()
+        }
+        Error::File(_) => "The file could not be read from this computer.".into(),
+        Error::Unresolved(address) => {
+            format!("There is nothing at the address {address}. Check it, and that the printer is on.")
+        }
+        Error::Connection { .. } | Error::Timeout(_) => AWAY.into(),
+        Error::Disconnected(_) => "The printer closed the connection.".into(),
+        Error::Tls(_) => "The printer and rslicer could not agree on a secure connection.".into(),
+        Error::UntrustedCertificate(_) => "Nobody has said yet that this is your printer.".into(),
+        Error::CertificateChanged(_) => {
+            "The printer identifies itself differently than before. That is normal after a repair or a reset."
+                .into()
+        }
+        Error::Unauthorized(_) => "The printer does not accept the code or password.".into(),
+        Error::Http { status, .. } if *status >= 500 => "Something went wrong in the printer.".into(),
+        Error::Http { .. } => "The printer refused that.".into(),
+        Error::Malformed(_) | Error::TooLarge { .. } => {
+            "The printer gave an answer that rslicer does not understand.".into()
+        }
+        Error::SignedCommandsRequired => {
+            format!(
+                "{LOCKED} Switch on LAN Only Mode and then Developer Mode in the network settings on its screen."
+            )
+        }
+        Error::NotStarted(why) => {
+            format!("The file is on the printer, but the print did not start. {}", error_text(why))
+        }
+        Error::SecretStore(_) => "The code could not be stored safely on this computer.".into(),
+        Error::Cancelled => "This was canceled.".into(),
+        // These say it well themselves, some with the words of the printer.
+        error => full_stop(&sentence(error.to_string())),
+    }
 }
 
 fn full_stop(text: &str) -> String {
@@ -294,7 +352,7 @@ impl Section {
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
 pub enum Heater {
     Nozzle(u8),
-    Plate,
+    Bed,
     Chamber,
 }
 
@@ -302,7 +360,7 @@ impl Heater {
     pub fn order(self, celsius: u16) -> Order {
         match self {
             Self::Nozzle(extruder) => Order::Nozzle { extruder, celsius },
-            Self::Plate => Order::Bed { celsius },
+            Self::Bed => Order::Bed { celsius },
             Self::Chamber => Order::Chamber { celsius },
         }
     }
@@ -310,7 +368,7 @@ impl Heater {
     fn wished(self, order: &Order) -> Option<u16> {
         match (self, order) {
             (Self::Nozzle(this), Order::Nozzle { extruder, celsius }) if *extruder == this => Some(*celsius),
-            (Self::Plate, Order::Bed { celsius }) | (Self::Chamber, Order::Chamber { celsius }) => {
+            (Self::Bed, Order::Bed { celsius }) | (Self::Chamber, Order::Chamber { celsius }) => {
                 Some(*celsius)
             }
             _ => None,
@@ -350,23 +408,53 @@ pub fn temperatures(
         };
         of(Heater::Nozzle(index as u8), name, *heat, can.nozzle.then_some(350.0))
     });
-    let plate = status.bed.map(|heat| of(Heater::Plate, "Plate".into(), heat, can.bed.then_some(120.0)));
+    let bed = status.bed.map(|heat| of(Heater::Bed, "Bed".into(), heat, can.bed.then_some(120.0)));
     let chamber =
         status.chamber.map(|heat| of(Heater::Chamber, "Chamber".into(), heat, can.chamber.then_some(65.0)));
-    nozzles.chain(plate).chain(chamber).collect()
+    nozzles.chain(bed).chain(chamber).collect()
 }
 
-/// "PLA, 215 °C": what the nozzle can be heated to for what is loaded, by what the printer says about its spools.
-pub fn nozzle_goals(status: &PrinterStatus, can: &Controls) -> Vec<(String, u16)> {
-    let mut goals: Vec<(String, u16)> = Vec::new();
-    let slots = status.filaments.iter().flat_map(|unit| &unit.slots);
-    for slot in slots.filter(|slot| can.nozzle && slot.loaded && !slot.material.is_empty()) {
-        let Some((low, high)) = slot.nozzle_range.filter(|(low, _)| *low > 0) else { continue };
-        if goals.iter().all(|(material, _)| *material != slot.material) {
-            goals.push((slot.material.clone(), (low + high) / 2));
+/// What the nozzle and the bed can be heated to for something that is loaded.
+#[derive(Clone, PartialEq, Debug)]
+pub struct Preheat {
+    /// "PLA 220 / 55 °C".
+    pub label: String,
+    pub nozzle: u16,
+    /// 0 for a bed that stays cold.
+    pub bed: u16,
+}
+
+/// The materials on the spools of a printer.
+pub fn loaded_materials(status: &PrinterStatus) -> Vec<String> {
+    let mut materials: Vec<String> = Vec::new();
+    for slot in status.filaments.iter().flat_map(|unit| &unit.slots) {
+        if !slot.material.is_empty() && !materials.contains(&slot.material) {
+            materials.push(slot.material.clone());
         }
     }
-    goals
+    materials
+}
+
+/// Puts materials together that need the same.
+pub fn preheats(materials: &[String], celsius: impl Fn(&str) -> Option<(u16, u16)>) -> Vec<Preheat> {
+    let mut all: Vec<(String, u16, u16)> = Vec::new();
+    for material in materials {
+        let Some((nozzle, bed)) = celsius(material) else { continue };
+        match all.iter_mut().find(|(_, n, b)| (*n, *b) == (nozzle, bed)) {
+            Some((names, ..)) => *names += &format!(", {material}"),
+            None => all.push((material.clone(), nozzle, bed)),
+        }
+    }
+    let of = |(names, nozzle, bed): (String, u16, u16)| Preheat {
+        label: if bed > 0 {
+            format!("{names} {nozzle} / {bed} °C")
+        } else {
+            format!("{names} {nozzle} °C")
+        },
+        nozzle,
+        bed,
+    };
+    all.into_iter().map(of).collect()
 }
 
 /// What switches off everything that is hot or on its way there. Empty during a print, which would fail.
@@ -382,70 +470,78 @@ pub fn cooling(temperatures: &[Temperature], status: &PrinterStatus) -> Vec<Orde
 #[derive(Clone, PartialEq, Debug)]
 pub struct Upkeep {
     pub label: &'static str,
+    /// What it is good for and how long it takes, in a line.
     pub about: &'static str,
+    /// On its button.
+    pub verb: &'static str,
     pub order: Order,
-    /// Why it does not work now.
-    pub obstacle: Option<&'static str>,
-    /// What has to be sure before.
-    pub asks: Asks,
+    /// The nozzle goes down to the bed, which has to be clear.
+    pub needs_clear_bed: bool,
+    /// It was ordered a moment ago.
+    pub waits: bool,
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub enum Asks {
-    Nothing,
-    /// The nozzle goes down to the plate.
-    IsPlateClear,
-    /// It ends everything, whatever the printer is doing.
-    IsMeant,
-}
-
-pub fn upkeep(status: &PrinterStatus, can: &Controls) -> Vec<Upkeep> {
-    let why = match status.activity {
-        Activity::Unknown => "The printer does not say what it is doing.",
-        _ => "Not while it is printing.",
+/// What a printer can do for itself.
+pub fn upkeep(printers: &Printers, id: &str, can: &Controls) -> Vec<Upkeep> {
+    let of = |is_there: bool, label, about, verb, order: Order, needs_clear_bed| {
+        let waits = is_wished(printers, id, &order);
+        is_there.then_some(Upkeep { label, about, verb, order, needs_clear_bed, waits })
     };
-    let of = |is_there: bool, label, about, order: Order, asks| {
-        let obstacle = order.check(status.activity).is_err().then_some(why);
-        is_there.then_some(Upkeep { label, about, order, obstacle, asks })
-    };
+    let calibrate = |bed| Order::Calibrate { bed, vibration: !bed };
     let all = [
         of(
             can.calibrate,
-            "Level the plate",
-            "Measures the plate again. Takes a few minutes",
-            Order::Calibrate { bed: true, vibration: false },
-            Asks::IsPlateClear,
+            "Level the bed",
+            "For a better first layer · a few minutes",
+            "Start",
+            calibrate(true),
+            true,
         ),
         of(
             can.calibrate,
             "Calibrate vibrations",
-            "After moving the printer or tightening its belts. It gets loud",
-            Order::Calibrate { bed: false, vibration: true },
-            Asks::IsPlateClear,
+            "After moving the printer, loud · a few minutes",
+            "Start",
+            calibrate(false),
+            true,
         ),
         of(
             can.motors_off,
             "Switch the motors off",
-            "Lets you move the axes by hand",
+            "To move the axes by hand",
+            "Switch off",
             Order::MotorsOff,
-            Asks::Nothing,
+            false,
         ),
         of(
             can.restart_firmware,
             "Restart the firmware",
-            "After an emergency stop, or a change of its configuration",
+            "After an emergency stop · about a minute",
+            "Restart",
             Order::RestartFirmware,
-            Asks::Nothing,
-        ),
-        of(
-            can.emergency_stop,
-            "Emergency stop",
-            "Cuts off motors and heaters at once",
-            Order::EmergencyStop,
-            Asks::IsMeant,
+            false,
         ),
     ];
     all.into_iter().flatten().collect()
+}
+
+/// Why nothing of [`upkeep`] works now.
+pub fn upkeep_obstacle(status: &PrinterStatus) -> Option<&'static str> {
+    let order = Order::Calibrate { bed: true, vibration: false };
+    order.check(status.activity).is_err().then_some(match status.activity {
+        Activity::Unknown => "The printer does not say what it is doing.",
+        Activity::Paused => "Not before the paused print is over.",
+        _ => "Not while the printer is busy.",
+    })
+}
+
+/// How well a printer is reached, from the strength in dBm.
+pub fn signal(dbm: i32) -> &'static str {
+    match dbm {
+        -60.. => "Good",
+        -72.. => "Fair",
+        _ => "Weak",
+    }
 }
 
 // ---- Fans, speed and light ----
@@ -533,12 +629,15 @@ pub fn light(printers: &Printers, id: &str, status: &PrinterStatus) -> Option<bo
 
 // ---- The print ----
 
+const WAITING: &str = "Waiting for the printer to answer.";
+
 /// A button that sends an order.
 #[derive(Clone, PartialEq, Debug)]
 pub struct OrderButton {
     pub label: &'static str,
     pub order: Order,
-    pub is_enabled: bool,
+    /// Why it cannot be pressed.
+    pub obstacle: Option<&'static str>,
 }
 
 /// *Pause* or *Resume*. While the printer has not answered, it says what is going on.
@@ -551,8 +650,13 @@ pub fn pause(printers: &Printers, id: &str, status: &PrinterStatus, can: &Contro
         _ => ("Pause", "Pausing", Order::Pause),
     };
     let waits = is_wished(printers, id, &order);
-    let is_enabled = !waits && status.activity != Activity::Preparing;
-    Some(OrderButton { label: if waits { waiting } else { label }, order, is_enabled })
+    let obstacle = match status.activity {
+        _ if status.commands_locked => Some(LOCKED),
+        _ if waits => Some(WAITING),
+        Activity::Preparing => Some("It can be paused once it prints."),
+        _ => None,
+    };
+    Some(OrderButton { label: if waits { waiting } else { label }, order, obstacle })
 }
 
 /// Stopping is asked about first.
@@ -564,7 +668,7 @@ pub fn stop(printers: &Printers, id: &str, status: &PrinterStatus, can: &Control
     Some(OrderButton {
         label: if waits { "Stopping" } else { "Stop…" },
         order: Order::Stop,
-        is_enabled: !waits,
+        obstacle: if status.commands_locked { Some(LOCKED) } else { waits.then_some(WAITING) },
     })
 }
 
@@ -589,9 +693,9 @@ pub enum SpoolAction {
 impl SpoolAction {
     pub fn label(self) -> &'static str {
         match self {
-            Self::Load { .. } => "Load into the nozzle",
+            Self::Load { .. } => "Load",
             Self::Unload => "Unload",
-            Self::Describe => "Name this spool…",
+            Self::Describe => "Choose filament…",
             Self::ReadTag => "Read the tag again",
         }
     }
@@ -617,6 +721,8 @@ pub struct SpoolTile {
     /// The printer said what it is.
     pub is_known: bool,
     pub is_in_use: bool,
+    /// The print waits because this one ran out.
+    pub is_out: bool,
     /// Everything about it in a line.
     pub about: String,
     /// Without any, the color is not known or there is no spool.
@@ -651,6 +757,19 @@ pub fn spool_groups(status: &PrinterStatus, can: &Controls) -> Vec<SpoolGroup> {
     units.map(group).collect()
 }
 
+/// The spool that a print waits for, if it can be loaded from here: with the name of its place and the order.
+pub fn spool_to_load(status: &PrinterStatus, can: &Controls) -> Option<(String, Order)> {
+    if status.activity != Activity::Paused || status.commands_locked {
+        return None;
+    }
+    let tiles = spool_groups(status, can).into_iter().flat_map(|group| group.tiles);
+    let tile = tiles.into_iter().find(|tile| tile.is_out)?;
+    let load = |(action, works): &(SpoolAction, bool)| {
+        action.order(tile.at).filter(|order| *works && matches!(order, Order::LoadFilament { .. }))
+    };
+    Some((tile.name.clone(), tile.actions.iter().find_map(load)?))
+}
+
 fn tile(status: &PrinterStatus, can: &Controls, unit: &FilamentUnit, slot: &FilamentSlot) -> SpoolTile {
     let at = SlotId { unit: unit.id, slot: slot.index };
     let is_in_use = spools::slot_in_use(status) == Some(at);
@@ -660,7 +779,7 @@ fn tile(status: &PrinterStatus, can: &Controls, unit: &FilamentUnit, slot: &Fila
     let name = spools::spool_name(unit, slot);
     let material = match (is_there, is_known) {
         (_, true) => slot.material.as_str(),
-        (true, false) => "Unknown",
+        (true, false) => "Not set",
         (false, false) => "Empty",
     };
     let mut about = format!("{name}: {material}");
@@ -670,8 +789,11 @@ fn tile(status: &PrinterStatus, can: &Controls, unit: &FilamentUnit, slot: &Fila
     if let Some(left) = slot.remaining_percent {
         about += &format!(", {left}% left");
     }
-    if is_in_use {
-        about += ", in the nozzle";
+    let is_out = spools::empty_slots(status).contains(&at);
+    if is_out {
+        about += ", ran out";
+    } else if is_in_use {
+        about += ", in use";
     }
 
     let allows = |order: &Order| {
@@ -698,6 +820,7 @@ fn tile(status: &PrinterStatus, can: &Controls, unit: &FilamentUnit, slot: &Fila
         material: material.into(),
         is_known,
         is_in_use,
+        is_out,
         about,
         colors: if slot.loaded || is_known { slot.colors.clone() } else { Vec::new() },
         percent_left: slot.remaining_percent,
@@ -730,9 +853,9 @@ pub struct Movement {
 
 pub fn movement(status: &PrinterStatus) -> Movement {
     let why = match status.activity {
-        Activity::Paused => "The nozzle stays where it is, because the print is on the plate.",
+        Activity::Paused => "The nozzle stays where it is, because the print is on the bed.",
         Activity::Unknown => "The printer does not say what it is doing.",
-        _ => "Not while it is printing.",
+        _ => "Not while the printer is busy.",
     };
     let is_hot = status.nozzles.first().is_some_and(|nozzle| nozzle.current >= WARM);
     let can_push = push(1.0).check(status.activity).is_ok();
@@ -740,7 +863,7 @@ pub fn movement(status: &PrinterStatus) -> Movement {
         obstacle: Order::Home.check(status.activity).is_err().then_some(why),
         filament_obstacle: match (can_push, is_hot) {
             (false, _) => Some(why),
-            (_, false) => Some("Heat the nozzle to at least 170 °C first"),
+            (_, false) => Some("Heat the nozzle to at least 170 °C first."),
             _ => None,
         },
         has_print: matches!(status.activity, Activity::Finished | Activity::Failed),
@@ -811,7 +934,7 @@ mod tests {
             severity: Severity::Serious,
         };
         let mut paused = PrinterStatus { faults: vec![fault], ..online(Activity::Paused) };
-        assert_eq!(state_text(is(&paused), Some(&paused)), "Paused: the filament ran out");
+        assert_eq!(state_text(is(&paused), Some(&paused)), "Paused", "the reason has a place of its own");
         assert_eq!(complaints(&paused)[0].tone, Tone::Danger);
         paused.activity = Activity::Printing;
         assert_eq!((complaints(&paused)[0].tone, complaints(&paused)[0].is_past), (Tone::Plain, true));
@@ -836,7 +959,7 @@ mod tests {
         let shown = super::job(&status).unwrap();
         assert_eq!(
             (shown.state, shown.done, shown.layer.as_deref()),
-            ("Printing", Some(0.42), Some("Layer 3 of 9"))
+            ("Printing", Some(0.42), Some("3 of 9"))
         );
         status.activity = Activity::Paused;
         assert_eq!(brief(&status), ["Paused"]);
@@ -846,23 +969,27 @@ mod tests {
         status.activity = Activity::Preparing;
         assert_eq!(super::job(&status).unwrap().left, None, "that is about the print before");
         status.activity = Activity::Idle;
-        assert_eq!((super::job(&status), brief(&status)), (None, Vec::new()));
+        assert_eq!((super::job(&status), brief(&status)), (None, vec!["Ready".into()]));
     }
 
     #[test]
     fn maintenance_waits_for_the_print() {
         let can = Controls { calibrate: true, emergency_stop: true, nozzle: true, ..Controls::default() };
-        let works = |activity| -> Vec<(&'static str, bool)> {
-            upkeep(&online(activity), &can).iter().map(|one| (one.label, one.obstacle.is_none())).collect()
-        };
-        let all = |on| [("Level the plate", on), ("Calibrate vibrations", on), ("Emergency stop", true)];
-        assert_eq!(works(Activity::Idle), all(true));
-        assert_eq!(works(Activity::Paused), all(false));
-        assert!(upkeep(&online(Activity::Idle), &Controls::default()).is_empty());
+        let printers = Printers::new(
+            Arc::new(crate::printers::pretend::Pretend),
+            Arc::new(rslicer_device::MemorySecretStore::default()),
+            || {},
+        );
+        let all = upkeep(&printers, "p", &can);
+        let names: Vec<_> = all.iter().map(|one| (one.label, one.needs_clear_bed)).collect();
+        assert_eq!(names, [("Level the bed", true), ("Calibrate vibrations", true)]);
+        assert_eq!(upkeep_obstacle(&online(Activity::Idle)), None);
+        assert_eq!(upkeep_obstacle(&online(Activity::Paused)), Some("Not before the paused print is over."));
+        assert!(upkeep(&printers, "p", &Controls::default()).is_empty());
 
         let heat = Temperature {
-            heater: Heater::Plate,
-            name: "Plate".into(),
+            heater: Heater::Bed,
+            name: "Bed".into(),
             now: 20.0,
             goal: 60.0,
             most: Some(120.0),
@@ -891,7 +1018,7 @@ mod tests {
         status.nozzles = vec![rslicer_device::Heater { current: 200.0, target: 200.0 }];
         assert_eq!(movement(&status).filament_obstacle, None);
         status.activity = Activity::Paused;
-        assert!(movement(&status).obstacle.is_some_and(|why| why.contains("the print is on the plate")));
+        assert!(movement(&status).obstacle.is_some_and(|why| why.contains("the print is on the bed")));
         status.activity = Activity::Finished;
         assert!(movement(&status).has_print && movement(&status).obstacle.is_none());
     }
@@ -919,11 +1046,30 @@ mod tests {
             groups[0].tiles[tile].actions.iter().filter(|(_, on)| *on).map(|(a, _)| a.label()).collect()
         };
         assert_eq!(spool_groups(&status, &can)[0].title.as_deref(), Some("AMS A · 24 °C"));
-        assert_eq!(works(&status, 0), ["Unload", "Name this spool…", "Read the tag again"]);
-        assert_eq!(works(&status, 1), ["Name this spool…"], "there is nothing in it");
+        assert_eq!(works(&status, 0), ["Unload", "Choose filament…", "Read the tag again"]);
+        assert_eq!(works(&status, 1), ["Choose filament…"], "there is nothing in it");
         let tiles = &spool_groups(&status, &can)[0].tiles;
-        assert_eq!((&*tiles[0].about, &*tiles[1].material), ("A1: Unknown, in the nozzle", "Empty"));
+        assert_eq!((&*tiles[0].about, &*tiles[1].material), ("A1: Not set, in use", "Empty"));
         status.activity = Activity::Printing;
-        assert_eq!(works(&status, 0), ["Name this spool…"]);
+        assert_eq!(works(&status, 0), ["Choose filament…"]);
+    }
+
+    #[test]
+    fn materials_that_need_the_same_heat_share_a_button() {
+        let heat = |material: &str| match material {
+            "PLA" | "PLA Silk" => Some((220, 55)),
+            "TPU" => Some((225, 0)),
+            _ => None,
+        };
+        let materials = ["PLA", "TPU", "PLA Silk", "Moon dust"].map(String::from);
+        let labels: Vec<String> = preheats(&materials, heat).into_iter().map(|one| one.label).collect();
+        assert_eq!(labels, ["PLA, PLA Silk 220 / 55 °C", "TPU 225 °C"]);
+    }
+
+    #[test]
+    fn prints_are_called_what_people_call_them() {
+        let names = ["Lamp shade - Plate 2 (7).gcode.3mf", "Cube.gcode", " - Plate 1.3mf", "Gear (2024)"];
+        let names = names.map(print_name);
+        assert_eq!(names, ["Lamp shade, plate 2", "Cube", " - Plate 1", "Gear (2024)"]);
     }
 }

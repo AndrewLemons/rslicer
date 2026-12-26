@@ -115,20 +115,20 @@ pub enum InspectorPage {
     Provenance(Target, OptionId),
     /// A setting with text over several lines.
     Text(Target, OptionId),
+    /// The options of the tool in use that its strip has no room for.
+    Tool,
 }
 
 impl InspectorPage {
-    /// The options of the tool in use that its strip has no room for.
-    Tool,
     pub fn title(&self) -> &'static str {
         match self {
             Self::Settings => "Settings",
             Self::Problems => "Problems",
             Self::Send => "Send",
+            Self::Tool => "Options",
             Self::SavePreset(..) => "Save as preset",
             Self::Provenance(..) => "Where this value is from",
             Self::Text(_, id) => super::catalogue::catalogue().find(*id).map_or(id.name(), |s| &s.title),
-            Self::Tool => "Options",
         }
     }
 
@@ -483,17 +483,14 @@ impl Workspace {
 
     /// Tells how wide the window is, in points of the interface as it is scaled.
     pub fn fit_window(&mut self, width: f32) {
+        self.leave_tool_page();
         self.stage.is_tight = width < TIGHT;
         let is_narrow = width < NARROW;
         if is_narrow != self.stage.is_narrow {
-        self.leave_tool_page();
             (self.stage.is_narrow, self.stage.has_left) = (is_narrow, false);
         }
     }
 
-    /// How wide a panel is, or `None` while it is folded.
-    pub fn panel(&self, side: Side) -> Option<f32> {
-        let panel = self.prefs.layout.of(self.stage.place).side(side);
     /// The options of a tool go with the tool.
     fn leave_tool_page(&mut self) {
         if self.hint().is_none() || self.stage.place != Place::Prepare {
@@ -501,6 +498,9 @@ impl Workspace {
         }
     }
 
+    /// How wide a panel is, or `None` while it is folded.
+    pub fn panel(&self, side: Side) -> Option<f32> {
+        let panel = self.prefs.layout.of(self.stage.place).side(side);
         let is_open = match side {
             Side::Left if self.stage.is_narrow => self.stage.has_left,
             Side::Inspector if self.stage.is_tight && self.stage.has_left => false,

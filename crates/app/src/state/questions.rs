@@ -181,7 +181,7 @@ impl Workspace {
                 printers.command_on(printer, print.clone(), Order::Stop);
             }
             Pending::ClearPlate { printer, order } => printers.command(printer, order.clone()),
-            Pending::EmergencyStop { printer, .. } => printers.command(printer, Order::EmergencyStop),
+            Pending::PrintAgain { printer } => self.print_again(printers, printer),
             Pending::RemovePrinter { id, .. } => self.remove_printer(printers, id),
             Pending::Quit => self.requests.push(Request::Quit),
             _ => self.proceed(pending),
@@ -228,13 +228,12 @@ impl Workspace {
                 (format!("Stop the print on {name}?"), body, "Stop the print")
             }
             Pending::ClearPlate { .. } => {
-                let body = "The printer moves the nozzle down to the plate. If the last print is still there, they collide.";
-                ("Is the plate clear?".into(), body.into(), "It is clear")
+                let body = "The printer moves the nozzle down to the bed. If the last print is still there, they collide.";
+                ("Is the bed clear?".into(), body.into(), "It is clear")
             }
-            Pending::EmergencyStop { name, .. } => {
-                let body = "Its motors and heaters go off at once. A running print is lost, and nothing works before the \
-                            firmware is restarted.";
-                (format!("Emergency stop of {name}?"), body.into(), "Stop everything")
+            Pending::PrintAgain { .. } => {
+                let body = "The print starts as soon as the file is there. If the last one is still on the bed, they collide.";
+                ("Is the bed clear?".into(), body.into(), "It is clear, print")
             }
             Pending::RemovePrinter { id, name } => {
                 let entry = self.printer_entry(printers, id);
@@ -289,6 +288,7 @@ fn is_over(printers: &Printers, pending: &Pending) -> bool {
             let running = status.job.as_ref().filter(|_| status.activity.is_busy());
             running.is_none_or(|job| print.is_some() && job.id != *print)
         }),
+        Pending::PrintAgain { printer } => status(printer).is_some_and(|status| status.activity.is_busy()),
         Pending::ClearPlate { printer, order } => {
             status(printer).is_some_and(|status| order.check(status.activity).is_err())
         }

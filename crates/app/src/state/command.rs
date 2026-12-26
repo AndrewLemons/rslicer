@@ -85,7 +85,7 @@ commands! {
     }
     View {
         Prepare "prepare" "Prepare" Box "cmd+1";
-        Preview "preview" "Preview" Layers "cmd+2";
+        Preview "preview" "Preview" Route "cmd+2";
         Printers "printers" "Printers" Printer "cmd+3";
         Focus "focus" "Focus on the plate" Scan "cmd+.";
         LeftPanel "left-panel" "Left panel" PanelLeft "cmd+alt+1";

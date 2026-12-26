@@ -1,6 +1,6 @@
-//! The command palette, centered on the stage.
+//! The command palette, centered on the stage or the window.
 
-use egui::{Align, Key, Modifiers, Ui, vec2};
+use egui::{Align, Key, Modifiers, Ui, pos2};
 use rslicer_ui::theme::{Type, colors, space};
 use rslicer_ui::{Button, CommandPalette, PaletteRow, key_hint, label_color, shortcut_text};
 
@@ -76,7 +76,7 @@ impl Shell {
                 }
             })
             .collect();
-        let at = layout.stage.center_top() + vec2(0.0, DROP);
+        let at = pos2(layout.middle(CommandPalette::WIDTH), layout.stage.top() + DROP);
         let (mut takes_over, mut gives_up) = (false, false);
         let shown = view.list.show(&ctx, at, layout.window, &rows, recording.is_some(), |ui| {
             let c = colors(ui);

@@ -2,7 +2,7 @@
 
 use egui::{Align, Id, Layout as Flow, Rect, Role, Sense, Stroke, StrokeKind, Ui, WidgetInfo, pos2, vec2};
 use rslicer_device::discovery::Found;
-use rslicer_device::{Device, HostKind, PrinterConfig, login};
+use rslicer_device::{Device, Error, HostKind, PrinterConfig, login};
 use rslicer_ui::theme::{Type, colors, focus_ring, radius, size, space};
 use rslicer_ui::{
     Button, ButtonKind, Icon, Section, Select, SelectItem, TreeRow, hairline, icon_button, label,
@@ -19,6 +19,8 @@ use crate::state::workspace::{FreePrinter, connection_kinds, is_known};
 use crate::view::shell::{Layout, Slot};
 use crate::view::{Region, Shell, fitted, tone_look};
 
+/// In the fields for secrets that not every server has.
+const WHERE_ASKED: &str = "Only if your server asks for one";
 const WIDTH: f32 = 480.0;
 const FOUND: f32 = 56.0;
 
@@ -39,12 +41,14 @@ fn field_id(name: &str) -> Id {
 }
 
 impl Shell {
-    /// Puts a step in the middle of the stage, with its title and a way back. Returns whether that was taken.
+    /// Puts a step in the middle of the stage, with its title, a way back and its number of three. Returns whether the way back
+    /// was taken.
     fn step(
         &mut self,
         ui: &mut Ui,
         layout: &Layout,
         title: &str,
+        number: Option<usize>,
         add: impl FnOnce(&mut Self, &mut Ui),
     ) -> bool {
         let width = WIDTH.min(layout.stage.width());
@@ -52,7 +56,14 @@ impl Shell {
             ui.spacing_mut().item_spacing.y = space::M;
             let back = ui.horizontal(|ui| {
                 let back = icon_button(ui, Icon::ArrowLeft, "Back");
-                truncated(ui, title, Type::Title, colors(ui).ink);
+                ui.with_layout(Flow::right_to_left(Align::Center), |ui| {
+                    if let Some(number) = number {
+                        label_color(ui, &format!("Step {number} of 3"), Type::Caption, colors(ui).ink_2);
+                    }
+                    ui.with_layout(Flow::left_to_right(Align::Center), |ui| {
+                        truncated(ui, title, Type::Title, colors(ui).ink);
+                    });
+                });
                 back
             });
             self.begins(Region::Stage, back.inner.id);
@@ -64,7 +75,7 @@ impl Shell {
     // ---- Which one ----
 
     pub(super) fn find_printer(&mut self, ui: &mut Ui, layout: &Layout) {
-        let goes_back = self.step(ui, layout, "Add a printer", |shell, ui| {
+        let goes_back = self.step(ui, layout, "Add a printer", Some(1), |shell, ui| {
             let c = colors(ui);
             let (is_running, found) = (shell.printers.search.is_running, shell.printers.search.found.clone());
             if !found.is_empty() {
@@ -101,7 +112,7 @@ impl Shell {
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 0.0;
                     label(ui, "Not in the list?", Type::Strong);
-                    let text = "OctoPrint, Klipper and others may need it.";
+                    let text = "OctoPrint, Klipper and others often need their address.";
                     label_color(ui, text, Type::Small, c.ink_2);
                 });
             });
@@ -174,18 +185,19 @@ impl Shell {
         if let Some((user, key)) = self.printers.attempt.login.take() {
             form.take_login(user, &key);
         }
-        let title = if question.is_some() { "Check the printer" } else { form.title() }.to_owned();
-        let mut connects = false;
-        let goes_back = self.step(ui, layout, &title, |shell, ui| match &question {
+        let title = if question.is_some() { "Is this your printer?" } else { form.title() }.to_owned();
+        let number = form.is_new.then_some(if question.is_some() { 3 } else { 2 });
+        let mut chosen = None;
+        let goes_back = self.step(ui, layout, &title, number, |shell, ui| match &question {
             Some((question, error)) => {
-                if ask_for_trust(ui, question) {
+                chosen = ask_for_trust(ui, question);
+                if chosen == Some(true) {
                     CertificateQuestion::agree(error, &mut form.config);
-                    connects = true;
                 }
             }
-            None => connects = shell.form(ui, &mut form),
+            None => chosen = shell.form(ui, &mut form),
         });
-        if goes_back {
+        if goes_back || chosen == Some(false) {
             self.printers.stop_attempt();
             if question.is_some() {
                 self.workspace.connecting = Some(form);
@@ -196,44 +208,61 @@ impl Shell {
             }
             return;
         }
-        if connects {
+        if chosen == Some(true) {
             let (config, credentials) = form.filled_in();
             self.printers.attempt(config, credentials);
         }
         self.workspace.connecting = Some(form);
     }
 
-    /// Returns whether to connect now.
-    fn form(&mut self, ui: &mut Ui, form: &mut ConnectionForm) -> bool {
+    /// Returns whether to connect now, or to go back.
+    fn form(&mut self, ui: &mut Ui, form: &mut ConnectionForm) -> Option<bool> {
         let c = colors(ui);
-        let mut connects = false;
+        let mut chosen = None;
         if form.is_shut() {
             let text = "Without it, rslicer can neither print nor control it. The steps below say where to switch it on.";
             tell(ui, Tone::Warning, "LAN Only Mode is off on this printer.", text, &[]);
         }
+        let has_code = form.config.kind.fields().access_code;
+        let mut is_wrong = false;
         match &self.printers.attempt.state {
+            // Said at the field.
+            AttemptState::Refused(error) if has_code && matches!(**error, Error::Unauthorized(_)) => {
+                is_wrong = true;
+            }
             AttemptState::Refused(error) => {
                 tell(ui, Tone::Danger, &printer::error_text(error), "", &[]);
             }
             AttemptState::Choose(devices) => {
-                connects = choose_device(ui, devices, &mut form.config).is_some();
+                chosen = choose_device(ui, devices, &mut form.config).map(|()| true);
             }
             AttemptState::None | AttemptState::Trying => {}
+        }
+        let is_news = is_wrong && !std::mem::replace(&mut self.sheets.printers.is_refused, is_wrong);
+        if is_news {
+            select_all(ui, field_id(code_name(form)), form.access_code.chars().count());
         }
         let is_trying = matches!(self.printers.attempt.state, AttemptState::Trying);
         let is_elsewhere = self.workspace.is_elsewhere(&form.config);
         let mut is_entered = false;
-        ui.add_enabled_ui(!is_trying, |ui| is_entered = fields(ui, form, is_elsewhere));
+        let directions = form.directions();
+        ui.add_enabled_ui(!is_trying, |ui| is_entered = fields(ui, form, is_elsewhere, is_wrong));
+        if !directions.is_empty() {
+            // Who enters an address by hand knows where to look, and the button has to stay in sight.
+            directions_section(ui, form.is_new && (form.is_found || form.is_shut()), &directions);
+        }
         let is_elsewhere = self.workspace.is_elsewhere(&form.config);
-        ui.add_space(space::XS);
-        ui.horizontal(|ui| {
+        hairline(ui);
+        let foot = vec2(ui.available_width(), size::PRIMARY);
+        ui.allocate_ui_with_layout(foot, Flow::right_to_left(Align::Center), |ui| {
             ui.spacing_mut().item_spacing.x = space::M;
+            let leave = |ui: &mut Ui, name: &str| ui.add(Button::new(name).height(size::PRIMARY)).clicked();
             if is_trying {
-                ui.add(egui::Spinner::new().size(size::ICON_SMALL).color(c.ink_3));
-                label_color(ui, "Connecting", Type::Body, c.ink_2);
-                if ui.add(Button::new("Cancel").height(size::PRIMARY)).clicked() {
+                if leave(ui, "Cancel") {
                     self.printers.stop_attempt();
                 }
+                label_color(ui, "Connecting", Type::Body, c.ink_2);
+                ui.add(egui::Spinner::new().size(size::ICON_SMALL).color(c.ink_3));
                 return;
             }
             if form.needs_login() {
@@ -245,18 +274,38 @@ impl Shell {
                 label_color(ui, "The printer then asks for a yes on its screen.", Type::Small, c.ink_2);
                 return;
             }
-            let text = if form.is_new { "Connect" } else { "Save" };
-            let is_complete = form.is_complete(is_elsewhere);
-            let button = ui.add_enabled(is_complete, Button::raised(text).height(size::PRIMARY));
-            connects |= button.on_disabled_hover_text("Fill in the fields first").clicked();
-            connects |= is_entered && is_complete;
+            let (text, other) = if form.is_new { ("Connect", "Go back") } else { ("Save", "Cancel") };
+            let obstacle = if !form.is_complete(is_elsewhere) {
+                Some("Fill in the fields first")
+            } else {
+                (!form.is_changed()).then_some("Nothing is changed")
+            };
+            let button = Button::raised(text).height(size::PRIMARY);
+            let button = ui.add_enabled(obstacle.is_none(), button);
+            let is_pressed = button.on_disabled_hover_text(obstacle.unwrap_or_default()).clicked();
+            if is_pressed || is_entered && obstacle.is_none() {
+                chosen = Some(true);
+            }
+            if leave(ui, other) {
+                chosen = Some(false);
+            }
         });
-        let directions = form.directions();
-        if !directions.is_empty() {
-            directions_section(ui, form.is_new, &directions);
-        }
-        connects
+        chosen
     }
+}
+
+/// What the code is called on the printer.
+fn code_name(form: &ConnectionForm) -> &'static str {
+    if form.config.kind == HostKind::Flashforge { "Check code" } else { "Access code" }
+}
+
+/// Puts the cursor in a field, so that what is typed next takes the place of what is there.
+fn select_all(ui: &Ui, id: Id, count: usize) {
+    use egui::text::{CCursor, CCursorRange};
+    let mut state = egui::text_edit::TextEditState::load(ui.ctx(), id).unwrap_or_default();
+    state.cursor.set_char_range(Some(CCursorRange::two(CCursor::new(0), CCursor::new(count))));
+    state.store(ui.ctx(), id);
+    ui.memory_mut(|m| m.request_focus(id));
 }
 
 /// Text that the control around it speaks already.
@@ -283,6 +332,25 @@ fn plain_field(ui: &mut Ui, name: &str, text: &mut String, hint: &str) -> bool {
         ui.spacing_mut().item_spacing.y = space::HAIR;
         caption(ui, name);
         let response = text_field(ui, field_id(name), name, text, hint, ui.available_width());
+        is_entered(ui, &response)
+    })
+    .inner
+}
+
+/// The code from the screen of the printer. If it was refused, that is said right here.
+fn code_field(ui: &mut Ui, name: &str, text: &mut String, hint: &str, is_wrong: bool) -> bool {
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = space::HAIR;
+        caption(ui, name);
+        let response = text_field(ui, field_id(name), name, text, hint, ui.available_width());
+        if is_wrong {
+            let c = colors(ui);
+            let ring = Stroke::new(1.5, c.danger);
+            ui.painter().rect_stroke(response.rect, radius::CONTROL, ring, StrokeKind::Outside);
+            ui.add_space(space::HAIR);
+            let text = "That code is not right. It changes when LAN mode is switched.";
+            label_color(ui, text, Type::Small, c.danger);
+        }
         is_entered(ui, &response)
     })
     .inner
@@ -319,13 +387,13 @@ fn place(ui: &mut Ui, form: &mut ConnectionForm) -> bool {
         is_entered |= plain_field(ui, "Address", &mut form.config.address, "192.168.1.20");
     }
     if wanted.serial {
-        is_entered |= plain_field(ui, "Serial number", &mut form.config.serial, "Found out if left empty");
+        is_entered |= plain_field(ui, "Serial number", &mut form.config.serial, "Detected automatically");
     }
     is_entered
 }
 
 /// The fields that a kind of connection needs. Returns whether Enter was pressed in one of them.
-fn fields(ui: &mut Ui, form: &mut ConnectionForm, is_elsewhere: bool) -> bool {
+fn fields(ui: &mut Ui, form: &mut ConnectionForm, is_elsewhere: bool, is_wrong: bool) -> bool {
     let kept = form.kept(is_elsewhere);
     // What was found on the network needs no more than a secret.
     let is_found = form.is_new && form.is_found;
@@ -340,20 +408,21 @@ fn fields(ui: &mut Ui, form: &mut ConnectionForm, is_elsewhere: bool) -> bool {
     }
     let wanted = form.config.kind.fields();
     if wanted.access_code {
-        let name = if form.config.kind == HostKind::Flashforge { "Check code" } else { "Access code" };
         let hint = if form.is_new { "8 characters" } else { kept };
-        is_entered |= plain_field(ui, name, &mut form.access_code, hint);
+        is_entered |= code_field(ui, code_name(form), &mut form.access_code, hint, is_wrong);
     }
     if wanted.user_password {
         is_entered |= plain_field(ui, "User", &mut form.config.user, "");
     }
     if wanted.user_password || wanted.password {
-        is_entered |= hidden_field(ui, "Password", &mut form.password, kept);
+        let hint = if form.is_new { WHERE_ASKED } else { kept };
+        is_entered |= hidden_field(ui, "Password", &mut form.password, hint);
     }
     if wanted.api_key {
         let is_obico = form.config.kind == HostKind::Obico;
         let name = if is_obico { "Access token, or the address the login ends on" } else { "API key" };
-        is_entered |= hidden_field(ui, name, &mut form.api_key, kept);
+        let hint = if form.is_new && !is_obico { WHERE_ASKED } else { kept };
+        is_entered |= hidden_field(ui, name, &mut form.api_key, hint);
         if is_obico
             && let Ok(url) = login::obico_url(&form.config)
             && ui.add(Button::new("Open the login page").icon(Icon::ExternalLink)).clicked()
@@ -361,7 +430,7 @@ fn fields(ui: &mut Ui, form: &mut ConnectionForm, is_elsewhere: bool) -> bool {
             open_page(&url);
         }
     }
-    is_entered |= plain_field(ui, "Name", &mut form.config.name, "As you like");
+    is_entered |= plain_field(ui, "Name", &mut form.config.name, "Optional");
     if is_found {
         Section::new("Address", Id::unique("connection-place")).default_open(false).show(ui, |ui| {
             is_entered |= place(ui, form);
@@ -383,6 +452,7 @@ fn directions_section(ui: &mut Ui, is_open: bool, steps: &[&str]) {
     let section = Section::new("Where do I find this?", Id::unique(("directions", is_open)));
     section.default_open(is_open).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = space::S;
+        screen(ui);
         for (index, text) in steps.iter().enumerate() {
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = space::M;
@@ -400,34 +470,66 @@ fn directions_section(ui: &mut Ui, is_open: bool, steps: &[&str]) {
     });
 }
 
-/// Asks whether it is the right printer. Returns whether the user agreed.
-fn ask_for_trust(ui: &mut Ui, question: &CertificateQuestion) -> bool {
+/// The screen of the printer as far as it matters: the switch for the mode, and the code below it.
+fn screen(ui: &mut Ui) {
+    const SCREEN: egui::Vec2 = vec2(232.0, 84.0);
     let c = colors(ui);
-    let (icon, ink, fill) = tone_look(c, question.tone);
-    let icon = if question.tone == Tone::Danger { icon } else { Icon::Fingerprint };
-    ui.horizontal_top(|ui| {
-        ui.spacing_mut().item_spacing.x = space::L;
-        let (rect, _) = ui.allocate_exact_size(vec2(40.0, 40.0), Sense::hover());
-        ui.painter().rect_filled(rect, radius::CARD, fill);
-        icon.paint(ui.painter(), rect.center(), 22.0, ink);
-        ui.vertical(|ui| {
-            ui.set_width(ui.available_width());
-            ui.spacing_mut().item_spacing.y = space::S;
-            label(ui, question.title, Type::Strong);
-            ui.scope(|ui| {
-                ui.spacing_mut().item_spacing.y = space::HAIR;
-                caption(ui, question.holder_label);
-                label(ui, &question.holder, Type::ValueStrong).on_hover_text(&question.details);
-            });
-            label_color(ui, question.advice, Type::Body, c.ink_2);
-            ui.add_space(space::XS);
-            let Some(text) = question.accept else { return false };
-            let kind = if question.is_change { ButtonKind::Danger } else { ButtonKind::Primary };
-            ui.add(Button::new(text).kind(kind).height(size::PRIMARY)).clicked()
-        })
-        .inner
-    })
-    .inner
+    let (area, response) = ui.allocate_exact_size(vec2(ui.available_width(), SCREEN.y), Sense::hover());
+    response.widget_info(|| {
+        WidgetInfo::labeled(Role::Image, true, "On the screen, the access code is below the switch for LAN Only Mode")
+    });
+    let screen = Rect::from_center_size(area.center(), SCREEN);
+    ui.painter().rect(screen, radius::CARD, c.sunken, Stroke::new(1.0, c.line), StrokeKind::Inside);
+    let row = |top: f32| Rect::from_min_size(screen.min + vec2(space::M, top), vec2(SCREEN.x - 2.0 * space::M, 30.0));
+    let (mode, code) = (row(8.0), row(44.0));
+    ui.painter().rect_filled(mode, radius::CONTROL, c.raised);
+    ui.painter().rect(code, radius::CONTROL, c.accent_soft, Stroke::new(1.5, c.accent), StrokeKind::Inside);
+    let write = |at: egui::Pos2, align, text: &str, style: Type| {
+        ui.painter().text(at, align, text, style.font(), c.ink);
+    };
+    let (left, right) = (egui::Align2::LEFT_CENTER, egui::Align2::RIGHT_CENTER);
+    let inset = vec2(space::M, 0.0);
+    write(mode.left_center() + inset, left, "LAN Only Mode", Type::Small);
+    write(code.left_center() + inset, left, "Access Code", Type::Small);
+    write(code.right_center() - inset, right, "1234abcd", Type::ValueStrong);
+    let knob = Rect::from_min_size(mode.right_center() - vec2(space::M + 26.0, 7.0), vec2(26.0, 14.0));
+    ui.painter().rect_filled(knob, 7.0, c.success);
+    ui.painter().circle_filled(knob.right_center() - vec2(7.0, 0.0), 5.0, c.raised);
+}
+
+/// Asks whether it is the right printer. Returns the answer.
+fn ask_for_trust(ui: &mut Ui, question: &CertificateQuestion) -> Option<bool> {
+    let c = colors(ui);
+    let mut answer = None;
+    if question.is_risky() {
+        let (icon, ink, _) = tone_look(c, question.tone);
+        ui.horizontal_top(|ui| {
+            let (rect, _) = ui.allocate_exact_size(vec2(size::ICON, 20.0), Sense::hover());
+            icon.paint(ui.painter(), rect.center(), size::ICON, ink);
+            ui.vertical(|ui| label(ui, question.title, Type::Strong));
+        });
+    }
+    ui.scope(|ui| {
+        ui.spacing_mut().item_spacing.y = space::HAIR;
+        caption(ui, question.holder_label);
+        label(ui, &question.holder, Type::Title).on_hover_text(&question.details);
+    });
+    label_color(ui, question.advice, Type::Body, c.ink_2);
+    hairline(ui);
+    let foot = vec2(ui.available_width(), size::PRIMARY);
+    ui.allocate_ui_with_layout(foot, Flow::right_to_left(Align::Center), |ui| {
+        ui.spacing_mut().item_spacing.x = space::M;
+        if let Some(text) = question.accept {
+            let kind = if question.is_change { ButtonKind::Danger } else { ButtonKind::Raised };
+            if ui.add(Button::new(text).kind(kind).height(size::PRIMARY)).clicked() {
+                answer = Some(true);
+            }
+        }
+        if ui.add(Button::new("No, go back").height(size::PRIMARY)).clicked() {
+            answer = Some(false);
+        }
+    });
+    answer
 }
 
 fn choose_device(ui: &mut Ui, devices: &[Device], config: &mut PrinterConfig) -> Option<()> {

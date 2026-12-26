@@ -525,7 +525,8 @@ fn a_plate_goes_to_the_printer() {
     settle(&mut harness);
     harness.state_mut().shell.workspace.show(Surface::Page(InspectorPage::Send));
     wait_for(&mut harness, "Start print");
-    harness.run_steps(3);
+    // It does not take a click meant for the button that was there before.
+    harness.run_steps(40);
     harness.get_by_label("Start print").click();
     let is_printing = |harness: &Harness<'static, App>| {
         let status = harness.state().shell.printers.status("p1s");
@@ -551,13 +552,13 @@ fn a_plate_goes_to_the_printer() {
         harness.query_all_by_label(name).last().unwrap().click();
         harness.run_steps(3);
     };
-    choose(&mut harness, "Cube");
-    choose(&mut harness, "Cylinder");
+    choose(&mut harness, "1  Cube");
+    choose(&mut harness, "2  Cylinder");
     assert!(
         harness.get_by_label("Skip 2 objects").accesskit_node().is_disabled(),
         "that is what stopping is for"
     );
-    choose(&mut harness, "Cylinder");
+    choose(&mut harness, "2  Cylinder");
     harness.get_by_label("Skip 1 object").click();
     let number = workspace(&mut harness).prefs.sent["p1s"].objects[0].number;
     let is_skipped = |harness: &Harness<'static, App>| {
@@ -573,7 +574,7 @@ fn a_plate_goes_to_the_printer() {
     }
     assert!(is_skipped(&harness));
     harness.run_steps(3);
-    assert!(harness.query_by_label("Skip objects…").is_none(), "only one is left");
+    assert!(harness.get_by_label("Skip objects…").accesskit_node().is_disabled(), "only one is left");
     // Stopping is asked for first.
     harness.get_by_label("Stop…").click();
     wait_for(&mut harness, "Stop the print");
@@ -825,6 +826,5 @@ fn the_legend_and_the_facts_say_where_time_and_money_go() {
     // Changes first, then what is printed, then what happens in between.
     assert!(top(&format!("{changes} changes")) < top("Sparse infill"));
     assert!(top("Sparse infill") < top("Travel"));
-    let share: f32 = summary.rows.iter().map(|row| row.seconds).sum();
     assert!(summary.cost.is_some_and(|cost| cost > 0.0));
 }

@@ -31,6 +31,7 @@ use self::shell::{Layout, Slot};
 use crate::printers::Printers;
 use crate::state::command::Command;
 use crate::state::customizing::SystemTaste;
+use crate::state::primary::Primary;
 pub use crate::state::result::duration;
 use crate::state::tone::Tone;
 use crate::state::workspace::{Moment, Note, NoteAction, NoteKind, Pending, Request, Workspace};
@@ -42,6 +43,8 @@ pub enum SystemRequest {
     Import,
     SaveProject,
     SaveGcode,
+    /// A file to print.
+    PickPrint,
     Drawing,
     /// With `true`, the file needs nothing else.
     ExportPreset(Kind, PresetKey, bool),
@@ -105,6 +108,9 @@ pub struct Shell {
     region: usize,
     /// The strip above the dock, if something is in it.
     strip: Option<Rect>,
+    /// What the primary button does in this frame, and since when.
+    next: Option<Primary>,
+    next_since: f64,
     sheet_visit: visit::Visit,
     page_visit: visit::Visit,
 }
@@ -133,6 +139,8 @@ impl Shell {
             regions: Default::default(),
             region: 0,
             strip: None,
+            next: None,
+            next_since: f64::NEG_INFINITY,
             sheet_visit: Default::default(),
             page_visit: Default::default(),
         }
@@ -227,6 +235,7 @@ impl Shell {
 
         self.regions = Default::default();
         self.strip = None;
+        self.follow_next(ui);
         let mut layout = self.lay_out(ui);
         // From back to front: the pointer finds what was drawn last.
         self.scene(ui, &mut layout);
@@ -239,15 +248,6 @@ impl Shell {
         self.drain();
     }
 
-    fn overlays(&mut self, ui: &mut Ui, layout: &Layout) {
-        let ctx = ui.ctx().clone();
-        for Note { kind, text, action, moment } in self.workspace.notes.drain(..) {
-            let kind = match kind {
-                NoteKind::Info => ToastKind::Info,
-                NoteKind::Success => ToastKind::Success,
-                NoteKind::Error => ToastKind::Error,
-            };
-            let action = action.map(|action| (action.label().to_owned(), (moment, action)));
     /// What files over the window are for, where the plate does not say it.
     fn drop_note(&self, ctx: &egui::Context, layout: &Layout) {
         let is_told = self.workspace.stage().sheet().is_none()
@@ -265,6 +265,15 @@ impl Shell {
         painter.galley(place.min, text, c.ink);
     }
 
+    fn overlays(&mut self, ui: &mut Ui, layout: &Layout) {
+        let ctx = ui.ctx().clone();
+        for Note { kind, text, action, moment } in self.workspace.notes.drain(..) {
+            let kind = match kind {
+                NoteKind::Info => ToastKind::Info,
+                NoteKind::Success => ToastKind::Success,
+                NoteKind::Error => ToastKind::Error,
+            };
+            let action = action.map(|action| (action.label().to_owned(), (moment, action)));
             self.toasts.push(Toast { kind, text, action });
         }
         let workspace = &self.workspace;
@@ -338,6 +347,7 @@ impl Shell {
                 Request::PickImport => self.system.push(SystemRequest::Import),
                 Request::PickProject => self.system.push(SystemRequest::SaveProject),
                 Request::PickGcode => self.system.push(SystemRequest::SaveGcode),
+                Request::PickPrint => self.system.push(SystemRequest::PickPrint),
                 Request::PickDrawing => self.system.push(SystemRequest::Drawing),
                 Request::Letter => {
                     let sight = self.sight();
@@ -418,6 +428,14 @@ fn menu_row(ui: &mut Ui, icon: Option<Icon>, text: &str, keys: &str, enabled: bo
     is_chosen
 }
 
+/// What is held over the window now, as far as the system tells the names.
+fn dragged_files(ctx: &egui::Context) -> Option<Vec<PathBuf>> {
+    ctx.input(|i| {
+        let files = &i.raw.hovered_files;
+        (!files.is_empty()).then(|| files.iter().filter_map(|file| file.path.clone()).collect())
+    })
+}
+
 fn rgb(color: [u8; 3]) -> egui::Color32 {
     egui::Color32::from_rgb(color[0], color[1], color[2])
 }
@@ -428,14 +446,6 @@ fn bytes(color: egui::Color32) -> [u8; 3] {
 
 /// Icon, ink and fill for how serious something is.
 fn tone_look(c: &'static Colors, tone: Tone) -> (Icon, egui::Color32, egui::Color32) {
-/// What is held over the window now, as far as the system tells the names.
-fn dragged_files(ctx: &egui::Context) -> Option<Vec<PathBuf>> {
-    ctx.input(|i| {
-        let files = &i.raw.hovered_files;
-        (!files.is_empty()).then(|| files.iter().filter_map(|file| file.path.clone()).collect())
-    })
-}
-
     match tone {
         Tone::Plain => (Icon::Info, c.ink_2, c.sunken),
         Tone::Good => (Icon::CircleCheck, c.success, c.sunken),

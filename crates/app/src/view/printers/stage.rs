@@ -6,26 +6,27 @@ use egui::{
     Align, CornerRadius, Id, Pos2, Rect, Role, ScrollArea, Sense, TextureOptions, Ui, UiBuilder, WidgetInfo,
     pos2, vec2,
 };
-use rslicer_device::{Command as Order, Controls, Error, Link, PrinterStatus};
+use rslicer_device::{Controls, Link, PrinterStatus};
 use rslicer_ui::theme::{Type, colors, radius, size, space};
 use rslicer_ui::{
-    Button, ButtonKind, Icon, Surface, figures, icon_button, label, label_color, progress_bar, stat,
-    state_line, truncated,
+    Button, ButtonKind, Icon, MenuItem, Surface, figures, icon_button, label, label_color, progress_bar,
+    state_line, text_width, truncated,
 };
 
-use super::{faults, inside, tell};
+use super::{inside, step_button};
 use crate::printers::camera::Sight;
-use crate::state::printer::{self, JobOnShow, Mood, SPEED_LEVELS, Speed};
+use crate::state::printer::{self, JobOnShow, Mood, SPEED_LEVELS, Speed, SpoolAction};
 use crate::state::stage::PrinterPage;
+use crate::state::steps::{Act, Step};
 use crate::state::tone::Tone;
-use crate::state::workspace::{Pending, PrinterEntry, transfers};
+use crate::state::workspace::{Pending, PrinterEntry};
 use crate::view::shell::cover;
 use crate::view::{Layout, Region, Shell, duration, tone_look};
 
 /// The camera is as wide as the window allows, up to this.
 const WIDEST: f32 = 1040.0;
-/// What the job below the camera usually needs. More of it takes its room from the picture.
-const JOB: f32 = 196.0;
+/// What is left below the camera. What needs more scrolls.
+const JOB: f32 = 252.0;
 const SHAPE: f32 = 9.0 / 16.0;
 /// Pictures of printers are not sharp when they are larger.
 const PORTRAIT: f32 = 220.0;
@@ -49,111 +50,90 @@ impl Shell {
         }
     }
 
-    /// Files on their way, if there are any.
-    pub(super) fn transfer_panel(&mut self, ui: &mut Ui, layout: &Layout, only: Option<&str>) {
-        if transfers(&self.printers, only).is_empty() {
-            return;
-        }
-        Surface::panel().backdrop(layout.backdrop).margin(12).show(ui, |ui| {
-            ui.spacing_mut().item_spacing.y = space::M;
-            self.transfers(ui, only);
-        });
-        ui.add_space(space::GAP);
-    }
-
     // ---- One printer ----
 
     fn one_printer(&mut self, ui: &mut Ui, layout: &Layout, entry: &PrinterEntry) {
         let stage = layout.stage;
         cover(ui, Id::unique("printers"), stage);
         let status = entry.connection.as_ref().and_then(|id| self.printers.status(id));
-        // It follows from the window alone, so that nothing jumps when there is more or less to say.
+        let printer = entry.connection.as_ref().and_then(|id| self.printers.printer(id));
+        // It follows from the window and the printer alone, so that nothing jumps when there is more or less to say.
         let width = ((stage.height() - JOB - space::GAP) / SHAPE).clamp(440.0, WIDEST).min(stage.width());
-        let memory = Id::unique(("beside the camera", &entry.id));
-        let known: Option<f32> = ui.data(|d| d.get_temp(memory));
-        let others = known.unwrap_or(JOB);
-        let height = (width * SHAPE).min(stage.height() - others - space::GAP).max(180.0);
-        let top = stage.top() + ((stage.height() - height - others - space::GAP) / 2.0).max(0.0);
-        let column = Rect::from_min_max(pos2(stage.center().x - width / 2.0, top), stage.max);
-        let column = column.with_max_x(column.left() + width);
+        let most = (stage.height() - JOB - space::GAP).max(180.0);
+        let has_camera = printer.is_some_and(|printer| printer.capabilities().camera);
+        let height = if has_camera { width * SHAPE } else { PORTRAIT + 3.0 * space::XXL }.min(most);
+        let column = Rect::from_center_size(stage.center(), vec2(width, stage.height()));
         let mut child = ui.new_child(UiBuilder::new().id_salt(("printer", &entry.id)).max_rect(column));
-        // It lies on the scene, so there is no color to fade to.
-        child.spacing_mut().scroll.fade.strength = 0.0;
         let area = ScrollArea::vertical().auto_shrink([false, false]);
         let area = area.scroll_bar_visibility(egui::scroll_area::ScrollBarVisibility::AlwaysHidden);
-        let needed = area.show(&mut child, |ui| {
+        area.show(&mut child, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
-            let start = ui.next_widget_position().y;
-            self.alerts(ui, layout, entry, status.as_deref());
             let (rect, _) = ui.allocate_exact_size(vec2(width, height), Sense::hover());
             self.camera_or_portrait(ui, layout, entry, status.as_deref(), rect);
             ui.add_space(space::GAP);
-            let surface = Surface::panel().backdrop(layout.backdrop).margin(16);
+            let surface = Surface::panel().backdrop(layout.backdrop).margin(0);
             surface.show(ui, |ui| {
                 ui.set_width(ui.available_width());
-                ui.spacing_mut().item_spacing.y = space::M;
-                self.job(ui, entry, status.as_deref());
+                self.alerts(ui, entry, status.as_deref());
+                egui::Frame::new().inner_margin(space::XL).show(ui, |ui| {
+                    ui.set_width(ui.available_width());
+                    ui.spacing_mut().item_spacing.y = space::M;
+                    self.job(ui, entry, status.as_deref());
+                });
             });
-            ui.min_rect().bottom() - start - height - space::GAP
         });
-        if known.is_none_or(|known| (known - needed.inner).abs() > 0.5) {
-            ui.data_mut(|d| d.insert_temp(memory, needed.inner));
-            ui.ctx().request_repaint();
-        }
         self.skipping_dialog(ui);
         if let Some(id) = &entry.connection {
             self.spool_dialog(ui, id);
         }
     }
 
-    /// What the user should know before anything else.
-    fn alerts(&mut self, ui: &mut Ui, layout: &Layout, entry: &PrinterEntry, status: Option<&PrinterStatus>) {
+    /// What the user should know before anything else, across the top of the card.
+    fn alerts(&mut self, ui: &mut Ui, entry: &PrinterEntry, status: Option<&PrinterStatus>) {
         let Some(id) = &entry.connection else { return };
         let unusable = self.printers.unusable(id).cloned();
-        let error = unusable.or_else(|| match &status?.link {
-            Link::Offline(error) | Link::Blocked(error) => Some(error.clone()),
+        let blocked = unusable.or_else(|| match &status?.link {
+            Link::Blocked(error) => Some(error.clone()),
+            Link::Offline(error) if !error.is_transient() => Some(error.clone()),
             _ => None,
         });
-        let there = status.filter(|status| !matches!(status.link, Link::Connecting | Link::Blocked(_)));
-        let is_locked = there.is_some_and(|status| status.commands_locked);
-        let complaints = there.map(printer::complaints).unwrap_or_default();
-        let is_sending = !transfers(&self.printers, Some(id)).is_empty();
-        if error.is_none() && !is_locked && complaints.is_empty() && !is_sending {
-            return;
-        }
-        Surface::panel().backdrop(layout.backdrop).margin(12).show(ui, |ui| {
-            ui.set_width(ui.available_width());
-            ui.spacing_mut().item_spacing.y = space::M;
-            if let Some(error) = &error {
-                self.link_problem(ui, id, error);
+        let mut corner = radius::PANEL;
+        if let Some(error) = &blocked {
+            let text = printer::error_text(error);
+            let actions = [("Change the connection", None), TRY_AGAIN];
+            let chosen = strip(ui, &mut corner, Tone::Danger, &text, "", &actions, |_| {});
+            match chosen {
+                Some(0) => self.workspace.edit_connection(id),
+                Some(_) => self.workspace.take_step(&mut self.printers, Act::TryNow(id.clone())),
+                None => {}
             }
-            if is_locked {
-                let text = "To let rslicer print and control it, switch on LAN Only Mode and then Developer Mode in the \
-                            network settings on the printer's screen.";
-                tell(ui, Tone::Warning, "This printer shows what it does, but takes no orders.", text, &[]);
-            }
-            faults(ui, &complaints);
-            self.transfers(ui, Some(id));
-        });
-        ui.add_space(space::GAP);
-    }
-
-    /// Why there is no connection, and what helps.
-    fn link_problem(&mut self, ui: &mut Ui, id: &str, error: &Error) {
-        let text = printer::error_text(error);
-        if error.is_transient() {
-            tell(ui, Tone::Plain, &text, "rslicer keeps trying.", &[]);
-            return;
         }
-        match tell(ui, Tone::Danger, &text, "", &["Change the connection", "Try again"]) {
-            Some(0) => self.workspace.edit_connection(id),
-            Some(_) => {
-                if let Some(config) = self.workspace.connection(id).cloned() {
-                    self.printers.reconnect(&config);
-                }
-            }
-            None => {}
+        let there = status.filter(|status| status.link == Link::Online);
+        if there.is_some_and(|status| status.commands_locked) {
+            let text = "To let rslicer print and control it, switch on LAN Only Mode and then Developer Mode in the \
+                        network settings on the printer's screen.";
+            strip(ui, &mut corner, Tone::Warning, printer::LOCKED, text, &[], |_| {});
         }
+        let load = self.workspace.load_step(&self.printers, id);
+        for (index, complaint) in there.map(printer::complaints).unwrap_or_default().iter().enumerate() {
+            let is_waiting = entry.mood == Mood::Paused;
+            let load = load.as_ref().filter(|_| index == 0);
+            let about = match load {
+                _ if complaint.is_past => "The print goes on, so this may be settled already.",
+                Some(_) => "Put in a new spool, load it, and resume the print.",
+                None if is_waiting => "Settle it at the printer, then resume the print.",
+                None => "",
+            };
+            let tone = if is_waiting { Tone::Warning } else { complaint.tone };
+            let about = format!("{about} Code {}", complaint.code);
+            let actions: Vec<_> = load.iter().map(|step| (step.label.as_str(), step.obstacle)).collect();
+            if strip(ui, &mut corner, tone, &complaint.text, about.trim(), &actions, |_| {}).is_some()
+                && let Some(step) = load
+            {
+                self.workspace.take_step(&mut self.printers, step.act.clone());
+            }
+        }
+        self.transfers(ui, id, Some(&mut corner));
     }
 
     // ---- The picture ----
@@ -191,11 +171,15 @@ impl Shell {
             ui.ctx().request_repaint_after(Duration::from_secs(1));
         } else {
             Surface::panel().backdrop(layout.backdrop).paint(ui, rect);
-            let side = PORTRAIT.min(rect.height() - 96.0).max(64.0);
-            let center = rect.center() - vec2(0.0, 20.0);
+            let side = PORTRAIT.min(rect.height() - 72.0).max(64.0);
+            let center = rect.center() - vec2(0.0, space::L);
             self.portrait(ui, entry.picture.as_ref(), Rect::from_center_size(center, vec2(side, side)));
             let below = Rect::from_min_max(pos2(rect.left(), center.y + side / 2.0 + space::M), rect.max);
-            let text = text.unwrap_or_else(|| entry.model.clone());
+            let text = match text {
+                Some(text) => text,
+                None if is_off && camera.is_some() => "The camera is off".into(),
+                None => entry.model.clone(),
+            };
             inside(ui, below.shrink2(vec2(space::XXL, 0.0)), |ui| {
                 ui.vertical_centered(|ui| label_color(ui, &text, Type::Body, colors(ui).ink_2));
             });
@@ -207,7 +191,7 @@ impl Shell {
             );
             ui.painter().rect_filled(corner, radius::CONTROL, colors(ui).raised);
             let (icon, name) =
-                if is_off { (Icon::Camera, "Show the camera") } else { (Icon::EyeOff, "Hide the camera") };
+                if is_off { (Icon::Video, "Turn camera on") } else { (Icon::VideoOff, "Turn camera off") };
             if inside(ui, corner, |ui| icon_button(ui, icon, name).clicked()) {
                 self.sheets.printers.is_camera_off = !is_off;
             }
@@ -238,11 +222,13 @@ impl Shell {
 
     fn job(&mut self, ui: &mut Ui, entry: &PrinterEntry, status: Option<&PrinterStatus>) {
         let c = colors(ui);
-        let is_there = matches!(entry.mood, Mood::Offline)
-            || !matches!(entry.mood, Mood::NotConnected | Mood::Connecting | Mood::Blocked);
+        let is_there = !matches!(
+            entry.mood,
+            Mood::NotConnected | Mood::Connecting | Mood::Blocked | Mood::Offline
+        );
         let there = status.filter(|_| is_there);
         let Some((status, job)) = there.and_then(|status| Some((status, printer::job(status)?))) else {
-            return self.at_rest(ui, entry);
+            return self.at_rest(ui, entry, there);
         };
         ui.horizontal(|ui| {
             ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
@@ -260,15 +246,14 @@ impl Shell {
                 let text = format!("Took {}", duration(took.as_secs_f32()));
                 label_color(ui, &text, Type::Body, c.ink_2);
             }
-            return;
+            return self.what_else(ui, entry, status);
         }
         let Some(id) = entry.connection.clone() else { return };
         let Some(able) = self.printers.printer(&id).map(|printer| printer.capabilities()) else { return };
         let speed = printer::speed(&self.printers, &id, status, &able.controls);
-        numbers(ui, &job, speed);
+        numbers(ui, &job, entry.mood == Mood::Paused, speed);
         progress_bar(ui, job.done, ui.available_width(), &job.name);
-        let is_online = status.link == Link::Online;
-        ui.add_enabled_ui(is_online, |ui| self.job_buttons(ui, &id, entry, status, &able.controls));
+        self.job_buttons(ui, &id, entry, status, &able.controls);
     }
 
     fn job_buttons(
@@ -282,25 +267,26 @@ impl Shell {
         let Some(job) = &status.job else { return };
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = space::M;
-            if let Some(button) = printer::pause(&self.printers, id, status, controls) {
-                let icon = if button.order == Order::Resume { Icon::Play } else { Icon::Pause };
-                let look = Button::new(button.label).icon(icon).height(size::PRIMARY);
-                let response = ui.add_enabled(button.is_enabled, look);
+            if let Some(step) = self.workspace.pause_step(&self.printers, id) {
+                let response = step_button(ui, &step, size::PRIMARY);
                 self.begins(Region::Stage, response.id);
                 if response.clicked() {
-                    self.printers.command(id, button.order);
+                    self.workspace.take_step(&mut self.printers, step.act);
                 }
             }
-            if controls.skip_objects && self.workspace.skippable(id, status).is_some() {
+            if controls.skip_objects {
                 let button = Button::new("Skip objects…").icon(Icon::SquareDashed).height(size::PRIMARY);
-                if ui.add_enabled(self.workspace.can_skip(&self.printers, id), button).clicked() {
+                let obstacle = self.workspace.skip_obstacle(&self.printers, id);
+                let button = ui.add_enabled(obstacle.is_none(), button);
+                if button.on_disabled_hover_text(obstacle.unwrap_or_default()).clicked() {
                     self.workspace.begin_skipping(&self.printers, id);
                 }
             }
             let Some(button) = printer::stop(&self.printers, id, status, controls) else { return };
             ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
                 let look = Button::new(button.label).icon(Icon::X).height(size::PRIMARY);
-                if ui.add_enabled(button.is_enabled, look.kind(ButtonKind::Danger)).clicked() {
+                let response = ui.add_enabled(button.obstacle.is_none(), look.kind(ButtonKind::Danger));
+                if response.on_disabled_hover_text(button.obstacle.unwrap_or_default()).clicked() {
                     self.workspace.ask(Pending::StopPrint {
                         printer: id.into(),
                         name: entry.name.clone(),
@@ -312,43 +298,141 @@ impl Shell {
         });
     }
 
-    /// Without a print: how the printer is, and the one thing to do about it.
-    fn at_rest(&mut self, ui: &mut Ui, entry: &PrinterEntry) {
+    /// Without a print: how the printer is, and what helps.
+    fn at_rest(&mut self, ui: &mut Ui, entry: &PrinterEntry, status: Option<&PrinterStatus>) {
         let c = colors(ui);
         let about = match entry.mood {
-            Mood::NotConnected if entry.connection.is_none() => {
-                "Connect it to send prints to it, watch it work, and look after its spools."
-            }
-            Mood::NotConnected | Mood::Connecting => "Waiting for its first answer.",
-            Mood::Offline => "It is switched off, or not in this network.",
-            Mood::Blocked => "The connection needs a change before it works.",
-            Mood::Online => "It does not say what it is doing.",
-            _ => "Nothing is printing.",
+            _ if entry.connection.is_none() => self.workspace.what_it_takes().into(),
+            Mood::NotConnected | Mood::Connecting => "Waiting for its first answer.".into(),
+            Mood::Offline => match &entry.seen {
+                Some(seen) => format!("Last seen {seen}. It is switched off, or on another network."),
+                None => "It is switched off, or on another network.".into(),
+            },
+            Mood::Blocked => "The connection needs a change before it works.".into(),
+            Mood::Online => "It does not say what it is doing.".into(),
+            _ => "Nothing is printing.".into(),
         };
-        ui.horizontal(|ui| {
-            let needs_connection = entry.connection.is_none();
-            let button = if needs_connection { 148.0 } else { 0.0 };
-            ui.vertical(|ui| {
-                ui.set_width(ui.available_width() - button);
-                ui.spacing_mut().item_spacing.y = space::HAIR;
-                label(ui, entry.mood.label(), Type::Title);
-                label_color(ui, about, Type::Body, c.ink_2);
-            });
-            if needs_connection {
-                ui.with_layout(egui::Layout::right_to_left(Align::Center), |ui| {
-                    let connect = ui.add(Button::raised("Connect…").icon(Icon::Link).height(size::PRIMARY));
-                    self.begins(Region::Stage, connect.id);
-                    if connect.clicked() {
-                        self.add_connection();
+        ui.vertical(|ui| {
+            ui.spacing_mut().item_spacing.y = space::HAIR;
+            label(ui, entry.mood.label(), Type::Title);
+            label_color(ui, &about, Type::Body, c.ink_2);
+        });
+        if let Some(status) = status {
+            self.what_else(ui, entry, status);
+        }
+    }
+
+    /// What there is to do with a printer that is free, beside the next step at the top of the window.
+    fn what_else(&mut self, ui: &mut Ui, entry: &PrinterEntry, status: &PrinterStatus) {
+        let Some(id) = entry.connection.as_deref() else { return };
+        let Some(printer) = self.printers.printer(id) else { return };
+        let again = self.workspace.again_step(&self.printers, id);
+        let tiles = printer::spool_groups(status, &printer.capabilities().controls);
+        let tiles: Vec<_> = tiles.into_iter().flat_map(|group| group.tiles).collect();
+        let can = |is_it: fn(&SpoolAction) -> bool| {
+            let of = move |tile: &printer::SpoolTile| {
+                let action = tile.actions.iter().find(|(action, works)| *works && is_it(action))?;
+                let order = action.0.order(tile.at)?;
+                Some((format!("{} · {}", tile.name, tile.material), order))
+            };
+            tiles.iter().filter_map(of).collect::<Vec<_>>()
+        };
+        let load = can(|action| matches!(action, SpoolAction::Load { .. }));
+        let unload = can(|action| matches!(action, SpoolAction::Unload)).into_iter().next();
+        if again.is_none() && load.is_empty() && unload.is_none() {
+            return;
+        }
+        ui.horizontal_wrapped(|ui| {
+            ui.spacing_mut().item_spacing = vec2(space::M, space::M);
+            if let Some(step) = again
+                && step_button(ui, &step, size::PRIMARY).clicked()
+            {
+                self.workspace.take_step(&mut self.printers, step.act);
+            }
+            let mut chosen = None;
+            if !load.is_empty() {
+                let look = Button::new("Load filament").icon(Icon::ArrowDownToLine);
+                let button = ui.add(look.trailing(Icon::ChevronDown).height(size::PRIMARY));
+                self.begins(Region::Stage, button.id);
+                rslicer_ui::menu(&button).show(|ui| {
+                    for (text, order) in &load {
+                        if MenuItem::new(text).icon(Icon::Spool).show(ui).clicked() {
+                            chosen = Some(order.clone());
+                            ui.close();
+                        }
                     }
                 });
+            }
+            if let Some((place, order)) = unload {
+                let step = Step::new("Unload", Icon::ArrowUp, Act::Order(id.into(), None, order));
+                let button = step_button(ui, &step, size::PRIMARY);
+                if button.on_hover_text(place).clicked() {
+                    self.workspace.take_step(&mut self.printers, step.act);
+                }
+            }
+            if let Some(order) = chosen {
+                self.printers.command(id, order);
             }
         });
     }
 }
 
+const TRY_AGAIN: (&str, Option<&str>) = ("Try again", None);
+
+/// Something to know across the top of a card, with what can be done about it and why that cannot be done. `corner` is that
+/// of the card, for the first of them only. `more` goes below. Returns what was chosen.
+pub(super) fn strip(
+    ui: &mut Ui,
+    corner: &mut u8,
+    tone: Tone,
+    title: &str,
+    about: &str,
+    actions: &[(&str, Option<&str>)],
+    more: impl FnOnce(&mut Ui),
+) -> Option<usize> {
+    let c = colors(ui);
+    let (icon, ink, fill) = tone_look(c, tone);
+    let top = std::mem::take(corner);
+    let mut chosen = None;
+    // The edge of the card stays visible around it.
+    let frame = egui::Frame::new().fill(fill).outer_margin(egui::Margin { left: 1, right: 1, top: top.min(1) as i8, bottom: 0 });
+    let frame = frame.corner_radius(CornerRadius { nw: top, ne: top, sw: 0, se: 0 });
+    frame.inner_margin(egui::Margin::symmetric(space::XL as i8, space::L as i8)).show(ui, |ui| {
+        ui.set_width(ui.available_width());
+        ui.horizontal_top(|ui| {
+            ui.spacing_mut().item_spacing.x = space::M;
+            let sign = vec2(size::ICON, Type::Strong.line_height());
+            let (sign, _) = ui.allocate_exact_size(sign, Sense::hover());
+            icon.paint(ui.painter(), sign.center(), size::ICON, ink);
+            ui.vertical(|ui| {
+                ui.set_width(ui.available_width());
+                ui.spacing_mut().item_spacing.y = space::HAIR;
+                label(ui, title, Type::Strong);
+                if !about.is_empty() {
+                    label_color(ui, about, Type::Small, c.ink_2);
+                }
+                if !actions.is_empty() {
+                    ui.add_space(space::S);
+                }
+                ui.horizontal(|ui| {
+                    ui.spacing_mut().interact_size.y = 0.0;
+                    ui.spacing_mut().item_spacing.x = space::M;
+                    for (index, (name, obstacle)) in actions.iter().enumerate() {
+                        let button = ui.add_enabled(obstacle.is_none(), Button::new(name).opaque());
+                        if button.on_disabled_hover_text(obstacle.unwrap_or_default()).clicked() {
+                            chosen = Some(index);
+                        }
+                    }
+                });
+                more(ui);
+            });
+        });
+    });
+    chosen
+}
+
 /// How far the print is, large, and what goes with it.
-fn numbers(ui: &mut Ui, job: &JobOnShow, speed: Option<Speed>) {
+fn numbers(ui: &mut Ui, job: &JobOnShow, is_paused: bool, speed: Option<Speed>) {
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = space::XXL;
         match job.done {
@@ -357,27 +441,34 @@ fn numbers(ui: &mut Ui, job: &JobOnShow, speed: Option<Speed>) {
         }
         let mut facts: Vec<(String, &str)> = Vec::new();
         if let Some(left) = job.left {
-            facts.push((duration(left.as_secs_f32()), "left"));
-            facts.extend(printer::done_at(&chrono::Local::now(), left).map(|time| (time, "done at")));
+            facts.push((duration(left.as_secs_f32()), "Left"));
+            let time = if is_paused { None } else { printer::done_at(&chrono::Local::now(), left) };
+            facts.extend(time.map(|time| (time, "Done at")));
         }
-        facts.extend(job.layer.as_deref().map(|layer| {
-            let numbers = layer.trim_start_matches("Layer ").replace(" of ", " / ");
-            (numbers, "layer")
-        }));
+        facts.extend(job.layer.clone().map(|layer| (layer, "Layer")));
         facts.extend(speed.map(|speed| match speed {
-            Speed::Percent(percent) => (format!("{percent}%"), "speed"),
+            Speed::Percent(percent) => (format!("{percent}%"), "Speed"),
             Speed::Level(level) => {
                 let name =
                     SPEED_LEVELS.iter().find(|(known, _)| *known == level).map_or("", |(_, name)| name);
-                (name.to_owned(), "speed")
+                (name.to_owned(), "Speed")
             }
         }));
         for (value, caption) in facts {
             // The most important come first.
-            if ui.available_width() > 76.0 {
-                stat(ui, &value, caption);
+            if ui.available_width() > text_width(ui, &value, Type::ValueStrong) {
+                fact(ui, caption, &value);
             }
         }
+    });
+}
+
+/// What it is, and below that how much.
+fn fact(ui: &mut Ui, caption: &str, value: &str) {
+    ui.vertical(|ui| {
+        ui.spacing_mut().item_spacing.y = 0.0;
+        label_color(ui, caption, Type::Caption, colors(ui).ink_2);
+        label(ui, value, Type::ValueStrong);
     });
 }
 

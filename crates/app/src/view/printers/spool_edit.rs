@@ -54,10 +54,15 @@ impl Shell {
             label_color(ui, text, Type::Body, c.ink_2);
             let items: Vec<_> =
                 work.rows.filament_items().into_iter().map(|item| SelectItem { star: None, ..item }).collect();
-            let select = Select::new("Filament on the spool", Id::unique("spool-filament")).width(WIDTH);
-            if let (_, Some(chosen)) = select.show(ui, &items, work.chosen) {
-                work.chosen = Some(chosen);
-            }
+            ui.vertical(|ui| {
+                ui.spacing_mut().item_spacing.y = space::XS;
+                label_color(ui, "Material", Type::Small, c.ink_2);
+                let select = Select::new("Material", Id::unique("spool-filament")).width(WIDTH);
+                let select = select.placeholder("Choose a filament");
+                if let (_, Some(chosen)) = select.show(ui, &items, work.chosen) {
+                    work.chosen = Some(chosen);
+                }
+            });
             label_color(ui, "Color", Type::Small, c.ink_2);
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = vec2(space::XS, space::XS);
@@ -66,16 +71,16 @@ impl Shell {
                         work.color = rgb(color);
                     }
                 }
-            });
-            ui.horizontal(|ui| {
-                ui.color_edit_button_srgba(&mut work.color);
-                label(ui, "Any color", Type::Body);
+                ui.add_space(space::M);
+                let custom = ui.color_edit_button_srgba(&mut work.color).on_hover_text("Choose any other color");
+                custom.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Button, true, "Chosen color"));
             });
             ui.add_space(space::XS);
             ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
                 ui.spacing_mut().item_spacing.x = space::M;
-                let tell = Button::primary("Tell the printer").height(size::PRIMARY);
-                if ui.add_enabled(work.chosen.is_some(), tell).clicked() {
+                let save = Button::primary("Save").height(size::PRIMARY);
+                let save = ui.add_enabled(work.chosen.is_some(), save);
+                if save.on_disabled_hover_text("Choose a material first").clicked() {
                     done = Some(true);
                 }
                 if ui.add(Button::new("Cancel").height(size::PRIMARY)).clicked() {

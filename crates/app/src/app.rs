@@ -53,6 +53,8 @@ pub struct App {
 enum Picked {
     Files(Vec<PathBuf>),
     Models(Vec<PathBuf>),
+    /// To be printed.
+    Print(PathBuf),
     Project(Moment, PathBuf),
     Gcode(Finished, PathBuf),
     Drawing(PathBuf),
@@ -182,6 +184,13 @@ impl App {
                 let all: Vec<&str> = models.into_iter().chain(engine::open::GCODE).chain(drawings).collect();
                 let files = dialog.add_filter("Projects, models, drawings and G-code", &all).pick_files();
                 std::thread::spawn(move || answer(paths(pollster::block_on(files)).map(Picked::Files)));
+            }
+            SystemRequest::PickPrint => {
+                let kinds: Vec<&str> = engine::open::GCODE.into_iter().chain(["3mf"]).collect();
+                let file = dialog.add_filter("Files for printers", &kinds).pick_file();
+                std::thread::spawn(move || {
+                    answer(pollster::block_on(file).map(|f| Picked::Print(f.path().into())))
+                });
             }
             SystemRequest::Import => {
                 let files = dialog.add_filter("Models", &models).pick_files();
@@ -428,6 +437,7 @@ impl eframe::App for App {
                 Picked::Models(files) => {
                     files.iter().for_each(|path| self.shell.workspace.import(path));
                 }
+                Picked::Print(path) => self.shell.workspace.open_to_print(&path),
                 Picked::Project(moment, path) => self.shell.workspace.save_as(&path, moment),
                 Picked::Gcode(finished, path) => self.shell.workspace.export_gcode(finished, &path),
                 Picked::Drawing(path) => self.shell.draw(&path),

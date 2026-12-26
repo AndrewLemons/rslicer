@@ -279,8 +279,17 @@ impl Workspace {
                 self.forget_inspection();
                 self.view(origin.path, *view);
                 self.requests.push(Request::Frame(self.plate_bounds(self.plate)));
+                if self.prints.take().is_some_and(|path| self.viewed_file() == Some(&path)) {
+                    self.show(Surface::Page(InspectorPage::Send));
+                }
             }
         }
+    }
+
+    /// Opens a file in order to print it. Projects have to be sliced first, so they only open.
+    pub fn open_to_print(&mut self, path: &Path) {
+        self.prints = Some(path.into());
+        self.open(path, None);
     }
 
     pub(super) fn view(&mut self, path: PathBuf, view: engine::View) {
@@ -476,7 +485,7 @@ impl Workspace {
             Pending::Quit
             | Pending::StopPrint { .. }
             | Pending::ClearPlate { .. }
-            | Pending::EmergencyStop { .. }
+            | Pending::PrintAgain { .. }
             | Pending::RemovePrinter { .. } => {}
         }
     }

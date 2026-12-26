@@ -33,10 +33,13 @@ impl Shell {
             toggled = below.filter(|_| is_clicked);
             ScrollArea::vertical().id_salt("objects to skip").max_height(180.0).show(ui, |ui| {
                 ui.spacing_mut().item_spacing.y = 0.0;
-                for line in &page.objects {
+                for (index, line) in page.objects.iter().enumerate() {
                     let number = line.object.number;
                     let icon = if line.is_gone || line.is_chosen { Icon::SquareCheck } else { Icon::Square };
-                    let row = TreeRow::new(Id::unique(("skip", number)), &line.object.name)
+                    let name = format!("{}  {}", index + 1, line.object.name);
+                    let is_pointed = pointed == Some(number);
+                    let row = TreeRow::new(Id::unique(("skip", number)), &name)
+                        .selected(is_pointed)
                         .flat()
                         .icon(icon, if line.is_chosen { c.danger } else { c.ink_3 })
                         .muted(line.is_gone)
@@ -91,7 +94,7 @@ fn plate(ui: &mut Ui, page: &SkipPage, pointed: Option<u32>) -> (Option<u32>, bo
     let place =
         |[x, y]: [f32; 2]| pos2(rect.left() + (x - left) * scale, rect.bottom() - (y - front) * scale);
     let back = |at: Pos2| [(at.x - rect.left()) / scale + left, (rect.bottom() - at.y) / scale + front];
-    for line in &page.objects {
+    for (index, line) in page.objects.iter().enumerate() {
         let outline: Vec<Pos2> = line.object.outline.iter().map(|at| place(*at)).collect();
         if outline.len() < 3 {
             continue;
@@ -102,7 +105,11 @@ fn plate(ui: &mut Ui, page: &SkipPage, pointed: Option<u32>) -> (Option<u32>, bo
             _ => (c.raised, c.ink_2),
         };
         let width = if pointed == Some(line.object.number) { 2.5 } else { 1.25 };
+        let middle = Rect::from_points(&outline).center();
         ui.painter().add(Shape::convex_polygon(outline, fill, Stroke::new(width, ink)));
+        // The same number as in the list, also beside objects too small for it.
+        let number = (index + 1).to_string();
+        ui.painter().text(middle, egui::Align2::CENTER_CENTER, number, Type::Strong.font(), ink);
     }
     let below = response.hover_pos().and_then(|at| page.at(back(at)));
     if below.is_some() {

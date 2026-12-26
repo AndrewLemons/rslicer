@@ -3,30 +3,32 @@
 use rslicer_ui::Icon;
 
 use super::command::Command;
-use super::stage::{InspectorPage, Surface};
+use super::sending::{SendAct, SendButton};
+use super::stage::{InspectorPage, Place, PrinterPage, Surface};
+use super::steps::{Act, Step};
 use super::workspace::{Workspace, counted};
-use crate::engine::{Problem, Severity};
-use crate::jobs::Progress;
+use crate::printers::Printers;
 
 /// What a click does.
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+#[derive(Clone, PartialEq, Debug)]
 pub enum Press {
     Run(Command),
     /// Shows what keeps the plate from being sliced.
     Fix,
+    /// Repairs the first of that.
+    Repair,
+    /// Something about a printer.
+    Printer(Act),
+    /// A button of the page that sends a print.
+    Send(SendAct),
 }
 
-#[derive(Clone, Copy, PartialEq, Eq, Debug)]
-pub struct MenuEntry {
-    pub command: Command,
-    /// For what is on or off.
-    pub is_on: Option<bool>,
-}
-
-impl MenuEntry {
-    fn new(command: Command) -> Self {
-        Self { command, is_on: None }
-    }
+#[derive(Clone, PartialEq, Debug)]
+pub enum MenuEntry {
+    Run(Command),
+    /// Something that is on or off.
+    Check(Command, bool),
+    Step(Step),
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -36,8 +38,8 @@ pub struct Primary {
     pub press: Press,
     /// Why it cannot be pressed.
     pub obstacle: Option<&'static str>,
-    /// While slicing, which a press then cancels.
-    pub progress: Option<Progress>,
+    /// At work, from 0 to 1 if that is known. A press then cancels it.
+    pub progress: Option<Option<f32>>,
     /// Without entries there is no menu.
     pub menu: Vec<MenuEntry>,
 }
@@ -45,6 +47,11 @@ pub struct Primary {
 impl Primary {
     fn new(label: impl Into<String>, icon: Icon, press: Press, menu: Vec<MenuEntry>) -> Self {
         Self { label: label.into(), icon, press, obstacle: None, progress: None, menu }
+    }
+
+    fn of_step(step: Step, menu: Vec<MenuEntry>) -> Self {
+        let Step { label, icon, act, obstacle, sending } = step;
+        Self { obstacle, progress: sending, ..Self::new(label, icon, Press::Printer(act), menu) }
     }
 
     pub fn is_enabled(&self) -> bool {
@@ -55,14 +62,58 @@ impl Primary {
     pub fn command(&self) -> Option<Command> {
         match self.press {
             Press::Run(command) => Some(command),
-            Press::Fix => None,
+            _ => None,
         }
     }
 }
 
+fn commands(commands: &[Command]) -> Vec<MenuEntry> {
+    commands.iter().copied().map(MenuEntry::Run).collect()
+}
+
 impl Workspace {
-    pub fn primary(&self) -> Primary {
-        let entries = |commands: &[Command]| commands.iter().copied().map(MenuEntry::new).collect::<Vec<_>>();
+    /// The next thing to do with what is on show: the plate, the page that sends it, or a printer.
+    pub fn primary(&mut self, printers: &mut Printers) -> Primary {
+        if self.stage.place() == Place::Printers {
+            return self.next_with_printer(printers);
+        }
+        let mut next = self.next_with_plate();
+        if next.press != Press::Run(Command::Print) {
+            return next;
+        }
+        if let Some(step) = self.sending_step(printers, &self.prefs.send_to) {
+            return Primary::of_step(step, Vec::new());
+        }
+        if *self.stage.page() == InspectorPage::Send
+            && let Some(page) = self.send_page(printers)
+            && let Some(SendButton { label, icon, act, obstacle }) = page.next
+        {
+            next.menu.retain(|entry| *entry != MenuEntry::Run(Command::SendFile));
+            let progress = page.is_unloading.then_some(None);
+            return Primary { obstacle, progress, ..Primary::new(label, icon, Press::Send(act), next.menu) };
+        }
+        next
+    }
+
+    /// In Printers it is about the printer on show, else the one at the top of the window.
+    fn next_with_printer(&self, printers: &Printers) -> Primary {
+        let is_adding = matches!(self.stage.printer(), PrinterPage::Adding | PrinterPage::Connection);
+        let Some(entry) = self.printer_chip(printers) else {
+            let add = Step::new("Add a printer", Icon::Plus, Act::AddPrinter);
+            let obstacle = is_adding.then_some("Go on with the steps on this page.");
+            return Primary::of_step(Step { obstacle, ..add }, Vec::new());
+        };
+        if is_adding {
+            let add = Step::new("Add a printer", Icon::Plus, Act::AddPrinter);
+            return Primary::of_step(Step { obstacle: Some("Go on with the steps on this page."), ..add }, Vec::new());
+        }
+        let step = self.next_step(printers, &entry);
+        let is_free = matches!(step.act, Act::PrintFile(_)) && step.obstacle.is_none();
+        let again = entry.connection.as_ref().filter(|_| is_free).and_then(|id| self.again_step(printers, id));
+        Primary::of_step(step, again.map(MenuEntry::Step).into_iter().collect())
+    }
+
+    fn next_with_plate(&self) -> Primary {
         let print = Press::Run(Command::Print);
         if self.is_viewing() {
             return Primary::new("Print", Icon::Printer, print, Vec::new());
@@ -76,7 +127,7 @@ impl Workspace {
                 None => "Slicing".into(),
             };
             return Primary {
-                progress: Some(progress),
+                progress: Some(progress.fraction),
                 ..Primary::new(label, Icon::Layers, cancel, Vec::new())
             };
         }
@@ -92,45 +143,51 @@ impl Workspace {
         if self.is_sliced(plate) {
             return if self.prefs.connections.is_empty() {
                 let press = Press::Run(Command::ExportGcode);
-                let menu = entries(&[Command::AddPrinter]);
-                Primary::new("Export G-code…", Icon::Download, press, menu)
+                Primary::new("Export G-code…", Icon::Download, press, commands(&[Command::AddPrinter]))
             } else {
-                let menu = entries(&[Command::ExportGcode, Command::SendFile]);
+                let menu = commands(&[Command::ExportGcode, Command::SendFile]);
                 Primary::new("Print", Icon::Printer, print, menu)
             };
         }
-        let count = self.obstacles().count();
+        let count = self.obstacle_count();
         if count > 0 {
-            let menu = entries(&[Command::SliceAnyway]);
-            let menu = if self.can(Command::SliceAnyway) { menu } else { Vec::new() };
-            let label = format!("Fix {}", counted(count, "problem"));
-            return Primary::new(label, Icon::TriangleAlert, Press::Fix, menu);
+            let menu =
+                if self.can(Command::SliceAnyway) { commands(&[Command::SliceAnyway]) } else { Vec::new() };
+            if *self.stage.page() != InspectorPage::Problems {
+                let label = format!("Fix {}", counted(count, "problem"));
+                return Primary::new(label, Icon::TriangleAlert, Press::Fix, menu);
+            }
+            // They are on show, so this is about solving them.
+            return match self.problem_groups().first().and_then(|first| first.fix) {
+                Some(fix) => Primary::new(fix.label(), Icon::Wrench, Press::Repair, menu),
+                None => Primary { obstacle: Some("Solve the problems on this page first"), menu, ..slice },
+            };
         }
         let mut menu = Vec::new();
         if self.document().plates.len() > 1 {
-            menu.push(MenuEntry::new(Command::SliceAll));
+            menu.push(MenuEntry::Run(Command::SliceAll));
         }
-        menu.push(MenuEntry { command: Command::AutoSlice, is_on: Some(self.prefs.auto_slice) });
+        menu.push(MenuEntry::Check(Command::AutoSlice, self.prefs.auto_slice));
         Primary { menu, ..slice }
     }
 
-    /// What keeps the plate from being sliced.
-    fn obstacles(&self) -> impl Iterator<Item = &Problem> {
-        self.problems(self.plate()).filter(|problem| problem.severity == Severity::Error)
-    }
-
-    pub fn press_primary(&mut self) {
-        let primary = self.primary();
-        if !primary.is_enabled() {
-            return;
-        }
-        match primary.press {
+    pub fn press(&mut self, printers: &mut Printers, press: Press) {
+        match press {
             Press::Run(command) => self.run(command),
+            Press::Printer(act) => self.take_step(printers, act),
+            Press::Send(act) => self.press_send(printers, act),
+            Press::Repair => {
+                if let Some(first) = self.problem_groups().first() {
+                    self.fix_problems(first);
+                }
+            }
             Press::Fix => {
-                let only = self.obstacles().next().cloned().filter(|_| self.obstacles().count() == 1);
+                let only = self.problem_groups().into_iter().next().filter(|_| self.obstacle_count() == 1);
                 self.show(Surface::Page(InspectorPage::Problems));
-                if let Some(object) = only.and_then(|only| only.object) {
-                    self.look_at(&[object]);
+                let concerned: Vec<_> =
+                    only.iter().flat_map(|only| &only.members).filter_map(|one| one.object).collect();
+                if !concerned.is_empty() {
+                    self.look_at(&concerned);
                 }
             }
         }
@@ -139,30 +196,50 @@ impl Workspace {
 
 #[cfg(test)]
 mod tests {
-    use rslicer_device::PrinterConfig;
+    use std::sync::Arc;
+
+    use rslicer_device::{MemorySecretStore, PrinterConfig};
 
     use super::*;
+    use crate::printers::pretend::Pretend;
     use crate::state::settings_list::Target;
     use crate::state::workspace::tests::{settle, workspace};
 
-    fn commands(primary: &Primary) -> Vec<Command> {
-        primary.menu.iter().map(|entry| entry.command).collect()
+    fn printers() -> Printers {
+        Printers::new(Arc::new(Pretend), Arc::new(MemorySecretStore::default()), || {})
+    }
+
+    fn in_menu(primary: &Primary) -> Vec<Command> {
+        let command = |entry: &MenuEntry| match entry {
+            MenuEntry::Run(command) | MenuEntry::Check(command, _) => Some(*command),
+            MenuEntry::Step(_) => None,
+        };
+        primary.menu.iter().filter_map(command).collect()
+    }
+
+    /// Presses it, if it can be pressed.
+    fn press_next(w: &mut Workspace) {
+        let mut printers = printers();
+        let next = w.primary(&mut printers);
+        if next.is_enabled() {
+            w.press(&mut printers, next.press);
+        }
     }
 
     #[test]
     fn an_empty_plate_says_why_there_is_nothing_to_slice() {
         let mut w = workspace();
-        let primary = w.primary();
+        let primary = w.primary(&mut printers());
         assert_eq!(
             (&*primary.label, primary.obstacle),
             ("Slice plate", Some("Add something to print first"))
         );
         assert!(!primary.is_enabled() && primary.menu.is_empty());
-        w.press_primary();
+        press_next(&mut w);
         assert!(w.is_idle());
         w.run(Command::AddCube);
         w.run(Command::TogglePrintable);
-        assert_eq!(w.primary().obstacle, Some("Everything on this plate is set to be skipped"));
+        assert_eq!(w.primary(&mut printers()).obstacle, Some("Everything on this plate is set to be skipped"));
     }
 
     #[test]
@@ -170,39 +247,39 @@ mod tests {
         let mut w = workspace();
         w.run(Command::AddCube);
         settle(&mut w);
-        let primary = w.primary();
+        let primary = w.primary(&mut printers());
         assert_eq!((&*primary.label, primary.is_enabled()), ("Slice plate", true));
-        assert_eq!(primary.menu, [MenuEntry { command: Command::AutoSlice, is_on: Some(false) }]);
+        assert_eq!(primary.menu, [MenuEntry::Check(Command::AutoSlice, false)]);
         w.run(Command::NewPlate);
         w.run(Command::PreviousPlate);
         w.run(Command::AutoSlice);
-        let menu = w.primary().menu;
-        assert_eq!(menu[0].command, Command::SliceAll, "there are several");
-        assert_eq!(menu[1].is_on, Some(true));
+        let menu = w.primary(&mut printers()).menu;
+        assert_eq!(menu[0], MenuEntry::Run(Command::SliceAll), "there are several");
+        assert_eq!(menu[1], MenuEntry::Check(Command::AutoSlice, true));
         w.run(Command::AutoSlice);
 
-        w.press_primary();
-        let primary = w.primary();
+        press_next(&mut w);
+        let primary = w.primary(&mut printers());
         assert!(primary.progress.is_some() && primary.menu.is_empty(), "{primary:?}");
         assert!(primary.label.starts_with("Slicing"), "{primary:?}");
         assert_eq!(primary.command(), Some(Command::StopSlicing));
-        w.press_primary();
+        press_next(&mut w);
         settle(&mut w);
-        assert_eq!(w.primary().label, "Slice plate", "canceled");
+        assert_eq!(w.primary(&mut printers()).label, "Slice plate", "canceled");
 
-        w.press_primary();
+        press_next(&mut w);
         settle(&mut w);
-        let primary = w.primary();
-        assert_eq!((&*primary.label, commands(&primary)), ("Export G-code…", vec![Command::AddPrinter]));
+        let primary = w.primary(&mut printers());
+        assert_eq!((&*primary.label, in_menu(&primary)), ("Export G-code…", vec![Command::AddPrinter]));
         w.prefs.connections.push(PrinterConfig { id: "p1s".into(), ..PrinterConfig::default() });
-        let primary = w.primary();
+        let primary = w.primary(&mut printers());
         assert_eq!((&*primary.label, primary.command()), ("Print", Some(Command::Print)));
-        assert_eq!(commands(&primary), [Command::ExportGcode, Command::SendFile]);
-        w.press_primary();
+        assert_eq!(in_menu(&primary), [Command::ExportGcode, Command::SendFile]);
+        press_next(&mut w);
         assert_eq!(*w.stage().page(), InspectorPage::Send);
 
         w.set_setting(&Target::Print, "wall.loops", Some("4"), None);
-        assert_eq!(w.primary().label, "Slice plate", "out of date");
+        assert_eq!(w.primary(&mut printers()).label, "Slice plate", "out of date");
     }
 
     #[test]
@@ -222,22 +299,25 @@ mod tests {
             settle(w);
         };
         put(&mut w, [100.0, 105.0]);
-        let primary = w.primary();
-        assert_eq!((&*primary.label, primary.press), ("Fix 1 problem", Press::Fix));
-        assert_eq!(commands(&primary), [Command::SliceAnyway]);
+        let primary = w.primary(&mut printers());
+        assert_eq!((&*primary.label, &primary.press), ("Fix 1 problem", &Press::Fix));
+        assert_eq!(in_menu(&primary), [Command::SliceAnyway]);
         assert!(!w.can(Command::Slice));
-        w.press_primary();
+        press_next(&mut w);
         assert_eq!(*w.stage().page(), InspectorPage::Problems);
         assert!(!w.selected_objects().is_empty(), "shows which");
         w.run(Command::SliceAnyway);
         settle(&mut w);
         assert!(w.is_sliced(w.plate()));
-        assert_eq!(w.primary().label, "Export G-code…");
+        assert_eq!(w.primary(&mut printers()).label, "Export G-code…");
 
         // Nothing can be printed beside the plate.
         put(&mut w, [-50.0, 500.0]);
-        let primary = w.primary();
-        assert_eq!((&*primary.label, commands(&primary)), ("Fix 2 problems", vec![]));
+        let primary = w.primary(&mut printers());
+        assert_eq!((&*primary.label, in_menu(&primary)), ("Arrange", vec![]), "the page is open: its first remedy");
         assert!(!w.can(Command::SliceAnyway));
+        press_next(&mut w);
+        settle(&mut w);
+        assert_ne!(w.primary(&mut printers()).label, "Arrange", "it helped");
     }
 }

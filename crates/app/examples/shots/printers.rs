@@ -31,6 +31,10 @@ pub const SCREENS: &[Screen] = &[
     ("printers-sections", [1440.0, 1500.0], false, place),
     ("printers-sections-dark", [1440.0, 1500.0], true, place),
     ("printers-three", LARGE, false, place),
+    ("printers-three-printing", LARGE, false, |app| {
+        model(app);
+        send(app);
+    }),
     ("printers-twelve", LARGE, false, place),
     ("printers-twelve-dark", NORMAL, true, place),
     ("printers-twelve-small", SMALL, false, place),
@@ -94,6 +98,11 @@ pub const SCREENS: &[Screen] = &[
         app.shell.workspace.run(Command::AddCube);
         send(app);
     }),
+    ("send-low", NORMAL, false, |app| {
+        model(app);
+        app.shell.workspace.set_color(0, [0x2b, 0x8c, 0x5a], None);
+        send(app);
+    }),
     ("send-none", NORMAL, false, |app| {
         app.shell.workspace.run(Command::AddCube);
         send(app);
@@ -146,13 +155,14 @@ pub fn connections(screen: &str) -> Vec<PrinterConfig> {
         }
         "send-nozzle" => vec![one("other-nozzle", "Workshop")],
         "send-holder" => vec![one("idle-holder", "Workshop")],
-        "send-colors" | "printers-three" | "printers-menu" => three(),
+        "send-colors" | "printers-three" | "printers-three-printing" | "printers-menu" => three(),
+        "send-low" => vec![one("idle-low", "Workshop")],
         "printers-twelve" => {
             let models = ["C12", "Bambu Lab X1 Carbon", "Bambu Lab A1 mini", "Bambu Lab A1"];
             let states = ["idle", "busy", "busy-paused-fault", "away"];
             let at = |n: usize| {
-                let config = one(&format!("{}-{n}", states[(n * n) % 4]), &format!("Farm {}", n + 1));
-                of(models[n % 4], config)
+                let config = one(&format!("{}-{n}", states[n % 4]), &format!("Farm {}", n + 1));
+                of(models[(n + n / 4) % 4], config)
             };
             (0..12).map(at).collect()
         }
@@ -223,6 +233,12 @@ pub fn act(name: &str, harness: &mut Harness<'static, App>) {
             }
         }
         "printers-menu" => click(harness, "Other printers"),
+        "printers-three-printing" => {
+            click(harness, "Start print");
+            wait(harness, 100);
+            harness.state_mut().shell.workspace.show(Surface::Printer(PrinterPage::Overview));
+            wait(harness, 20);
+        }
         "printers-rename" => {
             click(harness, "Change or remove this printer");
             click(harness, "Rename…");
@@ -233,28 +249,27 @@ pub fn act(name: &str, harness: &mut Harness<'static, App>) {
         }
         "printers-emergency" => {
             choose_voron(harness);
-            click(harness, "Maintenance");
-            harness.run_steps(16);
-            click(harness, "Emergency stop");
+            harness.get_by_label("Emergency stop").hover();
+            wait(harness, 40);
         }
         "printers-skip" => {
             click(harness, "Skip objects…");
-            click(harness, "Lamp shade 2");
+            click(harness, "2  Lamp shade 2");
         }
         "printers-spool" => {
             click(harness, "A4: Empty");
-            click(harness, "Name this spool…");
+            click(harness, "Choose filament…");
         }
         "printers-failed" => {
-            transfer(harness, Path::new("/nowhere/Wall hook.gcode.3mf"));
+            transfer(harness, Path::new("/nowhere/Cube.gcode.3mf"));
             wait(harness, 20);
         }
         "send-failed" => {
-            transfer(harness, Path::new("/nowhere/Wall hook.gcode.3mf"));
+            transfer(harness, Path::new("/nowhere/Cube.gcode.3mf"));
             wait(harness, 20);
         }
         "send-uploading" => {
-            let path = std::env::temp_dir().join("Wall hook.gcode.3mf");
+            let path = std::env::temp_dir().join("Cube.gcode.3mf");
             std::fs::write(&path, vec![b'x'; 4000]).unwrap();
             transfer(harness, &path);
             wait(harness, 12);
@@ -282,6 +297,6 @@ pub fn act(name: &str, harness: &mut Harness<'static, App>) {
 fn transfer(harness: &mut Harness<'static, App>, file: &Path) {
     let remote_name = file.file_name().unwrap().to_string_lossy().into_owned();
     let job = UploadJob { file: file.into(), remote_name, after: AfterUpload::Print, ..UploadJob::default() };
-    let parcel = Parcel { printer: "idle".into(), job, folder: None, sent: None, spools: Vec::new() };
+    let parcel = Parcel { printer: "idle".into(), job, folder: None, sent: None, spools: Vec::new(), picture: None };
     assert!(harness.state_mut().shell.printers.send(parcel));
 }

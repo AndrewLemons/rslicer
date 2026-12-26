@@ -1,25 +1,24 @@
 //! Printers that exist only in memory, for tests and screenshots. They behave like a Bambu Lab P1S with an AMS as far as the
-//! interface can tell: an unknown certificate, an access code, no humidity, orders that take a moment.
+//! interface can tell: an unknown certificate, an access code, no humidity, orders that take a moment. What they are ordered
+//! shows in what they report. Only those with "camera" in their address have one.
 
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use async_trait::async_trait;
 use rslicer_device::discovery::Found;
 use rslicer_device::{
     Activity, CameraStream, Capabilities, CertificateInfo, Command, Controls, Credentials, DeviceInfo, Error,
-    Fault, FilamentSlot, FilamentUnit, Fingerprint, Heater, HostKind, Job, Nozzle, PrintId, PrintOptions,
-    PrintSwitches, Printer, PrinterConfig, PrinterStatus, Severity, Simulated, SlotId, SpeedControl,
-    SpeedLevel, StatusSink, Transfer, UnitKind, UploadJob, Uploaded,
+    Fault, FilamentSlot, FilamentUnit, Fingerprint, HostKind, Job, Nozzle, PrintId, PrintOptions,
+    PrintSwitches, Printer, PrinterConfig, Severity, Simulated, SlotId, SpeedControl, SpeedLevel, StatusSink,
+    Transfer, UnitKind, UploadJob, Uploaded,
 };
 
 use super::Network;
 
 pub const ACCESS_CODE: &str = "12345678";
 pub const SERIAL: &str = "01P00A000000000";
-/// How often what the simulated printer does not know itself can change.
-const REPORT: Duration = Duration::from_millis(250);
+const FIRMWARE: &str = "01.06.30.01";
 const FINGERPRINT: &str =
     "5F:1C:0B:77:3E:A2:90:4D:18:C6:2B:FE:61:09:D3:8A:44:97:BC:05:EE:31:7A:C0:52:86:DD:1B:9E:F4:28:63";
 
@@ -44,11 +43,7 @@ pub fn config(id: &str, name: &str) -> PrinterConfig {
 #[async_trait]
 impl Network for Pretend {
     fn connect(&self, config: &PrinterConfig, credentials: Credentials) -> Result<Arc<dyn Printer>, Error> {
-        let mut inner = Simulated::new();
-        if config.address.contains("nozzle") {
-            inner = inner.with_nozzle(Some(0.6));
-        }
-        Ok(Arc::new(Pretended { inner, config: config.clone(), credentials, is_empty: false.into() }))
+        Ok(Arc::new(Pretended { inner: simulated(config), config: config.clone(), credentials }))
     }
 
     async fn search(&self, report: &(dyn Fn(Found) + Send + Sync)) {
@@ -58,7 +53,7 @@ impl Network for Pretend {
             address: address.into(),
             serial: SERIAL.into(),
             model: model.into(),
-            firmware: "01.06.30.01".into(),
+            firmware: FIRMWARE.into(),
             lan_only: Some(lan_only),
         };
         report(found("Workshop P1S", "p1s.example", "C12", true));
@@ -75,8 +70,89 @@ struct Pretended {
     inner: Simulated,
     config: PrinterConfig,
     credentials: Credentials,
-    /// What was in the extruder at the start was taken out.
-    is_empty: AtomicBool,
+}
+
+/// What a printer with this address is like. Parts of the address say what is special about it.
+fn simulated(config: &PrinterConfig) -> Simulated {
+    let is = |what: &str| config.address.contains(what);
+    let inner = if is("nozzle") { Simulated::new().with_nozzle(Some(0.6)) } else { Simulated::new() };
+    if config.kind != HostKind::BambuLan {
+        return inner;
+    }
+    let inner = if is("busy") { inner.with_print(lamp_shade(config), Duration::from_secs(9700)) } else { inner };
+    inner.with_status(|status| {
+        status.filaments = spools(if is("fault") { 0 } else if is("low") { 4 } else { 78 });
+        status.chamber = None;
+        status.firmware = Some(FIRMWARE.into());
+        status.commands_locked = is("locked");
+        if is("busy") {
+            status.active_slot = Some(SlotId { unit: 0, slot: if is("fault") { 0 } else { 1 } });
+        }
+        if is("paused") {
+            status.activity = Activity::Paused;
+        }
+        if is("holder") {
+            status.active_slot = Some(SlotId::EXTERNAL);
+        }
+        if is("fault") {
+            status.faults.push(Fault {
+                code: "0700-2000-0002-0001".into(),
+                message: Some("The filament in slot 1 has run out. Insert a new one.".into()),
+                severity: Severity::Serious,
+            });
+        }
+    })
+}
+
+/// A print that is under way. How far it is depends on the number at the end of the address of the printer, if it has one.
+fn lamp_shade(config: &PrinterConfig) -> Job {
+    let number = config.id.rsplit('-').next().and_then(|number| number.parse::<u32>().ok()).unwrap_or(0);
+    let percent = (43 + 23 * number) % 97;
+    let left = |all: u32| all * (100 - percent) / 100;
+    Job {
+        name: "Lamp shade - Plate 2.gcode.3mf".into(),
+        percent: percent as f32 + 0.1,
+        remaining: Some(Duration::from_secs(left(9690).into())),
+        elapsed: Some(Duration::from_secs((9690 - left(9690)).into())),
+        layer: Some(260 - left(260)),
+        layers: Some(260),
+        skipped: vec![3],
+        ..Job::default()
+    }
+}
+
+/// An AMS with a spool that has a tag, two that the user named, and an empty place.
+fn spools(percent_left: u8) -> Vec<FilamentUnit> {
+    let spool = |index, material: &str, color, nozzle_range| FilamentSlot {
+        index,
+        loaded: true,
+        material: material.into(),
+        colors: vec![color],
+        nozzle_range: Some(nozzle_range),
+        ..FilamentSlot::default()
+    };
+    let unit = |id, kind, slots| FilamentUnit {
+        id,
+        kind,
+        extruder: None,
+        humidity_percent: None,
+        celsius: None,
+        drying_left: None,
+        slots,
+    };
+    let tagged = FilamentSlot {
+        brand: "Bambu Lab".into(),
+        remaining_percent: Some(percent_left),
+        full_grams: Some(1000),
+        ..spool(0, "PLA", [0x2b, 0x8c, 0x5a, 255], (190, 230))
+    };
+    let slots = vec![
+        tagged,
+        spool(1, "PLA", [0xe8, 0x4a, 0x27, 255], (190, 230)),
+        spool(2, "PETG", [0x30, 0x34, 0x3a, 255], (230, 270)),
+        FilamentSlot { index: 3, ..FilamentSlot::default() },
+    ];
+    vec![unit(0, UnitKind::Ams, slots), unit(255, UnitKind::ExternalSpool, vec![FilamentSlot::default()])]
 }
 
 impl Pretended {
@@ -116,9 +192,6 @@ impl Pretended {
             return Err(Error::SignedCommandsRequired);
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
-        if command == Command::UnloadFilament {
-            self.is_empty.store(true, Ordering::Relaxed);
-        }
         Ok(match command {
             Command::SpeedLevel(level) => Command::SpeedPercent(match level {
                 SpeedLevel::Silent => 50,
@@ -128,75 +201,6 @@ impl Pretended {
             }),
             command => command,
         })
-    }
-
-    /// Makes the status of the simulated printer look like that of a P1S.
-    fn disguise(&self, mut status: PrinterStatus) -> PrinterStatus {
-        if !self.is_bambu() {
-            return status;
-        }
-        let spool = |index, material: &str, brand: &str, color, remaining| FilamentSlot {
-            index,
-            loaded: true,
-            material: material.into(),
-            brand: brand.into(),
-            colors: vec![color],
-            nozzle_range: Some((190, 240)),
-            remaining_percent: remaining,
-            ..FilamentSlot::default()
-        };
-        let unit = |id, kind, slots| FilamentUnit {
-            id,
-            kind,
-            extruder: None,
-            humidity_percent: None,
-            celsius: None,
-            drying_left: None,
-            slots,
-        };
-        status.filaments = vec![
-            unit(
-                0,
-                UnitKind::Ams,
-                vec![
-                    spool(0, "PLA", "Bambu Lab", [0x2b, 0x8c, 0x5a, 255], Some(78)),
-                    spool(1, "PLA", "", [0xe8, 0x4a, 0x27, 255], None),
-                    spool(2, "PETG", "", [0x30, 0x34, 0x3a, 255], None),
-                    FilamentSlot { index: 3, ..FilamentSlot::default() },
-                ],
-            ),
-            unit(255, UnitKind::ExternalSpool, vec![FilamentSlot::default()]),
-        ];
-        status.chamber = None;
-        status.commands_locked = self.config.address.contains("locked");
-        if self.config.address.starts_with("busy") {
-            let is_paused = self.config.address.contains("paused");
-            status.activity = if is_paused { Activity::Paused } else { Activity::Printing };
-            status.job = Some(Job {
-                name: "Lamp shade - Plate 2.gcode.3mf".into(),
-                percent: 43.0,
-                remaining: Some(Duration::from_secs(5520)),
-                layer: Some(112),
-                layers: Some(260),
-                skipped: vec![3],
-                id: Some(PrintId { text: "1".into(), is_unique: true }),
-                ..Job::default()
-            });
-            status.nozzles = vec![Heater { current: 219.6, target: 220.0 }];
-            status.bed = Some(Heater { current: 60.0, target: 60.0 });
-            status.active_slot = Some(SlotId { unit: 0, slot: 1 });
-        }
-        if self.config.address.contains("holder") && !self.is_empty.load(Ordering::Relaxed) {
-            status.active_slot = Some(SlotId::EXTERNAL);
-        }
-        if self.config.address.contains("fault") {
-            status.faults.push(Fault {
-                code: "0700-2000-0002-0001".into(),
-                message: Some("The filament in slot 1 has run out. Insert a new one.".into()),
-                severity: Severity::Serious,
-            });
-        }
-        status
     }
 }
 
@@ -208,8 +212,9 @@ impl Printer for Pretended {
 
     fn capabilities(&self) -> Capabilities {
         let simulated = self.inner.capabilities();
+        let camera = self.config.address.contains("camera");
         if !self.is_bambu() {
-            return simulated;
+            return Capabilities { camera, ..simulated };
         }
         Capabilities {
             storages: false,
@@ -221,7 +226,7 @@ impl Printer for Pretended {
                 emergency_stop: false,
                 ..simulated.controls.clone()
             },
-            camera: !self.config.address.contains("blind"),
+            camera,
             print_options: PrintSwitches {
                 level_bed: true,
                 calibrate_vibration: true,
@@ -237,7 +242,7 @@ impl Printer for Pretended {
         let bambu = DeviceInfo {
             name: "Bambu Lab P1S".into(),
             model: "Bambu Lab P1S".into(),
-            firmware: "01.06.30.01".into(),
+            firmware: FIRMWARE.into(),
             serial: SERIAL.into(),
         };
         if self.is_bambu() { Ok(bambu) } else { self.inner.test().await }
@@ -262,23 +267,7 @@ impl Printer for Pretended {
 
     async fn stream_status(&self, sink: &StatusSink) -> Result<(), Error> {
         self.admit()?;
-        let own = StatusSink::default();
-        let mut updates = own.subscribe();
-        let forward = async {
-            let mut change = updates.changed().await.map_err(|_| Error::Cancelled);
-            while change.is_ok() {
-                let status = PrinterStatus::clone(&updates.borrow_and_update());
-                sink.publish(self.disguise(status));
-                // Also without a change of the simulated printer, for what is only pretended.
-                let next = tokio::time::timeout(REPORT, updates.changed()).await;
-                change = next.unwrap_or(Ok(())).map_err(|_| Error::Cancelled);
-            }
-            Err(Error::Cancelled)
-        };
-        tokio::select! {
-            ended = self.inner.stream_status(&own) => ended,
-            ended = forward => ended,
-        }
+        self.inner.stream_status(sink).await
     }
 
     async fn command(&self, command: Command) -> Result<(), Error> {

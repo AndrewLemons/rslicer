@@ -86,9 +86,9 @@ impl Shell {
         }
         match &page {
             InspectorPage::Problems => scrolled(ui, page.title(), |ui| self.problems(ui)),
+            InspectorPage::Tool => scrolled(ui, title, |ui| self.tool_page(ui)),
             InspectorPage::Provenance(target, id) => {
                 scrolled(ui, page.title(), |ui| self.provenance(ui, target, *id));
-            InspectorPage::Tool => scrolled(ui, title, |ui| self.tool_page(ui)),
             }
             InspectorPage::SavePreset(scope, slot) => {
                 scrolled(ui, page.title(), |ui| self.name_preset(ui, *scope, *slot));

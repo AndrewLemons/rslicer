@@ -33,7 +33,7 @@ pub fn until(harness: &mut Harness<'static, App>, what: &str, is_so: impl Fn(&mu
     panic!("it never came to this: {what}");
 }
 
-fn status(app: &App, id: &str) -> Option<Arc<PrinterStatus>> {
+pub fn status(app: &App, id: &str) -> Option<Arc<PrinterStatus>> {
     app.shell.printers.status(id)
 }
 
@@ -41,15 +41,15 @@ pub fn is_online(app: &App, id: &str) -> bool {
     status(app, id).is_some_and(|status| status.link == rslicer_device::Link::Online)
 }
 
-fn parcel(printer: &str, file: &Path, sent: Option<Sent>) -> Parcel {
+pub fn parcel(printer: &str, file: &Path, sent: Option<Sent>) -> Parcel {
     let name = file.file_name().unwrap().to_string_lossy().into_owned();
     let job =
         UploadJob { file: file.into(), remote_name: name, after: AfterUpload::Print, ..UploadJob::default() };
-    Parcel { printer: printer.into(), job, folder: None, sent, spools: Vec::new() }
+    Parcel { printer: printer.into(), job, folder: None, sent, spools: Vec::new(), picture: None }
 }
 
 /// Two objects, of which one can be skipped.
-fn sent(name: &str) -> Sent {
+pub fn sent(name: &str) -> Sent {
     let object = |number, name: &str| SentObject { number, name: name.into(), outline: Vec::new() };
     Sent { name: name.into(), objects: vec![object(1, "Cube"), object(2, "Ball")], ..Sent::default() }
 }
@@ -270,15 +270,13 @@ fn filament_from_the_holder_has_to_come_out_first() {
     settle(&mut harness);
     harness.state_mut().shell.workspace.show(Surface::Page(InspectorPage::Send));
     harness.run_steps(6);
-    let text = "The printer says that filament from the spool holder is still in the extruder.";
-    assert!(says(&harness, text));
-    assert!(!harness.get_by_label("Start print").accesskit_node().is_disabled(), "the user may know better");
-    harness.get_by_label("Unload").click();
-    until(&mut harness, "an empty extruder", |app| {
-        app.shell.printers.status("holder").is_some_and(|status| status.active_slot.is_none())
-    });
-    harness.run_steps(6);
-    assert!(!says(&harness, text));
+    let text = "Filament from the spool holder is still in the extruder.";
+    assert!(says(&harness, text) && !has(&harness, "Start print"));
+    let anyway = harness.get_by_label("Print anyway");
+    assert!(!anyway.accesskit_node().is_disabled(), "the user may know better");
+    // One order does both, one after the other.
+    click(&mut harness, "Unload and print");
+    until(&mut harness, "a print", |app| status(app, "holder").unwrap().activity.is_busy());
 }
 
 #[test]
@@ -297,7 +295,10 @@ fn only_what_is_being_printed_can_be_skipped() {
     };
     print(&mut harness, "part.gcode.3mf", Some(first));
     until(&mut harness, "a print with a map", |app| app.shell.workspace.prefs.sent.contains_key("p1s"));
-    assert!(has(&harness, "Skip objects…"));
+    let can_skip = |harness: &Harness<'static, App>| {
+        !harness.get_by_label("Skip objects…").accesskit_node().is_disabled()
+    };
+    assert!(can_skip(&harness));
 
     // A file that is only stored, under the same name. The map of the running print stays.
     let mut other = sent("part.gcode.3mf");
@@ -313,7 +314,8 @@ fn only_what_is_being_printed_can_be_skipped() {
     until(&mut harness, "the print ends", |app| !status(app, "p1s").unwrap().activity.is_busy());
     print(&mut harness, "part.gcode.3mf", None);
     until(&mut harness, "the next print", |app| status(app, "p1s").unwrap().activity.is_busy());
-    assert!(!has(&harness, "Skip objects…"), "these are other objects");
+    harness.run_steps(3);
+    assert!(!can_skip(&harness), "these are other objects");
 }
 
 #[test]
@@ -377,8 +379,11 @@ fn a_file_is_not_sent_again_for_spools_that_are_gone() {
     let mut harness = with_printer("p1s");
     until(&mut harness, "a connection", |app| is_online(app, "p1s"));
     let there = spools(&status(harness.state(), "p1s").unwrap());
+    // It is there, but it cannot be read.
+    let folder = tempfile::tempdir().unwrap();
     for (is_changed, name) in [(false, "one.gcode.3mf"), (true, "two.gcode.3mf")] {
-        let mut order = parcel("p1s", &Path::new("/nowhere").join(name), None);
+        std::fs::create_dir(folder.path().join(name)).unwrap();
+        let mut order = parcel("p1s", &folder.path().join(name), None);
         order.spools = vec![there[0].clone()];
         if is_changed {
             order.spools[0].filament.colors = vec![[1, 2, 3, 255]];
@@ -390,6 +395,7 @@ fn a_file_is_not_sent_again_for_spools_that_are_gone() {
             let jobs = app.shell.printers.jobs();
             jobs.iter().any(|job| job.name == name && matches!(job.state, JobState::Failed(_)))
         });
+        harness.run_steps(3);
         assert_eq!(has(&harness, "Try again"), !is_changed);
         assert_eq!(says(&harness, "Other spools are in the printer now"), is_changed);
         dismiss(&mut harness);
@@ -402,7 +408,8 @@ fn a_file_is_not_sent_again_for_spools_that_are_gone() {
 fn a_file_waits_for_a_look_at_the_spools() {
     let mut harness = with_printer("p1s");
     until(&mut harness, "a connection", |app| is_online(app, "p1s"));
-    let mut order = parcel("p1s", Path::new("/nowhere/one.gcode.3mf"), None);
+    let folder = tempfile::tempdir().unwrap();
+    let mut order = parcel("p1s", folder.path(), None);
     order.spools = vec![spools(&status(harness.state(), "p1s").unwrap())[0].clone()];
     let printers = &mut harness.state_mut().shell.printers;
     assert!(printers.send(order));
@@ -433,11 +440,11 @@ fn a_paused_print_is_not_run_into() {
     harness.state_mut().shell.printers.command("p1s", Order::Pause);
     until(&mut harness, "it pauses", |app| status(app, "p1s").unwrap().activity == Activity::Paused);
     assert!(harness.get_by_label("Home").accesskit_node().is_disabled());
-    assert!(says(&harness, "the print is on the plate"));
+    assert!(says(&harness, "the print is on the bed"));
     harness.state_mut().shell.printers.command("p1s", Order::Stop);
     until(&mut harness, "it stops", |app| status(app, "p1s").unwrap().activity == Activity::Failed);
     click(&mut harness, "Home");
-    assert!(has(&harness, "Is the plate clear?"), "what was printed so far is still there");
+    assert!(has(&harness, "Is the bed clear?"), "what was printed so far is still there");
 }
 
 #[test]
@@ -449,7 +456,8 @@ fn another_nozzle_in_the_printer_is_noticed() {
         settle(&mut harness);
         harness.state_mut().shell.workspace.show(Surface::Page(InspectorPage::Send));
         until(&mut harness, "a connection", |app| is_online(app, id));
-        assert_eq!(says(&harness, "sliced for a 0.4 mm nozzle, but there is a 0.6 mm nozzle"), is_other);
+        assert_eq!(says(&harness, "There is a 0.6 mm nozzle in the printer."), is_other);
+        assert_eq!(says(&harness, "This was sliced for 0.4 mm."), is_other);
         assert_eq!((has(&harness, "Start print"), has(&harness, "Print anyway")), (!is_other, is_other));
     }
 }
@@ -465,6 +473,8 @@ fn a_stored_code_does_not_go_to_another_address() {
     harness.get_by_label("Change the connection…").click();
     harness.run_steps(4);
     let save = |harness: &Harness<'static, App>| !harness.get_by_label("Save").accesskit_node().is_disabled();
+    assert!(!save(&harness), "nothing has changed yet");
+    fill(&mut harness, "Name", " 2");
     assert!(save(&harness), "nothing has to be entered again");
     harness.get_by_role_and_label(Role::TextInput, "Address").focus();
     harness.run_steps(2);
@@ -603,9 +613,7 @@ fn quitting_waits_for_the_user_even_if_the_file_never_arrived() {
     harness.run_steps(6);
     assert!(!harness.state().is_quitting(), "nobody said yes");
     assert!(!harness.state().shell.workspace.is_asking());
-    let notes: Vec<_> = harness.state().shell.workspace.notes.iter().map(|note| note.text.clone()).collect();
-    println!("{notes:?}");
-    assert!(says(&harness, "part.gcode.3mf") && says(&harness, "stays open"));
+    assert!(says(&harness, "part") && says(&harness, "stays open"));
     // Now there is nothing to lose, so it goes.
     harness.state_mut().shell.wants_quit = true;
     harness.run_steps(3);

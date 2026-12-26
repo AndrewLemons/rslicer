@@ -18,7 +18,6 @@ use rslicer_device::{
     JobState, Link, PrintId, Printer, PrinterConfig, PrinterStatus, QueuedJob, Secret, SecretKind,
     SecretStore, Storage, UploadQueue, login,
 };
-use tempfile::TempDir;
 use tokio::runtime::Runtime;
 use tokio::task::AbortHandle;
 
@@ -74,13 +73,6 @@ pub enum Event {
     Began(String, Sent),
     /// Nothing is being printed.
     Rests(String),
-}
-
-/// What belongs to a file on its way.
-struct Load {
-    _folder: Option<Arc<TempDir>>,
-    sent: Option<Sent>,
-    spools: Vec<spools::Spool>,
 }
 
 enum Inner {
@@ -155,9 +147,13 @@ pub struct Printers {
     pub search: Search,
     camera: camera::Camera,
     /// Of files that did not arrive yet, and of those that may be sent again.
-    loads: HashMap<JobId, Load>,
-    /// By printer, what it was told to print but does not report yet.
+    loads: HashMap<JobId, Parcel>,
+    /// By printer, what it was told to print last.
+    last: HashMap<String, Parcel>,
+    /// The same as long as it is not reported yet.
     started: HashMap<String, Sent>,
+    /// When each printer last answered.
+    seen: HashMap<String, chrono::DateTime<chrono::Local>>,
     reported: HashSet<JobId>,
     /// Printers whose login is being moved out of the address.
     moving: HashSet<String>,
@@ -182,6 +178,7 @@ impl Printers {
         wake: impl Fn() + Send + Sync + 'static,
     ) -> Self {
         Self {
+            seen: HashMap::new(),
             network,
             secrets,
             wake: Arc::new(wake),
@@ -195,6 +192,7 @@ impl Printers {
             search: Search::default(),
             camera: camera::Camera::default(),
             loads: HashMap::new(),
+            last: HashMap::new(),
             started: HashMap::new(),
             reported: HashSet::new(),
             moving: HashSet::new(),
@@ -327,6 +325,7 @@ impl Printers {
     /// Forgets a printer together with its credentials.
     pub fn forget(&mut self, id: &str) {
         self.disconnect(id);
+        self.last.remove(id);
         let (secrets, id) = (self.secrets.clone(), id.to_owned());
         self.running().runtime.spawn(async move {
             if let Err(error) = Credentials::default().save(&*secrets, &id).await {
@@ -499,32 +498,56 @@ impl Printers {
 
     /// Queues a file for a printer. Returns whether there is a connection to it.
     pub fn send(&mut self, parcel: Parcel) -> bool {
-        let Parcel { printer: id, job, folder, sent, spools } = parcel;
-        let Some(printer) = self.printer(&id) else { return false };
+        let Some(printer) = self.printer(&parcel.printer) else { return false };
         let running = self.running();
         let _guard = running.runtime.enter();
-        let job = running.queue.add(id, printer, job);
-        self.loads.insert(job, Load { _folder: folder, sent, spools });
+        let job = running.queue.add(parcel.printer.clone(), printer, parcel.job.clone());
+        self.loads.insert(job, parcel);
         true
     }
 
     /// Whether the spools that the user chose for this print are still in the printer.
     pub fn spools_for(&self, job: &QueuedJob) -> Chosen {
-        let Some(load) = self.loads.get(&job.id).filter(|load| !load.spools.is_empty()) else {
+        self.loads.get(&job.id).map_or(Chosen::Same, |parcel| self.spools_of(parcel))
+    }
+
+    fn spools_of(&self, parcel: &Parcel) -> Chosen {
+        if parcel.spools.is_empty() {
             return Chosen::Same;
-        };
-        let Some(status) = self.status(&job.printer).filter(|status| status.link == Link::Online) else {
+        }
+        let Some(status) = self.status(&parcel.printer).filter(|status| status.link == Link::Online) else {
             return Chosen::Unknown;
         };
         let now = spools::spools(&status);
         let look = |f: &FilamentSlot| {
             (f.loaded, f.material.clone(), f.brand.clone(), f.preset_id.clone(), f.colors.clone())
         };
-        let is_same = load.spools.iter().all(|then| {
+        let is_same = parcel.spools.iter().all(|then| {
             let now = now.iter().find(|spool| spool.id == then.id);
             now.is_some_and(|now| look(&now.filament) == look(&then.filament))
         });
         if is_same { Chosen::Same } else { Chosen::Other }
+    }
+
+    /// What was printed there last from here: its name on the printer, and whether its spools are still in it.
+    pub fn last_print(&self, id: &str) -> Option<(&str, Chosen)> {
+        let parcel = self.last.get(id)?;
+        Some((&parcel.job.remote_name, self.spools_of(parcel)))
+    }
+
+    /// What was printed there last, as it looked on the plate.
+    pub fn last_picture(&self, id: &str) -> Option<(&str, &Arc<image::RgbaImage>)> {
+        let parcel = self.last.get(id)?;
+        Some((&parcel.job.remote_name, parcel.picture.as_ref()?))
+    }
+
+    pub fn last_seen(&self, id: &str) -> Option<chrono::DateTime<chrono::Local>> {
+        self.seen.get(id).copied()
+    }
+
+    /// To send it once more. `None` if it would be printed from other spools than the user chose.
+    pub fn last_parcel(&self, id: &str) -> Option<Parcel> {
+        self.last.get(id).filter(|parcel| self.spools_of(parcel) == Chosen::Same).cloned()
     }
 
     pub fn jobs(&self) -> Vec<QueuedJob> {
@@ -618,10 +641,14 @@ impl Printers {
             if job.state.is_over() && self.reported.insert(job.id) {
                 // A failed job may be tried again and needs its file.
                 if !matches!(job.state, JobState::Failed(_)) {
-                    let sent = self.loads.remove(&job.id).and_then(|load| load.sent);
-                    if matches!(&job.state, JobState::Done(uploaded) if uploaded.started) {
+                    let parcel = self.loads.remove(&job.id);
+                    if let JobState::Done(uploaded) = &job.state
+                        && uploaded.started
+                    {
                         // Without anything to skip, what is known about the print before is outdated all the same.
+                        let sent = parcel.as_ref().and_then(|parcel| parcel.sent.clone());
                         self.started.insert(job.printer.clone(), sent.unwrap_or_default());
+                        self.last.extend(parcel.map(|parcel| (job.printer.clone(), parcel)));
                     }
                     self.forget_job(job.id);
                 }
@@ -639,6 +666,7 @@ impl Printers {
             let Some(status) = self.status(&id).filter(|status| status.link == Link::Online) else {
                 continue;
             };
+            self.seen.insert(id.clone(), chrono::Local::now());
             match status.job.as_ref().filter(|_| status.activity.is_busy()) {
                 Some(Job { name, id: Some(print), .. }) => {
                     if let Some(sent) = self.started.remove(&id)

@@ -1,17 +1,18 @@
 //! The left panel in Printers: the user's printers and how they are doing.
 
 use egui::{Id, Rect, Role, ScrollArea, Sense, Stroke, StrokeKind, Ui, WidgetInfo, pos2, vec2};
-use rslicer_ui::theme::{Type, colors, focus_ring, radius, size, space};
-use rslicer_ui::{Button, Icon, TreeRow, progress_bar, section_header, text_field, truncated};
+use rslicer_ui::theme::{Type, colors, focus_ring, radius, space};
+use rslicer_ui::{Button, Icon, TreeRow, section_header, text_field, text_width, truncated};
 
-use super::{inside, mood_dot, mood_ink};
-use crate::state::printer::Mood;
+use super::{inside, state_words};
 use crate::state::stage::{PrinterPage, Surface};
 use crate::state::workspace::PrinterEntry;
 use crate::view::{Region, Shell};
 
-const ROW: f32 = 52.0;
-const PICTURE: f32 = 40.0;
+const ROW: f32 = 44.0;
+const PICTURE: f32 = 34.0;
+/// Marks the printer that the project is for.
+const IN_USE: &str = "Project";
 
 impl Shell {
     pub(in crate::view) fn printer_list(&mut self, ui: &mut Ui) {
@@ -35,7 +36,8 @@ impl Shell {
                     }
                 }
                 for entry in &entries {
-                    if self.printer_row(ui, entry, on_show.as_ref() == Some(&entry.id)) {
+                    let is_marked = entries.len() > 1 && entry.is_in_use;
+                    if self.printer_row(ui, entry, on_show.as_ref() == Some(&entry.id), is_marked) {
                         chosen = Some(entry.id.clone());
                     }
                 }
@@ -56,7 +58,7 @@ impl Shell {
     }
 
     /// Returns whether it was clicked.
-    fn printer_row(&mut self, ui: &mut Ui, entry: &PrinterEntry, is_chosen: bool) -> bool {
+    fn printer_row(&mut self, ui: &mut Ui, entry: &PrinterEntry, is_chosen: bool, is_marked: bool) -> bool {
         let c = colors(ui);
         let id = Id::unique(("printer", &entry.id));
         let (_, rect) = ui.allocate_space(vec2(ui.available_width(), ROW));
@@ -82,41 +84,38 @@ impl Shell {
         );
         ui.painter().rect(picture, radius::CONTROL, c.raised, Stroke::new(1.0, c.line), StrokeKind::Inside);
         self.portrait(ui, entry.picture.as_ref(), picture.shrink(3.0));
-        let done = entry.sending.or(entry.job.as_ref().and_then(|(_, done)| *done));
         let lines = Rect::from_min_max(
-            pos2(picture.right() + space::M, rect.top() + if done.is_some() { 4.0 } else { 8.0 }),
-            rect.max - vec2(space::M, 4.0),
+            pos2(picture.right() + space::M, rect.top() + space::XS),
+            rect.max - vec2(space::M, space::XS),
         );
         let is_renamed = self.sheets.printers.renaming.as_ref().is_some_and(|(of, ..)| *of == entry.id);
         inside(ui, lines, |ui| {
             ui.spacing_mut().item_spacing.y = 0.0;
+            // Two lines of text, not two rows of controls.
+            ui.spacing_mut().interact_size.y = 0.0;
             if is_renamed {
                 return self.printer_name(ui);
             }
             let style = if is_chosen { Type::Strong } else { Type::Body };
-            truncated(ui, &entry.name, style, c.ink);
+            let mark = if is_marked { text_width(ui, IN_USE, Type::Caption) + space::S } else { 0.0 };
             ui.horizontal(|ui| {
-                ui.spacing_mut().item_spacing.x = space::XS;
-                let (dot, _) = ui.allocate_exact_size(
-                    vec2(size::DOT + space::HAIR, Type::Small.line_height()),
-                    Sense::hover(),
-                );
-                mood_dot(ui, dot.center(), entry.mood);
-                let ink = mood_ink(ui, entry.mood);
-                truncated(ui, &entry.text, Type::Small, ink);
+                ui.scope(|ui| {
+                    ui.set_max_width(ui.available_width() - mark);
+                    truncated(ui, &entry.name, style, c.ink);
+                });
+                if is_marked {
+                    ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
+                        truncated(ui, IN_USE, Type::Caption, c.ink_3)
+                            .on_hover_text("The project is for this printer");
+                    });
+                }
             });
-            if let Some(done) = done {
-                progress_bar(ui, Some(done), ui.available_width(), &entry.name);
-            }
+            state_words(ui, entry, &entry.text);
         });
         focus_ring(ui, &response, rect);
         self.printer_context_menu(&response, entry);
         let is_clicked = response.clicked() && !is_renamed;
-        let hint = match entry.mood {
-            Mood::NotConnected => format!("{}\nNot connected. Open it to connect", entry.model),
-            _ => format!("{}\n{}", entry.model, entry.text),
-        };
-        response.on_hover_text(hint.trim());
+        response.on_hover_text(format!("{}\n{}", entry.model, entry.whole_state()).trim());
         is_clicked
     }
 

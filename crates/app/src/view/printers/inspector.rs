@@ -1,6 +1,7 @@
 //! The inspector in Printers: what there is to see, set and do about the printer on show.
 
 use std::fmt::Write;
+use std::sync::Arc;
 
 use egui::{Align, Color32, Id, Layout, Rect, Response, Role, ScrollArea, Sense, Stroke, StrokeKind};
 use egui::{Ui, WidgetInfo, pos2, vec2};
@@ -11,18 +12,20 @@ use rslicer_ui::{
     label_color, paint_swatch, switch, truncated,
 };
 
-use super::{mood_dot, mood_ink, remark, row};
+use super::{remark, row, state_words};
 use crate::printers::spools;
 use crate::state::connecting::readable_by_others;
-use crate::state::printer::{self, AXES, Asks, SPEED_LEVELS, Section as Part, Speed, SpoolAction, SpoolTile};
+use crate::state::printer::{
+    self, AXES, LOCKED, Preheat, SPEED_LEVELS, Section as Part, Speed, SpoolAction, SpoolTile,
+};
 use crate::state::stage::{PrinterPage, Surface};
 use crate::state::tone::Tone;
 use crate::state::workspace::{Pending, PrinterEntry};
 use crate::view::{Region, Shell, menu_row};
 
 /// How far a button of *Move* goes, in millimeters.
-const STEPS: [(&str, f32); 3] = [("0.1", 0.1), ("1", 1.0), ("10", 10.0)];
-const PAD: f32 = 40.0;
+const STEPS: [(&str, f32); 3] = [("0.1", 0.1), ("1", 1.0), ("10 mm", 10.0)];
+const PAD: f32 = 44.0;
 const FIELD: f32 = 76.0;
 
 /// What a part is about: the printer, by its id, and what it said last.
@@ -37,16 +40,18 @@ impl Shell {
         let id = self.workspace.shown_printer();
         let entries = self.workspace.printer_entries(&self.printers);
         let Some(entry) = entries.iter().find(|entry| Some(&entry.id) == id.as_ref()) else { return };
-        self.printer_header(ui, entry, entries.len() > 1);
-        hairline(ui);
         let parts = self.workspace.printer_sections(&self.printers, entry);
         let status = entry.connection.as_ref().and_then(|id| self.printers.status(id));
         let printer = entry.connection.as_ref().and_then(|id| self.printers.printer(id));
         let can = printer.map(|printer| printer.capabilities().controls).unwrap_or_default();
         let is_online = status.as_ref().is_some_and(|status| status.link == Link::Online);
-        // Pausing and stopping stay possible: they are worth a try.
+        self.printer_header(ui, entry, entries.len() > 1, is_online && can.emergency_stop);
+        hairline(ui);
         let is_locked = status.as_ref().is_some_and(|status| status.commands_locked);
-        ScrollArea::vertical().id_salt(("printer parts", &entry.id)).auto_shrink([false, false]).show(
+        // It ends above the round corners of the panel.
+        let most = ui.available_height() - space::M;
+        let area = ScrollArea::vertical().id_salt(("printer parts", &entry.id)).auto_shrink([false, false]);
+        area.max_height(most).show(
             ui,
             |ui| {
                 for (index, part) in parts.iter().enumerate() {
@@ -74,14 +79,14 @@ impl Shell {
                                     (Part::Connection, _) => {
                                         self.connection_facts(ui, entry, status.as_deref())
                                     }
-                                    (Part::Profile, _) => self.profile(ui, entry),
+                                    (Part::Profile, _) => self.profile(ui),
                                     (_, Some(subject)) => {
                                         ui.add_enabled_ui(obeys, |ui| match part {
                                             Part::Temperatures => self.temperatures(ui, &subject),
                                             Part::Spools => self.spools(ui, &subject),
                                             Part::Move => self.movement(ui, &subject),
                                             Part::FansAndSpeed => self.fans_and_speed(ui, &subject),
-                                            Part::Maintenance => self.maintenance(ui, &subject, &entry.name),
+                                            Part::Maintenance => self.maintenance(ui, &subject),
                                             Part::Connection | Part::Profile => {}
                                         });
                                     }
@@ -96,7 +101,7 @@ impl Shell {
     }
 
     /// Its name, how it is doing, and what can be done with it as a whole.
-    fn printer_header(&mut self, ui: &mut Ui, entry: &PrinterEntry, has_others: bool) {
+    fn printer_header(&mut self, ui: &mut Ui, entry: &PrinterEntry, has_others: bool, can_halt: bool) {
         let c = colors(ui);
         egui::Frame::new().inner_margin(egui::Margin::symmetric(12, 10)).show(ui, |ui| {
             ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
@@ -111,19 +116,34 @@ impl Shell {
                     ui.vertical(|ui| {
                         ui.spacing_mut().item_spacing.y = space::HAIR;
                         truncated(ui, &entry.name, Type::Title, c.ink).on_hover_text(&entry.model);
-                        ui.horizontal(|ui| {
-                            ui.spacing_mut().item_spacing.x = space::S;
-                            let (dot, _) = ui.allocate_exact_size(
-                                vec2(size::DOT + space::HAIR, Type::Small.line_height()),
-                                Sense::hover(),
-                            );
-                            mood_dot(ui, dot.center(), entry.mood);
-                            let ink = mood_ink(ui, entry.mood);
-                            truncated(ui, &entry.text, Type::Small, ink).on_hover_text(&entry.text);
-                        });
+                        state_words(ui, entry, &entry.text);
                     });
                 });
             });
+            let preset = entry.preset.as_ref().filter(|_| !entry.is_in_use);
+            if preset.is_none() && !can_halt {
+                return;
+            }
+            ui.add_space(space::M);
+            if let Some(preset) = preset
+                && ui.add(Button::new("Use for this project").icon(Icon::Check)).clicked()
+            {
+                self.workspace.choose_printer(preset);
+            }
+            // It is not asked about: a wrong press costs a print, a slow one can cost a printer. So it stands alone, at the other
+            // side and in its own row.
+            if can_halt {
+                ui.with_layout(Layout::right_to_left(Align::Min), |ui| {
+                    let halt = Button::new("Emergency stop").icon(Icon::OctagonX).kind(ButtonKind::Danger);
+                    let about = match entry.job {
+                        Some(_) => "Cuts the power to motors and heaters at once. The print is lost",
+                        None => "Cuts the power to motors and heaters at once",
+                    };
+                    if ui.add(halt).on_hover_text(about).clicked() {
+                        self.printers.command(&entry.id, Order::EmergencyStop);
+                    }
+                });
+            }
         });
     }
 
@@ -138,7 +158,7 @@ impl Shell {
                     let mut goal = f64::from(heat.goal);
                     let title = format!("{} temperature", heat.name);
                     let field = NumberField::new(&title, &mut goal).unit("°C").range(0.0, most.into());
-                    let field = field.step(5.0).decimals(0).width(FIELD);
+                    let field = field.zero("Off").step(5.0).decimals(0).width(FIELD);
                     if is_set(&field.show(ui, Id::unique((of.id, &heat.name)))) {
                         self.printers.command(of.id, heat.heater.order(goal as u16));
                     }
@@ -149,21 +169,28 @@ impl Shell {
                 label(ui, &format!("{:.0} °C", heat.now), Type::Value);
             });
         }
-        let goals = printer::nozzle_goals(of.status, of.can);
+        let is_free = !of.status.activity.is_busy();
+        let preheats = if of.can.nozzle && is_free { self.preheats(of) } else { Vec::new() };
         let cooling = printer::cooling(&heats, of.status);
-        if goals.is_empty() && cooling.is_empty() {
+        if preheats.is_empty() && cooling.is_empty() {
             return;
         }
         ui.add_space(space::XS);
+        if !preheats.is_empty() {
+            label_color(ui, "Preheat for", Type::Small, c.ink_2);
+        }
         ui.horizontal_wrapped(|ui| {
             ui.spacing_mut().item_spacing = vec2(space::XS, space::XS);
-            for (material, celsius) in goals {
-                let order = Order::Nozzle { extruder: 0, celsius };
-                let can = order.check(of.status.activity).is_ok();
-                let button = ui.add_enabled(can, Button::new(&format!("{material} {celsius} °C")));
-                let about = format!("Heats the nozzle for the {material} that is loaded");
-                if button.on_hover_text(about).clicked() {
-                    self.printers.command(of.id, order);
+            for Preheat { label, nozzle, bed } in preheats {
+                let nozzle = Order::Nozzle { extruder: 0, celsius: nozzle };
+                let bed = of.can.bed.then_some(Order::Bed { celsius: bed });
+                let can = nozzle.check(of.status.activity).is_ok();
+                let button = ui.add_enabled(can, Button::new(&label));
+                let button = button.on_hover_text("Heats the nozzle and the bed for it");
+                if button.on_disabled_hover_text("Not while the printer is busy.").clicked() {
+                    for order in [nozzle].into_iter().chain(bed) {
+                        self.printers.command(of.id, order);
+                    }
                 }
             }
             if !cooling.is_empty() && ui.add(Button::new("Cool down").icon(Icon::Power)).clicked() {
@@ -172,6 +199,22 @@ impl Shell {
                 }
             }
         });
+    }
+
+    /// Temperatures for what is loaded, from the general presets of these materials.
+    fn preheats(&mut self, of: &Subject) -> Vec<Preheat> {
+        let materials = printer::loaded_materials(of.status);
+        let offers = self.workspace.offers();
+        let known = &mut self.sheets.printers.preheats;
+        match known {
+            Some((from, of, preheats)) if Arc::ptr_eq(from, &offers) && *of == materials => preheats.clone(),
+            _ => {
+                let preheats =
+                    printer::preheats(&materials, |material| self.workspace.heat_for(&offers, material));
+                *known = Some((offers, materials, preheats.clone()));
+                preheats
+            }
+        }
     }
 
     fn fans_and_speed(&mut self, ui: &mut Ui, of: &Subject) {
@@ -244,8 +287,8 @@ impl Shell {
             }
             ui.add_space(space::XS);
         }
-        let about = "Replaces the filaments of the project by what is loaded, with the colors";
-        if ui.add(Button::new("Use in the project").icon(Icon::Palette)).on_hover_text(about).clicked() {
+        let about = "Replaces the filaments of the project by what is loaded";
+        if ui.add(Button::new("Use these colors in the project").icon(Icon::Palette)).on_hover_text(about).clicked() {
             self.workspace.adopt_spools(&spools::spools(of.status));
         }
     }
@@ -277,16 +320,17 @@ impl Shell {
             label_color(ui, why, Type::Small, colors(ui).ink_2);
         }
         let mut order = None;
+        let mm = self.sheets.printers.step.unwrap_or(STEPS[2].1);
         ui.add_enabled_ui(why.is_none(), |ui| {
             row(ui, "Step", |ui| {
-                let items = STEPS.map(|(text, _)| Segment::new(text).detail("mm"));
+                let items = STEPS.map(|(text, _)| Segment::new(text));
+                let chosen = STEPS.iter().position(|(_, far)| *far == mm);
                 let segments = Segments::new(Id::unique("jog step"), "Step", &items);
-                if let Some(step) = segments.width(200.0).show(ui, Some(self.sheets.printers.step)) {
-                    self.sheets.printers.step = step;
+                if let Some(step) = segments.width(200.0).show(ui, chosen) {
+                    self.sheets.printers.step = Some(STEPS[step].1);
                 }
             });
             ui.add_space(space::XS);
-            let mm = STEPS[self.sheets.printers.step.min(STEPS.len() - 1)].1;
             order = pad(ui, mm);
         });
         match order {
@@ -297,15 +341,19 @@ impl Shell {
             None => {}
         }
         ui.add_space(space::S);
-        let why = movement.filament_obstacle;
+        let filament = movement.filament_obstacle;
+        if let Some(text) = filament.filter(|_| why.is_none()) {
+            label_color(ui, text, Type::Small, colors(ui).ink_2);
+        }
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = space::S;
-            for (text, icon, mm) in
-                [("Push filament", Icon::ArrowDownToLine, 10.0), ("Pull filament", Icon::ArrowUp, -10.0)]
-            {
-                let button = ui.add_enabled(why.is_none(), Button::new(text).icon(icon));
-                let button = button.on_hover_text(format!("{} mm", f32::abs(mm)));
-                if button.on_disabled_hover_text(why.unwrap_or_default()).clicked() {
+            for (text, about, icon, mm) in [
+                ("Load 10 mm", "Pushes the filament on through the nozzle", Icon::ArrowDownToLine, 10.0),
+                ("Unload 10 mm", "Pulls the filament back out of the nozzle", Icon::ArrowUp, -10.0),
+            ] {
+                let button = ui.add_enabled(filament.is_none(), Button::new(text).icon(icon));
+                let button = button.on_hover_text(about);
+                if button.on_disabled_hover_text(filament.unwrap_or_default()).clicked() {
                     self.printers.command(of.id, printer::push(mm));
                 }
             }
@@ -314,25 +362,39 @@ impl Shell {
 
     // ---- Maintenance ----
 
-    fn maintenance(&mut self, ui: &mut Ui, of: &Subject, name: &str) {
+    fn maintenance(&mut self, ui: &mut Ui, of: &Subject) {
+        const BUTTON: f32 = 84.0;
         let c = colors(ui);
-        ui.spacing_mut().item_spacing.y = space::HAIR;
-        for upkeep in printer::upkeep(of.status, of.can) {
-            let kind = if upkeep.asks == Asks::IsMeant { ButtonKind::Danger } else { ButtonKind::Secondary };
-            let button = Button::new(upkeep.label).kind(kind).min_width(ui.available_width());
-            let button = ui.add_enabled(upkeep.obstacle.is_none(), button);
-            if button.on_disabled_hover_text(upkeep.obstacle.unwrap_or_default()).clicked() {
-                let (id, order) = (of.id.to_owned(), upkeep.order.clone());
-                match upkeep.asks {
-                    Asks::Nothing => self.printers.command(&id, order),
-                    Asks::IsPlateClear => self.workspace.ask(Pending::ClearPlate { printer: id, order }),
-                    Asks::IsMeant => {
-                        self.workspace.ask(Pending::EmergencyStop { printer: id, name: name.into() });
+        let why = printer::upkeep_obstacle(of.status).or(of.status.commands_locked.then_some(LOCKED));
+        if let Some(why) = why {
+            label_color(ui, why, Type::Small, c.ink_2);
+        }
+        ui.spacing_mut().item_spacing.y = space::M;
+        for upkeep in printer::upkeep(&self.printers, of.id, of.can) {
+            let row = Layout::right_to_left(Align::Center);
+            ui.allocate_ui_with_layout(vec2(ui.available_width(), size::TALL_ROW), row, |ui| {
+                ui.spacing_mut().item_spacing.x = space::M;
+                let verb = if upkeep.waits { "Starting" } else { upkeep.verb };
+                let button = Button::new(verb).min_width(BUTTON);
+                let button = ui.add_enabled(why.is_none() && !upkeep.waits, button);
+                ui.ctx().accesskit_node_builder(button.id, |node| {
+                    node.set_label(format!("{}: {verb}", upkeep.label));
+                });
+                let button = button.on_disabled_hover_text(why.unwrap_or("Waiting for the printer to answer."));
+                if button.clicked() {
+                    let (printer, order) = (of.id.to_owned(), upkeep.order.clone());
+                    match upkeep.needs_clear_bed {
+                        true => self.workspace.ask(Pending::ClearPlate { printer, order }),
+                        false => self.printers.command(&printer, order),
                     }
                 }
-            }
-            label_color(ui, upkeep.obstacle.unwrap_or(upkeep.about), Type::Small, c.ink_2);
-            ui.add_space(space::S);
+                ui.vertical(|ui| {
+                    ui.set_width(ui.available_width());
+                    ui.spacing_mut().item_spacing.y = 0.0;
+                    truncated(ui, upkeep.label, Type::Body, c.ink);
+                    label_color(ui, upkeep.about, Type::Small, c.ink_2);
+                });
+            });
         }
     }
 
@@ -341,24 +403,12 @@ impl Shell {
     fn connection_facts(&mut self, ui: &mut Ui, entry: &PrinterEntry, status: Option<&PrinterStatus>) {
         let c = colors(ui);
         let config = entry.connection.as_ref().and_then(|id| self.workspace.connection(id)).cloned();
-        let Some(config) = config else {
-            let text = "Nothing connects to it yet. It takes a click and a code.";
-            label_color(ui, text, Type::Body, c.ink_2);
-            if ui.add(Button::new("Find it on the network…").icon(Icon::Wifi)).clicked() {
-                self.add_connection();
-            }
-            return;
-        };
+        let Some(config) = config else { return };
         let wanted = config.kind.fields();
-        let mut facts = vec![("Kind", config.kind.label().to_owned()), ("Address", config.address.clone())];
+        let mut facts = vec![("Type", config.kind.label().to_owned()), ("Address", config.address.clone())];
         facts.push(("Serial number", config.serial.clone()));
         facts.extend(status.and_then(|s| s.firmware.clone()).map(|version| ("Firmware", version)));
-        facts.extend(status.and_then(|s| s.wifi_dbm).map(|dbm| ("Wi-Fi", format!("{dbm} dBm"))));
-        let has_secret =
-            wanted.access_code || wanted.password || wanted.user_password || wanted.api_key || wanted.login;
-        if has_secret {
-            facts.push(("Secrets", "In the system's keychain".into()));
-        }
+        facts.extend(status.and_then(|s| s.wifi_dbm).map(|dbm| ("Wi-Fi", printer::signal(dbm).into())));
         for (name, value) in facts.iter().filter(|(_, value)| !value.is_empty()) {
             row(ui, name, |ui| {
                 ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
@@ -366,17 +416,25 @@ impl Shell {
                 });
             });
         }
-        if let [pin, ..] = config.trust.pins.as_slice() {
-            let whole = pin.to_string();
-            let mut short: String = whole.chars().take(11).collect();
-            _ = write!(short, "…{}", whole.get(whole.len().saturating_sub(5)..).unwrap_or_default());
-            row(ui, "Certificate", |ui| {
-                let text = format!("The only one that is accepted. SHA-256\n{whole}");
-                label_color(ui, &short, Type::Value, c.ink_2).on_hover_text(text);
-            });
+        let secret = match wanted {
+            _ if wanted.access_code => Some("Access code"),
+            _ if wanted.password || wanted.user_password => Some("Password"),
+            _ if wanted.api_key || wanted.login => Some("Key"),
+            _ => None,
+        };
+        if let Some(secret) = secret {
+            let keeper = if ui.ctx().os().is_mac() { "Keychain" } else { "the system's password store" };
+            label_color(ui, &format!("{secret} saved in {keeper}"), Type::Small, c.ink_2);
         }
         if let Some(text) = readable_by_others(&config) {
             remark(ui, Tone::Warning, text);
+        }
+        if let [pin, ..] = config.trust.pins.as_slice() {
+            let details = Section::new("Details", Id::unique((&config.id, "certificate")));
+            details.default_open(false).show(ui, |ui| {
+                let text = format!("The only certificate that is accepted, by its SHA-256:\n{pin}");
+                label_color(ui, &text, Type::Small, c.ink_2);
+            });
         }
         ui.add_space(space::XS);
         ui.horizontal(|ui| {
@@ -384,25 +442,16 @@ impl Shell {
             if ui.add(Button::new("Change…").icon(Icon::Pencil)).clicked() {
                 self.workspace.edit_connection(&config.id);
             }
-            if ui.add(Button::quiet("Connect again").icon(Icon::RefreshCw)).clicked() {
+            if ui.add(Button::new("Connect again").icon(Icon::RefreshCw)).clicked() {
                 self.printers.reconnect(&config);
             }
         });
     }
 
-    fn profile(&mut self, ui: &mut Ui, entry: &PrinterEntry) {
-        let Some(preset) = &entry.preset else { return };
-        let ink = colors(ui).ink_2;
-        if entry.is_in_use {
-            label_color(ui, "The project on the plate is for this printer.", Type::Body, ink);
-            if ui.add(Button::new("Open its settings").icon(Icon::SlidersHorizontal)).clicked() {
-                self.workspace.show_printer_settings();
-            }
-        } else {
-            label_color(ui, "The project on the plate is for another printer.", Type::Body, ink);
-            if ui.add(Button::new("Use this one for the project").icon(Icon::Check)).clicked() {
-                self.workspace.choose_printer(preset);
-            }
+    fn profile(&mut self, ui: &mut Ui) {
+        label_color(ui, "The project is sliced with its settings.", Type::Body, colors(ui).ink_2);
+        if ui.add(Button::new("Open its settings").icon(Icon::SlidersHorizontal)).clicked() {
+            self.workspace.show_printer_settings();
         }
     }
 }
@@ -424,39 +473,43 @@ fn pad(ui: &mut Ui, mm: f32) -> Option<Order> {
         Rect::from_min_size(min, vec2(PAD, PAD))
     };
     let mut chosen = None;
-    let mut add = |ui: &mut Ui, rect: Rect, icon: Icon, name: &str, order: Order| {
-        if pad_button(ui, rect, icon, name).clicked() {
+    let mut add = |ui: &mut Ui, rect: Rect, icon: Icon, mark: &str, name: &str, order: Order| {
+        if pad_button(ui, rect, icon, mark, name).clicked() {
             chosen = Some(order);
         }
     };
     let [x, y, z] = AXES;
     let far = |about: &str| format!("Move {mm} mm {about}");
-    add(ui, place(1.0, 0.0), Icon::ArrowUp, &far(y.3), printer::jog(Axis::Y, mm));
-    add(ui, place(0.0, 1.0), Icon::ArrowLeft, &far(x.2), printer::jog(Axis::X, -mm));
-    add(ui, place(1.0, 1.0), Icon::House, "Home", Order::Home);
-    add(ui, place(2.0, 1.0), Icon::ArrowRight, &far(x.3), printer::jog(Axis::X, mm));
-    add(ui, place(1.0, 2.0), Icon::ArrowDown, &far(y.2), printer::jog(Axis::Y, -mm));
-    // Which way is up depends on what moves in this printer, so the signs count for the distance to the nozzle.
+    add(ui, place(1.0, 0.0), Icon::ArrowUp, y.1, &far(y.3), printer::jog(Axis::Y, mm));
+    add(ui, place(0.0, 1.0), Icon::ArrowLeft, x.1, &far(x.2), printer::jog(Axis::X, -mm));
+    add(ui, place(1.0, 1.0), Icon::House, "Home", "Home", Order::Home);
+    add(ui, place(2.0, 1.0), Icon::ArrowRight, x.1, &far(x.3), printer::jog(Axis::X, mm));
+    add(ui, place(1.0, 2.0), Icon::ArrowDown, y.1, &far(y.2), printer::jog(Axis::Y, -mm));
+    // Which way is up depends on what moves in this printer, so the words are about the distance to the nozzle.
     let column = 4.0;
-    add(ui, place(column, 0.0), Icon::Plus, &far(z.3), printer::jog(Axis::Z, mm));
-    add(ui, place(column, 2.0), Icon::Minus, &far(z.2), printer::jog(Axis::Z, -mm));
-    let middle = place(column, 1.0);
-    let text = |at, text: &str, style: Type, ink| {
-        ui.painter().text(at, egui::Align2::CENTER_CENTER, text, style.font(), ink);
-    };
-    text(middle.center() - vec2(0.0, 7.0), "Z", Type::Strong, c.ink);
-    text(middle.center() + vec2(0.0, 8.0), "Distance", Type::Caption, c.ink_2);
+    add(ui, place(column, 0.0), Icon::Plus, "Away", &far(z.3), printer::jog(Axis::Z, mm));
+    add(ui, place(column, 2.0), Icon::Minus, "Closer", &far(z.2), printer::jog(Axis::Z, -mm));
+    let middle = place(column, 1.0).center();
+    let ink = if ui.is_enabled() { c.ink_2 } else { c.ink_3 };
+    let half = vec2(0.0, Type::Caption.line_height() / 2.0);
+    for (at, words) in [(middle - half, "Z, nozzle"), (middle + half, "to bed")] {
+        ui.painter().text(at, egui::Align2::CENTER_CENTER, words, Type::Caption.font(), ink);
+    }
     chosen
 }
 
-fn pad_button(ui: &mut Ui, rect: Rect, icon: Icon, name: &str) -> Response {
+/// An arrow with its axis below it.
+fn pad_button(ui: &mut Ui, rect: Rect, icon: Icon, mark: &str, name: &str) -> Response {
     let c = colors(ui);
     let response = ui.interact(rect, Id::unique(("pad", icon)), Sense::click());
     let is_enabled = ui.is_enabled();
     response.widget_info(|| WidgetInfo::labeled(Role::Button, is_enabled, name));
     let fill = if response.hovered() && is_enabled { c.button_hover } else { c.button };
     ui.painter().rect(rect, radius::CONTROL, fill, Stroke::new(1.0, c.edge), StrokeKind::Inside);
-    icon.paint(ui.painter(), rect.center(), size::ICON_DOCK, c.ink);
+    let ink = if is_enabled { c.ink } else { c.ink_3 };
+    icon.paint(ui.painter(), rect.center() - vec2(0.0, 6.0), size::ICON, ink);
+    let at = rect.center() + vec2(0.0, 11.0);
+    ui.painter().text(at, egui::Align2::CENTER_CENTER, mark, Type::Caption.font(), ink);
     focus_ring(ui, &response, rect);
     response.on_hover_text(name)
 }
@@ -464,10 +517,10 @@ fn pad_button(ui: &mut Ui, rect: Rect, icon: Icon, name: &str) -> Response {
 /// A spool: its color with how much is left, its place and its material.
 fn spool(ui: &mut Ui, tile: &SpoolTile, width: f32) -> Response {
     let c = colors(ui);
-    let (rect, response) = ui.allocate_exact_size(vec2(width, 72.0), Sense::click());
+    let (rect, response) = ui.allocate_exact_size(vec2(width, 86.0), Sense::click());
     response.widget_info(|| WidgetInfo::labeled(Role::Button, ui.is_enabled(), &tile.about));
     let fill = if response.hovered() { c.button_hover } else { c.raised };
-    let edge = if tile.is_in_use { Stroke::new(1.5, c.ink) } else { Stroke::new(1.0, c.line) };
+    let edge = if tile.is_in_use || tile.is_out { Stroke::new(1.5, c.ink) } else { Stroke::new(1.0, c.line) };
     ui.painter().rect(rect, radius::CARD, fill, edge, StrokeKind::Inside);
     let band = Rect::from_min_size(rect.min + vec2(5.0, 5.0), vec2(rect.width() - 10.0, size::TARGET));
     if tile.colors.is_empty() {
@@ -493,7 +546,15 @@ fn spool(ui: &mut Ui, tile: &SpoolTile, width: f32) -> Response {
         _ = write!(place, " · {left}%");
     }
     line(ui, tile.material.clone(), Type::Strong, ink, words.top());
-    line(ui, place, Type::Caption, c.ink_2, words.top() + Type::Strong.line_height());
+    let below = words.top() + Type::Strong.line_height();
+    line(ui, place, Type::Caption, c.ink_2, below);
+    let (state, ink) = match tile {
+        _ if tile.is_out => ("Ran out", c.warning),
+        _ if tile.is_in_use => ("In use", c.ink),
+        _ if !tile.is_known && tile.material != "Empty" => ("Choose filament", c.accent),
+        _ => ("", c.ink_2),
+    };
+    line(ui, state.into(), Type::Caption, ink, below + Type::Caption.line_height());
     focus_ring(ui, &response, rect);
     response.on_hover_text(&tile.about)
 }

@@ -4,6 +4,7 @@ use std::collections::BTreeSet;
 
 use rslicer_device::{Command as Order, PrintId};
 
+use super::printer::LOCKED;
 use super::workspace::{SentObject, Workspace, counted};
 use crate::printers::Printers;
 
@@ -55,14 +56,21 @@ fn is_inside(outline: &[[f32; 2]], [x, y]: [f32; 2]) -> bool {
 }
 
 impl Workspace {
-    /// Whether objects of what is being printed can be given up now.
-    pub fn can_skip(&self, printers: &Printers, id: &str) -> bool {
-        let is_able =
-            printers.printer(id).is_some_and(|printer| printer.capabilities().controls.skip_objects);
-        let is_ordered =
-            || printers.wished(id, |w| matches!(w, Order::SkipObjects(_)).then_some(())).is_some();
-        let status = printers.status(id);
-        is_able && status.is_some_and(|status| self.skippable(id, &status).is_some()) && !is_ordered()
+    /// Why no object of what is being printed can be given up now.
+    pub fn skip_obstacle(&self, printers: &Printers, id: &str) -> Option<&'static str> {
+        let status = printers.status(id)?;
+        let is_ordered = printers.wished(id, |w| matches!(w, Order::SkipObjects(_)).then_some(())).is_some();
+        if status.commands_locked {
+            Some(LOCKED)
+        } else if is_ordered {
+            Some("Waiting for the printer to answer.")
+        } else if self.skippable(id, &status).is_some() {
+            None
+        } else if self.prefs.sent.get(id).is_some_and(|sent| sent.objects.len() > 1) {
+            Some("Only one object is left. Stop the print instead.")
+        } else {
+            Some("Only for prints with several objects that were sent from here.")
+        }
     }
 
     pub fn begin_skipping(&mut self, printers: &Printers, id: &str) {

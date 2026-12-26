@@ -77,7 +77,8 @@ use shaping::Shaped;
 pub use super::prefs::{Sent, SentObject};
 pub use calibrating::piece_text;
 pub use connections::{
-    Again, FreePrinter, PrinterEntry, Transfer, TransferState, connection_kinds, is_known, transfers,
+    Again, Crowd, FreePrinter, PrinterEntry, Transfer, TransferState, by_need, connection_kinds, is_known,
+    transfers,
 };
 pub use ears::EarWork;
 pub use files::{Details, Size};
@@ -179,6 +180,8 @@ pub enum NoteAction {
     UsePrinter(PresetKey),
     /// Look at this printer.
     Watch(String),
+    /// Send a file to this printer again that did not arrive.
+    SendAgain(String, rslicer_device::JobId),
     /// Import what is in this folder.
     TakeOver(PathBuf),
 }
@@ -195,6 +198,7 @@ impl NoteAction {
             Self::Explain(_) => "Show which",
             Self::UsePrinter(_) => "Use its presets",
             Self::Watch(_) => "Watch",
+            Self::SendAgain(..) => "Try again",
             Self::TakeOver(_) => "Take them over",
         }
     }
@@ -207,6 +211,8 @@ pub enum Request {
     PickImport,
     PickProject,
     PickGcode,
+    /// A file to print.
+    PickPrint,
     PickDrawing,
     /// Begins a text where the user looks.
     Letter,
@@ -242,14 +248,14 @@ pub enum Pending {
         job: String,
         print: Option<PrintId>,
     },
-    /// An order that brings the nozzle down to the plate, where the last print may still be.
+    /// An order that brings the nozzle down to the bed, where the last print may still be.
     ClearPlate {
         printer: String,
         order: rslicer_device::Command,
     },
-    EmergencyStop {
+    /// Sending what was printed last once more, although that may still be on the bed.
+    PrintAgain {
         printer: String,
-        name: String,
     },
     RemovePrinter {
         id: String,
@@ -403,17 +409,21 @@ pub struct Workspace {
     typefaces: lettering::Typefaces,
     /// What the cut tool is about to do.
     pub knife: Option<Knife>,
+    /// How the last cut was made, while there is nothing to cut.
+    last_knife: Option<Knife>,
     pub draft: Option<Draft>,
     /// The connection that is being set up or changed.
     pub connecting: Option<Box<ConnectionForm>>,
     /// What was chosen on the page that sends a print.
     pub(super) sending: Sending,
     /// Objects of a running print that are being given up.
-    /// How the last cut was made, while there is nothing to cut.
-    last_knife: Option<Knife>,
     pub(super) skipping: Option<Skipping>,
     /// Files that wait to be sent.
     pub parcels: Vec<Parcel>,
+    /// Files to be sent once more.
+    pub(super) retries: Vec<rslicer_device::JobId>,
+    /// The file that was opened to be printed.
+    prints: Option<PathBuf>,
     pub(super) questions: Questions,
     pub(super) layers: Layers,
     pub(super) section: Option<Section>,
@@ -497,6 +507,7 @@ impl Workspace {
             matching: None,
             session: Session::default(),
             knife: None,
+            last_knife: None,
             ladder: None,
             ears: None,
             lettering: None,
@@ -506,8 +517,9 @@ impl Workspace {
             sending: Sending::default(),
             skipping: None,
             parcels: Vec::new(),
+            retries: Vec::new(),
+            prints: None,
             questions: Questions::default(),
-            last_knife: None,
             layers: Layers::default(),
             section: None,
             shows_overhangs: false,
@@ -873,7 +885,7 @@ impl Workspace {
         self.sync_ladder();
         self.sync_ears();
         if *self.stage.page() != InspectorPage::Send {
-            self.sending.close();
+            self.end_sending();
         }
         if self.stage.place() != Place::Printers {
             self.skipping = None;
@@ -1126,6 +1138,7 @@ impl Workspace {
             NoteAction::Reveal(_)
             | NoteAction::Explain(_)
             | NoteAction::Watch(_)
+            | NoteAction::SendAgain(..)
             | NoteAction::TakeOver(_) => true,
             NoteAction::Undo => moment == self.moment(),
             NoteAction::Rescale(..) | NoteAction::UsePrinter(_) => self.is_open(moment),
@@ -1157,6 +1170,11 @@ impl Workspace {
                 }
             }
             NoteAction::Watch(printer) => self.show(Surface::Printer(PrinterPage::One(printer))),
+            // It is tried from there, where the outcome shows.
+            NoteAction::SendAgain(printer, job) => {
+                self.retries.push(job);
+                self.show(Surface::Printer(PrinterPage::One(printer)));
+            }
             NoteAction::TakeOver(folder) => self.import_installation(&folder),
             NoteAction::Explain(details) => self.explain(details),
         }

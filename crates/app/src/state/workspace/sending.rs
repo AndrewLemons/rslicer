@@ -43,6 +43,7 @@ pub struct Order {
 }
 
 /// A file that is ready to be sent.
+#[derive(Clone)]
 pub struct Parcel {
     pub printer: String,
     pub job: UploadJob,
@@ -51,7 +52,12 @@ pub struct Parcel {
     /// What can be skipped later.
     pub sent: Option<Sent>,
     pub spools: Vec<Spool>,
+    /// The plate from its usual side. Files that were not made here have none.
+    pub picture: Option<Arc<RgbaImage>>,
 }
+
+/// Pixels of the picture of a print on the card of its printer.
+const PICTURE: [u32; 2] = [480, 280];
 
 /// Printers of Bambu Lab skip objects only on plates with no more than this.
 // Orca: PartSkipDialog.cpp::PartSkipDialog::UpdateApplyButtonStatus
@@ -187,6 +193,7 @@ impl Workspace {
                 folder: Some(inspected.folder.clone()),
                 sent: None,
                 spools,
+                picture: None,
             });
             return;
         }
@@ -200,8 +207,12 @@ impl Workspace {
         let Order { printer, is_bundle, mut job, spools, .. } = order;
         let (engine, photographer) = (self.engine.clone(), self.photographer.clone());
         self.jobs.start(JobKey::Write, "Preparing the file", move |ctx| {
-            let thumbnails = photographer.and_then(|photographer| finished.thumbnails(&*photographer));
+            let thumbnails =
+                photographer.as_ref().and_then(|photographer| finished.thumbnails(&**photographer));
             let Finished { sliced, request, .. } = finished;
+            let picture = photographer.and_then(|photographer| {
+                photographer.shoot(&request.document, request.plate, View::Default, &[PICTURE]).pop()
+            });
             job.plate =
                 is_bundle.then(|| request.document.plates.index_of(request.plate).unwrap_or(0) as u32);
             let thumbnails = thumbnails.unwrap_or_default();
@@ -211,7 +222,14 @@ impl Workspace {
             Done::Packed(packed.map(|parcel| {
                 job.file = parcel.file;
                 let sent = sent_objects(&sliced, &job.remote_name, &request.volume);
-                Parcel { printer, job, folder: Some(Arc::new(parcel.folder)), sent, spools }
+                Parcel {
+                    printer,
+                    job,
+                    folder: Some(Arc::new(parcel.folder)),
+                    sent,
+                    spools,
+                    picture: picture.map(Arc::new),
+                }
             }))
         });
     }
@@ -231,6 +249,21 @@ impl Workspace {
     pub fn filament_of(&mut self, spool: &rslicer_device::FilamentSlot) -> Option<PresetKey> {
         let offers = self.offers();
         self.filament_like(&offers, &spool.preset_id, &spool.material)
+    }
+
+    /// What the nozzle and the bed need for a material, by the general preset of it.
+    pub fn heat_for(&self, offers: &Offers, material: &str) -> Option<(u16, u16)> {
+        let filament = self.filament_like(offers, "", material)?;
+        let mut setup = self.setup().cloned()?;
+        setup.filaments = vec![filament.into()];
+        setup.project = Default::default();
+        let composition = self.resolved.libraries.compose(&setup).ok()?;
+        let settings = &composition.filaments[0].settings;
+        let celsius = |key: rslicer_config::Key<rslicer_config::List<i32>>| {
+            settings.get(key).unwrap_or_default().first().map_or(0, |celsius| (*celsius).clamp(0, 500) as u16)
+        };
+        let bed = rslicer_engine::bed_temperatures(self.build_plate()).map_or(0, |(_, bed)| celsius(bed));
+        Some((celsius(keys::TEMPERATURE_NOZZLE), bed)).filter(|(nozzle, _)| *nozzle > 0)
     }
 
     /// What to tell a printer of Bambu Lab about a spool with the filament of a preset.

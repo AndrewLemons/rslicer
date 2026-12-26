@@ -9,16 +9,23 @@ mod skipping;
 mod spool_edit;
 mod stage;
 
-use egui::{Align, Color32, Id, Layout, Rect, Response, Sense, Ui, UiBuilder, vec2};
-use rslicer_presets::PresetKey;
-use rslicer_ui::theme::{Type, colors, size, space};
-use rslicer_ui::{Card, Icon, label, label_color, menu_divider, switch};
+use std::collections::HashMap;
+use std::sync::Arc;
 
-use crate::state::printer::{Complaint, Mood};
+use egui::{Align, Color32, Id, Layout, Rect, Response, Sense, Ui, UiBuilder, vec2};
+use rslicer_presets::{Offers, PresetKey};
+use rslicer_ui::theme::{Type, colors, size, space};
+use rslicer_ui::{Button, Card, Icon, Section, label, label_color, menu_divider, paint_status, switch};
+
+use self::stage::strip;
+use crate::state::command::Command;
+use crate::state::printer::{Mood, Preheat};
 use crate::state::stage::{PrinterPage, Surface};
+use crate::state::steps::Step;
 use crate::state::tone::{Notice, Tone};
-use crate::state::workspace::{Again, Pending, PrinterEntry, Transfer, TransferState, transfers};
+use crate::state::workspace::{Again, Crowd, Pending, PrinterEntry, Transfer, TransferState, transfers};
 use crate::view::images::{Images, fit};
+use crate::view::top::status_of;
 use crate::view::{Shell, menu_row, tone_look};
 
 #[derive(Default)]
@@ -30,14 +37,24 @@ pub struct PrinterSheet {
     pub(super) spool: Option<spool_edit::SpoolEdit>,
     /// The printer that gets another name, and whether the field has yet to get the focus.
     renaming: Option<(String, String, bool)>,
-    /// How far the buttons of *Move* go, as an index.
-    step: usize,
+    /// How far the buttons of *Move* go, in millimeters. `None` is the usual.
+    step: Option<f32>,
+    /// *All printers* shows only these.
+    crowd: Option<Crowd>,
+    /// What to heat for the materials that are loaded, and for which materials and presets that was found.
+    preheats: Option<(Arc<Offers>, Vec<String>, Vec<Preheat>)>,
+    /// Pictures of what was printed last, by printer, with the name of the print.
+    prints: HashMap<String, (String, egui::TextureHandle)>,
+    /// The code was refused, and the field knows it.
+    is_refused: bool,
 }
 
 impl PrinterSheet {
     pub fn close(&mut self) {
         let images = std::mem::take(&mut self.images);
-        *self = Self { images, is_camera_off: self.is_camera_off, step: self.step, ..Self::default() };
+        let (preheats, prints) = (self.preheats.take(), std::mem::take(&mut self.prints));
+        let is_camera_off = self.is_camera_off;
+        *self = Self { images, is_camera_off, step: self.step, preheats, prints, ..Self::default() };
     }
 }
 
@@ -81,7 +98,7 @@ impl Shell {
                 }
             }
             None => {
-                if menu_row(ui, Some(Icon::Link), "Connect…", "", true) {
+                if menu_row(ui, Some(Icon::Link), "Connect", "", true) {
                     self.add_connection();
                 }
             }
@@ -101,12 +118,14 @@ impl Shell {
         rslicer_ui::context_menu(response).show(|ui| self.printer_menu(ui, entry));
     }
 
-    /// Files on their way to printers, or to one of them, and those that did not arrive.
-    fn transfers(&mut self, ui: &mut Ui, only: Option<&str>) {
-        for Transfer { job, name, state, .. } in transfers(&self.printers, only) {
+    /// Files on their way to a printer, and those that did not arrive. With the `corner` of a card they are across its top,
+    /// see [`strip`].
+    fn transfers(&mut self, ui: &mut Ui, printer: &str, mut corner: Option<&mut u8>) {
+        for Transfer { job, name, state, .. } in transfers(&self.printers, Some(printer)) {
             match state {
-                TransferState::Failed { why, again } => {
+                TransferState::Failed { why, is_file_gone, raw, again } => {
                     let about = match again {
+                        _ if is_file_gone => "",
                         Again::Possible => "",
                         Again::Waits => {
                             "It can be sent again once there is a connection, to see whether the spools are still the same."
@@ -115,16 +134,43 @@ impl Shell {
                             "Other spools are in the printer now. Print the plate again to choose from them."
                         }
                     };
-                    let actions: &[&str] =
-                        if again == Again::Possible { &["Try again", "Dismiss"] } else { &["Dismiss"] };
-                    match tell(ui, Tone::Danger, &why, about, actions).map(|index| actions[index]) {
+                    let can_slice = self.workspace.can(Command::Slice);
+                    let actions: &[&str] = match again {
+                        _ if is_file_gone && can_slice => &["Slice again", "Dismiss"],
+                        Again::Possible if !is_file_gone => &["Try again", "Dismiss"],
+                        _ => &["Dismiss"],
+                    };
+                    let title = format!("{name} was not printed");
+                    let about = format!("{why} {about}");
+                    let about = about.trim_end();
+                    let details = |ui: &mut Ui| {
+                        let details = Section::new("Details", Id::unique(("why it failed", job)));
+                        details.default_open(false).show(ui, |ui| {
+                            label_color(ui, &raw, Type::Small, colors(ui).ink_2);
+                        });
+                    };
+                    let chosen = if let Some(corner) = corner.as_deref_mut() {
+                        let actions: Vec<_> = actions.iter().map(|action| (*action, None)).collect();
+                        strip(ui, corner, Tone::Danger, &title, about, &actions, details)
+                    } else {
+                        let chosen = tell(ui, Tone::Danger, &title, about, actions);
+                        details(ui);
+                        chosen
+                    };
+                    match chosen.map(|index| actions[index]) {
                         Some("Try again") => self.printers.retry(job),
+                        Some("Slice again") => {
+                            self.printers.forget_job(job);
+                            self.workspace.run(Command::Slice);
+                        }
                         Some(_) => self.printers.forget_job(job),
                         None => {}
                     }
                 }
                 TransferState::Sending { percent, fraction } => {
-                    if sending(ui, &name, percent, fraction) {
+                    let margin = if corner.is_some() { space::XL } else { 0.0 };
+                    let frame = egui::Frame::new().inner_margin(egui::Margin::from(margin));
+                    if frame.show(ui, |ui| sending(ui, &name, percent, fraction)).inner {
                         self.printers.cancel(job);
                     }
                 }
@@ -166,21 +212,17 @@ fn mood_ink(ui: &Ui, mood: Mood) -> Color32 {
     }
 }
 
-/// The sign of a mood: filled if the printer is there and well.
-fn mood_dot(ui: &Ui, at: egui::Pos2, mood: Mood) {
-    let c = colors(ui);
-    let radius = size::DOT / 2.0 + 0.5;
-    let ink = match mood.tone() {
-        Tone::Plain => {
-            ui.painter().circle_stroke(at, radius - 0.5, egui::Stroke::new(1.5, c.outline));
-            return;
-        }
-        Tone::Good => c.success,
-        Tone::Active => c.ink,
-        Tone::Warning => c.warning,
-        Tone::Danger => c.danger,
-    };
-    ui.painter().circle_filled(at, radius, ink);
+/// How a printer is doing: its sign and a line of words, in the ink of how bad it is.
+fn state_words(ui: &mut Ui, entry: &PrinterEntry, text: &str) {
+    ui.horizontal(|ui| {
+        ui.spacing_mut().interact_size.y = 0.0;
+        ui.spacing_mut().item_spacing.x = space::XS;
+        let (sign, _) =
+            ui.allocate_exact_size(vec2(size::ICON_SMALL, Type::Small.line_height()), Sense::hover());
+        paint_status(ui, sign.center(), status_of(entry));
+        let ink = mood_ink(ui, entry.mood);
+        rslicer_ui::truncated(ui, text, Type::Small, ink).on_hover_text(entry.whole_state());
+    });
 }
 
 /// Something to know, with what can be done about it.
@@ -195,21 +237,17 @@ fn tell(ui: &mut Ui, tone: Tone, title: &str, detail: &str, actions: &[&str]) ->
     .show(ui)
 }
 
+/// A step as a plain button. Returns whether it was taken.
+fn step_button(ui: &mut Ui, step: &Step, height: f32) -> Response {
+    let look = Button::new(&step.label).icon(step.icon).height(height);
+    let response = ui.add_enabled(step.obstacle.is_none(), look);
+    response.on_disabled_hover_text(step.obstacle.unwrap_or_default())
+}
+
 /// The first line of a notice is what it is about.
 fn tell_notice(ui: &mut Ui, notice: &Notice, actions: &[&str]) -> Option<usize> {
     let (title, detail) = notice.text.split_once('\n').unwrap_or((&notice.text, ""));
     tell(ui, notice.tone, title, detail, actions)
-}
-
-/// What the printer complains about.
-fn faults(ui: &mut Ui, complaints: &[Complaint]) {
-    for complaint in complaints {
-        let mut about = format!("Code {}", complaint.code);
-        if complaint.is_past {
-            about = format!("The print goes on, so this may be settled already. {about}");
-        }
-        tell(ui, complaint.tone, &complaint.text, &about, &[]);
-    }
 }
 
 /// A name at the left and its value or control at the right end.

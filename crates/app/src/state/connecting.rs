@@ -24,17 +24,20 @@ pub struct ConnectionForm {
     pub lan_only: Option<bool>,
     /// It announced itself, so all but its secret is known.
     pub is_found: bool,
+    /// As it was before, of one that is being changed.
+    pub(super) before: PrinterConfig,
 }
 
 impl ConnectionForm {
     pub(super) fn new(config: PrinterConfig) -> Self {
         let [api_key, password, access_code] = [const { String::new() }; 3];
-        Self { config, api_key, password, access_code, is_new: true, lan_only: None, is_found: false }
+        let before = config.clone();
+        Self { config, api_key, password, access_code, is_new: true, lan_only: None, is_found: false, before }
     }
 
     pub fn title(&self) -> &str {
         match (self.is_new, self.config.name.as_str()) {
-            (true, "") => "Connect a printer",
+            (true, "") => "Add a printer",
             (_, name) => name,
         }
     }
@@ -74,6 +77,12 @@ impl ConnectionForm {
         let keeps_secret = !self.is_new && !is_elsewhere;
         (!wanted.address || !self.config.address.trim().is_empty())
             && (!wanted.access_code || keeps_secret || !self.access_code.trim().is_empty())
+    }
+
+    /// Whether there is anything to save.
+    pub fn is_changed(&self) -> bool {
+        let secrets = [&self.api_key, &self.password, &self.access_code];
+        self.is_new || self.config != self.before || secrets.iter().any(|secret| !secret.is_empty())
     }
 
     /// What an empty field for a secret stands for.
@@ -120,14 +129,16 @@ impl ConnectionForm {
         };
         let place = match family {
             Family::P1 => {
-                "On the printer, open Settings and then WLAN. With newer firmware, it is Settings and then LAN Only Mode."
+                "On the printer, open Settings and then Wi-Fi, which its screen calls WLAN. With newer firmware, it is \
+                 Settings and then LAN Only Mode."
             }
             Family::X1 => {
                 "On the printer, open Settings and then Network. With newer firmware, it is Settings and then LAN Only Mode."
             }
             Family::A1 | Family::Newer => "On the printer, open Settings and then LAN Only Mode.",
             Family::Unknown => {
-                "On the printer, open Settings and then WLAN, Network or LAN Only Mode, depending on the model."
+                "On the printer, open Settings and then Wi-Fi (it may say WLAN), Network or LAN Only Mode, depending on the \
+                 model."
             }
         };
         let mode = "Switch on LAN Only Mode, then Developer Mode. Only then the printer takes orders from rslicer. Bambu \
@@ -206,11 +217,11 @@ impl CertificateQuestion {
             }
             _ => "Is this your printer?",
         };
-        let advice = match (matches, is_bambu) {
-            (true, _) => "It is the number that the printer announced or that you entered.",
+        let advice = match (differs, is_bambu) {
+            (true, _) => "Go back and choose the right one, or correct the serial number.",
             (_, true) => {
-                "Compare it with the serial number on the printer's screen or label. Your access code is only sent after \
-                 you agree."
+                "Compare the serial number with the one on its screen or label. Your access code is only sent after you \
+                 agree."
             }
             _ => "Go on only if you are on your own network. Your password is only sent after you agree.",
         };
@@ -218,11 +229,7 @@ impl CertificateQuestion {
             tone: if is_change || differs { Tone::Danger } else { Tone::Active },
             title,
             holder,
-            holder_label: if is_bambu {
-                "Its certificate is for the serial number"
-            } else {
-                "Its certificate is for"
-            },
+            holder_label: if is_bambu { "Serial number" } else { "It calls itself" },
             details: format!(
                 "Valid from {} to {}\nSHA-256 {}",
                 certificate.not_before, certificate.not_after, certificate.fingerprint
@@ -235,6 +242,11 @@ impl CertificateQuestion {
             }),
             is_change,
         })
+    }
+
+    /// Whether something is not as it should be, beyond the question itself.
+    pub fn is_risky(&self) -> bool {
+        self.tone == Tone::Danger
     }
 
     /// Trusts the certificate in question from now on.

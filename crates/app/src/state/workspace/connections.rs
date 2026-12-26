@@ -1,6 +1,6 @@
 //! The user's printers. One of them is one thing here: its preset, its connection, and what it is doing.
 
-use rslicer_device::{Error, HostKind, JobId, JobState, PrinterConfig, PrinterStatus, discovery::Found};
+use rslicer_device::{Error, HostKind, JobId, JobState, Link, PrinterConfig, PrinterStatus, discovery::Found};
 use rslicer_presets::MyPrinter;
 
 use super::*;
@@ -28,14 +28,74 @@ pub struct PrinterEntry {
     /// The project is for this printer.
     pub is_in_use: bool,
     pub mood: Mood,
-    /// "42% · 1 h 03 min left", "Paused: the filament ran out", "Ready".
+    /// "42% · 1 h 03 min left", "Paused", "Ready".
     pub text: String,
+    /// What stopped it: "The filament ran out."
+    pub reason: Option<String>,
     /// The same in fewer words, the shortest last.
     pub brief: Vec<String>,
     /// A file is on its way there: how much of it has arrived.
     pub sending: Option<f32>,
     /// The print that is running, and how much of it is done as far as that is known.
     pub job: Option<(String, Option<f32>)>,
+    /// When that print is over, as a time on the clock.
+    pub ends: Option<String>,
+    /// The spools that are loaded, by their colors, and whether it is the one in use.
+    pub spools: Vec<(Vec<[u8; 4]>, bool)>,
+    /// The time on the clock when it last answered, if it does not any more.
+    pub seen: Option<String>,
+}
+
+impl PrinterEntry {
+    /// Everything about its state in a line.
+    pub fn whole_state(&self) -> String {
+        match &self.reason {
+            Some(reason) => format!("{}: {reason}", self.text),
+            None => self.text.clone(),
+        }
+    }
+}
+
+/// What printers have in common, for finding those that matter now among many.
+#[derive(Clone, Copy, PartialEq, Eq, Hash, Debug, PartialOrd, Ord)]
+pub enum Crowd {
+    NeedsYou,
+    Printing,
+    Ready,
+    Offline,
+}
+
+impl Crowd {
+    pub const ALL: [Self; 4] = [Self::Printing, Self::NeedsYou, Self::Ready, Self::Offline];
+
+    pub fn of(entry: &PrinterEntry) -> Self {
+        match entry.mood {
+            Mood::Paused | Mood::Stopped | Mood::Blocked => Self::NeedsYou,
+            _ if entry.sending.is_some() => Self::Printing,
+            Mood::Printing | Mood::GettingReady => Self::Printing,
+            Mood::Ready | Mood::Finished | Mood::Online => Self::Ready,
+            Mood::NotConnected | Mood::Connecting | Mood::Offline => Self::Offline,
+        }
+    }
+
+    /// "4 printing".
+    pub fn count(self, count: usize) -> String {
+        match self {
+            Self::NeedsYou if count == 1 => "1 needs you".into(),
+            Self::NeedsYou => format!("{count} need you"),
+            Self::Printing => format!("{count} printing"),
+            Self::Ready => format!("{count} ready"),
+            Self::Offline => format!("{count} offline"),
+        }
+    }
+}
+
+/// Those that need somebody come first, then those that are free soonest.
+pub fn by_need(entries: &mut [PrinterEntry]) {
+    entries.sort_by_key(|entry| {
+        let done = entry.job.as_ref().and_then(|(_, done)| *done).unwrap_or(0.0);
+        (Crowd::of(entry), -(done * 1000.0) as i32)
+    });
 }
 
 /// A preset of a printer that the user has.
@@ -86,8 +146,8 @@ pub struct Transfer {
 pub enum TransferState {
     /// With the part that is there, unless it still waits for its turn.
     Sending { percent: u8, fraction: Option<f32> },
-    /// With what can be done about it.
-    Failed { why: String, again: Again },
+    /// With what can be done about it, and the error as it came up.
+    Failed { why: String, is_file_gone: bool, raw: String, again: Again },
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
@@ -232,9 +292,16 @@ impl Workspace {
         self.printer_entries(printers).into_iter().find(|entry| entry.id == id)
     }
 
-    /// The printer at the top of the window: that of the project, else the one that was last sent something.
+    /// The printer at the top of the window. In Printers, it is the one on show, as the button beside it is about that.
+    /// Elsewhere it is that of the project, else the one that was last sent something.
     pub fn printer_chip(&self, printers: &Printers) -> Option<PrinterEntry> {
         let entries = self.printer_entries(printers);
+        if self.stage.place() == Place::Printers
+            && let Some(id) = self.shown_printer()
+            && let Some(shown) = entries.iter().find(|entry| entry.id == id)
+        {
+            return Some(shown.clone());
+        }
         let rank =
             |entry: &PrinterEntry| (!entry.is_in_use, entry.connection.as_ref() != Some(&self.prefs.send_to));
         entries.into_iter().min_by_key(rank)
@@ -252,7 +319,7 @@ impl Workspace {
         if let Some(id) = &entry.connection
             && let Some(status) = printers.status(id)
             && let Some(printer) = printers.printer(id)
-            && !matches!(entry.mood, Mood::Connecting | Mood::Blocked)
+            && !matches!(entry.mood, Mood::NotConnected | Mood::Connecting | Mood::Offline | Mood::Blocked)
         {
             let can = printer.capabilities().controls;
             let has_heat = !status.nozzles.is_empty() || status.bed.is_some() || status.chamber.is_some();
@@ -263,10 +330,10 @@ impl Workspace {
             let has_speed = printer::speed(printers, id, &status, &can).is_some();
             let has_fans = !status.fans.is_empty() || status.chamber_light.is_some();
             sections.extend((has_fans || has_speed).then_some(Section::FansAndSpeed));
-            sections.extend((!printer::upkeep(&status, &can).is_empty()).then_some(Section::Maintenance));
+            sections.extend((!printer::upkeep(printers, id, &can).is_empty()).then_some(Section::Maintenance));
         }
-        sections.push(Section::Connection);
-        sections.extend(entry.preset.is_some().then_some(Section::Profile));
+        sections.extend(entry.connection.is_some().then_some(Section::Connection));
+        sections.extend((entry.preset.is_some() && entry.is_in_use).then_some(Section::Profile));
         sections
     }
 
@@ -280,11 +347,21 @@ impl Workspace {
             }
             _ => Mood::NotConnected,
         };
+        let now = status.as_deref().filter(|status| status.link == Link::Online);
         let model = config.map(|config| match config.model.as_str() {
             "" => config.kind.label().to_owned(),
             model => self.model_name(model),
         });
-        let job = status.as_deref().filter(|status| status.activity.is_busy());
+        let job = now.filter(|status| status.activity.is_busy());
+        let left = job.and_then(|status| printer::job(status)?.left);
+        let is_stopped = matches!(mood, Mood::Paused | Mood::Stopped);
+        let mut complaints = now.filter(|_| is_stopped).map(printer::complaints).unwrap_or_default();
+        let loaded = now.into_iter().flat_map(|status| {
+            let used = crate::printers::spools::slot_in_use(status);
+            let there = crate::printers::spools::spools(status).into_iter();
+            let there = there.filter(|spool| spool.filament.loaded && !spool.filament.colors.is_empty());
+            there.map(move |spool| (spool.filament.colors, used == Some(spool.id)))
+        });
         let sending = config.and_then(|config| {
             transfers(printers, Some(&config.id)).into_iter().find_map(|transfer| match transfer.state {
                 TransferState::Sending { fraction, .. } => Some(fraction.unwrap_or(0.0)),
@@ -303,15 +380,23 @@ impl Workspace {
             is_in_use: false,
             mood,
             text: match &arrived {
-                Some(arrived) => format!("Sending {arrived}"),
+                Some(arrived) => format!("Receiving the file · {arrived}"),
                 None => printer::state_text(mood, status.as_deref()),
             },
+            reason: (!complaints.is_empty()).then(|| complaints.remove(0).text),
             brief: match arrived {
-                Some(arrived) => vec![arrived],
+                Some(arrived) => vec![format!("Receiving {arrived}"), arrived],
                 None => printer::brief_texts(mood, status.as_deref()),
             },
             sending,
-            job: job.and_then(|status| Some((status.job.as_ref()?.name.clone(), printer::progress(status)))),
+            job: job.and_then(|status| Some((printer::print_name(&status.job.as_ref()?.name), printer::progress(status)))),
+            // Nobody knows how long a pause lasts.
+            ends: left.filter(|_| mood != Mood::Paused).and_then(|left| printer::done_at(&chrono::Local::now(), left)),
+            spools: loaded.collect(),
+            seen: config
+                .filter(|_| mood == Mood::Offline)
+                .and_then(|config| printers.last_seen(&config.id))
+                .map(|seen| seen.format("%H:%M").to_string()),
         }
     }
 
@@ -398,6 +483,14 @@ impl Workspace {
         }
     }
 
+    /// What to have at hand for connecting the printer of the project.
+    pub fn what_it_takes(&self) -> &'static str {
+        match self.usual_connection() {
+            HostKind::BambuLan => "You need the access code from the printer's screen.",
+            _ => "It has to be switched on and in the same network as this computer.",
+        }
+    }
+
     /// Gives a printer another name, wherever it is noted down.
     pub fn rename_printer(&mut self, id: &str, name: &str) {
         let name = name.trim();
@@ -458,12 +551,13 @@ impl Workspace {
         for event in printers.poll(is_shown) {
             self.printer_event(printers, event);
         }
+        self.go_on_after_unloading(printers);
+        for job in std::mem::take(&mut self.retries) {
+            printers.retry(job);
+        }
         for parcel in std::mem::take(&mut self.parcels) {
-            let (printer, name) = (parcel.printer.clone(), parcel.job.remote_name.clone());
-            if printers.send(parcel) {
-                let text = format!("Sending {name} to {}", self.name_of_connection(&printer));
-                self.note(NoteKind::Info, text, Some(NoteAction::Watch(printer)));
-            } else {
+            // How far it is stands on the button that sent it, and what became of it is said when it is over.
+            if !printers.send(parcel) {
                 self.fail("The file was not sent: there is no connection to the printer.");
             }
         }
@@ -511,42 +605,64 @@ impl Workspace {
                 let text = format!("You will be asked for the access code again next time: {error}");
                 self.note(NoteKind::Info, text, None);
             }
-            Event::Refused(id, error) => self.fail(format!("{}: {error}", self.name_of_connection(&id))),
+            Event::Refused(id, error) => self.order_refused(&id, &error),
             Event::Began(id, sent) => _ = self.prefs.sent.insert(id, sent),
             Event::Rests(id) => _ = self.prefs.sent.remove(&id),
             Event::Uploaded(job) => {
                 let printer = self.name_of_connection(&job.printer);
-                let watch = Some(NoteAction::Watch(job.printer.clone()));
+                let name = printer::print_name(&job.name);
                 match &job.state {
                     JobState::Done(done) => {
                         let text = match (&done.message, done.started) {
                             (Some(message), _) => format!("{printer}: {message}"),
-                            (None, true) => format!("{printer} starts printing {}", job.name),
-                            (None, false) => format!("Sent {} to {printer}", job.name),
+                            (None, true) => format!("{printer} starts printing {name}"),
+                            (None, false) => format!("{name} is on {printer} now"),
                         };
-                        self.note(NoteKind::Success, text, watch);
+                        let is_seen = self.watches(&job.printer);
+                        let watch = NoteAction::Watch(job.printer.clone());
+                        self.note(NoteKind::Success, text, (done.started && !is_seen).then_some(watch));
                         if let Some(url) = &done.open_url {
                             self.requests.push(Request::OpenPage(url.clone()));
                         }
                     }
                     JobState::Failed(error) => {
-                        let text = match &**error {
-                            Error::NotStarted(reason) => {
-                                format!("{} is on {printer}, but the print did not start: {reason}", job.name)
-                            }
-                            error => format!("{} was not sent to {printer}: {error}", job.name),
-                        };
                         // Its page says it already, with what can be done.
-                        let is_seen = self.stage.place() == Place::Printers
-                            && self.shown_printer().as_ref() == Some(&job.printer);
-                        if !is_seen {
-                            self.note(NoteKind::Error, text, watch);
+                        let is_sending = *self.stage.page() == InspectorPage::Send
+                            && self.stage.place().is_of_project()
+                            && self.prefs.send_to == job.printer;
+                        if !is_sending && !self.watches(&job.printer) {
+                            let text = format!("{name} was not printed. {}", printer::error_text(error));
+                            let again = NoteAction::SendAgain(job.printer.clone(), job.id);
+                            self.note(NoteKind::Error, text, Some(again));
                         }
                     }
                     _ => {}
                 }
             }
         }
+    }
+
+    /// Whether the page of this printer is on show.
+    pub fn watches(&self, id: &str) -> bool {
+        self.stage.place() == Place::Printers && self.shown_printer().as_deref() == Some(id)
+    }
+
+    fn order_refused(&mut self, id: &str, error: &Error) {
+        self.sending.unloads = false;
+        self.fail(format!("{}: {}", self.name_of_connection(id), printer::error_text(error)));
+    }
+
+    /// Prints what was sent to a printer last once more.
+    pub(in crate::state) fn print_again(&mut self, printers: &mut Printers, id: &str) {
+        let Some(mut parcel) = printers.last_parcel(id) else { return };
+        if printer::print_number(&parcel.job.remote_name).1.is_some() {
+            parcel.job.remote_name =
+                crate::state::sending::numbered(&parcel.job.remote_name, self.prefs.next_print());
+        }
+        if let Some(sent) = &mut parcel.sent {
+            sent.name.clone_from(&parcel.job.remote_name);
+        }
+        self.parcels.push(parcel);
     }
 
     /// What of a print can be skipped: known for what this computer sent, and only while it is printing.
@@ -565,7 +681,9 @@ pub fn transfers(printers: &Printers, only: Option<&str>) -> Vec<Transfer> {
         let state = match &job.state {
             JobState::Done(_) | JobState::Cancelled => return None,
             JobState::Failed(error) => TransferState::Failed {
-                why: sentence(format!("{}: {error}", job.name)),
+                why: printer::error_text(error),
+                is_file_gone: matches!(&**error, Error::File(e) if e.kind() == std::io::ErrorKind::NotFound),
+                raw: format!("{}: {error}", job.name),
                 again: match printers.spools_for(&job) {
                     Chosen::Same => Again::Possible,
                     Chosen::Unknown => Again::Waits,
@@ -578,7 +696,7 @@ pub fn transfers(printers: &Printers, only: Option<&str>) -> Vec<Transfer> {
                 TransferState::Sending { percent, fraction }
             }
         };
-        Some(Transfer { job: job.id, printer: job.printer, name: job.name, state })
+        Some(Transfer { job: job.id, printer: job.printer, name: printer::print_name(&job.name), state })
     };
     jobs.filter_map(of).collect()
 }
@@ -626,7 +744,7 @@ mod tests {
             (&entry.name, entry.mood, &*entry.text),
             (&mine.name, Mood::NotConnected, "Not connected")
         );
-        assert_eq!(w.printer_sections(&printers, &entry), [Section::Connection, Section::Profile]);
+        assert_eq!(w.printer_sections(&printers, &entry), [Section::Profile]);
 
         // A P1S by its code goes with the preset, whatever it is called. The other one has none.
         let voron = PrinterConfig { id: "voron".into(), name: "Voron".into(), ..PrinterConfig::default() };

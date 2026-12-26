@@ -49,7 +49,8 @@ fn pointing_at_controls_does_not_draw_the_scene_again() {
     harness.run_steps(20);
     let before = harness.state_mut().shell.viewport().redraws();
     for name in ["Undo", "Printers", "Measure", "Slice plate"] {
-        let at = harness.get_by_role_and_label(Role::Button, name).rect().center();
+        let role = if name == "Printers" { Role::RadioButton } else { Role::Button };
+        let at = harness.get_by_role_and_label(role, name).rect().center();
         harness.hover_at(at);
         harness.run_steps(10);
     }

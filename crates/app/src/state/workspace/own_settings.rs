@@ -51,6 +51,17 @@ impl OwnSettings {
         self.owners.iter().find(|owner| owner.name.is_none()).map_or(&[], |owner| &owner.settings)
     }
 
+    /// In a line, how much of it is for objects: "Cube has 1 setting of its own".
+    pub fn of_objects(&self) -> String {
+        let named: Vec<_> = self.owners.iter().filter_map(|one| Some((one.name.as_ref()?, one))).collect();
+        let count: usize = named.iter().map(|(_, one)| one.settings.len()).sum::<usize>() + self.left_out;
+        let settings = counted(count, "setting");
+        match &named[..] {
+            [(name, _)] if self.left_out == 0 => format!("{name} has {settings} of its own"),
+            _ => format!("Objects have {settings} of their own"),
+        }
+    }
+
     /// How many can do harm.
     pub fn risky(&self) -> usize {
         self.owners.iter().flat_map(|owner| &owner.settings).filter(|setting| is_risky(setting.id)).count()
@@ -74,6 +85,17 @@ impl OwnSettings {
             lines.push(format!("And {} more", self.left_out));
         }
         lines
+    }
+
+    /// The same with a heading. If it is about one object, that has its name.
+    pub fn told(&self) -> (String, Vec<String>) {
+        if let [Owner { name: Some(name), settings }] = &self.owners[..]
+            && self.left_out == 0
+        {
+            let lines = settings.iter().map(|setting| setting.text.clone()).collect();
+            return (format!("{name} has its own settings:"), lines);
+        }
+        ("Not as in the settings of the whole print:".into(), self.lines())
     }
 
     pub fn details(&self) -> Details {

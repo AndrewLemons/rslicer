@@ -8,11 +8,16 @@ use rslicer_device::{
 };
 
 use rslicer_model::PlateId;
+use rslicer_ui::Icon;
 
-use super::printer::{Complaint, Mood, complaints, error_text, is_wished, progress_text};
+use super::color_words::color_name;
+use super::command::Command;
+use super::printer::{Complaint, Mood, complaints, error_text, print_number, progress_text};
 use super::result::duration;
 use super::tone::{Notice, Tone};
-use super::workspace::{Details, Look, Order, Workspace, counted, plate_label};
+use super::workspace::{
+    Details, Look, NoteKind, NozzleChange, Order, PrinterEntry, Workspace, counted, plate_label,
+};
 use crate::printers::Printers;
 use crate::printers::spools::{
     Fit, Need, Spool, assign, choice, fit, is_blocked_by_holder, is_other_color, spools,
@@ -36,6 +41,8 @@ pub struct Sending {
     accepted: (String, Vec<String>),
     /// The page was opened to send the file without printing it.
     pub(super) is_file_only: bool,
+    /// The print starts as soon as the filament of the spool holder has come out.
+    pub(super) unloads: bool,
 }
 
 impl Default for Sending {
@@ -48,6 +55,7 @@ impl Default for Sending {
             options: PrintOptions { level_bed: true, ..PrintOptions::default() },
             accepted: Default::default(),
             is_file_only: false,
+            unloads: false,
         }
     }
 }
@@ -74,6 +82,16 @@ pub struct SendPage {
     pub exceptions: Option<Exceptions>,
     /// The user's printers. Without any, the page offers to add one.
     pub printers: Vec<SendTarget>,
+    /// The one that is chosen, as everywhere else.
+    pub chosen: Option<PrinterEntry>,
+    /// What the button at the top of the window does while the page is open. `None` without printers.
+    pub next: Option<SendButton>,
+    /// The same without heeding a warning.
+    pub anyway: Option<SendButton>,
+    /// Only sending the file, or printing it if the page is about sending.
+    pub other: Option<SendButton>,
+    /// Filament is on its way out, and then the print starts.
+    pub is_unloading: bool,
     /// `None` until a printer is chosen and connected.
     pub delivery: Option<Delivery>,
     /// Said right below the printer.
@@ -112,30 +130,35 @@ pub struct Delivery {
     pub usual_name: String,
     /// What the printer reports.
     pub complaints: Vec<Complaint>,
+    /// The print was sliced for another nozzle than the one in the printer.
+    pub nozzle: Option<Notice>,
     /// Filament from the holder has to come out first.
     pub unload: Option<Unload>,
     pub notices: Vec<Notice>,
     /// That the file can harm the printer, and whether the user accepts exactly that.
     pub harm: Option<(Notice, bool)>,
     accepted: Vec<String>,
-    /// Absent for printers that only store files.
-    pub print: Option<SendButton>,
-    pub send: SendButton,
-    /// Which of the two the page was opened for.
-    pub is_file_only: bool,
+    /// Why it cannot be printed, or not even be sent.
+    pub print: Result<(), &'static str>,
+    pub store: Result<(), &'static str>,
+    /// The nozzle that is needed and the one that is there, in mm.
+    other_nozzle: Option<(f64, f64)>,
 }
 
 /// A filament and where it comes from.
 #[derive(Clone, PartialEq, Debug)]
 pub struct SpoolLine {
-    /// "1 PLA".
-    pub name: String,
+    /// As in the project.
+    pub number: usize,
+    pub material: String,
     pub color: [u8; 3],
     pub grams: f32,
     pub chosen: Option<SlotId>,
     pub chosen_color: Option<[u8; 4]>,
     /// What is not as the print needs it.
     pub notice: Option<Notice>,
+    /// Nothing that is loaded fits.
+    pub is_missing: bool,
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Hash, Debug)]
@@ -165,18 +188,40 @@ pub struct StorageLine {
 
 pub struct Unload {
     pub notice: Notice,
-    /// Whether it can be ordered from here, and whether that was done.
+    /// Whether it can be ordered from here.
     pub can: bool,
-    pub waits: bool,
 }
 
-#[derive(Clone, PartialEq, Eq, Debug)]
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum SendAct {
+    Print,
+    /// Only send the file.
+    Store,
+    /// Slice for a nozzle of this size, in mm.
+    SliceFor(f64),
+    /// Empty the spool holder first.
+    UnloadAndPrint,
+    /// Do not print after that.
+    StayUnloaded,
+}
+
+#[derive(Clone, PartialEq, Debug)]
 pub struct SendButton {
-    pub label: &'static str,
-    /// It can go wrong, and the user should know.
-    pub is_risky: bool,
+    pub label: String,
+    pub icon: Icon,
+    pub act: SendAct,
     /// Why it cannot be pressed.
     pub obstacle: Option<&'static str>,
+}
+
+impl SendButton {
+    fn new(label: impl Into<String>, icon: Icon, act: SendAct) -> Self {
+        Self { label: label.into(), icon, act, obstacle: None }
+    }
+
+    fn unless(self, able: Result<(), &'static str>) -> Self {
+        Self { obstacle: able.err(), ..self }
+    }
 }
 
 impl SwitchKind {
@@ -191,7 +236,7 @@ impl SwitchKind {
 
     pub fn label(self) -> &'static str {
         match self {
-            Self::Level => "Level the plate first",
+            Self::Level => "Level the bed first",
             Self::CalibrateFlow => "Calibrate the flow",
             Self::CalibrateVibration => "Calibrate vibrations",
             Self::InspectFirstLayer => "Check the first layer",
@@ -250,7 +295,7 @@ impl Target {
     fn obstacle(&self) -> Option<&'static str> {
         let Some(status) = self.online() else { return Some(NO_CONNECTION) };
         if status.commands_locked {
-            Some("The printer takes no orders until Developer Mode is on, see its page.")
+            Some("This printer can be watched but not controlled yet. Its page says why.")
         } else if status.activity.is_busy() {
             Some("The printer is busy. You can send the file now and start it later.")
         } else if status.storage_ready == Some(false) {
@@ -297,14 +342,40 @@ impl Workspace {
         let target = self.target(printers, &mut notices);
         let delivery = target.and_then(|target| self.delivery(printers, target, &mut notices));
         let plate = (!is_viewing).then_some(plate);
-        Some(SendPage { title, plate, time, amount, facts, exceptions, printers: targets, delivery, notices })
+        let entries = self.printer_entries(printers);
+        let send_to = &self.prefs.send_to;
+        let chosen = entries.into_iter().find(|entry| entry.connection.as_ref() == Some(send_to));
+        let [next, anyway, other] = self.send_buttons(delivery.as_ref(), chosen.is_some());
+        let next = next.filter(|_| !targets.is_empty());
+        Some(SendPage {
+            title,
+            plate,
+            time,
+            amount,
+            facts,
+            exceptions,
+            printers: targets,
+            chosen,
+            next,
+            anyway,
+            other,
+            is_unloading: self.sending.unloads,
+            delivery,
+            notices,
+        })
+    }
+
+    /// What the page is called: "Print Plate 1".
+    pub fn send_title(&self) -> String {
+        let name = if self.is_viewing() { self.name() } else { self.document().plate_name(self.plate()) };
+        format!("{} {name}", if self.sending.is_file_only { "Send" } else { "Print" })
     }
 
     fn exceptions(&mut self) -> Option<Exceptions> {
         const FEW: usize = 5;
         const MOST: usize = 12;
         let own = self.own_settings();
-        let mut lines = own.lines();
+        let (heading, mut lines) = own.told();
         if lines.is_empty() {
             return None;
         }
@@ -313,7 +384,7 @@ impl Workspace {
         let rest = lines.len() - shown;
         lines.truncate(shown);
         let tone = if risky > 0 { Tone::Warning } else { Tone::Plain };
-        let text = format!("Not as in the settings of the whole print:\n{}", lines.join("\n"));
+        let text = format!("{heading}\n{}", lines.join("\n"));
         Some(Exceptions { notice: Notice::new(tone, text), more: (rest > 0).then(|| (rest, own.details())) })
     }
 
@@ -435,14 +506,14 @@ impl Workspace {
             && is_blocked_by_holder(status, self.sending.chosen.iter().flatten().copied())
         {
             let order = rslicer_device::Command::UnloadFilament;
-            let text = "The printer says that filament from the spool holder is still in the extruder. It has to come out \
-                        before the printer can load one of these spools.";
+            let text = "Filament from the spool holder is still in the extruder.\nIt has to come out before the printer \
+                        can load one of these spools.";
             unload = Some(Unload {
                 notice: Notice::new(Tone::Warning, text),
                 can: target.able.controls.change_filament && order.check(status.activity).is_ok(),
-                waits: is_wished(printers, &id, &order),
             });
         }
+        notices.extend(self.shortages(&needs, &choices));
         let obstacle = target.obstacle();
         if let Some(text) = obstacle.filter(|_| target.online().is_some()) {
             notices.push(Notice::new(Tone::Plain, text));
@@ -457,33 +528,22 @@ impl Workspace {
             checked = self.check_file(&target.config, other);
             notices.append(&mut checked.notices);
         }
-        if let Some((needed, there)) = other {
+        let nozzle = other.map(|(needed, there)| {
             let text = format!(
-                "This was sliced for a {needed} mm nozzle, but there is a {there} mm nozzle in the printer. Slice it for \
-                 that one, or correct the size at the printer if it is wrong."
+                "There is a {there} mm nozzle in the printer.\nThis was sliced for {needed} mm. Slice again, or change the \
+                 nozzle at the printer."
             );
-            notices.push(Notice::new(Tone::Danger, text));
-        }
-
-        let is_risky = other.is_some() || checked.harm.is_some();
-        let can_print = target.able.print_after_upload || target.able.start_stored;
-        let print = can_print.then(|| SendButton {
-            label: match (is_complete, is_risky) {
-                (_, true) => "Print anyway",
-                (false, _) => "Choose a spool",
-                _ => "Start print",
-            },
-            is_risky,
-            obstacle: obstacle
-                .or(checked.obstacle)
-                .or((!is_complete).then_some("Choose a spool for every filament first.")),
+            Notice::new(Tone::Warning, text)
         });
-        let no_connection = target.online().is_none().then_some(NO_CONNECTION);
-        let send = SendButton {
-            label: "Send without printing",
-            is_risky: false,
-            obstacle: checked.obstacle.or(no_connection),
+        let can_print = target.able.print_after_upload || target.able.start_stored;
+        let print = match obstacle.or(checked.obstacle) {
+            _ if !can_print => Err("This printer only takes files."),
+            Some(why) => Err(why),
+            None if !is_complete => Err("Choose a spool for every filament first."),
+            None => Ok(()),
         };
+        let no_connection = target.online().is_none().then_some(NO_CONNECTION);
+        let store = checked.obstacle.or(no_connection).map_or(Ok(()), Err);
         let usual_name = self.remote_name(is_bundle);
         let sending = &mut self.sending;
         let switches = SwitchKind::ALL.into_iter().filter(|kind| kind.is_offered(&target.able.print_options));
@@ -498,14 +558,80 @@ impl Workspace {
             name: sending.name.clone().unwrap_or_else(|| usual_name.clone()),
             usual_name,
             complaints: complaints_now,
+            nozzle,
             unload,
             notices,
             harm: checked.harm,
             accepted: checked.accepted,
             print,
-            send,
-            is_file_only: sending.is_file_only,
+            store,
+            other_nozzle: other,
         })
+    }
+
+    /// The next step, the same step against a warning, and the other thing to do with the file.
+    fn send_buttons(&self, page: Option<&Delivery>, has_printer: bool) -> [Option<SendButton>; 3] {
+        let print = SendButton::new("Start print", Icon::Play, SendAct::Print);
+        let store = SendButton::new("Send without printing", Icon::Upload, SendAct::Store);
+        let Some(page) = page else {
+            // The page says why.
+            let why = if has_printer { "This cannot be printed on this printer now." } else { "Choose a printer first." };
+            return [Some(print.unless(Err(why))), None, None];
+        };
+        let store = store.unless(page.store);
+        let print = print.unless(page.print);
+        if self.sending.is_file_only {
+            return [Some(store), None, page.print.is_ok().then_some(print)];
+        }
+        let anyway = SendButton { label: "Print anyway".into(), ..print.clone() };
+        let is_incomplete = page.spools.iter().flatten().any(|line| line.chosen.is_none());
+        let is_blocked = page.store.is_err() || page.print.is_err() && !is_incomplete;
+        let next = match (&page.other_nozzle, &page.unload) {
+            _ if self.sending.unloads => {
+                SendButton::new("Unloading", Icon::ArrowUp, SendAct::StayUnloaded)
+            }
+            _ if page.harm.is_some() => return [Some(anyway), None, Some(store)],
+            _ if is_blocked => print,
+            _ if is_incomplete => SendButton { label: "Choose a spool".into(), icon: Icon::Spool, ..print },
+            (Some((_, there)), _) => match self.nozzle_of_size(*there) {
+                Some(size) => {
+                    let label = format!("Slice again for {size} mm");
+                    SendButton::new(label, Icon::Layers, SendAct::SliceFor(size))
+                }
+                None => return [Some(anyway), None, Some(store)],
+            },
+            (None, Some(unload)) if unload.can => {
+                SendButton::new("Unload and print", Icon::ArrowUp, SendAct::UnloadAndPrint)
+            }
+            _ => print,
+        };
+        let is_other_way = matches!(next.act, SendAct::SliceFor(_) | SendAct::UnloadAndPrint);
+        [Some(next), is_other_way.then_some(anyway), Some(store)]
+    }
+
+    /// A size that the only nozzle of the project's printer can have.
+    fn nozzle_of_size(&self, wanted: f64) -> Option<f64> {
+        let cards = self.nozzle_cards();
+        let [card] = &cards[..] else { return None };
+        let sizes = card.sizes.iter().map(|(size, _)| *size);
+        sizes.into_iter().find(|size| !self.is_viewing() && (size - wanted).abs() < 0.02)
+    }
+
+    /// Spools that run out before the print is done, as far as the printer knows what is left.
+    fn shortages(&self, needs: &[Need], spools: &[Spool]) -> Vec<Notice> {
+        let short = |spool: &Spool| {
+            let taken = needs.iter().zip(&self.sending.chosen).filter(|(_, chosen)| **chosen == Some(spool.id));
+            let needed: f32 = taken.map(|(need, _)| need.grams).sum();
+            let left = spool.filament.grams_left().filter(|left| *left < needed)?;
+            // Weights are only known roughly.
+            let text = format!(
+                "{} has about {left:.0} g, this needs {:.0} g.\nThe print pauses when it runs out, until another spool is loaded.",
+                spool.name,
+                needed.ceil()
+            );
+            Some(Notice::new(Tone::Warning, text))
+        };
+        spools.iter().filter_map(short).collect()
     }
 
     /// Says what is known about a file that was not made here.
@@ -592,10 +718,58 @@ impl Workspace {
         };
     }
 
+    /// Does what a button of the page is for.
+    pub fn press_send(&mut self, printers: &mut Printers, act: SendAct) {
+        let Some(SendPage { delivery: Some(page), .. }) = self.send_page(printers) else { return };
+        match act {
+            SendAct::Print => self.send(&page, true),
+            SendAct::Store => self.send(&page, false),
+            SendAct::SliceFor(size) => {
+                self.change_nozzle(0, &NozzleChange::Size(size));
+                self.run(Command::Slice);
+            }
+            SendAct::UnloadAndPrint => {
+                if page.print.is_ok() && page.unload.is_some_and(|unload| unload.can) {
+                    self.sending.unloads = true;
+                    printers.command(&page.config.id, rslicer_device::Command::UnloadFilament);
+                }
+            }
+            SendAct::StayUnloaded => self.sending.unloads = false,
+        }
+    }
+
+    /// Prints what waited for the spool holder to be empty, if nothing else has come up. To be called in every frame.
+    pub(super) fn go_on_after_unloading(&mut self, printers: &mut Printers) {
+        if !self.sending.unloads {
+            return;
+        }
+        let Some(page) = self.send_page(printers) else { return self.sending.unloads = false };
+        let Some(delivery) = page.delivery.filter(|delivery| delivery.unload.is_none()) else { return };
+        let is_changing =
+            printers.status(&delivery.config.id).is_none_or(|status| status.is_changing_filament);
+        if is_changing {
+            return;
+        }
+        self.sending.unloads = false;
+        if delivery.print.is_ok() {
+            self.send(&delivery, true);
+        } else {
+            self.note(NoteKind::Info, "The spool holder is empty now, but the print cannot start yet.", None);
+        }
+    }
+
+    /// Notes that the page was left.
+    pub(super) fn end_sending(&mut self) {
+        if self.sending.unloads {
+            let printer = self.name_of_connection(&self.prefs.send_to);
+            self.note(NoteKind::Info, format!("The print on {printer} was not started"), None);
+        }
+        self.sending.close();
+    }
+
     /// Sends what the page shows and closes it. With `prints`, the print starts as soon as the file is there.
     pub fn send(&mut self, page: &Delivery, prints: bool) {
-        let button = if prints { page.print.as_ref() } else { Some(&page.send) };
-        if button.is_none_or(|button| button.obstacle.is_some()) {
+        if if prints { page.print } else { page.store }.is_err() {
             return;
         }
         let after = if prints { AfterUpload::Print } else { AfterUpload::Nothing };
@@ -663,7 +837,12 @@ fn line(need: &Need, chosen: Option<SlotId>, spools: &[Spool], extruders: usize)
     let material = if need.material.is_empty() { "filament" } else { &need.material };
     let notice = match (fits, spool) {
         (Some(Fit::Good), Some(spool)) if is_other_color(need, spool) => {
-            Some(Notice::new(Tone::Warning, "It will look different: this spool has another color."))
+            let there = spool.filament.colors.first().map_or([128; 3], |[r, g, b, _]| [*r, *g, *b]);
+            let text = match (color_name(there), color_name(need.color)) {
+                (there, wanted) if there == wanted => format!("Prints in another shade of {wanted}"),
+                (there, wanted) => format!("Prints in {there} instead of {wanted}"),
+            };
+            Some(Notice::new(Tone::Warning, text))
         }
         (Some(Fit::Good), _) => None,
         (Some(Fit::Unknown), _) => {
@@ -681,12 +860,14 @@ fn line(need: &Need, chosen: Option<SlotId>, spools: &[Spool], extruders: usize)
         _ => Some(Notice::new(Tone::Warning, format!("No {material} is loaded."))),
     };
     let line = SpoolLine {
-        name: format!("{} {}", need.slot + 1, need.material).trim().to_owned(),
+        number: need.slot + 1,
+        material: need.material.clone(),
         color: need.color,
         grams: need.grams,
         chosen: spool.map(|spool| spool.id),
         chosen_color: spool.and_then(|spool| spool.filament.colors.first().copied()),
         notice,
+        is_missing: spool.is_none(),
     };
     (line, fits.is_some_and(|fits| !matches!(fits, Fit::Empty | Fit::OtherNozzle)))
 }
@@ -725,11 +906,9 @@ fn other_size(needed: &[(usize, f64)], usual: &[f64]) -> Option<(f64, f64)> {
     })
 }
 
-/// "Lamp.gcode.3mf" as "Lamp (7).gcode.3mf".
-fn numbered(name: &str, number: u32) -> String {
-    let lower = name.to_ascii_lowercase();
-    let ending = [".gcode.3mf", ".gcode", ".3mf"].into_iter().find(|ending| lower.ends_with(ending));
-    let (stem, ending) = name.split_at(name.len() - ending.map_or(0, str::len));
+/// "Lamp.gcode.3mf" as "Lamp (7).gcode.3mf", also if it had another number.
+pub(super) fn numbered(name: &str, number: u32) -> String {
+    let (stem, _, ending) = print_number(name);
     format!("{stem} ({number}){ending}")
 }
 
@@ -784,7 +963,7 @@ mod tests {
         let (row, is_ready) = line(&abs, sending.chosen[0], &spools, 1);
         let notice = row.notice.unwrap();
         assert!(is_ready && notice.tone == Tone::Warning, "but it is remarked on");
-        assert!(notice.text.contains("another color"));
+        assert_eq!(notice.text, "Prints in blue instead of white");
     }
 
     #[test]
@@ -814,7 +993,7 @@ mod tests {
         let delivery = loop {
             printers.poll(true);
             let page = w.send_page(&mut printers).unwrap();
-            let is_online = |delivery: &Delivery| delivery.send.obstacle.is_none();
+            let is_online = |delivery: &Delivery| delivery.store.is_ok();
             if let Some(delivery) = page.delivery.filter(is_online) {
                 break delivery;
             }
@@ -829,9 +1008,10 @@ mod tests {
         w.choose_spool(0, delivery.choices[0].id);
         w.name_print(&delivery, "Lamp");
         let delivery = w.send_page(&mut printers).unwrap().delivery.unwrap();
-        let print = delivery.print.clone().unwrap();
-        assert_eq!((print.label, print.obstacle), ("Start print", None));
-        w.send(&delivery, true);
+        assert_eq!(delivery.print, Ok(()));
+        let next = w.primary(&mut printers);
+        assert_eq!((&*next.label, next.obstacle), ("Start print", None));
+        w.press(&mut printers, next.press);
         settle(&mut w);
         let parcel = w.parcels.pop().expect("it was packed");
         assert_eq!((&*parcel.printer, &*parcel.job.remote_name), ("p1s", "Lamp (1).gcode.3mf"));

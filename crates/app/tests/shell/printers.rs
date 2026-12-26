@@ -1,9 +1,9 @@
 //! Printers as a place of their own: found, connected and looked after, with and without a mouse.
 
 use rslicer_app::state::printer;
-use rslicer_device::{Command as Order, HostKind, PrinterConfig};
+use rslicer_device::{Activity, Command as Order, HostKind, PrinterConfig, PrinterStatus};
 
-use super::late::{click, has, is_online, says, until, with_printer};
+use super::late::{click, has, is_online, parcel, says, sent, status, until, with_printer};
 use super::*;
 
 /// Goes through the controls with the Tab key, and presses Enter on the one with this name.
@@ -50,6 +50,91 @@ fn a_printer_is_added_and_printed_on_without_a_mouse() {
     });
 }
 
+/// Somebody opens the app only to look after a printer. There is no model, and there is no mouse.
+#[test]
+fn a_printer_is_looked_after_without_a_project() {
+    let connections = vec![pretend::config("p1s", "Workshop")];
+    let prefs = Prefs { printer: P1S.into(), connections, ..Prefs::default() };
+    let mut harness = window_with(1400.0, 1000.0, prefs);
+    let reports = |harness: &mut Harness<'static, App>, what: &str, is_so: fn(&PrinterStatus) -> bool| {
+        until(harness, what, |app| status(app, "p1s").is_some_and(|status| is_so(&status)));
+        // Buttons that turn into other ones do not take a press at once.
+        harness.run_steps(40);
+    };
+    harness.run_steps(6);
+    assert!(workspace(&mut harness).document().objects.is_empty());
+
+    // How is it?
+    press(&mut harness, Modifiers::COMMAND, Key::Num3);
+    until(&mut harness, "a connection", |app| is_online(app, "p1s"));
+    assert!(says(&harness, "Ready") && says(&harness, "Nothing is printing."));
+    assert!(has(&harness, "Print a file…"), "a printer that is free offers something");
+
+    // Filament goes in and comes out.
+    tab_to(&mut harness, "Load filament");
+    harness.run_steps(4);
+    tab_to(&mut harness, "A2 · PLA");
+    reports(&mut harness, "loaded", |now| now.active_slot.is_some_and(|slot| slot.slot == 1));
+    tab_to(&mut harness, "Unload");
+    reports(&mut harness, "unloaded", |now| now.active_slot.is_none());
+
+    tab_to(&mut harness, "Move");
+    harness.run_steps(20);
+    tab_to(&mut harness, "Move 10 mm right");
+    reports(&mut harness, "moved", |now| now.position.is_some_and(|[x, ..]| x == 10.0));
+
+    // The nozzle goes down to the bed for this, so that is asked about.
+    tab_to(&mut harness, "Maintenance");
+    harness.run_steps(20);
+    tab_to(&mut harness, "Level the bed: Start");
+    harness.run_steps(80);
+    assert!(has(&harness, "Is the bed clear?"));
+    assert_ne!(status(harness.state(), "p1s").unwrap().position, Some([0.0; 3]), "not before the answer");
+    tab_to(&mut harness, "It is clear");
+    reports(&mut harness, "leveled", |now| now.position == Some([0.0; 3]));
+
+    tab_to(&mut harness, "PLA 220 / 55 °C");
+    reports(&mut harness, "heating", |now| now.nozzles[0].target > 180.0 && now.bed.unwrap().target > 30.0);
+    tab_to(&mut harness, "Cool down");
+    reports(&mut harness, "cooling", |now| now.nozzles[0].target == 0.0 && now.bed.unwrap().target == 0.0);
+
+    tab_to(&mut harness, "Connection");
+    harness.run_steps(20);
+    assert!(says(&harness, "p1s.example") && has(&harness, "Connect again"));
+    assert_eq!(unnamed(&harness), Vec::<String>::new());
+
+    // Later, during a print.
+    press(&mut harness, Modifiers::COMMAND, Key::Num1);
+    let folder = tempfile::tempdir().unwrap();
+    let file = folder.path().join("part.gcode.3mf");
+    std::fs::write(&file, "x").unwrap();
+    let order = parcel("p1s", &file, Some(sent("part.gcode.3mf")));
+    assert!(harness.state_mut().shell.printers.send(order));
+    reports(&mut harness, "a print", |now| now.activity == Activity::Printing);
+    press(&mut harness, Modifiers::COMMAND, Key::Num3);
+    harness.run_steps(40);
+    // No layer is done yet.
+    assert!(says(&harness, "part") && says(&harness, "Getting ready"));
+    tab_to(&mut harness, "Pause");
+    reports(&mut harness, "a pause", |now| now.activity == Activity::Paused);
+    tab_to(&mut harness, "Resume");
+    reports(&mut harness, "it goes on", |now| now.activity == Activity::Printing);
+
+    tab_to(&mut harness, "Skip objects…");
+    harness.run_steps(4);
+    tab_to(&mut harness, "2  Ball");
+    tab_to(&mut harness, "Skip 1 object");
+    reports(&mut harness, "one skipped", |now| now.job.as_ref().is_some_and(|job| job.skipped == [2]));
+
+    tab_to(&mut harness, "Stop…");
+    harness.run_steps(80);
+    assert!(status(harness.state(), "p1s").unwrap().activity.is_busy(), "not before the answer");
+    tab_to(&mut harness, "Stop the print");
+    reports(&mut harness, "stopped", |now| now.activity == Activity::Failed);
+    assert!(says(&harness, "Stopped") && has(&harness, "Print a file…"));
+    assert_eq!(unnamed(&harness), Vec::<String>::new());
+}
+
 #[test]
 fn a_printer_is_one_thing_with_one_name() {
     let mut harness = with_printer("p1s");
@@ -73,15 +158,17 @@ fn a_printer_is_one_thing_with_one_name() {
 fn a_printer_that_takes_no_orders_is_not_offered_any() {
     let mut harness = with_printer("busy-locked");
     until(&mut harness, "a connection", |app| is_online(app, "busy-locked"));
-    assert!(says(&harness, "takes no orders") && says(&harness, "Developer Mode"));
+    assert!(says(&harness, "can be watched but not controlled yet") && says(&harness, "Developer Mode"));
     let nozzle = harness.get_by_role_and_label(Role::SpinButton, "Nozzle temperature");
     assert!(nozzle.accesskit_node().is_disabled());
-    // Stopping is worth a try whatever the printer said.
-    assert!(!harness.get_by_label("Stop…").accesskit_node().is_disabled());
+    for order in ["Stop…", "Pause", "Skip objects…"] {
+        let mut buttons = harness.query_all_by_label(order);
+        assert!(buttons.all(|button| button.accesskit_node().is_disabled()), "{order}");
+    }
 }
 
 #[test]
-fn an_emergency_stop_is_asked_about_and_names_the_printer() {
+fn an_emergency_stop_is_one_click_and_does_not_ask() {
     let voron = PrinterConfig {
         kind: HostKind::Moonraker,
         serial: String::new(),
@@ -92,20 +179,9 @@ fn an_emergency_stop_is_asked_about_and_names_the_printer() {
     let mut harness = window_with(1400.0, 1400.0, prefs);
     harness.state_mut().shell.workspace.show(Surface::Place(Place::Printers));
     until(&mut harness, "a connection", |app| is_online(app, "voron"));
-    if !has(&harness, "Maintenance") {
-        harness.query_all_by_label("Voron").next().unwrap().click();
-        harness.run_steps(6);
-    }
-    click(&mut harness, "Maintenance");
-    harness.run_steps(20);
     click(&mut harness, "Emergency stop");
-    assert!(has(&harness, "Emergency stop of Voron?"));
-    let is_ordered = |harness: &Harness<'static, App>| {
-        printer::is_wished(&harness.state().shell.printers, "voron", &Order::EmergencyStop)
-    };
-    assert!(!is_ordered(&harness), "not before the answer");
-    press(&mut harness, Modifiers::NONE, Key::Escape);
-    assert!(!is_ordered(&harness) && !has(&harness, "Emergency stop of Voron?"));
+    assert!(!harness.state().shell.workspace.is_asking(), "a question costs a second too many");
+    assert!(printer::is_wished(&harness.state().shell.printers, "voron", &Order::EmergencyStop));
 }
 
 #[test]
