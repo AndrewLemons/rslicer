@@ -1,6 +1,6 @@
 //! The interface every connection implements, and the types it speaks.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use async_trait::async_trait;
@@ -13,7 +13,7 @@ use crate::status::{Fan, FilamentUnit, Nozzle, PrintId, SlotId, StatusSink};
 use crate::tls::Trust;
 use crate::transfer::Transfer;
 
-/// The protocol a printer is reached with. The first group is the reference's `host_type` option.
+/// The protocol a printer is reached with. [`from_profile`](Self::from_profile) has the words of presets for them.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum HostKind {
@@ -91,6 +91,9 @@ impl HostKind {
             "elegoolink" => Self::ElegooLink,
             "3dprinteros" => Self::ThreeDPrinterOs,
             "moonraker" => Self::Moonraker,
+            "qidi" => Self::Qidi,
+            "snapmaker" => Self::Snapmaker,
+            "bambu" => Self::BambuLan,
             "simplyprint" => return Err(Error::UnsupportedHost("SimplyPrint".into())),
             other => return Err(Error::UnsupportedHost(crate::error::excerpt(other))),
         })
@@ -629,11 +632,6 @@ pub async fn open(config: &PrinterConfig, store: &dyn SecretStore) -> Result<Arc
     connect(config, Credentials::load(store, &config.id).await?)
 }
 
-/// `name.gcode` for `/some/where/name.gcode`.
-pub fn default_remote_name(file: &Path) -> String {
-    file.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default()
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -671,6 +669,9 @@ mod tests {
     fn profiles_name_their_protocol() {
         assert_eq!(HostKind::from_profile("crealityprint").unwrap(), HostKind::CrealityPrint);
         assert_eq!(HostKind::from_profile("3dprinteros").unwrap(), HostKind::ThreeDPrinterOs);
+        assert_eq!(HostKind::from_profile("qidi").unwrap(), HostKind::Qidi);
+        assert_eq!(HostKind::from_profile("snapmaker").unwrap(), HostKind::Snapmaker);
+        assert_eq!(HostKind::from_profile("bambu").unwrap(), HostKind::BambuLan);
         let error = HostKind::from_profile("simplyprint").unwrap_err();
         assert!(matches!(&error, Error::UnsupportedHost(name) if name == "SimplyPrint"));
         assert_eq!(error.to_string(), "rslicer does not support connections to SimplyPrint");
