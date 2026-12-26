@@ -13,7 +13,7 @@ mode = "advanced"
 steps = ["shells"]
 choices = [
     ["none", "None"],
-    ["critical_only", "Critical Only"],
+    ["critical_only", "Critical only"],
     ["moderate", "Moderate"],
     ["all", "All"],
 ]

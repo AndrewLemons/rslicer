@@ -14,12 +14,12 @@ choices = [
     ["monotonic", "Monotonic"],
     ["monotonic_line", "Monotonic line"],
     ["rectilinear", "Rectilinear"],
-    ["aligned_rectilinear", "Aligned Rectilinear"],
+    ["aligned_rectilinear", "Aligned rectilinear"],
     ["concentric", "Concentric"],
-    ["spiral_inset", "Spiral Inset"],
-    ["hilbert_curve", "Hilbert Curve"],
-    ["archimedean_chords", "Archimedean Chords"],
-    ["octagram_spiral", "Octagram Spiral"],
+    ["spiral_inset", "Spiral inset"],
+    ["hilbert_curve", "Hilbert curve"],
+    ["archimedean_chords", "Archimedean chords"],
+    ["octagram_spiral", "Octagram spiral"],
 ]
 harm = "none"
 tooltip = "This is the line pattern of bottom surface infill, not including bridge infill."

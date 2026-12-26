@@ -94,7 +94,7 @@ choices = [
     ["classic", "Classic"],
     ["perlin", "Perlin"],
     ["billow", "Billow"],
-    ["ridged_multi", "Ridged Multifractal"],
+    ["ridged_multi", "Ridged multifractal"],
     ["voronoi", "Voronoi"],
     ["ripple", "Ripple"],
 ]
@@ -129,7 +129,7 @@ type = "int"
 default = 4
 min = 1
 max = 10
-label = "Fuzzy Skin Noise Octaves"
+label = "Fuzzy skin noise octaves"
 mode = "advanced"
 steps = ["walls"]
 harm = "none"

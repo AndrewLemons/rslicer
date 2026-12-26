@@ -52,7 +52,7 @@ type = "int"
 default = 1
 min = 1
 max = 10
-label = "Fill Multiline"
+label = "Fill multiline"
 steps = ["shells"]
 harm = "none"
 tooltip = "Using multiple lines for the infill pattern, if supported by infill pattern."
@@ -144,31 +144,31 @@ label = "Sparse infill pattern"
 steps = ["shells"]
 choices = [
     ["rectilinear", "Rectilinear"],
-    ["aligned_rectilinear", "Aligned Rectilinear"],
-    ["zig_zag", "Zig Zag"],
-    ["cross_zag", "Cross Zag"],
-    ["locked_zag", "Locked Zag"],
+    ["aligned_rectilinear", "Aligned rectilinear"],
+    ["zig_zag", "Zig zag"],
+    ["cross_zag", "Cross zag"],
+    ["locked_zag", "Locked zag"],
     ["line", "Line"],
     ["grid", "Grid"],
     ["triangles", "Triangles"],
     ["tri_hexagon", "Tri-hexagon"],
     ["cubic", "Cubic"],
-    ["adaptive_cubic", "Adaptive Cubic"],
-    ["quarter_cubic", "Quarter Cubic"],
-    ["support_cubic", "Support Cubic"],
+    ["adaptive_cubic", "Adaptive cubic"],
+    ["quarter_cubic", "Quarter cubic"],
+    ["support_cubic", "Support cubic"],
     ["lightning", "Lightning"],
     ["honeycomb", "Honeycomb"],
-    ["honeycomb_3d", "3D Honeycomb"],
-    ["lateral_honeycomb", "Lateral Honeycomb"],
-    ["lateral_lattice", "Lateral Lattice"],
-    ["cross_hatch", "Cross Hatch"],
+    ["honeycomb_3d", "3D honeycomb"],
+    ["lateral_honeycomb", "Lateral honeycomb"],
+    ["lateral_lattice", "Lateral lattice"],
+    ["cross_hatch", "Cross hatch"],
     ["tpms_d", "TPMS-D"],
     ["tpms_fk", "TPMS-FK"],
     ["gyroid", "Gyroid"],
     ["concentric", "Concentric"],
-    ["hilbert_curve", "Hilbert Curve"],
-    ["archimedean_chords", "Archimedean Chords"],
-    ["octagram_spiral", "Octagram Spiral"],
+    ["hilbert_curve", "Hilbert curve"],
+    ["archimedean_chords", "Archimedean chords"],
+    ["octagram_spiral", "Octagram spiral"],
 ]
 harm = "none"
 tooltip = "This is the line pattern for internal sparse infill."
@@ -486,7 +486,7 @@ unit = "mm or %"
 mode = "advanced"
 steps = ["infill"]
 choices = [
-    ["0", "0 (Simple connect)"],
+    ["0", "0 (simple connect)"],
     ["1", "1 mm"],
     ["2", "2 mm"],
     ["5", "5 mm"],

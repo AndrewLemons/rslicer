@@ -198,3 +198,70 @@ fn layers_and_merging() {
         merged
     );
 }
+
+/// Words that keep their capitals wherever they stand: names and abbreviations.
+const CAPITALIZED: &[&str] = &[
+    "3D",
+    "3DPrinterOS",
+    "3MF",
+    "AMS",
+    "Archimedean",
+    "BTT",
+    "CA",
+    "E",
+    "E3D",
+    "G-code",
+    "G-codes",
+    "HRC",
+    "HTTPS",
+    "Hilbert",
+    "ID",
+    "IDEX",
+    "IDs",
+    "IP",
+    "IQEX",
+    "JSON",
+    "Klipper",
+    "Link",
+    "MM",
+    "PEI",
+    "STL",
+    "STLs",
+    "SuperTack",
+    "TPU",
+    "TT",
+    "UI",
+    "URL",
+    "X",
+    "X0",
+    "XY",
+    "Y",
+    "Z",
+    "Z-hop",
+];
+
+#[test]
+fn labels_are_in_sentence_case() {
+    let mut odd = Vec::new();
+    for id in OptionId::all() {
+        let def = id.def();
+        // Some choices are shown as they are written in files.
+        let choices =
+            def.choices.iter().filter(|choice| choice.label != choice.value).map(|choice| choice.label);
+        for label in [def.label, def.full_label].into_iter().chain(choices) {
+            let is_small = label.starts_with(char::is_lowercase) && !label.contains('_');
+            // What follows a dash starts anew.
+            let words = label.split(" - ").flat_map(|part| {
+                let split = part.split(|c: char| !c.is_alphanumeric() && !"-_'".contains(c));
+                split.filter(|word| !word.is_empty()).skip(1)
+            });
+            let is_loud = words.into_iter().any(|word| {
+                word.contains(char::is_uppercase) && !word.contains('_') && !CAPITALIZED.contains(&word)
+            });
+            if is_small || is_loud || label.ends_with('.') {
+                odd.push(format!("{}: {label}", id.name()));
+            }
+        }
+    }
+    assert!(odd.is_empty(), "{odd:#?}");
+}

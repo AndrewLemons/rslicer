@@ -170,7 +170,7 @@ material.type material.vendor material.soluble material.for_support ramming.extr
 material.min_nozzle_hardness material.color material.diameter material.adhesiveness material.density
 material.shrinkage_xy material.shrinkage_z material.price temperature.softening temperature.idle_nozzle
 temperature.min_nozzle temperature.max_nozzle
-## Flow ratio and Pressure Advance
+## Flow ratio and pressure advance
 flow.pellet_coefficient flow.ratio pressure_advance.enabled pressure_advance.value
 pressure_advance.adaptive.enabled pressure_advance.adaptive.within_features pressure_advance.adaptive.bridge_value
 pressure_advance.adaptive.model
@@ -186,7 +186,7 @@ temperature.bed.high_temperature temperature.first_layer_bed.textured_pei temper
 ## Volumetric speed limitation
 flow.adaptive_volumetric_speed flow.max_volumetric_speed flow.volumetric_speed_coefficients
 
-# Setting Overrides
+# Setting overrides
 ## Retraction
 retraction.length retraction.extra_restart_length z_hop.height z_hop.type retraction.speed
 retraction.deretraction_speed retraction.min_travel retraction.on_layer_change wipe.enabled wipe.distance
@@ -221,7 +221,7 @@ prime_tower.min_purge prime_tower.interface.pre_extrusion_distance prime_tower.i
 prime_tower.ironing_area prime_tower.interface.purge_length prime_tower.interface.temperature
 ## Prime volume
 prime_volume.filament_change prime_volume.hotend_change
-## Multi Filament
+## Multiple filaments
 retraction.extruder_change.enabled retraction.extruder_change.length
 ## Tool change parameters with single extruder MM printers
 filament_change.loading_start_speed filament_change.loading_speed filament_change.unloading_start_speed
@@ -261,9 +261,9 @@ belt.enabled belt.infinite_y belt.tilt_angle belt.tilt_axis belt.support_floor_o
 ## Machine frame transforms
 belt.decouple_frame_tilt belt.frame_tilt_angle output.thumbnails output.thumbnail_format output.relative_extrusion
 retraction.by_firmware time_estimate.hourly_cost belt.build_plate_tilt_x belt.build_plate_tilt_y
-## Cooling Fan
+## Cooling fan
 fan.speed_up_time fan.speed_up_overhangs_only fan.kick_start_time fan.min_power
-## Extruder Clearance
+## Extruder clearance
 clearance.radius clearance.distance_to_rod clearance.height_to_rod clearance.height_to_lid
 ## Adaptive bed mesh
 bed_mesh.min bed_mesh.max bed_mesh.probe_distance bed_mesh.adaptive_margin
@@ -286,7 +286,7 @@ gcode.before_layer_change
 gcode.layer_change
 ## Timelapse G-code
 gcode.timelapse
-## Clumping Detection G-code
+## Clumping detection G-code
 gcode.clumping_detection
 ## Change filament G-code
 gcode.filament_change
@@ -294,7 +294,7 @@ gcode.filament_change
 gcode.role_change
 ## Pause G-code
 gcode.pause
-## Template Custom G-code
+## Template custom G-code
 gcode.custom
 
 # Notes
@@ -304,7 +304,7 @@ notes.printer
 # Motion ability
 ## Advanced
 limits.write_to_gcode
-## Resonance Compensation
+## Resonance compensation
 resonance_avoidance.enabled resonance_avoidance.min_speed resonance_avoidance.max_speed
 input_shaping.write_to_gcode input_shaping.type input_shaping.frequency_x input_shaping.frequency_y
 input_shaping.damping_x input_shaping.damping_y
@@ -329,7 +329,7 @@ filament_change.cooling_tube_position filament_change.cooling_tube_length filame
 filament_change.extra_loading_distance filament_change.high_extruder_current
 ## Advanced
 time_estimate.filament_load time_estimate.filament_unload time_estimate.tool_change time_estimate.hotend_change
-## IDEX/IQEX Configuration
+## IDEX/IQEX configuration
 independent_extruders.enabled independent_extruders.firmware_managed_zones independent_extruders.gantry_count
 independent_extruders.tools_per_gantry independent_extruders.first_tool_position
 independent_extruders.nozzle_clearance_x independent_extruders.nozzle_clearance_y

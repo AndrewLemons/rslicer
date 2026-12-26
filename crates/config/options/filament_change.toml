@@ -225,7 +225,7 @@ than unloading."""
 orca = "manual_filament_change"
 type = "bool"
 default = false
-label = "Manual Filament Change"
+label = "Manual filament change"
 mode = "advanced"
 presets = ["printer"]
 steps = ["gcode"]

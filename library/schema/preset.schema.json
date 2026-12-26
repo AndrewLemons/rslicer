@@ -759,7 +759,7 @@
               "type": "number",
               "minimum": -500,
               "maximum": 500,
-              "title": "Support Floor Z offset",
+              "title": "Support floor Z offset",
               "description": "Shifts the computed belt floor up or down (mm). Negative values lower the floor, allowing more supports to survive. Use this to diagnose belt floor formula issues.\n\nFrom -500 to 500 mm.",
               "default": 0
             },
@@ -845,7 +845,7 @@
             },
             "pellet_extruder": {
               "type": "boolean",
-              "title": "Pellet Modded Printer",
+              "title": "Pellet modded printer",
               "description": "Enable this option if your printer uses pellets instead of filaments.",
               "default": false
             }
@@ -968,7 +968,7 @@
                   "maxItems": 64
                 }
               ],
-              "title": "Extruder Color",
+              "title": "Extruder color",
               "description": "Only used as a visual help on UI.",
               "default": ""
             },
@@ -1331,7 +1331,7 @@
             },
             "manual": {
               "type": "boolean",
-              "title": "Manual Filament Change",
+              "title": "Manual filament change",
               "description": "Enable this option to omit the custom Change filament G-code only at the beginning of the print. The tool change command (e.g., T0) will be skipped throughout the entire print. This is useful for manual multi-material printing, where we use M600/PAUSE to trigger the manual filament change action.",
               "default": false
             },
@@ -1372,7 +1372,7 @@
             },
             "between_objects": {
               "type": "string",
-              "title": "Between Object G-code",
+              "title": "Between object G-code",
               "description": "Insert G-code between objects. This parameter will only come into effect when you print your models object by object.",
               "default": ""
             },
@@ -1468,13 +1468,13 @@
               "type": "number",
               "minimum": 0,
               "maximum": 200,
-              "title": "Safety Margin",
+              "title": "Safety margin",
               "description": "Non-blocking advisory clearance strip (mm) drawn inside the primary zone at each carriage boundary. Parts placed within this strip will still slice; it is a visual reminder to leave extra clearance near the zone edge.\n\nFrom 0 to 200 mm.",
               "default": 0
             },
             "enabled": {
               "type": "boolean",
-              "title": "IDEX/IQEX Printer",
+              "title": "IDEX/IQEX printer",
               "description": "Enable parallel printing for printers with multiple independent carriages (IDEX, IQEX, and similar).",
               "default": false
             },
@@ -1492,7 +1492,7 @@
                 "rear_left",
                 "rear_right"
               ],
-              "title": "Tool 1 Position",
+              "title": "Tool 1 position",
               "description": "Physical position on the bed where tool T1 is located. Determines how tool indices map to bed zones. For single-gantry setups (IDEX) only left/right matters; for dual-gantry setups (IQEX) all four corners are selectable (front = lower Y / near the operator, rear = higher Y / back of machine).",
               "default": "front_left"
             },
@@ -1500,7 +1500,7 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 2,
-              "title": "Gantry Count",
+              "title": "Gantry count",
               "description": "Number of independent Y-axis gantries. 1 for IDEX/single-rail IQEX. 2 for dual-gantry systems (divides bed into rows).\n\nFrom 1 to 2.",
               "default": 1
             },
@@ -1509,7 +1509,7 @@
               "items": {
                 "type": "string"
               },
-              "title": "IDEX/IQEX Mode Active Tools",
+              "title": "IDEX/IQEX mode active tools",
               "description": "Tool role assignments for each mode. Format: \"idx:P,idx:C,idx:M\" where P=Primary, C=Copy, M=Mirror (e.g. \"0:P,1:C,2:M,3:M\"). Managed by the IDEX/IQEX Modes editor in the Printer preset.",
               "default": []
             },
@@ -1518,7 +1518,7 @@
               "items": {
                 "type": "string"
               },
-              "title": "IDEX/IQEX Mode G-codes",
+              "title": "IDEX/IQEX mode G-codes",
               "description": "G-code or macro call to inject at print start for each mode.",
               "default": []
             },
@@ -1527,7 +1527,7 @@
               "items": {
                 "type": "string"
               },
-              "title": "IDEX/IQEX Mode Names",
+              "title": "IDEX/IQEX mode names",
               "description": "Display names for each user-defined IDEX/IQEX parallel print mode.",
               "default": []
             },
@@ -1535,7 +1535,7 @@
               "type": "number",
               "minimum": 0,
               "maximum": 1000,
-              "title": "Nozzle Clearance X",
+              "title": "Nozzle clearance X",
               "description": "Distance (mm) from the nozzle to the collision-side carriage edge in X. Used to calculate the width of the collision exclusion strip at each X boundary.\n\nFrom 0 to 1000 mm.",
               "default": 30
             },
@@ -1543,7 +1543,7 @@
               "type": "number",
               "minimum": 0,
               "maximum": 1000,
-              "title": "Nozzle Clearance Y",
+              "title": "Nozzle clearance Y",
               "description": "Distance (mm) from the nozzle to the collision-side carriage edge in Y. Used to calculate the width of the collision exclusion strip at each Y boundary.\n\nFrom 0 to 1000 mm.",
               "default": 30
             },
@@ -1551,7 +1551,7 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 4,
-              "title": "Tools per Gantry",
+              "title": "Tools per gantry",
               "description": "Number of independent toolheads per gantry along X. 2 for IDEX-style.\n\nFrom 1 to 4.",
               "default": 2
             },
@@ -1563,7 +1563,7 @@
                 "tritanopia",
                 "high_contrast"
               ],
-              "title": "Visualization Theme",
+              "title": "Visualization theme",
               "description": "Color theme for IDEX/IQEX bed zone visualization. Choose a colorblind-friendly theme if needed.",
               "default": "standard"
             }
@@ -1578,7 +1578,7 @@
               "type": "number",
               "minimum": 0,
               "maximum": 1,
-              "title": "X",
+              "title": "Resonance damping X",
               "description": "Damping ratio for the X axis input shaper.\nZero will use the firmware damping ratio.\nTo disable input shaping, use the Disable type.\nRRF: X and Y values are equal.\n\nFrom 0 to 1.",
               "default": 0.1
             },
@@ -1586,7 +1586,7 @@
               "type": "number",
               "minimum": 0,
               "maximum": 1,
-              "title": "Y",
+              "title": "Resonance damping Y",
               "description": "Damping ratio for the Y axis input shaper.\nZero will use the firmware damping ratio.\nTo disable input shaping, use the Disable type.\n\nFrom 0 to 1.",
               "default": 0.1
             },
@@ -1594,7 +1594,7 @@
               "type": "number",
               "minimum": 0,
               "maximum": 1000,
-              "title": "X",
+              "title": "Resonance frequency X",
               "description": "Resonant frequency for the X axis input shaper.\nZero will use the firmware frequency.\nTo disable input shaping, use the Disable type.\nRRF: X and Y values are equal.\n\nFrom 0 to 1000 Hz.",
               "default": 0
             },
@@ -1602,7 +1602,7 @@
               "type": "number",
               "minimum": 0,
               "maximum": 1000,
-              "title": "Y",
+              "title": "Resonance frequency Y",
               "description": "Resonant frequency for the Y axis input shaper.\nZero will use the firmware frequency.\nTo disable input shaping, use the Disable type.\n\nFrom 0 to 1000 Hz.",
               "default": 0
             },
@@ -1811,7 +1811,7 @@
               "type": "number",
               "minimum": 0,
               "maximum": 0.3,
-              "title": "Maximum Junction Deviation",
+              "title": "Maximum junction deviation",
               "description": "Maximum junction deviation (M205 J, only apply if JD > 0 for Marlin Firmware\nIf your Marlin 2 printer uses Classic Jerk set this value to 0.)\n\nFrom 0 to 0.3 mm.",
               "default": 0.01
             },
@@ -1925,7 +1925,7 @@
           "properties": {
             "single_extruder": {
               "type": "boolean",
-              "title": "Single Extruder Multi Material",
+              "title": "Single extruder multi material",
               "description": "Use single nozzle to print multi filament.",
               "default": true
             }
@@ -2024,7 +2024,7 @@
                 "enabled",
                 "disabled"
               ],
-              "title": "Power Loss Recovery",
+              "title": "Power loss recovery",
               "description": "Choose how to control power loss recovery. When set to Printer configuration, the slicer will not emit power loss recovery G-code and will leave the printer's configuration unchanged. Applicable to Bambu Lab or Marlin 2 firmware based printers.",
               "default": "printer_configuration"
             },
@@ -2313,7 +2313,7 @@
               "type": "number",
               "minimum": -1000,
               "maximum": 1000,
-              "title": "Retraction Length",
+              "title": "Retraction length",
               "description": "Some amount of material in extruder is pulled back to avoid ooze during long travel. Set zero to disable retraction.\n\nFrom -1000 to 1000 mm.",
               "default": 0.8
             },
@@ -2347,7 +2347,7 @@
                   "type": "number",
                   "minimum": -1000,
                   "maximum": 1000,
-                  "title": "Extra length on restart (Toolchange)",
+                  "title": "Extra length on restart (toolchange)",
                   "description": "When the retraction is compensated after changing tool, the extruder will push this additional amount of filament.\n\nFrom -1000 to 1000 mm.",
                   "default": 0
                 },
@@ -2355,7 +2355,7 @@
                   "type": "number",
                   "minimum": -1000,
                   "maximum": 1000,
-                  "title": "Retraction Length (Toolchange)",
+                  "title": "Retraction length (toolchange)",
                   "description": "When retraction is triggered before changing tool, filament is pulled back by the specified amount (the length is measured on raw filament, before it enters the extruder).\n\nFrom -1000 to 1000 mm.",
                   "default": 10
                 }
@@ -3448,7 +3448,7 @@
                   "pattern": "^\\s*[-+]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*%$"
                 }
               ],
-              "title": "Fan speed",
+              "title": "Auxiliary fan speed, first layers",
               "description": "Special auxiliary cooling fan speed, effective only for the first x layers.\n\nFrom 0 to 100 %.",
               "default": 0
             },
@@ -3480,7 +3480,7 @@
                   "pattern": "^\\s*[-+]?[0-9]+(\\.0*)?\\s*%$"
                 }
               ],
-              "title": "Fan speed",
+              "title": "Auxiliary fan speed",
               "description": "Speed of auxiliary part cooling fan. Auxiliary fan will run at this speed during printing except the first several layers which is defined by no cooling layers.\nPlease enable auxiliary_fan in printer settings to use this feature.\nG-code command: M106 P2 S(0-255)\n\nFrom 0 to 100 %.",
               "default": 0
             }
@@ -3501,7 +3501,7 @@
               "type": "number",
               "minimum": 0,
               "maximum": 1000,
-              "title": "Layer time",
+              "title": "Minimum layer time",
               "description": "The printing speed in exported G-code will be slowed down when the estimated layer time is shorter than this value in order to get better cooling for these layers.\n\nFrom 0 to 1000 s.",
               "default": 5
             },
@@ -3659,7 +3659,7 @@
                   "pattern": "^\\s*[-+]?[0-9]+(\\.0*)?\\s*%$"
                 }
               ],
-              "title": "Fan speed",
+              "title": "Exhaust fan speed while printing",
               "description": "Speed of exhaust fan during printing. This speed will override the speed in filament custom G-code.\n\nFrom 0 to 100 %.",
               "default": 60
             },
@@ -3687,7 +3687,7 @@
                   "pattern": "^\\s*[-+]?[0-9]+(\\.0*)?\\s*%$"
                 }
               ],
-              "title": "Fan speed",
+              "title": "Exhaust fan speed after the print",
               "description": "Speed of exhaust fan after printing completes.\n\nFrom 0 to 100 %.",
               "default": 80
             }
@@ -3764,7 +3764,7 @@
               "type": "number",
               "minimum": 0,
               "maximum": 1000,
-              "title": "Layer time",
+              "title": "Layer time for fan",
               "description": "The part cooling fan will be enabled for layers where the estimated time is shorter than this value. Fan speed is interpolated between the minimum and maximum fan speeds according to layer printing time.\n\nFrom 0 to 1000 s.",
               "default": 60
             },
@@ -3780,7 +3780,7 @@
                   "pattern": "^\\s*[-+]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*%$"
                 }
               ],
-              "title": "Fan speed",
+              "title": "Fastest fan speed",
               "description": "The part cooling fan speed may be increased when auto cooling is enabled. This is the maximum speed for the part cooling fan.\n\nFrom 0 to 100 %.",
               "default": 100
             },
@@ -3796,7 +3796,7 @@
                   "pattern": "^\\s*[-+]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*%$"
                 }
               ],
-              "title": "Fan speed",
+              "title": "Slowest fan speed",
               "description": "Minimum speed for part cooling fan.\n\nFrom 0 to 100 %.",
               "default": 20
             },
@@ -4018,7 +4018,7 @@
               "type": "integer",
               "minimum": 0,
               "maximum": 1500,
-              "title": "Flush temperature",
+              "title": "Flush temperature (fast mode)",
               "description": "Flush temperature used in fast purge mode.\n\nFrom 0 to 1500 ℃.",
               "default": 0
             },
@@ -4156,7 +4156,7 @@
               "type": "integer",
               "minimum": 0,
               "maximum": 100000,
-              "title": "Adhesiveness Category",
+              "title": "Adhesiveness category",
               "description": "Filament category.\n\nFrom 0 to 100000.",
               "default": 0
             },
@@ -4466,7 +4466,7 @@
                   "type": "number",
                   "minimum": 0,
                   "maximum": 1000,
-                  "title": "Filament ramming length",
+                  "title": "Ramming length (extruder change)",
                   "description": "When changing the extruder, it is recommended to extrude a certain length of filament from the original extruder. This helps minimize nozzle oozing.\n\nFrom 0 to 1000 mm.",
                   "default": 10
                 },
@@ -4474,7 +4474,7 @@
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 1000,
-                  "title": "Extruder change",
+                  "title": "Pre-cooling temperature (extruder change)",
                   "description": "To prevent oozing, the nozzle temperature will be cooled during ramming. Therefore, the ramming time must be greater than the cooldown time. 0 means disabled.\n\nFrom 0 to 1000 ℃.",
                   "default": 0
                 },
@@ -4482,7 +4482,7 @@
                   "type": "number",
                   "minimum": 0,
                   "maximum": 100000,
-                  "title": "Extruder change",
+                  "title": "Travel time after ramming (extruder change)",
                   "description": "To prevent oozing, the nozzle will perform a reverse travel movement for a certain period after the ramming is complete. The setting define the travel time.\n\nFrom 0 to 100000 s.",
                   "default": 0
                 },
@@ -4490,7 +4490,7 @@
                   "type": "number",
                   "minimum": -1,
                   "maximum": 200,
-                  "title": "Extruder change",
+                  "title": "Ramming speed (extruder change)",
                   "description": "The maximum volumetric speed for ramming before extruder change, where -1 means using the maximum volumetric speed.\n\nFrom -1 to 200 mm³/s.",
                   "default": -1
                 }
@@ -4505,7 +4505,7 @@
                   "type": "number",
                   "minimum": 0,
                   "maximum": 1000,
-                  "title": "Hotend change",
+                  "title": "Ramming length (hotend change)",
                   "description": "When changing the hotend, it is recommended to extrude a certain length of filament from the original nozzle. This helps minimize nozzle oozing.\n\nFrom 0 to 1000 mm.",
                   "default": 10
                 },
@@ -4513,7 +4513,7 @@
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 1000,
-                  "title": "Hotend change",
+                  "title": "Pre-cooling temperature (hotend change)",
                   "description": "To prevent oozing, the nozzle temperature will be cooled during ramming. 0 means disabled.\n\nNote: only a cooldown command and fan activation are triggered, reaching the target temperature is not guaranteed.\n\nFrom 0 to 1000 ℃.",
                   "default": 0
                 },
@@ -4521,7 +4521,7 @@
                   "type": "number",
                   "minimum": 0,
                   "maximum": 100000,
-                  "title": "Hotend change",
+                  "title": "Travel time after ramming (hotend change)",
                   "description": "To prevent oozing, the nozzle will perform a reverse travel movement for a certain period after the ramming is complete. The setting define the travel time.\n\nFrom 0 to 100000 s.",
                   "default": 0
                 },
@@ -4529,7 +4529,7 @@
                   "type": "number",
                   "minimum": -1,
                   "maximum": 200,
-                  "title": "Hotend change",
+                  "title": "Ramming speed (hotend change)",
                   "description": "The maximum volumetric speed for ramming before a hotend change, where -1 means using the maximum volumetric speed.\n\nFrom -1 to 200 mm³/s.",
                   "default": -1
                 }
@@ -4839,7 +4839,7 @@
                       "description": "What the printer has."
                     }
                   ],
-                  "title": "length when change hotend",
+                  "title": "Retraction length (hotend change)",
                   "description": "When this retraction value is modified, it will be used as the amount of filament retracted inside the hotend before changing hotends.\n\nFrom 0 to 18 mm.",
                   "default": 10
                 }
@@ -4861,7 +4861,7 @@
                   "description": "What the printer has."
                 }
               ],
-              "title": "Retraction Length",
+              "title": "Retraction length",
               "description": "Some amount of material in extruder is pulled back to avoid ooze during long travel. Set zero to disable retraction.\n\nFrom -1000 to 1000 mm. Replaces that of the printer; `\"printer\"` takes back what a parent says.",
               "default": 0.8
             },
@@ -4939,7 +4939,7 @@
                       "description": "What the printer has."
                     }
                   ],
-                  "title": "Extra length on restart (Toolchange)",
+                  "title": "Extra length on restart (toolchange)",
                   "description": "When the retraction is compensated after changing tool, the extruder will push this additional amount of filament.\n\nFrom -1000 to 1000 mm. Replaces that of the printer; `\"printer\"` takes back what a parent says.",
                   "default": 0
                 },
@@ -4958,7 +4958,7 @@
                       "description": "What the printer has."
                     }
                   ],
-                  "title": "Retraction Length (Toolchange)",
+                  "title": "Retraction length (toolchange)",
                   "description": "When retraction is triggered before changing tool, filament is pulled back by the specified amount (the length is measured on raw filament, before it enters the extruder).\n\nFrom -1000 to 1000 mm. Replaces that of the printer; `\"printer\"` takes back what a parent says.",
                   "default": 10
                 }
@@ -4980,7 +4980,7 @@
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 300,
-                  "title": "Bed temperature",
+                  "title": "Bed temperature, smooth cool plate",
                   "description": "This is the bed temperature for layers except for the first one. A value of 0 means the filament does not support printing on the Cool Plate.\n\nFrom 0 to 300 ℃.",
                   "default": 35
                 },
@@ -4988,7 +4988,7 @@
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 300,
-                  "title": "Bed temperature",
+                  "title": "Bed temperature, engineering plate",
                   "description": "This is the bed temperature for layers except for the first one. A value of 0 means the filament does not support printing on the Engineering Plate.\n\nFrom 0 to 300 ℃.",
                   "default": 45
                 },
@@ -4996,7 +4996,7 @@
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 300,
-                  "title": "Bed temperature",
+                  "title": "Bed temperature, smooth high temp plate",
                   "description": "This is the bed temperature for layers except for the first one. A value of 0 means the filament does not support printing on the High Temp Plate.\n\nFrom 0 to 300 ℃.",
                   "default": 45
                 },
@@ -5004,7 +5004,7 @@
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 120,
-                  "title": "Bed temperature",
+                  "title": "Bed temperature, cool plate (SuperTack)",
                   "description": "This is the bed temperature for layers except for the first one. A value of 0 means the filament does not support printing on the Cool Plate SuperTack.\n\nFrom 0 to 120 ℃.",
                   "default": 35
                 },
@@ -5012,7 +5012,7 @@
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 300,
-                  "title": "Bed temperature",
+                  "title": "Bed temperature, textured cool plate",
                   "description": "This is the bed temperature for layers except for the first one. A value of 0 means the filament does not support printing on the Textured Cool Plate.\n\nFrom 0 to 300 ℃.",
                   "default": 40
                 },
@@ -5020,7 +5020,7 @@
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 300,
-                  "title": "Bed temperature",
+                  "title": "Bed temperature, textured PEI plate",
                   "description": "This is the bed temperature for layers except for the first one. A value of 0 means the filament does not support printing on the Textured PEI Plate.\n\nFrom 0 to 300 ℃.",
                   "default": 45
                 }
@@ -5049,7 +5049,7 @@
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 120,
-                  "title": "First layer bed temperature",
+                  "title": "Bed temperature, smooth cool plate, first layer",
                   "description": "This is the bed temperature of the first layer. A value of 0 means the filament does not support printing on the Cool Plate.\n\nFrom 0 to 120 ℃.",
                   "default": 35
                 },
@@ -5057,7 +5057,7 @@
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 300,
-                  "title": "First layer bed temperature",
+                  "title": "Bed temperature, engineering plate, first layer",
                   "description": "This is the bed temperature of the first layer. A value of 0 means the filament does not support printing on the Engineering Plate.\n\nFrom 0 to 300 ℃.",
                   "default": 45
                 },
@@ -5065,7 +5065,7 @@
                   "type": "integer",
                   "minimum": -1000,
                   "maximum": 300,
-                  "title": "First layer bed temperature",
+                  "title": "Bed temperature, smooth high temp plate, first layer",
                   "description": "This is the bed temperature of the first layer. A value of 0 means the filament does not support printing on the High Temp Plate.\n\nFrom -1000 to 300 ℃.",
                   "default": 45
                 },
@@ -5073,7 +5073,7 @@
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 120,
-                  "title": "First layer bed temperature",
+                  "title": "Bed temperature, cool plate (SuperTack), first layer",
                   "description": "This is the bed temperature of the first layer. A value of 0 means the filament does not support printing on the Cool Plate SuperTack.\n\nFrom 0 to 120 ℃.",
                   "default": 35
                 },
@@ -5081,7 +5081,7 @@
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 120,
-                  "title": "First layer bed temperature",
+                  "title": "Bed temperature, textured cool plate, first layer",
                   "description": "This is the bed temperature of the first layer. A value of 0 means the filament does not support printing on the Textured Cool Plate.\n\nFrom 0 to 120 ℃.",
                   "default": 40
                 },
@@ -5089,7 +5089,7 @@
                   "type": "integer",
                   "minimum": 0,
                   "maximum": 300,
-                  "title": "First layer bed temperature",
+                  "title": "Bed temperature, textured PEI plate, first layer",
                   "description": "This is the bed temperature of the first layer. A value of 0 means the filament does not support printing on the Textured PEI Plate.\n\nFrom 0 to 300 ℃.",
                   "default": 45
                 }
@@ -6393,7 +6393,7 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 10,
-              "title": "Fuzzy Skin Noise Octaves",
+              "title": "Fuzzy skin noise octaves",
               "description": "The number of octaves of coherent noise to use. Higher values increase the detail of the noise, but also increase computation time.\n\nFrom 1 to 10.",
               "default": 4
             },
@@ -6510,7 +6510,7 @@
             },
             "mode": {
               "type": "string",
-              "title": "IDEX/IQEX Print Mode",
+              "title": "IDEX/IQEX print mode",
               "description": "Name of the active IDEX/IQEX parallel print mode, or \"primary\" for single-carriage printing. Requires IDEX/IQEX Printer enabled in the Printer preset (Printer → Multimaterial → IDEX/IQEX Configuration).",
               "default": "primary"
             }
@@ -6691,7 +6691,7 @@
                 "archimedean_chords",
                 "octagram_spiral"
               ],
-              "title": "Ironing Pattern",
+              "title": "Ironing pattern",
               "description": "The pattern that will be used when ironing.",
               "default": "rectilinear"
             },
@@ -6774,7 +6774,7 @@
               "type": "number",
               "minimum": 0,
               "maximum": 0.3,
-              "title": "Junction Deviation",
+              "title": "Junction deviation",
               "description": "Marlin Firmware Junction Deviation (replaces the traditional XY Jerk setting).\n\nFrom 0 to 0.3 mm.",
               "default": 0
             },
@@ -7141,7 +7141,7 @@
               "items": {
                 "type": "string"
               },
-              "title": "Post-processing Scripts",
+              "title": "Post-processing scripts",
               "description": "If you want to process the output G-code through custom scripts, just list their absolute paths here. Separate multiple scripts with a semicolon. Scripts will be passed the absolute path to the G-code file as the first argument, and they can access the Orca Slicer config settings by reading environment variables.",
               "default": []
             }
@@ -7239,7 +7239,7 @@
               "type": "integer",
               "minimum": 3,
               "maximum": 1000,
-              "title": "Maximum Polyhole edge count",
+              "title": "Maximum polyhole edge count",
               "description": "Maximum number of polyhole edges\nThis setting limits the amount of edges a polyhole can have\n\nFrom 3 to 1000.",
               "default": 50
             },
@@ -7844,7 +7844,7 @@
                 "even_odd",
                 "close_holes"
               ],
-              "title": "Slicing Mode",
+              "title": "Slicing mode",
               "description": "Use \"Even-odd\" for 3DLabPrint airplane models. Use \"Close holes\" to close all holes in the model.",
               "default": "regular"
             },
@@ -7886,7 +7886,7 @@
                   }
                 ]
               },
-              "title": "Flow Compensation Model",
+              "title": "Flow compensation model",
               "description": "Flow Compensation Model, used to adjust the flow for small infill areas. The model is expressed as a comma separated pair of values for extrusion length and flow correction factor. Each pair is on a separate line, followed by a semicolon, in the following format: \"1.234, 5.678;\"",
               "default": [
                 [
@@ -8021,7 +8021,7 @@
             "wall_overlap": {
               "type": "string",
               "pattern": "^\\s*[-+]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*%$",
-              "title": "Top/Bottom solid infill/wall overlap",
+              "title": "Top/bottom solid infill/wall overlap",
               "description": "Top solid infill area is enlarged slightly to overlap with wall for better bonding and to minimize the appearance of pinholes where the top infill meets the walls. A value of 25-30% is a good starting point, minimizing the appearance of pinholes. The percentage value is relative to the inner wall line width.\n\nFrom -1000 to 1000 %.",
               "default": "25%"
             }
@@ -8203,7 +8203,7 @@
               "type": "integer",
               "minimum": 1,
               "maximum": 10,
-              "title": "Fill Multiline",
+              "title": "Fill multiline",
               "description": "Using multiple lines for the infill pattern, if supported by infill pattern.\n\nFrom 1 to 10.",
               "default": 1
             },
@@ -8714,13 +8714,13 @@
                   "pattern": "^\\s*[-+]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*%$"
                 }
               ],
-              "title": "Max XY Smoothing",
+              "title": "Max XY smoothing",
               "description": "Maximum distance to move points in XY to try to achieve a smooth spiral. If expressed as a %, it will be computed over nozzle diameter.\n\nFrom 0 to 1000 mm.",
               "default": "200%"
             },
             "smooth": {
               "type": "boolean",
-              "title": "Smooth Spiral",
+              "title": "Smooth spiral",
               "description": "Smooth Spiral smooths out X and Y moves as well, resulting in no visible seam at all, even in the XY directions on walls that are not vertical.",
               "default": false
             },
@@ -8867,14 +8867,14 @@
               "properties": {
                 "enabled": {
                   "type": "boolean",
-                  "title": "Ironing Support Interface",
+                  "title": "Ironing support interface",
                   "description": "Ironing is using small flow to print on same height of support interface again to make it more smooth. This setting controls whether support interface being ironed. When enabled, support interface will be extruded as solid too.",
                   "default": false
                 },
                 "flow": {
                   "type": "string",
                   "pattern": "^\\s*[-+]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*%$",
-                  "title": "Support Ironing flow",
+                  "title": "Support ironing flow",
                   "description": "The amount of material to extrude during ironing. Relative to flow of normal support interface layer height. Too high value results in overextrusion on the surface.\n\nFrom 0 to 100 %.",
                   "default": "10%"
                 },
@@ -8882,7 +8882,7 @@
                   "type": "number",
                   "minimum": 0,
                   "maximum": 1,
-                  "title": "Support Ironing line spacing",
+                  "title": "Support ironing line spacing",
                   "description": "This is the distance between the lines used for ironing.\n\nFrom 0 to 1 mm.",
                   "default": 0.1
                 },
@@ -8919,7 +8919,7 @@
                     "archimedean_chords",
                     "octagram_spiral"
                   ],
-                  "title": "Support Ironing Pattern",
+                  "title": "Support ironing pattern",
                   "description": "The pattern that will be used when ironing.",
                   "default": "rectilinear"
                 }
@@ -8948,14 +8948,14 @@
                   "type": "number",
                   "minimum": 0,
                   "maximum": 60,
-                  "title": "Tree support branch angle",
+                  "title": "Organic support branch angle",
                   "description": "This setting determines the maximum overhang angle that the branches of tree support are allowed to make. If the angle is increased, the branches can be printed more horizontally, allowing them to reach farther.\n\nFrom 0 to 60 °.",
                   "default": 40
                 },
                 "branch_density": {
                   "type": "string",
                   "pattern": "^\\s*[-+]?([0-9]+\\.?[0-9]*|\\.[0-9]+)\\s*%$",
-                  "title": "Branch Density",
+                  "title": "Branch density",
                   "description": "Adjusts the density of the support structure used to generate the tips of the branches. A higher value results in better overhangs but the supports are harder to remove, thus it is recommended to enable top support interfaces instead of a high branch density value if dense interfaces are needed.\n\nFrom 5 to 1000 %.",
                   "default": "30%"
                 },
@@ -8963,7 +8963,7 @@
                   "type": "number",
                   "minimum": 1,
                   "maximum": 10,
-                  "title": "Tree support branch diameter",
+                  "title": "Organic support branch diameter",
                   "description": "This setting determines the initial diameter of support nodes.\n\nFrom 1 to 10 mm.",
                   "default": 2
                 },
@@ -8971,7 +8971,7 @@
                   "type": "number",
                   "minimum": 0,
                   "maximum": 15,
-                  "title": "Branch Diameter Angle",
+                  "title": "Branch diameter angle",
                   "description": "The angle of the branches' diameter as they gradually become thicker towards the bottom. An angle of 0 will cause the branches to have uniform thickness over their length. A bit of an angle can increase stability of the organic support.\n\nFrom 0 to 15 °.",
                   "default": 5
                 },
@@ -8979,7 +8979,7 @@
                   "type": "number",
                   "minimum": 1,
                   "maximum": 10,
-                  "title": "Tree support branch distance",
+                  "title": "Organic support branch distance",
                   "description": "This setting determines the distance between neighboring tree support nodes.\n\nFrom 1 to 10 mm.",
                   "default": 1
                 },
@@ -8987,7 +8987,7 @@
                   "type": "number",
                   "minimum": 10,
                   "maximum": 85,
-                  "title": "Preferred Branch Angle",
+                  "title": "Preferred branch angle",
                   "description": "The preferred angle of the branches, when they do not have to avoid the model. Use a lower angle to make them more vertical and more stable. Use a higher angle for branches to merge faster.\n\nFrom 10 to 85 °.",
                   "default": 25
                 },
@@ -8995,7 +8995,7 @@
                   "type": "number",
                   "minimum": 0.1,
                   "maximum": 100,
-                  "title": "Tip Diameter",
+                  "title": "Tip diameter",
                   "description": "Branch tip diameter for organic supports.\n\nFrom 0.1 to 100 mm.",
                   "default": 0.8
                 }

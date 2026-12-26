@@ -14,12 +14,12 @@ choices = [
     ["monotonic", "Monotonic"],
     ["monotonic_line", "Monotonic line"],
     ["rectilinear", "Rectilinear"],
-    ["aligned_rectilinear", "Aligned Rectilinear"],
+    ["aligned_rectilinear", "Aligned rectilinear"],
     ["concentric", "Concentric"],
-    ["spiral_inset", "Spiral Inset"],
-    ["hilbert_curve", "Hilbert Curve"],
-    ["archimedean_chords", "Archimedean Chords"],
-    ["octagram_spiral", "Octagram Spiral"],
+    ["spiral_inset", "Spiral inset"],
+    ["hilbert_curve", "Hilbert curve"],
+    ["archimedean_chords", "Archimedean chords"],
+    ["octagram_spiral", "Octagram spiral"],
 ]
 harm = "none"
 tooltip = """
@@ -74,7 +74,7 @@ orca = "top_bottom_infill_wall_overlap"
 type = "percent"
 default = "25%"
 ratio_over = "line_width.inner_wall"
-label = "Top/Bottom solid infill/wall overlap"
+label = "Top/bottom solid infill/wall overlap"
 unit = "%"
 mode = "advanced"
 steps = ["walls"]
@@ -108,9 +108,9 @@ label = "Center surface pattern on"
 mode = "expert"
 steps = ["shells"]
 choices = [
-    ["each_surface", "Each Surface"],
-    ["each_model", "Each Model"],
-    ["each_assembly", "Each Assembly"],
+    ["each_surface", "Each surface"],
+    ["each_model", "Each model"],
+    ["each_assembly", "Each assembly"],
 ]
 harm = "none"
 tooltip = """

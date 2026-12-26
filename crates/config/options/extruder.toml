@@ -61,7 +61,7 @@ harm = "collision"
 orca = "extruder_colour"
 type = "[string]"
 default = [""]
-label = "Extruder Color"
+label = "Extruder color"
 mode = "advanced"
 per = "extruder"
 steps = ["gcode"]
@@ -89,7 +89,7 @@ label = "Type"
 mode = "advanced"
 per = "extruder"
 steps = ["slice"]
-choices = [["direct_drive", "Direct Drive"], ["bowden", "Bowden"]]
+choices = [["direct_drive", "Direct drive"], ["bowden", "Bowden"]]
 harm = "other"
 tooltip = """
 This setting is only used for initial value of manual calibration of pressure advance. Bowden extruder usually \

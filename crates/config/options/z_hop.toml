@@ -89,6 +89,6 @@ label = "On surfaces"
 mode = "advanced"
 per = "extruder_variant"
 steps = ["gcode"]
-choices = [["all", "All Surfaces"], ["top", "Top Only"], ["bottom", "Bottom Only"], ["top_and_bottom", "Top and Bottom"]]
+choices = [["all", "All surfaces"], ["top", "Top only"], ["bottom", "Bottom only"], ["top_and_bottom", "Top and bottom"]]
 harm = "none"
 tooltip = "Enforce Z-Hop behavior. This setting is impacted by the above settings (Only lift Z above/below)."

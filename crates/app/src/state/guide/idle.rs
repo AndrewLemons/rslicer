@@ -257,12 +257,12 @@ const RULES: &[Rule] = &[
     r(
         &["sparse_infill.symmetric_y"],
         |x| !x.is(SPARSE_INFILL_PATTERN, &["zig_zag", "cross_zag", "locked_zag"]),
-        "Only for Zig Zag, Cross Zag and Locked Zag infill.",
+        "Only for zig zag, cross zag and locked zag infill.",
     ),
     r(
         &["sparse_infill.complete_tops"],
         |x| !x.is(SPARSE_INFILL_PATTERN, &["honeycomb_3d"]),
-        "Only for 3D Honeycomb infill.",
+        "Only for 3D honeycomb infill.",
     ),
     r(
         &["sparse_infill.lateral_lattice.*"],

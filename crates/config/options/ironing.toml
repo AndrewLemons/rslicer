@@ -26,7 +26,7 @@ controls which layers are being ironed."""
 orca = "ironing_pattern"
 type = "enum:InfillPattern"
 default = "rectilinear"
-label = "Ironing Pattern"
+label = "Ironing pattern"
 mode = "advanced"
 steps = ["infill"]
 choices = [

@@ -400,6 +400,38 @@ mod tests {
     ];
 
     #[test]
+    fn settings_of_one_kind_have_names_of_their_own() {
+        let mut names = HashMap::new();
+        let same = catalogue().settings.iter().filter_map(|setting| {
+            let before = names.insert((setting.scope, &setting.title), setting.name)?;
+            Some(format!("{}: {before}, {}", setting.title, setting.name))
+        });
+        assert_eq!(same.collect::<Vec<_>>(), Vec::<String>::new());
+    }
+
+    #[test]
+    fn rows_below_one_heading_can_be_told_apart() {
+        for group in catalogue().pages.iter().flat_map(|page| &page.groups) {
+            let mut labels: Vec<_> = group.settings.iter().map(|i| catalogue().settings[*i].label).collect();
+            labels.sort_unstable();
+            assert!(labels.windows(2).all(|pair| pair[0] != pair[1]), "{}: {labels:?}", group.title);
+        }
+    }
+
+    #[test]
+    fn headings_are_in_sentence_case() {
+        const CAPITALIZED: [&str; 7] = ["G-code", "IDEX/IQEX", "MM", "X", "Y", "Y)", "Z"];
+        for page in &catalogue().pages {
+            for title in page.groups.iter().map(|group| group.title).chain([page.title]) {
+                let odd = title.split(' ').skip(1).find(|word| {
+                    word.contains(char::is_uppercase) && !CAPITALIZED.contains(&word.trim_start_matches('('))
+                });
+                assert_eq!(odd, None, "{title}");
+            }
+        }
+    }
+
+    #[test]
     fn every_setting_has_its_place() {
         let layout = include_str!("../../assets/settings-layout.txt");
         let names: Vec<&str> =

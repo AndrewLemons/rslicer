@@ -96,12 +96,12 @@ label = "Bed type"
 presets = ["project"]
 steps = ["gcode"]
 choices = [
-    ["cool", "Smooth Cool Plate"],
-    ["engineering", "Engineering Plate"],
-    ["high_temperature", "Smooth High Temp Plate"],
-    ["textured_pei", "Textured PEI Plate"],
-    ["textured_cool", "Textured Cool Plate"],
-    ["supertack", "Cool Plate (SuperTack)"],
+    ["cool", "Smooth cool plate"],
+    ["engineering", "Engineering plate"],
+    ["high_temperature", "Smooth high temp plate"],
+    ["textured_pei", "Textured PEI plate"],
+    ["textured_cool", "Textured cool plate"],
+    ["supertack", "Cool plate (SuperTack)"],
 ]
 is_name = true
 harm = "none"

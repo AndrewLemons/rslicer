@@ -19,7 +19,7 @@ walled print with solid bottom layers. The final generated model has no seam."""
 orca = "spiral_mode_smooth"
 type = "bool"
 default = false
-label = "Smooth Spiral"
+label = "Smooth spiral"
 steps = ["gcode"]
 harm = "none"
 tooltip = """
@@ -34,7 +34,7 @@ min = 0
 max = 1000
 percent_above = 10
 ratio_over = "nozzle.diameter"
-label = "Max XY Smoothing"
+label = "Max XY smoothing"
 unit = "mm or %"
 mode = "advanced"
 steps = ["gcode"]

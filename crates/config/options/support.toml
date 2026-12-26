@@ -287,8 +287,8 @@ choices = [
     ["auto", "Default"],
     ["rectilinear", "Rectilinear"],
     ["concentric", "Concentric"],
-    ["spiral_inset", "Spiral Inset"],
-    ["rectilinear_interlaced", "Rectilinear Interlaced"],
+    ["spiral_inset", "Spiral inset"],
+    ["rectilinear_interlaced", "Rectilinear interlaced"],
     ["grid", "Grid"],
 ]
 harm = "none"
@@ -329,13 +329,13 @@ label = "Style"
 mode = "advanced"
 steps = ["support"]
 choices = [
-    ["default", "Default (Grid/Organic)"],
+    ["default", "Default (grid/organic)"],
     ["grid", "Grid"],
     ["snug", "Snug"],
     ["organic", "Organic"],
-    ["tree_slim", "Tree Slim"],
-    ["tree_strong", "Tree Strong"],
-    ["tree_hybrid", "Tree Hybrid"],
+    ["tree_slim", "Tree slim"],
+    ["tree_strong", "Tree strong"],
+    ["tree_hybrid", "Tree hybrid"],
 ]
 harm = "none"
 tooltip = """
@@ -401,7 +401,7 @@ type = "float"
 default = 40
 min = 0
 max = 60
-label = "Tree support branch angle"
+label = "Organic support branch angle"
 unit = "°"
 mode = "advanced"
 steps = ["support"]
@@ -416,7 +416,7 @@ type = "float"
 default = 25
 min = 10
 max = 85
-label = "Preferred Branch Angle"
+label = "Preferred branch angle"
 unit = "°"
 mode = "advanced"
 steps = ["support"]
@@ -444,7 +444,7 @@ type = "float"
 default = 1
 min = 1
 max = 10
-label = "Tree support branch distance"
+label = "Organic support branch distance"
 unit = "mm"
 mode = "advanced"
 steps = ["support"]
@@ -456,7 +456,7 @@ orca = "tree_support_top_rate"
 type = "percent"
 default = "30%"
 min = 5
-label = "Branch Density"
+label = "Branch density"
 unit = "%"
 mode = "advanced"
 steps = ["support"]
@@ -493,7 +493,7 @@ type = "float"
 default = 0.8
 min = 0.1
 max = 100
-label = "Tip Diameter"
+label = "Tip diameter"
 unit = "mm"
 mode = "advanced"
 steps = ["support"]
@@ -519,7 +519,7 @@ type = "float"
 default = 5
 min = 0
 max = 15
-label = "Branch Diameter Angle"
+label = "Branch diameter angle"
 unit = "°"
 mode = "advanced"
 steps = ["support"]
@@ -535,7 +535,7 @@ type = "float"
 default = 2
 min = 1
 max = 10
-label = "Tree support branch diameter"
+label = "Organic support branch diameter"
 unit = "mm"
 mode = "advanced"
 steps = ["support"]
@@ -558,7 +558,7 @@ tooltip = "This setting specifies the count of support walls in the range of [0,
 orca = "support_ironing"
 type = "bool"
 default = false
-label = "Ironing Support Interface"
+label = "Ironing support interface"
 mode = "advanced"
 steps = ["support"]
 harm = "none"
@@ -571,7 +571,7 @@ solid too."""
 orca = "support_ironing_pattern"
 type = "enum:InfillPattern"
 default = "rectilinear"
-label = "Support Ironing Pattern"
+label = "Support ironing pattern"
 mode = "advanced"
 steps = ["support"]
 choices = [
@@ -588,7 +588,7 @@ default = "10%"
 min = 0
 max = 100
 ratio_over = "layer.height"
-label = "Support Ironing flow"
+label = "Support ironing flow"
 unit = "%"
 mode = "advanced"
 steps = ["support"]
@@ -603,7 +603,7 @@ type = "float"
 default = 0.1
 min = 0
 max = 1
-label = "Support Ironing line spacing"
+label = "Support ironing line spacing"
 unit = "mm"
 mode = "advanced"
 steps = ["support"]

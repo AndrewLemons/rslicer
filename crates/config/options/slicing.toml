@@ -24,7 +24,7 @@ operation may reduce the final print resolution, therefore it is advisable to ke
 orca = "slicing_mode"
 type = "enum:SlicingMode"
 default = "regular"
-label = "Slicing Mode"
+label = "Slicing mode"
 mode = "advanced"
 steps = ["slice"]
 choices = [

@@ -78,9 +78,9 @@ label = "Walls printing order"
 mode = "advanced"
 steps = ["walls"]
 choices = [
-    ["inner_outer", "Inner/Outer"],
-    ["outer_inner", "Outer/Inner"],
-    ["inner_outer_inner", "Inner/Outer/Inner"],
+    ["inner_outer", "Inner/outer"],
+    ["outer_inner", "Outer/inner"],
+    ["inner_outer_inner", "Inner/outer/inner"],
 ]
 harm = "none"
 tooltip = """

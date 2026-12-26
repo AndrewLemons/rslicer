@@ -482,25 +482,25 @@ templates = ["gcode.filament_change"]
 
 [event.flush_length_1]
 type = "float"
-label = "Flush Length 1"
+label = "Flush length 1"
 tooltip = "The first flush length."
 templates = ["gcode.filament_change"]
 
 [event.flush_length_2]
 type = "float"
-label = "Flush Length 2"
+label = "Flush length 2"
 tooltip = "The second flush length."
 templates = ["gcode.filament_change"]
 
 [event.flush_length_3]
 type = "float"
-label = "Flush Length 3"
+label = "Flush length 3"
 tooltip = "The third flush length."
 templates = ["gcode.filament_change"]
 
 [event.flush_length_4]
 type = "float"
-label = "Flush Length 4"
+label = "Flush length 4"
 tooltip = "The fourth flush length."
 templates = ["gcode.filament_change"]
 

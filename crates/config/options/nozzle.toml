@@ -106,11 +106,11 @@ tooltip = "Volume of nozzle between the filament cutter and the end of the nozzl
 orca = "nozzle_volume_type"
 type = "[enum:NozzleFlow]"
 default = ["standard"]
-label = "Nozzle Volume Type"
+label = "Nozzle volume type"
 presets = ["project"]
 per = "extruder"
 steps = ["slice"]
-choices = [["standard", "Standard"], ["high", "High Flow"], ["hybrid", "Hybrid"], ["tpu_high", "TPU High Flow"], ["e3d_high", "E3D High Flow"], ["extra_high", "Extra High Flow"]]
+choices = [["standard", "Standard"], ["high", "High flow"], ["hybrid", "Hybrid"], ["tpu_high", "TPU high flow"], ["e3d_high", "E3D high flow"], ["extra_high", "Extra high flow"]]
 harm = "none"
 tooltip = "Nozzle volume type for extruders."
 

@@ -84,7 +84,7 @@ tooltip = "Export 3MF with minimum size."
 kind = "action"
 type = "int"
 default = 1000000
-label = "mtcpp"
+label = "Most triangles per plate"
 cli = "mtcpp"
 cli_params = "count"
 tooltip = "max triangle count per plate for slicing"
@@ -93,7 +93,7 @@ tooltip = "max triangle count per plate for slicing"
 kind = "action"
 type = "int"
 default = 300
-label = "mstpp"
+label = "Longest slicing time per plate"
 cli = "mstpp"
 cli_params = "time"
 tooltip = "max slicing time per plate in seconds"
@@ -127,7 +127,7 @@ tooltip = "Check the normative items."
 kind = "action"
 type = "bool"
 default = false
-label = "Output Model Info"
+label = "Output model info"
 tooltip = "This outputs the model’s information."
 
 [inspect_mesh]
@@ -154,7 +154,7 @@ Machine-readable alternative to opening the paint gizmos in the GUI."""
 kind = "action"
 type = "string"
 default = "output.json"
-label = "Export Settings"
+label = "Export settings"
 cli_params = "settings.json"
 tooltip = "This exports settings to a file. Use - to write them to stdout."
 
@@ -170,7 +170,7 @@ tooltip = "Send progress to pipe."
 kind = "transform"
 type = "int"
 default = 0
-label = "Arrange Options"
+label = "Arrange options"
 cli_params = "option"
 tooltip = "Arrange options: 0-disable, 1-enable, others-auto"
 
@@ -201,14 +201,14 @@ Arrange the supplied models in a plate and merge them in a single model in order
 kind = "transform"
 type = "bool"
 default = false
-label = "Convert Unit"
+label = "Convert unit"
 tooltip = "Convert the units of model."
 
 [orient]
 kind = "transform"
 type = "int"
 default = 0
-label = "Orient Options"
+label = "Orient options"
 tooltip = "Orient options: 0-disable, 1-enable, others-auto"
 
 [repair]
@@ -291,7 +291,7 @@ tooltip = "Scale the model by a float factor."
 kind = "misc"
 type = "[string]"
 default = []
-label = "Load General Settings"
+label = "Load general settings"
 cli_params = "\"setting1.json;setting2.json\""
 tooltip = "Load process/machine settings from the specified file."
 
@@ -299,7 +299,7 @@ tooltip = "Load process/machine settings from the specified file."
 kind = "misc"
 type = "[string]"
 default = []
-label = "Load Filament Settings"
+label = "Load filament settings"
 cli_params = "\"filament1.json;filament2.json;...\""
 tooltip = "Load filament settings from the specified file list."
 
@@ -307,7 +307,7 @@ tooltip = "Load filament settings from the specified file list."
 kind = "misc"
 type = "[int]"
 default = []
-label = "Skip Objects"
+label = "Skip objects"
 cli_params = "\"3,5,10,77\""
 tooltip = "Skip some objects in this print."
 
@@ -315,7 +315,7 @@ tooltip = "Skip some objects in this print."
 kind = "misc"
 type = "[int]"
 default = []
-label = "Clone Objects"
+label = "Clone objects"
 cli_params = "\"1,3,1,10\""
 tooltip = "Clone objects in the load list."
 
