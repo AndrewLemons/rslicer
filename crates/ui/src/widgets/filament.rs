@@ -44,9 +44,13 @@ pub struct FilamentChip<'a> {
     is_chosen: bool,
     is_swatch: bool,
     is_brief: bool,
+    is_changed: bool,
 }
 
 impl<'a> FilamentChip<'a> {
+    /// What it says of a spool that the printer does not have.
+    pub const NOT_LOADED: &'static str = "not loaded";
+
     pub fn new(id: Id, color: Color32, number: usize, name: &'a str) -> Self {
         Self {
             id,
@@ -58,6 +62,7 @@ impl<'a> FilamentChip<'a> {
             is_chosen: false,
             is_swatch: false,
             is_brief: false,
+            is_changed: false,
         }
     }
 
@@ -79,9 +84,15 @@ impl<'a> FilamentChip<'a> {
         self
     }
 
-    /// Where it is loaded is told on hover, and only a check mark says that it is.
+    /// Where it is loaded is told on hover, and only a check mark says that it is. That it is missing is always said.
     pub fn brief(mut self, brief: bool) -> Self {
         self.is_brief = brief;
+        self
+    }
+
+    /// Settings of it are changed.
+    pub fn changed(mut self, changed: bool) -> Self {
+        self.is_changed = changed;
         self
     }
 
@@ -103,8 +114,9 @@ impl<'a> FilamentChip<'a> {
         let height = row_height(ui);
         let slot = self
             .loaded
-            .or(self.is_missing.then_some("not loaded"))
-            .filter(|_| !self.is_swatch && !self.is_brief)
+            .filter(|_| !self.is_brief)
+            .or((self.is_missing && self.loaded.is_none()).then_some(Self::NOT_LOADED))
+            .filter(|_| !self.is_swatch)
             .map(|slot| paint::text(ui, slot, Type::Caption));
         let has_check = self.loaded.is_some() && !self.is_swatch;
         let trail = match (has_check, &slot) {
@@ -121,11 +133,14 @@ impl<'a> FilamentChip<'a> {
         let enabled = ui.is_enabled();
         let spoken = format!("Filament {}: {}", self.number, crate::line(self.name));
         response.widget_info(|| WidgetInfo::labeled(Role::Button, enabled, &spoken));
-        let place = match self.loaded {
+        let mut place = match self.loaded {
             Some(slot) => format!("Loaded in {slot}"),
             None if self.is_missing => "Not loaded".to_owned(),
             None => String::new(),
         };
+        if self.is_changed {
+            place.push_str(if place.is_empty() { "Settings changed" } else { " · Settings changed" });
+        }
         if !place.is_empty() {
             ui.ctx().accesskit_node_builder(self.id, |node| node.set_description(&*place));
         }
@@ -158,6 +173,13 @@ impl<'a> FilamentChip<'a> {
             }
         } else if self.loaded.is_some() {
             painter.circle(mark.right_top(), 3.5, c.success, Stroke::new(1.5, c.panel));
+        } else if self.is_missing {
+            painter.circle(mark.right_top(), 3.5, c.panel, Stroke::new(1.5, c.ink_3));
+        }
+        if self.is_changed {
+            let corner =
+                if self.is_swatch { mark.right_bottom() } else { rect.right_top() + vec2(-6.0, 6.0) };
+            paint::dot(painter, corner, c.accent);
         }
         focus_ring(ui, &response, rect);
         if self.is_swatch {
@@ -166,7 +188,7 @@ impl<'a> FilamentChip<'a> {
                 told.into_iter().filter(|text| !text.is_empty()).collect::<Vec<_>>().join(" · "),
             );
         }
-        if self.is_brief && !place.is_empty() {
+        if (self.is_brief || self.is_changed) && !place.is_empty() {
             return response.on_hover_text(place);
         }
         response

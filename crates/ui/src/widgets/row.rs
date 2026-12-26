@@ -11,9 +11,13 @@ use super::toggle::{Segment, Segments};
 use crate::Icon;
 use crate::theme::{Type, colors, focus_ring, radius, row_height, size, space};
 
-/// Where labels begin. The hover fill reaches as far to either side of the text, so that the text itself lines up with what
-/// stands above and below the rows. The dot of what is changed has its place there.
-const LABEL: f32 = space::M;
+/// In all lists of settings one column at the left is for marks: the arrow of what opens, and the dot of what is changed. This
+/// is its middle.
+const MARK: f32 = space::L;
+/// Where all names begin, those of settings as those of what holds them.
+const LABEL: f32 = space::XXL;
+/// The hover fill reaches so far beyond the values, which line up with what stands above and below the rows.
+const END: f32 = space::M;
 
 /// A row of settings. Its value is quiet at rest; see `NumberField::quiet` and `Select::quiet`.
 #[must_use]
@@ -43,6 +47,11 @@ pub struct SettingRowResponse<R> {
 }
 
 impl<'a> SettingRow<'a> {
+    /// From the left edge of a row to its name, for what stands among rows.
+    pub const LABEL: f32 = LABEL;
+    /// From there to the middle of an arrow or a dot.
+    pub const MARK: f32 = MARK;
+
     pub fn new(id: Id, name: &'a str) -> Self {
         Self {
             id,
@@ -103,7 +112,7 @@ impl<'a> SettingRow<'a> {
 
     /// For a control without a padding of its own, such as a switch, so that it ends where the other values do.
     pub fn padded(mut self) -> Self {
-        self.inset = LABEL;
+        self.inset = END;
         self
     }
 
@@ -119,7 +128,7 @@ impl<'a> SettingRow<'a> {
 
     /// The room for a name and its value side by side in a row of this width.
     pub fn room(width: f32) -> f32 {
-        width - LABEL - space::M
+        width - LABEL - END
     }
 
     /// `value` adds the control, right to left, and gets the ink that values have in this row.
@@ -142,7 +151,7 @@ impl<'a> SettingRow<'a> {
         }
         let inner = value(&mut child, if self.is_inherited { c.ink_2 } else { c.ink });
         let end = match self.is_stacked {
-            true => rect.right() - LABEL,
+            true => rect.right() - END,
             false => child.min_rect().left().min(place.right()) - space::M,
         };
 
@@ -176,7 +185,7 @@ impl<'a> SettingRow<'a> {
             ui.painter().hline(left..=left + galley.size().x, line, Stroke::new(1.0, c.ink_3));
         }
         if self.is_changed {
-            paint::dot(ui.painter(), pos2(rect.left() + 2.0, y), c.accent);
+            paint::dot(ui.painter(), pos2(rect.left() + MARK, y), c.accent);
         }
         let mut x = paint::put(ui.painter(), galley, pos2(left, y), ink) + space::S;
         if !self.note.is_empty() {
@@ -279,21 +288,20 @@ impl DialTracks {
             let widest = choices.iter().map(|text| width(text, Type::Heading)).fold(0.0, f32::max);
             third = third.max(widest + 2.0 * Self::PADDING);
         }
-        let room = ui.available_width() - LABEL;
+        let room = ui.available_width() - LABEL - END;
         let needed = 3.0 * third + 4.0;
-        let beside = room - DialRow::NAME - name - space::M;
+        let beside = room - name - DialRow::MARKS;
         let is_below = needed > beside;
-        let width = if is_below {
-            room - DialRow::NAME
-        } else {
-            (room * 0.58).clamp(needed, beside.min(280.0).max(needed))
-        };
+        let width = if is_below { room } else { (room * 0.64).clamp(needed, beside.clamp(needed, 280.0)) };
         Self { width, is_below }
     }
 }
 
 impl<'a> DialRow<'a> {
-    const NAME: f32 = 22.0;
+    /// The buttons that come with a row.
+    const SIDE: f32 = size::TARGET - 2.0;
+    /// Between a name and the choices beside it: the dot, in whose place comes the arrow that takes a change back.
+    const MARKS: f32 = Self::SIDE + space::HAIR;
 
     pub fn new(id: Id, name: &'a str, choices: &'a [&'a str]) -> Self {
         Self { id, name, choices, tips: &[], changed: 0, force: None, tracks: None }
@@ -339,13 +347,13 @@ impl<'a> DialRow<'a> {
         let lines = if tracks.is_below { 2.0 } else { 1.0 };
         let (_, all) = ui.allocate_space(vec2(ui.available_width(), lines * height));
         let rect = all.with_max_y(all.top() + height);
-        let right = rect.right() - LABEL;
+        let right = rect.right() - END;
         let track = Rect::from_min_size(
             pos2(right - tracks.width, all.bottom() - (height + row_height(ui)) / 2.0),
             vec2(tracks.width, row_height(ui)),
         );
 
-        let end = if tracks.is_below { rect.right() } else { track.left() - space::XS };
+        let end = if tracks.is_below { rect.right() } else { track.left() - space::HAIR };
         let place = rect.with_max_x(end);
         let header = ui.interact(place, self.id, Sense::click());
         if header.clicked() {
@@ -375,42 +383,40 @@ impl<'a> DialRow<'a> {
         if header.hovered() {
             ui.painter().rect_filled(place, radius::CONTROL, c.hover);
         }
-        disclosure(ui, self.id, rect.left() + 11.0, rect.center().y, open);
+        disclosure(ui, self.id, rect.left() + MARK, rect.center().y, open);
 
-        let side = size::TARGET - 2.0;
-        let start = rect.left() + Self::NAME;
+        let start = rect.left() + LABEL;
         let revert_id = self.id.with("revert");
         let has_revert = self.changed > 0;
         let is_revert_shown = has_revert
             && (is_custom || ui.rect_contains_pointer(all) || ui.memory(|m| m.has_focus(revert_id)));
-        let name = elided(ui, self.name, Type::Strong, c.ink, place.right() - start);
-        let custom = is_custom.then(|| paint::text(ui, CUSTOM, Type::Small));
-        // On the line of the name, or else below it.
-        let dot = if self.changed > 0 { size::DOT + 5.0 } else { 0.0 };
-        let arrow = if has_revert { side } else { 0.0 };
-        let wide = name.size().x + dot + custom.as_ref().map_or(0.0, |text| text.size().x + space::S) + arrow;
-        let is_two = custom.is_some() && start + wide > place.right();
+        // *Custom* stands beside the name, or below it where the choices are beside it.
+        let is_two = is_custom && !tracks.is_below;
         let y = rect.center().y - if is_two { space::M } else { 0.0 };
+        let name = elided(ui, self.name, Type::Strong, c.ink, place.right() - start);
         let mut x = paint::put(ui.painter(), name, pos2(start, y), c.ink);
-        if self.changed > 0 {
-            paint::dot(ui.painter(), pos2(x + 5.0 + size::DOT / 2.0, y), c.accent);
-            x += dot;
+        let mut dot = pos2(place.right() - Self::SIDE / 2.0, y);
+        if is_custom {
+            let custom = paint::text(ui, CUSTOM, Type::Small);
+            let shift = paint::base_shift(Type::Strong, Type::Small);
+            let at =
+                if is_two { pos2(start, y + space::L + space::XS) } else { pos2(x + space::S, y + shift) };
+            dot.y = at.y;
+            x = paint::put(ui.painter(), custom, at, c.ink_2);
         }
-        let mut y = y;
-        if let Some(custom) = custom {
-            if is_two {
-                (x, y) = (start, rect.center().y + space::M);
-            } else {
-                x += space::S;
-            }
-            let shift = if is_two { 0.0 } else { paint::base_shift(Type::Strong, Type::Small) };
-            x = paint::put(ui.painter(), custom, pos2(x, y + shift), c.ink_2);
+        if is_custom || tracks.is_below {
+            dot.x = x + space::XS + size::DOT / 2.0;
+            x = dot.x + size::DOT / 2.0;
+        }
+        // The arrow takes the place of the dot where that has one.
+        if has_revert && (is_custom || tracks.is_below || !is_revert_shown) {
+            paint::dot(ui.painter(), dot, c.accent);
         }
         focus_ring(ui, &header, place);
         let mut is_reverted = false;
         if has_revert {
-            let line = Rect::from_center_size(pos2(0.0, y), vec2(0.0, side));
-            let place = paint::square_at(x + space::HAIR, line, side);
+            let left = if tracks.is_below { x + space::HAIR } else { place.right() - Self::SIDE };
+            let place = paint::square_at(left, rect, Self::SIDE);
             let button = ui.interact(place, revert_id, Sense::click());
             let spoken = format!("Reset {}", self.name);
             button.widget_info(|| WidgetInfo::labeled(Role::Button, true, &spoken));
@@ -431,17 +437,9 @@ impl<'a> DialRow<'a> {
         let picked = segments.small(DialTracks::PADDING).show(&mut child, chosen);
 
         let inner = disclosed(ui, self.id, open, |ui| {
-            let top = ui.cursor().top();
-            let inside = ui.available_rect_before_wrap();
-            // The names of the settings begin where the name of the dial does.
-            let inside = inside.with_min_x(inside.left() + Self::NAME - LABEL);
-            let mut child = ui.new_child(UiBuilder::new().max_rect(inside));
-            child.spacing_mut().item_spacing.y = 0.0;
-            let inner = settings(&mut child);
-            let used = child.min_rect();
-            ui.allocate_rect(used, Sense::hover());
-            let line = top + 2.0..=used.bottom() - 2.0;
-            ui.painter().vline(rect.left() + 11.0, line, Stroke::new(1.0, c.line));
+            // Their names begin where that of the dial does.
+            ui.spacing_mut().item_spacing.y = 0.0;
+            let inner = settings(ui);
             ui.add_space(space::XS);
             inner
         });

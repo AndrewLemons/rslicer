@@ -6,8 +6,8 @@ use egui_kittest::kittest::{NodeT, Queryable};
 use egui_kittest::{Harness, Node};
 use rslicer_ui::theme;
 use rslicer_ui::widgets::{
-    Button, Choice, CommandPalette, DialRow, EdgeHandle, LegendRow, MenuItem, NumberField, PaletteRow, Pick,
-    PickList, PrimaryButton, PrimaryState, SelectItem, SettingRow, Surface, Tile, tiles,
+    Button, Choice, CommandPalette, DialRow, DialTracks, EdgeHandle, LegendRow, MenuItem, NumberField,
+    PaletteRow, Pick, PickList, PrimaryButton, PrimaryState, SelectItem, SettingRow, Surface, Tile, tiles,
 };
 
 fn harness<'a, S: 'a>(state: S, draw: impl FnMut(&mut Ui, &mut S) + 'a) -> Harness<'a, S> {
@@ -88,6 +88,30 @@ fn a_dial_that_fits_no_choice_says_custom() {
     press(&mut harness, "Strong");
     assert_eq!(*harness.state(), Some(2));
     assert_eq!(told(&harness), None);
+}
+
+/// At the usual width of the inspector the choices stand beside the name, and what is inside begins where the name does.
+#[test]
+fn a_dial_is_one_line_where_there_is_room() {
+    for (width, is_below) in [(312.0, false), (200.0, true)] {
+        let mut harness = harness((), move |ui, ()| {
+            ui.set_width(width);
+            let choices: [(&str, [&str; 3]); 2] =
+                [("Supports", ["Off", "Auto", "Painted"]), ("Surface", ["Plain", "No seam", "Ironed"])];
+            let tracks = DialTracks::of(ui, choices.iter().map(|(name, all)| (*name, &all[..])));
+            for (name, all) in &choices {
+                let dial = DialRow::new(Id::unique(name), name, all).tracks(tracks).changed(1);
+                dial.show(ui, None, |_| ());
+            }
+        });
+        harness.run_steps(2);
+        let name = harness.get_by_role_and_label(Role::Button, "Supports").rect();
+        let choice = harness.get_by_label("Painted").rect();
+        assert_eq!(choice.top() > name.center().y, is_below, "{width}: {name} {choice}");
+        let revert = harness.get_by_role_and_label(Role::Button, "Reset Supports").rect();
+        let first = harness.get_by_label("Off").rect();
+        assert!(!revert.shrink(1.0).intersects(first), "{width}: {revert} {first}");
+    }
 }
 
 #[test]

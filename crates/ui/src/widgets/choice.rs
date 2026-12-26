@@ -167,7 +167,7 @@ pub fn thumbnail_columns<'a>(ui: &Ui, names: impl IntoIterator<Item = &'a str>, 
     let measure =
         |word: &str| ui.painter().layout_no_wrap(word.into(), font.clone(), Color32::BLACK).size().x;
     let widest = names.into_iter().flat_map(str::split_whitespace).map(measure).fold(0.0, f32::max);
-    let least = widest.max(PICTURE * 1.5) + PICTURE_GAP / 2.0;
+    let least = widest.ceil().max(PICTURE * 1.5);
     (((width + PICTURE_GAP) / (least + PICTURE_GAP)) as usize).max(1)
 }
 
@@ -182,7 +182,7 @@ pub fn thumbnails_height<'a>(
     columns: usize,
     width: f32,
 ) -> f32 {
-    let each = picture_width(columns, width) + PICTURE_GAP / 2.0;
+    let each = picture_width(columns, width);
     let lines: Vec<usize> =
         names.into_iter().map(|name| picture_name(ui, name, true, each).rows.len()).collect();
     let rows = lines.chunks(columns.max(1)).map(|row| row.iter().copied().max().unwrap_or(1));
@@ -216,11 +216,10 @@ pub fn thumbnails(
             .enumerate()
             .map(|(column, item)| {
                 let is_chosen = chosen == Some(row * columns + column);
-                picture_name(ui, item.name, is_chosen, width + PICTURE_GAP / 2.0)
+                picture_name(ui, item.name, is_chosen, width)
             })
             .collect();
-        let lines =
-            some.iter().map(|item| picture_name(ui, item.name, true, width + PICTURE_GAP / 2.0).rows.len());
+        let lines = some.iter().map(|item| picture_name(ui, item.name, true, width).rows.len());
         let high = picture_row_height(lines.max().unwrap_or(1));
         for (column, (item, label)) in some.iter().zip(names).enumerate() {
             let index = row * columns + column;

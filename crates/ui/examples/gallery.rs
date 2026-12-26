@@ -455,7 +455,7 @@ impl Gallery {
         let dials: [(&str, [&str; 3], usize); 5] = [
             ("Strength", ["Light", "Normal", "Strong"], 2),
             ("Supports", ["Off", "Auto", "Painted"], 1),
-            ("Surface", ["Plain", "Hide seam", "Ironed"], 0),
+            ("Surface", ["Plain", "No seam", "Ironed"], 0),
             ("Speed", ["Quiet", "Normal", "Fast"], 0),
             ("Adhesion", ["None", "Auto", "Brim"], 0),
         ];
